@@ -58,8 +58,8 @@ Each of these is a diagnostic when you get it wrong; `kumiki guide <code>` expla
   (`st.to-list.map(…)`).
 - **A `fn` reads no slot** (`E0305`); pass the value in as an argument.
 - **Records are updated by copy**: `profile.copy(age = profile.age + 1)`.
-- **Duration literals** (`300ms`, `1h`) belong to effect policies; in an expression, use
-  `Duration.h(1)`.
+- **Duration literals** (`300ms`, `5s`, `1m`; there is no `h`) are written in effect policies,
+  `retry=` and `timer(…)`; in an expression, use `Duration.h(1)`.
 - **Lambdas** use positional binders: `$1`, `$2` (`$2` is the value when iterating a `Map`).
 - **Events** carry `$el` (the element's data), `$event`, and in route reducers `$route`.
 - **Form validation lives in the type.** Put the rule on the slot or record field

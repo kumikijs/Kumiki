@@ -60,7 +60,7 @@ Every published package releases at the same version.
 | Package | Contents |
 |---|---|
 | [`kumiki`](./packages/kumiki/) | The `kumiki` command. Install this one |
-| [`@kumikijs/cli`](./packages/cli/) | The commands behind it: build / dev / check / smoke / test / run / replay, and the AI-editing verbs (list / view / refs / add / replace / remove / rename / edit / patch / lock / unlock / fix) |
+| [`@kumikijs/cli`](./packages/cli/) | The commands behind it: build / dev / check / smoke / test / run / replay / guide, and the AI-editing verbs (list / view / refs / add / replace / remove / rename / edit / patch / lock / unlock / fix) |
 | [`@kumikijs/compiler`](./packages/compiler/) | lexer, parser, typechecker, codegen |
 | [`@kumikijs/runtime`](./packages/runtime/) | DOM runtime (signal graph, mount, effect dispatch, SSR, smoke and scenario runner) |
 | [`@kumikijs/vite`](./packages/vite/) | Vite plugin: `import App from "./app.kumiki"` in any Vite project |

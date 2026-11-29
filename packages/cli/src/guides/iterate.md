@@ -19,19 +19,25 @@ mocked at the capability boundary**, so a run is deterministic and never reaches
    ```json
    {
      "steps": [
-       { "do": { "fill": "input[placeholder='Title']", "value": "Fix login" } },
+       { "do": { "fill": "input[placeholder='Title']", "value": "Fix login" },
+         "expect": { "state": { "draft.title": "Fix login" } } },
        { "label": "create", "do": { "clickText": "Create issue" },
-         "expect": { "noErrors": true, "state": { "issues.id-1.title": "Fix login" } } }
+         "expect": { "noErrors": true, "state": { "draft.title": "" },
+                     "domIncludes": ["Fix login"] } }
      ],
      "effects": { "saveIssues": [{ "outcome": "ok" }] }
    }
    ```
 
 5. **Run** it: `kumiki run app.kumiki scenario.json`. Each step reports its `state`, its text,
-   errors, the effects it emitted, and failures as expected-vs-got.
-6. **Diagnose from the trace**, not from guesses. An `action failed:` line usually means the
-   *scenario* is wrong (a selector that matches nothing) — the action never ran, so fix the
-   selector before touching the app.
+   errors, the effects it emitted, and failures as expected-vs-got. A dotted `state` path is
+   looked up literally, so it needs a key the scenario can predict: a map keyed by `T.fresh()`
+   gets a new id every run, so assert on a slot with a fixed key, or on the text.
+6. **Diagnose from the trace**, not from guesses. An `action failed:` line means the action
+   never ran: a selector that matches nothing, a control the platform refuses (disabled or
+   read-only), a form that holds its submit back, or a throw during the action. Read which one
+   before touching the app. A refusal the step asks for (`actionErrorIncludes`) shows as
+   `expected refusal:` instead.
 7. **Patch** the one definition at fault (`kumiki replace app.kumiki tile.App …`) and go to 2.
    Stop when the scenario passes.
 

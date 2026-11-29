@@ -1,6 +1,6 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { get } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -45,6 +45,32 @@ function listeningUrl(child: ReturnType<typeof spawn>): Promise<string> {
     });
   });
 }
+
+// An installed CLI has no repository around it: the guides and the spec it prints are the copies
+// the build put beside it.
+describe("kumiki guide from the built CLI", () => {
+  it("prints a guide from the copy beside it", { timeout: 60_000 }, () => {
+    const run = spawnSync(process.execPath, ["--import", TSX, BUILT_CLI, "guide", "author"], {
+      encoding: "utf8",
+    });
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stdout).toBe(readFileSync(join(cliDir, "src", "guides", "author.md"), "utf8"));
+  });
+
+  it("reads the spec copied beside it, not the repository's", async () => {
+    const built: typeof import("@kumikijs/cli") = await import(
+      pathToFileURL(join(cliDir, "dist", "index.js")).href
+    );
+    const prior = process.env.KUMIKI_SPEC_DIR;
+    delete process.env.KUMIKI_SPEC_DIR;
+    try {
+      expect(built.guideRoots().spec).toBe(join(cliDir, "dist", "spec"));
+      expect(built.readGuide("E0201")?.text).toMatch(/^### E0201 /);
+    } finally {
+      if (prior !== undefined) process.env.KUMIKI_SPEC_DIR = prior;
+    }
+  });
+});
 
 describe("kumiki dev from the built CLI", () => {
   it("starts and serves the dev client and panel", { timeout: 60_000 }, async () => {

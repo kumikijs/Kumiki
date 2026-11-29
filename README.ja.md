@@ -60,7 +60,7 @@ pnpm kumiki check packages/examples/apps/01-counter/app.kumiki
 | パッケージ | 内容 |
 |---|---|
 | [`kumiki`](./packages/kumiki/) | `kumiki` コマンド。インストールするのはこれ |
-| [`@kumikijs/cli`](./packages/cli/) | その中身のコマンド群: build / dev / check / smoke / test / run / replay と AI 編集用の verb（list / view / refs / add / replace / remove / rename / edit / patch / lock / unlock / fix） |
+| [`@kumikijs/cli`](./packages/cli/) | その中身のコマンド群: build / dev / check / smoke / test / run / replay / guide と AI 編集用の verb（list / view / refs / add / replace / remove / rename / edit / patch / lock / unlock / fix） |
 | [`@kumikijs/compiler`](./packages/compiler/) | lexer, parser, typechecker, codegen |
 | [`@kumikijs/runtime`](./packages/runtime/) | DOM ランタイム（signal graph, mount, effect dispatch, SSR, smoke と scenario の実行） |
 | [`@kumikijs/vite`](./packages/vite/) | Vite プラグイン。任意の Vite プロジェクトで `import App from "./app.kumiki"` |

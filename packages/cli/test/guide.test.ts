@@ -1,15 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
-import { GUIDES, guideTopics, readGuide } from "../src/guide.ts";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { GUIDES, type GuideRoots, guideTopics, readGuide, unknownTopic } from "../src/guide.ts";
 import { runCli, SPAWN } from "./helpers/cli.ts";
+import { tempDir } from "./helpers/files.ts";
 
-const here = dirname(fileURLToPath(import.meta.url));
-
-function fixtureRoots(): { guides: string; spec: string } {
-  const root = mkdtempSync(join(tmpdir(), "kumiki-guide-"));
+/** Guides and a spec of a few lines each, in a directory removed when the test finishes. */
+function fixtureRoots(root = tempDir()): GuideRoots {
   const guides = join(root, "guides");
   const spec = join(root, "spec");
   mkdirSync(guides);
@@ -47,7 +44,10 @@ function fixtureRoots(): { guides: string; spec: string } {
 }
 
 describe("readGuide", () => {
-  const roots = fixtureRoots();
+  let roots: GuideRoots;
+  beforeEach(() => {
+    roots = fixtureRoots();
+  });
 
   it.each(GUIDES.map((g) => g.name))("prints the %s guide", (name) => {
     expect(readGuide(name, roots)).toEqual({ kind: "guide", text: `# ${name} guide\n` });
@@ -98,6 +98,18 @@ describe("guideTopics", () => {
   });
 });
 
+describe("unknownTopic", () => {
+  it("names the topics there are", () => {
+    expect(unknownTopic("nonsense", fixtureRoots())).toBe(
+      'no guide for "nonsense". Topics: author, debug, iterate, errors, language, or a diagnostic code such as E0201.',
+    );
+  });
+
+  it("says a code-shaped topic has no entry, rather than offering a code as the way out", () => {
+    expect(unknownTopic("e9999", fixtureRoots())).toBe("no entry for E9999 in the error catalog");
+  });
+});
+
 describe("kumiki guide", () => {
   it("with no topic lists the guides, the spec documents and how to ask for a code", SPAWN, () => {
     const { stdout, code } = runCli(["guide"]);
@@ -120,15 +132,17 @@ describe("kumiki guide", () => {
     expect(stderr).toContain('no guide for "nonsense"');
     expect(stderr).toContain("author");
   });
-});
 
-describe("the published build", () => {
-  const dist = resolve(here, "..", "dist");
+  it("reads the spec KUMIKI_SPEC_DIR names", SPAWN, () => {
+    const { spec } = fixtureRoots();
+    const { stdout, code } = runCli(["guide", "E0201"], { env: { KUMIKI_SPEC_DIR: spec } });
+    expect(code).toBe(0);
+    expect(stdout).toContain("A value does not have the type its position requires.");
+  });
 
-  it.each([
-    ["the guides", join(dist, "guides", "author.md")],
-    ["the spec", join(dist, "spec", "errors.md")],
-  ])("carries %s beside the CLI, where an installed copy reads them", (_what, file) => {
-    expect(existsSync(file), `${file} after \`pnpm build\``).toBe(true);
+  it("reads the spec it ships with when KUMIKI_SPEC_DIR is set but empty", SPAWN, () => {
+    const { stdout, code } = runCli(["guide", "E0201"], { env: { KUMIKI_SPEC_DIR: "" } });
+    expect(code).toBe(0);
+    expect(stdout).toBe(runCli(["guide", "E0201"]).stdout);
   });
 });

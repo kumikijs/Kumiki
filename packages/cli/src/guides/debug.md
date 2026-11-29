@@ -13,14 +13,18 @@ error E0103 undef-ref at 4:30: Reference to undefined name "total"
 warning W0212 … at 2:17: …
 ```
 
+A parse error stops at the first one and prints without a severity or a code:
+`Error: Parse error at L:C: …`. `kumiki guide E0000` describes it.
+
 For every code, run `kumiki guide <code>` (`kumiki guide E0103`). It prints that code's entry
 from the error catalog of the spec this CLI ships with: the rule, why it exists, and the fix.
 Read it before changing anything. `kumiki guide errors` prints the whole catalog.
 
 - `error` lines fail `check` and `build`.
-- `warning` lines do not: `check` exits `0` with `ok (N warnings)`. They still mark real bugs —
-  `W0212` and `W0213` are a subscription or handler that never fires, so its reducer never runs.
-  When `smoke` says an interaction did nothing, read the warnings first.
+- `warning` lines do not: `check` exits `0` with `ok (1 warning)` / `ok (N warnings)`. They
+  still mark real bugs — `W0212` and `W0213` are a subscription or handler that never fires, so
+  its reducer never runs. When a scenario step leaves the state unchanged, read the warnings
+  first.
 
 ## Let `fix` propose a repair
 
@@ -29,15 +33,29 @@ kumiki fix app.kumiki          # show the planned repairs
 kumiki fix app.kumiki --apply  # apply them
 ```
 
-`fix` repairs names: it proposes the closest existing name for an undefined effect, reducer, tile,
-type, variant or slot. It exits `1` while the file still has errors, so the dry run exits `1` when
-it has something to propose — read its output, not the exit code.
+`fix` repairs:
 
-It proposes nothing when two names are equally close (`close-names-tied`), and nothing for an
-`E0103` whose message says the name *was declared in* or *is declared later in* another scope.
-That read is out of scope, not misspelled, and a rename would read a different value. Move the
-read into the scope that declares the name instead; the E0103 entry says how for each kind of
-scope.
+- **names**: the closest existing name for an undefined effect, reducer, tile, type, variant,
+  slot, fn, timer, theme, motion or qualifier;
+- **a missing capability** (`E0301`): adds it to `app.caps`;
+- **a missing `/404` route** (`E0001`): adds `"/404" -> NotFound`, and defines the tile when
+  there is none;
+- **a `for` over a `Map` / `Set`** (`E0218`): appends `.keys` / `.to-list`;
+- **`$route` in a reducer whose trigger binds none** (`E0119`): reads `route` instead;
+- **a label written where the builtin does not read it** (`E0129`): corrects `text=`.
+
+It exits `1` while the file still has errors, so the dry run exits `1` when it has something to
+propose — read its output, not the exit code.
+
+It proposes nothing when two names are equally close (`close-names-tied`), for an `E0103` on a
+`$` positional, and for an `E0103` whose message names the scope the name is declared in (`it is
+declared later, at L:C, in …` or `it was declared by a "let … in"`). That read is out of scope,
+not misspelled: move it into the scope that declares the name; the E0103 entry says how for each
+kind of scope.
+
+An out-of-scope read whose message names **no** scope can still get a rename proposal: a name
+read in another definition, before its `let` in the same body, or in its own declaration's
+right-hand side (`for idx in [idx]`). Apply it only when the name really is misspelled.
 
 ## "It checks, but misbehaves when it runs"
 
