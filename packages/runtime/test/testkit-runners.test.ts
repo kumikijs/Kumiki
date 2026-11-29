@@ -303,6 +303,55 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
     expect(run(makeFlowApp(), rest).pass).toBe(true);
   });
 
+  // `ask` emits `first(x)` for each `x` it is given; each of `first`'s reducers records its `$2`
+  // and emits `second` with that `$2` upper-cased, whose reducers record theirs.
+  const keyedApp = (asks: string[]): FlowApp => {
+    const recorder = (effect: string, outcome: "ok" | "err", next?: string) => ({
+      name: `${effect}-${outcome}`,
+      event: { kind: "effect" as const, effect, outcome },
+      apply: (live: Record<string, unknown>, p: Record<string, unknown>) => ({
+        slots: { keys: [...(live.keys as string[]), `${effect}.${outcome}:${String(p.$2)}`] },
+        emits: next ? [{ effect: next, args: [String(p.$2).toUpperCase()] }] : [],
+      }),
+    });
+    return {
+      slots: { keys: { value: [] } },
+      live: {},
+      effects: {},
+      reducers: [
+        {
+          name: "ask",
+          event: { kind: "ui", ev: "click" },
+          apply: () => ({ slots: {}, emits: asks.map((x) => ({ effect: "first", args: [x] })) }),
+        },
+        recorder("first", "ok", "second"),
+        recorder("first", "err", "second"),
+        recorder("second", "ok"),
+        recorder("second", "err"),
+      ],
+    };
+  };
+
+  it.each<["ok" | "err", "ok" | "err", string[], string[]]>([
+    ["ok", "ok", ["a"], ["first.ok:a", "second.ok:A"]],
+    ["err", "err", ["a"], ["first.err:a", "second.err:A"]],
+    ["ok", "err", ["a"], ["first.ok:a", "second.err:A"]],
+    ["ok", "ok", ["a", "c"], ["first.ok:a", "first.ok:c", "second.ok:A", "second.ok:C"]],
+  ])("passes each emit's own input as the second bind (%s, then %s, first emitted for %j)", (first, second, asks, keys) => {
+    const app = keyedApp(asks);
+    _stdlib.resetLive(app.live, app.slots, { keys: [] });
+    const r = _stdlib.runReducerTestFlow({
+      name: "t",
+      app,
+      target: "ask",
+      el: {},
+      mocks: { first: { outcome: first, value: "v" }, second: { outcome: second, value: "w" } },
+      expect: expected({ keys }),
+    });
+    expect(app.live.keys).toEqual(keys);
+    expect(r.pass).toBe(true);
+  });
+
   it("fails a mocked `err` that no .err reducer handles", () => {
     const app = makeFlowApp();
     app.reducers = app.reducers.filter((r) => r.name !== "userFailed");
