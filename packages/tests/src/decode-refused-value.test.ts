@@ -7,6 +7,7 @@ import { type FetchDouble, stubFetch } from "./helpers/http-double.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
 const EXAMPLE = feature("164-decode-refused-value");
+const TUPLE = feature("301-decoder-json-tuple-type");
 const TODOMVC = app("02-todomvc");
 
 type Mounted = { root: HTMLElement; live: Record<string, unknown>; dispose: () => void };
@@ -102,6 +103,31 @@ app D
     const m = await mountUntil(app, ({ live }) => live.why !== "");
     try {
       expect(m.live.why).toBe("decode failed: nonempty at [1].text");
+    } finally {
+      m.dispose();
+    }
+  });
+});
+
+describe("a Decoder.Json(Tuple(A, B)), which holds each member to its own type", () => {
+  const settled = ({ live }: Omit<Mounted, "dispose">): boolean => live.status !== "loading";
+
+  it("refuses the pair example 301 stores, whose note's id is no uuid", async () => {
+    const m = await mountUntil(await loadApp(TUPLE), settled);
+    try {
+      expect(m.live.status).toBe("refused");
+      expect(m.live.pinned).toEqual({ _tag: "None" });
+    } finally {
+      m.dispose();
+    }
+  });
+
+  it("restores the pair example 301 stores on a pin, whose note's id is a uuid", async () => {
+    const m = await mountUntil(await loadApp(TUPLE), settled);
+    try {
+      clickContaining(m.root, "Pin a note");
+      await waitUntil(() => m.live.status === "restored", { timeoutMs: 3000 });
+      expect(m.live.pinned).toEqual({ _tag: "Some", _0: [{ id: UUID, text: "new note" }, 1] });
     } finally {
       m.dispose();
     }

@@ -88,6 +88,9 @@ export function makeEffectDispatcher(
   type QueueEntry = { id: string; token: string };
   type Queue = { tail: Promise<void>; pending: QueueEntry[] };
   type Run = { name: string; token: string; ctl: AbortController };
+  // What a launch is handed beside its request: the `effect-start` token a policy recorded at the
+  // emit, or, under `once`, what gives the input back should recording it at the launch throw.
+  type Start = { token: string; unspend?: never } | { token?: never; unspend: () => void };
   type RunState = {
     // Keyed by `EffectId`: what `http.cancel` names and `latest` replaces.
     inflight: Map<string, AbortController>;
@@ -151,10 +154,10 @@ export function makeEffectDispatcher(
     eff: EffectSpec,
     input: unknown,
     id: string,
-    presetToken?: string,
-    unspend?: () => void,
+    start?: Start,
   ): Promise<void> => {
     if (disposed) return;
+    const presetToken = start?.token;
     let token = presetToken;
     try {
       // Empty cap = standard presentation effect (e.g. scroll-to); no permission gate.
@@ -167,7 +170,7 @@ export function makeEffectDispatcher(
         }
         return;
       }
-      token = presetToken ?? claim(eff, input, unspend);
+      token = presetToken ?? claim(eff, input, start?.unspend);
       if (token === undefined) return;
       const ctl = new AbortController();
       const run: Run = { name: eff.name, token, ctl };
@@ -258,8 +261,9 @@ export function makeEffectDispatcher(
         }
         seen.set(k, id);
         state.onceSeen.set(eff.name, seen);
-        // A request that never ran has not spent its input.
-        void launch(eff, input, id, undefined, () => seen.delete(k));
+        // Only a throw as `effect-start` is recorded gives the input back: that is the host's
+        // logger failing, not an outcome of the request.
+        void launch(eff, input, id, { unspend: () => seen.delete(k) });
         return;
       }
       if (policy.kind === "debounce") {
@@ -277,7 +281,7 @@ export function makeEffectDispatcher(
         }
         const h = setTimeout(() => {
           state.timers.delete(eff.name);
-          void launch(eff, input, id, token);
+          void launch(eff, input, id, { token });
         }, policy.ms);
         state.timers.set(eff.name, { kind: "debounce", h, id, token });
         return;
@@ -292,7 +296,7 @@ export function makeEffectDispatcher(
           const idx = q.pending.indexOf(entry);
           if (idx === -1) return;
           q.pending.splice(idx, 1);
-          await launch(eff, input, id, token);
+          await launch(eff, input, id, { token });
         };
         q.tail = q.tail.then(runNext, runNext);
         state.queues.set(eff.name, q);

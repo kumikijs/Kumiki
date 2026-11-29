@@ -29,10 +29,9 @@ with the inner `match` (`-> { … match … with … }`), since braces open a bl
 only at the start of an arm's body. A tile has no parentheses, so the message
 says to move the inner `match` into a tile of its own. When a value `match`'s
 last arm ends in a `match` nothing closes off, E0227 adds that that `match`
-takes every arm written after it and says to put it in parentheses first. The
-added sentence names no position, so `kumiki fix` still matches the error after
-a fix moves the lines. A `match` closed off this way, and a `match` that ends
-no other `match`'s arm, are not reported, whatever arms they hold.
+takes every arm written after it and says to put it in parentheses first. A
+`match` closed off this way, and a `match` that ends no other `match`'s arm, are
+not reported, whatever arms they hold.
 
 W0219 alone does not stop a build: a statement or tile `match` with such an arm
 still builds, since either may leave values out, and `check` now warns at the
