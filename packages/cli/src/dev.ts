@@ -1,9 +1,7 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
-import { kumiki as kumikiVitePlugin } from "@kumikijs/vite";
 import type { Plugin, ViteDevServer } from "vite";
-import { createServer } from "vite";
 import { messageOf } from "./text.ts";
 
 export type DevCmdOptions = {
@@ -31,6 +29,11 @@ export async function startDevServer(
   const root = dirname(targetAbs);
   const port = opts.port ?? 5173;
 
+  // Loaded here, so what imports the CLI's index for anything but a dev server never loads Vite.
+  const [{ createServer }, { kumiki: kumikiVitePlugin }] = await Promise.all([
+    import("vite"),
+    import("@kumikijs/vite"),
+  ]);
   const server = await createServer({
     root,
     appType: "custom",
