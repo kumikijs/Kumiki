@@ -10,6 +10,7 @@ import {
 } from "../assignable.ts";
 import {
   assertNever,
+  isIntLiteral,
   type Pos,
   type Refinement,
   type RefinementNumber,
@@ -28,7 +29,7 @@ import {
 } from "../refinements.ts";
 import { type ReservedTypeReason, reservedTypeReason } from "../stdlib-types.ts";
 import type { KumikiError, SymbolTable } from "./context.ts";
-import { intLiteralPrecision, isIntLiteral } from "./int-literal.ts";
+import { intLiteralPrecision } from "./int-literal.ts";
 
 export function resolveType(
   t: TypeExpr,
@@ -161,10 +162,10 @@ const isInt = (t: TypeExpr | null): boolean => t?.kind === "TypePrim" && t.name 
 
 // A number argument over an `Int` stands for an `Int`, and so does a count over any base: the check
 // is built from the number each literal was read as. A bound over an `Int` is judged as an `Int`
-// literal is, by how it is written. A count is held to the safe range, and E0804 judges whether it
-// is a whole number by the number it was read as, so `len-eq(1.0)` passes. Over a `Float` a bound
-// is a `Float`, which holds an approximation by nature. Over a type parameter it is judged where
-// the generic is applied.
+// literal is, by how it is written. A count is held to the safe range here, and one written with a
+// point is E0804's, which refuses any argument that is no count. Over a `Float` a bound is a
+// `Float`, which holds an approximation by nature. Over a type parameter it is judged where the
+// generic is applied.
 function checkNumberArgs(r: Refinement, base: TypeExpr | null, errors: KumikiError[]): void {
   const overInt = isInt(base);
   for (const n of r.numbers ?? []) {
