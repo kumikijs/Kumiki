@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { app, feature } from "@kumikijs/examples";
 import { createEpisodeLogger, type EpisodeLogger } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
@@ -115,10 +116,12 @@ describe("kumiki run --episode-log", () => {
       const full = JSON.parse(readFileSync(join(dirname(RETRY), "scenario.json"), "utf8")) as {
         steps: Array<{ do?: unknown }>;
       };
-      expect(full.steps.at(-1)?.do).toEqual({ wait: 1500 });
+      // The run stops before the step that waits the backoff out.
+      const backoff = full.steps.findIndex((s) => isDeepStrictEqual(s.do, { wait: 1500 }));
+      expect(backoff).toBeGreaterThan(0);
       const dir = tempDir();
       const scenario = join(dir, "no-wait.scenario.json");
-      writeFileSync(scenario, JSON.stringify({ ...full, steps: full.steps.slice(0, -1) }));
+      writeFileSync(scenario, JSON.stringify({ ...full, steps: full.steps.slice(0, backoff) }));
       const logFile = join(dir, "run.log.jsonl");
       const r = runCli(["run", RETRY, scenario, "--episode-log", logFile]);
       expect(r.code, r.out).toBe(0);
