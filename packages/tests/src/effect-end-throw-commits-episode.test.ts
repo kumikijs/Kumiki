@@ -50,12 +50,12 @@ const RESULTS: [string, EffectResult][] = [
   ["err", { kind: "err", value: "disk full" }],
 ];
 
-describe("a request whose effect-end the host's logger threw on (example 308)", () => {
+describe("a request whose effect-end the host's logger threw on", () => {
   it.each(
     WHERE.flatMap((where) => RESULTS.map(([name, result]) => [where, name, result] as const)),
   )("with the throw %s and an %s result, is told to app.error once, and every episode is handed over in order", async (where, _, result) => {
     const { logger, opened, handed } = endThrowingOnce(where);
-    const { root, errors } = await mountFeature("308-effect-end-throw-commits-episode", {
+    const { root, errors } = await mountFeature("311-effect-end-throw-commits-episode", {
       episodeLogger: logger,
       providers: { "log.write": () => result },
     });
@@ -77,7 +77,7 @@ describe("a request whose effect-end the host's logger threw on (example 308)", 
     WHERE,
   )("with the throw %s, leaves no episode open, so the next click opens its own", async (where) => {
     const { logger, opened, handed } = endThrowingOnce(where);
-    const { root } = await mountFeature("308-effect-end-throw-commits-episode", {
+    const { root } = await mountFeature("311-effect-end-throw-commits-episode", {
       episodeLogger: logger,
       providers: { "log.write": () => ({ kind: "ok", value: null }) },
     });
