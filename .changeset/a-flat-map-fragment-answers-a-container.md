@@ -1,5 +1,5 @@
 ---
-"@kumikijs/compiler": patch
+"@kumikijs/compiler": minor
 ---
 
 A `flat-map` fragment is checked to answer an `Option` or a `Result` of the receiver's error type, and a `filter` predicate to answer a `Bool`.

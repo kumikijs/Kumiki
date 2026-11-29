@@ -6,13 +6,21 @@ import { describe, expect, it } from "vitest";
 import { pointedErrorsOf } from "./helpers/diagnostics.ts";
 import { withReducer } from "./helpers/programs.ts";
 
-const DEFS = `slot o  : Option(Int)       = Some(1)
+const DEFS = `type Maybe = Option(Int)
+type Outcome = Result(Int, Text)
+type Ids = List(Int)
+type Res(E) = Result(Int, E)
+slot o  : Option(Int)       = Some(1)
 slot ot : Option(Text)      = Some("1")
 slot r  : Result(Int, Text) = Ok(1)
 slot m  : Option(Int)       = None
 slot xs : List(Int)         = [1, 2]
 slot mp : Map(Text, Int)    = {}
 slot s  : Set(Int)          = []
+slot ma : Maybe             = Some(1)
+slot ro : Outcome           = Ok(1)
+slot ids : Ids              = [1, 2]
+slot rr : Res(Text)         = Ok(1)
 fn half(n: Int) -> Option(Int) = if n % 2 == 0 then Some((n / 2).to-int) else None
 fn plusOne(n: Int) -> Int = n + 1
 fn checked(n: Int) -> Result(Int, Text) = Ok(n)
@@ -86,6 +94,25 @@ describe("a flat-map fragment answers the receiver's own container", () => {
       "$1))",
       "Expected Text but got Int",
     ],
+    // The message names the type an alias stands for, not the alias.
+    [
+      "an Int, over an alias of an Option",
+      "ma := ma.flat-map($1 + 1)",
+      "$1 + 1)",
+      "Expected Option(?) but got Int",
+    ],
+    [
+      "an Int, over an alias of a Result",
+      "ro := ro.flat-map($1 + 1)",
+      "$1 + 1)",
+      "Expected Result(?, Text) but got Int",
+    ],
+    [
+      "an Err of another error type, over a generic alias of a Result",
+      "rr := rr.flat-map(Err(1))",
+      "1))",
+      "Expected Text but got Int",
+    ],
   ])("reports %s once, at the answer", (_name, stmt, at, message) => {
     expect(write(stmt)).toEqual([{ code: "E0201", message, text: at }]);
   });
@@ -102,6 +129,8 @@ describe("a flat-map fragment answers the receiver's own container", () => {
     'r := r.flat-map(Err("no"))',
     "r := r.flat-map(checked)",
     'r := r.flat-map(if $1 > 0 then Ok($1) else Err("negative"))',
+    "ma := ma.flat-map(Some($1))",
+    'rr := rr.flat-map(Err("no"))',
   ])("accepts %s", (stmt) => {
     expect(write(stmt)).toEqual([]);
   });
@@ -121,6 +150,12 @@ describe("a filter predicate answers a Bool", () => {
     ["an Option predicate", "m := o.filter($1 + 1)", "$1 + 1)", "Expected Bool but got Int"],
     ["a Map predicate", "mp := mp.filter($2.show)", "$2.show)", "Expected Bool but got Text"],
     ["a Set predicate", 's := s.filter("x")', '"x")', "Expected Bool but got Text"],
+    [
+      "an alias of a List's predicate",
+      "ids := ids.filter($1 + 1)",
+      "$1 + 1)",
+      "Expected Bool but got Int",
+    ],
   ])("reports %s that is no Bool once, at the predicate", (_name, stmt, at, message) => {
     expect(write(stmt)).toEqual([{ code: "E0201", message, text: at }]);
   });

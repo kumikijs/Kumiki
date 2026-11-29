@@ -137,9 +137,10 @@ type ParamRow<R extends Receiver, P extends string> = Readonly<
   Record<MemberOf<R>, readonly (P | null)[]>
 >;
 
-// `null` is a parameter the receiver does not type. `get-or`'s default is one: it is checked
-// against what the call answers. Every member of the three rows is listed, so a member a row
-// gains without a line here is a `tsc` error.
+// `null` is a parameter this table does not type. `get-or`'s default is one: it is checked
+// against what the call answers. A fragment is another: its answer, such as `filter`'s `Bool`, is
+// its row's `answer` in `FRAGMENT_ARGUMENTS`. Every member of the three rows is listed, so a member
+// a row gains without a line here is a `tsc` error.
 export const RECEIVER_PARAMS = {
   Map: {
     keys: [],
@@ -222,17 +223,38 @@ type HavingMethod<M extends string> = {
   [R in FragmentReceiver]: R extends Receiver ? (M extends MemberOf<R> ? R : never) : never;
 }[FragmentReceiver];
 
+/**
+ * What a fragment has to answer, where the method's signature in stdlib.md fixes it. `Bool` is a
+ * predicate's answer. `self-any-T` is the receiver's own type with its `T` left to the fragment:
+ * what `flat-map` hands back on a `Some` / `Ok` is the answer itself, so it has to be the next
+ * `Option`, or the next `Result` with the receiver's error type.
+ */
+export type FragmentAnswer = "Bool" | "self-any-T";
+
+type HavingT = {
+  [R in FragmentReceiver]: "T" extends FragmentParams[R] ? R : never;
+}[FragmentReceiver];
+
+// `null` leaves the answer to something else, or to nothing. `self-any-T` opens the receiver's `T`,
+// so a method a `Map` also has, with no `T` to open, cannot take it.
+type AnswerOf<M extends string> =
+  | "Bool"
+  | null
+  | ([HavingMethod<M>] extends [HavingT] ? "self-any-T" : never);
+
 // A row is keyed only by a receiver that has the method, and names only that receiver's type
 // parameters. `second` is absent where the fragment binds `$1` alone.
 type FragmentRow<M extends string> =
   | {
       readonly index: number;
       readonly second?: undefined;
+      readonly answer: AnswerOf<M>;
       readonly on: { readonly [R in HavingMethod<M>]?: readonly [FragmentParams[R]] };
     }
   | {
       readonly index: number;
       readonly second: "pair-value";
+      readonly answer: AnswerOf<M>;
       readonly on: {
         readonly [R in HavingMethod<M>]?: R extends "Map"
           ? readonly ["K", "V"]
@@ -242,6 +264,7 @@ type FragmentRow<M extends string> =
   | {
       readonly index: number;
       readonly second: "element";
+      readonly answer: AnswerOf<M>;
       readonly on: { readonly List: readonly ["Acc", "T"] };
     };
 
@@ -256,29 +279,38 @@ type FragmentMethod =
   | "map-err";
 
 /**
- * Where each method's fragment argument is (`index`), and what the checker types its
- * positionals as, `$1` first. On a `pair-value` row the length also decides the shape the lowering
- * takes apart: two positionals are a Map's key and value; one is the element, split if a pair —
- * except on a `Set`, whose `filter` is handed each member as an `[element, true]` entry, and whose
- * one positional is that entry's key, whole. A receiver without the method is E0108.
+ * Where each method's fragment argument is (`index`), what it has to answer (`answer`), and what
+ * the checker types its positionals as, `$1` first. On a `pair-value` row the length also decides
+ * the shape the lowering takes apart: two positionals are a Map's key and value; one is the
+ * element, split if a pair — except on a `Set`, whose `filter` is handed each member as an
+ * `[element, true]` entry, and whose one positional is that entry's key, whole. A receiver without
+ * the method is E0108.
  */
 export const FRAGMENT_ARGUMENTS = {
   filter: {
     index: 0,
     second: "pair-value",
+    answer: "Bool",
     on: { List: ["T"], Option: ["T"], Map: ["K", "V"], Set: ["T"] },
   },
+  // The new value, of any type.
   map: {
     index: 0,
     second: "pair-value",
+    answer: null,
     on: { List: ["T"], Option: ["T"], Result: ["T"], Map: ["K", "V"] },
   },
-  find: { index: 0, second: "pair-value", on: { List: ["T"] } },
-  "sort-by": { index: 0, second: "pair-value", on: { List: ["T"] } },
-  fold: { index: 1, second: "element", on: { List: ["Acc", "T"] } },
-  "flat-map": { index: 0, on: { Option: ["T"], Result: ["T"] } },
-  update: { index: 1, on: { Map: ["V"] } },
-  "map-err": { index: 0, on: { Result: ["E"] } },
+  // Its `pred` is not held to a `Bool`: of the predicates, only `filter`'s is.
+  find: { index: 0, second: "pair-value", answer: null, on: { List: ["T"] } },
+  // Its key, which `checkSortKey` checks.
+  "sort-by": { index: 0, second: "pair-value", answer: null, on: { List: ["T"] } },
+  // The next accumulator, typed as `Acc`.
+  fold: { index: 1, second: "element", answer: null, on: { List: ["Acc", "T"] } },
+  "flat-map": { index: 0, answer: "self-any-T", on: { Option: ["T"], Result: ["T"] } },
+  // The entry's new value, its parameter in `RECEIVER_PARAMS`.
+  update: { index: 1, answer: null, on: { Map: ["V"] } },
+  // The new error, of any type.
+  "map-err": { index: 0, answer: null, on: { Result: ["E"] } },
 } as const satisfies { readonly [M in FragmentMethod]: FragmentRow<M> };
 
 export type FragmentPositionals =
@@ -288,6 +320,7 @@ export type FragmentPositionals =
 export type FragmentArgument = {
   readonly index: number;
   readonly second?: "pair-value" | "element";
+  readonly answer: FragmentAnswer | null;
   readonly on: Readonly<Partial<Record<FragmentReceiver, FragmentPositionals>>>;
 };
 
@@ -303,36 +336,6 @@ export function fragmentArgument(method: string): FragmentArgument | undefined {
 /** How many positionals the fragment binds: a `second` binds `$2` as well. */
 export function fragmentBinds(fragment: FragmentArgument): 1 | 2 {
   return fragment.second === undefined ? 1 : 2;
-}
-
-/**
- * `Bool` is a predicate's answer. `container` is the receiver's own type with its value left to the
- * fragment: what `flat-map` hands back on a `Some` / `Ok` is the answer itself, so it has to be the
- * next `Option`, or the next `Result` with the receiver's error type.
- */
-export type FragmentAnswer = "Bool" | "container";
-
-type AnswerRow<M extends string> = {
-  readonly [R in Receiver as M extends MemberOf<R> ? R : never]?: FragmentAnswer;
-};
-
-// What each method's fragment has to answer, on the receivers whose signature in stdlib.md fixes
-// it. A row is keyed only by a receiver that has the method; `Map.update`'s answer, the entry's
-// new value, is its parameter in `RECEIVER_PARAMS` instead.
-export const FRAGMENT_ANSWERS = {
-  filter: { List: "Bool", Option: "Bool", Map: "Bool", Set: "Bool" },
-  "flat-map": { Option: "container", Result: "container" },
-} as const satisfies { readonly [M in FragmentMethod]?: AnswerRow<M> };
-
-const ANSWER_ROWS: ReadonlyMap<
-  string,
-  Readonly<Record<string, FragmentAnswer | undefined>>
-> = new Map(Object.entries(FRAGMENT_ANSWERS));
-
-/** What `receiver.method`'s fragment has to answer, or `undefined` when nothing holds it to one. */
-export function fragmentAnswer(receiver: string, method: string): FragmentAnswer | undefined {
-  const row = ANSWER_ROWS.get(method);
-  return row !== undefined && Object.hasOwn(row, receiver) ? row[receiver] : undefined;
 }
 
 const PARAM_ROWS = new Map<string, ReadonlyMap<string, readonly (ReceiverParam | null)[]>>(

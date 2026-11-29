@@ -4,8 +4,9 @@
 # On a `Some` / `Ok`, `flat-map` hands back what its fragment answers as it
 # is, so the fragment answers the receiver's own container: an `Option` over
 # an `Option`, and over a `Result(T, E)` a `Result` whose error is an `E`.
-# `Some(…)`, `None`, `Ok(…)`, `Err(…)`, a fn whose `->` is one, and an `if`
-# whose branches are all do. Anything else is E0201 at the fragment:
+# `Some(…)`, `None`, `Ok(…)`, an `Err(…)` of an `E`, a fn whose `->` is one,
+# and an `if` whose branches all are, do. Any other answer is E0201 where it
+# is written:
 #
 #   halved := picked.flat-map($1 / 2)   # E0201 Expected Option(?) but got Float
 #   parsed := raw.flat-map($1.length)   # E0201 Expected Result(?, Text) but got Int
