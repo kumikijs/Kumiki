@@ -1,11 +1,12 @@
-import { afterAll } from "vitest";
+import { afterAll, vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
 
 // A setup file for a suite that runs many files on one worker (isolate: false) under the node
-// environment. Each file sets up a happy-dom window of its own, as vitest's happy-dom environment
-// does for a file of its own: no file sees the history, storage, listeners or timers another left,
-// and the worker loads happy-dom once instead of once per file. List it first, so the setup files
-// after it import their modules with the window already up.
+// environment. Each file gets what a worker of its own gave it — a happy-dom window, no timers
+// another file left, and modules evaluated afresh — so no file sees the history, storage,
+// listeners, timers or module state another left, and the worker loads happy-dom once instead of
+// once per file. List it first, so the setup files after it import their modules with the window
+// already up.
 const window = await builtinEnvironments["happy-dom"].setup(globalThis, {});
 
 // Node's timers are not the window's, so closing the window leaves them pending; with a worker per
@@ -32,4 +33,8 @@ afterAll(async () => {
   for (const stop of stops.splice(0)) stop();
   Object.assign(globalThis, { setTimeout, setInterval, setImmediate });
   await window.teardown(globalThis);
+  // isolate: true resets the module registry before each file and isolate: false never does, so a
+  // module's state (a warn-once flag, a counter) would carry into the next file. Only the modules
+  // vitest evaluates are reset; what Node loads itself, such as happy-dom, stays loaded.
+  vi.resetModules();
 });

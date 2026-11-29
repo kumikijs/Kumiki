@@ -454,6 +454,9 @@ importers:
 
   packages/tests:
     devDependencies:
+      '@happy-dom/global-registrator':
+        specifier: 'catalog:'
+        version: 21.0.4
       '@kumikijs/cli':
         specifier: workspace:*
         version: link:../cli
