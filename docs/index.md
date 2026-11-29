@@ -35,7 +35,7 @@ features:
 
 ## The same app, twice
 
-One signup form with validation, written both ways: the [signup example](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/293-signup-form.kumiki) on the left, an idiomatic React equivalent on the right.
+One signup form with validation, written both ways: the [signup example](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/308-signup-form.kumiki) on the left, an idiomatic React equivalent on the right.
 
 <div class="home-compare">
 <div class="home-compare-col">
@@ -94,7 +94,7 @@ function validate(name: string, email: string, age: string) {
   return {
     name: name === "" ? "Required" : null,
     email: EMAIL.test(email) ? null : "Invalid email format",
-    age: age === "" || !Number.isInteger(n) ? "Must be a whole number"
+    age: !/^-?\d+$/.test(age) ? "Must be a whole number"
        : n < 13 || n > 120 ? "Must be between 13 and 120" : null,
   };
 }
@@ -138,14 +138,14 @@ export function App() {
 </div>
 </div>
 
-<KumikiDemo example="293-signup-form.kumiki" height="460px" />
+<KumikiDemo example="308-signup-form.kumiki" height="460px" />
 
 Want to change it? It's loaded in the [Playground](/guide/playground).
 
 Three differences survive into every app you write:
 
-- **The rules live in the type.** `Text where nonempty`, `Email` and `Int where between(13, 120)` are the whole validation: the messages, the refused input and the held-back submit all follow from them. React restates each rule as a check, a message and a guard in `submit` — three places an AI edit has to keep in step.
-- **The reducer only sees valid data.** `submit` runs only when every bound field passes, so `form` is a `Signup` whose `age` is an `Int` between 13 and 120. In React `age` is still a string, and only the guard keeps an invalid one from reaching `setWelcome`.
+- **The rules live in the type.** `Text where nonempty`, `Email` and `Int where between(13, 120)` are the whole validation: the messages, the refused input and the held-back submit all follow from them. React restates each rule as a check and a message in `validate`, and renders each message by hand in the JSX — places an AI edit has to keep in step.
+- **The reducer only sees valid data.** `submit` runs only when every bound field passes, so `form` is a `Signup` whose `age` is an `Int` between 13 and 120. In React `age` is still a string, and only the guard in `submit` keeps an invalid form from being accepted.
 - **Every definition is flat and independent.** An AI can tighten `type Signup` or replace `tile SignupForm` alone — nothing else needs to move.
 
-The gap grows with app size: on the [Benchmarks](/guide/benchmarks), Kumiki is **~1.4× fewer tokens and ~2× fewer lines** than the React equivalent.
+On the full TodoMVC in the [Benchmarks](/guide/benchmarks), Kumiki is **~1.4× fewer tokens and ~2× fewer lines** than the React equivalent.

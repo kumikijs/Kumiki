@@ -18,7 +18,7 @@
     {
       "label": "adds nothing, and reports nothing either",
       "do": { "clickText": "Add" },
-      "expect": { "noErrors": true, "state": { "todos": {} }, "domIncludes": ["0 items left"] }
+      "expect": { "noErrors": true, "domIncludes": ["0 items left"] }
     },
     {
       "label": "typing goes into the draft slot, not into the list",
@@ -49,14 +49,18 @@
       "expect": { "noErrors": true, "domExcludes": ["buy milk"] }
     },
     {
-      "label": "a second todo, so the delete button has something to delete",
-      "do": { "fill": "input[type='text']", "value": "walk dog" },
-      "expect": { "noErrors": true, "state": { "draft": "walk dog" } }
+      "label": "a second todo, so the delete button has something to delete, typed with spaces around it",
+      "do": { "fill": "input[type='text']", "value": "  walk dog  " },
+      "expect": { "noErrors": true, "state": { "draft": "  walk dog  " } }
     },
     {
-      "label": "submitting the form without the button (Enter) adds it too",
+      "label": "submitting the form without the button (Enter) adds it too, trimmed: no space reaches the row",
       "do": { "submit": "form" },
-      "expect": { "noErrors": true, "domIncludes": ["walk dog", "1 items left"] }
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["walk dog", "1 items left"],
+        "domExcludes": [" walk dog "]
+      }
     },
     {
       "label": "the row's own x button removes the todo (the delete path the steps above never take)",

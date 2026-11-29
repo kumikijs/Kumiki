@@ -2,7 +2,7 @@
 
 English · [日本語](./README.ja.md)
 
-The classic TodoMVC. It adds list operations and persistence, forming the skeleton of a practical app.
+The classic TodoMVC. It adds list operations, input validation and persistence, forming the skeleton of a practical app.
 
 ## What you'll learn
 

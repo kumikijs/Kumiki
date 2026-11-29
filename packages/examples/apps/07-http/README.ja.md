@@ -7,7 +7,7 @@
 ## 学べること
 
 - `base-url` を一度だけ設定し、各 effect の `map-request` はパスだけを書く
-- slot から組み立てるヘッダ（`X-Session`）が状態に追従する。サインインすると次のリクエストから新しい値が載る
+- slot から組み立てるヘッダ（`X-Session`）が状態に追従し、サインインすると次のリクエストから新しい値が載る
 - `on-401` で認証失敗のレスポンスを `on=app.http-401` の reducer に流す
 - `timeout` と `credentials` をアプリレベルで宣言する
 - `retry=exponential(回数, 遅延, 倍率)` で再試行されるもの（5xx・接続エラー）とされないもの（4xx）、`policy=latest` との組み合わせ

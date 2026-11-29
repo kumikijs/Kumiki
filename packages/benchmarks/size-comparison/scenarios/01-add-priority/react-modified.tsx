@@ -42,10 +42,6 @@ function sortedIds(ts: Record<TodoId, Todo>): TodoId[] {
   });
 }
 
-function isFilterActive(current: Filter, f: Filter): "primary" | "ghost" {
-  return current === f ? "primary" : "ghost";
-}
-
 function freshId(): TodoId {
   return crypto.randomUUID();
 }
@@ -97,14 +93,14 @@ type FilterTabProps = {
 };
 
 function FilterTab({ current, filter, setFilter }: FilterTabProps) {
-  const variant = isFilterActive(current, filter);
+  const active = current === filter;
   return (
     <button
       type="button"
       onClick={() => setFilter(filter)}
       style={{
-        background: variant === "primary" ? theme.colors.primary : "transparent",
-        color: variant === "primary" ? theme.colors.surface : theme.colors.fg,
+        background: active ? theme.colors.primary : theme.colors.surface,
+        color: active ? theme.colors.surface : theme.colors.fg,
         border: `1px solid ${theme.colors.border}`,
         borderRadius: theme.radius.md,
         padding: "6px 12px",

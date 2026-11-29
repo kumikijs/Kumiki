@@ -4,7 +4,7 @@ layout: home
 hero:
   name: Kumiki
   text: AI の、AI による、AI のための Web フレームワーク
-  tagline: 定義同士は組木のように噛み合うから、AI が並列にアプリを書き・直し・組み替えられる。
+  tagline: 定義同士が組木のように噛み合うので、AI が並列にアプリを書き、直し、組み替えられます。
   image:
     light: /kumiki-mark-animated.svg
     dark: /kumiki-mark-animated-dark.svg
@@ -35,7 +35,7 @@ features:
 
 ## 同じアプリを 2 通りで
 
-入力チェック付きのサインアップフォームを両方で書きました。左は Kumiki の [signup example](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/293-signup-form.kumiki)、右はその慣用的な React 等価実装です。
+入力チェック付きのサインアップフォームを両方で書きました。左は Kumiki の [signup example](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/308-signup-form.kumiki)、右はその慣用的な React 等価実装です。
 
 <div class="home-compare">
 <div class="home-compare-col">
@@ -94,7 +94,7 @@ function validate(name: string, email: string, age: string) {
   return {
     name: name === "" ? "Required" : null,
     email: EMAIL.test(email) ? null : "Invalid email format",
-    age: age === "" || !Number.isInteger(n) ? "Must be a whole number"
+    age: !/^-?\d+$/.test(age) ? "Must be a whole number"
        : n < 13 || n > 120 ? "Must be between 13 and 120" : null,
   };
 }
@@ -138,14 +138,14 @@ export function App() {
 </div>
 </div>
 
-<KumikiDemo example="293-signup-form.kumiki" height="460px" />
+<KumikiDemo example="308-signup-form.kumiki" height="460px" />
 
 書き換えて試したくなったら [Playground](/ja/guide/playground) へどうぞ。
 
 この 3 つの差は、どのアプリを書いても効いてきます。
 
-- **ルールは型に書きます。** `Text where nonempty`・`Email`・`Int where between(13, 120)` が入力チェックのすべてで、エラーメッセージ、受け付けない入力、送信の差し止めはそこから導かれます。React では同じルールを、判定・メッセージ・`submit` のガードの 3 か所に書き直すことになり、AI が編集するたびにそれらを揃え続ける必要があります。
-- **reducer には正しいデータしか届きません。** `submit` はバインドされた全フィールドが通ったときだけ動くので、`form` は `age` が 13〜120 の `Int` である `Signup` です。React の `age` は文字列のままで、不正な値が `setWelcome` に届かないことはガード 1 行だけが支えています。
+- **ルールは型に書きます。** `Text where nonempty`・`Email`・`Int where between(13, 120)` が入力チェックのすべてで、エラーメッセージ、受け付けない入力、送信の差し止めはそこから導かれます。React では同じルールを `validate` の判定とメッセージとして書き直し、メッセージの表示も JSX にフィールドごとに手で書きます。AI が編集するたびに、それらを揃え続ける必要があります。
+- **reducer には正しいデータしか届きません。** `submit` はバインドされた全フィールドが通ったときだけ動くので、`form` は `age` が 13〜120 の `Int` である `Signup` です。React の `age` は文字列のままで、不正なフォームを受け付けないことは `submit` のガード 1 行だけが支えています。
 - **すべての定義がフラットで独立しています。** AI は `type Signup` を厳しくすることも、`tile SignupForm` だけを差し替えることもできます。他は一切動かさなくて済みます。
 
-差はアプリの規模とともに開きます。[ベンチマーク](/ja/guide/benchmarks)では、Kumiki は React 等価実装より**トークンが約 1.4 倍少なく、行数は約 2 倍少なく**なっています。
+[ベンチマーク](/ja/guide/benchmarks)の TodoMVC 全体では、Kumiki は React 等価実装より**トークンが約 1.4 倍少なく、行数は約 2 倍少なく**なっています。

@@ -23,6 +23,6 @@ pnpm kumiki smoke packages/examples/apps/03-blog/app.kumiki
 pnpm kumiki run packages/examples/apps/03-blog/app.kumiki packages/examples/apps/03-blog/scenario.json
 ```
 
-`scenario.json` はこのアプリの要件を実行可能な受け入れ基準（AC）に落としたもので、CI では [`packages/tests/`](../../../tests/) が再生します。 `app.http.json` はその実行が応答に使う fixture で、ヘッドレスの階層はネットワークに出ません。
+`scenario.json` はこのアプリの要件を実行可能な受け入れ基準（AC）に落としたもので、CI では [`packages/tests/`](../../../tests/) が再生します。`app.http.json` はその実行が応答に使う fixture で、ヘッドレスの階層はネットワークに出ません。
 
 関連仕様: [routing](../../../../docs/ja/spec/routing.md) / [http](../../../../docs/ja/spec/http.md) / [lifecycle](../../../../docs/ja/spec/lifecycle.md)

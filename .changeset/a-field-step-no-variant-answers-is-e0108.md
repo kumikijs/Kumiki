@@ -2,7 +2,7 @@
 "@kumikijs/compiler": minor
 ---
 
-Report a field step on a union that no variant answers (E0108), and a write through a member on one (E0602)
+Report a field step on a union (E0108), and a write through a member on one (E0602)
 
 A member step on a union was left undecided, so a name no variant has
 passed `check` on both sides of `:=`, and so did any index after it:
@@ -41,11 +41,6 @@ member reads it by its tag. Written, such a name other than `.get` is now
 `u.show[0] := "x"` panicked in the reducer.
 
 > `Cannot assign through ".length": "U" is a union, and a union has no fields — write it whole, as the variant it now holds`
-
-A name a variant's payload declares as a field (a record's, or a `File`'s:
-`p.x` on `type P = A({x: Int}) | Z`, `fv.name` on `FormValue`) is not
-reported, on either side of `:=`. So is a name on a union with a payload
-whose type the checker cannot decide.
 
 **Migration.** Read a payload with a `match`, and write the union whole:
 `u := match u with | A(n) -> A(n + 1) | Z -> A(1)`.

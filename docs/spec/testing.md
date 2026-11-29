@@ -235,7 +235,7 @@ property-test ::= 'property-test'
 property-given ::= 'slots' ':' record-lit | 'event' ':' event-lit
 ```
 
-`count` is a whole number, 1 or more. A property that runs no case asserts nothing, and it must not report success any more than a scenario without `steps` may ([§8.10](#_8-10-the-three-layers-of-tooling-verification)), so `count = 0` is a parse error rather than a test that passes having checked nothing. Neither `0.5` nor `-3` is a number of cases either; each is the same parse error, at the literal: `property-test "<name>" count must be a whole number, 1 or more (got 0.5)`. The runner holds the `count` it is handed to the same rule, so a test definition that reaches it without the parser fails without running a case (`expected: count is a whole number, 1 or more`, `actual: count = 0`) rather than passing having checked nothing.
+`count` is a whole number, 1 or more. A property that runs no case asserts nothing, and it must not report success any more than a scenario without `steps` may ([§8.10](#_8-10-the-three-layers-of-tooling-verification)), so `count = 0` is a parse error rather than a test that passes having checked nothing. Neither `0.5` nor `-3` is a number of cases either, and nor is `1.0`, which is a `Float` though it is read as 1 ([language.md](./language.md)); each is the same parse error, at the literal, as written: `property-test "<name>" count must be a whole number, 1 or more (got 0.5)`. The runner holds the `count` it is handed to the same rule, so a test definition that reaches it without the parser fails without running a case (`expected: count is a whole number, 1 or more`, `actual: count = 0`) rather than passing having checked nothing.
 
 `run-reducer(name)` answers the state the reducer leaves, `{slots: {…}}`, and its `slots` are typed with the program's declared slots (plus the runtime's `route`). A read through it is checked like a read of the slot itself: `run-reducer(add).slots.tags.to-list` on a `Set(Int)` is a `List(Int)` whose keys read back as numbers ([Standard Library §2.2.2](./stdlib.md#_2-2-2-set-t)), and a slot name the program does not declare is [E0108](./errors.md#e0108-undef-member) rather than an `undefined` that fails the property as a counterexample.
 
@@ -328,7 +328,7 @@ What is compared is the expected node's `kind`, its `children` in order, and **e
 
 Some things are never compared, whatever the expected node says:
 
-- the `{…}` block: styles, classes and any other prop written there. `column(…) {pad: "sm"}` asserts no padding; to compare a prop, write it as a named argument;
+- the `{…}` block: styles, classes and any other prop written there. `column(…) {pad: "sm"}` asserts no padding; to compare a prop, write it as a named argument. A value builtin's content is the exception: `{text: …}` on `label`, `link` and `editable`, `{src: …}` on `image` and `{name: …}` on `icon` are one argument with `text=`, `src=` and `name=` ([Language §1.7.1](./language.md#_1-7-1-syntax)), so `label() {text: "A"}` asserts `text: "A"` as `label(text="A")` does;
 - handlers (`onClick=…`, and the reducers a `ui.*` subscription wires);
 - the identity and wiring a node carries: its `key` (written as `{key: …}`, or implicit in a `for`), a control's `bind`, and a link's `prefetch`.
 

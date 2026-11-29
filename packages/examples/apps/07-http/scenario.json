@@ -20,12 +20,16 @@
       {
         "outcome": "ok",
         "value": { "text": "Make it work, make it right, make it fast.", "author": "Kent Beck" }
+      },
+      {
+        "outcome": "err",
+        "value": { "status": 401, "message": "Unauthorized", "body": { "_tag": "Some", "_0": "" } }
       }
     ]
   },
   "steps": [
     {
-      "label": "nothing is loaded, and the session header the app sends is its own slot",
+      "label": "nothing is loaded, and the session slot the app-level header is built from starts as anon",
       "expect": {
         "noErrors": true,
         "state": { "state": { "_tag": "Idle" }, "session": "anon" },
@@ -53,6 +57,15 @@
         "noErrors": true,
         "domIncludes": ["Make it work, make it right, make it fast.", "Kent Beck"],
         "domExcludes": ["request failed"]
+      }
+    },
+    {
+      "label": "a 401 is not retried: it lands in .err at once, and on-401 signs the session out",
+      "do": { "clickText": "Load quote" },
+      "expect": {
+        "noErrors": true,
+        "state": { "session": "anon" },
+        "domIncludes": ["request failed", "X-Session: anon"]
       }
     }
   ]
