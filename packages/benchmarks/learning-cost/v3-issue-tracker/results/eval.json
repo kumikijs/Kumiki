@@ -1,9 +1,9 @@
 [
   {
     "path": "packages/benchmarks/learning-cost/v3-issue-tracker/results/Claude-toolchain/output.kumiki",
-    "chars": 20640,
-    "loc": 646,
-    "cl100k": 5222,
+    "chars": 18046,
+    "loc": 540,
+    "cl100k": 4596,
     "parse": true,
     "typecheck": true,
     "build": true,
@@ -14,9 +14,9 @@
   },
   {
     "path": "packages/benchmarks/learning-cost/v3-issue-tracker/results/Claude/output.kumiki",
-    "chars": 23994,
-    "loc": 719,
-    "cl100k": 5874,
+    "chars": 21477,
+    "loc": 604,
+    "cl100k": 5508,
     "parse": true,
     "typecheck": true,
     "build": true,

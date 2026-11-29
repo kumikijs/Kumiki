@@ -22,7 +22,7 @@ Kumiki has none of the "optimized for human cognition" machinery like JSX, Hooks
 
 ## Why Kumiki
 
-Cross-vendor measurements (Claude / Codex / Gemini) show that, from the specification alone, LLMs write Kumiki apps of up to ~1,000 lines that do what their task asks, scored by hidden acceptance scenarios; logic built on HTTP effects is where the spec alone falls short, and with the CLI in the loop every task passes. Token efficiency is also high: an equivalent app is roughly 1.4–2.0× smaller than React (tokens / lines). See [packages/benchmarks](./packages/benchmarks/).
+Cross-vendor measurements (Claude / Codex / Gemini) show that, from the specification alone, LLMs write Kumiki apps of up to ~1,000 lines that do what their task asks, scored by hidden acceptance scenarios; logic built on HTTP effects is where the spec alone falls short, and with the CLI in the loop, the agents that run their own scenarios pass every task. Token efficiency is also high: an equivalent app is roughly 1.4–2.0× smaller than React (tokens / lines). See [packages/benchmarks](./packages/benchmarks/).
 
 ## Repository layout
 

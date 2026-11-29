@@ -74,7 +74,7 @@ Acceptance criteria passed:
 | v2 Kanban | 9/9 | — | 9/9 | — | 9/9 | — |
 | v3 Issue Tracker | 17/17 | 17/17 | 17/17 | 17/17 | 17/17 | 17/17 |
 | v4 Project Mgmt | 25/25 | 25/25 | 25/25 | 25/25 | 25/25 | 25/25 |
-| v5 Synced Notes | 9/14 | 14/14 | 0/14 | 14/14 | 10/14 | 14/14 |
+| v5 Synced Notes | 12/14 | 12/14 | 0/14 | 14/14 | 10/14 | 14/14 |
 | v6 Change Request | 30/30 | 30/30 | 30/30 | 30/30 | 30/30 | 30/30 |
 
 v1 and v2 were run on the spec track only, before the toolchain track existed.
@@ -83,26 +83,26 @@ Build, size and effort (v3–v6):
 
 | Task | Run | build | smoke | LOC | cl100k | minutes | `kumiki` calls |
 |---|---|:--:|:--:|---:|---:|---:|---:|
-| v3 | Claude | ✅ | ✅ | 719 | 5,874 | 10.2 | — |
-| | Claude + CLI | ✅ | ✅ | 646 | 5,222 | 8.7 | 4 |
+| v3 | Claude | ✅ | ✅ | 604 | 5,508 | 9.9 | — |
+| | Claude + CLI | ✅ | ✅ | 540 | 4,596 | 9.0 | 3 |
 | | Codex | ✅ | ✅ | 364 | 4,201 | 2.5 | — |
 | | Codex + CLI | ✅ | ✅ | 215 | 3,844 | 3.5 | 18 |
 | | Gemini | ✅ | ✅ | 979 | 7,766 | 6.3 | — |
 | | Gemini + CLI | ✅ | ✅ | 915 | 7,213 | 9.2 | 16 |
-| v4 | Claude | ✅ | ✅ | 1,006 | 9,686 | 12.6 | — |
-| | Claude + CLI | ✅ | ✅ | 851 | 7,742 | 9.9 | 3 |
+| v4 | Claude | ✅ | ✅ | 949 | 8,810 | 16.6 | — |
+| | Claude + CLI | ✅ | ✅ | 767 | 7,686 | 8.3 | 3 |
 | | Codex | ✅ | ✅ | 455 | 6,714 | 3.1 | — |
 | | Codex + CLI | ✅ | ✅ | 258 | 6,305 | 6.5 | 20 |
 | | Gemini | ✅ | ✅ | 1,439 | 12,357 | 9.4 | — |
 | | Gemini + CLI | ✅ | ✅ | 1,325 | 10,831 | 11.4 | 25 |
-| v5 | Claude | ✅ | ✅ | 279 | 1,945 | 9.6 | — |
-| | Claude + CLI | ✅ | ✅ | 252 | 2,079 | 8.4 | 4 |
+| v5 | Claude | ✅ | ✅ | 286 | 2,144 | 10.3 | — |
+| | Claude + CLI | ✅ | ✅ | 268 | 1,965 | 11.5 | 4 |
 | | Codex | ❌ E0001 | — | 251 | 2,126 | 1.7 | — |
 | | Codex + CLI | ✅ | ✅ | 252 | 2,257 | 7.1 | 36 |
 | | Gemini | ✅ | ❌ | 296 | 2,247 | 7.3 | — |
 | | Gemini + CLI | ✅ | ✅ | 342 | 2,642 | 17.2 | 41 |
-| v6 | Claude | ✅ | ✅ | +64 −7 | 10,787 | 3.7 | — |
-| | Claude + CLI | ✅ | ✅ | +64 −7 | 10,782 | 3.7 | 4 |
+| v6 | Claude | ✅ | ✅ | +56 −11 | 10,716 | 3.5 | — |
+| | Claude + CLI | ✅ | ✅ | +56 −8 | 10,727 | 3.7 | 3 |
 | | Codex | ✅ | ✅ | +56 −11 | 10,714 | 1.0 | — |
 | | Codex + CLI | ✅ | ✅ | +49 −10 | 10,678 | 1.9 | 8 |
 | | Gemini | ✅ | ✅ | +68 −4 | 10,927 | 4.1 | — |
@@ -119,20 +119,21 @@ command before `npx kumiki`.
   v6 change pass every criterion on the spec track for all three vendors. The
   contract names the ids and labels; the spec teaches the rest.
 - **Effects are where the spec alone falls short.** On v5 the spec track loses
-  5, 14 and 4 criteria; with the CLI all three reach 14/14.
-  - Claude and Gemini read the second bind of `updateNote.ok($value, $key)` as
-    the note's id. It is the effect's input, the whole `Note`, so the note
-    never shows as saved. The spec calls the bind "the request key", and the
-    checker gives it no type, so `check` and `smoke` are both clean.
+  2, 14 and 4 criteria. With the CLI, Codex and Gemini reach 14/14; Claude
+  keeps its two failures.
+  - Claude and Gemini read the second bind of `updateNote.err($error, $key)`
+    as the note's id. It is the effect's input, the whole `Note`, so a failed
+    save never shows as failed. The spec calls the bind "the request key", and
+    the checker gives it no type, so `check` and `smoke` are both clean.
   - Codex routed no `/404`, which the spec requires of every app (E0001). The
     v5 task spec has no routes, and the rule is the kind a compiler run
     catches at once.
   - Gemini's spec-track v5 also sends a `PUT` for a note still under its
     temporary id, which `smoke` reports.
-- **The vendors use the CLI differently.** Claude reads a guide and runs
-  `check` once or twice. Codex and Gemini write their own scenarios and run
-  them, up to 21 times on v5. Either way, with the CLI all three meet every
-  criterion of every task.
+- **The CLI helps the agents that run the app.** Claude reads a guide and runs
+  `check` once, which a wrong bind passes. Codex and Gemini write their own
+  scenarios and run them, up to 21 times on v5, and their v5 programs read the
+  note's id out of the bind (`$request.id`, `$req.id`).
 - **On the large tasks the tools shorten programs.** On v3 and v4 every
   toolchain program is shorter than the same vendor's spec-track one. Codex's
   programs are the shortest throughout: on v3 and v4, a third of Gemini's lines
@@ -146,8 +147,9 @@ command before `npx kumiki`.
 Each is filed against the spec or the tools, not the vendors:
 
 - **The second bind of an effect result is the input, not the request key the
-  spec names.** It cost two vendors five and four v5 criteria, silently: the
-  bind has no type, so nothing checks what it is used as.
+  spec names.** It cost Claude two v5 criteria on both tracks and Gemini four on
+  the spec track, silently: the bind has no type, so nothing checks what it is
+  used as.
 - **`retry=exponential(N, …)` counts attempts; the spec reads as counting
   retries.** v5's task spec says "at most three attempts in all" to stay clear
   of it.

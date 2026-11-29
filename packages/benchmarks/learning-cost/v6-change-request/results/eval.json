@@ -1,12 +1,12 @@
 [
   {
     "path": "packages/benchmarks/learning-cost/v6-change-request/results/Claude-toolchain/output.kumiki",
-    "chars": 38395,
-    "loc": 1048,
-    "cl100k": 10782,
+    "chars": 38123,
+    "loc": 1039,
+    "cl100k": 10727,
     "changed": {
-      "added": 64,
-      "removed": 7
+      "added": 56,
+      "removed": 8
     },
     "parse": true,
     "typecheck": true,
@@ -18,12 +18,12 @@
   },
   {
     "path": "packages/benchmarks/learning-cost/v6-change-request/results/Claude/output.kumiki",
-    "chars": 38410,
-    "loc": 1048,
-    "cl100k": 10787,
+    "chars": 38081,
+    "loc": 1036,
+    "cl100k": 10716,
     "changed": {
-      "added": 64,
-      "removed": 7
+      "added": 56,
+      "removed": 11
     },
     "parse": true,
     "typecheck": true,

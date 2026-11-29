@@ -1,9 +1,9 @@
 [
   {
     "path": "packages/benchmarks/learning-cost/v4-project-management/results/Claude-toolchain/output.kumiki",
-    "chars": 30469,
-    "loc": 851,
-    "cl100k": 7742,
+    "chars": 32760,
+    "loc": 767,
+    "cl100k": 7686,
     "parse": true,
     "typecheck": true,
     "build": true,
@@ -14,9 +14,9 @@
   },
   {
     "path": "packages/benchmarks/learning-cost/v4-project-management/results/Claude/output.kumiki",
-    "chars": 42417,
-    "loc": 1006,
-    "cl100k": 9686,
+    "chars": 39055,
+    "loc": 949,
+    "cl100k": 8810,
     "parse": true,
     "typecheck": true,
     "build": true,

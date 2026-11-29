@@ -59,7 +59,7 @@ Acceptance criteria passed:
 | v2 Kanban (~200 LOC) | 9/9 | — | 9/9 | — | 9/9 | — |
 | v3 Issue Tracker (~700 LOC) | 17/17 | 17/17 | 17/17 | 17/17 | 17/17 | 17/17 |
 | v4 Project Mgmt (~1,000 LOC) | 25/25 | 25/25 | 25/25 | 25/25 | 25/25 | 25/25 |
-| v5 Synced Notes (HTTP effects, ~300 LOC) | 9/14 | 14/14 | 0/14 | 14/14 | 10/14 | 14/14 |
+| v5 Synced Notes (HTTP effects, ~300 LOC) | 12/14 | 12/14 | 0/14 | 14/14 | 10/14 | 14/14 |
 | v6 Change Request (edit a 990-line app) | 30/30 | 30/30 | 30/30 | 30/30 | 30/30 | 30/30 |
 
 Models: Claude Opus 5.5, Codex `gpt-6.1-terra`, Gemini `gemini-4-neon`, all at reasoning effort `high`, one run per cell. v1 and v2 were run on the spec track only.
@@ -67,7 +67,7 @@ Models: Claude Opus 5.5, Codex `gpt-6.1-terra`, Gemini `gemini-4-neon`, all at r
 What the table says:
 
 - **Feature-heavy apps come out right from the spec alone.** All three vendors meet every criterion of v3, v4 and v6 without ever running a compiler, up to the ~1,000-line v4.
-- **Effects are where the spec alone falls short, and the tools close the gap.** On v5, where every action goes through an HTTP effect that can fail, be retried or be superseded, the spec track loses 4–14 criteria. Two vendors misread what an effect result's second bind holds, which nothing checks; the third forgot the `/404` route every app needs. With the CLI all three reach 14/14.
+- **Effects are where the spec alone falls short, and running the app closes the gap.** On v5, where every action goes through an HTTP effect that can fail, be retried or be superseded, the spec track loses 2–14 criteria. Two vendors misread what an effect result's second bind holds, which nothing checks; the third forgot the `/404` route every app needs. With the CLI, the two vendors that wrote and ran their own scenarios reach 14/14; Claude, which ran `check` once, keeps its two failures.
 - **Changing a large program stays small.** On v6 the six runs add 49–68 lines to the 990-line app and remove 4–11, and none breaks one of the 23 behaviours the change had to keep.
 
 ## Reproducing

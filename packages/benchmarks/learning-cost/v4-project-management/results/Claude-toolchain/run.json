@@ -2,7 +2,7 @@
   "vendor": "Claude",
   "model": "opus",
   "track": "toolchain",
-  "durationMs": 595909,
+  "durationMs": 500748,
   "timedOut": false,
   "exitCode": 0,
   "wrote": true,
@@ -10,5 +10,5 @@
     "guide": 2,
     "check": 1
   },
-  "commands": 5
+  "commands": 4
 }

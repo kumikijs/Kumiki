@@ -2,13 +2,13 @@
   "vendor": "Claude",
   "model": "opus",
   "track": "toolchain",
-  "durationMs": 503973,
+  "durationMs": 689930,
   "timedOut": false,
   "exitCode": 0,
   "wrote": true,
   "kumikiCalls": {
-    "guide": 2,
-    "check": 2
+    "guide": 3,
+    "check": 1
   },
   "commands": 4
 }

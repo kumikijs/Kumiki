@@ -2,7 +2,7 @@
   "vendor": "Claude",
   "model": "opus",
   "track": "spec",
-  "durationMs": 222458,
+  "durationMs": 212083,
   "timedOut": false,
   "exitCode": 0,
   "wrote": true,

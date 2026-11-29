@@ -5,20 +5,14 @@
     "failed": []
   },
   "Claude": {
-    "passed": 9,
+    "passed": 12,
     "total": 14,
-    "failed": [
-      "05-add-shows-the-saved-note",
-      "06-a-refused-add-is-taken-back",
-      "08-an-edit-is-saved",
-      "09-a-failed-save-can-be-retried",
-      "14-notes-are-saved-independently"
-    ]
+    "failed": ["09-a-failed-save-can-be-retried", "14-notes-are-saved-independently"]
   },
   "Claude-toolchain": {
-    "passed": 14,
+    "passed": 12,
     "total": 14,
-    "failed": []
+    "failed": ["09-a-failed-save-can-be-retried", "14-notes-are-saved-independently"]
   },
   "Codex": {
     "passed": 0,

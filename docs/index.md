@@ -26,7 +26,7 @@ features:
   - title: Easy for AI to edit in parts
     details: Each definition is independent and references are explicit. The CLI and MCP server provide per-definition list / view / add / replace / fix.
   - title: Measured ease of learning
-    details: Measured on Claude, Codex and Gemini — from the spec alone, apps up to ~1,000 lines do what their task asks, and with the CLI in the loop every task passes.
+    details: Measured on Claude, Codex and Gemini — from the spec alone, apps up to ~1,000 lines do what their task asks, and agents that run their own scenarios with the CLI pass every task.
     link: /guide/benchmarks
     linkText: See the benchmarks
   - title: Answers everything with working examples
