@@ -52,7 +52,10 @@ compares the two sets as multisets. Position is deliberately not part of it: a
 rewrite shorter than what it replaced shifts every diagnostic to its right, and
 a repair that inserts lines shifts every diagnostic below it, so a
 position-keyed comparison reads an untouched diagnostic as one the repair
-created. The message is what tells two diagnostics of one code apart, which matters
+created. A position the message itself names is left out the same way: `E0103`'s
+"declared later, at 8:28" names where the declaration is, and a repair that moves
+lines or columns moves that too, so the gate reads each `line:col` in a message as
+any position. The message is what tells two diagnostics of one code apart, which matters
 when a second repair balances the per-code counts: reword one `E0211` and
 resolve one `E0119`, and counting codes alone reports a clean repair while the
 reworded diagnostic is still there. Counting rather than set membership is what
@@ -1190,7 +1193,7 @@ Each value left out is written as the pattern that would match it, in the order 
 
 Coverage is judged once every arm's pattern fits the scrutinee: an arm that does not is [E0207](#e0207-pat-arity-mismatch), [E0208](#e0208-pat-type-mismatch) or [E0209](#e0209-pat-unknown-variant), reported alone. Where the scrutinee's type cannot be decided, for example `$el`, whose props the checker does not type, the result of a `fold`, `map` or `zip`, or a `map-request`'s `$1`, nothing is reported here, and a value no arm matches is a panic at run time ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)). A tuple with one such item is still judged on its other items, and its type is written with `?` in that place: `match (cs.fold(c, $2), c) with | (_, Red) -> 1 | (_, Green) -> 2` is reported on `Tuple(?, Color)` for `(_, Blue)`. The values the checker can name are reported even when other values hinge on an undecidable item. A `match` statement in a reducer body and a `match` in tile position are not values, and this code does not reach them.
 
-The bracketed sentence is added when the last arm ends in a `match` that nothing closes off ([Language §1.9](./language.md#_1-9-expression-language)). That `match` takes every arm written after it, so a `_ -> …` added at the end would be its arm, not this one's: `match x with | Red -> match y with | Small -> 1 | other -> 3` is reported on `Color` for `Green, Blue`, with the sentence added. The sentence names no position: `kumiki fix` tells errors apart by code, kind and message, so a position in the message would change whenever a fix moved the lines, and the error would read as new. When the inner `match` also takes an arm it can never reach, that arm is [W0219](#w0219-unreachable-nested-arm-warning) as well.
+The bracketed sentence is added when the last arm ends in a `match` that nothing closes off ([Language §1.9](./language.md#_1-9-expression-language)). That `match` takes every arm written after it, so a `_ -> …` added at the end would be its arm, not this one's: `match x with | Red -> match y with | Small -> 1 | other -> 3` is reported on `Color` for `Green, Blue`, with the sentence added. When the inner `match` also takes an arm it can never reach, that arm is [W0219](#w0219-unreachable-nested-arm-warning) as well.
 
 **Fix**: Add an arm for each value the message lists, or end the `match` with `_ -> …` for every value the other arms leave out. When the message adds that sentence, put the `match` that ends the last arm in parentheses first.
 
