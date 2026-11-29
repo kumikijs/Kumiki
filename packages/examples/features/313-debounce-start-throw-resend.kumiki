@@ -4,7 +4,7 @@
 #
 # `send` emits `record("a")` under `policy=debounce(50ms)`. `done` appends what
 # each `.ok` hands it to `log`. `onCrash` counts what `app.error` is told,
-# keeps the last one, and emits `record("b")` again.
+# keeps the last one, and emits `record` again, with `"b"`.
 #
 # `debounce` waits 50ms on emits of the same effect and launches only the last
 # one. A host's episode logger can throw as it records the request's

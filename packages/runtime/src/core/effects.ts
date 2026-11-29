@@ -105,6 +105,9 @@ export function makeEffectDispatcher(
     timers: Map<string, TimerEntry>;
     onceSeen: Map<string, Map<string, string>>;
     queues: Map<string, Queue>;
+    // How many emits a debounced effect has had, so an emit can tell that a reducer the report of
+    // a throw ran emitted the effect again, whether or not that emit left a timer.
+    debounced: Map<string, number>;
   };
   const state: RunState = {
     inflight: new Map(),
@@ -113,6 +116,7 @@ export function makeEffectDispatcher(
     timers: new Map(),
     onceSeen: new Map(),
     queues: new Map(),
+    debounced: new Map(),
   };
   // Set by `dispose`, so an emit that reaches the dispatcher afterwards (a reducer's later emits,
   // when an invoke disposed the app during its dispatch) launches nothing.
@@ -135,8 +139,10 @@ export function makeEffectDispatcher(
   // Records a request's `effect-start`: at the emit under a policy that defers the launch, and as
   // it launches under the others. What that throws goes to `onThrow`, as what throws inside
   // `launch` does, and not to the reducer that emitted; the request does not run, which
-  // `undefined` says. `unspend` first gives back what the policy spent on the request, so a
-  // reducer the report runs, such as an `app.error` reducer, can emit it again.
+  // `undefined` says. `unspend` runs first, so a reducer the report runs, such as an `app.error`
+  // reducer, finds the policy's state as a later emit should: under `once` it gives the input
+  // back, so that reducer can emit it again, and under `debounce` it settles the request's id,
+  // which names nothing once the request leaves no timer.
   const claim = (eff: EffectSpec, input: unknown, unspend?: () => void): string | undefined => {
     try {
       return onLaunch?.(eff.name, input) ?? "";
@@ -194,7 +200,9 @@ export function makeEffectDispatcher(
 
   // Releasing a request a policy deferred can commit the episode that claimed it, which hands it to
   // the logger's hooks. What they throw goes to `onThrow`, not to the reducer whose emit released
-  // it, so the dispatch carries on: a `debounce` still schedules the emit that replaced the request.
+  // it, so the dispatch carries on: a `debounce` still schedules the emit that replaced the request,
+  // unless a reducer the report runs emits the same effect, whose emit replaces it, or disposes
+  // the app.
   const release = (token: string, name: string): void => {
     try {
       onPolicyCancel?.(token, name);
@@ -269,16 +277,21 @@ export function makeEffectDispatcher(
       if (policy.kind === "debounce") {
         // Each step leaves the timers as a later emit should find them before it can report a
         // throw, since a reducer the report runs, such as an `app.error` reducer, can emit again.
+        const emitted = (state.debounced.get(eff.name) ?? 0) + 1;
+        state.debounced.set(eff.name, emitted);
         const prev = state.timers.get(eff.name);
         if (prev?.kind === "debounce") {
           clearTimeout(prev.h);
           state.timers.delete(eff.name);
           absorb(prev.id, id);
           if (prev.token) release(prev.token, eff.name);
-          // An emit the release's report made came after this one, so it replaces this one.
-          const next = state.timers.get(eff.name);
-          if (next) {
-            absorb(id, next.id);
+          if (disposed) return;
+          // An emit the release's report made came after this one, so it replaces this one, even
+          // when it left no timer: its own `effect-start` threw, or the report cancelled it.
+          if (state.debounced.get(eff.name) !== emitted) {
+            const next = state.timers.get(eff.name);
+            if (next) absorb(id, next.id);
+            else settle(id);
             return;
           }
         }
