@@ -4,14 +4,9 @@ import { feature } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
 import { checkSource, codesOf, locatedOf, textAt } from "./helpers/diagnostics.ts";
+import { respelled } from "./helpers/programs.ts";
 
 const SRC = readFileSync(feature("212-map-index-key-type"), "utf8");
-
-/** The example with `written`, which it holds once, replaced by `wrong`. */
-function respelled(written: string, wrong: string): string {
-  expect(SRC.split(written), `"${written}" is written once`).toHaveLength(2);
-  return SRC.replace(written, wrong);
-}
 
 describe("the index of a Map(K, V) is a K", () => {
   it("leaves the example's own keys alone", () => {
@@ -47,7 +42,7 @@ describe("the index of a Map(K, V) is a K", () => {
       "Int",
     ],
   ])("refuses another key type in %s, by check and by build", (_what, written, wrong, key, k, got) => {
-    const src = respelled(written, wrong);
+    const src = respelled(SRC, written, wrong);
     const errs = checkSource(src);
     expect(errs.map((e) => e.code)).toEqual(["E0201"]);
     expect(errs[0]?.message).toBe(`Expected ${k} but got ${got}`);

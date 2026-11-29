@@ -148,22 +148,55 @@ export function decodedType(e: Expr | undefined): TypeExpr | undefined {
   return undefined;
 }
 
+type TupleLit = Extract<Expr, { kind: "TupleLit" }>;
+
+/**
+ * The `Tuple` type a tuple stands for when it is written where that type was meant: one whose items
+ * each spell a type or are such a tuple themselves. `((Note, Int), Text)` stands for
+ * `Tuple(Tuple(Note, Int), Text)`; a tuple with a value among its items stands for none.
+ */
+export function tupleTypeOf(e: TupleLit): TypeExpr | undefined {
+  const args: TypeExpr[] = [];
+  for (const item of e.items) {
+    const t = decodedType(item) ?? (item.kind === "TupleLit" ? tupleTypeOf(item) : undefined);
+    if (!t) return undefined;
+    args.push(t);
+  }
+  return { kind: "TypeApp", name: "Tuple", args, pos: e.pos };
+}
+
 /**
  * Walks a `Decoder.Json(T)` argument in the order it is written, handing `type` each largest part
  * that spells a type and `value` each part that spells none. An argument that spells a type
  * throughout is one such part; in `{note: Note, n: 1}`, `Note` is a type and `1` a value.
+ *
+ * A tuple is a value, since a tuple type is written `Tuple(A, B)`, so its items are parts. `tuple`
+ * is handed each outermost tuple that stands for a type (`tupleTypeOf`), with that type, ahead of
+ * its items: one written where `Tuple` was meant. The tuples inside it are part of that type, so
+ * they are not handed on again.
  */
 export function visitDecodedParts(
   e: Expr | undefined,
   type: (t: TypeExpr) => void,
   value: (v: Expr) => void,
+  tuple?: (e: TupleLit, type: TypeExpr) => void,
 ): void {
   if (!e) return;
   const t = decodedType(e);
+  const parts = (es: readonly Expr[], inner: typeof tuple) => {
+    for (const p of es) visitDecodedParts(p, type, value, inner);
+  };
   if (t) type(t);
-  else if (e.kind === "Variant") for (const p of e.payload) visitDecodedParts(p, type, value);
-  else if (e.kind === "RecordLit") {
-    for (const f of e.fields) visitDecodedParts(f.value, type, value);
+  else if (e.kind === "Variant") parts(e.payload, tuple);
+  else if (e.kind === "RecordLit")
+    parts(
+      e.fields.map((f) => f.value),
+      tuple,
+    );
+  else if (e.kind === "TupleLit") {
+    const meant = tuple && tupleTypeOf(e);
+    if (meant) tuple(e, meant);
+    parts(e.items, meant ? undefined : tuple);
   } else value(e);
 }
 

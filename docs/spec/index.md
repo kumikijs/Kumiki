@@ -77,6 +77,7 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | [E0115](./errors.md#e0115-reserved-slot-name) | `reserved-slot-name` | slot | core |
 | [E0116](./errors.md#e0116-undef-call-undef-variant-undef-qualifier) | `undef-call` / `undef-variant` / `undef-qualifier` | fn | core |
 | [E0117](./errors.md#e0117-undef-type) | `undef-type` | type | core |
+| [E0241](./errors.md#e0241-tuple-as-type) | `tuple-as-type` | effect | http |
 | [E0118](./errors.md#e0118-undef-theme) | `undef-theme` | app | style |
 | [E0119](./errors.md#e0119-route-bind-out-of-scope) | `route-bind-out-of-scope` | reducer | routing |
 | [E0120](./errors.md#e0120-route-in-app-init) | `route-in-app-init` | app | routing |
@@ -119,6 +120,7 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | [E0237](./errors.md#e0237-tile-depth) | `tile-depth` | tile | core |
 | [E0238](./errors.md#e0238-unindexable-read) | `unindexable-read` | all | core |
 | [E0239](./errors.md#e0239-negative-theme-length) | `negative-theme-length` | app | style |
+| [E0240](./errors.md#e0240-reserved-field-name) | `reserved-field-name` | all | core |
 | [W0213](./errors.md#w0213-handler-on-inert-tile-warning) | `handler-on-inert-tile` | tile | core |
 | [W0214](./errors.md#w0214-fmt-placeholder-argument-mismatch-warning) | `fmt-placeholder-argument-mismatch` | all | stdlib |
 | [W0216](./errors.md#w0216-selection-beside-bind-warning) | `selection-beside-bind` | tile | forms |
