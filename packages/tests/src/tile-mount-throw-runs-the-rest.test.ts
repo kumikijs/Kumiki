@@ -30,9 +30,9 @@ function thrownBy(run: () => void): unknown {
 const shown = (root: ParentNode, id: string): string | null | undefined =>
   root.querySelector(`#${id}`)?.textContent;
 
-describe("a tile.mount reducer the host's logger threw on (example 309)", () => {
+describe("a tile.mount reducer the host's logger threw on", () => {
   it("leaves every other tile.mount and tile.unmount reducer of the render to run, then leaves the click", async () => {
-    const { root } = await mountFeature("309-tile-mount-throw-runs-the-rest", {
+    const { root } = await mountFeature("312-tile-mount-throw-runs-the-rest", {
       episodeLogger: throwingAfterRecording("seeFirst"),
     });
     const thrown = thrownBy(() => click(root, "Open"));
