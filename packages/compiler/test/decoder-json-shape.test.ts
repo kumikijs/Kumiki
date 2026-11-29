@@ -196,10 +196,20 @@ describe("Decoder.Json(T) refuses a value that is not a T", () => {
   });
 });
 
-// What the program reads holds only what its type declares, so `show` and `==` see a `T`, and a
-// record never keeps the `_tag` the runtime tells a variant by.
+// What the program reads holds only what its type declares at each position the check walks, so
+// `show` and `==` see a `T`, and a record there never keeps the `_tag` the runtime tells a variant by.
 describe("Decoder.Json(T) removes every key a position's type does not declare", () => {
   const ann = { id: 7, name: "Ann" };
+  const annKey = '{"id":7,"name":"Ann"}';
+  // A nested route's value, which the runtime gives the sub-route's pattern beside its fields.
+  const route = {
+    path: "/settings/profile",
+    pattern: "/settings",
+    params: {},
+    query: {},
+    hash: { _tag: "None" },
+    childPattern: "/settings/profile",
+  };
 
   it.each([
     { t: "User", value: { title: "dropped", ...ann }, read: ann },
@@ -220,6 +230,17 @@ describe("Decoder.Json(T) removes every key a position's type does not declare",
     },
     { t: "Shape", value: { _tag: "Circle", _0: 1, _1: 2, x: 3 }, read: { _tag: "Circle", _0: 1 } },
     { t: "Shape", value: { _tag: "Dot", _0: 1 }, read: { _tag: "Dot" } },
+    {
+      t: "Shape",
+      value: { _tag: "Square", _0: 1, _1: 2, _2: 3 },
+      read: { _tag: "Square", _0: 1, _1: 2 },
+    },
+    { t: "Tuple(User, Int)", value: [{ x: 1, ...ann }, 1], read: [ann, 1] },
+    {
+      t: "Result(User, Text)",
+      value: { _tag: "Ok", _0: { _tag: "a", ...ann }, _1: 0 },
+      read: { _tag: "Ok", _0: ann },
+    },
     {
       t: "When",
       value: { _tag: "At", _0: "2026-03-07T10:00:00Z", x: 1 },
@@ -249,16 +270,25 @@ describe("Decoder.Json(T) removes every key a position's type does not declare",
       value: { _tag: "a", x: 1, name: "a.txt", size: 3, type: "text/plain", _file: {} },
       read: { name: "a.txt", size: 3, type: "text/plain", _file: {} },
     },
+    { t: "Route", value: { ...route, x: 1 }, read: route },
+    // A Map's value is a position like any other; its key is stored, so the next table refuses it.
+    { t: "Map(User, User)", value: { [annKey]: { x: 1, ...ann } }, read: { [annKey]: ann } },
   ])("reads $value as $t into $read", async ({ t, value, read }) => {
     expect((await checkOf(t))(value)).toBeUndefined();
-    expect(value).toEqual(read);
+    expect(value).toStrictEqual(read);
   });
 
   it.each([
     { t: "Map(User, Int)", key: '{"_tag":"a","id":7,"name":"Ann"}', refused: "expected User" },
     { t: "Map(User, Int)", key: '{"id":7,"name":"Ann","x":1}', refused: "expected User" },
     { t: "Set(Shape)", key: '{"_0":1,"_tag":"Dot"}', refused: "expected Shape" },
-  ])("refuses the key $key of a $t, which holds a key no value is stored with", async ({
+    {
+      t: "Set(File)",
+      key: '{"_file":{},"name":"a.txt","size":3,"type":"text/plain","x":1}',
+      refused: "expected File",
+    },
+    { t: "Map(User, User)", key: '{"id":7,"name":"Ann","x":1}', refused: "expected User" },
+  ])("refuses the key $key of a $t, which a pruned copy would make another key", async ({
     t,
     key,
     refused,
@@ -272,15 +302,46 @@ describe("Decoder.Json(T) removes every key a position's type does not declare",
   it("removes the keys at the positions it took before the one it refuses", async () => {
     const value = { u: { x: 1, ...ann }, m: { "-0": 5 }, y: 2 };
     const check = await checkOf("{u: User, m: Map(Int, Int)}");
-    expect(check(value)).toEqual(failure("expected Int", ["m", { key: "-0" }]));
-    expect(value).toEqual({ u: ann, m: { "-0": 5 }, y: 2 });
+    expect(check(value)).toStrictEqual(failure("expected Int", ["m", { key: "-0" }]));
+    expect(value).toStrictEqual({ u: ann, m: { "-0": 5 }, y: 2 });
   });
 
-  it("throws on a frozen value that holds a key its type does not declare", async () => {
-    const check = await checkOf("User");
-    expect(() => check(Object.freeze({ _tag: "a", ...ann }))).toThrow(TypeError);
-    expect(check(Object.freeze({ ...ann }))).toBeUndefined();
-    expect((await checkOf("Option(Int)"))(Object.freeze({ _tag: "None" }))).toBeUndefined();
+  // The route a program stores in a Set is read back as the key it was stored under.
+  it("keeps a Route's childPattern, so a Set(Route) the program stored reads back", async () => {
+    const member =
+      '{"childPattern":"/settings/profile","hash":{"_tag":"None"},"params":{},"path":"/settings/profile","pattern":"/settings","query":{}}';
+    expect((await checkOf("Set(Route)"))({ [member]: true })).toBeUndefined();
+  });
+
+  // The check prunes the value it is handed where it is, so one object at two positions is pruned
+  // to both of their types: a host provider hands it a value that shares no object between them.
+  it.each([
+    { t: "{a: User, b: {id: Int}}", refused: undefined },
+    { t: "{b: {id: Int}, a: User}", refused: failure("missing", ["a", "name"]) },
+  ])("prunes one object at two positions of $t to both of their types", async ({ t, refused }) => {
+    const shared = { ...ann };
+    const value = { a: shared, b: shared };
+    expect((await checkOf(t))(value)).toStrictEqual(refused);
+    expect(value).toStrictEqual({ a: { id: 7 }, b: { id: 7 } });
+  });
+
+  it.each([
+    { t: "User", value: { _tag: "a", ...ann }, at: ["_tag"] },
+    { t: "{u: User}", value: { u: Object.freeze({ x: 1, ...ann }) }, at: ["u", "x"] },
+    { t: "Option(Int)", value: { _tag: "None", _0: 1 }, at: ["_0"] },
+  ])("refuses a key it cannot remove from a frozen $value as $t, at that key", async ({
+    t,
+    value,
+    at,
+  }) => {
+    expect((await checkOf(t))(Object.freeze(value))).toStrictEqual(failure("undeclared", at));
+  });
+
+  it.each([
+    { t: "User", value: { ...ann } },
+    { t: "Option(Int)", value: { _tag: "None" } },
+  ])("takes a frozen $value as $t, which holds no key to remove", async ({ t, value }) => {
+    expect((await checkOf(t))(Object.freeze(value))).toBeUndefined();
   });
 });
 
@@ -409,7 +470,7 @@ describe("Decoder.Json(T) checks a growing generic 32 levels down", () => {
   ])("removes a key $depth levels down only while it checks there", async ({ depth, read }) => {
     const bottom = { v: [], next: { _tag: "None" }, x: 1 };
     expect((await checkOf("Nest(Int)"))(nested(depth, bottom))).toBeUndefined();
-    expect(bottom).toEqual(read);
+    expect(bottom).toStrictEqual(read);
   });
 });
 

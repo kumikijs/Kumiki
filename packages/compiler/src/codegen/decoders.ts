@@ -3,7 +3,7 @@ import { type TypeEnv, typeToString, unaliasType } from "../assignable.ts";
 import { assertNever, type TypeExpr } from "../ast.ts";
 import { keyRepresentation } from "../key-representation.ts";
 import { expandNamed, GENERIC_SELF_NESTING_LIMIT, typeKey } from "../refinement-positions.ts";
-import { FILE_FIELDS } from "../stdlib-types.ts";
+import { FILE_FIELDS, ROUTE_TYPE } from "../stdlib-types.ts";
 import type { NestedRefinements } from "./nested-refinements.ts";
 
 /** The checks a module's `Decoder.Json(T)`s lower to, and the declarations they need. */
@@ -14,8 +14,13 @@ export type Decoders = {
    * it can check: a function that answers `undefined` for a value that is a `t`, and otherwise the
    * first position that is not (the shape a refused predicate has, so the handlers report both
    * alike). It reads a `Time` position given as text by `Time.parse`'s grammar and writes the
-   * instant back in place. It removes each key a record holds beyond its fields, and a variant
-   * beyond its tag and payloads, so the value it accepted holds a `t` and nothing else.
+   * instant back in place. At every position it checks, it removes each key a record holds beyond
+   * its fields, and a variant beyond its tag and payloads, so what it accepted holds a `t` there
+   * and nothing else, but for the keys the runtime keeps beside a type's fields (a `File`'s
+   * `_file`, a `Route`'s `childPattern`). A position past the limit on a growing generic is
+   * neither checked nor pruned, and a key it cannot remove, as from a frozen value, is refused
+   * there as `undeclared`. It prunes one object at two positions for each in turn, so the
+   * position it accepted first can lose what the second removes: a value must not share one.
    */
   decoderOf(t: TypeExpr): string | undefined;
 };
@@ -37,6 +42,12 @@ const whole = (x: string): string =>
  * representation has none to make.
  */
 const KEY_AS_STORED = "const kk = k;";
+
+/**
+ * What the runtime keeps in a `route` value beside `Route`'s fields: the sub-route's pattern under a
+ * nested route. A route the program stored in a `Set(Route)` keeps it in the stored key too.
+ */
+const ROUTE_KEPT = ["childPattern"];
 
 /** The primitives a structured key's JSON holds as `null` when they are not finite. */
 const NUMERIC_IN_KEY: ReadonlySet<string> = new Set(["Int", "Float", "Time"]);
@@ -70,10 +81,14 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
   const unless = (check: string, label: string): string =>
     `if (!(${check})) return ${fail(label)};`;
 
-  /** A statement removing each key of `v` that `keys` does not name. */
+  /**
+   * A statement removing each key of `v` that `keys` does not name, refusing one it cannot remove
+   * (a frozen or sealed value keeps it) at that key rather than throwing, so it is reported as any
+   * other refusal is.
+   */
   const keepOnly = (keys: readonly string[]): string => {
     const other = keys.map((k) => `k !== ${JSON.stringify(k)}`).join(" && ") || "true";
-    return `for (const k of Object.keys(v)) if (${other}) delete v[k];`;
+    return `for (const k of Object.keys(v)) if (${other} && !Reflect.deleteProperty(v, k)) return ${fail("undeclared", "[k]")};`;
   };
 
   /** The keys a variant with `payloads` payloads is held in: its tag, then `_0`, `_1`, …. */
@@ -150,7 +165,7 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
         case "TypeRefinement":
           return shapeOf(t.inner, label, generics);
         case "TypeRecord":
-          return recordOf(t.fields, label, generics);
+          return recordOf(t.fields, label, generics, t === ROUTE_TYPE ? ROUTE_KEPT : []);
         case "TypeUnion": {
           const tags = t.variants.map(
             (variant) => `v?.${VARIANT_TAG_FIELD} === ${JSON.stringify(variant.name)}`,

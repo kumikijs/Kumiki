@@ -88,7 +88,9 @@ export async function indexedRead(input: unknown, cfg?: IndexedDbCfg): Promise<E
 }
 
 // A stored record is a structured clone, not a text, so `Decoder.Text` and `Decoder.Bytes` have
-// nothing to read and `Decoder.Json(T)` only checks it.
+// nothing to read, and `Decoder.Json(T)` parses nothing: it checks the record where it is, writing
+// each `Time` it reads from text back and removing each key its type does not declare, so the point
+// read delivers that same record.
 const CANNOT_READ = { text: "Decoder.Text", bytes: "Decoder.Bytes" } as const;
 
 async function pointRead(

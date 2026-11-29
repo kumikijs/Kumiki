@@ -11,8 +11,10 @@
 # builds.
 #
 # `smoke` makes the request through the real HTTP path against
-# `306-decode-drops-undeclared-keys.http.json`; packages/tests/src/http-decode-shape.test.ts
-# checks what `.ok` receives there.
+# `306-decode-drops-undeclared-keys.http.json`. The scenario's script hands
+# `.ok` the value already decoded, so it pins only what the page shows; the
+# decode path itself, from that fixture's body to what `.ok` receives, is
+# pinned in packages/tests/src/http-decode-shape.test.ts.
 
 type Item = {n: Int}
 

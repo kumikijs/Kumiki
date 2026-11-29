@@ -203,10 +203,16 @@ app S
     expect(seen).toBe(why);
   });
 
-  it("drops the keys a stored record's type does not declare, so .ok gets the record", async () => {
+  it.each([
+    { storage: localStorage, cap: "storage.read" },
+    { storage: sessionStorage, cap: "session.read" },
+  ])("drops the keys a record in $cap's storage does not declare, so .ok gets it", async ({
+    storage,
+    cap,
+  }) => {
     const app = await loadSource(`slot got : Option({n: Int}) = None
 
-effect load cap=storage.read
+effect load cap=${cap}
             in=Unit
             out=Result(Option({n: Int}), Text)
             map-request={key: "item", decode: Decoder.Json({n: Int})}
@@ -217,11 +223,11 @@ reducer ok   on=load.ok($v, _) do= got := $v
 tile App = column(text("x"))
 
 app S
-    caps   = [storage.read]
+    caps   = [${cap}]
     routes = {"/" -> App, "/404" -> App}
     init   = []
 `);
-    localStorage.setItem("item", JSON.stringify({ _tag: "a", n: 1, note: "dropped" }));
+    storage.setItem("item", JSON.stringify({ _tag: "a", n: 1, note: "dropped" }));
     const got = await withMounted(app, async () => {
       const live = defined(app.live, "the app's live map") as Record<string, { _tag?: string }>;
       await waitUntil(() => live.got?._tag === "Some", { timeoutMs: 3000 });

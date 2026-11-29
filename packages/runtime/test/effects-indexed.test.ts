@@ -153,6 +153,22 @@ describe("indexed-* happy path with in-memory mock", () => {
     });
   });
 
+  // `Decoder.Json(T)` removes the keys its type does not declare from the value it is handed.
+  it("a point read delivers the record its Decoder.Json check pruned, not a copy of it", async () => {
+    const localCfg: IndexedDbCfg = { ...cfg, name: "happy-db-decode-prunes" };
+    await indexedWrite({ store: "notes", key: "a", value: { body: "hi", note: "x" } }, localCfg);
+    const keepBody = (v: unknown) => {
+      const record = v as object;
+      for (const k of Object.keys(record)) if (k !== "body") Reflect.deleteProperty(record, k);
+      return undefined;
+    };
+    const read = await indexedRead({ store: "notes", key: "a", decode: keepBody }, localCfg);
+    expect(read).toStrictEqual({
+      kind: "ok",
+      value: { _tag: "Some", _0: { body: "hi" } },
+    });
+  });
+
   it("a point read whose Decoder.Json check throws is a decode failure", async () => {
     const localCfg: IndexedDbCfg = { ...cfg, name: "happy-db-decode-throws" };
     await indexedWrite({ store: "notes", key: "a", value: { body: "" } }, localCfg);
