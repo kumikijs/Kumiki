@@ -90,8 +90,32 @@ export async function indexedRead(input: unknown, cfg?: IndexedDbCfg): Promise<E
 // A stored record is a structured clone, not a text, so `Decoder.Text` and `Decoder.Bytes` have
 // nothing to read, and `Decoder.Json(T)` parses nothing: it checks the record where it is, writing
 // each `Time` it reads from text back and removing each key its type does not declare, so the point
-// read delivers that same record.
+// read delivers the record it checked.
 const CANNOT_READ = { text: "Decoder.Text", bytes: "Decoder.Bytes" } as const;
+
+/**
+ * `v` with each array and plain object at a position of its own, and anything else (a `Bytes`, a
+ * `File`'s `Blob`) as it is. A structured clone keeps one object met at two positions as one, and
+ * the check prunes each position for its own type, so without this a key it removes at one
+ * position would go from the other too. An object met again inside itself is a cycle, which has no
+ * end to copy, so the copy holds its own copy there, a cycle as the record was. Each key is
+ * defined rather than assigned, so a `__proto__` key stays a key.
+ */
+function unshared(v: unknown, within = new Map<object, object>()): unknown {
+  if (v === null || typeof v !== "object") return v;
+  const p = Object.getPrototypeOf(v);
+  if (!Array.isArray(v) && p !== null && Object.getPrototypeOf(p) !== null) return v;
+  const met = within.get(v);
+  if (met) return met;
+  const copy = Array.isArray(v) ? new Array(v.length) : {};
+  within.set(v, copy);
+  for (const [k, x] of Object.entries(v)) {
+    const value = unshared(x, within);
+    Object.defineProperty(copy, k, { value, writable: true, enumerable: true, configurable: true });
+  }
+  within.delete(v);
+  return copy;
+}
 
 async function pointRead(
   input: { store: string; key: string; decode?: unknown },
@@ -112,9 +136,10 @@ async function pointRead(
     const value = await reqToPromise(tx.objectStore(input.store).get(input.key));
     if (value === undefined) return { kind: "ok", value: _stdlibCore.None };
     if (decode === "none") return { kind: "ok", value: _stdlibCore.Some(null) };
-    const refused = decodeRefusal(decode, value);
+    const record = typeof decode === "function" ? unshared(value) : value;
+    const refused = decodeRefusal(decode, record);
     if (refused) return { kind: "err", value: refused };
-    return { kind: "ok", value: _stdlibCore.Some(value) };
+    return { kind: "ok", value: _stdlibCore.Some(record) };
   } catch (e) {
     return { kind: "err", value: String(e) };
   }
