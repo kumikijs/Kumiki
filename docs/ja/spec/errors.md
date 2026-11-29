@@ -474,14 +474,15 @@ builtin tile の名前も候補に含まれない。tile は関数ではなく�
 
 ### E0241 `tuple-as-type`
 
-`Decoder.Json(T)` の引数が、要素がすべて型であるタプルになっている（`Decoder.Json((Note, Int))` など）。`T` は型であり（[E0117](#e0117-undef-type)）、タプル型は `Tuple(T1, ..., Tn)` と書く（[言語 §1.3.2](./language.md#_1-3-2-ビルトイン汎化型)）：`(a, b)` はタプルの*値*の書き方であり、そう綴る宣言された型はない（`slot p : (Int, Text)` は `(` での parse エラーになる）。そのため引数は型を名指さず、decoder は要素が示すことを何も検査しないことになる。
+`Decoder.Json(T)` の引数が、要素がすべて型であるタプルになっている（`Decoder.Json((Note, Int))` など。要素にそうしたタプルを含んでもよい）。`T` は型であり（[E0117](#e0117-undef-type)）、タプル型は `Tuple(T1, ..., Tn)` と書く（[言語 §1.3.2](./language.md#_1-3-2-ビルトイン汎化型)）：`(a, b)` はタプルの*値*の書き方であり、そう綴る宣言された型はない（`slot p : (Int, Text)` は `(` での parse エラーになる）。そのため引数は型を名指さず、decoder は要素が示すことを何も検査しないことになる。
 
 > ``The tuple `(<type>, <type>)` is a value, and Decoder.Json decodes by a type: write the tuple type as `Tuple(<type>, <type>)` ``
 
-引数の中のどこにタプルがあっても、そのタプルの `(` で報告される：`Decoder.Json(List((Note, Int)))` も `Decoder.Json({pair: (Note, Int)})` も内側のタプルでの E0241 になる。各要素はそれでも型として解決されるので、綴りを間違えた要素はその名前での E0117 としてこれの後に報告され、以前の `check` が報告していた未定義バリアントの [E0116](#e0116-undef-call-undef-variant-undef-qualifier) になることはない。要素に値を含むタプル（`(Note, 1)` など）は他の値と同じく型を名指さず、報告されないが、型を綴る要素は解決される。2 つ目以降の引数にあるタプルは [E0213](#e0213-call-arity-mismatch) に任せる。
+引数の中のどこにタプルがあっても、そのタプルの `(` で報告される：`Decoder.Json(List((Note, Int)))` も `Decoder.Json({pair: (Note, Int)})` も内側のタプルでの E0241 になる。そうしたタプルの中のタプルは、こう書かれた 1 つのタプル型の一部であり、外側の `(` で 1 度だけ報告される：`Decoder.Json(((Note, Int), Text))` は `Tuple(Tuple(Note, Int), Text)` を示す。外側のタプルが値を持つとき（`((Note, Int), 1)` など）は、内側のタプルだけが報告される。各要素はそれでも型として解決されるので、綴りを間違えた要素はその名前での E0117 としてこれの後に報告され、以前の `check` が報告していた未定義バリアントの [E0116](#e0116-undef-call-undef-variant-undef-qualifier) になることはない。要素に値を含むタプル（`(Note, 1)` など）は他の値と同じく型を名指さず、報告されないが、型を綴る要素は解決される。2 つ目以降の引数にあるタプルは [E0213](#e0213-call-arity-mismatch) に任せる。
 
 **修正**：メッセージが示す型を書く：`Decoder.Json(Tuple(Note, Int))`。この decoder は各要素をその添字の位置でそれぞれの型に照らして検査する。
 
+### E0118 `undef-theme`
 
 `app.theme = <name>` の `<name>` が、`theme` 定義でも slot でもない。どちらも正しい書き方であり、theme 名ならその theme を選び、slot ならその値が名指す theme を選ぶ — つまり実行中に theme を切り替えられる（[スタイル §4.6](./style.md#_4-6-dark-mode)）。
 

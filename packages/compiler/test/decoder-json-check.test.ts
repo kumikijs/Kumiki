@@ -41,6 +41,31 @@ effect load cap=storage.read
 const program = (decoder: string, extra = ""): string =>
   storageRead(`{key: "k", decode: ${decoder}}`, extra);
 
+/** Each place a decoder can be written, with the program that writes `decoder` there. */
+const PLACES: { place: string; src: (decoder: string) => string }[] = [
+  { place: "a storage read's map-request", src: (decoder) => program(decoder) },
+  {
+    place: "an http request's map-request",
+    src: (decoder) =>
+      granted(
+        "http.get",
+        `effect load cap=http.get
+          in=Unit
+          out=Result(Note, HttpError)
+          map-request={url: "/note", decode: ${decoder}}`,
+      ),
+  },
+  {
+    place: "a fn that builds the request",
+    src: (decoder) =>
+      storageRead(`request("k")`, `fn request(key: Text) = {key: key, decode: ${decoder}}`),
+  },
+  {
+    place: "a let inside a map-request",
+    src: (decoder) => storageRead(`let d = ${decoder} in {key: "k", decode: d}`),
+  },
+];
+
 type Check = (v: unknown) => { kind: string; args: unknown[]; path: unknown[] } | undefined;
 
 /** The `decode` the compiled `load` effect hands its capability. */
@@ -163,31 +188,6 @@ describe("Decoder.Json(T) carries T's check to the handler", () => {
 });
 
 describe("Decoder.Json(T) resolves T as a type", () => {
-  /** Each place a decoder can be written, with the program that writes `decoder` there. */
-  const PLACES: { place: string; src: (decoder: string) => string }[] = [
-    { place: "a storage read's map-request", src: (decoder) => program(decoder) },
-    {
-      place: "an http request's map-request",
-      src: (decoder) =>
-        granted(
-          "http.get",
-          `effect load cap=http.get
-            in=Unit
-            out=Result(Note, HttpError)
-            map-request={url: "/note", decode: ${decoder}}`,
-        ),
-    },
-    {
-      place: "a fn that builds the request",
-      src: (decoder) =>
-        storageRead(`request("k")`, `fn request(key: Text) = {key: key, decode: ${decoder}}`),
-    },
-    {
-      place: "a let inside a map-request",
-      src: (decoder) => storageRead(`let d = ${decoder} in {key: "k", decode: d}`),
-    },
-  ];
-
   /** One E0117 for `name`, at the one place `src` writes it. */
   const undefinedAt = (src: string, name: string) => {
     expect(src.indexOf(name), `"${name}" is written once`).toBe(src.lastIndexOf(name));
@@ -276,11 +276,74 @@ describe("Decoder.Json(T) resolves T as a type", () => {
 });
 
 describe("Decoder.Json(T) and a tuple, which is a value", () => {
-  /** The one E0241 for the tuple written `tuple` in `src`, which names the type `type`. */
-  const tupleAt = (src: string, tuple: string, type: string) => ({
+  /**
+   * The E0241 for the tuple that starts at the text `at` in `src`, which the message spells as
+   * `tuple` and whose type it names as `type`.
+   */
+  const tupleAt = (src: string, at: string, type: string, tuple = at) => ({
     code: "E0241",
     message: `The tuple \`${tuple}\` is a value, and Decoder.Json decodes by a type: write the tuple type as \`${type}\``,
-    ...posOf(src, tuple),
+    ...posOf(src, at),
+  });
+
+  it.each(PLACES)("reports a tuple in $place as E0241", ({ src }) => {
+    const written = src("Decoder.Json((Note, Int))");
+    expect(locatedOf(written)).toEqual([tupleAt(written, "(Note, Int)", "Tuple(Note, Int)")]);
+  });
+
+  it.each([
+    { what: "no space after the comma", at: "(Note,Int)" },
+    { what: "a line break inside", at: "(Note,\n                     Int)" },
+  ])("reports a tuple written with $what at its (, spelt as the type prints", ({ at }) => {
+    const src = program(`Decoder.Json(${at})`);
+    expect(locatedOf(src)).toEqual([tupleAt(src, at, "Tuple(Note, Int)", "(Note, Int)")]);
+  });
+
+  it("reports each tuple in a record written in place", () => {
+    const src = program("Decoder.Json({a: (Note, Int), b: (Text, Int)})");
+    expect(locatedOf(src)).toEqual([
+      tupleAt(src, "(Note, Int)", "Tuple(Note, Int)"),
+      tupleAt(src, "(Text, Int)", "Tuple(Text, Int)"),
+    ]);
+  });
+
+  it.each([
+    {
+      decoder: "Decoder.Json(((Note, Int), Text))",
+      tuple: "((Note, Int), Text)",
+      type: "Tuple(Tuple(Note, Int), Text)",
+    },
+    {
+      decoder: "Decoder.Json((Text, (Note, (NoteId, Int))))",
+      tuple: "(Text, (Note, (NoteId, Int)))",
+      type: "Tuple(Text, Tuple(Note, Tuple(NoteId, Int)))",
+    },
+    {
+      decoder: "Decoder.Json((Tuple(Note, Int), Text))",
+      tuple: "(Tuple(Note, Int), Text)",
+      type: "Tuple(Tuple(Note, Int), Text)",
+    },
+  ])("reports $tuple once, with the inner tuples in the type to write", ({
+    decoder,
+    tuple,
+    type,
+  }) => {
+    const src = program(decoder);
+    expect(locatedOf(src)).toEqual([tupleAt(src, tuple, type)]);
+  });
+
+  it("reports the inner tuple alone when the outer one holds a value", () => {
+    const src = program("Decoder.Json(((Note, Int), 1))");
+    expect(locatedOf(src)).toEqual([tupleAt(src, "(Note, Int)", "Tuple(Note, Int)")]);
+    expect(locatedOf(program("Decoder.Json(((Note, 1), Text))"))).toEqual([]);
+  });
+
+  it("resolves the items of an inner tuple as types, reported after the tuple", () => {
+    const src = program("Decoder.Json(((Notte, Int), Text))");
+    expect(locatedOf(src)).toEqual([
+      tupleAt(src, "((Notte, Int), Text)", "Tuple(Tuple(Notte, Int), Text)"),
+      { code: "E0117", message: 'Reference to undefined type "Notte"', ...posOf(src, "Notte") },
+    ]);
   });
 
   it.each([

@@ -514,14 +514,15 @@ The argument of **`Decoder.Json(T)`** is a type too, though it is written where 
 
 ### E0241 `tuple-as-type`
 
-The argument of `Decoder.Json(T)` is a tuple whose items are all types, such as `Decoder.Json((Note, Int))`. `T` is a type ([E0117](#e0117-undef-type)), and a tuple type is written `Tuple(T1, ..., Tn)` ([Language §1.3.2](./language.md#_1-3-2-built-in-generic-types)): `(a, b)` is how a tuple *value* is written, and no declared type is spelt that way (`slot p : (Int, Text)` is a parse error at the `(`). So the argument names no type, and the decoder would check nothing of what its items say.
+The argument of `Decoder.Json(T)` is a tuple whose items are all types, or tuples whose items are, such as `Decoder.Json((Note, Int))`. `T` is a type ([E0117](#e0117-undef-type)), and a tuple type is written `Tuple(T1, ..., Tn)` ([Language §1.3.2](./language.md#_1-3-2-built-in-generic-types)): `(a, b)` is how a tuple *value* is written, and no declared type is spelt that way (`slot p : (Int, Text)` is a parse error at the `(`). So the argument names no type, and the decoder would check nothing of what its items say.
 
 > ``The tuple `(<type>, <type>)` is a value, and Decoder.Json decodes by a type: write the tuple type as `Tuple(<type>, <type>)` ``
 
-It is reported at the tuple's `(`, wherever in the argument the tuple stands: `Decoder.Json(List((Note, Int)))` and `Decoder.Json({pair: (Note, Int)})` are E0241 at the inner tuple. Each item is still resolved as a type, so a misspelt one is E0117 at its name, reported after this, and never [E0116](#e0116-undef-call-undef-variant-undef-qualifier) as an undefined variant, which `check` reported before. A tuple with a value among its items, such as `(Note, 1)`, names no type like any value and is not reported, though its items that spell types are resolved. A tuple in an argument after the first is left to [E0213](#e0213-call-arity-mismatch).
+It is reported at the tuple's `(`, wherever in the argument the tuple stands: `Decoder.Json(List((Note, Int)))` and `Decoder.Json({pair: (Note, Int)})` are E0241 at the inner tuple. A tuple inside such a tuple is part of the one tuple type written this way, which is reported once, at the outer `(`: `Decoder.Json(((Note, Int), Text))` names `Tuple(Tuple(Note, Int), Text)`. When the outer tuple holds a value, as `((Note, Int), 1)` does, only the inner one is reported. Each item is still resolved as a type, so a misspelt one is E0117 at its name, reported after this, and never [E0116](#e0116-undef-call-undef-variant-undef-qualifier) as an undefined variant, which `check` reported before. A tuple with a value among its items, such as `(Note, 1)`, names no type like any value and is not reported, though its items that spell types are resolved. A tuple in an argument after the first is left to [E0213](#e0213-call-arity-mismatch).
 
 **Fix**: Write the type the message names: `Decoder.Json(Tuple(Note, Int))`. That decoder holds each member to its own type, at its index.
 
+### E0118 `undef-theme`
 
 `app.theme = <name>` where `<name>` is neither a `theme` definition nor a slot. Both are legal: a theme name selects that theme, and a slot selects whichever theme its value names, so the theme can change while the app runs ([Style §4.6](./style.md#_4-6-dark-mode)).
 

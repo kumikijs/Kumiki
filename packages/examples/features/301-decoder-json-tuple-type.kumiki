@@ -6,9 +6,12 @@
 # read as types, so a misspelt one is E0117, not an undefined variant.
 #
 # Written as below, the decoder holds each member to its type. `boot` stores a
-# pair whose note has an id that is no uuid, so the read is `.err` and the app
-# starts with nothing pinned; `smoke` reads it back through the real storage
-# handler, and the scenario scripts the two answers that gives.
+# pair whose note has an id that is no uuid, and reads it back: the decoder
+# refuses it, so the read is `.err` and the app starts with nothing pinned.
+# "Pin a note" stores a pair whose id is a uuid and reads that back, which the
+# decoder accepts. The scenario scripts the reads' answers, so it pins what the
+# app does with each; the decoder's own answers, through the real storage
+# handler, are pinned by the tests package.
 
 type NoteId = nominal Text where uuid
 type Note   = {id: NoteId, text: Text where nonempty}
@@ -17,26 +20,25 @@ type Pinned = Tuple(Note, Int)
 slot pinned : Option(Pinned) = None
 slot status : Text           = "loading"
 
-effect seedPinned cap=storage.write
-                  in=Tuple({id: Text, text: Text}, Int)
-                  out=Result(Unit, Text)
-                  map-request={key: "pinned", value: $1}
+effect storePinned cap=storage.write
+                   in=Tuple({id: Text, text: Text}, Int)
+                   out=Result(Unit, Text)
+                   map-request={key: "pinned", value: $1}
 
 effect loadPinned cap=storage.read
                   in=Unit
                   out=Result(Option(Pinned), Text)
-                  policy=once
                   map-request={key: "pinned", decode: Decoder.Json(Tuple(Note, Int))}
 
-reducer boot    on=app.start             do= emit seedPinned(({id: "legacy-1", text: "old"}, 3))
-reducer seeded  on=seedPinned.ok(_, _)   do= emit loadPinned()
+reducer boot    on=app.start             do= emit storePinned(({id: "legacy-1", text: "old"}, 3))
+reducer stored  on=storePinned.ok(_, _)  do= emit loadPinned()
 reducer loaded  on=loadPinned.ok($p, _)  do= pinned := $p
                                             status := "restored"
 reducer refused on=loadPinned.err(_, _)  do= status := "refused"
 
 reducer pin
     on=ui.click(PinBtn)
-    do= pinned := Some(({id: NoteId.fresh(), text: "new note"}, 1))
+    do= emit storePinned(({id: "0b8f2c1e-3d4a-4f5b-8c6d-7e8f9a0b1c2d", text: "new note"}, 1))
 
 tile PinBtn = button(text="Pin a note") {id: "pin"}
 

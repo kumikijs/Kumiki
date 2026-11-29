@@ -633,22 +633,26 @@ function checkDecodedArgs(
     first,
     (t) => resolveType(t, sym, errors),
     value,
-    (tuple, items) => errors.push(tupleAsType(tuple.pos, items)),
+    (tuple, type) => errors.push(tupleAsType(tuple, type)),
   );
   for (const a of rest) visitDecodedParts(a, leftToTheCount, value);
   visitDecodedParts(first, (t) => errors.push(...undecodableErrors(t, sym)), checkedAbove);
 }
 
 // `(a, b)` only ever spells a value, so a tuple of types names no type for the decoder to check by.
-function tupleAsType(pos: Pos, items: TypeExpr[]): KumikiError {
-  const written = `(${items.map(typeToString).join(", ")})`;
-  const type = typeToString({ kind: "TypeApp", name: "Tuple", args: items, pos });
+function tupleAsType(tuple: Expr, type: TypeExpr): KumikiError {
   return {
     code: "E0241",
     kind: "tuple-as-type",
-    message: `The tuple \`${written}\` is a value, and Decoder.Json decodes by a type: write the tuple type as \`${type}\``,
-    pos,
+    message: `The tuple \`${asWritten(tuple, type)}\` is a value, and Decoder.Json decodes by a type: write the tuple type as \`${typeToString(type)}\``,
+    pos: tuple.pos,
   };
+}
+
+// The tuple as written, each item spelt as the type it stands for, so an inner tuple stays one.
+function asWritten(e: Expr | undefined, type: TypeExpr): string {
+  if (e?.kind !== "TupleLit" || type.kind !== "TypeApp") return typeToString(type);
+  return `(${type.args.map((arg, i) => asWritten(e.items[i], arg)).join(", ")})`;
 }
 
 const leftToTheCount = (): void => undefined;
