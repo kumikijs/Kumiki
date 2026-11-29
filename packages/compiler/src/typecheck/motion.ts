@@ -81,7 +81,7 @@ export function checkMotion(def: MotionDef, errors: KumikiError[]): void {
   }
   // A positive Int written with no point, as an `Int` is anywhere else.
   const isCount = (key: string): boolean => {
-    const written = def.numbers.get(key);
+    const written = def.numbers[key];
     return written !== undefined && isIntLiteral(written) && isPositiveInt(written.value);
   };
   const dur = body.duration;

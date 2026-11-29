@@ -1095,7 +1095,7 @@ A refinement's number argument is held to the same bound where it stands for an 
 
 The sign is part of the literal ([§1.2](./language.md#_1-2-lexical)), so a negative literal is held to the same bound in every position a positive one is, reported at its `-`, and named with its sign: `-9007199254740993` is reported as rounded to `-9007199254740992`, and `-9007199254740992` as held exactly.
 
-A literal written with a point is a `Float` ([§1.2](./language.md#_1-2-lexical)), whatever number it is read as — `1.0`, and `0.99999999999999999`, which is read as `1` — so where an `Int` is required it is [E0201](#e0201-type-mismatch) instead: that is a type mistake, not a precision one.
+A literal written with a point is a `Float` ([§1.2](./language.md#_1-2-lexical)), whatever number it is read as — `1.0`, and `0.99999999999999999`, which is read as `1` — so where an expression requires an `Int` it is [E0201](#e0201-type-mismatch) instead: that is a type mistake, not a precision one. Where a definition takes a whole number outside any expression, it gets that place's own error: a parse error for a `retry=` count, a duration or a `property-test` `count`, [E0402](#e0402-motion-invalid-timing) for a `motion`'s `duration` or `iteration`, and [E0804](#e0804-refinement-args-invalid) for the length a refinement such as `len-lt` takes.
 
 **Fix**: Use a value inside the safe range, or carry the number as `Text`.
 

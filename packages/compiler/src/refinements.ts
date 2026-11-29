@@ -334,7 +334,7 @@ function fitsAt(r: Refinement, kind: ArgKind, i: number): boolean {
 
 /**
  * Whether argument `i` is written with no point, as an `Int` is, since its number cannot tell `7.0`
- * from `7`. One no source wrote has only its number to go by.
+ * from `7`. A refinement the compiler builds itself has no `numbers`, so only its value is judged.
  */
 function writtenAsInt(r: Refinement, i: number): boolean {
   const written = r.numbers?.find((n) => n.index === i);

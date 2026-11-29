@@ -38,6 +38,23 @@ tile App = box(text("hi")) {motion: "Fade"}`);
 
 const MOTION_AT = "motion Fade = {keyframes: {from: {opacity: 0}, to: {opacity: 1}}, ";
 
+const policy = (window: string): string =>
+  withButtonApp(`effect e cap=http.get in=Unit out=Result(Text, Text) policy=${window}`, {
+    caps: "http.get",
+  });
+
+const timer = (interval: string): string =>
+  withButtonApp(`slot c : Int = 0\nreducer tick on=timer(${interval}) do= c := c + 1`);
+
+/** A duration's refusal: the parse error at its number, which shows it as written. */
+const duration =
+  (after: string) =>
+  (n: string): Pointed => ({
+    code: "parse",
+    message: `Duration must be a whole number, 0 or more (got ${n})`,
+    text: `${n}ms${after}`,
+  });
+
 const length = (pred: string, n: string): string =>
   withButtonApp(`slot s : Text where ${pred}(${n}) = "ab"`);
 
@@ -46,6 +63,11 @@ type Site = {
   readonly src: (n: string) => string;
   /** What the site refuses `n` with, `0.5` included. */
   readonly refusal: (n: string) => Pointed;
+  /**
+   * What `0` gets there: nothing, the refusal any other literal it does not take gets, or the
+   * error a legal count of 0 still gets. There can be no retries or no wait, but no run has 0 cases.
+   */
+  readonly zero: "taken" | "refused" | Pointed;
 };
 
 const SITES: Record<string, Site> = {
@@ -56,6 +78,7 @@ const SITES: Record<string, Site> = {
       message: `Retry count must be a whole number, 0 or more (got ${n})`,
       text: `${n}, 100ms)`,
     }),
+    zero: "taken",
   },
   "an exponential retry count": {
     src: (n) => retry(`exponential(${n}, 100ms, 2.0)`),
@@ -64,6 +87,7 @@ const SITES: Record<string, Site> = {
       message: `Retry count must be a whole number, 0 or more (got ${n})`,
       text: `${n}, 100ms, 2.0)`,
     }),
+    zero: "taken",
   },
   "a property-test count": {
     src: propertyTest,
@@ -72,6 +96,7 @@ const SITES: Record<string, Site> = {
       message: `property-test "t" count must be a whole number, 1 or more (got ${n})`,
       text: n,
     }),
+    zero: "refused",
   },
   "a motion duration": {
     src: (n) => motion(`duration: ${n}`),
@@ -80,6 +105,7 @@ const SITES: Record<string, Site> = {
       message: `motion "Fade": duration must be a positive Int (ms) or one of fast/normal/slow`,
       text: `${MOTION_AT}duration: ${n}}`,
     }),
+    zero: "refused",
   },
   "a motion iteration": {
     src: (n) => motion(`iteration: ${n}`),
@@ -88,6 +114,7 @@ const SITES: Record<string, Site> = {
       message: `motion "Fade": iteration must be a positive Int or "infinite"`,
       text: `${MOTION_AT}iteration: ${n}}`,
     }),
+    zero: "refused",
   },
   ...Object.fromEntries(
     ["len-eq", "len-lt", "len-gt"].map((pred): [string, Site] => [
@@ -99,9 +126,42 @@ const SITES: Record<string, Site> = {
           message: `Refinement "${pred}" takes a whole number of characters, zero or more but argument 1 is ${n}`,
           text: `${pred}(${n}) = "ab"`,
         }),
+        zero:
+          pred === "len-lt"
+            ? {
+                code: "E0804",
+                message: `Refinement len-lt(0) is shorter than every text, so no value satisfies it`,
+                text: `len-lt(0) = "ab"`,
+              }
+            : "taken",
       },
     ]),
   ),
+  "a debounce window": {
+    src: (n) => policy(`debounce(${n}ms)`),
+    refusal: duration(")"),
+    zero: "taken",
+  },
+  "a throttle window": {
+    src: (n) => policy(`throttle(${n}ms)`),
+    refusal: duration(")"),
+    zero: "taken",
+  },
+  "a linear retry delay": {
+    src: (n) => retry(`linear(2, ${n}ms)`),
+    refusal: duration(")"),
+    zero: "taken",
+  },
+  "an exponential retry's first delay": {
+    src: (n) => retry(`exponential(2, ${n}ms, 2.0)`),
+    refusal: duration(", 2.0)"),
+    zero: "taken",
+  },
+  "a timer interval": {
+    src: (n) => timer(`${n}ms`),
+    refusal: duration(") do= c := c + 1"),
+    zero: "taken",
+  },
 };
 
 const rows = (literals: readonly string[]): [string, string, Site][] =>
@@ -112,11 +172,11 @@ const rows = (literals: readonly string[]): [string, string, Site][] =>
 describe("a whole number a definition takes", () => {
   it.each(
     rows(["1.0", "2.0", "0.99999999999999999"]),
-  )("refuses %s written as %s, as it refuses 0.5, showing the literal as written", (_, n, site) => {
+  )("refuses %s written as %s, as it refuses 0.5", (_, n, site) => {
     expect(refusalsOf(site.src(n))).toEqual([site.refusal(n)]);
   });
 
-  it.each(rows(["0.5"]))("refuses %s of %s, as before", (_, n, site) => {
+  it.each(rows(["0.5"]))("refuses %s written as %s, which is no whole number", (_, n, site) => {
     expect(refusalsOf(site.src(n))).toEqual([site.refusal(n)]);
   });
 
@@ -126,6 +186,25 @@ describe("a whole number a definition takes", () => {
 
   it.each(rows(["1", "2"]))("takes %s written as %s, with no point", (_, n, site) => {
     expect(refusalsOf(site.src(n))).toEqual([]);
+  });
+
+  it.each(rows(["0"]))("gives %s written as %s what a count of 0 gets there", (_, n, site) => {
+    const { zero } = site;
+    const expected = zero === "taken" ? [] : zero === "refused" ? [site.refusal(n)] : [zero];
+    expect(refusalsOf(site.src(n))).toEqual(expected);
+  });
+
+  // Only the motion's own keys are timing: a record inside it holds numbers of its own.
+  it("judges a motion duration by the motion's own key, not one a record inside it holds", () => {
+    const src =
+      withApp(`motion Fade = {duration: 300, keyframes: {from: {opacity: 0}, to: {opacity: 1, duration: 1.0}}}
+tile App = box(text("hi")) {motion: "Fade"}`);
+    expect(refusalsOf(src).map(({ code, message }) => ({ code, message }))).toEqual([
+      {
+        code: "E0401",
+        message: `motion "Fade": unknown keyframe property "duration" (allowed: opacity, translate-x, translate-y, scale, rotate)`,
+      },
+    ]);
   });
 
   // A repeated key keeps its last value, so the number written before it is not what is checked.

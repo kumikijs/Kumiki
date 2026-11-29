@@ -95,10 +95,12 @@ export type MotionDef = {
   name: string;
   body: { [k: string]: ThemeValue };
   /**
-   * The body's top-level entries that are numbers, as written: `duration` and `iteration` take an
-   * `Int`, and the number in the body cannot tell `300.0` from `300`.
+   * Each top-level key of `body` that holds a number, with that number as written: `duration` and
+   * `iteration` take an `Int`, and the number in the body cannot tell `300.0` from `300`. A key has
+   * an entry exactly when its value in `body` is a number, so a repeated key's entry is its last
+   * value's, as in `body`, and a key inside a nested record has none.
    */
-  numbers: ReadonlyMap<string, NumberLiteral>;
+  numbers: Readonly<Record<string, NumberLiteral>>;
   /** Keys seen more than once in the body, at any nesting depth. */
   duplicateKeys?: DuplicateName[];
   pos: Pos;

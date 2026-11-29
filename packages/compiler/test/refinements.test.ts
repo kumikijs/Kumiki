@@ -113,6 +113,16 @@ describe("what each predicate accepts and refuses", () => {
   });
 });
 
+// The stdlib's refined types are built by the compiler, so no text says how a count was written.
+describe("a count in a refinement the compiler builds itself", () => {
+  it.each([
+    ["a whole number", 3, undefined],
+    ["a fraction", 2.5, "refinement-args-invalid"],
+  ])("is judged by its value alone when it is %s", (_, n, kind) => {
+    expect(refinementProblem(refinement("len-eq", [n]))?.kind).toBe(kind);
+  });
+});
+
 describe("a predicate with no lowering is a diagnostic, not a pass", () => {
   it("lowers an unknown predicate to nothing at all", () => {
     expect(refinementToJs(refinement("cube-free"))).toBeUndefined();

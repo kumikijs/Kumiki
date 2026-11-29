@@ -63,8 +63,11 @@ export class Parser extends AppParser {
     const name = this.eat("ident").value;
     this.eat("op", "=");
     const record: ThemeRecordReading = { duplicates: [], leaves: [] };
-    const numbers = new Map<string, NumberLiteral>();
-    const body = this.parseThemeRecord(record, [], numbers);
+    const written = new Map<string, NumberLiteral>();
+    const body = this.parseThemeRecord(record, [], written);
+    // A null-prototype record, as `body` is, so a key such as `constructor` is only its own.
+    const numbers: Record<string, NumberLiteral> = Object.create(null);
+    for (const [key, n] of written) numbers[key] = n;
     const def: MotionDef = { kind: "MotionDef", name, body, numbers, pos: start.pos };
     if (record.duplicates.length > 0) def.duplicateKeys = record.duplicates;
     return def;

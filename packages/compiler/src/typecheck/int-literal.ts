@@ -5,7 +5,8 @@ const SAFE_RANGE = `${Number.MIN_SAFE_INTEGER} through ${Number.MAX_SAFE_INTEGER
 
 /**
  * E0217 for an `Int` literal outside the safe range, or `null`. A literal written with a point is
- * no `Int`, and its mistake is E0201's.
+ * no `Int`, and its mistake is reported where an `Int` is required: E0201 in an expression, E0804
+ * as a `len-*` count.
  */
 export function intLiteralPrecision(literal: NumberLiteral, pos: Pos): KumikiError | null {
   if (!isIntLiteral(literal) || Number.isSafeInteger(literal.value)) return null;
