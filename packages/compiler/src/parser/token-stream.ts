@@ -1,4 +1,4 @@
-import type { Pos, Token } from "../ast.ts";
+import { isIntLiteral, type Pos, type Token } from "../ast.ts";
 
 export class ParseError extends Error {
   constructor(
@@ -210,25 +210,18 @@ export class TokenStream {
     return this.eatSignedNumberLit().value;
   }
 
-  /**
-   * `eatSignedNumber`, or undefined (nothing consumed) when no number starts here. A `-` set apart
-   * from its digits is a ParseError at the `-`, as in `tryEatSignedNumberLit`.
-   */
-  protected tryEatSignedNumber(): number | undefined {
-    return this.tryEatSignedNumberLit()?.value;
-  }
-
+  /** language.md's `duration`: an `int` and its unit, so a number written with a point is none. */
   protected parseDuration(): number {
     const numTok = this.peek();
-    const n = this.eatSignedNumber();
+    const n = this.eatSignedNumberLit();
     const unitTok = this.eat("ident");
     const unit = unitTok.value;
-    if (n < 0) {
-      throw new ParseError(`Duration must be 0 or more (got ${n})`, numTok.pos);
+    if (!isIntLiteral(n) || n.value < 0) {
+      throw new ParseError(`Duration must be a whole number, 0 or more (got ${n.raw})`, numTok.pos);
     }
-    if (unit === "ms") return n;
-    if (unit === "s") return n * 1000;
-    if (unit === "m") return n * 60 * 1000;
+    if (unit === "ms") return n.value;
+    if (unit === "s") return n.value * 1000;
+    if (unit === "m") return n.value * 60 * 1000;
     // At the unit, not at whatever follows it: the unit is what has to change.
     throw new ParseError(`Unknown duration unit "${unit}"`, unitTok.pos);
   }
