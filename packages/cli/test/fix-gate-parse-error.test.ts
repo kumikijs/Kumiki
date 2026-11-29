@@ -1,7 +1,8 @@
 import type { KumikiError } from "@kumikijs/compiler";
-import { check, lex, parse } from "@kumikijs/compiler";
+import { lex, parse } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
 import { gateComposed, rollbackLine } from "../src/fix.ts";
+import { errorDiagnosticsOf } from "./helpers/diagnostics.ts";
 
 /** A file whose one error is E0001. */
 const SOURCE = `tile App = column(heading("hi"))
@@ -11,7 +12,7 @@ app A
     init   = []
 `;
 
-const errors = check(parse(lex(SOURCE))).filter((e) => e.severity !== "warning");
+const errors = errorDiagnosticsOf(SOURCE);
 
 /** What the parser says about `text`, which must not parse. */
 function parserMessage(text: string): { message: string; pos: { line: number; col: number } } {

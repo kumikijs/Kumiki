@@ -239,7 +239,8 @@ function holes(t: TypeExpr): number {
   }
 }
 
-function fragmentRow(
+/** `method`'s fragment argument and its row for `recv`, or `null` when `recv` has no such row. */
+export function fragmentRow(
   recv: TypeExpr | null,
   method: string,
   sym: SymbolTable,
