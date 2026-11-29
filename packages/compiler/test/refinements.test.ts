@@ -7,7 +7,13 @@ import {
   refinementProblem,
   refinementToJs,
 } from "../src/refinements.ts";
-import { checkSource, codesOf, pointedErrorsOf } from "./helpers/diagnostics.ts";
+import {
+  checkSource,
+  codesOf,
+  intBoundWithPointMessage,
+  pointedCodesOf,
+  pointedErrorsOf,
+} from "./helpers/diagnostics.ts";
 
 const NO_POS = { line: 0, col: 0 };
 const refinement = (pred: string, args: (number | string)[] = []): Refinement => ({
@@ -29,6 +35,12 @@ tile App = column(B)
 app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
 `;
 const codes = (src: string): string[] => codesOf(`${src}\n${TAIL}`);
+/** The errors of `defs` under {@link TAIL}, each pointing at the text it was reported at. */
+const pointed = (defs: string) => pointedErrorsOf(`${defs}\n${TAIL}`);
+/** As {@link pointed}, each error as its code and that text. */
+const reported = (defs: string) => pointedCodesOf(`${defs}\n${TAIL}`);
+/** The range E0217's message names. */
+const SAFE = "-9007199254740991 through 9007199254740991";
 
 /** A well-formed argument list per predicate, for the sweeps below. */
 const ARGS_FOR: Record<string, (number | string)[]> = {
@@ -420,9 +432,6 @@ describe("a predicate over a base type it cannot test is reported", () => {
 // safe range would test a bound other than the one written.
 describe("a number argument past the safe range where an Int is meant", () => {
   const BIG = "9007199254740993";
-  const SAFE = "-9007199254740991 through 9007199254740991";
-  const reported = (defs: string) =>
-    pointedErrorsOf(`${defs}\n${TAIL}`).map(({ code, text }) => ({ code, text }));
 
   it.each([
     [
@@ -444,7 +453,7 @@ describe("a number argument past the safe range where an Int is meant", () => {
       "9007199254740992)",
     ],
   ])("reports %s at the literal, naming it as written", (_, defs, message, text) => {
-    expect(pointedErrorsOf(`${defs}\n${TAIL}`)).toEqual([{ code: "E0217", message, text }]);
+    expect(pointed(defs)).toEqual([{ code: "E0217", message, text }]);
   });
 
   it.each([
@@ -542,31 +551,39 @@ describe("a number argument past the safe range where an Int is meant", () => {
       'Refinement "between" tests a number but R(Text) applies it over Text, so no value satisfies it',
     ],
   ])("reports %s as E0804 alone, naming the literal as written", (_, defs, message) => {
-    expect(
-      pointedErrorsOf(`${defs}\n${TAIL}`).map(({ code, message }) => ({ code, message })),
-    ).toEqual([{ code: "E0804", message }]);
+    expect(pointed(defs).map(({ code, message }) => ({ code, message }))).toEqual([
+      { code: "E0804", message },
+    ]);
   });
 });
 
 // A bound over an `Int` stands for an `Int`, and a literal is one by how it is written: one written
-// with a point is a `Float` whatever number it is read as, and one past the largest double is read
-// as Infinity, which no bound can be built from.
+// with a point is a `Float` whatever number it is read as, and one with none too large for a double
+// is read as Infinity, which no bound can be built from.
 describe("a number argument over an Int is judged as an Int literal is, as written", () => {
   const HUGE = "9".repeat(310);
-  const SAFE = "-9007199254740991 through 9007199254740991";
-  const pointed = (defs: string) => pointedErrorsOf(`${defs}\n${TAIL}`);
-  const reported = (defs: string) => pointed(defs).map(({ code, text }) => ({ code, text }));
-  const withPoint = (i: number, pred: string, raw: string, over = "it is written over Int") =>
-    `Expected Int but got Float: argument ${i} of refinement "${pred}" is ${raw}, written with a point, but ${over}`;
+  /** A property-test whose `for-all` type is `W`, declared before anything it reaches. */
+  const FOR_ALL_W = `test p = property-test
+  for-all   = {x: W}
+  given     = {slots: {}, event: {type: ui.click, target: B}}
+  invariant = true`;
 
   it.each([
-    ["a bound written with a point", `type T = Int where between(0, 0.5)`, 2, "between", "0.5"],
+    [
+      "a bound written with a point",
+      `type T = Int where between(0, 0.5)`,
+      2,
+      "between",
+      "0.5",
+      "0.5)",
+    ],
     [
       "a signed bound written with a point",
       `type T = Int where between(-0.5, 3)`,
       1,
       "between",
       "-0.5",
+      "-0.5, 3)",
     ],
     [
       "a whole number written with a point",
@@ -574,6 +591,7 @@ describe("a number argument over an Int is judged as an Int literal is, as writt
       2,
       "between",
       "1.0",
+      "1.0)",
     ],
     [
       "a bound written with a point and read as a whole number",
@@ -581,6 +599,7 @@ describe("a number argument over an Int is judged as an Int literal is, as writt
       2,
       "between",
       "0.99999999999999999",
+      "0.99999999999999999)",
     ],
     [
       "a bound written with a point past the safe range",
@@ -588,6 +607,7 @@ describe("a number argument over an Int is judged as an Int literal is, as writt
       2,
       "between",
       "9007199254740993.5",
+      "9007199254740993.5)",
     ],
     [
       "a literal one-of lists with a point",
@@ -595,6 +615,7 @@ describe("a number argument over an Int is judged as an Int literal is, as writt
       2,
       "one-of",
       "2.5",
+      "2.5)",
     ],
     [
       "a bound written with a point over an alias of Int",
@@ -602,18 +623,62 @@ describe("a number argument over an Int is judged as an Int literal is, as writt
       2,
       "between",
       "0.5",
+      "0.5)",
     ],
-  ])("reports %s as E0201 at the literal, naming it as written", (_, defs, i, pred, raw) => {
+    [
+      "a bound written with a point over a nominal Int",
+      `type T = nominal Int where between(0, 0.5)`,
+      2,
+      "between",
+      "0.5",
+      "0.5)",
+    ],
+    [
+      "a bound written with a point over a refined alias of Int",
+      `type P = Int where positive\ntype T = P where between(0, 0.5)`,
+      2,
+      "between",
+      "0.5",
+      "0.5)",
+    ],
+    [
+      "a bound written with a point after another refinement of Int",
+      `type T = Int where positive where between(0, 0.5)`,
+      2,
+      "between",
+      "0.5",
+      "0.5)",
+    ],
+    [
+      "a slot's own bound written with a point",
+      `slot s : Int where between(0, 0.5) = 0`,
+      2,
+      "between",
+      "0.5",
+      "0.5) = 0",
+    ],
+    [
+      "a fn parameter's bound written with a point",
+      `fn f(x: Int where between(0, 0.5)) -> Int = x`,
+      2,
+      "between",
+      "0.5",
+      "0.5)) -> Int = x",
+    ],
+  ])("reports %s as E0201 at the literal, naming it as written", (_, defs, i, pred, raw, text) => {
     expect(pointed(defs)).toEqual([
-      { code: "E0201", message: withPoint(i, pred, raw), text: `${raw}${i === 1 ? ", 3)" : ")"}` },
+      { code: "E0201", message: intBoundWithPointMessage(i, pred, raw), text },
     ]);
   });
 
-  it("reports a generic's bound written with a point where the generic is applied over Int", () => {
-    expect(pointed(`type R(T) = T where between(0, 0.5)\nslot s : R(Int) = 1`)).toEqual([
+  it.each([
+    ["Int", `type R(T) = T where between(0, 0.5)\nslot s : R(Int) = 1`],
+    ["HttpStatus", `type R(T) = T where between(0, 0.5)\nslot s : R(HttpStatus) = 200`],
+  ])("reports a generic's bound written with a point where it is applied over %s", (arg, defs) => {
+    expect(pointed(defs)).toEqual([
       {
         code: "E0201",
-        message: withPoint(2, "between", "0.5", "R(Int) applies it over Int"),
+        message: intBoundWithPointMessage(2, "between", "0.5", `R(${arg}) applies it over Int`),
         text: "0.5)",
       },
     ]);
@@ -621,13 +686,13 @@ describe("a number argument over an Int is judged as an Int literal is, as writt
 
   it.each([
     [
-      "a bound past the largest double",
+      "a bound too large for a double",
       `type T = Int where between(0, ${HUGE})`,
       `Int literal ${HUGE} is outside the safe range ${SAFE} and was rounded to Infinity`,
       `${HUGE})`,
     ],
     [
-      "a signed bound past the largest double",
+      "a signed bound too large for a double",
       `type T = Int where between(-${HUGE}, 0)`,
       `Int literal -${HUGE} is outside the safe range ${SAFE} and was rounded to -Infinity`,
       `-${HUGE}, 0)`,
@@ -638,13 +703,13 @@ describe("a number argument over an Int is judged as an Int literal is, as writt
 
   it.each([
     [
-      "one-of's literal past the largest double",
+      "one-of's literal too large for a double",
       `type T = Int where one-of(1, ${HUGE})`,
       "E0217",
       `${HUGE})`,
     ],
     [
-      "a generic's bound past the largest double applied over Int",
+      "a generic's bound too large for a double applied over Int",
       `type R(T) = T where between(0, ${HUGE})\nslot s : R(Int) = 1`,
       "E0217",
       `${HUGE})`,
@@ -668,10 +733,36 @@ describe("a number argument over an Int is judged as an Int literal is, as writt
       "0.5)",
     ],
     [
-      "a generic's bound over Int written with a point, whatever the generic is applied over",
+      "a generic's bound over Int written with a point, the generic applied over Int",
       `type R(T) = {v: T, n: Int where between(0, 0.5)}\nslot r : R(Int) = {v: 1, n: 1}`,
       "E0201",
       "0.5)}",
+    ],
+    [
+      "a generic's bound over Int written with a point, the generic applied over Text",
+      `type R(T) = {v: T, n: Int where between(0, 0.5)}\nslot r : R(Text) = {v: "a", n: 1}`,
+      "E0201",
+      "0.5)}",
+    ],
+    // A property-test's `for-all` type is looked through for a broken definition before the
+    // definitions it reaches are checked, and that look reports nothing of its own.
+    [
+      "a generic's bound written with a point, a property-test reaching its application first",
+      `${FOR_ALL_W}\ntype R(T) = T where between(0, 0.5)\ntype W = R(Int)`,
+      "E0201",
+      "0.5)",
+    ],
+    [
+      "a generic's bound past the safe range, a property-test reaching its application first",
+      `${FOR_ALL_W}\ntype R(T) = T where between(0, 9007199254740993)\ntype W = R(Int)`,
+      "E0217",
+      "9007199254740993)",
+    ],
+    [
+      "a generic's bound written with a point, a property-test reaching one of its applications first",
+      `${FOR_ALL_W}\ntype R(T) = T where between(0, 0.5)\ntype W = R(Int)\nslot s : R(Int) = 0`,
+      "E0201",
+      "0.5)",
     ],
   ])("reports %s, once, at the literal", (_, defs, code, text) => {
     expect(reported(defs)).toEqual([{ code, text }]);
@@ -685,7 +776,17 @@ describe("a number argument over an Int is judged as an Int literal is, as writt
   });
 
   it.each([
-    // Over a Float a bound is a Float, and a point is how one is written.
+    ["written over Int", `type T = Int where between(0.5, ${HUGE})`],
+    ["applied over Int", `type R(T) = T where between(0.5, ${HUGE})\nslot s : R(Int) = 1`],
+  ])("reports each argument of one refinement by how it is written, %s", (_, defs) => {
+    expect(reported(defs)).toEqual([
+      { code: "E0201", text: `0.5, ${HUGE})` },
+      { code: "E0217", text: `${HUGE})` },
+    ]);
+  });
+
+  it.each([
+    // Over a Float or a Time a bound may be written with a point.
     `type T = Float where between(0, 0.5)`,
     `type T = Float where one-of(0.5, 1.5)`,
     `type T = Time where between(0, 0.5)`,
@@ -707,6 +808,11 @@ describe("a number argument over an Int is judged as an Int literal is, as writt
     [
       "bounds the wrong way round",
       `type T = Int where between(3, 0.5)`,
+      "Refinement between(3, 0.5) has a lower bound above its upper bound, so no value satisfies it",
+    ],
+    [
+      "a generic's bounds the wrong way round applied over Int",
+      `type R(T) = T where between(3, 0.5)\nslot s : R(Int) = 1`,
       "Refinement between(3, 0.5) has a lower bound above its upper bound, so no value satisfies it",
     ],
     [

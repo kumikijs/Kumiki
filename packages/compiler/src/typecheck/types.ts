@@ -161,9 +161,10 @@ const isInt = (t: TypeExpr | null): boolean => t?.kind === "TypePrim" && t.name 
 
 // A number argument over an `Int` stands for an `Int`, and so does a count over any base: the check
 // is built from the number each literal was read as. A bound over an `Int` is judged as an `Int`
-// literal is, by how it is written; a count is held to the safe range, and whether it is a whole
-// number is E0804's. Over a `Float` a bound is a `Float`, which holds an approximation by nature.
-// Over a type parameter it is judged where the generic is applied.
+// literal is, by how it is written. A count is held to the safe range, and E0804 judges whether it
+// is a whole number by the number it was read as, so `len-eq(1.0)` passes. Over a `Float` a bound
+// is a `Float`, which holds an approximation by nature. Over a type parameter it is judged where
+// the generic is applied.
 function checkNumberArgs(r: Refinement, base: TypeExpr | null, errors: KumikiError[]): void {
   const overInt = isInt(base);
   for (const n of r.numbers ?? []) {
@@ -192,8 +193,8 @@ function checkAppliedNumberArgs(run: AppliedRun, r: Refinement): void {
 
 /**
  * The mistake in a bound that stands for an `Int`, judged as written: one written with a point is a
- * `Float` however it is read, and one with none past the safe range was rounded. `over` says how
- * the refinement comes to be over `Int`.
+ * `Float` however it is read (E0201), and one with none outside the safe range is E0217's. `over`
+ * says how the refinement comes to be over `Int`.
  */
 function intBoundProblem(r: Refinement, n: RefinementNumber, over: string): KumikiError | null {
   if (isIntLiteral(n)) return intLiteralPrecision(n, n.pos);
@@ -521,8 +522,10 @@ export function reachesBrokenDefinition(t: TypeExpr, sym: SymbolTable): boolean 
         assertNever(cur);
     }
   }
+  // The look reports nothing, so a refinement it judges is left for the real check to report.
+  const looked: SymbolTable = { ...sym, appliedIntArgs: new WeakSet() };
   const scratch: KumikiError[] = [];
-  for (const def of reached.values()) checkTypeDef(def, sym, scratch);
+  for (const def of reached.values()) checkTypeDef(def, looked, scratch);
   return scratch.length > 0 || [...reached.values()].some(aliasCycleFinder(sym));
 }
 

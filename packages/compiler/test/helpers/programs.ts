@@ -47,3 +47,12 @@ export function tileChain(n: number, { from = 0, name = "T" } = {}): string[] {
 /** `lines`, after `head`, completed into a program by an app that routes every path to `T0`. */
 export const routedToT0 = (lines: readonly string[], head = ""): string =>
   `${head}${lines.join("\n")}\napp M caps=[] routes={"/" -> T0, "/404" -> T0} init=[]\n`;
+
+/** `source` with `written`, which it holds exactly once, replaced by `wrong`. */
+export function respelled(source: string, written: string, wrong: string): string {
+  const parts = source.split(written);
+  if (parts.length !== 2) {
+    throw new Error(`"${written}" is written ${parts.length - 1} times, not once`);
+  }
+  return parts.join(wrong);
+}

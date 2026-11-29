@@ -264,8 +264,8 @@ describe("a for-all type the generator cannot build", () => {
     expect(textAt(source, d.pos)).toMatch(/^x: /);
   });
 
-  // Over an `Int` a bound written with a point is a `Float`, so no checked program hands the
-  // generator bounds with no whole number between them: each bound is reported where it is written.
+  // Over an `Int` a bound written with a point is E0201, so `between(0.2, 0.8)` is reported at
+  // each literal and never reaches the generator.
   it("reports Int bounds written with a point at each literal, before the generator is asked", () => {
     const source = program("Int where between(0.2, 0.8)");
     expect(checkSource(source).map((d) => [d.code, textAt(source, d.pos)])).toEqual([

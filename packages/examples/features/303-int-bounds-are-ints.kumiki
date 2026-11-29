@@ -1,12 +1,10 @@
-# Feature (errors.md, E0201 and E0217): a bound over an `Int` is an `Int`,
-# judged by how it is written, as any `Int` literal is.
+# Feature (errors.md, E0201): a bound over an `Int` is an `Int`, judged by how
+# it is written, as any `Int` literal is.
 #
-# `Int where between(1, 5)` takes whole bounds. Written with a point, a bound is
-# a `Float` whatever number it is read as, so over an `Int` `between(1, 5.0)`
-# and `one-of(1, 2.5)` are E0201 at the literal, and so is
-# `between(0, 9007199254740993.5)`. A bound past the largest double, such as
-# 310 nines, is read as Infinity and is E0217 rather than a check against it.
-# Over a `Float` a point is how a bound is written, so `between(0, 0.5)` stays.
+# `Stars` and `Size` take whole bounds. Written with a point, a bound is a
+# `Float` whatever number it is read as, so over an `Int` a bound of `5.0`,
+# `2.5` or `9007199254740993.5` is E0201 at the literal. Over a `Float` a bound
+# may be written with a point, so `Ratio` stays.
 
 type Stars = Int where between(1, 5)
 type Size  = Int where one-of(1, 2, 3)
