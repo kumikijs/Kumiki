@@ -1,6 +1,6 @@
 import type { EpisodeLogger } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { click, mountFeature, tick } from "./helpers/dom.ts";
+import { click, mountFeature, settled, shown } from "./helpers/dom.ts";
 import { SINK_DOWN, throwingLogger } from "./helpers/episodes.ts";
 
 const EXAMPLE = "310-debounce-start-throw-resend";
@@ -23,17 +23,13 @@ const mounted = () =>
   });
 
 // Past the 50ms the debounce waits, and long enough for a write and its `.ok` to have arrived.
-const settled = (): Promise<void> => tick(100);
-
-/** The text of the element `id` names in `root`. */
-const shown = (root: ParentNode, id: string): string | null | undefined =>
-  root.querySelector(`#${id}`)?.textContent;
+const PAST_THE_WAIT = 100;
 
 describe("a debounce request that threw as its effect-start was recorded (example 310)", () => {
   it("leaves the app.error reducer's emit pending, whose write arrives, told to app.error once", async () => {
     const { root, errors } = await mounted();
     click(root, "Send a");
-    await settled();
+    await settled(PAST_THE_WAIT);
     expect(shown(root, "log")).toBe("log=b");
     expect(shown(root, "crash")).toBe('app.error x1: effect in effect "record"');
     expect(errors.filter((line) => line.startsWith("[kumiki]"))).toEqual([
@@ -45,7 +41,7 @@ describe("a debounce request that threw as its effect-start was recorded (exampl
     const { root } = await mounted();
     click(root, "Send a");
     click(root, "Send a");
-    await settled();
+    await settled(PAST_THE_WAIT);
     expect(shown(root, "log")).toBe("log=a");
     expect(shown(root, "crash")).toBe('app.error x1: effect in effect "record"');
   });
