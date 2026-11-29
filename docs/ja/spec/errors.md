@@ -1065,7 +1065,7 @@ refinement の数値引数も、`Int` を表す位置では同じ範囲に照ら
 
 符号はリテラルの一部である（[§1.2](./language.md#_1-2-字句)）。そのため負のリテラルも、正のリテラルが判定されるすべての位置で同じ範囲に照らして判定され、`-` の位置で、符号付きで報告される。`-9007199254740993` は `-9007199254740992` に丸められたと報告され、`-9007199254740992` は正確に保持されると報告される。
 
-小数点を付けて書かれたリテラルは、どの数として読まれても `Float` である（[§1.2](./language.md#_1-2-字句)）。`1.0` も、`1` と読まれる `0.99999999999999999` もそうである。そのため `Int` が求められる位置では、精度ではなく型の誤りとして [E0201](#e0201-type-mismatch) を報告する。
+小数点を付けて書かれたリテラルは、どの数として読まれても `Float` である（[§1.2](./language.md#_1-2-字句)）。`1.0` も、`1` と読まれる `0.99999999999999999` もそうである。そのため式の中で `Int` が求められる位置では、精度ではなく型の誤りとして [E0201](#e0201-type-mismatch) を報告する。定義が式の外で整数をとる位置では、その位置のエラーになる：`retry=` の回数、duration、`property-test` の `count` ではパースエラー、`motion` の `duration` と `iteration` では [E0402](#e0402-motion-invalid-timing)、`len-lt` などの refinement がとる長さでは [E0804](#e0804-refinement-args-invalid) である。
 
 **修正**：安全範囲内の値を使うか、その数値を `Text` として持つ。
 
@@ -1623,7 +1623,7 @@ keyframe ストップが閉じたアニメ可能集合（`opacity`, `translate-x
 
 ### E0402 `motion-invalid-timing`
 
-タイミングフィールドが閉じた集合外：`duration`（ms 数値か `fast`/`normal`/`slow`）、`easing`（`linear`/`ease`/`ease-in`/`ease-out`/`ease-in-out`）、`iteration`（正の Int か `infinite`）、`direction`（`normal`/`reverse`/`alternate`/`alternate-reverse`） — またはフィールド名自体が未知。
+タイミングフィールドが閉じた集合外：`duration`（ms を表す正の Int か `fast`/`normal`/`slow`）、`easing`（`linear`/`ease`/`ease-in`/`ease-out`/`ease-in-out`）、`iteration`（正の Int か `infinite`）、`direction`（`normal`/`reverse`/`alternate`/`alternate-reverse`） — またはフィールド名自体が未知。小数点つきで書いた数は `Float` なので（[language.md](./language.md)）、`duration: 300.0` や `iteration: 2.0` も `1.5` と同じく集合外である。
 
 > `motion "<name>": easing must be one of …`
 
@@ -1903,6 +1903,8 @@ test inf-has-no-value =
 引数は符号を含めて書かれたとおりに示される。`len-eq(-9007199254740993)` は、読まれた数ではなく `-9007199254740993` を示す。
 
 各述語の引数個数と形は [§1.3.3](./language.md#_1-3-3-登録済み-refinement-述語) の表にある。**どの値も**満たせない refinement は、**あらゆる値が**満たす refinement と同じ欠陥であり — どちらも slot の保証を、それに依存するプログラムから奪う — 述語が取らない形の引数はそのどちらかを生む：`between(5, 1)` と `len-eq(2.5)` はあらゆる値を拒否し、`len-gt(-1)` はあらゆる値を受理し（`v.length > -1` は `""` に対しても真）、`one-of()` は受理する候補を持たない。最も鋭いのは `between(0, "x")` で、生成されるチェックは `v >= 0 && v <= x` となり、その後半は境界との比較ではなく宣言のない名前への参照なので、最初の書き込みか最初の `error(field=…)` 描画で `ReferenceError` を投げていた。`len-lt(0)` は正しい個数を取りながら、0 未満の長さは存在しないので、やはりあらゆるテキストを拒否する。
+
+小数点つきで書いた長さは、どの数として読まれても個数ではない：`2.0` は `Float` なので（[language.md](./language.md)）、`len-eq(2.0)` は `len-eq(2.5)` と同じく報告され、メッセージは引数を書かれたとおりに示す（`argument 1 is 2.0`）。
 
 基底型は同じ規則のもう半分である。各述語は 1 つの形の値を検査し、それ以外には `false` を返す（[§1.3.3](./language.md#_1-3-3-登録済み-refinement-述語)）。そのため別の形の基底型の上に書かれた述語は**あらゆる**値を拒否する：`slot name : Text where positive` は何も通さず、そこへの書き込みはそのたびに reducer のバッチを破棄する。各述語が必要とするもの：
 
