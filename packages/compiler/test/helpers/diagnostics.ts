@@ -30,6 +30,10 @@ export const reservedTypeNameMessage = (name: string, meaning = "the standard li
 export const reservedEffectNameMessage = (name: string): string =>
   `Effect "${name}" collides with the built-in effect ${name}; emits of it never run this effect`;
 
+/** E0240's message, for a record field written under the name the runtime marks a variant with. */
+export const reservedFieldNameMessage =
+  'Record field "_tag" is reserved: the runtime marks a variant with a field of that name, so a record that has one is read as a variant. Name the field something else — "tag"';
+
 /** E0235's message, for a `null` written where an expression goes. */
 export const nullValueMessage =
   "`null` is not a value — Kumiki has no null. Where a value may be absent, declare Option(T) and write None for no value, Some(x) for one";
@@ -83,6 +87,10 @@ export function locatedOf(src: string, { warnings = true } = {}): Located[] {
 export function textAt(source: string, at: { line: number; col: number }): string {
   return (source.split("\n")[at.line - 1] ?? "").slice(at.col - 1);
 }
+
+/** The errors of `src`, each as its code and the source text it was reported at. */
+export const pointedCodesOf = (src: string): Pick<Pointed, "code" | "text">[] =>
+  errorsOf(src).map((e) => ({ code: e.code, text: textAt(src, e.pos) }));
 
 /** Where `needle` first occurs, as the 1-based line/col diagnostics use. */
 export function posOf(source: string, needle: string): { line: number; col: number } {
