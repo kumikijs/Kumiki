@@ -17,9 +17,9 @@ function startThrowingOnce(): EpisodeLogger {
   };
 }
 
-describe("a once input whose first request threw as its effect-start was recorded (example 307)", () => {
+describe("a once input whose first request threw as its effect-start was recorded", () => {
   it("is told to app.error once, reaches the console once, and the next click's write arrives", async () => {
-    const { root, errors } = await mountFeature("307-once-start-throw-not-spent", {
+    const { root, errors } = await mountFeature("310-once-start-throw-not-spent", {
       episodeLogger: startThrowingOnce(),
       providers: { "log.write": () => ({ kind: "ok", value: null }) },
     });
@@ -37,7 +37,7 @@ describe("a once input whose first request threw as its effect-start was recorde
   });
 
   it("is spent by the write that arrived, so a third click's emit is discarded", async () => {
-    const { root } = await mountFeature("307-once-start-throw-not-spent", {
+    const { root } = await mountFeature("310-once-start-throw-not-spent", {
       episodeLogger: startThrowingOnce(),
       providers: { "log.write": () => ({ kind: "ok", value: null }) },
     });
