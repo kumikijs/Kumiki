@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 // way learning-cost/summary.md scores them.
 const benchmarksDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "benchmarks");
 
-// Every output of the current re-take checks clean. A future run that fails lists its file here.
+// An output that does not check clean is listed here with how it fails.
 const KNOWN_BAD: Record<string, "parse" | readonly string[]> = {};
 
 // The workspace links under benchmarks/node_modules lead into other packages' fixtures.
@@ -42,7 +42,7 @@ const files = kumikiFiles(benchmarksDir).map((path) => ({
 
 describe("benchmark corpus", () => {
   it("finds the recorded outputs", () => {
-    expect(files.length).toBeGreaterThanOrEqual(14);
+    expect(files.length).toBeGreaterThanOrEqual(16);
     const present = new Set(files.map((f) => f.rel));
     expect(Object.keys(KNOWN_BAD).filter((rel) => !present.has(rel))).toEqual([]);
   });

@@ -67,7 +67,7 @@ What the table says:
 
 - **Even the largest app builds from the spec alone, in one pass.** All three vendors build all four tasks, including the ~1,000-line v4, and every output also passes `kumiki smoke`.
 - **Effort is part of the result.** A first Codex pass at `low` effort failed v1 and v4 on one rule each and wrote 287 lines for v4; at `high` the same model builds both.
-- **Correctness converges; size does not.** For v3 the three write 772, 864 and 1,460 lines. A build-green output is legal and runs; whether it covers the whole task spec is a separate question this benchmark does not score.
+- **Correctness converges; size does not.** For v3 the three write 772, 864 and 1,460 lines. An output that builds and passes `smoke` is legal and runs; whether it covers the whole task spec is a separate question this benchmark does not score.
 
 ## Reproducing
 

@@ -27,11 +27,12 @@ model) are in this file's git history.
 - **Reasoning effort is `high` for all three.** It is part of the result: a
   first Codex pass ran at `low`, its CLI's configured default, and built only v2
   and v3 (its v4 was 287 lines). Those outputs were replaced.
-- **Claude** — Claude Code 2.1.332, `claude -p --model opus` (Claude Opus 5.5,
-  effort `high` from the user settings), tools limited to `Read Write Glob Grep`,
-  one fresh session per task. It loads
-  the user-level `CLAUDE.md`, which holds generic coding rules and nothing about
-  Kumiki.
+- **Claude** — Claude Code 2.1.332, `claude -p --model opus` (Claude Opus 5.5),
+  tools limited to `Read Write Glob Grep`, one fresh session per task. Effort
+  `high` came from the user settings (`effortLevel`); `--effort high` sets the
+  same level on the command line, and is how to reproduce the run. It loaded the
+  user-level `CLAUDE.md`, which holds generic coding rules and nothing about
+  Kumiki; `--safe-mode` leaves it out.
 - **Codex** — codex-cli 0.172.0 (`gpt-6.1-terra`),
   `codex exec -s workspace-write -c model_reasoning_effort="high"`, one task at a time: four concurrent runs
   could not start the Windows sandbox and ended having read nothing.
@@ -64,14 +65,16 @@ survives the generic interaction pass without a runtime error.
 - **Build-green, single pass: 12/12.** Every vendor builds every task, up to the
   ~1,000-line v4, and every output also passes `smoke`. The previous re-take had
   every vendor fail at least one of v3 / v4.
-- **Effort matters as much as the model.** The same Codex model at `low` failed
+- **Effort is part of the result.** The same Codex model at `low` failed
   v1 (it listed `timer` as a capability, E0302) and v4 (one double write, E0601,
   in a 287-line program for a task that asks for 800–1,500). At `high` it builds
-  both, and its v4 is 897 lines.
+  both, and its v4 is 897 lines. So Codex's cells are a second run, made so that
+  all three vendors ran at the same effort, not to pick the better result: every
+  output of the `low` run was replaced, the two that built included.
 - **Size varies more than correctness.** For v3 Codex writes 772 lines, Claude
   864, Gemini 1,460; for v4 Gemini writes about twice the tokens of the others. A
-  build-green output says the program is legal and runs, not that it covers the
-  task spec.
+  program that builds and passes `smoke` is legal and runs; that says nothing of
+  whether it covers the task spec.
 
 ## Fairness note (why the first re-take was itself re-taken)
 
@@ -88,7 +91,6 @@ single-pass, no-check, spec-only protocol as Codex/Gemini** drops it to **3/4**
 
 The first re-take surfaced two real defects, now resolved. The outputs it
 describes have since been replaced by this re-take's.
-
 
 - **Documented tiles that crashed at build.** Codex's v3/v4 failed `build` on `Tile "error" not found`.
   The `error` tile (and `code`/`video`/`list`/`table`/`modal`/`drawer`/`tooltip`/
@@ -110,7 +112,8 @@ describes have since been replaced by this re-take's.
   from prompts derived from v2's.
 - **One run per cell.** Model output is non-deterministic, so a single ✅ or ❌
   is a sample, not a rate.
-- **Scoring**: `pnpm --filter @kumikijs/benchmarks eval <files>` writes the rows
-  of `results/eval.json`, with repository-relative paths.
+- **Scoring**: `pnpm --filter @kumikijs/benchmarks eval <files>` prints the rows
+  of `results/eval.json`, with repository-relative paths; redirect it there and
+  run `pnpm format`.
   `packages/tests/src/benchmark-corpus.test.ts` re-checks every output against
   the current compiler; it pins any output that fails (none in this re-take).
