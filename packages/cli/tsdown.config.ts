@@ -9,5 +9,18 @@ export default defineConfig({
   fixedExtension: false,
   // A directory copy lands inside `to`, giving dist/dev/*.ts, where src/dev.ts reads them.
   copy: [{ from: "src/dev/", to: "dist/" }],
-  outputOptions: publishedOutputOptions,
+  outputOptions: {
+    ...publishedOutputOptions,
+    // The program imports each verb when a run names it, which spares the source run stripping the
+    // types of every verb's modules. Built, a chunk per verb would only be more files to open, and
+    // --help opens them all, so the CLI's own modules share one chunk.
+    codeSplitting: {
+      groups: [
+        {
+          name: "cli",
+          test: /[\\/]cli[\\/]src[\\/](?!kumiki\.ts$|index\.ts$)(?!.*\.d\.ts$).*\.ts$/,
+        },
+      ],
+    },
+  },
 });
