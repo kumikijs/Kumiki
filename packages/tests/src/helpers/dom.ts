@@ -33,23 +33,26 @@ export function mountApp(
 }
 
 /**
- * Mount the feature example `name` into a fresh root, collecting every `console.error` until the
- * test ends, when the mount is torn down.
+ * Mount the feature example `name` into a fresh root with `options`, collecting every
+ * `console.error` until the test ends, when the mount is torn down.
  */
-export async function mountFeature(name: string): Promise<{ root: HTMLElement; errors: string[] }> {
+export async function mountFeature(
+  name: string,
+  options: MountOptions = {},
+): Promise<{ app: AppShape; root: HTMLElement; errors: string[] }> {
   const app = await loadApp(feature(name));
   const root = freshRoot();
   const errors: string[] = [];
   const spy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
     errors.push(args.map(String).join(" "));
   });
-  const { dispose } = mount(app, root);
+  const { dispose } = mount(app, root, options);
   onTestFinished(() => {
     dispose();
     root.remove();
     spy.mockRestore();
   });
-  return { root, errors };
+  return { app, root, errors };
 }
 
 /**
@@ -265,4 +268,17 @@ export function fill(root: ParentNode, selector: string, value: string): void {
 export async function navigate(app: AppShape, path: string): Promise<void> {
   (app as AppShape & { _navigate: (p: string, replace?: boolean) => void })._navigate(path, false);
   await tick(0);
+}
+
+/**
+ * Answer every `window.matchMedia` query as a viewport `width`px wide would, reading a `rem` or `em`
+ * `min-width` at 16px, until the test ends.
+ */
+export function stubViewport(width: number): void {
+  const spy = vi.spyOn(window, "matchMedia").mockImplementation((q: string) => {
+    const m = /min-width:\s*([\d.]+)(px|rem|em)\)/.exec(q);
+    const px = m ? Number(m[1]) * (m[2] === "px" ? 1 : 16) : Number.NaN;
+    return { matches: width >= px, media: q } as MediaQueryList;
+  });
+  onTestFinished(() => spy.mockRestore());
 }

@@ -144,7 +144,7 @@ function bindRootNotASlot(root: Expr, sym: SymbolTable, ctx: Ctx): RootReport | 
     case "Num":
     case "Bool":
       return notASlot(
-        `the literal ${root.kind === "Num" ? (root.raw ?? root.value) : root.value}`,
+        `the literal ${root.kind === "Num" ? root.raw : root.value}`,
         "a literal is a value",
         fix,
       );
@@ -415,7 +415,7 @@ export function checkErrorField(
         if (member === "field") break;
         const base = unaliasType(raw, sym);
         if (step.field === "get" && base && unwrappedType(base) !== null) break;
-        // E0108 names a field the record lacks, or one no variant of a union answers.
+        // E0108 names a field the record lacks, or any field step on a union.
         if (member === "unknown") return;
         refuse(
           member === "member" && base
