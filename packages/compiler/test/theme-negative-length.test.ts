@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { feature } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { builtSummariesOf, checkSource, codesOf, locatedOf, posOf } from "./helpers/diagnostics.ts";
+import { respelled } from "./helpers/programs.ts";
 
 const EXAMPLE = readFileSync(feature("277-theme-lengths-from-zero"), "utf8");
 
@@ -135,12 +136,6 @@ theme Dark = {spacing: {nudge: -4}}`);
 });
 
 describe("the example's theme", () => {
-  /** The example with `written`, which it holds once, replaced by `wrong`. */
-  function respelled(written: string, wrong: string): string {
-    expect(EXAMPLE.split(written), `"${written}" is written once`).toHaveLength(2);
-    return EXAMPLE.replace(written, wrong);
-  }
-
   it("is clean as written, a 0 spacing and a 0 radius included", () => {
     expect(codesOf(EXAMPLE)).toEqual([]);
   });
@@ -152,7 +147,7 @@ describe("the example's theme", () => {
     ["{fine: 11}", "{fine: -11}", sizeMessage("Compact", "fine", -11)],
     ["{md: 500}", "{md: -500}", breakpointMessage("Compact", "md", -500)],
   ])("respelled from %s to %s, is E0239 at the number", (written, wrong, message) => {
-    const src = respelled(written, wrong);
+    const src = respelled(EXAMPLE, written, wrong);
     expect(locatedOf(src)).toEqual([e0239At(src, wrong, message)]);
   });
 });
