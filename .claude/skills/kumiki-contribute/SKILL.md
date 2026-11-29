@@ -1,6 +1,6 @@
 ---
 name: kumiki-contribute
-description: Change the Kumiki framework itself in this repository — the compiler, runtime, CLI, MCP server, spec or examples. Use when fixing a Kumiki bug, adding a language or runtime feature, or reconciling the spec with the implementation. For writing .kumiki programs, use the kumiki skill (`pnpm kumiki guide author`) instead.
+description: Change the Kumiki framework itself in this repository — the compiler, runtime, CLI, MCP server, spec or examples. Use when fixing a Kumiki bug, adding a language or runtime feature, or reconciling the spec with the implementation. For writing .kumiki programs, use the kumiki skill (`pnpm kumiki skills get author`) instead.
 ---
 
 # Contributing to Kumiki
@@ -9,10 +9,12 @@ description: Change the Kumiki framework itself in this repository — the compi
 
 ## Writing or reading `.kumiki` in this repo
 
-Run the guides from source, so they match the branch you are on:
+Run the skills from source, so they match the branch you are on:
 
 ```sh
-pnpm kumiki guide author      # also: debug, iterate, a code such as E0201, a spec document
+pnpm kumiki skills get author   # also: debug, iterate
+pnpm kumiki explain E0201       # a diagnostic's entry
+pnpm kumiki spec language       # a spec document
 ```
 
 ## A bug
@@ -30,8 +32,8 @@ pnpm kumiki guide author      # also: debug, iterate, a code such as E0201, a sp
 1. Acceptance criteria first, then tests, then code (t_wada-style TDD).
 2. Update `docs/spec/` in both languages (`docs/spec/` and `docs/ja/spec/`).
 3. Add a working example under `packages/examples/`.
-4. If the change alters something a guide states — a diagnostic's fix, a CLI verb, a scenario
-   field — update `packages/cli/src/guides/`. Diagnostic entries need no copy: `kumiki guide E0xxx`
+4. If the change alters something a skill states — a diagnostic's fix, a CLI verb, a scenario
+   field — update `packages/cli/src/skills/`. Diagnostic entries need no copy: `kumiki explain`
    reads them from `docs/spec/errors.md`.
 
 ## Before the PR

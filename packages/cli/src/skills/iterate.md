@@ -1,3 +1,8 @@
+---
+name: iterate
+description: Turn requirements into a scenario and loop write, run, diagnose and patch until it passes, without a human clicking through the app.
+---
+
 # Iterating on a Kumiki app without a human in the loop
 
 The user states the requirements once. You close the loop yourself: write the app, run it, read
@@ -10,8 +15,8 @@ mocked at the capability boundary**, so a run is deterministic and never reaches
 
 ## The loop
 
-1. **Write** the app (`kumiki guide author`).
-2. **Check and build**: `kumiki check`, `kumiki build`. On a diagnostic, `kumiki guide debug`.
+1. **Write** the app (`kumiki skills get author`).
+2. **Check and build**: `kumiki check`, `kumiki build`. On a diagnostic, `kumiki skills get debug`.
 3. **Smoke**: `kumiki smoke`. It mounts the app and exercises the UI.
 4. **Write the scenario** — the acceptance criteria, made runnable. Translate the user's
    requirements, not your implementation, into steps with assertions on **state**:
@@ -43,7 +48,7 @@ mocked at the capability boundary**, so a run is deterministic and never reaches
 
 ## The scenario vocabulary
 
-`kumiki guide testing` is the full reference. The parts used most:
+`kumiki spec testing` is the full reference. The parts used most:
 
 - **Actions** (`do`): `fill` + `value`, `clickText`, `click` (a CSS selector), `choose` + `value`,
   `submit`, `focus`, `blur`, `key` + `value`, `hover`, `navigate`, `wait` (ms), and `dispatch`
@@ -59,7 +64,7 @@ Assert on state before text: state is the app's meaning, text is incidental.
 ## Stopping rules
 
 - Cap the loop at about five rounds. If the same failure survives two patches, stop guessing:
-  re-read the spec for that feature (`kumiki guide <doc>`), and consider that the framework may be
-  at fault (`kumiki guide debug`, last section).
+  re-read the spec for that feature (`kumiki spec <doc>`), and consider that the framework may be
+  at fault (`kumiki skills get debug`, last section).
 - A requirement you cannot express as a state or text assertion is underspecified. Ask the user
   rather than inventing behavior.

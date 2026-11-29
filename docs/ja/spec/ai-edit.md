@@ -123,7 +123,7 @@ verb ごとに、`1` が意味するのは以下である。
 | `fix` | プロセス終了時点でファイルが求められた状態になっていない。すなわちエラーが残っている、または `--auto-patch <test>` で指定したテストが通っていない。dry run は何も修復しないので、その状態に既に無いファイルはすべて `1` になる |
 | `view` / `refs` | 完全名がファイルの中で定義されていない。`view --history` が要求するのはファイルだけである — 削除された定義にも履歴はあり、まさにそのときに参照されるからである。op ログが、途切れた最後の行以外に op でない行を含む場合も `1` で終了する（§9.2.2） |
 | `list` | ファイルについてだけ：そのパスにファイルが無い、または構文解析できない。どの種類の定義も指さないフィルタは許可された集合の外にある位置引数なので `2`。実在するがその下に定義が無い場合は何も出力せず `0` |
-| `guide` | 該当しない：ガイドの無いトピックは許された集合の外にある位置引数なので `2` になる |
+| `skills` / `explain` / `spec` | 該当しない：存在しないスキル・コード・文書は許された集合の外にある位置引数なので `2` になる |
 | `add` / `replace` / `remove` / `rename` / `edit` / `patch` | 書き込みが拒否されロールバックされた |
 | `lock` / `unlock` | `lock` が求めたパターンと重なるパターンを他のエージェントが保持している、`unlock` が名指したエージェントが解放すべきロックを保持していない、またはロックファイルを `lock` の書く形として読めない（[§9.8.3](#_9-8-3-task-boundaries)） |
 | `replay` | ログが読めない、指定した episode がログに無い、再生した episode が panic したか未処理の effect エラーを出した、または episode の入口の reducer がプログラムに無い、あるいはログがそれを名指さないか記録していないため再生されなかった（[§10.5.3](./runtime.md#_10-5-3-replay)） |
@@ -133,20 +133,25 @@ verb ごとに、`1` が意味するのは以下である。
 
 MCP サーバ（[§9.7](#_9-7-mcp-server)）は同じ問いに `isError` で答える。ここで `1` になる失敗は、あちらで `isError: true` になる。フラグが内容を変えることはない — 失敗した check は診断を、失敗したシナリオはトレースを返したままである。答えを 1 つも生み出せなかった失敗（ファイルが無い、名前が何も指さない）だけが、内容を封筒 `{"error": {"kind", "message"}}` に置き換える。ファイルが無いときの `message` は verb が出力するものと同じである。
 
-### 9.2.6 ガイド {#_9-2-6-guides}
+### 9.2.6 スキル・診断・仕様 {#_9-2-6-skills-diagnostics-and-the-spec}
 
 ```bash
-kumiki guide                 # トピックを一覧する
-kumiki guide author          # プログラムの書き方と、つまずきやすいイディオム
-kumiki guide debug           # 診断の読み方、fix の使い方、誤動作するアプリの追い方
-kumiki guide iterate         # 要件をシナリオにし、通るまで回す方法
-kumiki guide E0201           # エラーカタログの 1 つの診断の項目
-kumiki guide language        # 仕様文書 1 つ（ファイル名で指定）
+kumiki skills                # スキルを一覧する（`kumiki skills list` と同じ）
+kumiki skills get author     # プログラムの書き方と、つまずきやすいイディオム
+kumiki skills get debug      # 診断の読み方、fix の使い方、誤動作するアプリの追い方
+kumiki skills get iterate    # 要件をシナリオにし、通るまで回す方法
+kumiki explain E0201         # エラーカタログの 1 つの診断の項目
+kumiki spec                  # 仕様文書を一覧する
+kumiki spec language         # 仕様文書 1 つ（ファイル名で指定）
 ```
 
-`guide` は、エージェントがこれから使うツールチェーンから Kumiki を学ぶための手段である。答えは CLI のビルドに同梱されたこの仕様とワークフローガイドの写しから出るので、エージェントの記憶ではなく同じバージョンのコンパイラを説明し、インストールされた `kumiki` はリポジトリなしで答える。`KUMIKI_SPEC_DIR` は別の仕様の写しを指す。
+この 3 つの verb は、エージェントがこれから使うツールチェーンから Kumiki を学ぶための手段である。答えは CLI のビルドに同梱されたこの仕様とスキルの写しから出るので、エージェントの記憶ではなく同じバージョンのコンパイラを説明し、インストールされた `kumiki` はリポジトリなしで答える。`KUMIKI_SPEC_DIR` は別の仕様の写しを指す。設定されていても空なら、未設定として扱う。
 
-コードは大文字小文字を問わず読まれ、[errors.md](./errors.md) のその見出しの項目を指す。範囲は見出しから次の項目または帯の見出しまでなので、項目自身の小見出しも含まれる。仕様文書はファイル名で、`.md` の有無を問わず指定する。そのどれでもないトピックは exit `2` となり、メッセージは存在するトピックを列挙する。MCP ツール `kumiki_guide`（§9.7）は同じトピックに同じテキストで答える。
+- **`skills`** — スキルは 1 つの Markdown ファイルで、frontmatter の `name` と、いつ読むかを述べる `description` を持つ。エージェントのスキルと同じ形である。`kumiki skills` は各スキルを説明付きで一覧し、`kumiki skills get <name>` はファイルをそのまま出力する。
+- **`explain`** — コードは大文字小文字を問わず読まれ、[errors.md](./errors.md) のその見出しの項目を指す。範囲は見出しから次の項目または帯の見出しまでなので、項目自身の小見出しも含まれる。
+- **`spec`** — 仕様文書はファイル名で、`.md` の有無を問わず指定する。
+
+どれにも無い名前は exit `2` となり、メッセージは存在するものを列挙する（`explain` では、そのコードに項目が無いこと、またはコードでないことを述べる）。同じ名前の MCP ツール（§9.7）は同じテキストで答える。
 
 ## 9.3 CRDT op の形式
 
@@ -368,7 +373,12 @@ kumiki mcp serve --store ./project.kumiki-store
 | `kumiki_refs` | `qname` | 参照元リスト |
 | `kumiki_history` | `qname` | op 履歴 |
 | `kumiki_episode` | `episode_id` | episode log |
-| `kumiki_guide` | `topic?: string` | そのトピックに対して `kumiki guide` が出力するもの（§9.2.6） |
+| `kumiki_skills_list` | — | スキルの一覧。1 行に 1 つ、`name  description` の形（§9.2.6） |
+| `kumiki_skills_get` | `name: string` | そのスキルに対して `kumiki skills get` が出力するもの（§9.2.6） |
+| `kumiki_explain` | `code: string` | そのコードに対して `kumiki explain` が出力するもの（§9.2.6） |
+| `kumiki_spec_list` | — | 仕様文書の一覧。1 行に 1 つ（§9.2.6） |
+| `kumiki_spec_get` | `doc: string` | その文書に対して `kumiki spec` が出力するもの（§9.2.6） |
+| `kumiki_spec_search` | `query: string` | クエリを含む仕様の行。`doc:line  text` の形 |
 
 `kumiki_list`・`kumiki_view`・`kumiki_replace`・`kumiki_edit`・`kumiki_rename`・`kumiki_remove` は、同名の CLI verb と同じく、定義を最初のトークンから最後のトークンまでとして扱う（§9.2.1・§9.2.2）。
 

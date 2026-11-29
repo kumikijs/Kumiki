@@ -1,3 +1,8 @@
+---
+name: author
+description: Write a Kumiki program: the 7 layers, the order to build them in, and the idioms that trip people up. Read before writing or extending a .kumiki file.
+---
+
 # Authoring Kumiki
 
 Kumiki is a declarative front-end app language. A program is a set of independent definitions across
@@ -24,8 +29,8 @@ app MyApp
 
 ## Workflow
 
-1. Read the spec for what you are about to write. `kumiki guide language` is the one document to
-   read first; `kumiki guide` lists the rest (stdlib, routing, style, forms, http, lifecycle, …).
+1. Read the spec for what you are about to write. `kumiki spec language` is the one document to
+   read first; `kumiki spec` lists the rest (stdlib, routing, style, forms, http, lifecycle, …).
 2. Write the program.
 3. Verify it. All three, every time:
 
@@ -36,16 +41,16 @@ app MyApp
    ```
 
    `check` and `build` do not prove the app runs. A program can typecheck and build, then throw
-   or render nothing when used. `smoke` catches that; a scenario (`kumiki guide iterate`) catches
-   wrong behavior. Do not call an app done before both.
-4. On a diagnostic, `kumiki guide debug`.
+   or render nothing when used. `smoke` catches that; a scenario (`kumiki skills get iterate`)
+   catches wrong behavior. Do not call an app done before both.
+4. On a diagnostic, `kumiki skills get debug`.
 
 The MCP server `@kumikijs/mcp` offers the same verbs as tools (`kumiki_check`, `kumiki_build`,
-`kumiki_smoke`, `kumiki_guide`, …).
+`kumiki_smoke`, `kumiki_explain`, …).
 
 ## Idioms that trip people up
 
-Each of these is a diagnostic when you get it wrong; `kumiki guide <code>` explains it in full.
+Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` explains it in full.
 
 - **Two `nominal` types over one base are two types** (`E0201`). `postId := userId` is refused,
   and so is `postId == userId`. Convert through a `fn` whose body reaches the base:

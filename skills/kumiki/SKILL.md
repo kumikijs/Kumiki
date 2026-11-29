@@ -9,16 +9,17 @@ The instructions for Kumiki ship with the `kumiki` CLI, so they always match the
 run. Read them from it instead of relying on what you remember about the language:
 
 ```sh
-kumiki guide author    # before writing or extending a program
-kumiki guide debug     # when `kumiki check` reports a diagnostic, or the app misbehaves
-kumiki guide iterate   # to prove an app meets its requirements, with a scenario
-kumiki guide E0201     # one diagnostic's rule and fix
-kumiki guide language  # a spec document; `kumiki guide` lists them all
+kumiki skills get author    # before writing or extending a program
+kumiki skills get debug     # when `kumiki check` reports a diagnostic, or the app misbehaves
+kumiki skills get iterate   # to prove an app meets its requirements, with a scenario
+kumiki explain E0201        # one diagnostic's rule and fix
+kumiki spec language        # a spec document; `kumiki spec` lists them all
 ```
 
-No global install? Prefix each command with `npx`. In the Kumiki repository itself, run
-`pnpm kumiki guide …` from the root. Over MCP (`@kumikijs/mcp`), the `kumiki_guide` tool answers
-the same topics.
+`kumiki skills` lists every skill with when to read it. No global install? Prefix each command
+with `npx`. In the Kumiki repository itself, run `pnpm kumiki …` from the root. Over MCP
+(`@kumikijs/mcp`), the tools of the same names answer the same: `kumiki_skills_get`,
+`kumiki_explain`, `kumiki_spec_get`.
 
-Whatever the guide says, never call a Kumiki app done on `kumiki check` alone: also run
+Whatever a skill says, never call a Kumiki app done on `kumiki check` alone: also run
 `kumiki smoke`, and a scenario with `kumiki run` when there are requirements to meet.

@@ -1,24 +1,15 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { guideRoots, readGuide, specDocs } from "@kumikijs/cli";
-
-export function listSpecDocs(): string[] {
-  return specDocs().map((d) => `${d}.md`);
-}
-
-export function getSpecDoc(name: string): string | null {
-  const found = readGuide(name);
-  return found?.kind === "spec" ? found.text : null;
-}
+import { docRoots, specDocs } from "@kumikijs/cli";
 
 export type SpecHit = { doc: string; line: number; text: string };
 
 export function searchSpec(query: string, maxHits = 40): SpecHit[] {
   // The spec the CLI ships with, so an installed server reads the spec of its own version.
-  const dir = guideRoots().spec;
+  const dir = docRoots().spec;
   const needle = query.toLowerCase();
   const hits: SpecHit[] = [];
-  for (const doc of listSpecDocs()) {
+  for (const doc of specDocs().map((d) => `${d}.md`)) {
     const lines = readFileSync(join(dir, doc), "utf8").split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i] ?? "";

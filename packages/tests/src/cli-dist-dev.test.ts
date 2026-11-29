@@ -46,15 +46,17 @@ function listeningUrl(child: ReturnType<typeof spawn>): Promise<string> {
   });
 }
 
-// An installed CLI has no repository around it: the guides and the spec it prints are the copies
+// An installed CLI has no repository around it: the skills and the spec it prints are the copies
 // the build put beside it.
-describe("kumiki guide from the built CLI", () => {
-  it("prints a guide from the copy beside it", { timeout: 60_000 }, () => {
-    const run = spawnSync(process.execPath, ["--import", TSX, BUILT_CLI, "guide", "author"], {
-      encoding: "utf8",
-    });
+describe("kumiki skills and spec from the built CLI", () => {
+  it("prints a skill from the copy beside it", { timeout: 60_000 }, () => {
+    const run = spawnSync(
+      process.execPath,
+      ["--import", TSX, BUILT_CLI, "skills", "get", "author"],
+      { encoding: "utf8" },
+    );
     expect(run.status, run.stderr).toBe(0);
-    expect(run.stdout).toBe(readFileSync(join(cliDir, "src", "guides", "author.md"), "utf8"));
+    expect(run.stdout).toBe(readFileSync(join(cliDir, "src", "skills", "author.md"), "utf8"));
   });
 
   it("reads the spec copied beside it, not the repository's", async () => {
@@ -64,8 +66,8 @@ describe("kumiki guide from the built CLI", () => {
     const prior = process.env.KUMIKI_SPEC_DIR;
     delete process.env.KUMIKI_SPEC_DIR;
     try {
-      expect(built.guideRoots().spec).toBe(join(cliDir, "dist", "spec"));
-      expect(built.readGuide("E0201")?.text).toMatch(/^### E0201 /);
+      expect(built.docRoots().spec).toBe(join(cliDir, "dist", "spec"));
+      expect(built.explain("E0201")).toMatch(/^### E0201 /);
     } finally {
       if (prior !== undefined) process.env.KUMIKI_SPEC_DIR = prior;
     }

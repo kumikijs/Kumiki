@@ -8,10 +8,10 @@ export default defineConfig({
   dts: true,
   fixedExtension: false,
   // A directory copy lands inside `to`: dist/dev/*.ts, where src/dev.ts reads them, and
-  // dist/guides/*.md and dist/spec/*.md, where src/guide.ts reads them in an installed copy.
+  // dist/skills/*.md and dist/spec/*.md, where src/skills.ts reads them in an installed copy.
   copy: [
     { from: "src/dev/", to: "dist/" },
-    { from: "src/guides/", to: "dist/" },
+    { from: "src/skills/", to: "dist/" },
     { from: "../../docs/spec/", to: "dist/" },
   ],
   outputOptions: publishedOutputOptions,

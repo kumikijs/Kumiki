@@ -25,17 +25,6 @@ export {
   type TestPatchBlock,
 } from "./fix.ts";
 export {
-  GUIDES,
-  type Guide,
-  type GuideRoots,
-  guideListing,
-  guideRoots,
-  guideTopics,
-  readGuide,
-  specDocs,
-  unknownTopic,
-} from "./guide.ts";
-export {
   clearStorage,
   type HttpFixture,
   type HttpResponseFixture,
@@ -70,6 +59,21 @@ export {
   viewHash,
   viewHistory,
 } from "./mutate.ts";
+export {
+  type DocRoots,
+  docRoots,
+  explain,
+  listSkills,
+  readSkill,
+  readSpec,
+  type Skill,
+  skillsListing,
+  specDocs,
+  specListing,
+  unexplained,
+  unknownSkill,
+  unknownSpecDoc,
+} from "./skills.ts";
 export {
   type Coverage,
   runCmd,

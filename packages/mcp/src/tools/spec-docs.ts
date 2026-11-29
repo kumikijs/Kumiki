@@ -1,37 +1,64 @@
-import { guideListing, readGuide, unknownTopic } from "@kumikijs/cli";
+import {
+  explain,
+  listSkills,
+  readSkill,
+  readSpec,
+  specDocs,
+  unexplained,
+  unknownSkill,
+  unknownSpecDoc,
+} from "@kumikijs/cli";
 import { z } from "zod";
-import { getSpecDoc, listSpecDocs, searchSpec } from "../spec.ts";
+import { searchSpec } from "../spec.ts";
 import { text } from "../wire.ts";
 import type { RegisterTool } from "./registrar.ts";
 
+// The CLI's `skills`, `explain` and `spec` verbs, answering from the docs the server's CLI ships
+// with, so the answers match its version.
 export function registerSpecTools(tool: RegisterTool): void {
   tool(
-    "kumiki_guide",
+    "kumiki_skills_list",
     {
-      title: "Read a Kumiki guide",
+      title: "List the Kumiki skills",
       description:
-        "What `kumiki guide` prints: with no topic, the list of topics; 'author', 'debug' or 'iterate' for a workflow guide (read 'author' before writing Kumiki); a diagnostic code such as 'E0201' for its entry in the error catalog; or a spec document's name. Answers from the spec this server's CLI ships with.",
-      inputSchema: { topic: z.string().optional() },
+        "What `kumiki skills list` prints: each skill for writing Kumiki, one per line as `name  description`. Read 'author' with kumiki_skills_get before writing Kumiki.",
+      inputSchema: {},
     },
-    async ({ topic }) => {
-      if (topic === undefined) return text(guideListing());
-      const found = readGuide(topic);
-      if (found === null) throw new Error(unknownTopic(topic));
-      return text(found.text);
+    async () =>
+      text(
+        listSkills()
+          .map((s) => `${s.name}  ${s.description}`)
+          .join("\n"),
+      ),
+  );
+
+  tool(
+    "kumiki_skills_get",
+    {
+      title: "Read a Kumiki skill",
+      description:
+        "What `kumiki skills get <name>` prints: the full text of one skill, such as 'author', 'debug' or 'iterate'.",
+      inputSchema: { name: z.string() },
+    },
+    async ({ name }) => {
+      const body = readSkill(name);
+      if (body === null) throw new Error(unknownSkill(name));
+      return text(body);
     },
   );
 
   tool(
-    "kumiki_spec_search",
+    "kumiki_explain",
     {
-      title: "Search the spec",
+      title: "Explain a diagnostic",
       description:
-        "Keyword search across the normative docs/spec documents. Returns doc:line matches.",
-      inputSchema: { query: z.string() },
+        "What `kumiki explain <code>` prints: a diagnostic's entry in the error catalog (such as 'E0201'), with the rule, why it exists, and the fix.",
+      inputSchema: { code: z.string() },
     },
-    async ({ query }) => {
-      const hits = searchSpec(query).map((h) => `${h.doc}:${h.line}  ${h.text}`);
-      return text(hits.join("\n") || `(no matches for "${query}")`);
+    async ({ code }) => {
+      const body = explain(code);
+      if (body === null) throw new Error(unexplained(code));
+      return text(body);
     },
   );
 
@@ -39,23 +66,37 @@ export function registerSpecTools(tool: RegisterTool): void {
     "kumiki_spec_list",
     {
       title: "List spec documents",
-      description: "List the available normative docs/spec documents.",
+      description: "What `kumiki spec` lists: the documents of the normative spec, one per line.",
       inputSchema: {},
     },
-    async () => text(listSpecDocs().join("\n") || "(docs/spec not found)"),
+    async () => text(specDocs().join("\n") || "(the spec was not found)"),
   );
 
   tool(
     "kumiki_spec_get",
     {
       title: "Get a spec document",
-      description: "Fetch the full text of one spec document (e.g. 'language' or 'errors.md').",
+      description:
+        "What `kumiki spec <doc>` prints: the full text of one spec document (e.g. 'language' or 'errors.md').",
       inputSchema: { doc: z.string() },
     },
     async ({ doc }) => {
-      const body = getSpecDoc(doc);
-      if (body === null) throw new Error(`no spec document named "${doc}"`);
+      const body = readSpec(doc);
+      if (body === null) throw new Error(unknownSpecDoc(doc));
       return text(body);
+    },
+  );
+
+  tool(
+    "kumiki_spec_search",
+    {
+      title: "Search the spec",
+      description: "Keyword search across the normative spec documents. Returns doc:line matches.",
+      inputSchema: { query: z.string() },
+    },
+    async ({ query }) => {
+      const hits = searchSpec(query).map((h) => `${h.doc}:${h.line}  ${h.text}`);
+      return text(hits.join("\n") || `(no matches for "${query}")`);
     },
   );
 }

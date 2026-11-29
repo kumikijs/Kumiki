@@ -1,3 +1,8 @@
+---
+name: debug
+description: Read a Kumiki diagnostic, let `kumiki fix` repair it, and chase an app that checks but misbehaves when it runs.
+---
+
 # Debugging Kumiki
 
 ## Read the diagnostic
@@ -14,11 +19,11 @@ warning W0212 … at 2:17: …
 ```
 
 A parse error stops at the first one and prints without a severity or a code:
-`Error: Parse error at L:C: …`. `kumiki guide E0000` describes it.
+`Error: Parse error at L:C: …`. `kumiki explain E0000` describes it.
 
-For every code, run `kumiki guide <code>` (`kumiki guide E0103`). It prints that code's entry
+For every code, run `kumiki explain <code>` (`kumiki explain E0103`). It prints that code's entry
 from the error catalog of the spec this CLI ships with: the rule, why it exists, and the fix.
-Read it before changing anything. `kumiki guide errors` prints the whole catalog.
+Read it before changing anything. `kumiki spec errors` prints the whole catalog.
 
 - `error` lines fail `check` and `build`.
 - `warning` lines do not: `check` exits `0` with `ok (1 warning)` / `ok (N warnings)`. They
@@ -66,7 +71,7 @@ right-hand side (`for idx in [idx]`). Apply it only when the name really is miss
    (`[interaction] … is not a function (on input input[0])`) or an empty render.
 2. **`kumiki run app.kumiki scenario.json`** — is the result correct? Only a scenario catches
    behavior that is wrong without throwing, such as a select that always picks the last option.
-   See `kumiki guide iterate`.
+   See `kumiki skills get iterate`.
 
 Common causes: a method called on the wrong receiver (a `List` method on a `Map`), a `for`-rendered
 tile without a `key`, a `bind=` whose root is not a slot (E0229), and a handler on a tile that never
