@@ -344,9 +344,9 @@ describe("runtime: a mount that throws once the app has started", () => {
     const ran: string[] = [];
     const requests: AbortSignal[] = [];
     let failing = true;
-    const on = (name: string, throws = false): ReducerSpec => ({
+    const reducer = (name: string, on: ReducerSpec["event"], throws = false): ReducerSpec => ({
       name,
-      event: { kind: "lifecycle", name },
+      event: on,
       apply: (s) => {
         ran.push(name);
         const emits = [
@@ -356,6 +356,8 @@ describe("runtime: a mount that throws once the app has started", () => {
         return { slots: s, emits: throws && failing ? emits : [] };
       },
     });
+    const on = (name: string, throws = false): ReducerSpec =>
+      reducer(name, { kind: "lifecycle", name }, throws);
     const app: AppShape = baseApp({
       effects: {
         save: keylessEffect("save", () => NO_KEY),
@@ -374,16 +376,8 @@ describe("runtime: a mount that throws once the app has started", () => {
         on(event, true),
         on('route.enter("/b")'),
         on("app.online"),
-        {
-          name: "tick",
-          event: { kind: "timer", intervalMs: 5 },
-          apply: (s) => (ran.push("tick"), { slots: s, emits: [] }),
-        },
-        {
-          name: "loaded",
-          event: { kind: "effect", effect: "load", outcome: "ok" },
-          apply: (s) => (ran.push("load.ok"), { slots: s, emits: [] }),
-        },
+        reducer("tick", { kind: "timer", intervalMs: 5 }),
+        reducer("load.ok", { kind: "effect", effect: "load", outcome: "ok" }),
       ],
       routes: [
         { pattern: "/", tile: () => named("A") },
