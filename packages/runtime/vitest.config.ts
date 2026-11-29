@@ -10,5 +10,8 @@ export default defineConfig({
     env: { TZ: "America/Los_Angeles" },
     // A test that checks what the episode logger lets go has to run a full collection.
     execArgv: ["--expose-gc"],
+    // One worker runs many files, so happy-dom is set up once per worker instead of once per file,
+    // which took most of the suite's time. Nothing a file sets outlives it, so files run in any order.
+    isolate: false,
   },
 });
