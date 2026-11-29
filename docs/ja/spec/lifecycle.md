@@ -139,6 +139,8 @@ app TileMountSeveralTiles
 
 描画は、負っている `tile.mount` と `tile.unmount` の reducer をすべて実行する。そのうちの 1 つが、emit したものの dispatch や、それを記録するホストの episode logger のように、本体の外で throw しても変わらない。その tile はすでに現れたか消えたかしており、そこで飛ばされた reducer は二度と実行されないからである。本体の中の panic は、どの reducer でもそうであるように報告される（[§7.2.3](#_7-2-3-the-app-error-reducer)）。本体の外で throw されたものは、すべてが実行された後に、コミットしたバッチの後のステップと同じように渡される（[runtime.md](./runtime.md#what-follows-a-committed-batch)）。reducer のバッチが描画を始めたときはその描画のステップに渡り、ステップは各 throw を順に渡す。mount の最初の描画のときは `mount` の外へ、1 つの throw のまま、または reducer が実行された順に各 throw を持つ 1 つの `AggregateError` として渡る。それ以外の描画、たとえば bind の書き込み、ナビゲーション、組み込みの `navigate` effect が始めた描画からは、その描画を始めたものに渡る。throw した `mount` はハンドルを返さず、それまでに始めたアプリの部分、たとえばタイマーやイベントリスナーのどれが動き続けるかについて、この節は何も定めない。1 つの `tile.mount`・`tile.unmount`・`app.*` イベントに複数の reducer があるときも同じで、たとえば `app.start` や `app.online` の reducer が本体の外で throw しても、そのイベントの次の reducer の実行は妨げられない。
 
+1 つの `route.enter` や `route.leave` イベントの reducer も同じであり、reducer が throw した遷移も、throw されたものが渡される前に保留されるか完了する（[ルーティング §3.4](./routing.md#_3-4-ルートライフサイクル)）。
+
 ---
 
 ## 7.2 エラー処理 {#_7-2-error-handling}

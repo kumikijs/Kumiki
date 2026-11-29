@@ -139,6 +139,8 @@ A tile whose whole body is another user tile — `tile Outer = Inner` — render
 
 A render runs every `tile.mount` and `tile.unmount` reducer it owes, even when one of them throws past its body, such as in the dispatch of what it emitted or as a host's episode logger records it: those tiles have already appeared or left, so a reducer skipped then would never run. A panic inside a body is reported as in any reducer ([§7.2.3](#_7-2-3-the-app-error-reducer)). What threw past a body is handed on once they have all run, as the steps after a committed batch hand on theirs ([runtime.md](./runtime.md#what-follows-a-committed-batch)): when a reducer's batch started the render, to that render's step, which hands each throw on in turn; when it is the first render of a mount, out of `mount`, as the one throw or as one `AggregateError` holding each in the order the reducers ran; and from any other render, such as one a bind write, a navigation or the built-in `navigate` effect starts, to whatever started that render. A `mount` that throws hands back no handle, and this section says nothing of which parts of the app it had already started, such as its timers and event listeners, are left running. Several reducers on one `tile.mount`, `tile.unmount` or `app.*` event behave alike: one that throws past its body, on `app.start` or `app.online` say, does not keep the next one on that event from running.
 
+The reducers on one `route.enter` or `route.leave` event behave alike too, and a move whose reducers threw is still held or made before what they threw is handed on ([Routing §3.4](./routing.md#_3-4-route-lifecycle)).
+
 ---
 
 ## 7.2 Error Handling

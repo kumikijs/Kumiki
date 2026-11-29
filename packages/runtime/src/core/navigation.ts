@@ -1,3 +1,4 @@
+import { collectThrows, rethrowCollected } from "./collect-throws.ts";
 import {
   type AppShape,
   type HoldLeave,
@@ -43,11 +44,19 @@ export function createNavigation(deps: {
   let lastNavSource: "push" | "replace" | "pop" = "push";
   let unsubscribe: (() => void) | undefined;
 
+  /** What the throws of one move count as, named by the route it went to. */
+  const movingTo = (route: ParsedRoute): string =>
+    `throws moving to ${routing ? routing.href(route) : route.path}`;
+
+  // A `route.enter` reducer that throws past its body has still entered the route, so the move
+  // scrolls and renders before what threw is handed on.
   const enter = (route: ParsedRoute): void => {
     slots.route = route;
-    fireRouteEvent("enter", route, () => slots.route === route);
+    const failed: unknown[] = [];
+    collectThrows(failed, () => fireRouteEvent("enter", route, () => slots.route === route));
     applyScrollFor(route);
-    render();
+    collectThrows(failed, render);
+    rethrowCollected(movingTo(route), failed);
   };
 
   /** A move within the page shown runs no `route.enter` and no scroll to the top; `scroll` runs once the page has rendered. */
@@ -85,34 +94,42 @@ export function createNavigation(deps: {
       const y = typeof window.scrollY === "number" ? window.scrollY : 0;
       scrollSaved.set(routing.href(oldRoute), { x, y });
     }
+    // A `route.leave` reducer that throws past its body decides nothing: the move is held or made
+    // as it would have been, and what it threw is handed on after that.
+    const failed: unknown[] = [];
+    const handOn = (): void => rethrowCollected(movingTo(newRoute), failed);
     if (oldRoute && oldRoute.path !== newRoute.path) {
       const move: HeldMove = { oldRoute, newRoute, closes: [] };
       leaving = move;
-      try {
-        fireRouteEvent("leave", oldRoute, () => gen === generation);
-      } finally {
-        leaving = null;
-      }
+      collectThrows(failed, () => fireRouteEvent("leave", oldRoute, () => gen === generation));
+      leaving = null;
       // A guard's own navigation ran its sync inside the one above, and that one has the last word.
-      if (gen !== generation) return;
+      if (gen !== generation) {
+        handOn();
+        return;
+      }
       if (pendingLeave === move) {
-        render();
+        collectThrows(failed, render);
+        handOn();
         return;
       }
     }
-    const jump = routing.jump(oldRoute, newRoute, root);
-    const page = (r: ParsedRoute): string => routing.href({ ...r, hash: NONE });
-    if (lastNavSource === "pop" && oldRoute && page(oldRoute) === page(newRoute)) {
-      // Back or Forward between two entries of one page moves within it, as a browser does
-      // between a document's fragments: to where that entry was left, else to its element.
-      stay(newRoute, () => {
-        if (!restoreScrollFor(newRoute)) jump?.();
-      });
-    } else if (jump) {
-      stay(newRoute, jump);
-    } else {
-      enter(newRoute);
-    }
+    collectThrows(failed, () => {
+      const jump = routing.jump(oldRoute, newRoute, root);
+      const page = (r: ParsedRoute): string => routing.href({ ...r, hash: NONE });
+      if (lastNavSource === "pop" && oldRoute && page(oldRoute) === page(newRoute)) {
+        // Back or Forward between two entries of one page moves within it, as a browser does
+        // between a document's fragments: to where that entry was left, else to its element.
+        stay(newRoute, () => {
+          if (!restoreScrollFor(newRoute)) jump?.();
+        });
+      } else if (jump) {
+        stay(newRoute, jump);
+      } else {
+        enter(newRoute);
+      }
+    });
+    handOn();
   }
 
   function findRouteEntry(route: ParsedRoute): RouteEntry | undefined {
