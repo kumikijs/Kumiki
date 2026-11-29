@@ -32,7 +32,7 @@ Example configuration for an MCP client (e.g. Claude Code):
   "mcpServers": {
     "kumiki": {
       "command": "node",
-      "args": ["--import", "tsx", "packages/mcp/src/server.ts"]
+      "args": ["packages/mcp/src/server.ts"]
     }
   }
 }
