@@ -305,9 +305,7 @@ export function checkMatchCovers(
   if (uncovered === null || uncovered.length === 0) return;
   const shown = uncovered.slice(0, WITNESSES_SHOWN).map((w) => w.join(", "));
   const others = uncovered.length > WITNESSES_SHOWN ? ", among others" : "";
-  // `_ -> …` written after a match that ends the last arm would be that match's arm. The message
-  // names no position: `kumiki fix` tells errors apart by their message, and a fix that moves the
-  // lines would read as one that introduced this error.
+  // `_ -> …` written after a match that ends the last arm would be that match's arm.
   const past = endsInOpenMatch(e)
     ? ". The match that ends this match's last arm takes every arm written after it: put it in " +
       "parentheses, `(match … with …)`, for an arm after it to be this match's"
