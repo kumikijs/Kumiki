@@ -1,0 +1,52 @@
+# Feature: when the host's episode logger throws as it records a request's
+# `effect-end`, the episode that claimed the request still commits, and the
+# episodes begun after it are still handed over (spec/runtime.md).
+#
+# `send` emits `record("a")`. `done` appends what its `.ok` hands it to `log`,
+# `more` counts the clicks on More, and `onCrash` counts what `app.error` is
+# told and keeps the last one.
+#
+# A host's episode logger can throw as it records the `effect-end` of the
+# request. That throw is an error of the app, so `app.error` fires with
+# category "effect" and location `effect "record"`, and no `.ok` reducer runs
+# for that request. The episode the click began records an `effect-cancel` for
+# `record` and commits, so an `onEpisode` hook is handed it, and then the
+# episode the click on More began, in order.
+#
+# The scenario clicks Send and then More with nothing throwing: the write
+# arrives and the count goes up.
+# `packages/tests/src/effect-end-throw-commits-episode.test.ts` mounts this app
+# with an episode logger that throws as it records the first `effect-end`, and
+# shows every episode handed over.
+
+slot log     : Text = ""
+slot clicks  : Int  = 0
+slot crashes : Int  = 0
+slot crash   : Text = ""
+
+effect record cap=log.write
+              in=Text
+              out=Unit
+
+reducer send    on=ui.click(Send)       do= emit record("a")
+reducer done    on=record.ok(_, $sent)  do= log := log + $sent
+reducer failed  on=record.err(_, _)     do= log := log + "!"
+reducer more    on=ui.click(More)       do= clicks := clicks + 1
+reducer onCrash on=app.error            do= crashes := crashes + 1
+                                           crash   := $event.category + " in " + $event.location
+
+tile Send = button(text="Send a", onClick=send) {id: "send"}
+tile More = button(text="More", onClick=more) {id: "more"}
+
+tile App = column(
+    Send,
+    More,
+    text("log=" + log) {id: "log"},
+    text("clicks=" + clicks.show) {id: "clicks"},
+    text("app.error x" + crashes.show + ": " + crash) {id: "crash"}
+) {pad: "lg", gap: "md"}
+
+app EffectEndThrowCommitsEpisode
+    caps   = [log.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
