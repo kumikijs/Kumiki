@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { connect } from "node:net";
+import { type AddressInfo, connect } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { app } from "@kumikijs/examples";
 import { normalizePath, type ViteDevServer } from "vite";
@@ -29,12 +29,13 @@ async function startBound(file: string, opts: Parameters<typeof startDevServer>[
   const address = server.httpServer?.address();
   if (!address || typeof address !== "object") throw new Error("the dev server bound no address");
   const host = address.family === "IPv6" ? `[${address.address}]` : address.address;
-  return { server, url: `http://${host}:${address.port}/` };
+  return { server, url: `http://${host}:${address.port}/`, address };
 }
 
 describe("kumiki dev", () => {
   let close: () => Promise<void>;
   let baseUrl: string;
+  let bound: AddressInfo;
   let tmpRoot: string;
 
   beforeEach(() => {
@@ -46,8 +47,9 @@ describe("kumiki dev", () => {
   });
 
   async function start(opts: Parameters<typeof startDevServer>[1] = {}) {
-    const { server, url } = await startBound(COUNTER, opts);
+    const { server, url, address } = await startBound(COUNTER, opts);
     baseUrl = url;
+    bound = address;
     close = () => server.close();
     return server;
   }
@@ -199,11 +201,11 @@ app A caps=[telemetry.track] routes={"/" -> App, "/404" -> App} init=[]
     const logFile = join(tmpRoot, "episodes.jsonl");
     const server = await start({ episodeLog: logFile });
     const logged = vi.spyOn(server.config.logger, "error");
-    const { hostname, port } = new URL(baseUrl);
-    const socket = connect(Number(port), hostname);
+    // A URL writes an IPv6 host in brackets, which connect would look up as a name.
+    const socket = connect(bound.port, bound.address);
     await new Promise<void>((resolve) => socket.once("connect", resolve));
     socket.write(
-      `POST /__kumiki/episode HTTP/1.1\r\nHost: ${hostname}\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{"id":"ep_cut`,
+      `POST /__kumiki/episode HTTP/1.1\r\nHost: ${new URL(baseUrl).host}\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{"id":"ep_cut`,
     );
     await new Promise((resolve) => setTimeout(resolve, 200));
     socket.destroy();
