@@ -1,0 +1,42 @@
+# Feature: when one `tile.mount` or `tile.unmount` reducer throws past its
+# body, the render still runs every other one it owes (spec/lifecycle.md).
+#
+# Open shows `First` and `Second` in place of `Closed`, so that render owes
+# three reducers: `seeFirst` and `seeSecond` on their tiles' mounts, then
+# `seeClosedGone` on `Closed`'s unmount. Each appends to `seen`.
+#
+# A reducer throws past its body when what it emitted throws as it is
+# dispatched, or when the host's episode logger throws as it records the
+# reducer. Such a throw ends no other reducer the render owes: each of them
+# still runs, in tree order with mounts before unmounts, and what threw is
+# handed on once they all have. A reducer skipped there would never run, since
+# its tile is already counted as mounted or gone.
+#
+# The scenario clicks Open with nothing throwing: `seen` holds all three.
+# `packages/tests/src/tile-mount-throw-runs-the-rest.test.ts` mounts this app
+# with an episode logger that throws as it records `seeFirst`, and shows the
+# other two still running.
+
+slot open : Bool = false
+slot seen : Text = ""
+
+reducer doOpen        on=ui.click(OpenBtn)    do= open := true
+reducer seeFirst      on=tile.mount(First)    do= seen := seen + "First "
+reducer seeSecond     on=tile.mount(Second)   do= seen := seen + "Second "
+reducer seeClosedGone on=tile.unmount(Closed) do= seen := seen + "-Closed "
+
+tile First   = text("first")
+tile Second  = text("second")
+tile Closed  = text("closed")
+tile OpenBtn = button(text="Open", onClick=doOpen) {id: "open"}
+
+tile App = column(
+    OpenBtn,
+    if open then row(First, Second) {gap: "sm"} else Closed,
+    text("seen=" + seen) {id: "seen"}
+) {pad: "lg", gap: "md"}
+
+app TileMountThrowRunsTheRest
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
