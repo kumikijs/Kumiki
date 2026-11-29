@@ -149,6 +149,7 @@ export function mountCore(
       handleEffectResult(effect, outcome, value, key, token);
     },
     handleRefusedEmit,
+    handleLaunchThrow,
     episode ? (effect, input) => episode.recordEffectStart(effect, input) : undefined,
     episode ? (targetId) => episode.recordEffectCancel(targetId) : undefined,
     episode ? (token, name) => episode.cancelPendingEffect(token, name) : undefined,
@@ -411,6 +412,14 @@ export function mountCore(
     fireAppError(rec, rec.location, {}, token);
   }
 
+  // `token` routes the panic step to the episode still waiting on this request; once its result's
+  // scope has closed, that episode has committed and the panic names no episode.
+  function handleLaunchThrow(effect: string, e: unknown, token?: string): void {
+    const location = `effect "${effect}"`;
+    reportPanic(location, e);
+    fireAppError(panicInfo(e, "effect"), location, {}, token);
+  }
+
   function triggerOfReducer(r: ReducerSpec): { kind: string; target: string } {
     if (r.event.kind === "ui") {
       return { kind: `ui.${r.event.ev}`, target: r.selector?.tile ?? r.name };
@@ -586,10 +595,20 @@ export function mountCore(
     };
     applyReducer(r, { $route: syntheticRoute });
   };
-  seams._setSlot = (name, value, at) => {
-    if (!slotAccepts(app.slots[name], value, at)) return false;
+  seams._setSlot = (name, value, at, from) => {
+    const meta = app.slots[name];
+    if (!slotAccepts(meta, value, at)) return false;
+    const before = slotValues[name];
     slotValues[name] = value;
-    render();
+    // The write lands and renders even when a hook the journal hands the episode to throws.
+    try {
+      if (from) {
+        const { volatile } = meta ?? {};
+        episode?.recordBind({ ...from, slot: name, path: at, before, after: value, volatile });
+      }
+    } finally {
+      render();
+    }
     return true;
   };
   seams._navigate = (path, replace) => navigation.navigate(path, !!replace);
