@@ -8,4 +8,5 @@ export const TOAST_SELECTOR = "[data-kumiki-toast]";
 export const TOAST_STACK_SELECTOR = "[data-kumiki-toast-stack]";
 
 /** Selectors rather than a reader, because the browser tier asks them inside the page. */
-export const RUNTIME_OVERLAY_SELECTORS = [TOAST_SELECTOR, "[data-kumiki-confirm]"] as const;
+export const RUNTIME_OVERLAY_SELECTORS: readonly [typeof TOAST_SELECTOR, "[data-kumiki-confirm]"] =
+  [TOAST_SELECTOR, "[data-kumiki-confirm]"];

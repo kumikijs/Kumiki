@@ -79,7 +79,8 @@ export const HEADLESS_ACTION_KEYS = [
   "navigate",
   "submit",
   "wait",
-] as const satisfies readonly Exclude<ActionKind<Action>, Modifier>[];
+] as const;
+HEADLESS_ACTION_KEYS satisfies readonly Exclude<ActionKind<Action>, Modifier>[];
 
 export const BROWSER_ACTION_KEYS = [
   "dispatch",
@@ -93,7 +94,8 @@ export const BROWSER_ACTION_KEYS = [
   "submit",
   "wait",
   "setProperty",
-] as const satisfies readonly Exclude<ActionKind<BrowserAction>, Modifier>[];
+] as const;
+BROWSER_ACTION_KEYS satisfies readonly Exclude<ActionKind<BrowserAction>, Modifier>[];
 
 export const HEADLESS_EXPECT_KEYS = [
   "noErrors",
@@ -102,7 +104,8 @@ export const HEADLESS_EXPECT_KEYS = [
   "state",
   "domIncludes",
   "domExcludes",
-] as const satisfies readonly (keyof Expect)[];
+] as const;
+HEADLESS_EXPECT_KEYS satisfies readonly (keyof Expect)[];
 
 export const BROWSER_EXPECT_KEYS = [
   "noErrors",
@@ -115,7 +118,8 @@ export const BROWSER_EXPECT_KEYS = [
   "hidden",
   "animating",
   "elementState",
-] as const satisfies readonly (keyof BrowserExpect)[];
+] as const;
+BROWSER_EXPECT_KEYS satisfies readonly (keyof BrowserExpect)[];
 
 // A key the type has and its list forgot is validated as unknown and never run; these make that a type error.
 type Covers<Whole extends Part, Part> = Whole;

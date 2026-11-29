@@ -25,21 +25,23 @@ export function capsForInput(input: {
   return input.capabilities ?? [];
 }
 
-const capabilityList = z.array(z.string()).optional();
+type CapabilityList = z.ZodOptional<z.ZodArray<z.ZodString>>;
+
+const capabilityList: CapabilityList = z.array(z.string()).optional();
 
 const READ_FROM_PATH =
   "With `path`, the nearest kumiki.caps.json at or above it is read automatically.";
 
 /** For the tools that typecheck `app.caps` against the list. */
-export const sourceCapabilities = capabilityList.describe(
+export const sourceCapabilities: CapabilityList = capabilityList.describe(
   `Project-registered capabilities accepted in app.caps (when passing \`source\`). ${READ_FROM_PATH}`,
 );
 
 /** For the tools that run the app with the list's providers. */
-export const runCapabilities = capabilityList.describe(
+export const runCapabilities: CapabilityList = capabilityList.describe(
   `Project-registered capabilities (when passing \`source\`). ${READ_FROM_PATH}`,
 );
 
-export const pathCapabilities = capabilityList.describe(
+export const pathCapabilities: CapabilityList = capabilityList.describe(
   "Project-registered capabilities. Defaults to the nearest kumiki.caps.json at or above the path.",
 );

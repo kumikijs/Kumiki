@@ -156,7 +156,7 @@ function readNumber(
 }
 
 export const _stdlibCore = {
-  entryKey,
+  entryKey: entryKey as typeof entryKey,
   slotWrite(
     metas: Record<string, SlotGate & RefinementNaming>,
     rejected: RefinementRejection[],
@@ -354,7 +354,7 @@ export const _stdlibCore = {
     for (const x of xs ?? []) acc = fn(acc, x);
     return acc;
   },
-  setHas: isEntryOf,
+  setHas: isEntryOf as typeof isEntryOf,
   setToggle(s: Record<string, true> | undefined, x: unknown): Record<string, true> {
     return isEntryOf(s, x) ? _stdlibCore.mapRemove(s, x) : _stdlibCore.setAdd(s, x);
   },
@@ -420,7 +420,7 @@ export const _stdlibCore = {
   freshId(): string {
     return readEnv("fresh-id", newId);
   },
-  emitId,
+  emitId: emitId as typeof emitId,
   now(): number {
     return readEnv("now", () => Date.now());
   },
