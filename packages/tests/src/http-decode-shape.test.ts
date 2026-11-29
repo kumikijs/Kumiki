@@ -1,5 +1,6 @@
 import { httpRequests, readHttpFixture, useHttpFixture } from "@kumikijs/cli";
 import { feature } from "@kumikijs/examples";
+import type { CapabilityProvider } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
 import { clickContaining, tick, waitUntil, withMounted } from "./helpers/dom.ts";
@@ -152,6 +153,33 @@ describe("Decoder.Json(T) through the built-in http handler", () => {
       return root.textContent ?? "";
     });
     expect(text).toContain("item: {n: 1}, equal to {n=1}: true");
+  });
+});
+
+describe("Decoder.Json(T) through a host provider", () => {
+  // A provider parses the body itself, and delivers the value the request's `decode` read from it.
+  it("delivers to .ok the User the check read, without the keys a User does not declare", async () => {
+    const given: unknown[] = [];
+    const provider: CapabilityProvider = (input) => {
+      const { decode } = input as { decode: (v: unknown) => { kind: string; value: unknown } };
+      const parsed = JSON.parse('{"_tag":"a","id":7,"name":"Ann","title":"dropped"}');
+      given.push(parsed);
+      const read = decode(parsed);
+      return read.kind === "ok" ? read : { kind: "err", value: { message: "refused" } };
+    };
+    const app = await loadSource(USER);
+    const got = await withMounted(
+      app,
+      async (root) => {
+        const live = defined(app.live, "the app's live map") as Record<string, { _tag?: string }>;
+        clickContaining(root, "Go");
+        await waitUntil(() => live.got?._tag === "Some", { timeoutMs: 3000 });
+        return live.got;
+      },
+      { providers: { "http.get": provider } },
+    );
+    expect(got).toStrictEqual({ _tag: "Some", _0: { id: 7, name: "Ann" } });
+    expect(given).toStrictEqual([{ _tag: "a", id: 7, name: "Ann", title: "dropped" }]);
   });
 });
 

@@ -145,91 +145,31 @@ describe("indexed-* happy path with in-memory mock", () => {
     await indexedWrite({ store: "notes", key: "a", value: { body: "" } }, localCfg);
     const check = (v: unknown) =>
       (v as { body: string }).body.length > 0
-        ? undefined
-        : { kind: "nonempty", args: [], path: ["body"] };
+        ? { kind: "ok", value: v }
+        : { kind: "err", value: { kind: "nonempty", args: [], path: ["body"] } };
     expect(await indexedRead({ store: "notes", key: "a", decode: check }, localCfg)).toEqual({
       kind: "err",
       value: "decode failed: nonempty at .body",
     });
   });
 
-  // `Decoder.Json(T)` removes the keys its type does not declare from the value it is handed.
-  it("a point read delivers the record its Decoder.Json check pruned", async () => {
-    const localCfg: IndexedDbCfg = { ...cfg, name: "happy-db-decode-prunes" };
+  // `Decoder.Json(T)` reads the `T` a record holds into a value of its own.
+  it("a point read hands its Decoder.Json check the stored record, and delivers what it read", async () => {
+    const localCfg: IndexedDbCfg = { ...cfg, name: "happy-db-decode-reads" };
     await indexedWrite({ store: "notes", key: "a", value: { body: "hi", note: "x" } }, localCfg);
+    const body = { body: "hi" };
+    const given: unknown[] = [];
     const keepBody = (v: unknown) => {
-      const record = v as object;
-      for (const k of Object.keys(record)) if (k !== "body") Reflect.deleteProperty(record, k);
-      return undefined;
+      given.push(v);
+      return { kind: "ok", value: body };
     };
     const read = await indexedRead({ store: "notes", key: "a", decode: keepBody }, localCfg);
-    expect(read).toStrictEqual({
-      kind: "ok",
-      value: { _tag: "Some", _0: { body: "hi" } },
-    });
+    expect(given).toStrictEqual([{ body: "hi", note: "x", id: "a" }]);
+    expect(read).toStrictEqual({ kind: "ok", value: { _tag: "Some", _0: body } });
+    expect((read.value as { _0: unknown })._0).toBe(body);
   });
 
-  // A structured clone keeps `{a: u, b: u}` one object at two positions. Each check reads `a` as a
-  // `{n: Int, name: Text}` and `b` as an `{n: Int}`, pruning each where it is, in the order its type
-  // declares them, as the check `Decoder.Json(T)` makes does.
-  const keepOnly = (o: object, keys: readonly string[]) => {
-    for (const k of Object.keys(o)) if (!keys.includes(k)) Reflect.deleteProperty(o, k);
-  };
-  const named = (o: { name?: unknown }) =>
-    typeof o.name === "string" ? undefined : { kind: "missing", args: [], path: ["a", "name"] };
-  const aThenB = (v: unknown) => {
-    const r = v as { a: object; b: object };
-    const f = named(r.a);
-    if (f) return f;
-    keepOnly(r.a, ["n", "name"]);
-    keepOnly(r.b, ["n"]);
-    return undefined;
-  };
-  const bThenA = (v: unknown) => {
-    const r = v as { a: object; b: object };
-    keepOnly(r.b, ["n"]);
-    const f = named(r.a);
-    if (f) return f;
-    keepOnly(r.a, ["n", "name"]);
-    return undefined;
-  };
   const user = { n: 1, name: "x" };
-  it.each([
-    ["one object at both, `a` declared first", { a: user, b: user }, aThenB],
-    ["one object at both, `b` declared first", { a: user, b: user }, bThenA],
-    ["an object of its own at each", { a: { ...user }, b: { ...user } }, aThenB],
-  ])("a point read checks a record holding %s at each position apart", async (name, value, check) => {
-    const localCfg: IndexedDbCfg = { ...cfg, name: `happy-db-unshared-${name}` };
-    await indexedWrite({ store: "notes", key: "a", value }, localCfg);
-    expect(await indexedRead({ store: "notes", key: "a", decode: check }, localCfg)).toStrictEqual({
-      kind: "ok",
-      value: { _tag: "Some", _0: { a: { n: 1, name: "x" }, b: { n: 1 }, id: "a" } },
-    });
-  });
-
-  it("a point read checks a record that holds itself, and delivers it holding itself", async () => {
-    const localCfg: IndexedDbCfg = { ...cfg, name: "happy-db-cycle" };
-    const value: { n: number; self?: object } = { n: 1 };
-    value.self = value;
-    await indexedWrite({ store: "notes", key: "a", value }, localCfg);
-    const read = await indexedRead({ store: "notes", key: "a", decode: () => undefined }, localCfg);
-    expect(read).toMatchObject({ kind: "ok", value: { _tag: "Some", _0: { n: 1, id: "a" } } });
-    const { self } = (read.value as { _0: { self: { n: number; self: object } } })._0;
-    expect(self.n).toBe(1);
-    expect(self.self).toBe(self);
-  });
-
-  it("a point read checks a record holding a `__proto__` key with that key as a key", async () => {
-    const localCfg: IndexedDbCfg = { ...cfg, name: "happy-db-proto-key" };
-    const value = JSON.parse('{"__proto__": {"x": 1}, "n": 1}');
-    await indexedWrite({ store: "notes", key: "a", value }, localCfg);
-    const read = await indexedRead({ store: "notes", key: "a", decode: () => undefined }, localCfg);
-    const record = (read.value as { _0: object })._0;
-    expect(Object.getPrototypeOf(record)).toBe(Object.prototype);
-    expect(Object.keys(record)).toEqual(["__proto__", "n", "id"]);
-    expect(Object.getOwnPropertyDescriptor(record, "__proto__")?.value).toEqual({ x: 1 });
-  });
-
   it("a point read with no type to check delivers the record as stored, sharing and all", async () => {
     const localCfg: IndexedDbCfg = { ...cfg, name: "happy-db-as-stored" };
     await indexedWrite({ store: "notes", key: "a", value: { a: user, b: user } }, localCfg);
@@ -248,6 +188,18 @@ describe("indexed-* happy path with in-memory mock", () => {
     expect(await indexedRead({ store: "notes", key: "a", decode: tooDeep }, localCfg)).toEqual({
       kind: "err",
       value: "decode failed: RangeError: Maximum call stack size exceeded",
+    });
+  });
+
+  // A check that answers `undefined` for a value it takes holds no value to deliver.
+  it("a point read whose Decoder.Json check answers neither ok nor err is a decode failure", async () => {
+    const localCfg: IndexedDbCfg = { ...cfg, name: "happy-db-decode-unanswered" };
+    await indexedWrite({ store: "notes", key: "a", value: { body: "hi" } }, localCfg);
+    expect(
+      await indexedRead({ store: "notes", key: "a", decode: () => undefined }, localCfg),
+    ).toEqual({
+      kind: "err",
+      value: "decode failed: decode answered undefined, not {kind, value}",
     });
   });
 
@@ -310,14 +262,11 @@ describe("indexed-* happy path with in-memory mock", () => {
     expect(r.value).toMatchObject({ _tag: "None" });
   });
 
-  it.each([
-    ["with no type to check", undefined],
-    ["through the copy a check is given", () => undefined],
-  ])("gives back a Bytes and a non-finite number inside the written record as themselves, %s", async (name, decode) => {
-    const localCfg: IndexedDbCfg = { ...cfg, name: `happy-db-clone-${name}` };
+  it("gives back a Bytes and a non-finite number inside the written record as themselves", async () => {
+    const localCfg: IndexedDbCfg = { ...cfg, name: "happy-db-clone" };
     const value = { data: new Uint8Array([104, 105]), ratio: Number.POSITIVE_INFINITY };
     expect((await indexedWrite({ store: "notes", key: "a", value }, localCfg)).kind).toBe("ok");
-    expect(await indexedRead({ store: "notes", key: "a", decode }, localCfg)).toStrictEqual({
+    expect(await indexedRead({ store: "notes", key: "a" }, localCfg)).toStrictEqual({
       kind: "ok",
       value: { _tag: "Some", _0: { ...value, id: "a" } },
     });
