@@ -1,9 +1,10 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { compile, type KumikiError } from "@kumikijs/compiler";
-import { nodeEpisodeLogReader, nodeRuntimeBundleReader } from "@kumikijs/compiler/node";
+import { nodeEpisodeLogReader, nodeRuntimeBundlePath } from "@kumikijs/compiler/node";
 import type { AppShape } from "@kumikijs/runtime";
 import { formatDiagnostic } from "./diagnostic.ts";
 import { installTestDoubles } from "./harness.ts";
@@ -43,10 +44,11 @@ export async function compileForLoad(
   capabilities: string[],
   opts: LoadOptions,
 ): Promise<{ app: LoadedApp; warnings: KumikiError[] }> {
+  // The module imports the runtime bundle instead of carrying a copy of it, so it is small to write
+  // and to read back. The query is the load's own, so each load still runs a runtime of its own.
+  const load = `?load=${randomUUID()}`;
   const baseOpts = {
-    runtimeSpecifier: "ignored",
-    bundle: true,
-    readRuntimeBundle: nodeRuntimeBundleReader,
+    runtimeSpecifier: `${pathToFileURL(nodeRuntimeBundlePath()).href}${load}`,
     capabilities,
     includeTests: opts.includeTests === true,
     ...(opts.sourcePath ? { readEpisodeLog: nodeEpisodeLogReader(opts.sourcePath) } : {}),
@@ -67,7 +69,10 @@ export async function compileForLoad(
   const dir = mkdtempSync(join(opts.moduleDir ?? tmpdir(), "kumiki-smoke-"));
   const file = join(dir, "app.mjs");
   writeFileSync(file, patched);
-  await import(pathToFileURL(file).href);
+  await import(`${pathToFileURL(file).href}${load}`);
+  // Loaded, the module is not read again. One that throws as it loads stays, so the file its stack
+  // names can be opened. The retries absorb a lock another process holds for a moment.
+  rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   const app = (globalThis as unknown as { __kumikiApp?: LoadedApp }).__kumikiApp;
   if (!app) throw new Error("compiled module did not expose __kumikiApp");
   return { app, warnings: result.warnings };
