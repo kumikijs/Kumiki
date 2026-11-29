@@ -2,8 +2,6 @@
 # arm of a match that binds the payload, and written by building the variant
 # again.
 #
-#   p := match p with | Placed(at) -> Placed(at.copy(x=at.x + 1)) | Unplaced -> Placed({x=1, y=0})
-#
 # A step on a union reads the variant the value holds, never its payload, so
 # `Placed`'s record declaring `x` does not make `p.x` a field: read or written,
 # `p.x` is E0108, as a name no payload declares is.

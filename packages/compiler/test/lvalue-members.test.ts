@@ -108,6 +108,8 @@ describe("what stays legal", () => {
 const UNION = `type U = A(Int) | Z\nslot u : U = Z`;
 const FILTER = `type Filter = All | Active | Done\nslot filter : Filter = All`;
 const PAYLOAD = `type P = A({x: Int}) | Z\nslot p : P = Z`;
+const MYSTERY = `type W = A(Mystery) | Z\nslot w : W = Z`;
+const GET_FIELD = `type P = A({get: Int}) | Z\nslot p : P = Z`;
 const E0108_UNION = (written: string, field: string): string =>
   `Type "${written}" has no member ".${field}" — a union has no fields; read a variant's payload with a match`;
 const E0602_UNION = (written: string, member: string): string =>
@@ -122,6 +124,7 @@ describe("a field step on a union", () => {
     [`u.a[0] := "x"`, UNION, "U", "a"],
     [`p.x["k"] := "x"`, PAYLOAD, "P", "x"],
     [`p.x[0] := "x"`, PAYLOAD, "P", "x"],
+    [`p.x.y := 1`, `type P = A({x: {y: Int}}) | Z\nslot p : P = Z`, "P", "x"],
   ])("is E0108 at the field, and alone, in %s", (body, decls, written, field) => {
     expect(pointedErrorsOf(withBody(decls, body))).toEqual([
       {
@@ -139,10 +142,17 @@ describe("a field step on a union", () => {
     expect(codesOf(withRoot(`text(u.a.b.show + u.a[0])`, UNION))).toEqual(["E0108", "E0108"]);
   });
 
-  // However the union is reached, the step names it as the program writes it.
+  // However the union is reached, the step names it as the program writes it, and a write resolves
+  // its base on a path of its own.
   it.each([
     ["an alias", `${UNION}\ntype V = U\nslot v : V = Z`, `v.a`, "V"],
     ["a record field", `${UNION}\ntype D = {u: U}\nslot d : D = {u: Z}`, `d.u.a`, "U"],
+    [
+      "a record field, a field the payload declares",
+      `${PAYLOAD}\ntype D = {p: P}\nslot d : D = {p: Z}`,
+      `d.p.x`,
+      "P",
+    ],
     ["a List element", `${UNION}\nslot us : List(U) = []`, `us[0].a`, "U"],
     ["an Option's payload", `${UNION}\nslot ou : Option(U) = None`, `ou.get.a`, "U"],
     ["a union written inline", `slot w : A(Int) | Z = Z`, `w.a`, "A(Int) | Z"],
@@ -152,10 +162,14 @@ describe("a field step on a union", () => {
       `b.v`,
       "Box(Int)",
     ],
-  ])("is E0108 on %s", (_how, decls, access, written) => {
+  ])("is E0108 on %s, on either side", (_how, decls, access, written) => {
     const field = access.slice(access.lastIndexOf(".") + 1);
+    const error = { code: "E0108", message: E0108_UNION(written, field) };
     expect(pointedErrorsOf(withRoot(`text(${access}.show)`, decls))).toEqual([
-      { code: "E0108", message: E0108_UNION(written, field), text: `${access}.show))` },
+      { ...error, text: `${access}.show))` },
+    ]);
+    expect(pointedErrorsOf(withBody(decls, `${access} := 1`))).toEqual([
+      { ...error, text: `${field} := 1` },
     ]);
   });
 
@@ -179,12 +193,17 @@ describe("a field step on a union", () => {
       `type P = A({length: Int}) | Z\nslot p : P = Z`,
       `text(p.length.show)`,
     ],
+    [
+      "a member FormValue's File payload also declares as a field",
+      `slot fv : FormValue = TextV("")`,
+      `text(fv.size.show)`,
+    ],
   ])("says nothing about the read of %s", (_what, decls, child) => {
     expect(checkSource(withRoot(child, decls))).toEqual([]);
   });
 
   // The step reads the variant the value holds, never its payload, so a field the payload declares
-  // answers it no more than one it lacks: `p.x` read `undefined` and `p.x := 1` added a key.
+  // answers it no more than one it lacks: `p.x` would read `undefined`, and `p.x := 1` would add a key.
   it.each([
     ["a record payload's field", PAYLOAD, `p.x`, "P"],
     [
@@ -226,11 +245,11 @@ describe("a field step on a union", () => {
   });
 
   // The step never reaches a payload, so one whose type name resolves to nothing changes nothing.
-  it("is E0108 beside the E0117 of a payload whose type name resolves to nothing", () => {
-    expect(codesOf(withRoot(`text(w.a.show)`, `type W = A(Mystery) | Z\nslot w : W = Z`))).toEqual([
-      "E0117",
-      "E0108",
-    ]);
+  it.each([
+    ["read", withRoot(`text(w.a.show)`, MYSTERY)],
+    ["written", withBody(MYSTERY, `w.a := 1`)],
+  ])("is E0108 beside the E0117 of a payload whose type name resolves to nothing, %s", (_side, src) => {
+    expect(codesOf(src)).toEqual(["E0117", "E0108"]);
   });
 });
 
@@ -250,27 +269,39 @@ describe("a member step written on a union", () => {
   });
 
   it.each([
-    ["an alias", `${UNION}\ntype V = U\nslot v : V = Z`, `v.length := 1`, "V"],
-    ["a union whose variants carry nothing", FILTER, `filter.length := 1`, "Filter"],
-    ["a union written inline", `slot w : A(Int) | Z = Z`, `w.length := 1`, "A(Int) | Z"],
+    ["an alias", `${UNION}\ntype V = U\nslot v : V = Z`, `v.length := 1`, "V", "length"],
+    ["a union whose variants carry nothing", FILTER, `filter.length := 1`, "Filter", "length"],
+    ["a union written inline", `slot w : A(Int) | Z = Z`, `w.length := 1`, "A(Int) | Z", "length"],
     [
       "a union whose payload declares the member's name as a field",
       `type P = A({length: Int}) | Z\nslot p : P = Z`,
       `p.length := 1`,
       "P",
+      "length",
     ],
-  ])("names the union as the program writes it, through %s", (_how, decls, body, written) => {
-    expect(summariesOf(withBody(decls, body))).toEqual([`E0602 ${E0602_UNION(written, "length")}`]);
+    [
+      "a stdlib union whose File payload declares the member's name",
+      `slot fv : FormValue = TextV("")`,
+      `fv.size := 1`,
+      "FormValue",
+      "size",
+    ],
+  ])("names the union as the program writes it, through %s", (_how, decls, body, written, member) => {
+    expect(summariesOf(withBody(decls, body))).toEqual([`E0602 ${E0602_UNION(written, member)}`]);
   });
 
-  // `.get` unwraps by tag, and a program's own union may name a variant `Some`.
-  it("says nothing about .get", () => {
-    expect(checkSource(withBody(UNION, `u.get := 1`))).toEqual([]);
+  // `.get` unwraps by tag, and a program's own union may name a variant `Some`. A payload that
+  // declares `get` as a field changes neither side: the step reads the variant, never its payload.
+  it.each([
+    ["written", withBody(UNION, `u.get := 1`)],
+    ["written on a payload that declares get", withBody(GET_FIELD, `p.get := 1`)],
+    ["read on a payload that declares get", withRoot(`text(p.get.show)`, GET_FIELD)],
+  ])("says nothing about .get %s", (_side, src) => {
+    expect(checkSource(src)).toEqual([]);
   });
 
   it("is E0602 beside the E0117 of a payload whose type name resolves to nothing", () => {
-    const decls = `type W = A(Mystery) | Z\nslot w : W = Z`;
-    expect(codesOf(withBody(decls, `w.length := 1`))).toEqual(["E0117", "E0602"]);
+    expect(codesOf(withBody(MYSTERY, `w.length := 1`))).toEqual(["E0117", "E0602"]);
   });
 });
 

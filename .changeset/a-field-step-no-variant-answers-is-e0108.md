@@ -2,7 +2,7 @@
 "@kumikijs/compiler": minor
 ---
 
-Report a field step on a union that no variant answers (E0108), and a write through a member on one (E0602)
+Report a field step on a union (E0108), and a write through a member on one (E0602)
 
 A member step on a union was left undecided, so a name no variant has
 passed `check` on both sides of `:=`, and so did any index after it:

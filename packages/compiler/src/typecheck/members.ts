@@ -1,5 +1,12 @@
 import { assignable, isOpaque, recordFieldType, typeToString, unaliasType } from "../assignable.ts";
-import type { Expr, FragmentShape, KeyKind, Pos, TypeExpr } from "../ast.ts";
+import {
+  assertNever,
+  type Expr,
+  type FragmentShape,
+  type KeyKind,
+  type Pos,
+  type TypeExpr,
+} from "../ast.ts";
 import { FIELD_ACCESS_SHORTCUTS, KNOWN_METHODS, METHOD_MIN_ARGS } from "../codegen.ts";
 import { keyRepresentation } from "../key-representation.ts";
 import {
@@ -18,7 +25,7 @@ import { STDLIB_TYPES } from "../stdlib-types.ts";
 import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } from "./context.ts";
 import { inferType, primFieldType, typeName } from "./infer.ts";
 
-type MemberClass = "field" | "member" | "unknown" | "undecidable";
+type MemberClass = "field" | "member" | "union-member" | "unknown" | "undecidable";
 
 export function classifyMember(raw: TypeExpr | null, field: string, sym: SymbolTable): MemberClass {
   const t = unaliasType(raw, sym);
@@ -42,20 +49,12 @@ export function classifyMember(raw: TypeExpr | null, field: string, sym: SymbolT
 /**
  * A union has no fields, and a member dispatches by name on the variant the value holds (a
  * program's union may name a variant `Ok` or `Some`, which `.is-ok` / `.get` read by its tag), so a
- * runtime member name is left undecided. Any other name is a field step, and it reads the variant
- * object, never a payload: a field the payload declares answers it no more than one it lacks.
+ * runtime member name is its own class: its read is left to the runtime, and a write through it has
+ * no place to land but `.get`. Any other name is a field step, and it reads the variant object,
+ * never a payload: a field the payload declares answers it no more than one it lacks.
  */
 function unionMember(field: string): MemberClass {
-  return KNOWN_METHODS.has(field) ? "undecidable" : "unknown";
-}
-
-/**
- * A member is never a step of a path but `.get` (language.md), and a union has no fields, so a
- * write through a member on a union has no place to land. It judges a step `classifyMember` left
- * undecided, which on a union only a runtime member name is.
- */
-export function isUnionMemberWrite(raw: TypeExpr | null, field: string, sym: SymbolTable): boolean {
-  return field !== "get" && unaliasType(raw, sym)?.kind === "TypeUnion";
+  return KNOWN_METHODS.has(field) ? "union-member" : "unknown";
 }
 
 export function memberReceivers(
@@ -301,7 +300,8 @@ export function classifyFieldAccess(
   const t = unaliasType(raw, sym);
   if (!t) return; // dynamic — keep name-based shortcut dispatch, no diagnostic
 
-  switch (classifyMember(raw, e.field, sym)) {
+  const member = classifyMember(raw, e.field, sym);
+  switch (member) {
     case "field":
       e.accessKind = "field";
       return;
@@ -327,9 +327,13 @@ export function classifyFieldAccess(
       errors.push(undefMemberError(raw, t, e.field, e.pos, sym));
       return;
 
+    case "union-member":
     case "undecidable":
-      // A receiver whose type is not known, or the read of a runtime member on a union: the
+      // The read of a runtime member on a union, or a receiver whose type is not known: the
       // name-based shortcut stays, with no diagnostic.
       return;
+
+    default:
+      assertNever(member);
   }
 }
