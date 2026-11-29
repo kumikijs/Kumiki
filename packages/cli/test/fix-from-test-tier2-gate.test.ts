@@ -6,10 +6,10 @@ import {
   replaceDef,
   runFixFromTest,
 } from "@kumikijs/cli";
-import { check, lex, parse } from "@kumikijs/compiler";
 import type { TestResult } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { printed } from "./helpers/console.ts";
+import { errorDiagnosticsOf } from "./helpers/diagnostics.ts";
 import { seedLines } from "./helpers/files.ts";
 import { asAgent } from "./helpers/op-log.ts";
 
@@ -101,8 +101,7 @@ const failingLeaf = (actual: unknown, expected: unknown): TestResult => ({
   leaf: { actual, expected },
 });
 
-const compiles = (src: string): boolean =>
-  check(parse(lex(src))).filter((d) => d.severity !== "warning").length === 0;
+const compiles = (src: string): boolean => errorDiagnosticsOf(src).length === 0;
 
 describe("a behavioural candidate is a whole token", () => {
   it("never takes the digit inside an identifier", async () => {
