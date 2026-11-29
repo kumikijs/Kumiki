@@ -18,6 +18,49 @@ describe("verb registration", () => {
   });
 });
 
+const EVERY_VERB = [
+  "build",
+  "list",
+  "view",
+  "refs",
+  "check",
+  "smoke",
+  "dev",
+  "test",
+  "run",
+  "replay",
+  "add",
+  "replace",
+  "remove",
+  "rename",
+  "edit",
+  "patch",
+  "lock",
+  "unlock",
+  "fix",
+  "help",
+];
+
+const listedVerbs = (help: string): string[] =>
+  [...help.matchAll(/^ {2}([a-z]+)\b/gm)].map((m) => m[1] as string);
+
+describe.each([
+  ["no verb", []],
+  ["--help", ["--help"]],
+  ["help", ["help"]],
+])("kumiki with %s", (_, args) => {
+  it("lists every verb, in the order the program registers them", SPAWN, () => {
+    const { out } = runCli(args);
+    expect(listedVerbs(out)).toEqual(EVERY_VERB);
+  });
+});
+
+it("an unknown verb exits 2 and names it", SPAWN, () => {
+  const { stderr, code } = runCli(["chekc", "app.kumiki"]);
+  expect(code).toBe(2);
+  expect(stderr).toContain("unknown command 'chekc'");
+});
+
 describe("remove --help", () => {
   it("describes --cascade as taking the target's dependents", SPAWN, () => {
     const { out, code } = runCli(["remove", "--help"]);

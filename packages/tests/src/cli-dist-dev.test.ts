@@ -2,17 +2,15 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { get } from "node:http";
-import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { app } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 
 const cliDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "cli");
 const BUILT_CLI = join(cliDir, "dist", "kumiki.js");
-// The CLI's workspace dependencies dev-resolve to their .ts sources; tsx loads those without
-// touching the CLI's own dist, which is what this test runs.
-const TSX = pathToFileURL(createRequire(join(cliDir, "package.json")).resolve("tsx")).href;
+// The CLI's workspace dependencies dev-resolve to their .ts sources, which node strips the types
+// of; the CLI's own code comes from its dist, which is what this test runs.
 
 // node:http rather than fetch: the test setup replaces fetch with a fixture-only double.
 function httpGet(url: URL): Promise<{ status: number; body: string }> {
@@ -49,11 +47,9 @@ function listeningUrl(child: ReturnType<typeof spawn>): Promise<string> {
 describe("kumiki dev from the built CLI", () => {
   it("starts and serves the dev client and panel", { timeout: 60_000 }, async () => {
     expect(existsSync(BUILT_CLI), `${BUILT_CLI} is missing; build @kumikijs/cli first`).toBe(true);
-    const child = spawn(
-      process.execPath,
-      ["--import", TSX, BUILT_CLI, "dev", app("01-counter"), "--port", "0"],
-      { stdio: ["ignore", "pipe", "pipe"] },
-    );
+    const child = spawn(process.execPath, [BUILT_CLI, "dev", app("01-counter"), "--port", "0"], {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
     try {
       const url = await listeningUrl(child);
 

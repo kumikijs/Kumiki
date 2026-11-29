@@ -1,22 +1,18 @@
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
 const CLI_PATH = resolve(here, "../../src/kumiki.ts");
 
-export const CLI_ARGV: readonly string[] = [
-  "--import",
-  pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href,
-  CLI_PATH,
-];
+/** No loader: Node strips the sources' types itself, which `erasableSyntaxOnly` keeps possible. */
+export const CLI_ARGV: readonly string[] = [CLI_PATH];
 
 /**
- * One CLI process (node and tsx start, compile, run) measures 1–2.5 s on a quiet machine and
- * 16–23 s on one shared, loaded core; this limit is over twice the slowest.
+ * One CLI process (node starts, compiles, runs) measures 1–2.5 s on a quiet machine and 16–23 s
+ * on one shared, loaded core; this limit is over twice the slowest.
  */
 export const CHILD_TIMEOUT_MS = 60_000;
 

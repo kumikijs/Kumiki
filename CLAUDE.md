@@ -32,7 +32,7 @@ pnpm --filter @kumikijs/compiler exec vitest run test/parser.test.ts
 pnpm --filter @kumikijs/compiler exec vitest run -t "test name substring"
 ```
 
-Driving the Kumiki CLI from the repo root (runs the TS entry via tsx, no build needed):
+Driving the Kumiki CLI from the repo root (Node runs the TS entry itself, no build needed):
 
 ```sh
 pnpm kumiki check packages/examples/apps/01-counter/app.kumiki
@@ -41,7 +41,7 @@ pnpm kumiki smoke <file>            # mount + interact in happy-dom (catches "co
 pnpm kumiki run <file> <scenario.json>
 ```
 
-CLI verbs (registered in `packages/cli/src/kumiki.ts`, one file each under `src/commands/`): `build / dev / check / smoke / test / run / replay` and the AI-editing verbs `list / view / refs / add / replace / remove / rename / edit / patch / lock / unlock / fix`.
+CLI verbs (registered in `packages/cli/src/program.ts`, one file each under `src/commands/`): `build / dev / check / smoke / test / run / replay` and the AI-editing verbs `list / view / refs / add / replace / remove / rename / edit / patch / lock / unlock / fix`.
 
 > **Environment note**: the shell is PowerShell on Windows. The user has a deny rule on running PowerShell cmdlets through the Bash tool — use the dedicated file/search tools, or invoke `pnpm`/`git` directly.
 
