@@ -165,7 +165,9 @@ describe("Decoder.Json(T) through a host provider", () => {
       const parsed = JSON.parse('{"_tag":"a","id":7,"name":"Ann","title":"dropped"}');
       given.push(parsed);
       const read = decode(parsed);
-      return read.kind === "ok" ? read : { kind: "err", value: { message: "refused" } };
+      return read.kind === "ok"
+        ? { kind: "ok", value: read.value }
+        : { kind: "err", value: { message: "refused" } };
     };
     const app = await loadSource(USER);
     const got = await withMounted(
