@@ -342,7 +342,7 @@ describe("runtime: a mount that throws once the app has started", () => {
    */
   function startedApp(event: string) {
     const ran: string[] = [];
-    const requests: AbortSignal[] = [];
+    const requests: (AbortSignal | undefined)[] = [];
     let failing = true;
     const reducer = (name: string, on: ReducerSpec["event"], throws = false): ReducerSpec => ({
       name,
@@ -436,7 +436,7 @@ describe("runtime: a mount that throws once the app has started", () => {
     expect(ran).toEqual([event]);
     expect(left()).toEqual({ intervals: 0, listeners: [] });
     // The `app.init` request and the one the reducer emitted.
-    expect(requests.map((signal) => signal.aborted)).toEqual([true, true]);
+    expect(requests.map((signal) => signal?.aborted)).toEqual([true, true]);
     await poke();
     // No result, tick, listener or route change reaches the app the throw left.
     expect(ran).toEqual([event]);
