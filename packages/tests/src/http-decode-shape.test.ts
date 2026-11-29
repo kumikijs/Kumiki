@@ -8,7 +8,7 @@ import { type FetchDouble, stubFetch } from "./helpers/http-double.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
 const EXAMPLE = feature("284-decode-checks-shape");
-const DROPS_KEYS = feature("306-decode-drops-undeclared-keys");
+const DROPS_KEYS = feature("309-decode-drops-undeclared-keys");
 
 // 2026-03-07T10:00:00Z
 const AT = 1772877600000;
@@ -145,7 +145,7 @@ describe("Decoder.Json(T) through the built-in http handler", () => {
     expect(httpRequests().filter((r) => r === "GET /api/user")).toHaveLength(1);
   });
 
-  it("shows example 306's record without the keys its fixture sends beside it", async () => {
+  it("shows the drop-keys example's record without the keys its fixture sends beside it", async () => {
     useHttpFixture(readHttpFixture(DROPS_KEYS));
     const app = await loadApp(DROPS_KEYS);
     const text = await withMounted(app, async (root) => {
