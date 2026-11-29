@@ -229,7 +229,7 @@ async function dispatchEmit(
   }
 }
 
-/** What `r` emitted: nothing when it panicked or its batch was refused. */
+/** Records `r`'s step and returns what it emitted: nothing when it panicked or its batch was refused. */
 function applyReducerOnSsr(
   r: AppShape["reducers"][number],
   live: Record<string, unknown>,

@@ -14,7 +14,7 @@ const failing: CapabilityProvider = async (request) => {
 
 const providers = (): Record<string, CapabilityProvider> => ({ "http.get": failing });
 
-/** What a pass reported: its console errors, and where each panic it reported was. */
+/** What a pass reported: the first line of each console error, sorted, and where each panic it reported was. */
 type Reported = { errors: string[]; panickedIn: string[] };
 
 const panicLines = (errors: string[]): string[] =>
@@ -43,12 +43,21 @@ async function reportedOn(pass: keyof typeof PASSES): Promise<Reported> {
     errors.push(args.map(String).join(" "));
   });
   const panickedIn = await PASSES[pass](await loadApp(feature(EXAMPLE)), errors);
-  return { errors, panickedIn };
+  return { errors: errors.map((e) => e.split("\n")[0] ?? e).sort(), panickedIn };
 }
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
+
+// A mount prints each panic; the server pass records it as a step of the bootstrap episode and prints nothing.
+const PRINTED: Record<keyof typeof PASSES, string[]> = {
+  mount: [
+    '[kumiki] panic in reducer "noteFailed": Key 404 is not in {"500":"server error"}',
+    '[kumiki] panic in reducer "serverDown": Key 503 is not in {"500":"server error"}',
+  ],
+  server: [],
+};
 
 describe("an init error whose reducer panics", () => {
   it.each(
@@ -56,7 +65,7 @@ describe("an init error whose reducer panics", () => {
   )("is reported on the %s pass as that reducer's panic, not as an error with no .err reducer", async (pass) => {
     const { errors, panickedIn } = await reportedOn(pass);
 
-    expect(errors.filter((e) => e.includes("no .err reducer"))).toEqual([]);
+    expect(errors).toEqual(PRINTED[pass]);
     expect([...panickedIn].sort()).toEqual(['reducer "noteFailed"', 'reducer "serverDown"']);
   });
 });
