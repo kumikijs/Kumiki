@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { click, mountFeature, mountSource, tick } from "./helpers/dom.ts";
+import { click, mountFeature, mountSource, served, tick } from "./helpers/dom.ts";
+import { loadSource } from "./helpers/load.ts";
 
 const PROPERTIES = ["padding", "border-radius", "box-shadow", "background", "font-size"] as const;
 
@@ -25,8 +26,11 @@ describe("a style block's @token under the headless loader", () => {
     expect(errors).toEqual([]);
   });
 
-  it("reads a key the built-in defaults lack from the theme", async () => {
-    const { root } = await mountSource(`
+  it.each([
+    ["a mount", async (src: string) => (await mountSource(src)).root],
+    ["the page the server renders", async (src: string) => served(await loadSource(src))],
+  ])("reads a key the built-in defaults lack from the theme, in %s", async (_path, render) => {
+    const root = await render(`
 theme T = {spacing: {md: 99, pull: 4}, colors: {surface: "#123456"}}
 tile App = column(
   text("a") {pad: "md", id: "a"},
