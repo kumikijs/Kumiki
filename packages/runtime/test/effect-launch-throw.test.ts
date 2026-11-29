@@ -848,10 +848,56 @@ describe("under debounce, an emit of the effect that a throw's report makes", ()
       2,
     ],
   ];
+  // The report runs before the emit that released the timer sets its own, so it can only reach
+  // that emit through an id: the emit's own, or the replaced emit's, which names the same.
+  const cancelInRelease = (hook: CommitHook): Case[] => [
+    [
+      `after a throw from ${hook} releasing a timer, schedules nothing once the report cancelled the replacing emit's id`,
+      releaseThrows(hook),
+      [stopEmit("r2")],
+      REPLACE,
+      [],
+      1,
+    ],
+    [
+      `after a throw from ${hook} releasing a timer, schedules nothing once the report cancelled the replaced emit's id`,
+      releaseThrows(hook),
+      [stopEmit("r1")],
+      REPLACE,
+      [],
+      1,
+    ],
+    [
+      `after a throw from ${hook} releasing a timer, still schedules the replacing emit when the report cancelled another id`,
+      releaseThrows(hook),
+      [stopEmit("r3")],
+      REPLACE,
+      ["r2"],
+      2,
+    ],
+    [
+      `after a throw from ${hook} releasing a timer, has the report's cancel of the replacing emit's id reach the emit of the effect it made before`,
+      releaseThrows(hook),
+      [loadEmit("r3"), stopEmit("r2")],
+      REPLACE,
+      [],
+      2,
+    ],
+    [
+      `after a throw from ${hook} releasing a timer, leaves an emit of the effect the report made after cancelling the replacing emit's id a request of its own`,
+      releaseThrows(hook),
+      [stopEmit("r2"), loadEmit("r3")],
+      [...REPLACE, "cancelSecond", "cancelFirst"],
+      ["r3"],
+      2,
+    ],
+  ];
   const DEBOUNCE_CASES = [
     ...AFTER_START,
     ...afterRelease("onCommit"),
     ...afterRelease("onEpisode"),
+    ...cancelInRelease("onCommit"),
+    ...cancelInRelease("onEpisode"),
   ];
 
   it.each(DEBOUNCE_CASES)("%s", async (_, makeLogger, onError, steps, ran, started) => {
@@ -870,5 +916,22 @@ describe("under debounce, an emit of the effect that a throw's report makes", ()
     expect(invoke.mock.calls.map(([input]) => input)).toEqual(ran);
     expect(closes.size).toBe(started);
     expect([...closes.values()]).toEqual([...closes.keys()].map(() => 1));
+  });
+
+  it.each([
+    "r1",
+    "r2",
+  ])("records the report's cancel of %s, which kept the replacing emit from being scheduled, on the episode that emitted it", async (named) => {
+    const { app } = releaseApp({ kind: "debounce", ms: 10 }, { onError: [stopEmit(named)] });
+    const logger = releaseThrows("onCommit")();
+    mounted(app, logger);
+    for (const step of ["sendFirst", "sendSecond"]) (app as MountedApp)._dispatch(step, {});
+    await settled();
+    const cancelledOn = logger
+      .list()
+      .filter((ep) => ep.steps.some((s) => s.kind === "effect-cancel" && s.targetId === named));
+    expect(cancelledOn.map((ep) => ep.steps.map((s) => s.kind === "reducer" && s.name))).toEqual([
+      expect.arrayContaining(["sendSecond", "onError"]),
+    ]);
   });
 });
