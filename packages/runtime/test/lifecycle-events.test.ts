@@ -1,10 +1,16 @@
-import type { AppShape, EpisodeLogger, MountedApp, ReducerSpec, TileNode } from "@kumikijs/runtime";
+import type { AppShape, EpisodeLogger, ReducerSpec, TileNode } from "@kumikijs/runtime";
 import { createEpisodeLogger, mount } from "@kumikijs/runtime";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { bareApp, keylessEffect, lifecycleReducer } from "./helpers/app.ts";
 import { captureConsole } from "./helpers/console.ts";
 import { freshRoot } from "./helpers/dom.ts";
-import { SINK_DOWN, throwingLogger } from "./helpers/episode-apps.ts";
+import {
+  type LoggedMount,
+  mountLogged,
+  SINK_DOWN,
+  throwingLogger,
+} from "./helpers/episode-apps.ts";
+import { thrownBy } from "./helpers/thrown.ts";
 
 const baseApp = (overrides: Partial<AppShape>): AppShape =>
   bareApp({ root: () => ({ kind: "text", text: "x" }), ...overrides });
@@ -133,14 +139,13 @@ describe("runtime: a lifecycle reducer that throws past its body", () => {
   type Tile = keyof typeof NO_KEY;
   const named = (name: string): TileNode =>
     ({ kind: "box", children: [{ kind: "text", text: name }], props: { _tile: name } }) as TileNode;
-  const thrownBy = (run: () => void): unknown => {
-    try {
-      run();
-    } catch (e) {
-      return e;
-    }
-    return undefined;
-  };
+
+  /** Mount `app` with `logger`, torn down once the test has finished, whether it passed or not. */
+  function mounted(app: AppShape, logger?: EpisodeLogger): LoggedMount {
+    const m = mountLogged(app, logger);
+    onTestFinished(m.dispose);
+    return m;
+  }
 
   /**
    * `A` and `B` mount while `C` unmounts, in the render `go` starts, or in the first render when
@@ -209,30 +214,28 @@ describe("runtime: a lifecycle reducer that throws past its body", () => {
     message,
   }) => {
     const { app, events } = tileApp({ emitting });
-    const { dispose } = mount(app, root, { episodeLogger: logger() });
-    const e = thrownBy(() => (app as MountedApp)._dispatch("go", {}));
+    const m = mounted(app, logger());
+    const e = thrownBy(() => m.dispatch("go", {}));
     expect(e).toBeInstanceOf(Error);
     expect(e).not.toBeInstanceOf(AggregateError);
     expect((e as Error).message).toBe(message);
     expect(events).toEqual(ALL);
-    expect(root.textContent).toBe("AB");
+    expect(m.root.textContent).toBe("AB");
     // They ran in that render, so the next one owes none of them.
     app._rerender?.();
     expect(events).toEqual(ALL);
-    dispose();
   });
 
   it("hands several throws on as one AggregateError holding each, in the order their reducers ran", () => {
     const { app, events } = tileApp({ emitting: ["C", "A"] });
-    const { dispose } = mount(app, root);
-    const e = thrownBy(() => (app as MountedApp)._dispatch("go", {}));
+    const m = mounted(app);
+    const e = thrownBy(() => m.dispatch("go", {}));
     expect(e).toBeInstanceOf(AggregateError);
     expect((e as AggregateError).errors).toEqual([NO_KEY.A, NO_KEY.C]);
     expect((e as AggregateError).message).toBe(
-      '2 steps after reducer "go" threw: no key for A; no key for C',
+      '2 throws after reducer "go": no key for A; no key for C',
     );
     expect(events).toEqual(ALL);
-    dispose();
   });
 
   it("runs every tile.mount reducer of the first render when one throws, then throws it out of mount", () => {
@@ -251,20 +254,26 @@ describe("runtime: a lifecycle reducer that throws past its body", () => {
     expect(events).toEqual(['tile.mount("A")', 'tile.mount("B")']);
   });
 
-  /** Two reducers on `event`, in that order; `first` throws past its body. */
-  function twoOn(event: string) {
+  /**
+   * Two reducers on `event`, `first` and then `second`. Those named in `throwing` throw past their
+   * bodies: `first` with `NO_KEY.A`, `second` with `NO_KEY.B`.
+   */
+  function twoOn(event: string, throwing: string[] = ["first"]) {
     const ran: string[] = [];
-    const reducer = (name: string, emits: boolean): ReducerSpec => ({
+    const reducer = (name: string, effect: string): ReducerSpec => ({
       name,
       event: { kind: "lifecycle", name: event },
       apply: (s) => {
         ran.push(name);
-        return { slots: s, emits: emits ? [{ effect: "saveA", args: [name] }] : [] };
+        return { slots: s, emits: throwing.includes(name) ? [{ effect, args: [name] }] : [] };
       },
     });
     const app: AppShape = baseApp({
-      effects: { saveA: keylessEffect("saveA", () => NO_KEY.A) },
-      reducers: [reducer("first", true), reducer("second", false)],
+      effects: {
+        saveA: keylessEffect("saveA", () => NO_KEY.A),
+        saveB: keylessEffect("saveB", () => NO_KEY.B),
+      },
+      reducers: [reducer("first", "saveA"), reducer("second", "saveB")],
       root: () => named("A"),
     });
     return { app, ran };
@@ -279,12 +288,30 @@ describe("runtime: a lifecycle reducer that throws past its body", () => {
     expect(ran).toEqual(["first", "second"]);
   });
 
-  it("runs every app.online reducer when an earlier one throws past its body", () => {
-    const { app, ran } = twoOn("app.online");
-    const { dispose } = mount(app, root);
-    thrownBy(() => window.dispatchEvent(new Event("online")));
+  it.each([
+    { event: "app.start", message: "2 app.start reducers threw: no key for A; no key for B" },
+    // The event's own label is flattened into the render's, as each throw is taken out of it.
+    {
+      event: 'tile.mount("A")',
+      message: "2 tile.mount and tile.unmount reducers threw: no key for A; no key for B",
+    },
+  ])("names the reducers in the AggregateError two $event reducers throw out of mount", ({
+    event,
+    message,
+  }) => {
+    const { app, ran } = twoOn(event, ["first", "second"]);
+    const e = thrownBy(() => mount(app, root));
+    expect(e).toBeInstanceOf(AggregateError);
+    expect((e as AggregateError).errors).toEqual([NO_KEY.A, NO_KEY.B]);
+    expect((e as AggregateError).message).toBe(message);
     expect(ran).toEqual(["first", "second"]);
-    dispose();
+  });
+
+  it("runs every app.online reducer when an earlier one throws past its body, then hands the throw on", () => {
+    const { app, ran } = twoOn("app.online");
+    mounted(app);
+    expect(thrownBy(() => window.dispatchEvent(new Event("online")))).toBe(NO_KEY.A);
+    expect(ran).toEqual(["first", "second"]);
   });
 });
 

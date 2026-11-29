@@ -105,14 +105,15 @@ function rejectViewOptions(options: MountOptions): void {
 /**
  * What is thrown when several steps that each run whatever the ones before them threw did throw:
  * the steps after a reducer's batch, or the lifecycle reducers one event or one render fires.
- * `what` names those steps, and the message names each throw, because what reads a throw reads its
- * message. {@link collectThrows} takes the throws one holds one by one, so one never holds
- * another; an `AggregateError` the app's own code threw is a throw like any other.
+ * `what` says what the count counts, such as `throws after reducer "go"`, and the message names
+ * each throw, because what reads a throw reads its message. {@link collectThrows} takes the throws
+ * one holds one by one, so one never holds another; an `AggregateError` the app's own code threw
+ * is a throw like any other.
  */
 class StepsThrew extends AggregateError {
   constructor(what: string, errors: unknown[]) {
     const each = errors.map((e) => panicInfo(e).message).join("; ");
-    super(errors, `${errors.length} ${what} threw: ${each}`);
+    super(errors, `${errors.length} ${what}: ${each}`);
   }
 }
 
@@ -334,7 +335,7 @@ export function mountCore(
     for (const n of toUnmount) {
       collectThrows(failed, () => fireLifecycle(`tile.unmount(${JSON.stringify(n)})`));
     }
-    rethrowCollected("tile.mount and tile.unmount reducers", failed);
+    rethrowCollected("tile.mount and tile.unmount reducers threw", failed);
   }
 
   function fireLifecycle(name: string, payload: Record<string, unknown> = {}): void {
@@ -344,7 +345,7 @@ export function mountCore(
         collectThrows(failed, () => applyReducer(r, payload));
       }
     }
-    rethrowCollected(`${name} reducers`, failed);
+    rethrowCollected(`${name} reducers threw`, failed);
   }
 
   // `leave` walks the chain innermost first: a route is left in the reverse of its entry order.
@@ -519,7 +520,7 @@ export function mountCore(
         }
       }
     }
-    rethrowCollected(`steps after reducer "${r.name}"`, failed);
+    rethrowCollected(`throws after reducer "${r.name}"`, failed);
   }
 
   /**

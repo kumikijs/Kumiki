@@ -1,47 +1,23 @@
-import { createEpisodeLogger, type EpisodeLogger } from "@kumikijs/runtime";
+import type { MountedApp } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { click, mountFeature } from "./helpers/dom.ts";
-
-const SINK_DOWN = "episode sink offline";
-
-/** The built-in logger, which throws each time it has recorded the reducer `name`. */
-function throwingAfterRecording(name: string): EpisodeLogger {
-  const base = createEpisodeLogger();
-  return {
-    ...base,
-    recordReducer(reducer, slotDiffs, emits, envReads) {
-      base.recordReducer(reducer, slotDiffs, emits, envReads);
-      if (reducer === name) throw new Error(SINK_DOWN);
-    },
-  };
-}
-
-/** What a click hands back: the throw that left it, if one did. */
-function thrownBy(run: () => void): unknown {
-  try {
-    run();
-  } catch (e) {
-    return e;
-  }
-  return undefined;
-}
-
-/** The text of the element `id` names in `root`. */
-const shown = (root: ParentNode, id: string): string | null | undefined =>
-  root.querySelector(`#${id}`)?.textContent;
+import { find, mountFeature } from "./helpers/dom.ts";
+import { SINK_DOWN, throwingLogger } from "./helpers/episodes.ts";
+import { thrownBy } from "./helpers/thrown.ts";
 
 describe("a tile.mount reducer the host's logger threw on", () => {
   it("leaves every other tile.mount and tile.unmount reducer of the render to run, then leaves the click", async () => {
-    const { root } = await mountFeature("312-tile-mount-throw-runs-the-rest", {
-      episodeLogger: throwingAfterRecording("seeFirst"),
+    const { app, root } = await mountFeature("312-tile-mount-throw-runs-the-rest", {
+      episodeLogger: throwingLogger("recordReducer", (name) => name === "seeFirst"),
     });
-    const thrown = thrownBy(() => click(root, "Open"));
+    // Straight to the seam a click reaches, so the throw comes back here.
+    const open = (): void => (app as MountedApp)._dispatch("doOpen", {});
+    const thrown = thrownBy(open);
     expect(thrown).toBeInstanceOf(Error);
     expect((thrown as Error).message).toBe(SINK_DOWN);
-    expect(shown(root, "seen")).toBe("seen=First Second -Closed ");
+    expect(find(root, "#seen").textContent).toBe("seen=First Second -Closed ");
     expect(root.textContent).toContain("firstsecond");
     // They ran in that render, so the next one owes none of them.
-    expect(thrownBy(() => click(root, "Open"))).toBeUndefined();
-    expect(shown(root, "seen")).toBe("seen=First Second -Closed ");
+    expect(thrownBy(open)).toBeUndefined();
+    expect(find(root, "#seen").textContent).toBe("seen=First Second -Closed ");
   });
 });

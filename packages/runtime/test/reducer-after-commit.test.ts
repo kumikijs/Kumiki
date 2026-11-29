@@ -194,7 +194,7 @@ describe("what a reducer on a click threw after its batch committed", () => {
     const { thrown } = await runCommit("click", [saveOf("note"), saveOf("draft"), AUDIT]);
     expect(thrown).toBeInstanceOf(AggregateError);
     expect(messageOf(thrown)).toBe(
-      '2 steps after reducer "commit" threw: no key for note; no key for draft',
+      '2 throws after reducer "commit": no key for note; no key for draft',
     );
   });
 

@@ -1,5 +1,6 @@
 import { _stdlib, KumikiPanic, type TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
+import { thrownBy } from "./helpers/thrown.ts";
 
 type ReducerTestInput = Parameters<typeof _stdlib.runReducerTest>[0];
 type Emit = { effect: string; args: unknown[] };
@@ -373,15 +374,6 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
         };
     }
     return app;
-  };
-  /** What `run` threw, so a value that is not an `Error` can be compared too. */
-  const thrownBy = (go: () => unknown): unknown => {
-    try {
-      go();
-    } catch (e) {
-      return e;
-    }
-    throw new Error("nothing was thrown");
   };
   const okMock: FlowInput["mocks"] = { loadUser: { outcome: "ok", value: { id: "u1" } } };
 
