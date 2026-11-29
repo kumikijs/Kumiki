@@ -1,5 +1,13 @@
 import { typeToString, unaliasType } from "../assignable.ts";
-import type { AppDef, Lvalue, ReducerDef, Statement, TypeExpr, UiEventKind } from "../ast.ts";
+import {
+  type AppDef,
+  assertNever,
+  type Lvalue,
+  type ReducerDef,
+  type Statement,
+  type TypeExpr,
+  type UiEventKind,
+} from "../ast.ts";
 import { BUILTIN_EFFECTS } from "../capabilities.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
 import { refType } from "../stdlib-types.ts";
@@ -28,7 +36,7 @@ import {
 import { effectPayloadType } from "./effect.ts";
 import { checkCondition, checkExpr, checkIterationTarget, elementTypeOf } from "./expr.ts";
 import { inferType, prim } from "./infer.ts";
-import { classifyMember, isUnionMemberWrite, receiverName, undefMemberError } from "./members.ts";
+import { classifyMember, receiverName, undefMemberError } from "./members.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import {
   checkArmsAfterNestedMatch,
@@ -462,7 +470,8 @@ function checkMemberLvalue(
   sym: SymbolTable,
   errors: KumikiError[],
 ): void {
-  switch (classifyMember(raw, lv.field, sym)) {
+  const member = classifyMember(raw, lv.field, sym);
+  switch (member) {
     case "field":
       lv.accessKind = "field";
       return;
@@ -481,18 +490,24 @@ function checkMemberLvalue(
       errors.push(undefMemberError(raw, base, lv.field, lv.pos, sym));
       return;
 
+    case "union-member":
+      // A member is never a step of a path but `.get` (language.md), and a union has no fields, so
+      // a write through any other member on a union has no place to land.
+      if (lv.field === "get") return;
+      errors.push({
+        code: "E0602",
+        kind: "unassignable-member",
+        message: `Cannot assign through ".${lv.field}": "${typeToString(raw ?? base)}" is a union, and a union has no fields — write it whole, as the variant it now holds`,
+        pos: lv.pos,
+      });
+      return;
+
     case "undecidable":
-      if (isUnionMemberWrite(raw, lv.field, sym)) {
-        errors.push({
-          code: "E0602",
-          kind: "unassignable-member",
-          message: `Cannot assign through ".${lv.field}": "${typeToString(raw ?? base)}" is a union, and a union has no fields — write it whole, as the variant it now holds`,
-          pos: lv.pos,
-        });
-        return;
-      }
       // A receiver we do not fully understand. Silent, exactly as on the read
       // side: a false error on a dynamic receiver is worse than the silence.
       return;
+
+    default:
+      assertNever(member);
   }
 }

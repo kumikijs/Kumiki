@@ -1,10 +1,25 @@
 import { readFileSync } from "node:fs";
-import { applyFixPlan } from "@kumikijs/cli";
+import { applyFixPlan, gateComposed } from "@kumikijs/cli";
 import { describe, expect, it } from "vitest";
+import { errorDiagnosticsOf } from "./helpers/diagnostics.ts";
 import { seedLines } from "./helpers/files.ts";
 
 const at = (e: { code: string; pos: { line: number; col: number } }): string =>
   `${e.code}@${e.pos.line}:${e.pos.col}`;
+
+/** A reducer that reads `v` a line before the `if` branch that declares it (E0103 names where). */
+const READ_BEFORE_IF = [
+  'slot seen  : Text = ""',
+  'slot other : Text = ""',
+  "slot flag  : Bool = true",
+  'tile B = button(text="x")',
+  "tile App = column(B)",
+  "reducer r on=ui.click(B)",
+  "    do= seen := v",
+  '        if flag then { let v = "a"  other := v }',
+  "app A",
+  "    caps   = []",
+] as const;
 
 describe("a diagnostic a repair merely moved is not an introduced one", () => {
   it("along its line — the repair is shorter than what it replaced", () => {
@@ -88,6 +103,108 @@ describe("a diagnostic a repair merely moved is not an introduced one", () => {
     expect(readFileSync(file, "utf8")).toContain("n := counter + qqqqqqqqqq");
     expect(result.remaining.map((e) => e.code)).toEqual(["E0103"]);
     expect(result.remaining[0]?.message).toContain("qqqqqqqqqq");
+  });
+
+  it.each([
+    {
+      move: "down the file",
+      lines: [...READ_BEFORE_IF, '    routes = {"/" -> App}', "    init   = []"],
+      repaired: '"/404" -> NotFound',
+      remaining: ["E0103@9:17"],
+      declared: "declared later, at 10:28,",
+    },
+    {
+      move: "along its line",
+      lines: [
+        'slot seen  : Text = ""',
+        'slot other : Text = ""',
+        "slot flag  : Bool = true",
+        'tile B = button(text="x")',
+        "tile App = column(B)",
+        'reducer r on=ui.click(B) do= seen := $route.path + v  if flag then { let v = "a"  other := v }',
+        "app A",
+        "    caps   = []",
+        '    routes = {"/" -> App, "/404" -> App}',
+        "    init   = []",
+      ],
+      repaired: "seen := route.path + v",
+      remaining: ["E0103@6:51"],
+      declared: "declared later, at 6:73,",
+    },
+  ])("$move — an E0103 whose message names where the name is declared", (row) => {
+    const file = seedLines(row.lines);
+
+    const result = applyFixPlan(file, undefined);
+
+    expect(result.applied).toBe(1);
+    expect(result.regressionBlocked).toBeUndefined();
+    expect(readFileSync(file, "utf8")).toContain(row.repaired);
+    expect(result.remaining.map(at)).toEqual(row.remaining);
+    // The message names the declaration where the repair moved it.
+    expect(result.remaining[0]?.message).toContain(row.declared);
+  });
+});
+
+describe("a diagnostic the repair introduced is refused, whatever its message names", () => {
+  const readBefore = [...READ_BEFORE_IF, '    routes = {"/" -> App}', "    init   = []"];
+  const repaired = [
+    ...READ_BEFORE_IF,
+    '    routes = {"/" -> App, "/404" -> App}',
+    "    init   = []",
+  ];
+  /** Two E0213s whose messages differ only in the count each call got. */
+  const miscounted = [
+    "slot n : Int = 0",
+    "fn add(a: Int, b: Int) -> Int = a + b",
+    "reducer r on=ui.click(B) do= n := add(1)",
+    "reducer s on=ui.click(B) do= n := add(1, 2, 3)",
+    'tile B = button(text="go")',
+    "tile App = column(B, text(n))",
+    "app A",
+    "    caps   = []",
+    '    routes = {"/" -> App, "/404" -> App}',
+    "    init   = []",
+  ];
+
+  it.each([
+    {
+      name: "a second one, the same but for the position it names",
+      before: readBefore,
+      reported: ["E0103@7:17", "E0001@9:1"],
+      after: [
+        ...repaired,
+        "reducer r2 on=ui.click(B)",
+        "    do= seen := v",
+        '        if flag then { let v = "b"  other := v }',
+      ],
+      introduced: ["E0103@14:17"],
+    },
+    {
+      name: "one whose words changed along with its position",
+      before: readBefore,
+      reported: ["E0103@7:17", "E0001@9:1"],
+      after: repaired.map((line) => line.replace("if flag then {", "for item in [1] {")),
+      introduced: ["E0103@7:17"],
+    },
+    {
+      name: "one that differs from the other of its code only in a number that is no position",
+      before: miscounted,
+      reported: ["E0213@3:35", "E0213@4:35"],
+      after: miscounted
+        .map((line) => line.replace("add(1)", "add(1, 2)"))
+        .map((line) => line.replace("add(1, 2, 3)", "add(1, 2, 3, 4)")),
+      introduced: ["E0213@4:35"],
+    },
+  ])("$name", ({ before, reported, after, introduced }) => {
+    const errors = errorDiagnosticsOf(`${before.join("\n")}\n`);
+    expect(errors.map(at)).toEqual(reported);
+
+    const verdict = gateComposed(errors, `${after.join("\n")}\n`);
+
+    expect(verdict.blocked?.reason).toBe("introduced");
+    if (verdict.blocked?.reason === "introduced") {
+      expect(verdict.blocked.introduced.map(at)).toEqual(introduced);
+    }
   });
 });
 

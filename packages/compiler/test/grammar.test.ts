@@ -370,7 +370,7 @@ describe("a duration is a length of time", () => {
   ];
   for (const [what, src] of negative) {
     it(`rejects a negative duration in ${what}`, () => {
-      expect(outcome(src)[0]).toContain("Duration must be 0 or more");
+      expect(outcome(src)[0]).toContain("Duration must be a whole number, 0 or more");
     });
   }
 
