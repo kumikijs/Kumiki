@@ -233,7 +233,7 @@ tile App = column(for leaf in items column(leaf, text(leaf)))
   });
 
   describe("a name written alone where a tile is rendered", () => {
-    // The definition under test is on line 7, and a row's own definitions follow it.
+    // The definition under test is on line 7, and a case's `extra` definitions follow it.
     const decl = `slot total : Int = 2
 slot c : Bool = true
 slot xs : List(Int) = []
@@ -281,6 +281,19 @@ tile Header = text("h")
         extra: "slot divider : Int = 2\n",
         read: "slot.divider",
       },
+      { place: "an `if` arm's alternate", def: "tile P = column(if c then Header else total)" },
+      {
+        place: "an arm, as a name a slot and a fn share",
+        def: "tile P = column(when(c, both))",
+        extra: "slot both : Int = 1\nfn both() -> Int = 1\n",
+        read: "slot.both",
+      },
+      {
+        place: "a container's positional argument, as a fn's capitalised name",
+        def: "tile P = column(Twice)",
+        extra: "fn Twice() -> Int = 2\n",
+        read: "fn.Twice",
+      },
     ])("is the value the checker reads in $place", ({ def, extra, read = "slot.total" }) => {
       const src = sourceOf(def, extra);
       const at = `7:${def.lastIndexOf(read.slice(read.indexOf(".") + 1)) + 1}`;
@@ -289,43 +302,66 @@ tile Header = text("h")
       expect(valueAsTile.map((e) => `${e.pos.line}:${e.pos.col}`)).toEqual([at]);
     });
 
+    // Each case lists every reference `tile.P` makes, so a misspelled `qname` cannot pass.
     it.each([
       {
         place: "a builtin's call, beside a slot of its name",
         def: "tile P = column(when(c, divider()))",
         extra: "slot divider : Int = 2\n",
         qname: "slot.divider",
+        refs: ["slot.c@7:22"],
       },
       {
         place: "a builtin's prop block, beside a slot of its name",
         def: 'tile P = column(when(c, divider {id: "d"}))',
         extra: "slot divider : Int = 2\n",
         qname: "slot.divider",
+        refs: ["slot.c@7:22"],
       },
       {
         place: "a builtin's name a theme has, which is no value",
         def: "tile P = column(when(c, divider))",
         extra: "theme divider = {}\n",
         qname: "theme.divider",
+        refs: ["slot.c@7:22"],
       },
       {
         place: "a tile call where nothing is rendered, which is a tile only",
         def: "tile P = column(button(Twice))",
         extra: "fn Twice() -> Int = 2\n",
         qname: "fn.Twice",
+        refs: [],
+      },
+      {
+        place: "a handler's call with arguments in a container",
+        def: "tile P = column(onClick=Twice(1))",
+        extra: "fn Twice(n: Int) -> Int = 2\n",
+        qname: "fn.Twice",
+        refs: [],
       },
       {
         place: "a loop variable",
         def: "tile P = column(for total in xs total)",
         qname: "slot.total",
+        refs: ["slot.xs@7:30"],
       },
       {
         place: "a match binding",
         def: "tile P = column(match pick with | Some(total) -> total | None -> Header)",
         qname: "slot.total",
+        refs: ["slot.pick@7:23", "tile.Header@7:66"],
       },
-    ])("records no $qname for $place", ({ def, extra, qname }) => {
-      expect(refsTo(sourceOf(def, extra), def, qname)).toEqual([]);
+    ])("records no $qname for $place", ({ def, extra, refs }) => {
+      expect(refsOf(sourceOf(def, extra), "tile.P")).toEqual(refs);
+    });
+
+    it("follows a read inside the arguments of a value call in an arm", () => {
+      // The checker reports the call and stops there, but `rename` has to rewrite `total` too.
+      expect(refsOf(sourceOf("tile P = column(when(c, twice(total)))"), "tile.P")).toEqual([
+        "slot.c@7:22",
+        "fn.twice@7:25",
+        "slot.total@7:31",
+      ]);
     });
 
     it("is the program's tile of the name, beside a slot of it", () => {

@@ -381,14 +381,18 @@ class Walker {
     this.tileExpr(t.body, t.in ? new Set(["$1"]) : new Set(), true);
   }
 
-  /** `rendered` is false for an argument no tile is rendered from, where a name is a tile only. */
-  tileExpr(t: TileExpr | undefined, locals: ReadonlySet<string>, rendered: boolean): void {
+  /**
+   * `tilePlace`: the checker requires a tile at `t` (an arm, a body, an `expect`, a container's
+   * child).
+   */
+  tileExpr(t: TileExpr | undefined, locals: ReadonlySet<string>, tilePlace: boolean): void {
     if (!t) return;
     switch (t.kind) {
       case "TileCall":
-        // Where a tile is rendered the checker reads a name no program tile has as a value, and so a
-        // builtin's name written alone that a value has; a theme's name is no value there.
-        if (rendered && !this.index.tile.has(t.name) && (t.bare || !BUILTIN_TILES.has(t.name))) {
+        // So `rename` and `remove --cascade` reach the read the checker reports as E0128: there it
+        // takes such a name as a local, a slot's or a fn's (a theme's is no value), and otherwise
+        // as the builtin, or as E0105.
+        if (tilePlace && !this.index.tile.has(t.name) && (t.bare || !BUILTIN_TILES.has(t.name))) {
           this.bareName(t.name, t.pos, locals, ["slot", "fn"]);
         } else this.add("tile", t.name, t.pos);
         for (const a of t.args) {
