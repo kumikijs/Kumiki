@@ -30,6 +30,10 @@ export const reservedTypeNameMessage = (name: string, meaning = "the standard li
 export const reservedEffectNameMessage = (name: string): string =>
   `Effect "${name}" collides with the built-in effect ${name}; emits of it never run this effect`;
 
+/** E0240's message, for a record field written under the name the runtime marks a variant with. */
+export const reservedFieldNameMessage =
+  'Record field "_tag" is reserved: the runtime marks a variant with a field of that name, so a record that has one is read as a variant. Name the field something else — "tag"';
+
 /** E0235's message, for a `null` written where an expression goes. */
 export const nullValueMessage =
   "`null` is not a value — Kumiki has no null. Where a value may be absent, declare Option(T) and write None for no value, Some(x) for one";
@@ -45,6 +49,18 @@ export const tileAsPropMessage = (tile: string, name: string): string =>
   `Named argument "${name}" on tile "${tile}" is a prop, and a prop's value cannot be a tile — ` +
   `nothing renders it. Write the tile as a positional child of a container — ` +
   `\`column(when(c, …))\` — or pass a value — \`${tile}(${name}=…)\``;
+
+/**
+ * E0201's message, for argument `i` (1-based) of refinement `pred`, written as `raw` with a point
+ * where it stands for an `Int`; `over` says how the refinement comes to be over `Int`.
+ */
+export const intBoundWithPointMessage = (
+  i: number,
+  pred: string,
+  raw: string,
+  over = "it is written over Int",
+): string =>
+  `Expected Int but got Float: argument ${i} of refinement "${pred}" is ${raw}, written with a point, but ${over}`;
 
 /** The message of the one diagnostic `src` reports under `code`; none, or more than one, throws. */
 export function soleMessageOf(code: string, src: string, opts?: CheckOptions): string {

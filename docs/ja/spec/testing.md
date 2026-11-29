@@ -163,7 +163,7 @@ property-test ::= 'property-test'
 property-given ::= 'slots' ':' record-lit | 'event' ':' event-lit
 ```
 
-`count` は 1 以上の整数である。ケースを 1 つも走らせない property は何も assert しておらず、`steps` のないシナリオと同じく成功を返してはならない（[§8.10](#_8-10-the-three-layers-of-tooling-verification)）。そのため `count = 0` は、何も検査しないまま通るテストではなく parse error になる。`0.5` や `-3` もケースの個数ではなく、いずれもリテラルの位置で同じ parse error になる：`property-test "<name>" count must be a whole number, 1 or more (got 0.5)`。ランナーも渡された `count` を同じ規則で検査するので、parser を経ずに届いたテスト定義は、何も検査しないまま通るのではなく、ケースを 1 つも走らせずに失敗する（`expected: count is a whole number, 1 or more`、`actual: count = 0`）。
+`count` は 1 以上の整数である。ケースを 1 つも走らせない property は何も assert しておらず、`steps` のないシナリオと同じく成功を返してはならない（[§8.10](#_8-10-the-three-layers-of-tooling-verification)）。そのため `count = 0` は、何も検査しないまま通るテストではなく parse error になる。`0.5` や `-3` もケースの個数ではなく、1 と読まれても `Float` である `1.0`（[language.md](./language.md)）も同じである。いずれもリテラルの位置で、書かれたとおりに示す同じ parse error になる：`property-test "<name>" count must be a whole number, 1 or more (got 0.5)`。ランナーも渡された `count` を同じ規則で検査するので、parser を経ずに届いたテスト定義は、何も検査しないまま通るのではなく、ケースを 1 つも走らせずに失敗する（`expected: count is a whole number, 1 or more`、`actual: count = 0`）。
 
 `run-reducer(name)` は reducer が残す状態 `{slots: {…}}` を返し、その `slots` はプログラムが宣言した slot（とランタイムの `route`）で型付けされる。これを通した読み取りは slot そのものの読み取りと同じように検査される: `Set(Int)` に対する `run-reducer(add).slots.tags.to-list` はキーが数値として読み戻される `List(Int)` であり（[標準ライブラリ §2.2.2](./stdlib.md#_2-2-2-set-t)）、プログラムが宣言していない slot 名は、property を反例として失敗させる `undefined` ではなく [E0108](./errors.md#e0108-undef-member) になる。
 
@@ -256,7 +256,7 @@ snapshot は深い構造比較。クラス名やスタイルは比較対象外�
 
 期待するノードに何が書かれていても、次のものは比較しない：
 
-- `{…}` ブロック：スタイル、クラス、そこに書いたそれ以外のプロパティ。`column(…) {pad: "sm"}` は余白について何も主張しない。プロパティを比較したいときは名前付き引数で書く；
+- `{…}` ブロック：スタイル、クラス、そこに書いたそれ以外のプロパティ。`column(…) {pad: "sm"}` は余白について何も主張しない。プロパティを比較したいときは名前付き引数で書く。ただし値 builtin の内容は例外である：`label`・`link`・`editable` の `{text: …}`、`image` の `{src: …}`、`icon` の `{name: …}` は `text=`・`src=`・`name=` と 1 つの引数なので（[言語 §1.7.1](./language.md#_1-7-1-構文)）、`label() {text: "A"}` は `label(text="A")` と同じく `text: "A"` を主張する；
 - ハンドラ（`onClick=…` と、`ui.*` の購読が結びつける reducer）；
 - ノードが持つ同一性と配線：`key`（`{key: …}` で書いたもの、または `for` の暗黙のキー）、コントロールの `bind`、リンクの `prefetch`。
 
