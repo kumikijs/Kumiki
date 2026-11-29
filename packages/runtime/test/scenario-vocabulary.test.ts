@@ -100,6 +100,14 @@ describe("validating a scenario's scripted effect results", () => {
       ['effects.load must be a list of scripted results, not {"outcome":"ok"}'],
     ],
     [
+      "scripts that are not a list, beside an effect with a bad script",
+      { effects: { a: "x", b: [{ outcome: "no" }] } },
+      [
+        'effects.a must be a list of scripted results, not "x"',
+        'effects.b[0].outcome must be "ok" or "err", not "no"',
+      ],
+    ],
+    [
       "effects that are a list",
       { effects: [{ outcome: "ok" }] },
       ['"effects" must map each effect\'s name to its scripted results, not [{"outcome":"ok"}]'],
@@ -126,6 +134,41 @@ describe("validating a scenario's scripted effect results", () => {
     ],
   ])("refuses %s, by its path", (_, doc, problems) => {
     expect(scripted(doc)).toEqual(problems);
+  });
+
+  // The likeliest slip is a script left unwrapped around a large body, which would otherwise fill
+  // the whole problem line.
+  const long = "x".repeat(300);
+  const cycle: { self?: object } = {};
+  cycle.self = cycle;
+  it.each<[string, object, string]>([
+    [
+      "effects that are not an object",
+      { effects: long },
+      `"effects" must map each effect's name to its scripted results, not "${"x".repeat(199)}…`,
+    ],
+    [
+      "scripts that are not a list",
+      { effects: { load: { outcome: "ok", value: long } } },
+      `effects.load must be a list of scripted results, not {"outcome":"ok","value":"${"x".repeat(175)}…`,
+    ],
+    [
+      "a script that is not an object",
+      { effects: { load: [long] } },
+      `effects.load[0] must be a scripted result {outcome, value}, not "${"x".repeat(199)}…`,
+    ],
+    [
+      "an outcome that is neither ok nor err",
+      { effects: { load: [{ outcome: long }] } },
+      `effects.load[0].outcome must be "ok" or "err", not "${"x".repeat(199)}…`,
+    ],
+    [
+      "scripts that JSON cannot write",
+      { effects: { load: cycle } },
+      "effects.load must be a list of scripted results, not [object Object]",
+    ],
+  ])("shows %s in at most 200 characters", (_, doc, problem) => {
+    expect(scripted(doc)).toEqual([problem]);
   });
 
   it("reports every script's problems with the rest of the document's", () => {

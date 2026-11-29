@@ -1,4 +1,5 @@
 import type { ControlVerb } from "../control-check.ts";
+import { shownResult } from "../core/effects.ts";
 
 /** The actions both tiers perform. Exactly one field names the action. */
 type CommonAction =
@@ -233,14 +234,14 @@ const isRecord = (v: unknown): v is object =>
 function validateEffectScripts(effects: unknown): string[] {
   if (!isRecord(effects)) {
     return [
-      `"effects" must map each effect's name to its scripted results, not ${JSON.stringify(effects)}`,
+      `"effects" must map each effect's name to its scripted results, not ${shownResult(effects)}`,
     ];
   }
   const problems: string[] = [];
   for (const [name, scripts] of Object.entries(effects)) {
     const where = `effects.${name}`;
     if (!Array.isArray(scripts)) {
-      problems.push(`${where} must be a list of scripted results, not ${JSON.stringify(scripts)}`);
+      problems.push(`${where} must be a list of scripted results, not ${shownResult(scripts)}`);
       continue;
     }
     for (const [i, script] of scripts.entries()) {
@@ -250,10 +251,13 @@ function validateEffectScripts(effects: unknown): string[] {
   return problems;
 }
 
-/** A scripted result stands in for a provider's answer, so it must be one the runtime reads. */
+/**
+ * A scripted result stands in for a provider's answer; one that is not `{outcome, value}` runs as
+ * the wrong result instead of failing.
+ */
 function validateScript(script: unknown, where: string): string[] {
   if (!isRecord(script)) {
-    return [`${where} must be a scripted result {outcome, value}, not ${JSON.stringify(script)}`];
+    return [`${where} must be a scripted result {outcome, value}, not ${shownResult(script)}`];
   }
   const problems: string[] = [];
   for (const key of Object.keys(script)) {
@@ -266,7 +270,7 @@ function validateScript(script: unknown, where: string): string[] {
     problems.push(
       outcome === undefined
         ? `${where}.outcome must be ${outcomes}; it is missing`
-        : `${where}.outcome must be ${outcomes}, not ${JSON.stringify(outcome)}`,
+        : `${where}.outcome must be ${outcomes}, not ${shownResult(outcome)}`,
     );
   }
   return problems;
