@@ -137,7 +137,9 @@ const invocations = {
       toolchain ? `${readTools},Bash(npx kumiki:*)` : readTools,
       "--permission-mode",
       "acceptEdits",
-      // The user's MCP servers (documentation search among them) are not part of the workspace.
+      // The user's CLAUDE.md, skills, hooks and MCP servers (documentation search among them) are
+      // not part of the workspace.
+      "--safe-mode",
       "--strict-mcp-config",
       "--output-format",
       "stream-json",

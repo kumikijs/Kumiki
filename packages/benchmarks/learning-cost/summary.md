@@ -50,9 +50,9 @@ from its transcript. One run per cell, each in a fresh session.
 - **Reasoning effort is `high` for all three.** A first Codex pass at `low`, its
   CLI's configured default, failed v1 and v4 of an earlier take.
 - **Claude**: Claude Code 2.1.332, Claude Opus 5.5 (`claude -p --model opus
-  --effort high`). Tools `Read Write Edit Glob Grep`, plus `Bash` limited to
-  `npx kumiki` on the toolchain track, no MCP servers. It loads the user-level
-  `CLAUDE.md`, which holds generic coding rules and nothing about Kumiki.
+  --effort high --safe-mode`). Tools `Read Write Edit Glob Grep`, plus `Bash`
+  limited to `npx kumiki` on the toolchain track. `--safe-mode` leaves out the
+  user's `CLAUDE.md`, skills, hooks and MCP servers.
 - **Codex**: codex-cli 0.172.0, `gpt-6.1-terra` (`codex exec -s workspace-write
   -c model_reasoning_effort="high"`), one run at a time: concurrent runs could
   not start the Windows sandbox. It reads files through its shell.
@@ -168,7 +168,8 @@ earlier takes, are in this file's git history.
   the prompt.
 - **Running it**: `pnpm --filter @kumikijs/benchmarks learning-cost <task>
   <vendor> <spec|toolchain>` runs one cell; the toolchain track installs the CLI
-  from the tarballs in `$KUMIKI_TARBALLS`. `eval <files>` writes the rows of
-  `results/eval.json`, and `acceptance [tasks]` writes `results/acceptance.json`.
+  from the tarballs in `$KUMIKI_TARBALLS`. `eval <files>` prints the rows of
+  `results/eval.json` (redirect it there and run `pnpm format`), and
+  `acceptance [tasks]` writes `results/acceptance.json`.
 - `packages/tests/src/benchmark-corpus.test.ts` re-checks every output against
   the current compiler and pins the one that fails, Codex's spec-track v5.

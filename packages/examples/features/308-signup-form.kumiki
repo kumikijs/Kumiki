@@ -3,8 +3,7 @@
 # The rules live on the record's fields. Each `input` binds a field, keeps a
 # value its refinement refuses out of the slot, and `error(field=…)` shows why;
 # the form runs `submit` only when every bound field passes, so the reducer
-# reads a `Signup` that is valid. This is the first example on the docs' home
-# page, beside its React equivalent.
+# reads a `Signup` that is valid.
 
 type Signup = {
   name:  Text where nonempty,

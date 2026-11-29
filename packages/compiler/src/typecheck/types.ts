@@ -10,8 +10,10 @@ import {
 } from "../assignable.ts";
 import {
   assertNever,
+  isIntLiteral,
   type Pos,
   type Refinement,
+  type RefinementNumber,
   type SlotDef,
   type TypeDef,
   type TypeExpr,
@@ -136,7 +138,7 @@ function checkRefinement(
   const base = refinedBase(inner, sym, typeParams);
   const problem = refinementProblem(r) ?? baseProblem(r, base);
   if (!problem) {
-    checkArgPrecision(r, base, errors);
+    checkNumberArgs(r, base, errors);
     return;
   }
   if (problem.kind === "unimplemented-refinement") {
@@ -159,29 +161,50 @@ function checkRefinement(
 const isInt = (t: TypeExpr | null): boolean => t?.kind === "TypePrim" && t.name === "Int";
 
 // A number argument over an `Int` stands for an `Int`, and so does a count over any base: the check
-// is built from the number each literal was read as. Over a `Float` it is a `Float`, which holds an
-// approximation by nature. Over a type parameter it is judged where the generic is applied.
-function checkArgPrecision(r: Refinement, base: TypeExpr | null, errors: KumikiError[]): void {
+// is built from the number each literal was read as. A bound over an `Int` is judged as an `Int`
+// literal is, by how it is written. A count is held to the safe range here, and one written with a
+// point is E0804's, which refuses any argument that is no count. Over a `Float` a bound is a
+// `Float`, which holds an approximation by nature. Over a type parameter it is judged where the
+// generic is applied.
+function checkNumberArgs(r: Refinement, base: TypeExpr | null, errors: KumikiError[]): void {
   const overInt = isInt(base);
   for (const n of r.numbers ?? []) {
-    if (!overInt && !isCountArgument(r.pred, n.index)) continue;
-    const imprecise = intLiteralPrecision(n, n.pos);
-    if (imprecise) errors.push(imprecise);
+    const problem = isCountArgument(r.pred, n.index)
+      ? intLiteralPrecision(n, n.pos)
+      : overInt
+        ? intBoundProblem(r, n, "it is written over Int")
+        : null;
+    if (problem) errors.push(problem);
   }
 }
 
 /**
- * {@link checkArgPrecision} for a refinement an application puts over `Int`, once however often
- * the generic is applied: the literal is the definition's, reported where it is written.
+ * {@link checkNumberArgs} for a refinement an application puts over `Int`, once however often the
+ * generic is applied: the literal is the definition's, reported where it is written.
  */
-function checkAppliedPrecision(run: AppliedRun, r: Refinement): void {
-  if (run.sym.appliedPrecision.has(r)) return;
-  run.sym.appliedPrecision.add(r);
+function checkAppliedNumberArgs(run: AppliedRun, r: Refinement): void {
+  if (run.sym.appliedIntArgs.has(r)) return;
+  run.sym.appliedIntArgs.add(r);
   // A count's refinement tests text, so over `Int` it is E0804 and never gets here.
   for (const n of r.numbers ?? []) {
-    const imprecise = intLiteralPrecision(n, n.pos);
-    if (imprecise) run.imprecise.push(imprecise);
+    const problem = intBoundProblem(r, n, `${run.shown} applies it over Int`);
+    if (problem) run.literals.push(problem);
   }
+}
+
+/**
+ * The mistake in a bound that stands for an `Int`, judged as written: one written with a point is a
+ * `Float` however it is read (E0201), and one with none outside the safe range is E0217's. `over`
+ * says how the refinement comes to be over `Int`.
+ */
+function intBoundProblem(r: Refinement, n: RefinementNumber, over: string): KumikiError | null {
+  if (isIntLiteral(n)) return intLiteralPrecision(n, n.pos);
+  return {
+    code: "E0201",
+    kind: "type-mismatch",
+    message: `Expected Int but got Float: argument ${n.index + 1} of refinement "${r.pred}" is ${n.raw}, written with a point, but ${over}`,
+    pos: n.pos,
+  };
 }
 
 /** The type a refinement over `inner` is written over, with each type parameter left opaque. */
@@ -220,13 +243,13 @@ function checkApplication(
     sym,
     reported: new Map(),
     out: [],
-    imprecise: [],
+    literals: [],
   };
   appliedBaseProblems(app.name, args, unapplied, run, { entered: null, from: null, walked: null });
   for (const message of run.out) {
     errors.push({ code: "E0804", kind: "refinement-args-invalid", message, pos: app.pos });
   }
-  errors.push(...run.imprecise);
+  errors.push(...run.literals);
 }
 
 type AppliedRun = {
@@ -234,7 +257,8 @@ type AppliedRun = {
   readonly sym: SymbolTable;
   readonly reported: Map<Refinement, Set<string>>;
   readonly out: string[];
-  readonly imprecise: KumikiError[];
+  /** Diagnostics at a definition's literal, for a refinement the application puts over `Int`. */
+  readonly literals: KumikiError[];
 };
 
 type AppliedScope = {
@@ -398,7 +422,7 @@ function walkApplied(t: TypeExpr, at: AppliedBody, run: AppliedRun, todo: Applie
           const over = `${run.shown} applies it over ${typeToString(now)}`;
           const message = refinementBaseProblem(r, now, over);
           if (message) reportApplied(run, r, message);
-          else if (isInt(now) && !isInt(was)) checkAppliedPrecision(run, r);
+          else if (isInt(now) && !isInt(was)) checkAppliedNumberArgs(run, r);
         }
       }
       todo.push({ kind: "walk", t: t.inner, at });
@@ -499,8 +523,10 @@ export function reachesBrokenDefinition(t: TypeExpr, sym: SymbolTable): boolean 
         assertNever(cur);
     }
   }
+  // The look reports nothing, so a refinement it judges is left for the real check to report.
+  const looked: SymbolTable = { ...sym, appliedIntArgs: new WeakSet() };
   const scratch: KumikiError[] = [];
-  for (const def of reached.values()) checkTypeDef(def, sym, scratch);
+  for (const def of reached.values()) checkTypeDef(def, looked, scratch);
   return scratch.length > 0 || [...reached.values()].some(aliasCycleFinder(sym));
 }
 

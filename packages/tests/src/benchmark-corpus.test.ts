@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 // way learning-cost/summary.md scores them.
 const benchmarksDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "benchmarks");
 
-// An output that fails lists its file here, with how it fails.
+// An output that does not check clean is listed here with how it fails.
 const KNOWN_BAD: Record<string, "parse" | readonly string[]> = {
   // Codex, writing from the spec alone, routed no `/404`.
   "learning-cost/v5-synced-notes/results/Codex/output.kumiki": ["E0001"],
@@ -45,7 +45,7 @@ const files = kumikiFiles(benchmarksDir).map((path) => ({
 
 describe("benchmark corpus", () => {
   it("finds the recorded outputs", () => {
-    expect(files.length).toBeGreaterThanOrEqual(14);
+    expect(files.length).toBeGreaterThanOrEqual(39);
     const present = new Set(files.map((f) => f.rel));
     expect(Object.keys(KNOWN_BAD).filter((rel) => !present.has(rel))).toEqual([]);
   });

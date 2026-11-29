@@ -42,6 +42,7 @@ import {
   wildcardText,
 } from "./context.ts";
 import { currentFnName } from "./fn.ts";
+import { fragmentAnswerType } from "./fragment-answer.ts";
 import {
   arithmeticResult,
   inferType,
@@ -515,7 +516,10 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
           if (e.method === "sort-by" && i === 0) {
             checkSortKey(inferType(body, sym, inner), a.pos, recvType, sym, errors);
           }
-          const declared = acc ?? memberArgType(recvType, e.method, i, e.args.length, sym);
+          const declared =
+            acc ??
+            memberArgType(recvType, e.method, i, e.args.length, sym) ??
+            fragmentAnswerType(recvType, e.method, sym);
           if (declared !== null) checkAgainst(body, declared, sym, errors, inner);
         }
       }
@@ -625,9 +629,30 @@ function checkDecodedArgs(
 ): void {
   const [first, ...rest] = args;
   const value = (v: Expr): void => checkExpr(v, sym, errors, ctx);
-  visitDecodedParts(first, (t) => resolveType(t, sym, errors), value);
+  visitDecodedParts(
+    first,
+    (t) => resolveType(t, sym, errors),
+    value,
+    (tuple, type) => errors.push(tupleAsType(tuple, type)),
+  );
   for (const a of rest) visitDecodedParts(a, leftToTheCount, value);
   visitDecodedParts(first, (t) => errors.push(...undecodableErrors(t, sym)), checkedAbove);
+}
+
+// `(a, b)` only ever spells a value, so a tuple of types names no type for the decoder to check by.
+function tupleAsType(tuple: Expr, type: TypeExpr): KumikiError {
+  return {
+    code: "E0241",
+    kind: "tuple-as-type",
+    message: `The tuple \`${asWritten(tuple, type)}\` is a value, and Decoder.Json decodes by a type: write the tuple type as \`${typeToString(type)}\``,
+    pos: tuple.pos,
+  };
+}
+
+// The tuple as written, each item spelt as the type it stands for, so an inner tuple stays one.
+function asWritten(e: Expr | undefined, type: TypeExpr): string {
+  if (e?.kind !== "TupleLit" || type.kind !== "TypeApp") return typeToString(type);
+  return `(${type.args.map((arg, i) => asWritten(e.items[i], arg)).join(", ")})`;
 }
 
 const leftToTheCount = (): void => undefined;

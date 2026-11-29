@@ -94,6 +94,13 @@ export type MotionDef = {
   kind: "MotionDef";
   name: string;
   body: { [k: string]: ThemeValue };
+  /**
+   * Each top-level key of `body` that holds a number, with that number as written: `duration` and
+   * `iteration` take an `Int`, and the number in the body cannot tell `300.0` from `300`. A key has
+   * an entry exactly when its value in `body` is a number, so a repeated key's entry is its last
+   * value's, as in `body`, and a key inside a nested record has none.
+   */
+  numbers: Readonly<Record<string, NumberLiteral>>;
   /** Keys seen more than once in the body, at any nesting depth. */
   duplicateKeys?: DuplicateName[];
   pos: Pos;
@@ -251,9 +258,11 @@ export function isTileExpr(v: Expr | TileExpr): v is TileExpr {
 
 export type WrittenProp = { value: Expr; namePos: Pos };
 
-// A named argument and a `{…}` entry of the same name are one prop, and every reader asks here so
-// none reads one spelling only. The block wins when a call writes both; a tile-test's expected tree
-// passes no block because a snapshot does not compare it. A tile written as an argument is a child.
+// A named argument and a `{…}` entry of the same name are one prop, and every prop reader asks here
+// so none reads one spelling only. The block wins when a call writes both; a tile-test's expected
+// tree passes no block because a snapshot does not compare it. A tile written as an argument is a
+// child. A value builtin's named content is read by `contentArg` instead: it is content, which an
+// expected tree compares in either spelling, and a tile written there is E0236, not a child.
 export function writtenProp(
   t: TileExpr & { kind: "TileCall" },
   name: string,
@@ -272,6 +281,14 @@ export function assertNever(node: never): void {
 
 /** A number literal: the text it is written as, its sign included, and the number it was read as. */
 export type NumberLiteral = { readonly value: number; readonly raw: string };
+
+/**
+ * Whether a number literal is an `Int`: language.md's `int`, written with no point. The number it
+ * is read as cannot tell, since `0.99999999999999999` is read as 1.
+ */
+export function isIntLiteral(literal: NumberLiteral): boolean {
+  return !literal.raw.includes(".");
+}
 
 /**
  * The sign is part of a number literal (language.md), but the lexer emits it as
@@ -474,7 +491,16 @@ export type RetryExpr =
 // ----- Tile expressions -----
 
 export type TileExpr =
-  | { kind: "TileCall"; name: string; args: TileArg[]; props: TileProp[]; pos: Pos }
+  | {
+      kind: "TileCall";
+      name: string;
+      args: TileArg[];
+      props: TileProp[];
+      pos: Pos;
+      // Written with neither `(…)` nor `{…}`: a builtin's name written so is the builtin only when no
+      // value in scope has the name.
+      bare?: true;
+    }
   | { kind: "TileFor"; bind: string; bindPos: Pos; iter: Expr; body: TileExpr; pos: Pos }
   | { kind: "TileWhen"; cond: Expr; body: TileExpr; pos: Pos }
   | { kind: "TileIf"; cond: Expr; consequent: TileExpr; alternate: TileExpr; pos: Pos }

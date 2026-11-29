@@ -2,16 +2,16 @@
 
 [English](./README.md) · 日本語
 
-1 ファイル 1 機能の最小例。各ファイルはそれだけで完結した動く Kumiki アプリであり、CI でパース・型検査・ビルドが検証される。
+1 ファイル 1 機能の最小例です。各ファイルはそれだけで完結した動く Kumiki アプリで、CI でパース・型検査・ビルドを検証しています。
 
-以下の表はトピック別に選んだ案内であり、ディレクトリの一覧ではない。ここにある全ファイルの一覧は [spec インデックス](../../../docs/ja/spec/index.md)の examples 表にあり、こちらはディスク上のファイルと完全に一致することを CI が保証する。
+以下の表はトピック別に選んだ案内で、ディレクトリの一覧ではありません。ここにある全ファイルの一覧は [spec インデックス](../../../docs/ja/spec/index.md)の examples 表にあり、そちらがディスク上のファイルと完全に一致することを CI が保証しています。
 
 ## 言語コア
 
 | 例 | 内容 |
 |---|---|
 | [01-slot-and-reducer](./01-slot-and-reducer.kumiki) | slot（状態）+ reducer（更新）+ tile（描画）の基本サイクル |
-| [292-multi-subscribe](./292-multi-subscribe.kumiki) | 1 つのイベントを購読する 2 つの reducer が、ソース順に両方発火する |
+| [307-multi-subscribe](./307-multi-subscribe.kumiki) | 1 つのイベントを購読する 2 つの reducer が定義順に両方発火し、後の reducer は先の reducer が書いた値を読む |
 | [02-nominal-type](./02-nominal-type.kumiki) | nominal 型と `between` リファインメント |
 | [91-conjoined-refinements](./91-conjoined-refinements.kumiki) | 1 つの型に複数の `where` 述語、拒否が名指すのはどれか |
 | [103-generic-alias-refinement](./103-generic-alias-refinement.kumiki) | ジェネリックな別名（`type NonEmpty(T) = T where nonempty`）の `where` がスロットを守り、引数の述語が先に来ること |
@@ -56,7 +56,7 @@
 | [23-lifecycle-route-enter](./23-lifecycle-route-enter.kumiki) | `app.start` / `route.enter` |
 | [92-outlet-error-boundary](./92-outlet-error-boundary.kumiki) | `sub-routes` のシェルに置いた `error-boundary` が `route-outlet` 内の子を覆うこと、子自身の境界が優先されること |
 | [93-panic-info](./93-panic-info.kumiki) | `PanicInfo` の全フィールドを `error-boundary` の fallback と `app.error` reducer の双方から読むこと |
-| [291-app-meta-analytics](./291-app-meta-analytics.kumiki) | mount 時に反映される `app.meta` の head メタデータと、`analytics.send` の既定シンクとしての `app.analytics` |
+| [306-app-meta-analytics](./306-app-meta-analytics.kumiki) | mount 時に反映される `app.meta` の head メタデータと、`analytics.send` の既定シンクとしての `app.analytics` |
 | [46-stdlib-paren-methods](./46-stdlib-paren-methods.kumiki) | stdlib メソッドの括弧付き形（`is-ok()` / `values()` / `lower()` / `sort()` 等）と `Bytes.from-text/base64/bytes` 構築子 |
 | [61-reserved-identifier-names](./61-reserved-identifier-names.kumiki) | JS の予約語（`new` / `class` / `var`）やランタイム内部名（`_live` / `_s`）と衝突する識別子 |
 | [62-conditional-inline-tile-handlers](./62-conditional-inline-tile-handlers.kumiki) | ハンドラだけが異なる 2 つのインラインタイルを条件分岐で入れ替える |
@@ -69,7 +69,7 @@
 | [133-typed-input-bind](./133-typed-input-bind.kumiki) | `Int` / `Float` / `Time` の slot に bind した `input` はテキストをその型として読み、読めないテキストは拒否する |
 | [134-record-field-bind](./134-record-field-bind.kumiki) | レコード slot の 1 フィールドへの `bind` はそのフィールドで判定され、失敗している兄弟フィールドに拒否されない |
 | [135-form-submit-gate](./135-form-submit-gate.kumiki) | form は中で bind したフィールドがすべて妥当な値を表示しているときだけ送信する — 失敗する初期値や拒否された編集は送信を止める |
-| [293-signup-form](./293-signup-form.kumiki) | record 型で検証するサインアップフォーム。フィールドごとの refinement と `error(field=…)`、正しい record だけを読む reducer |
+| [308-signup-form](./308-signup-form.kumiki) | record 型で検証するサインアップフォーム。フィールドごとの refinement と `error(field=…)`、正しい record だけを読む reducer |
 | [136-submit-button-click](./136-submit-button-click.kumiki) | クリック reducer を持つ submit ボタンはそれを実行しつつ form を送信する。ボタンに送信させないのは `type="button"` |
 | [64-init-slot-argument](./64-init-slot-argument.kumiki) | slot 参照を引数にして `app.init` から effect を発火する |
 | [65-prefers-dark](./65-prefers-dark.kumiki) | `prefers-dark()` で OS のカラースキームに追従する |
@@ -77,4 +77,4 @@
 | [87-replayed-environment-read](./87-replayed-environment-read.kumiki) | `random()` / `now` が返した値を episode が記録し、replay が同じ実行を再現する |
 | [88-string-formatting](./88-string-formatting.kumiki) | `fmt("{0}", …)` の埋め込み——番号の再利用、引数が届かない番号、プレースホルダを開かない `{` |
 
-新しい質問・バグには、まずここへ最小再現例を足すことで答える。
+新しい質問やバグには、まずここへ最小再現例を足すことで答えます。

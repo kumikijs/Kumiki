@@ -14,8 +14,8 @@ Baselines: the same TodoMVC written twice — [`02-todomvc/app.kumiki`](https://
 | | chars | LOC (code) | cl100k tokens | o200k tokens |
 |---|---:|---:|---:|---:|
 | Kumiki | 4,975 | 123 | 1,427 | 1,430 |
-| React | 8,023 | 255 | 2,021 | 2,062 |
-| **React ÷ Kumiki** | **1.61×** | **2.07×** | **1.42×** | **1.44×** |
+| React | 7,862 | 252 | 1,977 | 2,018 |
+| **React ÷ Kumiki** | **1.58×** | **2.05×** | **1.39×** | **1.41×** |
 
 The same app costs an LLM ~1.4× fewer tokens and ~2× fewer lines in Kumiki.
 
@@ -28,15 +28,15 @@ Whole-file size matters once; edit size matters every iteration. Four realistic 
 | 01 add priority field | Kumiki | 4 | 4 | 582 | 177 |
 | | React | 8 | 3 | 469 | 146 |
 | 02 tighten the length limit to 100 | Kumiki | 1 | 1 | 100 | 30 |
-| | React | 4 | 3 | 412 | 111 |
+| | React | 3 | 3 | 384 | 106 |
 | 03 add archived state | Kumiki | 19 | 11 | 1,554 | 444 |
 | | React | 27 | 9 | 1,461 | 413 |
 | 04 dark theme | Kumiki | 25 | 6 | 1,315 | 401 |
 | | React | 48 | 12 | 2,153 | 638 |
 | **Total** | **Kumiki** | **49** | **22** | **3,551** | **1,052** |
-| | **React** | **87** | **27** | **4,495** | **1,308** |
+| | **React** | **86** | **27** | **4,467** | **1,303** |
 
-Totals favor Kumiki — 1.78× fewer added lines, 1.24× fewer tokens — but not uniformly. A small, localized React edit (01) is cheaper because JSX changes one attribute in place, while Kumiki replaces whole definitions. A change to a rule that lives in the type (02) is one line in Kumiki — the message and the refused input follow it — where React edits the guard, the message and `maxLength` in step. Kumiki also wins where a change crosses state + UI + logic (03, 04), which is where edits get risky in React.
+Totals favor Kumiki — 1.76× fewer added lines, 1.24× fewer tokens — but not uniformly. A small, localized React edit (01) is cheaper because JSX changes one attribute in place, while Kumiki replaces whole definitions. A change to a rule that lives in the type (02) is one line in Kumiki — the message and the refused input follow it — where React edits the guard and the message in step. Where a change crosses state + UI + logic, Kumiki adds fewer lines (03, 04), but only the theme change (04) is also smaller in characters and tokens; adding the archived state (03) is a slightly smaller patch in React.
 
 ### Edit representation (full file vs patch vs op stream)
 
