@@ -50,6 +50,18 @@ export const tileAsPropMessage = (tile: string, name: string): string =>
   `nothing renders it. Write the tile as a positional child of a container — ` +
   `\`column(when(c, …))\` — or pass a value — \`${tile}(${name}=…)\``;
 
+/**
+ * E0201's message, for argument `i` (1-based) of refinement `pred`, written as `raw` with a point
+ * where it stands for an `Int`; `over` says how the refinement comes to be over `Int`.
+ */
+export const intBoundWithPointMessage = (
+  i: number,
+  pred: string,
+  raw: string,
+  over = "it is written over Int",
+): string =>
+  `Expected Int but got Float: argument ${i} of refinement "${pred}" is ${raw}, written with a point, but ${over}`;
+
 /** The message of the one diagnostic `src` reports under `code`; none, or more than one, throws. */
 export function soleMessageOf(code: string, src: string, opts?: CheckOptions): string {
   const found = checkSource(src, opts).filter((e) => e.code === code);

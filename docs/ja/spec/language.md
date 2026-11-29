@@ -54,7 +54,7 @@ tuple       ::= '(' expr ',' expr (',' expr)* ')'  ; Tuple が型を付ける値
 comment     ::= '#' until-eol                    ; 1 行コメントのみ
 ```
 
-**式の中の数値リテラルが `Int` か `Float` かは、書き方で決まる。** `int` は `Int`、`float` は `Float` であり、JavaScript がそれをどの数として読むかには依らない。`1.0` は `Float` であり、`1` と読まれる `0.99999999999999999` も `Float` である。定義が式の外でとる整数は、読まれた数で検査されるので、そこでは `1.0` も通る: effect の `retry=` の回数、`property-test` の `count`、`motion` の `duration` と `iteration`、`len-lt` などの refinement がとる長さである。
+**数値リテラルが `Int` か `Float` かは、書き方で決まる。** `int` は `Int`、`float` は `Float` であり、JavaScript がそれをどの数として読むかには依らない。`1.0` は `Float` であり、`1` と読まれる `0.99999999999999999` も `Float` である。定義が式の外で整数をとる場所でも同じである: effect の `retry=` の回数、`300ms` のような `duration` の数（`retry=` の待ち時間、`debounce` / `throttle` の間隔、`timer` の間隔）、`property-test` の `count`、`motion` の `duration` と `iteration`、`len-lt` などの refinement がとる長さはいずれも `int` であり、そこに `1.0` を書くと `0.5` と同じエラーになる。
 
 **`-` は識別子の文字でも引き算でもあり、最長一致で決める。** `page-size` / `base-url` / `on-401` / `count-1` はそれぞれ 1 つの名前であり、名前とリテラルの引き算を `count - 1` と書くのはそのためである。
 
@@ -566,7 +566,7 @@ subscription が届く tile を決めるのは、その子孫が「どの経路�
 
 lvalue は **path** であり、ネストしたフィールドや Option の中身を直接書き換えられる。コンパイラが immutable update に展開する。
 
-path が取れるステップは**閉じた集合**である：フィールド（`.name`）、インデックス（`[key]`）、そして `Option` / `Result` への `.get` の3つ。それ以外は lvalue ではない。特に標準ライブラリのメンバーは lvalue ではなく、`name.length := 9` は書き込みではなく [E0602](./errors.md#e0602-unassignable-member) である。そもそもそうした書き込みには意味が無い：メンバーはレシーバから値を導出するものなので、代入が着地すべき場所がレシーバ内に存在しない。ユニオンにもフィールドは無い。variant はペイロードを位置で持つからである。したがってユニオンへのフィールドのステップは何も指さない：`type U = A(Int) | Z` のもとで、`u.a := v` は読み取り `u.a` と同じく [E0108](./errors.md#e0108-undef-member) であり、メンバーのステップは他のレシーバと同じく E0602 である（`u.length := 1`）。ある variant のペイロードがフィールドとして宣言する名前は、[E0108](./errors.md#e0108-undef-member) が挙げるとおり報告しない。ペイロードは `match` で読み、ユニオンは丸ごと書く（`u := A(n)`）。
+path が取れるステップは**閉じた集合**である：フィールド（`.name`）、インデックス（`[key]`）、そして `Option` / `Result` への `.get` の3つ。それ以外は lvalue ではない。特に標準ライブラリのメンバーは lvalue ではなく、`name.length := 9` は書き込みではなく [E0602](./errors.md#e0602-unassignable-member) である。そもそもそうした書き込みには意味が無い：メンバーはレシーバから値を導出するものなので、代入が着地すべき場所がレシーバ内に存在しない。ユニオンにもフィールドは無い。variant はペイロードを位置で持つからである。したがってユニオンへのフィールドのステップは何も指さない：`type U = A(Int) | Z` のもとで、`u.a := v` は読み取り `u.a` と同じく [E0108](./errors.md#e0108-undef-member) であり、メンバーのステップは他のレシーバと同じく E0602 である（`u.length := 1`）。ある variant のペイロードがフィールドとして宣言する名前でも同じである：ステップが読むのは variant でペイロードではないので、`type P = A({x: Int}) | Z` に対する `p.x` は、読んでも書いても E0108 である。ペイロードは `match` で読み、ユニオンは丸ごと書く（`u := A(n)`）。
 
 ```kumiki snippet
 # これらの reducer 文は:

@@ -1,19 +1,12 @@
-import { type NumberLiteral, numberLiteral, type Pos } from "../ast.ts";
+import { isIntLiteral, type NumberLiteral, numberLiteral, type Pos } from "../ast.ts";
 import type { KumikiError, SymbolTable } from "./context.ts";
 
 const SAFE_RANGE = `${Number.MIN_SAFE_INTEGER} through ${Number.MAX_SAFE_INTEGER}`;
 
 /**
- * Whether a number literal is an `Int`: language.md's `int`, written with no point. The number it
- * is read as cannot tell, since `0.99999999999999999` is read as 1.
- */
-export function isIntLiteral(literal: NumberLiteral): boolean {
-  return !literal.raw.includes(".");
-}
-
-/**
  * E0217 for an `Int` literal outside the safe range, or `null`. A literal written with a point is
- * no `Int`, and its mistake is E0201's.
+ * no `Int`, and its mistake is reported where an `Int` is required: E0201 in an expression, E0804
+ * as a `len-*` count.
  */
 export function intLiteralPrecision(literal: NumberLiteral, pos: Pos): KumikiError | null {
   if (!isIntLiteral(literal) || Number.isSafeInteger(literal.value)) return null;
