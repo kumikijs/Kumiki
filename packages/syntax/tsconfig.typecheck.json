@@ -1,6 +1,8 @@
 {
   "extends": "./tsconfig.json",
+  "//isolatedDeclarations": "The build writes each module's declarations from the module alone, so tsconfig.json asks every export in src to carry its type. A test exports nothing a declaration is written for, so the typecheck config, which takes the tests in, does not ask it of them.",
   "compilerOptions": {
+    "isolatedDeclarations": false,
     "noEmit": true
   },
   "include": ["src/**/*", "kumiki.tmLanguage.json", "test/**/*"],

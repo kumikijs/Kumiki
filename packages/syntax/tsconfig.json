@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "isolatedDeclarations": true,
     "outDir": "dist"
   },
   "include": ["src/**/*", "kumiki.tmLanguage.json"]

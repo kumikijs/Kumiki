@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "isolatedDeclarations": true,
     "outDir": "dist",
     "rootDir": "src",
     "types": ["node"]
