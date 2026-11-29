@@ -1,8 +1,7 @@
 import { createEpisodeLogger, type EpisodeLogger } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { click, mountFeature, tick } from "./helpers/dom.ts";
-
-const SINK_DOWN = "episode sink offline";
+import { click, mountFeature, settled, shown } from "./helpers/dom.ts";
+import { SINK_DOWN } from "./helpers/episodes.ts";
 
 /** The built-in logger, which throws as it records the first request's `effect-start`. */
 function startThrowingOnce(): EpisodeLogger {
@@ -17,13 +16,6 @@ function startThrowingOnce(): EpisodeLogger {
     },
   };
 }
-
-// Long enough for a write and its `.ok` to have arrived.
-const settled = (): Promise<void> => tick(30);
-
-/** The text of the element `id` names in `root`. */
-const shown = (root: ParentNode, id: string): string | null | undefined =>
-  root.querySelector(`#${id}`)?.textContent;
 
 describe("a once input whose first request threw as its effect-start was recorded (example 307)", () => {
   it("is told to app.error once, reaches the console once, and the next click's write arrives", async () => {
