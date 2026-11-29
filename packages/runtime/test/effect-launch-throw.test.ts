@@ -288,6 +288,15 @@ describe("a throw past an effect's launch, outside the reducers its result runs"
     expect(seen.ok).toEqual([]);
   });
 
+  // The window closes on its own, so a request that threw as it was recorded keeps it.
+  it("under throttle, from the logger at effect-start, keeps the window the request opened", async () => {
+    const { app } = sendApp({ kind: "throttle", ms: 1000 }, ["a"]);
+    const invoke = vi.spyOn(app.effects.load as EffectSpec, "invoke");
+    sent(app, throwingLogger("effect-start", [1]).logger, 2);
+    await settled();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
   it.each(
     POLICIES,
   )("under %s, from the logger at effect-start, leaves the input to a later click's emit", async (_, policy) => {
@@ -425,8 +434,9 @@ describe("a throw past an effect's launch, outside the reducers its result runs"
 const WAIT = Symbol("wait");
 
 describe("under once, what spends an input", () => {
+  let errors: string[];
   beforeEach(() => {
-    captureConsole("error");
+    errors = captureConsole("error");
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -450,7 +460,7 @@ describe("under once, what spends an input", () => {
       ["r1"],
     ],
     [
-      "a request that threw at effect-start spends no other input",
+      "a request that threw at effect-start gives back no other input",
       "effect-start",
       [2],
       ["sendFirst", WAIT, "sendSecond", WAIT, "sendSecond", "sendFirst"],
@@ -502,6 +512,24 @@ describe("under once, what spends an input", () => {
     sent(app, throwingLogger("effect-start", [1]).logger);
     await settled();
     expect(seen.appErrors).toHaveLength(1);
+    expect(seen.ok).toEqual(["a"]);
+  });
+
+  // The emit the `app.error` reducer makes throws as it is recorded too. That report runs inside
+  // the first one, so it reaches the console but not `app.error`, which would emit again.
+  it("an app.error reducer's emit that throws at effect-start again is not reported to app.error, and leaves the input unspent", async () => {
+    const { app, seen } = sendApp({ kind: "once" }, ["a"], { resend: true });
+    const invoke = vi.spyOn(app.effects.load as EffectSpec, "invoke");
+    sent(app, throwingLogger("effect-start", [1, 2]).logger);
+    await settled();
+    expect(seen.appErrors).toHaveLength(1);
+    expect(invoke).not.toHaveBeenCalled();
+    expect(reports(errors)).toEqual([
+      expect.stringContaining(`[kumiki] error in effect "load": ${SINK_DOWN}`),
+      expect.stringContaining(`[kumiki] error in effect "load": ${SINK_DOWN}`),
+    ]);
+    (app as MountedApp)._dispatch("send", {});
+    await settled();
     expect(seen.ok).toEqual(["a"]);
   });
 });
