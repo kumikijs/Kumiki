@@ -19,6 +19,19 @@ import { tempDir } from "./helpers/files.ts";
 
 const COUNTER = app("01-counter");
 
+/**
+ * Starts a dev server and names it by the address it bound. `localhost` names two addresses and the
+ * server binds one: on a loaded machine the first can take longer than the 250ms Node gives it, and
+ * the other refuses the connection.
+ */
+async function startBound(file: string, opts: Parameters<typeof startDevServer>[1] = {}) {
+  const { server } = await startDevServer(file, { port: 0, ...opts });
+  const address = server.httpServer?.address();
+  if (!address || typeof address !== "object") throw new Error("the dev server bound no address");
+  const host = address.family === "IPv6" ? `[${address.address}]` : address.address;
+  return { server, url: `http://${host}:${address.port}/` };
+}
+
 describe("kumiki dev", () => {
   let close: () => Promise<void>;
   let baseUrl: string;
@@ -33,7 +46,7 @@ describe("kumiki dev", () => {
   });
 
   async function start(opts: Parameters<typeof startDevServer>[1] = {}) {
-    const { server, url } = await startDevServer(COUNTER, { port: 0, ...opts });
+    const { server, url } = await startBound(COUNTER, opts);
     baseUrl = url;
     close = () => server.close();
     return server;
@@ -76,7 +89,7 @@ describe("kumiki dev", () => {
     mkdirSync(dir);
     const file = join(dir, "app.kumiki");
     copyFileSync(COUNTER, file);
-    const { server, url } = await startDevServer(file, { port: 0 });
+    const { server, url } = await startBound(file);
     close = () => server.close();
     const res = await fetch(new URL("/@kumiki-dev/client.ts", url));
     // Read as a pattern, the path names a directory that does not exist and the import fails.
@@ -109,7 +122,7 @@ app A caps=[telemetry.track] routes={"/" -> App, "/404" -> App} init=[]
     );
     expect(runCli(["check", file]).code).toBe(0);
 
-    const { server, url } = await startDevServer(file, { port: 0 });
+    const { server, url } = await startBound(file);
     close = () => server.close();
     const res = await fetch(new URL("/app.kumiki?import", url));
     expect(res.status).toBe(200);
@@ -228,10 +241,7 @@ app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
 `,
     );
     try {
-      const { server, url } = await startDevServer(file, {
-        port: 0,
-        strictA11y: true,
-      });
+      const { server, url } = await startBound(file, { strictA11y: true });
       baseUrl = url;
       close = () => server.close();
       await expect(server.transformRequest(file)).rejects.toThrow(/E0701/);
@@ -301,9 +311,9 @@ app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
     const warn = vi.spyOn(console, "warn").mockImplementation((...args: unknown[]) => {
       warnings.push(args.join(" "));
     });
-    let started: Awaited<ReturnType<typeof startDevServer>>;
+    let started: Awaited<ReturnType<typeof startBound>>;
     try {
-      started = await startDevServer(join(dir, "app.kumiki"), { port: 0 });
+      started = await startBound(join(dir, "app.kumiki"));
     } finally {
       warn.mockRestore();
     }
