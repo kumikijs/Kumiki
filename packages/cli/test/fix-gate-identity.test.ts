@@ -145,10 +145,23 @@ describe("a diagnostic a repair merely moved is not an introduced one", () => {
   });
 });
 
-describe("a position a message names does not hide a diagnostic the repair introduced", () => {
-  const before = [...READ_BEFORE_IF, '    routes = {"/" -> App}', "    init   = []"];
+describe("a diagnostic the repair introduced is refused, whatever its message names", () => {
+  const readBefore = [...READ_BEFORE_IF, '    routes = {"/" -> App}', "    init   = []"];
   const repaired = [
     ...READ_BEFORE_IF,
+    '    routes = {"/" -> App, "/404" -> App}',
+    "    init   = []",
+  ];
+  /** Two E0213s whose messages differ only in the count each call got. */
+  const miscounted = [
+    "slot n : Int = 0",
+    "fn add(a: Int, b: Int) -> Int = a + b",
+    "reducer r on=ui.click(B) do= n := add(1)",
+    "reducer s on=ui.click(B) do= n := add(1, 2, 3)",
+    'tile B = button(text="go")',
+    "tile App = column(B, text(n))",
+    "app A",
+    "    caps   = []",
     '    routes = {"/" -> App, "/404" -> App}',
     "    init   = []",
   ];
@@ -156,6 +169,8 @@ describe("a position a message names does not hide a diagnostic the repair intro
   it.each([
     {
       name: "a second one, the same but for the position it names",
+      before: readBefore,
+      reported: ["E0103@7:17", "E0001@9:1"],
       after: [
         ...repaired,
         "reducer r2 on=ui.click(B)",
@@ -166,12 +181,23 @@ describe("a position a message names does not hide a diagnostic the repair intro
     },
     {
       name: "one whose words changed along with its position",
+      before: readBefore,
+      reported: ["E0103@7:17", "E0001@9:1"],
       after: repaired.map((line) => line.replace("if flag then {", "for item in [1] {")),
       introduced: ["E0103@7:17"],
     },
-  ])("$name", ({ after, introduced }) => {
+    {
+      name: "one that differs from the other of its code only in a number that is no position",
+      before: miscounted,
+      reported: ["E0213@3:35", "E0213@4:35"],
+      after: miscounted
+        .map((line) => line.replace("add(1)", "add(1, 2)"))
+        .map((line) => line.replace("add(1, 2, 3)", "add(1, 2, 3, 4)")),
+      introduced: ["E0213@4:35"],
+    },
+  ])("$name", ({ before, reported, after, introduced }) => {
     const errors = errorDiagnosticsOf(`${before.join("\n")}\n`);
-    expect(errors.map(at)).toEqual(["E0103@7:17", "E0001@9:1"]);
+    expect(errors.map(at)).toEqual(reported);
 
     const verdict = gateComposed(errors, `${after.join("\n")}\n`);
 
