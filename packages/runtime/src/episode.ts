@@ -167,8 +167,20 @@ export type EpisodeLogger = {
    */
   recordBind(write: BindWrite): void;
   recordEffectStart(name: string, args: unknown): string;
+  /**
+   * Record a request's `effect-end` on the episode that claimed its `effect-start`, or on the open
+   * one when no request in flight has `token`, and open the scope its result runs in, where that
+   * episode is the open one. The call handed back closes the scope and settles the episode.
+   */
   recordEffectEnd(token: string, name: string, result: "ok" | "err", value: unknown): () => void;
   recordEffectCancel(targetId: string): void;
+  /**
+   * Release the request `token` names without a result: record `effect-cancel` (`targetId = name`)
+   * on the episode that claimed its `effect-start`, and settle that episode. Called for a claimed
+   * launch dropped before it ran, and after `recordEffectEnd` threw for `token`; when that
+   * `effect-end` was recorded before the throw, close the scope it returned instead. Any other
+   * token is ignored. What committing the episode throws goes on to the caller.
+   */
   cancelPendingEffect(token: string, name: string): void;
   /** Append a `{kind: "signal-update", ...}` step to the open episode. */
   recordSignalUpdate(dirtySlots: string[], bindsUpdated?: string[]): void;
@@ -432,15 +444,20 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
     cancelPendingEffect(token, name) {
       const ep = inflight.get(token);
       if (!ep) {
-        // Its `effect-end` is recorded, so there is nothing to cancel, only the scope to close.
+        // Not in flight: its `effect-end` was recorded, or it was released already. Close the scope
+        // that end opened, if it is still open.
         ending.get(token)?.();
         return;
       }
       inflight.delete(token);
-      ep.steps.push({ kind: "effect-cancel", targetId: name, ts: now() });
-      const count = pending.get(ep) ?? 0;
-      if (count > 0) pending.set(ep, count - 1);
-      settle(ep);
+      // Settled even when the clock throws: nothing would release the request again.
+      try {
+        ep.steps.push({ kind: "effect-cancel", targetId: name, ts: now() });
+      } finally {
+        const count = pending.get(ep) ?? 0;
+        if (count > 0) pending.set(ep, count - 1);
+        settle(ep);
+      }
     },
     recordSignalUpdate(dirtySlots, bindsUpdated) {
       const ep = topEpisode();

@@ -719,6 +719,48 @@ function endThrowingOnce(
   return { logger, opened, handed };
 }
 
+const CLOCK_DOWN = "clock offline";
+
+/**
+ * The built-in logger with an `onEpisode` hook, whose clock throws from the stamp of a request's
+ * `effect-end` until that request has been released. Also the ids of the episodes it opened and
+ * of those it handed over, oldest first.
+ */
+function clockDownUntilRelease(): { logger: EpisodeLogger; opened: string[]; handed: string[] } {
+  let down = false;
+  const handed: string[] = [];
+  const base = createEpisodeLogger({
+    now: () => {
+      if (down) throw new Error(CLOCK_DOWN);
+      return Date.now();
+    },
+    onEpisode: (ep) => {
+      handed.push(ep.id);
+    },
+  });
+  const opened: string[] = [];
+  const logger: EpisodeLogger = {
+    ...base,
+    beginTrigger(t) {
+      const id = base.beginTrigger(t);
+      opened.push(id);
+      return id;
+    },
+    recordEffectEnd(token, name, result, value) {
+      down = true;
+      return base.recordEffectEnd(token, name, result, value);
+    },
+    cancelPendingEffect(token, name) {
+      try {
+        base.cancelPendingEffect(token, name);
+      } finally {
+        down = false;
+      }
+    },
+  };
+  return { logger, opened, handed };
+}
+
 /** `sendApp` with one `load` of `a`, mounted under `logger`: click `send`, then `other`. */
 function sentThenOther(policy: EffectSpec["policy"], logger: EpisodeLogger): Seen {
   const { app, seen } = sendApp(policy, ["a"]);
@@ -822,5 +864,68 @@ describe("a throw as the logger records a request's effect-end", () => {
     expect(reports(errors)).toHaveLength(2);
     expect(handed).toEqual(opened);
     expect(rejections).toEqual([]);
+  });
+
+  // With no `app.error` reducer, no trigger begins between the report and the release, so the
+  // clock is still down for the `panic` step and then for the `effect-cancel`.
+  it.each(
+    POLICIES,
+  )("under %s, with the clock down until the release, still commits the click's episode", async (_, policy) => {
+    const rejections = unhandledRejections();
+    const { logger, opened, handed } = clockDownUntilRelease();
+    const { app } = sendApp(policy, ["a"]);
+    app.reducers.splice(
+      app.reducers.findIndex((r) => r.name === "onError"),
+      1,
+    );
+    app.reducers.push(onClick("other", []));
+    sent(app, logger);
+    (app as MountedApp)._dispatch("other", {});
+    await settled();
+    expect(handed).toEqual(opened);
+    expect(logger.hasOpenEpisode()).toBe(false);
+    expect(reports(errors)).toEqual([
+      expect.stringContaining(`[kumiki] error in effect "load": ${CLOCK_DOWN}`),
+      expect.stringContaining(`[kumiki] error in effect "load": ${CLOCK_DOWN}`),
+    ]);
+    expect(rejections).toEqual([]);
+  });
+
+  it.each(
+    ENDS.map(([how]) => how),
+  )("%s, releases the claim when reporting the throw throws", async (how) => {
+    const rejections = unhandledRejections();
+    vi.mocked(console.error).mockImplementationOnce(() => {
+      throw new Error("console offline");
+    });
+    const { logger, opened, handed } = endThrowingOnce(how);
+    sentThenOther(undefined, logger);
+    await settled();
+    expect(handed).toEqual(opened);
+    expect(logger.hasOpenEpisode()).toBe(false);
+    expect(rejections).toEqual([]);
+  });
+
+  // The `app.error` reducer runs in the scope the recorded `effect-end` opened, so the click's
+  // episode claims what it emits, and commits only once that request's result has run.
+  it("from a host's logger after the built-in records it, commits once what app.error emitted is over", async () => {
+    const atHand = new Map<string, string[]>();
+    const { logger, opened, handed } = endThrowingOnce(
+      "from a host's logger after the built-in records it",
+      (ep) => {
+        atHand.set(
+          ep.id,
+          ep.steps.map((step) => step.kind),
+        );
+      },
+    );
+    const { app, seen } = sendApp(undefined, ["a"], { resend: true });
+    sent(app, logger);
+    await settled();
+    expect(seen.ok).toEqual(["a"]);
+    expect(handed).toEqual(opened);
+    const click = logger.list().find((ep) => ep.id === opened[0]);
+    expect(click?.steps.filter((step) => step.kind === "effect-end")).toHaveLength(2);
+    expect(atHand.get(opened[0] ?? "")).toEqual(click?.steps.map((step) => step.kind));
   });
 });

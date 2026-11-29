@@ -562,13 +562,15 @@ export function mountCore(
     try {
       exitScope = episode?.recordEffectEnd(token, effect, outcome, value);
     } catch (e) {
-      // No reducer runs on a result the log could not take, as after any throw past a launch.
-      // Once the report has put its `panic` step on the episode that claimed the request, the
-      // claim is released, so that episode commits and the episodes begun after it are handed
-      // over. What the release throws, such as a hook as that episode commits, goes on to
-      // `launch`, as a throw while the result's scope closes does.
-      handleLaunchThrow(effect, e, token);
-      episode?.cancelPendingEffect(token, effect);
+      // No reducer runs on a result the log could not take, as after any throw past a launch. The
+      // claim is released only after the report, so the `panic` step lands on the episode that
+      // claimed the request before that episode can commit. What the release throws propagates to
+      // the dispatcher, which reports it as it does a throw while the result's scope closes.
+      try {
+        handleLaunchThrow(effect, e, token);
+      } finally {
+        episode?.cancelPendingEffect(token, effect);
+      }
       return;
     }
     // What throws past a reducer's body here, such as the dispatch of what it emitted or the

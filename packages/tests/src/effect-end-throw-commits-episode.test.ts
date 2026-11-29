@@ -1,8 +1,7 @@
-import { createEpisodeLogger, type EpisodeLogger } from "@kumikijs/runtime";
+import type { EffectResult, EpisodeLogger } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { click, mountFeature, tick } from "./helpers/dom.ts";
-
-const SINK_DOWN = "episode sink offline";
+import { click, mountFeature, settled, shown } from "./helpers/dom.ts";
+import { SINK_DOWN, throwingLogger } from "./helpers/episodes.ts";
 
 /** Where a host's logger throws, once, as it records a request's `effect-end`. */
 type Where = "before the built-in logger records it" | "after the built-in logger records it";
@@ -19,13 +18,16 @@ function endThrowingOnce(where: Where): {
 } {
   const opened: string[] = [];
   const handed: string[] = [];
-  const base = createEpisodeLogger({ onEpisode: (ep) => handed.push(ep.id) });
   let thrown = false;
-  const throwOnce = (): void => {
-    if (thrown) return;
+  const once = (): boolean => {
+    if (thrown) return false;
     thrown = true;
-    throw new Error(SINK_DOWN);
+    return true;
   };
+  const base = throwingLogger("recordEffectEnd", once, {
+    before: where === "before the built-in logger records it",
+    onEpisode: (ep) => handed.push(ep.id),
+  });
   const logger: EpisodeLogger = {
     ...base,
     beginTrigger(trigger) {
@@ -33,32 +35,29 @@ function endThrowingOnce(where: Where): {
       opened.push(id);
       return id;
     },
-    recordEffectEnd(token, name, result, value) {
-      if (where === "before the built-in logger records it") throwOnce();
-      const exit = base.recordEffectEnd(token, name, result, value);
-      throwOnce();
-      return exit;
-    },
   };
   return { logger, opened, handed };
 }
 
-// Long enough for a write and its `.ok` to have arrived.
-const settled = (): Promise<void> => tick(30);
+const WHERE: Where[] = [
+  "before the built-in logger records it",
+  "after the built-in logger records it",
+];
 
-/** The text of the element `id` names in `root`. */
-const shown = (root: ParentNode, id: string): string | null | undefined =>
-  root.querySelector(`#${id}`)?.textContent;
+// The write's result, which no reducer gets: `done` would append "a", and `failed` "!".
+const RESULTS: [string, EffectResult][] = [
+  ["ok", { kind: "ok", value: null }],
+  ["err", { kind: "err", value: "disk full" }],
+];
 
 describe("a request whose effect-end the host's logger threw on (example 308)", () => {
-  it.each<Where>([
-    "before the built-in logger records it",
-    "after the built-in logger records it",
-  ])("with the throw %s, is told to app.error once, and every episode is handed over in order", async (where) => {
+  it.each(
+    WHERE.flatMap((where) => RESULTS.map(([name, result]) => [where, name, result] as const)),
+  )("with the throw %s and an %s result, is told to app.error once, and every episode is handed over in order", async (where, _, result) => {
     const { logger, opened, handed } = endThrowingOnce(where);
     const { root, errors } = await mountFeature("308-effect-end-throw-commits-episode", {
       episodeLogger: logger,
-      providers: { "log.write": () => ({ kind: "ok", value: null }) },
+      providers: { "log.write": () => result },
     });
     click(root, "Send a");
     await settled();
@@ -71,5 +70,25 @@ describe("a request whose effect-end the host's logger threw on (example 308)", 
     expect(errors.filter((line) => line.startsWith("[kumiki]"))).toEqual([
       expect.stringContaining(`[kumiki] error in effect "record": ${SINK_DOWN}`),
     ]);
+  });
+
+  // A click episode left open would take the steps of the triggers after it.
+  it.each(
+    WHERE,
+  )("with the throw %s, leaves no episode open, so the next click opens its own", async (where) => {
+    const { logger, opened, handed } = endThrowingOnce(where);
+    const { root } = await mountFeature("308-effect-end-throw-commits-episode", {
+      episodeLogger: logger,
+      providers: { "log.write": () => ({ kind: "ok", value: null }) },
+    });
+    click(root, "Send a");
+    await settled();
+    expect(logger.hasOpenEpisode()).toBe(false);
+    const before = opened.length;
+    click(root, "More");
+    await settled();
+    expect(shown(root, "clicks")).toBe("clicks=1");
+    expect(opened).toHaveLength(before + 1);
+    expect(handed).toEqual(opened);
   });
 });
