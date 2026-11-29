@@ -267,18 +267,23 @@ export function makeEffectDispatcher(
         return;
       }
       if (policy.kind === "debounce") {
+        // Each step leaves the timers as a later emit should find them before it can report a
+        // throw, since a reducer the report runs, such as an `app.error` reducer, can emit again.
         const prev = state.timers.get(eff.name);
         if (prev?.kind === "debounce") {
           clearTimeout(prev.h);
+          state.timers.delete(eff.name);
           absorb(prev.id, id);
           if (prev.token) release(prev.token, eff.name);
+          // An emit the release's report made came after this one, so it replaces this one.
+          const next = state.timers.get(eff.name);
+          if (next) {
+            absorb(id, next.id);
+            return;
+          }
         }
-        const token = claim(eff, input);
-        if (token === undefined) {
-          state.timers.delete(eff.name);
-          settle(id);
-          return;
-        }
+        const token = claim(eff, input, () => settle(id));
+        if (token === undefined) return;
         const h = setTimeout(() => {
           state.timers.delete(eff.name);
           void launch(eff, input, id, { token });
