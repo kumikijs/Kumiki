@@ -2,21 +2,21 @@
 
 [English](./README.md) · 日本語
 
-このディレクトリは Kumiki の実例集である。運用方針として、質問・issue・バグ報告があるたびにここへ例を追加し、「リポジトリを見れば疑問が解決する」状態を維持する。
+このディレクトリは Kumiki の実例集です。運用方針として、質問・issue・バグ報告があるたびにここへ例を追加し、「リポジトリを見れば疑問が解決する」状態を保っています。
 
-すべての例は CI でパース・型検査・ビルドが検証される（→ [packages/tests](../tests/)）。壊れた例はマージされない。
+すべての例は CI でパース・型検査・ビルドを検証しています（→ [packages/tests](../tests/)）。壊れた例はマージされません。
 
 ## 構成
 
 ### `features/` — 機能別ミニマル例
 
-1 ファイル 1 機能。言語の各要素を、それだけに集中した最小のアプリで示す。「この構文どう書くんだっけ」に即答するためのカタログ。
+1 ファイル 1 機能です。言語の各要素を、それだけに集中した最小のアプリで示します。「この構文はどう書くのか」にすぐ答えるためのカタログです。
 
-[`features/README.ja.md`](./features/README.ja.md) はトピック別に選んだ案内である。ディレクトリにある全ファイルの一覧は [spec インデックス](../../docs/ja/spec/index.md)にあり、こちらはディスク上のファイルと完全に一致することを CI が保証する。
+[`features/README.ja.md`](./features/README.ja.md) はトピック別に選んだ案内です。ディレクトリにある全ファイルの一覧は [spec インデックス](../../docs/ja/spec/index.md)にあり、そちらがディスク上のファイルと完全に一致することを CI が保証しています。
 
 ### `apps/` — 規模順の完成アプリ
 
-小さいものから大きいものへ。実際のアプリで機能がどう組み合わさるかを示す。
+小さいものから大きいものへ並べています。実際のアプリで機能がどう組み合わさるかを示します。
 
 <!-- apps:start -->
 
@@ -35,7 +35,7 @@
 
 ## 実行方法
 
-以下のコマンドはすべて**リポジトリルート**で実行する。
+以下のコマンドはすべて**リポジトリルート**で実行します。
 
 ```sh
 # 型検査
@@ -51,4 +51,4 @@ pnpm kumiki smoke packages/examples/apps/01-counter/app.kumiki
 pnpm kumiki run packages/examples/apps/01-counter/app.kumiki packages/examples/apps/01-counter/scenario.json
 ```
 
-`check` と `build` が保証するのは構文・型・codegen までである。mount して操作に耐えるかを保証するのは `smoke` と `run` の役目で、詳しくは[検証階層](../../docs/ja/spec/testing.md)を見よ。
+`check` と `build` が保証するのは構文・型・codegen までです。mount して操作に耐えるかを保証するのは `smoke` と `run` の役目です。詳しくは[検証階層](../../docs/ja/spec/testing.md)を参照してください。

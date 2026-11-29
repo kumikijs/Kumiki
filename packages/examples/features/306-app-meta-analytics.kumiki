@@ -1,4 +1,5 @@
-# Feature: two app-level blocks that need no code of their own (spec/runtime.md).
+# Feature: two app-level blocks: head metadata, and a default sink for
+# `analytics.send` (spec/style.md, spec/runtime.md).
 #
 # `app.meta` puts the page's head metadata (title / description / og-image /
 # favicon) under the app's control, applied at mount. `app.analytics` gives the

@@ -105,7 +105,7 @@ describe("kumiki run --episode-log", () => {
   });
 
   // The request is still waiting in its retry backoff when the scenario ends. Disposing the app
-  // cancels it, so the click's episode commits before the run returns, ending in an
+  // cancels it, so the Load click's episode commits before the run returns, ending in an
   // `effect-cancel`, and nothing the request could still deliver is recorded. Replaying the
   // log (the sign-in click's episode, then that one) ends in the state the run ended in.
   it(

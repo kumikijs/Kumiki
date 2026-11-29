@@ -35,7 +35,7 @@
       }
     },
     {
-      "label": "an age outside the range is refused: the slot keeps 18, the field keeps 9, the message says why",
+      "label": "an age outside the range is refused: the slot keeps 18 and the message says why",
       "do": { "fill": "#age", "value": "9" },
       "expect": {
         "noErrors": true,
