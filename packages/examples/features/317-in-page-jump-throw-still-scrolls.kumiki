@@ -1,0 +1,37 @@
+# Feature: an in-page jump still scrolls to the element its hash names when
+# the render that shows it throws (spec/routing.md).
+#
+# The Guide page shows one section at a time, chosen by the URL's hash: the
+# Overview with no hash, and Details at `#details`. Following the Details link
+# is an in-page jump: `route.hash` becomes `Some("details")`, no `route.enter`
+# runs, the Details section mounts, and the page scrolls it into view.
+# `seeDetails` runs on that mount and appends to `seen`.
+#
+# A `tile.mount` reducer throws past its body when what it emitted throws as
+# it is dispatched, or when the host's episode logger throws as it records the
+# reducer. Such a throw leaves the render that mounted the tile, but the page
+# is shown by then, so the jump still scrolls to the section, and what threw is
+# handed on after that.
+#
+# The scenario follows the link with nothing throwing.
+# `packages/tests/src/in-page-jump-throw-still-scrolls.test.ts` mounts this
+# app with an episode logger that throws as it records `seeDetails`, and shows
+# the Details section scrolled into view.
+
+slot seen : Text = ""
+
+reducer seeDetails on=tile.mount(Details) do= seen := seen + "Details "
+
+tile Seen     = text("seen=" + seen) {id: "seen"}
+tile Overview = text("Overview section")
+tile Details  = heading("Details section") {id: "details"}
+tile Guide    = page(
+    heading("Guide"),
+    link(to="#details") {text: "Details"},
+    if route.hash.get-or("") == "details" then Details else Overview,
+    Seen)
+
+app InPageJumpThrowStillScrolls
+    caps   = [nav.push]
+    routes = {"/" -> Guide, "/404" -> Guide}
+    init   = []

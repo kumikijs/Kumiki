@@ -62,8 +62,12 @@ export function createNavigation(deps: {
   /** A move within the page shown runs no `route.enter` and no scroll to the top; `scroll` runs once the page has rendered. */
   const stay = (route: ParsedRoute, scroll: () => void): void => {
     slots.route = route;
-    render();
+    // A render whose `tile.mount` or `tile.unmount` reducers threw has still shown the page, so
+    // the move scrolls before what threw is handed on.
+    const failed: unknown[] = [];
+    collectThrows(failed, render);
     scroll();
+    rethrowCollected(movingTo(route), failed);
   };
 
   const closeAll = (move: HeldMove | null): void => {

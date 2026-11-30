@@ -351,6 +351,8 @@ reducer scrollTop on=route.enter("/todos/:id") do= emit scroll-to({x: 0, y: 0})
 
 同じパスとクエリでハッシュだけが違う、1 つのページの 2 つのエントリの間の戻る・進むは、ブラウザが document のフラグメント間を移るのと同じくページ内の移動である。`route.hash` を更新し、`route.leave` も `route.enter` も走らせず、そのエントリを離れたときのスクロール位置へ戻る。そのため、ジャンプの後で戻ると、ジャンプ前の位置へ戻る。位置が残っていないエントリ（再読み込みの後に history ルータが着くもの）は、ハッシュを持っていればその要素へジャンプする。`scroll-restoration = false` のルートでは、スクロール位置をそのままにする。
 
+どちらの移動も、スクロールの前にページを描画する。その描画が throw したとき、たとえば描画が発火する `tile.mount` や `tile.unmount` の reducer が本体の外で throw したとき（[ライフサイクル §7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount)）でも、ページはその時点で表示されているので、移動は上のとおりにスクロールする。throw されたものはスクロールの後に、別のルートへの遷移と同じく渡る（[§3.4](#_3-4-ルートライフサイクル)）：移動を始めたのが `navigate` か `navigate-replace` effect ならその `err` として、それ以外はリンクをたどったリスナーか、戻る・進むに応えたリスナーの外へ。
+
 ---
 
 ## 3.10 リダイレクト（静的） {#_3-10-redirects-static}
