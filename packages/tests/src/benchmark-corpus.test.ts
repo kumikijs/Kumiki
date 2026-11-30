@@ -9,20 +9,8 @@ import { describe, expect, it } from "vitest";
 // way learning-cost/summary.md scores them.
 const benchmarksDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "benchmarks");
 
-const KNOWN_BAD: Record<string, "parse" | readonly string[]> = {
-  "learning-cost/v3-issue-tracker/results/Gemini/output.kumiki": [
-    "E0103",
-    "E0213",
-    "E0234",
-    "W0212",
-  ],
-  "learning-cost/v3-issue-tracker/results/Codex/output.kumiki": ["E0128"],
-  "learning-cost/v4-project-management/results/Claude/output.kumiki": "parse",
-  // Still ✅ in summary.md, since W0219 is a warning: TaskDetailPage's second `| None` is the
-  // inner match's, so the outer match has no `None` arm.
-  "learning-cost/v4-project-management/results/Codex/output.kumiki": ["W0219"],
-  "learning-cost/v4-project-management/results/Gemini/output.kumiki": "parse",
-};
+// An output that does not check clean is listed here with how it fails.
+const KNOWN_BAD: Record<string, "parse" | readonly string[]> = {};
 
 // The workspace links under benchmarks/node_modules lead into other packages' fixtures.
 const SKIP_DIRS = new Set(["node_modules", ".turbo", "dist"]);
@@ -54,7 +42,7 @@ const files = kumikiFiles(benchmarksDir).map((path) => ({
 
 describe("benchmark corpus", () => {
   it("finds the recorded outputs", () => {
-    expect(files.length).toBeGreaterThanOrEqual(14);
+    expect(files.length).toBeGreaterThanOrEqual(16);
     const present = new Set(files.map((f) => f.rel));
     expect(Object.keys(KNOWN_BAD).filter((rel) => !present.has(rel))).toEqual([]);
   });
