@@ -1,5 +1,5 @@
 import type { EffectResult } from "./core.ts";
-import { decodeOf, decodeRefusal } from "./effects-decode.ts";
+import { decodeChecked, decodeOf } from "./effects-decode.ts";
 import { _stdlibCore } from "./stdlib.ts";
 
 export type IndexedDbStore = { name: string; key: string; indexes?: string[] };
@@ -88,7 +88,9 @@ export async function indexedRead(input: unknown, cfg?: IndexedDbCfg): Promise<E
 }
 
 // A stored record is a structured clone, not a text, so `Decoder.Text` and `Decoder.Bytes` have
-// nothing to read and `Decoder.Json(T)` only checks it.
+// nothing to read, and `Decoder.Json(T)` parses nothing: it reads the `T` the record holds, each
+// `Time` it reads from text an instant and each key its type does not declare left out, and the
+// point read delivers what it read.
 const CANNOT_READ = { text: "Decoder.Text", bytes: "Decoder.Bytes" } as const;
 
 async function pointRead(
@@ -110,9 +112,9 @@ async function pointRead(
     const value = await reqToPromise(tx.objectStore(input.store).get(input.key));
     if (value === undefined) return { kind: "ok", value: _stdlibCore.None };
     if (decode === "none") return { kind: "ok", value: _stdlibCore.Some(null) };
-    const refused = decodeRefusal(decode, value);
-    if (refused) return { kind: "err", value: refused };
-    return { kind: "ok", value: _stdlibCore.Some(value) };
+    const checked = decodeChecked(decode, value);
+    if (!checked.ok) return { kind: "err", value: checked.message };
+    return { kind: "ok", value: _stdlibCore.Some(checked.value) };
   } catch (e) {
     return { kind: "err", value: String(e) };
   }
