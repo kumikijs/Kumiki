@@ -485,7 +485,7 @@ export function mountCore(
    * body is reported by {@link applyReducerBody}. `escaped`, when given, takes each throw past
    * the body in turn, while that episode is still open, and then what closing it threw. Without
    * it they go on to the caller: the one throw, or a {@link StepsThrew} holding each when several
-   * did.
+   * did. What the logger threw opening the episode comes first, and the body runs regardless.
    */
   function applyReducer(
     r: ReducerSpec,
@@ -493,10 +493,15 @@ export function mountCore(
     escaped?: (e: unknown) => void,
   ): void {
     if (disposed) return;
-    const opened = episode && !episode.hasOpenEpisode();
-    if (opened) {
+    const thrown: unknown[] = [];
+    let opened = false;
+    if (episode && !episode.hasOpenEpisode()) {
       const t = triggerOfReducer(r);
-      episode.beginTrigger({ kind: t.kind, target: t.target, payload });
+      collectThrows(thrown, () => {
+        episode.beginTrigger({ kind: t.kind, target: t.target, payload });
+      });
+      // A logger can throw after it opened the episode, which this run then still closes.
+      opened = episode.hasOpenEpisode();
     }
     const failed: unknown[] = [];
     const handOn = (e: unknown): void => {
@@ -504,11 +509,10 @@ export function mountCore(
       else failed.push(e);
     };
     try {
-      let thrown: unknown[];
       try {
-        thrown = applyReducerBody(r, payload);
+        thrown.push(...applyReducerBody(r, payload));
       } catch (e) {
-        thrown = [e];
+        thrown.push(e);
       }
       for (const e of thrown) handOn(e);
     } finally {
