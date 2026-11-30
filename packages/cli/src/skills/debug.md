@@ -18,8 +18,9 @@ error E0103 undef-ref at 4:30: Reference to undefined name "total"
 warning W0212 … at 2:17: …
 ```
 
-A parse error stops at the first one and prints without a severity or a code:
-`Error: Parse error at L:C: …`. `kumiki explain E0000` describes it.
+A lexical or parse error stops at the first one and prints without a severity or a code:
+`Error: Lex error at L:C: …` or `Error: Parse error at L:C: …`. `kumiki explain E0000`
+describes it.
 
 For every code, run `kumiki explain <code>` (`kumiki explain E0103`). It prints that code's entry
 from the error catalog of the spec this CLI ships with: the rule, why it exists, and the fix.
@@ -52,11 +53,11 @@ kumiki fix app.kumiki --apply  # apply them
 It exits `1` while the file still has errors, so the dry run exits `1` when it has something to
 propose — read its output, not the exit code.
 
-It proposes nothing when two names are equally close (`close-names-tied`), for an `E0103` on a
-`$` positional, and for an `E0103` whose message names the scope the name is declared in (`it is
-declared later, at L:C, in …` or `it was declared by a "let … in"`). That read is out of scope,
-not misspelled: move it into the scope that declares the name; the E0103 entry says how for each
-kind of scope.
+It proposes nothing when two names are equally close (`close-names-tied`), for an `E0103` on a `$`
+positional, and for an `E0103` whose message says where the name is declared: `it was declared …`
+(in a `for` loop, an `if` branch, a match arm, a `let … in`, …) or `it is declared later …`. That
+read is out of scope, not misspelled: move it into the scope that declares the name; the E0103
+entry says how for each kind of scope.
 
 An out-of-scope read whose message names **no** scope can still get a rename proposal: a name
 read in another definition, before its `let` in the same body, or in its own declaration's

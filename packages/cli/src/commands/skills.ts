@@ -1,7 +1,16 @@
 import type { Command } from "commander";
-import { readSkill, skillsListing, unknownSkill } from "../skills.ts";
+import { missingSkills, readSkill, skillsListing, unknownSkill } from "../skills.ts";
 
 const USAGE = "Usage: kumiki skills [list | get <name>]";
+
+/** Exit 1 when the skills are not there: no name could be found or listed. */
+function requireSkills(): void {
+  const missing = missingSkills();
+  if (missing !== null) {
+    console.error(`kumiki skills: ${missing}`);
+    process.exit(1);
+  }
+}
 
 export function registerSkills(program: Command): string {
   const skills = program
@@ -13,6 +22,7 @@ export function registerSkills(program: Command): string {
     .description("List the skills, each with what it is for")
     .allowExcessArguments(false)
     .action(() => {
+      requireSkills();
       process.stdout.write(skillsListing());
     });
   skills
@@ -21,6 +31,7 @@ export function registerSkills(program: Command): string {
     .argument("<name>", "a skill `kumiki skills list` names, such as author")
     .allowExcessArguments(false)
     .action((name: string) => {
+      requireSkills();
       const text = readSkill(name);
       if (text === null) {
         console.error(`kumiki skills: ${unknownSkill(name)}`);

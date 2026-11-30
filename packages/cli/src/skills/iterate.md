@@ -34,10 +34,12 @@ mocked at the capability boundary**, so a run is deterministic and never reaches
    }
    ```
 
-5. **Run** it: `kumiki run app.kumiki scenario.json`. Each step reports its `state`, its text,
-   errors, the effects it emitted, and failures as expected-vs-got. A dotted `state` path is
-   looked up literally, so it needs a key the scenario can predict: a map keyed by `T.fresh()`
-   gets a new id every run, so assert on a slot with a fixed key, or on the text.
+5. **Run** it: `kumiki run app.kumiki scenario.json`. It prints each step's status and, for a
+   step that fails, the expected-vs-got assert and any error, refusal or diagnostic. The MCP tool
+   `kumiki_run_scenario` returns a trace with every step's state, text and emitted effects as well.
+   A dotted `state` path is looked up literally, so it needs a key the scenario can predict: a map
+   keyed by `T.fresh()` gets a new id every run, so assert on a slot with a fixed key, or on the
+   text.
 6. **Diagnose from the trace**, not from guesses. An `action failed:` line means the action
    never ran: a selector that matches nothing, a control the platform refuses (disabled or
    read-only), a form that holds its submit back, or a throw during the action. Read which one

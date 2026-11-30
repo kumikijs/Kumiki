@@ -1,5 +1,5 @@
 import type { Command } from "commander";
-import { readSpec, specListing, unknownSpecDoc } from "../skills.ts";
+import { missingSpec, readSpec, specListing, unknownSpecDoc } from "../skills.ts";
 
 const USAGE = "Usage: kumiki spec [doc]";
 
@@ -10,6 +10,11 @@ export function registerSpec(program: Command): string {
     .argument("[doc]", "a spec document such as language, with or without .md")
     .allowExcessArguments(false)
     .action((doc: string | undefined) => {
+      const missing = missingSpec();
+      if (missing !== null) {
+        console.error(`kumiki spec: ${missing}`);
+        process.exit(1);
+      }
       if (doc === undefined) {
         process.stdout.write(specListing());
         return;

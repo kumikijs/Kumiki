@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { app } from "@kumikijs/examples";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const cliDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "cli");
 const BUILT_CLI = join(cliDir, "dist", "kumiki.js");
@@ -63,13 +63,13 @@ describe("kumiki skills and spec from the built CLI", () => {
     const built: typeof import("@kumikijs/cli") = await import(
       pathToFileURL(join(cliDir, "dist", "index.js")).href
     );
-    const prior = process.env.KUMIKI_SPEC_DIR;
-    delete process.env.KUMIKI_SPEC_DIR;
+    // Empty reads as unset, so a KUMIKI_SPEC_DIR in the developer's shell does not redirect it.
+    vi.stubEnv("KUMIKI_SPEC_DIR", "");
     try {
       expect(built.docRoots().spec).toBe(join(cliDir, "dist", "spec"));
       expect(built.explain("E0201")).toMatch(/^### E0201 /);
     } finally {
-      if (prior !== undefined) process.env.KUMIKI_SPEC_DIR = prior;
+      vi.unstubAllEnvs();
     }
   });
 });

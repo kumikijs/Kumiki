@@ -1,10 +1,13 @@
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   type DocRoots,
   explain,
   listSkills,
+  missingCatalog,
+  missingSkills,
+  missingSpec,
   readSkill,
   readSpec,
   specDocs,
@@ -36,6 +39,12 @@ function fixtureRoots(root = tempDir()): DocRoots {
       "### E0001 `missing-404`",
       "",
       "The first entry.",
+      "",
+      "## W02xx — Warnings",
+      "",
+      "### W0212 `handler-never-fires`",
+      "",
+      "A warning's entry.",
       "",
       "## E02xx — Types",
       "",
@@ -106,8 +115,16 @@ describe("explain", () => {
     );
   });
 
-  it("stops an entry at the next band heading as well as at the next entry", () => {
-    expect(explain("E0001", roots)).toBe("### E0001 `missing-404`\n\nThe first entry.\n");
+  it.each([
+    ["E0001", "stops at the next band heading", "### E0001 `missing-404`\n\nThe first entry.\n"],
+    ["w0212", "finds a warning", "### W0212 `handler-never-fires`\n\nA warning's entry.\n"],
+    [
+      "E0202",
+      "runs the catalog's last entry to its end",
+      "### E0202 `emit-arg`\n\nThe next entry.\n",
+    ],
+  ])("%s: %s", (code, _what, entry) => {
+    expect(explain(code, roots)).toBe(entry);
   });
 
   it("reads a code in either case", () => {
@@ -152,18 +169,40 @@ describe("spec", () => {
   });
 });
 
-describe("the skills the CLI ships", () => {
-  const shipped = join(import.meta.dirname, "..", "src", "skills");
+describe("the docs a verb reads are not there", () => {
+  it("says so for the skills and the spec, naming the directory it looked in", () => {
+    const roots = { skills: join(tempDir(), "no-skills"), spec: join(tempDir(), "no-spec") };
+    expect(missingSkills(roots)).toBe(`found no skills in ${roots.skills}`);
+    expect(missingSpec(roots)).toBe(`found no spec documents in ${roots.spec}`);
+    expect(missingCatalog(roots)).toBe(missingSpec(roots));
+  });
 
-  it.each(
-    readdirSync(shipped).filter((f) => f.endsWith(".md")),
-  )("%s names itself and says what it is for", (file) => {
-    const name = file.slice(0, -".md".length);
-    const skill = listSkills({ skills: shipped, spec: "" }).find((s) => s.name === name);
-    expect(skill?.description).not.toBe("");
-    expect(readSkill(name, { skills: shipped, spec: "" })).toMatch(
-      new RegExp(`^---\r?\nname: ${name}\r?\n`),
+  it("says so for a spec without its error catalog", () => {
+    const roots = fixtureRoots();
+    rmSync(join(roots.spec, "errors.md"));
+    expect(missingSpec(roots)).toBeNull();
+    expect(missingCatalog(roots)).toBe(`found no errors.md in ${roots.spec}`);
+  });
+
+  it("says nothing when they are there", () => {
+    const roots = fixtureRoots();
+    expect([missingSkills(roots), missingSpec(roots), missingCatalog(roots)]).toEqual([
+      null,
+      null,
+      null,
+    ]);
+  });
+});
+
+describe("the skills the CLI ships", () => {
+  const shipped: DocRoots = { skills: join(import.meta.dirname, "..", "src", "skills"), spec: "" };
+
+  it("are there, each saying what it is for", () => {
+    const skills = listSkills(shipped);
+    expect(skills.map((s) => s.name)).toEqual(
+      expect.arrayContaining(["author", "debug", "iterate"]),
     );
+    for (const s of skills) expect(s.description, s.name).not.toBe("");
   });
 });
 
@@ -215,6 +254,21 @@ describe("kumiki skills / explain / spec", () => {
     expect(code).toBe(0);
     expect(stdout).toContain("A value does not have the type its position requires.");
   });
+
+  it.each([
+    [["explain", "E0201"], "kumiki explain"],
+    [["spec"], "kumiki spec"],
+    [["spec", "language"], "kumiki spec"],
+  ])(
+    "%j exits 1 when KUMIKI_SPEC_DIR names no spec, saying where it looked",
+    SPAWN,
+    (args, verb) => {
+      const missing = join(tempDir(), "no-spec");
+      const { stderr, code } = runCli(args, { env: { KUMIKI_SPEC_DIR: missing } });
+      expect(code).toBe(1);
+      expect(stderr).toContain(`${verb}: found no spec documents in ${missing}`);
+    },
+  );
 
   it("reads the spec it ships with when KUMIKI_SPEC_DIR is set but empty", SPAWN, () => {
     const { stdout, code } = runCli(["explain", "E0201"], { env: { KUMIKI_SPEC_DIR: "" } });

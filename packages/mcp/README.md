@@ -17,9 +17,9 @@ Exposes the Kumiki compiler and the AI editing toolchain as an **MCP (Model Cont
 | `kumiki_refs` | Search for references to a definition |
 | `kumiki_add` / `kumiki_replace` / `kumiki_remove` / `kumiki_rename` | Edit definitions |
 | `kumiki_fix` | Propose auto-patches for fixable diagnostics |
-| `kumiki_skills_list` / `kumiki_skills_get` | What `kumiki skills` prints: the skills for writing Kumiki (`author` / `debug` / `iterate`), listed or one in full |
+| `kumiki_skills_list` / `kumiki_skills_get` | The skills for writing Kumiki (`author` / `debug` / `iterate`): one per line, or one in full as `kumiki skills get` prints it |
 | `kumiki_explain` | What `kumiki explain` prints: a diagnostic's entry in the error catalog (`E0201`) |
-| `kumiki_spec_list` / `kumiki_spec_get` / `kumiki_spec_search` | What `kumiki spec` prints: the spec documents, listed or one in full; and a search across them |
+| `kumiki_spec_list` / `kumiki_spec_get` / `kumiki_spec_search` | The spec documents: one name per line, or one in full as `kumiki spec` prints it; and a search across them |
 
 ## Startup
 

@@ -1,6 +1,8 @@
 ---
 name: kumiki-contribute
 description: Change the Kumiki framework itself in this repository — the compiler, runtime, CLI, MCP server, spec or examples. Use when fixing a Kumiki bug, adding a language or runtime feature, or reconciling the spec with the implementation. For writing .kumiki programs, use the kumiki skill (`pnpm kumiki skills get author`) instead.
+metadata:
+  internal: true
 ---
 
 # Contributing to Kumiki

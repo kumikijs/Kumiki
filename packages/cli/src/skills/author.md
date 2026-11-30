@@ -1,6 +1,6 @@
 ---
 name: author
-description: Write a Kumiki program: the 7 layers, the order to build them in, and the idioms that trip people up. Read before writing or extending a .kumiki file.
+description: Write a Kumiki program: the 7 layers, the check / build / smoke loop that proves it runs, and the idioms that trip people up. Read before writing or extending a .kumiki file.
 ---
 
 # Authoring Kumiki

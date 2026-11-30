@@ -56,13 +56,34 @@ export function listSkills(roots: DocRoots = docRoots()): Skill[] {
   }));
 }
 
+// A directory that is not there reads as one with nothing in it. These say so instead, so that a
+// mistyped KUMIKI_SPEC_DIR or a build without its copies is not answered as "no such entry".
+
+/** Why there are no skills to read, or `null` when there are. */
+export function missingSkills(roots: DocRoots = docRoots()): string | null {
+  return markdownNames(roots.skills).length > 0 ? null : `found no skills in ${roots.skills}`;
+}
+
+/** Why there is no spec to read, or `null` when there is. */
+export function missingSpec(roots: DocRoots = docRoots()): string | null {
+  return specDocs(roots).length > 0 ? null : `found no spec documents in ${roots.spec}`;
+}
+
+/** Why there is no error catalog to read, or `null` when there is. */
+export function missingCatalog(roots: DocRoots = docRoots()): string | null {
+  return (
+    missingSpec(roots) ??
+    (existsSync(join(roots.spec, "errors.md")) ? null : `found no errors.md in ${roots.spec}`)
+  );
+}
+
 /** What `kumiki skills` prints. */
 export function skillsListing(roots: DocRoots = docRoots()): string {
   const skills = listSkills(roots);
   const width = Math.max(0, ...skills.map((s) => s.name.length));
   return [
-    "Skills for writing Kumiki, from the spec this CLI ships with. Read one with",
-    "`kumiki skills get <name>`; start with `author`.",
+    "Skills for writing Kumiki, shipped with this CLI. Read one with `kumiki skills get <name>`;",
+    "start with `author`.",
     "",
     ...skills.map((s) => `  ${s.name.padEnd(width)}  ${s.description}`),
     "",

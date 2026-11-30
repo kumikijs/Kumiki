@@ -103,7 +103,7 @@ pnpm kumiki check packages/examples/apps/01-counter/app.kumiki
 :::
 
 ::: details Driving Kumiki from an AI agent
-Point the agent at `kumiki skills`: `kumiki skills get author` is how to write a program, `debug` and `iterate` follow, `kumiki explain E0201` explains one diagnostic and `kumiki spec` prints the spec — all from the CLI you installed. To have an agent find them on its own, install the skill: `npx skills add kumikijs/Kumiki`.
+Point the agent at `kumiki skills`: `kumiki skills get author` is how to write a program, `debug` and `iterate` follow, `kumiki explain E0201` explains one diagnostic and `kumiki spec` lists the spec documents — all from the CLI you installed. To have an agent find them on its own, install the skill: `npx skills add kumikijs/Kumiki`.
 
 `@kumikijs/mcp` exposes check, build, per-definition editing, the skills, diagnostic entries and the spec as MCP tools. See its [README](https://github.com/kumikijs/Kumiki/blob/main/packages/mcp/README.md) for a client configuration.
 :::

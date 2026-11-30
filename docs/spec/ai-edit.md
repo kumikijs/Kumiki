@@ -121,7 +121,7 @@ Per verb, `1` means:
 | `fix` | the file is not in the state that was asked for when the process ends: errors remain, or — with `--auto-patch <test>` — the named test does not pass. A dry run repairs nothing, so it is `1` for any file that is not already in that state |
 | `view` / `refs` | the qualified name is not defined in the file. `view --history` requires only the file: a definition that was removed still has a history, and that is when it is asked for. It also exits `1` when the op log holds a line that is not an op, other than a torn last line (§9.2.2) |
 | `list` | only for the file: there is none at that path, or it does not parse. A filter that names no kind of definition is a positional outside its allowed set, so it is `2`; a real one with nothing under it prints nothing and exits `0` |
-| `skills` / `explain` / `spec` | never: a skill, code or document they do not have is a positional outside its allowed set, so it is `2` |
+| `skills` / `explain` / `spec` | the directory they read has nothing in it (§9.2.6). A skill, code or document they do not have is a positional outside its allowed set, so it is `2` |
 | `add` / `replace` / `remove` / `rename` / `edit` / `patch` | the write was rejected and rolled back |
 | `lock` / `unlock` | another agent holds a pattern overlapping one `lock` asks for, the agent `unlock` names holds no lock to release, or the lock file cannot be read in the shape `lock` writes ([§9.8.3](#_9-8-3-task-boundaries)) |
 | `replay` | the log is unreadable, the named episode is not in it, a replayed episode panicked or surfaced an unhandled effect error, or an episode was not replayed because its entry reducer is not in the program, or the log does not name or record it ([§10.5.3](./runtime.md#_10-5-3-replay)) |
@@ -145,11 +145,13 @@ kumiki spec language         # one spec document, by its file name
 
 These three verbs are how an agent learns Kumiki from the toolchain it is about to use. Their answers come from the copy of this spec and of the skills that the CLI is built with, so they describe the compiler of the same version rather than whatever an agent remembers, and an installed `kumiki` answers without the repository. `KUMIKI_SPEC_DIR` points them at another copy of the spec; set but empty, it counts as unset.
 
-- **`skills`** — a skill is one Markdown file whose frontmatter gives its `name` and a `description` of when to read it, the shape of an agent skill. `kumiki skills` lists each with its description; `kumiki skills get <name>` prints the file whole.
+- **`skills`** — a skill is one Markdown file, named by its file name. Its frontmatter, in the shape of an agent skill, repeats the `name` and gives a `description` of when to read it. `kumiki skills` lists each with its description; `kumiki skills get <name>` prints the file whole.
 - **`explain`** — a code is read in either case and names the entry of [errors.md](./errors.md) under its heading: from that heading to the next entry or band, so the entry's own subsections come with it.
 - **`spec`** — a document is named by its file name, with or without `.md`.
 
-A name none of them has exits `2`, and the message lists what there is — or, for `explain`, says that the code has no entry or is not a code. The MCP tools of the same names (§9.7) answer with the same text.
+A name none of them has exits `2`, and the message lists what there is — or, for `explain`, says that the code has no entry or is not a code. When the directory a verb reads has nothing in it — the skills, the spec, or the spec's `errors.md` for `explain` — the verb exits `1` and names the directory it looked in, rather than answering as if the name were unknown: that is a mistyped `KUMIKI_SPEC_DIR` or a build without its copies, not a question about the name.
+
+The MCP tools of the same names (§9.7) answer from the same copies. `kumiki_skills_get`, `kumiki_explain` and `kumiki_spec_get` return the text the verb prints; the list tools return one entry per line, without the verb's header. A name none of them has, or docs that are not there, is an `isError` result carrying the verb's message.
 
 ## 9.3 The Form of a CRDT op
 

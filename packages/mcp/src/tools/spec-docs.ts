@@ -1,6 +1,9 @@
 import {
   explain,
   listSkills,
+  missingCatalog,
+  missingSkills,
+  missingSpec,
   readSkill,
   readSpec,
   specDocs,
@@ -13,23 +16,31 @@ import { searchSpec } from "../spec.ts";
 import { text } from "../wire.ts";
 import type { RegisterTool } from "./registrar.ts";
 
+/** Fail the call when the docs a tool reads are not there, saying where it looked. */
+function failIfMissing(missing: string | null): void {
+  if (missing !== null) throw new Error(missing);
+}
+
 // The CLI's `skills`, `explain` and `spec` verbs, answering from the docs the server's CLI ships
-// with, so the answers match its version.
+// with, so the answers match its version. The `get` tools and `kumiki_explain` return the text the
+// verb prints; the list tools return one entry per line, without the verb's header.
 export function registerSpecTools(tool: RegisterTool): void {
   tool(
     "kumiki_skills_list",
     {
       title: "List the Kumiki skills",
       description:
-        "What `kumiki skills list` prints: each skill for writing Kumiki, one per line as `name  description`. Read 'author' with kumiki_skills_get before writing Kumiki.",
+        "The skills `kumiki skills` lists, one per line as `name  description`. Read 'author' with kumiki_skills_get before writing Kumiki.",
       inputSchema: {},
     },
-    async () =>
-      text(
+    async () => {
+      failIfMissing(missingSkills());
+      return text(
         listSkills()
           .map((s) => `${s.name}  ${s.description}`)
           .join("\n"),
-      ),
+      );
+    },
   );
 
   tool(
@@ -41,6 +52,7 @@ export function registerSpecTools(tool: RegisterTool): void {
       inputSchema: { name: z.string() },
     },
     async ({ name }) => {
+      failIfMissing(missingSkills());
       const body = readSkill(name);
       if (body === null) throw new Error(unknownSkill(name));
       return text(body);
@@ -56,6 +68,7 @@ export function registerSpecTools(tool: RegisterTool): void {
       inputSchema: { code: z.string() },
     },
     async ({ code }) => {
+      failIfMissing(missingCatalog());
       const body = explain(code);
       if (body === null) throw new Error(unexplained(code));
       return text(body);
@@ -66,10 +79,13 @@ export function registerSpecTools(tool: RegisterTool): void {
     "kumiki_spec_list",
     {
       title: "List spec documents",
-      description: "What `kumiki spec` lists: the documents of the normative spec, one per line.",
+      description: "The documents `kumiki spec` lists, one name per line.",
       inputSchema: {},
     },
-    async () => text(specDocs().join("\n") || "(the spec was not found)"),
+    async () => {
+      failIfMissing(missingSpec());
+      return text(specDocs().join("\n"));
+    },
   );
 
   tool(
@@ -81,6 +97,7 @@ export function registerSpecTools(tool: RegisterTool): void {
       inputSchema: { doc: z.string() },
     },
     async ({ doc }) => {
+      failIfMissing(missingSpec());
       const body = readSpec(doc);
       if (body === null) throw new Error(unknownSpecDoc(doc));
       return text(body);
@@ -91,10 +108,12 @@ export function registerSpecTools(tool: RegisterTool): void {
     "kumiki_spec_search",
     {
       title: "Search the spec",
-      description: "Keyword search across the normative spec documents. Returns doc:line matches.",
+      description:
+        "The lines of the spec documents that contain the query, in either case, as `doc:line  text`.",
       inputSchema: { query: z.string() },
     },
     async ({ query }) => {
+      failIfMissing(missingSpec());
       const hits = searchSpec(query).map((h) => `${h.doc}:${h.line}  ${h.text}`);
       return text(hits.join("\n") || `(no matches for "${query}")`);
     },
