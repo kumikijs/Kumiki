@@ -88,6 +88,9 @@ export function makeEffectDispatcher(
   type QueueEntry = { id: string; token: string };
   type Queue = { tail: Promise<void>; pending: QueueEntry[] };
   type Run = { name: string; token: string; ctl: AbortController };
+  // What a launch is handed beside its request: the `effect-start` token a policy recorded at the
+  // emit, or, under `once`, what gives the input back should recording it at the launch throw.
+  type Start = { token: string; unspend?: never } | { token?: never; unspend: () => void };
   type RunState = {
     // Keyed by `EffectId`: what `http.cancel` names and `latest` replaces.
     inflight: Map<string, AbortController>;
@@ -129,6 +132,21 @@ export function makeEffectDispatcher(
     }
   };
 
+  // Records a request's `effect-start`: at the emit under a policy that defers the launch, and as
+  // it launches under the others. What that throws goes to `onThrow`, as what throws inside
+  // `launch` does, and not to the reducer that emitted; the request does not run, which
+  // `undefined` says. `unspend` first gives back what the policy spent on the request, so a
+  // reducer the report runs, such as an `app.error` reducer, can emit it again.
+  const claim = (eff: EffectSpec, input: unknown, unspend?: () => void): string | undefined => {
+    try {
+      return onLaunch?.(eff.name, input) ?? "";
+    } catch (e) {
+      unspend?.();
+      onThrow(eff.name, e);
+      return undefined;
+    }
+  };
+
   // What throws past a launch, outside the reducers its result runs, such as a host's episode
   // logger recording the request, goes to `onThrow`: a promise nothing handles would drop it, and
   // under `queue` the next entry would run as its rejection handler and discard it.
@@ -136,9 +154,10 @@ export function makeEffectDispatcher(
     eff: EffectSpec,
     input: unknown,
     id: string,
-    presetToken?: string,
+    start?: Start,
   ): Promise<void> => {
     if (disposed) return;
+    const presetToken = start?.token;
     let token = presetToken;
     try {
       // Empty cap = standard presentation effect (e.g. scroll-to); no permission gate.
@@ -151,7 +170,8 @@ export function makeEffectDispatcher(
         }
         return;
       }
-      token = presetToken ?? onLaunch?.(eff.name, input) ?? "";
+      token = presetToken ?? claim(eff, input, start?.unspend);
+      if (token === undefined) return;
       const ctl = new AbortController();
       const run: Run = { name: eff.name, token, ctl };
       state.inflight.set(id, ctl);
@@ -169,18 +189,6 @@ export function makeEffectDispatcher(
       if (state.runs.delete(run)) onResult(eff.name, outcome, value, input, token);
     } catch (e) {
       onThrow(eff.name, e, token);
-    }
-  };
-
-  // A policy that defers the launch records its `effect-start` at the emit. What that throws goes
-  // to `onThrow`, as what throws inside `launch` does, and not to the reducer that emitted; the
-  // request does not run, which `undefined` says.
-  const claim = (eff: EffectSpec, input: unknown): string | undefined => {
-    try {
-      return onLaunch?.(eff.name, input) ?? "";
-    } catch (e) {
-      onThrow(eff.name, e);
-      return undefined;
     }
   };
 
@@ -253,7 +261,9 @@ export function makeEffectDispatcher(
         }
         seen.set(k, id);
         state.onceSeen.set(eff.name, seen);
-        void launch(eff, input, id);
+        // Only a throw as `effect-start` is recorded gives the input back: that is the host's
+        // logger failing, not an outcome of the request.
+        void launch(eff, input, id, { unspend: () => seen.delete(k) });
         return;
       }
       if (policy.kind === "debounce") {
@@ -271,7 +281,7 @@ export function makeEffectDispatcher(
         }
         const h = setTimeout(() => {
           state.timers.delete(eff.name);
-          void launch(eff, input, id, token);
+          void launch(eff, input, id, { token });
         }, policy.ms);
         state.timers.set(eff.name, { kind: "debounce", h, id, token });
         return;
@@ -286,7 +296,7 @@ export function makeEffectDispatcher(
           const idx = q.pending.indexOf(entry);
           if (idx === -1) return;
           q.pending.splice(idx, 1);
-          await launch(eff, input, id, token);
+          await launch(eff, input, id, { token });
         };
         q.tail = q.tail.then(runNext, runNext);
         state.queues.set(eff.name, q);
