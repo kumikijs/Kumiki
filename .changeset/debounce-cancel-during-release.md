@@ -2,7 +2,7 @@
 "@kumikijs/runtime": patch
 ---
 
-Under `policy=debounce`, an `http.cancel` that an `app.error` reducer emits while an emit is releasing the request it replaced now clears that emit, instead of finding nothing and leaving it to launch
+Under `policy=debounce`, when a host's episode logger throws as a newer emit replaces a pending request, an `http.cancel` that the `app.error` reducer emits for either emit's id now stops the newer request, instead of finding nothing and letting it launch
 
 When a debounced emit replaced a pending timer, it released the replaced
 request before it set its own timer, and a host's episode logger that threw as

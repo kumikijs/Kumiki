@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { click, mountFeature, settled, shown } from "./helpers/dom.ts";
 import { SINK_DOWN, throwingLogger } from "./helpers/episodes.ts";
+import { reports } from "./helpers/reports.ts";
 
 const EXAMPLE = "316-debounce-release-throw-cancel";
 
@@ -25,7 +26,7 @@ describe("a debounce emit whose release of the request it replaced threw", () =>
     await settled(PAST_THE_WAIT);
     expect(shown(root, "log")).toBe("log=");
     expect(shown(root, "crash")).toBe("app.error x1");
-    expect(errors.filter((line) => line.startsWith("[kumiki]"))).toEqual([
+    expect(reports(errors)).toEqual([
       expect.stringContaining(`[kumiki] error in effect "record": ${SINK_DOWN}`),
     ]);
   });

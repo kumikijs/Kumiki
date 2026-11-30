@@ -172,6 +172,8 @@ const onClick = (name: string, emits: EmitSpec[]): ReducerSpec => ({
 
 /** An emit of `releaseApp`'s `load`, with `id` as its input and id. */
 const loadEmit = (id: string): EmitSpec => ({ effect: "load", args: [id], id });
+/** An emit of `releaseApp`'s `save`, with `id` as its input and id. */
+const saveEmit = (id: string): EmitSpec => ({ effect: "save", args: [id], id });
 /** An `http.cancel` of what `id` names. */
 const stopEmit = (id: string): EmitSpec => ({ effect: "stop", args: [id] });
 /** An emit of `releaseApp`'s `quit`. */
@@ -182,6 +184,7 @@ const QUIT: EmitSpec = { effect: "quit", args: [] };
  * `cancelFirst`, `cancelSecond` and `cancelThird` cancel `r1`, `r2` and `r3`. What `.ok` and
  * `app.error` hand over is noted as in `sendApp`, and the `app.error` reducer emits `onError`.
  * `quit`, under the default policy, calls `quit.run` as its invoke starts, before it awaits.
+ * `save` is a second effect under `debounce`, which only `onError` emits.
  */
 function releaseApp(
   policy: EffectSpec["policy"],
@@ -196,6 +199,12 @@ function releaseApp(
         name: "load",
         cap: "storage.read",
         ...(policy ? { policy } : {}),
+        invoke: async (input): Promise<EffectResult> => ({ kind: "ok", value: input }),
+      },
+      save: {
+        name: "save",
+        cap: "storage.read",
+        policy: { kind: "debounce", ms: 10 },
         invoke: async (input): Promise<EffectResult> => ({ kind: "ok", value: input }),
       },
       stop: {
@@ -737,8 +746,8 @@ describe("under debounce, an emit of the effect that a throw's report makes", ()
   const REPLACE: Step[] = ["sendFirst", "sendSecond"];
 
   // Each case: the logger, what the `app.error` reducer emits as the throw is reported, inside the
-  // dispatch that threw, the steps dispatched in one turn, the inputs whose invoke runs, and how
-  // many requests record an `effect-start`.
+  // dispatch that threw, the steps dispatched in one turn, the inputs whose invoke runs (`load`'s,
+  // then `save`'s), and how many requests record an `effect-start`.
   type Case = [string, () => EpisodeLogger, readonly EmitSpec[], Step[], string[], number];
   const AFTER_START: Case[] = [
     [
@@ -891,6 +900,30 @@ describe("under debounce, an emit of the effect that a throw's report makes", ()
       ["r3"],
       2,
     ],
+    [
+      `after a throw from ${hook} releasing a timer, leaves an emit of the effect the report made after cancelling the emit before it a request of its own, which the replacing emit's id does not reach`,
+      releaseThrows(hook),
+      [loadEmit("r3"), stopEmit("r2"), loadEmit("r4")],
+      [...REPLACE, "cancelSecond"],
+      ["r4"],
+      3,
+    ],
+    [
+      `after a throw from ${hook} releasing a timer, leaves an emit of the effect the report made after cancelling the emit before it a request of its own, which the replaced emit's id does not reach`,
+      releaseThrows(hook),
+      [loadEmit("r3"), stopEmit("r2"), loadEmit("r4")],
+      [...REPLACE, "cancelFirst"],
+      ["r4"],
+      3,
+    ],
+    [
+      `after a throw from ${hook} releasing a timer, keeps an emit of another debounced effect the report made apart from the replacing emit's id`,
+      releaseThrows(hook),
+      [saveEmit("s1"), stopEmit("r2")],
+      REPLACE,
+      ["s1"],
+      2,
+    ],
   ];
   const DEBOUNCE_CASES = [
     ...AFTER_START,
@@ -902,7 +935,9 @@ describe("under debounce, an emit of the effect that a throw's report makes", ()
 
   it.each(DEBOUNCE_CASES)("%s", async (_, makeLogger, onError, steps, ran, started) => {
     const { app, seen, quit } = releaseApp({ kind: "debounce", ms: 10 }, { onError });
-    const invoke = vi.spyOn(app.effects.load as EffectSpec, "invoke");
+    const invokes = ["load", "save"].map((name) =>
+      vi.spyOn(app.effects[name] as EffectSpec, "invoke"),
+    );
     const { logger, closes } = closingLogger(makeLogger());
     const handle = mounted(app, logger);
     quit.run = () => handle.dispose();
@@ -913,25 +948,49 @@ describe("under debounce, an emit of the effect that a throw's report makes", ()
     await settled();
     handle.dispose();
     expect(seen.appErrors).toHaveLength(1);
-    expect(invoke.mock.calls.map(([input]) => input)).toEqual(ran);
+    expect(invokes.flatMap((invoke) => invoke.mock.calls.map(([input]) => input))).toEqual(ran);
     expect(closes.size).toBe(started);
     expect([...closes.values()]).toEqual([...closes.keys()].map(() => 1));
   });
 
-  it.each([
-    "r1",
-    "r2",
-  ])("records the report's cancel of %s, which kept the replacing emit from being scheduled, on the episode that emitted it", async (named) => {
-    const { app } = releaseApp({ kind: "debounce", ms: 10 }, { onError: [stopEmit(named)] });
-    const logger = releaseThrows("onCommit")();
+  // Each case: what the report emits, and the id whose cancel it records, if any.
+  const CANCEL_STEPS: [string, readonly EmitSpec[], string | undefined][] = [
+    ["its cancel of the replaced emit's id", [stopEmit("r1")], "r1"],
+    ["its cancel of the replacing emit's id", [stopEmit("r2")], "r2"],
+    ["no cancel of an id that names nothing", [stopEmit("r3")], undefined],
+    [
+      "only its cancel of the emit it made, which replaced the replacing emit before it cancelled that emit's id",
+      [loadEmit("r3"), stopEmit("r3"), stopEmit("r2")],
+      "r3",
+    ],
+  ];
+  it.each(
+    (["onCommit", "onEpisode"] as const).flatMap((hook) =>
+      CANCEL_STEPS.map(([what, onError, named]) => [hook, what, onError, named] as const),
+    ),
+  )("after a throw from %s releasing a timer, records %s, on the episode that emitted it", async (hook, _, onError, named) => {
+    const { app } = releaseApp({ kind: "debounce", ms: 10 }, { onError });
+    const logger = releaseThrows(hook)();
     mounted(app, logger);
-    for (const step of ["sendFirst", "sendSecond"]) (app as MountedApp)._dispatch(step, {});
+    for (const step of REPLACE) (app as MountedApp)._dispatch(step, {});
     await settled();
-    const cancelledOn = logger
+    const reducers = (ep: Episode): string[] =>
+      ep.steps.flatMap((s) => (s.kind === "reducer" ? [s.name] : []));
+    // A cancel's own step names the id it was given; the step for the request it released names
+    // the effect.
+    const cancels = logger
       .list()
-      .filter((ep) => ep.steps.some((s) => s.kind === "effect-cancel" && s.targetId === named));
-    expect(cancelledOn.map((ep) => ep.steps.map((s) => s.kind === "reducer" && s.name))).toEqual([
-      expect.arrayContaining(["sendSecond", "onError"]),
-    ]);
+      .flatMap((ep) =>
+        ep.steps.flatMap((s) =>
+          s.kind === "effect-cancel" && !Object.hasOwn(app.effects, s.targetId)
+            ? [{ named: s.targetId, reducers: reducers(ep) }]
+            : [],
+        ),
+      );
+    expect(cancels).toEqual(
+      named === undefined
+        ? []
+        : [{ named, reducers: expect.arrayContaining(["sendSecond", "onError"]) }],
+    );
   });
 });

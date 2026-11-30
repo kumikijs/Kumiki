@@ -105,12 +105,9 @@ export function makeEffectDispatcher(
     timers: Map<string, TimerEntry>;
     onceSeen: Map<string, Map<string, string>>;
     queues: Map<string, Queue>;
-    // How many emits a debounced effect has had, so an emit can tell that a reducer the report of
-    // a throw ran emitted the effect again, whether or not that emit left a timer.
-    debounced: Map<string, number>;
-    // A `debounce` emit releasing the request it replaced, before it sets its own timer, to its
-    // effect's name. A reducer the release's report runs can cancel it or emit the effect again
-    // before that timer exists.
+    // The id of a `debounce` emit releasing the request it replaced, before it sets its own timer,
+    // to its effect's name. A reducer the release's report runs can cancel it or emit the effect
+    // again before that timer exists.
     releasing: Map<string, string>;
   };
   const state: RunState = {
@@ -120,7 +117,6 @@ export function makeEffectDispatcher(
     timers: new Map(),
     onceSeen: new Map(),
     queues: new Map(),
-    debounced: new Map(),
     releasing: new Map(),
   };
   // Set by `dispose`, so an emit that reaches the dispatcher afterwards (a reducer's later emits,
@@ -206,7 +202,7 @@ export function makeEffectDispatcher(
   // Releasing a request a policy deferred can commit the episode that claimed it, which hands it to
   // the logger's hooks. What they throw goes to `onThrow`, not to the reducer whose emit released
   // it, so the dispatch carries on: a `debounce` still schedules the emit that replaced the request,
-  // unless a reducer the report runs emits the same effect, whose emit replaces it, cancels it, or
+  // unless a reducer the report runs emits the same effect (whose emit replaces it), cancels it, or
   // disposes the app.
   const release = (token: string, name: string): void => {
     try {
@@ -285,12 +281,12 @@ export function makeEffectDispatcher(
       if (policy.kind === "debounce") {
         // Each step leaves the timers as a later emit should find them before it can report a
         // throw, since a reducer the report runs, such as an `app.error` reducer, can emit again.
-        const emitted = (state.debounced.get(eff.name) ?? 0) + 1;
-        state.debounced.set(eff.name, emitted);
         // This emit replaces one still releasing the request it replaced, so a cancel through that
-        // emit's id reaches this one.
+        // emit's id reaches this one, and that emit sets no timer.
         for (const [held, name] of state.releasing) {
-          if (name === eff.name) absorb(held, id);
+          if (name !== eff.name) continue;
+          absorb(held, id);
+          state.releasing.delete(held);
         }
         const prev = state.timers.get(eff.name);
         if (prev?.kind === "debounce") {
@@ -299,17 +295,11 @@ export function makeEffectDispatcher(
           absorb(prev.id, id);
           state.releasing.set(id, eff.name);
           if (prev.token) release(prev.token, eff.name);
-          // A cancel the release's report made took this emit out and settled what it names.
-          const cancelled = !state.releasing.delete(id);
-          if (disposed || cancelled) return;
-          // An emit the release's report made came after this one, so it replaces this one, even
-          // when it left no timer: its own `effect-start` threw, or the report cancelled it.
-          if (state.debounced.get(eff.name) !== emitted) {
-            const next = state.timers.get(eff.name);
-            if (next) absorb(id, next.id);
-            else settle(id);
-            return;
-          }
+          // A reducer the release's report ran took this emit out: a cancel, which settled what it
+          // names, or an emit of the same effect, which replaced it even when that emit left no
+          // timer, because its own `effect-start` threw or the report cancelled it.
+          const takenOut = !state.releasing.delete(id);
+          if (disposed || takenOut) return;
         }
         const token = claim(eff, input, () => settle(id));
         if (token === undefined) return;
