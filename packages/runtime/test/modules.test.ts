@@ -197,8 +197,8 @@ describe("builtin effect modules", () => {
     // What codegen passes for `Decoder.Json(T)` when `T` carries a predicate.
     const check = (v: unknown) =>
       (v as { id?: unknown }).id === "ok"
-        ? undefined
-        : { kind: "len-lt", args: [3], path: ["id"] as const };
+        ? { kind: "ok", value: v }
+        : { kind: "err", value: { kind: "len-lt", args: [3], path: ["id"] as const } };
     await storageWrite({ key: "dec", value: { id: "nope" } });
     await sessionWrite({ key: "dec", value: { id: "ok" } });
     expect(await storageRead({ key: "dec", decode: check })).toEqual({
@@ -209,6 +209,23 @@ describe("builtin effect modules", () => {
       kind: "ok",
       value: { _tag: "Some", _0: { id: "ok" } },
     });
+  });
+
+  it.each([
+    ["storage", storageWrite, storageRead],
+    ["session", sessionWrite, sessionRead],
+  ])("a %s read hands its Decoder.Json check the stored value, and delivers what it read", async (_, write, read) => {
+    await write({ key: "dec-read", value: { id: "ok", note: "x" } });
+    const id = { id: "ok" };
+    const given: unknown[] = [];
+    const keepId = (v: unknown) => {
+      given.push(v);
+      return { kind: "ok", value: id };
+    };
+    const got = await read({ key: "dec-read", decode: keepId });
+    expect(given).toStrictEqual([{ id: "ok", note: "x" }]);
+    expect(got).toStrictEqual({ kind: "ok", value: { _tag: "Some", _0: id } });
+    expect((got.value as { _0: unknown })._0).toBe(id);
   });
 
   it("builtinEffects (index) aliases the granular effect exports", () => {

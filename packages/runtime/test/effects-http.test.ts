@@ -577,7 +577,7 @@ describe("the HttpError's body", () => {
       { status },
     );
 
-  const refuseAll = () => ({ kind: "nonempty", args: [], path: [] });
+  const refuseAll = () => ({ kind: "err", value: { kind: "nonempty", args: [], path: [] } });
   const unsendable = {
     _tag: "Multipart",
     _0: { doc: { _tag: "FileV", _0: { name: "a.txt", size: 1, type: "text/plain", _file: {} } } },
@@ -612,6 +612,32 @@ describe("the HttpError's body", () => {
   ])("gives %s its status and body", async (_, respond, status, body, input) => {
     stubFetch(respond);
     expect(await failure(httpFetch("POST", { url: "/r", ...input }))).toEqual({ status, body });
+  });
+
+  it("hands a 2xx's check the value it parsed, and delivers what the check read", async () => {
+    stubFetch(() => new Response('{"name":"a","note":"x"}', { status: 200 }));
+    const named = { name: "a" };
+    const given: unknown[] = [];
+    const keepName = (v: unknown) => {
+      given.push(v);
+      return { kind: "ok", value: named };
+    };
+    const got = await httpFetch("GET", { url: "/r", decode: keepName });
+    expect(given).toStrictEqual([{ name: "a", note: "x" }]);
+    expect(got).toStrictEqual({ kind: "ok", value: named });
+    expect(got.value).toBe(named);
+  });
+
+  it("refuses a 2xx whose check answers neither ok nor err as a decode failure", async () => {
+    stubFetch(() => new Response('{"name":"a"}', { status: 200 }));
+    expect(await httpFetch("GET", { url: "/r", decode: () => undefined })).toMatchObject({
+      kind: "err",
+      value: {
+        status: 200,
+        message: "decode failed: decode answered undefined, not {kind, value}",
+        body: some('{"name":"a"}'),
+      },
+    });
   });
 
   // A recursive type's check overflows the stack on a value nested deep enough.
