@@ -381,7 +381,8 @@ describe("runtime: an in-page move whose render's tile.mount reducer throws past
    * One page, `/a`, that shows the `Top` tile with no hash and the `Section` tile (`id="sec"`) at
    * `#sec`, so a move between the two mounts the one it shows. Each tile's `tile.mount` reducer
    * records that it ran, and once `arm` names it, emits an effect whose key throws, so it throws
-   * past its body. A click on `go` jumps to `#sec` through the `navigate` effect.
+   * past its body. A click on `go` jumps to `#sec` through the `navigate` effect, and one on `back`
+   * goes back through `navigate-back`.
    */
   function sectionApp() {
     const ran: string[] = [];
@@ -398,7 +399,7 @@ describe("runtime: an in-page move whose render's tile.mount reducer throws past
       return { kind: "box", children: [{ kind: "text", text: tile }], props: { _tile: tile, id } };
     };
     const app: AppShape = bareApp({
-      caps: ["nav.push", "nav.replace"],
+      caps: ["nav.push", "nav.replace", "nav.back"],
       effects: { save: keylessEffect("save", (tile) => NO_KEY[tile as Section]) },
       reducers: [
         onMount("Top"),
@@ -407,6 +408,11 @@ describe("runtime: an in-page move whose render's tile.mount reducer throws past
           name: "go",
           event: { kind: "ui", ev: "click" },
           apply: (s) => ({ slots: s, emits: [{ effect: "navigate", args: [{ path: "#sec" }] }] }),
+        },
+        {
+          name: "back",
+          event: { kind: "ui", ev: "click" },
+          apply: (s) => ({ slots: s, emits: [{ effect: "navigate-back", args: [] }] }),
         },
       ],
       routes: [{ pattern: "/a", tile: shown }],
@@ -426,7 +432,8 @@ describe("runtime: an in-page move whose render's tile.mount reducer throws past
   /** A Back or Forward to `url`, as the history router hears it. */
   const popTo = (url: string) => (): unknown => {
     window.history.pushState(null, "", url);
-    // A listener's throw comes back out of happy-dom's `dispatchEvent`, as a browser reports it.
+    // Vitest turns off happy-dom's error capture, so a listener's throw comes back out of
+    // `dispatchEvent`; a browser reports it to `window`'s `error` event instead.
     return window.dispatchEvent(new PopStateEvent("popstate"));
   };
 
@@ -495,5 +502,21 @@ describe("runtime: an in-page move whose render's tile.mount reducer throws past
     await tick(0);
     expect(errors).toEqual([expect.stringContaining('effect "navigate" returned an error')]);
     expect(errors[0]).toContain("no key for Section");
+  });
+
+  it("returns through navigate-back under the memory router, and that effect's err is what the render threw", async () => {
+    const errors = captureConsole("error");
+    const { app, ran, arm } = sectionApp();
+    const m = mounted(app, { router: "memory", initialPath: "/a" });
+    m._navigate("/a#sec");
+    arm("Top");
+    scrolled.mockClear();
+    expect(thrownBy(() => m._dispatch("back", {}))).toBeUndefined();
+    expect(ran).toEqual(["Top", "Section", "Top"]);
+    expect(root.textContent).toBe("Top");
+    expect(scrolled).toHaveBeenCalledWith(0, 120);
+    await tick(0);
+    expect(errors).toEqual([expect.stringContaining('effect "navigate-back" returned an error')]);
+    expect(errors[0]).toContain("no key for Top");
   });
 });
