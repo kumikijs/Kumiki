@@ -64,6 +64,17 @@ kumiki patch revert <op-id>                 # 特定 op を取り消し
 
 `rename` は定義自身の名前と、それへの参照をすべて書き換える。文字列リテラルで定義を指す prop は 2 つあり、その名前も参照である：tile の `motion: "Spin"`（[§4.9.1](./style.md#_4-9-1-the-motion-definition)）と link の `prefetch: "loadTodo"`（[§3.8](./routing.md#_3-8-prefetch)）。そこでは引用符の間の文字列が書き換わり、引用符はそのまま残るので、`kumiki rename motion.Spin Whirl` は `{motion: "Spin"}` を `{motion: "Whirl"}` にする。たまたま同じ綴りの、コメント中の語や他の文字列リテラルには触れない。
 
+名前が読むものを変えてしまう `rename` は拒否され、何も書き込まれない。書き換える参照の位置で新しい名前がすでに別のものを読む場合（tile の位置ではプログラムが定義する tile か builtin tile の呼び出し、どこでもスコープ内の束縛）と、すでに新しい名前で書かれた名前が、名前を変える定義を読むようになる場合である。次のファイルで、
+
+```kumiki
+slot total : Int = 2
+slot c : Bool = true
+tile leaf = text("t")
+tile App = column(when(c, total))
+```
+
+`kumiki rename slot.total leaf` は `Cannot rename slot.total to leaf: tile.App reads it at 4:27, where leaf would read tile.leaf instead` を出して `1` で終了し、`kumiki rename tile.leaf total` は `Cannot rename tile.leaf to total: tile.App names total at 4:27, where it reads slot.total and would read tile.total instead` を出して `1` で終了する。位置は、名前を変える前の今のファイルでの、その名前の行と列である。
+
 `replace`・`edit`・`remove`・`rename` は、`kumiki view` が出力するとおりの定義のテキスト（§9.2.1）、すなわち最初のトークンから最後のトークンまでに対して働く。`replace` と `edit` はそのテキストを書き換えるので、同じ行にある別の定義も、最後のトークンの後のコメントもそのまま残る。`edit` は `find` のテキストをそのテキストの中だけで探し、`body:<n>` のキーが指す行もその中で数える。新しいテキストが他の定義を 1 つでも変えてしまう `replace` や `edit` は拒否され、何も書き込まれない：`slot c : Int = 2   fn helper(x: Int) -> Int = x + 1` という行で、本体 `Int = 3 # was 2` は `fn helper` をそのコメントの中に入れてしまうので、`kumiki replace slot.c 'Int = 3 # was 2'` は `replace rejected: writing slot.c would change fn.helper too` を出して `1` で終了する。新しいテキストが持ち込む定義は変更ではなく追加なので、本体が続けて新しい定義を書くことは引き続きできる（§9.8.3）。`remove` は、定義が占める行を他の定義が共有していなければ、その行をコメントも含めて取り除く。共有していれば、定義のテキストと、行を共有する定義との間の空白を取り除く。両側の定義と共有しているときは、前の定義との間の空白である：`fn helper(x: Int) -> Int = x + 1   slot c : Int = 2` という行で、`remove slot.c` は `fn helper(x: Int) -> Int = x + 1` を、`remove fn.helper` は `slot c : Int = 2` を残し、`slot a : Int = 0   slot b : Int = 1   slot c : Int = 2` という行で、`remove slot.b` は `slot a : Int = 0   slot c : Int = 2` を残す。`rename` は定義自身の名前を、キーワードの次のトークンとして、それがどの行にあっても見つける。
 
 書き込み系 op はファイルの再パース・再型検査で検証され、`severity: "error"` の診断が 1 つでも出ればロールバックする。ただし例外が 1 つある。プログラムは定義を 1 つずつ積み上げて構築されるため `app` が入るまでは app 不在の状態が続く。したがって **`E0003 missing-app` は書き込み op をロールバックさせない**。完成したアプリケーションかどうかは `kumiki check` が報告するものであり、編集途中のグラフが既に満たしているべき条件ではない。
@@ -288,6 +299,7 @@ hash にはどの定義の名前も含まれない。定義自身の名前は除
 - 同名でも依存先が変われば別 hash
 - リネームは `(rename, name-old, name-new)` op のみ。hash は不変
 - tile の位置に書いた名前（`column(leaf)`）は、slot や `fn` が同じ名前を持っていてもその名前の tile を指し、値の位置（`text(leaf)`）では値を指す（[言語 §1.7.1](./language.md#_1-7-1-構文)）ので、`refs`・`rename`・`remove --cascade` はチェッカとビルドがそこで解決する定義に従う
+- tile の位置（`when` / `if` / `for` / `match` の腕、コンテナの子、tile の本体、tile-test の `expect`）では、プログラムが定義する tile が持たない名前はその名前の slot か `fn` を指し、チェッカはそこでそれを tile でない値として報告する（[E0128](./errors.md#e0128-value-as-child)）。単独で書いた builtin tile の名前も、slot か `fn` がその名前を持てばそれを指す（`slot divider` の横の `when(c, divider)`）。呼び出しや prop ブロックを付けると（`divider()`）builtin で、何も指さない。その名前のスコープ内の束縛はローカルで、これも何も指さない。よって `refs` はその読みを挙げ、`rename` はそれを書き換える：rename は引き続き拒否されるが、古い名前への E0105 ではなく、新しい名前でのプログラム自身の E0128 による。プログラムが定義する tile が持つ新しい名前は、その読みがその tile を読むようになるのでそれより前に拒否され、読みが呼び出しのときは builtin tile の名前も同じである（`twice()` が `divider()` になる）（§9.2.2）
 
 ### 9.5.3 表示時の名前 {#_9-5-3-names-at-display-time}
 
