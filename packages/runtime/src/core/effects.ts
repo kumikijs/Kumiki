@@ -1,3 +1,4 @@
+import { collectThrows, rethrowCollected } from "./collect-throws.ts";
 import { newId, readEnv } from "./env.ts";
 import type { EmitRefusal } from "./panic.ts";
 import {
@@ -316,8 +317,8 @@ export function makeEffectDispatcher(
     },
     // Ends everything first and records after: recording a cancel can commit an episode, which
     // runs the logger's `onCommit` and `onEpisode`, and nothing that does may leave an effect
-    // running. A commit that throws does not keep the others from committing: the first throw is
-    // rethrown after.
+    // running. A commit that throws does not keep the others from committing, and what each threw
+    // is thrown after, so none of them is lost.
     dispose(): void {
       disposed = true;
       const cancelled: [token: string, name: string][] = [];
@@ -337,16 +338,11 @@ export function makeEffectDispatcher(
       for (const m of [state.timers, state.queues, state.runs, state.inflight, state.absorbedBy]) {
         m.clear();
       }
-      let thrown: { error: unknown } | undefined;
+      const failed: unknown[] = [];
       for (const [token, name] of cancelled) {
-        if (!token) continue;
-        try {
-          onPolicyCancel?.(token, name);
-        } catch (error) {
-          thrown ??= { error };
-        }
+        if (token) collectThrows(failed, () => onPolicyCancel?.(token, name));
       }
-      if (thrown) throw thrown.error;
+      rethrowCollected("throws recording the effects disposing cancelled", failed);
     },
   };
 }

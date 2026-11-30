@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { captureConsole } from "./helpers/console.ts";
 import { freshRoot } from "./helpers/dom.ts";
 import { recordingLogger } from "./helpers/episode-apps.ts";
+import { thrownBy } from "./helpers/thrown.ts";
 import { tick } from "./helpers/time.ts";
 
 const ABORTED_HTTP = { status: 0, message: "aborted", body: "" };
@@ -272,6 +273,31 @@ describe("disposing the app with more than one effect to end", () => {
     a.dispatch("go");
     expect(a.pending).toHaveLength(3);
     handle.dispose();
+  });
+
+  it("throws what every commit threw once each effect is cancelled, in the order they threw", () => {
+    const hostFailed = [new Error("host failed on one"), new Error("host failed on two")];
+    let commits = 0;
+    const a = launchedApp({
+      onHandOver: () => {
+        const e = hostFailed[commits++];
+        if (e) throw e;
+      },
+    });
+    a.dispatch("go");
+    a.dispatch("go");
+
+    const thrown = thrownBy(a.dispose);
+
+    expect(thrown).toBeInstanceOf(AggregateError);
+    expect((thrown as AggregateError).errors).toEqual(hostFailed);
+    expect((thrown as AggregateError).message).toBe(
+      "2 throws disposing the app: host failed on one; host failed on two",
+    );
+    expect(a.handedOver.map(kinds)).toEqual([
+      ["reducer", "effect-start", "effect-cancel"],
+      ["reducer", "effect-start", "effect-cancel"],
+    ]);
   });
 
   it("still hands over an episode held behind the one whose hand-over throws", () => {

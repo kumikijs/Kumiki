@@ -344,9 +344,10 @@ describe("runtime: a mount that throws once the app has started", () => {
    * the router. Its one reducer on `event`, a step of the mount, adds one to the slot `count` and
    * records the value it read in `counts`; until `recover` it then throws past its body, emitting
    * that request again and then an effect whose key throws {@link NO_KEY}. Each reducer records
-   * its event in `ran`, and each request the signal it was handed in `requests`.
+   * its event in `ran`, and each request the signal it was handed in `requests`. With
+   * `loadingOn`, a reducer on that event emits the request too, on an episode of its own.
    */
-  function startedApp(event: string) {
+  function startedApp(event: string, loadingOn?: string) {
     const ran: string[] = [];
     const counts: number[] = [];
     const requests: (AbortSignal | undefined)[] = [];
@@ -386,6 +387,14 @@ describe("runtime: a mount that throws once the app has started", () => {
           ];
           return { slots: { ...s, count: count + 1 }, emits: failing ? emits : [] };
         }),
+        ...(loadingOn
+          ? [
+              lifecycleReducer(loadingOn, (s) => ({
+                slots: s,
+                emits: [{ effect: "load", args: [] }],
+              })),
+            ]
+          : []),
         on('route.enter("/b")'),
         on("app.online"),
         on("app.visible"),
@@ -496,17 +505,18 @@ describe("runtime: a mount that throws once the app has started", () => {
     expect(mountAgain(app, recover).root.textContent).toBe("A");
   });
 
-  it("still stops the app when stopping it throws, reporting that and throwing what the mount threw", () => {
+  it("still stops the app when stopping it throws, reporting each throw and throwing what the mount threw", () => {
     const errors = captureConsole("error");
-    const { app, requests } = startedApp('tile.mount("A")');
+    // Two requests on episodes, `app.start`'s and `tile.mount`'s, each with a cancel to record.
+    const { app, requests } = startedApp('tile.mount("A")', "app.start");
     const logger = throwingLogger("cancelPendingEffect", () => true);
     const left = watchGlobals();
     expect(thrownBy(() => mount(app, root, { episodeLogger: logger }))).toBe(NO_KEY);
-    expect(errors.map((line) => line.split("\n")[0])).toEqual([
-      `[kumiki] error in disposing the app its mount threw on: ${SINK_DOWN}`,
-    ]);
+    expect(errors.map((line) => line.split("\n")[0])).toEqual(
+      Array(2).fill(`[kumiki] error in disposing the app its mount threw on: ${SINK_DOWN}`),
+    );
     expect(left()).toEqual({ intervals: 0, listeners: [] });
-    expect(requests.map((signal) => signal?.aborted)).toEqual([true, true]);
+    expect(requests.map((signal) => signal?.aborted)).toEqual([true, true, true]);
     expect(root.childNodes.length).toBe(0);
     expect(root.hasAttribute("data-kumiki-root")).toBe(false);
   });

@@ -1,6 +1,7 @@
 import type { EnvRead, EpisodeLogger } from "../episode.ts";
 import { applyAppMeta } from "./app-meta.ts";
 import { forgetMovedRefusals, forgetRefusedBindsWithin, submitHeldBy } from "./binding.ts";
+import { collectThrows, rethrowCollected } from "./collect-throws.ts";
 import {
   installLogEffect,
   makeCapabilityRegistry,
@@ -100,37 +101,6 @@ function rejectViewOptions(options: MountOptions): void {
       `kumiki: this AppShape is already mounted, so ${ignored.join(", ")} was ignored — the mount that started the app owns it. Mount a \`createApp()\` instance to give this host its own.`,
     );
   }
-}
-
-/**
- * What is thrown when several steps that each run whatever the ones before them threw did throw:
- * the steps after a reducer's batch, or the lifecycle reducers one event or one render fires.
- * `what` says what the count counts, such as `throws after reducer "go"`, and the message names
- * each throw, because what reads a throw reads its message. {@link collectThrows} takes the throws
- * one holds one by one, so one never holds another; an `AggregateError` the app's own code threw
- * is a throw like any other.
- */
-class StepsThrew extends AggregateError {
-  constructor(what: string, errors: unknown[]) {
-    const each = errors.map((e) => panicInfo(e).message).join("; ");
-    super(errors, `${errors.length} ${what}: ${each}`);
-  }
-}
-
-/** Run `run`, adding to `failed` each throw a {@link StepsThrew} it threw holds, or what it threw. */
-function collectThrows(failed: unknown[], run: () => void): void {
-  try {
-    run();
-  } catch (e) {
-    if (e instanceof StepsThrew) failed.push(...e.errors);
-    else failed.push(e);
-  }
-}
-
-/** Throw what `failed` holds: its one throw, or a {@link StepsThrew} of `what` holding each. */
-function rethrowCollected(what: string, failed: unknown[]): void {
-  if (failed.length === 0) return;
-  throw failed.length === 1 ? failed[0] : new StepsThrew(what, failed);
 }
 
 export function mountCore(
@@ -753,7 +723,7 @@ export function mountCore(
       for (const unsub of lifecycleUnsubs) step(unsub);
       step(() => dispatcher.dispose());
     }
-    rethrowCollected("steps of disposing the app threw", failed);
+    rethrowCollected("throws disposing the app", failed);
   }
   return {
     dispose: () => disposeView(ownView),
