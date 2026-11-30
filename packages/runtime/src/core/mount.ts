@@ -156,7 +156,6 @@ export function mountCore(
     app.live = {};
     for (const [k, v] of Object.entries(app.slots)) app.live[k] = v.value;
   }
-  registerAppRoot(target, app);
   if (options.ssrSnapshot) {
     for (const [k, v] of Object.entries(options.ssrSnapshot)) {
       if (k in app.slots) app.live[k] = v;
@@ -695,6 +694,7 @@ export function mountCore(
 
   let lifecycleUnsubs: Array<() => void> = [];
   try {
+    registerAppRoot(target, app);
     navigation.start();
     let lastPanics: RenderPanicSink | undefined;
     if (bootstrap) {
@@ -720,13 +720,12 @@ export function mountCore(
     }
     render(lastPanics);
   } catch (e) {
-    // The caller gets no handle to dispose the app with, so nothing it started may keep running:
-    // it is disposed here, as its last view is. What the mount threw is what the caller gets; a
-    // throw from that teardown, such as a logger hook as a request is cancelled, is reported.
-    try {
-      disposeView(ownView);
-    } catch (stopping) {
-      reportPanic("mount", stopping);
+    // No handle reaches the caller, so the app must not outlive this throw. A throw stopping it is
+    // only reported, so what reaches the caller is still the mount's own.
+    const stopping: unknown[] = [];
+    collectThrows(stopping, () => disposeView(ownView));
+    for (const thrown of stopping) {
+      collectThrows([], () => reportPanic("disposing the app its mount threw on", thrown));
     }
     throw e;
   }
@@ -735,20 +734,26 @@ export function mountCore(
     const at = views.indexOf(view);
     if (at === -1) return;
     views.splice(at, 1);
-    view.target.replaceChildren();
-    unregisterAppRoot(view.target, app);
-    if (views.length > 0) return;
-    disposed = true;
-    // Before any host hook below can throw, so the shape can be mounted again whatever happens.
-    mountedShapes.delete(app);
-    for (const h of anonTimers) clearInterval(h);
-    for (const h of namedTimers.values()) clearInterval(h);
-    namedTimers.clear();
-    // A dialog left open would outlive the app, and answering it would still dispatch.
-    for (const close of openDialogs) close();
-    navigation.dispose();
-    for (const unsub of lifecycleUnsubs) unsub();
-    dispatcher.dispose();
+    // Each step runs whatever an earlier one threw, so one throw leaves nothing else running.
+    const failed: unknown[] = [];
+    const step = (run: () => void): void => collectThrows(failed, run);
+    step(() => view.target.replaceChildren());
+    step(() => unregisterAppRoot(view.target, app));
+    if (views.length === 0) {
+      disposed = true;
+      mountedShapes.delete(app);
+      step(() => {
+        for (const h of anonTimers) clearInterval(h);
+        for (const h of namedTimers.values()) clearInterval(h);
+        namedTimers.clear();
+      });
+      // A dialog left open would outlive the app, and answering it would still dispatch.
+      for (const close of openDialogs) step(close);
+      step(() => navigation.dispose());
+      for (const unsub of lifecycleUnsubs) step(unsub);
+      step(() => dispatcher.dispose());
+    }
+    rethrowCollected("steps of disposing the app threw", failed);
   }
   return {
     dispose: () => disposeView(ownView),

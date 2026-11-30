@@ -8,9 +8,9 @@
 # A step of a mount throws past a reducer's body when what the reducer emitted
 # throws as it is dispatched, or when the host's episode logger throws as it
 # records the reducer. The throw leaves `mount`, which then hands back no
-# handle, so the app is disposed before the throw leaves: the timer stops, the
-# event listeners come off, the router lets go, no request it emitted delivers
-# a result, and the target is emptied. Mounting the app again starts it over.
+# handle, so the app is disposed before the throw leaves: `pulse`'s timer stops
+# and the target is emptied. Mounting the app again starts its timer and runs
+# its reducers again; its slots keep what the failed mount wrote.
 #
 # The scenario mounts it with nothing throwing: `ticks` reads 1 once the timer
 # has fired, and stays 1. `packages/tests/src/mount-throw-stops-the-app.test.ts`
