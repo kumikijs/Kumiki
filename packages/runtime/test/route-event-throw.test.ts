@@ -17,16 +17,42 @@ import { SINK_DOWN, throwingLogger } from "./helpers/episode-apps.ts";
 import { thrownBy } from "./helpers/thrown.ts";
 import { tick } from "./helpers/time.ts";
 
+let root: HTMLElement;
+beforeEach(() => {
+  root = freshRoot();
+});
+afterEach(() => {
+  root.remove();
+});
+
+/**
+ * Mount `app` under the memory router at `/a`, or under the router `options` names, torn down once
+ * the test has finished.
+ */
+function mounted(app: AppShape, options: MountOptions = {}): MountedApp {
+  const handle = mount(app, root, { router: "memory", initialPath: "/a", ...options });
+  onTestFinished(handle.dispose);
+  return app as MountedApp;
+}
+
+/** A Back or Forward to `url`, as the history router hears it. */
+const popTo = (url: string) => (): unknown => {
+  window.history.pushState(null, "", url);
+  // Vitest turns off happy-dom's error capture, so a listener's throw comes back out of
+  // `dispatchEvent`; a browser reports it to `window`'s `error` event instead.
+  return window.dispatchEvent(new PopStateEvent("popstate"));
+};
+
+/** What the host's own `scrollTo` or `scrollIntoView` throws, in the rows where it throws. */
+const SCROLL_FAILED = new Error("scroll failed");
+
 describe("runtime: a route.enter or route.leave reducer that throws past its body", () => {
-  let root: HTMLElement;
   let scrolled: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
-    root = freshRoot();
     scrolled = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
   });
   afterEach(() => {
-    root.remove();
     for (const d of dialogs()) d.remove();
     vi.restoreAllMocks();
   });
@@ -128,32 +154,50 @@ describe("runtime: a route.enter or route.leave reducer that throws past its bod
     return { app, ran };
   }
 
-  /** Mount `app` under a memory router at `/a`, torn down once the test has finished. */
-  function mounted(app: AppShape, options: MountOptions = {}): MountedApp {
-    const handle = mount(app, root, { router: "memory", initialPath: "/a", ...options });
-    onTestFinished(handle.dispose);
-    return app as MountedApp;
-  }
-
   /** A logger that throws as it records `name`, as a host's sink that went offline would. */
   const throwsRecording = (name: Reducer): EpisodeLogger =>
     throwingLogger("recordReducer", (reducer) => reducer === name);
 
   it.each([
-    { reducer: "enterB1" as const, byLogger: false },
-    { reducer: "enterB1" as const, byLogger: true },
-    { reducer: "leaveA1" as const, byLogger: false },
-    { reducer: "leaveA1" as const, byLogger: true },
-  ])("$reducer throwing past its body (by the host's episode logger: $byLogger) leaves the event's other reducers to run, and the move is made", ({
-    reducer,
-    byLogger,
+    {
+      reducer: "enterB1",
+      how: "as its emit is dispatched",
+      throwing: ["enterB1"] as Reducer[],
+      options: {},
+      message: NO_KEY.enterB1.message,
+    },
+    {
+      reducer: "enterB1",
+      how: "as the host's episode logger records it",
+      throwing: [],
+      options: { episodeLogger: throwsRecording("enterB1") },
+      message: SINK_DOWN,
+    },
+    {
+      reducer: "leaveA1",
+      how: "as its emit is dispatched",
+      throwing: ["leaveA1"] as Reducer[],
+      options: {},
+      message: NO_KEY.leaveA1.message,
+    },
+    {
+      reducer: "leaveA1",
+      how: "as the host's episode logger records it",
+      throwing: [],
+      options: { episodeLogger: throwsRecording("leaveA1") },
+      message: SINK_DOWN,
+    },
+  ])("$reducer throwing past its body $how leaves the event's other reducers to run, and the move is made", ({
+    throwing,
+    options,
+    message,
   }) => {
-    const { app, ran } = routeApp({ throwing: byLogger ? [] : [reducer] });
-    const m = mounted(app, byLogger ? { episodeLogger: throwsRecording(reducer) } : {});
+    const { app, ran } = routeApp({ throwing });
+    const m = mounted(app, options);
     scrolled.mockClear();
     const thrown = thrownBy(() => m._navigate("/b"));
     expect(thrown).toBeInstanceOf(Error);
-    expect((thrown as Error).message).toBe(byLogger ? SINK_DOWN : NO_KEY[reducer].message);
+    expect((thrown as Error).message).toBe(message);
     expect(ran).toEqual(ALL);
     expect(app.live?.route).toMatchObject({ path: "/b" });
     expect(root.textContent).toBe("page b");
@@ -173,6 +217,22 @@ describe("runtime: a route.enter or route.leave reducer that throws past its bod
     expect((thrown as AggregateError).errors).toEqual(throwing.map((r) => NO_KEY[r]));
     expect((thrown as AggregateError).message).toBe(
       `2 throws moving to /b: no key for ${throwing[0]}; no key for ${throwing[1]}`,
+    );
+    expect(ran).toEqual(ALL);
+    expect(root.textContent).toBe("page b");
+  });
+
+  it("renders the route it entered though the scroll to the top threw too, and hands on both throws in the order they happened", () => {
+    const { app, ran } = routeApp({ throwing: ["enterB1"] });
+    const m = mounted(app);
+    scrolled.mockImplementation(() => {
+      throw SCROLL_FAILED;
+    });
+    const thrown = thrownBy(() => m._navigate("/b"));
+    expect(thrown).toBeInstanceOf(AggregateError);
+    expect((thrown as AggregateError).errors).toEqual([NO_KEY.enterB1, SCROLL_FAILED]);
+    expect((thrown as AggregateError).message).toBe(
+      "2 throws moving to /b: no key for enterB1; scroll failed",
     );
     expect(ran).toEqual(ALL);
     expect(root.textContent).toBe("page b");
@@ -213,29 +273,55 @@ describe("runtime: a route.enter or route.leave reducer that throws past its bod
   });
 
   it.each([
-    { outcome: "yes" as const, byLogger: false, path: "/b" },
-    { outcome: "yes" as const, byLogger: true, path: "/b" },
-    { outcome: "no" as const, byLogger: false, path: "/a" },
-    { outcome: "no" as const, byLogger: true, path: "/a" },
-  ])("settles a held move on $outcome though the answer's reducer throws past its body (by the host's episode logger: $byLogger), then lets the throw out of the button's click", ({
+    {
+      outcome: "yes" as const,
+      how: "as its emit is dispatched",
+      throwing: ["goOn"] as Reducer[],
+      options: {},
+      message: NO_KEY.goOn.message,
+      path: "/b",
+    },
+    {
+      outcome: "yes" as const,
+      how: "as the host's episode logger records it",
+      throwing: [],
+      options: { episodeLogger: throwsRecording("goOn") },
+      message: SINK_DOWN,
+      path: "/b",
+    },
+    {
+      outcome: "no" as const,
+      how: "as its emit is dispatched",
+      throwing: ["stay"] as Reducer[],
+      options: {},
+      message: NO_KEY.stay.message,
+      path: "/a",
+    },
+    {
+      outcome: "no" as const,
+      how: "as the host's episode logger records it",
+      throwing: [],
+      options: { episodeLogger: throwsRecording("stay") },
+      message: SINK_DOWN,
+      path: "/a",
+    },
+  ])("settles a held move on $outcome though the answer's reducer throws past its body $how, then lets the throw out of the button's click", ({
     outcome,
-    byLogger,
+    throwing,
+    options,
+    message,
     path,
   }) => {
     window.history.replaceState(null, "", "/a");
     onTestFinished(() => window.history.replaceState(null, "", "/"));
-    const reducer: Reducer = outcome === "yes" ? "goOn" : "stay";
-    const { app } = routeApp({ guard: true, throwing: byLogger ? [] : [reducer] });
-    const m = mounted(app, {
-      router: "history",
-      ...(byLogger && { episodeLogger: throwsRecording(reducer) }),
-    });
+    const { app } = routeApp({ guard: true, throwing });
+    const m = mounted(app, { router: "history", ...options });
     m._navigate("/b");
     expect(window.location.pathname).toBe("/b");
     expect(root.textContent).toBe("page a");
     const thrown = thrownBy(() => answer(dialogs()[0], outcome));
     expect(thrown).toBeInstanceOf(Error);
-    expect((thrown as Error).message).toBe(byLogger ? SINK_DOWN : NO_KEY[reducer].message);
+    expect((thrown as Error).message).toBe(message);
     expect(window.location.pathname).toBe(path);
     expect(app.live?.route).toMatchObject({ path });
     expect(root.textContent).toBe(`page ${path.slice(1)}`);
@@ -301,11 +387,7 @@ describe("runtime: a route.enter or route.leave reducer that throws past its bod
     const { app, ran } = routeApp({ throwing: ["enterB1"] });
     mounted(app, { router: "history" });
     scrolled.mockClear();
-    window.history.pushState(null, "", "/b");
-    // Vitest turns off happy-dom's error capture, so a listener's throw comes back out of
-    // `dispatchEvent`; a browser reports it to `window`'s `error` event instead.
-    const thrown = thrownBy(() => window.dispatchEvent(new PopStateEvent("popstate")));
-    expect(thrown).toBe(NO_KEY.enterB1);
+    expect(thrownBy(popTo("/b"))).toBe(NO_KEY.enterB1);
     expect(ran).toEqual(ALL);
     expect(root.textContent).toBe("page b");
     expect(scrolled).toHaveBeenCalledWith(0, 0);
@@ -352,13 +434,11 @@ describe("runtime: a route.enter or route.leave reducer that throws past its bod
   });
 });
 
-describe("runtime: an in-page move whose render's tile.mount reducer throws past its body", () => {
-  let root: HTMLElement;
+describe("runtime: an in-page move whose render's lifecycle reducers throw past their bodies", () => {
   let scrolled: ReturnType<typeof vi.spyOn>;
   let intoView: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
-    root = freshRoot();
     scrolled = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
     intoView = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
     // Where `/a` is left, so a return to it has a position to restore.
@@ -366,99 +446,105 @@ describe("runtime: an in-page move whose render's tile.mount reducer throws past
     window.history.replaceState(null, "", "/a");
   });
   afterEach(() => {
-    root.remove();
     window.history.replaceState(null, "", "/");
     vi.restoreAllMocks();
   });
 
-  type Section = "Top" | "Section";
-  const NO_KEY: Record<Section, Error> = {
+  type Hook = "Top" | "Section" | "Section unmounted";
+  const NO_KEY: Record<Hook, Error> = {
     Top: new Error("no key for Top"),
     Section: new Error("no key for Section"),
+    "Section unmounted": new Error("no key for Section unmounted"),
   };
 
   /**
    * One page, `/a`, that shows the `Top` tile with no hash and the `Section` tile (`id="sec"`) at
    * `#sec`, so a move between the two mounts the one it shows. Each tile's `tile.mount` reducer
-   * records that it ran, and once `arm` names it, emits an effect whose key throws, so it throws
-   * past its body. A click on `go` jumps to `#sec` through the `navigate` effect, and one on `back`
-   * goes back through `navigate-back`.
+   * records the tile's name as it runs, and `Section`'s `tile.unmount` reducer records
+   * `Section unmounted`; once `arm` names one, it emits an effect whose key throws, so it throws
+   * past its body. A click on `go` jumps to `#sec` through the `navigate` effect, one on
+   * `replace` through `navigate-replace`, and one on `back` goes back through `navigate-back`.
    */
   function sectionApp() {
     const ran: string[] = [];
-    const armed = new Set<Section>();
-    const onMount = (tile: Section): ReducerSpec =>
-      lifecycleReducer(`tile.mount("${tile}")`, (s) => {
-        ran.push(tile);
-        return { slots: s, emits: armed.has(tile) ? [{ effect: "save", args: [tile] }] : [] };
+    const armed = new Set<Hook>();
+    const on = (event: string, hook: Hook): ReducerSpec =>
+      lifecycleReducer(event, (s) => {
+        ran.push(hook);
+        return { slots: s, emits: armed.has(hook) ? [{ effect: "save", args: [hook] }] : [] };
       });
+    const click = (name: string, effect: string, args: unknown[]): ReducerSpec => ({
+      name,
+      event: { kind: "ui", ev: "click" },
+      apply: (s) => ({ slots: s, emits: [{ effect, args }] }),
+    });
     const shown = (): TileNode => {
       const hash = (app.live?.route as ParsedRoute | undefined)?.hash;
-      const tile: Section = hash?._tag === "Some" && hash._0 === "sec" ? "Section" : "Top";
+      const tile = hash?._tag === "Some" && hash._0 === "sec" ? "Section" : "Top";
       const id = tile === "Section" ? "sec" : "top";
       return { kind: "box", children: [{ kind: "text", text: tile }], props: { _tile: tile, id } };
     };
     const app: AppShape = bareApp({
       caps: ["nav.push", "nav.replace", "nav.back"],
-      effects: { save: keylessEffect("save", (tile) => NO_KEY[tile as Section]) },
+      effects: { save: keylessEffect("save", (hook) => NO_KEY[hook as Hook]) },
       reducers: [
-        onMount("Top"),
-        onMount("Section"),
-        {
-          name: "go",
-          event: { kind: "ui", ev: "click" },
-          apply: (s) => ({ slots: s, emits: [{ effect: "navigate", args: [{ path: "#sec" }] }] }),
-        },
-        {
-          name: "back",
-          event: { kind: "ui", ev: "click" },
-          apply: (s) => ({ slots: s, emits: [{ effect: "navigate-back", args: [] }] }),
-        },
+        on('tile.mount("Top")', "Top"),
+        on('tile.mount("Section")', "Section"),
+        on('tile.unmount("Section")', "Section unmounted"),
+        click("go", "navigate", [{ path: "#sec" }]),
+        click("replace", "navigate-replace", [{ path: "#sec" }]),
+        click("back", "navigate-back", []),
       ],
       routes: [{ pattern: "/a", tile: shown }],
     });
-    return { app, ran, arm: (tile: Section) => armed.add(tile) };
+    const arm = (...hooks: Hook[]): void => {
+      for (const hook of hooks) armed.add(hook);
+    };
+    return { app, ran, arm };
   }
 
-  function mounted(app: AppShape, options: MountOptions = {}): MountedApp {
-    const handle = mount(app, root, { router: "history", ...options });
-    onTestFinished(handle.dispose);
-    return app as MountedApp;
-  }
+  /** A logger that throws as it records `Section`'s `tile.mount` reducer. */
+  const throwsRecordingSection = (): EpisodeLogger =>
+    throwingLogger("recordReducer", (name) => name === "r-tilemountSection");
 
   /** The ids of the elements scrolled into view since the last `mockClear`. */
   const jumpedTo = (): string[] => (intoView.mock.contexts as Element[]).map((el) => el.id);
 
-  /** A Back or Forward to `url`, as the history router hears it. */
-  const popTo = (url: string) => (): unknown => {
-    window.history.pushState(null, "", url);
-    // Vitest turns off happy-dom's error capture, so a listener's throw comes back out of
-    // `dispatchEvent`; a browser reports it to `window`'s `error` event instead.
-    return window.dispatchEvent(new PopStateEvent("popstate"));
-  };
-
   it.each([
-    { move: "a link to #sec", options: {}, go: (m: MountedApp) => () => m._navigate("/a#sec") },
     {
-      move: "a link to #sec, the host's episode logger throwing",
-      options: {
-        episodeLogger: throwingLogger("recordReducer", (name) => name === "r-tilemountSection"),
-      },
+      move: "a navigation to #sec",
+      options: {},
+      armed: ["Section"] as Hook[],
+      message: NO_KEY.Section.message,
       go: (m: MountedApp) => () => m._navigate("/a#sec"),
     },
-    { move: "Forward to #sec, no position kept for it", options: {}, go: () => popTo("/a#sec") },
+    {
+      move: "a navigation to #sec, the host's episode logger throwing",
+      options: { episodeLogger: throwsRecordingSection() },
+      armed: [],
+      message: SINK_DOWN,
+      go: (m: MountedApp) => () => m._navigate("/a#sec"),
+    },
+    {
+      move: "Forward to #sec, no position kept for it",
+      options: {},
+      armed: ["Section"] as Hook[],
+      message: NO_KEY.Section.message,
+      go: () => popTo("/a#sec"),
+    },
   ])("$move shows the section, scrolls it into view, then hands on what threw", ({
     options,
+    armed,
+    message,
     go,
   }) => {
     const { app, ran, arm } = sectionApp();
-    const m = mounted(app, options);
-    const byLogger = "episodeLogger" in options;
-    if (!byLogger) arm("Section");
+    const m = mounted(app, { router: "history", ...options });
+    arm(...armed);
     intoView.mockClear();
     const thrown = thrownBy(go(m));
     expect(thrown).toBeInstanceOf(Error);
-    expect((thrown as Error).message).toBe(byLogger ? SINK_DOWN : NO_KEY.Section.message);
+    expect((thrown as Error).message).toBe(message);
     expect(ran).toEqual(["Top", "Section"]);
     expect(root.textContent).toBe("Section");
     expect(jumpedTo()).toEqual(["sec"]);
@@ -466,9 +552,7 @@ describe("runtime: an in-page move whose render's tile.mount reducer throws past
 
   it("hands on every throw of the jump as one AggregateError counting the move's throws", () => {
     const { app, arm } = sectionApp();
-    const m = mounted(app, {
-      episodeLogger: throwingLogger("recordReducer", (name) => name === "r-tilemountSection"),
-    });
+    const m = mounted(app, { router: "history", episodeLogger: throwsRecordingSection() });
     arm("Section");
     intoView.mockClear();
     const thrown = thrownBy(() => m._navigate("/a#sec"));
@@ -479,40 +563,80 @@ describe("runtime: an in-page move whose render's tile.mount reducer throws past
     expect(jumpedTo()).toEqual(["sec"]);
   });
 
-  it("returns Back to where the page was left before the jump, though the render threw", () => {
+  it("shows the section though the scroll into view threw too, and hands on both throws in the order they happened", () => {
+    const { app, arm } = sectionApp();
+    const m = mounted(app, { router: "history" });
+    arm("Section");
+    intoView.mockImplementation(() => {
+      throw SCROLL_FAILED;
+    });
+    const thrown = thrownBy(() => m._navigate("/a#sec"));
+    expect(thrown).toBeInstanceOf(AggregateError);
+    expect((thrown as AggregateError).errors).toEqual([NO_KEY.Section, SCROLL_FAILED]);
+    expect((thrown as AggregateError).message).toBe(
+      "2 throws moving to /a#sec: no key for Section; scroll failed",
+    );
+    expect(root.textContent).toBe("Section");
+  });
+
+  it.each([
+    { reducer: "the shown tile's tile.mount", armed: "Top" as Hook },
+    { reducer: "the left tile's tile.unmount", armed: "Section unmounted" as Hook },
+  ])("returns Back to where the page was left before the jump, though $reducer reducer threw", ({
+    armed,
+  }) => {
     const { app, ran, arm } = sectionApp();
-    const m = mounted(app);
+    const m = mounted(app, { router: "history" });
     m._navigate("/a#sec");
-    arm("Top");
+    arm(armed);
     scrolled.mockClear();
-    expect(thrownBy(popTo("/a"))).toBe(NO_KEY.Top);
-    expect(ran).toEqual(["Top", "Section", "Top"]);
+    expect(thrownBy(popTo("/a"))).toBe(NO_KEY[armed]);
+    expect(ran).toEqual(["Top", "Section", "Top", "Section unmounted"]);
     expect(root.textContent).toBe("Top");
     expect(scrolled).toHaveBeenCalledWith(0, 120);
   });
 
-  it("jumps for the navigate effect, and that effect's result is the err the render threw", async () => {
+  it.each([
+    { effect: "navigate", click: "go" },
+    { effect: "navigate-replace", click: "replace" },
+  ])("jumps for the $effect effect, and that effect's result is the err the render threw", async ({
+    effect,
+    click,
+  }) => {
     const errors = captureConsole("error");
     const { app, arm } = sectionApp();
-    const m = mounted(app);
+    const m = mounted(app, { router: "history" });
+    arm("Section");
+    intoView.mockClear();
+    expect(thrownBy(() => m._dispatch(click, {}))).toBeUndefined();
+    expect(jumpedTo()).toEqual(["sec"]);
+    await tick(0);
+    expect(errors).toEqual([expect.stringContaining(`effect "${effect}" returned an error`)]);
+    expect(errors[0]).toContain("no key for Section");
+  });
+
+  it("names each throw of the jump in the err of the navigate effect that started it", async () => {
+    const errors = captureConsole("error");
+    const { app, arm } = sectionApp();
+    const m = mounted(app, { router: "history", episodeLogger: throwsRecordingSection() });
     arm("Section");
     intoView.mockClear();
     expect(thrownBy(() => m._dispatch("go", {}))).toBeUndefined();
     expect(jumpedTo()).toEqual(["sec"]);
     await tick(0);
     expect(errors).toEqual([expect.stringContaining('effect "navigate" returned an error')]);
-    expect(errors[0]).toContain("no key for Section");
+    expect(errors[0]).toContain(`2 throws moving to /a#sec: ${SINK_DOWN}; no key for Section`);
   });
 
   it("returns through navigate-back under the memory router, and that effect's err is what the render threw", async () => {
     const errors = captureConsole("error");
     const { app, ran, arm } = sectionApp();
-    const m = mounted(app, { router: "memory", initialPath: "/a" });
+    const m = mounted(app, { router: "memory" });
     m._navigate("/a#sec");
     arm("Top");
     scrolled.mockClear();
     expect(thrownBy(() => m._dispatch("back", {}))).toBeUndefined();
-    expect(ran).toEqual(["Top", "Section", "Top"]);
+    expect(ran).toEqual(["Top", "Section", "Top", "Section unmounted"]);
     expect(root.textContent).toBe("Top");
     expect(scrolled).toHaveBeenCalledWith(0, 120);
     await tick(0);

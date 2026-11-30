@@ -49,12 +49,12 @@ export function createNavigation(deps: {
     `throws moving to ${routing ? routing.href(route) : route.path}`;
 
   // A `route.enter` reducer that throws past its body has still entered the route, so the move
-  // scrolls and renders before what threw is handed on.
+  // scrolls and renders before what threw is handed on, and a scroll that throws still renders.
   const enter = (route: ParsedRoute): void => {
     slots.route = route;
     const failed: unknown[] = [];
     collectThrows(failed, () => fireRouteEvent("enter", route, () => slots.route === route));
-    applyScrollFor(route);
+    collectThrows(failed, () => applyScrollFor(route));
     collectThrows(failed, render);
     rethrowCollected(movingTo(route), failed);
   };
@@ -66,7 +66,7 @@ export function createNavigation(deps: {
     // the move scrolls before what threw is handed on.
     const failed: unknown[] = [];
     collectThrows(failed, render);
-    scroll();
+    collectThrows(failed, scroll);
     rethrowCollected(movingTo(route), failed);
   };
 
