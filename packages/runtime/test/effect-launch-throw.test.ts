@@ -972,7 +972,7 @@ describe("under debounce, an emit of the effect that a throw's report makes", ()
     const { app } = releaseApp({ kind: "debounce", ms: 10 }, { onError });
     const logger = releaseThrows(hook)();
     mounted(app, logger);
-    for (const step of REPLACE) (app as MountedApp)._dispatch(step, {});
+    for (const step of ["sendFirst", "sendSecond"]) (app as MountedApp)._dispatch(step, {});
     await settled();
     const reducers = (ep: Episode): string[] =>
       ep.steps.flatMap((s) => (s.kind === "reducer" ? [s.name] : []));
