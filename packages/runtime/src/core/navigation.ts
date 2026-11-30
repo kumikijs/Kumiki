@@ -44,7 +44,7 @@ export function createNavigation(deps: {
   let lastNavSource: "push" | "replace" | "pop" = "push";
   let unsubscribe: (() => void) | undefined;
 
-  /** What the throws of one move count as, named by the route it went to. */
+  /** What the throws of one move count as, named by the route it set out for. */
   const movingTo = (route: ParsedRoute): string =>
     `throws moving to ${routing ? routing.href(route) : route.path}`;
 
