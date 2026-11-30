@@ -54,10 +54,13 @@ function smokeFixture(task) {
 function changedLines(task, abs) {
   const base = task && join(task, "base.kumiki");
   if (!base || !existsSync(base)) return undefined;
-  const numstat = spawnSync("git", ["diff", "--no-index", "--numstat", base, abs], {
-    encoding: "utf8",
-  }).stdout;
-  const [added = "0", removed = "0"] = numstat.trim().split(/\s+/);
+  const args = ["diff", "--no-index", "--numstat", base, abs];
+  const diff = spawnSync("git", args, { encoding: "utf8" });
+  // --no-index exits 1 when the files differ; anything past that is git failing.
+  if (diff.error || (diff.status !== 0 && diff.status !== 1)) {
+    throw new Error(`git ${args.join(" ")} failed: ${diff.error ?? diff.stderr}`);
+  }
+  const [added = "0", removed = "0"] = diff.stdout.trim().split(/\s+/);
   return { added: Number(added), removed: Number(removed) };
 }
 

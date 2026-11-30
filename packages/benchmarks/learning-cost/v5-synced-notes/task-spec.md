@@ -36,7 +36,7 @@ Every request goes to `https://api.example.com` with the session header, set onc
 
 ### Behavior
 
-1. **Load on start.** `loadNotes` runs at start-up. A server error (5xx) or a connection error is retried with exponential backoff, for at most three attempts in all (`retry=exponential(3, 200ms, 2.0)`: the first after 200 ms, the next after 400 ms); a 4xx is not retried. While it runs the page says it is loading; if it finally fails, the page says so and offers a retry.
+1. **Load on start.** `loadNotes` runs at start-up. A server error (5xx) or a connection error is retried with exponential backoff, for at most three attempts in all (`retry=exponential(3, 200ms, 2.0)`: the first retry after 200 ms, the next after 400 ms); a 4xx is not retried. While it runs the page says it is loading; if it finally fails, the page says so and offers a retry.
 2. **Add a note optimistically.** Adding puts the note on the screen at once, marked as saving, under a temporary id. When the server answers, the note takes the server's id and is marked saved. If the server refuses, the note is removed and the banner says it could not be added. An empty title adds nothing.
 3. **Save edits per note.** Editing a note's body saves it. A newer edit of the same note supersedes an older request still in flight (`policy=latest-per-key` on the note's id); edits of different notes do not wait for each other. A failed save leaves the edit on screen, marks the note failed, and offers to retry that save.
 4. **Delete optimistically.** Deleting removes the note at once. If the server refuses, the note comes back and the banner says it could not be deleted.

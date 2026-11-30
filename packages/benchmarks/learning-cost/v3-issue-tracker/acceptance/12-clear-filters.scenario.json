@@ -85,9 +85,14 @@
       }
     },
     {
+      "label": "the filters narrow the list",
       "do": {
         "fill": "#filter-search",
         "value": "Login"
+      },
+      "expect": {
+        "domIncludes": ["Login fails"],
+        "domExcludes": ["Typo in footer"]
       }
     },
     {

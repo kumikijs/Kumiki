@@ -7,5 +7,5 @@
   "exitCode": 0,
   "wrote": true,
   "kumikiCalls": {},
-  "commands": 1
+  "commands": ["Get-ChildItem -Name spec"]
 }

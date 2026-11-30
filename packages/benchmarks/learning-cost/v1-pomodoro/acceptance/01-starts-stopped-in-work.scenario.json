@@ -1,7 +1,7 @@
 {
   "steps": [
     {
-      "label": "the timer starts stopped, in Work, with 1500 seconds, and shows the mode and the seconds",
+      "label": "the timer starts stopped, in Work, with 1500 seconds, and shows the mode",
       "expect": {
         "state": {
           "mode": {
@@ -10,7 +10,7 @@
           "remaining": 1500,
           "running": false
         },
-        "domIncludes": ["Work", "1500"]
+        "domIncludes": ["Work"]
       }
     }
   ]

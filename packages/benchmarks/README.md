@@ -21,6 +21,7 @@ benchmarks/
     ├── run.mjs             #   runs one vendor's agent on one task, with or without the CLI
     ├── eval.mjs            #   scores .kumiki files: parse / typecheck / build / smoke + LOC / tokens
     ├── acceptance.mjs      #   runs each task's hidden acceptance scenarios against its outputs
+    ├── transcript.mjs      #   reads the commands an agent ran out of its transcript
     ├── v1-pomodoro/        #   ~60 LOC
     ├── v2-kanban/          #   ~200 LOC
     ├── v3-issue-tracker/   #   ~700 LOC
@@ -28,9 +29,19 @@ benchmarks/
     ├── v5-synced-notes/    #   ~300 LOC, every action an HTTP effect
     └── v6-change-request/  #   three changes to v4's 990-line reference
         ├── task-spec.md / task-spec.ja.md   # the requirements given to the model
-        ├── codex-prompt.txt / gemini-prompt.txt  # the exact driving prompts
-        └── results/{Claude,Codex,Gemini}/output.kumiki + results/eval.json
+        ├── acceptance/*.scenario.json       # one hidden scenario per criterion
+        ├── reference/app.kumiki             # meets every criterion (v3 on)
+        ├── base.kumiki                      # the program v6 asks to change
+        ├── smoke.http.json                  # the answers smoke gets (v5)
+        └── results/
+            ├── <Vendor>[-toolchain]/        # Claude, Codex, Gemini; -toolchain had the CLI
+            │   ├── output.kumiki
+            │   └── run.json                 # commands run, duration, tarballs (v3 on)
+            ├── eval.json
+            └── acceptance.json
 ```
+
+v1 and v2 also keep the prompts they were run with, `codex-prompt.txt` and `gemini-prompt.txt`; from v3 on, `run.mjs` writes the prompt.
 
 ## Size comparison (Kumiki vs React)
 

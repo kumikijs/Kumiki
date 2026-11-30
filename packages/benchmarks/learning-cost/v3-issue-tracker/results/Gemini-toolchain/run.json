@@ -2,6 +2,14 @@
   "vendor": "Gemini",
   "model": "gemini-4-neon-high",
   "track": "toolchain",
+  "tarballs": {
+    "kumiki-0.4.1.tgz": "4b1e039ade97d39034147d847e1cc049401f5043a4a7bfaadc8852bb851d017d",
+    "kumikijs-cli-0.9.0.tgz": "13525d9888005181267f278fcce885e9a634605df4c2e8ac253966cd39988cb6",
+    "kumikijs-compiler-0.14.0.tgz": "1b086859055c02c55306900f8f079aec6b72a2b44a1faf5b9b3d6e48a9ae9580",
+    "kumikijs-icons-0.2.1.tgz": "50442572981ac31d8985b1344e634f4b377656ff21c426c12daaec7aa9990ad5",
+    "kumikijs-runtime-0.14.0.tgz": "96df998f1d5dc0aba5e0c10517731244120ea1b25167d605a741d3548125f723",
+    "kumikijs-vite-0.6.1.tgz": "6380ffbc3d4c83b75c91573d26d1cc23e40c44c3c0e5a8b32819cd0673d01d4f"
+  },
   "durationMs": 550522,
   "timedOut": false,
   "exitCode": 0,
@@ -13,5 +21,24 @@
     "smoke": 2,
     "run": 5
   },
-  "commands": 18
+  "commands": [
+    "npx kumiki guide",
+    "npx kumiki guide author",
+    "Get-ChildItem spec",
+    "npx kumiki guide iterate",
+    "npx kumiki check app.kumiki",
+    "npx kumiki build app.kumiki ./out",
+    "npx kumiki smoke app.kumiki",
+    "npx kumiki build app.kumiki ./out",
+    "npx kumiki run app.kumiki scenario.json",
+    "npx kumiki --help",
+    "npx kumiki check --strict-a11y --strict-icons --strict-selector-id app.kumiki",
+    "npx kumiki check --strict-a11y --strict-selector-id app.kumiki",
+    "npx kumiki smoke app.kumiki",
+    "npx kumiki run app.kumiki scenario.json",
+    "npx kumiki run app.kumiki scenario-storage.json",
+    "npx kumiki run app.kumiki scenario-errors.json",
+    "npx kumiki build app.kumiki ./out",
+    "npx kumiki run app.kumiki scenario-unmocked.json"
+  ]
 }

@@ -14,11 +14,22 @@
     ],
     "updateNote": [
       {
+        "outcome": "err",
+        "value": {
+          "status": 500,
+          "message": "Internal Server Error",
+          "body": {
+            "_tag": "Some",
+            "_0": ""
+          }
+        }
+      },
+      {
         "outcome": "ok",
         "value": {
           "id": "n1",
           "title": "Groceries",
-          "body": "milk, eggs"
+          "body": "milk, eggs, bread"
         }
       }
     ]
@@ -29,10 +40,20 @@
   },
   "steps": [
     {
-      "label": "editing the body saves it",
+      "label": "an edit is sent: its refusal shows",
       "do": {
         "fill": "#body-n1",
         "value": "milk, eggs"
+      },
+      "expect": {
+        "domIncludes": ["Save failed"]
+      }
+    },
+    {
+      "label": "the next edit is saved",
+      "do": {
+        "fill": "#body-n1",
+        "value": "milk, eggs, bread"
       },
       "expect": {
         "domIncludes": ["Groceries", "Saved"],

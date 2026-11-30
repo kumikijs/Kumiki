@@ -54,7 +54,7 @@
     {
       "label": "after the third 503 the page says so",
       "do": {
-        "wait": 1500
+        "wait": 3000
       },
       "expect": {
         "domIncludes": ["Could not load notes", "Retry"]

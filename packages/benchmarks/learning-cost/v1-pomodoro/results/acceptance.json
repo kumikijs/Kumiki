@@ -2,16 +2,16 @@
   "Claude": {
     "passed": 5,
     "total": 5,
-    "failed": []
+    "failed": {}
   },
   "Codex": {
     "passed": 5,
     "total": 5,
-    "failed": []
+    "failed": {}
   },
   "Gemini": {
     "passed": 5,
     "total": 5,
-    "failed": []
+    "failed": {}
   }
 }

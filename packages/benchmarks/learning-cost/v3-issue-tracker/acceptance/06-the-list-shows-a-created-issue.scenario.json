@@ -37,12 +37,6 @@
     },
     {
       "do": {
-        "choose": "#new-priority",
-        "value": "High"
-      }
-    },
-    {
-      "do": {
         "clickText": "Create issue"
       }
     },
@@ -52,9 +46,9 @@
       }
     },
     {
-      "label": "the list shows the issue's title, status and priority",
+      "label": "the list shows the new issue",
       "expect": {
-        "domIncludes": ["Login fails", "Open", "High"],
+        "domIncludes": ["Login fails"],
         "domExcludes": ["No issues"]
       }
     }

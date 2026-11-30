@@ -2,6 +2,14 @@
   "vendor": "Codex",
   "model": "gpt-6.1-terra",
   "track": "toolchain",
+  "tarballs": {
+    "kumiki-0.4.1.tgz": "4b1e039ade97d39034147d847e1cc049401f5043a4a7bfaadc8852bb851d017d",
+    "kumikijs-cli-0.9.0.tgz": "13525d9888005181267f278fcce885e9a634605df4c2e8ac253966cd39988cb6",
+    "kumikijs-compiler-0.14.0.tgz": "1b086859055c02c55306900f8f079aec6b72a2b44a1faf5b9b3d6e48a9ae9580",
+    "kumikijs-icons-0.2.1.tgz": "50442572981ac31d8985b1344e634f4b377656ff21c426c12daaec7aa9990ad5",
+    "kumikijs-runtime-0.14.0.tgz": "96df998f1d5dc0aba5e0c10517731244120ea1b25167d605a741d3548125f723",
+    "kumikijs-vite-0.6.1.tgz": "6380ffbc3d4c83b75c91573d26d1cc23e40c44c3c0e5a8b32819cd0673d01d4f"
+  },
   "durationMs": 115854,
   "timedOut": false,
   "exitCode": 0,
@@ -13,5 +21,28 @@
     "smoke": 1,
     "run": 2
   },
-  "commands": 22
+  "commands": [
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'Get-Content -Raw task-spec.md'",
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'Get-Content -Raw app.kumiki'",
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'Get-ChildItem spec -Name'",
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'Get-Content -Raw spec/language.md'",
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'npx kumiki guide author'",
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'Get-Content -Raw spec/stdlib.md'",
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'Get-Content app.kumiki | Select-Object -First 250'",
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'Get-Content app.kumiki | Select-Object -Skip 250 -First 250'",
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'Get-Content app.kumiki | Select-Object -Skip 500 -First 250'",
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'npx kumiki guide'",
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'npx kumiki guide iterate'",
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command \"Select-String -Path spec/stdlib.md -Pattern 'Map\\\\(|\\\\.merge|\\\\.union|\\\\.filter|\\\\.entries' -Context 3,7\"",
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'Get-Content -Raw spec/testing.md'",
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command \"Select-String -Path spec/language.md -Pattern 'reducer.*let|sequential|batch|emit|Map\\\\(' -Context 2,5\"",
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'npx kumiki check app.kumiki'",
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'npx kumiki build app.kumiki ./out'",
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'npx kumiki smoke app.kumiki'",
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command \"Select-String -Path spec/runtime.md -Pattern 'merge\\\\(' -Context 2,5\"",
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command \"Select-String -Path spec/stdlib.md -Pattern 'merge\\\\(other\\\\)|merge.*right|merge.*key' -Context 0,3\"",
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command \"Select-String -Path spec/testing.md -Pattern 'defaultEffect|clickText|storage.read|navigate.*path' -Context 2,5\"",
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'npx kumiki run app.kumiki scenario.json'",
+    "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'npx kumiki run app.kumiki scenario.json'"
+  ]
 }

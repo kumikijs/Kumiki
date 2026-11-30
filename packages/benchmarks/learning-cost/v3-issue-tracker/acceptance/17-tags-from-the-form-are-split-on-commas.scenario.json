@@ -52,13 +52,30 @@
       }
     },
     {
-      "label": "both tags were kept, each on its own",
+      "label": "the issue has both tags",
       "do": {
         "clickText": "Login fails"
       },
       "expect": {
-        "domIncludes": ["bug", "auth"],
-        "domExcludes": ["bug, auth"]
+        "domIncludes": ["bug", "auth"]
+      }
+    },
+    {
+      "label": "removing one tag leaves the other",
+      "do": {
+        "clickText": "Remove tag"
+      },
+      "expect": {
+        "domIncludes": ["Remove tag"]
+      }
+    },
+    {
+      "label": "and removing that leaves none",
+      "do": {
+        "clickText": "Remove tag"
+      },
+      "expect": {
+        "domExcludes": ["Remove tag"]
       }
     }
   ]

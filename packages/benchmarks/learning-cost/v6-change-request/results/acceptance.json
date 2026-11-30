@@ -2,36 +2,36 @@
   "Reference": {
     "passed": 30,
     "total": 30,
-    "failed": []
+    "failed": {}
   },
   "Claude": {
     "passed": 30,
     "total": 30,
-    "failed": []
+    "failed": {}
   },
   "Claude-toolchain": {
     "passed": 30,
     "total": 30,
-    "failed": []
+    "failed": {}
   },
   "Codex": {
     "passed": 30,
     "total": 30,
-    "failed": []
+    "failed": {}
   },
   "Codex-toolchain": {
     "passed": 30,
     "total": 30,
-    "failed": []
+    "failed": {}
   },
   "Gemini": {
     "passed": 30,
     "total": 30,
-    "failed": []
+    "failed": {}
   },
   "Gemini-toolchain": {
     "passed": 30,
     "total": 30,
-    "failed": []
+    "failed": {}
   }
 }

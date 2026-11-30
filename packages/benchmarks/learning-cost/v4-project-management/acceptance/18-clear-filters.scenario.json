@@ -109,9 +109,14 @@
       }
     },
     {
+      "label": "the filters narrow the list",
       "do": {
         "fill": "#filter-search",
         "value": "Design"
+      },
+      "expect": {
+        "domIncludes": ["Design header"],
+        "domExcludes": ["Fix typo"]
       }
     },
     {

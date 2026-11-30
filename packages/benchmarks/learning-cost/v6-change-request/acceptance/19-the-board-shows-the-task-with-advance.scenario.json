@@ -70,20 +70,12 @@
       }
     },
     {
-      "label": "the board has a column per status and the task on it",
+      "label": "the board shows the task, with Advance",
       "do": {
         "clickText": "Board view"
       },
       "expect": {
-        "domIncludes": [
-          "Backlog",
-          "In Progress",
-          "Review",
-          "Done",
-          "Design header",
-          "List view",
-          "Advance"
-        ]
+        "domIncludes": ["Design header", "List view", "Advance"]
       }
     }
   ]

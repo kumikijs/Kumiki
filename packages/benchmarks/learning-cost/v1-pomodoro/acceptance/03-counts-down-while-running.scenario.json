@@ -17,7 +17,7 @@
             "_tag": "Work"
           }
         },
-        "domExcludes": ["1500"]
+        "domExcludes": ["1500", "25:00"]
       }
     }
   ]
