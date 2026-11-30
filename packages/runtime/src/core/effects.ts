@@ -477,7 +477,7 @@ const SHOWN_MAX = 200;
 
 // The likeliest such answer is a payload or a function left unwrapped, so its text is cut short:
 // the message reaches the page and the console. It is cut between characters, never inside one.
-function shownResult(v: unknown): string {
+export function shownResult(v: unknown): string {
   if (v instanceof Error) return String(v);
   const chars = Array.from(writtenOut(v));
   return chars.length > SHOWN_MAX ? `${chars.slice(0, SHOWN_MAX).join("")}…` : chars.join("");

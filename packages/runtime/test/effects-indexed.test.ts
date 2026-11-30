@@ -145,12 +145,38 @@ describe("indexed-* happy path with in-memory mock", () => {
     await indexedWrite({ store: "notes", key: "a", value: { body: "" } }, localCfg);
     const check = (v: unknown) =>
       (v as { body: string }).body.length > 0
-        ? undefined
-        : { kind: "nonempty", args: [], path: ["body"] };
+        ? { kind: "ok", value: v }
+        : { kind: "err", value: { kind: "nonempty", args: [], path: ["body"] } };
     expect(await indexedRead({ store: "notes", key: "a", decode: check }, localCfg)).toEqual({
       kind: "err",
       value: "decode failed: nonempty at .body",
     });
+  });
+
+  // `Decoder.Json(T)` reads the `T` a record holds into a value of its own.
+  it("a point read hands its Decoder.Json check the stored record, and delivers what it read", async () => {
+    const localCfg: IndexedDbCfg = { ...cfg, name: "happy-db-decode-reads" };
+    await indexedWrite({ store: "notes", key: "a", value: { body: "hi", note: "x" } }, localCfg);
+    const body = { body: "hi" };
+    const given: unknown[] = [];
+    const keepBody = (v: unknown) => {
+      given.push(v);
+      return { kind: "ok", value: body };
+    };
+    const read = await indexedRead({ store: "notes", key: "a", decode: keepBody }, localCfg);
+    expect(given).toStrictEqual([{ body: "hi", note: "x", id: "a" }]);
+    expect(read).toStrictEqual({ kind: "ok", value: { _tag: "Some", _0: body } });
+    expect((read.value as { _0: unknown })._0).toBe(body);
+  });
+
+  const user = { n: 1, name: "x" };
+  it("a point read with no type to check delivers the record as stored, sharing and all", async () => {
+    const localCfg: IndexedDbCfg = { ...cfg, name: "happy-db-as-stored" };
+    await indexedWrite({ store: "notes", key: "a", value: { a: user, b: user } }, localCfg);
+    const read = await indexedRead({ store: "notes", key: "a" }, localCfg);
+    const record = read.kind === "ok" ? (read.value as { _0: { a: object; b: object } })._0 : null;
+    expect(record?.a).toEqual(user);
+    expect(record?.a).toBe(record?.b);
   });
 
   it("a point read whose Decoder.Json check throws is a decode failure", async () => {
@@ -162,6 +188,18 @@ describe("indexed-* happy path with in-memory mock", () => {
     expect(await indexedRead({ store: "notes", key: "a", decode: tooDeep }, localCfg)).toEqual({
       kind: "err",
       value: "decode failed: RangeError: Maximum call stack size exceeded",
+    });
+  });
+
+  // A check that answers `undefined` for a value it takes holds no value to deliver.
+  it("a point read whose Decoder.Json check answers neither ok nor err is a decode failure", async () => {
+    const localCfg: IndexedDbCfg = { ...cfg, name: "happy-db-decode-unanswered" };
+    await indexedWrite({ store: "notes", key: "a", value: { body: "hi" } }, localCfg);
+    expect(
+      await indexedRead({ store: "notes", key: "a", decode: () => undefined }, localCfg),
+    ).toEqual({
+      kind: "err",
+      value: "decode failed: decode answered undefined, not {kind, value}",
     });
   });
 
