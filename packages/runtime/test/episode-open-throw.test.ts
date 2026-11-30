@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { bareApp, keylessEffect } from "./helpers/app.ts";
 import { captureConsole } from "./helpers/console.ts";
 import { mountLogged, SINK_DOWN, throwingLogger } from "./helpers/episode-apps.ts";
-import { thrownBy } from "./helpers/thrown.ts";
+import { messageOf, thrownBy } from "./helpers/thrown.ts";
 
 const NO_KEY = new Error("no key for note");
 
@@ -80,8 +80,8 @@ type Mounted = ReturnType<typeof mountLogged> & {
  * Mount `openApp` under a logger whose `beginTrigger` throws once, for the trigger whose target is
  * `target`: after it has opened the episode, or with `before`, in place of opening it. `handed` is
  * each episode's trigger target as `onEpisode` is handed it, and `closes` counts `endTrigger`
- * calls. The built-in logger's `onCommit`
- * throws once, for `send`'s episode, so a request's result can report a throw outside any episode.
+ * calls. The built-in logger's `onCommit` throws once, for `send`'s episode, so a request's result
+ * can report a throw outside any episode.
  */
 function mountOpening(target: string, before: boolean, emits: EmitSpec[] = []): Mounted {
   const { app, seen } = openApp(emits);
@@ -119,7 +119,6 @@ function mountOpening(target: string, before: boolean, emits: EmitSpec[] = []): 
 }
 
 const live = (app: AppShape, slot: string): unknown => (app as MountedApp).live?.[slot];
-const messageOf = (e: unknown): unknown => (e as { message?: unknown }).message;
 
 type Trigger = [
   what: string,

@@ -359,6 +359,39 @@ describe("a request whose result delivery throws past a reducer body", () => {
     expect(rejections).toEqual([]);
   });
 
+  // No episode claimed a request `app.init` launched, so each reducer of its result opens its own.
+  it.each<[string, boolean]>([
+    ["after it opened the episode", false],
+    ["before it opened one", true],
+  ])("still runs each reducer of the result when the logger throws as the first one's episode opens, %s", async (_, before) => {
+    let failed = false;
+    const opening = throwingLogger(
+      "beginTrigger",
+      (t) => {
+        if (failed || t.kind !== "effect.ok") return false;
+        failed = true;
+        return true;
+      },
+      { before },
+    );
+    const { app, seen } = deliveryApp({ answer: answerOk, fromInit: true, secondOk: true });
+    const { logger } = mounted(app, opening);
+    await settled(seen);
+    expect(seen.ok).toEqual(["hello"]);
+    expect(seen.okAgain).toEqual(["hello"]);
+    expect(errors.filter((line) => line.includes('effect "load"'))).toEqual([
+      expect.stringContaining(`[kumiki] error in effect "load": ${SINK_DOWN}`),
+    ]);
+    expect(seen.appErrors).toEqual([
+      expect.objectContaining({
+        message: SINK_DOWN,
+        location: 'effect "load"',
+        category: "effect",
+      }),
+    ]);
+    expect(logger.hasOpenEpisode()).toBe(false);
+  });
+
   it("reports a throw past the app.http 5xx reducer the same way", async () => {
     const rejections = unhandledRejections();
     const { app, seen } = deliveryApp({ answer: answer5xx, on5xx: true });

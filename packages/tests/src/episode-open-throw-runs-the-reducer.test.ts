@@ -7,8 +7,8 @@ import { thrownBy } from "./helpers/thrown.ts";
 describe("a click the host's logger threw on as it opened the click's episode", () => {
   it("still runs the click's reducer and hands the throw to the click, and the next click's episode commits", async () => {
     let failed = false;
-    const logger = throwingLogger("beginTrigger", () => {
-      if (failed) return false;
+    const logger = throwingLogger("beginTrigger", (t) => {
+      if (failed || t.kind !== "ui.click") return false;
       failed = true;
       return true;
     });
