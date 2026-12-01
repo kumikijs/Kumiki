@@ -2,8 +2,8 @@ import { panicInfo } from "./panic.ts";
 
 /**
  * What is thrown when several steps that each run whatever the ones before them threw did throw:
- * the steps after a reducer's batch, or the lifecycle reducers one event, one render or one
- * navigation fires.
+ * the steps after a reducer's batch or of disposing the app, the lifecycle reducers one event, one
+ * render or one navigation fires, or the cancels the dispatcher records as the app is disposed.
  * `what` says what the count counts, such as `throws after reducer "go"`, and the message names
  * each throw, because what reads a throw reads its message. {@link collectThrows} takes the throws
  * one holds one by one, so one never holds another; an `AggregateError` the app's own code threw

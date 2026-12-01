@@ -505,18 +505,35 @@ describe("runtime: a mount that throws once the app has started", () => {
     expect(mountAgain(app, recover).root.textContent).toBe("A");
   });
 
-  it("still stops the app when stopping it throws, reporting each throw and throwing what the mount threw", () => {
+  // Which reducer besides `tile.mount`'s emits a request on an episode of its own, how many cancels
+  // stopping the app then records, and how many requests are running when it does.
+  it.each<[string, string | undefined, number, number]>([
+    ["no other reducer", undefined, 1, 2],
+    ["app.start", "app.start", 2, 3],
+  ])("still stops the app when stopping it throws, reporting each throw and throwing what the mount threw, with %s loading", (_, loadingOn, cancels, running) => {
     const errors = captureConsole("error");
-    // Two requests on episodes, `app.start`'s and `tile.mount`'s, each with a cancel to record.
-    const { app, requests } = startedApp('tile.mount("A")', "app.start");
-    const logger = throwingLogger("cancelPendingEffect", () => true);
+    const { app, requests } = startedApp('tile.mount("A")', loadingOn);
+    const base = createEpisodeLogger();
+    let cancelled = 0;
+    const logger: EpisodeLogger = {
+      ...base,
+      cancelPendingEffect(token, name) {
+        base.cancelPendingEffect(token, name);
+        cancelled += 1;
+        throw new Error(`${SINK_DOWN} (cancel ${cancelled})`);
+      },
+    };
     const left = watchGlobals();
     expect(thrownBy(() => mount(app, root, { episodeLogger: logger }))).toBe(NO_KEY);
     expect(errors.map((line) => line.split("\n")[0])).toEqual(
-      Array(2).fill(`[kumiki] error in disposing the app its mount threw on: ${SINK_DOWN}`),
+      Array.from(
+        { length: cancels },
+        (_, i) =>
+          `[kumiki] error in disposing the app its mount threw on: ${SINK_DOWN} (cancel ${i + 1})`,
+      ),
     );
     expect(left()).toEqual({ intervals: 0, listeners: [] });
-    expect(requests.map((signal) => signal?.aborted)).toEqual([true, true, true]);
+    expect(requests.map((signal) => signal?.aborted)).toEqual(Array(running).fill(true));
     expect(root.childNodes.length).toBe(0);
     expect(root.hasAttribute("data-kumiki-root")).toBe(false);
   });

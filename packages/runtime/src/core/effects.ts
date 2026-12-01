@@ -317,8 +317,8 @@ export function makeEffectDispatcher(
     },
     // Ends everything first and records after: recording a cancel can commit an episode, which
     // runs the logger's `onCommit` and `onEpisode`, and nothing that does may leave an effect
-    // running. A commit that throws does not keep the others from committing, and what each threw
-    // is thrown after, so none of them is lost.
+    // running. A commit that throws does not keep the others from committing, and what each commit
+    // threw is thrown after.
     dispose(): void {
       disposed = true;
       const cancelled: [token: string, name: string][] = [];

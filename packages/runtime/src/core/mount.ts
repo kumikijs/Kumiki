@@ -460,8 +460,8 @@ export function mountCore(
    * Run `r` on `payload` inside an episode, opening one when none is open. A panic inside the
    * body is reported by {@link applyReducerBody}. `escaped`, when given, takes each throw past
    * the body in turn, while that episode is still open, and then what closing it threw. Without
-   * it they go on to the caller: the one throw, or a {@link StepsThrew} holding each when several
-   * did.
+   * it they go on to the caller: the one throw, or an `AggregateError` holding each when several
+   * did (see `rethrowCollected`).
    */
   function applyReducer(
     r: ReducerSpec,
