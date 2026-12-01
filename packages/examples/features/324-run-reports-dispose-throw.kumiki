@@ -1,0 +1,39 @@
+# Feature: a scenario run disposes the app once its steps are over, and what
+# disposing throws is reported, as one more step after the scenario's, which
+# fails the run (spec/testing.md).
+#
+# A click on Save emits `save(draft)`, whose `debounce(5s)` launches it only
+# once five seconds pass with no other click. The scenario clicks Save and
+# ends inside that wait, so disposing the app cancels the save, and the
+# click's episode commits, ending in an `effect-cancel` (spec/runtime.md).
+#
+# Nothing throws in the scenario, so the run ends with its last step.
+# `packages/tests/src/run-reports-dispose-throw.test.ts` runs the same
+# scenario under an episode logger whose `onEpisode` hook throws when it is
+# handed that episode. The scenario's steps pass as before, and a failed
+# `dispose` step after them holds the throw.
+
+slot draft : Text = "hello"
+slot saved : Text = ""
+
+effect save cap=storage.write
+            in=Text
+            out=Result(Unit, Text)
+            policy=debounce(5s)
+            map-request={key: "draft", value: $1}
+
+reducer clickSave on=ui.click(SaveBtn) do= emit save(draft)
+reducer savedOk   on=save.ok(_, _)     do= saved := draft
+reducer savedErr  on=save.err(_, _)    do= saved := "failed"
+
+tile SaveBtn = button(text="Save") {id: "save"}
+tile App = column(
+    text("draft: " + draft),
+    text("saved: " + saved),
+    SaveBtn
+) {pad: "md", gap: "sm"}
+
+app RunReportsDisposeThrow
+    caps   = [storage.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

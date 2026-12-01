@@ -2,7 +2,7 @@ import { type ControlVerb, readControl, refusesControl } from "./control-check.t
 import type { AppShape, NeverEqualCause, ReconcileFallback, RuntimeDiagnostic } from "./index.ts";
 import { mount } from "./index.ts";
 
-export type SmokePhase = "mount" | "initial-render" | "interaction" | "async";
+export type SmokePhase = "mount" | "initial-render" | "interaction" | "async" | "dispose";
 
 export type SmokeIssue = {
   phase: SmokePhase;
@@ -144,17 +144,15 @@ export async function smoke(
 
     return finish();
   } finally {
-    try {
-      dispose?.();
-    } catch {
-      // The report is already built; a fault on the way out does not change it.
-    }
+    // `finish` has disposed the mount already, unless the run threw before it got there. That throw is what the caller gets, and what disposing reports here has no report to go on.
+    disposeMount();
     console.error = origConsoleError;
     w.removeEventListener?.("error", onError);
     w.removeEventListener?.("unhandledrejection", onRejection);
   }
 
   function finish(): SmokeReport {
+    disposeMount();
     return {
       ok: issues.length === 0 && mounted && rendered,
       mounted,
@@ -163,6 +161,20 @@ export async function smoke(
       issues,
       diagnostics,
     };
+  }
+
+  /** Dispose the mount, once. What disposing throws or logs is an issue of the `dispose` phase. */
+  function disposeMount(): void {
+    const disposeNow = dispose;
+    if (!disposeNow) return;
+    dispose = undefined;
+    phase = "dispose";
+    currentTrigger = undefined;
+    try {
+      disposeNow();
+    } catch (e) {
+      issues.push({ phase, message: errStr(e) });
+    }
   }
 }
 

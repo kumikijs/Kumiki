@@ -193,11 +193,8 @@ export async function runScenario(
     }
     return finish();
   } finally {
-    try {
-      dispose?.();
-    } catch {
-      // The report is already built. A fault on the way out is worth less than the run it would replace, and the same choice `smoke` makes.
-    }
+    // `finish` has disposed the mount already, unless the run threw before it got there. That throw is what the caller gets, and what disposing reports here has no report to go on.
+    disposeMount();
     // Disposing closed every confirm the app left open. A toast leaves when it is dismissed or its timer fires, which may be seconds away or, for an `error` toast, never, and it may not outlive the report in a shared document. Nor may the stack it leaves empty; one still holding another app's toast stays.
     for (const el of opened()) if (el.matches(TOAST_SELECTOR)) el.remove();
     for (const el of document.querySelectorAll(TOAST_STACK_SELECTOR)) {
@@ -209,7 +206,25 @@ export async function runScenario(
   }
 
   function finish(): ScenarioReport {
+    const disposeErrors = disposeMount();
+    if (disposeErrors.length > 0) {
+      steps.push(mkStep(undefined, "dispose", disposeErrors, [], app, rendered(), []));
+    }
     return { ok: steps.every((s) => s.ok), steps };
+  }
+
+  /** Dispose the mount, once, and hand back what disposing threw and logged. */
+  function disposeMount(): string[] {
+    const disposeNow = dispose;
+    if (!disposeNow) return [];
+    dispose = undefined;
+    errorBuf = [];
+    try {
+      disposeNow();
+    } catch (e) {
+      errorBuf.push(`dispose threw: ${errStr(e)}`);
+    }
+    return errorBuf;
   }
 }
 
