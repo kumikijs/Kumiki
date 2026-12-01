@@ -13,7 +13,7 @@ import { answer, dialogs } from "./helpers/confirm.ts";
 import { captureConsole } from "./helpers/console.ts";
 import { freshRoot } from "./helpers/dom.ts";
 import { SINK_DOWN, throwingLogger } from "./helpers/episode-apps.ts";
-import { mountRouted, popTo } from "./helpers/routing.ts";
+import { mountRouted, popTo, recordScrolls, type Scrolls } from "./helpers/routing.ts";
 import { thrownBy } from "./helpers/thrown.ts";
 import { tick } from "./helpers/time.ts";
 
@@ -417,18 +417,12 @@ describe("runtime: a route.enter or route.leave reducer that throws past its bod
 });
 
 describe("runtime: an in-page move whose render's lifecycle reducers throw past their bodies", () => {
-  let scrolled: ReturnType<typeof vi.spyOn>;
-  let intoView: ReturnType<typeof vi.spyOn>;
+  let scrolls: Scrolls;
 
   beforeEach(() => {
-    scrolled = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
-    intoView = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
-    // Where `/a` is left, so a return to it has a position to restore.
-    vi.spyOn(window, "scrollY", "get").mockReturnValue(120);
-    window.history.replaceState(null, "", "/a");
+    scrolls = recordScrolls();
   });
   afterEach(() => {
-    window.history.replaceState(null, "", "/");
     vi.restoreAllMocks();
   });
 
@@ -489,9 +483,6 @@ describe("runtime: an in-page move whose render's lifecycle reducers throw past 
   const throwsRecordingSection = (): EpisodeLogger =>
     throwingLogger("recordReducer", (name) => name === "r-tilemountSection");
 
-  /** The ids of the elements scrolled into view since the last `mockClear`. */
-  const jumpedTo = (): string[] => (intoView.mock.contexts as Element[]).map((el) => el.id);
-
   it.each([
     {
       move: "a navigation to #sec",
@@ -523,13 +514,13 @@ describe("runtime: an in-page move whose render's lifecycle reducers throw past 
     const { app, ran, arm } = sectionApp();
     const m = mountRouted(app, root, { router: "history", ...options });
     arm(...armed);
-    intoView.mockClear();
+    scrolls.clear();
     const thrown = thrownBy(go(m));
     expect(thrown).toBeInstanceOf(Error);
     expect((thrown as Error).message).toBe(message);
     expect(ran).toEqual(["Top", "Section"]);
     expect(root.textContent).toBe("Section");
-    expect(jumpedTo()).toEqual(["sec"]);
+    expect(scrolls.made).toEqual(["#sec"]);
   });
 
   it("hands on every throw of the jump as one AggregateError counting the move's throws", () => {
@@ -539,20 +530,20 @@ describe("runtime: an in-page move whose render's lifecycle reducers throw past 
       episodeLogger: throwsRecordingSection(),
     });
     arm("Section");
-    intoView.mockClear();
+    scrolls.clear();
     const thrown = thrownBy(() => m._navigate("/a#sec"));
     expect(thrown).toBeInstanceOf(AggregateError);
     expect((thrown as AggregateError).message).toBe(
       `2 throws moving to /a#sec: ${SINK_DOWN}; no key for Section`,
     );
-    expect(jumpedTo()).toEqual(["sec"]);
+    expect(scrolls.made).toEqual(["#sec"]);
   });
 
   it("shows the section though the scroll into view threw too, and hands on both throws in the order they happened", () => {
     const { app, arm } = sectionApp();
     const m = mountRouted(app, root, { router: "history" });
     arm("Section");
-    intoView.mockImplementation(() => {
+    scrolls.intoView.mockImplementation(() => {
       throw SCROLL_FAILED;
     });
     const thrown = thrownBy(() => m._navigate("/a#sec"));
@@ -574,11 +565,11 @@ describe("runtime: an in-page move whose render's lifecycle reducers throw past 
     const m = mountRouted(app, root, { router: "history" });
     m._navigate("/a#sec");
     arm(armed);
-    scrolled.mockClear();
+    scrolls.clear();
     expect(thrownBy(popTo("/a"))).toBe(NO_KEY[armed]);
     expect(ran).toEqual(["Top", "Section", "Top", "Section unmounted"]);
     expect(root.textContent).toBe("Top");
-    expect(scrolled).toHaveBeenCalledWith(0, 120);
+    expect(scrolls.made).toEqual(["to 0,120"]);
   });
 
   it.each([
@@ -592,9 +583,9 @@ describe("runtime: an in-page move whose render's lifecycle reducers throw past 
     const { app, arm } = sectionApp();
     const m = mountRouted(app, root, { router: "history" });
     arm("Section");
-    intoView.mockClear();
+    scrolls.clear();
     expect(thrownBy(() => m._dispatch(click, {}))).toBeUndefined();
-    expect(jumpedTo()).toEqual(["sec"]);
+    expect(scrolls.made).toEqual(["#sec"]);
     await tick(0);
     expect(errors).toEqual([expect.stringContaining(`effect "${effect}" returned an error`)]);
     expect(errors[0]).toContain("no key for Section");
@@ -608,9 +599,9 @@ describe("runtime: an in-page move whose render's lifecycle reducers throw past 
       episodeLogger: throwsRecordingSection(),
     });
     arm("Section");
-    intoView.mockClear();
+    scrolls.clear();
     expect(thrownBy(() => m._dispatch("go", {}))).toBeUndefined();
-    expect(jumpedTo()).toEqual(["sec"]);
+    expect(scrolls.made).toEqual(["#sec"]);
     await tick(0);
     expect(errors).toEqual([expect.stringContaining('effect "navigate" returned an error')]);
     expect(errors[0]).toContain(`2 throws moving to /a#sec: ${SINK_DOWN}; no key for Section`);
@@ -622,11 +613,11 @@ describe("runtime: an in-page move whose render's lifecycle reducers throw past 
     const m = mountRouted(app, root, { router: "memory" });
     m._navigate("/a#sec");
     arm("Top");
-    scrolled.mockClear();
+    scrolls.clear();
     expect(thrownBy(() => m._dispatch("back", {}))).toBeUndefined();
     expect(ran).toEqual(["Top", "Section", "Top", "Section unmounted"]);
     expect(root.textContent).toBe("Top");
-    expect(scrolled).toHaveBeenCalledWith(0, 120);
+    expect(scrolls.made).toEqual(["to 0,120"]);
     await tick(0);
     expect(errors).toEqual([expect.stringContaining('effect "navigate-back" returned an error')]);
     expect(errors[0]).toContain("no key for Top");

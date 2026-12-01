@@ -1,48 +1,46 @@
 import type { AppShape, ParsedRoute, ReducerSpec, TileNode } from "@kumikijs/runtime";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bareApp, keylessEffect, lifecycleReducer } from "./helpers/app.ts";
-import { dialogs } from "./helpers/confirm.ts";
+import { answer, dialogs } from "./helpers/confirm.ts";
 import { freshRoot } from "./helpers/dom.ts";
-import { mountRouted, popTo } from "./helpers/routing.ts";
+import { mountRouted, popTo, recordScrolls, type Scrolls } from "./helpers/routing.ts";
 import { thrownBy } from "./helpers/thrown.ts";
 
 let root: HTMLElement;
-/** Each scroll the runtime made, in order: `to x,y` for `window.scrollTo`, `#id` for `scrollIntoView`. */
-let scrolls: string[];
+let scrolls: Scrolls;
 
 beforeEach(() => {
   root = freshRoot();
-  scrolls = [];
-  vi.spyOn(window, "scrollTo").mockImplementation((x?: unknown, y?: unknown) => {
-    scrolls.push(`to ${x},${y}`);
-  });
-  vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
-    scrolls.push(`#${this.id}`);
-  });
-  // Where every page is left, so a return to one has a position to restore.
-  vi.spyOn(window, "scrollY", "get").mockReturnValue(120);
-  window.history.replaceState(null, "", "/a");
+  scrolls = recordScrolls();
 });
 afterEach(() => {
   for (const d of dialogs()) d.remove();
-  window.history.replaceState(null, "", "/");
-  vi.restoreAllMocks();
   root.remove();
 });
 
 type Emit = { effect: string; args: unknown[] };
+type Page = "/a" | "/b";
 const NO_KEY = new Error("no key for Notice");
 
 /**
- * Two pages. `/a` always shows the `Section` (`id="sec"`) and `Other` (`id="other"`) tiles, and at
- * `#sec` the `Notice` tile too; `/b` shows `Other`. What `notice` holds is what `Notice`'s
- * `tile.mount` reducer emits, and what `enterB` holds is what `/b`'s `route.enter` reducer emits.
- * With `guard`, leaving `/a` asks first. `save` throws as it is dispatched.
+ * Three pages. `/a` always shows the `Section` (`id="sec"`) and `Other` (`id="other"`) tiles, and
+ * at `#sec` the `Notice` tile too; `/b` and `/c` show `Other`. `Notice` has two `tile.mount`
+ * reducers, which emit what `notice` and then `noticeThen` hold, and `/b` has two `route.enter`
+ * reducers, which emit what `enterB` and then `enterBThen` hold. Leaving a page in `guarded` asks
+ * first. `save` throws as it is dispatched.
  */
 function overtakingApp() {
-  const set = { notice: [] as Emit[], enterB: [] as Emit[], guard: false };
-  const emitting = (event: string, emits: () => Emit[]): ReducerSpec =>
-    lifecycleReducer(event, (s) => ({ slots: s, emits: emits() }));
+  const set = {
+    notice: [] as Emit[],
+    noticeThen: [] as Emit[],
+    enterB: [] as Emit[],
+    enterBThen: [] as Emit[],
+    guarded: [] as Page[],
+  };
+  const emitting = (name: string, event: string, emits: () => Emit[]): ReducerSpec => ({
+    ...lifecycleReducer(event, (s) => ({ slots: s, emits: emits() })),
+    name,
+  });
   const tile = (name: string, id: string): TileNode => ({
     kind: "box",
     children: [{ kind: "text", text: name }],
@@ -64,6 +62,10 @@ function overtakingApp() {
     effect: "confirm",
     args: [{ title: "Leave?", message: "", onYes: "yes", onNo: "no" }],
   };
+  const guard = (page: Page): ReducerSpec =>
+    emitting(`guard${page}`, `route.leave("${page}")`, () =>
+      set.guarded.includes(page) ? [confirm] : [],
+    );
   const answered = (name: string): ReducerSpec => ({
     name,
     event: { kind: "ui", ev: "click" },
@@ -73,21 +75,26 @@ function overtakingApp() {
     caps: ["nav.push", "nav.replace", "nav.back", "notification.show"],
     effects: { save: keylessEffect("save", () => NO_KEY) },
     reducers: [
-      emitting('tile.mount("Notice")', () => set.notice),
-      emitting('route.enter("/b")', () => set.enterB),
-      emitting('route.leave("/a")', () => (set.guard ? [confirm] : [])),
+      emitting("notice", 'tile.mount("Notice")', () => set.notice),
+      emitting("noticeThen", 'tile.mount("Notice")', () => set.noticeThen),
+      emitting("enterB", 'route.enter("/b")', () => set.enterB),
+      emitting("enterBThen", 'route.enter("/b")', () => set.enterBThen),
+      guard("/a"),
+      guard("/b"),
       answered("yes"),
       answered("no"),
     ],
     routes: [
       { pattern: "/a", tile: pageA },
       { pattern: "/b", tile: () => tile("Other", "other") },
+      { pattern: "/c", tile: () => tile("Other", "other") },
     ],
   });
   return { app, set };
 }
 
 const to = (path: string): Emit => ({ effect: "navigate", args: [{ path }] });
+const BACK: Emit = { effect: "navigate-back", args: [] };
 
 describe("runtime: a move that another move overtakes before it scrolls", () => {
   it.each([
@@ -107,10 +114,10 @@ describe("runtime: a move that another move overtakes before it scrolls", () => 
     const { app, set } = overtakingApp();
     const m = mountRouted(app, root, { router: "history" });
     set.notice = notice;
-    scrolls = [];
+    scrolls.clear();
     expect(thrownBy(() => m._navigate("/a#sec"))).toBeUndefined();
     expect(app.live?.route).toMatchObject({ path: "/a", hash: { _tag: "Some", _0: shownHash } });
-    expect(scrolls).toEqual(scrolled);
+    expect(scrolls.made).toEqual(scrolled);
   });
 
   it("Back to #sec whose render moves on to #other does not return to where #sec was left after it", () => {
@@ -119,40 +126,136 @@ describe("runtime: a move that another move overtakes before it scrolls", () => 
     m._navigate("/a#sec");
     m._navigate("/a#other");
     set.notice = [to("#other")];
-    scrolls = [];
+    scrolls.clear();
     expect(thrownBy(popTo("/a#sec"))).toBeUndefined();
     expect(app.live?.route).toMatchObject({ path: "/a", hash: { _tag: "Some", _0: "other" } });
-    expect(scrolls).toEqual(["#other"]);
+    expect(scrolls.made).toEqual(["#other"]);
   });
 
   it("a move to /b whose route.enter jumps on to #other there does not scroll to the top after the jump", () => {
     const { app, set } = overtakingApp();
     const m = mountRouted(app, root, { router: "history" });
     set.enterB = [to("#other")];
-    scrolls = [];
+    scrolls.clear();
     expect(thrownBy(() => m._navigate("/b"))).toBeUndefined();
     expect(app.live?.route).toMatchObject({ path: "/b", hash: { _tag: "Some", _0: "other" } });
-    expect(scrolls).toEqual(["#other"]);
+    expect(scrolls.made).toEqual(["#other"]);
+  });
+
+  it("a move to /b whose route.enter goes back under the memory router returns to where /a was left, and does not scroll to the top after it", () => {
+    const { app, set } = overtakingApp();
+    const m = mountRouted(app, root);
+    set.enterB = [BACK];
+    scrolls.clear();
+    expect(thrownBy(() => m._navigate("/b"))).toBeUndefined();
+    expect(app.live?.route).toMatchObject({ path: "/a" });
+    expect(scrolls.made).toEqual(["to 0,120"]);
   });
 
   it("still hands on what the overtaken move's render threw", () => {
     const { app, set } = overtakingApp();
     const m = mountRouted(app, root, { router: "history" });
     set.notice = [to("#other"), { effect: "save", args: [] }];
-    scrolls = [];
+    scrolls.clear();
     expect(thrownBy(() => m._navigate("/a#sec"))).toBe(NO_KEY);
-    expect(scrolls).toEqual(["#other"]);
+    expect(scrolls.made).toEqual(["#other"]);
   });
+});
 
-  it("still scrolls when a leave guard holds the move its render made, since its own page is still shown", () => {
+describe("runtime: a move whose own navigation a leave guard holds", () => {
+  it("still scrolls, since its own page is still shown", () => {
     const { app, set } = overtakingApp();
     const m = mountRouted(app, root, { router: "history" });
     set.notice = [to("/b")];
-    set.guard = true;
-    scrolls = [];
+    set.guarded = ["/a"];
+    scrolls.clear();
     expect(thrownBy(() => m._navigate("/a#sec"))).toBeUndefined();
     expect(app.live?.route).toMatchObject({ path: "/a", hash: { _tag: "Some", _0: "sec" } });
     expect(dialogs()).toHaveLength(1);
-    expect(scrolls).toEqual(["#sec"]);
+    expect(scrolls.made).toEqual(["#sec"]);
+  });
+
+  it("Back to /b whose route.enter moves on to /c returns to where /b was left, not to the top", () => {
+    const { app, set } = overtakingApp();
+    const m = mountRouted(app, root, { router: "history" });
+    m._navigate("/b");
+    scrolls.at(300);
+    m._navigate("/a");
+    scrolls.at(120);
+    set.enterB = [to("/c")];
+    set.guarded = ["/b"];
+    scrolls.clear();
+    expect(thrownBy(popTo("/b"))).toBeUndefined();
+    expect(app.live?.route).toMatchObject({ path: "/b" });
+    expect(dialogs()).toHaveLength(1);
+    expect(scrolls.made).toEqual(["to 0,300"]);
+  });
+
+  it("a move to /b whose route.enter goes back under the memory router scrolls to the top, not to where /b was left", () => {
+    const { app, set } = overtakingApp();
+    const m = mountRouted(app, root);
+    m._navigate("/b");
+    m._navigate("/a");
+    set.enterB = [BACK];
+    set.guarded = ["/b"];
+    scrolls.clear();
+    expect(thrownBy(() => m._navigate("/b"))).toBeUndefined();
+    expect(app.live?.route).toMatchObject({ path: "/b" });
+    expect(dialogs()).toHaveLength(1);
+    expect(scrolls.made).toEqual(["to 0,0"]);
+  });
+
+  it("Back to #sec whose render moves on to /b returns to where #sec was left, and keeps that place once Yes leaves it", () => {
+    const { app, set } = overtakingApp();
+    const m = mountRouted(app, root, { router: "history" });
+    m._navigate("/a#sec");
+    scrolls.at(300);
+    m._navigate("/a#other");
+    scrolls.at(120);
+    set.notice = [to("/b")];
+    set.guarded = ["/a"];
+    scrolls.clear();
+    expect(thrownBy(popTo("/a#sec"))).toBeUndefined();
+    expect(app.live?.route).toMatchObject({ path: "/a", hash: { _tag: "Some", _0: "sec" } });
+    expect(scrolls.made).toEqual(["to 0,300"]);
+    // Where that return left the window, as a browser's would be.
+    scrolls.at(300);
+    answer(dialogs()[0], "yes");
+    expect(app.live?.route).toMatchObject({ path: "/b" });
+    set.notice = [];
+    scrolls.clear();
+    expect(thrownBy(popTo("/a#sec"))).toBeUndefined();
+    expect(scrolls.made).toEqual(["to 0,300"]);
+  });
+
+  it.each([
+    {
+      move: "a move to /b whose route.enter moves on to /c and then back to /b",
+      set: { enterB: [to("/c")], enterBThen: [to("/b")], guarded: ["/b"] as Page[] },
+      go: "/b",
+      shown: { path: "/b" },
+      scrolled: ["to 0,0"],
+    },
+    {
+      move: "a jump to #sec whose render moves on to /b and then back to #sec",
+      set: { notice: [to("/b")], noticeThen: [to("/a#sec")], guarded: ["/a"] as Page[] },
+      go: "/a#sec",
+      shown: { path: "/a", hash: { _tag: "Some", _0: "sec" } },
+      scrolled: ["#sec"],
+    },
+  ])("$move still scrolls, since withdrawing the held move moved nothing", ({
+    set: settings,
+    go,
+    shown,
+    scrolled,
+  }) => {
+    const { app, set } = overtakingApp();
+    const m = mountRouted(app, root, { router: "history" });
+    Object.assign(set, settings);
+    scrolls.clear();
+    expect(thrownBy(() => m._navigate(go))).toBeUndefined();
+    expect(app.live?.route).toMatchObject(shown);
+    expect(dialogs()).toHaveLength(0);
+    expect(scrolls.made).toEqual(scrolled);
   });
 });
