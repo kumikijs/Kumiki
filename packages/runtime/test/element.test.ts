@@ -1,7 +1,7 @@
 import type { AppShape, CapabilityProvider, MountedApp } from "@kumikijs/runtime";
 import { defineKumikiElement } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bareApp } from "./helpers/app.ts";
+import { bareApp, lifecycleReducer } from "./helpers/app.ts";
 import { freshRoot, freshTag } from "./helpers/dom.ts";
 import { tick } from "./helpers/time.ts";
 
@@ -66,6 +66,35 @@ function makeTimerApp(): AppShape {
 }
 
 const fire = (app: AppShape, name: string): void => (app as MountedApp)._dispatch(name, {});
+
+type SettableEl = HTMLElement & { setSlot(n: string, v: unknown): void };
+
+/** An app that listens for `app.online`, so disposing it takes a window listener off. */
+function makeOnlineApp(): AppShape {
+  const app = bareApp({
+    slots: { count: { value: 0 } },
+    reducers: [lifecycleReducer("app.online", () => ({ slots: {}, emits: [] }))],
+    root: () => ({
+      kind: "heading",
+      text: `Count: ${(app.live as Record<string, unknown>)?.count ?? 0}`,
+    }),
+  });
+  return app;
+}
+
+/** Runs `act` while taking the `online` listener off the window throws `thrown`. */
+function whileOnlineStaysOn(thrown: Error, act: () => void): void {
+  const off = window.removeEventListener.bind(window);
+  const spy = vi.spyOn(window, "removeEventListener").mockImplementation((type, listener, opts) => {
+    if (type === "online") throw thrown;
+    off(type, listener, opts);
+  });
+  try {
+    act();
+  } finally {
+    spy.mockRestore();
+  }
+}
 
 describe("defineKumikiElement (outbound web-component seam)", () => {
   let host: HTMLElement;
@@ -269,5 +298,23 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it.each([
+    ["one shared app", (): AppShape | (() => AppShape) => makeOnlineApp()],
+    ["a createApp factory", (): AppShape | (() => AppShape) => makeOnlineApp],
+  ])("lets a throw from disposing %s out of the disconnect, and mounts it again on reconnect", (_, appFor) => {
+    const tag = freshTag();
+    defineKumikiElement(tag, appFor());
+    const el = document.createElement(tag) as SettableEl;
+    host.appendChild(el);
+    const stuck = new Error("listener stuck");
+    whileOnlineStaysOn(stuck, () => {
+      expect(() => el.remove()).toThrow(stuck);
+    });
+    host.appendChild(el);
+    expect(el.textContent).toBe("Count: 0");
+    el.setSlot("count", 4);
+    expect(el.textContent).toBe("Count: 4");
   });
 });

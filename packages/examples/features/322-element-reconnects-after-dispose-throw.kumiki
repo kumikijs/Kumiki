@@ -1,0 +1,38 @@
+# Feature: a custom element mounts its app again when it is put back in the
+# page, even when disposing the app threw as the element was taken out
+# (spec/runtime.md).
+#
+# `bump` counts the clicks on +1. `goOn` and `goOff` keep `online` in step with
+# the window's `online` and `offline` events, so mounting the app puts a
+# listener for each on the window, and disposing it takes them off.
+#
+# Embedded with `defineKumikiElement`, the element mounts the app when it is
+# connected and disposes it when it is disconnected. When taking a listener off
+# throws as the app is disposed, the throw leaves the element's
+# `disconnectedCallback`, and the element has let go of the app all the same:
+# putting it back in the page mounts the app again, and +1 counts on.
+#
+# The scenario clicks +1 twice with nothing throwing.
+# `packages/tests/src/element-reconnects-after-dispose-throw.test.ts` embeds
+# this app as a custom element, makes taking the `online` listener off throw
+# as the element is removed, and puts the element back.
+
+slot clicks : Int  = 0
+slot online : Bool = true
+
+reducer bump  on=ui.click(Bump) do= clicks := clicks + 1
+reducer goOn  on=app.online     do= online := true
+reducer goOff on=app.offline    do= online := false
+
+tile Bump = button(text="+1", onClick=bump) {id: "bump"}
+
+tile Widget = column(
+    Bump,
+    text("clicks=" + clicks.show) {id: "clicks"},
+    text(if online then "online" else "offline") {id: "online"}
+) {pad: "lg", gap: "md"}
+
+app ElementRemountsAfterThrow
+    caps   = []
+    routes = {"/" -> Widget, "/404" -> Widget}
+    init   = []
