@@ -19,6 +19,8 @@ type Opts = {
   /** Runs inside each `load`'s invoke, before it waits. */
   onInvoke?: () => void;
   onHandOver?: (ep: Episode) => void;
+  /** The logger's `onCommit` hook. */
+  onCommit?: (ep: Episode) => void;
 };
 
 /**
@@ -109,7 +111,7 @@ function launchedApp(opts: Opts = {}) {
     reducers,
     root: () => ({ kind: "text", text: "ready" }),
   };
-  const { logger, handedOver } = recordingLogger(opts.onHandOver);
+  const { logger, handedOver } = recordingLogger(opts.onHandOver, opts.onCommit);
   const root = freshRoot();
   const handle = mount(app, root, { episodeLogger: logger });
   const dispatch = (name: string, el: Record<string, unknown> = {}): void =>
@@ -251,17 +253,19 @@ describe("disposing the app with more than one effect to end", () => {
   });
 
   it("still cancels the rest, and lets the shape mount again, when a commit throws", () => {
+    const hostFailed = new Error("host failed");
     let commits = 0;
     const a = launchedApp({
       onHandOver: () => {
         commits++;
-        if (commits === 1) throw new Error("host failed");
+        if (commits === 1) throw hostFailed;
       },
     });
     a.dispatch("go");
     a.dispatch("go");
 
-    expect(() => a.dispose()).toThrow("host failed");
+    // The one throw comes out as itself, not wrapped.
+    expect(thrownBy(a.dispose)).toBe(hostFailed);
 
     expect(a.handedOver.map(kinds)).toEqual([
       ["reducer", "effect-start", "effect-cancel"],
@@ -275,8 +279,10 @@ describe("disposing the app with more than one effect to end", () => {
     handle.dispose();
   });
 
-  it("throws what every commit threw once each effect is cancelled, in the order they threw", () => {
-    const hostFailed = [new Error("host failed on one"), new Error("host failed on two")];
+  it("throws what every commit threw once each effect is cancelled, in the order they threw, past a commit that throws nothing", () => {
+    const one = new Error("host failed on one");
+    const three = new Error("host failed on three");
+    const hostFailed = [one, undefined, three];
     let commits = 0;
     const a = launchedApp({
       onHandOver: () => {
@@ -286,27 +292,64 @@ describe("disposing the app with more than one effect to end", () => {
     });
     a.dispatch("go");
     a.dispatch("go");
+    a.dispatch("go");
 
     const thrown = thrownBy(a.dispose);
 
     expect(thrown).toBeInstanceOf(AggregateError);
-    expect((thrown as AggregateError).errors).toEqual(hostFailed);
+    expect((thrown as AggregateError).errors).toEqual([one, three]);
     expect((thrown as AggregateError).message).toBe(
-      "2 throws disposing the app: host failed on one; host failed on two",
+      "2 throws disposing the app: host failed on one; host failed on three",
     );
-    expect(a.handedOver.map(kinds)).toEqual([
-      ["reducer", "effect-start", "effect-cancel"],
-      ["reducer", "effect-start", "effect-cancel"],
+    expect(a.handedOver.map(kinds)).toEqual(
+      Array.from({ length: 3 }, () => ["reducer", "effect-start", "effect-cancel"]),
+    );
+  });
+
+  it("throws what each commit threw in the order it cancels: debounce timers, then queue entries, then runs", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let disposing = false;
+    const a = launchedApp({
+      policy: { kind: "queue" },
+      onCommit: (ep) => {
+        if (disposing) throw new Error(`log refused ${ep.trigger.target} ${ep.id}`);
+      },
+    });
+    // Each on an episode of its own: the first `go`'s `load` runs once the queue starts it, the
+    // second's waits in the queue behind it, and `wait`'s `later` waits out its debounce.
+    a.dispatch("go");
+    a.dispatch("go");
+    a.dispatch("wait");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(a.pending).toHaveLength(1);
+
+    disposing = true;
+    const thrown = thrownBy(a.dispose);
+
+    // `handedOver` is in the order the triggers began: the first `go`, the second, then `wait`.
+    const [first, second, wait] = a.handedOver;
+    const refused = (ep: Episode | undefined): string =>
+      `log refused ${ep?.trigger.target} ${ep?.id}`;
+    expect(thrown).toBeInstanceOf(AggregateError);
+    expect((thrown as AggregateError).errors.map((e) => (e as Error).message)).toEqual([
+      refused(wait),
+      refused(second),
+      refused(first),
     ]);
+    expect(a.handedOver.map((ep) => ep.trigger.target)).toEqual(["go", "go", "wait"]);
+    expect(a.handedOver.map(kinds)).toEqual(
+      Array.from({ length: 3 }, () => ["reducer", "effect-start", "effect-cancel"]),
+    );
   });
 
   it("still hands over an episode held behind the one whose hand-over throws", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const hostFailed = new Error("host failed");
     let handOvers = 0;
     const a = launchedApp({
       onHandOver: () => {
         handOvers++;
-        if (handOvers === 1) throw new Error("host failed");
+        if (handOvers === 1) throw hostFailed;
       },
     });
     a.dispatch("go");
@@ -314,7 +357,7 @@ describe("disposing the app with more than one effect to end", () => {
 
     // `wait`'s debounce is cancelled first, so its episode commits first and is held behind `go`,
     // which began before it; `go`'s hand-over throws.
-    expect(() => a.dispose()).toThrow("host failed");
+    expect(thrownBy(a.dispose)).toBe(hostFailed);
 
     expect(a.handedOver.map((ep) => ep.trigger.target)).toEqual(["go", "wait"]);
   });

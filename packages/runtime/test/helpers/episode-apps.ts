@@ -95,9 +95,13 @@ export function recordDispatch(app: AppShape, reducer: string): EpisodeLogEntry[
 
 /**
  * An episode logger with a deterministic clock and ids that collects each episode as `onEpisode`
- * is handed it, in the order its trigger began, then hands it to `onHandOver`.
+ * is handed it, in the order its trigger began, then hands it to `onHandOver`. `onCommit`, when
+ * given, is its `onCommit` hook, handed each episode as it commits.
  */
-export function recordingLogger(onHandOver?: (ep: Episode) => void): {
+export function recordingLogger(
+  onHandOver?: (ep: Episode) => void,
+  onCommit?: (ep: Episode) => void,
+): {
   logger: EpisodeLogger;
   handedOver: Episode[];
 } {
@@ -111,6 +115,7 @@ export function recordingLogger(onHandOver?: (ep: Episode) => void): {
       handedOver.push(ep);
       onHandOver?.(ep);
     },
+    ...(onCommit ? { onCommit } : {}),
   });
   return { logger, handedOver };
 }
