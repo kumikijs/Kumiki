@@ -64,7 +64,11 @@ describe("kumiki dev", () => {
     const client = await (await fetch(new URL("/@kumiki-dev/client.ts", baseUrl))).text();
     const imports = Array.from(client.matchAll(/from\s*"(\/@kumiki-dev\/[^"]+)"/g), (m) => m[1]);
     expect(imports).toEqual(
-      expect.arrayContaining(["/@kumiki-dev/episode-post.ts", "/@kumiki-dev/panel.ts"]),
+      expect.arrayContaining([
+        "/@kumiki-dev/episode-post.ts",
+        "/@kumiki-dev/hot-swap.ts",
+        "/@kumiki-dev/panel.ts",
+      ]),
     );
     for (const path of imports) {
       expect((await fetch(new URL(path ?? "", baseUrl))).status, path).toBe(200);

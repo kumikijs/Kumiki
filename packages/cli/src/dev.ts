@@ -21,6 +21,7 @@ export type DevCmdOptions = {
 const VIRTUAL_CLIENT_ID = "/@kumiki-dev/client.ts";
 const VIRTUAL_PANEL_ID = "/@kumiki-dev/panel.ts";
 const VIRTUAL_POST_ID = "/@kumiki-dev/episode-post.ts";
+const VIRTUAL_SWAP_ID = "/@kumiki-dev/hot-swap.ts";
 const EPISODE_ENDPOINT = "/__kumiki/episode";
 
 export async function startDevServer(
@@ -92,6 +93,7 @@ function kumikiDevPlugin(opts: InternalOptions): Plugin {
   const clientTemplate = readFileSync(join(devSrcDir, "dev", "client.ts"), "utf8");
   const panelSource = readFileSync(join(devSrcDir, "dev", "panel.ts"), "utf8");
   const postSource = readFileSync(join(devSrcDir, "dev", "episode-post.ts"), "utf8");
+  const swapSource = readFileSync(join(devSrcDir, "dev", "hot-swap.ts"), "utf8");
 
   const targetUrl = opts.targetAbs.replace(/\\/g, "/");
   // A replacer, so a `$$` or `$&` in the path is inserted as written rather than read as a pattern.
@@ -164,14 +166,15 @@ function kumikiDevPlugin(opts: InternalOptions): Plugin {
     // resolves it from the root — the `.kumiki` file's directory — for any
     // importer, and the plugin answers the client's import as it answers the app's.
     resolveId(id) {
-      if (id === VIRTUAL_CLIENT_ID || id === VIRTUAL_PANEL_ID || id === VIRTUAL_POST_ID) return id;
-      return null;
+      const served = [VIRTUAL_CLIENT_ID, VIRTUAL_PANEL_ID, VIRTUAL_POST_ID, VIRTUAL_SWAP_ID];
+      return served.includes(id) ? id : null;
     },
 
     load(id) {
       if (id === VIRTUAL_CLIENT_ID) return clientSource;
       if (id === VIRTUAL_PANEL_ID) return panelSource;
       if (id === VIRTUAL_POST_ID) return postSource;
+      if (id === VIRTUAL_SWAP_ID) return swapSource;
       return null;
     },
 
