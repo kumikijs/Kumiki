@@ -4,6 +4,7 @@ import { applyFixPlan, type FixApplyResult, planFix } from "./fix/compile.ts";
 import { type FixFromTestOutcome, runFixFromTest } from "./fix/from-test.ts";
 import type { CompilePatch } from "./fix/patch.ts";
 import { failureLines } from "./smoke.ts";
+import { plural } from "./text.ts";
 
 export {
   applyFixPlan,
@@ -18,10 +19,6 @@ export {
 export { type FixFromTestOutcome, runFixFromTest, type TestPatchBlock } from "./fix/from-test.ts";
 export type { AutoPatch, CompilePatch, PatchAnchor, SkipReason } from "./fix/patch.ts";
 export { iterStringLiterals, planTestPatch, planTestPatchExplained } from "./fix/test-patch.ts";
-
-export function plural(n: number): string {
-  return `${n} warning${n === 1 ? "" : "s"}`;
-}
 
 function verdict(headline: string, warnings: KumikiError[]): string {
   return warnings.length > 0 ? `${headline} (${plural(warnings.length)})` : headline;

@@ -8,7 +8,7 @@
 // CI can measure a PR's base with the head's script and compare like for like.
 // The checkout's runtime must be built (`pnpm --filter @kumikijs/runtime build`,
 // or a whole `pnpm build`): `kumiki build` copies its prebuilt `dist/modules`.
-// Nothing else needs a build — the CLI and compiler run from `src` via tsx.
+// Nothing else needs a build — the CLI and compiler run from `src`.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -38,16 +38,25 @@ function files(dir) {
 }
 
 /**
- * Run `kumiki build` from `root`'s own CLI source.
- *
- * `node --import tsx` with the loader resolved from `root`, the same way the
- * CLI's tests start it: no build of the CLI itself is needed, and a base
- * checkout runs its own code rather than this one's.
+ * The loader `root`'s CLI source runs under. Node strips its types itself, but a
+ * checkout whose root lists `tsx` among its devDependencies has source Node
+ * cannot strip, and runs under the `tsx` it resolves.
+ */
+function loaderArgs(root) {
+  const rootPackage = join(root, "package.json");
+  const { devDependencies = {} } = JSON.parse(readFileSync(rootPackage, "utf8"));
+  if (!("tsx" in devDependencies)) return [];
+  return ["--import", pathToFileURL(createRequire(rootPackage).resolve("tsx")).href];
+}
+
+/**
+ * Run `kumiki build` from `root`'s own CLI source, the same way the CLI's
+ * tests start it: no build of the CLI itself is needed, and a base checkout
+ * runs its own code rather than this one's.
  */
 function kumikiBuild(root, input, outDir, flag) {
-  const tsx = pathToFileURL(createRequire(join(root, "package.json")).resolve("tsx")).href;
   const cli = join(root, "packages", "cli", "src", "kumiki.ts");
-  execFileSync(process.execPath, ["--import", tsx, cli, "build", input, outDir, flag], {
+  execFileSync(process.execPath, [...loaderArgs(root), cli, "build", input, outDir, flag], {
     cwd: root,
     stdio: "pipe",
   });

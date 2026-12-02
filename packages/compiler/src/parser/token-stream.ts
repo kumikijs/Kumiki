@@ -1,11 +1,11 @@
 import { isIntLiteral, type Pos, type Token } from "../ast.ts";
 
 export class ParseError extends Error {
-  constructor(
-    message: string,
-    public pos: Pos,
-  ) {
+  pos: Pos;
+
+  constructor(message: string, pos: Pos) {
     super(`Parse error at ${pos.line}:${pos.col}: ${message}`);
+    this.pos = pos;
   }
 }
 
@@ -30,8 +30,11 @@ export class TokenStream {
   protected level = 0;
   /** The deepest level a node of the part being measured sits at. */
   protected reached = 0;
+  protected tokens: Token[];
 
-  constructor(protected tokens: Token[]) {}
+  constructor(tokens: Token[]) {
+    this.tokens = tokens;
+  }
 
   /**
    * The one place the budget is refused, so every caller reports alike. A tile node's refusal

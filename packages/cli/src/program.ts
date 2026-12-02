@@ -1,0 +1,97 @@
+import { Command, CommanderError } from "commander";
+
+type Register = (program: Command) => string;
+
+/**
+ * Each verb with the module that registers it, in the order help lists them. A run loads only the
+ * module of the verb it names, which from source spares stripping the types of every other verb's
+ * modules. Built, the verbs share one chunk, so a run loads them all.
+ */
+const REGISTRARS: ReadonlyArray<readonly [verb: string, load: () => Promise<Register>]> = [
+  ["build", async () => (await import("./commands/build.ts")).registerBuild],
+  ["list", async () => (await import("./commands/list.ts")).registerList],
+  ["view", async () => (await import("./commands/view.ts")).registerView],
+  ["refs", async () => (await import("./commands/refs.ts")).registerRefs],
+  ["check", async () => (await import("./commands/check.ts")).registerCheck],
+  ["smoke", async () => (await import("./commands/smoke.ts")).registerSmoke],
+  ["dev", async () => (await import("./commands/dev.ts")).registerDev],
+  ["test", async () => (await import("./commands/test.ts")).registerTest],
+  ["run", async () => (await import("./commands/run.ts")).registerRun],
+  ["replay", async () => (await import("./commands/replay.ts")).registerReplay],
+  ["add", async () => (await import("./commands/add.ts")).registerAdd],
+  ["replace", async () => (await import("./commands/replace.ts")).registerReplace],
+  ["remove", async () => (await import("./commands/remove.ts")).registerRemove],
+  ["rename", async () => (await import("./commands/rename.ts")).registerRename],
+  ["edit", async () => (await import("./commands/edit.ts")).registerEdit],
+  ["patch", async () => (await import("./commands/patch.ts")).registerPatch],
+  ["lock", async () => (await import("./commands/lock.ts")).registerLock],
+  ["unlock", async () => (await import("./commands/unlock.ts")).registerUnlock],
+  ["fix", async () => (await import("./commands/fix.ts")).registerFix],
+  ["skills", async () => (await import("./commands/skills.ts")).registerSkills],
+  ["explain", async () => (await import("./commands/explain.ts")).registerExplain],
+  ["spec", async () => (await import("./commands/spec.ts")).registerSpec],
+];
+
+/** The verb `argv` names, or every verb when it names none: help has to list them all. */
+function registrarsFor(argv: readonly string[]): typeof REGISTRARS {
+  const named = REGISTRARS.filter(([verb]) => verb === argv[2]);
+  return named.length > 0 ? named : REGISTRARS;
+}
+
+async function buildProgram(
+  argv: readonly string[],
+): Promise<{ program: Command; usages: ReadonlyMap<string, string> }> {
+  const program = new Command("kumiki")
+    .description("The Kumiki CLI — compiler, runtime driver, and AI-edit toolkit")
+    .allowExcessArguments(false)
+    .showHelpAfterError(false)
+    .showSuggestionAfterError(false)
+    .exitOverride();
+  // Loaded together, registered in order: help lists the verbs as REGISTRARS does.
+  const loaded = await Promise.all(
+    registrarsFor(argv).map(async ([verb, load]) => [verb, await loadVerb(verb, load)] as const),
+  );
+  const usages = new Map(loaded.map(([verb, register]) => [verb, register(program)]));
+  return { program, usages };
+}
+
+/**
+ * A verb's module that fails to load is a broken install, not a mistake in the run, so the error
+ * carries the stack: for a syntax Node cannot strip, the stack is all that names the file.
+ */
+async function loadVerb(verb: string, load: () => Promise<Register>): Promise<Register> {
+  try {
+    return await load();
+  } catch (e) {
+    const why = e instanceof Error ? (e.stack ?? e.message) : String(e);
+    throw new Error(`could not load the '${verb}' command\n${why}`, { cause: e });
+  }
+}
+
+/** Runs `kumiki` with `argv`. Importing this module runs nothing; the `kumiki` bin calls this. */
+export async function main(argv: string[]): Promise<void> {
+  const { program, usages } = await buildProgram(argv);
+  try {
+    await program.parseAsync(argv);
+  } catch (e) {
+    if (e instanceof CommanderError) {
+      // help / version: commander already printed. Exit with its chosen code.
+      if (
+        e.code === "commander.help" ||
+        e.code === "commander.helpDisplayed" ||
+        e.code === "commander.version"
+      ) {
+        process.exit(e.exitCode ?? 0);
+      }
+      if (e.code === "commander.excessArguments" && argv[2] === "replay") {
+        console.error("kumiki replay: unexpected positional arguments after <episode-id>");
+      } else {
+        const usage = argv[2] === undefined ? undefined : usages.get(argv[2]);
+        if (usage) console.error(usage);
+      }
+      process.exit(2);
+    }
+    console.error(String(e));
+    process.exit(1);
+  }
+}

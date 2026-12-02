@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadApp as cliLoadApp } from "@kumikijs/cli";
@@ -38,9 +39,19 @@ export async function loadFactory(kumikiPath: string): Promise<() => AppShape> {
   if (result.kind !== "ok") {
     throw new Error(result.errors.map((e) => `${e.code} ${e.message}`).join(", "));
   }
-  const file = join(mkdtempSync(join(TMP_ROOT, "factory-")), "app.mjs");
+  const dir = mkdtempSync(join(TMP_ROOT, "factory-"));
+  const file = join(dir, "app.mjs");
   writeFileSync(file, result.js);
-  const mod: { createApp: () => AppShape } = await import(pathToFileURL(file).href);
+  // The query keeps a later load whose directory reuses this name from getting this module back.
+  const url = `${pathToFileURL(file).href}?load=${randomUUID()}`;
+  const mod: { createApp: () => AppShape } = await import(url);
+  // The bundle imports nothing, so nothing reads the file once it has loaded. A lock that outlasts
+  // the retries leaves the directory behind rather than failing a test whose app loaded.
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  } catch {
+    // The factory does not depend on the cleanup.
+  }
   return mod.createApp;
 }
 
