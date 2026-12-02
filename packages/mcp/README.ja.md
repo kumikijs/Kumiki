@@ -34,7 +34,7 @@ MCP クライアント（例: Claude Code）の設定例:
   "mcpServers": {
     "kumiki": {
       "command": "node",
-      "args": ["--import", "tsx", "packages/mcp/src/server.ts"]
+      "args": ["packages/mcp/src/server.ts"]
     }
   }
 }

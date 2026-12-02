@@ -19,7 +19,6 @@ export {
   planFixesExplained,
   planTestPatch,
   planTestPatchExplained,
-  plural,
   runFixFromTest,
   type SkipReason,
   type TestPatchBlock,
@@ -100,3 +99,4 @@ export {
   viewDef,
   viewWithDeps,
 } from "./store.ts";
+export { plural } from "./text.ts";

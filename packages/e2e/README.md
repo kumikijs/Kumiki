@@ -22,13 +22,13 @@ pnpm --filter @kumikijs/e2e exec playwright install chromium
 Run, from the repository root:
 
 ```sh
-pnpm exec tsx packages/e2e/src/cli.ts <app.kumiki> <scenario.browser.json> [--headed]
+node packages/e2e/src/cli.ts <app.kumiki> <scenario.browser.json> [--headed]
 ```
 
 Example:
 
 ```sh
-pnpm exec tsx packages/e2e/src/cli.ts \
+node packages/e2e/src/cli.ts \
   packages/examples/apps/06-expenses/app.kumiki \
   packages/examples/apps/06-expenses/scenario.browser.json
 ```
