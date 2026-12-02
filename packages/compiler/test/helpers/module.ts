@@ -67,6 +67,14 @@ export async function loadApp<T>(src: string, prefix?: string): Promise<T> {
   return mod.createApp();
 }
 
+/** Where a `Decoder.Json(T)` check stops: the predicate or shape refused, and the path to it. */
+export type DecodeFailure = { kind: string; args: unknown[]; path: unknown[] };
+
+/** A `Decoder.Json(T)` check: the `T` it read from the value, or where that value is no `T`. */
+export type DecodeCheck = (
+  v: unknown,
+) => { kind: "ok"; value: unknown } | { kind: "err"; value: DecodeFailure };
+
 /** The `decode` the compiled effect `effect` of `src` hands its capability's provider. */
 export async function decodeHandedBy(src: string, effect = "load"): Promise<unknown> {
   const mod = await importModule<{ default: AppShape }>(compileOrFail(src, LOADABLE), "decoder");

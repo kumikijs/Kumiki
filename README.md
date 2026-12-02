@@ -22,7 +22,7 @@ Kumiki has none of the "optimized for human cognition" machinery like JSX, Hooks
 
 ## Why Kumiki
 
-Cross-vendor measurements (Claude / Codex / Gemini) show that, from the specification alone and in a single pass, LLMs can write mid-size Kumiki apps — up to a ~600-line multi-route issue tracker — that build; larger apps (~1000+ lines) still need an edit loop. Token efficiency is also high: an equivalent app is roughly 1.4–2.0× smaller than React (tokens / lines). See [packages/benchmarks](./packages/benchmarks/).
+Cross-vendor measurements (Claude / Codex / Gemini) show that, from the specification alone, LLMs write Kumiki apps of up to ~1,000 lines that do what their task asks, scored by hidden acceptance scenarios; logic built on HTTP effects is where the spec alone falls short, and with the CLI in the loop, the agents that run their own scenarios pass every task. Token efficiency is also high: an equivalent app is roughly 1.4–2.0× smaller than React (tokens / lines). See [packages/benchmarks](./packages/benchmarks/).
 
 ## Repository layout
 
@@ -60,7 +60,7 @@ Every published package releases at the same version.
 | Package | Contents |
 |---|---|
 | [`kumiki`](./packages/kumiki/) | The `kumiki` command. Install this one |
-| [`@kumikijs/cli`](./packages/cli/) | The commands behind it: build / dev / check / smoke / test / run / replay, and the AI-editing verbs (list / view / refs / add / replace / remove / rename / edit / patch / lock / unlock / fix) |
+| [`@kumikijs/cli`](./packages/cli/) | The commands behind it: build / dev / check / smoke / test / run / replay / skills / explain / spec, and the AI-editing verbs (list / view / refs / add / replace / remove / rename / edit / patch / lock / unlock / fix) |
 | [`@kumikijs/compiler`](./packages/compiler/) | lexer, parser, typechecker, codegen |
 | [`@kumikijs/runtime`](./packages/runtime/) | DOM runtime (signal graph, mount, effect dispatch, SSR, smoke and scenario runner) |
 | [`@kumikijs/vite`](./packages/vite/) | Vite plugin: `import App from "./app.kumiki"` in any Vite project |

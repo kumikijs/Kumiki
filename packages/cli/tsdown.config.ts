@@ -7,8 +7,13 @@ export default defineConfig({
   format: "esm",
   dts: true,
   fixedExtension: false,
-  // A directory copy lands inside `to`, giving dist/dev/*.ts, where src/dev.ts reads them.
-  copy: [{ from: "src/dev/", to: "dist/" }],
+  // A directory copy lands inside `to`: dist/dev/*.ts, where src/dev.ts reads them, and
+  // dist/skills/*.md and dist/spec/*.md, where src/skills.ts reads them in an installed copy.
+  copy: [
+    { from: "src/dev/", to: "dist/" },
+    { from: "src/skills/", to: "dist/" },
+    { from: "../../docs/spec/", to: "dist/" },
+  ],
   outputOptions: {
     ...publishedOutputOptions,
     // The program imports each verb when a run names it, which spares the source run stripping the

@@ -59,6 +59,24 @@ export {
   viewHistory,
 } from "./mutate.ts";
 export {
+  type DocRoots,
+  docRoots,
+  explain,
+  listSkills,
+  missingCatalog,
+  missingSkills,
+  missingSpec,
+  readSkill,
+  readSpec,
+  type Skill,
+  skillsListing,
+  specDocs,
+  specListing,
+  unexplained,
+  unknownSkill,
+  unknownSpecDoc,
+} from "./skills.ts";
+export {
   type Coverage,
   runCmd,
   runScenarioSource,

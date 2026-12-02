@@ -88,6 +88,9 @@ export function makeEffectDispatcher(
   type QueueEntry = { id: string; token: string };
   type Queue = { tail: Promise<void>; pending: QueueEntry[] };
   type Run = { name: string; token: string; ctl: AbortController };
+  // What a launch is handed beside its request: the `effect-start` token a policy recorded at the
+  // emit, or, under `once`, what gives the input back should recording it at the launch throw.
+  type Start = { token: string; unspend?: never } | { token?: never; unspend: () => void };
   type RunState = {
     // Keyed by `EffectId`: what `http.cancel` names and `latest` replaces.
     inflight: Map<string, AbortController>;
@@ -102,6 +105,9 @@ export function makeEffectDispatcher(
     timers: Map<string, TimerEntry>;
     onceSeen: Map<string, Map<string, string>>;
     queues: Map<string, Queue>;
+    // How many emits a debounced effect has had, so an emit can tell that a reducer the report of
+    // a throw ran emitted the effect again, whether or not that emit left a timer.
+    debounced: Map<string, number>;
   };
   const state: RunState = {
     inflight: new Map(),
@@ -110,6 +116,7 @@ export function makeEffectDispatcher(
     timers: new Map(),
     onceSeen: new Map(),
     queues: new Map(),
+    debounced: new Map(),
   };
   // Set by `dispose`, so an emit that reaches the dispatcher afterwards (a reducer's later emits,
   // when an invoke disposed the app during its dispatch) launches nothing.
@@ -129,6 +136,23 @@ export function makeEffectDispatcher(
     }
   };
 
+  // Records a request's `effect-start`: at the emit under a policy that defers the launch, and as
+  // it launches under the others. What that throws goes to `onThrow`, as what throws inside
+  // `launch` does, and not to the reducer that emitted; the request does not run, which
+  // `undefined` says. `unspend` runs first, so a reducer the report runs, such as an `app.error`
+  // reducer, finds the policy's state as a later emit should: under `once` it gives the input
+  // back, so that reducer can emit it again, and under `debounce` it settles the request's id,
+  // which names nothing once the request leaves no timer.
+  const claim = (eff: EffectSpec, input: unknown, unspend?: () => void): string | undefined => {
+    try {
+      return onLaunch?.(eff.name, input) ?? "";
+    } catch (e) {
+      unspend?.();
+      onThrow(eff.name, e);
+      return undefined;
+    }
+  };
+
   // What throws past a launch, outside the reducers its result runs, such as a host's episode
   // logger recording the request, goes to `onThrow`: a promise nothing handles would drop it, and
   // under `queue` the next entry would run as its rejection handler and discard it.
@@ -136,9 +160,10 @@ export function makeEffectDispatcher(
     eff: EffectSpec,
     input: unknown,
     id: string,
-    presetToken?: string,
+    start?: Start,
   ): Promise<void> => {
     if (disposed) return;
+    const presetToken = start?.token;
     let token = presetToken;
     try {
       // Empty cap = standard presentation effect (e.g. scroll-to); no permission gate.
@@ -151,7 +176,8 @@ export function makeEffectDispatcher(
         }
         return;
       }
-      token = presetToken ?? onLaunch?.(eff.name, input) ?? "";
+      token = presetToken ?? claim(eff, input, start?.unspend);
+      if (token === undefined) return;
       const ctl = new AbortController();
       const run: Run = { name: eff.name, token, ctl };
       state.inflight.set(id, ctl);
@@ -172,21 +198,11 @@ export function makeEffectDispatcher(
     }
   };
 
-  // A policy that defers the launch records its `effect-start` at the emit. What that throws goes
-  // to `onThrow`, as what throws inside `launch` does, and not to the reducer that emitted; the
-  // request does not run, which `undefined` says.
-  const claim = (eff: EffectSpec, input: unknown): string | undefined => {
-    try {
-      return onLaunch?.(eff.name, input) ?? "";
-    } catch (e) {
-      onThrow(eff.name, e);
-      return undefined;
-    }
-  };
-
   // Releasing a request a policy deferred can commit the episode that claimed it, which hands it to
   // the logger's hooks. What they throw goes to `onThrow`, not to the reducer whose emit released
-  // it, so the dispatch carries on: a `debounce` still schedules the emit that replaced the request.
+  // it, so the dispatch carries on: a `debounce` still schedules the emit that replaced the request,
+  // unless a reducer the report runs emits the same effect, whose emit replaces it, or disposes
+  // the app.
   const release = (token: string, name: string): void => {
     try {
       onPolicyCancel?.(token, name);
@@ -253,25 +269,37 @@ export function makeEffectDispatcher(
         }
         seen.set(k, id);
         state.onceSeen.set(eff.name, seen);
-        void launch(eff, input, id);
+        // Only a throw as `effect-start` is recorded gives the input back: that is the host's
+        // logger failing, not an outcome of the request.
+        void launch(eff, input, id, { unspend: () => seen.delete(k) });
         return;
       }
       if (policy.kind === "debounce") {
+        // Each step leaves the timers as a later emit should find them before it can report a
+        // throw, since a reducer the report runs, such as an `app.error` reducer, can emit again.
+        const emitted = (state.debounced.get(eff.name) ?? 0) + 1;
+        state.debounced.set(eff.name, emitted);
         const prev = state.timers.get(eff.name);
         if (prev?.kind === "debounce") {
           clearTimeout(prev.h);
+          state.timers.delete(eff.name);
           absorb(prev.id, id);
           if (prev.token) release(prev.token, eff.name);
+          if (disposed) return;
+          // An emit the release's report made came after this one, so it replaces this one, even
+          // when it left no timer: its own `effect-start` threw, or the report cancelled it.
+          if (state.debounced.get(eff.name) !== emitted) {
+            const next = state.timers.get(eff.name);
+            if (next) absorb(id, next.id);
+            else settle(id);
+            return;
+          }
         }
-        const token = claim(eff, input);
-        if (token === undefined) {
-          state.timers.delete(eff.name);
-          settle(id);
-          return;
-        }
+        const token = claim(eff, input, () => settle(id));
+        if (token === undefined) return;
         const h = setTimeout(() => {
           state.timers.delete(eff.name);
-          void launch(eff, input, id, token);
+          void launch(eff, input, id, { token });
         }, policy.ms);
         state.timers.set(eff.name, { kind: "debounce", h, id, token });
         return;
@@ -286,7 +314,7 @@ export function makeEffectDispatcher(
           const idx = q.pending.indexOf(entry);
           if (idx === -1) return;
           q.pending.splice(idx, 1);
-          await launch(eff, input, id, token);
+          await launch(eff, input, id, { token });
         };
         q.tail = q.tail.then(runNext, runNext);
         state.queues.set(eff.name, q);
@@ -449,7 +477,7 @@ const SHOWN_MAX = 200;
 
 // The likeliest such answer is a payload or a function left unwrapped, so its text is cut short:
 // the message reaches the page and the console. It is cut between characters, never inside one.
-function shownResult(v: unknown): string {
+export function shownResult(v: unknown): string {
   if (v instanceof Error) return String(v);
   const chars = Array.from(writtenOut(v));
   return chars.length > SHOWN_MAX ? `${chars.slice(0, SHOWN_MAX).join("")}…` : chars.join("");

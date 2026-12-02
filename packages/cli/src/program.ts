@@ -26,6 +26,9 @@ const REGISTRARS: ReadonlyArray<readonly [verb: string, load: () => Promise<Regi
   ["lock", async () => (await import("./commands/lock.ts")).registerLock],
   ["unlock", async () => (await import("./commands/unlock.ts")).registerUnlock],
   ["fix", async () => (await import("./commands/fix.ts")).registerFix],
+  ["skills", async () => (await import("./commands/skills.ts")).registerSkills],
+  ["explain", async () => (await import("./commands/explain.ts")).registerExplain],
+  ["spec", async () => (await import("./commands/spec.ts")).registerSpec],
 ];
 
 /** The verb `argv` names, or every verb when it names none: help has to list them all. */
