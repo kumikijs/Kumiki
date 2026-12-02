@@ -44,6 +44,27 @@ function listeningUrl(child: ReturnType<typeof spawn>): Promise<string> {
   });
 }
 
+// The MCP server and the Vite plugin's users import the package; only the `kumiki` bin runs it.
+describe("the built @kumikijs/cli as a library", () => {
+  it("runs no command when it is imported", { timeout: 60_000 }, () => {
+    const index = pathToFileURL(join(cliDir, "dist", "index.js")).href;
+    const run = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `await import(${JSON.stringify(index)}); console.log("imported");`,
+      ],
+      { encoding: "utf8" },
+    );
+    expect({ code: run.status, stdout: run.stdout, stderr: run.stderr }).toEqual({
+      code: 0,
+      stdout: "imported\n",
+      stderr: "",
+    });
+  });
+});
+
 // An installed CLI has no repository around it: the skills and the spec it prints are the copies
 // the build put beside it.
 describe("kumiki skills and spec from the built CLI", () => {
