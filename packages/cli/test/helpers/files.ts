@@ -24,7 +24,7 @@ export const NOT_A_FILE: Array<[string, (path: string) => void]> = [
  * A fresh directory under `parent` (the OS temp dir by default), removed when the current test
  * finishes.
  */
-export function tempDir(parent = tmpdir()): string {
+export function tempDir(parent: string = tmpdir()): string {
   const dir = mkdtempSync(join(parent, "kumiki-cli-test-"));
   // Retried: on Windows a server or watcher that closed a moment before can still hold the files.
   onTestFinished(() =>

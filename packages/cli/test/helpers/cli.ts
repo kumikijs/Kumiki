@@ -23,7 +23,7 @@ export const CHILD_TIMEOUT_MS = 60_000;
 export const spawns = (n: number): { timeout: number } => ({
   timeout: n * CHILD_TIMEOUT_MS + 10_000,
 });
-export const SPAWN = spawns(1);
+export const SPAWN: { timeout: number } = spawns(1);
 
 /** The last lines a child wrote to stderr, for the message that says it was stopped. */
 function stderrTail(stderr: string, lines = 20): string {
@@ -161,7 +161,7 @@ export async function waitFor(
   cli: CliChild,
   done: () => boolean,
   what: string,
-  ms = CHILD_TIMEOUT_MS,
+  ms: number = CHILD_TIMEOUT_MS,
 ): Promise<void> {
   const deadline = Date.now() + ms;
   while (!done()) {

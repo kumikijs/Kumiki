@@ -1,11 +1,17 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { build, type PluginOption } from "vite";
+import { build, type Plugin, type PluginOption } from "vite";
 import { expect } from "vitest";
 import { type KumikiPluginOptions, kumiki } from "../../src/index.ts";
 
 /** The `app` line every fixture whose root tile is `App` ends with. */
 export const APP_A = `app A caps=[] routes={"/" -> App, "/404" -> App} init=[]`;
+
+/** A hook of a Vite plugin, as the function it calls rather than the object hook it may be. */
+type HookFn<K extends "transform" | "resolveId" | "config"> = Extract<
+  NonNullable<Plugin[K]>,
+  (...args: never[]) => unknown
+>;
 
 /** Vite hooks may be a function or an object hook; normalize to a callable. */
 function hookOf<T>(hook: T | { handler: T } | undefined, name: string): T {
@@ -14,15 +20,15 @@ function hookOf<T>(hook: T | { handler: T } | undefined, name: string): T {
   return fn;
 }
 
-export function transformOf(opts?: KumikiPluginOptions) {
+export function transformOf(opts?: KumikiPluginOptions): HookFn<"transform"> {
   return hookOf(kumiki(opts).transform, "transform");
 }
 
-export function resolveIdOf() {
+export function resolveIdOf(): HookFn<"resolveId"> {
   return hookOf(kumiki().resolveId, "resolveId");
 }
 
-export function configOf() {
+export function configOf(): HookFn<"config"> {
   return hookOf(kumiki().config, "config");
 }
 
