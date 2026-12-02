@@ -97,15 +97,16 @@ type Seen = { ok: unknown[]; appErrors: Record<string, unknown>[] };
 
 /**
  * `send` emits `load` once for each of `inputs`, under `policy`, and `loaded` notes what each
- * `.ok` hands it. `app.error` notes every `PanicInfo`. `load` needs `storage.read`, which the app
- * declares unless `caps` leaves it out.
+ * `.ok` hands it. `app.error` notes every `PanicInfo`, and with `resend` emits `inputs` again.
+ * `load` needs `storage.read`, which the app declares unless `caps` leaves it out.
  */
 function sendApp(
   policy: EffectSpec["policy"],
   inputs: readonly string[],
-  caps: readonly string[] = ["storage.read"],
+  { caps = ["storage.read"], resend = false }: { caps?: readonly string[]; resend?: boolean } = {},
 ): { app: AppShape; seen: Seen } {
   const seen: Seen = { ok: [], appErrors: [] };
+  const loads = (): EmitSpec[] => inputs.map((i) => ({ effect: "load", args: [i] }));
   const app = bareApp({
     caps: [...caps],
     effects: {
@@ -120,7 +121,7 @@ function sendApp(
       {
         name: "send",
         event: { kind: "ui", ev: "click" },
-        apply: () => ({ slots: {}, emits: inputs.map((i) => ({ effect: "load", args: [i] })) }),
+        apply: () => ({ slots: {}, emits: loads() }),
       },
       {
         name: "loaded",
@@ -135,7 +136,7 @@ function sendApp(
         event: { kind: "lifecycle", name: "app.error" },
         apply: (_live, payload) => {
           seen.appErrors.push(payload.$event as Record<string, unknown>);
-          return { slots: {}, emits: [] };
+          return { slots: {}, emits: resend ? loads() : [] };
         },
       },
     ],
@@ -287,6 +288,26 @@ describe("a throw past an effect's launch, outside the reducers its result runs"
     expect(seen.ok).toEqual([]);
   });
 
+  // The window closes on its own, so a request that threw as it was recorded keeps it.
+  it("under throttle, from the logger at effect-start, keeps the window the request opened", async () => {
+    const { app } = sendApp({ kind: "throttle", ms: 1000 }, ["a"]);
+    const invoke = vi.spyOn(app.effects.load as EffectSpec, "invoke");
+    sent(app, throwingLogger("effect-start", [1]).logger, 2);
+    await settled();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it.each(
+    POLICIES,
+  )("under %s, from the logger at effect-start, leaves the input to a later click's emit", async (_, policy) => {
+    const { app, seen } = sendApp(policy, ["a"]);
+    sent(app, throwingLogger("effect-start", [1]).logger);
+    await settled();
+    (app as MountedApp)._dispatch("send", {});
+    await settled();
+    expect(seen.ok).toEqual(["a"]);
+  });
+
   it.each(
     POLICIES,
   )("under %s, from the logger at effect-end, runs no .ok reducer for the request", async (_, policy) => {
@@ -409,6 +430,110 @@ describe("a throw past an effect's launch, outside the reducers its result runs"
   });
 });
 
+// A step of `ONCE_CASES`: a reducer to dispatch, or a wait for every request to settle.
+const WAIT = Symbol("wait");
+
+describe("under once, what spends an input", () => {
+  let errors: string[];
+  beforeEach(() => {
+    errors = captureConsole("error");
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  // Each case: where the logger throws and for which requests, the steps, and the inputs whose
+  // invoke runs.
+  const ONCE_CASES: [string, ThrowSite, number[], (string | typeof WAIT)[], string[]][] = [
+    [
+      "a request that threw at effect-start does not, so the input's next emit launches",
+      "effect-start",
+      [1],
+      ["sendFirst", WAIT, "sendFirst", WAIT, "sendFirst", "sendSecond"],
+      ["r1", "r2"],
+    ],
+    [
+      "a request that threw at effect-start does not, even when the next emit is in the same turn",
+      "effect-start",
+      [1],
+      ["sendFirst", "sendFirst"],
+      ["r1"],
+    ],
+    [
+      "a request that threw at effect-start gives back no other input",
+      "effect-start",
+      [2],
+      ["sendFirst", WAIT, "sendSecond", WAIT, "sendSecond", "sendFirst"],
+      ["r1", "r2"],
+    ],
+    [
+      "a request that threw at effect-end does, since it ran",
+      "effect-end",
+      [1],
+      ["sendFirst", WAIT, "sendFirst"],
+      ["r1"],
+    ],
+    ["a request that ran does", "effect-start", [], ["sendFirst", WAIT, "sendFirst"], ["r1"]],
+    ["a request in flight does", "effect-start", [], ["sendFirst", "sendFirst"], ["r1"]],
+    [
+      "a request a cancel reached does",
+      "effect-start",
+      [],
+      ["sendFirst", "cancelFirst", WAIT, "sendFirst"],
+      ["r1"],
+    ],
+  ];
+
+  it.each(ONCE_CASES)("%s", async (_, site, failing, steps, ran) => {
+    const { app } = releaseApp({ kind: "once" });
+    const invoke = vi.spyOn(app.effects.load as EffectSpec, "invoke");
+    mounted(app, throwingLogger(site, failing).logger);
+    for (const step of steps) {
+      if (step === WAIT) await settled();
+      else (app as MountedApp)._dispatch(step, {});
+    }
+    await settled();
+    expect(invoke.mock.calls.map(([input]) => input)).toEqual(ran);
+  });
+
+  it("a request the capability check refused does", async () => {
+    const { app, seen } = sendApp({ kind: "once" }, ["a"], { caps: [] });
+    sent(app, throwingLogger("effect-start", []).logger);
+    await settled();
+    (app as MountedApp)._dispatch("send", {});
+    await settled();
+    expect(seen.appErrors).toEqual([expect.objectContaining({ category: "capability" })]);
+  });
+
+  // The input is given back before the throw is reported, so an `app.error` reducer that emits it
+  // again launches it.
+  it("an app.error reducer's emit of the input that threw at effect-start launches it", async () => {
+    const { app, seen } = sendApp({ kind: "once" }, ["a"], { resend: true });
+    sent(app, throwingLogger("effect-start", [1]).logger);
+    await settled();
+    expect(seen.appErrors).toHaveLength(1);
+    expect(seen.ok).toEqual(["a"]);
+  });
+
+  // The emit the `app.error` reducer makes throws as it is recorded too. That report runs inside
+  // the first one, so it reaches the console but not `app.error`, which would emit again.
+  it("an app.error reducer's emit that throws at effect-start again is not reported to app.error, and leaves the input unspent", async () => {
+    const { app, seen } = sendApp({ kind: "once" }, ["a"], { resend: true });
+    const invoke = vi.spyOn(app.effects.load as EffectSpec, "invoke");
+    sent(app, throwingLogger("effect-start", [1, 2]).logger);
+    await settled();
+    expect(seen.appErrors).toHaveLength(1);
+    expect(invoke).not.toHaveBeenCalled();
+    expect(reports(errors)).toEqual([
+      expect.stringContaining(`[kumiki] error in effect "load": ${SINK_DOWN}`),
+      expect.stringContaining(`[kumiki] error in effect "load": ${SINK_DOWN}`),
+    ]);
+    (app as MountedApp)._dispatch("send", {});
+    await settled();
+    expect(seen.ok).toEqual(["a"]);
+  });
+});
+
 describe("a throw from the built-in logger's hook, as a request's episode commits", () => {
   let errors: string[];
   beforeEach(() => {
@@ -455,7 +580,7 @@ describe("a throw from the built-in logger's hook, as a request's episode commit
   // entry's `effect-start` commits its click's episode.
   it("from onEpisode, as a refused queue entry's episode commits, is reported beside the refusals", async () => {
     const rejections = unhandledRejections();
-    const { app, seen } = sendApp({ kind: "queue" }, ["a"], []);
+    const { app, seen } = sendApp({ kind: "queue" }, ["a"], { caps: [] });
     const { logger, opened } = hookThrowingOnce("onEpisode");
     sent(app, logger, 3);
     await settled();
@@ -532,5 +657,275 @@ describe("a throw from the built-in logger's hook, as a dispatch releases a requ
     const withPanic = logger.list().filter((ep) => ep.steps.some((s) => s.kind === "panic"));
     expect(withPanic.map((ep) => ep.id)).toEqual(named === undefined ? [] : [named]);
     expect(rejections).toEqual([]);
+  });
+});
+
+/** How the logger throws, once, as it records a request's `effect-end`. */
+type EndThrow =
+  /** A host's logger, before it hands the step to the built-in one. */
+  | "from a host's logger before the built-in records it"
+  /** The built-in logger itself, whose clock throws as it stamps the step. */
+  | "from the built-in logger's clock"
+  /** A host's logger, once the built-in has recorded it, so the scope it handed back is lost. */
+  | "from a host's logger after the built-in records it";
+
+/**
+ * The built-in logger with an `onEpisode` hook that notes each episode it is handed and then
+ * runs `hook`, thrown at once as a request's `effect-end` is recorded, as `how` says. Also the
+ * ids of the episodes it opened, oldest first.
+ */
+function endThrowingOnce(
+  how: EndThrow,
+  hook: (ep: Episode) => void = () => {},
+): { logger: EpisodeLogger; opened: string[]; handed: string[] } {
+  let thrown = false;
+  const throwOnce = (): void => {
+    if (thrown) return;
+    thrown = true;
+    throw new Error(SINK_DOWN);
+  };
+  let stamping = false;
+  const handed: string[] = [];
+  const base = createEpisodeLogger({
+    now: () => {
+      if (stamping) throwOnce();
+      return Date.now();
+    },
+    onEpisode: (ep) => {
+      handed.push(ep.id);
+      hook(ep);
+    },
+  });
+  const opened: string[] = [];
+  const logger: EpisodeLogger = {
+    ...base,
+    beginTrigger(t) {
+      const id = base.beginTrigger(t);
+      opened.push(id);
+      return id;
+    },
+    recordEffectEnd(token, name, result, value) {
+      if (how === "from a host's logger before the built-in records it") throwOnce();
+      stamping = how === "from the built-in logger's clock";
+      try {
+        const exit = base.recordEffectEnd(token, name, result, value);
+        if (how === "from a host's logger after the built-in records it") throwOnce();
+        return exit;
+      } finally {
+        stamping = false;
+      }
+    },
+  };
+  return { logger, opened, handed };
+}
+
+const CLOCK_DOWN = "clock offline";
+
+/**
+ * The built-in logger with an `onEpisode` hook, whose clock throws from the stamp of a request's
+ * `effect-end` until that request has been released. Also the ids of the episodes it opened and
+ * of those it handed over, oldest first.
+ */
+function clockDownUntilRelease(): { logger: EpisodeLogger; opened: string[]; handed: string[] } {
+  let down = false;
+  const handed: string[] = [];
+  const base = createEpisodeLogger({
+    now: () => {
+      if (down) throw new Error(CLOCK_DOWN);
+      return Date.now();
+    },
+    onEpisode: (ep) => {
+      handed.push(ep.id);
+    },
+  });
+  const opened: string[] = [];
+  const logger: EpisodeLogger = {
+    ...base,
+    beginTrigger(t) {
+      const id = base.beginTrigger(t);
+      opened.push(id);
+      return id;
+    },
+    recordEffectEnd(token, name, result, value) {
+      down = true;
+      return base.recordEffectEnd(token, name, result, value);
+    },
+    cancelPendingEffect(token, name) {
+      try {
+        base.cancelPendingEffect(token, name);
+      } finally {
+        down = false;
+      }
+    },
+  };
+  return { logger, opened, handed };
+}
+
+/** `sendApp` with one `load` of `a`, mounted under `logger`: click `send`, then `other`. */
+function sentThenOther(policy: EffectSpec["policy"], logger: EpisodeLogger): Seen {
+  const { app, seen } = sendApp(policy, ["a"]);
+  app.reducers.push(onClick("other", []));
+  sent(app, logger);
+  (app as MountedApp)._dispatch("other", {});
+  return seen;
+}
+
+describe("a throw as the logger records a request's effect-end", () => {
+  let errors: string[];
+  beforeEach(() => {
+    errors = captureConsole("error");
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  // With the `effect-end` not recorded, the claim is released as a dropped launch's is. Recorded,
+  // it pairs the `effect-start`, and the `app.error` reducer runs inside the scope it opened.
+  const ENDS: [EndThrow, string[]][] = [
+    [
+      "from a host's logger before the built-in records it",
+      ["reducer", "effect-start", "panic", "effect-cancel"],
+    ],
+    ["from the built-in logger's clock", ["reducer", "effect-start", "panic", "effect-cancel"]],
+    [
+      "from a host's logger after the built-in records it",
+      ["reducer", "effect-start", "effect-end", "panic", "reducer"],
+    ],
+  ];
+  const cases = POLICIES.flatMap(([name, policy]) =>
+    ENDS.map(([how, steps]): [string, EndThrow, EffectSpec["policy"], string[]] => [
+      name,
+      how,
+      policy,
+      steps,
+    ]),
+  );
+
+  it.each(
+    cases,
+  )("under %s, %s, commits the click's episode and hands over every episode in order", async (_, how, policy, steps) => {
+    const rejections = unhandledRejections();
+    const { logger, opened, handed } = endThrowingOnce(how);
+    const seen = sentThenOther(policy, logger);
+    await settled();
+    expect(handed).toEqual(opened);
+    const click = logger.list().find((ep) => ep.id === opened[0]);
+    expect(click?.status).toBe("panic");
+    expect(click?.steps.map((step) => step.kind)).toEqual(steps);
+    expect(seen.ok).toEqual([]);
+    expect(seen.appErrors).toEqual([
+      expect.objectContaining({
+        message: SINK_DOWN,
+        location: 'effect "load"',
+        category: "effect",
+        "episode-id": some(opened[0]),
+      }),
+    ]);
+    expect(reports(errors)).toEqual([
+      expect.stringContaining(`[kumiki] error in effect "load": ${SINK_DOWN}`),
+    ]);
+    expect(rejections).toEqual([]);
+  });
+
+  it("names the effect in the effect-cancel that releases the claim", async () => {
+    const { logger, opened } = endThrowingOnce("from the built-in logger's clock");
+    sentThenOther(undefined, logger);
+    await settled();
+    const click = logger.list().find((ep) => ep.id === opened[0]);
+    expect(click?.steps.at(-1)).toEqual(
+      expect.objectContaining({ kind: "effect-cancel", targetId: "load" }),
+    );
+  });
+
+  // The release commits the click's episode, which hands it to `onEpisode`; by then the episode
+  // is stored, so this second throw names no episode.
+  it("reports a throw from the hook, as the release commits the episode, with no episode", async () => {
+    const rejections = unhandledRejections();
+    let hookThrew = false;
+    const { logger, opened, handed } = endThrowingOnce(
+      "from a host's logger before the built-in records it",
+      (ep) => {
+        if (hookThrew || ep.trigger.kind !== "ui.click") return;
+        hookThrew = true;
+        throw new Error("hook offline");
+      },
+    );
+    const seen = sentThenOther(undefined, logger);
+    await settled();
+    expect(seen.appErrors).toEqual([
+      expect.objectContaining({ message: SINK_DOWN, "episode-id": some(opened[0]) }),
+      expect.objectContaining({
+        message: "hook offline",
+        location: 'effect "load"',
+        category: "effect",
+        "episode-id": NONE,
+      }),
+    ]);
+    expect(reports(errors)).toHaveLength(2);
+    expect(handed).toEqual(opened);
+    expect(rejections).toEqual([]);
+  });
+
+  // With no `app.error` reducer, no trigger begins between the report and the release, so the
+  // clock is still down for the `panic` step and then for the `effect-cancel`.
+  it.each(
+    POLICIES,
+  )("under %s, with the clock down until the release, still commits the click's episode", async (_, policy) => {
+    const rejections = unhandledRejections();
+    const { logger, opened, handed } = clockDownUntilRelease();
+    const { app } = sendApp(policy, ["a"]);
+    app.reducers.splice(
+      app.reducers.findIndex((r) => r.name === "onError"),
+      1,
+    );
+    app.reducers.push(onClick("other", []));
+    sent(app, logger);
+    (app as MountedApp)._dispatch("other", {});
+    await settled();
+    expect(handed).toEqual(opened);
+    expect(logger.hasOpenEpisode()).toBe(false);
+    expect(reports(errors)).toEqual([
+      expect.stringContaining(`[kumiki] error in effect "load": ${CLOCK_DOWN}`),
+      expect.stringContaining(`[kumiki] error in effect "load": ${CLOCK_DOWN}`),
+    ]);
+    expect(rejections).toEqual([]);
+  });
+
+  it.each(
+    ENDS.map(([how]) => how),
+  )("%s, releases the claim when reporting the throw throws", async (how) => {
+    const rejections = unhandledRejections();
+    vi.mocked(console.error).mockImplementationOnce(() => {
+      throw new Error("console offline");
+    });
+    const { logger, opened, handed } = endThrowingOnce(how);
+    sentThenOther(undefined, logger);
+    await settled();
+    expect(handed).toEqual(opened);
+    expect(logger.hasOpenEpisode()).toBe(false);
+    expect(rejections).toEqual([]);
+  });
+
+  // The `app.error` reducer runs in the scope the recorded `effect-end` opened, so the click's
+  // episode claims what it emits, and commits only once that request's result has run.
+  it("from a host's logger after the built-in records it, commits once what app.error emitted is over", async () => {
+    const atHand = new Map<string, string[]>();
+    const { logger, opened, handed } = endThrowingOnce(
+      "from a host's logger after the built-in records it",
+      (ep) => {
+        atHand.set(
+          ep.id,
+          ep.steps.map((step) => step.kind),
+        );
+      },
+    );
+    const { app, seen } = sendApp(undefined, ["a"], { resend: true });
+    sent(app, logger);
+    await settled();
+    expect(seen.ok).toEqual(["a"]);
+    expect(handed).toEqual(opened);
+    const click = logger.list().find((ep) => ep.id === opened[0]);
+    expect(click?.steps.filter((step) => step.kind === "effect-end")).toHaveLength(2);
+    expect(atHand.get(opened[0] ?? "")).toEqual(click?.steps.map((step) => step.kind));
   });
 });

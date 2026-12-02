@@ -37,10 +37,6 @@ function sortedIds(ts: Record<TodoId, Todo>): TodoId[] {
   return Object.keys(ts).sort((a, b) => ts[b]!.createdAt - ts[a]!.createdAt);
 }
 
-function isFilterActive(current: Filter, f: Filter): "primary" | "ghost" {
-  return current === f ? "primary" : "ghost";
-}
-
 function freshId(): TodoId {
   return crypto.randomUUID();
 }
@@ -92,14 +88,14 @@ type FilterTabProps = {
 };
 
 function FilterTab({ current, filter, setFilter }: FilterTabProps) {
-  const variant = isFilterActive(current, filter);
+  const active = current === filter;
   return (
     <button
       type="button"
       onClick={() => setFilter(filter)}
       style={{
-        background: variant === "primary" ? theme.colors.primary : "transparent",
-        color: variant === "primary" ? theme.colors.surface : theme.colors.fg,
+        background: active ? theme.colors.primary : theme.colors.surface,
+        color: active ? theme.colors.surface : theme.colors.fg,
         border: `1px solid ${theme.colors.border}`,
         borderRadius: theme.radius.md,
         padding: "6px 12px",
@@ -172,11 +168,12 @@ export function App() {
 
   const addTodo = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (draft.length >= 280 || draft.length === 0) return;
+    const text = draft.trim();
+    if (draft.length >= 280 || text.length === 0) return;
     const id = freshId();
     setTodos((prev) => ({
       ...prev,
-      [id]: { id, text: draft, done: false, createdAt: Date.now() },
+      [id]: { id, text, done: false, createdAt: Date.now() },
     }));
     setDraft("");
   };
@@ -221,23 +218,41 @@ export function App() {
     >
       <h1 style={{ margin: 0, fontSize: "32px" }}>Todos</h1>
       <form onSubmit={addTodo}>
-        <input
-          type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.currentTarget.value)}
-          placeholder="What needs to be done?"
-          autoFocus
-          style={{
-            width: "100%",
-            padding: "6px 10px",
-            border: `1px solid ${theme.colors.border}`,
-            borderRadius: theme.radius.sm,
-            background: theme.colors.surface,
-            color: theme.colors.fg,
-            fontSize: "16px",
-            boxSizing: "border-box",
-          }}
-        />
+        <div style={{ display: "flex", flexDirection: "row", gap: theme.spacing.sm }}>
+          <input
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.currentTarget.value)}
+            placeholder="What needs to be done?"
+            autoFocus
+            style={{
+              width: "100%",
+              padding: "6px 10px",
+              border: `1px solid ${theme.colors.border}`,
+              borderRadius: theme.radius.sm,
+              background: theme.colors.surface,
+              color: theme.colors.fg,
+              fontSize: "16px",
+              boxSizing: "border-box",
+            }}
+          />
+          <button
+            type="submit"
+            style={{
+              background: theme.colors.primary,
+              color: theme.colors.surface,
+              border: "none",
+              borderRadius: theme.radius.sm,
+              padding: "6px 12px",
+              cursor: "pointer",
+            }}
+          >
+            Add
+          </button>
+        </div>
+        {draft.length >= 280 && (
+          <p style={{ margin: 0, color: theme.colors.danger }}>Must be less than 280 characters</p>
+        )}
       </form>
       {ready ? (
         <div style={{ display: "flex", flexDirection: "column", gap: theme.spacing.md }}>

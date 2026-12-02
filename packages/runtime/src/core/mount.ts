@@ -585,7 +585,21 @@ export function mountCore(
     key: unknown,
     token = "",
   ): void {
-    const exitScope = episode?.recordEffectEnd(token, effect, outcome, value);
+    let exitScope: (() => void) | undefined;
+    try {
+      exitScope = episode?.recordEffectEnd(token, effect, outcome, value);
+    } catch (e) {
+      // No reducer runs on a result the log could not take, as after any throw past a launch. The
+      // claim is released only after the report, so the `panic` step lands on the episode that
+      // claimed the request before that episode can commit. What the release throws propagates to
+      // the dispatcher, which reports it as it does a throw while the result's scope closes.
+      try {
+        handleLaunchThrow(effect, e, token);
+      } finally {
+        episode?.cancelPendingEffect(token, effect);
+      }
+      return;
+    }
     // What throws past a reducer's body here, such as the dispatch of what it emitted or the
     // episode logger recording its render or closing its episode, is not another result: the
     // request already has its one. Each such throw is an error of the app, reported as a reducer
