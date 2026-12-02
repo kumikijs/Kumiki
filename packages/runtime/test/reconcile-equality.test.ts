@@ -93,10 +93,12 @@ const nullBag = (v: number): Record<string, unknown> =>
   Object.assign(Object.create(null) as Record<string, unknown>, { v });
 
 class Point {
-  constructor(
-    readonly x: number,
-    readonly y: number,
-  ) {}
+  readonly x: number;
+  readonly y: number;
+  constructor(x: number, y: number) {
+    this.x = x;
+    this.y = y;
+  }
   get label(): string {
     return `${this.x},${this.y}`;
   }

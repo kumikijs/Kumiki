@@ -134,13 +134,17 @@ export function referencesIn(def: Def, index: DefIndex): Reference[] {
 }
 
 class Walker {
-  constructor(
-    private readonly index: DefIndex,
-    private readonly out: Reference[],
-    // Outside a test body a `<slots.X>` is E0109 and reads nothing, so an edge there would be a
-    // read that does not happen, which E0304 would report a second time.
-    private readonly wildcardsNameSlots: boolean,
-  ) {}
+  private readonly index: DefIndex;
+  private readonly out: Reference[];
+  // Outside a test body a `<slots.X>` is E0109 and reads nothing, so an edge there would be a
+  // read that does not happen, which E0304 would report a second time.
+  private readonly wildcardsNameSlots: boolean;
+
+  constructor(index: DefIndex, out: Reference[], wildcardsNameSlots: boolean) {
+    this.index = index;
+    this.out = out;
+    this.wildcardsNameSlots = wildcardsNameSlots;
+  }
 
   private add(layer: RefLayer, name: string, pos: Pos | undefined): void {
     if (!pos) return;
