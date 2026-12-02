@@ -27,7 +27,7 @@ export function capsForInput(input: {
 
 type CapabilityList = z.ZodOptional<z.ZodArray<z.ZodString>>;
 
-const capabilityList: CapabilityList = z.array(z.string()).optional();
+const capabilityList = z.array(z.string()).optional();
 
 const READ_FROM_PATH =
   "With `path`, the nearest kumiki.caps.json at or above it is read automatically.";

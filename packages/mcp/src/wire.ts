@@ -20,14 +20,15 @@ export type Diagnostic = {
 export const DIAGNOSTIC_SHAPE =
   'Each diagnostic is `{code, kind, message, line, col, severity}`; `severity` is `"error"` (the file fails `check`, and `build` too unless only a `strict*` toggle surfaced it) or `"warning"` (advisory: reported, but fails neither; docs/spec/errors.md).';
 
-/** A tool's answer: one text item for each part. */
 export type ToolText = { content: { type: "text"; text: string }[] };
+
+export type ToolFailure = ToolText & { isError: true };
 
 export function text(...parts: string[]): ToolText {
   return { content: parts.map((s) => ({ type: "text" as const, text: s })) };
 }
 
-export function failed(...parts: string[]): ToolText & { isError: boolean } {
+export function failed(...parts: string[]): ToolFailure {
   return { ...text(...parts), isError: true };
 }
 
@@ -42,7 +43,7 @@ export function withWarnings(head: string, warnings: KumikiError[]): string[] {
   return [head, `warnings:\n${json(toDiagnostics(warnings))}`];
 }
 
-export function errText(e: unknown): ToolText & { isError: boolean } {
+export function errText(e: unknown): ToolFailure {
   const kind =
     e instanceof CapabilityManifestError
       ? "capability-manifest"
