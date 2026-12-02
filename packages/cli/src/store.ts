@@ -52,9 +52,12 @@ const LAYER_OF = {
   ThemeDef: "theme",
   MotionDef: "motion",
   TestDef: "test",
-} as const satisfies Record<Def["kind"], string>;
+} as const;
+// Exactly one row for each definition kind: a kind without one, or a row for no kind, is an error.
+LAYER_OF satisfies Record<Def["kind"], string> &
+  Record<Exclude<keyof typeof LAYER_OF, Def["kind"]>, never>;
 
-export const LAYERS = Object.values(LAYER_OF);
+export const LAYERS: (typeof LAYER_OF)[Def["kind"]][] = Object.values(LAYER_OF);
 
 // Asks only whether there is a file at the path, not whether it parses: `check` and `fix` exist to
 // diagnose and repair a file that does not parse. Only a directory is refused among what is there,

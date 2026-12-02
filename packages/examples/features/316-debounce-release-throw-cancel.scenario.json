@@ -1,0 +1,85 @@
+{
+  "steps": [
+    {
+      "label": "nothing is sent at mount",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["log=", "app.error x0"]
+      }
+    },
+    {
+      "label": "a click waits 50ms before its write launches",
+      "do": {
+        "click": "#send"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": "",
+          "crashes": 0
+        }
+      }
+    },
+    {
+      "label": "a second click within 50ms replaces the first",
+      "do": {
+        "click": "#send"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "crashes": 0
+        }
+      }
+    },
+    {
+      "label": "past the wait, one write has arrived, with nothing for app.error",
+      "do": {
+        "wait": 100
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": "a",
+          "crashes": 0
+        },
+        "domIncludes": ["log=a", "app.error x0"]
+      }
+    },
+    {
+      "label": "a click starts a new wait",
+      "do": {
+        "click": "#send"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": "a"
+        }
+      }
+    },
+    {
+      "label": "a cancel of its id within the wait clears it",
+      "do": {
+        "click": "#cancel"
+      },
+      "expect": {
+        "noErrors": true
+      }
+    },
+    {
+      "label": "past the wait, no second write has arrived",
+      "do": {
+        "wait": 100
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": "a",
+          "crashes": 0
+        },
+        "domIncludes": ["log=a", "app.error x0"]
+      }
+    }
+  ]
+}

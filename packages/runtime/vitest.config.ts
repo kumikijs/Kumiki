@@ -3,7 +3,11 @@ import { sharedTestOptions } from "../../vitest.shared.ts";
 
 export default defineConfig({
   test: {
-    environment: "happy-dom",
+    // One worker runs many files, each with a window of its own that vitest.window.ts sets up, so
+    // the worker loads happy-dom once rather than once per file.
+    environment: "node",
+    isolate: false,
+    setupFiles: ["../../vitest.window.ts"],
     ...sharedTestOptions,
     // Non-zero and west of UTC, so a date-only string misread as UTC midnight shows up as the
     // previous local day.

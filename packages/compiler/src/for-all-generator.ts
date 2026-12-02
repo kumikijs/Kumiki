@@ -51,8 +51,11 @@ const keyOf = (name: string, args: readonly TypeExpr[]): string =>
 class Walk {
   private readonly ids = new Map<string, string>();
   private readonly taken = new Set<string>();
+  private readonly env: TypeEnv;
 
-  constructor(private readonly env: TypeEnv) {}
+  constructor(env: TypeEnv) {
+    this.env = env;
+  }
 
   /**
    * Wrappers and named types are walked as a loop, not a recursion, so a chain of thousands of
