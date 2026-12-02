@@ -1,6 +1,13 @@
 import { type RefinementFailure, showRefinementFailure } from "./core.ts";
 
-export type DecodeCheck = (v: unknown) => RefinementFailure | undefined;
+/**
+ * What `Decoder.Json(T)` lowers to: given a parsed value, the `T` it read from it, built anew and
+ * holding only what `T` declares, or the first position that is not a `T`. It leaves the value it
+ * is given as it was.
+ */
+export type DecodeCheck = (
+  v: unknown,
+) => { kind: "ok"; value: unknown } | { kind: "err"; value: RefinementFailure };
 
 /** The sentinels `Decoder.Json` / `Decoder.Text` / `Decoder.Bytes` / `Decoder.None` lower to. */
 const SENTINELS = ["json", "text", "bytes", "none"] as const;
@@ -63,8 +70,8 @@ export async function decodeRead(decode: Decode, read: Undecoded): Promise<Decod
       const why = read.unparsed ? read.unparsed(e) : String(e);
       return { ok: false, message: `decode failed: ${why}`, text };
     }
-    const refused = decodeRefusal(decode, value);
-    return refused ? { ok: false, message: refused, text } : { ok: true, value };
+    const checked = decodeChecked(decode, value);
+    return checked.ok ? checked : { ...checked, text };
   }
   switch (decode) {
     case "text":
@@ -77,16 +84,28 @@ export async function decodeRead(decode: Decode, read: Undecoded): Promise<Decod
 }
 
 /**
- * Why `decode` refuses `value`, or `undefined` when it accepts it. A check that throws, as a
- * recursive type's does on a value nested past what the stack holds, refuses the value too.
+ * What a read delivers once `decode` has checked `value`: the value the check read from it, or
+ * why it refused. A decoding with no check delivers `value` itself. A check that throws, as a
+ * recursive type's does on a value nested past what the stack holds, refuses the value too, and
+ * so does one that answers neither `ok` nor `err`.
  */
-export function decodeRefusal(decode: Decode, value: unknown): string | undefined {
-  if (typeof decode !== "function") return undefined;
-  let f: ReturnType<DecodeCheck>;
+export function decodeChecked(
+  decode: Decode,
+  value: unknown,
+): { ok: true; value: unknown } | { ok: false; message: string } {
+  if (typeof decode !== "function") return { ok: true, value };
+  let answer: ReturnType<DecodeCheck>;
   try {
-    f = decode(value);
+    answer = decode(value);
   } catch (e) {
-    return `decode failed: ${String(e)}`;
+    return { ok: false, message: `decode failed: ${String(e)}` };
   }
-  return f && `decode failed: ${showRefinementFailure(f)}`;
+  if (answer?.kind === "ok") return { ok: true, value: answer.value };
+  if (answer?.kind === "err") {
+    return { ok: false, message: `decode failed: ${showRefinementFailure(answer.value)}` };
+  }
+  return {
+    ok: false,
+    message: `decode failed: decode answered ${shown(answer)}, not {kind, value}`,
+  };
 }

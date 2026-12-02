@@ -12,10 +12,10 @@ const PRIM_TS: Record<Exclude<PrimName, "File">, string> = {
   Unit: "null",
   Bytes: "Uint8Array",
   EffectId: "string",
-  // The sentinel a decoder lowers to, or `Decoder.Json(T)`'s check, which answers the predicate a
-  // parsed value fails.
+  // The sentinel a decoder lowers to, or `Decoder.Json(T)`'s check, which answers the value it read
+  // from a parsed value or the predicate that value fails.
   Decoder:
-    '"json" | "text" | "bytes" | "none" | ((value: {} | null) => { kind: string; args: (number | string)[]; path: readonly (string | number | object)[] } | undefined)',
+    '"json" | "text" | "bytes" | "none" | ((value: {} | null) => { kind: "ok"; value: {} | null } | { kind: "err"; value: { kind: string; args: (number | string)[]; path: readonly (string | number | object)[] } })',
 };
 
 const STDLIB_BY_NAME: ReadonlyMap<string, TypeDef> = new Map(STDLIB_TYPES.map((t) => [t.name, t]));
