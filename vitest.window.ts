@@ -2,39 +2,74 @@ import { afterAll, vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
 
 // A setup file for a suite that runs many files on one worker (isolate: false) under the node
-// environment. Each file gets what a worker of its own gave it — a happy-dom window, no timers
-// another file left, and modules evaluated afresh — so no file sees the history, storage,
-// listeners, timers or module state another left, and the worker loads happy-dom once instead of
-// once per file. List it first, so the setup files after it import their modules with the window
-// already up.
+// environment. Each file gets a happy-dom window of its own, no timer another file left pending,
+// and the modules vitest evaluates evaluated afresh, while the worker loads happy-dom once. What
+// Node loads itself, such as externals and happy-dom, stays loaded from one file to the next. List
+// it first, so the setup files after it import their modules with the window already up.
 const window = await builtinEnvironments["happy-dom"].setup(globalThis, {});
 
-// Node's timers are not the window's, so closing the window leaves them pending; with a worker per
-// file they died with the worker. A file's timers are cleared when it ends, so none fires under the
-// next file's window, or between two files under none.
-const stops: Array<() => void> = [];
-const tracked = <F extends (...args: never[]) => unknown>(
+// Node's timers are not the window's and outlive it, so a file's timers are cleared when it ends:
+// none fires under the next file's window, or between two files under none. Only a timer still
+// pending is kept, so one that has fired or been cleared holds nothing it closed over.
+const pending = new Map<unknown, () => void>();
+const { setTimeout, setInterval, setImmediate, clearTimeout, clearInterval, clearImmediate } =
+  globalThis;
+
+/** `start`, keeping each timer it starts until `stop` would have nothing left to stop. */
+function tracked<F extends (...args: never[]) => unknown>(
   start: F,
   stop: (timer: ReturnType<F>) => void,
-): F =>
-  new Proxy(start, {
-    apply(target, self, args) {
-      const timer = Reflect.apply(target, self, args);
-      stops.push(() => stop(timer));
+  firesOnce: boolean,
+): F {
+  return new Proxy(start, {
+    apply(target, self, [callback, ...rest]: unknown[]) {
+      const fire =
+        firesOnce && typeof callback === "function"
+          ? function (this: unknown, ...args: unknown[]) {
+              pending.delete(timer);
+              return Reflect.apply(callback, this, args);
+            }
+          : callback;
+      const timer = Reflect.apply(target, self, [fire, ...rest]) as ReturnType<F>;
+      pending.set(timer, () => stop(timer));
       return timer;
     },
   });
-const { setTimeout, setInterval, setImmediate } = globalThis;
-globalThis.setTimeout = tracked(setTimeout, clearTimeout);
-globalThis.setInterval = tracked(setInterval, clearInterval);
-globalThis.setImmediate = tracked(setImmediate, clearImmediate);
+}
+
+/** `clear`, forgetting the timer it clears. */
+function forgetting<F extends (timer: never) => void>(clear: F): F {
+  return new Proxy(clear, {
+    apply(target, self, args: unknown[]) {
+      pending.delete(args[0]);
+      return Reflect.apply(target, self, args);
+    },
+  });
+}
+
+globalThis.setTimeout = tracked(setTimeout, clearTimeout, true);
+globalThis.setInterval = tracked(setInterval, clearInterval, false);
+globalThis.setImmediate = tracked(setImmediate, clearImmediate, true);
+globalThis.clearTimeout = forgetting(clearTimeout);
+globalThis.clearInterval = forgetting(clearInterval);
+globalThis.clearImmediate = forgetting(clearImmediate);
 
 afterAll(async () => {
-  for (const stop of stops.splice(0)) stop();
-  Object.assign(globalThis, { setTimeout, setInterval, setImmediate });
-  await window.teardown(globalThis);
-  // isolate: true resets the module registry before each file and isolate: false never does, so a
-  // module's state (a warn-once flag, a counter) would carry into the next file. Only the modules
-  // vitest evaluates are reset; what Node loads itself, such as happy-dom, stays loaded.
-  vi.resetModules();
+  try {
+    for (const stop of pending.values()) stop();
+    pending.clear();
+    Object.assign(globalThis, {
+      setTimeout,
+      setInterval,
+      setImmediate,
+      clearTimeout,
+      clearInterval,
+      clearImmediate,
+    });
+    await window.teardown(globalThis);
+  } finally {
+    // isolate: false never resets the module registry, so a module's state (a warn-once flag, a
+    // counter) would carry into the next file. Only the modules vitest evaluates are reset.
+    vi.resetModules();
+  }
 });
