@@ -51,7 +51,7 @@ Kumiki の AI 編集動詞（`add` / `replace` / `remove`）は定義を丸ご�
 各タスクはモデルに **`docs/spec/` とタスク仕様だけ** を、ほかに何も置いていないワークスペースで与え、書かれたプログラムを 2 つの観点で採点します。ビルドが通るか（parse / typecheck / build と `kumiki smoke`）と、タスクが求める動作をするかです。後者のために、タスク仕様はアプリが使うべき id・ラベル・effect の名前を定めています。採点には基準 1 つにつき 1 本の受け入れシナリオを使い、そうした名前を通してアプリを操作します。このシナリオはモデルには見せません。各タスクは 2 つのトラックで実行します。
 
 - **spec**: ワークスペースにコンパイラがないので、プログラムは単一パスで書きます。
-- **toolchain**: Kumiki CLI もインストールされており、モデルは 30 分以内なら `kumiki guide`・`check`・`build`・`smoke`・`run`・`test` を何度でも実行できます。
+- **toolchain**: Kumiki CLI もインストールされており、モデルは 30 分以内なら CLI のスキルを読み、`check`・`build`・`smoke`・`run`・`test` を何度でも実行できます。記録した実行の CLI では、スキルは `kumiki skills` になる前の `kumiki guide` で提供されていました。
 
 プロトコルの詳細、実行したコマンド、実行ごとの規模は [`learning-cost/summary.md`](https://github.com/kumikijs/Kumiki/blob/main/packages/benchmarks/learning-cost/summary.md) を参照してください。
 

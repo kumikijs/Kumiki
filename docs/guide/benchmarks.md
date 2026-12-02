@@ -47,7 +47,7 @@ Kumiki's AI-editing verbs (`add` / `replace` / `remove`) send whole definitions.
 Each task gives a model **only `docs/spec/` and a task spec**, in a workspace that holds nothing else, and scores the program it writes twice: does it build (parse, typecheck, build, `kumiki smoke`), and does it do what the task asks. For the second, the task spec names the ids, labels and effects the app must use, and hidden acceptance scenarios, one per criterion, drive it through them. Every task is run on two tracks:
 
 - **spec**: no compiler in the workspace, so the program is written in one pass.
-- **toolchain**: the Kumiki CLI is installed too, and the model may run `kumiki guide`, `check`, `build`, `smoke`, `run` and `test` as often as it likes, within 30 minutes.
+- **toolchain**: the Kumiki CLI is installed too, and the model may read its skills and run `check`, `build`, `smoke`, `run` and `test` as often as it likes, within 30 minutes. The recorded runs had a CLI that served its skills as `kumiki guide`, before it became `kumiki skills`.
 
 Protocol details, the exact commands and per-run sizes are in [`learning-cost/summary.md`](https://github.com/kumikijs/Kumiki/blob/main/packages/benchmarks/learning-cost/summary.md).
 

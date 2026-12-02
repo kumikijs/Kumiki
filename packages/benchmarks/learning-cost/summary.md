@@ -20,8 +20,8 @@ Each task is run on two tracks:
 - **spec**: the workspace holds the task spec and `docs/spec/*.md`, nothing
   else. There is no compiler, so the program is written in one pass.
 - **toolchain**: the same, plus the Kumiki CLI installed from tarballs. The
-  agent may run `npx kumiki guide | check | build | smoke | run | test` as often
-  as it likes and write its own scenarios, within 30 minutes.
+  agent may read the CLI's skills and run `check | build | smoke | run | test`
+  as often as it likes and write its own scenarios, within 30 minutes.
 
 The first track measures what the documentation teaches; the second, what the
 documentation and the tools teach together, which is how Kumiki is meant to be
@@ -71,9 +71,14 @@ fails.
   its allow-list holds the read-only commands (`ls`, `Get-Content`, …) besides
   `npx kumiki`, each alone on its command line.
 - **The CLI** on the toolchain track is `kumiki` 0.4.1 (`@kumikijs/cli` 0.9.0,
-  `@kumikijs/compiler` 0.14.0) packed from commit `fc0ade02c`, whose CLI has the
-  `kumiki guide` the prompt names. Each toolchain `run.json` records the
-  tarballs' SHA-256s. Its compiler is the one that scores the outputs.
+  `@kumikijs/compiler` 0.14.0) packed from commit `fc0ade02c`. Each toolchain
+  `run.json` records the tarballs' SHA-256s. Its compiler is the one that scores
+  the outputs.
+- **`kumiki guide` in the recorded runs.** That CLI served its skills and the
+  spec as `kumiki guide`, which the recorded prompts name and the `kumiki`
+  calls below count. The released CLI splits it into `kumiki skills`,
+  `explain` and `spec`, and `run.mjs` now prompts with those; a re-take packs
+  the tarballs from a commit that has them.
 
 ## Results
 

@@ -6,9 +6,9 @@
 // - spec: task-spec.md and the spec documents only. There is no compiler, so the program is
 //   written in one pass.
 // - toolchain: the same, plus the Kumiki CLI installed from the tarballs in $KUMIKI_TARBALLS, which
-//   the agent may run as often as it likes: check, build, smoke, run, test and guide. The
-//   tarballs must come from a CLI that has the `kumiki guide` the prompt names; summary.md says
-//   which commit the recorded runs had.
+//   the agent may run as often as it likes: check, build, smoke, run and test, and skills,
+//   explain and spec to read the docs the CLI ships. The recorded runs had an earlier CLI that
+//   called those `kumiki guide`; summary.md says which.
 //
 // A task with a base.kumiki is a change request: the workspace's app.kumiki starts as that file.
 // The result goes to vN-*/results/<Vendor>[-toolchain]/: output.kumiki, and run.json with every
@@ -113,7 +113,7 @@ const prompt = [
   "Rules:",
   ...(toolchain
     ? [
-        "- Use the CLI as often as you like: `npx kumiki guide` lists its guides (start with `npx kumiki guide author`), and `check`, `build`, `smoke`, `run` and `test` tell you whether what you wrote works. You may write your own scenario files.",
+        "- Use the CLI as often as you like: `npx kumiki skills` lists its skills (start with `npx kumiki skills get author`), `npx kumiki explain <code>` explains a diagnostic, and `check`, `build`, `smoke`, `run` and `test` tell you whether what you wrote works. You may write your own scenario files.",
         "- Run no other commands, except to read files in the workspace.",
         "- You have 30 minutes.",
       ]
