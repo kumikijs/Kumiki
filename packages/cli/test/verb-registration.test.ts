@@ -50,6 +50,9 @@ const EVERY_VERB = [
   "lock",
   "unlock",
   "fix",
+  "skills",
+  "explain",
+  "spec",
   "help",
 ];
 
