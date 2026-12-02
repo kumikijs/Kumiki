@@ -11,8 +11,8 @@ const CLI_PATH = resolve(here, "../../src/kumiki.ts");
 export const CLI_ARGV: readonly string[] = [CLI_PATH];
 
 /**
- * One CLI process (node starts, compiles, runs) measures 1–2.5 s on a quiet machine and 16–23 s
- * on one shared, loaded core; this limit is over twice the slowest.
+ * The limit is for a child that hangs, not one that is slow: a CLI process takes seconds even when
+ * every core is busy, so one still running after this long is stuck.
  */
 export const CHILD_TIMEOUT_MS = 60_000;
 
@@ -33,17 +33,24 @@ function stderrTail(stderr: string, lines = 20): string {
 
 export type CliResult = { stdout: string; stderr: string; out: string; code: number };
 
+/** Variables a spawned CLI gets, over this process's own; `undefined` removes one it would inherit. */
+export type ChildEnv = Record<string, string | undefined>;
+
 /**
  * A spawned CLI's environment: `env` merged over `process.env`, where spawn's own `env` would
  * replace it. `KUMIKI_EPISODE_LOG` and `KUMIKI_SPEC_DIR` are not inherited, so a run a test spawns
  * never appends to a log the developer's shell names, nor reads another spec than the one the
  * CLI ships with; a test that wants either passes it in `env`.
  */
-function childEnv(env: Record<string, string> = {}): NodeJS.ProcessEnv {
-  const inherited: NodeJS.ProcessEnv = { ...process.env };
-  delete inherited.KUMIKI_EPISODE_LOG;
-  delete inherited.KUMIKI_SPEC_DIR;
-  return { ...inherited, ...env };
+function childEnv(env: ChildEnv = {}): NodeJS.ProcessEnv {
+  const merged: ChildEnv = {
+    ...process.env,
+    KUMIKI_EPISODE_LOG: undefined,
+    KUMIKI_SPEC_DIR: undefined,
+    ...env,
+  };
+  // Removed rather than emptied: set to anything, even "", NODE_DISABLE_COMPILE_CACHE still applies.
+  return Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== undefined));
 }
 
 /**
@@ -52,7 +59,7 @@ function childEnv(env: Record<string, string> = {}): NodeJS.ProcessEnv {
  */
 export function runCli(
   args: readonly string[],
-  options: { input?: string; env?: Record<string, string>; cwd?: string } = {},
+  options: { input?: string; env?: ChildEnv; cwd?: string } = {},
 ): CliResult {
   const res = spawnSync(process.execPath, [...CLI_ARGV, ...args], {
     encoding: "utf8",
@@ -98,10 +105,7 @@ const KILL_GRACE_MS = 5_000;
  * environment `childEnv` describes. Wait on its output with `waitFor`, and `stop` it in a
  * `finally`, so a failing test never leaves the child running.
  */
-export function spawnCli(
-  args: readonly string[],
-  options: { env?: Record<string, string> } = {},
-): CliChild {
+export function spawnCli(args: readonly string[], options: { env?: ChildEnv } = {}): CliChild {
   const child = spawn(process.execPath, [...CLI_ARGV, ...args], {
     stdio: ["ignore", "pipe", "pipe"],
     env: childEnv(options.env),

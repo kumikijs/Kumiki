@@ -45,8 +45,13 @@ export async function loadFactory(kumikiPath: string): Promise<() => AppShape> {
   // The query keeps a later load whose directory reuses this name from getting this module back.
   const url = `${pathToFileURL(file).href}?load=${randomUUID()}`;
   const mod: { createApp: () => AppShape } = await import(url);
-  // The bundle imports nothing, so nothing reads the file once it has loaded.
-  rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  // The bundle imports nothing, so nothing reads the file once it has loaded. A lock that outlasts
+  // the retries leaves the directory behind rather than failing a test whose app loaded.
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  } catch {
+    // The factory does not depend on the cleanup.
+  }
   return mod.createApp;
 }
 

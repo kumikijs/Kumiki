@@ -1,5 +1,4 @@
-import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -10,6 +9,7 @@ import { formatDiagnostic } from "./diagnostic.ts";
 import { installTestDoubles } from "./harness.ts";
 import { builtinIconSubset } from "./icons.ts";
 import { loadSource } from "./store.ts";
+import { messageOf } from "./text.ts";
 
 let domReady: Promise<void> | null = null;
 export function ensureDom(): Promise<void> {
@@ -29,6 +29,19 @@ async function registerDom(): Promise<void> {
 
 export type LoadedApp = AppShape & { live: Record<string, unknown> };
 
+/**
+ * The count of loads this process has made. It is kept on `globalThis` so that a copy of this
+ * module evaluated again, as a test runner that resets its modules does, counts on instead of
+ * handing out a number a load already has.
+ */
+const LOADS = Symbol.for("@kumikijs/cli/loads");
+
+function nextLoad(): number {
+  const counts = globalThis as { [LOADS]?: number };
+  counts[LOADS] = (counts[LOADS] ?? 0) + 1;
+  return counts[LOADS];
+}
+
 type LoadOptions = { includeTests?: boolean; sourcePath?: string; moduleDir?: string };
 
 export async function loadApp(
@@ -45,8 +58,9 @@ export async function compileForLoad(
   opts: LoadOptions,
 ): Promise<{ app: LoadedApp; warnings: KumikiError[] }> {
   // The module imports the runtime bundle instead of carrying a copy of it, so it is small to write
-  // and to read back. The query is the load's own, so each load still runs a runtime of its own.
-  const load = `?load=${randomUUID()}`;
+  // and to read back. The query gives each load in a process a runtime of its own, and is the same
+  // from one run to the next, so Node's compile cache reads the runtime back rather than growing.
+  const load = `?load=${nextLoad()}`;
   const baseOpts = {
     runtimeSpecifier: `${pathToFileURL(nodeRuntimeBundlePath()).href}${load}`,
     capabilities,
@@ -66,13 +80,22 @@ export async function compileForLoad(
   }
 
   const patched = result.js.replace(/mount\(App, document\.getElementById\("root"\)[^;]*\);?/, "");
-  const dir = mkdtempSync(join(opts.moduleDir ?? tmpdir(), "kumiki-smoke-"));
+  const dir = fs.mkdtempSync(join(opts.moduleDir ?? tmpdir(), "kumiki-smoke-"));
   const file = join(dir, "app.mjs");
-  writeFileSync(file, patched);
-  await import(`${pathToFileURL(file).href}${load}`);
-  // Loaded, the module is not read again. One that throws as it loads stays, so the file its stack
-  // names can be opened. The retries absorb a lock another process holds for a moment.
-  rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  fs.writeFileSync(file, patched);
+  try {
+    await import(`${pathToFileURL(file).href}${load}`);
+  } catch (e) {
+    // The module stays, and the error names it, so the code that threw can be read.
+    throw new Error(`${file} threw as it loaded: ${messageOf(e)}`, { cause: e });
+  }
+  // Loaded, the module is not read again. The retries absorb a lock another process holds for a
+  // moment; one held longer leaves the directory behind rather than failing a load that succeeded.
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  } catch {
+    // The load's result does not depend on the cleanup.
+  }
   const app = (globalThis as unknown as { __kumikiApp?: LoadedApp }).__kumikiApp;
   if (!app) throw new Error("compiled module did not expose __kumikiApp");
   return { app, warnings: result.warnings };
