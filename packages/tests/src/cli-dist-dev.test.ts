@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
+import { lookup } from "node:dns/promises";
 import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { get } from "node:http";
@@ -12,10 +13,17 @@ const BUILT_CLI = join(cliDir, "dist", "kumiki.js");
 // The CLI's workspace dependencies dev-resolve to their .ts sources, which node strips the types
 // of; the CLI's own code comes from its dist, which is what this test runs.
 
-// node:http rather than fetch: the test setup replaces fetch with a fixture-only double.
-function httpGet(url: URL): Promise<{ status: number; body: string }> {
+/**
+ * node:http rather than fetch: the test setup replaces fetch with a fixture-only double. The server
+ * listened on the first address its host name resolves to, and the request goes to that address
+ * alone: it answers however long a loaded machine takes, where trying each address the name has in
+ * turn gives the first only 250ms.
+ */
+async function httpGet(url: URL): Promise<{ status: number; body: string }> {
+  const { address } = await lookup(url.hostname);
+  const target = { host: address, port: url.port, path: url.pathname, headers: { host: url.host } };
   return new Promise((resolveGet, reject) => {
-    get(url, (res) => {
+    get(target, (res) => {
       let body = "";
       res.setEncoding("utf8").on("data", (chunk: string) => {
         body += chunk;
@@ -46,20 +54,30 @@ function listeningUrl(child: ReturnType<typeof spawn>): Promise<string> {
 
 // The MCP server and the Vite plugin's users import the package; only the `kumiki` bin runs it.
 describe("the built @kumikijs/cli as a library", () => {
-  it("runs no command when it is imported", { timeout: 60_000 }, () => {
+  // The child prints every module it loaded that belongs to Vite or to the Kumiki Vite plugin.
+  const IMPORT_AND_LIST_VITE = `
+    import { registerHooks } from "node:module";
+    const vite = [];
+    registerHooks({
+      load(url, context, nextLoad) {
+        if (/\\/node_modules\\/vite\\/|\\/packages\\/vite\\//.test(url)) vite.push(url);
+        return nextLoad(url, context);
+      },
+    });
+    await import(process.argv[1]);
+    console.log(JSON.stringify(vite));
+  `;
+
+  it("runs no command and loads no Vite when it is imported", { timeout: 60_000 }, () => {
     const index = pathToFileURL(join(cliDir, "dist", "index.js")).href;
     const run = spawnSync(
       process.execPath,
-      [
-        "--input-type=module",
-        "-e",
-        `await import(${JSON.stringify(index)}); console.log("imported");`,
-      ],
+      ["--input-type=module", "-e", IMPORT_AND_LIST_VITE, index],
       { encoding: "utf8" },
     );
     expect({ code: run.status, stdout: run.stdout, stderr: run.stderr }).toEqual({
       code: 0,
-      stdout: "imported\n",
+      stdout: "[]\n",
       stderr: "",
     });
   });

@@ -4,7 +4,8 @@ type Register = (program: Command) => string;
 
 /**
  * Each verb with the module that registers it, in the order help lists them. A run loads only the
- * module of the verb it names, so `check` never loads the runtime `smoke` drives.
+ * module of the verb it names, which from source spares stripping the types of every other verb's
+ * modules. Built, the verbs share one chunk, so a run loads them all.
  */
 const REGISTRARS: ReadonlyArray<readonly [verb: string, load: () => Promise<Register>]> = [
   ["build", async () => (await import("./commands/build.ts")).registerBuild],
@@ -48,13 +49,27 @@ async function buildProgram(
     .exitOverride();
   // Loaded together, registered in order: help lists the verbs as REGISTRARS does.
   const loaded = await Promise.all(
-    registrarsFor(argv).map(async ([verb, load]) => [verb, await load()] as const),
+    registrarsFor(argv).map(async ([verb, load]) => [verb, await loadVerb(verb, load)] as const),
   );
   const usages = new Map(loaded.map(([verb, register]) => [verb, register(program)]));
   return { program, usages };
 }
 
-async function main(argv: string[]): Promise<void> {
+/**
+ * A verb's module that fails to load is a broken install, not a mistake in the run, so the error
+ * carries the stack: for a syntax Node cannot strip, the stack is all that names the file.
+ */
+async function loadVerb(verb: string, load: () => Promise<Register>): Promise<Register> {
+  try {
+    return await load();
+  } catch (e) {
+    const why = e instanceof Error ? (e.stack ?? e.message) : String(e);
+    throw new Error(`could not load the '${verb}' command\n${why}`, { cause: e });
+  }
+}
+
+/** Runs `kumiki` with `argv`. Importing this module runs nothing; the `kumiki` bin calls this. */
+export async function main(argv: string[]): Promise<void> {
   const { program, usages } = await buildProgram(argv);
   try {
     await program.parseAsync(argv);
@@ -80,8 +95,3 @@ async function main(argv: string[]): Promise<void> {
     process.exit(1);
   }
 }
-
-main(process.argv).catch((e) => {
-  console.error(String(e));
-  process.exit(1);
-});
