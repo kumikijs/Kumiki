@@ -2,10 +2,14 @@
 //   - parse?
 //   - typecheck?
 //   - build?
-// Emits a JSON line summary to stdout.
+//   - smoke? (mounts, renders, survives the generic interaction pass)
+// Emits a JSON line summary to stdout. acceptance.mjs scores what the program does.
 
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { smokeSource } from "@kumikijs/cli";
 import { encode as encodeCl100k } from "gpt-tokenizer/encoding/cl100k_base";
 import { compile } from "../../compiler/src/compile.ts";
 import { lex } from "../../compiler/src/lexer.ts";
@@ -26,19 +30,57 @@ function classify(err) {
   return `other(${c})`;
 }
 
-function evalFile(path) {
-  if (!existsSync(path)) {
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+
+// Recorded in eval.json, so it reads the same whichever directory or OS the harness ran from.
+const recordedPath = (abs) => relative(repoRoot, abs).split(sep).join("/");
+
+/** The vN-* task directory a file sits in. */
+function taskDir(abs) {
+  for (let dir = dirname(abs); dir !== dirname(dir); dir = dirname(dir)) {
+    if (/^v\d+-/.test(basename(dir))) return dir;
+  }
+  return null;
+}
+
+// A task whose app makes requests ships the answers smoke gives it, in vN-*/smoke.http.json.
+function smokeFixture(task) {
+  const fixture = task && join(task, "smoke.http.json");
+  return fixture && existsSync(fixture) ? JSON.parse(readFileSync(fixture, "utf8")) : null;
+}
+
+// A task that changes a program, rather than writing one, starts from vN-*/base.kumiki: how many
+// lines the change added and removed.
+function changedLines(task, abs) {
+  const base = task && join(task, "base.kumiki");
+  if (!base || !existsSync(base)) return undefined;
+  const args = ["diff", "--no-index", "--numstat", base, abs];
+  const diff = spawnSync("git", args, { encoding: "utf8" });
+  // --no-index exits 1 when the files differ; anything past that is git failing.
+  if (diff.error || (diff.status !== 0 && diff.status !== 1)) {
+    throw new Error(`git ${args.join(" ")} failed: ${diff.error ?? diff.stderr}`);
+  }
+  const [added = "0", removed = "0"] = diff.stdout.trim().split(/\s+/);
+  return { added: Number(added), removed: Number(removed) };
+}
+
+async function evalFile(abs) {
+  const path = recordedPath(abs);
+  if (!existsSync(abs)) {
     return { path, stage: "missing", error: "file not found" };
   }
-  const source = readFileSync(path, "utf8");
+  const source = readFileSync(abs, "utf8");
+  const task = taskDir(abs);
   const result = {
     path,
     chars: source.length,
     loc: source.split("\n").length,
     cl100k: encodeCl100k(source).length,
+    changed: changedLines(task, abs),
     parse: false,
     typecheck: false,
     build: false,
+    smoke: false,
     errorCount: 0,
     errorCategories: {},
     firstError: null,
@@ -86,6 +128,14 @@ function evalFile(path) {
     }
   }
 
+  if (result.build) {
+    try {
+      result.smoke = (await smokeSource(source, [], { httpFixture: smokeFixture(task) })).ok;
+    } catch {
+      result.smoke = false;
+    }
+  }
+
   return result;
 }
 
@@ -98,6 +148,6 @@ if (targets.length === 0) {
 const results = [];
 for (const t of targets) {
   const abs = resolve(process.cwd(), t);
-  results.push(evalFile(abs));
+  results.push(await evalFile(abs));
 }
 console.log(JSON.stringify(results, null, 2));

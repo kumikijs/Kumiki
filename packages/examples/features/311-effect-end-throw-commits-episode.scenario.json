@@ -1,0 +1,41 @@
+{
+  "steps": [
+    {
+      "label": "nothing is sent at mount",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["log=", "clicks=0", "app.error x0: "]
+      }
+    },
+    {
+      "label": "the click's write arrives, with nothing for app.error",
+      "do": {
+        "click": "#send"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": "a",
+          "crashes": 0,
+          "crash": ""
+        },
+        "domIncludes": ["log=a", "app.error x0: "]
+      }
+    },
+    {
+      "label": "a click on More after it counts",
+      "do": {
+        "click": "#more"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": "a",
+          "clicks": 1,
+          "crashes": 0
+        },
+        "domIncludes": ["log=a", "clicks=1", "app.error x0: "]
+      }
+    }
+  ]
+}

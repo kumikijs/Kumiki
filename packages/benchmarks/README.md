@@ -16,17 +16,32 @@ benchmarks/
 │   ├── reactivity-cost.mjs #   nodes created + render time across app sizes
 │   ├── keyed-move-cost.mjs #   children moved per reorder of a keyed list
 │   └── stats.mjs           #   median / p90 / stddev of the timing sample (+ stats.test.mjs)
-└── learning-cost/          # Can an LLM write Kumiki from the spec alone?
+└── learning-cost/          # Can an LLM write Kumiki from the spec, with and without the CLI?
     ├── summary.md          #   cross-vendor results + methodology (read this)
-    ├── eval.mjs            #   scores one .kumiki file: parse / typecheck / build + LOC / tokens
-    ├── v1-pomodoro/        #   ~90 LOC   (Claude only)
+    ├── run.mjs             #   runs one vendor's agent on one task, with or without the CLI
+    ├── eval.mjs            #   scores .kumiki files: parse / typecheck / build / smoke + LOC / tokens
+    ├── acceptance.mjs      #   runs each task's hidden acceptance scenarios against its outputs
+    ├── transcript.mjs      #   reads the commands an agent ran out of its transcript
+    ├── v1-pomodoro/        #   ~60 LOC
     ├── v2-kanban/          #   ~200 LOC
-    ├── v3-issue-tracker/   #   ~600 LOC
-    └── v4-project-management/  # ~1000 LOC
+    ├── v3-issue-tracker/   #   ~700 LOC
+    ├── v4-project-management/  # ~1000 LOC
+    ├── v5-synced-notes/    #   ~300 LOC, every action an HTTP effect
+    └── v6-change-request/  #   three changes to v4's 990-line reference
         ├── task-spec.md / task-spec.ja.md   # the requirements given to the model
-        ├── codex-prompt.txt / gemini-prompt.txt  # the exact driving prompts
-        └── results/{Claude,Codex,Gemini}/output.kumiki + results/eval.json
+        ├── acceptance/*.scenario.json       # one hidden scenario per criterion
+        ├── reference/app.kumiki             # meets every criterion (v3 on)
+        ├── base.kumiki                      # the program v6 asks to change
+        ├── smoke.http.json                  # the answers smoke gets (v5)
+        └── results/
+            ├── <Vendor>[-toolchain]/        # Claude, Codex, Gemini; -toolchain had the CLI
+            │   ├── output.kumiki
+            │   └── run.json                 # commands run, duration, tarballs (v3 on)
+            ├── eval.json
+            └── acceptance.json
 ```
+
+v1 and v2 also keep the prompts they were run with, `codex-prompt.txt` and `gemini-prompt.txt`; from v3 on, `run.mjs` writes the prompt.
 
 ## Size comparison (Kumiki vs React)
 
@@ -38,7 +53,7 @@ pnpm --filter @kumikijs/benchmarks measure:scenarios  # per-scenario patch sizes
 pnpm --filter @kumikijs/benchmarks measure:ops        # Kumiki edit cost: full-file vs unified-patch vs op-stream
 ```
 
-Tokenized with `gpt-tokenizer` (cl100k_base / o200k_base). Latest headline: a Kumiki app is ~1.4× fewer tokens and ~2.0× fewer lines than the equivalent React.
+Tokenized with `gpt-tokenizer` (cl100k_base / o200k_base). Latest headline: a Kumiki app is ~1.4× fewer tokens and ~2× fewer lines than the equivalent React.
 
 ## Bundle size (what each example ships)
 
@@ -75,13 +90,16 @@ pnpm --filter @kumikijs/benchmarks measure:keyed-moves   # moves vs the hand-der
 
 ## Learning cost (LLM writes Kumiki from spec)
 
-Each `vN-*/` task gives a model only its `task-spec.md` + `docs/spec/` and asks for a single-pass `.kumiki` program (no example apps, no compiler-in-the-loop). `eval.mjs` then scores parse / typecheck / build and records LOC + token count.
+Each `vN-*/` task gives a model only its `task-spec.md` + `docs/spec/`, with or without the Kumiki CLI in the workspace. `eval.mjs` scores parse / typecheck / build / smoke and records LOC + token count; `acceptance.mjs` runs the task's hidden acceptance scenarios, `vN-*/acceptance/`, against each output.
 
 ```sh
-# score one (or more) output files
+# run one cell: a fresh workspace, the vendor's agent, the output under results/
+pnpm --filter @kumikijs/benchmarks learning-cost v5-synced-notes Codex toolchain
+# score outputs
 pnpm --filter @kumikijs/benchmarks eval learning-cost/v3-issue-tracker/results/Claude/output.kumiki
+pnpm --filter @kumikijs/benchmarks acceptance v3-issue-tracker
 ```
 
-Cross-vendor results (Claude / Codex / Gemini) and the full methodology — including how each model failed and why — are in **[learning-cost/summary.md](./learning-cost/summary.md)**. The runs surfaced two real defects, both since fixed (unimplemented built-in tiles and under-specified rules); the scores there are re-evaluated against the patched compiler.
+Cross-vendor results (Claude / Codex / Gemini), the exact commands, and how each failure happened are in **[learning-cost/summary.md](./learning-cost/summary.md)**.
 
-To refresh a vendor column: run the model on `vN-*/codex-prompt.txt` or `gemini-prompt.txt`, save its output to `results/<Vendor>/output.kumiki`, then re-run `eval` and update `results/eval.json`.
+To refresh a cell, run it as above, re-run `eval` over the task's outputs into `results/eval.json` and `acceptance` over the task, and update the failures `packages/tests/src/benchmark-corpus.test.ts` pins.

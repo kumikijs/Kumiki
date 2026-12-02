@@ -4,6 +4,7 @@ import type {
   AppShape,
   EpisodeLogEntry,
   EpisodeLogger,
+  EpisodeLoggerOptions,
   EpisodeStep,
   Scenario,
   ScenarioStep,
@@ -94,18 +95,21 @@ export function withFixture(example: string, log: EpisodeLogEntry[]): string {
 export const SINK_DOWN = "episode sink offline";
 
 /**
- * An episode logger whose `method` does its work and then throws {@link SINK_DOWN}, each time
- * `when` holds for what it was handed.
+ * The built-in logger, made with `options`, whose `method` does its work and then throws
+ * {@link SINK_DOWN}, each time `when` holds for what it was handed. With `before`, it throws in
+ * place of the work, as a host's logger that fails before it hands the call on.
  */
 export function throwingLogger<M extends keyof EpisodeLogger>(
   method: M,
   when: (...args: Parameters<EpisodeLogger[M]>) => boolean,
+  { before = false, ...options }: EpisodeLoggerOptions & { before?: boolean } = {},
 ): EpisodeLogger {
-  const logger = createEpisodeLogger();
+  const logger = createEpisodeLogger(options);
   const work = logger[method] as (...args: Parameters<EpisodeLogger[M]>) => unknown;
   const throwing = (...args: Parameters<EpisodeLogger[M]>): unknown => {
+    if (before && when(...args)) throw new Error(SINK_DOWN);
     const out = work(...args);
-    if (when(...args)) throw new Error(SINK_DOWN);
+    if (!before && when(...args)) throw new Error(SINK_DOWN);
     return out;
   };
   return { ...logger, [method]: throwing };

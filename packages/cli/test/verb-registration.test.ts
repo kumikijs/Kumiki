@@ -16,6 +16,18 @@ describe("verb registration", () => {
     expect(code).toBe(2);
     expect(out).toContain(`kumiki ${verb}`);
   });
+
+  // `skills author` forgets `get`, so `author` reaches the default `list` as an extra argument.
+  it.each([
+    [["explain"], "kumiki explain"],
+    [["skills", "get"], "kumiki skills"],
+    [["skills", "author"], "kumiki skills"],
+    [["spec", "language", "stdlib"], "kumiki spec"],
+  ])("%j exits 2 with its usage when an argument is missing or extra", SPAWN, (args, usage) => {
+    const { out, code } = runCli(args);
+    expect(code).toBe(2);
+    expect(out).toContain(usage);
+  });
 });
 
 describe("remove --help", () => {
