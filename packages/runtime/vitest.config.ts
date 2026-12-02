@@ -3,8 +3,8 @@ import { sharedTestOptions } from "../../vitest.shared.ts";
 
 export default defineConfig({
   test: {
-    // One worker runs many files, each with a window of its own that vitest.window.ts sets up:
-    // a happy-dom environment per file was most of the suite's time.
+    // One worker runs many files, each with a window of its own that vitest.window.ts sets up, so
+    // the worker loads happy-dom once rather than once per file.
     environment: "node",
     isolate: false,
     setupFiles: ["../../vitest.window.ts"],

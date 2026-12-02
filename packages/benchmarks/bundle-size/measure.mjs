@@ -38,9 +38,9 @@ function files(dir) {
 }
 
 /**
- * The loader `root`'s CLI source runs under. Node strips its types itself; a
- * checkout whose root still lists `tsx` has source Node cannot strip, and runs
- * under the `tsx` it resolves.
+ * The loader `root`'s CLI source runs under. Node strips its types itself, but a
+ * checkout whose root lists `tsx` among its devDependencies has source Node
+ * cannot strip, and runs under the `tsx` it resolves.
  */
 function loaderArgs(root) {
   const rootPackage = join(root, "package.json");

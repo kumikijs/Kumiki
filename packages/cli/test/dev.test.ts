@@ -27,7 +27,10 @@ const COUNTER = app("01-counter");
 async function startBound(file: string, opts: Parameters<typeof startDevServer>[1] = {}) {
   const { server } = await startDevServer(file, { port: 0, ...opts });
   const address = server.httpServer?.address();
-  if (!address || typeof address !== "object") throw new Error("the dev server bound no address");
+  if (!address || typeof address !== "object") {
+    await server.close();
+    throw new Error("the dev server bound no address");
+  }
   const host = address.family === "IPv6" ? `[${address.address}]` : address.address;
   return { server, url: `http://${host}:${address.port}/`, address };
 }
