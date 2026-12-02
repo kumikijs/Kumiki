@@ -6,6 +6,7 @@ import { registerBuild } from "./commands/build.ts";
 import { registerCheck } from "./commands/check.ts";
 import { registerDev } from "./commands/dev.ts";
 import { registerEdit } from "./commands/edit.ts";
+import { registerExplain } from "./commands/explain.ts";
 import { registerFix } from "./commands/fix.ts";
 import { registerList } from "./commands/list.ts";
 import { registerLock } from "./commands/lock.ts";
@@ -16,7 +17,9 @@ import { registerRename } from "./commands/rename.ts";
 import { registerReplace } from "./commands/replace.ts";
 import { registerReplay } from "./commands/replay.ts";
 import { registerRun } from "./commands/run.ts";
+import { registerSkills } from "./commands/skills.ts";
 import { registerSmoke } from "./commands/smoke.ts";
+import { registerSpec } from "./commands/spec.ts";
 import { registerTest } from "./commands/test.ts";
 import { registerUnlock } from "./commands/unlock.ts";
 import { registerView } from "./commands/view.ts";
@@ -41,6 +44,9 @@ const REGISTRARS: ReadonlyArray<readonly [verb: string, register: (program: Comm
   ["lock", registerLock],
   ["unlock", registerUnlock],
   ["fix", registerFix],
+  ["skills", registerSkills],
+  ["explain", registerExplain],
+  ["spec", registerSpec],
 ];
 
 function buildProgram(): { program: Command; usages: ReadonlyMap<string, string> } {
