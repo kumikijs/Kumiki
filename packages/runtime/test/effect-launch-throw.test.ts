@@ -11,6 +11,7 @@ import type {
 } from "@kumikijs/runtime";
 import { createEpisodeLogger, mount } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import type { MountHandle } from "../src/core.ts";
 import { bareApp } from "./helpers/app.ts";
 import { captureConsole } from "./helpers/console.ts";
 import { freshRoot } from "./helpers/dom.ts";
@@ -29,14 +30,14 @@ type ThrowSite =
   | "result-scope";
 
 /**
- * A logger that throws at `site` for the requests numbered in `failing` (1 is the first one to
- * reach `site`), and the ids of the episodes `beginTrigger` opened, oldest first.
+ * `base`, throwing at `site` for the requests numbered in `failing` (1 is the first one to reach
+ * `site`), and the ids of the episodes `beginTrigger` opened, oldest first.
  */
 function throwingLogger(
   site: ThrowSite,
   failing: readonly number[],
+  base: EpisodeLogger = createEpisodeLogger(),
 ): { logger: EpisodeLogger; opened: string[] } {
-  const base = createEpisodeLogger();
   const opened: string[] = [];
   let reached = 0;
   const fails = (): boolean => failing.includes(++reached);
@@ -146,13 +147,14 @@ function sendApp(
 }
 
 /** Mount `app` under `logger`, torn down when the test finishes. */
-function mounted(app: AppShape, logger: EpisodeLogger): void {
+function mounted(app: AppShape, logger: EpisodeLogger): MountHandle {
   const root = freshRoot();
   const handle = mount(app, root, { episodeLogger: logger });
   onTestFinished(() => {
     handle.dispose();
     root.remove();
   });
+  return handle;
 }
 
 /** Mount `app` under `logger`, and click `send` `clicks` times. */
@@ -168,14 +170,25 @@ const onClick = (name: string, emits: EmitSpec[]): ReducerSpec => ({
   apply: () => ({ slots: {}, emits }),
 });
 
+/** An emit of `releaseApp`'s `load`, with `id` as its input and id. */
+const loadEmit = (id: string): EmitSpec => ({ effect: "load", args: [id], id });
+/** An `http.cancel` of what `id` names. */
+const stopEmit = (id: string): EmitSpec => ({ effect: "stop", args: [id] });
+/** An emit of `releaseApp`'s `quit`. */
+const QUIT: EmitSpec = { effect: "quit", args: [] };
+
 /**
  * `sendFirst` and `sendSecond` emit `load` under `policy`, with `r1` and `r2` as input and id, and
- * `cancelFirst` and `cancelSecond` cancel them. What `.ok` and `app.error` hand over is noted as
- * in `sendApp`.
+ * `cancelFirst`, `cancelSecond` and `cancelThird` cancel `r1`, `r2` and `r3`. What `.ok` and
+ * `app.error` hand over is noted as in `sendApp`, and the `app.error` reducer emits `onError`.
+ * `quit`, under the default policy, calls `quit.run` as its invoke starts, before it awaits.
  */
-function releaseApp(policy: EffectSpec["policy"]): { app: AppShape; seen: Seen } {
+function releaseApp(
+  policy: EffectSpec["policy"],
+  { onError = [] }: { onError?: readonly EmitSpec[] } = {},
+): { app: AppShape; seen: Seen; quit: { run: () => void } } {
   const seen: Seen = { ok: [], appErrors: [] };
-  const load = (id: string): EmitSpec => ({ effect: "load", args: [id], id });
+  const quit = { run: (): void => {} };
   const app = bareApp({
     caps: ["storage.read", "http.cancel"],
     effects: {
@@ -190,12 +203,21 @@ function releaseApp(policy: EffectSpec["policy"]): { app: AppShape; seen: Seen }
         cap: "http.cancel",
         invoke: async () => ({ kind: "ok", value: null }),
       },
+      quit: {
+        name: "quit",
+        cap: "",
+        invoke: async () => {
+          quit.run();
+          return { kind: "ok", value: null };
+        },
+      },
     },
     reducers: [
-      onClick("sendFirst", [load("r1")]),
-      onClick("sendSecond", [load("r2")]),
-      onClick("cancelFirst", [{ effect: "stop", args: ["r1"] }]),
-      onClick("cancelSecond", [{ effect: "stop", args: ["r2"] }]),
+      onClick("sendFirst", [loadEmit("r1")]),
+      onClick("sendSecond", [loadEmit("r2")]),
+      onClick("cancelFirst", [stopEmit("r1")]),
+      onClick("cancelSecond", [stopEmit("r2")]),
+      onClick("cancelThird", [stopEmit("r3")]),
       {
         name: "loaded",
         event: { kind: "effect", effect: "load", outcome: "ok" },
@@ -209,13 +231,44 @@ function releaseApp(policy: EffectSpec["policy"]): { app: AppShape; seen: Seen }
         event: { kind: "lifecycle", name: "app.error" },
         apply: (_live, payload) => {
           seen.appErrors.push(payload.$event as Record<string, unknown>);
-          return { slots: {}, emits: [] };
+          return { slots: {}, emits: [...onError] };
         },
       },
     ],
     root: () => ({ kind: "text", text: "" }),
   });
-  return { app, seen };
+  return { app, seen, quit };
+}
+
+/**
+ * `inner`, counting for each request it records an `effect-start` for how often it is told that
+ * request ended or was dropped, which a request does once.
+ */
+function closingLogger(inner: EpisodeLogger): {
+  logger: EpisodeLogger;
+  closes: Map<string, number>;
+} {
+  const closes = new Map<string, number>();
+  const close = (token: string): void => {
+    closes.set(token, (closes.get(token) ?? 0) + 1);
+  };
+  const logger: EpisodeLogger = {
+    ...inner,
+    recordEffectStart(name, args) {
+      const token = inner.recordEffectStart(name, args);
+      if (token) closes.set(token, 0);
+      return token;
+    },
+    recordEffectEnd(token, name, result, value) {
+      close(token);
+      return inner.recordEffectEnd(token, name, result, value);
+    },
+    cancelPendingEffect(token, name) {
+      close(token);
+      inner.cancelPendingEffect(token, name);
+    },
+  };
+  return { logger, closes };
 }
 
 // Long enough for every request, deferred ones included, to have settled.
@@ -657,6 +710,166 @@ describe("a throw from the built-in logger's hook, as a dispatch releases a requ
     const withPanic = logger.list().filter((ep) => ep.steps.some((s) => s.kind === "panic"));
     expect(withPanic.map((ep) => ep.id)).toEqual(named === undefined ? [] : [named]);
     expect(rejections).toEqual([]);
+  });
+});
+
+// A step of `DEBOUNCE_CASES` that disposes the app.
+const DISPOSE = Symbol("dispose");
+
+describe("under debounce, an emit of the effect that a throw's report makes", () => {
+  beforeEach(() => {
+    captureConsole("error");
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  type Step = string | typeof DISPOSE;
+  const startThrows = (failing: number[]) => () => throwingLogger("effect-start", failing).logger;
+  // `hook` throws as the first click's episode commits, and the requests numbered in `failing`
+  // throw as their `effect-start` is recorded.
+  const releaseThrows =
+    (hook: CommitHook, failing: number[] = []) =>
+    () =>
+      throwingLogger("effect-start", failing, hookThrowingOnce(hook).logger).logger;
+  const RESEND = [loadEmit("r3")];
+  const RESEND_THEN_CANCEL = [loadEmit("r3"), stopEmit("r3")];
+  const REPLACE: Step[] = ["sendFirst", "sendSecond"];
+
+  // Each case: the logger, what the `app.error` reducer emits as the throw is reported, inside the
+  // dispatch that threw, the steps dispatched in one turn, the inputs whose invoke runs, and how
+  // many requests record an `effect-start`.
+  type Case = [string, () => EpisodeLogger, readonly EmitSpec[], Step[], string[], number];
+  const AFTER_START: Case[] = [
+    [
+      "after a throw at effect-start, is the pending request a later emit replaces",
+      startThrows([1]),
+      RESEND,
+      ["sendFirst", "sendSecond"],
+      ["r2"],
+      2,
+    ],
+    [
+      "after a throw at effect-start, is the pending request an http.cancel of its id clears",
+      startThrows([1]),
+      RESEND,
+      ["sendFirst", "cancelThird"],
+      [],
+      1,
+    ],
+    [
+      "after a throw at effect-start, is the pending request disposing the app releases",
+      startThrows([1]),
+      RESEND,
+      ["sendFirst", DISPOSE],
+      [],
+      1,
+    ],
+    [
+      "after a throw at effect-start, replaces nothing the emit that threw replaced",
+      startThrows([2]),
+      RESEND,
+      ["sendFirst", "sendSecond"],
+      ["r3"],
+      2,
+    ],
+    [
+      "after a throw at effect-start that its own effect-start meets too, leaves nothing pending",
+      startThrows([1, 2]),
+      RESEND,
+      ["sendFirst", "sendSecond"],
+      ["r2"],
+      1,
+    ],
+  ];
+  const afterRelease = (hook: CommitHook): Case[] => [
+    [
+      `after a throw from ${hook} releasing the timer an emit replaced, replaces that emit`,
+      releaseThrows(hook),
+      RESEND,
+      REPLACE,
+      ["r3"],
+      2,
+    ],
+    [
+      `after a throw from ${hook} releasing a timer, is the pending request an http.cancel of the replacing emit's id clears`,
+      releaseThrows(hook),
+      RESEND,
+      [...REPLACE, "cancelSecond"],
+      [],
+      2,
+    ],
+    [
+      `after a throw from ${hook} releasing a timer, is the pending request an http.cancel of the replaced emit's id clears`,
+      releaseThrows(hook),
+      RESEND,
+      [...REPLACE, "cancelFirst"],
+      [],
+      2,
+    ],
+    [
+      `after a throw from ${hook} releasing a timer, is the pending request disposing the app releases`,
+      releaseThrows(hook),
+      RESEND,
+      [...REPLACE, DISPOSE],
+      [],
+      2,
+    ],
+    [
+      `after a throw from ${hook} releasing a timer, replaces the emit that released it when its own effect-start throws`,
+      releaseThrows(hook, [2]),
+      RESEND,
+      REPLACE,
+      [],
+      1,
+    ],
+    [
+      `after a throw from ${hook} releasing a timer, replaces the emit that released it when the report cancels it`,
+      releaseThrows(hook),
+      RESEND_THEN_CANCEL,
+      REPLACE,
+      [],
+      2,
+    ],
+    [
+      `after a throw from ${hook} releasing a timer, leaves the replaced emit's id naming no later request`,
+      releaseThrows(hook),
+      RESEND_THEN_CANCEL,
+      [...REPLACE, "sendSecond", "cancelFirst"],
+      ["r2"],
+      3,
+    ],
+    [
+      `after a throw from ${hook} releasing a timer, schedules nothing once the report disposed the app`,
+      releaseThrows(hook),
+      [QUIT],
+      REPLACE,
+      [],
+      2,
+    ],
+  ];
+  const DEBOUNCE_CASES = [
+    ...AFTER_START,
+    ...afterRelease("onCommit"),
+    ...afterRelease("onEpisode"),
+  ];
+
+  it.each(DEBOUNCE_CASES)("%s", async (_, makeLogger, onError, steps, ran, started) => {
+    const { app, seen, quit } = releaseApp({ kind: "debounce", ms: 10 }, { onError });
+    const invoke = vi.spyOn(app.effects.load as EffectSpec, "invoke");
+    const { logger, closes } = closingLogger(makeLogger());
+    const handle = mounted(app, logger);
+    quit.run = () => handle.dispose();
+    for (const step of steps) {
+      if (step === DISPOSE) handle.dispose();
+      else (app as MountedApp)._dispatch(step, {});
+    }
+    await settled();
+    handle.dispose();
+    expect(seen.appErrors).toHaveLength(1);
+    expect(invoke.mock.calls.map(([input]) => input)).toEqual(ran);
+    expect(closes.size).toBe(started);
+    expect([...closes.values()]).toEqual([...closes.keys()].map(() => 1));
   });
 });
 
