@@ -1,5 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
+  "//isolatedDeclarations": "tsdown's declaration plugin reads this flag and, with it on, writes each module's declarations with oxc from that module alone, so every export carries its type; tsc checks that each one does, the tests' own exports among them.",
   "compilerOptions": {
     "isolatedDeclarations": true,
     "outDir": "dist",

@@ -5,14 +5,14 @@ import type {
   ReducerSpec,
   TileNode,
 } from "@kumikijs/runtime";
-import { vi } from "vitest";
+import { type Mock, vi } from "vitest";
 
 export type User = { id: string; name: string };
 
 export const GUEST: User = { id: "guest", name: "guest" };
 
 /** An `http.get` provider that answers every request with `user`. */
-export const userProvider = (user: User = { id: "u_1", name: "Yui" }) =>
+export const userProvider = (user: User = { id: "u_1", name: "Yui" }): Mock<CapabilityProvider> =>
   vi.fn<CapabilityProvider>(async () => ({ kind: "ok", value: user }));
 
 /**
