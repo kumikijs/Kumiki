@@ -1,0 +1,91 @@
+{
+  "Reference": {
+    "passed": 14,
+    "total": 14,
+    "failed": {}
+  },
+  "Claude": {
+    "passed": 11,
+    "total": 14,
+    "failed": {
+      "08-an-edit-after-a-failed-save-saves-it": [
+        "step 0 (an edit is sent: its refusal shows): DOM should include \"Save failed\""
+      ],
+      "09-a-failed-save-can-be-retried": [
+        "step 0 (a refused save marks the note failed and offers a retry): DOM should include \"Save failed\"; DOM should include \"Retry save\"",
+        "step 1 (Retry save saves it): action failed: no clickable element with text \"Retry save\"; DOM should include \"Saved\""
+      ],
+      "14-notes-are-saved-independently": [
+        "step 1 (a failed save of one note leaves the other's save alone): DOM should include \"Save failed\""
+      ]
+    }
+  },
+  "Claude-toolchain": {
+    "passed": 11,
+    "total": 14,
+    "failed": {
+      "08-an-edit-after-a-failed-save-saves-it": [
+        "step 0 (an edit is sent: its refusal shows): DOM should include \"Save failed\""
+      ],
+      "09-a-failed-save-can-be-retried": [
+        "step 0 (a refused save marks the note failed and offers a retry): DOM should include \"Save failed\"; DOM should include \"Retry save\"",
+        "step 1 (Retry save saves it): action failed: no clickable element with text \"Retry save\"; DOM should include \"Saved\""
+      ],
+      "14-notes-are-saved-independently": [
+        "step 1 (a failed save of one note leaves the other's save alone): DOM should include \"Save failed\""
+      ]
+    }
+  },
+  "Codex": {
+    "passed": 0,
+    "total": 14,
+    "failed": {
+      "01-loads-notes-on-start": ["does not build (E0001)"],
+      "02-retries-a-server-error": ["does not build (E0001)"],
+      "03-gives-up-after-the-retries": ["does not build (E0001)"],
+      "04-does-not-retry-a-client-error": ["does not build (E0001)"],
+      "05-add-shows-the-saved-note": ["does not build (E0001)"],
+      "06-a-refused-add-is-taken-back": ["does not build (E0001)"],
+      "07-an-empty-title-adds-nothing": ["does not build (E0001)"],
+      "08-an-edit-after-a-failed-save-saves-it": ["does not build (E0001)"],
+      "09-a-failed-save-can-be-retried": ["does not build (E0001)"],
+      "10-delete-removes-the-note": ["does not build (E0001)"],
+      "11-a-refused-delete-brings-it-back": ["does not build (E0001)"],
+      "12-a-401-signs-out": ["does not build (E0001)"],
+      "13-a-401-on-a-save-signs-out-too": ["does not build (E0001)"],
+      "14-notes-are-saved-independently": ["does not build (E0001)"]
+    }
+  },
+  "Codex-toolchain": {
+    "passed": 14,
+    "total": 14,
+    "failed": {}
+  },
+  "Gemini": {
+    "passed": 9,
+    "total": 14,
+    "failed": {
+      "05-add-shows-the-saved-note": [
+        "step 1 (Add note shows the note, saved under the server's id): DOM should include \"Notes (1)\""
+      ],
+      "06-a-refused-add-is-taken-back": [
+        "step 1 (the note is removed again and the banner says why): DOM should include \"Notes (0)\"; DOM should NOT include \"Call mom\""
+      ],
+      "08-an-edit-after-a-failed-save-saves-it": [
+        "step 0 (an edit is sent: its refusal shows): DOM should include \"Save failed\""
+      ],
+      "09-a-failed-save-can-be-retried": [
+        "step 0 (a refused save marks the note failed and offers a retry): DOM should include \"Save failed\"; DOM should include \"Retry save\"",
+        "step 1 (Retry save saves it): action failed: no clickable element with text \"Retry save\"; DOM should include \"Saved\""
+      ],
+      "14-notes-are-saved-independently": [
+        "step 1 (a failed save of one note leaves the other's save alone): DOM should include \"Save failed\""
+      ]
+    }
+  },
+  "Gemini-toolchain": {
+    "passed": 14,
+    "total": 14,
+    "failed": {}
+  }
+}

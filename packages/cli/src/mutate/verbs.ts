@@ -19,6 +19,7 @@ import {
   isDefinitionName,
   nameSites,
   removedPlace,
+  renameCapture,
   respell,
   withHeader,
   withoutDefinitions,
@@ -288,6 +289,10 @@ function renameDefLocked(
   for (const line of new Set([own, ...refs].map((p) => p.line))) {
     next = spliceLines(next, line, line, lines.slice(line - 1, line));
   }
+  // The new name can already mean something where a read is rewritten (a program tile, a builtin,
+  // a binding in scope), or already be written where it would come to mean this definition.
+  const captured = renameCapture(store, entry, refs, [own, ...refs], next, newName);
+  if (captured) throw new Error(`Cannot rename ${qname} to ${newName}: ${captured}`);
   return commit(path, next, "rename", () =>
     logOp(path, { op: "rename", layer: entry.layer, name: old, newName }, options),
   );

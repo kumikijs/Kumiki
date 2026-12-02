@@ -1,0 +1,25 @@
+# Feature: two reducers on one event both fire, in definition order
+# (spec/language.md).
+#
+# `save` and `audit` both subscribe to ui.click(SaveBtn). `save` is defined
+# first, so it bumps `version` before `audit` runs, and `audit` records the
+# version `save` just wrote.
+
+slot version : Int = 0
+slot audited : Int = 0
+
+reducer save  on=ui.click(SaveBtn) do= version := version + 1
+reducer audit on=ui.click(SaveBtn) do= audited := version
+
+tile SaveBtn = button(text="Save")
+
+tile App = column(
+             heading("Multi-subscribe demo"),
+             row(text("version: " + version.show),
+                 text("audited: " + audited.show)) {gap: "md"},
+             SaveBtn)
+
+app MultiSubscribe
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

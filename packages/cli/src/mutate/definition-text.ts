@@ -236,6 +236,73 @@ export function nameSites(
   return { own: entry.namePos, refs, unpositioned };
 }
 
+const at = (p: Pos): string => `${p.line}:${p.col}`;
+
+type Read = { pos: Pos; from: string; reads: string };
+
+/** Each positioned reference in `store`, by where it is: the definition it is in, and what it reads. */
+function readsAt(store: Store): Map<string, Read> {
+  const out = new Map<string, Read>();
+  for (const e of store.defs) {
+    const from = `${e.layer}.${e.name}`;
+    for (const r of referenceSites(store, from)) {
+      if (r.pos) out.set(at(r.pos), { pos: r.pos, from, reads: `${r.layer}.${r.name}` });
+    }
+  }
+  return out;
+}
+
+/**
+ * Why renaming `entry` to `to` would change what a name reads, given `next`, the source with its
+ * name respelled at `sites` (its own name and `refs`): a read it rewrote that no longer reads it,
+ * or a name already spelled `to` that would come to read it. Positions are the ones in the text
+ * before the rename, which the refusal leaves as it is. `undefined` when every read stays put.
+ */
+export function renameCapture(
+  store: Store,
+  entry: DefEntry,
+  refs: readonly Pos[],
+  sites: readonly Pos[],
+  next: string,
+  to: string,
+): string | undefined {
+  let after: Store;
+  try {
+    after = loadSource(next);
+  } catch {
+    // The commit's validation reports a source that no longer loads.
+    return undefined;
+  }
+  const delta = to.length - entry.name.length;
+  const earlier = (p: Pos, col: (s: Pos) => number): number =>
+    sites.filter((s) => s.line === p.line && col(s) < p.col).length;
+  const shifted = (p: Pos): Pos => ({
+    line: p.line,
+    col: p.col + delta * earlier(p, (s) => s.col),
+  });
+  const unshifted = (p: Pos): Pos => ({
+    line: p.line,
+    col: p.col - delta * earlier(p, (s) => shifted(s).col),
+  });
+  const renamed = `${entry.layer}.${to}`;
+  const before = readsAt(store);
+  const now = readsAt(after);
+  for (const p of refs) {
+    const read = now.get(at(shifted(p)));
+    if (read?.reads === renamed) continue;
+    const where = `${before.get(at(p))?.from} reads it at ${at(p)}, where ${to} would`;
+    return read ? `${where} read ${read.reads} instead` : `${where} not read it`;
+  }
+  const rewritten = new Set(refs.map((p) => at(shifted(p))));
+  for (const [key, read] of now) {
+    if (read.reads !== renamed || rewritten.has(key)) continue;
+    const was = unshifted(read.pos);
+    const prior = before.get(at(was))?.reads;
+    return `${read.from} names ${to} at ${at(was)}, where it reads ${prior ?? "no definition"} and would read ${renamed} instead`;
+  }
+  return undefined;
+}
+
 export function respell(
   lines: readonly string[],
   sites: readonly Pos[],
