@@ -39,12 +39,14 @@ export type CliResult = { stdout: string; stderr: string; out: string; code: num
 
 /**
  * A spawned CLI's environment: `env` merged over `process.env`, where spawn's own `env` would
- * replace it. `KUMIKI_EPISODE_LOG` is not inherited, so a run a test spawns never appends to a
- * log the developer's shell names; a test that wants one passes it in `env`.
+ * replace it. `KUMIKI_EPISODE_LOG` and `KUMIKI_SPEC_DIR` are not inherited, so a run a test spawns
+ * never appends to a log the developer's shell names, nor reads another spec than the one the
+ * CLI ships with; a test that wants either passes it in `env`.
  */
 function childEnv(env: Record<string, string> = {}): NodeJS.ProcessEnv {
   const inherited: NodeJS.ProcessEnv = { ...process.env };
   delete inherited.KUMIKI_EPISODE_LOG;
+  delete inherited.KUMIKI_SPEC_DIR;
   return { ...inherited, ...env };
 }
 

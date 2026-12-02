@@ -17,7 +17,9 @@ Exposes the Kumiki compiler and the AI editing toolchain as an **MCP (Model Cont
 | `kumiki_refs` | Search for references to a definition |
 | `kumiki_add` / `kumiki_replace` / `kumiki_remove` / `kumiki_rename` | Edit definitions |
 | `kumiki_fix` | Propose auto-patches for fixable diagnostics |
-| `kumiki_spec_search` / `kumiki_spec_list` / `kumiki_spec_get` | Search, list, and retrieve the normative spec (spec/) |
+| `kumiki_skills_list` / `kumiki_skills_get` | The skills for writing Kumiki (`author` / `debug` / `iterate`): one per line, or one in full as `kumiki skills get` prints it |
+| `kumiki_explain` | What `kumiki explain` prints: a diagnostic's entry in the error catalog (`E0201`) |
+| `kumiki_spec_list` / `kumiki_spec_get` / `kumiki_spec_search` | The spec documents: one name per line, or one in full as `kumiki spec` prints it; and a search across them |
 
 ## Startup
 
@@ -38,4 +40,4 @@ Example configuration for an MCP client (e.g. Claude Code):
 }
 ```
 
-The location of `spec/` is auto-resolved from the usual repository layout. For a different location, override it with the `KUMIKI_SPEC_DIR` environment variable.
+The skills and the spec are the ones `@kumikijs/cli` is built with, so the answers match the version installed. To read another copy of the spec, set the `KUMIKI_SPEC_DIR` environment variable.

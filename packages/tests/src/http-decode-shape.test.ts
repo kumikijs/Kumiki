@@ -1,5 +1,6 @@
 import { httpRequests, readHttpFixture, useHttpFixture } from "@kumikijs/cli";
 import { feature } from "@kumikijs/examples";
+import type { CapabilityProvider } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
 import { clickContaining, tick, waitUntil, withMounted } from "./helpers/dom.ts";
@@ -7,6 +8,7 @@ import { type FetchDouble, stubFetch } from "./helpers/http-double.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
 const EXAMPLE = feature("284-decode-checks-shape");
+const DROPS_KEYS = feature("309-decode-drops-undeclared-keys");
 
 // 2026-03-07T10:00:00Z
 const AT = 1772877600000;
@@ -90,6 +92,13 @@ describe("Decoder.Json(T) through the built-in http handler", () => {
     expect(settled.err).toEqual({ _tag: "None" });
   });
 
+  // The runtime tells a variant from a record by its `_tag` field.
+  it("drops the keys a User does not declare, _tag among them, so .ok gets a User", async () => {
+    const settled = await answer(USER, { _tag: "a", id: 7, name: "Ann", title: "dropped" });
+    expect(settled.got).toEqual({ _tag: "Some", _0: { id: 7, name: "Ann" } });
+    expect(settled.err).toEqual({ _tag: "None" });
+  });
+
   it("reads each Time field from ISO text or a number of milliseconds", async () => {
     const body = { iso: "2026-03-07T10:00:00Z", ms: AT, off: "2026-03-07T19:00:00+09:00" };
     const settled = await answer(BOOKING, body);
@@ -134,6 +143,45 @@ describe("Decoder.Json(T) through the built-in http handler", () => {
     expect(text).toContain("user: 200 decode failed: expected Int at .id");
     expect(text).toContain(`booking: an hour later is ${AT + 3_600_000}`);
     expect(httpRequests().filter((r) => r === "GET /api/user")).toHaveLength(1);
+  });
+
+  it("shows the drop-keys example's record without the keys its fixture sends beside it", async () => {
+    useHttpFixture(readHttpFixture(DROPS_KEYS));
+    const app = await loadApp(DROPS_KEYS);
+    const text = await withMounted(app, async (root) => {
+      await waitUntil(() => !(root.textContent ?? "").includes("loading"), { timeoutMs: 3000 });
+      return root.textContent ?? "";
+    });
+    expect(text).toContain("item: {n: 1}, equal to {n=1}: true");
+  });
+});
+
+describe("Decoder.Json(T) through a host provider", () => {
+  // A provider parses the body itself, and delivers the value the request's `decode` read from it.
+  it("delivers to .ok the User the check read, without the keys a User does not declare", async () => {
+    const given: unknown[] = [];
+    const provider: CapabilityProvider = (input) => {
+      const { decode } = input as { decode: (v: unknown) => { kind: string; value: unknown } };
+      const parsed = JSON.parse('{"_tag":"a","id":7,"name":"Ann","title":"dropped"}');
+      given.push(parsed);
+      const read = decode(parsed);
+      return read.kind === "ok"
+        ? { kind: "ok", value: read.value }
+        : { kind: "err", value: { message: "refused" } };
+    };
+    const app = await loadSource(USER);
+    const got = await withMounted(
+      app,
+      async (root) => {
+        const live = defined(app.live, "the app's live map") as Record<string, { _tag?: string }>;
+        clickContaining(root, "Go");
+        await waitUntil(() => live.got?._tag === "Some", { timeoutMs: 3000 });
+        return live.got;
+      },
+      { providers: { "http.get": provider } },
+    );
+    expect(got).toStrictEqual({ _tag: "Some", _0: { id: 7, name: "Ann" } });
+    expect(given).toStrictEqual([{ _tag: "a", id: 7, name: "Ann", title: "dropped" }]);
   });
 });
 
@@ -183,5 +231,38 @@ app S
       return live.why;
     });
     expect(seen).toBe(why);
+  });
+
+  it.each([
+    { storage: localStorage, cap: "storage.read" },
+    { storage: sessionStorage, cap: "session.read" },
+  ])("drops the keys a record in $cap's storage does not declare, so .ok gets it", async ({
+    storage,
+    cap,
+  }) => {
+    const app = await loadSource(`slot got : Option({n: Int}) = None
+
+effect load cap=${cap}
+            in=Unit
+            out=Result(Option({n: Int}), Text)
+            map-request={key: "item", decode: Decoder.Json({n: Int})}
+
+reducer boot on=app.start      do= emit load()
+reducer ok   on=load.ok($v, _) do= got := $v
+
+tile App = column(text("x"))
+
+app S
+    caps   = [${cap}]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+`);
+    storage.setItem("item", JSON.stringify({ _tag: "a", n: 1, note: "dropped" }));
+    const got = await withMounted(app, async () => {
+      const live = defined(app.live, "the app's live map") as Record<string, { _tag?: string }>;
+      await waitUntil(() => live.got?._tag === "Some", { timeoutMs: 3000 });
+      return live.got;
+    });
+    expect(got).toEqual({ _tag: "Some", _0: { n: 1 } });
   });
 });

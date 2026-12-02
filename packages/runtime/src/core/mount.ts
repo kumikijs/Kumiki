@@ -103,16 +103,34 @@ function rejectViewOptions(options: MountOptions): void {
 }
 
 /**
- * What `applyReducer` throws when several steps after a reducer's batch threw. Its message names
- * each throw, because what reads a throw reads its message. A step that catches one takes the
- * throws it holds one by one, so one never holds another; an `AggregateError` the app's own code
- * threw is a throw like any other.
+ * What is thrown when several steps that each run whatever the ones before them threw did throw:
+ * the steps after a reducer's batch, or the lifecycle reducers one event or one render fires.
+ * `what` says what the count counts, such as `throws after reducer "go"`, and the message names
+ * each throw, because what reads a throw reads its message. {@link collectThrows} takes the throws
+ * one holds one by one, so one never holds another; an `AggregateError` the app's own code threw
+ * is a throw like any other.
  */
 class StepsThrew extends AggregateError {
-  constructor(reducer: string, errors: unknown[]) {
+  constructor(what: string, errors: unknown[]) {
     const each = errors.map((e) => panicInfo(e).message).join("; ");
-    super(errors, `${errors.length} steps after reducer "${reducer}" threw: ${each}`);
+    super(errors, `${errors.length} ${what}: ${each}`);
   }
+}
+
+/** Run `run`, adding to `failed` each throw a {@link StepsThrew} it threw holds, or what it threw. */
+function collectThrows(failed: unknown[], run: () => void): void {
+  try {
+    run();
+  } catch (e) {
+    if (e instanceof StepsThrew) failed.push(...e.errors);
+    else failed.push(e);
+  }
+}
+
+/** Throw what `failed` holds: its one throw, or a {@link StepsThrew} of `what` holding each. */
+function rethrowCollected(what: string, failed: unknown[]): void {
+  if (failed.length === 0) return;
+  throw failed.length === 1 ? failed[0] : new StepsThrew(what, failed);
 }
 
 export function mountCore(
@@ -309,14 +327,25 @@ export function mountCore(
     for (const n of nowMounted) if (!prevMountedTiles.has(n)) toMount.push(n);
     for (const n of prevMountedTiles) if (!nowMounted.has(n)) toUnmount.push(n);
     prevMountedTiles = nowMounted;
-    for (const n of toMount) fireLifecycle(`tile.mount(${JSON.stringify(n)})`);
-    for (const n of toUnmount) fireLifecycle(`tile.unmount(${JSON.stringify(n)})`);
+    // Each runs whatever the ones before it threw: they are owed in this render or never.
+    const failed: unknown[] = [];
+    for (const n of toMount) {
+      collectThrows(failed, () => fireLifecycle(`tile.mount(${JSON.stringify(n)})`));
+    }
+    for (const n of toUnmount) {
+      collectThrows(failed, () => fireLifecycle(`tile.unmount(${JSON.stringify(n)})`));
+    }
+    rethrowCollected("tile.mount and tile.unmount reducers threw", failed);
   }
 
   function fireLifecycle(name: string, payload: Record<string, unknown> = {}): void {
+    const failed: unknown[] = [];
     for (const r of app.reducers) {
-      if (r.event.kind === "lifecycle" && r.event.name === name) applyReducer(r, payload);
+      if (r.event.kind === "lifecycle" && r.event.name === name) {
+        collectThrows(failed, () => applyReducer(r, payload));
+      }
     }
+    rethrowCollected(`${name} reducers threw`, failed);
   }
 
   // `leave` walks the chain innermost first: a route is left in the reverse of its entry order.
@@ -491,8 +520,7 @@ export function mountCore(
         }
       }
     }
-    if (failed.length === 0) return;
-    throw failed.length === 1 ? failed[0] : new StepsThrew(r.name, failed);
+    rethrowCollected(`throws after reducer "${r.name}"`, failed);
   }
 
   /**
@@ -515,14 +543,7 @@ export function mountCore(
       return [];
     }
     const failed: unknown[] = [];
-    const step = (run: () => void): void => {
-      try {
-        run();
-      } catch (e) {
-        if (e instanceof StepsThrew) failed.push(...e.errors);
-        else failed.push(e);
-      }
-    };
+    const step = (run: () => void): void => collectThrows(failed, run);
     step(() =>
       episode?.recordReducer(
         r.name,
@@ -558,7 +579,21 @@ export function mountCore(
     key: unknown,
     token = "",
   ): void {
-    const exitScope = episode?.recordEffectEnd(token, effect, outcome, value);
+    let exitScope: (() => void) | undefined;
+    try {
+      exitScope = episode?.recordEffectEnd(token, effect, outcome, value);
+    } catch (e) {
+      // No reducer runs on a result the log could not take, as after any throw past a launch. The
+      // claim is released only after the report, so the `panic` step lands on the episode that
+      // claimed the request before that episode can commit. What the release throws propagates to
+      // the dispatcher, which reports it as it does a throw while the result's scope closes.
+      try {
+        handleLaunchThrow(effect, e, token);
+      } finally {
+        episode?.cancelPendingEffect(token, effect);
+      }
+      return;
+    }
     // What throws past a reducer's body here, such as the dispatch of what it emitted or the
     // episode logger recording its render or closing its episode, is not another result: the
     // request already has its one. Each such throw is an error of the app, reported as a reducer
@@ -683,7 +718,7 @@ export function mountCore(
     for (const emit of app.init) dispatcher.dispatch(emit);
   }
   fireLifecycle("app.start");
-  const lifecycleUnsubs = installLifecycleListeners(app, applyReducer);
+  const lifecycleUnsubs = installLifecycleListeners(app, fireLifecycle);
   for (const r of app.reducers) {
     if (r.event.kind === "timer") {
       const handle = setInterval(() => applyReducer(r, {}), r.event.intervalMs);
