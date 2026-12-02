@@ -23,7 +23,7 @@ app Demo
 `;
 
 /** `cnt` is a typo for `count`: one E0103, and `fix` has a repair branch for it. */
-export const FIXABLE = CLEAN.replace("count.show", "cnt.show");
+export const FIXABLE: string = CLEAN.replace("count.show", "cnt.show");
 
 /** A reducer bound to an event its target tile cannot fire — W0212, no errors. */
 export const WARN_ONLY = `slot count : Int = 0
@@ -37,7 +37,7 @@ app Demo
 `;
 
 /** The warning above plus a repairable typo — the two must not interfere. */
-export const WARN_AND_FIXABLE = WARN_ONLY.replace("count.show", "cnt.show");
+export const WARN_AND_FIXABLE: string = WARN_ONLY.replace("count.show", "cnt.show");
 
 /** A line that starts no definition: a parse error, so no diagnostic at all. */
 export const UNPARSABLE = `slot count : Int = 0
@@ -85,7 +85,7 @@ test inc-works =
 `;
 
 /** `[1][3]` indexes past the end of a one-item list, so `expect-panics`' body throws. */
-export const WITH_THROWING_TEST = WITH_TESTS.replace(
+export const WITH_THROWING_TEST: string = WITH_TESTS.replace(
   "test inc-works =",
   `test expect-panics =
     reducer-test inc
