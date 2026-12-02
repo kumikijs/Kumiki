@@ -1,0 +1,72 @@
+---
+name: iterate
+description: Turn requirements into a scenario and loop write, run, diagnose and patch until it passes, without a human clicking through the app.
+---
+
+# Iterating on a Kumiki app without a human in the loop
+
+The user states the requirements once. You close the loop yourself: write the app, run it, read
+its real state, fix, and repeat — rather than shipping something that compiles and asking the
+user to click through it.
+
+Kumiki makes this tractable: **state is explicit** (slots), so the oracle is the app's state, not
+scraped pixels; **events are named** (reducers), so you drive the app precisely; and **effects are
+mocked at the capability boundary**, so a run is deterministic and never reaches the network.
+
+## The loop
+
+1. **Write** the app (`kumiki skills get author`).
+2. **Check and build**: `kumiki check`, `kumiki build`. On a diagnostic, `kumiki skills get debug`.
+3. **Smoke**: `kumiki smoke`. It mounts the app and exercises the UI.
+4. **Write the scenario** — the acceptance criteria, made runnable. Translate the user's
+   requirements, not your implementation, into steps with assertions on **state**:
+
+   ```json
+   {
+     "steps": [
+       { "do": { "fill": "input[placeholder='Title']", "value": "Fix login" },
+         "expect": { "state": { "draft.title": "Fix login" } } },
+       { "label": "create", "do": { "clickText": "Create issue" },
+         "expect": { "noErrors": true, "state": { "draft.title": "" },
+                     "domIncludes": ["Fix login"] } }
+     ],
+     "effects": { "saveIssues": [{ "outcome": "ok" }] }
+   }
+   ```
+
+5. **Run** it: `kumiki run app.kumiki scenario.json`. It prints each step's status and, for a
+   step that fails, the expected-vs-got assert and any error, refusal or diagnostic. The MCP tool
+   `kumiki_run_scenario` returns a trace with every step's state, text and emitted effects as well.
+   A dotted `state` path is looked up literally, so it needs a key the scenario can predict: a map
+   keyed by `T.fresh()` gets a new id every run, so assert on a slot with a fixed key, or on the
+   text.
+6. **Diagnose from the trace**, not from guesses. An `action failed:` line means the action
+   never ran: a selector that matches nothing, a control the platform refuses (disabled or
+   read-only), a form that holds its submit back, or a throw during the action. Read which one
+   before touching the app. A refusal the step asks for (`actionErrorIncludes`) shows as
+   `expected refusal:` instead.
+7. **Patch** the one definition at fault (`kumiki replace app.kumiki tile.App …`) and go to 2.
+   Stop when the scenario passes.
+
+## The scenario vocabulary
+
+`kumiki spec testing` is the full reference. The parts used most:
+
+- **Actions** (`do`): `fill` + `value`, `clickText`, `click` (a CSS selector), `choose` + `value`,
+  `submit`, `focus`, `blur`, `key` + `value`, `hover`, `navigate`, `wait` (ms), and `dispatch`
+  (fire a reducer by name). Prefer the DOM actions to `dispatch`, which skips the wiring you want
+  to prove.
+- **Assertions** (`expect`): `noErrors`, `state` (a partial match; keys may be dotted paths),
+  `domIncludes` / `domExcludes`, `errorIncludes` (an error the step means to cause), and
+  `actionErrorIncludes` (a control the platform refuses, or a form that holds its submit back).
+- **Effects**: per-effect queues of `{ "outcome": "ok" | "err", "value": … }`, answered in order.
+
+Assert on state before text: state is the app's meaning, text is incidental.
+
+## Stopping rules
+
+- Cap the loop at about five rounds. If the same failure survives two patches, stop guessing:
+  re-read the spec for that feature (`kumiki spec <doc>`), and consider that the framework may be
+  at fault (`kumiki skills get debug`, last section).
+- A requirement you cannot express as a state or text assertion is underspecified. Ask the user
+  rather than inventing behavior.

@@ -1,12 +1,12 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { get } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { app } from "@kumikijs/examples";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const cliDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "cli");
 const BUILT_CLI = join(cliDir, "dist", "kumiki.js");
@@ -45,6 +45,34 @@ function listeningUrl(child: ReturnType<typeof spawn>): Promise<string> {
     });
   });
 }
+
+// An installed CLI has no repository around it: the skills and the spec it prints are the copies
+// the build put beside it.
+describe("kumiki skills and spec from the built CLI", () => {
+  it("prints a skill from the copy beside it", { timeout: 60_000 }, () => {
+    const run = spawnSync(
+      process.execPath,
+      ["--import", TSX, BUILT_CLI, "skills", "get", "author"],
+      { encoding: "utf8" },
+    );
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stdout).toBe(readFileSync(join(cliDir, "src", "skills", "author.md"), "utf8"));
+  });
+
+  it("reads the spec copied beside it, not the repository's", async () => {
+    const built: typeof import("@kumikijs/cli") = await import(
+      pathToFileURL(join(cliDir, "dist", "index.js")).href
+    );
+    // Empty reads as unset, so a KUMIKI_SPEC_DIR in the developer's shell does not redirect it.
+    vi.stubEnv("KUMIKI_SPEC_DIR", "");
+    try {
+      expect(built.docRoots().spec).toBe(join(cliDir, "dist", "spec"));
+      expect(built.explain("E0201")).toMatch(/^### E0201 /);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
 
 describe("kumiki dev from the built CLI", () => {
   it("starts and serves the dev client and panel", { timeout: 60_000 }, async () => {

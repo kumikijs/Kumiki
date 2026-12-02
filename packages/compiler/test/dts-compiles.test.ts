@@ -229,10 +229,16 @@ describe("the standard library's Decoder", () => {
     ["a sentinel a decoder lowers to", '"text"'],
     [
       "the check a Decoder.Json(T) lowers to",
-      '(v) => (v === null ? { kind: "between", args: [0, 599], path: [] } : undefined)',
+      '(v) => (v === null ? { kind: "err", value: { kind: "between", args: [0, 599], path: [] } } : { kind: "ok", value: v })',
     ],
   ])("takes %s", (_what, value) => {
     expect(tscDiagnostics(holding(value))).toEqual([]);
+  });
+
+  it("refuses a check that answers nothing for a value it takes", () => {
+    const diagnostics = tscDiagnostics(holding("(v) => undefined"));
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]).toContain("is not assignable");
   });
 
   it("refuses a text no decoder lowers to", () => {
