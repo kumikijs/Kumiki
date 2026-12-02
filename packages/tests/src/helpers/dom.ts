@@ -142,6 +142,11 @@ export function texts(root: ParentNode): string[] {
     .map((el) => el.textContent ?? "");
 }
 
+/** The text of the element whose id is `id` under `root`. */
+export function shown(root: ParentNode, id: string): string | null | undefined {
+  return root.querySelector(`#${id}`)?.textContent;
+}
+
 /** The element with no child elements whose whole text is `text`. */
 export function byText(root: ParentNode, text: string): Element {
   const el = Array.from(root.querySelectorAll("*")).find(
@@ -152,6 +157,9 @@ export function byText(root: ParentNode, text: string): Element {
 }
 
 export const tick = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/** Wait `ms`: by default long enough for an effect a click emits, and its result, to have arrived. */
+export const settled = (ms = 30): Promise<void> => tick(ms);
 
 /** Poll `done` every `pollMs` until it holds; throw once `timeoutMs` has passed. */
 export async function waitUntil(

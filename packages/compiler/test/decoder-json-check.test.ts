@@ -2,7 +2,7 @@ import type { AppShape } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
 import { builtSummariesOf, codesOf, locatedOf, posOf } from "./helpers/diagnostics.ts";
-import { decodeHandedBy, loadApp } from "./helpers/module.ts";
+import { type DecodeCheck, decodeHandedBy, loadApp } from "./helpers/module.ts";
 
 const TYPES = `
 type NoteId = nominal Text where uuid
@@ -66,8 +66,6 @@ const PLACES: { place: string; src: (decoder: string) => string }[] = [
   },
 ];
 
-type Check = (v: unknown) => { kind: string; args: unknown[]; path: unknown[] } | undefined;
-
 /** The `decode` the compiled `load` effect hands its capability. */
 const decodeOf = (decoder: string): Promise<unknown> => decodeHandedBy(program(decoder));
 
@@ -75,9 +73,9 @@ const UUID = "0b8f2c1e-3d4a-4f5b-8c6d-7e8f9a0b1c2d";
 
 describe("Decoder.Json(T) carries T's check to the handler", () => {
   it("a T with no predicate is still a check, of its shape", async () => {
-    const check = (await decodeOf("Decoder.Json(Map(Text, List(Plain)))")) as Check;
+    const check = (await decodeOf("Decoder.Json(Map(Text, List(Plain)))")) as DecodeCheck;
     expect(typeof check).toBe("function");
-    expect(check({ a: [{ n: 1, s: "x" }] })).toBeUndefined();
+    expect(check({ a: [{ n: 1, s: "x" }] }).kind).toBe("ok");
   });
 
   it("keeps the json sentinel only for an argument that names no type", async () => {
@@ -90,43 +88,67 @@ describe("Decoder.Json(T) carries T's check to the handler", () => {
   });
 
   it("a container of a refined record answers the first predicate refused, and where", async () => {
-    const check = (await decodeOf("Decoder.Json(Map(NoteId, Note))")) as Check;
+    const check = (await decodeOf("Decoder.Json(Map(NoteId, Note))")) as DecodeCheck;
     expect(typeof check).toBe("function");
-    expect(check({ [UUID]: { id: UUID, text: "a" } })).toBeUndefined();
+    expect(check({ [UUID]: { id: UUID, text: "a" } }).kind).toBe("ok");
     expect(check({ k3j9x: { id: UUID, text: "a" } })).toEqual({
-      kind: "uuid",
-      args: [],
-      path: [{ key: "k3j9x" }],
+      kind: "err",
+      value: {
+        kind: "uuid",
+        args: [],
+        path: [{ key: "k3j9x" }],
+      },
     });
     expect(check({ [UUID]: { id: UUID, text: "" } })).toEqual({
-      kind: "nonempty",
-      args: [],
-      path: [{ entry: UUID }, "text"],
+      kind: "err",
+      value: {
+        kind: "nonempty",
+        args: [],
+        path: [{ entry: UUID }, "text"],
+      },
     });
   });
 
   it("a T refined only on its own chain answers at the value itself", async () => {
-    const check = (await decodeOf("Decoder.Json(NoteId)")) as Check;
-    expect(check(UUID)).toBeUndefined();
-    expect(check("k3j9x")).toEqual({ kind: "uuid", args: [], path: [] });
+    const check = (await decodeOf("Decoder.Json(NoteId)")) as DecodeCheck;
+    expect(check(UUID).kind).toBe("ok");
+    expect(check("k3j9x")).toEqual({ kind: "err", value: { kind: "uuid", args: [], path: [] } });
+  });
+
+  it("answers the value it read, holding only what the type declares, its predicates held", async () => {
+    const check = (await decodeOf("Decoder.Json(Note)")) as DecodeCheck;
+    expect(check({ id: UUID, text: "a", title: "x" })).toStrictEqual({
+      kind: "ok",
+      value: { id: UUID, text: "a" },
+    });
+    expect(check({ id: UUID, text: "", title: "x" })).toStrictEqual({
+      kind: "err",
+      value: { kind: "nonempty", args: [], path: ["text"] },
+    });
   });
 
   it("holds each member of a Tuple type to its own type, at its index", async () => {
-    const check = (await decodeOf("Decoder.Json(Tuple(Note, Int))")) as Check;
-    expect(check([{ id: UUID, text: "a" }, 1])).toBeUndefined();
+    const check = (await decodeOf("Decoder.Json(Tuple(Note, Int))")) as DecodeCheck;
+    expect(check([{ id: UUID, text: "a" }, 1]).kind).toBe("ok");
     expect(check([{ id: "legacy-1", text: "a" }, 1])).toEqual({
-      kind: "uuid",
-      args: [],
-      path: [0, "id"],
+      kind: "err",
+      value: {
+        kind: "uuid",
+        args: [],
+        path: [0, "id"],
+      },
     });
   });
 
   it("reads a record type written in place", async () => {
-    const check = (await decodeOf("Decoder.Json({note: Note, n: Int})")) as Check;
+    const check = (await decodeOf("Decoder.Json({note: Note, n: Int})")) as DecodeCheck;
     expect(check({ note: { id: "x", text: "a" }, n: 1 })).toEqual({
-      kind: "uuid",
-      args: [],
-      path: ["note", "id"],
+      kind: "err",
+      value: {
+        kind: "uuid",
+        args: [],
+        path: ["note", "id"],
+      },
     });
   });
 
@@ -156,10 +178,10 @@ describe("Decoder.Json(T) carries T's check to the handler", () => {
       "uuid",
     ],
   ])("reads a standard-library generic, %s, with its argument in place", async (t, ok, refused, path, kind) => {
-    const check = (await decodeOf(`Decoder.Json(${t})`)) as Check;
+    const check = (await decodeOf(`Decoder.Json(${t})`)) as DecodeCheck;
     expect(typeof check).toBe("function");
-    expect(check(ok)).toBeUndefined();
-    expect(check(refused)).toEqual({ kind, args: [], path });
+    expect(check(ok).kind).toBe("ok");
+    expect(check(refused)).toEqual({ kind: "err", value: { kind, args: [], path } });
   });
 
   it.each([
@@ -168,21 +190,23 @@ describe("Decoder.Json(T) carries T's check to the handler", () => {
     { what: "a nominal field", value: { [UUID]: { id: "x", text: "a" } } },
   ])("refuses a predicate on $what as a slot of the same type does", async ({ value }) => {
     const src = program("Decoder.Json(Map(NoteId, Note))", "slot notes : Map(NoteId, Note) = {}");
-    const decode = (await decodeHandedBy(src)) as Check;
+    const decode = (await decodeHandedBy(src)) as DecodeCheck;
     const { slots } = await loadApp<AppShape>(src, "decoder-slot");
     const slot = defined(slots.notes?.refineFailure, "the slot's failure reader");
-    expect(decode(value)).toBeDefined();
-    expect(decode(value)).toEqual(slot(value));
+    expect(decode(value)).toStrictEqual({ kind: "err", value: slot(value) });
   });
 
   // A shape is checked before the predicates, so a field that is absent is `missing`, not refused
   // by the predicate its type carries.
   it("answers a missing field before any predicate", async () => {
-    const check = (await decodeOf("Decoder.Json(Map(NoteId, Note))")) as Check;
+    const check = (await decodeOf("Decoder.Json(Map(NoteId, Note))")) as DecodeCheck;
     expect(check({ [UUID]: { id: UUID } })).toEqual({
-      kind: "missing",
-      args: [],
-      path: [{ entry: UUID }, "text"],
+      kind: "err",
+      value: {
+        kind: "missing",
+        args: [],
+        path: [{ entry: UUID }, "text"],
+      },
     });
   });
 });
