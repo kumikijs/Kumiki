@@ -1,0 +1,32 @@
+# Feature: when one `route.enter` or `route.leave` reducer throws past its
+# body, every other reducer on that event still runs, and the move is still
+# made (spec/routing.md).
+#
+# Following the Next link leaves Home and enters Next: `leftHome` runs on the
+# leave, then `seeFirst` and `seeSecond` on the enter. Each appends to `seen`.
+#
+# A reducer throws past its body when what it emitted throws as it is
+# dispatched, or when the host's episode logger throws as it records the
+# reducer. Such a throw ends no other reducer on its event: each of them still
+# runs, the move still scrolls to the top and renders the route it entered,
+# and what threw is handed on once the move is made.
+#
+# The scenario follows the link with nothing throwing: `seen` holds all three.
+# `packages/tests/src/route-enter-throw-runs-the-rest.test.ts` mounts this app
+# with an episode logger that throws as it records `seeFirst`, and shows the
+# other reducers still running and Next shown.
+
+slot seen : Text = ""
+
+reducer leftHome  on=route.leave("/")     do= seen := seen + "-Home "
+reducer seeFirst  on=route.enter("/next") do= seen := seen + "First "
+reducer seeSecond on=route.enter("/next") do= seen := seen + "Second "
+
+tile Seen = text("seen=" + seen) {id: "seen"}
+tile Home = page(heading("Home"), link(to="/next") {text: "Next"}, Seen)
+tile Next = page(heading("Next page"), Seen)
+
+app RouteEnterThrowRunsTheRest
+    caps   = [nav.push]
+    routes = {"/" -> Home, "/next" -> Next, "/404" -> Home}
+    init   = []

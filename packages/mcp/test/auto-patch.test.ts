@@ -372,9 +372,14 @@ describe("kumiki_auto_patch", { timeout: 30000 }, () => {
   it("serialises the write-failed variant: status, phase, writeError, patch without its closure", async () => {
     const file = copy(FIX_FAILING_SINGLE, "failing-single.kumiki");
     const before = readFileSync(file, "utf8");
-    const writeSpy = vi.spyOn(fs, "writeFileSync").mockImplementation(() => {
-      throw new Error("EBUSY: simulated for wire test");
-    });
+    // Only the source's writes fail: the test tier still writes the module it loads the app from.
+    const realWrite = fs.writeFileSync.bind(fs);
+    const writeSpy = vi
+      .spyOn(fs, "writeFileSync")
+      .mockImplementation((...args: Parameters<typeof fs.writeFileSync>) => {
+        if (String(args[0]).startsWith(file)) throw new Error("EBUSY: simulated for wire test");
+        realWrite(...args);
+      });
     try {
       const res = await callOnce("kumiki_auto_patch", {
         path: file,

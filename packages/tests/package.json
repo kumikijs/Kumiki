@@ -11,6 +11,7 @@
     "lint": "biome check ."
   },
   "devDependencies": {
+    "@happy-dom/global-registrator": "catalog:",
     "@kumikijs/cli": "workspace:*",
     "@kumikijs/compiler": "workspace:*",
     "@kumikijs/examples": "workspace:*",

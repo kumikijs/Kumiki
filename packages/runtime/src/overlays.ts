@@ -7,5 +7,8 @@ export const TOAST_SELECTOR = "[data-kumiki-toast]";
 /** The one element in `<body>` that holds every toast's banner, gone with the last of them. */
 export const TOAST_STACK_SELECTOR = "[data-kumiki-toast-stack]";
 
+const CONFIRM_SELECTOR = "[data-kumiki-confirm]";
+
 /** Selectors rather than a reader, because the browser tier asks them inside the page. */
-export const RUNTIME_OVERLAY_SELECTORS = [TOAST_SELECTOR, "[data-kumiki-confirm]"] as const;
+export const RUNTIME_OVERLAY_SELECTORS: readonly [typeof TOAST_SELECTOR, typeof CONFIRM_SELECTOR] =
+  [TOAST_SELECTOR, CONFIRM_SELECTOR];

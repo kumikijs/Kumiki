@@ -2,6 +2,7 @@ import { createEpisodeLogger, type EpisodeLogger } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { click, mountFeature, settled, shown } from "./helpers/dom.ts";
 import { SINK_DOWN } from "./helpers/episodes.ts";
+import { reports } from "./helpers/reports.ts";
 
 /** The built-in logger, which throws as it records the first request's `effect-start`. */
 function startThrowingOnce(): EpisodeLogger {
@@ -31,7 +32,7 @@ describe("a once input whose first request threw as its effect-start was recorde
     await settled();
     expect(shown(root, "log")).toBe("log=a");
     expect(shown(root, "crash")).toBe('app.error x1: effect in effect "record"');
-    expect(errors.filter((line) => line.startsWith("[kumiki]"))).toEqual([
+    expect(reports(errors)).toEqual([
       expect.stringContaining(`[kumiki] error in effect "record": ${SINK_DOWN}`),
     ]);
   });

@@ -344,16 +344,19 @@ export function mountCore(
   }
 
   // `current` turns false once a navigation one of these reducers emitted has superseded the move,
-  // so the rest of the chain does not run against a route the app has already left.
+  // so the rest of the chain does not run against a route the app has already left. Until then
+  // each runs whatever the ones before it threw, as the reducers on any lifecycle event do.
   function fireRouteEvent(
     kind: "enter" | "leave",
     route: ParsedRoute,
     current: () => boolean,
   ): void {
+    const failed: unknown[] = [];
     for (const { reducer } of routeReducers(kind, route)) {
-      if (!current()) return;
-      applyReducer(reducer, { $route: route });
+      if (!current()) break;
+      collectThrows(failed, () => applyReducer(reducer, { $route: route }));
     }
+    rethrowCollected(`route.${kind} reducers threw`, failed);
   }
 
   function fireRouteError({ rec, episodeId }: RenderPanic): boolean {
