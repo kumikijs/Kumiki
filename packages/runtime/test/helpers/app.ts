@@ -11,6 +11,11 @@ export function appOf(root: () => TileNode): AppShape {
   return bareApp({ root });
 }
 
+/** A box that the user tile `name` renders, holding the text `name`. */
+export function userTile(name: string): TileNode {
+  return { kind: "box", children: [{ kind: "text", text: name }], props: { _tile: name } };
+}
+
 /** Mount `app` into a fresh element under `document.body` and hand back its live seams. */
 export function mountApp(app: AppShape): MountedApp {
   const root = document.createElement("div");
