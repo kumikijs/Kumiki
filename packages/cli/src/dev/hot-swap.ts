@@ -18,15 +18,16 @@ export type SwapHost = {
 
 /**
  * Replace the running app with `next`, as a hot update does: dispose the running app, then mount
- * `next` with the running app's `live`. `running` changes in place, so the panel reads `next` from
- * it while it mounts.
+ * `next` with each slot it still declares at the value it had. A slot `next` adds starts at its
+ * initial value, and one it no longer declares is dropped. `running` changes in place, so the panel
+ * reads `next` from it while it mounts.
  *
  * Disposing unmounts the app whatever it throws, so `next` is mounted whatever disposing threw.
  * What either step threw is shown once both have run, each under the step that threw it.
  */
 export function hotSwap(running: Running, next: AppShape, host: SwapHost): void {
   const thrown: { step: string; error: unknown }[] = [];
-  const live = running.app.live;
+  const kept = running.app.live;
   const handle = running.handle;
   // Spent once disposing starts, whatever it throws, so the next update does not dispose it again.
   running.handle = null;
@@ -36,7 +37,7 @@ export function hotSwap(running: Running, next: AppShape, host: SwapHost): void 
     thrown.push({ step: "disposing the old app", error });
   }
   running.app = next;
-  if (live) next.live = live;
+  if (kept && next.live) keepSlots(kept, next.live, next.slots);
   try {
     running.handle = host.mount(next);
     host.onRemount();
@@ -50,6 +51,18 @@ export function hotSwap(running: Running, next: AppShape, host: SwapHost): void 
       .flatMap(({ error }) => (error instanceof Error && error.stack ? [error.stack] : []))
       .join("\n\n"),
   );
+}
+
+// The new code's tiles and reducers read the slot object their module made, so the values go into
+// it: handing `next` the old object instead would leave them reading the initial values.
+function keepSlots(
+  kept: Record<string, unknown>,
+  live: Record<string, unknown>,
+  declared: AppShape["slots"],
+): void {
+  for (const name of Object.keys(declared)) {
+    if (Object.hasOwn(kept, name)) live[name] = kept[name];
+  }
 }
 
 function messageOf(error: unknown): string {

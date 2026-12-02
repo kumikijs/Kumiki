@@ -33,6 +33,38 @@ const UPDATED = `tile App = text("new code")
 
 ${APP_A}`;
 
+/** A click on More adds one to `count`. */
+const COUNTING = `slot count : Int  = 0
+slot gone  : Text = "gone"
+
+reducer more on=ui.click(More) do= count := count + 1
+
+tile More = button(text="More") {id: "more"}
+tile App  = column(text("old count=" + count + ", " + gone) {id: "shown"}, More)
+
+${APP_A}`;
+
+/**
+ * The counter after a save that rewords the page, starts `count` at 10, drops `gone` and adds
+ * `added`.
+ */
+const RECOUNTING = `slot count : Int  = 10
+slot added : Text = "added"
+
+reducer more on=ui.click(More) do= count := count + 1
+
+tile More = button(text="More") {id: "more"}
+tile App  = column(text("new count=" + count + ", " + added) {id: "shown"}, More)
+
+${APP_A}`;
+
+/** Code an update brings that still declares {@link SAVING}'s `note`. */
+const NOTED = `slot note : Text = ""
+
+tile App = text("new note=" + note)
+
+${APP_A}`;
+
 const LOG_REFUSED = "log refused the cancelled save";
 const MOUNT_REFUSED = "the new app refused to mount";
 
@@ -73,6 +105,36 @@ async function savingPage(refuse: boolean): Promise<Page> {
       onRemount: () => panel.onRemount(),
       showError: (message, location) => panel.showError(message, location),
     }),
+  };
+}
+
+/** What the page's `#shown` text reads. */
+const shownText = (): string | null | undefined => document.getElementById("shown")?.textContent;
+
+const clickMore = (): void => (document.getElementById("more") as HTMLElement).click();
+
+/** The slots the dev panel's inspector shows. */
+function inspectedSlots(): Record<string, unknown> {
+  (document.querySelector('[data-tab="inspector"]') as HTMLElement).click();
+  const pre = document.querySelector('[data-pane="inspector"] .kdp-json') as HTMLElement;
+  return JSON.parse(pre.textContent ?? "") as Record<string, unknown>;
+}
+
+/** Mount {@link COUNTING} as `kumiki dev`'s client does, and click More twice. */
+async function countedTwice(): Promise<{ running: Running; host: SwapHost }> {
+  const root = document.getElementById("app") as HTMLElement;
+  const running: Running = { app: await buildAndLoad(seed(COUNTING), "app"), handle: null };
+  const panel = installDevPanel({ logger: createEpisodeLogger(), getApp: () => running.app });
+  running.handle = mount(running.app, root);
+  clickMore();
+  clickMore();
+  return {
+    running,
+    host: {
+      mount: (app: AppShape) => mount(app, root),
+      onRemount: () => panel.onRemount(),
+      showError: (message, location) => panel.showError(message, location),
+    },
   };
 }
 
@@ -127,5 +189,35 @@ describe("a hot update in kumiki dev", () => {
     hotSwap(running, await buildAndLoad(seed(UPDATED), "app"), host(false));
     expect(root.textContent).toBe("new code");
     expect(overlayMessage()).toBeNull();
+  });
+});
+
+describe("a hot update keeps the app's slots", () => {
+  beforeEach(setupHost);
+
+  it("shows each slot the new code declares at the value it had, and the page follows clicks", async () => {
+    const { running, host } = await countedTwice();
+    expect(shownText()).toBe("old count=2, gone");
+
+    hotSwap(running, await buildAndLoad(seed(RECOUNTING), "app"), host);
+    expect(shownText()).toBe("new count=2, added");
+
+    clickMore();
+    expect(shownText()).toBe("new count=3, added");
+  });
+
+  it("drops a slot the new code no longer declares, and starts one it adds at its initial value", async () => {
+    const { running, host } = await countedTwice();
+    hotSwap(running, await buildAndLoad(seed(RECOUNTING), "app"), host);
+    const slots = inspectedSlots();
+    expect(slots).toMatchObject({ count: 2, added: "added" });
+    expect(slots).not.toHaveProperty("gone");
+  });
+
+  it("keeps them when disposing the old app throws", async () => {
+    const { root, running, host } = await savingPage(true);
+    hotSwap(running, await buildAndLoad(seed(NOTED), "app"), host(false));
+    expect(root.textContent).toBe("new note=draft");
+    expect(overlayMessage()).toBe(`disposing the old app threw: ${LOG_REFUSED}`);
   });
 });

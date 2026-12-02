@@ -1,0 +1,26 @@
+# Feature: a hot update in `kumiki dev` keeps the app's slots (spec/runtime.md,
+# Development Server).
+#
+# A click on More adds one to `count`. When a save brings new code, each slot
+# the new code still declares keeps the value it had, in the slots the new
+# code's tiles read, so the page shows that value and goes on following
+# clicks. A slot the new code adds starts at its initial value, and one it no
+# longer declares is dropped.
+#
+# A scenario cannot make a hot update, so this is a control: it clicks More
+# twice and sees the count follow.
+# `packages/tests/src/hot-update-keeps-slots.test.ts` mounts this app as
+# `kumiki dev`'s client does, clicks More twice, hot-updates it, and sees the
+# count kept at 2 and then follow the next click.
+
+slot count : Int = 0
+
+reducer more on=ui.click(More) do= count := count + 1
+
+tile More = button(text="More")
+tile App  = column(text("count=" + count), More) {pad: "md", gap: "sm"}
+
+app HotUpdateKeepsSlots
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
