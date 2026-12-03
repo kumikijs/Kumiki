@@ -10,3 +10,6 @@ export function thrownBy(run: () => unknown): unknown {
   }
   return undefined;
 }
+
+/** The `message` of a thrown value, whatever its type, for comparing it or a list of them. */
+export const messageOf = (e: unknown): unknown => (e as { message?: unknown }).message;

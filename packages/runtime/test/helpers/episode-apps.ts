@@ -55,17 +55,22 @@ export const SINK_DOWN = "episode sink offline";
 
 /**
  * An episode logger whose `method` does its work and then throws {@link SINK_DOWN}, each time
- * `when` holds for what it was handed.
+ * `when` holds for what it was handed. With `before`, it throws in place of the work instead.
+ * `logger` is the logger it wraps, by default a built-in one.
  */
 export function throwingLogger<M extends keyof EpisodeLogger>(
   method: M,
   when: (...args: Parameters<EpisodeLogger[M]>) => boolean,
+  {
+    before = false,
+    logger = createEpisodeLogger(),
+  }: { before?: boolean; logger?: EpisodeLogger } = {},
 ): EpisodeLogger {
-  const logger = createEpisodeLogger();
   const work = logger[method] as (...args: Parameters<EpisodeLogger[M]>) => unknown;
   const throwing = (...args: Parameters<EpisodeLogger[M]>): unknown => {
+    if (before && when(...args)) throw new Error(SINK_DOWN);
     const out = work(...args);
-    if (when(...args)) throw new Error(SINK_DOWN);
+    if (!before && when(...args)) throw new Error(SINK_DOWN);
     return out;
   };
   return { ...logger, [method]: throwing };
