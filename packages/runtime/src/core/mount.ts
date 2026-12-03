@@ -745,7 +745,7 @@ export function mountCore(
       for (const unsub of lifecycleUnsubs) step(unsub);
       step(() => dispatcher.dispose());
     }
-    rethrowCollected("steps of disposing the app threw", failed);
+    rethrowCollected("throws disposing the app", failed);
   }
   return {
     dispose: () => disposeView(ownView),

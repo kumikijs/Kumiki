@@ -24,10 +24,10 @@ running or it waits between retry attempts, as it already cancelled a pending
 commits before `dispose` returns. A result that arrives afterwards, including
 one from an invoke that ignored its abort, reaches no reducer, records no step,
 and is not reported as an unhandled error. If the logger's `onEpisode` throws
-on one of those commits, the other episodes still commit and `dispose`
-rethrows the first error afterwards; the app is unmounted either way, so its
-shape can be mounted again. An emit that reaches the app after its dispose
-launches nothing.
+on one of those commits, the other episodes still commit and `dispose` throws
+afterwards what each of those commits threw; the app is unmounted either way,
+so its shape can be mounted again. An emit that reaches the app after its
+dispose launches nothing.
 
 runtime.md states the rule, under Dispose, in both language tracks; the retry
 sections of http.md and runtime.md point to it for a request in its retry
