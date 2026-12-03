@@ -1,0 +1,22 @@
+{
+  "steps": [
+    {
+      "label": "The Guide opens with no hash, so the Moved notice has not mounted",
+      "expect": {
+        "noErrors": true,
+        "state": { "forwarded": "" },
+        "domIncludes": ["Old section", "New section", "at=", "forwarded="]
+      }
+    },
+    {
+      "label": "The Old link jumps to #old, whose Moved notice moves the page on to #new",
+      "do": { "clickText": "Old" },
+      "expect": {
+        "noErrors": true,
+        "state": { "forwarded": "new " },
+        "domIncludes": ["at=new", "forwarded=new "],
+        "domExcludes": ["Old has moved to New"]
+      }
+    }
+  ]
+}

@@ -9,8 +9,19 @@ import {
   type RoutingImpl,
 } from "./types.ts";
 
-/** A move a leave guard's `confirm` holds, and how to close every dialog its guards opened. */
-type HeldMove = { oldRoute: ParsedRoute; newRoute: ParsedRoute; closes: (() => void)[] };
+/** How a move was made: a `navigate`, a `navigate-replace`, or Back or Forward. */
+type NavSource = "push" | "replace" | "pop";
+
+/**
+ * A move a leave guard's `confirm` holds, how it was made, and how to close every dialog its
+ * guards opened.
+ */
+type HeldMove = {
+  oldRoute: ParsedRoute;
+  newRoute: ParsedRoute;
+  source: NavSource;
+  closes: (() => void)[];
+};
 
 export type Navigation = {
   navigate(path: string, replace: boolean): void;
@@ -41,20 +52,28 @@ export function createNavigation(deps: {
   // Bumped by every sync, so one that a leave guard's own navigation overtook stops there.
   let generation = 0;
   const scrollSaved = new Map<string, { x: number; y: number }>();
-  let lastNavSource: "push" | "replace" | "pop" = "push";
+  /** How the move the next sync makes was made. */
+  let lastNavSource: NavSource = "push";
   let unsubscribe: (() => void) | undefined;
 
   /** What the throws of one move count as, named by the route it set out for. */
   const movingTo = (route: ParsedRoute): string =>
     `throws moving to ${routing ? routing.href(route) : route.path}`;
 
+  /**
+   * Whether `route` is still the route shown. A move made while another runs, such as a
+   * `navigate` its reducers or its render emitted, replaces it, and has scrolled for itself.
+   */
+  const shown = (route: ParsedRoute): boolean => slots.route === route;
+
   // A `route.enter` reducer that throws past its body has still entered the route, so the move
   // scrolls and renders before what threw is handed on, and a scroll that throws still renders.
-  const enter = (route: ParsedRoute): void => {
+  const enter = (route: ParsedRoute, source: NavSource): void => {
+    const scroll = scrollInto(route, source);
     slots.route = route;
     const failed: unknown[] = [];
-    collectThrows(failed, () => fireRouteEvent("enter", route, () => slots.route === route));
-    collectThrows(failed, () => applyScrollFor(route));
+    collectThrows(failed, () => fireRouteEvent("enter", route, () => shown(route)));
+    if (shown(route)) collectThrows(failed, scroll);
     collectThrows(failed, render);
     rethrowCollected(movingTo(route), failed);
   };
@@ -66,7 +85,7 @@ export function createNavigation(deps: {
     // the move scrolls before what threw is handed on.
     const failed: unknown[] = [];
     collectThrows(failed, render);
-    collectThrows(failed, scroll);
+    if (shown(route)) collectThrows(failed, scroll);
     rethrowCollected(movingTo(route), failed);
   };
 
@@ -74,9 +93,18 @@ export function createNavigation(deps: {
     for (const close of move?.closes ?? []) close();
   };
 
+  /** Keep where the window is as where `route`'s URL was left. */
+  const leaveScrollAt = (route: ParsedRoute): void => {
+    if (!routing || typeof window === "undefined") return;
+    const x = typeof window.scrollX === "number" ? window.scrollX : 0;
+    const y = typeof window.scrollY === "number" ? window.scrollY : 0;
+    scrollSaved.set(routing.href(route), { x, y });
+  };
+
   function syncRouteFromLocation(): void {
     if (!routing || !router) return;
     const gen = ++generation;
+    const source = lastNavSource;
     // A navigation while a move is held replaces it. The held move never committed, so this one
     // starts from the route still shown.
     const dropped = pendingLeave;
@@ -87,23 +115,18 @@ export function createNavigation(deps: {
     const oldRoute = slots.route as ParsedRoute;
     const newRoute = routing.parseLocation(app.routes, router.read());
     // Back to the location still shown only withdraws the held move: nothing was left, so
-    // nothing is entered.
+    // nothing is entered, and the route shown is still the one a move under way scrolls for.
     if (dropped && oldRoute && routing.href(newRoute) === routing.href(oldRoute)) {
-      slots.route = newRoute;
       render();
       return;
     }
-    if (oldRoute && typeof window !== "undefined") {
-      const x = typeof window.scrollX === "number" ? window.scrollX : 0;
-      const y = typeof window.scrollY === "number" ? window.scrollY : 0;
-      scrollSaved.set(routing.href(oldRoute), { x, y });
-    }
+    if (oldRoute) leaveScrollAt(oldRoute);
     // A `route.leave` reducer that throws past its body decides nothing: the move is held or made
     // as it would have been, and what it threw is handed on after that.
     const failed: unknown[] = [];
     const handOn = (): void => rethrowCollected(movingTo(newRoute), failed);
     if (oldRoute && oldRoute.path !== newRoute.path) {
-      const move: HeldMove = { oldRoute, newRoute, closes: [] };
+      const move: HeldMove = { oldRoute, newRoute, source, closes: [] };
       leaving = move;
       collectThrows(failed, () => fireRouteEvent("leave", oldRoute, () => gen === generation));
       leaving = null;
@@ -121,16 +144,15 @@ export function createNavigation(deps: {
     collectThrows(failed, () => {
       const jump = routing.jump(oldRoute, newRoute, root);
       const page = (r: ParsedRoute): string => routing.href({ ...r, hash: NONE });
-      if (lastNavSource === "pop" && oldRoute && page(oldRoute) === page(newRoute)) {
+      if (source === "pop" && oldRoute && page(oldRoute) === page(newRoute)) {
         // Back or Forward between two entries of one page moves within it, as a browser does
         // between a document's fragments: to where that entry was left, else to its element.
-        stay(newRoute, () => {
-          if (!restoreScrollFor(newRoute)) jump?.();
-        });
+        const restore = restoreScrollFor(newRoute);
+        stay(newRoute, () => (restore ? restore() : jump?.()));
       } else if (jump) {
         stay(newRoute, jump);
       } else {
-        enter(newRoute);
+        enter(newRoute, source);
       }
     });
     handOn();
@@ -155,7 +177,9 @@ export function createNavigation(deps: {
     // One answer settles the move, so the other guards' dialogs close unanswered.
     closeAll(p);
     if (outcome === "yes") {
-      enter(p.newRoute);
+      // The page is left now, wherever the window was when the move was held.
+      leaveScrollAt(p.oldRoute);
+      enter(p.newRoute, p.source);
       return;
     }
     // `replace` notifies no subscriber, so the leave guard does not run again.
@@ -164,25 +188,33 @@ export function createNavigation(deps: {
     render();
   }
 
-  function applyScrollFor(route: ParsedRoute): void {
-    if (typeof window === "undefined" || typeof window.scrollTo !== "function") return;
-    if (findRouteEntry(route)?.scrollRestoration === false) return;
-    const saved = lastNavSource === "pop" ? scrollSaved.get(routing?.href(route) ?? "") : undefined;
-    window.scrollTo(saved?.x ?? 0, saved?.y ?? 0);
+  /**
+   * The scroll of a move into `route`: back to where its URL was left for Back or Forward, else to
+   * the top. Settled before the move's reducers run, since a navigation they emit that a leave
+   * guard holds has not moved the app, but has still set how the next move is made.
+   */
+  function scrollInto(route: ParsedRoute, source: NavSource): () => void {
+    const saved = source === "pop" ? scrollSaved.get(routing?.href(route) ?? "") : undefined;
+    return () => {
+      if (typeof window === "undefined" || typeof window.scrollTo !== "function") return;
+      if (findRouteEntry(route)?.scrollRestoration === false) return;
+      window.scrollTo(saved?.x ?? 0, saved?.y ?? 0);
+    };
   }
 
   /**
-   * Return to the position `route`'s URL was left at. False when none is kept for it, so the
-   * caller scrolls instead; a route with `scroll-restoration = false` stays where it is.
+   * The return to the position `route`'s URL was left at, settled before the move renders, since a
+   * navigation its render emits that a leave guard holds keeps a place for the page shown. Null
+   * when none is kept for it, so the caller scrolls instead; a route with
+   * `scroll-restoration = false` stays where it is.
    */
-  function restoreScrollFor(route: ParsedRoute): boolean {
-    if (findRouteEntry(route)?.scrollRestoration === false) return true;
+  function restoreScrollFor(route: ParsedRoute): (() => void) | null {
+    if (findRouteEntry(route)?.scrollRestoration === false) return () => undefined;
     const saved = scrollSaved.get(routing?.href(route) ?? "");
     if (!saved || typeof window === "undefined" || typeof window.scrollTo !== "function") {
-      return false;
+      return null;
     }
-    window.scrollTo(saved.x, saved.y);
-    return true;
+    return () => window.scrollTo(saved.x, saved.y);
   }
 
   return {
