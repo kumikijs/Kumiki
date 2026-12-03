@@ -1,7 +1,7 @@
-import type { AppShape, EpisodeLogger, ReducerSpec, TileNode } from "@kumikijs/runtime";
+import type { AppShape, Episode, EpisodeLogger, ReducerSpec, TileNode } from "@kumikijs/runtime";
 import { createEpisodeLogger, mount } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { bareApp, keylessEffect, lifecycleReducer } from "./helpers/app.ts";
+import { bareApp, keylessEffect, lifecycleReducer, userTile } from "./helpers/app.ts";
 import { captureConsole } from "./helpers/console.ts";
 import { freshRoot } from "./helpers/dom.ts";
 import {
@@ -10,7 +10,9 @@ import {
   SINK_DOWN,
   throwingLogger,
 } from "./helpers/episode-apps.ts";
+import { watchGlobals } from "./helpers/globals.ts";
 import { thrownBy } from "./helpers/thrown.ts";
+import { tick } from "./helpers/time.ts";
 
 const baseApp = (overrides: Partial<AppShape>): AppShape =>
   bareApp({ root: () => ({ kind: "text", text: "x" }), ...overrides });
@@ -137,8 +139,6 @@ describe("runtime: a lifecycle reducer that throws past its body", () => {
     C: new Error("no key for C"),
   };
   type Tile = keyof typeof NO_KEY;
-  const named = (name: string): TileNode =>
-    ({ kind: "box", children: [{ kind: "text", text: name }], props: { _tile: name } }) as TileNode;
 
   /** Mount `app` with `logger`, torn down once the test has finished, whether it passed or not. */
   function mounted(app: AppShape, logger?: EpisodeLogger): LoggedMount {
@@ -187,7 +187,7 @@ describe("runtime: a lifecycle reducer that throws past its body", () => {
           },
         },
       ],
-      root: () => ({ kind: "column", children: shown.map(named) }) as TileNode,
+      root: () => ({ kind: "column", children: shown.map(userTile) }) as TileNode,
     });
     return { app, events };
   }
@@ -274,7 +274,7 @@ describe("runtime: a lifecycle reducer that throws past its body", () => {
         saveB: keylessEffect("saveB", () => NO_KEY.B),
       },
       reducers: [reducer("first", "saveA"), reducer("second", "saveB")],
-      root: () => named("A"),
+      root: () => userTile("A"),
     });
     return { app, ran };
   }
@@ -312,6 +312,258 @@ describe("runtime: a lifecycle reducer that throws past its body", () => {
     mounted(app);
     expect(thrownBy(() => window.dispatchEvent(new Event("online")))).toBe(NO_KEY.A);
     expect(ran).toEqual(["first", "second"]);
+  });
+});
+
+describe("runtime: a mount that throws once the app has started", () => {
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = freshRoot();
+    history.replaceState(null, "", "/");
+  });
+  afterEach(() => {
+    root.remove();
+    history.replaceState(null, "", "/");
+    vi.restoreAllMocks();
+  });
+
+  const NO_KEY = new Error("no key");
+  const STEPS = ["app.start", 'route.enter("/")', 'tile.mount("A")'];
+  const SERVED = "<p>served</p>";
+  const BOOTSTRAP: Episode = {
+    id: "e",
+    trigger: { kind: "ssr.hydrate", ts: 0 },
+    steps: [],
+    status: "completed",
+  };
+
+  /**
+   * An app on the routes `/` and `/b` that has each part a mount starts: an `app.init` request
+   * still running when the mount ends, a 5ms timer, `app.online` and `app.visible` listeners and
+   * the router. Its one reducer on `event`, a step of the mount, adds one to the slot `count` and
+   * records the value it read in `counts`; until `recover` it then throws past its body, emitting
+   * that request again and then an effect whose key throws {@link NO_KEY}. Each reducer records
+   * its event in `ran`, and each request the signal it was handed in `requests`.
+   */
+  function startedApp(event: string) {
+    const ran: string[] = [];
+    const counts: number[] = [];
+    const requests: (AbortSignal | undefined)[] = [];
+    let failing = true;
+    const reducer = (name: string, on: ReducerSpec["event"]): ReducerSpec => ({
+      name,
+      event: on,
+      apply: (s) => {
+        ran.push(name);
+        return { slots: s, emits: [] };
+      },
+    });
+    const on = (name: string): ReducerSpec => reducer(name, { kind: "lifecycle", name });
+    const app: AppShape = baseApp({
+      slots: { count: { value: 0 } },
+      effects: {
+        save: keylessEffect("save", () => NO_KEY),
+        load: {
+          name: "load",
+          cap: "",
+          invoke: async (_input, _caps, signal) => {
+            requests.push(signal);
+            await tick(5);
+            return { kind: "ok", value: null };
+          },
+        },
+      },
+      init: [{ effect: "load", args: [] }],
+      reducers: [
+        lifecycleReducer(event, (s) => {
+          ran.push(event);
+          const count = s.count as number;
+          counts.push(count);
+          const emits = [
+            { effect: "load", args: [] },
+            { effect: "save", args: [] },
+          ];
+          return { slots: { ...s, count: count + 1 }, emits: failing ? emits : [] };
+        }),
+        on('route.enter("/b")'),
+        on("app.online"),
+        on("app.visible"),
+        reducer("tick", { kind: "timer", intervalMs: 5 }),
+        reducer("load.ok", { kind: "effect", effect: "load", outcome: "ok" }),
+      ],
+      routes: [
+        { pattern: "/", tile: () => userTile("A") },
+        { pattern: "/b", tile: () => userTile("B") },
+      ],
+    });
+    return {
+      app,
+      ran,
+      counts,
+      requests,
+      recover: () => {
+        failing = false;
+      },
+    };
+  }
+
+  /**
+   * Give each part a mount starts its chance to run: the request, the timer, the listeners, the
+   * router.
+   */
+  async function poke(): Promise<void> {
+    await tick(30);
+    window.dispatchEvent(new Event("online"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    history.replaceState(null, "", "/b");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await tick(0);
+  }
+
+  /** Mount `app` again with nothing throwing, torn down once the test has finished. */
+  function mountAgain(app: AppShape, recover: () => void): LoggedMount {
+    recover();
+    history.replaceState(null, "", "/");
+    const again = mountLogged(app);
+    onTestFinished(again.dispose);
+    return again;
+  }
+
+  it.each(
+    STEPS,
+  )("leaves nothing running when the %s reducer throws out of mount, and mounting again runs it again", async (event) => {
+    const { app, ran, requests, recover } = startedApp(event);
+    const left = watchGlobals();
+    expect(thrownBy(() => mount(app, root))).toBe(NO_KEY);
+    expect(ran).toEqual([event]);
+    expect(left()).toEqual({ intervals: 0, listeners: [] });
+    // The `app.init` request and the one the reducer emitted.
+    expect(requests.map((signal) => signal?.aborted)).toEqual([true, true]);
+    await poke();
+    // No result, tick, listener or route change reaches the app the throw left.
+    expect(ran).toEqual([event]);
+    expect(root.childNodes.length).toBe(0);
+    expect(root.hasAttribute("data-kumiki-root")).toBe(false);
+    const again = mountAgain(app, recover);
+    expect(ran).toEqual([event, event]);
+    expect(again.root.textContent).toBe("A");
+  });
+
+  it.each(STEPS)("keeps the slots the %s reducer wrote before it threw out of mount", (event) => {
+    const { app, counts, recover } = startedApp(event);
+    expect(thrownBy(() => mount(app, root))).toBe(NO_KEY);
+    mountAgain(app, recover);
+    expect(counts).toEqual([0, 1]);
+  });
+
+  it.each(
+    STEPS,
+  )("disposes a hydrating mount whose %s reducer throws, served markup and all", async (event) => {
+    const { app, ran, requests } = startedApp(event);
+    root.innerHTML = SERVED;
+    const left = watchGlobals();
+    expect(thrownBy(() => mount(app, root, { hydrate: true, bootstrapEpisode: BOOTSTRAP }))).toBe(
+      NO_KEY,
+    );
+    expect(left()).toEqual({ intervals: 0, listeners: [] });
+    // A hydrate skips `app.init`: the one request is the reducer's.
+    expect(requests.map((signal) => signal?.aborted)).toEqual([true]);
+    await poke();
+    expect(ran).toEqual([event]);
+    expect(root.childNodes.length).toBe(0);
+    expect(root.hasAttribute("data-kumiki-root")).toBe(false);
+  });
+
+  it("leaves the target as it was when the mount throws before the app starts", async () => {
+    const { app, ran, recover } = startedApp('tile.mount("A")');
+    const NO_TOAST = new Error("no toast host");
+    root.innerHTML = SERVED;
+    const left = watchGlobals();
+    const builtins = [
+      () => {
+        throw NO_TOAST;
+      },
+    ];
+    expect(
+      thrownBy(() => mount(app, root, { hydrate: true, bootstrapEpisode: BOOTSTRAP, builtins })),
+    ).toBe(NO_TOAST);
+    expect(left()).toEqual({ intervals: 0, listeners: [] });
+    await poke();
+    expect(ran).toEqual([]);
+    expect(root.innerHTML).toBe(SERVED);
+    expect(root.hasAttribute("data-kumiki-root")).toBe(false);
+    expect(mountAgain(app, recover).root.textContent).toBe("A");
+  });
+
+  it("still stops the app when stopping it throws, reporting that and throwing what the mount threw", () => {
+    const errors = captureConsole("error");
+    const { app, requests } = startedApp('tile.mount("A")');
+    const logger = throwingLogger("cancelPendingEffect", () => true);
+    const left = watchGlobals();
+    expect(thrownBy(() => mount(app, root, { episodeLogger: logger }))).toBe(NO_KEY);
+    expect(errors.map((line) => line.split("\n")[0])).toEqual([
+      `[kumiki] error in disposing the app its mount threw on: ${SINK_DOWN}`,
+    ]);
+    expect(left()).toEqual({ intervals: 0, listeners: [] });
+    expect(requests.map((signal) => signal?.aborted)).toEqual([true, true]);
+    expect(root.childNodes.length).toBe(0);
+    expect(root.hasAttribute("data-kumiki-root")).toBe(false);
+  });
+
+  const ROUTER_STUCK = new Error("router listener stuck");
+
+  // What stops the app, what that throws, and how many requests are running when it does.
+  it.each<[string, (started: ReturnType<typeof startedApp>) => unknown, Error, number]>([
+    ["the mount that throws", ({ app }) => thrownBy(() => mount(app, root)), NO_KEY, 2],
+    [
+      "dispose",
+      ({ app, recover }) => {
+        recover();
+        const { dispose } = mount(app, root);
+        return thrownBy(dispose);
+      },
+      ROUTER_STUCK,
+      1,
+    ],
+  ])("runs every step of stopping the app when one of them throws, from %s", (_, stop, thrown, running) => {
+    captureConsole("error");
+    const started = startedApp('tile.mount("A")');
+    const left = watchGlobals();
+    // The router's is the first listener the teardown takes off.
+    vi.mocked(window.removeEventListener).mockImplementationOnce(() => {
+      throw ROUTER_STUCK;
+    });
+    expect(stop(started)).toBe(thrown);
+    const added = [...vi.mocked(window.addEventListener).mock.calls];
+    onTestFinished(() => {
+      for (const [type, fn] of added) window.removeEventListener(type, fn);
+    });
+    expect(left()).toEqual({ intervals: 0, listeners: ["window:popstate"] });
+    expect(started.requests.map((signal) => signal?.aborted)).toEqual(Array(running).fill(true));
+    expect(root.childNodes.length).toBe(0);
+    expect(root.hasAttribute("data-kumiki-root")).toBe(false);
+  });
+
+  it("throws what the mount threw even when reporting a throw from stopping the app throws", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {
+      throw new Error("console unavailable");
+    });
+    const { app } = startedApp('tile.mount("A")');
+    const logger = throwingLogger("cancelPendingEffect", () => true);
+    const left = watchGlobals();
+    expect(thrownBy(() => mount(app, root, { episodeLogger: logger }))).toBe(NO_KEY);
+    expect(left()).toEqual({ intervals: 0, listeners: [] });
+  });
+
+  it("refuses a hydrate with no bootstrap episode before starting anything", async () => {
+    const { app, ran } = startedApp('tile.mount("A")');
+    root.innerHTML = SERVED;
+    expect(() => mount(app, root, { hydrate: true })).toThrow(/bootstrapEpisode/);
+    await poke();
+    expect(ran).toEqual([]);
+    expect(root.innerHTML).toBe(SERVED);
+    expect(root.hasAttribute("data-kumiki-root")).toBe(false);
   });
 });
 
