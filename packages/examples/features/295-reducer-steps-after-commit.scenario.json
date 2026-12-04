@@ -16,7 +16,7 @@
     {
       "label": "the save stopped autosave, which does not fire again",
       "do": { "wait": 200 },
-      "expect": { "noErrors": true, "state": { "beats": 0 } }
+      "expect": { "noErrors": true, "state": { "beatsAfterSave": 0 } }
     }
   ],
   "effects": {
