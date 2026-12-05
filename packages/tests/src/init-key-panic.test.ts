@@ -10,7 +10,7 @@ const EXAMPLE = feature("334-init-key-panic-reported");
 const PANIC = "get called on None";
 
 /**
- * Mount a fresh instance of example 334 with an `http.get` that answers each URL with its own
+ * Mount a fresh instance of the example with an `http.get` that answers each URL with its own
  * name, sign out, and mount the same app again. Hands back the page the second mount shows once
  * it settles, what reached the console during that mount, and every URL either mount asked for.
  */
@@ -46,7 +46,7 @@ async function remountSignedOut(): Promise<{ text: string; errors: string[]; ask
   }
 }
 
-describe("a panic in an app.init entry's key, on a mount after sign-out (example 334)", () => {
+describe("a panic in an app.init entry's key, on a mount after sign-out", () => {
   it("is told to app.error as the effect's, and the page still renders", async () => {
     const { text } = await remountSignedOut();
     expect(text).toContain("notes: from /api/notes");
