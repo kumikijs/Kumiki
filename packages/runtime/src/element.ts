@@ -84,7 +84,7 @@ export function defineKumikiElement(
 
     disconnectedCallback(): void {
       // Let go before disposing: a dispose that throws must not leave a handle that keeps the
-      // next connect from mounting. The throw itself leaves this callback for the host to report.
+      // next connect from mounting. The throw leaves this callback, and the platform reports it.
       const handle = this.handle;
       this.handle = null;
       handle?.dispose();

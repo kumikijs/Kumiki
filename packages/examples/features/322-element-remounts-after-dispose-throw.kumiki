@@ -10,10 +10,10 @@
 # connected and disposes it when it is disconnected. When taking a listener off
 # throws as the app is disposed, the throw leaves the element's
 # `disconnectedCallback`, and the element has let go of the app all the same:
-# putting it back in the page mounts the app again, and +1 counts on.
+# putting it back in the page mounts the app again, and +1 counts again.
 #
 # The scenario clicks +1 twice with nothing throwing.
-# `packages/tests/src/element-reconnects-after-dispose-throw.test.ts` embeds
+# `packages/tests/src/element-remounts-after-dispose-throw.test.ts` embeds
 # this app as a custom element, makes taking the `online` listener off throw
 # as the element is removed, and puts the element back.
 
