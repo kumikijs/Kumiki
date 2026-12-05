@@ -316,6 +316,20 @@ export const _stdlibTest = {
         diffAt: "episodes",
       };
     }
+    // An entry reducer whose result the log lacks ran with no `$1`, so the slots it wrote and any
+    // panic it raised come from the missing value, not the program: each `expect` would pass over
+    // it, or name a slot rather than the missing result.
+    if (report.entryResultsMissing.length > 0) {
+      return {
+        name,
+        pass: false,
+        expected: "a recorded result for every entry reducer",
+        actual: report.entryResultsMissing
+          .map((m) => `${m.episodeId}: no recorded result for ${m.reducer}`)
+          .join("; "),
+        diffAt: "episodes",
+      };
+    }
 
     let expectedSlots: Record<string, unknown> | null = null;
     if (expect.slotsEqual === "from-log") {

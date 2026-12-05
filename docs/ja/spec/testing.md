@@ -428,6 +428,17 @@ FAIL  replay-empty-log (Nms)
 
 何も replay しなければすべての slot は初期値のままであり、それは何も書かなかったログに `slots-equal: from-log` が期待する値そのものである。panic もエラーも起こらないので、再記録の失敗で空になった fixture の上ではどの期待も成り立ってしまう。ログを記録し直す。
 
+ログが結果を持たない `.ok` / `.err` の入口の reducer — 切り詰められた、あるいは手で編集されたログの `ssr.hydrate` の bootstrap — も `episode-test` を**失敗**させる。それは replay されなかった episode の後、どの `expect` よりも先に報告され、その報告は episode と reducer を名指す：
+
+```
+FAIL  bootstrap-without-its-result (Nms)
+  expected: a recorded result for every entry reducer
+  actual:   ep_0001: no recorded result for loaded
+  diff at:  episodes
+```
+
+replay はその reducer を `$1` なしで走らせる（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）ので、それが書く slot も起こす panic も、プログラムではなく欠けた値から来る。`no-panics` / `no-errors` だけではその上で成り立ってしまい、`slots-equal` は、reducer が受け取らなかった結果ではなく、誤った値で終わった slot を名指す。ログを記録し直す。
+
 ## 8.7 ランナー
 
 ```bash

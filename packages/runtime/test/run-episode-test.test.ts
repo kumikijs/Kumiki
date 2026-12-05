@@ -747,6 +747,85 @@ describe("an episode-test over a log with no episodes", () => {
   });
 });
 
+describe("an episode-test over a log that lacks its entry reducer's result", () => {
+  /** An `ssr.hydrate` bootstrap whose entry is `setUser`, the `loadUser.ok` reducer. */
+  const bootstrap = (id: string, steps: EpisodeLogEntry["steps"] = []): EpisodeLogEntry => ({
+    id,
+    trigger: { kind: "ssr.hydrate", target: "/" },
+    status: "completed",
+    steps: [
+      ...steps,
+      {
+        kind: "reducer",
+        name: "setUser",
+        "slot-diffs": [{ name: "user", before: null, after: { id: 1 } }],
+        emits: [],
+      },
+    ],
+  });
+  const loaded: EpisodeLogEntry["steps"] = [
+    { kind: "effect-start", name: "loadUser", args: [{ id: 1 }] },
+    { kind: "effect-end", name: "loadUser", result: "ok", value: { id: 1 } },
+  ];
+
+  const episodeTest = (
+    episodes: EpisodeLogEntry[],
+    ex: Parameters<typeof _stdlibTest.runEpisodeTest>[0]["expect"],
+  ): TestResult =>
+    _stdlibTest.runEpisodeTest({
+      name: "bootstrap",
+      app: makeLoadUserApp(),
+      episodes,
+      mocks: {},
+      expect: ex,
+    });
+
+  const failed = (actual: string): TestResult => ({
+    name: "bootstrap",
+    pass: false,
+    expected: "a recorded result for every entry reducer",
+    actual,
+    diffAt: "episodes",
+  });
+
+  it.each([
+    ["no-panics + no-errors", { noPanics: true, noErrors: true }],
+    ["nothing", {}],
+    ["slots-equal the initial slots", { slotsEqual: { user: null, error: null } }],
+    ["slots-equal: from-log", { slotsEqual: "from-log" as const, noPanics: true }],
+  ])("fails naming the episode and the reducer, whatever expect names (%s)", (_, ex) => {
+    expect(episodeTest([bootstrap("ep_boot")], ex)).toEqual(
+      failed("ep_boot: no recorded result for setUser"),
+    );
+  });
+
+  it("names each such episode, and passes over none that the log gave its result", () => {
+    const episodes = [bootstrap("ep_a"), bootstrap("ep_ok", loaded), bootstrap("ep_b")];
+    expect(episodeTest(episodes, { noPanics: true })).toEqual(
+      failed("ep_a: no recorded result for setUser; ep_b: no recorded result for setUser"),
+    );
+  });
+
+  it("reports an episode that was not replayed ahead of one that ran on no result", () => {
+    const renamed: EpisodeLogEntry = { ...incEpisode(1), id: "ep_renamed" };
+    expect(episodeTest([bootstrap("ep_boot"), renamed], {})).toEqual({
+      name: "bootstrap",
+      pass: false,
+      expected: "every episode replayed",
+      actual: 'ep_renamed: no reducer named "inc"',
+      diffAt: "episodes",
+    });
+  });
+
+  it("passes once the log carries the result the entry reducer ran on", () => {
+    const ex = { slotsEqual: "from-log" as const, noPanics: true, noErrors: true };
+    expect(episodeTest([bootstrap("ep_boot", loaded)], ex)).toEqual({
+      name: "bootstrap",
+      pass: true,
+    });
+  });
+});
+
 describe("ReplayReport.replayed", () => {
   it("counts the episodes replay ran, stopping with the one --until-step stopped in", () => {
     const run = (untilStep?: number) =>
