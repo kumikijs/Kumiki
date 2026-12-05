@@ -27,7 +27,7 @@ describe("runtime: tile.mount / tile.unmount", () => {
     root.remove();
   });
 
-  it("fires tile.mount when a user-tile-named node first appears, and tile.unmount when it leaves", () => {
+  it("fires tile.mount each time a user-tile-named node appears, and tile.unmount each time it leaves", () => {
     const events: string[] = [];
     let visible = true;
     const named = (name: string, child: TileNode): TileNode => ({
@@ -59,6 +59,12 @@ describe("runtime: tile.mount / tile.unmount", () => {
     visible = false;
     app._rerender?.();
     expect(events).toEqual(["mount", "unmount"]);
+    visible = true;
+    app._rerender?.();
+    expect(events).toEqual(["mount", "unmount", "mount"]);
+    visible = false;
+    app._rerender?.();
+    expect(events).toEqual(["mount", "unmount", "mount", "unmount"]);
     dispose();
   });
 
