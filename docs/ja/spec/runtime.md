@@ -1095,6 +1095,8 @@ app.unmount()
 
 **独立したインスタンス**が欲しい場合は、モジュールの `createApp` factory を使う（`createApp()` ごとに固有の状態を持つ `AppShape` が返る）。
 
+`defineKumikiElement` の要素は、接続でアプリをマウントし、切断で dispose する。**切断した要素は、dispose が何を throw してもマウントを手放す**。要素はマウントを手放してから dispose するので、`dispose` が throw しても（たとえば、アプリのライフサイクルのリスナーを window から外すのが throw しても）要素はそのマウントをもう手放しており、再び接続すれば、ほかの切断の後と同じくアプリをもう一度マウントする。dispose は、前の手順が何を throw しても各手順を実行するので、古いマウントはほかの切断と同じく止まる。外れなかったリスナーだけが window に残るが、dispose 済みのアプリはそれを無視する。throw は握りつぶされない。`disconnectedCallback` から抜け、カスタム要素のコールバックからの throw として、プラットフォームが報告する。
+
 reducer 本体を自前で走らせるホスト — 独自のテストハーネスや自前の replayer — は、ランタイムが使うのと同じジャーナルでその環境読みを囲める（[§10.5.1](#_10-5-1-structure-of-an-episode)）：
 
 ```ts
