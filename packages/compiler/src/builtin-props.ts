@@ -3,11 +3,7 @@
 // an "undefined" option per entry. So the checker holds each value to its type (E0201). The table is
 // published in stdlib.md.
 
-/**
- * `Options` is a `select`'s option list: records with a `Text` `label` and a `value`, and maybe more.
- * `Style` is a block of CSS declarations: a record or a `Map` keyed by `Text`, each value a `Text`
- * or a number.
- */
+/** `Options` is a `select`'s option list: records with a `Text` `label` and a `value`, and maybe more. */
 export type BuiltinPropType = "Bool" | "Text" | "Float" | "Options" | "Style";
 
 type BuiltinPropRow = {
@@ -69,7 +65,8 @@ export function builtinPropType(tile: string, prop: string): BuiltinPropType | u
 }
 
 // The runtime writes these on every builtin outside its own renderer, so each holds one type
-// whatever the kind. A `class` that is no Text writes no class at all.
+// whatever the kind. A `class` that is no Text writes no class at all. `Style` is a block of CSS
+// declarations: a record or a `Map` keyed by `Text`, each value a `Text` or a number.
 const COMMON_PROP_TYPES: ReadonlyMap<string, BuiltinPropType> = new Map([
   ["class", "Text"],
   ["id", "Text"],
