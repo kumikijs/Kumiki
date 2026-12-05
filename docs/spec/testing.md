@@ -157,6 +157,8 @@ event-lit ::= '{' 'type' ':' event-pattern (',' kv)* '}'
 effect-list ::= '[' (effect-call (',' effect-call)*)? ']'
 ```
 
+An `effects` entry names an effect the reducer is expected to have emitted, in emit order. Written bare (`persist`), it matches an emit of that effect whatever its arguments. Written as a call (`persist(<slots.todos>)`, `ping()`), it pins them, so it takes the arguments an `emit` of that effect takes: one, or none when the effect's `in=` is `Unit` ([E0213](./errors.md#e0213-call-arity-mismatch)), and that one is a value of the `in=` type ([E0201](./errors.md#e0201-type-mismatch)). Before this was checked, `ping(())` on an `in=Unit` effect passed `check` and could never match, since the reducer emits `ping` with no argument. A failure on an entry's arguments prints both argument lists after `diff at:  effects[<i>].args`, as `[1] -> [2]`, because `expected:` and `actual:` print each effect by name only.
+
 ### 8.2.2 Wildcards
 
 `<any-id>` means "any generated ID," and `<slots.todos>` means "a reference to the slot value after execution."

@@ -94,6 +94,7 @@ export function compareReducerExpect(
         }
         if (ex.argsSpecified && !wildcardEqual(ex.args, ac.args, finalSlots)) {
           diffAt = `effects[${i}].args`;
+          leaf = { expected: ex.args, actual: ac.args };
           break;
         }
       }

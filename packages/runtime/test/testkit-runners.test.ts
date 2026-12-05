@@ -149,6 +149,19 @@ describe("runReducerTest", () => {
     expect(r.leaf).toEqual({ expected: "Hello", actual: "Helo" });
   });
 
+  it.each<[string, unknown[], unknown[]]>([
+    ["a different value", [1], [2]],
+    ["a different count", [null], []],
+  ])("reports both argument lists when an effect's args differ by %s", (_, args, emitted) => {
+    const r = reducerTest({
+      result: produced({}, [{ effect: "persist", args: emitted }]),
+      expect: expected({}, [{ effect: "persist", args, argsSpecified: true }]),
+    });
+    expect(r.pass).toBe(false);
+    expect(r.diffAt).toBe("effects[0].args");
+    expect(r.leaf).toEqual({ expected: args, actual: emitted });
+  });
+
   it("reports a reducer that panicked where state was expected as an unexpected panic", () => {
     expect(reducerTest({ result: null, panic: "boom", expect: expected({ n: 1 }) })).toEqual({
       name: "t",
