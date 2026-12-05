@@ -440,6 +440,8 @@ FAIL  counter-display
   diff at:  [0].text  "Count: 5" -> "Count: 0"
 ```
 
+レポートに出る値 — reducer-test や `episode-test` の `expected` / `actual` 行、property-test の反例、値の矢印の両辺、シナリオの `state` の失敗行の両方の値（[§8.10](#_8-10-the-three-layers-of-tooling-verification)） — は JSON で書く。そのため `Text` は引用符付きのままで、`"5"` と `5` は見分けがつく。JSON に表記のない値が二種類あり、それらは `.show` と同じ形で書く（[標準ライブラリ §2.2.7](./stdlib.md#_2-2-7-int-float)）。`Bytes` はその base64 テキストを引用符で囲んだもの（[§2.2.10](./stdlib.md#_2-2-10-bytes)）、有限でない `Float` は `NaN`・`Infinity`・`-Infinity` である。`Bytes.from-bytes([168])` を期待した reducer-test で reducer が `Bytes.from-bytes([1, 2])` を書けば `diff at:  slots.blob  "qA==" -> "AQI="` と報告され、`1.0 / 0.0` を期待したところへ `-1.0 / 0.0` が書かれれば `Infinity -> -Infinity` と報告される。その slot に `"blob": "qA=="` を期待するシナリオは `state blob: expected "qA==", got "AQI="` で失敗する。負のゼロは `.show` と同じく `0` と書く。
+
 本体が例外を投げたテストは、そのテストだけの `FAIL` となり、投げた内容をその下の `error:` 行に示す。ファイル内の他のテストはそのまま実行され、結果を報告する。panic はそのメッセージで示し、メッセージが空なら `KumikiPanic` と示す。それ以外の例外は種類も添えて示す — `TypeError: …` — プログラムではなくコンパイラかランタイムの不具合を指すからである。エラーでない値が投げられた場合は JSON で示す。テスト対象の reducer や tile の panic はこの例外ではなく、テストの結果——期待したもの、または予期しないもの——である（[§8.2.4](#_8-2-4-expecting-a-panic)、[§8.4](#_8-4-tile-snapshot-tests)）。
 
 コンパイルできないファイルではテストはひとつも走らない。ランナーはファイルを解決済みの（絶対）パスで示し、各診断を `kumiki check` と同じく警告、エラーの順に同じ形 — `<severity> <code> <kind> at <line>:<col>: <message>` — で出力し、診断が `test` の中にあればその名前を添える：
