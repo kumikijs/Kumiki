@@ -69,6 +69,7 @@ describe("the descriptor a for-all type is generated from", () => {
   it.each<[string, unknown]>([
     ["Bytes", { t: "Bytes" }],
     ["Map(Text, Bytes)", { t: "Map", key: { t: "Text" }, val: { t: "Bytes" } }],
+    ["Set(Bytes)", { t: "Set", elem: { t: "Bytes" } }],
   ])("generates the Bytes in %s as bytes, not as text", (type, want) => {
     expect(descriptor(type)).toEqual(want);
   });

@@ -56,7 +56,7 @@ const _GEN_ASCII = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ01234567
 const GEN_TEXT_SPAN = 50;
 
 /** The most bytes a generated `Bytes` holds. */
-const GEN_BYTES_SPAN = 50;
+const GEN_BYTES_MAX = 50;
 
 /**
  * A value of one of the shapes `email` / `url` / `uuid` refine to, within the lengths given. The
@@ -212,7 +212,7 @@ export function genValue(desc: GenDesc, rng: () => number, scope: GenScope = GEN
       return s;
     }
     case "Bytes": {
-      const bytes = new Uint8Array(Math.floor(rng() * (GEN_BYTES_SPAN + 1)));
+      const bytes = new Uint8Array(Math.floor(rng() * (GEN_BYTES_MAX + 1)));
       for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(rng() * 256);
       return bytes;
     }
@@ -325,8 +325,8 @@ function shrinkCandidates(
       const shape = formShapes(desc).find((s) => s.test(v));
       return [...out].filter((c) => admits(desc, c) && (shape === undefined || shape.test(c)));
     }
-    // Halving takes a long value down in a few rounds; dropping the last byte then reaches the
-    // fewest bytes that still fail, which halving alone can step over.
+    // Halving takes a long value down in a few rounds; dropping the last byte then stops it only at
+    // a failing prefix that passes without its last byte, which halving alone can step over.
     case "Bytes": {
       if (!(v instanceof Uint8Array) || v.length === 0) return [];
       const lengths = new Set([0, Math.floor(v.length / 2), v.length - 1]);

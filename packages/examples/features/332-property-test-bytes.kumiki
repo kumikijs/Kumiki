@@ -2,13 +2,13 @@
 #
 #   for-all = {b: Bytes}
 #
-# A generated `Bytes` is a byte sequence, up to 50 bytes of any value, so it
-# holds bytes that are not UTF-8 text as well as the empty `Bytes`. Its `show`
+# A generated `Bytes` is 0 to 50 bytes, each any value from 0 to 255, so the
+# cases include the empty `Bytes` and bytes that are not UTF-8 text. Its `show`
 # is its base64, which `Bytes.from-base64` reads back to the same bytes, so
 # `recode` leaves every `blob` as it was.
 #
-# A failing property over `Bytes` shrinks its counterexample toward fewer
-# bytes.
+# A failing property over `Bytes` shrinks its counterexample toward a shorter
+# prefix of its bytes.
 
 slot blob : Bytes = Bytes.from-text("hi")
 slot recodes : Int = 0
