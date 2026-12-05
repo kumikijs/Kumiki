@@ -21,7 +21,7 @@ import {
 } from "./context.ts";
 import { pushMismatch } from "./expr.ts";
 import { inferType, prim } from "./infer.ts";
-import { classifyMember, receiverName } from "./members.ts";
+import { classifyMember, receiverName, unplacedMemberMessage } from "./members.ts";
 
 const BIND_CONTROLS = new Set([
   "input",
@@ -42,21 +42,37 @@ export function checkBindTargetSteps(
 ): void {
   const bind = propOf(t, "bind", ctx)?.value;
   if (!bind) return;
+  // A call or a member names no place, so the steps after it have nothing to step into.
   for (const step of bindTarget(bind).steps) {
-    if (step.kind === "Index") {
-      checkIndexIsPlace(indexStep(inferType(step.base, sym, ctx), sym), step, "bind", errors);
+    switch (step.kind) {
+      case "Index":
+        checkIndexIsPlace(indexStep(inferType(step.base, sym, ctx), sym), step, "bind", errors);
+        break;
+      case "MethodCall": {
+        const hint =
+          step.method === "get" && step.args.length === 0
+            ? ' — the unwrap step is written ".get"'
+            : " — a member derives a value, so there is no place in the receiver for the control to write";
+        errors.push({
+          code: "E0602",
+          kind: "unassignable-member",
+          message: `Cannot bind through ".${step.method}(${step.args.length === 0 ? "" : "…"})": a bind target is a path, and a call is not a step of one${hint}`,
+          pos: step.pos,
+        });
+        return;
+      }
+      case "FieldAccess": {
+        const raw = inferType(step.base, sym, ctx);
+        const member = classifyMember(raw, step.field, sym);
+        const base = unaliasType(raw, sym);
+        // A name the receiver lacks is the read's E0108, and the control reads its target first.
+        if (base === null || (member !== "member" && member !== "union-member")) break;
+        const message = unplacedMemberMessage(member, raw, base, step.field, "bind", sym);
+        if (message === null) break;
+        errors.push({ code: "E0602", kind: "unassignable-member", message, pos: step.pos });
+        return;
+      }
     }
-    if (step.kind !== "MethodCall") continue;
-    const hint =
-      step.method === "get" && step.args.length === 0
-        ? ' — the unwrap step is written ".get"'
-        : " — a member derives a value, so there is no place in the receiver for the control to write";
-    errors.push({
-      code: "E0602",
-      kind: "unassignable-member",
-      message: `Cannot bind through ".${step.method}(${step.args.length === 0 ? "" : "…"})": a bind target is a path, and a call is not a step of one${hint}`,
-      pos: step.pos,
-    });
   }
 }
 

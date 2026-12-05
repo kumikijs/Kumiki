@@ -1731,6 +1731,12 @@ A **`bind=` target** is written through the same way — it is the place the con
 
 Without this check the bind was dropped whole: `input(bind=d.get().title)` passed `check` and `build` and rendered an input bound to nothing. The unwrap step is `.get`, in a bind as on the left of `:=` — where `d.get().title := v` does not parse, since a path step is an identifier ([Language §1.6.1](./language.md#_1-6-1-syntax)).
 
+A step written as a member, without parentheses, is judged as the same step on the left of `:=`: any member but `.get` where it unwraps is E0602 at the target, with the member messages above, `bind` for `assign`:
+
+> `Cannot bind through ".<member>": it is a member of "<T>", not a field`
+
+Without this check the member became a field of the bound slot: `input(bind=count.show)` on an `Int` passed `check` and `build`, and typing `7` left `count` holding `{"show": "7"}`. Only the first step that names no place, a call or a member, is reported; the steps after it have nothing to step into. A name the receiver does not have is the read's [E0108](#e0108-undef-member), since the control shows its target before it writes one.
+
 An index step of a bind target names the place it names on the left of `:=` — a `List` element, a `Map` entry — so an index into a record is E0602 there too, at the index. The message is the second index message above, with `bind` for `assign`:
 
 > `Cannot bind through an index into "<T>": an index names a place only in a Map or a List`
