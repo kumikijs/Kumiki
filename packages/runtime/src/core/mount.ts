@@ -631,6 +631,10 @@ export function mountCore(
     root: target,
     fireRouteEvent,
     render,
+    reportStartThrow: (location, thrown) => {
+      reportPanic(location, thrown);
+      fireAppError(panicInfo(thrown, "route"), location);
+    },
   });
   const nav: NavContext = { navigate: navigation.navigate, back: navigation.back };
   routing?.installNavEffects(app, nav);

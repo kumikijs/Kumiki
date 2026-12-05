@@ -2,6 +2,7 @@ import { collectThrows, rethrowCollected } from "./collect-throws.ts";
 import {
   type AppShape,
   type HoldLeave,
+  type LocationLike,
   NONE,
   type ParsedRoute,
   type RouteEntry,
@@ -45,8 +46,10 @@ export function createNavigation(deps: {
   /** Runs the event's reducers for `route`'s chain while `current()` holds. */
   fireRouteEvent: (kind: "enter" | "leave", route: ParsedRoute, current: () => boolean) => void;
   render: () => void;
+  /** Reports what threw while the route the app mounts at was resolved, at the location named. */
+  reportStartThrow: (location: string, thrown: unknown) => void;
 }): Navigation {
-  const { app, slots, routing, router, root, fireRouteEvent, render } = deps;
+  const { app, slots, routing, router, root, fireRouteEvent, render, reportStartThrow } = deps;
   let pendingLeave: HeldMove | null = null;
   let leaving: HeldMove | null = null;
   // Bumped by every sync, so one that a leave guard's own navigation overtook stops there.
@@ -249,13 +252,34 @@ export function createNavigation(deps: {
           // Some embedded contexts (sandboxed iframes) forbid the write.
         }
       }
-      const redirectTo = routing.findRedirect(app.routes, router.read());
-      if (redirectTo !== null) router.replace(redirectTo);
-      slots.route = routing.parseLocation(app.routes, router.read());
+      // A route that cannot be resolved is one no route matches, so the app opens on its `/404`
+      // page. What threw is reported once the app is on that page, since a reducer told about it
+      // can move the app on from there.
+      let at: LocationLike | undefined;
+      const read = (): LocationLike => {
+        at = router.read();
+        return at;
+      };
+      let failed: { thrown: unknown } | undefined;
+      try {
+        const redirectTo = routing.findRedirect(app.routes, read());
+        if (redirectTo !== null) router.replace(redirectTo);
+        slots.route = routing.parseLocation(app.routes, read());
+      } catch (thrown) {
+        failed = { thrown };
+        const path = at?.pathname || "/";
+        slots.route = { path, pattern: "/404", params: {}, query: {}, hash: NONE };
+      }
       unsubscribe = router.subscribe(() => {
         lastNavSource = "pop";
         syncRouteFromLocation();
       });
+      if (failed) {
+        reportStartThrow(
+          at ? `route "${at.pathname}${at.search}${at.hash}"` : "route",
+          failed.thrown,
+        );
+      }
     },
     dispose() {
       unsubscribe?.();
