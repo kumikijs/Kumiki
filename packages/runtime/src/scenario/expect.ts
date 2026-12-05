@@ -1,3 +1,5 @@
+import { reportText } from "../testkit/expect.ts";
+
 export function readDottedPath(obj: Record<string, unknown>, path: string): unknown {
   let cur: unknown = obj;
   for (const seg of path.split(".")) {
@@ -19,13 +21,8 @@ export function partialMatch(want: unknown, got: unknown): boolean {
   return Object.entries(want as Record<string, unknown>).every(([k, w]) => partialMatch(w, g[k]));
 }
 
-export function showValue(v: unknown): string {
-  try {
-    return JSON.stringify(v);
-  } catch {
-    return String(v);
-  }
-}
+/** A value in a scenario's failure line, written as a test report writes it. */
+export const showValue: (v: unknown) => string = reportText;
 
 /** One failure line per `expected` entry (slot name or dotted path) that `state` does not match. */
 export function stateMismatches(
