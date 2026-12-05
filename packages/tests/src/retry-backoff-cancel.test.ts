@@ -4,7 +4,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { clickContaining, mountApp, tick, waitUntil } from "./helpers/dom.ts";
 import {
   answerAfter,
+  type FetchCall,
   type FetchDouble,
+  type Held,
+  heldAt,
+  holdEach,
   stubFetch,
   type TimedResponder,
 } from "./helpers/http-double.ts";
@@ -15,8 +19,8 @@ const EXAMPLE = feature("192-retry-backoff-cancel");
 
 const busy = (): Response =>
   new Response("busy", { status: 503, statusText: "Service Unavailable" });
-const quote = (): Response =>
-  new Response(JSON.stringify({ text: "Fresh quote", author: "B" }), { status: 200 });
+const QUOTE_BODY = JSON.stringify({ text: "Fresh quote", author: "B" });
+const quote = (): Response => new Response(QUOTE_BODY, { status: 200 });
 
 let double: FetchDouble | undefined;
 let teardown: (() => void) | undefined;
@@ -38,13 +42,24 @@ function mountWithServer(
   providers?: Record<string, CapabilityProvider>,
 ): { root: HTMLElement; server: TimedResponder } {
   const server = answerAfter(latencyMs, [busy, quote]);
-  double = stubFetch(server.respond);
+  return { root: mountWith(shape, server.respond, providers), server };
+}
+
+/**
+ * Mount `shape` with `fetch` answering via `respond`; `afterEach` unmounts it and restores `fetch`.
+ */
+function mountWith(
+  shape: AppShape,
+  respond: (call: FetchCall) => Promise<Response>,
+  providers?: Record<string, CapabilityProvider>,
+): HTMLElement {
+  double = stubFetch(respond);
   const { root, handle } = mountApp(shape, providers ? { providers } : {});
   teardown = () => {
     handle.dispose();
     root.remove();
   };
-  return { root, server };
+  return root;
 }
 
 /** Until the 503 is in and the request has gone on to sleep out its backoff. */
@@ -82,7 +97,14 @@ describe("a request superseded by `policy=latest` during its retry backoff", () 
   });
 
   it("delivers its aborted .err at once, before the newer request answers", async () => {
-    const { root, server } = mountWithServer(await loadApp(EXAMPLE), 30);
+    // The newer request is held until the test answers it, so `aborted` arrives first however long
+    // the event loop stalls after the click.
+    const server = answerAfter(0, [busy]);
+    const held: Held[] = [];
+    const hold = holdEach(held);
+    const root = mountWith(await loadApp(EXAMPLE), (call) =>
+      server.madeAt.length === 0 ? server.respond(call) : hold(call),
+    );
     clickContaining(root, "Load");
     await inBackoff(server);
     expect(logOf(root)).toBe("");
@@ -92,6 +114,7 @@ describe("a request superseded by `policy=latest` during its retry backoff", () 
     expect(logOf(root)).toBe("aborted;");
     expect(calls()).toBe(2);
 
+    heldAt(held, 0).answer(QUOTE_BODY);
     await waitUntil(() => logOf(root) !== "aborted;");
     expect(logOf(root)).toBe("aborted;ok;");
     expect(root.textContent).toContain("quote: Fresh quote");
