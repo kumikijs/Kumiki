@@ -1,0 +1,161 @@
+import { describe, expect, it } from "vitest";
+import { pointedErrorsOf } from "./helpers/diagnostics.ts";
+
+// A test hands `$event` the `given.event` record's fields other than `type` and `target` (or its
+// `el` value), so a reducer whose trigger types `$event` reads them as that type.
+const PROGRAM = `slot last : Text = ""
+slot at : Text = ""
+reducer onPanic   on=app.error do= last := $event.message
+reducer onItemErr on=route.error("/items/:id") do= at := $event.pattern
+reducer onClick   on=ui.click(Go) do= last := "clicked"
+tile Go = button(text="go")
+tile App = column(Go, text(last), text(at))
+app R
+  caps = []
+  routes = {"/" -> App, "/items/:id" -> App, "/404" -> App}
+  init = []
+`;
+
+const reducerTest = (target: string, event: string): string => `${PROGRAM}test t =
+    reducer-test ${target}
+        given  = {slots: {last: ""}, event: ${event}}
+        expect = {slots: {last: ""}, effects: []}
+`;
+
+const propertyTest = (forAll: string, event: string, invariant: string): string =>
+  `${PROGRAM}test t =
+    property-test
+        for-all   = ${forAll}
+        given     = {slots: {last: ""}, event: ${event}}
+        invariant = ${invariant}
+`;
+
+const PANIC_FIELDS = ["message", "location", "episode-id", "cause", "category"];
+const PANIC_FIELD_LIST = PANIC_FIELDS.map((f) => `"${f}"`).join(" / ");
+
+const noField = (reducer: string, type: string, field: string, fields: string) => ({
+  code: "E0108",
+  message:
+    `Reducer "${reducer}" reads $event as a ${type}, which has no field "${field}" ` +
+    `(${fields}): a test's given.event names as many of them as the test needs`,
+});
+
+describe("a reducer-test's given.event is the $event its target's trigger declares", () => {
+  it.each([
+    ["message", "5", "Expected Text but got Int"],
+    ["location", "true", "Expected Text but got Bool"],
+    ["episode-id", "true", "Expected Option(Text) but got Bool"],
+    ["cause", "1", "Expected Option(Text) but got Int"],
+    ["category", "true", "Expected Text but got Bool"],
+  ])("an app.error reducer's %s given %s is %s", (field, value, message) => {
+    expect(pointedErrorsOf(reducerTest("onPanic", `{${field}: ${value}}`))).toEqual([
+      { code: "E0201", message, text: expect.stringMatching(new RegExp(`^${value}\\b`)) },
+    ]);
+  });
+
+  it.each([
+    ["one field", `{message: "boom"}`],
+    [
+      "every field",
+      `{message: "boom", location: "r", episode-id: None, cause: Some("x"), category: "reducer"}`,
+    ],
+    [
+      "a type and a target, which the payload leaves out",
+      `{type: timer, target: Go, message: "boom"}`,
+    ],
+    ["no field", "{}"],
+  ])("an app.error reducer takes %s", (_, event) => {
+    expect(pointedErrorsOf(reducerTest("onPanic", event))).toEqual([]);
+  });
+
+  it("reports a field PanicInfo does not have at the field", () => {
+    expect(pointedErrorsOf(reducerTest("onPanic", `{mesage: "boom"}`))).toEqual([
+      {
+        ...noField("onPanic", "PanicInfo", "mesage", PANIC_FIELD_LIST),
+        text: expect.stringMatching(/^mesage:/),
+      },
+    ]);
+  });
+
+  it("holds a route.error reducer to RouteErrorInfo, pattern included", () => {
+    expect(
+      pointedErrorsOf(reducerTest("onItemErr", `{pattern: "/items/:id", message: "x"}`)),
+    ).toEqual([]);
+    expect(pointedErrorsOf(reducerTest("onItemErr", "{pattern: 5}"))).toEqual([
+      { code: "E0201", message: "Expected Text but got Int", text: expect.stringMatching(/^5\b/) },
+    ]);
+  });
+
+  it("refuses pattern to an app.error reducer, which is never handed one", () => {
+    expect(pointedErrorsOf(reducerTest("onPanic", `{pattern: "/items/:id"}`))).toEqual([
+      {
+        ...noField("onPanic", "PanicInfo", "pattern", PANIC_FIELD_LIST),
+        text: expect.stringMatching(/^pattern:/),
+      },
+    ]);
+  });
+
+  it("checks the el value, which the test hands $event in place of the other fields", () => {
+    expect(pointedErrorsOf(reducerTest("onPanic", "{el: {message: 5}}"))).toEqual([
+      { code: "E0201", message: "Expected Text but got Int", text: expect.stringMatching(/^5\b/) },
+    ]);
+  });
+
+  it("holds an el written as another expression to the whole type", () => {
+    expect(pointedErrorsOf(reducerTest("onPanic", "{el: last}"))).toEqual([
+      {
+        code: "E0201",
+        message: "Expected PanicInfo but got Text",
+        text: expect.stringMatching(/^last\b/),
+      },
+    ]);
+  });
+
+  it("checks the event of a reducer-test that mocks effects too", () => {
+    const src = reducerTest("onPanic", "{message: 5}").replace(
+      "event: {message: 5}}",
+      "event: {message: 5}, mocks: {}}",
+    );
+    expect(pointedErrorsOf(src)).toMatchObject([
+      { code: "E0201", text: expect.stringMatching(/^5\b/) },
+    ]);
+  });
+
+  it("leaves the payload of a trigger that declares no $event type alone", () => {
+    expect(
+      pointedErrorsOf(reducerTest("onClick", "{type: ui.click, target: Go, anything: 5}")),
+    ).toEqual([]);
+  });
+});
+
+describe("a property-test's given.event is the $event of each reducer the invariant runs", () => {
+  it("holds a for-all value to the field it fills", () => {
+    const invariant = `run-reducer(onPanic).slots.last == m`;
+    expect(pointedErrorsOf(propertyTest("{m: Text}", "{message: m}", invariant))).toEqual([]);
+    const reads = `run-reducer(onPanic).slots.last == ""`;
+    expect(pointedErrorsOf(propertyTest("{m: Int}", "{message: m}", reads))).toEqual([
+      { code: "E0201", message: "Expected Text but got Int", text: expect.stringMatching(/^m\b/) },
+    ]);
+  });
+
+  it("checks the event of a reducer run through the method spelling", () => {
+    const invariant = `run-reducer(onClick).run-reducer(onPanic).slots.last == ""`;
+    expect(pointedErrorsOf(propertyTest("{m: Text}", "{mesage: m}", invariant))).toMatchObject([
+      { code: "E0108", text: expect.stringMatching(/^mesage:/) },
+    ]);
+  });
+
+  it("reports a misspelt field once, however many times the reducer runs", () => {
+    const invariant = `run-reducer(onPanic).slots.last == run-reducer(onPanic).slots.last`;
+    expect(pointedErrorsOf(propertyTest("{m: Text}", "{mesage: m}", invariant))).toMatchObject([
+      { code: "E0108", text: expect.stringMatching(/^mesage:/) },
+    ]);
+  });
+
+  it("leaves the event alone when the invariant runs no reducer with a typed $event", () => {
+    const invariant = `run-reducer(onClick).slots.last == "clicked"`;
+    expect(
+      pointedErrorsOf(propertyTest("{m: Int}", "{type: ui.click, target: Go, n: m}", invariant)),
+    ).toEqual([]);
+  });
+});

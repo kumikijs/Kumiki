@@ -1,4 +1,12 @@
-import { assertNever, type Expr, type Pos, type TestDef, type TileExpr } from "../ast.ts";
+import { typeToString, unaliasType } from "../assignable.ts";
+import {
+  assertNever,
+  type Expr,
+  type Pos,
+  type TestDef,
+  type TileExpr,
+  type TypeExpr,
+} from "../ast.ts";
 import { RUN_REDUCER } from "../builtin-calls.ts";
 import { BUILTIN_TILES } from "../builtins.ts";
 import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
@@ -33,6 +41,7 @@ import { effectOutcomeType } from "./effect.ts";
 import { checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
 import { nestedScopes } from "./nested-scopes.ts";
+import { eventPayloadType } from "./reducer.ts";
 import { checkRouteSeed, isTestSlot } from "./slot.ts";
 import { checkTileExpr } from "./tile.ts";
 import { reachesBrokenDefinition, resolveType } from "./types.ts";
@@ -292,6 +301,9 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
       case "event":
         if (requireRecord(f.value, "given.event", errors)) {
           checkTestEvent(f.value, sym, errors, owned);
+          for (const read of eventReadersOf(t, sym)) {
+            checkEventPayload(f.value, read, sym, errors, owned);
+          }
         }
         break;
       case "mocks":
@@ -432,6 +444,76 @@ function checkTestEvent(event: Expr, sym: SymbolTable, errors: KumikiError[], ct
     if ((f.name === "type" || f.name === "target") && f.value.kind === "Null") {
       checkExpr(f.value, sym, errors, ctx);
     }
+  }
+}
+
+/** A reducer the test hands `given.event` to, and the type its trigger hands `$event`. */
+type EventReader = { reducer: string; type: TypeExpr };
+
+/**
+ * The reducers a test runs on its `given.event` whose trigger types `$event`: a reducer-test's
+ * target, and each reducer a property-test's invariant runs, one per type.
+ */
+function eventReadersOf(t: TestDef, sym: SymbolTable): EventReader[] {
+  const readers = new Map<string, EventReader>();
+  const add = (name: string | undefined): void => {
+    const r = name === undefined ? undefined : sym.reducers.get(name);
+    const type = r ? eventPayloadType(r.on) : null;
+    if (r && type && !readers.has(typeToString(type))) {
+      readers.set(typeToString(type), { reducer: r.name, type });
+    }
+  };
+  if (t.testKind === "reducer-test") add(t.target);
+  if (t.testKind === "property-test" && isBuiltinCall(RUN_REDUCER, sym)) {
+    walkExpr(t.invariant, (n) => {
+      const runs =
+        (n.kind === "Call" && n.callee === RUN_REDUCER) ||
+        (n.kind === "MethodCall" && n.method === RUN_REDUCER);
+      const arg = runs && n.args.length === 1 ? n.args[0] : undefined;
+      add(arg?.kind === "Ref" || arg?.kind === "Variant" ? arg.name : undefined);
+    });
+  }
+  return [...readers.values()];
+}
+
+/**
+ * `$event` is the event's fields other than `type` and `target`, or its `el` value; a record
+ * written there names as many of the type's fields as the test needs, as a `route` seed does.
+ */
+function checkEventPayload(
+  event: Expr,
+  read: EventReader,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  const fields = recordFieldsOf(event);
+  const el = fields.find((f) => f.name === "el")?.value;
+  if (el !== undefined && el.kind !== "RecordLit") {
+    checkAgainst(el, read.type, sym, errors, ctx);
+    return;
+  }
+  const written =
+    el?.kind === "RecordLit"
+      ? el.fields
+      : fields.filter((f) => f.name !== "type" && f.name !== "target");
+  const declared = unaliasType(read.type, sym);
+  if (declared?.kind !== "TypeRecord") return;
+  const names = declared.fields.map((d) => `"${d.name}"`).join(" / ");
+  for (const f of written) {
+    const field = declared.fields.find((d) => d.name === f.name);
+    if (field) {
+      checkAgainst(f.value, field.type, sym, errors, ctx);
+      continue;
+    }
+    errors.push({
+      code: "E0108",
+      kind: "undef-member",
+      message:
+        `Reducer "${read.reducer}" reads $event as a ${typeToString(read.type)}, which has no ` +
+        `field "${f.name}" (${names}): a test's given.event names as many of them as the test needs`,
+      pos: f.pos,
+    });
   }
 }
 
