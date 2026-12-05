@@ -33,7 +33,7 @@ import { effectOutcomeType } from "./effect.ts";
 import { checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
 import { nestedScopes } from "./nested-scopes.ts";
-import { checkRouteSeed, isTestSlot } from "./slot.ts";
+import { checkRouteValue, isTestSlot, type RouteValueRole } from "./slot.ts";
 import { checkTileExpr } from "./tile.ts";
 import { reachesBrokenDefinition, resolveType } from "./types.ts";
 
@@ -286,7 +286,7 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
     switch (f.section) {
       case "slots":
         if (requireRecord(f.value, "given.slots", errors)) {
-          checkTestSlotMap(f.value, sym, errors, owned);
+          checkTestSlotMap(f.value, "seed", sym, errors, owned);
         }
         break;
       case "event":
@@ -312,7 +312,7 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
       switch (f.section) {
         case "slots":
           if (requireRecord(f.value, "expect.slots", errors)) {
-            checkTestSlotMap(f.value, sym, errors, owned);
+            checkTestSlotMap(f.value, "expected", sym, errors, owned);
           }
           break;
         case "effects":
@@ -334,7 +334,7 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
         case "slots-equal":
           if (bareNameAt(f.value, "expect.slots-equal") !== undefined) break;
           if (requireRecord(f.value, "expect.slots-equal", errors)) {
-            checkTestSlotMap(f.value, sym, errors, base);
+            checkTestSlotMap(f.value, "expected", sym, errors, base);
           }
           break;
         case "no-panics":
@@ -397,7 +397,13 @@ function requireRecord(
   return false;
 }
 
-function checkTestSlotMap(rec: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): void {
+function checkTestSlotMap(
+  rec: Expr,
+  route: RouteValueRole,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
   for (const f of recordFieldsOf(rec)) {
     const known = isTestSlot(f.name, sym);
     if (!known) {
@@ -411,7 +417,7 @@ function checkTestSlotMap(rec: Expr, sym: SymbolTable, errors: KumikiError[], ct
     checkExpr(f.value, sym, errors, ctx);
     const slot = sym.slots.get(f.name);
     if (slot) checkAgainst(f.value, slot.type, sym, errors, ctx);
-    else if (known) checkRouteSeed(f.value, sym, errors, ctx);
+    else if (known) checkRouteValue(f.value, route, sym, errors, ctx);
   }
 }
 

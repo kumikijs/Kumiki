@@ -1,3 +1,4 @@
+import { typeToString } from "../assignable.ts";
 import type { Expr, SlotDef } from "../ast.ts";
 import { type DefIndex, referencesIn } from "../references.ts";
 import { ROUTE_TYPE } from "../stdlib-types.ts";
@@ -23,9 +24,16 @@ export function isTestSlot(name: string, sym: SymbolTable): boolean {
 
 export const ROUTE_SLOT_FIELDS: ReadonlySet<string> = new Set(ROUTE_TYPE.fields.map((f) => f.name));
 
+/**
+ * Where a test writes the `route` slot's value: a seed the harness completes from the empty route,
+ * or an expectation it compares on every field.
+ */
+export type RouteValueRole = "seed" | "expected";
+
 /** Fields are checked against `ROUTE_TYPE`, the record the runtime keeps in the slot. */
-export function checkRouteSeed(
+export function checkRouteValue(
   value: Expr,
+  role: RouteValueRole,
   sym: SymbolTable,
   errors: KumikiError[],
   ctx: Ctx,
@@ -41,6 +49,20 @@ export function checkRouteSeed(
       pos: value.pos,
     });
     return;
+  }
+  if (role === "expected") {
+    const written = new Set(value.fields.map((f) => f.name));
+    for (const field of ROUTE_TYPE.fields) {
+      if (written.has(field.name)) continue;
+      errors.push({
+        code: "E0214",
+        kind: "missing-record-field",
+        message:
+          `Record literal is missing field "${field.name}" of type ${typeToString(field.type)}` +
+          ' — an expected "route" is matched on every field, unlike a seed',
+        pos: value.pos,
+      });
+    }
   }
   for (const f of value.fields) {
     const field = ROUTE_TYPE.fields.find((d) => d.name === f.name);
