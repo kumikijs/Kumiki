@@ -111,6 +111,12 @@ describe("the docs build's server pass", () => {
     expect(page.cursors).toEqual({ "GET /api/me": 1 });
   });
 
+  it("leaves the process's fetch as it found it", async () => {
+    const before = globalThis.fetch;
+    await serveApp(SSR_APP);
+    expect(globalThis.fetch).toBe(before);
+  });
+
   it.each([
     ["has no answer for the request", {}],
     ["answers it with an error status", { "GET /api/me": { status: 500 } }],
@@ -144,6 +150,14 @@ describe("the showcase preview", () => {
     const srcdoc = srcdocOf(previewApp(name, served));
     expect(firstPaint(srcdoc)).toContain('<div id="root"></div>');
     expect(pageGlobals(srcdoc).__kumikiMount).toEqual({ router: "memory" });
+  });
+
+  it("carries a fixture queue on from where the server pass left it", async () => {
+    const source = showcaseApps("en").find((a) => a.name === SSR_APP)?.source ?? "";
+    const queue = { "GET /api/me": [{ text: "read by the server" }, { text: "next" }] };
+    const page = { ...servedPage(SSR_APP), cursors: { "GET /api/me": 1 } };
+    const fetch = pageGlobals(srcdocOf(previewSource(source, JSON.stringify(queue), page))).fetch;
+    expect(await (await (fetch as typeof globalThis.fetch)("/api/me")).text()).toBe("next");
   });
 
   it("keeps a fetched value's text from closing the script that carries the snapshot", () => {
