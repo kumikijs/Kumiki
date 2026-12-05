@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {
+      "label": "nothing is written or saved at mount",
+      "expect": { "noErrors": true, "domIncludes": ["note=", "saved="] }
+    },
+    {
+      "label": "Write sets the note and emits a save its debounce holds back",
+      "do": { "clickText": "Write" },
+      "expect": {
+        "noErrors": true,
+        "state": { "note": "draft", "saved": "" },
+        "domIncludes": ["note=draft", "saved="]
+      }
+    }
+  ]
+}

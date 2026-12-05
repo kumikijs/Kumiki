@@ -151,6 +151,9 @@ export function installDevPanel(opts: Options): {
 
   let overlay: HTMLElement | null = null;
   let overlayKeyHandler: ((e: KeyboardEvent) => void) | null = null;
+  // A panic's overlay is settled by the next episode that commits. What a hot update threw is not
+  // an episode's, so the new app's episodes leave it up until it is dismissed or an update mounts.
+  let overlayFromEpisode = false;
 
   function dismissOverlay(): void {
     if (overlay) {
@@ -163,8 +166,14 @@ export function installDevPanel(opts: Options): {
     }
   }
 
-  function showOverlay(title: string, message: string, location: string): void {
+  function showOverlay(
+    title: string,
+    message: string,
+    location: string,
+    fromEpisode: boolean,
+  ): void {
     dismissOverlay();
+    overlayFromEpisode = fromEpisode;
     overlay = el("div", "kdp-overlay");
     const card = el("div", "kdp-overlay-card");
     const titleEl = el("h3", "kdp-overlay-title");
@@ -174,7 +183,9 @@ export function installDevPanel(opts: Options): {
     const msg = el("pre", "kdp-json");
     msg.textContent = message;
     const hint = el("p", "kdp-overlay-hint");
-    hint.textContent = "press Esc to dismiss (a successful next episode also clears this)";
+    hint.textContent = fromEpisode
+      ? "press Esc to dismiss (a successful next episode also clears this)"
+      : "press Esc to dismiss (the next hot update that mounts also clears this)";
     card.append(titleEl, loc, msg, hint);
     overlay.appendChild(card);
     overlay.addEventListener("click", dismissOverlay);
@@ -194,8 +205,8 @@ export function installDevPanel(opts: Options): {
     const panic = committed.steps.find(isUnhandledPanic);
     if (panic) {
       if (overlay) return;
-      showOverlay("Kumiki panic", panic.message, panic.location ?? "");
-    } else {
+      showOverlay("Kumiki panic", panic.message, panic.location ?? "", true);
+    } else if (overlayFromEpisode) {
       dismissOverlay();
     }
   }
@@ -214,7 +225,7 @@ export function installDevPanel(opts: Options): {
       dismissOverlay();
     },
     showError(message, location) {
-      showOverlay("Kumiki error", message, location ?? "");
+      showOverlay("Kumiki error", message, location ?? "", false);
     },
   };
 }

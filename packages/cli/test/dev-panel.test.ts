@@ -3,6 +3,7 @@ import { createEpisodeLogger, mount } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDevPanel } from "../src/dev/panel.ts";
 import { buildAndLoad } from "./helpers/build-and-load.ts";
+import { setupHost } from "./helpers/dev-host.ts";
 import { APP_A, seed } from "./helpers/files.ts";
 
 /** The smallest app the panel can be handed: no slots, no reducers, nothing running. */
@@ -15,15 +16,6 @@ function lastOf(logger: EpisodeLogger): Episode {
   const ep = logger.list().at(-1);
   if (!ep) throw new Error("the logger has committed no episode");
   return ep;
-}
-
-function setupHost(): void {
-  document.body.replaceChildren();
-  const app = document.createElement("div");
-  app.id = "app";
-  const panelHost = document.createElement("div");
-  panelHost.id = "kumiki-dev-panel";
-  document.body.append(app, panelHost);
 }
 
 describe("installDevPanel", () => {
@@ -103,6 +95,21 @@ describe("installDevPanel", () => {
     expect(overlay).toBeTruthy();
     expect(overlay?.textContent).toContain("Kumiki error");
     expect(overlay?.textContent).toContain("mount() failed at HMR");
+  });
+
+  it("leaves the overlay showError opened up through an episode that commits, until the app mounts again", () => {
+    const logger = createEpisodeLogger();
+    const panel = installDevPanel({ logger, getApp: emptyApp });
+    panel.showError("disposing the old app threw: boom", "stack here");
+    logger.beginTrigger({ kind: "ui.click", target: "B" });
+    logger.recordReducer("inc", [], []);
+    logger.endTrigger();
+    panel.push(lastOf(logger));
+    expect(document.querySelector(".kdp-overlay")?.textContent).toContain(
+      "disposing the old app threw: boom",
+    );
+    panel.onRemount();
+    expect(document.querySelector(".kdp-overlay")).toBeNull();
   });
 
   it("expands an episode's step list when its head is clicked", () => {

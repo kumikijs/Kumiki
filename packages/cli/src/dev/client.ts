@@ -7,12 +7,14 @@ import {
   type RuntimeDiagnostic,
 } from "@kumikijs/runtime";
 import { postInOrder } from "/@kumiki-dev/episode-post.ts";
+import { hotSwap, type Running, type SwapHost } from "/@kumiki-dev/hot-swap.ts";
 import { installDevPanel } from "/@kumiki-dev/panel.ts";
 
 const root = document.getElementById("app");
 if (!root) throw new Error("kumiki dev: #app container missing from index.html");
 
-let currentApp: AppShape = InitialApp;
+// Mounted once the panel is up, since mounting can commit an episode, which the panel is handed.
+const running: Running = { app: InitialApp, handle: null };
 
 // The panel follows each episode as it commits; the log takes them in the order their triggers
 // began, one request at a time, so the server appends them in that order.
@@ -27,7 +29,7 @@ const logger = createEpisodeLogger({
   ),
 });
 
-const panel = installDevPanel({ logger, getApp: () => currentApp });
+const panel = installDevPanel({ logger, getApp: () => running.app });
 
 const mountOptions = {
   episodeLogger: logger,
@@ -45,22 +47,15 @@ const mountOptions = {
   },
 };
 
-let handle = mount(currentApp, root, mountOptions);
+running.handle = mount(running.app, root, mountOptions);
 
 if (import.meta.hot) {
+  const host: SwapHost = {
+    mount: (app) => mount(app, root, mountOptions),
+    onRemount: () => panel.onRemount(),
+    showError: (message, location) => panel.showError(message, location),
+  };
   import.meta.hot.accept("__KUMIKI_TARGET__", (mod) => {
-    if (!mod) return;
-    const next = (mod as { default: AppShape }).default;
-    const savedLive = currentApp.live;
-    try {
-      handle.dispose();
-      currentApp = next;
-      if (savedLive) currentApp.live = savedLive;
-      handle = mount(currentApp, root, mountOptions);
-      panel.onRemount();
-    } catch (e) {
-      const err = e as Error;
-      panel.showError(err.message ?? String(e), err.stack ?? "");
-    }
+    if (mod) hotSwap(running, (mod as { default: AppShape }).default, host);
   });
 }

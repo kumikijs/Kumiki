@@ -1,0 +1,41 @@
+# Feature: a hot update in `kumiki dev` mounts the new code even when
+# disposing the running app throws, and the dev panel's error overlay shows
+# what disposing threw (spec/runtime.md, Development Server).
+#
+# A click on Write sets `note` and emits `save`, which its `debounce(300ms)`
+# holds back, so the click's episode stays open until the save answers.
+# Disposing the app before then cancels the save, and recording the cancel
+# commits that episode, which runs the host episode logger's `onCommit`. When
+# that hook throws, disposing throws once the app is unmounted. A hot update
+# disposes the running app and then mounts the new code, whatever disposing
+# threw, and the overlay shows the throw under "disposing the old app threw".
+#
+# A scenario cannot make a hot update, so this is a control: nothing throws in
+# it. The scenario clicks Write and ends inside the debounce, so disposing the
+# app at the end cancels the save.
+# `packages/cli/test/dev-hot-swap.test.ts` mounts this app as `kumiki dev`'s
+# client does, under a logger whose `onCommit` throws on the cancelled save's
+# episode, clicks Write, and hot-updates it.
+
+slot note  : Text = ""
+slot saved : Text = ""
+
+effect save cap=storage.write
+            in=Text
+            out=Result(Unit, Text)
+            policy=debounce(300ms)
+            map-request={key: "note", value: $1}
+
+reducer write on=ui.click(Write)
+    do= note := "draft"
+        emit save(note)
+reducer savedOk  on=save.ok(_, _)  do= saved := "yes"
+reducer savedErr on=save.err(_, _) do= saved := "failed"
+
+tile Write = button(text="Write") {id: "write"}
+tile App   = column(text("note=" + note), text("saved=" + saved), Write) {pad: "md", gap: "sm"}
+
+app HotUpdateAfterDisposeThrows
+    caps   = [storage.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

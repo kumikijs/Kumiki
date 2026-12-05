@@ -974,7 +974,7 @@ kumiki dev --strict-a11y
 
 機能：
 
-- ホットリロード（コード変更時、slot は維持）
+- ホットリロード（コード変更時、slot は維持）。ホットアップデートは実行中のアプリを dispose してから新しいコードを mount する。dispose は何を throw してもアプリをアンマウントする（[§10.4.7](#_10-4-7-dispose)）ので、dispose が throw しても新しいコードは mount される。そのとき error overlay は各ステップが throw したものを、それを throw したステップの下に表示する（`disposing the old app threw: …`、`mounting the new app threw: …`）。overlay はその位置として、各 throw がどこから来たかを表示する：throw が保持する各エラー（`AggregateError` は複数を保持する）について、panic の位置、stack、各 cause とその stack。この overlay は、閉じられるか、後のホットアップデートが mount するまで表示され続ける：新しいコードが commit する episode では、panic の overlay と違って閉じない。各 throw はエラーそのものとともにコンソールにも出力される
 - error overlay（何も処理しなかった panic の詳細表示：最後に commit した episode の `panic` step のうち `handled: true` を持たない最初のもの —— [§10.5.1](#_10-5-1-structure-of-an-episode) —— を、その episode の step 列のどこにあっても表示する。`error-boundary` が捕捉した panic では overlay は開かず、timeline がその step を処理済みとして示す）
 - episode timeline panel（最近の episode を trigger が始まった順に視覚化する。logger の `onCommit` —— [§10.5.2](#_10-5-2-episode-store) —— から各 episode の commit ごとに更新されるので、それより前に始まった episode がまだ待っている間でも、episode は commit した時点で表示され、overlay は最後に commit した episode に従う）
 - inspector（slot 値、tile ツリー、依存グラフ）
