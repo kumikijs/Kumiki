@@ -239,6 +239,8 @@ property-given ::= 'slots' ':' record-lit | 'event' ':' event-lit
 
 `run-reducer(name)` answers the state the reducer leaves, `{slots: {…}}`, and its `slots` are typed with the program's declared slots (plus the runtime's `route`). A read through it is checked like a read of the slot itself: `run-reducer(add).slots.tags.to-list` on a `Set(Int)` is a `List(Int)` whose keys read back as numbers ([Standard Library §2.2.2](./stdlib.md#_2-2-2-set-t)), and a slot name the program does not declare is [E0108](./errors.md#e0108-undef-member) rather than an `undefined` that fails the property as a counterexample.
 
+Chained, `.run-reducer(name)` steps from its receiver, so the receiver has the type `run-reducer(name)` answers: a step before it (`run-reducer(add).run-reducer(remove)`), one a `let` binds or an `if` chooses, or a record that writes the whole table, `route` included, which the step then starts from in place of `given.slots`. Any other receiver is [E0201](./errors.md#e0201-type-mismatch) at the receiver — an `Int`, a `Text`, the `slots` of a step, or a record that names some of the slots — rather than a step that reads every slot the receiver does not hold at its declared default. A trial's starting slots are seeded in `given.slots`.
+
 A trial whose `run-reducer` batch a refinement rejects **fails** ([batching](./runtime.md#a-batch-commits-all-or-nothing)). Its batch did not commit, so the step has no state to answer: an invariant read against the state it started from would hold about a step that never happened. Below, `inc` cannot take `count` past 3, and `run-reducer(inc).slots.count >= 0` would hold on the trial where `n` is 3 had the refused step answered the table it started from:
 
 ```kumiki snippet

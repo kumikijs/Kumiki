@@ -480,7 +480,7 @@ function builtinTagType(tag: string, inner: TypeExpr, pos: Pos): TypeExpr | null
   return null;
 }
 
-function runReducerState(sym: SymbolTable, pos: Pos): TypeExpr {
+export function runReducerState(sym: SymbolTable, pos: Pos): TypeExpr {
   const declared = [...sym.slots.values()].map((s) => ({ name: s.name, type: s.type, pos: s.pos }));
   // The runtime's own `route` slot is in the state too, typed as it is everywhere else.
   const reserved = [...RESERVED_SLOT_NAMES.keys()]
