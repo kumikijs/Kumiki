@@ -655,7 +655,7 @@ A value is written where a tile is expected. Two kinds of place expect one ([Lan
 
 In either place, a name that is neither a tile nor a value is [E0105](#e0105-undef-tile) instead. A variant tag is not looked up as a value there, so `when(c, Circle)` is E0105 as well. A name read after the scope that declared it ended — a `for` loop's variable after the loop, a `match` arm's binding in a sibling arm — is [E0103](#e0103-undef-ref-undef-slot), carrying that scope, as it is anywhere else. In an arm a builtin tile's name is the exception: no value in scope has it, so written alone it is the builtin's call, as it is when nothing has the name (`match pick with | Some(spinner) -> Header | None -> spinner` renders a spinner for `None`).
 
-> ``A value is not a tile: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — `text(…)` — or, for a `let`, write the value where it is used or compute it in a `fn` ``
+> ``A value is not a tile: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — `text(…)` — or, for a `let`, write the value, or a `fn` call that computes it, where it is used — `Card(f())` ``
 > ``A value is not a tile: <place> has to be a tile. Show the value with a tile — `text(…)` ``
 > `` `<name>` is a builtin tile named without its call: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Call it — `<name>()` ``
 
@@ -665,7 +665,7 @@ Codegen drops a value in a positional argument, so `column(text("a"), 42)` rende
 
 A value where a value belongs is not reported: a value builtin's content (`text(let x = 1 in x.show)`), a user tile's input (`Card(let x = "a" in {label: x})`), a named argument. A tile as a value builtin's content is [E0236](#e0236-tile-as-content), and a `when` / `for` as a user tile's input or another named argument is [E0201](#e0201-type-mismatch), save the exceptions listed there. Where a `tile-expr` is the whole of a body — a tile body, or a `when` / `if` / `for` / `match` arm — a `let` is a parse error instead (`tile Foo = let x = 0 in …`, `when(c, let x = 1 in …)`), and so is any other value that is not a name or a call: a literal (`when(c, 42)`) or a member read (`when(c, total.show)`).
 
-**Fix**: Show the value with a tile — `column(text(n.show))`, `when(c, text(total.show))` — or write it where it is used — `column(Card({label: "a"}))` — or compute it in a `fn` and call that. Write a builtin tile's call where it is named — `column(divider())`.
+**Fix**: Show the value with a tile — `column(text(n.show))`, `when(c, text(total.show))` — or write it where it is used — `column(Card({label: "a"}))`. A value a `fn` computes goes in the same places, since the call is a value too: show it with a tile — `column(text(greeting()))` — or call the `fn` where the value is used — `column(Card(f()))`. Write a builtin tile's call where it is named — `column(divider())`.
 
 ### E0129 `unrendered-arg`
 

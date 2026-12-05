@@ -423,7 +423,7 @@ function notATile(found: NotATile, place: TilePlace, pos: Pos): KumikiError {
         `Call it — \`${found.name}()\``
       : `A value is not a tile: ${rule}. Show the value with a tile — \`text(…)\`` +
         (place.kind === "child"
-          ? " — or, for a `let`, write the value where it is used or compute it in a `fn`"
+          ? " — or, for a `let`, write the value, or a `fn` call that computes it, where it is used — `Card(f())`"
           : "");
   return { code: "E0128", kind: "value-as-child", message, pos };
 }

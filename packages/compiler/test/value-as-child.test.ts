@@ -22,7 +22,7 @@ const diagnostics = (home: string) =>
 const codes = (home: string) => codesOf(program(home));
 
 const message = (builtin: string) =>
-  `A value is not a tile: ${builtin} renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — \`text(…)\` — or, for a \`let\`, write the value where it is used or compute it in a \`fn\``;
+  `A value is not a tile: ${builtin} renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — \`text(…)\` — or, for a \`let\`, write the value, or a \`fn\` call that computes it, where it is used — \`Card(f())\``;
 
 const E0128 = (home: string, value: string, builtin = "column") =>
   `E0128 2:${13 + home.indexOf(value)} ${message(builtin)}`;
@@ -94,6 +94,8 @@ describe("what renders in a child position is not reported", () => {
     ["a tile call", `column(text("a"), Card({label: "b"}))`],
     ["a when", `column(when(n > 0, text("a")))`],
     ["an if", `column(if n > 0 then text("a") else text("b"))`],
+    ["a fn's result shown with a tile", `column(text("a"), text(three().show))`],
+    ["a fn's result where a tile's input uses it", `column(Card({label: three().show}))`],
   ])("%s", (_, home) => {
     expect(codes(home)).toEqual([]);
   });
