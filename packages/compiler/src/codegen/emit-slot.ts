@@ -44,6 +44,7 @@ export function emitSlots(slots: SlotDef[], gen: GenCtx): string[] {
     if (gate === "chain" && parts.length > 1) {
       meta.push(`refineAll: [${parts.join(", ")}]`);
     }
+    if (s.modifier === "transient") meta.push("transient: true");
     if (s.modifier === "volatile") meta.push("volatile: true");
     lines.push(`  ${JSON.stringify(s.name)}: { ${meta.join(", ")} },`);
   }

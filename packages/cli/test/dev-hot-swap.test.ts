@@ -76,6 +76,29 @@ tile App = text("new note=" + note)
 
 ${APP_A}`;
 
+/**
+ * A counter whose `count` is declared `: <declared>`: a click on More adds one to it. `more` adds
+ * definitions.
+ */
+const counter = (declared: string, more = ""): string => `slot count : ${declared} = 0
+
+reducer more on=ui.click(More) do= count := count + 1
+${more}
+tile More = button(text="More") {id: "more"}
+tile App  = column(text("count=" + count) {id: "shown"}, More)
+
+${APP_A}`;
+
+/** A click on More pushes "kumiki", six letters long, onto `tags`, a `List(<tag>)`. */
+const tagger = (tag: string): string => `slot tags : List(${tag}) = []
+
+reducer more on=ui.click(More) do= tags := tags.push("kumiki")
+
+tile More = button(text="More") {id: "more"}
+tile App  = column(text("tags=" + tags.length) {id: "shown"}, More)
+
+${APP_A}`;
+
 const LOG_REFUSED = "log refused the cancelled save";
 const START_REFUSED = "log refused the new app's start";
 const MOUNT_REFUSED = "the new app refused to mount";
@@ -252,7 +275,7 @@ describe("a hot update in kumiki dev", () => {
     await printed(async () =>
       hotSwap(running, await buildAndLoad(seed(CLICKING), "app"), host(false)),
     );
-    (document.getElementById("more") as HTMLElement).click();
+    clickMore();
     expect(overlayMessage()).toBe(`disposing the old app threw: ${LOG_REFUSED}`);
   });
 });
@@ -351,6 +374,79 @@ describe("a hot update keeps the app's slots", () => {
     const slots = inspectedSlots();
     expect(slots).toMatchObject({ count: 2, added: "added" });
     expect(slots).not.toHaveProperty("gone");
+  });
+
+  it.each<[string, number]>([
+    ["none", 2],
+    ["transient", 0],
+    ["volatile", 0],
+  ])("shows a slot with modifier %s at %i after a save that brings the same code", async (modifier, count) => {
+    const source = seed(counter(modifier === "none" ? "Int" : `Int ${modifier}`));
+    const { running, host } = await countedTwice(source);
+    expect(shownText()).toBe("count=2");
+
+    hotSwap(running, await buildAndLoad(source, "app"), host);
+    expect(shownText()).toBe(`count=${count}`);
+  });
+
+  it.each<{ verdict: string; old: string; next: string; shown: string }>([
+    {
+      verdict: "accepts",
+      old: counter("Int"),
+      next: counter("Int where between(0, 5)"),
+      shown: "count=2",
+    },
+    {
+      verdict: "refuses",
+      old: counter("Int"),
+      next: counter("Int where between(0, 1)"),
+      shown: "count=0",
+    },
+    {
+      verdict: "accepts in every element of",
+      old: tagger("Text"),
+      next: tagger("Text where len-lt(9)"),
+      shown: "tags=2",
+    },
+    {
+      verdict: "refuses in an element of",
+      old: tagger("Text"),
+      next: tagger("Text where len-lt(6)"),
+      shown: "tags=0",
+    },
+  ])("shows '$shown' when the new code's refinement $verdict the value the slot had", async ({
+    old,
+    next,
+    shown,
+  }) => {
+    const { running, host } = await countedTwice(seed(old));
+    hotSwap(running, await buildAndLoad(seed(next), "app"), host);
+    expect(shownText()).toBe(shown);
+  });
+
+  it("shows what the new code's app.start writes over the value a slot had", async () => {
+    const { running, host } = await countedTwice(KEEPING);
+    const starting = counter("Int", "reducer boot on=app.start do= count := 5");
+    hotSwap(running, await buildAndLoad(seed(starting), "app"), host);
+    expect(shownText()).toBe("count=5");
+
+    clickMore();
+    expect(shownText()).toBe("count=6");
+  });
+
+  it("keeps them through a save whose mount throws, for the fixed save after it", async () => {
+    const { running, host } = await countedTwice(KEEPING);
+    const refusing: SwapHost = {
+      ...host,
+      mount: () => {
+        throw new Error(MOUNT_REFUSED);
+      },
+    };
+    await printed(async () => hotSwap(running, await buildAndLoad(KEEPING, "app"), refusing));
+    expect(shownText()).toBeUndefined();
+
+    hotSwap(running, await buildAndLoad(KEEPING, "app"), host);
+    expect(shownText()).toBe("count=2");
   });
 
   it("keeps them when disposing the old app throws", async () => {

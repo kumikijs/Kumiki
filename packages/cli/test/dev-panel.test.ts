@@ -164,26 +164,6 @@ describe("installDevPanel", () => {
     expect(document.querySelector(".kdp-steps")?.textContent).toBe(`[bind] ${label}  ${diff}`);
   });
 
-  it("preserves slot values across an HMR-style remount by copying app.live", () => {
-    const prevApp = { slots: { count: { value: 0 } }, reducers: [], effects: {} } as Record<
-      string,
-      unknown
-    > & { live?: Record<string, unknown> };
-    prevApp.live = { count: 7, route: { name: "home" } };
-
-    const nextApp = { slots: { count: { value: 0 } }, reducers: [], effects: {} } as Record<
-      string,
-      unknown
-    > & { live?: Record<string, unknown> };
-
-    const savedLive = prevApp.live;
-    nextApp.live = savedLive;
-
-    expect(nextApp.live?.count).toBe(7);
-    expect(nextApp.live).toBe(savedLive);
-    expect((nextApp.live?.route as { name: string }).name).toBe("home");
-  });
-
   it("re-renders the timeline (newest first) after each push", () => {
     const logger = createEpisodeLogger();
     const panel = installDevPanel({

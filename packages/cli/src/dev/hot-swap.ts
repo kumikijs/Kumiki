@@ -1,4 +1,4 @@
-import { type AppShape, panicInfo } from "@kumikijs/runtime";
+import { type AppShape, panicInfo, slotAccepts } from "@kumikijs/runtime";
 
 /**
  * The app the page runs, and the handle that disposes it: `null` while nothing is mounted, before
@@ -57,14 +57,17 @@ export function hotSwap(running: Running, next: AppShape, host: SwapHost): void 
 }
 
 // The new code's tiles and reducers read the slot object their module made, so the values go into
-// it: handing `next` the old object instead would leave them reading the initial values.
+// it: handing `next` the old object instead would leave them reading the initial values. A value
+// the new refinement refuses stays out, because nothing checks a slot again until it is written.
 function keepSlots(
   kept: Record<string, unknown>,
   live: Record<string, unknown>,
   declared: AppShape["slots"],
 ): void {
-  for (const name of Object.keys(declared)) {
-    if (Object.hasOwn(kept, name)) live[name] = kept[name];
+  for (const [name, meta] of Object.entries(declared)) {
+    if (meta.transient || meta.volatile || !Object.hasOwn(kept, name)) continue;
+    const value = kept[name];
+    if (slotAccepts(meta, value)) live[name] = value;
   }
 }
 
