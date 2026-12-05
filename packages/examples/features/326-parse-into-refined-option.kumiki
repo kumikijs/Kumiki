@@ -1,4 +1,5 @@
-# Feature: text read into an `Option` of a refined type is read by that type.
+# Feature: text read into an `Option` of a refined type is read by that type
+# (spec/stdlib.md, Type Conversion; spec/errors.md, E0242).
 #
 # `Cents.parse(t)` holds what it reads to `Cents`'s `where positive`, so "-5"
 # is `None`, and the write goes through with the rest of its batch: `note`
@@ -6,9 +7,9 @@
 #
 # A slot that holds an `Option(Cents)` checks the `Some`'s payload on every
 # write. `price := t.parse-int` would read "-5" as `Some(-5)`, because an
-# `Int` carries no `positive`, and that write would reject the whole reducer,
-# `note` and `whole` included. So it is E0242 where it is written: read the
-# text by the type the slot holds.
+# `Int` carries no `positive`, and that write would reject the reducer's whole
+# batch, `note` and `whole` included. So it is E0242 where it is written: read
+# the text by the type the slot holds.
 #
 # Where nothing is refined, `t.parse-int` is the reading to use: `whole` holds
 # `Some(-5)`.

@@ -14,10 +14,11 @@ import {
   declaresNoInput,
   REDUCER_REF,
 } from "../capabilities.ts";
-import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
+import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } from "./context.ts";
 import { letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
 import { container, inferType, isKnown, isPrimNamed, prim } from "./infer.ts";
 import { intLiteralPrecision } from "./int-literal.ts";
+import { fragmentBindings } from "./members.ts";
 import { parseSkipsRefinement } from "./parse-refinement.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { checkEmittedRequest } from "./request-fields.ts";
@@ -135,6 +136,8 @@ export function checkAgainst(
     }
     return;
   }
+  const mapped = mappedFragment(e, d, sym, ctx);
+  if (mapped) checkAgainst(mapped.body, mapped.item, sym, errors, mapped.scope, code);
   const judged = judgedLiteral(e, sym);
   const imprecise =
     judged !== null && d.kind === "TypePrim" && d.name === "Int"
@@ -159,6 +162,35 @@ export function checkAgainst(
   }
   const outside = domain?.(e);
   if (outside) pushMismatch(errors, code, outside, e.pos);
+}
+
+/**
+ * The fragment of a `List`'s or an `Option`'s `map` that lands where the same container is
+ * declared, with the item type it answers and `$1` bound: each answer is an item there, read as a
+ * list literal's item is. Only a fragment whose answer the item type takes is read, so what this
+ * reports is a reading the answer makes, not a mismatch of the `map`'s own type.
+ */
+function mappedFragment(
+  e: Expr,
+  d: TypeExpr,
+  sym: SymbolTable,
+  ctx: Ctx,
+): { body: Expr; item: TypeExpr; scope: Ctx } | null {
+  if (e.kind !== "MethodCall" || e.method !== "map" || e.args.length !== 1) return null;
+  if (d.kind !== "TypeApp" || (d.name !== "List" && d.name !== "Option")) return null;
+  const item = d.args[0];
+  const body = e.args[0] as Expr;
+  if (item === undefined) return null;
+  const recv = inferType(e.receiver, sym, ctx);
+  const container = unaliasType(recv, sym);
+  if (container?.kind !== "TypeApp" || container.name !== d.name) return null;
+  const [first, second] = fragmentBindings(recv, e, sym, ctx);
+  const scope = innerScope(ctx);
+  bindLocal(scope, "$1", first);
+  if (second !== null) bindLocal(scope, "$2", second);
+  const answer = inferType(body, sym, scope);
+  if (answer === null || !isKnown(answer, sym) || !assignable(answer, item, sym)) return null;
+  return { body, item, scope };
 }
 
 /**
