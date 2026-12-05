@@ -218,7 +218,7 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     name: ${nameJs},
     kind: "reducer-test",
     run: () => {
-      _s.resetLive(App.live, App.slots, ${slotsJs});
+      ${resetLiveJs(slotsJs)}
       const _el = ${elJs};
       return _s.runReducerTestFlow({ name: ${nameJs}, app: App, target: ${JSON.stringify(t.target)}, el: _el, mocks: ${mocksJs(mocks, ctx)}, expect: ${expectJs} });
     },
@@ -228,7 +228,7 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     name: ${nameJs},
     kind: "reducer-test",
     run: () => {
-      _s.resetLive(App.live, App.slots, ${slotsJs});
+      ${resetLiveJs(slotsJs)}
       const _el = ${elJs};
       const _r = App.reducers.find((r) => r.name === ${JSON.stringify(t.target)});
       if (!_r) throw new Error("reducer ${t.target} not found");
@@ -257,13 +257,22 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     name: ${nameJs},
     kind: "tile-test",
     run: () => {
-      _s.resetLive(App.live, App.slots, ${slotsJs});
+      ${resetLiveJs(slotsJs)}
       const _in = ${inJs};
       ${underTestJs("_actual", `App._tilesById[${JSON.stringify(t.target)}](_in)`)}
       const _expected = ${expectedJs};
       return _s.runTileTest({ name: ${nameJs}, actual: _actual, panic: _panic, expected: _expected });
     },
   },`;
+}
+
+/**
+ * Resets the slot table to the declared values and applies the test's seed. The seed is passed as
+ * a function so it is evaluated after the reset, against those values rather than what the test
+ * run before this one left.
+ */
+function resetLiveJs(slotsJs: string): string {
+  return `_s.resetLive(App.live, App.slots, () => (${slotsJs}));`;
 }
 
 /**

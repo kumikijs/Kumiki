@@ -165,15 +165,20 @@ export const _stdlibTest = {
     }
     return { name, pass: true, cases: count };
   },
+  /**
+   * A seed given as a function is called only once the declared values and the empty route are in
+   * place: a test's seed reads those, never what the test before it left in `live`.
+   */
   resetLive(
     live: Record<string, unknown>,
     slots: Record<string, { value: unknown }>,
-    given: Record<string, unknown>,
+    seed: Record<string, unknown> | (() => Record<string, unknown>),
   ): void {
     for (const k of Object.keys(live)) delete live[k];
     for (const [k, v] of Object.entries(slots)) live[k] = v.value;
     seedRoute(live);
     const base = live.route;
+    const given = typeof seed === "function" ? seed() : seed;
     Object.assign(live, given);
     const seeded = given.route;
     if (seeded && typeof seeded === "object" && !Array.isArray(seeded)) {
