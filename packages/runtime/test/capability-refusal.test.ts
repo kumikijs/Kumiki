@@ -682,8 +682,8 @@ const beatsOf = <T>(items: readonly T[], beat: (item: T) => Beat | undefined): B
 
 /**
  * An app under `caps` whose `submit` reducer emits `emit`. `save`, gated on `storage.write` and
- * under `policy`, is the one effect it declares. It has no `app.error` reducer, whose step replay
- * would not make.
+ * under `policy`, is the one effect it declares. It has no `app.error` reducer, so a refusal adds
+ * no step past the dispatcher's own.
  */
 function submitting(
   caps: string[],
