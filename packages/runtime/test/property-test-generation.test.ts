@@ -217,6 +217,13 @@ describe("a shrunk counterexample is a value of its for-all type", () => {
     expect(tried.filter((b) => !(b instanceof Uint8Array))).toEqual([]);
     expect(lastFailing).toBeInstanceOf(Uint8Array);
     expect((lastFailing as Uint8Array).length).toBe(3);
+    // The generated case is tried first without any of its bytes, then with its first half.
+    const at = tried.findIndex((b) => (b as Uint8Array).length >= 3);
+    const generated = tried[at] as Uint8Array;
+    expect(tried.slice(at + 1, at + 3)).toEqual([
+      generated.slice(0, 0),
+      generated.slice(0, Math.floor(generated.length / 2)),
+    ]);
   });
 
   it("shrinks a Tuple element by element and keeps its arity", () => {
