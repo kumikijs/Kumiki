@@ -7,7 +7,7 @@ import {
   type Pos,
   type TypeExpr,
 } from "../ast.ts";
-import { FIELD_ACCESS_SHORTCUTS, KNOWN_METHODS, METHOD_MIN_ARGS } from "../codegen.ts";
+import { FIELD_ACCESS_SHORTCUTS, METHOD_MIN_ARGS } from "../codegen.ts";
 import { keyRepresentation } from "../key-representation.ts";
 import {
   type FragmentArgument,
@@ -36,7 +36,7 @@ export function classifyMember(raw: TypeExpr | null, field: string, sym: SymbolT
     return UNIVERSAL_MEMBERS.has(field) ? "member" : "unknown";
   }
 
-  if (t.kind === "TypeUnion") return unionMember(field);
+  if (t.kind === "TypeUnion") return unionMember(t, field);
 
   const receivers = memberReceivers(raw, t, sym);
   if (receivers === null) return "undecidable";
@@ -46,15 +46,29 @@ export function classifyMember(raw: TypeExpr | null, field: string, sym: SymbolT
   return receivers.some((r) => hasMember(r, field)) ? "member" : "unknown";
 }
 
+// The variants each receiver's members read by their tags. A program's own union that names one of
+// them has that receiver's members too.
+const TAG_READERS: readonly (readonly [Receiver, readonly string[]])[] = [
+  ["Option", ["Some", "None"]],
+  ["Result", ["Ok", "Err"]],
+];
+
 /**
- * A union has no fields, and a member dispatches by name on the variant the value holds (a
- * program's union may name a variant `Ok` or `Some`, which `.is-ok` / `.get` read by its tag), so a
- * runtime member name is its own class: its read is left to the runtime, and a write through it has
- * no place to land but `.get`. Any other name is a field step, and it reads the variant object,
- * never a payload: a field the payload declares answers it no more than one it lacks.
+ * A union has no fields, and the runtime reads a member off the variant object the value holds. So
+ * a union's members are `show`, which reads any value, and the members of each receiver in
+ * `TAG_READERS` whose variant it names: `.is-ok` on `Ok | Down` reads `Ok` by its tag. They are
+ * their own class: the read is left to the runtime, and a write through one has no place to land
+ * but `.get`. Any other name is unknown, a field step or another receiver's member alike: a field
+ * step reads the variant object, never a payload, and `.filter` on `A(Int) | B` would read the
+ * variant object's keys as a Map's entries.
  */
-function unionMember(field: string): MemberClass {
-  return KNOWN_METHODS.has(field) ? "union-member" : "unknown";
+function unionMember(t: TypeExpr & { kind: "TypeUnion" }, field: string): MemberClass {
+  if (UNIVERSAL_MEMBERS.has(field)) return "union-member";
+  const tags = new Set(t.variants.map((v) => v.name));
+  const answered = TAG_READERS.some(
+    ([receiver, read]) => hasMember(receiver, field) && read.some((tag) => tags.has(tag)),
+  );
+  return answered ? "union-member" : "unknown";
 }
 
 export function memberReceivers(
