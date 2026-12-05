@@ -1,4 +1,4 @@
-import type { AppShape } from "@kumikijs/runtime";
+import { type AppShape, panicInfo } from "@kumikijs/runtime";
 
 /**
  * The app the page runs, and the handle that disposes it: `null` while nothing is mounted, before
@@ -22,7 +22,8 @@ export type SwapHost = {
  * it while it mounts.
  *
  * Disposing unmounts the app whatever it throws, so `next` is mounted whatever disposing threw.
- * What either step threw is shown once both have run, each under the step that threw it.
+ * What either step threw is shown once both have run, each under the step that threw it, and
+ * logged to the console with the throw itself.
  */
 export function hotSwap(running: Running, next: AppShape, host: SwapHost): void {
   const thrown: { step: string; error: unknown }[] = [];
@@ -44,14 +45,33 @@ export function hotSwap(running: Running, next: AppShape, host: SwapHost): void 
     thrown.push({ step: "mounting the new app", error });
   }
   if (thrown.length === 0) return;
-  host.showError(
-    thrown.map(({ step, error }) => `${step} threw: ${messageOf(error)}`).join("\n"),
-    thrown
-      .flatMap(({ error }) => (error instanceof Error && error.stack ? [error.stack] : []))
-      .join("\n\n"),
-  );
+  const lines: string[] = [];
+  for (const { step, error } of thrown) {
+    const line = `${step} threw: ${panicInfo(error).message}`;
+    // With the throw itself, so its stack, its causes and the errors it holds can be opened.
+    console.error(`[kumiki] ${line}`, error);
+    lines.push(line);
+  }
+  host.showError(lines.join("\n"), thrown.map(({ error }) => whereOf(error)).join("\n\n"));
 }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+/**
+ * Where `error` came from, for each error it holds: its `.kumiki` location if it is a panic, its
+ * stack, and each cause with its stack.
+ */
+function whereOf(error: unknown): string {
+  return partsOf(error)
+    .map((part) => {
+      const info = panicInfo(part);
+      const lines = [info.location, info.stack];
+      for (const link of info.cause ?? []) lines.push(`Caused by: ${link.message}`, link.stack);
+      return lines.filter((line) => line !== undefined).join("\n");
+    })
+    .filter((where) => where !== "")
+    .join("\n\n");
+}
+
+/** The errors an `AggregateError` holds, such as the throws of each step disposing ran, or `error`. */
+function partsOf(error: unknown): unknown[] {
+  return error instanceof AggregateError ? error.errors : [error];
 }

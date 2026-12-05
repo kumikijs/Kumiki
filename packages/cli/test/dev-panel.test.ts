@@ -97,6 +97,21 @@ describe("installDevPanel", () => {
     expect(overlay?.textContent).toContain("mount() failed at HMR");
   });
 
+  it("leaves the overlay showError opened up through an episode that commits, until the app mounts again", () => {
+    const logger = createEpisodeLogger();
+    const panel = installDevPanel({ logger, getApp: emptyApp });
+    panel.showError("disposing the old app threw: boom", "stack here");
+    logger.beginTrigger({ kind: "ui.click", target: "B" });
+    logger.recordReducer("inc", [], []);
+    logger.endTrigger();
+    panel.push(lastOf(logger));
+    expect(document.querySelector(".kdp-overlay")?.textContent).toContain(
+      "disposing the old app threw: boom",
+    );
+    panel.onRemount();
+    expect(document.querySelector(".kdp-overlay")).toBeNull();
+  });
+
   it("expands an episode's step list when its head is clicked", () => {
     const logger = createEpisodeLogger();
     logger.beginTrigger({ kind: "ui.click", target: "B" });
