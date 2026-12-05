@@ -138,9 +138,9 @@ export type InputHandlers = {
   parse?: BindReader;
 };
 
-export const INPUT_STATE = new WeakMap<HTMLElement, InputHandlers>();
+export const INPUT_STATE: WeakMap<HTMLElement, InputHandlers> = new WeakMap();
 
-export const IME_COMPOSING = new WeakSet<HTMLElement>();
+export const IME_COMPOSING: WeakSet<HTMLElement> = new WeakSet();
 
 export function installCompositionGuard(el: HTMLElement): void {
   el.addEventListener("compositionstart", () => {

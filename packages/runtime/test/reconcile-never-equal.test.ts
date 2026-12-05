@@ -138,10 +138,12 @@ describe("a value that can never compare equal", () => {
   });
 
   class Span {
-    constructor(
-      readonly from: number,
-      readonly to: number,
-    ) {}
+    readonly from: number;
+    readonly to: number;
+    constructor(from: number, to: number) {
+      this.from = from;
+      this.to = to;
+    }
   }
 
   it.each<[string, () => Record<string, unknown>, string, string]>([

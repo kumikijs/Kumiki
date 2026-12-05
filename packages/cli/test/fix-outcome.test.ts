@@ -55,16 +55,26 @@ const UNREPAIRABLE = counterWithTest({
   expected: 5,
 });
 
-const failWrites = (message: string) =>
-  vi.spyOn(fs, "writeFileSync").mockImplementation(() => {
-    throw new Error(message);
-  });
+/**
+ * Fails each write to `file`, and to the file beside it an atomic write goes through, with
+ * `message`. The module a test run loads the app from is still written.
+ */
+const failWrites = (file: string, message: string, after = 0) => {
+  const realWrite = fs.writeFileSync.bind(fs);
+  let landed = 0;
+  return vi
+    .spyOn(fs, "writeFileSync")
+    .mockImplementation((...args: Parameters<typeof fs.writeFileSync>) => {
+      if (String(args[0]).startsWith(file) && landed++ >= after) throw new Error(message);
+      realWrite(...args);
+    });
+};
 
 describe("write-failure handling", () => {
   it("applyFixPlan: a failed write sets writeError, applies nothing, and leaves the file", () => {
     const file = seed(`${NEEDS_LOG_WRITE}tile App = heading("hi")\n${APP_A}`);
     const before = readFileSync(file, "utf8");
-    failWrites("EACCES: simulated write failure");
+    failWrites(file, "EACCES: simulated write failure");
     const result = applyFixPlan(file, "E0301");
     expect(result.writeError).toContain("EACCES");
     expect(result.applied).toBe(0);
@@ -76,7 +86,7 @@ describe("write-failure handling", () => {
   it("fixCmd: a failed write exits 1 and says so on stderr", async () => {
     const file = seed(`${NEEDS_LOG_WRITE}tile App = heading("hi")\n${APP_A}`);
     const before = readFileSync(file, "utf8");
-    failWrites("EACCES: simulated fixCmd");
+    failWrites(file, "EACCES: simulated fixCmd");
     const said = await printed(() => fixCmd(file, true));
     expect(said.result).toBe(1);
     expect(said.err).toContain(`could not write fixes to ${file}`);
@@ -87,7 +97,7 @@ describe("write-failure handling", () => {
   it("runFixFromTest: a failed compile-tier write is write-failed in phase compile", async () => {
     const file = seed(`${NEEDS_LOG_WRITE}${PASSING}`);
     const before = readFileSync(file, "utf8");
-    failWrites("ENOSPC: simulated no space");
+    failWrites(file, "ENOSPC: simulated no space");
     const outcome = await runFixFromTest(file, "t", true);
     expect(outcome).toMatchObject({
       status: "write-failed",
@@ -101,7 +111,7 @@ describe("write-failure handling", () => {
   it("runFixFromTest: a failed test-tier write is write-failed in phase test, with its patch", async () => {
     const file = seed(REPAIRABLE);
     const before = readFileSync(file, "utf8");
-    failWrites("EBUSY: simulated busy");
+    failWrites(file, "EBUSY: simulated busy");
     const outcome = await runFixFromTest(file, "t", true);
     expect(outcome).toMatchObject({
       status: "write-failed",
@@ -115,14 +125,7 @@ describe("write-failure handling", () => {
 
   it("runFixFromTest: a compile write that landed is carried by a later test-tier failure", async () => {
     const file = seed(`${NEEDS_LOG_WRITE}${REPAIRABLE}`);
-    const realWrite = fs.writeFileSync.bind(fs);
-    vi.spyOn(fs, "writeFileSync")
-      .mockImplementationOnce((...args: Parameters<typeof fs.writeFileSync>) => {
-        realWrite(...args);
-      })
-      .mockImplementation(() => {
-        throw new Error("EBUSY: second-write simulated");
-      });
+    failWrites(file, "EBUSY: second-write simulated", 1);
     const outcome = await runFixFromTest(file, "t", true);
     expect(outcome).toMatchObject({
       status: "write-failed",
@@ -136,7 +139,7 @@ describe("write-failure handling", () => {
 
   it("fixFromTest: a failed test-tier write prints `could not write test patch`", async () => {
     const file = seed(REPAIRABLE);
-    failWrites("EBUSY: simulated");
+    failWrites(file, "EBUSY: simulated");
     const said = await printed(() => fixFromTest(file, "t", true));
     expect(said.result.status).toBe("write-failed");
     expect(said.err).toContain('could not write test patch for "t"');
@@ -145,7 +148,7 @@ describe("write-failure handling", () => {
 
   it("fixFromTest: a failed compile-tier write does not claim the compile fixes were applied", async () => {
     const file = seed(`${NEEDS_LOG_WRITE}${PASSING}`);
-    failWrites("ENOSPC: simulated");
+    failWrites(file, "ENOSPC: simulated");
     const said = await printed(() => fixFromTest(file, "t", true));
     expect(said.out).not.toMatch(/applied \d+ compile fix\(es\)/);
     expect(said.err).toContain('could not write compile fix for "t"');

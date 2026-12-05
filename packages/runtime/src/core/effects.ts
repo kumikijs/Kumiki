@@ -1,3 +1,4 @@
+import { collectThrows, rethrowCollected } from "./collect-throws.ts";
 import { newId, readEnv } from "./env.ts";
 import type { EmitRefusal } from "./panic.ts";
 import {
@@ -105,6 +106,10 @@ export function makeEffectDispatcher(
     timers: Map<string, TimerEntry>;
     onceSeen: Map<string, Map<string, string>>;
     queues: Map<string, Queue>;
+    // The id of a `debounce` emit releasing the request it replaced, before it sets its own timer,
+    // to its effect's name. A reducer the release's report runs can cancel it or emit the effect
+    // again before that timer exists.
+    releasing: Map<string, string>;
   };
   const state: RunState = {
     inflight: new Map(),
@@ -113,6 +118,7 @@ export function makeEffectDispatcher(
     timers: new Map(),
     onceSeen: new Map(),
     queues: new Map(),
+    releasing: new Map(),
   };
   // Set by `dispose`, so an emit that reaches the dispatcher afterwards (a reducer's later emits,
   // when an invoke disposed the app during its dispatch) launches nothing.
@@ -135,8 +141,10 @@ export function makeEffectDispatcher(
   // Records a request's `effect-start`: at the emit under a policy that defers the launch, and as
   // it launches under the others. What that throws goes to `onThrow`, as what throws inside
   // `launch` does, and not to the reducer that emitted; the request does not run, which
-  // `undefined` says. `unspend` first gives back what the policy spent on the request, so a
-  // reducer the report runs, such as an `app.error` reducer, can emit it again.
+  // `undefined` says. `unspend` runs first, so a reducer the report runs, such as an `app.error`
+  // reducer, finds the policy's state as a later emit should: under `once` it gives the input
+  // back, so that reducer can emit it again, and under `debounce` it settles the request's id,
+  // which names nothing once the request leaves no timer.
   const claim = (eff: EffectSpec, input: unknown, unspend?: () => void): string | undefined => {
     try {
       return onLaunch?.(eff.name, input) ?? "";
@@ -194,7 +202,9 @@ export function makeEffectDispatcher(
 
   // Releasing a request a policy deferred can commit the episode that claimed it, which hands it to
   // the logger's hooks. What they throw goes to `onThrow`, not to the reducer whose emit released
-  // it, so the dispatch carries on: a `debounce` still schedules the emit that replaced the request.
+  // it, so the dispatch carries on: a `debounce` still schedules the emit that replaced the request,
+  // unless a reducer the report runs emits the same effect (whose emit replaces it), cancels it, or
+  // disposes the app.
   const release = (token: string, name: string): void => {
     try {
       onPolicyCancel?.(token, name);
@@ -243,6 +253,9 @@ export function makeEffectDispatcher(
             if (t.token) release(t.token, name);
             break;
           }
+          // An emit still releasing the request it replaced has no timer yet, so this keeps it from
+          // setting one.
+          if (state.releasing.delete(target)) released = true;
           settle(target);
         }
         if (released) onCancel?.(named);
@@ -267,18 +280,30 @@ export function makeEffectDispatcher(
         return;
       }
       if (policy.kind === "debounce") {
+        // Each step leaves the timers as a later emit should find them before it can report a
+        // throw, since a reducer the report runs, such as an `app.error` reducer, can emit again.
+        // This emit replaces one still releasing the request it replaced, so a cancel through that
+        // emit's id reaches this one, and that emit sets no timer.
+        for (const [held, name] of state.releasing) {
+          if (name !== eff.name) continue;
+          absorb(held, id);
+          state.releasing.delete(held);
+        }
         const prev = state.timers.get(eff.name);
         if (prev?.kind === "debounce") {
           clearTimeout(prev.h);
-          absorb(prev.id, id);
-          if (prev.token) release(prev.token, eff.name);
-        }
-        const token = claim(eff, input);
-        if (token === undefined) {
           state.timers.delete(eff.name);
-          settle(id);
-          return;
+          absorb(prev.id, id);
+          state.releasing.set(id, eff.name);
+          if (prev.token) release(prev.token, eff.name);
+          // A reducer the release's report ran took this emit out: a cancel, which settled what it
+          // names, or an emit of the same effect, which replaced it even when that emit left no
+          // timer, because its own `effect-start` threw or the report cancelled it.
+          const takenOut = !state.releasing.delete(id);
+          if (disposed || takenOut) return;
         }
+        const token = claim(eff, input, () => settle(id));
+        if (token === undefined) return;
         const h = setTimeout(() => {
           state.timers.delete(eff.name);
           void launch(eff, input, id, { token });
@@ -326,8 +351,8 @@ export function makeEffectDispatcher(
     },
     // Ends everything first and records after: recording a cancel can commit an episode, which
     // runs the logger's `onCommit` and `onEpisode`, and nothing that does may leave an effect
-    // running. A commit that throws does not keep the others from committing: the first throw is
-    // rethrown after.
+    // running. A commit that throws does not keep the others from committing, and what each commit
+    // threw is thrown after.
     dispose(): void {
       disposed = true;
       const cancelled: [token: string, name: string][] = [];
@@ -347,16 +372,11 @@ export function makeEffectDispatcher(
       for (const m of [state.timers, state.queues, state.runs, state.inflight, state.absorbedBy]) {
         m.clear();
       }
-      let thrown: { error: unknown } | undefined;
+      const failed: unknown[] = [];
       for (const [token, name] of cancelled) {
-        if (!token) continue;
-        try {
-          onPolicyCancel?.(token, name);
-        } catch (error) {
-          thrown ??= { error };
-        }
+        if (token) collectThrows(failed, () => onPolicyCancel?.(token, name));
       }
-      if (thrown) throw thrown.error;
+      rethrowCollected("throws recording the effects disposing cancelled", failed);
     },
   };
 }

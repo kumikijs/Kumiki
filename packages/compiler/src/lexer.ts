@@ -65,11 +65,11 @@ const SINGLE_CHAR_OPS = new Set([
 const MAX_IDENT_LEN = 32;
 
 export class LexError extends Error {
-  constructor(
-    message: string,
-    public pos: Pos,
-  ) {
+  pos: Pos;
+
+  constructor(message: string, pos: Pos) {
     super(`Lex error at ${pos.line}:${pos.col}: ${message}`);
+    this.pos = pos;
   }
 }
 

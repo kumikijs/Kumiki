@@ -55,17 +55,22 @@ export const SINK_DOWN = "episode sink offline";
 
 /**
  * An episode logger whose `method` does its work and then throws {@link SINK_DOWN}, each time
- * `when` holds for what it was handed.
+ * `when` holds for what it was handed. With `before`, it throws in place of the work instead.
+ * `logger` is the logger it wraps, by default a built-in one.
  */
 export function throwingLogger<M extends keyof EpisodeLogger>(
   method: M,
   when: (...args: Parameters<EpisodeLogger[M]>) => boolean,
+  {
+    before = false,
+    logger = createEpisodeLogger(),
+  }: { before?: boolean; logger?: EpisodeLogger } = {},
 ): EpisodeLogger {
-  const logger = createEpisodeLogger();
   const work = logger[method] as (...args: Parameters<EpisodeLogger[M]>) => unknown;
   const throwing = (...args: Parameters<EpisodeLogger[M]>): unknown => {
+    if (before && when(...args)) throw new Error(SINK_DOWN);
     const out = work(...args);
-    if (when(...args)) throw new Error(SINK_DOWN);
+    if (!before && when(...args)) throw new Error(SINK_DOWN);
     return out;
   };
   return { ...logger, [method]: throwing };
@@ -95,9 +100,13 @@ export function recordDispatch(app: AppShape, reducer: string): EpisodeLogEntry[
 
 /**
  * An episode logger with a deterministic clock and ids that collects each episode as `onEpisode`
- * is handed it, in the order its trigger began, then hands it to `onHandOver`.
+ * is handed it, in the order its trigger began, then hands it to `onHandOver`. `onCommit`, when
+ * given, is its `onCommit` hook, handed each episode as it commits.
  */
-export function recordingLogger(onHandOver?: (ep: Episode) => void): {
+export function recordingLogger(
+  onHandOver?: (ep: Episode) => void,
+  onCommit?: (ep: Episode) => void,
+): {
   logger: EpisodeLogger;
   handedOver: Episode[];
 } {
@@ -111,6 +120,7 @@ export function recordingLogger(onHandOver?: (ep: Episode) => void): {
       handedOver.push(ep);
       onHandOver?.(ep);
     },
+    ...(onCommit ? { onCommit } : {}),
   });
   return { logger, handedOver };
 }
