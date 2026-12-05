@@ -1,6 +1,7 @@
-import type { AppShape, MountedApp } from "@kumikijs/runtime";
+import type { AppShape, MountedApp, MountOptions } from "@kumikijs/runtime";
 import { createEpisodeLogger, hydrate, mount, renderToString } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { lifecycleReducer } from "./helpers/app.ts";
 import { freshRoot } from "./helpers/dom.ts";
 import { memoryStorage } from "./helpers/episode-apps.ts";
 import { userApp, userProvider } from "./helpers/ssr-user-app.ts";
@@ -20,6 +21,13 @@ async function serverRendered(app: AppShape, provider = userProvider()) {
   const rendered = await renderToString(app, { providers: { "http.get": provider } });
   delete app.live;
   return rendered;
+}
+
+type Rendered = Awaited<ReturnType<typeof serverRendered>>;
+
+/** `rendered` with its snapshot stamped `kumiki`, as a server on another version would send it. */
+function versioned(rendered: Rendered, kumiki: unknown): Rendered {
+  return { ...rendered, snapshot: { ...rendered.snapshot, kumiki: kumiki as 1 } };
 }
 
 describe("hydrate", () => {
@@ -121,6 +129,95 @@ describe("hydrate", () => {
     expect(handle.episodes()[0]?.trigger.kind).not.toBe("ssr.hydrate");
     // Once for the server pass, once more for the client's own init.
     expect(provider).toHaveBeenCalledTimes(2);
+    handle.dispose();
+  });
+
+  it.each<[string, unknown]>([
+    ["a newer version", 2],
+    ["an older version", 0],
+    ["no version", undefined],
+  ])("boots cold over the served markup of a snapshot with %s, leaving the client's tree alone in the target", async (_, kumiki) => {
+    const app = makeApp();
+    const rendered = await serverRendered(app);
+    target.innerHTML = rendered.html;
+    const served = target.firstElementChild;
+
+    const handle = hydrate(app, target, versioned(rendered, kumiki));
+
+    expect(target.children.length).toBe(1);
+    expect(target.firstElementChild).not.toBe(served);
+    expect(target.textContent).toContain("count: 0");
+    handle.dispose();
+  });
+
+  it("shows the tiles a cold boot mounts in a target that no longer holds the served markup", async () => {
+    const counted: number[] = [];
+    const app = userApp([
+      lifecycleReducer('tile.mount("Page")', (s) => {
+        counted.push(target.children.length);
+        return { slots: s, emits: [] };
+      }),
+    ]);
+    const page = app.root;
+    app.root = () => ({ kind: "box", children: page ? [page()] : [], props: { _tile: "Page" } });
+    const rendered = await serverRendered(app);
+    target.innerHTML = rendered.html;
+    counted.length = 0;
+
+    const handle = hydrate(app, target, versioned(rendered, 2));
+
+    expect(counted).toEqual([1]);
+    handle.dispose();
+  });
+
+  it("boots a further view of a running app over the served markup, leaving that view's tree alone in its target", async () => {
+    const app = makeApp();
+    const rendered = await serverRendered(app);
+    const first = freshRoot();
+    const running = mount(app, first);
+    target.innerHTML = rendered.html;
+    const served = target.firstElementChild;
+
+    const view = hydrate(app, target, versioned(rendered, 2));
+
+    expect(target.children.length).toBe(1);
+    expect(target.firstElementChild).not.toBe(served);
+    expect(target.textContent).toBe(first.textContent);
+    view.dispose();
+    running.dispose();
+    first.remove();
+  });
+
+  it("leaves the served markup as it was when the cold boot throws before the app starts", async () => {
+    const app = makeApp();
+    const rendered = await serverRendered(app);
+    target.innerHTML = rendered.html;
+    const served = target.innerHTML;
+    const NO_TOAST = new Error("no toast host");
+    const builtins = [
+      () => {
+        throw NO_TOAST;
+      },
+    ];
+
+    expect(() => hydrate(app, target, versioned(rendered, 2), { builtins })).toThrow(NO_TOAST);
+    expect(target.innerHTML).toBe(served);
+  });
+
+  it.each<[string, MountOptions, boolean]>([
+    ["replaces what the target holds when told it is served markup", { served: true }, false],
+    ["keeps what the target holds otherwise, adding its tree after it", {}, true],
+  ])("a mount %s", async (_, options, keeps) => {
+    const app = makeApp();
+    const rendered = await serverRendered(app);
+    target.innerHTML = rendered.html;
+    const served = Array.from(target.children);
+
+    const handle = mount(app, target, options);
+
+    const tree = target.lastElementChild;
+    expect(served).not.toContain(tree);
+    expect(Array.from(target.children)).toEqual(keeps ? [...served, tree] : [tree]);
     handle.dispose();
   });
 

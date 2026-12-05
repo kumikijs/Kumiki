@@ -56,7 +56,10 @@ import {
   type TileNode,
 } from "./types.ts";
 
-const mountedShapes = new WeakMap<AppShape, { attach: (target: HTMLElement) => MountHandle }>();
+const mountedShapes = new WeakMap<
+  AppShape,
+  { attach: (target: HTMLElement, served: boolean) => MountHandle }
+>();
 
 const VIEW_REFUSED = [
   "hydrate",
@@ -111,13 +114,13 @@ export function mountCore(
   const running = mountedShapes.get(app);
   if (running) {
     rejectViewOptions(options);
-    return running.attach(target);
+    return running.attach(target, options.served === true);
   }
   // Checked before anything starts, so a mount refused here leaves nothing to stop.
   const bootstrap = options.hydrate ? options.bootstrapEpisode : undefined;
   if (options.hydrate && !bootstrap) {
     throw new Error(
-      "mountCore: `hydrate: true` requires `bootstrapEpisode`. Fall back to a fresh `mount` if the snapshot is missing or version-mismatched.",
+      "mountCore: `hydrate: true` requires `bootstrapEpisode`. Fall back to a `mount` given `served: true` if the snapshot is missing or version-mismatched.",
     );
   }
   const episode: EpisodeLogger | null = options.episodeLogger ?? null;
@@ -164,7 +167,8 @@ export function mountCore(
 
   type MountView = {
     target: HTMLElement;
-    hydrate: boolean;
+    /** The target holds served markup, which the first render replaces. */
+    served: boolean;
     root: HTMLElement | null;
     tree: TileNode | null;
     map: TileElementMap;
@@ -172,20 +176,20 @@ export function mountCore(
   };
   /** What one pass produced: the tree it painted, and what it freshly built. */
   type PassResult = { tree: TileNode | null; touched: string[] };
-  const newView = (into: HTMLElement, hydrate: boolean): MountView => ({
+  const newView = (into: HTMLElement, served: boolean): MountView => ({
     target: into,
-    hydrate,
+    served,
     root: null,
     tree: null,
     map: new WeakMap(),
     theme: null,
   });
-  const ownView = newView(target, options.hydrate === true);
+  const ownView = newView(target, options.hydrate === true || options.served === true);
   const views: MountView[] = [ownView];
   const boundaryPanics: RenderPanicSink = (e, site) =>
     recordRenderPanic(episode, e, site, true).episodeId;
-  const attach = (into: HTMLElement): MountHandle => {
-    const view = newView(into, false);
+  const attach = (into: HTMLElement, served: boolean): MountHandle => {
+    const view = newView(into, served);
     views.push(view);
     registerAppRoot(into, app);
     withRenderingApp(app, boundaryPanics, () => {
@@ -218,7 +222,7 @@ export function mountCore(
   };
   const placeRoot = (view: MountView, dom: HTMLElement): void => {
     if (view.root) view.target.replaceChild(dom, view.root);
-    else if (view.hydrate && view.target.firstChild) view.target.replaceChildren(dom);
+    else if (view.served && view.target.firstChild) view.target.replaceChildren(dom);
     else view.target.appendChild(dom);
   };
   const renderPass = (view: MountView): PassResult => {
