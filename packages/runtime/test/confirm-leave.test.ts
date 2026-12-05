@@ -5,6 +5,7 @@ import type {
   MountedApp,
   ParsedRoute,
   ReducerSpec,
+  TileNode,
 } from "../src/core.ts";
 import {
   layoutPatchers,
@@ -624,15 +625,11 @@ describe("route.leave guard — a dialog another reducer opens while the guards 
           apply: (slots) => ({ slots: { ...slots, noting: true }, emits: [] }),
         });
         const editor = app.routes?.find((r) => r.pattern === "/edit");
-        if (!editor) throw new Error("no /edit route");
+        if (!editor || !("tile" in editor)) throw new Error("no /edit route");
+        const note: TileNode = { kind: "box", children: [], props: { _tile: "LeaveNote" } };
         editor.tile = () => ({
           kind: "page",
-          children: [
-            { kind: "heading", text: "Editor" },
-            ...(app.live?.noting
-              ? [{ kind: "box", children: [], props: { _tile: "LeaveNote" } } as const]
-              : []),
-          ],
+          children: [{ kind: "heading", text: "Editor" }, ...(app.live?.noting ? [note] : [])],
         });
         return {};
       },
