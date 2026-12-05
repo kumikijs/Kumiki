@@ -1,0 +1,44 @@
+# Feature: text read into an `Option` of a refined type is read by that type.
+#
+# `Cents.parse(t)` holds what it reads to `Cents`'s `where positive`, so "-5"
+# is `None`, and the write goes through with the rest of its batch: `note`
+# below is written in the same click.
+#
+# A slot that holds an `Option(Cents)` checks the `Some`'s payload on every
+# write. `price := t.parse-int` would read "-5" as `Some(-5)`, because an
+# `Int` carries no `positive`, and that write would reject the whole reducer,
+# `note` and `whole` included. So it is E0241 where it is written: read the
+# text by the type the slot holds.
+#
+# Where nothing is refined, `t.parse-int` is the reading to use: `whole` holds
+# `Some(-5)`.
+
+type Cents = nominal Int where positive
+
+slot t     : Text          = "-5"
+slot price : Option(Cents) = Some(1)
+slot whole : Option(Int)   = None
+slot note  : Text          = "untouched"
+
+reducer read on=ui.click(ReadBtn)
+    do= price := Cents.parse(t)
+        whole := t.parse-int
+        note  := "written"
+
+tile ReadBtn = button(text="read") {id: "read"}
+
+tile App = column(
+             input(bind=t, id="t"),
+             text(match price with
+                    | Some(c) -> "price " + c.show
+                    | None    -> "price none"),
+             text(match whole with
+                    | Some(n) -> "whole " + n.show
+                    | None    -> "whole none"),
+             text("note " + note),
+             ReadBtn) {gap: "sm"}
+
+app ParseIntoRefinedOption
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

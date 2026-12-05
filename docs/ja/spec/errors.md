@@ -1550,6 +1550,20 @@ fn f(x: Color, y: Size) -> Int = match x with | Red -> match y with | Small -> 1
 
 **修正**：フィールドを改名する — `tag`・`kind`、あるいは何を持つかを言う名前に — 型の中でも、それを意図していたすべてのリテラルとフィールドの読み出しでも。
 
+### E0241 `parse-skips-refinement`
+
+`Option(U)` が宣言された位置に `parse` が書かれ、それがテキストを、`U` の持つ refinement を持たない型として読む：`type Cents = nominal Int where positive` のもとで `slot p : Option(Cents)` に `p := t.parse-int` と書いた場合である。読み取りとは `T.parse(t)`（[stdlib.md §2.4.3](./stdlib.md#_2-4-3-型変換)）と、`Int.parse`・`Float.parse` と同じに読む `t.parse-int` / `t.parse-float`（[stdlib.md §2.2.6](./stdlib.md#_2-2-6-text)）である。宣言された型が届く位置であればどこでも、読み取りの位置で報告する：slot への書き込みや slot の初期値、`if` の分岐、`match` の arm、`let … in` の本体、レコードのフィールド、リストの要素、バリアントのペイロード、`fn` の結果。
+
+> `This parse reads its text as <T>, but an Option(<U>) is required here, and <T> does not carry the refinement "<refinement>" of <U>, so it can answer Some for text that <U> refuses, and that write is rejected. Read it with <U>.parse, which answers None for that text`
+
+名前を挙げる refinement は、`U` の持つ順で最初の、`T` が持たないものである。refinement を持つとは書かれたとおりに持つこと、つまり同じ述語を同じ引数で持つことなので、`type Upto = Int where between(1, 50)` による読み取りは、それが読む値がすべて通るとしても、`Int where between(1, 99)` が必要な位置では報告する。`U` に `.parse` を書ける名前がないとき — `Option(Int where positive)` のように宣言された型の中に書いた `where`、またはジェネリックの適用 — メッセージは `for text that type refuses` と言い、`Declare the type with \`type\` and read it with that name's parse, which answers None for that text` で終わる。
+
+`Option(U)` を持つ slot は、書き込みのたびに `Some` のペイロードを `U` の refinement に照らす（[runtime.md §10.3.3](./runtime.md#_10-3-3-batching)）。そのため `t.parse-int` が `"-5"` から読む `Some(-5)` は reducer のバッチ全体を拒否させる：どの slot も書かれず、`emit` もされない。`Cents.parse(t)` は読んだ値を `positive` に照らし、そのテキストには `None` を答える（[stdlib.md §2.4.3](./stdlib.md#_2-4-3-型変換)）ので、書き込みはバッチの残りとともに通る。どちらの書き方も型は合っており、slot が受け取れる値を渡すのは一方だけなので、もう一方を書いた位置で拒否する。
+
+ここで拒否するのは読み取りだけである。すでに `Option(Int)` である値 — slot、`fn` の結果、`let` の名前、`.map` が先へ運んだ読み取り — は、`Int` が `Cents` に入るのと同じく `Option(Cents)` に入り（[language.md §1.3.5](./language.md#_1-3-5-型の一意化)）、その refinement は書き込みのときに判定される（[language.md §1.6.4](./language.md#_1-6-4-不変条件) 不変条件 6）。読み取りの型が `U` の持つ refinement をすべて持つとき — `U.parse` 自身や、`type Pos = Int where positive` のもとでの `Pos.parse` — や、`U` が refinement を持たないとき — `Option(Int)` への、あるいは `type Plain = nominal Int` のもとで `Option(Plain)` への `t.parse-int` — も報告しない。
+
+**修正**：テキストを、その位置が持つ型として読む：`p := Cents.parse(t)`。型の中に書いた refinement には、先に `type` で型を宣言する。
+
 ## E03xx — ケイパビリティと純粋性
 
 ### E0301 `missing-capability`

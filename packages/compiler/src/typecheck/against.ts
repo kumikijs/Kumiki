@@ -18,6 +18,7 @@ import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
 import { letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
 import { container, inferType, isKnown, isPrimNamed, prim } from "./infer.ts";
 import { intLiteralPrecision } from "./int-literal.ts";
+import { parseSkipsRefinement } from "./parse-refinement.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { checkEmittedRequest } from "./request-fields.ts";
 
@@ -149,6 +150,11 @@ export function checkAgainst(
   const want = omittable ? withoutOmitted(d, actual, sym, omittable) : declared;
   if (!assignable(actual, want ?? declared, sym)) {
     mismatch(e, actual);
+    return;
+  }
+  const skips = parseSkipsRefinement(e, d, sym, ctx);
+  if (skips) {
+    errors.push(skips);
     return;
   }
   const outside = domain?.(e);

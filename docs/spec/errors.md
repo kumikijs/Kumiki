@@ -1590,6 +1590,20 @@ A test's keys that name its sections, the app's slots or its effects are not fie
 
 **Fix**: Rename the field — `tag`, `kind`, or a name that says what it holds — in the type and in every literal and field read that meant it.
 
+### E0241 `parse-skips-refinement`
+
+A `parse` is written where an `Option(U)` is declared, and reads its text as a type that does not carry a refinement `U` carries: `p := t.parse-int` on `slot p : Option(Cents)`, with `type Cents = nominal Int where positive`. The readings are `T.parse(t)` ([stdlib.md §2.4.3](./stdlib.md#_2-4-3-type-conversion)) and `t.parse-int` / `t.parse-float` ([stdlib.md §2.2.6](./stdlib.md#_2-2-6-text)), which read as `Int.parse` and `Float.parse` do. Reported at the reading, wherever the declared type reaches it: a slot write or a slot's initial value, an `if` branch, a `match` arm, a `let … in` body, a record field, a list item, a variant's payload, a `fn`'s result.
+
+> `This parse reads its text as <T>, but an Option(<U>) is required here, and <T> does not carry the refinement "<refinement>" of <U>, so it can answer Some for text that <U> refuses, and that write is rejected. Read it with <U>.parse, which answers None for that text`
+
+The refinement named is the first one `U` carries that `T` does not, in the order `U` carries them. A refinement is carried only as written, the same predicate with the same arguments, so a reading by `type Upto = Int where between(1, 50)` is reported where `Int where between(1, 99)` is required, though every value it reads would pass. When `U` has no name to write `.parse` on — a `where` written inside the declared type, as in `Option(Int where positive)`, or a generic's application — the message says `for text that type refuses` and ends `Declare the type with \`type\` and read it with that name's parse, which answers None for that text`.
+
+A slot that holds an `Option(U)` checks the `Some`'s payload against `U`'s refinements on every write ([runtime.md §10.3.3](./runtime.md#_10-3-3-batching)), so the `Some(-5)` that `t.parse-int` reads from `"-5"` would reject the reducer's whole batch: no slot written, no `emit`. `Cents.parse(t)` holds what it reads to `positive` and answers `None` for that text ([stdlib.md §2.4.3](./stdlib.md#_2-4-3-type-conversion)), so the write goes through with the rest of its batch. Both spellings are well typed, and only one gives the slot a value it takes, so the other is refused where it is written.
+
+Only a reading is refused here. A value that is already an `Option(Int)` — a slot, a `fn`'s result, a `let` name, a reading that `.map` has carried on — lands in an `Option(Cents)` as an `Int` lands in a `Cents` ([language.md §1.3.5](./language.md#_1-3-5-type-canonicalization)), and its refinement is judged when it is written ([language.md §1.6.4](./language.md#_1-6-4-invariants), inv. 6). Nor is a reading reported when its type carries every refinement `U` does — `U.parse` itself, or `Pos.parse` with `type Pos = Int where positive` — or when `U` carries none: `t.parse-int` into an `Option(Int)`, or into an `Option(Plain)` with `type Plain = nominal Int`.
+
+**Fix**: Read the text as the type the place holds: `p := Cents.parse(t)`. For a refined type written inline, declare it with `type` first.
+
 ## E03xx — Capabilities and Purity
 
 ### E0301 `missing-capability`
