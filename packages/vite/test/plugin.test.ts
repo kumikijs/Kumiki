@@ -12,7 +12,13 @@ import { app, feature } from "@kumikijs/examples";
 import type { AppShape } from "@kumikijs/runtime";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { APP_A, throwingCtx, transformCode, transformOf } from "./helpers/plugin.ts";
+import {
+  APP_A,
+  throwingCtx,
+  transformCode,
+  transformCodeFor,
+  transformOf,
+} from "./helpers/plugin.ts";
 import { scratchRoot } from "./helpers/scratch.ts";
 
 const COUNTER = app("01-counter");
@@ -42,6 +48,15 @@ describe("vite-plugin-kumiki", () => {
     expect(code).toContain("export { createApp };");
     const { createApp } = await importModule<{ createApp: () => AppShape }>(code, "factory");
     expect(createApp().live).not.toBe(createApp().live);
+  });
+
+  it.each<["serve" | "build", boolean]>([
+    ["serve", true],
+    ["build", false],
+  ])("under %s, gives each slot a key of its type: %s", async (command, keyed) => {
+    const code = await transformCodeFor(command, COUNTER_SRC, COUNTER);
+    const { default: app } = await importModule<{ default: AppShape }>(code, `keys-${command}`);
+    expect(typeof app.slots.count?.typeKey === "string").toBe(keyed);
   });
 
   it("ignores non-.kumiki ids", async () => {

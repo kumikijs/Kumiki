@@ -99,6 +99,62 @@ tile App  = column(text("tags=" + tags.length) {id: "shown"}, More)
 
 ${APP_A}`;
 
+/** Active sets `filter`, of a two-variant `Filter`, to `Active`. */
+const FILTERING = feature("325-hot-update-type-change");
+
+/** {@link FILTERING} after a save that makes `Filter` `Everything | Done`. */
+const REFILTERED = `type Filter = Everything | Done
+
+slot filter : Filter = Everything
+
+fn label(f: Filter) -> Text
+   = match f with
+       | Everything -> "Everything"
+       | Done       -> "Done"
+
+reducer pick on=ui.click(Pick) do= filter := Done
+
+tile Pick = button(text="Done") {id: "pick"}
+tile App  = column(text("filter=" + label(filter)) {id: "shown"}, Pick)
+
+${APP_A}`;
+
+/** A counter whose `count` is a `Count`, which is `Text`: a click on More adds "!" to it. */
+const EXCLAIMING = `type Count = Text
+
+slot count : Count = ""
+
+reducer more on=ui.click(More) do= count := count + "!"
+
+tile More = button(text="More") {id: "more"}
+tile App  = column(text("count=" + count) {id: "shown"}, More)
+
+${APP_A}`;
+
+/** A click on More adds one to `at.x`, where `at` is a `Point`, `{x: Int}`. */
+const POINTING = `type Point = {x: Int}
+
+slot at : Point = {x: 0}
+
+reducer more on=ui.click(More) do= at := {x: at.x + 1}
+
+tile More = button(text="More") {id: "more"}
+tile App  = column(text("x=" + at.x) {id: "shown"}, More)
+
+${APP_A}`;
+
+/** {@link POINTING} after a save that adds `y` to `Point`. */
+const REPOINTED = `type Point = {x: Int, y: Int}
+
+slot at : Point = {x: 0, y: 0}
+
+reducer more on=ui.click(More) do= at := {x: at.x + 1, y: at.y}
+
+tile More = button(text="More") {id: "more"}
+tile App  = column(text("x=" + at.x + ", y=" + at.y) {id: "shown"}, More)
+
+${APP_A}`;
+
 const LOG_REFUSED = "log refused the cancelled save";
 const START_REFUSED = "log refused the new app's start";
 const MOUNT_REFUSED = "the new app refused to mount";
@@ -120,7 +176,7 @@ type Page = {
  */
 async function savingPage(refuse: Refuse = {}): Promise<Page> {
   const root = document.getElementById("app") as HTMLElement;
-  const running: Running = { app: await buildAndLoad(SAVING, "app"), handle: null };
+  const running: Running = { app: await devLoad(SAVING), handle: null };
   const logger: EpisodeLogger = createEpisodeLogger({
     onCommit: (ep) => {
       if (refuse.cancel && ep.steps.some((s) => s.kind === "effect-cancel")) {
@@ -154,6 +210,12 @@ const shownText = (): string | null | undefined => document.getElementById("show
 
 const clickMore = (): void => (document.getElementById("more") as HTMLElement).click();
 
+const clickPick = (): void => (document.getElementById("pick") as HTMLElement).click();
+
+/** The app at `file`, compiled as the dev server compiles it, with a key of each slot's type. */
+const devLoad = (file: string): Promise<AppShape> =>
+  buildAndLoad(file, "app", { slotTypeKeys: true });
+
 /** The slots the dev panel's inspector shows. */
 function inspectedSlots(): Record<string, unknown> {
   (document.querySelector('[data-tab="inspector"]') as HTMLElement).click();
@@ -163,12 +225,18 @@ function inspectedSlots(): Record<string, unknown> {
 
 /** Mount the app at `file` as `kumiki dev`'s client does, and click More twice. */
 async function countedTwice(file: string): Promise<{ running: Running; host: SwapHost }> {
+  const page = await mounted(file);
+  clickMore();
+  clickMore();
+  return page;
+}
+
+/** Mount the app at `file` as `kumiki dev`'s client does. */
+async function mounted(file: string): Promise<{ running: Running; host: SwapHost }> {
   const root = document.getElementById("app") as HTMLElement;
-  const running: Running = { app: await buildAndLoad(file, "app"), handle: null };
+  const running: Running = { app: await devLoad(file), handle: null };
   const panel = installDevPanel({ logger: createEpisodeLogger(), getApp: () => running.app });
   running.handle = mount(running.app, root);
-  clickMore();
-  clickMore();
   return {
     running,
     host: {
@@ -242,7 +310,7 @@ describe("a hot update in kumiki dev", () => {
     shown,
   }) => {
     const { root, running, host } = await savingPage(refuse);
-    const next = await buildAndLoad(seed(source), "app");
+    const next = await devLoad(seed(source));
     const { err } = await printed(() => hotSwap(running, next, host(hostThrows)));
     expect(root.textContent).toBe(page);
     expect(overlayMessage()).toBe(shown);
@@ -261,20 +329,16 @@ describe("a hot update in kumiki dev", () => {
     ["partway through the runtime's mount", { cancel: true, start: true }, false, STARTING],
   ])("mounts the next update into an empty page after one whose mount threw %s", async (_, refuse, hostThrows, source) => {
     const { root, running, host } = await savingPage(refuse);
-    await printed(async () =>
-      hotSwap(running, await buildAndLoad(seed(source), "app"), host(hostThrows)),
-    );
+    await printed(async () => hotSwap(running, await devLoad(seed(source)), host(hostThrows)));
     expect(root.textContent).toBe("");
-    hotSwap(running, await buildAndLoad(seed(UPDATED), "app"), host(false));
+    hotSwap(running, await devLoad(seed(UPDATED)), host(false));
     expect(root.textContent).toBe("new code");
     expect(overlayMessage()).toBeNull();
   });
 
   it("leaves the overlay for what disposing threw up when the new code commits an episode", async () => {
     const { running, host } = await savingPage({ cancel: true });
-    await printed(async () =>
-      hotSwap(running, await buildAndLoad(seed(CLICKING), "app"), host(false)),
-    );
+    await printed(async () => hotSwap(running, await devLoad(seed(CLICKING)), host(false)));
     clickMore();
     expect(overlayMessage()).toBe(`disposing the old app threw: ${LOG_REFUSED}`);
   });
@@ -319,7 +383,7 @@ describe("what a hot update shows of a throw", () => {
     message,
     where,
   }) => {
-    const app = await buildAndLoad(seed(UPDATED), "app");
+    const app = await devLoad(seed(UPDATED));
     const running: Running = {
       app,
       handle: {
@@ -349,7 +413,7 @@ describe("a hot update keeps the app's slots", () => {
     const { running, host } = await countedTwice(KEEPING);
     expect(shownText()).toBe("count=2");
 
-    hotSwap(running, await buildAndLoad(KEEPING, "app"), host);
+    hotSwap(running, await devLoad(KEEPING), host);
     expect(shownText()).toBe("count=2");
 
     clickMore();
@@ -361,7 +425,7 @@ describe("a hot update keeps the app's slots", () => {
     const { running, host } = await countedTwice(seed(COUNTING));
     expect(shownText()).toBe("old count=2, gone");
 
-    hotSwap(running, await buildAndLoad(seed(RECOUNTING), "app"), host);
+    hotSwap(running, await devLoad(seed(RECOUNTING)), host);
     expect(shownText()).toBe("new count=2, added");
 
     clickMore();
@@ -370,7 +434,7 @@ describe("a hot update keeps the app's slots", () => {
 
   it("drops a slot the new code no longer declares, and starts one it adds at its initial value", async () => {
     const { running, host } = await countedTwice(seed(COUNTING));
-    hotSwap(running, await buildAndLoad(seed(RECOUNTING), "app"), host);
+    hotSwap(running, await devLoad(seed(RECOUNTING)), host);
     const slots = inspectedSlots();
     expect(slots).toMatchObject({ count: 2, added: "added" });
     expect(slots).not.toHaveProperty("gone");
@@ -385,7 +449,7 @@ describe("a hot update keeps the app's slots", () => {
     const { running, host } = await countedTwice(source);
     expect(shownText()).toBe("count=2");
 
-    hotSwap(running, await buildAndLoad(source, "app"), host);
+    hotSwap(running, await devLoad(source), host);
     expect(shownText()).toBe(`count=${count}`);
   });
 
@@ -420,14 +484,14 @@ describe("a hot update keeps the app's slots", () => {
     shown,
   }) => {
     const { running, host } = await countedTwice(seed(old));
-    hotSwap(running, await buildAndLoad(seed(next), "app"), host);
+    hotSwap(running, await devLoad(seed(next)), host);
     expect(shownText()).toBe(shown);
   });
 
   it("shows what the new code's app.start writes over the value a slot had", async () => {
     const { running, host } = await countedTwice(KEEPING);
     const starting = counter("Int", "reducer boot on=app.start do= count := 5");
-    hotSwap(running, await buildAndLoad(seed(starting), "app"), host);
+    hotSwap(running, await devLoad(seed(starting)), host);
     expect(shownText()).toBe("count=5");
 
     clickMore();
@@ -442,19 +506,77 @@ describe("a hot update keeps the app's slots", () => {
         throw new Error(MOUNT_REFUSED);
       },
     };
-    await printed(async () => hotSwap(running, await buildAndLoad(KEEPING, "app"), refusing));
+    await printed(async () => hotSwap(running, await devLoad(KEEPING), refusing));
     expect(shownText()).toBeUndefined();
 
-    hotSwap(running, await buildAndLoad(KEEPING, "app"), host);
+    hotSwap(running, await devLoad(KEEPING), host);
     expect(shownText()).toBe("count=2");
   });
 
   it("keeps them when disposing the old app throws", async () => {
     const { root, running, host } = await savingPage({ cancel: true });
-    await printed(async () =>
-      hotSwap(running, await buildAndLoad(seed(NOTED), "app"), host(false)),
-    );
+    await printed(async () => hotSwap(running, await devLoad(seed(NOTED)), host(false)));
     expect(root.textContent).toBe("new note=draft");
     expect(overlayMessage()).toBe(`disposing the old app threw: ${LOG_REFUSED}`);
+  });
+});
+
+describe("a hot update starts a slot whose type changed at its initial value", () => {
+  beforeEach(setupHost);
+
+  it("shows a union slot whose variants changed at its new initial value, and the page follows the next click", async () => {
+    const { running, host } = await mounted(FILTERING);
+    clickPick();
+    expect(shownText()).toBe("filter=Active");
+
+    const next = await devLoad(seed(REFILTERED));
+    const { err } = await printed(() => hotSwap(running, next, host));
+    expect(shownText()).toBe("filter=Everything");
+    expect(overlayMessage()).toBeNull();
+    expect(err).toBe("");
+
+    clickPick();
+    expect(shownText()).toBe("filter=Done");
+  });
+
+  it.each<{ change: string; old: string; next: string; shown: string }>([
+    {
+      change: "nothing",
+      old: counter("Count", "type Count = Int"),
+      next: counter("Count", "type Count = Int"),
+      shown: "count=2",
+    },
+    {
+      change: "only the name of the alias",
+      old: counter("Count", "type Count = Int"),
+      next: counter("Tally", "type Tally = Int"),
+      shown: "count=2",
+    },
+    {
+      change: "only a refinement, which accepts the value,",
+      old: counter("Count", "type Count = Int"),
+      next: counter("Count", "type Count = Int where between(0, 5)"),
+      shown: "count=2",
+    },
+    {
+      change: "what the alias stands for",
+      old: counter("Count", "type Count = Int"),
+      next: EXCLAIMING,
+      shown: "count=",
+    },
+    {
+      change: "the fields of the record",
+      old: POINTING,
+      next: REPOINTED,
+      shown: "x=0, y=0",
+    },
+  ])("shows '$shown' after a save that changes $change in the slot's type", async ({
+    old,
+    next,
+    shown,
+  }) => {
+    const { running, host } = await countedTwice(seed(old));
+    hotSwap(running, await devLoad(seed(next)), host);
+    expect(shownText()).toBe(shown);
   });
 });

@@ -57,6 +57,22 @@ export async function transformCode(
   return out.code;
 }
 
+/** {@link transformCode} by a plugin that Vite configured for `command`, as `vite` or `vite build` does. */
+export async function transformCodeFor(
+  command: "serve" | "build",
+  src: string,
+  file: string,
+): Promise<string> {
+  const plugin = kumiki();
+  const mode = command === "serve" ? "development" : "production";
+  const config: HookFn<"config"> = hookOf(plugin.config, "config");
+  config.call({} as never, {}, { command, mode });
+  const transform = hookOf(plugin.transform, "transform");
+  const out = (await transform.call(throwingCtx() as never, src, file)) as { code: string } | null;
+  if (!out) throw new Error("transform returned null");
+  return out.code;
+}
+
 export type Reported = {
   message: string;
   id?: string;

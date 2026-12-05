@@ -381,7 +381,7 @@ slot toast : Option(Toast)    transient = None  # reload で破棄
 slot password : Text          volatile  = ""    # episode log にも書かれない
 ```
 
-修飾子なしの slot でも、新しいコードがその slot に付けた refinement が拒む値は保たれず、その slot は新しいコードの初期値から始まる。そのあと新しいコードは通常の mount と同じく mount されて `app.init` と `app.start` をもう一度実行するので、それらが書いた値が保持値を置き換える。
+修飾子なしの slot でも、新しいコードがその slot の型を変えたとき（古い型の値は新しい型の値であるとは限らない）と、新しいコードがその slot に付けた refinement が値を拒むときは、値は保たれず、その slot は新しいコードの初期値から始まる。型は、その中の型名をすべて展開して（再帰する型は再帰する箇所では名前で）比べるので、参照している型の変更は型の変更に数えるが、レコードのフィールドや union のバリアントの並べ替え、`nominal` や refinement の付け外しは数えない。そのあと新しいコードは通常の mount と同じく mount されて `app.init` と `app.start` をもう一度実行するので、それらが書いた値が保持値を置き換える。
 
 ---
 

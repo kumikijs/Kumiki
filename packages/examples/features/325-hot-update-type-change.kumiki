@@ -1,0 +1,33 @@
+# Feature: a hot update in `kumiki dev` starts a slot whose type changed at its
+# initial value (spec/lifecycle.md, State on Hot Reload).
+#
+# Active sets `filter` to `Active`, and the page names the filter. A value of
+# the old `Filter` may be no value of the new one: kept through a save that
+# makes `Filter` `Everything | Done`, `Active` would match no arm of the new
+# code's `match`, and the page would panic. So a slot whose type the new code
+# changed starts at the new code's initial value instead of keeping its value.
+#
+# A scenario cannot make a hot update, so this is a control: it clicks Active
+# and sees the filter follow.
+# `packages/cli/test/dev-hot-swap.test.ts` mounts this app as `kumiki dev`'s
+# client does, clicks Active, hot-updates it to code whose `Filter` is
+# `Everything | Done`, and sees `filter=Everything`.
+
+type Filter = All | Active
+
+slot filter : Filter = All
+
+fn label(f: Filter) -> Text
+   = match f with
+       | All    -> "All"
+       | Active -> "Active"
+
+reducer pick on=ui.click(Pick) do= filter := Active
+
+tile Pick = button(text="Active") {id: "pick"}
+tile App  = column(text("filter=" + label(filter)) {id: "shown"}, Pick) {pad: "md", gap: "sm"}
+
+app HotUpdateTypeChange
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
