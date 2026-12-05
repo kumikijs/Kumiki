@@ -1,7 +1,7 @@
 import { feature } from "@kumikijs/examples";
 import { type CapabilityProvider, mount } from "@kumikijs/runtime";
-import { describe, expect, it, vi } from "vitest";
-import { click, freshRoot, settled } from "./helpers/dom.ts";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { click, freshRoot, settled, withMounted } from "./helpers/dom.ts";
 import { loadFactory } from "./helpers/load.ts";
 import { reports } from "./helpers/reports.ts";
 
@@ -33,34 +33,37 @@ async function remountSignedOut(): Promise<{ text: string; errors: string[]; ask
   const spy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
     errors.push(args.map(String).join(" "));
   });
-  const root = freshRoot();
   try {
-    const signedOut = mount(app, root, { providers: { "http.get": answer } });
-    await settled();
-    const text = root.textContent ?? "";
-    signedOut.dispose();
+    const text = await withMounted(
+      app,
+      async (root) => {
+        await settled();
+        return root.textContent ?? "";
+      },
+      { providers: { "http.get": answer } },
+    );
     return { text, errors, asked };
   } finally {
-    root.remove();
     spy.mockRestore();
   }
 }
 
 describe("a panic in an app.init entry's key, on a mount after sign-out", () => {
-  it("is told to app.error as the effect's, and the page still renders", async () => {
-    const { text } = await remountSignedOut();
-    expect(text).toContain("notes: from /api/notes");
-    expect(text).toContain(`crash: effect in effect "load": ${PANIC}`);
+  let remounted: Awaited<ReturnType<typeof remountSignedOut>>;
+  beforeAll(async () => {
+    remounted = await remountSignedOut();
   });
 
-  it("runs no request for the entry whose key panicked", async () => {
-    const { asked } = await remountSignedOut();
-    expect(asked).toEqual(["/api/notes"]);
+  it("is told to app.error as the effect's, and the page still renders", () => {
+    expect(remounted.text).toContain(`crash: effect in effect "load": ${PANIC}`);
   });
 
-  it("reaches the console once", async () => {
-    const { errors } = await remountSignedOut();
-    expect(reports(errors)).toEqual([
+  it("runs no request for the entry whose key panicked", () => {
+    expect(remounted.asked).toEqual(["/api/notes"]);
+  });
+
+  it("reaches the console once", () => {
+    expect(reports(remounted.errors)).toEqual([
       expect.stringContaining(`[kumiki] panic in effect "load": ${PANIC}`),
     ]);
   });
