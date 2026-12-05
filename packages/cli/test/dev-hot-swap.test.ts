@@ -42,6 +42,9 @@ tile App  = column(text("new code"), More)
 ${APP_A}`;
 
 /** A click on More adds one to `count`. */
+const KEEPING = feature("321-hot-update-keeps-slots");
+
+/** {@link KEEPING} with a slot the update drops, and the page reworded. */
 const COUNTING = `slot count : Int  = 0
 slot gone  : Text = "gone"
 
@@ -135,10 +138,10 @@ function inspectedSlots(): Record<string, unknown> {
   return JSON.parse(pre.textContent ?? "") as Record<string, unknown>;
 }
 
-/** Mount {@link COUNTING} as `kumiki dev`'s client does, and click More twice. */
-async function countedTwice(): Promise<{ running: Running; host: SwapHost }> {
+/** Mount the app at `file` as `kumiki dev`'s client does, and click More twice. */
+async function countedTwice(file: string): Promise<{ running: Running; host: SwapHost }> {
   const root = document.getElementById("app") as HTMLElement;
-  const running: Running = { app: await buildAndLoad(seed(COUNTING), "app"), handle: null };
+  const running: Running = { app: await buildAndLoad(file, "app"), handle: null };
   const panel = installDevPanel({ logger: createEpisodeLogger(), getApp: () => running.app });
   running.handle = mount(running.app, root);
   clickMore();
@@ -319,8 +322,20 @@ describe("what a hot update shows of a throw", () => {
 describe("a hot update keeps the app's slots", () => {
   beforeEach(setupHost);
 
+  it("keeps the count when a save brings the same code, and the page follows the next click", async () => {
+    const { running, host } = await countedTwice(KEEPING);
+    expect(shownText()).toBe("count=2");
+
+    hotSwap(running, await buildAndLoad(KEEPING, "app"), host);
+    expect(shownText()).toBe("count=2");
+
+    clickMore();
+    expect(shownText()).toBe("count=3");
+    expect(overlayMessage()).toBeNull();
+  });
+
   it("shows each slot the new code declares at the value it had, and the page follows clicks", async () => {
-    const { running, host } = await countedTwice();
+    const { running, host } = await countedTwice(seed(COUNTING));
     expect(shownText()).toBe("old count=2, gone");
 
     hotSwap(running, await buildAndLoad(seed(RECOUNTING), "app"), host);
@@ -331,7 +346,7 @@ describe("a hot update keeps the app's slots", () => {
   });
 
   it("drops a slot the new code no longer declares, and starts one it adds at its initial value", async () => {
-    const { running, host } = await countedTwice();
+    const { running, host } = await countedTwice(seed(COUNTING));
     hotSwap(running, await buildAndLoad(seed(RECOUNTING), "app"), host);
     const slots = inspectedSlots();
     expect(slots).toMatchObject({ count: 2, added: "added" });
