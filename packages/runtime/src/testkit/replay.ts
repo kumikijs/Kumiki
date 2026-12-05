@@ -1,3 +1,4 @@
+import { STANDARD_EFFECTS } from "../core/standard-effects.ts";
 import {
   _setPathHelper,
   batchRejections,
@@ -21,7 +22,6 @@ import {
   standInValue,
   withEnvReplay,
 } from "../core.ts";
-import { STANDARD_EFFECTS } from "../core/standard-effects.ts";
 import { noReducerNamed, noSlotNamed } from "../dispatch-check.ts";
 import { valueEqual } from "../stdlib.ts";
 import type {
