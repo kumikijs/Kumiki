@@ -1,0 +1,42 @@
+# Feature: a property-test over `Bytes`.
+#
+#   for-all = {b: Bytes}
+#
+# A generated `Bytes` is a byte sequence, up to 50 bytes of any value, so it
+# holds bytes that are not UTF-8 text as well as the empty `Bytes`. Its `show`
+# is its base64, which `Bytes.from-base64` reads back to the same bytes, so
+# `recode` leaves every `blob` as it was.
+#
+# A failing property over `Bytes` shrinks its counterexample toward fewer
+# bytes.
+
+slot blob : Bytes = Bytes.from-text("hi")
+slot recodes : Int = 0
+
+reducer recode on=ui.click(RecodeBtn) do=
+    blob := Bytes.from-base64(blob.show)
+    recodes := recodes + 1
+
+tile RecodeBtn = button(text="recode") {id: "recode"}
+
+tile App = column(
+  text("blob: " + blob.show),
+  text("recodes: " + recodes.show),
+  RecodeBtn)
+
+app BytesProperty
+  caps   = []
+  routes = {"/" -> App, "/404" -> App}
+  init   = []
+
+test base64-reads-back =
+    property-test
+        for-all   = {b: Bytes}
+        given     = {slots: {}, event: {type: ui.click, target: RecodeBtn}}
+        invariant = Bytes.from-base64(b.show) == b
+
+test recode-keeps-the-bytes =
+    property-test
+        for-all   = {b: Bytes}
+        given     = {slots: {blob: b, recodes: 0}, event: {type: ui.click, target: RecodeBtn}}
+        invariant = run-reducer(recode).slots.blob == b

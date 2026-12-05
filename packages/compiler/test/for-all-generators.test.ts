@@ -66,6 +66,13 @@ describe("the descriptor a for-all type is generated from", () => {
     expect(descriptor("Unit")).toEqual({ t: "Unit" });
   });
 
+  it.each<[string, unknown]>([
+    ["Bytes", { t: "Bytes" }],
+    ["Map(Text, Bytes)", { t: "Map", key: { t: "Text" }, val: { t: "Bytes" } }],
+  ])("generates the Bytes in %s as bytes, not as text", (type, want) => {
+    expect(descriptor(type)).toEqual(want);
+  });
+
   it("marks the variant a recursive union ends at", () => {
     expect(descriptor("Tree")).toEqual({
       t: "Fix",
@@ -280,6 +287,7 @@ describe("a for-all type the generator cannot build", () => {
     ["an alias that resolves to itself", "A1", "\ntype A1 = B1\ntype B1 = A1", "E0009"],
     ["a bare Tuple", "Tuple", "", "E0210"],
     ["a generic without its argument", "Box", "", "E0210"],
+    ["a text refinement over Bytes", "Bytes where nonempty", "", "E0804"],
   ])("leaves %s to its own code", (_, type, decls, code) => {
     expect(codesOf(program(type, decls))).toEqual([code]);
   });

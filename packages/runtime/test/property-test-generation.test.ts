@@ -106,6 +106,18 @@ describe("a generated value is a value of its for-all type", () => {
     }
   });
 
+  it("generates a Bytes as up to 50 bytes, any byte value among them", () => {
+    const values = generate({ t: "Bytes" });
+    for (const v of values) {
+      expect(v instanceof Uint8Array, JSON.stringify(v)).toBe(true);
+      expect((v as Uint8Array).length).toBeLessThanOrEqual(50);
+    }
+    const lengths = new Set(values.map((v) => (v as Uint8Array).length));
+    expect(lengths.size).toBeGreaterThan(10);
+    // A byte no ASCII text holds, so the values are not text's bytes.
+    expect(values.some((v) => (v as Uint8Array).some((byte) => byte > 127))).toBe(true);
+  });
+
   it("keys a Map by a Tuple the way the runtime keys one", () => {
     // An entry `insert` puts there is keyed by the pair's JSON; any other key no lookup could find.
     const values = generate({
@@ -185,6 +197,26 @@ describe("a shrunk counterexample is a value of its for-all type", () => {
   it("shrinks a length-bounded Text to its shortest length, not to the empty one", () => {
     const { s } = minimal({ s: { t: "Text", minLen: 2 } }) as { s: string };
     expect(s).toHaveLength(2);
+  });
+
+  it("shrinks a Bytes to the fewest bytes that still fail, every candidate a Bytes", () => {
+    const tried: unknown[] = [];
+    let lastFailing: unknown;
+    const r = _stdlib.runPropertyTest({
+      name: "under-three",
+      vars: { b: { t: "Bytes" } },
+      trial: ({ b }) => {
+        tried.push(b);
+        const holds = (b as Uint8Array).length < 3;
+        if (!holds) lastFailing = b;
+        return holds;
+      },
+      seed: 3,
+    });
+    expect(r.pass).toBe(false);
+    expect(tried.filter((b) => !(b instanceof Uint8Array))).toEqual([]);
+    expect(lastFailing).toBeInstanceOf(Uint8Array);
+    expect((lastFailing as Uint8Array).length).toBe(3);
   });
 
   it("shrinks a Tuple element by element and keeps its arity", () => {
