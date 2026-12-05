@@ -25,6 +25,8 @@ describe("a lower-cased tile, which shares its name with a slot", () => {
     ["as a card's bare child", "card(leaf)"],
     ["as a list's bare child", "list(leaf)"],
     ["as a form's bare child", "form(leaf)"],
+    ["as a column's called child", "column(leaf())"],
+    ["as a row's called child", "row(leaf())"],
     ["in a when arm", "when(show, leaf)"],
   ])("fires tile.mount %s", async (_, child) => {
     const { app, root } = await mountSource(
@@ -116,6 +118,29 @@ tile App = column(for name in names column(leaf, Leaf))`),
     expect(root.textContent).toContain("leaf: the slot");
     expect(root.textContent).toContain("Leaf: the slot");
     expect(root.textContent).not.toContain("the loop");
+  });
+});
+
+describe("a lower-cased tile called as a child", () => {
+  it("renders the input a call passes, as its capitalised twin does", async () => {
+    const { root } = await mountSource(
+      withApp(`slot n : Int = 7
+tile shown in=Int = text("shown " + $1.show)
+tile Shown in=Int = text("Shown " + $1.show)
+tile App = column(shown(n), Shown(n))`),
+    );
+    expect(root.textContent).toContain("shown 7");
+    expect(root.textContent).toContain("Shown 7");
+  });
+
+  it("renders the tile called as a child beside a fn of its name, which a value position calls", async () => {
+    const { root } = await mountSource(
+      withApp(`fn leaf() -> Text = "the fn"
+tile leaf = text("tile body")
+tile App = column(leaf(), text(leaf()))`),
+    );
+    expect(root.textContent).toContain("tile body");
+    expect(root.textContent).toContain("the fn");
   });
 });
 

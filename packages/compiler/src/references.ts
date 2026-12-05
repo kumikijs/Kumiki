@@ -467,7 +467,8 @@ class Walker {
     }
     const tile = tileNamedAt(callee, a, (name) => (this.index.tile.has(name) ? name : undefined));
     if (tile) {
-      this.add("tile", tile.def, tile.ref.pos);
+      this.add("tile", tile.def, tile.call.pos);
+      for (const input of tile.call.args) this.tileArg(tile.def, input, locals);
       return;
     }
     this.expr(v, locals);

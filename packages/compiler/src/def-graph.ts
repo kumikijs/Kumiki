@@ -1,6 +1,6 @@
-import type { Expr, Pos, TileDef, TileExpr, TypeDef, TypeExpr } from "./ast.ts";
+import type { Pos, TileDef, TileExpr, TypeDef, TypeExpr } from "./ast.ts";
 import { isTileExpr, writtenProp } from "./ast.ts";
-import { CHILD_RENDERING_BUILTINS } from "./builtins.ts";
+import { CHILD_RENDERING_BUILTINS, tileNamedAt } from "./builtins.ts";
 
 /** An edge to another definition, positioned at the identifier that names it. */
 export type GraphEdge = { readonly to: string; readonly pos: Pos };
@@ -29,7 +29,7 @@ export type Cycle = {
 /**
  * `root`: the node is one the body renders at its top, reached through `for` / `when` / `if` /
  * `match` alone, so a call site of the tile merges its props onto it (`_attachProps`). `call`
- * is absent for an identifier argument standing in for a tile.
+ * is absent for a container's argument standing in for a tile, a name or a lower-cased call.
  */
 export type TileEdge = PlacedEdge & {
   readonly root: boolean;
@@ -218,10 +218,21 @@ function walkTileBody(
       for (const a of t.args) {
         const v = a.value;
         if (a.name !== undefined) continue;
-        if (isTileExpr(v)) walkTileBody(v, level + 1, out, false, false);
-        else if ((v as Expr).kind === "Ref") {
-          const ref = v as Expr & { kind: "Ref" };
-          out.push({ to: ref.name, pos: ref.pos, level: level + 1, root: false });
+        if (isTileExpr(v)) {
+          walkTileBody(v, level + 1, out, false, false);
+          continue;
+        }
+        // Every name: the caller filters against the tiles it knows. A bare child or a call of a
+        // lower-cased name carries no `call`, since it never renders a builtin.
+        const named = tileNamedAt(t.name, a, (name) => name);
+        if (named) {
+          const { call, def } = named;
+          out.push({
+            to: def,
+            pos: call.pos,
+            level: level + 1 + wrappers(call, false),
+            root: false,
+          });
         }
       }
       return;
