@@ -1,5 +1,4 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -11,7 +10,6 @@ import type { ThreadWriter } from "./helpers/write-lock-thread.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const WRITER = pathToFileURL(resolve(here, "helpers/write-lock-thread.ts"));
-const TSX = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
 
 let dir = "";
 let file = "";
@@ -34,7 +32,8 @@ function startWriter(role: string, waitMs: number, hold?: Int32Array): Promise<v
   const data: ThreadWriter = { role, file, events, ...(hold ? { hold } : {}) };
   const worker = new Worker(WRITER, {
     workerData: data,
-    execArgv: ["--import", TSX],
+    // Not the vitest worker's flags: the thread loads its .ts on Node's own type stripping.
+    execArgv: [],
     env: { ...process.env, KUMIKI_WRITE_LOCK_WAIT_MS: String(waitMs) },
   });
   workers.push(worker);

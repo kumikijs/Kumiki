@@ -1,0 +1,50 @@
+# Feature: under `policy=debounce`, what an `app.error` reducer emits after the
+# host's episode logger throws as it records a request's `effect-start` is the
+# pending request (spec/runtime.md).
+#
+# `send` emits `record("a")` under `policy=debounce(50ms)`. `done` appends what
+# each `.ok` hands it to `log`. `onCrash` counts what `app.error` is told,
+# keeps the last one, and emits `record` again, with `"b"`.
+#
+# `debounce` waits 50ms on emits of the same effect and launches only the last
+# one. A host's episode logger can throw as it records the request's
+# `effect-start`. That throw is the logger failing: it is an error of the app,
+# so `app.error` fires with category "effect" and location `effect "record"`,
+# and the request leaves no timer behind. `onCrash` runs as the throw is
+# reported, inside the dispatch that threw, and its emit is the one pending: a
+# later emit within 50ms replaces it, so one write arrives, the last one's.
+#
+# The scenario clicks twice within 50ms with nothing throwing: only the second
+# click's write arrives. `packages/tests/src/debounce-start-throw-resend.test.ts`
+# mounts this app with an episode logger that throws as it records the first
+# `effect-start`, and shows `onCrash`'s write arriving, and a click within 50ms
+# of it replacing it.
+
+slot log     : Text = ""
+slot crashes : Int  = 0
+slot crash   : Text = ""
+
+effect record cap=log.write
+              in=Text
+              out=Unit
+              policy=debounce(50ms)
+
+reducer send    on=ui.click(Send)       do= emit record("a")
+reducer done    on=record.ok(_, $sent)  do= log := log + $sent
+reducer failed  on=record.err(_, _)     do= log := log + "!"
+reducer onCrash on=app.error            do= crashes := crashes + 1
+                                           crash   := $event.category + " in " + $event.location
+                                           emit record("b")
+
+tile Send = button(text="Send a", onClick=send) {id: "send"}
+
+tile App = column(
+    Send,
+    text("log=" + log) {id: "log"},
+    text("app.error x" + crashes.show + ": " + crash) {id: "crash"}
+) {pad: "lg", gap: "md"}
+
+app DebounceStartThrowResend
+    caps   = [log.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

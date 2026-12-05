@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {
+      "label": "Home is shown, and nothing has entered Next yet",
+      "expect": {
+        "noErrors": true,
+        "state": { "seen": "" },
+        "domIncludes": ["Home", "seen="]
+      }
+    },
+    {
+      "label": "Next leaves Home, then runs both route.enter reducers on Next in definition order",
+      "do": { "clickText": "Next" },
+      "expect": {
+        "noErrors": true,
+        "state": { "seen": "-Home First Second " },
+        "domIncludes": ["Next page", "seen=-Home First Second "]
+      }
+    }
+  ]
+}

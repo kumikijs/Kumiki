@@ -1,6 +1,7 @@
 import type { EnvRead, EpisodeLogger } from "../episode.ts";
 import { applyAppMeta } from "./app-meta.ts";
 import { forgetMovedRefusals, forgetRefusedBindsWithin, submitHeldBy } from "./binding.ts";
+import { collectThrows, rethrowCollected } from "./collect-throws.ts";
 import {
   installLogEffect,
   makeCapabilityRegistry,
@@ -102,19 +103,6 @@ function rejectViewOptions(options: MountOptions): void {
   }
 }
 
-/**
- * What `applyReducer` throws when several steps after a reducer's batch threw. Its message names
- * each throw, because what reads a throw reads its message. A step that catches one takes the
- * throws it holds one by one, so one never holds another; an `AggregateError` the app's own code
- * threw is a throw like any other.
- */
-class StepsThrew extends AggregateError {
-  constructor(reducer: string, errors: unknown[]) {
-    const each = errors.map((e) => panicInfo(e).message).join("; ");
-    super(errors, `${errors.length} steps after reducer "${reducer}" threw: ${each}`);
-  }
-}
-
 export function mountCore(
   app: AppShape,
   target: HTMLElement,
@@ -125,13 +113,19 @@ export function mountCore(
     rejectViewOptions(options);
     return running.attach(target);
   }
+  // Checked before anything starts, so a mount refused here leaves nothing to stop.
+  const bootstrap = options.hydrate ? options.bootstrapEpisode : undefined;
+  if (options.hydrate && !bootstrap) {
+    throw new Error(
+      "mountCore: `hydrate: true` requires `bootstrapEpisode`. Fall back to a fresh `mount` if the snapshot is missing or version-mismatched.",
+    );
+  }
   const episode: EpisodeLogger | null = options.episodeLogger ?? null;
   const diag = options.onDiagnostic ? makeReconcileDiag(options.onDiagnostic, options) : undefined;
   if (!app.live) {
     app.live = {};
     for (const [k, v] of Object.entries(app.slots)) app.live[k] = v.value;
   }
-  registerAppRoot(target, app);
   if (options.ssrSnapshot) {
     for (const [k, v] of Object.entries(options.ssrSnapshot)) {
       if (k in app.slots) app.live[k] = v;
@@ -309,14 +303,25 @@ export function mountCore(
     for (const n of nowMounted) if (!prevMountedTiles.has(n)) toMount.push(n);
     for (const n of prevMountedTiles) if (!nowMounted.has(n)) toUnmount.push(n);
     prevMountedTiles = nowMounted;
-    for (const n of toMount) fireLifecycle(`tile.mount(${JSON.stringify(n)})`);
-    for (const n of toUnmount) fireLifecycle(`tile.unmount(${JSON.stringify(n)})`);
+    // Each runs whatever the ones before it threw: they are owed in this render or never.
+    const failed: unknown[] = [];
+    for (const n of toMount) {
+      collectThrows(failed, () => fireLifecycle(`tile.mount(${JSON.stringify(n)})`));
+    }
+    for (const n of toUnmount) {
+      collectThrows(failed, () => fireLifecycle(`tile.unmount(${JSON.stringify(n)})`));
+    }
+    rethrowCollected("tile.mount and tile.unmount reducers threw", failed);
   }
 
   function fireLifecycle(name: string, payload: Record<string, unknown> = {}): void {
+    const failed: unknown[] = [];
     for (const r of app.reducers) {
-      if (r.event.kind === "lifecycle" && r.event.name === name) applyReducer(r, payload);
+      if (r.event.kind === "lifecycle" && r.event.name === name) {
+        collectThrows(failed, () => applyReducer(r, payload));
+      }
     }
+    rethrowCollected(`${name} reducers threw`, failed);
   }
 
   // `leave` walks the chain innermost first: a route is left in the reverse of its entry order.
@@ -339,16 +344,19 @@ export function mountCore(
   }
 
   // `current` turns false once a navigation one of these reducers emitted has superseded the move,
-  // so the rest of the chain does not run against a route the app has already left.
+  // so the rest of the chain does not run against a route the app has already left. Until then
+  // each runs whatever the ones before it threw, as the reducers on any lifecycle event do.
   function fireRouteEvent(
     kind: "enter" | "leave",
     route: ParsedRoute,
     current: () => boolean,
   ): void {
+    const failed: unknown[] = [];
     for (const { reducer } of routeReducers(kind, route)) {
-      if (!current()) return;
-      applyReducer(reducer, { $route: route });
+      if (!current()) break;
+      collectThrows(failed, () => applyReducer(reducer, { $route: route }));
     }
+    rethrowCollected(`route.${kind} reducers threw`, failed);
   }
 
   function fireRouteError({ rec, episodeId }: RenderPanic): boolean {
@@ -455,8 +463,9 @@ export function mountCore(
    * Run `r` on `payload` inside an episode, opening one when none is open. A panic inside the
    * body is reported by {@link applyReducerBody}. `escaped`, when given, takes each throw past
    * the body in turn, while that episode is still open, and then what closing it threw. Without
-   * it they go on to the caller: the one throw, or a {@link StepsThrew} holding each when several
-   * did.
+   * it they go on to the caller: the one throw, or an `AggregateError` holding each when several
+   * did (see `rethrowCollected`). What the logger threw opening the episode comes first, and the
+   * body runs regardless.
    */
   function applyReducer(
     r: ReducerSpec,
@@ -464,10 +473,15 @@ export function mountCore(
     escaped?: (e: unknown) => void,
   ): void {
     if (disposed) return;
-    const opened = episode && !episode.hasOpenEpisode();
-    if (opened) {
+    const thrown: unknown[] = [];
+    let opened = false;
+    if (episode && !episode.hasOpenEpisode()) {
       const t = triggerOfReducer(r);
-      episode.beginTrigger({ kind: t.kind, target: t.target, payload });
+      collectThrows(thrown, () => {
+        episode.beginTrigger({ kind: t.kind, target: t.target, payload });
+      });
+      // A logger can throw after it opened the episode, which this run then still closes.
+      opened = episode.hasOpenEpisode();
     }
     const failed: unknown[] = [];
     const handOn = (e: unknown): void => {
@@ -475,11 +489,10 @@ export function mountCore(
       else failed.push(e);
     };
     try {
-      let thrown: unknown[];
       try {
-        thrown = applyReducerBody(r, payload);
+        thrown.push(...applyReducerBody(r, payload));
       } catch (e) {
-        thrown = [e];
+        thrown.push(e);
       }
       for (const e of thrown) handOn(e);
     } finally {
@@ -491,8 +504,7 @@ export function mountCore(
         }
       }
     }
-    if (failed.length === 0) return;
-    throw failed.length === 1 ? failed[0] : new StepsThrew(r.name, failed);
+    rethrowCollected(`throws after reducer "${r.name}"`, failed);
   }
 
   /**
@@ -515,14 +527,7 @@ export function mountCore(
       return [];
     }
     const failed: unknown[] = [];
-    const step = (run: () => void): void => {
-      try {
-        run();
-      } catch (e) {
-        if (e instanceof StepsThrew) failed.push(...e.errors);
-        else failed.push(e);
-      }
-    };
+    const step = (run: () => void): void => collectThrows(failed, run);
     step(() =>
       episode?.recordReducer(
         r.name,
@@ -633,8 +638,6 @@ export function mountCore(
 
   applyInitialTheme(app);
 
-  navigation.start();
-
   const seams = app as MountedApp & { _holdLeave?: HoldLeave; _closeOnDispose?: CloseOnDispose };
   seams._rerender = render;
   seams._dispatch = (reducerName, el) => {
@@ -681,55 +684,68 @@ export function mountCore(
   };
   seams._submitHeldBy = submitHeldBy;
 
-  let lastPanics: RenderPanicSink | undefined;
-  if (options.hydrate) {
-    const bootstrap = options.bootstrapEpisode;
-    if (!bootstrap) {
-      throw new Error(
-        "mountCore: `hydrate: true` requires `bootstrapEpisode`. Fall back to a fresh `mount` if the snapshot is missing or version-mismatched.",
-      );
+  let lifecycleUnsubs: Array<() => void> = [];
+  try {
+    registerAppRoot(target, app);
+    navigation.start();
+    let lastPanics: RenderPanicSink | undefined;
+    if (bootstrap) {
+      episode?.ingestBootstrap(bootstrap);
+      // No episode is open around the render that ends the mount. A fallback it rebuilds over the
+      // served one names the bootstrap, which already holds that panic's step, so it records none.
+      lastPanics = () => bootstrap.id;
+    } else {
+      for (const emit of app.init) dispatcher.dispatch(emit);
     }
-    episode?.ingestBootstrap(bootstrap);
-    // No episode is open around the render that ends the mount. A fallback it rebuilds over the
-    // served one names the bootstrap, which already holds that panic's step, so it records none.
-    lastPanics = () => bootstrap.id;
-  } else {
-    for (const emit of app.init) dispatcher.dispatch(emit);
-  }
-  fireLifecycle("app.start");
-  const lifecycleUnsubs = installLifecycleListeners(app, applyReducer);
-  for (const r of app.reducers) {
-    if (r.event.kind === "timer") {
-      const handle = setInterval(() => applyReducer(r, {}), r.event.intervalMs);
-      if (r.event.name !== undefined) namedTimers.set(r.event.name, handle);
-      else anonTimers.push(handle);
+    fireLifecycle("app.start");
+    lifecycleUnsubs = installLifecycleListeners(app, fireLifecycle);
+    for (const r of app.reducers) {
+      if (r.event.kind === "timer") {
+        const handle = setInterval(() => applyReducer(r, {}), r.event.intervalMs);
+        if (r.event.name !== undefined) namedTimers.set(r.event.name, handle);
+        else anonTimers.push(handle);
+      }
     }
+    if (app.routes && app.routes.length > 0) {
+      const initial = slotValues.route as ParsedRoute;
+      fireRouteEvent("enter", initial, () => slotValues.route === initial);
+    }
+    render(lastPanics);
+  } catch (e) {
+    // No handle reaches the caller, so the app must not outlive this throw. A throw stopping it is
+    // only reported, so what reaches the caller is still the mount's own.
+    const stopping: unknown[] = [];
+    collectThrows(stopping, () => disposeView(ownView));
+    for (const thrown of stopping) {
+      collectThrows([], () => reportPanic("disposing the app its mount threw on", thrown));
+    }
+    throw e;
   }
-  if (app.routes && app.routes.length > 0) {
-    const initial = slotValues.route as ParsedRoute;
-    fireRouteEvent("enter", initial, () => slotValues.route === initial);
-  }
-
-  render(lastPanics);
   mountedShapes.set(app, { attach });
   function disposeView(view: MountView): void {
     const at = views.indexOf(view);
     if (at === -1) return;
     views.splice(at, 1);
-    view.target.replaceChildren();
-    unregisterAppRoot(view.target, app);
-    if (views.length > 0) return;
-    disposed = true;
-    // Before any host hook below can throw, so the shape can be mounted again whatever happens.
-    mountedShapes.delete(app);
-    for (const h of anonTimers) clearInterval(h);
-    for (const h of namedTimers.values()) clearInterval(h);
-    namedTimers.clear();
-    // A dialog left open would outlive the app, and answering it would still dispatch.
-    for (const close of openDialogs) close();
-    navigation.dispose();
-    for (const unsub of lifecycleUnsubs) unsub();
-    dispatcher.dispose();
+    // Each step runs whatever an earlier one threw, so one throw leaves nothing else running.
+    const failed: unknown[] = [];
+    const step = (run: () => void): void => collectThrows(failed, run);
+    step(() => view.target.replaceChildren());
+    step(() => unregisterAppRoot(view.target, app));
+    if (views.length === 0) {
+      disposed = true;
+      mountedShapes.delete(app);
+      step(() => {
+        for (const h of anonTimers) clearInterval(h);
+        for (const h of namedTimers.values()) clearInterval(h);
+        namedTimers.clear();
+      });
+      // A dialog left open would outlive the app, and answering it would still dispatch.
+      for (const close of openDialogs) step(close);
+      step(() => navigation.dispose());
+      for (const unsub of lifecycleUnsubs) step(unsub);
+      step(() => dispatcher.dispose());
+    }
+    rethrowCollected("throws disposing the app", failed);
   }
   return {
     dispose: () => disposeView(ownView),

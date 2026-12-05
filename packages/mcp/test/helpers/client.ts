@@ -11,22 +11,22 @@ import { createServer } from "../../src/index.ts";
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../fixtures");
 const fixture = (name: string): string => join(fixtures, `${name}.kumiki`);
 
-export const FIX_COUNTER_TYPO = fixture("counter-typo");
-export const FIX_COUNTER_TESTS = fixture("counter-with-tests");
-export const FIX_COUNTER_TYPO_WITH_TEST = fixture("counter-typo-with-test");
-export const FIX_A11Y = fixture("a11y-missing-alt");
-export const FIX_REGRESSION = fixture("regression");
-export const FIX_FAILING_SINGLE = fixture("failing-single");
-export const FIX_WARNING_ONLY = fixture("warning-only");
-export const FIX_MIXED = fixture("mixed");
+export const FIX_COUNTER_TYPO: string = fixture("counter-typo");
+export const FIX_COUNTER_TESTS: string = fixture("counter-with-tests");
+export const FIX_COUNTER_TYPO_WITH_TEST: string = fixture("counter-typo-with-test");
+export const FIX_A11Y: string = fixture("a11y-missing-alt");
+export const FIX_REGRESSION: string = fixture("regression");
+export const FIX_FAILING_SINGLE: string = fixture("failing-single");
+export const FIX_WARNING_ONLY: string = fixture("warning-only");
+export const FIX_MIXED: string = fixture("mixed");
 /** A misspelled slot `fix` renames, a missing tile it has no patch for, and a W0212. */
-export const FIX_PROPOSAL_BESIDE_SKIP = fixture("proposal-beside-skip");
-export const FIX_SMOKE_PANICS = fixture("smoke-panics");
+export const FIX_PROPOSAL_BESIDE_SKIP: string = fixture("proposal-beside-skip");
+export const FIX_SMOKE_PANICS: string = fixture("smoke-panics");
 /** `expect-panics` indexes past the end of a list in its `expect`; `inc-works` passes. */
-export const FIX_TEST_THROWS = fixture("test-throws");
+export const FIX_TEST_THROWS: string = fixture("test-throws");
 /** `cnt` is closest to the Text slot `cn`, so the one repair breaks `n := cnt + 1` (E0201). */
-export const FIX_REPAIR_INTRODUCES = fixture("repair-introduces");
-export const COUNTER = app("01-counter");
+export const FIX_REPAIR_INTRODUCES: string = fixture("repair-introduces");
+export const COUNTER: string = app("01-counter");
 
 type TextContent = { type: "text"; text: string };
 

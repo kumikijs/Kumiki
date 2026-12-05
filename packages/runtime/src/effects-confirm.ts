@@ -1,9 +1,11 @@
-import type {
-  AppShape,
-  BuiltinEffects,
-  BuiltinInstaller,
-  CloseOnDispose,
-  HoldLeave,
+import {
+  type AppShape,
+  type BuiltinEffects,
+  type BuiltinInstaller,
+  type CloseOnDispose,
+  collectThrows,
+  type HoldLeave,
+  rethrowCollected,
 } from "./core.ts";
 
 type ConfirmInput = {
@@ -100,10 +102,13 @@ function renderConfirmModal(app: AppWithHooks, t: ConfirmInput): Promise<void> {
     const finish = (outcome: "yes" | "no"): void => {
       if (!open) return;
       close();
-      // The answer's reducer runs first, so its cleanup lands before route.enter.
+      // The answer's reducer runs first, so its cleanup lands before route.enter. One that throws
+      // past its body still leaves the move to be made or put back, as the guard asked.
       const cb = outcome === "yes" ? t.onYes : t.onNo;
-      if (cb) app._dispatch?.(cb, {});
-      settle?.(outcome);
+      const failed: unknown[] = [];
+      if (cb) collectThrows(failed, () => app._dispatch?.(cb, {}));
+      collectThrows(failed, () => settle?.(outcome));
+      rethrowCollected(`throws answering ${outcome === "yes" ? "Yes" : "No"}`, failed);
     };
 
     yesBtn.addEventListener("click", () => finish("yes"));

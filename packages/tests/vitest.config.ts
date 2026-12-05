@@ -6,10 +6,12 @@ export default defineConfig({
     fs: { strict: false },
   },
   test: {
-    environment: "happy-dom",
+    // One worker runs many files, each with a window of its own that vitest.window.ts sets up.
+    environment: "node",
+    isolate: false,
     ...sharedTestOptions,
     include: ["src/**/*.test.ts"],
-    setupFiles: ["./src/helpers/setup.ts"],
+    setupFiles: ["../../vitest.window.ts", "./src/helpers/setup.ts"],
     server: { deps: { external: [/\/\.smoke-tmp\/[^/]+\/app\.mjs(?:\?|$)/] } },
     // Non-zero and west of UTC, so a date-only string misread as UTC midnight shows up as the
     // previous local day.

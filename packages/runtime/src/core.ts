@@ -8,6 +8,7 @@ export {
   type ShownField,
   submitHeldBy,
 } from "./core/binding.ts";
+export { collectThrows, rethrowCollected } from "./core/collect-throws.ts";
 export {
   abortedHttpError,
   emitId,

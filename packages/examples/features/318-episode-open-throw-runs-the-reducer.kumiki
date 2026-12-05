@@ -1,0 +1,30 @@
+# Feature: when the host's episode logger throws as it opens the episode for a
+# reducer's trigger, the reducer still runs (spec/runtime.md).
+#
+# Each click on Bump opens an episode for `bump` and runs it. A host's logger
+# that forwards each step to a sink can throw there, after it has opened the
+# episode, as a sink that went offline would. That throw ends nothing: `bump`
+# still runs, the episode it opened still closes and commits, and the throw
+# goes on to the click once the reducer has run. A later click opens and
+# commits its own episode.
+#
+# The scenario clicks Bump twice with nothing throwing. `count` reads 2.
+# `packages/tests/src/episode-open-throw-runs-the-reducer.test.ts` mounts this
+# app with an episode logger that throws as it opens the first click's
+# episode, and shows both clicks counted and both episodes committed.
+
+slot count : Int = 0
+
+reducer bump on=ui.click(BumpBtn) do= count := count + 1
+
+tile BumpBtn = button(text="Bump", onClick=bump) {id: "bump"}
+
+tile App = column(
+    BumpBtn,
+    text("count=" + count) {id: "count"}
+) {pad: "lg", gap: "md"}
+
+app EpisodeOpenThrowRunsTheReducer
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

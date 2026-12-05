@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { bareApp, keylessEffect } from "./helpers/app.ts";
 import { captureConsole } from "./helpers/console.ts";
 import { mountLogged, SINK_DOWN, throwingLogger } from "./helpers/episode-apps.ts";
+import { messageOf } from "./helpers/thrown.ts";
 
 // What `save`'s key throws for each argument: one instance apiece, so a test can tell the throw
 // itself from a copy of it.
@@ -119,8 +120,6 @@ async function beatsAcross(app: AppShape): Promise<[unknown, unknown]> {
   return [before, app.live?.beats];
 }
 
-const messageOf = (e: unknown): unknown => (e as { message?: unknown }).message;
-
 /** Each throw a click was handed: those an `AggregateError` holds, or the one throw. */
 const eachThrow = (thrown: unknown): unknown[] =>
   thrown instanceof AggregateError ? thrown.errors : [thrown];
@@ -194,7 +193,7 @@ describe("what a reducer on a click threw after its batch committed", () => {
     const { thrown } = await runCommit("click", [saveOf("note"), saveOf("draft"), AUDIT]);
     expect(thrown).toBeInstanceOf(AggregateError);
     expect(messageOf(thrown)).toBe(
-      '2 steps after reducer "commit" threw: no key for note; no key for draft',
+      '2 throws after reducer "commit": no key for note; no key for draft',
     );
   });
 

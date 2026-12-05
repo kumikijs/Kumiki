@@ -236,6 +236,7 @@ describe("the effect-cancel step an http.cancel records", () => {
       own: [],
       queued: [],
       deb: [],
+      soon: [],
       thr: [],
       once: [],
       retried: [],
@@ -288,6 +289,13 @@ describe("the effect-cancel step an http.cancel records", () => {
           policy: { kind: "debounce", ms: 1000 },
           invoke: hold("deb"),
         },
+        // A `debounce` whose timer fires within a test.
+        soon: {
+          name: "soon",
+          cap: "http.get",
+          policy: { kind: "debounce", ms: 5 },
+          invoke: hold("soon"),
+        },
         thr: {
           name: "thr",
           cap: "http.get",
@@ -325,7 +333,7 @@ describe("the effect-cancel step an http.cancel records", () => {
         ]),
         cancelOwn("ok"),
         cancelOwn("err"),
-        ...["req", "queued", "deb", "thr", "once", "retried"].flatMap((e) => [
+        ...["req", "queued", "deb", "soon", "thr", "once", "retried"].flatMap((e) => [
           quiet(e, "ok"),
           quiet(e, "err"),
         ]),
@@ -558,6 +566,22 @@ describe("the effect-cancel step an http.cancel records", () => {
         [cancelOf("deb#1")],
         [],
       ]);
+    });
+  });
+
+  it("a cancel of a debounce request its timer launched aborts it, after a later emit set a timer of its own", async () => {
+    await withApp(async ({ start, kill, held, logger }) => {
+      start("soon", "soon#1");
+      start("soon", "soon#2");
+      await tick(20);
+      expect(held.soon).toHaveLength(1);
+      start("soon", "soon#3");
+      kill("soon#2");
+      await tick(20);
+      expect(held.soon?.[0]?.signal?.aborted).toBe(true);
+      expect(held.soon).toHaveLength(2);
+      expect(held.soon?.[1]?.signal?.aborted).toBe(false);
+      expect(episodeOf(logger, "kill").cancels).toEqual([cancelOf("soon#2")]);
     });
   });
 

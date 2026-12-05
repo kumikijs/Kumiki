@@ -14,7 +14,7 @@
     "typecheck": "turbo run typecheck",
     "lint": "biome check .",
     "format": "biome format --write .",
-    "kumiki": "tsx packages/cli/src/kumiki.ts",
+    "kumiki": "node packages/cli/src/kumiki.ts",
     "changeset": "changeset",
     "version": "changeset version",
     "release": "pnpm build && changeset publish"
@@ -23,7 +23,6 @@
     "@biomejs/biome": "catalog:",
     "@changesets/cli": "^3.0.3",
     "tsdown": "^0.23.7",
-    "tsx": "catalog:",
     "turbo": "^2.9.16",
     "unrun": "^0.3.0"
   }

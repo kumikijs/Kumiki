@@ -1,27 +1,7 @@
-import { readFileSync } from "node:fs";
-import { appFiles, exampleLabel, type ScenarioCase, scenarioCases } from "@kumikijs/examples";
-import { runScenario, type Scenario } from "@kumikijs/runtime";
-import { describe, expect, it } from "vitest";
-import { withRoot } from "./helpers/dom.ts";
-import { loadApp } from "./helpers/load.ts";
-import { failureDetail } from "./helpers/scenario.ts";
+import { appFiles, exampleLabel, scenarioCases } from "@kumikijs/examples";
+import { expect, it } from "vitest";
 
-const SCENARIO_ORIGIN_ROOT = "http://localhost/";
-
-async function expectPassesScenario(s: ScenarioCase): Promise<void> {
-  if (location.href !== SCENARIO_ORIGIN_ROOT) location.href = SCENARIO_ORIGIN_ROOT;
-  window.history.replaceState(null, "", "/");
-  const app = await loadApp(s.kumiki);
-  const scenario = JSON.parse(readFileSync(s.scenario, "utf8")) as Scenario;
-  const report = await withRoot((root) => runScenario(app, root, scenario));
-  expect(report.ok, failureDetail(report)).toBe(true);
-}
-
-describe.each(
-  scenarioCases().map((s) => ({ ...s, name: exampleLabel(s.scenario) })),
-)("$name", (s) => {
-  it("passes", () => expectPassesScenario(s));
-});
+// The scenarios themselves run in scenarios-<n>.test.ts, a share of them each.
 
 // A floor at the current count: an empty describe.each registers nothing and passes.
 it("finds the scenarios", () => {
