@@ -832,7 +832,9 @@ A handle, an `EffectId` or a `Decoder`, anywhere in the type a `Decoder.Json(T)`
 
 `input(type="file")` cannot bind a slot via `bind=`. The `bind=` two-way binding table ([Forms §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)) has no acceptable type for files — files are surfaced through the change event payload instead ([Forms §5.10](./forms.md#_5-10-file-upload)).
 
-> `input(type="file") does not support bind="<name>"; receive files via a ui.change reducer with $event.files.head (see docs/spec/forms.md)`
+> `input(type="file") does not support bind=<target>; receive files via a ui.change reducer with $event.files.head (see docs/spec/forms.md)`
+
+`<target>` is the target as it is written: a name, or a path of fields, indexes and calls from one, without quotes (`bind=form.name`), and a literal as it is spelled, a text literal in its quotes (`bind="title"`). A call's arguments print as `…`, and so does any other target, such as `1 + 2` (`bind=…`).
 
 ```kumiki invalid
 slot avatar : Option(File) = None

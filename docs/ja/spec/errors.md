@@ -792,7 +792,9 @@ builtin に、決して描画されない引数が書かれている。値 built
 
 `input(type="file")` には `bind=` でスロットを束ねられない。`bind=` の双方向束縛の互換型テーブル（[Forms §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）にファイルを受け入れる型が無く、ファイルは change イベントの payload 経由でのみ受け取れる（[Forms §5.10](./forms.md#_5-10-file-upload)）。
 
-> `input(type="file") does not support bind="<name>"; receive files via a ui.change reducer with $event.files.head (see docs/spec/forms.md)`
+> `input(type="file") does not support bind=<target>; receive files via a ui.change reducer with $event.files.head (see docs/spec/forms.md)`
+
+`<target>` は書かれたとおりのターゲットである：名前と、そこからのフィールド・インデックス・呼び出しのパスは引用符なしで（`bind=form.name`）、リテラルは書かれた綴りで、テキストリテラルなら引用符付きで（`bind="title"`）示される。呼び出しの引数は `…` と示され、`1 + 2` のようなそれ以外のターゲットも `…` になる（`bind=…`）。
 
 ```kumiki invalid
 slot avatar : Option(File) = None

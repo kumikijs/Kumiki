@@ -30,3 +30,28 @@ export function bindTarget(value: Expr): BindTarget {
   }
   return { root: cur, steps, path };
 }
+
+/**
+ * `value` spelled as the program writes it, for a message to quote. A position has no end, so the
+ * source text cannot be cut out: a call's arguments and any other expression print as `…`.
+ */
+export function targetAsWritten(value: Expr): string {
+  switch (value.kind) {
+    case "Ref":
+      return value.name;
+    case "Str":
+      return JSON.stringify(value.value);
+    case "Num":
+      return value.raw;
+    case "Bool":
+      return String(value.value);
+    case "FieldAccess":
+      return `${targetAsWritten(value.base)}.${value.field}`;
+    case "Index":
+      return `${targetAsWritten(value.base)}[${targetAsWritten(value.index)}]`;
+    case "MethodCall":
+      return `${targetAsWritten(value.receiver)}.${value.method}(${value.args.length === 0 ? "" : "…"})`;
+    default:
+      return "…";
+  }
+}
