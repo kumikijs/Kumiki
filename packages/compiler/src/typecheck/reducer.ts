@@ -265,7 +265,8 @@ function routeBindOf(r: ReducerDef, sym: SymbolTable): Ctx["routeBind"] {
   return bindsRoute(r, sym) ? "prefetch" : "unbound";
 }
 
-function eventPayloadType(on: ReducerDef["on"]): TypeExpr | null {
+/** The type a reducer's trigger hands `$event`, or `null` where the trigger declares none. */
+export function eventPayloadType(on: ReducerDef["on"]): TypeExpr | null {
   if (on.kind !== "LifecycleEvent") return null;
   if (on.name === "app.error") return refType("PanicInfo");
   if (on.name.startsWith("route.error(")) return refType("RouteErrorInfo");

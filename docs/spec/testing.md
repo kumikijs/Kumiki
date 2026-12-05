@@ -32,6 +32,7 @@ what it is:
 | a `given.mocks` key | an effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | every expression — a slot value, `given.in`, `expect.panic`, an `invariant`, a mock payload, an `episode-test` `expect` | whatever the expression layer says | E0103, E0116, … |
 | a slot value (in `given.slots`, `expect.slots` or `slots-equal`), an `expect.effects` argument, a `given.mocks` payload | a value of the slot's declared type, the effect's `in=` type, the effect's `out=` half | [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
+| a `given.event` field, when the test runs a reducer whose trigger types `$event` | a field of that type, holding a value of the field's type | [E0108](./errors.md#e0108-undef-member), [E0201](./errors.md#e0201-type-mismatch) |
 | a `given` / `expect` **section** key | one of the closed set that kind accepts | [E0714](./errors.md#e0714-test-section-unknown) |
 
 The sections themselves are a vocabulary rather than names to resolve, one
@@ -85,6 +86,23 @@ held to the slot's. The `route` slot is the runtime's, of the standard
 `Route`; a seed of it names only the fields it needs, and a wildcard may stand
 for one of those fields but not for the whole route
 ([§8.2.5](#_8-2-5-the-route-slot)).
+
+The `$event` a test hands a reducer is checked the same way when the reducer's
+trigger declares its type: an `app.error` reducer reads it as a `PanicInfo`,
+and a `route.error(<pattern>)` reducer as a `RouteErrorInfo` ([Lifecycle
+§7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)). That reducer is a
+`reducer-test`'s target, or one a `property-test`'s invariant runs with
+`run-reducer`. The payload is the `given.event` fields other than `type` and
+`target`, or the value of its `el` field when it has one. Written as a record,
+the payload names only the fields the test needs, as a `route` seed does: each
+one holds a value of its field's type (**E0201** otherwise), and a name the
+type does not have is **E0108**, as reading it in the reducer would be. An
+`el` value written any other way is a value of the whole type. Without the
+check, `given.event: {message: 5}` ran an `app.error` reducer that writes
+`$event.message` into a `Text` slot, and left an `Int` there, a state no panic
+can produce, and a misspelt `mesage` reached the reducer as a field it never
+reads. On every other trigger `$event` has no declared type, and its payload
+is not checked.
 
 A slot is *readable* in a test body — the value is the one the slot holds — and
 a `for-all` name is in scope in both `given` and `invariant`, with the type its
