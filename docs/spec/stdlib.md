@@ -519,7 +519,7 @@ Every tile accepts the following common props (built-in):
 | `class` | `Text` | class tokens, **added** to the classes the runtime puts on the element |
 | `style` | a record, or a `Map` keyed by `Text`, its values `Text` or numbers | inline style declarations — each key is a CSS property and a number is px, applied after the shorthands so it wins (minimal use recommended) |
 | `aria` | `Map(Text, Text)` | one `aria-*` attribute per entry; a key already spelled `aria-…` is not prefixed twice |
-| `key` | `Text` | tile identity across renders — lifted out of the props, never an attribute |
+| `key` | any type | tile identity across renders — lifted out of the props, never an attribute, and written as its value's `show` ([Runtime §10.3.10](./runtime.md#_10-3-10-stable-tile-identity)); an `EffectId`, whose `.show` is [E0204](./errors.md#e0204-effect-id-misuse) in source, is a key as it is, so a list of handles can be keyed |
 | `test-id` | `Text` | the `data-kumiki-test` attribute ([Testing §8.8](./testing.md#_8-8-integration-tests-browser-driven)) |
 | `id` | `Text` | the element's `id`, and the `#id` half of a reducer's selector ([§1.6.2](./language.md#_1-6-2-selectors)) |
 | `role` | `Text` | the `role` attribute, replacing whatever the tile kind assumes |

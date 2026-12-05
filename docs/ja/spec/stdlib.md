@@ -518,7 +518,7 @@ Kumiki の組み込みタイル。**意味タグ**であり HTML タグの直訳
 | `class` | `Text` | class トークン。ランタイム自身が付ける class に**追加**される |
 | `style` | レコード、または `Text` をキーとする `Map`。値は `Text` か数値 | インラインスタイル宣言。キーが CSS プロパティ名で、数値は px。略記のあとに適用されるので競合時はこちらが勝つ（最小限の使用を推奨） |
 | `aria` | `Map(Text, Text)` | エントリごとに `aria-*` 属性。すでに `aria-…` で始まるキーは二重に付けない |
-| `key` | `Text` | レンダーをまたいだ tile の同一性。props から引き上げられ、属性にはならない |
+| `key` | 任意の型 | レンダーをまたいだ tile の同一性。props から引き上げられ、属性にはならず、値の `show` として書かれる（[ランタイム §10.3.10](./runtime.md#_10-3-10-安定タイル-identity)）。ソースでは `.show` が [E0204](./errors.md#e0204-effect-id-misuse) になる `EffectId` もそのまま key になるので、ハンドルのリストにも key を付けられる |
 | `test-id` | `Text` | `data-kumiki-test` 属性（[テスト §8.8](./testing.md#_8-8-integration-tests-browser-driven)） |
 | `id` | `Text` | 要素の `id`。reducer セレクタの `#id` 部分でもある（[§1.6.2](./language.md#_1-6-2-セレクタ)） |
 | `role` | `Text` | `role` 属性。tile の種別が前提とする値を上書きする |
