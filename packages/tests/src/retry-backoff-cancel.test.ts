@@ -19,8 +19,8 @@ const EXAMPLE = feature("192-retry-backoff-cancel");
 
 const busy = (): Response =>
   new Response("busy", { status: 503, statusText: "Service Unavailable" });
-const quote = (): Response =>
-  new Response(JSON.stringify({ text: "Fresh quote", author: "B" }), { status: 200 });
+const QUOTE_BODY = JSON.stringify({ text: "Fresh quote", author: "B" });
+const quote = (): Response => new Response(QUOTE_BODY, { status: 200 });
 
 let double: FetchDouble | undefined;
 let teardown: (() => void) | undefined;
@@ -45,7 +45,9 @@ function mountWithServer(
   return { root: mountWith(shape, server.respond, providers), server };
 }
 
-/** Mount `shape` with `fetch` answering via `respond`. */
+/**
+ * Mount `shape` with `fetch` answering via `respond`; `afterEach` unmounts it and restores `fetch`.
+ */
 function mountWith(
   shape: AppShape,
   respond: (call: FetchCall) => Promise<Response>,
@@ -95,8 +97,8 @@ describe("a request superseded by `policy=latest` during its retry backoff", () 
   });
 
   it("delivers its aborted .err at once, before the newer request answers", async () => {
-    // The first request is answered 503 at once. The newer one waits until the test answers it, so
-    // `aborted` is seen first however long the click takes, rather than because it beat a timer.
+    // The newer request is held until the test answers it, so `aborted` arrives first however long
+    // the event loop stalls after the click.
     const server = answerAfter(0, [busy]);
     const held: Held[] = [];
     const hold = holdEach(held);
@@ -112,7 +114,7 @@ describe("a request superseded by `policy=latest` during its retry backoff", () 
     expect(logOf(root)).toBe("aborted;");
     expect(calls()).toBe(2);
 
-    heldAt(held, 0).answer(JSON.stringify({ text: "Fresh quote", author: "B" }));
+    heldAt(held, 0).answer(QUOTE_BODY);
     await waitUntil(() => logOf(root) !== "aborted;");
     expect(logOf(root)).toBe("aborted;ok;");
     expect(root.textContent).toContain("quote: Fresh quote");

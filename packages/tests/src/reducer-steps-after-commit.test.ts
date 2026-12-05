@@ -62,8 +62,8 @@ describe("example 295's scenario", () => {
     localStorage.clear();
   });
 
-  // On a loaded machine the click can come after `autosave` has fired. Settling 60ms after the
-  // mount, more than one 50ms beat, is that click every time.
+  // On a loaded machine the first autosave beat can come before the click. Settling 60ms after the
+  // mount, longer than the 50ms interval, makes that order certain.
   it("passes when its click comes after autosave has fired", async () => {
     const file = feature("295-reducer-steps-after-commit");
     const app = await loadApp(file);
@@ -71,6 +71,9 @@ describe("example 295's scenario", () => {
       readFileSync(file.replace(/\.kumiki$/, ".scenario.json"), "utf8"),
     ) as Scenario;
     const report = await withRoot((root) => runScenario(app, root, scenario, { settleMs: 60 }));
+    // By label: a mount that reports errors puts a "mount" step first.
+    const beforeClick = report.steps.find((s) => s.label === "nothing is saved at mount");
+    expect(beforeClick?.state?.beats, "the click came before autosave fired").toBeGreaterThan(0);
     expect(report.ok, failureDetail(report)).toBe(true);
   });
 });

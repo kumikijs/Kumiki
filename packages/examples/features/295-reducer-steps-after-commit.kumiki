@@ -7,10 +7,11 @@
 # stops, and the page still shows what `save` wrote. What threw then goes on
 # to the click that ran `save`.
 #
-# The scenario walks the plain case: a save, and no beat after it. A beat after
-# the save counts in `beatsAfterSave` too, so the scenario holds however many
-# beats came before the click. An integration test in `packages/tests` mounts
-# this app with an episode logger that throws while it records `save`.
+# The scenario walks the plain case: a save, and no beat after it. It checks
+# `beatsAfterSave`, which counts only the beats once `status` is "saved", so it
+# holds whether or not autosave fired before the click. An integration test in
+# `packages/tests` mounts this app with an episode logger that throws while it
+# records `save`.
 
 slot draft          : Text = "hello"
 slot status         : Text = "editing"
