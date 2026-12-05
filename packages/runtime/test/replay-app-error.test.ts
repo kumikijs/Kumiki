@@ -24,7 +24,12 @@ afterEach(() => {
 });
 
 /** A step, or a replayed event of one, by what it is and what it names. */
-type Beat = { kind: string; name?: string; category?: string; location?: string };
+type Beat = {
+  kind: string;
+  name?: string;
+  category?: string | undefined;
+  location?: string | undefined;
+};
 
 function stepBeat(s: EpisodeStep): Beat | undefined {
   switch (s.kind) {
@@ -126,15 +131,25 @@ function shaped(shape: Shape, seen: Seen[]): ReturnType<typeof replayableApp> {
   });
 }
 
-/** Click `submit` on a live mount of `app`, and hand back the `episodes` it logs, through JSON. */
-async function recordClick(app: AppShape, episodes: number): Promise<EpisodeLogEntry[]> {
+/**
+ * Click `submit` on a live mount of `app`, wait for the `episodes` it logs, and hand back their
+ * steps as beats and the log as it reads back from a log line.
+ */
+async function recordClick(
+  app: AppShape,
+  episodes: number,
+): Promise<{ log: EpisodeLogEntry[]; beats: Beat[] }> {
   const mounted = mountLogged(app);
   try {
     mounted.dispatch("submit", {});
     await vi.waitFor(() => expect(mounted.logger.list()).toHaveLength(episodes));
     // A result still on its way would add steps to an episode after this; none of these has one.
     await new Promise((resolve) => setTimeout(resolve, 20));
-    return JSON.parse(JSON.stringify(mounted.logger.list())) as EpisodeLogEntry[];
+    const recorded = mounted.logger.list();
+    return {
+      log: JSON.parse(JSON.stringify(recorded)) as EpisodeLogEntry[],
+      beats: recorded.flatMap((ep) => ep.steps.flatMap((s) => stepBeat(s) ?? [])),
+    };
   } finally {
     mounted.dispose();
   }
@@ -277,8 +292,7 @@ describe("replay runs the app.error reducers the run ran", () => {
     },
   ])("after $failure", async (row) => {
     const liveSeen: Seen[] = [];
-    const log = await recordClick(shaped(row.shape, liveSeen), row.episodes);
-    const recorded = log.flatMap((ep) => ep.steps.flatMap((s) => stepBeat(s) ?? []));
+    const { log, beats: recorded } = await recordClick(shaped(row.shape, liveSeen), row.episodes);
     expect(recorded).toEqual(row.beats);
 
     const replaySeen: Seen[] = [];
@@ -310,8 +324,7 @@ describe("replay runs the app.error reducers the run ran", () => {
   ])("does not tell app.error about an app.error reducer that $failure", async (row) => {
     const liveSeen: Seen[] = [];
     const shape = { panics: true, catchers: row.catchers };
-    const log = await recordClick(shaped(shape, liveSeen), 1);
-    const recorded = log.flatMap((ep) => ep.steps.flatMap((s) => stepBeat(s) ?? []));
+    const { log, beats: recorded } = await recordClick(shaped(shape, liveSeen), 1);
     expect(recorded).toEqual(row.beats);
 
     const replaySeen: Seen[] = [];
@@ -327,8 +340,7 @@ describe("replay runs the app.error reducers the run ran", () => {
       panics: true,
       catchers: (seen: Seen[]) => [catcher("on-panic", seen, [{ effect: "tick", args: [] }])],
     };
-    const log = await recordClick(shaped(shape, []), 1);
-    const recorded = log.flatMap((ep) => ep.steps.flatMap((s) => stepBeat(s) ?? []));
+    const { log, beats: recorded } = await recordClick(shaped(shape, []), 1);
     expect(recorded).toEqual([
       REDUCER_PANIC("submit"),
       ran("on-panic"),
@@ -352,7 +364,9 @@ describe("replay runs the app.error reducers the run ran", () => {
       {
         id: "ep_bind",
         trigger: { kind: "ui.input", target: "Row" },
-        steps: [{ kind: "bind", slot: "rows", path: [3, "title"], value: "x", "slot-diffs": [] }],
+        steps: [
+          { kind: "bind", slot: "rows", path: [{ at: 3 }, "title"], value: "x", "slot-diffs": [] },
+        ],
         status: "completed",
       },
     ];
@@ -365,7 +379,7 @@ describe("replay runs the app.error reducers the run ran", () => {
   });
 
   it("stops at an app.error reducer's step when the observer says so", async () => {
-    const log = await recordClick(shaped({ panics: true }, []), 1);
+    const { log } = await recordClick(shaped({ panics: true }, []), 1);
     const app = shaped({ panics: true }, []);
     const seen: string[] = [];
 
