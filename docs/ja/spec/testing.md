@@ -192,6 +192,37 @@ FAIL  inc-stays-in-range (1 cases, 2ms)
 
 したがって property が成り立つのは、どの `run-reducer` のバッチもコミットされた試行の上だけである。バッチが拒否されたときに何が起きるかを表明するには reducer テストを書く。その `expect` は拒否されたバッチが残す slot を名指しする（[§8.2.3](#_8-2-3-the-batch-rule-applies-here-too)）。property を拒否から切り離すには、reducer が受け入れる入力を生成する（`n: Int where between(0, 2)`）。
 
+panic した試行と throw した試行も**失敗する**。`run-reducer` が実行する reducer が throw した場合も、空のリストに対する `xs[0]` のように invariant そのものが throw した場合も同じである。これは invariant が偽である場合と区別される。縮小は同じように失敗する試行だけを通る：panic した試行は panic する試行だけを、throw した試行は throw する試行だけを通って縮小され、どちらも invariant が偽になるだけの試行へは移らない（[§8.3.2](#_8-3-2-generators)）。反例の行の末尾には、縮小後の試行が投げたものが付く：panic なら `— panicked: <message>`、それ以外の throw なら `— threw: <message>` である。投げられた値がエラーでなければ、テキストとして書かれる。invariant が偽なら、反例の後には何も付かない。下の `inc` は `count` が 5 を超えると panic する：
+
+```kumiki snippet
+slot count : Int = 0
+reducer inc on=ui.click(IncBtn) do= if count > 5 then panic("count too big") else count := count + 1
+tile IncBtn = button(text="+1")
+
+test inc-panics =
+    property-test
+        for-all   = {n: Int where between(6, 50)}
+        given     = {slots: {count: n}, event: {type: ui.click, target: IncBtn}}
+        invariant = run-reducer(inc).slots.count == n + 1
+
+test invariant-false =
+    property-test
+        for-all   = {n: Int where between(0, 5)}
+        given     = {slots: {count: n}, event: {type: ui.click, target: IncBtn}}
+        invariant = run-reducer(inc).slots.count == n + 2
+```
+
+```
+FAIL  inc-panics (1 cases, 2ms)
+  expected: invariant holds for all generated inputs
+  actual:   counterexample (case 1/100): {"n":6} — panicked: count too big
+  diff at:  (property)
+FAIL  invariant-false (1 cases, 1ms)
+  expected: invariant holds for all generated inputs
+  actual:   counterexample (case 1/100): {"n":0}
+  diff at:  (property)
+```
+
 ### 8.3.2 ジェネレータ {#_8-3-2-generators}
 
 各型は自動生成器を持つ：
