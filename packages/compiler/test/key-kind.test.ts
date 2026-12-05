@@ -100,27 +100,40 @@ describe("a reader of a structured key records value", () => {
   });
 });
 
-describe("a Text key records nothing", () => {
-  it("Map(Text, Int) / m.keys", () => {
-    expect(kindOf(`slot m : Map(Text, Int) = {}`, "List(Text)", "m.keys")).toBeUndefined();
-  });
-
-  it("Set(Text) / st.to-list", () => {
-    expect(kindOf(`slot st : Set(Text) = {}`, "List(Text)", "st.to-list")).toBeUndefined();
-  });
-
-  it("Set(Text) / st.filter", () => {
-    expect(kindOf(`slot st : Set(Text) = {}`, "Set(Text)", 'st.filter($1 != "")')).toBeUndefined();
+// A Map's or Set's receiver always carries a kind, so a member it shares with an Option or a List
+// knows it is keyed, whatever keys the value holds.
+describe("a reader of a Text key records text", () => {
+  it.each([
+    ["Map(Text, Int)", "m.keys", "List(Text)"],
+    ["Map(Text, Int)", "m.entries", "List(Tuple(Text, Int))"],
+    ["Map(Text, Text)", 'm.filter($2 == "a")', "Map(Text, Text)"],
+    ["Map(Text, Text)", 'm.map($2 + "!")', "Map(Text, Text)"],
+    ["Set(Text)", "m.to-list", "List(Text)"],
+    ["Set(Text)", "m.to-list()", "List(Text)"],
+    ["Set(Text)", 'm.filter($1 != "")', "Set(Text)"],
+  ])("%s / %s", (containerType, rhs, resType) => {
+    expect(kindOf(`slot m : ${containerType} = {}`, resType, rhs)).toBe("text");
   });
 
   it("Set(TodoId) with TodoId = nominal Text", () => {
     const decls = `type TodoId = nominal Text\nslot st : Set(TodoId) = {}`;
-    expect(kindOf(decls, "List(TodoId)", "st.to-list")).toBeUndefined();
+    expect(kindOf(decls, "List(TodoId)", "st.to-list")).toBe("text");
   });
 
-  // An Option's `to-list` shares the name and the helper, and has no key.
-  it("Option(Int) / o.to-list", () => {
-    expect(kindOf(`slot o : Option(Int) = None`, "List(Int)", "o.to-list")).toBeUndefined();
+  // Read back as the string it is stored under, as a Text key is.
+  it("Set(Bytes) / st.to-list", () => {
+    expect(kindOf(`slot st : Set(Bytes) = {}`, "List(Bytes)", "st.to-list")).toBe("text");
+  });
+});
+
+// An Option's `filter`, `map` and `to-list` share their names and helpers, and it has no key.
+describe("an Option records nothing", () => {
+  it.each([
+    ["o.to-list", "List(Int)"],
+    ["o.filter($1 > 1)", "Option(Int)"],
+    ["o.map($1 + 1)", "Option(Int)"],
+  ])("Option(Int) / %s", (rhs, resType) => {
+    expect(kindOf(`slot o : Option(Int) = None`, resType, rhs)).toBeUndefined();
   });
 });
 
@@ -233,13 +246,17 @@ reducer act on=ui.click(B)
   }
 
   it.each([
-    ["toList", "slot st : Set(Int) = {}", "List(Int)", "st.to-list"],
-    ["mapKeys", "slot m : Map(Int, Text) = {}", "List(Int)", "m.keys"],
-    ["mapEntries", "slot m : Map(Int, Text) = {}", "List(Tuple(Int, Text))", "m.entries"],
-    ["filter", "slot m : Map(Int, Text) = {}", "Map(Int, Text)", "m.filter($1 == 3)"],
-    ["mapOver", "slot m : Map(Int, Int) = {}", "Map(Int, Int)", "m.map($1 * 10)"],
-  ])("_s.%s", (helper, decls, resType, rhs) => {
+    ["toList", "slot st : Set(Int) = {}", "List(Int)", "st.to-list", "number"],
+    ["mapKeys", "slot m : Map(Int, Text) = {}", "List(Int)", "m.keys", "number"],
+    ["mapEntries", "slot m : Map(Int, Text) = {}", "List(Tuple(Int, Text))", "m.entries", "number"],
+    ["filter", "slot m : Map(Int, Text) = {}", "Map(Int, Text)", "m.filter($1 == 3)", "number"],
+    ["mapOver", "slot m : Map(Int, Int) = {}", "Map(Int, Int)", "m.map($1 * 10)", "number"],
+    ["toList", "slot st : Set(Text) = {}", "List(Text)", "st.to-list", "text"],
+    ["filter", "slot st : Set(Text) = {}", "Set(Text)", 'st.filter($1 != "")', "text"],
+    ["filter", "slot m : Map(Text, Text) = {}", "Map(Text, Text)", 'm.filter($2 == "a")', "text"],
+    ["mapOver", "slot m : Map(Text, Text) = {}", "Map(Text, Text)", 'm.map($2 + "!")', "text"],
+  ])("_s.%s / %s", (helper, decls, resType, rhs, kind) => {
     // The helper's last argument, however the receiver and the fragment lower.
-    expect(jsFor(decls, resType, rhs)).toMatch(new RegExp(`_s\\.${helper}\\(.*, "number"\\)`));
+    expect(jsFor(decls, resType, rhs)).toMatch(new RegExp(`_s\\.${helper}\\(.*, "${kind}"\\)`));
   });
 });

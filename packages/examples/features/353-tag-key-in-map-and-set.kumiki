@@ -1,0 +1,45 @@
+# Feature (stdlib.md): a Map or Set whose keys include "_tag" is still a Map or Set.
+#
+#   Set(Text).to-list / filter, Map(Text, V).filter / map / show
+#
+# A variant is held with a `_tag` field, and a Map or Set with a field per key,
+# so a Map with the key "_tag" holds what a variant holds. Its type says which
+# it is: `to-list`, `filter` and `map`, which an Option has as well, read the
+# Set and the Maps here by their entries, whatever text their "_tag" entry
+# holds. `to-list` lists the member "_tag", `filter` keeps the entries its
+# predicate keeps, and `map` maps every entry.
+
+slot tags   : Set(Text)       = ["_tag", "a"]
+slot some   : Map(Text, Text) = {"_tag": "Some", "_0": "x"}
+slot none   : Map(Text, Text) = {"_tag": "None", "a": "b"}
+slot listed : List(Text)      = []
+slot picked : Set(Text)       = {}
+slot kept   : Map(Text, Text) = {"z": "z"}
+slot keptN  : Map(Text, Text) = {"z": "z"}
+slot moved  : Map(Text, Text) = {}
+slot movedN : Map(Text, Text) = {}
+
+reducer go on=ui.click(Go) do=
+    listed := tags.to-list
+    picked := tags.filter($1 == "_tag")
+    kept := some.filter($2 == "zzz")
+    keptN := none.filter($1 == "a")
+    moved := some.map($2 + "!")
+    movedN := none.map($1 + "=" + $2)
+
+tile Go = button(text="go") {id: "go"}
+
+tile App = column(
+    Go,
+    text("tags: " + tags.show + ", to-list " + tags.to-list.length.show),
+    text("some: " + some.show),
+    text("listed: " + listed.show),
+    text("picked: " + picked.show),
+    text("kept: " + kept.show + ", keptN: " + keptN.show),
+    text("moved: " + moved.show),
+    text("movedN: " + movedN.show))
+
+app TagKeyInMapAndSet
+  caps   = []
+  routes = {"/" -> App, "/404" -> App}
+  init   = []

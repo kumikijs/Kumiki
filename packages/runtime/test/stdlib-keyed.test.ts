@@ -314,3 +314,52 @@ describe("filter on an Option", () => {
     expect(_stdlibCore.filter({ a: 1, b: 2 }, pred)).toEqual({ b: 2 });
   });
 });
+
+// A Map and a Set are objects keyed by their entries, and a variant an object with a `_tag`
+// field, so a Map holding the key "_tag" has the shape of a variant.
+describe('a Text-keyed Map or Set holding the key "_tag"', () => {
+  const s = _stdlibCore;
+  const key = (pair: unknown) => (pair as [unknown, unknown])[0];
+
+  it("Set.to-list answers every member", () => {
+    expect(s.toList(s.setOf(["_tag"]), "text")).toEqual(["_tag"]);
+    expect(s.toList(s.setOf(["_tag", "_0"]), "text")).toEqual(["_tag", "_0"]);
+  });
+
+  it("Set.filter keeps the members its predicate keeps", () => {
+    expect(s.filter(s.setOf(["_tag", "a"]), (pair) => key(pair) === "_tag", "text")).toEqual({
+      _tag: true,
+    });
+  });
+
+  describe.each(["Some", "None", "Ok", "Err"])('whose "_tag" entry holds %j', (tag) => {
+    const m = { _tag: tag, _0: "x", a: "b" };
+
+    it("Map.filter keeps the entries its predicate keeps", () => {
+      expect(s.filter(m, () => false, "text")).toEqual({});
+      expect(s.filter(m, (pair) => key(pair) !== "a", "text")).toEqual({ _tag: tag, _0: "x" });
+    });
+
+    it("Map.map maps every entry, handed as its [key, value] pair", () => {
+      const out = s.mapOver(m, (pair) => (pair as [string, string]).join("="), "text");
+      expect(out).toEqual({ _tag: `_tag=${tag}`, _0: "_0=x", a: "a=b" });
+    });
+  });
+});
+
+// Codegen hands a key kind for every Map or Set receiver, and none where the checker could not
+// decide the receiver's type: there the value's shape is all there is to go on.
+describe("a receiver handed no key kind", () => {
+  const s = _stdlibCore;
+
+  it("reads an object with a variant's tag as that variant", () => {
+    expect(s.toList({ _tag: "Some", _0: "x" })).toEqual(["x"]);
+    expect(s.filter({ _tag: "Some", _0: 1 }, () => false)).toEqual(s.None);
+    expect(s.mapOver({ _tag: "Ok", _0: 1 }, (x) => (x as number) + 1)).toEqual(s.Ok(2));
+  });
+
+  it("reads any other object as a Map", () => {
+    expect(s.toList({ a: true })).toEqual(["a"]);
+    expect(s.filter({ a: 1, b: 2 }, (pair) => (pair as [string, number])[1] > 1)).toEqual({ b: 2 });
+  });
+});
