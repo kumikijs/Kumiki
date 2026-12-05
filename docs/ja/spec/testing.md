@@ -347,6 +347,17 @@ test loadUser-success =
 
 mock のある effect が emit されると、その結果がその effect の `.ok` / `.err` reducer に届く。mock の `value` は reducer の 1 番目の bind に、その結果が答える emit の入力は 2 番目の bind に入る。マウントでも同じである。
 
+この連鎖は、テスト対象の reducer を含めて最大 10000 個の reducer を走らせる。そこでまだ走らせるものがある連鎖 — 毎回答える mock のもとで自身の effect を再び emit する `.ok` reducer — は静止することがないので、そこで止められ、`expect` が何を挙げていてもテストを**失敗**させる。止まった時点の slot を、連鎖が終わったかのように判定することはしない。`actual` は次に走るはずだった reducer を名指す：
+
+```
+FAIL  save-loop (Nms)
+  expected: the effect chain ended
+  actual:   effect chain still running after 10000 reducers — stopped, "saved" not run
+  diff at:  (effect chain cut)
+```
+
+`kumiki replay` と `episode-test` も、replay する連鎖を同じ数で止める（[§8.6](#_8-6-episode-replay)）。
+
 mock は effect の結果の代わりに置かれるので、その結果と同じように読まれる。`.kumiki` のテストでは checker が先に payload を見て、effect の `out=` の片側に照らす（[§8.1.1](#_8-1-1-the-names-a-test-body-writes)）。`storage.*` / `session.*` / `indexed.*` の effect は `Text` で失敗するので、そこへの `err({message: "blocked"})` は **E0201** であり、テストは `err("blocked")` と書く。checker が見ない値 — [`kumiki replay --mock`](./runtime.md#_10-5-3-replay) の JSON payload や、`from-log` で replay される記録済みの `effect-end`（[§8.6](#_8-6-episode-replay)） — は、そうした effect では、その effect が provider の err 値を読むのと同じ読み方で読まれる（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）。scenario の effect スクリプトと同じである（[§8.10](#_8-10-the-three-layers-of-tooling-verification)）：`Text` は書いたとおり、`Text` の `message` を持つレコードはそのフィールド（`{"message": "blocked"}` は `"blocked"`）、それ以外はその JSON テキスト。したがって mock の下でも、アプリには決して入れられない値を `Text` の slot が持つことはない。それ以外の capability への `err`（`HttpError` や、カスタム capability 自身の `E`）は、書いたとおり `.err` に届く。
 
 ## 8.6 Episode replay
@@ -395,6 +406,15 @@ FAIL  bug-2026-05-21
 ```
 
 どちらも失敗しなければ、食い違った slot がその slot で、期待値と実際値とともに報告される（[出力](#_8-7-1-output)）。
+
+replay が 10000 個の reducer の後で effect の連鎖を止めた episode（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）は、`expect` が何を挙げていても `episode-test` を**失敗**させる。すべての episode が replay されたことを確かめた後、どの `expect` よりも先に判定する：その slot は連鎖が終わるはずだった値ではなく止まった時点の値なので、slot の差分は症状を報告してしまう。報告は `kumiki replay` と同じくそのような episode をそれぞれ挙げる：
+
+```
+FAIL  replay-save-loop (Nms)
+  expected: every effect chain ended
+  actual:   ep_0001: effect chain still running after 10000 reducers — stopped, "saved" not run
+  diff at:  episodes
+```
 
 ### 8.6.1 episode log の形式
 

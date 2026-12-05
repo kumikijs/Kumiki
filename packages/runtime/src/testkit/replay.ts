@@ -48,6 +48,21 @@ type MissingEntryReducer = {
   message: string;
 };
 
+/**
+ * The most reducers one effect chain runs in a replayed episode or a mocked reducer-test, the one
+ * that starts it included. Each mocked result is delivered at once, so a chain whose reducers keep
+ * emitting would otherwise never return.
+ */
+export const CHAIN_LIMIT = 10000;
+
+/** A chain stopped at {@link CHAIN_LIMIT} with `reducer` still to run, and how that reads. */
+export type ChainCut = { reducer: string; message: string };
+
+export function chainCut(reducer: string): ChainCut {
+  const message = `effect chain still running after ${CHAIN_LIMIT} reducers — stopped, "${reducer}" not run`;
+  return { reducer, message };
+}
+
 export type ReplayEvent =
   | {
       kind: "episode-start";
@@ -115,7 +130,12 @@ export type ReplayEvent =
       cause?: PanicCauseLink[];
       category?: PanicCategory;
     }
-  | { kind: "episode-end"; episodeId: string };
+  | {
+      kind: "episode-end";
+      episodeId: string;
+      /** The episode's effect chain was still running at {@link CHAIN_LIMIT}, and was stopped there. */
+      chainCut?: ChainCut;
+    };
 
 export type ReplayObserver = (event: ReplayEvent) => "continue" | "stop";
 
@@ -153,6 +173,8 @@ export type ReplayReport = {
    * Episodes not replayed, for the reasons `episode-start`'s `entryReducerMissing` gives.
    */
   entryReducersMissing: ({ episodeId: string } & MissingEntryReducer)[];
+  /** Episodes whose effect chain was stopped, as `episode-end`'s `chainCut` gives them. */
+  chainsCut: ({ episodeId: string } & ChainCut)[];
   /**
    * Episodes replay ran: every one it reached, up to and including the one `untilStep` stopped in, but those in `entryReducersMissing`.
    */
@@ -359,7 +381,7 @@ export function executeEpisode(
   let guard = 0;
   const dirtyForEpisode = new Set<string>();
 
-  while (queue.length > 0 && guard++ < 10000) {
+  while (queue.length > 0 && guard++ < CHAIN_LIMIT) {
     const job = queue.shift();
     if (!job) break;
     const outcome = withEnvReplay(takeEnvReads(job.reducer.name), () =>
@@ -512,6 +534,9 @@ export function executeEpisode(
       if (outcome === "err" && matched === 0) unhandledErrors.push({ effect: eEmit.effect });
     }
   }
+  // Reported, not passed over: what the chain left queued never ran, so the slots it ends on are
+  // not where the chain would have ended.
+  const cut = queue[0] && chainCut(queue[0].reducer.name);
 
   if (dirtyForEpisode.size > 0) {
     if (
@@ -525,7 +550,7 @@ export function executeEpisode(
       return { panics, unhandledErrors, stopped: true };
     }
   }
-  emit({ kind: "episode-end", episodeId: ep.id });
+  emit({ kind: "episode-end", episodeId: ep.id, ...(cut ? { chainCut: cut } : {}) });
   return { panics, unhandledErrors, stopped: false };
 }
 
@@ -624,12 +649,16 @@ export function replayEpisodes(input: {
   const envDrift: EnvDrift = { live: 0, unused: 0, malformed: 0 };
   const entryResultsMissing: ReplayReport["entryResultsMissing"] = [];
   const entryReducersMissing: ReplayReport["entryReducersMissing"] = [];
+  const chainsCut: ReplayReport["chainsCut"] = [];
   const noting: ReplayObserver = (ev) => {
     if (ev.kind === "episode-start" && ev.entryResultMissing !== undefined) {
       entryResultsMissing.push({ episodeId: ev.episodeId, reducer: ev.entryResultMissing });
     }
     if (ev.kind === "episode-start" && ev.entryReducerMissing !== undefined) {
       entryReducersMissing.push({ episodeId: ev.episodeId, ...ev.entryReducerMissing });
+    }
+    if (ev.kind === "episode-end" && ev.chainCut !== undefined) {
+      chainsCut.push({ episodeId: ev.episodeId, ...ev.chainCut });
     }
     return observer(ev);
   };
@@ -656,6 +685,7 @@ export function replayEpisodes(input: {
     envDrift,
     entryResultsMissing,
     entryReducersMissing,
+    chainsCut,
     replayed,
   };
 }

@@ -56,6 +56,22 @@ describe("formatEvent panic", () => {
   });
 });
 
+describe("formatEvent episode-end", () => {
+  it("says where replay stopped an effect chain that was still running", () => {
+    const message = 'effect chain still running after 10000 reducers — stopped, "saved" not run';
+    const ev: ReplayEvent = {
+      kind: "episode-end",
+      episodeId: "ep_0001",
+      chainCut: { reducer: "saved", message },
+    };
+    expect(formatEvent(ev)).toBe(`  (${message})`);
+  });
+
+  it("prints nothing for an episode that ended", () => {
+    expect(formatEvent({ kind: "episode-end", episodeId: "ep_0001" })).toBeNull();
+  });
+});
+
 describe("formatEvent episode-start", () => {
   it("names the entry reducer whose recorded result is missing", () => {
     const ev: ReplayEvent = {
@@ -281,4 +297,37 @@ tile Card = box(heading("Count"))
       expect(stderr.slice(0, warning.length + says.length)).toBe(warning + says);
     },
   );
+});
+
+describe("kumiki replay of an effect chain that does not end", () => {
+  // Every `e.ok` emits `e` again, so under `ok(1)` the chain never ends. The names are short to
+  // keep its trace of 30000 lines inside what `runCli` reads of a child's output.
+  const ENDLESS = `slot n : Int = 0
+effect e cap=storage.write in=Int out=Result(Int, Text)
+reducer go on=ui.click(Btn) do= emit e(0)
+reducer again on=e.ok(_, _) do=
+    n := n + 1
+    emit e(0)
+tile Btn = button(text="go", onClick=go)
+tile App = column(heading("n = " + n.show), Btn)
+app EndlessChain caps=[storage.write] routes={"/" -> App, "/404" -> App} init=[]
+`;
+  const click = (id: string) =>
+    JSON.stringify({
+      id,
+      trigger: { kind: "ui.click", target: "Btn", payload: {} },
+      steps: [{ kind: "reducer", name: "go", "slot-diffs": [], emits: [] }],
+      status: "completed",
+    });
+
+  it("stops it after 10000 reducers, says so after the whole trace, and exits 1", SPAWN, () => {
+    const log = seedLines([click("ep_0001")], "endless.log.jsonl");
+    const args = ["replay", seed(ENDLESS), "--from-log", log, "--mock", "e: ok(1)"];
+    const { stdout, stderr, code } = runCli(args);
+    const cut = 'effect chain still running after 10000 reducers — stopped, "again" not run';
+    expect(stdout).toContain(`  [signal-update] dirty=[n]\n  (${cut})\nfinal slots: {"n":9999}`);
+    expect(stdout).toContain("1 episode(s) replayed");
+    expect(stderr).toBe(`chains cut: ep_0001: ${cut}\n`);
+    expect(code).toBe(1);
+  });
 });
