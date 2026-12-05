@@ -1,0 +1,50 @@
+# Feature: `policy=once` discards an emit exactly when its input is `==` to
+# one already seen (spec/runtime.md).
+#
+# `sendPair` emits `record` twice in one body, with the same record written
+# with its fields in another order. `sendEdges` emits `mark` with an
+# `Infinity` and then a `-Infinity`. `recorded` and `marked` count the results
+# each effect's requests reach, `.ok` or `.err`.
+#
+# `==` compares a record's fields regardless of the order they were written in,
+# so the second `record` is the first one's input and is discarded: one
+# request. `Infinity` is not `==` to `-Infinity`, so both `mark`s launch: two
+# requests. An input's JSON text would get both wrong: it keeps the order the
+# fields were written in, and writes both infinities as `null`.
+
+slot recorded : Int = 0
+slot marked   : Int = 0
+
+effect record cap=log.write
+              in={a: Int, b: Int}
+              out=Unit
+              policy=once
+
+effect mark cap=log.write
+            in={k: Float}
+            out=Unit
+            policy=once
+
+reducer sendPair  on=ui.click(Pair)  do= emit record({a: 1, b: 2})
+                                         emit record({b: 2, a: 1})
+reducer sendEdges on=ui.click(Edges) do= emit mark({k: 1.0 / 0.0})
+                                         emit mark({k: 0.0 - 1.0 / 0.0})
+reducer recordOk  on=record.ok(_, _)  do= recorded := recorded + 1
+reducer recordErr on=record.err(_, _) do= recorded := recorded + 1
+reducer markOk    on=mark.ok(_, _)    do= marked := marked + 1
+reducer markErr   on=mark.err(_, _)   do= marked := marked + 1
+
+tile Pair  = button(text="Send a record twice", onClick=sendPair) {id: "pair"}
+tile Edges = button(text="Send both infinities", onClick=sendEdges) {id: "edges"}
+
+tile App = column(
+    Pair,
+    Edges,
+    text("record requests=" + recorded.show) {id: "recorded"},
+    text("mark requests=" + marked.show) {id: "marked"}
+) {pad: "lg", gap: "md"}
+
+app OnceComparesInputsByValue
+    caps   = [log.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
