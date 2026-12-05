@@ -425,6 +425,27 @@ describe("a latest-per-key key of a type not keyed by its value is E0233", () =>
       HOLDS_FLOAT,
     ],
     ["a variant of a recursive generic union", "", "Cons($1.lat, Nil)", "L(Float)", HOLDS_FLOAT],
+    [
+      "a variant whose payload's type is an alias",
+      "type FL = L(Float)\nfn fl(s: Spot) -> FL = Cons(s.lat, Nil)",
+      "Cons(1, fl($1))",
+      "L(Float)",
+      HOLDS_FLOAT,
+    ],
+    [
+      "a variant whose open payload comes before the one deciding it",
+      "type Two(A) = Two(A, A) | Zero",
+      "Two(Nil, Cons($1.lat, Nil))",
+      "Two(L(Float))",
+      HOLDS_FLOAT,
+    ],
+    [
+      "a variant whose deciding payload comes before the open one",
+      "type Two(A) = Two(A, A) | Zero",
+      "Two(Cons($1.lat, Nil), Nil)",
+      "Two(L(Float))",
+      HOLDS_FLOAT,
+    ],
     ["a Float's abs", "", "$1.lat.abs", "Float", FLOAT],
     ["a Float's neg", "", "$1.lat.neg", "Float", FLOAT],
     ["a Float's max", "", "$1.lat.max(0.0)", "Float", FLOAT],
@@ -467,6 +488,11 @@ ${keyTypeApp("Text", "pick($1)")}`;
       "a tag two unions declare",
       "type Mark = Hit(Float) | Miss\ntype Shot = Hit(Float) | Wide",
       "Hit($1.lat)",
+    ],
+    [
+      "a tag a standard-library union declares too",
+      "type Num = NumberV(Float) | NoNum",
+      "NumberV($1.lat)",
     ],
   ])("leaves a key of an undecided type alone: %s", (_what, defs, key) => {
     expect(codesOf(`${defs}\n${keyTypeApp("Spot", key)}`)).toEqual([]);

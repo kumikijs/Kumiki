@@ -474,7 +474,7 @@ builtin tile の名前も候補に含まれない。tile は関数ではなく�
 
 ### E0241 `tuple-as-type`
 
-`Decoder.Json(T)` の引数が、要素がすべて型であるタプルになっている（`Decoder.Json((Note, Int))` など。要素にそうしたタプルを含んでもよい）。`T` は型であり（[E0117](#e0117-undef-type)）、タプル型は `Tuple(T1, ..., Tn)` と書く（[言語 §1.3.2](./language.md#_1-3-2-ビルトイン汎化型)）：`(a, b)` はタプルの*値*の書き方であり、そう綴る宣言された型はない（`slot p : (Int, Text)` は `(` での parse エラーになる）。そのため引数は型を名指さず、decoder は要素が示すことを何も検査しないことになる。
+`Decoder.Json(T)` の引数が、要素がすべて型であるタプルになっている（`Decoder.Json((Note, Int))` など。要素にそうしたタプルを含んでもよい）。`T` は型であり（[E0117](#e0117-undef-type)）、タプル型は `Tuple(T1, ..., Tn)` と書く（[言語 §1.3.2](./language.md#_1-3-2-ビルトイン汎化型)）：`(a, b)` はタプルの*値*の書き方であり、そう綴る宣言された型はない（`slot p : (Int, Text)` は `(` での parse エラーになる）。そのため引数は型を名指さず、decoder は要素が示すことを何も検査しないことになる。
 
 > ``The tuple `(<type>, <type>)` is a value, and Decoder.Json decodes by a type: write the tuple type as `Tuple(<type>, <type>)` ``
 
@@ -1278,7 +1278,7 @@ dispatcher は各リクエストをその key で実行し、同じ key で別�
 
 `Set` の key はその `==` であり、その `==` 自体が Set の作られ方に依存する（[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）。したがって Set の key はプログラムが頼れない規則でリクエストを中断するので、これも報告する。`Decoder` も同じである：`==` を持たず、その key は `Decoder.Json(T)` であるチェックを何も保たない。
 
-メッセージは、key の型がそのいずれかであれば `it is`、エイリアス・ジェネリクス・`nominal` を通して、レコードのフィールド・バリアントのペイロード・コンテナの要素・`Map` の値にそのいずれかを持つ場合は `it holds` と言う：`$1` で key にした `type Spot = {lat: Float, lng: Float}` は報告され、`List(Set(Text))` も、`type Box(A) = {v: A}` に対する `Box(Box(Float))` も報告される。`Map` 自身の key も同じ書き方で格納されるので、2 つの Map の `==` はその key と一致し、`Map(Float, Text)` は報告しない。key はほかの式と同じく型付けされるので、`type Pt = Pt(Float) | Origin` のもとでの `Pt($1.lat)` は Float を持つ `Pt`、`$1.lat.abs` は Float であり、どちらも報告される（[Language §1.3.1](./language.md#_1-3-1-構文)、[Stdlib §2.2.7](./stdlib.md#_2-2-7-int-float)）。型を検査器が決められない key——結果型を持たない `pow`、2 つのユニオンが宣言するタグのバリアント——は報告せず、`Int` も報告しない。ただし `Int` も有限でない数（`n % 0`、あふれた `pow`、有限でない Float の `.round`）を持つことがあり、そのときは Float と同じく key になる。
+メッセージは、key の型がそのいずれかであれば `it is`、エイリアス・ジェネリクス・`nominal` を通して、レコードのフィールド・バリアントのペイロード・コンテナの要素・`Map` の値にそのいずれかを持つ場合は `it holds` と言う：`$1` で key にした `type Spot = {lat: Float, lng: Float}` は報告され、`List(Set(Text))` も、`type Box(A) = {v: A}` に対する `Box(Box(Float))` も報告される。`Map` 自身の key も同じ書き方で格納されるので、2 つの Map の `==` はその key と一致し、`Map(Float, Text)` は報告しない。key はほかの式と同じく型付けされるので、`type Pt = Pt(Float) | Origin` のもとでの `Pt($1.lat)` は Float を持つ `Pt`、`$1.lat.abs` は Float であり、どちらも報告される（[言語 §1.3.1](./language.md#_1-3-1-構文)、[標準ライブラリ §2.2.7](./stdlib.md#_2-2-7-int-float)）。型を検査器が決められない key——結果型を持たない `pow`、2 つ以上のユニオンが宣言するタグのバリアント——は報告せず、`Int` も報告しない。ただし `Int` も有限でない数（`n % 0`、あふれた `pow`、有限でない Float の `.round`）を持つことがあり、そのときは Float と同じく key になる。
 
 **修正**：別の型の値を key にする — リクエストを識別する入力のフィールド（`latest-per-key($1.id)`）、Float の `.show`、File の `{name: $1.name, size: $1.size}`、あるいはそのようなフィールドのレコード（`latest-per-key({user: $1.user, page: $1.page})`）。
 

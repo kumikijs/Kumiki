@@ -4,20 +4,26 @@
 # written in a tile declares no type, so its key type is what the checker
 # decides of its keys, and `.keys` reads each key back as a value of that type:
 # `{n.abs: "three"}.keys` is `[3]` and `{(Small): "s"}.keys` is `[Small]` (the
-# parentheses make `Small` a key rather than a record field's name). A key whose
-# type the checker could not decide would read back as the string the Map
-# stores it under, `["3"]`.
+# parentheses make `Small` a key rather than a record field's name). A variant
+# with a payload reads back as itself too, and so does one of a generic union,
+# whose parameter the payload decides: `.show` writes a variant as its tag, so
+# `{Large(2): "l"}.keys` shows `[Large]` and `{Tag(1.5): "t"}.keys` `[Tag]`. A
+# key whose type the checker could not decide would read back as the string the
+# Map stores it under, `["3"]`.
 #
 # The same types decide a `latest-per-key` key, so a key that is a `Float`'s
 # `abs`, or a variant of a union that holds a `Float`, is E0233 at the key.
 
 type Size = Small | Large(Int)
+type Tagged(A) = Tag(A) | Untagged
 
 slot n : Int = -3
 
 tile App = column(
   text("by abs: " + {n.abs: "three"}.keys.show) {id: "number-keys"},
-  text("by size: " + {(Small): "s"}.keys.show) {id: "variant-keys"}
+  text("by size: " + {(Small): "s"}.keys.show) {id: "variant-keys"},
+  text("by payload: " + {Large(2): "l"}.keys.show) {id: "payload-keys"},
+  text("by generic: " + {Tag(1.5): "t"}.keys.show) {id: "generic-keys"}
 )
 
 app OwnTagAndAbsTypes

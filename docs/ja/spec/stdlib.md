@@ -283,7 +283,7 @@ sqrt, log, exp, pow(n)                        ; log は自然対数
 show, to-float (Int), to-int (Float, 切り捨て)
 ```
 
-`floor` / `ceil` / `round` は受け手が何であれ `Int` に**型付けされる**。`round` の中間値は上（+∞ 方向）へ丸める——`(-2.5).round` は `-2` である。`sqrt` / `log` / `exp` は `Float` に型付けされる。`abs` と `neg` は受け手の型を持つ。`min`・`max`・`clamp` は渡された数のいずれかを答えるので、受け手か引数のどれかが `Float` なら `Float`、すべてが `Int` なら `Int` である：`Int` の `n` について、`n.max(1)` は `Int`、`n.max(0.5)` は `Float` である。受け手が `Int` で、型を検査器が決められない引数があるとき、答えは型を持たない。`pow` には結果型がない：`2.pow(3)` は `Int` だが `2.pow(-1)` は `0.5` であり、受け手が結果を決めるわけでもない。したがって `pow` の式は代入先に対して検査されない。
+`floor` / `ceil` / `round` は受け手が何であれ `Int` に**型付けされる**。`round` の中間値は上（+∞ 方向）へ丸める——`(-2.5).round` は `-2` である。`sqrt` / `log` / `exp` は `Float` に型付けされる。`abs` と `neg` は単項 `-` と同じく受け手の型を持つので、`nominal` はその名前を保つ：`type Cents = nominal Int` のもとで `c.neg` は `Cents` である。`where` を持つ受け手は、その素の `Int` か `Float` を答える。`neg` は `positive` を、`abs` は `negative` を破るからである。`min`・`max`・`clamp` は渡された数のいずれかを答えるので、受け手か引数のどれかが `Float` なら `Float`、すべてが `Int` なら `Int` である：`Int` の `n` について、`n.max(1)` は `Int`、`n.max(0.5)` は `Float` である。受け手が `Int` で、どの引数も `Float` でなく、型を検査器が決められない引数があるとき、答えは型を持たない：`n.max(n.pow(2))` は型を持たず、`n.clamp(0.5, n.pow(2))` は `Float` である。`pow` には結果型がない：`2.pow(3)` は `Int` だが `2.pow(-1)` は `0.5` であり、受け手が結果を決めるわけでもない。したがって `pow` の式は代入先に対して検査されない。
 
 Kumiki の算術はこれで全部である。`math` 名前空間は存在しない：修飾子は大文字始まりの名前なので、`math.abs(x)` は `math` という名前への参照になり [E0103](./errors.md#e0103-undef-ref-undef-slot) を報告する。
 
