@@ -308,9 +308,9 @@ export type BuiltinInstaller = (app: AppShape, nav: NavContext) => void;
 
 /**
  * A `confirm` modal hands over how to close it unanswered and gets back how to
- * settle by its answer the move it holds. One that opens while the leave guards
- * of a move run holds that move, whichever reducer emitted it, until a navigation
- * replaces the move; one that opens at any other time gets nothing, so its answer
+ * settle by its answer the move it holds. One whose `confirm` a leave guard of a
+ * move emitted holds that move until a navigation replaces it; any other gets
+ * nothing, even one another reducer opens while the guards run, so its answer
  * settles no move.
  */
 export type HoldLeave = (close: () => void) => ((outcome: "yes" | "no") => void) | undefined;

@@ -5,6 +5,7 @@ import type {
   MountedApp,
   ParsedRoute,
   ReducerSpec,
+  TileNode,
 } from "../src/core.ts";
 import {
   layoutPatchers,
@@ -560,58 +561,152 @@ describe("route.leave guard — a confirm that opens no dialog", () => {
       handle.dispose();
     }
   });
+});
 
-  it.each([
-    { reply: "yes", path: "/", visits: 1, stays: 0 },
-    { reply: "no", path: "/edit", visits: 0, stays: 1 },
-  ] as const)("is held by a dialog an app.error reducer opens as the confirm is reported, and $reply settles it", async ({
-    reply,
-    path,
-    visits,
-    stays,
-  }) => {
-    captureConsole("error");
-    const app = leaveGuardApp() as Hooked;
-    app.reducers.push({
-      name: "askOnError",
-      event: { kind: "lifecycle", name: "app.error" },
+describe("route.leave guard — a dialog another reducer opens while the guards run", () => {
+  const mountAtEdit = { router: "memory", initialPath: "/edit" } as const;
+  const other = "Something else to answer?";
+
+  /** A reducer on `event` that asks a question of its own, answered by the guard's reducers. */
+  function asking(name: string, event: string): ReducerSpec {
+    return {
+      name,
+      event: { kind: "lifecycle", name: event },
       apply: (slots) => ({
         slots,
         emits: [
-          {
-            effect: "confirm",
-            args: [
-              { title: "Something failed, continue?", onYes: "continueLeave", onNo: "stayHere" },
-            ],
-          },
+          { effect: "confirm", args: [{ title: other, onYes: "continueLeave", onNo: "stayHere" }] },
         ],
       }),
-    });
-    let confirms = 0;
-    const handle = mount(app, target, {
-      ...mountAtEdit,
-      // Only the guard's `confirm` fails to start; the one the report's reducer emits opens.
-      episodeLogger: throwingLogger(
-        "recordEffectStart",
-        (name) => name === "confirm" && ++confirms === 1,
-      ),
-    });
+    };
+  }
+
+  const sources = [
+    {
+      who: "app.error on the guard's failed confirm",
+      dirty: true,
+      reported: [expect.stringContaining(SINK_DOWN)],
+      arm: (app: Hooked) => {
+        app.reducers.push(asking("askOnError", "app.error"));
+        let confirms = 0;
+        // Only the guard's `confirm` fails to start; the one the report's reducer emits opens.
+        return {
+          episodeLogger: throwingLogger(
+            "recordEffectStart",
+            (name) => name === "confirm" && ++confirms === 1,
+          ),
+        };
+      },
+    },
+    {
+      who: "app.error on a leave reducer's throw",
+      dirty: false,
+      reported: [expect.stringContaining('error in reducer "noteLeave": note failed')],
+      arm: (app: Hooked) => {
+        app.reducers.push(asking("askOnError", "app.error"), {
+          name: "noteLeave",
+          event: { kind: "lifecycle", name: 'route.leave("/edit")' },
+          apply: () => {
+            throw new Error("note failed");
+          },
+        });
+        return {};
+      },
+    },
+    {
+      who: "tile.mount in a leave reducer's render",
+      dirty: false,
+      reported: [],
+      arm: (app: Hooked) => {
+        app.slots.noting = { value: false };
+        app.reducers.push(asking("askOnMount", 'tile.mount("LeaveNote")'), {
+          name: "noteLeave",
+          event: { kind: "lifecycle", name: 'route.leave("/edit")' },
+          apply: (slots) => ({ slots: { ...slots, noting: true }, emits: [] }),
+        });
+        const editor = app.routes?.find((r) => r.pattern === "/edit");
+        if (!editor || !("tile" in editor)) throw new Error("no /edit route");
+        const note: TileNode = { kind: "box", children: [], props: { _tile: "LeaveNote" } };
+        editor.tile = () => ({
+          kind: "page",
+          children: [{ kind: "heading", text: "Editor" }, ...(app.live?.noting ? [note] : [])],
+        });
+        return {};
+      },
+    },
+  ];
+
+  it.each(
+    sources.flatMap((source) => [
+      { ...source, reply: "yes" as const, stays: 0 },
+      { ...source, reply: "no" as const, stays: 1 },
+    ]),
+  )("a dialog opened by $who holds nothing, so the move is made and $reply moves nothing", async ({
+    dirty,
+    reported,
+    arm,
+    reply,
+    stays,
+  }) => {
+    const errors = captureConsole("error");
+    const app = leaveGuardApp() as Hooked;
+    const handle = mount(app, target, { ...mountAtEdit, ...arm(app) });
     try {
-      app._dispatch?.("edit", {});
+      if (dirty) app._dispatch?.("edit", {});
       app._navigate?.("/");
       await settle();
-      const [held, ...rest] = dialogs();
-      expect(rest).toEqual([]);
-      expect(held?.textContent).toContain("Something failed, continue?");
-      expect((app.live?.route as ParsedRoute).path).toBe("/edit");
-      expect(target.textContent).toContain("Editor");
+      expect(dialogs().map((d) => d.textContent)).toEqual([expect.stringContaining(other)]);
+      expect((app.live?.route as ParsedRoute).path).toBe("/");
+      expect(app.live?.visits).toBe(1);
+      expect(target.textContent).toContain("Home");
+      expect(errors).toEqual(reported);
 
-      answer(held, reply);
+      answer(dialogs()[0], reply);
       await settle();
       expect(dialogs()).toEqual([]);
-      expect((app.live?.route as ParsedRoute).path).toBe(path);
-      expect(app.live?.visits).toBe(visits);
+      expect((app.live?.route as ParsedRoute).path).toBe("/");
+      expect(app.live?.visits).toBe(1);
       expect(app.live?.stays).toBe(stays);
+    } finally {
+      handle.dispose();
+    }
+  });
+
+  it("leaves the guard's own dialog, opened after it in the same dispatch, holding the move", async () => {
+    const errors = captureConsole("error");
+    const app = leaveGuardApp() as Hooked;
+    app.reducers.push(asking("askOnError", "app.error"));
+    const guard = app.reducers.find((r) => r.name === "guardEdit");
+    if (!guard) throw new Error("no guardEdit");
+    // The refused emit fires `app.error` inside the guard's dispatch, before its own `confirm`.
+    guard.apply = (slots) => ({
+      slots,
+      emits: [
+        { effect: "undeclared", args: [{}] },
+        { effect: "confirm", args: [{ title: "Discard changes?", onYes: "continueLeave" }] },
+      ],
+    });
+    const handle = mount(app, target, mountAtEdit);
+    try {
+      app._navigate?.("/");
+      await settle();
+      expect(dialogs().map((d) => d.textContent)).toEqual([
+        expect.stringContaining(other),
+        expect.stringContaining("Discard changes?"),
+      ]);
+      expect(errors).toEqual([expect.stringContaining('"undeclared"')]);
+      expect(target.textContent).toContain("Editor");
+
+      answer(dialogs()[0], "no");
+      await settle();
+      expect(app.live?.stays).toBe(1);
+      expect((app.live?.route as ParsedRoute).path).toBe("/edit");
+
+      answer(dialogs()[0], "yes");
+      await settle();
+      expect(dialogs()).toEqual([]);
+      expect((app.live?.route as ParsedRoute).path).toBe("/");
+      expect(app.live?.visits).toBe(1);
     } finally {
       handle.dispose();
     }
