@@ -170,10 +170,11 @@ export function batchRejections(
 }
 
 function describeRejection(r: RefinementRejection): string {
-  return `slot ${JSON.stringify(r.slot)} cannot hold ${showRejectedValue(r.value)} (${showRefinementFailure(r)})`;
+  return `slot ${JSON.stringify(r.slot)} cannot hold ${showReportedValue(r.value)} (${showRefinementFailure(r)})`;
 }
 
-function showRejectedValue(value: unknown): string {
+/** A value as a `[kumiki]` report shows it: as JSON, a non-finite number as itself, cut to 120 characters. */
+export function showReportedValue(value: unknown): string {
   if (typeof value === "number" && !Number.isFinite(value)) return String(value);
   let shown: string;
   try {

@@ -68,6 +68,7 @@ export {
   type SlotMeta,
   showRefinementFailure,
   showRefinementPath,
+  showReportedValue,
   slotAccepts,
 } from "./core/refinement.ts";
 export {
