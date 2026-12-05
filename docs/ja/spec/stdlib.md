@@ -524,7 +524,7 @@ Kumiki の組み込みタイル。**意味タグ**であり HTML タグの直訳
 | `role` | `Text` | `role` 属性。tile の種別が前提とする値を上書きする |
 | `aria-*` | `Text` | その ARIA 属性で、値はその `show`。`aria` マップを介さず単体で書く形 |
 
-ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-2-7-int-float)）として書かれる。したがって `Bool` の `open` に対する `aria: {expanded: open}` は ARIA が読む `aria-expanded="true"` か `"false"` になり、`Bytes` はその base64 になる。
+ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-2-7-int-float)）として書かれる。したがって `Bool` の `open` に対する `aria: {expanded: open}` は ARIA が読む `aria-expanded="true"` か `"false"` になり、`Bytes` はその base64 になる。`aria-label` は例外で、要素の名前なので、どの tile でも `Text` を取る（[§2.3.11](#_2-3-11-prop-types)）。
 
 `class` / `style` は [スタイル §4.1](./style.md#_4-1-方針) が述べる逃げ道である。上記はすべて**どの種別にも**適用され、スタイルの略記（[§4.3.1](./style.md#_4-3-1-shorthand-properties)）とサイズの props（[§4.4.7](./style.md#_4-4-7-sizing)）も同様である——ランタイムはこれらを種別ごとのレンダラの外側で書くため、`image` の `max-w` も `button` の `bg` も届き、ホストが登録した tile（[§10.3.10](./runtime.md#_10-3-10-安定タイル-identity)）にも適用される。
 
@@ -534,7 +534,7 @@ ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-
 
 ### 2.3.11 props の型 {#_2-3-11-prop-types}
 
-下表の各 prop は表が与える型の値を取り、その型を持ちえない値は [E0201](./errors.md#e0201-type-mismatch) である。builtin 自身の呼び出しに prop を名前付き引数で書いても `{…}` ブロックに書いても、その値の位置で報告する：名前付き引数はどこに書かれても prop である（[言語 §1.7.1](./language.md#_1-7-1-構文)）。user tile に書いた prop は、その tile が描画するノードにマージされるが（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）、この表に照らしては検査しない。テキストはそれが綴る値としては読まれない——`"false"` は `Bool` ではなく、`"2"` は数値ではない——うえ、選択肢は `label` と `value` だけで読まれるので、別の型の値は失敗せずに別のものを描画する：`open="false"` は空でないテキストなのでモーダルを開いた状態で描画し、`disabled="true"` は `true` ではないのでボタンを有効のままにし、`level="2"` は数値ではないので `<h1>` になる。
+下表の各 prop は表が与える型の値を取り、その型を持ちえない値は [E0201](./errors.md#e0201-type-mismatch) である。builtin 自身の呼び出しに prop を名前付き引数で書いても `{…}` ブロックに書いても、その値の位置で報告する：名前付き引数はどこに書かれても prop である（[言語 §1.7.1](./language.md#_1-7-1-構文)）。user tile に書いた prop は、その tile が描画するノードにマージされるが（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）、この表に照らしては検査しない。ただし `aria-label` は除く（後述）。テキストはそれが綴る値としては読まれない——`"false"` は `Bool` ではなく、`"2"` は数値ではない——うえ、選択肢は `label` と `value` だけで読まれるので、別の型の値は失敗せずに別のものを描画する：`open="false"` は空でないテキストなのでモーダルを開いた状態で描画し、`disabled="true"` は `true` ではないのでボタンを有効のままにし、`level="2"` は数値ではないので `<h1>` になる。
 
 | prop | 型 | 要素 |
 |---|---|---|
@@ -554,8 +554,11 @@ ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-
 | `ordered` | `Bool` | `list` |
 | `open` | `Bool` | `modal`, `drawer`, `popover`, `details` |
 | `value`, `max` | `Float` | `progress` |
+| `alt` | `Text` | `image` |
 
 最初の 2 行は [フォーム §5.3](./forms.md#_5-3-入力要素の共通-props) の共通 props を、その行が挙げる各要素について型付けするものであり、`form` の 2 行は [フォーム §5.2.1](./forms.md#_5-2-1-form-props) である。`check` / `switch` の `value` と `radio` の `selected` は、`bind=` なしで書かれたコントロールの選択状態である（[フォーム §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）。`Float` の prop は、あらゆる `Float` の位置と同じく `Int` も取る（[E0201](./errors.md#e0201-type-mismatch)）。`List({label: Text, value})` は、選択肢が表示する `Text` である `label` と、選んだときに書き込まれる `value` をそれぞれ持つレコードの `List` である。レコードはほかのフィールドを持ってもよく、それらは読まれない。したがって `options=["apple", "pear"]` は各要素で拒否され、`label` か `value` の無い要素や、`label` が `Text` でない要素（`{label: 7, value: "a"}`。数値は `.show` で表示する）も同様に拒否される。`if`・`match`・`let` で書いた値は分岐ごとに、リテラルは要素ごとに判定するので、報告は誤っている分岐や要素の位置に出る。
+
+`aria-label` も `Text` であり、どの tile でも、どちらの書き方でも、user tile の呼び出し側で書いたものも含めてそうである：それが付く要素の名前、つまりスクリーンリーダーが読み上げ `--strict-a11y` が読む名前であり（[E0701–E0703](./errors.md#e0701-a11y-button)）、`alt` は `image` にとってのその名前である。そこに書いた数値やバリアントは、誰も名前として書いていないもので要素を名付けることになり、`image` は `Text` でない `alt` を捨てる。したがって `button(aria-label=42)` も、`size` が union のスロットである `image(src=u) {alt: size}` も、それぞれ値の位置でこのエラーになる。`aria` マップの `label` はほかの ARIA の値と同じく表示され（[§2.3.10](#_2-3-10-props-の共通仕様)）、ここでは検査しない。
 
 この表もほかの節も型を与えない prop は、型に照らして検査しない：`title`・`text`・`summary`、`check` や `radio` の `label`、`fieldset` の `legend` はどの値も `show` と同じく表示し、`rows` や `colspan` のような属性はその値のテキストを取る。
 
