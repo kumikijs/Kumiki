@@ -1,4 +1,4 @@
-import { type AppShape, panicInfo } from "@kumikijs/runtime";
+import { type AppShape, panicInfo, slotAccepts } from "@kumikijs/runtime";
 
 /**
  * The app the page runs, and the handle that disposes it: `null` while nothing is mounted, before
@@ -18,8 +18,9 @@ export type SwapHost = {
 
 /**
  * Replace the running app with `next`, as a hot update does: dispose the running app, then mount
- * `next` with the running app's `live`. `running` changes in place, so the panel reads `next` from
- * it while it mounts.
+ * `next` with each slot it still declares at the value it had. A slot `next` adds starts at its
+ * initial value, and one it no longer declares is dropped. `running` changes in place, so the panel
+ * reads `next` from it while it mounts.
  *
  * Disposing unmounts the app whatever it throws, so `next` is mounted whatever disposing threw.
  * What either step threw is shown once both have run, each under the step that threw it, and
@@ -27,7 +28,7 @@ export type SwapHost = {
  */
 export function hotSwap(running: Running, next: AppShape, host: SwapHost): void {
   const thrown: { step: string; error: unknown }[] = [];
-  const live = running.app.live;
+  const kept = running.app.live;
   const handle = running.handle;
   // Spent once disposing starts, whatever it throws, so the next update does not dispose it again.
   running.handle = null;
@@ -37,7 +38,7 @@ export function hotSwap(running: Running, next: AppShape, host: SwapHost): void 
     thrown.push({ step: "disposing the old app", error });
   }
   running.app = next;
-  if (live) next.live = live;
+  if (kept && next.live) keepSlots(kept, next.live, next.slots);
   try {
     running.handle = host.mount(next);
     host.onRemount();
@@ -53,6 +54,21 @@ export function hotSwap(running: Running, next: AppShape, host: SwapHost): void 
     lines.push(line);
   }
   host.showError(lines.join("\n"), thrown.map(({ error }) => whereOf(error)).join("\n\n"));
+}
+
+// The new code's tiles and reducers read the slot object their module made, so the values go into
+// it: handing `next` the old object instead would leave them reading the initial values. A value
+// the new refinement refuses stays out, because nothing checks a slot again until it is written.
+function keepSlots(
+  kept: Record<string, unknown>,
+  live: Record<string, unknown>,
+  declared: AppShape["slots"],
+): void {
+  for (const [name, meta] of Object.entries(declared)) {
+    if (meta.transient || meta.volatile || !Object.hasOwn(kept, name)) continue;
+    const value = kept[name];
+    if (slotAccepts(meta, value)) live[name] = value;
+  }
 }
 
 /**

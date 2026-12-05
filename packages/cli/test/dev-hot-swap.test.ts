@@ -41,6 +41,64 @@ tile App  = column(text("new code"), More)
 
 ${APP_A}`;
 
+/** A click on More adds one to `count`. */
+const KEEPING = feature("321-hot-update-keeps-slots");
+
+/** {@link KEEPING} with a slot the update drops, and the page reworded. */
+const COUNTING = `slot count : Int  = 0
+slot gone  : Text = "gone"
+
+reducer more on=ui.click(More) do= count := count + 1
+
+tile More = button(text="More") {id: "more"}
+tile App  = column(text("old count=" + count + ", " + gone) {id: "shown"}, More)
+
+${APP_A}`;
+
+/**
+ * The counter after a save that rewords the page, starts `count` at 10, drops `gone` and adds
+ * `added`.
+ */
+const RECOUNTING = `slot count : Int  = 10
+slot added : Text = "added"
+
+reducer more on=ui.click(More) do= count := count + 1
+
+tile More = button(text="More") {id: "more"}
+tile App  = column(text("new count=" + count + ", " + added) {id: "shown"}, More)
+
+${APP_A}`;
+
+/** Code an update brings that still declares {@link SAVING}'s `note`. */
+const NOTED = `slot note : Text = ""
+
+tile App = text("new note=" + note)
+
+${APP_A}`;
+
+/**
+ * A counter whose `count` is declared `: <declared>`: a click on More adds one to it. `more` adds
+ * definitions.
+ */
+const counter = (declared: string, more = ""): string => `slot count : ${declared} = 0
+
+reducer more on=ui.click(More) do= count := count + 1
+${more}
+tile More = button(text="More") {id: "more"}
+tile App  = column(text("count=" + count) {id: "shown"}, More)
+
+${APP_A}`;
+
+/** A click on More pushes "kumiki", six letters long, onto `tags`, a `List(<tag>)`. */
+const tagger = (tag: string): string => `slot tags : List(${tag}) = []
+
+reducer more on=ui.click(More) do= tags := tags.push("kumiki")
+
+tile More = button(text="More") {id: "more"}
+tile App  = column(text("tags=" + tags.length) {id: "shown"}, More)
+
+${APP_A}`;
+
 const LOG_REFUSED = "log refused the cancelled save";
 const START_REFUSED = "log refused the new app's start";
 const MOUNT_REFUSED = "the new app refused to mount";
@@ -88,6 +146,36 @@ async function savingPage(refuse: Refuse = {}): Promise<Page> {
       onRemount: () => panel.onRemount(),
       showError: (message, location) => panel.showError(message, location),
     }),
+  };
+}
+
+/** What the page's `#shown` text reads. */
+const shownText = (): string | null | undefined => document.getElementById("shown")?.textContent;
+
+const clickMore = (): void => (document.getElementById("more") as HTMLElement).click();
+
+/** The slots the dev panel's inspector shows. */
+function inspectedSlots(): Record<string, unknown> {
+  (document.querySelector('[data-tab="inspector"]') as HTMLElement).click();
+  const pre = document.querySelector('[data-pane="inspector"] .kdp-json') as HTMLElement;
+  return JSON.parse(pre.textContent ?? "") as Record<string, unknown>;
+}
+
+/** Mount the app at `file` as `kumiki dev`'s client does, and click More twice. */
+async function countedTwice(file: string): Promise<{ running: Running; host: SwapHost }> {
+  const root = document.getElementById("app") as HTMLElement;
+  const running: Running = { app: await buildAndLoad(file, "app"), handle: null };
+  const panel = installDevPanel({ logger: createEpisodeLogger(), getApp: () => running.app });
+  running.handle = mount(running.app, root);
+  clickMore();
+  clickMore();
+  return {
+    running,
+    host: {
+      mount: (app: AppShape) => mount(app, root),
+      onRemount: () => panel.onRemount(),
+      showError: (message, location) => panel.showError(message, location),
+    },
   };
 }
 
@@ -187,7 +275,7 @@ describe("a hot update in kumiki dev", () => {
     await printed(async () =>
       hotSwap(running, await buildAndLoad(seed(CLICKING), "app"), host(false)),
     );
-    (document.getElementById("more") as HTMLElement).click();
+    clickMore();
     expect(overlayMessage()).toBe(`disposing the old app threw: ${LOG_REFUSED}`);
   });
 });
@@ -251,5 +339,122 @@ describe("what a hot update shows of a throw", () => {
     expect(shown).toHaveLength(1);
     expect(shown[0]?.message).toBe(`disposing the old app threw: ${message}`);
     for (const part of where) expect(shown[0]?.location).toContain(part);
+  });
+});
+
+describe("a hot update keeps the app's slots", () => {
+  beforeEach(setupHost);
+
+  it("keeps the count when a save brings the same code, and the page follows the next click", async () => {
+    const { running, host } = await countedTwice(KEEPING);
+    expect(shownText()).toBe("count=2");
+
+    hotSwap(running, await buildAndLoad(KEEPING, "app"), host);
+    expect(shownText()).toBe("count=2");
+
+    clickMore();
+    expect(shownText()).toBe("count=3");
+    expect(overlayMessage()).toBeNull();
+  });
+
+  it("shows each slot the new code declares at the value it had, and the page follows clicks", async () => {
+    const { running, host } = await countedTwice(seed(COUNTING));
+    expect(shownText()).toBe("old count=2, gone");
+
+    hotSwap(running, await buildAndLoad(seed(RECOUNTING), "app"), host);
+    expect(shownText()).toBe("new count=2, added");
+
+    clickMore();
+    expect(shownText()).toBe("new count=3, added");
+  });
+
+  it("drops a slot the new code no longer declares, and starts one it adds at its initial value", async () => {
+    const { running, host } = await countedTwice(seed(COUNTING));
+    hotSwap(running, await buildAndLoad(seed(RECOUNTING), "app"), host);
+    const slots = inspectedSlots();
+    expect(slots).toMatchObject({ count: 2, added: "added" });
+    expect(slots).not.toHaveProperty("gone");
+  });
+
+  it.each<[string, number]>([
+    ["none", 2],
+    ["transient", 0],
+    ["volatile", 0],
+  ])("shows a slot with modifier %s at %i after a save that brings the same code", async (modifier, count) => {
+    const source = seed(counter(modifier === "none" ? "Int" : `Int ${modifier}`));
+    const { running, host } = await countedTwice(source);
+    expect(shownText()).toBe("count=2");
+
+    hotSwap(running, await buildAndLoad(source, "app"), host);
+    expect(shownText()).toBe(`count=${count}`);
+  });
+
+  it.each<{ verdict: string; old: string; next: string; shown: string }>([
+    {
+      verdict: "accepts",
+      old: counter("Int"),
+      next: counter("Int where between(0, 5)"),
+      shown: "count=2",
+    },
+    {
+      verdict: "refuses",
+      old: counter("Int"),
+      next: counter("Int where between(0, 1)"),
+      shown: "count=0",
+    },
+    {
+      verdict: "accepts in every element of",
+      old: tagger("Text"),
+      next: tagger("Text where len-lt(9)"),
+      shown: "tags=2",
+    },
+    {
+      verdict: "refuses in an element of",
+      old: tagger("Text"),
+      next: tagger("Text where len-lt(6)"),
+      shown: "tags=0",
+    },
+  ])("shows '$shown' when the new code's refinement $verdict the value the slot had", async ({
+    old,
+    next,
+    shown,
+  }) => {
+    const { running, host } = await countedTwice(seed(old));
+    hotSwap(running, await buildAndLoad(seed(next), "app"), host);
+    expect(shownText()).toBe(shown);
+  });
+
+  it("shows what the new code's app.start writes over the value a slot had", async () => {
+    const { running, host } = await countedTwice(KEEPING);
+    const starting = counter("Int", "reducer boot on=app.start do= count := 5");
+    hotSwap(running, await buildAndLoad(seed(starting), "app"), host);
+    expect(shownText()).toBe("count=5");
+
+    clickMore();
+    expect(shownText()).toBe("count=6");
+  });
+
+  it("keeps them through a save whose mount throws, for the fixed save after it", async () => {
+    const { running, host } = await countedTwice(KEEPING);
+    const refusing: SwapHost = {
+      ...host,
+      mount: () => {
+        throw new Error(MOUNT_REFUSED);
+      },
+    };
+    await printed(async () => hotSwap(running, await buildAndLoad(KEEPING, "app"), refusing));
+    expect(shownText()).toBeUndefined();
+
+    hotSwap(running, await buildAndLoad(KEEPING, "app"), host);
+    expect(shownText()).toBe("count=2");
+  });
+
+  it("keeps them when disposing the old app throws", async () => {
+    const { root, running, host } = await savingPage({ cancel: true });
+    await printed(async () =>
+      hotSwap(running, await buildAndLoad(seed(NOTED), "app"), host(false)),
+    );
+    expect(root.textContent).toBe("new note=draft");
+    expect(overlayMessage()).toBe(`disposing the old app threw: ${LOG_REFUSED}`);
   });
 });

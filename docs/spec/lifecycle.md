@@ -381,6 +381,8 @@ slot toast : Option(Toast)    transient = None  # discarded on reload
 slot password : Text          volatile  = ""    # not written to the episode log either
 ```
 
+A slot with no modifier does not keep a value that the new code's refinement on the slot refuses: the slot starts at the new code's initial value instead. The new code then mounts as on any mount and runs `app.init` and `app.start` again, so a value they write replaces the kept one.
+
 ---
 
 ## 7.10 Design Decision Record
