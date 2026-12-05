@@ -50,7 +50,7 @@ const NUMERIC_IN_KEY: ReadonlySet<string> = new Set(["Int", "Float", "Time"]);
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 
-/** `name` as an object literal's key, written bare when it is an identifier. */
+/** `name` as an object literal's key, written bare when it is an identifier other than `__proto__`. */
 const literalKey = (name: string): string =>
   name !== "__proto__" && IDENTIFIER.test(name) ? name : propertyKey(name);
 
