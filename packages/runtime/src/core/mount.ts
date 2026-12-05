@@ -660,6 +660,14 @@ export function mountCore(
     applyReducer(r, { $route: syntheticRoute });
   };
   seams._setSlot = (name, value, at, from) => {
+    // Own keys only: a name the prototype answers (`toString`, `__proto__`) is no slot either.
+    if (name !== "route" && !Object.hasOwn(app.slots, name)) {
+      const declared = Object.keys(app.slots).join(", ") || "none";
+      console.warn(
+        `kumiki: the app declares no slot named "${name}", so the write to it was refused (its slots: ${declared}).`,
+      );
+      return false;
+    }
     const meta = app.slots[name];
     if (!slotAccepts(meta, value, at)) return false;
     const before = slotValues[name];

@@ -1,7 +1,8 @@
 import type { AppShape, CapabilityProvider, MountedApp } from "@kumikijs/runtime";
 import { defineKumikiElement } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bareApp, lifecycleReducer } from "./helpers/app.ts";
+import { bareApp, lifecycleReducer, mountApp } from "./helpers/app.ts";
+import { captureConsole } from "./helpers/console.ts";
 import { freshRoot, freshTag, type SlotElement } from "./helpers/dom.ts";
 import { tick } from "./helpers/time.ts";
 
@@ -319,5 +320,67 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     expect(el.textContent).toBe("Count: 1");
     el.setSlot("count", 4);
     expect(el.textContent).toBe("Count: 4");
+  });
+});
+
+describe("a write to a name the app declares no slot for", () => {
+  let host: HTMLElement;
+  beforeEach(() => {
+    host = freshRoot();
+  });
+  afterEach(() => {
+    host.remove();
+    vi.restoreAllMocks();
+  });
+
+  const written = { count: 7 };
+  type Entry = {
+    options: (name: string) => Parameters<typeof defineKumikiElement>[2];
+    write: (el: SlotElement, name: string) => void;
+  };
+  const entries: [string, Entry][] = [
+    ["el.setSlot", { options: () => ({}), write: (el, name) => el.setSlot(name, written) }],
+    ["el.setSlots", { options: () => ({}), write: (el, name) => el.setSlots({ [name]: written }) }],
+    [
+      "an attribute attributeSlots maps to it",
+      {
+        options: (name) => ({ attributeSlots: { "data-x": { slot: name, parse: () => written } } }),
+        write: (el) => el.setAttribute("data-x", "7"),
+      },
+    ],
+  ];
+  const names = ["conut", "toString", "__proto__"];
+
+  it.each(
+    entries.flatMap(([entry, how]) => names.map((name) => [entry, name, how] as const)),
+  )("%s refuses %j, leaves the table as it was, and warns with the name", (_, name, how) => {
+    const tag = freshTag();
+    const app = makeApp();
+    defineKumikiElement(tag, app, how.options(name));
+    const el = document.createElement(tag) as SlotElement;
+    host.appendChild(el);
+    const live = app.live as Record<string, unknown>;
+    const before = { ...live };
+    const warnings = captureConsole("warn");
+    how.write(el, name);
+    expect(Object.getPrototypeOf(live)).toBe(Object.prototype);
+    expect(Object.getOwnPropertyNames(live)).toEqual(Object.keys(before));
+    expect(live).toEqual(before);
+    expect(warnings).toEqual([expect.stringContaining(`no slot named "${name}"`)]);
+  });
+
+  it.each([
+    ["conut", false],
+    ["toString", false],
+    ["__proto__", false],
+    ["count", true],
+    ["route", true],
+  ])("the setSlot seam answers %j with %s", (name, accepted) => {
+    const app = mountApp(makeApp());
+    const value = name === "route" ? app.live.route : 3;
+    const warnings = captureConsole("warn");
+    expect(app._setSlot(name, value)).toBe(accepted);
+    expect(Object.hasOwn(app.live, name)).toBe(accepted);
+    expect(warnings).toHaveLength(accepted ? 0 : 1);
   });
 });
