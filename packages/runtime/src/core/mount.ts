@@ -204,6 +204,11 @@ export function mountCore(
   let announcedTiles = new Set<string>();
   /** The user tiles the newest render put on screen. */
   let onScreenTiles = new Set<string>();
+  /**
+   * The user tiles a render still owes an event and has yet to fire it for. A render a reducer
+   * starts leaves them to that one, so the reducers on one event all run before another tile's.
+   */
+  const pendingTiles = new Set<string>();
   let inRouteErrorHandlers = false;
   const render = (panics = boundaryPanics): void => {
     if (disposed || inRouteErrorHandlers) return;
@@ -304,20 +309,26 @@ export function mountCore(
   /**
    * Fire `tile.mount` for each user tile on screen that has not had it, in tree order, then
    * `tile.unmount` for each that had it and has left. A reducer these run renders at once, and that
-   * render fires what it owes in turn, so each event here fires only while the newest render still
-   * owes it: a tile hidden before its `tile.mount` fired fires neither event.
+   * render fires what its changes owe in turn. Each event here fires only while the newest render
+   * still owes it: a tile hidden before its `tile.mount` fired fires neither event.
    */
   function syncMountedTiles(tree: TileNode | null): void {
     const onScreen = tree ? collectMountedTiles(tree) : new Set<string>();
     onScreenTiles = onScreen;
     const owed: Array<[mount: boolean, tile: string]> = [];
-    for (const tile of onScreen) if (!announcedTiles.has(tile)) owed.push([true, tile]);
-    for (const tile of announcedTiles) if (!onScreen.has(tile)) owed.push([false, tile]);
+    for (const tile of onScreen) {
+      if (!announcedTiles.has(tile) && !pendingTiles.has(tile)) owed.push([true, tile]);
+    }
+    for (const tile of announcedTiles) {
+      if (!onScreen.has(tile) && !pendingTiles.has(tile)) owed.push([false, tile]);
+    }
+    for (const [, tile] of owed) pendingTiles.add(tile);
     // Each runs whatever the ones before it threw: they are owed in this render or never.
     const failed: unknown[] = [];
     for (const [mount, tile] of owed) {
-      // A render a reducer before it ran has fired it already, or owes it no longer.
-      if (onScreenTiles.has(tile) !== mount || announcedTiles.has(tile) === mount) continue;
+      pendingTiles.delete(tile);
+      // A reducer before it may have rendered the tile away, or back.
+      if (onScreenTiles.has(tile) !== mount) continue;
       if (mount) announcedTiles.add(tile);
       else announcedTiles.delete(tile);
       const event = `tile.${mount ? "mount" : "unmount"}(${JSON.stringify(tile)})`;

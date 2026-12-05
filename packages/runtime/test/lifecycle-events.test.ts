@@ -178,11 +178,11 @@ describe("runtime: a tile.mount or tile.unmount reducer that changes which tiles
       ['tile.mount("A")', 'tile.mount("C")'],
     ],
     [
-      "keeps tree order for a tile a tile.mount reducer shows after the siblings still owed",
+      "fires tile.mount for a tile a tile.mount reducer shows in that reducer's render, ahead of the siblings still owed",
       ["A", "B", "C"],
       ["A", "B"],
       { 'tile.mount("A")': (s) => s.add("C") },
-      ['tile.mount("A")', 'tile.mount("B")', 'tile.mount("C")'],
+      ['tile.mount("A")', 'tile.mount("C")', 'tile.mount("B")'],
     ],
     [
       "fires tile.unmount after tile.mount for a tile its own tile.mount reducer hides",
@@ -195,6 +195,19 @@ describe("runtime: a tile.mount or tile.unmount reducer that changes which tiles
     const events: string[] = [];
     const { dispose } = mount(sceneApp(order, new Set(initial), on, events), root);
     expect(events).toEqual(expected);
+    dispose();
+  });
+
+  it("runs every reducer on one tile.mount before a sibling's, though each one renders", () => {
+    const events: string[] = [];
+    const app = sceneApp(["A", "B"], new Set(["A", "B"]), {}, events);
+    const again = lifecycleReducer('tile.mount("A")', (s) => {
+      events.push("again A");
+      return { slots: s, emits: [] };
+    });
+    app.reducers.splice(1, 0, { ...again, name: "again-A" });
+    const { dispose } = mount(app, root);
+    expect(events).toEqual(['tile.mount("A")', "again A", 'tile.mount("B")']);
     dispose();
   });
 
