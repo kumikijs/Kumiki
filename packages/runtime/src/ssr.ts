@@ -5,6 +5,7 @@ import {
   type CapabilityRegistry,
   computeSlotDiffs,
   type EmitSpec,
+  initialValues,
   NONE,
   type ParsedRoute,
   panicInfo,
@@ -13,6 +14,7 @@ import {
   type RoutingImpl,
   readStatus,
   recordRenderPanic,
+  reportPanic,
   reportRefusedEmit,
   reportRejectedBatch,
   reportUnhandledEffectError,
@@ -50,6 +52,14 @@ export type RenderToStringResult = {
   bootstrapEpisode: Episode;
 };
 
+// What computing an `app.init` entry's arguments threw is reported as the live mount reports it,
+// at the effect, and the entry launches nothing.
+function reportInitThrow(effect: string, e: unknown, logger: EpisodeLogger): void {
+  const location = `effect "${effect}"`;
+  reportPanic(location, e);
+  logger.recordPanic({ ...panicInfo(e, "effect"), location });
+}
+
 /**
  * Renders into the app's shared `app.live`, so concurrent renders of one app mix slot values:
  * await each before the next, and read state from the result, not from `app.live`.
@@ -63,7 +73,7 @@ export async function renderToString(
 
   if (!app.live) app.live = {};
   const live = app.live;
-  for (const [k, meta] of Object.entries(app.slots)) live[k] = meta.value;
+  Object.assign(live, initialValues(app.slots));
 
   // Without the routing module, a path names the pattern it is, as the URL parser writes it.
   const declared = (path: string) =>
@@ -102,7 +112,13 @@ export async function renderToString(
 
   try {
     logger.beginTrigger({ kind: "ssr.hydrate", target: servedPath });
-    await Promise.all(app.init.map((emit) => dispatchEmit(app, live, emit, caps, logger)));
+    await Promise.all(
+      app.init.map((entry) =>
+        "thrown" in entry
+          ? reportInitThrow(entry.effect, entry.thrown, logger)
+          : dispatchEmit(app, live, entry, caps, logger),
+      ),
+    );
     // Before `endTrigger`: the render is the bootstrap chain's last step, so a
     // panic an `error-boundary` catches in it lands on that episode.
     const html = withRenderingApp(

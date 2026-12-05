@@ -342,6 +342,8 @@ At most one modifier: `volatile` already does everything `transient` does, so wr
 
 The initial value is required. A slot with no `=` would have to hold something before the program first writes to it, and the language has no value for that — no null, and no per-type zero.
 
+Initial values are evaluated once, while the app object is built, before it is mounted — as `app.init` arguments are ([§1.12.1](#_1-12-1-when-init-arguments-are-evaluated)). One that panics ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)), such as `slot n : Int = [1, 2][5]`, leaves its slot with no value to start from, so the app does not start. The app object is still built. Mounting it reports the panic to `console.error` with its stack, located at the slot (`[kumiki] panic in slot "n": Index 5 is out of range for a List of length 2`), and shows the built-in panic display in the app's place ([Lifecycle §7.3](./lifecycle.md#_7-3-error-boundaries-per-tile)), and nothing else runs: no `app.init` entry, no `app.start`, no reducer, and no `app.error`, whose reducers would start from the missing value. No `error-boundary` sees it either, since no tile renders. `kumiki smoke` reports it as a failure of the mount. `renderToString` rejects with the panic, and a `test` or a replay, which starts from the initial values, throws it.
+
 ### 1.4.2 Invariants
 
 1. **All slots are global**
@@ -1151,6 +1153,8 @@ The restriction is on what an argument **reaches**, not on how it is written: `i
 `now` is available and is captured the same way: it evaluates to the moment the app object was built, not to the moment the effect runs. An entry that needs the time of its own dispatch should take it in the reducer that handles the result.
 
 There is no reducer around these arguments either, so an `emit` expression is not available in one ([E0305](./errors.md#e0305-fn-impurity)): the entry itself is the dispatch.
+
+An argument that panics does not stop the app object from being built: the entry holds the panic in its arguments' place, and the mount reports it where it would dispatch the entry, as it reports a panic in the entry's `latest-per-key` key ([HTTP §6.4](./http.md#_6-4-cancellation)) — to `console.error` and to `app.error` under `category: "effect"` with `location` `effect "<name>"`, and with an `episode-id` that is `None` unless the host's episode logger has an episode open as the mount runs ([Lifecycle §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)). That entry's request does not run; the other entries are still dispatched, and the app mounts. `renderToString` reports it the same way and records it as a `panic` step in the bootstrap episode, and the mount that hydrates the page, which runs no `app.init`, does not report it again.
 
 ---
 

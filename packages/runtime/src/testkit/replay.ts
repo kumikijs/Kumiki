@@ -6,6 +6,7 @@ import {
   type EnvRead,
   emptyRoute,
   entryKey,
+  initialValues,
   KumikiPanic,
   type PanicCategory,
   type PanicCauseLink,
@@ -166,7 +167,7 @@ export function seedRoute(live: Record<string, unknown>): void {
 /** Reset `app.live` to the slot defaults (hermetic start). */
 export function resetLiveFromSlots(app: ReplayApp): void {
   for (const k of Object.keys(app.live)) delete app.live[k];
-  for (const [k, m] of Object.entries(app.slots)) app.live[k] = m.value;
+  Object.assign(app.live, initialValues(app.slots));
   seedRoute(app.live);
 }
 
