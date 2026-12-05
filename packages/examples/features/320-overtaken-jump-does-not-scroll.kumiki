@@ -1,0 +1,38 @@
+# Feature: an in-page jump that another move overtakes before it scrolls does
+# not scroll; the page stays where that later move put it (spec/routing.md).
+#
+# The Guide page always shows its Old and New sections. At `#old` it also shows
+# a Moved notice, because what Old held now lives under New. Following the Old
+# link is an in-page jump to `#old`: its render mounts the notice, whose
+# `tile.mount` reducer `forward` emits a `navigate` to `#new`. That navigate is
+# made at once, as a jump of its own, so `route.hash` becomes `Some("new")`, the
+# notice unmounts, and the New section is scrolled into view. The jump to
+# `#old` has been overtaken by then, so it does not scroll the Old section into
+# view after it. `forward` also appends to `forwarded`.
+#
+# The scenario follows the Old link and lands on New.
+# `packages/tests/src/overtaken-jump-does-not-scroll.test.ts` mounts this app
+# and shows that only the New section was scrolled into view.
+
+slot forwarded : Text = ""
+
+reducer forward on=tile.mount(Moved)
+    do= forwarded := forwarded + "new "; emit navigate({path: "#new"})
+
+tile Forwarded = text("forwarded=" + forwarded) {id: "forwarded"}
+tile Moved     = text("Old has moved to New")
+tile Old       = heading("Old section") {id: "old"}
+tile New       = heading("New section") {id: "new"}
+tile Guide     = page(
+    heading("Guide"),
+    link(to="#old") {text: "Old"},
+    if route.hash.get-or("") == "old" then Moved else text(""),
+    Old,
+    New,
+    text("at=" + route.hash.get-or("")),
+    Forwarded)
+
+app OvertakenJumpDoesNotScroll
+    caps   = [nav.push]
+    routes = {"/" -> Guide, "/404" -> Guide}
+    init   = []

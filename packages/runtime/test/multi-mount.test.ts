@@ -2,7 +2,7 @@ import type { AppShape, MountedApp } from "@kumikijs/runtime";
 import { defineKumikiElement, mount, resolveApp } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bareApp } from "./helpers/app.ts";
-import { freshRoot, freshTag, typeInto } from "./helpers/dom.ts";
+import { freshRoot, freshTag, type SlotElement, typeInto } from "./helpers/dom.ts";
 
 function makeBindApp(): AppShape {
   const app: AppShape = bareApp({
@@ -80,9 +80,8 @@ describe("multi-mount isolation (WeakMap app registry)", () => {
   it("keeps two light-DOM custom elements independent under real input events (T3, shadow:false)", () => {
     const tag = freshTag("kumiki-mm");
     defineKumikiElement(tag, makeBindApp, { shadow: false });
-    type SlotEl = HTMLElement & { getSlot(n: string): unknown };
-    const el1 = document.createElement(tag) as SlotEl;
-    const el2 = document.createElement(tag) as SlotEl;
+    const el1 = document.createElement(tag) as SlotElement;
+    const el2 = document.createElement(tag) as SlotElement;
     host.appendChild(el1);
     host.appendChild(el2);
 
@@ -100,9 +99,8 @@ describe("multi-mount isolation (WeakMap app registry)", () => {
   it("keeps two shadow-DOM custom elements independent under real input events (T4, shadow:true)", () => {
     const tag = freshTag("kumiki-mm");
     defineKumikiElement(tag, makeBindApp, { shadow: true });
-    type SlotEl = HTMLElement & { getSlot(n: string): unknown };
-    const el1 = document.createElement(tag) as SlotEl;
-    const el2 = document.createElement(tag) as SlotEl;
+    const el1 = document.createElement(tag) as SlotElement;
+    const el2 = document.createElement(tag) as SlotElement;
     host.appendChild(el1);
     host.appendChild(el2);
 

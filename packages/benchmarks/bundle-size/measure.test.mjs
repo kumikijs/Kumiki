@@ -1,9 +1,12 @@
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { listApps, measureApp } from "./measure.mjs";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = resolve(HERE, "../../..");
+const MEASURE = join(HERE, "measure.mjs");
 
 describe("listApps", () => {
   it("finds every example app, in name order", () => {
@@ -30,5 +33,21 @@ describe("measureApp", () => {
     expect(m.bundle.raw).toBeLessThan(m.modular.raw);
     expect(m.bundle.gzip).toBeLessThan(m.modular.gzip);
     expect(m.bundle.brotli).toBeLessThan(m.bundle.gzip);
+  });
+
+  it("runs the checkout's CLI from plain node, as CI does", { timeout: 60_000 }, () => {
+    // Under `pnpm test` NODE_PATH holds every package pnpm installed; CI runs the script with
+    // plain node, where the checkout's own dependencies are all it has.
+    const script = `
+      const { listApps, measureApp } = await import(${JSON.stringify(pathToFileURL(MEASURE).href)});
+      const root = ${JSON.stringify(ROOT)};
+      const counter = listApps(root).find((a) => a.name === "01-counter");
+      console.log(JSON.stringify(measureApp(root, counter)));
+    `;
+    const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+      env: { ...process.env, NODE_PATH: undefined },
+      encoding: "utf8",
+    });
+    expect(JSON.parse(out).name).toBe("01-counter");
   });
 });

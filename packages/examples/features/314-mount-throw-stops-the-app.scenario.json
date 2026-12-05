@@ -1,0 +1,30 @@
+{
+  "steps": [
+    {
+      "label": "the mount ran Board's tile.mount reducer, and the timer has not fired yet",
+      "expect": {
+        "noErrors": true,
+        "state": { "shown": true, "ticks": 0 },
+        "domIncludes": ["ticks=0", "shown"]
+      }
+    },
+    {
+      "label": "the timer fires once, then stops itself",
+      "do": { "wait": 200 },
+      "expect": {
+        "noErrors": true,
+        "state": { "shown": true, "ticks": 1 },
+        "domIncludes": ["ticks=1"]
+      }
+    },
+    {
+      "label": "it stays stopped",
+      "do": { "wait": 200 },
+      "expect": {
+        "noErrors": true,
+        "state": { "ticks": 1 },
+        "domIncludes": ["ticks=1"]
+      }
+    }
+  ]
+}

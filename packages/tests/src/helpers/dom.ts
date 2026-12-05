@@ -248,6 +248,18 @@ export function find<T extends Element = HTMLElement>(root: ParentNode, selector
   return found as T;
 }
 
+/**
+ * Record the elements `scrollIntoView` is called on, in order, scrolling nothing; undone once the
+ * test has finished.
+ */
+export function recordIntoView(): () => Element[] {
+  const intoView = vi
+    .spyOn(Element.prototype, "scrollIntoView")
+    .mockImplementation(() => undefined);
+  onTestFinished(() => intoView.mockRestore());
+  return () => intoView.mock.contexts as Element[];
+}
+
 /** Set a field's value and fire the `input` event a keystroke would. */
 export function typeInto(field: HTMLInputElement | HTMLTextAreaElement, value: string): void {
   field.value = value;

@@ -5,6 +5,14 @@ export function freshRoot(parent: HTMLElement = document.body): HTMLElement {
   return el;
 }
 
+/** An element `defineKumikiElement` defines, with the slot API it adds. */
+export type SlotElement = HTMLElement & {
+  setSlot(name: string, value: unknown): void;
+  setSlots(values: Record<string, unknown>): void;
+  getSlot(name: string): unknown;
+  readonly slots: Record<string, unknown>;
+};
+
 let tagCounter = 0;
 
 /** A custom-element name no earlier call has returned, since a tag can be defined only once. */

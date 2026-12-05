@@ -6,10 +6,13 @@ import { parseCapabilityManifest } from "./capabilities.ts";
 
 export { parseEpisodeLogText } from "./episode-log.ts";
 
+/** The runtime bundle's file: what `nodeRuntimeBundleReader` reads, and what a module can import. */
+export function nodeRuntimeBundlePath(): string {
+  return createRequire(import.meta.url).resolve("@kumikijs/runtime/bundle");
+}
+
 export function nodeRuntimeBundleReader(): string {
-  const require = createRequire(import.meta.url);
-  const runtimeBundlePath = require.resolve("@kumikijs/runtime/bundle");
-  return readFileSync(runtimeBundlePath, "utf8");
+  return readFileSync(nodeRuntimeBundlePath(), "utf8");
 }
 
 export function nodeEpisodeLogReader(kumikiFilePath: string): (relPath: string) => string {

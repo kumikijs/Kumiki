@@ -1,8 +1,8 @@
 import type { AppShape, CapabilityProvider, MountedApp } from "@kumikijs/runtime";
 import { defineKumikiElement } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bareApp } from "./helpers/app.ts";
-import { freshRoot, freshTag } from "./helpers/dom.ts";
+import { bareApp, lifecycleReducer } from "./helpers/app.ts";
+import { freshRoot, freshTag, type SlotElement } from "./helpers/dom.ts";
 import { tick } from "./helpers/time.ts";
 
 const CAP = "telemetry.track";
@@ -66,6 +66,38 @@ function makeTimerApp(): AppShape {
 }
 
 const fire = (app: AppShape, name: string): void => (app as MountedApp)._dispatch(name, {});
+
+/** An app that counts `app.online`, so mounting it puts a window listener on and disposing takes it off. */
+function makeOnlineApp(): AppShape {
+  const app = bareApp({
+    slots: { count: { value: 0 } },
+    reducers: [
+      lifecycleReducer("app.online", (live) => ({
+        slots: { count: (live.count as number) + 1 },
+        emits: [],
+      })),
+    ],
+    root: () => ({
+      kind: "heading",
+      text: `Count: ${(app.live as Record<string, unknown>)?.count ?? 0}`,
+    }),
+  });
+  return app;
+}
+
+/** Runs `act` while taking the `online` listener off the window throws `thrown`. */
+function whileOnlineStaysOn(thrown: Error, act: () => void): void {
+  const off = window.removeEventListener.bind(window);
+  const spy = vi.spyOn(window, "removeEventListener").mockImplementation((type, listener, opts) => {
+    if (type === "online") throw thrown;
+    off(type, listener, opts);
+  });
+  try {
+    act();
+  } finally {
+    spy.mockRestore();
+  }
+}
 
 describe("defineKumikiElement (outbound web-component seam)", () => {
   let host: HTMLElement;
@@ -157,12 +189,7 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     const tag = freshTag();
     const app = makeApp();
     defineKumikiElement(tag, app);
-    const el = document.createElement(tag) as HTMLElement & {
-      setSlot(n: string, v: unknown): void;
-      setSlots(o: Record<string, unknown>): void;
-      getSlot(n: string): unknown;
-      slots: Record<string, unknown>;
-    };
+    const el = document.createElement(tag) as SlotElement;
     host.appendChild(el);
     el.setSlot("count", 5);
     expect(el.getSlot("count")).toBe(5);
@@ -237,12 +264,8 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     const tag = freshTag();
     // `makeApp` returns a fresh app per call, like the compiled module's `createApp`.
     defineKumikiElement(tag, makeApp);
-    type SlotEl = HTMLElement & {
-      setSlot(n: string, v: unknown): void;
-      getSlot(n: string): unknown;
-    };
-    const el1 = document.createElement(tag) as SlotEl;
-    const el2 = document.createElement(tag) as SlotEl;
+    const el1 = document.createElement(tag) as SlotElement;
+    const el2 = document.createElement(tag) as SlotElement;
     host.appendChild(el1);
     host.appendChild(el2);
     el1.setSlot("count", 7);
@@ -269,5 +292,32 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it.each([
+    ["one shared app", (): AppShape | (() => AppShape) => makeOnlineApp()],
+    ["a createApp factory", (): AppShape | (() => AppShape) => makeOnlineApp],
+  ])("lets a throw from disposing %s out of disconnectedCallback, and mounts it again on reconnect", (_, appFor) => {
+    const tag = freshTag();
+    defineKumikiElement(tag, appFor());
+    const el = document.createElement(tag) as SlotElement & {
+      connectedCallback(): void;
+      disconnectedCallback(): void;
+    };
+    host.appendChild(el);
+    const stuck = new Error("listener stuck");
+    // Called as a browser calls them when the element is taken out and put back, not through
+    // `remove()`: happy-dom rethrows the throw where a browser reports it, and the removal would
+    // run `disconnectedCallback` a second time, which lets go of the mount on its own.
+    whileOnlineStaysOn(stuck, () => {
+      expect(() => el.disconnectedCallback()).toThrow(stuck);
+    });
+    el.connectedCallback();
+    expect(el.textContent).toBe("Count: 0");
+    // The old mount's `online` listener never came off; the disposed app ignores it.
+    window.dispatchEvent(new Event("online"));
+    expect(el.textContent).toBe("Count: 1");
+    el.setSlot("count", 4);
+    expect(el.textContent).toBe("Count: 4");
   });
 });

@@ -1,5 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
+  "//isolatedDeclarations": "Off: the tables in src are checked with `as const satisfies` on the literal, which refuses a key the type lacks. The flag would move each check into a statement of its own, where a misspelt optional field passes.",
   "compilerOptions": {
     "outDir": "dist",
     "rootDir": "src",

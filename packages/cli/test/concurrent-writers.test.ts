@@ -8,7 +8,6 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
 import { hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -21,7 +20,6 @@ import { seedCopy } from "./helpers/files.ts";
 const here = dirname(fileURLToPath(import.meta.url));
 const COUNTER = app("01-counter");
 const MUTATE = pathToFileURL(resolve(here, "../src/mutate.ts")).href;
-const TSX = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
 const WAIT_ENV = "KUMIKI_WRITE_LOCK_WAIT_MS";
 
 let file = "";
@@ -36,10 +34,10 @@ afterEach(() => {
   for (const h of holders) h.kill();
 });
 
-/** Run a script under tsx in a child process; resolves with its stdout. */
+/** Run a script in a child process, which strips the types of what it imports; resolves with its stdout. */
 const runChild = (script: string, args: string[]): Promise<string> =>
   new Promise((done, fail) => {
-    const child = spawn(process.execPath, ["--import", TSX, script, ...args], {
+    const child = spawn(process.execPath, [script, ...args], {
       stdio: ["ignore", "pipe", "pipe"],
     });
     let out = "";

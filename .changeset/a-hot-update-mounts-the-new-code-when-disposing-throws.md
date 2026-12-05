@@ -14,3 +14,8 @@ step that threw it:
 ```
 disposing the old app threw: log refused the cancelled save
 ```
+
+That overlay stays up until it is dismissed or a later update mounts: the
+episodes the new code commits do not close it. It shows where each throw came
+from, for each error an `AggregateError` holds: a panic's location, the stack
+and each cause. Each throw is also logged to the console.

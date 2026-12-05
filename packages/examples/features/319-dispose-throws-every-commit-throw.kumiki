@@ -1,0 +1,58 @@
+# Feature: disposing the app with several requests in flight throws what each
+# of their episodes' commits threw (spec/runtime.md).
+#
+# `loadQuote` and `loadAuthor` each retry a 5xx once, 500ms later. Clicking
+# Load quote and then Load author starts one request apiece, each on the
+# click's own episode, and neither episode commits while its request is still
+# going. Disposing the app aborts both, records an `effect-cancel` on each
+# episode, and so commits both.
+#
+# A host whose episode logger throws as it is handed an episode throws on both
+# commits. `dispose` still commits the second after the first threw, and then
+# throws both, as one `AggregateError` holding them in the order the requests
+# were cancelled.
+#
+# The scenario starts both requests with nothing throwing: each first attempt
+# answers 503, and the scenario ends inside the 500ms waits, so disposing the
+# app cancels both. `packages/tests/src/dispose-throws-every-commit-throw.test.ts`
+# disposes it under a logger that throws on each commit, and sees both throws.
+
+type Quote  = {text: Text, author: Text}
+type Author = {name: Text}
+
+slot quote  : Text = "idle"
+slot author : Text = "idle"
+
+effect loadQuote  cap=http.get
+                  in=Unit
+                  out=Result(Quote, HttpError)
+                  retry=linear(2, 500ms)
+                  map-request={url: "/quote", decode: Decoder.Json(Quote)}
+effect loadAuthor cap=http.get
+                  in=Unit
+                  out=Result(Author, HttpError)
+                  retry=linear(2, 500ms)
+                  map-request={url: "/author", decode: Decoder.Json(Author)}
+
+reducer getQuote     on=ui.click(QuoteBtn)    do= quote := "loading"
+                                                  emit loadQuote()
+reducer gotQuote     on=loadQuote.ok($q, _)   do= quote := $q.text
+reducer quoteFailed  on=loadQuote.err($e, _)  do= quote := "failed: " + $e.message
+reducer getAuthor    on=ui.click(AuthorBtn)   do= author := "loading"
+                                                  emit loadAuthor()
+reducer gotAuthor    on=loadAuthor.ok($a, _)  do= author := $a.name
+reducer authorFailed on=loadAuthor.err($e, _) do= author := "failed: " + $e.message
+
+tile QuoteBtn  = button(text="Load quote", onClick=getQuote) {id: "quote"}
+tile AuthorBtn = button(text="Load author", onClick=getAuthor) {id: "author"}
+tile App = column(
+    QuoteBtn,
+    AuthorBtn,
+    text("quote: " + quote),
+    text("author: " + author)
+) {pad: "lg", gap: "md"}
+
+app DisposeThrowsEveryCommitThrow
+    caps   = [http.get]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

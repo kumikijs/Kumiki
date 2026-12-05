@@ -297,9 +297,26 @@ export function hydrate(
   });
 }
 
-export const _stdlib = { ..._stdlibCore, ..._stdlibTest };
+const stdlib = { ..._stdlibCore, ..._stdlibTest };
+export const _stdlib: Omit<typeof _stdlibCore, keyof typeof _stdlibTest> & typeof _stdlibTest =
+  stdlib;
+// Spread members get no excess-property check: a third spread in `stdlib` fails here instead of
+// leaving the declared type behind the value.
+_stdlib satisfies typeof stdlib;
 
-export const builtinEffects = {
+export const builtinEffects: {
+  storageRead: typeof storageRead;
+  storageWrite: typeof storageWrite;
+  storageClear: typeof storageClear;
+  sessionRead: typeof sessionRead;
+  sessionWrite: typeof sessionWrite;
+  sessionClear: typeof sessionClear;
+  httpFetch: typeof httpFetch;
+  indexedRead: typeof indexedRead;
+  indexedWrite: typeof indexedWrite;
+  indexedDelete: typeof indexedDelete;
+  indexedQuery: typeof indexedQuery;
+} = {
   storageRead,
   storageWrite,
   storageClear,
