@@ -500,6 +500,17 @@ FAIL  replay-empty-log (Nms)
 
 Replaying nothing leaves every slot at its initial value, which is what `slots-equal: from-log` expects of a log that wrote none, and raises no panic and no error, so every expectation would hold over a fixture that a failed re-record emptied. Record the log again.
 
+An `.ok` / `.err` entry reducer whose result the log does not carry — an `ssr.hydrate` bootstrap from a trimmed or hand-edited log — **fails** an `episode-test` too, after the episodes that were not replayed and ahead of every `expect`, and the report names the episode and the reducer:
+
+```
+FAIL  bootstrap-without-its-result (Nms)
+  expected: a recorded result for every entry reducer
+  actual:   ep_0001: no recorded result for loaded
+  diff at:  episodes
+```
+
+Replay runs that reducer with no `$1` ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), so the slots it writes and any panic it raises come from the missing value, not from the program: `no-panics` / `no-errors` alone would hold over it, and `slots-equal` would name the slot that ended wrong rather than the result the reducer never had. Record the log again.
+
 ## 8.7 The Runner
 
 ```bash
