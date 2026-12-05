@@ -511,6 +511,17 @@ FAIL  bootstrap-without-its-result (Nms)
 
 Replay runs that reducer with no `$1` ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), so the slots it writes and any panic it raises come from the missing value, not from the program: `no-panics` / `no-errors` alone would hold over it, and `slots-equal` would name the slot that ended wrong rather than the result the reducer never had. Record the log again.
 
+A `from-log` mock that finds no recorded result left for an emit — the log was trimmed, was recorded before the effect finished, or the program now emits the effect more often than it did — **fails** an `episode-test` too, after the checks above and ahead of every `expect`, and the report names the episode and the effect once for each such emit:
+
+```
+FAIL  from-log-with-nothing-recorded (Nms)
+  expected: a recorded result for every emit a from-log mock answers
+  actual:   ep_0001: no recorded result left for save
+  diff at:  mocks
+```
+
+The emit gets no result, as under `ignore`, so the `.ok` / `.err` reducers the recorded run went on to do not run ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)): `no-panics` / `no-errors` would hold over the lost result, and `slots-equal` would name a slot those reducers left unwritten. Record the log again, or mock the effect `ignore` where dropping its result is what the test means.
+
 ## 8.7 The Runner
 
 ```bash

@@ -257,6 +257,51 @@ test bootstrap-without-its-result =
   });
 });
 
+describe("an episode-test whose `from-log` mock finds no recorded result left", () => {
+  const SAVE = (mock: string) => `slot n : Int = 0
+effect save cap=storage.write
+            in=Int
+            out=Result(Int, Text)
+reducer start on=ui.click(Btn) do= emit save(n)
+reducer saved on=save.ok($v, _) do= n := $v
+tile Btn = button(text="go", onClick=start)
+tile App = column(heading("n = " + n.show), Btn)
+app FromLogGap
+    caps   = [storage.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+test from-log-with-nothing-recorded =
+    episode-test
+        load   = "log.jsonl"
+        mocks  = {save: ${mock}}
+        expect = {no-panics: true, no-errors: true}
+`;
+  const episode = (steps: string): string =>
+    `{"id":"ep_0001","trigger":{"kind":"ui.click","target":"Btn","payload":{}},"steps":[{"kind":"reducer","name":"start","slot-diffs":[],"emits":[{"effect":"save","args":[0]}]}${steps}],"status":"completed"}\n`;
+  const RESULT =
+    ',{"kind":"effect-start","name":"save","args":[0]},{"kind":"effect-end","name":"save","result":"ok","value":0}';
+
+  it("fails, naming the episode and the effect", async () => {
+    expect(await testOver(SAVE("from-log"), episode(""))).toMatchObject({
+      name: "from-log-with-nothing-recorded",
+      pass: false,
+      diffAt: "mocks",
+      expected: "a recorded result for every emit a from-log mock answers",
+      actual: "ep_0001: no recorded result left for save",
+    });
+  });
+
+  it.each([
+    ["the log carries the result", "from-log", episode(RESULT)],
+    ["the mock is `ignore`", "ignore", episode("")],
+  ])("passes when %s", async (_, mock, log) => {
+    expect(await testOver(SAVE(mock), log)).toMatchObject({
+      name: "from-log-with-nothing-recorded",
+      pass: true,
+    });
+  });
+});
+
 describe("a test whose body throws", () => {
   it.each<[string, unknown, string]>([
     [
