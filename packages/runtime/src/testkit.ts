@@ -291,6 +291,17 @@ export const _stdlibTest = {
     };
   }): TestResult {
     const { name, app, episodes, mocks, expect } = input;
+    // Replaying no episode leaves every slot at its initial value, which is what `from-log`
+    // expects of an empty log, and raises nothing, so every `expect` would hold over it.
+    if (episodes.length === 0) {
+      return {
+        name,
+        pass: false,
+        expected: "at least one episode in the log",
+        actual: "the log holds no episodes, so nothing was replayed",
+        diffAt: "load",
+      };
+    }
     const report = replayEpisodes({ app, episodes, mocks, observer: () => "continue" });
 
     // Ahead of every `expect`: an episode that was not replayed moved no slot and raised
