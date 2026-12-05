@@ -3,16 +3,22 @@ import type {
   EffectSpec,
   EmitSpec,
   EpisodeLogEntry,
-  EpisodeStep,
   ReducerSpec,
   ReplayEvent,
   ReplayReport,
 } from "@kumikijs/runtime";
-import { replayEpisodes } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lifecycleReducer } from "./helpers/app.ts";
 import { captureConsole } from "./helpers/console.ts";
-import { mountLogged, replayableApp } from "./helpers/episode-apps.ts";
+import {
+  type Beat,
+  beatsOf,
+  eventBeat,
+  mountLogged,
+  replayableApp,
+  replayInto,
+  stepBeat,
+} from "./helpers/episode-apps.ts";
 
 beforeEach(() => {
   captureConsole("error");
@@ -22,43 +28,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
 });
-
-/** A step, or a replayed event of one, by what it is and what it names. */
-type Beat = {
-  kind: string;
-  name?: string;
-  category?: string | undefined;
-  location?: string | undefined;
-};
-
-function stepBeat(s: EpisodeStep): Beat | undefined {
-  switch (s.kind) {
-    case "reducer":
-    case "effect-start":
-    case "effect-end":
-      return { kind: s.kind, name: s.name };
-    case "effect-cancel":
-      return { kind: s.kind, name: s.targetId };
-    case "panic":
-      return { kind: s.kind, category: s.category, location: s.location };
-    default:
-      return undefined;
-  }
-}
-
-function eventBeat(ev: ReplayEvent): Beat | undefined {
-  switch (ev.kind) {
-    case "reducer":
-    case "effect-start":
-    case "effect-end":
-    case "effect-cancel":
-      return { kind: ev.kind, name: ev.name };
-    case "panic":
-      return { kind: ev.kind, category: ev.category, location: ev.location };
-    default:
-      return undefined;
-  }
-}
 
 /** What an `app.error` reducer was handed, as it reached the reducer. */
 type Seen = { reducer: string; event: unknown };
@@ -148,7 +117,10 @@ async function recordClick(
     const recorded = mounted.logger.list();
     return {
       log: JSON.parse(JSON.stringify(recorded)) as EpisodeLogEntry[],
-      beats: recorded.flatMap((ep) => ep.steps.flatMap((s) => stepBeat(s) ?? [])),
+      beats: beatsOf(
+        recorded.flatMap((ep) => ep.steps),
+        stepBeat,
+      ),
     };
   } finally {
     mounted.dispose();
@@ -161,28 +133,34 @@ function replayLog(
   log: EpisodeLogEntry[],
 ): { report: ReplayReport; events: ReplayEvent[] } {
   const events: ReplayEvent[] = [];
-  const report = replayEpisodes({
-    app: {
-      live: app.live,
-      slots: app.slots,
-      reducers: app.reducers,
-      effects: app.effects,
-      caps: app.caps,
-    },
-    episodes: log,
-    mocks: { tick: { policy: "from-log" } },
-    observer: (ev) => {
+  const report = replayInto(
+    app,
+    log,
+    (ev) => {
       events.push(ev);
       return "continue";
     },
-  });
+    { tick: { policy: "from-log" } },
+  );
   return { report, events };
 }
 
-const NO_EFFECT = { kind: "panic", category: "effect", location: `effect "sve"` };
-const REFUSED = { kind: "panic", category: "capability", location: `effect "save"` };
-const REDUCER_PANIC = (reducer: string): Beat => ({
+const NO_EFFECT: Beat = {
   kind: "panic",
+  message: `effect "sve" is not declared in app.effects`,
+  category: "effect",
+  location: `effect "sve"`,
+};
+const REFUSED: Beat = {
+  kind: "panic",
+  message: `capability "storage.write" is not declared in app.caps`,
+  category: "capability",
+  location: `effect "save"`,
+};
+/** The panic of `reducer`, whose body threw `message`. */
+const REDUCER_PANIC = (reducer: string, message: string): Beat => ({
+  kind: "panic",
+  message,
   category: "reducer",
   location: `reducer "${reducer}"`,
 });
@@ -194,7 +172,7 @@ describe("replay runs the app.error reducers the run ran", () => {
       failure: "a reducer's panic",
       shape: { panics: true },
       episodes: 1,
-      beats: [REDUCER_PANIC("submit"), ran("on-panic")],
+      beats: [REDUCER_PANIC("submit", "boom"), ran("on-panic")],
       caught: 1,
     },
     {
@@ -275,7 +253,7 @@ describe("replay runs the app.error reducers the run ran", () => {
         ran("submit"),
         { kind: "effect-start", name: "tick" },
         { kind: "effect-end", name: "tick" },
-        REDUCER_PANIC("ticked"),
+        REDUCER_PANIC("ticked", "tick went wrong"),
         ran("on-panic"),
       ],
       caught: 1,
@@ -287,7 +265,7 @@ describe("replay runs the app.error reducers the run ran", () => {
         catchers: (seen: Seen[]) => [catcher("first", seen), catcher("second", seen)],
       },
       episodes: 1,
-      beats: [REDUCER_PANIC("submit"), ran("first"), ran("second")],
+      beats: [REDUCER_PANIC("submit", "boom"), ran("first"), ran("second")],
       caught: 2,
     },
   ])("after $failure", async (row) => {
@@ -299,7 +277,7 @@ describe("replay runs the app.error reducers the run ran", () => {
     const app = shaped(row.shape, replaySeen);
     const { report, events } = replayLog(app, log);
 
-    expect(events.flatMap((ev) => eventBeat(ev) ?? [])).toEqual(recorded);
+    expect(beatsOf(events, eventBeat)).toEqual(recorded);
     expect(replaySeen).toEqual(liveSeen);
     expect(report.finalSlots.caught).toBe(row.caught);
     expect(report.finalSlots.last).not.toBe("-");
@@ -314,12 +292,16 @@ describe("replay runs the app.error reducers the run ran", () => {
         }),
         catcher("second", seen),
       ],
-      beats: [REDUCER_PANIC("submit"), REDUCER_PANIC("r-apperror"), ran("second")],
+      beats: [
+        REDUCER_PANIC("submit", "boom"),
+        REDUCER_PANIC("r-apperror", "the handler broke too"),
+        ran("second"),
+      ],
     },
     {
       failure: "emits an effect the dispatcher refuses",
       catchers: (seen: Seen[]) => [catcher("on-panic", seen, [{ effect: "sve", args: [] }])],
-      beats: [REDUCER_PANIC("submit"), ran("on-panic"), NO_EFFECT],
+      beats: [REDUCER_PANIC("submit", "boom"), ran("on-panic"), NO_EFFECT],
     },
   ])("does not tell app.error about an app.error reducer that $failure", async (row) => {
     const liveSeen: Seen[] = [];
@@ -330,9 +312,30 @@ describe("replay runs the app.error reducers the run ran", () => {
     const replaySeen: Seen[] = [];
     const { report, events } = replayLog(shaped(shape, replaySeen), log);
 
-    expect(events.flatMap((ev) => eventBeat(ev) ?? [])).toEqual(recorded);
+    expect(beatsOf(events, eventBeat)).toEqual(recorded);
     expect(replaySeen).toEqual(liveSeen);
     expect(report.finalSlots.caught).toBe(1);
+  });
+
+  it.each([
+    { kind: "once" as const },
+    { kind: "throttle" as const, ms: 1000 },
+  ])("tells app.error about each refused emit under $kind, where the run told it about the one that launched", async (policy) => {
+    const save = { effect: "save", args: ["draft"] };
+    const shape = { emits: [save, save], policy };
+    const { log, beats: recorded } = await recordClick(shaped(shape, []), 1);
+    expect(recorded).toEqual([ran("submit"), REFUSED, ran("on-panic")]);
+
+    const { report, events } = replayLog(shaped(shape, []), log);
+
+    expect(beatsOf(events, eventBeat)).toEqual([
+      ran("submit"),
+      REFUSED,
+      ran("on-panic"),
+      REFUSED,
+      ran("on-panic"),
+    ]);
+    expect(report.finalSlots.caught).toBe(2);
   });
 
   it("replays what an app.error reducer emitted, and the reducers its result runs", async () => {
@@ -342,7 +345,7 @@ describe("replay runs the app.error reducers the run ran", () => {
     };
     const { log, beats: recorded } = await recordClick(shaped(shape, []), 1);
     expect(recorded).toEqual([
-      REDUCER_PANIC("submit"),
+      REDUCER_PANIC("submit", "boom"),
       ran("on-panic"),
       { kind: "effect-start", name: "tick" },
       { kind: "effect-end", name: "tick" },
@@ -351,7 +354,7 @@ describe("replay runs the app.error reducers the run ran", () => {
 
     const { report, events } = replayLog(shaped(shape, []), log);
 
-    expect(events.flatMap((ev) => eventBeat(ev) ?? [])).toEqual(recorded);
+    expect(beatsOf(events, eventBeat)).toEqual(recorded);
     expect(report.finalSlots).toMatchObject({ caught: 1, ticks: 1 });
   });
 
@@ -383,20 +386,9 @@ describe("replay runs the app.error reducers the run ran", () => {
     const app = shaped({ panics: true }, []);
     const seen: string[] = [];
 
-    const report = replayEpisodes({
-      app: {
-        live: app.live,
-        slots: app.slots,
-        reducers: app.reducers,
-        effects: app.effects,
-        caps: app.caps,
-      },
-      episodes: log,
-      mocks: {},
-      observer: (ev) => {
-        seen.push(ev.kind);
-        return ev.kind === "reducer" ? "stop" : "continue";
-      },
+    const report = replayInto(app, log, (ev) => {
+      seen.push(ev.kind);
+      return ev.kind === "reducer" ? "stop" : "continue";
     });
 
     expect(seen).toEqual(["episode-start", "panic", "reducer"]);
