@@ -370,7 +370,10 @@ function occupantOf(v: Expr | TileExpr, sym: SymbolTable, ctx: Ctx): Occupant {
     if (builtin && v.bare === undefined) return { kind: "tile" };
     const value = valueNamed(v.name, v.pos, sym, ctx);
     if (value && !(builtin && value.kind === "out-of-scope")) return value;
-    return builtin ? { kind: "tile" } : { kind: "unknown", name: v.name };
+    if (builtin) return { kind: "tile" };
+    // The parser reads a capitalised name as a tile call here, and a variant tag no tile has is
+    // the constructor it is wherever a value is read, bare or applied.
+    return sym.constructorTags.has(v.name) ? { kind: "value" } : { kind: "unknown", name: v.name };
   }
   if (v.kind !== "Ref") return { kind: "value" };
   const value = valueNamed(v.name, v.pos, sym, ctx);
