@@ -20,7 +20,13 @@ import {
   userPanicInfo,
 } from "./core.ts";
 
-export type KeyKind = "number" | "bool" | "value";
+/**
+ * How a Map's keys or a Set's members read back from the object keys they are stored under.
+ * Codegen hands one for every Map or Set receiver, so `filter`, `map` and `to-list`, which an
+ * Option shares, read the receiver by its entries even when one of its keys is "_tag". A
+ * receiver whose type the checker could not decide is handed none.
+ */
+export type KeyKind = "text" | "number" | "bool" | "value";
 
 // What the type says and the value does not: a record and a Map are both plain objects, a Set
 // is an object of its keys, and a Tuple is an array like a List.
@@ -41,6 +47,7 @@ const isDescriptor = (s: ShowShape | undefined): s is Descriptor => Array.isArra
 function restoreKey(key: string, kind: KeyKind | undefined): unknown {
   switch (kind) {
     case undefined:
+    case "text":
       return key;
     case "number":
       return Number(key);
@@ -259,11 +266,11 @@ export const _stdlibCore = {
   },
   filter(coll: unknown, pred: (x: unknown) => boolean, kind?: KeyKind): unknown {
     if (Array.isArray(coll)) return coll.filter((x) => pred(x));
-    if (_stdlibCore.variantIs(coll, "Some")) {
+    if (kind === undefined && _stdlibCore.variantIs(coll, "Some")) {
       const value = (coll as { _0: unknown })._0;
       return pred(value) ? coll : _stdlibCore.None;
     }
-    if (_stdlibCore.variantIs(coll, "None")) return coll;
+    if (kind === undefined && _stdlibCore.variantIs(coll, "None")) return coll;
     if (coll && typeof coll === "object") {
       return Object.fromEntries(
         Object.entries(coll).filter(([k, v]) => pred([restoreKey(k, kind), v])),
@@ -306,13 +313,15 @@ export const _stdlibCore = {
   },
   mapOver(coll: unknown, fn: (x: unknown) => unknown, kind?: KeyKind): unknown {
     if (Array.isArray(coll)) return coll.map(fn);
-    // Told apart by the variant tag, as `filter` does, not by a `_tag` field alone, which a `Map(Text, _)` may hold as a key.
-    for (const tag of ["Some", "Ok"]) {
-      if (_stdlibCore.variantIs(coll, tag)) {
-        return { _tag: tag, _0: fn((coll as { _0: unknown })._0) };
+    // A Map comes with its key kind, so only a receiver of undecided type is read by its `_tag`.
+    if (kind === undefined) {
+      for (const tag of ["Some", "Ok"]) {
+        if (_stdlibCore.variantIs(coll, tag)) {
+          return { _tag: tag, _0: fn((coll as { _0: unknown })._0) };
+        }
       }
+      if (_stdlibCore.variantIs(coll, "None") || _stdlibCore.variantIs(coll, "Err")) return coll;
     }
-    if (_stdlibCore.variantIs(coll, "None") || _stdlibCore.variantIs(coll, "Err")) return coll;
     if (coll && typeof coll === "object") {
       return Object.fromEntries(
         Object.entries(coll).map(([k, v]) => [k, fn([restoreKey(k, kind), v])]),
@@ -597,7 +606,7 @@ export const _stdlibCore = {
   },
   /** Set(T).to-list / Option(T).to-list → List(T). */
   toList(v: unknown, kind?: KeyKind): unknown[] {
-    if (v && typeof v === "object" && "_tag" in (v as Record<string, unknown>)) {
+    if (kind === undefined && v && typeof v === "object" && "_tag" in v) {
       const o = v as { _tag: string; _0?: unknown };
       return o._tag === "Some" ? [o._0] : [];
     }

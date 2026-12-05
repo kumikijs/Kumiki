@@ -129,8 +129,8 @@ export function keyKindOfReader(
 ): KeyKind | undefined {
   const t = unaliasType(recv, sym);
   if (t?.kind !== "TypeApp" || !KEY_READERS[t.name]?.has(member)) return undefined;
-  const rep = keyRepresentation(t.args[0] ?? null, sym);
-  return rep === "text" || rep === null ? undefined : rep;
+  // A key the walk cannot place reads back as the string it is stored under, as a Text key does.
+  return keyRepresentation(t.args[0] ?? null, sym) ?? "text";
 }
 
 // The type parameter each receiver stores as object keys, which a Map's `filter` / `map` and a
