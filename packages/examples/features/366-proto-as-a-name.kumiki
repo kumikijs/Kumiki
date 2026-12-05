@@ -1,5 +1,5 @@
-# Feature (testing.md): a `for-all` binder or a record field named
-# `__proto__` is generated like any other.
+# Feature (testing.md, language.md): a `for-all` binder, a record field and a
+# tile prop named `__proto__` are each a name like any other.
 #
 # `bump-from-a-record` generates values of `R`, whose field `__proto__` is an
 # Int, and `bump-from-a-binder` binds `__proto__` itself to a generated Int.
@@ -7,10 +7,19 @@
 # `"__proto__"` goes to the inherited setter and makes no key, so a value built
 # that way would hand the trial `Object.prototype` instead.
 #
+# `Note`'s props block writes a prop `__proto__`, which no tile reads, so the
+# note renders as it would with any other prop no tile reads. Written as a
+# plain JavaScript key, the record would have become the props' prototype, and
+# the text would have read its `pad` as a prop of its own.
+#
 # `packages/runtime/test/property-test-generation.test.ts` checks that a
 # generated record, Map, Set or binder holds `__proto__` as its own key, and
 # `packages/compiler/test/for-all-proto-name.test.ts` that a compiled
-# property-test reports it in a counterexample.
+# property-test reports it in a counterexample. Padding is not in a headless
+# scenario's view (it reads text, not styles), so
+# `packages/compiler/test/block-prop-proto.test.ts` checks the props hold
+# `__proto__` as their own, and `packages/tests/src/block-prop-proto.test.ts`
+# that it renders as an unknown prop does.
 
 type R = {__proto__: Int, n: Int}
 
@@ -20,9 +29,11 @@ reducer bump on=ui.click(Bump) do= rec := {__proto__: rec.__proto__ + 1, n: rec.
 
 tile Bump = button(text="Bump")
 
-tile App = column(Bump, text("rec: " + rec.show))
+tile Note = text("note") {__proto__: {pad: "lg"}}
 
-app PropertyTestProtoName
+tile App = column(Bump, Note, text("rec: " + rec.show))
+
+app ProtoAsAName
   caps   = []
   routes = {"/" -> App, "/404" -> App}
   init   = []
