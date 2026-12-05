@@ -1,4 +1,5 @@
 import { type ControlVerb, readControl, refusesControl } from "./control-check.ts";
+import { reportPanic } from "./core.ts";
 import type { AppShape, NeverEqualCause, ReconcileFallback, RuntimeDiagnostic } from "./index.ts";
 import { mount } from "./index.ts";
 
@@ -144,11 +145,19 @@ export async function smoke(
 
     return finish();
   } finally {
-    // `finish` has disposed the mount already, unless the run threw before it got there. That throw is what the caller gets, and what disposing reports here has no report to go on.
-    disposeMount();
+    // Unhooked first: nothing after this can leave them hooked, and what disposing reports reaches
+    // the console.
     console.error = origConsoleError;
     w.removeEventListener?.("error", onError);
     w.removeEventListener?.("unhandledrejection", onRejection);
+    // `finish` has disposed the mount already, unless the run threw before it got there. That
+    // throw is what the caller gets, and what disposing throws has no report to go into, so the
+    // console reports it.
+    try {
+      dispose?.();
+    } catch (e) {
+      reportPanic("disposing the mount of a run that threw", e);
+    }
   }
 
   function finish(): SmokeReport {
@@ -169,7 +178,6 @@ export async function smoke(
     if (!disposeNow) return;
     dispose = undefined;
     phase = "dispose";
-    currentTrigger = undefined;
     try {
       disposeNow();
     } catch (e) {

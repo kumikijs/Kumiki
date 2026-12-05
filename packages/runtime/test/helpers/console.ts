@@ -8,3 +8,6 @@ export function captureConsole(level: "error" | "warn" | "log" = "error"): strin
   });
   return lines;
 }
+
+/** The first line of `message`: a console report or a smoke issue may follow it with a stack. */
+export const firstLine = (message: string): string => message.split("\n")[0] ?? message;

@@ -6,7 +6,7 @@ import {
   readControl,
   StepRefusal,
 } from "./control-check.ts";
-import { standInValue } from "./core.ts";
+import { reportPanic, standInValue } from "./core.ts";
 import { dispatchFault } from "./dispatch-check.ts";
 import type { EpisodeLogger } from "./episode.ts";
 import type { AppShape, EffectResult, RuntimeDiagnostic } from "./index.ts";
@@ -138,8 +138,18 @@ export async function runScenario(
     try {
       dispose = mount(app, root, mountOpts).dispose;
     } catch (e) {
+      // What the mount logged before it threw, stopping the app it had started among it.
       steps.push(
-        mkStep(undefined, "mount", [`mount threw: ${errStr(e)}`], [], app, rendered(), []),
+        mkStep(
+          undefined,
+          "mount",
+          [...errorBuf, `mount threw: ${errStr(e)}`],
+          [...emitBuf],
+          app,
+          rendered(),
+          [],
+          [...diagBuf],
+        ),
       );
       return finish();
     }
@@ -193,16 +203,24 @@ export async function runScenario(
     }
     return finish();
   } finally {
-    // `finish` has disposed the mount already, unless the run threw before it got there. That throw is what the caller gets, and what disposing reports here has no report to go on.
-    disposeMount();
+    // Unhooked first: nothing after this can leave them hooked, and what disposing reports reaches
+    // the console.
+    console.error = origConsoleError;
+    w.removeEventListener?.("error", onError);
+    w.removeEventListener?.("unhandledrejection", onRejection);
+    // `finish` has disposed the mount already, unless the run threw before it got there. That
+    // throw is what the caller gets, and what disposing throws has no report to go into, so the
+    // console reports it.
+    try {
+      dispose?.();
+    } catch (e) {
+      reportPanic("disposing the mount of a run that threw", e);
+    }
     // Disposing closed every confirm the app left open. A toast leaves when it is dismissed or its timer fires, which may be seconds away or, for an `error` toast, never, and it may not outlive the report in a shared document. Nor may the stack it leaves empty; one still holding another app's toast stays.
     for (const el of opened()) if (el.matches(TOAST_SELECTOR)) el.remove();
     for (const el of document.querySelectorAll(TOAST_STACK_SELECTOR)) {
       if (!el.firstElementChild) el.remove();
     }
-    console.error = origConsoleError;
-    w.removeEventListener?.("error", onError);
-    w.removeEventListener?.("unhandledrejection", onRejection);
   }
 
   function finish(): ScenarioReport {

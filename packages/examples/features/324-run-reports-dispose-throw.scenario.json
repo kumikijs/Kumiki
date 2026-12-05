@@ -7,7 +7,7 @@
     {
       "label": "Save waits out its 5s debounce; the scenario ends here, and disposing the app cancels the save",
       "do": { "click": "#save" },
-      "expect": { "noErrors": true, "state": { "saved": "" }, "domIncludes": ["saved: "] }
+      "expect": { "noErrors": true, "state": { "saved": "" }, "domExcludes": ["saved: hello"] }
     }
   ]
 }
