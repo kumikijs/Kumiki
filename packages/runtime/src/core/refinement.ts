@@ -14,6 +14,11 @@ export type SlotMeta = {
   /** Declared `transient`: a hot update starts it at its initial value. */
   transient?: boolean;
   volatile?: boolean;
+  /**
+   * A key of the slot's type, compiled in for the dev server: a hot update that brings a different
+   * key starts the slot at its initial value.
+   */
+  typeKey?: string;
   /** Refinement predicate name + args — drives the `error` tile's message. */
   refineKind?: string;
   refineArgs?: (number | string)[];

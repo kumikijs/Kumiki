@@ -45,6 +45,15 @@ export type CodegenOptions = {
   /** Reads an `episode-test`'s `load` file; without it, such a test fails instead of replaying nothing. */
   readEpisodeLog?: (relativePath: string) => string;
   icons?: Record<string, string>;
+  /**
+   * Give each slot a key of its type (`typeKey`), which `kumiki dev` compares on a hot update to
+   * start a slot whose type changed at its initial value. Two compilations give a slot the same key
+   * only when its type is the same with every type name in it expanded (up to a 106-bit hash).
+   * Renaming a type, reordering a record's fields or a union's variants, and adding or dropping
+   * `nominal` or a refinement keep the key, except in a type too big to compare by its structure,
+   * whose key is of its definitions as written, names included. Off for production builds.
+   */
+  slotTypeKeys?: boolean;
 };
 
 export type CodegenResult = {
@@ -115,7 +124,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   lines.push("};");
   lines.push("");
 
-  for (const line of emitSlots(slots, ctx)) lines.push(line);
+  for (const line of emitSlots(slots, ctx, opts.slotTypeKeys)) lines.push(line);
   lines.push("");
 
   lines.push("const _live = {};");

@@ -12,7 +12,13 @@ import { app, feature } from "@kumikijs/examples";
 import type { AppShape } from "@kumikijs/runtime";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { APP_A, throwingCtx, transformCode, transformOf } from "./helpers/plugin.ts";
+import {
+  APP_A,
+  throwingCtx,
+  transformCode,
+  transformCodeUnder,
+  transformOf,
+} from "./helpers/plugin.ts";
 import { scratchRoot } from "./helpers/scratch.ts";
 
 const COUNTER = app("01-counter");
@@ -42,6 +48,34 @@ describe("vite-plugin-kumiki", () => {
     expect(code).toContain("export { createApp };");
     const { createApp } = await importModule<{ createApp: () => AppShape }>(code, "factory");
     expect(createApp().live).not.toBe(createApp().live);
+  });
+
+  it.each(
+    (["serve", "build"] as const).flatMap((command) =>
+      ["development", "production"].flatMap((mode) =>
+        [
+          { state: "on", slotTypeKeys: true, gives: "a key of its type" },
+          { state: "off", slotTypeKeys: false, gives: "no key" },
+        ].map((option) => ({ command, mode, ...option })),
+      ),
+    ),
+  )("under $command in $mode mode with slotTypeKeys $state, gives each slot $gives", async ({
+    command,
+    mode,
+    state,
+    slotTypeKeys,
+  }) => {
+    const code = await transformCodeUnder({ command, mode }, COUNTER_SRC, COUNTER, {
+      slotTypeKeys,
+    });
+    const { default: app } = await importModule<{ default: AppShape }>(
+      code,
+      `keys-${command}-${mode}-${state}`,
+    );
+    expect(
+      typeof app.slots.count?.typeKey,
+      `the key under ${command} in ${mode} mode with slotTypeKeys ${state}`,
+    ).toBe(slotTypeKeys ? "string" : "undefined");
   });
 
   it("ignores non-.kumiki ids", async () => {

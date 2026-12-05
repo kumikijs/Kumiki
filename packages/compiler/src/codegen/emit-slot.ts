@@ -4,14 +4,18 @@ import { carriesNestedRefinement } from "../refinement-positions.ts";
 import { type GenCtx, makeEvalCtx } from "./context.ts";
 import { refinementJs, refinementToJs } from "./emit-type.ts";
 import { jsOfExpr } from "./expr.ts";
+import { slotTypeKey } from "./slot-type-key.ts";
 
 export function slotGate(t: TypeExpr, gen: GenCtx): "walk" | "chain" | "none" {
   if (carriesNestedRefinement(t, gen)) return "walk";
   return refinementJs(t, gen) !== undefined ? "chain" : "none";
 }
 
-/** Emit the `_slots = { ... }` object literal body for all slot definitions. */
-export function emitSlots(slots: SlotDef[], gen: GenCtx): string[] {
+/**
+ * Emit the `_slots = { ... }` object literal body for all slot definitions, with each slot's
+ * {@link slotTypeKey} when `typeKeys`.
+ */
+export function emitSlots(slots: SlotDef[], gen: GenCtx, typeKeys = false): string[] {
   const lines: string[] = [];
   const nested = gen.refinements;
   lines.push("const _slots = {");
@@ -46,6 +50,7 @@ export function emitSlots(slots: SlotDef[], gen: GenCtx): string[] {
     }
     if (s.modifier === "transient") meta.push("transient: true");
     if (s.modifier === "volatile") meta.push("volatile: true");
+    if (typeKeys) meta.push(`typeKey: ${JSON.stringify(slotTypeKey(s.type, gen))}`);
     lines.push(`  ${JSON.stringify(s.name)}: { ${meta.join(", ")} },`);
   }
   lines.push("};");

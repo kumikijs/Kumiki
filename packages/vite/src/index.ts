@@ -52,6 +52,13 @@ export type KumikiPluginOptions = {
    * Default: false.
    */
   strictSelectorId?: boolean;
+  /**
+   * Give each compiled slot a key of its type (`typeKey`), which a hot update in `kumiki dev`
+   * compares to start a slot whose type changed at its initial value. `kumiki dev` turns it on;
+   * nothing else reads the key.
+   * Default: false.
+   */
+  slotTypeKeys?: boolean;
 };
 
 /** Rewriting unchanged contents would retrigger the watcher. */
@@ -163,6 +170,7 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
         ...(options.strictA11y ? { strictA11y: true as const } : {}),
         ...(options.strictIcons ? { strictIcons: true as const, iconNames } : {}),
         ...(options.strictSelectorId ? { strictSelectorId: true as const } : {}),
+        ...(options.slotTypeKeys ? { slotTypeKeys: true as const } : {}),
       } as const;
 
       // A lex or parse error leaves `compile` as an exception rather than a result.

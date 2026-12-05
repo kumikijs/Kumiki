@@ -381,7 +381,7 @@ slot toast : Option(Toast)    transient = None  # discarded on reload
 slot password : Text          volatile  = ""    # not written to the episode log either
 ```
 
-A slot with no modifier does not keep a value that the new code's refinement on the slot refuses: the slot starts at the new code's initial value instead. The new code then mounts as on any mount and runs `app.init` and `app.start` again, so a value they write replaces the kept one.
+A slot with no modifier does not keep its value when the new code changed the slot's type, since a value of the old type may be no value of the new one, nor when the new code's refinement on the slot refuses the value: the slot starts at the new code's initial value instead. The type is compared with every type name in it expanded, a recursive type by where it recurs rather than by its name. So a change to a type it refers to counts, as does one that only widens it, such as an added variant: types are compared, not values. Renaming a type, reordering a record's fields or a union's variants, or adding or dropping `nominal` or a refinement does not count. A type too big to compare this way is compared as written, so there renaming a type counts too. The new code then mounts as on any mount and runs `app.init` and `app.start` again, so a value they write replaces the kept one.
 
 ---
 

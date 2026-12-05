@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { compile } from "@kumikijs/compiler";
+import { compile, type ExtendedCodegenOptions } from "@kumikijs/compiler";
 import { nodeRuntimeBundleReader } from "@kumikijs/compiler/node";
 import type { AppShape } from "@kumikijs/runtime";
 
@@ -9,12 +9,18 @@ const here = dirname(fileURLToPath(import.meta.url));
 const TMP_ROOT = resolve(here, "../../test-tmp");
 mkdirSync(TMP_ROOT, { recursive: true });
 
-export async function buildAndLoad(kumikiPath: string, rootId: string): Promise<AppShape> {
+/** Compile the app at `kumikiPath` into one bundle, with `options` added, and load it. */
+export async function buildAndLoad(
+  kumikiPath: string,
+  rootId: string,
+  options: Pick<ExtendedCodegenOptions, "slotTypeKeys"> = {},
+): Promise<AppShape> {
   const src = readFileSync(kumikiPath, "utf8");
   const result = compile(src, {
     runtimeSpecifier: "ignored",
     bundle: true,
     readRuntimeBundle: nodeRuntimeBundleReader,
+    ...options,
   });
   if (result.kind !== "ok") {
     const summary = result.errors.map((e) => `${e.code} ${e.message}`).join("\n");
