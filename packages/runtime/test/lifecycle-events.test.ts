@@ -2,7 +2,7 @@ import type { AppShape, Episode, EpisodeLogger, ReducerSpec, TileNode } from "@k
 import { createEpisodeLogger, mount } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { bareApp, keylessEffect, lifecycleReducer, userTile } from "./helpers/app.ts";
-import { captureConsole } from "./helpers/console.ts";
+import { captureConsole, firstLine } from "./helpers/console.ts";
 import { freshRoot } from "./helpers/dom.ts";
 import {
   type LoggedMount,
@@ -525,7 +525,7 @@ describe("runtime: a mount that throws once the app has started", () => {
     };
     const left = watchGlobals();
     expect(thrownBy(() => mount(app, root, { episodeLogger: logger }))).toBe(NO_KEY);
-    expect(errors.map((line) => line.split("\n")[0])).toEqual(
+    expect(errors.map(firstLine)).toEqual(
       Array.from(
         { length: cancels },
         (_, i) =>

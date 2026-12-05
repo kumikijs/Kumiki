@@ -35,6 +35,7 @@ export {
   KumikiPanic,
   type PanicRecord,
   panicInfo,
+  reportPanic,
   reportRefusedEmit,
   reportUnhandledEffectError,
   userPanicInfo,

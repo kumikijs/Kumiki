@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {
+      "label": "nothing is saved at mount",
+      "expect": { "noErrors": true, "state": { "saved": "" }, "domIncludes": ["draft: hello"] }
+    },
+    {
+      "label": "Save waits out its 5s debounce; the scenario ends here, and disposing the app cancels the save",
+      "do": { "click": "#save" },
+      "expect": { "noErrors": true, "state": { "saved": "" }, "domExcludes": ["saved: hello"] }
+    }
+  ]
+}
