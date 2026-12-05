@@ -22,6 +22,12 @@ const EXPRESSION_KEYWORDS: ReadonlyMap<string, (pos: Pos) => Expr> = new Map([
   ["null", (pos: Pos): Expr => ({ kind: "Null", pos })],
 ]);
 
+function calledKeywordMessage(keyword: string): string {
+  return keyword === "null"
+    ? "`null` takes no parentheses, and is not a value — Kumiki has no null"
+    : `\`${keyword}\` is a value and takes no parentheses — write \`${keyword}\``;
+}
+
 function fieldNameOf(t: Token): string | undefined {
   if (t.kind === "ident") return t.value;
   if (t.kind === "kw" && !EXPRESSION_KEYWORDS.has(t.value)) return t.value;
@@ -256,8 +262,10 @@ export class ExpressionParser extends TypeParser {
       return { kind: "Str", value: t.value, pos: t.pos };
     }
     const expressionKeyword = t.kind === "kw" ? EXPRESSION_KEYWORDS.get(t.value) : undefined;
-    if (expressionKeyword) {
+    if (t.kind === "kw" && expressionKeyword) {
       this.next();
+      // Nothing continues one with `(`, so without this the `(` is reported by whatever reads next.
+      if (this.matchOp("(")) throw new ParseError(calledKeywordMessage(t.value), this.peek().pos);
       return expressionKeyword(t.pos);
     }
     if (t.kind === "kw" && t.value === "if") {
