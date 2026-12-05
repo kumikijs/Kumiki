@@ -14,7 +14,8 @@ export const CONTROL_DEMANDS = {
   navigate: "none",
   wait: "none",
   setProperty: "none",
-} as const satisfies Record<string, ControlDemand>;
+} as const;
+CONTROL_DEMANDS satisfies Record<string, ControlDemand>;
 
 /** A verb the table answers for: every action kind at either tier, which `scenario/vocabulary.ts` enforces. */
 export type ControlVerb = keyof typeof CONTROL_DEMANDS;

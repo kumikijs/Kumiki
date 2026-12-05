@@ -10,7 +10,10 @@ import { describe, expect, it } from "vitest";
 const benchmarksDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "benchmarks");
 
 // An output that does not check clean is listed here with how it fails.
-const KNOWN_BAD: Record<string, "parse" | readonly string[]> = {};
+const KNOWN_BAD: Record<string, "parse" | readonly string[]> = {
+  // Codex, writing from the spec alone, routed no `/404`.
+  "learning-cost/v5-synced-notes/results/Codex/output.kumiki": ["E0001"],
+};
 
 // The workspace links under benchmarks/node_modules lead into other packages' fixtures.
 const SKIP_DIRS = new Set(["node_modules", ".turbo", "dist"]);
@@ -42,7 +45,7 @@ const files = kumikiFiles(benchmarksDir).map((path) => ({
 
 describe("benchmark corpus", () => {
   it("finds the recorded outputs", () => {
-    expect(files.length).toBeGreaterThanOrEqual(16);
+    expect(files.length).toBeGreaterThanOrEqual(39);
     const present = new Set(files.map((f) => f.rel));
     expect(Object.keys(KNOWN_BAD).filter((rel) => !present.has(rel))).toEqual([]);
   });

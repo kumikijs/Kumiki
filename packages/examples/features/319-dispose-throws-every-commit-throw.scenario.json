@@ -1,0 +1,42 @@
+{
+  "effects": {
+    "loadQuote": [
+      {
+        "outcome": "err",
+        "value": { "status": 503, "message": "Service Unavailable", "body": "" }
+      },
+      { "outcome": "ok", "value": { "text": "Fresh quote", "author": "B" } }
+    ],
+    "loadAuthor": [
+      {
+        "outcome": "err",
+        "value": { "status": 503, "message": "Service Unavailable", "body": "" }
+      },
+      { "outcome": "ok", "value": { "name": "B" } }
+    ]
+  },
+  "steps": [
+    {
+      "label": "nothing loaded yet",
+      "expect": { "noErrors": true, "state": { "quote": "idle", "author": "idle" } }
+    },
+    {
+      "label": "the quote's first attempt answers 503, so it waits 500ms before its second",
+      "do": { "click": "#quote" },
+      "expect": {
+        "noErrors": true,
+        "state": { "quote": "loading", "author": "idle" },
+        "domIncludes": ["quote: loading"]
+      }
+    },
+    {
+      "label": "the author's does too; the scenario ends inside both waits, and disposing the app cancels both requests",
+      "do": { "click": "#author" },
+      "expect": {
+        "noErrors": true,
+        "state": { "quote": "loading", "author": "loading" },
+        "domIncludes": ["author: loading"]
+      }
+    }
+  ]
+}

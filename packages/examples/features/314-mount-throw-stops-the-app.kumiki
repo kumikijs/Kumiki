@@ -1,0 +1,37 @@
+# Feature: a mount that throws leaves nothing of the app running
+# (spec/lifecycle.md).
+#
+# `pulse` adds one to `ticks` 100ms after the mount, once, then stops its own
+# timer. `seeBoard` runs on `Board`'s first mount, in the render that ends the
+# mount, after the timer has started.
+#
+# A step of a mount throws past a reducer's body when what the reducer emitted
+# throws as it is dispatched, or when the host's episode logger throws as it
+# records the reducer. The throw leaves `mount`, which then hands back no
+# handle, so the app is disposed before the throw leaves: `pulse`'s timer stops
+# and the target is emptied. Mounting the app again starts its timer and runs
+# its reducers again; its slots keep what the failed mount wrote.
+#
+# The scenario mounts it with nothing throwing: `ticks` reads 1 once the timer
+# has fired, and stays 1. `packages/tests/src/mount-throw-stops-the-app.test.ts`
+# mounts it with an episode logger that throws as it records `seeBoard`, and
+# shows `pulse` never firing.
+
+slot shown : Bool = false
+slot ticks : Int  = 0
+
+reducer seeBoard on=tile.mount(Board)        do= shown := true
+reducer pulse    on=timer(100ms, name=pulse) do= ticks := ticks + 1
+                                                 stop-timer(pulse)
+
+tile Board = text("ticks=" + ticks.show) {id: "ticks"}
+
+tile App = column(
+    Board,
+    text(if shown then "shown" else "not shown") {id: "shown"}
+) {pad: "lg", gap: "md"}
+
+app MountThrowStopsTheApp
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

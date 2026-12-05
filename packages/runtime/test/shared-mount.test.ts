@@ -2,7 +2,7 @@ import type { AppShape, CapabilityProvider, EffectSpec, MountedApp } from "@kumi
 import { defineKumikiElement, mount } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareApp } from "./helpers/app.ts";
-import { freshRoot, freshTag } from "./helpers/dom.ts";
+import { freshRoot, freshTag, type SlotElement } from "./helpers/dom.ts";
 
 type Counter = AppShape & Partial<Pick<MountedApp, "_dispatch" | "_setSlot">>;
 
@@ -303,9 +303,8 @@ describe("one AppShape mounted into two hosts", () => {
     const tag = freshTag("kumiki-shared");
     const app = makeCounter();
     defineKumikiElement(tag, app, { attributeSlots: { label: { slot: "label" } } });
-    type SlotEl = HTMLElement & { setSlot(n: string, v: unknown): void };
     host.innerHTML = `<${tag} label="A"></${tag}><${tag} label="B"></${tag}>`;
-    const [el1, el2] = Array.from(host.querySelectorAll(tag)) as SlotEl[];
+    const [el1, el2] = Array.from(host.querySelectorAll(tag)) as SlotElement[];
     if (!el1 || !el2) throw new Error("elements did not upgrade");
 
     expect(app.live?.label).toBe("B");

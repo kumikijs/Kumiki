@@ -3,6 +3,7 @@ import { createEpisodeLogger, type EpisodeLogger } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { click, mountApp, tick, waitUntil } from "./helpers/dom.ts";
 import { loadApp } from "./helpers/load.ts";
+import { reports } from "./helpers/reports.ts";
 
 const EXAMPLE = feature("296-effect-launch-throw-reported");
 
@@ -63,7 +64,7 @@ describe("a throw as the first of two queued writes' episode commits (example 29
 
   it("reaches the console once", async () => {
     const { errors } = await sendBoth();
-    expect(errors.filter((line) => line.startsWith("[kumiki]"))).toEqual([
+    expect(reports(errors)).toEqual([
       expect.stringContaining(`[kumiki] error in effect "record": ${SINK_DOWN}`),
     ]);
   });

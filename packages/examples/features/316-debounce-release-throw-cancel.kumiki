@@ -1,0 +1,56 @@
+# Feature: under `policy=debounce`, an `http.cancel` that an `app.error`
+# reducer emits while an emit is releasing the request it replaced clears that
+# emit (spec/http.md, spec/runtime.md).
+#
+# `send` emits `record("a")` under `policy=debounce(50ms)` and keeps its id in
+# `lastId`. `cancel` hands `lastId` to `http.cancel`. `done` appends what each
+# `.ok` hands it to `log`. `onCrash` counts what `app.error` is told and
+# cancels `lastId` too.
+#
+# `debounce` waits 50ms on emits of the same effect and launches only the last
+# one, so a second click within 50ms replaces the first click's emit and
+# releases its request. A host's episode logger can throw as it records that
+# release. That throw is the logger failing: it is an error of the app, so
+# `app.error` fires with category "effect", inside the second click's dispatch,
+# before that click's emit has set its timer. `lastId` names that emit by then,
+# and `onCrash`'s cancel clears it as it would clear its timer: no write
+# arrives.
+#
+# The scenario, with nothing throwing, clicks twice within 50ms and sees one
+# write arrive, then clicks and cancels within 50ms and sees none.
+# `packages/tests/src/debounce-release-throw-cancel.test.ts` mounts this app
+# with an episode logger that throws as it records a released request, and
+# shows that after two clicks within 50ms no write arrives.
+
+slot log     : Text     = ""
+slot crashes : Int      = 0
+slot lastId  : EffectId = EffectId.none
+
+effect record cap=log.write
+              in=Text
+              out=Unit
+              policy=debounce(50ms)
+
+effect stop cap=http.cancel in=EffectId out=Unit
+
+reducer send    on=ui.click(Send)       do= lastId := emit record("a")
+reducer cancel  on=ui.click(Cancel)     do= emit stop(lastId)
+reducer done    on=record.ok(_, $sent)  do= log := log + $sent
+reducer failed  on=record.err(_, _)     do= log := log + "!"
+reducer onCrash on=app.error            do= crashes := crashes + 1
+                                           emit stop(lastId)
+
+tile Send   = button(text="Send a", onClick=send)   {id: "send"}
+tile Cancel = button(text="Cancel", onClick=cancel) {id: "cancel"}
+
+tile App = column(
+    Send,
+    Cancel,
+    text("log=" + log) {id: "log"},
+    text("app.error x" + crashes.show) {id: "crash"}
+) {pad: "lg", gap: "md"}
+
+app DebounceReleaseThrowCancel
+    caps   = [log.write, http.cancel]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
