@@ -810,9 +810,9 @@ The one emit with no episode to name is one from `app.init`, dispatched before t
 | `queue` | execute sequentially in FIFO |
 | `debounce(d)` | wait d ms on calls of the same name and execute only the last |
 | `throttle(d)` | discard additional calls of the same name within d ms |
-| `once` | discard calls with the same in |
+| `once` | discard calls whose in is `==` to one already seen |
 
-Under `once` an `in` is spent by the first emit that carries it, whether its request runs, is refused ([§10.4.2](#_10-4-2-capability-check)) or is cancelled, and every later emit of that `in` is discarded. The one exception is a request that threw as its `effect-start` was recorded ([§10.4.5](#_10-4-5-delivery-of-results)): the throw is the host's logger failing, not an outcome of the request, so it spends nothing, and the next emit of that `in` launches.
+Under `once` two emits carry the same `in` when their inputs are `==` ([language §1.9.4](./language.md#_1-9-4-operator-types)): a record's fields or a Map's entries written in another order are the same `in`, while two picked Files with the same name, size and type are two, and so are inputs holding `Infinity` and `-Infinity`. An input holding `NaN` is `==` to none, its own earlier emit included, so no emit of it is discarded. An `in` is spent by the first emit that carries it, whether its request runs, is refused ([§10.4.2](#_10-4-2-capability-check)) or is cancelled, and every later emit of that `in` is discarded. The one exception is a request that threw as its `effect-start` was recorded ([§10.4.5](#_10-4-5-delivery-of-results)): the throw is the host's logger failing, not an outcome of the request, so it spends nothing, and the next emit of that `in` launches.
 
 ### 10.4.4 retry
 
