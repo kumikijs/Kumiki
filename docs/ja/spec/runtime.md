@@ -942,8 +942,24 @@ kumiki replay --until-step 5                # 途中まで
 - 配信された属性が持ち、マウント済み要素が持たないものがフォーム状態である。ただしプロパティが属性へ反映されない場合に限る：`value`（`<option>` と radio のものを除く）/ `checked` / `selected` はクライアントで DOM プロパティとして設定されマークアップには現れないため、配信されたページがそれらを運ぶ手段は属性しかない。`disabled` / `readonly` / `<details open>` は反映される（プロパティ代入が属性を書く）ので、両方の経路で属性として現れ、一致しなければならない。`<option>` と radio の `value` も反映される。どちらも両方の経路でその値のキーになるので、両者は一致しなければならない（[§10.3.8](#_10-3-8-value-matching-of-select)）。
 - レスポンス bundle 構成：
   - HTML（初期 tile 描画結果）
-  - JSON（初期 slot snapshot）
+  - JSON（下記の snapshot エンベロープ）
   - JS（signal graph + effect dispatcher）
+
+snapshot エンベロープはバージョンを持ち、自身の形を自身で述べる：
+
+```json
+{
+  "kumiki": 1,
+  "route": "/posts/abc",
+  "slots": { "<slot-name>": <value>, ... },
+  "bootstrap": { /* Episode（§10.5.1）、trigger.kind = "ssr.hydrate" */ },
+  "renderedAt": 1717900000000
+}
+```
+
+- `kumiki` は snapshot のスキーマバージョン（現行は `1`）。別のバージョンを期待するランタイムのクライアントは、snapshot を破棄してフル CSR ブートにフォールバックしなければならない（MUST）。サーバーとクライアントのデプロイがずれても安全に保つためである。
+- `slots` は、宣言に `volatile` 修飾子を持つ slot をすべて除く（[§1.4.1](./language.md#_1-4-1-構文) の修飾子表）：ランタイムは SSR の snapshot 化を永続化と同じシリアライズ境界として扱うので、`volatile` な slot が通信路に書かれることはない。
+- `bootstrap` は `app.init` の因果連鎖をまとめたブートストラップエピソード（[§10.5.1](#_10-5-1-structure-of-an-episode)）、`route` は描画したパス、`renderedAt` は描画した時刻である。
 
 ### 10.6.2 Hydration
 
@@ -952,6 +968,17 @@ kumiki replay --until-step 5                # 途中まで
 - event handler を DOM に attach
 - `app.start` reducer を発火（注意：SSR 中は実行しない、hydration 後のみ）
 - hydration を締めくくる描画が配信された DOM を置き換える。この描画を囲んで開いている episode は無い。それが組み直す `error-boundary` の fallback は、HTML に配信された fallback と同じくブートストラップエピソードの id を `episode-id` として持ち（[§10.6.1](#_10-6-1-ssr)）、step を記録しない：ブートストラップエピソードはすでに commit されており、サーバーが記録した step を持っている。したがって hydration 後のページは、サーバーが配信したのと同じ fallback を表示する。それ以降の描画は、境界が捕捉した panic をマウントと同じように記録する（[§10.5.1](#_10-5-1-structure-of-an-episode)）。
+- 自動マウントするバンドル（`kumiki build` の `app.js`、または `exportApp` なしの `compile`）は、ルータを読むのと同じシームで hydration する：`globalThis.__kumikiMount`（[ルーティング §3.3.4](./routing.md#_3-3-4-ルータソース-history-と-memory)）をマウントオプションに展開する。したがって `renderToString` の `html` を `#root` の中に配信するページは、バンドルを読み込む前に次を設定すれば hydration できる：
+
+  ```js
+  globalThis.__kumikiMount = {
+    hydrate: true,
+    ssrSnapshot: snapshot.slots,
+    bootstrapEpisode: snapshot.bootstrap,
+  };
+  ```
+
+  `snapshot` は `renderToString` が返す snapshot エンベロープ（[§10.6.1](#_10-6-1-ssr)）である。このとき snapshot のバージョン検査はページが行う：`kumiki` フィールドが `1` でない snapshot に対しては 3 つとも設定せず、`#root` を空で配信し、バンドルはコールドブートする。`bootstrapEpisode` のない `hydrate: true` は拒否される：マウントは何かを始める前に例外を投げ、何にもフォールバックしない。モジュールとして import したアプリ（`exportApp`、Vite プラグイン）は `@kumikijs/runtime` の `hydrate(app, target, rendered)` で hydration し、こちらはバージョン検査を自ら行う。
 
 ### 10.6.3 Edge
 
