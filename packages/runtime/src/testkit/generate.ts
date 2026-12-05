@@ -325,7 +325,8 @@ function shrinkCandidates(
       const shape = formShapes(desc).find((s) => s.test(v));
       return [...out].filter((c) => admits(desc, c) && (shape === undefined || shape.test(c)));
     }
-    // A prefix: none of the bytes, the first half, then all but the last.
+    // Halving takes a long value down in a few rounds; dropping the last byte then reaches the
+    // fewest bytes that still fail, which halving alone can step over.
     case "Bytes": {
       if (!(v instanceof Uint8Array) || v.length === 0) return [];
       const lengths = new Set([0, Math.floor(v.length / 2), v.length - 1]);
