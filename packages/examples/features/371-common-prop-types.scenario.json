@@ -1,0 +1,33 @@
+{
+  "steps": [
+    {
+      "label": "the app mounts with no error and shows both tiles",
+      "expect": { "noErrors": true, "domIncludes": ["note", "panel"] }
+    },
+    {
+      "label": "the note carries its class, role, test id and id",
+      "do": { "hover": "#note.badge[role='note'][data-kumiki-test='note']" },
+      "expect": { "noErrors": true }
+    },
+    {
+      "label": "a number in a style record is px, and a Text is written as it is",
+      "do": { "hover": "#note[style*='margin-top: -4px'][style*='color: teal']" },
+      "expect": { "noErrors": true }
+    },
+    {
+      "label": "a Map(Text, Text) read from a slot writes one declaration per entry",
+      "do": { "hover": "#panel[style*='max-width: 120px']" },
+      "expect": { "noErrors": true }
+    },
+    {
+      "label": "writing the slot rewrites the panel's style",
+      "do": { "click": "#wider" },
+      "expect": { "noErrors": true, "state": { "look": { "max-width": "240px" } } }
+    },
+    {
+      "label": "the panel follows the new map",
+      "do": { "hover": "#panel[style*='max-width: 240px']" },
+      "expect": { "noErrors": true }
+    }
+  ]
+}

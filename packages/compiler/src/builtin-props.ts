@@ -3,8 +3,12 @@
 // an "undefined" option per entry. So the checker holds each value to its type (E0201). The table is
 // published in stdlib.md.
 
-/** `Options` is a `select`'s option list: records with a `Text` `label` and a `value`, and maybe more. */
-export type BuiltinPropType = "Bool" | "Text" | "Float" | "Options";
+/**
+ * `Options` is a `select`'s option list: records with a `Text` `label` and a `value`, and maybe more.
+ * `Style` is a block of CSS declarations: a record or a `Map` keyed by `Text`, each value a `Text`
+ * or a number.
+ */
+export type BuiltinPropType = "Bool" | "Text" | "Float" | "Options" | "Style";
 
 type BuiltinPropRow = {
   readonly props: readonly string[];
@@ -62,4 +66,19 @@ const BY_TILE: ReadonlyMap<string, ReadonlyMap<string, BuiltinPropType>> = (() =
 
 export function builtinPropType(tile: string, prop: string): BuiltinPropType | undefined {
   return BY_TILE.get(tile)?.get(prop);
+}
+
+// The runtime writes these on every builtin outside its own renderer, so each holds one type
+// whatever the kind. A `class` that is no Text writes no class at all.
+const COMMON_PROP_TYPES: ReadonlyMap<string, BuiltinPropType> = new Map([
+  ["class", "Text"],
+  ["id", "Text"],
+  ["role", "Text"],
+  ["test-id", "Text"],
+  ["style", "Style"],
+]);
+
+/** The type a common prop is held to on a builtin tile; none for any other prop. */
+export function commonPropType(prop: string): BuiltinPropType | undefined {
+  return COMMON_PROP_TYPES.get(prop);
 }
