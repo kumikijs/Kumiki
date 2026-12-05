@@ -1,71 +1,92 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { compile } from "@kumikijs/compiler";
 import { nodeRuntimeBundlePath, resolveCapabilities } from "@kumikijs/compiler/node";
 import type * as Runtime from "@kumikijs/runtime";
-import type { AppShape, CapabilityProvider, RenderedSnapshot } from "@kumikijs/runtime";
-import type { HttpFixture } from "./showcase";
+import type { AppShape, EpisodeStep, RenderedSnapshot } from "@kumikijs/runtime";
+import { type FetchLike, type FixtureCursors, fixtureFetch, type HttpFixture } from "./fixture";
 
 /** The showcase apps the docs build serves as a server render, which their previews hydrate. */
-const SERVED_APPS = ["08-ssr-hydration"];
+export const SERVED_APPS = ["08-ssr-hydration"];
 
-export type ServedPage = { html: string; snapshot: RenderedSnapshot };
+/** A server render, and how far it read each queue of the app's fixture. */
+export type ServedPage = { html: string; snapshot: RenderedSnapshot; cursors: FixtureCursors };
 
-const appsDir = fileURLToPath(new URL("../../../packages/examples/apps/", import.meta.url));
+const appsDir = join(dirname(fileURLToPath(import.meta.url)), "../../../packages/examples/apps");
+
+const fetchScope = new AsyncLocalStorage<FetchLike>();
 
 /**
- * The fixture as the server pass's `http.get`, answering with the decoded value the client's
- * effect would have produced from the same response.
+ * Run `render` with `fetch` answering from `answer`. The runtime's `httpFetch` calls the global
+ * `fetch`, and the scope keeps every other caller in this process on the real one.
  */
-function fixtureProviders(fixture: HttpFixture): Record<string, CapabilityProvider> {
-  return {
-    "http.get": (input) => {
-      const target = new URL(String((input as { url?: unknown }).url ?? ""), "http://localhost/");
-      const request = `GET ${target.pathname}${target.search}`;
-      const entry = fixture[request] ?? fixture[`GET ${target.pathname}`];
-      const found = Array.isArray(entry) ? entry[0] : entry;
-      // A throw fails the effect, as a failed response would on the client.
-      if (!found || (found.status ?? 200) >= 400) {
-        throw new Error(`no demo response for ${request}`);
-      }
-      return { kind: "ok", value: found.json ?? found.text ?? null };
-    },
-  };
+async function withFetch<T>(answer: FetchLike, render: () => Promise<T>): Promise<T> {
+  const real = globalThis.fetch;
+  globalThis.fetch = (input, init) => (fetchScope.getStore() ?? real)(input, init);
+  try {
+    return await fetchScope.run(answer, render);
+  } finally {
+    globalThis.fetch = real;
+  }
 }
 
-/** Render one app with `renderToString`, its `app.init` answered from its `app.http.json`. */
-async function serveApp(name: string): Promise<ServedPage> {
-  const path = join(appsDir, name, "app.kumiki");
-  // The app and `renderToString` load one runtime module, so they share its state.
-  const runtime = pathToFileURL(nodeRuntimeBundlePath()).href;
+const failed = (step: EpisodeStep): boolean =>
+  (step.kind === "effect-end" && step.result === "err") || step.kind === "panic";
+
+/** The compiled app and the runtime module it imports, which `renderToString` must come from. */
+async function load(path: string): Promise<{ app: AppShape; runtime: typeof Runtime }> {
+  const runtimeUrl = pathToFileURL(nodeRuntimeBundlePath()).href;
   const result = compile(readFileSync(path, "utf8"), {
-    runtimeSpecifier: runtime,
+    runtimeSpecifier: runtimeUrl,
     exportApp: true,
     capabilities: resolveCapabilities(path),
   });
   if (result.kind !== "ok") {
     throw new Error(`${path}: ${result.errors.map((e) => `${e.code} ${e.message}`).join("; ")}`);
   }
-  const fixture: HttpFixture = JSON.parse(
-    readFileSync(join(appsDir, name, "app.http.json"), "utf8"),
-  );
   const dir = mkdtempSync(join(tmpdir(), "kumiki-showcase-"));
   try {
     const file = join(dir, "app.mjs");
     writeFileSync(file, result.js);
     const app: AppShape = (await import(pathToFileURL(file).href)).default;
-    const { renderToString }: typeof Runtime = await import(runtime);
-    const { html, snapshot } = await renderToString(app, { providers: fixtureProviders(fixture) });
-    return { html, snapshot };
+    return { app, runtime: await import(runtimeUrl) };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    // A file lock that outlasts the retries leaves the directory behind, rather than replacing
+    // an error the compile or the import threw.
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    } catch {
+      // The loaded module does not read the file again.
+    }
   }
 }
 
-export async function serveShowcase(): Promise<Record<string, ServedPage>> {
-  return Object.fromEntries(
-    await Promise.all(SERVED_APPS.map(async (name) => [name, await serveApp(name)] as const)),
+/**
+ * Render one app with `renderToString`, its requests answered from `fixture` through the
+ * runtime's own `httpFetch`, so the server reads a fixture as the client does.
+ */
+export async function serveApp(
+  name: string,
+  fixture: HttpFixture = JSON.parse(readFileSync(join(appsDir, name, "app.http.json"), "utf8")),
+): Promise<ServedPage> {
+  const { app, runtime } = await load(join(appsDir, name, "app.kumiki"));
+  const cursors: FixtureCursors = {};
+  const { html, snapshot } = await withFetch(fixtureFetch(fixture, 0, cursors), () =>
+    runtime.renderToString(app),
   );
+  // A request the fixture cannot answer is a broken fixture, not a server's reply, and hydration
+  // never asks again: the build fails instead of shipping the page the failure rendered.
+  const step = snapshot.bootstrap.steps.find(failed);
+  if (step) throw new Error(`${name}: the server render recorded ${JSON.stringify(step)}`);
+  return { html, snapshot, cursors };
+}
+
+/** Every served app, rendered one after another so each finds the real `fetch` to restore. */
+export async function serveShowcase(): Promise<Record<string, ServedPage>> {
+  const served: Record<string, ServedPage> = {};
+  for (const name of SERVED_APPS) served[name] = await serveApp(name);
+  return served;
 }

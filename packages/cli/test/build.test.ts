@@ -1,25 +1,21 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
-import { resolveCapabilities } from "@kumikijs/compiler/node";
+import { compile } from "@kumikijs/compiler";
+import { nodeRuntimeBundleReader, resolveCapabilities } from "@kumikijs/compiler/node";
 import { app, feature } from "@kumikijs/examples";
 import { renderToString } from "@kumikijs/runtime";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { loadApp } from "../src/load.ts";
 import { runCli, SPAWN } from "./helpers/cli.ts";
 import { tempDir } from "./helpers/files.ts";
 
 const COUNTER = app("01-counter");
 
-/** Set the globals a built app reads before it mounts, for the rest of the test. */
-function seam(name: "__kumikiMount" | "__kumikiProviders", value: unknown): void {
-  const g = globalThis as Record<string, unknown>;
-  g[name] = value;
-  onTestFinished(() => {
-    delete g[name];
-  });
-}
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 /** `kumiki build <input>` into a fresh directory; that directory and what the build printed. */
 function build(input: string, ...flags: string[]): { outDir: string; stdout: string } {
@@ -122,40 +118,12 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
   it("a routing app ships router.js and the built artifact navigates", SPAWN, async () => {
     const { outDir } = build(feature("18-routing"));
     expect(existsSync(join(outDir, "runtime", "router.js"))).toBe(true);
-    seam("__kumikiMount", { router: "memory" });
+    vi.stubGlobal("__kumikiMount", { router: "memory" });
     const root = await mountBuilt(outDir);
     expect(root.textContent).toContain("Home");
     (root.querySelector('[data-kumiki-tile="link"]') as HTMLAnchorElement).click();
     expect(root.textContent).toContain("Item 42");
   });
-
-  it(
-    "the built app hydrates the page renderToString served, from __kumikiMount",
-    SPAWN,
-    async () => {
-      const path = app("08-ssr-hydration");
-      const me = async () => ({ kind: "ok" as const, value: { id: "u-1", name: "Ada" } });
-      const rendered = await renderToString(
-        await loadApp(readFileSync(path, "utf8"), resolveCapabilities(path)),
-        { providers: { "http.get": me } },
-      );
-      const client = vi.fn(me);
-      seam("__kumikiProviders", { "http.get": client });
-      seam("__kumikiMount", {
-        hydrate: true,
-        ssrSnapshot: rendered.snapshot.slots,
-        bootstrapEpisode: rendered.snapshot.bootstrap,
-      });
-
-      const root = await mountBuilt(build(path).outDir, rendered.html);
-
-      expect(client).not.toHaveBeenCalled();
-      expect(root.querySelectorAll("button")).toHaveLength(1);
-      clickPlus(root);
-      expect(root.textContent).toContain("count: 1");
-      expect(root.textContent).toContain("Hi Ada");
-    },
-  );
 
   it("a storage app ships effects-storage.js and no http module", SPAWN, () => {
     const { outDir } = build(feature("20-effect-storage"));
@@ -165,6 +133,55 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
       'from "./runtime/effects-storage.js"',
     );
   });
+});
+
+/** `compile({ bundle: true })` of `path` into a fresh directory: the module the docs preview runs. */
+function bundle(path: string): string {
+  const result = compile(readFileSync(path, "utf8"), {
+    runtimeSpecifier: "",
+    bundle: true,
+    readRuntimeBundle: nodeRuntimeBundleReader,
+    capabilities: resolveCapabilities(path),
+  });
+  if (result.kind !== "ok") throw new Error(result.errors.map((e) => e.message).join("\n"));
+  const outDir = tempDir();
+  writeFileSync(join(outDir, "app.js"), result.js);
+  return outDir;
+}
+
+describe("a self-mounting app hydrates the page renderToString served", () => {
+  const outputs: Array<[string, (path: string) => string]> = [
+    ["kumiki build", (path) => build(path).outDir],
+    ["compile({ bundle: true })", bundle],
+  ];
+
+  it.each(outputs)(
+    "%s hydrates it from __kumikiMount, without running app.init again",
+    SPAWN,
+    async (_, emit) => {
+      const path = app("08-ssr-hydration");
+      const me = async () => ({ kind: "ok" as const, value: { id: "u-1", name: "Ada" } });
+      const rendered = await renderToString(
+        await loadApp(readFileSync(path, "utf8"), resolveCapabilities(path)),
+        { providers: { "http.get": me } },
+      );
+      const client = vi.fn(me);
+      vi.stubGlobal("__kumikiProviders", { "http.get": client });
+      vi.stubGlobal("__kumikiMount", {
+        hydrate: true,
+        ssrSnapshot: rendered.snapshot.slots,
+        bootstrapEpisode: rendered.snapshot.bootstrap,
+      });
+
+      const root = await mountBuilt(emit(path), rendered.html);
+
+      expect(client).not.toHaveBeenCalled();
+      expect(root.querySelectorAll("button")).toHaveLength(1);
+      clickPlus(root);
+      expect(root.textContent).toContain("count: 1");
+      expect(root.textContent).toContain("Hi Ada");
+    },
+  );
 });
 
 describe("kumiki build --minify / --bundle", () => {
