@@ -25,6 +25,7 @@ import {
 import {
   arithmeticHint,
   checkCallee,
+  checkStepReceiver,
   endedScopeHint,
   laterScopeHint,
   reportRunReducerPosition,
@@ -432,6 +433,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       if (ctx.kind === "test" && e.method === RUN_REDUCER && isBuiltinCall(e.method, sym)) {
         checkExpr(e.receiver, sym, errors, ctx);
         reportRunReducerPosition(ctx, e.pos, errors);
+        if (ctx.runReducerScope) checkStepReceiver(e.receiver, sym, errors, ctx);
         return;
       }
       let lacksMember = false;

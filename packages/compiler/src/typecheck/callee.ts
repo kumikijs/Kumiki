@@ -1,4 +1,4 @@
-import { constructorArity, isKnownTypeName } from "../assignable.ts";
+import { assignable, constructorArity, isKnownTypeName, typeToString } from "../assignable.ts";
 import type { Expr, Pos } from "../ast.ts";
 import {
   type BuiltinArity,
@@ -19,8 +19,8 @@ import {
   type NestedScopeKind,
   type SymbolTable,
 } from "./context.ts";
-import { refuseRenderedHandle } from "./expr.ts";
-import { freshResultType, prim } from "./infer.ts";
+import { pushMismatch, refuseRenderedHandle } from "./expr.ts";
+import { freshResultType, inferType, prim, runReducerState } from "./infer.ts";
 import type { ScopedDeclaration } from "./nested-scopes.ts";
 
 export function checkCallee(
@@ -159,6 +159,27 @@ export function reportRunReducerPosition(ctx: Ctx, pos: Pos, errors: KumikiError
     message: 'Call to "run-reducer" outside a property-test invariant',
     pos,
   });
+}
+
+/**
+ * A chained `.run-reducer(r)` steps from its receiver, so the receiver has the type that
+ * `run-reducer(name)` answers: a step before it, or a record of the whole slot table.
+ */
+export function checkStepReceiver(
+  receiver: Expr,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  const actual = inferType(receiver, sym, ctx);
+  const state = runReducerState(sym, receiver.pos);
+  if (actual === null || assignable(actual, state, sym)) return;
+  pushMismatch(
+    errors,
+    "E0201",
+    `Expected ${typeToString(state)} but got ${typeToString(actual)}: a chained ".run-reducer" starts from the state the step before it answers`,
+    receiver.pos,
+  );
 }
 
 function reportFmtPlaceholders(args: Expr[], pos: Pos, errors: KumikiError[]): void {
