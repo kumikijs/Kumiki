@@ -17,6 +17,7 @@ import {
   resolveCapabilityManifest,
 } from "@kumikijs/compiler/node";
 import { normalizePath, type Plugin, type Rollup } from "vite";
+import { serveEntryForUndecodablePath } from "./spa-fallback.ts";
 
 export type KumikiPluginOptions = {
   /**
@@ -131,6 +132,15 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
     config() {
       // A project with two copies of the runtime on disk (its own install plus a nested one) would otherwise bundle both; the resolution below only guarantees that the compiled module and the app agree.
       return { resolve: { dedupe: [RUNTIME_SPECIFIER] } };
+    },
+    // A returned function runs once Vite has installed its own middlewares, HTML fallback included.
+    configureServer(server) {
+      if (server.config.appType !== "spa") return;
+      return () => server.middlewares.use(serveEntryForUndecodablePath);
+    },
+    configurePreviewServer(server) {
+      if (server.config.appType !== "spa") return;
+      return () => server.middlewares.use(serveEntryForUndecodablePath);
     },
     async resolveId(source, importer, opts) {
       if (source !== RUNTIME_SPECIFIER) return null;
