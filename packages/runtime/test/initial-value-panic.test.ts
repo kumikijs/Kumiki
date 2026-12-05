@@ -2,6 +2,7 @@ import type { AppShape, EffectSpec, userPanicInfo } from "@kumikijs/runtime";
 import {
   _stdlib,
   _stdlibCore,
+  createEpisodeLogger,
   hydrate,
   KumikiPanic,
   mount,
@@ -264,6 +265,22 @@ describe("mounting an app whose app.init entry's arguments panicked", () => {
     await tick(0);
 
     expect(ran.filter((r) => r !== "app.start")).toEqual(["warm(a)", "warm(b)"]);
+    dispose();
+  });
+
+  it("names the episode a logger shared with the host has open as the mount runs", () => {
+    const logger = createEpisodeLogger({ memoryMax: 10 });
+    const open = logger.beginTrigger({ kind: "host" });
+    const { app, seen } = builtApp(() => 1, [PANICKED()]);
+
+    const { dispose } = mount(app, root, { episodeLogger: logger });
+    logger.endTrigger();
+
+    expect(seen.map((info) => info["episode-id"])).toEqual([{ _tag: "Some", _0: open }]);
+    const steps = logger.list().find((e) => e.id === open)?.steps ?? [];
+    expect(steps.filter((s) => s.kind === "panic")).toEqual([
+      expect.objectContaining({ kind: "panic", message: ARG_PANIC, category: "effect" }),
+    ]);
     dispose();
   });
 });

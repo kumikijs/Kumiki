@@ -1135,7 +1135,7 @@ app TodoApp
 
 引数の周りに reducer も無いので、`emit` 式もここでは使えない（[E0305](./errors.md#e0305-fn-impurity)）。エントリそのものが dispatch である。
 
-引数が panic しても、app オブジェクトの構築は止まらない。エントリは引数の代わりにその panic を持ち、マウントはそのエントリを dispatch するはずの位置で、エントリの `latest-per-key` の key の panic と同じように報告する（[HTTP §6.4](./http.md#_6-4-cancellation)）。報告先は `console.error` と `app.error` で、`category: "effect"`、`location` は `effect "<name>"`、`episode-id: None` である（[Lifecycle §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）。そのエントリのリクエストは走らないが、他のエントリは dispatch され、アプリはマウントされる。`renderToString` も同じように報告し、bootstrap episode に `panic` step として記録する。そのページを hydrate するマウントは `app.init` を走らせないので、もう一度報告することはない。
+引数が panic しても、app オブジェクトの構築は止まらない。エントリは引数の代わりにその panic を持ち、マウントはそのエントリを dispatch するはずの位置で、エントリの `latest-per-key` の key の panic と同じように報告する（[HTTP §6.4](./http.md#_6-4-cancellation)）。報告先は `console.error` と `app.error` で、`category: "effect"`、`location` は `effect "<name>"` である。`episode-id` は、マウントの時点でホストの episode logger が episode を開いていない限り `None` である（[Lifecycle §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）。そのエントリのリクエストは走らないが、他のエントリは dispatch され、アプリはマウントされる。`renderToString` も同じように報告し、bootstrap episode に `panic` step として記録する。そのページを hydrate するマウントは `app.init` を走らせないので、もう一度報告することはない。
 
 ---
 
