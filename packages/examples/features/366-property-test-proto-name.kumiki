@@ -1,0 +1,43 @@
+# Feature (testing.md): a `for-all` binder or a record field named
+# `__proto__` is generated like any other.
+#
+# `bump-from-a-record` generates values of `R`, whose field `__proto__` is an
+# Int, and `bump-from-a-binder` binds `__proto__` itself to a generated Int.
+# Each invariant holds only when that Int is there: in JavaScript, assigning to
+# `"__proto__"` goes to the inherited setter and makes no key, so a value built
+# that way would hand the trial `Object.prototype` instead.
+#
+# `packages/runtime/test/property-test-generation.test.ts` checks that a
+# generated record, Map, Set or binder holds `__proto__` as its own key, and
+# `packages/compiler/test/for-all-proto-name.test.ts` that a compiled
+# property-test reports it in a counterexample.
+
+type R = {__proto__: Int, n: Int}
+
+slot rec : R = {__proto__: 0, n: 0}
+
+reducer bump on=ui.click(Bump) do= rec := {__proto__: rec.__proto__ + 1, n: rec.n}
+
+tile Bump = button(text="Bump")
+
+tile App = column(Bump, text("rec: " + rec.show))
+
+app PropertyTestProtoName
+  caps   = []
+  routes = {"/" -> App, "/404" -> App}
+  init   = []
+
+test bump-from-a-record =
+    property-test
+        for-all   = {x: R}
+        given     = {slots: {rec: x}, event: {type: ui.click, target: Bump}}
+        invariant = run-reducer(bump).slots.rec.__proto__ - x.__proto__ == 1
+
+test bump-from-a-binder =
+    property-test
+        for-all   = {__proto__: Int}
+        given     = {
+            slots: {rec: {__proto__: __proto__, n: 0}},
+            event: {type: ui.click, target: Bump}
+        }
+        invariant = run-reducer(bump).slots.rec.__proto__ - __proto__ == 1
