@@ -99,23 +99,42 @@ function namesNoOrigin(to: string): boolean {
   }
 }
 
+/**
+ * `to` parsed against the page's own URL, and whether it names the page's origin. `null` where
+ * there is no page URL or `to` is not a URL against it. An opaque origin, as a sandboxed frame's
+ * `about:srcdoc` has, is no target's own.
+ */
+function againstPage(to: string): { target: URL; own: boolean } | null {
+  const here = typeof location !== "undefined" ? location.href : "";
+  if (!here) return null;
+  try {
+    const base = new URL(here);
+    const target = new URL(to, base);
+    return { target, own: target.origin !== "null" && target.origin === base.origin };
+  } catch {
+    return null;
+  }
+}
+
 /** Judged against the page's own URL, under either router: only the page's origin can reach `history`. */
 export function targetDisposition(to: string): TargetDisposition {
   // The router's on any page, whatever its URL: `about:srcdoc` in the playground's iframe
   // resolves `#faq` to an `about:` URL of its own.
   if (namesNoOrigin(to)) return "route";
-  const here = typeof location !== "undefined" ? location.href : "";
-  if (!here) return "route";
-  let base: URL;
-  let target: URL;
-  try {
-    base = new URL(here);
-    target = new URL(to, base);
-  } catch {
-    return "route";
-  }
-  if (target.origin !== "null" && target.origin === base.origin) return "route";
-  return BROWSER_SCHEMES.has(target.protocol) ? "browser" : "unsafe";
+  const at = againstPage(to);
+  if (!at || at.own) return "route";
+  return BROWSER_SCHEMES.has(at.target.protocol) ? "browser" : "unsafe";
+}
+
+/**
+ * A target naming the page's own origin (`http://localhost:3000/b?x=1`) as the path, query and hash
+ * it names, as the history router's `location` reads it after the write: the memory router holds
+ * a path, and the whole URL matches no route. Any other target is kept as written.
+ */
+function ownOriginPath(to: string): string {
+  if (namesNoOrigin(to)) return to;
+  const at = againstPage(to);
+  return at?.own ? at.target.pathname + at.target.search + at.target.hash : to;
 }
 
 function memoryRouter(initialPath = "/"): Router {
@@ -457,7 +476,7 @@ export const routing: RoutingImpl = {
     const resolving =
       (go: (path: string) => void) =>
       (path: string): void =>
-        go(resolveTarget(path, router.read()));
+        go(resolveTarget(ownOriginPath(path), router.read()));
     return { ...router, push: resolving(router.push), replace: resolving(router.replace) };
   },
   parseLocation,
