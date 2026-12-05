@@ -137,6 +137,8 @@ effect navigate-replace cap=nav.replace  in={path: Text, params: Map(Text, Text)
 effect navigate-back    cap=nav.back     in=Unit                                     out=Unit
 ```
 
+ルーターが扱えない `path` は、そこへのリンクと同じように扱われる（[§3.3.1](#_3-3-1-link-要素-推奨)）。どちらのルータでも同じである。別オリジンの宛先——`https://example.com/docs`、`//example.com/docs`、`mailto:` / `tel:` の URL——ではルーターは動かず、代わりに document がそこへ遷移する。`navigate` は `location.assign` と同じく履歴エントリを追加し、`navigate-replace` は `location.replace` と同じく現在のエントリを置き換える。アプリはルート間を移動するのではなくアンロードされるので、ブラウザがたどるリンクと同じく、`route.leave` reducer は走らず、leave ガードもこの移動を保留しない（[§3.5.2](#_3-5-2-leave-ガード)）。宛先が別オリジンかどうかは、ページ自身の URL、つまり `history.pushState` が受け付ける URL に対して判定する。ページのオリジンへの絶対 URL はルーターのものであり、オリジンが opaque なサンドボックスのフレームでは、絶対 URL はすべて別オリジンである。memory ルータでは、遷移する document はアプリが埋め込まれている document——iframe ならそのフレーム、Web Component ならホストページ——であり、その中のリンクと同じである。リンクでもたどらないスキーム（`javascript:` や `data:` など）の `path` は拒否される。何も遷移せず、effect の `err` の `message` がその path を示す。
+
 ### 3.3.3 動的パス構築
 
 ```kumiki snippet
@@ -147,7 +149,7 @@ emit navigate({path: "/todos/{id}", params: {"id": todo.id.show}})
 
 ### 3.3.4 ルータソース：`history` と `memory`
 
-デフォルトでは、ランタイムは**周辺 document** の location/history を読み書きする：`mount(app, el)` は初期ルートを `location.pathname` から解決し、`navigate` / link クリックは `history.pushState` / `replaceState` を呼ぶ。実 origin で配信されるアプリにはこれが正しい。
+デフォルトでは、ランタイムは**周辺 document** の location/history を読み書きする：`mount(app, el)` は初期ルートを `location.pathname` から解決し、ページのオリジンへの `navigate` / link クリックは `history.pushState` / `replaceState` を呼ぶ。実 origin で配信されるアプリにはこれが正しい。
 
 **埋め込み／サンドボックスホスト**——docs プレイグラウンドの `<iframe srcdoc sandbox="allow-scripts">`、Web Component、Kumiki アプリがトップレベル URL を所有しない任意の埋め込み——では本物のパスが無く（初期マッチが `/404` に落ちる）、origin が opaque（`history.pushState` が `SecurityError` を投げる）。それらでは **memory ルータ**でマウントする：
 
@@ -155,7 +157,7 @@ emit navigate({path: "/todos/{id}", params: {"id": todo.id.show}})
 mount(app, el, { router: "memory", initialPath: "/" }); // initialPath は任意、デフォルト "/"
 ```
 
-memory ルータは現在のパスをメモリに保持する：初期ルートは（`location` ではなく）`initialPath` から解決され、`navigate` / `navigate-replace` / `navigate-back` / link クリックはそのメモリ内パスを更新して再描画し、`history.*` には触れない。パスパラメータ・query・リダイレクト（`->>`）・`/404` フォールバック・相対の宛先（[§3.3.1](#_3-3-1-link-要素-推奨)。メモリ内の location に対して解決される）はすべて同一に振る舞う——変わるのは location の*ソース*だけ。空白や ASCII 以外の文字を含むパスは、URL 標準が解決するとおり、どちらのルータでもパーセントエンコードした形で保持される。ブラウザが `location.pathname` を URL パーサに通すのと同じく、`initialPath` と push されるすべての宛先も URL パーサを通る（§3.1.1）。`router: "history"` がデフォルトのままなので、実 origin で配信されるアプリは影響を受けない。埋め込みシームが公開する：自動マウントするバンドルはマウント前に `globalThis.__kumikiMount`（例 `{ router: "memory" }`）を読み、`defineKumikiElement(tag, app, { router: "memory" })` は Web Component へ転送する。
+memory ルータは現在のパスをメモリに保持する：初期ルートは（`location` ではなく）`initialPath` から解決され、`navigate` / `navigate-replace` / `navigate-back` / link クリックはそのメモリ内パスを更新して再描画し、`history.*` には触れない。別オリジンの宛先は、このルータでもページを離れる（§3.3.2）。パスパラメータ・query・リダイレクト（`->>`）・`/404` フォールバック・相対の宛先（[§3.3.1](#_3-3-1-link-要素-推奨)。メモリ内の location に対して解決される）はすべて同一に振る舞う——変わるのは location の*ソース*だけ。空白や ASCII 以外の文字を含むパスは、URL 標準が解決するとおり、どちらのルータでもパーセントエンコードした形で保持される。ブラウザが `location.pathname` を URL パーサに通すのと同じく、`initialPath` と push されるすべての宛先も URL パーサを通る（§3.1.1）。`router: "history"` がデフォルトのままなので、実 origin で配信されるアプリは影響を受けない。埋め込みシームが公開する：自動マウントするバンドルはマウント前に `globalThis.__kumikiMount`（例 `{ router: "memory" }`）を読み、`defineKumikiElement(tag, app, { router: "memory" })` は Web Component へ転送する。
 
 ---
 

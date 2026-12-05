@@ -1,0 +1,39 @@
+{
+  "steps": [
+    {
+      "label": "starts on the home page",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Home page", "left: 0", "refusal: -"]
+      }
+    },
+    {
+      "label": "a javascript: target is refused, and the refusal reaches navigate.err",
+      "do": {
+        "clickText": "Script"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": [
+          "Home page",
+          "left: 0",
+          "refusal: Error: \"javascript:alert(1)\" uses a scheme this runtime does not navigate to"
+        ]
+      }
+    },
+    {
+      "label": "navigate to another origin hands the document to the browser: the router stays where it was, and nothing fails",
+      "do": {
+        "clickText": "Away"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": [
+          "Home page",
+          "left: 0",
+          "refusal: Error: \"javascript:alert(1)\" uses a scheme this runtime does not navigate to"
+        ]
+      }
+    }
+  ]
+}

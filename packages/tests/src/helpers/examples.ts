@@ -5,7 +5,7 @@ import { nodeRuntimeBundleReader, resolveCapabilities } from "@kumikijs/compiler
 import { exampleLabel } from "@kumikijs/examples";
 import { _stdlib, mount, smoke } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { withRoot } from "./dom.ts";
+import { atPageRoot, withRoot } from "./dom.ts";
 import { loadApp } from "./load.ts";
 
 const fmtErrors = (errors: KumikiError[]): string =>
@@ -52,6 +52,7 @@ function textNodesEqual(root: HTMLElement, token: string): string[] {
 async function expectSurvivesSmoke(file: string): Promise<void> {
   useHttpFixture(readHttpFixture(file));
   const app = await loadApp(file);
+  atPageRoot();
   await withRoot(async (root) => {
     const report = await smoke(app, root, { settleMs: 20 });
     const detail = report.issues
@@ -60,6 +61,7 @@ async function expectSurvivesSmoke(file: string): Promise<void> {
     expect(report.ok, detail).toBe(true);
     expect(report.rendered).toBe(true);
   });
+  atPageRoot();
   await withRoot(async (root) => {
     const handle = mount(app, root);
     try {

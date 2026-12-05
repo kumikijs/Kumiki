@@ -1,0 +1,37 @@
+# Feature: a `navigate` to another origin leaves the app, as a link to it would.
+#
+# The router serves this app's own paths. A target on another origin
+# (`https://…`, `//host`, `mailto:`) is one it cannot serve, so the effect does
+# not move the router: the document navigates there instead. `navigate` adds a
+# history entry and `navigate-replace` replaces the current one, as
+# `location.assign` and `location.replace` do. No `route.leave` reducer runs,
+# as none runs for a link the browser follows.
+#
+# A scheme no link would follow either, such as `javascript:` or `data:`, is
+# refused: nothing navigates, and the refusal is the effect's `err`, which
+# `refused` below shows.
+#
+# The scenario tier's DOM never loads another document, so the scenario beside
+# this file shows the refusal first, then the page left where it was with no
+# error once the document has been sent away.
+
+slot left    : Int  = 0
+slot refusal : Text = "-"
+
+reducer script  on=ui.click(ScriptBtn) do= emit navigate({path: "javascript:alert(1)"})
+reducer away    on=ui.click(AwayBtn)   do= emit navigate({path: "https://example.com/away"})
+reducer refused on=navigate.err($e, _) do= refusal := $e.message
+reducer leaving on=route.leave("/")    do= left := left + 1
+
+tile ScriptBtn = button(text="Script", onClick=script)
+tile AwayBtn   = button(text="Away", onClick=away)
+
+tile Home = page(heading("Home page"),
+                 text("left: " + left.show),
+                 text("refusal: " + refusal),
+                 ScriptBtn, AwayBtn)
+
+app NavigateOffOrigin
+    caps   = [nav.push]
+    routes = {"/" -> Home, "/404" -> Home}
+    init   = []

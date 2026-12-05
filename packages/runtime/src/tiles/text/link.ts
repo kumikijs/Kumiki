@@ -1,5 +1,6 @@
 import type { TilePatcher, TileProps, TileRenderer } from "../../core.ts";
 import { getRenderingApp, resolveApp, warnUnresolvedEvent } from "../../core.ts";
+import { type TargetDisposition, targetDisposition } from "../../router.ts";
 
 const LINK_STATE = new WeakMap<HTMLElement, { to: string; external: boolean }>();
 
@@ -7,50 +8,9 @@ function isExternal(props?: TileProps): boolean {
   return props?.external === true;
 }
 
-/** What a link's click does with its target. */
-type LinkDisposition =
-  /** This app's router can serve it: intercept the click and navigate. */
-  | "route"
-  /** Off-origin but an ordinary navigation: leave the click to the browser. */
-  | "browser"
-  /** Neither — a scheme this runtime does not hand out. Cancel and say so. */
-  | "unsafe";
-
-const BROWSER_SCHEMES = new Set(["http:", "https:", "mailto:", "tel:", "sms:"]);
-
 const warnedLink = new WeakMap<Element, string>();
 
-/** Any base answers whether a target names an origin; `.invalid` (RFC 2606) is one no real target names. */
-const PROBE_ORIGIN = "http://link.invalid";
-
-/** No scheme or `//` authority of its own: `#faq`, `?page=2`, `install`, `/docs`. */
-function namesNoOrigin(to: string): boolean {
-  try {
-    return new URL(to, PROBE_ORIGIN).origin === PROBE_ORIGIN;
-  } catch {
-    return true;
-  }
-}
-
-function linkDisposition(to: string): LinkDisposition {
-  // The router's on any page, whatever its URL: `about:srcdoc` in the playground's iframe
-  // resolves `#faq` to an `about:` URL of its own.
-  if (namesNoOrigin(to)) return "route";
-  const here = typeof location !== "undefined" ? location.href : "";
-  if (!here) return "route";
-  let base: URL;
-  let target: URL;
-  try {
-    base = new URL(here);
-    target = new URL(to, base);
-  } catch {
-    return "route";
-  }
-  if (target.origin !== "null" && target.origin === base.origin) return "route";
-  return BROWSER_SCHEMES.has(target.protocol) ? "browser" : "unsafe";
-}
-
-function warnLink(a: HTMLAnchorElement, to: string, disposition: LinkDisposition): void {
+function warnLink(a: HTMLAnchorElement, to: string, disposition: TargetDisposition): void {
   if (warnedLink.get(a) === to) return;
   warnedLink.set(a, to);
   const what =
@@ -84,7 +44,7 @@ export const linkTile: TileRenderer<"link"> = (node) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     const state = LINK_STATE.get(a);
     const to = state?.to ?? node.to;
-    const disposition = linkDisposition(to);
+    const disposition = targetDisposition(to);
     if (disposition === "unsafe") {
       e.preventDefault();
       warnLink(a, to, disposition);
