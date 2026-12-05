@@ -1065,10 +1065,11 @@ A **method** is checked when its lowering reads a fixed number of arguments — 
 A record literal omits a field its declared type requires. Kumiki records have no optional fields — a field that may be absent is `Option(T)` and must still be written. The one exception is the argument of a standard effect, which may leave out an `Option(T)` field and the fields [Standard Library §2.6](./stdlib.md#_2-6-standard-effects) gives a default; every other field of it is this code — `emit toast({kind: "info"})` has no `text`.
 
 > `Record literal is missing field "<name>" of type <type>`
+> `Record literal is missing field "<name>" of type <type> — an expected "route" is matched on every field, unlike a seed`
 
-One diagnostic is reported per missing field, at the literal.
+One diagnostic is reported per missing field, at the literal. The second form is a test's expected value of the `route` slot, in `expect.slots` or a `slots-equal`: the harness completes a `given.slots` seed of the route from the empty route, but compares an expectation as written, so a record leaving a field out could never match ([Testing §8.2.5](./testing.md#_8-2-5-the-route-slot)).
 
-**Fix**: Supply the field, or change the type.
+**Fix**: Supply the field, or change the type. For an expected route, write every field; in a `reducer-test`, `<any-id>` stands for one the test does not assert.
 
 ### E0215 `unknown-record-field`
 
