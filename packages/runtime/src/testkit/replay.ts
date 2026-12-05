@@ -101,7 +101,11 @@ export type ReplayEvent =
       name: string;
       outcome: "ok" | "err" | null;
       value: unknown;
-      source: "from-log" | "fixed" | "ignored";
+      /**
+       * Where `outcome` and `value` came from. `ignored`: nowhere, as an `ignore` mock or no mock
+       * asks; `missing`: nowhere, because a `from-log` mock found no recorded result left.
+       */
+      source: "from-log" | "fixed" | "ignored" | "missing";
     }
   | { kind: "signal-update"; episodeId: string; stepIndex: number; dirty: string[] }
   | {
@@ -149,6 +153,8 @@ export type ReplayReport = {
   envDrift: EnvDrift;
   /** Episodes whose entry reducer's recorded result was not in the log. */
   entryResultsMissing: { episodeId: string; reducer: string }[];
+  /** Emits a `from-log` mock found no recorded result left for, one entry for each. */
+  fromLogResultsMissing: { episodeId: string; effect: string }[];
   /**
    * Episodes not replayed, for the reasons `episode-start`'s `entryReducerMissing` gives.
    */
@@ -466,7 +472,7 @@ export function executeEpisode(
               name: eEmit.effect,
               outcome: null,
               value: null,
-              source: "ignored",
+              source: "missing",
             })
           ) {
             return { panics, unhandledErrors, stopped: true };
@@ -624,12 +630,16 @@ export function replayEpisodes(input: {
   const envDrift: EnvDrift = { live: 0, unused: 0, malformed: 0 };
   const entryResultsMissing: ReplayReport["entryResultsMissing"] = [];
   const entryReducersMissing: ReplayReport["entryReducersMissing"] = [];
+  const fromLogResultsMissing: ReplayReport["fromLogResultsMissing"] = [];
   const noting: ReplayObserver = (ev) => {
     if (ev.kind === "episode-start" && ev.entryResultMissing !== undefined) {
       entryResultsMissing.push({ episodeId: ev.episodeId, reducer: ev.entryResultMissing });
     }
     if (ev.kind === "episode-start" && ev.entryReducerMissing !== undefined) {
       entryReducersMissing.push({ episodeId: ev.episodeId, ...ev.entryReducerMissing });
+    }
+    if (ev.kind === "effect-end" && ev.source === "missing") {
+      fromLogResultsMissing.push({ episodeId: ev.episodeId, effect: ev.name });
     }
     return observer(ev);
   };
@@ -655,6 +665,7 @@ export function replayEpisodes(input: {
     finalSlots,
     envDrift,
     entryResultsMissing,
+    fromLogResultsMissing,
     entryReducersMissing,
     replayed,
   };

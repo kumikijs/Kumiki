@@ -79,6 +79,29 @@ describe("formatEvent episode-start", () => {
   });
 });
 
+describe("formatEvent effect-end", () => {
+  const end = (source: "ignored" | "missing"): ReplayEvent => ({
+    kind: "effect-end",
+    episodeId: "ep_0001",
+    stepIndex: 3,
+    name: "save",
+    outcome: null,
+    value: null,
+    source,
+  });
+
+  it.each([
+    ["an emit `ignore` or no mock dropped", end("ignored"), "  [effect-end] save (ignored)"],
+    [
+      "an emit a `from-log` mock had no recorded result left for",
+      end("missing"),
+      "  [effect-end] save (no recorded result left)",
+    ],
+  ])("tells apart %s", (_, ev, line) => {
+    expect(formatEvent(ev)).toBe(line);
+  });
+});
+
 describe("formatEvent bind", () => {
   const bind = (rest: Partial<Extract<ReplayEvent, { kind: "bind" }>>): ReplayEvent => ({
     kind: "bind",
@@ -221,6 +244,28 @@ describe("kumiki replay", () => {
       'not replayed: ep_inc: no reducer named "inc"; ep_anon: reducer step 1 has no name',
     );
     expect(code).toBe(1);
+  });
+
+  it("lists each emit a `from-log` mock found no result left for, and exits 0", spawns(2), () => {
+    // `inc` emitted `persist`, and the log recorded no result for it.
+    const log = seedLines(
+      [
+        '{"id":"ep_0001","trigger":{"kind":"ui.click","target":"IncBtn"},"steps":[{"kind":"reducer","name":"inc","slot-diffs":[{"name":"count","before":0,"after":1}],"emits":["persist"]}],"status":"completed"}',
+      ],
+      "unanswered.log.jsonl",
+    );
+    const replay = (mock: string) =>
+      runCli(["replay", PERSIST, "--from-log", log, "--mock", `persist: ${mock}`]);
+
+    const fromLog = replay("from-log");
+    expect(fromLog.stdout).toContain("[effect-end] persist (no recorded result left)");
+    expect(fromLog.stdout).toContain("from-log results missing: ep_0001: persist\n");
+    expect(fromLog.code).toBe(0);
+
+    const ignored = replay("ignore");
+    expect(ignored.stdout).toContain("[effect-end] persist (ignored)");
+    expect(ignored.stdout).not.toContain("results missing");
+    expect(ignored.code).toBe(0);
   });
 
   it("missing --from-log shows usage and exits 2", SPAWN, () => {
