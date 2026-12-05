@@ -85,6 +85,8 @@ event-lit ::= '{' 'type' ':' event-pattern (',' kv)* '}'
 effect-list ::= '[' (effect-call (',' effect-call)*)? ']'
 ```
 
+`effects` の各エントリは、reducer が emit したと期待する effect を emit 順に名指す。裸で書く（`persist`）と、その effect の emit に引数を問わずマッチする。呼び出しとして書く（`persist(<slots.todos>)`、`ping()`）と引数まで固定するので、その effect の `emit` が取る引数を取る：1 つ、effect の `in=` が `Unit` なら 0 個（[E0213](./errors.md#e0213-call-arity-mismatch)）で、その 1 つは `in=` の型の値（[E0201](./errors.md#e0201-type-mismatch)）。これが検査されるまでは、`in=Unit` の effect への `ping(())` は `check` を通り、reducer は `ping` を引数なしで emit するので決してマッチしなかった。エントリの引数で失敗すると、`diff at:  effects[<i>].args` の後に両側の引数リストを `[1] -> [2]` のように表示する。`expected:` と `actual:` は各 effect を名前だけで表示するからである。
+
 ### 8.2.2 ワイルドカード {#_8-2-2-wildcards}
 
 `<any-id>` は「任意の生成 ID」、`<slots.todos>` は「実行後の slot 値への参照」。
