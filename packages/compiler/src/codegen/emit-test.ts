@@ -138,9 +138,11 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     run: () => (${JSON.stringify(failure)}),
   },`;
     }
+    // A JSON string the test parses, not an object literal: in a literal a `"__proto__"` key
+    // sets the prototype, so a value the log recorded with that key would lose it.
     const episodesJs =
       opts.readEpisodeLog && t.load
-        ? JSON.stringify(parseEpisodeLogText(opts.readEpisodeLog(t.load)))
+        ? `JSON.parse(${JSON.stringify(JSON.stringify(parseEpisodeLogText(opts.readEpisodeLog(t.load))))})`
         : "[]";
     return `  {
     name: ${nameJs},
