@@ -1,5 +1,5 @@
 ---
-"@kumikijs/runtime": patch
+"@kumikijs/runtime": minor
 ---
 
 `kumiki replay` and `episode-test` run the program's `app.error` reducers after a replayed panic or a refused emit, as the run did, so `slots-equal: from-log` passes on a program that keeps its failures in a slot.
@@ -12,4 +12,4 @@ before: FAIL  replays-the-catch
 after:  PASS  replays-the-catch
 ```
 
-Each `app.error` reducer runs where the run ran it, with the `PanicInfo` the run handed it, and its writes and emits replay as any reducer's do. A failure of an `app.error` reducer's own is not told to `app.error` again, and a refusal under `debounce` or `queue`, which the run told `app.error` about in an episode of its own, is left to that episode.
+Each `app.error` reducer runs where the run ran it, with the `PanicInfo` the run handed it, and its writes and emits replay as any reducer's do. A failure of an `app.error` reducer's own is not told to `app.error` again, and a refusal under `debounce` or `queue`, which the run told `app.error` about in an episode of its own, is left to that episode. Replay refuses each emit as if it were the effect's only one, so under `once` and `throttle` it also tells `app.error` about the refusal of an emit the run discarded.
