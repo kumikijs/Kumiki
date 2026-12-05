@@ -646,19 +646,19 @@ export function replayEpisodes(input: {
   const panics: { episodeId: string; message: string }[] = [];
   const unhandledErrors: { episodeId: string; effect: string }[] = [];
   const stepCounter = { n: 0 };
+  const chainsCut: ReplayReport["chainsCut"] = [];
   const envDrift: EnvDrift = { live: 0, unused: 0, malformed: 0 };
   const entryResultsMissing: ReplayReport["entryResultsMissing"] = [];
   const entryReducersMissing: ReplayReport["entryReducersMissing"] = [];
-  const chainsCut: ReplayReport["chainsCut"] = [];
   const noting: ReplayObserver = (ev) => {
+    if (ev.kind === "episode-end" && ev.chainCut !== undefined) {
+      chainsCut.push({ episodeId: ev.episodeId, ...ev.chainCut });
+    }
     if (ev.kind === "episode-start" && ev.entryResultMissing !== undefined) {
       entryResultsMissing.push({ episodeId: ev.episodeId, reducer: ev.entryResultMissing });
     }
     if (ev.kind === "episode-start" && ev.entryReducerMissing !== undefined) {
       entryReducersMissing.push({ episodeId: ev.episodeId, ...ev.entryReducerMissing });
-    }
-    if (ev.kind === "episode-end" && ev.chainCut !== undefined) {
-      chainsCut.push({ episodeId: ev.episodeId, ...ev.chainCut });
     }
     return observer(ev);
   };
