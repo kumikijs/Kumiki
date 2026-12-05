@@ -217,6 +217,67 @@ describe("a shrunk counterexample is a value of its for-all type", () => {
   });
 });
 
+describe("a key named __proto__ is a key like any other", () => {
+  /** `Text where one-of("__proto__")`, so every key a Map or Set of it holds is that one. */
+  const PROTO_TEXT: GenDesc = { t: "Text", oneOf: ["__proto__"] };
+  const SMALL_INT: GenDesc = { t: "Int", min: 3, max: 9 };
+  /** `{__proto__: <desc>, n: Int}` */
+  const protoRecord = (desc: GenDesc): GenDesc => ({
+    t: "Record",
+    fields: [
+      { name: "__proto__", desc },
+      { name: "n", desc: SMALL_INT },
+    ],
+  });
+
+  /**
+   * The distinct lists of own keys among `desc`'s generated values, and whether every one of them
+   * is a plain object.
+   */
+  function ownKeys(desc: GenDesc): { keys: string[]; plain: boolean } {
+    const values = generate(desc) as object[];
+    return {
+      keys: [...new Set(values.map((v) => Object.keys(v).join(",")))].sort(),
+      plain: values.every((v) => Object.getPrototypeOf(v) === Object.prototype),
+    };
+  }
+
+  // An object, unlike an Int, is one an assignment to "__proto__" would make the prototype.
+  it.each<[string, GenDesc, string[]]>([
+    ["a record field of an Int", protoRecord(SMALL_INT), ["__proto__,n"]],
+    ["a record field of a record", protoRecord(protoRecord(SMALL_INT)), ["__proto__,n"]],
+    ["a Set member", { t: "Set", elem: PROTO_TEXT }, ["", "__proto__"]],
+    ["a Map key to an Int", { t: "Map", key: PROTO_TEXT, val: SMALL_INT }, ["", "__proto__"]],
+    [
+      "a Map key to a record",
+      { t: "Map", key: PROTO_TEXT, val: protoRecord(SMALL_INT) },
+      ["", "__proto__"],
+    ],
+  ])("generates %s as an own key", (_, desc, keys) => {
+    expect(ownKeys(desc)).toEqual({ keys, plain: true });
+  });
+
+  it.each<[string, GenDesc]>([
+    ["an Int", SMALL_INT],
+    ["a record", protoRecord(SMALL_INT)],
+  ])("hands a trial a binder named __proto__ of %s as its own entry", (_, desc) => {
+    const r = _stdlib.runPropertyTest({
+      name: "proto-binder",
+      vars: Object.fromEntries([["__proto__", desc]]),
+      trial: (b) => Object.hasOwn(b, "__proto__") && Object.getPrototypeOf(b) === Object.prototype,
+    });
+    expect(r).toMatchObject({ pass: true, cases: 100 });
+  });
+
+  it.each<[string, Record<string, GenDesc>, string]>([
+    ["a binder", Object.fromEntries([["__proto__", SMALL_INT]]), '{"__proto__":3}'],
+    ["a record field", { r: protoRecord(SMALL_INT) }, '{"r":{"__proto__":3,"n":3}}'],
+  ])("shrinks and reports %s named __proto__", (_, vars, counterexample) => {
+    const r = _stdlib.runPropertyTest({ name: "never", vars, trial: () => false, seed: 3 });
+    expect(r.actual).toBe(`counterexample (case 1/100): ${counterexample}`);
+  });
+});
+
 describe("a trial whose run-reducer batch is rejected fails", () => {
   type StepApp = Parameters<typeof _stdlib.runReducerStep>[0];
 

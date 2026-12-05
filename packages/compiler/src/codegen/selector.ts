@@ -1,6 +1,6 @@
 import { type Expr, type TileExpr, type TileProp, type UiEventKind, writtenProp } from "../ast.ts";
 import { HANDLER_NAMES, handlerReducerName, UI_LIFTS } from "../ui-lifts.ts";
-import { type EnclosingTiles, type EvalCtx, fieldKey, handlerRef, jsProperty } from "./context.ts";
+import { type EnclosingTiles, type EvalCtx, handlerRef, propertyKey, propsKey } from "./context.ts";
 import { jsOfExpr, showJs } from "./expr.ts";
 
 export function keyFor(t: TileExpr & { kind: "TileCall" }, ctx: EvalCtx): string | null {
@@ -109,7 +109,7 @@ export function propsFor(
     if (HANDLER_NAMES.has(p.name)) continue;
     if (isNotPropData(t.name, p.name)) continue;
     if (collectAria(p.name, () => jsOfExpr(p.value, ctx), aria)) continue;
-    entries.push(`${jsProperty(p.name)}: ${jsOfExpr(p.value, ctx)}`);
+    entries.push(`${propsKey(p.name)}: ${jsOfExpr(p.value, ctx)}`);
   }
 
   const emittedHandlers = new Set<string>();
@@ -143,7 +143,7 @@ export function propsFor(
   for (const p of block) {
     if (isNotPropData(t.name, p.name, true)) continue;
     if (p.name === "aria" || p.name.startsWith("aria-")) continue;
-    elProps.push(`${fieldKey(p.name)}: ${jsOfExpr(p.value, ctx)}`);
+    elProps.push(`${propertyKey(p.name)}: ${jsOfExpr(p.value, ctx)}`);
   }
   for (const a of t.args) {
     if (a.name === undefined || isNotPropData(t.name, a.name, true)) continue;
@@ -152,8 +152,8 @@ export function propsFor(
     if (written === undefined || written.value !== a.value) continue;
     const js = jsOfExpr(written.value, ctx);
     if (collectAria(a.name, () => js, aria)) continue;
-    entries.push(`${jsProperty(a.name)}: ${js}`);
-    elProps.push(`${fieldKey(a.name)}: ${js}`);
+    entries.push(`${propsKey(a.name)}: ${js}`);
+    elProps.push(`${propertyKey(a.name)}: ${js}`);
   }
   const ariaJs = mergedAria(aria);
   if (ariaJs) {

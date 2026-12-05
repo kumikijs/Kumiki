@@ -29,6 +29,14 @@ export type GenDesc =
   | { t: "Fix"; name: string; body: GenDesc }
   | { t: "Rec"; name: string };
 
+/**
+ * Sets `k` to `v` as an own entry of `o`. Assigning to `"__proto__"` would go to the inherited
+ * setter and make no entry.
+ */
+export function putOwn(o: Record<string, unknown>, k: string, v: unknown): void {
+  Object.defineProperty(o, k, { value: v, writable: true, enumerable: true, configurable: true });
+}
+
 /** Deterministic PRNG (mulberry32) so a failing property reproduces exactly. */
 export function _rng(seed: number): () => number {
   let a = seed >>> 0;
@@ -221,13 +229,13 @@ export function genValue(desc: GenDesc, rng: () => number, scope: GenScope = GEN
     case "Set": {
       const n = size();
       const o: Record<string, true> = {};
-      for (let i = 0; i < n; i++) o[entryKey(gen(desc.elem))] = true;
+      for (let i = 0; i < n; i++) putOwn(o, entryKey(gen(desc.elem)), true);
       return o;
     }
     case "Map": {
       const n = size();
       const o: Record<string, unknown> = {};
-      for (let i = 0; i < n; i++) o[entryKey(gen(desc.key))] = gen(desc.val);
+      for (let i = 0; i < n; i++) putOwn(o, entryKey(gen(desc.key)), gen(desc.val));
       return o;
     }
     case "Option":
@@ -243,7 +251,7 @@ export function genValue(desc: GenDesc, rng: () => number, scope: GenScope = GEN
     }
     case "Record": {
       const o: Record<string, unknown> = {};
-      for (const f of desc.fields) o[f.name] = gen(f.desc);
+      for (const f of desc.fields) putOwn(o, f.name, gen(f.desc));
       return o;
     }
     case "Tuple":
