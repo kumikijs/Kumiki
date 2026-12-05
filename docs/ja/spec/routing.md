@@ -113,7 +113,7 @@ tile Nav = row(
 
 `link` は自動的に `nav.push` capability を使う（暗黙）。`<a href>` と異なりフルリロードしない。
 
-`to` に書けるのは**このアプリが配信するパス**である。別オリジンの宛先（`https://example.com/docs`、`mailto:` / `tel:` など）はルーターが扱えない。`history.pushState` に渡せるのは同一オリジンの URL だけだからである。そうしたリンクはそもそも横取りされず、クリックはブラウザのものとして `<a href>` と同じように遷移する。`external`（[stdlib §2.3.2](./stdlib.md#_2-3-2-テキスト要素)）はリンクがアプリを離れることを*宣言*し、加えて新しいブラウジングコンテキストで開くためのものであり、別オリジンのリンクを動かすためのものではない。同一オリジンの絶対 URL（`http://localhost:3000/todos`）は同一オリジンなので、ブラウザではなくルーターが受け取る。
+`to` に書けるのは**このアプリが配信するパス**である。別オリジンの宛先（`https://example.com/docs`、`mailto:` / `tel:` など）はルーターが扱えない。`history.pushState` に渡せるのは同一オリジンの URL だけだからである。そうしたリンクはそもそも横取りされず、クリックはブラウザのものとして `<a href>` と同じように遷移する。`external`（[stdlib §2.3.2](./stdlib.md#_2-3-2-テキスト要素)）はリンクがアプリを離れることを*宣言*し、加えて新しいブラウジングコンテキストで開くためのものであり、別オリジンのリンクを動かすためのものではない。同一オリジンの絶対 URL（`http://localhost:3000/todos`）は同一オリジンなので、ブラウザではなくルーターが受け取り、どちらのルータでもその URL が示すパス・クエリ・ハッシュ（`/todos`）へ移る。
 
 パスでない `to`——`?page=2`、`#faq`、`install`、`../guide`、`""`——は相対である。`<base>` の無いページでブラウザが `href` を解決するのと同じく、URL 標準に従って現在の location に対して解決される：`/docs/intro` 上では `?page=2` は `/docs/intro?page=2` へ、`#faq` は `/docs/intro#faq` へ、`install` は `/docs/install` へ、`../guide` は `/guide` へ、`""` は表示中のパスとクエリへ（ハッシュは付けずに）行く。`navigate` / `navigate-replace`（§3.3.2）に渡す `path` も同じように解決される。パス（`/docs`）は何かに対して解決されることはないが、どの宛先とも同じく URL パーサが書く形で保持される（§3.1.1）。表示中のページでの `#faq` はページ内ジャンプであり、ルートを切り替えずに、それが指す要素へスクロールする（[§3.9](#_3-9-スクロール復元)）。
 
@@ -137,7 +137,7 @@ effect navigate-replace cap=nav.replace  in={path: Text, params: Map(Text, Text)
 effect navigate-back    cap=nav.back     in=Unit                                     out=Unit
 ```
 
-ルーターが扱えない `path` は、そこへのリンクと同じように扱われる（[§3.3.1](#_3-3-1-link-要素-推奨)）。どちらのルータでも同じである。別オリジンの宛先——`https://example.com/docs`、`//example.com/docs`、`mailto:` / `tel:` の URL——ではルーターは動かず、代わりに document がそこへ遷移する。`navigate` は `location.assign` と同じく履歴エントリを追加し、`navigate-replace` は `location.replace` と同じく現在のエントリを置き換える。アプリはルート間を移動するのではなくアンロードされるので、ブラウザがたどるリンクと同じく、`route.leave` reducer は走らず、leave ガードもこの移動を保留しない（[§3.5.2](#_3-5-2-leave-ガード)）。宛先が別オリジンかどうかは、ページ自身の URL、つまり `history.pushState` が受け付ける URL に対して判定する。ページのオリジンへの絶対 URL はルーターのものであり、オリジンが opaque なサンドボックスのフレームでは、絶対 URL はすべて別オリジンである。memory ルータでは、遷移する document はアプリが埋め込まれている document——iframe ならそのフレーム、Web Component ならホストページ——であり、その中のリンクと同じである。リンクでもたどらないスキーム（`javascript:` や `data:` など）の `path` は拒否される。何も遷移せず、effect の `err` の `message` がその path を示す。
+ルーターが扱えない `path` は、そこへのリンクと同じように扱われる（[§3.3.1](#_3-3-1-link-要素-推奨)）。どちらのルータでも同じである。別オリジンの宛先——`https://example.com/docs`、`//example.com/docs`、`mailto:` / `tel:` の URL——ではルーターは動かず、代わりに document がそこへ遷移する。`navigate` は `location.assign` と同じく履歴エントリを追加し、`navigate-replace` は `location.replace` と同じく現在のエントリを置き換える。アプリはルート間を移動するのではなくアンロードされるので、ブラウザがたどるリンクと同じく、`route.leave` reducer は走らず、leave ガードもこの移動を保留しない（[§3.5.2](#_3-5-2-leave-ガード)）。宛先が別オリジンかどうかは、ページ自身の URL、つまり `history.pushState` が受け付ける URL に対して判定する。ページのオリジンへの絶対 URL はルーターのもので、そこへのリンクと同じくその URL が示すパスへ移る。オリジンが opaque なサンドボックスのフレームでは、絶対 URL はすべて別オリジンである。memory ルータでは、遷移する document はアプリが埋め込まれている document——iframe ならそのフレーム、Web Component ならホストページ——であり、その中のリンクと同じである。リンクでもたどらないスキーム（`javascript:` や `data:` など）の `path` は拒否される。何も遷移せず、effect の `err` の `message` がその path を示す。
 
 ### 3.3.3 動的パス構築
 
