@@ -229,10 +229,20 @@ export function genStatement(s: Statement, ctx: EvalCtx, matchDepth = 0): string
   return genSlotAssign(s.lvalue, s.rhs, ctx);
 }
 
+/**
+ * `_next[slot] = value;`. Assigned, `__proto__` reaches the inherited setter, which keeps no entry,
+ * so a slot of that name is defined as an own entry instead.
+ */
+function nextWriteJs(slot: string, value: string): string {
+  return slot === "__proto__"
+    ? `Object.defineProperty(_next, ${fieldKey(slot)}, { value: ${value}, writable: true, enumerable: true, configurable: true });`
+    : `_next[${fieldKey(slot)}] = ${value};`;
+}
+
 export function genSlotAssign(lv: Lvalue, rhs: Expr, ctx: EvalCtx): string {
   const rhsJs = jsOfExpr(rhs, ctx);
   if (lv.kind === "LSlot") {
-    return `_next[${JSON.stringify(lv.name)}] = ${slotWriteJs(lv.name, rhsJs, ctx.gen)};`;
+    return nextWriteJs(lv.name, slotWriteJs(lv.name, rhsJs, ctx.gen));
   }
   const root = lvalueRootName(lv);
   const path: PathStep[] = [];
@@ -247,7 +257,7 @@ export function genSlotAssign(lv: Lvalue, rhs: Expr, ctx: EvalCtx): string {
   const pathExpr = path.map((step) => segmentJs(step, (key) => jsOfExpr(key, ctx))).join(", ");
   // The runtime's setter, which `bind=` write-back also calls.
   const updated = `_s.setPath(${baseJs}, [${pathExpr}], ${rhsJs})`;
-  return `_next[${JSON.stringify(root)}] = ${slotWriteJs(root, updated, ctx.gen)};`;
+  return nextWriteJs(root, slotWriteJs(root, updated, ctx.gen));
 }
 
 export function lvalueRootName(lv: Lvalue): string {

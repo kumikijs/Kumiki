@@ -15,6 +15,7 @@ import {
   type RefinementNaming,
   type RefinementRejection,
   reportRejectedBatch,
+  seedSlotDefaults,
   slotAccepts,
   standInValue,
   withEnvReplay,
@@ -166,7 +167,7 @@ export function seedRoute(live: Record<string, unknown>): void {
 /** Reset `app.live` to the slot defaults (hermetic start). */
 export function resetLiveFromSlots(app: ReplayApp): void {
   for (const k of Object.keys(app.live)) delete app.live[k];
-  for (const [k, m] of Object.entries(app.slots)) app.live[k] = m.value;
+  seedSlotDefaults(app.live, app.slots);
   seedRoute(app.live);
 }
 
@@ -646,8 +647,9 @@ export function replayEpisodes(input: {
       break;
     }
   }
-  const finalSlots: Record<string, unknown> = {};
-  for (const k of Object.keys(app.slots)) finalSlots[k] = app.live[k];
+  const finalSlots: Record<string, unknown> = Object.fromEntries(
+    Object.keys(app.slots).map((k) => [k, app.live[k]]),
+  );
   return {
     panics,
     unhandledErrors,

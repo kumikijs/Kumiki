@@ -6,6 +6,7 @@ import {
   type RefinementRejection,
   rejectedBatchText,
   reportRejectedBatch,
+  seedSlotDefaults,
   standInValue,
 } from "./core.ts";
 import { isPositiveInt } from "./positive-int.ts";
@@ -171,7 +172,7 @@ export const _stdlibTest = {
     given: Record<string, unknown>,
   ): void {
     for (const k of Object.keys(live)) delete live[k];
-    for (const [k, v] of Object.entries(slots)) live[k] = v.value;
+    seedSlotDefaults(live, slots);
     seedRoute(live);
     const base = live.route;
     Object.assign(live, given);
@@ -308,19 +309,21 @@ export const _stdlibTest = {
 
     let expectedSlots: Record<string, unknown> | null = null;
     if (expect.slotsEqual === "from-log") {
-      expectedSlots = {};
+      const fromLog = new Map<string, unknown>();
       // The program's log records no write to a `volatile` slot, so it says nothing of where one
       // ends; an older log that does is about a slot the program has since taken out of it.
       const logged = (slot: string) => !app.slots[slot]?.volatile;
-      for (const [k, m] of Object.entries(app.slots)) if (logged(k)) expectedSlots[k] = m.value;
+      for (const [k, m] of Object.entries(app.slots)) if (logged(k)) fromLog.set(k, m.value);
       for (const ep of episodes) {
         for (const s of ep.steps) {
           if (s.kind === "reducer" || s.kind === "bind") {
             const diffs = s["slot-diffs"] ?? [];
-            for (const d of diffs) if (logged(d.name)) expectedSlots[d.name] = d.after;
+            for (const d of diffs) if (logged(d.name)) fromLog.set(d.name, d.after);
           }
         }
       }
+      // Object.fromEntries defines each slot as an own entry, a slot named "__proto__" included.
+      expectedSlots = Object.fromEntries(fromLog);
     } else if (expect.slotsEqual && typeof expect.slotsEqual === "object") {
       expectedSlots = expect.slotsEqual as Record<string, unknown>;
     }

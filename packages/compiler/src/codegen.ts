@@ -127,8 +127,10 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   for (const line of emitSlots(slots, ctx, opts.slotTypeKeys)) lines.push(line);
   lines.push("");
 
-  lines.push("const _live = {};");
-  lines.push("for (const [k, v] of Object.entries(_slots)) _live[k] = v.value;");
+  // Object.fromEntries defines each slot as an own entry, a slot named "__proto__" included.
+  lines.push(
+    "const _live = Object.fromEntries(Object.entries(_slots).map(([k, v]) => [k, v.value]));",
+  );
   lines.push("");
 
   lines.push("const _reducers = [");

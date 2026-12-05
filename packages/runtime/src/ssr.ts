@@ -18,6 +18,7 @@ import {
   reportUnhandledEffectError,
   runEffect,
   type SsrSnapshot,
+  seedSlotDefaults,
   withEnvRecord,
   withRenderingApp,
 } from "./core.ts";
@@ -63,7 +64,7 @@ export async function renderToString(
 
   if (!app.live) app.live = {};
   const live = app.live;
-  for (const [k, meta] of Object.entries(app.slots)) live[k] = meta.value;
+  seedSlotDefaults(live, app.slots);
 
   // Without the routing module, a path names the pattern it is, as the URL parser writes it.
   const declared = (path: string) =>
@@ -118,11 +119,12 @@ export async function renderToString(
       throw new Error("renderToString: bootstrap episode was not committed (in-flight effects?)");
     }
 
-    const slots: SsrSnapshot = {};
-    for (const [k, meta] of Object.entries(app.slots)) {
-      if (meta.volatile) continue;
-      slots[k] = live[k];
-    }
+    // Object.fromEntries defines each slot as an own entry, a slot named "__proto__" included.
+    const slots: SsrSnapshot = Object.fromEntries(
+      Object.entries(app.slots)
+        .filter(([, meta]) => !meta.volatile)
+        .map(([k]) => [k, live[k]]),
+    );
 
     const snapshot: RenderedSnapshot = {
       kumiki: 1,
@@ -133,7 +135,7 @@ export async function renderToString(
     };
     return { html, snapshot, bootstrapEpisode: bootstrap };
   } finally {
-    for (const [k, meta] of Object.entries(app.slots)) live[k] = meta.value;
+    seedSlotDefaults(live, app.slots);
   }
 }
 
