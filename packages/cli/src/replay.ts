@@ -138,7 +138,7 @@ export function formatEvent(ev: ReplayEvent): string | null {
       return lines.join("\n");
     }
     case "episode-end":
-      // A cut chain left the slots short of where it would have ended, so the trace says it stopped.
+      // A cut chain's slots are not where it would have ended, so the trace says where it stopped.
       return ev.chainCut ? `  (${ev.chainCut.message})` : null;
   }
 }

@@ -59,8 +59,8 @@ export const CHAIN_LIMIT = 10000;
 export type ChainCut = { reducer: string; message: string };
 
 export function chainCut(reducer: string): ChainCut {
-  const message = `effect chain still running after ${CHAIN_LIMIT} reducers — stopped, "${reducer}" not run`;
-  return { reducer, message };
+  const running = `effect chain still running after ${CHAIN_LIMIT} reducers`;
+  return { reducer, message: `${running} — stopped, "${reducer}" not run` };
 }
 
 export type ReplayEvent =
@@ -133,7 +133,7 @@ export type ReplayEvent =
   | {
       kind: "episode-end";
       episodeId: string;
-      /** The episode's effect chain was still running at {@link CHAIN_LIMIT}, and was stopped there. */
+      /** The chain was still running at {@link CHAIN_LIMIT} reducers, and was stopped there. */
       chainCut?: ChainCut;
     };
 

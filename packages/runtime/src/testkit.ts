@@ -259,7 +259,7 @@ export const _stdlibTest = {
       if (!tr) throw new Error(`reducer ${target} not found`);
       const res0 = tr.apply(live, { $el: el, $event: el });
       if (writeSlots(tr.name, res0)) enqueue(res0.emits);
-      // The reducer under test starts the chain, so it is the first reducer counted against the limit.
+      // The reducer under test starts the chain, so the limit counts it first.
       let ran = 1;
       while (queue.length > 0 && cut === null) {
         const job = queue.shift();
