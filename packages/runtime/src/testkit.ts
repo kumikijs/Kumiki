@@ -1,6 +1,7 @@
 import {
   batchRejections,
   type EmitSpec,
+  initialValues,
   isPanic,
   type ReducerSpec,
   type RefinementRejection,
@@ -171,7 +172,7 @@ export const _stdlibTest = {
     given: Record<string, unknown>,
   ): void {
     for (const k of Object.keys(live)) delete live[k];
-    for (const [k, v] of Object.entries(slots)) live[k] = v.value;
+    Object.assign(live, initialValues(slots));
     seedRoute(live);
     const base = live.route;
     Object.assign(live, given);

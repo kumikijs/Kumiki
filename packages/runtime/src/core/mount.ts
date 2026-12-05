@@ -12,6 +12,7 @@ import {
 } from "./effects.ts";
 import { withEnvRecord } from "./env.ts";
 import { restoreFocus, snapshotFocus } from "./focus.ts";
+import { initEmitOf } from "./initial.ts";
 import { collectMountedTiles, installLifecycleListeners } from "./lifecycle.ts";
 import { ensureMotionStyles, setSettling } from "./motion.ts";
 import { createNavigation } from "./navigation.ts";
@@ -27,7 +28,7 @@ import {
 } from "./panic.ts";
 import { reconcileTree } from "./reconcile.ts";
 import { makeReconcileDiag } from "./reconcile-diag.ts";
-import { computeSlotDiffs, reportRejectedBatch, slotAccepts } from "./refinement.ts";
+import { computeSlotDiffs, reportRejectedBatch, type SlotMeta, slotAccepts } from "./refinement.ts";
 import {
   fromLogger,
   type RenderPanic,
@@ -47,6 +48,7 @@ import {
   type CloseOnDispose,
   type EmitSpec,
   type HoldLeave,
+  type InitEntry,
   type MountedApp,
   type MountHandle,
   type MountOptions,
@@ -76,6 +78,25 @@ const VIEW_IGNORED = [
   "episodeLogger",
   "onDiagnostic",
 ] as const;
+
+/**
+ * The mount of an app with a slot whose initial value threw: each throw is reported at its slot,
+ * and the built-in panic display for the first takes the app's place. Nothing else runs.
+ */
+function mountUnstartable(
+  target: HTMLElement,
+  unbuilt: readonly [string, SlotMeta][],
+  options: MountOptions,
+): MountHandle {
+  for (const [name, meta] of unbuilt) reportPanic(`slot "${name}"`, meta.thrown);
+  const display = renderPanicFallback(unbuilt[0]?.[1].thrown);
+  if (options.hydrate) target.replaceChildren(display);
+  else target.appendChild(display);
+  return {
+    dispose: () => target.replaceChildren(),
+    episodes: () => options.episodeLogger?.list() ?? [],
+  };
+}
 
 function optionGiven(value: unknown): boolean {
   if (value === undefined || value === false) return false;
@@ -123,6 +144,9 @@ export function mountCore(
       "mountCore: `hydrate: true` requires `bootstrapEpisode`. Fall back to a fresh `mount` if the snapshot is missing or version-mismatched.",
     );
   }
+  // A slot whose initial value threw has no value to start from, so the app does not start.
+  const unbuilt = Object.entries(app.slots).filter(([, meta]) => "thrown" in meta);
+  if (unbuilt.length > 0) return mountUnstartable(target, unbuilt, options);
   const episode: EpisodeLogger | null = options.episodeLogger ?? null;
   const diag = options.onDiagnostic ? makeReconcileDiag(options.onDiagnostic, options) : undefined;
   if (!app.live) {
@@ -449,14 +473,15 @@ export function mountCore(
     fireAppError(panicInfo(e, "effect"), location, {}, token);
   }
 
-  // No reducer body emits an `app.init` entry, so the mount reads its key. A throw there is the
-  // program's failure rather than the mount's, so the mount carries on.
-  function dispatchInitEntry(emit: EmitSpec): void {
+  // No reducer body emits an `app.init` entry, so the mount reads its key, and reports here what
+  // computing its arguments threw as the app object was built. Either throw is the program's
+  // failure rather than the mount's, so the mount carries on.
+  function dispatchInitEntry(entry: InitEntry): void {
     let keyed: EmitSpec;
     try {
-      keyed = withPolicyKey(own(app.effects, emit.effect), emit);
+      keyed = withPolicyKey(own(app.effects, entry.effect), initEmitOf(entry));
     } catch (e) {
-      handleLaunchThrow(emit.effect, e);
+      handleLaunchThrow(entry.effect, e);
       return;
     }
     dispatcher.dispatch(keyed);
