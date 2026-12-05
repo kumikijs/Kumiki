@@ -1,0 +1,22 @@
+{
+  "steps": [
+    {
+      "label": "the word starts at its declared value, the one a test's seed reads",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Word: ", "Length: 0"],
+        "state": { "word": "", "count": 0 }
+      }
+    },
+    {
+      "label": "add x is what the seed word + \"x\" computes from the declared value",
+      "do": { "click": "#extend" },
+      "expect": { "noErrors": true, "domIncludes": ["Word: x"], "state": { "word": "x" } }
+    },
+    {
+      "label": "measure is the reducer the tests run",
+      "do": { "click": "#measure" },
+      "expect": { "noErrors": true, "domIncludes": ["Length: 1"], "state": { "count": 1 } }
+    }
+  ]
+}
