@@ -1065,7 +1065,7 @@ The snapshot envelope is versioned and self-describing:
 
 Hydration runs in a strict, synchronous order. If any step throws, the client discards the snapshot and falls back to a full CSR boot:
 
-1. **Snapshot load + version check.** Parse the snapshot envelope (e.g. from a `<script type="application/json" id="kumiki-state">` block). If `kumiki !== 1`, skip steps 2–4 and run a cold CSR boot.
+1. **Snapshot load + version check.** Parse the snapshot envelope (e.g. from a `<script type="application/json" id="kumiki-state">` block). If `kumiki !== 1`, skip steps 2–4 and run a cold CSR boot. Its first render replaces the served DOM, as the render that ends hydration does, so the client's tree never stands beside the served one. `hydrate` runs it as a `mount` given `served: true`, which is also how a host boots cold over markup it served without a snapshot.
 2. **Slot overlay.** Write each entry of `snapshot.slots` into `app.live` BEFORE wiring routing, effects, or `app.start`. Volatile slots stay at their declared default — they were never in the snapshot.
 3. **Bootstrap ingest.** Inject `snapshot.bootstrap` into the episode logger via the dedicated `ingestBootstrap` path. This is the only legal way for a client to surface an `ssr.hydrate` episode; `beginTrigger` is forbidden for that kind. After this step, `app.episodes()[0]` is the SSR causal chain.
 4. **Event handler attach.** Attach the runtime's event delegation to the SSR HTML so user input starts dispatching client-side reducers.
