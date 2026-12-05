@@ -1,4 +1,14 @@
-import type { AppShape, EffectSpec, EmitSpec, EpisodeStep, userPanicInfo } from "@kumikijs/runtime";
+import type {
+  AppShape,
+  EffectSpec,
+  EmitSpec,
+  Episode,
+  EpisodeLogEntry,
+  EpisodeStep,
+  ReplayEvent,
+  ReplayReport,
+  userPanicInfo,
+} from "@kumikijs/runtime";
 import {
   createEpisodeLogger,
   hydrate,
@@ -13,6 +23,7 @@ import { lifecycleReducer } from "./helpers/app.ts";
 import { captureConsole } from "./helpers/console.ts";
 import { defined } from "./helpers/defined.ts";
 import { freshRoot } from "./helpers/dom.ts";
+import { mountLogged, replayableApp, replayInto } from "./helpers/episode-apps.ts";
 
 type PanicInfo = ReturnType<typeof userPanicInfo>;
 
@@ -623,5 +634,228 @@ describe("an emit of a standard effect is skipped on the server", () => {
     expect(errors).toEqual([]);
     expect(snapshot.bootstrap.steps).toEqual([]);
     expect(snapshot.bootstrap.status).toBe("completed");
+  });
+});
+
+/** What a recorded step and a replayed event of it have in common. */
+type Beat = {
+  kind: string;
+  name?: string;
+  message?: string;
+  location?: string | undefined;
+  category?: string | undefined;
+};
+
+/** A recorded step as a {@link Beat}; a `signal-update`, which replay derives, as none. */
+function stepBeat(s: EpisodeStep): Beat | undefined {
+  switch (s.kind) {
+    case "reducer":
+    case "effect-start":
+    case "effect-end":
+      return { kind: s.kind, name: s.name };
+    case "effect-cancel":
+      return { kind: s.kind, name: s.targetId };
+    case "panic":
+      return { kind: s.kind, message: s.message, location: s.location, category: s.category };
+    default:
+      return undefined;
+  }
+}
+
+/** A replayed event as a {@link Beat}; the episode's bounds and a `signal-update` as none. */
+function eventBeat(ev: ReplayEvent): Beat | undefined {
+  switch (ev.kind) {
+    case "reducer":
+    case "effect-start":
+    case "effect-end":
+    case "effect-cancel":
+      return { kind: ev.kind, name: ev.name };
+    case "panic":
+      return { kind: ev.kind, message: ev.message, location: ev.location, category: ev.category };
+    default:
+      return undefined;
+  }
+}
+
+const beatsOf = <T>(items: readonly T[], beat: (item: T) => Beat | undefined): Beat[] =>
+  items.flatMap((item) => beat(item) ?? []);
+
+/**
+ * An app under `caps` whose `submit` reducer emits `emit`. `save`, gated on `storage.write` and
+ * under `policy`, is the one effect it declares. It has no `app.error` reducer, whose step replay
+ * would not make.
+ */
+function submitting(
+  caps: string[],
+  emit: EmitSpec,
+  policy?: EffectSpec["policy"],
+): ReturnType<typeof replayableApp> {
+  return replayableApp({
+    slots: { saved: { value: "none" } },
+    caps,
+    effects: {
+      save: {
+        name: "save",
+        cap: "storage.write",
+        ...(policy ? { policy } : {}),
+        invoke: async () => ({ kind: "ok", value: "stored" }),
+      },
+    },
+    reducers: [
+      {
+        name: "submit",
+        event: { kind: "ui", ev: "click" },
+        apply: (live) => ({ slots: live, emits: [emit] }),
+      },
+    ],
+  });
+}
+
+/** Run `submit` on a live mount, wait for its episode to commit, and hand back that episode. */
+async function recordSubmit(app: AppShape): Promise<Episode> {
+  const mounted = mountLogged(app);
+  try {
+    mounted.dispatch("submit", {});
+    await vi.waitFor(() => expect(mounted.logger.list()).toHaveLength(1));
+    return defined(mounted.logger.list()[0], "the submit's episode");
+  } finally {
+    mounted.dispose();
+  }
+}
+
+/** Replay `recorded`, as it reads back from a log line, against `app`. */
+function replaySubmit(
+  app: ReturnType<typeof replayableApp>,
+  recorded: Episode,
+): { report: ReplayReport; events: ReplayEvent[] } {
+  const events: ReplayEvent[] = [];
+  const log = JSON.parse(JSON.stringify([recorded])) as EpisodeLogEntry[];
+  const report = replayInto(app, log, (ev) => {
+    events.push(ev);
+    return "continue";
+  });
+  return { report, events };
+}
+
+/** A log of one `submit` click, whose reducer emitted `effect`: all replay needs to run it. */
+const submitLog = (effect: string): EpisodeLogEntry[] => [
+  {
+    id: "ep_1",
+    trigger: { kind: "ui.click", target: "SubmitBtn" },
+    steps: [{ kind: "reducer", name: "submit", "slot-diffs": [], emits: [effect] }],
+    status: "completed",
+  },
+];
+
+/** Every capability a standard effect is gated on. */
+const STANDARD_CAPS = ["log.write", "nav.push", "nav.replace", "nav.back", "notification.show"];
+
+const SAVE_REFUSED = {
+  message: `capability "storage.write" is not declared in app.caps`,
+  location: `effect "save"`,
+  category: "capability",
+};
+
+describe("a refused emit replays as a refusal", () => {
+  it.each([
+    {
+      refused: "an emit naming no effect",
+      caps: ["storage.write"],
+      emit: TYPO,
+      policy: undefined,
+      kinds: ["reducer", "panic"],
+      panic: { message: TYPO_MESSAGE, location: `effect "sve"`, category: "effect" },
+    },
+    {
+      refused: "an effect whose capability app.caps lacks",
+      caps: [],
+      emit: { effect: "save", args: ["draft"] },
+      policy: undefined,
+      kinds: ["reducer", "panic"],
+      panic: SAVE_REFUSED,
+    },
+    {
+      refused: "the same effect under queue, which claims its start at the emit",
+      caps: [],
+      emit: { effect: "save", args: ["draft"] },
+      policy: { kind: "queue" as const },
+      kinds: ["reducer", "effect-start", "panic", "effect-cancel"],
+      panic: SAVE_REFUSED,
+    },
+    {
+      refused: "the same effect under debounce, which claims its start at the emit",
+      caps: [],
+      emit: { effect: "save", args: ["draft"] },
+      policy: { kind: "debounce" as const, ms: 1 },
+      kinds: ["reducer", "effect-start", "panic", "effect-cancel"],
+      panic: SAVE_REFUSED,
+    },
+  ])("replays $refused with the steps and the panic the run recorded", async (row) => {
+    const recorded = await recordSubmit(submitting(row.caps, row.emit, row.policy));
+    const live = beatsOf(recorded.steps, stepBeat);
+    expect(live.map((b) => b.kind)).toEqual(row.kinds);
+
+    const { report, events } = replaySubmit(submitting(row.caps, row.emit, row.policy), recorded);
+
+    expect(beatsOf(events, eventBeat)).toEqual(live);
+    expect(report.panics).toEqual([{ episodeId: recorded.id, ...row.panic }]);
+  });
+
+  it.each([
+    {
+      dispatched: "an effect under a capability app.caps declares",
+      caps: ["storage.write"],
+      cap: "storage.write",
+    },
+    { dispatched: "a presentation effect, whose cap is empty", caps: [], cap: "" },
+  ])("replays $dispatched as the run dispatched it", async (row) => {
+    const make = (): ReturnType<typeof replayableApp> => {
+      const app = submitting(row.caps, { effect: "save", args: ["draft"] });
+      defined(app.effects.save, "the fixture's effect").cap = row.cap;
+      return app;
+    };
+    const recorded = await recordSubmit(make());
+
+    const { report, events } = replaySubmit(make(), recorded);
+
+    expect(beatsOf(events, eventBeat)).toEqual(beatsOf(recorded.steps, stepBeat));
+    expect(report.panics).toEqual([]);
+  });
+
+  it.each(installed)("does not refuse %s, a standard effect the mount installs", (name) => {
+    // A compiled program's table holds no standard effect until a mount installs it, and replay
+    // mounts nothing.
+    const app = submitting(STANDARD_CAPS, { effect: name, args: [{}] });
+    app.effects = {};
+
+    expect(replayInto(app, submitLog(name)).panics).toEqual([]);
+  });
+
+  it("does not refuse an http.cancel, which releases a request rather than launching one", () => {
+    const app = submitting([], { effect: "cancel", args: ["save:_"] });
+    app.effects.cancel = {
+      name: "cancel",
+      cap: "http.cancel",
+      invoke: async () => ({ kind: "ok", value: null }),
+    };
+
+    expect(replayInto(app, submitLog("cancel")).panics).toEqual([]);
+  });
+
+  it.each([
+    "effect-start",
+    "panic",
+    "effect-cancel",
+  ])("stops at the refusal's %s when the observer says so", (kind) => {
+    const app = submitting([], { effect: "save", args: ["draft"] }, { kind: "queue" });
+    const seen: string[] = [];
+
+    const report = replayInto(app, submitLog("save"), (ev) => {
+      seen.push(ev.kind);
+      return ev.kind === kind ? "stop" : "continue";
+    });
+
+    expect(seen.at(-1)).toBe(kind);
+    expect(report.stoppedAt).toBe(seen.filter((k) => k !== "episode-start").length);
   });
 });

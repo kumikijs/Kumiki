@@ -132,7 +132,13 @@ export function replayInto(
   observer: ReplayObserver = () => "continue",
 ): ReplayReport {
   return replayEpisodes({
-    app: { live: app.live, slots: app.slots, reducers: app.reducers, effects: app.effects },
+    app: {
+      live: app.live,
+      slots: app.slots,
+      reducers: app.reducers,
+      effects: app.effects,
+      caps: app.caps,
+    },
     episodes,
     mocks: {},
     observer,

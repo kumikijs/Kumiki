@@ -24,22 +24,29 @@ export function isPanic(e: unknown): e is KumikiPanic {
 /** Why the dispatcher could not run an emit, as the category its report carries. */
 export type EmitRefusal = { category: "effect" } | { category: "capability"; cap: string };
 
-export function reportRefusedEmit(
+/** The report of an emit the dispatcher refused, as a replay of it makes it too. */
+export function refusedEmitRecord(
   effect: string,
   why: EmitRefusal,
 ): PanicRecord & { location: string } {
-  const location = `effect "${effect}"`;
-  const rec: PanicRecord & { location: string } = {
+  return {
     message:
       why.category === "effect"
         ? `effect "${effect}" is not declared in app.effects`
         : `capability "${why.cap}" is not declared in app.caps`,
-    location,
+    location: `effect "${effect}"`,
     stack: undefined,
     cause: undefined,
     category: why.category,
   };
-  reportPanicRecord(location, rec, "panic");
+}
+
+export function reportRefusedEmit(
+  effect: string,
+  why: EmitRefusal,
+): PanicRecord & { location: string } {
+  const rec = refusedEmitRecord(effect, why);
+  reportPanicRecord(rec.location, rec, "panic");
   return rec;
 }
 
