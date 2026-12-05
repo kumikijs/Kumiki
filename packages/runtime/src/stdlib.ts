@@ -414,15 +414,18 @@ export const _stdlibCore = {
     const [open, close] = tag === "t" ? "()" : list || tag === "s" ? "[]" : "{}";
     return open + items.join(", ") + close;
   },
-  // A tile's `aria` value: each of its values as the attribute text it shows. A nullish value
-  // writes no attribute, and a value that is no map is handed back for the renderer to refuse.
+  // An ARIA value as the text it shows. A nullish one stays nullish: it writes no attribute, and
+  // still replaces the value a user tile's root gives the same name.
+  showAttr(v: unknown, shape?: ShowShape): unknown {
+    return v === null || v === undefined ? v : _stdlibCore.show(v, shape);
+  },
+  // A tile's `aria` value: each of its values as `showAttr` writes it. A value that is no map is
+  // handed back for the renderer to refuse.
   showEach(m: unknown, shape?: ShowShape): unknown {
     if (m === null || typeof m !== "object" || Array.isArray(m)) return m;
-    const out: Record<string, string> = {};
-    for (const [key, v] of Object.entries(m)) {
-      if (v !== null && v !== undefined) out[key] = _stdlibCore.show(v, entryShape(shape, key));
-    }
-    return out;
+    return Object.fromEntries(
+      Object.entries(m).map(([key, v]) => [key, _stdlibCore.showAttr(v, entryShape(shape, key))]),
+    );
   },
   fmt(template: unknown, ...args: unknown[]): string {
     return _stdlibCore.show(template).replace(/\{(\d+)\}/g, (placeholder, digits: string) => {

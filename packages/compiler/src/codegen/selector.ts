@@ -2,7 +2,7 @@ import { type Expr, type TileExpr, type TileProp, type UiEventKind, writtenProp 
 import { rendersThroughShow } from "../shown-props.ts";
 import { HANDLER_NAMES, handlerReducerName, UI_LIFTS } from "../ui-lifts.ts";
 import { type EnclosingTiles, type EvalCtx, fieldKey, handlerRef, jsProperty } from "./context.ts";
-import { jsOfExpr, showEachJs, showJs } from "./expr.ts";
+import { jsOfExpr, showAttrJs, showEachJs, showJs } from "./expr.ts";
 
 export function keyFor(t: TileExpr & { kind: "TileCall" }, ctx: EvalCtx): string | null {
   const key = propValue(t, "key", ctx);
@@ -53,12 +53,13 @@ function collectAria(name: string, value: Expr, into: AriaParts): boolean {
 
 /**
  * The single `aria` value for a tile, or `null` when it asked for none: each value as the text it
- * shows for the renderer, which writes it as an attribute, and as written for `$el`.
+ * shows for the renderer, which writes it as an attribute, and as written for `$el`. A nullish
+ * value stays nullish either way, whichever of the two spellings writes it.
  */
 function mergedAria(parts: AriaParts, ctx: EvalCtx, shown: boolean): string | null {
   if (parts.map === null && parts.direct.length === 0) return null;
   const valueJs = (e: Expr): string =>
-    shown ? showJs(jsOfExpr(e, ctx), e, ctx.gen) : jsOfExpr(e, ctx);
+    shown ? showAttrJs(jsOfExpr(e, ctx), e, ctx.gen) : jsOfExpr(e, ctx);
   const mapJs = (e: Expr): string =>
     shown ? showEachJs(jsOfExpr(e, ctx), e, ctx.gen) : `(${jsOfExpr(e, ctx)})`;
   // The map first: a name written on its own is the more specific of the two.

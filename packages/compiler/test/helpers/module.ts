@@ -67,6 +67,25 @@ export async function loadApp<T>(src: string, prefix?: string): Promise<T> {
   return mod.createApp();
 }
 
+/**
+ * What a fresh app instance from `src` renders at its first route. `live` is written over its
+ * slots' values first, the way a value a provider hands back can hold what no literal spells, such
+ * as the nullish field an HTTP JSON body omits.
+ */
+export async function renderedRoot<N>(
+  src: string,
+  opts: { prefix?: string; live?: Record<string, unknown> } = {},
+): Promise<N> {
+  const app = await loadApp<{ routes: { tile: () => N | undefined }[]; live: object }>(
+    src,
+    opts.prefix,
+  );
+  Object.assign(app.live, opts.live);
+  const tree = app.routes[0]?.tile();
+  if (tree === undefined) expect.fail("the app routes nothing to its first route");
+  return tree;
+}
+
 /** Where a `Decoder.Json(T)` check stops: the predicate or shape refused, and the path to it. */
 export type DecodeFailure = { kind: string; args: unknown[]; path: unknown[] };
 

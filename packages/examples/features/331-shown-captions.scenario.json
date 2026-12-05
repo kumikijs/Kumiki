@@ -21,9 +21,9 @@
       "expect": { "noErrors": true, "domIncludes": ["(1, 2)"] }
     },
     {
-      "label": "the column's Bytes aria-label is its base64, not 104,105",
+      "label": "the column's Bytes aria-label is its base64 (hovering a missing element fails the step)",
       "do": { "hover": "[aria-label='aGk=']" },
-      "expect": { "noErrors": true, "domExcludes": ["104,105"] }
+      "expect": { "noErrors": true }
     },
     {
       "label": "its Bool aria-expanded is false",

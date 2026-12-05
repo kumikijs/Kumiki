@@ -817,8 +817,10 @@ function checkTileCall(
   checkErrorField(t, sym, errors, ctx);
 }
 
-// Only codegen knows which of a builtin's arguments it renders as text. A user tile's call site
-// is shown where its key is, and where a prop replaces one its root renders as text.
+// Every argument of a builtin is noted: codegen decides where it emits each kind which of them
+// (`text`, `to`, `title`, `summary`, …) render as text, besides the captions and ARIA values
+// `rendersThroughShow` names. A user tile's call site is shown where its key is, and where a prop
+// replaces one of those its root renders.
 function shownWhereWritten(tile: string, name: string | undefined): boolean {
   if (name === "key" || BUILTIN_TILES.has(tile)) return true;
   return name !== undefined && rendersThroughShow(tile, name);
