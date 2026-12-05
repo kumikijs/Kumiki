@@ -5,6 +5,7 @@ import {
   type CapabilityRegistry,
   computeSlotDiffs,
   type EmitSpec,
+  isGatedCap,
   NONE,
   type ParsedRoute,
   panicInfo,
@@ -154,7 +155,7 @@ async function dispatchEmit(
     return;
   }
   const input = emit.args[0];
-  if (effect.cap !== "" && !caps.has(effect.cap)) {
+  if (isGatedCap(effect.cap) && !caps.has(effect.cap)) {
     const token = logger.recordEffectStart(emit.effect, input);
     logger.recordPanic(
       reportRefusedEmit(emit.effect, { category: "capability", cap: effect.cap }),

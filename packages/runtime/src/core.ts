@@ -11,7 +11,9 @@ export {
 export { collectThrows, rethrowCollected } from "./core/collect-throws.ts";
 export {
   abortedHttpError,
+  CLAIMS_START_AT_EMIT,
   emitId,
+  isGatedCap,
   overridableInvoke,
   readStatus,
   runEffect,
