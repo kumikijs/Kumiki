@@ -26,11 +26,10 @@ function firstCells(tokens: Token[]): Token[] | undefined {
   const start = tokens.findIndex((t) => isMarker(t, START));
   const end = tokens.findIndex((t, i) => i > start && isMarker(t, END));
   if (start < 0 || end < 0) return undefined;
-  return tokens
-    .slice(start, end)
-    .flatMap((t, i, table) =>
-      t.type === "td_open" && table[i - 1]?.type === "tr_open" ? [table[i + 1]] : [],
-    );
+  return tokens.slice(start, end).flatMap((t, i, table) => {
+    const cell = table[i + 1];
+    return t.type === "td_open" && table[i - 1]?.type === "tr_open" && cell ? [cell] : [];
+  });
 }
 
 function byCode(entries: Entry[]): Map<string, Entry[]> {
