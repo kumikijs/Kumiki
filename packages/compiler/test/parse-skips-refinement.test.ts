@@ -116,9 +116,9 @@ const ACCEPTED: [what: string, src: string][] = [
   ],
 ];
 
-describe("E0241: a parse that skips a refinement of the Option it lands in", () => {
+describe("E0242: a parse that skips a refinement of the Option it lands in", () => {
   it.each(SKIPPING)("is reported at the reading in %s", (_where, src, text) => {
-    expect(pointedCodesOf(src)).toEqual([{ code: "E0241", text }]);
+    expect(pointedCodesOf(src)).toEqual([{ code: "E0242", text }]);
   });
 
   it.each(ACCEPTED)("is not reported for %s", (_what, src) => {
@@ -132,7 +132,7 @@ describe("E0241: a parse that skips a refinement of the Option it lands in", () 
   });
 
   it("names the reading's type, the refinement it skips, and the type's own parse", () => {
-    expect(soleMessageOf("E0241", inReducer("p := t.parse-int"))).toBe(
+    expect(soleMessageOf("E0242", inReducer("p := t.parse-int"))).toBe(
       "This parse reads its text as Int, but an Option(Cents) is required here, and Int does not " +
         'carry the refinement "positive" of Cents, so it can answer Some for text that Cents refuses, ' +
         "and that write is rejected. Read it with Cents.parse, which answers None for that text",
@@ -141,7 +141,7 @@ describe("E0241: a parse that skips a refinement of the Option it lands in", () 
 
   it("names the first refinement the reading's type does not carry", () => {
     expect(
-      soleMessageOf("E0241", inReducer("s := Pos.parse(t)", "slot s : Option(Small) = None")),
+      soleMessageOf("E0242", inReducer("s := Pos.parse(t)", "slot s : Option(Small) = None")),
     ).toContain('does not carry the refinement "between(1, 99)" of Small');
   });
 
@@ -150,14 +150,14 @@ describe("E0241: a parse that skips a refinement of the Option it lands in", () 
     ["a nominal", "nominal Int where positive"],
   ])("shows the type as written when %s is written inside it", (_what, written) => {
     expect(
-      soleMessageOf("E0241", inReducer("an := t.parse-int", `slot an : Option(${written}) = None`)),
+      soleMessageOf("E0242", inReducer("an := t.parse-int", `slot an : Option(${written}) = None`)),
     ).toContain(`but an Option(${written}) is required here`);
   });
 
   it("asks for a type to be declared when the refined type has no name to parse with", () => {
     expect(
       soleMessageOf(
-        "E0241",
+        "E0242",
         inReducer("an := t.parse-int", "slot an : Option(Int where positive) = None"),
       ),
     ).toBe(

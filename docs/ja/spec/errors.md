@@ -1550,7 +1550,7 @@ fn f(x: Color, y: Size) -> Int = match x with | Red -> match y with | Small -> 1
 
 **修正**：フィールドを改名する — `tag`・`kind`、あるいは何を持つかを言う名前に — 型の中でも、それを意図していたすべてのリテラルとフィールドの読み出しでも。
 
-### E0241 `parse-skips-refinement`
+### E0242 `parse-skips-refinement`
 
 `Option(U)` が宣言された位置に `parse` が書かれ、それがテキストを、`U` の持つ refinement を持たない型として読む：`type Cents = nominal Int where positive` のもとで `slot p : Option(Cents)` に `p := t.parse-int` と書いた場合である。読み取りとは `T.parse(t)`（[stdlib.md §2.4.3](./stdlib.md#_2-4-3-型変換)）と、`Int.parse`・`Float.parse` と同じに読む `t.parse-int` / `t.parse-float`（[stdlib.md §2.2.6](./stdlib.md#_2-2-6-text)）である。宣言された型が届く位置であればどこでも、読み取りの位置で報告する：slot への書き込みや slot の初期値、`if` の分岐、`match` の arm、`let … in` の本体、レコードのフィールド、リストの要素、バリアントのペイロード、`fn` の結果。
 

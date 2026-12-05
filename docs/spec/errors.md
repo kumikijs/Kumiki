@@ -1590,7 +1590,7 @@ A test's keys that name its sections, the app's slots or its effects are not fie
 
 **Fix**: Rename the field — `tag`, `kind`, or a name that says what it holds — in the type and in every literal and field read that meant it.
 
-### E0241 `parse-skips-refinement`
+### E0242 `parse-skips-refinement`
 
 A `parse` is written where an `Option(U)` is declared, and reads its text as a type that does not carry a refinement `U` carries: `p := t.parse-int` on `slot p : Option(Cents)`, with `type Cents = nominal Int where positive`. The readings are `T.parse(t)` ([stdlib.md §2.4.3](./stdlib.md#_2-4-3-type-conversion)) and `t.parse-int` / `t.parse-float` ([stdlib.md §2.2.6](./stdlib.md#_2-2-6-text)), which read as `Int.parse` and `Float.parse` do. Reported at the reading, wherever the declared type reaches it: a slot write or a slot's initial value, an `if` branch, a `match` arm, a `let … in` body, a record field, a list item, a variant's payload, a `fn`'s result.
 

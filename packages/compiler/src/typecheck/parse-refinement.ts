@@ -44,7 +44,7 @@ function shownType(t: TypeExpr): string {
 }
 
 /**
- * E0241 when `e` is a `parse` landing where `Option(U)` is declared, and reads its text as a type
+ * E0242 when `e` is a `parse` landing where `Option(U)` is declared, and reads its text as a type
  * that does not carry a refinement `U` does. Such a parse answers `Some` for text `U` refuses,
  * which the write's guard then rejects with the whole batch, where `U.parse` would answer `None`.
  */
@@ -70,7 +70,7 @@ export function parseSkipsRefinement(
     ? `Read it with ${landing.name}.parse`
     : "Declare the type with `type` and read it with that name's parse";
   return {
-    code: "E0241",
+    code: "E0242",
     kind: "parse-skips-refinement",
     message:
       `This parse reads its text as ${typeToString(reading)}, but an Option(${shown}) is required ` +

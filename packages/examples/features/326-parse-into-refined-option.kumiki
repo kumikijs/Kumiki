@@ -7,7 +7,7 @@
 # A slot that holds an `Option(Cents)` checks the `Some`'s payload on every
 # write. `price := t.parse-int` would read "-5" as `Some(-5)`, because an
 # `Int` carries no `positive`, and that write would reject the whole reducer,
-# `note` and `whole` included. So it is E0241 where it is written: read the
+# `note` and `whole` included. So it is E0242 where it is written: read the
 # text by the type the slot holds.
 #
 # Where nothing is refined, `t.parse-int` is the reading to use: `whole` holds
