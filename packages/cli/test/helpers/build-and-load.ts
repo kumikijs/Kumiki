@@ -13,7 +13,7 @@ mkdirSync(TMP_ROOT, { recursive: true });
 export async function buildAndLoad(
   kumikiPath: string,
   rootId: string,
-  options: Partial<ExtendedCodegenOptions> = {},
+  options: Pick<ExtendedCodegenOptions, "slotTypeKeys"> = {},
 ): Promise<AppShape> {
   const src = readFileSync(kumikiPath, "utf8");
   const result = compile(src, {

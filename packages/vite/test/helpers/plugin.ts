@@ -57,16 +57,16 @@ export async function transformCode(
   return out.code;
 }
 
-/** {@link transformCode} by a plugin that Vite configured for `command`, as `vite` or `vite build` does. */
-export async function transformCodeFor(
-  command: "serve" | "build",
+/** {@link transformCode} by a plugin that Vite configured with `env`, as `vite` or `vite build` does. */
+export async function transformCodeUnder(
+  env: { command: "serve" | "build"; mode: string },
   src: string,
   file: string,
+  opts?: KumikiPluginOptions,
 ): Promise<string> {
-  const plugin = kumiki();
-  const mode = command === "serve" ? "development" : "production";
+  const plugin = kumiki(opts);
   const config: HookFn<"config"> = hookOf(plugin.config, "config");
-  config.call({} as never, {}, { command, mode });
+  config.call({} as never, {}, env);
   const transform = hookOf(plugin.transform, "transform");
   const out = (await transform.call(throwingCtx() as never, src, file)) as { code: string } | null;
   if (!out) throw new Error("transform returned null");

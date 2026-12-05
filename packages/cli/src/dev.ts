@@ -48,6 +48,7 @@ export async function startDevServer(
     plugins: [
       kumikiVitePlugin({
         bundle: false,
+        slotTypeKeys: true,
         ...(opts.strictA11y ? { strictA11y: true } : {}),
       }),
       kumikiDevPlugin({

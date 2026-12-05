@@ -52,6 +52,13 @@ export type KumikiPluginOptions = {
    * Default: false.
    */
   strictSelectorId?: boolean;
+  /**
+   * Give each compiled slot a key of its type (`typeKey`), which a hot update in `kumiki dev`
+   * compares to start a slot whose type changed at its initial value. `kumiki dev` turns it on;
+   * nothing else reads the key.
+   * Default: false.
+   */
+  slotTypeKeys?: boolean;
 };
 
 /** Rewriting unchanged contents would retrigger the watcher. */
@@ -118,14 +125,10 @@ function reportThrown(ctx: Rollup.PluginContext, e: unknown, file: string): neve
 
 export function kumiki(options: KumikiPluginOptions = {}): Plugin {
   const bundle = options.bundle ?? false;
-  // The dev server's modules give each slot a key of its type, which a hot update in `kumiki dev`
-  // compares; a build pays nothing for it.
-  let serving = false;
   return {
     name: "vite-plugin-kumiki",
     enforce: "pre",
-    config(_config, env) {
-      serving = env.command === "serve";
+    config() {
       // A project with two copies of the runtime on disk (its own install plus a nested one) would otherwise bundle both; the resolution below only guarantees that the compiled module and the app agree.
       return { resolve: { dedupe: [RUNTIME_SPECIFIER] } };
     },
@@ -167,7 +170,7 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
         ...(options.strictA11y ? { strictA11y: true as const } : {}),
         ...(options.strictIcons ? { strictIcons: true as const, iconNames } : {}),
         ...(options.strictSelectorId ? { strictSelectorId: true as const } : {}),
-        ...(serving ? { slotTypeKeys: true as const } : {}),
+        ...(options.slotTypeKeys ? { slotTypeKeys: true as const } : {}),
       } as const;
 
       // A lex or parse error leaves `compile` as an exception rather than a result.

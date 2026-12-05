@@ -11,6 +11,7 @@ import { createRequire } from "node:module";
 import { type AddressInfo, connect } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { app } from "@kumikijs/examples";
+import type { AppShape } from "@kumikijs/runtime";
 import { normalizePath, type ViteDevServer } from "vite";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { startDevServer } from "../src/dev.ts";
@@ -238,6 +239,12 @@ app A caps=[telemetry.track] routes={"/" -> App, "/404" -> App} init=[]
     expect(res.status).toBe(500);
     const payload = (await res.json()) as { error: string };
     expect(payload.error).toMatch(/failed to append episode log/);
+  });
+
+  it("compiles the app with a key of each slot's type, which a hot update compares", async () => {
+    const server = await start();
+    const { default: served } = (await server.ssrLoadModule(COUNTER)) as { default: AppShape };
+    expect(served.slots.count?.typeKey).toBeTypeOf("string");
   });
 
   it("propagates --strict-a11y to the kumiki vite plugin so a11y violations fail compile", async () => {

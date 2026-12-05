@@ -155,6 +155,32 @@ tile App  = column(text("x=" + at.x + ", y=" + at.y) {id: "shown"}, More)
 
 ${APP_A}`;
 
+/** A click on More adds one to `first` and to `second`. */
+const PAIRED = `slot first  : Int = 0
+slot second : Int = 0
+
+reducer more on=ui.click(More) do=
+    first := first + 1
+    second := second + 1
+
+tile More = button(text="More") {id: "more"}
+tile App  = column(text("first=" + first + ", second=" + second) {id: "shown"}, More)
+
+${APP_A}`;
+
+/** {@link PAIRED} after a save that makes `first`, declared first, a `Text`. */
+const REPAIRED = `slot first  : Text = ""
+slot second : Int  = 0
+
+reducer more on=ui.click(More) do=
+    first := first + "!"
+    second := second + 1
+
+tile More = button(text="More") {id: "more"}
+tile App  = column(text("first=" + first + ", second=" + second) {id: "shown"}, More)
+
+${APP_A}`;
+
 const LOG_REFUSED = "log refused the cancelled save";
 const START_REFUSED = "log refused the new app's start";
 const MOUNT_REFUSED = "the new app refused to mount";
@@ -537,6 +563,14 @@ describe("a hot update starts a slot whose type changed at its initial value", (
 
     clickPick();
     expect(shownText()).toBe("filter=Done");
+  });
+
+  it("starts only the slot whose type changed, and keeps the slot declared after it", async () => {
+    const { running, host } = await countedTwice(seed(PAIRED));
+    expect(shownText()).toBe("first=2, second=2");
+
+    hotSwap(running, await devLoad(seed(REPAIRED)), host);
+    expect(shownText()).toBe("first=, second=2");
   });
 
   it.each<{ change: string; old: string; next: string; shown: string }>([

@@ -46,9 +46,12 @@ export type CodegenOptions = {
   readEpisodeLog?: (relativePath: string) => string;
   icons?: Record<string, string>;
   /**
-   * Give each slot a key of its type (`typeKey`), the same in two compilations exactly when the
-   * slot's type, every type name in it expanded, is the same. `kumiki dev` compares the keys on a
-   * hot update, to start a slot whose type changed at its initial value. Off for production builds.
+   * Give each slot a key of its type (`typeKey`), which `kumiki dev` compares on a hot update to
+   * start a slot whose type changed at its initial value. Two compilations give a slot the same key
+   * only when its type is the same with every type name in it expanded (up to a 106-bit hash).
+   * Renaming a type, reordering a record's fields or a union's variants, and adding or dropping
+   * `nominal` or a refinement keep the key, except in a type too big to compare by its structure,
+   * whose key is of its definitions as written, names included. Off for production builds.
    */
   slotTypeKeys?: boolean;
 };
