@@ -1,0 +1,53 @@
+{
+  "steps": [
+    {
+      "label": "a check's Bytes label is its base64 (hovering a missing span fails the step)",
+      "do": { "hover": "[data-kumiki-tile='check'] > input + span" },
+      "expect": { "noErrors": true, "domIncludes": ["aGk="] }
+    },
+    {
+      "label": "a fieldset's Bytes legend is its base64",
+      "do": { "hover": "[data-kumiki-tile='fieldset'] > legend:first-child" },
+      "expect": { "noErrors": true, "domIncludes": ["dGVybXM="] }
+    },
+    {
+      "label": "a radio's variant label is its tag",
+      "do": { "hover": "[data-kumiki-tile='radio'] > input + span" },
+      "expect": { "noErrors": true, "domIncludes": ["Small"] }
+    },
+    {
+      "label": "a tuple label written at a user tile's call site is its show",
+      "do": { "hover": "[data-kumiki-tile='column'] > [data-kumiki-tile='check'] > input + span" },
+      "expect": { "noErrors": true, "domIncludes": ["(1, 2)"] }
+    },
+    {
+      "label": "the column's Bytes aria-label is its base64, not 104,105",
+      "do": { "hover": "[aria-label='aGk=']" },
+      "expect": { "noErrors": true, "domExcludes": ["104,105"] }
+    },
+    {
+      "label": "its Bool aria-expanded is false",
+      "do": { "hover": "[aria-expanded='false']" },
+      "expect": { "noErrors": true }
+    },
+    {
+      "label": "and follows the slot when the check is clicked",
+      "do": { "click": "[data-kumiki-tile='fieldset'] [data-kumiki-tile='check'] > input" },
+      "expect": { "noErrors": true, "state": { "agree": true }, "domIncludes": ["agree=true"] }
+    },
+    {
+      "label": "aria-expanded now reads true",
+      "do": { "hover": "[aria-expanded='true']" },
+      "expect": { "noErrors": true }
+    },
+    {
+      "label": "the radio's label follows the slot behind it",
+      "do": { "clickText": "Grow" },
+      "expect": {
+        "noErrors": true,
+        "state": { "size": { "_tag": "Large" } },
+        "domIncludes": ["Large"]
+      }
+    }
+  ]
+}

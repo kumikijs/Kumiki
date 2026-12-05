@@ -37,6 +37,12 @@ type Descriptor =
 // A List's, Tuple's, Map's or Set's shape is an array; a record's is an object of its fields.
 const isDescriptor = (s: ShowShape | undefined): s is Descriptor => Array.isArray(s);
 
+/** The shape of the value at `key` in a Map or a record shown by `shape`. */
+function entryShape(shape: ShowShape | undefined, key: string): ShowShape {
+  if (isDescriptor(shape)) return shape[0] === "m" ? shape[3] : 0;
+  return shape && Object.hasOwn(shape, key) ? (shape[key] ?? 0) : 0;
+}
+
 /** A stored object key, restored to the kind of value it was written from. */
 function restoreKey(key: string, kind: KeyKind | undefined): unknown {
   switch (kind) {
@@ -407,6 +413,16 @@ export const _stdlibCore = {
           );
     const [open, close] = tag === "t" ? "()" : list || tag === "s" ? "[]" : "{}";
     return open + items.join(", ") + close;
+  },
+  // A tile's `aria` value: each of its values as the attribute text it shows. A nullish value
+  // writes no attribute, and a value that is no map is handed back for the renderer to refuse.
+  showEach(m: unknown, shape?: ShowShape): unknown {
+    if (m === null || typeof m !== "object" || Array.isArray(m)) return m;
+    const out: Record<string, string> = {};
+    for (const [key, v] of Object.entries(m)) {
+      if (v !== null && v !== undefined) out[key] = _stdlibCore.show(v, entryShape(shape, key));
+    }
+    return out;
   },
   fmt(template: unknown, ...args: unknown[]): string {
     return _stdlibCore.show(template).replace(/\{(\d+)\}/g, (placeholder, digits: string) => {

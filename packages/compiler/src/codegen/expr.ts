@@ -456,6 +456,12 @@ export function showJs(js: string, e: Expr | undefined, gen: GenCtx): string {
   return shape ? `_s.show(${js}, ${gen.showShapes.nameOf(shape)})` : `_s.show(${js})`;
 }
 
+/** The map or record `js` with each of its values as the text it shows, by the shape recorded at `e`. */
+export function showEachJs(js: string, e: Expr, gen: GenCtx): string {
+  const shape = e.showShape;
+  return shape ? `_s.showEach(${js}, ${gen.showShapes.nameOf(shape)})` : `_s.showEach(${js})`;
+}
+
 // Passed through unshown when there is no shape, since a number `+` reads the operand as a number.
 function shownOperandJs(js: string, e: Expr | undefined, gen: GenCtx): string {
   return e?.showShape ? showJs(js, e, gen) : js;
