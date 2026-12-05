@@ -58,6 +58,12 @@ import {
 
 const mountedShapes = new WeakMap<AppShape, { attach: (target: HTMLElement) => MountHandle }>();
 
+/** As many renders in a row as `tile.mount` and `tile.unmount` reducers may start: the redirect limit. */
+const MAX_TILE_EVENT_RENDERS = 20;
+
+/** `tile.mount("Panel")`, the event's name, as a program writes it: `tile.mount(Panel)`. */
+const shownTileEvent = (name: string): string => name.replace(/\("(.*)"\)$/, "($1)");
+
 const VIEW_REFUSED = [
   "hydrate",
   "ssrSnapshot",
@@ -314,13 +320,30 @@ export function mountCore(
     rethrowCollected("tile.mount and tile.unmount reducers threw", failed);
   }
 
+  /**
+   * The `tile.mount` and `tile.unmount` events whose reducers are running, outermost first. Each
+   * reducer renders at once, and that render fires its own events inside it, so the length is how
+   * many renders in a row those reducers have started.
+   */
+  const tileEventChain: string[] = [];
+
   function fireLifecycle(name: string, payload: Record<string, unknown> = {}): void {
-    const failed: unknown[] = [];
-    for (const r of app.reducers) {
-      if (r.event.kind === "lifecycle" && r.event.name === name) {
-        collectThrows(failed, () => applyReducer(r, payload));
-      }
+    const reducers = app.reducers.filter(
+      (r) => r.event.kind === "lifecycle" && r.event.name === name,
+    );
+    if (reducers.length === 0) return;
+    const tileEvent = name.startsWith("tile.");
+    if (tileEvent && tileEventChain.length >= MAX_TILE_EVENT_RENDERS) {
+      const chain = [...tileEventChain, name].map(shownTileEvent).join(" -> ");
+      console.error(
+        `[kumiki] tile.mount and tile.unmount reducers started more than ${MAX_TILE_EVENT_RENDERS} renders in a row: ${chain} — stopped, ${shownTileEvent(name)} not run`,
+      );
+      return;
     }
+    if (tileEvent) tileEventChain.push(name);
+    const failed: unknown[] = [];
+    for (const r of reducers) collectThrows(failed, () => applyReducer(r, payload));
+    if (tileEvent) tileEventChain.pop();
     rethrowCollected(`${name} reducers threw`, failed);
   }
 
