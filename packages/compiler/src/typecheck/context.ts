@@ -48,19 +48,25 @@ export function severityOf(d: Pick<KumikiError, "severity">): Severity {
 }
 
 /**
- * A diagnostic as a tool that answers in JSON gives it: `pos` as `line` and `col`, `severity`
- * always set, and every other field kept, so a client branches on the field `kumiki fix` reads
- * rather than on the message's wording.
+ * Every field a JSON diagnostic passes on is a string, a number or a boolean: a field that is not
+ * one, such as a node of the AST, would reach a tool's JSON as it is, or break `JSON.stringify`.
  */
-export type JsonDiagnostic = Omit<KumikiError, "pos" | "severity"> & {
+type JsonFields<T extends { [K in keyof T]: string | number | boolean }> = T;
+
+/**
+ * A diagnostic as a tool that answers in JSON gives it: `pos` as `line` and `col`, `severity`
+ * always set and always last, and every other field kept, so a client tells which repair applies
+ * from the field `kumiki fix` reads rather than from the message's wording.
+ */
+export type JsonDiagnostic = JsonFields<Omit<KumikiError, "pos" | "severity">> & {
   line: number;
   col: number;
   severity: Severity;
 };
 
 export function toJsonDiagnostic(e: KumikiError): JsonDiagnostic {
-  const { pos, ...fields } = e;
-  return { ...fields, line: pos.line, col: pos.col, severity: severityOf(e) };
+  const { pos, severity = "error", ...fields } = e;
+  return { ...fields, line: pos.line, col: pos.col, severity };
 }
 
 /** The nested statement bodies of a reducer, each a scope of its own. */

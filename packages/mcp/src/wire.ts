@@ -11,7 +11,7 @@ import { CapabilityManifestError } from "@kumikijs/compiler/node";
 export type Diagnostic = JsonDiagnostic;
 
 export const DIAGNOSTIC_SHAPE =
-  'Each diagnostic is `{code, kind, message, line, col, severity}`; `severity` is `"error"` (the file fails `check`, and `build` too unless only a `strict*` toggle surfaced it) or `"warning"` (advisory: reported, but fails neither; docs/spec/errors.md). Some also carry the field `kumiki_fix` decides its repair by, set only where it applies: `unrendered` on E0129, `accessor` on E0218, and `endedScope` or `laterScope` on E0103; branch on it rather than on the wording of the message.';
+  'Each diagnostic is `{code, kind, message, line, col, severity}`; `severity` is `"error"` (the file fails `check`, and `build` too unless only a `strict*` toggle surfaced it) or `"warning"` (advisory: reported, but fails neither; docs/spec/errors.md). Some also carry one of the fields naming which repair applies (the one `kumiki_fix` decides by), set only where it applies: `unrendered` on E0129, `accessor` on E0218, and `endedScope` or `laterScope` on E0103; branch on it rather than on the wording of the message.';
 
 export type ToolText = { content: { type: "text"; text: string }[] };
 

@@ -15,6 +15,6 @@
 | `kumiki_load_example` | 名前を指定して例をエディタに読み込む |
 | `kumiki_set_source` | エディタのソースを差し替えてプレビューする |
 
-各診断は `{code, kind, message, line, col, severity}` の形で、`@kumikijs/mcp` サーバーが返すものと同じです。`kumiki fix` が修正の判断に使うフィールド（`unrendered`・`accessor`・`endedScope`・`laterScope`）が設定されていれば、それも残ります（[エラー](../spec/errors.md#エラーの形)を参照）。診断が警告だけのプログラムはコンパイルが通ります。playground はそれをプレビューして警告を並べ、`kumiki_compile` は `ok: true` を返します。コンパイルが通らないプログラムでは、`kumiki_build` と同じく警告を先に、エラーを後に並べます。コンパイラ自体が throw したときは、ソースを表示したまま `internal-error` の診断を 1 つだけ出し、プレビューは出しません。
+各診断は `{code, kind, message, line, col, severity}` の形で、`@kumikijs/mcp` サーバーが返すものと同じです。`kumiki fix` が修正の判断に使うフィールド（`unrendered`・`accessor`・`endedScope`・`laterScope`）が設定されていれば、それも載ります（[エラー](../spec/errors.md#エラーの形)を参照）。診断が警告だけのプログラムはコンパイルが通ります。playground はそれをプレビューして警告を並べ、`kumiki_compile` は `ok: true` を返します。コンパイルが通らないプログラムでは、`kumiki_build` と同じく警告を先に、エラーを後に並べます。コンパイラ自体が throw したときは、ソースを表示したまま `internal-error` の診断を 1 つだけ出し、プレビューは出しません。
 
 ローカルの CLI やエディタと統合するなら、stdio で動く [`@kumikijs/mcp`](https://github.com/kumikijs/Kumiki/tree/main/packages/mcp) サーバーもあります。

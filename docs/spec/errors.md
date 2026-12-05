@@ -13,7 +13,13 @@ type KumikiError = {
   message: string;  // a human-facing message (includes the target name)
   pos: Pos;         // { line, col }
   severity?: "error" | "warning"; // omitted ⇒ "error"
+  unrendered?: "positional" | "text-prop" | "text-shadowed"; // E0129 only
+  accessor?: "keys" | "to-list";  // E0218 only
+  endedScope?: NestedScopeKind;   // E0103 only: the scope that declared the name ended before the read
+  laterScope?: NestedScopeKind;   // E0103 only: the scope that declares the name begins after the read
 };
+
+type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-expr";
 ```
 
 `code` is a permanent contract; once assigned, its meaning does not change. `kind` is a sub-classification under the same `code`, used to branch diagnostic logic. `severity` defaults to `"error"`: a missing field means the same as `"error"` for backward compatibility with existing diagnostics. The `"warning"` tier is non-fatal — it is surfaced to stderr (CLI) and to Rollup's `this.warn` (Vite) but does not change the exit code or block the build.
@@ -22,9 +28,9 @@ type KumikiError = {
 
 A parse error is `throw`n as a `ParseError` (`message` + `pos`), and a lexical one as a `LexError`. Neither carries a `code`: the stage stops at the first error, so there is no set of diagnostics for one to index into. A tool whose output *is* such a set — `kumiki fix`'s rollback report, the MCP tools' JSON envelope — synthesizes [E0000](#e0000-parse-error) so that "no diagnostics" keeps meaning "clean". Every diagnostic in an MCP tool's JSON carries `severity`, never omitted, so a client never has to know the default above.
 
-Some diagnostics also carry a field that says which repair applies, and `kumiki fix` decides by that field rather than by the message: `unrendered` on [E0129](#e0129-unrendered-arg), `accessor` on [E0218](#e0218-for-over-non-list), and `endedScope` or `laterScope` on [E0103](#e0103-undef-ref-undef-slot). Each is set only on a diagnostic it describes. An MCP tool's JSON carries it on the diagnostic as it is, so a client branches on the field instead of matching the message's wording.
-
 The checker's codes come from `packages/compiler/src/typecheck.ts` and the modules under `packages/compiler/src/typecheck/`; `E0000` is built by `parseFailure` in `packages/compiler/src/compile.ts`, which the two tools named above call.
+
+Some diagnostics also carry a field that says which repair applies, or that none does, and `kumiki fix` reads that field, not the message, to choose it: `unrendered` on [E0129](#e0129-unrendered-arg), `accessor` on [E0218](#e0218-for-over-non-list), and `endedScope` or `laterScope` on [E0103](#e0103-undef-ref-undef-slot). Each is absent where it does not apply, so a missing field says something too: an E0103 with neither scope field, for example, is read as a plain misspelling. An MCP tool's JSON carries the field on the diagnostic as it is, so a client tells which repair applies from the field instead of matching the message's wording.
 
 ## The Code System
 

@@ -24,7 +24,7 @@ export interface PlaygroundToolHost {
 }
 
 const DIAGNOSTIC_SHAPE =
-  'Each diagnostic is {code, kind, message, line, col, severity}, as the @kumikijs/mcp server returns it; severity is "error" (the program does not compile) or "warning" (reported, but it still compiles and previews); codes per spec/errors.md. Some also carry the field kumiki fix decides its repair by, set only where it applies: unrendered on E0129, accessor on E0218, and endedScope or laterScope on E0103. A program that does not compile lists its warnings, then its errors. When the compiler itself throws, the one diagnostic is an "internal-error" at 1:1.';
+  'Each diagnostic is {code, kind, message, line, col, severity}, as the @kumikijs/mcp server returns it; severity is "error" (the program does not compile) or "warning" (reported, but it still compiles and previews); codes per spec/errors.md. Some also carry one of the fields naming which repair applies (the one kumiki fix decides by), set only where it applies: unrendered on E0129, accessor on E0218, and endedScope or laterScope on E0103; branch on it rather than on the wording of the message. A program that does not compile lists its warnings, then its errors. When the compiler itself throws, the one diagnostic is an "internal-error" at 1:1.';
 
 export function createPlaygroundToolHost(): PlaygroundToolHost {
   let active: PlaygroundApi | null = null;

@@ -78,11 +78,13 @@ describe("toJsonDiagnostic", () => {
   it.each([
     { given: "an omitted severity", diagnostic: undef, severity: "error" },
     { given: "a warning", diagnostic: { ...undef, severity: "warning" }, severity: "warning" },
-  ] as const)("flattens the position, and writes $given as $severity", ({
+  ] as const)("flattens the position, and writes $given as $severity, last", ({
     diagnostic,
     severity,
   }) => {
-    expect(toJsonDiagnostic(diagnostic)).toEqual({ ...flat, severity });
+    const json = toJsonDiagnostic(diagnostic);
+    expect(json).toEqual({ ...flat, severity });
+    expect(Object.keys(json)).toEqual([...Object.keys(flat), "severity"]);
   });
 
   it.each([

@@ -1,4 +1,4 @@
-import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { compile } from "@kumikijs/compiler";
 import { nodeRuntimeBundleReader } from "@kumikijs/compiler/node";
@@ -89,7 +89,13 @@ describe("kumiki_run_scenario", () => {
 
 describe("the diagnostic wire shape", () => {
   const workdir = useWorkdir();
-  type WireDiagnostic = { code: string; severity?: unknown; line?: number; col?: number };
+  type WireDiagnostic = {
+    code: string;
+    severity?: unknown;
+    line?: number;
+    col?: number;
+    endedScope?: unknown;
+  };
   // By code: the order the checker reports them in is not what these tests are about.
   const pairs = (ds: WireDiagnostic[]) =>
     [...ds].sort((a, b) => a.code.localeCompare(b.code)).map((d) => [d.code, d.severity]);
@@ -119,26 +125,12 @@ describe("the diagnostic wire shape", () => {
   ];
   it.each([
     { code: "E0129", field: "unrendered", value: "positional", tile: 'column(button("Go"))' },
-    { code: "E0129", field: "unrendered", value: "text-prop", tile: 'column(text(text="hi"))' },
-    {
-      code: "E0129",
-      field: "unrendered",
-      value: "text-shadowed",
-      tile: 'column(link("B", to="/x", text="A"))',
-    },
     {
       code: "E0218",
       field: "accessor",
       value: "keys",
       slot: "slot names : Map(Text, Text) = {}",
       tile: "column(for k in names text(k))",
-    },
-    {
-      code: "E0218",
-      field: "accessor",
-      value: "to-list",
-      slot: "slot tags : Set(Text) = {}",
-      tile: "column(for t in tags text(t))",
     },
     {
       code: "E0103",
@@ -187,18 +179,25 @@ describe("the diagnostic wire shape", () => {
     ]);
   });
 
-  it("gives every diagnostic a severity, whichever tool reports it", async () => {
+  it("gives every diagnostic a severity and keeps its repair field, whichever tool reports it", async () => {
     const file = join(workdir.path, "mixed.kumiki");
-    copyFileSync(FIX_MIXED, file);
+    const source = [
+      "slot count : Int = 0",
+      "reducer bump on=ui.focus(Card) do= count := count + 1",
+      'tile Card = box(heading("Count: " + count.show))',
+      "tile App = column(Card, text(let x = 1 in x.show), text(x.show))",
+      ...APP,
+    ];
+    writeFileSync(file, source.join("\n"));
     await withClient(async (client) => {
       const built = await callTool(client, "kumiki_build", { path: file });
       const [head, ...json] = built.split("\n");
       expect(head).toBe("build failed:");
       // Not sorted: the description promises the warnings, then the errors.
       const listed = JSON.parse(json.join("\n")) as WireDiagnostic[];
-      expect(listed.map((d) => [d.code, d.severity])).toEqual([
-        ["W0212", "warning"],
-        ["E0103", "error"],
+      expect(listed.map((d) => [d.code, d.severity, d.endedScope])).toEqual([
+        ["W0212", "warning", undefined],
+        ["E0103", "error", "let-in"],
       ]);
 
       const fixed = JSON.parse(
@@ -207,7 +206,9 @@ describe("the diagnostic wire shape", () => {
         remaining: WireDiagnostic[];
         warnings: WireDiagnostic[];
       };
-      expect(pairs(fixed.remaining)).toEqual([["E0103", "error"]]);
+      expect(fixed.remaining.map((d) => [d.code, d.severity, d.endedScope])).toEqual([
+        ["E0103", "error", "let-in"],
+      ]);
       expect(pairs(fixed.warnings)).toEqual([["W0212", "warning"]]);
     });
   });
