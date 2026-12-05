@@ -1,4 +1,5 @@
 import { writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { feature } from "@kumikijs/examples";
 import { KumikiPanic, type TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
@@ -171,6 +172,47 @@ test replay =
       actual:
         "no episode log was read: compile was given no readEpisodeLog, so nothing was replayed",
     });
+  });
+});
+
+describe("an episode-test whose log holds no episodes", () => {
+  const REPLAY = `slot count : Int = 0
+reducer inc on=ui.click(B) do= count := count + 1
+tile B = button(text="+", onClick=inc)
+tile App = column(B)
+${APP_A}
+test replay =
+    episode-test
+        load   = "log.jsonl"
+        mocks  = {}
+        expect = {slots-equal: from-log, no-panics: true, no-errors: true}
+`;
+  const EPISODE =
+    '{"id":"ep_1","trigger":{"kind":"ui.click","target":"B"},"status":"completed","steps":[{"kind":"reducer","name":"inc","slot-diffs":[{"name":"count","before":0,"after":1}],"emits":[]}]}';
+
+  async function replayOver(log: string): Promise<TestResult | undefined> {
+    const file = seed(REPLAY);
+    writeFileSync(join(dirname(file), "log.jsonl"), log);
+    const { results } = await runTests(file, undefined);
+    return results[0];
+  }
+
+  it.each([
+    ["an empty file", ""],
+    ["blank lines only", "\n  \n\n"],
+    ["an empty JSON array", "[]"],
+  ])("fails, saying so, for %s", async (_, log) => {
+    expect(await replayOver(log)).toMatchObject({
+      name: "replay",
+      pass: false,
+      diffAt: "load",
+      expected: "at least one episode in the log",
+      actual: "the log holds no episodes, so nothing was replayed",
+    });
+  });
+
+  it("passes once the log holds the episode the slots came from", async () => {
+    expect(await replayOver(`${EPISODE}\n`)).toMatchObject({ name: "replay", pass: true });
   });
 });
 

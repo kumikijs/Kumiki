@@ -489,6 +489,17 @@ FAIL  replay-renamed (Nms)
 
 Replay has nothing to run such an episode with ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), and an episode that is not replayed raises no panic and no error, so `no-panics` / `no-errors` alone would hold over it on the very rename that stopped it testing anything. Record the log again, or give the reducer the name the log has. An entry `reducer` step with no `name` fails it the same way, with `reducer step <n> has no name`, and so does a `bind` step naming a slot the program no longer declares (`no slot named "<name>"`), one with no `slot`, and one that shares its episode with a `reducer` step. An `ssr.hydrate` bootstrap with no entry reducer at all is one in which no reducer ran, and replays clean; an episode a bound control's write recorded replays that write; any other episode without one fails it with `no reducer step`. runtime.md §10.5.3 says why.
 
+A log with no episodes at all — an empty file, one of blank lines, or `[]` — **fails** an `episode-test` the same way, ahead of every `expect` and whatever it names:
+
+```
+FAIL  replay-empty-log (Nms)
+  expected: at least one episode in the log
+  actual:   the log holds no episodes, so nothing was replayed
+  diff at:  load
+```
+
+Replaying nothing leaves every slot at its initial value, which is what `slots-equal: from-log` expects of a log that wrote none, and raises no panic and no error, so every expectation would hold over a fixture that a failed re-record emptied. Record the log again.
+
 ## 8.7 The Runner
 
 ```bash
