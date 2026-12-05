@@ -321,20 +321,28 @@ it("an in-page jump in a Web Component's shadow root scrolls to the element ther
 
 describe("a target the memory router takes as written", () => {
   it.each<[string, Where]>([
-    [
-      "navigate off-origin",
-      {
-        url: "https://example.com/docs/abs",
-        heading: "Not found https://example.com/docs/abs",
-        enters: 1,
-        leaves: 1,
-      },
-    ],
     ["Not a URL", { url: "http://[", heading: "Not found http://[", enters: 1, leaves: 1 }],
   ])("%s", (text, expected) =>
     at("memory", START.initial, async (m) => {
       await press(m.root, text);
       expect(where(m)).toEqual(expected);
+    }));
+});
+
+describe("a navigate to another origin", () => {
+  it.each(
+    MODES,
+  )("sends the document there under the %s router, and leaves the app where it was", (mode) =>
+    at(mode, START.initial, async (m) => {
+      const assign = vi.spyOn(location, "assign").mockImplementation(() => undefined);
+      await press(m.root, "navigate off-origin");
+      expect(assign.mock.calls).toEqual([["https://example.com/docs/abs"]]);
+      expect(where(m)).toEqual({
+        url: START.held,
+        heading: "Docs intro page 1",
+        enters: 1,
+        leaves: 0,
+      });
     }));
 });
 

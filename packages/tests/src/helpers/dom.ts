@@ -6,6 +6,18 @@ import { loadApp, loadSource } from "./load.ts";
 type MountOptions = NonNullable<Parameters<typeof mount>[2]>;
 type MountHandle = ReturnType<typeof mount>;
 
+/** Where the CLI's loader registers the page. */
+const PAGE_ROOT = "http://localhost/";
+
+/**
+ * Put the page back at `PAGE_ROOT`. An example run before may have moved its history router, or
+ * sent the document to another origin, which the headless DOM records without loading anything.
+ */
+export function atPageRoot(): void {
+  if (location.href !== PAGE_ROOT) location.href = PAGE_ROOT;
+  window.history.replaceState(null, "", "/");
+}
+
 /** A container attached to the document and left there for the rest of the file. */
 export function freshRoot(): HTMLElement {
   const root = document.createElement("div");

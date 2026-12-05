@@ -76,6 +76,48 @@ export function normalizeLocation(path: string): string {
   return p;
 }
 
+/** What a link click or a `navigate` / `navigate-replace` does with its target. */
+export type TargetDisposition =
+  /** This app's router can serve it. */
+  | "route"
+  /** Off-origin but an ordinary navigation: the document navigates there. */
+  | "browser"
+  /** Neither — a scheme this runtime does not hand out. Refused. */
+  | "unsafe";
+
+const BROWSER_SCHEMES = new Set(["http:", "https:", "mailto:", "tel:", "sms:"]);
+
+/** Any base answers whether a target names an origin; `.invalid` (RFC 2606) is one no real target names. */
+const PROBE_ORIGIN = "http://link.invalid";
+
+/** No scheme or `//` authority of its own: `#faq`, `?page=2`, `install`, `/docs`. */
+function namesNoOrigin(to: string): boolean {
+  try {
+    return new URL(to, PROBE_ORIGIN).origin === PROBE_ORIGIN;
+  } catch {
+    return true;
+  }
+}
+
+/** Judged against the page's own URL, under either router: only the page's origin can reach `history`. */
+export function targetDisposition(to: string): TargetDisposition {
+  // The router's on any page, whatever its URL: `about:srcdoc` in the playground's iframe
+  // resolves `#faq` to an `about:` URL of its own.
+  if (namesNoOrigin(to)) return "route";
+  const here = typeof location !== "undefined" ? location.href : "";
+  if (!here) return "route";
+  let base: URL;
+  let target: URL;
+  try {
+    base = new URL(here);
+    target = new URL(to, base);
+  } catch {
+    return "route";
+  }
+  if (target.origin !== "null" && target.origin === base.origin) return "route";
+  return BROWSER_SCHEMES.has(target.protocol) ? "browser" : "unsafe";
+}
+
 function memoryRouter(initialPath = "/"): Router {
   const stack: string[] = [normalizeLocation(initialPath)];
   const listeners = new Set<() => void>();
@@ -326,6 +368,20 @@ function buildPath(x: {
   return p;
 }
 
+/**
+ * A target the router cannot serve leaves the app as a link to it would: the document navigates
+ * there, `navigate` adding a history entry and `navigate-replace` replacing the current one. A
+ * scheme no link would follow either is refused, and becomes the effect's `err`.
+ */
+function go(nav: NavContext, path: string, replace: boolean): void {
+  const disposition = targetDisposition(path);
+  if (disposition === "route") nav.navigate(path, replace);
+  else if (disposition === "unsafe") {
+    throw new Error(`${JSON.stringify(path)} uses a scheme this runtime does not navigate to`);
+  } else if (replace) location.replace(path);
+  else location.assign(path);
+}
+
 function installNavEffects(app: AppShape, nav: NavContext): void {
   const effects: BuiltinEffects = app.effects;
   effects.navigate = {
@@ -337,7 +393,7 @@ function installNavEffects(app: AppShape, nav: NavContext): void {
         params?: Record<string, string>;
         query?: Record<string, string>;
       };
-      nav.navigate(buildPath(x), false);
+      go(nav, buildPath(x), false);
       return { kind: "ok", value: null };
     }),
   };
@@ -350,7 +406,7 @@ function installNavEffects(app: AppShape, nav: NavContext): void {
         params?: Record<string, string>;
         query?: Record<string, string>;
       };
-      nav.navigate(buildPath(x), true);
+      go(nav, buildPath(x), true);
       return { kind: "ok", value: null };
     }),
   };

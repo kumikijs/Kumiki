@@ -137,6 +137,8 @@ effect navigate-replace cap=nav.replace  in={path: Text, params: Map(Text, Text)
 effect navigate-back    cap=nav.back     in=Unit                                     out=Unit
 ```
 
+A `path` the router cannot serve is handled as a link to it is ([§3.3.1](#_3-3-1-the-link-element-recommended)), under either router. One on another origin — `https://example.com/docs`, `//example.com/docs`, a `mailto:` / `tel:` URL — does not move the router: the document navigates there instead, `navigate` adding a history entry as `location.assign` does and `navigate-replace` replacing the current one as `location.replace` does. The app is unloaded rather than moved between its routes, so no `route.leave` reducer runs and no leave guard holds the move ([§3.5.2](#_3-5-2-leave-guard)), as for a link the browser follows. Whether a target is on another origin is judged against the page's own URL, the one `history.pushState` accepts: an absolute URL to the page's origin is the router's, and in a sandboxed frame, whose origin is opaque, every absolute URL is on another origin. Under the memory router the document is the one the app is embedded in — the frame of an iframe, the host page of a Web Component — as for a link in it. A `path` with a scheme no link is followed to either, such as `javascript:` or `data:`, is refused: nothing navigates, and the effect's `err` has a `message` naming the path.
+
 ### 3.3.3 Dynamic Path Construction
 
 ```kumiki snippet
@@ -147,7 +149,7 @@ emit navigate({path: "/todos/{id}", params: {"id": todo.id.show}})
 
 ### 3.3.4 Router source: `history` vs `memory`
 
-By default the runtime reads and writes the **ambient document** location/history: `mount(app, el)` resolves the initial route from `location.pathname` and `navigate` / link clicks call `history.pushState` / `replaceState`. This is correct for an app served at a real origin.
+By default the runtime reads and writes the **ambient document** location/history: `mount(app, el)` resolves the initial route from `location.pathname` and `navigate` / link clicks to a target on the page's origin call `history.pushState` / `replaceState`. This is correct for an app served at a real origin.
 
 In an **embedded or sandboxed host** — the docs playground `<iframe srcdoc sandbox="allow-scripts">`, a Web Component, any embed where the Kumiki app does not own the top-level URL — there is no real path (initial matching would fall to `/404`) and the origin is opaque (`history.pushState` throws `SecurityError`). For those, mount with the **memory router**:
 
@@ -155,7 +157,7 @@ In an **embedded or sandboxed host** — the docs playground `<iframe srcdoc san
 mount(app, el, { router: "memory", initialPath: "/" }); // initialPath optional, defaults to "/"
 ```
 
-The memory router holds the current path in memory: the initial route resolves from `initialPath` (not `location`), and `navigate` / `navigate-replace` / `navigate-back` / link clicks update that in-memory path and re-render without touching `history.*`. Path params, query, redirects (`->>`), the `/404` fallback, and a relative target ([§3.3.1](#_3-3-1-the-link-element-recommended)), which resolves against the in-memory location, all behave identically — only the *source* of the location changes. A path with a space or a non-ASCII character is held percent-encoded under both routers, as the URL standard resolves it: `initialPath` and every pushed target go through the URL parser, as the browser puts `location.pathname` through it (§3.1.1). `router: "history"` remains the default, so apps served at a real origin are unaffected. The embedding seams expose it: the auto-mounting bundle reads `globalThis.__kumikiMount` (e.g. `{ router: "memory" }`) before mounting, and `defineKumikiElement(tag, app, { router: "memory" })` forwards it to the Web Component.
+The memory router holds the current path in memory: the initial route resolves from `initialPath` (not `location`), and `navigate` / `navigate-replace` / `navigate-back` / link clicks update that in-memory path and re-render without touching `history.*`. A target on another origin leaves the page under this router too (§3.3.2). Path params, query, redirects (`->>`), the `/404` fallback, and a relative target ([§3.3.1](#_3-3-1-the-link-element-recommended)), which resolves against the in-memory location, all behave identically — only the *source* of the location changes. A path with a space or a non-ASCII character is held percent-encoded under both routers, as the URL standard resolves it: `initialPath` and every pushed target go through the URL parser, as the browser puts `location.pathname` through it (§3.1.1). `router: "history"` remains the default, so apps served at a real origin are unaffected. The embedding seams expose it: the auto-mounting bundle reads `globalThis.__kumikiMount` (e.g. `{ router: "memory" }`) before mounting, and `defineKumikiElement(tag, app, { router: "memory" })` forwards it to the Web Component.
 
 ---
 
