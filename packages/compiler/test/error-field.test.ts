@@ -112,8 +112,8 @@ describe("a field= that is not a slot or a path into one is E0230", () => {
     ],
     [
       "a member as a step into a union",
-      `tile App = error(field=d.shape.length)`,
-      `error(field=…) cannot step through ".length": "Shape" has no fields. ${STEPS}`,
+      `tile App = error(field=d.shape.show)`,
+      `error(field=…) cannot step through ".show": "Shape" has no fields. ${STEPS}`,
     ],
     [
       "a call",

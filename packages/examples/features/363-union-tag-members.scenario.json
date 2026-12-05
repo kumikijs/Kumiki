@@ -1,0 +1,26 @@
+{
+  "steps": [
+    {
+      "label": "a Result's member reads the union's own Ok by its tag",
+      "expect": { "noErrors": true, "domIncludes": ["healthy: true", "contents: 3"] }
+    },
+    {
+      "label": "and reads false once the union holds another variant",
+      "do": { "click": "#degrade" },
+      "expect": {
+        "noErrors": true,
+        "state": { "health": { "_tag": "Degraded" } },
+        "domIncludes": ["healthy: false"]
+      }
+    },
+    {
+      "label": "a match reads the payload of a union that names no such variant",
+      "do": { "click": "#empty" },
+      "expect": {
+        "noErrors": true,
+        "state": { "box": { "_tag": "Empty" } },
+        "domIncludes": ["contents: 0"]
+      }
+    }
+  ]
+}

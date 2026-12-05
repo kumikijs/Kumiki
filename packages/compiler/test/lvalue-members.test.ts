@@ -109,7 +109,7 @@ const UNION = `type U = A(Int) | Z\nslot u : U = Z`;
 const FILTER = `type Filter = All | Active | Done\nslot filter : Filter = All`;
 const PAYLOAD = `type P = A({x: Int}) | Z\nslot p : P = Z`;
 const MYSTERY = `type W = A(Mystery) | Z\nslot w : W = Z`;
-const GET_FIELD = `type P = A({get: Int}) | Z\nslot p : P = Z`;
+const GET_FIELD = `type P = Some({get: Int}) | Z\nslot p : P = Z`;
 const E0108_UNION = (written: string, field: string): string =>
   `Type "${written}" has no member ".${field}" — a union has no fields; read a variant's payload with a match`;
 const E0602_UNION = (written: string, member: string): string =>
@@ -181,27 +181,6 @@ describe("a field step on a union", () => {
     expect(codesOf(withRoot(child, decls))).toEqual(["E0108"]);
   });
 
-  // A member dispatches by name on the value, and a program's own union may name a variant
-  // `Ok` or `Some`, whose members read it by its tag.
-  it.each([
-    ["a member of a List or a Text", UNION, `text(u.length.show)`],
-    ["a member of a Result", UNION, `text(u.is-ok.show)`],
-    ["the member every value has", UNION, `text(u.show)`],
-    ["a member on a union whose variants carry nothing", FILTER, `text(filter.length.show)`],
-    [
-      "a member a payload also declares as a field",
-      `type P = A({length: Int}) | Z\nslot p : P = Z`,
-      `text(p.length.show)`,
-    ],
-    [
-      "a member FormValue's File payload also declares as a field",
-      `slot fv : FormValue = TextV("")`,
-      `text(fv.size.show)`,
-    ],
-  ])("says nothing about the read of %s", (_what, decls, child) => {
-    expect(checkSource(withRoot(child, decls))).toEqual([]);
-  });
-
   // The step reads the variant the value holds, never its payload, so a field the payload declares
   // answers it no more than one it lacks: `p.x` would read `undefined`, and `p.x := 1` would add a key.
   it.each([
@@ -253,47 +232,139 @@ describe("a field step on a union", () => {
   });
 });
 
+const GENERIC = `type Foo(T) = A(T) | B\nslot x : Foo(Int) = B`;
+const OUTCOME = `type Outcome = Ok(Int) | Fail\nslot o : Outcome = Fail`;
+const MAYBE = `type Maybe = Some(Int) | Nothing\nslot m : Maybe = Nothing`;
+const LIST_AND_MAP = `slot xs : List(Int) = []\nslot mm : Map(Text, Int) = {}`;
+const E0108_UNION_MEMBER = (written: string, member: string, owners: string): string =>
+  `${E0108_UNION(written, member)} — it is a member of ${owners}`;
+
+describe("a member read on a union", () => {
+  // The runtime reads a member off the variant object: `x.filter(1)` read it as a Map's entries and
+  // handed back `{"_tag": "A", "_0": 1}` where an `Int` was declared, `x.keys` `["_tag", "_0"]`.
+  it.each([
+    [`x.filter(1)`, GENERIC, "Foo(Int)", "filter", "Map / Set / List / Option"],
+    [`x.keys`, GENERIC, "Foo(Int)", "keys", "Map"],
+    [`x.map(1)`, GENERIC, "Foo(Int)", "map", "Map / List / Option / Result"],
+    [`u.length`, UNION, "U", "length", "List / Text"],
+    [`u.is-ok`, UNION, "U", "is-ok", "Result"],
+    [`u.get-or(0)`, UNION, "U", "get-or", "Map / Option / Result"],
+    [`u.get`, UNION, "U", "get", "Map / List / Option / Result"],
+    [`filter.length`, FILTER, "Filter", "length", "List / Text"],
+    [`o.is-some`, OUTCOME, "Outcome", "is-some", "Option"],
+    [`m.is-ok`, MAYBE, "Maybe", "is-ok", "Result"],
+    [`p.length`, `type P = A({length: Int}) | Z\nslot p : P = Z`, "P", "length", "List / Text"],
+    [`fv.size`, `slot fv : FormValue = TextV("")`, "FormValue", "size", "Map / Set"],
+  ])("is E0108 in %s", (access, decls, written, member, owners) => {
+    expect(summariesOf(withRoot(`text(${access}.show)`, decls))).toEqual([
+      `E0108 ${E0108_UNION_MEMBER(written, member, owners)}`,
+    ]);
+  });
+
+  it("is E0108 where a fn hands the read back as its result", () => {
+    const src = withRoot(
+      `text(n.show)`,
+      `type Foo(T) = A(T) | B\nfn f(x: Foo(Int)) -> Int = x.filter(1)\nslot n : Int = f(A(1))`,
+    );
+    expect(summariesOf(src)).toEqual([
+      `E0108 ${E0108_UNION_MEMBER("Foo(Int)", "filter", "Map / Set / List / Option")}`,
+    ]);
+  });
+
+  // `show` reads any value. An Option's members read its variants by their tags, `Some` and `None`,
+  // and a Result's `Ok` and `Err`, so a program's own union that names one of them has those
+  // members.
+  it.each([
+    ["show, on a union that names no such variant", UNION, `text(u.show)`],
+    ["show, on a generic union", GENERIC, `text(x.show)`],
+    ["a Result's member, on a union that names Ok", OUTCOME, `text(o.is-ok.show)`],
+    ["a Result's get-or, on a union that names Ok", OUTCOME, `text(o.get-or(0).show)`],
+    [
+      "a Result's member, on a union that names only Err",
+      `type Failure = Err(Text) | Pending\nslot f : Failure = Pending`,
+      `text(f.is-err.show)`,
+    ],
+    ["an Option's member, on a union that names Some", MAYBE, `text(m.is-some.show)`],
+    [
+      "an Option's member, on a union that names only None",
+      `type Slot = None | Taken(Int)\nslot s : Slot = None`,
+      `text(s.is-none.show)`,
+    ],
+    ["filter on a List", LIST_AND_MAP, `text(xs.filter($1 > 0).length.show)`],
+    ["keys on a Map", LIST_AND_MAP, `text(mm.keys.length.show)`],
+    ["map on a List", LIST_AND_MAP, `text(xs.map($1 + 1).length.show)`],
+  ])("says nothing about the read of %s", (_what, decls, child) => {
+    expect(checkSource(withRoot(child, decls))).toEqual([]);
+  });
+});
+
 // A member is never a step of a path but `.get`, and a union has no fields: the write would add a
 // key to the variant the value holds.
 describe("a member step written on a union", () => {
   it.each([
-    [`u.length := 1`, "length"],
-    [`u.length["k"] := "x"`, "length"],
-    [`u.show[0] := "x"`, "show"],
-    [`u.is-ok := true`, "is-ok"],
-    [`u.length.x := 1`, "length"],
-  ])("is E0602 at the member, and alone, in %s", (body, member) => {
-    expect(pointedErrorsOf(withBody(UNION, body))).toEqual([
-      { code: "E0602", message: E0602_UNION("U", member), text: body.slice(body.indexOf(member)) },
+    [`u.show := 1`, UNION, "U", "show"],
+    [`u.show["k"] := "x"`, UNION, "U", "show"],
+    [`u.show[0] := "x"`, UNION, "U", "show"],
+    [`u.show.x := 1`, UNION, "U", "show"],
+    [`o.is-ok := true`, OUTCOME, "Outcome", "is-ok"],
+    [`m.is-some := true`, MAYBE, "Maybe", "is-some"],
+  ])("is E0602 at the member, and alone, in %s", (body, decls, written, member) => {
+    expect(pointedErrorsOf(withBody(decls, body))).toEqual([
+      {
+        code: "E0602",
+        message: E0602_UNION(written, member),
+        text: body.slice(body.indexOf(member)),
+      },
     ]);
   });
 
   it.each([
-    ["an alias", `${UNION}\ntype V = U\nslot v : V = Z`, `v.length := 1`, "V", "length"],
-    ["a union whose variants carry nothing", FILTER, `filter.length := 1`, "Filter", "length"],
-    ["a union written inline", `slot w : A(Int) | Z = Z`, `w.length := 1`, "A(Int) | Z", "length"],
+    ["an alias", `${UNION}\ntype V = U\nslot v : V = Z`, `v.show := 1`, "V", "show"],
+    ["a union whose variants carry nothing", FILTER, `filter.show := 1`, "Filter", "show"],
+    ["a union written inline", `slot w : A(Int) | Z = Z`, `w.show := 1`, "A(Int) | Z", "show"],
     [
       "a union whose payload declares the member's name as a field",
-      `type P = A({length: Int}) | Z\nslot p : P = Z`,
-      `p.length := 1`,
+      `type P = Ok({is-ok: Bool}) | Z\nslot p : P = Z`,
+      `p.is-ok := true`,
       "P",
-      "length",
+      "is-ok",
     ],
-    [
-      "a stdlib union whose File payload declares the member's name",
-      `slot fv : FormValue = TextV("")`,
-      `fv.size := 1`,
-      "FormValue",
-      "size",
-    ],
+    ["a stdlib union", `slot fv : FormValue = TextV("")`, `fv.show := 1`, "FormValue", "show"],
   ])("names the union as the program writes it, through %s", (_how, decls, body, written, member) => {
     expect(summariesOf(withBody(decls, body))).toEqual([`E0602 ${E0602_UNION(written, member)}`]);
   });
 
-  // `.get` unwraps by tag, and a program's own union may name a variant `Some`. A payload that
-  // declares `get` as a field changes neither side: the step reads the variant, never its payload.
+  // A name the union has no member for names nothing to write through either.
   it.each([
-    ["written", withBody(UNION, `u.get := 1`)],
+    [`u.length := 1`, UNION, "U", "length", "List / Text"],
+    [`u.is-ok := true`, UNION, "U", "is-ok", "Result"],
+    [`u.get := 1`, UNION, "U", "get", "Map / List / Option / Result"],
+    [`x.keys := []`, GENERIC, "Foo(Int)", "keys", "Map"],
+    [`o.is-some := true`, OUTCOME, "Outcome", "is-some", "Option"],
+    [
+      `p.length := 1`,
+      `type P = A({length: Int}) | Z\nslot p : P = Z`,
+      "P",
+      "length",
+      "List / Text",
+    ],
+    [`fv.size := 1`, `slot fv : FormValue = TextV("")`, "FormValue", "size", "Map / Set"],
+  ])("is E0108 at the member, and alone, in %s", (body, decls, written, member, owners) => {
+    expect(pointedErrorsOf(withBody(decls, body))).toEqual([
+      {
+        code: "E0108",
+        message: E0108_UNION_MEMBER(written, member, owners),
+        text: body.slice(body.indexOf(member)),
+      },
+    ]);
+  });
+
+  // `.get` unwraps `Some` and `Ok` by their tags, so a program's own union that names one of them
+  // has it. A payload that declares `get` as a field changes neither side: the step reads the
+  // variant, never its payload.
+  it.each([
+    ["written on a union that names Some", withBody(MAYBE, `m.get := 1`)],
+    ["written on a union that names Ok", withBody(OUTCOME, `o.get := 1`)],
     ["written on a payload that declares get", withBody(GET_FIELD, `p.get := 1`)],
     ["read on a payload that declares get", withRoot(`text(p.get.show)`, GET_FIELD)],
   ])("says nothing about .get %s", (_side, src) => {
@@ -301,7 +372,7 @@ describe("a member step written on a union", () => {
   });
 
   it("is E0602 beside the E0117 of a payload whose type name resolves to nothing", () => {
-    expect(codesOf(withBody(MYSTERY, `w.length := 1`))).toEqual(["E0117", "E0602"]);
+    expect(codesOf(withBody(MYSTERY, `w.show := 1`))).toEqual(["E0117", "E0602"]);
   });
 });
 

@@ -1,0 +1,36 @@
+# Feature (stdlib.md): a program's own union has `show`, and the members of
+# `Option` or `Result` when it names their variants: `Health` names `Ok`, so
+# `health.is-ok` reads `Ok` by its tag.
+#
+# Any other member is E0108 on a union. `Box` names none of those variants, so
+# `box.filter($1 > 0)`, `box.keys` or `box.is-ok` is refused: the runtime reads
+# a member off the variant object, and `.filter` would read its keys as a Map's
+# entries. Its payload is read with a match, as `contents` does.
+
+type Health = Ok | Degraded | Down
+type Box(T) = Full(T) | Empty
+
+slot health : Health = Ok
+slot box : Box(Int) = Full(3)
+
+fn contents(b: Box(Int)) -> Int = match b with | Full(n) -> n | Empty -> 0
+
+reducer degrade on=ui.click(Degrade)
+    do= health := Degraded
+
+reducer empty on=ui.click(EmptyBox)
+    do= box := Empty
+
+tile Degrade = button(text="degrade") {id: "degrade"}
+tile EmptyBox = button(text="empty") {id: "empty"}
+
+tile App = column(
+  row(Degrade, EmptyBox),
+  text("healthy: " + health.is-ok.show),
+  text("contents: " + contents(box).show),
+  text("box: " + box.show))
+
+app UnionTagMembers
+  caps   = []
+  routes = {"/" -> App, "/404" -> App}
+  init   = []
