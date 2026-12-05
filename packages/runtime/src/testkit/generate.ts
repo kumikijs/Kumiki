@@ -1,5 +1,5 @@
 import { entryKey } from "../core.ts";
-import { _jsonStr } from "./expect.ts";
+import { reportText } from "./expect.ts";
 
 /** A type's generation recipe, emitted by codegen from the `for-all` types. */
 export type GenDesc =
@@ -273,7 +273,7 @@ export function genValue(desc: GenDesc, rng: () => number, scope: GenScope = GEN
       return genValue(body, rng, { types: scope.types, depth: scope.depth + 1 });
     }
     default:
-      throw new Error(`no generator for the descriptor ${_jsonStr(desc)}`);
+      throw new Error(`no generator for the descriptor ${reportText(desc)}`);
   }
 }
 
