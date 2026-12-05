@@ -61,6 +61,31 @@ export function emitId(eff: Pick<EffectSpec, "policy"> | undefined, emit: EmitSp
   return emit.id ?? `${emit.effect}#${readEnv("effect-id", newId)}`;
 }
 
+type PolicyKind = NonNullable<EffectSpec["policy"]>["kind"];
+
+/**
+ * Whether the dispatcher records an emit's `effect-start` at the emit under each policy, holding
+ * the launch back behind it (`debounce`, `queue`), rather than as the request launches. Keyed by
+ * every policy kind, so one added to `EffectSpec` is a type error here until listed.
+ */
+export const CLAIMS_START_AT_EMIT: { readonly [K in PolicyKind]: boolean } = {
+  latest: false,
+  "latest-per-key": false,
+  queue: true,
+  debounce: true,
+  throttle: false,
+  once: false,
+};
+
+/**
+ * Whether the dispatcher checks `cap` against `app.caps` before it launches a request: an empty
+ * cap, a presentation effect such as `scroll-to`, needs no permission, and an `http.cancel` effect
+ * releases a request rather than launching one.
+ */
+export function isGatedCap(cap: string): boolean {
+  return cap !== "" && cap !== "http.cancel";
+}
+
 type Dispatcher = {
   dispatch(emit: EmitSpec): void;
   dispose(): void;
@@ -168,8 +193,7 @@ export function makeEffectDispatcher(
     const presetToken = start?.token;
     let token = presetToken;
     try {
-      // Empty cap = standard presentation effect (e.g. scroll-to); no permission gate.
-      if (eff.cap !== "" && !caps.has(eff.cap)) {
+      if (isGatedCap(eff.cap) && !caps.has(eff.cap)) {
         settle(id);
         try {
           onRefusal(eff.name, { category: "capability", cap: eff.cap }, presetToken);

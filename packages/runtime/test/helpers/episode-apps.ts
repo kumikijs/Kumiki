@@ -4,11 +4,15 @@ import type {
   EpisodeLocalStorage,
   EpisodeLogEntry,
   EpisodeLogger,
+  EpisodeMockPolicy,
+  EpisodeStep,
   MountedApp,
+  ReplayEvent,
   ReplayObserver,
   ReplayReport,
 } from "@kumikijs/runtime";
 import { createEpisodeLogger, mount, replayEpisodes } from "@kumikijs/runtime";
+import { expect, vi } from "vitest";
 import { bareApp } from "./app.ts";
 import { freshRoot } from "./dom.ts";
 
@@ -93,6 +97,26 @@ export function recordDriven(
   return JSON.parse(JSON.stringify(mounted.logger.list())) as EpisodeLogEntry[];
 }
 
+/**
+ * {@link recordDriven} for a drive whose episodes commit after it returns, such as one whose
+ * effects resolve later: waits until `episodes` have committed, then tears the mount down. Hands
+ * back the episodes as committed; {@link replayRecorded} reads them back as a log line does.
+ */
+export async function recordAwaited(
+  app: AppShape,
+  drive: (mounted: LoggedMount) => void,
+  episodes = 1,
+): Promise<Episode[]> {
+  const mounted = mountLogged(app);
+  try {
+    drive(mounted);
+    await vi.waitFor(() => expect(mounted.logger.list()).toHaveLength(episodes));
+    return mounted.logger.list();
+  } finally {
+    mounted.dispose();
+  }
+}
+
 /** {@link recordDriven}, dispatching `reducer` once. */
 export function recordDispatch(app: AppShape, reducer: string): EpisodeLogEntry[] {
   return recordDriven(app, ({ dispatch }) => dispatch(reducer, {}));
@@ -125,11 +149,12 @@ export function recordingLogger(
   return { logger, handedOver };
 }
 
-/** Replay `episodes` against `app`'s live map with no mocks. */
+/** Replay `episodes` against `app`'s live map, under `mocks`, by default none. */
 export function replayInto(
   app: ReplayableApp,
   episodes: EpisodeLogEntry[],
   observer: ReplayObserver = () => "continue",
+  mocks: Record<string, EpisodeMockPolicy> = {},
 ): ReplayReport {
   return replayEpisodes({
     app: {
@@ -140,9 +165,96 @@ export function replayInto(
       caps: app.caps,
     },
     episodes,
-    mocks: {},
+    mocks,
     observer,
   });
+}
+
+/**
+ * Replay `recorded`, as it reads back from a log line (a JSON round trip), against `app` under
+ * `mocks`, and hand back the report with every event replay made.
+ */
+export function replayRecorded(
+  app: ReplayableApp,
+  recorded: readonly Episode[],
+  mocks: Record<string, EpisodeMockPolicy> = {},
+): { report: ReplayReport; events: ReplayEvent[] } {
+  const events: ReplayEvent[] = [];
+  const log = JSON.parse(JSON.stringify(recorded)) as EpisodeLogEntry[];
+  const report = replayInto(
+    app,
+    log,
+    (ev) => {
+      events.push(ev);
+      return "continue";
+    },
+    mocks,
+  );
+  return { report, events };
+}
+
+/** What a recorded step and a replayed event of it have in common. */
+export type Beat = {
+  kind: string;
+  name?: string;
+  message?: string;
+  location?: string | undefined;
+  category?: string | undefined;
+};
+
+/** A recorded step as a {@link Beat}; a `signal-update`, which replay derives, as none. */
+export function stepBeat(s: EpisodeStep): Beat | undefined {
+  switch (s.kind) {
+    case "reducer":
+    case "effect-start":
+    case "effect-end":
+      return { kind: s.kind, name: s.name };
+    case "effect-cancel":
+      return { kind: s.kind, name: s.targetId };
+    case "panic":
+      return { kind: s.kind, message: s.message, location: s.location, category: s.category };
+    default:
+      return undefined;
+  }
+}
+
+/** A replayed event as a {@link Beat}; the episode's bounds and a `signal-update` as none. */
+export function eventBeat(ev: ReplayEvent): Beat | undefined {
+  switch (ev.kind) {
+    case "reducer":
+    case "effect-start":
+    case "effect-end":
+    case "effect-cancel":
+      return { kind: ev.kind, name: ev.name };
+    case "panic":
+      return { kind: ev.kind, message: ev.message, location: ev.location, category: ev.category };
+    default:
+      return undefined;
+  }
+}
+
+/** The {@link Beat} of each of `items` that has one, in order. */
+export const beatsOf = <T>(items: readonly T[], beat: (item: T) => Beat | undefined): Beat[] =>
+  items.flatMap((item) => beat(item) ?? []);
+
+/** A beat as `kind name`, or `kind` alone when it names nothing: a sequence reads as a list. */
+export const beatLabel = (b: Beat): string =>
+  b.name === undefined ? b.kind : `${b.kind} ${b.name}`;
+
+/** Each recorded episode's beats, labelled. */
+export const recordedLabels = (episodes: readonly Episode[]): string[][] =>
+  episodes.map((ep) => beatsOf(ep.steps, stepBeat).map(beatLabel));
+
+/** The beats replay made for each episode, labelled, in the order the episodes replayed. */
+export function replayedLabels(events: readonly ReplayEvent[]): string[][] {
+  const byEpisode = new Map<string, string[]>();
+  for (const ev of events) {
+    const labels = byEpisode.get(ev.episodeId) ?? [];
+    byEpisode.set(ev.episodeId, labels);
+    const beat = eventBeat(ev);
+    if (beat) labels.push(beatLabel(beat));
+  }
+  return [...byEpisode.values()];
 }
 
 /** An in-memory `localStorage` for the episode mirror, and the map behind it. */

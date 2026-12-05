@@ -1,13 +1,15 @@
-import { STANDARD_EFFECTS } from "../core/standard-effects.ts";
+import { standardEffectCap } from "../core/standard-effects.ts";
 import {
   _setPathHelper,
   batchRejections,
   bindLabel,
+  CLAIMS_START_AT_EMIT,
   type EffectSpec,
   type EmitRefusal,
   type EnvRead,
   emptyRoute,
   entryKey,
+  isGatedCap,
   KumikiPanic,
   type PanicCategory,
   type PanicCauseLink,
@@ -43,7 +45,11 @@ export type ReplayApp = {
   slots: Record<string, SlotMetaLike>;
   reducers: ReducerSpec[];
   effects: Record<string, Pick<EffectSpec, "errText" | "cap" | "policy">>;
-  /** What `app.caps` declares: replay refuses an emit of an effect gated on anything else. */
+  /**
+   * What `app.caps` declares. Replay refuses an emit of an effect gated on a capability not
+   * listed here, a standard effect by the capability `mount` installs it under. An empty cap and
+   * `http.cancel` are not gated, as the live dispatcher does not check them.
+   */
   caps: readonly string[];
 };
 
@@ -206,13 +212,16 @@ function entryPayload(
   return found ? { $1: value } : undefined;
 }
 
-/** Why the live dispatcher refuses an emit of `name`, or `undefined` when it dispatches it. */
+/**
+ * Why the live dispatcher refuses an emit of `name`, or `undefined` when it dispatches it. A
+ * standard effect the program's table lacks is checked under the capability `mount` installs it
+ * under, since replay installs none.
+ */
 function refusalOf(app: ReplayApp, name: string): EmitRefusal | undefined {
-  const eff = Object.hasOwn(app.effects, name) ? app.effects[name] : undefined;
-  if (!eff) return STANDARD_EFFECTS.has(name) ? undefined : { category: "effect" };
-  // `http.cancel` releases a request rather than launching one, so no capability check reaches it.
-  if (eff.cap === "" || eff.cap === "http.cancel" || app.caps.includes(eff.cap)) return undefined;
-  return { category: "capability", cap: eff.cap };
+  const cap = Object.hasOwn(app.effects, name) ? app.effects[name]?.cap : standardEffectCap(name);
+  if (cap === undefined) return { category: "effect" };
+  if (!isGatedCap(cap) || app.caps.includes(cap)) return undefined;
+  return { category: "capability", cap };
 }
 
 /** A `reducer` step, or a `panic` step that names the reducer whose body threw. */
@@ -376,8 +385,8 @@ export function executeEpisode(
     why: EmitRefusal,
   ): boolean => {
     const name = refused.effect;
-    const policy = app.effects[name]?.policy?.kind;
-    const claimed = policy === "debounce" || policy === "queue";
+    const policy = Object.hasOwn(app.effects, name) ? app.effects[name]?.policy : undefined;
+    const claimed = policy !== undefined && CLAIMS_START_AT_EMIT[policy.kind];
     const at = { episodeId: ep.id, stepIndex: 0, name };
     if (claimed && emit({ kind: "effect-start", ...at, args: refused.args ?? [] })) return true;
     const rec = refusedEmitRecord(name, why);

@@ -24,7 +24,7 @@ export function isPanic(e: unknown): e is KumikiPanic {
 /** Why the dispatcher could not run an emit, as the category its report carries. */
 export type EmitRefusal = { category: "effect" } | { category: "capability"; cap: string };
 
-/** The report of an emit the dispatcher refused, as a replay of it makes it too. */
+/** The panic record of an emit the dispatcher refused, as a replay of the emit makes it too. */
 export function refusedEmitRecord(
   effect: string,
   why: EmitRefusal,
