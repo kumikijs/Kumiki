@@ -93,6 +93,16 @@ export function propertyKey(name: string): string {
   return name === "__proto__" ? `[${fieldKey(name)}]` : fieldKey(name);
 }
 
+/**
+ * `target[name] = value;`. Assigned, `__proto__` reaches the inherited setter, which keeps no
+ * entry, so that name is defined as an own entry instead.
+ */
+export function ownAssignJs(target: string, name: string, value: string): string {
+  return name === "__proto__"
+    ? `Object.defineProperty(${target}, ${fieldKey(name)}, { value: ${value}, writable: true, enumerable: true, configurable: true });`
+    : `${target}[${fieldKey(name)}] = ${value};`;
+}
+
 export function tileFamilyVar(f: TileFamily): string {
   return `${f}Tiles`;
 }

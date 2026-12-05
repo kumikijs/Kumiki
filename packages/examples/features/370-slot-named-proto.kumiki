@@ -1,0 +1,48 @@
+# Feature (language.md, Store Layer): a slot named `__proto__` is a slot
+# like any other.
+#
+# The app shows it, Bump writes it, and the tests below seed, expect and
+# replay it. Held in a JavaScript object, a slot of that name is easy to
+# lose: a plain `"__proto__":` key or a `table["__proto__"] = v` assignment
+# sets the object's prototype instead of an entry, so the app would show
+# `n: {}` and every test would see no slot at all.
+#
+# `packages/compiler/test/slot-proto-name.test.ts` checks the compiled app
+# holds the slot as its own entry, and
+# `packages/runtime/test/slot-proto-name.test.ts` checks the mount, the
+# server render and its snapshot, the test kit and a scenario's state do.
+
+slot __proto__ : Int = 0
+
+reducer bump on=ui.click(Bump) do= __proto__ := __proto__ + 1
+
+tile Bump = button(text="Bump") {id: "bump"}
+
+tile App = column(Bump, text("n: " + __proto__.show))
+
+app SlotNamedProto
+  caps   = []
+  routes = {"/" -> App, "/404" -> App}
+  init   = []
+
+test bump-from-five =
+    reducer-test bump
+        given  = {slots: {__proto__: 5}, event: {type: ui.click, target: Bump}}
+        expect = {slots: {__proto__: 6}, effects: []}
+
+test bump-from-the-default =
+    reducer-test bump
+        given  = {slots: {}, event: {type: ui.click, target: Bump}}
+        expect = {slots: {__proto__: 1}, effects: []}
+
+test renders-the-seed =
+    tile-test App
+        given  = {slots: {__proto__: 5}}
+        expect = column(button(text="Bump"), text("n: 5"))
+
+# The fixture records two clicks on Bump.
+test replay-two-bumps =
+    episode-test
+        load   = "370-slot-named-proto.fixture.jsonl"
+        mocks  = {}
+        expect = {slots-equal: from-log, no-panics: true}

@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {
+      "label": "the slot starts at its declared value",
+      "expect": { "noErrors": true, "domIncludes": ["n: 0"], "state": { "__proto__": 0 } }
+    },
+    {
+      "label": "Bump writes it",
+      "do": { "click": "#bump" },
+      "expect": { "noErrors": true, "domIncludes": ["n: 1"], "state": { "__proto__": 1 } }
+    }
+  ]
+}

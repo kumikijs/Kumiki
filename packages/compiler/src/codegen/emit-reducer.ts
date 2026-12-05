@@ -9,6 +9,7 @@ import {
   fieldKey,
   type GenCtx,
   makeEvalCtx,
+  ownAssignJs,
 } from "./context.ts";
 import { slotGate } from "./emit-slot.ts";
 import { jsOfExpr, matchStmtJs, reducerEmitJs, slotReadJs } from "./expr.ts";
@@ -232,7 +233,7 @@ export function genStatement(s: Statement, ctx: EvalCtx, matchDepth = 0): string
 export function genSlotAssign(lv: Lvalue, rhs: Expr, ctx: EvalCtx): string {
   const rhsJs = jsOfExpr(rhs, ctx);
   if (lv.kind === "LSlot") {
-    return `_next[${JSON.stringify(lv.name)}] = ${slotWriteJs(lv.name, rhsJs, ctx.gen)};`;
+    return ownAssignJs("_next", lv.name, slotWriteJs(lv.name, rhsJs, ctx.gen));
   }
   const root = lvalueRootName(lv);
   const path: PathStep[] = [];
@@ -247,7 +248,7 @@ export function genSlotAssign(lv: Lvalue, rhs: Expr, ctx: EvalCtx): string {
   const pathExpr = path.map((step) => segmentJs(step, (key) => jsOfExpr(key, ctx))).join(", ");
   // The runtime's setter, which `bind=` write-back also calls.
   const updated = `_s.setPath(${baseJs}, [${pathExpr}], ${rhsJs})`;
-  return `_next[${JSON.stringify(root)}] = ${slotWriteJs(root, updated, ctx.gen)};`;
+  return ownAssignJs("_next", root, slotWriteJs(root, updated, ctx.gen));
 }
 
 export function lvalueRootName(lv: Lvalue): string {

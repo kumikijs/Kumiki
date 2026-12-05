@@ -348,6 +348,7 @@ The initial value is required. A slot with no `=` would have to hold something b
 2. Mutation is **only from a reducer's `do=`**
 3. The initial value is **a pure expression only** (effects cannot be executed)
 4. **Derived slots are prohibited** (use the `fn` layer for derived computation). This includes the runtime's `route` slot, read directly or through a `fn` call — it is installed by the mount, after every initial value has been evaluated ([E0304](./errors.md#e0304-derived-slot))
+5. **A slot named `__proto__` is a slot like any other**: it is held, read, written, seeded and expected by a test, recorded and replayed as any other slot is, as a record field of that name is ([§1.3.6](#_1-3-6-invariants), rule 7)
 
 ### 1.4.3 Examples
 

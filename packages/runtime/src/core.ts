@@ -136,6 +136,7 @@ export {
   type RoutingImpl,
   type RuntimeDiagnostic,
   type SsrSnapshot,
+  seedSlotDefaults,
   someOf,
   type Theme,
   type ThemeValue,
