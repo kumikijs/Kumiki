@@ -61,6 +61,15 @@ export function resolveTarget(to: string, at: LocationLike): string {
   return to;
 }
 
+/** A target `resolveTarget` left as written names an origin of its own, or is not a URL at all. */
+function leavesOrigin(target: string): boolean {
+  try {
+    return new URL(target, `${BASE_ORIGIN}/`).origin !== BASE_ORIGIN;
+  } catch {
+    return true;
+  }
+}
+
 /**
  * A path the app is at, held as a browser's `location` holds that URL: `/a/../b` as `/b`, `/あ`
  * percent-encoded, and `//foo` kept as a path, since here it is not a target naming a host.
@@ -170,8 +179,9 @@ const MAX_REDIRECTS = 20;
 /**
  * Each step is taken from a target's path, as a `navigate-replace` to it would match it, and the
  * chain lands on the last target, query and hash included. It ends at the path `/404`, where the
- * router shows the not-found page. A chain that comes back to a path, or runs past
- * `MAX_REDIRECTS`, is reported and applies no redirect.
+ * router shows the not-found page. A chain that comes back to a path, runs past `MAX_REDIRECTS`,
+ * or reaches a target on another origin, which the app's own history cannot hold, is reported
+ * and applies no redirect.
  */
 export function followRedirects(
   start: string,
@@ -183,10 +193,15 @@ export function followRedirects(
   while (next !== null) {
     const path = splitPath(next).pathname;
     const looped = paths.includes(path);
+    const away = leavesOrigin(next);
     chain.push(next);
     paths.push(path);
-    if (looped || chain.length > MAX_REDIRECTS + 1) {
-      const what = looped ? "redirect loop" : `more than ${MAX_REDIRECTS} redirects`;
+    if (away || looped || chain.length > MAX_REDIRECTS + 1) {
+      const what = away
+        ? "redirect to another origin"
+        : looped
+          ? "redirect loop"
+          : `more than ${MAX_REDIRECTS} redirects`;
       console.error(`[kumiki] ${what}: ${chain.join(" ->> ")} — stopped, no redirect applied`);
       return null;
     }

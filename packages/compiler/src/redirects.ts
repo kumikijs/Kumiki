@@ -31,6 +31,30 @@ function keyOf(pattern: string, from = "/"): string {
   return `/${pathname.split("/").filter(Boolean).join("/")}`;
 }
 
+/**
+ * A redirect replaces the URL in the app's own history, which only a same-origin URL can enter, so
+ * its target is a path or one relative to its source. A target the URL parser cannot read even
+ * against a path starts with a scheme, so it names an origin too.
+ */
+function namesOrigin(target: string): boolean {
+  try {
+    return new URL(target, `${BASE_ORIGIN}/`).origin !== BASE_ORIGIN;
+  } catch {
+    return true;
+  }
+}
+
+export type OffOriginRedirect = { entry: RouteMapEntry; target: string };
+
+/** An entry written at `/404` is never followed: it is reported as E0001, or as E0008 beside a `/404` tile. */
+export function offOriginRedirects(entries: readonly RouteMapEntry[]): OffOriginRedirect[] {
+  return entries.flatMap((entry) => {
+    const target = targetOf(entry);
+    if (entry.path === "/404" || target === null || !namesOrigin(target)) return [];
+    return [{ entry, target }];
+  });
+}
+
 /** Nothing after a `*` binds: the wildcard has taken the rest of the path, where the runtime's match stops too. */
 function boundBy(pattern: string): Set<string> {
   const bound = new Set<string>();
@@ -56,7 +80,8 @@ export function unboundRedirectNames(entries: readonly RouteMapEntry[]): Unbound
   for (const entry of entries) {
     if (entry.path === "/404") continue;
     const target = targetOf(entry);
-    if (target === null) continue;
+    // A target on another origin is reported as that, whatever it names.
+    if (target === null || namesOrigin(target)) continue;
     const bound = boundBy(entry.path);
     const named = new Set<string>();
     for (const name of pathOf(target).split("/")) {
@@ -103,8 +128,8 @@ export function redirectCycles(
     owned.add(key);
     const target = targetOf(e);
     // A source with a parameter or a wildcard names more than one path, so no walk starts there; a
-    // target with one is no key, so the walk ends there.
-    if (target === null || !isStatic(e.path)) continue;
+    // target with one, or on another origin, is no key, so the walk ends there.
+    if (target === null || !isStatic(e.path) || namesOrigin(target)) continue;
     next.set(key, keyOf(target, e.path));
     ownerOf.set(key, e);
   }

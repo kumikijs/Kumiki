@@ -19,6 +19,7 @@ import {
   tileNamedAt,
 } from "../builtins.ts";
 import {
+  offOriginRedirects,
   type RouteMapEntry,
   redirectCycles,
   staticPaths,
@@ -169,6 +170,17 @@ export function checkRedirects(
   errors: KumikiError[],
   ownedElsewhere: ReadonlySet<string> = new Set(),
 ): void {
+  for (const { entry, target } of offOriginRedirects(entries)) {
+    errors.push({
+      code: "E0125",
+      kind: "redirect-off-origin",
+      message:
+        `Redirect "${entry.path}" ->> "${target}" leaves the app: a redirect lands on a path ` +
+        `this app serves, and "${target}" names an origin of its own — to send a visitor ` +
+        `there, render a link(to="${target}")`,
+      pos: entry.pathPos,
+    });
+  }
   for (const { entry, target, name } of unboundRedirectNames(entries)) {
     errors.push({
       code: "E0125",
