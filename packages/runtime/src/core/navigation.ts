@@ -28,8 +28,11 @@ type HeldMove = {
 export type Navigation = {
   navigate(path: string, replace: boolean): void;
   back(): void;
-  /** Called by every `confirm` modal as it opens; see `HoldLeave`. */
-  holdLeave: HoldLeave;
+  /**
+   * Called by every `confirm` modal as it opens, with the move whose leave guard emitted its
+   * `confirm`, if one did; see `HoldLeave`.
+   */
+  holdLeave(close: () => void, emittedFor: object | undefined): ReturnType<HoldLeave>;
   /** Read the initial location and follow out-of-band changes (browser back/forward). */
   start(): void;
   dispose(): void;
@@ -42,8 +45,16 @@ export function createNavigation(deps: {
   router: Router | null;
   /** Where an in-page jump looks up the element its hash names. */
   root: Node;
-  /** Runs the event's reducers for `route`'s chain while `current()` holds. */
-  fireRouteEvent: (kind: "enter" | "leave", route: ParsedRoute, current: () => boolean) => void;
+  /**
+   * Runs the event's reducers for `route`'s chain while `current()` holds, dispatching what they
+   * emit for `move`, the move being left.
+   */
+  fireRouteEvent: (
+    kind: "enter" | "leave",
+    route: ParsedRoute,
+    current: () => boolean,
+    move?: HeldMove,
+  ) => void;
   render: () => void;
 }): Navigation {
   const { app, slots, routing, router, root, fireRouteEvent, render } = deps;
@@ -128,7 +139,9 @@ export function createNavigation(deps: {
     if (oldRoute && oldRoute.path !== newRoute.path) {
       const move: HeldMove = { gen, oldRoute, newRoute, source, closes: [] };
       leaving = move;
-      collectThrows(failed, () => fireRouteEvent("leave", oldRoute, () => gen === generation));
+      collectThrows(failed, () =>
+        fireRouteEvent("leave", oldRoute, () => gen === generation, move),
+      );
       leaving = null;
       // A guard's own navigation ran its sync inside the one above, and that one has the last word.
       if (gen !== generation) {
@@ -228,15 +241,15 @@ export function createNavigation(deps: {
     back() {
       router?.back();
     },
-    // A modal opens inside the dispatch that emitted its `confirm`, so any modal opening while the
-    // guards run holds the move: a guard's own, or one a reducer they set off opens, such as an
-    // `app.error` reducer a guard's failed `confirm` fires. One opened after them cannot settle it.
-    // Only an open modal holds the move: a `confirm` that opens none leaves nothing to answer it.
-    holdLeave(close) {
+    // Only a guard's own modal holds the move: not one a reducer the guards set off opens while
+    // they run, such as an `app.error` reducer a guard's failed `confirm` fires, nor one opened
+    // after them. Only an open modal holds the move: a `confirm` that opens none leaves nothing to
+    // answer it.
+    holdLeave(close, emittedFor) {
       const move = leaving;
       // A navigation made while the guards run has replaced the move, one to the same path too,
       // though that runs no guards and so leaves `leaving` as it was.
-      if (!move || move.gen !== generation) return undefined;
+      if (!move || emittedFor !== move || move.gen !== generation) return undefined;
       pendingLeave = move;
       move.closes.push(close);
       return (outcome) => resolveLeave(move, outcome);
