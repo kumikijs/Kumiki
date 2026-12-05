@@ -111,6 +111,61 @@ describe("the diagnostic wire shape", () => {
     ]);
   });
 
+  const APP = [
+    "app A",
+    "    caps   = []",
+    '    routes = {"/" -> App, "/404" -> App}',
+    "    init   = []",
+  ];
+  it.each([
+    { code: "E0129", field: "unrendered", value: "positional", tile: 'column(button("Go"))' },
+    { code: "E0129", field: "unrendered", value: "text-prop", tile: 'column(text(text="hi"))' },
+    {
+      code: "E0129",
+      field: "unrendered",
+      value: "text-shadowed",
+      tile: 'column(link("B", to="/x", text="A"))',
+    },
+    {
+      code: "E0218",
+      field: "accessor",
+      value: "keys",
+      slot: "slot names : Map(Text, Text) = {}",
+      tile: "column(for k in names text(k))",
+    },
+    {
+      code: "E0218",
+      field: "accessor",
+      value: "to-list",
+      slot: "slot tags : Set(Text) = {}",
+      tile: "column(for t in tags text(t))",
+    },
+    {
+      code: "E0103",
+      field: "endedScope",
+      value: "let-in",
+      tile: "column(text(let x = 1 in x.show), text(x.show))",
+    },
+    {
+      code: "E0103",
+      field: "laterScope",
+      value: "for-expr",
+      tile: "column(text(x.show), for x in [1] text(x.show))",
+    },
+  ])("kumiki_check hands on $code's `$field` (`$value`), the field `kumiki fix` reads", async ({
+    code,
+    field,
+    value,
+    slot,
+    tile,
+  }) => {
+    const source = [...(slot ? [slot] : []), `tile App = ${tile}`, ...APP].join("\n");
+    const res = await callOnce("kumiki_check", { source });
+    expect(res.isError).toBe(true);
+    const listed = JSON.parse(res.body) as Record<string, unknown>[];
+    expect(listed.map((d) => [d.code, d[field]])).toEqual([[code, value]]);
+  });
+
   it.each([
     { tool: "kumiki_check", head: [] },
     { tool: "kumiki_build", head: ["build failed:"] },

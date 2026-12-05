@@ -1,34 +1,20 @@
 import {
   type CompileResult,
+  type JsonDiagnostic,
   type KumikiError,
   LexError,
   ParseError,
   parseFailure,
-  type Severity,
-  severityOf,
+  toJsonDiagnostic,
 } from "@kumikijs/compiler";
 import { buildSrcdoc, compileToJs, examples } from "./preview";
 import type { PlaygroundApi } from "./webmcp";
 
 /** A diagnostic in the shape the MCP server answers with. */
-export type Diagnostic = {
-  code: string;
-  kind: string;
-  message: string;
-  line: number;
-  col: number;
-  severity: Severity;
-};
+export type Diagnostic = JsonDiagnostic;
 
 function toDiagnostics(errors: readonly KumikiError[]): Diagnostic[] {
-  return errors.map((e) => ({
-    code: e.code,
-    kind: e.kind,
-    message: e.message,
-    line: e.pos.line,
-    col: e.pos.col,
-    severity: severityOf(e),
-  }));
+  return errors.map(toJsonDiagnostic);
 }
 
 export type PlaygroundBuild = { diagnostics: Diagnostic[]; js: string | null };

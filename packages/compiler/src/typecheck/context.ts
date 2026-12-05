@@ -47,6 +47,30 @@ export function severityOf(d: Pick<KumikiError, "severity">): Severity {
   return d.severity ?? "error";
 }
 
+/**
+ * A diagnostic as a tool that answers in JSON gives it: `pos` as `line` and `col`, `severity`
+ * always set, and every other field kept, so a client branches on the field `kumiki fix` reads
+ * rather than on the message's wording.
+ */
+export type JsonDiagnostic = Omit<KumikiError, "pos" | "severity"> & {
+  line: number;
+  col: number;
+  severity: Severity;
+};
+
+export function toJsonDiagnostic(e: KumikiError): JsonDiagnostic {
+  const { code, kind, message, pos, severity, ...fields } = e;
+  return {
+    code,
+    kind,
+    message,
+    line: pos.line,
+    col: pos.col,
+    severity: severityOf({ severity }),
+    ...fields,
+  };
+}
+
 /** The nested statement bodies of a reducer, each a scope of its own. */
 export type StatementScope = "if" | "for" | "match";
 
