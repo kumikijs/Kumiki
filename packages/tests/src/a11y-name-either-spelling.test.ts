@@ -127,38 +127,6 @@ const ROWS: Row[] = [
     renders: "Close",
   },
   { label: "image, no alt", tile: "image", args: 'src="a.png"', reported: true, renders: null },
-  // A value that is not a Text counts as written, in either spelling. An aria-label is written as
-  // its show, as every ARIA value is, so a variant names the element by its tag; an image drops an
-  // alt that is no Text.
-  {
-    label: "button, aria-label argument that is a variant",
-    tile: "button",
-    args: "aria-label=Dot",
-    reported: false,
-    renders: "Dot",
-  },
-  {
-    label: "link, aria-label argument that is a variant",
-    tile: "link",
-    args: 'to="/", aria-label=Dot',
-    reported: false,
-    renders: "Dot",
-  },
-  {
-    label: "image, alt argument that is a variant",
-    tile: "image",
-    args: 'src="a.png", alt=Dot',
-    reported: false,
-    renders: null,
-  },
-  {
-    label: "button, an aria-label argument under a prop that is a variant",
-    tile: "button",
-    args: 'aria-label="Close"',
-    block: "aria-label: Dot",
-    reported: false,
-    renders: "Dot",
-  },
 ];
 
 function call(row: Row, i: number): string {
@@ -168,7 +136,6 @@ function call(row: Row, i: number): string {
 
 // One row per line, so a diagnostic's line says which row it is about.
 const HEADER = `slot name : Text = "Close"
-type Glyph = Dot | Ring
 tile Probe = column(`;
 const FIRST_ROW_LINE = HEADER.split("\n").length + 1;
 const SOURCE = withApp(`${HEADER}\n${ROWS.map(call).join(",\n")})`, "Probe");
@@ -204,13 +171,30 @@ describe("a11y names, written as an argument or a prop", () => {
   });
 });
 
+const codes = (call: string) =>
+  check(parse(lex(withApp(`type Glyph = Dot | Ring\ntile Probe = column(${call})`, "Probe"))), {
+    strictA11y: true,
+  })
+    .map((e) => e.code)
+    .sort();
+
+// A name is a Text, so any other value is E0201 and never mounts. It is still written, so the
+// element is not reported as unnamed too.
+describe("a name that is no Text", () => {
+  it.each([
+    "button(aria-label=Dot)",
+    "button() {aria-label: 42}",
+    'link(to="/", aria-label=Dot)',
+    'image(src="a.png", alt=Dot)',
+    'image(src="a.png") {alt: 42}',
+    'button(aria-label="Close") {aria-label: Dot}',
+  ])("is refused, and is a name: %s", (call) => {
+    expect(codes(call)).toEqual(["E0201"]);
+  });
+});
+
 // A `when` or a `for` is a tile, which a prop cannot hold (E0201), so these never mount.
 describe("a tile written as the name's argument", () => {
-  const codes = (call: string) =>
-    check(parse(lex(withApp(`tile Probe = column(${call})`, "Probe"))), { strictA11y: true })
-      .map((e) => e.code)
-      .sort();
-
   it.each([
     ['button(aria-label=when(true, text("A")))', ["E0201", "E0701"]],
     ['image(src="a.png", alt=when(true, text("A")))', ["E0201", "E0702"]],

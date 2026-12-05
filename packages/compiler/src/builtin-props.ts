@@ -46,6 +46,7 @@ const BUILTIN_PROP_ROWS: readonly BuiltinPropRow[] = [
   { props: ["ordered"], type: "Bool", tiles: ["list"] },
   { props: ["open"], type: "Bool", tiles: ["modal", "drawer", "popover", "details"] },
   { props: ["value", "max"], type: "Float", tiles: ["progress"] },
+  { props: ["alt"], type: "Text", tiles: ["image"] },
 ];
 
 const BY_TILE: ReadonlyMap<string, ReadonlyMap<string, BuiltinPropType>> = (() => {
@@ -60,6 +61,11 @@ const BY_TILE: ReadonlyMap<string, ReadonlyMap<string, BuiltinPropType>> = (() =
   return out;
 })();
 
+// An `aria-label` is the name of whatever element it lands on, a user tile's root as much as a
+// builtin's, and `--strict-a11y` reads it as one; a value that is no Text names nothing.
+const EVERY_TILE: ReadonlyMap<string, BuiltinPropType> = new Map([["aria-label", "Text"]]);
+
+/** The type `prop` is held to on `tile`, a builtin or a user tile; none for a prop left untyped. */
 export function builtinPropType(tile: string, prop: string): BuiltinPropType | undefined {
-  return BY_TILE.get(tile)?.get(prop);
+  return BY_TILE.get(tile)?.get(prop) ?? EVERY_TILE.get(prop);
 }
