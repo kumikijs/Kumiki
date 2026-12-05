@@ -1,0 +1,83 @@
+{
+  "steps": [
+    {
+      "label": "initial render: nothing has fired, and the check and the details are the wrappers the scenario tier looks inside",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": ""
+        },
+        "elementState": {
+          "#agree": {
+            "tagName": "LABEL"
+          },
+          "#faq": {
+            "tagName": "DETAILS"
+          }
+        }
+      }
+    },
+    {
+      "label": "a real focus on the check lands on its <input>, so the onFocus on its <label> does not run",
+      "do": {
+        "focus": "#agree"
+      },
+      "expect": {
+        "noErrors": true,
+        "focused": "#agree input",
+        "state": {
+          "log": ""
+        }
+      }
+    },
+    {
+      "label": "and leaving it does not run the onBlur there",
+      "do": {
+        "blur": "#agree"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": ""
+        }
+      }
+    },
+    {
+      "label": "focusing the details runs no onFocus on the <details>",
+      "do": {
+        "focus": "#faq"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": ""
+        }
+      }
+    },
+    {
+      "label": "an input takes focus itself, so its onFocus runs",
+      "do": {
+        "focus": "#note"
+      },
+      "expect": {
+        "noErrors": true,
+        "focused": "#note",
+        "state": {
+          "log": "nf "
+        }
+      }
+    },
+    {
+      "label": "and its onBlur",
+      "do": {
+        "blur": "#note"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": "nf nb "
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "steps": [
+    {
+      "label": "initial render: nothing has fired",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": ""
+        },
+        "domIncludes": ["log: "]
+      }
+    },
+    {
+      "label": "focusing the check focuses its <input>, so the onFocus on its <label> does not run",
+      "do": {
+        "focus": "#agree"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": ""
+        }
+      }
+    },
+    {
+      "label": "and leaving it does not run the onBlur there",
+      "do": {
+        "blur": "#agree"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": ""
+        }
+      }
+    },
+    {
+      "label": "focusing the details focuses its <summary>, so the onFocus on the <details> does not run",
+      "do": {
+        "focus": "#faq"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": ""
+        }
+      }
+    },
+    {
+      "label": "and leaving it does not run the onBlur there",
+      "do": {
+        "blur": "#faq"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": ""
+        }
+      }
+    },
+    {
+      "label": "an input takes focus itself, so its onFocus runs",
+      "do": {
+        "focus": "#note"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": "nf "
+        }
+      }
+    },
+    {
+      "label": "and its onBlur",
+      "do": {
+        "blur": "#note"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": "nf nb "
+        },
+        "domIncludes": ["log: nf nb "]
+      }
+    }
+  ]
+}

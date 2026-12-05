@@ -306,6 +306,22 @@ function inOverlays(overlays: Element[], selector: string): HTMLElement | null {
   return null;
 }
 
+/**
+ * The element that takes focus for `el`: the control a `<label>` labels, a `<details>`'s
+ * `<summary>`, or `el` itself. A browser moves focus there, so `focus` and `blur` fire there and,
+ * since neither bubbles, never reach a listener on the wrapper.
+ */
+function focusTarget(el: HTMLElement): HTMLElement {
+  const tag = el.tagName.toLowerCase();
+  if (tag === "label") return (el as HTMLLabelElement).control ?? el;
+  if (tag === "details") {
+    for (const child of Array.from(el.children)) {
+      if (child.tagName.toLowerCase() === "summary" && child instanceof HTMLElement) return child;
+    }
+  }
+  return el;
+}
+
 function performAction(
   a: Action,
   root: HTMLElement,
@@ -365,14 +381,14 @@ function performAction(
     const el = root.querySelector<HTMLElement>(a.focus);
     if (!el) throw new Error(`no element matching selector ${a.focus}`);
     refuse("focus", el);
-    el.dispatchEvent(new FocusEvent("focus"));
+    focusTarget(el).dispatchEvent(new FocusEvent("focus"));
     return;
   }
   if ("blur" in a) {
     const el = root.querySelector<HTMLElement>(a.blur);
     if (!el) throw new Error(`no element matching selector ${a.blur}`);
     refuse("blur", el);
-    el.dispatchEvent(new FocusEvent("blur"));
+    focusTarget(el).dispatchEvent(new FocusEvent("blur"));
     return;
   }
   if ("key" in a) {

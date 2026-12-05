@@ -1,0 +1,43 @@
+# Feature: a scenario's `{focus}` and `{blur}` reach the element that takes
+# focus (spec/testing.md, Scenario Execution).
+#
+# A `check` renders a <label> around its <input>, and a `details` a <details>
+# around its <summary>. `#agree` and `#faq` match the wrapper, and the runtime
+# attaches `onFocus=` / `onBlur=` written on the tile to it. A browser that
+# focuses `#agree` focuses its <input> instead, and that `focus` does not bubble
+# to the <label>. So the scenario tier dispatches `focus` and `blur` on the
+# <input> a label labels and on a details's <summary>, and the handlers on
+# Agree and Faq run in neither tier: W0213 warns that each is dropped.
+# `Note` is an `input`, which takes focus itself, so its handlers run.
+#
+# `packages/runtime/test/scenario-focus-target.test.ts` pins the element each
+# event lands on.
+
+slot agreed : Bool = false
+slot note   : Text = ""
+slot log    : Text = ""
+
+reducer agreeFocus on=ui.focus(_) do= log := log + "af "
+reducer agreeBlur  on=ui.blur(_)  do= log := log + "ab "
+reducer faqFocus   on=ui.focus(_) do= log := log + "ff "
+reducer faqBlur    on=ui.blur(_)  do= log := log + "fb "
+reducer noteFocus  on=ui.focus(_) do= log := log + "nf "
+reducer noteBlur   on=ui.blur(_)  do= log := log + "nb "
+
+tile Agree = check(bind=agreed, onFocus=agreeFocus, onBlur=agreeBlur) {id: "agree"}
+tile Faq   = details(summary="Question", text("Answer"), onFocus=faqFocus, onBlur=faqBlur) {id: "faq"}
+tile Note  = input(bind=note, onFocus=noteFocus, onBlur=noteBlur) {id: "note"}
+
+tile App
+    = column(
+        heading("focus on a wrapped control"),
+        Agree,
+        Faq,
+        Note,
+        text("log: " + log))
+      {pad: "lg", gap: "md"}
+
+app ScenarioFocusWrappedControl
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
