@@ -246,7 +246,7 @@ describe("a builtin that renders its positional arguments as children", () => {
   it("keeps E0128 and its text(…) advice for a value", () => {
     const home = "card(42)";
     expect(diagnostics(home)).toEqual([
-      `E0128 ${at(home, "42")} A value is not a tile: card renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — \`text(…)\` — or, for a \`let\`, write the value where it is used or compute it in a \`fn\``,
+      `E0128 ${at(home, "42")} A value is not a tile: card renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — \`text(…)\` — or, for a \`let\`, write the value, or a \`fn\` call that computes it, where it is used — \`Card(f())\``,
     ]);
   });
 });
