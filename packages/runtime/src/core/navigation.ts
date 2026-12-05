@@ -28,8 +28,6 @@ export type Navigation = {
   back(): void;
   /** Called by every `confirm` modal as it opens; see `HoldLeave`. */
   holdLeave: HoldLeave;
-  /** Called for every emitted effect, so a `confirm` raised while leaving holds the navigation. */
-  noteEmit(effect: string): void;
   /** Read the initial location and follow out-of-band changes (browser back/forward). */
   start(): void;
   dispose(): void;
@@ -230,15 +228,13 @@ export function createNavigation(deps: {
     },
     // A modal opens inside the dispatch that emitted its `confirm`, so one opening while the
     // guards run is a guard's own, and a `confirm` another reducer opens later cannot settle it.
+    // Only an open modal holds the move: a `confirm` that opens none leaves nothing to answer it.
     holdLeave(close) {
       const move = leaving;
-      if (!move || pendingLeave !== move) return undefined;
+      if (!move) return undefined;
+      pendingLeave = move;
       move.closes.push(close);
       return (outcome) => resolveLeave(move, outcome);
-    },
-    noteEmit(effect) {
-      // Held before the dispatch, so the modal the confirm opens finds the move it answers.
-      if (leaving && effect === "confirm") pendingLeave = leaving;
     },
     start() {
       if (!routing || !router || !app.routes || app.routes.length === 0) return;
