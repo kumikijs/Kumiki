@@ -2,7 +2,7 @@ import type { AppShape, MountedApp, ReducerSpec } from "@kumikijs/runtime";
 import { mount, renderToString } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareApp } from "./helpers/app.ts";
-import { captureConsole } from "./helpers/console.ts";
+import { captureConsole, firstLine } from "./helpers/console.ts";
 import { freshRoot } from "./helpers/dom.ts";
 import { tick } from "./helpers/time.ts";
 
@@ -133,8 +133,6 @@ type Pass = "mount" | "server";
 
 /** What a pass reported: the first line of each console error, where each panic it reported was, and `tries` once it settled. */
 type Reported = { errors: string[]; panickedIn: string[]; tries: unknown };
-
-const firstLine = (e: string): string => e.split("\n")[0] ?? e;
 
 const PASSES: Record<Pass, (app: AppShape) => Promise<Reported>> = {
   mount: async (app) => {
