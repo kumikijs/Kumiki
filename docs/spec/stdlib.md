@@ -385,7 +385,7 @@ Bytes.from-base64(text)     : Bytes        ; standard base64 decode
 Bytes.from-bytes(list)      : Bytes        ; from List(Int) (each value masked to its low 8 bits)
 ```
 
-`b.show`, the `show` every value has ([§2.2.7](#_2-2-7-int-float)), is the bytes in **standard base64** with `=` padding: the text `Bytes.from-base64` decodes. So `Bytes.from-base64(b.show) == b` for every `Bytes`, including bytes that are not UTF-8 and the empty `Bytes`. `Bytes.from-text("hi").show` is `"aGk="`, `Bytes.from-bytes([255, 0, 128]).show` is `"/wCA"`, and an empty `Bytes` shows as `""`. Everything that renders a value through `show` renders a `Bytes` this way: `Bytes.show(b)`, `+` with a `Text` side and `fmt` ([§2.4.5](#_2-4-5-string-formatting)), and a tile's text. `Bytes.parse` is not the inverse of `show`: it reads its text as UTF-8 ([§2.4.3](#_2-4-3-type-conversion)), so a shown `Bytes` is read back with `Bytes.from-base64`.
+`b.show`, the `show` every value has ([§2.2.7](#_2-2-7-int-float)), is the bytes in **standard base64** with `=` padding: the text `Bytes.from-base64` decodes. So `Bytes.from-base64(b.show) == b` for every `Bytes`, including bytes that are not UTF-8 and the empty `Bytes`. `Bytes.from-text("hi").show` is `"aGk="`, `Bytes.from-bytes([255, 0, 128]).show` is `"/wCA"`, and an empty `Bytes` shows as `""`. Everything that renders a value through `show` renders a `Bytes` this way: `Bytes.show(b)`, `+` with a `Text` side and `fmt` ([§2.4.5](#_2-4-5-string-formatting)), a tile's text, a `check`'s or `radio`'s `label`, a `fieldset`'s `legend` and an ARIA attribute's value ([§2.3.10](#_2-3-10-common-specification-of-props)). `Bytes.parse` is not the inverse of `show`: it reads its text as UTF-8 ([§2.4.3](#_2-4-3-type-conversion)), so a shown `Bytes` is read back with `Bytes.from-base64`.
 
 ---
 
@@ -453,7 +453,7 @@ A `to` on another origin is left to the browser with or without it: the router c
 
 `button` `text` is its label, and one prop in either spelling like the others ([Language §1.7.1](./language.md#_1-7-1-syntax)): `button() {text: "Save"}` shows `Save`. `button` `loading` disables the button, marks it `aria-busy`, and puts a spinner in front of its label ([Forms §5.8](./forms.md#_5-8-ui-during-submission)); `disabled` disables it on its own. `variant` becomes the `data-kumiki-variant` attribute — a hook for a `class` or a theme stylesheet to select on. Kumiki ships no appearance for any variant name: what a "ghost" button looks like is a design decision, and inventing one here would make it a language feature.
 
-`check` `label` and `radio` `label` are the text beside the box: a `<span>` after the `<input>`, inside the `<label>` that wraps both, on the client and in server rendering alike, and nothing when the label is empty. `radio` `group` is the `name` attribute of its `<input>`, which is what makes the radios sharing it one set ([Forms §5.5.2](./forms.md#_5-5-2-radio)). `slider` `value` is the one-way value of [Forms §5.3](./forms.md#_5-3-common-props-for-input-elements): the slider shows it and follows it when a reducer changes it, and a `bind` beside it is read instead ([W0216](./errors.md#w0216-selection-beside-bind-warning)). Both `group` and `value` may be written as an argument or in the props block.
+`check` `label` and `radio` `label` are the text beside the box: a `<span>` after the `<input>`, inside the `<label>` that wraps both, on the client and in server rendering alike, and nothing when the label is empty. The label is its value's `show` ([§2.2.7](#_2-2-7-int-float)), as a tile's text is: a `Bytes` is its base64 and a variant its tag. `radio` `group` is the `name` attribute of its `<input>`, which is what makes the radios sharing it one set ([Forms §5.5.2](./forms.md#_5-5-2-radio)). `slider` `value` is the one-way value of [Forms §5.3](./forms.md#_5-3-common-props-for-input-elements): the slider shows it and follows it when a reducer changes it, and a `bind` beside it is read instead ([W0216](./errors.md#w0216-selection-beside-bind-warning)). Both `group` and `value` may be written as an argument or in the props block.
 
 ### 2.3.5 Forms
 
@@ -464,7 +464,7 @@ A `to` on another origin is left to the browser with or without it: the router c
 | `fieldset` | field set | `legend` |
 | `error` | validation error display | `field` |
 
-`fieldset` `legend` is the caption of the group: a `<legend>` ahead of its children, on the client and in server rendering alike, and none when the legend is empty.
+`fieldset` `legend` is the caption of the group: a `<legend>` ahead of its children, on the client and in server rendering alike, and none when the legend is empty. Like a `check`'s label, it is its value's `show`.
 
 ### 2.3.6 Lists / Tables
 
@@ -518,12 +518,14 @@ Every tile accepts the following common props (built-in):
 |---|---|---|
 | `class` | `Text` | class tokens, **added** to the classes the runtime puts on the element |
 | `style` | `Map(Text, Text)` | inline style declarations — each key is a CSS property, applied after the shorthands so it wins (minimal use recommended) |
-| `aria` | `Map(Text, Text)` | one `aria-*` attribute per entry; a key already spelled `aria-…` is not prefixed twice |
+| `aria` | a `Map(Text, V)` or a record, its values of any type | one `aria-*` attribute per entry, its value's `show`; a key already spelled `aria-…` is not prefixed twice |
 | `key` | `Text` | tile identity across renders — lifted out of the props, never an attribute |
 | `test-id` | `Text` | the `data-kumiki-test` attribute ([Testing §8.8](./testing.md#_8-8-integration-tests-browser-driven)) |
 | `id` | `Text` | the element's `id`, and the `#id` half of a reducer's selector ([§1.6.2](./language.md#_1-6-2-selectors)) |
 | `role` | `Text` | the `role` attribute, replacing whatever the tile kind assumes |
-| `aria-*` | `Text` | that ARIA attribute, written on its own instead of through the `aria` map |
+| `aria-*` | any type | that ARIA attribute, its value's `show`, written on its own instead of through the `aria` map |
+
+An ARIA value is written as its `show` ([§2.2.7](#_2-2-7-int-float)), as a tile's text is, so `aria: {expanded: open}` with a `Bool` `open` is the `aria-expanded="true"` or `"false"` ARIA reads, and a `Bytes` is its base64. Neither prop is checked against a type: the checker accepts any value, and an `aria` that is not a map or a record, such as a `Text` or a `List`, writes no attribute. A value that arrives nullish, as a field an HTTP JSON body omits does, writes no attribute in either spelling. At a user tile's call site it still replaces the value its root gives the same `aria` key, so that attribute is not written either.
 
 `class` / `style` are the escape hatch [Style §4.1](./style.md#_4-1-policy) describes. All of the above apply to **every kind**, and so do the style shorthands ([§4.3.1](./style.md#_4-3-1-shorthand-properties)) and the sizing props ([§4.4.7](./style.md#_4-4-7-sizing)): the runtime writes them outside the per-kind renderers, so a `max-w` on an `image` and a `bg` on a `button` land, and a tile a host registered ([Runtime §10.3.10](./runtime.md#_10-3-10-stable-tile-identity)) gets them too.
 
@@ -556,7 +558,7 @@ Each prop below takes a value of the type the table gives it, and a value that c
 
 The first two rows type the common props of [Forms §5.3](./forms.md#_5-3-common-props-for-input-elements) on each element the row lists, and the two `form` rows are [Forms §5.2.1](./forms.md#_5-2-1-form-props). `value` on `check` / `switch` and `selected` on `radio` are the selection of a control written without `bind=` ([Forms §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)). A `Float` prop takes an `Int` too, as every `Float` position does ([E0201](./errors.md#e0201-type-mismatch)). `List({label: Text, value})` is a `List` of records that each carry a `label`, the `Text` the option shows, and a `value`, what choosing it writes; a record may carry other fields as well, which are not read. So `options=["apple", "pear"]` is refused at each entry, and so is an entry with no `label` or no `value`, or one whose `label` is not a `Text` (`{label: 7, value: "a"}`; a number is shown with `.show`). A value written as an `if`, `match` or `let` is judged branch by branch, and a literal entry by entry, so the report lands on the branch or entry that is wrong.
 
-A prop that neither this table nor another section types is not checked against one: `title`, `text` and `summary` show any value as `show` does, and an attribute such as `rows` or `colspan` takes its value's text.
+A prop that neither this table nor another section types is not checked against one: `title`, `text`, `summary`, a `check`'s or `radio`'s `label` and a `fieldset`'s `legend` show any value as `show` does, and an attribute such as `rows` or `colspan` takes its value's text.
 
 ---
 
