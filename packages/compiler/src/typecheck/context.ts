@@ -59,16 +59,8 @@ export type JsonDiagnostic = Omit<KumikiError, "pos" | "severity"> & {
 };
 
 export function toJsonDiagnostic(e: KumikiError): JsonDiagnostic {
-  const { code, kind, message, pos, severity, ...fields } = e;
-  return {
-    code,
-    kind,
-    message,
-    line: pos.line,
-    col: pos.col,
-    severity: severityOf({ severity }),
-    ...fields,
-  };
+  const { pos, ...fields } = e;
+  return { ...fields, line: pos.line, col: pos.col, severity: severityOf(e) };
 }
 
 /** The nested statement bodies of a reducer, each a scope of its own. */
