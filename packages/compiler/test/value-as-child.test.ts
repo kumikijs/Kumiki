@@ -254,7 +254,7 @@ describe("a name that is neither a tile nor a value", () => {
     ]);
   });
 
-  it("is a value when it is called in a container, which reads a call as a fn's", () => {
+  it("is a value when it is called in a container, where no tile has its name", () => {
     expect(armErrors("column(greting())")).toEqual([
       { code: "E0128", message: message("column"), text: "greting())" },
     ]);
@@ -335,6 +335,45 @@ describe("a tile's name written where a tile belongs", () => {
     expect(found(home, `${LEAF}fn leaf() -> Text = "f"\n`)).toEqual([
       `E0127 ${at(home, "leaf))")} ${E0127_LEAF}`,
     ]);
+  });
+
+  it.each([
+    ["with no other definition of the name", "column(leaf(), Leaf())", LEAF],
+    ["beside a slot of the same name", "column(leaf())", `${LEAF}slot leaf : Text = "s"\n`],
+    [
+      "beside a fn of the same name, which a value position still calls",
+      "column(leaf(), text(leaf()))",
+      `${LEAF}fn leaf() -> Text = "f"\n`,
+    ],
+    ["under a loop variable of the same name", "column(for leaf in xs column(leaf()))", LEAF],
+    ["given its input, as its capitalised twin is", "column(needs(total), Needs(total))", NEEDS],
+    ["given a loop variable as its input", "column(for x in xs needs(x))", NEEDS],
+  ])("is the tile called %s", (_, home, extra) => {
+    expect(found(home, extra)).toEqual([]);
+  });
+
+  it.each([
+    ["needs", "()", "1", "0", NEEDS],
+    ["needs", "(1, 2)", "1", "2", NEEDS],
+    ["leaf", "(1)", "0", "1", LEAF],
+  ])("is E0213 called %s%s, as its capitalised twin is", (lower, args, wants, got, extra) => {
+    const upper = lower[0]?.toUpperCase() + lower.slice(1);
+    const home = `column(${lower}${args}, ${upper}${args})`;
+    const arity = (name: string) => `Tile "${name}" expects ${wants} argument(s) but got ${got}`;
+    expect(found(home, extra)).toEqual([
+      `E0213 ${at(home, `${lower}(`)} ${arity(lower)}`,
+      `E0213 ${at(home, `${upper}(`)} ${arity(upper)}`,
+    ]);
+  });
+
+  it.each([
+    ["a value of the wrong type", `"a"`],
+    ["an undefined name", "nope"],
+  ])("checks its input, %s, as its capitalised twin's", (_, input) => {
+    const messages = (home: string) => checkSource(armProgram(home) + NEEDS).map((e) => e.message);
+    const twin = messages(`column(Needs(${input}))`);
+    expect(twin).not.toEqual([]);
+    expect(messages(`column(needs(${input}))`)).toEqual(twin);
   });
 
   it.each([

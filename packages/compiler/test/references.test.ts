@@ -224,6 +224,21 @@ tile App = column(leaf, text(leaf()))
       expect(refsOf(src, "tile.App")).toEqual(["tile.leaf@3:19", "fn.leaf@3:30"]);
     });
 
+    it("is the tile called, beside a fn of the same name, and reads its input where it is written", () => {
+      const src = `fn leaf() -> Text = "f"
+slot n : Int = 1
+tile leaf = column(text("tile"))
+tile needs in=Int = text($1.show)
+tile App = column(leaf(), text(leaf()), needs(n))
+`;
+      expect(refsOf(src, "tile.App")).toEqual([
+        "tile.leaf@5:19",
+        "fn.leaf@5:32",
+        "tile.needs@5:41",
+        "slot.n@5:47",
+      ]);
+    });
+
     it("is the tile under a loop variable of the same name", () => {
       const src = `${decl}slot items : List(Text) = []
 tile App = column(for leaf in items column(leaf, text(leaf)))

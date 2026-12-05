@@ -1,0 +1,29 @@
+# Feature: a tile's call written as a child is that tile, whatever the name's
+# case and whatever else shares the name (spec/language.md).
+#
+# `plain` is a tile alone, `stamp` a fn and a tile, and `price` a tile that
+# takes an input. `Shelf` calls each of them as a child — `plain()`,
+# `stamp()`, `price(cost)` — where each is the tile, as `Plain()` would be, and
+# `price` shows the slot it is given. `Notes` calls `stamp()` where a value
+# belongs, where it is the fn. "bump" raises `cost`, and the price follows.
+
+slot cost : Int = 42
+
+fn stamp() -> Text = "the stamp fn"
+
+reducer bump on=ui.click(BumpBtn) do= cost := cost + 1
+
+tile plain        = text("plain tile")
+tile stamp        = text("stamp tile")
+tile price in=Int = text("price tile: " + $1.show)
+tile BumpBtn      = button(text="bump")
+
+tile Shelf = column(plain(), stamp(), price(cost))
+tile Notes = column(text("fn: " + stamp()))
+
+tile App = column(heading("A tile's call as a child"), Shelf, Notes, BumpBtn) {pad: "lg", gap: "md"}
+
+app TileCallAsChild
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
