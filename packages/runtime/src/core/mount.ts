@@ -79,25 +79,6 @@ const VIEW_IGNORED = [
   "onDiagnostic",
 ] as const;
 
-/**
- * The mount of an app with a slot whose initial value threw: each throw is reported at its slot,
- * and the built-in panic display for the first takes the app's place. Nothing else runs.
- */
-function mountUnstartable(
-  target: HTMLElement,
-  unbuilt: readonly [string, SlotMeta][],
-  options: MountOptions,
-): MountHandle {
-  for (const [name, meta] of unbuilt) reportPanic(`slot "${name}"`, meta.thrown);
-  const display = renderPanicFallback(unbuilt[0]?.[1].thrown);
-  if (options.hydrate) target.replaceChildren(display);
-  else target.appendChild(display);
-  return {
-    dispose: () => target.replaceChildren(),
-    episodes: () => options.episodeLogger?.list() ?? [],
-  };
-}
-
 function optionGiven(value: unknown): boolean {
   if (value === undefined || value === false) return false;
   if (Array.isArray(value)) return value.length > 0;
@@ -125,6 +106,25 @@ function rejectViewOptions(options: MountOptions): void {
       `kumiki: this AppShape is already mounted, so ${ignored.join(", ")} was ignored — the mount that started the app owns it. Mount a \`createApp()\` instance to give this host its own.`,
     );
   }
+}
+
+/**
+ * The mount of an app with a slot whose initial value threw: each throw is reported at its slot,
+ * and the built-in panic display for the first takes the app's place. Nothing else runs.
+ */
+function mountUnstartable(
+  target: HTMLElement,
+  unbuilt: readonly [string, SlotMeta][],
+  options: MountOptions,
+): MountHandle {
+  for (const [name, meta] of unbuilt) reportPanic(`slot "${name}"`, meta.thrown);
+  const display = renderPanicFallback(unbuilt[0]?.[1].thrown);
+  if (options.hydrate) target.replaceChildren(display);
+  else target.appendChild(display);
+  return {
+    dispose: () => target.replaceChildren(),
+    episodes: () => options.episodeLogger?.list() ?? [],
+  };
 }
 
 export function mountCore(

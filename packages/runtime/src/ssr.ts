@@ -52,6 +52,14 @@ export type RenderToStringResult = {
   bootstrapEpisode: Episode;
 };
 
+// What computing an `app.init` entry's arguments threw is reported as the live mount reports it,
+// at the effect, and the entry launches nothing.
+function reportInitThrow(effect: string, e: unknown, logger: EpisodeLogger): void {
+  const location = `effect "${effect}"`;
+  reportPanic(location, e);
+  logger.recordPanic({ ...panicInfo(e, "effect"), location });
+}
+
 /**
  * Renders into the app's shared `app.live`, so concurrent renders of one app mix slot values:
  * await each before the next, and read state from the result, not from `app.live`.
@@ -158,14 +166,6 @@ const STANDARD_EFFECT_TABLE: { readonly [N in BuiltinEffectName]: true } = {
   confirm: true,
 };
 const STANDARD_EFFECTS: ReadonlySet<string> = new Set(Object.keys(STANDARD_EFFECT_TABLE));
-
-// What computing an `app.init` entry's arguments threw is reported as the live mount reports it,
-// at the effect, and the entry launches nothing.
-function reportInitThrow(effect: string, e: unknown, logger: EpisodeLogger): void {
-  const location = `effect "${effect}"`;
-  reportPanic(location, e);
-  logger.recordPanic({ ...panicInfo(e, "effect"), location });
-}
 
 async function dispatchEmit(
   app: AppShape,
