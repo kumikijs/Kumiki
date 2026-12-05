@@ -1,4 +1,5 @@
 import { type ExamplePreview, errorMessage, previewDocument, TELEMETRY_ONLY } from "./preview";
+import type { ServedPage } from "./serve";
 
 const raw = (modules: Record<string, unknown>): Record<string, string> =>
   Object.fromEntries(
@@ -125,18 +126,37 @@ export function fixturePreamble(fixture: HttpFixture | undefined): string {
   return `(${installFixtureFetch.toString()})(${JSON.stringify(fixture)}, ${FETCH_LATENCY_MS});`;
 }
 
-export function previewSource(source: string, fixture: string | undefined): ExamplePreview {
+// Read by a classic script, so a `<` in a slot's text must not reach it as `</script>`.
+const scriptJson = (value: unknown): string => JSON.stringify(value).replace(/</g, "\\u003c");
+
+/**
+ * The mount options that make the bundle hydrate `page` instead of mounting into an empty root.
+ * The snapshot's version is not checked: the docs build rendered it with the runtime the preview
+ * inlines.
+ */
+export function hydratePreamble(page: ServedPage): string {
+  return `globalThis.__kumikiMount = { ...globalThis.__kumikiMount, hydrate: true, ssrSnapshot: ${scriptJson(page.snapshot.slots)}, bootstrapEpisode: ${scriptJson(page.snapshot.bootstrap)} };`;
+}
+
+export function previewSource(
+  source: string,
+  fixture: string | undefined,
+  served?: ServedPage,
+): ExamplePreview {
   let parsed: HttpFixture | undefined;
   try {
     parsed = fixture === undefined ? undefined : (JSON.parse(fixture) as HttpFixture);
   } catch (e) {
     return { kind: "err", message: `app.http.json: ${errorMessage(e)}` };
   }
-  return previewDocument(source, `${TELEMETRY_ONLY}\n${fixturePreamble(parsed)}`);
+  const seams = `${TELEMETRY_ONLY}\n${fixturePreamble(parsed)}`;
+  if (!served) return previewDocument(source, seams);
+  return previewDocument(source, `${seams}\n${hydratePreamble(served)}`, served.html);
 }
 
-export function previewApp(name: string): ExamplePreview {
+/** `served` is the docs build's server render of the app, which the preview then hydrates. */
+export function previewApp(name: string, served?: ServedPage): ExamplePreview {
   const source = sources[name];
   if (source === undefined) return { kind: "err", message: `unknown app: ${name}` };
-  return previewSource(source, fixtures[name]);
+  return previewSource(source, fixtures[name], served);
 }

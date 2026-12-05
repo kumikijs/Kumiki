@@ -952,6 +952,17 @@ kumiki replay --until-step 5                # 途中まで
 - event handler を DOM に attach
 - `app.start` reducer を発火（注意：SSR 中は実行しない、hydration 後のみ）
 - hydration を締めくくる描画が配信された DOM を置き換える。この描画を囲んで開いている episode は無い。それが組み直す `error-boundary` の fallback は、HTML に配信された fallback と同じくブートストラップエピソードの id を `episode-id` として持ち（[§10.6.1](#_10-6-1-ssr)）、step を記録しない：ブートストラップエピソードはすでに commit されており、サーバーが記録した step を持っている。したがって hydration 後のページは、サーバーが配信したのと同じ fallback を表示する。それ以降の描画は、境界が捕捉した panic をマウントと同じように記録する（[§10.5.1](#_10-5-1-structure-of-an-episode)）。
+- 自分でマウントするバンドル（`kumiki build` の `app.js`、または `exportApp` なしの `compile`）は、ルータを読むのと同じシームで hydration する：`globalThis.__kumikiMount`（[Routing §3.3.4](./routing.md#_3-3-4-ルータソース-history-と-memory)）をマウントオプションに展開する。したがって `renderToString` の `html` を `#root` の中に配信するページは、バンドルを読み込む前に次を設定すれば hydration できる：
+
+  ```js
+  globalThis.__kumikiMount = {
+    hydrate: true,
+    ssrSnapshot: snapshot.slots,
+    bootstrapEpisode: snapshot.bootstrap,
+  };
+  ```
+
+  このとき snapshot のバージョン検査はページが行う：`kumiki` が `1` でない snapshot に対しては 3 つとも設定せず、`#root` を空で配信し、バンドルはコールドブートする。`bootstrapEpisode` のない `hydrate: true` は、マウントが何かを始める前に拒否される。モジュールとして import したアプリ（`exportApp`、Vite プラグイン）は `@kumikijs/runtime` の `hydrate(app, target, rendered)` で hydration し、こちらはバージョン検査を自ら行う。
 
 ### 10.6.3 Edge
 

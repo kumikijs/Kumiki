@@ -1075,6 +1075,18 @@ The observed order on the client is therefore `app.episodes() = [bootstrap, app.
 
 The render that ends hydration replaces the served DOM, and no episode is open around it. An `error-boundary` fallback it rebuilds keeps the bootstrap episode's id as its `episode-id`, as the fallback served in the HTML carries it ([§10.5.1.1](#_10-5-1-1-bootstrap-episode-ssr-hydration)), and records no step: the bootstrap is already committed, and holds the server's. The hydrated page therefore shows the fallback the server served. Every later render records a panic a boundary catches as a mount does ([§10.5.1](#_10-5-1-structure-of-an-episode)).
 
+The bundle that mounts itself (the `app.js` of `kumiki build`, or `compile` without `exportApp`) hydrates through the seam it reads its router from: it spreads `globalThis.__kumikiMount` ([Routing §3.3.4](./routing.md#_3-3-4-router-source-history-vs-memory)) into its mount options. A page that serves `renderToString`'s `html` inside `#root` therefore hydrates it by setting, before the bundle loads:
+
+```js
+globalThis.__kumikiMount = {
+  hydrate: true,
+  ssrSnapshot: snapshot.slots,
+  bootstrapEpisode: snapshot.bootstrap,
+};
+```
+
+The version check of step 1 is then the page's: for a snapshot whose `kumiki` is not `1` it sets none of the three and serves an empty `#root`, and the bundle boots cold. `hydrate: true` without `bootstrapEpisode` is refused before the mount starts anything. An app imported as a module (`exportApp`, the Vite plugin) hydrates with `hydrate(app, target, rendered)` from `@kumikijs/runtime`, which makes the version check itself.
+
 ### 10.6.3 Edge
 
 SSR on Cloudflare Workers / Vercel Edge, etc.:

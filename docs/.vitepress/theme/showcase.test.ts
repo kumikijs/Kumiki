@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { type ServedPage, serveShowcase } from "./serve";
 import {
   installFixtureFetch,
   parseReadme,
@@ -6,6 +7,25 @@ import {
   previewSource,
   showcaseApps,
 } from "./showcase";
+
+const SSR_APP = "08-ssr-hydration";
+
+/** The globals the page's first script leaves for the bundle to read as it mounts. */
+function pageGlobals(srcdoc: string): Record<string, unknown> {
+  const script = /<script>([\s\S]*?)<\/script>/.exec(srcdoc)?.[1] ?? "";
+  const global: Record<string, unknown> = {};
+  new Function("globalThis", script)(global);
+  return global;
+}
+
+/** The markup the page holds before its first script, which is what paints first. */
+const firstPaint = (srcdoc: string): string => srcdoc.slice(0, srcdoc.indexOf("<script"));
+
+async function servedSsrApp(): Promise<ServedPage> {
+  const page = (await serveShowcase())[SSR_APP];
+  if (!page) throw new Error(`the docs build served no page for ${SSR_APP}`);
+  return page;
+}
 
 describe("the showcase catalog", () => {
   it("lists every app once, in order, with the title, summary and lessons of its README", () => {
@@ -64,6 +84,46 @@ describe("the showcase catalog", () => {
     const preview = previewSource(counter?.source ?? "", "{ not json");
     expect(preview.kind).toBe("err");
     expect(preview.kind === "err" && preview.message).toMatch(/app\.http\.json/);
+  });
+});
+
+describe("the server-rendered app", () => {
+  it("is rendered by the docs build, with app.init answered from its HTTP fixture", async () => {
+    const page = await servedSsrApp();
+    expect(page.html).toContain("Hi Ada");
+    expect(page.snapshot.slots.user).toEqual({ id: "u-1", name: "Ada" });
+    expect(page.snapshot.slots).not.toHaveProperty("draft");
+  });
+
+  it("paints the server's HTML before any script, and hydrates it from the snapshot", async () => {
+    const page = await servedSsrApp();
+    const preview = previewApp(SSR_APP, page);
+    const srcdoc = preview.kind === "ok" ? preview.srcdoc : "";
+    expect(firstPaint(srcdoc)).toContain(`<div id="root">${page.html}</div>`);
+    expect(pageGlobals(srcdoc).__kumikiMount).toEqual({
+      router: "memory",
+      hydrate: true,
+      ssrSnapshot: page.snapshot.slots,
+      bootstrapEpisode: page.snapshot.bootstrap,
+    });
+  });
+
+  it("keeps a slot's text from closing the script that carries the snapshot", async () => {
+    const page = await servedSsrApp();
+    const user = { id: "u-1", name: "</script><b>" };
+    const preview = previewApp(SSR_APP, {
+      ...page,
+      snapshot: { ...page.snapshot, slots: { ...page.snapshot.slots, user } },
+    });
+    const srcdoc = preview.kind === "ok" ? preview.srcdoc : "";
+    expect(pageGlobals(srcdoc).__kumikiMount).toMatchObject({ ssrSnapshot: { user } });
+  });
+
+  it("mounts every other app into an empty root, as a client app", () => {
+    const counter = previewApp("01-counter");
+    const srcdoc = counter.kind === "ok" ? counter.srcdoc : "";
+    expect(firstPaint(srcdoc)).toContain('<div id="root"></div>');
+    expect(pageGlobals(srcdoc).__kumikiMount).toEqual({ router: "memory" });
   });
 });
 
