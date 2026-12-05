@@ -1,6 +1,6 @@
 import { _stdlibCore } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { loadApp } from "./helpers/module.ts";
+import { renderedRoot } from "./helpers/module.ts";
 import { withApp } from "./helpers/programs.ts";
 
 type Props = Record<string, unknown> & {
@@ -8,15 +8,14 @@ type Props = Record<string, unknown> & {
   el?: Record<string, unknown>;
 };
 
-/** The props of the node the program `defs` completes renders at `/`. */
-async function rootProps(defs: string): Promise<Props> {
-  const app = await loadApp<{ routes: { tile: () => { props?: Props } }[] }>(
-    withApp(defs),
-    "shown-props",
-  );
-  const props = app.routes[0]?.tile().props;
-  if (!props) expect.fail("the app renders no props at `/`");
-  return props;
+/** The props of the node the program `defs` completes renders at `/`, its slots as `live` says. */
+async function rootProps(defs: string, live?: Record<string, unknown>): Promise<Props> {
+  const node = await renderedRoot<{ props?: Props }>(withApp(defs), {
+    prefix: "shown-props",
+    ...(live ? { live } : {}),
+  });
+  if (!node.props) expect.fail("the app renders no props at `/`");
+  return node.props;
 }
 
 const HI = 'Bytes.from-text("hi")';
@@ -109,11 +108,63 @@ tile App = column(text("x")) {aria: m}`,
     expect(read(await rootProps(defs))).toBe(want);
   });
 
-  it("leaves $el holding the values as they were written", async () => {
-    const props = await rootProps(
-      "tile App = check(value=false) {label: 7, aria: {level: 2}, aria-hidden: true}",
-    );
-    expect([props.label, props.aria]).toEqual(["7", { level: "2", "aria-hidden": "true" }]);
-    expect([props.el?.label, props.el?.aria]).toEqual([7, { level: 2, "aria-hidden": true }]);
+  it.each([
+    {
+      name: "in the block",
+      defs: "tile App = check(value=false) {label: 7, aria: {level: 2}, aria-hidden: true}",
+      aria: { level: 2, "aria-hidden": true },
+    },
+    {
+      name: "as a named argument",
+      defs: "tile App = check(value=false, label=7, aria-hidden=true)",
+      aria: { "aria-hidden": true },
+    },
+    {
+      name: "at a user tile's call site",
+      defs: `${BOX}\ntile App = Box(label=7, aria-hidden=true)`,
+      aria: { "aria-hidden": true },
+    },
+  ])("leaves the el a reducer reads holding the values as written $name", async ({
+    defs,
+    aria,
+  }) => {
+    const props = await rootProps(defs);
+    expect(props.label).toBe("7");
+    expect([props.el?.label, props.el?.aria]).toEqual([7, aria]);
+  });
+});
+
+describe("a nullish ARIA value stays nullish, which writes no attribute", () => {
+  // No literal is nullish: a value a provider hands back is, where an HTTP JSON body omits a field.
+  const OPEN = "slot open : Bool = true";
+  const ROOT = 'tile Box = check(value=false) {aria: {label: "root"}, aria-describedby: "root"}';
+
+  it.each([
+    {
+      name: "an aria-* written on its own",
+      defs: `${OPEN}\ntile App = column(text("x")) {aria-expanded: open}`,
+      read: (p: Props) => p.aria,
+      want: { "aria-expanded": null },
+    },
+    {
+      name: "a value of the aria map",
+      defs: `${OPEN}\ntile App = column(text("x")) {aria: {expanded: open}}`,
+      read: (p: Props) => p.aria,
+      want: { expanded: null },
+    },
+    {
+      name: "a call site's aria value, over its root's",
+      defs: `${OPEN}\n${ROOT}\ntile App = Box {aria: {label: open}}`,
+      read: (p: Props) => p.aria?.label,
+      want: null,
+    },
+    {
+      name: "a call site's aria-*, over its root's",
+      defs: `${OPEN}\n${ROOT}\ntile App = Box {aria-describedby: open}`,
+      read: (p: Props) => p.aria?.["aria-describedby"],
+      want: null,
+    },
+  ])("$name", async ({ defs, read, want }) => {
+    expect(read(await rootProps(defs, { open: null }))).toStrictEqual(want);
   });
 });

@@ -518,14 +518,14 @@ Every tile accepts the following common props (built-in):
 |---|---|---|
 | `class` | `Text` | class tokens, **added** to the classes the runtime puts on the element |
 | `style` | `Map(Text, Text)` | inline style declarations — each key is a CSS property, applied after the shorthands so it wins (minimal use recommended) |
-| `aria` | `Map(Text, Text)` | one `aria-*` attribute per entry, its value's `show`; a key already spelled `aria-…` is not prefixed twice |
+| `aria` | a `Map(Text, V)` or a record, its values of any type | one `aria-*` attribute per entry, its value's `show`; a key already spelled `aria-…` is not prefixed twice |
 | `key` | `Text` | tile identity across renders — lifted out of the props, never an attribute |
 | `test-id` | `Text` | the `data-kumiki-test` attribute ([Testing §8.8](./testing.md#_8-8-integration-tests-browser-driven)) |
 | `id` | `Text` | the element's `id`, and the `#id` half of a reducer's selector ([§1.6.2](./language.md#_1-6-2-selectors)) |
 | `role` | `Text` | the `role` attribute, replacing whatever the tile kind assumes |
-| `aria-*` | `Text` | that ARIA attribute, its value's `show`, written on its own instead of through the `aria` map |
+| `aria-*` | any type | that ARIA attribute, its value's `show`, written on its own instead of through the `aria` map |
 
-An ARIA value is written as its `show` ([§2.2.7](#_2-2-7-int-float)), as a tile's text is, so `aria: {expanded: open}` with a `Bool` `open` is the `aria-expanded="true"` or `"false"` ARIA reads, and a `Bytes` is its base64.
+An ARIA value is written as its `show` ([§2.2.7](#_2-2-7-int-float)), as a tile's text is, so `aria: {expanded: open}` with a `Bool` `open` is the `aria-expanded="true"` or `"false"` ARIA reads, and a `Bytes` is its base64. Neither prop is checked against a type: the checker accepts any value, and an `aria` that is not a map or a record, such as a `Text` or a `List`, writes no attribute. A value that arrives nullish, as a field an HTTP JSON body omits does, writes no attribute in either spelling. At a user tile's call site it still replaces the value its root gives the same `aria` key, so that attribute is not written either.
 
 `class` / `style` are the escape hatch [Style §4.1](./style.md#_4-1-policy) describes. All of the above apply to **every kind**, and so do the style shorthands ([§4.3.1](./style.md#_4-3-1-shorthand-properties)) and the sizing props ([§4.4.7](./style.md#_4-4-7-sizing)): the runtime writes them outside the per-kind renderers, so a `max-w` on an `image` and a `bg` on a `button` land, and a tile a host registered ([Runtime §10.3.10](./runtime.md#_10-3-10-stable-tile-identity)) gets them too.
 

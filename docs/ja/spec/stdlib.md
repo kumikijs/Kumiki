@@ -517,14 +517,14 @@ Kumiki の組み込みタイル。**意味タグ**であり HTML タグの直訳
 |---|---|---|
 | `class` | `Text` | class トークン。ランタイム自身が付ける class に**追加**される |
 | `style` | `Map(Text, Text)` | インラインスタイル宣言。キーが CSS プロパティ名。略記のあとに適用されるので競合時はこちらが勝つ（最小限の使用を推奨） |
-| `aria` | `Map(Text, Text)` | エントリごとに `aria-*` 属性で、値はその `show`。すでに `aria-…` で始まるキーは二重に付けない |
+| `aria` | `Map(Text, V)` またはレコード。値は任意の型 | エントリごとに `aria-*` 属性で、値はその `show`。すでに `aria-…` で始まるキーは二重に付けない |
 | `key` | `Text` | レンダーをまたいだ tile の同一性。props から引き上げられ、属性にはならない |
 | `test-id` | `Text` | `data-kumiki-test` 属性（[テスト §8.8](./testing.md#_8-8-integration-tests-browser-driven)） |
 | `id` | `Text` | 要素の `id`。reducer セレクタの `#id` 部分でもある（[§1.6.2](./language.md#_1-6-2-セレクタ)） |
 | `role` | `Text` | `role` 属性。tile の種別が前提とする値を上書きする |
-| `aria-*` | `Text` | その ARIA 属性で、値はその `show`。`aria` マップを介さず単体で書く形 |
+| `aria-*` | 任意の型 | その ARIA 属性で、値はその `show`。`aria` マップを介さず単体で書く形 |
 
-ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-2-7-int-float)）として書かれる。したがって `Bool` の `open` に対する `aria: {expanded: open}` は ARIA が読む `aria-expanded="true"` か `"false"` になり、`Bytes` はその base64 になる。
+ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-2-7-int-float)）として書かれる。したがって `Bool` の `open` に対する `aria: {expanded: open}` は ARIA が読む `aria-expanded="true"` か `"false"` になり、`Bytes` はその base64 になる。どちらの prop も型に照らして検査しない：型検査器はどの値も受け付け、マップでもレコードでもない `aria`（`Text` や `List` など）は属性を書かない。HTTP の JSON 本文が省いたフィールドのように nullish で届いた値は、どちらの書き方でも属性を書かない。ユーザータイルの呼び出し側では、それでもルートが同じ `aria` キーに与える値を置き換えるので、その属性も書かれない。
 
 `class` / `style` は [スタイル §4.1](./style.md#_4-1-方針) が述べる逃げ道である。上記はすべて**どの種別にも**適用され、スタイルの略記（[§4.3.1](./style.md#_4-3-1-shorthand-properties)）とサイズの props（[§4.4.7](./style.md#_4-4-7-sizing)）も同様である——ランタイムはこれらを種別ごとのレンダラの外側で書くため、`image` の `max-w` も `button` の `bg` も届き、ホストが登録した tile（[§10.3.10](./runtime.md#_10-3-10-安定タイル-identity)）にも適用される。
 
