@@ -865,6 +865,56 @@ describe("route.leave guard — a guard that navigates as well as asking", () =>
       handle.dispose();
     }
   });
+
+  it.each([
+    { to: "/edit?tab=x", path: "/edit", reply: "yes", dirty: false, stays: 0 },
+    { to: "/edit?tab=x", path: "/edit", reply: "no", dirty: true, stays: 1 },
+    { to: "/about", path: "/about", reply: "yes", dirty: false, stays: 0 },
+    { to: "/about", path: "/about", reply: "no", dirty: true, stays: 1 },
+  ] as const)("stays at $to it navigated to before asking, and $reply on the dialog moves nothing", async ({
+    to,
+    path,
+    reply,
+    dirty,
+    stays,
+  }) => {
+    const app = leaveGuardApp() as Hooked;
+    app.caps.push("nav.push");
+    app.slots.redirected = { value: false };
+    const guard = app.reducers.find((r) => r.name === "guardEdit");
+    if (!guard) throw new Error("no guardEdit");
+    guard.apply = (slots) =>
+      slots.dirty && !slots.redirected
+        ? {
+            slots: { ...slots, redirected: true },
+            emits: [
+              { effect: "navigate", args: [{ path: to }] },
+              {
+                effect: "confirm",
+                args: [{ title: "Discard changes?", onYes: "continueLeave", onNo: "stayHere" }],
+              },
+            ],
+          }
+        : { slots, emits: [] };
+    const handle = mountDirtyAt(app, "/edit");
+    try {
+      app._navigate?.("/");
+      await settle();
+      expect(href()).toBe(to);
+      expect(dialogs()).toHaveLength(1);
+
+      answer(dialogs()[0], reply);
+      await settle();
+      expect(dialogs()).toEqual([]);
+      expect(href()).toBe(to);
+      expect((app.live?.route as ParsedRoute).path).toBe(path);
+      expect(app.live?.visits, "the replaced move to / is not entered").toBe(0);
+      expect(app.live?.dirty).toBe(dirty);
+      expect(app.live?.stays).toBe(stays);
+    } finally {
+      handle.dispose();
+    }
+  });
 });
 
 describe("route.leave guard — unmounting while a move is held", () => {
