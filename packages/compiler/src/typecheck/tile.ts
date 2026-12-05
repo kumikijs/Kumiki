@@ -1,5 +1,4 @@
 import { assignable, typeToString } from "../assignable.ts";
-import { targetAsWritten } from "../bind-target.ts";
 import {
   type Expr,
   isTileExpr,
@@ -11,6 +10,7 @@ import {
   type TypeExpr,
   type UiEventKind,
 } from "../ast.ts";
+import { targetAsWritten } from "../bind-target.ts";
 import {
   BUILTIN_TILES,
   contentArg,
