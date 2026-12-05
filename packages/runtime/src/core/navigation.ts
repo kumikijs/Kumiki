@@ -17,6 +17,8 @@ type NavSource = "push" | "replace" | "pop";
  * guards opened.
  */
 type HeldMove = {
+  /** The `generation` of the sync that set out on it. */
+  gen: number;
   oldRoute: ParsedRoute;
   newRoute: ParsedRoute;
   source: NavSource;
@@ -124,7 +126,7 @@ export function createNavigation(deps: {
     const failed: unknown[] = [];
     const handOn = (): void => rethrowCollected(movingTo(newRoute), failed);
     if (oldRoute && oldRoute.path !== newRoute.path) {
-      const move: HeldMove = { oldRoute, newRoute, source, closes: [] };
+      const move: HeldMove = { gen, oldRoute, newRoute, source, closes: [] };
       leaving = move;
       collectThrows(failed, () => fireRouteEvent("leave", oldRoute, () => gen === generation));
       leaving = null;
@@ -232,7 +234,9 @@ export function createNavigation(deps: {
     // Only an open modal holds the move: a `confirm` that opens none leaves nothing to answer it.
     holdLeave(close) {
       const move = leaving;
-      if (!move) return undefined;
+      // A navigation made while the guards run has replaced the move, one to the same path too,
+      // though that runs no guards and so leaves `leaving` as it was.
+      if (!move || move.gen !== generation) return undefined;
       pendingLeave = move;
       move.closes.push(close);
       return (outcome) => resolveLeave(move, outcome);

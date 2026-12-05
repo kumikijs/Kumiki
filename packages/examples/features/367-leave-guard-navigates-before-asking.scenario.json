@@ -1,0 +1,54 @@
+{
+  "steps": [
+    {
+      "do": { "clickText": "Go edit" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Editor", "tab: write"],
+        "state": { "homes": 1 }
+      }
+    },
+    {
+      "do": { "fill": "textarea", "value": "draft" },
+      "expect": { "state": { "dirty": true } }
+    },
+    {
+      "label": "the guard turns to the review tab, which replaces the move home, and asks there",
+      "do": { "clickText": "Back home" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Editor", "tab: review", "Discard changes?"],
+        "state": { "homes": 1 }
+      }
+    },
+    {
+      "label": "No runs keep and moves nothing",
+      "do": { "click": "[data-kumiki-confirm] button[data-kumiki-confirm-action='no']" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Editor", "tab: review", "dirty: true"],
+        "domExcludes": ["Discard changes?"],
+        "state": { "kept": 1, "homes": 1 }
+      }
+    },
+    {
+      "do": { "clickText": "Back home" },
+      "expect": { "domIncludes": ["tab: review", "Discard changes?"] }
+    },
+    {
+      "label": "Yes runs discard and moves nothing either",
+      "do": { "click": "[data-kumiki-confirm] button[data-kumiki-confirm-action='yes']" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Editor", "tab: review", "dirty: false"],
+        "domExcludes": ["Discard changes?"],
+        "state": { "kept": 1, "homes": 1 }
+      }
+    },
+    {
+      "label": "with nothing left unsaved the guard lets the next move through",
+      "do": { "clickText": "Back home" },
+      "expect": { "noErrors": true, "domIncludes": ["Home", "home visits: 2"] }
+    }
+  ]
+}
