@@ -6,8 +6,7 @@
 #   test leaves-a-word        seeds word = "abcdef"; the reducer counts 6
 #   test seed-reads-the-word  seeds word = word + "x": "" + "x", so 1
 #
-# Before, the second seed read the first test's "abcdef" and counted 7, and a
-# seed reading `route` in the run's first test threw a TypeError.
+# A seed reading `route` reads the empty route, even in the run's first test.
 
 slot word  : Text = ""
 slot count : Int  = 0

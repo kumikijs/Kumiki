@@ -1,5 +1,5 @@
-// A test's `given.slots` seed is evaluated against the declared slot values, not against what the
-// test run before it left. The generated tests are run in order, because the bug is in the order.
+// A test's `given.slots` seed reads the declared slot values, not the previous test's. The
+// generated tests are run in order, because what a seed could read depends on it.
 
 import type { TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
