@@ -159,6 +159,8 @@ pred-expr   ::= identifier ('(' literal (',' literal)* ')')?
 
 A `variant` is an identifier, and a primitive's name is one: in `type SortBy = Name | Time | Size`, `Time` is a variant of `SortBy` with no payload, written as a value, a pattern and an operand of `==` the way `Name` is. Read as a type on its own, a primitive's name means the primitive, in that program too: `type Stamp = Time` is an alias of the primitive, and `Time` as a slot's type, a payload (`At(Time)`), a record field's type or a type argument (`Option(Time)`) is the primitive itself. `Time.parse(t)` is the conversion of [stdlib §2.4.3](./stdlib.md#_2-4-3-type-conversion) beside a variant named `Time`. An alternative is a variant wherever the union is written, so `Int | Text` is two variants without a payload, not "an Int or a Text"; to carry a value, give each one a payload: `I(Int) | T(Text)`.
 
+Where no type is declared — a `let`, an operand, a `latest-per-key` key — a variant is a value of the one union that declares its tag: with `type Pt = Pt(Float) | Origin`, `Pt(1.5)` and `Origin` are both `Pt`s. A generic union is applied to what the payloads written make its parameters, and a parameter they leave open is undecided: with `type Tagged(A) = Tag(A) | Untagged`, `Tag(1.5)` is a `Tagged(Float)` and `Untagged` a `Tagged(?)`. A tag that two unions declare names neither, so the checker decides no type for it there. Where a type is declared, that type decides which union a variant is, as for `Some`, `None`, `Ok` and `Err` ([§1.3.2](#_1-3-2-built-in-generic-types)).
+
 `refinement-type` is recursive, so a type may carry **more than one** `where`, and the predicates **conjoin**: a value is accepted only when every one of them holds.
 
 ```kumiki fragment

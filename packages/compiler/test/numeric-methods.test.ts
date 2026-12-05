@@ -127,6 +127,25 @@ describe("what the checker knows about the result", () => {
     }
   });
 
+  it.each([
+    ["i.abs", "Int", "Text"],
+    ["f.abs", "Float", "Int"],
+    ["i.neg", "Int", "Text"],
+    ["f.neg", "Float", "Int"],
+    ["i.max(3)", "Int", "Text"],
+    ["i.max(0.5)", "Float", "Int"],
+    ["f.min(1)", "Float", "Int"],
+    ["i.clamp(0, 5)", "Int", "Text"],
+    ["i.clamp(0, 2.5)", "Float", "Int"],
+  ])("takes %s as %s, so writing it to a slot of %s is E0201", (expr, fits, misses) => {
+    expect(codesFor(fits, expr)).toEqual([]);
+    expect(codesFor(misses, expr)).toEqual(["E0201"]);
+  });
+
+  it("leaves an Int's max undecided when its argument's type is", () => {
+    expect(codesFor("Text", "i.max(i.pow(2))")).toEqual([]);
+  });
+
   it("leaves pow undecided rather than guessing", () => {
     expect(codesFor("Int", "i.pow(2)")).toEqual([]);
     expect(codesFor("Float", "f.pow(2)")).toEqual([]);
@@ -142,6 +161,10 @@ describe("a method written without the arguments it needs", () => {
   it("reports the bare spelling of a method that takes arguments", () => {
     expect(codesFor("Float", "f.pow")).toEqual(["E0213"]);
     expect(codesFor("Float", "f.min")).toEqual(["E0213"]);
+  });
+
+  it.each(["i.max", "i.clamp(0)"])("reports %s only as E0213, with no type to mismatch", (expr) => {
+    expect(codesFor("Text", expr)).toEqual(["E0213"]);
   });
 
   it("still reports the empty call", () => {

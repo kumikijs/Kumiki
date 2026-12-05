@@ -348,7 +348,9 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
         const t = primFieldType(base.name, e.field);
         if (t) return t;
       }
-      const decided = receiverMemberResult(base, e.field, 0, sym, e.pos);
+      const decided =
+        numberMemberResult(base, e.field, [], sym, ctx, e.pos) ??
+        receiverMemberResult(base, e.field, 0, sym, e.pos);
       if (decided) return decided;
       // A member whose result is the same whatever the receiver (`n.show`,
       // `f.to-int`).
@@ -368,13 +370,10 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
       if (e.method === RUN_REDUCER && ctx.runReducerScope && isBuiltinCall(e.method, sym)) {
         return runReducerState(sym, e.pos);
       }
-      const decided = receiverMemberResult(
-        inferType(e.receiver, sym, ctx),
-        e.method,
-        e.args.length,
-        sym,
-        e.pos,
-      );
+      const recv = inferType(e.receiver, sym, ctx);
+      const decided =
+        numberMemberResult(recv, e.method, e.args, sym, ctx, e.pos) ??
+        receiverMemberResult(recv, e.method, e.args.length, sym, e.pos);
       if (decided) return decided;
       const fixed = METHOD_RESULT.get(e.method);
       return fixed ? prim(fixed, e.pos) : null;
@@ -417,7 +416,8 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
     case "Variant": {
       const payloads = e.payload.map((p) => inferType(p, sym, ctx) ?? unknownType(e.pos));
       const builtin = builtinTagType(e.name, payloads[0] ?? unknownType(e.pos), e.pos);
-      if (builtin === null || !sym.unionsByTag.has(e.name)) return builtin;
+      if (builtin === null) return ownTagType(e.name, payloads, sym, e.pos);
+      if (!sym.unionsByTag.has(e.name)) return builtin;
       // A union of the program's own declares the tag too, so the value is as much that union's:
       // it keeps the built-in type's members, and lands in a union whose variant holds it.
       return asWritten(builtin, [{ tag: e.name, payloads }]);
@@ -470,6 +470,113 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
     default:
       return null;
   }
+}
+
+// A tag only one of the program's unions declares is a value of that union. A generic one is
+// applied to what the payloads written make its parameters, and a parameter they leave open is `?`.
+// A tag several unions declare names none of them, so its type is undecided.
+function ownTagType(
+  tag: string,
+  payloads: readonly TypeExpr[],
+  sym: SymbolTable,
+  pos: Pos,
+): TypeExpr | null {
+  const unions = sym.unionsByTag.get(tag);
+  const union = unions?.length === 1 ? unions[0] : undefined;
+  if (union === undefined) return null;
+  if (union.kind !== "TypeApp")
+    return declaresPayloads(union, tag, payloads, sym) ? { ...union, pos } : null;
+  const def = sym.types.get(union.name);
+  if (def?.body.kind !== "TypeUnion" || !declaresPayloads(def.body, tag, payloads, sym))
+    return null;
+  const variant = def.body.variants.find((v) => v.name === tag);
+  const params = new Set(def.params);
+  const bound = new Map<string, TypeExpr>();
+  for (const [i, declared] of (variant?.payloads ?? []).entries()) {
+    bindParams(declared, payloads[i] ?? null, params, bound, sym);
+  }
+  return container(
+    def.name,
+    def.params.map((p) => bound.get(p) ?? unknownType(pos)),
+    pos,
+  );
+}
+
+/** True when `union` declares `tag` with as many payloads as were written. */
+function declaresPayloads(
+  union: TypeExpr,
+  tag: string,
+  payloads: readonly TypeExpr[],
+  sym: SymbolTable,
+): boolean {
+  const u = unaliasType(union, sym);
+  const variant = u?.kind === "TypeUnion" ? u.variants.find((v) => v.name === tag) : undefined;
+  return variant?.payloads.length === payloads.length;
+}
+
+// Each parameter of `params` that `declared` places is what `actual` holds there. Two readings of
+// one parameter join as an `if`'s branches do, and readings that do not join leave it open.
+function bindParams(
+  declared: TypeExpr,
+  actual: TypeExpr | null,
+  params: ReadonlySet<string>,
+  bound: Map<string, TypeExpr>,
+  sym: SymbolTable,
+): void {
+  if (actual === null || (actual.kind === "TypeRef" && actual.name === "?")) return;
+  switch (declared.kind) {
+    case "TypeRef": {
+      if (!params.has(declared.name)) return;
+      const before = bound.get(declared.name);
+      const joined = before === undefined ? actual : commonType([before, actual], sym);
+      bound.set(declared.name, joined ?? unknownType(declared.pos));
+      return;
+    }
+    case "TypeApp":
+      if (actual.kind !== "TypeApp" || actual.name !== declared.name) return;
+      for (const [i, arg] of declared.args.entries()) {
+        bindParams(arg, actual.args[i] ?? null, params, bound, sym);
+      }
+      return;
+    case "TypeRecord": {
+      const a = unaliasType(actual, sym);
+      if (a?.kind !== "TypeRecord") return;
+      for (const f of declared.fields) {
+        bindParams(f.type, recordFieldType(a, f.name), params, bound, sym);
+      }
+      return;
+    }
+    default:
+      return;
+  }
+}
+
+const NUMBER_KEEPING: ReadonlySet<string> = new Set(["abs", "neg"]);
+const NUMBER_JOINING: ReadonlyMap<string, number> = new Map([
+  ["min", 1],
+  ["max", 1],
+  ["clamp", 2],
+]);
+
+// `abs` and `neg` keep the receiver's number type. `min`, `max` and `clamp` answer one of the
+// numbers they are given, so a Float among them makes the answer a Float, and an argument whose
+// type is undecided leaves an Int's answer undecided. `pow` answers no type (stdlib.md, Int / Float).
+function numberMemberResult(
+  recv: TypeExpr | null,
+  member: string,
+  args: readonly Expr[],
+  sym: SymbolTable,
+  ctx: Ctx,
+  pos: Pos,
+): TypeExpr | null {
+  const t = unaliasType(recv, sym);
+  if (t?.kind !== "TypePrim" || (t.name !== "Int" && t.name !== "Float")) return null;
+  if (NUMBER_KEEPING.has(member)) return prim(t.name, pos);
+  if (NUMBER_JOINING.get(member) !== args.length) return null;
+  if (t.name === "Float") return prim("Float", pos);
+  const given = args.map((a) => inferType(a, sym, ctx));
+  if (given.some((a) => isPrimNamed(a, sym, "Float"))) return prim("Float", pos);
+  return given.every((a) => isPrimNamed(a, sym, "Int")) ? prim("Int", pos) : null;
 }
 
 function builtinTagType(tag: string, inner: TypeExpr, pos: Pos): TypeExpr | null {

@@ -283,7 +283,7 @@ sqrt, log, exp, pow(n)                        ; log is the natural logarithm
 show, to-float (Int), to-int (Float, truncated)
 ```
 
-`floor` / `ceil` / `round` are *typed* `Int` whatever they are given, and `round`'s ties go up, toward +∞ — `(-2.5).round` is `-2`. `sqrt` / `log` / `exp` are typed `Float`. `pow` has no result type at all: `2.pow(3)` is an `Int` and `2.pow(-1)` is `0.5`, so the receiver does not decide it, and a `pow` expression is not checked against its target.
+`floor` / `ceil` / `round` are *typed* `Int` whatever they are given, and `round`'s ties go up, toward +∞ — `(-2.5).round` is `-2`. `sqrt` / `log` / `exp` are typed `Float`. `abs` and `neg` have the receiver's type. `min`, `max` and `clamp` answer one of the numbers they are handed, so each is a `Float` when the receiver or an argument is one and an `Int` when all are: on an `Int` `n`, `n.max(1)` is an `Int` and `n.max(0.5)` a `Float`. On an `Int`, an argument whose type the checker cannot decide leaves the answer with no type. `pow` has no result type at all: `2.pow(3)` is an `Int` and `2.pow(-1)` is `0.5`, so the receiver does not decide it, and a `pow` expression is not checked against its target.
 
 These are the arithmetic Kumiki has. There is no `math` namespace: a qualifier is a capitalised name, so `math.abs(x)` is a reference to a name called `math` and reports [E0103](./errors.md#e0103-undef-ref-undef-slot).
 
