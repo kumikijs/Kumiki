@@ -15,8 +15,14 @@ slot opts    : List(Pick) = [{label: "Ay", value: "a"}]
 slot aliased : Opts = [{label: "Ay", value: "a"}]
 slot picks   : Set(Pick) = {}
 slot wide    : List({label: Text, value: Text, hint: Text}) = [{label: "Ay", value: "a", hint: "h"}]
+slot css     : Map(Text, Text) = {"color": "red"}
+slot lens    : Map(Text, Int)  = {"margin-top": 4}
+slot keyed   : Map(Int, Text)  = {1: "red"}
+slot look    : {color: Text}   = {color: "red"}
+slot lit     : {color: Bool}   = {color: true}
 fn sizes() -> List({label: Text, value: Size}) = [{label: "Small", value: S}, {label: "Large", value: L}]
 reducer close on=ui.click(_) do= n := n + 1
+tile Card = box(text("c"))
 tile App = ${home}`);
 
 const diagnostics = (home: string) => checkSource(source(home));
@@ -194,6 +200,106 @@ describe("select options", () => {
     ["the empty list", "[]"],
   ])("takes %s", (_, options) => {
     expect(diagnostics(`select(options=${options})`)).toEqual([]);
+  });
+});
+
+// Transcribed from stdlib.md §2.3.10: the common props every builtin writes outside its own renderer.
+const COMMON_TEXT = ["class", "id", "role", "test-id"];
+
+/** Builtins of different kinds, each written so that it checks clean on its own. */
+const KINDS = [`text("t")`, `column(text("t"))`, `button(text="b")`, `image(src="a.png", alt="a")`];
+
+const namedOn = (call: string, prop: string, value: string) =>
+  `${call.slice(0, -1)}, ${prop}=${value})`;
+
+const blockOn = (call: string, prop: string, value: string) => `${call} {${prop}: ${value}}`;
+
+const commonCases = KINDS.flatMap((call) => COMMON_TEXT.map((prop) => ({ call, prop })));
+
+describe.each(commonCases)("$call $prop (Text, a common prop)", ({ call, prop }) => {
+  it.each([
+    ["true", "Bool"],
+    ["7", "Int"],
+    ["names", "List(Text)"],
+  ])("is E0201 at %s, in either spelling", (value, actual) => {
+    const message = `E0201 Expected Text but got ${actual}`;
+    expect(E0201s(namedOn(call, prop, value))).toEqual([[message, `${value})`]]);
+    expect(E0201s(blockOn(call, prop, value))).toEqual([[message, `${value}}`]]);
+  });
+
+  it.each(RIGHT.Text)("takes %s in either spelling", (good) => {
+    expect(diagnostics(namedOn(call, prop, good))).toEqual([]);
+    expect(diagnostics(blockOn(call, prop, good))).toEqual([]);
+  });
+});
+
+describe("style", () => {
+  const BLOCK = "E0201 Expected a style block (a record, or a Map keyed by Text) but got";
+  const VALUE = "E0201 Expected a style value (Text, or a number for px) but got";
+
+  it.each([
+    ["a number", `text("t") {style: 7}`, "7}", `${BLOCK} Int`],
+    ["a Text", `text("t") {style: "color: red"}`, `"color: red"}`, `${BLOCK} Text`],
+    ["a List", `text("t") {style: names}`, "names}", `${BLOCK} List(Text)`],
+    ["a Map keyed by Int", `text("t") {style: keyed}`, "keyed}", `${BLOCK} Map(Int, Text)`],
+    ["a record with a Bool field", `text("t") {style: lit}`, "lit}", `${BLOCK} {color: Bool}`],
+    ["a number as a named argument", `text("t", style=7)`, "7)", `${BLOCK} Int`],
+    ["a Bool declaration", `text("t") {style: {color: true}}`, "true}}", `${VALUE} Bool`],
+    [
+      "a record declaration",
+      `text("t") {style: {padding: {base: "4px"}}}`,
+      `{base: "4px"}}}`,
+      `${VALUE} {base: Text}`,
+    ],
+    [
+      "a Bool declaration in a Map literal",
+      `text("t") {style: {"color": true}}`,
+      "true}}",
+      `${VALUE} Bool`,
+    ],
+    [
+      "the declaration branch of another type",
+      `text("t") {style: {color: if flag then "red" else false}}`,
+      "false}}",
+      `${VALUE} Bool`,
+    ],
+    [
+      "the block branch of another type",
+      `text("t") {style: if flag then {color: "red"} else 7}`,
+      "7}",
+      `${BLOCK} Int`,
+    ],
+    [
+      "a Map literal's Int key",
+      `text("t") {style: {1: "red"}}`,
+      `1: "red"}}`,
+      "E0201 Expected Text but got Int",
+    ],
+  ])("is E0201 at %s", (_, home, needle, message) => {
+    expect(E0201s(home)).toEqual([[message, from(home, needle)]]);
+  });
+
+  it.each([
+    `{color: "red"}`,
+    // A number is a length in px.
+    `{margin-top: -4}`,
+    `{width: 2.5}`,
+    `{color: @colors.fg}`,
+    `{color: fruit, width: n}`,
+    `{"color": "red"}`,
+    "css",
+    "lens",
+    "look",
+    `if flag then {color: "red"} else css`,
+  ])("takes %s in either spelling", (good) => {
+    expect(diagnostics(`text("t") {style: ${good}}`)).toEqual([]);
+    expect(diagnostics(`text("t", style=${good})`)).toEqual([]);
+  });
+});
+
+describe("a common prop written on a user tile", () => {
+  it("is not checked against the table", () => {
+    expect(diagnostics(`column(Card {class: 7, style: 7})`)).toEqual([]);
   });
 });
 
