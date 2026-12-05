@@ -262,7 +262,7 @@ export class ExpressionParser extends TypeParser {
       return { kind: "Str", value: t.value, pos: t.pos };
     }
     const expressionKeyword = t.kind === "kw" ? EXPRESSION_KEYWORDS.get(t.value) : undefined;
-    if (expressionKeyword) {
+    if (t.kind === "kw" && expressionKeyword) {
       this.next();
       // Nothing continues one with `(`, so without this the `(` is reported by whatever reads next.
       if (this.matchOp("(")) throw new ParseError(calledKeywordMessage(t.value), this.peek().pos);
