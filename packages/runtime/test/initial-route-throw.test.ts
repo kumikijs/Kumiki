@@ -23,10 +23,10 @@ afterEach(() => {
 });
 
 /**
- * `/old` redirects to another origin, which the history router cannot write into the URL; `/home`
- * and `/404` render. Each `app.error` reducer's `$event` lands in `reported` and its category in
- * the `seen` slot, which the `/404` page shows; with `moveOn` the reducer also moves the app to
- * `/home`. `ran` records the `app.start` and `route.enter("/404")` reducers.
+ * `/old` redirects to `/home`; `/home` and `/404` render. Each `app.error` reducer's `$event` lands
+ * in `reported` and its category in the `seen` slot, which the `/404` page shows; with `moveOn` the
+ * reducer also moves the app to `/home`. `ran` records the `app.start` and `route.enter("/404")`
+ * reducers.
  */
 function routedApp(opts: { moveOn?: boolean } = {}): {
   app: AppShape;
@@ -57,7 +57,7 @@ function routedApp(opts: { moveOn?: boolean } = {}): {
     ],
   });
   app.routes = [
-    { pattern: "/old", redirectTo: "https://example.com/away" },
+    { pattern: "/old", redirectTo: "/home" },
     { pattern: "/home", tile: () => text("home") },
     { pattern: "/404", tile: () => text(`not found, saw ${String(app.live?.seen)}`) },
   ];
@@ -96,16 +96,25 @@ describe("runtime: a throw while resolving the route the app mounts at", () => {
   it("shows the /404 page and tells app.error when the history router cannot write the redirect", () => {
     window.history.replaceState(null, "", "/old");
     onTestFinished(() => window.history.replaceState(null, "", "/"));
+    // A sandboxed frame's opaque origin makes the browser refuse every `replaceState`.
+    const refused = new DOMException("The history refused /home", "SecurityError");
+    vi.spyOn(window.history, "replaceState").mockImplementationOnce(() => {
+      throw refused;
+    });
     const { app, reported } = routedApp();
     expect(() => mountAt(app, {})).not.toThrow();
     expect(root.textContent).toBe("not found, saw route");
     expect(app.live?.route).toMatchObject({ path: "/old", pattern: "/404" });
     expect(reported).toEqual([
-      expect.objectContaining({ category: "route", location: 'route "/old"' }),
+      expect.objectContaining({
+        message: "The history refused /home",
+        category: "route",
+        location: 'route "/old"',
+      }),
     ]);
-    const message = (reported[0] as { message: string }).message;
-    expect(message).toContain("https://example.com/away");
-    expect(errors.map(firstLine)).toEqual([`[kumiki] error in route "/old": ${message}`]);
+    expect(errors.map(firstLine)).toEqual([
+      '[kumiki] error in route "/old": The history refused /home',
+    ]);
   });
 
   it.each([
