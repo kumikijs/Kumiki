@@ -116,6 +116,8 @@ export function formatEvent(ev: ReplayEvent): string | null {
       const tag = ev.source === "from-log" ? "" : ` (mock:${ev.source})`;
       return `  [effect-end] ${ev.name} ${ev.outcome} = ${jsonOrNull(ev.value)}${tag}`;
     }
+    case "effect-cancel":
+      return `  [effect-cancel] ${ev.name}`;
     case "signal-update":
       return `  [signal-update] dirty=[${ev.dirty.join(",")}]`;
     case "panic": {
@@ -171,7 +173,13 @@ export async function replayCmd(
   }
 
   const report = replayEpisodes({
-    app: { live: app.live, slots: app.slots, reducers: app.reducers, effects: app.effects },
+    app: {
+      live: app.live,
+      slots: app.slots,
+      reducers: app.reducers,
+      effects: app.effects,
+      caps: app.caps,
+    },
     episodes,
     mocks: opts.mocks,
     ...(opts.untilStep !== undefined ? { untilStep: opts.untilStep } : {}),
