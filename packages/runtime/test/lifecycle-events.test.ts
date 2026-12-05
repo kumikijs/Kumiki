@@ -122,6 +122,125 @@ describe("runtime: tile.mount / tile.unmount", () => {
   });
 });
 
+describe("runtime: a tile.mount or tile.unmount reducer that changes which tiles are on screen", () => {
+  type Change = (shown: Set<string>) => void;
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = freshRoot();
+  });
+  afterEach(() => {
+    root.remove();
+  });
+
+  /**
+   * A column of the user tiles `order` names that `shown` holds. Every `tile.mount` and
+   * `tile.unmount` of them is recorded in `events`, and then makes the change `on` names for it.
+   */
+  const sceneApp = (
+    order: string[],
+    shown: Set<string>,
+    on: Record<string, Change>,
+    events: string[],
+  ): AppShape =>
+    baseApp({
+      reducers: order.flatMap((name) =>
+        [`tile.mount("${name}")`, `tile.unmount("${name}")`].map((event) =>
+          lifecycleReducer(event, (s) => {
+            events.push(event);
+            on[event]?.(shown);
+            return { slots: s, emits: [] };
+          }),
+        ),
+      ),
+      root: () =>
+        ({ kind: "column", children: order.filter((n) => shown.has(n)).map(userTile) }) as TileNode,
+    });
+
+  it.each<[string, string[], string[], Record<string, Change>, string[]]>([
+    [
+      "fires neither event for a tile a sibling's tile.mount reducer hides before its own fires",
+      ["A", "B"],
+      ["A", "B"],
+      { 'tile.mount("A")': (s) => s.delete("B") },
+      ['tile.mount("A")'],
+    ],
+    [
+      "fires tile.mount for a tile shown in place of one a tile.mount reducer hides",
+      ["A", "B", "C"],
+      ["A", "B"],
+      {
+        'tile.mount("A")': (s) => {
+          s.delete("B");
+          s.add("C");
+        },
+      },
+      ['tile.mount("A")', 'tile.mount("C")'],
+    ],
+    [
+      "keeps tree order for a tile a tile.mount reducer shows after the siblings still owed",
+      ["A", "B", "C"],
+      ["A", "B"],
+      { 'tile.mount("A")': (s) => s.add("C") },
+      ['tile.mount("A")', 'tile.mount("B")', 'tile.mount("C")'],
+    ],
+    [
+      "fires tile.unmount after tile.mount for a tile its own tile.mount reducer hides",
+      ["A"],
+      ["A"],
+      { 'tile.mount("A")': (s) => s.delete("A") },
+      ['tile.mount("A")', 'tile.unmount("A")'],
+    ],
+  ])("%s", (_, order, initial, on, expected) => {
+    const events: string[] = [];
+    const { dispose } = mount(sceneApp(order, new Set(initial), on, events), root);
+    expect(events).toEqual(expected);
+    dispose();
+  });
+
+  it("fires tile.mount for a tile it never fired for, once that tile is shown again", () => {
+    const events: string[] = [];
+    const shown = new Set(["A", "B"]);
+    const app = sceneApp(["A", "B"], shown, { 'tile.mount("A")': (s) => s.delete("B") }, events);
+    const { dispose } = mount(app, root);
+    shown.add("B");
+    app._rerender?.();
+    shown.delete("B");
+    app._rerender?.();
+    expect(events).toEqual(['tile.mount("A")', 'tile.mount("B")', 'tile.unmount("B")']);
+    dispose();
+  });
+
+  it("fires the tile.unmounts of tiles leaving together in tree order, whatever order they mounted in", () => {
+    const events: string[] = [];
+    const shown = new Set(["B"]);
+    const app = sceneApp(["A", "B"], shown, {}, events);
+    const { dispose } = mount(app, root);
+    shown.add("A");
+    app._rerender?.();
+    shown.clear();
+    app._rerender?.();
+    expect(events).toEqual([
+      'tile.mount("B")',
+      'tile.mount("A")',
+      'tile.unmount("A")',
+      'tile.unmount("B")',
+    ]);
+    dispose();
+  });
+
+  it("fires tile.mount again for a tile its own tile.unmount reducer shows again", () => {
+    const events: string[] = [];
+    const shown = new Set(["A"]);
+    const app = sceneApp(["A"], shown, { 'tile.unmount("A")': (s) => s.add("A") }, events);
+    const { dispose } = mount(app, root);
+    shown.delete("A");
+    app._rerender?.();
+    expect(events).toEqual(['tile.mount("A")', 'tile.unmount("A")', 'tile.mount("A")']);
+    dispose();
+  });
+});
+
 describe("runtime: a lifecycle reducer that throws past its body", () => {
   let root: HTMLElement;
 

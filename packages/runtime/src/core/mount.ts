@@ -74,6 +74,9 @@ const VIEW_IGNORED = [
   "onDiagnostic",
 ] as const;
 
+const sameMembers = (a: Set<string>, b: Set<string>): boolean =>
+  a.size === b.size && [...a].every((n) => b.has(n));
+
 function optionGiven(value: unknown): boolean {
   if (value === undefined || value === false) return false;
   if (Array.isArray(value)) return value.length > 0;
@@ -197,7 +200,10 @@ export function mountCore(
   let disposed = false;
   const namedTimers = new Map<string, ReturnType<typeof setInterval>>();
   const anonTimers: ReturnType<typeof setInterval>[] = [];
-  let prevMountedTiles = new Set<string>();
+  /** The user tiles whose `tile.mount` has fired and whose `tile.unmount` has not since. */
+  let announcedTiles = new Set<string>();
+  /** The user tiles the newest render put on screen. */
+  let onScreenTiles = new Set<string>();
   let inRouteErrorHandlers = false;
   const render = (panics = boundaryPanics): void => {
     if (disposed || inRouteErrorHandlers) return;
@@ -295,22 +301,30 @@ export function mountCore(
     return { tree: renderedTree, touched };
   };
 
+  /**
+   * Fire `tile.mount` for each user tile on screen that has not had it, in tree order, then
+   * `tile.unmount` for each that had it and has left. A reducer these run renders at once, and that
+   * render fires what it owes in turn, so each event here fires only while the newest render still
+   * owes it: a tile hidden before its `tile.mount` fired fires neither event.
+   */
   function syncMountedTiles(tree: TileNode | null): void {
-    const nowMounted = tree ? collectMountedTiles(tree) : new Set<string>();
-    if (nowMounted.size === 0 && prevMountedTiles.size === 0) return;
-    const toMount: string[] = [];
-    const toUnmount: string[] = [];
-    for (const n of nowMounted) if (!prevMountedTiles.has(n)) toMount.push(n);
-    for (const n of prevMountedTiles) if (!nowMounted.has(n)) toUnmount.push(n);
-    prevMountedTiles = nowMounted;
+    const onScreen = tree ? collectMountedTiles(tree) : new Set<string>();
+    onScreenTiles = onScreen;
+    const owed: Array<[mount: boolean, tile: string]> = [];
+    for (const tile of onScreen) if (!announcedTiles.has(tile)) owed.push([true, tile]);
+    for (const tile of announcedTiles) if (!onScreen.has(tile)) owed.push([false, tile]);
     // Each runs whatever the ones before it threw: they are owed in this render or never.
     const failed: unknown[] = [];
-    for (const n of toMount) {
-      collectThrows(failed, () => fireLifecycle(`tile.mount(${JSON.stringify(n)})`));
+    for (const [mount, tile] of owed) {
+      // A render a reducer before it ran has fired it already, or owes it no longer.
+      if (onScreenTiles.has(tile) !== mount || announcedTiles.has(tile) === mount) continue;
+      if (mount) announcedTiles.add(tile);
+      else announcedTiles.delete(tile);
+      const event = `tile.${mount ? "mount" : "unmount"}(${JSON.stringify(tile)})`;
+      collectThrows(failed, () => fireLifecycle(event));
     }
-    for (const n of toUnmount) {
-      collectThrows(failed, () => fireLifecycle(`tile.unmount(${JSON.stringify(n)})`));
-    }
+    // In the newest render's tree order, which the `tile.unmount`s of a later one follow.
+    if (sameMembers(announcedTiles, onScreenTiles)) announcedTiles = new Set(onScreenTiles);
     rethrowCollected("tile.mount and tile.unmount reducers threw", failed);
   }
 
