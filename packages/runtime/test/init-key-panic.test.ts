@@ -1,4 +1,10 @@
-import type { AppShape, EffectSpec, userPanicInfo } from "@kumikijs/runtime";
+import type {
+  AppShape,
+  EffectSpec,
+  MountedApp,
+  ReducerSpec,
+  userPanicInfo,
+} from "@kumikijs/runtime";
 import { createEpisodeLogger, KumikiPanic, mount } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareApp, keylessEffect, lifecycleReducer } from "./helpers/app.ts";
@@ -23,7 +29,7 @@ function recorded(effect: EffectSpec, ran: string[]): EffectSpec {
 
 /**
  * An app whose `load` is `latest-per-key` with a key that throws `thrown`, beside a `warm` with no
- * policy, mounted with `init`. `seen` collects what `app.error` is told and `started` each
+ * policy, built with `init`. `seen` collects what `app.error` is told and `started` each
  * `app.start`.
  */
 function initApp(init: AppShape["init"], thrown: () => unknown = () => new KumikiPanic(NO_KEY)) {
@@ -152,6 +158,22 @@ describe("a throw from the key of an app.init entry's latest-per-key policy", ()
     dispose();
   });
 
+  it("names the episode a logger shared with the host has open as the mount runs", () => {
+    const logger = createEpisodeLogger({ memoryMax: 10 });
+    const open = logger.beginTrigger({ kind: "host" });
+    const { app, seen } = initApp([LOAD]);
+
+    const { dispose } = mount(app, root, { episodeLogger: logger });
+    logger.endTrigger();
+
+    expect(seen.map((info) => info["episode-id"])).toEqual([{ _tag: "Some", _0: open }]);
+    const steps = logger.list().find((e) => e.id === open)?.steps ?? [];
+    expect(steps.filter((s) => s.kind === "panic")).toEqual([
+      expect.objectContaining({ kind: "panic", message: NO_KEY, category: "effect" }),
+    ]);
+    dispose();
+  });
+
   it("is not read for an entry that already carries its key", async () => {
     const { app, ran, seen } = initApp([{ ...LOAD, key: "x" }]);
 
@@ -160,6 +182,115 @@ describe("a throw from the key of an app.init entry's latest-per-key policy", ()
 
     expect(ran).toEqual(["load(x)"]);
     expect(seen).toEqual([]);
+    dispose();
+  });
+});
+
+/**
+ * An app whose `load` runs one request per `k-<input>` key and holds each request open until it is
+ * aborted, with `init` and a ui reducer `again` that emits `again`. `signals` holds each request's
+ * abort signal, in launch order.
+ */
+function heldApp(init: AppShape["init"], again: AppShape["init"][number] | undefined) {
+  const signals: AbortSignal[] = [];
+  const reducers: ReducerSpec[] = again
+    ? [
+        {
+          name: "again",
+          event: { kind: "ui", ev: "click" },
+          apply: (s) => ({ slots: s, emits: [again] }),
+        },
+      ]
+    : [];
+  const app = bareApp({
+    effects: {
+      load: {
+        name: "load",
+        cap: "",
+        policy: { kind: "latest-per-key", keyOf: (arg) => `k-${String(arg)}` },
+        invoke: (_input, _caps, signal) => {
+          if (signal) signals.push(signal);
+          return new Promise(() => {});
+        },
+      },
+      cancel: {
+        name: "cancel",
+        cap: "http.cancel",
+        invoke: async () => ({ kind: "ok", value: null }),
+      },
+    },
+    init,
+    reducers,
+    root: () => ({ kind: "text", text: "mounted" }),
+  });
+  return { app, signals };
+}
+
+describe("the key of an app.init entry's latest-per-key policy", () => {
+  it.each([
+    ["a second init entry under the same key", [LOAD, LOAD], undefined],
+    // A reducer body's emit carries the key its policy reads, as codegen writes it.
+    [
+      "a reducer body's emit under the same key",
+      [LOAD],
+      { effect: "load", args: ["x"], key: "k-x" },
+    ],
+    ["an http.cancel of the key's id", [LOAD], { effect: "cancel", args: ["load:k-x"] }],
+  ])("runs its request under the key's id, which %s aborts", async (_, init, again) => {
+    const { app, signals } = heldApp(init, again);
+
+    const { dispose } = mount(app, root);
+    if (again) (app as MountedApp)._dispatch("again", {});
+    await tick(0);
+
+    expect(signals[0]?.aborted).toBe(true);
+    dispose();
+  });
+
+  // An app.error reducer the first entry's key runs writes `account` before the second key is read
+  // in either order, so only an entry the dispatcher refuses tells a key read at its dispatch from
+  // one read before any entry is dispatched.
+  it.each([
+    ["an entry whose key panicked", { effect: "load", args: ["first"] }],
+    ["an entry the dispatcher refused", { effect: "gone", args: [] }],
+  ])("is read as its entry is dispatched, after what app.error wrote for %s before it", async (_, first) => {
+    const ran: string[] = [];
+    const seen: PanicInfo[] = [];
+    const app = bareApp({
+      slots: { account: { value: "" } },
+      effects: {
+        load: recorded(
+          {
+            name: "load",
+            cap: "",
+            policy: {
+              kind: "latest-per-key",
+              keyOf: () => {
+                const account = String((app as MountedApp).live?.account ?? "");
+                if (account === "") throw new KumikiPanic(NO_KEY);
+                return account;
+              },
+            },
+            invoke: async () => ({ kind: "ok", value: null }),
+          },
+          ran,
+        ),
+      },
+      init: [first, { effect: "load", args: ["second"] }],
+      reducers: [
+        lifecycleReducer("app.error", (_s, payload) => {
+          seen.push(payload.$event as PanicInfo);
+          return { slots: { account: "guest" }, emits: [] };
+        }),
+      ],
+      root: () => ({ kind: "text", text: "mounted" }),
+    });
+
+    const { dispose } = mount(app, root);
+    await tick(0);
+
+    expect(seen).toHaveLength(1);
+    expect(ran).toEqual(["load(second)"]);
     dispose();
   });
 });
