@@ -1,14 +1,19 @@
-# Feature: a scenario's `{focus}` and `{blur}` reach the element that takes
-# focus (spec/testing.md, Scenario Execution).
+# Feature: a scenario's `{focus}` and `{blur}` land where a browser's would
+# (spec/testing.md, Scenario Execution).
 #
 # A `check` renders a <label> around its <input>, and a `details` a <details>
 # around its <summary>. `#agree` and `#faq` match the wrapper, and the runtime
 # attaches `onFocus=` / `onBlur=` written on the tile to it. A browser that
 # focuses `#agree` focuses its <input> instead, and that `focus` does not bubble
-# to the <label>. So the scenario tier dispatches `focus` and `blur` on the
-# <input> a label labels and on a details's <summary>, and the handlers on
+# to the <label>. Focusing `#faq` focuses nothing, and blurring either wrapper
+# does nothing, since neither holds focus. So the scenario tier dispatches
+# `{focus}` on the <input> a label labels and on a details's <summary>, where
+# nothing listens, and a `{blur}` on a wrapper fires nothing. The handlers on
 # Agree and Faq run in neither tier: W0213 warns that each is dropped.
-# `Note` is an `input`, which takes focus itself, so its handlers run.
+#
+# `Lbl` is a `label` naming `Note`. Focusing it focuses Note, so Note's onFocus
+# runs; blurring it does nothing, so Note's onBlur does not. `Note` is an
+# `input`, which takes focus itself, so a step on it runs its handlers.
 #
 # `packages/runtime/test/scenario-focus-target.test.ts` pins the element each
 # event lands on.
@@ -26,6 +31,7 @@ reducer noteBlur   on=ui.blur(_)  do= log := log + "nb "
 
 tile Agree = check(bind=agreed, onFocus=agreeFocus, onBlur=agreeBlur) {id: "agree"}
 tile Faq   = details(summary="Question", text("Answer"), onFocus=faqFocus, onBlur=faqBlur) {id: "faq"}
+tile Lbl   = label("Note", for="note") {id: "lbl"}
 tile Note  = input(bind=note, onFocus=noteFocus, onBlur=noteBlur) {id: "note"}
 
 tile App
@@ -33,6 +39,7 @@ tile App
         heading("focus on a wrapped control"),
         Agree,
         Faq,
+        Lbl,
         Note,
         text("log: " + log))
       {pad: "lg", gap: "md"}
