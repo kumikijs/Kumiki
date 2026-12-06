@@ -173,7 +173,13 @@ describe("what else starts from a slot's initial value that panicked", () => {
       "a replay",
       (app: AppShape) =>
         replayEpisodes({
-          app: { live: {}, slots: app.slots, reducers: app.reducers, effects: app.effects },
+          app: {
+            live: {},
+            slots: app.slots,
+            reducers: app.reducers,
+            effects: app.effects,
+            caps: app.caps,
+          },
           episodes: [],
           mocks: {},
           observer: () => "continue",
