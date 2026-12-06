@@ -456,8 +456,9 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
     case "EmitExpr":
       return prim("EffectId", e.pos);
     case "Wildcard":
-      // `<any-id>` matches whatever value is there, so only a `<slots.X>` has a type.
-      if (e.wild !== "slot" || !ctx.reducerExpect) return null;
+      // `<any-id>` matches whatever value is there, so only a `<slots.X>` has a type, and only
+      // where the test compares it as a whole value.
+      if (e.wild !== "slot" || !ctx.reducerExpect || ctx.misplacedWildcard?.(e)) return null;
       return sym.slots.get(e.slot)?.type ?? routeType(e.slot, ctx) ?? null;
     case "Call": {
       const builtin = isBuiltinCall(e.callee, sym);

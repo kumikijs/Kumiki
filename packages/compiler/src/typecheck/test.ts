@@ -37,26 +37,94 @@ import { checkRouteSeed, isTestSlot } from "./slot.ts";
 import { checkTileExpr } from "./tile.ts";
 import { reachesBrokenDefinition, resolveType } from "./types.ts";
 
-function checkWildcardsInKeys(expect: Expr, errors: KumikiError[]): void {
-  const reported = new Set<Expr>();
-  const refuseNested = (key: Expr): void => {
-    if (key.kind === "Wildcard") return;
-    walkExpr(key, (n) => {
-      if (n.kind !== "Wildcard" || reported.has(n)) return;
-      reported.add(n);
-      errors.push({
-        code: "E0109",
-        kind: "test-wildcard-misuse",
-        message: `Test wildcard "${wildcardText(n)}" cannot stand inside a Set member or map key: the member or key is keyed by its whole value, so a wildcard there can only be the whole member or key`,
-        pos: n.pos,
-      });
+type Wildcard = Expr & { kind: "Wildcard" };
+
+/** Where a wildcard of a reducer-test's `expect` stands that the test compares no whole value. */
+type WildcardMisplace = "inside-key" | "computed" | "panic" | "effect";
+
+/**
+ * Each wildcard of a reducer-test's `expect` that the test does not compare as a whole value. The
+ * test compares a slot's value, an effect's argument and, within either, a List or Tuple item, a
+ * record field, a map value and a variant payload; a Set member or map key only whole, since it is
+ * keyed by its whole value.
+ */
+function misplacedWildcards(t: TestDef): Map<Wildcard, WildcardMisplace> {
+  const out = new Map<Wildcard, WildcardMisplace>();
+  if (t.testKind !== "reducer-test") return out;
+  const place = (w: Wildcard, where: WildcardMisplace): void => {
+    if (!out.has(w)) out.set(w, where);
+  };
+  const within = (e: Expr, where: WildcardMisplace): void => {
+    walkExpr(e, (n) => {
+      if (n.kind === "Wildcard") place(n, where);
     });
   };
-  walkExpr(expect, (n) => {
-    if (n.kind === "ListLit" && n.asSet) for (const it of n.items) refuseNested(it);
-    if (n.kind === "MapLit") for (const en of n.entries) refuseNested(en.key);
+  const keyed = (key: Expr): void => {
+    if (key.kind !== "Wildcard") within(key, "inside-key");
+  };
+  walkExpr(t.expect as Expr, (n) => {
+    if (n.kind === "ListLit" && n.asSet) for (const it of n.items) keyed(it);
+    if (n.kind === "MapLit") for (const en of n.entries) keyed(en.key);
   });
+  const compared = (e: Expr): void => {
+    switch (e.kind) {
+      case "Wildcard":
+        return;
+      case "RecordLit":
+        for (const f of e.fields) compared(f.value);
+        return;
+      case "ListLit":
+      case "TupleLit":
+        for (const it of e.items) compared(it);
+        return;
+      case "MapLit":
+        for (const en of e.entries) {
+          compared(en.key);
+          compared(en.value);
+        }
+        return;
+      case "Variant":
+        for (const p of e.payload) compared(p);
+        return;
+      default:
+        within(e, "computed");
+    }
+  };
+  for (const { section, value } of testSections(t, "reducer-test", "expect")) {
+    switch (section) {
+      case "slots":
+        if (isRecordValue(value)) compared(value);
+        break;
+      case "effects":
+        if (value.kind !== "ListLit") break;
+        for (const it of value.items) {
+          if (it.kind === "Wildcard") place(it, "effect");
+          else if (it.kind === "Call") for (const a of it.args) compared(a);
+          else within(it, "computed");
+        }
+        break;
+      case "panic":
+        if (value.kind === "Wildcard") place(value, "panic");
+        else within(value, "computed");
+        break;
+      default:
+        assertNever(section);
+    }
+  }
+  return out;
 }
+
+/** What a wildcard that stands at each place is told, after its own text. */
+const MISPLACED_WILDCARD: Record<WildcardMisplace, string> = {
+  "inside-key":
+    "cannot stand inside a Set member or map key: the member or key is keyed by its whole value, so a wildcard there can only be the whole member or key",
+  computed:
+    "cannot be computed with: it is matched against the value the run left, so an expression around it computes with the wildcard itself and the test can never pass",
+  panic:
+    "cannot stand for the expected panic: the test looks for that text in the panic's message, and a wildcard is no text, so it never matches",
+  effect:
+    "cannot stand for an expected effect: an expected effect is written by its name, and only its arguments can be wildcards",
+};
 
 export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): void {
   checkTestNames(t, sym, errors);
@@ -165,7 +233,14 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
         });
       }
     });
-    checkWildcardsInKeys(t.expect as Expr, errors);
+    for (const [w, where] of misplacedWildcards(t)) {
+      errors.push({
+        code: "E0109",
+        kind: "test-wildcard-misuse",
+        message: `Test wildcard "${wildcardText(w)}" ${MISPLACED_WILDCARD[where]}`,
+        pos: w.pos,
+      });
+    }
     if (!sym.reducers.has(t.target ?? "")) {
       errors.push({
         code: "E0102",
@@ -308,7 +383,11 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
   }
   if (t.invariant) checkExpr(t.invariant, sym, errors, { ...base, runReducerScope: true });
   if (t.testKind === "reducer-test") {
-    const expected: Ctx = { ...owned, reducerExpect: true };
+    const expected: Ctx = {
+      ...owned,
+      reducerExpect: true,
+      misplacedWildcard: (w) => misplacedWildcards(t).has(w),
+    };
     for (const f of sectionsOf(t, "reducer-test", "expect", errors)) {
       switch (f.section) {
         case "slots":
