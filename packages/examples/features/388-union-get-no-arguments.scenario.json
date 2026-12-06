@@ -1,0 +1,42 @@
+{
+  "steps": [
+    {
+      "label": "initial state",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "pick": { "_tag": "Some", "_0": 3 },
+          "job": { "_tag": "Ok", "_0": 4 },
+          "picked": -1,
+          "done": -1
+        }
+      }
+    },
+    {
+      "label": "read unwraps the Some and the Ok",
+      "do": { "click": "#read" },
+      "expect": {
+        "noErrors": true,
+        "state": { "picked": 3, "done": 4 },
+        "domIncludes": ["picked: 3", "done: 4"]
+      }
+    },
+    {
+      "label": "clear sets both to a variant that holds no value",
+      "do": { "click": "#clear" },
+      "expect": {
+        "noErrors": true,
+        "state": { "pick": { "_tag": "Skip" }, "job": { "_tag": "Failed", "_0": "disk full" } }
+      }
+    },
+    {
+      "label": "read gives 0 for each without reading .get",
+      "do": { "click": "#read" },
+      "expect": {
+        "noErrors": true,
+        "state": { "picked": 0, "done": 0 },
+        "domIncludes": ["picked: 0", "done: 0"]
+      }
+    }
+  ]
+}
