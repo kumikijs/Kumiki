@@ -112,11 +112,13 @@ describe("the build agrees with check about an entry that names no effect", () =
     expect(builtSummariesOf(program(entry))).toEqual([`E0713 ${NAMES_NO_EFFECT}`]);
   });
 
-  it.each([
+  const unlowered: readonly (readonly [string, string])[] = [
     ...NO_EFFECT_NAMED,
     ["`null`", "null"],
     ["a wildcard", "<any-id>"],
-  ])("throws on %s for a caller that skips `check`", (_what, entry) => {
+  ];
+
+  it.each(unlowered)("throws on %s for a caller that skips `check`", (_what, entry) => {
     expect(lower(program(entry))).toThrow(`E0713 ${NAMES_NO_EFFECT}`);
   });
 
