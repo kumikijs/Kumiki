@@ -1025,6 +1025,7 @@ tile と effect とルートの形は、これまで報告されていなかっ�
 record リテラルが、宣言型の要求するフィールドを欠いている。Kumiki の record に省略可能フィールドは無い — 欠けうるフィールドは `Option(T)` であり、それでも書く必要がある。例外は 2 つある。1 つは標準 effect の引数で、`Option(T)` のフィールドと [標準ライブラリ §2.6](./stdlib.md#_2-6-標準-effect) が既定値を与えるフィールドは省略してよい。それ以外のフィールドが欠ければこのコードである —— `emit toast({kind: "info"})` には `text` が無い。もう 1 つはテストの `given.slots` に書く `route` の seed で、これもフィールドを省略してよい: ハーネスが空 route で補完する（[テスト §8.2.5](./testing.md#_8-2-5-the-route-slot)）。
 
 > `Record literal is missing field "<name>" of type <type>`
+>
 > `Record literal is missing field "<name>" of type <type> — an expected "route" is matched on every field, unlike a seed`
 
 欠けたフィールド 1 つにつき 1 件、リテラルの位置に報告する。2 つ目の形は、テストが書く `route` slot の期待値（`expect.slots` や `slots-equal`）である: ハーネスは `given.slots` の route の seed を空 route で補完するが、期待値は書いたとおりに比較するので、フィールドを欠いたレコードは決して一致しない（[テスト §8.2.5](./testing.md#_8-2-5-the-route-slot)）。
