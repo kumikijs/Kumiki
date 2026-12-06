@@ -1,11 +1,36 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  installFixtureFetch,
-  parseReadme,
-  previewApp,
-  previewSource,
-  showcaseApps,
-} from "./showcase";
+import { beforeAll, describe, expect, it } from "vitest";
+import type { ExamplePreview } from "./preview";
+import { SERVED_APPS, type ServedPage, serveApp, serveShowcase } from "./serve";
+import { parseReadme, previewApp, previewSource, showcaseApps } from "./showcase";
+
+const SSR_APP = "08-ssr-hydration";
+
+/** The globals the page's first script leaves for the bundle to read as it mounts. */
+function pageGlobals(srcdoc: string): Record<string, unknown> {
+  const script = /<script>([\s\S]*?)<\/script>/.exec(srcdoc)?.[1] ?? "";
+  const global: Record<string, unknown> = {};
+  new Function("globalThis", script)(global);
+  return global;
+}
+
+/** The markup the page holds before its first script, which is what paints first. */
+const firstPaint = (srcdoc: string): string => srcdoc.slice(0, srcdoc.indexOf("<script"));
+
+function srcdocOf(preview: ExamplePreview): string {
+  if (preview.kind === "err") throw new Error(preview.message);
+  return preview.srcdoc;
+}
+
+let served: Record<string, ServedPage>;
+beforeAll(async () => {
+  served = await serveShowcase();
+});
+
+function servedPage(name: string): ServedPage {
+  const page = served[name];
+  if (!page) throw new Error(`the docs build served no page for ${name}`);
+  return page;
+}
 
 describe("the showcase catalog", () => {
   it("lists every app once, in order, with the title, summary and lessons of its README", () => {
@@ -67,6 +92,91 @@ describe("the showcase catalog", () => {
   });
 });
 
+describe("the docs build's server pass", () => {
+  it("renders the SSR app with app.init answered from its HTTP fixture", () => {
+    const page = servedPage(SSR_APP);
+    expect(page.html).toContain("Hi Ada");
+    expect(page.snapshot.slots.user).toEqual({ id: "u-1", name: "Ada" });
+    expect(page.snapshot.slots).not.toHaveProperty("draft");
+  });
+
+  it("reads a fixture as the client's fetch would, decoding a text body", async () => {
+    const page = await serveApp(SSR_APP, { "GET /api/me": { text: '{"id":"u-2","name":"Bo"}' } });
+    expect(page.snapshot.slots.user).toEqual({ id: "u-2", name: "Bo" });
+  });
+
+  it("hands the client a queue where the server pass left it", async () => {
+    const answers = [{ json: { id: "u-1", name: "Ada" } }, { json: { id: "u-2", name: "Bo" } }];
+    const page = await serveApp(SSR_APP, { "GET /api/me": answers });
+    expect(page.cursors).toEqual({ "GET /api/me": 1 });
+  });
+
+  it("leaves the process's fetch as it found it", async () => {
+    const before = globalThis.fetch;
+    await serveApp(SSR_APP);
+    expect(globalThis.fetch).toBe(before);
+  });
+
+  it.each([
+    ["has no answer for the request", {}],
+    ["answers it with an error status", { "GET /api/me": { status: 500 } }],
+  ])("fails, naming the app and the step, when the fixture %s", async (_, fixture) => {
+    await expect(serveApp(SSR_APP, fixture)).rejects.toThrow(
+      /08-ssr-hydration.*"effect-end".*"loadUser".*"err"/,
+    );
+  });
+});
+
+describe("the showcase preview", () => {
+  it.each(
+    SERVED_APPS,
+  )("holds the server's HTML for %s before any script, and leaves the snapshot on __kumikiMount for the bundle to hydrate from", (name) => {
+    const page = servedPage(name);
+    const srcdoc = srcdocOf(previewApp(name, served));
+    expect(firstPaint(srcdoc)).toContain(`<div id="root">${page.html}</div>`);
+    expect(pageGlobals(srcdoc).__kumikiMount).toEqual({
+      router: "memory",
+      hydrate: true,
+      ssrSnapshot: page.snapshot.slots,
+      bootstrapEpisode: page.snapshot.bootstrap,
+    });
+  });
+
+  it.each(
+    showcaseApps("en")
+      .map((a) => a.name)
+      .filter((name) => !SERVED_APPS.includes(name)),
+  )("mounts %s into an empty root, as a client app", (name) => {
+    const srcdoc = srcdocOf(previewApp(name, served));
+    expect(firstPaint(srcdoc)).toContain('<div id="root"></div>');
+    expect(pageGlobals(srcdoc).__kumikiMount).toEqual({ router: "memory" });
+  });
+
+  it("carries a fixture queue on from where the server pass left it", async () => {
+    const source = showcaseApps("en").find((a) => a.name === SSR_APP)?.source ?? "";
+    const queue = { "GET /api/me": [{ text: "read by the server" }, { text: "next" }] };
+    const page = { ...servedPage(SSR_APP), cursors: { "GET /api/me": 1 } };
+    const fetch = pageGlobals(srcdocOf(previewSource(source, JSON.stringify(queue), page))).fetch;
+    expect(await (await (fetch as typeof globalThis.fetch)("/api/me")).text()).toBe("next");
+  });
+
+  it("keeps a fetched value's text from closing the script that carries the snapshot", () => {
+    const payload = "</script><b>";
+    const page = servedPage(SSR_APP);
+    const snapshot: ServedPage["snapshot"] = JSON.parse(
+      JSON.stringify(page.snapshot).replaceAll('"Ada"', JSON.stringify(payload)),
+    );
+    expect(JSON.stringify(snapshot.bootstrap)).toContain(payload);
+    const srcdoc = srcdocOf(previewApp(SSR_APP, { [SSR_APP]: { ...page, snapshot } }));
+    expect(pageGlobals(srcdoc).__kumikiMount).toEqual({
+      router: "memory",
+      hydrate: true,
+      ssrSnapshot: snapshot.slots,
+      bootstrapEpisode: snapshot.bootstrap,
+    });
+  });
+});
+
 describe("a README", () => {
   it("drops the number from the title and keeps the first paragraph as the summary", () => {
     const readme = `# 07 — App HTTP
@@ -88,56 +198,5 @@ shared headers.
       summary: "One base URL, shared headers.",
       learn: ["`app.http`", "retries"],
     });
-  });
-});
-
-describe("the fixture fetch", () => {
-  const realFetch = globalThis.fetch;
-  afterEach(() => {
-    globalThis.fetch = realFetch;
-  });
-
-  it("answers a request by method and path, as JSON, from any host", async () => {
-    installFixtureFetch({ "GET /api/quote": { json: { text: "hi" } } }, 0);
-    const res = await fetch("https://api.example.com/api/quote");
-    expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toBe("application/json");
-    expect(await res.json()).toEqual({ text: "hi" });
-  });
-
-  it("walks a queue and repeats its last answer", async () => {
-    installFixtureFetch({ "GET /q": [{ status: 503 }, { status: 503 }, { text: "ok" }] }, 0);
-    const statuses = [];
-    for (let i = 0; i < 4; i++) statuses.push((await fetch("/q")).status);
-    expect(statuses).toEqual([503, 503, 200, 200]);
-  });
-
-  it("prefers the entry that names the query, and answers 404 to anything else", async () => {
-    installFixtureFetch(
-      { "GET /s?q=a": { text: "a" }, "GET /s": { text: "any" }, "POST /s": { text: "post" } },
-      0,
-    );
-    expect(await (await fetch("/s?q=a")).text()).toBe("a");
-    expect(await (await fetch("/s?q=b")).text()).toBe("any");
-    expect(await (await fetch("/s", { method: "post" })).text()).toBe("post");
-    expect((await fetch("/missing")).status).toBe(404);
-  });
-
-  it("answers a 204 or 205 with no body", async () => {
-    installFixtureFetch({ "POST /out": { status: 204 }, "POST /reset": { status: 205 } }, 0);
-    const out = await fetch("/out", { method: "POST" });
-    expect(out.status).toBe(204);
-    expect(out.body).toBeNull();
-    expect((await fetch("/reset", { method: "POST" })).status).toBe(205);
-  });
-
-  it("names a request it has no answer for in the status text and the console", async () => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    installFixtureFetch({}, 0);
-    const res = await fetch("/api/posts/x?draft=1", { method: "put" });
-    expect(res.status).toBe(404);
-    expect(res.statusText).toBe("no demo response for PUT /api/posts/x?draft=1");
-    expect(logged).toHaveBeenCalledWith("no demo response for PUT /api/posts/x?draft=1");
-    logged.mockRestore();
   });
 });
