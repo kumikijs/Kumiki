@@ -23,7 +23,7 @@ export default defineConfig({
       site.logger,
     );
     const read = (page: string) => readFileSync(join(site.srcDir, page), "utf8");
-    const problems = codeTableProblems(md, Object.keys(site.site.locales), read);
+    const problems = codeTableProblems(md, site.site.locales, read);
     if (problems.length > 0) {
       throw new Error(
         `The spec index's code table disagrees with Error Codes:\n${problems.join("\n")}`,
