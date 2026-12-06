@@ -33,7 +33,7 @@ import { effectOutcomeType } from "./effect.ts";
 import { checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
 import { nestedScopes } from "./nested-scopes.ts";
-import { checkRouteValue, isTestSlot, type TestSlotRole } from "./slot.ts";
+import { checkRouteSeed, isTestSlot } from "./slot.ts";
 import { checkTileExpr } from "./tile.ts";
 import { reachesBrokenDefinition, resolveType } from "./types.ts";
 
@@ -402,7 +402,7 @@ function checkTestSlotMap(
   sym: SymbolTable,
   errors: KumikiError[],
   ctx: Ctx,
-  role: TestSlotRole,
+  role: "seed" | "expected",
 ): void {
   for (const f of recordFieldsOf(rec)) {
     const known = isTestSlot(f.name, sym);
@@ -417,7 +417,7 @@ function checkTestSlotMap(
     checkExpr(f.value, sym, errors, ctx);
     const slot = sym.slots.get(f.name);
     if (slot) checkAgainst(f.value, slot.type, sym, errors, ctx);
-    else if (known) checkRouteValue(f.value, sym, errors, ctx, role);
+    else if (known) checkRouteSeed(f.value, sym, errors, ctx, role);
   }
 }
 
