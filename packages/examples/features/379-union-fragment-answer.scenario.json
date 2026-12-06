@@ -1,0 +1,108 @@
+{
+  "steps": [
+    {
+      "label": "initial state",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "score": {
+            "_tag": "Some",
+            "_0": 7
+          },
+          "kept": {
+            "_tag": "Unrated"
+          },
+          "above": {
+            "_tag": "Unrated"
+          }
+        }
+      }
+    },
+    {
+      "label": "filter keeps Some(7) and flat-map answers the points above 5",
+      "do": {
+        "click": "#check"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "kept": {
+            "_tag": "Some",
+            "_0": 7
+          },
+          "above": {
+            "_tag": "Some",
+            "_0": 2
+          }
+        },
+        "domIncludes": ["kept: Some 7", "above: Some 2"]
+      }
+    },
+    {
+      "label": "lower sets score to Some(3)",
+      "do": {
+        "click": "#lower"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "score": {
+            "_tag": "Some",
+            "_0": 3
+          }
+        }
+      }
+    },
+    {
+      "label": "on Some(3), flat-map gives the Unrated its fragment answered",
+      "do": {
+        "click": "#check"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "kept": {
+            "_tag": "Some",
+            "_0": 3
+          },
+          "above": {
+            "_tag": "Unrated"
+          }
+        },
+        "domIncludes": ["kept: Some 3", "above: Unrated"]
+      }
+    },
+    {
+      "label": "clear sets score to Unrated",
+      "do": {
+        "click": "#clear"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "score": {
+            "_tag": "Unrated"
+          }
+        }
+      }
+    },
+    {
+      "label": "on Unrated, both hand the receiver back as it is",
+      "do": {
+        "click": "#check"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "kept": {
+            "_tag": "Unrated"
+          },
+          "above": {
+            "_tag": "Unrated"
+          }
+        },
+        "domIncludes": ["kept: Unrated", "above: Unrated"]
+      }
+    }
+  ]
+}
