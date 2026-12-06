@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest";
 
 const { Some, None, Ok, Err } = _stdlib;
 
+// Variants of a program's own union, which names neither of them `Some`, `None`, `Ok` or `Err`.
+const FAIL = { _tag: "Fail" };
+const CIRCLE = { _tag: "Circle", _0: 1 };
+
 describe("stdlib collection methods", () => {
   it("listChunk splits into n-sized chunks; the last may be shorter", () => {
     expect(_stdlib.listChunk([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]);
@@ -33,8 +37,51 @@ describe("stdlib collection methods", () => {
     [None, Some(2), Some(2)],
     [Ok(1), Ok(2), Ok(1)],
     [Err("e"), Ok(2), Ok(2)],
+    [FAIL, Ok(2), Ok(2)],
+    [CIRCLE, Some(2), Some(2)],
   ])("or(%j, %j) is %j", (receiver, other, result) => {
     expect(_stdlib.or(receiver, other)).toEqual(result);
+  });
+
+  it.each([
+    [Some(1), 1],
+    [Ok(1), 1],
+    [None, 9],
+    [Err("e"), 9],
+    [FAIL, 9],
+    [CIRCLE, 9],
+  ])("getOr(%j, 9) is %j", (receiver, result) => {
+    expect(_stdlib.getOr(receiver, 9)).toEqual(result);
+  });
+
+  it.each([
+    [Some(1), Some(2)],
+    [Ok(1), Ok(2)],
+    [None, None],
+    [Err("e"), Err("e")],
+    [FAIL, FAIL],
+    [CIRCLE, CIRCLE],
+  ])("variantMap(%j, +1) is %j", (receiver, result) => {
+    expect(_stdlib.variantMap(receiver, (x) => (x as number) + 1)).toEqual(result);
+  });
+
+  it.each([
+    [Some(1), Some(1)],
+    [Some(0), None],
+    [None, None],
+    [FAIL, FAIL],
+    [CIRCLE, CIRCLE],
+  ])("variantFilter(%j, > 0) is %j", (receiver, result) => {
+    expect(_stdlib.variantFilter(receiver, (x) => (x as number) > 0)).toEqual(result);
+  });
+
+  // A `Map(Text, _)` may hold the key "_tag", so the polymorphic `map` / `filter` read an object
+  // whose tag names no Option or Result variant as a Map.
+  it("mapOver and filter read a Map holding a _tag key as a Map", () => {
+    const m = { _tag: "Fail", k: "v" };
+    const entry = (x: unknown) => x as [string, string];
+    expect(_stdlib.mapOver(m, (x) => `${entry(x)[1]}!`)).toEqual({ _tag: "Fail!", k: "v!" });
+    expect(_stdlib.filter(m, (x) => entry(x)[1] === "v")).toEqual({ k: "v" });
   });
 
   it("mapErr maps the Err payload and passes Ok through", () => {

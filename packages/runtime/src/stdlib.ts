@@ -213,16 +213,14 @@ export const _stdlibCore = {
   mapGet(m: Record<string, unknown> | undefined | null, k: unknown): unknown {
     return isEntryOf(m, k) ? (m as Record<string, unknown>)[entryKey(k)] : undefined;
   },
-  /** Polymorphic `.get-or(default)` for Option-like values. */
+  /**
+   * `.get-or(default)` on an Option, a Result or a program's own union: only a `Some` or an `Ok`
+   * holds a value, so every other variant gives the default, as `None` and `Err` do.
+   */
   getOr(v: unknown, fallback: unknown): unknown {
     if (v && typeof v === "object" && "_tag" in (v as Record<string, unknown>)) {
       const tagged = v as { _tag: string; _0?: unknown };
-      if (tagged._tag === "Some" || tagged._tag === "Ok") {
-        return tagged._0;
-      }
-      if (tagged._tag === "None" || tagged._tag === "Err") {
-        return fallback;
-      }
+      return tagged._tag === "Some" || tagged._tag === "Ok" ? tagged._0 : fallback;
     }
     return v ?? fallback;
   },
@@ -241,17 +239,25 @@ export const _stdlibCore = {
   },
   filter(coll: unknown, pred: (x: unknown) => boolean, kind?: KeyKind): unknown {
     if (Array.isArray(coll)) return coll.filter((x) => pred(x));
-    if (_stdlibCore.variantIs(coll, "Some")) {
-      const value = (coll as { _0: unknown })._0;
-      return pred(value) ? coll : _stdlibCore.None;
+    if (_stdlibCore.variantIs(coll, "Some") || _stdlibCore.variantIs(coll, "None")) {
+      return _stdlibCore.variantFilter(coll, pred);
     }
-    if (_stdlibCore.variantIs(coll, "None")) return coll;
     if (coll && typeof coll === "object") {
       return Object.fromEntries(
         Object.entries(coll).filter(([k, v]) => pred([restoreKey(k, kind), v])),
       );
     }
     return [];
+  },
+  /**
+   * `filter` on an Option or a program's own union, read by the variant's tag: a `Some` whose
+   * payload fails `pred` is `None`, and every other variant is kept as it is, as `None` is.
+   */
+  variantFilter(v: unknown, pred: (x: unknown) => boolean): unknown {
+    if (_stdlibCore.variantIs(v, "Some") && !pred((v as { _0: unknown })._0)) {
+      return _stdlibCore.None;
+    }
+    return v;
   },
   listSize(xs: unknown[]): number {
     return xs?.length ?? 0;
@@ -289,18 +295,26 @@ export const _stdlibCore = {
   mapOver(coll: unknown, fn: (x: unknown) => unknown, kind?: KeyKind): unknown {
     if (Array.isArray(coll)) return coll.map(fn);
     // Told apart by the variant tag, as `filter` does, not by a `_tag` field alone, which a `Map(Text, _)` may hold as a key.
-    for (const tag of ["Some", "Ok"]) {
-      if (_stdlibCore.variantIs(coll, tag)) {
-        return { _tag: tag, _0: fn((coll as { _0: unknown })._0) };
-      }
+    if (["Some", "Ok", "None", "Err"].some((tag) => _stdlibCore.variantIs(coll, tag))) {
+      return _stdlibCore.variantMap(coll, fn);
     }
-    if (_stdlibCore.variantIs(coll, "None") || _stdlibCore.variantIs(coll, "Err")) return coll;
     if (coll && typeof coll === "object") {
       return Object.fromEntries(
         Object.entries(coll).map(([k, v]) => [k, fn([restoreKey(k, kind), v])]),
       );
     }
     return coll == null ? [] : fn(coll);
+  },
+  /**
+   * `map` on an Option, a Result or a program's own union, read by the variant's tag: the payload
+   * of a `Some` or an `Ok` is mapped, and every other variant is kept as it is, as `None` and `Err`
+   * are.
+   */
+  variantMap(v: unknown, fn: (x: unknown) => unknown): unknown {
+    for (const tag of ["Some", "Ok"]) {
+      if (_stdlibCore.variantIs(v, tag)) return { _tag: tag, _0: fn((v as { _0: unknown })._0) };
+    }
+    return v;
   },
   /** Option(T).flat-map(f): Some(v) -> f(v), None -> None. f returns an Option. */
   flatMapOption(opt: unknown, fn: (x: unknown) => unknown): unknown {
@@ -551,12 +565,14 @@ export const _stdlibCore = {
   ): Record<string, true> {
     return setKeep(a, b, false);
   },
-  /** Option(T).or / Result(T,E).or — receiver when Some/Ok, else `other`. */
+  /**
+   * `.or(other)` on an Option, a Result or a program's own union: the receiver when it is a `Some`
+   * or an `Ok`, else `other`, as for `None` and `Err`.
+   */
   or(v: unknown, other: unknown): unknown {
     if (v && typeof v === "object" && "_tag" in (v as Record<string, unknown>)) {
       const tag = (v as { _tag: string })._tag;
-      if (tag === "Some" || tag === "Ok") return v;
-      if (tag === "None" || tag === "Err") return other;
+      return tag === "Some" || tag === "Ok" ? v : other;
     }
     return v ?? other;
   },
