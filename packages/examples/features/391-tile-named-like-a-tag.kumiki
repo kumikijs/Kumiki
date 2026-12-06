@@ -1,0 +1,40 @@
+# Feature: a tile the program defines under a variant tag's name is that tile
+# wherever a tile is expected, and the tag wherever a value is read
+# (spec/language.md).
+#
+# `Loading` is a tag of `Phase` and a tile. As a container's child and as a
+# `when` arm it is the tile, so it shows "LOADING" in both places and mounts
+# twice; "hide" takes the arm's copy away. In the `match` and in `finish` it is
+# the tag, so the phase reads "tag" until "finish" sets it to `Done`.
+
+type Phase = Loading | Done
+
+slot phase    : Phase = Loading
+slot showBoth : Bool  = true
+slot mounts   : Int   = 0
+slot unmounts : Int   = 0
+
+reducer sawLoading  on=tile.mount(Loading)   do= mounts := mounts + 1
+reducer lostLoading on=tile.unmount(Loading) do= unmounts := unmounts + 1
+reducer finish      on=ui.click(FinishBtn)   do= phase := Done
+reducer hide        on=ui.click(HideBtn)     do= showBoth := false
+
+tile Loading = text("LOADING")
+
+tile FinishBtn = button(text="finish", onClick=finish)
+tile HideBtn   = button(text="hide", onClick=hide)
+
+tile App = column(
+    heading("A tile named like a tag"),
+    Loading,
+    when(showBoth, Loading),
+    text(match phase with | Loading -> "phase: tag" | Done -> "phase: done"),
+    text("Loading mounted " + mounts.show + ", unmounted " + unmounts.show),
+    FinishBtn,
+    HideBtn)
+  {pad: "lg", gap: "md"}
+
+app TileNamedLikeATag
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

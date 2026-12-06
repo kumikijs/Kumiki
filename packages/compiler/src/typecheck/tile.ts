@@ -356,6 +356,10 @@ type ValueName =
 
 type NotATile = Exclude<Occupant, { readonly kind: "tile" }>;
 
+// A variant tag no tile has, bare or applied, is resolved as the constructor it is wherever a value
+// is read, though the parser made it a tile call, and so is one written where a value of its name is
+// out of scope, as a builtin's name written alone is the builtin there.
+//
 // The parser reads every name in an arm or a body as a tile call, so a call of a name no tile has
 // is resolved as a value, and so is a builtin's name written alone, which is the builtin's call when
 // no value in scope has the name. In a container it reads a bare lower-cased name as an expression,
@@ -368,12 +372,11 @@ function occupantOf(v: Expr | TileExpr, sym: SymbolTable, ctx: Ctx): Occupant {
     if (v.kind !== "TileCall" || sym.tiles.has(v.name)) return { kind: "tile" };
     const builtin = BUILTIN_TILES.has(v.name);
     if (builtin && v.bare === undefined) return { kind: "tile" };
+    const tag = sym.constructorTags.has(v.name);
     const value = valueNamed(v.name, v.pos, sym, ctx);
-    if (value && !(builtin && value.kind === "out-of-scope")) return value;
+    if (value && !((builtin || tag) && value.kind === "out-of-scope")) return value;
     if (builtin) return { kind: "tile" };
-    // The parser reads a capitalised name as a tile call here, and a variant tag no tile has is
-    // the constructor it is wherever a value is read, bare or applied.
-    return sym.constructorTags.has(v.name) ? { kind: "value" } : { kind: "unknown", name: v.name };
+    return tag ? { kind: "value" } : { kind: "unknown", name: v.name };
   }
   if (v.kind !== "Ref") return { kind: "value" };
   const value = valueNamed(v.name, v.pos, sym, ctx);

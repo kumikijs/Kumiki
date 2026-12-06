@@ -536,6 +536,13 @@ ${APP_A}`);
       "column(Hedaer)",
       ["E0105", "e0105-variant-tag-is-a-value"],
     ],
+    [
+      "a variant as a test event's target, near a tile's name",
+      'tile Nome = text("o")\nreducer go on=ui.click(Header) do= n := n + 1\n' +
+        "test t = reducer-test go given={slots:{n: 0}, event: {type: ui.click, target: None}} expect={slots:{n: 1}}",
+      "column(Hedaer)",
+      ["E0105", "e0105-variant-tag-is-a-value"],
+    ],
   ])("proposes no repair for %s, so the misspelt tile beside it is repaired", (_, def, body, skip) => {
     const file = seed(`slot c : Bool = true
 slot n : Int = 0

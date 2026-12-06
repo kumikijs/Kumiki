@@ -1,0 +1,30 @@
+{
+  "steps": [
+    {
+      "label": "the tile renders as the child and as the arm, and the match reads the tag",
+      "expect": {
+        "noErrors": true,
+        "state": { "mounts": 2, "unmounts": 0 },
+        "domIncludes": ["LOADING", "phase: tag", "Loading mounted 2, unmounted 0"]
+      }
+    },
+    {
+      "label": "hiding the arm unmounts its copy of the tile, and the child's stays",
+      "do": { "clickText": "hide" },
+      "expect": {
+        "noErrors": true,
+        "state": { "mounts": 2, "unmounts": 1 },
+        "domIncludes": ["LOADING", "Loading mounted 2, unmounted 1"]
+      }
+    },
+    {
+      "label": "writing the tag to the slot changes the phase, not the tile",
+      "do": { "clickText": "finish" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["LOADING", "phase: done"],
+        "domExcludes": ["phase: tag"]
+      }
+    }
+  ]
+}
