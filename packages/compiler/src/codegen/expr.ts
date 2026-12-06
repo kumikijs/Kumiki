@@ -457,6 +457,21 @@ export function showJs(js: string, e: Expr | undefined, gen: GenCtx): string {
   return shape ? `_s.show(${js}, ${gen.showShapes.nameOf(shape)})` : `_s.show(${js})`;
 }
 
+/** The map or record `js` with each of its values as `showAttrJs` writes one. */
+export function showEachJs(js: string, e: Expr, gen: GenCtx): string {
+  return shapedCallJs("showEach", js, e, gen);
+}
+
+/** The ARIA value `js` as the text it shows, by the shape recorded at `e`, or nullish as it is. */
+export function showAttrJs(js: string, e: Expr, gen: GenCtx): string {
+  return shapedCallJs("showAttr", js, e, gen);
+}
+
+function shapedCallJs(member: string, js: string, e: Expr, gen: GenCtx): string {
+  const shape = e.showShape;
+  return shape ? `_s.${member}(${js}, ${gen.showShapes.nameOf(shape)})` : `_s.${member}(${js})`;
+}
+
 // Passed through unshown when there is no shape, since a number `+` reads the operand as a number.
 function shownOperandJs(js: string, e: Expr | undefined, gen: GenCtx): string {
   return e?.showShape ? showJs(js, e, gen) : js;
