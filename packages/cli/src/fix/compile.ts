@@ -205,8 +205,9 @@ const closeTile = nameRepair({
   anchored: true,
 });
 
-// A tag named where a tile is named alone — a tile-test's target, a test event's `target` — is a
-// name the program already has, so a tile of a close name there tests something else.
+// A tag named where a tile is named alone — the target of a route, a sub-route, an error-boundary,
+// a tile-test or a test event — is a name the program already has, so a tile of a close name there
+// names something else.
 const undefinedTile: Planner = (err, store) => {
   const quoted = quotedNames(err.message);
   return quoted.length > 0 && constructorTags(store.program).includes(undefinedTileName(quoted))

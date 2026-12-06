@@ -15,4 +15,4 @@ tile App = column(when(c, totl), Hedaer)
 # after:  plans "Hedaer" → "Header" alone, and writes it
 ```
 
-A builtin's bare name in a container is E0128 as well (`column(link)`), so no builtin is proposed either. A variant tag is a value there too, so `when(c, Some(1))` is E0128 and is no longer renamed to a tile of a close name (`Home`), which got the batch refused. Where a tile is named alone — a tile-test's target, a test event's `target` — a tag is still E0105, and is left alone with the skip reason `e0105-variant-tag-is-a-value`.
+A builtin's bare name in a container is E0128 as well (`column(link)`), so no builtin is proposed either. A variant tag is a value there too, so `when(c, Some(1))` is E0128 and is no longer renamed to a tile of a close name (`Home`), which got the batch refused. Where a tile is named alone — the target of a route, a sub-route, an error-boundary, a tile-test or a test event — a tag is still E0105, and is left alone with the skip reason `e0105-variant-tag-is-a-value`.
