@@ -14,6 +14,7 @@ import {
   jsBinding,
   jsProperty,
   makeEvalCtx,
+  propertyKey,
 } from "./context.ts";
 import { refinementJs } from "./emit-type.ts";
 
@@ -212,7 +213,7 @@ export function jsOfExpr(e: Expr, ctx: EvalCtx): string {
       return methodCallJs(e.receiver, e.method, e.args, ctx, e.keyKind, e.fragmentShape);
     }
     case "RecordLit": {
-      const parts = e.fields.map((f) => `${fieldKey(f.name)}: ${jsOfExpr(f.value, ctx)}`);
+      const parts = e.fields.map((f) => `${propertyKey(f.name)}: ${jsOfExpr(f.value, ctx)}`);
       return `{ ${parts.join(", ")} }`;
     }
     case "ListLit": {
