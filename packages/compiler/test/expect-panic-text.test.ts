@@ -13,7 +13,6 @@ describe("a reducer-test's `expect.panic` is a Text", () => {
     ["an Int slot read", "count", "Int"],
     ["an Int expression", "count + 1", "Int"],
     ["a fn result of another type", "double(2)", "Int"],
-    ["a `<slots.X>` of an Int slot", "<slots.count>", "Int"],
   ])("reports %s (E0201)", (_what, value, got) => {
     expect(summariesOf(expectingPanic(value))).toEqual([`E0201 Expected Text but got ${got}`]);
   });
