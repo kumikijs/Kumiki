@@ -1,9 +1,25 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { AppShape, MountedApp, ParsedRoute, ReducerSpec } from "../src/core.ts";
-import { mount } from "../src/index.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type {
+  AppShape,
+  BuiltinInstaller,
+  MountedApp,
+  ParsedRoute,
+  ReducerSpec,
+} from "../src/core.ts";
+import {
+  layoutPatchers,
+  layoutTiles,
+  mount,
+  mountCore,
+  routing,
+  textPatchers,
+  textTiles,
+} from "../src/index.ts";
 import { bareApp } from "./helpers/app.ts";
 import { answer, dialogs } from "./helpers/confirm.ts";
+import { captureConsole } from "./helpers/console.ts";
 import { freshRoot } from "./helpers/dom.ts";
+import { SINK_DOWN, throwingLogger } from "./helpers/episode-apps.ts";
 
 type Hooked = Partial<MountedApp> & AppShape;
 
@@ -14,6 +30,7 @@ beforeEach(() => {
 afterEach(() => {
   target.remove();
   for (const m of dialogs()) m.remove();
+  vi.restoreAllMocks();
 });
 
 function leaveGuardApp(editPattern = "/edit"): AppShape {
@@ -431,37 +448,170 @@ describe("route.leave guard — a navigation while a move is held", () => {
     }
   });
 
-  it("gives way to the next navigation when its confirm never answers", async () => {
+  it("is dropped by a navigation the guard lets through: the dialog closes and the app moves", async () => {
     const app = leaveGuardApp() as Hooked;
     const handle = mount(app, target, { router: "memory", initialPath: "/edit" });
     try {
-      // A confirm that settles without opening a modal, so no answer arrives.
-      const asked: unknown[] = [];
-      app.effects.confirm = {
-        name: "confirm",
-        cap: "notification.show",
-        invoke: async (input) => {
-          asked.push(input);
-          return { kind: "ok", value: null };
-        },
-      };
       app._dispatch?.("edit", {});
       app._navigate?.("/");
       await settle();
-      expect(asked).toHaveLength(1);
-      expect(target.textContent).toContain("Editor");
+      expect(dialogs()).toHaveLength(1);
 
-      // The next navigation is not swallowed: the guard runs for it…
+      app._dispatch?.("save", {});
       app._navigate?.("/about");
       await settle();
-      expect(asked).toHaveLength(2);
+      expect(dialogs()).toEqual([]);
+      expect((app.live?.route as ParsedRoute).path).toBe("/about");
+      expect(app.live?.abouts).toBe(1);
+      expect(app.live?.visits).toBe(0);
+      expect(app.live?.stays).toBe(0);
+      expect(target.textContent).toContain("About");
+    } finally {
+      handle.dispose();
+    }
+  });
+});
 
-      // …and with nothing left to ask, the move completes.
-      app._dispatch?.("save", {});
+describe("route.leave guard — a confirm that opens no dialog", () => {
+  const mountAtEdit = { router: "memory", initialPath: "/edit" } as const;
+
+  /** Each request handed to a host's own `confirm`. */
+  const hostAsked: unknown[] = [];
+  beforeEach(() => {
+    hostAsked.length = 0;
+  });
+
+  /**
+   * A `confirm` a host installs in place of the runtime's, settling without opening a dialog. The
+   * spec provides for none, since the dialog is always the runtime's own; this pins what a host
+   * that installs one anyway gets.
+   */
+  const confirmWithoutDialog: BuiltinInstaller = (app) => {
+    app.effects.confirm = {
+      name: "confirm",
+      cap: "notification.show",
+      invoke: async (input) => {
+        hostAsked.push(input);
+        return { kind: "ok", value: null };
+      },
+    };
+  };
+
+  it.each([
+    {
+      how: "the mountCore host installed no confirm",
+      start: (app: Hooked) =>
+        mountCore(app, target, {
+          ...mountAtEdit,
+          tiles: { ...layoutTiles, ...textTiles },
+          tilePatchers: { ...layoutPatchers, ...textPatchers },
+          routing,
+        }),
+      reported: [
+        '[kumiki] panic in effect "confirm": effect "confirm" is not declared in app.effects',
+      ],
+      hostAsks: 0,
+    },
+    {
+      how: "the capability check refuses it",
+      start: (app: Hooked) => {
+        app.caps = app.caps.filter((c) => c !== "notification.show");
+        return mount(app, target, mountAtEdit);
+      },
+      reported: [
+        '[kumiki] panic in effect "confirm": capability "notification.show" is not declared in app.caps',
+      ],
+      hostAsks: 0,
+    },
+    {
+      how: "the host's episode logger throws as it records the confirm starting",
+      start: (app: Hooked) =>
+        mount(app, target, {
+          ...mountAtEdit,
+          episodeLogger: throwingLogger("recordEffectStart", (name) => name === "confirm"),
+        }),
+      reported: [expect.stringContaining(SINK_DOWN)],
+      hostAsks: 0,
+    },
+    {
+      how: "a host replaces confirm, against the spec, with one that opens none",
+      start: (app: Hooked) =>
+        mount(app, target, { ...mountAtEdit, builtins: [confirmWithoutDialog] }),
+      reported: [],
+      hostAsks: 1,
+    },
+  ])("makes the move as if the guard had not asked when $how", ({ start, reported, hostAsks }) => {
+    const errors = captureConsole("error");
+    const app = leaveGuardApp() as Hooked;
+    const handle = start(app);
+    try {
+      app._dispatch?.("edit", {});
+      app._navigate?.("/");
+      expect(dialogs()).toEqual([]);
+      expect((app.live?.route as ParsedRoute).path).toBe("/");
+      expect(app.live?.visits).toBe(1);
+      expect(target.textContent).toContain("Home");
+      // Nothing answered, so neither the Yes nor the No reducer ran.
+      expect(app.live?.dirty).toBe(true);
+      expect(app.live?.stays).toBe(0);
+      expect(errors).toEqual(reported);
+      expect(hostAsked, "requests handed to the host's confirm").toHaveLength(hostAsks);
+    } finally {
+      handle.dispose();
+    }
+  });
+
+  it.each([
+    { reply: "yes", path: "/", visits: 1, stays: 0 },
+    { reply: "no", path: "/edit", visits: 0, stays: 1 },
+  ] as const)("is held by a dialog an app.error reducer opens as the confirm is reported, and $reply settles it", async ({
+    reply,
+    path,
+    visits,
+    stays,
+  }) => {
+    captureConsole("error");
+    const app = leaveGuardApp() as Hooked;
+    app.reducers.push({
+      name: "askOnError",
+      event: { kind: "lifecycle", name: "app.error" },
+      apply: (slots) => ({
+        slots,
+        emits: [
+          {
+            effect: "confirm",
+            args: [
+              { title: "Something failed, continue?", onYes: "continueLeave", onNo: "stayHere" },
+            ],
+          },
+        ],
+      }),
+    });
+    let confirms = 0;
+    const handle = mount(app, target, {
+      ...mountAtEdit,
+      // Only the guard's `confirm` fails to start; the one the report's reducer emits opens.
+      episodeLogger: throwingLogger(
+        "recordEffectStart",
+        (name) => name === "confirm" && ++confirms === 1,
+      ),
+    });
+    try {
+      app._dispatch?.("edit", {});
       app._navigate?.("/");
       await settle();
-      expect(target.textContent).toContain("Home");
-      expect(app.live?.visits).toBe(1);
+      const [held, ...rest] = dialogs();
+      expect(rest).toEqual([]);
+      expect(held?.textContent).toContain("Something failed, continue?");
+      expect((app.live?.route as ParsedRoute).path).toBe("/edit");
+      expect(target.textContent).toContain("Editor");
+
+      answer(held, reply);
+      await settle();
+      expect(dialogs()).toEqual([]);
+      expect((app.live?.route as ParsedRoute).path).toBe(path);
+      expect(app.live?.visits).toBe(visits);
+      expect(app.live?.stays).toBe(stays);
     } finally {
       handle.dispose();
     }
@@ -632,6 +782,36 @@ describe("route.leave guard — two guards on the route", () => {
       expect(app.live?.drafts).toBe(0);
       expect(app.live?.visits).toBe(1);
       expect(target.textContent).toContain("Home");
+    } finally {
+      handle.dispose();
+    }
+  });
+
+  it("is held by one guard's dialog though the other guard's confirm opened none", () => {
+    const errors = captureConsole("error");
+    let starts = 0;
+    const app = twoGuardApp();
+    const handle = mount(app, target, {
+      router: "memory",
+      initialPath: "/edit",
+      episodeLogger: throwingLogger(
+        "recordEffectStart",
+        (name) => name === "confirm" && ++starts === 1,
+      ),
+    });
+    try {
+      app._dispatch?.("edit", {});
+      app._navigate?.("/");
+      expect(dialogs().map((d) => d.textContent)).toEqual([
+        expect.stringContaining("Stop the upload?"),
+      ]);
+      expect(target.textContent).toContain("Editor");
+      expect(errors).toEqual([expect.stringContaining(SINK_DOWN)]);
+
+      answer(dialogs()[0], "no");
+      expect(app.live?.drafts).toBe(1);
+      expect(app.live?.visits).toBe(0);
+      expect(target.textContent).toContain("Editor");
     } finally {
       handle.dispose();
     }
