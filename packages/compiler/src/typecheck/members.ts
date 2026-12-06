@@ -73,9 +73,10 @@ export function receiverName(raw: TypeExpr | null, t: TypeExpr, sym: SymbolTable
 }
 
 /**
- * E0602's message for a write through the member step `.field`, or null where the step is `.get`
- * and unwraps. A member is never a step of a path but `.get` (language.md), on the left of `:=` and
- * in a `bind=` target alike, so `verb` is the one word the two messages differ in.
+ * E0602's message for a write through the member step `.field`, or null where `.get` is a step:
+ * where it unwraps, and on any union. A member is never a step of a path but `.get` (language.md),
+ * on the left of `:=` and in a `bind=` target alike, so the `:=` and `bind=` messages differ only in
+ * `verb`.
  */
 export function unplacedMemberMessage(
   member: "member" | "union-member",
@@ -90,7 +91,6 @@ export function unplacedMemberMessage(
     if (field === "get" && unwrappedType(base) !== null) return null;
     return `${through}: it is a member of "${receiverName(raw, base, sym)}", not a field`;
   }
-  // A union has no fields, so a write through any member on one but `.get` has no place to land.
   if (field === "get") return null;
   return `${through}: "${typeToString(raw ?? base)}" is a union, and a union has no fields — write it whole, as the variant it now holds`;
 }

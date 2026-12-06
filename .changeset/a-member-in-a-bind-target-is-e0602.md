@@ -11,4 +11,4 @@ before: ok
 after:  error E0602 unassignable-member at 2:30: Cannot bind through ".show": it is a member of "Int", not a field
 ```
 
-The message is the one `count.show := v` gives, with `bind` for `assign`, and a member on a union gets the union's. Only the first step that names no place, a member or a call, is reported. A name the receiver does not have stays the read's E0108.
+The message is the one `count.show := v` gives, with `bind` for `assign`, and a member on a union gets the union's. Only the first step that names no place, a member, a call or an index, is reported, and that E0602 is the one report at the target: `input(bind=title.split)` no longer adds the read's E0213 or the input's E0226 beside it. A name the receiver does not have stays the read's E0108.
