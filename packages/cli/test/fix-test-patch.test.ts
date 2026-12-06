@@ -135,6 +135,19 @@ describe("planTestPatch: relaxed repair tiers", () => {
     expect(patched).toContain('tile B = label("Helo")');
   });
 
+  it("a shown leaf: still swaps the literal it is spelled as", () => {
+    const { source, testRange } = withTest(
+      ['tile Agree = column(text("Step 3"), check(value=false, label="Agre"))'],
+      "tile-test",
+      "Agree",
+      "{slots: {}}",
+      'column(text("Step 3"), check(value=false, label="Agree"))',
+    );
+    const leaf = { expected: "Agree", actual: "Agre" };
+    const patched = defined(planScoped(source, testRange, "column[1].label", leaf), "a patch");
+    expect(patched.apply(source)).toContain('check(value=false, label="Agree"))');
+  });
+
   it("scope-aware: null when both hits sit inside the target's own range", () => {
     const { source, testRange } = withTest(
       ['tile A = column(heading("Helo"), label("Helo"))'],
@@ -518,6 +531,25 @@ describe("planTestPatchExplained: skip-reason classification", () => {
     const leaf = { actual: "Helo, cats", expected: "Hi, cats" };
     expect(reasonOf(source, failing("heading.text", leaf), [testRange], storeOf(source))).toBe(
       "ambiguous-string-literal-match",
+    );
+  });
+
+  it.each([
+    ["a check's label", "check(value=false, label=n)", "column[1].label"],
+    ["a fieldset's legend", 'fieldset(text("x"), legend=n)', "column[1].legend"],
+    ["an aria-* value", 'column(text("x"), aria-label=n)', "column[1].aria-label"],
+  ])("tile-leaf-shown: %s, whose text may come from a value of any type", (_, tile, diffAt) => {
+    // `n` is an `Int`, so the label reads "3": no literal spells it, and "Step 3" is no part of it.
+    const { source, testRange } = withTest(
+      ["slot n : Int = 3", `tile Step = column(text("Step 3"), ${tile})`],
+      "tile-test",
+      "Step",
+      "{slots: {}}",
+      `column(text("Step 3"), ${tile.replace("=n", "=4")})`,
+    );
+    const leaf = { actual: "3", expected: "4" };
+    expect(reasonOf(source, failing(diffAt, leaf), [testRange], storeOf(source))).toBe(
+      "tile-leaf-shown",
     );
   });
 });

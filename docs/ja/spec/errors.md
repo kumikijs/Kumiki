@@ -13,7 +13,13 @@ type KumikiError = {
   message: string;  // 人間向けメッセージ（対象名を含む）
   pos: Pos;          // { line, col }
   severity?: "error" | "warning"; // 省略時は "error"
+  unrendered?: "positional" | "text-prop" | "text-shadowed"; // E0129 のみ
+  accessor?: "keys" | "to-list";  // E0218 のみ
+  endedScope?: NestedScopeKind;   // E0103 のみ：名前を宣言したスコープが、参照より前に終わっている
+  laterScope?: NestedScopeKind;   // E0103 のみ：名前を宣言するスコープが、参照より後に始まる
 };
+
+type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-expr";
 ```
 
 `code` は永続的な契約であり、一度割り当てたら意味を変えない。`kind` は同一 `code` 配下の細分類で、診断ロジックの分岐に使う。`severity` は省略時 `"error"`（既存の診断との後方互換のため、未指定 = error 扱い）。`"warning"` は非致命的で、CLI では stderr、Vite では Rollup の `this.warn` に流れるが、終了コードを変えずビルドも止めない。
@@ -23,6 +29,8 @@ type KumikiError = {
 パースエラーは `ParseError`（`message` + `pos`）、字句エラーは `LexError` として `throw` される。どちらも `code` を持たない — その段は最初のエラーで停止するので、コードが指し示すべき診断の集合が存在しない。出力そのものが診断の集合であるツール（`kumiki fix` のロールバック報告、MCP ツールの JSON エンベロープ）は、「診断ゼロ = クリーン」が保たれるように [E0000](#e0000-parse-error) を合成する。MCP ツールの JSON に含まれる診断はすべて `severity` を持ち、省略されない。クライアントは上記の既定値を知らなくてよい。
 
 チェッカのコードは `packages/compiler/src/typecheck.ts` と `packages/compiler/src/typecheck/` 配下のモジュールから発行され、`E0000` は `packages/compiler/src/compile.ts` の `parseFailure` が組み立て、上記 2 つのツールがそれを呼ぶ。
+
+診断のなかには、どの修正が当てはまるか、あるいはどれも当てはまらないかを示すフィールドを持つものがあり、`kumiki fix` はメッセージではなくそのフィールドを読んで修正を選ぶ：[E0129](#e0129-unrendered-arg) の `unrendered`、[E0218](#e0218-for-over-non-list) の `accessor`、[E0103](#e0103-undef-ref-undef-slot) の `endedScope` または `laterScope` である。どれも当てはまらない診断には現れないので、フィールドがないことにも意味がある。たとえばスコープのフィールドをどちらも持たない E0103 は、ただの綴り間違いとして読まれる。MCP ツールの JSON はそのフィールドを診断にそのまま載せるので、クライアントはメッセージの文面を照合せず、フィールドからどの修正が当てはまるかを見分けられる。
 
 ## コード体系
 
@@ -1551,6 +1559,20 @@ fn f(x: Color, y: Size) -> Int = match x with | Red -> match y with | Small -> 1
 テストのキーのうち、テストのセクション・アプリの slot・effect を名付けるものもフィールドではない。`given` と `expect`、そして `given.slots`・`expect.slots`・`expect.slots-equal`・`mocks`・`given.mocks` のキーはそうした名前なので、`_tag` という名前の slot や effect もその名前でテストできる。それらのキーの下の値は他の場所と同じく検査される。`given.in` と `given.event` のペイロードはテストが作るレコードなので、そこで `_tag` と名付けたフィールドは E0240 である。
 
 **修正**：フィールドを改名する — `tag`・`kind`、あるいは何を持つかを言う名前に — 型の中でも、それを意図していたすべてのリテラルとフィールドの読み出しでも。
+
+### E0242 `parse-skips-refinement`
+
+`Option(U)` が宣言された位置に `parse` が書かれ、それがテキストを、`U` の持つ refinement を持たない型として読む：`type Cents = nominal Int where positive` のもとで `slot p : Option(Cents)` に `p := t.parse-int` と書いた場合である。読み取りとは `T.parse(t)`（[stdlib.md §2.4.3](./stdlib.md#_2-4-3-型変換)）と、`Int.parse`・`Float.parse` と同じに読む `t.parse-int` / `t.parse-float`（[stdlib.md §2.2.6](./stdlib.md#_2-2-6-text)）であり、後ろに引数を書いても書かなくても同じである。宣言された型が届く位置であればどこでも、読み取りの位置で報告する：slot への書き込み、フィールドパスへの書き込みや slot の初期値、`if` の分岐、`match` の arm、`let … in` の本体、レコードのフィールド、リストの要素、答えが要素になる `List` や `Option` の `.map` のフラグメント、バリアントのペイロード、`fn` の引数や結果、`emit` のペイロード、tile の `in`、テストの `given`。引数が `Text` でない `T.parse` は引数の位置の [E0201](#e0201-type-mismatch) であり、これではない。
+
+> `This parse reads its text as <T>, but an Option(<U>) is required here, and <T> does not carry the refinement "<refinement>" of <U>, so it can answer Some for text that <U> refuses, and a <U> would hold a value its type refuses. Read it with <U>.parse, which answers None for that text`
+
+名前を挙げる refinement は、`U` の連鎖に書かれた順で最初の、`T` が持たないものである。refinement を持つとは書かれたとおりに持つこと、つまり同じ述語を同じ引数で持つことなので、`type Upto = Int where between(1, 50)` による読み取りは、それが読む値がすべて通るとしても、`Int where between(1, 99)` が必要な位置では報告する。そこでの `Upto` のように、`T` が同じ述語の refinement を別の引数で持つとき、`U.parse` は `T.parse` とは別のテキスト（広いことも狭いこともある）を読むので、最後の文は両方を示す：`Upto carries "between(1, 50)" instead: declare this place as Option(Upto) to keep that reading, or read it with <U>.parse, which answers None for that text`。`U` に `.parse` を書ける名前がないとき — `Option(Int where positive)` のように宣言された型の中に書いた `where`、またはジェネリックの適用 — メッセージは `for text that type refuses, and that type would hold a value it refuses` と言い、`read it with <U>.parse` の代わりに ``declare the type with `type` and read it with that name's parse`` を求める。
+
+`t.parse-int` が `"-5"` から読む `Some(-5)` がその後どうなるかは、入る位置による。`Option(U)` を持つ slot は、書き込みのたびに `Some` のペイロードを `U` の refinement に照らす（[runtime.md §10.3.3](./runtime.md#_10-3-3-batching)）ので、slot への書き込みでは reducer のバッチ全体を拒否させる：どの slot も書かれず、`emit` もされない。それ以外では何も照らさない：slot の初期値は照らされず（同じ節）、`emit` のペイロード、tile の `in`、`fn` の引数や結果、テストの `given` には照らすものがないので、そこでは `-5` を持つ `Cents` が、その型が受け取ったかのように先へ渡される。どちらの場合も、`Cents.parse(t)` は読んだ値を `positive` に照らし、そのテキストには `None` を答える（[stdlib.md §2.4.3](./stdlib.md#_2-4-3-型変換)）ので、その位置は自身の型が受け取る値を得る。どちらの書き方も型は合っており、そうなるのは一方だけなので、もう一方を書いた位置で拒否する。
+
+ここで拒否するのは読み取りだけである。すでに `Option(Int)` である値 — slot、`fn` の結果、`let` の名前、`.map` が先へ運んだ読み取り（`t.parse-int.map($1 + 1)`）— は、`Int` が `Cents` に入るのと同じく `Option(Cents)` に入り（[language.md §1.3.5](./language.md#_1-3-5-型の一意化)）、その refinement は書き込みのときに判定される（[language.md §1.6.4](./language.md#_1-6-4-不変条件) 不変条件 6）。読み取りの型が `U` の持つ refinement をすべて持つとき — `U.parse` 自身や、`type Pos = Int where positive` のもとでの `Pos.parse` — や、`U` が refinement を持たないとき — `Option(Int)` への、あるいは `type Plain = nominal Int` のもとで `Option(Plain)` への `t.parse-int` — も報告しない。
+
+**修正**：テキストを、その位置が持つ型として読む：`p := Cents.parse(t)`。型の中に書いた refinement には、先に `type` で型を宣言する。同じ述語による読み取りを保つには、その位置を読み取りの型で宣言する。
 
 ## E03xx — ケイパビリティと純粋性
 
