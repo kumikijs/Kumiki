@@ -4,7 +4,10 @@ import { withReducer } from "./helpers/programs.ts";
 
 /** `decl`, a slot `v` of `type` holding `held`, and a reducer writing `call` into a slot of `into`. */
 const program = (decl: string, type: string, held: string, into: string, call: string) =>
-  withReducer(`${decl}\nslot v : ${type} = ${held}\nslot n : ${into} = ${zeroOf(into)}`, `n := ${call}`);
+  withReducer(
+    `${decl}\nslot v : ${type} = ${held}\nslot n : ${into} = ${zeroOf(into)}`,
+    `n := ${call}`,
+  );
 
 const zeroOf = (type: string): string =>
   type === "Int" ? "0" : type === "Text" ? '""' : type.startsWith("List") ? "[]" : "false";
@@ -80,17 +83,27 @@ const calls = (pick: (row: Row) => string[]) =>
 describe("get-or's default on a program's own union that names Some or Ok", () => {
   // The same call over the Option or Result the union is read as is the reference: the default is
   // refused there in the same words, at the same place.
-  it.each(
-    calls((r) => r.wrong),
-  )("$call on $type is refused as on $as.type", ({ decl, type, held, payload, as, call }) => {
+  it.each(calls((r) => r.wrong))("$call on $type is refused as on $as.type", ({
+    decl,
+    type,
+    held,
+    payload,
+    as,
+    call,
+  }) => {
     const reference = pointedErrorsOf(program(decl, as.type, as.held, payload, call));
     expect(reference.map((e) => e.code)).toEqual(["E0201"]);
     expect(pointedErrorsOf(program(decl, type, held, payload, call))).toEqual(reference);
   });
 
-  it.each(
-    calls((r) => r.right),
-  )("$call on $type is accepted as on $as.type", ({ decl, type, held, payload, as, call }) => {
+  it.each(calls((r) => r.right))("$call on $type is accepted as on $as.type", ({
+    decl,
+    type,
+    held,
+    payload,
+    as,
+    call,
+  }) => {
     expect(pointedErrorsOf(program(decl, as.type, as.held, payload, call))).toEqual([]);
     expect(pointedErrorsOf(program(decl, type, held, payload, call))).toEqual([]);
   });
@@ -128,7 +141,7 @@ describe("a union get-or reads no payload from holds its default to nothing", ()
     { decl: "type Mixed = Some(Int) | Ok(Int) | Neither", type: "Mixed", held: "Neither" },
     { decl: "type Job = Done | Err(Text)", type: "Job", held: "Done" },
     { decl: "type Pair = Some(Int, Text) | Skip", type: "Pair", held: "Skip" },
-  ])("accepts v.get-or(\"x\") on $type", ({ decl, type, held }) => {
+  ])('accepts v.get-or("x") on $type', ({ decl, type, held }) => {
     const src = withReducer(
       `${decl}\nslot v : ${type} = ${held}\nslot t : Text = ""`,
       't := v.get-or("x")',
