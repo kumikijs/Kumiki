@@ -330,7 +330,7 @@ error(field=email)
 
 述語を複数持つ型（[§1.3.1](./language.md#_1-3-1-構文)）では、§1.3.1 が与える順で、現在の値が**最初に失敗した述語**のメッセージが出る。`slot draft : Text where nonempty where len-lt(7) = ""` の手つかずのフィールドは「Required」であり、空の値が十分満たしている側の境界ではない。
 
-`field=` は slot、または slot の中への**パス**を指す：slot の名前に続くステップで、各ステップはレコードのフィールド（`form.email`）、`Option` / `Result` のペイロードへの `.get`（`draft.get.title`）、あるいは `List`（`rows[0]`、`rows[i]`）や `Map`（`book["b"]`、`book[k]`）へのインデックスである。
+`field=` は slot、または slot の中への**パス**を指す：slot の名前に続くステップで、各ステップはレコードのフィールド（`form.email`）、`Option` / `Result` のペイロードへの `.get`（`draft.get.title`）、あるいは `List`（`rows[0]`、`rows[i]`）や `Map`（`book["b"]`、`book[k]`）へのインデックスである。プログラム自身の union で、`Some` か `None` という variant を持つもの、または `Ok` か `Err` を持つもの (両方は持たないもの) は、その union が読まれる `Option` / `Result` と同じに `.get` で辿れる ([標準ライブラリ §2.2.5](./stdlib.md#_2-2-5-result-t-e)): `type Seats = Some(Int) | Undecided` なら、`error(field=seats.get)` は `Some` の payload を指す。
 
 ```kumiki snippet
 input(bind=form.email, type="email")
@@ -343,7 +343,7 @@ error(field=form.age)
 
 インデックスのキーはインデックスの型の任意の式（`List` なら `Int`、`Map` ならキーの型）で、`bind=rows[i].title` と同じく描画のたびに読み直される（[§5.1](#_5-1-個別入力の双方向束縛)）。slot `i` が変われば、`error(field=rows[i].email)` はそのとき `i` が指す要素の失敗を描画する。`Map` のキーを回る `for` の中では、`error(field=book[k].email)` が各エントリのメッセージをその横に置く。どの要素も指さないキーは、リテラルのキーと同じく何も描画しない。キーはほかの読み出しと同じ読み出しである：それを読むことが panic する — `sel` が `None` を持つときの `rows[sel.get].email`、`order` が空のときの `rows[order[i]].email` — なら、`bind=` と同じく描画が panic する。何も描画しないのは、値に届かないパスだけである。
 
-パスは slot の型に照らして検査される：レコードにないフィールドや、ユニオンへのフィールドのステップは [E0108](./errors.md#e0108-undef-member)、`Int` でない `List` のインデックスや型の違う `Map` のキーは [E0201](./errors.md#e0201-type-mismatch)、`Set` へのインデックスは [E0232](./errors.md#e0232-index-into-set)、スカラー・`Option`・`Result`・`Tuple`・union へのインデックスは [E0238](./errors.md#e0238-unindexable-read) である。それ以外は slot の中のどの場所も指さず、tile が描画しうる失敗がないので [E0230](./errors.md#e0230-error-field-not-path) になる：リテラル（`field="email"`）、`for` の変数や tile の `$1` のようなローカルな名前、`route` slot、値を導出するメンバー（`.length`）、`Tuple` へのステップ、union へのメンバーのステップ、呼び出し、そのほかの式、レコードへのインデックス。`field=` を持たない `error()` も同じである。`{…}` ブロックに書かれた `field` は同じ prop であり、`field=` と同じように読まれ、判定される。ただし tile-test の `expect` ではブロックは比較されないので、そこに書いた `field` は読まれず、E0230 になる。
+パスは slot の型に照らして検査される：レコードにないフィールドや、ユニオンへのフィールドのステップは [E0108](./errors.md#e0108-undef-member)、`Int` でない `List` のインデックスや型の違う `Map` のキーは [E0201](./errors.md#e0201-type-mismatch)、`Set` へのインデックスは [E0232](./errors.md#e0232-index-into-set)、スカラー・`Option`・`Result`・`Tuple`・union へのインデックスは [E0238](./errors.md#e0238-unindexable-read) である。それ以外は slot の中のどの場所も指さず、tile が描画しうる失敗がないので [E0230](./errors.md#e0230-error-field-not-path) になる：リテラル（`field="email"`）、`for` の変数や tile の `$1` のようなローカルな名前、`route` slot、値を導出するメンバー（`.length`）、`Tuple` へのステップ、union へのメンバーのステップ（`Option` / `Result` として読まれる union への `.get` を除く）、呼び出し、そのほかの式、レコードへのインデックス。`field=` を持たない `error()` も同じである。`{…}` ブロックに書かれた `field` は同じ prop であり、`field=` と同じように読まれ、判定される。ただし tile-test の `expect` ではブロックは比較されないので、そこに書いた `field` は読まれず、E0230 になる。
 
 ### 5.7.2 標準メッセージ {#_5-7-2-standard-messages}
 
