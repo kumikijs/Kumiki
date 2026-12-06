@@ -18,3 +18,10 @@ A test that fails on an entry's arguments printed the effect's name on both side
 before: diff at:  effects[0].args
 after:  diff at:  effects[0].args  [1] -> [2]
 ```
+
+A wildcard on the expected side of a `diff at:` arrow, for a slot as for an effect's arguments, now shows what it stands for, `<slots.X>` as the slot's final value and `<any-id>` as `"<any-id>"`, where the slot arrow printed an internal marker:
+
+```
+before: diff at:  slots.xs  [{"@@kumiki:wild":"any-id"}] -> ["a","b"]
+after:  diff at:  slots.xs  ["<any-id>"] -> ["a","b"]
+```
