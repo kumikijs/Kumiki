@@ -442,6 +442,11 @@ type ExprForm =
       /** See {@link KeyKind}. Filled in by the type checker. */
       keyKind?: KeyKind;
       fragmentShape?: FragmentShape;
+      /**
+       * Filled in by the type checker: the receiver of a `map` / `filter` is a program's own union,
+       * whose variant object the runtime could not tell from a `Map(Text, _)` holding a `"_tag"` key.
+       */
+      unionReceiver?: true;
     }
   | { kind: "RecordLit"; fields: { name: string; value: Expr; pos: Pos }[]; pos: Pos }
   | {
