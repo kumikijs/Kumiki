@@ -1,0 +1,127 @@
+{
+  "steps": [
+    {
+      "label": "initial render: nothing has fired, and the check and the details are the wrappers the scenario tier looks inside",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": ""
+        },
+        "elementState": {
+          "#agree": {
+            "tagName": "LABEL"
+          },
+          "#faq": {
+            "tagName": "DETAILS"
+          },
+          "#lbl": {
+            "tagName": "LABEL"
+          }
+        }
+      }
+    },
+    {
+      "label": "a real focus on the check lands on its <input>, so the onFocus on its <label> does not run",
+      "do": {
+        "focus": "#agree"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": ""
+        },
+        "focused": "#agree input"
+      }
+    },
+    {
+      "label": "blurring the check fires nothing, as blur() on a <label> does, so its onBlur does not run",
+      "do": {
+        "blur": "#agree"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": ""
+        },
+        "focused": "#agree input"
+      }
+    },
+    {
+      "label": "focusing the details moves focus nowhere, and runs no onFocus on the <details>",
+      "do": {
+        "focus": "#faq"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": ""
+        },
+        "focused": "#agree input"
+      }
+    },
+    {
+      "label": "blurring it fires nothing, so its onBlur does not run either",
+      "do": {
+        "blur": "#faq"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": ""
+        },
+        "focused": "#agree input"
+      }
+    },
+    {
+      "label": "focusing a label focuses the input it names, so the input's onFocus runs",
+      "do": {
+        "focus": "#lbl"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": "nf "
+        },
+        "focused": "#note"
+      }
+    },
+    {
+      "label": "blurring the label fires nothing, so the input's onBlur does not run",
+      "do": {
+        "blur": "#lbl"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": "nf "
+        },
+        "focused": "#note"
+      }
+    },
+    {
+      "label": "an input takes focus itself, so leaving it runs its onBlur",
+      "do": {
+        "blur": "#note"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": "nf nb "
+        }
+      }
+    },
+    {
+      "label": "and focusing it runs its onFocus",
+      "do": {
+        "focus": "#note"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": "nf nb nf "
+        },
+        "focused": "#note"
+      }
+    }
+  ]
+}

@@ -1,5 +1,4 @@
-import { entryKey } from "../core.ts";
-import { valueEqual } from "../stdlib.ts";
+import { entryKey, valueEqual } from "../core.ts";
 
 // `@@`-prefixed sentinels never collide with a Kumiki field name.
 export const WILD = "@@kumiki:wild";
