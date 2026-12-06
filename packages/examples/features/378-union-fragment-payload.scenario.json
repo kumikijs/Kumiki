@@ -1,0 +1,89 @@
+{
+  "steps": [
+    {
+      "label": "initial state",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "pair": {
+            "_tag": "Some",
+            "_0": [3, 4]
+          },
+          "span": {
+            "_tag": "Ok",
+            "_0": [10, 20]
+          },
+          "swapped": {
+            "_tag": "Skip"
+          },
+          "kept": {
+            "_tag": "Skip"
+          },
+          "widened": {
+            "_tag": "Unset"
+          }
+        }
+      }
+    },
+    {
+      "label": "map and filter hand the fragment each two-item payload whole",
+      "do": {
+        "click": "#read"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "swapped": {
+            "_tag": "Some",
+            "_0": [4, 3]
+          },
+          "kept": {
+            "_tag": "Some",
+            "_0": [3, 4]
+          },
+          "widened": {
+            "_tag": "Ok",
+            "_0": [10, 20, 30]
+          }
+        },
+        "domIncludes": ["swapped: Some [4, 3]", "kept: Some [3, 4]", "widened: Ok [10, 20, 30]"]
+      }
+    },
+    {
+      "label": "clear sets pair to Skip",
+      "do": {
+        "click": "#clear"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "pair": {
+            "_tag": "Skip"
+          }
+        }
+      }
+    },
+    {
+      "label": "on Skip, the same reads keep Skip",
+      "do": {
+        "click": "#read"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "swapped": {
+            "_tag": "Skip"
+          },
+          "kept": {
+            "_tag": "Skip"
+          },
+          "widened": {
+            "_tag": "Ok",
+            "_0": [10, 20, 30]
+          }
+        },
+        "domIncludes": ["swapped: Skip", "kept: Skip"]
+      }
+    }
+  ]
+}
