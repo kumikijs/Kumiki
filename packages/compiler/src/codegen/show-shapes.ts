@@ -1,4 +1,5 @@
 import type { ShowShape } from "../ast.ts";
+import { propertyKey } from "./context.ts";
 
 type Part = Exclude<ShowShape, 0>;
 
@@ -85,9 +86,4 @@ function declarations(
   const name = rootName();
   lines.push(`const ${name} = ${literal(shape)};`);
   return { text: lines.join(" "), root: name };
-}
-
-// In an object literal a plain `"__proto__":` sets the prototype; a computed key is a field.
-function propertyKey(k: string): string {
-  return k === "__proto__" ? `["__proto__"]` : JSON.stringify(k);
 }

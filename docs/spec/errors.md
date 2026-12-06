@@ -13,7 +13,13 @@ type KumikiError = {
   message: string;  // a human-facing message (includes the target name)
   pos: Pos;         // { line, col }
   severity?: "error" | "warning"; // omitted ⇒ "error"
+  unrendered?: "positional" | "text-prop" | "text-shadowed"; // E0129 only
+  accessor?: "keys" | "to-list";  // E0218 only
+  endedScope?: NestedScopeKind;   // E0103 only: the scope that declared the name ended before the read
+  laterScope?: NestedScopeKind;   // E0103 only: the scope that declares the name begins after the read
 };
+
+type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-expr";
 ```
 
 `code` is a permanent contract; once assigned, its meaning does not change. `kind` is a sub-classification under the same `code`, used to branch diagnostic logic. `severity` defaults to `"error"`: a missing field means the same as `"error"` for backward compatibility with existing diagnostics. The `"warning"` tier is non-fatal — it is surfaced to stderr (CLI) and to Rollup's `this.warn` (Vite) but does not change the exit code or block the build.
@@ -23,6 +29,8 @@ type KumikiError = {
 A parse error is `throw`n as a `ParseError` (`message` + `pos`), and a lexical one as a `LexError`. Neither carries a `code`: the stage stops at the first error, so there is no set of diagnostics for one to index into. A tool whose output *is* such a set — `kumiki fix`'s rollback report, the MCP tools' JSON envelope — synthesizes [E0000](#e0000-parse-error) so that "no diagnostics" keeps meaning "clean". Every diagnostic in an MCP tool's JSON carries `severity`, never omitted, so a client never has to know the default above.
 
 The checker's codes come from `packages/compiler/src/typecheck.ts` and the modules under `packages/compiler/src/typecheck/`; `E0000` is built by `parseFailure` in `packages/compiler/src/compile.ts`, which the two tools named above call.
+
+Some diagnostics also carry a field that says which repair applies, or that none does, and `kumiki fix` reads that field, not the message, to choose it: `unrendered` on [E0129](#e0129-unrendered-arg), `accessor` on [E0218](#e0218-for-over-non-list), and `endedScope` or `laterScope` on [E0103](#e0103-undef-ref-undef-slot). Each is absent where it does not apply, so a missing field says something too: an E0103 with neither scope field, for example, is read as a plain misspelling. An MCP tool's JSON carries the field on the diagnostic as it is, so a client tells which repair applies from the field instead of matching the message's wording.
 
 ## The Code System
 
@@ -1319,7 +1327,7 @@ The dispatcher runs each request under its key and aborts an in-flight request w
 
 A `Set`'s key is its `==`, which itself depends on how the Set was built ([Language §1.9.4](./language.md#_1-9-4-operator-types)), so a Set key aborts requests by a rule the program cannot rely on, and is reported too. So is a `Decoder`, which has no `==`, and whose key keeps none of the check a `Decoder.Json(T)` is.
 
-The message says `it is` when the key's type is one of them, and `it holds` when it holds one in a record field, a variant payload, a container element or a `Map`'s value, through any alias, generic or `nominal`: `type Spot = {lat: Float, lng: Float}` keyed by `$1` is reported, and so are a `List(Set(Text))` and a `Box(Box(Float))` for a `type Box(A) = {v: A}`. A `Map`'s own keys are stored the same way, so `==` on two Maps agrees with their key, and a `Map(Float, Text)` is not reported. A key whose type the checker cannot decide is not reported, and neither is an `Int`, though one can hold a non-finite number (`n % 0`, an overflowing `pow`, a `.round` of a non-finite Float) and is then keyed as a Float is.
+The message says `it is` when the key's type is one of them, and `it holds` when it holds one in a record field, a variant payload, a container element or a `Map`'s value, through any alias, generic or `nominal`: `type Spot = {lat: Float, lng: Float}` keyed by `$1` is reported, and so are a `List(Set(Text))` and a `Box(Box(Float))` for a `type Box(A) = {v: A}`. A `Map`'s own keys are stored the same way, so `==` on two Maps agrees with their key, and a `Map(Float, Text)` is not reported. A key is typed as any expression is, so `Pt($1.lat)` with `type Pt = Pt(Float) | Origin` is a `Pt` that holds a Float, and `$1.lat.abs` a Float, and both are reported ([Language §1.3.1](./language.md#_1-3-1-syntax), [Stdlib §2.2.7](./stdlib.md#_2-2-7-int-float)). A key whose type the checker cannot decide is not reported — a `pow`, which has no result type, or a variant whose tag two or more unions declare — and neither is an `Int`, though one can hold a non-finite number (`n % 0`, an overflowing `pow`, a `.round` of a non-finite Float) and is then keyed as a Float is.
 
 **Fix**: Key on a value of another type — a field of the input that identifies the request (`latest-per-key($1.id)`), a Float's `.show`, a File's `{name: $1.name, size: $1.size}`, or a record of such fields (`latest-per-key({user: $1.user, page: $1.page})`).
 
@@ -1590,6 +1598,20 @@ Only the name `_tag` is refused. `tag`, `_tags`, `_Tag` and `_0` are names of th
 A test's keys that name its sections, the app's slots or its effects are not fields either. The keys of `given` and `expect`, and of `given.slots`, `expect.slots`, `expect.slots-equal`, `mocks` and `given.mocks`, are such names, so a slot or an effect named `_tag` is tested under its name; the values under those keys are checked as anywhere else. `given.in` and a `given.event`'s payload are records the test builds, so a field named `_tag` there is E0240.
 
 **Fix**: Rename the field — `tag`, `kind`, or a name that says what it holds — in the type and in every literal and field read that meant it.
+
+### E0242 `parse-skips-refinement`
+
+A `parse` is written where an `Option(U)` is declared, and reads its text as a type that does not carry a refinement `U` carries: `p := t.parse-int` on `slot p : Option(Cents)`, with `type Cents = nominal Int where positive`. The readings are `T.parse(t)` ([stdlib.md §2.4.3](./stdlib.md#_2-4-3-type-conversion)) and `t.parse-int` / `t.parse-float` ([stdlib.md §2.2.6](./stdlib.md#_2-2-6-text)), which read as `Int.parse` and `Float.parse` do, with or without arguments after them. Reported at the reading, wherever the declared type reaches it: a slot write, a field-path write or a slot's initial value, an `if` branch, a `match` arm, a `let … in` body, a record field, a list item, the fragment of a `List`'s or an `Option`'s `.map` whose answers are the items, a variant's payload, a `fn`'s argument or result, an `emit` payload, a tile's `in`, a test's `given`. A `T.parse` whose argument is not a `Text` is [E0201](#e0201-type-mismatch) at the argument, and not this.
+
+> `This parse reads its text as <T>, but an Option(<U>) is required here, and <T> does not carry the refinement "<refinement>" of <U>, so it can answer Some for text that <U> refuses, and a <U> would hold a value its type refuses. Read it with <U>.parse, which answers None for that text`
+
+The refinement named is the first one `U` carries that `T` does not, in the order they are written on `U`'s chain. A refinement is carried only as written, the same predicate with the same arguments, so a reading by `type Upto = Int where between(1, 50)` is reported where `Int where between(1, 99)` is required, though every value it reads would pass. When `T` carries a refinement by the same predicate with other arguments, as `Upto` does there, `U.parse` would read other text than `T.parse` does, wider or narrower, so the last sentence offers both: `Upto carries "between(1, 50)" instead: declare this place as Option(Upto) to keep that reading, or read it with <U>.parse, which answers None for that text`. When `U` has no name to write `.parse` on — a `where` written inside the declared type, as in `Option(Int where positive)`, or a generic's application — the message says `for text that type refuses, and that type would hold a value it refuses`, and asks for ``declare the type with `type` and read it with that name's parse`` in place of `read it with <U>.parse`.
+
+What the `Some(-5)` that `t.parse-int` reads from `"-5"` does next depends on where it lands. A slot that holds an `Option(U)` checks the `Some`'s payload against `U`'s refinements on every write ([runtime.md §10.3.3](./runtime.md#_10-3-3-batching)), so as a slot write it rejects the reducer's whole batch: no slot written, no `emit`. Nothing else checks it: a slot's initial value is not gated (the same section), and an `emit` payload, a tile's `in`, a `fn`'s argument or result and a test's `given` have no guard, so there a `Cents` holding `-5` is passed on as if its type took it. Either way `Cents.parse(t)` holds what it reads to `positive` and answers `None` for that text ([stdlib.md §2.4.3](./stdlib.md#_2-4-3-type-conversion)), so the place gets a value its type takes. Both spellings are well typed, and only one does that, so the other is refused where it is written.
+
+Only a reading is refused here. A value that is already an `Option(Int)` — a slot, a `fn`'s result, a `let` name, a reading that `.map` has carried on (`t.parse-int.map($1 + 1)`) — lands in an `Option(Cents)` as an `Int` lands in a `Cents` ([language.md §1.3.5](./language.md#_1-3-5-type-canonicalization)), and its refinement is judged when it is written ([language.md §1.6.4](./language.md#_1-6-4-invariants), Invariant 6). Nor is a reading reported when its type carries every refinement `U` does — `U.parse` itself, or `Pos.parse` with `type Pos = Int where positive` — or when `U` carries none: `t.parse-int` into an `Option(Int)`, or into an `Option(Plain)` with `type Plain = nominal Int`.
+
+**Fix**: Read the text as the type the place holds: `p := Cents.parse(t)`. For a refined type written inline, declare it with `type` first. To keep a reading by the same predicate, declare the place with the reading's type.
 
 ## E03xx — Capabilities and Purity
 
