@@ -1,0 +1,23 @@
+# Feature: an `input` bound through `.get` on a program's own union that names
+# `Some` (or `Ok`) reads its text as the payload's type, the way one bound
+# through the `.get` of the `Option` (or `Result`) the union reads as does. A
+# number field over `Some(Int)` stores an `Int`, so `pick.get-or(0) + 1` adds;
+# one over `Ok(Float)` stores a `Float`. Text that spells no `Int` is refused,
+# and the slot keeps its last value.
+
+type Pick    = Some(Int) | Skip
+type Outcome = Ok(Float) | Fail
+
+slot pick  : Pick    = Some(1)
+slot score : Outcome = Ok(0.5)
+
+tile App = column(
+    input(bind=pick.get, type="number", id="pick"),
+    input(bind=score.get, type="number", id="score"),
+    text("pick+1=" + (pick.get-or(0) + 1).show),
+    text("score*2=" + (score.get-or(0.0) * 2.0).show))
+
+app UnionGetNumberInput
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
