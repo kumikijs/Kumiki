@@ -26,7 +26,8 @@ import { getOrResultType, indexStep, unwrappedType } from "./against.ts";
 import { type Ctx, isBuiltinCall, type SymbolTable } from "./context.ts";
 import { binOpResult, letInScope } from "./expr.ts";
 import { fnResultType } from "./fn.ts";
-import { memberReceivers } from "./members.ts";
+import { fragmentAnswerType } from "./fragment-answer.ts";
+import { memberReceivers, unionAsTagReceiver } from "./members.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { RESERVED_SLOT_NAMES } from "./slot.ts";
 
@@ -143,6 +144,7 @@ function receiverMemberResult(
 ): TypeExpr | null {
   const t = unaliasType(recv, sym);
   if (!t) return null;
+  if (t.kind === "TypeUnion") return unionMemberResult(recv ?? t, member, argCount, sym, pos);
   const receivers = memberReceivers(recv, t, sym);
   if (receivers === null || !receivers.some((r) => hasMember(r, member))) return null;
 
@@ -321,6 +323,25 @@ function receiverMemberResult(
 
 function unlisted(_member: never): null {
   return null;
+}
+
+/**
+ * A member's result on a program's own union, read as the `Option` or `Result` whose variants it
+ * names. `filter` and `or` hand back the receiver or a value of its type, and `flat-map` the
+ * receiver or what its fragment answers, so their result is the union itself.
+ */
+function unionMemberResult(
+  union: TypeExpr,
+  member: string,
+  argCount: number,
+  sym: SymbolTable,
+  pos: Pos,
+): TypeExpr | null {
+  const read = unionAsTagReceiver(union, sym);
+  if (read === null) return null;
+  if (member === "flat-map") return fragmentAnswerType(union, member, sym);
+  const result = receiverMemberResult(read, member, argCount, sym, pos);
+  return result !== null && (member === "filter" || member === "or") ? union : result;
 }
 
 // A `$route` nothing binds has no value to type. A prefetch target fired by its own trigger is
