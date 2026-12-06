@@ -1,4 +1,11 @@
-import { assignable, isOpaque, recordFieldType, typeToString, unaliasType } from "../assignable.ts";
+import {
+  assignable,
+  isOpaque,
+  recordFieldType,
+  typeToString,
+  unaliasType,
+  unknownType,
+} from "../assignable.ts";
 import {
   assertNever,
   type Expr,
@@ -23,7 +30,7 @@ import {
 } from "../stdlib-members.ts";
 import { STDLIB_TYPES } from "../stdlib-types.ts";
 import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } from "./context.ts";
-import { inferType, primFieldType, typeName } from "./infer.ts";
+import { container, inferType, primFieldType, typeName } from "./infer.ts";
 
 type MemberClass = "field" | "member" | "union-member" | "unknown" | "undecidable";
 
@@ -156,7 +163,7 @@ export function fragmentBindings(
   sym: SymbolTable,
   ctx: Ctx,
 ): [TypeExpr | null, TypeExpr | null] {
-  const found = fragmentRow(recv, call.method, sym);
+  const found = bindingRow(recv, call.method, sym);
   if (found === null) return [null, null];
   const { row, app } = found;
   if (row.length === 2) {
@@ -241,6 +248,38 @@ export function fragmentRow(
   return row === undefined ? null : { fragment, app, row };
 }
 
+// Each receiver whose members read a value by its variant's tag, the variants whose payloads are
+// its type arguments in order, and the variants a program's own union names to be read as it.
+const TAG_RECEIVERS = [
+  ["Option", ["Some"], ["Some", "None"]],
+  ["Result", ["Ok", "Err"], ["Ok", "Err"]],
+] as const;
+
+/**
+ * A program's own union read as the `Option` or `Result` whose variants it names, each type
+ * argument the payload of the variant that holds it, so a fragment over it is handed what one
+ * over that `Option` or `Result` is. `null` for any other type, and for a union that names
+ * variants of both, whose payload the fragment could be handed from either.
+ */
+function unionAsTagReceiver(recv: TypeExpr | null, sym: SymbolTable): TypeExpr | null {
+  const u = unaliasType(recv, sym);
+  if (u?.kind !== "TypeUnion") return null;
+  const names = (tags: readonly string[]) => u.variants.some((v) => tags.includes(v.name));
+  const read = TAG_RECEIVERS.filter(([, , tags]) => names(tags));
+  if (read.length !== 1) return null;
+  const [name, holders] = read[0]!;
+  const payload = (tag: string) => {
+    const v = u.variants.find((x) => x.name === tag);
+    return v?.payloads.length === 1 ? v.payloads[0]! : unknownType(u.pos);
+  };
+  return container(name, holders.map(payload), u.pos);
+}
+
+/** As {@link fragmentRow}, reading a program's own union as {@link unionAsTagReceiver} does. */
+function bindingRow(recv: TypeExpr | null, method: string, sym: SymbolTable) {
+  return fragmentRow(recv, method, sym) ?? fragmentRow(unionAsTagReceiver(recv, sym), method, sym);
+}
+
 /**
  * A Map's key or a Set's member is typed only when it reads back as a value of its type: a type
  * parameter or a `Bytes` one is handed over as the string it is stored under. `{}` as a fold's
@@ -268,7 +307,7 @@ export function fragmentShape(
   ctx: Ctx,
 ): FragmentShape | null {
   if (isOpaque(recv, sym)) return "undecided";
-  const found = fragmentRow(recv, call.method, sym);
+  const found = bindingRow(recv, call.method, sym);
   if (found === null || found.fragment.second !== "pair-value") return null;
   const { row } = found;
   if (row.length === 2) return "key-value";
