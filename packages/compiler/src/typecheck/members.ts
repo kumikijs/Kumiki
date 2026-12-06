@@ -2,6 +2,7 @@ import {
   assignable,
   isOpaque,
   recordFieldType,
+  type TypeEnv,
   typeToString,
   unaliasType,
   unknownType,
@@ -261,8 +262,8 @@ const TAG_RECEIVERS = [
  * over that `Option` or `Result` is. `null` for any other type, and for a union that names
  * variants of both, whose payload the fragment could be handed from either.
  */
-export function unionAsTagReceiver(recv: TypeExpr | null, sym: SymbolTable): TypeExpr | null {
-  const u = unaliasType(recv, sym);
+export function unionAsTagReceiver(recv: TypeExpr | null, env: TypeEnv): TypeExpr | null {
+  const u = unaliasType(recv, env);
   if (u?.kind !== "TypeUnion") return null;
   const names = (tags: readonly string[]) => u.variants.some((v) => tags.includes(v.name));
   const read = TAG_RECEIVERS.filter(([, , tags]) => names(tags));

@@ -5,6 +5,7 @@ import { bindTarget } from "../bind-target.ts";
 import { BUILTIN_TILES, contentArg, positionalIsTile } from "../builtins.ts";
 import { TIME_INPUT_PATTERNS } from "../input-bind.ts";
 import type { ParseReading } from "../parse-reading.ts";
+import { unionAsTagReceiver } from "../typecheck/members.ts";
 import {
   addBind,
   bindRef,
@@ -240,9 +241,10 @@ function boundReading(
     } else if ("at" in seg) {
       t = indexPlaceType(u);
     } else {
+      const read = unionAsTagReceiver(u, gen) ?? u;
       t =
-        u?.kind === "TypeApp" && (u.name === "Option" || u.name === "Result")
-          ? (u.args[0] ?? null)
+        read?.kind === "TypeApp" && (read.name === "Option" || read.name === "Result")
+          ? (read.args[0] ?? null)
           : null;
     }
   }
