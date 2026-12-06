@@ -1,7 +1,8 @@
 import { type Expr, type TileExpr, type TileProp, type UiEventKind, writtenProp } from "../ast.ts";
+import { rendersThroughShow } from "../shown-props.ts";
 import { HANDLER_NAMES, handlerReducerName, UI_LIFTS } from "../ui-lifts.ts";
 import { type EnclosingTiles, type EvalCtx, handlerRef, propertyKey, propsKey } from "./context.ts";
-import { jsOfExpr, showJs } from "./expr.ts";
+import { jsOfExpr, showAttrJs, showEachJs, showJs } from "./expr.ts";
 
 export function keyFor(t: TileExpr & { kind: "TileCall" }, ctx: EvalCtx): string | null {
   const key = propValue(t, "key", ctx);
@@ -38,27 +39,41 @@ export function propValue(
 }
 
 /** The ARIA a tile asked for: the `aria` map, plus each `aria-*` written on its own. */
-type AriaParts = { map: string | null; direct: Array<[attr: string, js: string]> };
+type AriaParts = { map: Expr | null; direct: Array<[attr: string, value: Expr]> };
 
-function collectAria(name: string, js: () => string, into: AriaParts): boolean {
+function collectAria(name: string, value: Expr, into: AriaParts): boolean {
   if (name === "aria") {
-    into.map = js();
+    into.map = value;
     return true;
   }
   if (!name.startsWith("aria-")) return false;
-  into.direct.push([name, js()]);
+  into.direct.push([name, value]);
   return true;
 }
 
-/** The single `aria` value for a tile, or `null` when it asked for none. */
-function mergedAria(parts: AriaParts): string | null {
+/**
+ * The single `aria` value for a tile, or `null` when it asked for none: each value as the text it
+ * shows for the renderer, which writes it as an attribute, and as written for `$el`. A nullish
+ * value stays nullish either way, whichever of the two spellings writes it.
+ */
+function mergedAria(parts: AriaParts, ctx: EvalCtx, shown: boolean): string | null {
   if (parts.map === null && parts.direct.length === 0) return null;
+  const valueJs = (e: Expr): string =>
+    shown ? showAttrJs(jsOfExpr(e, ctx), e, ctx.gen) : jsOfExpr(e, ctx);
+  const mapJs = (e: Expr): string =>
+    shown ? showEachJs(jsOfExpr(e, ctx), e, ctx.gen) : `(${jsOfExpr(e, ctx)})`;
   // The map first: a name written on its own is the more specific of the two.
   const fields = [
-    ...(parts.map === null ? [] : [`...(${parts.map})`]),
-    ...parts.direct.map(([attr, js]) => `${JSON.stringify(attr)}: ${js}`),
+    ...(parts.map === null ? [] : [`...${mapJs(parts.map)}`]),
+    ...parts.direct.map(([attr, e]) => `${JSON.stringify(attr)}: ${valueJs(e)}`),
   ];
   return `{ ${fields.join(", ")} }`;
+}
+
+/** A prop's value as the renderer reads it: as its text where it renders as text. */
+function propJs(tile: string, name: string, e: Expr, ctx: EvalCtx): string {
+  const js = jsOfExpr(e, ctx);
+  return rendersThroughShow(tile, name) ? showJs(js, e, ctx.gen) : js;
 }
 
 export type HandlerWiring = ReadonlyMap<string, readonly string[]>;
@@ -108,8 +123,8 @@ export function propsFor(
   for (const p of block) {
     if (HANDLER_NAMES.has(p.name)) continue;
     if (isNotPropData(t.name, p.name)) continue;
-    if (collectAria(p.name, () => jsOfExpr(p.value, ctx), aria)) continue;
-    entries.push(`${propsKey(p.name)}: ${jsOfExpr(p.value, ctx)}`);
+    if (collectAria(p.name, p.value, aria)) continue;
+    entries.push(`${propsKey(p.name)}: ${propJs(t.name, p.name, p.value, ctx)}`);
   }
 
   const emittedHandlers = new Set<string>();
@@ -150,15 +165,14 @@ export function propsFor(
     // Not when the block writes the same prop (it wins), nor for a child written as an argument.
     const written = writtenProp(t, a.name, block);
     if (written === undefined || written.value !== a.value) continue;
-    const js = jsOfExpr(written.value, ctx);
-    if (collectAria(a.name, () => js, aria)) continue;
-    entries.push(`${propsKey(a.name)}: ${js}`);
-    elProps.push(`${propertyKey(a.name)}: ${js}`);
+    if (collectAria(a.name, written.value, aria)) continue;
+    entries.push(`${propsKey(a.name)}: ${propJs(t.name, a.name, written.value, ctx)}`);
+    elProps.push(`${propertyKey(a.name)}: ${jsOfExpr(written.value, ctx)}`);
   }
-  const ariaJs = mergedAria(aria);
+  const ariaJs = mergedAria(aria, ctx, true);
   if (ariaJs) {
     entries.push(`aria: ${ariaJs}`);
-    elProps.push(`aria: ${ariaJs}`);
+    elProps.push(`aria: ${mergedAria(aria, ctx, false)}`);
   }
   if (elProps.length > 0) {
     entries.push(`el: { ${elProps.join(", ")} }`);
