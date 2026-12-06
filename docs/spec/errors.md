@@ -504,7 +504,7 @@ So `decode: Decodr.None` is reported at `Decodr`. A qualifier written with an ar
 
 Both messages end with ` — did you mean "<name>"?` when a candidate is close: a tag for a variant, and a tag, a type name or a namespace for a qualifier.
 
-A capitalised name where a position takes a name rather than a value is not a constructor, and is resolved by that position's own check: a tile in an event trigger, a handler, a test event's target, `confirm`'s `onYes` / `onNo`, a route target, a tag in a pattern ([E0209](#e0209-pat-unknown-variant)), and the type `Decoder.Json(T)` decodes to.
+A capitalised name where a position takes a name rather than a value is not a constructor, and is resolved by that position's own check: a tile in an event trigger, a handler, a test event's target, an `expect.effects` entry, `confirm`'s `onYes` / `onNo`, a route target, a tag in a pattern ([E0209](#e0209-pat-unknown-variant)), and the type `Decoder.Json(T)` decodes to.
 
 **Fix**: Correct the spelling, declare the `fn`, or add the tag to a union. `kumiki fix` proposes the closest name.
 
@@ -1828,16 +1828,18 @@ An `episode-test` `mocks` record binds an effect to a policy value that is not o
 
 ### E0713 `test-shape-invalid`
 
-A test-body position holds a value whose shape the lowering does not read, and whose fallback is not a failure: the test silently asserts something else, or nothing.
+A test-body position holds a value whose shape the lowering does not read, and whose fallback is no failure that names it: the test silently asserts something else, or nothing.
 
-Three kinds of position have one today:
+Four kinds of position have one today:
 
 - A `reducer-test`'s `given.mocks` binds an effect to something other than `ok(...)`, `err(...)` or `delay(<ms>, ok(...)|err(...))`. `mockScriptJs` answers anything else with `{outcome: "ok", value: null}`, so a mock written to drive the failure path drove the success one — and a test asserting what happens when an effect fails passed, permanently, having never failed it. ([E0712](#e0712-episode-mock-invalid) is the same rule for an `episode-test`, whose vocabulary also includes `from-log` and `ignore`.)
 - An `expect.effects` that is not a list. `effectListJs` lowers a non-list to `[]`, which is not an absent assertion but the assertion *no effects were emitted* — so `effects: persist(count)`, a forgotten pair of brackets, passes against a reducer that emits nothing, and the effect named inside it is never resolved.
+- An `expect.effects` entry that names no effect: a literal (`5`, `"persist"`), a record, a list, an operator expression, a member read or an `if`. `effectListJs` lowered it to an expected effect called `?`, which no reducer emits, so the test failed whatever the reducer did, at `diff at:  effects[<i>].effect`, as if the reducer were wrong. An entry is an effect's name, bare or called and whatever its case ([Testing §8.2.1](./testing.md#_8-2-1-syntax)); a name that is no effect is [E0104](#e0104-undef-effect-init-not-effect-call), a `null` entry is [E0235](#e0235-null-value) and a wildcard written as the whole entry is [E0109](#e0109-test-wildcard-misuse), and none of them is also E0713.
 - A position read as a record of named parts that holds something else: a test's `given`, a `reducer-test`'s or `episode-test`'s `expect`, an `episode-test`'s `mocks`, the `mocks` and `event` sections of a `given`, and the slot → value sections: a `given`'s `slots`, a `reducer-test` `expect`'s `slots`, and an `episode-test` `expect`'s `slots-equal` (which also takes the bare name `from-log`). Every reader asks such a position for its fields, and a name or a literal has none, so the whole clause was read as empty. `given = setup` sets nothing and the reducer runs from the slots' declared defaults, an `expect = 41` asserts nothing, `mocks = 41` scripts nothing, and `given = {slots: 41, …}` with `expect = {slots: 41}` seeds no slot and asserts none, so each test passes against a state or an outcome nobody chose. `{}` is the empty record and is accepted. A `tile-test`'s `expect` is a tile expression and a `property-test`'s `invariant` is an expression, so neither is a record position.
 
 > `Mock for "<name>" must be \`ok(...)\`, \`err(...)\`, or \`delay(ms, ok(...)|err(...))\``
 > `` `expect.effects` must be a list of effects ``
+> `` An `expect.effects` entry must name an effect, `<effect>` or `<effect>(…)` ``
 
 > `` `given` must be a record, `{<section>: …}` ``
 > `` `expect` must be a record, `{<section>: …}` ``
@@ -1848,7 +1850,7 @@ Three kinds of position have one today:
 > `` `expect.slots` must be a record, `{<slot>: …}` ``
 > `` `expect.slots-equal` must be a record, `{<slot>: …}`, or `from-log` ``
 
-E0713 is reported once, at the clause, and no name inside it is resolved as a section, so a `tile-test` does not also count its argument as missing. A rule that holds wherever it is written still applies inside: a wildcard in a `given` is still [E0109](#e0109-test-wildcard-misuse), and a `<slots.X>` naming no slot in a `reducer-test`'s `expect` is still [E0103](#e0103-undef-ref-undef-slot).
+E0713 is reported once, at the clause (at the entry, for an `expect.effects` entry), and no name inside it is resolved as a section, so a `tile-test` does not also count its argument as missing. A rule that holds wherever it is written still applies inside: a wildcard in a `given` is still [E0109](#e0109-test-wildcard-misuse), and a `<slots.X>` naming no slot in a `reducer-test`'s `expect` is still [E0103](#e0103-undef-ref-undef-slot).
 
 **Fix**: Write the accepted shape. Every one of these positions also throws at codegen, so a caller that skips `check` gets a named failure rather than a silently rewritten assertion.
 

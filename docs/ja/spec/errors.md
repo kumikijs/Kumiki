@@ -464,7 +464,7 @@ builtin tile の名前も候補に含まれない。tile は関数ではなく�
 
 どちらのメッセージも、近い候補があれば ` — did you mean "<name>"?` で終わる：variant ならタグ、qualifier ならタグ・型名・名前空間から選ばれる。
 
-値ではなく名前を取る位置の大文字の名前はコンストラクタではなく、その位置自身の検査が解決する：イベントトリガのタイル、ハンドラ、テストイベントの対象、`confirm` の `onYes` / `onNo`、ルートの対象、パターン中のタグ（[E0209](#e0209-pat-unknown-variant)）、`Decoder.Json(T)` がデコードする先の型。
+値ではなく名前を取る位置の大文字の名前はコンストラクタではなく、その位置自身の検査が解決する：イベントトリガのタイル、ハンドラ、テストイベントの対象、`expect.effects` の要素、`confirm` の `onYes` / `onNo`、ルートの対象、パターン中のタグ（[E0209](#e0209-pat-unknown-variant)）、`Decoder.Json(T)` がデコードする先の型。
 
 **修正**：綴りを直すか、`fn` を宣言するか、タグを union に加える。`kumiki fix` が最も近い名前を提案する。
 
@@ -1788,16 +1788,18 @@ strict-icons 検査は `check(program, { strictIcons: true, iconNames })` で有
 
 ### E0713 `test-shape-invalid`
 
-テスト本体のある位置が、lowering の読まない形の値を持っている。しかもその fallback は「失敗」ではない——テストは黙って別のことを主張するか、何も主張しない。
+テスト本体のある位置が、lowering の読まない形の値を持っている。しかもその fallback は、その位置を名指す失敗ではない——テストは黙って別のことを主張するか、何も主張しない。
 
-現在 3 種類ある：
+現在 4 種類ある：
 
 - `reducer-test` の `given.mocks` が、`ok(...)` / `err(...)` / `delay(<ms>, ok(...)|err(...))` 以外を effect に束ねている。`mockScriptJs` はそれ以外を `{outcome: "ok", value: null}` として扱うため、失敗経路を駆動するつもりのモックが成功経路を駆動していた——「effect が失敗したときにどうなるか」を主張するテストが、一度も失敗させないまま永久に緑になる。（[E0712](#e0712-episode-mock-invalid) は `episode-test` に対する同じ規則で、そちらの語彙には `from-log` と `ignore` も含まれる。）
 - `expect.effects` がリストでない。`effectListJs` は非リストを `[]` に降ろすが、これは主張が無いのではなく**「effect は何も emit されなかった」という主張**である——角括弧を忘れた `effects: persist(count)` は、何も emit しない reducer に対して成功し、中の effect 名は解決すらされない。
+- `expect.effects` の要素が effect を名指していない：リテラル（`5`、`"persist"`）、レコード、リスト、演算子式、メンバの読み出し、`if`。`effectListJs` はこれを `?` という名の期待される effect に降ろしていたが、そんな effect を emit する reducer は無い。そのためテストは reducer が何をしても `diff at:  effects[<i>].effect` で失敗し、reducer の誤りであるかのように見えた。要素は effect の名前であり、裸でも呼び出しでもよく、大文字始まりかどうかも問わない（[テスト §8.2.1](./testing.md#_8-2-1-構文)）。effect でない名前は [E0104](#e0104-undef-effect-init-not-effect-call)、`null` の要素は [E0235](#e0235-null-value)、要素全体として書かれたワイルドカードは [E0109](#e0109-test-wildcard-misuse) であり、どれも E0713 を重ねない。
 - 名前付きの部分からなるレコードとして読まれる位置に、別のものが書かれている：テストの `given`、`reducer-test` / `episode-test` の `expect`、`episode-test` の `mocks`、`given` の `mocks` / `event` セクション、そして slot → 値のセクション：`given` の `slots`、`reducer-test` の `expect` の `slots`、`episode-test` の `expect` の `slots-equal`（こちらは裸の名前 `from-log` も取る）。読み手はどれもこの位置にフィールドを尋ねるが、名前やリテラルにはフィールドが無いため、節全体が空として読まれていた。`given = setup` は何も設定せず reducer は slot の宣言時の既定値から走り、`expect = 41` は何も主張せず、`mocks = 41` は何も台本にせず、`given = {slots: 41, …}` と `expect = {slots: 41}` はどの slot も設定せずどの slot も主張しない——どのテストも、誰も選んでいない状態や結果に対して成功する。`{}` は空のレコードとして受理する。`tile-test` の `expect` は tile 式、`property-test` の `invariant` は式なので、どちらもレコード位置ではない。
 
 > `Mock for "<name>" must be \`ok(...)\`, \`err(...)\`, or \`delay(ms, ok(...)|err(...))\``
 > `` `expect.effects` must be a list of effects ``
+> `` An `expect.effects` entry must name an effect, `<effect>` or `<effect>(…)` ``
 
 > `` `given` must be a record, `{<section>: …}` ``
 > `` `expect` must be a record, `{<section>: …}` ``
@@ -1808,7 +1810,7 @@ strict-icons 検査は `check(program, { strictIcons: true, iconNames })` で有
 > `` `expect.slots` must be a record, `{<slot>: …}` ``
 > `` `expect.slots-equal` must be a record, `{<slot>: …}`, or `from-log` ``
 
-E0713 は節の位置で 1 度だけ報告し、中の名前はセクションとして解決しない。そのため `tile-test` が引数の欠落を重ねて数えることもない。ただし、どこに書かれても成り立つ規則は中でも適用される：`given` の中のワイルドカードは引き続き [E0109](#e0109-test-wildcard-misuse)、`reducer-test` の `expect` の中で slot を名指さない `<slots.X>` は引き続き [E0103](#e0103-undef-ref-undef-slot) である。
+E0713 は節の位置（`expect.effects` の要素ならその要素の位置）で 1 度だけ報告し、中の名前はセクションとして解決しない。そのため `tile-test` が引数の欠落を重ねて数えることもない。ただし、どこに書かれても成り立つ規則は中でも適用される：`given` の中のワイルドカードは引き続き [E0109](#e0109-test-wildcard-misuse)、`reducer-test` の `expect` の中で slot を名指さない `<slots.X>` は引き続き [E0103](#e0103-undef-ref-undef-slot) である。
 
 **修正**：受理される形で書く。これらの位置はすべて codegen 側でも throw するため、`check` を飛ばした呼び出し元は、静かに書き換えられた主張ではなく名前付きの失敗を受け取る。
 
