@@ -474,6 +474,32 @@ function checkTestEffects(list: Expr, sym: SymbolTable, errors: KumikiError[], c
   }
 }
 
+type MockCall = Expr & { kind: "Call" };
+
+/** `ok(...)` and `err(...)` carry one payload, `()` on a `Unit` half; `delay` its ms and one outcome. */
+const MOCK_ARITY = { ok: 1, err: 1, delay: 2 } as const;
+
+function mockArityError(
+  form: keyof typeof MOCK_ARITY,
+  effect: string,
+  call: MockCall,
+): KumikiError | undefined {
+  const wants = MOCK_ARITY[form];
+  const got = call.args.length;
+  if (got === wants) return undefined;
+  return {
+    code: "E0213",
+    kind: "call-arity-mismatch",
+    message: `Mock "${form}" for "${effect}" expects ${wants} argument(s) but got ${got}`,
+    pos: call.pos,
+  };
+}
+
+type MockOutcome = MockCall & { callee: "ok" | "err" };
+
+const isMockOutcome = (v: Expr | undefined): v is MockOutcome =>
+  v?.kind === "Call" && (v.callee === "ok" || v.callee === "err");
+
 function checkTestMockValues(
   rec: Expr | undefined,
   sym: SymbolTable,
@@ -481,27 +507,33 @@ function checkTestMockValues(
   ctx: Ctx,
   episode = false,
 ): void {
-  const checkOutcome = (effect: string, call: Expr & { kind: "Call" }): void => {
+  const checkOutcome = (effect: string, call: MockOutcome): void => {
     for (const a of call.args) checkExpr(a, sym, errors, ctx);
-    const payload = call.args[0];
-    const outcome = call.callee === "ok" ? "ok" : "err";
-    if (payload) checkAgainst(payload, effectOutcomeType(effect, outcome, sym), sym, errors, ctx);
+    const arity = mockArityError(call.callee, effect, call);
+    if (arity) {
+      errors.push(arity);
+      return;
+    }
+    const [payload] = call.args;
+    if (payload) {
+      checkAgainst(payload, effectOutcomeType(effect, call.callee, sym), sym, errors, ctx);
+    }
   };
   for (const f of recordFieldsOf(rec)) {
     const v = f.value;
     if (episode && v.kind === "Ref" && (v.name === "from-log" || v.name === "ignore")) continue;
-    const outcome = v.kind === "Call" && (v.callee === "ok" || v.callee === "err") ? v : undefined;
-    if (outcome) {
-      checkOutcome(f.name, outcome);
+    if (isMockOutcome(v)) {
+      checkOutcome(f.name, v);
       continue;
     }
     if (v.kind === "Call" && v.callee === "delay" && !episode) {
-      const [ms, inner] = v.args;
-      if (ms) checkExpr(ms, sym, errors, ctx);
-      if (inner?.kind === "Call" && (inner.callee === "ok" || inner.callee === "err")) {
-        checkOutcome(f.name, inner);
-        continue;
+      for (const [i, a] of v.args.entries()) {
+        if (i !== 1) checkExpr(a, sym, errors, ctx);
+        else if (isMockOutcome(a)) checkOutcome(f.name, a);
       }
+      const arity = mockArityError("delay", f.name, v);
+      if (arity) errors.push(arity);
+      if (arity || isMockOutcome(v.args[1])) continue;
     }
     // An `episode-test`'s mocks have their own diagnostic, one section up.
     if (episode) continue;
