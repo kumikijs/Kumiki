@@ -87,6 +87,16 @@ export function emitId(eff: Pick<EffectSpec, "policy"> | undefined, emit: EmitSp
   return emit.id ?? `${emit.effect}#${readEnv("effect-id", newId)}`;
 }
 
+/** `emit` carrying the key its effect's `latest-per-key` policy reads, as a reducer body's emit does. */
+export function withPolicyKey(
+  eff: Pick<EffectSpec, "policy"> | undefined,
+  emit: EmitSpec,
+): EmitSpec {
+  const p = eff?.policy;
+  if (p?.kind !== "latest-per-key" || emit.key !== undefined) return emit;
+  return { ...emit, key: p.keyOf(emit.args[0]) };
+}
+
 type Dispatcher = {
   dispatch(emit: EmitSpec): void;
   dispose(): void;

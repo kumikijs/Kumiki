@@ -127,21 +127,22 @@ const ROWS: Row[] = [
     renders: "Close",
   },
   { label: "image, no alt", tile: "image", args: 'src="a.png"', reported: true, renders: null },
-  // A value that is not a Text counts as written, in either spelling, and the element does not
-  // carry it as a name: #988 types these props.
+  // A value that is not a Text counts as written, in either spelling. An aria-label is written as
+  // its show, as every ARIA value is, so a variant names the element by its tag; an image drops an
+  // alt that is no Text.
   {
     label: "button, aria-label argument that is a variant",
     tile: "button",
     args: "aria-label=Dot",
     reported: false,
-    renders: "[object Object]",
+    renders: "Dot",
   },
   {
     label: "link, aria-label argument that is a variant",
     tile: "link",
     args: 'to="/", aria-label=Dot',
     reported: false,
-    renders: "[object Object]",
+    renders: "Dot",
   },
   {
     label: "image, alt argument that is a variant",
@@ -156,7 +157,7 @@ const ROWS: Row[] = [
     args: 'aria-label="Close"',
     block: "aria-label: Dot",
     reported: false,
-    renders: "[object Object]",
+    renders: "Dot",
   },
 ];
 
