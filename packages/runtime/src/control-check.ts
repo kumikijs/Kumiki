@@ -32,7 +32,13 @@ export type ControlState = {
   contentEditable: string | null;
 };
 
-export function readControl(el: Element): ControlState | null {
+/**
+ * The state of the control a verb aimed at `el` would drive: `el` itself, the control a `<label>`
+ * labels, or a disabled control `el` sits inside. The browser tier evaluates this in the page, so
+ * it closes over nothing. An in-process caller that acts on that control passes `judged`, which
+ * receives it, so the two read one rule.
+ */
+export function readControl(el: Element, judged?: { element?: Element }): ControlState | null {
   const CONTROLS = "input, textarea, select, button";
   const isControl = (e: Element): boolean =>
     e.matches(CONTROLS) || e.getAttribute("contenteditable") !== null;
@@ -55,6 +61,7 @@ export function readControl(el: Element): ControlState | null {
     }
   }
 
+  if (judged) judged.element = target;
   const c = target as Element & { disabled?: unknown; readOnly?: unknown };
   return {
     tag: target.tagName.toLowerCase(),

@@ -7,9 +7,9 @@ import {
   rejectedBatchText,
   reportRejectedBatch,
   standInValue,
+  valueEqual,
 } from "./core.ts";
 import { isPositiveInt } from "./positive-int.ts";
-import { valueEqual } from "./stdlib.ts";
 import type { EpisodeLogEntry, EpisodeMockPolicy } from "./testkit/episode-log.ts";
 import {
   compareReducerExpect,

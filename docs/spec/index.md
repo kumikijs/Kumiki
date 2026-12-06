@@ -121,6 +121,7 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | [E0238](./errors.md#e0238-unindexable-read) | `unindexable-read` | all | core |
 | [E0239](./errors.md#e0239-negative-theme-length) | `negative-theme-length` | app | style |
 | [E0240](./errors.md#e0240-reserved-field-name) | `reserved-field-name` | all | core |
+| [E0242](./errors.md#e0242-parse-skips-refinement) | `parse-skips-refinement` | all | stdlib |
 | [W0213](./errors.md#w0213-handler-on-inert-tile-warning) | `handler-on-inert-tile` | tile | core |
 | [W0214](./errors.md#w0214-fmt-placeholder-argument-mismatch-warning) | `fmt-placeholder-argument-mismatch` | all | stdlib |
 | [W0216](./errors.md#w0216-selection-beside-bind-warning) | `selection-beside-bind` | tile | forms |
