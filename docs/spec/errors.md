@@ -398,7 +398,15 @@ Inside a `reducer-test` `expect`, a wildcard nested in a structured Set member o
 
 > `Test wildcard "<slots.pick>" cannot stand inside a Set member or map key: the member or key is keyed by its whole value, so a wildcard there can only be the whole member or key`
 
-**Fix**: Remove the wildcard, or move it into the `reducer-test` `expect`. For a nested one, write the member or key out in full, or put the wildcard in place of the whole member or key (`[<slots.pick>]`, where slot `pick` holds the whole record).
+Inside a `reducer-test` `expect`, a wildcard is E0109 too wherever the test compares no whole value at it. One that an expression computes with — an operand, a receiver, an argument of a call, a branch of an `if` (`{count: <slots.step> + 5}`, `{label: <slots.count>.show}`) — is lowered as the marker the test matches, so the expression computes with that marker rather than the value the run left, and the test could never pass. The expected `panic` is text the panic's message must contain, and an `expect.effects` entry names an effect, so a wildcard can be neither. A wildcard reported here has no type, so it draws no type error of its own.
+
+> `Test wildcard "<slots.step>" cannot be computed with: it is matched against the value the run left, so an expression around it computes with the wildcard itself and the test can never pass`
+
+> `Test wildcard "<any-id>" cannot stand for the expected panic: the test looks for that text in the panic's message, and a wildcard is no text, so it never matches`
+
+> `Test wildcard "<any-id>" cannot stand for an expected effect: an expected effect is written by its name, and only its arguments can be wildcards`
+
+**Fix**: Remove the wildcard, or move it into the `reducer-test` `expect`. For a nested one, write the member or key out in full, or put the wildcard in place of the whole member or key (`[<slots.pick>]`, where slot `pick` holds the whole record). For one an expression computes with, write the value out (`count: 8`), or put the wildcard in place of the whole value (`count: <slots.count>`). For the expected panic, write text its message contains; for an expected effect, write its name.
 
 ### E0111 `orphan-sub-routes`
 
