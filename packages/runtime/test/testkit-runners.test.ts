@@ -233,6 +233,7 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
     slots: { users: { value: {} }, error: { value: "" } },
     live: {},
     effects: {},
+    caps: [],
     reducers: [
       {
         name: "fetchUser",
@@ -319,6 +320,7 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
       slots: { keys: { value: [] } },
       live: {},
       effects: {},
+      caps: [],
       reducers: [
         {
           name: "ask",

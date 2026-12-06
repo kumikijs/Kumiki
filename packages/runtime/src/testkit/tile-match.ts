@@ -1,4 +1,4 @@
-import { valueEqual } from "../stdlib.ts";
+import { valueEqual } from "../core.ts";
 import { _jsonStr } from "./expect.ts";
 
 function tileField(node: unknown, k: string): unknown {
