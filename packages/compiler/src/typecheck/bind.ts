@@ -22,7 +22,7 @@ import {
 } from "./context.ts";
 import { pushMismatch } from "./expr.ts";
 import { inferType, prim } from "./infer.ts";
-import { classifyMember, receiverName } from "./members.ts";
+import { classifyMember, receiverName, unplacedMemberMessage } from "./members.ts";
 
 const BIND_CONTROLS = new Set([
   "input",
@@ -44,21 +44,54 @@ export function checkBindTargetSteps(
   const bind = propOf(t, "bind", ctx)?.value;
   if (!bind) return;
   for (const step of bindTarget(bind).steps) {
-    if (step.kind === "Index") {
-      checkIndexIsPlace(indexStep(inferType(step.base, sym, ctx), sym), step, "bind", errors);
+    switch (step.kind) {
+      case "Index": {
+        const at = indexStep(inferType(step.base, sym, ctx), sym);
+        checkIndexIsPlace(at, step, "bind", errors);
+        // Past an index that names no place, the target names none, so later steps are not judged.
+        if (at.kind === "no-place") return;
+        break;
+      }
+      case "MethodCall": {
+        const hint =
+          step.method === "get" && step.args.length === 0
+            ? ' — the unwrap step is written ".get"'
+            : " — a member derives a value, so there is no place in the receiver for the control to write";
+        errors.push({
+          code: "E0602",
+          kind: "unassignable-member",
+          message: `Cannot bind through "${callStepAsWritten(step)}": a bind target is a path, and a call is not a step of one${hint}`,
+          pos: step.pos,
+        });
+        // Past a call, the target names no place, so later steps are not judged.
+        return;
+      }
+      case "FieldAccess": {
+        const raw = inferType(step.base, sym, ctx);
+        const member = classifyMember(raw, step.field, sym);
+        const base = unaliasType(raw, sym);
+        // A field is a place; a name the receiver lacks is the read's E0108; an undecidable
+        // receiver stays silent, as on the read side.
+        if (base === null || (member !== "member" && member !== "union-member")) break;
+        const message = unplacedMemberMessage(member, raw, base, step.field, "bind", sym);
+        if (message === null) break;
+        errors.push({ code: "E0602", kind: "unassignable-member", message, pos: step.pos });
+        // Past a member that is not the unwrap step, the target names no place, so later steps
+        // are not judged.
+        return;
+      }
     }
-    if (step.kind !== "MethodCall") continue;
-    const hint =
-      step.method === "get" && step.args.length === 0
-        ? ' — the unwrap step is written ".get"'
-        : " — a member derives a value, so there is no place in the receiver for the control to write";
-    errors.push({
-      code: "E0602",
-      kind: "unassignable-member",
-      message: `Cannot bind through "${callStepAsWritten(step)}": a bind target is a path, and a call is not a step of one${hint}`,
-      pos: step.pos,
-    });
   }
+}
+
+/**
+ * Whether {@link checkBindTargetSteps} reported the target as naming no place. Its E0602 stands at
+ * the target's start, so a check of what the control reads or writes there leaves it the one report.
+ */
+export function bindNamesNoPlace(bind: Expr, errors: readonly KumikiError[]): boolean {
+  return errors.some(
+    (e) => e.code === "E0602" && e.pos.line === bind.pos.line && e.pos.col === bind.pos.col,
+  );
 }
 
 /**
@@ -261,7 +294,7 @@ export function checkToggleBind(
     });
   }
   const bound = inferType(bindExpr, sym, ctx);
-  if (bound === null) return;
+  if (bound === null || bindNamesNoPlace(bindExpr, errors)) return;
   if (t.name === "radio") {
     if (value) checkAgainst(value.value, bound, sym, errors, ctx);
     return;
@@ -287,6 +320,7 @@ export function checkInputBindType(
   const typeExpr = propOf(t, "type", ctx)?.value;
   const literal = typeExpr === undefined ? "text" : typeExpr.kind === "Str" ? typeExpr.value : null;
   if (literal === "file") return;
+  if (bindNamesNoPlace(bind, errors)) return;
   const bound = inferType(bind, sym, ctx);
   const u = unaliasType(bound, sym);
   if (!u || u.kind === "TypeRef") return;
