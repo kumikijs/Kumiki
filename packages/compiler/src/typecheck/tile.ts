@@ -10,6 +10,7 @@ import {
   type TypeExpr,
   type UiEventKind,
 } from "../ast.ts";
+import { targetAsWritten } from "../bind-target.ts";
 import {
   BUILTIN_TILES,
   contentArg,
@@ -416,15 +417,15 @@ function notATile(found: NotATile, place: TilePlace, pos: Pos): KumikiError {
       ? `${place.of} renders a positional argument only when it is a tile, so this one renders nothing`
       : `${placeName(place)} has to be a tile`;
   // A `let` is a value only as a child: where a whole tile-expr stands, the parser refuses one. A
-  // positional argument is a `child` place only under a container, so the call suggested here
-  // renders there.
+  // positional argument is a `child` place only under a container, so the calls suggested here
+  // render there.
   const message =
     found.kind === "uncalled"
       ? `\`${found.name}\` is a builtin tile named without its call: ${rule}. ` +
         `Call it — \`${found.name}()\``
       : `A value is not a tile: ${rule}. Show the value with a tile — \`text(…)\`` +
         (place.kind === "child"
-          ? " — or, for a `let`, write the value where it is used or compute it in a `fn`"
+          ? " — or write it where it is used, a `fn` call as `Card(f())` and a `let`'s value in place of its name"
           : "");
   return { code: "E0128", kind: "value-as-child", message, pos };
 }
@@ -721,11 +722,10 @@ function checkTileCall(
     const typeVal = propOf(t, "type", ctx)?.value;
     const isFileType = typeVal?.kind === "Str" && typeVal.value === "file";
     if (bindVal && isFileType) {
-      const slotName = bindVal.kind === "Ref" ? bindVal.name : "<expr>";
       errors.push({
         code: "E0205",
         kind: "bind-on-file-input",
-        message: `input(type="file") does not support bind="${slotName}"; receive files via a ui.change reducer with $event.files.head (see docs/spec/forms.md)`,
+        message: `input(type="file") does not support bind=${targetAsWritten(bindVal)}; receive files via a ui.change reducer with $event.files.head (see docs/spec/forms.md)`,
         pos: bindVal.pos,
       });
     }
