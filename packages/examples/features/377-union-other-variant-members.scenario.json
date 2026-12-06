@@ -1,0 +1,74 @@
+{
+  "steps": [
+    {
+      "label": "initial state",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "job": { "_tag": "Queued" },
+          "pick": { "_tag": "Skip" },
+          "shown": 0,
+          "backup": { "_tag": "Queued" },
+          "bumped": { "_tag": "Queued" },
+          "kept": { "_tag": "Skip" }
+        }
+      }
+    },
+    {
+      "label": "on Queued and Skip, get-or gives its default, or the other value, and map and filter the receiver",
+      "do": { "click": "#read" },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "shown": 0,
+          "backup": { "_tag": "Ok", "_0": -1 },
+          "bumped": { "_tag": "Queued" },
+          "kept": { "_tag": "Skip" }
+        },
+        "domIncludes": ["shown: 0", "backup: Ok -1", "bumped: Queued", "kept: Skip"]
+      }
+    },
+    {
+      "label": "fail puts a variant with a payload in the slot",
+      "do": { "click": "#fail" },
+      "expect": { "noErrors": true, "state": { "job": { "_tag": "Failed", "_0": "disk full" } } }
+    },
+    {
+      "label": "on Failed, map keeps the variant and its payload as they are",
+      "do": { "click": "#read" },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "shown": 0,
+          "backup": { "_tag": "Ok", "_0": -1 },
+          "bumped": { "_tag": "Failed", "_0": "disk full" }
+        },
+        "domIncludes": ["shown: 0", "backup: Ok -1", "bumped: Failed: disk full"]
+      }
+    },
+    {
+      "label": "finish puts an Ok in the slot",
+      "do": { "click": "#finish" },
+      "expect": { "noErrors": true, "state": { "job": { "_tag": "Ok", "_0": 41 } } }
+    },
+    {
+      "label": "choose puts a Some in the slot",
+      "do": { "click": "#choose" },
+      "expect": { "noErrors": true, "state": { "pick": { "_tag": "Some", "_0": 5 } } }
+    },
+    {
+      "label": "on Ok and Some, the same reads find the value",
+      "do": { "click": "#read" },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "shown": 41,
+          "backup": { "_tag": "Ok", "_0": 41 },
+          "bumped": { "_tag": "Ok", "_0": 42 },
+          "kept": { "_tag": "Some", "_0": 5 }
+        },
+        "domIncludes": ["shown: 41", "backup: Ok 41", "bumped: Ok 42", "kept: Some 5"]
+      }
+    }
+  ]
+}
