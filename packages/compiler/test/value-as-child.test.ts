@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { BUILTIN_TILES } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
 import { checkSource, codesOf, pointedErrorsOf } from "./helpers/diagnostics.ts";
+import { withRoot } from "./helpers/programs.ts";
 
 const program = (home: string) => `tile Card in={label: Text} = text($1.label)
 tile Home = ${home}
@@ -330,6 +331,16 @@ describe("a tile's name written where a tile belongs", () => {
     expect(found(home, extra)).toEqual([]);
   });
 
+  // Every builtin's name but the two the tile and its column are written with.
+  const BUILTIN_NAMED = [...BUILTIN_TILES].filter((n) => n !== "column" && n !== "text");
+
+  it.each(
+    BUILTIN_NAMED,
+  )("is the program's tile %s written alone in a container, with none of the builtin's checks", (name) => {
+    const src = withRoot(name, `tile ${name} = text("mine")`);
+    expect([checkSource(src), checkSource(src, { strictA11y: true })]).toEqual([[], []]);
+  });
+
   it("is the tile beside a fn of the same name, which a value position still reads", () => {
     const home = "column(leaf, text(leaf))";
     expect(found(home, `${LEAF}fn leaf() -> Text = "f"\n`)).toEqual([
@@ -347,7 +358,7 @@ describe("a tile's name written where a tile belongs", () => {
     ],
     ["under a loop variable of the same name", "column(for leaf in xs column(leaf()))", LEAF],
     ["given its input, as its capitalised twin is", "column(needs(total), Needs(total))", NEEDS],
-    ["given a loop variable as its input", "column(for x in xs needs(x))", NEEDS],
+    ["given a loop variable as its input", "column(for x in xs column(needs(x)))", NEEDS],
   ])("is the tile called %s", (_, home, extra) => {
     expect(found(home, extra)).toEqual([]);
   });

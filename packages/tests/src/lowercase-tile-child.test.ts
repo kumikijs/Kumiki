@@ -64,6 +64,7 @@ tile App = column(HideBtn, when(show, column(leaf)))`),
 
   it.each([
     ["as a container's bare child", withApp(`${ALWAYS_PANICKING}\ntile App = column(leaf)`)],
+    ["as a container's called child", withApp(`${ALWAYS_PANICKING}\ntile App = column(leaf())`)],
     [
       "in a when arm",
       withApp(`${ALWAYS_PANICKING}\nslot show : Bool = true\ntile App = column(when(show, leaf))`),
@@ -105,7 +106,10 @@ tile App = column(LoadBtn, leaf)`),
     expect(rendered.html).toContain("caught: get called on None");
   });
 
-  it("reads the slots in its body, not the bindings where it is written, as its capitalised twin does", async () => {
+  it.each([
+    ["written alone", "leaf, Leaf"],
+    ["called", "leaf(), Leaf()"],
+  ])("reads the slots in its body, not the bindings where it is %s, as its capitalised twin does", async (_, children) => {
     // `leaf` is checked on its own, where `name` is the slot, so the loop's `name` must not reach it.
     const { root } = await mountSource(
       withApp(`slot leaf : Text = "hello"
@@ -113,7 +117,7 @@ slot name : Text = "the slot"
 slot names : List(Text) = ["the loop"]
 tile leaf = text("leaf: " + name)
 tile Leaf = text("Leaf: " + name)
-tile App = column(for name in names column(leaf, Leaf))`),
+tile App = column(for name in names column(${children}))`),
     );
     expect(root.textContent).toContain("leaf: the slot");
     expect(root.textContent).toContain("Leaf: the slot");

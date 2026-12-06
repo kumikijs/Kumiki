@@ -105,8 +105,8 @@ export function positionalIsTile(name: string): boolean {
 }
 
 // A tile's name at a child position is that tile, whatever else shares the name, and so is its
-// call, which the parser reads as an expression unless the name is capitalised: both are the
-// call of the tile with what is written. The checker, the reference graph, the expansion edges and
+// call, which the parser reads as an expression unless the name is capitalised or a builtin tile's,
+// whose call is the builtin's: both are the call of the tile with what is written. The checker, the reference graph, the expansion edges and
 // codegen read it through here so they agree.
 export function tileNamedAt<D>(
   callee: string,

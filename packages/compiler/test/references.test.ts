@@ -18,7 +18,8 @@ function refsOf(src: string, qname: string): string[] {
 }
 
 function fmt(r: Reference): string {
-  return r.pos ? `${r.layer}.${r.name}@${r.pos.line}:${r.pos.col}` : `${r.layer}.${r.name}@-`;
+  const at = r.pos ? `${r.layer}.${r.name}@${r.pos.line}:${r.pos.col}` : `${r.layer}.${r.name}@-`;
+  return r.builtin ? `${at} (builtin)` : at;
 }
 
 describe("reference walker", () => {
@@ -237,6 +238,28 @@ tile App = column(leaf(), text(leaf()), needs(n))
         "tile.needs@5:41",
         "slot.n@5:47",
       ]);
+    });
+
+    it("marks the builtin's call where the program defines a tile of a builtin's name", () => {
+      const src = `slot c : Bool = true
+tile divider = text("mine")
+tile App = column(divider(), divider, when(c, divider))
+`;
+      expect(refsOf(src, "tile.App")).toEqual([
+        "tile.divider@3:19 (builtin)",
+        "tile.divider@3:30",
+        "slot.c@3:44",
+        "tile.divider@3:47 (builtin)",
+      ]);
+    });
+
+    it("reads a loop variable passed to a called tile as the variable, not a slot of its name", () => {
+      const src = `slot n : Int = 1
+slot xs : List(Int) = []
+tile needs in=Int = text($1.show)
+tile App = column(for n in xs column(needs(n)))
+`;
+      expect(refsOf(src, "tile.App")).toEqual(["slot.xs@4:28", "tile.needs@4:38"]);
     });
 
     it("is the tile under a loop variable of the same name", () => {
