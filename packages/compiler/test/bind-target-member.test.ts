@@ -154,9 +154,14 @@ describe("a member written as a step of a bind target", () => {
     expect(codesOf(bound(control))).toEqual([]);
   });
 
-  it("does not report `.get` on a union, as the left of := does not", () => {
-    expect(codesOf(bound("input(bind=u.get)"))).toEqual([]);
-    expect(codesOf(written("u.get", `"x"`))).toEqual([]);
+  it("does not report `.get` on a union that names Ok, as the left of := does not", () => {
+    const outcome = `type Outcome = Ok(Int) | Fail
+slot o : Outcome = Fail
+`;
+    expect(codesOf(program(`${outcome}tile App = column(input(bind=o.get))`))).toEqual([]);
+    expect(
+      codesOf(program(`${outcome}reducer r on=ui.click(B) do= o.get := 1\ntile App = column(B)`)),
+    ).toEqual([]);
   });
 
   it("leaves a name the receiver lacks to the read's E0108", () => {
