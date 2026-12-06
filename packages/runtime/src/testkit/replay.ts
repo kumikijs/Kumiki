@@ -1,11 +1,15 @@
+import { standardEffectCap } from "../core/standard-effects.ts";
 import {
   _setPathHelper,
   batchRejections,
   bindLabel,
+  CLAIMS_START_AT_EMIT,
   type EffectSpec,
+  type EmitRefusal,
   type EnvRead,
   emptyRoute,
   entryKey,
+  isGatedCap,
   KumikiPanic,
   type PanicCategory,
   type PanicCauseLink,
@@ -14,13 +18,14 @@ import {
   type ReducerSpec,
   type RefinementNaming,
   type RefinementRejection,
+  refusedEmitRecord,
   reportRejectedBatch,
   slotAccepts,
   standInValue,
+  valueEqual,
   withEnvReplay,
 } from "../core.ts";
 import { noReducerNamed, noSlotNamed } from "../dispatch-check.ts";
-import { valueEqual } from "../stdlib.ts";
 import type {
   EpisodeBindStep,
   EpisodeLogEntry,
@@ -39,7 +44,13 @@ export type ReplayApp = {
   live: Record<string, unknown>;
   slots: Record<string, SlotMetaLike>;
   reducers: ReducerSpec[];
-  effects: Record<string, Pick<EffectSpec, "errText">>;
+  effects: Record<string, Pick<EffectSpec, "errText" | "cap" | "policy">>;
+  /**
+   * What `app.caps` declares. Replay refuses an emit of an effect gated on a capability not
+   * listed here, a standard effect by the capability `mount` installs it under. An empty cap and
+   * `http.cancel` are not gated, as the live dispatcher does not check them.
+   */
+  caps: readonly string[];
 };
 
 type MissingEntryReducer = {
@@ -103,6 +114,8 @@ export type ReplayEvent =
       value: unknown;
       source: "from-log" | "fixed" | "ignored";
     }
+  /** A refused emit releasing the `effect-start` its policy claimed at the emit. */
+  | { kind: "effect-cancel"; episodeId: string; stepIndex: number; name: string }
   | { kind: "signal-update"; episodeId: string; stepIndex: number; dirty: string[] }
   | {
       kind: "panic";
@@ -197,6 +210,18 @@ function entryPayload(
     }
   }
   return found ? { $1: value } : undefined;
+}
+
+/**
+ * Why the live dispatcher refuses an emit of `name`, or `undefined` when it dispatches it. A
+ * standard effect the program's table lacks is checked under the capability `mount` installs it
+ * under, since replay installs none.
+ */
+function refusalOf(app: ReplayApp, name: string): EmitRefusal | undefined {
+  const cap = Object.hasOwn(app.effects, name) ? app.effects[name]?.cap : standardEffectCap(name);
+  if (cap === undefined) return { category: "effect" };
+  if (!isGatedCap(cap) || app.caps.includes(cap)) return undefined;
+  return { category: "capability", cap };
 }
 
 /** A `reducer` step, or a `panic` step that names the reducer whose body threw. */
@@ -352,6 +377,25 @@ export function executeEpisode(
     return list[idx] ?? [];
   };
 
+  // The steps the live dispatcher writes for an emit it refuses: the panic alone, or, under a
+  // policy that claims the `effect-start` at the emit, that start, the panic, then the cancel that
+  // releases it. Nothing runs, so no result follows. Says whether replay stopped there.
+  const replayRefusal = (
+    refused: { effect: string; args?: unknown[] },
+    why: EmitRefusal,
+  ): boolean => {
+    const name = refused.effect;
+    const policy = Object.hasOwn(app.effects, name) ? app.effects[name]?.policy : undefined;
+    const claimed = policy !== undefined && CLAIMS_START_AT_EMIT[policy.kind];
+    const at = { episodeId: ep.id, stepIndex: 0, name };
+    if (claimed && emit({ kind: "effect-start", ...at, args: refused.args ?? [] })) return true;
+    const rec = refusedEmitRecord(name, why);
+    const panic = { message: rec.message, location: rec.location, category: rec.category };
+    panics.push(panic);
+    if (emit({ kind: "panic", episodeId: ep.id, stepIndex: 0, ...panic })) return true;
+    return claimed && emit({ kind: "effect-cancel", ...at });
+  };
+
   const queue: { reducer: ReducerSpec; payload: Record<string, unknown> }[] = [
     { reducer: entry, payload: entryIn ?? {} },
   ];
@@ -422,6 +466,11 @@ export function executeEpisode(
     }
     if (written === null) continue;
     for (const eEmit of res.emits ?? []) {
+      const refusal = refusalOf(app, eEmit.effect);
+      if (refusal !== undefined) {
+        if (replayRefusal(eEmit, refusal)) return { panics, unhandledErrors, stopped: true };
+        continue;
+      }
       const mock = mocks[eEmit.effect];
       if (
         emit({
