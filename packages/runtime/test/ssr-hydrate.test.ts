@@ -1,7 +1,6 @@
 import type { AppShape, MountedApp } from "@kumikijs/runtime";
 import { createEpisodeLogger, hydrate, mount, renderToString } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { bareApp } from "./helpers/app.ts";
 import { freshRoot } from "./helpers/dom.ts";
 import { memoryStorage } from "./helpers/episode-apps.ts";
 import { userApp, userProvider } from "./helpers/ssr-user-app.ts";
@@ -104,11 +103,11 @@ describe("hydrate", () => {
   });
 
   it("gives a slot the app declares as `__proto__` its snapshot entry, as an own entry", () => {
-    const slots: AppShape["slots"] = { count: { value: 0 } };
-    Object.defineProperty(slots, "__proto__", { value: { value: 0 }, enumerable: true });
-    const app = bareApp({ slots, root: () => ({ kind: "text", text: "x" }) });
+    const app = makeApp();
+    Object.defineProperty(app.slots, "__proto__", { value: { value: 0 }, enumerable: true });
 
     const handle = mount(app, target, {
+      providers: { "http.get": userProvider() },
       ssrSnapshot: JSON.parse('{"count": 3, "__proto__": 7}') as Record<string, unknown>,
     });
 
