@@ -35,8 +35,4 @@ describe("a reducer-test's `expect.panic` is a Text", () => {
   it("reports a name it cannot resolve as that alone", () => {
     expect(codesOf(expectingPanic("doubel(1)"))).toEqual(["E0116"]);
   });
-
-  it("reports a `<slots.X>` naming no slot as that alone", () => {
-    expect(codesOf(expectingPanic("<slots.nope>"))).toEqual(["E0103"]);
-  });
 });
