@@ -8,8 +8,9 @@ import {
   type TileProp,
   type TypeExpr,
 } from "../ast.ts";
-import { bindTarget } from "../bind-target.ts";
+import { bindTarget, callStepAsWritten } from "../bind-target.ts";
 import { INPUT_BIND_TYPES, inputBindBase } from "../input-bind.ts";
+import { textLiteral } from "../text-literal.ts";
 import { checkAgainst, checkIndexIsPlace, indexStep, unwrappedType } from "./against.ts";
 import {
   type Ctx,
@@ -59,7 +60,7 @@ export function checkBindTargetSteps(
         errors.push({
           code: "E0602",
           kind: "unassignable-member",
-          message: `Cannot bind through ".${step.method}(${step.args.length === 0 ? "" : "…"})": a bind target is a path, and a call is not a step of one${hint}`,
+          message: `Cannot bind through "${callStepAsWritten(step)}": a bind target is a path, and a call is not a step of one${hint}`,
           pos: step.pos,
         });
         // Past a call, the target names no place, so later steps are not judged.
@@ -168,7 +169,7 @@ function bindRootNotASlot(root: Expr, sym: SymbolTable, ctx: Ctx): RootReport | 
     case "Str":
       // Unquoted, a name a local hides is that local, which is no slot either.
       return notASlot(
-        `the text literal ${JSON.stringify(root.value)}`,
+        `the text literal ${textLiteral(root.value)}`,
         "a literal is a value",
         sym.slots.has(root.value) && !ctx.localBinds.has(root.value)
           ? `Write the slot's name without quotes: bind=${root.value}`
@@ -425,7 +426,7 @@ export function checkErrorField(
     switch (step.kind) {
       case "MethodCall":
         refuse(
-          `error(field=…) cannot step through ".${step.method}(${step.args.length === 0 ? "" : "…"})": a call is not a step of a path. ${steps}`,
+          `error(field=…) cannot step through "${callStepAsWritten(step)}": a call is not a step of a path. ${steps}`,
           step.pos,
         );
         return;
@@ -482,7 +483,7 @@ function errorFieldRootProblem(
         ? { named: `"route"`, is: "it is the route slot, whose type carries no refinement to fail" }
         : { named: `"${root.name}"`, is: "it is not a slot" };
     case "Str": {
-      const named = `the text literal ${JSON.stringify(root.value)}`;
+      const named = `the text literal ${textLiteral(root.value)}`;
       return sym.slots.has(root.value) && !ctx.localBinds.has(root.value)
         ? {
             named,

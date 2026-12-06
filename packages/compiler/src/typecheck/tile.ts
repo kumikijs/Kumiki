@@ -10,6 +10,7 @@ import {
   type TypeExpr,
   type UiEventKind,
 } from "../ast.ts";
+import { targetAsWritten } from "../bind-target.ts";
 import {
   BUILTIN_TILES,
   contentArg,
@@ -723,11 +724,10 @@ function checkTileCall(
     const typeVal = propOf(t, "type", ctx)?.value;
     const isFileType = typeVal?.kind === "Str" && typeVal.value === "file";
     if (bindVal && isFileType) {
-      const slotName = bindVal.kind === "Ref" ? bindVal.name : "<expr>";
       errors.push({
         code: "E0205",
         kind: "bind-on-file-input",
-        message: `input(type="file") does not support bind="${slotName}"; receive files via a ui.change reducer with $event.files.head (see docs/spec/forms.md)`,
+        message: `input(type="file") does not support bind=${targetAsWritten(bindVal)}; receive files via a ui.change reducer with $event.files.head (see docs/spec/forms.md)`,
         pos: bindVal.pos,
       });
     }
