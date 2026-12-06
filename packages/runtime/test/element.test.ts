@@ -369,18 +369,77 @@ describe("a write to a name the app declares no slot for", () => {
     expect(warnings).toEqual([expect.stringContaining(`no slot named "${name}"`)]);
   });
 
-  it.each([
-    ["conut", false],
-    ["toString", false],
-    ["__proto__", false],
-    ["count", true],
-    ["route", true],
-  ])("the setSlot seam answers %j with %s", (name, accepted) => {
+  it("names every slot the write could have meant, `route` included", () => {
     const app = mountApp(makeApp());
-    const value = name === "route" ? app.live.route : 3;
     const warnings = captureConsole("warn");
-    expect(app._setSlot(name, value)).toBe(accepted);
-    expect(Object.hasOwn(app.live, name)).toBe(accepted);
-    expect(warnings).toHaveLength(accepted ? 0 : 1);
+    app._setSlot("conut", 3);
+    expect(warnings).toEqual([expect.stringContaining("(its slots: count, name, route)")]);
+  });
+
+  // A refinement's refusal is silent: a bound control refuses that way on every bad keystroke.
+  it.each([
+    { name: "conut", value: 3, accepted: false, warned: 1 },
+    { name: "toString", value: 3, accepted: false, warned: 1 },
+    { name: "__proto__", value: 3, accepted: false, warned: 1 },
+    { name: "count", value: -1, accepted: false, warned: 0 },
+    { name: "count", value: 3, accepted: true, warned: 0 },
+    { name: "route", value: "a copy of the route", accepted: true, warned: 0 },
+  ])("the setSlot seam answers $name = $value with $accepted and warns $warned time(s)", ({
+    name,
+    value,
+    accepted,
+    warned,
+  }) => {
+    const app = mountApp(makeApp());
+    const written = name === "route" ? { ...(app.live.route as object) } : value;
+    const before = { ...app.live };
+    const warnings = captureConsole("warn");
+    expect(app._setSlot(name, written)).toBe(accepted);
+    expect(app.live).toEqual(accepted ? { ...before, [name]: written } : before);
+    if (accepted) expect(app.live[name]).toBe(written);
+    expect(Object.getPrototypeOf(app.live)).toBe(Object.prototype);
+    expect(warnings).toHaveLength(warned);
+  });
+
+  it.each([
+    { write: "setSlot count = 5", run: (el: SlotElement) => el.setSlot("count", 5), taken: true },
+    {
+      write: "setSlot count = -1",
+      run: (el: SlotElement) => el.setSlot("count", -1),
+      taken: false,
+    },
+    { write: "setSlot conut = 5", run: (el: SlotElement) => el.setSlot("conut", 5), taken: false },
+    {
+      write: "setSlots of count and name",
+      run: (el: SlotElement) => el.setSlots({ count: 5, name: "ada" }),
+      taken: true,
+    },
+    {
+      write: "setSlots of count and conut",
+      run: (el: SlotElement) => el.setSlots({ conut: 1, count: 5 }),
+      taken: false,
+    },
+    {
+      write: "setSlots of count = -1 and name",
+      run: (el: SlotElement) => el.setSlots({ count: -1, name: "ada" }),
+      taken: false,
+    },
+  ])("the element's $write answers $taken", ({ run, taken }) => {
+    const tag = freshTag();
+    defineKumikiElement(tag, makeApp());
+    const el = document.createElement(tag) as SlotElement;
+    host.appendChild(el);
+    captureConsole("warn");
+    expect(run(el)).toBe(taken);
+  });
+
+  it("setSlots makes every write it is handed, past one that is refused", () => {
+    const tag = freshTag();
+    defineKumikiElement(tag, makeApp());
+    const el = document.createElement(tag) as SlotElement;
+    host.appendChild(el);
+    captureConsole("warn");
+    el.setSlots({ conut: 1, count: -1, name: "ada" });
+    expect(el.getSlot("name")).toBe("ada");
   });
 });

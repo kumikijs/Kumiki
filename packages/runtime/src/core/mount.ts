@@ -662,7 +662,7 @@ export function mountCore(
   seams._setSlot = (name, value, at, from) => {
     // Own keys only: a name the prototype answers (`toString`, `__proto__`) is no slot either.
     if (name !== "route" && !Object.hasOwn(app.slots, name)) {
-      const declared = Object.keys(app.slots).join(", ") || "none";
+      const declared = [...Object.keys(app.slots), "route"].join(", ");
       console.warn(
         `kumiki: the app declares no slot named "${name}", so the write to it was refused (its slots: ${declared}).`,
       );
