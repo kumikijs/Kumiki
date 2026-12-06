@@ -1,0 +1,54 @@
+# Feature: on a program's own union that names a variant `Some` or `Ok`, a
+# member's result has the type it has over the `Option` or `Result` the union
+# is read as: `get-or`, `get` and `get-err` give a payload, `is-some` and
+# `is-ok` a `Bool`, `to-list` a `List` and `to-option` an `Option`. `filter`,
+# `or` and `flat-map` hand back the receiver or a value of its type, so their
+# result is the union itself. So `label := reading.get-or(0)`, with `label` a
+# `Text` slot, is E0201 `Expected Text but got Int`, and
+# `ready := reading.to-list` is E0201 `Expected Bool but got List(Int)`.
+#
+# `reading` starts `Some(7)` and `fetch` starts `Ok(4)`. `read` copies what the
+# members give into slots of those types: 7, true, [7], `Some(7)` and
+# `Some(4)`. After `clear` sets `reading` to `Pending` and `fetch` to
+# `Waiting`, `read` gives 0, false, [], `Pending` and `None`.
+
+type Reading = Some(Int) | Pending
+type Fetch   = Ok(Int) | Waiting
+
+slot reading : Reading     = Some(7)
+slot fetch   : Fetch       = Ok(4)
+slot points  : Int         = -1
+slot ready   : Bool        = false
+slot all     : List(Int)   = [-1]
+slot kept    : Reading     = Pending
+slot fetched : Option(Int) = None
+
+reducer read on=ui.click(ReadBtn) do= points  := reading.get-or(0)
+                                      ready   := reading.is-some
+                                      all     := reading.to-list
+                                      kept    := reading.filter($1 > 0)
+                                      fetched := fetch.to-option
+reducer clear on=ui.click(ClearBtn) do= reading := Pending
+                                        fetch   := Waiting
+
+fn readingText(r: Reading) -> Text
+   = match r with
+       | Some(n) -> "Some " + n.show
+       | Pending -> "Pending"
+
+tile ReadBtn  = button(text="read") {id: "read"}
+tile ClearBtn = button(text="clear") {id: "clear"}
+
+tile App
+    = column(
+        row(ReadBtn, ClearBtn) {gap: "sm"},
+        text("points: " + points.show),
+        text("ready: " + ready.show),
+        text("kept: " + readingText(kept)),
+        text("fetched: " + fetched.map($1.show).get-or("none")))
+      {gap: "md"}
+
+app UnionMemberResult
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

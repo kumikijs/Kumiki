@@ -1,0 +1,60 @@
+{
+  "steps": [
+    {
+      "label": "initial state",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "reading": { "_tag": "Some", "_0": 7 },
+          "fetch": { "_tag": "Ok", "_0": 4 },
+          "points": -1,
+          "ready": false,
+          "all": [-1],
+          "kept": { "_tag": "Pending" },
+          "fetched": { "_tag": "None" }
+        }
+      }
+    },
+    {
+      "label": "read copies each member's result into a slot of its type",
+      "do": { "click": "#read" },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "points": 7,
+          "ready": true,
+          "all": [7],
+          "kept": { "_tag": "Some", "_0": 7 },
+          "fetched": { "_tag": "Some", "_0": 4 }
+        },
+        "domIncludes": ["points: 7", "ready: true", "kept: Some 7", "fetched: 4"]
+      }
+    },
+    {
+      "label": "clear sets both to the variant that holds nothing",
+      "do": { "click": "#clear" },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "reading": { "_tag": "Pending" },
+          "fetch": { "_tag": "Waiting" }
+        }
+      }
+    },
+    {
+      "label": "read on those gives the fallback, false, an empty list, Pending and None",
+      "do": { "click": "#read" },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "points": 0,
+          "ready": false,
+          "all": [],
+          "kept": { "_tag": "Pending" },
+          "fetched": { "_tag": "None" }
+        },
+        "domIncludes": ["points: 0", "ready: false", "kept: Pending", "fetched: none"]
+      }
+    }
+  ]
+}
