@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { createMarkdownRenderer, defineConfig } from "vitepress";
 import { escapedBacktickProblems } from "./code-spans";
 import { codeTableProblems } from "./code-table";
+import { runTogetherProblems } from "./line-breaks";
 
 // Node's ESM loader evaluates this config and cannot import the .ts entry of @kumikijs/syntax,
 // so the grammar JSON is required directly.
@@ -15,8 +16,9 @@ export default defineConfig({
   head: [["link", { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }]],
   cleanUrls: true,
   ignoreDeadLinks: false,
-  // A dead link fails the build, and so do a spec index whose code table disagrees with Error Codes
-  // and a code span that closes at a backtick written as \`.
+  // A dead link fails the build, and so do a spec index whose code table disagrees with Error Codes,
+  // a code span that closes at a backtick written as \`, and two inline elements on consecutive
+  // lines, which render run together.
   async buildEnd(site) {
     const md = await createMarkdownRenderer(
       site.srcDir,
@@ -36,6 +38,13 @@ export default defineConfig({
       throw new Error(
         "A backslash escapes nothing inside a code span; to show a backtick, delimit the span " +
           `with more backticks than it holds:\n${spans.join("\n")}`,
+      );
+    }
+    const runTogether = runTogetherProblems(md, site.pages, read);
+    if (runTogether.length > 0) {
+      throw new Error(
+        "A line break between two inline elements renders as nothing, so they run together; " +
+          `put a blank line (">" in a quote) or text between them:\n${runTogether.join("\n")}`,
       );
     }
   },
