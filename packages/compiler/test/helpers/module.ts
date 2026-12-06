@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { codegen, compile, type ExtendedCodegenOptions, lex, parse } from "@kumikijs/compiler";
-import type { AppShape } from "@kumikijs/runtime";
+import type { AppShape, TestResult } from "@kumikijs/runtime";
 import { expect } from "vitest";
 import { removeScratch } from "./scratch.ts";
 
@@ -59,6 +59,15 @@ export function compileOrFail(
     expect.fail(result.errors.map((e) => `${e.code} ${e.message}`).join("\n"));
   }
   return result.js;
+}
+
+/** What running each `test` definition of `src`'s generated module reports, in order. */
+export async function testResultsOf(src: string, prefix = "tests"): Promise<TestResult[]> {
+  const mod = await importModule<{ default: { _tests: { run: () => TestResult }[] } }>(
+    compileOrFail(src, { ...LOADABLE, includeTests: true }),
+    prefix,
+  );
+  return mod.default._tests.map((t) => t.run());
 }
 
 /** A fresh app instance from `src`'s generated module. */
