@@ -38,9 +38,10 @@ const cases = (calls: string[]) => UNIONS.flatMap((row) => calls.map((call) => (
 describe(".get's argument count on a program's own union that names Some or Ok", () => {
   // The same call over the Option or Result the union is read as is the reference: it is refused
   // at the same place, in the same words, with the union's name where the receiver is named.
-  it.each(
-    cases(["v.get(1)", "v.get(1, 2)"]),
-  )("$call on $type is refused as on $as.type", ({ decl, type, held, name, as, call }) => {
+  const refused = cases(["v.get(1)", "v.get(1, 2)"]);
+
+  it.each(refused)("$call on $type is refused as on $as.type", (row) => {
+    const { decl, type, held, name, as, call } = row;
     const reference = pointedErrorsOf(program(decl, as.type, as.held, call));
     expect(reference.map((e) => e.code)).toEqual(["E0213"]);
     const expected = reference.map((e) => ({
