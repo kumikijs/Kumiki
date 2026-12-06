@@ -414,7 +414,7 @@ export function checkErrorField(
         const member = classifyMember(raw, step.field, sym);
         if (member === "field") break;
         const base = unaliasType(raw, sym);
-        if (step.field === "get" && base && unwrappedType(base) !== null) break;
+        if (step.field === "get" && base && unwrappedType(base, sym) !== null) break;
         // E0108 names a field the record lacks, or any field step on a union.
         if (member === "unknown") return;
         refuse(
