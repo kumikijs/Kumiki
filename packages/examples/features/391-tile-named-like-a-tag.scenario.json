@@ -1,29 +1,31 @@
 {
   "steps": [
     {
-      "label": "the tile renders as the child and as the arm, and the match reads the tag",
+      "label": "the child is the tile Loading, and the match reads the tag Loading",
       "expect": {
         "noErrors": true,
-        "state": { "mounts": 2, "unmounts": 0 },
-        "domIncludes": ["LOADING", "phase: tag", "Loading mounted 2, unmounted 0"]
+        "state": { "showDone": false, "mounts": 0, "unmounts": 0 },
+        "domIncludes": ["LOADING", "phase: loading", "Done mounted 0, unmounted 0"],
+        "domExcludes": ["DONE"]
       }
     },
     {
-      "label": "hiding the arm unmounts its copy of the tile, and the child's stays",
-      "do": { "clickText": "hide" },
-      "expect": {
-        "noErrors": true,
-        "state": { "mounts": 2, "unmounts": 1 },
-        "domIncludes": ["LOADING", "Loading mounted 2, unmounted 1"]
-      }
-    },
-    {
-      "label": "writing the tag to the slot changes the phase, not the tile",
+      "label": "finish writes the tag Done, and the arm mounts the tile Done",
       "do": { "clickText": "finish" },
       "expect": {
         "noErrors": true,
-        "domIncludes": ["LOADING", "phase: done"],
-        "domExcludes": ["phase: tag"]
+        "state": { "showDone": true, "mounts": 1, "unmounts": 0 },
+        "domIncludes": ["LOADING", "DONE", "phase: done", "Done mounted 1, unmounted 0"]
+      }
+    },
+    {
+      "label": "reset writes the tag Loading back, and the arm unmounts the tile Done",
+      "do": { "clickText": "reset" },
+      "expect": {
+        "noErrors": true,
+        "state": { "showDone": false, "mounts": 1, "unmounts": 1 },
+        "domIncludes": ["LOADING", "phase: loading", "Done mounted 1, unmounted 1"],
+        "domExcludes": ["DONE"]
       }
     }
   ]

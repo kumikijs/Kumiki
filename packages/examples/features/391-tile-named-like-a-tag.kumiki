@@ -2,36 +2,41 @@
 # wherever a tile is expected, and the tag wherever a value is read
 # (spec/language.md).
 #
-# `Loading` is a tag of `Phase` and a tile. As a container's child and as a
-# `when` arm it is the tile, so it shows "LOADING" in both places and mounts
-# twice; "hide" takes the arm's copy away. In the `match` and in `finish` it is
-# the tag, so the phase reads "tag" until "finish" sets it to `Done`.
+# `Loading` and `Done` are the tags of `Phase` and two tiles. As a container's
+# child and as a `when` arm they are the tiles, so "LOADING" shows from the
+# start and "DONE" mounts when "finish" opens the arm. In the `match` and in
+# the reducers they are the tags, so the phase reads "loading" or "done".
 
 type Phase = Loading | Done
 
 slot phase    : Phase = Loading
-slot showBoth : Bool  = true
+slot showDone : Bool  = false
 slot mounts   : Int   = 0
 slot unmounts : Int   = 0
 
-reducer sawLoading  on=tile.mount(Loading)   do= mounts := mounts + 1
-reducer lostLoading on=tile.unmount(Loading) do= unmounts := unmounts + 1
-reducer finish      on=ui.click(FinishBtn)   do= phase := Done
-reducer hide        on=ui.click(HideBtn)     do= showBoth := false
+reducer sawDone  on=tile.mount(Done)    do= mounts := mounts + 1
+reducer lostDone on=tile.unmount(Done)  do= unmounts := unmounts + 1
+reducer finish   on=ui.click(FinishBtn) do=
+    phase := Done
+    showDone := true
+reducer reset    on=ui.click(ResetBtn)  do=
+    phase := Loading
+    showDone := false
 
 tile Loading = text("LOADING")
+tile Done    = text("DONE")
 
 tile FinishBtn = button(text="finish", onClick=finish)
-tile HideBtn   = button(text="hide", onClick=hide)
+tile ResetBtn  = button(text="reset", onClick=reset)
 
 tile App = column(
     heading("A tile named like a tag"),
     Loading,
-    when(showBoth, Loading),
-    text(match phase with | Loading -> "phase: tag" | Done -> "phase: done"),
-    text("Loading mounted " + mounts.show + ", unmounted " + unmounts.show),
+    column(when(showDone, Done)),
+    text(match phase with | Loading -> "phase: loading" | Done -> "phase: done"),
+    text("Done mounted " + mounts.show + ", unmounted " + unmounts.show),
     FinishBtn,
-    HideBtn)
+    ResetBtn)
   {pad: "lg", gap: "md"}
 
 app TileNamedLikeATag
