@@ -79,8 +79,8 @@ and an expectation of one asserts a state it can never reach: on
 checker does not infer is not yet held to the slot's: the result of a `.map` /
 `.fold` / `.zip` / `.flat-map` checks `ok` whatever the slot's type, in a test as
 in an initializer. That is a known gap, not a rule
-([#959](https://github.com/kumikijs/Kumiki/issues/959)). In a `reducer-test`
-`expect` ([§8.2.2](#_8-2-2-wildcards)), a `<slots.X>` stands for slot `X`'s
+([#959](https://github.com/kumikijs/Kumiki/issues/959)). In a
+`reducer-test` `expect` ([§8.2.2](#_8-2-2-wildcards)), a `<slots.X>` stands for slot `X`'s
 value, so it is a value of `X`'s declared type and is held to the slot's as
 that value written in its place would be: on `slot count : Int` and
 `slot label : Text`, `expect.slots: {count: <slots.label>}` is **E0201**.
