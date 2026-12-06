@@ -1,8 +1,9 @@
-import { iterStringLiterals, planTestPatch, planTestPatchExplained } from "@kumikijs/cli";
+import { iterStringLiterals, planTestPatch, planTestPatchExplained, testFile } from "@kumikijs/cli";
 import type { TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
-import { storeOf } from "./helpers/files.ts";
+import { seed, storeOf } from "./helpers/files.ts";
+import { expectsPersist } from "./helpers/sources.ts";
 
 type Leaf = { expected: unknown; actual: unknown };
 
@@ -403,6 +404,14 @@ describe("planTestPatchExplained: skip-reason classification", () => {
     ],
   ])("%s, without a store", (reason, source, diffAt, leaf) => {
     expect(reasonOf(source, failing(diffAt, leaf))).toBe(reason);
+  });
+
+  it("leaf-not-a-kumiki-literal: a test that fails on an effect's arguments", async () => {
+    const source = expectsPersist("persist(2)");
+    const [result] = await testFile(seed(source));
+    const failed = defined(result, "the test");
+    expect(failed.diffAt).toBe("effects[0].args");
+    expect(reasonOf(source, failed, [], storeOf(source))).toBe("leaf-not-a-kumiki-literal");
   });
 
   const COUNTER_REDUCER = (slot: string, reducer: string) => [
