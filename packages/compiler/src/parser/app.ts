@@ -321,13 +321,24 @@ export class AppParser extends TileParser {
     this.eat("op", "[");
     const out: Expr[] = [];
     if (!this.matchOp("]")) {
-      out.push(this.parseExpr());
+      out.push(this.parseInitEntry());
       while (this.matchOp(",")) {
         this.next();
-        out.push(this.parseExpr());
+        out.push(this.parseInitEntry());
       }
     }
     this.eat("op", "]");
     return out;
+  }
+
+  /**
+   * An entry is an effect call, so a capitalised name applied to arguments calls the effect of
+   * that name, as it does after `emit`, rather than building a variant.
+   */
+  protected parseInitEntry(): Expr {
+    const applied = this.matchT("ident") && this.matchTAt(1, "op", "(");
+    const e = this.parseExpr();
+    if (!applied || e.kind !== "Variant") return e;
+    return { kind: "Call", callee: e.name, args: e.payload, pos: e.pos };
   }
 }

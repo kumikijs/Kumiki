@@ -443,6 +443,24 @@ app A
       expect(refsOf(src, "app.A")).toEqual(["tile.App@8:22", "tile.App@8:37", "effect.load@9:15"]);
     });
 
+    it("resolves a capitalised app.init callee as the effect it names", () => {
+      const src = `slot n : Int = 0
+effect Audit cap=storage.read in=Int out=Result(Text, Text)
+reducer got on=Audit.ok($v, _) do= n := 1
+tile App = column(text(n.show))
+app A
+    caps   = [storage.read]
+    routes = {"/" -> App, "/404" -> App}
+    init   = [Audit(n)]
+`;
+      expect(refsOf(src, "app.A")).toEqual([
+        "tile.App@7:22",
+        "tile.App@7:37",
+        "effect.Audit@8:15",
+        "slot.n@8:21",
+      ]);
+    });
+
     it("resolves run-reducer's argument inside a property-test invariant", () => {
       const src = `slot count : Int = 0
 reducer inc on=ui.click(B) do= count := count + 1

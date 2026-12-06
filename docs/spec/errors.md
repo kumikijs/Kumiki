@@ -334,7 +334,7 @@ The target of an `emit`, or the effect a reducer waits on in `on=<effect>.ok(…
 
 > `Reference to undefined effect "<name>"`
 
-An init entry that is not a call at all takes the `init-not-effect-call` kind. Code generation has nothing to lower it to; before the diagnostic existed it emitted `null` into the init array and the dispatcher read `.effect` off it at mount, so the app died with a raw `TypeError` and no position.
+An init entry calls an effect whatever the case of its name, so a capitalised name applied to arguments (`Audit(0)`) is the effect of that name, as after `emit`, and one that names no effect, `Some(1)` included, is `undef-effect` like `nope(1)`. An init entry that is not a call at all, a name written bare (`Audit`, `None`, `load`) included, takes the `init-not-effect-call` kind. Code generation has nothing to lower it to; before the diagnostic existed it emitted `null` into the init array and the dispatcher read `.effect` off it at mount, so the app died with a raw `TypeError` and no position.
 
 > `app.init entries must be effect calls`
 

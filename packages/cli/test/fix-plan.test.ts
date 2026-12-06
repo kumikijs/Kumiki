@@ -400,6 +400,15 @@ tile App = column(text("hi"))
 ${APP_A.replace("caps   = []", "caps   = [http.get]")}`,
     },
     {
+      from: "Audti",
+      to: "Audit",
+      where: "a capitalised effect called from app.init (E0104)",
+      source: `slot n : Int = 0
+effect Audit cap=http.get in=Int out=Result(Text, HttpError)
+tile App = column(text("hi"))
+${APP_A.replace("caps   = []", "caps   = [http.get]").replace("init   = []", "init   = [Audti(1)]")}`,
+    },
+    {
       from: "onUnath",
       to: "onUnauth",
       where: "a reducer named by an app.http handler",
