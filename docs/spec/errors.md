@@ -1839,6 +1839,7 @@ Four kinds of position have one today:
 
 > `Mock for "<name>" must be \`ok(...)\`, \`err(...)\`, or \`delay(ms, ok(...)|err(...))\``
 > `` `expect.effects` must be a list of effects ``
+
 > `` An `expect.effects` entry must name an effect, `<effect>` or `<effect>(…)` ``
 
 > `` `given` must be a record, `{<section>: …}` ``
