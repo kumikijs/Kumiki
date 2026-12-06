@@ -1,6 +1,6 @@
 import type { Connect } from "vite";
 
-/** Whether a request is a page load, by the same test Vite's HTML fallback applies. */
+/** Whether a request is a page load, by the method and `Accept` test Vite's HTML fallback applies. */
 function isNavigation(req: Connect.IncomingMessage): boolean {
   if (req.method !== "GET" && req.method !== "HEAD") return false;
   const accept = req.headers.accept;
@@ -16,14 +16,29 @@ function decodes(url: string): boolean {
   }
 }
 
-/**
- * Serves a single-page app's entry for a page load whose path does not decode (`/items/100%`).
- * Vite's HTML fallback decodes the path to look for an `.html` file and, when that throws, passes
- * the request on without its SPA rewrite, so the server answers 404 for a path the router renders.
- * Installed after that fallback, this sees a page load's URL only when the fallback left it as it
- * came, with any `base` already removed; every other page load it has already rewritten to a file.
- */
-export const serveEntryForUndecodablePath: Connect.NextHandleFunction = (req, _res, next) => {
-  if (isNavigation(req) && !decodes(req.url ?? "/")) req.url = "/index.html";
+const isUndecodablePageLoad = (req: Connect.IncomingMessage): boolean =>
+  isNavigation(req) && !decodes(req.url ?? "/");
+
+/** Vite's HTML fallback skips its SPA rewrite when the path does not decode. */
+const rewriteUndecodable: Connect.NextHandleFunction = (req, _res, next) => {
+  if (isUndecodablePageLoad(req)) req.url = "/index.html";
   next();
 };
+
+/** Before Vite 7.1.8, decoding such a path throws, so the page load arrives as an error. */
+const rewriteUndecodableAfterError: Connect.ErrorHandleFunction = (err, req, _res, next) => {
+  if (!(err instanceof URIError && isUndecodablePageLoad(req))) return next(err);
+  req.url = "/index.html";
+  next();
+};
+
+export function undecodablePathFallback(server: {
+  config: { appType?: string };
+  middlewares: Connect.Server;
+}): (() => void) | undefined {
+  if (server.config.appType !== "spa") return;
+  return () => {
+    server.middlewares.use(rewriteUndecodable);
+    server.middlewares.use(rewriteUndecodableAfterError);
+  };
+}
