@@ -290,9 +290,8 @@ export function makeEffectDispatcher(
       const policy = eff.policy ?? { kind: "default" as const };
       const id = emitId(eff, emit);
       if (policy.kind === "once") {
-        // Seen means `==` to an earlier input: no text of the input says it, since JSON writes a
-        // record's fields in the order they were built, every non-finite number as `null` and the
-        // browser File a picked file holds as `{}`.
+        // A list, not a keyed table: no text key holds `==`, under which a File equals only itself
+        // and NaN equals nothing.
         const seen = state.onceSeen.get(eff.name) ?? [];
         const spent = input ?? null;
         const first = seen.find((e) => valueEqual(e.input, spent));
@@ -305,7 +304,12 @@ export function makeEffectDispatcher(
         state.onceSeen.set(eff.name, seen);
         // Only a throw as `effect-start` is recorded gives the input back: that is the host's
         // logger failing, not an outcome of the request.
-        void launch(eff, input, id, { unspend: () => seen.splice(seen.indexOf(entry), 1) });
+        void launch(eff, input, id, {
+          unspend: () => {
+            const at = seen.indexOf(entry);
+            if (at >= 0) seen.splice(at, 1);
+          },
+        });
         return;
       }
       if (policy.kind === "debounce") {

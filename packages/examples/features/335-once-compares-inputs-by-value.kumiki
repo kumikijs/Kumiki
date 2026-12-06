@@ -7,10 +7,9 @@
 # each effect's requests reach, `.ok` or `.err`.
 #
 # `==` compares a record's fields regardless of the order they were written in,
-# so the second `record` is the first one's input and is discarded: one
-# request. `Infinity` is not `==` to `-Infinity`, so both `mark`s launch: two
-# requests. An input's JSON text would get both wrong: it keeps the order the
-# fields were written in, and writes both infinities as `null`.
+# so the second `record` carries the same input as the first and is discarded:
+# one request. `Infinity` is not `==` to `-Infinity`, so both `mark`s launch:
+# two requests.
 
 slot recorded : Int = 0
 slot marked   : Int = 0

@@ -1,12 +1,17 @@
 import type { AppShape, MountedApp } from "@kumikijs/runtime";
 import { mount } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { _stdlibCore } from "../src/stdlib.ts";
 import { bareApp } from "./helpers/app.ts";
 import { freshRoot } from "./helpers/dom.ts";
+import { picked } from "./helpers/files.ts";
 import { tick } from "./helpers/time.ts";
 
-/** A `once` effect `load`, and a `go` click whose reducer emits it with each of `inputs`. */
-function onceApp(inputs: unknown[]): { app: AppShape; launched: unknown[] } {
+/**
+ * A `once` effect `load`, and a `go` click whose reducer emits it with each of the `inputs` its
+ * element carries.
+ */
+function onceApp(): { app: AppShape; launched: unknown[] } {
   const launched: unknown[] = [];
   const app = bareApp({
     caps: ["http.get"],
@@ -25,7 +30,13 @@ function onceApp(inputs: unknown[]): { app: AppShape; launched: unknown[] } {
       {
         name: "go",
         event: { kind: "ui", ev: "click" },
-        apply: () => ({ slots: {}, emits: inputs.map((x) => ({ effect: "load", args: [x] })) }),
+        apply: (_s, p) => ({
+          slots: {},
+          emits: (p.$el as { inputs: unknown[] }).inputs.map((x) => ({
+            effect: "load",
+            args: [x],
+          })),
+        }),
       },
     ],
     root: () => ({ kind: "column", children: [] }),
@@ -33,11 +44,14 @@ function onceApp(inputs: unknown[]): { app: AppShape; launched: unknown[] } {
   return { app, launched };
 }
 
-const picked = (bytes: string): { name: string; size: number; type: string; _file: File } => {
-  const file = new File([bytes], "a.txt", { type: "text/plain" });
-  return { name: file.name, size: file.size, type: file.type, _file: file };
-};
 const onePick = picked("x");
+const nanIn = { k: Number.NaN };
+const { mapInsert } = _stdlibCore;
+const one = { id: 1, tag: "a" };
+const two = { id: 2, tag: "b" };
+// What a `Decoder.Json(T)` lowers to: one check for each `T`.
+const intCheck = (v: unknown) => ({ kind: "ok", value: v });
+const textCheck = (v: unknown) => ({ kind: "ok", value: v });
 
 describe("policy=once discards an emit exactly when its input is == to one already seen", () => {
   let host: HTMLElement;
@@ -57,9 +71,9 @@ describe("policy=once discards an emit exactly when its input is == to one alrea
       requests: 1,
     },
     {
-      label: "a Map's entries written in another order",
-      first: { x: 1, y: 2 },
-      second: { y: 2, x: 1 },
+      label: "a Map's entries inserted in another order, keyed by records",
+      first: mapInsert(mapInsert({}, one, 1), two, 2),
+      second: mapInsert(mapInsert({}, { tag: "b", id: 2 }, 2), { tag: "a", id: 1 }, 1),
       requests: 1,
     },
     {
@@ -74,7 +88,7 @@ describe("policy=once discards an emit exactly when its input is == to one alrea
       second: new Uint8Array([1, 2]),
       requests: 1,
     },
-    { label: "one picked File twice", first: onePick, second: onePick, requests: 1 },
+    { label: "two picks holding one File", first: onePick, second: { ...onePick }, requests: 1 },
     {
       label: "Infinity and -Infinity in a field",
       first: { k: Number.POSITIVE_INFINITY },
@@ -88,15 +102,33 @@ describe("policy=once discards an emit exactly when its input is == to one alrea
       requests: 2,
     },
     {
-      label: "NaN in a field twice, which is not == to itself",
+      label: "NaN in a field of two inputs built apart, which are not ==",
       first: { k: Number.NaN },
       second: { k: Number.NaN },
       requests: 2,
     },
     {
+      label: "one NaN-holding input emitted twice, which is == to itself",
+      first: nanIn,
+      second: nanIn,
+      requests: 1,
+    },
+    {
       label: "two picked Files with the same name, size and type",
       first: picked("x"),
       second: picked("y"),
+      requests: 2,
+    },
+    {
+      label: "one Decoder check in each",
+      first: { key: "k", decode: intCheck },
+      second: { key: "k", decode: intCheck },
+      requests: 1,
+    },
+    {
+      label: "two Decoder checks",
+      first: { key: "k", decode: intCheck },
+      second: { key: "k", decode: textCheck },
       requests: 2,
     },
     { label: "an Int and the Text of its digits", first: 1, second: "1", requests: 2 },
@@ -107,22 +139,28 @@ describe("policy=once discards an emit exactly when its input is == to one alrea
       requests: 2,
     },
   ])("$label: $requests request(s)", async ({ first, second, requests }) => {
-    const { app, launched } = onceApp([first, second]);
+    const { app, launched } = onceApp();
     const { dispose } = mount(app, host);
-    (app as MountedApp)._dispatch("go", {});
+    (app as MountedApp)._dispatch("go", { inputs: [first, second] });
     await tick(0);
     expect(launched).toHaveLength(requests);
     expect(launched[0]).toBe(first);
     dispose();
   });
 
-  it("discards a later emit of an input == to one an earlier dispatch spent", async () => {
-    const { app, launched } = onceApp([{ b: 2, a: 1 }]);
+  it.each([
+    { label: "in flight", settle: false },
+    { label: "settled", settle: true },
+  ])("discards a later dispatch's emit == to one spent, $label", async ({ settle }) => {
+    const { app, launched } = onceApp();
     const { dispose } = mount(app, host);
-    (app as MountedApp)._dispatch("go", {});
-    (app as MountedApp)._dispatch("go", {});
+    const spent = { a: 1, b: 2 };
+    (app as MountedApp)._dispatch("go", { inputs: [spent] });
+    if (settle) await tick(0);
+    (app as MountedApp)._dispatch("go", { inputs: [{ b: 2, a: 1 }] });
     await tick(0);
-    expect(launched).toEqual([{ b: 2, a: 1 }]);
+    expect(launched).toHaveLength(1);
+    expect(launched[0]).toBe(spent);
     dispose();
   });
 });

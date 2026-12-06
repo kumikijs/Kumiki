@@ -83,9 +83,6 @@ function setKeep(
   );
 }
 
-// `==`: the effect dispatcher asks it too, so it lives in core; the test layer reads it from here.
-export { valueEqual } from "./core.ts";
-
 // Asks `<` rather than subtracting: two `Text`s subtract to a number or to `NaN`, neither of
 // which is their code-unit order. An absent or `NaN` value sorts last; "equal" to every value,
 // a single one would stop the rest from sorting.

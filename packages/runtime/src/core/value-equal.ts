@@ -1,5 +1,6 @@
 import { isPlainDataBag } from "./tile-equality.ts";
 
+/** The language's `==`. */
 export function valueEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return false;
