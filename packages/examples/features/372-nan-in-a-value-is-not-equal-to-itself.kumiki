@@ -1,0 +1,30 @@
+# Feature: a value that holds `NaN` is `==` to nothing, itself included
+# (spec/language.md).
+#
+# `arm` puts `NaN` in a record slot, a List slot and a Float slot. `probe`
+# compares each slot with itself, and the record with one built anew. `NaN`
+# is `==` to nothing, so each answer is `false`: a record or a List is `==`
+# when what it holds is, and what these hold is not `==` to itself.
+# `contains` asks the same question, so a List holding `s` does not find it.
+# Before `arm`, the slots hold no `NaN`, and each one is `==` to itself.
+
+slot s     : {k: Float} = {k: 0.0}
+slot xs    : List(Float) = [0.0]
+slot f     : Float = 0.0
+slot found : Text = "-"
+
+reducer arm on=ui.click(Arm) do=
+    s := {k: 0.0 / 0.0}
+    xs := [1.0, 0.0 / 0.0]
+    f := 0.0 / 0.0
+
+reducer probe on=ui.click(Probe) do= found := "record=" + (s == s).show + " list=" + (xs == xs).show + " float=" + (f == f).show + " fresh=" + (s == {k: 0.0 / 0.0}).show + " contains=" + [s].contains(s).show
+
+tile Arm   = button(text="Arm", onClick=arm) {id: "arm"}
+tile Probe = button(text="Probe", onClick=probe) {id: "probe"}
+tile App   = column(Arm, Probe, text(found) {id: "found"})
+
+app NanIsNotEqualToItself
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
