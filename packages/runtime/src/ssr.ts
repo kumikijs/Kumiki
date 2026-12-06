@@ -1,11 +1,12 @@
+import { STANDARD_EFFECTS } from "./core/standard-effects.ts";
 import {
   type AppShape,
-  type BuiltinEffectName,
   type CapabilityProvider,
   type CapabilityRegistry,
   computeSlotDiffs,
   type EmitSpec,
   initialValues,
+  isGatedCap,
   NONE,
   type ParsedRoute,
   panicInfo,
@@ -153,20 +154,6 @@ export async function renderToString(
   }
 }
 
-// A mount installs the standard effects and this pass does not, so an emit of one that finds no
-// entry here is skipped unreported: it names an effect this pass does not run, not a missing one.
-// Keyed by `BuiltinEffectName`, so a standard effect added there is a type error here until listed.
-const STANDARD_EFFECT_TABLE: { readonly [N in BuiltinEffectName]: true } = {
-  log: true,
-  navigate: true,
-  "navigate-replace": true,
-  "navigate-back": true,
-  "scroll-to": true,
-  toast: true,
-  confirm: true,
-};
-const STANDARD_EFFECTS: ReadonlySet<string> = new Set(Object.keys(STANDARD_EFFECT_TABLE));
-
 async function dispatchEmit(
   app: AppShape,
   live: Record<string, unknown>,
@@ -176,6 +163,7 @@ async function dispatchEmit(
 ): Promise<void> {
   const effect = Object.hasOwn(app.effects, emit.effect) ? app.effects[emit.effect] : undefined;
   if (!effect) {
+    // Skipped unreported: this pass installs no standard effect.
     if (STANDARD_EFFECTS.has(emit.effect)) return;
     // No effect-start / effect-cancel pair, unlike a refused capability: with no effect there is
     // nothing to start, and the live dispatcher records the panic step alone too.
@@ -183,7 +171,7 @@ async function dispatchEmit(
     return;
   }
   const input = emit.args[0];
-  if (effect.cap !== "" && !caps.has(effect.cap)) {
+  if (isGatedCap(effect.cap) && !caps.has(effect.cap)) {
     const token = logger.recordEffectStart(emit.effect, input);
     logger.recordPanic(
       reportRefusedEmit(emit.effect, { category: "capability", cap: effect.cap }),

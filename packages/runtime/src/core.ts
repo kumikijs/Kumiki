@@ -11,7 +11,9 @@ export {
 export { collectThrows, rethrowCollected } from "./core/collect-throws.ts";
 export {
   abortedHttpError,
+  CLAIMS_START_AT_EMIT,
   emitId,
+  isGatedCap,
   overridableInvoke,
   readStatus,
   runEffect,
@@ -32,10 +34,12 @@ export { initEmit, initEmitOf, initialValues, slotInitial } from "./core/initial
 export { ensureAnimationStyles } from "./core/motion.ts";
 export { mountCore } from "./core/mount.ts";
 export {
+  type EmitRefusal,
   isPanic,
   KumikiPanic,
   type PanicRecord,
   panicInfo,
+  refusedEmitRecord,
   reportPanic,
   reportRefusedEmit,
   reportUnhandledEffectError,

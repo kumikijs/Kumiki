@@ -578,10 +578,7 @@ export function mountCore(
       ),
     );
     for (const emit of result.emits) {
-      step(() => {
-        navigation.noteEmit(emit.effect);
-        dispatcher.dispatch(emit);
-      });
+      step(() => dispatcher.dispatch(emit));
     }
     for (const name of result.stopTimers ?? []) {
       const h = namedTimers.get(name);

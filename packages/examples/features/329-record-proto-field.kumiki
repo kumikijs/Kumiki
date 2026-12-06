@@ -1,0 +1,30 @@
+# Feature (language.md, Type Layer): a record field named `__proto__` is a
+# field like any other.
+#
+# The record literal in `r`'s initial value, and the one Write writes, hold
+# `__proto__` as a field: `r.__proto__` reads it, `show` lists it, and `==`
+# compares it. In a JavaScript object literal a plain `"__proto__":` key sets
+# the object's prototype instead of a field, so a compiled literal written
+# that way would drop it.
+#
+# `packages/compiler/test/record-proto-field.test.ts` checks the compiled
+# literal holds `__proto__` as its own field.
+
+type R = {__proto__: Int, n: Int}
+
+slot r : R = {__proto__: 7, n: 1}
+
+reducer write on=ui.click(Write) do= r := {__proto__: 8, n: 1}
+
+tile Write = button(text="Write") {id: "write"}
+
+tile App = column(
+  Write,
+  text("proto: " + r.__proto__.show),
+  text("r: " + r.show),
+  text("same: " + (r == {__proto__: 8, n: 1}).show))
+
+app RecordProtoField
+  caps   = []
+  routes = {"/" -> App, "/404" -> App}
+  init   = []
