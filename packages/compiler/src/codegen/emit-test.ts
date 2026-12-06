@@ -14,9 +14,11 @@ import { parseEpisodeLogText } from "../episode-log.ts";
 import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
 import {
   bareNameAt,
+  expectedEffect,
   expectSection,
   givenSection,
   isSectionName,
+  NAMES_NO_EFFECT_MESSAGE,
   recordFieldsAt,
   recordValueAt,
 } from "../test-sections.ts";
@@ -283,14 +285,12 @@ function effectListJs(e: Expr, ctx: EvalCtx): string {
     throw new Error("expect.effects must be a list of effects");
   }
   const items = e.items.map((it) => {
-    if (it.kind === "Call") {
-      const args = it.args.map((a) => jsOfExpr(a, ctx)).join(", ");
-      return `{ effect: ${JSON.stringify(it.callee)}, args: [${args}], argsSpecified: true }`;
-    }
-    if (it.kind === "Ref") {
-      return `{ effect: ${JSON.stringify(it.name)}, args: [], argsSpecified: false }`;
-    }
-    return `{ effect: "?", args: [], argsSpecified: false }`;
+    const named = expectedEffect(it);
+    if (named === undefined) throw new Error(`E0713 ${NAMES_NO_EFFECT_MESSAGE}`);
+    const effect = JSON.stringify(named.name);
+    if (named.args === undefined) return `{ effect: ${effect}, args: [], argsSpecified: false }`;
+    const args = named.args.map((a) => jsOfExpr(a, ctx)).join(", ");
+    return `{ effect: ${effect}, args: [${args}], argsSpecified: true }`;
   });
   return `[${items.join(", ")}]`;
 }

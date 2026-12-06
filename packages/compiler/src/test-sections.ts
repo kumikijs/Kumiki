@@ -167,6 +167,30 @@ export function eventParts(event: Expr): {
   };
 }
 
+/** What E0713 says about an `expect.effects` entry that names no effect. */
+export const NAMES_NO_EFFECT_MESSAGE =
+  "An `expect.effects` entry must name an effect, `<effect>` or `<effect>(…)`";
+
+/**
+ * The effect an `expect.effects` entry names and, when it is called, the arguments it pins;
+ * `undefined` for an entry that names none. A capitalised name parses as a `Variant` with or
+ * without its parentheses, so one with no arguments is read bare.
+ */
+export function expectedEffect(
+  entry: Expr,
+): { name: string; args: readonly Expr[] | undefined } | undefined {
+  switch (entry.kind) {
+    case "Ref":
+      return { name: entry.name, args: undefined };
+    case "Call":
+      return { name: entry.callee, args: entry.args };
+    case "Variant":
+      return { name: entry.name, args: entry.payload.length > 0 ? entry.payload : undefined };
+    default:
+      return undefined;
+  }
+}
+
 function isUiEventType(type: Expr | undefined): boolean {
   if (type === undefined) return false;
   // `ui.click` parses as a field read on the name `ui`.
