@@ -1,0 +1,58 @@
+# Feature: a `<slots.X>` in a reducer-test's `expect` stands for slot X's
+# value after the run, so it is a value of X's declared type: it is held to
+# the type of the place it stands in, as that value written there would be.
+# `picked` is an `Int`, so it stands for an item of `picks`, a member of
+# `seen` and a key of `counts`; `picks` is a `List(Int)`, which `save` takes,
+# so it stands for `save`'s argument.
+#
+# `save(<slots.picked>)` or `{picks: <slots.picked>}` is E0201, as `save(7)`
+# or `{picks: 7}` is: an `Int` where a `List(Int)` goes, which no run could
+# ever match. `<any-id>` matches any value, so it is held to no type.
+
+slot picked : Int           = 0
+slot picks  : List(Int)     = []
+slot seen   : Set(Int)      = []
+slot counts : Map(Int, Int) = {}
+
+effect save cap=storage.write
+            in=List(Int)
+            out=Result(Unit, Text)
+            map-request={key: "picks", value: $1}
+
+reducer next on=ui.click(NextBtn) do= picked := picked + 1
+
+reducer pick on=ui.click(PickBtn) do=
+    picks := picks.push(picked)
+    seen := seen.add(picked)
+    counts := counts.insert(picked, 1)
+    emit save(picks)
+
+tile NextBtn = button(text="Next") {id: "next"}
+tile PickBtn = button(text="Pick") {id: "pick"}
+
+tile App = column(
+  NextBtn,
+  PickBtn,
+  text("picked: " + picked.show),
+  text("picks: " + picks.length.show + " seen: " + seen.size.show + " counts: " + counts.size.show)) {pad: "lg", gap: "md"}
+
+app ExpectedSlotWildcardType
+    caps   = [storage.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test a-wildcard-of-the-item-type =
+    reducer-test pick
+        given  = {slots: {picked: 7, picks: [1]}, event: {type: ui.click, target: PickBtn}}
+        expect = {slots: {picks: [1, <slots.picked>], seen: [<slots.picked>], counts: {<slots.picked>: 1}},
+                  effects: [save]}
+
+test a-wildcard-of-the-argument-type =
+    reducer-test pick
+        given  = {slots: {picked: 7, picks: [1]}, event: {type: ui.click, target: PickBtn}}
+        expect = {slots: {picked: <slots.picked>}, effects: [save(<slots.picks>)]}
+
+test any-id-is-held-to-no-type =
+    reducer-test pick
+        given  = {slots: {picked: 7, picks: [1]}, event: {type: ui.click, target: PickBtn}}
+        expect = {slots: {picks: <any-id>}, effects: [save(<any-id>)]}

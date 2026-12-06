@@ -455,6 +455,10 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
       return inferType(e.body, sym, letInScope(e, sym, ctx));
     case "EmitExpr":
       return prim("EffectId", e.pos);
+    case "Wildcard":
+      // `<any-id>` matches whatever value is there, so only a `<slots.X>` has a type.
+      if (e.wild !== "slot" || !ctx.reducerExpect) return null;
+      return sym.slots.get(e.slot)?.type ?? routeType(e.slot, ctx) ?? null;
     case "Call": {
       const builtin = isBuiltinCall(e.callee, sym);
       if (builtin && e.callee === RUN_REDUCER && ctx.runReducerScope) {
