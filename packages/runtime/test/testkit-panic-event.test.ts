@@ -46,11 +46,20 @@ const RUNNERS: [string, (app: KeeperApp, written: Record<string, unknown>) => un
       return app.live.seen;
     },
   ],
-  ["run-reducer", (app, written) => _stdlib.runReducerStep(app, undefined, "keep", written).slots.seen],
+  [
+    "run-reducer",
+    (app, written) => _stdlib.runReducerStep(app, undefined, "keep", written).slots.seen,
+  ],
 ];
 
 const NONE = { _tag: "None" };
-const BLANK_PANIC = { message: "", location: "", "episode-id": NONE, cause: NONE, category: "unknown" };
+const BLANK_PANIC = {
+  message: "",
+  location: "",
+  "episode-id": NONE,
+  cause: NONE,
+  category: "unknown",
+};
 const APP_ERROR = { kind: "lifecycle", name: "app.error" } as const;
 const ITEM_ERROR = { kind: "lifecycle", name: 'route.error("/items/:id")' } as const;
 

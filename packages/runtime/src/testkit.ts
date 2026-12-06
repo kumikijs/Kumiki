@@ -108,7 +108,7 @@ export const _stdlibTest = {
     return slot === undefined ? { [WILD]: kind } : { [WILD]: kind, slot };
   },
   /** The `$event` a test whose `given.event` writes `written` hands the reducer `r`. */
-  testEvent,
+  testEvent: testEvent as typeof testEvent,
   /** Generate one value for a type descriptor (exposed for testing). */
   genValue(desc: GenDesc, rng: () => number): unknown {
     return genValue(desc, rng);
