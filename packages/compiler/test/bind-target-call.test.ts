@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { checkSource } from "./helpers/diagnostics.ts";
+import { checkSource, soleMessageOf } from "./helpers/diagnostics.ts";
+import { withRoot } from "./helpers/programs.ts";
 
 const app = (defs: string): string =>
   `type D = {title: Text}
@@ -46,5 +47,23 @@ describe("a call in a bind target", () => {
       checkSource(app("tile App = column(input(bind=d.get().title))")).map((e) => e.code),
     ).toEqual(["E0602"]);
     expect(checkSource(app("tile App = column(input(bind=d.get.title))"))).toEqual([]);
+  });
+});
+
+describe("a call step, quoted in a message", () => {
+  const defs = 'slot name : Text = "a"';
+  const messageOf = (code: string, child: string): string =>
+    soleMessageOf(code, withRoot(child, defs));
+
+  it.each([
+    ["with no arguments", "name", ".upper()"],
+    ["with arguments", "name", ".split(…)"],
+  ])("is spelled alike by E0205, E0602 and E0230: %s", (_label, receiver, step) => {
+    const target = `${receiver}${step.replace("…", '","')}`;
+    expect(messageOf("E0205", `input(type="file", bind=${target})`)).toContain(
+      `bind=${receiver}${step};`,
+    );
+    expect(messageOf("E0602", `input(bind=${target})`)).toContain(`through "${step}":`);
+    expect(messageOf("E0230", `error(field=${target})`)).toContain(`through "${step}":`);
   });
 });

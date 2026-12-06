@@ -1,6 +1,23 @@
 import type { Expr, TileArg, TileExpr, TileProp } from "./ast.ts";
 import { isTileExpr } from "./ast.ts";
 
+/**
+ * The input elements of stdlib.md's prop-type table, on which forms.md's common props are typed
+ * (`builtin-props.ts`).
+ * `BUILTIN_TILES` and `TILE_FAMILY` read them from here, so a new input tile cannot leave one out.
+ */
+export const INPUT_ELEMENTS = [
+  "button",
+  "input",
+  "textarea",
+  "check",
+  "radio",
+  "select",
+  "slider",
+  "switch",
+  "editable",
+] as const;
+
 export const BUILTIN_TILES = new Set<string>([
   // Structural
   "page",
@@ -26,15 +43,7 @@ export const BUILTIN_TILES = new Set<string>([
   "icon",
   "video",
   // Input
-  "button",
-  "input",
-  "textarea",
-  "check",
-  "radio",
-  "select",
-  "slider",
-  "switch",
-  "editable",
+  ...INPUT_ELEMENTS,
   // Forms
   "form",
   "label",
@@ -220,17 +229,9 @@ export const TILE_FAMILY: Record<string, TileFamily> = {
   label: "text",
   icon: "text",
   // tiles-input
-  button: "input",
-  input: "input",
-  textarea: "input",
-  check: "input",
-  radio: "input",
-  select: "input",
-  slider: "input",
-  switch: "input",
+  ...Object.fromEntries(INPUT_ELEMENTS.map((tile) => [tile, "input"] as const)),
   form: "input",
   fieldset: "input",
-  editable: "input",
   // tiles-collection
   list: "collection",
   "list-item": "collection",
