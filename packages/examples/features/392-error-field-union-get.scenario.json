@@ -1,0 +1,38 @@
+{
+  "steps": [
+    {
+      "label": "both tiles say the address is invalid at their .get",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["[reply]Invalid email format[cc]Invalid email format[end]"]
+      }
+    },
+    {
+      "label": "a valid reply address lands in the Some and leaves its tile nothing to say",
+      "do": { "fill": "#reply", "value": "ada@example.com" },
+      "expect": {
+        "noErrors": true,
+        "state": { "reply": { "_tag": "Some", "_0": "ada@example.com" } },
+        "domIncludes": ["[reply][cc]Invalid email format[end]"]
+      }
+    },
+    {
+      "label": "the Option's field lands the same way",
+      "do": { "fill": "#cc", "value": "bob@example.com" },
+      "expect": {
+        "noErrors": true,
+        "state": { "cc": { "_tag": "Some", "_0": "bob@example.com" } },
+        "domIncludes": ["[reply][cc][end]"]
+      }
+    },
+    {
+      "label": "an invalid reply address is refused and only the reply's tile says so",
+      "do": { "fill": "#reply", "value": "ada" },
+      "expect": {
+        "noErrors": true,
+        "state": { "reply": { "_tag": "Some", "_0": "ada@example.com" } },
+        "domIncludes": ["[reply]Invalid email format[cc][end]"]
+      }
+    }
+  ]
+}
