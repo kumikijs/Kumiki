@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkSource } from "./helpers/diagnostics.ts";
+import { locatedSummariesOf, summariesOf } from "./helpers/diagnostics.ts";
 
 const program = (effects: string) => `slot n : Int = 0
 effect ping cap=http.get in=Unit out=Result(Text, HttpError)
@@ -21,8 +21,7 @@ test t =
         expect = {slots: {n: 1}, effects: [${effects}]}
 `;
 
-const diagnostics = (effects: string) =>
-  checkSource(program(effects)).map((e) => `${e.code} ${e.message}`);
+const diagnostics = (effects: string): string[] => summariesOf(program(effects));
 
 describe("an `expect.effects` entry takes the arguments an emit of its effect takes", () => {
   it.each([
@@ -44,6 +43,32 @@ describe("an `expect.effects` entry takes the arguments an emit of its effect ta
     "navigate-back()",
   ])("%s passes check", (entry) => {
     expect(diagnostics(entry)).toEqual([]);
+  });
+
+  it.each([
+    [
+      "ping(()), persist()",
+      [
+        `E0213 Effect "ping" expects 0 argument(s) but got 1`,
+        `E0213 Effect "persist" expects 1 argument(s) but got 0`,
+      ],
+    ],
+    [
+      "pingg(doubel(1)), persist()",
+      [
+        'E0104 Reference to undefined effect "pingg"',
+        'E0116 Call to undefined function "doubel"',
+        `E0213 Effect "persist" expects 1 argument(s) but got 0`,
+      ],
+    ],
+  ])("checks every entry of [%s], past one that is reported", (entries, expected) => {
+    expect(diagnostics(entries)).toEqual(expected);
+  });
+
+  it("reports the count at the entry", () => {
+    expect(locatedSummariesOf(program("ping, persist(1, 2)"))).toEqual([
+      `E0213 18:50 Effect "persist" expects 1 argument(s) but got 2`,
+    ]);
   });
 
   it("still resolves the names in an argument past the count", () => {
