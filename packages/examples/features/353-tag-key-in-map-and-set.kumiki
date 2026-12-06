@@ -3,11 +3,11 @@
 #   Set(Text).to-list / filter, Map(Text, V).filter / map / show
 #
 # A variant is held with a `_tag` field, and a Map or Set with a field per key,
-# so a Map with the key "_tag" holds what a variant holds. Its type says which
+# so a Map with the key "_tag" has the shape of a variant. Its type says which
 # it is: `to-list`, `filter` and `map`, which an Option has as well, read the
-# Set and the Maps here by their entries, whatever text their "_tag" entry
-# holds. `to-list` lists the member "_tag", `filter` keeps the entries its
-# predicate keeps, and `map` maps every entry.
+# Set and the Maps here by their entries, whatever their "_tag" entry holds.
+# `to-list` lists the member "_tag", `filter` keeps the entries its predicate
+# keeps, and `map` maps every entry.
 
 slot tags   : Set(Text)       = ["_tag", "a"]
 slot some   : Map(Text, Text) = {"_tag": "Some", "_0": "x"}

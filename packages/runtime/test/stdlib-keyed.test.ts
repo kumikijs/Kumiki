@@ -316,7 +316,7 @@ describe("filter on an Option", () => {
 });
 
 // A Map and a Set are objects keyed by their entries, and a variant an object with a `_tag`
-// field, so a Map holding the key "_tag" has the shape of a variant.
+// field, so a Map or Set holding the key "_tag" has the shape of a variant.
 describe('a Text-keyed Map or Set holding the key "_tag"', () => {
   const s = _stdlibCore;
   const key = (pair: unknown) => (pair as [unknown, unknown])[0];
@@ -347,8 +347,8 @@ describe('a Text-keyed Map or Set holding the key "_tag"', () => {
   });
 });
 
-// Codegen hands a key kind for every Map or Set receiver, and none where the checker could not
-// decide the receiver's type: there the value's shape is all there is to go on.
+// Only a Map's or Set's key reader is handed a key kind; without one (an Option, a Result, or a
+// receiver of undecided type) the value's shape is all there is to go on.
 describe("a receiver handed no key kind", () => {
   const s = _stdlibCore;
 

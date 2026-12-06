@@ -23,9 +23,10 @@ import {
 
 /**
  * How a Map's keys or a Set's members read back from the object keys they are stored under.
- * Codegen hands one for every Map or Set receiver, so `filter`, `map` and `to-list`, which an
- * Option shares, read the receiver by its entries even when one of its keys is "_tag". A
- * receiver whose type the checker could not decide is handed none.
+ * A Map's or Set's keys / entries / filter / map / to-list is handed one wherever the checker
+ * decides the receiver's type, so the members an Option or a Result shares read it by its
+ * entries even when one of its keys is "_tag". An Option, a Result, or a receiver of undecided
+ * type is handed none.
  */
 export type KeyKind = "text" | "number" | "bool" | "value";
 
@@ -295,7 +296,8 @@ export const _stdlibCore = {
   },
   mapOver(coll: unknown, fn: (x: unknown) => unknown, kind?: KeyKind): unknown {
     if (Array.isArray(coll)) return coll.map(fn);
-    // A Map comes with its key kind, so only a receiver of undecided type is read by its `_tag`.
+    // A Map is handed its key kind; without one (an Option, a Result, or a receiver of undecided
+    // type) the `_tag` decides.
     if (kind === undefined) {
       for (const tag of ["Some", "Ok"]) {
         if (_stdlibCore.variantIs(coll, tag)) {

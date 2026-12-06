@@ -129,7 +129,8 @@ export function keyKindOfReader(
 ): KeyKind | undefined {
   const t = unaliasType(recv, sym);
   if (t?.kind !== "TypeApp" || !KEY_READERS[t.name]?.has(member)) return undefined;
-  // A key the walk cannot place reads back as the string it is stored under, as a Text key does.
+  // A key type keyRepresentation cannot place (Bytes, a missing argument) reads back as the
+  // string it is stored under, as a Text key does.
   return keyRepresentation(t.args[0] ?? null, sym) ?? "text";
 }
 

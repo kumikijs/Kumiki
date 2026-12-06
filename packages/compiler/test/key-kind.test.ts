@@ -100,8 +100,8 @@ describe("a reader of a structured key records value", () => {
   });
 });
 
-// A Map's or Set's receiver always carries a kind, so a member it shares with an Option or a List
-// knows it is keyed, whatever keys the value holds.
+// A Map's or Set's key reader always carries a kind, so filter / map / to-list, which an Option
+// has too, read it as keyed whatever keys it holds.
 describe("a reader of a Text key records text", () => {
   it.each([
     ["Map(Text, Int)", "m.keys", "List(Text)"],
