@@ -9,6 +9,12 @@ function isCapitalised(name: string): boolean {
   return first !== undefined && first >= "A" && first <= "Z";
 }
 
+// A handler names a reducer, which `Bump()` names as `Bump` does, so the two are one node.
+function handlerNode(value: Expr | TileExpr): Expr | TileExpr {
+  if (value.kind !== "Variant" || !value.emptyParens) return value;
+  return { kind: "Variant", name: value.name, payload: value.payload, pos: value.pos };
+}
+
 export class TileParser extends StatementParser {
   protected parseTileExpr(): TileExpr {
     return this.descend(() => this.parseTileExprNested(), true);
@@ -118,7 +124,7 @@ export class TileParser extends StatementParser {
     const head = this.peek();
     if (head.kind !== "ident" || !isCapitalised(head.value)) return this.parseArgValue(false);
     if (parsesPositionalAsTile(callee)) return this.parseTileCall();
-    if (!this.braceFollowsName()) return this.parseArgValue(false);
+    if (!this.braceFollowsName()) return handlerNode(this.parseArgValue(false));
     const call = this.parseTileCall();
     if (call.kind !== "TileCall" || call.args.length > 0 || call.props.length > 0) return call;
     return { kind: "Variant", name: call.name, payload: [], pos: call.pos };

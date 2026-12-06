@@ -174,7 +174,7 @@ export const NAMES_NO_EFFECT_MESSAGE =
 /**
  * The effect an `expect.effects` entry names and, when it is called, the arguments it pins;
  * `undefined` for an entry that names none. A capitalised name parses as a `Variant` with or
- * without its parentheses, so one with no arguments is read bare.
+ * without its parentheses; `Audit()` is a call with no arguments, as `persist()` is.
  */
 export function expectedEffect(
   entry: Expr,
@@ -185,7 +185,10 @@ export function expectedEffect(
     case "Call":
       return { name: entry.callee, args: entry.args };
     case "Variant":
-      return { name: entry.name, args: entry.payload.length > 0 ? entry.payload : undefined };
+      return {
+        name: entry.name,
+        args: entry.payload.length > 0 || entry.emptyParens ? entry.payload : undefined,
+      };
     default:
       return undefined;
   }

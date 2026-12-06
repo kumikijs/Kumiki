@@ -394,7 +394,9 @@ export class ExpressionParser extends TypeParser {
         }
         this.eat("op", ")");
         if (name[0] && name[0] >= "A" && name[0] <= "Z") {
-          return { kind: "Variant", name, payload: args, pos: t.pos };
+          return args.length > 0
+            ? { kind: "Variant", name, payload: args, pos: t.pos }
+            : { kind: "Variant", name, payload: [], pos: t.pos, emptyParens: true };
         }
         return { kind: "Call", callee: name, args, pos: t.pos };
       }
