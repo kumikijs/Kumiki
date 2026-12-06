@@ -8,6 +8,7 @@ import {
   makeEffectDispatcher,
   readStatus,
   withAnalyticsDefault,
+  withPolicyKey,
 } from "./effects.ts";
 import { withEnvRecord } from "./env.ts";
 import { restoreFocus, snapshotFocus } from "./focus.ts";
@@ -44,12 +45,14 @@ import { makeMappingTileCtx, type TileElementMap } from "./tile-ctx.ts";
 import {
   type AppShape,
   type CloseOnDispose,
+  type EmitSpec,
   type HoldLeave,
   type MountedApp,
   type MountHandle,
   type MountOptions,
   type NavContext,
   NONE,
+  own,
   type ParsedRoute,
   type ReducerSpec,
   type Router,
@@ -446,6 +449,19 @@ export function mountCore(
     fireAppError(panicInfo(e, "effect"), location, {}, token);
   }
 
+  // No reducer body emits an `app.init` entry, so the mount reads its key. A throw there is the
+  // program's failure rather than the mount's, so the mount carries on.
+  function dispatchInitEntry(emit: EmitSpec): void {
+    let keyed: EmitSpec;
+    try {
+      keyed = withPolicyKey(own(app.effects, emit.effect), emit);
+    } catch (e) {
+      handleLaunchThrow(emit.effect, e);
+      return;
+    }
+    dispatcher.dispatch(keyed);
+  }
+
   function triggerOfReducer(r: ReducerSpec): { kind: string; target: string } {
     if (r.event.kind === "ui") {
       return { kind: `ui.${r.event.ev}`, target: r.selector?.tile ?? r.name };
@@ -537,10 +553,7 @@ export function mountCore(
       ),
     );
     for (const emit of result.emits) {
-      step(() => {
-        navigation.noteEmit(emit.effect);
-        dispatcher.dispatch(emit);
-      });
+      step(() => dispatcher.dispatch(emit));
     }
     for (const name of result.stopTimers ?? []) {
       const h = namedTimers.get(name);
@@ -699,7 +712,7 @@ export function mountCore(
       // served one names the bootstrap, which already holds that panic's step, so it records none.
       lastPanics = () => bootstrap.id;
     } else {
-      for (const emit of app.init) dispatcher.dispatch(emit);
+      for (const emit of app.init) dispatchInitEntry(emit);
     }
     fireLifecycle("app.start");
     lifecycleUnsubs = installLifecycleListeners(app, fireLifecycle);

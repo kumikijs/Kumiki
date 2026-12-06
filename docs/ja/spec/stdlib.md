@@ -272,7 +272,7 @@ parse-float                 : Option(Float)
 
 `replace(from, to)` は、プレーンテキストとして照合した `from` の出現箇所をすべて、書かれたとおりの `to` に置き換える：`"a-b-c".replace("-", "+")` は `"a+b+c"`、`"a.b.c".replace(".", "/")` は `"a/b/c"` である。`to` に置換構文はない。`to` の中の `$` は後に何が続いてもただの文字であり、`"cost: X".replace("X", "$$5")` は `"cost: $$5"`、`"a-b".replace("-", "$&")` は `"a$&b"` になる。`to` がリテラルでも slot から読んだ値でも同じである。出現箇所は左から重ならないように探すので、`"aaa".replace("aa", "b")` は `"ba"` になる。空の `from` は末尾を含む UTF-16 コード単位のすべての位置に一致し、`"abc".replace("", "-")` は `"-a-b-c-"` になる。
 
-`text.parse-int` は [`Int.parse(text)`](#_2-4-3-型変換) と、`text.parse-float` は `Float.parse(text)` と同じように `text` を読む。読み方は一つなので、2 つの綴りが同じテキストから違う値を作ることはない。読むのは 10 進のテキストだけで、しかもその全体である：`"3.7".parse-int`・`"1e3".parse-int`・`"0x10".parse-int`・`" 12 ".parse-int` はいずれも `None` であり、`"3.7".parse-float` は `Some(3.7)`、`"1e3".parse-float` は `Some(1000)` である。小数は `Int` に切り捨てられない——切り捨てたいなら `text.parse-float.map($1.to-int)` と書く。前後の空白も読み飛ばさない：空白があり得るテキストは `text.trim.parse-int` で読む。
+`text.parse-int` は [`Int.parse(text)`](#_2-4-3-型変換) と、`text.parse-float` は `Float.parse(text)` と同じように `text` を読む。読み方は一つなので、2 つの綴りが同じテキストから違う値を作ることはない。読むのは 10 進のテキストだけで、しかもその全体である：`"3.7".parse-int`・`"1e3".parse-int`・`"0x10".parse-int`・`" 12 ".parse-int` はいずれも `None` であり、`"3.7".parse-float` は `Some(3.7)`、`"1e3".parse-float` は `Some(1000)` である。小数は `Int` に切り捨てられない——切り捨てたいなら `text.parse-float.map($1.to-int)` と書く。前後の空白も読み飛ばさない：空白があり得るテキストは `text.trim.parse-int` で読む。refinement のある型の `Option` を持つ位置では、テキストをその型として、その型自身の `parse` で読む：`type Cents = nominal Int where positive` のもとで `Option(Cents)` に書いた `t.parse-int` は [E0242](./errors.md#e0242-parse-skips-refinement) であり、読み取りは `Cents.parse(t)` である。
 
 ### 2.2.7 Int / Float
 
@@ -385,7 +385,7 @@ Bytes.from-base64(text)     : Bytes        ; 標準 base64 デコード
 Bytes.from-bytes(list)      : Bytes        ; List(Int) から（各値は下位 8bit にマスク）
 ```
 
-`b.show`（すべての値が持つ `show`、[§2.2.7](#_2-2-7-int-float)）は、バイト列を `=` パディング付きの**標準 base64** で表したテキスト、つまり `Bytes.from-base64` がデコードするテキストである。したがって UTF-8 でないバイト列や空の `Bytes` も含め、すべての `Bytes` について `Bytes.from-base64(b.show) == b` が成り立つ。`Bytes.from-text("hi").show` は `"aGk="`、`Bytes.from-bytes([255, 0, 128]).show` は `"/wCA"` であり、空の `Bytes` は `""` と表示される。`show` を通して値を描画するものはすべて `Bytes` をこの形で描画する：`Bytes.show(b)`、片側が `Text` の `+` と `fmt`（[§2.4.5](#_2-4-5-文字列フォーマット)）、タイルのテキスト。`Bytes.parse` は `show` の逆ではない。テキストを UTF-8 として読む（[§2.4.3](#_2-4-3-型変換)）ので、表示した `Bytes` は `Bytes.from-base64` で読み戻す。
+`b.show`（すべての値が持つ `show`、[§2.2.7](#_2-2-7-int-float)）は、バイト列を `=` パディング付きの**標準 base64** で表したテキスト、つまり `Bytes.from-base64` がデコードするテキストである。したがって UTF-8 でないバイト列や空の `Bytes` も含め、すべての `Bytes` について `Bytes.from-base64(b.show) == b` が成り立つ。`Bytes.from-text("hi").show` は `"aGk="`、`Bytes.from-bytes([255, 0, 128]).show` は `"/wCA"` であり、空の `Bytes` は `""` と表示される。`show` を通して値を描画するものはすべて `Bytes` をこの形で描画する：`Bytes.show(b)`、片側が `Text` の `+` と `fmt`（[§2.4.5](#_2-4-5-文字列フォーマット)）、タイルのテキスト、`check` や `radio` の `label`、`fieldset` の `legend`、ARIA 属性の値（[§2.3.10](#_2-3-10-props-の共通仕様)）。`Bytes.parse` は `show` の逆ではない。テキストを UTF-8 として読む（[§2.4.3](#_2-4-3-型変換)）ので、表示した `Bytes` は `Bytes.from-base64` で読み戻す。
 
 ---
 
@@ -452,7 +452,7 @@ Kumiki の組み込みタイル。**意味タグ**であり HTML タグの直訳
 
 `button` の `text` はラベルで、ほかと同じくどちらで書いても 1 つの prop である（[言語 §1.7.1](./language.md#_1-7-1-構文)）：`button() {text: "Save"}` は `Save` を表示する。`button` の `loading` はボタンを無効化し、`aria-busy` を付け、ラベルの手前にスピナーを置く（[フォーム §5.8](./forms.md#_5-8-ui-during-submission)）。`disabled` は単独で無効化する。`variant` は `data-kumiki-variant` 属性になる——`class` やテーマのスタイルシートが選択するためのフックである。Kumiki はどの variant 名にも見た目を同梱しない：「ghost」ボタンがどう見えるべきかはデザインの決定であり、ここで発明すればそれは言語機能になってしまう。
 
-`check` の `label` と `radio` の `label` はボックスの横に出るテキストで、両者を包む `<label>` の中、`<input>` の後ろの `<span>` になる。クライアントでもサーバーレンダリングでも同じで、ラベルが空なら何も出さない。`radio` の `group` はその `<input>` の `name` 属性であり、それを共有するラジオが 1 つの組になるのはこのためである（[フォーム §5.5.2](./forms.md#_5-5-2-radio)）。`slider` の `value` は[フォーム §5.3](./forms.md#_5-3-入力要素の共通-props) の一方向の値である：スライダーはそれを表示し、reducer が変えればそれに追従する。`bind` が併記されていればそちらが読まれる（[W0216](./errors.md#w0216-selection-beside-bind-warning)）。`group` も `value` も、引数としても props ブロックにも書ける。
+`check` の `label` と `radio` の `label` はボックスの横に出るテキストで、両者を包む `<label>` の中、`<input>` の後ろの `<span>` になる。クライアントでもサーバーレンダリングでも同じで、ラベルが空なら何も出さない。ラベルはタイルのテキストと同じくその値の `show`（[§2.2.7](#_2-2-7-int-float)）であり、`Bytes` はその base64、バリアントはそのタグになる。`radio` の `group` はその `<input>` の `name` 属性であり、それを共有するラジオが 1 つの組になるのはこのためである（[フォーム §5.5.2](./forms.md#_5-5-2-radio)）。`slider` の `value` は[フォーム §5.3](./forms.md#_5-3-入力要素の共通-props) の一方向の値である：スライダーはそれを表示し、reducer が変えればそれに追従する。`bind` が併記されていればそちらが読まれる（[W0216](./errors.md#w0216-selection-beside-bind-warning)）。`group` も `value` も、引数としても props ブロックにも書ける。
 
 ### 2.3.5 フォーム
 
@@ -463,7 +463,7 @@ Kumiki の組み込みタイル。**意味タグ**であり HTML タグの直訳
 | `fieldset` | フィールド集合 | `legend` |
 | `error` | バリデーションエラー表示 | `field` |
 
-`fieldset` の `legend` はグループの見出しで、子の前に置かれる `<legend>` になる。クライアントでもサーバーレンダリングでも同じで、legend が空なら何も出さない。
+`fieldset` の `legend` はグループの見出しで、子の前に置かれる `<legend>` になる。クライアントでもサーバーレンダリングでも同じで、legend が空なら何も出さない。`check` のラベルと同じく、その値の `show` である。
 
 ### 2.3.6 リスト・表
 
@@ -517,12 +517,14 @@ Kumiki の組み込みタイル。**意味タグ**であり HTML タグの直訳
 |---|---|---|
 | `class` | `Text` | class トークン。ランタイム自身が付ける class に**追加**される |
 | `style` | `Map(Text, Text)` | インラインスタイル宣言。キーが CSS プロパティ名。略記のあとに適用されるので競合時はこちらが勝つ（最小限の使用を推奨） |
-| `aria` | `Map(Text, Text)` | エントリごとに `aria-*` 属性。すでに `aria-…` で始まるキーは二重に付けない |
+| `aria` | `Map(Text, V)` またはレコード。値は任意の型 | エントリごとに `aria-*` 属性で、値はその `show`。すでに `aria-…` で始まるキーは二重に付けない |
 | `key` | `Text` | レンダーをまたいだ tile の同一性。props から引き上げられ、属性にはならない |
 | `test-id` | `Text` | `data-kumiki-test` 属性（[テスト §8.8](./testing.md#_8-8-integration-tests-browser-driven)） |
 | `id` | `Text` | 要素の `id`。reducer セレクタの `#id` 部分でもある（[§1.6.2](./language.md#_1-6-2-セレクタ)） |
 | `role` | `Text` | `role` 属性。tile の種別が前提とする値を上書きする |
-| `aria-*` | `Text` | その ARIA 属性。`aria` マップを介さず単体で書く形 |
+| `aria-*` | 任意の型 | その ARIA 属性で、値はその `show`。`aria` マップを介さず単体で書く形 |
+
+ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-2-7-int-float)）として書かれる。したがって `Bool` の `open` に対する `aria: {expanded: open}` は ARIA が読む `aria-expanded="true"` か `"false"` になり、`Bytes` はその base64 になる。どちらの prop も型に照らして検査しない：型検査器はどの値も受け付け、マップでもレコードでもない `aria`（`Text` や `List` など）は属性を書かない。HTTP の JSON 本文が省いたフィールドのように nullish で届いた値は、どちらの書き方でも属性を書かない。ユーザータイルの呼び出し側では、それでもルートが同じ `aria` キーに与える値を置き換えるので、その属性も書かれない。
 
 `class` / `style` は [スタイル §4.1](./style.md#_4-1-方針) が述べる逃げ道である。上記はすべて**どの種別にも**適用され、スタイルの略記（[§4.3.1](./style.md#_4-3-1-shorthand-properties)）とサイズの props（[§4.4.7](./style.md#_4-4-7-sizing)）も同様である——ランタイムはこれらを種別ごとのレンダラの外側で書くため、`image` の `max-w` も `button` の `bg` も届き、ホストが登録した tile（[§10.3.10](./runtime.md#_10-3-10-安定タイル-identity)）にも適用される。
 
@@ -555,7 +557,7 @@ Kumiki の組み込みタイル。**意味タグ**であり HTML タグの直訳
 
 最初の 2 行は [フォーム §5.3](./forms.md#_5-3-入力要素の共通-props) の共通 props を、その行が挙げる各要素について型付けするものであり、`form` の 2 行は [フォーム §5.2.1](./forms.md#_5-2-1-form-props) である。`check` / `switch` の `value` と `radio` の `selected` は、`bind=` なしで書かれたコントロールの選択状態である（[フォーム §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）。`Float` の prop は、あらゆる `Float` の位置と同じく `Int` も取る（[E0201](./errors.md#e0201-type-mismatch)）。`List({label: Text, value})` は、選択肢が表示する `Text` である `label` と、選んだときに書き込まれる `value` をそれぞれ持つレコードの `List` である。レコードはほかのフィールドを持ってもよく、それらは読まれない。したがって `options=["apple", "pear"]` は各要素で拒否され、`label` か `value` の無い要素や、`label` が `Text` でない要素（`{label: 7, value: "a"}`。数値は `.show` で表示する）も同様に拒否される。`if`・`match`・`let` で書いた値は分岐ごとに、リテラルは要素ごとに判定するので、報告は誤っている分岐や要素の位置に出る。
 
-この表もほかの節も型を与えない prop は、型に照らして検査しない：`title`・`text`・`summary` はどの値も `show` と同じく表示し、`rows` や `colspan` のような属性はその値のテキストを取る。
+この表もほかの節も型を与えない prop は、型に照らして検査しない：`title`・`text`・`summary`、`check` や `radio` の `label`、`fieldset` の `legend` はどの値も `show` と同じく表示し、`rows` や `colspan` のような属性はその値のテキストを取る。
 
 ---
 
@@ -609,7 +611,7 @@ TypeName.show(value)       : Text         ; 値の文字列表現
 
 `Bytes` では `parse` は `show` の逆ではない。`b.show` は base64（[§2.2.10](#_2-2-10-bytes)）で、`Bytes.parse` は UTF-8 として読むので、`Bytes.parse(b.show)` が `Some(b)` になることはない。その base64 テキストのバイト列の `Some` であり、`show` が `""` である空の `Bytes` では `None` になる。`Bytes` の `show` の逆は `Bytes.from-base64` であり、`Bytes.from-base64(b.show)` は `b` である。
 
-読んだ値はその後 `T` が持つすべての `where` refinement（[言語 §1.3.3](./language.md#_1-3-3-登録済み-refinement-述語)）に照らされ、どれかを満たさない値は `None` になる: `type Cents = nominal Int where positive` なら `Cents.parse("-5")` は `None` である。したがって `parse` は自身の型が拒否する値を決して生成しない — `Option(Cents)` は slot 書き込みのガードを通らないので、その検査ができるのは parse の時点だけである。
+読んだ値はその後 `T` が持つすべての `where` refinement（[言語 §1.3.3](./language.md#_1-3-3-登録済み-refinement-述語)）に照らされ、どれかを満たさない値は `None` になる: `type Cents = nominal Int where positive` なら `Cents.parse("-5")` は `None` である。したがって `parse` は自身の型が拒否する値を決して生成しない。そのため `Option(T)` を持つ位置に書く読み取りは `T.parse` である：`Option(Cents)` を持つ slot は書き込みのたびに `Some` のペイロードを照らす（[ランタイム §10.3.3](./runtime.md#_10-3-3-batching)）ので、`"-5".parse-int` が読む `Some(-5)` は reducer のバッチ全体を拒否させるが、`Cents.parse` は `None` を答え、書き込みは通る。`U` の持つ refinement を持たない型による読み取りを `Option(U)` に書くと — `Option(Cents)` への `t.parse-int` や `Int.parse(t)` — 書いた位置で [E0242](./errors.md#e0242-parse-skips-refinement) である。
 
 引数は `Text` であり、それ以外は [E0201](./errors.md#e0201-type-mismatch) になる。
 

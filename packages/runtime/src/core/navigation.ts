@@ -29,8 +29,6 @@ export type Navigation = {
   back(): void;
   /** Called by every `confirm` modal as it opens; see `HoldLeave`. */
   holdLeave: HoldLeave;
-  /** Called for every emitted effect, so a `confirm` raised while leaving holds the navigation. */
-  noteEmit(effect: string): void;
   /** Read the initial location and follow out-of-band changes (browser back/forward). */
   start(): void;
   dispose(): void;
@@ -177,7 +175,7 @@ export function createNavigation(deps: {
   function resolveLeave(p: HeldMove, outcome: "yes" | "no"): void {
     if (pendingLeave !== p) return;
     pendingLeave = null;
-    // One answer settles the move, so the other guards' dialogs close unanswered.
+    // One answer settles the move, so the other dialogs holding it close unanswered.
     closeAll(p);
     if (outcome === "yes") {
       // The page is left now, wherever the window was when the move was held.
@@ -231,17 +229,16 @@ export function createNavigation(deps: {
     back() {
       router?.back();
     },
-    // A modal opens inside the dispatch that emitted its `confirm`, so one opening while the
-    // guards run is a guard's own, and a `confirm` another reducer opens later cannot settle it.
+    // A modal opens inside the dispatch that emitted its `confirm`, so any modal opening while the
+    // guards run holds the move: a guard's own, or one a reducer they set off opens, such as an
+    // `app.error` reducer a guard's failed `confirm` fires. One opened after them cannot settle it.
+    // Only an open modal holds the move: a `confirm` that opens none leaves nothing to answer it.
     holdLeave(close) {
       const move = leaving;
-      if (!move || pendingLeave !== move) return undefined;
+      if (!move) return undefined;
+      pendingLeave = move;
       move.closes.push(close);
       return (outcome) => resolveLeave(move, outcome);
-    },
-    noteEmit(effect) {
-      // Held before the dispatch, so the modal the confirm opens finds the move it answers.
-      if (leaving && effect === "confirm") pendingLeave = leaving;
     },
     start() {
       if (!routing || !router || !app.routes || app.routes.length === 0) return;
