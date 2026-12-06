@@ -444,6 +444,51 @@ describe("an expected route names every field, where a seed names only the ones 
   ])("accepts a route named in part in %s", (_where, src) => {
     expect(pointedErrorsOf(src)).toEqual([]);
   });
+
+  const notARecord = (naming: string, text: string) => ({
+    code: "E0201",
+    message: `The "route" slot takes a record of "path" / "pattern" / "params" / "query" / "hash", ${naming}`,
+    text,
+  });
+  const episodeExpecting = (route: string) =>
+    withTest(`    episode-test
+        load   = "nope.jsonl"
+        mocks  = {}
+        expect = {slots-equal: {route: ${route}}, no-panics: true}`);
+
+  it.each([
+    [
+      "`{}` in `expect.slots`",
+      reducerTest(GIVEN, "{slots: {route: {}}, effects: []}"),
+      "{}}, effects: []}",
+    ],
+    [
+      "a wildcard in `expect.slots`",
+      reducerTest(GIVEN, "{slots: {route: <any-id>}, effects: []}"),
+      "<any-id>}, effects: []}",
+    ],
+    ["`{}` in a `slots-equal`", episodeExpecting("{}"), "{}}, no-panics: true}"],
+  ])("reports %s as one E0201 that asks for every field", (_where, src, text) => {
+    expect(pointedErrorsOf(src)).toEqual([notARecord("naming every one of them", text)]);
+  });
+
+  it("reports a wildcard in a `slots-equal` as outside a reducer-test, and as not a record", () => {
+    const text = "<any-id>}, no-panics: true}";
+    expect(pointedErrorsOf(episodeExpecting("<any-id>"))).toEqual([
+      {
+        code: "E0109",
+        message: 'Test wildcard "<any-id>" is only valid inside a reducer-test `expect`',
+        text,
+      },
+      notARecord("naming every one of them", text),
+    ]);
+  });
+
+  it("reports `{}` in a seed as one E0201 that asks only for the fields the test needs", () => {
+    expect(pointedErrorsOf(reducerTest("{slots: {route: {}}}", EXPECT))).toEqual([
+      notARecord("naming as many of them as the test needs", "{}}}"),
+    ]);
+  });
 });
 
 describe("the other namespaces a test body names", () => {

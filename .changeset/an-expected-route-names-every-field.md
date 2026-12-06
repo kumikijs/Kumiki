@@ -11,4 +11,4 @@ before: ok, then `kumiki test`: diff at slots.route {"path":"/posts/7"} -> {"pat
 after:  error E0214 missing-record-field at 12:52: Record literal is missing field "pattern" of type Text — an expected "route" is matched on every field, unlike a seed
 ```
 
-One E0214 is reported per field left out, at the record, as for any other record literal. In a `reducer-test`, `<any-id>` stands for a field the test does not assert.
+One E0214 is reported per field left out, at the record, as for any other record literal. In a `reducer-test`, `<any-id>` may stand for each field the test does not assert.

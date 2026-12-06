@@ -24,17 +24,20 @@ export function isTestSlot(name: string, sym: SymbolTable): boolean {
 
 export const ROUTE_SLOT_FIELDS: ReadonlySet<string> = new Set(ROUTE_TYPE.fields.map((f) => f.name));
 
+/** Whether a test writes a slot's value as the state it starts from or as the state it asserts. */
+export type TestSlotRole = "seed" | "expected";
+
 /**
  * Fields are checked against `ROUTE_TYPE`, the record the runtime keeps in the slot. A `"seed"` may
  * leave fields out, since the harness completes it from the empty route; an `"expected"` value is
  * compared on every field, so it has to write them all.
  */
-export function checkRouteSeed(
+export function checkRouteValue(
   value: Expr,
   sym: SymbolTable,
   errors: KumikiError[],
   ctx: Ctx,
-  role: "seed" | "expected",
+  role: TestSlotRole,
 ): void {
   if (value.kind !== "RecordLit") {
     errors.push({
@@ -43,7 +46,7 @@ export function checkRouteSeed(
       message:
         `The "route" slot takes a record of ` +
         `${[...ROUTE_SLOT_FIELDS].map((f) => `"${f}"`).join(" / ")}, ` +
-        "naming as many of them as the test needs",
+        (role === "seed" ? "naming as many of them as the test needs" : "naming every one of them"),
       pos: value.pos,
     });
     return;
