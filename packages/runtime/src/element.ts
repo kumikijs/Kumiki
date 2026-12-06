@@ -1,3 +1,4 @@
+import { slotWriteAccepted } from "./core/refinement.ts";
 import type { AppShape, CapabilityProvider, MountOptions } from "./index.ts";
 import { mount } from "./index.ts";
 
@@ -59,10 +60,14 @@ export function defineKumikiElement(
     private handle: { dispose: () => void } | null = null;
     // This element's own app instance (independent when a factory was given).
     private app: AppShape | null = null;
+    // Until the first connect: the app it will mount, and the writes taken for it, in order.
+    private early: { app: AppShape; writes: [string, unknown][] } | null = null;
 
     connectedCallback(): void {
       if (this.handle) return;
-      this.app = makeApp();
+      const early = this.early;
+      this.early = null;
+      this.app = early?.app ?? makeApp();
       let target: HTMLElement = this;
       const mountOpts: MountOptions = { providers: buildProviders(this) };
       if (options.router) mountOpts.router = options.router;
@@ -80,6 +85,7 @@ export function defineKumikiElement(
       for (const attr of observed) {
         if (this.hasAttribute(attr)) this.applyAttr(attr, this.getAttribute(attr));
       }
+      for (const [name, value] of early?.writes ?? []) this.setSlot(name, value);
     }
 
     disconnectedCallback(): void {
@@ -102,10 +108,15 @@ export function defineKumikiElement(
 
     /**
      * Write a live slot and re-render, and say whether the write was taken: `false` for a name the
-     * app declares no slot for, or a value the slot's refinement refuses.
+     * app declares no slot for, or a value the slot's refinement refuses. Before the element first
+     * connects, a write it takes is held and made once the app has mounted.
      */
     setSlot(name: string, value: unknown): boolean {
-      return (this.app as AppWithSetSlot | null)?._setSlot?.(name, value) ?? false;
+      if (this.app) return (this.app as AppWithSetSlot)._setSlot?.(name, value) ?? false;
+      this.early ??= { app: makeApp(), writes: [] };
+      if (!slotWriteAccepted(this.early.app.slots, name, value)) return false;
+      this.early.writes.push([name, value]);
+      return true;
     }
 
     /** Write several live slots, each on its own, and say whether every write was taken. */
