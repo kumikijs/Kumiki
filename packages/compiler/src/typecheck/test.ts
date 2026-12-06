@@ -301,9 +301,7 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
       case "event":
         if (requireRecord(f.value, "given.event", errors)) {
           checkTestEvent(f.value, sym, errors, owned);
-          for (const read of eventReadersOf(t, sym)) {
-            checkEventPayload(f.value, read, sym, errors, owned);
-          }
+          checkEventPayload(f.value, eventReadersOf(t, sym), sym, errors, owned);
         }
         break;
       case "mocks":
@@ -476,45 +474,68 @@ function eventReadersOf(t: TestDef, sym: SymbolTable): EventReader[] {
   return [...readers.values()];
 }
 
+/** A reader of `$event` whose type is a record, with that record's fields. */
+type RecordReader = { read: EventReader; fields: { name: string; type: TypeExpr }[] };
+
 /**
- * `$event` is the event's fields other than `type` and `target`, or its `el` value; a record
- * written there names as many of the type's fields as the test needs, as a `route` seed does.
+ * `$event` is the event's payload, or the value of its `el` field, which leaves the payload's
+ * other fields out. A record written there names as many fields as the test needs: each is held to
+ * its type in every reader that declares it, and is E0108 where none does. A field the test leaves
+ * out is absent from `$event`.
  */
 function checkEventPayload(
   event: Expr,
-  read: EventReader,
+  readers: EventReader[],
   sym: SymbolTable,
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
-  const fields = recordFieldsOf(event);
-  const el = fields.find((f) => f.name === "el")?.value;
-  if (el !== undefined && el.kind !== "RecordLit") {
-    checkAgainst(el, read.type, sym, errors, ctx);
+  const { payload } = eventParts(event);
+  const el = payload.find((f) => f.name === "el")?.value;
+  if (el !== undefined && !isRecordValue(el)) {
+    for (const read of readers) checkAgainst(el, read.type, sym, errors, ctx);
     return;
   }
-  const written =
-    el?.kind === "RecordLit"
-      ? el.fields
-      : fields.filter((f) => f.name !== "type" && f.name !== "target");
-  const declared = unaliasType(read.type, sym);
-  if (declared?.kind !== "TypeRecord") return;
-  const names = declared.fields.map((d) => `"${d.name}"`).join(" / ");
-  for (const f of written) {
-    const field = declared.fields.find((d) => d.name === f.name);
-    if (field) {
-      checkAgainst(f.value, field.type, sym, errors, ctx);
-      continue;
+  const records = readers.flatMap((read): RecordReader[] => {
+    const declared = unaliasType(read.type, sym);
+    return declared?.kind === "TypeRecord" ? [{ read, fields: declared.fields }] : [];
+  });
+  if (records.length === 0) return;
+  for (const f of el === undefined ? payload : recordFieldsOf(el)) {
+    // `PanicInfo` and `RouteErrorInfo` share a field's type, so it is checked once.
+    const types = new Map<string, TypeExpr>();
+    for (const { fields } of records) {
+      const field = fields.find((d) => d.name === f.name);
+      if (field) types.set(typeToString(field.type), field.type);
     }
-    errors.push({
-      code: "E0108",
-      kind: "undef-member",
-      message:
-        `Reducer "${read.reducer}" reads $event as a ${typeToString(read.type)}, which has no ` +
-        `field "${f.name}" (${names}): a test's given.event names as many of them as the test needs`,
-      pos: f.pos,
-    });
+    for (const type of types.values()) checkAgainst(f.value, type, sym, errors, ctx);
+    if (types.size === 0) {
+      errors.push({
+        code: "E0108",
+        kind: "undef-member",
+        message: noEventFieldMessage(f.name, records),
+        pos: f.pos,
+      });
+    }
   }
+}
+
+function noEventFieldMessage(name: string, records: RecordReader[]): string {
+  const fields = [...new Set(records.flatMap((r) => r.fields.map((d) => `"${d.name}"`)))];
+  const tail = `field "${name}" (${fields.join(" / ")}): a test's given.event names as many of them as the test needs`;
+  const [only] = records;
+  if (records.length === 1 && only) {
+    return `Reducer "${only.read.reducer}" reads $event as a ${typeToString(only.read.type)}, which has no ${tail}`;
+  }
+  const reducers = spoken(records.map((r) => `"${r.read.reducer}"`));
+  const types = spoken(records.map((r) => `a ${typeToString(r.read.type)}`));
+  const none = records.length === 2 ? "neither" : "none of them";
+  return `Reducers ${reducers} read $event as ${types}, and ${none} has a ${tail}`;
+}
+
+/** `a`, `a and b`, `a, b and c`. */
+function spoken(items: string[]): string {
+  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 }
 
 /** `[persist(x), other]` — the effects a reducer-test expects to have been emitted. */
