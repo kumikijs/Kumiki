@@ -1,0 +1,44 @@
+# Feature: a reducer-test's `expect.panic` is a `Text`, the part of the
+# reducer's panic message the test asks for. `take` reads `items` at `at`, which
+# panics past the end of the list, so a test can ask for `"out of range"`, or
+# for a `Text` built from the slots, as `"Index " + at.show` is.
+#
+# `panic: 5` or `panic: true` is E0201 (`Expected Text but got Int`): the runner
+# looks for the value's text inside the message, so `5` would pass on any panic
+# whose message holds a 5.
+
+slot items : List(Int) = [1, 2]
+slot at    : Int       = 0
+slot shown : Text      = ""
+
+reducer take on=ui.click(TakeBtn) do= shown := items[at].show
+reducer next on=ui.click(NextBtn) do= at := at + 1
+
+tile TakeBtn = button(text="Take") {id: "take"}
+tile NextBtn = button(text="Next") {id: "next"}
+
+tile App = column(
+  TakeBtn,
+  NextBtn,
+  text("at: " + at.show),
+  text("shown: " + shown)) {pad: "lg", gap: "md"}
+
+app ExpectedPanicText
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test past-the-end-panics =
+    reducer-test take
+        given  = {slots: {items: [1, 2], at: 5}, event: {type: ui.click, target: TakeBtn}}
+        expect = {panic: "out of range"}
+
+test the-message-names-the-index =
+    reducer-test take
+        given  = {slots: {items: [1, 2], at: 5}, event: {type: ui.click, target: TakeBtn}}
+        expect = {panic: "Index " + at.show}
+
+test in-range-shows-the-item =
+    reducer-test take
+        given  = {slots: {items: [1, 2], at: 1}, event: {type: ui.click, target: TakeBtn}}
+        expect = {slots: {shown: "2"}, effects: []}
