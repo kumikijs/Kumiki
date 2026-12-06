@@ -47,7 +47,7 @@ const INPUTS = [
   "editable",
 ];
 
-// Transcribed from stdlib.md §2.3.11, row by row.
+// Transcribed from stdlib.md's prop-type table, row by row.
 const SPEC: [props: string[], type: PropType, tiles: string[]][] = [
   [["disabled", "readonly", "required", "auto-focus"], "Bool", INPUTS],
   [["placeholder", "auto-complete"], "Text", INPUTS],
@@ -114,8 +114,8 @@ describe.each(cases)("$tile $prop ($type)", ({ tile, prop, type }) => {
 });
 
 describe("the input elements", () => {
-  // The two form containers of forms.md share the input family's runtime module, and their props
-  // are the `form` rows above, not the input elements' common ones.
+  // The two form containers of forms.md share the input family's runtime module, but neither takes
+  // the input elements' common props: `form`'s are its own rows above, and `fieldset` types none.
   const FORM_CONTAINERS = ["form", "fieldset"];
 
   it("are the ones the table lists", () => {
