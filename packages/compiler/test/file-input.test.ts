@@ -23,28 +23,35 @@ describe('forms — input(type="file") bind=', () => {
     ).toBe(true);
   });
 
-  const targets = [
+  const defs = [
     "type F = {name: Text}",
     "slot avatar : Option(File) = None",
     'slot form : F = {name: "n"}',
     "slot forms : List(F) = []",
     "slot picked : Option(F) = None",
     "slot size : Int = 0",
+    "slot flag : Bool = false",
   ].join("\n");
 
   it.each([
     ["a slot", "avatar", "bind=avatar"],
     ["a text literal", '"avatar"', 'bind="avatar"'],
     ["a boolean literal", "true", "bind=true"],
+    ["a unit literal", "()", "bind=()"],
+    ["a negative number", "-1", "bind=-1"],
+    ["a negated name", "!flag", "bind=!flag"],
+    ["a variant with no payload", "None", "bind=None"],
+    ["a variant with a payload", "Some(1)", "bind=Some(…)"],
     ["a field path", "form.name", "bind=form.name"],
     ["an index path", "forms[0].name", "bind=forms[0].name"],
     ["an index path keyed by a name", "forms[size].name", "bind=forms[size].name"],
+    ["an index path at a negative index", "forms[-1].name", "bind=forms[-1].name"],
     ["an unwrap step", "picked.get.name", "bind=picked.get.name"],
     ["a call step", "form.name.trim()", "bind=form.name.trim()"],
     ["a call step with arguments", "forms.at(0)", "bind=forms.at(…)"],
     ["a computed value", "1 + 2", "bind=…"],
   ])("names %s as it is written (E0205)", (_, target, named) => {
-    const src = withRoot(`input(type="file", bind=${target})`, targets);
+    const src = withRoot(`input(type="file", bind=${target})`, defs);
     expect(soleMessageOf("E0205", src)).toContain(`does not support ${named};`);
   });
 
