@@ -74,9 +74,6 @@ const VIEW_IGNORED = [
   "onDiagnostic",
 ] as const;
 
-const sameMembers = (a: Set<string>, b: Set<string>): boolean =>
-  a.size === b.size && [...a].every((n) => b.has(n));
-
 function optionGiven(value: unknown): boolean {
   if (value === undefined || value === false) return false;
   if (Array.isArray(value)) return value.length > 0;
@@ -201,12 +198,13 @@ export function mountCore(
   const namedTimers = new Map<string, ReturnType<typeof setInterval>>();
   const anonTimers: ReturnType<typeof setInterval>[] = [];
   /** The user tiles whose `tile.mount` has fired and whose `tile.unmount` has not since. */
-  let announcedTiles = new Set<string>();
+  const announcedTiles = new Set<string>();
   /** The user tiles the newest render put on screen. */
   let onScreenTiles = new Set<string>();
   /**
-   * The user tiles a render still owes an event and has yet to fire it for. A render a reducer
-   * starts leaves them to that one, so the reducers on one event all run before another tile's.
+   * The user tiles a render owes an event and has yet to fire it for. A render a reducer starts
+   * leaves them to the render that owes them, so the reducers on one event all run before those of
+   * any tile that render still owes.
    */
   const pendingTiles = new Set<string>();
   let inRouteErrorHandlers = false;
@@ -308,19 +306,23 @@ export function mountCore(
 
   /**
    * Fire `tile.mount` for each user tile on screen that has not had it, in tree order, then
-   * `tile.unmount` for each that had it and has left. A reducer these run renders at once, and that
-   * render fires what its changes owe in turn. Each event here fires only while the newest render
-   * still owes it: a tile hidden before its `tile.mount` fired fires neither event.
+   * `tile.unmount` for each that had it and has left, in the previous render's tree order. A
+   * reducer these run renders at once, and that render fires what its changes owe in turn. Each
+   * event here fires only while the newest render still owes it.
    */
   function syncMountedTiles(tree: TileNode | null): void {
     const onScreen = tree ? collectMountedTiles(tree) : new Set<string>();
+    const before = onScreenTiles;
     onScreenTiles = onScreen;
     const owed: Array<[mount: boolean, tile: string]> = [];
     for (const tile of onScreen) {
       if (!announcedTiles.has(tile) && !pendingTiles.has(tile)) owed.push([true, tile]);
     }
-    for (const tile of announcedTiles) {
-      if (!onScreen.has(tile) && !pendingTiles.has(tile)) owed.push([false, tile]);
+    // A tile that had it and is not still owed was on screen in the previous render.
+    for (const tile of before) {
+      if (announcedTiles.has(tile) && !onScreen.has(tile) && !pendingTiles.has(tile)) {
+        owed.push([false, tile]);
+      }
     }
     for (const [, tile] of owed) pendingTiles.add(tile);
     // Each runs whatever the ones before it threw: they are owed in this render or never.
@@ -334,8 +336,6 @@ export function mountCore(
       const event = `tile.${mount ? "mount" : "unmount"}(${JSON.stringify(tile)})`;
       collectThrows(failed, () => fireLifecycle(event));
     }
-    // In the newest render's tree order, which the `tile.unmount`s of a later one follow.
-    if (sameMembers(announcedTiles, onScreenTiles)) announcedTiles = new Set(onScreenTiles);
     rethrowCollected("tile.mount and tile.unmount reducers threw", failed);
   }
 
