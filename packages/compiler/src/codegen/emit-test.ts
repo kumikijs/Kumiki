@@ -14,6 +14,7 @@ import { parseEpisodeLogText } from "../episode-log.ts";
 import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
 import {
   bareNameAt,
+  eventParts,
   expectedEffect,
   expectSection,
   givenSection,
@@ -366,12 +367,12 @@ function mockScriptJs(v: Expr, ctx: EvalCtx): string {
   );
 }
 
+/** The `$event` a test hands a reducer: the event's payload, or its `el` value. */
 function eventPayloadJs(event: Expr | undefined, ctx: EvalCtx): string {
   if (event === undefined) return "({})";
-  const fields = recordFieldsAt(event, "given.event");
-  const el = fields.find((f) => f.name === "el");
+  const { payload } = eventParts(recordValueAt(event, "given.event"));
+  const el = payload.find((f) => f.name === "el");
   if (el) return jsOfExpr(el.value, ctx);
-  const rest = fields.filter((f) => f.name !== "type" && f.name !== "target");
-  if (rest.length === 0) return "({})";
-  return jsOfExpr({ kind: "RecordLit", fields: rest, pos: event.pos }, ctx);
+  if (payload.length === 0) return "({})";
+  return jsOfExpr({ kind: "RecordLit", fields: payload, pos: event.pos }, ctx);
 }
