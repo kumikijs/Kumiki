@@ -584,6 +584,24 @@ tile F = form(input(bind=draft))
       expect(named("persist")).toEqual(["effect.persist@12:29", "effect.persist@12:53"]);
     });
 
+    // A capitalised name parses as a variant, bare or called; as an entry it still names the
+    // effect, and a called one's arguments are read as any call's are.
+    it.each([
+      { entry: "Audit", refs: ["effect.Audit@12:29"] },
+      { entry: "Audit(<slots.items>)", refs: ["effect.Audit@12:29", "slot.items@12:42"] },
+      { entry: 'Audit([shout("x")])', refs: ["effect.Audit@12:29", "fn.shout@12:36"] },
+      { entry: "Some(<slots.items>)", refs: ["slot.items@12:41"] },
+    ])("reads the entry $entry as $refs", ({ entry, refs }) => {
+      const capitalised = `${decls.replace("effect shout", "effect Audit")}test t =
+    reducer-test add
+        given  = {event: {type: ui.submit, target: F}}
+        expect = {effects: [${entry}]}
+`;
+      expect(refsOf(capitalised, "test.t").filter((r) => /^(effect|slot|fn)\./.test(r))).toEqual(
+        refs,
+      );
+    });
+
     it("resolves a call in a given value as the fn it calls, at its callee", () => {
       expect(named("shout")).toEqual(["fn.shout@11:34"]);
     });

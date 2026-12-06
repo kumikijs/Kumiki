@@ -1,0 +1,61 @@
+# Feature: an `expect.effects` entry that names a capitalised effect is a
+# reference to that effect, bare or called, as a lowercase one is. `Archive`
+# and `Archive(["Buy"])` parse as variants, but in `expect.effects` they name
+# the effect, so `kumiki refs <file> effect.Archive` lists both tests, and
+#
+#   kumiki rename <file> effect.Archive Stash   ->  effects: [Stash(["Buy"])]
+#                                                   effects: [Stash]
+#
+# leaves a file that checks, with tests that still pass. A rename can change
+# a name's case either way: `effect.persist` to `Store` rewrites `persist(…)`
+# to `Store(…)`, and `kumiki refs` lists that entry under the new name.
+
+slot draft : Text       = ""
+slot items : List(Text) = []
+
+effect persist cap=storage.write
+               in=List(Text)
+               out=Result(Unit, Text)
+               map-request={key: "items", value: $1}
+
+effect Archive cap=storage.write
+               in=List(Text)
+               out=Result(Unit, Text)
+               map-request={key: "archive", value: $1}
+
+reducer addItem on=ui.submit(AddForm) do=
+    items := items.push(draft)
+    draft := ""
+    emit persist(items)
+
+reducer clearAll on=ui.click(ClearBtn) do=
+    emit Archive(items)
+    items := []
+
+tile AddForm = form(column(
+    input(bind=draft, id="draft"),
+    button(text="Add", type="submit")))
+
+tile ClearBtn = button(text="Clear") {id: "clear"}
+
+tile App = column(AddForm, ClearBtn, text("items: " + items.join(", ")))
+
+app CapitalisedEffectReferences
+    caps   = [storage.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test adding-persists-the-list =
+    reducer-test addItem
+        given  = {slots: {draft: "Buy"}, event: {type: ui.submit, target: AddForm}}
+        expect = {slots: {items: ["Buy"]}, effects: [persist(["Buy"])]}
+
+test clearing-archives-the-list =
+    reducer-test clearAll
+        given  = {slots: {items: ["Buy"]}, event: {type: ui.click, target: ClearBtn}}
+        expect = {slots: {items: []}, effects: [Archive(["Buy"])]}
+
+test clearing-nothing-archives-it =
+    reducer-test clearAll
+        given  = {slots: {items: []}, event: {type: ui.click, target: ClearBtn}}
+        expect = {slots: {items: []}, effects: [Archive]}

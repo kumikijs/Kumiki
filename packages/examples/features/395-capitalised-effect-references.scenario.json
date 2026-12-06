@@ -1,0 +1,27 @@
+{
+  "steps": [
+    {
+      "label": "the list starts empty",
+      "expect": { "noErrors": true, "domIncludes": ["items: "], "state": { "items": [] } }
+    },
+    {
+      "label": "typing fills the draft",
+      "do": { "fill": "#draft", "value": "Buy" },
+      "expect": { "noErrors": true, "state": { "draft": "Buy" } }
+    },
+    {
+      "label": "submitting adds it and clears the field",
+      "do": { "submit": "#draft" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["items: Buy"],
+        "state": { "items": ["Buy"], "draft": "" }
+      }
+    },
+    {
+      "label": "Clear archives the list and empties it",
+      "do": { "click": "#clear" },
+      "expect": { "noErrors": true, "state": { "items": [] } }
+    }
+  ]
+}
