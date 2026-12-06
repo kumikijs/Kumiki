@@ -1032,6 +1032,7 @@ An application passes a different number of arguments than the thing it applies 
 | `b(...)` on a built-in call | the arguments a call to it must supply | `Function "<name>" expects [at least ]<n> argument(s) but got <m>` |
 | `emit E(...)` | one argument, or none when `in=Unit` — for a standard effect, the `in=` [Standard Library §2.6](./stdlib.md#_2-6-standard-effects) gives it | `Effect "<name>" expects <n> argument(s) but got <m>` |
 | `E(...)` in a `reducer-test`'s `expect.effects` ([Testing §8.2.1](./testing.md#_8-2-1-syntax)) | the same as `emit E(...)`; a bare `E` pins no arguments | `Effect "<name>" expects <n> argument(s) but got <m>` |
+| `ok(...)` / `err(...)` / `delay(...)` as a test's mock ([Testing §8.5](./testing.md#_8-5-effect-mock)) | one payload for `ok` / `err`, `()` on a `Unit` half; the milliseconds and one outcome for `delay` | `Mock "<form>" for "<effect>" expects <n> argument(s) but got <m>` |
 | `T(...)` on a user tile | one argument when it declares `in=`, else none | `Tile "<name>" expects <n> argument(s) but got <m>` |
 | a user tile's name as a child (`column(t)`, [Language §1.7.1](./language.md#_1-7-1-syntax)) | the same, and the child passes none | `Tile "<name>" expects 1 argument(s) but got 0` |
 | `V(...)` on a union variant | that variant's payload list | `Variant "<name>" carries <n> payload(s) but got <m>` |
