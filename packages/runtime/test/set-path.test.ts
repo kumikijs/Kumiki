@@ -215,23 +215,29 @@ describe("an unwrap segment", () => {
     });
   });
 
-  it("skips a None and an Err, returning the value itself", () => {
-    const none = { _tag: "None" };
-    expect(_setPathHelper(none, [{ get: true }, "t"], "b")).toBe(none);
-    const err = { _tag: "Err", _0: "boom" };
-    expect(_setPathHelper(err, [{ get: true }, "t"], "b")).toBe(err);
+  // A program's own union may name a variant `Ok` or `Some`, so `.get` reaches its other variants.
+  const holdingNothing: [string, { _tag: string; _0?: unknown }][] = [
+    ["a None", { _tag: "None" }],
+    ["an Err", { _tag: "Err", _0: "boom" }],
+    ["a variant that is neither, with no payload", { _tag: "Fail" }],
+    ["a variant that is neither, with a payload", { _tag: "Circle", _0: { r: 1 } }],
+  ];
+
+  it.each(holdingNothing)("writes nothing through %s, returning the value itself", (_, held) => {
+    expect(_setPathHelper(held, [{ get: true }], 5)).toBe(held);
+    expect(_setPathHelper(held, [{ get: true }, "r"], 2)).toBe(held);
+    expect(_setPathHelper(held, [{ get: true }, { at: 0 }], 2)).toBe(held);
   });
 
-  it("passes a variant that is neither through, the way unwrap reads one", () => {
-    expect(_setPathHelper({ _tag: "Loading" }, [{ get: true }, "t"], "b")).toEqual({
-      _tag: "Loading",
-      t: "b",
-    });
-    expect(_setPathHelper({ _tag: "Circle", _0: { r: 1 } }, [{ get: true }, "r"], 2)).toEqual({
-      _tag: "Circle",
-      _0: { r: 1 },
-      r: 2,
-    });
+  it.each(holdingNothing)("leaves the rest of the value as it is under %s", (_, held) => {
+    const rec = { o: held, n: 1 };
+    expect(_setPathHelper(rec, ["o", { get: true }, "r"], 2)).toEqual({ o: held, n: 1 });
+  });
+
+  it.each(holdingNothing)("reports the tag of %s as the gap it stopped at", (_, held) => {
+    const gaps: unknown[] = [];
+    _setPathHelper({ o: held }, ["o", { get: true }, "r"], 2, (gap) => gaps.push(gap));
+    expect(gaps).toEqual([{ tag: held._tag }]);
   });
 
   it("passes a plain value through", () => {

@@ -100,6 +100,14 @@ describe("stdlib argument-less methods", () => {
     expect(_stdlib.unwrap(42)).toBe(42);
   });
 
+  it.each([
+    ["with no payload", { _tag: "Fail" }],
+    ["with a payload", { _tag: "Circle", _0: { r: 1 } }],
+  ])("unwrap panics on a variant that is neither Some nor Ok, %s", (_, held) => {
+    expect(() => _stdlib.unwrap(held)).toThrow(KumikiPanic);
+    expect(() => _stdlib.unwrap(held)).toThrow(`get called on ${held._tag}`);
+  });
+
   it("panic(msg) raises a KumikiPanic carrying the message", () => {
     expect(() => _stdlib.panic("boom")).toThrow(KumikiPanic);
     expect(() => _stdlib.panic("boom")).toThrow("boom");

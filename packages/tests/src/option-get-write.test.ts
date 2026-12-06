@@ -98,6 +98,73 @@ reducer edit on=ui.click(Btn2) do= draft.get.title := "edited"`,
   });
 });
 
+describe("a write through .get on a program's own union that names Ok", () => {
+  const OUTCOME = "type Outcome = Ok({title: Text}) | Fail";
+  const outcome = (start: string) =>
+    app(
+      `Outcome = ${start}`,
+      `${OUTCOME}
+reducer field on=ui.click(Btn) do=
+        draft.get.title := "edited"
+        log := "ran"
+reducer whole on=ui.click(Btn2) do=
+        draft.get := {title: "put"}
+        log := "ran"`,
+      'tile Btn = button(text="field")\ntile Btn2 = button(text="whole")\ntile App = column(Btn, Btn2)',
+    );
+
+  it.each([
+    ["field", { title: "edited" }],
+    ["whole", { title: "put" }],
+  ])("writes the payload of an Ok and leaves the tag (%s)", async (reducer, payload) => {
+    const shape = await loadSource(outcome('Ok({title: "a"})'));
+    const report = await runScenario(shape, freshRoot(), {
+      steps: [{ do: { dispatch: reducer } }],
+    });
+    expect(report.ok, failureDetail(report)).toBe(true);
+    expect(shape.live?.draft).toEqual({ _tag: "Ok", _0: payload });
+  });
+
+  it.each([
+    "field",
+    "whole",
+  ])("writes nothing on another variant, panics on nothing, and commits the rest (%s)", async (reducer) => {
+    const shape = await loadSource(outcome("Fail"));
+    const report = await runScenario(shape, freshRoot(), {
+      steps: [{ do: { dispatch: reducer }, expect: { noErrors: true } }],
+    });
+    expect(report.ok, failureDetail(report)).toBe(true);
+    expect(shape.live?.draft).toEqual({ _tag: "Fail" });
+    expect(shape.live?.log).toBe("ran");
+  });
+
+  it("panics a bind= read while the union holds another variant, as on a None", async () => {
+    const shape = await loadSource(
+      app("Outcome = Fail", OUTCOME, "tile App = column(input(bind=draft.get.title))"),
+    );
+    const report = await runScenario(shape, freshRoot(), {
+      steps: [{ expect: { noErrors: true } }],
+    });
+    expect(report.ok).toBe(false);
+    expect(report.steps.flatMap((st) => st.errors).join(" ")).toContain("get called on Fail");
+  });
+
+  it("reads the payload of an Ok through a bind= and writes back into it", async () => {
+    const shape = await loadSource(
+      app(
+        'Outcome = Ok({title: "a"})',
+        OUTCOME,
+        'tile App = column(input(bind=draft.get.title, id="t"))',
+      ),
+    );
+    const report = await runScenario(shape, freshRoot(), {
+      steps: [{ do: { fill: "#t", value: "edited" } }],
+    });
+    expect(report.ok, failureDetail(report)).toBe(true);
+    expect(shape.live?.draft).toEqual({ _tag: "Ok", _0: { title: "edited" } });
+  });
+});
+
 describe("a bind= path through .get", () => {
   const SOURCE = app(
     "Option({title: Text}) = None",
