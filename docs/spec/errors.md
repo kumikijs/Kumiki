@@ -1749,13 +1749,23 @@ A union is judged here for every index, while a field or member step on one is j
 
 A read `tags[x]` from a Set takes the same step and has nothing to answer either; it is [E0232](#e0232-index-into-set). So does a read from a scalar, an `Option`, a `Result`, a `Tuple` or a union, `n[0]`, which is [E0238](#e0238-unindexable-read).
 
-A **`bind=` target** is written through the same way — it is the place the control writes to ([Forms §5.1](./forms.md#_5-1-two-way-binding-of-individual-inputs)) — and its steps are a path's, written without parentheses. A step written as a call names the value the call answers, not a place, so it is E0602 at the call, on any receiver:
+A **`bind=` target** is written through the same way — it is the place the control writes to ([Forms §5.1](./forms.md#_5-1-two-way-binding-of-individual-inputs)) — and its steps are a path's, written without parentheses. A step written as a call names the value the call answers, not a place, so it is E0602 at the start of the target, on any receiver:
 
 > `Cannot bind through ".get()": a bind target is a path, and a call is not a step of one — the unwrap step is written ".get"`
 
 Without this check the bind was dropped whole: `input(bind=d.get().title)` passed `check` and `build` and rendered an input bound to nothing. The unwrap step is `.get`, in a bind as on the left of `:=` — where `d.get().title := v` does not parse, since a path step is an identifier ([Language §1.6.1](./language.md#_1-6-1-syntax)).
 
-An index step of a bind target names the place it names on the left of `:=` — a `List` element, a `Map` entry — so an index into a record is E0602 there too, at the index. The message is the second index message above, with `bind` for `assign`:
+A step written as a member, without parentheses, is judged as the same step on the left of `:=`, with the same two messages, `bind` for `assign`. Its E0602 is at the start of the target, where the `:=` side's is at the member. A member of the receiver, any but `.get` where it unwraps, is the first:
+
+> `Cannot bind through ".<member>": it is a member of "<T>", not a field`
+
+A member on a union, any but `.get`, is the second:
+
+> `Cannot bind through ".<member>": "<U>" is a union, and a union has no fields — write it whole, as the variant it now holds`
+
+Without this check the member became a field of the bound slot: `input(bind=count.show)` on an `Int` passed `check` and `build`, and typing `7` left `count` holding `{"show": "7"}`. Only the first step that names no place — a call, a member or an index — is reported; the steps after it have nothing to step into. That E0602 is the one report at the target: a target that names no place has nothing for the control to read or write, so neither the read's error there — [E0213](#e0213-call-arity-mismatch) for a member written without the arguments it takes, as in `input(bind=title.split)` — nor a check of the bound type against the control — [E0226](#e0226-input-bind-type) on an `input`, [E0201](#e0201-type-mismatch) on a `check`, a `switch` or a `radio`'s `value=` — is added. A name the receiver does not have is the read's [E0108](#e0108-undef-member), since the control shows its target before it writes one.
+
+An index step of a bind target names the place it names on the left of `:=` — a `List` element, a `Map` entry — so an index into a record is E0602 there too, at the start of the target. The message is the second index message above, with `bind` for `assign`:
 
 > `Cannot bind through an index into "<T>": an index names a place only in a Map or a List`
 
