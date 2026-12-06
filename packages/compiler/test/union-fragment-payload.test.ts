@@ -125,7 +125,7 @@ describe("a fragment over a program's own union that names Some or Ok", () => {
       decl: PAIRS,
       type: "Pairs",
       held: "Some([1])",
-      rhs: "v.flat-map(Some(loud($1)))",
+      rhs: "v.flat-map(Some([loud($1).length]))",
       ref: "Option(List(Int))",
       refHeld: "None",
     },

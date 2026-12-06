@@ -3,19 +3,21 @@ import type { TypeExpr } from "../ast.ts";
 import { TYPE_ARGUMENT_OF } from "../stdlib-members.ts";
 import type { SymbolTable } from "./context.ts";
 import { container, prim } from "./infer.ts";
-import { fragmentRow } from "./members.ts";
+import { fragmentRow, unionAsTagReceiver } from "./members.ts";
 
 /**
  * The type `recv.method`'s fragment is checked against, from its row's `answer`, or `null`. A
  * `self-any-T` keeps every type argument but `T`: `Option(?)` over an `Option(T)`, and
- * `Result(?, E)` over a `Result(T, E)`.
+ * `Result(?, E)` over a `Result(T, E)`. A program's own union is read as the `Option` or `Result`
+ * whose variants it names, as the fragment's bindings are.
  */
 export function fragmentAnswerType(
   recv: TypeExpr | null,
   method: string,
   sym: SymbolTable,
 ): TypeExpr | null {
-  const found = fragmentRow(recv, method, sym);
+  const own = fragmentRow(recv, method, sym);
+  const found = own ?? fragmentRow(unionAsTagReceiver(recv, sym), method, sym);
   if (found === null) return null;
   const { app } = found;
   switch (found.fragment.answer) {
@@ -24,10 +26,47 @@ export function fragmentAnswerType(
     case "Bool":
       return prim("Bool", app.pos);
     case "self-any-T":
+      if (own === null && recv !== null) return unionAnswer(recv, sym);
       return container(
         app.name,
         app.args.map((a, i) => (i === TYPE_ARGUMENT_OF.T ? unknownType(a.pos) : a)),
         app.pos,
       );
+  }
+}
+
+/**
+ * What a `flat-map` fragment over a program's own union answers: the union itself, since every
+ * variant but its `Some` / `Ok` is handed back as it is. A type argument only that variant's
+ * payload holds is left to the fragment, as `T` is over an `Option(T)`.
+ */
+function unionAnswer(recv: TypeExpr, sym: SymbolTable): TypeExpr {
+  if (recv.kind !== "TypeApp") return recv;
+  const def = sym.types.get(recv.name);
+  if (def?.body.kind !== "TypeUnion") return recv;
+  const { variants } = def.body;
+  const holds = (param: string, v: (typeof variants)[number]) =>
+    v.payloads.some((p) => mentions(p, param));
+  const open = (param: string | undefined) =>
+    param !== undefined &&
+    variants.every((v) => holds(param, v) === (v.name === "Some" || v.name === "Ok"));
+  return { ...recv, args: recv.args.map((a, i) => (open(def.params[i]) ? unknownType(a.pos) : a)) };
+}
+
+function mentions(t: TypeExpr, name: string): boolean {
+  switch (t.kind) {
+    case "TypePrim":
+      return false;
+    case "TypeRef":
+      return t.name === name;
+    case "TypeApp":
+      return t.args.some((a) => mentions(a, name));
+    case "TypeRecord":
+      return t.fields.some((f) => mentions(f.type, name));
+    case "TypeUnion":
+      return t.variants.some((v) => v.payloads.some((p) => mentions(p, name)));
+    case "TypeNominal":
+    case "TypeRefinement":
+      return mentions(t.inner, name);
   }
 }
