@@ -10,6 +10,7 @@ tile Home = ${home}
 tile lower = text("lower")
 slot n : Int = 0
 fn three() -> Int = 3
+fn cardInput() -> {label: Text} = {label: "a"}
 app R
     caps   = []
     routes = {"/" -> Home, "/404" -> Home}
@@ -22,7 +23,7 @@ const diagnostics = (home: string) =>
 const codes = (home: string) => codesOf(program(home));
 
 const message = (builtin: string) =>
-  `A value is not a tile: ${builtin} renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — \`text(…)\` — or, for a \`let\`, write the value, or a \`fn\` call that computes it, where it is used — \`Card(f())\``;
+  `A value is not a tile: ${builtin} renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — \`text(…)\` — or write it where it is used, a \`fn\` call as \`Card(f())\` and a \`let\`'s value in place of its name`;
 
 const E0128 = (home: string, value: string, builtin = "column") =>
   `E0128 2:${13 + home.indexOf(value)} ${message(builtin)}`;
@@ -96,6 +97,7 @@ describe("what renders in a child position is not reported", () => {
     ["an if", `column(if n > 0 then text("a") else text("b"))`],
     ["a fn's result shown with a tile", `column(text("a"), text(three().show))`],
     ["a fn's result where a tile's input uses it", `column(Card({label: three().show}))`],
+    ["a fn call that is a tile's whole input", `column(Card(cardInput()))`],
   ])("%s", (_, home) => {
     expect(codes(home)).toEqual([]);
   });
