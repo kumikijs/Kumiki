@@ -89,6 +89,14 @@ function replaceOrThrow(js: string, search: string, replacement: string, what: s
   return out;
 }
 
+/**
+ * A function handed to `evaluate` reaches the page as its source text. Loaded through tsx, whose
+ * esbuild `keepNames` wraps each named function it keeps in a `__name` call, that text calls a
+ * helper only the Node side defines, so the page gets the same one.
+ */
+const NAME_HELPER =
+  "globalThis.__name = (fn, name) => Object.defineProperty(fn, 'name', { value: name, configurable: true });";
+
 const KUMIKI_HOST = "http://kumiki.local";
 const KUMIKI_DOC_URL = `${KUMIKI_HOST}/`;
 const KUMIKI_ROUTE_GLOB = `${KUMIKI_HOST}/**`;
@@ -218,6 +226,7 @@ async function serveScenario(
 
   page.on("console", onConsole);
   page.on("pageerror", onPageError);
+  await page.addInitScript(NAME_HELPER);
   await page.route(KUMIKI_ROUTE_GLOB, onRoute);
   try {
     await page.goto(KUMIKI_DOC_URL, { waitUntil: "load" });
