@@ -25,6 +25,7 @@ import {
   unboundRedirectNames,
 } from "../redirects.ts";
 import { shadowingRoute } from "../route-rank.ts";
+import { rendersThroughShow } from "../shown-props.ts";
 import { appType, primType } from "../stdlib-types.ts";
 import {
   firesUnheardClauses,
@@ -799,8 +800,7 @@ function checkTileCall(
     }
     if (arg.name !== undefined && checkNamingProp(t.name, arg.name, v, sym, errors, ctx)) continue;
     checkExpr(v, sym, errors, ctx);
-    // Only codegen knows which of a builtin's arguments it renders as text.
-    if (arg.name === "key" || BUILTIN_TILES.has(t.name)) noteShown(v, sym, ctx);
+    if (shownWhereWritten(t.name, arg.name)) noteShown(v, sym, ctx);
     if (arg.name !== undefined) checkBuiltinProp(t.name, arg.name, v, sym, errors, ctx);
   }
   for (const prop of t.props) {
@@ -810,11 +810,20 @@ function checkTileCall(
       checkHandlerBinding(t.name, prop.name, "prop", prop.value, sym, errors);
     } else if (!checkNamingProp(t.name, prop.name, prop.value, sym, errors, ctx)) {
       checkExpr(prop.value, sym, errors, ctx);
-      if (prop.name === "key" || BUILTIN_TILES.has(t.name)) noteShown(prop.value, sym, ctx);
+      if (shownWhereWritten(t.name, prop.name)) noteShown(prop.value, sym, ctx);
       checkBuiltinProp(t.name, prop.name, prop.value, sym, errors, ctx);
     }
   }
   checkErrorField(t, sym, errors, ctx);
+}
+
+// Every argument of a builtin is noted: codegen decides where it emits each kind which of them
+// (`text`, `to`, `title`, `summary`, …) render as text, besides the captions and ARIA values
+// `rendersThroughShow` names. A user tile's call site is shown where its key is, and where a prop
+// replaces one of those its root renders.
+function shownWhereWritten(tile: string, name: string | undefined): boolean {
+  if (name === "key" || BUILTIN_TILES.has(tile)) return true;
+  return name !== undefined && rendersThroughShow(tile, name);
 }
 
 function tileAsProp(tile: string, name: string, pos: Pos): KumikiError {

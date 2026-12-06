@@ -24,10 +24,10 @@ import {
   slotAccepts,
   standInValue,
   userPanicInfo,
+  valueEqual,
   withEnvReplay,
 } from "../core.ts";
 import { noReducerNamed, noSlotNamed } from "../dispatch-check.ts";
-import { valueEqual } from "../stdlib.ts";
 import type {
   EpisodeBindStep,
   EpisodeLogEntry,
