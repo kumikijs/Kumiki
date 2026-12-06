@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {
+      "label": "the app starts at its declared slots",
+      "expect": { "noErrors": true, "domIncludes": ["count: 0", "note: fresh"] }
+    },
+    {
+      "label": "bump counts on and rewrites the note",
+      "do": { "click": "#bump" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["count: 1", "note: bumped"],
+        "state": { "count": 1, "note": "bumped" }
+      }
+    }
+  ]
+}

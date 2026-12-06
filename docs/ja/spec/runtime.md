@@ -967,7 +967,7 @@ snapshot エンベロープはバージョンを持ち、自身の形を自身�
 ### 10.6.2 Hydration
 
 - クライアント JS が起動
-- 初期 slot snapshot を読み込んで signal graph に反映
+- 初期 slot snapshot を読み込んで signal graph に反映。反映するのはアプリが宣言した slot と同じ名前の entry だけで、ほかの entry は読み飛ばす：このバージョンのアプリが宣言していない名前（別のバージョンを動かすサーバーが送ったものなど）も、`toString`・`constructor`・`__proto__` のようにどのオブジェクトも継承している名前も同じである。アプリがそうした名前で宣言した slot は、ほかの slot と同じく entry を受け取る
 - event handler を DOM に attach
 - `app.start` reducer を発火（注意：SSR 中は実行しない、hydration 後のみ）
 - hydration を締めくくる描画が配信された DOM を置き換える。この描画を囲んで開いている episode は無い。それが組み直す `error-boundary` の fallback は、HTML に配信された fallback と同じくブートストラップエピソードの id を `episode-id` として持ち（[§10.6.1](#_10-6-1-ssr)）、step を記録しない：ブートストラップエピソードはすでに commit されており、サーバーが記録した step を持っている。したがって hydration 後のページは、サーバーが配信したのと同じ fallback を表示する。それ以降の描画は、境界が捕捉した panic をマウントと同じように記録する（[§10.5.1](#_10-5-1-structure-of-an-episode)）。

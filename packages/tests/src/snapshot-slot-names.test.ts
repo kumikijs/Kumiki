@@ -1,0 +1,36 @@
+import { feature } from "@kumikijs/examples";
+import { hydrate, renderToString } from "@kumikijs/runtime";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { click, freshRoot, tick } from "./helpers/dom.ts";
+import { loadApp } from "./helpers/load.ts";
+
+const EXAMPLE = feature("374-snapshot-ignores-prototype-names");
+
+/** The page's snapshot text, with entries the app declares no slot for written ahead of its own. */
+const SERVED = `{"toString": 5, "constructor": 9, "__proto__": {"injected": 1}, "retired": 2,
+  "count": 4, "note": "served"}`;
+
+describe("a snapshot entry the app declares no slot for", () => {
+  it("is skipped by hydration, which takes the app's own slots from the snapshot", async () => {
+    const rendered = await renderToString(await loadApp(EXAMPLE));
+    const app = await loadApp(EXAMPLE);
+    const root = freshRoot();
+    root.innerHTML = rendered.html;
+    const slots = JSON.parse(SERVED) as Record<string, unknown>;
+    const handle = hydrate(app, root, { ...rendered, snapshot: { ...rendered.snapshot, slots } });
+    onTestFinished(() => {
+      handle.dispose();
+      root.remove();
+    });
+    await tick(0);
+
+    expect(Object.keys(app.live ?? {}).sort()).toEqual(["count", "note", "route"]);
+    expect(Object.getPrototypeOf(app.live)).toBe(Object.prototype);
+    expect(root.textContent).toContain("count: 4");
+    expect(root.textContent).toContain("note: served");
+
+    click(root, "bump");
+    await tick(0);
+    expect(root.textContent).toContain("count: 5");
+  });
+});

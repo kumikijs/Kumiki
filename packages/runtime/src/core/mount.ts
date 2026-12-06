@@ -128,7 +128,15 @@ export function mountCore(
   }
   if (options.ssrSnapshot) {
     for (const [k, v] of Object.entries(options.ssrSnapshot)) {
-      if (k in app.slots) app.live[k] = v;
+      // Defined, not assigned: assigned, an entry named `__proto__` reaches the inherited setter.
+      if (Object.hasOwn(app.slots, k)) {
+        Object.defineProperty(app.live, k, {
+          value: v,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
+      }
     }
   }
   if (!("route" in app.live)) {

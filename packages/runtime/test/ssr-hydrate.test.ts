@@ -1,6 +1,7 @@
 import type { AppShape, MountedApp } from "@kumikijs/runtime";
 import { createEpisodeLogger, hydrate, mount, renderToString } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { bareApp } from "./helpers/app.ts";
 import { freshRoot } from "./helpers/dom.ts";
 import { memoryStorage } from "./helpers/episode-apps.ts";
 import { userApp, userProvider } from "./helpers/ssr-user-app.ts";
@@ -13,6 +14,15 @@ function makeApp(): AppShape {
       apply: () => ({ slots: {}, emits: [] }),
     },
   ]);
+}
+
+/**
+ * `slots` with an entry `name` holding `value` added, read back from JSON text as a page reads
+ * its snapshot, so that an entry named `__proto__` is an own key like any other.
+ */
+function withEntry(slots: Record<string, unknown>, name: string, value: unknown) {
+  const added = JSON.stringify({ [name]: value }).slice(1, -1);
+  return JSON.parse(`{${added},${JSON.stringify(slots).slice(1)}`) as Record<string, unknown>;
 }
 
 /** Render `app` on the server, then forget the state that pass left, as a fresh client would. */
@@ -67,6 +77,44 @@ describe("hydrate", () => {
 
     expect(app.live?.user).toEqual({ id: "u_1", name: "Yui" });
     expect(app.live?.draft).toBe("");
+    handle.dispose();
+  });
+
+  it.each([
+    { name: "toString", value: 5 },
+    { name: "constructor", value: 9 },
+    { name: "hasOwnProperty", value: "x" },
+    { name: "__proto__", value: { injected: 1 } },
+    { name: "gone", value: 1 },
+  ])("skips a snapshot entry named $name, which the app declares no slot for", async ({
+    name,
+    value,
+  }) => {
+    const app = makeApp();
+    const rendered = await serverRendered(app);
+    const slots = withEntry(rendered.snapshot.slots, name, value);
+    expect(Object.hasOwn(slots, name)).toBe(true);
+
+    const handle = hydrate(app, target, { ...rendered, snapshot: { ...rendered.snapshot, slots } });
+
+    expect(Object.keys(app.live ?? {}).sort()).toEqual(["count", "draft", "route", "user"]);
+    expect(Object.getPrototypeOf(app.live)).toBe(Object.prototype);
+    expect(app.live?.user).toEqual({ id: "u_1", name: "Yui" });
+    handle.dispose();
+  });
+
+  it("gives a slot the app declares as `__proto__` its snapshot entry, as an own entry", () => {
+    const slots: AppShape["slots"] = { count: { value: 0 } };
+    Object.defineProperty(slots, "__proto__", { value: { value: 0 }, enumerable: true });
+    const app = bareApp({ slots, root: () => ({ kind: "text", text: "x" }) });
+
+    const handle = mount(app, target, {
+      ssrSnapshot: JSON.parse('{"count": 3, "__proto__": 7}') as Record<string, unknown>,
+    });
+
+    expect(Object.getOwnPropertyDescriptor(app.live, "__proto__")?.value).toBe(7);
+    expect(Object.getPrototypeOf(app.live)).toBe(Object.prototype);
+    expect(app.live?.count).toBe(3);
     handle.dispose();
   });
 

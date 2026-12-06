@@ -1,0 +1,29 @@
+# Feature: hydration takes a snapshot entry only for a slot the app declares.
+#
+# A page that hydrates hands the client the slots the server rendered with
+# (`snapshot.slots`). Each entry named after a slot this app declares is
+# written into the client's slots before anything runs, and every other entry
+# is skipped. That holds for a name this version of the app does not declare,
+# such as one a server running another version sent, and for a name every
+# JavaScript object answers to, such as `toString`, `constructor` or
+# `__proto__`: the client's slots stay `count` and `note`, and `bump` counts on
+# from the count the server served.
+
+slot count : Int  = 0
+slot note  : Text = "fresh"
+
+reducer bump on=ui.click(BumpBtn) do=
+    count := count + 1
+    note := "bumped"
+
+tile BumpBtn = button(text="bump") {id: "bump"}
+
+tile App = column(
+  text("count: " + count.show),
+  text("note: " + note),
+  BumpBtn)
+
+app SnapshotNames
+  caps   = []
+  routes = {"/" -> App, "/404" -> App}
+  init   = []
