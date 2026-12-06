@@ -250,7 +250,7 @@ to-option                   : Option(T)
 
 **`flat-map` の式断片は受け手自身のコンテナを返す。** `Some` / `Ok` の上では、呼び出しの結果は式断片が返したものそのままなので、`Option(T)` の上では式断片は `Option` を、`Result(T, E)` の上ではエラーが `E` である `Result` を返す。中の値は式断片が決めてよい。`Some(…)`・`None`・`Ok(…)`・`E` の `Err(…)`、`->` がそのいずれかである `fn`、すべての分岐がそのいずれかである `if` や `match` は、どれもこれにあたる。それ以外を返すと、書いた位置で [E0201](./errors.md#e0201-type-mismatch) になる：`Option(Int)` 上の `o.flat-map($1 + 1)` は `Expected Option(?) but got Int`、`o.flat-map({n: $1})` は `Expected Option(?) but got {n: Int}` であり、`o.flat-map(Some($1 + 1))` が正しい。`Result(Int, Text)` 上の `r.flat-map(Err($1))` は `Expected Text but got Int` である。返す値の型を型検査器が決められない式断片——`->` のない `fn` で本体の型が決まらないもの——は、何とも照合されない。
 
-> **panic 意味論.** `Option.get` / `Result.get`（多相 unwrap、カッコ無しで `value.get` とも書ける）は空ケース（`None` / `Err`）で panic し、`Result.get-err` は `Ok` で panic する。いずれも live runtime が扱う唯一の制御された panic シグナルを送出する — [エラー処理](./lifecycle.md#_7-2-error-handling) を参照。reducer 外では `get-or(default)` を推奨。
+> **panic 意味論.** `Option.get` / `Result.get`（多相 unwrap、カッコ無しで `value.get` とも書ける）は空ケース（`None` / `Err`）で panic し、`Result.get-err` は `Ok` で panic する。`Some` か `Ok` という variant を名指すプログラム自身の union では、`.get` はそれ以外のどの variant でも panic する。取り出す値を持たないからである。いずれも live runtime が扱う唯一の制御された panic シグナルを送出する — [エラー処理](./lifecycle.md#_7-2-error-handling) を参照。reducer 外では `get-or(default)` を推奨。
 
 ### 2.2.6 Text
 

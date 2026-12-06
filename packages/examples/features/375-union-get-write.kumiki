@@ -1,0 +1,53 @@
+# Feature: on a program's own union that names a variant `Ok`, a write
+# through `.get` writes the payload while the value holds that `Ok`, and
+# writes nothing while it holds any other variant, the way the same write
+# skips a `None` or an `Err`. A union that names `Some` is written the same
+# way.
+#
+# `job` starts `Pending`. `finish` writes the whole payload through
+# `job.get` and counts the press in the same batch: while `job` is `Pending`
+# or `Failed`, the `.get` write is skipped and the count still lands. The
+# note input writes `job.get.note` through the same setter. A `bind=` reads
+# its target too, and that read panics on any variant but the `Ok`, so the
+# input is reached through the `Ok` arm of a `match`.
+
+type Job = Ok({done: Int, note: Text}) | Pending | Failed(Text)
+
+slot job     : Job = Pending
+slot presses : Int = 0
+
+reducer start on=ui.click(StartBtn) do= job := Ok({done: 0, note: ""})
+reducer fail  on=ui.click(FailBtn)  do= job := Failed("disk full")
+
+reducer finish on=ui.click(FinishBtn)
+    do= job.get := {done: presses + 1, note: "finished"}
+        presses := presses + 1
+
+fn status(j: Job) -> Text
+   = match j with
+       | Ok(r)     -> "done at press " + r.done.show + ", note: " + r.note
+       | Pending   -> "pending"
+       | Failed(m) -> "failed: " + m
+
+tile StartBtn  = button(text="start")  {id: "start"}
+tile FailBtn   = button(text="fail")   {id: "fail"}
+tile FinishBtn = button(text="finish") {id: "finish"}
+tile NoteInput = input(bind=job.get.note, id="note")
+
+tile App
+    = column(
+        StartBtn,
+        FailBtn,
+        FinishBtn,
+        text(status(job)),
+        text("presses: " + presses.show),
+        match job with
+          | Ok(_)     -> NoteInput
+          | Pending   -> text("no note yet")
+          | Failed(_) -> text("no note"))
+      {gap: "md"}
+
+app UnionGetWrite
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

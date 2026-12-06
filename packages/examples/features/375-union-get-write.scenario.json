@@ -1,0 +1,66 @@
+{
+  "steps": [
+    {
+      "label": "initial state",
+      "expect": {
+        "noErrors": true,
+        "state": { "job": { "_tag": "Pending" }, "presses": 0 },
+        "domIncludes": ["pending", "presses: 0", "no note yet"]
+      }
+    },
+    {
+      "label": "a write through .get on Pending writes nothing, and the rest of the batch lands",
+      "do": { "click": "#finish" },
+      "expect": {
+        "noErrors": true,
+        "state": { "job": { "_tag": "Pending" }, "presses": 1 },
+        "domIncludes": ["pending", "presses: 1", "no note yet"]
+      }
+    },
+    {
+      "label": "start puts an Ok in the slot",
+      "do": { "click": "#start" },
+      "expect": {
+        "noErrors": true,
+        "state": { "job": { "_tag": "Ok", "_0": { "done": 0, "note": "" } } },
+        "domIncludes": ["done at press 0, note: "]
+      }
+    },
+    {
+      "label": "the bind writes the note inside the Ok's payload",
+      "do": { "fill": "#note", "value": "rush" },
+      "expect": {
+        "noErrors": true,
+        "state": { "job": { "_tag": "Ok", "_0": { "done": 0, "note": "rush" } } },
+        "domIncludes": ["done at press 0, note: rush"]
+      }
+    },
+    {
+      "label": "a write through .get on an Ok writes its payload and keeps the tag",
+      "do": { "click": "#finish" },
+      "expect": {
+        "noErrors": true,
+        "state": { "job": { "_tag": "Ok", "_0": { "done": 2, "note": "finished" } }, "presses": 2 },
+        "domIncludes": ["done at press 2, note: finished", "presses: 2"]
+      }
+    },
+    {
+      "label": "fail replaces the Ok",
+      "do": { "click": "#fail" },
+      "expect": {
+        "noErrors": true,
+        "state": { "job": { "_tag": "Failed", "_0": "disk full" } },
+        "domIncludes": ["failed: disk full", "no note"]
+      }
+    },
+    {
+      "label": "a write through .get on Failed writes nothing either",
+      "do": { "click": "#finish" },
+      "expect": {
+        "noErrors": true,
+        "state": { "job": { "_tag": "Failed", "_0": "disk full" }, "presses": 3 },
+        "domIncludes": ["failed: disk full", "presses: 3"]
+      }
+    }
+  ]
+}

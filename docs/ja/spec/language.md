@@ -582,7 +582,7 @@ editor := editor.copy(title="New")
 editor := editor.map($1.copy(body="Body"))
 ```
 
-**`.get` 経由は安全**: Option が `None` のときの代入は no-op（panic しない）。明示的に panic させたい場合は `editor := Some(editor.get.copy(body="Body"))` と書く。`.get` は読み取り時と同じ多相 unwrap（[標準ライブラリ §2.2.4](./stdlib.md#_2-2-4-option-t)）であり、`Result` も同様に振る舞う — `Ok` の payload を書き換え、`Err` は素通りする。安全なのは*代入*だけである点に注意: 右辺が `None` の `editor.get` を読めば従来どおり panic する。
+**`.get` 経由は安全**: Option が `None` のときの代入は no-op（panic しない）。明示的に panic させたい場合は `editor := Some(editor.get.copy(body="Body"))` と書く。`.get` は読み取り時と同じ多相 unwrap（[標準ライブラリ §2.2.4](./stdlib.md#_2-2-4-option-t)）であり、`Result` も同様に振る舞う — `Ok` の payload を書き換え、`Err` は素通りする。プログラム自身の union が `Some` か `Ok` という variant を名指す場合も同じで、その `.get` はその variant をタグで読む（[E0108](./errors.md#e0108-undef-member)）。書き込みはその variant の payload を書き換え、それ以外のどの variant も `None` と同じく素通りする。`type Job = Ok(Int) | Pending | Failed(Text)` のとき、`job.get := 5` は `Pending` も `Failed("disk full")` もそのまま残し、読み取り `job.get` はどちらでも panic する。これが無かったときは、`job = Pending` から `job.get := 5` を実行すると `job` は `5` になり、`job.get` は `Pending` そのものを payload として読んでいた。安全なのは*代入*だけである点に注意: 右辺が `None` の `editor.get` を読めば従来どおり panic する。
 
 **インデックスのステップはレシーバ内の場所を指し**、何を指すかはレシーバによって決まる：
 

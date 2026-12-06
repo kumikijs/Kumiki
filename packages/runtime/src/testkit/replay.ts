@@ -623,7 +623,8 @@ function replayBinds(
       after = b.path?.length ? _setPathHelper(before ?? {}, b.path, b.value, panicAtGap) : b.value;
     } catch (e) {
       // The path names what the replayed slot no longer holds: an index past its end, a key its
-      // Map lacks, or the inside of a `None`. Anything else is not the log's doing.
+      // Map lacks, or the inside of a variant other than a `Some` or an `Ok`. Anything else is not
+      // the log's doing.
       if (!(e instanceof KumikiPanic)) throw e;
       const rec = panicInfo(e, "bind");
       const location = `bind "${label}"`;

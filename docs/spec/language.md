@@ -588,7 +588,7 @@ editor := editor.copy(title="New")
 editor := editor.map($1.copy(body="Body"))
 ```
 
-**Going via `.get` is safe**: assigning when the Option is `None` is a no-op (does not panic). If you want to explicitly panic, write `editor := Some(editor.get.copy(body="Body"))`. `.get` is the same polymorphic unwrap it is when read ([Standard Library §2.2.4](./stdlib.md#_2-2-4-option-t)), so a `Result` behaves alike: the write edits an `Ok` payload and skips an `Err`. Note that only the *assignment* is safe — a right-hand side that reads `editor.get` while the Option is `None` still panics.
+**Going via `.get` is safe**: assigning when the Option is `None` is a no-op (does not panic). If you want to explicitly panic, write `editor := Some(editor.get.copy(body="Body"))`. `.get` is the same polymorphic unwrap it is when read ([Standard Library §2.2.4](./stdlib.md#_2-2-4-option-t)), so a `Result` behaves alike: the write edits an `Ok` payload and skips an `Err`. So does a program's own union that names a variant `Some` or `Ok`, whose `.get` reads that variant by its tag ([E0108](./errors.md#e0108-undef-member)): the write edits that variant's payload and skips every other variant, as it skips a `None`. With `type Job = Ok(Int) | Pending | Failed(Text)`, `job.get := 5` leaves a `Pending` or a `Failed("disk full")` as it is, and the read `job.get` panics on either. Without that, from `job = Pending`, `job.get := 5` left `job` holding `5`, and `job.get` read the `Pending` itself as the payload. Note that only the *assignment* is safe — a right-hand side that reads `editor.get` while the Option is `None` still panics.
 
 **An index step names a place in its receiver**, and what it names depends on the receiver:
 

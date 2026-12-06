@@ -54,7 +54,8 @@ export function listPosition(list: readonly unknown[], index: unknown): number {
 
 /**
  * What a write through a path finds nothing to write through, where it leaves the value as it is:
- * the `None` or `Err` it would unwrap, or a Map key it lacks with more path after it.
+ * a variant it would unwrap other than a `Some` or an `Ok` (a `None`, an `Err`, or another variant
+ * of a program's own union), or a Map key it lacks with more path after it.
  */
 export type PathGap = { tag: string } | { key: unknown };
 
@@ -72,13 +73,11 @@ export function _setPathHelper(
   if (!indexed && isUnwrapSegment(head)) {
     if (obj && typeof obj === "object" && "_tag" in obj) {
       const o = obj as { _tag: string; _0?: unknown };
-      if (o._tag === "None" || o._tag === "Err") {
-        atGap?.({ tag: o._tag });
-        return obj;
-      }
       if (o._tag === "Some" || o._tag === "Ok") {
         return { ...o, _0: _setPathHelper(o._0, rest, value, atGap) };
       }
+      atGap?.({ tag: o._tag });
+      return obj;
     }
     return _setPathHelper(obj, rest, value, atGap);
   }

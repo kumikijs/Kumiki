@@ -434,6 +434,7 @@ export const _stdlibCore = {
       if (o._tag === "Some" || o._tag === "Ok") return o._0;
       if (o._tag === "None") throw new KumikiPanic("get called on None");
       if (o._tag === "Err") throw new KumikiPanic("get called on an Err value");
+      throw new KumikiPanic(`get called on ${o._tag}: only a Some or an Ok holds a value to get`);
     }
     return opt;
   },
