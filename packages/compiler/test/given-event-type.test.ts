@@ -183,6 +183,23 @@ describe("a property-test's given.event is the $event of each reducer the invari
       expect(pointedErrorsOf(propertyTest("{m: Text}", event, both))).toEqual([]);
     });
 
+    it.each([
+      ["an Int", "{m: Text}", "5", "Int"],
+      ["a PanicInfo", "{p: PanicInfo}", "p", "PanicInfo"],
+    ])("holds %s el value to RouteErrorInfo, which has every PanicInfo field", (_, forAll, value, got) => {
+      expect(pointedErrorsOf(propertyTest(forAll, `{el: ${value}}`, both))).toEqual([
+        {
+          code: "E0201",
+          message: `Expected RouteErrorInfo but got ${got}`,
+          text: expect.stringMatching(new RegExp(`^${value}\\b`)),
+        },
+      ]);
+    });
+
+    it("takes a RouteErrorInfo el value, which the app.error reducer reads as a PanicInfo", () => {
+      expect(pointedErrorsOf(propertyTest("{p: RouteErrorInfo}", "{el: p}", both))).toEqual([]);
+    });
+
     it("reports a field neither type has once, naming both readers", () => {
       expect(pointedErrorsOf(propertyTest("{m: Text}", "{mesage: m}", both))).toEqual([
         {

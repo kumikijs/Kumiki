@@ -17,4 +17,4 @@ The record names only the fields the test needs. Each holds a value of its field
 error E0108 undef-member at 10:46: Reducer "onPanic" reads $event as a PanicInfo, which has no field "mesage" ("message" / "location" / "episode-id" / "cause" / "category"): a test's given.event names as many of them as the test needs
 ```
 
-The same holds for a reducer a property-test's invariant runs with `run-reducer`; when it runs both kinds, a field is E0108 only if neither type has it. With `el`, the fields beside it are left out of `$event` and not checked. A field the test leaves out is still absent from `$event`. On every other trigger `$event` has no declared type, and its payload is not checked.
+The same holds for a reducer a property-test's invariant runs with `run-reducer`; when it runs both kinds, a field is E0108 only if neither type has it, and an `el` value that is not a record is held to `RouteErrorInfo`. With `el`, the fields beside it are left out of `$event` and not checked. A field the test leaves out is still absent from `$event`. On every other trigger `$event` has no declared type, and its payload is not checked.

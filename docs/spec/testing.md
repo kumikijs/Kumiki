@@ -102,7 +102,9 @@ not have is **E0108**, as reading it in the reducer would be. An invariant that
 runs reducers of both kinds holds a field to its type in each that declares it,
 and reports **E0108** only where none does, so `pattern`, a `RouteErrorInfo`
 field the `app.error` reducer never reads, is accepted. An `el` value written any
-other way is a value of the whole type. Without the check,
+other way is a value of the whole type, and of `RouteErrorInfo` where reducers of
+both kinds run, since every reducer reads the one value and a `RouteErrorInfo`
+has every `PanicInfo` field. Without the check,
 `given.event: {message: 5}` ran an `app.error` reducer that writes
 `$event.message` into a `Text` slot, and left an `Int` there, and a misspelt
 `mesage` reached the reducer as a field it never reads. A field the test leaves

@@ -492,14 +492,14 @@ function checkEventPayload(
 ): void {
   const { payload } = eventParts(event);
   const el = payload.find((f) => f.name === "el")?.value;
-  if (el !== undefined && !isRecordValue(el)) {
-    for (const read of readers) checkAgainst(el, read.type, sym, errors, ctx);
-    return;
-  }
   const records = readers.flatMap((read): RecordReader[] => {
     const declared = unaliasType(read.type, sym);
     return declared?.kind === "TypeRecord" ? [{ read, fields: declared.fields }] : [];
   });
+  if (el !== undefined && !isRecordValue(el)) {
+    checkEventValue(el, readers, records, sym, errors, ctx);
+    return;
+  }
   if (records.length === 0) return;
   for (const f of el === undefined ? payload : recordFieldsOf(el)) {
     // `PanicInfo` and `RouteErrorInfo` share a field's type, so it is checked once.
@@ -518,6 +518,37 @@ function checkEventPayload(
       });
     }
   }
+}
+
+/**
+ * Every reader reads the one `el` value, so it is held to the type that holds each other reader's
+ * fields: a `RouteErrorInfo` where an `app.error` and a `route.error` reducer both run. A value a
+ * reader refuses is one mistake, reported once.
+ */
+function checkEventValue(
+  el: Expr,
+  readers: EventReader[],
+  records: RecordReader[],
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  const covering =
+    records.length === readers.length
+      ? records.find((wide) => records.every((narrow) => holdsFields(wide, narrow)))
+      : undefined;
+  for (const read of covering ? [covering.read] : readers) {
+    const reported = errors.length;
+    checkAgainst(el, read.type, sym, errors, ctx);
+    if (errors.length > reported) return;
+  }
+}
+
+/** Whether `wide` declares each of `narrow`'s fields, with the same type. */
+function holdsFields(wide: RecordReader, narrow: RecordReader): boolean {
+  return narrow.fields.every((d) =>
+    wide.fields.some((f) => f.name === d.name && typeToString(f.type) === typeToString(d.type)),
+  );
 }
 
 function noEventFieldMessage(name: string, records: RecordReader[]): string {
