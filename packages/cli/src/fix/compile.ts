@@ -92,9 +92,13 @@ type NameRepair = {
   pick?: (quoted: readonly string[]) => string;
 };
 
+/** The names a diagnostic's message quotes, in order. */
+const quotedNames = (message: string): string[] =>
+  Array.from(message.matchAll(/"([^"]+)"/g), (m) => m[1]!);
+
 function nameRepair(r: NameRepair): Planner {
   return (err, store) => {
-    const quoted = Array.from(err.message.matchAll(/"([^"]+)"/g), (m) => m[1]!);
+    const quoted = quotedNames(err.message);
     if (quoted.length < r.quoted) return { reason: `${r.prefix}quoted-name-extract-failed` };
     const missing = r.pick?.(quoted) ?? quoted[0]!;
     const pool = r.pool(store, quoted);
@@ -186,11 +190,16 @@ const UNDEFINED_NAME: ReadonlyMap<string, Planner> = new Map([
   ],
 ]);
 
+// The undefined tile is the last name E0105 quotes: a route's message quotes its path first, and an
+// error-boundary's or a sub-route's the tile that declares it.
+const undefinedTileName = (quoted: readonly string[]): string => quoted[quoted.length - 1]!;
+
 // A name E0105 reports names no value either, so a slot, `fn` or reducer written in its place is
 // E0128, and so is a builtin's bare name in a container: only the program's own tiles repair it.
 const closeTile = nameRepair({
   prefix: "",
   quoted: 1,
+  pick: undefinedTileName,
   pool: (store) => namesIn(store, "tile"),
   noSuggestion: "no-close-name-suggestion",
   anchored: true,
@@ -199,8 +208,8 @@ const closeTile = nameRepair({
 // A tag named where a tile is named alone — a tile-test's target, a test event's `target` — is a
 // name the program already has, so a tile of a close name there tests something else.
 const undefinedTile: Planner = (err, store) => {
-  const name = /"([^"]+)"/.exec(err.message)?.[1];
-  return name !== undefined && constructorTags(store.program).includes(name)
+  const quoted = quotedNames(err.message);
+  return quoted.length > 0 && constructorTags(store.program).includes(undefinedTileName(quoted))
     ? { reason: "e0105-variant-tag-is-a-value" }
     : closeTile(err, store);
 };
