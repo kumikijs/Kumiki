@@ -1,18 +1,21 @@
-// A test's `given.slots` seed reads the declared slot values, not the previous test's. The
-// generated tests are run in order, because what a seed could read depends on it.
+// Each case runs the named tests in order on one module: what one test leaves in the slot table
+// only shows in the test after it.
 
 import type { TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { compileOrFail, importModule, LOADABLE } from "./helpers/module.ts";
+import { loadTests, runTest } from "./helpers/module.ts";
 
 const SRC = `slot at : Text = ""
 slot n  : Int  = 0
 
-reducer plen on=ui.click(LenBtn) do= n := at.length
+reducer plen on=ui.click(LenBtn)  do= n := at.length
+reducer grow on=ui.click(GrowBtn) do= at := at + "y"
 
-tile LenBtn = button(text="len")
-tile Shown  = text(at)
-tile App    = column(LenBtn, Shown)
+tile LenBtn  = button(text="len")
+tile GrowBtn = button(text="grow")
+tile Shown   = text(at)
+tile Echo    = text(at + "y")
+tile App     = column(LenBtn, GrowBtn, Shown, Echo)
 
 app P
     caps   = []
@@ -40,25 +43,23 @@ test seed-reads-route =
         given  = {slots: {at: route.hash.get-or("x")}, event: {type: ui.click, target: LenBtn}}
         expect = {slots: {n: 1}}
 test expect-reads-the-seed =
-    reducer-test plen
-        given  = {slots: {at: "abcd"}, event: {type: ui.click, target: LenBtn}}
-        expect = {slots: {n: at.length}}`;
-
-type GeneratedTest = { name: string; run: () => TestResult };
+    reducer-test grow
+        given  = {slots: {at: "a"}, event: {type: ui.click, target: GrowBtn}}
+        expect = {slots: {at: at + "y"}}
+test mocked-expect-reads-the-seed =
+    reducer-test grow
+        given  = {slots: {at: "a"}, event: {type: ui.click, target: GrowBtn}, mocks: {}}
+        expect = {slots: {at: at + "y"}}
+test tile-expect-reads-the-seed =
+    tile-test Echo
+        given  = {slots: {at: "a"}}
+        expect = text(at + "y")`;
 
 /** Runs the tests named in `names` in order, on one fresh app, and returns the last one's result. */
 async function runInOrder(names: string[]): Promise<TestResult> {
-  const mod = await importModule<{ default: { _tests: GeneratedTest[] } }>(
-    compileOrFail(SRC, { ...LOADABLE, includeTests: true }),
-    "test-seed-order",
-  );
-  const tests = new Map(mod.default._tests.map((t) => [t.name, t]));
+  const tests = await loadTests(SRC, "test-seed-order");
   let last: TestResult | undefined;
-  for (const name of names) {
-    const t = tests.get(name);
-    if (!t) throw new Error(`no test ${name}`);
-    last = t.run();
-  }
+  for (const name of names) last = runTest(tests, name);
   if (!last) throw new Error("no test run");
   return last;
 }
@@ -68,7 +69,7 @@ describe("a test's given.slots seed", () => {
     ["a reducer-test", "seed-reads-at"],
     ["a reducer-test with mocks", "mocked-seed-reads-at"],
     ["a tile-test", "tile-seed-reads-at"],
-  ])("in %s reads a slot's declared value, not what the test before it left", async (_, name) => {
+  ])("in %s reads a slot's declared value, not what the previous test left", async (_, name) => {
     expect(await runInOrder(["leaves-at", name])).toMatchObject({ name, pass: true });
   });
 
@@ -79,10 +80,13 @@ describe("a test's given.slots seed", () => {
     });
   });
 
-  it("is what the rest of the test reads: expect sees the seeded value", async () => {
-    expect(await runInOrder(["leaves-at", "expect-reads-the-seed"])).toMatchObject({
-      name: "expect-reads-the-seed",
-      pass: true,
-    });
+  // `grow` writes the slot `expect` reads, so `at + "y"` is "ay" only when `expect` reads the
+  // seeded table: "ayy" after the reducer's write, "abcdefy" before the reset.
+  it.each([
+    ["a reducer-test", "expect-reads-the-seed"],
+    ["a reducer-test with mocks", "mocked-expect-reads-the-seed"],
+    ["a tile-test", "tile-expect-reads-the-seed"],
+  ])("in %s is what expect reads, before anything the test runs writes", async (_, name) => {
+    expect(await runInOrder(["leaves-at", name])).toMatchObject({ name, pass: true });
   });
 });

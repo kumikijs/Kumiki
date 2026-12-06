@@ -166,8 +166,9 @@ export const _stdlibTest = {
     return { name, pass: true, cases: count };
   },
   /**
-   * A seed given as a function is called only once the declared values and the empty route are in
-   * place: a test's seed reads those, never what the test before it left in `live`.
+   * A seed given as a function is called after the reset, so a seed that reads `live` reads the
+   * declared values and the empty route. A seed given as a record was already evaluated by its
+   * caller.
    */
   resetLive(
     live: Record<string, unknown>,

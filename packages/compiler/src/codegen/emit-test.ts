@@ -267,9 +267,8 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
 }
 
 /**
- * Resets the slot table to the declared values and applies the test's seed. The seed is passed as
- * a function so it is evaluated after the reset, against those values rather than what the test
- * run before this one left.
+ * The seed goes in as a function so the runtime evaluates it after the reset, against the declared
+ * values and the empty route.
  */
 function resetLiveJs(slotsJs: string): string {
   return `_s.resetLive(App.live, App.slots, () => (${slotsJs}));`;
