@@ -1,5 +1,5 @@
-# Feature: `tile.mount` and `tile.unmount` fire each time a tile enters and
-# leaves the tree, not only the first time (spec/lifecycle.md).
+# Feature: `tile.mount` and `tile.unmount` fire each time a tile comes on
+# screen and leaves it, not only the first time (spec/lifecycle.md).
 #
 # "toggle" takes `Badge` away and brings it back. Each time it comes back,
 # `tile.mount(Badge)` fires again, and each time it goes, `tile.unmount(Badge)`

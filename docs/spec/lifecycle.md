@@ -19,8 +19,8 @@ When the runtime hands a reducer control — startup, route changes, timers — 
 | `route.enter(pattern)` | Immediately after entering a route |
 | `route.leave(pattern)` | Just before leaving a route |
 | `route.error(pattern)` | An error during the tile rendering of that route |
-| `tile.mount(name)` | Each time a specific tile enters the tree |
-| `tile.unmount(name)` | Each time a specific tile leaves the tree |
+| `tile.mount(name)` | A tile named `name` comes on screen ([§7.1.6](#_7-1-6-tile-mount-tile-unmount)) |
+| `tile.unmount(name)` | A tile named `name` leaves the screen ([§7.1.6](#_7-1-6-tile-mount-tile-unmount)) |
 | `timer(duration)` | Repeats at the specified interval |
 
 ### 7.1.1 app.start
@@ -100,7 +100,7 @@ reducer fast on=timer(100ms) do= emit syncCursor()
 
 ### 7.1.6 tile.mount / tile.unmount
 
-The timing at which a specific tile appears in / disappears from the DOM — every time, not only the first: a tile that leaves and comes back fires `tile.mount` again.
+The timing at which a specific tile comes on screen / leaves the screen — every time, not only the first: a tile that leaves and comes back fires `tile.mount` again.
 
 ```kumiki fragment
 reducer trackPageView
