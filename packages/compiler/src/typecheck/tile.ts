@@ -10,6 +10,7 @@ import {
   type TypeExpr,
   type UiEventKind,
 } from "../ast.ts";
+import { targetAsWritten } from "../bind-target.ts";
 import {
   BUILTIN_TILES,
   contentArg,
@@ -25,6 +26,7 @@ import {
   unboundRedirectNames,
 } from "../redirects.ts";
 import { shadowingRoute } from "../route-rank.ts";
+import { rendersThroughShow } from "../shown-props.ts";
 import { appType, primType } from "../stdlib-types.ts";
 import {
   firesUnheardClauses,
@@ -38,6 +40,7 @@ import {
 import { duplicateSubRoutes } from "../uniqueness.ts";
 import { checkAgainst } from "./against.ts";
 import {
+  bindNamesNoPlace,
   checkBindStrictProp,
   checkBindTargetRoot,
   checkBindTargetSteps,
@@ -57,6 +60,7 @@ import {
   type KumikiError,
   propOf,
   type SymbolTable,
+  severityOf,
 } from "./context.ts";
 import {
   checkCondition,
@@ -362,9 +366,10 @@ type NotATile = Exclude<Occupant, { readonly kind: "tile" }>;
 //
 // The parser reads every name in an arm or a body as a tile call, so a call of a name no tile has
 // is resolved as a value, and so is a builtin's name written alone, which is the builtin's call when
-// no value in scope has the name. In a container it reads a bare lower-cased name as an expression,
-// and a program's tile of that name is taken before this (`tileNamedAt`), so a `Ref` here is a value
-// or nothing; in both places a value of the same name, written alone, wins over a builtin.
+// no value in scope has the name. In a container it reads a lower-cased name as an expression when
+// it is written alone, or called and no builtin tile has it, and a program's tile of that name is
+// taken before this (`tileNamedAt`), so a `Ref` here is a value or nothing; in both places a value of
+// the same name, written alone, wins over a builtin.
 function occupantOf(v: TileExpr, sym: SymbolTable, ctx: Ctx): Occupant;
 function occupantOf(v: Expr, sym: SymbolTable, ctx: Ctx): NotATile;
 function occupantOf(v: Expr | TileExpr, sym: SymbolTable, ctx: Ctx): Occupant {
@@ -421,15 +426,15 @@ function notATile(found: NotATile, place: TilePlace, pos: Pos): KumikiError {
       ? `${place.of} renders a positional argument only when it is a tile, so this one renders nothing`
       : `${placeName(place)} has to be a tile`;
   // A `let` is a value only as a child: where a whole tile-expr stands, the parser refuses one. A
-  // positional argument is a `child` place only under a container, so the call suggested here
-  // renders there.
+  // positional argument is a `child` place only under a container, so the calls suggested here
+  // render there.
   const message =
     found.kind === "uncalled"
       ? `\`${found.name}\` is a builtin tile named without its call: ${rule}. ` +
         `Call it — \`${found.name}()\``
       : `A value is not a tile: ${rule}. Show the value with a tile — \`text(…)\`` +
         (place.kind === "child"
-          ? " — or, for a `let`, write the value where it is used or compute it in a `fn`"
+          ? " — or write it where it is used, a `fn` call as `Card(f())` and a `let`'s value in place of its name"
           : "");
   return { code: "E0128", kind: "value-as-child", message, pos };
 }
@@ -726,11 +731,10 @@ function checkTileCall(
     const typeVal = propOf(t, "type", ctx)?.value;
     const isFileType = typeVal?.kind === "Str" && typeVal.value === "file";
     if (bindVal && isFileType) {
-      const slotName = bindVal.kind === "Ref" ? bindVal.name : "<expr>";
       errors.push({
         code: "E0205",
         kind: "bind-on-file-input",
-        message: `input(type="file") does not support bind="${slotName}"; receive files via a ui.change reducer with $event.files.head (see docs/spec/forms.md)`,
+        message: `input(type="file") does not support bind=${targetAsWritten(bindVal)}; receive files via a ui.change reducer with $event.files.head (see docs/spec/forms.md)`,
         pos: bindVal.pos,
       });
     }
@@ -789,24 +793,15 @@ function checkTileCall(
     if (place !== null) {
       const named = tileNamedAt(t.name, arg, (name) => sym.tiles.get(name));
       if (named) {
-        const { ref, def } = named;
-        const call: TileExpr & { kind: "TileCall" } = {
-          kind: "TileCall",
-          name: ref.name,
-          args: [],
-          props: [],
-          pos: ref.pos,
-        };
-        checkTileInput(call, def, sym, errors, ctx);
+        checkNamedChild(named.call, named.def, sym, errors, ctx);
         continue;
       }
       errors.push(notATile(occupantOf(v, sym, ctx), place, v.pos));
       continue;
     }
     if (arg.name !== undefined && checkNamingProp(t.name, arg.name, v, sym, errors, ctx)) continue;
-    checkExpr(v, sym, errors, ctx);
-    // Only codegen knows which of a builtin's arguments it renders as text.
-    if (arg.name === "key" || BUILTIN_TILES.has(t.name)) noteShown(v, sym, ctx);
+    checkPropValue(arg.name, v, sym, errors, ctx);
+    if (shownWhereWritten(t.name, arg.name)) noteShown(v, sym, ctx);
     if (arg.name !== undefined) checkBuiltinProp(t.name, arg.name, v, sym, errors, ctx);
   }
   for (const prop of t.props) {
@@ -815,12 +810,57 @@ function checkTileCall(
     if (HANDLER_NAMES.has(prop.name)) {
       checkHandlerBinding(t.name, prop.name, "prop", prop.value, sym, errors);
     } else if (!checkNamingProp(t.name, prop.name, prop.value, sym, errors, ctx)) {
-      checkExpr(prop.value, sym, errors, ctx);
-      if (prop.name === "key" || BUILTIN_TILES.has(t.name)) noteShown(prop.value, sym, ctx);
+      checkPropValue(prop.name, prop.value, sym, errors, ctx);
+      if (shownWhereWritten(t.name, prop.name)) noteShown(prop.value, sym, ctx);
       checkBuiltinProp(t.name, prop.name, prop.value, sym, errors, ctx);
     }
   }
   checkErrorField(t, sym, errors, ctx);
+}
+
+// A program's tile at a child position, under any name, a builtin's included: only its input is
+// checked, since every other check `checkTileCall` runs is a builtin's, keyed on its name, where
+// the build renders the program's tile.
+function checkNamedChild(
+  call: TileExpr & { kind: "TileCall" },
+  def: TileDef,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  checkTileInput(call, def, sym, errors, ctx);
+  for (const { value } of call.args) {
+    if (!isTileExpr(value)) checkExpr(value, sym, errors, ctx);
+  }
+}
+
+/**
+ * Reads a named argument's or a prop's value. A `bind=` target that names no place already has its
+ * E0602 at its start, and an error the read reports there (E0213, for a member written without its
+ * arguments) is the same step reported again.
+ */
+function checkPropValue(
+  name: string | undefined,
+  v: Expr,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  const before = errors.length;
+  checkExpr(v, sym, errors, ctx);
+  if (name !== "bind" || !bindNamesNoPlace(v, errors.slice(0, before))) return;
+  const atTarget = (e: KumikiError) =>
+    severityOf(e) === "error" && e.pos.line === v.pos.line && e.pos.col === v.pos.col;
+  errors.push(...errors.splice(before).filter((e) => !atTarget(e)));
+}
+
+// Every argument of a builtin is noted: codegen decides where it emits each kind which of them
+// (`text`, `to`, `title`, `summary`, …) render as text, besides the captions and ARIA values
+// `rendersThroughShow` names. A user tile's call site is shown where its key is, and where a prop
+// replaces one of those its root renders.
+function shownWhereWritten(tile: string, name: string | undefined): boolean {
+  if (name === "key" || BUILTIN_TILES.has(tile)) return true;
+  return name !== undefined && rendersThroughShow(tile, name);
 }
 
 function tileAsProp(tile: string, name: string, pos: Pos): KumikiError {

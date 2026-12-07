@@ -692,6 +692,39 @@ describe("runtime: route.error fallback", () => {
     dispose();
   });
 
+  it("route.error $event names the episode a logger shared with the host has open on the first paint", () => {
+    const captured: { event?: Record<string, unknown> } = {};
+    let mode: "boom" | "ok" = "boom";
+    const logger = createEpisodeLogger({ memoryMax: 10 });
+    const open = logger.beginTrigger({ kind: "host" });
+    const app: AppShape = baseApp({
+      reducers: [
+        lifecycleReducer('route.error("/")', (s, payload) => {
+          captured.event = payload.$event as Record<string, unknown>;
+          mode = "ok";
+          return { slots: s, emits: [] };
+        }),
+      ],
+      routes: [
+        {
+          pattern: "/",
+          tile: (): TileNode => {
+            if (mode === "boom") throw new Error("kaboom");
+            return { kind: "text", text: "recovered" };
+          },
+        },
+      ],
+    });
+    const { dispose } = mount(app, root, { episodeLogger: logger });
+    logger.endTrigger();
+    expect(captured.event?.["episode-id"]).toEqual({ _tag: "Some", _0: open });
+    const steps = logger.list().find((e) => e.id === open)?.steps ?? [];
+    expect(steps.filter((s) => s.kind === "panic")).toEqual([
+      expect.objectContaining({ message: "kaboom", category: "tile-render" }),
+    ]);
+    dispose();
+  });
+
   it("reports a throw past a route.error reducer's body as its own, and still runs the next one", () => {
     const errors = captureConsole("error");
     const appErrors: unknown[] = [];

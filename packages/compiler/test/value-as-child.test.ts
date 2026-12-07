@@ -4,12 +4,14 @@ import { fileURLToPath } from "node:url";
 import { BUILTIN_TILES } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
 import { checkSource, codesOf, pointedErrorsOf } from "./helpers/diagnostics.ts";
+import { withRoot } from "./helpers/programs.ts";
 
 const program = (home: string) => `tile Card in={label: Text} = text($1.label)
 tile Home = ${home}
 tile lower = text("lower")
 slot n : Int = 0
 fn three() -> Int = 3
+fn cardInput() -> {label: Text} = {label: "a"}
 app R
     caps   = []
     routes = {"/" -> Home, "/404" -> Home}
@@ -22,7 +24,7 @@ const diagnostics = (home: string) =>
 const codes = (home: string) => codesOf(program(home));
 
 const message = (builtin: string) =>
-  `A value is not a tile: ${builtin} renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — \`text(…)\` — or, for a \`let\`, write the value where it is used or compute it in a \`fn\``;
+  `A value is not a tile: ${builtin} renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — \`text(…)\` — or write it where it is used, a \`fn\` call as \`Card(f())\` and a \`let\`'s value in place of its name`;
 
 const E0128 = (home: string, value: string, builtin = "column") =>
   `E0128 2:${13 + home.indexOf(value)} ${message(builtin)}`;
@@ -94,6 +96,9 @@ describe("what renders in a child position is not reported", () => {
     ["a tile call", `column(text("a"), Card({label: "b"}))`],
     ["a when", `column(when(n > 0, text("a")))`],
     ["an if", `column(if n > 0 then text("a") else text("b"))`],
+    ["a fn's result shown with a tile", `column(text("a"), text(three().show))`],
+    ["a fn's result where a tile's input uses it", `column(Card({label: three().show}))`],
+    ["a fn call that is a tile's whole input", `column(Card(cardInput()))`],
   ])("%s", (_, home) => {
     expect(codes(home)).toEqual([]);
   });
@@ -254,7 +259,7 @@ describe("a name that is neither a tile nor a value", () => {
     ]);
   });
 
-  it("is a value when it is called in a container, which reads a call as a fn's", () => {
+  it("is a value when it is called in a container, where no tile has its name", () => {
     expect(armErrors("column(greting())")).toEqual([
       { code: "E0128", message: message("column"), text: "greting())" },
     ]);
@@ -330,11 +335,60 @@ describe("a tile's name written where a tile belongs", () => {
     expect(found(home, extra)).toEqual([]);
   });
 
+  // Every builtin's name but the two the tile and its column are written with.
+  const BUILTIN_NAMED = [...BUILTIN_TILES].filter((n) => n !== "column" && n !== "text");
+
+  it.each(
+    BUILTIN_NAMED,
+  )("is the program's tile %s written alone in a container, with none of the builtin's checks", (name) => {
+    const src = withRoot(name, `tile ${name} = text("mine")`);
+    expect([checkSource(src), checkSource(src, { strictA11y: true })]).toEqual([[], []]);
+  });
+
   it("is the tile beside a fn of the same name, which a value position still reads", () => {
     const home = "column(leaf, text(leaf))";
     expect(found(home, `${LEAF}fn leaf() -> Text = "f"\n`)).toEqual([
       `E0127 ${at(home, "leaf))")} ${E0127_LEAF}`,
     ]);
+  });
+
+  it.each([
+    ["with no other definition of the name", "column(leaf(), Leaf())", LEAF],
+    ["beside a slot of the same name", "column(leaf())", `${LEAF}slot leaf : Text = "s"\n`],
+    [
+      "beside a fn of the same name, which a value position still calls",
+      "column(leaf(), text(leaf()))",
+      `${LEAF}fn leaf() -> Text = "f"\n`,
+    ],
+    ["under a loop variable of the same name", "column(for leaf in xs column(leaf()))", LEAF],
+    ["given its input, as its capitalised twin is", "column(needs(total), Needs(total))", NEEDS],
+    ["given a loop variable as its input", "column(for x in xs column(needs(x)))", NEEDS],
+  ])("is the tile called %s", (_, home, extra) => {
+    expect(found(home, extra)).toEqual([]);
+  });
+
+  it.each([
+    ["needs", "()", "1", "0", NEEDS],
+    ["needs", "(1, 2)", "1", "2", NEEDS],
+    ["leaf", "(1)", "0", "1", LEAF],
+  ])("is E0213 called %s%s, as its capitalised twin is", (lower, args, wants, got, extra) => {
+    const upper = lower[0]?.toUpperCase() + lower.slice(1);
+    const home = `column(${lower}${args}, ${upper}${args})`;
+    const arity = (name: string) => `Tile "${name}" expects ${wants} argument(s) but got ${got}`;
+    expect(found(home, extra)).toEqual([
+      `E0213 ${at(home, `${lower}(`)} ${arity(lower)}`,
+      `E0213 ${at(home, `${upper}(`)} ${arity(upper)}`,
+    ]);
+  });
+
+  it.each([
+    ["a value of the wrong type", `"a"`],
+    ["an undefined name", "nope"],
+  ])("checks its input, %s, as its capitalised twin's", (_, input) => {
+    const messages = (home: string) => checkSource(armProgram(home) + NEEDS).map((e) => e.message);
+    const twin = messages(`column(Needs(${input}))`);
+    expect(twin).not.toEqual([]);
+    expect(messages(`column(needs(${input}))`)).toEqual(twin);
   });
 
   it.each([

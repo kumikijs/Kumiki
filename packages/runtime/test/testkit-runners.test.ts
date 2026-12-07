@@ -149,6 +149,80 @@ describe("runReducerTest", () => {
     expect(r.leaf).toEqual({ expected: "Hello", actual: "Helo" });
   });
 
+  it.each<[string, unknown[], unknown[]]>([
+    ["value", [1], [2]],
+    ["count", [null], []],
+  ])("reports both argument lists when an effect's args differ in %s", (_, args, emitted) => {
+    const r = reducerTest({
+      result: produced({}, [{ effect: "persist", args: emitted }]),
+      expect: expected({}, [{ effect: "persist", args, argsSpecified: true }]),
+    });
+    expect(r.pass).toBe(false);
+    expect(r.diffAt).toBe("effects[0].args");
+    expect(r.leaf).toEqual({ expected: args, actual: emitted });
+  });
+
+  it.each<[string, Record<string, unknown>, unknown[], unknown[], unknown[]]>([
+    [
+      "a <slots.X> argument as that slot's final value",
+      { todos: { a: 1 } },
+      [_stdlib.wild("slot", "todos")],
+      [{ a: 2 }],
+      [{ a: 1 }],
+    ],
+    [
+      "an <any-id> field as <any-id>",
+      {},
+      [{ id: _stdlib.wild("any-id"), text: "a" }],
+      [{ id: "u1", text: "b" }],
+      [{ id: "<any-id>", text: "a" }],
+    ],
+    [
+      "a Map's <any-id> key as <any-id>",
+      {},
+      [{ [_stdlib.WILD_KEY]: 1 }],
+      [{ x: 2 }],
+      [{ "<any-id>": 1 }],
+    ],
+    [
+      "a Set's <any-id> member as <any-id>",
+      {},
+      [{ a: true, [_stdlib.WILD_MEMBERS]: 1 }],
+      [{ a: true }],
+      [{ a: true, "<any-id>": true }],
+    ],
+    [
+      "a Set's two <any-id> members as numbered <any-id>s",
+      {},
+      [{ [_stdlib.WILD_MEMBERS]: 2 }],
+      [{ a: true }],
+      [{ "<any-id> 1": true, "<any-id> 2": true }],
+    ],
+    [
+      "a Set's <slots.X> member as that slot's final value",
+      { k: "b" },
+      [{ [_stdlib.WILD_SLOT_KEYS]: [[_stdlib.wild("slot", "k"), true]] }],
+      [{ c: true }],
+      [{ b: true }],
+    ],
+  ])("shows %s in an effect's expected args", (_, slots, args, emitted, shown) => {
+    const r = reducerTest({
+      result: produced(slots, [{ effect: "persist", args: emitted }]),
+      expect: expected({}, [{ effect: "persist", args, argsSpecified: true }]),
+    });
+    expect(r.diffAt).toBe("effects[0].args");
+    expect(r.leaf).toEqual({ expected: shown, actual: emitted });
+  });
+
+  it("shows a <slots.X> slot expectation as that slot's final value", () => {
+    const r = reducerTest({
+      result: produced({ n: 1, xs: [2] }),
+      expect: expected({ n: _stdlib.wild("slot", "xs") }),
+    });
+    expect(r.diffAt).toBe("slots.n");
+    expect(r.leaf).toEqual({ expected: [2], actual: 1 });
+  });
+
   it("reports a reducer that panicked where state was expected as an unexpected panic", () => {
     expect(reducerTest({ result: null, panic: "boom", expect: expected({ n: 1 }) })).toEqual({
       name: "t",
@@ -233,6 +307,7 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
     slots: { users: { value: {} }, error: { value: "" } },
     live: {},
     effects: {},
+    caps: [],
     reducers: [
       {
         name: "fetchUser",
@@ -319,6 +394,7 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
       slots: { keys: { value: [] } },
       live: {},
       effects: {},
+      caps: [],
       reducers: [
         {
           name: "ask",
