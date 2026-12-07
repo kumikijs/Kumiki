@@ -623,7 +623,7 @@ tile が期待される位置に値が書かれている。tile を期待する�
 
 どちらの位置でも、tile でも値でもない名前は代わりに [E0105](#e0105-undef-tile) になる。変種タグはそこでは値として引かれないので、`when(c, Circle)` も E0105 になる。宣言したスコープが終わった後に読んだ名前 —— ループの後の `for` ループ変数、兄弟の腕での `match` の腕の束縛 —— は、ほかの場所と同じく、そのスコープを持つ [E0103](#e0103-undef-ref-undef-slot) になる。腕の中の組み込み tile の名前は例外で、スコープ内にその名前の値は無いので、名前だけで書けば、何もその名前を持たないときと同じく builtin の呼び出しである（`match pick with | Some(spinner) -> Header | None -> spinner` は `None` のとき spinner を描画する）。
 
-> ``A value is not a tile: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — `text(…)` — or, for a `let`, write the value where it is used or compute it in a `fn` ``
+> ``A value is not a tile: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — `text(…)` — or write it where it is used, a `fn` call as `Card(f())` and a `let`'s value in place of its name ``
 > ``A value is not a tile: <place> has to be a tile. Show the value with a tile — `text(…)` ``
 > `` `<name>` is a builtin tile named without its call: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Call it — `<name>()` ``
 
@@ -633,7 +633,7 @@ codegen は位置引数の値を捨てる。そのため `column(text("a"), 42)`
 
 値の位置にある値は報告しない：値 builtin の内容（`text(let x = 1 in x.show)`）、ユーザー tile の入力（`Card(let x = "a" in {label: x})`）、名前付き引数。値 builtin の内容にある tile は [E0236](#e0236-tile-as-content)、ユーザー tile の入力やほかの名前付き引数にある `when` / `for` は、そこに挙げる例外を除いて [E0201](#e0201-type-mismatch) である。`tile-expr` が本体全体である位置 —— tile 本体、`when` / `if` / `for` / `match` の腕 —— では、`let` は代わりにパースエラーになる（`tile Foo = let x = 0 in …`、`when(c, let x = 1 in …)`）。名前でも呼び出しでもない他の値 —— リテラル（`when(c, 42)`）やメンバ読み出し（`when(c, total.show)`）—— も同じくパースエラーになる。
 
-**修正**：値を tile で表示する —— `column(text(n.show))`、`when(c, text(total.show))` —— か、値を使う位置に直接書く —— `column(Card({label: "a"}))` —— か、`fn` で計算してそれを呼ぶ。名指した組み込み tile は呼び出しを書く —— `column(divider())`。
+**修正**：値を tile で表示する —— `column(text(n.show))`、`when(c, text(total.show))` —— か、値を使う位置に直接書く —— `column(Card({label: "a"}))`。`fn` が計算する値も、呼び出しが値なので同じ位置に置く：tile で表示する —— `column(text(greeting()))` —— か、値を使う位置で `fn` を呼ぶ —— `column(Card(f()))`。名指した組み込み tile は呼び出しを書く —— `column(divider())`。
 
 ### E0129 `unrendered-arg`
 
@@ -800,7 +800,9 @@ builtin に、決して描画されない引数が書かれている。値 built
 
 `input(type="file")` には `bind=` でスロットを束ねられない。`bind=` の双方向束縛の互換型テーブル（[Forms §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）にファイルを受け入れる型が無く、ファイルは change イベントの payload 経由でのみ受け取れる（[Forms §5.10](./forms.md#_5-10-file-upload)）。
 
-> `input(type="file") does not support bind="<name>"; receive files via a ui.change reducer with $event.files.head (see docs/spec/forms.md)`
+> `input(type="file") does not support bind=<target>; receive files via a ui.change reducer with $event.files.head (see docs/spec/forms.md)`
+
+`<target>` は書かれたとおりのターゲットである：名前と、そこからのフィールド・インデックス・呼び出しのパスは引用符なしで（`bind=form.name`）、リテラルとバリアントは書かれた綴りで（`bind=()`、`bind=None`）、その前に書かれた `-` や `!` も含めて（`bind=-1`）、テキストリテラルは [E0229](#e0229-bind-target-not-slot) と同じく引用符付きで（`bind="title"`）示される。呼び出しの引数とバリアントのペイロードは `…` と示され（`bind=Some(…)`）、`1 + 2` のようなそれ以外のターゲットも `…` になる（`bind=…`）。
 
 ```kumiki invalid
 slot avatar : Option(File) = None
@@ -991,6 +993,7 @@ Chromium では、`controls` があれば Tab は `<video>` に止まり、`focu
 | `fn` への `f(...)` | 仮引数列 | `Function "<name>" expects <n> argument(s) but got <m>` |
 | 組み込み呼び出しへの `b(...)` | 呼び出し側が渡すべき引数の数 | `Function "<name>" expects [at least ]<n> argument(s) but got <m>` |
 | `emit E(...)` | 引数 1 つ、`in=Unit` なら 0 —— 標準 effect では [標準ライブラリ §2.6](./stdlib.md#_2-6-標準-effect) が与える `in=` | `Effect "<name>" expects <n> argument(s) but got <m>` |
+| `reducer-test` の `expect.effects` の `E(...)`（[テスト §8.2](./testing.md#_8-2-reducer-テスト)） | `emit E(...)` と同じ。裸の `E` は引数を固定しない | `Effect "<name>" expects <n> argument(s) but got <m>` |
 | user tile への `T(...)` | `in=` を宣言していれば 1 つ、無ければ 0 | `Tile "<name>" expects <n> argument(s) but got <m>` |
 | 子として書いた user tile の名前（`column(t)`、[言語 §1.7.1](./language.md#_1-7-1-構文)） | 同上。子は何も渡さない | `Tile "<name>" expects 1 argument(s) but got 0` |
 | union variant の `V(...)` | その variant の payload 列 | `Variant "<name>" carries <n> payload(s) but got <m>` |
@@ -1201,7 +1204,7 @@ runtime はルートライフサイクルのイベントを、表示中のルー
 
 コントロールは、ターゲットの根が指す slot へ、根より下のパスを通して書き戻す。`for` が束縛する名前、`match` のアームが束縛する名前、tile の入力 `$1` はローカルであり、その背後に slot はない。この検査がないと、lowering はコントロールの編集をライブの slot テーブルにローカルの名前で書き込み、誰も読まない独立した slot にしてしまう：フィールドはすべての編集を受け付けるが、行の元のリストも、呼び出し側が渡した slot も変わらない。リテラルやその他の式は場所を指さず、bind は捨てられる。根が slot でないことは、ほかのどの検査も報告しない — プログラムは check、build、マウントを通り、どの編集にも耐える。
 
-`<what>` は checker が知っている根の正体である：`the variable of a for`、`this tile's input`（`in=` を宣言した tile の `$1`）、それ以外のローカル（`match` の束縛）には `a local name`。テキストリテラルは `the text literal "<v>"` と呼ばれる。`route` は slot だが、ランタイムが管理し（[ルーティング §3.2](./routing.md#_3-2-current-route-state)）、ナビゲーションだけが動かす。そのためメッセージはそれを route slot と呼び、編集を `link(to=…)` か `navigate` へ向ける。slot と同名のローカルは、どの読み出しでもそうであるように slot を隠すので、`for title in titles input(bind=title)` は slot `title` があっても報告される。検査されるコントロールは bind から書き戻すもの、つまり `input`、`textarea`、`select`、`slider`、`check`、`switch`、`radio`、`editable` である。
+`<what>` は checker が知っている根の正体である：`the variable of a for`、`this tile's input`（`in=` を宣言した tile の `$1`）、それ以外のローカル（`match` の束縛）には `a local name`。テキストリテラルは `the text literal "<v>"` と呼ばれる。`"<v>"` は同じテキストのテキストリテラルで、引用符・バックスラッシュ・制御文字はエスケープで書かれる（`"a\"b"`、`"\u{1}"`）。そのためプログラムに貼り戻すと同じテキストとして読まれる。[E0205](#e0205-bind-on-file-input) と [E0230](#e0230-error-field-not-path) もテキストリテラルを同じように引用する。`route` は slot だが、ランタイムが管理し（[ルーティング §3.2](./routing.md#_3-2-current-route-state)）、ナビゲーションだけが動かす。そのためメッセージはそれを route slot と呼び、編集を `link(to=…)` か `navigate` へ向ける。slot と同名のローカルは、どの読み出しでもそうであるように slot を隠すので、`for title in titles input(bind=title)` は slot `title` があっても報告される。検査されるコントロールは bind から書き戻すもの、つまり `input`、`textarea`、`select`、`slider`、`check`、`switch`、`radio`、`editable` である。
 
 ほかのコードが報告する根は重ねて報告しない：何にも解決されない名前は [E0103](#e0103-undef-ref-undef-slot)、`fn` は [E0127](#e0127-fn-as-value) であり、`input(type="file")` はそもそも bind を受け取らないので、ターゲットが何を指していても [E0205](#e0205-bind-on-file-input) になる。呼び出しとして書いたステップはその呼び出しで [E0602](#e0602-unassignable-member) になり、根はここで引き続き検査される。
 
@@ -1707,13 +1710,23 @@ variant のペイロードが何を宣言していても、どちらのエラー
 
 Set からの読み取り `tags[x]` も同じステップを踏み、やはり答えるものが無い。こちらは [E0232](#e0232-index-into-set) である。スカラー・`Option`・`Result`・`Tuple`・union からの読み取り `n[0]` も同じであり、こちらは [E0238](#e0238-unindexable-read) である。
 
-**`bind=` の対象**も同じように書き込まれる — コントロールが書き込む場所である（[フォーム §5.1](./forms.md#_5-1-個別入力の双方向束縛)）— ので、そのステップはパスのステップであり、括弧を付けずに書く。呼び出しとして書かれたステップは場所ではなく呼び出しが返す値を指すので、レシーバを問わずその呼び出しの位置で E0602 になる：
+**`bind=` の対象**も同じように書き込まれる — コントロールが書き込む場所である（[フォーム §5.1](./forms.md#_5-1-個別入力の双方向束縛)）— ので、そのステップはパスのステップであり、括弧を付けずに書く。呼び出しとして書かれたステップは場所ではなく呼び出しが返す値を指すので、レシーバを問わず対象の先頭で E0602 になる：
 
 > `Cannot bind through ".get()": a bind target is a path, and a call is not a step of one — the unwrap step is written ".get"`
 
 この検査が無いと bind は丸ごと落とされていた：`input(bind=d.get().title)` は `check` も `build` も通り、何にも束縛されていない input が描画された。アンラップのステップは、`:=` の左辺と同じく bind でも `.get` である — `:=` の左辺では、パスのステップは識別子なので `d.get().title := v` は構文として読めない（[言語 §1.6.1](./language.md#_1-6-1-構文)）。
 
-bind の対象のインデックスのステップは、`:=` の左辺で指すのと同じ場所 — `List` の要素、`Map` のエントリ — を指すので、レコードへのインデックスはここでもそのインデックスの位置で E0602 になる。メッセージは上のインデックスについての二つ目の `assign` を `bind` にしたものである：
+括弧を付けずにメンバーとして書かれたステップは、`:=` の左辺の同じステップと同じく判定し、メッセージも上の二つの `assign` を `bind` にしたものである。その E0602 は対象の先頭に出る — `:=` の側ではメンバーの位置に出る。レシーバのメンバー（アンラップする `.get` を除く）は一つ目になる：
+
+> `Cannot bind through ".<member>": it is a member of "<T>", not a field`
+
+ユニオンへのメンバー（`.get` を除く）は二つ目になる：
+
+> `Cannot bind through ".<member>": "<U>" is a union, and a union has no fields — write it whole, as the variant it now holds`
+
+この検査が無いと、メンバーは束縛した slot のフィールドになっていた：`Int` に対する `input(bind=count.show)` は `check` も `build` も通り、`7` を入力すると `count` は `{"show": "7"}` を持っていた。報告するのは場所を指さない最初のステップ — 呼び出し、メンバー、インデックス — だけである。その後ろのステップには踏み込む先が無い。その E0602 が対象で唯一の報告になる：場所を指さない対象には、コントロールが読むものも書くものも無いので、そこでの読み出しのエラー — 引数を取るメンバーを引数なしで書いたときの [E0213](#e0213-call-arity-mismatch)、たとえば `input(bind=title.split)` — も、束縛した型とコントロールとの照合 — `input` の [E0226](#e0226-input-bind-type)、`check`・`switch`・`radio` の `value=` の [E0201](#e0201-type-mismatch) — も加えない。レシーバが持たない名前は読み出しの [E0108](#e0108-undef-member) になる：コントロールは対象を書く前にそれを表示する。
+
+bind の対象のインデックスのステップは、`:=` の左辺で指すのと同じ場所 — `List` の要素、`Map` のエントリ — を指すので、レコードへのインデックスはここでも対象の先頭で E0602 になる。メッセージは上のインデックスについての二つ目の `assign` を `bind` にしたものである：
 
 > `Cannot bind through an index into "<T>": an index names a place only in a Map or a List`
 

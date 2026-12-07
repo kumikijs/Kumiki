@@ -663,7 +663,7 @@ A value is written where a tile is expected. Two kinds of place expect one ([Lan
 
 In either place, a name that is neither a tile nor a value is [E0105](#e0105-undef-tile) instead. A variant tag is not looked up as a value there, so `when(c, Circle)` is E0105 as well. A name read after the scope that declared it ended — a `for` loop's variable after the loop, a `match` arm's binding in a sibling arm — is [E0103](#e0103-undef-ref-undef-slot), carrying that scope, as it is anywhere else. In an arm a builtin tile's name is the exception: no value in scope has it, so written alone it is the builtin's call, as it is when nothing has the name (`match pick with | Some(spinner) -> Header | None -> spinner` renders a spinner for `None`).
 
-> ``A value is not a tile: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — `text(…)` — or, for a `let`, write the value where it is used or compute it in a `fn` ``
+> ``A value is not a tile: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — `text(…)` — or write it where it is used, a `fn` call as `Card(f())` and a `let`'s value in place of its name ``
 > ``A value is not a tile: <place> has to be a tile. Show the value with a tile — `text(…)` ``
 > `` `<name>` is a builtin tile named without its call: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Call it — `<name>()` ``
 
@@ -673,7 +673,7 @@ Codegen drops a value in a positional argument, so `column(text("a"), 42)` rende
 
 A value where a value belongs is not reported: a value builtin's content (`text(let x = 1 in x.show)`), a user tile's input (`Card(let x = "a" in {label: x})`), a named argument. A tile as a value builtin's content is [E0236](#e0236-tile-as-content), and a `when` / `for` as a user tile's input or another named argument is [E0201](#e0201-type-mismatch), save the exceptions listed there. Where a `tile-expr` is the whole of a body — a tile body, or a `when` / `if` / `for` / `match` arm — a `let` is a parse error instead (`tile Foo = let x = 0 in …`, `when(c, let x = 1 in …)`), and so is any other value that is not a name or a call: a literal (`when(c, 42)`) or a member read (`when(c, total.show)`).
 
-**Fix**: Show the value with a tile — `column(text(n.show))`, `when(c, text(total.show))` — or write it where it is used — `column(Card({label: "a"}))` — or compute it in a `fn` and call that. Write a builtin tile's call where it is named — `column(divider())`.
+**Fix**: Show the value with a tile — `column(text(n.show))`, `when(c, text(total.show))` — or write it where it is used — `column(Card({label: "a"}))`. A value a `fn` computes goes in the same places, since the call is a value too: show it with a tile — `column(text(greeting()))` — or call the `fn` where the value is used — `column(Card(f()))`. Write a builtin tile's call where it is named — `column(divider())`.
 
 ### E0129 `unrendered-arg`
 
@@ -840,7 +840,9 @@ A handle, an `EffectId` or a `Decoder`, anywhere in the type a `Decoder.Json(T)`
 
 `input(type="file")` cannot bind a slot via `bind=`. The `bind=` two-way binding table ([Forms §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)) has no acceptable type for files — files are surfaced through the change event payload instead ([Forms §5.10](./forms.md#_5-10-file-upload)).
 
-> `input(type="file") does not support bind="<name>"; receive files via a ui.change reducer with $event.files.head (see docs/spec/forms.md)`
+> `input(type="file") does not support bind=<target>; receive files via a ui.change reducer with $event.files.head (see docs/spec/forms.md)`
+
+`<target>` is the target as it is written: a name, or a path of fields, indexes and calls from one, without quotes (`bind=form.name`); a literal or a variant as it is spelled (`bind=()`, `bind=None`), with any `-` or `!` written before one of these (`bind=-1`); and a text literal in its quotes, as [E0229](#e0229-bind-target-not-slot) quotes one (`bind="title"`). A call's arguments and a variant's payload print as `…` (`bind=Some(…)`), and so does any other target, such as `1 + 2` (`bind=…`).
 
 ```kumiki invalid
 slot avatar : Option(File) = None
@@ -1031,6 +1033,7 @@ An application passes a different number of arguments than the thing it applies 
 | `f(...)` on a `fn` | its parameter list | `Function "<name>" expects <n> argument(s) but got <m>` |
 | `b(...)` on a built-in call | the arguments a call to it must supply | `Function "<name>" expects [at least ]<n> argument(s) but got <m>` |
 | `emit E(...)` | one argument, or none when `in=Unit` — for a standard effect, the `in=` [Standard Library §2.6](./stdlib.md#_2-6-standard-effects) gives it | `Effect "<name>" expects <n> argument(s) but got <m>` |
+| `E(...)` in a `reducer-test`'s `expect.effects` ([Testing §8.2.1](./testing.md#_8-2-1-syntax)) | the same as `emit E(...)`; a bare `E` pins no arguments | `Effect "<name>" expects <n> argument(s) but got <m>` |
 | `T(...)` on a user tile | one argument when it declares `in=`, else none | `Tile "<name>" expects <n> argument(s) but got <m>` |
 | a user tile's name as a child (`column(t)`, [Language §1.7.1](./language.md#_1-7-1-syntax)) | the same, and the child passes none | `Tile "<name>" expects 1 argument(s) but got 0` |
 | `V(...)` on a union variant | that variant's payload list | `Variant "<name>" carries <n> payload(s) but got <m>` |
@@ -1241,7 +1244,7 @@ The root of a `bind=` target is not a slot where the target is written ([Forms �
 
 A control writes back to the slot its target's root names, through the path below the root. A name a `for` binds, a name a `match` arm binds and a tile's input `$1` are locals, with no slot behind them. Without this check the lowering writes the control's edits into the live slot table under the local's name, as a slot of its own that nothing reads: the field takes every edit, and the list the row came from, or the slot the caller passed, never changes. A literal or any other expression names no place, and the bind is dropped. Nothing else reports that the root is not a slot — the program checks, builds, mounts, and survives every edit.
 
-`<what>` is what the checker knows the root to be: `the variable of a for`, `this tile's input` (`$1` in a tile that declares `in=`), or `a local name` for any other local (a `match` binding). A text literal is named `the text literal "<v>"`. `route` is a slot, but the runtime manages it ([Routing §3.2](./routing.md#_3-2-current-route-state)) and only navigation moves it, so its message names it as the route slot and sends the edit to `link(to=…)` or `navigate` instead. A local named like a slot hides the slot, as it does for any read, so `for title in titles input(bind=title)` is reported beside a slot `title`. The controls asked are the ones that write back from a bind: `input`, `textarea`, `select`, `slider`, `check`, `switch`, `radio` and `editable`.
+`<what>` is what the checker knows the root to be: `the variable of a for`, `this tile's input` (`$1` in a tile that declares `in=`), or `a local name` for any other local (a `match` binding). A text literal is named `the text literal "<v>"`, where `"<v>"` is a text literal of the same text: a quote, a backslash and a control character are written as escapes (`"a\"b"`, `"\u{1}"`), so pasted into a program it reads back to that text. [E0205](#e0205-bind-on-file-input) and [E0230](#e0230-error-field-not-path) quote a text literal the same way. `route` is a slot, but the runtime manages it ([Routing §3.2](./routing.md#_3-2-current-route-state)) and only navigation moves it, so its message names it as the route slot and sends the edit to `link(to=…)` or `navigate` instead. A local named like a slot hides the slot, as it does for any read, so `for title in titles input(bind=title)` is reported beside a slot `title`. The controls asked are the ones that write back from a bind: `input`, `textarea`, `select`, `slider`, `check`, `switch`, `radio` and `editable`.
 
 A root another code reports is not reported again: a name that resolves to nothing is [E0103](#e0103-undef-ref-undef-slot), a `fn` is [E0127](#e0127-fn-as-value), and an `input(type="file")` takes no bind at all, which is [E0205](#e0205-bind-on-file-input) whatever its target names. A step written as a call is [E0602](#e0602-unassignable-member) at the call, and the root is still asked here.
 
@@ -1747,13 +1750,23 @@ A union is judged here for every index, while a field or member step on one is j
 
 A read `tags[x]` from a Set takes the same step and has nothing to answer either; it is [E0232](#e0232-index-into-set). So does a read from a scalar, an `Option`, a `Result`, a `Tuple` or a union, `n[0]`, which is [E0238](#e0238-unindexable-read).
 
-A **`bind=` target** is written through the same way — it is the place the control writes to ([Forms §5.1](./forms.md#_5-1-two-way-binding-of-individual-inputs)) — and its steps are a path's, written without parentheses. A step written as a call names the value the call answers, not a place, so it is E0602 at the call, on any receiver:
+A **`bind=` target** is written through the same way — it is the place the control writes to ([Forms §5.1](./forms.md#_5-1-two-way-binding-of-individual-inputs)) — and its steps are a path's, written without parentheses. A step written as a call names the value the call answers, not a place, so it is E0602 at the start of the target, on any receiver:
 
 > `Cannot bind through ".get()": a bind target is a path, and a call is not a step of one — the unwrap step is written ".get"`
 
 Without this check the bind was dropped whole: `input(bind=d.get().title)` passed `check` and `build` and rendered an input bound to nothing. The unwrap step is `.get`, in a bind as on the left of `:=` — where `d.get().title := v` does not parse, since a path step is an identifier ([Language §1.6.1](./language.md#_1-6-1-syntax)).
 
-An index step of a bind target names the place it names on the left of `:=` — a `List` element, a `Map` entry — so an index into a record is E0602 there too, at the index. The message is the second index message above, with `bind` for `assign`:
+A step written as a member, without parentheses, is judged as the same step on the left of `:=`, with the same two messages, `bind` for `assign`. Its E0602 is at the start of the target, where the `:=` side's is at the member. A member of the receiver, any but `.get` where it unwraps, is the first:
+
+> `Cannot bind through ".<member>": it is a member of "<T>", not a field`
+
+A member on a union, any but `.get`, is the second:
+
+> `Cannot bind through ".<member>": "<U>" is a union, and a union has no fields — write it whole, as the variant it now holds`
+
+Without this check the member became a field of the bound slot: `input(bind=count.show)` on an `Int` passed `check` and `build`, and typing `7` left `count` holding `{"show": "7"}`. Only the first step that names no place — a call, a member or an index — is reported; the steps after it have nothing to step into. That E0602 is the one report at the target: a target that names no place has nothing for the control to read or write, so neither the read's error there — [E0213](#e0213-call-arity-mismatch) for a member written without the arguments it takes, as in `input(bind=title.split)` — nor a check of the bound type against the control — [E0226](#e0226-input-bind-type) on an `input`, [E0201](#e0201-type-mismatch) on a `check`, a `switch` or a `radio`'s `value=` — is added. A name the receiver does not have is the read's [E0108](#e0108-undef-member), since the control shows its target before it writes one.
+
+An index step of a bind target names the place it names on the left of `:=` — a `List` element, a `Map` entry — so an index into a record is E0602 there too, at the start of the target. The message is the second index message above, with `bind` for `assign`:
 
 > `Cannot bind through an index into "<T>": an index names a place only in a Map or a List`
 

@@ -32,6 +32,7 @@ what it is:
 | a `given.mocks` key | an effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | every expression — a slot value, `given.in`, `expect.panic`, an `invariant`, a mock payload, an `episode-test` `expect` | whatever the expression layer says | E0103, E0116, … |
 | a slot value (in `given.slots`, `expect.slots` or `slots-equal`), an `expect.effects` argument, a `given.mocks` payload | a value of the slot's declared type, the effect's `in=` type, the effect's `out=` half | [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
+| a `given.event` field, when the test runs a reducer whose trigger types `$event` | a field of that type, holding a value of the field's type | [E0108](./errors.md#e0108-undef-member), [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
 | a `given` / `expect` **section** key | one of the closed set that kind accepts | [E0714](./errors.md#e0714-test-section-unknown) |
 
 The sections themselves are a vocabulary rather than names to resolve, one
@@ -85,6 +86,33 @@ held to the slot's. The `route` slot is the runtime's, of the standard
 `Route`; a seed of it names only the fields it needs, and a wildcard may stand
 for one of those fields but not for the whole route
 ([§8.2.5](#_8-2-5-the-route-slot)).
+
+The `$event` a test hands a reducer is checked the same way when the reducer's
+trigger declares its type: an `app.error` reducer reads it as a `PanicInfo`,
+and a `route.error(<pattern>)` reducer as a `RouteErrorInfo` ([Lifecycle
+§7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)). That reducer is a
+`reducer-test`'s target, or one a `property-test`'s invariant runs with
+`run-reducer`. The payload is the `given.event` fields other than `type` and
+`target`, or the value of its `el` field when it has one, which leaves the
+fields beside `el` out of `$event` unchecked: `{el: {message: "x"}, mesage: 1}`
+passes. Written as a record, the payload names only the fields the test needs:
+each one holds a value of its field's type (**E0201**, or E0213 / E0214 / E0215
+/ E0216 when a record's or variant's shape is wrong), and a name the type does
+not have is **E0108**, as reading it in the reducer would be. An invariant that
+runs reducers of both kinds holds a field to its type in each that declares it,
+and reports **E0108** only where none does, so `pattern`, a `RouteErrorInfo`
+field the `app.error` reducer never reads, is accepted. An `el` value written any
+other way is a value of the whole type, and of `RouteErrorInfo` where reducers of
+both kinds run, since every reducer reads the one value and a `RouteErrorInfo`
+has every `PanicInfo` field. Without the check,
+`given.event: {message: 5}` ran an `app.error` reducer that writes
+`$event.message` into a `Text` slot, and left an `Int` there, and a misspelt
+`mesage` reached the reducer as a field it never reads. A field the test leaves
+out is absent from `$event`, so the reducer reads it as `undefined`: with
+`given.event: {}`, that reducer writes `undefined` into its `Text` slot. That is
+a known gap, not a rule ([#1283](https://github.com/kumikijs/Kumiki/issues/1283)).
+On every other trigger `$event` has no declared type, and its payload is not
+checked.
 
 A slot is *readable* in a test body — the value is the one the slot holds — and
 a `for-all` name is in scope in both `given` and `invariant`, with the type its
@@ -157,11 +185,13 @@ event-lit ::= '{' 'type' ':' event-pattern (',' kv)* '}'
 effect-list ::= '[' (effect-call (',' effect-call)*)? ']'
 ```
 
+An `effects` entry names an effect the reducer is expected to have emitted, in emit order. Written bare (`persist`), it matches an emit of that effect whatever its arguments. Written as a call (`persist(<slots.todos>)`, `ping()`), it pins them, so it takes the arguments an `emit` of that effect takes: one, or none when the effect's `in=` is `Unit` ([E0213](./errors.md#e0213-call-arity-mismatch)), and that one is a value of the `in=` type ([E0201](./errors.md#e0201-type-mismatch)). A failure on an entry's arguments prints both argument lists after `diff at:  effects[<i>].args`, as `[1] -> [2]`, because `expected:` and `actual:` print each effect by name only.
+
 ### 8.2.2 Wildcards
 
 `<any-id>` means "any generated ID," and `<slots.todos>` means "a reference to the slot value after execution."
 
-A wildcard is legal only inside a `reducer-test` `expect` (anywhere else is **E0109**). Matching is otherwise **exact**: records are compared by their full key set, with wildcards filling the holes a deterministic test cannot predict. As a **value**, `<any-id>` matches any present value (e.g. a freshly generated id) and `<slots.X>` matches slot `X`'s post-execution value. As a **map key**, `<any-id>` pairs with exactly one otherwise-unmatched entry — zero or more than one is a failure. As a **member of a Set literal**, each `<any-id>` pairs with one otherwise-unmatched member, so `[<any-id>, <any-id>]` asks for exactly two generated members and `["a", <any-id>]` for `"a"` and one more. As a **map key** or a **member of a Set literal**, `<slots.X>` stands for slot `X`'s post-execution value just as it does as a value: `{<slots.pick>: 1}` asks for the entry keyed by that value and `["z", <slots.pick>]` for `"z"` and that value, as if the value had been written in its place. Like every member or key a literal writes, it asks for one of its own, distinct from the others: when `pick` holds `"z"`, `["z", <slots.pick>]` asks for two members under one key and fails, whichever order the two are written in, and so do two `<slots.X>` keys whose slots hold the same value. Each `<slots.X>` takes its key before any `<any-id>` pairs, so `[<any-id>, <slots.pick>]` asks for `pick`'s value and one more. A wildcard stands in for a whole member or key only: one nested inside a structured member or key (`[{id: <slots.pick>}]`) is **E0109**, because the member is keyed by its whole value and the wildcard inside it could never match. Use a value wildcard to blank out other non-deterministic fields (e.g. `createdAt: <any-id>`) rather than relying on partial-record matching.
+A wildcard is legal only inside a `reducer-test` `expect` (anywhere else is **E0109**). Matching is otherwise **exact**: records are compared by their full key set, with wildcards filling the holes a deterministic test cannot predict. As a **value**, `<any-id>` matches any present value (e.g. a freshly generated id) and `<slots.X>` matches slot `X`'s post-execution value. As a **map key**, `<any-id>` pairs with exactly one otherwise-unmatched entry — zero or more than one is a failure. As a **member of a Set literal**, each `<any-id>` pairs with one otherwise-unmatched member, so `[<any-id>, <any-id>]` asks for exactly two generated members and `["a", <any-id>]` for `"a"` and one more. As a **map key** or a **member of a Set literal**, `<slots.X>` stands for slot `X`'s post-execution value just as it does as a value: `{<slots.pick>: 1}` asks for the entry keyed by that value and `["z", <slots.pick>]` for `"z"` and that value, as if the value had been written in its place. Like every member or key a literal writes, it asks for one of its own, distinct from the others: when `pick` holds `"z"`, `["z", <slots.pick>]` asks for two members under one key and fails, whichever order the two are written in, and so do two `<slots.X>` keys whose slots hold the same value. Each `<slots.X>` takes its key before any `<any-id>` pairs, so `[<any-id>, <slots.pick>]` asks for `pick`'s value and one more. A wildcard stands in for a whole member or key only: one nested inside a structured member or key (`[{id: <slots.pick>}]`) is **E0109**, because the member is keyed by its whole value and the wildcard inside it could never match. Use a value wildcard to blank out other non-deterministic fields (e.g. `createdAt: <any-id>`) rather than relying on partial-record matching. Where a failing test prints the value arrow (`diff at:  <path>  <expected> -> <actual>`), a wildcard on the expected side shows what it stood for: `<slots.X>` as slot `X`'s post-execution value, and `<any-id>` as `"<any-id>"`.
 
 ### 8.2.3 The batch rule applies here too
 

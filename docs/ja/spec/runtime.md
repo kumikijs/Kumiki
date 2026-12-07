@@ -1127,6 +1127,8 @@ app.unmount()
 
 **独立したインスタンス**が欲しい場合は、モジュールの `createApp` factory を使う（`createApp()` ごとに固有の状態を持つ `AppShape` が返る）。
 
+`el.setSlot(name, v)` は書き込みが受け入れられたかどうかを返す。`el.setSlots({…})` は各書き込みをほかの書き込みの結果によらず行い、すべてが受け入れられたかどうかを返す。ホストが `el.setSlot` / `el.setSlots` / `attributeSlots` で、アプリが slot を宣言していない名前に書き込むと（名前の打ち間違いなど）、その書き込みは拒否される。live の slot 表は元のままで、その名前の slot は生まれず、ランタイムはその名前と、書き込みを受け入れたはずの名前を添えてコンソールに警告する。受け入れる名前は、アプリ自身が宣言した slot と、どのマウントも持つ `route` だけである。`Object.prototype` だけが持つ名前（`toString`、`__proto__`）は slot ではない。slot の refinement が拒否する値は警告なしに拒否される。bind されたコントロールは、解釈できない入力のたびにこの形で拒否されるからである。それでも `setSlot` はその書き込みに `false` を返す。
+
 `defineKumikiElement` の要素は、接続でアプリをマウントし、切断で dispose する。**切断した要素は、dispose が何を throw してもマウントを手放す**。要素はマウントを手放してから dispose するので、`dispose` が throw しても（たとえば、アプリのライフサイクルのリスナーを window から外すのが throw しても）要素はそのマウントをもう手放しており、再び接続すれば、ほかの切断の後と同じくアプリをもう一度マウントする。dispose は、前の手順が何を throw しても各手順を実行するので、古いマウントはほかの切断と同じく止まる。外れなかったリスナーだけが window に残るが、dispose 済みのアプリはそれを無視する。throw は握りつぶされない。`disconnectedCallback` から抜け、カスタム要素のコールバックからの throw として、プラットフォームが報告する。
 
 reducer 本体を自前で走らせるホスト — 独自のテストハーネスや自前の replayer — は、ランタイムが使うのと同じジャーナルでその環境読みを囲める（[§10.5.1](#_10-5-1-structure-of-an-episode)）：

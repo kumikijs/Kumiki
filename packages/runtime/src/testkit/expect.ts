@@ -1,5 +1,5 @@
 import { _stdlibCore } from "../stdlib.ts";
-import { wildcardEqual } from "./wildcard.ts";
+import { shownPattern, wildcardEqual } from "./wildcard.ts";
 
 export type TestResult = {
   name: string;
@@ -97,7 +97,7 @@ export function compareReducerExpect(
     // Wildcard-aware: `expect` is the pattern, `finalSlots[k]` the value.
     if (!wildcardEqual(expect.slots[k], finalSlots[k], finalSlots)) {
       diffAt = `slots.${k}`;
-      leaf = { expected: expect.slots[k], actual: finalSlots[k] };
+      leaf = { expected: shownPattern(expect.slots[k], finalSlots), actual: finalSlots[k] };
       break;
     }
   }
@@ -114,6 +114,7 @@ export function compareReducerExpect(
         }
         if (ex.argsSpecified && !wildcardEqual(ex.args, ac.args, finalSlots)) {
           diffAt = `effects[${i}].args`;
+          leaf = { expected: shownPattern(ex.args, finalSlots), actual: ac.args };
           break;
         }
       }
