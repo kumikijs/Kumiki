@@ -25,6 +25,8 @@ describe("a lower-cased tile, which shares its name with a slot", () => {
     ["as a card's bare child", "card(leaf)"],
     ["as a list's bare child", "list(leaf)"],
     ["as a form's bare child", "form(leaf)"],
+    ["as a column's called child", "column(leaf())"],
+    ["as a row's called child", "row(leaf())"],
     ["in a when arm", "when(show, leaf)"],
   ])("fires tile.mount %s", async (_, child) => {
     const { app, root } = await mountSource(
@@ -62,6 +64,7 @@ tile App = column(HideBtn, when(show, column(leaf)))`),
 
   it.each([
     ["as a container's bare child", withApp(`${ALWAYS_PANICKING}\ntile App = column(leaf)`)],
+    ["as a container's called child", withApp(`${ALWAYS_PANICKING}\ntile App = column(leaf())`)],
     [
       "in a when arm",
       withApp(`${ALWAYS_PANICKING}\nslot show : Bool = true\ntile App = column(when(show, leaf))`),
@@ -103,7 +106,10 @@ tile App = column(LoadBtn, leaf)`),
     expect(rendered.html).toContain("caught: get called on None");
   });
 
-  it("reads the slots in its body, not the bindings where it is written, as its capitalised twin does", async () => {
+  it.each([
+    ["written alone", "leaf, Leaf"],
+    ["called", "leaf(), Leaf()"],
+  ])("reads the slots in its body, not the bindings where it is %s, as its capitalised twin does", async (_, children) => {
     // `leaf` is checked on its own, where `name` is the slot, so the loop's `name` must not reach it.
     const { root } = await mountSource(
       withApp(`slot leaf : Text = "hello"
@@ -111,11 +117,34 @@ slot name : Text = "the slot"
 slot names : List(Text) = ["the loop"]
 tile leaf = text("leaf: " + name)
 tile Leaf = text("Leaf: " + name)
-tile App = column(for name in names column(leaf, Leaf))`),
+tile App = column(for name in names column(${children}))`),
     );
     expect(root.textContent).toContain("leaf: the slot");
     expect(root.textContent).toContain("Leaf: the slot");
     expect(root.textContent).not.toContain("the loop");
+  });
+});
+
+describe("a lower-cased tile called as a child", () => {
+  it("renders the input a call passes, as its capitalised twin does", async () => {
+    const { root } = await mountSource(
+      withApp(`slot n : Int = 7
+tile shown in=Int = text("shown " + $1.show)
+tile Shown in=Int = text("Shown " + $1.show)
+tile App = column(shown(n), Shown(n))`),
+    );
+    expect(root.textContent).toContain("shown 7");
+    expect(root.textContent).toContain("Shown 7");
+  });
+
+  it("renders the tile called as a child beside a fn of its name, which a value position calls", async () => {
+    const { root } = await mountSource(
+      withApp(`fn leaf() -> Text = "the fn"
+tile leaf = text("tile body")
+tile App = column(leaf(), text(leaf()))`),
+    );
+    expect(root.textContent).toContain("tile body");
+    expect(root.textContent).toContain("the fn");
   });
 });
 
