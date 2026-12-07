@@ -28,7 +28,7 @@ import {
   type TestPart,
   testSections,
 } from "../test-sections.ts";
-import { checkAgainst, effectInput } from "./against.ts";
+import { checkAgainst, effectInput, emitArityError } from "./against.ts";
 import {
   bindLocal,
   type Ctx,
@@ -597,10 +597,14 @@ function checkTestEffects(list: Expr, sym: SymbolTable, errors: KumikiError[], c
     }
     if (item.kind !== "Call") continue;
     for (const a of item.args) checkExpr(a, sym, errors, ctx);
-    const arg = item.args[0];
-    if (input && arg && item.args.length === 1) {
-      checkAgainst(arg, input.inType, sym, errors, ctx, "E0201", input.omittable);
+    if (!input) continue;
+    const arity = emitArityError(name, input.inType, item.args.length, sym, item.pos);
+    if (arity) {
+      errors.push(arity);
+      continue;
     }
+    const arg = item.args[0];
+    if (arg) checkAgainst(arg, input.inType, sym, errors, ctx, "E0201", input.omittable);
   }
 }
 
