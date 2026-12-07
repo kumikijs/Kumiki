@@ -418,7 +418,13 @@ function callsValue(name: string, pos: Pos, sym: SymbolTable, ctx: Ctx): boolean
   return !asCall.some((e) => e.code === "E0116");
 }
 
-function notATile(found: NotATile, place: TilePlace, pos: Pos): KumikiError {
+function notATile(
+  found: NotATile,
+  place: TilePlace,
+  written: Expr | TileExpr,
+  sym: SymbolTable,
+): KumikiError {
+  const { pos } = written;
   if (found.kind === "unknown") return undefinedTile(found.name, pos);
   if (found.kind === "out-of-scope") return found.error;
   const rule =
@@ -433,10 +439,24 @@ function notATile(found: NotATile, place: TilePlace, pos: Pos): KumikiError {
       ? `\`${found.name}\` is a builtin tile named without its call: ${rule}. ` +
         `Call it — \`${found.name}()\``
       : `A value is not a tile: ${rule}. Show the value with a tile — \`text(…)\`` +
-        (place.kind === "child"
+        (place.kind === "child" && isCallOrLet(written, sym)
           ? " — or write it where it is used, a `fn` call as `Card(f())` and a `let`'s value in place of its name"
           : "");
   return { code: "E0128", kind: "value-as-child", message, pos };
+}
+
+// The advice to write the value where it is used names the two values it is for, so it follows only
+// those: a constructor, a literal or a slot is not written "as `Card(f())`".
+function isCallOrLet(written: Expr | TileExpr, sym: SymbolTable): boolean {
+  switch (written.kind) {
+    case "Call":
+    case "LetIn":
+      return true;
+    case "TileCall":
+      return sym.fns.has(written.name);
+    default:
+      return false;
+  }
 }
 
 function placeName(place: Exclude<TilePlace, { kind: "child" }>): string {
@@ -705,7 +725,7 @@ function checkTileCall(
     if (unknown) errors.push(undefinedTile(t.name, t.pos));
   } else {
     const found = occupantOf(t, sym, ctx);
-    if (found.kind !== "tile") errors.push(notATile(found, place, t.pos));
+    if (found.kind !== "tile") errors.push(notATile(found, place, t, sym));
     // A value is reported whole, and an argument or a prop on it is moved with it.
     if (found.kind === "value" || found.kind === "out-of-scope") return;
   }
@@ -796,7 +816,7 @@ function checkTileCall(
         checkNamedChild(named.call, named.def, sym, errors, ctx);
         continue;
       }
-      errors.push(notATile(occupantOf(v, sym, ctx), place, v.pos));
+      errors.push(notATile(occupantOf(v, sym, ctx), place, v, sym));
       continue;
     }
     if (arg.name !== undefined && checkNamingProp(t.name, arg.name, v, sym, errors, ctx)) continue;

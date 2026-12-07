@@ -47,8 +47,12 @@ export const tileAsContentMessage = (builtin: string, shown: string): string =>
 /** E0128's message for a value as a positional argument of the container `builtin`. */
 export const valueAsChildMessage = (builtin: string): string =>
   `A value is not a tile: ${builtin} renders a positional argument only when it is a tile, so ` +
-  "this one renders nothing. Show the value with a tile — `text(…)` — or write it where it is " +
-  "used, a `fn` call as `Card(f())` and a `let`'s value in place of its name";
+  "this one renders nothing. Show the value with a tile — `text(…)`";
+
+/** E0128's message for a call or a `let` as a positional argument of the container `builtin`. */
+export const callOrLetAsChildMessage = (builtin: string): string =>
+  `${valueAsChildMessage(builtin)} — or write it where it is used, a \`fn\` call as ` +
+  "`Card(f())` and a `let`'s value in place of its name";
 
 /** E0128's message for a value where `place` — an arm, a tile's body, a tile-test's `expect` — has to be a tile. */
 export const valueInPlaceMessage = (place: string): string =>

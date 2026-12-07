@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { BUILTIN_TILES } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
 import {
+  callOrLetAsChildMessage,
   checkSource,
   codesOf,
   pointedErrorsOf,
@@ -17,6 +18,7 @@ tile Home = ${home}
 tile lower = text("lower")
 slot n : Int = 0
 fn three() -> Int = 3
+fn Three() -> Int = 3
 fn cardInput() -> {label: Text} = {label: "a"}
 type Shape = Circle | Sized(Int)
 slot mode : Light | Dark = Light
@@ -34,6 +36,9 @@ const codes = (home: string) => codesOf(program(home));
 const E0128 = (home: string, value: string, builtin = "column") =>
   `E0128 2:${13 + home.indexOf(value)} ${valueAsChildMessage(builtin)}`;
 
+const E0128CallOrLet = (home: string, value: string, builtin = "column") =>
+  `E0128 2:${13 + home.indexOf(value)} ${callOrLetAsChildMessage(builtin)}`;
+
 describe("a value written as a child", () => {
   it.each([
     ["an Int", `column(text("a"), 42)`, "42"],
@@ -41,7 +46,6 @@ describe("a value written as a child", () => {
     ["the Unit value", `column(text("a"), ())`, "()"],
     ["a record", `column(text("a"), {label: "x"})`, "{"],
     ["a member read on a slot", `column(text("a"), n.show)`, "n.show"],
-    ["a fn call", `column(text("a"), three())`, "three()"],
     ["a binary expression", `column(text("a"), n.show + "x")`, "n.show"],
     ["a slot, which lowered to a null child", `column(text("a"), n)`, "n)"],
     ["None", `column(text("a"), None)`, "None"],
@@ -54,6 +58,14 @@ describe("a value written as a child", () => {
     ["a tag of a union written as a slot's type", "column(Light)", "Light"],
   ])("is E0128 at the value: %s", (_, home, value) => {
     expect(diagnostics(home)).toEqual([E0128(home, value)]);
+  });
+
+  it.each([
+    ["a fn call", `column(text("a"), three())`, "three()"],
+    ["a capitalised fn's call", `column(text("a"), Three())`, "Three()"],
+    ["a builtin fn's call", `column(text("a"), fmt("{0}", n))`, "fmt("],
+  ])("is E0128 at the value, saying where a call is written instead: %s", (_, home, value) => {
+    expect(diagnostics(home)).toEqual([E0128CallOrLet(home, value)]);
   });
 
   it.each([
@@ -70,32 +82,35 @@ describe("a value written as a child", () => {
     ["binding a value of the right type", `column(let x = {label: "a"} in Card(x))`],
     ["with a builtin in its body", "column(let x = 42 in text(x.show))"],
   ])("is E0128 at a let %s", (_, home) => {
-    expect(diagnostics(home)).toEqual([E0128(home, "let")]);
+    expect(diagnostics(home)).toEqual([E0128CallOrLet(home, "let")]);
   });
 
   it("is E0128 once for a let with the tile in its binding", () => {
     const home = `column(let x = Card({label: "a"}) in x)`;
-    expect(diagnostics(home)).toEqual([E0128(home, "let")]);
+    expect(diagnostics(home)).toEqual([E0128CallOrLet(home, "let")]);
   });
 
   it("is reported beside a sibling that renders", () => {
     const home = `column(heading("h"), let x = () in Card(x))`;
-    expect(diagnostics(home)).toEqual([E0128(home, "let")]);
+    expect(diagnostics(home)).toEqual([E0128CallOrLet(home, "let")]);
   });
 
   it("is reported once per value", () => {
     const home = `column(let x = 1 in Card(x), text("a"), let y = 2 in Card(y))`;
-    expect(diagnostics(home)).toEqual([E0128(home, "let x"), E0128(home, "let y")]);
+    expect(diagnostics(home)).toEqual([
+      E0128CallOrLet(home, "let x"),
+      E0128CallOrLet(home, "let y"),
+    ]);
   });
 
   it("is reported under a nested container, naming that container", () => {
     const home = "column(card(let x = 42 in Card(x)))";
-    expect(diagnostics(home)).toEqual([E0128(home, "let", "card")]);
+    expect(diagnostics(home)).toEqual([E0128CallOrLet(home, "let", "card")]);
   });
 
   it("is reported in any builtin that renders its children", () => {
     const row = `row(text("a"), let x = 1 in Card({label: x.show}))`;
-    expect(diagnostics(row)).toEqual([E0128(row, "let", "row")]);
+    expect(diagnostics(row)).toEqual([E0128CallOrLet(row, "let", "row")]);
     const card = `column(card(text("a"), 42))`;
     expect(diagnostics(card)).toEqual([E0128(card, "42", "card")]);
   });
@@ -308,7 +323,7 @@ describe("a name that is neither a tile nor a value", () => {
 
   it("is a value when it is called in a container, where no tile has its name", () => {
     expect(armErrors("column(greting())")).toEqual([
-      { code: "E0128", message: valueAsChildMessage("column"), text: "greting())" },
+      { code: "E0128", message: callOrLetAsChildMessage("column"), text: "greting())" },
     ]);
   });
 });
