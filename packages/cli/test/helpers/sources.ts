@@ -93,3 +93,23 @@ export const WITH_THROWING_TEST: string = WITH_TESTS.replace(
         expect = {slots: {count: [1][3]}, effects: []}
 test inc-works =`,
 );
+
+/** A reducer-test whose `expect.effects` is `[entry]`, over a reducer that emits `persist(10)`. */
+export const expectsPersist = (entry: string): string => `slot n : Int = 0
+effect persist cap=storage.write in=Int out=Result(Unit, Text)
+    map-request={key: "n", value: $1}
+reducer go on=ui.click(Go) do=
+    n := n + 1
+    emit persist(n * 10)
+tile Go  = button(text="go") {id: "go"}
+tile App = column(Go, text(n.show))
+app P
+    caps   = [storage.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test t =
+    reducer-test go
+        given  = {slots: {n: 0}, event: {type: ui.click, target: Go}}
+        expect = {slots: {n: 1}, effects: [${entry}]}
+`;

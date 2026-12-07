@@ -306,6 +306,35 @@ function inOverlays(overlays: Element[], selector: string): HTMLElement | null {
   return null;
 }
 
+/**
+ * Where a `{focus}` on `el` lands: on a `<label>`, the control it labels, as `readControl` finds it
+ * for `refuse`; on a `<details>`, its `<summary>`, where nothing listens (a browser focuses nothing
+ * there); otherwise `el` itself. `focus` does not bubble, so a listener on the wrapper never runs.
+ */
+function focusTarget(el: HTMLElement): HTMLElement {
+  const tag = el.tagName.toLowerCase();
+  if (tag === "label") {
+    const judged: { element?: Element } = {};
+    readControl(el, judged);
+    return judged.element instanceof HTMLElement ? judged.element : el;
+  }
+  if (tag === "details") {
+    for (const child of Array.from(el.children)) {
+      if (child.tagName.toLowerCase() === "summary" && child instanceof HTMLElement) return child;
+    }
+  }
+  return el;
+}
+
+/**
+ * Where a `{blur}` on `el` lands: nowhere for a `<label>` or a `<details>`, which never hold
+ * focus, so `blur()` on either does nothing in a browser; otherwise `el` itself.
+ */
+function blurTarget(el: HTMLElement): HTMLElement | null {
+  const tag = el.tagName.toLowerCase();
+  return tag === "label" || tag === "details" ? null : el;
+}
+
 function performAction(
   a: Action,
   root: HTMLElement,
@@ -365,14 +394,14 @@ function performAction(
     const el = root.querySelector<HTMLElement>(a.focus);
     if (!el) throw new Error(`no element matching selector ${a.focus}`);
     refuse("focus", el);
-    el.dispatchEvent(new FocusEvent("focus"));
+    focusTarget(el).dispatchEvent(new FocusEvent("focus"));
     return;
   }
   if ("blur" in a) {
     const el = root.querySelector<HTMLElement>(a.blur);
     if (!el) throw new Error(`no element matching selector ${a.blur}`);
     refuse("blur", el);
-    el.dispatchEvent(new FocusEvent("blur"));
+    blurTarget(el)?.dispatchEvent(new FocusEvent("blur"));
     return;
   }
   if ("key" in a) {

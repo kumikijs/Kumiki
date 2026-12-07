@@ -1,8 +1,9 @@
-import { iterStringLiterals, planTestPatch, planTestPatchExplained } from "@kumikijs/cli";
+import { iterStringLiterals, planTestPatch, planTestPatchExplained, testFile } from "@kumikijs/cli";
 import type { TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
-import { storeOf } from "./helpers/files.ts";
+import { seed, storeOf } from "./helpers/files.ts";
+import { expectsPersist } from "./helpers/sources.ts";
 
 type Leaf = { expected: unknown; actual: unknown };
 
@@ -133,6 +134,19 @@ describe("planTestPatch: relaxed repair tiers", () => {
     ).apply(source);
     expect(patched).toContain('tile A = heading("Hello")');
     expect(patched).toContain('tile B = label("Helo")');
+  });
+
+  it("a shown leaf: still swaps the literal it is spelled as", () => {
+    const { source, testRange } = withTest(
+      ['tile Agree = column(text("Step 3"), check(value=false, label="Agre"))'],
+      "tile-test",
+      "Agree",
+      "{slots: {}}",
+      'column(text("Step 3"), check(value=false, label="Agree"))',
+    );
+    const leaf = { expected: "Agree", actual: "Agre" };
+    const patched = defined(planScoped(source, testRange, "column[1].label", leaf), "a patch");
+    expect(patched.apply(source)).toContain('check(value=false, label="Agree"))');
   });
 
   it("scope-aware: null when both hits sit inside the target's own range", () => {
@@ -392,6 +406,14 @@ describe("planTestPatchExplained: skip-reason classification", () => {
     expect(reasonOf(source, failing(diffAt, leaf))).toBe(reason);
   });
 
+  it("leaf-not-a-kumiki-literal: a test that fails on an effect's arguments", async () => {
+    const source = expectsPersist("persist(2)");
+    const [result] = await testFile(seed(source));
+    const failed = defined(result, "the test");
+    expect(failed.diffAt).toBe("effects[0].args");
+    expect(reasonOf(source, failed, [], storeOf(source))).toBe("leaf-not-a-kumiki-literal");
+  });
+
   const COUNTER_REDUCER = (slot: string, reducer: string) => [
     `slot count : Int = ${slot}`,
     `reducer ${reducer}`,
@@ -518,6 +540,25 @@ describe("planTestPatchExplained: skip-reason classification", () => {
     const leaf = { actual: "Helo, cats", expected: "Hi, cats" };
     expect(reasonOf(source, failing("heading.text", leaf), [testRange], storeOf(source))).toBe(
       "ambiguous-string-literal-match",
+    );
+  });
+
+  it.each([
+    ["a check's label", "check(value=false, label=n)", "column[1].label"],
+    ["a fieldset's legend", 'fieldset(text("x"), legend=n)', "column[1].legend"],
+    ["an aria-* value", 'column(text("x"), aria-label=n)', "column[1].aria-label"],
+  ])("tile-leaf-shown: %s, whose text may come from a value of any type", (_, tile, diffAt) => {
+    // `n` is an `Int`, so the label reads "3": no literal spells it, and "Step 3" is no part of it.
+    const { source, testRange } = withTest(
+      ["slot n : Int = 3", `tile Step = column(text("Step 3"), ${tile})`],
+      "tile-test",
+      "Step",
+      "{slots: {}}",
+      `column(text("Step 3"), ${tile.replace("=n", "=4")})`,
+    );
+    const leaf = { actual: "3", expected: "4" };
+    expect(reasonOf(source, failing(diffAt, leaf), [testRange], storeOf(source))).toBe(
+      "tile-leaf-shown",
     );
   });
 });
