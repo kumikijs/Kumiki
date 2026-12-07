@@ -297,6 +297,16 @@ describe("resetLive", () => {
     expect(live).toEqual({ count: 5, name: "x", route: expect.anything() });
     expect(live.route).toMatchObject({ path: "/", pattern: "/" });
   });
+
+  type Seed = (live: Record<string, unknown>) => Record<string, unknown>;
+  it.each<[string, Seed, Record<string, unknown>]>([
+    ["a slot's declared value", (live) => ({ count: (live.count as number) + 1 }), { count: 1 }],
+    ["the empty route", (live) => ({ name: (live.route as { path: string }).path }), { name: "/" }],
+  ])("evaluates a seed given as a function after the reset, so it reads %s", (_, seed, want) => {
+    const live: Record<string, unknown> = { count: 9 };
+    _stdlib.resetLive(live, { count: { value: 0 }, name: { value: "x" } }, () => seed(live));
+    expect(live).toMatchObject(want);
+  });
 });
 
 describe("runReducerTestFlow (reducer-test effect mocks)", () => {
