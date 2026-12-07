@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { codegen, compile, type ExtendedCodegenOptions, lex, parse } from "@kumikijs/compiler";
-import type { AppShape } from "@kumikijs/runtime";
+import type { AppShape, TestResult } from "@kumikijs/runtime";
 import { expect } from "vitest";
 import { removeScratch } from "./scratch.ts";
 
@@ -139,3 +139,30 @@ export const keyedLoopsIn = (js: string): string[] => [
 /** The generated module for `src` without running `check` first. */
 export const loweredOf = (src: string): string =>
   codegen(parse(lex(src)), { runtimeSpecifier: "./runtime.js" }).js;
+
+/** A test the generated module carries; running it gives its report. */
+export type GeneratedTest = { name: string; run: () => TestResult };
+
+/**
+ * The app a module generated with `includeTests` exports, as `A` plus its tests in the order
+ * written. Its tests share one slot table, so what one leaves shows in the next.
+ */
+export async function loadTestedApp<A = object>(
+  js: string,
+  prefix?: string,
+): Promise<A & { _tests: GeneratedTest[] }> {
+  return (await importModule<{ default: A & { _tests: GeneratedTest[] } }>(js, prefix)).default;
+}
+
+/** The tests `src` generates, in the order written, on one fresh app instance. */
+export async function loadTests(src: string, prefix?: string): Promise<GeneratedTest[]> {
+  return (await loadTestedApp(compileOrFail(src, { ...LOADABLE, includeTests: true }), prefix))
+    ._tests;
+}
+
+/** Runs the test of `tests` called `name`; a name it lacks fails the test rather than skipping. */
+export function runTest(tests: GeneratedTest[], name: string): TestResult {
+  const test = tests.find((t) => t.name === name);
+  if (!test) expect.fail(`no generated test named ${name}`);
+  return test.run();
+}

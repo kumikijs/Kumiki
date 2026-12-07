@@ -362,9 +362,10 @@ type NotATile = Exclude<Occupant, { readonly kind: "tile" }>;
 
 // The parser reads every name in an arm or a body as a tile call, so a call of a name no tile has
 // is resolved as a value, and so is a builtin's name written alone, which is the builtin's call when
-// no value in scope has the name. In a container it reads a bare lower-cased name as an expression,
-// and a program's tile of that name is taken before this (`tileNamedAt`), so a `Ref` here is a value
-// or nothing; in both places a value of the same name, written alone, wins over a builtin.
+// no value in scope has the name. In a container it reads a lower-cased name as an expression when
+// it is written alone, or called and no builtin tile has it, and a program's tile of that name is
+// taken before this (`tileNamedAt`), so a `Ref` here is a value or nothing; in both places a value of
+// the same name, written alone, wins over a builtin.
 function occupantOf(v: TileExpr, sym: SymbolTable, ctx: Ctx): Occupant;
 function occupantOf(v: Expr, sym: SymbolTable, ctx: Ctx): NotATile;
 function occupantOf(v: Expr | TileExpr, sym: SymbolTable, ctx: Ctx): Occupant {
@@ -786,15 +787,7 @@ function checkTileCall(
     if (place !== null) {
       const named = tileNamedAt(t.name, arg, (name) => sym.tiles.get(name));
       if (named) {
-        const { ref, def } = named;
-        const call: TileExpr & { kind: "TileCall" } = {
-          kind: "TileCall",
-          name: ref.name,
-          args: [],
-          props: [],
-          pos: ref.pos,
-        };
-        checkTileInput(call, def, sym, errors, ctx);
+        checkNamedChild(named.call, named.def, sym, errors, ctx);
         continue;
       }
       errors.push(notATile(occupantOf(v, sym, ctx), place, v.pos));
@@ -817,6 +810,22 @@ function checkTileCall(
     }
   }
   checkErrorField(t, sym, errors, ctx);
+}
+
+// A program's tile at a child position, under any name, a builtin's included: only its input is
+// checked, since every other check `checkTileCall` runs is a builtin's, keyed on its name, where
+// the build renders the program's tile.
+function checkNamedChild(
+  call: TileExpr & { kind: "TileCall" },
+  def: TileDef,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  checkTileInput(call, def, sym, errors, ctx);
+  for (const { value } of call.args) {
+    if (!isTileExpr(value)) checkExpr(value, sym, errors, ctx);
+  }
 }
 
 /**
