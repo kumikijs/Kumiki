@@ -40,6 +40,11 @@ export type Reference = {
    * A string literal that spells the name with an escape is the exception, and `rename` refuses it.
    */
   pos?: Pos;
+  /**
+   * Set on a builtin tile's call where the program defines a tile of the same name: the build
+   * renders the builtin there, not the program's tile.
+   */
+  builtin?: true;
 };
 
 /** Definition names by layer, for resolving a bare name to a definition. */
@@ -146,10 +151,10 @@ class Walker {
     this.wildcardsNameSlots = wildcardsNameSlots;
   }
 
-  private add(layer: RefLayer, name: string, pos: Pos | undefined): void {
+  private add(layer: RefLayer, name: string, pos: Pos | undefined, builtin = false): void {
     if (!pos) return;
     if (!this.index[layer].has(name)) return;
-    this.out.push({ layer, name, pos });
+    this.out.push(builtin ? { layer, name, pos, builtin } : { layer, name, pos });
   }
 
   private addQuoted(layer: RefLayer, str: { value: string; pos: Pos }): void {
@@ -398,7 +403,7 @@ class Walker {
         // as the builtin, or as E0105.
         if (tilePlace && !this.index.tile.has(t.name) && (t.bare || !BUILTIN_TILES.has(t.name))) {
           this.bareName(t.name, t.pos, locals, ["slot", "fn"]);
-        } else this.add("tile", t.name, t.pos);
+        } else this.add("tile", t.name, t.pos, BUILTIN_TILES.has(t.name));
         for (const a of t.args) {
           if (a.name !== undefined && this.namingProp(t.name, a.name, a.value)) continue;
           this.tileArg(t.name, a, locals);
@@ -467,7 +472,8 @@ class Walker {
     }
     const tile = tileNamedAt(callee, a, (name) => (this.index.tile.has(name) ? name : undefined));
     if (tile) {
-      this.add("tile", tile.def, tile.ref.pos);
+      this.add("tile", tile.def, tile.call.pos);
+      for (const input of tile.call.args) this.tileArg(tile.def, input, locals);
       return;
     }
     this.expr(v, locals);
