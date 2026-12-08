@@ -87,9 +87,9 @@ that value written in its place would be: on `slot count : Int` and
 `slot label : Text`, `expect.slots: {count: <slots.label>}` is **E0201**.
 `<any-id>` matches any value, so it is held to no type. The `route` slot is the
 runtime's, of the standard
-`Route`; a seed of it names only the fields it needs, and a wildcard may stand
-for one of those fields but not for the whole route
-([§8.2.5](#_8-2-5-the-route-slot)).
+`Route`; a seed of it names only the fields it needs, an expected value of it
+names every field, and a wildcard may stand for one of those fields but not for
+the whole route ([§8.2.5](#_8-2-5-the-route-slot)).
 
 The `$event` a test hands a reducer is checked the same way when the reducer's
 trigger declares its type: an `app.error` reducer reads it as a `PanicInfo`,
@@ -254,7 +254,7 @@ test route-seeded-in-part =
 
 A field name outside the route's own — `path`, `pattern`, `params`, `query`, `hash` — is **E0108**, and a `route` that is not a record, a wildcard for the whole route included, is **E0201**. Without those, a typo would be dropped by the completion and the test would run against the empty route: green, and exercising the branch it was written to avoid. Each field a `route` record names, in a seed, an `expect.slots` or a `slots-equal`, is a value of that field's type in the standard `Route` ([§3.2](./routing.md#_3-2-current-route-state)), or a type error at that position as [§8.1.1](#_8-1-1-the-names-a-test-body-writes) describes — the slot holds the runtime's route, and a program cannot declare a `type Route` of its own ([E0231](./errors.md#e0231-reserved-type-name)). The completion fills only the fields left out, so `hash: "top"` (for `Some("top")`) or `params: {"id": 7}` would, without this check, reach the reducer as written: a route the app can never be on.
 
-`expect.slots` names the slots it compares; a slot it leaves out is not compared, so the seeded route never has to be repeated — and may be asserted like any other slot when it is what the test is about. A named slot's value is still matched exactly ([§8.2.2](#_8-2-2-wildcards)), so an `expect` naming `route` spells the whole record.
+`expect.slots` names the slots it compares; a slot it leaves out is not compared, so the seeded route never has to be repeated — and may be asserted like any other slot when it is what the test is about. A named slot's value is still matched exactly ([§8.2.2](#_8-2-2-wildcards)), so an `expect` naming `route` spells the whole record: a `route` record in `expect.slots` or in a `slots-equal` that leaves out a field of the standard `Route` is **E0214**, one per field left out, at the record. Nothing completes an expectation, so a record naming only `path` could never equal the route a reducer leaves, and, without this check, the test would fail on every run while check says `ok`. In a `reducer-test`, a wildcard may stand for each field the test does not assert (`hash: <any-id>`).
 
 ## 8.3 Property Tests
 
