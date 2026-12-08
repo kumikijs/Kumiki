@@ -19,8 +19,8 @@
 | `route.enter(pattern)` | ルート進入直後 |
 | `route.leave(pattern)` | ルート離脱直前 |
 | `route.error(pattern)` | 当該ルートの tile 描画中にエラー |
-| `tile.mount(name)` | 特定 tile の初回マウント |
-| `tile.unmount(name)` | 特定 tile のアンマウント |
+| `tile.mount(name)` | `name` という名前の tile が画面に現れる（[§7.1.6](#_7-1-6-tile-mount-tile-unmount)） |
+| `tile.unmount(name)` | `name` という名前の tile が画面から消える（[§7.1.6](#_7-1-6-tile-mount-tile-unmount)） |
 | `timer(duration)` | 指定間隔で繰り返し |
 
 ### 7.1.1 app.start
@@ -100,7 +100,7 @@ reducer fast on=timer(100ms) do= emit syncCursor()
 
 ### 7.1.6 tile.mount / tile.unmount
 
-特定の tile が DOM に現れた / 消えたタイミング。
+特定の tile が画面に現れた / 画面から消えたタイミング。初回だけでなく毎回である：一度消えてまた現れた tile は、もう一度 `tile.mount` を発火する。
 
 ```kumiki fragment
 reducer trackPageView
