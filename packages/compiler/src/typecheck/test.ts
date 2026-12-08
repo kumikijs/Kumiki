@@ -40,6 +40,7 @@ import {
 import { effectOutcomeType } from "./effect.ts";
 import { checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
+import { prim } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import { eventPayloadType } from "./reducer.ts";
 import { checkRouteSeed, isTestSlot } from "./slot.ts";
@@ -331,6 +332,7 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
           break;
         case "panic":
           checkExpr(f.value, sym, errors, expected);
+          checkAgainst(f.value, prim("Text", f.value.pos), sym, errors, expected);
           break;
         default:
           assertNever(f.section);
