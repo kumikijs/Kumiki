@@ -177,6 +177,12 @@ export type Ctx = {
   expectedTree?: boolean;
   /** A reducer-test's `expect`, where a `<slots.X>` stands for slot X's value and so has its type. */
   reducerExpect?: true;
+  /**
+   * Whether a wildcard of that `expect` stands where the test compares no whole value, so it is
+   * E0109 and has no type. Asked as the wildcard is typed, once any Set literal around it is known
+   * to be one.
+   */
+  misplacedWildcard?: (w: Expr & { kind: "Wildcard" }) => boolean;
 };
 
 /** The `{…}` block a call's props are read from: none in an expected tree, as its lowering reads. */
