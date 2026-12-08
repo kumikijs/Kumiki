@@ -25,7 +25,13 @@ import {
 } from "./builtin-calls.ts";
 import { BUILTIN_TILES, positionalIsTile, tileNamedAt } from "./builtins.ts";
 import { isReservedTypeName } from "./stdlib-types.ts";
-import { eventParts, type RecordField, recordFieldsOf, testSections } from "./test-sections.ts";
+import {
+  eventParts,
+  expectedEffect,
+  type RecordField,
+  recordFieldsOf,
+  testSections,
+} from "./test-sections.ts";
 import { HANDLER_NAMES, handlerReducerName } from "./ui-lifts.ts";
 
 /** The layers a name can denote. `app` and `test` are never referenced by name. */
@@ -538,12 +544,10 @@ class Walker {
   private expectedEffects(list: Expr, locals: ReadonlySet<string>): void {
     if (list.kind !== "ListLit") return;
     for (const entry of list.items) {
-      if (entry.kind === "Call") {
-        this.add("effect", entry.callee, entry.pos);
-        for (const a of entry.args) this.expr(a, locals);
-      } else if (entry.kind === "Ref") {
-        this.add("effect", entry.name, entry.pos);
-      }
+      const named = expectedEffect(entry);
+      if (!named) continue;
+      this.add("effect", named.name, entry.pos);
+      for (const a of named.args ?? []) this.expr(a, locals);
     }
   }
 
