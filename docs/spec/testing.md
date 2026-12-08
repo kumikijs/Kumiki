@@ -139,12 +139,14 @@ lowering does with an unrecognised one is assert something else
 ([E0713](./errors.md#e0713-test-shape-invalid)): a `reducer-test` mock that is
 not `ok(...)` / `err(...)` / `delay(...)` became a success mock, an
 `expect.effects` that is not a list became the assertion that no effect was
-emitted, and a `given` / `expect` / `mocks` (or a `given`'s `mocks` / `event`)
-that is not a record was read as an empty one, so the setup, the assertion or
-the script it was written for did not happen. The slot → value sections one
-level down — a `given`'s `slots`, a `reducer-test` `expect`'s `slots` and an
-`episode-test` `expect`'s `slots-equal` — are records the same way: one that is
-not seeded no slot, or asserted none. `slots-equal` alone also takes the bare
+emitted, an `expect.effects` entry that names no effect became the assertion
+that an effect called `?` was emitted, which no reducer does, and a `given` /
+`expect` / `mocks` (or a `given`'s `mocks` / `event`) that is not a record was
+read as an empty one, so the setup, the assertion or the script it was written
+for did not happen. The slot → value sections one level down — a `given`'s
+`slots`, a `reducer-test` `expect`'s `slots` and an `episode-test` `expect`'s
+`slots-equal` — are records the same way: one that is not seeded no slot, or
+asserted none. `slots-equal` alone also takes the bare
 name `from-log` (the log's own final values) in place of a record; it is a name
 like any other at every other position.
 
@@ -197,7 +199,7 @@ event-lit ::= '{' 'type' ':' event-pattern (',' kv)* '}'
 effect-list ::= '[' (effect-call (',' effect-call)*)? ']'
 ```
 
-An `effects` entry names an effect the reducer is expected to have emitted, in emit order. Written bare (`persist`), it matches an emit of that effect whatever its arguments. Written as a call (`persist(<slots.todos>)`, `ping()`), it pins them, so it takes the arguments an `emit` of that effect takes: one, or none when the effect's `in=` is `Unit` ([E0213](./errors.md#e0213-call-arity-mismatch)), and that one is a value of the `in=` type ([E0201](./errors.md#e0201-type-mismatch)). A failure on an entry's arguments prints both argument lists after `diff at:  effects[<i>].args`, as `[1] -> [2]`, because `expected:` and `actual:` print each effect by name only.
+An `effects` entry names an effect the reducer is expected to have emitted, in emit order. Written bare (`persist`), it matches an emit of that effect whatever its arguments. Written as a call (`persist(<slots.todos>)`, `ping()`), it pins them, so it takes the arguments an `emit` of that effect takes: one, or none when the effect's `in=` is `Unit` ([E0213](./errors.md#e0213-call-arity-mismatch)), and that one is a value of the `in=` type ([E0201](./errors.md#e0201-type-mismatch)). A capitalised effect is named the same way (`Audit`, `Audit(1)`), as in any position that takes a name ([E0116](./errors.md#e0116-undef-call-undef-variant-undef-qualifier)); `Audit()` parses as `Audit` does, so it is read bare. A name that is no effect is [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) whatever its case (`nope`, `Some(1)`). An entry that names no effect — a literal (`5`, `"persist"`), a record, a list, an operator expression, a member read, an `if` — is [E0713](./errors.md#e0713-test-shape-invalid): no emit could match it, so the test would fail whatever the reducer did. A `null` entry is [E0235](./errors.md#e0235-null-value) and a wildcard written as the whole entry **E0109** ([§8.2.2](#_8-2-2-wildcards)), each alone. A failure on an entry's arguments prints both argument lists after `diff at:  effects[<i>].args`, as `[1] -> [2]`, because `expected:` and `actual:` print each effect by name only.
 
 ### 8.2.2 Wildcards
 
