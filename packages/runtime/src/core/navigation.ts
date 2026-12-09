@@ -264,7 +264,7 @@ export function createNavigation(deps: {
     // answer it.
     holdLeave(close, emittedFor) {
       const move = leaving;
-      // A navigation made while the guards run has replaced the move, one to the same path too,
+      // A navigation made while the guards run has replaced the move, one to the same route too,
       // though that runs no guards and so leaves `leaving` as it was.
       if (!move || emittedFor !== move || move.gen !== generation) return undefined;
       pendingLeave = move;
