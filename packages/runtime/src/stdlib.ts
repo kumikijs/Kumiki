@@ -2,6 +2,7 @@ import {
   _setPathHelper,
   emitId,
   entryKey,
+  initEmit,
   isEntryOf,
   isPanic,
   isPlainDataBag,
@@ -16,6 +17,7 @@ import {
   refinementRejectionOf,
   type SlotGate,
   slotAccepts,
+  slotInitial,
   tokenRef,
   userPanicInfo,
   valueEqual,
@@ -147,6 +149,8 @@ function readNumber(
 
 export const _stdlibCore = {
   entryKey: entryKey as typeof entryKey,
+  slotInitial: slotInitial as typeof slotInitial,
+  initEmit: initEmit as typeof initEmit,
   slotWrite(
     metas: Record<string, SlotGate & RefinementNaming>,
     rejected: RefinementRejection[],

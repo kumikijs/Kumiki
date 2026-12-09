@@ -196,6 +196,12 @@ export type ReducerSpec = {
 
 export type EmitSpec = { effect: string; args: unknown[]; key?: string; id?: string };
 
+/**
+ * An `app.init` entry: the emit it makes, or what computing its arguments threw as the app object
+ * was built. The mount reports that throw where it would dispatch the entry.
+ */
+export type InitEntry = EmitSpec | { effect: string; thrown: unknown };
+
 export type EffectSpec = {
   name: string;
   cap: string;
@@ -379,7 +385,7 @@ export type AppShape = {
   caps: string[];
   reducers: ReducerSpec[];
   effects: Record<string, EffectSpec>;
-  init: EmitSpec[];
+  init: InitEntry[];
   routes?: Array<RouteEntry | RedirectEntry>;
   http?: {
     baseUrl?: string;

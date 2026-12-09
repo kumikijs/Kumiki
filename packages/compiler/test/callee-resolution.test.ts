@@ -830,7 +830,7 @@ test stamps =
     const bare = moduleWith("now");
     const POSITIONS = [
       "function later(t) { return ((_s.now())",
-      '"at": { value: _s.now() }',
+      '"at": { ..._s.slotInitial("at", () => (_s.now())) }',
       '_next["at"] = _s.now();',
       '_s.formatTime(_s.now(), "yyyy")',
       '{ "at": _s.now() }',
@@ -931,7 +931,9 @@ tile App = column(text(s.show))
 app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
 `;
     expect(codesOf(src)).toEqual([]);
-    expect(compileOrFail(src)).toContain('"s": { value: (({ _tag: "Stamp" }))["now"] }');
+    expect(compileOrFail(src)).toContain(
+      '"s": { ..._s.slotInitial("s", () => ((({ _tag: "Stamp" }))["now"])) }',
+    );
   });
 });
 
