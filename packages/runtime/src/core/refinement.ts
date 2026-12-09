@@ -10,6 +10,11 @@ export type RefinementPart = {
 
 export type SlotMeta = {
   value: unknown;
+  /**
+   * What computing the initial value threw as the app object was built, in `value`'s place. The
+   * slot has no value to start from, so the app does not start.
+   */
+  thrown?: unknown;
   refine?: RefinementCheck;
   /** Declared `transient`: a hot update starts it at its initial value. */
   transient?: boolean;

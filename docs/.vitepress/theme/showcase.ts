@@ -1,4 +1,6 @@
+import { type FixtureCursors, fixtureFetch, type HttpFixture } from "./fixture";
 import { type ExamplePreview, errorMessage, previewDocument, TELEMETRY_ONLY } from "./preview";
+import type { ServedPage } from "./serve";
 
 const raw = (modules: Record<string, unknown>): Record<string, string> =>
   Object.fromEntries(
@@ -77,66 +79,51 @@ export function showcaseApps(lang: Lang): ShowcaseApp[] {
     });
 }
 
-type FixtureResponse = {
-  status?: number;
-  json?: unknown;
-  text?: string;
-  headers?: Record<string, string>;
-};
-export type HttpFixture = Record<string, FixtureResponse | FixtureResponse[]>;
-
-// Serialized into the preview iframe with Function#toString, so it must not close over anything.
-export function installFixtureFetch(fixture: HttpFixture, latencyMs: number): void {
-  const cursors: Record<string, number> = {};
-  const next = (key: string): FixtureResponse | undefined => {
-    const entry = fixture[key];
-    if (!Array.isArray(entry)) return entry;
-    const at = cursors[key] ?? 0;
-    cursors[key] = at + 1;
-    return entry[Math.min(at, entry.length - 1)];
-  };
-  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    const method = (init?.method ?? "GET").toUpperCase();
-    const target = new URL(url, "http://localhost/");
-    const withQuery = `${method} ${target.pathname}${target.search}`;
-    const key = withQuery in fixture ? withQuery : `${method} ${target.pathname}`;
-    await new Promise((resolve) => setTimeout(resolve, latencyMs));
-    const found = next(key);
-    if (!found) {
-      // The runtime reports a failed response by its statusText, so the miss has to be named there.
-      const miss = `no demo response for ${withQuery}`;
-      console.error(miss);
-      return new Response(miss, { status: 404, statusText: miss });
-    }
-    const status = found.status ?? 200;
-    const body = found.json !== undefined ? JSON.stringify(found.json) : (found.text ?? "");
-    const headers = new Headers(found.headers);
-    if (found.json !== undefined) headers.set("content-type", "application/json");
-    // The Response constructor throws on a 204 or 205 that carries any body, even an empty string.
-    return new Response(status === 204 || status === 205 ? null : body, { status, headers });
-  };
-}
-
 const FETCH_LATENCY_MS = 400;
 
-export function fixturePreamble(fixture: HttpFixture | undefined): string {
+// Read by a classic script, so a `<` in a value's text must not reach it as `</script>`.
+const scriptJson = (value: unknown): string => JSON.stringify(value).replace(/</g, "\\u003c");
+
+/** Answer the page's requests from `fixture`, carrying each queue on from `cursors`. */
+export function fixturePreamble(
+  fixture: HttpFixture | undefined,
+  cursors: FixtureCursors = {},
+): string {
   if (!fixture) return "";
-  return `(${installFixtureFetch.toString()})(${JSON.stringify(fixture)}, ${FETCH_LATENCY_MS});`;
+  return `globalThis.fetch = (${fixtureFetch.toString()})(${scriptJson(fixture)}, ${FETCH_LATENCY_MS}, ${scriptJson(cursors)});`;
 }
 
-export function previewSource(source: string, fixture: string | undefined): ExamplePreview {
+/**
+ * The mount options that make the bundle hydrate `page` instead of mounting into an empty root.
+ * The snapshot's version is not checked: the docs build rendered it with the runtime the preview
+ * inlines.
+ */
+export function hydratePreamble(page: ServedPage): string {
+  return `globalThis.__kumikiMount = { ...globalThis.__kumikiMount, hydrate: true, ssrSnapshot: ${scriptJson(page.snapshot.slots)}, bootstrapEpisode: ${scriptJson(page.snapshot.bootstrap)} };`;
+}
+
+export function previewSource(
+  source: string,
+  fixture: string | undefined,
+  served?: ServedPage,
+): ExamplePreview {
   let parsed: HttpFixture | undefined;
   try {
     parsed = fixture === undefined ? undefined : (JSON.parse(fixture) as HttpFixture);
   } catch (e) {
     return { kind: "err", message: `app.http.json: ${errorMessage(e)}` };
   }
-  return previewDocument(source, `${TELEMETRY_ONLY}\n${fixturePreamble(parsed)}`);
+  const seams = `${TELEMETRY_ONLY}\n${fixturePreamble(parsed, served?.cursors)}`;
+  if (!served) return previewDocument(source, seams);
+  return previewDocument(source, `${seams}\n${hydratePreamble(served)}`, served.html);
 }
 
-export function previewApp(name: string): ExamplePreview {
+/**
+ * `served` is every page the docs build rendered, by app: an app it rendered previews as that
+ * page, hydrated, and any other app mounts as a client app.
+ */
+export function previewApp(name: string, served: Record<string, ServedPage> = {}): ExamplePreview {
   const source = sources[name];
   if (source === undefined) return { kind: "err", message: `unknown app: ${name}` };
-  return previewSource(source, fixtures[name]);
+  return previewSource(source, fixtures[name], served[name]);
 }
