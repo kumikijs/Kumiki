@@ -181,6 +181,15 @@ tile App  = column(text("first=" + first + ", second=" + second) {id: "shown"}, 
 
 ${APP_A}`;
 
+/** A page showing `n`, which starts at `[1, 2][<at>]`: at 5, past the list's end, that panics. */
+const indexed = (at: number): string => `slot n : Int = [1, 2][${at}]
+
+tile App = text("n=" + n) {id: "shown"}
+
+${APP_A}`;
+
+const OUT_OF_RANGE = "Index 5 is out of range for a List of length 2";
+
 const LOG_REFUSED = "log refused the cancelled save";
 const START_REFUSED = "log refused the new app's start";
 const MOUNT_REFUSED = "the new app refused to mount";
@@ -544,6 +553,37 @@ describe("a hot update keeps the app's slots", () => {
     await printed(async () => hotSwap(running, await devLoad(seed(NOTED)), host(false)));
     expect(root.textContent).toBe("new note=draft");
     expect(overlayMessage()).toBe(`disposing the old app threw: ${LOG_REFUSED}`);
+  });
+});
+
+describe("a hot update whose new code has a slot whose initial value panics", () => {
+  beforeEach(setupHost);
+
+  it("shows the panic display in the app's place, and the overlay what the initial value threw", async () => {
+    const { running, host } = await mounted(KEEPING);
+
+    const { err } = await printed(async () =>
+      hotSwap(running, await devLoad(seed(indexed(5))), host),
+    );
+
+    expect(document.querySelector("#app [role=alert]")?.textContent).toBe(
+      `Something went wrong: ${OUT_OF_RANGE}`,
+    );
+    expect(overlayMessage()).toBe(`the initial value of slot "n" threw: ${OUT_OF_RANGE}`);
+    expect(document.querySelector(".kdp-overlay-loc")?.textContent).toMatch(/^slot "n"\n/);
+    expect(err.split("\n").filter((line) => line.startsWith("[kumiki]"))).toEqual([
+      `[kumiki] panic in slot "n": ${OUT_OF_RANGE}`,
+    ]);
+  });
+
+  it("starts the slot at its initial value once the next save fixes it", async () => {
+    const { running, host } = await mounted(KEEPING);
+    await printed(async () => hotSwap(running, await devLoad(seed(indexed(5))), host));
+
+    hotSwap(running, await devLoad(seed(indexed(1))), host);
+
+    expect(shownText()).toBe("n=2");
+    expect(overlayMessage()).toBeNull();
   });
 });
 

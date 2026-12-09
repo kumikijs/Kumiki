@@ -149,21 +149,21 @@ ${NOT_A_RECORD}`);
   });
 });
 
-describe("an episode-test whose log was never read", () => {
-  const REPLAY = `slot count : Int = 0
+const replaySource = (expectClause: string) => `slot count : Int = 0
 reducer inc on=ui.click(B) do= count := count + 1
 tile B = button(text="+", onClick=inc)
 tile App = column(B)
-app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
+${APP_A}
 test replay =
     episode-test
         load   = "log.jsonl"
         mocks  = {}
-        expect = {slots-equal: from-log}
+        expect = ${expectClause}
 `;
 
+describe("an episode-test whose log was never read", () => {
   it("fails, naming the test and the log, when the source is run without its path", async () => {
-    const [result] = await runTestsSource(REPLAY);
+    const [result] = await runTestsSource(replaySource("{slots-equal: from-log}"));
     expect(result).toMatchObject({
       name: "replay",
       pass: false,
@@ -175,26 +175,22 @@ test replay =
   });
 });
 
-/** The first result of `kumiki test` on `source`, run beside a `log.jsonl` that holds `log`. */
-async function testOver(source: string, log: string): Promise<TestResult | undefined> {
+/**
+ * `kumiki test`'s first result on `source`, run beside a `log.jsonl` that holds `log`, with the
+ * report's failure count.
+ */
+async function testOver(
+  source: string,
+  log: string,
+): Promise<{ result?: TestResult; failed: number }> {
   const file = seed(source);
   writeFileSync(join(dirname(file), "log.jsonl"), log);
-  const { results } = await runTests(file, undefined);
-  return results[0];
+  const { results, failed } = await runTests(file, undefined);
+  return { result: results[0], failed };
 }
 
 describe("an episode-test whose log holds no episodes", () => {
-  const REPLAY = `slot count : Int = 0
-reducer inc on=ui.click(B) do= count := count + 1
-tile B = button(text="+", onClick=inc)
-tile App = column(B)
-${APP_A}
-test replay =
-    episode-test
-        load   = "log.jsonl"
-        mocks  = {}
-        expect = {slots-equal: from-log, no-panics: true, no-errors: true}
-`;
+  const REPLAY = replaySource("{slots-equal: from-log, no-panics: true, no-errors: true}");
   const EPISODE =
     '{"id":"ep_1","trigger":{"kind":"ui.click","target":"B"},"status":"completed","steps":[{"kind":"reducer","name":"inc","slot-diffs":[{"name":"count","before":0,"after":1}],"emits":[]}]}';
 
@@ -204,16 +200,22 @@ test replay =
     ["an empty JSON array", "[]"],
   ])("fails, saying so, for %s", async (_, log) => {
     expect(await testOver(REPLAY, log)).toMatchObject({
-      name: "replay",
-      pass: false,
-      diffAt: "load",
-      expected: "at least one episode in the log",
-      actual: "the log holds no episodes, so nothing was replayed",
+      result: {
+        name: "replay",
+        pass: false,
+        diffAt: "load",
+        expected: "at least one episode in the log",
+        actual: "the log holds no episodes, so nothing was replayed",
+      },
+      failed: 1,
     });
   });
 
   it("passes once the log holds the episode the slots came from", async () => {
-    expect(await testOver(REPLAY, `${EPISODE}\n`)).toMatchObject({ name: "replay", pass: true });
+    expect(await testOver(REPLAY, `${EPISODE}\n`)).toMatchObject({
+      result: { name: "replay", pass: true },
+      failed: 0,
+    });
   });
 });
 
@@ -239,11 +241,14 @@ test bootstrap-without-its-result =
 
   it("fails, naming the episode and the reducer", async () => {
     expect(await testOver(BOOTSTRAP, episode(""))).toMatchObject({
-      name: "bootstrap-without-its-result",
-      pass: false,
-      diffAt: "episodes",
-      expected: "a recorded result for every entry reducer",
-      actual: "ep_0001: no recorded result for loaded",
+      result: {
+        name: "bootstrap-without-its-result",
+        pass: false,
+        diffAt: "episodes",
+        expected: "a recorded result for every entry reducer",
+        actual: "ep_0001: no recorded result for loaded",
+      },
+      failed: 1,
     });
   });
 
@@ -251,8 +256,8 @@ test bootstrap-without-its-result =
     const result =
       '{"kind":"effect-start","name":"load","args":["n"]},{"kind":"effect-end","name":"load","result":"ok","value":5},';
     expect(await testOver(BOOTSTRAP, episode(result))).toMatchObject({
-      name: "bootstrap-without-its-result",
-      pass: true,
+      result: { name: "bootstrap-without-its-result", pass: true },
+      failed: 0,
     });
   });
 });

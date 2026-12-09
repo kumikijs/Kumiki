@@ -14,6 +14,7 @@ import {
   jsBinding,
   jsProperty,
   makeEvalCtx,
+  propertyKey,
 } from "./context.ts";
 import { refinementJs } from "./emit-type.ts";
 
@@ -212,7 +213,7 @@ export function jsOfExpr(e: Expr, ctx: EvalCtx): string {
       return methodCallJs(e.receiver, e.method, e.args, ctx, e.keyKind, e.fragmentShape);
     }
     case "RecordLit": {
-      const parts = e.fields.map((f) => `${fieldKey(f.name)}: ${jsOfExpr(f.value, ctx)}`);
+      const parts = e.fields.map((f) => `${propertyKey(f.name)}: ${jsOfExpr(f.value, ctx)}`);
       return `{ ${parts.join(", ")} }`;
     }
     case "ListLit": {
@@ -454,6 +455,21 @@ function keyKindArg(kind: KeyKind | undefined): string {
 export function showJs(js: string, e: Expr | undefined, gen: GenCtx): string {
   const shape = e?.showShape;
   return shape ? `_s.show(${js}, ${gen.showShapes.nameOf(shape)})` : `_s.show(${js})`;
+}
+
+/** The map or record `js` with each of its values as `showAttrJs` writes one. */
+export function showEachJs(js: string, e: Expr, gen: GenCtx): string {
+  return shapedCallJs("showEach", js, e, gen);
+}
+
+/** The ARIA value `js` as the text it shows, by the shape recorded at `e`, or nullish as it is. */
+export function showAttrJs(js: string, e: Expr, gen: GenCtx): string {
+  return shapedCallJs("showAttr", js, e, gen);
+}
+
+function shapedCallJs(member: string, js: string, e: Expr, gen: GenCtx): string {
+  const shape = e.showShape;
+  return shape ? `_s.${member}(${js}, ${gen.showShapes.nameOf(shape)})` : `_s.${member}(${js})`;
 }
 
 // Passed through unshown when there is no shape, since a number `+` reads the operand as a number.

@@ -1,0 +1,61 @@
+# Feature: an entry of a reducer-test's `expect.effects` written as a call
+# takes the arguments an `emit` of its effect takes. `wipe` is declared
+# `in=Unit`, so the reducer emits `wipe()` and the test expects `wipe()`;
+# `save` is declared `in=Text`, so the test expects `save("hello")`, its one
+# argument. The standard `navigate-back` takes none either: `navigate-back()`.
+# A bare entry (`wipe`) names the effect alone and matches its emit whatever
+# the arguments.
+#
+# `wipe(())`, `save()` or `navigate-back(1)` as an entry is E0213, as the same
+# call after `emit` in a reducer is: no emit could ever match it.
+
+slot shown : Text = "idle"
+
+effect save cap=storage.write
+            in=Text
+            out=Result(Unit, Text)
+            map-request={key: "note", value: $1}
+
+effect wipe cap=storage.write
+            in=Unit
+            out=Result(Unit, Text)
+
+reducer goSave on=ui.click(SaveBtn) do= emit save("hello")
+reducer goWipe on=ui.click(WipeBtn) do= emit wipe()
+reducer goBack on=ui.click(BackBtn) do= emit navigate-back()
+
+reducer saved      on=save.ok(_, _)   do= shown := "saved"
+reducer wiped      on=wipe.ok(_, _)   do= shown := "wiped"
+reducer saveFailed on=save.err($e, _) do= shown := "save failed: " + $e
+reducer wipeFailed on=wipe.err($e, _) do= shown := "wipe failed: " + $e
+
+tile SaveBtn = button(text="Save") {id: "save"}
+tile WipeBtn = button(text="Wipe") {id: "wipe"}
+tile BackBtn = button(text="Back") {id: "back"}
+
+tile App = column(SaveBtn, WipeBtn, BackBtn, text("shown: " + shown)) {pad: "lg", gap: "md"}
+
+app ExpectedEmitArguments
+    caps   = [storage.write, nav.back]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test wipe-takes-no-argument =
+    reducer-test goWipe
+        given  = {slots: {shown: "idle"}, event: {type: ui.click, target: WipeBtn}}
+        expect = {slots: {shown: "idle"}, effects: [wipe()]}
+
+test save-takes-its-one-argument =
+    reducer-test goSave
+        given  = {slots: {shown: "idle"}, event: {type: ui.click, target: SaveBtn}}
+        expect = {slots: {shown: "idle"}, effects: [save("hello")]}
+
+test navigate-back-takes-no-argument =
+    reducer-test goBack
+        given  = {slots: {shown: "idle"}, event: {type: ui.click, target: BackBtn}}
+        expect = {slots: {shown: "idle"}, effects: [navigate-back()]}
+
+test a-bare-entry-names-the-effect =
+    reducer-test goWipe
+        given  = {slots: {shown: "idle"}, event: {type: ui.click, target: WipeBtn}}
+        expect = {slots: {shown: "idle"}, effects: [wipe]}
