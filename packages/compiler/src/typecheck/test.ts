@@ -1,4 +1,12 @@
-import { assertNever, type Expr, type Pos, type TestDef, type TileExpr } from "../ast.ts";
+import { typeToString, unaliasType } from "../assignable.ts";
+import {
+  assertNever,
+  type Expr,
+  type Pos,
+  type TestDef,
+  type TileExpr,
+  type TypeExpr,
+} from "../ast.ts";
 import { RUN_REDUCER } from "../builtin-calls.ts";
 import { BUILTIN_TILES } from "../builtins.ts";
 import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
@@ -20,7 +28,7 @@ import {
   type TestPart,
   testSections,
 } from "../test-sections.ts";
-import { checkAgainst, effectInput } from "./against.ts";
+import { checkAgainst, effectInput, emitArityError } from "./against.ts";
 import {
   bindLocal,
   type Ctx,
@@ -33,6 +41,7 @@ import { effectOutcomeType } from "./effect.ts";
 import { checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
 import { nestedScopes } from "./nested-scopes.ts";
+import { eventPayloadType } from "./reducer.ts";
 import { checkRouteSeed, isTestSlot } from "./slot.ts";
 import { checkTileExpr } from "./tile.ts";
 import { reachesBrokenDefinition, resolveType } from "./types.ts";
@@ -286,12 +295,13 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
     switch (f.section) {
       case "slots":
         if (requireRecord(f.value, "given.slots", errors)) {
-          checkTestSlotMap(f.value, sym, errors, owned);
+          checkTestSlotMap(f.value, sym, errors, owned, "seed");
         }
         break;
       case "event":
         if (requireRecord(f.value, "given.event", errors)) {
           checkTestEvent(f.value, sym, errors, owned);
+          checkEventPayload(f.value, eventReadersOf(t, sym), sym, errors, owned);
         }
         break;
       case "mocks":
@@ -312,7 +322,7 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
       switch (f.section) {
         case "slots":
           if (requireRecord(f.value, "expect.slots", errors)) {
-            checkTestSlotMap(f.value, sym, errors, owned);
+            checkTestSlotMap(f.value, sym, errors, owned, "expected");
           }
           break;
         case "effects":
@@ -334,7 +344,7 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
         case "slots-equal":
           if (bareNameAt(f.value, "expect.slots-equal") !== undefined) break;
           if (requireRecord(f.value, "expect.slots-equal", errors)) {
-            checkTestSlotMap(f.value, sym, errors, base);
+            checkTestSlotMap(f.value, sym, errors, base, "expected");
           }
           break;
         case "no-panics":
@@ -397,7 +407,13 @@ function requireRecord(
   return false;
 }
 
-function checkTestSlotMap(rec: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): void {
+function checkTestSlotMap(
+  rec: Expr,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+  role: "seed" | "expected",
+): void {
   for (const f of recordFieldsOf(rec)) {
     const known = isTestSlot(f.name, sym);
     if (!known) {
@@ -411,7 +427,7 @@ function checkTestSlotMap(rec: Expr, sym: SymbolTable, errors: KumikiError[], ct
     checkExpr(f.value, sym, errors, ctx);
     const slot = sym.slots.get(f.name);
     if (slot) checkAgainst(f.value, slot.type, sym, errors, ctx);
-    else if (known) checkRouteSeed(f.value, sym, errors, ctx);
+    else if (known) checkRouteSeed(f.value, sym, errors, ctx, role);
   }
 }
 
@@ -433,6 +449,130 @@ function checkTestEvent(event: Expr, sym: SymbolTable, errors: KumikiError[], ct
       checkExpr(f.value, sym, errors, ctx);
     }
   }
+}
+
+/** A reducer the test hands `given.event` to, and the type its trigger hands `$event`. */
+type EventReader = { reducer: string; type: TypeExpr };
+
+/**
+ * The reducers a test runs on its `given.event` whose trigger types `$event`: a reducer-test's
+ * target, and each reducer a property-test's invariant runs, one per type.
+ */
+function eventReadersOf(t: TestDef, sym: SymbolTable): EventReader[] {
+  const readers = new Map<string, EventReader>();
+  const add = (name: string | undefined): void => {
+    const r = name === undefined ? undefined : sym.reducers.get(name);
+    const type = r ? eventPayloadType(r.on) : null;
+    if (r && type && !readers.has(typeToString(type))) {
+      readers.set(typeToString(type), { reducer: r.name, type });
+    }
+  };
+  if (t.testKind === "reducer-test") add(t.target);
+  if (t.testKind === "property-test" && isBuiltinCall(RUN_REDUCER, sym)) {
+    walkExpr(t.invariant, (n) => {
+      const runs =
+        (n.kind === "Call" && n.callee === RUN_REDUCER) ||
+        (n.kind === "MethodCall" && n.method === RUN_REDUCER);
+      const arg = runs && n.args.length === 1 ? n.args[0] : undefined;
+      add(arg?.kind === "Ref" || arg?.kind === "Variant" ? arg.name : undefined);
+    });
+  }
+  return [...readers.values()];
+}
+
+/** A reader of `$event` whose type is a record, with that record's fields. */
+type RecordReader = { read: EventReader; fields: { name: string; type: TypeExpr }[] };
+
+/**
+ * `$event` is the event's payload, or the value of its `el` field, which leaves the payload's
+ * other fields out. A record written there names as many fields as the test needs: each is held to
+ * its type in every reader that declares it, and is E0108 where none does. A field the test leaves
+ * out is absent from `$event`.
+ */
+function checkEventPayload(
+  event: Expr,
+  readers: EventReader[],
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  const { payload } = eventParts(event);
+  const el = payload.find((f) => f.name === "el")?.value;
+  const records = readers.flatMap((read): RecordReader[] => {
+    const declared = unaliasType(read.type, sym);
+    return declared?.kind === "TypeRecord" ? [{ read, fields: declared.fields }] : [];
+  });
+  if (el !== undefined && !isRecordValue(el)) {
+    checkEventValue(el, readers, records, sym, errors, ctx);
+    return;
+  }
+  if (records.length === 0) return;
+  for (const f of el === undefined ? payload : recordFieldsOf(el)) {
+    // `PanicInfo` and `RouteErrorInfo` share a field's type, so it is checked once.
+    const types = new Map<string, TypeExpr>();
+    for (const { fields } of records) {
+      const field = fields.find((d) => d.name === f.name);
+      if (field) types.set(typeToString(field.type), field.type);
+    }
+    for (const type of types.values()) checkAgainst(f.value, type, sym, errors, ctx);
+    if (types.size === 0) {
+      errors.push({
+        code: "E0108",
+        kind: "undef-member",
+        message: noEventFieldMessage(f.name, records),
+        pos: f.pos,
+      });
+    }
+  }
+}
+
+/**
+ * Every reader reads the one `el` value, so it is held to the type that holds each other reader's
+ * fields: a `RouteErrorInfo` where an `app.error` and a `route.error` reducer both run. A value a
+ * reader refuses is one mistake, reported once.
+ */
+function checkEventValue(
+  el: Expr,
+  readers: EventReader[],
+  records: RecordReader[],
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  const covering =
+    records.length === readers.length
+      ? records.find((wide) => records.every((narrow) => holdsFields(wide, narrow)))
+      : undefined;
+  for (const read of covering ? [covering.read] : readers) {
+    const reported = errors.length;
+    checkAgainst(el, read.type, sym, errors, ctx);
+    if (errors.length > reported) return;
+  }
+}
+
+/** Whether `wide` declares each of `narrow`'s fields, with the same type. */
+function holdsFields(wide: RecordReader, narrow: RecordReader): boolean {
+  return narrow.fields.every((d) =>
+    wide.fields.some((f) => f.name === d.name && typeToString(f.type) === typeToString(d.type)),
+  );
+}
+
+function noEventFieldMessage(name: string, records: RecordReader[]): string {
+  const fields = [...new Set(records.flatMap((r) => r.fields.map((d) => `"${d.name}"`)))];
+  const tail = `field "${name}" (${fields.join(" / ")}): a test's given.event names as many of them as the test needs`;
+  const [only] = records;
+  if (records.length === 1 && only) {
+    return `Reducer "${only.read.reducer}" reads $event as a ${typeToString(only.read.type)}, which has no ${tail}`;
+  }
+  const reducers = spoken(records.map((r) => `"${r.read.reducer}"`));
+  const types = spoken(records.map((r) => `a ${typeToString(r.read.type)}`));
+  const none = records.length === 2 ? "neither" : "none of them";
+  return `Reducers ${reducers} read $event as ${types}, and ${none} has a ${tail}`;
+}
+
+/** `a`, `a and b`, `a, b and c`. */
+function spoken(items: string[]): string {
+  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 }
 
 /** `[persist(x), other]` — the effects a reducer-test expects to have been emitted. */
@@ -463,10 +603,14 @@ function checkTestEffects(list: Expr, sym: SymbolTable, errors: KumikiError[], c
     }
     if (item.kind !== "Call") continue;
     for (const a of item.args) checkExpr(a, sym, errors, ctx);
-    const arg = item.args[0];
-    if (input && arg && item.args.length === 1) {
-      checkAgainst(arg, input.inType, sym, errors, ctx, "E0201", input.omittable);
+    if (!input) continue;
+    const arity = emitArityError(name, input.inType, item.args.length, sym, item.pos);
+    if (arity) {
+      errors.push(arity);
+      continue;
     }
+    const arg = item.args[0];
+    if (arg) checkAgainst(arg, input.inType, sym, errors, ctx, "E0201", input.omittable);
   }
 }
 

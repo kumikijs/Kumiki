@@ -1,10 +1,11 @@
+import { STANDARD_EFFECTS } from "./core/standard-effects.ts";
 import {
   type AppShape,
-  type BuiltinEffectName,
   type CapabilityProvider,
   type CapabilityRegistry,
   computeSlotDiffs,
   type EmitSpec,
+  isGatedCap,
   NONE,
   type ParsedRoute,
   panicInfo,
@@ -13,11 +14,13 @@ import {
   type RoutingImpl,
   readStatus,
   recordRenderPanic,
+  reportPanic,
   reportRefusedEmit,
   reportRejectedBatch,
   reportUnhandledEffectError,
   runEffect,
   type SsrSnapshot,
+  seedInitialValues,
   seedSlotDefaults,
   withEnvRecord,
   withRenderingApp,
@@ -51,6 +54,14 @@ export type RenderToStringResult = {
   bootstrapEpisode: Episode;
 };
 
+// What computing an `app.init` entry's arguments threw is reported as the live mount reports it,
+// at the effect, and the entry launches nothing.
+function reportInitThrow(effect: string, e: unknown, logger: EpisodeLogger): void {
+  const location = `effect "${effect}"`;
+  reportPanic(location, e);
+  logger.recordPanic({ ...panicInfo(e, "effect"), location });
+}
+
 /**
  * Renders into the app's shared `app.live`, so concurrent renders of one app mix slot values:
  * await each before the next, and read state from the result, not from `app.live`.
@@ -64,7 +75,7 @@ export async function renderToString(
 
   if (!app.live) app.live = {};
   const live = app.live;
-  seedSlotDefaults(live, app.slots);
+  seedInitialValues(live, app.slots);
 
   // Without the routing module, a path names the pattern it is, as the URL parser writes it.
   const declared = (path: string) =>
@@ -103,7 +114,13 @@ export async function renderToString(
 
   try {
     logger.beginTrigger({ kind: "ssr.hydrate", target: servedPath });
-    await Promise.all(app.init.map((emit) => dispatchEmit(app, live, emit, caps, logger)));
+    await Promise.all(
+      app.init.map((entry) =>
+        "thrown" in entry
+          ? reportInitThrow(entry.effect, entry.thrown, logger)
+          : dispatchEmit(app, live, entry, caps, logger),
+      ),
+    );
     // Before `endTrigger`: the render is the bootstrap chain's last step, so a
     // panic an `error-boundary` catches in it lands on that episode.
     const html = withRenderingApp(
@@ -139,20 +156,6 @@ export async function renderToString(
   }
 }
 
-// A mount installs the standard effects and this pass does not, so an emit of one that finds no
-// entry here is skipped unreported: it names an effect this pass does not run, not a missing one.
-// Keyed by `BuiltinEffectName`, so a standard effect added there is a type error here until listed.
-const STANDARD_EFFECT_TABLE: { readonly [N in BuiltinEffectName]: true } = {
-  log: true,
-  navigate: true,
-  "navigate-replace": true,
-  "navigate-back": true,
-  "scroll-to": true,
-  toast: true,
-  confirm: true,
-};
-const STANDARD_EFFECTS: ReadonlySet<string> = new Set(Object.keys(STANDARD_EFFECT_TABLE));
-
 async function dispatchEmit(
   app: AppShape,
   live: Record<string, unknown>,
@@ -162,6 +165,7 @@ async function dispatchEmit(
 ): Promise<void> {
   const effect = Object.hasOwn(app.effects, emit.effect) ? app.effects[emit.effect] : undefined;
   if (!effect) {
+    // Skipped unreported: this pass installs no standard effect.
     if (STANDARD_EFFECTS.has(emit.effect)) return;
     // No effect-start / effect-cancel pair, unlike a refused capability: with no effect there is
     // nothing to start, and the live dispatcher records the panic step alone too.
@@ -169,7 +173,7 @@ async function dispatchEmit(
     return;
   }
   const input = emit.args[0];
-  if (effect.cap !== "" && !caps.has(effect.cap)) {
+  if (isGatedCap(effect.cap) && !caps.has(effect.cap)) {
     const token = logger.recordEffectStart(emit.effect, input);
     logger.recordPanic(
       reportRefusedEmit(emit.effect, { category: "capability", cap: effect.cap }),

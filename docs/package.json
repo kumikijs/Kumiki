@@ -19,6 +19,7 @@
     "shiki": "^4.2.0"
   },
   "devDependencies": {
+    "@happy-dom/global-registrator": "catalog:",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
