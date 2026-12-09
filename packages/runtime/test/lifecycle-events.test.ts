@@ -128,6 +128,205 @@ describe("runtime: tile.mount / tile.unmount", () => {
   });
 });
 
+describe("runtime: a tile.mount or tile.unmount reducer that changes which tiles are on screen", () => {
+  type Change = (shown: Set<string>) => void;
+
+  interface Scene {
+    name: string;
+    /** The user tiles of the column, in tree order. */
+    order: string[];
+    /** The user tile each tile's whole body is (`tile Outer = Inner`). */
+    bodies?: Record<string, string>;
+    /** The tiles the first render shows. */
+    initially: string[];
+    /** The change the reducer recording each event makes. */
+    on?: Record<string, Change>;
+    /**
+     * More reducers, each after the recording one on its event: it records `label`, then makes
+     * `change`.
+     */
+    also?: Array<{ event: string; label: string; change?: Change }>;
+    /** The changes made once mounted, each rendered in turn. */
+    afterwards?: Change[];
+    /** What was recorded, in order. */
+    fired: string[];
+  }
+
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = freshRoot();
+  });
+  afterEach(() => {
+    root.remove();
+  });
+
+  const sceneApp = (scene: Scene, shown: Set<string>, events: string[]): AppShape => {
+    const { order, bodies = {}, on = {}, also = [] } = scene;
+    const step = (event: string, label: string, change: Change | undefined): ReducerSpec =>
+      lifecycleReducer(event, (s) => {
+        events.push(label);
+        change?.(shown);
+        return { slots: s, emits: [] };
+      });
+    const names = [...new Set([...order, ...Object.values(bodies)])];
+    const tile = (name: string): TileNode => {
+      const body = bodies[name];
+      return body ? { ...userTile(name), props: { _tile: [name, body] } } : userTile(name);
+    };
+    return baseApp({
+      reducers: [
+        ...names.flatMap((name) =>
+          [`tile.mount("${name}")`, `tile.unmount("${name}")`].map((event) =>
+            step(event, event, on[event]),
+          ),
+        ),
+        ...also.map(({ event, label, change }) => ({ ...step(event, label, change), name: label })),
+      ],
+      root: () =>
+        ({ kind: "column", children: order.filter((n) => shown.has(n)).map(tile) }) as TileNode,
+    });
+  };
+
+  it.each<Scene>([
+    {
+      name: "fires neither event for a tile a sibling's tile.mount reducer hides before its own fires",
+      order: ["A", "B"],
+      initially: ["A", "B"],
+      on: { 'tile.mount("A")': (s) => s.delete("B") },
+      fired: ['tile.mount("A")'],
+    },
+    {
+      name: "fires tile.mount for a tile shown in place of one a tile.mount reducer hides",
+      order: ["A", "B", "C"],
+      initially: ["A", "B"],
+      on: {
+        'tile.mount("A")': (s) => {
+          s.delete("B");
+          s.add("C");
+        },
+      },
+      fired: ['tile.mount("A")', 'tile.mount("C")'],
+    },
+    {
+      name: "fires tile.mount for a tile a tile.mount reducer shows in that reducer's render, ahead of the siblings still owed",
+      order: ["A", "B", "C"],
+      initially: ["A", "B"],
+      on: { 'tile.mount("A")': (s) => s.add("C") },
+      fired: ['tile.mount("A")', 'tile.mount("C")', 'tile.mount("B")'],
+    },
+    {
+      name: "fires tile.unmount after tile.mount for a tile its own tile.mount reducer hides",
+      order: ["A"],
+      initially: ["A"],
+      on: { 'tile.mount("A")': (s) => s.delete("A") },
+      fired: ['tile.mount("A")', 'tile.unmount("A")'],
+    },
+    {
+      name: "runs every reducer on one tile.mount before a sibling's, though each one renders",
+      order: ["A", "B"],
+      initially: ["A", "B"],
+      also: [{ event: 'tile.mount("A")', label: "again A" }],
+      fired: ['tile.mount("A")', "again A", 'tile.mount("B")'],
+    },
+    {
+      name: "fires a sibling's owed tile.mount once, at its turn, when the reducers on one tile.mount hide it and show it again",
+      order: ["A", "B"],
+      initially: ["A", "B"],
+      also: [
+        { event: 'tile.mount("A")', label: "hide B", change: (s) => s.delete("B") },
+        { event: 'tile.mount("A")', label: "show B", change: (s) => s.add("B") },
+        { event: 'tile.mount("A")', label: "again A" },
+      ],
+      fired: ['tile.mount("A")', "hide B", "show B", "again A", 'tile.mount("B")'],
+    },
+    {
+      name: "fires tile.mount for a tile it never fired for, once that tile is shown again",
+      order: ["A", "B"],
+      initially: ["A", "B"],
+      on: { 'tile.mount("A")': (s) => s.delete("B") },
+      afterwards: [(s) => s.add("B"), (s) => s.delete("B")],
+      fired: ['tile.mount("A")', 'tile.mount("B")', 'tile.unmount("B")'],
+    },
+    {
+      name: "fires the tile.unmounts of tiles leaving together in tree order, whatever order they mounted in",
+      order: ["A", "B"],
+      initially: ["B"],
+      afterwards: [(s) => s.add("A"), (s) => s.clear()],
+      fired: ['tile.mount("B")', 'tile.mount("A")', 'tile.unmount("A")', 'tile.unmount("B")'],
+    },
+    {
+      name: "fires the tile.unmounts of tiles leaving together in tree order in a render a tile.mount reducer starts",
+      order: ["Y", "X"],
+      initially: ["X"],
+      on: { 'tile.mount("Y")': (s) => s.clear() },
+      afterwards: [(s) => s.add("Y")],
+      fired: ['tile.mount("X")', 'tile.mount("Y")', 'tile.unmount("Y")', 'tile.unmount("X")'],
+    },
+    {
+      name: "fires an outer tile's tile.unmount before its inner tile's in a render a tile.mount reducer starts, though the inner one mounted first",
+      order: ["Outer", "Inner"],
+      bodies: { Outer: "Inner" },
+      initially: ["Inner"],
+      on: { 'tile.mount("Outer")': (s) => s.delete("Outer") },
+      afterwards: [
+        (s) => {
+          s.delete("Inner");
+          s.add("Outer");
+        },
+      ],
+      fired: [
+        'tile.mount("Inner")',
+        'tile.mount("Outer")',
+        'tile.unmount("Outer")',
+        'tile.unmount("Inner")',
+      ],
+    },
+    {
+      name: "fires tile.mount again for a tile its own tile.unmount reducer shows again",
+      order: ["A"],
+      initially: ["A"],
+      on: { 'tile.unmount("A")': (s) => s.add("A") },
+      afterwards: [(s) => s.delete("A")],
+      fired: ['tile.mount("A")', 'tile.unmount("A")', 'tile.mount("A")'],
+    },
+    {
+      name: "fires neither event for a tile a sibling's tile.unmount reducer shows again before its own tile.unmount fires",
+      order: ["A", "B"],
+      initially: ["A", "B"],
+      on: { 'tile.unmount("A")': (s) => s.add("B") },
+      afterwards: [(s) => s.clear(), (s) => s.delete("B")],
+      fired: ['tile.mount("A")', 'tile.mount("B")', 'tile.unmount("A")', 'tile.unmount("B")'],
+    },
+    {
+      name: "fires a sibling's owed tile.unmount once, at its turn, when the reducers on one tile.unmount show it again and hide it",
+      order: ["A", "B"],
+      initially: ["A", "B"],
+      on: { 'tile.unmount("A")': (s) => s.add("B") },
+      also: [{ event: 'tile.unmount("A")', label: "hide B", change: (s) => s.delete("B") }],
+      afterwards: [(s) => s.clear()],
+      fired: [
+        'tile.mount("A")',
+        'tile.mount("B")',
+        'tile.unmount("A")',
+        "hide B",
+        'tile.unmount("B")',
+      ],
+    },
+  ])("$name", (scene) => {
+    const events: string[] = [];
+    const shown = new Set(scene.initially);
+    const app = sceneApp(scene, shown, events);
+    const { dispose } = mount(app, root);
+    onTestFinished(dispose);
+    for (const change of scene.afterwards ?? []) {
+      change(shown);
+      app._rerender?.();
+    }
+    expect(events).toEqual(scene.fired);
+  });
+});
+
 describe("runtime: a lifecycle reducer that throws past its body", () => {
   let root: HTMLElement;
 
