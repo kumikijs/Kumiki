@@ -4,6 +4,7 @@ import { assertNever, type TypeExpr } from "../ast.ts";
 import { keyRepresentation } from "../key-representation.ts";
 import { expandNamed, GENERIC_SELF_NESTING_LIMIT, typeKey } from "../refinement-positions.ts";
 import { FILE_FIELDS, ROUTE_TYPE } from "../stdlib-types.ts";
+import { propertyKey } from "./context.ts";
 import type { NestedRefinements } from "./nested-refinements.ts";
 
 /** The checks a module's `Decoder.Json(T)`s lower to, and the declarations they need. */
@@ -49,12 +50,9 @@ const NUMERIC_IN_KEY: ReadonlySet<string> = new Set(["Int", "Float", "Time"]);
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 
-/**
- * `name` as an object literal's key. `__proto__` is computed, since written plainly it sets the
- * literal's prototype instead of a field.
- */
+/** `name` as an object literal's key, written bare when it is an identifier other than `__proto__`. */
 const literalKey = (name: string): string =>
-  name === "__proto__" ? `["__proto__"]` : IDENTIFIER.test(name) ? name : JSON.stringify(name);
+  name !== "__proto__" && IDENTIFIER.test(name) ? name : propertyKey(name);
 
 /** The field `name` of `x`. */
 const member = (x: string, name: string): string =>

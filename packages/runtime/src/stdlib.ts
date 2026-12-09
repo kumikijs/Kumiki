@@ -2,6 +2,7 @@ import {
   _setPathHelper,
   emitId,
   entryKey,
+  initEmit,
   isEntryOf,
   isPanic,
   isPlainDataBag,
@@ -16,11 +17,20 @@ import {
   refinementRejectionOf,
   type SlotGate,
   slotAccepts,
+  slotInitial,
   tokenRef,
   userPanicInfo,
+  valueEqual,
 } from "./core.ts";
 
-export type KeyKind = "number" | "bool" | "value";
+/**
+ * How a Map's keys or a Set's members read back from the object keys they are stored under.
+ * A Map's or Set's keys / entries / filter / map / to-list is handed one wherever the checker
+ * decides the receiver's type, so the members an Option or a Result shares read it by its
+ * entries even when one of its keys is "_tag". An Option, a Result, or a receiver of undecided
+ * type is handed none.
+ */
+export type KeyKind = "text" | "number" | "bool" | "value";
 
 // What the type says and the value does not: a record and a Map are both plain objects, a Set
 // is an object of its keys, and a Tuple is an array like a List.
@@ -37,10 +47,17 @@ type Descriptor =
 // A List's, Tuple's, Map's or Set's shape is an array; a record's is an object of its fields.
 const isDescriptor = (s: ShowShape | undefined): s is Descriptor => Array.isArray(s);
 
+/** The shape of the value at `key` in a Map or a record shown by `shape`. */
+function entryShape(shape: ShowShape | undefined, key: string): ShowShape {
+  if (isDescriptor(shape)) return shape[0] === "m" ? shape[3] : 0;
+  return shape && Object.hasOwn(shape, key) ? (shape[key] ?? 0) : 0;
+}
+
 /** A stored object key, restored to the kind of value it was written from. */
 function restoreKey(key: string, kind: KeyKind | undefined): unknown {
   switch (kind) {
     case undefined:
+    case "text":
       return key;
     case "number":
       return Number(key);
@@ -80,31 +97,6 @@ function setKeep(
       .filter((k) => isEntryOf(b, k) === inB)
       .map((k) => [k, true]),
   );
-}
-
-export function valueEqual(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return false;
-  const aArr = Array.isArray(a);
-  const bArr = Array.isArray(b);
-  if (aArr || bArr) {
-    if (!aArr || !bArr || a.length !== b.length) return false;
-    return a.every((x, i) => valueEqual(x, (b as unknown[])[i]));
-  }
-  const aBytes = a instanceof Uint8Array;
-  const bBytes = b instanceof Uint8Array;
-  if (aBytes || bBytes) {
-    if (!aBytes || !bBytes || a.length !== b.length) return false;
-    return a.every((x, i) => x === (b as Uint8Array)[i]);
-  }
-  if (!isPlainDataBag(a) || !isPlainDataBag(b)) return false;
-  const ao = a as Record<string, unknown>;
-  const bo = b as Record<string, unknown>;
-  const ak = Object.keys(ao);
-  if (ak.length !== Object.keys(bo).length) return false;
-  // Key presence too: `{a: undefined}` and `{b: undefined}` have equal key
-  // counts but are not equal.
-  return ak.every((k) => Object.hasOwn(bo, k) && valueEqual(ao[k], bo[k]));
 }
 
 // Asks `<` rather than subtracting: two `Text`s subtract to a number or to `NaN`, neither of
@@ -157,6 +149,8 @@ function readNumber(
 
 export const _stdlibCore = {
   entryKey: entryKey as typeof entryKey,
+  slotInitial: slotInitial as typeof slotInitial,
+  initEmit: initEmit as typeof initEmit,
   slotWrite(
     metas: Record<string, SlotGate & RefinementNaming>,
     rejected: RefinementRejection[],
@@ -259,11 +253,11 @@ export const _stdlibCore = {
   },
   filter(coll: unknown, pred: (x: unknown) => boolean, kind?: KeyKind): unknown {
     if (Array.isArray(coll)) return coll.filter((x) => pred(x));
-    if (_stdlibCore.variantIs(coll, "Some")) {
+    if (kind === undefined && _stdlibCore.variantIs(coll, "Some")) {
       const value = (coll as { _0: unknown })._0;
       return pred(value) ? coll : _stdlibCore.None;
     }
-    if (_stdlibCore.variantIs(coll, "None")) return coll;
+    if (kind === undefined && _stdlibCore.variantIs(coll, "None")) return coll;
     if (coll && typeof coll === "object") {
       return Object.fromEntries(
         Object.entries(coll).filter(([k, v]) => pred([restoreKey(k, kind), v])),
@@ -306,13 +300,16 @@ export const _stdlibCore = {
   },
   mapOver(coll: unknown, fn: (x: unknown) => unknown, kind?: KeyKind): unknown {
     if (Array.isArray(coll)) return coll.map(fn);
-    // Told apart by the variant tag, as `filter` does, not by a `_tag` field alone, which a `Map(Text, _)` may hold as a key.
-    for (const tag of ["Some", "Ok"]) {
-      if (_stdlibCore.variantIs(coll, tag)) {
-        return { _tag: tag, _0: fn((coll as { _0: unknown })._0) };
+    // A Map is handed its key kind; without one (an Option, a Result, or a receiver of undecided
+    // type) the `_tag` decides.
+    if (kind === undefined) {
+      for (const tag of ["Some", "Ok"]) {
+        if (_stdlibCore.variantIs(coll, tag)) {
+          return { _tag: tag, _0: fn((coll as { _0: unknown })._0) };
+        }
       }
+      if (_stdlibCore.variantIs(coll, "None") || _stdlibCore.variantIs(coll, "Err")) return coll;
     }
-    if (_stdlibCore.variantIs(coll, "None") || _stdlibCore.variantIs(coll, "Err")) return coll;
     if (coll && typeof coll === "object") {
       return Object.fromEntries(
         Object.entries(coll).map(([k, v]) => [k, fn([restoreKey(k, kind), v])]),
@@ -407,6 +404,19 @@ export const _stdlibCore = {
           );
     const [open, close] = tag === "t" ? "()" : list || tag === "s" ? "[]" : "{}";
     return open + items.join(", ") + close;
+  },
+  // An ARIA value as the text it shows. A nullish one stays nullish: it writes no attribute, and
+  // still replaces the value a user tile's root gives the same name.
+  showAttr(v: unknown, shape?: ShowShape): unknown {
+    return v === null || v === undefined ? v : _stdlibCore.show(v, shape);
+  },
+  // A tile's `aria` value: each of its values as `showAttr` writes it. A value that is no map is
+  // handed back for the renderer to refuse.
+  showEach(m: unknown, shape?: ShowShape): unknown {
+    if (m === null || typeof m !== "object" || Array.isArray(m)) return m;
+    return Object.fromEntries(
+      Object.entries(m).map(([key, v]) => [key, _stdlibCore.showAttr(v, entryShape(shape, key))]),
+    );
   },
   fmt(template: unknown, ...args: unknown[]): string {
     return _stdlibCore.show(template).replace(/\{(\d+)\}/g, (placeholder, digits: string) => {
@@ -597,7 +607,7 @@ export const _stdlibCore = {
   },
   /** Set(T).to-list / Option(T).to-list → List(T). */
   toList(v: unknown, kind?: KeyKind): unknown[] {
-    if (v && typeof v === "object" && "_tag" in (v as Record<string, unknown>)) {
+    if (kind === undefined && v && typeof v === "object" && "_tag" in v) {
       const o = v as { _tag: string; _0?: unknown };
       return o._tag === "Some" ? [o._0] : [];
     }

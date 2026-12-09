@@ -716,6 +716,7 @@ describe("an episode-test over a log with no episodes", () => {
       { slotsEqual: "from-log" as const, noPanics: true, noErrors: true },
     ],
     ["slots-equal the initial slots", { slotsEqual: { count: 0 } }],
+    ["slots-equal a value no replay of nothing reaches", { slotsEqual: { count: 1 } }],
     ["no-panics", { noPanics: true }],
     ["nothing", {}],
   ])("fails, whatever expect names (%s)", (_, ex) => {
