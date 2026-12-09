@@ -251,7 +251,7 @@ export function createNavigation(deps: {
     // Only an open modal holds the move: a `confirm` that opens none leaves nothing to answer it.
     holdLeave(close) {
       const move = leaving;
-      // A navigation made while the guards run has replaced the move, one to the same path too,
+      // A navigation made while the guards run has replaced the move, one to the same route too,
       // though that runs no guards and so leaves `leaving` as it was.
       if (!move || move.gen !== generation) return undefined;
       pendingLeave = move;
