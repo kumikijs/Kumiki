@@ -288,11 +288,14 @@ test from-log-with-nothing-recorded =
 
   it("fails, naming the episode and the effect", async () => {
     expect(await testOver(SAVE("from-log"), episode(""))).toMatchObject({
-      name: "from-log-with-nothing-recorded",
-      pass: false,
-      diffAt: "mocks",
-      expected: "a recorded result for every emit a from-log mock answers",
-      actual: "ep_0001: no recorded result left for save",
+      result: {
+        name: "from-log-with-nothing-recorded",
+        pass: false,
+        diffAt: "mocks",
+        expected: "a recorded result for every emit a from-log mock answers",
+        actual: "ep_0001: no recorded result left for save",
+      },
+      failed: 1,
     });
   });
 
@@ -301,8 +304,8 @@ test from-log-with-nothing-recorded =
     ["the mock is `ignore`", "ignore", episode("")],
   ])("passes when %s", async (_, mock, log) => {
     expect(await testOver(SAVE(mock), log)).toMatchObject({
-      name: "from-log-with-nothing-recorded",
-      pass: true,
+      result: { name: "from-log-with-nothing-recorded", pass: true },
+      failed: 0,
     });
   });
 });
