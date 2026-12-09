@@ -302,6 +302,37 @@ FAIL  inc-stays-in-range (1 cases, 2ms)
 
 A property therefore holds only over trials in which every `run-reducer` committed. To state what happens when a batch is refused, write a reducer-test, whose `expect` names the slots a refused batch leaves ([§8.2.3](#_8-2-3-the-batch-rule-applies-here-too)); to keep a property clear of the refusal, generate the inputs the reducer accepts (`n: Int where between(0, 2)`).
 
+A trial that panics or throws **fails** too, whether the throw comes from a reducer `run-reducer` runs or from the invariant itself, such as `xs[0]` on an empty list. It is told apart from an invariant that is false. Shrinking keeps to trials that fail the same way: a trial that panicked shrinks only through trials that panic, one that threw only through trials that throw, and neither moves to a trial whose invariant is merely false ([§8.3.2](#_8-3-2-generators)). The counterexample line then ends with what the shrunk trial threw: `— panicked: <message>` for a panic, and `— threw: <message>` for any other throw, where a thrown value that is not an error is written as text. A false invariant adds nothing after the counterexample. Below, `inc` panics once `count` is past 5:
+
+```kumiki snippet
+slot count : Int = 0
+reducer inc on=ui.click(IncBtn) do= if count > 5 then panic("count too big") else count := count + 1
+tile IncBtn = button(text="+1")
+
+test inc-panics =
+    property-test
+        for-all   = {n: Int where between(6, 50)}
+        given     = {slots: {count: n}, event: {type: ui.click, target: IncBtn}}
+        invariant = run-reducer(inc).slots.count == n + 1
+
+test invariant-false =
+    property-test
+        for-all   = {n: Int where between(0, 5)}
+        given     = {slots: {count: n}, event: {type: ui.click, target: IncBtn}}
+        invariant = run-reducer(inc).slots.count == n + 2
+```
+
+```
+FAIL  inc-panics (1 cases, 2ms)
+  expected: invariant holds for all generated inputs
+  actual:   counterexample (case 1/100): {"n":6} — panicked: count too big
+  diff at:  (property)
+FAIL  invariant-false (1 cases, 1ms)
+  expected: invariant holds for all generated inputs
+  actual:   counterexample (case 1/100): {"n":0}
+  diff at:  (property)
+```
+
 ### 8.3.2 Generators
 
 Each type has an automatic generator:
