@@ -354,7 +354,7 @@ A tile reference, or the target of a route definition, refers to an undefined ti
 > `Route "<path>" targets undefined tile "<name>"`
 > `Tile-test target "<name>" is a built-in tile — a tile-test can only name a tile the program defines`
 
-Where a tile is expected — a container's child, a `when` / `if` / `for` / `match` arm, a tile's body, a tile-test's `expect` — a name that names a value (a slot, a `fn`, a loop variable, a `match` binding) is [E0128](#e0128-value-as-child), whose fix is to show the value. E0105 there is a name that is neither a tile nor a value, such as a misspelt tile (`when(c, Hedaer)`), and is the one `kumiki fix` proposes a close name for.
+Where a tile is expected — a container's child, a `when` / `if` / `for` / `match` arm, a tile's body, a tile-test's `expect` — a name that names a value (a slot, a `fn`, a loop variable, a `match` binding, a variant constructor bare or applied (`None`, `Some(1)`)) is [E0128](#e0128-value-as-child), whose fix is to show the value. E0105 there is a name that is neither a tile nor a value, such as a misspelt tile (`when(c, Hedaer)`), and is the one `kumiki fix` proposes a close name for.
 
 The positional arguments of a call to an undefined tile are not checked. Whether one is a tile or a value depends on the tile it is passed to ([Language §1.7.1](./language.md#_1-7-1-syntax)), and an undefined name decides neither, so a misspelt `colum(text("a"), heading("b"))` is this one diagnostic; the arguments are checked once the name resolves.
 
@@ -658,16 +658,16 @@ Past the count, the name is checked as the call it stands for, in the scope the 
 
 A value is written where a tile is expected. Two kinds of place expect one ([Language §1.7.1](./language.md#_1-7-1-syntax)):
 
-- A positional argument of a builtin that renders its positional arguments as children: a container — `column`, `row`, `card`, … ([Language §1.7.1](./language.md#_1-7-1-syntax) lists them). Such a builtin renders a positional argument only when it is a tile: a `tile-expr` or the name of a tile the program defines. A value builtin reads its positional argument as a value, and every other builtin (`button`, `progress`, …) renders no positional argument, tile or value: one written there is [E0129](#e0129-unrendered-arg).
-- A whole `tile-expr`: a `when` / `if` / `for` / `match` arm, a tile's body, and a tile-test's `expect`. The parser reads a name written there as a tile call, so a value named there — a slot, a `fn` call, a loop variable, a `match` binding — is a call of a tile that does not exist.
+- A positional argument of a builtin that renders its positional arguments as children: a container — `column`, `row`, `card`, … ([Language §1.7.1](./language.md#_1-7-1-syntax) lists them). Such a builtin renders a positional argument only when it is a tile: a `tile-expr`, or the name of a tile the program defines, written alone or called (`leaf`, `leaf()`). A value builtin reads its positional argument as a value, and every other builtin (`button`, `progress`, …) renders no positional argument, tile or value: one written there is [E0129](#e0129-unrendered-arg).
+- A whole `tile-expr`: a `when` / `if` / `for` / `match` arm, a tile's body, and a tile-test's `expect`. The parser reads a name written there as a tile call, so a value named there — a slot, a `fn` call, a loop variable, a `match` binding, a variant constructor — is a call of a tile that does not exist.
 
-In either place, a name that is neither a tile nor a value is [E0105](#e0105-undef-tile) instead. A variant tag is not looked up as a value there, so `when(c, Circle)` is E0105 as well. A name read after the scope that declared it ended — a `for` loop's variable after the loop, a `match` arm's binding in a sibling arm — is [E0103](#e0103-undef-ref-undef-slot), carrying that scope, as it is anywhere else. In an arm a builtin tile's name is the exception: no value in scope has it, so written alone it is the builtin's call, as it is when nothing has the name (`match pick with | Some(spinner) -> Header | None -> spinner` renders a spinner for `None`).
+In either place, a name that is neither a tile nor a value is [E0105](#e0105-undef-tile) instead. A variant constructor is a value there, bare or applied — `None`, `Some(1)`, `Ok(x)`, or a tag of any other union: the standard library's (`HttpBody`'s `Empty`), a program `type`'s, or one written inline (`slot mode : Light | Dark`) — so `column(text("a"), None)` and `when(c, Circle)` are E0128, unless the program defines a tile of the same name, which is then that tile. A name read after the scope that declared it ended — a `for` loop's variable after the loop, a `match` arm's binding in a sibling arm — is [E0103](#e0103-undef-ref-undef-slot), carrying that scope, as it is anywhere else. In an arm a builtin tile's name is the exception: no value in scope has it, so written alone it is the builtin's call, as it is when nothing has the name (`match pick with | Some(spinner) -> Header | None -> spinner` renders a spinner for `None`). A variant tag's name is one too, in a container as well: it is the constructor, so `column(for Circle in xs text("a"), Circle)` is E0128.
 
-> ``A value is not a tile: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — `text(…)` — or write it where it is used, a `fn` call as `Card(f())` and a `let`'s value in place of its name ``
+> ``A value is not a tile: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — `text(…)` ``
 > ``A value is not a tile: <place> has to be a tile. Show the value with a tile — `text(…)` ``
 > `` `<name>` is a builtin tile named without its call: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Call it — `<name>()` ``
 
-The first is a value as a positional argument. The second is a value where a whole `tile-expr` stands, and `<place>` names it: ``a `when` arm``, ``an `if` arm``, ``a `for` arm``, ``a `match` arm``, `a tile's body` or `` a tile-test's `expect` ``. The third is a builtin tile's name written as a positional argument without its call: `column(divider)` names `divider` and renders nothing, where `column(divider())` renders it. In an arm or a body the parser reads the same name as the call, so `when(c, divider)` renders a divider and is not reported. A builtin tile's name that a value in scope has too — a loop variable called `spinner` — is that value wherever it is written alone ([Language §1.6.7](./language.md#_1-6-7-scoping-and-shadowing)): it draws the first form in a container and the second in an arm, a body or an `expect`, so `for spinner in xs when(c, spinner)` is ``a `when` arm``. Written with its call or a prop block (`spinner()`, `divider {id: "d"}`), it is the builtin in both. A lower-cased call in a container that is not a builtin tile's is an expression, so it is a value whatever it calls: `column(greting())` draws the first form, where `when(c, greting())` is E0105.
+The first is a value as a positional argument, and for a `fn` call or a `let` it goes on to say where that is written instead: `` — or write it where it is used, a `fn` call as `Card(f())` and a `let`'s value in place of its name ``. The second is a value where a whole `tile-expr` stands, and `<place>` names it: ``a `when` arm``, ``an `if` arm``, ``a `for` arm``, ``a `match` arm``, `a tile's body` or `` a tile-test's `expect` ``. The third is a builtin tile's name written as a positional argument without its call: `column(divider)` names `divider` and renders nothing, where `column(divider())` renders it. In an arm or a body the parser reads the same name as the call, so `when(c, divider)` renders a divider and is not reported. A builtin tile's name that a value in scope has too — a loop variable called `spinner` — is that value wherever it is written alone ([Language §1.6.7](./language.md#_1-6-7-scoping-and-shadowing)): it draws the first form in a container and the second in an arm, a body or an `expect`, so `for spinner in xs when(c, spinner)` is ``a `when` arm``. Written with its call or a prop block (`spinner()`, `divider {id: "d"}`), it is the builtin in both. A lower-cased call in a container that names neither a builtin tile nor a tile the program defines is an expression, so it is a value whatever it calls: `column(greting())` draws the first form, where `when(c, greting())` is E0105. A call of a tile the program defines under a name no builtin tile has is that tile there, as its name alone is, whatever value or `fn` has the name too: `column(leaf())` renders `leaf` beside a `fn leaf`, and `column(needs())` is [E0213](#e0213-call-arity-mismatch) for a tile that declares `in=`, as `column(Needs())` is. A builtin tile's name called there is the builtin's call even where the program defines a tile of the name: with `tile divider` defined, `column(divider)` renders the program's tile and `column(divider())` the builtin.
 
 Codegen drops a value in a positional argument, so `column(text("a"), 42)` rendered only the `text`, `column(text("a"), n)` with `n` a slot put a `null` into the child list, and `column(let x = 42 in Card(x))` mounted an empty root. A `let` hid a tile from the checker as well: `Card`'s argument was not compared with its `in=`, and a builtin under it was looked up as a `fn` (E0116). The diagnostic is at the value, and nothing inside the value is checked — a diagnostic in there, wrong or right (an undefined name), shows once the value is moved where it belongs.
 
@@ -1033,6 +1033,7 @@ An application passes a different number of arguments than the thing it applies 
 | `f(...)` on a `fn` | its parameter list | `Function "<name>" expects <n> argument(s) but got <m>` |
 | `b(...)` on a built-in call | the arguments a call to it must supply | `Function "<name>" expects [at least ]<n> argument(s) but got <m>` |
 | `emit E(...)` | one argument, or none when `in=Unit` — for a standard effect, the `in=` [Standard Library §2.6](./stdlib.md#_2-6-standard-effects) gives it | `Effect "<name>" expects <n> argument(s) but got <m>` |
+| `E(...)` in a `reducer-test`'s `expect.effects` ([Testing §8.2.1](./testing.md#_8-2-1-syntax)) | the same as `emit E(...)`; a bare `E` pins no arguments | `Effect "<name>" expects <n> argument(s) but got <m>` |
 | `T(...)` on a user tile | one argument when it declares `in=`, else none | `Tile "<name>" expects <n> argument(s) but got <m>` |
 | a user tile's name as a child (`column(t)`, [Language §1.7.1](./language.md#_1-7-1-syntax)) | the same, and the child passes none | `Tile "<name>" expects 1 argument(s) but got 0` |
 | `V(...)` on a union variant | that variant's payload list | `Variant "<name>" carries <n> payload(s) but got <m>` |
@@ -1072,13 +1073,15 @@ A **method** is checked when its lowering reads a fixed number of arguments — 
 
 ### E0214 `missing-record-field`
 
-A record literal omits a field its declared type requires. Kumiki records have no optional fields — a field that may be absent is `Option(T)` and must still be written. The one exception is the argument of a standard effect, which may leave out an `Option(T)` field and the fields [Standard Library §2.6](./stdlib.md#_2-6-standard-effects) gives a default; every other field of it is this code — `emit toast({kind: "info"})` has no `text`.
+A record literal omits a field its declared type requires. Kumiki records have no optional fields — a field that may be absent is `Option(T)` and must still be written. There are two exceptions. One is the argument of a standard effect, which may leave out an `Option(T)` field and the fields [Standard Library §2.6](./stdlib.md#_2-6-standard-effects) gives a default; every other field of it is this code — `emit toast({kind: "info"})` has no `text`. The other is a test's `given.slots` seed of `route`, which may leave fields out too: the harness completes it from the empty route ([Testing §8.2.5](./testing.md#_8-2-5-the-route-slot)).
 
 > `Record literal is missing field "<name>" of type <type>`
+>
+> `Record literal is missing field "<name>" of type <type> — an expected "route" is matched on every field, unlike a seed`
 
-One diagnostic is reported per missing field, at the literal.
+One diagnostic is reported per missing field, at the literal. The second form is a test's expected value of the `route` slot, in `expect.slots` or a `slots-equal`: the harness completes a `given.slots` seed of the route from the empty route, but compares an expectation as written, so a record leaving a field out could never match ([Testing §8.2.5](./testing.md#_8-2-5-the-route-slot)).
 
-**Fix**: Supply the field, or change the type.
+**Fix**: Supply the field, or change the type. For an expected route, write every field; in a `reducer-test`, `<any-id>` may stand for each one the test does not assert.
 
 ### E0215 `unknown-record-field`
 
@@ -1749,13 +1752,23 @@ A union is judged here for every index, while a field or member step on one is j
 
 A read `tags[x]` from a Set takes the same step and has nothing to answer either; it is [E0232](#e0232-index-into-set). So does a read from a scalar, an `Option`, a `Result`, a `Tuple` or a union, `n[0]`, which is [E0238](#e0238-unindexable-read).
 
-A **`bind=` target** is written through the same way — it is the place the control writes to ([Forms §5.1](./forms.md#_5-1-two-way-binding-of-individual-inputs)) — and its steps are a path's, written without parentheses. A step written as a call names the value the call answers, not a place, so it is E0602 at the call, on any receiver:
+A **`bind=` target** is written through the same way — it is the place the control writes to ([Forms §5.1](./forms.md#_5-1-two-way-binding-of-individual-inputs)) — and its steps are a path's, written without parentheses. A step written as a call names the value the call answers, not a place, so it is E0602 at the start of the target, on any receiver:
 
 > `Cannot bind through ".get()": a bind target is a path, and a call is not a step of one — the unwrap step is written ".get"`
 
 Without this check the bind was dropped whole: `input(bind=d.get().title)` passed `check` and `build` and rendered an input bound to nothing. The unwrap step is `.get`, in a bind as on the left of `:=` — where `d.get().title := v` does not parse, since a path step is an identifier ([Language §1.6.1](./language.md#_1-6-1-syntax)).
 
-An index step of a bind target names the place it names on the left of `:=` — a `List` element, a `Map` entry — so an index into a record is E0602 there too, at the index. The message is the second index message above, with `bind` for `assign`:
+A step written as a member, without parentheses, is judged as the same step on the left of `:=`, with the same two messages, `bind` for `assign`. Its E0602 is at the start of the target, where the `:=` side's is at the member. A member of the receiver, any but `.get` where it unwraps, is the first:
+
+> `Cannot bind through ".<member>": it is a member of "<T>", not a field`
+
+A member on a union, any but `.get`, is the second:
+
+> `Cannot bind through ".<member>": "<U>" is a union, and a union has no fields — write it whole, as the variant it now holds`
+
+Without this check the member became a field of the bound slot: `input(bind=count.show)` on an `Int` passed `check` and `build`, and typing `7` left `count` holding `{"show": "7"}`. Only the first step that names no place — a call, a member or an index — is reported; the steps after it have nothing to step into. That E0602 is the one report at the target: a target that names no place has nothing for the control to read or write, so neither the read's error there — [E0213](#e0213-call-arity-mismatch) for a member written without the arguments it takes, as in `input(bind=title.split)` — nor a check of the bound type against the control — [E0226](#e0226-input-bind-type) on an `input`, [E0201](#e0201-type-mismatch) on a `check`, a `switch` or a `radio`'s `value=` — is added. A name the receiver does not have is the read's [E0108](#e0108-undef-member), since the control shows its target before it writes one.
+
+An index step of a bind target names the place it names on the left of `:=` — a `List` element, a `Map` entry — so an index into a record is E0602 there too, at the start of the target. The message is the second index message above, with `bind` for `assign`:
 
 > `Cannot bind through an index into "<T>": an index names a place only in a Map or a List`
 

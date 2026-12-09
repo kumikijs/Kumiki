@@ -7,7 +7,7 @@ import {
   type TileExpr,
   writtenProp,
 } from "../ast.ts";
-import { BUILTIN_TILES, CHILD_RENDERING_BUILTINS, TILE_FAMILY } from "../builtins.ts";
+import { BUILTIN_TILES, CHILD_RENDERING_BUILTINS, TILE_FAMILY, tileNamedAt } from "../builtins.ts";
 import {
   boundaryTarget,
   expansionTargets,
@@ -144,7 +144,7 @@ function focusHeld(tiles: ReadonlyMap<string, TileDef>): (tree: TileExpr) => boo
         return t.args.some((a) => {
           if (a.name !== undefined) return false;
           if (isTileExpr(a.value)) return holds(a.value, tileHolds);
-          return a.value.kind === "Ref" && placedHolds(tiles.get(a.value.name));
+          return placedHolds(tileNamedAt(t.name, a, (name) => tiles.get(name))?.def);
         });
       default:
         assertNever(t);
