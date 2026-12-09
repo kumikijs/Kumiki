@@ -14,7 +14,7 @@ const POSITIONS: readonly (readonly [where: string, line: string])[] = [
   ["a list item", "slot vs : List(Time) = [@]"],
   ["a record field", "slot r : {at: Time} = {at: @}"],
   ["an if's then branch", "slot v : Time = if c then @ else now"],
-  ["a member's receiver", "slot d : Int = @.to-ms"],
+  ["a Map key", 'slot m : Map(Time, Text) = {@: "x"}'],
 ];
 
 const VALUES = ["now", "true", "false"] as const;
@@ -24,13 +24,36 @@ const valueMessage = (keyword: string): string =>
 
 const NULL_MESSAGE = "`null` takes no parentheses, and is not a value — Kumiki has no null";
 
-/** `line` with `@` replaced by `call`, as line 1 of a program, and the parse error expected at its `(`. */
-function called(line: string, keyword: string, args = "()") {
-  const at = line.indexOf("@");
-  const source = withApp(`${line.replace("@", `${keyword}${args}`)}\ntile Other = text("x")`);
-  const col = at + keyword.length + 1;
-  return { source, at: `Parse error at 1:${col}:` };
+/** `defs` with `@` replaced by the call, as the start of a program, and the parse error expected at its `(`. */
+function called(defs: string, keyword: string, args = "()") {
+  const linesTo = defs.slice(0, defs.indexOf("@")).split("\n");
+  const col = (linesTo.at(-1)?.length ?? 0) + keyword.length + 1;
+  const source = withApp(`${defs.replace("@", `${keyword}${args}`)}\ntile Other = text("x")`);
+  return { source, at: `Parse error at ${linesTo.length}:${col}:` };
 }
+
+/** Clauses that read `true` or `false` themselves, as a literal, rather than as an expression. */
+const BOOL_CLAUSES: readonly (readonly [clause: string, defs: string, other: string])[] = [
+  [
+    "a tile's scroll-restoration",
+    'tile App\n    scroll-restoration = @\n    = text("x")',
+    "scroll-restoration expects a boolean literal (true or false)",
+  ],
+  [
+    "a property-test's shrink",
+    [
+      "slot n : Int = 0",
+      "reducer inc on=ui.click(App) do= n := n + 1",
+      'tile App = button(text="+1", onClick=inc)',
+      "test rt = property-test",
+      "  for-all   = {k: Int}",
+      "  given     = {slots: {n: k}, event: {type: ui.click, target: App}}",
+      "  invariant = run-reducer(inc).slots.n == k + 1",
+      "  shrink    = @",
+    ].join("\n"),
+    'property-test "rt" shrink must be true/false',
+  ],
+];
 
 describe("a value keyword written with parentheses", () => {
   it.each(
@@ -52,6 +75,17 @@ describe("a value keyword written with parentheses", () => {
   ])("`%s%s` is the same parse error as with no argument", (kw, args) => {
     const { source, at } = called("slot v : Time = @", kw, args);
     expect(() => parsed(source)).toThrow(`${at} ${valueMessage(kw)}`);
+  });
+
+  it.each(
+    BOOL_CLAUSES.flatMap(([clause, defs]) => ["true", "false"].map((kw) => [kw, clause, defs])),
+  )("`%s()` in %s, read as a literal, is the same parse error", (kw, _clause, defs) => {
+    const { source, at } = called(defs, kw);
+    expect(() => parsed(source)).toThrow(`${at} ${valueMessage(kw)}`);
+  });
+
+  it.each(BOOL_CLAUSES)("`now()` in %s is still not a Bool literal", (_clause, defs, other) => {
+    expect(() => parsed(called(defs, "now").source)).toThrow(other);
   });
 });
 
