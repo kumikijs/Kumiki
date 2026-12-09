@@ -280,7 +280,10 @@ export async function testFile(path: string, capabilities: string[] = []): Promi
   return runTestsSource(readFileSync(path, "utf8"), capabilities, { sourcePath: path });
 }
 
-/** A scalar leaf value as the `expected -> actual` arrow shows it (strings get quoted). */
+/**
+ * A leaf, a scalar or an effect's argument list, as the `expected -> actual` arrow shows it: as
+ * JSON, so strings get quoted.
+ */
 function leafStr(v: unknown): string {
   try {
     return JSON.stringify(v) ?? String(v);

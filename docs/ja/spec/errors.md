@@ -316,7 +316,7 @@ tile 参照、またはルート定義のターゲットが未定義の tile を
 >
 > `Tile-test target "<name>" is a built-in tile — a tile-test can only name a tile the program defines`
 
-tile が期待される位置 —— コンテナの子、`when` / `if` / `for` / `match` の腕、tile 本体、tile-test の `expect` —— では、値を名指す名前（slot、`fn`、ループ変数、`match` の束縛）は [E0128](#e0128-value-as-child) であり、その修正は値を表示することである。そこでの E0105 は tile でも値でもない名前で、綴り違いの tile（`when(c, Hedaer)`）などがこれに当たり、`kumiki fix` が近い名前を提案するのはこちらである。
+tile が期待される位置 —— コンテナの子、`when` / `if` / `for` / `match` の腕、tile 本体、tile-test の `expect` —— では、値を名指す名前（slot、`fn`、ループ変数、`match` の束縛、名前だけか適用した変種のコンストラクタ（`None`、`Some(1)`））は [E0128](#e0128-value-as-child) であり、その修正は値を表示することである。そこでの E0105 は tile でも値でもない名前で、綴り違いの tile（`when(c, Hedaer)`）などがこれに当たり、`kumiki fix` が近い名前を提案するのはこちらである。
 
 未定義の tile の呼び出しでは、その位置引数を検査しない。位置引数が tile か値かは渡す先の tile が決め（[言語 §1.7.1](./language.md#_1-7-1-構文)）、未定義の名前はどちらも決めないからである。したがって綴りを誤った `colum(text("a"), heading("b"))` はこの診断 1 つだけになり、引数は名前が解決してから検査される。
 
@@ -623,18 +623,18 @@ bind list はペイロードの positional を**順に**名指すので、2つ�
 
 tile が期待される位置に値が書かれている。tile を期待する位置は 2 種類ある（[言語 §1.7.1](./language.md#_1-7-1-構文)）：
 
-- 位置引数を子として描画する builtin —— コンテナ：`column`・`row`・`card` など（[言語 §1.7.1](./language.md#_1-7-1-構文) が列挙する）—— の位置引数。そうした builtin は位置引数を tile のときにだけ描画する：`tile-expr` か、プログラムが定義する tile の名前。値 builtin は位置引数を値として読み、それ以外の builtin（`button`・`progress` など）は位置引数を tile でも値でも描画しない：そこに書いたものは [E0129](#e0129-unrendered-arg) になる。
-- `tile-expr` 全体：`when` / `if` / `for` / `match` の腕、tile 本体、tile-test の `expect`。パーサはそこに書かれた名前を tile 呼び出しとして読むので、そこで名指した値 —— slot、`fn` 呼び出し、ループ変数、`match` の束縛 —— は存在しない tile の呼び出しになる。
+- 位置引数を子として描画する builtin —— コンテナ：`column`・`row`・`card` など（[言語 §1.7.1](./language.md#_1-7-1-構文) が列挙する）—— の位置引数。そうした builtin は位置引数を tile のときにだけ描画する：`tile-expr` か、プログラムが定義する tile の名前（名前だけでも呼び出しでもよい：`leaf`、`leaf()`）。値 builtin は位置引数を値として読み、それ以外の builtin（`button`・`progress` など）は位置引数を tile でも値でも描画しない：そこに書いたものは [E0129](#e0129-unrendered-arg) になる。
+- `tile-expr` 全体：`when` / `if` / `for` / `match` の腕、tile 本体、tile-test の `expect`。パーサはそこに書かれた名前を tile 呼び出しとして読むので、そこで名指した値 —— slot、`fn` 呼び出し、ループ変数、`match` の束縛、変種のコンストラクタ —— は存在しない tile の呼び出しになる。
 
-どちらの位置でも、tile でも値でもない名前は代わりに [E0105](#e0105-undef-tile) になる。変種タグはそこでは値として引かれないので、`when(c, Circle)` も E0105 になる。宣言したスコープが終わった後に読んだ名前 —— ループの後の `for` ループ変数、兄弟の腕での `match` の腕の束縛 —— は、ほかの場所と同じく、そのスコープを持つ [E0103](#e0103-undef-ref-undef-slot) になる。腕の中の組み込み tile の名前は例外で、スコープ内にその名前の値は無いので、名前だけで書けば、何もその名前を持たないときと同じく builtin の呼び出しである（`match pick with | Some(spinner) -> Header | None -> spinner` は `None` のとき spinner を描画する）。
+どちらの位置でも、tile でも値でもない名前は代わりに [E0105](#e0105-undef-tile) になる。変種のコンストラクタは、名前だけでも適用しても、そこでは値である —— `None`、`Some(1)`、`Ok(x)`、またはほかの union のタグ（標準ライブラリの `HttpBody` の `Empty`、プログラムの `type` のもの、`slot mode : Light | Dark` のようにインラインで書いたもの）—— ので、`column(text("a"), None)` も `when(c, Circle)` も E0128 になる。ただし同じ名前の tile をプログラムが定義していれば、それはその tile である。宣言したスコープが終わった後に読んだ名前 —— ループの後の `for` ループ変数、兄弟の腕での `match` の腕の束縛 —— は、ほかの場所と同じく、そのスコープを持つ [E0103](#e0103-undef-ref-undef-slot) になる。腕の中の組み込み tile の名前は例外で、スコープ内にその名前の値は無いので、名前だけで書けば、何もその名前を持たないときと同じく builtin の呼び出しである（`match pick with | Some(spinner) -> Header | None -> spinner` は `None` のとき spinner を描画する）。変種のタグの名前も例外で、腕でもコンテナでもそれはコンストラクタなので、`column(for Circle in xs text("a"), Circle)` も E0128 になる。
 
-> ``A value is not a tile: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — `text(…)` — or write it where it is used, a `fn` call as `Card(f())` and a `let`'s value in place of its name ``
+> ``A value is not a tile: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — `text(…)` ``
 >
 > ``A value is not a tile: <place> has to be a tile. Show the value with a tile — `text(…)` ``
 >
 > `` `<name>` is a builtin tile named without its call: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Call it — `<name>()` ``
 
-1 つ目は位置引数にある値。2 つ目は `tile-expr` 全体の位置にある値で、`<place>` がその位置を名指す：``a `when` arm``、``an `if` arm``、``a `for` arm``、``a `match` arm``、`a tile's body`、`` a tile-test's `expect` ``。3 つ目は、組み込み tile の名前を呼び出さずに位置引数に書いたもの：`column(divider)` は `divider` を名指すだけで何も描画せず、`column(divider())` なら描画する。腕や本体ではパーサが同じ名前を呼び出しとして読むので、`when(c, divider)` は divider を描画し、報告されない。組み込み tile の名前がスコープ内の値の名前でもあるとき —— `spinner` という名のループ変数など —— その名前は、名前だけで書かれていればどこでもその値である（[言語 §1.6.7](./language.md#_1-6-7-scoping-and-shadowing)）：コンテナの中では 1 つ目の形に、腕・本体・`expect` では 2 つ目の形になるので、`for spinner in xs when(c, spinner)` は ``a `when` arm`` になる。呼び出しや prop ブロックを付けて書けば（`spinner()`、`divider {id: "d"}`）、どちらでも builtin である。コンテナの中の、組み込み tile でない小文字の呼び出しは式なので、何を呼んでいても値である：`column(greting())` は 1 つ目の形になり、`when(c, greting())` は E0105 になる。
+1 つ目は位置引数にある値で、それが `fn` 呼び出しか `let` なら、代わりに書く位置を述べる `` — or write it where it is used, a `fn` call as `Card(f())` and a `let`'s value in place of its name `` が続く。2 つ目は `tile-expr` 全体の位置にある値で、`<place>` がその位置を名指す：``a `when` arm``、``an `if` arm``、``a `for` arm``、``a `match` arm``、`a tile's body`、`` a tile-test's `expect` ``。3 つ目は、組み込み tile の名前を呼び出さずに位置引数に書いたもの：`column(divider)` は `divider` を名指すだけで何も描画せず、`column(divider())` なら描画する。腕や本体ではパーサが同じ名前を呼び出しとして読むので、`when(c, divider)` は divider を描画し、報告されない。組み込み tile の名前がスコープ内の値の名前でもあるとき —— `spinner` という名のループ変数など —— その名前は、名前だけで書かれていればどこでもその値である（[言語 §1.6.7](./language.md#_1-6-7-scoping-and-shadowing)）：コンテナの中では 1 つ目の形に、腕・本体・`expect` では 2 つ目の形になるので、`for spinner in xs when(c, spinner)` は ``a `when` arm`` になる。呼び出しや prop ブロックを付けて書けば（`spinner()`、`divider {id: "d"}`）、どちらでも builtin である。コンテナの中の、組み込み tile もプログラムが定義する tile も名指さない小文字の呼び出しは式なので、何を呼んでいても値である：`column(greting())` は 1 つ目の形になり、`when(c, greting())` は E0105 になる。組み込み tile に無い名前でプログラムが定義する tile の呼び出しは、名前だけで書いたときと同じく、同じ名前の値や `fn` があってもそこではその tile である：`column(leaf())` は `fn leaf` があっても `leaf` を描画し、`in=` を宣言する tile なら `column(needs())` は `column(Needs())` と同じく [E0213](#e0213-call-arity-mismatch) になる。組み込み tile の名前の呼び出しは、プログラムがその名前の tile を定義していても、そこではその builtin の呼び出しである：`tile divider` があるとき、`column(divider)` はプログラムの tile を、`column(divider())` は builtin を描画する。
 
 codegen は位置引数の値を捨てる。そのため `column(text("a"), 42)` は `text` だけを描画し、`n` が slot の `column(text("a"), n)` は子のリストに `null` を入れ、`column(let x = 42 in Card(x))` は空のルートをマウントしていた。`let` は tile を検査からも隠していた：`Card` の引数は `in=` と照合されず、その下に書いた builtin は `fn` として探された（E0116）。診断は値の位置に出し、値の中身は検査しない —— その中の診断は、誤ったものも正しいもの（未定義の名前）も、値を本来の位置に移したときに出る。
 
@@ -1046,6 +1046,7 @@ Chromium では、`controls` があれば Tab は `<video>` に止まり、`focu
 | `fn` への `f(...)` | 仮引数列 | `Function "<name>" expects <n> argument(s) but got <m>` |
 | 組み込み呼び出しへの `b(...)` | 呼び出し側が渡すべき引数の数 | `Function "<name>" expects [at least ]<n> argument(s) but got <m>` |
 | `emit E(...)` | 引数 1 つ、`in=Unit` なら 0 —— 標準 effect では [標準ライブラリ §2.6](./stdlib.md#_2-6-標準-effect) が与える `in=` | `Effect "<name>" expects <n> argument(s) but got <m>` |
+| `reducer-test` の `expect.effects` の `E(...)`（[テスト §8.2](./testing.md#_8-2-reducer-テスト)） | `emit E(...)` と同じ。裸の `E` は引数を固定しない | `Effect "<name>" expects <n> argument(s) but got <m>` |
 | user tile への `T(...)` | `in=` を宣言していれば 1 つ、無ければ 0 | `Tile "<name>" expects <n> argument(s) but got <m>` |
 | 子として書いた user tile の名前（`column(t)`、[言語 §1.7.1](./language.md#_1-7-1-構文)） | 同上。子は何も渡さない | `Tile "<name>" expects 1 argument(s) but got 0` |
 | union variant の `V(...)` | その variant の payload 列 | `Variant "<name>" carries <n> payload(s) but got <m>` |
@@ -1085,13 +1086,15 @@ tile と effect とルートの形は、これまで報告されていなかっ�
 
 ### E0214 `missing-record-field`
 
-record リテラルが、宣言型の要求するフィールドを欠いている。Kumiki の record に省略可能フィールドは無い — 欠けうるフィールドは `Option(T)` であり、それでも書く必要がある。唯一の例外は標準 effect の引数で、`Option(T)` のフィールドと [標準ライブラリ §2.6](./stdlib.md#_2-6-標準-effect) が既定値を与えるフィールドは省略してよい。それ以外のフィールドが欠ければこのコードである —— `emit toast({kind: "info"})` には `text` が無い。
+record リテラルが、宣言型の要求するフィールドを欠いている。Kumiki の record に省略可能フィールドは無い — 欠けうるフィールドは `Option(T)` であり、それでも書く必要がある。例外は 2 つある。1 つは標準 effect の引数で、`Option(T)` のフィールドと [標準ライブラリ §2.6](./stdlib.md#_2-6-標準-effect) が既定値を与えるフィールドは省略してよい。それ以外のフィールドが欠ければこのコードである —— `emit toast({kind: "info"})` には `text` が無い。もう 1 つはテストの `given.slots` に書く `route` の seed で、これもフィールドを省略してよい: ハーネスが空 route で補完する（[テスト §8.2.5](./testing.md#_8-2-5-the-route-slot)）。
 
 > `Record literal is missing field "<name>" of type <type>`
+>
+> `Record literal is missing field "<name>" of type <type> — an expected "route" is matched on every field, unlike a seed`
 
-欠けたフィールド 1 つにつき 1 件、リテラルの位置に報告する。
+欠けたフィールド 1 つにつき 1 件、リテラルの位置に報告する。2 つ目の形は、テストが書く `route` slot の期待値（`expect.slots` や `slots-equal`）である: ハーネスは `given.slots` の route の seed を空 route で補完するが、期待値は書いたとおりに比較するので、フィールドを欠いたレコードは決して一致しない（[テスト §8.2.5](./testing.md#_8-2-5-the-route-slot)）。
 
-**修正**：フィールドを与えるか、型を変える。
+**修正**：フィールドを与えるか、型を変える。route の期待値ではすべてのフィールドを書く。`reducer-test` では、表明しないフィールドに `<any-id>` を書ける。
 
 ### E0215 `unknown-record-field`
 
@@ -1793,13 +1796,23 @@ variant のペイロードが何を宣言していても、どちらのエラー
 
 Set からの読み取り `tags[x]` も同じステップを踏み、やはり答えるものが無い。こちらは [E0232](#e0232-index-into-set) である。スカラー・`Option`・`Result`・`Tuple`・union からの読み取り `n[0]` も同じであり、こちらは [E0238](#e0238-unindexable-read) である。
 
-**`bind=` の対象**も同じように書き込まれる — コントロールが書き込む場所である（[フォーム §5.1](./forms.md#_5-1-個別入力の双方向束縛)）— ので、そのステップはパスのステップであり、括弧を付けずに書く。呼び出しとして書かれたステップは場所ではなく呼び出しが返す値を指すので、レシーバを問わずその呼び出しの位置で E0602 になる：
+**`bind=` の対象**も同じように書き込まれる — コントロールが書き込む場所である（[フォーム §5.1](./forms.md#_5-1-個別入力の双方向束縛)）— ので、そのステップはパスのステップであり、括弧を付けずに書く。呼び出しとして書かれたステップは場所ではなく呼び出しが返す値を指すので、レシーバを問わず対象の先頭で E0602 になる：
 
 > `Cannot bind through ".get()": a bind target is a path, and a call is not a step of one — the unwrap step is written ".get"`
 
 この検査が無いと bind は丸ごと落とされていた：`input(bind=d.get().title)` は `check` も `build` も通り、何にも束縛されていない input が描画された。アンラップのステップは、`:=` の左辺と同じく bind でも `.get` である — `:=` の左辺では、パスのステップは識別子なので `d.get().title := v` は構文として読めない（[言語 §1.6.1](./language.md#_1-6-1-構文)）。
 
-bind の対象のインデックスのステップは、`:=` の左辺で指すのと同じ場所 — `List` の要素、`Map` のエントリ — を指すので、レコードへのインデックスはここでもそのインデックスの位置で E0602 になる。メッセージは上のインデックスについての二つ目の `assign` を `bind` にしたものである：
+括弧を付けずにメンバーとして書かれたステップは、`:=` の左辺の同じステップと同じく判定し、メッセージも上の二つの `assign` を `bind` にしたものである。その E0602 は対象の先頭に出る — `:=` の側ではメンバーの位置に出る。レシーバのメンバー（アンラップする `.get` を除く）は一つ目になる：
+
+> `Cannot bind through ".<member>": it is a member of "<T>", not a field`
+
+ユニオンへのメンバー（`.get` を除く）は二つ目になる：
+
+> `Cannot bind through ".<member>": "<U>" is a union, and a union has no fields — write it whole, as the variant it now holds`
+
+この検査が無いと、メンバーは束縛した slot のフィールドになっていた：`Int` に対する `input(bind=count.show)` は `check` も `build` も通り、`7` を入力すると `count` は `{"show": "7"}` を持っていた。報告するのは場所を指さない最初のステップ — 呼び出し、メンバー、インデックス — だけである。その後ろのステップには踏み込む先が無い。その E0602 が対象で唯一の報告になる：場所を指さない対象には、コントロールが読むものも書くものも無いので、そこでの読み出しのエラー — 引数を取るメンバーを引数なしで書いたときの [E0213](#e0213-call-arity-mismatch)、たとえば `input(bind=title.split)` — も、束縛した型とコントロールとの照合 — `input` の [E0226](#e0226-input-bind-type)、`check`・`switch`・`radio` の `value=` の [E0201](#e0201-type-mismatch) — も加えない。レシーバが持たない名前は読み出しの [E0108](#e0108-undef-member) になる：コントロールは対象を書く前にそれを表示する。
+
+bind の対象のインデックスのステップは、`:=` の左辺で指すのと同じ場所 — `List` の要素、`Map` のエントリ — を指すので、レコードへのインデックスはここでも対象の先頭で E0602 になる。メッセージは上のインデックスについての二つ目の `assign` を `bind` にしたものである：
 
 > `Cannot bind through an index into "<T>": an index names a place only in a Map or a List`
 

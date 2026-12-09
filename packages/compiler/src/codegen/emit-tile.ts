@@ -2,7 +2,7 @@ import { indexPlaceType, unaliasType } from "../assignable.ts";
 import type { Expr, TileArg, TileDef, TileExpr, TileProp, TypeExpr } from "../ast.ts";
 import { isTileExpr } from "../ast.ts";
 import { bindTarget } from "../bind-target.ts";
-import { BUILTIN_TILES, contentArg, positionalIsTile } from "../builtins.ts";
+import { BUILTIN_TILES, contentArg, positionalIsTile, tileNamedAt } from "../builtins.ts";
 import { TIME_INPUT_PATTERNS } from "../input-bind.ts";
 import type { ParseReading } from "../parse-reading.ts";
 import {
@@ -297,7 +297,7 @@ function tileCallJs(
   const propsObj = propsFor(t, ctx, enclosingTiles, explicitHandlers(t, rootHandlers));
   // Read off the set the checker reads, so what `check` accepts as a child is what renders.
   const children = positionalIsTile(name)
-    ? `[${collectChildren(t.args, gen, ctx, enclosingTiles)}]`
+    ? `[${collectChildren(name, t.args, gen, ctx, enclosingTiles)}]`
     : "[]";
   const prop = (propName: string): Expr | undefined => propValue(t, propName, ctx);
   const propJs = (propName: string): string | undefined => {
@@ -657,10 +657,12 @@ function asExpr(v: Expr | TileExpr): Expr {
 }
 
 // The parser reads a lower-cased name as a name, since a slot may share it, so `column(leaf)` arrives
-// as a `Ref` where `column(Leaf)` arrives as a call; a program's tile of that name is lowered as that
-// call, so it is marked, bounded and scoped as the call is.
+// as a `Ref` and `column(leaf())` as a `fn` call where `column(Leaf)` arrives as a tile call; a
+// program's tile of that name is lowered as that tile call, so it is marked, bounded and scoped as
+// the call is.
 function collectChildren(
-  args: { kind: "TileArg"; name?: string; value: Expr | TileExpr }[],
+  container: string,
+  args: TileArg[],
   gen: GenCtx,
   ctx: EvalCtx,
   enclosingTiles?: EnclosingTiles,
@@ -671,21 +673,12 @@ function collectChildren(
     const v = a.value;
     if (isTileExpr(v)) {
       parts.push(tileExprJs(v, gen, ctx, enclosingTiles));
-    } else if (v.kind === "Ref") {
-      const def = gen.tiles.find((x) => x.name === v.name);
-      if (def) {
-        const call: TileExpr & { kind: "TileCall" } = {
-          kind: "TileCall",
-          name: def.name,
-          args: [],
-          props: [],
-          pos: v.pos,
-        };
-        parts.push(userTileCallJs(call, def, gen, ctx, enclosingTiles));
-      } else {
-        parts.push("null");
-      }
+      continue;
     }
+    // The program's tile, never a builtin of its name, as the checker reads it.
+    const named = tileNamedAt(container, a, (name) => gen.tiles.find((x) => x.name === name));
+    if (named) parts.push(userTileCallJs(named.call, named.def, gen, ctx, enclosingTiles));
+    else if (v.kind === "Ref") parts.push("null");
   }
   // Wrap in _children(...) so the runtime can flatten arrays and drop nulls.
   return `..._children(${parts.join(", ")})`;
