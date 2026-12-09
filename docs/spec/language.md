@@ -102,6 +102,8 @@ fresh  self  now  null
 
 `null` is reserved but **prohibited in programs**: written where an expression goes it is [E0235](./errors.md#e0235-null-value), and it names no record field ([§1.9](#_1-9-expression-language)). A value that may be absent is an `Option`, and `None` is its absence.
 
+`true`, `false` and `now` are each a whole value, and take no parentheses. Wherever one may be written, in an expression or as the `true` or `false` that a clause such as `scroll-restoration` reads, writing it with parentheses (`now()`, `now(1)`, `true()`) is a parse error at the `(`, whose message names the keyword and says to write it bare. `Time.now()` is the call written with its type's name ([Standard Library §2.4.2](./stdlib.md#_2-4-2-time)). `null()` is the same parse error, and its message says `null` is not a value either.
+
 ### 1.2.3 Design Decisions
 
 - **Indentation-independent**: leading whitespace is ignored
