@@ -5,7 +5,6 @@ import { bindTarget, targetAsWritten } from "../bind-target.ts";
 import { BUILTIN_TILES, contentArg, positionalIsTile, tileNamedAt } from "../builtins.ts";
 import { TIME_INPUT_PATTERNS } from "../input-bind.ts";
 import type { ParseReading } from "../parse-reading.ts";
-import { textLiteral } from "../text-literal.ts";
 import {
   addBind,
   bindRef,
@@ -273,7 +272,7 @@ function boundInputValueJs(
   if (reading === "Time" && type?.kind === "Str") {
     const pattern = TIME_INPUT_PATTERNS.get(type.value);
     if (pattern) {
-      const field = `input(bind=${targetAsWritten(bind)}, type=${textLiteral(type.value)})`;
+      const field = `input(bind=${targetAsWritten(bind)}, type=${JSON.stringify(type.value)})`;
       return `_s.formatTime(${readJs}, ${JSON.stringify(pattern)}, ${JSON.stringify(field)})`;
     }
   }

@@ -26,4 +26,4 @@ field as the program writes it:
 
 A `Date` or a `bigint` in such a report, or in a refused slot write's, is shown
 with its kind, as `a Date (2026-08-14T12:00:00.000Z)` or `a bigint (1)`. The
-spec's stdlib.md says so under `Time`, and forms.md under `bind`.
+spec's stdlib.md says so under `Time`.
