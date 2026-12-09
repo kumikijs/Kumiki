@@ -153,4 +153,5 @@ export {
   type TileRenderer,
   type TileRenderers,
 } from "./core/types.ts";
+export { valueEqual } from "./core/value-equal.ts";
 export type { EnvRead, EnvReadKind, PanicCategory, PanicCauseLink } from "./episode.ts";

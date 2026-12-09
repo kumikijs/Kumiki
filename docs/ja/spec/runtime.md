@@ -761,9 +761,9 @@ step が付く episode は、いま開いている episode ではなく、その
 | `queue` | FIFO で逐次実行 |
 | `debounce(d)` | 同名の呼び出しを d ms 待って最後だけ実行 |
 | `throttle(d)` | 同名で d ms 以内の追加呼び出しを破棄 |
-| `once` | 同 in の呼び出しを破棄 |
+| `once` | 既に見た in と `==` である呼び出しを破棄 |
 
-`once` では、`in` はそれを運ぶ最初の emit で消費される。そのリクエストが実行されても、拒否されても（[§10.4.2](#_10-4-2-capability-check)）、キャンセルされても同じであり、その `in` の以後の emit は破棄される。唯一の例外は、`effect-start` を記録するときに throw したリクエストである（[§10.4.5](#_10-4-5-delivery-of-results)）。その throw はホストの logger の失敗であってリクエストの結果ではないので、何も消費せず、その `in` の次の emit が launch される。
+`once` では、2 つの emit の入力が `==`（[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）であるとき、それらは同じ `in` を運ぶ。レコードのフィールドや Map のエントリを別の順序で書いたものは同じ `in` であり、名前・サイズ・型が同じ 2 つの選択された File は 2 つの `in` であり、`Infinity` を持つ入力と `-Infinity` を持つ入力も 2 つである。`NaN` を持つ 2 つの入力は、emit のたびに `{k: 0.0 / 0.0}` を書いたもののように別々に作られたものなら `==` でないので、どちらも破棄されない。1 つのレコード・タプル・`List`・`Map`・バリアントを 2 回 emit したもの（`{k: 0.0 / 0.0}` を持つスロットなど）は、何を持っていても 2 回目が破棄される。`Float` の `NaN` である `in` は破棄されることがない。`Decoder` には `==` が無い（[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）ので、`Decoder` を持つ `in` はその `Decoder` であるチェックで比較される。`Decoder.Json(T)` が名指す `T` ごとに 1 つ、型を名指さない `Decoder.Json` すべてで 1 つなので、`{key: "k", decode: Decoder.Json("a")}` と `{key: "k", decode: Decoder.Json("b")}` は 1 つの `in` である。`Set` は `==` と同じく、格納されているキーとして比較される。消費された `in` はアプリが動いている間すべて保持され、emit はそれらと順に比較される。`in` はそれを運ぶ最初の emit で消費される。そのリクエストが実行されても、拒否されても（[§10.4.2](#_10-4-2-capability-check)）、キャンセルされても同じであり、その `in` の以後の emit は破棄される。唯一の例外は、`effect-start` を記録するときに throw したリクエストである（[§10.4.5](#_10-4-5-delivery-of-results)）。その throw はホストの logger の失敗であってリクエストの結果ではないので、何も消費せず、その `in` の次の emit が launch される。
 
 ### 10.4.4 retry
 
@@ -1084,6 +1084,7 @@ mount(App, document.getElementById("root"));
 - **オプション** — `bundle`（デフォルト `false`、上記）。`types`（デフォルト `false`：型付き provider 記述のために `KumikiSlots` / `KumikiProviders` ヘルパを持つ兄弟ファイル `<name>.kumiki.gen.ts` を出力する。内容が変わったときだけ書き込む — プログラム自身の `Slots` / `Providers` 型と衝突しないよう接頭辞を付けている）。`slotTypeKeys`（デフォルト `false`：コンパイルされた各 slot に、ホットアップデートが比べる型のキー `typeKey` を持たせる — [ホットリロード時の状態](./lifecycle.md#_7-9-ホットリロード時の状態)。`kumiki dev` がこれを有効にし、ほかにこのキーを読むものはない）。
 - **capability** — `kumiki.caps.json` は CLI と同じ規則で自動解決される：ソースファイルのディレクトリから、最も近い `package.json` を持つディレクトリまで遡る。Vite の `root` では区切らない — `kumiki dev` は静的な `import App` を解決するために `.kumiki` ファイル自身のディレクトリを root にするため、`kumiki check` が読むマニフェストと dev サーバが読むマニフェストが食い違ってしまう。[カスタム capability の登録](./stdlib.md#_2-5-standard-capabilities) を参照。
 - **Vite 自身のクエリは Vite に任せる** — `import src from "./app.kumiki?raw"` はファイルのテキスト、`"./app.kumiki?url"` はその URL で、プラグインが無いときと同じになる。アプリの隣にそのソースを表示するページも作れる。プラグインは `.kumiki` の id を、クエリに Vite の `raw` / `url` / `worker` / `sharedworker` フラグのいずれかを Vite と同じ形（値を持たないキー）で含まない限りコンパイルする。それ以外のクエリ（dev サーバの `?import`、キャッシュ破棄の `?t=`、worker エントリの `?worker_file`、Vite が意味を与えない `?raw=1` や単独の `?inline`）は引き続きコンパイル済みモジュールを指す。worker のエントリは `worker.plugins` でバンドルされるので、`?worker` を使うならそこにも `kumiki()` を並べる。
+- **デコードできないパスも dev / preview サーバでアプリを読み込む** — シングルページアプリ（Vite の `appType: "spa"`、デフォルト）では、`/items/100%` のように URL としてデコードできないパスを開いたり再読み込みしたりしても、ほかのページ読み込みと同じく `index.html` が返る。したがってルータは、SPA フォールバックを設定した本番ホストが返すのと同じルートを描画する。Vite の HTML フォールバックはそのようなパスをデコードできず、書き換えずに素通しするため Vite は 404 を返す（Vite 7.1.8 より前ではそのようなパスのデコードが例外を投げ、Vite は 500 を返す）。プラグインはそのページ読み込みだけをエントリへ書き換え、それ以外のリクエストと、マルチページ・カスタムのアプリは Vite に任せる。
 - **失敗は位置を持つ** — 型エラーもパースエラーも字句エラーも、ファイル・行・列を持つ診断として Vite のオーバレイに届くので、該当行へ飛べる。
 - **import に型を付ける** — 同梱の ambient 型を 1 度参照すれば `import App from "./x.kumiki"` は `AppShape` として型付けされる：
 
@@ -1091,7 +1092,7 @@ mount(App, document.getElementById("root"));
   /// <reference types="@kumikijs/vite/client" />
   ```
 
-検証：`packages/vite/test/plugin.test.ts`（コンパイル）、`runtime-dedupe.test.ts`（実際の `vite build` でランタイムが 1 つ）、`diagnostics.test.ts`（位置付き失敗・マニフェスト探索）、`query-imports.test.ts`（各 import 形式を `vite build` と dev サーバで）。型ヘルパ生成器（`generateDts`）は `packages/compiler/test/dts.test.ts` と `dts-compiles.test.ts`。
+検証：`packages/vite/test/plugin.test.ts`（コンパイル）、`runtime-dedupe.test.ts`（実際の `vite build` でランタイムが 1 つ）、`diagnostics.test.ts`（位置付き失敗・マニフェスト探索）、`query-imports.test.ts`（各 import 形式を `vite build` と dev サーバで）、`spa-fallback.test.ts`（デコードできないパスのページ読み込みを dev / preview サーバで）。型ヘルパ生成器（`generateDts`）は `packages/compiler/test/dts.test.ts` と `dts-compiles.test.ts`。
 
 ---
 
@@ -1126,6 +1127,8 @@ app.unmount()
 **破棄もビュー単位**である。1 つのビューを dispose するとそのホストは空になり登録も外れるが、他のビューは動き続ける。アプリ自体が畳まれるのは**最後の**ビューが消えたときで、その後に同じ shape を再度マウントすれば `app.init` / `app.start` / タイマー / ルータはやり直しになる。ただし**状態はリセットされない**：`app.live` は shape のものであり、アプリが書き込んだ slot の値は次のマウントに持ち越される。宣言時の既定値から始まる shape が欲しいなら `createApp()` を使う。ビューの追加に `hydrate` は使えない — サーバの snapshot は**まっさらな**状態に重ねるものであり、このアプリの状態は既に生きているからである。
 
 **独立したインスタンス**が欲しい場合は、モジュールの `createApp` factory を使う（`createApp()` ごとに固有の状態を持つ `AppShape` が返る）。
+
+`el.setSlot(name, v)` は書き込みが受け入れられたかどうかを返す。`el.setSlots({…})` は各書き込みをほかの書き込みの結果によらず行い、すべてが受け入れられたかどうかを返す。ホストが `el.setSlot` / `el.setSlots` / `attributeSlots` で、アプリが slot を宣言していない名前に書き込むと（名前の打ち間違いなど）、その書き込みは拒否される。live の slot 表は元のままで、その名前の slot は生まれず、ランタイムはその名前と、書き込みを受け入れたはずの名前を添えてコンソールに警告する。受け入れる名前は、アプリ自身が宣言した slot と、どのマウントも持つ `route` だけである。`Object.prototype` だけが持つ名前（`toString`、`__proto__`）は slot ではない。slot の refinement が拒否する値は警告なしに拒否される。bind されたコントロールは、解釈できない入力のたびにこの形で拒否されるからである。それでも `setSlot` はその書き込みに `false` を返す。
 
 `defineKumikiElement` の要素は、接続でアプリをマウントし、切断で dispose する。**切断した要素は、dispose が何を throw してもマウントを手放す**。要素はマウントを手放してから dispose するので、`dispose` が throw しても（たとえば、アプリのライフサイクルのリスナーを window から外すのが throw しても）要素はそのマウントをもう手放しており、再び接続すれば、ほかの切断の後と同じくアプリをもう一度マウントする。dispose は、前の手順が何を throw しても各手順を実行するので、古いマウントはほかの切断と同じく止まる。外れなかったリスナーだけが window に残るが、dispose 済みのアプリはそれを無視する。throw は握りつぶされない。`disconnectedCallback` から抜け、カスタム要素のコールバックからの throw として、プラットフォームが報告する。
 

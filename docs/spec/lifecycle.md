@@ -19,8 +19,8 @@ When the runtime hands a reducer control — startup, route changes, timers — 
 | `route.enter(pattern)` | Immediately after entering a route |
 | `route.leave(pattern)` | Just before leaving a route |
 | `route.error(pattern)` | An error during the tile rendering of that route |
-| `tile.mount(name)` | First mount of a specific tile |
-| `tile.unmount(name)` | Unmount of a specific tile |
+| `tile.mount(name)` | A tile named `name` comes on screen ([§7.1.6](#_7-1-6-tile-mount-tile-unmount)) |
+| `tile.unmount(name)` | A tile named `name` leaves the screen ([§7.1.6](#_7-1-6-tile-mount-tile-unmount)) |
 | `timer(duration)` | Repeats at the specified interval |
 
 ### 7.1.1 app.start
@@ -100,7 +100,7 @@ reducer fast on=timer(100ms) do= emit syncCursor()
 
 ### 7.1.6 tile.mount / tile.unmount
 
-The timing at which a specific tile appears in / disappears from the DOM.
+The timing at which a specific tile comes on screen / leaves the screen — every time, not only the first: a tile that leaves and comes back fires `tile.mount` again.
 
 ```kumiki fragment
 reducer trackPageView
@@ -132,6 +132,8 @@ Each reducer fires when its tile mounts: rendering `Account` runs `seeAccount`, 
 `tile.mount` and `tile.unmount` fire for the tile wherever it renders, whatever the case of its name: a lower-cased tile written bare as a container's child — `column(leaf)`, which names the tile `leaf` ([§1.7.1](./language.md#_1-7-1-syntax)) — fires `tile.mount(leaf)` and `tile.unmount(leaf)` as `column(Leaf)` fires them for `Leaf`.
 
 Both events count per tile name, not per instance. `tile.mount(X)` fires when an `X` appears while no `X` is on screen, and `tile.unmount(X)` when the last `X` on screen leaves. A second `X` appearing beside the first fires nothing, and neither does one of two leaving.
+
+A reducer these events run renders its writes at once, and that render fires the `tile.mount` and `tile.unmount` events its own changes owe before the render that fired the event fires its next one. The rest of what that render owes stays with it, so the reducers on one event all run before those of any tile that render still owes. A tile a reducer shows therefore fires `tile.mount` ahead of the tiles that render still owes, even ones before it in the tree: when `A`'s `tile.mount` reducer shows `C` while `B`'s `tile.mount` is still owed, they fire in the order `A`, `C`, `B`. This is an exception to the tree order above. An event fires only while the newest render still owes it. A tile's `tile.mount` fires only when the tile is still on screen as its turn comes, and its `tile.unmount` only when the tile is still gone and its `tile.mount` has fired. So a tile hidden before its `tile.mount` fired fires neither event, and a tile shown again before its owed `tile.unmount` fired fires nothing and stays mounted. A tile its own `tile.mount` reducer hides fires `tile.unmount` in that reducer's render, and one its own `tile.unmount` reducer shows again fires `tile.mount` again. The tiles that leave in one render fire `tile.unmount` in the tree order they had in the render before it.
 
 An `error-boundary` fallback ([§7.3](#_7-3-error-boundaries-per-tile)) is a tile on screen like any other, wherever the tile that declares it renders. `tile.mount(<fallback>)` fires when the boundary shows it, and `tile.unmount(<fallback>)` fires when it leaves: the declaring tile renders again without panicking, or the declaring tile itself leaves. By the per-name rule above, a fallback that two boundaries show at once leaves only when neither shows it. A fallback that re-renders with the panic still there has not appeared again, and fires nothing. The fallback renders in place of the declaring tile's body, so while it stands in, neither the declaring tile nor any tile under it fires `tile.mount`. When a mounted declaring tile starts panicking, it and the tiles under it fire `tile.unmount`.
 
@@ -184,7 +186,7 @@ type PanicInfo = {
     location: Text,         # e.g. `reducer "foo"` or `render`
     episode-id: Option(Text),
     cause: Option(Text),
-    category: Text          # "reducer" / "effect" / "capability" / "tile-render" / "hydrate" / "unknown"
+    category: Text          # "reducer" / "effect" / "capability" / "tile-render" / "hydrate" / "route" / "unknown"
 }
 ```
 

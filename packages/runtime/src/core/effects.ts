@@ -13,6 +13,7 @@ import {
   NONE,
   own,
 } from "./types.ts";
+import { valueEqual } from "./value-equal.ts";
 
 export function makeCapabilityRegistry(
   allowed: string[],
@@ -139,7 +140,7 @@ export function makeEffectDispatcher(
     // Keyed by effect name: a debounce or throttle window, a once table and a queue belong to the
     // effect, not to one emit.
     timers: Map<string, TimerEntry>;
-    onceSeen: Map<string, Map<string, string>>;
+    onceSeen: Map<string, { input: unknown; id: string }[]>;
     queues: Map<string, Queue>;
     // The id of a `debounce` emit releasing the request it replaced, before it sets its own timer,
     // to its effect's name. A reducer the release's report runs can cancel it or emit the effect
@@ -299,18 +300,26 @@ export function makeEffectDispatcher(
       const policy = eff.policy ?? { kind: "default" as const };
       const id = emitId(eff, emit);
       if (policy.kind === "once") {
-        const seen = state.onceSeen.get(eff.name) ?? new Map<string, string>();
-        const k = JSON.stringify(input ?? null);
-        const first = seen.get(k);
+        // A list, not a keyed table: no text key holds `==`, under which a File equals only itself
+        // and NaN equals nothing.
+        const seen = state.onceSeen.get(eff.name) ?? [];
+        const spent = input ?? null;
+        const first = seen.find((e) => valueEqual(e.input, spent));
         if (first !== undefined) {
-          if (state.inflight.has(first)) absorb(id, first);
+          if (state.inflight.has(first.id)) absorb(id, first.id);
           return;
         }
-        seen.set(k, id);
+        const entry = { input: spent, id };
+        seen.push(entry);
         state.onceSeen.set(eff.name, seen);
         // Only a throw as `effect-start` is recorded gives the input back: that is the host's
         // logger failing, not an outcome of the request.
-        void launch(eff, input, id, { unspend: () => seen.delete(k) });
+        void launch(eff, input, id, {
+          unspend: () => {
+            const at = seen.indexOf(entry);
+            if (at >= 0) seen.splice(at, 1);
+          },
+        });
         return;
       }
       if (policy.kind === "debounce") {
