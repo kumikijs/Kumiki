@@ -32,6 +32,7 @@ what it is:
 | a `given.mocks` key | an effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | every expression — a slot value, `given.in`, `expect.panic`, an `invariant`, a mock payload, an `episode-test` `expect` | whatever the expression layer says | E0103, E0116, … |
 | a slot value (in `given.slots`, `expect.slots` or `slots-equal`), an `expect.effects` argument, a `given.mocks` payload | a value of the slot's declared type, the effect's `in=` type, the effect's `out=` half | [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
+| a `given.event` field, when the test runs a reducer whose trigger types `$event` | a field of that type, holding a value of the field's type | [E0108](./errors.md#e0108-undef-member), [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
 | a `given` / `expect` **section** key | one of the closed set that kind accepts | [E0714](./errors.md#e0714-test-section-unknown) |
 
 The sections themselves are a vocabulary rather than names to resolve, one
@@ -82,9 +83,36 @@ in an initializer. That is a known gap, not a rule
 ([#959](https://github.com/kumikijs/Kumiki/issues/959)). A wildcard in a
 `reducer-test` `expect` ([§8.2.2](#_8-2-2-wildcards)) has no type, so it is not
 held to the slot's. The `route` slot is the runtime's, of the standard
-`Route`; a seed of it names only the fields it needs, and a wildcard may stand
-for one of those fields but not for the whole route
-([§8.2.5](#_8-2-5-the-route-slot)).
+`Route`; a seed of it names only the fields it needs, an expected value of it
+names every field, and a wildcard may stand for one of those fields but not for
+the whole route ([§8.2.5](#_8-2-5-the-route-slot)).
+
+The `$event` a test hands a reducer is checked the same way when the reducer's
+trigger declares its type: an `app.error` reducer reads it as a `PanicInfo`,
+and a `route.error(<pattern>)` reducer as a `RouteErrorInfo` ([Lifecycle
+§7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)). That reducer is a
+`reducer-test`'s target, or one a `property-test`'s invariant runs with
+`run-reducer`. The payload is the `given.event` fields other than `type` and
+`target`, or the value of its `el` field when it has one, which leaves the
+fields beside `el` out of `$event` unchecked: `{el: {message: "x"}, mesage: 1}`
+passes. Written as a record, the payload names only the fields the test needs:
+each one holds a value of its field's type (**E0201**, or E0213 / E0214 / E0215
+/ E0216 when a record's or variant's shape is wrong), and a name the type does
+not have is **E0108**, as reading it in the reducer would be. An invariant that
+runs reducers of both kinds holds a field to its type in each that declares it,
+and reports **E0108** only where none does, so `pattern`, a `RouteErrorInfo`
+field the `app.error` reducer never reads, is accepted. An `el` value written any
+other way is a value of the whole type, and of `RouteErrorInfo` where reducers of
+both kinds run, since every reducer reads the one value and a `RouteErrorInfo`
+has every `PanicInfo` field. Without the check,
+`given.event: {message: 5}` ran an `app.error` reducer that writes
+`$event.message` into a `Text` slot, and left an `Int` there, and a misspelt
+`mesage` reached the reducer as a field it never reads. A field the test leaves
+out is absent from `$event`, so the reducer reads it as `undefined`: with
+`given.event: {}`, that reducer writes `undefined` into its `Text` slot. That is
+a known gap, not a rule ([#1283](https://github.com/kumikijs/Kumiki/issues/1283)).
+On every other trigger `$event` has no declared type, and its payload is not
+checked.
 
 A slot is *readable* in a test body — the value is the one the slot holds — and
 a `for-all` name is in scope in both `given` and `invariant`, with the type its
@@ -93,6 +121,14 @@ generator declares. In a program that declares no `fn run-reducer`
 rather than a value, and only a property-test invariant may call it
 ([§8.3](#_8-3-property-tests)): it lowers to a read of the trial's bindings, so
 anywhere else the generated module dies before a single test reports.
+
+In a `reducer-test` and a `tile-test`, the harness first resets the slot table —
+every slot to its declared value and `route` to the empty route
+([§8.2.5](#_8-2-5-the-route-slot)) — and then evaluates `given.slots` and
+applies it. A slot the seed reads therefore holds its declared value, never what
+the previous test left, and a seed that reads `route` reads the empty route even
+in the run's first test. The rest of the test, `expect` included, reads the
+table with the seed applied.
 
 Some positions are checked for *shape* rather than for names, because what the
 lowering does with an unrecognised one is assert something else
@@ -157,11 +193,13 @@ event-lit ::= '{' 'type' ':' event-pattern (',' kv)* '}'
 effect-list ::= '[' (effect-call (',' effect-call)*)? ']'
 ```
 
+An `effects` entry names an effect the reducer is expected to have emitted, in emit order. Written bare (`persist`), it matches an emit of that effect whatever its arguments. Written as a call (`persist(<slots.todos>)`, `ping()`), it pins them, so it takes the arguments an `emit` of that effect takes: one, or none when the effect's `in=` is `Unit` ([E0213](./errors.md#e0213-call-arity-mismatch)), and that one is a value of the `in=` type ([E0201](./errors.md#e0201-type-mismatch)). A failure on an entry's arguments prints both argument lists after `diff at:  effects[<i>].args`, as `[1] -> [2]`, because `expected:` and `actual:` print each effect by name only.
+
 ### 8.2.2 Wildcards
 
 `<any-id>` means "any generated ID," and `<slots.todos>` means "a reference to the slot value after execution."
 
-A wildcard is legal only inside a `reducer-test` `expect` (anywhere else is **E0109**). Matching is otherwise **exact**: records are compared by their full key set, with wildcards filling the holes a deterministic test cannot predict. As a **value**, `<any-id>` matches any present value (e.g. a freshly generated id) and `<slots.X>` matches slot `X`'s post-execution value. As a **map key**, `<any-id>` pairs with exactly one otherwise-unmatched entry — zero or more than one is a failure. As a **member of a Set literal**, each `<any-id>` pairs with one otherwise-unmatched member, so `[<any-id>, <any-id>]` asks for exactly two generated members and `["a", <any-id>]` for `"a"` and one more. As a **map key** or a **member of a Set literal**, `<slots.X>` stands for slot `X`'s post-execution value just as it does as a value: `{<slots.pick>: 1}` asks for the entry keyed by that value and `["z", <slots.pick>]` for `"z"` and that value, as if the value had been written in its place. Like every member or key a literal writes, it asks for one of its own, distinct from the others: when `pick` holds `"z"`, `["z", <slots.pick>]` asks for two members under one key and fails, whichever order the two are written in, and so do two `<slots.X>` keys whose slots hold the same value. Each `<slots.X>` takes its key before any `<any-id>` pairs, so `[<any-id>, <slots.pick>]` asks for `pick`'s value and one more. A wildcard stands in for a whole member or key only: one nested inside a structured member or key (`[{id: <slots.pick>}]`) is **E0109**, because the member is keyed by its whole value and the wildcard inside it could never match. Use a value wildcard to blank out other non-deterministic fields (e.g. `createdAt: <any-id>`) rather than relying on partial-record matching.
+A wildcard is legal only inside a `reducer-test` `expect` (anywhere else is **E0109**). Matching is otherwise **exact**: records are compared by their full key set, with wildcards filling the holes a deterministic test cannot predict. As a **value**, `<any-id>` matches any present value (e.g. a freshly generated id) and `<slots.X>` matches slot `X`'s post-execution value. As a **map key**, `<any-id>` pairs with exactly one otherwise-unmatched entry — zero or more than one is a failure. As a **member of a Set literal**, each `<any-id>` pairs with one otherwise-unmatched member, so `[<any-id>, <any-id>]` asks for exactly two generated members and `["a", <any-id>]` for `"a"` and one more. As a **map key** or a **member of a Set literal**, `<slots.X>` stands for slot `X`'s post-execution value just as it does as a value: `{<slots.pick>: 1}` asks for the entry keyed by that value and `["z", <slots.pick>]` for `"z"` and that value, as if the value had been written in its place. Like every member or key a literal writes, it asks for one of its own, distinct from the others: when `pick` holds `"z"`, `["z", <slots.pick>]` asks for two members under one key and fails, whichever order the two are written in, and so do two `<slots.X>` keys whose slots hold the same value. Each `<slots.X>` takes its key before any `<any-id>` pairs, so `[<any-id>, <slots.pick>]` asks for `pick`'s value and one more. A wildcard stands in for a whole member or key only: one nested inside a structured member or key (`[{id: <slots.pick>}]`) is **E0109**, because the member is keyed by its whole value and the wildcard inside it could never match. Use a value wildcard to blank out other non-deterministic fields (e.g. `createdAt: <any-id>`) rather than relying on partial-record matching. Where a failing test prints the value arrow (`diff at:  <path>  <expected> -> <actual>`), a wildcard on the expected side shows what it stood for: `<slots.X>` as slot `X`'s post-execution value, and `<any-id>` as `"<any-id>"`.
 
 ### 8.2.3 The batch rule applies here too
 
@@ -210,7 +248,7 @@ test route-seeded-in-part =
 
 A field name outside the route's own — `path`, `pattern`, `params`, `query`, `hash` — is **E0108**, and a `route` that is not a record, a wildcard for the whole route included, is **E0201**. Without those, a typo would be dropped by the completion and the test would run against the empty route: green, and exercising the branch it was written to avoid. Each field a `route` record names, in a seed, an `expect.slots` or a `slots-equal`, is a value of that field's type in the standard `Route` ([§3.2](./routing.md#_3-2-current-route-state)), or a type error at that position as [§8.1.1](#_8-1-1-the-names-a-test-body-writes) describes — the slot holds the runtime's route, and a program cannot declare a `type Route` of its own ([E0231](./errors.md#e0231-reserved-type-name)). The completion fills only the fields left out, so `hash: "top"` (for `Some("top")`) or `params: {"id": 7}` would, without this check, reach the reducer as written: a route the app can never be on.
 
-`expect.slots` names the slots it compares; a slot it leaves out is not compared, so the seeded route never has to be repeated — and may be asserted like any other slot when it is what the test is about. A named slot's value is still matched exactly ([§8.2.2](#_8-2-2-wildcards)), so an `expect` naming `route` spells the whole record.
+`expect.slots` names the slots it compares; a slot it leaves out is not compared, so the seeded route never has to be repeated — and may be asserted like any other slot when it is what the test is about. A named slot's value is still matched exactly ([§8.2.2](#_8-2-2-wildcards)), so an `expect` naming `route` spells the whole record: a `route` record in `expect.slots` or in a `slots-equal` that leaves out a field of the standard `Route` is **E0214**, one per field left out, at the record. Nothing completes an expectation, so a record naming only `path` could never equal the route a reducer leaves, and, without this check, the test would fail on every run while check says `ok`. In a `reducer-test`, a wildcard may stand for each field the test does not assert (`hash: <any-id>`).
 
 ## 8.3 Property Tests
 
@@ -263,6 +301,37 @@ FAIL  inc-stays-in-range (1 cases, 2ms)
 ```
 
 A property therefore holds only over trials in which every `run-reducer` committed. To state what happens when a batch is refused, write a reducer-test, whose `expect` names the slots a refused batch leaves ([§8.2.3](#_8-2-3-the-batch-rule-applies-here-too)); to keep a property clear of the refusal, generate the inputs the reducer accepts (`n: Int where between(0, 2)`).
+
+A trial that panics or throws **fails** too, whether the throw comes from a reducer `run-reducer` runs or from the invariant itself, such as `xs[0]` on an empty list. It is told apart from an invariant that is false. Shrinking keeps to trials that fail the same way: a trial that panicked shrinks only through trials that panic, one that threw only through trials that throw, and neither moves to a trial whose invariant is merely false ([§8.3.2](#_8-3-2-generators)). The counterexample line then ends with what the shrunk trial threw: `— panicked: <message>` for a panic, and `— threw: <message>` for any other throw, where a thrown value that is not an error is written as text. A false invariant adds nothing after the counterexample. Below, `inc` panics once `count` is past 5:
+
+```kumiki snippet
+slot count : Int = 0
+reducer inc on=ui.click(IncBtn) do= if count > 5 then panic("count too big") else count := count + 1
+tile IncBtn = button(text="+1")
+
+test inc-panics =
+    property-test
+        for-all   = {n: Int where between(6, 50)}
+        given     = {slots: {count: n}, event: {type: ui.click, target: IncBtn}}
+        invariant = run-reducer(inc).slots.count == n + 1
+
+test invariant-false =
+    property-test
+        for-all   = {n: Int where between(0, 5)}
+        given     = {slots: {count: n}, event: {type: ui.click, target: IncBtn}}
+        invariant = run-reducer(inc).slots.count == n + 2
+```
+
+```
+FAIL  inc-panics (1 cases, 2ms)
+  expected: invariant holds for all generated inputs
+  actual:   counterexample (case 1/100): {"n":6} — panicked: count too big
+  diff at:  (property)
+FAIL  invariant-false (1 cases, 1ms)
+  expected: invariant holds for all generated inputs
+  actual:   counterexample (case 1/100): {"n":0}
+  diff at:  (property)
+```
 
 ### 8.3.2 Generators
 

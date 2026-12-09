@@ -19,8 +19,8 @@ When the runtime hands a reducer control — startup, route changes, timers — 
 | `route.enter(pattern)` | Immediately after entering a route |
 | `route.leave(pattern)` | Just before leaving a route |
 | `route.error(pattern)` | An error during the tile rendering of that route |
-| `tile.mount(name)` | First mount of a specific tile |
-| `tile.unmount(name)` | Unmount of a specific tile |
+| `tile.mount(name)` | A tile named `name` comes on screen ([§7.1.6](#_7-1-6-tile-mount-tile-unmount)) |
+| `tile.unmount(name)` | A tile named `name` leaves the screen ([§7.1.6](#_7-1-6-tile-mount-tile-unmount)) |
 | `timer(duration)` | Repeats at the specified interval |
 
 ### 7.1.1 app.start
@@ -100,7 +100,7 @@ reducer fast on=timer(100ms) do= emit syncCursor()
 
 ### 7.1.6 tile.mount / tile.unmount
 
-The timing at which a specific tile appears in / disappears from the DOM.
+The timing at which a specific tile comes on screen / leaves the screen — every time, not only the first: a tile that leaves and comes back fires `tile.mount` again.
 
 ```kumiki fragment
 reducer trackPageView
@@ -132,6 +132,8 @@ Each reducer fires when its tile mounts: rendering `Account` runs `seeAccount`, 
 `tile.mount` and `tile.unmount` fire for the tile wherever it renders, whatever the case of its name: a lower-cased tile written bare as a container's child — `column(leaf)`, which names the tile `leaf` ([§1.7.1](./language.md#_1-7-1-syntax)) — fires `tile.mount(leaf)` and `tile.unmount(leaf)` as `column(Leaf)` fires them for `Leaf`.
 
 Both events count per tile name, not per instance. `tile.mount(X)` fires when an `X` appears while no `X` is on screen, and `tile.unmount(X)` when the last `X` on screen leaves. A second `X` appearing beside the first fires nothing, and neither does one of two leaving.
+
+A reducer these events run renders its writes at once, and that render fires the `tile.mount` and `tile.unmount` events its own changes owe before the render that fired the event fires its next one. The rest of what that render owes stays with it, so the reducers on one event all run before those of any tile that render still owes. A tile a reducer shows therefore fires `tile.mount` ahead of the tiles that render still owes, even ones before it in the tree: when `A`'s `tile.mount` reducer shows `C` while `B`'s `tile.mount` is still owed, they fire in the order `A`, `C`, `B`. This is an exception to the tree order above. An event fires only while the newest render still owes it. A tile's `tile.mount` fires only when the tile is still on screen as its turn comes, and its `tile.unmount` only when the tile is still gone and its `tile.mount` has fired. So a tile hidden before its `tile.mount` fired fires neither event, and a tile shown again before its owed `tile.unmount` fired fires nothing and stays mounted. A tile its own `tile.mount` reducer hides fires `tile.unmount` in that reducer's render, and one its own `tile.unmount` reducer shows again fires `tile.mount` again. The tiles that leave in one render fire `tile.unmount` in the tree order they had in the render before it.
 
 An `error-boundary` fallback ([§7.3](#_7-3-error-boundaries-per-tile)) is a tile on screen like any other, wherever the tile that declares it renders. `tile.mount(<fallback>)` fires when the boundary shows it, and `tile.unmount(<fallback>)` fires when it leaves: the declaring tile renders again without panicking, or the declaring tile itself leaves. By the per-name rule above, a fallback that two boundaries show at once leaves only when neither shows it. A fallback that re-renders with the panic still there has not appeared again, and fires nothing. The fallback renders in place of the declaring tile's body, so while it stands in, neither the declaring tile nor any tile under it fires `tile.mount`. When a mounted declaring tile starts panicking, it and the tiles under it fire `tile.unmount`.
 
@@ -184,13 +186,13 @@ type PanicInfo = {
     location: Text,         # e.g. `reducer "foo"` or `render`
     episode-id: Option(Text),
     cause: Option(Text),
-    category: Text          # "reducer" / "effect" / "capability" / "tile-render" / "hydrate" / "unknown"
+    category: Text          # "reducer" / "effect" / "capability" / "tile-render" / "hydrate" / "route" / "unknown"
 }
 ```
 
-`category` names where in the runtime the failure was intercepted. The reducer / tile-render / hydrate paths emit their own category today. Two values name an emit the dispatcher refused, which nothing threw: `effect` one it could not run, because no effect in `app.effects` has its name ([runtime.md §10.4.1](./runtime.md#_10-4-1-acceptance)), and `capability` one the capability check refused ([runtime.md §10.4.2](./runtime.md#_10-4-2-capability-check)). `effect` also names a throw while an effect's result was being delivered, past the body of a reducer it ran, such as in the dispatch of what that reducer emitted, a throw past a request's launch outside those reducers, such as in a host's episode logger recording the request ([runtime.md §10.4.5](./runtime.md#_10-4-5-delivery-of-results)), and, reported the same way, a throw in the `latest-per-key` key of an `app.init` entry, which the mount reads as it dispatches the entry ([HTTP §6.4](./http.md#_6-4-cancellation)). In each case its `location` names the effect, as in `effect "loadNote"`. After a delivery throw the request it answered gets no further result, after a launch throw it may get none at all, and after a throw in an `app.init` entry's key it does not run. `unknown` is a reserved value so app code can exhaustive-match without a fallthrough as future callsites are wired in.
+`category` names where in the runtime the failure was intercepted. The reducer / tile-render / hydrate paths emit their own category today. Two values name an emit the dispatcher refused, which nothing threw: `effect` one it could not run, because no effect in `app.effects` has its name ([runtime.md §10.4.1](./runtime.md#_10-4-1-acceptance)), and `capability` one the capability check refused ([runtime.md §10.4.2](./runtime.md#_10-4-2-capability-check)). `effect` also names a throw while an effect's result was being delivered, past the body of a reducer it ran, such as in the dispatch of what that reducer emitted, a throw past a request's launch outside those reducers, such as in a host's episode logger recording the request ([runtime.md §10.4.5](./runtime.md#_10-4-5-delivery-of-results)), and, reported the same way, a throw in the `latest-per-key` key of an `app.init` entry, which the mount reads as it dispatches the entry ([HTTP §6.4](./http.md#_6-4-cancellation)). It names a panic in that entry's arguments too, which are computed as the app object is built and reported where the entry would be dispatched ([Language §1.12.1](./language.md#_1-12-1-when-init-arguments-are-evaluated)). In each case its `location` names the effect, as in `effect "loadNote"`. After a delivery throw the request it answered gets no further result, after a launch throw it may get none at all, and after a throw in an `app.init` entry's key or arguments it does not run. `unknown` is a reserved value so app code can exhaustive-match without a fallthrough as future callsites are wired in.
 
-`episode-id` names the episode the panic happened in ([runtime.md §10.5](./runtime.md#_10-5-episode-loop)) — the join between a panic a user saw and what `kumiki replay` / `kumiki_episode_tail` read back. It is `Option(Text)` because an episode is not always open: a host that attached no episode logger has none to name, and `None` is the answer for that. The same is true of a panic raised outside any dispatch — a render panic caught on the first paint, or a throw in the key of an `app.init` entry — unless the host's episode logger has an episode open at that moment, such as one another app sharing that logger opened: that episode then gets the `panic` step, and `episode-id` names it.
+`episode-id` names the episode the panic happened in ([runtime.md §10.5](./runtime.md#_10-5-episode-loop)) — the join between a panic a user saw and what `kumiki replay` / `kumiki_episode_tail` read back. It is `Option(Text)` because an episode is not always open: a host that attached no episode logger has none to name, and `None` is the answer for that. The same is true of a panic raised outside any dispatch — a render panic caught on the first paint, or a throw in the key or arguments of an `app.init` entry — unless the host's episode logger has an episode open at that moment, such as one another app sharing that logger opened: that episode then gets the `panic` step, and `episode-id` names it.
 
 `cause` is the **nearest** `Error.cause` message when the throw carried one, and `None` otherwise. A cause whose message is empty is `None` too: through `.get-or`, a `Some("")` would put a blank where a reason should be, which reads as a reason that is blank rather than as no reason. The chain behind it, and the stack with it, stay in the episode log — `episode-id` is how to reach them.
 

@@ -1,6 +1,7 @@
 import {
   batchRejections,
   type EmitSpec,
+  initialValues,
   isPanic,
   type ReducerSpec,
   type RefinementRejection,
@@ -165,15 +166,21 @@ export const _stdlibTest = {
     }
     return { name, pass: true, cases: count };
   },
+  /**
+   * A seed given as a function is called after the reset, so a seed that reads `live` reads the
+   * declared values and the empty route. A seed given as a record was already evaluated by its
+   * caller.
+   */
   resetLive(
     live: Record<string, unknown>,
     slots: Record<string, { value: unknown }>,
-    given: Record<string, unknown>,
+    seed: Record<string, unknown> | (() => Record<string, unknown>),
   ): void {
     for (const k of Object.keys(live)) delete live[k];
-    for (const [k, v] of Object.entries(slots)) live[k] = v.value;
+    Object.assign(live, initialValues(slots));
     seedRoute(live);
     const base = live.route;
+    const given = typeof seed === "function" ? seed() : seed;
     Object.assign(live, given);
     const seeded = given.route;
     if (seeded && typeof seeded === "object" && !Array.isArray(seeded)) {
