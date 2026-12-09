@@ -424,7 +424,7 @@ episode-expect ::= 'slots-equal' ':' (record-lit | 'from-log')
 
 bind したコントロールが書いた slot は、その書き込みの `bind` step に記録される（[runtime.md §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)）。`from-log` は reducer の書いた値を `reducer` step から読むのと同じく、その値をその step の `slot-diffs` から読む。したがって、どの reducer も後に続かない入力で終わるログは、フィールドの slot を入力された値で期待し、書き込みをやり直す replay もそこで終わる。
 
-`no-panics: true` は replay した reducer が panic したとき、あるいは replay が emit を拒否したときに（[runtime.md §10.5.3](./runtime.md#_10-5-3-replay)）、`no-errors: true` は effect の `err` がどの `.err` reducer にも届かないときに（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）テストを失敗させる。どちらも、そのキーが `true` のときにだけ報告される。ランナーはまずログに episode があり、そのすべてが replay されたことを確かめ（[用途](#_8-6-2-use-cases)）、次にこの 2 つをこの順に、どちらも `slots-equal` より先に判定し、最初に失敗したものを報告する。panic した reducer は何も書かず何も emit せず、取りこぼされた `err` はどの reducer も走らせないので、そのどちらかが届くはずだった slot は元の値のままになる。先に比較すれば、slot の差分が原因の代わりにその症状を報告してしまう。
+`no-panics: true` は replay した reducer が panic したとき、あるいは replay が emit を拒否したときに（[runtime.md §10.5.3](./runtime.md#_10-5-3-replay)）、`no-errors: true` は effect の `err` がどの `.err` reducer にも届かないときに（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）テストを失敗させる。どちらも、そのキーが `true` のときにだけ報告される。ランナーはまずログに episode があり、そのすべてが replay され、どの入口の reducer にもログが結果を持つことを確かめ（[用途](#_8-6-2-use-cases)）、次にこの 2 つをこの順に、どちらも `slots-equal` より先に判定し、最初に失敗したものを報告する。panic した reducer は何も書かず何も emit せず、取りこぼされた `err` はどの reducer も走らせないので、そのどちらかが届くはずだった slot は元の値のままになる。先に比較すれば、slot の差分が原因の代わりにその症状を報告してしまう。
 
 ```
 FAIL  bug-2026-05-21
