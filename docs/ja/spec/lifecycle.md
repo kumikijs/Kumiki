@@ -186,7 +186,7 @@ type PanicInfo = {
     location: Text,         # 例: `reducer "foo"` / `render`
     episode-id: Option(Text),
     cause: Option(Text),
-    category: Text          # "reducer" / "effect" / "capability" / "tile-render" / "hydrate" / "unknown"
+    category: Text          # "reducer" / "effect" / "capability" / "tile-render" / "hydrate" / "route" / "unknown"
 }
 ```
 

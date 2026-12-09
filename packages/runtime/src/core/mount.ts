@@ -14,7 +14,7 @@ import { withEnvRecord } from "./env.ts";
 import { restoreFocus, snapshotFocus } from "./focus.ts";
 import { collectMountedTiles, installLifecycleListeners } from "./lifecycle.ts";
 import { ensureMotionStyles, setSettling } from "./motion.ts";
-import { createNavigation } from "./navigation.ts";
+import { createNavigation, type StartFailure } from "./navigation.ts";
 import {
   type EmitRefusal,
   type PanicRecord,
@@ -731,9 +731,11 @@ export function mountCore(
   seams._submitHeldBy = submitHeldBy;
 
   let lifecycleUnsubs: Array<() => void> = [];
+  // What threw resolving the route the app opens on, until it is reported.
+  let unresolved: StartFailure | undefined;
   try {
     registerAppRoot(target, app);
-    navigation.start();
+    unresolved = navigation.start();
     let lastPanics: RenderPanicSink | undefined;
     if (bootstrap) {
       episode?.ingestBootstrap(bootstrap);
@@ -757,7 +759,21 @@ export function mountCore(
       fireRouteEvent("enter", initial, () => slotValues.route === initial);
     }
     render(lastPanics);
+    // Reported once the app has rendered its `/404` page, outside any dispatch: an `app.error`
+    // reducer told about it can move the app on from there.
+    if (unresolved) {
+      const { location, thrown } = unresolved;
+      unresolved = undefined;
+      reportPanic(location, thrown);
+      fireAppError(panicInfo(thrown, "route"), location);
+    }
   } catch (e) {
+    // A mount that throws before then never reaches the page, and no reducer runs on an app it
+    // disposes, so what threw resolving the route is only logged.
+    if (unresolved) {
+      const { location, thrown } = unresolved;
+      collectThrows([], () => reportPanic(location, thrown));
+    }
     // No handle reaches the caller, so the app must not outlive this throw. A throw stopping it is
     // only reported, so what reaches the caller is still the mount's own.
     const stopping: unknown[] = [];
