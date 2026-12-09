@@ -295,7 +295,7 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
     switch (f.section) {
       case "slots":
         if (requireRecord(f.value, "given.slots", errors)) {
-          checkTestSlotMap(f.value, sym, errors, owned);
+          checkTestSlotMap(f.value, sym, errors, owned, "seed");
         }
         break;
       case "event":
@@ -322,7 +322,7 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
       switch (f.section) {
         case "slots":
           if (requireRecord(f.value, "expect.slots", errors)) {
-            checkTestSlotMap(f.value, sym, errors, owned);
+            checkTestSlotMap(f.value, sym, errors, owned, "expected");
           }
           break;
         case "effects":
@@ -344,7 +344,7 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
         case "slots-equal":
           if (bareNameAt(f.value, "expect.slots-equal") !== undefined) break;
           if (requireRecord(f.value, "expect.slots-equal", errors)) {
-            checkTestSlotMap(f.value, sym, errors, base);
+            checkTestSlotMap(f.value, sym, errors, base, "expected");
           }
           break;
         case "no-panics":
@@ -407,7 +407,13 @@ function requireRecord(
   return false;
 }
 
-function checkTestSlotMap(rec: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): void {
+function checkTestSlotMap(
+  rec: Expr,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+  role: "seed" | "expected",
+): void {
   for (const f of recordFieldsOf(rec)) {
     const known = isTestSlot(f.name, sym);
     if (!known) {
@@ -421,7 +427,7 @@ function checkTestSlotMap(rec: Expr, sym: SymbolTable, errors: KumikiError[], ct
     checkExpr(f.value, sym, errors, ctx);
     const slot = sym.slots.get(f.name);
     if (slot) checkAgainst(f.value, slot.type, sym, errors, ctx);
-    else if (known) checkRouteSeed(f.value, sym, errors, ctx);
+    else if (known) checkRouteSeed(f.value, sym, errors, ctx, role);
   }
 }
 

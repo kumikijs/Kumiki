@@ -8,6 +8,9 @@ import {
 } from "./helpers/diagnostics.ts";
 import { EXPECT, GIVEN, property, reducerTest, withTest } from "./helpers/test-layer.ts";
 
+/** Every field of the standard `Route` but `path`, as an expected route has to write them. */
+const REST_OF_ROUTE = `pattern: "/", params: {}, query: {}, hash: None`;
+
 describe("a call in a test body resolves like a call anywhere else", () => {
   it("reports an undefined call in a property-test invariant", () => {
     expect(codesOf(property("{n: Int}", "{slots: {count: n}}", "doubel(n) == n * 2"))).toEqual([
@@ -121,7 +124,12 @@ describe("a slot key names a slot", () => {
   it("accepts the route slot, which no program can declare", () => {
     expect(codesOf(reducerTest(`{slots: {count: 0, route: {path: "/x"}}}`, EXPECT))).toEqual([]);
     expect(
-      codesOf(reducerTest(GIVEN, `{slots: {count: 1, route: {path: "/x"}}, effects: []}`)),
+      codesOf(
+        reducerTest(
+          GIVEN,
+          `{slots: {count: 1, route: {path: "/x", ${REST_OF_ROUTE}}}, effects: []}`,
+        ),
+      ),
     ).toEqual([]);
   });
 
@@ -129,7 +137,7 @@ describe("a slot key names a slot", () => {
     const src = withTest(`    episode-test
         load   = "nope.jsonl"
         mocks  = {}
-        expect = {slots-equal: {route: {path: "/x"}}, no-panics: true}`);
+        expect = {slots-equal: {route: {path: "/x", ${REST_OF_ROUTE}}}, no-panics: true}`);
     expect(codesOf(src)).toEqual([]);
   });
 
@@ -265,7 +273,7 @@ describe("a slot value is a value of the slot's type", () => {
   it.each([
     [
       "an `expect.slots`",
-      reducerTest(GIVEN, `{slots: {route: {path: 7}}, effects: []}`),
+      reducerTest(GIVEN, `{slots: {route: {${REST_OF_ROUTE}, path: 7}}, effects: []}`),
       [mismatch("Expected Text but got Int", "7}}, effects: []}")],
     ],
     [
@@ -273,7 +281,7 @@ describe("a slot value is a value of the slot's type", () => {
       withTest(`    episode-test
         load   = "nope.jsonl"
         mocks  = {}
-        expect = {slots-equal: {route: {hash: "top"}}}`),
+        expect = {slots-equal: {route: {path: "/", pattern: "/", params: {}, query: {}, hash: "top"}}}`),
       [mismatch("Expected Option(Text) but got Text", `"top"}}}`)],
     ],
     [
@@ -317,7 +325,7 @@ describe("a slot value is a value of the slot's type", () => {
     ],
     [
       "a wildcard for one route field in `expect.slots`",
-      reducerTest(GIVEN, "{slots: {route: {path: <any-id>}}, effects: []}"),
+      reducerTest(GIVEN, `{slots: {route: {path: <any-id>, ${REST_OF_ROUTE}}}, effects: []}`),
     ],
   ])("accepts %s", (_what, src) => {
     expect(pointedErrorsOf(src)).toEqual([]);
@@ -346,6 +354,140 @@ describe("a slot value is a value of the slot's type", () => {
       text: `type Route = ${declared}`,
     };
     expect(pointedErrorsOf(src)).toEqual([reserved, ...errors]);
+  });
+});
+
+describe("an expected route names every field, where a seed names only the ones it needs", () => {
+  const missing = (name: string, type: string, text: string) => ({
+    code: "E0214",
+    message:
+      `Record literal is missing field "${name}" of type ${type}` +
+      ' — an expected "route" is matched on every field, unlike a seed',
+    text,
+  });
+  const allButPath = (text: string) => [
+    missing("pattern", "Text", text),
+    missing("params", "Map(Text, Text)", text),
+    missing("query", "Map(Text, Text)", text),
+    missing("hash", "Option(Text)", text),
+  ];
+
+  it.each([
+    [
+      "`expect.slots`",
+      reducerTest(GIVEN, `{slots: {count: 1, route: {path: "/x"}}, effects: []}`),
+      `{path: "/x"}}, effects: []}`,
+    ],
+    [
+      "the multi-step form's `expect.slots`",
+      withTest(`    reducer-test save
+        given  = {slots: {count: 1}, event: {type: ui.click, target: S},
+                  mocks: {persist: ok(())}}
+        expect = {slots: {route: {path: "/x"}}, effects: []}`),
+      `{path: "/x"}}, effects: []}`,
+    ],
+    [
+      "a `slots-equal` record",
+      withTest(`    episode-test
+        load   = "nope.jsonl"
+        mocks  = {}
+        expect = {slots-equal: {route: {path: "/x"}}, no-panics: true}`),
+      `{path: "/x"}}, no-panics: true}`,
+    ],
+  ])("reports each field a route in %s leaves out, at the record", (_where, src, text) => {
+    expect(pointedErrorsOf(src)).toEqual(allButPath(text));
+  });
+
+  it("reports them in the route's own field order, `path` included", () => {
+    const text = "{hash: None}}, effects: []}";
+    expect(
+      pointedErrorsOf(reducerTest(GIVEN, "{slots: {route: {hash: None}}, effects: []}")),
+    ).toEqual([
+      missing("path", "Text", text),
+      missing("pattern", "Text", text),
+      missing("params", "Map(Text, Text)", text),
+      missing("query", "Map(Text, Text)", text),
+    ]);
+  });
+
+  it("reports a misspelt field as the route's, and the field it was meant to be as left out", () => {
+    const src = reducerTest(
+      GIVEN,
+      `{slots: {route: {pathh: "/x", ${REST_OF_ROUTE}}}, effects: []}`,
+    );
+    expect(pointedErrorsOf(src)).toEqual([
+      missing("path", "Text", `{pathh: "/x", ${REST_OF_ROUTE}}}, effects: []}`),
+      {
+        code: "E0108",
+        message: `The "route" slot has no field "pathh" ("path" / "pattern" / "params" / "query" / "hash")`,
+        text: `pathh: "/x", ${REST_OF_ROUTE}}}, effects: []}`,
+      },
+    ]);
+  });
+
+  it.each([
+    ["a `given.slots` seed", reducerTest(`{slots: {route: {path: "/x"}}}`, EXPECT)],
+    [
+      "the multi-step form's seed",
+      withTest(`    reducer-test save
+        given  = {slots: {route: {path: "/x"}}, event: {type: ui.click, target: S},
+                  mocks: {persist: ok(())}}
+        expect = {slots: {count: 0}, effects: []}`),
+    ],
+    [
+      "a tile-test seed",
+      withTest(`    tile-test B
+        given  = {slots: {route: {path: "/x"}}}
+        expect = button(text="+", onClick=inc)`),
+    ],
+    ["a property-test seed", property("{p: Text}", "{slots: {route: {path: p}}}", "p == p")],
+  ])("accepts a route named in part in %s", (_where, src) => {
+    expect(pointedErrorsOf(src)).toEqual([]);
+  });
+
+  const notARecord = (naming: string, text: string) => ({
+    code: "E0201",
+    message: `The "route" slot takes a record of "path" / "pattern" / "params" / "query" / "hash", ${naming}`,
+    text,
+  });
+  const episodeExpecting = (route: string) =>
+    withTest(`    episode-test
+        load   = "nope.jsonl"
+        mocks  = {}
+        expect = {slots-equal: {route: ${route}}, no-panics: true}`);
+
+  it.each([
+    [
+      "`{}` in `expect.slots`",
+      reducerTest(GIVEN, "{slots: {route: {}}, effects: []}"),
+      "{}}, effects: []}",
+    ],
+    [
+      "a wildcard in `expect.slots`",
+      reducerTest(GIVEN, "{slots: {route: <any-id>}, effects: []}"),
+      "<any-id>}, effects: []}",
+    ],
+    ["`{}` in a `slots-equal`", episodeExpecting("{}"), "{}}, no-panics: true}"],
+  ])("reports %s as one E0201 that asks for every field", (_where, src, text) => {
+    expect(pointedErrorsOf(src)).toEqual([notARecord("naming every one of them", text)]);
+  });
+
+  it("reports a wildcard in a `slots-equal` as outside a reducer-test, and as not a record", () => {
+    const text = "<any-id>}, no-panics: true}";
+    expect(pointedErrorsOf(episodeExpecting("<any-id>"))).toEqual([
+      {
+        code: "E0109",
+        message: 'Test wildcard "<any-id>" is only valid inside a reducer-test `expect`',
+        text,
+      },
+      notARecord("naming every one of them", text),
+    ]);
+  });
+
+  it("reports `{}` in a seed as one E0201 that asks only for the fields the test needs", () => {
+    expect(pointedErrorsOf(reducerTest("{slots: {route: {}}}", EXPECT))).toEqual([
+      notARecord("naming as many of them as the test needs", "{}}}"),
+    ]);
   });
 });
 
