@@ -1,9 +1,8 @@
 import type { Program, TestDef } from "@kumikijs/compiler";
 import { codegen, lex, ParseError, parse } from "@kumikijs/compiler";
-import type { TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { checkSource } from "./helpers/diagnostics.ts";
-import { importModule, LOADABLE } from "./helpers/module.ts";
+import { LOADABLE, loadTestedApp } from "./helpers/module.ts";
 
 describe("test definitions", () => {
   it("parses a reducer-test and a tile-test", () => {
@@ -248,11 +247,8 @@ test rt = property-test
         defs: parsed.defs.map((d) => (d.kind === "TestDef" ? { ...d, count } : d)),
       };
       const { js } = codegen(program, { ...LOADABLE, includeTests: true });
-      const mod = await importModule<{ default: { _tests: { run: () => TestResult }[] } }>(
-        js,
-        "count-codegen",
-      );
-      expect(mod.default._tests.map((t) => t.run())).toEqual([
+      const { _tests } = await loadTestedApp(js, "count-codegen");
+      expect(_tests.map((t) => t.run())).toEqual([
         {
           name: "rt",
           pass: false,
