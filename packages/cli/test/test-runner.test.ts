@@ -179,7 +179,9 @@ describe("an episode-test whose log holds no episodes", () => {
   const EPISODE =
     '{"id":"ep_1","trigger":{"kind":"ui.click","target":"B"},"status":"completed","steps":[{"kind":"reducer","name":"inc","slot-diffs":[{"name":"count","before":0,"after":1}],"emits":[]}]}';
 
-  async function replayOver(log: string): Promise<{ result?: TestResult; failed: number }> {
+  async function replayOver(
+    log: string,
+  ): Promise<{ result: TestResult | undefined; failed: number }> {
     const file = seed(replaySource("{slots-equal: from-log, no-panics: true, no-errors: true}"));
     writeFileSync(join(dirname(file), "log.jsonl"), log);
     const { results, failed } = await runTests(file, undefined);
