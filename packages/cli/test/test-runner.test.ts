@@ -182,7 +182,7 @@ describe("an episode-test whose log was never read", () => {
 async function testOver(
   source: string,
   log: string,
-): Promise<{ result?: TestResult; failed: number }> {
+): Promise<{ result: TestResult | undefined; failed: number }> {
   const file = seed(source);
   writeFileSync(join(dirname(file), "log.jsonl"), log);
   const { results, failed } = await runTests(file, undefined);
