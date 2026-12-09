@@ -298,8 +298,8 @@ export const _stdlibTest = {
     };
   }): TestResult {
     const { name, app, episodes, mocks, expect } = input;
-    // Replaying no episode leaves every slot at its initial value, which is what `from-log`
-    // expects of an empty log, and raises nothing, so every `expect` would hold over it.
+    // Replaying no episode leaves every slot at its initial value, which is what `from-log` expects
+    // of an empty log, and raises nothing, so `from-log`, `no-panics` and `no-errors` would all hold.
     if (episodes.length === 0) {
       return {
         name,
