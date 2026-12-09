@@ -2,7 +2,10 @@ import {
   assignable,
   asWritten,
   isOpaque,
+  paramSubstitution,
   recordFieldType,
+  refinementsOf,
+  substituteType,
   unaliasType,
   unknownType,
   writtenVariants,
@@ -11,7 +14,14 @@ import { type Expr, isIntLiteral, type Pos, type TypeExpr } from "../ast.ts";
 import { isQualifierName, QUALIFIED_BUILTIN_CALLS, RUN_REDUCER } from "../builtin-calls.ts";
 import { qualifierType } from "../parse-reading.ts";
 import { hasMember, isOwnMember } from "../stdlib-members.ts";
-import { FILE_FIELDS, OPAQUE_HANDLES, type PrimName, refType } from "../stdlib-types.ts";
+import {
+  FILE_FIELDS,
+  OPAQUE_HANDLES,
+  type PrimName,
+  refType,
+  STDLIB_TYPES,
+} from "../stdlib-types.ts";
+import { unionsByTag } from "../symbols.ts";
 import { getOrResultType, indexStep, unwrappedType } from "./against.ts";
 import { type Ctx, isBuiltinCall, type SymbolTable } from "./context.ts";
 import { binOpResult, letInScope } from "./expr.ts";
@@ -341,14 +351,17 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
       return sym.slots.get(e.name)?.type ?? routeType(e.name, ctx) ?? null;
     }
     case "FieldAccess": {
-      const base = unaliasType(inferType(e.base, sym, ctx), sym);
+      const inferred = inferType(e.base, sym, ctx);
+      const base = unaliasType(inferred, sym);
       if (!base) return null;
       if (base.kind === "TypeRecord") return recordFieldType(base, e.field);
       if (base.kind === "TypePrim") {
         const t = primFieldType(base.name, e.field);
         if (t) return t;
       }
-      const decided = receiverMemberResult(base, e.field, 0, sym, e.pos);
+      const decided =
+        numberMemberResult(inferred, e.field, [], sym, ctx, e.pos) ??
+        receiverMemberResult(base, e.field, 0, sym, e.pos);
       if (decided) return decided;
       // A member whose result is the same whatever the receiver (`n.show`,
       // `f.to-int`).
@@ -368,13 +381,10 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
       if (e.method === RUN_REDUCER && ctx.runReducerScope && isBuiltinCall(e.method, sym)) {
         return runReducerState(sym, e.pos);
       }
-      const decided = receiverMemberResult(
-        inferType(e.receiver, sym, ctx),
-        e.method,
-        e.args.length,
-        sym,
-        e.pos,
-      );
+      const recv = inferType(e.receiver, sym, ctx);
+      const decided =
+        numberMemberResult(recv, e.method, e.args, sym, ctx, e.pos) ??
+        receiverMemberResult(recv, e.method, e.args.length, sym, e.pos);
       if (decided) return decided;
       const fixed = METHOD_RESULT.get(e.method);
       return fixed ? prim(fixed, e.pos) : null;
@@ -417,7 +427,8 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
     case "Variant": {
       const payloads = e.payload.map((p) => inferType(p, sym, ctx) ?? unknownType(e.pos));
       const builtin = builtinTagType(e.name, payloads[0] ?? unknownType(e.pos), e.pos);
-      if (builtin === null || !sym.unionsByTag.has(e.name)) return builtin;
+      if (builtin === null) return ownTagType(e.name, payloads, sym, e.pos);
+      if (!sym.unionsByTag.has(e.name)) return builtin;
       // A union of the program's own declares the tag too, so the value is as much that union's:
       // it keeps the built-in type's members, and lands in a union whose variant holds it.
       return asWritten(builtin, [{ tag: e.name, payloads }]);
@@ -472,6 +483,168 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
   }
 }
 
+// A program's union reusing one of these tags shares the tag with the standard library's union.
+const STDLIB_UNIONS_BY_TAG = unionsByTag(STDLIB_TYPES);
+
+// A tag only one union declares, and that one the program's own, is a value of that union. A
+// generic one is applied to what the payloads written make its parameters, and a parameter they
+// leave open, or read as types that do not join, is `?`. A tag two or more unions declare, the
+// standard library's counted, names none of them, so its type is undecided.
+function ownTagType(
+  tag: string,
+  payloads: readonly TypeExpr[],
+  sym: SymbolTable,
+  pos: Pos,
+): TypeExpr | null {
+  const unions = sym.unionsByTag.get(tag);
+  const union = unions?.length === 1 && !STDLIB_UNIONS_BY_TAG.has(tag) ? unions[0] : undefined;
+  if (union === undefined) return null;
+  if (union.kind !== "TypeApp")
+    return declaresPayloads(union, tag, payloads, sym) ? { ...union, pos } : null;
+  const def = sym.types.get(union.name);
+  if (def?.body.kind !== "TypeUnion" || !declaresPayloads(def.body, tag, payloads, sym))
+    return null;
+  const variant = def.body.variants.find((v) => v.name === tag);
+  const params = new Set(def.params);
+  const bound = new Map<string, TypeExpr | null>();
+  for (const [i, declared] of (variant?.payloads ?? []).entries()) {
+    bindParams(declared, payloads[i] ?? null, params, bound, sym);
+  }
+  return container(
+    def.name,
+    def.params.map((p) => bound.get(p) ?? unknownType(pos)),
+    pos,
+  );
+}
+
+/** True when `union` declares `tag` with as many payloads as were written. */
+function declaresPayloads(
+  union: TypeExpr,
+  tag: string,
+  payloads: readonly TypeExpr[],
+  sym: SymbolTable,
+): boolean {
+  const u = unaliasType(union, sym);
+  const variant = u?.kind === "TypeUnion" ? u.variants.find((v) => v.name === tag) : undefined;
+  return variant?.payloads.length === payloads.length;
+}
+
+// Each parameter of `params` that `declared` places is what `actual` holds there. Two readings of
+// one parameter join as an `if`'s branches do, and readings that do not join leave it open (`null`
+// joins nothing), whatever a later reading holds.
+function bindParams(
+  declared: TypeExpr,
+  actual: TypeExpr | null,
+  params: ReadonlySet<string>,
+  bound: Map<string, TypeExpr | null>,
+  sym: SymbolTable,
+): void {
+  if (actual === null) return;
+  const d = throughAliases(declared, params, sym);
+  switch (d.kind) {
+    case "TypeRef": {
+      if (!params.has(d.name)) return;
+      const before = bound.get(d.name);
+      bound.set(d.name, before === undefined ? actual : commonType([before, actual], sym));
+      return;
+    }
+    case "TypeApp": {
+      const a = throughAliases(actual, NO_PARAMS, sym);
+      if (a.kind !== "TypeApp" || a.name !== d.name) return;
+      for (const [i, arg] of d.args.entries()) {
+        bindParams(arg, a.args[i] ?? null, params, bound, sym);
+      }
+      return;
+    }
+    case "TypeRecord": {
+      const a = unaliasType(actual, sym);
+      if (a?.kind !== "TypeRecord") return;
+      for (const f of d.fields) {
+        bindParams(f.type, recordFieldType(a, f.name), params, bound, sym);
+      }
+      return;
+    }
+    default:
+      return;
+  }
+}
+
+const NO_PARAMS: ReadonlySet<string> = new Set();
+
+const isUndecided = (t: TypeExpr): boolean => t.kind === "TypeRef" && t.name === "?";
+
+// `t` past the aliases it names, as far as a union, a `nominal` or a type that names no definition:
+// a union and a `nominal` are types of their own, and `params` are the parameters being bound.
+function throughAliases(t: TypeExpr, params: ReadonlySet<string>, sym: SymbolTable): TypeExpr {
+  const seen = new Set<string>();
+  let cur = t;
+  while ((cur.kind === "TypeRef" || cur.kind === "TypeApp") && !params.has(cur.name)) {
+    const def = sym.types.get(cur.name);
+    if (def === undefined || seen.has(cur.name)) return cur;
+    if (def.body.kind === "TypeUnion" || def.body.kind === "TypeNominal") return cur;
+    seen.add(cur.name);
+    cur =
+      cur.kind === "TypeRef"
+        ? def.body
+        : substituteType(def.body, paramSubstitution(def.params, cur.args));
+  }
+  return cur;
+}
+
+const NUMBER_KEEPING: ReadonlySet<string> = new Set(["abs", "neg"]);
+const NUMBER_JOINING: ReadonlyMap<string, number> = new Map([
+  ["min", 1],
+  ["max", 1],
+  ["clamp", 2],
+]);
+
+// `abs` and `neg` keep the receiver's type. `min`, `max` and `clamp` answer one of the numbers they
+// are given, so a Float among them makes the answer a Float, and otherwise an argument whose type is
+// undecided leaves an Int's answer undecided. `pow` answers no type (stdlib.md, Int / Float).
+function numberMemberResult(
+  recv: TypeExpr | null,
+  member: string,
+  args: readonly Expr[],
+  sym: SymbolTable,
+  ctx: Ctx,
+  pos: Pos,
+): TypeExpr | null {
+  const t = unaliasType(recv, sym);
+  if (t?.kind !== "TypePrim" || (t.name !== "Int" && t.name !== "Float")) return null;
+  if (NUMBER_KEEPING.has(member)) return keptNumberType(recv, t.name, sym, pos);
+  if (NUMBER_JOINING.get(member) !== args.length) return null;
+  if (t.name === "Float") return prim("Float", pos);
+  const given = args.map((a) => inferType(a, sym, ctx));
+  if (given.some((a) => isPrimNamed(a, sym, "Float"))) return prim("Float", pos);
+  return given.every((a) => isPrimNamed(a, sym, "Int")) ? prim("Int", pos) : null;
+}
+
+// A `nominal` receiver keeps its name, as it does under `-`. A `where` need not hold of the answer
+// (`neg` breaks `positive`), so a receiver with one answers the bare number.
+function keptNumberType(
+  recv: TypeExpr | null,
+  number: "Int" | "Float",
+  sym: SymbolTable,
+  pos: Pos,
+): TypeExpr {
+  if (recv === null || refinementsOf(recv, sym).length > 0) return prim(number, pos);
+  return nominalNamed(recv, sym, pos) ?? prim(number, pos);
+}
+
+/** The `nominal` type `t` names, through the aliases it passes on the way. */
+function nominalNamed(t: TypeExpr, sym: SymbolTable, pos: Pos): TypeExpr | null {
+  const seen = new Set<string>();
+  let cur = t;
+  while (cur.kind === "TypeRef" && !seen.has(cur.name)) {
+    const def = sym.types.get(cur.name);
+    if (def === undefined) return null;
+    if (def.body.kind === "TypeNominal") return { kind: "TypeRef", name: cur.name, pos };
+    seen.add(cur.name);
+    cur = def.body;
+  }
+  return null;
+}
+
 function builtinTagType(tag: string, inner: TypeExpr, pos: Pos): TypeExpr | null {
   if (tag === "Some") return container("Option", [inner], pos);
   if (tag === "None") return container("Option", [unknownType(pos)], pos);
@@ -505,7 +678,28 @@ function commonType(types: (TypeExpr | null)[], sym: SymbolTable): TypeExpr | nu
         types,
       );
   }
-  return keepWritten(first, types);
+  // An undecided `?` relates to anything, so the readings all meet the first; a hole the first
+  // leaves open is filled from the one that decides it, whichever comes first.
+  const filled = types.slice(1).reduce<TypeExpr>((acc, t) => (t ? fillHoles(acc, t) : acc), first);
+  return keepWritten(filled, types);
+}
+
+/** `a` with each `?` that `b` decides at the same place taken from `b`. */
+function fillHoles(a: TypeExpr, b: TypeExpr): TypeExpr {
+  if (isUndecided(a)) return b;
+  if (a.kind === "TypeApp" && b.kind === "TypeApp" && a.name === b.name) {
+    const args = a.args.map((x, i) => fillHoles(x, b.args[i] ?? x));
+    return args.every((x, i) => x === a.args[i]) ? a : { ...a, args };
+  }
+  if (a.kind === "TypeRecord" && b.kind === "TypeRecord") {
+    const fields = a.fields.map((f) => {
+      const there = recordFieldType(b, f.name);
+      const type = there === null ? f.type : fillHoles(f.type, there);
+      return type === f.type ? f : { ...f, type };
+    });
+    return fields.every((f, i) => f === a.fields[i]) ? a : { ...a, fields };
+  }
+  return a;
 }
 
 // An `Int` widens to a `Float`, so an `Int` beside a `Float` is a `Float`, as `1 + 1.5` is.

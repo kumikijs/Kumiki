@@ -13,7 +13,13 @@ type KumikiError = {
   message: string;  // a human-facing message (includes the target name)
   pos: Pos;         // { line, col }
   severity?: "error" | "warning"; // omitted ⇒ "error"
+  unrendered?: "positional" | "text-prop" | "text-shadowed"; // E0129 only
+  accessor?: "keys" | "to-list";  // E0218 only
+  endedScope?: NestedScopeKind;   // E0103 only: the scope that declared the name ended before the read
+  laterScope?: NestedScopeKind;   // E0103 only: the scope that declares the name begins after the read
 };
+
+type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-expr";
 ```
 
 `code` is a permanent contract; once assigned, its meaning does not change. `kind` is a sub-classification under the same `code`, used to branch diagnostic logic. `severity` defaults to `"error"`: a missing field means the same as `"error"` for backward compatibility with existing diagnostics. The `"warning"` tier is non-fatal — it is surfaced to stderr (CLI) and to Rollup's `this.warn` (Vite) but does not change the exit code or block the build.
@@ -23,6 +29,8 @@ type KumikiError = {
 A parse error is `throw`n as a `ParseError` (`message` + `pos`), and a lexical one as a `LexError`. Neither carries a `code`: the stage stops at the first error, so there is no set of diagnostics for one to index into. A tool whose output *is* such a set — `kumiki fix`'s rollback report, the MCP tools' JSON envelope — synthesizes [E0000](#e0000-parse-error) so that "no diagnostics" keeps meaning "clean". Every diagnostic in an MCP tool's JSON carries `severity`, never omitted, so a client never has to know the default above.
 
 The checker's codes come from `packages/compiler/src/typecheck.ts` and the modules under `packages/compiler/src/typecheck/`; `E0000` is built by `parseFailure` in `packages/compiler/src/compile.ts`, which the two tools named above call.
+
+Some diagnostics also carry a field that says which repair applies, or that none does, and `kumiki fix` reads that field, not the message, to choose it: `unrendered` on [E0129](#e0129-unrendered-arg), `accessor` on [E0218](#e0218-for-over-non-list), and `endedScope` or `laterScope` on [E0103](#e0103-undef-ref-undef-slot). Each is absent where it does not apply, so a missing field says something too: an E0103 with neither scope field, for example, is read as a plain misspelling. An MCP tool's JSON carries the field on the diagnostic as it is, so a client tells which repair applies from the field instead of matching the message's wording.
 
 ## The Code System
 
@@ -346,7 +354,7 @@ A tile reference, or the target of a route definition, refers to an undefined ti
 > `Route "<path>" targets undefined tile "<name>"`
 > `Tile-test target "<name>" is a built-in tile — a tile-test can only name a tile the program defines`
 
-Where a tile is expected — a container's child, a `when` / `if` / `for` / `match` arm, a tile's body, a tile-test's `expect` — a name that names a value (a slot, a `fn`, a loop variable, a `match` binding) is [E0128](#e0128-value-as-child), whose fix is to show the value. E0105 there is a name that is neither a tile nor a value, such as a misspelt tile (`when(c, Hedaer)`), and is the one `kumiki fix` proposes a close name for.
+Where a tile is expected — a container's child, a `when` / `if` / `for` / `match` arm, a tile's body, a tile-test's `expect` — a name that names a value (a slot, a `fn`, a loop variable, a `match` binding, a variant constructor bare or applied (`None`, `Some(1)`)) is [E0128](#e0128-value-as-child), whose fix is to show the value. E0105 there is a name that is neither a tile nor a value, such as a misspelt tile (`when(c, Hedaer)`), and is the one `kumiki fix` proposes a close name for.
 
 The positional arguments of a call to an undefined tile are not checked. Whether one is a tile or a value depends on the tile it is passed to ([Language §1.7.1](./language.md#_1-7-1-syntax)), and an undefined name decides neither, so a misspelt `colum(text("a"), heading("b"))` is this one diagnostic; the arguments are checked once the name resolves.
 
@@ -650,22 +658,22 @@ Past the count, the name is checked as the call it stands for, in the scope the 
 
 A value is written where a tile is expected. Two kinds of place expect one ([Language §1.7.1](./language.md#_1-7-1-syntax)):
 
-- A positional argument of a builtin that renders its positional arguments as children: a container — `column`, `row`, `card`, … ([Language §1.7.1](./language.md#_1-7-1-syntax) lists them). Such a builtin renders a positional argument only when it is a tile: a `tile-expr` or the name of a tile the program defines. A value builtin reads its positional argument as a value, and every other builtin (`button`, `progress`, …) renders no positional argument, tile or value: one written there is [E0129](#e0129-unrendered-arg).
-- A whole `tile-expr`: a `when` / `if` / `for` / `match` arm, a tile's body, and a tile-test's `expect`. The parser reads a name written there as a tile call, so a value named there — a slot, a `fn` call, a loop variable, a `match` binding — is a call of a tile that does not exist.
+- A positional argument of a builtin that renders its positional arguments as children: a container — `column`, `row`, `card`, … ([Language §1.7.1](./language.md#_1-7-1-syntax) lists them). Such a builtin renders a positional argument only when it is a tile: a `tile-expr`, or the name of a tile the program defines, written alone or called (`leaf`, `leaf()`). A value builtin reads its positional argument as a value, and every other builtin (`button`, `progress`, …) renders no positional argument, tile or value: one written there is [E0129](#e0129-unrendered-arg).
+- A whole `tile-expr`: a `when` / `if` / `for` / `match` arm, a tile's body, and a tile-test's `expect`. The parser reads a name written there as a tile call, so a value named there — a slot, a `fn` call, a loop variable, a `match` binding, a variant constructor — is a call of a tile that does not exist.
 
-In either place, a name that is neither a tile nor a value is [E0105](#e0105-undef-tile) instead. A variant tag is not looked up as a value there, so `when(c, Circle)` is E0105 as well. A name read after the scope that declared it ended — a `for` loop's variable after the loop, a `match` arm's binding in a sibling arm — is [E0103](#e0103-undef-ref-undef-slot), carrying that scope, as it is anywhere else. In an arm a builtin tile's name is the exception: no value in scope has it, so written alone it is the builtin's call, as it is when nothing has the name (`match pick with | Some(spinner) -> Header | None -> spinner` renders a spinner for `None`).
+In either place, a name that is neither a tile nor a value is [E0105](#e0105-undef-tile) instead. A variant constructor is a value there, bare or applied — `None`, `Some(1)`, `Ok(x)`, or a tag of any other union: the standard library's (`HttpBody`'s `Empty`), a program `type`'s, or one written inline (`slot mode : Light | Dark`) — so `column(text("a"), None)` and `when(c, Circle)` are E0128, unless the program defines a tile of the same name, which is then that tile. A name read after the scope that declared it ended — a `for` loop's variable after the loop, a `match` arm's binding in a sibling arm — is [E0103](#e0103-undef-ref-undef-slot), carrying that scope, as it is anywhere else. In an arm a builtin tile's name is the exception: no value in scope has it, so written alone it is the builtin's call, as it is when nothing has the name (`match pick with | Some(spinner) -> Header | None -> spinner` renders a spinner for `None`). A variant tag's name is one too, in a container as well: it is the constructor, so `column(for Circle in xs text("a"), Circle)` is E0128.
 
-> ``A value is not a tile: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — `text(…)` — or, for a `let`, write the value where it is used or compute it in a `fn` ``
+> ``A value is not a tile: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — `text(…)` ``
 > ``A value is not a tile: <place> has to be a tile. Show the value with a tile — `text(…)` ``
 > `` `<name>` is a builtin tile named without its call: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Call it — `<name>()` ``
 
-The first is a value as a positional argument. The second is a value where a whole `tile-expr` stands, and `<place>` names it: ``a `when` arm``, ``an `if` arm``, ``a `for` arm``, ``a `match` arm``, `a tile's body` or `` a tile-test's `expect` ``. The third is a builtin tile's name written as a positional argument without its call: `column(divider)` names `divider` and renders nothing, where `column(divider())` renders it. In an arm or a body the parser reads the same name as the call, so `when(c, divider)` renders a divider and is not reported. A builtin tile's name that a value in scope has too — a loop variable called `spinner` — is that value wherever it is written alone ([Language §1.6.7](./language.md#_1-6-7-scoping-and-shadowing)): it draws the first form in a container and the second in an arm, a body or an `expect`, so `for spinner in xs when(c, spinner)` is ``a `when` arm``. Written with its call or a prop block (`spinner()`, `divider {id: "d"}`), it is the builtin in both. A lower-cased call in a container that is not a builtin tile's is an expression, so it is a value whatever it calls: `column(greting())` draws the first form, where `when(c, greting())` is E0105.
+The first is a value as a positional argument, and for a `fn` call or a `let` it goes on to say where that is written instead: `` — or write it where it is used, a `fn` call as `Card(f())` and a `let`'s value in place of its name ``. The second is a value where a whole `tile-expr` stands, and `<place>` names it: ``a `when` arm``, ``an `if` arm``, ``a `for` arm``, ``a `match` arm``, `a tile's body` or `` a tile-test's `expect` ``. The third is a builtin tile's name written as a positional argument without its call: `column(divider)` names `divider` and renders nothing, where `column(divider())` renders it. In an arm or a body the parser reads the same name as the call, so `when(c, divider)` renders a divider and is not reported. A builtin tile's name that a value in scope has too — a loop variable called `spinner` — is that value wherever it is written alone ([Language §1.6.7](./language.md#_1-6-7-scoping-and-shadowing)): it draws the first form in a container and the second in an arm, a body or an `expect`, so `for spinner in xs when(c, spinner)` is ``a `when` arm``. Written with its call or a prop block (`spinner()`, `divider {id: "d"}`), it is the builtin in both. A lower-cased call in a container that names neither a builtin tile nor a tile the program defines is an expression, so it is a value whatever it calls: `column(greting())` draws the first form, where `when(c, greting())` is E0105. A call of a tile the program defines under a name no builtin tile has is that tile there, as its name alone is, whatever value or `fn` has the name too: `column(leaf())` renders `leaf` beside a `fn leaf`, and `column(needs())` is [E0213](#e0213-call-arity-mismatch) for a tile that declares `in=`, as `column(Needs())` is. A builtin tile's name called there is the builtin's call even where the program defines a tile of the name: with `tile divider` defined, `column(divider)` renders the program's tile and `column(divider())` the builtin.
 
 Codegen drops a value in a positional argument, so `column(text("a"), 42)` rendered only the `text`, `column(text("a"), n)` with `n` a slot put a `null` into the child list, and `column(let x = 42 in Card(x))` mounted an empty root. A `let` hid a tile from the checker as well: `Card`'s argument was not compared with its `in=`, and a builtin under it was looked up as a `fn` (E0116). The diagnostic is at the value, and nothing inside the value is checked — a diagnostic in there, wrong or right (an undefined name), shows once the value is moved where it belongs.
 
 A value where a value belongs is not reported: a value builtin's content (`text(let x = 1 in x.show)`), a user tile's input (`Card(let x = "a" in {label: x})`), a named argument. A tile as a value builtin's content is [E0236](#e0236-tile-as-content), and a `when` / `for` as a user tile's input or another named argument is [E0201](#e0201-type-mismatch), save the exceptions listed there. Where a `tile-expr` is the whole of a body — a tile body, or a `when` / `if` / `for` / `match` arm — a `let` is a parse error instead (`tile Foo = let x = 0 in …`, `when(c, let x = 1 in …)`), and so is any other value that is not a name or a call: a literal (`when(c, 42)`) or a member read (`when(c, total.show)`).
 
-**Fix**: Show the value with a tile — `column(text(n.show))`, `when(c, text(total.show))` — or write it where it is used — `column(Card({label: "a"}))` — or compute it in a `fn` and call that. Write a builtin tile's call where it is named — `column(divider())`.
+**Fix**: Show the value with a tile — `column(text(n.show))`, `when(c, text(total.show))` — or write it where it is used — `column(Card({label: "a"}))`. A value a `fn` computes goes in the same places, since the call is a value too: show it with a tile — `column(text(greeting()))` — or call the `fn` where the value is used — `column(Card(f()))`. Write a builtin tile's call where it is named — `column(divider())`.
 
 ### E0129 `unrendered-arg`
 
@@ -832,7 +840,9 @@ A handle, an `EffectId` or a `Decoder`, anywhere in the type a `Decoder.Json(T)`
 
 `input(type="file")` cannot bind a slot via `bind=`. The `bind=` two-way binding table ([Forms §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)) has no acceptable type for files — files are surfaced through the change event payload instead ([Forms §5.10](./forms.md#_5-10-file-upload)).
 
-> `input(type="file") does not support bind="<name>"; receive files via a ui.change reducer with $event.files.head (see docs/spec/forms.md)`
+> `input(type="file") does not support bind=<target>; receive files via a ui.change reducer with $event.files.head (see docs/spec/forms.md)`
+
+`<target>` is the target as it is written: a name, or a path of fields, indexes and calls from one, without quotes (`bind=form.name`); a literal or a variant as it is spelled (`bind=()`, `bind=None`), with any `-` or `!` written before one of these (`bind=-1`); and a text literal in its quotes, as [E0229](#e0229-bind-target-not-slot) quotes one (`bind="title"`). A call's arguments and a variant's payload print as `…` (`bind=Some(…)`), and so does any other target, such as `1 + 2` (`bind=…`).
 
 ```kumiki invalid
 slot avatar : Option(File) = None
@@ -1023,6 +1033,7 @@ An application passes a different number of arguments than the thing it applies 
 | `f(...)` on a `fn` | its parameter list | `Function "<name>" expects <n> argument(s) but got <m>` |
 | `b(...)` on a built-in call | the arguments a call to it must supply | `Function "<name>" expects [at least ]<n> argument(s) but got <m>` |
 | `emit E(...)` | one argument, or none when `in=Unit` — for a standard effect, the `in=` [Standard Library §2.6](./stdlib.md#_2-6-standard-effects) gives it | `Effect "<name>" expects <n> argument(s) but got <m>` |
+| `E(...)` in a `reducer-test`'s `expect.effects` ([Testing §8.2.1](./testing.md#_8-2-1-syntax)) | the same as `emit E(...)`; a bare `E` pins no arguments | `Effect "<name>" expects <n> argument(s) but got <m>` |
 | `T(...)` on a user tile | one argument when it declares `in=`, else none | `Tile "<name>" expects <n> argument(s) but got <m>` |
 | a user tile's name as a child (`column(t)`, [Language §1.7.1](./language.md#_1-7-1-syntax)) | the same, and the child passes none | `Tile "<name>" expects 1 argument(s) but got 0` |
 | `V(...)` on a union variant | that variant's payload list | `Variant "<name>" carries <n> payload(s) but got <m>` |
@@ -1062,13 +1073,15 @@ A **method** is checked when its lowering reads a fixed number of arguments — 
 
 ### E0214 `missing-record-field`
 
-A record literal omits a field its declared type requires. Kumiki records have no optional fields — a field that may be absent is `Option(T)` and must still be written. The one exception is the argument of a standard effect, which may leave out an `Option(T)` field and the fields [Standard Library §2.6](./stdlib.md#_2-6-standard-effects) gives a default; every other field of it is this code — `emit toast({kind: "info"})` has no `text`.
+A record literal omits a field its declared type requires. Kumiki records have no optional fields — a field that may be absent is `Option(T)` and must still be written. There are two exceptions. One is the argument of a standard effect, which may leave out an `Option(T)` field and the fields [Standard Library §2.6](./stdlib.md#_2-6-standard-effects) gives a default; every other field of it is this code — `emit toast({kind: "info"})` has no `text`. The other is a test's `given.slots` seed of `route`, which may leave fields out too: the harness completes it from the empty route ([Testing §8.2.5](./testing.md#_8-2-5-the-route-slot)).
 
 > `Record literal is missing field "<name>" of type <type>`
+>
+> `Record literal is missing field "<name>" of type <type> — an expected "route" is matched on every field, unlike a seed`
 
-One diagnostic is reported per missing field, at the literal.
+One diagnostic is reported per missing field, at the literal. The second form is a test's expected value of the `route` slot, in `expect.slots` or a `slots-equal`: the harness completes a `given.slots` seed of the route from the empty route, but compares an expectation as written, so a record leaving a field out could never match ([Testing §8.2.5](./testing.md#_8-2-5-the-route-slot)).
 
-**Fix**: Supply the field, or change the type.
+**Fix**: Supply the field, or change the type. For an expected route, write every field; in a `reducer-test`, `<any-id>` may stand for each one the test does not assert.
 
 ### E0215 `unknown-record-field`
 
@@ -1233,7 +1246,7 @@ The root of a `bind=` target is not a slot where the target is written ([Forms �
 
 A control writes back to the slot its target's root names, through the path below the root. A name a `for` binds, a name a `match` arm binds and a tile's input `$1` are locals, with no slot behind them. Without this check the lowering writes the control's edits into the live slot table under the local's name, as a slot of its own that nothing reads: the field takes every edit, and the list the row came from, or the slot the caller passed, never changes. A literal or any other expression names no place, and the bind is dropped. Nothing else reports that the root is not a slot — the program checks, builds, mounts, and survives every edit.
 
-`<what>` is what the checker knows the root to be: `the variable of a for`, `this tile's input` (`$1` in a tile that declares `in=`), or `a local name` for any other local (a `match` binding). A text literal is named `the text literal "<v>"`. `route` is a slot, but the runtime manages it ([Routing §3.2](./routing.md#_3-2-current-route-state)) and only navigation moves it, so its message names it as the route slot and sends the edit to `link(to=…)` or `navigate` instead. A local named like a slot hides the slot, as it does for any read, so `for title in titles input(bind=title)` is reported beside a slot `title`. The controls asked are the ones that write back from a bind: `input`, `textarea`, `select`, `slider`, `check`, `switch`, `radio` and `editable`.
+`<what>` is what the checker knows the root to be: `the variable of a for`, `this tile's input` (`$1` in a tile that declares `in=`), or `a local name` for any other local (a `match` binding). A text literal is named `the text literal "<v>"`, where `"<v>"` is a text literal of the same text: a quote, a backslash and a control character are written as escapes (`"a\"b"`, `"\u{1}"`), so pasted into a program it reads back to that text. [E0205](#e0205-bind-on-file-input) and [E0230](#e0230-error-field-not-path) quote a text literal the same way. `route` is a slot, but the runtime manages it ([Routing §3.2](./routing.md#_3-2-current-route-state)) and only navigation moves it, so its message names it as the route slot and sends the edit to `link(to=…)` or `navigate` instead. A local named like a slot hides the slot, as it does for any read, so `for title in titles input(bind=title)` is reported beside a slot `title`. The controls asked are the ones that write back from a bind: `input`, `textarea`, `select`, `slider`, `check`, `switch`, `radio` and `editable`.
 
 A root another code reports is not reported again: a name that resolves to nothing is [E0103](#e0103-undef-ref-undef-slot), a `fn` is [E0127](#e0127-fn-as-value), and an `input(type="file")` takes no bind at all, which is [E0205](#e0205-bind-on-file-input) whatever its target names. A step written as a call is [E0602](#e0602-unassignable-member) at the call, and the root is still asked here.
 
@@ -1318,7 +1331,7 @@ The dispatcher runs each request under its key and aborts an in-flight request w
 
 A `Set`'s key is its `==`, which itself depends on how the Set was built ([Language §1.9.4](./language.md#_1-9-4-operator-types)), so a Set key aborts requests by a rule the program cannot rely on, and is reported too. So is a `Decoder`, which has no `==`, and whose key keeps none of the check a `Decoder.Json(T)` is.
 
-The message says `it is` when the key's type is one of them, and `it holds` when it holds one in a record field, a variant payload, a container element or a `Map`'s value, through any alias, generic or `nominal`: `type Spot = {lat: Float, lng: Float}` keyed by `$1` is reported, and so are a `List(Set(Text))` and a `Box(Box(Float))` for a `type Box(A) = {v: A}`. A `Map`'s own keys are stored the same way, so `==` on two Maps agrees with their key, and a `Map(Float, Text)` is not reported. A key whose type the checker cannot decide is not reported, and neither is an `Int`, though one can hold a non-finite number (`n % 0`, an overflowing `pow`, a `.round` of a non-finite Float) and is then keyed as a Float is.
+The message says `it is` when the key's type is one of them, and `it holds` when it holds one in a record field, a variant payload, a container element or a `Map`'s value, through any alias, generic or `nominal`: `type Spot = {lat: Float, lng: Float}` keyed by `$1` is reported, and so are a `List(Set(Text))` and a `Box(Box(Float))` for a `type Box(A) = {v: A}`. A `Map`'s own keys are stored the same way, so `==` on two Maps agrees with their key, and a `Map(Float, Text)` is not reported. A key is typed as any expression is, so `Pt($1.lat)` with `type Pt = Pt(Float) | Origin` is a `Pt` that holds a Float, and `$1.lat.abs` a Float, and both are reported ([Language §1.3.1](./language.md#_1-3-1-syntax), [Stdlib §2.2.7](./stdlib.md#_2-2-7-int-float)). A key whose type the checker cannot decide is not reported — a `pow`, which has no result type, or a variant whose tag two or more unions declare — and neither is an `Int`, though one can hold a non-finite number (`n % 0`, an overflowing `pow`, a `.round` of a non-finite Float) and is then keyed as a Float is.
 
 **Fix**: Key on a value of another type — a field of the input that identifies the request (`latest-per-key($1.id)`), a Float's `.show`, a File's `{name: $1.name, size: $1.size}`, or a record of such fields (`latest-per-key({user: $1.user, page: $1.page})`).
 
@@ -1590,6 +1603,20 @@ A test's keys that name its sections, the app's slots or its effects are not fie
 
 **Fix**: Rename the field — `tag`, `kind`, or a name that says what it holds — in the type and in every literal and field read that meant it.
 
+### E0242 `parse-skips-refinement`
+
+A `parse` is written where an `Option(U)` is declared, and reads its text as a type that does not carry a refinement `U` carries: `p := t.parse-int` on `slot p : Option(Cents)`, with `type Cents = nominal Int where positive`. The readings are `T.parse(t)` ([stdlib.md §2.4.3](./stdlib.md#_2-4-3-type-conversion)) and `t.parse-int` / `t.parse-float` ([stdlib.md §2.2.6](./stdlib.md#_2-2-6-text)), which read as `Int.parse` and `Float.parse` do, with or without arguments after them. Reported at the reading, wherever the declared type reaches it: a slot write, a field-path write or a slot's initial value, an `if` branch, a `match` arm, a `let … in` body, a record field, a list item, the fragment of a `List`'s or an `Option`'s `.map` whose answers are the items, a variant's payload, a `fn`'s argument or result, an `emit` payload, a tile's `in`, a test's `given`. A `T.parse` whose argument is not a `Text` is [E0201](#e0201-type-mismatch) at the argument, and not this.
+
+> `This parse reads its text as <T>, but an Option(<U>) is required here, and <T> does not carry the refinement "<refinement>" of <U>, so it can answer Some for text that <U> refuses, and a <U> would hold a value its type refuses. Read it with <U>.parse, which answers None for that text`
+
+The refinement named is the first one `U` carries that `T` does not, in the order they are written on `U`'s chain. A refinement is carried only as written, the same predicate with the same arguments, so a reading by `type Upto = Int where between(1, 50)` is reported where `Int where between(1, 99)` is required, though every value it reads would pass. When `T` carries a refinement by the same predicate with other arguments, as `Upto` does there, `U.parse` would read other text than `T.parse` does, wider or narrower, so the last sentence offers both: `Upto carries "between(1, 50)" instead: declare this place as Option(Upto) to keep that reading, or read it with <U>.parse, which answers None for that text`. When `U` has no name to write `.parse` on — a `where` written inside the declared type, as in `Option(Int where positive)`, or a generic's application — the message says `for text that type refuses, and that type would hold a value it refuses`, and asks for ``declare the type with `type` and read it with that name's parse`` in place of `read it with <U>.parse`.
+
+What the `Some(-5)` that `t.parse-int` reads from `"-5"` does next depends on where it lands. A slot that holds an `Option(U)` checks the `Some`'s payload against `U`'s refinements on every write ([runtime.md §10.3.3](./runtime.md#_10-3-3-batching)), so as a slot write it rejects the reducer's whole batch: no slot written, no `emit`. Nothing else checks it: a slot's initial value is not gated (the same section), and an `emit` payload, a tile's `in`, a `fn`'s argument or result and a test's `given` have no guard, so there a `Cents` holding `-5` is passed on as if its type took it. Either way `Cents.parse(t)` holds what it reads to `positive` and answers `None` for that text ([stdlib.md §2.4.3](./stdlib.md#_2-4-3-type-conversion)), so the place gets a value its type takes. Both spellings are well typed, and only one does that, so the other is refused where it is written.
+
+Only a reading is refused here. A value that is already an `Option(Int)` — a slot, a `fn`'s result, a `let` name, a reading that `.map` has carried on (`t.parse-int.map($1 + 1)`) — lands in an `Option(Cents)` as an `Int` lands in a `Cents` ([language.md §1.3.5](./language.md#_1-3-5-type-canonicalization)), and its refinement is judged when it is written ([language.md §1.6.4](./language.md#_1-6-4-invariants), Invariant 6). Nor is a reading reported when its type carries every refinement `U` does — `U.parse` itself, or `Pos.parse` with `type Pos = Int where positive` — or when `U` carries none: `t.parse-int` into an `Option(Int)`, or into an `Option(Plain)` with `type Plain = nominal Int`.
+
+**Fix**: Read the text as the type the place holds: `p := Cents.parse(t)`. For a refined type written inline, declare it with `type` first. To keep a reading by the same predicate, declare the place with the reading's type.
+
 ## E03xx — Capabilities and Purity
 
 ### E0301 `missing-capability`
@@ -1725,13 +1752,23 @@ A union is judged here for every index, while a field or member step on one is j
 
 A read `tags[x]` from a Set takes the same step and has nothing to answer either; it is [E0232](#e0232-index-into-set). So does a read from a scalar, an `Option`, a `Result`, a `Tuple` or a union, `n[0]`, which is [E0238](#e0238-unindexable-read).
 
-A **`bind=` target** is written through the same way — it is the place the control writes to ([Forms §5.1](./forms.md#_5-1-two-way-binding-of-individual-inputs)) — and its steps are a path's, written without parentheses. A step written as a call names the value the call answers, not a place, so it is E0602 at the call, on any receiver:
+A **`bind=` target** is written through the same way — it is the place the control writes to ([Forms §5.1](./forms.md#_5-1-two-way-binding-of-individual-inputs)) — and its steps are a path's, written without parentheses. A step written as a call names the value the call answers, not a place, so it is E0602 at the start of the target, on any receiver:
 
 > `Cannot bind through ".get()": a bind target is a path, and a call is not a step of one — the unwrap step is written ".get"`
 
 Without this check the bind was dropped whole: `input(bind=d.get().title)` passed `check` and `build` and rendered an input bound to nothing. The unwrap step is `.get`, in a bind as on the left of `:=` — where `d.get().title := v` does not parse, since a path step is an identifier ([Language §1.6.1](./language.md#_1-6-1-syntax)).
 
-An index step of a bind target names the place it names on the left of `:=` — a `List` element, a `Map` entry — so an index into a record is E0602 there too, at the index. The message is the second index message above, with `bind` for `assign`:
+A step written as a member, without parentheses, is judged as the same step on the left of `:=`, with the same two messages, `bind` for `assign`. Its E0602 is at the start of the target, where the `:=` side's is at the member. A member of the receiver, any but `.get` where it unwraps, is the first:
+
+> `Cannot bind through ".<member>": it is a member of "<T>", not a field`
+
+A member on a union, any but `.get`, is the second:
+
+> `Cannot bind through ".<member>": "<U>" is a union, and a union has no fields — write it whole, as the variant it now holds`
+
+Without this check the member became a field of the bound slot: `input(bind=count.show)` on an `Int` passed `check` and `build`, and typing `7` left `count` holding `{"show": "7"}`. Only the first step that names no place — a call, a member or an index — is reported; the steps after it have nothing to step into. That E0602 is the one report at the target: a target that names no place has nothing for the control to read or write, so neither the read's error there — [E0213](#e0213-call-arity-mismatch) for a member written without the arguments it takes, as in `input(bind=title.split)` — nor a check of the bound type against the control — [E0226](#e0226-input-bind-type) on an `input`, [E0201](#e0201-type-mismatch) on a `check`, a `switch` or a `radio`'s `value=` — is added. A name the receiver does not have is the read's [E0108](#e0108-undef-member), since the control shows its target before it writes one.
+
+An index step of a bind target names the place it names on the left of `:=` — a `List` element, a `Map` entry — so an index into a record is E0602 there too, at the start of the target. The message is the second index message above, with `bind` for `assign`:
 
 > `Cannot bind through an index into "<T>": an index names a place only in a Map or a List`
 

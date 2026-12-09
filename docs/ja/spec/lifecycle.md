@@ -19,8 +19,8 @@
 | `route.enter(pattern)` | ルート進入直後 |
 | `route.leave(pattern)` | ルート離脱直前 |
 | `route.error(pattern)` | 当該ルートの tile 描画中にエラー |
-| `tile.mount(name)` | 特定 tile の初回マウント |
-| `tile.unmount(name)` | 特定 tile のアンマウント |
+| `tile.mount(name)` | `name` という名前の tile が画面に現れる（[§7.1.6](#_7-1-6-tile-mount-tile-unmount)） |
+| `tile.unmount(name)` | `name` という名前の tile が画面から消える（[§7.1.6](#_7-1-6-tile-mount-tile-unmount)） |
 | `timer(duration)` | 指定間隔で繰り返し |
 
 ### 7.1.1 app.start
@@ -100,7 +100,7 @@ reducer fast on=timer(100ms) do= emit syncCursor()
 
 ### 7.1.6 tile.mount / tile.unmount
 
-特定の tile が DOM に現れた / 消えたタイミング。
+特定の tile が画面に現れた / 画面から消えたタイミング。初回だけでなく毎回である：一度消えてまた現れた tile は、もう一度 `tile.mount` を発火する。
 
 ```kumiki fragment
 reducer trackPageView
@@ -132,6 +132,8 @@ app TileMountSeveralTiles
 `tile.mount` と `tile.unmount` は、その tile が描画されるあらゆる位置で、名前の大文字・小文字にかかわらず発火する。小文字の tile をコンテナの子として名前だけで書いた `column(leaf)` は tile `leaf` を名指し（[§1.7.1](./language.md#_1-7-1-構文)）、`column(Leaf)` が `Leaf` について発火させるのと同じく `tile.mount(leaf)` と `tile.unmount(leaf)` を発火させる。
 
 どちらのイベントもインスタンスごとではなく tile 名ごとに数える。`tile.mount(X)` は画面上に `X` がひとつもないときに `X` が現れると発火し、`tile.unmount(X)` は画面上の最後の `X` が消えたときに発火する。すでにある `X` の横に別の `X` が現れても、2 つのうち 1 つが消えても、何も発火しない。
+
+これらのイベントが実行する reducer の書き込みはすぐに描画され、その描画は自分の変更が負う `tile.mount` と `tile.unmount` を、イベントを発火した描画が次のイベントを発火する前に発火させる。元の描画が負うそれ以外のイベントは元の描画に残るので、1 つのイベントの reducer はすべて、元の描画がまだ負っているどの tile の reducer よりも先に実行される。したがって、reducer が表示した tile は、元の描画がまだ負っている tile より先に、ツリーでそれより前にある tile よりも先に `tile.mount` を発火する。`A` の `tile.mount` の reducer が、`B` の `tile.mount` がまだ負われている間に `C` を表示すると、`A`、`C`、`B` の順に発火する。これは上のツリー順の規則の例外である。イベントは、最新の描画がまだそれを負っている間にだけ発火する。tile の `tile.mount` は順番が来たときにその tile がまだ画面上にある場合にだけ発火し、`tile.unmount` はその tile がまだ消えていて、かつ `tile.mount` が発火済みの場合にだけ発火する。そのため、`tile.mount` が発火する前に隠された tile はどちらのイベントも発火せず、負われた `tile.unmount` が発火する前にふたたび表示された tile は何も発火せず、マウントされたままである。自分の `tile.mount` の reducer が隠した tile はその reducer の描画で `tile.unmount` を発火し、自分の `tile.unmount` の reducer がふたたび表示した tile はもう一度 `tile.mount` を発火する。1 回の描画で消える tile は、その前の描画でのツリー順に `tile.unmount` を発火する。
 
 `error-boundary` の fallback（[§7.3](#_7-3-エラー境界-タイル単位)）は、それを宣言した tile がどこに描画されても、ほかの tile と同じく画面上の tile である。境界が fallback を表示したときに `tile.mount(<fallback>)` が発火し、fallback が消えたとき、つまり宣言した tile が panic せずに描画し直されたとき、あるいは宣言した tile 自体が消えたときに `tile.unmount(<fallback>)` が発火する。上の名前ごとの規則により、2 つの境界が同時に表示している fallback は、どちらの境界も表示しなくなったときに初めて消える。panic が残ったまま fallback が再描画されても、新たに現れたわけではないので何も発火しない。fallback は宣言した tile の本体の代わりに描画されるので、fallback が表示されている間は、宣言した tile もその下のどの tile も `tile.mount` を発火しない。マウント済みの宣言した tile が panic し始めると、その tile と下の tile の `tile.unmount` が発火する。
 
@@ -184,13 +186,13 @@ type PanicInfo = {
     location: Text,         # 例: `reducer "foo"` / `render`
     episode-id: Option(Text),
     cause: Option(Text),
-    category: Text          # "reducer" / "effect" / "capability" / "tile-render" / "hydrate" / "unknown"
+    category: Text          # "reducer" / "effect" / "capability" / "tile-render" / "hydrate" / "route" / "unknown"
 }
 ```
 
-`category` は、runtime 側のどこでその失敗を捕捉したかを名指す。現時点で自前の category を出すのは reducer / tile-render / hydrate の経路である。2 つの値は、dispatcher が拒否した、何も throw されていない emit を名指す。`effect` は dispatcher が実行できなかった emit — `app.effects` にその名前の effect が無いもの — を指し（[runtime.md §10.4.1](./runtime.md#_10-4-1-acceptance)）、`capability` は capability チェックが拒否した emit を指す（[runtime.md §10.4.2](./runtime.md#_10-4-2-capability-check)）。`effect` はさらに、effect の結果を配送している最中に、結果が実行した reducer の本体の外で起きた throw も名指す。その reducer が emit したものの dispatch がその一例である。リクエストの起動の中で、それらの reducer の外で起きた throw も名指し、リクエストを記録するホストの episode logger がその一例である（[runtime.md §10.4.5](./runtime.md#_10-4-5-delivery-of-results)）。いずれの場合も `location` は `effect "loadNote"` のように effect を名指す。配送中の throw の後、その結果が答えたリクエストはそれ以上の結果を受け取らず、起動中の throw の後は結果をまったく受け取らないこともある。`unknown` は予約値であり、今後 callsite が配線されていっても、アプリ側のコードが fallthrough なしに網羅的に match できるようにするためにある。
+`category` は、runtime 側のどこでその失敗を捕捉したかを名指す。現時点で自前の category を出すのは reducer / tile-render / hydrate の経路である。2 つの値は、dispatcher が拒否した、何も throw されていない emit を名指す。`effect` は dispatcher が実行できなかった emit — `app.effects` にその名前の effect が無いもの — を指し（[runtime.md §10.4.1](./runtime.md#_10-4-1-acceptance)）、`capability` は capability チェックが拒否した emit を指す（[runtime.md §10.4.2](./runtime.md#_10-4-2-capability-check)）。`effect` はさらに、effect の結果を配送している最中に、結果が実行した reducer の本体の外で起きた throw も名指す。その reducer が emit したものの dispatch がその一例である。リクエストの起動の中で、それらの reducer の外で起きた throw も名指し、リクエストを記録するホストの episode logger がその一例である（[runtime.md §10.4.5](./runtime.md#_10-4-5-delivery-of-results)）。さらに、同じように報告されるものとして、マウントがエントリを dispatch するときに読む `app.init` エントリの `latest-per-key` の key での throw も名指す（[HTTP §6.4](./http.md#_6-4-cancellation)）。いずれの場合も `location` は `effect "loadNote"` のように effect を名指す。配送中の throw の後、その結果が答えたリクエストはそれ以上の結果を受け取らず、起動中の throw の後は結果をまったく受け取らないこともあり、`app.init` エントリの key での throw の後はリクエストが実行されない。`unknown` は予約値であり、今後 callsite が配線されていっても、アプリ側のコードが fallthrough なしに網羅的に match できるようにするためにある。
 
-`episode-id` は panic が起きた episode を名指す（[runtime.md §10.5](./runtime.md#_10-5-episode-loop)）—— ユーザーが見た panic と、`kumiki replay` / `kumiki_episode_tail` が読み戻すものとを繋ぐ結合キーである。`Option(Text)` なのは、episode が常に開いているとは限らないからだ：episode logger を接続していないホストには名指すべき episode が無く、それに対する答えが `None` である。どの dispatch にも属さない場所で発生した panic —— 例えば初回描画で捕捉された描画 panic —— も同じである。
+`episode-id` は panic が起きた episode を名指す（[runtime.md §10.5](./runtime.md#_10-5-episode-loop)）—— ユーザーが見た panic と、`kumiki replay` / `kumiki_episode_tail` が読み戻すものとを繋ぐ結合キーである。`Option(Text)` なのは、episode が常に開いているとは限らないからだ：episode logger を接続していないホストには名指すべき episode が無く、それに対する答えが `None` である。どの dispatch にも属さない場所で発生した panic —— 例えば初回描画で捕捉された描画 panic や、`app.init` エントリの key での throw —— も同じである。ただし、その時点でホストの episode logger が episode を開いている場合 —— その logger を共有する別のアプリが開いたものなど —— は、その episode が `panic` step を受け取り、`episode-id` はそれを名指す。
 
 `cause` は、throw が `Error.cause` を伴っていた場合のその**最も近い**リンクの message であり、そうでなければ `None` である。message が空の cause も `None` として扱う：`.get-or` を通すと `Some("")` は理由が入るべき場所を空白にしてしまい、「理由が無い」ではなく「理由が空である」と読めてしまうからだ。その背後のチェーンと、それに付随するスタックは episode log に留まる —— そこへ辿り着く手段が `episode-id` である。
 
