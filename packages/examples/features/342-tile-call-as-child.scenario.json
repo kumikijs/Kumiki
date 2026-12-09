@@ -1,0 +1,22 @@
+{
+  "steps": [
+    {
+      "label": "each called child renders its tile, and the value position calls the fn",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["plain tile", "stamp tile", "price tile: 42", "fn: the stamp fn"],
+        "domExcludes": ["fn: stamp tile"]
+      }
+    },
+    {
+      "label": "the input a call passes follows the slot it reads",
+      "do": { "clickText": "bump" },
+      "expect": {
+        "noErrors": true,
+        "state": { "cost": 43 },
+        "domIncludes": ["price tile: 43"],
+        "domExcludes": ["price tile: 42"]
+      }
+    }
+  ]
+}

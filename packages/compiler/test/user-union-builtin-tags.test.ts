@@ -105,13 +105,13 @@ describe("the place a let-bound tag lands checks it", () => {
       "a list that also holds an Err the union does not declare",
       "type Outcome = Ok(Int) | Fail\nslot b : List(Outcome) = []",
       'let x = [Ok(1), Err("x")]\nb := x',
-      ["E0201 Expected List(Outcome) but got List(Result(Int, ?))"],
+      ["E0201 Expected List(Outcome) but got List(Result(Int, Text))"],
     ],
     [
       "an if whose other branch is an Err the union does not declare",
       "type Outcome = Ok(Int) | Fail\nslot o : Outcome = Fail\nslot flag : Bool = true",
       'let r = if flag then Ok(1) else Err("bad")\no := r',
-      ["E0201 Expected Outcome but got Result(Int, ?)"],
+      ["E0201 Expected Outcome but got Result(Int, Text)"],
     ],
   ])("%s is E0201", (_label, decls, body, expected) => {
     expect(errors(program(decls, body))).toEqual(expected);
@@ -228,15 +228,15 @@ slot opt : Option(Int) = Some(1)`,
   });
 
   it.each([
-    "let r = Ok(1)",
-    'let r = if flag then Ok(1) else Err("bad")',
-  ])("a match whose arms a Result has reads `%s` as a Result", (binding) => {
+    ["let r = Ok(1)", "Result(Int, ?)"],
+    ['let r = if flag then Ok(1) else Err("bad")', "Result(Int, Text)"],
+  ])("a match whose arms a Result has reads `%s` as a %s", (binding, type) => {
     const source = program(
       "type Outcome = Ok(Int) | Fail\nslot flag : Bool = true\nslot n : Int = 0",
       `${binding}\nn := match r with | Ok(v) -> v`,
     );
     expect(errors(source)).toEqual([
-      'E0227 This match on "Result(Int, ?)" has no arm for Err(_), and a match used as a value ' +
+      `E0227 This match on "${type}" has no arm for Err(_), and a match used as a value ` +
         "has to evaluate to one of its arms. Add the missing arms, or end with `_ -> …`",
     ]);
   });
