@@ -1,0 +1,49 @@
+# Feature (testing.md): a reducer-test's or tile-test's `given.slots` seed is
+# evaluated once the harness has reset every slot to its declared value and
+# `route` to the empty route. A slot the seed reads holds that declared value,
+# never what the previous test left.
+#
+#   test seed-reads-the-route      seeds word = route.hash.get-or("x"): the
+#                                  empty route has no hash, so "x"; counts 1
+#   test leaves-a-word             seeds word = "abcdef"; the reducer counts 6
+#   test seed-reads-the-word       seeds word = word + "x": "" + "x"; counts 1
+#   test tile-seed-reads-the-word  seeds the same in a tile-test: "Word: x"
+#
+# The order matters: the first test reads the route in a fresh run, and the
+# last two read `word` after `leaves-a-word` has seeded it.
+
+slot word  : Text = ""
+slot count : Int  = 0
+
+reducer measure on=ui.click(Measure) do= count := word.length
+reducer extend  on=ui.click(Extend)  do= word := word + "x"
+
+tile Measure = button(text="measure", id="measure", onClick=measure)
+tile Extend  = button(text="add x", id="extend", onClick=extend)
+tile Shown   = text("Word: " + word)
+tile App     = column(Shown, text("Length: " + count.show), row(Extend, Measure))
+
+app TestSeedReadsDeclaredValues
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test seed-reads-the-route =
+    reducer-test measure
+        given  = {slots: {word: route.hash.get-or("x")}, event: {type: ui.click, target: Measure}}
+        expect = {slots: {count: 1}}
+
+test leaves-a-word =
+    reducer-test measure
+        given  = {slots: {word: "abcdef"}, event: {type: ui.click, target: Measure}}
+        expect = {slots: {count: 6}}
+
+test seed-reads-the-word =
+    reducer-test measure
+        given  = {slots: {word: word + "x"}, event: {type: ui.click, target: Measure}}
+        expect = {slots: {count: 1}}
+
+test tile-seed-reads-the-word =
+    tile-test Shown
+        given  = {slots: {word: word + "x"}}
+        expect = text("Word: x")

@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {
+      "label": "each key reads back as a value of the type the checker decided",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": [
+          "by abs: [3]",
+          "by size: [Small]",
+          "by payload: [Large]",
+          "by generic: [Tag]"
+        ]
+      }
+    }
+  ]
+}

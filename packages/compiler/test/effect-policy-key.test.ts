@@ -406,13 +406,71 @@ describe("a latest-per-key key of a type not keyed by its value is E0233", () =>
       `it holds ${SET}`,
     ],
   ])("%s", (_what, input, key, shown, why) => {
-    const source = keyTypeApp(input, key);
-    const at = only(source);
-    expect(at.code).toBe("E0233");
-    expect(at.message).toBe(
-      `A latest-per-key key of type ${shown} is not keyed by its value: ${why} (see docs/spec/language.md)`,
-    );
-    expect(textAt(source, at).startsWith(`${key})`)).toBe(true);
+    expectUnkeyed(keyTypeApp(input, key), key, shown, why);
+  });
+
+  it.each([
+    [
+      "a variant of the program's own union",
+      "type Pt = Pt(Float) | Origin",
+      "Pt($1.lat)",
+      "Pt",
+      HOLDS_FLOAT,
+    ],
+    [
+      "a variant of a generic union, its parameter read off the payload",
+      "type Tagged(A) = Tag(A) | Untagged",
+      "Tag($1.lat)",
+      "Tagged(Float)",
+      HOLDS_FLOAT,
+    ],
+    ["a variant of a recursive generic union", "", "Cons($1.lat, Nil)", "L(Float)", HOLDS_FLOAT],
+    [
+      "a variant whose payload's type is an alias",
+      "type FL = L(Float)\nfn fl(s: Spot) -> FL = Cons(s.lat, Nil)",
+      "Cons(1, fl($1))",
+      "L(Float)",
+      HOLDS_FLOAT,
+    ],
+    [
+      "a variant whose open payload comes before the one deciding it",
+      "type Two(A) = Two(A, A) | Zero",
+      "Two(Nil, Cons($1.lat, Nil))",
+      "Two(L(Float))",
+      HOLDS_FLOAT,
+    ],
+    [
+      "a variant whose deciding payload comes before the open one",
+      "type Two(A) = Two(A, A) | Zero",
+      "Two(Cons($1.lat, Nil), Nil)",
+      "Two(L(Float))",
+      HOLDS_FLOAT,
+    ],
+    ["a Float's abs", "", "$1.lat.abs", "Float", FLOAT],
+    ["a Float's neg", "", "$1.lat.neg", "Float", FLOAT],
+    ["a Float's max", "", "$1.lat.max(0.0)", "Float", FLOAT],
+    ["a Float's min against an Int", "", "$1.lat.min(0)", "Float", FLOAT],
+    ["a Float's clamp", "", "$1.lat.clamp(0.0, 1.0)", "Float", FLOAT],
+    ["an Int's max against a Float", "", "$1.lng.to-int.max(0.5)", "Float", FLOAT],
+    ["an Int's clamp to a Float bound", "", "$1.lng.to-int.clamp(0, 0.5)", "Float", FLOAT],
+    ["a fn with no -> returning a Float", "fn latOf(s: Spot) = s.lat", "latOf($1)", "Float", FLOAT],
+    ["a List of an Int and a Float", "", "[1, $1.lat]", "List(Float)", HOLDS_FLOAT],
+    ["an if of a Float and an Int", "", "if $1.lat > 0.0 then 1.5 else 2", "Float", FLOAT],
+  ])("judges %s", (_what, defs, key, shown, why) => {
+    expectUnkeyed(`${defs}\n${keyTypeApp("Spot", key)}`, key, shown, why);
+  });
+
+  it.each([
+    ["an Int's abs", "", "$1.lat.to-int.abs"],
+    ["an Int's max against an Int", "", "$1.lat.to-int.max(1)"],
+    ["an Int's clamp between Ints", "", "$1.lat.to-int.clamp(0, 9)"],
+    [
+      "a variant of a union that holds no Float",
+      "type Hit = Hit(Int) | Miss",
+      "Hit($1.lat.to-int)",
+    ],
+  ])("accepts %s, whose type is decided and keyed by its value", (_what, defs, key) => {
+    expect(codesOf(`${defs}\n${keyTypeApp("Spot", key)}`)).toEqual([]);
   });
 
   // A part the checker cannot decide is not judged: a missing diagnostic
@@ -422,7 +480,34 @@ describe("a latest-per-key key of a type not keyed by its value is E0233", () =>
 ${keyTypeApp("Text", "pick($1)")}`;
     expect(codesOf(source)).toEqual([]);
   });
+
+  it.each([
+    // `pow` has no result type: the receiver does not decide whether it is an Int or a Float.
+    ["a pow", "", "$1.lat.pow(2)"],
+    [
+      "a tag two unions declare",
+      "type Mark = Hit(Float) | Miss\ntype Shot = Hit(Float) | Wide",
+      "Hit($1.lat)",
+    ],
+    [
+      "a tag a standard-library union declares too",
+      "type Num = NumberV(Float) | NoNum",
+      "NumberV($1.lat)",
+    ],
+  ])("leaves a key of an undecided type alone: %s", (_what, defs, key) => {
+    expect(codesOf(`${defs}\n${keyTypeApp("Spot", key)}`)).toEqual([]);
+  });
 });
+
+/** The one diagnostic `source` draws is E0233 at `key`, naming the key's type as `shown`. */
+function expectUnkeyed(source: string, key: string, shown: string, why: string): void {
+  const at = only(source);
+  expect(at.code).toBe("E0233");
+  expect(at.message).toBe(
+    `A latest-per-key key of type ${shown} is not keyed by its value: ${why} (see docs/spec/language.md)`,
+  );
+  expect(textAt(source, at).startsWith(`${key})`)).toBe(true);
+}
 
 type LoadedApp = {
   live: Record<string, unknown>;

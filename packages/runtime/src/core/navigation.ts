@@ -2,6 +2,7 @@ import { collectThrows, rethrowCollected } from "./collect-throws.ts";
 import {
   type AppShape,
   type HoldLeave,
+  type LocationLike,
   NONE,
   type ParsedRoute,
   type RouteEntry,
@@ -25,13 +26,20 @@ type HeldMove = {
   closes: (() => void)[];
 };
 
+/** What threw while the route the app mounts at was resolved, and the location it was read at. */
+export type StartFailure = { location: string; thrown: unknown };
+
 export type Navigation = {
   navigate(path: string, replace: boolean): void;
   back(): void;
   /** Called by every `confirm` modal as it opens; see `HoldLeave`. */
   holdLeave: HoldLeave;
-  /** Read the initial location and follow out-of-band changes (browser back/forward). */
-  start(): void;
+  /**
+   * Read the initial location and follow out-of-band changes (browser back/forward). A location
+   * that cannot be resolved puts the app on its `/404` page, and what threw is handed back for the
+   * mount to report once the app is on that page.
+   */
+  start(): StartFailure | undefined;
   dispose(): void;
 };
 
@@ -65,6 +73,13 @@ export function createNavigation(deps: {
    * `navigate` its reducers or its render emitted, replaces it, and has scrolled for itself.
    */
   const shown = (route: ParsedRoute): boolean => slots.route === route;
+
+  /**
+   * Whether `a` and `b` are one route at one path. They differ at one path only when `a` is the
+   * `/404` page a location that could not be resolved opened on, and `b` is what it resolves to.
+   */
+  const sameRoute = (a: ParsedRoute, b: ParsedRoute): boolean =>
+    a.path === b.path && a.pattern === b.pattern && a.childPattern === b.childPattern;
 
   // A `route.enter` reducer that throws past its body has still entered the route, so the move
   // scrolls and renders before what threw is handed on, and a scroll that throws still renders.
@@ -125,7 +140,7 @@ export function createNavigation(deps: {
     // as it would have been, and what it threw is handed on after that.
     const failed: unknown[] = [];
     const handOn = (): void => rethrowCollected(movingTo(newRoute), failed);
-    if (oldRoute && oldRoute.path !== newRoute.path) {
+    if (oldRoute && !sameRoute(oldRoute, newRoute)) {
       const move: HeldMove = { gen, oldRoute, newRoute, source, closes: [] };
       leaving = move;
       collectThrows(failed, () => fireRouteEvent("leave", oldRoute, () => gen === generation));
@@ -142,9 +157,11 @@ export function createNavigation(deps: {
       }
     }
     collectThrows(failed, () => {
-      const jump = routing.jump(oldRoute, newRoute, root);
+      // A move to another route enters it, even at the URL shown.
+      const within = oldRoute !== undefined && sameRoute(oldRoute, newRoute);
+      const jump = within ? routing.jump(oldRoute, newRoute, root) : undefined;
       const page = (r: ParsedRoute): string => routing.href({ ...r, hash: NONE });
-      if (source === "pop" && oldRoute && page(oldRoute) === page(newRoute)) {
+      if (source === "pop" && within && page(oldRoute) === page(newRoute)) {
         // Back or Forward between two entries of one page moves within it, as a browser does
         // between a document's fragments: to where that entry was left, else to its element.
         const restore = restoreScrollFor(newRoute);
@@ -250,13 +267,28 @@ export function createNavigation(deps: {
           // Some embedded contexts (sandboxed iframes) forbid the write.
         }
       }
-      const redirectTo = routing.findRedirect(app.routes, router.read());
-      if (redirectTo !== null) router.replace(redirectTo);
-      slots.route = routing.parseLocation(app.routes, router.read());
+      // A route that cannot be resolved is one no route matches, so the app opens on its `/404`
+      // page, at the location last read. With none read, there is no path either.
+      let at: LocationLike | undefined;
+      const read = (): LocationLike => {
+        at = router.read();
+        return at;
+      };
+      let failed: StartFailure | undefined;
+      try {
+        const redirectTo = routing.findRedirect(app.routes, read());
+        if (redirectTo !== null) router.replace(redirectTo);
+        slots.route = routing.parseLocation(app.routes, read());
+      } catch (thrown) {
+        slots.route = routing.notFound(at ?? { pathname: "/", search: "", hash: "" });
+        const location = at ? `route "${at.pathname}${at.search}${at.hash}"` : "route";
+        failed = { location, thrown };
+      }
       unsubscribe = router.subscribe(() => {
         lastNavSource = "pop";
         syncRouteFromLocation();
       });
+      return failed;
     },
     dispose() {
       unsubscribe?.();

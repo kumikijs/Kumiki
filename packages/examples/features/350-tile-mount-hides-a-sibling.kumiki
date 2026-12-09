@@ -1,0 +1,38 @@
+# Feature: a `tile.mount` reducer that hides another tile the same render
+# showed (spec/lifecycle.md).
+#
+# The first render shows `Banner` and `Tip`, so it owes both their
+# `tile.mount` events, `Banner`'s first. `seeBanner` hides `Tip`, and its write
+# renders at once, so `Tip` is off the screen before its own turn comes. An
+# event fires only while the newest render still owes it: `Tip` fires neither
+# `tile.mount` nor `tile.unmount`, and `seen` holds `Banner` alone.
+#
+# Show puts `Tip` back, and now it fires `tile.mount`. Hide takes it away
+# again, and its `tile.unmount` follows.
+
+slot tipShown : Bool = true
+slot seen     : Text = ""
+
+reducer seeBanner on=tile.mount(Banner) do= tipShown := false
+                                            seen := seen + "Banner "
+reducer seeTip    on=tile.mount(Tip)    do= seen := seen + "Tip "
+reducer seeTipGo  on=tile.unmount(Tip)  do= seen := seen + "-Tip "
+reducer doShow    on=ui.click(ShowBtn)  do= tipShown := true
+reducer doHide    on=ui.click(HideBtn)  do= tipShown := false
+
+tile Banner  = text("banner")
+tile Tip     = text("tip")
+tile ShowBtn = button(text="Show tip", onClick=doShow) {id: "show"}
+tile HideBtn = button(text="Hide tip", onClick=doHide) {id: "hide"}
+
+tile App = column(
+    Banner,
+    when(tipShown, Tip),
+    row(ShowBtn, HideBtn) {gap: "sm"},
+    text("seen=" + seen) {id: "seen"}
+) {pad: "lg", gap: "md"}
+
+app TileMountHidesASibling
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

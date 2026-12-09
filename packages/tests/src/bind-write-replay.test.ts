@@ -28,7 +28,13 @@ describe("a form filled in through `bind=` and submitted", () => {
   it("replays to the slots the run ended at", async () => {
     const app = (await loadApp(EXAMPLE)) as LiveApp;
     const report = replayEpisodes({
-      app: { live: app.live, slots: app.slots, reducers: app.reducers, effects: app.effects },
+      app: {
+        live: app.live,
+        slots: app.slots,
+        reducers: app.reducers,
+        effects: app.effects,
+        caps: app.caps,
+      },
       episodes: await recordScenario(EXAMPLE),
       mocks: {},
       observer: () => "continue",

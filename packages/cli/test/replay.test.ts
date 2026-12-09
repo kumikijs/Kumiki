@@ -110,6 +110,18 @@ describe("formatEvent bind", () => {
   });
 });
 
+describe("formatEvent effect-cancel", () => {
+  it("names the effect a refused emit released", () => {
+    const ev: ReplayEvent = {
+      kind: "effect-cancel",
+      episodeId: "ep_0001",
+      stepIndex: 3,
+      name: "save",
+    };
+    expect(formatEvent(ev)).toBe("  [effect-cancel] save");
+  });
+});
+
 describe("kumiki replay", () => {
   it("replays a single episode and prints its steps + final slots", SPAWN, () => {
     const { out, code } = replayCounter("ep_0001");
