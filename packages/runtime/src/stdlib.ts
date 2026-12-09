@@ -123,11 +123,15 @@ function instantOf(value: unknown): number {
 
 /**
  * Every field of a value that names no instant is `NaN`, and nothing else on the page marks it, so
- * `format` reports it on the channel the verification tiers read.
+ * `format` reports it on the channel the verification tiers read. A field bound to a `Time` reads
+ * its value through `format` too, though the program never calls it, so its report names the field.
  */
-function reportNoInstant(value: unknown, pattern: string): void {
+function reportNoInstant(value: unknown, pattern: string, field: string | undefined): void {
+  const shown = showReportedValue(value);
   console.error(
-    `[kumiki] Time.format(${JSON.stringify(pattern)}) was given ${showReportedValue(value)}, which names no instant, so each field renders as NaN`,
+    field === undefined
+      ? `[kumiki] Time.format(${JSON.stringify(pattern)}) was given ${shown}, which names no instant, so each field renders as NaN`
+      : `[kumiki] ${field} was given ${shown}, which names no instant, so the field shows nothing`,
   );
 }
 
@@ -198,10 +202,11 @@ export const _stdlibCore = {
     const offset = m[9] ? sign * (Number(m[10]) * 60 + Number(m[11])) * 60_000 : 0;
     return _stdlibCore.Some(at.getTime() + offset);
   },
-  formatTime(ms: unknown, pattern: unknown): string {
+  /** `field` is the bound `input` that shows `ms`, as the program writes it, when one does. */
+  formatTime(ms: unknown, pattern: unknown, field?: string): string {
     const d = new Date(instantOf(ms));
     const p = typeof pattern === "string" ? pattern : String(pattern ?? "");
-    if (Number.isNaN(d.getTime())) reportNoInstant(ms, p);
+    if (Number.isNaN(d.getTime())) reportNoInstant(ms, p, field);
     const pad = (n: number, width = 2): string => String(n).padStart(width, "0");
     const fields: Record<string, string> = {
       yyyy: pad(d.getFullYear(), 4),

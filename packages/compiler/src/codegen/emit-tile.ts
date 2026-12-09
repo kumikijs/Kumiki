@@ -1,10 +1,11 @@
 import { indexPlaceType, unaliasType } from "../assignable.ts";
 import type { Expr, TileArg, TileDef, TileExpr, TileProp, TypeExpr } from "../ast.ts";
 import { isTileExpr } from "../ast.ts";
-import { bindTarget } from "../bind-target.ts";
+import { bindTarget, targetAsWritten } from "../bind-target.ts";
 import { BUILTIN_TILES, contentArg, positionalIsTile, tileNamedAt } from "../builtins.ts";
 import { TIME_INPUT_PATTERNS } from "../input-bind.ts";
 import type { ParseReading } from "../parse-reading.ts";
+import { textLiteral } from "../text-literal.ts";
 import {
   addBind,
   bindRef,
@@ -264,13 +265,17 @@ export function bindReaderDecls(readings: ReadonlySet<ParseReading>): string[] {
 
 function boundInputValueJs(
   reading: ParseReading | null,
+  bind: Expr,
   type: Expr | undefined,
   readJs: string,
   gen: GenCtx,
 ): string {
-  if (reading === "Time") {
-    const pattern = type?.kind === "Str" ? TIME_INPUT_PATTERNS.get(type.value) : undefined;
-    if (pattern) return `_s.formatTime(${readJs}, ${JSON.stringify(pattern)})`;
+  if (reading === "Time" && type?.kind === "Str") {
+    const pattern = TIME_INPUT_PATTERNS.get(type.value);
+    if (pattern) {
+      const field = `input(bind=${targetAsWritten(bind)}, type=${textLiteral(type.value)})`;
+      return `_s.formatTime(${readJs}, ${JSON.stringify(pattern)}, ${JSON.stringify(field)})`;
+    }
   }
   return showJs(readJs, undefined, gen);
 }
@@ -358,7 +363,8 @@ function tileCallJs(
       }
       case "input": {
         const fields: string[] = [`kind: "input"`];
-        const bindInfo = extractBindPath(prop("bind"), ctx);
+        const bindExpr = prop("bind");
+        const bindInfo = extractBindPath(bindExpr, ctx);
         field(fields, "placeholder");
         field(fields, "type");
         field(fields, "id");
@@ -366,14 +372,15 @@ function tileCallJs(
         field(fields, "required");
         field(fields, "accept");
         field(fields, "multiple");
-        if (bindInfo) {
+        if (bindInfo && bindExpr) {
           fields.push(...bindFields(bindInfo));
           const reading = boundReading(bindInfo, gen);
           if (reading) {
             gen.usedReaders.add(reading);
             fields.push(`parse: ${readerName(reading)}`);
           }
-          fields.push(`value: ${boundInputValueJs(reading, prop("type"), bindInfo.read, gen)}`);
+          const value = boundInputValueJs(reading, bindExpr, prop("type"), bindInfo.read, gen);
+          fields.push(`value: ${value}`);
         } else {
           field(fields, "value", "value", show);
         }
