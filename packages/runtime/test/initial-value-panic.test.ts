@@ -4,6 +4,7 @@ import {
   _stdlibCore,
   createEpisodeLogger,
   hydrate,
+  isPanic,
   KumikiPanic,
   mount,
   renderToString,
@@ -19,10 +20,25 @@ type PanicInfo = ReturnType<typeof userPanicInfo>;
 
 const SLOT_PANIC = "Index 5 is out of range for a List of length 2";
 const ARG_PANIC = "Index 3 is out of range for a List of length 1";
+const LIVE_UNSET = "Cannot access '_live' before initialization";
 
 // What the compiled module computes for `slot n : Int = [1, 2][5]` and `loadNote(["a"][3])`.
 const outOfRange = (): unknown => _stdlibCore.index([1, 2], 5);
 const argOutOfRange = (): unknown[] => [_stdlibCore.index(["a"], 3)];
+
+/** An initial value whose computing throws `thrown`, which is not a panic. */
+const throwing = (thrown: unknown) => (): unknown => {
+  throw thrown;
+};
+
+/** What a read of a slot throws in an initial value: an error, not a panic. */
+const unsetRead = (): ReferenceError => new ReferenceError(LIVE_UNSET);
+
+/** Each kind of throw an initial value can make, with the message it carries. */
+const THROWS: [string, () => () => unknown, string][] = [
+  ["a panic", () => outOfRange, SLOT_PANIC],
+  ["an error", () => throwing(unsetRead()), LIVE_UNSET],
+];
 
 /** An effect `name` that records each input it runs with in `ran`. */
 function recorded(name: string, ran: string[], policy?: EffectSpec["policy"]): EffectSpec {
@@ -40,17 +56,23 @@ function recorded(name: string, ran: string[], policy?: EffectSpec["policy"]): E
 /**
  * An app whose slot `n` starts at what `initial` computes and whose `app.init` is `init`, built as
  * the compiled module builds it. `ran` collects each effect that ran and each `app.start`, `seen`
- * what `app.error` is told.
+ * what `app.error` is told. `slots` adds slots, each starting at what its entry computes.
  */
 function builtApp(
   initial: () => unknown,
   init: AppShape["init"] = [{ effect: "warm", args: ["a"] }],
   load?: EffectSpec["policy"],
+  slots: Record<string, () => unknown> = {},
 ) {
   const ran: string[] = [];
   const seen: PanicInfo[] = [];
   const app: AppShape = bareApp({
-    slots: { n: _stdlibCore.slotInitial("n", initial) },
+    slots: Object.fromEntries(
+      Object.entries({ n: initial, ...slots }).map(([name, compute]) => [
+        name,
+        _stdlibCore.slotInitial(name, compute),
+      ]),
+    ),
     effects: { warm: recorded("warm", ran), load: recorded("load", ran, load) },
     init,
     reducers: [
@@ -114,13 +136,56 @@ describe("mounting an app whose slot's initial value panicked", () => {
     dispose();
   });
 
-  it("shows the built-in panic display in the app's place, naming the slot", () => {
-    const { app } = builtApp(outOfRange);
+  it.each(
+    THROWS,
+  )("shows the built-in panic display for %s in the app's place, naming the slot", (_, initial, message) => {
+    const { app } = builtApp(initial());
 
     const { dispose } = mount(app, root);
 
-    expect(root.textContent).toBe(`Something went wrong: ${SLOT_PANIC}`);
+    expect(root.textContent).toBe(`Something went wrong: ${message}`);
     expect(root.querySelector("[role=alert]")?.getAttribute("data-kumiki-panic")).toBe('slot "n"');
+    dispose();
+  });
+
+  it("reports each slot whose initial value threw, and shows the display for the first", () => {
+    const { app } = builtApp(() => 1, undefined, undefined, {
+      first: outOfRange,
+      fine: () => 2,
+      second: throwing(unsetRead()),
+    });
+
+    const { dispose } = mount(app, root);
+
+    expect(errors.map(firstLine)).toEqual([
+      `[kumiki] panic in slot "first": ${SLOT_PANIC}`,
+      `[kumiki] error in slot "second": ${LIVE_UNSET}`,
+    ]);
+    expect(root.textContent).toBe(`Something went wrong: ${SLOT_PANIC}`);
+    expect(root.querySelector("[role=alert]")?.getAttribute("data-kumiki-panic")).toBe(
+      'slot "first"',
+    );
+    dispose();
+  });
+
+  it("records each throw at its slot on the episode a logger shared with the host has open as the mount runs", () => {
+    const logger = createEpisodeLogger({ memoryMax: 10 });
+    const open = logger.beginTrigger({ kind: "host" });
+    const { app } = builtApp(outOfRange, undefined, undefined, { m: throwing(unsetRead()) });
+
+    const { dispose } = mount(app, root, { episodeLogger: logger });
+    logger.endTrigger();
+
+    const steps = logger.list().find((e) => e.id === open)?.steps ?? [];
+    expect(steps.filter((s) => s.kind === "panic")).toEqual([
+      expect.objectContaining({
+        message: SLOT_PANIC,
+        location: 'slot "n"',
+        category: "slot",
+        stack: expect.stringContaining("at "),
+      }),
+      expect.objectContaining({ message: LIVE_UNSET, location: 'slot "m"', category: "slot" }),
+    ]);
     dispose();
   });
 
@@ -143,6 +208,17 @@ describe("mounting an app whose slot's initial value panicked", () => {
     expect(root.childNodes).toHaveLength(0);
   });
 
+  it("leaves what was mounted into the host since alone when disposed again", () => {
+    const stale = mount(builtApp(outOfRange).app, root);
+    stale.dispose();
+    const { dispose } = mount(builtApp(() => 2).app, root);
+
+    stale.dispose();
+
+    expect(root.textContent).toBe("n: 2");
+    dispose();
+  });
+
   it("mounts as usual when the initial value computes", async () => {
     const { app, ran } = builtApp(() => _stdlibCore.index([1, 2], 1));
 
@@ -156,22 +232,19 @@ describe("mounting an app whose slot's initial value panicked", () => {
   });
 });
 
-describe("what else starts from a slot's initial value that panicked", () => {
-  it("renderToString rejects with that panic", async () => {
-    const { app, ran } = builtApp(outOfRange);
+describe("what else starts from a slot's initial value that threw", () => {
+  it.each(THROWS)("renderToString rejects with %s, at the slot", async (_, initial, message) => {
+    const { app, ran } = builtApp(initial());
 
-    await expect(renderToString(app)).rejects.toMatchObject({
-      message: SLOT_PANIC,
-      location: 'slot "n"',
-    });
+    await expect(renderToString(app)).rejects.toMatchObject({ message, location: 'slot "n"' });
     expect(ran).toEqual([]);
   });
 
-  it.each([
-    ["a test's reset", (app: AppShape) => _stdlib.resetLive({}, app.slots, {})],
+  const STARTS: [string, (app: AppShape) => unknown][] = [
+    ["a test's reset", (app) => _stdlib.resetLive({}, app.slots, {})],
     [
       "a replay",
-      (app: AppShape) =>
+      (app) =>
         replayEpisodes({
           app: {
             live: {},
@@ -185,10 +258,64 @@ describe("what else starts from a slot's initial value that panicked", () => {
           observer: () => "continue",
         }),
     ],
-  ])("%s throws that panic", (_, start) => {
-    const { app } = builtApp(outOfRange);
+  ];
 
-    expect(() => start(app)).toThrow(expect.objectContaining({ location: 'slot "n"' }));
+  it.each(
+    STARTS.flatMap(([start, run]) =>
+      THROWS.map(([thrown, initial, message]) => [start, thrown, run, initial, message] as const),
+    ),
+  )("%s throws %s, at the slot", (_, __, start, initial, message) => {
+    const { app } = builtApp(initial());
+
+    expect(() => start(app)).toThrow(expect.objectContaining({ message, location: 'slot "n"' }));
+  });
+
+  it("throws a panic at the slot whose cause is an error that is not a panic", async () => {
+    const thrown = unsetRead();
+    const { app } = builtApp(throwing(thrown));
+
+    const rejected: unknown = await renderToString(app).catch((e: unknown) => e);
+
+    expect(isPanic(rejected)).toBe(true);
+    expect((rejected as Error).cause).toBe(thrown);
+  });
+});
+
+describe("hydrating a page rendered where a slot's initial value computed", () => {
+  /** Render on the server the app `server` builds, and hydrate it with the app `client` builds. */
+  async function hydrated(server: AppShape, client: AppShape) {
+    const rendered = await renderToString(server);
+    root.innerHTML = rendered.html;
+    errors.length = 0;
+    return hydrate(client, root, rendered);
+  }
+
+  /** `app`, with each of its slots declared `volatile`, which a server snapshot does not hold. */
+  function volatile(app: AppShape): AppShape {
+    for (const meta of Object.values(app.slots)) meta.volatile = true;
+    return app;
+  }
+
+  it("starts the slot from the page's snapshot, and starts the app", async () => {
+    const client = builtApp(outOfRange);
+
+    const { dispose } = await hydrated(builtApp(() => 2).app, client.app);
+
+    expect(root.textContent).toBe("n: 2");
+    expect(client.ran).toEqual(["app.start"]);
+    expect(errors).toEqual([]);
+    dispose();
+  });
+
+  it("replaces the page with the panic display for a volatile slot, which the snapshot does not hold", async () => {
+    const client = builtApp(outOfRange);
+
+    const { dispose } = await hydrated(volatile(builtApp(() => 2).app), volatile(client.app));
+
+    expect(root.textContent).toBe(`Something went wrong: ${SLOT_PANIC}`);
+    expect(errors.map(firstLine)).toEqual([`[kumiki] panic in slot "n": ${SLOT_PANIC}`]);
+    expect(client.ran).toEqual([]);
+    dispose();
   });
 });
 

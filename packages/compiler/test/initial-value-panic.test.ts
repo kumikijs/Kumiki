@@ -30,6 +30,15 @@ describe("a slot's initial value in the compiled module", () => {
   });
 
   it.each([
+    ["Int = [1, 2][1]", { n: 2 }],
+    ["Int = [1, 2][5]", {}],
+  ])("leaves the app's live values holding the slot only when it has a value: %s", async (slot, live) => {
+    const app = await loadApp<AppShape>(program(slot));
+
+    expect(app.live).toStrictEqual(live);
+  });
+
+  it.each([
     "Int = -1",
     'Text = "x"',
     "Bool = true",
