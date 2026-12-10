@@ -928,13 +928,6 @@ describe("a `from-log` mock with no recorded result left", () => {
   const trimmed = (id: string): EpisodeLogEntry => started(id, loaded.slice(2));
   const fromLog: Record<string, EpisodeMockPolicy> = { loadUser: { policy: "from-log" } };
 
-  const episodeTest = (
-    episodes: EpisodeLogEntry[],
-    ex: Parameters<typeof _stdlibTest.runEpisodeTest>[0]["expect"],
-    mocks: Record<string, EpisodeMockPolicy> = fromLog,
-    app: ReplayableApp = makeLoadUserApp(),
-  ): TestResult => _stdlibTest.runEpisodeTest({ name: "go", app, episodes, mocks, expect: ex });
-
   /** Where each `loadUser` result came from, and the report, over a replay of `episodes`. */
   function sourcesOf(
     app: ReplayableApp,
@@ -988,7 +981,7 @@ describe("a `from-log` mock with no recorded result left", () => {
       { episodeId: "ep_b", effect: "loadUser" },
       { episodeId: "ep_b", effect: "loadUser" },
     ]);
-    expect(episodeTest(episodes, {}, fromLog, app)).toMatchObject({
+    expect(episodeTest(app, episodes, {}, fromLog)).toMatchObject({
       actual: [
         "ep_a: no recorded result left for loadUser",
         "ep_b: no recorded result left for loadUser",
@@ -1003,8 +996,8 @@ describe("a `from-log` mock with no recorded result left", () => {
     ["slots-equal the initial slots", { slotsEqual: { user: null, error: null } }],
     ["slots-equal: from-log", { slotsEqual: "from-log" as const, noPanics: true }],
   ])("fails an episode-test naming the episode and the effect, whatever expect names (%s)", (_, ex) => {
-    expect(episodeTest([trimmed("ep_go")], ex)).toEqual({
-      name: "go",
+    expect(episodeTest(makeLoadUserApp(), [trimmed("ep_go")], ex, fromLog)).toEqual({
+      name: TEST,
       pass: false,
       expected: "a recorded result for every emit a from-log mock answers",
       actual: "ep_go: no recorded result left for loadUser",
@@ -1013,13 +1006,10 @@ describe("a `from-log` mock with no recorded result left", () => {
   });
 
   it("reports an entry reducer's missing result ahead of it", () => {
-    const bootstrap: EpisodeLogEntry = {
-      id: "ep_boot",
-      trigger: { kind: "ssr.hydrate", target: "/" },
-      status: "completed",
-      steps: [{ kind: "reducer", name: "setUser", "slot-diffs": [], emits: [] }],
-    };
-    expect(episodeTest([started("ep_go"), bootstrap], {})).toMatchObject({
+    const boot = bootstrap("ep_boot", [
+      { kind: "reducer", name: "setUser", "slot-diffs": [], emits: [] },
+    ]);
+    expect(episodeTest(makeLoadUserApp(), [started("ep_go"), boot], {}, fromLog)).toMatchObject({
       pass: false,
       actual: "ep_boot: no recorded result for setUser",
     });
@@ -1030,7 +1020,7 @@ describe("a `from-log` mock with no recorded result left", () => {
     ["the mock is `ignore`", [started("ep_go")], { loadUser: { policy: "ignore" } }],
   ])("passes an episode-test when %s", (_, episodes, mocks) => {
     const ex = { slotsEqual: "from-log" as const, noPanics: true, noErrors: true };
-    expect(episodeTest(episodes, ex, mocks)).toEqual({ name: "go", pass: true });
+    expect(episodeTest(makeLoadUserApp(), episodes, ex, mocks)).toEqual({ name: TEST, pass: true });
   });
 });
 
