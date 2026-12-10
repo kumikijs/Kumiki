@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { feature } from "@kumikijs/examples";
 import type { ReplayEvent } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { formatEvent } from "../src/replay.ts";
@@ -13,6 +14,8 @@ const COUNTER = resolve(here, "fixtures/replay/counter.kumiki");
 const COUNTER_LOG = resolve(here, "fixtures/replay/counter.log.jsonl");
 const PERSIST = resolve(here, "fixtures/replay/persist.kumiki");
 const PERSIST_LOG = resolve(here, "fixtures/replay/persist.log.jsonl");
+const STATUS_HANDLER = feature("401-replay-status-handler-result");
+const STATUS_HANDLER_LOG = STATUS_HANDLER.replace(/\.kumiki$/, ".fixture.jsonl");
 
 const replayCounter = (...args: string[]) =>
   runCli(["replay", COUNTER, "--from-log", COUNTER_LOG, ...args]);
@@ -200,6 +203,14 @@ describe("kumiki replay", () => {
     const { out, code } = replayCounter(...args);
     expect(code).toBe(exit);
     expect(out).toMatch(message);
+  });
+
+  it("hands a reducer `app.http` names for a status the result routed to it", SPAWN, () => {
+    const { stdout, code } = runCli(["replay", STATUS_HANDLER, "--from-log", STATUS_HANDLER_LOG]);
+    expect(stdout).toContain('[reducer] signedOut  session: "guest" -> "signed out: HTTP 401"');
+    expect(stdout).not.toContain("no recorded result");
+    expect(stdout).not.toContain("entry results missing:");
+    expect(code).toBe(0);
   });
 
   it("names an episode whose entry reducer is not in the program, and exits 1", SPAWN, () => {

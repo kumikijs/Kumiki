@@ -179,6 +179,7 @@ export async function replayCmd(
       reducers: app.reducers,
       effects: app.effects,
       caps: app.caps,
+      ...(app.http ? { http: app.http } : {}),
     },
     episodes,
     mocks: opts.mocks,

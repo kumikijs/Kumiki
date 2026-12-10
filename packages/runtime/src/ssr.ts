@@ -1,3 +1,4 @@
+import { statusHandler } from "./core/effects.ts";
 import { STANDARD_EFFECTS } from "./core/standard-effects.ts";
 import {
   type AppShape,
@@ -13,7 +14,6 @@ import {
   pickRootTile,
   type RedirectEntry,
   type RoutingImpl,
-  readStatus,
   recordRenderPanic,
   reportPanic,
   reportRefusedEmit,
@@ -201,25 +201,11 @@ async function dispatchEmit(
       matched++;
       followUps.push(...applyReducerOnSsr(r, live, app.slots, payload, logger, dirty));
     }
-    if (result.kind === "err" && app.http) {
-      const status = readStatus(result.value);
-      if (status !== null) {
-        const name =
-          status === 401
-            ? app.http.on401
-            : status === 403
-              ? app.http.on403
-              : status >= 500
-                ? app.http.on5xx
-                : undefined;
-        if (name) {
-          const r = app.reducers.find((x) => x.name === name);
-          if (r) {
-            matched++;
-            followUps.push(...applyReducerOnSsr(r, live, app.slots, payload, logger, dirty));
-          }
-        }
-      }
+    const name = result.kind === "err" ? statusHandler(app.http, result.value) : undefined;
+    const handler = name ? app.reducers.find((x) => x.name === name) : undefined;
+    if (handler) {
+      matched++;
+      followUps.push(...applyReducerOnSsr(handler, live, app.slots, payload, logger, dirty));
     }
     if (result.kind === "err" && matched === 0) {
       reportUnhandledEffectError(emit.effect, result.value);
