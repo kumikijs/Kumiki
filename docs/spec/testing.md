@@ -277,6 +277,8 @@ property-given ::= 'slots' ':' record-lit | 'event' ':' event-lit
 
 `run-reducer(name)` answers the state the reducer leaves, `{slots: {…}}`, and its `slots` are typed with the program's declared slots (plus the runtime's `route`). A read through it is checked like a read of the slot itself: `run-reducer(add).slots.tags.to-list` on a `Set(Int)` is a `List(Int)` whose keys read back as numbers ([Standard Library §2.2.2](./stdlib.md#_2-2-2-set-t)), and a slot name the program does not declare is [E0108](./errors.md#e0108-undef-member) rather than an `undefined` that fails the property as a counterexample.
 
+Chained, `.run-reducer(name)` starts from its receiver, so the receiver has to be a whole state, of the type `run-reducer(name)` answers: a step before it (`run-reducer(add).run-reducer(remove)`), one a `let` binds or an `if` or `match` chooses, or a record that writes the whole table — exactly the declared slots and `route` — which the step then starts from in place of `given.slots`. That record's values are checked as a `given.slots` seed's are: a `Set` slot takes a list literal, and `route` names as many of its fields as the test needs, the runtime completing the rest from the empty route as it does a seed's. Any other receiver is [E0201](./errors.md#e0201-type-mismatch) where it is written — an `Int`, a `Text`, `{}`, the `slots` of a step, a record that leaves a slot out or names one the program does not declare, an `if` or `match` branch that is not a whole state, or a value whose type the checker cannot decide — because a step from it would read every slot the receiver does not hold at its declared default. A trial's starting slots are seeded in `given.slots`.
+
 A trial whose `run-reducer` batch a refinement rejects **fails** ([batching](./runtime.md#a-batch-commits-all-or-nothing)). Its batch did not commit, so the step has no state to answer: an invariant read against the state it started from would hold about a step that never happened. Below, `inc` cannot take `count` past 3, and `run-reducer(inc).slots.count >= 0` would hold on the trial where `n` is 3 had the refused step answered the table it started from:
 
 ```kumiki snippet
@@ -301,6 +303,37 @@ FAIL  inc-stays-in-range (1 cases, 2ms)
 ```
 
 A property therefore holds only over trials in which every `run-reducer` committed. To state what happens when a batch is refused, write a reducer-test, whose `expect` names the slots a refused batch leaves ([§8.2.3](#_8-2-3-the-batch-rule-applies-here-too)); to keep a property clear of the refusal, generate the inputs the reducer accepts (`n: Int where between(0, 2)`).
+
+A trial that panics or throws **fails** too, whether the throw comes from a reducer `run-reducer` runs or from the invariant itself, such as `xs[0]` on an empty list. It is told apart from an invariant that is false. Shrinking keeps to trials that fail the same way: a trial that panicked shrinks only through trials that panic, one that threw only through trials that throw, and neither moves to a trial whose invariant is merely false ([§8.3.2](#_8-3-2-generators)). The counterexample line then ends with what the shrunk trial threw: `— panicked: <message>` for a panic, and `— threw: <message>` for any other throw, where a thrown value that is not an error is written as text. A false invariant adds nothing after the counterexample. Below, `inc` panics once `count` is past 5:
+
+```kumiki snippet
+slot count : Int = 0
+reducer inc on=ui.click(IncBtn) do= if count > 5 then panic("count too big") else count := count + 1
+tile IncBtn = button(text="+1")
+
+test inc-panics =
+    property-test
+        for-all   = {n: Int where between(6, 50)}
+        given     = {slots: {count: n}, event: {type: ui.click, target: IncBtn}}
+        invariant = run-reducer(inc).slots.count == n + 1
+
+test invariant-false =
+    property-test
+        for-all   = {n: Int where between(0, 5)}
+        given     = {slots: {count: n}, event: {type: ui.click, target: IncBtn}}
+        invariant = run-reducer(inc).slots.count == n + 2
+```
+
+```
+FAIL  inc-panics (1 cases, 2ms)
+  expected: invariant holds for all generated inputs
+  actual:   counterexample (case 1/100): {"n":6} — panicked: count too big
+  diff at:  (property)
+FAIL  invariant-false (1 cases, 1ms)
+  expected: invariant holds for all generated inputs
+  actual:   counterexample (case 1/100): {"n":0}
+  diff at:  (property)
+```
 
 ### 8.3.2 Generators
 
@@ -496,7 +529,7 @@ The log's episodes replay in the order the log lists them, which is the order th
 
 A slot a bound control wrote is recorded on the `bind` step of that write ([runtime.md §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)), and `from-log` reads its value from that step's `slot-diffs` as it reads a reducer's from a `reducer` step's. So a log that ends with typing no reducer follows expects the field's slot at what was typed, and the replay, which makes the write again, ends there.
 
-`no-panics: true` fails the test when a replayed reducer panics or replay refuses an emit ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), and `no-errors: true` when an effect's `err` reaches no `.err` reducer ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)); each is reported only when its key is `true`. The runner first checks that every episode was replayed ([Use Cases](#_8-6-2-use-cases)), then judges these two in that order, both ahead of `slots-equal`, and reports the first that fails. A reducer that panicked writes nothing and emits nothing, and a dropped `err` runs no reducer, so the slots either would have reached keep their old values: compared first, a slot diff would report that symptom in place of its cause.
+`no-panics: true` fails the test when a replayed reducer panics or replay refuses an emit ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), and `no-errors: true` when an effect's `err` reaches no `.err` reducer ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)); each is reported only when its key is `true`. The runner first checks that the log holds an episode and that every episode in it was replayed ([Use Cases](#_8-6-2-use-cases)), then judges these two in that order, both ahead of `slots-equal`, and reports the first that fails. A reducer that panicked writes nothing and emits nothing, and a dropped `err` runs no reducer, so the slots either would have reached keep their old values: compared first, a slot diff would report that symptom in place of its cause.
 
 ```
 FAIL  bug-2026-05-21
@@ -527,6 +560,17 @@ FAIL  replay-renamed (Nms)
 ```
 
 Replay has nothing to run such an episode with ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), and an episode that is not replayed raises no panic and no error, so `no-panics` / `no-errors` alone would hold over it on the very rename that stopped it testing anything. Record the log again, or give the reducer the name the log has. An entry `reducer` step with no `name` fails it the same way, with `reducer step <n> has no name`, and so does a `bind` step naming a slot the program no longer declares (`no slot named "<name>"`), one with no `slot`, and one that shares its episode with a `reducer` step. An `ssr.hydrate` bootstrap with no entry reducer at all is one in which no reducer ran, and replays clean; an episode a bound control's write recorded replays that write; any other episode without one fails it with `no reducer step`. runtime.md §10.5.3 says why.
+
+A log with no episodes at all — an empty file, one of only blank lines, or `[]` — **fails** an `episode-test` the same way, whatever its `expect` names, and ahead of every check it makes:
+
+```
+FAIL  replay-empty-log (Nms)
+  expected: at least one episode in the log
+  actual:   the log holds no episodes, so nothing was replayed
+  diff at:  load
+```
+
+Replaying nothing leaves every slot at its initial value, which is what `slots-equal: from-log` expects of a log that wrote none, and raises no panic and no error, so `from-log`, `no-panics` and `no-errors` would all hold over a fixture that a failed re-record emptied. Record the log again.
 
 ## 8.7 The Runner
 
