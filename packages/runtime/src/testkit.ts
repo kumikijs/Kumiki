@@ -324,8 +324,8 @@ export const _stdlibTest = {
       };
     }
     // An entry reducer whose result the log lacks ran with no `$1`, so the slots it wrote and any
-    // panic it raised come from the missing value, not the program: each `expect` would pass over
-    // it, or name a slot rather than the missing result.
+    // panic it raised come from the missing value, not the program: each `expect` would hold over
+    // it, or name a slot or a panic rather than the missing result.
     if (report.entryResultsMissing.length > 0) {
       return {
         name,
