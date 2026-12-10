@@ -236,11 +236,25 @@ test bootstrap-without-its-result =
         mocks  = {}
         expect = {no-panics: true, no-errors: true}
 `;
-  const episode = (steps: string): string =>
-    `{"id":"ep_0001","trigger":{"kind":"ssr.hydrate","target":"/"},"steps":[${steps}{"kind":"reducer","name":"loaded","slot-diffs":[{"name":"n","before":0,"after":5}],"emits":[]}],"status":"completed"}\n`;
+  /** A log of one `ssr.hydrate` bootstrap whose entry is `loaded`, after `steps`. */
+  const episode = (steps: object[]): string =>
+    `${JSON.stringify({
+      id: "ep_0001",
+      trigger: { kind: "ssr.hydrate", target: "/" },
+      steps: [
+        ...steps,
+        {
+          kind: "reducer",
+          name: "loaded",
+          "slot-diffs": [{ name: "n", before: 0, after: 5 }],
+          emits: [],
+        },
+      ],
+      status: "completed",
+    })}\n`;
 
   it("fails, naming the episode and the reducer", async () => {
-    expect(await testOver(BOOTSTRAP, episode(""))).toMatchObject({
+    expect(await testOver(BOOTSTRAP, episode([]))).toMatchObject({
       result: {
         name: "bootstrap-without-its-result",
         pass: false,
@@ -253,8 +267,10 @@ test bootstrap-without-its-result =
   });
 
   it("passes once the log carries that result", async () => {
-    const result =
-      '{"kind":"effect-start","name":"load","args":["n"]},{"kind":"effect-end","name":"load","result":"ok","value":5},';
+    const result = [
+      { kind: "effect-start", name: "load", args: ["n"] },
+      { kind: "effect-end", name: "load", result: "ok", value: 5 },
+    ];
     expect(await testOver(BOOTSTRAP, episode(result))).toMatchObject({
       result: { name: "bootstrap-without-its-result", pass: true },
       failed: 0,

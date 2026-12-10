@@ -1,0 +1,51 @@
+# Feature (testing.md): an episode-test fails when its log lacks the result an
+# `.ok` / `.err` entry reducer ran on.
+#
+# The fixture next to this file is the `ssr.hydrate` bootstrap the SSR pass
+# records for this program: `fetchUser`'s `effect-start` and `effect-end`, then
+# `loaded`, the `.ok` reducer that took its result. The bootstrap's trigger
+# carries no payload, so replay hands `loaded` that `effect-end`'s value as
+# `$1`, and `replay-entry-result` passes as written.
+#
+# Trim the two effect steps from the fixture and replay runs `loaded` with no
+# `$1`. Reading `$u.name` then panics, so `no-panics` would name a panic the
+# program does not raise; a reducer that wrote `$u` through unread would raise
+# nothing, and `no-panics` would hold over it. Either way the expectations
+# would be judged on a value the log lost, so the test fails ahead of every
+# check it makes, and `kumiki test` prints:
+#
+#   FAIL  replay-entry-result (Nms)
+#     expected: a recorded result for every entry reducer
+#     actual:   ep_…: no recorded result for loaded
+#     diff at:  episodes
+#
+# Recording the log again makes the test pass.
+#
+# `packages/tests/src/replay-entry-result-missing.test.ts` checks the fixture
+# is what the SSR pass records, runs this test as written, where it passes, and
+# over the fixture without its effect steps, where it fails.
+
+type User = {name: Text}
+
+slot name : Text = "nobody"
+
+effect fetchUser cap=http.get
+                 in=Unit
+                 out=Result(User, HttpError)
+                 map-request={url: "/api/user", decode: Decoder.Json(User)}
+
+reducer loaded on=fetchUser.ok($u, _)  do= name := $u.name
+reducer failed on=fetchUser.err($e, _) do= name := "failed"
+
+tile App = column(text("name=" + name)) {pad: "md"}
+
+app ReplayEntryResult
+    caps   = [http.get]
+    routes = {"/" -> App, "/404" -> App}
+    init   = [fetchUser()]
+
+test replay-entry-result =
+    episode-test
+        load   = "400-replay-entry-result-missing.fixture.jsonl"
+        mocks  = {}
+        expect = {slots-equal: from-log, no-panics: true, no-errors: true}
