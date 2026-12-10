@@ -234,7 +234,7 @@ test bootstrap-without-its-result =
     episode-test
         load   = "log.jsonl"
         mocks  = {}
-        expect = {no-panics: true, no-errors: true}
+        expect = {slots-equal: from-log, no-panics: true, no-errors: true}
 `;
   /** A log of one `ssr.hydrate` bootstrap whose entry is `loaded`, after `steps`. */
   const episode = (steps: object[]): string =>
@@ -266,7 +266,7 @@ test bootstrap-without-its-result =
     });
   });
 
-  it("passes once the log carries that result", async () => {
+  it("passes once the log carries that result, replaying it into the slot", async () => {
     const result = [
       { kind: "effect-start", name: "load", args: ["n"] },
       { kind: "effect-end", name: "load", result: "ok", value: 5 },
