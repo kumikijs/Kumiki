@@ -16,6 +16,7 @@ import {
   recordInRenderPass,
   refinementRejectionOf,
   type SlotGate,
+  showReportedValue,
   slotAccepts,
   slotInitial,
   tokenRef,
@@ -120,6 +121,20 @@ function instantOf(value: unknown): number {
   return parsed._tag === "Some" ? (parsed._0 as number) : Number.NaN;
 }
 
+/**
+ * Every field of a value that names no instant is `NaN`, and nothing else on the page marks it, so
+ * `format` reports it on the channel the verification tiers read. A field bound to a `Time` reads
+ * its value through `format` too, though the program never calls it, so its report names the field.
+ */
+function reportNoInstant(value: unknown, pattern: string, field: string | undefined): void {
+  const shown = showReportedValue(value);
+  console.error(
+    field === undefined
+      ? `[kumiki] Time.format(${JSON.stringify(pattern)}) was given ${shown}, which names no instant, so each field renders as NaN`
+      : `[kumiki] ${field} was given ${shown}, which names no instant, so the field shows nothing`,
+  );
+}
+
 const ISO_TIME =
   /^(\d{4})-(\d{2})-(\d{2})(?:[Tt ]([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.(\d+))?)?)?([Zz]|([+-])([01]\d|2[0-3]):([0-5]\d))?$/;
 
@@ -187,9 +202,11 @@ export const _stdlibCore = {
     const offset = m[9] ? sign * (Number(m[10]) * 60 + Number(m[11])) * 60_000 : 0;
     return _stdlibCore.Some(at.getTime() + offset);
   },
-  formatTime(ms: unknown, pattern: unknown): string {
+  /** `field` is the bound `input` that shows `ms`, as the program writes it, when one does. */
+  formatTime(ms: unknown, pattern: unknown, field?: string): string {
     const d = new Date(instantOf(ms));
     const p = typeof pattern === "string" ? pattern : String(pattern ?? "");
+    if (Number.isNaN(d.getTime())) reportNoInstant(ms, p, field);
     const pad = (n: number, width = 2): string => String(n).padStart(width, "0");
     const fields: Record<string, string> = {
       yyyy: pad(d.getFullYear(), 4),
