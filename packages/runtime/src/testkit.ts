@@ -1,6 +1,7 @@
 import {
   batchRejections,
   type EmitSpec,
+  initialValues,
   isPanic,
   type ReducerSpec,
   type RefinementRejection,
@@ -165,15 +166,21 @@ export const _stdlibTest = {
     }
     return { name, pass: true, cases: count };
   },
+  /**
+   * A seed given as a function is called after the reset, so a seed that reads `live` reads the
+   * declared values and the empty route. A seed given as a record was already evaluated by its
+   * caller.
+   */
   resetLive(
     live: Record<string, unknown>,
     slots: Record<string, { value: unknown }>,
-    given: Record<string, unknown>,
+    seed: Record<string, unknown> | (() => Record<string, unknown>),
   ): void {
     for (const k of Object.keys(live)) delete live[k];
-    for (const [k, v] of Object.entries(slots)) live[k] = v.value;
+    Object.assign(live, initialValues(slots));
     seedRoute(live);
     const base = live.route;
+    const given = typeof seed === "function" ? seed() : seed;
     Object.assign(live, given);
     const seeded = given.route;
     if (seeded && typeof seeded === "object" && !Array.isArray(seeded)) {
@@ -291,6 +298,17 @@ export const _stdlibTest = {
     };
   }): TestResult {
     const { name, app, episodes, mocks, expect } = input;
+    // Replaying no episode leaves every slot at its initial value, which is what `from-log` expects
+    // of an empty log, and raises nothing, so `from-log`, `no-panics` and `no-errors` would all hold.
+    if (episodes.length === 0) {
+      return {
+        name,
+        pass: false,
+        expected: "at least one episode in the log",
+        actual: "the log holds no episodes, so nothing was replayed",
+        diffAt: "load",
+      };
+    }
     const report = replayEpisodes({ app, episodes, mocks, observer: () => "continue" });
 
     // Ahead of every `expect`: an episode that was not replayed moved no slot and raised

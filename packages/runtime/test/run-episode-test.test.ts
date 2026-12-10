@@ -709,6 +709,45 @@ describe("an episode whose entry reducer is not in the program", () => {
   });
 });
 
+describe("an episode-test over a log with no episodes", () => {
+  it.each([
+    [
+      "slots-equal: from-log + no-panics + no-errors",
+      { slotsEqual: "from-log" as const, noPanics: true, noErrors: true },
+    ],
+    ["slots-equal the initial slots", { slotsEqual: { count: 0 } }],
+    ["slots-equal a value no replay of nothing reaches", { slotsEqual: { count: 1 } }],
+    ["no-panics", { noPanics: true }],
+    ["nothing", {}],
+  ])("fails, whatever expect names (%s)", (_, ex) => {
+    const result = _stdlibTest.runEpisodeTest({
+      name: "replay-empty-log",
+      app: makeCounterApp(),
+      episodes: [],
+      mocks: {},
+      expect: ex,
+    });
+    expect(result).toEqual({
+      name: "replay-empty-log",
+      pass: false,
+      expected: "at least one episode in the log",
+      actual: "the log holds no episodes, so nothing was replayed",
+      diffAt: "load",
+    });
+  });
+
+  it("passes over a log of one episode that replays to the slots it recorded", () => {
+    const result = _stdlibTest.runEpisodeTest({
+      name: "replay-one",
+      app: makeCounterApp(),
+      episodes: [incEpisode(1)],
+      mocks: {},
+      expect: { slotsEqual: "from-log", noPanics: true, noErrors: true },
+    });
+    expect(result).toEqual({ name: "replay-one", pass: true });
+  });
+});
+
 describe("ReplayReport.replayed", () => {
   it("counts the episodes replay ran, stopping with the one --until-step stopped in", () => {
     const run = (untilStep?: number) =>
