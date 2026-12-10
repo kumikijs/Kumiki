@@ -112,8 +112,12 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | [E0225](./errors.md#e0225-radio-bind-without-value) | `radio-bind-without-value` | tile | forms |
 | [E0226](./errors.md#e0226-input-bind-type) | `input-bind-type` | tile | forms |
 | [E0227](./errors.md#e0227-non-exhaustive-match) | `non-exhaustive-match` | type | core |
+| [E0228](./errors.md#e0228-undef-route-pattern) | `undef-route-pattern` | reducer | routing |
 | [E0229](./errors.md#e0229-bind-target-not-slot) | `bind-target-not-slot` | tile | forms |
+| [E0230](./errors.md#e0230-error-field-not-path) | `error-field-not-path` | tile | forms |
 | [E0231](./errors.md#e0231-reserved-type-name) | `reserved-type-name` | type | core |
+| [E0232](./errors.md#e0232-index-into-set) | `index-into-set` | all | core |
+| [E0233](./errors.md#e0233-policy-key-type) | `policy-key-type` | effect | http |
 | [E0234](./errors.md#e0234-reserved-effect-name) | `reserved-effect-name` | effect | stdlib |
 | [E0235](./errors.md#e0235-null-value) | `null-value` | all | core |
 | [E0236](./errors.md#e0236-tile-as-content) | `tile-as-content` | tile | core |
@@ -121,6 +125,7 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | [E0238](./errors.md#e0238-unindexable-read) | `unindexable-read` | all | core |
 | [E0239](./errors.md#e0239-negative-theme-length) | `negative-theme-length` | app | style |
 | [E0240](./errors.md#e0240-reserved-field-name) | `reserved-field-name` | all | core |
+| [E0242](./errors.md#e0242-parse-skips-refinement) | `parse-skips-refinement` | all | stdlib |
 | [W0213](./errors.md#w0213-handler-on-inert-tile-warning) | `handler-on-inert-tile` | tile | core |
 | [W0214](./errors.md#w0214-fmt-placeholder-argument-mismatch-warning) | `fmt-placeholder-argument-mismatch` | all | stdlib |
 | [W0216](./errors.md#w0216-selection-beside-bind-warning) | `selection-beside-bind` | tile | forms |
