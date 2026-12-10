@@ -174,6 +174,8 @@ property-given ::= 'slots' ':' record-lit | 'event' ':' event-lit
 
 `run-reducer(name)` は reducer が残す状態 `{slots: {…}}` を返し、その `slots` はプログラムが宣言した slot（とランタイムの `route`）で型付けされる。これを通した読み取りは slot そのものの読み取りと同じように検査される: `Set(Int)` に対する `run-reducer(add).slots.tags.to-list` はキーが数値として読み戻される `List(Int)` であり（[標準ライブラリ §2.2.2](./stdlib.md#_2-2-2-set-t)）、プログラムが宣言していない slot 名は、property を反例として失敗させる `undefined` ではなく [E0108](./errors.md#e0108-undef-member) になる。
 
+連鎖して書く `.run-reducer(name)` はレシーバから手順を始めるので、レシーバは状態全体、つまり `run-reducer(name)` が返す型でなければならない：直前の手順（`run-reducer(add).run-reducer(remove)`）、`let` が束縛するか `if` または `match` が選ぶ手順、またはテーブル全体——宣言された slot と `route` をちょうど——を書いたレコードであり、レコードの場合は `given.slots` の代わりにそれから手順が始まる。そのレコードの値は `given.slots` の seed と同じく検査される：`Set` の slot にはリストリテラルを書け、`route` にはテストが必要とするだけのフィールドを書けば、残りは seed と同じくランタイムが空のルートから補う。それ以外のレシーバ——`Int`、`Text`、`{}`、手順の `slots`、slot を書き漏らしたかプログラムが宣言していない slot を書いたレコード、状態全体でない `if` や `match` の分岐、チェッカーが型を決められない値——は、書かれた位置で [E0201](./errors.md#e0201-type-mismatch) となる。そうしたレシーバから手順を進めると、レシーバが持たない slot を宣言された既定値で読むことになるためである。試行の開始時の slot は `given.slots` で seed する。
+
 `run-reducer` のバッチを refinement が拒否した試行は**失敗する**（[batching](./runtime.md#a-batch-commits-all-or-nothing)）。バッチはコミットされていないので、そのステップには返す状態が無い。開始時の状態に対して invariant を読めば、起きていないステップについて性質が成り立ってしまう。下の `inc` は `count` を 3 より先へ進められず、拒否されたステップが開始時のテーブルを返していたなら、`n` が 3 の試行で `run-reducer(inc).slots.count >= 0` が成り立ってしまう：
 
 ```kumiki snippet
@@ -198,6 +200,37 @@ FAIL  inc-stays-in-range (1 cases, 2ms)
 ```
 
 したがって property が成り立つのは、どの `run-reducer` のバッチもコミットされた試行の上だけである。バッチが拒否されたときに何が起きるかを表明するには reducer テストを書く。その `expect` は拒否されたバッチが残す slot を名指しする（[§8.2.3](#_8-2-3-the-batch-rule-applies-here-too)）。property を拒否から切り離すには、reducer が受け入れる入力を生成する（`n: Int where between(0, 2)`）。
+
+panic した試行と throw した試行も**失敗する**。`run-reducer` が実行する reducer が throw した場合も、空のリストに対する `xs[0]` のように invariant そのものが throw した場合も同じである。これは invariant が偽である場合と区別される。縮小は同じように失敗する試行だけを通る：panic した試行は panic する試行だけを、throw した試行は throw する試行だけを通って縮小され、どちらも invariant が偽になるだけの試行へは移らない（[§8.3.2](#_8-3-2-generators)）。反例の行の末尾には、縮小後の試行が投げたものが付く：panic なら `— panicked: <message>`、それ以外の throw なら `— threw: <message>` である。投げられた値がエラーでなければ、テキストとして書かれる。invariant が偽なら、反例の後には何も付かない。下の `inc` は `count` が 5 を超えると panic する：
+
+```kumiki snippet
+slot count : Int = 0
+reducer inc on=ui.click(IncBtn) do= if count > 5 then panic("count too big") else count := count + 1
+tile IncBtn = button(text="+1")
+
+test inc-panics =
+    property-test
+        for-all   = {n: Int where between(6, 50)}
+        given     = {slots: {count: n}, event: {type: ui.click, target: IncBtn}}
+        invariant = run-reducer(inc).slots.count == n + 1
+
+test invariant-false =
+    property-test
+        for-all   = {n: Int where between(0, 5)}
+        given     = {slots: {count: n}, event: {type: ui.click, target: IncBtn}}
+        invariant = run-reducer(inc).slots.count == n + 2
+```
+
+```
+FAIL  inc-panics (1 cases, 2ms)
+  expected: invariant holds for all generated inputs
+  actual:   counterexample (case 1/100): {"n":6} — panicked: count too big
+  diff at:  (property)
+FAIL  invariant-false (1 cases, 1ms)
+  expected: invariant holds for all generated inputs
+  actual:   counterexample (case 1/100): {"n":0}
+  diff at:  (property)
+```
 
 ### 8.3.2 ジェネレータ {#_8-3-2-generators}
 
@@ -393,7 +426,7 @@ episode-expect ::= 'slots-equal' ':' (record-lit | 'from-log')
 
 bind したコントロールが書いた slot は、その書き込みの `bind` step に記録される（[runtime.md §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)）。`from-log` は reducer の書いた値を `reducer` step から読むのと同じく、その値をその step の `slot-diffs` から読む。したがって、どの reducer も後に続かない入力で終わるログは、フィールドの slot を入力された値で期待し、書き込みをやり直す replay もそこで終わる。
 
-`no-panics: true` は replay した reducer が panic したとき、あるいは replay が emit を拒否したときに（[runtime.md §10.5.3](./runtime.md#_10-5-3-replay)）、`no-errors: true` は effect の `err` がどの `.err` reducer にも届かないときに（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）テストを失敗させる。どちらも、そのキーが `true` のときにだけ報告される。ランナーはまずすべての episode が replay されたことを確かめ（[用途](#_8-6-2-use-cases)）、次にこの 2 つをこの順に、どちらも `slots-equal` より先に判定し、最初に失敗したものを報告する。panic した reducer は何も書かず何も emit せず、取りこぼされた `err` はどの reducer も走らせないので、そのどちらかが届くはずだった slot は元の値のままになる。先に比較すれば、slot の差分が原因の代わりにその症状を報告してしまう。
+`no-panics: true` は replay した reducer が panic したとき、あるいは replay が emit を拒否したときに（[runtime.md §10.5.3](./runtime.md#_10-5-3-replay)）、`no-errors: true` は effect の `err` がどの `.err` reducer にも届かないときに（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）テストを失敗させる。どちらも、そのキーが `true` のときにだけ報告される。ランナーはまずログに episode があり、そのすべてが replay されたことを確かめ（[用途](#_8-6-2-use-cases)）、次にこの 2 つをこの順に、どちらも `slots-equal` より先に判定し、最初に失敗したものを報告する。panic した reducer は何も書かず何も emit せず、取りこぼされた `err` はどの reducer も走らせないので、そのどちらかが届くはずだった slot は元の値のままになる。先に比較すれば、slot の差分が原因の代わりにその症状を報告してしまう。
 
 ```
 FAIL  bug-2026-05-21
@@ -424,6 +457,17 @@ FAIL  replay-renamed (Nms)
 ```
 
 replay にはそのような episode を走らせる手段がなく（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）、replay されない episode は panic もエラーも起こさないので、`no-panics` / `no-errors` だけでは、それを何もテストしないものにした改名そのものの上で成り立ってしまう。ログを記録し直すか、reducer にログの持つ名前を付ける。`name` のない入口の `reducer` step も同じように失敗させ、その報告は `reducer step <n> has no name` である。プログラムがもう宣言していない slot を名指す `bind` step（`no slot named "<name>"`）、`slot` のない `bind` step、`reducer` step と同じ episode にある `bind` step も同じように失敗させる。入口の reducer がまったくない `ssr.hydrate` の bootstrap は reducer が 1 つも走らなかった episode であり、クリーンに replay される。bind したコントロールの書き込みが記録した episode は、その書き込みを replay する。それ以外の episode に入口の reducer がなければ、`no reducer step` で失敗させる。その理由はランタイム §10.5.3 にある。
+
+episode をひとつも持たないログ（空のファイル、空行だけのファイル、`[]`）も、同じように `episode-test` を**失敗させる**。`expect` が何を挙げていても、そのどれを判定するよりも先である：
+
+```
+FAIL  replay-empty-log (Nms)
+  expected: at least one episode in the log
+  actual:   the log holds no episodes, so nothing was replayed
+  diff at:  load
+```
+
+何も replay しなければすべての slot は初期値のままであり、それは何も書かなかったログに `slots-equal: from-log` が期待する値そのものである。panic もエラーも起こらないので、再記録の失敗で空になった fixture の上では `from-log`・`no-panics`・`no-errors` はどれも成り立ってしまう。ログを記録し直す。
 
 ## 8.7 ランナー
 

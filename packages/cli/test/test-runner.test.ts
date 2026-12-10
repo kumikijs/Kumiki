@@ -1,4 +1,5 @@
 import { writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { feature } from "@kumikijs/examples";
 import { KumikiPanic, type TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
@@ -148,21 +149,21 @@ ${NOT_A_RECORD}`);
   });
 });
 
-describe("an episode-test whose log was never read", () => {
-  const REPLAY = `slot count : Int = 0
+const replaySource = (expectClause: string) => `slot count : Int = 0
 reducer inc on=ui.click(B) do= count := count + 1
 tile B = button(text="+", onClick=inc)
 tile App = column(B)
-app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
+${APP_A}
 test replay =
     episode-test
         load   = "log.jsonl"
         mocks  = {}
-        expect = {slots-equal: from-log}
+        expect = ${expectClause}
 `;
 
+describe("an episode-test whose log was never read", () => {
   it("fails, naming the test and the log, when the source is run without its path", async () => {
-    const [result] = await runTestsSource(REPLAY);
+    const [result] = await runTestsSource(replaySource("{slots-equal: from-log}"));
     expect(result).toMatchObject({
       name: "replay",
       pass: false,
@@ -170,6 +171,44 @@ test replay =
       expected: 'the episodes in "log.jsonl"',
       actual:
         "no episode log was read: compile was given no readEpisodeLog, so nothing was replayed",
+    });
+  });
+});
+
+describe("an episode-test whose log holds no episodes", () => {
+  const EPISODE =
+    '{"id":"ep_1","trigger":{"kind":"ui.click","target":"B"},"status":"completed","steps":[{"kind":"reducer","name":"inc","slot-diffs":[{"name":"count","before":0,"after":1}],"emits":[]}]}';
+
+  async function replayOver(
+    log: string,
+  ): Promise<{ result: TestResult | undefined; failed: number }> {
+    const file = seed(replaySource("{slots-equal: from-log, no-panics: true, no-errors: true}"));
+    writeFileSync(join(dirname(file), "log.jsonl"), log);
+    const { results, failed } = await runTests(file, undefined);
+    return { result: results[0], failed };
+  }
+
+  it.each([
+    ["an empty file", ""],
+    ["blank lines only", "\n  \n\n"],
+    ["an empty JSON array", "[]"],
+  ])("fails, saying so, for %s", async (_, log) => {
+    expect(await replayOver(log)).toMatchObject({
+      result: {
+        name: "replay",
+        pass: false,
+        diffAt: "load",
+        expected: "at least one episode in the log",
+        actual: "the log holds no episodes, so nothing was replayed",
+      },
+      failed: 1,
+    });
+  });
+
+  it("passes once the log holds the episode the slots came from", async () => {
+    expect(await replayOver(`${EPISODE}\n`)).toMatchObject({
+      result: { name: "replay", pass: true },
+      failed: 0,
     });
   });
 });

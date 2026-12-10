@@ -102,6 +102,8 @@ fresh  self  now  null
 
 `null` is reserved but **prohibited in programs**: written where an expression goes it is [E0235](./errors.md#e0235-null-value), and it names no record field ([§1.9](#_1-9-expression-language)). A value that may be absent is an `Option`, and `None` is its absence.
 
+`true`, `false` and `now` are each a whole value, and take no parentheses. Wherever one may be written, in an expression or as the `true` or `false` that a clause such as `scroll-restoration` reads, writing it with parentheses (`now()`, `now(1)`, `true()`) is a parse error at the `(`, whose message names the keyword and says to write it bare. `Time.now()` is the call written with its type's name ([Standard Library §2.4.2](./stdlib.md#_2-4-2-time)). `null()` is the same parse error, and its message says `null` is not a value either.
+
 ### 1.2.3 Design Decisions
 
 - **Indentation-independent**: leading whitespace is ignored
@@ -343,6 +345,8 @@ init-expr   ::= literal | record-literal | collection-literal | builtin-call
 At most one modifier: `volatile` already does everything `transient` does, so writing both says nothing `volatile` alone does not.
 
 The initial value is required. A slot with no `=` would have to hold something before the program first writes to it, and the language has no value for that — no null, and no per-type zero.
+
+Initial values are evaluated once, while the app object is built, before it is mounted — as `app.init` arguments are ([§1.12.1](#_1-12-1-when-init-arguments-are-evaluated)). One that panics ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)), such as `slot n : Int = [1, 2][5]`, leaves its slot with no value to start from, so the app does not start. The app object is still built. Mounting it reports the panic to `console.error` with its stack, located at the slot (`[kumiki] panic in slot "n": Index 5 is out of range for a List of length 2`), and shows the built-in panic display in the app's place ([Lifecycle §7.3](./lifecycle.md#_7-3-error-boundaries-per-tile)), and nothing else runs: no `app.init` entry, no `app.start`, no reducer, and no `app.error`, whose reducers would start from the missing value. No `error-boundary` sees it either, since no tile renders. The panic is raised outside any dispatch, so it is recorded as a `panic` step, under `category: "slot"`, only on an episode the host's episode logger has open as the mount runs ([Runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)). `kumiki smoke` reports it as a failure of the mount. `renderToString` rejects with the panic, and a `test` or a replay, which starts from the initial values, throws it; a throw that is not a panic, and so names no location, is the `cause` of a panic located at the slot there. A mount that hydrates a server-rendered page starts each slot the page's snapshot holds from the snapshot, not from its initial value ([Runtime §10.6.2](./runtime.md#_10-6-2-hydration)), so a panic in such a slot's initial value keeps nothing from starting and is not reported. A `volatile` slot is not in the snapshot: a panic in its initial value keeps the app from starting as above, and the panic display replaces the server-rendered page.
 
 ### 1.4.2 Invariants
 
@@ -1154,6 +1158,8 @@ The restriction is on what an argument **reaches**, not on how it is written: `i
 `now` is available and is captured the same way: it evaluates to the moment the app object was built, not to the moment the effect runs. An entry that needs the time of its own dispatch should take it in the reducer that handles the result.
 
 There is no reducer around these arguments either, so an `emit` expression is not available in one ([E0305](./errors.md#e0305-fn-impurity)): the entry itself is the dispatch.
+
+An argument that panics does not stop the app object from being built: the entry holds the panic in its arguments' place, and the mount reports it where it would dispatch the entry, as it reports a panic in the entry's `latest-per-key` key ([HTTP §6.4](./http.md#_6-4-cancellation)) — to `console.error` and to `app.error` under `category: "effect"` with `location` `effect "<name>"`, and with an `episode-id` that is `None` unless the host's episode logger has an episode open as the mount runs ([Lifecycle §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)). That entry's request does not run; the other entries are still dispatched, and the app mounts. `renderToString` reports it the same way and records it as a `panic` step in the bootstrap episode, and the mount that hydrates the page, which runs no `app.init`, does not report it again.
 
 ---
 
