@@ -1,3 +1,4 @@
+import { statusHandler } from "./core/effects.ts";
 import {
   batchRejections,
   type EmitSpec,
@@ -273,6 +274,13 @@ export const _stdlibTest = {
             if (writeSlots(r.name, res)) enqueue(res.emits);
             matched++;
           }
+        }
+        const handlerName = job.outcome === "err" ? statusHandler(app.http, job.value) : undefined;
+        const handler = handlerName ? app.reducers.find((r) => r.name === handlerName) : undefined;
+        if (handler) {
+          const res = handler.apply(live, { $1: job.value, $2: job.input });
+          if (writeSlots(handler.name, res)) enqueue(res.emits);
+          matched++;
         }
         if (job.outcome === "err" && matched === 0 && unhandledErr === null) {
           unhandledErr = job.effect;

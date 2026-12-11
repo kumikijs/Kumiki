@@ -1,0 +1,29 @@
+{
+  "effects": {
+    "fetchMe": [
+      {
+        "outcome": "err",
+        "value": { "status": 401, "message": "HTTP 401", "body": { "_tag": "None" } }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "label": "nothing is fetched before a click",
+      "expect": {
+        "noErrors": true,
+        "state": { "session": "guest" },
+        "domIncludes": ["session=guest"]
+      }
+    },
+    {
+      "label": "Load's 401 reaches signedOut through app.http's on-401",
+      "do": { "click": "#load" },
+      "expect": {
+        "noErrors": true,
+        "state": { "session": "anon" },
+        "domIncludes": ["session=anon"]
+      }
+    }
+  ]
+}
