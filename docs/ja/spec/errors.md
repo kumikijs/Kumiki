@@ -691,6 +691,8 @@ builtin に、決して描画されない引数が書かれている。値 built
 > `Expected Decoder.Json(T) or Decoder.None but got <call>: an indexed.read by key reads a stored record, which has no text to read`
 > `Expected Int but got Float: argument <i> of refinement "<pred>" is <literal>, written with a point, but it is written over Int`
 > `Expected Int but got Float: argument <i> of refinement "<pred>" is <literal>, written with a point, but <G(args)> applies it over Int`
+>
+> `Expected HttpError but got <type>: on-<401 | 403 | 5xx> calls reducer "<name>" with the HttpError a <401 | 403 | 5xx> response fails with, but its trigger <trigger> types <$1 | $event | $route> as <type> — declare the reducer on=app.http-<401 | 403 | 5xx>`
 
 名前付き引数は builtin でもプログラムが定義する tile でも prop なので、値を取る（[言語 §1.7.1](./language.md#_1-7-1-構文)）。`when` と `for` には値の形が無いので、そこに書いたものは tile であり、何もそれを描画しない：`progress(value=1, max=when(busy, text("x")))` は `max` の無いバーを描画し、`box(header=when(c, text("x")))` はヘッダを捨てていた。`when` / `for` の位置で報告し、その中は何も検査しない：それは丸ごと、コンテナの位置引数へ（`box(when(c, text("x")))`）移すか、値に置き換えるものだからである。そこにある値の `if` / `match` は値であり（`button(disabled=if busy then true else false)`）、そこで呼んだ builtin tile は [E0116](#e0116-undef-call-undef-variant-undef-qualifier)、値 builtin の名前付きの内容（`label(text=…)`、`image(src=…)`）にある tile は [E0236](#e0236-tile-as-content)、決して描画されない `text=`（`text(text=…)`、`link("a", text=…)`）にある `when` / `for` は [E0129](#e0129-unrendered-arg)、`error` の `field=` にある `when` / `for` は、`field=` がスロットかその中へのパスを指すとメッセージで示す [E0230](#e0230-error-field-not-path)（`{…}` ブロックにも `field` を書いた場合は、E0230 が判定するのはそちらで、`when` / `for` は E0201 である）であり、イベントハンドラとして書いた `when` / `for` は、ハンドラの `must be a reducer name` として 1 度だけ報告する（下記）。
 
@@ -711,6 +713,8 @@ property-test の invariant では、連鎖して書く `.run-reducer(name)` の
 インデックス `[k]` も、読み取りでも書き込みでも、レシーバがインデックスとして取る型と照合する：`List` では `Int`、`Map(K, V)` ではキー型 `K` である（[言語 §1.6.3](./language.md#_1-6-3-lvalue-の意味論)）。`TodoId` と `PostId` がどちらも `nominal Text` と宣言されていれば、`Map(TodoId, Text)` に対する `notes[postId]` は読み取りでも `notes[postId] := v` でも、`Map(TodoId, Todo)` に対する `todos[postId].done := v` も、インデックスの位置で `Expected TodoId but got PostId` を報告する。
 
 宣言型に照らすとき、`if`・`match`・`let … in` で書いた値は、その値になる式で検査され、そこで報告される：各分岐、各 arm、`let` の本体である（[言語 §1.9](./language.md#_1-9-式言語)）。演算子のオペランドは例外で、演算子の式かオペランド全体で報告される。そのため `n := 1 + (let m = t in m)` は `m` ではなく `1 + …` で報告される。
+
+`app.http` の `on-401`・`on-403`・`on-5xx` が名指す reducer は、応答が失敗した `HttpError` を `$1` として、それ以外は何も渡されずに呼び出される（[HTTP §6.3.2](./http.md#_6-3-2-global-handling-of-401)）。そのため、その reducer が宣言された trigger をこれと照合する。`HttpError` が代入可能でない型としてペイロードを型付けする trigger は、フィールドが書く名前の位置で、その trigger と型付けされる名前とともに報告される：effect の `.ok` は `$1` を `out=Result(T, E)` の `T` と、storage・session・indexed effect の `.err` は `Text` と型付けし、`app.error` は `$event` を `PanicInfo` と、`route.error` は `RouteErrorInfo` と、`route.enter` と `route.leave` は `$route` を `Route` と型付けする。`app.http-401`・`app.http-403`・`app.http-5xx`、`http.*` effect の `.err`、そして `ui.*` イベント・`app.start`・`timer` のようにペイロードを型付けしない trigger は、この呼び出しを受けられる。
 
 このコードのメッセージのうち 2 つは型についてのものではない。Fetch のモードを名指さない `credentials` のリテラルは、位置の要求する型 — `Text` — をまさに持っており、誤っているのは値だけである。1 から 2147483647 の範囲外の `timeout` のリテラルも同様で、`Int` である：3 つのモードとタイマーが保持できるミリ秒数はそれぞれのフィールドの値域の制約であり、同じ位置での同じ誤り — その位置が取れない値 — なのでこのコードで報告する。どちらも型の後に、フィールドに届くすべてのリテラルについて、書かれた位置で検査される（[HTTP §6.3.1](./http.md#_6-3-1-injecting-global-headers)）。
 
