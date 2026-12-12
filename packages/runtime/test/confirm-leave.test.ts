@@ -833,34 +833,136 @@ describe("route.leave guard — two guards on the route", () => {
       handle.dispose();
     }
   });
+
+  it("runs no guard after one whose navigation stays on the route, so the second asks nothing", async () => {
+    const app = twoGuardApp();
+    app.caps.push("nav.push");
+    app.slots.uploadAsks = { value: 0 };
+    const first = app.reducers.find((r) => r.name === "guardEdit");
+    const second = app.reducers.find((r) => r.name === "guardUpload");
+    if (!first || !second) throw new Error("no guards");
+    first.apply = (slots) => ({
+      slots,
+      emits: slots.dirty ? [{ effect: "navigate", args: [{ path: "/edit?tab=x" }] }] : [],
+    });
+    const ask = second.apply;
+    second.apply = (slots, binds) => {
+      const asked = ask(slots, binds);
+      return { ...asked, slots: { ...asked.slots, uploadAsks: (slots.uploadAsks as number) + 1 } };
+    };
+    const handle = mountDirtyAt(app, "/edit");
+    try {
+      app._navigate?.("/");
+      await settle();
+      expect(href()).toBe("/edit?tab=x");
+      expect(app.live?.uploadAsks, "the second guard did not run").toBe(0);
+      expect(dialogs()).toEqual([]);
+      expect(app.live?.visits, "the replaced move to / is not entered").toBe(0);
+    } finally {
+      handle.dispose();
+    }
+  });
 });
 
 describe("route.leave guard — a guard that navigates as well as asking", () => {
-  it("lands where the later navigation went, not on the move it replaced", async () => {
-    const app = leaveGuardApp() as Hooked;
-    app.caps.push("nav.push");
+  type Order = "confirm-first" | "navigate-first";
+
+  /** Turn the guard into one that, the first time it runs dirty, navigates to `to` and asks. */
+  function navigatingGuard(app: Hooked, order: Order, to: string): void {
     app.slots.redirected = { value: false };
     const guard = app.reducers.find((r) => r.name === "guardEdit");
     if (!guard) throw new Error("no guardEdit");
+    const navigate = { effect: "navigate", args: [{ path: to }] };
+    const ask = {
+      effect: "confirm",
+      args: [{ title: "Discard changes?", onYes: "continueLeave", onNo: "stayHere" }],
+    };
     guard.apply = (slots) =>
       slots.dirty && !slots.redirected
         ? {
             slots: { ...slots, redirected: true },
-            emits: [
-              { effect: "confirm", args: [{ title: "Discard changes?", onYes: "continueLeave" }] },
-              { effect: "navigate", args: [{ path: "/about" }] },
-            ],
+            emits: order === "navigate-first" ? [navigate, ask] : [ask, navigate],
           }
         : { slots, emits: [] };
-    const handle = mount(app, target, { router: "memory", initialPath: "/edit" });
+  }
+
+  const targets = ["/edit?tab=x", "/edit#notes", "/about"] as const;
+
+  it.each(
+    targets.map((to) => ({ to })),
+  )("closes the dialog it opened before navigating to $to unanswered, and stays there", async ({
+    to,
+  }) => {
+    const app = leaveGuardApp() as Hooked;
+    app.caps.push("nav.push");
+    navigatingGuard(app, "confirm-first", to);
+    const handle = mountDirtyAt(app, "/edit");
     try {
-      app._dispatch?.("edit", {});
       app._navigate?.("/");
       await settle();
-      expect((app.live?.route as ParsedRoute).path).toBe("/about");
-      expect(app.live?.abouts).toBe(1);
+      expect(dialogs()).toEqual([]);
+      expect(href()).toBe(to);
+      expect((app.live?.route as ParsedRoute).path).toBe(to.replace(/[?#].*$/, ""));
       expect(app.live?.visits, "the replaced move to / is not entered").toBe(0);
-      expect(dialogs(), "the replaced move's dialog closed").toHaveLength(0);
+      // Closed unanswered, so neither the Yes nor the No reducer ran.
+      expect(app.live?.dirty).toBe(true);
+      expect(app.live?.stays).toBe(0);
+    } finally {
+      handle.dispose();
+    }
+  });
+
+  it.each(
+    targets.flatMap((to) => (["yes", "no"] as const).map((reply) => ({ to, reply }))),
+  )("stays at $to it navigated to before asking, and $reply on the dialog moves nothing", async ({
+    to,
+    reply,
+  }) => {
+    const app = leaveGuardApp() as Hooked;
+    app.caps.push("nav.push");
+    navigatingGuard(app, "navigate-first", to);
+    const handle = mountDirtyAt(app, "/edit");
+    try {
+      app._navigate?.("/");
+      await settle();
+      expect(href()).toBe(to);
+      expect(dialogs()).toHaveLength(1);
+
+      answer(dialogs()[0], reply);
+      await settle();
+      expect(dialogs()).toEqual([]);
+      expect(href()).toBe(to);
+      expect((app.live?.route as ParsedRoute).path).toBe(to.replace(/[?#].*$/, ""));
+      expect(app.live?.visits, "the replaced move to / is not entered").toBe(0);
+      expect(app.live?.dirty).toBe(reply === "no");
+      expect(app.live?.stays).toBe(reply === "no" ? 1 : 0);
+    } finally {
+      handle.dispose();
+    }
+  });
+
+  it.each([
+    "confirm-first",
+    "navigate-first",
+  ] as const)("keeps the move held when the capability check refuses its navigation (%s)", async (order) => {
+    const errors = captureConsole("error");
+    const app = leaveGuardApp() as Hooked;
+    navigatingGuard(app, order, "/edit?tab=x");
+    const handle = mountDirtyAt(app, "/edit");
+    try {
+      app._navigate?.("/");
+      await settle();
+      expect(errors).toEqual([
+        '[kumiki] panic in effect "navigate": capability "nav.push" is not declared in app.caps',
+      ]);
+      expect(dialogs()).toHaveLength(1);
+      expect(target.textContent).toContain("Editor");
+
+      answer(dialogs()[0], "yes");
+      await settle();
+      expect(href()).toBe("/");
+      expect(app.live?.visits).toBe(1);
+      expect(target.textContent).toContain("Home");
     } finally {
       handle.dispose();
     }
