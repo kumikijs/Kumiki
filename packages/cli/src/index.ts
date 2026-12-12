@@ -24,6 +24,7 @@ export {
   type TestPatchBlock,
 } from "./fix.ts";
 export {
+  atPageRoot,
   clearStorage,
   type HttpFixture,
   type HttpResponseFixture,

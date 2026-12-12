@@ -6,18 +6,25 @@
 export const BASE_ORIGIN = "http://router.invalid";
 
 /**
- * Whether the URL parser reads a scheme at the start of `target`, once it has dropped the tabs and
- * newlines it drops anywhere and the controls and spaces it drops in front. Asked of the string,
- * since the parser reads `http:b` as a path against an `http:` base like `BASE_ORIGIN`, and as a
- * host against an `https:` page.
+ * `target` as the URL parser starts reading it: without the tabs and newlines it drops anywhere,
+ * or the controls and spaces it drops in front.
  */
-function namesScheme(target: string): boolean {
+function asParsed(target: string): string {
   // As the parser takes any value: as the string it converts to, so a node built without a `to`
   // still names the path `undefined`.
   const t = String(target).replace(/[\t\n\r]/g, "");
   let i = 0;
   while (i < t.length && t.charCodeAt(i) <= 0x20) i++;
-  return /^[a-z][a-z\d+.-]*:/i.test(t.slice(i));
+  return t.slice(i);
+}
+
+/**
+ * Whether the URL parser reads a scheme at the start of `target`. Asked of the string, since the
+ * parser reads `http:b` as a path against an `http:` base like `BASE_ORIGIN`, and as a host
+ * against an `https:` page.
+ */
+function namesScheme(target: string): boolean {
+  return /^[a-z][a-z\d+.-]*:/i.test(asParsed(target));
 }
 
 /**
@@ -53,4 +60,15 @@ export function leavesOrigin(target: string): boolean {
   } catch {
     return true;
   }
+}
+
+/**
+ * `path`, built from a template that names a path, written so the URL parser still reads a path
+ * where an empty parameter has left it naming an origin: `//evil.com` as `/.//evil.com`, as
+ * `resolveTarget` writes a path that begins `//`, and `https:x` as `./https:x`.
+ */
+export function keptAPath(path: string): string {
+  if (!leavesOrigin(path)) return path;
+  const t = asParsed(path);
+  return (t[0] === "/" || t[0] === "\\" ? "/." : "./") + t;
 }

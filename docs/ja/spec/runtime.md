@@ -925,6 +925,7 @@ kumiki replay --until-step 5                # 途中まで
   - `value` が欠けている、あるいは `kind` が要求する型でない（`now` / `random` は数値、`fresh-id` / `effect-id` は文字列、`prefers-dark` は真偽値）要素は、本体に渡す前にスコープを開く時点で**棄却される**。不正な要素をそのまま消費すると `undefined` が返り、`now.show` は `"undefined"` を描画し算術は `NaN` になるが、理由を告げる throw は起きない。棄却された要素は `malformed` に数え、その読みはライブにフォールバックする。
   - 記録された `panic` step は `reducer` step と同じように replay される：`name` が入口の reducer を指し、`env-reads` が同じ手順で据えられるので、記録されたクラッシュは再びクラッシュする。
   - 記録済み `env-reads` と replay 中の reducer は**名前で**対応付ける：replay はログの step を辿るのではなく reducer を再実行して連鎖を導くため、reducer `foo` の n 回目の実行が、記録された n 個目の `foo` step の読みを取る。これは順序の仮定であって整合の保証ではない — replay は reducer の emit を宣言順に辿るが、記録側は `.ok` / `.err` step を effect の**完了順**に並べるので、宣言順と違う順で完了した 2 つの effect から同じ reducer に 2 回到達すると、記録された 2 つの読みの組は**入れ替わる**。この失敗は静かである：値は欠落ではなく交差するので、`live` の数には現れない。
+- **10000 個の reducer を走らせても続いている effect の連鎖は止められ、それは実行の失敗になる。** mock された effect は emit された時点で結果を届けるので（上記）、`.ok` / `.err` reducer が mock の答える effect を emit し続ける連鎖 — `ok(…)` のもとで自身の effect を再び emit する `.ok` reducer — は終わらない。replay は 1 つの episode で入口の reducer を含めて最大 10000 個の reducer を走らせ、さらに走らせるものがあればそこで連鎖を止める：キューに残った reducer は走らず、slot は連鎖が止まった時点の値のままになる。それは終わった episode として見過ごさずに報告する。その episode のトレースは `(effect chain still running after 10000 reducers — stopped, "<reducer>" not run)` で終わって次に走るはずだった reducer を名指し、その episode は `N episode(s) replayed` に数えられ、終了コードは `1` になる。実行の最後には stderr に `chains cut:` の行が 1 行だけ出て、そのような episode をそれぞれ `<episode-id>: <そのメッセージ>` として挙げ、複数あれば `; ` でつなぐ。連鎖が止められた後、その episode のトレースが終わる前に `--until-step` が実行を止めたときも、この行を出して終了コードは `1` になる。replay はその後の episode へ進む。`mocks` を持つ `reducer-test` も同じ数で連鎖を止める（[testing.md §8.5](./testing.md#_8-5-effect-mock)）。トレースは、どれほど長くても、終了コードが `1` のときも、プロセスが終了する前にすべて書き出される。
 - `kumiki test` と同じく（[testing.md 出力](./testing.md#_8-7-1-output)）、`kumiki replay` はコンパイルの警告を自身の出力より先に stderr へ出力する。警告は出力も終了コードも変えない。
 
 ---
@@ -972,6 +973,7 @@ snapshot エンベロープはバージョンを持ち、自身の形を自身�
 
 - クライアント JS が起動
 - 初期 slot snapshot を読み込んで signal graph に反映
+  - snapshot の `kumiki` が `1` でなければ、snapshot を捨ててコールドな CSR 起動を行う。その最初の描画は、hydration を締めくくる描画と同じく配信された DOM を置き換えるので、クライアントの木が配信された木と並ぶことはない。`hydrate` はこれを `served: true` を渡した `mount` として行う。snapshot なしで配信したマークアップの上でコールドに起動するホストも同じようにする。
 - event handler を DOM に attach
 - `app.start` reducer を発火（注意：SSR 中は実行しない、hydration 後のみ）
 - hydration を締めくくる描画が配信された DOM を置き換える。この描画を囲んで開いている episode は無い。それが組み直す `error-boundary` の fallback は、HTML に配信された fallback と同じくブートストラップエピソードの id を `episode-id` として持ち（[§10.6.1](#_10-6-1-ssr)）、step を記録しない：ブートストラップエピソードはすでに commit されており、サーバーが記録した step を持っている。したがって hydration 後のページは、サーバーが配信したのと同じ fallback を表示する。それ以降の描画は、境界が捕捉した panic をマウントと同じように記録する（[§10.5.1](#_10-5-1-structure-of-an-episode)）。
@@ -1126,7 +1128,7 @@ app.unmount()
 
 アプリが**一度だけ**持つもの — `app.init`、`app.start`、タイマー、ルータ、effect dispatcher — は最初のマウントに属する。2 つ目のビューを足しても初期化は再実行されず、タイマーが二重に刻むこともない。差分照合の状態はビューごとに持つので、DOM の同一性保持はホスト単位で働く。
 
-**破棄もビュー単位**である。1 つのビューを dispose するとそのホストは空になり登録も外れるが、他のビューは動き続ける。アプリ自体が畳まれるのは**最後の**ビューが消えたときで、その後に同じ shape を再度マウントすれば `app.init` / `app.start` / タイマー / ルータはやり直しになる。ただし**状態はリセットされない**：`app.live` は shape のものであり、アプリが書き込んだ slot の値は次のマウントに持ち越される。宣言時の既定値から始まる shape が欲しいなら `createApp()` を使う。ビューの追加に `hydrate` は使えない — サーバの snapshot は**まっさらな**状態に重ねるものであり、このアプリの状態は既に生きているからである。
+**破棄もビュー単位**である。1 つのビューを dispose するとそのホストは空になり登録も外れるが、他のビューは動き続ける。アプリ自体が畳まれるのは**最後の**ビューが消えたときで、その後に同じ shape を再度マウントすれば `app.init` / `app.start` / タイマー / ルータはやり直しになる。ただし**状態はリセットされない**：`app.live` は shape のものであり、アプリが書き込んだ slot の値は次のマウントに持ち越される。宣言時の既定値から始まる shape が欲しいなら `createApp()` を使う。ビューの追加に `hydrate` は使えない — サーバの snapshot は**まっさらな**状態に重ねるものであり、このアプリの状態は既に生きているからである。一方 `served` はビューごとに渡せる。これはアプリではなく、そのビューのホストが何を持っているかを言うものだからである：`served: true` でマウントしたビューはそのホストが持つマークアップを置き換え、渡さずにマウントしたビューはホストが持つものの後に木を加える。アプリを始めたマウントにどちらが渡されたかには左右されない。
 
 **独立したインスタンス**が欲しい場合は、モジュールの `createApp` factory を使う（`createApp()` ごとに固有の状態を持つ `AppShape` が返る）。
 
