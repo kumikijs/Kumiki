@@ -362,6 +362,11 @@ export type MountOptions = {
   ssrSnapshot?: SsrSnapshot;
   bootstrapEpisode?: Episode;
   hydrate?: boolean;
+  /**
+   * The target holds markup served for this app, such as `renderToString`'s `html`: the first
+   * render replaces it instead of adding the client's tree after it. `hydrate` implies it.
+   */
+  served?: boolean;
 };
 
 export type OutletFill = (tree: TileNode) => TileNode;
