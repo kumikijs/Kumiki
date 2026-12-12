@@ -127,7 +127,15 @@ describe("E0125: a redirect target is a path this app serves", () => {
     "//cdn.example.com/a",
     "mailto:me@example.com",
     "tel:+81-3-0000-0000",
+    "http:b",
+    "HTTP:/x",
+    "http:x",
+    " http:b",
     "http://[",
+    "//",
+    "//[",
+    "//a:99999",
+    "//exa mple.com",
   ])("reports %s, which names an origin of its own, at the redirect entry", (target) => {
     const src = app(`"/old" ->> "${target}"`);
     expect(checkSource(src).map((d) => [d.code, d.kind, d.message])).toEqual([
@@ -145,6 +153,21 @@ describe("E0125: a redirect target is a path this app serves", () => {
     "/http://example.com",
   ])("accepts %s, a path or one relative to the source", (target) => {
     expect(locatedOf(app(`"/old/x" ->> "${target}", "/items/:id" -> Item`))).toEqual([]);
+  });
+
+  it.each([
+    ["/old", ".//evil.com"],
+    ["/a/b", "..//evil.com"],
+    ["/old", "/.//evil.com"],
+  ])("accepts %s ->> %s, which resolves against its source to the path //evil.com", (source, target) => {
+    expect(locatedOf(app(`"${source}" ->> "${target}"`))).toEqual([]);
+  });
+
+  it.each([
+    ['"/go/:x" ->> ":x"'],
+    ['"/go/*" ->> "*"'],
+  ])("accepts %s, whose origin only the visitor's URL decides", (entry) => {
+    expect(locatedOf(app(entry))).toEqual([]);
   });
 
   it("is the one report for a target that also names a parameter its source does not bind", () => {

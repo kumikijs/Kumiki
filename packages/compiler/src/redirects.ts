@@ -1,6 +1,7 @@
 // Which entry owns a path a parameter or a wildcard matched is a question about a URL, so only the
 // runtime can answer it; this decides what the route table alone can.
 
+import { BASE_ORIGIN, leavesOrigin, resolveTarget } from "@kumikijs/runtime/route-target";
 import type { Pos } from "./ast.ts";
 
 export type RouteMapEntry = { path: string; tile: string; pathPos: Pos };
@@ -14,8 +15,6 @@ function pathOf(target: string): string {
   const cut = target.search(/[?#]/);
   return cut === -1 ? target : target.slice(0, cut);
 }
-
-const BASE_ORIGIN = "http://router.invalid";
 
 /**
  * The path `pattern` names as the runtime matches it, segment by segment, so `/a/` and `/a` are one
@@ -33,15 +32,11 @@ function keyOf(pattern: string, from = "/"): string {
 
 /**
  * A redirect replaces the URL in the app's own history, which only a same-origin URL can enter, so
- * its target is a path or one relative to its source. A target the URL parser cannot read even
- * against a path starts with a scheme, so it names an origin too.
+ * its target is a path or one relative to its source. Judged as the router judges it: resolved
+ * against the path it redirects from, so `.//a` is the path `//a`, then read as a URL.
  */
-function namesOrigin(target: string): boolean {
-  try {
-    return new URL(target, `${BASE_ORIGIN}/`).origin !== BASE_ORIGIN;
-  } catch {
-    return true;
-  }
+function leavesApp(entry: RouteMapEntry, target: string): boolean {
+  return leavesOrigin(resolveTarget(target, entry.path));
 }
 
 export type OffOriginRedirect = { entry: RouteMapEntry; target: string };
@@ -50,7 +45,7 @@ export type OffOriginRedirect = { entry: RouteMapEntry; target: string };
 export function offOriginRedirects(entries: readonly RouteMapEntry[]): OffOriginRedirect[] {
   return entries.flatMap((entry) => {
     const target = targetOf(entry);
-    if (entry.path === "/404" || target === null || !namesOrigin(target)) return [];
+    if (entry.path === "/404" || target === null || !leavesApp(entry, target)) return [];
     return [{ entry, target }];
   });
 }
@@ -80,8 +75,9 @@ export function unboundRedirectNames(entries: readonly RouteMapEntry[]): Unbound
   for (const entry of entries) {
     if (entry.path === "/404") continue;
     const target = targetOf(entry);
-    // A target on another origin is reported as that, whatever it names.
-    if (target === null || namesOrigin(target)) continue;
+    // A target on another origin is reported as `redirect-off-origin` alone, whatever `:name` it
+    // holds.
+    if (target === null || leavesApp(entry, target)) continue;
     const bound = boundBy(entry.path);
     const named = new Set<string>();
     for (const name of pathOf(target).split("/")) {
@@ -128,8 +124,9 @@ export function redirectCycles(
     owned.add(key);
     const target = targetOf(e);
     // A source with a parameter or a wildcard names more than one path, so no walk starts there; a
-    // target with one, or on another origin, is no key, so the walk ends there.
-    if (target === null || !isStatic(e.path) || namesOrigin(target)) continue;
+    // target with one is no key, so the walk ends there; one on another origin is no path of this
+    // map, so no step is taken from its source.
+    if (target === null || !isStatic(e.path) || leavesApp(e, target)) continue;
     next.set(key, keyOf(target, e.path));
     ownerOf.set(key, e);
   }
