@@ -40,7 +40,7 @@ describe("a built-in effect's argument count", () => {
 describe("a built-in effect's argument type", () => {
   it('emit navigate("/about") is E0202 against the record navigate takes', () => {
     expect(diagnostics(`emit navigate("/about")`)).toEqual([
-      "E0202 Expected {path: Text, params: Map(Text, Text), query: Map(Text, Text)} but got Text",
+      "E0202 Expected {path: Text, params: Map(Text, Text), query: Map(Text, Text), external: Bool} but got Text",
     ]);
   });
 
@@ -52,6 +52,10 @@ describe("a built-in effect's argument type", () => {
     [`scroll-to("top")`, "E0202 Expected {x: Int, y: Int} but got Text"],
     [`toast({kind: "info", text: 42, duration: None})`, "E0202 Expected Text but got Int"],
     [`navigate({path: 1})`, "E0202 Expected Text but got Int"],
+    [
+      `navigate({path: "https://example.com", external: "yes"})`,
+      "E0202 Expected Bool but got Text",
+    ],
     [`log(42)`, "E0202 Expected {level: Text, message: Text, data: Map(Text, Text)} but got Int"],
     [`confirm({title: 3, onYes: yes, onNo: no})`, "E0202 Expected Text but got Int"],
     [`confirm({title: "t", message: 3, onYes: yes, onNo: no})`, "E0202 Expected Text but got Int"],
@@ -61,7 +65,7 @@ describe("a built-in effect's argument type", () => {
 
   it("names the whole in= when a value of another record type is passed", () => {
     expect(diagnostics(`emit navigate(wide)`)).toEqual([
-      "E0202 Expected {path: Text, params: Map(Text, Text), query: Map(Text, Text)} but got {path: Text, hash: Text}",
+      "E0202 Expected {path: Text, params: Map(Text, Text), query: Map(Text, Text), external: Bool} but got {path: Text, hash: Text}",
     ]);
   });
 
@@ -113,6 +117,8 @@ describe("the shapes the built-ins take are still accepted", () => {
     `navigate({path: "/x"})`,
     `navigate-replace({path: "/x", query: {"q": "1"}})`,
     `navigate-replace({path: "/x"})`,
+    `navigate({path: "https://example.com", external: true})`,
+    `navigate-replace({path: "https://example.com", query: {"q": "1"}, external: n > 0})`,
     `navigate(cfg)`,
     `navigate(if n > 0 then {path: "/a"} else {path: "/b", query: {}})`,
     `navigate(let p = {path: "/a"} in p)`,
