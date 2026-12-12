@@ -24,7 +24,8 @@ export type SwapHost = {
  *
  * Disposing unmounts the app whatever it throws, so `next` is mounted whatever disposing threw.
  * What either step threw is shown once both have run, each under the step that threw it, and
- * logged to the console with the throw itself.
+ * logged to the console with the throw itself. So is what a slot's initial value threw, which keeps
+ * `next` from starting: the mount has logged that already.
  */
 export function hotSwap(running: Running, next: AppShape, host: SwapHost): void {
   const thrown: { step: string; error: unknown }[] = [];
@@ -45,7 +46,10 @@ export function hotSwap(running: Running, next: AppShape, host: SwapHost): void 
   } catch (error) {
     thrown.push({ step: "mounting the new app", error });
   }
-  if (thrown.length === 0) return;
+  const unstarted = Object.entries(next.slots).flatMap(([name, meta]) =>
+    "thrown" in meta ? [{ step: `the initial value of slot "${name}"`, error: meta.thrown }] : [],
+  );
+  if (thrown.length === 0 && unstarted.length === 0) return;
   const lines: string[] = [];
   for (const { step, error } of thrown) {
     const line = `${step} threw: ${panicInfo(error).message}`;
@@ -53,7 +57,9 @@ export function hotSwap(running: Running, next: AppShape, host: SwapHost): void 
     console.error(`[kumiki] ${line}`, error);
     lines.push(line);
   }
-  host.showError(lines.join("\n"), thrown.map(({ error }) => whereOf(error)).join("\n\n"));
+  for (const { step, error } of unstarted) lines.push(`${step} threw: ${panicInfo(error).message}`);
+  const shown = [...thrown, ...unstarted];
+  host.showError(lines.join("\n"), shown.map(({ error }) => whereOf(error)).join("\n\n"));
 }
 
 // The new code's tiles and reducers read the slot object their module made, so the values go into

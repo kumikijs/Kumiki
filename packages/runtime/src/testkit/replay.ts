@@ -9,6 +9,7 @@ import {
   type EnvRead,
   emptyRoute,
   entryKey,
+  initialValues,
   isGatedCap,
   KumikiPanic,
   type PanicCategory,
@@ -22,10 +23,10 @@ import {
   reportRejectedBatch,
   slotAccepts,
   standInValue,
+  valueEqual,
   withEnvReplay,
 } from "../core.ts";
 import { noReducerNamed, noSlotNamed } from "../dispatch-check.ts";
-import { valueEqual } from "../stdlib.ts";
 import type {
   EpisodeBindStep,
   EpisodeLogEntry,
@@ -179,7 +180,7 @@ export function seedRoute(live: Record<string, unknown>): void {
 /** Reset `app.live` to the slot defaults (hermetic start). */
 export function resetLiveFromSlots(app: ReplayApp): void {
   for (const k of Object.keys(app.live)) delete app.live[k];
-  for (const [k, m] of Object.entries(app.slots)) app.live[k] = m.value;
+  Object.assign(app.live, initialValues(app.slots));
   seedRoute(app.live);
 }
 

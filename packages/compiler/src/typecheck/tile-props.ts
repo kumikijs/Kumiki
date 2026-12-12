@@ -108,7 +108,8 @@ export function checkBuiltinProp(
   ctx: Ctx,
 ): void {
   const want =
-    builtinPropType(tile, prop) ?? (BUILTIN_TILES.has(tile) ? commonPropType(prop) : undefined);
+    builtinPropType(tile, prop, sym.tileKinds.root(tile)) ??
+    (BUILTIN_TILES.has(tile) ? commonPropType(prop) : undefined);
   if (want === undefined) return;
   if (want === "Options") {
     checkSelectOptions(value, sym, errors, ctx);

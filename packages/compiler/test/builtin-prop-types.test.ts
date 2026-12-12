@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BUILTIN_TILES, INPUT_ELEMENTS, TILE_FAMILY } from "../src/builtins.ts";
 import { checkSource, pointedErrorsOf } from "./helpers/diagnostics.ts";
 import { withApp } from "./helpers/programs.ts";
 
@@ -52,7 +53,7 @@ const INPUTS = [
   "editable",
 ];
 
-// Transcribed from stdlib.md §2.3.11, row by row.
+// Transcribed from stdlib.md's prop-type table, row by row.
 const SPEC: [props: string[], type: PropType, tiles: string[]][] = [
   [["disabled", "readonly", "required", "auto-focus"], "Bool", INPUTS],
   [["placeholder", "auto-complete"], "Text", INPUTS],
@@ -70,6 +71,7 @@ const SPEC: [props: string[], type: PropType, tiles: string[]][] = [
   [["ordered"], "Bool", ["list"]],
   [["open"], "Bool", ["modal", "drawer", "popover", "details"]],
   [["value", "max"], "Float", ["progress"]],
+  [["alt"], "Text", ["image"]],
 ];
 
 /** `multiple` is allowed on a file input only (E0206). */
@@ -115,6 +117,28 @@ describe.each(cases)("$tile $prop ($type)", ({ tile, prop, type }) => {
   it.each(RIGHT[type])("takes %s in either spelling", (good) => {
     expect(diagnostics(named(tile, prop, good))).toEqual([]);
     expect(diagnostics(block(tile, prop, good))).toEqual([]);
+  });
+});
+
+describe("the input elements", () => {
+  // The two form containers of forms.md share the input family's runtime module, but neither takes
+  // the input elements' common props: `form`'s are its own rows above, and `fieldset` types none.
+  const FORM_CONTAINERS = ["form", "fieldset"];
+
+  it("are the ones the table lists", () => {
+    expect([...INPUT_ELEMENTS].sort()).toEqual([...INPUTS].sort());
+  });
+
+  it.each(INPUT_ELEMENTS)("%s is a builtin tile of the input family", (tile) => {
+    expect(BUILTIN_TILES.has(tile)).toBe(true);
+    expect(TILE_FAMILY[tile]).toBe("input");
+  });
+
+  it("are every builtin of the input family but the form containers", () => {
+    const family = [...BUILTIN_TILES].filter((tile) => TILE_FAMILY[tile] === "input");
+    expect(family.filter((tile) => !FORM_CONTAINERS.includes(tile)).sort()).toEqual(
+      [...INPUT_ELEMENTS].sort(),
+    );
   });
 });
 
@@ -310,6 +334,8 @@ describe("what the table does not type is not checked against one", () => {
     `modal(text("m"), title=1, onClose=close)`,
     // `bind=` names the slot written, not a value read.
     `select(bind=fruit, options=opts)`,
+    // `alt` names an image only; no other tile renders it, so it stays untyped.
+    `text("x", alt=1)`,
   ])("%s", (home) => {
     expect(diagnostics(home)).toEqual([]);
   });
