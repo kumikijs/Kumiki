@@ -1,0 +1,27 @@
+# Feature (forms.md): `error(field=…)` steps through `.get` on a program's own
+# union that reads as an `Option` or a `Result`, as it does through that type.
+# `reply` is a `ReplyTo`, whose `Some` holds an email address, and `cc` the
+# `Option` it reads as: each field's tile shows the failure at its own `.get`.
+#
+# Both start `Some("")`, which a declared default may hold, so both tiles say
+# the address is invalid. A valid address lands and leaves its tile nothing to
+# say; an invalid one is refused, and only its own tile says so.
+
+type ReplyTo = Some(Text where email) | None
+
+slot reply : ReplyTo                  = Some("")
+slot cc    : Option(Text where email) = Some("")
+
+tile App = column(
+    text("[reply]"),
+    input(bind=reply.get, type="email", id="reply"),
+    error(field=reply.get),
+    text("[cc]"),
+    input(bind=cc.get, type="email", id="cc"),
+    error(field=cc.get),
+    text("[end]"))
+
+app ErrorFieldUnionGet
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
