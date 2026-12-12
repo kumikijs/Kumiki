@@ -9,9 +9,10 @@ import {
   type RedirectEntry,
   type Router,
   type RoutingImpl,
+  shownResult,
   someOf,
 } from "./core.ts";
-import { BASE_ORIGIN, leavesOrigin, resolveTarget } from "./route-target.ts";
+import { BASE_ORIGIN, keptAPath, leavesOrigin, resolveTarget } from "./route-target.ts";
 
 function historyRouter(): Router {
   return {
@@ -57,6 +58,72 @@ export function normalizeLocation(path: string): string {
     // Not a URL at all (`http://[`).
   }
   return p;
+}
+
+/** What a link click or a `navigate` / `navigate-replace` does with its target. */
+export type TargetDisposition =
+  /** This app's router can serve it. */
+  | "route"
+  /** Off-origin but an ordinary navigation: the browser can take it. */
+  | "browser"
+  /** Neither — a scheme this runtime does not hand out, or no URL at all. Refused. */
+  | "unsafe";
+
+const BROWSER_SCHEMES = new Set(["http:", "https:", "mailto:", "tel:", "sms:"]);
+
+/**
+ * `to`, a target that names an origin of its own, read as the document reads an `href`: against
+ * its base URL, which a sandboxed frame's `about:srcdoc` takes from its parent. `null` for one that
+ * is no URL there.
+ */
+function asHref(to: string): URL | null {
+  try {
+    return new URL(to, typeof document !== "undefined" ? document.baseURI : undefined);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether `history` can take `target`: a URL on the page's origin, under its scheme. An opaque
+ * origin, as a sandboxed frame's is, is no target's own, and a `blob:` URL is not the page's
+ * though it carries the page's origin.
+ */
+function onPageOrigin(target: URL): boolean {
+  if (target.origin === "null" || typeof location === "undefined") return false;
+  return target.origin === location.origin && target.protocol === location.protocol;
+}
+
+/** A target's disposition, with the URL it names when it names an origin of its own and is one. */
+function judged(
+  to: string,
+):
+  | { disposition: "route"; target: URL | null }
+  | { disposition: "unsafe"; target: URL | null }
+  | { disposition: "browser"; target: URL } {
+  if (!leavesOrigin(to)) return { disposition: "route", target: null };
+  const target = asHref(to);
+  if (target === null) return { disposition: "unsafe", target };
+  if (onPageOrigin(target)) return { disposition: "route", target };
+  return BROWSER_SCHEMES.has(target.protocol)
+    ? { disposition: "browser", target }
+    : { disposition: "unsafe", target };
+}
+
+/** Judged as the browser judges an `href` in the page, under either router. */
+export function targetDisposition(to: string): TargetDisposition {
+  return judged(to).disposition;
+}
+
+/**
+ * Why `to`, which `targetDisposition` finds `"unsafe"`, is refused. It names the scheme, or shows
+ * the target cut short where it is no URL: a `data:` target can run to megabytes.
+ */
+export function refusal(to: string): string {
+  const target = asHref(to);
+  return target === null
+    ? `${shownResult(to)} names an origin but is not a URL`
+    : `${shownResult(target.protocol)} is a scheme this runtime does not navigate to`;
 }
 
 function memoryRouter(initialPath = "/"): Router {
@@ -309,11 +376,15 @@ function decodeParam(s: string): string {
   }
 }
 
-function buildPath(x: {
+/** What `navigate` and `navigate-replace` are handed. */
+type NavInput = {
   path: string;
   params?: Record<string, string>;
   query?: Record<string, string>;
-}): string {
+  external?: boolean;
+};
+
+function buildPath(x: NavInput): string {
   let p = x.path;
   if (x.params) {
     for (const [k, v] of Object.entries(x.params)) {
@@ -328,18 +399,36 @@ function buildPath(x: {
   return p;
 }
 
+/**
+ * The router serves a target on the page's origin. One on another origin is left to the browser
+ * only where `external` says so, since a reducer may have computed it from what a visitor sent:
+ * the document navigates there, `navigate` as `location.assign` and `navigate-replace` as
+ * `location.replace` do. A scheme no link is followed to either is refused with or without it.
+ * A refusal is the effect's `err`.
+ */
+function go(nav: NavContext, x: NavInput, replace: boolean): void {
+  const built = buildPath(x);
+  // A template written as one of this app's paths names one whatever its params hold.
+  const path = leavesOrigin(x.path) ? built : keptAPath(built);
+  const judgement = judged(path);
+  if (judgement.disposition === "route") nav.navigate(path, replace);
+  else if (judgement.disposition === "unsafe") throw new Error(refusal(path));
+  else if (x.external !== true) {
+    const { origin, protocol } = judgement.target;
+    // Named by its origin, or by its scheme where it has none (`mailto:`).
+    const where = origin !== "null" ? origin : protocol;
+    throw new Error(`${shownResult(where)} is outside this app; add external: true to follow it`);
+  } else if (replace) location.replace(path);
+  else location.assign(path);
+}
+
 function installNavEffects(app: AppShape, nav: NavContext): void {
   const effects: BuiltinEffects = app.effects;
   effects.navigate = {
     name: "navigate",
     cap: "nav.push",
     invoke: overridableInvoke("nav.push", async (input) => {
-      const x = input as {
-        path: string;
-        params?: Record<string, string>;
-        query?: Record<string, string>;
-      };
-      nav.navigate(buildPath(x), false);
+      go(nav, input as NavInput, false);
       return { kind: "ok", value: null };
     }),
   };
@@ -347,12 +436,7 @@ function installNavEffects(app: AppShape, nav: NavContext): void {
     name: "navigate-replace",
     cap: "nav.replace",
     invoke: overridableInvoke("nav.replace", async (input) => {
-      const x = input as {
-        path: string;
-        params?: Record<string, string>;
-        query?: Record<string, string>;
-      };
-      nav.navigate(buildPath(x), true);
+      go(nav, input as NavInput, true);
       return { kind: "ok", value: null };
     }),
   };
