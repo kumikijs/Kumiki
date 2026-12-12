@@ -1,4 +1,4 @@
-import { HEADLESS_ACTION_KEYS, runScenarioSource, smokeSource } from "@kumikijs/cli";
+import { HEADLESS_ACTION_KEYS, reportText, runScenarioSource, smokeSource } from "@kumikijs/cli";
 import {
   type CompileResult,
   check,
@@ -228,7 +228,7 @@ export function registerCompileTools(tool: RegisterTool): void {
       });
       const tail = report.ok ? "scenario passed" : "scenario FAILED";
       const finalState = report.steps.at(-1)?.state ?? {};
-      const body = `${lines.join("\n")}\n\n${tail}\nfinal state: ${JSON.stringify(finalState)}`;
+      const body = `${lines.join("\n")}\n\n${tail}\nfinal state: ${reportText(finalState)}`;
       const parts = withWarnings(body, report.warnings);
       return report.ok ? text(...parts) : failed(...parts);
     },

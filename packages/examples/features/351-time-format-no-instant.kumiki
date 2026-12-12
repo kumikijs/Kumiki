@@ -1,0 +1,35 @@
+# Feature: `Time.format` reports a value that names no instant (spec/stdlib.md, Time).
+#
+# `Decoder.Json` refuses text outside `Time.parse`'s grammar, but a `Time` can still reach
+# `format` as such text, as a host provider's or a scripted result can deliver it. `format`
+# renders each field of it as `NaN` and reports the value and the pattern on
+# `console.error`, the channel the verification tiers read. The first load brings real
+# instants and nothing is reported; "reload" brings "next tuesday", and the step that
+# expects the report finds it.
+
+type Event = {title: Text, at: Time}
+
+slot events : List(Event) = []
+
+effect fetchEvents cap=http.get
+                   in=Unit
+                   out=Result(List(Event), HttpError)
+                   policy=latest
+                   map-request={url: "/api/events", decode: Decoder.Json(List(Event))}
+
+reducer boot   on=app.start              do= emit fetchEvents()
+reducer reload on=ui.click(Reload)       do= emit fetchEvents()
+reducer loaded on=fetchEvents.ok($es, _) do= events := $es
+
+tile Reload = button(text="reload") {id: "reload"}
+
+tile App = column(
+    heading("Time.format"),
+    Reload,
+    column(for e in events text(e.title + ": " + e.at.format("yyyy-MM-dd")) {key: e.title}))
+  {pad: "lg", gap: "md"}
+
+app TimeFormatNoInstant
+    caps   = [http.get]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

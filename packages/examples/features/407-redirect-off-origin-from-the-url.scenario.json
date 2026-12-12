@@ -1,0 +1,28 @@
+{
+  "steps": [
+    {
+      "label": "a parameter that names another origin is stopped, and the URL stays on /404",
+      "do": { "navigate": "/go/mailto:me@example.com" },
+      "expect": {
+        "noErrors": true,
+        "errorIncludes": [
+          "[kumiki] redirect to another origin: /go/mailto:me@example.com ->> mailto:me@example.com — stopped, no redirect applied"
+        ],
+        "domIncludes": ["Not found", "[at /go/mailto:me@example.com]"],
+        "domExcludes": ["Home page"]
+      }
+    },
+    {
+      "label": "a wildcard that names another origin is stopped the same way",
+      "do": { "navigate": "/go/https:/example.com" },
+      "expect": {
+        "noErrors": true,
+        "errorIncludes": [
+          "[kumiki] redirect to another origin: /go/https:/example.com ->> https:/example.com — stopped, no redirect applied"
+        ],
+        "domIncludes": ["Not found", "[at /go/https:/example.com]"],
+        "domExcludes": ["Home page"]
+      }
+    }
+  ]
+}

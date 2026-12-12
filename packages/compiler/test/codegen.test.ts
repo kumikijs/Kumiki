@@ -391,7 +391,7 @@ describe("codegen", () => {
     expect(js).toContain(
       'const __e = { effect: "search", args: ["q"] }; _emits.push(__e); return (__e.id = _s.emitId(_effects["search"], __e));',
     );
-    expect(js).toContain('"stored": { value: "" }');
+    expect(js).toContain('"stored": { ..._s.slotInitial("stored", () => ("")) }');
   });
 
   it("lowers EmitExpr args ONCE so a side-effectful arg matches the runtime id", () => {

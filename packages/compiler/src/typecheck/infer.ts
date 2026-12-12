@@ -26,7 +26,7 @@ import { getOrResultType, indexStep, unwrappedType } from "./against.ts";
 import { type Ctx, isBuiltinCall, type SymbolTable } from "./context.ts";
 import { binOpResult, letInScope } from "./expr.ts";
 import { fnResultType } from "./fn.ts";
-import { memberReceivers } from "./members.ts";
+import { memberReceivers, unionMemberReceiver } from "./members.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { RESERVED_SLOT_NAMES } from "./slot.ts";
 
@@ -143,6 +143,7 @@ function receiverMemberResult(
 ): TypeExpr | null {
   const t = unaliasType(recv, sym);
   if (!t) return null;
+  if (t.kind === "TypeUnion") return unionMemberResult(recv ?? t, member, argCount, sym, pos);
   const receivers = memberReceivers(recv, t, sym);
   if (receivers === null || !receivers.some((r) => hasMember(r, member))) return null;
 
@@ -321,6 +322,24 @@ function receiverMemberResult(
 
 function unlisted(_member: never): null {
   return null;
+}
+
+/**
+ * A member's result on a program's own union, typed as on the `Option` or `Result` that has the
+ * member. `filter` and `or` hand back the receiver or a value of its type, so their result is the
+ * union itself.
+ */
+function unionMemberResult(
+  union: TypeExpr,
+  member: string,
+  argCount: number,
+  sym: SymbolTable,
+  pos: Pos,
+): TypeExpr | null {
+  const read = unionMemberReceiver(union, member, sym);
+  if (read === null) return null;
+  const result = receiverMemberResult(read, member, argCount, sym, pos);
+  return result !== null && (member === "filter" || member === "or") ? union : result;
 }
 
 // A `$route` nothing binds has no value to type. A prefetch target fired by its own trigger is
@@ -653,7 +672,7 @@ function builtinTagType(tag: string, inner: TypeExpr, pos: Pos): TypeExpr | null
   return null;
 }
 
-function runReducerState(sym: SymbolTable, pos: Pos): TypeExpr {
+export function runReducerState(sym: SymbolTable, pos: Pos): TypeExpr {
   const declared = [...sym.slots.values()].map((s) => ({ name: s.name, type: s.type, pos: s.pos }));
   // The runtime's own `route` slot is in the state too, typed as it is everywhere else.
   const reserved = [...RESERVED_SLOT_NAMES.keys()]

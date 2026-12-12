@@ -1,0 +1,46 @@
+# Feature: a tile.mount and tile.unmount chain is stopped as a whole when its
+# events have several reducers each (spec/lifecycle.md).
+#
+# `Flicker` has two reducers on `tile.mount`, `hide` and `hideToo`, and two on
+# `tile.unmount`, `show` and `showToo`. The first reducer of each event renders
+# at once and fires the next event inside it, so the chain never settles. The
+# 20th render in a row runs none of the reducers it owes, and `console.error`
+# names the chain once. Until the chain has unwound, no render runs a
+# `tile.mount` or `tile.unmount` reducer. The second reducer of each event
+# still runs as the chain unwinds, so each reducer of the 20 events runs once:
+# `flips` is 40. The last to run, `hideToo` on the first `tile.mount`, leaves
+# `Flicker` off the screen, and it counts as unmounted from then on.
+#
+# The loop starts when the scenario navigates to `/flicker`. `smoke` never
+# navigates, and it fails on any console error.
+
+slot visible : Bool = true
+slot flips   : Int  = 0
+slot taps    : Int  = 0
+
+reducer hide    on=tile.mount(Flicker)   do= visible := false
+                                             flips := flips + 1
+reducer hideToo on=tile.mount(Flicker)   do= visible := false
+                                             flips := flips + 1
+reducer show    on=tile.unmount(Flicker) do= visible := true
+                                             flips := flips + 1
+reducer showToo on=tile.unmount(Flicker) do= visible := true
+                                             flips := flips + 1
+reducer tap     on=ui.click(Tap)         do= taps := taps + 1
+
+tile Flicker = text("flicker") {id: "flicker"}
+tile Tap     = button(text="tap") {id: "tap"}
+
+tile FlickerPage = column(
+    if visible then Flicker else text(""),
+    Tap,
+    text("flips: " + flips.show),
+    text("taps: " + taps.show)
+) {pad: "lg", gap: "md"}
+
+tile Home = column(Tap, text("taps: " + taps.show)) {pad: "lg", gap: "md"}
+
+app TileMountLoopSeveralReducers
+    caps   = []
+    routes = {"/" -> Home, "/flicker" -> FlickerPage, "/404" -> Home}
+    init   = []
