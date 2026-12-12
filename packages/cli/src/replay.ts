@@ -113,9 +113,14 @@ export function formatEvent(ev: ReplayEvent): string | null {
       if (ev.source === "ignored") {
         return `  [effect-end] ${ev.name} (ignored)`;
       }
+      if (ev.source === "missing") {
+        return `  [effect-end] ${ev.name} (no recorded result left)`;
+      }
       const tag = ev.source === "from-log" ? "" : ` (mock:${ev.source})`;
       return `  [effect-end] ${ev.name} ${ev.outcome} = ${jsonOrNull(ev.value)}${tag}`;
     }
+    case "effect-cancel":
+      return `  [effect-cancel] ${ev.name}`;
     case "signal-update":
       return `  [signal-update] dirty=[${ev.dirty.join(",")}]`;
     case "panic": {
@@ -171,7 +176,13 @@ export async function replayCmd(
   }
 
   const report = replayEpisodes({
-    app: { live: app.live, slots: app.slots, reducers: app.reducers, effects: app.effects },
+    app: {
+      live: app.live,
+      slots: app.slots,
+      reducers: app.reducers,
+      effects: app.effects,
+      caps: app.caps,
+    },
     episodes,
     mocks: opts.mocks,
     ...(opts.untilStep !== undefined ? { untilStep: opts.untilStep } : {}),
@@ -192,6 +203,12 @@ export async function replayCmd(
       .map((m) => `${m.episodeId}: ${m.reducer}`)
       .join(", ");
     console.log(`entry results missing: ${formatted}`);
+  }
+  if (report.fromLogResultsMissing.length > 0) {
+    const formatted = report.fromLogResultsMissing
+      .map((m) => `${m.episodeId}: ${m.effect}`)
+      .join(", ");
+    console.log(`from-log results missing: ${formatted}`);
   }
   if (report.stoppedAt !== null) {
     console.log(`(stopped at step ${report.stoppedAt})`);
