@@ -1147,6 +1147,8 @@ app TodoApp
     theme  = DefaultTheme
 ```
 
+An `init` entry calls an effect whatever the case of its name: `init = [Audit(n)]` calls the effect `Audit`, as `emit Audit(n)` does, rather than building a variant, and `Audit()` calls one whose `in=` is `Unit`. A name written bare, `Audit` or `loadTodos`, is no call ([E0104](./errors.md#e0104-undef-effect-init-not-effect-call)).
+
 ### 1.12.1 When `init` arguments are evaluated
 
 An `init` entry is an effect call, and its arguments are ordinary expressions — a slot reference included. They are evaluated **once**, when the app object is constructed, and the resulting values are never re-read: a later change to a slot is not reflected in an argument already captured.

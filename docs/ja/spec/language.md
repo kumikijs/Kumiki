@@ -1128,6 +1128,8 @@ app TodoApp
     theme  = DefaultTheme
 ```
 
+`init` のエントリは、名前が大文字で始まるかどうかによらず effect を呼び出す。`init = [Audit(n)]` は `emit Audit(n)` と同じく effect `Audit` を呼び出し、variant を作らない。`Audit()` は `in=` が `Unit` の effect を呼び出す。裸で書いた名前（`Audit` や `loadTodos`）は呼び出しではない（[E0104](./errors.md#e0104-undef-effect-init-not-effect-call)）。
+
 ### 1.12.1 `init` の引数が評価されるタイミング {#_1-12-1-when-init-arguments-are-evaluated}
 
 `init` の各エントリは effect 呼び出しであり、その引数は通常の式である。slot 参照も書ける。引数は app オブジェクトの構築時に**一度だけ**評価され、得られた値が読み直されることはない。後から slot が変わっても、すでに捕捉された引数には反映されない。
