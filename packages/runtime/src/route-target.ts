@@ -12,7 +12,9 @@ export const BASE_ORIGIN = "http://router.invalid";
  * host against an `https:` page.
  */
 function namesScheme(target: string): boolean {
-  const t = target.replace(/[\t\n\r]/g, "");
+  // As the parser takes any value: as the string it converts to, so a node built without a `to`
+  // still names the path `undefined`.
+  const t = String(target).replace(/[\t\n\r]/g, "");
   let i = 0;
   while (i < t.length && t.charCodeAt(i) <= 0x20) i++;
   return /^[a-z][a-z\d+.-]*:/i.test(t.slice(i));
