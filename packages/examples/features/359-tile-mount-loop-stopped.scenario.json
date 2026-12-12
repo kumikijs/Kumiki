@@ -15,7 +15,7 @@
         "state": { "visible": true, "flips": 20 },
         "domIncludes": ["flicker", "flips: 20"],
         "errorIncludes": [
-          "[kumiki] tile.mount and tile.unmount reducers started more than 20 renders in a row: tile.mount(Flicker) -> tile.unmount(Flicker) -> tile.mount(Flicker)",
+          "[kumiki] tile.mount and tile.unmount reducers would start more than 20 renders in a row: tile.mount(Flicker) -> tile.unmount(Flicker) -> tile.mount(Flicker)",
           "— stopped, tile.mount(Flicker) not run"
         ]
       }

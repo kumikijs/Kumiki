@@ -16,29 +16,48 @@ const onEvent = (event: string, effect: () => void): ReducerSpec =>
 const column = (children: TileNode[]): TileNode => ({ kind: "column", children });
 
 const report = (chain: string[], notRun: string): string =>
-  `[kumiki] tile.mount and tile.unmount reducers started more than 20 renders in a row: ${[...chain, notRun].join(" -> ")} — stopped, ${notRun} not run`;
-
-/** The 20 events whose reducers start the renders of a tile hidden on mount and shown on unmount. */
-const flicker = (tile: string): string[] =>
-  Array.from({ length: 20 }, (_, i) => `tile.${i % 2 === 0 ? "mount" : "unmount"}(${tile})`);
+  `[kumiki] tile.mount and tile.unmount reducers would start more than 20 renders in a row: ${[...chain, notRun].join(" -> ")} — stopped, ${notRun} not run`;
 
 /**
- * `tile` on screen while `shown()`, with a `tile.mount` reducer that hides it and a `tile.unmount`
- * reducer that shows it again, while `toggles(run)` holds for the run they are on.
+ * The 20 events whose reducers start the renders of a tile hidden on mount and shown on unmount,
+ * when `first` starts the chain.
  */
-function toggling(tile: string, runs: string[], toggles: (run: number) => boolean = () => true) {
+const flicker = (tile: string, first: "mount" | "unmount" = "mount"): string[] => {
+  const second = first === "mount" ? "unmount" : "mount";
+  return Array.from({ length: 20 }, (_, i) => `tile.${i % 2 === 0 ? first : second}(${tile})`);
+};
+
+/**
+ * `tile`, on screen while `visible`, with `copies` reducers on `tile.mount` that hide it and as
+ * many on `tile.unmount` that show it again. Each run is pushed to `runs`, and a reducer toggles
+ * only while `toggles(run)` holds, `run` counting this tile's runs alone. `set` moves the tile
+ * from outside, as a reducer of another event would.
+ */
+function toggling(
+  tile: string,
+  runs: string[],
+  toggles: (run: number) => boolean = () => true,
+  copies = 1,
+) {
   let visible = true;
-  const reducers = [
-    onEvent(`tile.mount(${JSON.stringify(tile)})`, () => {
-      runs.push(`tile.mount(${tile})`);
-      if (toggles(runs.length)) visible = false;
-    }),
-    onEvent(`tile.unmount(${JSON.stringify(tile)})`, () => {
-      runs.push(`tile.unmount(${tile})`);
-      if (toggles(runs.length)) visible = true;
-    }),
-  ];
-  return { reducers, node: (): TileNode[] => (visible ? [userTile(tile)] : []) };
+  let ran = 0;
+  const toggle = (event: "mount" | "unmount", shown: boolean): ReducerSpec =>
+    onEvent(`tile.${event}(${JSON.stringify(tile)})`, () => {
+      runs.push(`tile.${event}(${tile})`);
+      ran += 1;
+      if (toggles(ran)) visible = shown;
+    });
+  const reducers = Array.from({ length: copies }, () => [
+    toggle("mount", false),
+    toggle("unmount", true),
+  ]).flat();
+  return {
+    reducers,
+    node: (): TileNode[] => (visible ? [userTile(tile)] : []),
+    set: (shown: boolean): void => {
+      visible = shown;
+    },
+  };
 }
 
 describe("runtime: tile.mount and tile.unmount reducers that keep re-rendering", () => {
@@ -61,9 +80,10 @@ describe("runtime: tile.mount and tile.unmount reducers that keep re-rendering",
     const runs: string[] = [];
     let armed = armedAtMount;
     const flick = toggling("Flicker", runs);
-    // `Shadow` comes and goes with `Flicker` and has no reducer, so the stop skips nothing of it.
+    // `Shadow` comes and goes with `Flicker`, ahead of it, so the 20th render owes its
+    // `tile.mount` too. It has no reducer, so there is nothing of it to skip or report.
     const withShadow = (nodes: TileNode[]): TileNode[] =>
-      nodes.length > 0 ? [...nodes, userTile("Shadow")] : nodes;
+      nodes.length > 0 ? [userTile("Shadow"), ...nodes] : nodes;
     const app: AppShape = bareApp({
       reducers: flick.reducers,
       root: () => column(armed ? withShadow(flick.node()) : []),
@@ -73,7 +93,115 @@ describe("runtime: tile.mount and tile.unmount reducers that keep re-rendering",
     app._rerender?.();
     expect(runs).toEqual(flicker("Flicker"));
     expect(errors).toEqual([report(flicker("Flicker"), "tile.mount(Flicker)")]);
-    expect(root.textContent).toBe("FlickerShadow");
+    expect(root.textContent).toBe("ShadowFlicker");
+    dispose();
+  });
+
+  it("reports each event the 20th render skips, and runs none of their reducers", () => {
+    const errors = captureConsole("error");
+    const runs: string[] = [];
+    const flick = toggling("Flicker", runs);
+    // `Shadow` comes and goes with `Flicker`, ahead of it, so each render of the chain that shows
+    // `Flicker` owes `tile.mount(Shadow)` first.
+    const shadow = onEvent(`tile.mount(${JSON.stringify("Shadow")})`, () =>
+      runs.push("tile.mount(Shadow)"),
+    );
+    const app: AppShape = bareApp({
+      reducers: [...flick.reducers, shadow],
+      root: () => {
+        const nodes = flick.node();
+        return column(nodes.length > 0 ? [userTile("Shadow"), ...nodes] : nodes);
+      },
+    });
+    const { dispose } = mount(app, root);
+    const beforeTheStop = Array.from({ length: 10 }, () => [
+      "tile.mount(Shadow)",
+      "tile.mount(Flicker)",
+      "tile.unmount(Flicker)",
+    ]).flat();
+    expect(runs).toEqual(beforeTheStop);
+    expect(errors).toEqual([
+      report(flicker("Flicker"), "tile.mount(Shadow)"),
+      report(flicker("Flicker"), "tile.mount(Flicker)"),
+    ]);
+    expect(root.textContent).toBe("ShadowFlicker");
+    dispose();
+  });
+
+  it("reports only the events the 20th render skips, not those of renders the chain's other reducers start", () => {
+    const errors = captureConsole("error");
+    const runs: string[] = [];
+    const flick = toggling("Flicker", runs);
+    // `Echo` has reducers of its own, and a second `tile.unmount(Flicker)` reducer moves it, so
+    // that reducer's renders owe its events, the one on the 20th event's level included.
+    const echo = toggling("Echo", runs, () => false);
+    let echoShown = false;
+    echo.set(echoShown);
+    const moveEcho = onEvent(`tile.unmount(${JSON.stringify("Flicker")})`, () => {
+      echoShown = !echoShown;
+      echo.set(echoShown);
+    });
+    const app: AppShape = bareApp({
+      reducers: [...flick.reducers, moveEcho, ...echo.reducers],
+      root: () => column([...flick.node(), ...echo.node()]),
+    });
+    const { dispose } = mount(app, root);
+    expect(runs).toEqual(flicker("Flicker"));
+    expect(errors).toEqual([report(flicker("Flicker"), "tile.mount(Flicker)")]);
+    expect(root.textContent).toBe("Flicker");
+    dispose();
+  });
+
+  it("counts a tile the stop took off the screen as unmounted: showing it later fires tile.mount", () => {
+    const errors = captureConsole("error");
+    const runs: string[] = [];
+    let toggles = false;
+    const flick = toggling("Flicker", runs, () => toggles);
+    const app: AppShape = bareApp({
+      reducers: flick.reducers,
+      root: () => column(flick.node()),
+    });
+    const { dispose } = mount(app, root);
+    expect(runs).toEqual(["tile.mount(Flicker)"]);
+    runs.length = 0;
+    toggles = true;
+    flick.set(false);
+    app._rerender?.();
+    expect(runs).toEqual(flicker("Flicker", "unmount"));
+    expect(errors).toEqual([report(flicker("Flicker", "unmount"), "tile.unmount(Flicker)")]);
+    expect(root.textContent).toBe("");
+    toggles = false;
+    flick.set(true);
+    app._rerender?.();
+    expect(runs).toEqual([...flicker("Flicker", "unmount"), "tile.mount(Flicker)"]);
+    expect(errors).toHaveLength(1);
+    dispose();
+  });
+
+  it.each([
+    { copies: 2, ran: 40 },
+    { copies: 3, ran: 60 },
+  ])("stops a chain whose events have $copies reducers each after $ran reducer runs, reporting once", ({
+    copies,
+    ran,
+  }) => {
+    const errors = captureConsole("error");
+    const runs: string[] = [];
+    const flick = toggling("Flicker", runs, () => true, copies);
+    const app: AppShape = bareApp({
+      reducers: flick.reducers,
+      root: () => column(flick.node()),
+    });
+    const { dispose } = mount(app, root);
+    // Each event's first reducer starts the next render; the others run as the chain unwinds, and
+    // the renders they start run no reducer.
+    const unwinding = flicker("Flicker")
+      .reverse()
+      .flatMap((event) => Array.from({ length: copies - 1 }, () => event));
+    expect(runs).toEqual([...flicker("Flicker"), ...unwinding]);
+    expect(runs).toHaveLength(ran);
+    expect(errors).toEqual([report(flicker("Flicker"), "tile.mount(Flicker)")]);
+    expect(root.textContent).toBe("");
     dispose();
   });
 

@@ -4,8 +4,8 @@
 # `hide` runs when `Flicker` mounts and takes it off the screen, and `show`
 # runs when it leaves and puts it back. Each reducer renders at once, and
 # that render fires the next event inside it, so the pair would never settle.
-# After 20 renders in a row the runtime stops: the 20th render fires none of
-# the events it owes, and `console.error` names the chain
+# After 20 renders in a row the runtime stops: the 20th render runs none of
+# the reducers it owes, and `console.error` names the chain
 # (`tile.mount(Flicker) -> tile.unmount(Flicker) -> …`). The app stays
 # mounted and keeps the last render: `Flicker` on screen, `visible` true,
 # `flips` 20. `Flicker` now counts as mounted, so later renders fire nothing
