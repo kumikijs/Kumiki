@@ -426,7 +426,7 @@ episode-expect ::= 'slots-equal' ':' (record-lit | 'from-log')
 
 bind したコントロールが書いた slot は、その書き込みの `bind` step に記録される（[runtime.md §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)）。`from-log` は reducer の書いた値を `reducer` step から読むのと同じく、その値をその step の `slot-diffs` から読む。したがって、どの reducer も後に続かない入力で終わるログは、フィールドの slot を入力された値で期待し、書き込みをやり直す replay もそこで終わる。
 
-`no-panics: true` は replay した reducer が panic したとき、あるいは replay が emit を拒否したときに（[runtime.md §10.5.3](./runtime.md#_10-5-3-replay)）、`no-errors: true` は effect の `err` がどの `.err` reducer にも届かないときに（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）テストを失敗させる。どちらも、そのキーが `true` のときにだけ報告される。ランナーはまずログに episode があり、そのすべてが replay され、どの `.ok` / `.err` の入口の reducer についてもログがその結果を持つことを確かめ（[用途](#_8-6-2-use-cases)）、次にこの 2 つをこの順に、どちらも `slots-equal` より先に判定し、最初に失敗したものを報告する。panic した reducer は何も書かず何も emit せず、取りこぼされた `err` はどの reducer も走らせないので、そのどちらかが届くはずだった slot は元の値のままになる。先に比較すれば、slot の差分が原因の代わりにその症状を報告してしまう。
+`no-panics: true` は replay した reducer が panic したとき、あるいは replay が emit を拒否したときに（[runtime.md §10.5.3](./runtime.md#_10-5-3-replay)）、`no-errors: true` は effect の `err` がどの `.err` reducer にも届かないときに（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）テストを失敗させる。どちらも、そのキーが `true` のときにだけ報告される。ランナーはまずログに episode があり、そのすべてが replay され、どの `.ok` / `.err` の入口の reducer についてもログがその結果を持ち、`from-log` の mock が答えたどの emit にも記録済みの結果が残っていたことを確かめ（[用途](#_8-6-2-use-cases)）、次にこの 2 つをこの順に、どちらも `slots-equal` より先に判定し、最初に失敗したものを報告する。panic した reducer は何も書かず何も emit せず、取りこぼされた `err` はどの reducer も走らせないので、そのどちらかが届くはずだった slot は元の値のままになる。先に比較すれば、slot の差分が原因の代わりにその症状を報告してしまう。
 
 ```
 FAIL  bug-2026-05-21
@@ -479,6 +479,17 @@ FAIL  bootstrap-without-its-result (Nms)
 ```
 
 replay はその reducer を `$1` なしで走らせる（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）ので、それが書く slot も起こす panic も、プログラムではなく欠けた値から来る。`no-panics` / `no-errors` はその上で成り立ってしまうか、`no-panics` がプログラムの起こさない panic を名指し、`slots-equal` は、reducer が受け取らなかった結果ではなく、誤った値で終わった slot を名指す。ログを記録し直す。
+
+`from-log` の mock が emit に対して記録済みのものをもう見つけられない場合 — ログがその effect の `effect-end` や `effect-cancel` の step を失った、あるいはプログラムが記録時より多くその effect を emit するようになった、または記録時になかった入力で emit するようになった — も `episode-test` を**失敗**させる。それは上の検査の後、どの `expect` よりも先に報告され、その報告はそのような emit ごとに episode と effect を名指す：
+
+```
+FAIL  from-log-with-nothing-recorded (Nms)
+  expected: a recorded result for every emit a from-log mock answers
+  actual:   ep_0001: no recorded result left for save
+  diff at:  mocks
+```
+
+その emit は `ignore` のときと同じく結果を受け取らないので、記録された実行がその後に走らせた `.ok` / `.err` の reducer は replay では走らない（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）。`no-panics` / `no-errors` は失われた結果の上で成り立ってしまい、`slots-equal` はそれらの reducer が書かなかった slot を名指す。実行がキャンセルした emit や、その policy が捨てた emit には欠けているものがなく、何も失敗させない。結果が出る前に解放された emit — 新しい emit に置き換えられた `debounce` のタイマーや、アプリの dispose がキャンセルした launch — には実行が記録した `effect-cancel` が答え、`throttle` と `once` が捨てた emit には、実行がそれについて何も記録しなかったとおり、何も答えない。いまのプログラムでログを記録し直すか、その effect の結果をすべて捨てることがテストの意図であれば、その mock を `ignore` にする。
 
 ## 8.7 ランナー
 

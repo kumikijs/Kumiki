@@ -529,7 +529,7 @@ The log's episodes replay in the order the log lists them, which is the order th
 
 A slot a bound control wrote is recorded on the `bind` step of that write ([runtime.md §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)), and `from-log` reads its value from that step's `slot-diffs` as it reads a reducer's from a `reducer` step's. So a log that ends with typing no reducer follows expects the field's slot at what was typed, and the replay, which makes the write again, ends there.
 
-`no-panics: true` fails the test when a replayed reducer panics or replay refuses an emit ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), and `no-errors: true` when an effect's `err` reaches no `.err` reducer ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)); each is reported only when its key is `true`. The runner first checks that the log holds an episode, that every episode in it was replayed and that the log carries the result of every `.ok` / `.err` entry reducer ([Use Cases](#_8-6-2-use-cases)), then judges these two in that order, both ahead of `slots-equal`, and reports the first that fails. A reducer that panicked writes nothing and emits nothing, and a dropped `err` runs no reducer, so the slots either would have reached keep their old values: compared first, a slot diff would report that symptom in place of its cause.
+`no-panics: true` fails the test when a replayed reducer panics or replay refuses an emit ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), and `no-errors: true` when an effect's `err` reaches no `.err` reducer ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)); each is reported only when its key is `true`. The runner first checks that the log holds an episode, that every episode in it was replayed, that the log carries the result of every `.ok` / `.err` entry reducer and that every emit a `from-log` mock answered found a recorded result ([Use Cases](#_8-6-2-use-cases)), then judges these two in that order, both ahead of `slots-equal`, and reports the first that fails. A reducer that panicked writes nothing and emits nothing, and a dropped `err` runs no reducer, so the slots either would have reached keep their old values: compared first, a slot diff would report that symptom in place of its cause.
 
 ```
 FAIL  bug-2026-05-21
@@ -582,6 +582,17 @@ FAIL  bootstrap-without-its-result (Nms)
 ```
 
 Replay runs that reducer with no `$1` ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), so the slots it writes and any panic it raises come from the missing value, not from the program: `no-panics` / `no-errors` would hold over it, or `no-panics` would name a panic the program does not raise, and `slots-equal` would name the slot that ended wrong rather than the result the reducer never had. Record the log again.
+
+A `from-log` mock that finds nothing recorded left for an emit — the log lost the effect's `effect-end` or `effect-cancel` steps, or the program now emits the effect more often than the run did, or with an input the run did not — **fails** an `episode-test` too, after the checks above and ahead of every `expect`, and the report names the episode and the effect once for each such emit:
+
+```
+FAIL  from-log-with-nothing-recorded (Nms)
+  expected: a recorded result for every emit a from-log mock answers
+  actual:   ep_0001: no recorded result left for save
+  diff at:  mocks
+```
+
+The emit gets no result, as under `ignore`, so the `.ok` / `.err` reducers the recorded run went on to run do not run in the replay ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)): `no-panics` / `no-errors` would hold over the lost result, and `slots-equal` would name a slot those reducers left unwritten. An emit the run cancelled, or its policy dropped, has nothing missing and fails nothing: the `effect-cancel` the run recorded answers one it released before it had a result, such as a `debounce` timer a newer emit replaced or a launch disposing the app cancelled, and under `throttle` and `once` one the policy dropped is answered by nothing, as the run recorded nothing for it. Record the log again with the program as it is now, or mock the effect `ignore` where dropping every result it has is what the test means.
 
 ## 8.7 The Runner
 
