@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {
+      "label": "before the click, each slot holds its initial variant",
+      "expect": {
+        "noErrors": true,
+        "state": { "score": 0 },
+        "domIncludes": ["mark: Miss", "shot: Wide", "cell: Full", "score: 0"]
+      }
+    },
+    {
+      "label": "the let-bound Hit lands in a Mark and a Shot slot, Empty in a Cell slot, and the match reads Hit's Float",
+      "do": { "click": "#fire" },
+      "expect": {
+        "noErrors": true,
+        "state": { "score": 2.5 },
+        "domIncludes": ["mark: Hit", "shot: Hit", "cell: Empty", "score: 2.5"]
+      }
+    }
+  ]
+}
