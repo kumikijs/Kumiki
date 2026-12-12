@@ -971,7 +971,7 @@ snapshot エンベロープはバージョンを持ち、自身の形を自身�
 ### 10.6.2 Hydration
 
 - クライアント JS が起動
-- 初期 slot snapshot を読み込んで signal graph に反映
+- 初期 slot snapshot を読み込んで signal graph に反映。反映するのはアプリが宣言した slot と同じ名前の entry だけで、ほかの entry は読み飛ばす：このバージョンのアプリが宣言していない名前（別のバージョンを動かすサーバーが送ったものなど）も、`toString`・`constructor`・`__proto__` のようにどのオブジェクトも継承している名前も同じである。アプリがそうした名前で宣言した slot は、ほかの slot と同じく entry を受け取る
   - snapshot の `kumiki` が `1` でなければ、snapshot を捨ててコールドな CSR 起動を行う。その最初の描画は、hydration を締めくくる描画と同じく配信された DOM を置き換えるので、クライアントの木が配信された木と並ぶことはない。`hydrate` はこれを `served: true` を渡した `mount` として行う。snapshot なしで配信したマークアップの上でコールドに起動するホストも同じようにする。
 - event handler を DOM に attach
 - `app.start` reducer を発火（注意：SSR 中は実行しない、hydration 後のみ）
