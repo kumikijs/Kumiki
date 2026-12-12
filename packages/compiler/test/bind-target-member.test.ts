@@ -154,14 +154,20 @@ describe("a member written as a step of a bind target", () => {
     expect(codesOf(bound(control))).toEqual([]);
   });
 
-  it("does not report `.get` on a union that names Ok, as the left of := does not", () => {
-    const outcome = `type Outcome = Ok(Int) | Fail
-slot o : Outcome = Fail
-`;
-    expect(codesOf(program(`${outcome}tile App = column(input(bind=o.get))`))).toEqual([]);
+  // `.get` is a step on a union whose every variant is a tag of `Result`, and no member of one with
+  // a variant that is not.
+  it.each([
+    ["Ok and Err", `type Outcome = Ok(Text) | Err(Text)\nslot o : Outcome = Err("e")\n`, []],
+    [
+      "Ok and another variant",
+      `type Outcome = Ok(Text) | Fail\nslot o : Outcome = Fail\n`,
+      ["E0108"],
+    ],
+  ])("judges `.get` on a union of %s as the left of := does", (_what, outcome, codes) => {
+    expect(codesOf(program(`${outcome}tile App = column(input(bind=o.get))`))).toEqual(codes);
     expect(
-      codesOf(program(`${outcome}reducer r on=ui.click(B) do= o.get := 1\ntile App = column(B)`)),
-    ).toEqual([]);
+      codesOf(program(`${outcome}reducer r on=ui.click(B) do= o.get := "x"\ntile App = column(B)`)),
+    ).toEqual(codes);
   });
 
   it("leaves a name the receiver lacks to the read's E0108", () => {

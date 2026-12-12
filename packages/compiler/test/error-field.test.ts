@@ -112,8 +112,8 @@ describe("a field= that is not a slot or a path into one is E0230", () => {
     ],
     [
       "a member as a step into a union",
-      `tile App = error(field=d.shape.length)`,
-      `error(field=…) cannot step through ".length": "Shape" has no fields. ${STEPS}`,
+      `tile App = error(field=d.shape.show)`,
+      `error(field=…) cannot step through ".show": "Shape" has no fields. ${STEPS}`,
     ],
     [
       "a call",
@@ -214,6 +214,7 @@ describe("a path another code reports is not E0230 as well", () => {
     ["a field the record lacks", `form.emial`, "E0108"],
     ["a misspelt step into a union", `d.shape.nmae`, "E0108"],
     ["a variant's name as a step into a union", `d.shape.Square`, "E0108"],
+    ["a member a union has none of as a step into it", `d.shape.length`, "E0108"],
     ["a member named without its call", `form.email.contains`, "E0213"],
     ["a name that resolves to nothing", `nope`, "E0103"],
     ["a fn named without a call", `shout`, "E0127"],
