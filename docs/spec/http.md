@@ -232,7 +232,9 @@ the session that is current at the request rather than the one that was current
 at mount.
 
 The three reducer names are the exception, and are not values at all: they are
-resolved once, by the compiler, against the `reducer` definitions.
+resolved once, by the compiler, against the `reducer` definitions. The reducer
+each one names is handed the `HttpError`, so its trigger is checked too
+([§6.3.2](#_6-3-2-global-handling-of-401)).
 
 What is checked in the four expressions is the names and the values. A name
 that resolves to nothing is [E0103](./errors.md#e0103-undef-ref-undef-slot), reported where it is
@@ -283,6 +285,14 @@ reducer handleUnauthorized
 ```
 
 `app.http-401` is **automatically routed** to the reducer specified by `app.http.on-401`.
+
+The runtime calls the reducer `on-401`, `on-403` or `on-5xx` names with the `HttpError` the response failed with as `$1` and the request's key as `$2`, and hands it nothing else, whatever that reducer's own trigger is. So the trigger has to be one that types its payload as an `HttpError`, or types none:
+
+- `app.http-401`, `app.http-403` or `app.http-5xx`, as above;
+- an effect's `.err`, except on a storage, session or indexed capability: an `http.*` effect's `.err` is handed the same `HttpError`, so `on=loadNote.err($e, _)` reads `$e.status` either way;
+- a trigger with no typed payload, such as a `ui.*` event, `app.start` or a `timer`.
+
+A reducer on an effect's `.ok`, whose `$1` is the `T` of `out=Result(T, E)`, on a storage, session or indexed effect's `.err`, whose `$1` is a `Text`, on `app.error`, whose `$event` is a `PanicInfo`, or on `route.enter`, `route.leave` or `route.error`, whose `$route` is a `Route` (and `route.error`'s `$event` a `RouteErrorInfo`), would read a value that call does not hand it: `on=refresh.ok($m, _)` as the `on-401` handler runs `session := $m.name` with `$m` holding the `HttpError`, which has no `name`. It is [E0201](./errors.md#e0201-type-mismatch) at the name the field writes, unless an `HttpError` is assignable to the type that trigger gives.
 
 ---
 
