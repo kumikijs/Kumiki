@@ -583,7 +583,7 @@ FAIL  bootstrap-without-its-result (Nms)
 
 Replay runs that reducer with no `$1` ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), so the slots it writes and any panic it raises come from the missing value, not from the program: `no-panics` / `no-errors` would hold over it, or `no-panics` would name a panic the program does not raise, and `slots-equal` would name the slot that ended wrong rather than the result the reducer never had. Record the log again.
 
-A `from-log` mock that finds nothing recorded left for an emit — the log lost the effect's `effect-end` or `effect-cancel` steps, or the program now emits the effect more often than the run did — **fails** an `episode-test` too, after the checks above and ahead of every `expect`, and the report names the episode and the effect once for each such emit:
+A `from-log` mock that finds nothing recorded left for an emit — the log lost the effect's `effect-end` or `effect-cancel` steps, or the program now emits the effect more often than the run did, or with an input the run did not — **fails** an `episode-test` too, after the checks above and ahead of every `expect`, and the report names the episode and the effect once for each such emit:
 
 ```
 FAIL  from-log-with-nothing-recorded (Nms)

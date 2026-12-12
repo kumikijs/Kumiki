@@ -200,38 +200,75 @@ type RecordedOutcome =
   | { kind: "cancelled" };
 
 /**
- * What `ep` recorded for the emits of each effect, in the order it recorded them: the result an
- * `effect-end` carried, or an `effect-cancel` naming the effect, which the run recorded in place of
- * a result for an emit it released first, as when a newer emit replaced a `debounce` timer or
- * disposing the app cancelled a launch. The cancel an `http.cancel` emit records names an
- * `EffectId`, not an effect, so no emit of an effect is answered with it.
+ * One emit of an effect as the log recorded it: the input its `effect-start` carried, as the log
+ * keeps it, and what the run recorded for it. `input` is absent when the log has no
+ * `effect-start` for the emit or kept no `args` on it, and `outcome` when it recorded nothing.
  */
-function recordedOutcomes(ep: EpisodeLogEntry): Map<string, RecordedOutcome[]> {
-  const outcomes = new Map<string, RecordedOutcome[]>();
-  const file = (name: string, outcome: RecordedOutcome): void => {
-    const list = outcomes.get(name) ?? [];
-    list.push(outcome);
-    outcomes.set(name, list);
-  };
-  for (const s of ep.steps) {
-    if (s.kind === "effect-end") {
-      file(s.name, { kind: "result", result: s.result, value: s.value });
-    } else if (s.kind === "effect-cancel") {
-      file(s.targetId, { kind: "cancelled" });
-    }
-  }
-  return outcomes;
+type RecordedEmit = { input?: { value: unknown }; outcome?: RecordedOutcome; spent: boolean };
+
+/** `value` as the log keeps it, which writes each step as JSON. */
+function asLogged(value: unknown): unknown {
+  const text = JSON.stringify(value);
+  return text === undefined ? undefined : JSON.parse(text);
 }
 
-/** The index in `outcomes` just past its `used`th result. */
-function pastResults(outcomes: readonly RecordedOutcome[], used: number): number {
+/**
+ * The emits `ep` recorded of each effect, in the order of their `effect-start` steps. Each takes
+ * the next of the effect's outcomes in the order the log lists them: the result an `effect-end`
+ * carried, or an `effect-cancel` naming the effect, which the run recorded in place of a result
+ * for an emit it released first, as when a newer emit replaced a `debounce` timer or disposing the
+ * app cancelled a launch. An outcome with no `effect-start` left to take it is an emit of its own.
+ * The cancel an `http.cancel` emit records names an `EffectId`, not an effect, so no emit of an
+ * effect is answered with it.
+ */
+function recordedEmits(ep: EpisodeLogEntry): Map<string, RecordedEmit[]> {
+  const emits = new Map<string, RecordedEmit[]>();
+  const of = (name: string): RecordedEmit[] => {
+    const list = emits.get(name) ?? [];
+    emits.set(name, list);
+    return list;
+  };
+  const answer = (name: string, outcome: RecordedOutcome): void => {
+    const list = of(name);
+    const open = list.find((e) => e.outcome === undefined);
+    if (open) open.outcome = outcome;
+    else list.push({ outcome, spent: false });
+  };
+  for (const s of ep.steps) {
+    if (s.kind === "effect-start") {
+      const input = Object.hasOwn(s, "args") ? { value: asLogged(s.args) } : undefined;
+      of(s.name).push({ ...(input ? { input } : {}), spent: false });
+    } else if (s.kind === "effect-end") {
+      answer(s.name, { kind: "result", result: s.result, value: s.value });
+    } else if (s.kind === "effect-cancel") {
+      answer(s.targetId, { kind: "cancelled" });
+    }
+  }
+  return emits;
+}
+
+/** How many of `emits`, from the first, it takes to reach the `used`th result among them. */
+function pastResults(emits: readonly RecordedEmit[], used: number): number {
   let results = 0;
-  for (const [i, o] of outcomes.entries()) {
-    if (o.kind !== "result") continue;
+  for (const [i, e] of emits.entries()) {
+    if (e.outcome?.kind !== "result") continue;
     results++;
     if (results === used) return i + 1;
   }
-  return outcomes.length;
+  return emits.length;
+}
+
+/**
+ * The first of `emits` not spent yet whose recorded input is `input`, as the log keeps it, now
+ * spent. One the log kept no input for matches any.
+ */
+function takeRecorded(emits: RecordedEmit[] | undefined, input: unknown): RecordedEmit | undefined {
+  const logged = asLogged(input);
+  const match = emits?.find(
+    (e) => !e.spent && (e.input === undefined || valueEqual(e.input.value, logged)),
+  );
+  if (match) match.spent = true;
+  return match;
 }
 
 /**
@@ -425,15 +462,16 @@ export function executeEpisode(
     return { panics, unhandledErrors, stopped: false };
   }
 
-  // Per effect, what the log recorded for its emits, which `from-log` mocks hand out in order.
-  const outcomes = recordedOutcomes(ep);
+  // Per effect, the emits the log recorded, which `from-log` mocks answer emits from.
+  const logged = recordedEmits(ep);
   // The entry reducer used up as many of an effect's results as `cursors` counts, and a mock goes
   // on after the last of them, past any cancel the log recorded ahead of it.
   for (const [name, used] of Object.entries(cursors)) {
-    cursors[name] = pastResults(outcomes.get(name) ?? [], used);
+    const list = logged.get(name) ?? [];
+    for (const e of list.slice(0, pastResults(list, used))) e.spent = true;
   }
-  // Emits a `from-log` mock answers with nothing, as the run's policy did, once the effect's
-  // recorded outcomes run out.
+  // Emits a `from-log` mock answers with nothing, as the run's policy did, when the log recorded
+  // no emit of their input left.
   const dropped = droppedEmits(app, ep);
   // An emit's `effect-start`, then, when `recorded` is the cancel the log has in place of its
   // result, that cancel. Says whether replay stopped there.
@@ -560,11 +598,10 @@ export function executeEpisode(
       const mock = mocks[eEmit.effect];
       let recorded: RecordedOutcome | undefined;
       if (mock?.policy === "from-log") {
-        const idx = cursors[eEmit.effect] ?? 0;
-        recorded = outcomes.get(eEmit.effect)?.[idx];
-        if (recorded) cursors[eEmit.effect] = idx + 1;
+        const match = takeRecorded(logged.get(eEmit.effect), eEmit.args?.[0]);
+        recorded = match?.outcome;
         const drops = dropped.get(eEmit.effect) ?? 0;
-        if (!recorded && drops > 0) {
+        if (!match && drops > 0) {
           // The run dropped it before recording an `effect-start`, so replay records nothing.
           dropped.set(eEmit.effect, drops - 1);
           continue;

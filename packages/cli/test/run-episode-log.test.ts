@@ -14,6 +14,8 @@ const EVERY_EPISODE = feature("191-episode-log-keeps-every-episode");
 const EVERY_EPISODE_SCENARIO = EVERY_EPISODE.replace(/\.kumiki$/, ".scenario.json");
 const TRIGGER_ORDER = feature("283-episode-log-trigger-order");
 const TRIGGER_ORDER_SCENARIO = TRIGGER_ORDER.replace(/\.kumiki$/, ".scenario.json");
+const BY_INPUT = feature("404-replay-result-by-input");
+const BY_INPUT_SCENARIO = BY_INPUT.replace(/\.kumiki$/, ".scenario.json");
 
 describe("kumiki run --episode-log", () => {
   it("records an episode for every reducer the scenario fires", async () => {
@@ -199,6 +201,28 @@ describe("kumiki run --episode-log", () => {
     ]);
     expect(replayed.code, replayed.out).toBe(0);
     expect(replayed.stdout).toContain('final slots: {"x":"b","saved":"a"}');
+  });
+
+  // The second click emits "a", which `once` has had and drops, then "b", the one it records.
+  it("replays each emit with the result the run recorded for its input", spawns(2), () => {
+    const logFile = join(tempDir(), "run.log.jsonl");
+    const r = runCli(["run", BY_INPUT, BY_INPUT_SCENARIO, "--episode-log", logFile]);
+    expect(r.code, r.out).toBe(0);
+
+    const replayed = runCli([
+      "replay",
+      BY_INPUT,
+      "--from-log",
+      logFile,
+      "--mock",
+      "loadUser: from-log",
+    ]);
+    expect(replayed.code, replayed.out).toBe(0);
+    expect(replayed.stdout).toContain(
+      '  [reducer] openBoth\n  [effect-start] loadUser(["b"])\n  [effect-end] loadUser ok = {"name":"Bob"}\n',
+    );
+    expect(replayed.stdout).not.toContain("from-log results missing");
+    expect(replayed.stdout).toContain('final slots: {"names":"a=Ann;b=Bob;"}');
   });
 });
 
