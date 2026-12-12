@@ -339,7 +339,7 @@ export const _stdlibTest = {
     }
     // An emit a `from-log` mock found no recorded result left for got none, as under `ignore`, so
     // no `.ok` / `.err` reducer ran on it: each `expect` would pass over the lost result, or name
-    // a slot it left unwritten rather than the result.
+    // a slot those reducers left unwritten rather than the result.
     if (report.fromLogResultsMissing.length > 0) {
       return {
         name,

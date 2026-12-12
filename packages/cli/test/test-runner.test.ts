@@ -301,6 +301,9 @@ test from-log-with-nothing-recorded =
     `{"id":"ep_0001","trigger":{"kind":"ui.click","target":"Btn","payload":{}},"steps":[{"kind":"reducer","name":"start","slot-diffs":[],"emits":[{"effect":"save","args":[0]}]}${steps}],"status":"completed"}\n`;
   const RESULT =
     ',{"kind":"effect-start","name":"save","args":[0]},{"kind":"effect-end","name":"save","result":"ok","value":0}';
+  // The run released the emit before it launched, as a replaced `debounce` timer does.
+  const CANCELLED =
+    ',{"kind":"effect-start","name":"save","args":[0]},{"kind":"effect-cancel","targetId":"save"}';
 
   it("fails, naming the episode and the effect", async () => {
     expect(await testOver(SAVE("from-log"), episode(""))).toMatchObject({
@@ -317,6 +320,7 @@ test from-log-with-nothing-recorded =
 
   it.each([
     ["the log carries the result", "from-log", episode(RESULT)],
+    ["the log carries the cancel that took the emit out", "from-log", episode(CANCELLED)],
     ["the mock is `ignore`", "ignore", episode("")],
   ])("passes when %s", async (_, mock, log) => {
     expect(await testOver(SAVE(mock), log)).toMatchObject({

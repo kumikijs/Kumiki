@@ -108,7 +108,8 @@ describe("kumiki run --episode-log", () => {
   // The request is still waiting in its retry backoff when the scenario ends. Disposing the app
   // cancels it, so the Load click's episode commits before the run returns, ending in an
   // `effect-cancel`, and nothing the request could still deliver is recorded. Replaying the
-  // log (the sign-in click's episode, then that one) ends in the state the run ended in.
+  // log (the sign-in click's episode, then that one) replays that cancel, and ends in the state
+  // the run ended in.
   it(
     "writes the episode of a request the app's dispose cancelled in its retry backoff",
     SPAWN,
@@ -144,6 +145,8 @@ describe("kumiki run --episode-log", () => {
         "loadQuote: from-log",
       ]);
       expect(replayed.code, replayed.out).toBe(0);
+      expect(replayed.stdout).toContain("[effect-cancel] loadQuote");
+      expect(replayed.stdout).not.toContain("from-log results missing");
       expect(replayed.stdout).toContain(
         'final slots: {"state":{"_tag":"Loading"},"session":"user-1"}',
       );

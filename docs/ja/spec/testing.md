@@ -480,7 +480,7 @@ FAIL  bootstrap-without-its-result (Nms)
 
 replay はその reducer を `$1` なしで走らせる（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）ので、それが書く slot も起こす panic も、プログラムではなく欠けた値から来る。`no-panics` / `no-errors` はその上で成り立ってしまうか、`no-panics` がプログラムの起こさない panic を名指し、`slots-equal` は、reducer が受け取らなかった結果ではなく、誤った値で終わった slot を名指す。ログを記録し直す。
 
-`from-log` の mock が emit に対して記録済みの結果をもう見つけられない場合 — ログが切り詰められた、effect が終わる前に記録された、あるいはプログラムが記録時より多くその effect を emit するようになった — も `episode-test` を**失敗**させる。それは上の検査の後、どの `expect` よりも先に報告され、その報告はそのような emit ごとに episode と effect を名指す：
+`from-log` の mock が emit に対して記録済みのものをもう見つけられない場合 — ログがその effect の `effect-end` や `effect-cancel` の step を失った、あるいはプログラムが記録時より多くその effect を emit するようになった — も `episode-test` を**失敗**させる。それは上の検査の後、どの `expect` よりも先に報告され、その報告はそのような emit ごとに episode と effect を名指す：
 
 ```
 FAIL  from-log-with-nothing-recorded (Nms)
@@ -489,7 +489,7 @@ FAIL  from-log-with-nothing-recorded (Nms)
   diff at:  mocks
 ```
 
-その emit は `ignore` のときと同じく結果を受け取らないので、記録された実行がその後に走らせた `.ok` / `.err` の reducer は走らない（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）。`no-panics` / `no-errors` は失われた結果の上で成り立ってしまい、`slots-equal` はそれらの reducer が書かなかった slot を名指す。ログを記録し直すか、結果を捨てることがテストの意図であれば、その effect の mock を `ignore` にする。
+その emit は `ignore` のときと同じく結果を受け取らないので、記録された実行がその後に走らせた `.ok` / `.err` の reducer は replay では走らない（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）。`no-panics` / `no-errors` は失われた結果の上で成り立ってしまい、`slots-equal` はそれらの reducer が書かなかった slot を名指す。実行がキャンセルした emit や、その policy が捨てた emit には欠けているものがなく、何も失敗させない。結果が出る前に解放された emit — 新しい emit に置き換えられた `debounce` のタイマーや、アプリの dispose がキャンセルした launch — には実行が記録した `effect-cancel` が答え、`throttle` と `once` が捨てた emit には、実行がそれについて何も記録しなかったとおり、何も答えない。いまのプログラムでログを記録し直すか、その effect の結果をすべて捨てることがテストの意図であれば、その mock を `ignore` にする。
 
 ## 8.7 ランナー
 

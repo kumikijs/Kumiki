@@ -258,21 +258,40 @@ describe("kumiki replay", () => {
     expect(code).toBe(1);
   });
 
-  it("lists each emit a `from-log` mock found no result left for, and exits 0", spawns(2), () => {
-    // `inc` emitted `persist`, and the log recorded no result for it.
-    const log = seedLines(
-      [
-        '{"id":"ep_0001","trigger":{"kind":"ui.click","target":"IncBtn"},"steps":[{"kind":"reducer","name":"inc","slot-diffs":[{"name":"count","before":0,"after":1}],"emits":["persist"]}],"status":"completed"}',
-      ],
-      "unanswered.log.jsonl",
-    );
-    const replay = (mock: string) =>
-      runCli(["replay", PERSIST, "--from-log", log, "--mock", `persist: ${mock}`]);
+  it("lists each emit a `from-log` mock found no result left for, and exits 0", spawns(3), () => {
+    // Each click emitted `persist`, and the log recorded no result for either.
+    const click = (id: string, count: number): string =>
+      JSON.stringify({
+        id,
+        trigger: { kind: "ui.click", target: "IncBtn" },
+        steps: [
+          {
+            kind: "reducer",
+            name: "inc",
+            "slot-diffs": [{ name: "count", before: count - 1, after: count }],
+            emits: ["persist"],
+          },
+        ],
+        status: "completed",
+      });
+    const log = seedLines([click("ep_0001", 1), click("ep_0002", 2)], "unanswered.log.jsonl");
+    const replay = (mock: string, ...args: string[]) =>
+      runCli(["replay", PERSIST, "--from-log", log, "--mock", `persist: ${mock}`, ...args]);
 
     const fromLog = replay("from-log");
     expect(fromLog.stdout).toContain("[effect-end] persist (no recorded result left)");
-    expect(fromLog.stdout).toContain("from-log results missing: ep_0001: persist\n");
+    expect(fromLog.stdout).toContain(
+      "from-log results missing: ep_0001: persist, ep_0002: persist\n",
+    );
     expect(fromLog.code).toBe(0);
+
+    // Step 3 is the first episode's `effect-end`: the run stops on it, and lists it alone.
+    const stopped = replay("from-log", "--until-step", "3");
+    expect(stopped.stdout).toContain("[effect-end] persist (no recorded result left)");
+    expect(stopped.stdout).toContain(
+      "from-log results missing: ep_0001: persist\n(stopped at step 3)",
+    );
+    expect(stopped.code).toBe(0);
 
     const ignored = replay("ignore");
     expect(ignored.stdout).toContain("[effect-end] persist (ignored)");

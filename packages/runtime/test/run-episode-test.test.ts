@@ -1,4 +1,7 @@
 import type {
+  EffectResult,
+  EffectSpec,
+  Episode,
   EpisodeLogEntry,
   EpisodeMockPolicy,
   ReplayEvent,
@@ -8,10 +11,16 @@ import type {
 import { _stdlibTest, dispatchFault, replayEpisodes } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import {
+  type LoggedMount,
+  mountLogged,
   type ReplayableApp,
+  recordAwaited,
   recordDispatch,
+  recordedLabels,
   replayableApp,
+  replayedLabels,
   replayInto,
+  replayRecorded,
 } from "./helpers/episode-apps.ts";
 
 function makeCounterApp(): ReplayableApp {
@@ -41,7 +50,8 @@ function makePanickingCounterApp(): ReplayableApp {
   return app;
 }
 
-function makeLoadUserApp(): ReplayableApp {
+/** `start` emits `loadUser` `emits` times, with `{id: 1}`, `{id: 2}` and on. */
+function makeLoadUserApp(emits = 1): ReplayableApp {
   return replayableApp({
     slots: { user: { value: null as unknown }, error: { value: null as unknown } },
     effects: {
@@ -55,7 +65,13 @@ function makeLoadUserApp(): ReplayableApp {
       {
         name: "start",
         event: { kind: "ui", ev: "click" },
-        apply: () => ({ slots: {}, emits: [{ effect: "loadUser", args: [{ id: 1 }] }] }),
+        apply: () => ({
+          slots: {},
+          emits: Array.from({ length: emits }, (_, i) => ({
+            effect: "loadUser",
+            args: [{ id: i + 1 }],
+          })),
+        }),
       },
       {
         name: "setUser",
@@ -912,7 +928,7 @@ describe("a `from-log` mock with no recorded result left", () => {
     id,
     trigger: { kind: "ui.click", target: "Go" },
     status: "completed",
-    steps: [{ kind: "reducer", name: "start", "slot-diffs": [], emits: [] }, ...after],
+    steps: [{ kind: "reducer", name: "start", "slot-diffs": [], emits: ["loadUser"] }, ...after],
   });
   const loaded: EpisodeLogEntry["steps"] = [
     { kind: "effect-start", name: "loadUser", args: [{ id: 1 }] },
@@ -935,16 +951,11 @@ describe("a `from-log` mock with no recorded result left", () => {
     mocks: Record<string, EpisodeMockPolicy>,
   ): { sources: string[]; report: ReplayReport } {
     const sources: string[] = [];
-    const report = replayEpisodes({
-      app,
-      episodes,
-      mocks,
-      observer: (ev) => {
-        if (ev.kind === "effect-end") sources.push(`${ev.episodeId}: ${ev.source}`);
-        return "continue";
-      },
-    });
-    return { sources, report };
+    const noteSource = (ev: ReplayEvent): "continue" => {
+      if (ev.kind === "effect-end") sources.push(`${ev.episodeId}: ${ev.source}`);
+      return "continue";
+    };
+    return { sources, report: replayInto(app, episodes, noteSource, mocks) };
   }
 
   it("ends the emit as `missing`, not `ignored`, and lists it in the report", () => {
@@ -964,15 +975,8 @@ describe("a `from-log` mock with no recorded result left", () => {
   });
 
   it("names only the emits the log ran out for, in each episode, and the test names each", () => {
-    const app = makeLoadUserApp();
     // `start` now emits `loadUser` twice; the log recorded it once.
-    app.reducers[0]!.apply = () => ({
-      slots: {},
-      emits: [
-        { effect: "loadUser", args: [{ id: 1 }] },
-        { effect: "loadUser", args: [{ id: 2 }] },
-      ],
-    });
+    const app = makeLoadUserApp(2);
     const episodes = [started("ep_a", loaded), started("ep_b")];
     const { sources, report } = sourcesOf(app, episodes, fromLog);
     expect(sources).toEqual(["ep_a: from-log", "ep_a: missing", "ep_b: missing", "ep_b: missing"]);
@@ -988,6 +992,53 @@ describe("a `from-log` mock with no recorded result left", () => {
         "ep_b: no recorded result left for loadUser",
       ].join("; "),
     });
+  });
+
+  /** `start` emits each of `first`, and `setUser`, on `loadUser`'s result, each of `then`. */
+  const userAndPosts = (first: string[], then: string[] = []): ReplayableApp => {
+    const emitting = (names: string[]) => names.map((effect) => ({ effect, args: [] }));
+    const effect = (name: string): EffectSpec => ({
+      name,
+      cap: "",
+      invoke: async () => ({ kind: "ok", value: null }),
+    });
+    return replayableApp({
+      slots: { user: { value: null as unknown }, posts: { value: null as unknown } },
+      effects: { loadUser: effect("loadUser"), loadPosts: effect("loadPosts") },
+      reducers: [
+        {
+          name: "start",
+          event: { kind: "ui", ev: "click" },
+          apply: () => ({ slots: {}, emits: emitting(first) }),
+        },
+        {
+          name: "setUser",
+          event: { kind: "effect", effect: "loadUser", outcome: "ok" },
+          apply: (_live, payload) => ({ slots: { user: payload.$1 }, emits: emitting(then) }),
+        },
+        {
+          name: "setPosts",
+          event: { kind: "effect", effect: "loadPosts", outcome: "ok" },
+          apply: (_live, payload) => ({ slots: { posts: payload.$1 }, emits: [] }),
+        },
+      ],
+    });
+  };
+
+  it.each([
+    ["a chained `.ok` reducer", userAndPosts(["loadUser"], ["loadPosts"])],
+    [
+      "the reducer that emits the one the log answers, ahead of it",
+      userAndPosts(["loadPosts", "loadUser"]),
+    ],
+  ])("names only the effect the log has no result for, when %s emits it", (_, app) => {
+    const mocks: Record<string, EpisodeMockPolicy> = {
+      loadUser: { policy: "from-log" },
+      loadPosts: { policy: "from-log" },
+    };
+    const report = replayInto(app, [started("ep_go", loaded)], undefined, mocks);
+    expect(report.fromLogResultsMissing).toEqual([{ episodeId: "ep_go", effect: "loadPosts" }]);
+    expect(report.finalSlots).toEqual({ user: { id: 1 }, posts: null });
   });
 
   it.each([
@@ -1021,6 +1072,155 @@ describe("a `from-log` mock with no recorded result left", () => {
   ])("passes an episode-test when %s", (_, episodes, mocks) => {
     const ex = { slotsEqual: "from-log" as const, noPanics: true, noErrors: true };
     expect(episodeTest(makeLoadUserApp(), episodes, ex, mocks)).toEqual({ name: TEST, pass: true });
+  });
+});
+
+describe("an emit the recorded run's policy dropped or cancelled, under a `from-log` mock", () => {
+  /**
+   * Searches for what `type` is handed, under `policy`: `type` emits `search` `times` times, and
+   * `found` writes the hits `search` answers with, which `invoke` gives.
+   */
+  const searchApp = (
+    policy: EffectSpec["policy"],
+    invoke: EffectSpec["invoke"] = async (input) => ({
+      kind: "ok",
+      value: [(input as { q: string }).q],
+    }),
+    times = 1,
+  ): ReplayableApp =>
+    replayableApp({
+      slots: { q: { value: "" }, hits: { value: [] as unknown } },
+      effects: { search: { name: "search", cap: "", ...(policy ? { policy } : {}), invoke } },
+      reducers: [
+        {
+          name: "type",
+          event: { kind: "ui", ev: "input" },
+          apply: (_live, payload) => ({
+            slots: { q: payload.value },
+            emits: Array.from({ length: times }, () => ({
+              effect: "search",
+              args: [{ q: payload.value }],
+            })),
+          }),
+        },
+        {
+          name: "found",
+          event: { kind: "effect", effect: "search", outcome: "ok" },
+          apply: (_live, payload) => ({ slots: { hits: payload.$1 }, emits: [] }),
+        },
+      ],
+    });
+  const typing =
+    (...values: string[]) =>
+    ({ dispatch }: LoggedMount): void => {
+      for (const value of values) dispatch("type", { value });
+    };
+  /** What a mount of `app` logged over `drive`, torn down with its requests still running. */
+  const disposedDuring = (app: ReplayableApp, drive: (m: LoggedMount) => void): Episode[] => {
+    const mounted = mountLogged(app);
+    drive(mounted);
+    mounted.dispose();
+    return mounted.logger.list();
+  };
+  const never = (): Promise<EffectResult> => new Promise(() => {});
+  const fromLog: Record<string, EpisodeMockPolicy> = { search: { policy: "from-log" } };
+  const answered = ["reducer type", "effect-start search", "effect-end search", "reducer found"];
+  const cancelled = ["reducer type", "effect-start search", "effect-cancel search"];
+
+  it.each<{
+    ran: string;
+    app: () => ReplayableApp;
+    record: (app: ReplayableApp) => Promise<Episode[]> | Episode[];
+    beats: string[][];
+  }>([
+    {
+      ran: "a `debounce` emit a newer one replaced",
+      app: () => searchApp({ kind: "debounce", ms: 5 }),
+      record: (app) => recordAwaited(app, typing("a", "ab"), 2),
+      beats: [cancelled, answered],
+    },
+    {
+      ran: "a `throttle` emit inside the window",
+      app: () => searchApp({ kind: "throttle", ms: 1000 }),
+      record: (app) => recordAwaited(app, typing("a", "ab"), 2),
+      beats: [answered, ["reducer type"]],
+    },
+    {
+      ran: "a `throttle` emit the reducer whose emit opened the window made again",
+      app: () => searchApp({ kind: "throttle", ms: 1000 }, undefined, 2),
+      record: (app) => recordAwaited(app, typing("a"), 1),
+      beats: [answered],
+    },
+    {
+      ran: "a `once` emit of an input already emitted",
+      app: () => searchApp({ kind: "once" }),
+      record: (app) => recordAwaited(app, typing("a", "a"), 2),
+      beats: [answered, ["reducer type"]],
+    },
+    {
+      ran: "a launch the app's dispose cancelled",
+      app: () => searchApp(undefined, never),
+      record: (app) => disposedDuring(app, typing("a")),
+      beats: [cancelled],
+    },
+  ])("replays $ran as the run recorded it, reporting nothing missing", async ({
+    app,
+    record,
+    beats,
+  }) => {
+    const recorded = await record(app());
+    expect(recordedLabels(recorded)).toEqual(beats);
+    const { report, events } = replayRecorded(app(), recorded, fromLog);
+    expect(replayedLabels(events)).toEqual(beats);
+    expect(report.fromLogResultsMissing).toEqual([]);
+    const log = JSON.parse(JSON.stringify(recorded)) as EpisodeLogEntry[];
+    const ex = { slotsEqual: "from-log" as const, noPanics: true, noErrors: true };
+    expect(episodeTest(app(), log, ex, fromLog)).toEqual({ name: TEST, pass: true });
+  });
+
+  it("reports an emit with no `effect-start` under a policy that drops none", () => {
+    const typed: EpisodeLogEntry = {
+      id: "ep_ab",
+      trigger: { kind: "ui.input", target: "Q" },
+      status: "completed",
+      steps: [{ kind: "reducer", name: "type", "slot-diffs": [], emits: ["search"] }],
+    };
+    const report = replayInto(searchApp({ kind: "debounce", ms: 5 }), [typed], undefined, fromLog);
+    expect(report.fromLogResultsMissing).toEqual([{ episodeId: "ep_ab", effect: "search" }]);
+  });
+
+  it("gives an `.ok` entry reducer of a bootstrap the result past a cancelled emit, and its own emit the next", () => {
+    // `setUser` asks for the next user once, on the first it is handed.
+    const app = replayableApp({
+      slots: { user: { value: null as unknown } },
+      effects: {
+        loadUser: { name: "loadUser", cap: "", invoke: async () => ({ kind: "ok", value: null }) },
+      },
+      reducers: [
+        {
+          name: "setUser",
+          event: { kind: "effect", effect: "loadUser", outcome: "ok" },
+          apply: (live, payload) => ({
+            slots: { user: payload.$1 },
+            emits: live.user === null ? [{ effect: "loadUser", args: [{ id: 2 }] }] : [],
+          }),
+        },
+      ],
+    });
+    const user = (id: number): EpisodeLogEntry["steps"] => [
+      { kind: "effect-start", name: "loadUser", args: [{ id }] },
+      { kind: "effect-end", name: "loadUser", result: "ok", value: { id } },
+      { kind: "reducer", name: "setUser", "slot-diffs": [], emits: [] },
+    ];
+    const boot = bootstrap("ep_boot", [
+      { kind: "effect-start", name: "loadUser", args: [{ id: 0 }] },
+      { kind: "effect-cancel", targetId: "loadUser" },
+      ...user(1),
+      ...user(2),
+    ]);
+    const report = replayInto(app, [boot], undefined, { loadUser: { policy: "from-log" } });
+    expect(report.finalSlots).toEqual({ user: { id: 2 } });
+    expect(report.fromLogResultsMissing).toEqual([]);
   });
 });
 
