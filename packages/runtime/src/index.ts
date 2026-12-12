@@ -231,6 +231,7 @@ export {
   type ReplayObserver,
   type ReplayReport,
   replayEpisodes,
+  reportText,
   type TestResult,
 } from "./testkit.ts";
 export { levenshtein, nearestName, nearestNames } from "./text-distance.ts";

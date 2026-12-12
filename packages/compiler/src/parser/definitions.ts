@@ -259,6 +259,7 @@ export class Parser extends AppParser {
         if (t.kind === "kw" && (t.value === "true" || t.value === "false")) {
           scrollRestoration = t.value === "true";
           this.next();
+          this.rejectCalledKeyword(t.value);
         } else {
           throw new ParseError(
             `scroll-restoration expects a boolean literal (true or false)`,
@@ -551,6 +552,7 @@ export class Parser extends AppParser {
         const b = this.peek();
         if (b.kind === "kw" && (b.value === "true" || b.value === "false")) {
           this.next();
+          this.rejectCalledKeyword(b.value);
           shrink = b.value === "true";
         } else {
           throw new ParseError(`property-test "${name}" shrink must be true/false`, b.pos);
