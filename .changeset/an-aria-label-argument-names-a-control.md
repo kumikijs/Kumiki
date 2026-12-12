@@ -22,9 +22,7 @@ E0705 already used for `for` on `label`: either spelling counts, and where both
 are written the props block's is read, as it is the one rendered. They count
 whatever their value, a slot or an empty string included, as they already did
 in the props block. Both programs above pass, and a `button()` or
-`link(to="/")` with no `aria-label` in either spelling is still reported. A
-value that is not a `Text` is not checked yet: `button(aria-label=Mark)`
-passes and renders `aria-label="[object Object]"` (#988).
+`link(to="/")` with no `aria-label` in either spelling is still reported.
 
 An argument that parses as a tile — a `when` or `for` — is not prop data and
 renders no attribute, so it names nothing: `button(aria-label=when(c, text("x")))`
