@@ -195,17 +195,16 @@ export function resetLiveFromSlots(app: ReplayApp): void {
 }
 
 /** What the log recorded for one emit of an effect: its result, or a cancel in place of one. */
-type RecordedOutcome = { at: number } & (
+type RecordedOutcome =
   | { kind: "result"; result: "ok" | "err"; value: unknown }
-  | { kind: "cancelled" }
-);
+  | { kind: "cancelled" };
 
 /**
- * What `ep` recorded for the emits of each effect, in the order it recorded them, each with the
- * index of its step: the result an `effect-end` carried, or an `effect-cancel` naming the effect,
- * which the run recorded in place of a result for an emit it released first, as when a newer emit
- * replaced a `debounce` timer or disposing the app cancelled a launch. The cancel an `http.cancel`
- * emit records names an `EffectId`, not an effect, so no emit of an effect is answered with it.
+ * What `ep` recorded for the emits of each effect, in the order it recorded them: the result an
+ * `effect-end` carried, or an `effect-cancel` naming the effect, which the run recorded in place of
+ * a result for an emit it released first, as when a newer emit replaced a `debounce` timer or
+ * disposing the app cancelled a launch. The cancel an `http.cancel` emit records names an
+ * `EffectId`, not an effect, so no emit of an effect is answered with it.
  */
 function recordedOutcomes(ep: EpisodeLogEntry): Map<string, RecordedOutcome[]> {
   const outcomes = new Map<string, RecordedOutcome[]>();
@@ -214,14 +213,25 @@ function recordedOutcomes(ep: EpisodeLogEntry): Map<string, RecordedOutcome[]> {
     list.push(outcome);
     outcomes.set(name, list);
   };
-  for (const [at, s] of ep.steps.entries()) {
+  for (const s of ep.steps) {
     if (s.kind === "effect-end") {
-      file(s.name, { at, kind: "result", result: s.result, value: s.value });
+      file(s.name, { kind: "result", result: s.result, value: s.value });
     } else if (s.kind === "effect-cancel") {
-      file(s.targetId, { at, kind: "cancelled" });
+      file(s.targetId, { kind: "cancelled" });
     }
   }
   return outcomes;
+}
+
+/** The index in `outcomes` just past its `used`th result. */
+function pastResults(outcomes: readonly RecordedOutcome[], used: number): number {
+  let results = 0;
+  for (const [i, o] of outcomes.entries()) {
+    if (o.kind !== "result") continue;
+    results++;
+    if (results === used) return i + 1;
+  }
+  return outcomes.length;
 }
 
 /**
@@ -251,8 +261,7 @@ function entryPayload(
   effects: ReplayApp["effects"],
   ep: EpisodeLogEntry,
   entry: ReducerSpec,
-  entryAt: number,
-  outcomes: Map<string, RecordedOutcome[]>,
+  firstRed: EpisodeStepLite,
   cursors: Record<string, number>,
 ): Record<string, unknown> | undefined {
   const recorded = ep.trigger.payload;
@@ -261,14 +270,18 @@ function entryPayload(
   }
   if (entry.event.kind !== "effect") return {};
   const { effect, outcome } = entry.event;
+  let nth = -1;
   let value: unknown;
   let found = false;
-  for (const [i, o] of (outcomes.get(effect) ?? []).entries()) {
-    if (o.at >= entryAt) break;
-    if (o.kind !== "result" || o.result !== outcome) continue;
-    value = standInValue(effects[effect], outcome, o.value);
-    found = true;
-    cursors[effect] = i + 1;
+  for (const s of ep.steps) {
+    if (s === firstRed) break;
+    if (s.kind !== "effect-end" || s.name !== effect) continue;
+    nth++;
+    if (s.result === outcome) {
+      value = standInValue(effects[effect], outcome, s.value);
+      found = true;
+      cursors[effect] = nth + 1;
+    }
   }
   return found ? { $1: value } : undefined;
 }
@@ -389,10 +402,7 @@ export function executeEpisode(
     entryReducerMissing = { message: "no reducer step" };
   }
   const cursors: Record<string, number> = {};
-  // Per effect, what the log recorded for its emits, which `from-log` mocks hand out in order.
-  const outcomes = recordedOutcomes(ep);
-  const entryIn =
-    firstRed && entry ? entryPayload(app.effects, ep, entry, entryAt, outcomes, cursors) : {};
+  const entryIn = firstRed && entry ? entryPayload(app.effects, ep, entry, firstRed, cursors) : {};
   // Reported rather than inferred: a trimmed or hand-edited log that
   // lost the value would otherwise read as a reducer that panics on its own.
   const entryResultMissing = entryIn === undefined ? entry?.name : undefined;
@@ -415,6 +425,13 @@ export function executeEpisode(
     return { panics, unhandledErrors, stopped: false };
   }
 
+  // Per effect, what the log recorded for its emits, which `from-log` mocks hand out in order.
+  const outcomes = recordedOutcomes(ep);
+  // The entry reducer used up as many of an effect's results as `cursors` counts, and a mock goes
+  // on after the last of them, past any cancel the log recorded ahead of it.
+  for (const [name, used] of Object.entries(cursors)) {
+    cursors[name] = pastResults(outcomes.get(name) ?? [], used);
+  }
   // Emits a `from-log` mock answers with nothing, as the run's policy did, once the effect's
   // recorded outcomes run out.
   const dropped = droppedEmits(app, ep);
