@@ -174,6 +174,8 @@ property-given ::= 'slots' ':' record-lit | 'event' ':' event-lit
 
 `run-reducer(name)` は reducer が残す状態 `{slots: {…}}` を返し、その `slots` はプログラムが宣言した slot（とランタイムの `route`）で型付けされる。これを通した読み取りは slot そのものの読み取りと同じように検査される: `Set(Int)` に対する `run-reducer(add).slots.tags.to-list` はキーが数値として読み戻される `List(Int)` であり（[標準ライブラリ §2.2.2](./stdlib.md#_2-2-2-set-t)）、プログラムが宣言していない slot 名は、property を反例として失敗させる `undefined` ではなく [E0108](./errors.md#e0108-undef-member) になる。
 
+連鎖して書く `.run-reducer(name)` はレシーバから手順を始めるので、レシーバは状態全体、つまり `run-reducer(name)` が返す型でなければならない：直前の手順（`run-reducer(add).run-reducer(remove)`）、`let` が束縛するか `if` または `match` が選ぶ手順、またはテーブル全体——宣言された slot と `route` をちょうど——を書いたレコードであり、レコードの場合は `given.slots` の代わりにそれから手順が始まる。そのレコードの値は `given.slots` の seed と同じく検査される：`Set` の slot にはリストリテラルを書け、`route` にはテストが必要とするだけのフィールドを書けば、残りは seed と同じくランタイムが空のルートから補う。それ以外のレシーバ——`Int`、`Text`、`{}`、手順の `slots`、slot を書き漏らしたかプログラムが宣言していない slot を書いたレコード、状態全体でない `if` や `match` の分岐、チェッカーが型を決められない値——は、書かれた位置で [E0201](./errors.md#e0201-type-mismatch) となる。そうしたレシーバから手順を進めると、レシーバが持たない slot を宣言された既定値で読むことになるためである。試行の開始時の slot は `given.slots` で seed する。
+
 `run-reducer` のバッチを refinement が拒否した試行は**失敗する**（[batching](./runtime.md#a-batch-commits-all-or-nothing)）。バッチはコミットされていないので、そのステップには返す状態が無い。開始時の状態に対して invariant を読めば、起きていないステップについて性質が成り立ってしまう。下の `inc` は `count` を 3 より先へ進められず、拒否されたステップが開始時のテーブルを返していたなら、`n` が 3 の試行で `run-reducer(inc).slots.count >= 0` が成り立ってしまう：
 
 ```kumiki snippet
@@ -426,7 +428,7 @@ bind したコントロールが書いた slot は、その書き込みの `bind
 
 `app.error` reducer が書いた slot も、ほかの slot と同じく比較される。replay は、panic や拒否された emit の後に実行が走らせた `app.error` reducer を走らせる（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）ので、失敗を slot に残すプログラムは、実行が記録した値へと replay される。`app.error` に伝えても panic を処理したことにはならないので、`no-panics: true` はそれでも失敗させる。
 
-`no-panics: true` は replay した reducer が panic したとき、あるいは replay が emit を拒否したときに（[runtime.md §10.5.3](./runtime.md#_10-5-3-replay)）、`no-errors: true` は effect の `err` がどの `.err` reducer にも届かないときに（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）テストを失敗させる。どちらも、そのキーが `true` のときにだけ報告される。ランナーはまずログに episode があり、そのすべてが replay されたことを確かめ（[用途](#_8-6-2-use-cases)）、次にこの 2 つをこの順に、どちらも `slots-equal` より先に判定し、最初に失敗したものを報告する。panic した reducer は何も書かず何も emit せず、取りこぼされた `err` はどの reducer も走らせないので、そのどちらかが届くはずだった slot は元の値のままになる。先に比較すれば、slot の差分が原因の代わりにその症状を報告してしまう。
+`no-panics: true` は replay した reducer が panic したとき、あるいは replay が emit を拒否したときに（[runtime.md §10.5.3](./runtime.md#_10-5-3-replay)）、`no-errors: true` は effect の `err` がどの `.err` reducer にも届かないときに（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）テストを失敗させる。どちらも、そのキーが `true` のときにだけ報告される。ランナーはまずログに episode があり、そのすべてが replay され、どの `.ok` / `.err` の入口の reducer についてもログがその結果を持つことを確かめ（[用途](#_8-6-2-use-cases)）、次にこの 2 つをこの順に、どちらも `slots-equal` より先に判定し、最初に失敗したものを報告する。panic した reducer は何も書かず何も emit せず、取りこぼされた `err` はどの reducer も走らせないので、そのどちらかが届くはずだった slot は元の値のままになる。先に比較すれば、slot の差分が原因の代わりにその症状を報告してしまう。
 
 ```
 FAIL  bug-2026-05-21
@@ -468,6 +470,17 @@ FAIL  replay-empty-log (Nms)
 ```
 
 何も replay しなければすべての slot は初期値のままであり、それは何も書かなかったログに `slots-equal: from-log` が期待する値そのものである。panic もエラーも起こらないので、再記録の失敗で空になった fixture の上では `from-log`・`no-panics`・`no-errors` はどれも成り立ってしまう。ログを記録し直す。
+
+payload を持たない trigger の episode の入口にある `.ok` / `.err` の reducer — `ssr.hydrate` の bootstrap、あるいは手の編集で payload を失った episode — は、それより前に記録された同じ effect・同じ結果の `effect-end` のうち最後のものの上で走る（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）。切り詰められたログのようにその step をログが持たないとき、`episode-test` はやはり**失敗**する。それは replay されなかった episode の後、どの `expect` よりも先に報告され、その報告は episode と reducer を名指す：
+
+```
+FAIL  bootstrap-without-its-result (Nms)
+  expected: a recorded result for every entry reducer
+  actual:   ep_0001: no recorded result for loaded
+  diff at:  episodes
+```
+
+replay はその reducer を `$1` なしで走らせる（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）ので、それが書く slot も起こす panic も、プログラムではなく欠けた値から来る。`no-panics` / `no-errors` はその上で成り立ってしまうか、`no-panics` がプログラムの起こさない panic を名指し、`slots-equal` は、reducer が受け取らなかった結果ではなく、誤った値で終わった slot を名指す。ログを記録し直す。
 
 ## 8.7 ランナー
 
