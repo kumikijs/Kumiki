@@ -85,6 +85,14 @@ export function fieldKey(name: string): string {
   return JSON.stringify(name);
 }
 
+/**
+ * `name` as an object literal's key. In an object literal a plain `"__proto__":` sets the
+ * prototype; a computed key is a field.
+ */
+export function propertyKey(name: string): string {
+  return name === "__proto__" ? `[${fieldKey(name)}]` : fieldKey(name);
+}
+
 export function tileFamilyVar(f: TileFamily): string {
   return `${f}Tiles`;
 }

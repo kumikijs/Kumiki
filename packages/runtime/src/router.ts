@@ -111,12 +111,24 @@ function memoryRouter(initialPath = "/"): Router {
   };
 }
 
-function parseLocation(routes: AppShape["routes"], loc: LocationLike): ParsedRoute {
+/** What a route holds of `loc` whichever entry it matches: its path, query and hash. */
+function located(loc: LocationLike): Pick<ParsedRoute, "path" | "query" | "hash"> {
   const path = loc.pathname || "/";
   const query: Record<string, string> = {};
   const params = new URLSearchParams(loc.search);
   for (const [k, v] of params.entries()) query[k] = v;
   const hash = loc.hash ? someOf(loc.hash.slice(1)) : NONE;
+  return { path, query, hash };
+}
+
+/** The route of a location no entry matches: the `/404` page, at that location. */
+function notFound(loc: LocationLike): ParsedRoute {
+  const { path, query, hash } = located(loc);
+  return { path, pattern: "/404", params: {}, query, hash };
+}
+
+function parseLocation(routes: AppShape["routes"], loc: LocationLike): ParsedRoute {
+  const { path, query, hash } = located(loc);
   if (!routes) return { path, pattern: path, params: {}, query, hash };
   for (const r of ranked(routes)) {
     if ("redirectTo" in r) continue;
@@ -154,12 +166,12 @@ function parseLocation(routes: AppShape["routes"], loc: LocationLike): ParsedRou
             }
           }
         }
-        return { path, pattern: "/404", params: {}, query, hash };
+        return notFound(loc);
       }
       return { path, pattern: r.pattern, params: m, query, hash };
     }
   }
-  return { path, pattern: "/404", params: {}, query, hash };
+  return notFound(loc);
 }
 
 /** Strip the trailing `/*` from a wildcard pattern; returns null if absent. */
@@ -420,6 +432,7 @@ export const routing: RoutingImpl = {
     return { ...router, push: resolving(router.push), replace: resolving(router.replace) };
   },
   parseLocation,
+  notFound,
   matchPattern,
   findRedirect,
   href,
