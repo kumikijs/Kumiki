@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
+import { atPageRoot } from "@kumikijs/cli";
 import { exampleLabel, type ScenarioCase } from "@kumikijs/examples";
 import { runScenario, type Scenario } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { atPageRoot, withRoot } from "./dom.ts";
+import { withRoot } from "./dom.ts";
 import { loadApp } from "./load.ts";
 import { failureDetail } from "./scenario.ts";
 

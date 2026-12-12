@@ -6,7 +6,7 @@ import { compile, type KumikiError } from "@kumikijs/compiler";
 import { nodeEpisodeLogReader, nodeRuntimeBundlePath } from "@kumikijs/compiler/node";
 import type { AppShape } from "@kumikijs/runtime";
 import { formatDiagnostic } from "./diagnostic.ts";
-import { installTestDoubles } from "./harness.ts";
+import { installTestDoubles, PAGE_URL } from "./harness.ts";
 import { builtinIconSubset } from "./icons.ts";
 import { loadSource } from "./store.ts";
 import { messageOf } from "./text.ts";
@@ -23,7 +23,7 @@ export function ensureDom(): Promise<void> {
 
 async function registerDom(): Promise<void> {
   const { GlobalRegistrator } = await import("@happy-dom/global-registrator");
-  GlobalRegistrator.register({ url: "http://localhost/" });
+  GlobalRegistrator.register({ url: PAGE_URL });
   installTestDoubles();
 }
 

@@ -9,9 +9,10 @@ import {
   type RedirectEntry,
   type Router,
   type RoutingImpl,
+  shownResult,
   someOf,
 } from "./core.ts";
-import { BASE_ORIGIN, leavesOrigin, resolveTarget } from "./route-target.ts";
+import { BASE_ORIGIN, keptAPath, leavesOrigin, resolveTarget } from "./route-target.ts";
 
 function historyRouter(): Router {
   return {
@@ -63,50 +64,63 @@ export function normalizeLocation(path: string): string {
 export type TargetDisposition =
   /** This app's router can serve it. */
   | "route"
-  /** Off-origin but an ordinary navigation: the document navigates there. */
+  /** Off-origin but an ordinary navigation: the browser can take it. */
   | "browser"
-  /** Neither — a scheme this runtime does not hand out. Refused. */
+  /** Neither — a scheme this runtime does not hand out, or no URL at all. Refused. */
   | "unsafe";
 
 const BROWSER_SCHEMES = new Set(["http:", "https:", "mailto:", "tel:", "sms:"]);
 
-/** Any base answers whether a target names an origin; `.invalid` (RFC 2606) is one no real target names. */
-const PROBE_ORIGIN = "http://link.invalid";
-
-/** No scheme or `//` authority of its own: `#faq`, `?page=2`, `install`, `/docs`. */
-function namesNoOrigin(to: string): boolean {
-  try {
-    return new URL(to, PROBE_ORIGIN).origin === PROBE_ORIGIN;
-  } catch {
-    return true;
-  }
-}
-
 /**
- * `to` parsed against the page's own URL, and whether it names the page's origin. `null` where
- * there is no page URL or `to` is not a URL against it. An opaque origin, as a sandboxed frame's
- * `about:srcdoc` has, is no target's own.
+ * `to`, a target that names an origin of its own, read as the document reads an `href`: against
+ * its base URL, which a sandboxed frame's `about:srcdoc` takes from its parent. `null` for one that
+ * is no URL there.
  */
-function againstPage(to: string): { target: URL; own: boolean } | null {
-  const here = typeof location !== "undefined" ? location.href : "";
-  if (!here) return null;
+function asHref(to: string): URL | null {
   try {
-    const base = new URL(here);
-    const target = new URL(to, base);
-    return { target, own: target.origin !== "null" && target.origin === base.origin };
+    return new URL(to, typeof document !== "undefined" ? document.baseURI : undefined);
   } catch {
     return null;
   }
 }
 
-/** Judged against the page's own URL, under either router: only the page's origin can reach `history`. */
+/**
+ * Whether `history` can take `target`: a URL on the page's origin, under its scheme. An opaque
+ * origin, as a sandboxed frame's is, is no target's own, and a `blob:` URL is not the page's
+ * though it carries the page's origin.
+ */
+function onPageOrigin(target: URL): boolean {
+  if (target.origin === "null" || typeof location === "undefined") return false;
+  return target.origin === location.origin && target.protocol === location.protocol;
+}
+
+/** A target's disposition, with the URL it names when it names an origin of its own and is one. */
+function judged(
+  to: string,
+):
+  | { disposition: "route" | "unsafe"; target: URL | null }
+  | { disposition: "browser"; target: URL } {
+  if (!leavesOrigin(to)) return { disposition: "route", target: null };
+  const target = asHref(to);
+  if (target === null) return { disposition: "unsafe", target };
+  if (onPageOrigin(target)) return { disposition: "route", target };
+  return { disposition: BROWSER_SCHEMES.has(target.protocol) ? "browser" : "unsafe", target };
+}
+
+/** Judged as the browser judges an `href` in the page, under either router. */
 export function targetDisposition(to: string): TargetDisposition {
-  // The router's on any page, whatever its URL: `about:srcdoc` in the playground's iframe
-  // resolves `#faq` to an `about:` URL of its own.
-  if (namesNoOrigin(to)) return "route";
-  const at = againstPage(to);
-  if (!at || at.own) return "route";
-  return BROWSER_SCHEMES.has(at.target.protocol) ? "browser" : "unsafe";
+  return judged(to).disposition;
+}
+
+/**
+ * Why `to`, which `targetDisposition` finds `"unsafe"`, is refused. It names the scheme, or shows
+ * the target cut short where it is no URL: a `data:` target can run to megabytes.
+ */
+export function refusal(to: string): string {
+  const target = asHref(to);
+  return target === null
+    ? `${shownResult(to)} names an origin but is not a URL`
+    : `${shownResult(target.protocol)} is a scheme this runtime does not navigate to`;
 }
 
 /**
@@ -116,10 +130,9 @@ export function targetDisposition(to: string): TargetDisposition {
  * `resolveTarget` writes one, so it is not read as a host. Any other target is kept as written.
  */
 function ownOriginPath(to: string): string {
-  if (namesNoOrigin(to)) return to;
-  const at = againstPage(to);
-  if (!at?.own) return to;
-  const { pathname, search, hash } = at.target;
+  const { disposition, target } = judged(to);
+  if (disposition !== "route" || target === null) return to;
+  const { pathname, search, hash } = target;
   return (pathname.startsWith("//") ? "/." : "") + pathname + search + hash;
 }
 
@@ -373,11 +386,15 @@ function decodeParam(s: string): string {
   }
 }
 
-function buildPath(x: {
+/** What `navigate` and `navigate-replace` are handed. */
+type NavInput = {
   path: string;
   params?: Record<string, string>;
   query?: Record<string, string>;
-}): string {
+  external?: boolean;
+};
+
+function buildPath(x: NavInput): string {
   let p = x.path;
   if (x.params) {
     for (const [k, v] of Object.entries(x.params)) {
@@ -393,15 +410,23 @@ function buildPath(x: {
 }
 
 /**
- * A target the router cannot serve leaves the app as a link to it would: the document navigates
- * there, `navigate` adding a history entry and `navigate-replace` replacing the current one. A
- * scheme no link would follow either is refused, and becomes the effect's `err`.
+ * The router serves a target on the page's origin. One on another origin is left to the browser
+ * only where `external` says so, since a reducer may have computed it from what a visitor sent:
+ * the document navigates there, `navigate` as `location.assign` and `navigate-replace` as
+ * `location.replace` do. A scheme no link is followed to either is refused with or without it.
+ * A refusal is the effect's `err`.
  */
-function go(nav: NavContext, path: string, replace: boolean): void {
-  const disposition = targetDisposition(path);
+function go(nav: NavContext, x: NavInput, replace: boolean): void {
+  const built = buildPath(x);
+  // A template written as one of this app's paths names one whatever its params hold.
+  const path = leavesOrigin(x.path) ? built : keptAPath(built);
+  const { disposition, target } = judged(path);
   if (disposition === "route") nav.navigate(path, replace);
-  else if (disposition === "unsafe") {
-    throw new Error(`${JSON.stringify(path)} uses a scheme this runtime does not navigate to`);
+  else if (disposition === "unsafe") throw new Error(refusal(path));
+  else if (x.external !== true) {
+    // Named by its origin, or by its scheme where it has none (`mailto:`).
+    const where = target.origin !== "null" ? target.origin : target.protocol;
+    throw new Error(`${shownResult(where)} is outside this app; add external: true to follow it`);
   } else if (replace) location.replace(path);
   else location.assign(path);
 }
@@ -412,12 +437,7 @@ function installNavEffects(app: AppShape, nav: NavContext): void {
     name: "navigate",
     cap: "nav.push",
     invoke: overridableInvoke("nav.push", async (input) => {
-      const x = input as {
-        path: string;
-        params?: Record<string, string>;
-        query?: Record<string, string>;
-      };
-      go(nav, buildPath(x), false);
+      go(nav, input as NavInput, false);
       return { kind: "ok", value: null };
     }),
   };
@@ -425,12 +445,7 @@ function installNavEffects(app: AppShape, nav: NavContext): void {
     name: "navigate-replace",
     cap: "nav.replace",
     invoke: overridableInvoke("nav.replace", async (input) => {
-      const x = input as {
-        path: string;
-        params?: Record<string, string>;
-        query?: Record<string, string>;
-      };
-      go(nav, buildPath(x), true);
+      go(nav, input as NavInput, true);
       return { kind: "ok", value: null };
     }),
   };

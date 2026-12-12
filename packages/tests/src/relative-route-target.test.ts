@@ -12,7 +12,7 @@ reducer countLeave on=route.leave("/docs/:page") do= leaves := leaves + 1
 reducer goInstall on=ui.click(InstallBtn) do= emit navigate({path: "install", params: {}})
 reducer goGuide   on=ui.click(GuideBtn)   do= emit navigate-replace({path: "../guide?from=docs", params: {}})
 reducer goFaq     on=ui.click(FaqBtn)     do= emit navigate-replace({path: "#faq", params: {}})
-reducer goAway    on=ui.click(AwayBtn)    do= emit navigate({path: "https://example.com/docs/abs", params: {}})
+reducer goAway    on=ui.click(AwayBtn)    do= emit navigate({path: "https://example.com/docs/abs", external: true})
 reducer goBack    on=ui.click(BackBtn)    do= emit navigate-back()
 tile InstallBtn = button(text="navigate install", onClick=goInstall)
 tile GuideBtn   = button(text="replace ../guide", onClick=goGuide)
@@ -319,17 +319,26 @@ it("an in-page jump in a Web Component's shadow root scrolls to the element ther
   }
 });
 
-describe("a target the memory router takes as written", () => {
-  it.each<[string, Where]>([
-    ["Not a URL", { url: "http://[", heading: "Not found http://[", enters: 1, leaves: 1 }],
-  ])("%s", (text, expected) =>
-    at("memory", START.initial, async (m) => {
-      await press(m.root, text);
-      expect(where(m)).toEqual(expected);
+describe("a link that names an origin but is no URL", () => {
+  it.each(
+    MODES,
+  )("is cancelled under the %s router, as a browser follows no such link, and says why", (mode) =>
+    at(mode, START.initial, async (m) => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      await press(m.root, "Not a URL");
+      expect(where(m)).toEqual({
+        url: START.held,
+        heading: "Docs intro page 1",
+        enters: 1,
+        leaves: 0,
+      });
+      expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
+        'kumiki: link "Not a URL" -> "http://[" was ignored: "http://[" names an origin but is not a URL',
+      ]);
     }));
 });
 
-describe("a navigate to another origin", () => {
+describe("a navigate to another origin with external: true", () => {
   it.each(
     MODES,
   )("sends the document there under the %s router, and leaves the app where it was", (mode) =>

@@ -20,12 +20,12 @@ type RouterMode = "history" | "memory";
 
 /**
  * `/a` holds a link to `target()` and a `go` reducer that emits `navigate` and
- * `navigate-replace` with it; `/b` and `/404` say which page the app is on.
+ * `navigate-replace` with it, and with `external`; `/b` and `/404` say which page the app is on.
  */
-function targetApp(target: () => string): AppShape {
+function targetApp(target: () => string, external = false): AppShape {
   const emitting =
     (effect: "navigate" | "navigate-replace"): ReducerSpec["apply"] =>
-    (s) => ({ slots: s, emits: [{ effect, args: [{ path: target() }] }] });
+    (s) => ({ slots: s, emits: [{ effect, args: [{ path: target(), external }] }] });
   const page =
     (text: string, ...rest: TileNode[]): (() => TileNode) =>
     () => ({ kind: "page", children: [{ kind: "heading", text }, ...rest] });
@@ -121,14 +121,17 @@ describe("runtime: a target naming the page's own origin goes to the router", ()
 
   it.each(
     HOWS.filter((how) => how !== "link"),
-  )("a %s from a sandboxed frame, whose origin is opaque, leaves the app", async (how) => {
+  )("a %s with external: true from a sandboxed frame, whose origin is opaque, leaves the app", async (how) => {
     const errors = captureConsole("error");
     const target = `${location.origin}/b`;
     const m = mountAt(
-      targetApp(() => target),
+      targetApp(() => target, true),
       "memory",
     );
     vi.spyOn(location, "href", "get").mockReturnValue("about:srcdoc");
+    vi.spyOn(location, "origin", "get").mockReturnValue("null");
+    vi.spyOn(location, "protocol", "get").mockReturnValue("about:");
+    vi.spyOn(document, "baseURI", "get").mockReturnValue("https://playground.example/run");
     const seen = watchDocument();
     follow(m, how);
     await tick(0);

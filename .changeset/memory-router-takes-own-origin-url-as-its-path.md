@@ -11,4 +11,4 @@ before: Not found http://localhost:3000/guide
 after:  Guide
 ```
 
-The target's path, query and hash are kept, as `location` reads them after the history router's write. In a sandboxed frame, whose origin is opaque, an absolute URL is still on another origin and leaves the app.
+The target's path, query and hash are kept, as `location` reads them after the history router's write. In a sandboxed frame, whose origin is opaque, an absolute URL is still on another origin: a link to it leaves the app, as does a `navigate` with `external: true`.

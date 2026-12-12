@@ -1,6 +1,6 @@
 import type { TilePatcher, TileProps, TileRenderer } from "../../core.ts";
 import { getRenderingApp, resolveApp, warnUnresolvedEvent } from "../../core.ts";
-import { type TargetDisposition, targetDisposition } from "../../router.ts";
+import { refusal, type TargetDisposition, targetDisposition } from "../../router.ts";
 
 const LINK_STATE = new WeakMap<HTMLElement, { to: string; external: boolean }>();
 
@@ -17,7 +17,7 @@ function warnLink(a: HTMLAnchorElement, to: string, disposition: TargetDispositi
     disposition === "browser"
       ? "is off-origin; the router cannot serve it, so the browser navigates it " +
         "(add `{external: true}`)"
-      : "uses a scheme this runtime does not navigate to; the click was ignored";
+      : `was ignored: ${refusal(to)}`;
   console.warn(
     `kumiki: link ${JSON.stringify(a.textContent ?? "")} -> ${JSON.stringify(to)} ${what}`,
   );
