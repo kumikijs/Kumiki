@@ -27,6 +27,8 @@ describe("the memory router holds a target as the URL parser writes it", () => {
     ["/docs/あ", "#faq", "/docs/%E3%81%82#faq"],
     ["/docs/あ", "?page=2", "/docs/%E3%81%82?page=2"],
     ["/docs/あ", "", "/docs/%E3%81%82"],
+    ["/docs/intro", "http:b", "/docs/b"],
+    ["/docs/intro?page=2", "http:?page=3", "/docs/intro?page=3"],
   ])("on %s, %j is held as %s", (at, to, expected) => {
     const pushed = routing.createRouter("memory", at);
     pushed.push(to);
@@ -54,6 +56,31 @@ describe("the memory router holds a target as the URL parser writes it", () => {
     ["", "/"],
   ])("starts at the initial path %j as %s", (initial, expected) => {
     expect(held(routing.createRouter("memory", initial))).toBe(expected);
+  });
+});
+
+describe("routing.href", () => {
+  const routes: AppShape["routes"] = [
+    { pattern: "/b", tile: () => ({ kind: "page", children: [] }) },
+    { pattern: "/404", tile: () => ({ kind: "page", children: [] }) },
+  ];
+
+  it.each([
+    ["/b?x=1#top", "/b?x=1#top"],
+    ["//b", "/.//b"],
+    ["//localhost:3000/b?x=1#top", "/.//localhost:3000/b?x=1#top"],
+  ])("writes the route at %s as %s", (at, expected) => {
+    expect(routing.href(routing.parseLocation(routes, splitPath(at)))).toBe(expected);
+  });
+
+  it.each([
+    "/b?x=1#top",
+    "//b",
+    "//localhost:3000/b?x=1#top",
+  ])("writes the route at %s as a target the memory router takes back to it", (at) => {
+    const router = routing.createRouter("memory", "/elsewhere");
+    router.replace(routing.href(routing.parseLocation(routes, splitPath(at))));
+    expect(held(router)).toBe(at);
   });
 });
 

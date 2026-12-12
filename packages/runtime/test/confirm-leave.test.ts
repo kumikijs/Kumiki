@@ -327,6 +327,43 @@ describe("route.leave guard — No on a move within one pattern", () => {
   });
 });
 
+describe("route.leave guard — No on a path that begins `//`", () => {
+  it.each([
+    ["history", "//localhost:3000/b"],
+    ["history", "//b"],
+    ["memory", "//localhost:3000/b"],
+    ["memory", "//b"],
+  ] as const)("under the %s router, puts back the path %s, which names no host", async (router, path) => {
+    const app = leaveGuardApp("/*") as Hooked;
+    // Written `/.//…` so the history router's `replaceState` takes it as a path of this origin.
+    const start = `/.${path}`;
+    const handle =
+      router === "history"
+        ? mountDirtyAt(app, start)
+        : mount(app, target, { router: "memory", initialPath: start });
+    try {
+      if (router === "memory") app._dispatch?.("edit", {});
+      app._navigate?.("/");
+      await settle();
+      expect(dialogs()).toHaveLength(1);
+
+      answer(dialogs()[0], "no");
+      await Promise.resolve();
+
+      // Unguarded now, a hash-only move goes wherever the router was put back to.
+      app._dispatch?.("save", {});
+      app._navigate?.("#top");
+      await settle();
+      expect(dialogs()).toHaveLength(0);
+      const route = app.live?.route as ParsedRoute;
+      expect([route.path, route.hash]).toEqual([path, { _tag: "Some", _0: "top" }]);
+      if (router === "history") expect(href()).toBe(`${path}#top`);
+    } finally {
+      handle.dispose();
+    }
+  });
+});
+
 describe("route.leave guard beside a notification.show provider", () => {
   it("asks through the built-in modal; the provider is handed nothing", async () => {
     const seen: unknown[] = [];

@@ -16,6 +16,45 @@ export function mountRouted(
   return app as MountedApp;
 }
 
+export type RouterMode = "history" | "memory";
+
+/**
+ * Mount `app` into `root` under `router`, at `path`. The history router starts from the document's
+ * URL, so that is moved to `path`, and put back once the test has finished.
+ */
+export function mountAt(
+  app: AppShape,
+  root: HTMLElement,
+  router: RouterMode,
+  path = "/a",
+): MountedApp {
+  if (router === "history") {
+    window.history.replaceState(null, "", path);
+    onTestFinished(() => window.history.replaceState(null, "", "/"));
+  }
+  return mountRouted(app, root, { router, initialPath: path });
+}
+
+/**
+ * The document's own navigations, mocked so the document stays where it is, and the history
+ * router's writes, spied through so they still move history.
+ */
+export function watchNavigations() {
+  const assign = vi.spyOn(window.location, "assign").mockImplementation(() => undefined);
+  const replace = vi.spyOn(window.location, "replace").mockImplementation(() => undefined);
+  const pushState = vi.spyOn(window.history, "pushState");
+  const replaceState = vi.spyOn(window.history, "replaceState");
+  return { assign, replace, pushState, replaceState };
+}
+
+/** Read the page as at `href`, on `origin`, with `baseURI` as its document's base URL. */
+export function pageAt(href: string, origin: string, baseURI: string): void {
+  vi.spyOn(location, "href", "get").mockReturnValue(href);
+  vi.spyOn(location, "origin", "get").mockReturnValue(origin);
+  vi.spyOn(location, "protocol", "get").mockReturnValue(new URL(href).protocol);
+  vi.spyOn(document, "baseURI", "get").mockReturnValue(baseURI);
+}
+
 /** A Back or Forward to `url`, as the history router hears it. */
 export const popTo = (url: string) => (): unknown => {
   window.history.pushState(null, "", url);
