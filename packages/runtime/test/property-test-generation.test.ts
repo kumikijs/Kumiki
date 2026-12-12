@@ -296,6 +296,7 @@ describe("a shrunk counterexample is a value of its for-all type", () => {
 describe("a key named __proto__ is a key like any other", () => {
   /** `Text where one-of("__proto__")`, so every key a Map or Set of it holds is that one. */
   const PROTO_TEXT: GenDesc = { t: "Text", oneOf: ["__proto__"] };
+  const PROTO_OR_A: GenDesc = { t: "Text", oneOf: ["__proto__", "a"] };
   const SMALL_INT: GenDesc = { t: "Int", min: 3, max: 9 };
   /** `{__proto__: <desc>, n: Int}` */
   const protoRecord = (desc: GenDesc): GenDesc => ({
@@ -307,30 +308,32 @@ describe("a key named __proto__ is a key like any other", () => {
   });
 
   /**
-   * The distinct lists of own keys among `desc`'s generated values, and whether every one of them
-   * is a plain object.
+   * The distinct lists of own keys among `desc`'s generated values that hold any, whether some value
+   * holds any, and whether every value is a plain object.
    */
-  function ownKeys(desc: GenDesc): { keys: string[]; plain: boolean } {
+  function ownKeys(desc: GenDesc): { keys: string[]; someHeld: boolean; plain: boolean } {
     const values = generate(desc) as object[];
+    const held = values.filter((v) => Object.keys(v).length > 0);
     return {
-      keys: [...new Set(values.map((v) => Object.keys(v).join(",")))].sort(),
+      keys: [...new Set(held.map((v) => Object.keys(v).join(",")))],
+      someHeld: held.length > 0,
       plain: values.every((v) => Object.getPrototypeOf(v) === Object.prototype),
     };
   }
 
   // An object, unlike an Int, is one an assignment to "__proto__" would make the prototype.
-  it.each<[string, GenDesc, string[]]>([
-    ["a record field of an Int", protoRecord(SMALL_INT), ["__proto__,n"]],
-    ["a record field of a record", protoRecord(protoRecord(SMALL_INT)), ["__proto__,n"]],
-    ["a Set member", { t: "Set", elem: PROTO_TEXT }, ["", "__proto__"]],
-    ["a Map key to an Int", { t: "Map", key: PROTO_TEXT, val: SMALL_INT }, ["", "__proto__"]],
+  it.each<[string, GenDesc, string]>([
+    ["a record field of an Int", protoRecord(SMALL_INT), "__proto__,n"],
+    ["a record field of a record", protoRecord(protoRecord(SMALL_INT)), "__proto__,n"],
+    ["a Set member", { t: "Set", elem: PROTO_TEXT }, "__proto__"],
+    ["a Map key to an Int", { t: "Map", key: PROTO_TEXT, val: SMALL_INT }, "__proto__"],
     [
       "a Map key to a record",
       { t: "Map", key: PROTO_TEXT, val: protoRecord(SMALL_INT) },
-      ["", "__proto__"],
+      "__proto__",
     ],
   ])("generates %s as an own key", (_, desc, keys) => {
-    expect(ownKeys(desc)).toEqual({ keys, plain: true });
+    expect(ownKeys(desc)).toEqual({ keys: [keys], someHeld: true, plain: true });
   });
 
   it.each<[string, GenDesc]>([
@@ -351,6 +354,26 @@ describe("a key named __proto__ is a key like any other", () => {
   ])("shrinks and reports %s named __proto__", (_, vars, counterexample) => {
     const r = _stdlib.runPropertyTest({ name: "never", vars, trial: () => false, seed: 3 });
     expect(r.actual).toBe(`counterexample (case 1/100): ${counterexample}`);
+  });
+
+  it.each<[string, GenDesc, string]>([
+    ["Map", { t: "Map", key: PROTO_OR_A, val: { t: "Int", min: 3, max: 3 } }, '{"__proto__":3}'],
+    ["Set", { t: "Set", elem: PROTO_OR_A }, '{"__proto__":true}'],
+  ])("shrinks a %s to the __proto__ entry a trial fails on", (_, desc, entry) => {
+    /** The `m` a trial failing while it holds "__proto__" reports, shrunk or as generated. */
+    const reported = (shrink: boolean): string | undefined => {
+      const r = _stdlib.runPropertyTest({
+        name: "proto-entry",
+        vars: { m: desc },
+        trial: (b) => !Object.hasOwn(b.m as object, "__proto__"),
+        seed: 1,
+        shrink,
+      });
+      return r.actual?.slice(r.actual.indexOf("{"));
+    };
+    // The generated `m` holds "a" as well, or shrinking would have nothing to drop.
+    expect(reported(false)).not.toBe(`{"m":${entry}}`);
+    expect(reported(true)).toBe(`{"m":${entry}}`);
   });
 });
 

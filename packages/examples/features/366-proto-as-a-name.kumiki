@@ -12,14 +12,9 @@
 # plain JavaScript key, the record would have become the props' prototype, and
 # the text would have read its `pad` as a prop of its own.
 #
-# `packages/runtime/test/property-test-generation.test.ts` checks that a
-# generated record, Map, Set or binder holds `__proto__` as its own key, and
-# `packages/compiler/test/for-all-proto-name.test.ts` that a compiled
-# property-test reports it in a counterexample. Padding is not in a headless
-# scenario's view (it reads text, not styles), so
-# `packages/compiler/test/block-prop-proto.test.ts` checks the props hold
-# `__proto__` as their own, and `packages/tests/src/block-prop-proto.test.ts`
-# that it renders as an unknown prop does.
+# Padding is not in a headless scenario's view (it reads text, not styles), so
+# `packages/tests/src/block-prop-proto.test.ts` checks the note renders as it
+# does with an unknown prop.
 
 type R = {__proto__: Int, n: Int}
 

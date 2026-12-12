@@ -31,8 +31,9 @@ export type GenDesc =
   | { t: "Rec"; name: string };
 
 /**
- * Sets `k` to `v` as an own entry of `o`. Assigning to `"__proto__"` would go to the inherited
- * setter and make no entry.
+ * Defines rather than assigns, since an assignment to `"__proto__"` hits the inherited setter and
+ * makes no entry; the flags match an assigned property, so spread, JSON and a later overwrite treat
+ * it alike.
  */
 export function putOwn(o: Record<string, unknown>, k: string, v: unknown): void {
   Object.defineProperty(o, k, { value: v, writable: true, enumerable: true, configurable: true });
