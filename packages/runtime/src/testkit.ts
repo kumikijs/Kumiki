@@ -14,9 +14,9 @@ import {
 import { isPositiveInt } from "./positive-int.ts";
 import type { EpisodeLogEntry, EpisodeMockPolicy } from "./testkit/episode-log.ts";
 import {
-  _jsonStr,
   compareReducerExpect,
   type ReducerExpect,
+  reportText,
   type TestResult,
   unexpectedPanic,
 } from "./testkit/expect.ts";
@@ -27,7 +27,14 @@ import {
   genValue,
   shrinkCounterexample,
 } from "./testkit/generate.ts";
-import { type ReplayApp, replayEpisodes, type SlotMetaLike, seedRoute } from "./testkit/replay.ts";
+import {
+  CHAIN_LIMIT,
+  chainCut,
+  type ReplayApp,
+  replayEpisodes,
+  type SlotMetaLike,
+  seedRoute,
+} from "./testkit/replay.ts";
 import { serializeTileNode, tileStructEqual } from "./testkit/tile-match.ts";
 import { WILD, WILD_KEY, WILD_MEMBERS, WILD_SLOT_KEYS } from "./testkit/wildcard.ts";
 
@@ -35,7 +42,7 @@ import { WILD, WILD_KEY, WILD_MEMBERS, WILD_SLOT_KEYS } from "./testkit/wildcard
 // quotes so "5" reads apart from 5, and a bigint keeps its `n` for the same reason.
 function _countStr(v: unknown): string {
   if (typeof v === "bigint") return `${v}n`;
-  if (typeof v !== "number") return _jsonStr(v);
+  if (typeof v !== "number") return reportText(v);
   return Object.is(v, -0) ? "-0" : String(v);
 }
 
@@ -159,7 +166,7 @@ export const _stdlibTest = {
           name,
           pass: false,
           expected: "invariant holds for all generated inputs",
-          actual: `counterexample (case ${i + 1}/${count}): ${_jsonStr(minimal)}${reason ? ` — ${reason}` : ""}`,
+          actual: `counterexample (case ${i + 1}/${count}): ${reportText(minimal)}${reason ? ` — ${reason}` : ""}`,
           diffAt: "(property)",
           cases: i + 1,
         };
@@ -231,6 +238,7 @@ export const _stdlibTest = {
     const queue: { effect: string; outcome: "ok" | "err"; value: unknown; input: unknown }[] = [];
     let panic: string | null = null;
     let unhandledErr: string | null = null;
+    let cut: string | null = null;
 
     const writeSlots = (
       reducerName: string,
@@ -259,31 +267,31 @@ export const _stdlibTest = {
       if (!tr) throw new Error(`reducer ${target} not found`);
       const res0 = tr.apply(live, { $el: el, $event: el });
       if (writeSlots(tr.name, res0)) enqueue(res0.emits);
-      let guard = 0;
-      while (queue.length > 0 && guard++ < 10000) {
+      // The reducer under test starts the chain, so the limit counts it first.
+      let ran = 1;
+      while (queue.length > 0 && cut === null) {
         const job = queue.shift();
         if (!job) break;
-        let matched = 0;
-        for (const r of app.reducers) {
-          if (
+        const handlers = app.reducers.filter(
+          (r) =>
             r.event.kind === "effect" &&
             r.event.effect === job.effect &&
-            r.event.outcome === job.outcome
-          ) {
-            const res = r.apply(live, { $1: job.value, $2: job.input });
-            if (writeSlots(r.name, res)) enqueue(res.emits);
-            matched++;
-          }
-        }
+            r.event.outcome === job.outcome,
+        );
         const handlerName = job.outcome === "err" ? statusHandler(app.http, job.value) : undefined;
         const handler = handlerName ? app.reducers.find((r) => r.name === handlerName) : undefined;
-        if (handler) {
-          const res = handler.apply(live, { $1: job.value, $2: job.input });
-          if (writeSlots(handler.name, res)) enqueue(res.emits);
-          matched++;
-        }
-        if (job.outcome === "err" && matched === 0 && unhandledErr === null) {
+        if (handler) handlers.push(handler);
+        if (job.outcome === "err" && handlers.length === 0 && unhandledErr === null) {
           unhandledErr = job.effect;
+        }
+        for (const r of handlers) {
+          if (ran === CHAIN_LIMIT) {
+            cut = r.name;
+            break;
+          }
+          ran++;
+          const res = r.apply(live, { $1: job.value, $2: job.input });
+          if (writeSlots(r.name, res)) enqueue(res.emits);
         }
       }
     } catch (e) {
@@ -291,6 +299,17 @@ export const _stdlibTest = {
       // so it is a throw in the test's body and keeps its kind.
       if (!isPanic(e)) throw e;
       panic = e.message || "KumikiPanic";
+    }
+    // Ahead of every `expect`: the slots and the effects are where the chain was stopped, not
+    // where it would have ended, so a slot mismatch would name the symptom.
+    if (cut !== null) {
+      return {
+        name,
+        pass: false,
+        expected: "the effect chain ended",
+        actual: chainCut(cut).message,
+        diffAt: "(effect chain cut)",
+      };
     }
     return compareReducerExpect(name, { ...live }, residual, panic, expect, unhandledErr);
   },
@@ -328,6 +347,45 @@ export const _stdlibTest = {
         pass: false,
         expected: "every episode replayed",
         actual: report.entryReducersMissing.map((m) => `${m.episodeId}: ${m.message}`).join("; "),
+        diffAt: "episodes",
+      };
+    }
+    // An entry reducer whose result the log lacks ran with no `$1`, so the slots it wrote and any
+    // panic it raised come from the missing value, not the program: each `expect` would hold over
+    // it, or name a slot or a panic rather than the missing result.
+    if (report.entryResultsMissing.length > 0) {
+      return {
+        name,
+        pass: false,
+        expected: "a recorded result for every entry reducer",
+        actual: report.entryResultsMissing
+          .map((m) => `${m.episodeId}: no recorded result for ${m.reducer}`)
+          .join("; "),
+        diffAt: "episodes",
+      };
+    }
+    // An emit a `from-log` mock found no recorded result left for got none, as under `ignore`, so
+    // no `.ok` / `.err` reducer ran on it: each `expect` would pass over the lost result, or name
+    // a slot those reducers left unwritten rather than the result.
+    if (report.fromLogResultsMissing.length > 0) {
+      return {
+        name,
+        pass: false,
+        expected: "a recorded result for every emit a from-log mock answers",
+        actual: report.fromLogResultsMissing
+          .map((m) => `${m.episodeId}: no recorded result left for ${m.effect}`)
+          .join("; "),
+        diffAt: "mocks",
+      };
+    }
+    // Ahead of every `expect`, as an episode that was not replayed is: the slots are where its
+    // chain was stopped, not where it would have ended.
+    if (report.chainsCut.length > 0) {
+      return {
+        name,
+        pass: false,
+        expected: "every effect chain ended",
+        actual: report.chainsCut.map((c) => `${c.episodeId}: ${c.message}`).join("; "),
         diffAt: "episodes",
       };
     }
@@ -377,8 +435,8 @@ export const _stdlibTest = {
           return {
             name,
             pass: false,
-            expected: _jsonStr(expectedSlots),
-            actual: _jsonStr(app.live),
+            expected: reportText(expectedSlots),
+            actual: reportText(app.live),
             diffAt: `slots.${k}`,
             leaf: { expected: v, actual: app.live[k] },
           };
@@ -411,7 +469,7 @@ export const _stdlibTest = {
   },
 };
 export type { EpisodeLogEntry, EpisodeMockPolicy } from "./testkit/episode-log.ts";
-export type { TestResult } from "./testkit/expect.ts";
+export { reportText, type TestResult } from "./testkit/expect.ts";
 export type { GenDesc } from "./testkit/generate.ts";
 export {
   type EnvDrift,

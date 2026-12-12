@@ -174,6 +174,8 @@ property-given ::= 'slots' ':' record-lit | 'event' ':' event-lit
 
 `run-reducer(name)` は reducer が残す状態 `{slots: {…}}` を返し、その `slots` はプログラムが宣言した slot（とランタイムの `route`）で型付けされる。これを通した読み取りは slot そのものの読み取りと同じように検査される: `Set(Int)` に対する `run-reducer(add).slots.tags.to-list` はキーが数値として読み戻される `List(Int)` であり（[標準ライブラリ §2.2.2](./stdlib.md#_2-2-2-set-t)）、プログラムが宣言していない slot 名は、property を反例として失敗させる `undefined` ではなく [E0108](./errors.md#e0108-undef-member) になる。
 
+連鎖して書く `.run-reducer(name)` はレシーバから手順を始めるので、レシーバは状態全体、つまり `run-reducer(name)` が返す型でなければならない：直前の手順（`run-reducer(add).run-reducer(remove)`）、`let` が束縛するか `if` または `match` が選ぶ手順、またはテーブル全体——宣言された slot と `route` をちょうど——を書いたレコードであり、レコードの場合は `given.slots` の代わりにそれから手順が始まる。そのレコードの値は `given.slots` の seed と同じく検査される：`Set` の slot にはリストリテラルを書け、`route` にはテストが必要とするだけのフィールドを書けば、残りは seed と同じくランタイムが空のルートから補う。それ以外のレシーバ——`Int`、`Text`、`{}`、手順の `slots`、slot を書き漏らしたかプログラムが宣言していない slot を書いたレコード、状態全体でない `if` や `match` の分岐、チェッカーが型を決められない値——は、書かれた位置で [E0201](./errors.md#e0201-type-mismatch) となる。そうしたレシーバから手順を進めると、レシーバが持たない slot を宣言された既定値で読むことになるためである。試行の開始時の slot は `given.slots` で seed する。
+
 `run-reducer` のバッチを refinement が拒否した試行は**失敗する**（[batching](./runtime.md#a-batch-commits-all-or-nothing)）。バッチはコミットされていないので、そのステップには返す状態が無い。開始時の状態に対して invariant を読めば、起きていないステップについて性質が成り立ってしまう。下の `inc` は `count` を 3 より先へ進められず、拒否されたステップが開始時のテーブルを返していたなら、`n` が 3 の試行で `run-reducer(inc).slots.count >= 0` が成り立ってしまう：
 
 ```kumiki snippet
@@ -386,6 +388,17 @@ test loadUser-success =
 
 mock のある effect が emit されると、その結果がその effect の `.ok` / `.err` reducer に届く。mock の `value` は reducer の 1 番目の bind に、その結果が答える emit の入力は 2 番目の bind に入る。mock された `err` の `status` を `app.http` が振り向けるとき（`on-401` / `on-403` / `on-5xx`、[認証](./http.md#_6-3-認証)）は、その `err` は名指された reducer にも、effect 自身の `.err` reducer の後に同じ bind で届き、その reducer の emit もループに加わる。マウントでも同じである。どの `.err` reducer にもそうした reducer にも届かない mock の `err` は、黙って通らずにテストを失敗させる（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities) の失敗を黙らせない約束）。
 
+この連鎖は、テスト対象の reducer を含めて最大 10000 個の reducer を走らせる。そこでまだ走らせるものがある連鎖 — 毎回答える mock のもとで自身の effect を再び emit する `.ok` reducer — は静止することがないので、そこで止められ、`expect` が何を挙げていてもテストを**失敗**させる。止まった時点の slot を、連鎖が終わったかのように判定することはしない。`actual` は次に走るはずだった reducer を名指す：
+
+```
+FAIL  save-loop (Nms)
+  expected: the effect chain ended
+  actual:   effect chain still running after 10000 reducers — stopped, "saved" not run
+  diff at:  (effect chain cut)
+```
+
+`kumiki replay` と `episode-test` も、replay する連鎖を同じ数で止める（[§8.6](#_8-6-episode-replay)）。
+
 mock は effect の結果の代わりに置かれるので、その結果と同じように読まれる。`.kumiki` のテストでは checker が先に payload を見て、effect の `out=` の片側に照らす（[§8.1.1](#_8-1-1-the-names-a-test-body-writes)）。`storage.*` / `session.*` / `indexed.*` の effect は `Text` で失敗するので、そこへの `err({message: "blocked"})` は **E0201** であり、テストは `err("blocked")` と書く。checker が見ない値 — [`kumiki replay --mock`](./runtime.md#_10-5-3-replay) の JSON payload や、`from-log` で replay される記録済みの `effect-end`（[§8.6](#_8-6-episode-replay)） — は、そうした effect では、その effect が provider の err 値を読むのと同じ読み方で読まれる（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）。scenario の effect スクリプトと同じである（[§8.10](#_8-10-the-three-layers-of-tooling-verification)）：`Text` は書いたとおり、`Text` の `message` を持つレコードはそのフィールド（`{"message": "blocked"}` は `"blocked"`）、それ以外はその JSON テキスト。したがって mock の下でも、アプリには決して入れられない値を `Text` の slot が持つことはない。それ以外の capability への `err`（`HttpError` や、カスタム capability 自身の `E`）は、書いたとおり `.err` に届く。
 
 ## 8.6 Episode replay
@@ -424,7 +437,9 @@ episode-expect ::= 'slots-equal' ':' (record-lit | 'from-log')
 
 bind したコントロールが書いた slot は、その書き込みの `bind` step に記録される（[runtime.md §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)）。`from-log` は reducer の書いた値を `reducer` step から読むのと同じく、その値をその step の `slot-diffs` から読む。したがって、どの reducer も後に続かない入力で終わるログは、フィールドの slot を入力された値で期待し、書き込みをやり直す replay もそこで終わる。
 
-`no-panics: true` は replay した reducer が panic したとき、あるいは replay が emit を拒否したときに（[runtime.md §10.5.3](./runtime.md#_10-5-3-replay)）、`no-errors: true` は effect の `err` がどの `.err` reducer にも届かないときに（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）テストを失敗させる。どちらも、そのキーが `true` のときにだけ報告される。ランナーはまずログに episode があり、そのすべてが replay されたことを確かめ（[用途](#_8-6-2-use-cases)）、次にこの 2 つをこの順に、どちらも `slots-equal` より先に判定し、最初に失敗したものを報告する。panic した reducer は何も書かず何も emit せず、取りこぼされた `err` はどの reducer も走らせないので、そのどちらかが届くはずだった slot は元の値のままになる。先に比較すれば、slot の差分が原因の代わりにその症状を報告してしまう。
+`app.error` reducer が書いた slot も、ほかの slot と同じく比較される。replay は、replay した reducer の panic と replay が拒否する emit を、実行が伝えたとおりに `app.error` reducer に伝える（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）ので、失敗を slot に残すプログラムは、実行が記録した値へと replay される。`app.error` に伝えても panic を処理したことにはならないので、`no-panics: true` はそれでも失敗させる。
+
+`no-panics: true` は replay した reducer が panic したとき、あるいは replay が emit を拒否したときに（[runtime.md §10.5.3](./runtime.md#_10-5-3-replay)）、`no-errors: true` は effect の `err` がどの `.err` reducer にも届かないときに（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）テストを失敗させる。どちらも、そのキーが `true` のときにだけ報告される。ランナーはまずログに episode があり、そのすべてが replay され、どの `.ok` / `.err` の入口の reducer についてもログがその結果を持ち、`from-log` の mock が答えたどの emit にも記録済みの結果が残っていて（[用途](#_8-6-2-use-cases)）、replay がどの effect の連鎖も終わりまで走らせたこと（後述）を確かめ、次にこの 2 つをこの順に、どちらも `slots-equal` より先に判定し、最初に失敗したものを報告する。panic した reducer は何も書かず何も emit せず、取りこぼされた `err` はどの reducer も走らせないので、そのどちらかが届くはずだった slot は元の値のままになる。先に比較すれば、slot の差分が原因の代わりにその症状を報告してしまう。
 
 ```
 FAIL  bug-2026-05-21
@@ -434,6 +449,15 @@ FAIL  bug-2026-05-21
 ```
 
 どちらも失敗しなければ、食い違った slot がその slot で、期待値と実際値とともに報告される（[出力](#_8-7-1-output)）。
+
+replay が 10000 個の reducer の後で effect の連鎖を止めた episode（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）は、`expect` が何を挙げていても `episode-test` を**失敗**させる。`from-log` の mock が答えたどの emit にも記録済みの結果が残っていたことを確かめた後、どの `expect` よりも先に判定する：その slot は連鎖が終わるはずだった値ではなく止まった時点の値なので、slot の差分は症状を報告してしまう。報告は `kumiki replay` と同じくそのような episode をそれぞれ挙げる：
+
+```
+FAIL  replay-save-loop (Nms)
+  expected: every effect chain ended
+  actual:   ep_0001: effect chain still running after 10000 reducers — stopped, "saved" not run
+  diff at:  episodes
+```
 
 ### 8.6.1 episode log の形式
 
@@ -467,6 +491,28 @@ FAIL  replay-empty-log (Nms)
 
 何も replay しなければすべての slot は初期値のままであり、それは何も書かなかったログに `slots-equal: from-log` が期待する値そのものである。panic もエラーも起こらないので、再記録の失敗で空になった fixture の上では `from-log`・`no-panics`・`no-errors` はどれも成り立ってしまう。ログを記録し直す。
 
+payload を持たない trigger の episode の入口にある `.ok` / `.err` の reducer — `ssr.hydrate` の bootstrap、あるいは手の編集で payload を失った episode — は、それより前に記録された同じ effect・同じ結果の `effect-end` のうち最後のものの上で走る（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）。切り詰められたログのようにその step をログが持たないとき、`episode-test` はやはり**失敗**する。それは replay されなかった episode の後、どの `expect` よりも先に報告され、その報告は episode と reducer を名指す：
+
+```
+FAIL  bootstrap-without-its-result (Nms)
+  expected: a recorded result for every entry reducer
+  actual:   ep_0001: no recorded result for loaded
+  diff at:  episodes
+```
+
+replay はその reducer を `$1` なしで走らせる（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）ので、それが書く slot も起こす panic も、プログラムではなく欠けた値から来る。`no-panics` / `no-errors` はその上で成り立ってしまうか、`no-panics` がプログラムの起こさない panic を名指し、`slots-equal` は、reducer が受け取らなかった結果ではなく、誤った値で終わった slot を名指す。ログを記録し直す。
+
+`from-log` の mock が emit に対して記録済みのものをもう見つけられない場合 — ログがその effect の `effect-end` や `effect-cancel` の step を失った、あるいはプログラムが記録時より多くその effect を emit するようになった、または記録時になかった入力で emit するようになった — も `episode-test` を**失敗**させる。それは上の検査の後、どの `expect` よりも先に報告され、その報告はそのような emit ごとに episode と effect を名指す：
+
+```
+FAIL  from-log-with-nothing-recorded (Nms)
+  expected: a recorded result for every emit a from-log mock answers
+  actual:   ep_0001: no recorded result left for save
+  diff at:  mocks
+```
+
+その emit は `ignore` のときと同じく結果を受け取らないので、記録された実行がその後に走らせた `.ok` / `.err` の reducer は replay では走らない（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）。`no-panics` / `no-errors` は失われた結果の上で成り立ってしまい、`slots-equal` はそれらの reducer が書かなかった slot を名指す。実行がキャンセルした emit や、その policy が捨てた emit には欠けているものがなく、何も失敗させない。結果が出る前に解放された emit — 新しい emit に置き換えられた `debounce` のタイマーや、アプリの dispose がキャンセルした launch — には実行が記録した `effect-cancel` が答え、`throttle` と `once` が捨てた emit には、実行がそれについて何も記録しなかったとおり、何も答えない。いまのプログラムでログを記録し直すか、その effect の結果をすべて捨てることがテストの意図であれば、その mock を `ignore` にする。
+
 ## 8.7 ランナー
 
 ```bash
@@ -489,6 +535,8 @@ FAIL  counter-display
   actual:   column(heading("Count: 0"), row(...))
   diff at:  [0].text  "Count: 5" -> "Count: 0"
 ```
+
+レポートに出る値 — reducer-test や `episode-test` の `expected` / `actual` 行、property-test の反例、値の矢印の両辺、シナリオの `state` の失敗行の両方の値（[§8.10](#_8-10-the-three-layers-of-tooling-verification)）、`kumiki_run_scenario` が返す `final state` 行 — は JSON で書く。そのため `Text` は引用符付きのままで、`"5"` と `5` は見分けがつく。JSON に表記のない値が二種類あり、それらは `.show` と同じ形で書く（[標準ライブラリ §2.2.7](./stdlib.md#_2-2-7-int-float)）。`Bytes` はその base64 テキストを引用符で囲んだもの（[§2.2.10](./stdlib.md#_2-2-10-bytes)）、有限でない `Float` は `NaN`・`Infinity`・`-Infinity` である。`Bytes.from-bytes([168])` を期待した reducer-test で reducer が `Bytes.from-bytes([1, 2])` を書けば `diff at:  slots.blob  "qA==" -> "AQI="` と報告され、`1.0 / 0.0` を期待したところへ `-1.0 / 0.0` が書かれれば `Infinity -> -Infinity` と報告される。シナリオの `state` も `Bytes` を同じ形で期待する。`"blob": "AQI="` は `Bytes.from-bytes([1, 2])` を保持する slot に一致し、`"blob": "qA=="` は `state blob: expected "qA==", got "AQI="` で失敗する。各インデックスのバイトを並べたオブジェクト `{"0": 1, "1": 2}` も一致する。負のゼロは `.show` と同じく `0` と書く。
 
 本体が例外を投げたテストは、そのテストだけの `FAIL` となり、投げた内容をその下の `error:` 行に示す。ファイル内の他のテストはそのまま実行され、結果を報告する。panic はそのメッセージで示し、メッセージが空なら `KumikiPanic` と示す。それ以外の例外は種類も添えて示す — `TypeError: …` — プログラムではなくコンパイラかランタイムの不具合を指すからである。エラーでない値が投げられた場合は JSON で示す。テスト対象の reducer や tile の panic はこの例外ではなく、テストの結果——期待したもの、または予期しないもの——である（[§8.2.4](#_8-2-4-expecting-a-panic)、[§8.4](#_8-4-tile-snapshot-tests)）。
 
@@ -590,7 +638,7 @@ example コーパス（`packages/tests`）は「**壊れた example は決して
 
 - **操作（action）**: `{dispatch, payload?}`（reducer を名前で発火）/ `{clickText}` / `{click}` / `{focus}` / `{blur}` / `{key, value}` / `{hover}` / `{fill, value}` / `{choose, value}` / `{navigate}` / `{submit}` / `{wait}`。`{focus}` `{blur}` `{key}` `{hover}` はセレクタ一致要素に対し実際の DOM イベント——`FocusEvent`、`value` を `key` に持つ `KeyboardEvent`、`mouseenter`——を dispatch するため、`ui.focus` / `ui.blur` / `ui.key` / `ui.hover` reducer が依存する `addEventListener` 配線層をシナリオ単独で検証できる。いずれもセレクタ一致要素に対して dispatch する。ランタイムがリスナを張るのがそこだからである。`keydown` はそこからバブルし、これが `ui.key(Container)` をフォーカス可能な子孫から駆動できる理由である。`focus` / `blur` / `mouseenter` はバブルしない（ブラウザは 1 つのイベントを伝播させるのではなく、祖先ごとに別々の `mouseenter` を発火する）。例外は、一致した要素がラッパー、つまり `<label>` か `<details>` である `{focus}` と `{blur}` である。どちらも自身ではフォーカスを受け取らない。`{focus}` は、一致した要素に対してフォーカスを受け取る要素に dispatch する。それは、一致した要素がラッパーでない限り、その要素自身である。ブラウザは `<label>` をフォーカスするとそれがラベル付けするコントロールをフォーカスするので、`<label>` への `{focus}` はそのコントロールに届く。ブラウザで `<details>` をフォーカスしてもフォーカスはどこにも移らない。シナリオ層はその `<summary>` に dispatch するが、そこにはリスナが無い。一致した要素がラッパーである `{blur}` は何も発火しない。ブラウザの `blur()` は、フォーカスを持たない要素に対しては何もしないからである。したがって、`check` / `radio` / `switch` が描画する `<label>` や `details` の `<details>` に張られたリスナには、[W0212](./errors.md#w0212-ui-event-tile-mismatch-warning) と [W0213](./errors.md#w0213-handler-on-inert-tile-warning) が述べるとおり、どちらの層でもどちらのイベントも届かない。`label(for=…)` への `{blur}` が、それが指すコントロールに届くこともない。`ui.key` reducer のペイロードは `key` と `code` を運ぶが、この層で設定されるのは `key` だけである。`code` は物理キーを指し、`"Enter"` と書いたシナリオはそれを選んでいないためである。`{submit}` は `ui.submit` reducer が待ち受けるフォームイベントを dispatch する。`form` タイルは作者が付けない限り id を持たないため、セレクタはフォーム自身でもその内側の要素でもよい。bind されたフィールドがバリデーションに失敗している form は reducer を呼ばず（[forms.md §5.2.2](./forms.md#_5-2-2-submit-の挙動)）、form が送信を差し止めた `{submit}` は通過せず拒否される（[後述](#a-submit-the-form-holds-back-is-refused)）。`{fill, value}` は `input` / `textarea` / `editable` に書き込み、それ以外に当たった場合は一致した要素名を挙げて拒否する。セレクタがラッパーへずれたとき、誰も読まないプロパティを代入して通るのではなく失敗する。`{choose, value}` は `select` の option のうち、ラベルが `value` であるもの（両辺とも前後の空白を除き、連続する空白を 1 つにまとめて比べる）を選び、そのラベルを持つ option が無いときに限り、値が `value` と完全に一致するものを選ぶ。option の値は `select` タイルが書き込むキーである（[select の値マッチング](./runtime.md#_10-3-8-value-matching-of-select)）：Text の `b` なら引用符込みの `"b"`。`<label>` に一致したセレクタは、そのラベルが指すコントロールを操作する。`select` に行き着かない要素（`<label>` の内側の要素を含む）への `{choose}` は一致した要素名を挙げて拒否され（`#box matched <div>, which holds no options to choose`）、どちらにも一致する option の無い `select` への `{choose}` は `no option "Zed" in select #pick` として失敗し、無効な option を指す `{choose}` は無効なコントロールと同じく拒否される（[後述](#a-step-cannot-drive-a-control-the-platform-refuses)）。両ティアが同じ規則で option を決めるため、ステップはどちらでも同じ option に行き着く。`{wait}` はそのステップ本来の settle に指定ミリ秒を上乗せする。debounce の待ち・retry のバックオフ・タイマーはこれで観測する（操作のないステップは settle しない）。
 - **観測**: 各ステップ後に `state`（slot スナップショット）・`domText`・`errors`・`emits`（発火した effect）を記録。**実行できなかった操作**——何にも一致しないセレクタ、テキストを持たない要素への `fill`、`select` に行き着かないか、その option のどれも指さない `{choose}`、アプリに存在しない reducer 名を指す `{dispatch}`（`no reducer named "<name>"`。近い名前が宣言されていれば `— did you mean "<declared>"?` が続き、最も近い名前が同点で複数あれば `— did you mean "addA" or "addB"?` のようにそのすべてを挙げる）、`#id` スコープ付き reducer を payload でその id を渡さずに指す `{dispatch}`、**プラットフォームが操作を拒否するコントロール**（[後述](#a-step-cannot-drive-a-control-the-platform-refuses)）、および **form が差し止めた**、またはブラウザの constraint validation が止めた `{submit}`（[後述](#a-submit-the-form-holds-back-is-refused)）——は `actionError` として別に記録され、そのステップを失敗させる。これは `error` ではない。アプリについて何も観測していないため、`noErrors` も `errorIncludes` もこれを見ない。両者を同じ場所にまとめていたために、fixture が自分の間違いが起きたことを assert できてしまっていた（`{"do": {"key": "#typo", "value": "Enter"}, "expect": {"errorIncludes": ["no element"]}}` は、何も押さないまま通っていた）。
-- **アサーション（expect）**: `{ noErrors?, errorIncludes?, actionErrorIncludes?, state?, domIncludes?, domExcludes? }` — 上の操作一覧と同じく**閉じた集合**である。集合外のキーは無視されるのではなく実行を失敗させ、browser ティアが所有する名前（`focused` / `visible` / `hidden` / `animating` / `elementState`、および `setProperty` 操作）はそのティアを名指しして失敗する。したがって、**ブラウザティアのアサーションを含む** `.browser.json` を `kumiki run` に渡すと、何も検証しないまま通るのではなく拒否される。headless DOM で答えられるものしか assert していない fixture はそのまま実行される（コーパスに実例がある）。文書自体も同じく閉じている — `steps`（必須、かつ空でないこと：何も assert しないシナリオが成功を返してはならない）と `effects` / `defaultEffect` のみ。したがって `steps` の綴り間違いは「存在しない」と読まれるのではなく名指しで報告される。シナリオの検証は mount より前に行われ、文書中の問題はすべて一度に報告される。`state` は **slot 状態への部分一致**（ドット区切りパス可）。`errorIncludes` は `noErrors` の対になるもので、各部分文字列がそのステップ中に報告されたいずれかのエラーに含まれることを要求する。refinement が拒否した reducer バッチ（[batching](./runtime.md#a-batch-commits-all-or-nothing)）や、`.err` reducer が受け取らない effect エラーのように、runtime が*報告すること*自体が契約であるケース向けである。scenario ティア専用で、browser ティアは報告されたエラーをすべて致命として扱う。満たせるのはアプリが報告したエラーだけである——操作自体が実行できなかったステップは代わりに `actionError` を報告し、失敗する。`actionErrorIncludes` はそのもう一方のチャネルに対応するものである。各部分文字列がそのステップの `actionError` に含まれることを要求し、一致したものは `expectedActionError` へ移ってステップを失敗させなくなる。これが必要なのは、拒否そのものが fixture の表明したい挙動であることが多いためである——「保存中は save ボタンが disabled なので、クリックしても何も起きない」を書く方法はこれ以前には無く、disabled なコントロールを操作したステップは、ガードが効いていても reducer が存在しなくても同じく通っていた。逆向きにも一方通行である：拒否を要求したのに拒否されなかったステップは失敗する。したがってルールが拒否しなくなった日には、拒否を表明している fixture はすべて緑ではなく赤になる。DOM テキストではなく状態を検証できるため、「select が常に最後の選択肢になる」ような**非例外の振る舞いバグ**（人がクリックして気づくクラス）を機械的に検出できる。これは TDD の受け入れ基準（AC）を実行可能にしたものに等しい。
+- **アサーション（expect）**: `{ noErrors?, errorIncludes?, actionErrorIncludes?, state?, domIncludes?, domExcludes? }` — 上の操作一覧と同じく**閉じた集合**である。集合外のキーは無視されるのではなく実行を失敗させ、browser ティアが所有する名前（`focused` / `visible` / `hidden` / `animating` / `elementState`、および `setProperty` 操作）はそのティアを名指しして失敗する。したがって、**ブラウザティアのアサーションを含む** `.browser.json` を `kumiki run` に渡すと、何も検証しないまま通るのではなく拒否される。headless DOM で答えられるものしか assert していない fixture はそのまま実行される（コーパスに実例がある）。文書自体も同じく閉じている — `steps`（必須、かつ空でないこと：何も assert しないシナリオが成功を返してはならない）と `effects` / `defaultEffect` のみ。したがって `steps` の綴り間違いは「存在しない」と読まれるのではなく名指しで報告される。シナリオの検証は mount より前に行われ、文書中の問題はすべて一度に報告される。`state` は **slot 状態への部分一致**（ドット区切りパス可）で、`Bytes` の slot は base64 テキストか、各インデックスのバイトで期待する。`errorIncludes` は `noErrors` の対になるもので、各部分文字列がそのステップ中に報告されたいずれかのエラーに含まれることを要求する。refinement が拒否した reducer バッチ（[batching](./runtime.md#a-batch-commits-all-or-nothing)）や、`.err` reducer が受け取らない effect エラーのように、runtime が*報告すること*自体が契約であるケース向けである。scenario ティア専用で、browser ティアは報告されたエラーをすべて致命として扱う。満たせるのはアプリが報告したエラーだけである——操作自体が実行できなかったステップは代わりに `actionError` を報告し、失敗する。`actionErrorIncludes` はそのもう一方のチャネルに対応するものである。各部分文字列がそのステップの `actionError` に含まれることを要求し、一致したものは `expectedActionError` へ移ってステップを失敗させなくなる。これが必要なのは、拒否そのものが fixture の表明したい挙動であることが多いためである——「保存中は save ボタンが disabled なので、クリックしても何も起きない」を書く方法はこれ以前には無く、disabled なコントロールを操作したステップは、ガードが効いていても reducer が存在しなくても同じく通っていた。逆向きにも一方通行である：拒否を要求したのに拒否されなかったステップは失敗する。したがってルールが拒否しなくなった日には、拒否を表明している fixture はすべて緑ではなく赤になる。DOM テキストではなく状態を検証できるため、「select が常に最後の選択肢になる」ような**非例外の振る舞いバグ**（人がクリックして気づくクラス）を機械的に検出できる。これは TDD の受け入れ基準（AC）を実行可能にしたものに等しい。
 - **DOM アサーションが読むもの**: `domIncludes` / `domExcludes` は mount root **とランタイムのオーバーレイ**のテキストを読む。オーバーレイとはトーストのバナー（`data-kumiki-toast`、[標準ライブラリ §2.6.2](./stdlib.md#_2-6-2-トースト)）と確認ダイアログ（`data-kumiki-confirm`、[標準ライブラリ §2.6.5](./stdlib.md#_2-6-5-confirm)）であり、ランタイムはこれらを root の下ではなく `<body>` の中に描画する。したがってステップはトーストの文言や confirm の問いを assert できる。それぞれは別々に読まれるので、部分文字列が一方の末尾と次の先頭をまたいで一致することはない。`domText` はこのテキストの連続する空白を一つにまとめたものなので、そこから写した部分文字列が一致するのは、元のテキストの空白が同じところだけである。実行は、実行中に文書に現れたオーバーレイをすべて読み、同じ文書に mount された別のアプリが開いたものも含む。実行の開始時にすでに文書にあるもの（同じ文書を共有する以前の実行やテストが残したもの）は読まない。セレクタが root の下の何にも一致しない `{click}` は、これと同じオーバーレイの中だけを探す。後始末では、mount の dispose がアプリの開いたままの confirm を閉じ（[ライフサイクル §7.6](./lifecycle.md#_7-6-confirmation-dialogs)）、実行は実行中に現れたトーストをすべて削除する。トーストのタイマーはまだ数秒残っていることも、タイマーがまったく無いこともあるからである。それで空になったトーストスタックも削除する。別のアプリのトーストをまだ持つスタックは残り、別のアプリの confirm も、そのアプリが閉じるまで開いたままである。browser ティアはアプリを mount する root（複数あればそのすべて）に加えて同じオーバーレイを `innerText` として読む。実行ごとに新しいページを読み込むため、そこにあるオーバーレイはすべてその実行のものである。
 - **effect スクリプト**: `effects: { <name>: [{outcome, value}, ...] }` で HTTP / Storage の結果を順に差し替え、ループを決定論的・ネットワーク非依存に保つ。スクリプトした結果は provider の結果の代わりに置かれるので、provider の結果と同じように読まれる。`storage.*` / `session.*` / `indexed.*` の effect への `err` は、その effect が provider の err 値を読むのと同じ読み方で（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）、`out=` が宣言する `Text` として `.err` に届く。`Text` は書いたとおり、`Text` の `message` を持つレコードはそのフィールド（`{"message": "blocked"}` は `"blocked"`）、それ以外はその JSON テキスト（`42` は `"42"`）であり、`value` を書かないスクリプトは `"undefined"` になる。`value` の無い provider の err が届けるのがそれだからである。したがってシナリオが、アプリには決して入れられない値を `Text` の slot に入れることはない。それ以外の capability への `err`（`HttpError` や、カスタム capability 自身の `E`）は、スクリプトに書いたとおり `.err` に届く。スクリプトは `outcome`（`"ok"` か `"err"`）と省略できる `value` を持つオブジェクトで、それ以外のキーは持たない。スクリプトが無いか一覧が空の effect の結果である `defaultEffect: {outcome, value}` もスクリプトである。`effects` は effect 名ごとにスクリプトの一覧を対応させる。一覧は順に使われ、使い切ると最後のスクリプトが繰り返される。次のものは文書の問題である：オブジェクトでない `effects`、スクリプトが一覧になっていない effect、オブジェクトでない要素、`outcome` の無いスクリプトや `"outcome": "error"` のようなスクリプト、`vaule` のようなキー。それぞれそのパス（`effects.loadSession[2].outcome`、`defaultEffect.outcome`）を名指しして、文書の他の問題とともに mount より前に報告される。そのまま実行しても、誤っている箇所では失敗しない。`outcome` がどちらでもないか無いスクリプトは、テキスト・数値・一覧の要素も含めて effect の err としてアプリに届き、`.err` reducer が provider の失敗と同じようにそのまま受け取る。そのためシナリオは通りうる。エラーが表示されることだけを assert するシナリオは通る。綴りを誤ったキーは `value` の無いスクリプトとして実行される。`null` の要素は `defaultEffect` として実行される。一覧に入れずに単独で書いたスクリプトも同じであり、`effects` がオブジェクトでなければすべての effect が同じである。
 - **後始末**: 実行はレポートを返す前に自身の mount を dispose する。レポートより長生きするものは無い — `timer` reducer のインターバルは止まり、ホストのライフサイクルリスナは外れ、shape は再び mount できる状態に戻る。描画された DOM も一緒に消えるので、`domText` ではなく要素そのものを見たい呼び出し側は自分で mount する。dispose も実行の一部である。dispose が投げたもの（たとえば、dispose がキャンセルした effect のエピソードをコミットするときにホストのロガーのフックが投げたもの、[runtime §10.4.7](./runtime.md#_10-4-7-dispose)）と、dispose 中に出力された各エラーは、シナリオのステップの後にもう一つ加わるステップで報告される。そのステップの `action` は `"dispose"`、`errors` はそれらである（投げたものは `dispose threw: <message>`）。このステップは失敗するので、実行も失敗する。それより前のステップは報告されたとおりのままである。dispose が何も報告しない実行は、シナリオの最後のステップで終わる。アプリが始まった後に throw する mount は、自らアプリを dispose する（[ライフサイクル §7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount)）。その dispose が報告したものと mount 中に出力されたその他のエラーは、mount のステップに、`mount threw: <message>` より前に、起きた順で並ぶ。`smoke` が `mount` フェーズに並べるのと同じである。レポートが組み立てられる前に throw した実行も、自身の mount を dispose する。呼び出し側が受け取るのは実行自身の throw であり、そのとき dispose が出力したものや投げたものは、入れるレポートが無いのでコンソールへ出る。

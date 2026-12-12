@@ -65,6 +65,7 @@ const SPEC: [props: string[], type: PropType, tiles: string[]][] = [
   [["ordered"], "Bool", ["list"]],
   [["open"], "Bool", ["modal", "drawer", "popover", "details"]],
   [["value", "max"], "Float", ["progress"]],
+  [["alt"], "Text", ["image"]],
 ];
 
 /** `multiple` is allowed on a file input only (E0206). */
@@ -227,6 +228,8 @@ describe("what the table does not type is not checked against one", () => {
     `modal(text("m"), title=1, onClose=close)`,
     // `bind=` names the slot written, not a value read.
     `select(bind=fruit, options=opts)`,
+    // `alt` names an image only; no other tile renders it, so it stays untyped.
+    `text("x", alt=1)`,
   ])("%s", (home) => {
     expect(diagnostics(home)).toEqual([]);
   });

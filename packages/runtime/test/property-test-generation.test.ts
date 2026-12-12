@@ -259,8 +259,8 @@ describe("a shrunk counterexample is a value of its for-all type", () => {
     });
     expect(r.pass).toBe(false);
     expect(seen[0]).toHaveLength(start);
-    // The report's JSON does not keep a Uint8Array, so the case reported is read from the trial.
     expect(seen.at(-1)).toEqual(new Uint8Array(0));
+    expect(r.actual).toBe('counterexample (case 1/100): {"b":""}');
   });
 
   it("shrinks a Tuple element by element and keeps its arity", () => {
