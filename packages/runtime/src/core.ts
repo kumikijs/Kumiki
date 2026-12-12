@@ -30,6 +30,7 @@ export {
   withEnvRecord,
   withEnvReplay,
 } from "./core/env.ts";
+export { initEmit, initEmitOf, initialValues, slotInitial } from "./core/initial.ts";
 export { ensureAnimationStyles } from "./core/motion.ts";
 export { mountCore } from "./core/mount.ts";
 export {
@@ -72,6 +73,7 @@ export {
   type SlotMeta,
   showRefinementFailure,
   showRefinementPath,
+  showReportedValue,
   slotAccepts,
 } from "./core/refinement.ts";
 export {
@@ -120,6 +122,7 @@ export {
   type EventHandler,
   type HoldLeave,
   type HttpError,
+  type InitEntry,
   type LocationLike,
   type MountedApp,
   type MountHandle,

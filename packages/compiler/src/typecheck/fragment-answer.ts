@@ -9,7 +9,7 @@ import { fragmentRow, unionAsTagReceiver } from "./members.ts";
  * The type `recv.method`'s fragment is checked against, from its row's `answer`, or `null`. A
  * `self-any-T` keeps every type argument but `T`: `Option(?)` over an `Option(T)`, and
  * `Result(?, E)` over a `Result(T, E)`. A program's own union is read as the `Option` or `Result`
- * whose variants it names, as the fragment's bindings are.
+ * it reads as, as the fragment's bindings are.
  */
 export function fragmentAnswerType(
   recv: TypeExpr | null,
@@ -36,9 +36,9 @@ export function fragmentAnswerType(
 }
 
 /**
- * What a `flat-map` fragment over a program's own union answers: the union itself, since every
- * variant but its `Some` / `Ok` is handed back as it is. A type argument only that variant's
- * payload holds is left to the fragment, as `T` is over an `Option(T)`.
+ * What a `flat-map` fragment over a program's own union answers: the union itself, since its
+ * `None` / `Err` is handed back as it is. A type argument only the `Some` / `Ok` payload holds is
+ * left to the fragment, as `T` is over an `Option(T)`.
  */
 function unionAnswer(recv: TypeExpr, sym: SymbolTable): TypeExpr {
   if (recv.kind !== "TypeApp") return recv;

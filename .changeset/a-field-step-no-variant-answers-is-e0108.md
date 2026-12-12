@@ -32,15 +32,15 @@ index, another field, the right-hand side — adds nothing. A `bind=` target
 and an `error(field=…)` step read it first, so `error(field=d.shape.nmae)` is
 E0108 where it was E0230.
 
-A name the runtime has a member for (`.length`, `.get`, `.is-ok`, `.show`)
-still dispatches on the variant the value holds when it is read, and is not
-reported. A program's own union may name a variant `Ok` or `Some`, and such a
-member reads it by its tag. Written, such a name other than `.get` is now
-**E0602**, since a member is never a step of a path: from `u = Z`,
-`u.length := 1` left `u` holding `{"_tag":"Z","length":1}`, and
-`u.show[0] := "x"` panicked in the reducer.
+A member the union has (`.show`, and the `Option` or `Result` members its
+tags give it) still dispatches on the variant the value holds when it is read,
+and is not reported. Written, such a name other than `.get` is now **E0602**,
+since a member is never a step of a path: from `u = Z`, `u.show := 1` left `u`
+holding `{"_tag":"Z","show":1}`, and `u.show[0] := "x"` panicked in the
+reducer. Any other member's name, such as `.length`, is E0108 on a union, as a
+field step is.
 
-> `Cannot assign through ".length": "U" is a union, and a union has no fields — write it whole, as the variant it now holds`
+> `Cannot assign through ".show": "U" is a union, and a union has no fields — write it whole, as the variant it now holds`
 
 **Migration.** Read a payload with a `match`, and write the union whole:
 `u := match u with | A(n) -> A(n + 1) | Z -> A(1)`.
