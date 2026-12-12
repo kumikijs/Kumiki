@@ -1,0 +1,41 @@
+# Feature: on a program's own union that reads as an `Option` or a `Result`,
+# `.get` takes no arguments, as it takes none over that `Option` or `Result`:
+# it unwraps. `pick.get(1)` is E0213
+# `Method ".get" on "Pick" takes no arguments and unwraps, but got 1 —
+# ".get(key)" is the "Map" reading and ".get(index)" the "List" one`, as
+# `o.get(1)` is on an `Option(Int)`. With an argument it would be the `List`
+# or `Map` reading, which looks the argument up as an index or a key, and a
+# union has neither.
+#
+# `pick` starts `Some(3)` and `job` starts `Ok(4)`. `read` copies `pick.get`
+# and `job.get` where each holds a value: 3 and 4. After `clear` sets `pick`
+# to `None` and `job` to `Err("disk full")`, neither holds one, so `read`
+# gives 0 and 0 without reading `.get`.
+
+type Pick = Some(Int) | None
+type Job  = Ok(Int) | Err(Text)
+
+slot pick   : Pick = Some(3)
+slot job    : Job  = Ok(4)
+slot picked : Int  = -1
+slot done   : Int  = -1
+
+reducer read on=ui.click(ReadBtn) do= picked := if pick.is-some then pick.get else 0
+                                      done   := if job.is-ok then job.get else 0
+reducer clear on=ui.click(ClearBtn) do= pick := None
+                                        job  := Err("disk full")
+
+tile ReadBtn  = button(text="read") {id: "read"}
+tile ClearBtn = button(text="clear") {id: "clear"}
+
+tile App
+    = column(
+        row(ReadBtn, ClearBtn) {gap: "sm"},
+        text("picked: " + picked.show),
+        text("done: " + done.show))
+      {gap: "md"}
+
+app UnionGetNoArguments
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
