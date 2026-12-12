@@ -323,8 +323,8 @@ describe("runtime: a navigate or navigate-replace to another origin", () => {
   });
 
   describe.each([
-    ["navigate", "pushState"],
-    ["navigate-replace", "replaceState"],
+    "navigate",
+    "navigate-replace",
   ] as const)("%s still takes a target on the page's own origin through the history router", (effect) => {
     it.each([
       { path: "/b", external: true },
