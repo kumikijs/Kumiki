@@ -13,7 +13,13 @@ import {
   smoke,
   type TestResult,
 } from "@kumikijs/runtime";
-import { clearStorage, type HttpFixture, readHttpFixture, useHttpFixture } from "./harness.ts";
+import {
+  atPageRoot,
+  clearStorage,
+  type HttpFixture,
+  readHttpFixture,
+  useHttpFixture,
+} from "./harness.ts";
 import { compileForLoad, ensureDom, printWarnings } from "./load.ts";
 import { messageOf } from "./text.ts";
 
@@ -32,6 +38,7 @@ export async function smokeSource(
 ): Promise<SmokeReport & { warnings: KumikiError[] }> {
   await ensureDom();
   clearStorage();
+  atPageRoot();
   useHttpFixture(
     opts.httpFixture !== undefined
       ? opts.httpFixture
@@ -115,6 +122,7 @@ export async function runScenarioSource(
 ): Promise<ScenarioReport & { warnings: KumikiError[] }> {
   await ensureDom();
   clearStorage();
+  atPageRoot();
   useHttpFixture(opts.sourcePath ? readHttpFixture(opts.sourcePath) : null);
   const { app, warnings } = await compileForLoad(source, capabilities, {
     ...(opts.sourcePath ? { sourcePath: opts.sourcePath } : {}),

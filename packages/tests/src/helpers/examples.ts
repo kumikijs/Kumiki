@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
-import { readHttpFixture, useHttpFixture } from "@kumikijs/cli";
+import { atPageRoot, readHttpFixture, useHttpFixture } from "@kumikijs/cli";
 import { A11Y_CODES, compile, type KumikiError } from "@kumikijs/compiler";
 import { nodeRuntimeBundleReader, resolveCapabilities } from "@kumikijs/compiler/node";
 import { exampleLabel } from "@kumikijs/examples";
 import { _stdlib, mount, smoke } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { atPageRoot, withRoot } from "./dom.ts";
+import { withRoot } from "./dom.ts";
 import { loadApp } from "./load.ts";
 
 const fmtErrors = (errors: KumikiError[]): string =>

@@ -8,7 +8,7 @@
       }
     },
     {
-      "label": "a javascript: target is refused, and the refusal reaches navigate.err",
+      "label": "a javascript: target is refused even with external, and the refusal reaches navigate.err",
       "do": {
         "clickText": "Script"
       },
@@ -17,12 +17,12 @@
         "domIncludes": [
           "Home page",
           "left: 0",
-          "refusal: Error: \"javascript:alert(1)\" uses a scheme this runtime does not navigate to"
+          "refusal: Error: \"javascript:\" is a scheme this runtime does not navigate to"
         ]
       }
     },
     {
-      "label": "navigate to another origin hands the document to the browser: the router stays where it was, and nothing fails",
+      "label": "a target on another origin without external is refused, naming its origin",
       "do": {
         "clickText": "Away"
       },
@@ -31,7 +31,21 @@
         "domIncludes": [
           "Home page",
           "left: 0",
-          "refusal: Error: \"javascript:alert(1)\" uses a scheme this runtime does not navigate to"
+          "refusal: Error: \"https://example.com\" is outside this app; add external: true to follow it"
+        ]
+      }
+    },
+    {
+      "label": "with external, the document is handed to the browser: the router stays where it was, and nothing fails",
+      "do": {
+        "clickText": "Leave"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": [
+          "Home page",
+          "left: 0",
+          "refusal: Error: \"https://example.com\" is outside this app; add external: true to follow it"
         ]
       }
     }
