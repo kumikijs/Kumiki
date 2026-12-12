@@ -221,15 +221,6 @@ export function keyKindOfReader(
   return keyRepresentation(t.args[0] ?? null, sym) ?? "text";
 }
 
-// The members whose runtime dispatch reads an object by its keys unless the call says the
-// receiver is a program's own union.
-const UNION_TAG_READERS: ReadonlySet<string> = new Set(["map", "filter"]);
-
-/** Whether `member` on `recv` is a `map` / `filter` on a program's own union. */
-export function readsUnionByTag(recv: TypeExpr | null, member: string, sym: SymbolTable): boolean {
-  return UNION_TAG_READERS.has(member) && unaliasType(recv, sym)?.kind === "TypeUnion";
-}
-
 // The type parameter each receiver stores as object keys, which a Map's `filter` / `map` and a
 // Set's `filter` hand the fragment as an entry's key: a Map's key, and a Set's member, whose
 // entry's value is `true`.

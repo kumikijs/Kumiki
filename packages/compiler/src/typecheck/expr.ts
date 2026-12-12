@@ -63,7 +63,6 @@ import {
   fragmentShape,
   KEY_READER_NAMES,
   keyKindOfReader,
-  readsUnionByTag,
   undefMemberError,
 } from "./members.ts";
 import { laterDeclaration } from "./nested-scopes.ts";
@@ -482,7 +481,6 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
             : null;
         const kind = keyKindOfReader(recvType, e.method, sym);
         if (kind) e.keyKind = kind;
-        if (readsUnionByTag(recvType, e.method, sym)) e.unionReceiver = true;
         const fragment = fragmentArgument(e.method);
         const shape =
           fragment?.second === "pair-value" ? fragmentShape(recvType, e, sym, ctx) : undefined;

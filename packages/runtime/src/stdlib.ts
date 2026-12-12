@@ -242,14 +242,16 @@ export const _stdlibCore = {
   mapGet(m: Record<string, unknown> | undefined | null, k: unknown): unknown {
     return isEntryOf(m, k) ? (m as Record<string, unknown>)[entryKey(k)] : undefined;
   },
-  /**
-   * `.get-or(default)` on an Option, a Result or a program's own union: only a `Some` or an `Ok`
-   * holds a value, so every other variant gives the default, as `None` and `Err` do.
-   */
+  /** Polymorphic `.get-or(default)` for Option-like values. */
   getOr(v: unknown, fallback: unknown): unknown {
     if (v && typeof v === "object" && "_tag" in (v as Record<string, unknown>)) {
       const tagged = v as { _tag: string; _0?: unknown };
-      return tagged._tag === "Some" || tagged._tag === "Ok" ? tagged._0 : fallback;
+      if (tagged._tag === "Some" || tagged._tag === "Ok") {
+        return tagged._0;
+      }
+      if (tagged._tag === "None" || tagged._tag === "Err") {
+        return fallback;
+      }
     }
     return v ?? fallback;
   },
@@ -522,26 +524,6 @@ export const _stdlibCore = {
   variantIs(v: unknown, tag: string): boolean {
     return !!v && typeof v === "object" && "_tag" in v && (v as { _tag: string })._tag === tag;
   },
-  /**
-   * `filter` on a program's own union, read by the variant's tag: a `Some` whose payload fails
-   * `pred` is `None`, as on an Option, and every other variant is kept as it is, as `None` is.
-   */
-  variantFilter(v: unknown, pred: (x: unknown) => boolean): unknown {
-    if (_stdlibCore.variantIs(v, "Some") && !pred((v as { _0: unknown })._0)) {
-      return _stdlibCore.None;
-    }
-    return v;
-  },
-  /**
-   * `map` on a program's own union, read by the variant's tag: the payload of a `Some` or an `Ok`
-   * is mapped, and every other variant is kept as it is, as `None` and `Err` are.
-   */
-  variantMap(v: unknown, fn: (x: unknown) => unknown): unknown {
-    for (const tag of ["Some", "Ok"]) {
-      if (_stdlibCore.variantIs(v, tag)) return { _tag: tag, _0: fn((v as { _0: unknown })._0) };
-    }
-    return v;
-  },
 
   /** List(T).chunk(n) → List(List(T)). The last chunk may be shorter. */
   listChunk(xs: unknown[] | undefined | null, n: number): unknown[] {
@@ -601,14 +583,12 @@ export const _stdlibCore = {
   ): Record<string, true> {
     return setKeep(a, b, false);
   },
-  /**
-   * `.or(other)` on an Option, a Result or a program's own union: the receiver when it is a `Some`
-   * or an `Ok`, else `other`, as for `None` and `Err`.
-   */
+  /** Option(T).or / Result(T,E).or — receiver when Some/Ok, else `other`. */
   or(v: unknown, other: unknown): unknown {
     if (v && typeof v === "object" && "_tag" in (v as Record<string, unknown>)) {
       const tag = (v as { _tag: string })._tag;
-      return tag === "Some" || tag === "Ok" ? v : other;
+      if (tag === "Some" || tag === "Ok") return v;
+      if (tag === "None" || tag === "Err") return other;
     }
     return v ?? other;
   },
