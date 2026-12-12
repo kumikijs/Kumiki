@@ -9,8 +9,8 @@ import { withApp } from "./helpers/source.ts";
 // does through an Option or a Result.
 describe("a write through .get on a union whose payload has a field named get", () => {
   it.each([
-    ["Ok({get: Int}) | Fail", "Ok({get: 1})", { _tag: "Ok", _0: { get: 5 } }],
-    ["Some({get: Int}) | Skip", "Some({get: 1})", { _tag: "Some", _0: { get: 5 } }],
+    ["Ok({get: Int}) | Err(Text)", "Ok({get: 1})", { _tag: "Ok", _0: { get: 5 } }],
+    ["Some({get: Int}) | None", "Some({get: 1})", { _tag: "Some", _0: { get: 5 } }],
     ["Result({get: Int}, Text)", "Ok({get: 1})", { _tag: "Ok", _0: { get: 5 } }],
     ["Option({get: Int})", "Some({get: 1})", { _tag: "Some", _0: { get: 5 } }],
   ])("writes that field and keeps the tag: %s", async (type, held, after) => {

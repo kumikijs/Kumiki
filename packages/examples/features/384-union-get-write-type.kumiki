@@ -1,7 +1,7 @@
-# Feature: on a program's own union that names a variant `Some` or `Ok`, a
-# write through `.get` is held to that variant's payload type, as a write
-# through `.get` on the `Option` or `Result` the union is read as is. `job`'s
-# `Ok` holds a `{done: Int, note: Text}` and `pick`'s `Some` an `Int`, so
+# Feature: on a program's own union that reads as an `Option` or a `Result`,
+# a write through `.get` is held to the `Some` or `Ok` payload's type, as a
+# write through `.get` on that `Option` or `Result` is. `job`'s `Ok` holds a
+# `{done: Int, note: Text}` and `pick`'s `Some` an `Int`, so
 # `job.get.note := 5` is E0201 `Expected Text but got Int`, and
 # `pick.get := "x"` is E0201 `Expected Int but got Text`.
 #
@@ -10,8 +10,8 @@
 # job's `note`, and `reset` writes the job's whole payload: each edits the
 # payload and keeps the tag.
 
-type Job  = Ok({done: Int, note: Text}) | Pending | Failed(Text)
-type Pick = Some(Int) | Skip
+type Job  = Ok({done: Int, note: Text}) | Err(Text)
+type Pick = Some(Int) | None
 
 slot job  : Job  = Ok({done: 0, note: "new"})
 slot pick : Pick = Some(1)
@@ -23,14 +23,13 @@ reducer reset on=ui.click(ResetBtn) do= job.get := {done: 0, note: "reset"}
 
 fn jobText(j: Job) -> Text
    = match j with
-       | Ok(p)     -> "done " + p.done.show + ", " + p.note
-       | Pending   -> "pending"
-       | Failed(e) -> "failed: " + e
+       | Ok(p)  -> "done " + p.done.show + ", " + p.note
+       | Err(e) -> "failed: " + e
 
 fn pickText(p: Pick) -> Text
    = match p with
        | Some(n) -> "pick " + n.show
-       | Skip    -> "skip"
+       | None    -> "none"
 
 tile StepBtn   = button(text="step") {id: "step"}
 tile RenameBtn = button(text="rename") {id: "rename"}

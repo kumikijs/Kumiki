@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { summariesOf } from "./helpers/diagnostics.ts";
+import { codesOf, summariesOf } from "./helpers/diagnostics.ts";
 import { withReducer, withRoot } from "./helpers/programs.ts";
 
-const PICK = "type Pick = Some(Int) | Skip";
-const OUTCOME = "type Outcome = Ok(Int) | Fail";
+const PICK = "type Pick = Some(Int) | None";
+const OUTCOME = "type Outcome(T, E) = Ok(T) | Err(E)";
 const RES = "type Res = Ok(Int) | Err(Text)";
-const JOB = "type Job = Ok({done: Int, note: Text}) | Pending | Failed(Text)";
-const BAG = "type Bag = Some(List(Int)) | Empty";
-const TALLY = "type Tally = Some(Map(Text, Int)) | Closed";
-const MAYBE = "type Maybe(T) = Some(T) | Gone";
+const JOB = "type Job = Ok({done: Int, note: Text}) | Err(Text)";
+const BAG = "type Bag = Some(List(Int)) | None";
+const TALLY = "type Tally = Some(Map(Text, Int)) | None";
+const MAYBE = "type Maybe(T) = Some(T) | None";
 
 /** `decl`, a slot `v` of `type` holding `held`, and a reducer that runs `write`. */
 const program = (decl: string, type: string, held: string, write: string) =>
@@ -17,7 +17,7 @@ const program = (decl: string, type: string, held: string, write: string) =>
 type Row = { decl: string; type: string; held: string; write: string };
 type ReferenceRow = Row & { as: { type: string; held: string } };
 
-// The union read as the Option or Result whose variants it names, and a value of it.
+// The Option or Result the union reads as, and a value of it.
 const AS_OPTION = { type: "Option(Int)", held: "Some(1)" };
 const AS_RESULT = { type: "Result(Int, Text)", held: "Ok(1)" };
 const JOB_AS_RESULT = {
@@ -26,12 +26,18 @@ const JOB_AS_RESULT = {
 };
 const JOB_HELD = 'Ok({done: 0, note: ""})';
 
-describe("a write through .get on a program's own union that names Some or Ok", () => {
+describe("a write through .get on a program's own union that reads as an Option or a Result", () => {
   // The same write on the Option or Result the union is read as is the reference: what it
   // reports there, the union's write reports too, in the same words.
   it.each<ReferenceRow>([
     { decl: PICK, type: "Pick", held: "Some(1)", as: AS_OPTION, write: 'v.get := "x"' },
-    { decl: OUTCOME, type: "Outcome", held: "Ok(1)", as: AS_RESULT, write: 'v.get := "x"' },
+    {
+      decl: OUTCOME,
+      type: "Outcome(Int, Text)",
+      held: "Ok(1)",
+      as: AS_RESULT,
+      write: 'v.get := "x"',
+    },
     { decl: RES, type: "Res", held: "Ok(1)", as: AS_RESULT, write: "v.get := true" },
     { decl: MAYBE, type: "Maybe(Int)", held: "Some(1)", as: AS_OPTION, write: 'v.get := "x"' },
     { decl: JOB, type: "Job", held: JOB_HELD, as: JOB_AS_RESULT, write: "v.get.note := 5" },
@@ -65,7 +71,7 @@ describe("a write through .get on a program's own union that names Some or Ok", 
 
   it.each<Row>([
     { decl: PICK, type: "Pick", held: "Some(1)", write: "v.get := 5" },
-    { decl: OUTCOME, type: "Outcome", held: "Ok(1)", write: "v.get := 5" },
+    { decl: OUTCOME, type: "Outcome(Int, Text)", held: "Ok(1)", write: "v.get := 5" },
     { decl: MAYBE, type: "Maybe(Text)", held: 'Some("a")', write: 'v.get := "x"' },
     { decl: JOB, type: "Job", held: JOB_HELD, write: "v.get.done := 3" },
     { decl: JOB, type: "Job", held: JOB_HELD, write: 'v.get := {done: 1, note: "x"}' },
@@ -75,8 +81,8 @@ describe("a write through .get on a program's own union that names Some or Ok", 
     expect(summariesOf(program(decl, type, held, write))).toEqual([]);
   });
 
-  // A union naming variants of both an Option and a Result has no one payload a `.get` reaches,
-  // and a Some that holds no payload, or more than one, has no one type to write.
+  // A union that reads as neither has no `.get` to write through: one naming tags of both, and
+  // one whose `Some` carries no payload or more than one.
   it.each<Row>([
     {
       decl: "type Both = Some(Int) | Ok(Text)",
@@ -84,20 +90,20 @@ describe("a write through .get on a program's own union that names Some or Ok", 
       held: "Some(1)",
       write: "v.get := true",
     },
-    { decl: "type Flag = Some | Off", type: "Flag", held: "Off", write: 'v.get := "x"' },
+    { decl: "type Flag = Some | None", type: "Flag", held: "None", write: 'v.get := "x"' },
     {
-      decl: "type Pair = Some(Int, Text) | Off",
+      decl: "type Pair = Some(Int, Text) | None",
       type: "Pair",
-      held: "Off",
+      held: "None",
       write: 'v.get := "x"',
     },
-  ])("holds the write to no type where no one payload is reached: $decl", ({
+  ])("leaves the write to E0108 where the union reads as neither: $decl", ({
     decl,
     type,
     held,
     write,
   }) => {
-    expect(summariesOf(program(decl, type, held, write))).toEqual([]);
+    expect(codesOf(program(decl, type, held, write))).toEqual(["E0108"]);
   });
 
   it("holds an input's bind= through it to the payload's type, as over the Option", () => {
