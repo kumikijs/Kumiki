@@ -89,7 +89,7 @@ export async function smokeCmd(
     console.error(`  [${i.phase}] ${i.message}${i.trigger ? ` (on ${i.trigger})` : ""}`);
   }
   printDiagnostics(report, console.error);
-  process.exit(1);
+  process.exitCode = 1;
 }
 
 function printDiagnostics(report: SmokeReport, write: (line: string) => void): void {
@@ -230,7 +230,7 @@ export async function runCmd(
   }
   console.log(report.ok ? "\nscenario passed" : "\nscenario FAILED");
   if (logFailure) throw logFailure;
-  if (!report.ok) process.exit(1);
+  if (!report.ok) process.exitCode = 1;
 }
 
 type TestRunner = { name: string; kind: string; run: () => TestResult };
@@ -438,5 +438,5 @@ export async function testCmd(
     return;
   }
   const failed = await runOnce();
-  if (failed > 0) process.exit(1);
+  if (failed > 0) process.exitCode = 1;
 }
