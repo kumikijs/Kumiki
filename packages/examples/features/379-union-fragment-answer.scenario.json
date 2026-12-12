@@ -10,10 +10,10 @@
             "_0": 7
           },
           "kept": {
-            "_tag": "Unrated"
+            "_tag": "None"
           },
           "above": {
-            "_tag": "Unrated"
+            "_tag": "None"
           }
         }
       }
@@ -54,7 +54,7 @@
       }
     },
     {
-      "label": "on Some(3), flat-map gives the Unrated its fragment answered",
+      "label": "on Some(3), flat-map gives the None its fragment answered",
       "do": {
         "click": "#check"
       },
@@ -66,14 +66,14 @@
             "_0": 3
           },
           "above": {
-            "_tag": "Unrated"
+            "_tag": "None"
           }
         },
-        "domIncludes": ["kept: Some 3", "above: Unrated"]
+        "domIncludes": ["kept: Some 3", "above: None"]
       }
     },
     {
-      "label": "clear sets score to Unrated",
+      "label": "clear sets score to None",
       "do": {
         "click": "#clear"
       },
@@ -81,13 +81,13 @@
         "noErrors": true,
         "state": {
           "score": {
-            "_tag": "Unrated"
+            "_tag": "None"
           }
         }
       }
     },
     {
-      "label": "on Unrated, both hand the receiver back as it is",
+      "label": "on None, both hand the receiver back as it is",
       "do": {
         "click": "#check"
       },
@@ -95,13 +95,13 @@
         "noErrors": true,
         "state": {
           "kept": {
-            "_tag": "Unrated"
+            "_tag": "None"
           },
           "above": {
-            "_tag": "Unrated"
+            "_tag": "None"
           }
         },
-        "domIncludes": ["kept: Unrated", "above: Unrated"]
+        "domIncludes": ["kept: None", "above: None"]
       }
     }
   ]
