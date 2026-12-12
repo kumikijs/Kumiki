@@ -115,6 +115,12 @@ function reducersWritingSlot(
   return out;
 }
 
+// A tile-test leaf the renderer reads through `show`: a caption or an ARIA value. Its text may come
+// from a value of any type (`label=n` with an `Int` `n` reads "3"), so the part of a literal that
+// spells the same text is no evidence the literal renders it. An `aria-label` must be a Text, and
+// is still left alone with the other ARIA values.
+const SHOWN_LEAF = /\.(label|legend|aria-[\w-]+)$/;
+
 /**
  * Plans one source edit that turns a failing test's actual leaf into the expected one:
  * the exact literal first, then a substring of a string literal, then a reducer's arithmetic.
@@ -148,6 +154,9 @@ export function planTestPatchExplained(
 
   let partialReason: string | null = null;
   if (typeof actual === "string" && typeof expected === "string") {
+    if (store && SHOWN_LEAF.test(at) && testKindOf(store, r.name) === "tile-test") {
+      return bail("tile-leaf-shown");
+    }
     const partial = planPartialStringPatch(source, r, actual, expected, at, inExcluded, scope);
     if (partial.patch) return partial;
     partialReason = partial.reason;

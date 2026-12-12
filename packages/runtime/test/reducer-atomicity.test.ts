@@ -317,6 +317,7 @@ describe("every tier applies the same rule", () => {
       slots: makeApp().slots,
       reducers: [overflow("bump")],
       effects: {},
+      caps: [],
     };
     const result = _stdlib.runEpisodeTest({
       name: "replay",
@@ -352,6 +353,7 @@ describe("every tier applies the same rule", () => {
         } as ReducerSpec,
       ],
       effects: {},
+      caps: [],
     };
     const result = _stdlib.runReducerTestFlow({
       name: "t",
@@ -388,6 +390,7 @@ describe("every tier applies the same rule", () => {
       slots: makeApp().slots,
       reducers: [overflow("bump")],
       effects: {},
+      caps: [],
     };
     expect(() => _stdlib.runReducerStep(app, { slots: { count: 0, log: "" } }, "bump", {})).toThrow(
       'reducer "bump" was rejected: slot "count" cannot hold 4 (between(0, 3))',
