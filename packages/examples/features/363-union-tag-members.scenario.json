@@ -1,11 +1,14 @@
 {
   "steps": [
     {
-      "label": "a Result's member reads the union's own Ok by its tag",
-      "expect": { "noErrors": true, "domIncludes": ["healthy: true", "contents: 3"] }
+      "label": "is-ok tests the union's own Ok, and get-or reads a union of Some and None as an Option",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["healthy: true", "picked: 4", "contents: 3", "box: Full"]
+      }
     },
     {
-      "label": "and reads false once the union holds another variant",
+      "label": "and is-ok reads false once the union holds another variant",
       "do": { "click": "#degrade" },
       "expect": {
         "noErrors": true,
@@ -14,12 +17,21 @@
       }
     },
     {
-      "label": "a match reads the payload of a union that names no such variant",
+      "label": "get-or reads its default once the union holds None",
+      "do": { "click": "#unpick" },
+      "expect": {
+        "noErrors": true,
+        "state": { "pick": { "_tag": "None" } },
+        "domIncludes": ["picked: 0"]
+      }
+    },
+    {
+      "label": "a match reads the payload of a union that names no such tag, and show reads any union",
       "do": { "click": "#empty" },
       "expect": {
         "noErrors": true,
         "state": { "box": { "_tag": "Empty" } },
-        "domIncludes": ["contents: 0"]
+        "domIncludes": ["contents: 0", "box: Empty"]
       }
     }
   ]

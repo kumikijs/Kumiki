@@ -109,7 +109,7 @@ const UNION = `type U = A(Int) | Z\nslot u : U = Z`;
 const FILTER = `type Filter = All | Active | Done\nslot filter : Filter = All`;
 const PAYLOAD = `type P = A({x: Int}) | Z\nslot p : P = Z`;
 const MYSTERY = `type W = A(Mystery) | Z\nslot w : W = Z`;
-const GET_FIELD = `type P = Some({get: Int}) | Z\nslot p : P = Z`;
+const GET_FIELD = `type P = Some({get: Int}) | None\nslot p : P = None`;
 const E0108_UNION = (written: string, field: string): string =>
   `Type "${written}" has no member ".${field}" — a union has no fields; read a variant's payload with a match`;
 const E0602_UNION = (written: string, member: string): string =>
@@ -235,13 +235,18 @@ describe("a field step on a union", () => {
 const GENERIC = `type Foo(T) = A(T) | B\nslot x : Foo(Int) = B`;
 const OUTCOME = `type Outcome = Ok(Int) | Fail\nslot o : Outcome = Fail`;
 const MAYBE = `type Maybe = Some(Int) | Nothing\nslot m : Maybe = Nothing`;
+const OTHER = `type O = Some(Int) | Other(Int)\nslot o : O = Other(5)`;
+const PICK = `type Pick = Some(Int) | None\nslot pick : Pick = None`;
+const REPLY = `type Reply = Ok(Int) | Err(Text)\nslot r : Reply = Err("e")`;
+const MIXED = `type Mixed = Some(Int) | Ok(Int)\nslot mx : Mixed = Ok(1)`;
 const LIST_AND_MAP = `slot xs : List(Int) = []\nslot mm : Map(Text, Int) = {}`;
 const E0108_UNION_MEMBER = (written: string, member: string, owners: string): string =>
   `${E0108_UNION(written, member)} — it is a member of ${owners}`;
 
 describe("a member read on a union", () => {
-  // The runtime reads a member off the variant object: `x.filter(1)` read it as a Map's entries and
-  // handed back `{"_tag": "A", "_0": 1}` where an `Int` was declared, `x.keys` `["_tag", "_0"]`.
+  // The runtime reads a member off the variant object, so another receiver's member reads it as
+  // that receiver's value: `x.filter(1)` reads it as a Map's entries, and `.get` on a variant that
+  // is no tag of an `Option` or a `Result` hands the variant itself back.
   it.each([
     [`x.filter(1)`, GENERIC, "Foo(Int)", "filter", "Map / Set / List / Option"],
     [`x.keys`, GENERIC, "Foo(Int)", "keys", "Map"],
@@ -255,6 +260,41 @@ describe("a member read on a union", () => {
     [`m.is-ok`, MAYBE, "Maybe", "is-ok", "Result"],
     [`p.length`, `type P = A({length: Int}) | Z\nslot p : P = Z`, "P", "length", "List / Text"],
     [`fv.size`, `slot fv : FormValue = TextV("")`, "FormValue", "size", "Map / Set"],
+    [`o.is-err`, OUTCOME, "Outcome", "is-err", "Result"],
+    [`m.is-none`, MAYBE, "Maybe", "is-none", "Option"],
+    [`r.is-some`, REPLY, "Reply", "is-some", "Option"],
+    [`mx.is-none`, MIXED, "Mixed", "is-none", "Option"],
+    [`mx.is-err`, MIXED, "Mixed", "is-err", "Result"],
+    [`o.get`, OUTCOME, "Outcome", "get", "Map / List / Option / Result"],
+    [`o.get-or(0)`, OUTCOME, "Outcome", "get-or", "Map / Option / Result"],
+    [`m.to-list`, MAYBE, "Maybe", "to-list", "Set / Option"],
+    [`o.get`, OTHER, "O", "get", "Map / List / Option / Result"],
+    [`o.get-or(0)`, OTHER, "O", "get-or", "Map / Option / Result"],
+    [`o.filter($1 > 0)`, OTHER, "O", "filter", "Map / Set / List / Option"],
+    [
+      `x.filter(1)`,
+      `type Foo(T) = Some(T) | B\nslot x : Foo(Int) = B`,
+      "Foo(Int)",
+      "filter",
+      "Map / Set / List / Option",
+    ],
+    [`mx.get`, MIXED, "Mixed", "get", "Map / List / Option / Result"],
+    [`r.filter($1 > 0)`, REPLY, "Reply", "filter", "Map / Set / List / Option"],
+    [
+      `b.get`,
+      `type Bare = Some | None\nslot b : Bare = None`,
+      "Bare",
+      "get",
+      "Map / List / Option / Result",
+    ],
+    [
+      `t.get`,
+      `type Two = Some(Int, Int) | None\nslot t : Two = None`,
+      "Two",
+      "get",
+      "Map / List / Option / Result",
+    ],
+    [`f.get-err`, `type Fault = Ok(Int) | Err\nslot f : Fault = Err`, "Fault", "get-err", "Result"],
   ])("is E0108 in %s", (access, decls, written, member, owners) => {
     expect(summariesOf(withRoot(`text(${access}.show)`, decls))).toEqual([
       `E0108 ${E0108_UNION_MEMBER(written, member, owners)}`,
@@ -271,30 +311,115 @@ describe("a member read on a union", () => {
     ]);
   });
 
-  // `show` reads any value. An Option's members read its variants by their tags, `Some` and `None`,
-  // and a Result's `Ok` and `Err`, so a program's own union that names one of them has those
-  // members.
+  // `show` reads any value, and an `is-` member tests the variant's tag alone, so a union that
+  // names the tag has it.
   it.each([
     ["show, on a union that names no such variant", UNION, `text(u.show)`],
     ["show, on a generic union", GENERIC, `text(x.show)`],
-    ["a Result's member, on a union that names Ok", OUTCOME, `text(o.is-ok.show)`],
-    ["a Result's get-or, on a union that names Ok", OUTCOME, `text(o.get-or(0).show)`],
+    ["is-ok, on a union that names Ok", OUTCOME, `text(o.is-ok.show)`],
     [
-      "a Result's member, on a union that names only Err",
+      "is-ok, on a union that names Ok last",
+      `type Wait = Pending | Ok(Int)\nslot w : Wait = Pending`,
+      `text(w.is-ok.show)`,
+    ],
+    [
+      "is-err, on a union that names only Err",
       `type Failure = Err(Text) | Pending\nslot f : Failure = Pending`,
       `text(f.is-err.show)`,
     ],
-    ["an Option's member, on a union that names Some", MAYBE, `text(m.is-some.show)`],
+    ["is-some, on a union that names Some", MAYBE, `text(m.is-some.show)`],
     [
-      "an Option's member, on a union that names only None",
+      "is-none, on a union that names only None",
       `type Slot = None | Taken(Int)\nslot s : Slot = None`,
       `text(s.is-none.show)`,
+    ],
+    [
+      "is-some and is-ok, on a union that names Some and Ok",
+      MIXED,
+      `text(mx.is-some.show + mx.is-ok.show)`,
     ],
     ["filter on a List", LIST_AND_MAP, `text(xs.filter($1 > 0).length.show)`],
     ["keys on a Map", LIST_AND_MAP, `text(mm.keys.length.show)`],
     ["map on a List", LIST_AND_MAP, `text(xs.map($1 + 1).length.show)`],
   ])("says nothing about the read of %s", (_what, decls, child) => {
     expect(checkSource(withRoot(child, decls))).toEqual([]);
+  });
+
+  // A member that reads a payload reads it off `_0` once the tag is `Some` or `Ok`, so a union
+  // has it only when every variant is one of that receiver's tags, with a payload where the tag
+  // has one.
+  it.each([
+    [PICK, `pick.get`],
+    [PICK, `pick.get-or(0)`],
+    [PICK, `pick.map($1 + 1)`],
+    [PICK, `pick.filter($1 > 0)`],
+    [PICK, `pick.flat-map(Some($1))`],
+    [PICK, `pick.or(Some(1))`],
+    [PICK, `pick.to-list`],
+    [PICK, `pick.is-none`],
+    [`type Last = None | Some(Int)\nslot l : Last = None`, `l.get-or(0)`],
+    [REPLY, `r.get`],
+    [REPLY, `r.get-or(0)`],
+    [REPLY, `r.get-err`],
+    [REPLY, `r.map($1 + 1)`],
+    [REPLY, `r.map-err($1)`],
+    [REPLY, `r.flat-map(Ok($1))`],
+    [REPLY, `r.or(Ok(1))`],
+    [REPLY, `r.to-option`],
+    [REPLY, `r.is-err`],
+    [`type Gen(T) = Ok(T) | Err(Text)\nslot g : Gen(Int) = Ok(1)`, `g.get-or(0)`],
+  ])("says nothing about the read, on `%s`, of `%s`", (decls, access) => {
+    expect(checkSource(withRoot(`text(${access}.show)`, decls))).toEqual([]);
+  });
+
+  // The result is typed as the `Option` or `Result` the union reads as would type it, and an `is-`
+  // member is a `Bool` on any union that has it.
+  it.each([
+    [PICK, `fn f(p: Pick) -> Text = p.get`, "Text", "Int"],
+    [PICK, `fn f(p: Pick) -> Text = p.get-or(0)`, "Text", "Int"],
+    [PICK, `fn f(p: Pick) -> Int = p.to-list`, "Int", "List(Int)"],
+    [PICK, `fn f(p: Pick) -> Int = p.filter($1 > 0)`, "Int", "Pick"],
+    [REPLY, `fn f(r: Reply) -> Int = r.or(Ok(1))`, "Int", "Reply"],
+    [REPLY, `fn f(r: Reply) -> Int = r.get-err`, "Int", "Text"],
+    [REPLY, `fn f(r: Reply) -> Int = r.to-option`, "Int", "Option(Int)"],
+    [OUTCOME, `fn f(o: Outcome) -> Text = o.is-ok`, "Text", "Bool"],
+    [
+      `type Health = Ok | Degraded | Down\nslot h : Health = Ok`,
+      `fn f(h: Health) -> Text = h.is-ok`,
+      "Text",
+      "Bool",
+    ],
+  ])("types the read, on `%s`, in `%s`", (decls, fn, declared, read) => {
+    expect(summariesOf(withRoot(`text("x")`, `${decls}\n${fn}`))).toEqual([
+      `E0201 Expected ${declared} but got ${read}`,
+    ]);
+  });
+
+  // `filter` and `or` hand back the receiver, or a value of its type.
+  it.each([
+    [PICK, `pick := pick.filter($1 > 0)`],
+    [PICK, `pick := pick.or(Some(1))`],
+    [REPLY, `r := r.or(Ok(1))`],
+  ])("writes a read that hands back the union to the union, on `%s`: `%s`", (decls, body) => {
+    expect(checkSource(withBody(decls, body))).toEqual([]);
+  });
+
+  // A member that takes an argument is a call on a union as on the receiver it reads as.
+  it.each([
+    [PICK, `pick`],
+    [REPLY, `r`],
+    [`slot res : Result(Int, Text) = Err("e")`, `res`],
+  ])("is E0213 without its argument, on `%s`", (decls, name) => {
+    expect(summariesOf(withRoot(`text(${name}.get-or.show)`, decls))).toEqual([
+      `E0213 Method ".get-or" expects 1 argument(s) but got 0`,
+    ]);
+  });
+
+  it.each([
+    ["a member the union has none of", UNION, `input(bind=u.length)`],
+    ["a payload reader on a union with another variant", OTHER, `input(bind=o.get)`],
+  ])("is E0108 alone in a bound control's target, for %s", (_what, decls, child) => {
+    expect(codesOf(withRoot(child, decls))).toEqual(["E0108"]);
   });
 });
 
@@ -308,6 +433,7 @@ describe("a member step written on a union", () => {
     [`u.show.x := 1`, UNION, "U", "show"],
     [`o.is-ok := true`, OUTCOME, "Outcome", "is-ok"],
     [`m.is-some := true`, MAYBE, "Maybe", "is-some"],
+    [`pick.to-list := []`, PICK, "Pick", "to-list"],
   ])("is E0602 at the member, and alone, in %s", (body, decls, written, member) => {
     expect(pointedErrorsOf(withBody(decls, body))).toEqual([
       {
@@ -349,6 +475,10 @@ describe("a member step written on a union", () => {
       "List / Text",
     ],
     [`fv.size := 1`, `slot fv : FormValue = TextV("")`, "FormValue", "size", "Map / Set"],
+    [`m.is-none := true`, MAYBE, "Maybe", "is-none", "Option"],
+    [`o.get := 9`, OTHER, "O", "get", "Map / List / Option / Result"],
+    [`o.get := 1`, OUTCOME, "Outcome", "get", "Map / List / Option / Result"],
+    [`m.get := 1`, MAYBE, "Maybe", "get", "Map / List / Option / Result"],
   ])("is E0108 at the member, and alone, in %s", (body, decls, written, member, owners) => {
     expect(pointedErrorsOf(withBody(decls, body))).toEqual([
       {
@@ -359,13 +489,13 @@ describe("a member step written on a union", () => {
     ]);
   });
 
-  // `.get` unwraps `Some` and `Ok` by their tags, so a program's own union that names one of them
-  // has it. A payload that declares `get` as a field changes neither side: the step reads the
-  // variant, never its payload.
+  // `.get` unwraps `Some` and `Ok` by their tags, so it is a step on a union whose every variant is
+  // a tag of an `Option` or a `Result`. A payload that declares `get` as a field changes neither
+  // side: the step reads the variant, never its payload.
   it.each([
-    ["written on a union that names Some", withBody(MAYBE, `m.get := 1`)],
-    ["written on a union that names Ok", withBody(OUTCOME, `o.get := 1`)],
-    ["written on a payload that declares get", withBody(GET_FIELD, `p.get := 1`)],
+    ["written on a union of Some and None", withBody(PICK, `pick.get := 1`)],
+    ["written on a union of Ok and Err", withBody(REPLY, `r.get := 1`)],
+    ["written on a payload that declares get", withBody(GET_FIELD, `p.get := {get: 1}`)],
     ["read on a payload that declares get", withRoot(`text(p.get.show)`, GET_FIELD)],
   ])("says nothing about .get %s", (_side, src) => {
     expect(checkSource(src)).toEqual([]);

@@ -60,8 +60,10 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
   different shapes and may both be written.
 - **A member belongs to the receivers the stdlib lists it for** (`E0108`): a `List` has
   `.length`, a `Map` / `Set` has `.size`; `.toggle` is on `Set` only. Convert first
-  (`st.to-list.map(…)`). A union of your own has `.show`, plus `Option`'s or `Result`'s members
-  when it names their variants (`Some` / `None`, `Ok` / `Err`); read any other payload with a `match`.
+  (`st.to-list.map(…)`). A union of your own has `.show`, `.is-some` / `.is-none` / `.is-ok` /
+  `.is-err` for each of those tags it names, and `Option`'s or `Result`'s other members only when
+  every variant is one of their tags (`Some(T) | None`, `Ok(T) | Err(E)`); otherwise read a payload
+  with a `match`.
 - **A `fn` reads no slot** (`E0305`); pass the value in as an argument.
 - **Records are updated by copy**: `profile.copy(age = profile.age + 1)`.
 - **Duration literals** (`300ms`, `5s`, `1m`; there is no `h`) are written in effect policies,
