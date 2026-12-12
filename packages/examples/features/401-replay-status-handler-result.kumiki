@@ -1,0 +1,51 @@
+# Feature (runtime.md, http.md): replay hands a reducer that `app.http` names
+# for a status the failed result the status routed to it, whatever effect and
+# outcome the reducer is declared on.
+#
+# `signedOut` is `refresh`'s `.err` reducer, and `app.http`'s `on-401` names
+# it too, so a 401 on any request reaches it with the request's `HttpError` as
+# `$e`. Here the init request `fetchMe` answers 401: no `fetchMe.err` reducer
+# takes it, and the status routes it to `signedOut`, which writes the error's
+# message.
+#
+# The fixture next to this file is the `ssr.hydrate` bootstrap the SSR pass
+# records for that answer: `fetchMe`'s `effect-start` and `effect-end`, then
+# `signedOut`. Replay hands `signedOut` that `effect-end`'s value as `$e`,
+# though `signedOut` is declared on `refresh`, so `replay-status-handler`
+# passes as written and `kumiki replay` prints no `entry results missing:`.
+#
+# `packages/tests/src/replay-status-handler-result.test.ts` checks the fixture
+# is what the SSR pass records, and runs this test.
+
+type Me = {name: Text}
+
+slot session : Text = "guest"
+
+effect fetchMe cap=http.get
+               in=Unit
+               out=Result(Me, HttpError)
+               map-request={url: "/api/me", decode: Decoder.Json(Me)}
+effect refresh cap=http.get
+               in=Unit
+               out=Result(Me, HttpError)
+               map-request={url: "/api/refresh", decode: Decoder.Json(Me)}
+
+reducer me        on=fetchMe.ok($m, _)  do= session := $m.name
+reducer signedOut on=refresh.err($e, _) do= session := "signed out: " + $e.message
+reducer again     on=ui.click(Again)    do= emit refresh()
+
+tile Again = button(text="Sign in again")
+
+tile App = column(text("session=" + session), Again) {pad: "md"}
+
+app ReplayStatusHandler
+    caps   = [http.get]
+    routes = {"/" -> App, "/404" -> App}
+    init   = [fetchMe()]
+    http   = {on-401: signedOut}
+
+test replay-status-handler =
+    episode-test
+        load   = "401-replay-status-handler-result.fixture.jsonl"
+        mocks  = {}
+        expect = {slots-equal: from-log, no-panics: true, no-errors: true}

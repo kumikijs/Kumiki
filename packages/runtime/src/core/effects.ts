@@ -453,6 +453,25 @@ export function readStatus(value: unknown): number | null {
   return typeof s === "number" ? s : null;
 }
 
+/** The status handlers `app.http` names: the reducers a failed result with that status reaches. */
+export type StatusHandlers = Pick<NonNullable<AppShape["http"]>, "on401" | "on403" | "on5xx">;
+
+/**
+ * The reducer `http` names for the status an `err` value carries, which takes that value besides
+ * the effect's own `.err` reducers. The live dispatcher, the server pass and replay all route
+ * through here, so the three hand the same result to the same reducer.
+ */
+export function statusHandler(
+  http: StatusHandlers | undefined,
+  value: unknown,
+): string | undefined {
+  const status = http ? readStatus(value) : null;
+  if (status === null) return undefined;
+  if (status === 401) return http?.on401;
+  if (status === 403) return http?.on403;
+  return status >= 500 ? http?.on5xx : undefined;
+}
+
 export function abortedHttpError(): HttpError {
   return { status: 0, message: "aborted", body: NONE };
 }

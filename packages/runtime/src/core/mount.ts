@@ -6,7 +6,7 @@ import {
   installLogEffect,
   makeCapabilityRegistry,
   makeEffectDispatcher,
-  readStatus,
+  statusHandler,
   withAnalyticsDefault,
   withPolicyKey,
 } from "./effects.ts";
@@ -719,25 +719,11 @@ export function mountCore(
           matched++;
         }
       }
-      if (outcome === "err" && app.http) {
-        const status = readStatus(value);
-        if (status !== null) {
-          const name =
-            status === 401
-              ? app.http.on401
-              : status === 403
-                ? app.http.on403
-                : status >= 500
-                  ? app.http.on5xx
-                  : undefined;
-          if (name) {
-            const r = app.reducers.find((r) => r.name === name);
-            if (r) {
-              applyReducer(r, { $1: value, $2: key }, escaped);
-              matched++;
-            }
-          }
-        }
+      const name = outcome === "err" ? statusHandler(app.http, value) : undefined;
+      const handler = name ? app.reducers.find((r) => r.name === name) : undefined;
+      if (handler) {
+        applyReducer(handler, { $1: value, $2: key }, escaped);
+        matched++;
       }
       if (outcome === "err" && matched === 0) reportUnhandledEffectError(effect, value);
     } finally {
