@@ -1,23 +1,41 @@
 import type {
   EpisodeLogEntry,
   EpisodeMockPolicy,
+  ReducerSpec,
   ReplayEvent,
-  ReplayReport,
+  ReplayObserver,
   TestResult,
 } from "@kumikijs/runtime";
-import { _stdlibTest, replayEpisodes } from "@kumikijs/runtime";
+import { _stdlibTest } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { type ReplayableApp, replayableApp } from "./helpers/episode-apps.ts";
+import { type ReplayableApp, replayableApp, replayInto } from "./helpers/episode-apps.ts";
 
-const CUT = 'effect chain still running after 10000 reducers — stopped, "saved" not run';
+const cutBefore = (reducer: string): string =>
+  `effect chain still running after 10000 reducers — stopped, "${reducer}" not run`;
+const CUT = cutBefore("saved");
+
+const LOGGED: ReducerSpec = {
+  name: "logged",
+  event: { kind: "effect", effect: "save", outcome: "ok" },
+  apply: (live) => ({ slots: { m: (live.m as number) + 1 }, emits: [] }),
+};
 
 /**
  * `start` emits `save`; each `saved`, on `save.ok`, counts one more in `n` and emits `save` again
- * until the chain has run `total` reducers, `start` included. `bump` sets `bumped`.
+ * until the chain has run `total` reducers, `start` included. `bump` sets `bumped`, or throws
+ * under `bumpThrows`. Under `logged`, a second `save.ok` handler, `logged`, runs after each
+ * `saved` and counts one more in `m`.
  */
-function chainApp(total: number): ReplayableApp {
+function chainApp(
+  total: number,
+  { logged = false, bumpThrows = false }: { logged?: boolean; bumpThrows?: boolean } = {},
+): ReplayableApp {
   return replayableApp({
-    slots: { n: { value: 0 }, bumped: { value: false } },
+    slots: {
+      n: { value: 0 },
+      bumped: { value: false },
+      ...(logged ? { m: { value: 0 } } : {}),
+    },
     effects: { save: { name: "save", cap: "", invoke: async () => ({ kind: "ok", value: 1 }) } },
     reducers: [
       {
@@ -33,10 +51,14 @@ function chainApp(total: number): ReplayableApp {
           return { slots: { n }, emits: n + 1 < total ? [{ effect: "save", args: [n] }] : [] };
         },
       },
+      ...(logged ? [LOGGED] : []),
       {
         name: "bump",
         event: { kind: "ui", ev: "click" },
-        apply: () => ({ slots: { bumped: true }, emits: [] }),
+        apply: () => {
+          if (bumpThrows) throw new Error("kaboom");
+          return { slots: { bumped: true }, emits: [] };
+        },
       },
     ],
   });
@@ -55,27 +77,23 @@ const clicked = (id: string, reducer: string): EpisodeLogEntry => ({
   steps: [{ kind: "reducer", name: reducer, "slot-diffs": [], emits: [] }],
 });
 
-/** Replay `episodes` against `app` with `save` answered `ok`, keeping each `episode-end`. */
-function replayChain(
-  app: ReplayableApp,
-  episodes: EpisodeLogEntry[],
-): { report: ReplayReport; ends: ReplayEvent[] } {
+/** An observer that keeps each `episode-end` in `ends`. */
+function keepingEnds(): { ends: ReplayEvent[]; observer: ReplayObserver } {
   const ends: ReplayEvent[] = [];
-  const report = replayEpisodes({
-    app,
-    episodes,
-    mocks: saveOk,
-    observer: (ev) => {
-      if (ev.kind === "episode-end") ends.push(ev);
-      return "continue";
-    },
-  });
-  return { report, ends };
+  const observer: ReplayObserver = (ev) => {
+    if (ev.kind === "episode-end") ends.push(ev);
+    return "continue";
+  };
+  return { ends, observer };
 }
+
+/** Each of the 10000 reducers is a step, and so are its emit's `effect-start` and `effect-end`. */
+const SIGNAL_UPDATE_AFTER_CUT = 3 * 10000 + 1;
 
 describe("replay of an effect chain still running after 10000 reducers", () => {
   it("stops it there and reports the reducer it did not run, on the episode's end", () => {
-    const { report, ends } = replayChain(chainApp(ENDLESS), [clicked("ep_1", "start")]);
+    const { ends, observer } = keepingEnds();
+    const report = replayInto(chainApp(ENDLESS), [clicked("ep_1", "start")], observer, saveOk);
     const chainCut = { reducer: "saved", message: CUT };
     expect(ends).toEqual([{ kind: "episode-end", episodeId: "ep_1", chainCut }]);
     expect(report.chainsCut).toEqual([{ episodeId: "ep_1", ...chainCut }]);
@@ -85,8 +103,8 @@ describe("replay of an effect chain still running after 10000 reducers", () => {
   });
 
   it("replays the episodes after it", () => {
-    const app = chainApp(ENDLESS);
-    const { report } = replayChain(app, [clicked("ep_1", "start"), clicked("ep_2", "bump")]);
+    const episodes = [clicked("ep_1", "start"), clicked("ep_2", "bump")];
+    const report = replayInto(chainApp(ENDLESS), episodes, undefined, saveOk);
     expect(report.chainsCut.map((c) => c.episodeId)).toEqual(["ep_1"]);
     expect(report.finalSlots).toEqual({ n: 9999, bumped: true });
     expect(report.replayed).toBe(2);
@@ -97,10 +115,31 @@ describe("replay of an effect chain still running after 10000 reducers", () => {
     [10000, 9999, []],
     [10001, 9999, ["ep_1"]],
   ])("runs a chain of %i reducers to %i, cutting it only past 10000", (total, n, cut) => {
-    const { report, ends } = replayChain(chainApp(total), [clicked("ep_1", "start")]);
+    const { ends, observer } = keepingEnds();
+    const report = replayInto(chainApp(total), [clicked("ep_1", "start")], observer, saveOk);
     expect(report.finalSlots.n).toBe(n);
     expect(report.chainsCut.map((c) => c.episodeId)).toEqual(cut);
     expect(ends.filter((ev) => ev.kind === "episode-end" && ev.chainCut).length).toBe(cut.length);
+  });
+
+  it.each<[string, ReplayObserver, number | undefined]>([
+    ["the observer stops", (ev) => (ev.kind === "signal-update" ? "stop" : "continue"), undefined],
+    ["untilStep names it", () => "continue", SIGNAL_UPDATE_AFTER_CUT],
+  ])("reports it when replay stops on the signal-update after it (%s)", (_, observer, until) => {
+    const episodes = [clicked("ep_1", "start"), clicked("ep_2", "bump")];
+    const report = replayInto(chainApp(ENDLESS), episodes, observer, saveOk, until);
+    expect(report.stoppedAt).toBe(SIGNAL_UPDATE_AFTER_CUT);
+    expect(report.chainsCut).toEqual([{ episodeId: "ep_1", reducer: "saved", message: CUT }]);
+    expect(report.finalSlots).toEqual({ n: 9999, bumped: false });
+  });
+
+  it("counts each handler of a result as a reducer, naming the one it did not run", () => {
+    const app = chainApp(ENDLESS, { logged: true });
+    const report = replayInto(app, [clicked("ep_1", "start")], undefined, saveOk);
+    const cut = cutBefore("logged");
+    expect(report.chainsCut).toEqual([{ episodeId: "ep_1", reducer: "logged", message: cut }]);
+    // `start`, then 5000 `saved`s, each but the last followed by a `logged`.
+    expect(report.finalSlots).toEqual({ n: 5000, m: 4999, bumped: false });
   });
 });
 
@@ -130,10 +169,7 @@ describe("an episode-test over an effect chain still running after 10000 reducer
   });
 
   it("fails for it ahead of a panic in a later episode", () => {
-    const app = chainApp(ENDLESS);
-    app.reducers[2]!.apply = () => {
-      throw new Error("kaboom");
-    };
+    const app = chainApp(ENDLESS, { bumpThrows: true });
     const episodes = [clicked("ep_1", "start"), clicked("ep_2", "bump")];
     expect(episodeTest(episodes, { noPanics: true }, app)).toEqual(cutShort(`ep_1: ${CUT}`));
   });
@@ -156,8 +192,8 @@ describe("an episode-test over an effect chain still running after 10000 reducer
 describe("a reducer-test whose mocks keep its effect chain running past 10000 reducers", () => {
   type FlowExpect = Parameters<typeof _stdlibTest.runReducerTestFlow>[0]["expect"];
 
-  const flow = (total: number, ex: FlowExpect) => {
-    const app = chainApp(total);
+  const flow = (total: number, ex: FlowExpect, logged = false) => {
+    const app = chainApp(total, { logged });
     const result = _stdlibTest.runReducerTestFlow({
       name: "t",
       app,
@@ -166,7 +202,7 @@ describe("a reducer-test whose mocks keep its effect chain running past 10000 re
       mocks: { save: { outcome: "ok", value: 1 } },
       expect: ex,
     });
-    return { result, n: app.live.n };
+    return { result, n: app.live.n, m: app.live.m };
   };
   const slots = (n: number): FlowExpect => ({ kind: "state", slots: { n }, effects: [] });
 
@@ -195,5 +231,12 @@ describe("a reducer-test whose mocks keep its effect chain running past 10000 re
     const run = flow(total, slots(total - 1));
     expect(run.n).toBe(n);
     expect(run.result.pass).toBe(pass);
+  });
+
+  it("counts each handler of a result as a reducer, naming the one it did not run", () => {
+    const { result, n, m } = flow(ENDLESS, slots(5000), true);
+    expect(result).toMatchObject({ pass: false, actual: cutBefore("logged") });
+    // The reducer under test, then 5000 `saved`s, each but the last followed by a `logged`.
+    expect({ n, m }).toEqual({ n: 5000, m: 4999 });
   });
 });

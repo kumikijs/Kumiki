@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ReplayEvent } from "@kumikijs/runtime";
-import { describe, expect, it } from "vitest";
-import { formatEvent } from "../src/replay.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { formatEvent, parseMockArg, replayCmd } from "../src/replay.ts";
 import { runCli, SPAWN, spawns } from "./helpers/cli.ts";
+import { printed } from "./helpers/console.ts";
 import { warningLinesOf } from "./helpers/diagnostics.ts";
 import { seed, seedLines } from "./helpers/files.ts";
 
@@ -376,34 +377,75 @@ tile Card = box(heading("Count"))
 });
 
 describe("kumiki replay of an effect chain that does not end", () => {
-  // Every `e.ok` emits `e` again, so under `ok(1)` the chain never ends. The names are short to
-  // keep its trace of 30000 lines inside what `runCli` reads of a child's output.
-  const ENDLESS = `slot n : Int = 0
-effect e cap=storage.write in=Int out=Result(Int, Text)
-reducer go on=ui.click(Btn) do= emit e(0)
-reducer again on=e.ok(_, _) do=
-    n := n + 1
-    emit e(0)
-tile Btn = button(text="go", onClick=go)
-tile App = column(heading("n = " + n.show), Btn)
+  // Every `save.ok` emits `save` again, so under `ok(1)` the chain never ends.
+  const ENDLESS = `slot saves : Int = 0
+effect save cap=storage.write in=Int out=Result(Int, Text)
+reducer start on=ui.click(Btn) do= emit save(0)
+reducer saved on=save.ok(_, _) do=
+    saves := saves + 1
+    emit save(0)
+tile Btn = button(text="go", onClick=start)
+tile App = column(heading("saves = " + saves.show), Btn)
 app EndlessChain caps=[storage.write] routes={"/" -> App, "/404" -> App} init=[]
 `;
-  const click = (id: string) =>
-    JSON.stringify({
-      id,
-      trigger: { kind: "ui.click", target: "Btn", payload: {} },
-      steps: [{ kind: "reducer", name: "go", "slot-diffs": [], emits: [] }],
-      status: "completed",
-    });
+  const CUT = 'effect chain still running after 10000 reducers — stopped, "saved" not run';
+  const clickLog = () =>
+    seedLines(
+      [
+        JSON.stringify({
+          id: "ep_0001",
+          trigger: { kind: "ui.click", target: "Btn", payload: {} },
+          steps: [{ kind: "reducer", name: "start", "slot-diffs": [], emits: [] }],
+          status: "completed",
+        }),
+      ],
+      "endless.log.jsonl",
+    );
+  // Its trace of 30000 lines is longer than the 1 MiB `runCli` reads by default.
+  const TRACE = { maxBuffer: 8 * 2 ** 20 };
 
-  it("stops it after 10000 reducers, says so after the whole trace, and exits 1", SPAWN, () => {
-    const log = seedLines([click("ep_0001")], "endless.log.jsonl");
-    const args = ["replay", seed(ENDLESS), "--from-log", log, "--mock", "e: ok(1)"];
-    const { stdout, stderr, code } = runCli(args);
-    const cut = 'effect chain still running after 10000 reducers — stopped, "again" not run';
-    expect(stdout).toContain(`  [signal-update] dirty=[n]\n  (${cut})\nfinal slots: {"n":9999}`);
-    expect(stdout).toContain("1 episode(s) replayed");
-    expect(stderr).toBe(`chains cut: ep_0001: ${cut}\n`);
-    expect(code).toBe(1);
+  afterEach(() => {
+    process.exitCode = undefined;
+  });
+
+  it.each([
+    {
+      stop: "runs to the end",
+      until: [],
+      tail: `  [signal-update] dirty=[saves]\n  (${CUT})\nfinal slots: {"saves":9999}\n`,
+    },
+    {
+      stop: "stops on the signal-update after the cut",
+      until: ["--until-step", "30001"],
+      tail: `  [signal-update] dirty=[saves]\nfinal slots: {"saves":9999}\n(stopped at step 30001)\n`,
+    },
+  ])(
+    "stops it after 10000 reducers, says so after the whole trace, and exits 1, when replay $stop",
+    SPAWN,
+    ({ until, tail }) => {
+      const args = ["replay", seed(ENDLESS), "--from-log", clickLog(), "--mock", "save: ok(1)"];
+      const { stdout, stderr, code } = runCli([...args, ...until], TRACE);
+      const replayed = "\n1 episode(s) replayed\n";
+      expect(stdout.slice(-(tail.length + replayed.length))).toBe(tail + replayed);
+      expect(stderr).toBe(`chains cut: ep_0001: ${CUT}\n`);
+      expect(code).toBe(1);
+    },
+  );
+
+  it("sets the exit code to 1 rather than calling process.exit", async () => {
+    const exit = vi.spyOn(process, "exit").mockImplementation(() => {
+      throw new Error("process.exit called");
+    });
+    try {
+      const mocks = { save: parseMockArg("save: ok(1)").policy };
+      const { err } = await printed(() =>
+        replayCmd(seed(ENDLESS), [], { fromLog: clickLog(), mocks }),
+      );
+      expect(exit).not.toHaveBeenCalled();
+      expect(err).toBe(`chains cut: ep_0001: ${CUT}`);
+      expect(process.exitCode).toBe(1);
+    } finally {
+      exit.mockRestore();
+    }
   });
 });

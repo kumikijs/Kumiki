@@ -197,7 +197,10 @@ export type ReplayReport = {
    * Episodes not replayed, for the reasons `episode-start`'s `entryReducerMissing` gives.
    */
   entryReducersMissing: ({ episodeId: string } & MissingEntryReducer)[];
-  /** Episodes whose effect chain was stopped, as `episode-end`'s `chainCut` gives them. */
+  /**
+   * Episodes whose effect chain was stopped at {@link CHAIN_LIMIT}, as `episode-end`'s `chainCut`
+   * gives them; one replay stopped before its `episode-end` is here too.
+   */
   chainsCut: ({ episodeId: string } & ChainCut)[];
   /**
    * Episodes replay ran: every one it reached, up to and including the one `untilStep` stopped in, but those in `entryReducersMissing`.
@@ -383,6 +386,8 @@ export function executeEpisode(
     category?: PanicCategory;
   }[];
   unhandledErrors: { effect: string }[];
+  /** The episode's chain, when it was stopped at {@link CHAIN_LIMIT}. */
+  cut?: ChainCut;
   stopped: boolean;
 } {
   const panics: {
@@ -719,6 +724,9 @@ export function executeEpisode(
   // Reported, not passed over: what the chain left queued never ran, so the slots it ends on are
   // not where the chain would have ended.
   const cut = queue[0] && chainCut(queue[0].reducer.name);
+  // Returned, not only put on `episode-end`: a stop on the `signal-update` ahead of it would
+  // otherwise lose a chain that was already cut.
+  const cutOf = cut ? { cut } : {};
 
   if (dirtyForEpisode.size > 0) {
     if (
@@ -729,11 +737,11 @@ export function executeEpisode(
         dirty: [...dirtyForEpisode],
       })
     ) {
-      return { panics, unhandledErrors, stopped: true };
+      return { panics, unhandledErrors, ...cutOf, stopped: true };
     }
   }
   emit({ kind: "episode-end", episodeId: ep.id, ...(cut ? { chainCut: cut } : {}) });
-  return { panics, unhandledErrors, stopped: false };
+  return { panics, unhandledErrors, ...cutOf, stopped: false };
 }
 
 type ReplayPanic = ReturnType<typeof executeEpisode>["panics"][number];
@@ -834,9 +842,6 @@ export function replayEpisodes(input: {
   const entryReducersMissing: ReplayReport["entryReducersMissing"] = [];
   const fromLogResultsMissing: ReplayReport["fromLogResultsMissing"] = [];
   const noting: ReplayObserver = (ev) => {
-    if (ev.kind === "episode-end" && ev.chainCut !== undefined) {
-      chainsCut.push({ episodeId: ev.episodeId, ...ev.chainCut });
-    }
     if (ev.kind === "episode-start" && ev.entryResultMissing !== undefined) {
       entryResultsMissing.push({ episodeId: ev.episodeId, reducer: ev.entryResultMissing });
     }
@@ -856,6 +861,7 @@ export function replayEpisodes(input: {
     if (entryReducersMissing.length === missingBefore) replayed++;
     for (const p of r.panics) panics.push({ episodeId: ep.id, ...p });
     for (const u of r.unhandledErrors) unhandledErrors.push({ episodeId: ep.id, effect: u.effect });
+    if (r.cut) chainsCut.push({ episodeId: ep.id, ...r.cut });
     if (r.stopped) {
       stopped = true;
       break;

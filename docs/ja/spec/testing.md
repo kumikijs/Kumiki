@@ -437,7 +437,7 @@ episode-expect ::= 'slots-equal' ':' (record-lit | 'from-log')
 
 bind したコントロールが書いた slot は、その書き込みの `bind` step に記録される（[runtime.md §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)）。`from-log` は reducer の書いた値を `reducer` step から読むのと同じく、その値をその step の `slot-diffs` から読む。したがって、どの reducer も後に続かない入力で終わるログは、フィールドの slot を入力された値で期待し、書き込みをやり直す replay もそこで終わる。
 
-`no-panics: true` は replay した reducer が panic したとき、あるいは replay が emit を拒否したときに（[runtime.md §10.5.3](./runtime.md#_10-5-3-replay)）、`no-errors: true` は effect の `err` がどの `.err` reducer にも届かないときに（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）テストを失敗させる。どちらも、そのキーが `true` のときにだけ報告される。ランナーはまずログに episode があり、そのすべてが replay され、どの `.ok` / `.err` の入口の reducer についてもログがその結果を持ち、`from-log` の mock が答えたどの emit にも記録済みの結果が残っていたことを確かめ（[用途](#_8-6-2-use-cases)）、次にこの 2 つをこの順に、どちらも `slots-equal` より先に判定し、最初に失敗したものを報告する。panic した reducer は何も書かず何も emit せず、取りこぼされた `err` はどの reducer も走らせないので、そのどちらかが届くはずだった slot は元の値のままになる。先に比較すれば、slot の差分が原因の代わりにその症状を報告してしまう。
+`no-panics: true` は replay した reducer が panic したとき、あるいは replay が emit を拒否したときに（[runtime.md §10.5.3](./runtime.md#_10-5-3-replay)）、`no-errors: true` は effect の `err` がどの `.err` reducer にも届かないときに（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）テストを失敗させる。どちらも、そのキーが `true` のときにだけ報告される。ランナーはまずログに episode があり、そのすべてが replay され、どの `.ok` / `.err` の入口の reducer についてもログがその結果を持ち、`from-log` の mock が答えたどの emit にも記録済みの結果が残っていて（[用途](#_8-6-2-use-cases)）、replay がどの effect の連鎖も終わりまで走らせたこと（後述）を確かめ、次にこの 2 つをこの順に、どちらも `slots-equal` より先に判定し、最初に失敗したものを報告する。panic した reducer は何も書かず何も emit せず、取りこぼされた `err` はどの reducer も走らせないので、そのどちらかが届くはずだった slot は元の値のままになる。先に比較すれば、slot の差分が原因の代わりにその症状を報告してしまう。
 
 ```
 FAIL  bug-2026-05-21
@@ -448,7 +448,7 @@ FAIL  bug-2026-05-21
 
 どちらも失敗しなければ、食い違った slot がその slot で、期待値と実際値とともに報告される（[出力](#_8-7-1-output)）。
 
-replay が 10000 個の reducer の後で effect の連鎖を止めた episode（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）は、`expect` が何を挙げていても `episode-test` を**失敗**させる。すべての episode が replay されたことを確かめた後、どの `expect` よりも先に判定する：その slot は連鎖が終わるはずだった値ではなく止まった時点の値なので、slot の差分は症状を報告してしまう。報告は `kumiki replay` と同じくそのような episode をそれぞれ挙げる：
+replay が 10000 個の reducer の後で effect の連鎖を止めた episode（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）は、`expect` が何を挙げていても `episode-test` を**失敗**させる。`from-log` の mock が答えたどの emit にも記録済みの結果が残っていたことを確かめた後、どの `expect` よりも先に判定する：その slot は連鎖が終わるはずだった値ではなく止まった時点の値なので、slot の差分は症状を報告してしまう。報告は `kumiki replay` と同じくそのような episode をそれぞれ挙げる：
 
 ```
 FAIL  replay-save-loop (Nms)

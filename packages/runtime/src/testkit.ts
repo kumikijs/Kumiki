@@ -374,6 +374,17 @@ export const _stdlibTest = {
         diffAt: "mocks",
       };
     }
+    // Ahead of every `expect`, as an episode that was not replayed is: the slots are where its
+    // chain was stopped, not where it would have ended.
+    if (report.chainsCut.length > 0) {
+      return {
+        name,
+        pass: false,
+        expected: "every effect chain ended",
+        actual: report.chainsCut.map((c) => `${c.episodeId}: ${c.message}`).join("; "),
+        diffAt: "episodes",
+      };
+    }
 
     let expectedSlots: Record<string, unknown> | null = null;
     if (expect.slotsEqual === "from-log") {
@@ -392,18 +403,6 @@ export const _stdlibTest = {
       }
     } else if (expect.slotsEqual && typeof expect.slotsEqual === "object") {
       expectedSlots = expect.slotsEqual as Record<string, unknown>;
-    }
-
-    // Ahead of every `expect`, as an episode that was not replayed is: the slots are where its
-    // chain was stopped, not where it would have ended.
-    if (report.chainsCut.length > 0) {
-      return {
-        name,
-        pass: false,
-        expected: "every effect chain ended",
-        actual: report.chainsCut.map((c) => `${c.episodeId}: ${c.message}`).join("; "),
-        diffAt: "episodes",
-      };
     }
 
     // A panic or a dropped err leaves the slots it would have written at their old values, so

@@ -149,12 +149,16 @@ export function recordingLogger(
   return { logger, handedOver };
 }
 
-/** Replay `episodes` against `app`'s live map, under `mocks`, by default none. */
+/**
+ * Replay `episodes` against `app`'s live map, under `mocks`, by default none, stopping after step
+ * `untilStep` when given.
+ */
 export function replayInto(
   app: ReplayableApp,
   episodes: EpisodeLogEntry[],
   observer: ReplayObserver = () => "continue",
   mocks: Record<string, EpisodeMockPolicy> = {},
+  untilStep?: number,
 ): ReplayReport {
   return replayEpisodes({
     app: {
@@ -167,6 +171,7 @@ export function replayInto(
     episodes,
     mocks,
     observer,
+    ...(untilStep !== undefined ? { untilStep } : {}),
   });
 }
 
