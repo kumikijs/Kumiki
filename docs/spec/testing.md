@@ -491,6 +491,17 @@ With `mocks: {effect-name: ok(value) | err(error) | delay(ms, ok(value))}`, you 
 
 The runner dispatches the triggering event, then drives the emit → result → reducer loop headlessly: an emitted effect **with** a `mocks` entry is delivered to its `.ok` / `.err` reducer (the mock's `value` arrives as the reducer's first bind, and the input of the emit that result answers as its second, as on a mount), and the loop continues until quiescent. An emitted effect **without** a mock is *residual* — recorded and asserted via `expect.effects`, with no result delivered (so a mocked effect is "consumed" and does not appear in `expect.effects`, which is why `loadUser` above leaves `effects: []`). `delay(ms, …)` resolves immediately — time is virtualized (no real wait), results process in emit order. A mock's key must name a declared effect (else **E0104**), and a mocked `err` that no `.err` reducer consumes fails the test (the [Standard Capabilities](./stdlib.md#_2-5-standard-capabilities) no-silent-failure contract), rather than passing silently.
 
+The loop runs at most 10000 reducers, the reducer under test included. A loop that has another to run then — an `.ok` reducer that emits its own effect again, under a mock that answers it every time — would never become quiescent, so it is stopped there and **fails** the test whatever its `expect` names, rather than having the slots it stopped at judged as if it had ended. `actual` names the reducer the loop would have run next:
+
+```
+FAIL  save-loop (Nms)
+  expected: the effect chain ended
+  actual:   effect chain still running after 10000 reducers — stopped, "saved" not run
+  diff at:  (effect chain cut)
+```
+
+`kumiki replay` and an `episode-test` stop a replayed chain at the same count ([§8.6](#_8-6-episode-replay)).
+
 A mock takes the place of the effect's result, so it is read as that result would be. In a `.kumiki` test the checker sees the payload first and holds it to the effect's `out=` half ([§8.1.1](#_8-1-1-the-names-a-test-body-writes)): a `storage.*` / `session.*` / `indexed.*` effect fails with `Text`, so `err({message: "blocked"})` on one is **E0201** and the test writes `err("blocked")`. A value no checker sees — a [`kumiki replay --mock`](./runtime.md#_10-5-3-replay) JSON payload, or a recorded `effect-end` replayed by `from-log` ([§8.6](#_8-6-episode-replay)) — is read on such an effect the way the effect reads a provider's err value ([Standard Library §2.5](./stdlib.md#_2-5-standard-capabilities)), exactly as a scenario's effect script is ([§8.10](#_8-10-the-three-layers-of-tooling-verification)): a `Text` as written, a record with a `Text` `message` as that field (`{"message": "blocked"}` is `"blocked"`), anything else as its JSON text. A `Text` slot therefore cannot hold, under a mock, what the app could never put there. An `err` on any other capability (an `HttpError`, a custom capability's own `E`) reaches `.err` as written.
 
 ## 8.6 Episode replay
@@ -529,7 +540,9 @@ The log's episodes replay in the order the log lists them, which is the order th
 
 A slot a bound control wrote is recorded on the `bind` step of that write ([runtime.md §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)), and `from-log` reads its value from that step's `slot-diffs` as it reads a reducer's from a `reducer` step's. So a log that ends with typing no reducer follows expects the field's slot at what was typed, and the replay, which makes the write again, ends there.
 
-`no-panics: true` fails the test when a replayed reducer panics or replay refuses an emit ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), and `no-errors: true` when an effect's `err` reaches no `.err` reducer ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)); each is reported only when its key is `true`. The runner first checks that the log holds an episode, that every episode in it was replayed, that the log carries the result of every `.ok` / `.err` entry reducer and that every emit a `from-log` mock answered found a recorded result ([Use Cases](#_8-6-2-use-cases)), then judges these two in that order, both ahead of `slots-equal`, and reports the first that fails. A reducer that panicked writes nothing and emits nothing, and a dropped `err` runs no reducer, so the slots either would have reached keep their old values: compared first, a slot diff would report that symptom in place of its cause.
+A slot an `app.error` reducer wrote is compared like any other. Replay tells the `app.error` reducers about a replayed reducer's panic and an emit replay refuses, as the run told them ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), so a program that keeps its failures in a slot replays to the value the run recorded. Telling `app.error` does not handle a panic, so `no-panics: true` still fails on it.
+
+`no-panics: true` fails the test when a replayed reducer panics or replay refuses an emit ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), and `no-errors: true` when an effect's `err` reaches no `.err` reducer ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)); each is reported only when its key is `true`. The runner first checks that the log holds an episode, that every episode in it was replayed, that the log carries the result of every `.ok` / `.err` entry reducer, that every emit a `from-log` mock answered found a recorded result ([Use Cases](#_8-6-2-use-cases)) and that replay ran every effect chain to its end (below), then judges these two in that order, both ahead of `slots-equal`, and reports the first that fails. A reducer that panicked writes nothing and emits nothing, and a dropped `err` runs no reducer, so the slots either would have reached keep their old values: compared first, a slot diff would report that symptom in place of its cause.
 
 ```
 FAIL  bug-2026-05-21
@@ -539,6 +552,15 @@ FAIL  bug-2026-05-21
 ```
 
 When neither fails, a slot that diverges is reported at that slot, with its expected and actual values ([§8.7.1](#_8-7-1-output)).
+
+An episode whose effect chain replay stopped after 10000 reducers ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)) **fails** an `episode-test` whatever its `expect` names, after the check that every emit a `from-log` mock answered found a recorded result and ahead of every `expect`: its slots are where the chain was stopped, not where it would have ended, so a slot diff would report the symptom. The report names each such episode as `kumiki replay` does:
+
+```
+FAIL  replay-save-loop (Nms)
+  expected: every effect chain ended
+  actual:   ep_0001: effect chain still running after 10000 reducers — stopped, "saved" not run
+  diff at:  episodes
+```
 
 ### 8.6.1 The Format of the episode log
 
