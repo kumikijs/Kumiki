@@ -71,8 +71,10 @@ describe("an aria-label, or an image's alt, that is no Text", () => {
     ]);
   });
 
-  it("is E0201 at the value of a tile no definition names, beside that tile's E0105", () => {
-    const home = "Undefined(aria-label=42)";
+  it.each([
+    "Undefined(aria-label=42)",
+    "Undefined() {aria-label: 42}",
+  ])("is E0201 at the value of a tile no definition names, beside its E0105: %s", (home) => {
     expect(strict(home)).toEqual([
       ['E0105 Reference to undefined tile "Undefined"', `${home})`],
       ["E0201 Expected Text but got Int", from(home, "42")],
