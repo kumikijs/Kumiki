@@ -1,0 +1,39 @@
+# Feature: on a program's own union that reads as an `Option` or a `Result`,
+# `get-or` takes the one argument it takes over that `Option` or `Result`: the
+# default. `pick.get-or(1, 2)` is E0213
+# `Method ".get-or" on "Pick" expects 1 argument(s) (default) but got 2 —
+# ".get-or(key, default)" is the "Map" reading`, as `o.get-or(1, 2)` is on an
+# `Option(Int)`. A second argument would be the `Map` reading's default, with
+# the first its key, and a union has no keys.
+#
+# `pick` starts `Some(1)` and `job` starts `Ok(4)`. `read` copies
+# `pick.get-or(0)` and `job.get-or(0)`: 1 and 4. After `clear` sets `pick` to
+# `None` and `job` to `Err("disk full")`, `read` gives the defaults, 0 and 0.
+
+type Pick = Some(Int) | None
+type Job  = Ok(Int) | Err(Text)
+
+slot pick   : Pick = Some(1)
+slot job    : Job  = Ok(4)
+slot picked : Int  = -1
+slot done   : Int  = -1
+
+reducer read on=ui.click(ReadBtn) do= picked := pick.get-or(0)
+                                      done   := job.get-or(0)
+reducer clear on=ui.click(ClearBtn) do= pick := None
+                                        job  := Err("disk full")
+
+tile ReadBtn  = button(text="read") {id: "read"}
+tile ClearBtn = button(text="clear") {id: "clear"}
+
+tile App
+    = column(
+        row(ReadBtn, ClearBtn) {gap: "sm"},
+        text("picked: " + picked.show),
+        text("done: " + done.show))
+      {gap: "md"}
+
+app UnionGetOrArguments
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

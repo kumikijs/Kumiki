@@ -18,7 +18,7 @@ import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } f
 import { letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
 import { container, inferType, isKnown, isPrimNamed, prim } from "./infer.ts";
 import { intLiteralPrecision } from "./int-literal.ts";
-import { fragmentBindings } from "./members.ts";
+import { fragmentBindings, unionAsTagReceiver } from "./members.ts";
 import { parseSkipsRefinement } from "./parse-refinement.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { checkEmittedRequest } from "./request-fields.ts";
@@ -377,7 +377,10 @@ export function checkGetOrArity(
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
-  const recv = unaliasType(inferType(e.receiver, sym, ctx), sym);
+  const raw = inferType(e.receiver, sym, ctx);
+  // A program's own union takes the count of the Option or Result it is read as, under its name.
+  const read = unionAsTagReceiver(raw, sym);
+  const recv = read ?? unaliasType(raw, sym);
   const isMap = recv?.kind === "TypeApp" && recv.name === "Map";
   const unwraps = recv?.kind === "TypeApp" && (recv.name === "Option" || recv.name === "Result");
 
@@ -389,10 +392,12 @@ export function checkGetOrArity(
     const other = isMap
       ? '".get-or(default)" is the "Option" / "Result" reading'
       : '".get-or(key, default)" is the "Map" reading';
+    const name =
+      read !== null && (raw?.kind === "TypeRef" || raw?.kind === "TypeApp") ? raw.name : recv.name;
     errors.push({
       code: "E0213",
       kind: "call-arity-mismatch",
-      message: `Method ".get-or" on "${recv.name}" expects ${want} argument(s) ${taken} but got ${e.args.length} — ${other}`,
+      message: `Method ".get-or" on "${name}" expects ${want} argument(s) ${taken} but got ${e.args.length} — ${other}`,
       pos: e.pos,
     });
     return;
