@@ -517,9 +517,9 @@ Every tile accepts the following common props (built-in):
 | prop | Type | Becomes |
 |---|---|---|
 | `class` | `Text` | class tokens, **added** to the classes the runtime puts on the element |
-| `style` | `Map(Text, Text)` | inline style declarations — each key is a CSS property, applied after the shorthands so it wins (minimal use recommended) |
+| `style` | a record, or a `Map` keyed by `Text`, its values `Text` or numbers | inline style declarations — each key is a CSS property and a number is px, applied after the shorthands so it wins (minimal use recommended) |
 | `aria` | a `Map(Text, V)` or a record, its values of any type | one `aria-*` attribute per entry, its value's `show`; a key already spelled `aria-…` is not prefixed twice |
-| `key` | `Text` | tile identity across renders — lifted out of the props, never an attribute |
+| `key` | any type | tile identity across renders — lifted out of the props, never an attribute, and written as its value's `show` ([Runtime §10.3.10](./runtime.md#_10-3-10-stable-tile-identity)); an `EffectId`, whose `.show` is [E0204](./errors.md#e0204-effect-id-misuse) in source, is a key as it is, so a list of handles can be keyed |
 | `test-id` | `Text` | the `data-kumiki-test` attribute ([Testing §8.8](./testing.md#_8-8-integration-tests-browser-driven)) |
 | `id` | `Text` | the element's `id`, and the `#id` half of a reducer's selector ([§1.6.2](./language.md#_1-6-2-selectors)) |
 | `role` | `Text` | the `role` attribute, replacing whatever the tile kind assumes |
@@ -528,6 +528,8 @@ Every tile accepts the following common props (built-in):
 An ARIA value is written as its `show` ([§2.2.7](#_2-2-7-int-float)), as a tile's text is, so `aria: {expanded: open}` with a `Bool` `open` is the `aria-expanded="true"` or `"false"` ARIA reads, and a `Bytes` is its base64. Neither prop is checked against a type, except `aria-label`, which is the element's name and takes a `Text` on every tile ([§2.3.11](#_2-3-11-prop-types)): the checker accepts any other value, and an `aria` that is not a map or a record, such as a `Text` or a `List`, writes no attribute. A value that arrives nullish, as a field an HTTP JSON body omits does, writes no attribute in either spelling. At a user tile's call site it still replaces the value its root gives the same `aria` key, so that attribute is not written either.
 
 `class` / `style` are the escape hatch [Style §4.1](./style.md#_4-1-policy) describes. All of the above apply to **every kind**, and so do the style shorthands ([§4.3.1](./style.md#_4-3-1-shorthand-properties)) and the sizing props ([§4.4.7](./style.md#_4-4-7-sizing)): the runtime writes them outside the per-kind renderers, so a `max-w` on an `image` and a `bg` on a `button` land, and a tile a host registered ([Runtime §10.3.10](./runtime.md#_10-3-10-stable-tile-identity)) gets them too.
+
+On a builtin's own call, `class`, `test-id`, `id`, `role` and `style` each take a value of the type the table gives it, and any other is [E0201](./errors.md#e0201-type-mismatch), reported at the value, in either spelling as [§2.3.11](#_2-3-11-prop-types) checks its props: the runtime writes no class for a `class: 7`, no role for a `role: true` and no style for a `style: 7`. A `style` record or map literal is judged declaration by declaration, so `style: {color: true}`, whose `true` a browser drops, is reported at `true`, and a token reference such as `@colors.surface` ([Style §4.3](./style.md#_4-3-token-references)) is a declaration as written. As in §2.3.11, a common prop written on a user tile is not checked against the table.
 
 A kind that maps a prop itself keeps it: a `spinner`'s and an `icon`'s `size` picks the size of the thing rather than a typography token, and a `skeleton`'s `h` is its placeholder height.
 

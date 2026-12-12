@@ -1,0 +1,33 @@
+# Feature (stdlib.md): the common props every builtin takes hold one type
+# whatever the kind, and each value here is one:
+#
+#   class, id, role, test-id   Text
+#   style                      a record, or a Map keyed by Text, whose values
+#                              are Text or numbers, a number being px
+#
+# `Note` writes all five, its `style` a record whose `margin-top` is a number.
+# `Panel` reads its `style` from a `Map(Text, Text)` slot, so `Wider` swaps
+# the map and the width follows. `kumiki check` refuses a value of another
+# type (E0201), written as a named argument or in the `{…}` block alike:
+# `class: 7` writes no class at all, `role: true` no role, `style: 7` no
+# style, and `style: {color: true}` a color the browser drops.
+
+slot look : Map(Text, Text) = {"max-width": "120px"}
+
+reducer widen on=ui.click(WiderBtn) do= look := {"max-width": "240px"}
+
+tile WiderBtn = button(text="Wider") {id: "wider"}
+
+tile Note = text("note", class="badge", role="note", test-id="note") {
+  id:    "note",
+  style: {margin-top: -4, color: "teal"}
+}
+
+tile Panel = box(text("panel")) {id: "panel", style: look}
+
+tile App = column(WiderBtn, Note, Panel)
+
+app CommonPropTypes
+  caps   = []
+  routes = {"/" -> App, "/404" -> App}
+  init   = []

@@ -516,9 +516,9 @@ Kumiki の組み込みタイル。**意味タグ**であり HTML タグの直訳
 | prop | 型 | 何になるか |
 |---|---|---|
 | `class` | `Text` | class トークン。ランタイム自身が付ける class に**追加**される |
-| `style` | `Map(Text, Text)` | インラインスタイル宣言。キーが CSS プロパティ名。略記のあとに適用されるので競合時はこちらが勝つ（最小限の使用を推奨） |
+| `style` | レコード、または `Text` をキーとする `Map`。値は `Text` か数値 | インラインスタイル宣言。キーが CSS プロパティ名で、数値は px。略記のあとに適用されるので競合時はこちらが勝つ（最小限の使用を推奨） |
 | `aria` | `Map(Text, V)` またはレコード。値は任意の型 | エントリごとに `aria-*` 属性で、値はその `show`。すでに `aria-…` で始まるキーは二重に付けない |
-| `key` | `Text` | レンダーをまたいだ tile の同一性。props から引き上げられ、属性にはならない |
+| `key` | 任意の型 | レンダーをまたいだ tile の同一性。props から引き上げられ、属性にはならず、値の `show` として書かれる（[ランタイム §10.3.10](./runtime.md#_10-3-10-安定タイル-identity)）。ソースでは `.show` が [E0204](./errors.md#e0204-effect-id-misuse) になる `EffectId` もそのまま key になるので、ハンドルのリストにも key を付けられる |
 | `test-id` | `Text` | `data-kumiki-test` 属性（[テスト §8.8](./testing.md#_8-8-integration-tests-browser-driven)） |
 | `id` | `Text` | 要素の `id`。reducer セレクタの `#id` 部分でもある（[§1.6.2](./language.md#_1-6-2-セレクタ)） |
 | `role` | `Text` | `role` 属性。tile の種別が前提とする値を上書きする |
@@ -527,6 +527,8 @@ Kumiki の組み込みタイル。**意味タグ**であり HTML タグの直訳
 ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-2-7-int-float)）として書かれる。したがって `Bool` の `open` に対する `aria: {expanded: open}` は ARIA が読む `aria-expanded="true"` か `"false"` になり、`Bytes` はその base64 になる。どちらの prop も型に照らして検査しない。ただし `aria-label` は要素の名前であり、あらゆる tile で `Text` を取る（[§2.3.11](#_2-3-11-prop-types)）：型検査器はそれ以外のどの値も受け付け、マップでもレコードでもない `aria`（`Text` や `List` など）は属性を書かない。HTTP の JSON 本文が省いたフィールドのように nullish で届いた値は、どちらの書き方でも属性を書かない。ユーザータイルの呼び出し側では、それでもルートが同じ `aria` キーに与える値を置き換えるので、その属性も書かれない。
 
 `class` / `style` は [スタイル §4.1](./style.md#_4-1-方針) が述べる逃げ道である。上記はすべて**どの種別にも**適用され、スタイルの略記（[§4.3.1](./style.md#_4-3-1-shorthand-properties)）とサイズの props（[§4.4.7](./style.md#_4-4-7-sizing)）も同様である——ランタイムはこれらを種別ごとのレンダラの外側で書くため、`image` の `max-w` も `button` の `bg` も届き、ホストが登録した tile（[§10.3.10](./runtime.md#_10-3-10-安定タイル-identity)）にも適用される。
+
+builtin 自身の呼び出しでは、`class`・`test-id`・`id`・`role`・`style` はそれぞれ表が与える型の値を取り、それ以外は [E0201](./errors.md#e0201-type-mismatch) で、[§2.3.11](#_2-3-11-prop-types) がその props を検査するのと同じく、どちらの書き方でもその値の位置で報告する：ランタイムは `class: 7` には class を、`role: true` には role を、`style: 7` には style を書かない。`style` のレコードリテラルやマップリテラルは宣言ごとに判定するので、ブラウザが `true` を捨てる `style: {color: true}` は `true` で報告し、`@colors.surface` のようなトークン参照（[スタイル §4.3](./style.md#_4-3-トークン参照)）は書いたとおりの宣言である。§2.3.11 と同じく、user tile に書いた共通 prop はこの表に照らしては検査しない。
 
 その prop を自分で写像する種別はそちらが優先する：`spinner` と `icon` の `size` はタイポグラフィトークンではなくそのものの大きさを選び、`skeleton` の `h` はプレースホルダの高さである。
 
