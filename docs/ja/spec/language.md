@@ -597,6 +597,8 @@ editor := editor.map($1.copy(body="Body"))
 
 この名前は予約語ではなくディスパッチされる: `get` という名前のフィールドを持つレコードに対しては、`rec.get.title := v` はそのフィールドへの書き込みになる。左辺と右辺は `.get` を同じ規則（レコード自身のフィールドが優先、それ以外は unwrap）で解決する。
 
+`Option` か `Result` として読まれるプログラム自身の union ([標準ライブラリ §2.2.3 の dispatch 規則](./stdlib.md#_2-2-3-list-t)) は、`.get` を通した書き込みでもその型と同じに扱われる: 書き込む値は `Some` / `Ok` の payload の型に照らされ、`.get` の後の各ステップはその payload 自身の型に照らされる。`type Job = Ok({done: Int, note: Text}) | Err(Text)` のとき、`job.get.note := 5` は [E0201](./errors.md#e0201-type-mismatch) `Expected Text but got Int` になり、`job.get := {done: "no", note: "x"}` も `"no"` の位置で同じく E0201 になる。`get` という名前のフィールドを宣言する payload には、上の規則どおりそのフィールドへの書き込みになる。どちらとしても読まれない union には書き込みを通す `.get` がない ([E0108](./errors.md#e0108-undef-member))。
+
 `bind=` が `.get` を経由する場合、それは書き込みであると同時に **読み取り** でもあるため、値が空のときは panic する: `draft = None` の状態で `input(bind=draft.get.title)` は初回レンダーで失敗し、アプリはマウントしない。他の `.get` 読み取りと同様に、Option の `match` を通して到達させ、アームの中でも slot のパスを bind すること：`| Some(_) -> input(bind=draft.get.title)`。アームが束縛する名前は値であって場所ではないので、`| Some(d) -> input(bind=d.title)` は [E0229](./errors.md#e0229-bind-target-not-slot) になる。インデックスを通るステップも同じく読み取りである：`i` が `rows` のどの要素も指さない間、`input(bind=rows[i].title)` は読み出し `rows[i].title` と同じく描画を panic させる（[フォーム §5.1](./forms.md#_5-1-個別入力の双方向束縛)）。
 
 **`.copy(field=value, ...)`**: record の immutable update を行うショートカット。method 呼び出しに見えるが、内部的には named-arg を集めて `recordCopy(rec, {field: value, ...})` に展開される。複数 field を 1 度に更新できる：
