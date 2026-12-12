@@ -75,6 +75,7 @@ import {
   matchedType,
 } from "./patterns.ts";
 import { routeInAppInitMessage } from "./route-chain.ts";
+import { checkStepReceiver } from "./step-receiver.ts";
 import { resolveType } from "./types.ts";
 
 /** The type one iteration of `for x in iter` binds, given the iterated expression. */
@@ -431,8 +432,12 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
     case "MethodCall": {
       // The chained spelling of the same thing: `run-reducer(inc).run-reducer(dec)`.
       if (ctx.kind === "test" && e.method === RUN_REDUCER && isBuiltinCall(e.method, sym)) {
+        const before = errors.length;
         checkExpr(e.receiver, sym, errors, ctx);
         reportRunReducerPosition(ctx, e.pos, errors);
+        if (ctx.runReducerScope) {
+          checkStepReceiver(e.receiver, sym, errors, ctx, errors.length > before);
+        }
         return;
       }
       let lacksMember = false;

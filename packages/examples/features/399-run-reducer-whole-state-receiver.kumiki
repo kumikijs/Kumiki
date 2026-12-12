@@ -1,0 +1,54 @@
+# Feature (testing.md): a chained `.run-reducer(name)` in a property-test
+# invariant starts from its receiver, so the receiver is a whole state: a
+# step before it, or a record that writes the whole slot table, exactly the
+# declared slots and `route`. The record's values are checked as a
+# `given.slots` seed's are: `tags` takes a list literal, and `route` names
+# only the fields the test needs, the runtime completing the rest.
+#
+# A receiver that is no whole state is refused where it is written, rather
+# than a step that reads every slot the receiver lacks at its declared
+# default:
+#
+#   n.run-reducer(add)
+#     E0201 Expected {slots: {…}} but got Int: …
+#   {slots: {count: n}}.run-reducer(add)
+#     E0201 … but got a table that leaves out "tags", "route": …
+#   (if n > 20 then run-reducer(add) else n).run-reducer(add)
+#     E0201 Expected {slots: {…}} but got Int: …, at the `n` branch
+
+slot count : Int      = 0
+slot tags  : Set(Int) = []
+
+reducer add on=ui.click(AddBtn) do=
+    count := count + 1
+    tags := tags.add(count)
+
+tile AddBtn = button(text="add") {id: "add"}
+
+tile App
+    = column(
+        AddBtn,
+        text("count: " + count.show),
+        text("tags: " + tags.size.show))
+
+app RunReducerWholeStateReceiver
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+# Each step starts from the state the step before it answers.
+test two-steps-add-two =
+    property-test
+        for-all   = {n: Int where between(10, 20)}
+        given     = {slots: {count: n}, event: {type: ui.click, target: AddBtn}}
+        invariant = run-reducer(add).run-reducer(add).slots.count == n + 2
+
+# A record of the whole table seeds the step in place of `given.slots`:
+# `count` starts at `n`, `tags` at the Set of 1 and 2 (the list literal
+# names 2 twice), and `route` at the path it names, its `pattern` and other
+# fields filled in from the empty route.
+test a-whole-table-seeds-the-step =
+    property-test
+        for-all   = {n: Int where between(10, 20)}
+        given     = {slots: {count: 0}, event: {type: ui.click, target: AddBtn}}
+        invariant = let s = {slots: {count: n, tags: [2, 2, 1], route: {path: "/later"}}}.run-reducer(add) in s.slots.count == n + 1 && s.slots.tags.size == 3 && s.slots.route.path == "/later" && s.slots.route.pattern == "/"

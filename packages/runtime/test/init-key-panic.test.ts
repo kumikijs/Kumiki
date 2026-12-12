@@ -1,6 +1,7 @@
 import type {
   AppShape,
   EffectSpec,
+  EmitSpec,
   MountedApp,
   ReducerSpec,
   userPanicInfo,
@@ -191,7 +192,7 @@ describe("a throw from the key of an app.init entry's latest-per-key policy", ()
  * aborted, with `init` and a ui reducer `again` that emits `again`. `signals` holds each request's
  * abort signal, in launch order.
  */
-function heldApp(init: AppShape["init"], again: AppShape["init"][number] | undefined) {
+function heldApp(init: AppShape["init"], again: EmitSpec | undefined) {
   const signals: AbortSignal[] = [];
   const reducers: ReducerSpec[] = again
     ? [
