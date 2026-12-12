@@ -143,6 +143,14 @@ A render runs every `tile.mount` and `tile.unmount` reducer it owes, even when o
 
 The reducers on one `route.enter` or `route.leave` event behave alike too, and a move whose reducers threw is still held or made before what they threw is handed on ([Routing §3.4](./routing.md#_3-4-route-lifecycle)).
 
+A `tile.mount` or `tile.unmount` reducer renders at once, and that render fires the events its changes owe inside the reducer that started it. A chain of them that never settles is stopped, as a redirect chain that never reaches a page is ([Routing §3.10](./routing.md#_3-10-redirects-static)). The plainest case is a tile whose `tile.mount` reducer hides it and whose `tile.unmount` reducer shows it again. Once these reducers have started 20 renders in a row, each inside the one before it, the 20th render runs none of the `tile.mount` and `tile.unmount` reducers it owes. Each event it skips is reported on `console.error`, naming in order the events whose reducers started the renders, then the skipped one:
+
+> `[kumiki] tile.mount and tile.unmount reducers would start more than 20 renders in a row: tile.mount(Flicker) -> tile.unmount(Flicker) -> … -> tile.mount(Flicker) — stopped, tile.mount(Flicker) not run`
+
+Until the chain has unwound, that is until the reducers of the event that began it have returned, no other render runs a `tile.mount` or `tile.unmount` reducer either, and the events those renders skip are not reported. The reducers already running still finish. So when an event of the chain has several reducers, each of them runs once rather than starting a chain of its own: with two reducers on each event, the 20 events run 40 reducers and report once. These are the only renders that skip a reducer they owe.
+
+The page keeps the last render the chain made. A tile a skipping render put on screen counts as mounted and one it took off counts as unmounted, although their reducers did not run. A later render therefore fires `tile.unmount` for such a tile when it leaves, and nothing while it stays. The stop is not a panic: the app stays mounted, `app.error` does not fire, and the episode records no `panic` step. The count is of renders in a row, not of reducers. When 25 tiles mount in one render, their `tile.mount` reducers each start a render, but none of those renders runs inside another. A chain that settles within 20 renders runs every reducer it owes, and a chain that begins after one was stopped gets its own 20 renders.
+
 ---
 
 ## 7.2 Error Handling
