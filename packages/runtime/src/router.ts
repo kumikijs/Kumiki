@@ -11,6 +11,7 @@ import {
   type RoutingImpl,
   someOf,
 } from "./core.ts";
+import { BASE_ORIGIN, leavesOrigin, resolveTarget } from "./route-target.ts";
 
 function historyRouter(): Router {
   return {
@@ -43,24 +44,6 @@ export function splitPath(p: string): LocationLike {
   return { pathname: rest || "/", search, hash };
 }
 
-/** A router location has no origin of its own, and `.invalid` (RFC 2606) is one no real target can name. */
-const BASE_ORIGIN = "http://router.invalid";
-
-/**
- * `to` resolved against `at` and written as the URL parser writes it, percent-encoded as
- * `location` is, so both routers hold one form. A target that names an origin of its own
- * (`https://…`, `//host`, `mailto:`) is left as written: resolving it would drop that origin.
- */
-export function resolveTarget(to: string, at: LocationLike): string {
-  try {
-    const url = new URL(to, BASE_ORIGIN + at.pathname + at.search + at.hash);
-    if (url.origin === BASE_ORIGIN) return url.pathname + url.search + url.hash;
-  } catch {
-    // Not a URL even against `at` (`http://[`).
-  }
-  return to;
-}
-
 /**
  * A path the app is at, held as a browser's `location` holds that URL: `/a/../b` as `/b`, `/あ`
  * percent-encoded, and `//foo` kept as a path, since here it is not a target naming a host.
@@ -81,11 +64,12 @@ function memoryRouter(initialPath = "/"): Router {
   const listeners = new Set<() => void>();
   return {
     read: () => splitPath(stack[stack.length - 1] ?? "/"),
+    // Held as `location` holds the URL a target leads to, so `/.//a` is the path `//a`.
     push: (p) => {
-      stack.push(p);
+      stack.push(normalizeLocation(p));
     },
     replace: (p) => {
-      stack[stack.length - 1] = p;
+      stack[stack.length - 1] = normalizeLocation(p);
     },
     back: () => {
       if (stack.length > 1) {
@@ -182,8 +166,9 @@ const MAX_REDIRECTS = 20;
 /**
  * Each step is taken from a target's path, as a `navigate-replace` to it would match it, and the
  * chain lands on the last target, query and hash included. It ends at the path `/404`, where the
- * router shows the not-found page. A chain that comes back to a path, or runs past
- * `MAX_REDIRECTS`, is reported and applies no redirect.
+ * router shows the not-found page. A chain that comes back to a path, runs past `MAX_REDIRECTS`,
+ * or reaches a target on another origin, where no router of the app can land, is reported and
+ * applies no redirect.
  */
 export function followRedirects(
   start: string,
@@ -193,12 +178,17 @@ export function followRedirects(
   const paths = [splitPath(start).pathname];
   let next = step(paths[0] ?? "/");
   while (next !== null) {
-    const path = splitPath(next).pathname;
+    const path = splitPath(normalizeLocation(next)).pathname;
     const looped = paths.includes(path);
+    const away = leavesOrigin(next);
     chain.push(next);
     paths.push(path);
-    if (looped || chain.length > MAX_REDIRECTS + 1) {
-      const what = looped ? "redirect loop" : `more than ${MAX_REDIRECTS} redirects`;
+    if (away || looped || chain.length > MAX_REDIRECTS + 1) {
+      const what = away
+        ? "redirect to another origin"
+        : looped
+          ? "redirect loop"
+          : `more than ${MAX_REDIRECTS} redirects`;
       console.error(`[kumiki] ${what}: ${chain.join(" ->> ")} — stopped, no redirect applied`);
       return null;
     }
@@ -215,7 +205,7 @@ function redirectStep(routes: RouteList, path: string): string | null {
       : owner;
   if (!entry || !("redirectTo" in entry)) return null;
   // Resolved against the path it redirects from, as `navigate-replace` from there would resolve it.
-  return resolveTarget(landing(entry, path), { pathname: path, search: "", hash: "" });
+  return resolveTarget(landing(entry, path), path);
 }
 
 /** A segment is carried as the path has it, so the target's own match decodes it once, as it would the same URL asked for directly. A query or a hash the target writes is kept as written. */
@@ -412,8 +402,10 @@ export const routing: RoutingImpl = {
     const router = mode === "memory" ? memoryRouter(initialPath) : historyRouter();
     const resolving =
       (go: (path: string) => void) =>
-      (path: string): void =>
-        go(resolveTarget(path, router.read()));
+      (path: string): void => {
+        const at = router.read();
+        go(resolveTarget(path, at.pathname + at.search + at.hash));
+      };
     return { ...router, push: resolving(router.push), replace: resolving(router.replace) };
   },
   parseLocation,

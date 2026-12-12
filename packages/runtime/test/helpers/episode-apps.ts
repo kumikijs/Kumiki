@@ -175,14 +175,18 @@ export function replayInto(
   });
 }
 
+/** Where {@link replayRecorded} stops: at the first event `at` holds for, or after step `untilStep`. */
+export type ReplayStop = { at?: (ev: ReplayEvent) => boolean; untilStep?: number };
+
 /**
  * Replay `recorded`, as it reads back from a log line (a JSON round trip), against `app` under
- * `mocks`, and hand back the report with every event replay made.
+ * `mocks`, and hand back the report with every event replay made, up to where `stop` says.
  */
 export function replayRecorded(
   app: ReplayableApp,
   recorded: readonly Episode[],
   mocks: Record<string, EpisodeMockPolicy> = {},
+  stop: ReplayStop = {},
 ): { report: ReplayReport; events: ReplayEvent[] } {
   const events: ReplayEvent[] = [];
   const log = JSON.parse(JSON.stringify(recorded)) as EpisodeLogEntry[];
@@ -191,9 +195,10 @@ export function replayRecorded(
     log,
     (ev) => {
       events.push(ev);
-      return "continue";
+      return stop.at?.(ev) ? "stop" : "continue";
     },
     mocks,
+    stop.untilStep,
   );
   return { report, events };
 }
