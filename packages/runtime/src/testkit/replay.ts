@@ -9,7 +9,6 @@ import {
   type EnvRead,
   emptyRoute,
   entryKey,
-  initialValues,
   isGatedCap,
   KumikiPanic,
   type PanicCategory,
@@ -22,6 +21,7 @@ import {
   type RefinementRejection,
   refusedEmitRecord,
   reportRejectedBatch,
+  seedInitialValues,
   slotAccepts,
   standInValue,
   userPanicInfo,
@@ -217,7 +217,7 @@ export function seedRoute(live: Record<string, unknown>): void {
 /** Reset `app.live` to the slot defaults (hermetic start). */
 export function resetLiveFromSlots(app: ReplayApp): void {
   for (const k of Object.keys(app.live)) delete app.live[k];
-  Object.assign(app.live, initialValues(app.slots));
+  seedInitialValues(app.live, app.slots);
   seedRoute(app.live);
 }
 
@@ -901,8 +901,9 @@ export function replayEpisodes(input: {
       break;
     }
   }
-  const finalSlots: Record<string, unknown> = {};
-  for (const k of Object.keys(app.slots)) finalSlots[k] = app.live[k];
+  const finalSlots: Record<string, unknown> = Object.fromEntries(
+    Object.keys(app.slots).map((k) => [k, app.live[k]]),
+  );
   return {
     panics,
     unhandledErrors,

@@ -439,6 +439,24 @@ export const NONE: OptionOf<never> = { _tag: "None" };
 export const own = <T>(table: Readonly<Record<string, T>>, key: string): T | undefined =>
   Object.hasOwn(table, key) ? table[key] : undefined;
 
+/**
+ * Sets each of `slots` in `live` to its declared default, as an own entry: assigned, a slot named
+ * `__proto__` would reach the inherited setter, which keeps no entry.
+ */
+export function seedSlotDefaults(
+  live: Record<string, unknown>,
+  slots: Readonly<Record<string, { value: unknown }>>,
+): void {
+  for (const [k, meta] of Object.entries(slots)) {
+    Object.defineProperty(live, k, {
+      value: meta.value,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
+  }
+}
+
 /** `HttpError` as `.err` receives it. */
 export type HttpError = { status: number; message: string; body: OptionOf<string> };
 

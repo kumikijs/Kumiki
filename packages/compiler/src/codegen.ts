@@ -127,10 +127,10 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   for (const line of emitSlots(slots, ctx, opts.slotTypeKeys)) lines.push(line);
   lines.push("");
 
-  lines.push("const _live = {};");
-  // A slot whose initial value threw has no value, so a hot update finds none to keep for it.
+  // Object.fromEntries defines each slot as an own entry, a slot named "__proto__" included. A slot
+  // whose initial value threw has no value, so a hot update finds none to keep for it.
   lines.push(
-    'for (const [k, v] of Object.entries(_slots)) if (!("thrown" in v)) _live[k] = v.value;',
+    'const _live = Object.fromEntries(Object.entries(_slots).filter(([, v]) => !("thrown" in v)).map(([k, v]) => [k, v.value]));',
   );
   lines.push("");
 

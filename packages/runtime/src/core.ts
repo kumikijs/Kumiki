@@ -31,7 +31,7 @@ export {
   withEnvRecord,
   withEnvReplay,
 } from "./core/env.ts";
-export { initEmit, initEmitOf, initialValues, slotInitial } from "./core/initial.ts";
+export { initEmit, initEmitOf, seedInitialValues, slotInitial } from "./core/initial.ts";
 export { ensureAnimationStyles } from "./core/motion.ts";
 export { mountCore } from "./core/mount.ts";
 export {
@@ -144,6 +144,7 @@ export {
   type RoutingImpl,
   type RuntimeDiagnostic,
   type SsrSnapshot,
+  seedSlotDefaults,
   someOf,
   type Theme,
   type ThemeValue,

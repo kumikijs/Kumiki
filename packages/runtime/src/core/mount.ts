@@ -58,6 +58,7 @@ import {
   type ParsedRoute,
   type ReducerSpec,
   type Router,
+  seedSlotDefaults,
   type TileNode,
 } from "./types.ts";
 
@@ -176,7 +177,7 @@ export function mountCore(
   const diag = options.onDiagnostic ? makeReconcileDiag(options.onDiagnostic, options) : undefined;
   if (!app.live) {
     app.live = {};
-    for (const [k, v] of Object.entries(app.slots)) app.live[k] = v.value;
+    seedSlotDefaults(app.live, app.slots);
   }
   if (options.ssrSnapshot) {
     for (const [k, v] of Object.entries(options.ssrSnapshot)) {

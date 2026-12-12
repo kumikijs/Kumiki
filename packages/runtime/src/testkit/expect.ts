@@ -120,11 +120,8 @@ export function compareReducerExpect(
       }
     }
   }
-  const pickExpected = (s: Record<string, unknown>): Record<string, unknown> => {
-    const o: Record<string, unknown> = {};
-    for (const k of Object.keys(expect.slots)) o[k] = s[k];
-    return o;
-  };
+  const pickExpected = (s: Record<string, unknown>): Record<string, unknown> =>
+    Object.fromEntries(Object.keys(expect.slots).map((k) => [k, s[k]]));
   return {
     name,
     pass: diffAt === undefined,

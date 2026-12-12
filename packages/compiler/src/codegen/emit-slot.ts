@@ -2,7 +2,7 @@ import { refinementsOf } from "../assignable.ts";
 import type { SlotDef, TypeExpr } from "../ast.ts";
 import { carriesNestedRefinement } from "../refinement-positions.ts";
 import { cannotThrow } from "./cannot-throw.ts";
-import { type GenCtx, makeEvalCtx } from "./context.ts";
+import { type GenCtx, makeEvalCtx, propertyKey } from "./context.ts";
 import { refinementJs, refinementToJs } from "./emit-type.ts";
 import { jsOfExpr } from "./expr.ts";
 import { slotTypeKey } from "./slot-type-key.ts";
@@ -57,7 +57,7 @@ export function emitSlots(slots: SlotDef[], gen: GenCtx, typeKeys = false): stri
     if (s.modifier === "transient") meta.push("transient: true");
     if (s.modifier === "volatile") meta.push("volatile: true");
     if (typeKeys) meta.push(`typeKey: ${JSON.stringify(slotTypeKey(s.type, gen))}`);
-    lines.push(`  ${JSON.stringify(s.name)}: { ${meta.join(", ")} },`);
+    lines.push(`  ${propertyKey(s.name)}: { ${meta.join(", ")} },`);
   }
   lines.push("};");
   return lines;

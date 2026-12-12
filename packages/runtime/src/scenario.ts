@@ -479,13 +479,11 @@ function evaluateExpect(
 }
 
 function snapshotState(app: AppShape): Record<string, unknown> {
-  const live = app.live ?? {};
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(live)) {
-    if (k === "route") continue;
-    out[k] = sanitize(v);
-  }
-  return out;
+  return Object.fromEntries(
+    Object.entries(app.live ?? {})
+      .filter(([k]) => k !== "route")
+      .map(([k, v]) => [k, sanitize(v)]),
+  );
 }
 
 // A `Bytes` stays bytes, so a failure line writes it as base64 and a `state` line can expect that.
