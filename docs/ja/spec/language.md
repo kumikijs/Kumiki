@@ -102,6 +102,8 @@ fresh  self  now  null
 
 `null` は予約されているが**プログラム中で使用禁止**である。式の位置に書けば [E0235](./errors.md#e0235-null-value) になり、レコードのフィールド名にもならない（[§1.9](#_1-9-式言語)）。値が無いことがある値は `Option` であり、値の無さは `None` で表す。
 
+`true`・`false`・`now` はそれぞれそれだけで 1 つの値であり、括弧を取らない。式の中でも、`scroll-restoration` のような節が読む `true` / `false` でも、書ける位置で括弧を付けると（`now()`・`now(1)`・`true()`）`(` の位置で parse error になり、そのメッセージはキーワードを名指して括弧なしで書くよう告げる。`Time.now()` は型の名前で書いた呼び出しである（[標準ライブラリ §2.4.2](./stdlib.md#_2-4-2-時刻)）。`null()` も同じ parse error で、そのメッセージは `null` が値でもないことを告げる。
+
 ### 1.2.3 設計判断
 
 - **インデント非依存**: 行頭の空白は無視される
@@ -344,6 +346,8 @@ modifier は最大 1 つ。`volatile` は `transient` がすることをすべ�
 
 初期値は必須。`=` の無い slot は、プログラムが最初に書き込むまで何かを保持していなければならないが、言語にその値が無い — null も、型ごとのゼロ値も無い。
 
+初期値は app オブジェクトの構築時、マウントより前に一度だけ評価される。`app.init` の引数と同じである（[§1.12.1](#_1-12-1-when-init-arguments-are-evaluated)）。`slot n : Int = [1, 2][5]` のように panic する初期値（[Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)）は、その slot に開始時の値を残さないので、アプリは開始しない。app オブジェクト自体は構築される。それをマウントすると、panic はスタック付きで、slot を位置として `console.error` に報告され（`[kumiki] panic in slot "n": Index 5 is out of range for a List of length 2`）、アプリの代わりに組み込みの panic 表示が出る（[Lifecycle §7.3](./lifecycle.md#_7-3-エラー境界-タイル単位)）。それ以外は何も走らない。`app.init` のエントリも、`app.start` も、reducer も、`app.error` も走らない。`app.error` の reducer は欠けた値から始まることになるからである。タイルが描画されないので、どの `error-boundary` もそれを見ない。この panic はどの dispatch にも属さない場所で起きるので、`panic` step（`category: "slot"`）として記録されるのは、マウントの時点でホストの episode logger が開いている episode にだけである（[Runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)）。`kumiki smoke` はそれをマウントの失敗として報告する。`renderToString` はその panic で reject し、初期値から始まる `test` と replay も同じ panic を throw する。panic ではない throw は位置を持たないので、そこでは slot を位置とする panic の `cause` になる。サーバーで描画したページを hydrate するマウントは、ページのスナップショットが持つ slot を初期値ではなくスナップショットから始める（[Runtime §10.6.2](./runtime.md#_10-6-2-hydration)）。したがってそうした slot の初期値の panic は何も止めず、報告もされない。`volatile` な slot はスナップショットに入らないので、その初期値の panic は上のとおりアプリを開始させず、panic 表示がサーバーで描画したページを置き換える。
+
 ### 1.4.2 不変条件
 
 1. **全 slot がグローバル**
@@ -568,7 +572,7 @@ subscription が届く tile を決めるのは、その子孫が「どの経路�
 
 lvalue は **path** であり、ネストしたフィールドや Option の中身を直接書き換えられる。コンパイラが immutable update に展開する。
 
-path が取れるステップは**閉じた集合**である：フィールド（`.name`）、インデックス（`[key]`）、そして `Option` / `Result` への `.get` の3つ。それ以外は lvalue ではない。特に標準ライブラリのメンバーは lvalue ではなく、`name.length := 9` は書き込みではなく [E0602](./errors.md#e0602-unassignable-member) である。そもそもそうした書き込みには意味が無い：メンバーはレシーバから値を導出するものなので、代入が着地すべき場所がレシーバ内に存在しない。ユニオンにもフィールドは無い。variant はペイロードを位置で持つからである。したがってユニオンへのフィールドのステップは何も指さない：`type U = A(Int) | Z` のもとで、`u.a := v` は読み取り `u.a` と同じく [E0108](./errors.md#e0108-undef-member) であり、メンバーのステップは他のレシーバと同じく E0602 である（`u.length := 1`）。ある variant のペイロードがフィールドとして宣言する名前でも同じである：ステップが読むのは variant でペイロードではないので、`type P = A({x: Int}) | Z` に対する `p.x` は、読んでも書いても E0108 である。ペイロードは `match` で読み、ユニオンは丸ごと書く（`u := A(n)`）。
+path が取れるステップは**閉じた集合**である：フィールド（`.name`）、インデックス（`[key]`）、そして `Option` / `Result` への `.get`、またはすべての variant がそれらのタグであり、それとして読まれるユニオンへの `.get`（[E0108](./errors.md#e0108-undef-member)）の3つ。それ以外は lvalue ではない。特に標準ライブラリのメンバーは lvalue ではなく、`name.length := 9` は書き込みではなく [E0602](./errors.md#e0602-unassignable-member) である。そもそもそうした書き込みには意味が無い：メンバーはレシーバから値を導出するものなので、代入が着地すべき場所がレシーバ内に存在しない。ユニオンにもフィールドは無い。variant はペイロードを位置で持つからである。したがってユニオンへのフィールドのステップは何も指さない：`type U = A(Int) | Z` のもとで、`u.a := v` は読み取り `u.a` と同じく [E0108](./errors.md#e0108-undef-member) であり、そのメンバーを通るステップは他のレシーバと同じく E0602 であり（`u.show := 1`）、`u.length` のようにそのメンバーでない名前も E0108 である。ある variant のペイロードがフィールドとして宣言する名前でも同じである：ステップが読むのは variant でペイロードではないので、`type P = A({x: Int}) | Z` に対する `p.x` は、読んでも書いても E0108 である。ペイロードは `match` で読み、ユニオンは丸ごと書く（`u := A(n)`）。
 
 ```kumiki snippet
 # これらの reducer 文は:
@@ -1135,6 +1139,8 @@ app TodoApp
 `now` は使えるが、捕捉のされ方は同じ — app オブジェクトが構築された瞬間に評価され、effect が走る瞬間ではない。dispatch 時点の時刻が要るなら、結果を受ける reducer 側で取ること。
 
 引数の周りに reducer も無いので、`emit` 式もここでは使えない（[E0305](./errors.md#e0305-fn-impurity)）。エントリそのものが dispatch である。
+
+引数が panic しても、app オブジェクトの構築は止まらない。エントリは引数の代わりにその panic を持ち、マウントはそのエントリを dispatch するはずの位置で、エントリの `latest-per-key` の key の panic と同じように報告する（[HTTP §6.4](./http.md#_6-4-cancellation)）。報告先は `console.error` と `app.error` で、`category: "effect"`、`location` は `effect "<name>"` である。`episode-id` は、マウントの時点でホストの episode logger が episode を開いていない限り `None` である（[Lifecycle §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）。そのエントリのリクエストは走らないが、他のエントリは dispatch され、アプリはマウントされる。`renderToString` も同じように報告し、bootstrap episode に `panic` step として記録する。そのページを hydrate するマウントは `app.init` を走らせないので、もう一度報告することはない。
 
 ---
 

@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ReplayEvent } from "@kumikijs/runtime";
-import { describe, expect, it } from "vitest";
-import { formatEvent } from "../src/replay.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { formatEvent, parseMockArg, replayCmd } from "../src/replay.ts";
 import { runCli, SPAWN, spawns } from "./helpers/cli.ts";
+import { printed } from "./helpers/console.ts";
 import { warningLinesOf } from "./helpers/diagnostics.ts";
 import { seed, seedLines } from "./helpers/files.ts";
 
@@ -56,6 +57,22 @@ describe("formatEvent panic", () => {
   });
 });
 
+describe("formatEvent episode-end", () => {
+  it("says where replay stopped an effect chain that was still running", () => {
+    const message = 'effect chain still running after 10000 reducers — stopped, "saved" not run';
+    const ev: ReplayEvent = {
+      kind: "episode-end",
+      episodeId: "ep_0001",
+      chainCut: { reducer: "saved", message },
+    };
+    expect(formatEvent(ev)).toBe(`  (${message})`);
+  });
+
+  it("prints nothing for an episode that ended", () => {
+    expect(formatEvent({ kind: "episode-end", episodeId: "ep_0001" })).toBeNull();
+  });
+});
+
 describe("formatEvent episode-start", () => {
   it("names the entry reducer whose recorded result is missing", () => {
     const ev: ReplayEvent = {
@@ -76,6 +93,29 @@ describe("formatEvent episode-start", () => {
       trigger: { kind: "ssr.hydrate", target: "/" },
     };
     expect(formatEvent(ev)).toBe("episode ep_0001 — ssr.hydrate on /");
+  });
+});
+
+describe("formatEvent effect-end", () => {
+  const end = (source: "ignored" | "missing"): ReplayEvent => ({
+    kind: "effect-end",
+    episodeId: "ep_0001",
+    stepIndex: 3,
+    name: "save",
+    outcome: null,
+    value: null,
+    source,
+  });
+
+  it.each([
+    ["an emit `ignore` or no mock dropped", end("ignored"), "  [effect-end] save (ignored)"],
+    [
+      "an emit a `from-log` mock had no recorded result left for",
+      end("missing"),
+      "  [effect-end] save (no recorded result left)",
+    ],
+  ])("tells apart %s", (_, ev, line) => {
+    expect(formatEvent(ev)).toBe(line);
   });
 });
 
@@ -235,6 +275,47 @@ describe("kumiki replay", () => {
     expect(code).toBe(1);
   });
 
+  it("lists each emit a `from-log` mock found no result left for, and exits 0", spawns(3), () => {
+    // Each click emitted `persist`, and the log recorded no result for either.
+    const click = (id: string, count: number): string =>
+      JSON.stringify({
+        id,
+        trigger: { kind: "ui.click", target: "IncBtn" },
+        steps: [
+          {
+            kind: "reducer",
+            name: "inc",
+            "slot-diffs": [{ name: "count", before: count - 1, after: count }],
+            emits: ["persist"],
+          },
+        ],
+        status: "completed",
+      });
+    const log = seedLines([click("ep_0001", 1), click("ep_0002", 2)], "unanswered.log.jsonl");
+    const replay = (mock: string, ...args: string[]) =>
+      runCli(["replay", PERSIST, "--from-log", log, "--mock", `persist: ${mock}`, ...args]);
+
+    const fromLog = replay("from-log");
+    expect(fromLog.stdout).toContain("[effect-end] persist (no recorded result left)");
+    expect(fromLog.stdout).toContain(
+      "from-log results missing: ep_0001: persist, ep_0002: persist\n",
+    );
+    expect(fromLog.code).toBe(0);
+
+    // Step 3 is the first episode's `effect-end`: the run stops on it, and lists it alone.
+    const stopped = replay("from-log", "--until-step", "3");
+    expect(stopped.stdout).toContain("[effect-end] persist (no recorded result left)");
+    expect(stopped.stdout).toContain(
+      "from-log results missing: ep_0001: persist\n(stopped at step 3)",
+    );
+    expect(stopped.code).toBe(0);
+
+    const ignored = replay("ignore");
+    expect(ignored.stdout).toContain("[effect-end] persist (ignored)");
+    expect(ignored.stdout).not.toContain("results missing");
+    expect(ignored.code).toBe(0);
+  });
+
   it("missing --from-log shows usage and exits 2", SPAWN, () => {
     const { out, code } = runCli(["replay", COUNTER]);
     expect(code).toBe(2);
@@ -293,4 +374,78 @@ tile Card = box(heading("Count"))
       expect(stderr.slice(0, warning.length + says.length)).toBe(warning + says);
     },
   );
+});
+
+describe("kumiki replay of an effect chain that does not end", () => {
+  // Every `save.ok` emits `save` again, so under `ok(1)` the chain never ends.
+  const ENDLESS = `slot saves : Int = 0
+effect save cap=storage.write in=Int out=Result(Int, Text)
+reducer start on=ui.click(Btn) do= emit save(0)
+reducer saved on=save.ok(_, _) do=
+    saves := saves + 1
+    emit save(0)
+tile Btn = button(text="go", onClick=start)
+tile App = column(heading("saves = " + saves.show), Btn)
+app EndlessChain caps=[storage.write] routes={"/" -> App, "/404" -> App} init=[]
+`;
+  const CUT = 'effect chain still running after 10000 reducers — stopped, "saved" not run';
+  const clickLog = () =>
+    seedLines(
+      [
+        JSON.stringify({
+          id: "ep_0001",
+          trigger: { kind: "ui.click", target: "Btn", payload: {} },
+          steps: [{ kind: "reducer", name: "start", "slot-diffs": [], emits: [] }],
+          status: "completed",
+        }),
+      ],
+      "endless.log.jsonl",
+    );
+  // Its trace of 30000 lines is longer than the 1 MiB `runCli` reads by default.
+  const TRACE = { maxBuffer: 8 * 2 ** 20 };
+
+  afterEach(() => {
+    process.exitCode = undefined;
+  });
+
+  it.each([
+    {
+      stop: "runs to the end",
+      until: [],
+      tail: `  [signal-update] dirty=[saves]\n  (${CUT})\nfinal slots: {"saves":9999}\n`,
+    },
+    {
+      stop: "stops on the signal-update after the cut",
+      until: ["--until-step", "30001"],
+      tail: `  [signal-update] dirty=[saves]\nfinal slots: {"saves":9999}\n(stopped at step 30001)\n`,
+    },
+  ])(
+    "stops it after 10000 reducers, says so after the whole trace, and exits 1, when replay $stop",
+    SPAWN,
+    ({ until, tail }) => {
+      const args = ["replay", seed(ENDLESS), "--from-log", clickLog(), "--mock", "save: ok(1)"];
+      const { stdout, stderr, code } = runCli([...args, ...until], TRACE);
+      const replayed = "\n1 episode(s) replayed\n";
+      expect(stdout.slice(-(tail.length + replayed.length))).toBe(tail + replayed);
+      expect(stderr).toBe(`chains cut: ep_0001: ${CUT}\n`);
+      expect(code).toBe(1);
+    },
+  );
+
+  it("sets the exit code to 1 rather than calling process.exit", async () => {
+    const exit = vi.spyOn(process, "exit").mockImplementation(() => {
+      throw new Error("process.exit called");
+    });
+    try {
+      const mocks = { save: parseMockArg("save: ok(1)").policy };
+      const { err } = await printed(() =>
+        replayCmd(seed(ENDLESS), [], { fromLog: clickLog(), mocks }),
+      );
+      expect(exit).not.toHaveBeenCalled();
+      expect(err).toBe(`chains cut: ep_0001: ${CUT}`);
+      expect(process.exitCode).toBe(1);
+    } finally {
+      exit.mockRestore();
+    }
+  });
 });

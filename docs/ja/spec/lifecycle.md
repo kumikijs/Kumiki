@@ -143,6 +143,14 @@ app TileMountSeveralTiles
 
 1 つの `route.enter` や `route.leave` イベントの reducer も同じであり、reducer が throw した遷移も、throw されたものが渡される前に保留されるか完了する（[ルーティング §3.4](./routing.md#_3-4-ルートライフサイクル)）。
 
+`tile.mount` や `tile.unmount` の reducer はその場で描画し、その描画は、自分の変更が負うイベントを、それを始めた reducer の内側で発火する。いつまでも落ち着かないその連鎖は、ページにたどり着かないリダイレクトの連鎖と同じように止められる（[ルーティング §3.10](./routing.md#_3-10-redirects-static)）。いちばん単純な例は、`tile.mount` の reducer が自分を隠し、`tile.unmount` の reducer がもう一度表示する tile である。これらの reducer が、それぞれ前の描画の内側で、続けて 20 回の描画を始めると、20 回目の描画は、負っている `tile.mount` と `tile.unmount` の reducer を 1 つも実行しない。飛ばしたイベントはそれぞれ `console.error` に報告され、描画を始めた reducer のイベントを順に挙げ、最後に飛ばしたイベントを挙げる:
+
+> `[kumiki] tile.mount and tile.unmount reducers would start more than 20 renders in a row: tile.mount(Flicker) -> tile.unmount(Flicker) -> … -> tile.mount(Flicker) — stopped, tile.mount(Flicker) not run`
+
+連鎖が戻りきるまで、つまり連鎖を始めたイベントの reducer がすべて戻るまでは、ほかの描画も `tile.mount` や `tile.unmount` の reducer を実行せず、それらの描画が飛ばしたイベントは報告されない。すでに実行中の reducer は最後まで実行される。そのため連鎖のイベントに reducer が複数あっても、それぞれ 1 回実行されるだけで自分の連鎖は始めず、各イベントに reducer が 2 つあれば、20 個のイベントで 40 個の reducer が実行されて報告は 1 回になる。描画が負っている reducer を飛ばすのは、これらの描画だけである。
+
+ページは連鎖が最後に行った描画のまま残る。reducer を飛ばした描画が画面に置いた tile はマウント済み、外した tile はアンマウント済みとして扱われる。reducer が実行されていなくても同じである。そのため後の描画は、そうした tile が去るときに `tile.unmount` を発火し、残っている間は何も発火しない。この停止は panic ではない。アプリはマウントされたままで、`app.error` は発火せず、episode にも `panic` ステップは記録されない。数えるのは続けて起きた描画であり、reducer の数ではない。1 回の描画で 25 個の tile がマウントされると、その `tile.mount` の reducer はそれぞれ描画を始めるが、どの描画もほかの描画の内側では実行されない。20 回の描画のうちに落ち着く連鎖は、負っている reducer をすべて実行し、止められた連鎖の後に始まる連鎖は、あらためて 20 回まで描画を始められる。
+
 ---
 
 ## 7.2 エラー処理 {#_7-2-error-handling}
@@ -190,9 +198,9 @@ type PanicInfo = {
 }
 ```
 
-`category` は、runtime 側のどこでその失敗を捕捉したかを名指す。現時点で自前の category を出すのは reducer / tile-render / hydrate の経路である。2 つの値は、dispatcher が拒否した、何も throw されていない emit を名指す。`effect` は dispatcher が実行できなかった emit — `app.effects` にその名前の effect が無いもの — を指し（[runtime.md §10.4.1](./runtime.md#_10-4-1-acceptance)）、`capability` は capability チェックが拒否した emit を指す（[runtime.md §10.4.2](./runtime.md#_10-4-2-capability-check)）。`effect` はさらに、effect の結果を配送している最中に、結果が実行した reducer の本体の外で起きた throw も名指す。その reducer が emit したものの dispatch がその一例である。リクエストの起動の中で、それらの reducer の外で起きた throw も名指し、リクエストを記録するホストの episode logger がその一例である（[runtime.md §10.4.5](./runtime.md#_10-4-5-delivery-of-results)）。さらに、同じように報告されるものとして、マウントがエントリを dispatch するときに読む `app.init` エントリの `latest-per-key` の key での throw も名指す（[HTTP §6.4](./http.md#_6-4-cancellation)）。いずれの場合も `location` は `effect "loadNote"` のように effect を名指す。配送中の throw の後、その結果が答えたリクエストはそれ以上の結果を受け取らず、起動中の throw の後は結果をまったく受け取らないこともあり、`app.init` エントリの key での throw の後はリクエストが実行されない。`unknown` は予約値であり、今後 callsite が配線されていっても、アプリ側のコードが fallthrough なしに網羅的に match できるようにするためにある。
+`category` は、runtime 側のどこでその失敗を捕捉したかを名指す。現時点で自前の category を出すのは reducer / tile-render / hydrate の経路である。2 つの値は、dispatcher が拒否した、何も throw されていない emit を名指す。`effect` は dispatcher が実行できなかった emit — `app.effects` にその名前の effect が無いもの — を指し（[runtime.md §10.4.1](./runtime.md#_10-4-1-acceptance)）、`capability` は capability チェックが拒否した emit を指す（[runtime.md §10.4.2](./runtime.md#_10-4-2-capability-check)）。`effect` はさらに、effect の結果を配送している最中に、結果が実行した reducer の本体の外で起きた throw も名指す。その reducer が emit したものの dispatch がその一例である。リクエストの起動の中で、それらの reducer の外で起きた throw も名指し、リクエストを記録するホストの episode logger がその一例である（[runtime.md §10.4.5](./runtime.md#_10-4-5-delivery-of-results)）。さらに、同じように報告されるものとして、マウントがエントリを dispatch するときに読む `app.init` エントリの `latest-per-key` の key での throw も名指す（[HTTP §6.4](./http.md#_6-4-cancellation)）。そのエントリの引数の panic も名指す。引数は app オブジェクトの構築時に計算され、エントリが dispatch されるはずの位置で報告される（[Language §1.12.1](./language.md#_1-12-1-when-init-arguments-are-evaluated)）。いずれの場合も `location` は `effect "loadNote"` のように effect を名指す。配送中の throw の後、その結果が答えたリクエストはそれ以上の結果を受け取らず、起動中の throw の後は結果をまったく受け取らないこともあり、`app.init` エントリの key や引数での throw の後はリクエストが実行されない。`unknown` は予約値であり、今後 callsite が配線されていっても、アプリ側のコードが fallthrough なしに網羅的に match できるようにするためにある。
 
-`episode-id` は panic が起きた episode を名指す（[runtime.md §10.5](./runtime.md#_10-5-episode-loop)）—— ユーザーが見た panic と、`kumiki replay` / `kumiki_episode_tail` が読み戻すものとを繋ぐ結合キーである。`Option(Text)` なのは、episode が常に開いているとは限らないからだ：episode logger を接続していないホストには名指すべき episode が無く、それに対する答えが `None` である。どの dispatch にも属さない場所で発生した panic —— 例えば初回描画で捕捉された描画 panic や、`app.init` エントリの key での throw —— も同じである。ただし、その時点でホストの episode logger が episode を開いている場合 —— その logger を共有する別のアプリが開いたものなど —— は、その episode が `panic` step を受け取り、`episode-id` はそれを名指す。
+`episode-id` は panic が起きた episode を名指す（[runtime.md §10.5](./runtime.md#_10-5-episode-loop)）—— ユーザーが見た panic と、`kumiki replay` / `kumiki_episode_tail` が読み戻すものとを繋ぐ結合キーである。`Option(Text)` なのは、episode が常に開いているとは限らないからだ：episode logger を接続していないホストには名指すべき episode が無く、それに対する答えが `None` である。どの dispatch にも属さない場所で発生した panic —— 例えば初回描画で捕捉された描画 panic や、`app.init` エントリの key や引数での throw —— も同じである。ただし、その時点でホストの episode logger が episode を開いている場合 —— その logger を共有する別のアプリが開いたものなど —— は、その episode が `panic` step を受け取り、`episode-id` はそれを名指す。
 
 `cause` は、throw が `Error.cause` を伴っていた場合のその**最も近い**リンクの message であり、そうでなければ `None` である。message が空の cause も `None` として扱う：`.get-or` を通すと `Some("")` は理由が入るべき場所を空白にしてしまい、「理由が無い」ではなく「理由が空である」と読めてしまうからだ。その背後のチェーンと、それに付随するスタックは episode log に留まる —— そこへ辿り着く手段が `episode-id` である。
 

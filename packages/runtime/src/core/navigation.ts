@@ -258,14 +258,12 @@ export function createNavigation(deps: {
     back() {
       router?.back();
     },
-    // Only a guard's own modal holds the move: not one a reducer the guards set off opens while
-    // they run, such as an `app.error` reducer a guard's failed `confirm` fires, nor one opened
-    // after them. Only an open modal holds the move: a `confirm` that opens none leaves nothing to
-    // answer it.
+    // Only a guard's own modal holds the move (`HoldLeave` has the rule), and only until a
+    // navigation made while the guards run replaces it: one within the route runs no guards and so
+    // leaves `leaving` as it was, hence `gen`. Comparing with `leaving` is belt and braces, since
+    // `emittedFor` is a move only inside `leaving = move`; it gives the opaque token a typed handle.
     holdLeave(close, emittedFor) {
       const move = leaving;
-      // A navigation made while the guards run has replaced the move, one to the same route too,
-      // though that runs no guards and so leaves `leaving` as it was.
       if (!move || emittedFor !== move || move.gen !== generation) return undefined;
       pendingLeave = move;
       move.closes.push(close);
