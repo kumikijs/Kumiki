@@ -3,6 +3,8 @@
 // an "undefined" option per entry. So the checker holds each value to its type (E0201). The table is
 // published in stdlib.md.
 
+import { INPUT_ELEMENTS } from "./builtins.ts";
+
 /** `Options` is a `select`'s option list: records with a `Text` `label` and a `value`, and maybe more. */
 export type BuiltinPropType = "Bool" | "Text" | "Float" | "Options";
 
@@ -11,18 +13,6 @@ type BuiltinPropRow = {
   readonly type: BuiltinPropType;
   readonly tiles: readonly string[];
 };
-
-const INPUT_ELEMENTS: readonly string[] = [
-  "button",
-  "input",
-  "textarea",
-  "check",
-  "radio",
-  "select",
-  "slider",
-  "switch",
-  "editable",
-];
 
 const BUILTIN_PROP_ROWS: readonly BuiltinPropRow[] = [
   {
