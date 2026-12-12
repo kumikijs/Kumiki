@@ -318,18 +318,19 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
   }
   if (t.invariant) checkExpr(t.invariant, sym, errors, { ...base, runReducerScope: true });
   if (t.testKind === "reducer-test") {
+    const expected: Ctx = { ...owned, reducerExpect: true };
     for (const f of sectionsOf(t, "reducer-test", "expect", errors)) {
       switch (f.section) {
         case "slots":
           if (requireRecord(f.value, "expect.slots", errors)) {
-            checkTestSlotMap(f.value, sym, errors, owned, "expected");
+            checkTestSlotMap(f.value, sym, errors, expected, "expected");
           }
           break;
         case "effects":
-          checkTestEffects(f.value, sym, errors, owned);
+          checkTestEffects(f.value, sym, errors, expected);
           break;
         case "panic":
-          checkExpr(f.value, sym, errors, owned);
+          checkExpr(f.value, sym, errors, expected);
           break;
         default:
           assertNever(f.section);
