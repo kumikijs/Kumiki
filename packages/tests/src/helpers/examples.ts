@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { readHttpFixture, useHttpFixture } from "@kumikijs/cli";
+import { atPageRoot, readHttpFixture, useHttpFixture } from "@kumikijs/cli";
 import { A11Y_CODES, compile, type KumikiError } from "@kumikijs/compiler";
 import { nodeRuntimeBundleReader, resolveCapabilities } from "@kumikijs/compiler/node";
 import { exampleLabel } from "@kumikijs/examples";
@@ -52,6 +52,7 @@ function textNodesEqual(root: HTMLElement, token: string): string[] {
 async function expectSurvivesSmoke(file: string): Promise<void> {
   useHttpFixture(readHttpFixture(file));
   const app = await loadApp(file);
+  atPageRoot();
   await withRoot(async (root) => {
     const report = await smoke(app, root, { settleMs: 20 });
     const detail = report.issues
@@ -60,6 +61,7 @@ async function expectSurvivesSmoke(file: string): Promise<void> {
     expect(report.ok, detail).toBe(true);
     expect(report.rendered).toBe(true);
   });
+  atPageRoot();
   await withRoot(async (root) => {
     const handle = mount(app, root);
     try {
