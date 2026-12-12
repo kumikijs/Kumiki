@@ -115,9 +115,9 @@ tile Nav = row(
 
 `link` は自動的に `nav.push` capability を使う（暗黙）。`<a href>` と異なりフルリロードしない。
 
-`to` に書けるのは**このアプリが配信するパス**である。別オリジンの宛先（`https://example.com/docs`、`mailto:` / `tel:` など）はルーターが扱えない。`history.pushState` に渡せるのは同一オリジンの URL だけだからである。そうしたリンクはそもそも横取りされず、クリックはブラウザのものとして `<a href>` と同じように遷移する。`external`（[stdlib §2.3.2](./stdlib.md#_2-3-2-テキスト要素)）はリンクがアプリを離れることを*宣言*し、加えて新しいブラウジングコンテキストで開くためのものであり、別オリジンのリンクを動かすためのものではない。同一オリジンの絶対 URL（`http://localhost:3000/todos`）は同一オリジンなので、ブラウザではなくルーターが受け取る。
+`to` に書けるのは**このアプリが配信するパス**である。別オリジンの宛先（`https://example.com/docs`、`mailto:` / `tel:` など）はルーターが扱えない。`history.pushState` に渡せるのは同一オリジンの URL だけだからである。そうしたリンクはそもそも横取りされず、クリックはブラウザのものとして `<a href>` と同じように遷移する。`external`（[stdlib §2.3.2](./stdlib.md#_2-3-2-テキスト要素)）はリンクがアプリを離れることを*宣言*し、加えて新しいブラウジングコンテキストで開くためのものであり、別オリジンのリンクを動かすためのものではない。同一オリジンの絶対 URL（`http://localhost:3000/todos`）は同一オリジンなので、ブラウザではなくルーターが受け取る。宛先が別オリジンであるとは、それが自身のスキームまたはホストを名指し、ページ内の `href` をブラウザが読むとおりに——document のベース URL、サンドボックスのフレームの `about:srcdoc` なら親から受け継ぐベース URL に対して——読むと、ページとは別のオリジンに行き着くことである：`//example.com/docs` と `/\example.com/docs` はホスト `example.com` を、`https:` のページ上の `http:b` はホスト `b` を名指す。オリジンが opaque なサンドボックスのフレームでは、そうした宛先はすべて別オリジンである。`http:`・`https:`・`mailto:`・`tel:`・`sms:` 以外のスキーム（`javascript:` など）へのリンクはキャンセルされ、オリジンを名指すが URL ではないもの（`http://[` など）も、どのブラウザもたどらないのでキャンセルされる。ランタイムはその理由を `console.warn` に出す。
 
-パスでない `to`——`?page=2`、`#faq`、`install`、`../guide`、`""`——は相対である。`<base>` の無いページでブラウザが `href` を解決するのと同じく、URL 標準に従って現在の location に対して解決される：`/docs/intro` 上では `?page=2` は `/docs/intro?page=2` へ、`#faq` は `/docs/intro#faq` へ、`install` は `/docs/install` へ、`../guide` は `/guide` へ、`""` は表示中のパスとクエリへ（ハッシュは付けずに）行く。`navigate` / `navigate-replace`（§3.3.2）に渡す `path` も同じように解決される。パス（`/docs`）は何かに対して解決されることはないが、どの宛先とも同じく URL パーサが書く形で保持される（§3.1.1）。表示中のページでの `#faq` はページ内ジャンプであり、ルートを切り替えずに、それが指す要素へスクロールする（[§3.9](#_3-9-スクロール復元)）。
+パスでない `to`——`?page=2`、`#faq`、`install`、`../guide`、`""`——は相対である。`<base>` の無いページでブラウザが `href` を解決するのと同じく、URL 標準に従って現在の location に対して解決される：`/docs/intro` 上では `?page=2` は `/docs/intro?page=2` へ、`#faq` は `/docs/intro#faq` へ、`install` は `/docs/install` へ、`../guide` は `/guide` へ、`""` は表示中のパスとクエリへ（ハッシュは付けずに）行く。`navigate` / `navigate-replace`（§3.3.2）に渡す `path` も同じように解決される。`//` で始まるパスに解決されるものは、このアプリのそのパスへ行く：`/docs/intro` 上で `.//x` はホスト `x` ではなくパス `//x` へ行く。パス（`/docs`）は何かに対して解決されることはないが、どの宛先とも同じく URL パーサが書く形で保持される（§3.1.1）。表示中のページでの `#faq` はページ内ジャンプであり、ルートを切り替えずに、それが指す要素へスクロールする（[§3.9](#_3-9-スクロール復元)）。
 
 ルータが解決に使うのは現在の location であり、document のベース URL ではない。`kumiki build` が書くページには `<base href="/">` があるので、相対リンク自身の `href`——ホバー時にブラウザが表示し、修飾キー付きのクリックや「新しいタブで開く」でたどるもの——は代わりに `/` に対して解決される：`/docs/intro` 上の `install` は、普通のクリックでは `/docs/install` へ行き、`href` は `/install` を指す。memory ルータでは `href` はホストページの URL に対して解決される。両者が一致しなければならない所ではパスを書くこと。
 
@@ -134,10 +134,18 @@ reducer save  on=ui.click(SaveBtn)
 ビルトイン effect — そのシグネチャ。プログラムはこれらを宣言せずに emit する（[E0234](./errors.md#e0234-reserved-effect-name)）:
 
 ```kumiki fragment
-effect navigate         cap=nav.push     in={path: Text, params: Map(Text, Text)}    out=Unit
-effect navigate-replace cap=nav.replace  in={path: Text, params: Map(Text, Text)}    out=Unit
-effect navigate-back    cap=nav.back     in=Unit                                     out=Unit
+effect navigate         cap=nav.push     in={path: Text, params: Map(Text, Text), query: Map(Text, Text), external: Bool}    out=Unit
+effect navigate-replace cap=nav.replace  in={path: Text, params: Map(Text, Text), query: Map(Text, Text), external: Bool}    out=Unit
+effect navigate-back    cap=nav.back     in=Unit                                                                             out=Unit
 ```
+
+`path` は、どちらのルータでも、リンクの `to` と同じ宛先である（[§3.3.1](#_3-3-1-link-要素-推奨)）：ページのオリジン上の宛先は `external` の有無によらずルータのものであり、effect はアプリをそこへ移す。このアプリのパスとして書かれたテンプレートは、`params` が何を持っていてもパスのままである：`{path: "/{team}/{user}", params: {team: "", user: "evil.com"}}` はホスト `evil.com` ではなく、このアプリのパス `//evil.com` へ行く。
+
+別オリジンの宛先へアプリが離れるのは、effect が `external: true` でそう明示したときだけである。ブラウザがたどるリンクには訪問者のクリックがあるが、`navigate` は reducer が算出したどんな path でも実行し、その path はサインイン後の `?next=` のように訪問者が送ったものから来うる。`external` が無ければ、そうした宛先は拒否される：何も遷移せず、effect の `err` の `message` が宛先のオリジンを、オリジンが無ければスキームを示す（`"https://example.com" is outside this app; add external: true to follow it`）。訪問者が送ったものから取った宛先に `external: true` を付けると、アプリはオープンリダイレクトになる。アプリが訪問者をその宛先へ送るつもりの所でだけ書くこと。
+
+`external: true` があれば、どちらのルータでもルータは動かず、ブラウザが宛先を受け取る：`navigate` は `location.assign` を、`navigate-replace` は `location.replace` を呼ぶ。別の document を読み込む宛先（`https:` の URL など）では、アプリはルート間を移動するのではなくアンロードされるので、ブラウザがたどるリンクと同じく、`route.leave` reducer は走らず、leave ガードもこの移動を保留しない（[§3.5.2](#_3-5-2-leave-ガード)）。`navigate` はそのための履歴エントリを追加し、`navigate-replace` は現在のエントリを置き換える。`mailto:`・`tel:`・`sms:` の宛先は document を読み込まない：ブラウザはそれを別のアプリケーションに渡し、アプリはその場に留まり、履歴エントリも追加されない。ユーザーアクティベーションの無いもの、たとえば `http.ok` reducer が emit したものをブラウザが無視することもあり、そのときも effect は `ok` を返す。memory ルータでは、遷移する document はアプリが埋め込まれている document——iframe ならそのフレーム、Web Component ならホストページ——であり、その中のリンクと同じである。
+
+リンクでもたどらない宛先は、`external` の有無によらず拒否される：`http:`・`https:`・`mailto:`・`tel:`・`sms:` 以外のスキーム（`javascript:` や `data:` など。`"javascript:" is a scheme this runtime does not navigate to`）と、オリジンを名指すが URL ではない宛先（`https://exa mple.com/x` など）である。`message` は宛先全体ではなくスキームを示し、URL ではない宛先は 200 文字で切って示す。
 
 ### 3.3.3 動的パス構築
 
@@ -149,7 +157,7 @@ emit navigate({path: "/todos/{id}", params: {"id": todo.id.show}})
 
 ### 3.3.4 ルータソース：`history` と `memory`
 
-デフォルトでは、ランタイムは**周辺 document** の location/history を読み書きする：`mount(app, el)` は初期ルートを `location.pathname` から解決し、`navigate` / link クリックは `history.pushState` / `replaceState` を呼ぶ。実 origin で配信されるアプリにはこれが正しい。
+デフォルトでは、ランタイムは**周辺 document** の location/history を読み書きする：`mount(app, el)` は初期ルートを `location.pathname` から解決し、ページのオリジンへの `navigate` / link クリックは `history.pushState` / `replaceState` を呼ぶ。実 origin で配信されるアプリにはこれが正しい。
 
 **埋め込み／サンドボックスホスト**——docs プレイグラウンドの `<iframe srcdoc sandbox="allow-scripts">`、Web Component、Kumiki アプリがトップレベル URL を所有しない任意の埋め込み——では本物のパスが無く（初期マッチが `/404` に落ちる）、origin が opaque（`history.pushState` が `SecurityError` を投げる）。それらでは **memory ルータ**でマウントする：
 
@@ -157,7 +165,7 @@ emit navigate({path: "/todos/{id}", params: {"id": todo.id.show}})
 mount(app, el, { router: "memory", initialPath: "/" }); // initialPath は任意、デフォルト "/"
 ```
 
-memory ルータは現在のパスをメモリに保持する：初期ルートは（`location` ではなく）`initialPath` から解決され、`navigate` / `navigate-replace` / `navigate-back` / link クリックはそのメモリ内パスを更新して再描画し、`history.*` には触れない。パスパラメータ・query・リダイレクト（`->>`）・`/404` フォールバック・相対の宛先（[§3.3.1](#_3-3-1-link-要素-推奨)。メモリ内の location に対して解決される）はすべて同一に振る舞う——変わるのは location の*ソース*だけ。空白や ASCII 以外の文字を含むパスは、URL 標準が解決するとおり、どちらのルータでもパーセントエンコードした形で保持される。ブラウザが `location.pathname` を URL パーサに通すのと同じく、`initialPath` と push されるすべての宛先も URL パーサを通る（§3.1.1）。`router: "history"` がデフォルトのままなので、実 origin で配信されるアプリは影響を受けない。埋め込みシームが公開する：自動マウントするバンドルはマウント前に `globalThis.__kumikiMount`（例 `{ router: "memory" }`）を読み、`defineKumikiElement(tag, app, { router: "memory" })` は Web Component へ転送する。
+memory ルータは現在のパスをメモリに保持する：初期ルートは（`location` ではなく）`initialPath` から解決され、`navigate` / `navigate-replace` / `navigate-back` / link クリックはそのメモリ内パスを更新して再描画し、`history.*` には触れない。別オリジンへのリンクと、`external: true` を付けた別オリジンへの `navigate` は、このルータでもページを離れる（§3.3.2）。パスパラメータ・query・リダイレクト（`->>`）・`/404` フォールバック・相対の宛先（[§3.3.1](#_3-3-1-link-要素-推奨)。メモリ内の location に対して解決される）はすべて同一に振る舞う——変わるのは location の*ソース*だけ。空白や ASCII 以外の文字を含むパスは、URL 標準が解決するとおり、どちらのルータでもパーセントエンコードした形で保持される。ブラウザが `location.pathname` を URL パーサに通すのと同じく、`initialPath` と push されるすべての宛先も URL パーサを通る（§3.1.1）。`router: "history"` がデフォルトのままなので、実 origin で配信されるアプリは影響を受けない。埋め込みシームが公開する：自動マウントするバンドルはマウント前に `globalThis.__kumikiMount`（例 `{ router: "memory" }`）を読み、`defineKumikiElement(tag, app, { router: "memory" })` は Web Component へ転送する。
 
 ---
 
@@ -307,11 +315,11 @@ emit navigate({
 
 ```kumiki fragment
 effect navigate cap=nav.push
-                in={path: Text, params: Map(Text, Text), query: Map(Text, Text)}
+                in={path: Text, params: Map(Text, Text), query: Map(Text, Text), external: Bool}
                 out=Unit
 ```
 
-`params` と `query` は未指定なら `{}`。
+`params` と `query` は未指定なら `{}`、`external` は `false`（§3.3.2）。
 
 ---
 
@@ -372,13 +380,15 @@ app App
     }
 ```
 
-`->>` は **静的リダイレクト**。マッチした瞬間に `navigate-replace` 相当を実行。適用されるのは [§3.1.2](#_3-1-2-マッチ順序) でそのパスを持つエントリであるときだけで、表のどこに書かれていても、より具体的な描画ルートがあればそちらが勝つ。パスでない宛先は、link と同じく（[§3.3.1](#_3-3-1-link-要素-推奨)）、リダイレクト元のパスに対して解決される：`"/docs/old" ->> "moved"` は `/docs/moved` へ行く。
+`->>` は **静的リダイレクト**。マッチした瞬間に、アプリのオリジン上の宛先への `navigate-replace` と同じく、URL をその宛先で置き換える。`external: true` を付けた `navigate-replace` と違い、別オリジンへは決して離れない（後述）。適用されるのは [§3.1.2](#_3-1-2-マッチ順序) でそのパスを持つエントリであるときだけで、表のどこに書かれていても、より具体的な描画ルートがあればそちらが勝つ。パスでない宛先は、link と同じく（[§3.3.1](#_3-3-1-link-要素-推奨)）、リダイレクト元のパスに対して解決される：`"/docs/old" ->> "moved"` は `/docs/moved` へ行く。
+
+ターゲットはこのアプリが配信するパスを名指す。それ自身のオリジンを名指すもの——`https://example.com/away` や `mailto:`・`tel:` の URL、アプリがどのスキームで配信されていても `http:b` のようにスキームを書くもの、あるいは `//cdn.example.com/a` のようにホストを書くもの——はそうではない：リダイレクトはアプリ自身の履歴の中で URL を置き換え、そこに入れるのはアプリのオリジンの URL だけだからである。check はそれをエントリの位置で [E0125](./errors.md#e0125-redirect-unbound-param-redirect-off-origin)（`redirect-off-origin`）として報告する。表は比べるオリジンを持たないので、どのオリジンを名指していても同じである。ターゲットはソースに対して解決してから判定するので、`"/old" ->> ".//evil.com"` はこのアプリのパス `//evil.com` に行き着く。訪問者を別のサイトへ送るには、そこへの `link` を描画する。そのクリックはブラウザ自身がたどる（[§3.3.1](#_3-3-1-link-要素-推奨)）。
 
 ターゲットは、ソースが束縛するものを使って書く：
 
 - ソースの**パラメータ**は名前でターゲットに入る：`"/old/:id" ->> "/items/:id"` は `/old/42` を `/items/42` へ送り、`route.params.id` は `"42"` になる。セグメントは URL にあるとおりに運ばれるので、`/old/a%20b` は `/items/a%20b` に行き着き、`id` は `"a b"` になる。その URL を直接要求したときと同じである。
 - **ワイルドカード**のソースはパスの残りを束縛し、ターゲットの `*` セグメントがそれを戻す：`"/docs/*" ->> "/help/*"` は `/docs/a/b` を `/help/a/b` へ、`/docs` そのものを `/help` へ送る。`*` を含まないターゲットは残りを捨てる：`"/docs/*" ->> "/help"` は `/docs` 以下のすべてのパスを `/help` へ送る。
-- ソースが束縛しない `:name` や `*` をターゲットに書くと [E0125](./errors.md#e0125-redirect-unbound-param) になり、エントリの位置で報告される。ターゲットのそれ以外の部分は書かれたとおりに使われる。
+- ソースが束縛しない `:name` や `*` をターゲットに書くと [E0125](./errors.md#e0125-redirect-unbound-param-redirect-off-origin) になり、エントリの位置で報告される。ターゲットのそれ以外の部分は書かれたとおりに使われる。
 - ターゲットは URL 全体を置き換える。要求された URL のクエリやハッシュは引き継がれない。ターゲットへの `navigate-replace` が引き継がないのと同じである。ターゲットに書かれたクエリやハッシュは残り、パラメータはその前のパスに入る：`"/old/:id" ->> "/items/:id?ref=old"` は `/old/42` を `/items/42?ref=old` へ送る。
 
 行き先そのものがリダイレクトされるなら、ターゲットへの `navigate-replace` と同じく、もう一度リダイレクトされる：ランタイムはどのリダイレクトも持たないパスに行き着くまで連鎖をたどり、最後のターゲットで URL を**1 回だけ**置き換える。最後の `navigate-replace` が残すのと同じく、そのクエリとハッシュも含む。各段はターゲットのパスだけで引くので、`"/a" ->> "/b?x=1"` と `"/b" ->> "/c"` があれば `/c` に行き着く。ターゲットがパス `/404` なら、そのパスにどのエントリがマッチするかにかかわらず連鎖はそこで終わるので、他のすべてのパスにマッチする `"/*" ->> "/"` があっても `"/gone" ->> "/404"` は `/404` の tile を表示する。`"/v1" ->> "/v2"` と `"/v2" ->> "/"` があれば、`/v1` への要求は `/` に行き着き、履歴には `/v1` を要求した位置に `/` が残るので、`navigate-back` はその前のページへ戻る。`sub-routes` マップ内のリダイレクト（[§3.6.3](#_3-6-3-matching-rules)）、アプリの `routes` と `sub-routes` マップをまたぐ連鎖、アプリがマウントされるパス、ルーティングモジュールを渡されたサーバーレンダリング（[ランタイム §10.6.1](./runtime.md#_10-6-1-ssr)）でも同じである。ルーティングモジュールがなければ、サーバーレンダリングがたどるのはパターンが書かれたとおりのパスであるリダイレクトだけである。
@@ -387,6 +397,8 @@ app App
 
 - 1 つのルートマップ（アプリの `routes`、または 1 つの tile の `sub-routes`）の中で、静的パスに対して書かれ静的パスを指すリダイレクトだけで閉じた循環であれば、check が [E0010](./errors.md#e0010-redirect-cycle) として報告する：`"/a" ->> "/b"` と `"/b" ->> "/a"`。パスはランタイムがマッチするのと同じくセグメントごとに比べ、相対的なターゲットはリダイレクト元のパスに対して解決する。
 - それ以外はランタイムが止める：パラメータやワイルドカードを経由するループ（`"/p/:x" ->> "/q/:x"` と `"/q/:x" ->> "/p/:x"`）、ルートマップをまたぐもの、同じパスを繰り返さないもの。ランタイムはパスが戻ってきたとき、または連鎖が 21 回目のリダイレクトを必要としたときに諦め、それを `console.error` に報告し（`[kumiki] redirect loop: /p/1 ->> /q/1 ->> /p/1 — stopped, no redirect applied`、または 22 個のパスを並べた `[kumiki] more than 20 redirects: …`）、リダイレクトを適用しない。要求されたパスは URL に残り、どのリダイレクトにもマッチしなかったものとして描画される（描画するルートがマッチしなければ `/404` の tile）。
+
+ターゲットは実行時になお別のオリジンに行き着きうる。パラメータやワイルドカードで始まるターゲットはその部分を訪問者の URL から取り、check はそれを見ない：`"/go/:x" ->> ":x"` は check を通り、`/go/mailto:me@example.com` を `mailto:me@example.com` へ送る。`"/go/*" ->> "*"` が `/go/https:/example.com` を `https:/example.com` へ送るのも同じである。コンパイラを通さずランタイム API で渡されたルート表は、それを書かれたとおりに含みうる。ランタイムは連鎖がそこに行き着いたところで、ループを止めるのと同じく止める：それを `console.error` に報告し（`[kumiki] redirect to another origin: /b ->> /away ->> https://example.com/away — stopped, no redirect applied`）、その連鎖のリダイレクトをどれも適用しない。どちらのルータでも、`sub-routes` マップでも、ルーティングモジュールの有無にかかわらずサーバーレンダリングでも同じなので、要求されたパスは URL に残り、どのリダイレクトにもマッチしなかったものとして描画される。
 
 ---
 

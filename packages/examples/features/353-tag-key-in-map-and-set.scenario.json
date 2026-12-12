@@ -1,0 +1,35 @@
+{
+  "steps": [
+    {
+      "label": "a Set and a Map holding the key \"_tag\" show as a Set and a Map",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": [
+          "tags: [\"_tag\", \"a\"], to-list 2",
+          "some: {\"_tag\": \"Some\", \"_0\": \"x\"}"
+        ]
+      }
+    },
+    {
+      "label": "to-list, filter and map read them by their entries",
+      "do": { "click": "#go" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": [
+          "listed: [\"_tag\", \"a\"]",
+          "picked: [\"_tag\"]",
+          "kept: {}, keptN: {\"a\": \"b\"}",
+          "moved: {\"_tag\": \"Some!\", \"_0\": \"x!\"}",
+          "movedN: {\"_tag\": \"_tag=None\", \"a\": \"a=b\"}"
+        ],
+        "state": {
+          "listed": ["_tag", "a"],
+          "picked": { "_tag": true },
+          "keptN": { "a": "b" },
+          "moved": { "_tag": "Some!", "_0": "x!" },
+          "movedN": { "_tag": "_tag=None", "a": "a=b" }
+        }
+      }
+    }
+  ]
+}

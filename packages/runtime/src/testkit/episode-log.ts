@@ -28,11 +28,18 @@ type EpisodeEffectEndStep = {
   ts?: number;
 };
 
+/**
+ * Something released: an emit's `effect-start` with no `effect-end` to come, when `targetId` is
+ * the effect's name, or what an `http.cancel` emit's `EffectId` named.
+ */
+type EpisodeEffectCancelStep = { kind: "effect-cancel"; targetId: string; ts?: number };
+
 export type EpisodeStepLite =
   | EpisodeReducerStep
   | EpisodeBindStep
   | { kind: "effect-start"; name: string; args?: unknown; ts?: number }
   | EpisodeEffectEndStep
+  | EpisodeEffectCancelStep
   | { kind: "signal-update"; "dirty-slots"?: string[]; "binds-updated"?: string[]; ts?: number }
   | {
       kind: "panic";

@@ -115,9 +115,9 @@ tile Nav = row(
 
 `link` automatically uses the `nav.push` capability (implicitly). Unlike `<a href>`, it does not trigger a full reload.
 
-`to` names a path **this app serves**. A target on another origin — `https://example.com/docs`, or a `mailto:` / `tel:` URL — is one the router cannot serve: only a same-origin URL can reach `history.pushState`. Such a link is not intercepted at all; the browser keeps the click and navigates it exactly as an `<a href>` would. `external` ([stdlib §2.3.2](./stdlib.md#_2-3-2-text-elements)) is how a link *says* it leaves the app, and additionally opens it in a new browsing context — it is not what makes an off-origin link work. An absolute URL to this origin (`http://localhost:3000/todos`) is same-origin, so the router takes it rather than the browser.
+`to` names a path **this app serves**. A target on another origin — `https://example.com/docs`, or a `mailto:` / `tel:` URL — is one the router cannot serve: only a same-origin URL can reach `history.pushState`. Such a link is not intercepted at all; the browser keeps the click and navigates it exactly as an `<a href>` would. `external` ([stdlib §2.3.2](./stdlib.md#_2-3-2-text-elements)) is how a link *says* it leaves the app, and additionally opens it in a new browsing context — it is not what makes an off-origin link work. An absolute URL to this origin (`http://localhost:3000/todos`) is same-origin, so the router takes it rather than the browser. A target is on another origin when it names a scheme or a host of its own and, read as the browser reads an `href` in the page — against the document's base URL, which a sandboxed frame's `about:srcdoc` takes from its parent — leads to an origin other than the page's: `//example.com/docs` and `/\example.com/docs` name the host `example.com`, and `http:b` on an `https:` page names the host `b`. In a sandboxed frame, whose origin is opaque, every such target is on another origin. A link to a scheme other than `http:`, `https:`, `mailto:`, `tel:` and `sms:`, such as `javascript:`, is cancelled, as is one that names an origin but is no URL, such as `http://[`, which no browser follows; the runtime says why on `console.warn`.
 
-A `to` that is not a path — `?page=2`, `#faq`, `install`, `../guide`, or `""` — is relative. It resolves against the current location by the URL standard, as a browser resolves an `href` on a page with no `<base>`: on `/docs/intro`, `?page=2` goes to `/docs/intro?page=2`, `#faq` to `/docs/intro#faq`, `install` to `/docs/install`, `../guide` to `/guide`, and `""` to the path and query already shown, without the hash. A `path` given to `navigate` / `navigate-replace` (§3.3.2) resolves the same way. A path (`/docs`) is not resolved against anything, but it is held as the URL parser writes it, as every target is (§3.1.1). `#faq` on the page already shown is an in-page jump, which scrolls to the element it names rather than switching routes ([§3.9](#_3-9-scroll-restoration)).
+A `to` that is not a path — `?page=2`, `#faq`, `install`, `../guide`, or `""` — is relative. It resolves against the current location by the URL standard, as a browser resolves an `href` on a page with no `<base>`: on `/docs/intro`, `?page=2` goes to `/docs/intro?page=2`, `#faq` to `/docs/intro#faq`, `install` to `/docs/install`, `../guide` to `/guide`, and `""` to the path and query already shown, without the hash. A `path` given to `navigate` / `navigate-replace` (§3.3.2) resolves the same way. One that resolves to a path beginning `//` goes to that path of this app: on `/docs/intro`, `.//x` goes to the path `//x`, not to a host `x`. A path (`/docs`) is not resolved against anything, but it is held as the URL parser writes it, as every target is (§3.1.1). `#faq` on the page already shown is an in-page jump, which scrolls to the element it names rather than switching routes ([§3.9](#_3-9-scroll-restoration)).
 
 The router resolves against the current location, never the document's base URL. The page `kumiki build` writes has `<base href="/">`, so a relative link's own `href`, which the browser shows on hover and follows for a modified click or "open in new tab", resolves against `/` instead: on `/docs/intro`, a plain click on `install` goes to `/docs/install`, and the `href` names `/install`. Under the memory router the `href` resolves against the host page's URL. Write a path where the two must agree.
 
@@ -134,10 +134,18 @@ reducer save  on=ui.click(SaveBtn)
 Built-in effects — their signatures; a program emits them without declaring them ([E0234](./errors.md#e0234-reserved-effect-name)):
 
 ```kumiki fragment
-effect navigate         cap=nav.push     in={path: Text, params: Map(Text, Text)}    out=Unit
-effect navigate-replace cap=nav.replace  in={path: Text, params: Map(Text, Text)}    out=Unit
-effect navigate-back    cap=nav.back     in=Unit                                     out=Unit
+effect navigate         cap=nav.push     in={path: Text, params: Map(Text, Text), query: Map(Text, Text), external: Bool}    out=Unit
+effect navigate-replace cap=nav.replace  in={path: Text, params: Map(Text, Text), query: Map(Text, Text), external: Bool}    out=Unit
+effect navigate-back    cap=nav.back     in=Unit                                                                             out=Unit
 ```
+
+A `path` is a target as a link's `to` is ([§3.3.1](#_3-3-1-the-link-element-recommended)), under either router: one on the page's origin is the router's, with or without `external`, and the effect moves the app there. A template written as one of this app's paths stays one whatever its `params` hold: `{path: "/{team}/{user}", params: {team: "", user: "evil.com"}}` goes to the path `//evil.com` of this app, not to the host `evil.com`.
+
+A target on another origin leaves the app only when the effect says so with `external: true`. A link the browser follows has a visitor's click behind it; a `navigate` runs whatever path a reducer computed, which may come from what a visitor sent, such as a `?next=` after sign-in. Without `external`, such a target is refused: nothing navigates, and the effect's `err` has a `message` naming the target's origin, or its scheme where it has none (`"https://example.com" is outside this app; add external: true to follow it`). `external: true` on a target taken from what a visitor sent makes the app an open redirect, so write it where the app means to send visitors to that target.
+
+With `external: true`, the router does not move and the browser takes the target, under either router: `navigate` calls `location.assign` and `navigate-replace` calls `location.replace`. A target that loads another document, such as an `https:` URL, unloads the app rather than moving it between its routes, so no `route.leave` reducer runs and no leave guard holds the move ([§3.5.2](#_3-5-2-leave-guard)), as for a link the browser follows; `navigate` adds a history entry for it and `navigate-replace` replaces the current one. A `mailto:`, `tel:` or `sms:` target loads no document: the browser hands it to another application, the app stays where it is, and no history entry is added. A browser may ignore one with no user activation behind it, as when an `http.ok` reducer emits it, and the effect still answers `ok`. Under the memory router the document is the one the app is embedded in — the frame of an iframe, the host page of a Web Component — as for a link in it.
+
+A target no link is followed to is refused with or without `external`: a scheme other than `http:`, `https:`, `mailto:`, `tel:` and `sms:`, such as `javascript:` or `data:` (`"javascript:" is a scheme this runtime does not navigate to`), or a target that names an origin but is no URL, such as `https://exa mple.com/x`. The `message` names the scheme rather than the whole target, and shows a target that is no URL cut at 200 characters.
 
 ### 3.3.3 Dynamic Path Construction
 
@@ -149,7 +157,7 @@ emit navigate({path: "/todos/{id}", params: {"id": todo.id.show}})
 
 ### 3.3.4 Router source: `history` vs `memory`
 
-By default the runtime reads and writes the **ambient document** location/history: `mount(app, el)` resolves the initial route from `location.pathname` and `navigate` / link clicks call `history.pushState` / `replaceState`. This is correct for an app served at a real origin.
+By default the runtime reads and writes the **ambient document** location/history: `mount(app, el)` resolves the initial route from `location.pathname` and `navigate` / link clicks to a target on the page's origin call `history.pushState` / `replaceState`. This is correct for an app served at a real origin.
 
 In an **embedded or sandboxed host** — the docs playground `<iframe srcdoc sandbox="allow-scripts">`, a Web Component, any embed where the Kumiki app does not own the top-level URL — there is no real path (initial matching would fall to `/404`) and the origin is opaque (`history.pushState` throws `SecurityError`). For those, mount with the **memory router**:
 
@@ -157,7 +165,7 @@ In an **embedded or sandboxed host** — the docs playground `<iframe srcdoc san
 mount(app, el, { router: "memory", initialPath: "/" }); // initialPath optional, defaults to "/"
 ```
 
-The memory router holds the current path in memory: the initial route resolves from `initialPath` (not `location`), and `navigate` / `navigate-replace` / `navigate-back` / link clicks update that in-memory path and re-render without touching `history.*`. Path params, query, redirects (`->>`), the `/404` fallback, and a relative target ([§3.3.1](#_3-3-1-the-link-element-recommended)), which resolves against the in-memory location, all behave identically — only the *source* of the location changes. A path with a space or a non-ASCII character is held percent-encoded under both routers, as the URL standard resolves it: `initialPath` and every pushed target go through the URL parser, as the browser puts `location.pathname` through it (§3.1.1). `router: "history"` remains the default, so apps served at a real origin are unaffected. The embedding seams expose it: the auto-mounting bundle reads `globalThis.__kumikiMount` (e.g. `{ router: "memory" }`) before mounting, and `defineKumikiElement(tag, app, { router: "memory" })` forwards it to the Web Component.
+The memory router holds the current path in memory: the initial route resolves from `initialPath` (not `location`), and `navigate` / `navigate-replace` / `navigate-back` / link clicks update that in-memory path and re-render without touching `history.*`. A link to another origin, or a `navigate` to one with `external: true`, leaves the page under this router too (§3.3.2). Path params, query, redirects (`->>`), the `/404` fallback, and a relative target ([§3.3.1](#_3-3-1-the-link-element-recommended)), which resolves against the in-memory location, all behave identically — only the *source* of the location changes. A path with a space or a non-ASCII character is held percent-encoded under both routers, as the URL standard resolves it: `initialPath` and every pushed target go through the URL parser, as the browser puts `location.pathname` through it (§3.1.1). `router: "history"` remains the default, so apps served at a real origin are unaffected. The embedding seams expose it: the auto-mounting bundle reads `globalThis.__kumikiMount` (e.g. `{ router: "memory" }`) before mounting, and `defineKumikiElement(tag, app, { router: "memory" })` forwards it to the Web Component.
 
 ---
 
@@ -307,11 +315,11 @@ The `in` type of the `navigate` effect is an extended version that allows this:
 
 ```kumiki fragment
 effect navigate cap=nav.push
-                in={path: Text, params: Map(Text, Text), query: Map(Text, Text)}
+                in={path: Text, params: Map(Text, Text), query: Map(Text, Text), external: Bool}
                 out=Unit
 ```
 
-`params` and `query` default to `{}` when unspecified.
+`params` and `query` default to `{}` when unspecified, and `external` to `false` (§3.3.2).
 
 ---
 
@@ -372,13 +380,15 @@ app App
     }
 ```
 
-`->>` is a **static redirect**. The moment it matches, it performs the equivalent of `navigate-replace`. It applies only when it is the entry that owns the path under [§3.1.2](#_3-1-2-match-order): a more specific rendering route declared anywhere in the table wins over it. A target that is not a path resolves against the path it redirects from, as a link's does ([§3.3.1](#_3-3-1-the-link-element-recommended)): `"/docs/old" ->> "moved"` goes to `/docs/moved`.
+`->>` is a **static redirect**. The moment it matches, it replaces the URL with its target, as a `navigate-replace` to a target on the app's origin does. Unlike a `navigate-replace` with `external: true`, it never leaves for another origin (below). It applies only when it is the entry that owns the path under [§3.1.2](#_3-1-2-match-order): a more specific rendering route declared anywhere in the table wins over it. A target that is not a path resolves against the path it redirects from, as a link's does ([§3.3.1](#_3-3-1-the-link-element-recommended)): `"/docs/old" ->> "moved"` goes to `/docs/moved`.
+
+A target names a path this app serves. One that names an origin of its own does not: a scheme, as in `https://example.com/away`, a `mailto:` or `tel:` URL, or `http:b`, whichever scheme the app is served on, or a host, as in `//cdn.example.com/a`. A redirect replaces the URL inside the app's own history, which only a URL on the app's origin can enter. Check reports such a target at the entry as [E0125](./errors.md#e0125-redirect-unbound-param-redirect-off-origin) (`redirect-off-origin`), whichever origin it names, since the table holds none to compare it with. A target is judged once it resolves against its source, so `"/old" ->> ".//evil.com"` lands on the path `//evil.com` of this app. To send a visitor to another site, render a `link` to it, whose click the browser follows itself ([§3.3.1](#_3-3-1-the-link-element-recommended)).
 
 The target is written in terms of what the source binds:
 
 - A **parameter** of the source is put into the target by name: `"/old/:id" ->> "/items/:id"` sends `/old/42` to `/items/42`, where `route.params.id` is `"42"`. The segment is carried as the URL has it, so `/old/a%20b` lands on `/items/a%20b` and `id` is `"a b"`, as if that URL had been asked for directly.
 - A **wildcard** source binds the rest of the path, and a `*` segment in the target puts it back: `"/docs/*" ->> "/help/*"` sends `/docs/a/b` to `/help/a/b`, and `/docs` itself to `/help`. A target with no `*` drops the rest: `"/docs/*" ->> "/help"` sends every path under `/docs` to `/help`.
-- A `:name` or `*` in the target that the source does not bind is [E0125](./errors.md#e0125-redirect-unbound-param), reported at the entry. Nothing else in the target is touched.
+- A `:name` or `*` in the target that the source does not bind is [E0125](./errors.md#e0125-redirect-unbound-param-redirect-off-origin), reported at the entry. Nothing else in the target is touched.
 - The target replaces the whole URL. A query or a hash on the requested URL is not carried over, as a `navigate-replace` to the target would not carry it. A query or a hash written in the target is kept, and a parameter is put into the path before it: `"/old/:id" ->> "/items/:id?ref=old"` sends `/old/42` to `/items/42?ref=old`.
 
 A target that is itself redirected is redirected again, as a `navigate-replace` to it would be: the runtime follows the chain until it reaches a path no redirect owns, and replaces the URL **once**, with the last target, its query and hash included, as the last `navigate-replace` would leave them. Each step looks up the target's path alone, so `"/a" ->> "/b?x=1"` with `"/b" ->> "/c"` lands on `/c`. A chain ends where a target is the path `/404`, whatever entry would match that path, so `"/gone" ->> "/404"` shows the `/404` tile even beside a `"/*" ->> "/"` that matches every other path. With `"/v1" ->> "/v2"` and `"/v2" ->> "/"`, a request for `/v1` lands on `/`, and history holds `/` where `/v1` was asked for, so `navigate-back` returns to the page before it. The same holds for a redirect inside a `sub-routes` map ([§3.6.3](#_3-6-3-matching-rules)), for a chain that passes between the app's `routes` and a `sub-routes` map, for the path the app mounts at, and for server rendering when it is handed the routing module ([Runtime §10.6.1](./runtime.md#_10-6-1-ssr)). Without the routing module, server rendering follows only redirects whose pattern is the path as written.
@@ -387,6 +397,8 @@ A chain that never reaches a page — one that comes back to a path it has alrea
 
 - When it is a cycle of redirects each written for a static path and naming a static path, in one route map (the app's `routes`, or one tile's `sub-routes`), check reports it as [E0010](./errors.md#e0010-redirect-cycle): `"/a" ->> "/b"` with `"/b" ->> "/a"`. Paths are compared as the runtime matches them, segment by segment, with a relative target resolved against the path it redirects from.
 - Any other is stopped at run time — a loop through a parameter or a wildcard (`"/p/:x" ->> "/q/:x"` with `"/q/:x" ->> "/p/:x"`), one that crosses between route maps, or one that never repeats a path. The runtime gives up when a path comes back, or when a chain would take a 21st redirect, reports it on `console.error` (`[kumiki] redirect loop: /p/1 ->> /q/1 ->> /p/1 — stopped, no redirect applied`, or `[kumiki] more than 20 redirects: …` with the 22 paths), and applies no redirect: the requested path stays in the URL and renders as if no redirect matched it — the `/404` tile, unless a route that renders matches it.
+
+A target can still reach another origin at run time. One led by a parameter or a wildcard takes that part from the visitor's URL, which check does not see: `"/go/:x" ->> ":x"` passes check and sends `/go/mailto:me@example.com` to `mailto:me@example.com`, as `"/go/*" ->> "*"` sends `/go/https:/example.com` to `https:/example.com`. A route table handed to the runtime through its API, without the compiler, can hold one as written. The runtime stops a chain where it reaches one, as it stops a loop: it reports it on `console.error` (`[kumiki] redirect to another origin: /b ->> /away ->> https://example.com/away — stopped, no redirect applied`) and applies no redirect of the chain. This holds under either router, in a `sub-routes` map, and in server rendering with or without the routing module, so the requested path stays in the URL and renders as if no redirect matched it.
 
 ---
 

@@ -9,10 +9,12 @@ import {
   type EnvRead,
   emptyRoute,
   entryKey,
+  initialValues,
   isGatedCap,
   KumikiPanic,
   type PanicCategory,
   type PanicCauseLink,
+  type PanicRecord,
   type PathGap,
   panicInfo,
   type ReducerSpec,
@@ -22,6 +24,7 @@ import {
   reportRejectedBatch,
   slotAccepts,
   standInValue,
+  userPanicInfo,
   valueEqual,
   withEnvReplay,
 } from "../core.ts";
@@ -58,6 +61,21 @@ type MissingEntryReducer = {
   reducer?: string;
   message: string;
 };
+
+/**
+ * The most reducers one effect chain runs in a replayed episode or a mocked reducer-test, the one
+ * that starts it included. Each mocked result is delivered at once, so a chain whose reducers keep
+ * emitting would otherwise never return.
+ */
+export const CHAIN_LIMIT = 10000;
+
+/** A chain stopped at {@link CHAIN_LIMIT} with `reducer` still to run, and how that reads. */
+export type ChainCut = { reducer: string; message: string };
+
+export function chainCut(reducer: string): ChainCut {
+  const running = `effect chain still running after ${CHAIN_LIMIT} reducers`;
+  return { reducer, message: `${running} — stopped, "${reducer}" not run` };
+}
 
 export type ReplayEvent =
   | {
@@ -112,9 +130,17 @@ export type ReplayEvent =
       name: string;
       outcome: "ok" | "err" | null;
       value: unknown;
-      source: "from-log" | "fixed" | "ignored";
+      /**
+       * Where `outcome` and `value` came from. `ignored`: nowhere, as an `ignore` mock or no mock
+       * asks; `missing`: nowhere, because a `from-log` mock found no recorded result left.
+       */
+      source: "from-log" | "fixed" | "ignored" | "missing";
     }
-  /** A refused emit releasing the `effect-start` its policy claimed at the emit. */
+  /**
+   * An emit's `effect-start` released with no result: a refused emit's, under a policy that claimed
+   * it at the emit, or one the log recorded a cancel for in place of a result, which a `from-log`
+   * mock answers with that cancel.
+   */
   | { kind: "effect-cancel"; episodeId: string; stepIndex: number; name: string }
   | { kind: "signal-update"; episodeId: string; stepIndex: number; dirty: string[] }
   | {
@@ -128,7 +154,12 @@ export type ReplayEvent =
       cause?: PanicCauseLink[];
       category?: PanicCategory;
     }
-  | { kind: "episode-end"; episodeId: string };
+  | {
+      kind: "episode-end";
+      episodeId: string;
+      /** The chain was still running at {@link CHAIN_LIMIT} reducers, and was stopped there. */
+      chainCut?: ChainCut;
+    };
 
 export type ReplayObserver = (event: ReplayEvent) => "continue" | "stop";
 
@@ -162,10 +193,17 @@ export type ReplayReport = {
   envDrift: EnvDrift;
   /** Episodes whose entry reducer's recorded result was not in the log. */
   entryResultsMissing: { episodeId: string; reducer: string }[];
+  /** Emits a `from-log` mock found no recorded result left for, one entry for each. */
+  fromLogResultsMissing: { episodeId: string; effect: string }[];
   /**
    * Episodes not replayed, for the reasons `episode-start`'s `entryReducerMissing` gives.
    */
   entryReducersMissing: ({ episodeId: string } & MissingEntryReducer)[];
+  /**
+   * Episodes whose effect chain was stopped at {@link CHAIN_LIMIT}, as `episode-end`'s `chainCut`
+   * gives them; one replay stopped before its `episode-end` is here too.
+   */
+  chainsCut: ({ episodeId: string } & ChainCut)[];
   /**
    * Episodes replay ran: every one it reached, up to and including the one `untilStep` stopped in, but those in `entryReducersMissing`.
    */
@@ -179,8 +217,108 @@ export function seedRoute(live: Record<string, unknown>): void {
 /** Reset `app.live` to the slot defaults (hermetic start). */
 export function resetLiveFromSlots(app: ReplayApp): void {
   for (const k of Object.keys(app.live)) delete app.live[k];
-  for (const [k, m] of Object.entries(app.slots)) app.live[k] = m.value;
+  Object.assign(app.live, initialValues(app.slots));
   seedRoute(app.live);
+}
+
+/** What the log recorded for one emit of an effect: its result, or a cancel in place of one. */
+type RecordedOutcome =
+  | { kind: "result"; result: "ok" | "err"; value: unknown }
+  | { kind: "cancelled" };
+
+/**
+ * One emit of an effect as the log recorded it: the input its `effect-start` carried, as the log
+ * keeps it, and what the run recorded for it. `input` is absent when the log has no
+ * `effect-start` for the emit or kept no `args` on it, and `outcome` when it recorded nothing.
+ */
+type RecordedEmit = { input?: { value: unknown }; outcome?: RecordedOutcome; spent: boolean };
+
+/** `value` as the log keeps it, which writes each step as JSON. */
+function asLogged(value: unknown): unknown {
+  const text = JSON.stringify(value);
+  return text === undefined ? undefined : JSON.parse(text);
+}
+
+/**
+ * The emits `ep` recorded of each effect, in the order of their `effect-start` steps. Each takes
+ * the next of the effect's outcomes in the order the log lists them: the result an `effect-end`
+ * carried, or an `effect-cancel` naming the effect, which the run recorded in place of a result
+ * for an emit it released first, as when a newer emit replaced a `debounce` timer or disposing the
+ * app cancelled a launch. An outcome with no `effect-start` left to take it is an emit of its own.
+ * The cancel an `http.cancel` emit records names an `EffectId`, not an effect, so no emit of an
+ * effect is answered with it.
+ */
+function recordedEmits(ep: EpisodeLogEntry): Map<string, RecordedEmit[]> {
+  const emits = new Map<string, RecordedEmit[]>();
+  const of = (name: string): RecordedEmit[] => {
+    const list = emits.get(name) ?? [];
+    emits.set(name, list);
+    return list;
+  };
+  const answer = (name: string, outcome: RecordedOutcome): void => {
+    const list = of(name);
+    const open = list.find((e) => e.outcome === undefined);
+    if (open) open.outcome = outcome;
+    else list.push({ outcome, spent: false });
+  };
+  for (const s of ep.steps) {
+    if (s.kind === "effect-start") {
+      const input = Object.hasOwn(s, "args") ? { value: asLogged(s.args) } : undefined;
+      of(s.name).push({ ...(input ? { input } : {}), spent: false });
+    } else if (s.kind === "effect-end") {
+      answer(s.name, { kind: "result", result: s.result, value: s.value });
+    } else if (s.kind === "effect-cancel") {
+      answer(s.targetId, { kind: "cancelled" });
+    }
+  }
+  return emits;
+}
+
+/** How many of `emits`, from the first, it takes to reach the `used`th result among them. */
+function pastResults(emits: readonly RecordedEmit[], used: number): number {
+  let results = 0;
+  for (const [i, e] of emits.entries()) {
+    if (e.outcome?.kind !== "result") continue;
+    results++;
+    if (results === used) return i + 1;
+  }
+  return emits.length;
+}
+
+/**
+ * The first of `emits` not spent yet whose recorded input is `input`, as the log keeps it, now
+ * spent. One the log kept no input for matches any.
+ */
+function takeRecorded(emits: RecordedEmit[] | undefined, input: unknown): RecordedEmit | undefined {
+  const logged = asLogged(input);
+  const match = emits?.find(
+    (e) => !e.spent && (e.input === undefined || valueEqual(e.input.value, logged)),
+  );
+  if (match) match.spent = true;
+  return match;
+}
+
+/**
+ * How many more emits of each effect `ep`'s `reducer` steps name than it recorded `effect-start`
+ * steps for, for an effect whose policy drops an emit without recording its `effect-start`:
+ * `throttle` inside its window, and `once` for an input it has had. The program's policy decides,
+ * as a log trimmed of an `effect-start` reads the same.
+ */
+function droppedEmits(app: ReplayApp, ep: EpisodeLogEntry): Map<string, number> {
+  const unstarted = new Map<string, number>();
+  const count = (name: string, by: number): void => {
+    unstarted.set(name, (unstarted.get(name) ?? 0) + by);
+  };
+  for (const s of ep.steps) {
+    if (s.kind === "reducer") for (const name of s.emits ?? []) count(name, 1);
+    if (s.kind === "effect-start") count(s.name, -1);
+  }
+  const dropped = new Map<string, number>();
+  for (const [name, n] of unstarted) {
+    const policy = Object.hasOwn(app.effects, name) ? app.effects[name]?.policy : undefined;
+    if (n > 0 && (policy?.kind === "throttle" || policy?.kind === "once")) dropped.set(name, n);
+  }
+  return dropped;
 }
 
 function entryPayload(
@@ -224,6 +362,11 @@ function refusalOf(app: ReplayApp, name: string): EmitRefusal | undefined {
   return { category: "capability", cap };
 }
 
+/** Whether `r` runs on `app.error`. */
+function isAppErrorReducer(r: ReducerSpec): boolean {
+  return r.event.kind === "lifecycle" && r.event.name === "app.error";
+}
+
 /** A `reducer` step, or a `panic` step that names the reducer whose body threw. */
 type EntryStep = EpisodeReducerStep | (EpisodeStepLite & { kind: "panic"; name: string });
 
@@ -250,6 +393,8 @@ export function executeEpisode(
     category?: PanicCategory;
   }[];
   unhandledErrors: { effect: string }[];
+  /** The episode's chain, when it was stopped at {@link CHAIN_LIMIT}. */
+  cut?: ChainCut;
   stopped: boolean;
 } {
   const panics: {
@@ -351,8 +496,26 @@ export function executeEpisode(
     return { panics, unhandledErrors, stopped: false };
   }
 
-  // Per-effect FIFO of recorded effect-end values for `from-log` mocks.
-  const recordedResults: Record<string, { result: "ok" | "err"; value: unknown }[]> = {};
+  // Per effect, the emits the log recorded, which `from-log` mocks answer emits from.
+  const logged = recordedEmits(ep);
+  // The entry reducer used up as many of an effect's results as `cursors` counts, and a mock goes
+  // on after the last of them, past any cancel the log recorded ahead of it.
+  for (const [name, used] of Object.entries(cursors)) {
+    const list = logged.get(name) ?? [];
+    for (const e of list.slice(0, pastResults(list, used))) e.spent = true;
+  }
+  // Emits a `from-log` mock answers with nothing, as the run's policy did, when the log recorded
+  // no emit of their input left.
+  const dropped = droppedEmits(app, ep);
+  // An emit's `effect-start`, then, when `recorded` is the cancel the log has in place of its
+  // result, that cancel. Says whether replay stopped there.
+  const replayStart = (
+    recorded: RecordedOutcome | undefined,
+    start: Extract<ReplayEvent, { kind: "effect-start" }>,
+  ): boolean =>
+    emit(start) ||
+    (recorded?.kind === "cancelled" &&
+      emit({ kind: "effect-cancel", episodeId: ep.id, stepIndex: 0, name: start.name }));
   const recordedEnvReads: Record<string, EnvRead[][]> = {};
   const harvestEnvReads = (name: string | undefined, reads: EnvRead[] | undefined): void => {
     if (name === undefined) return;
@@ -361,11 +524,6 @@ export function executeEpisode(
     recordedEnvReads[name] = list;
   };
   for (const s of ep.steps) {
-    if (s.kind === "effect-end") {
-      const list = recordedResults[s.name] ?? [];
-      list.push({ result: s.result, value: s.value });
-      recordedResults[s.name] = list;
-    }
     if (s.kind === "reducer" || s.kind === "panic") harvestEnvReads(s.name, s["env-reads"]);
   }
   const envCursors: Record<string, number> = {};
@@ -377,12 +535,14 @@ export function executeEpisode(
     return list[idx] ?? [];
   };
 
-  // The steps the live dispatcher writes for an emit it refuses: the panic alone, or, under a
-  // policy that claims the `effect-start` at the emit, that start, the panic, then the cancel that
-  // releases it. Nothing runs, so no result follows. Says whether replay stopped there.
+  // The steps the live dispatcher writes for an emit it refuses: the panic, then the `app.error`
+  // reducers' steps, or, under a policy that claims the `effect-start` at the emit, that start
+  // before the panic and the cancel that releases it after. The effect does not run, so no result
+  // follows. Says whether replay stopped there.
   const replayRefusal = (
     refused: { effect: string; args?: unknown[] },
     why: EmitRefusal,
+    emitter: ReducerSpec,
   ): boolean => {
     const name = refused.effect;
     const policy = Object.hasOwn(app.effects, name) ? app.effects[name]?.policy : undefined;
@@ -393,21 +553,39 @@ export function executeEpisode(
     const panic = { message: rec.message, location: rec.location, category: rec.category };
     panics.push(panic);
     if (emit({ kind: "panic", episodeId: ep.id, stepIndex: 0, ...panic })) return true;
-    return claimed && emit({ kind: "effect-cancel", ...at });
+    // Such a policy launches the emit, and the dispatcher refuses it, once this episode's batch
+    // is over. The run told `app.error` then, in an episode of its own, which the log carries and
+    // replay replays as it does any other.
+    if (claimed) return emit({ kind: "effect-cancel", ...at });
+    return tellAppError(emitter, rec, rec.location);
   };
 
   const queue: { reducer: ReducerSpec; payload: Record<string, unknown> }[] = [
     { reducer: entry, payload: entryIn ?? {} },
   ];
+  const appErrorReducers = app.reducers.filter(isAppErrorReducer);
 
   let guard = 0;
   const dirtyForEpisode = new Set<string>();
 
-  while (queue.length > 0 && guard++ < 10000) {
-    const job = queue.shift();
-    if (!job) break;
-    const outcome = withEnvReplay(takeEnvReads(job.reducer.name), () =>
-      job.reducer.apply(app.live, job.payload),
+  // The run tells the program's `app.error` reducers about a reducer's panic, and about an emit
+  // the dispatcher refuses as the reducer's batch goes out, there and then, inside the episode.
+  // A failure of an `app.error` reducer's own is not told to them again, and the server pass that
+  // records an `ssr.hydrate` bootstrap tells no one. Says whether replay stopped there.
+  function tellAppError(failed: ReducerSpec, rec: PanicRecord, location: string): boolean {
+    if (isAppErrorReducer(failed) || ep.trigger.kind === "ssr.hydrate") return false;
+    const $event = userPanicInfo(rec, location, ep.id);
+    for (const handler of appErrorReducers) {
+      if (runReducer(handler, { $event })) return true;
+    }
+    return false;
+  }
+
+  // Runs `reducer` on `payload`: its body, its writes and its emits, each emit's mocked result
+  // queuing the reducers it runs. Says whether replay stopped there.
+  function runReducer(reducer: ReducerSpec, payload: Record<string, unknown>): boolean {
+    const outcome = withEnvReplay(takeEnvReads(reducer.name), () =>
+      reducer.apply(app.live, payload),
     );
     const stepEnv: EnvDrift = {
       live: outcome.env.live,
@@ -421,7 +599,7 @@ export function executeEpisode(
     if (!outcome.ok) {
       const e = outcome.error;
       const rec = panicInfo(e, "reducer");
-      const location = rec.location ?? `reducer "${job.reducer.name}"`;
+      const location = rec.location ?? `reducer "${reducer.name}"`;
       const panicEntry: {
         message: string;
         location?: string;
@@ -444,12 +622,12 @@ export function executeEpisode(
           category: rec.category,
         })
       ) {
-        return { panics, unhandledErrors, stopped: true };
+        return true;
       }
-      continue;
+      return tellAppError(reducer, rec, `reducer "${reducer.name}"`);
     }
     const res = outcome.value;
-    const written = writeSlots(job.reducer.name, res);
+    const written = writeSlots(reducer.name, res);
     const diffs = written ?? [];
     for (const d of diffs) dirtyForEpisode.add(d.name);
     if (
@@ -457,23 +635,34 @@ export function executeEpisode(
         kind: "reducer",
         episodeId: ep.id,
         stepIndex: 0,
-        name: job.reducer.name,
+        name: reducer.name,
         slotDiffs: diffs,
         ...(envClean ? {} : { env: stepEnv }),
       })
     ) {
-      return { panics, unhandledErrors, stopped: true };
+      return true;
     }
-    if (written === null) continue;
+    if (written === null) return false;
     for (const eEmit of res.emits ?? []) {
       const refusal = refusalOf(app, eEmit.effect);
       if (refusal !== undefined) {
-        if (replayRefusal(eEmit, refusal)) return { panics, unhandledErrors, stopped: true };
+        if (replayRefusal(eEmit, refusal, reducer)) return true;
         continue;
       }
       const mock = mocks[eEmit.effect];
+      let recorded: RecordedOutcome | undefined;
+      if (mock?.policy === "from-log") {
+        const match = takeRecorded(logged.get(eEmit.effect), eEmit.args?.[0]);
+        recorded = match?.outcome;
+        const drops = dropped.get(eEmit.effect) ?? 0;
+        if (!match && drops > 0) {
+          // The run dropped it before recording an `effect-start`, so replay records nothing.
+          dropped.set(eEmit.effect, drops - 1);
+          continue;
+        }
+      }
       if (
-        emit({
+        replayStart(recorded, {
           kind: "effect-start",
           episodeId: ep.id,
           stepIndex: 0,
@@ -481,8 +670,10 @@ export function executeEpisode(
           args: eEmit.args ?? [],
         })
       ) {
-        return { panics, unhandledErrors, stopped: true };
+        return true;
       }
+      // The run released this emit before it had a result, so nothing follows its cancel.
+      if (recorded?.kind === "cancelled") continue;
       if (!mock || mock.policy === "ignore") {
         if (
           emit({
@@ -495,7 +686,7 @@ export function executeEpisode(
             source: "ignored",
           })
         ) {
-          return { panics, unhandledErrors, stopped: true };
+          return true;
         }
         continue;
       }
@@ -503,9 +694,6 @@ export function executeEpisode(
       let value: unknown;
       let source: "from-log" | "fixed";
       if (mock.policy === "from-log") {
-        const list = recordedResults[eEmit.effect] ?? [];
-        const idx = cursors[eEmit.effect] ?? 0;
-        const recorded = list[idx];
         if (!recorded) {
           if (
             emit({
@@ -515,14 +703,13 @@ export function executeEpisode(
               name: eEmit.effect,
               outcome: null,
               value: null,
-              source: "ignored",
+              source: "missing",
             })
           ) {
-            return { panics, unhandledErrors, stopped: true };
+            return true;
           }
           continue;
         }
-        cursors[eEmit.effect] = idx + 1;
         outcome = recorded.result;
         value = standInValue(app.effects[eEmit.effect], outcome, recorded.value);
         source = "from-log";
@@ -542,7 +729,7 @@ export function executeEpisode(
           source,
         })
       ) {
-        return { panics, unhandledErrors, stopped: true };
+        return true;
       }
       let matched = 0;
       for (const r of app.reducers) {
@@ -560,7 +747,20 @@ export function executeEpisode(
       }
       if (outcome === "err" && matched === 0) unhandledErrors.push({ effect: eEmit.effect });
     }
+    return false;
   }
+
+  while (queue.length > 0 && guard++ < CHAIN_LIMIT) {
+    const job = queue.shift();
+    if (!job) break;
+    if (runReducer(job.reducer, job.payload)) return { panics, unhandledErrors, stopped: true };
+  }
+  // Reported, not passed over: what the chain left queued never ran, so the slots it ends on are
+  // not where the chain would have ended.
+  const cut = queue[0] && chainCut(queue[0].reducer.name);
+  // Returned, not only put on `episode-end`: a stop on the `signal-update` ahead of it would
+  // otherwise lose a chain that was already cut.
+  const cutOf = cut ? { cut } : {};
 
   if (dirtyForEpisode.size > 0) {
     if (
@@ -571,11 +771,11 @@ export function executeEpisode(
         dirty: [...dirtyForEpisode],
       })
     ) {
-      return { panics, unhandledErrors, stopped: true };
+      return { panics, unhandledErrors, ...cutOf, stopped: true };
     }
   }
-  emit({ kind: "episode-end", episodeId: ep.id });
-  return { panics, unhandledErrors, stopped: false };
+  emit({ kind: "episode-end", episodeId: ep.id, ...(cut ? { chainCut: cut } : {}) });
+  return { panics, unhandledErrors, ...cutOf, stopped: false };
 }
 
 type ReplayPanic = ReturnType<typeof executeEpisode>["panics"][number];
@@ -670,15 +870,20 @@ export function replayEpisodes(input: {
   const panics: { episodeId: string; message: string }[] = [];
   const unhandledErrors: { episodeId: string; effect: string }[] = [];
   const stepCounter = { n: 0 };
+  const chainsCut: ReplayReport["chainsCut"] = [];
   const envDrift: EnvDrift = { live: 0, unused: 0, malformed: 0 };
   const entryResultsMissing: ReplayReport["entryResultsMissing"] = [];
   const entryReducersMissing: ReplayReport["entryReducersMissing"] = [];
+  const fromLogResultsMissing: ReplayReport["fromLogResultsMissing"] = [];
   const noting: ReplayObserver = (ev) => {
     if (ev.kind === "episode-start" && ev.entryResultMissing !== undefined) {
       entryResultsMissing.push({ episodeId: ev.episodeId, reducer: ev.entryResultMissing });
     }
     if (ev.kind === "episode-start" && ev.entryReducerMissing !== undefined) {
       entryReducersMissing.push({ episodeId: ev.episodeId, ...ev.entryReducerMissing });
+    }
+    if (ev.kind === "effect-end" && ev.source === "missing") {
+      fromLogResultsMissing.push({ episodeId: ev.episodeId, effect: ev.name });
     }
     return observer(ev);
   };
@@ -690,6 +895,7 @@ export function replayEpisodes(input: {
     if (entryReducersMissing.length === missingBefore) replayed++;
     for (const p of r.panics) panics.push({ episodeId: ep.id, ...p });
     for (const u of r.unhandledErrors) unhandledErrors.push({ episodeId: ep.id, effect: u.effect });
+    if (r.cut) chainsCut.push({ episodeId: ep.id, ...r.cut });
     if (r.stopped) {
       stopped = true;
       break;
@@ -704,7 +910,9 @@ export function replayEpisodes(input: {
     finalSlots,
     envDrift,
     entryResultsMissing,
+    fromLogResultsMissing,
     entryReducersMissing,
+    chainsCut,
     replayed,
   };
 }

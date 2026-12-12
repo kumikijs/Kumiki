@@ -14,6 +14,18 @@ export type HttpResponseFixture = {
 
 export type HttpFixture = Record<string, HttpResponseFixture | HttpResponseFixture[]>;
 
+/** The page the headless tiers open, which each smoke or scenario run starts on. */
+export const PAGE_URL = "http://localhost/";
+
+/**
+ * Put the page back at `PAGE_URL`. A run before may have moved the history router's path, or sent
+ * the document to another origin, which the headless DOM records without loading anything.
+ */
+export function atPageRoot(): void {
+  if (location.href !== PAGE_URL) location.href = PAGE_URL;
+  history.replaceState(null, "", "/");
+}
+
 let currentFixture: HttpFixture | null = null;
 let cursors: Record<string, number> = {};
 let requestLog: string[] = [];
@@ -57,7 +69,7 @@ function installFetchDouble(): void {
   g.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const method = (init?.method ?? "GET").toUpperCase();
-    const target = new URL(url, "http://localhost/");
+    const target = new URL(url, PAGE_URL);
     requestLog.push(`${method} ${target.pathname}${target.search}`);
     const found = lookup(method, target);
     if (!found.found) {

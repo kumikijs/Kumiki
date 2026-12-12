@@ -231,6 +231,7 @@ export {
   type ReplayObserver,
   type ReplayReport,
   replayEpisodes,
+  reportText,
   type TestResult,
 } from "./testkit.ts";
 export { levenshtein, nearestName, nearestNames } from "./text-distance.ts";
@@ -287,7 +288,7 @@ export function hydrate(
   options: MountOptions = {},
 ): ReturnType<typeof mountCore> {
   if (rendered?.snapshot?.kumiki !== 1) {
-    return mount(app, target, options);
+    return mount(app, target, { ...options, served: true });
   }
   return mount(app, target, {
     ...options,
