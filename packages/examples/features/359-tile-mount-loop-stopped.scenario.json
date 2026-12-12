@@ -1,0 +1,33 @@
+{
+  "steps": [
+    {
+      "label": "the home page has no Flicker, so nothing loops",
+      "expect": {
+        "noErrors": true,
+        "state": { "visible": true, "flips": 0 },
+        "domIncludes": ["taps: 0"]
+      }
+    },
+    {
+      "label": "Flicker's reducers start 20 renders in a row, and the runtime stops the chain",
+      "do": { "navigate": "/flicker" },
+      "expect": {
+        "state": { "visible": true, "flips": 20 },
+        "domIncludes": ["flicker", "flips: 20"],
+        "errorIncludes": [
+          "[kumiki] tile.mount and tile.unmount reducers would start more than 20 renders in a row: tile.mount(Flicker) -> tile.unmount(Flicker) -> tile.mount(Flicker)",
+          "— stopped, tile.mount(Flicker) not run"
+        ]
+      }
+    },
+    {
+      "label": "the app stays mounted, and a later render fires nothing for Flicker",
+      "do": { "click": "#tap" },
+      "expect": {
+        "noErrors": true,
+        "state": { "visible": true, "flips": 20, "taps": 1 },
+        "domIncludes": ["flicker", "flips: 20", "taps: 1"]
+      }
+    }
+  ]
+}

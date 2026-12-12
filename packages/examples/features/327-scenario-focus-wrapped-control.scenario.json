@@ -1,0 +1,111 @@
+{
+  "steps": [
+    {
+      "label": "initial render: nothing has fired",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": ""
+        },
+        "domIncludes": ["log: "]
+      }
+    },
+    {
+      "label": "focusing the check focuses its <input>, so the onFocus on its <label> does not run",
+      "do": {
+        "focus": "#agree"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": ""
+        }
+      }
+    },
+    {
+      "label": "blurring the check fires nothing, as blur() on a <label> does, so its onBlur does not run",
+      "do": {
+        "blur": "#agree"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": ""
+        }
+      }
+    },
+    {
+      "label": "focusing the details runs no onFocus on the <details>",
+      "do": {
+        "focus": "#faq"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": ""
+        }
+      }
+    },
+    {
+      "label": "blurring it fires nothing, so its onBlur does not run either",
+      "do": {
+        "blur": "#faq"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": ""
+        }
+      }
+    },
+    {
+      "label": "focusing a label focuses the input it names, so the input's onFocus runs",
+      "do": {
+        "focus": "#lbl"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": "nf "
+        }
+      }
+    },
+    {
+      "label": "blurring the label fires nothing, so the input's onBlur does not run",
+      "do": {
+        "blur": "#lbl"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": "nf "
+        }
+      }
+    },
+    {
+      "label": "an input takes focus itself, so leaving it runs its onBlur",
+      "do": {
+        "blur": "#note"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": "nf nb "
+        }
+      }
+    },
+    {
+      "label": "and focusing it runs its onFocus",
+      "do": {
+        "focus": "#note"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": "nf nb nf "
+        },
+        "domIncludes": ["log: nf nb nf "]
+      }
+    }
+  ]
+}

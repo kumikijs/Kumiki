@@ -22,6 +22,7 @@ import {
   UNIVERSAL_MEMBERS,
 } from "../stdlib-members.ts";
 import { STDLIB_TYPES } from "../stdlib-types.ts";
+import { unwrappedType } from "./against.ts";
 import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } from "./context.ts";
 import { inferType, primFieldType, typeName } from "./infer.ts";
 
@@ -85,6 +86,29 @@ export function receiverName(raw: TypeExpr | null, t: TypeExpr, sym: SymbolTable
   return isStdlibDuration(raw, sym) ? "Duration" : typeName(t, sym);
 }
 
+/**
+ * E0602's message for a write through the member step `.field`, or null where `.get` is a step:
+ * where it unwraps, and on any union. A member is never a step of a path but `.get` (language.md),
+ * on the left of `:=` and in a `bind=` target alike, so the `:=` and `bind=` messages differ only in
+ * `verb`.
+ */
+export function unplacedMemberMessage(
+  member: "member" | "union-member",
+  raw: TypeExpr | null,
+  base: TypeExpr,
+  field: string,
+  verb: "assign" | "bind",
+  sym: SymbolTable,
+): string | null {
+  const through = `Cannot ${verb} through ".${field}"`;
+  if (member === "member") {
+    if (field === "get" && unwrappedType(base) !== null) return null;
+    return `${through}: it is a member of "${receiverName(raw, base, sym)}", not a field`;
+  }
+  if (field === "get") return null;
+  return `${through}: "${typeToString(raw ?? base)}" is a union, and a union has no fields — write it whole, as the variant it now holds`;
+}
+
 const STDLIB_DURATION = STDLIB_TYPES.find((d) => d.name === "Duration");
 
 function isStdlibDuration(t: TypeExpr | null, sym: SymbolTable): boolean {
@@ -143,8 +167,9 @@ export function keyKindOfReader(
 ): KeyKind | undefined {
   const t = unaliasType(recv, sym);
   if (t?.kind !== "TypeApp" || !KEY_READERS[t.name]?.has(member)) return undefined;
-  const rep = keyRepresentation(t.args[0] ?? null, sym);
-  return rep === "text" || rep === null ? undefined : rep;
+  // A key type keyRepresentation cannot place (Bytes, a missing argument) reads back as the
+  // string it is stored under, as a Text key does.
+  return keyRepresentation(t.args[0] ?? null, sym) ?? "text";
 }
 
 // The type parameter each receiver stores as object keys, which a Map's `filter` / `map` and a

@@ -1,7 +1,7 @@
 import type { TileNode } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { checkSource, codesOf } from "./helpers/diagnostics.ts";
-import { loadApp } from "./helpers/module.ts";
+import { renderedRoot } from "./helpers/module.ts";
 import { withApp } from "./helpers/programs.ts";
 
 const DEFS = `
@@ -239,12 +239,8 @@ describe("a path another code reports is not E0230 as well", () => {
 });
 
 describe("the error node names its slot and the path into it", () => {
-  const errorNode = async (tile: string) => {
-    const app = await loadApp<{ routes: { tile: () => TileNode }[] }>(
-      program(`tile App = ${tile}`),
-    );
-    return app.routes[0]?.tile() as Extract<TileNode, { kind: "error" }>;
-  };
+  const errorNode = (tile: string) =>
+    renderedRoot<Extract<TileNode, { kind: "error" }>>(program(`tile App = ${tile}`));
 
   it.each<[string, string, unknown[]]>([
     ["form", "form", []],
