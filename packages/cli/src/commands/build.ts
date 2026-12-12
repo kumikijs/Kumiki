@@ -111,7 +111,8 @@ export async function buildCmd(
       console.error(formatDiagnostic(err));
     }
     reportCapabilitySearch(first.errors, caps);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   for (const w of first.warnings) {
     console.error(formatDiagnostic(w));

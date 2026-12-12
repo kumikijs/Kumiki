@@ -71,7 +71,10 @@ export async function checkCmd(
     console.error(formatDiagnostic(d));
   }
   reportCapabilitySearch(errors, caps);
-  if (errors.length > 0) process.exit(1);
+  if (errors.length > 0) {
+    process.exitCode = 1;
+    return;
+  }
   console.log(warnings.length > 0 ? `ok (${plural(warnings.length)})` : "ok");
 }
 

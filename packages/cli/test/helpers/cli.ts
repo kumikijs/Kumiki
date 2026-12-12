@@ -176,3 +176,75 @@ export async function waitFor(
     await new Promise((r) => setTimeout(r, 20));
   }
 }
+
+/** How long a child's unread output must stop growing before `runCliReadLate` reads it. */
+const LATE_READ_QUIET_MS = 2_000;
+
+/**
+ * Spawn the CLI with `args`, in the environment `childEnv` describes, and read nothing of its
+ * output until it has exited: the reader of a pipe that is slower than the CLI. A child that waits
+ * for its output to be read before it exits is read once that output stops growing, so it can
+ * finish; one that exits without waiting keeps only what the system had taken from it.
+ */
+export async function runCliReadLate(
+  args: readonly string[],
+  options: { env?: ChildEnv } = {},
+): Promise<CliResult> {
+  const child = spawn(process.execPath, [...CLI_ARGV, ...args], {
+    stdio: ["ignore", "pipe", "pipe"],
+    env: childEnv(options.env),
+  });
+  const streams = [child.stdout, child.stderr];
+  // A listener that reads nothing: without one, Node discards what is left unread on a stream once
+  // the child exits.
+  const hold = (): void => {};
+  for (const stream of streams) stream.on("readable", hold);
+  const state: { exited: boolean; code?: number; failed?: Error } = { exited: false };
+  child.on("exit", () => {
+    state.exited = true;
+  });
+  child.on("error", (e) => {
+    state.failed = e;
+  });
+  // A child killed by a signal has no status: NaN equals no exit code.
+  child.on("close", (code) => {
+    state.code = code ?? Number.NaN;
+  });
+  const deadline = Date.now() + CHILD_TIMEOUT_MS;
+  const tick = async (): Promise<void> => {
+    if (state.failed) throw state.failed;
+    if (Date.now() > deadline) {
+      child.kill("SIGKILL");
+      throw new Error(
+        `\`kumiki ${args.join(" ")}\` was still running after ${CHILD_TIMEOUT_MS} ms`,
+      );
+    }
+    await new Promise((r) => setTimeout(r, 20));
+  };
+  let unread = 0;
+  let unreadSince = Date.now();
+  while (!state.exited) {
+    const now = child.stdout.readableLength + child.stderr.readableLength;
+    if (now !== unread) {
+      unread = now;
+      unreadSince = Date.now();
+    } else if (unread > 0 && Date.now() - unreadSince >= LATE_READ_QUIET_MS) {
+      break;
+    }
+    await tick();
+  }
+  let stdout = "";
+  let stderr = "";
+  child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+    stdout += chunk;
+  });
+  child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+    stderr += chunk;
+  });
+  for (const stream of streams) {
+    stream.removeListener("readable", hold);
+    stream.resume();
+  }
+  while (state.code === undefined) await tick();
+  return { stdout, stderr, out: `${stdout}${stderr}`, code: state.code };
+}
