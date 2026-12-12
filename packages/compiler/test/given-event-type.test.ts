@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pointedErrorsOf } from "./helpers/diagnostics.ts";
+import { testResultsOf } from "./helpers/module.ts";
 
 // A test hands `$event` the `given.event` record's fields other than `type` and `target` (or its
 // `el` value), so a reducer whose trigger types `$event` reads them as that type.
@@ -225,5 +226,40 @@ ${propertyTest("{onPanic: Int}", "{message: 5}", "run-reducer(onPanic) == onPani
     expect(
       pointedErrorsOf(propertyTest("{m: Int}", "{type: ui.click, target: Go, n: m}", invariant)),
     ).toEqual([]);
+  });
+});
+
+describe("a field the test's given.event leaves out holds a value of its type", () => {
+  /** A reducer-test that seeds both slots apart from what any default holds. */
+  const seeded = (target: string, given: string, slots: string): string => `${PROGRAM}test t =
+    reducer-test ${target}
+        given  = {slots: {last: "seed", at: "seed"}${given}}
+        expect = {slots: ${slots}, effects: []}
+`;
+
+  it.each([
+    ["no given.event", ""],
+    ["an empty given.event", ", event: {}"],
+    ["an empty el", ", event: {el: {}}"],
+    ["an empty given.event beside mocks", ", event: {}, mocks: {}"],
+  ])("an app.error reducer given %s reads message as an empty Text", async (_, given) => {
+    const results = await testResultsOf(seeded("onPanic", given, `{last: "", at: "seed"}`));
+    expect(results).toEqual([expect.objectContaining({ name: "t", pass: true })]);
+  });
+
+  it.each([
+    ["no given.event", ""],
+    ["an empty given.event", ", event: {}"],
+  ])("a route.error reducer given %s reads its own pattern", async (_, given) => {
+    const results = await testResultsOf(
+      seeded("onItemErr", given, `{last: "seed", at: "/items/:id"}`),
+    );
+    expect(results).toEqual([expect.objectContaining({ name: "t", pass: true })]);
+  });
+
+  it("hands each reducer an invariant runs the fields it leaves out as its own type's", async () => {
+    const both = `run-reducer(onPanic).slots.last == m && run-reducer(onItemErr).slots.at == "/items/:id"`;
+    const results = await testResultsOf(propertyTest("{m: Text}", "{message: m}", both));
+    expect(results).toEqual([expect.objectContaining({ name: "t", pass: true })]);
   });
 });

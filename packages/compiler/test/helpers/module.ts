@@ -61,6 +61,15 @@ export function compileOrFail(
   return result.js;
 }
 
+/** What running each `test` definition of `src`'s generated module reports, in order. */
+export async function testResultsOf(src: string, prefix = "tests"): Promise<TestResult[]> {
+  const mod = await importModule<{ default: { _tests: { run: () => TestResult }[] } }>(
+    compileOrFail(src, { ...LOADABLE, includeTests: true }),
+    prefix,
+  );
+  return mod.default._tests.map((t) => t.run());
+}
+
 /** A fresh app instance from `src`'s generated module. */
 export async function loadApp<T>(src: string, prefix?: string): Promise<T> {
   const mod = await importModule<{ createApp: () => T }>(compileOrFail(src, LOADABLE), prefix);

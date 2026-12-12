@@ -1,0 +1,74 @@
+# Feature (testing.md): a field a test's `given.event` leaves out holds a
+# value of its type. An `app.error` reducer reads `$event` as a `PanicInfo`,
+# and a `route.error(<pattern>)` reducer as a `RouteErrorInfo`. A test names
+# only the fields it needs; each one it leaves out holds what a panic with no
+# message, location, episode or cause hands the reducer:
+#
+#   message    ""          location  ""
+#   episode-id None        cause     None
+#   category   "unknown"   pattern   the one the route.error reducer names
+#
+# So `given.event: {}`, or no `given.event` at all, runs the reducer on a
+# whole `PanicInfo`, as a live panic does, and `lastMessage` below never
+# holds anything but `Text`.
+#
+# The live panics are armed by entering a route rather than by a button:
+# `smoke` drives every button and fails on anything that reaches the error
+# channel, and it never navigates.
+
+slot lastMessage  : Text         = "none"
+slot lastCategory : Text         = "none"
+slot caughtAt     : Text         = "none"
+slot armed        : Bool         = true
+slot secret       : Option(Text) = None
+
+# `secret` is None, so `.get` panics, and `app.error` is handed the panic.
+reducer breakOnEnter on=route.enter("/boom") do= lastMessage := secret.get
+
+reducer onPanic
+    on=app.error
+    do= lastMessage  := $event.message
+        lastCategory := $event.category
+
+# A render panic under `/broken` reaches this reducer, which disarms the read
+# so the page renders again.
+reducer onBroken
+    on=route.error("/broken")
+    do= caughtAt := $event.pattern + " (" + $event.category + ")"
+        armed    := false
+
+tile Status
+    = column(
+        text("last: " + lastMessage + " / " + lastCategory),
+        text("caught: " + caughtAt))
+      {pad: "lg", gap: "md"}
+
+tile Broken = column(when(armed, text("secret: " + secret.get)), Status)
+
+app TestEventOmittedFields
+    caps   = []
+    routes = {"/" -> Status, "/boom" -> Status, "/broken" -> Broken, "/404" -> Status}
+    init   = []
+
+test panic-with-no-event =
+    reducer-test onPanic
+        given  = {slots: {lastMessage: "seed", lastCategory: "seed"}}
+        expect = {slots: {lastMessage: "", lastCategory: "unknown"}, effects: []}
+
+test panic-with-a-message =
+    reducer-test onPanic
+        given  = {slots: {lastMessage: "seed", lastCategory: "seed"}, event: {message: "boom"}}
+        expect = {slots: {lastMessage: "boom", lastCategory: "unknown"}, effects: []}
+
+test route-error-reads-its-pattern =
+    reducer-test onBroken
+        given  = {slots: {caughtAt: "seed", armed: true}, event: {}}
+        expect = {slots: {caughtAt: "/broken (unknown)", armed: false}, effects: []}
+
+# One event, two readers: each reads the fields the test leaves out as its own
+# type's, so `onBroken` reads its pattern though the test names none.
+test each-reducer-reads-its-own-type =
+    property-test
+        for-all   = {m: Text}
+        given     = {slots: {}, event: {message: m}}
+        invariant = run-reducer(onPanic).slots.lastMessage == m && run-reducer(onBroken).slots.caughtAt == "/broken (unknown)"

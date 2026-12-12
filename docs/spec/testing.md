@@ -108,10 +108,13 @@ has every `PanicInfo` field. Without the check,
 `given.event: {message: 5}` ran an `app.error` reducer that writes
 `$event.message` into a `Text` slot, and left an `Int` there, and a misspelt
 `mesage` reached the reducer as a field it never reads. A field the test leaves
-out is absent from `$event`, so the reducer reads it as `undefined`: with
-`given.event: {}`, that reducer writes `undefined` into its `Text` slot. That is
-a known gap, not a rule ([#1283](https://github.com/kumikijs/Kumiki/issues/1283)).
-On every other trigger `$event` has no declared type, and its payload is not
+out holds what a panic with no message, location, episode or cause hands the
+reducer, as a `route` seed's left-out fields hold the empty route's: `message`
+and `location` are `""`, `episode-id` and `cause` are `None`, `category` is
+`"unknown"`, and a `route.error(<pattern>)` reducer's `pattern` is the one it
+names. So `given.event: {}`, or no `given.event` at all, runs the reducer on a
+whole `PanicInfo`, and where an invariant runs reducers of both kinds, each
+reads the fields the test leaves out as its own type's. On every other trigger `$event` has no declared type, and its payload is not
 checked.
 
 A slot is *readable* in a test body — the value is the one the slot holds — and
