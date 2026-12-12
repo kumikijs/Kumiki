@@ -37,7 +37,7 @@ export function checkApp(
         code: "E0105",
         kind: "undef-tile",
         message: `Route "${r.path}" targets undefined tile "${r.tile}"`,
-        pos: app.pos,
+        pos: r.tilePos ?? app.pos,
       });
     }
     checkRouteTargetArity(r, `Route "${r.path}"`, sym, errors);

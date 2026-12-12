@@ -1,0 +1,54 @@
+# Feature: a route, a sub-route, an error-boundary and a tile-test each name a
+# tile, and a misspelt one is E0105 reported at that name, where `kumiki fix`
+# replaces it with the tile of the close name (spec/errors.md).
+#
+# This is the program `kumiki fix` leaves when `About`, `Billing`, `Fallback`
+# and `Header` were written `Abuot`, `Biling`, `Fallbak` and `Haeder`. Each of
+# those messages but the tile-test's quotes another name first — the route's
+# path, or the tile that declares the sub-route or the error-boundary — and the
+# misspelt tile last. `packages/cli/test/fix-plan.test.ts` applies the repairs;
+# the scenario walks each target the repaired program names.
+
+slot broken : Bool         = false
+slot secret : Option(Text) = None
+
+tile Header       = heading("Targets")
+tile About        = text("about page")
+tile Billing      = text("billing page")
+tile SettingsHome = text("settings home")
+
+tile Settings
+    sub-routes = {
+        "/settings/billing" -> Billing,
+        "/settings"         -> SettingsHome
+    }
+    = column(text("settings"), route-outlet())
+
+# `secret` is None, so `.get` panics once `broken` is set, and the boundary
+# shows `Fallback` in the guarded tile's place.
+tile Fallback = text("recovered by the boundary")
+
+tile Guarded
+    error-boundary = Fallback
+    = column(text("guarded: ready"), when(broken, text("secret: " + secret.get)))
+
+tile BreakBtn = button(text="break", onClick=breakNow) {id: "break"}
+
+reducer breakNow on=ui.click(BreakBtn) do= broken := true
+
+tile Home = column(Header, Guarded, BreakBtn)
+
+app MisspeltTileTargets
+    caps   = []
+    routes = {
+        "/"           -> Home,
+        "/about"      -> About,
+        "/settings/*" -> Settings,
+        "/404"        -> Home
+    }
+    init   = []
+
+test header-shows =
+    tile-test Header
+        given  = {slots: {}}
+        expect = heading("Targets")

@@ -206,7 +206,7 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
       message: BUILTIN_TILES.has(tileTarget)
         ? `Tile-test target "${tileTarget}" is a built-in tile — a tile-test can only name a tile the program defines`
         : `Reference to undefined tile "${t.target}"`,
-      pos: t.pos,
+      pos: t.targetPos ?? t.pos,
     });
   }
   checkTileTestInput(t, sym, errors);

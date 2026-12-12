@@ -41,6 +41,14 @@ function planSource(source: string, reword: (message: string) => string = (m) =>
 }
 
 /** Apply the first planned patch to the file's text; the result and its diagnostics. */
+/** A program whose tile `tile` declares `error-boundary = target`, and a `Fallback` tile. */
+const boundaryOf = (tile: string, target: string): string => `tile Fallback = text("oops")
+tile ${tile}
+    error-boundary = ${target}
+    = text("guarded")
+tile App = column(${tile})
+${APP_A}`;
+
 function applyFirst(file: string): { patched: string; errors: string[] } {
   const patch = defined(planOf(file)[0], "a planned patch");
   const patched = patch.apply(readFileSync(file, "utf8"));
@@ -558,6 +566,87 @@ ${APP_A}`);
     expect(skipped.map((s) => [s.code, s.reason])).toEqual([skip]);
     expect(applyFixPlan(file, undefined).applied).toBe(1);
     expect(readFileSync(file, "utf8")).toContain(`tile App = ${body.replace("Hedaer", "Header")}`);
+  });
+
+  // Each message quotes the route's path or the enclosing tile before the target it names, and each
+  // target sits on a line below the one its definition starts on.
+  it.each([
+    {
+      where: "an error-boundary",
+      from: "Fallbak",
+      to: "Fallback",
+      source: boundaryOf("Guarded", "Fallbak"),
+    },
+    {
+      where: "an error-boundary of a tile named like a variant tag",
+      from: "Fallbak",
+      to: "Fallback",
+      source: `type Phase = Loading | Done\nslot phase : Phase = Done\n${boundaryOf("Loading", "Fallbak")}`,
+    },
+    {
+      where: "a sub-route",
+      from: "Biling",
+      to: "Billing",
+      source: `tile Home = text("home")
+tile Billing = text("billing")
+tile Settings
+    sub-routes = {
+        "/settings/billing" -> Biling
+    }
+    = column(route-outlet())
+app A
+    caps   = []
+    routes = {"/" -> Home, "/settings/*" -> Settings, "/404" -> Home}
+    init   = []
+`,
+    },
+    {
+      where: "a route",
+      from: "Abuot",
+      to: "About",
+      source: `tile Home = text("home")
+tile About = text("about")
+app A
+    caps   = []
+    routes = {
+        "/"      -> Home,
+        "/about" -> Abuot,
+        "/404"   -> Home
+    }
+    init   = []
+`,
+    },
+    {
+      where: "a tile-test",
+      from: "Haeder",
+      to: "Header",
+      source: `tile Header = text("h")
+tile App = column(Header)
+${APP_A}
+test header-shows =
+    tile-test Haeder
+        given  = {slots: {}}
+        expect = text("h")
+`,
+    },
+  ])("repairs the misspelt target of $where (E0105)", ({ from, to, source }) => {
+    const file = seed(source);
+    expect(check(load(file).program).map((e) => e.code)).toEqual(["E0105"]);
+    expect(descriptionsOf(file)).toEqual([
+      expect.stringContaining(`replace "${from}" with "${to}"`),
+    ]);
+    expect(applyFixPlan(file, undefined).applied).toBe(1);
+    expect(check(load(file).program)).toEqual([]);
+  });
+
+  it.each([
+    ["no tile close to it", "Zzzzzzzz", "no-close-name-suggestion"],
+    ["a variant tag", "None", "e0105-variant-tag-is-a-value"],
+  ])("proposes no repair for an error-boundary that names %s", (_, target, reason) => {
+    const store = load(seed(boundaryOf("Guarded", target)));
+    const { patches, skipped } = planFixesExplained(store, check(store.program));
+    expect(patches).toEqual([]);
+    expect(skipped.map((s) => [s.code, s.reason])).toEqual([["E0105", reason]]);
   });
 
   it("suggests a close variant tag for E0209 on a user union, not a tile of a similar name", () => {

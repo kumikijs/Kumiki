@@ -229,7 +229,7 @@ function checkSubRoutes(tile: TileDef, sym: SymbolTable, errors: KumikiError[]):
         code: "E0105",
         kind: "undef-tile",
         message: `${where} targets undefined tile "${sr.tile}"`,
-        pos: tile.pos,
+        pos: sr.tilePos ?? tile.pos,
       });
     }
     checkRouteTargetArity(sr, where, sym, errors);
