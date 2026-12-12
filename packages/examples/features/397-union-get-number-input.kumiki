@@ -1,12 +1,12 @@
-# Feature: an `input` bound through `.get` on a program's own union that names
-# `Some` (or `Ok`) reads its text as the payload's type, the way one bound
-# through the `.get` of the `Option` (or `Result`) the union reads as does. A
-# number field over `Some(Int)` stores an `Int`, so `pick.get-or(0) + 1` adds;
-# one over `Ok(Float)` stores a `Float`. Text that spells no `Int` is refused,
-# and the slot keeps its last value.
+# Feature: an `input` bound through `.get` on a program's own union that reads
+# as an `Option` (or a `Result`) reads its text as the payload's type, the way
+# one bound through that `Option`'s (or `Result`'s) `.get` does. A number
+# field over `Some(Int)` stores an `Int`, so `pick.get-or(0) + 1` adds; one
+# over `Ok(Float)` stores a `Float`. Text that spells no `Int` is refused, and
+# the slot keeps its last value.
 
-type Pick    = Some(Int) | Skip
-type Outcome = Ok(Float) | Fail
+type Pick    = Some(Int) | None
+type Outcome = Ok(Float) | Err(Text)
 
 slot pick  : Pick    = Some(1)
 slot score : Outcome = Ok(0.5)
