@@ -1,0 +1,38 @@
+# Feature: on a program's own union that reads as an `Option` or a `Result`,
+# `get-or`'s default is a value of its `Some` or `Ok` payload, as it is over
+# that `Option` or `Result`. `reading.get-or("none")` is E0201
+# `Expected Int but got Text`, as `o.get-or("none")` is on an `Option(Int)`:
+# from `None` it would put a `Text` in the `Int` slot `level`.
+#
+# `reading` starts `Some(7)` and `upload` starts `Ok("a.png")`. `read` copies
+# `reading.get-or(-1)` and `upload.get-or("none")`: 7 and "a.png". After
+# `reset` sets `reading` to `None` and `upload` to `Err(413)`, `read` gives
+# the defaults, -1 and "none".
+
+type Reading = Some(Int) | None
+type Upload  = Ok(Text) | Err(Int)
+
+slot reading : Reading = Some(7)
+slot upload  : Upload  = Ok("a.png")
+slot level   : Int     = 0
+slot file    : Text    = ""
+
+reducer read on=ui.click(ReadBtn) do= level := reading.get-or(-1)
+                                      file  := upload.get-or("none")
+reducer reset on=ui.click(ResetBtn) do= reading := None
+                                        upload  := Err(413)
+
+tile ReadBtn  = button(text="read") {id: "read"}
+tile ResetBtn = button(text="reset") {id: "reset"}
+
+tile App
+    = column(
+        row(ReadBtn, ResetBtn) {gap: "sm"},
+        text("level: " + level.show),
+        text("file: " + file))
+      {gap: "md"}
+
+app UnionGetOrDefault
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

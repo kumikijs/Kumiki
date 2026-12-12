@@ -1,0 +1,42 @@
+{
+  "steps": [
+    {
+      "label": "initial state",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "reading": { "_tag": "Some", "_0": 7 },
+          "upload": { "_tag": "Ok", "_0": "a.png" },
+          "level": 0,
+          "file": ""
+        }
+      }
+    },
+    {
+      "label": "read gives the payload of the Some and of the Ok",
+      "do": { "click": "#read" },
+      "expect": {
+        "noErrors": true,
+        "state": { "level": 7, "file": "a.png" },
+        "domIncludes": ["level: 7", "file: a.png"]
+      }
+    },
+    {
+      "label": "reset sets reading to None and upload to an Err",
+      "do": { "click": "#reset" },
+      "expect": {
+        "noErrors": true,
+        "state": { "reading": { "_tag": "None" }, "upload": { "_tag": "Err", "_0": 413 } }
+      }
+    },
+    {
+      "label": "read gives each default, a value of the payload's type",
+      "do": { "click": "#read" },
+      "expect": {
+        "noErrors": true,
+        "state": { "level": -1, "file": "none" },
+        "domIncludes": ["level: -1", "file: none"]
+      }
+    }
+  ]
+}

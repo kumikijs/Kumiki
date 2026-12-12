@@ -64,6 +64,7 @@ import {
   KEY_READER_NAMES,
   keyKindOfReader,
   undefMemberError,
+  unionAsTagReceiver,
 } from "./members.ts";
 import { laterDeclaration } from "./nested-scopes.ts";
 import {
@@ -529,8 +530,11 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         }
       }
       if (e.method === "get-or") {
+        const raw = inferType(e.receiver, sym, ctx);
+        // A program's own union holds the default to the payload of the Option or Result it is
+        // read as, as its result is typed.
         const want = getOrResultType(
-          unaliasType(inferType(e.receiver, sym, ctx), sym),
+          unionAsTagReceiver(raw, sym) ?? unaliasType(raw, sym),
           e.args.length,
         );
         const fallback = e.args.at(-1);

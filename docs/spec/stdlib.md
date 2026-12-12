@@ -122,6 +122,8 @@ m.get-or(k, default)         # Map: default if there is no value
 opt.get-or(default)          # Option: default if None, v if Some(v)
 ```
 
+On a program's own union that reads as an `Option` or a `Result` (the dispatch rule in [§2.2.3](#_2-2-3-list-t)), `get-or`'s default is held to the `Some` / `Ok` payload, as it is there: with `type Reading = Some(Int) | None`, `reading.get-or("none")` is [E0201](./errors.md#e0201-type-mismatch) `Expected Int but got Text`, as `o.get-or("none")` is on an `Option(Int)`.
+
 `.filter` **can be used on a List, a Map, or an Option**, and the runtime dispatches automatically by looking at the receiver's type (polymorphic dispatch):
 - Receiver is List → evaluate `pred($1)` for each element, keep only elements that are `true`
 - Receiver is Map  → evaluate `pred($1, $2)` (key, value) for each entry, keep only entries that are `true`
