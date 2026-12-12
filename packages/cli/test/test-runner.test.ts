@@ -175,25 +175,31 @@ describe("an episode-test whose log was never read", () => {
   });
 });
 
+/**
+ * `kumiki test`'s first result on `source`, run beside a `log.jsonl` that holds `log`, with the
+ * report's failure count.
+ */
+async function testOver(
+  source: string,
+  log: string,
+): Promise<{ result: TestResult | undefined; failed: number }> {
+  const file = seed(source);
+  writeFileSync(join(dirname(file), "log.jsonl"), log);
+  const { results, failed } = await runTests(file, undefined);
+  return { result: results[0], failed };
+}
+
 describe("an episode-test whose log holds no episodes", () => {
+  const REPLAY = replaySource("{slots-equal: from-log, no-panics: true, no-errors: true}");
   const EPISODE =
     '{"id":"ep_1","trigger":{"kind":"ui.click","target":"B"},"status":"completed","steps":[{"kind":"reducer","name":"inc","slot-diffs":[{"name":"count","before":0,"after":1}],"emits":[]}]}';
-
-  async function replayOver(
-    log: string,
-  ): Promise<{ result: TestResult | undefined; failed: number }> {
-    const file = seed(replaySource("{slots-equal: from-log, no-panics: true, no-errors: true}"));
-    writeFileSync(join(dirname(file), "log.jsonl"), log);
-    const { results, failed } = await runTests(file, undefined);
-    return { result: results[0], failed };
-  }
 
   it.each([
     ["an empty file", ""],
     ["blank lines only", "\n  \n\n"],
     ["an empty JSON array", "[]"],
   ])("fails, saying so, for %s", async (_, log) => {
-    expect(await replayOver(log)).toMatchObject({
+    expect(await testOver(REPLAY, log)).toMatchObject({
       result: {
         name: "replay",
         pass: false,
@@ -206,8 +212,67 @@ describe("an episode-test whose log holds no episodes", () => {
   });
 
   it("passes once the log holds the episode the slots came from", async () => {
-    expect(await replayOver(`${EPISODE}\n`)).toMatchObject({
+    expect(await testOver(REPLAY, `${EPISODE}\n`)).toMatchObject({
       result: { name: "replay", pass: true },
+      failed: 0,
+    });
+  });
+});
+
+describe("an episode-test whose log lacks the result its entry reducer ran on", () => {
+  const BOOTSTRAP = `slot n : Int = 0
+effect load cap=storage.read
+            in=Text
+            out=Result(Int, Text)
+reducer loaded on=load.ok($v, _) do= n := $v
+tile App = column(heading("n = " + n.show))
+app EntryResultGap
+    caps   = [storage.read]
+    routes = {"/" -> App, "/404" -> App}
+    init   = [load("n")]
+test bootstrap-without-its-result =
+    episode-test
+        load   = "log.jsonl"
+        mocks  = {}
+        expect = {slots-equal: from-log, no-panics: true, no-errors: true}
+`;
+  /** A log of one `ssr.hydrate` bootstrap whose entry is `loaded`, after `steps`. */
+  const episode = (steps: object[]): string =>
+    `${JSON.stringify({
+      id: "ep_0001",
+      trigger: { kind: "ssr.hydrate", target: "/" },
+      steps: [
+        ...steps,
+        {
+          kind: "reducer",
+          name: "loaded",
+          "slot-diffs": [{ name: "n", before: 0, after: 5 }],
+          emits: [],
+        },
+      ],
+      status: "completed",
+    })}\n`;
+
+  it("fails, naming the episode and the reducer", async () => {
+    expect(await testOver(BOOTSTRAP, episode([]))).toMatchObject({
+      result: {
+        name: "bootstrap-without-its-result",
+        pass: false,
+        diffAt: "episodes",
+        expected: "a recorded result for every entry reducer",
+        actual: "ep_0001: no recorded result for loaded",
+      },
+      failed: 1,
+    });
+  });
+
+  it("passes once the log carries that result, replaying it into the slot", async () => {
+    const result = [
+      { kind: "effect-start", name: "load", args: ["n"] },
+      { kind: "effect-end", name: "load", result: "ok", value: 5 },
+    ];
+    expect(await testOver(BOOTSTRAP, episode(result))).toMatchObject({
+      result: { name: "bootstrap-without-its-result", pass: true },
       failed: 0,
     });
   });
