@@ -435,6 +435,15 @@ export function executeEpisode(
   // Emits a `from-log` mock answers with nothing, as the run's policy did, once the effect's
   // recorded outcomes run out.
   const dropped = droppedEmits(app, ep);
+  // An emit's `effect-start`, then, when `recorded` is the cancel the log has in place of its
+  // result, that cancel. Says whether replay stopped there.
+  const replayStart = (
+    recorded: RecordedOutcome | undefined,
+    start: Extract<ReplayEvent, { kind: "effect-start" }>,
+  ): boolean =>
+    emit(start) ||
+    (recorded?.kind === "cancelled" &&
+      emit({ kind: "effect-cancel", episodeId: ep.id, stepIndex: 0, name: start.name }));
   const recordedEnvReads: Record<string, EnvRead[][]> = {};
   const harvestEnvReads = (name: string | undefined, reads: EnvRead[] | undefined): void => {
     if (name === undefined) return;
@@ -562,7 +571,7 @@ export function executeEpisode(
         }
       }
       if (
-        emit({
+        replayStart(recorded, {
           kind: "effect-start",
           episodeId: ep.id,
           stepIndex: 0,
@@ -572,6 +581,8 @@ export function executeEpisode(
       ) {
         return { panics, unhandledErrors, stopped: true };
       }
+      // The run released this emit before it had a result, so nothing follows its cancel.
+      if (recorded?.kind === "cancelled") continue;
       if (!mock || mock.policy === "ignore") {
         if (
           emit({
@@ -604,13 +615,6 @@ export function executeEpisode(
               source: "missing",
             })
           ) {
-            return { panics, unhandledErrors, stopped: true };
-          }
-          continue;
-        }
-        if (recorded.kind === "cancelled") {
-          const cancel = { episodeId: ep.id, stepIndex: 0, name: eEmit.effect };
-          if (emit({ kind: "effect-cancel", ...cancel })) {
             return { panics, unhandledErrors, stopped: true };
           }
           continue;
