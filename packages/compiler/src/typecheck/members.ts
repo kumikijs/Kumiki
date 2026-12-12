@@ -2,7 +2,6 @@ import {
   assignable,
   isOpaque,
   recordFieldType,
-  type TypeEnv,
   typeToString,
   unaliasType,
   unknownType,
@@ -80,16 +79,16 @@ const TAG_TESTS: ReadonlyMap<string, { receiver: "Option" | "Result"; tag: strin
 export function unionMemberReceiver(
   recv: TypeExpr | null,
   member: string,
-  env: TypeEnv,
+  sym: SymbolTable,
 ): TypeExpr | null {
-  const u = unaliasType(recv, env);
+  const u = unaliasType(recv, sym);
   if (u?.kind !== "TypeUnion") return null;
   const test = TAG_TESTS.get(member);
   if (test !== undefined) {
     if (!u.variants.some((v) => v.name === test.tag)) return null;
     return container(test.receiver, unknownArgs(test.receiver, u.pos), u.pos);
   }
-  const read = unionAsTagReceiver(u, env);
+  const read = unionAsTagReceiver(u, sym);
   const has = read?.kind === "TypeApp" && isReceiver(read.name) && hasMember(read.name, member);
   return has ? read : null;
 }
@@ -100,8 +99,8 @@ export function unionMemberReceiver(
  * where none does). `null` for any other type, and for a union with a variant that is not such a
  * tag.
  */
-export function unionAsTagReceiver(recv: TypeExpr | null, env: TypeEnv): TypeExpr | null {
-  const u = unaliasType(recv, env);
+export function unionAsTagReceiver(recv: TypeExpr | null, sym: SymbolTable): TypeExpr | null {
+  const u = unaliasType(recv, sym);
   if (u?.kind !== "TypeUnion") return null;
   for (const [name, payloadAt] of BUILTIN_UNION_PAYLOADS) {
     const args = unknownArgs(name, u.pos);
