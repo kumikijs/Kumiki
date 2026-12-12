@@ -1,14 +1,13 @@
 # Feature (forms.md): `error(field=…)` steps through `.get` on a program's own
-# union that names a variant `Some` or `Ok`, as it does through the `Option`
-# or `Result` the union is read as. `reply` is a `ReplyTo`, whose `Some` holds
-# an email address, and `cc` the `Option` it reads as: each field's tile shows
-# the failure at its own `.get`.
+# union that reads as an `Option` or a `Result`, as it does through that type.
+# `reply` is a `ReplyTo`, whose `Some` holds an email address, and `cc` the
+# `Option` it reads as: each field's tile shows the failure at its own `.get`.
 #
 # Both start `Some("")`, which a declared default may hold, so both tiles say
 # the address is invalid. A valid address lands and leaves its tile nothing to
 # say; an invalid one is refused, and only its own tile says so.
 
-type ReplyTo = Some(Text where email) | NoReply
+type ReplyTo = Some(Text where email) | None
 
 slot reply : ReplyTo                  = Some("")
 slot cc    : Option(Text where email) = Some("")

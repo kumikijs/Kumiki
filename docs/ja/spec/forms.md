@@ -330,7 +330,7 @@ error(field=email)
 
 述語を複数持つ型（[§1.3.1](./language.md#_1-3-1-構文)）では、§1.3.1 が与える順で、現在の値が**最初に失敗した述語**のメッセージが出る。`slot draft : Text where nonempty where len-lt(7) = ""` の手つかずのフィールドは「Required」であり、空の値が十分満たしている側の境界ではない。
 
-`field=` は slot、または slot の中への**パス**を指す：slot の名前に続くステップで、各ステップはレコードのフィールド（`form.email`）、`Option` / `Result` のペイロードへの `.get`（`draft.get.title`）、あるいは `List`（`rows[0]`、`rows[i]`）や `Map`（`book["b"]`、`book[k]`）へのインデックスである。プログラム自身の union で、`Some` か `None` という variant を持つもの、または `Ok` か `Err` を持つもの (両方は持たないもの) は、その union が読まれる `Option` / `Result` と同じに `.get` で辿れる ([標準ライブラリ §2.2.5](./stdlib.md#_2-2-5-result-t-e)): `type Seats = Some(Int) | Undecided` なら、`error(field=seats.get)` は `Some` の payload を指す。
+`field=` は slot、または slot の中への**パス**を指す：slot の名前に続くステップで、各ステップはレコードのフィールド（`form.email`）、`Option` / `Result` のペイロードへの `.get`（`draft.get.title`）、あるいは `List`（`rows[0]`、`rows[i]`）や `Map`（`book["b"]`、`book[k]`）へのインデックスである。`Option` か `Result` として読まれるプログラム自身の union（[標準ライブラリ §2.2.3 の dispatch 規則](./stdlib.md#_2-2-3-list-t)）は、その型と同じに `.get` で辿れる：`type Seats = Some(Int) | None` なら、`error(field=seats.get)` は `Some` の payload を指す。
 
 ```kumiki snippet
 input(bind=form.email, type="email")

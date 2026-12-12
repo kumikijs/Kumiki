@@ -330,7 +330,7 @@ error(field=email)
 
 A type carrying several predicates ([§1.3.1](./language.md#_1-3-1-syntax)) renders the message of the **first one the current value fails**, in the order §1.3.1 gives them. On `slot draft : Text where nonempty where len-lt(7) = ""` a pristine field reads "Required", not a bound the empty value is well inside.
 
-`field=` names a slot, or a **path** into one: the slot's name followed by steps, each a record field (`form.email`), `.get` into an `Option`'s or a `Result`'s payload (`draft.get.title`), or an index into a `List` (`rows[0]`, `rows[i]`) or a `Map` (`book["b"]`, `book[k]`). A program's own union that names a variant `Some` or `None`, or one that names `Ok` or `Err`, but not both, is stepped through with `.get` as the `Option` or `Result` it is read as ([Standard Library §2.2.5](./stdlib.md#_2-2-5-result-t-e)): with `type Seats = Some(Int) | Undecided`, `error(field=seats.get)` names the `Some`'s payload.
+`field=` names a slot, or a **path** into one: the slot's name followed by steps, each a record field (`form.email`), `.get` into an `Option`'s or a `Result`'s payload (`draft.get.title`), or an index into a `List` (`rows[0]`, `rows[i]`) or a `Map` (`book["b"]`, `book[k]`). A program's own union that reads as an `Option` or a `Result` ([Standard Library §2.2.3's dispatch rule](./stdlib.md#_2-2-3-list-t)) is stepped through with `.get` as that type: with `type Seats = Some(Int) | None`, `error(field=seats.get)` names the `Some`'s payload.
 
 ```kumiki snippet
 input(bind=form.email, type="email")

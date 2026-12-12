@@ -367,8 +367,8 @@ function checkVariantAgainst(
 
 /**
  * The type a `.get` step reaches in `t`, an unaliased receiver: an `Option`'s or a `Result`'s
- * payload, and, given `sym`, the payload of the `Option` or `Result` a program's own union is read
- * as by the variants it names. `null` where `.get` is no step into a payload.
+ * payload, and, given `sym`, the payload of the `Option` or `Result` a program's own union reads
+ * as. `null` where `.get` is no step into a payload.
  */
 export function unwrappedType(t: TypeExpr, sym?: SymbolTable): TypeExpr | null {
   const read = (sym && unionAsTagReceiver(t, sym)) ?? t;
