@@ -20,7 +20,7 @@ export type KumikiElementOptions = {
 };
 
 type AppWithSetSlot = AppShape & {
-  _setSlot?: (name: string, value: unknown) => void;
+  _setSlot?: (name: string, value: unknown) => boolean;
 };
 
 export function defineKumikiElement(
@@ -100,14 +100,21 @@ export function defineKumikiElement(
       this.setSlot(binding.slot, binding.parse ? binding.parse(raw) : raw);
     }
 
-    /** Write a live slot (respects its refinement) and re-render. */
-    setSlot(name: string, value: unknown): void {
-      (this.app as AppWithSetSlot | null)?._setSlot?.(name, value);
+    /**
+     * Write a live slot and re-render, and say whether the write was taken: `false` for a name the
+     * app declares no slot for, or a value the slot's refinement refuses.
+     */
+    setSlot(name: string, value: unknown): boolean {
+      return (this.app as AppWithSetSlot | null)?._setSlot?.(name, value) ?? false;
     }
 
-    /** Write several live slots at once. */
-    setSlots(values: Record<string, unknown>): void {
-      for (const [name, value] of Object.entries(values)) this.setSlot(name, value);
+    /** Write several live slots, each on its own, and say whether every write was taken. */
+    setSlots(values: Record<string, unknown>): boolean {
+      let taken = true;
+      for (const [name, value] of Object.entries(values)) {
+        if (!this.setSlot(name, value)) taken = false;
+      }
+      return taken;
     }
 
     /** Read a single live slot value. */

@@ -669,7 +669,7 @@ describe("an emit of a standard effect is skipped on the server", () => {
  * An app under `caps` whose `submit` reducer emits `emits`. `save`, gated on `storage.write` and
  * under `policy`, and `other`, a presentation effect, are the effects it declares. `onSaved` adds
  * a `saved` reducer that writes `save`'s result into the `saved` slot. It has no `app.error`
- * reducer, whose step replay would not make.
+ * reducer, so a refusal adds no step past the dispatcher's own.
  */
 function submitting(
   caps: string[],

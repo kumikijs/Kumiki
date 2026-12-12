@@ -1,0 +1,50 @@
+# Feature (runtime.md, testing.md): replay tells the program's `app.error`
+# reducers about a panic, as the run told them.
+#
+# Live, a reducer's panic rolls its writes back, and the runtime then runs each
+# `app.error` reducer inside the same episode, handing it the `PanicInfo`.
+# `note-failure` keeps the count and the last message in slots, so the episode
+# records its writes. Replay runs `write-past-the-end` again, which panics
+# again, and then runs `note-failure` with the same `$event`. So
+# `replay-catches` ends on the slots the log recorded: one failure, and its
+# message.
+#
+# The panic is armed by entering a route rather than by a button, since `smoke`
+# clicks every button, fails on a panic and never navigates. The fixture next
+# to this file was recorded from the scenario with `kumiki run --episode-log`,
+# and the panic's `stack`, which names paths on the recording machine, was
+# taken out.
+#
+# `packages/runtime/test/replay-app-error.test.ts` records each kind of failure
+# live, replays it, and compares the steps.
+# `packages/tests/src/replay-app-error.test.ts` runs `replay-catches` over the
+# fixture and over the log the scenario records.
+
+slot xs       : List(Int) = [1, 2, 3]
+slot failures : Int       = 0
+slot last     : Text      = "none"
+
+reducer write-past-the-end on=route.enter("/past-the-end")
+    do= xs[3] := 99
+
+reducer note-failure on=app.error
+    do= failures := failures + 1
+        last     := $event.message
+
+tile App
+    = column(
+        text("length: " + xs.length.show),
+        text("failures: " + failures.show),
+        text("last: " + last))
+      {pad: "md", gap: "sm"}
+
+app ReplayRunsAppError
+    caps   = []
+    routes = {"/" -> App, "/past-the-end" -> App, "/404" -> App}
+    init   = []
+
+test replay-catches =
+    episode-test
+        load   = "357-replay-runs-app-error.fixture.jsonl"
+        mocks  = {}
+        expect = {slots-equal: from-log}

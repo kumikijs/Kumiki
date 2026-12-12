@@ -1,0 +1,29 @@
+# Feature: `tile.mount` and `tile.unmount` fire each time a tile comes on
+# screen and leaves it, not only the first time (spec/lifecycle.md).
+#
+# "toggle" takes `Badge` away and brings it back. Each time it comes back,
+# `tile.mount(Badge)` fires again, and each time it goes, `tile.unmount(Badge)`
+# fires: after four clicks `Badge` has mounted three times (once at start) and
+# unmounted twice.
+
+slot shown    : Bool = true
+slot mounts   : Int  = 0
+slot unmounts : Int  = 0
+
+reducer flip      on=ui.click(Toggle)    do= shown := !shown
+reducer sawBadge  on=tile.mount(Badge)   do= mounts := mounts + 1
+reducer lostBadge on=tile.unmount(Badge) do= unmounts := unmounts + 1
+
+tile Badge  = text("badge")
+tile Toggle = button(text="toggle") {id: "toggle"}
+
+tile App = column(
+    Toggle,
+    column(when(shown, Badge)),
+    text("mounted " + mounts.show + ", unmounted " + unmounts.show) {id: "count"})
+  {pad: "lg", gap: "md"}
+
+app TileMountEachEntry
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

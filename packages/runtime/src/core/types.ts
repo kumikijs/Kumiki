@@ -196,6 +196,12 @@ export type ReducerSpec = {
 
 export type EmitSpec = { effect: string; args: unknown[]; key?: string; id?: string };
 
+/**
+ * An `app.init` entry: the emit it makes, or what computing its arguments threw as the app object
+ * was built. The mount reports that throw where it would dispatch the entry.
+ */
+export type InitEntry = EmitSpec | { effect: string; thrown: unknown };
+
 export type EffectSpec = {
   name: string;
   cap: string;
@@ -323,6 +329,8 @@ export type CloseOnDispose = (close: () => void) => () => void;
 export type RoutingImpl = {
   createRouter(mode: "history" | "memory" | undefined, initialPath?: string): Router;
   parseLocation(routes: AppShape["routes"], loc: LocationLike): ParsedRoute;
+  /** The route `parseLocation` reads for a location no entry matches: `/404` at that location. */
+  notFound(loc: LocationLike): ParsedRoute;
   matchPattern(pattern: string, path: string): Record<string, string> | null;
   findRedirect(routes: AppShape["routes"], loc: LocationLike): string | null;
   /** The URL a parsed route was read from: its path, query and hash. */
@@ -354,6 +362,11 @@ export type MountOptions = {
   ssrSnapshot?: SsrSnapshot;
   bootstrapEpisode?: Episode;
   hydrate?: boolean;
+  /**
+   * The target holds markup served for this app, such as `renderToString`'s `html`: the first
+   * render replaces it instead of adding the client's tree after it. `hydrate` implies it.
+   */
+  served?: boolean;
 };
 
 export type OutletFill = (tree: TileNode) => TileNode;
@@ -377,7 +390,7 @@ export type AppShape = {
   caps: string[];
   reducers: ReducerSpec[];
   effects: Record<string, EffectSpec>;
-  init: EmitSpec[];
+  init: InitEntry[];
   routes?: Array<RouteEntry | RedirectEntry>;
   http?: {
     baseUrl?: string;

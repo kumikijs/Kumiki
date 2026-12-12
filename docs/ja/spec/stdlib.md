@@ -152,9 +152,9 @@ to-list                     : List(T)
 
 **値ごとに一つのキー**。エントリを書き込み・探し・取り除くすべてのメンバー — `add` / `remove` / `toggle` / `has`、`get` / `get-or` / `insert` / `remove` / `update`、インデックス読み取り `m[k]`、インデックス書き込み `m[k] := v` — はキーを同じ方法で保存し検索する。したがって二つのキーが一つのエントリになるのは、それらが `==` で等しいときに限る（[language §1.9.4](./language.md#_1-9-4-演算子の型)）。`picked.add(Red).has(Blue)` は `false` であり、`votes[Red] := 1` と `votes.insert(Green, 1)` は二つのエントリを書き、`Map(Int, V)` に対する `m.remove(1)` は `1` のエントリを取り除く。
 
-何を変換するかは、受信側がどこから来たものであっても、その型から決まる：slot、`let`、レコードのフィールド、`fn` の引数、`fn` の呼び出し（その `->` が宣言する型、`->` が無ければ本体の型 — [言語 §1.8.2](./language.md#_1-8-2-構文)）、フラグメントが受け取る `$1` / `$2`（`List` や `Option` の要素、`.entries` のタプルや `Map.filter` / `Map.map` のキーと値、`Set.filter` のメンバー、`Map.update` の値、init の型と式断片の結果のうち広いほうの型をもつ `fold` のアキュムレータ）、そして property テストの invariant が `run-reducer` を通して読む状態（[テスト §8.3](./testing.md#_8-3-property-tests)）。型検査器が受信側の型を決定できない場合 — `{}` から始める `fold` のアキュムレータ `$1`、`->` を持たず本体の型も決まらない `fn` の呼び出し — キーは文字列のままである。これは型検査器が解決できる範囲の欠落であり、プログラムが依存してよい規則ではない：それらの型が決定できるようになるにつれて閉じる。
+何を変換するかは、受信側がどこから来たものであっても、その型から決まる：slot、`let`、レコードのフィールド、`fn` の引数、`fn` の呼び出し（その `->` が宣言する型、`->` が無ければ本体の型 — [言語 §1.8.2](./language.md#_1-8-2-構文)）、フラグメントが受け取る `$1` / `$2`（`List` や `Option` の要素、`.entries` のタプルや `Map.filter` / `Map.map` のキーと値、`Set.filter` のメンバー、`Map.update` の値、init の型と式断片の結果のうち広いほうの型をもつ `fold` のアキュムレータ）、そして property テストの invariant が `run-reducer` を通して読む状態（[テスト §8.3](./testing.md#_8-3-property-tests)）。型検査器が受信側の型を決定できない場合 — `{}` から始める `fold` のアキュムレータ `$1`、`->` を持たず本体の型も決まらない `fn` の呼び出し、型検査器が結果の型を推論しないメンバーの結果（`List.map` / `fold` / `zip`、`Map.map`、`Option.map` / `Result.map`）— キーは文字列のままであり、`Option`（`map` は `Result` も）にもある `filter`・`map`・`to-list` は `"_tag"` を持つ Map や Set をバリアントとみなしうる。これは型検査器が解決できる範囲の欠落であり、プログラムが依存してよい規則ではない：それらの型が決定できるようになるにつれて閉じる。
 
-**`Object.prototype` のメンバーと同じ綴りのキーも普通のキーである**。そうしたキー — `constructor` / `toString` / `valueOf` / `hasOwnProperty` / `__proto__` など — も、ほかのキーと同じく書き込まれてはじめて保持される：空の `Map(Text, Int)` では `has("constructor")` は `false`、`get("constructor")` は `None`、`get-or("constructor", 0)` は `0` であり、空の `Set(Text)` への `toggle("toString")` はそれを加える。書き込まれたそのエントリはどのメンバーからも読み戻せ、別のキーの `remove`、`intersect`、`diff`、`filter`、`map` はほかのエントリと同じくそれを残す。
+**どんな `Text` も普通のキーである**。`Object.prototype` のメンバーと同じ綴りのキー — `constructor` / `toString` / `valueOf` / `hasOwnProperty` / `__proto__` など — や、バリアントを保持するフィールドと同じ綴りのキー — `_tag` / `_0` — も、ほかのキーと同じく書き込まれてはじめて保持される：空の `Map(Text, Int)` では `has("constructor")` は `false`、`get("constructor")` は `None`、`get-or("constructor", 0)` は `0` であり、空の `Set(Text)` への `toggle("toString")` はそれを加える。書き込まれたそのエントリはどのメンバーからも読み戻せ、別のキーの `remove`、`intersect`、`diff`、`filter`、`map` はほかのエントリと同じくそれを残す。型検査器が型を決定する、`"_tag"` を持つ Map や Set も、`Option` にもあるメンバーからは Map や Set として読まれる：それを持つ `Set(Text)` の `to-list` はそれを並べ、`Map(Text, Text)` の `{"_tag": "Some", "_0": "x"}` に対する `filter($2 == "z")` は `{}`、`map($2 + "!")` は `{"_tag": "Some!", "_0": "x!"}` である。動く例：[353-tag-key-in-map-and-set](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/353-tag-key-in-map-and-set.kumiki)。
 
 ### 2.2.3 List(T)
 
@@ -283,7 +283,7 @@ sqrt, log, exp, pow(n)                        ; log は自然対数
 show, to-float (Int), to-int (Float, 切り捨て)
 ```
 
-`floor` / `ceil` / `round` は受け手が何であれ `Int` に**型付けされる**。`round` の中間値は上（+∞ 方向）へ丸める——`(-2.5).round` は `-2` である。`sqrt` / `log` / `exp` は `Float` に型付けされる。`pow` には結果型がない：`2.pow(3)` は `Int` だが `2.pow(-1)` は `0.5` であり、受け手が結果を決めるわけでもない。したがって `pow` の式は代入先に対して検査されない。
+`floor` / `ceil` / `round` は受け手が何であれ `Int` に**型付けされる**。`round` の中間値は上（+∞ 方向）へ丸める——`(-2.5).round` は `-2` である。`sqrt` / `log` / `exp` は `Float` に型付けされる。`abs` と `neg` は単項 `-` と同じく受け手の型を持つので、`nominal` はその名前を保つ：`type Cents = nominal Int` のもとで `c.neg` は `Cents` である。`where` を持つ受け手は、その素の `Int` か `Float` を答える。`neg` は `positive` を、`abs` は `negative` を破るからである。`min`・`max`・`clamp` は渡された数のいずれかを答えるので、受け手か引数のどれかが `Float` なら `Float`、すべてが `Int` なら `Int` である：`Int` の `n` について、`n.max(1)` は `Int`、`n.max(0.5)` は `Float` である。受け手が `Int` で、どの引数も `Float` でなく、型を検査器が決められない引数があるとき、答えは型を持たない：`n.max(n.pow(2))` は型を持たず、`n.clamp(0.5, n.pow(2))` は `Float` である。`pow` には結果型がない：`2.pow(3)` は `Int` だが `2.pow(-1)` は `0.5` であり、受け手が結果を決めるわけでもない。したがって `pow` の式は代入先に対して検査されない。
 
 Kumiki の算術はこれで全部である。`math` 名前空間は存在しない：修飾子は大文字始まりの名前なので、`math.abs(x)` は `math` という名前への参照になり [E0103](./errors.md#e0103-undef-ref-undef-slot) を報告する。
 
@@ -351,7 +351,7 @@ YYYY-MM-DD ( [Tt ] HH:MM ( :SS ( .fraction )? )? )? ( Z | z | ±HH:MM )?
 
 暦にない日付は時刻を指さないので、`Time.parse("2026-02-30")`・`Time.parse("2026-13-01")`・`Time.parse("2026-00-10")` は `None` であり、`"2026-02-30T10:00"` と `"2026-02-30Z"` も同じく `None` になる。プラットフォームのパーサはこうした日付を翌月に繰り越す（`2026-02-30` を 3 月 2 日とする）ので、そのまま使うと別の日になってしまう。上の形に当てはまらないものも、プラットフォームのパーサがどう読むか（その読み方はエンジンごとに異なる）に関係なくすべて `None` である。`"1"`・`"hello 12"`・`"March 7"`・`"Tue 5"`・`"2026-2-30"`・`"2026/02/30"`・`"Aug 14 2026"` は `None` であり、文法が外している ISO 8601 の形も同じく `None` である：`"2026-08-14T24:00"`・うるう秒（`"2016-12-31T23:59:60Z"`）・分のない時（`"2026-08-14T21"`）・小数部の前のカンマ（`"21:05:09,5"`）・コロンのないオフセット（`"+0900"`）や分のないオフセット（`"+09"`）・区切りのない基本形式（`"20260814"`）・日のない日付（`"2026-08"`・`"2026"`）・週日付と通日日付（`"2026-W33-5"`・`"2026-226"`）・拡張年形式（`"+002026-08-14"` など、4 桁でない年）。読み方は [§2.4.3](#_2-4-3-型変換) のどの基底型とも同じく厳密であり、`" 2026-02-28"` のように前後に空白のあるテキストは `None` になる。空白があり得るならテキストを先に trim する。
 
-基底型が `Time` である型の [`T.parse`](#_2-4-3-型変換) はテキストをこの文法で読み、`Time` に bind した `input`（[フォーム §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）も同じである。[`Decoder.Json`](./http.md#_6-1-4-decoder-型) もテキストで渡された `Time` のフィールドをこれで読み、`format` も、渡された `Time` がテキストとして保持されているとき（リクエストの `decode` が読んだ値の代わりにホスト provider が届けた値など）はこれで読む。`format` はそうしたテキストの前後の空白を無視し、残りを `Time.parse` と同じように読む。`Time.parse` が拒否するテキストはそこでも時刻を指さないので、`"1"`・`"2026"`・`"1772877600000"` はエポックからその数だけ後のミリ秒ではなく、時刻を指さない。数値である `Time` は、それが数える時刻である。時刻を指さない値を渡された `format` は、`.show` が `NaN` を描画するのと同じく各フィールドを `NaN` とし、`yyyy` は `0NaN` に詰める：`"yyyy-MM-dd HH:mm"` は `0NaN-NaN-NaN NaN:NaN` になる。算術と比較はテキストを読まない：`plus`・`minus`・`diff`・`to-ms` と比較演算子は数値である `Time` を前提とし、テキストとして保持された `Time` に対する結果は定めない。
+基底型が `Time` である型の [`T.parse`](#_2-4-3-型変換) はテキストをこの文法で読み、`Time` に bind した `input`（[フォーム §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）も同じである。[`Decoder.Json`](./http.md#_6-1-4-decoder-型) もテキストで渡された `Time` のフィールドをこれで読み、`format` も、渡された `Time` がテキストとして保持されているとき（リクエストの `decode` が読んだ値の代わりにホスト provider が届けた値など）はこれで読む。`format` はそうしたテキストの前後の空白を無視し、残りを `Time.parse` と同じように読む。`Time.parse` が拒否するテキストはそこでも時刻を指さないので、`"1"`・`"2026"`・`"1772877600000"` はエポックからその数だけ後のミリ秒ではなく、時刻を指さない。数値である `Time` は、それが数える時刻である。時刻を指さない値を渡された `format` は、`.show` が `NaN` を描画するのと同じく各フィールドを `NaN` とし、`yyyy` は `0NaN` に詰める：`"yyyy-MM-dd HH:mm"` は `0NaN-NaN-NaN NaN:NaN` になる。プラットフォームの時計が扱える範囲を超える数値、つまりエポックの前後 8.64e15 ミリ秒より外の数値も時刻を指さない。`format` は時刻を指さない値をすべて、呼び出しのたびに `console.error` で報告し、値とパターンを名指す（`[kumiki] Time.format("yyyy-MM-dd HH:mm") was given "next tuesday", which names no instant, so each field renders as NaN`）。そのため、それを表示するページは検証 tier（`console.error` を捕捉する `smoke` / `runScenario` / e2e、[テスト §8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification)）が検知する。`Time` に bind した `type="date"`・`type="datetime-local"` の `input`（[フォーム §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）も同じで、値を同じ書式で表示し、そうした値ではフィールドが空になる。その報告は、プログラムに書かれたとおりにフィールドを名指す：`[kumiki] input(bind=day, type="date") was given "next tuesday", which names no instant, so the field shows nothing`。算術と比較はテキストを読まない：`plus`・`minus`・`diff`・`to-ms` と比較演算子は数値である `Time` を前提とし、テキストとして保持された `Time` に対する結果は定めない。
 
 ### 2.2.9 Duration
 
@@ -385,7 +385,7 @@ Bytes.from-base64(text)     : Bytes        ; 標準 base64 デコード
 Bytes.from-bytes(list)      : Bytes        ; List(Int) から（各値は下位 8bit にマスク）
 ```
 
-`b.show`（すべての値が持つ `show`、[§2.2.7](#_2-2-7-int-float)）は、バイト列を `=` パディング付きの**標準 base64** で表したテキスト、つまり `Bytes.from-base64` がデコードするテキストである。したがって UTF-8 でないバイト列や空の `Bytes` も含め、すべての `Bytes` について `Bytes.from-base64(b.show) == b` が成り立つ。`Bytes.from-text("hi").show` は `"aGk="`、`Bytes.from-bytes([255, 0, 128]).show` は `"/wCA"` であり、空の `Bytes` は `""` と表示される。`show` を通して値を描画するものはすべて `Bytes` をこの形で描画する：`Bytes.show(b)`、片側が `Text` の `+` と `fmt`（[§2.4.5](#_2-4-5-文字列フォーマット)）、タイルのテキスト。`Bytes.parse` は `show` の逆ではない。テキストを UTF-8 として読む（[§2.4.3](#_2-4-3-型変換)）ので、表示した `Bytes` は `Bytes.from-base64` で読み戻す。
+`b.show`（すべての値が持つ `show`、[§2.2.7](#_2-2-7-int-float)）は、バイト列を `=` パディング付きの**標準 base64** で表したテキスト、つまり `Bytes.from-base64` がデコードするテキストである。したがって UTF-8 でないバイト列や空の `Bytes` も含め、すべての `Bytes` について `Bytes.from-base64(b.show) == b` が成り立つ。`Bytes.from-text("hi").show` は `"aGk="`、`Bytes.from-bytes([255, 0, 128]).show` は `"/wCA"` であり、空の `Bytes` は `""` と表示される。`show` を通して値を描画するものはすべて `Bytes` をこの形で描画する：`Bytes.show(b)`、片側が `Text` の `+` と `fmt`（[§2.4.5](#_2-4-5-文字列フォーマット)）、タイルのテキスト、`check` や `radio` の `label`、`fieldset` の `legend`、ARIA 属性の値（[§2.3.10](#_2-3-10-props-の共通仕様)）。`Bytes.parse` は `show` の逆ではない。テキストを UTF-8 として読む（[§2.4.3](#_2-4-3-型変換)）ので、表示した `Bytes` は `Bytes.from-base64` で読み戻す。
 
 ---
 
@@ -452,7 +452,7 @@ Kumiki の組み込みタイル。**意味タグ**であり HTML タグの直訳
 
 `button` の `text` はラベルで、ほかと同じくどちらで書いても 1 つの prop である（[言語 §1.7.1](./language.md#_1-7-1-構文)）：`button() {text: "Save"}` は `Save` を表示する。`button` の `loading` はボタンを無効化し、`aria-busy` を付け、ラベルの手前にスピナーを置く（[フォーム §5.8](./forms.md#_5-8-ui-during-submission)）。`disabled` は単独で無効化する。`variant` は `data-kumiki-variant` 属性になる——`class` やテーマのスタイルシートが選択するためのフックである。Kumiki はどの variant 名にも見た目を同梱しない：「ghost」ボタンがどう見えるべきかはデザインの決定であり、ここで発明すればそれは言語機能になってしまう。
 
-`check` の `label` と `radio` の `label` はボックスの横に出るテキストで、両者を包む `<label>` の中、`<input>` の後ろの `<span>` になる。クライアントでもサーバーレンダリングでも同じで、ラベルが空なら何も出さない。`radio` の `group` はその `<input>` の `name` 属性であり、それを共有するラジオが 1 つの組になるのはこのためである（[フォーム §5.5.2](./forms.md#_5-5-2-radio)）。`slider` の `value` は[フォーム §5.3](./forms.md#_5-3-入力要素の共通-props) の一方向の値である：スライダーはそれを表示し、reducer が変えればそれに追従する。`bind` が併記されていればそちらが読まれる（[W0216](./errors.md#w0216-selection-beside-bind-warning)）。`group` も `value` も、引数としても props ブロックにも書ける。
+`check` の `label` と `radio` の `label` はボックスの横に出るテキストで、両者を包む `<label>` の中、`<input>` の後ろの `<span>` になる。クライアントでもサーバーレンダリングでも同じで、ラベルが空なら何も出さない。ラベルはタイルのテキストと同じくその値の `show`（[§2.2.7](#_2-2-7-int-float)）であり、`Bytes` はその base64、バリアントはそのタグになる。`radio` の `group` はその `<input>` の `name` 属性であり、それを共有するラジオが 1 つの組になるのはこのためである（[フォーム §5.5.2](./forms.md#_5-5-2-radio)）。`slider` の `value` は[フォーム §5.3](./forms.md#_5-3-入力要素の共通-props) の一方向の値である：スライダーはそれを表示し、reducer が変えればそれに追従する。`bind` が併記されていればそちらが読まれる（[W0216](./errors.md#w0216-selection-beside-bind-warning)）。`group` も `value` も、引数としても props ブロックにも書ける。
 
 ### 2.3.5 フォーム
 
@@ -463,7 +463,7 @@ Kumiki の組み込みタイル。**意味タグ**であり HTML タグの直訳
 | `fieldset` | フィールド集合 | `legend` |
 | `error` | バリデーションエラー表示 | `field` |
 
-`fieldset` の `legend` はグループの見出しで、子の前に置かれる `<legend>` になる。クライアントでもサーバーレンダリングでも同じで、legend が空なら何も出さない。
+`fieldset` の `legend` はグループの見出しで、子の前に置かれる `<legend>` になる。クライアントでもサーバーレンダリングでも同じで、legend が空なら何も出さない。`check` のラベルと同じく、その値の `show` である。
 
 ### 2.3.6 リスト・表
 
@@ -517,12 +517,14 @@ Kumiki の組み込みタイル。**意味タグ**であり HTML タグの直訳
 |---|---|---|
 | `class` | `Text` | class トークン。ランタイム自身が付ける class に**追加**される |
 | `style` | `Map(Text, Text)` | インラインスタイル宣言。キーが CSS プロパティ名。略記のあとに適用されるので競合時はこちらが勝つ（最小限の使用を推奨） |
-| `aria` | `Map(Text, Text)` | エントリごとに `aria-*` 属性。すでに `aria-…` で始まるキーは二重に付けない |
+| `aria` | `Map(Text, V)` またはレコード。値は任意の型 | エントリごとに `aria-*` 属性で、値はその `show`。すでに `aria-…` で始まるキーは二重に付けない |
 | `key` | `Text` | レンダーをまたいだ tile の同一性。props から引き上げられ、属性にはならない |
 | `test-id` | `Text` | `data-kumiki-test` 属性（[テスト §8.8](./testing.md#_8-8-integration-tests-browser-driven)） |
 | `id` | `Text` | 要素の `id`。reducer セレクタの `#id` 部分でもある（[§1.6.2](./language.md#_1-6-2-セレクタ)） |
 | `role` | `Text` | `role` 属性。tile の種別が前提とする値を上書きする |
-| `aria-*` | `Text` | その ARIA 属性。`aria` マップを介さず単体で書く形 |
+| `aria-*` | `aria-label` は `Text`。それ以外は任意の型 | その ARIA 属性で、値はその `show`。`aria` マップを介さず単体で書く形 |
+
+ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-2-7-int-float)）として書かれる。したがって `Bool` の `open` に対する `aria: {expanded: open}` は ARIA が読む `aria-expanded="true"` か `"false"` になり、`Bytes` はその base64 になる。どちらの prop も型に照らして検査しない。ただし `aria-label` は要素の名前であり、あらゆる tile で `Text` を取る（[§2.3.11](#_2-3-11-prop-types)）：型検査器はそれ以外のどの値も受け付け、マップでもレコードでもない `aria`（`Text` や `List` など）は属性を書かない。HTTP の JSON 本文が省いたフィールドのように nullish で届いた値は、どちらの書き方でも属性を書かない。ユーザータイルの呼び出し側では、それでもルートが同じ `aria` キーに与える値を置き換えるので、その属性も書かれない。
 
 `class` / `style` は [スタイル §4.1](./style.md#_4-1-方針) が述べる逃げ道である。上記はすべて**どの種別にも**適用され、スタイルの略記（[§4.3.1](./style.md#_4-3-1-shorthand-properties)）とサイズの props（[§4.4.7](./style.md#_4-4-7-sizing)）も同様である——ランタイムはこれらを種別ごとのレンダラの外側で書くため、`image` の `max-w` も `button` の `bg` も届き、ホストが登録した tile（[§10.3.10](./runtime.md#_10-3-10-安定タイル-identity)）にも適用される。
 
@@ -532,7 +534,7 @@ Kumiki の組み込みタイル。**意味タグ**であり HTML タグの直訳
 
 ### 2.3.11 props の型 {#_2-3-11-prop-types}
 
-下表の各 prop は表が与える型の値を取り、その型を持ちえない値は [E0201](./errors.md#e0201-type-mismatch) である。builtin 自身の呼び出しに prop を名前付き引数で書いても `{…}` ブロックに書いても、その値の位置で報告する：名前付き引数はどこに書かれても prop である（[言語 §1.7.1](./language.md#_1-7-1-構文)）。user tile に書いた prop は、その tile が描画するノードにマージされるが（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）、この表に照らしては検査しない。テキストはそれが綴る値としては読まれない——`"false"` は `Bool` ではなく、`"2"` は数値ではない——うえ、選択肢は `label` と `value` だけで読まれるので、別の型の値は失敗せずに別のものを描画する：`open="false"` は空でないテキストなのでモーダルを開いた状態で描画し、`disabled="true"` は `true` ではないのでボタンを有効のままにし、`level="2"` は数値ではないので `<h1>` になる。
+下表の各 prop は表が与える型の値を取り、その型を持ちえない値は [E0201](./errors.md#e0201-type-mismatch) である。builtin 自身の呼び出しに prop を名前付き引数で書いても `{…}` ブロックに書いても、その値の位置で報告する：名前付き引数はどこに書かれても prop である（[言語 §1.7.1](./language.md#_1-7-1-構文)）。user tile に書いた prop は、その tile が描画するノードにマージされるが（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）、この表に照らしては検査しない。`aria-label` はあらゆる tile で `Text` に照らし、`alt` はルートが `image` を描画しうる user tile で `Text` に照らす（後述）。テキストはそれが綴る値としては読まれない——`"false"` は `Bool` ではなく、`"2"` は数値ではない——うえ、選択肢は `label` と `value` だけで読まれるので、別の型の値は失敗せずに別のものを描画する：`open="false"` は空でないテキストなのでモーダルを開いた状態で描画し、`disabled="true"` は `true` ではないのでボタンを有効のままにし、`level="2"` は数値ではないので `<h1>` になる。
 
 | prop | 型 | 要素 |
 |---|---|---|
@@ -552,10 +554,15 @@ Kumiki の組み込みタイル。**意味タグ**であり HTML タグの直訳
 | `ordered` | `Bool` | `list` |
 | `open` | `Bool` | `modal`, `drawer`, `popover`, `details` |
 | `value`, `max` | `Float` | `progress` |
+| `alt` | `Text` | `image` |
 
 最初の 2 行は [フォーム §5.3](./forms.md#_5-3-入力要素の共通-props) の共通 props を、その行が挙げる各要素について型付けするものであり、`form` の 2 行は [フォーム §5.2.1](./forms.md#_5-2-1-form-props) である。`check` / `switch` の `value` と `radio` の `selected` は、`bind=` なしで書かれたコントロールの選択状態である（[フォーム §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）。`Float` の prop は、あらゆる `Float` の位置と同じく `Int` も取る（[E0201](./errors.md#e0201-type-mismatch)）。`List({label: Text, value})` は、選択肢が表示する `Text` である `label` と、選んだときに書き込まれる `value` をそれぞれ持つレコードの `List` である。レコードはほかのフィールドを持ってもよく、それらは読まれない。したがって `options=["apple", "pear"]` は各要素で拒否され、`label` か `value` の無い要素や、`label` が `Text` でない要素（`{label: 7, value: "a"}`。数値は `.show` で表示する）も同様に拒否される。`if`・`match`・`let` で書いた値は分岐ごとに、リテラルは要素ごとに判定するので、報告は誤っている分岐や要素の位置に出る。
 
-この表もほかの節も型を与えない prop は、型に照らして検査しない：`title`・`text`・`summary` はどの値も `show` と同じく表示し、`rows` や `colspan` のような属性はその値のテキストを取る。
+`aria-label` も `Text` であり、どの tile でも、どちらの書き方でも、user tile の呼び出し側で書いたものも含めてそうである：それが付く要素の名前、つまりスクリーンリーダーが読み上げる名前であり、`--strict-a11y` は `button` と `link` でそれを読む（[E0701](./errors.md#e0701-a11y-button)、[E0703](./errors.md#e0703-a11y-link)）。`alt` は `image` にとってのその名前であり（[E0702](./errors.md#e0702-a11y-image)）、ほかの tile はこれを描画しない。そこに書いた数値やバリアントは、誰も名前として書いていないもので要素を名付けることになり、`image` は `Text` でない `alt` を捨てる。したがって `button(aria-label=42)` も、`size` が union のスロットである `image(src=u) {alt: size}` も、それぞれ値の位置でこのエラーになる。`aria` マップの `label` はほかの ARIA の値と同じく表示され（[§2.3.10](#_2-3-10-props-の共通仕様)）、ここでは検査しない。
+
+user tile の呼び出し側に書いた prop は、ルートが与えるものを置き換える。したがって `tile Pic = image(src=u, alt="Logo")` のとき、`Pic` に書いた `alt` はその画像の名前であり、`Pic {alt: size}` はルートの `alt` を置き換えたうえで `size` が捨てられて画像の名前を無くす。それでも E0702 はルートの `alt` で満たされる。そこで、ルートが `image` を描画しうる user tile（分岐のひとつで描画するものや、そこで呼ぶ tile を通して描画するものを含む）の呼び出し側に書いた `alt` は、`image` 自身の場合と同じく `Text` に照らし、そうでなければ値の位置でこのエラーになる。ルートが `image` を描画しない user tile では、`alt` は何も名付けず、検査しない。
+
+この表もほかの節も型を与えない prop は、型に照らして検査しない：`title`・`text`・`summary`、`check` や `radio` の `label`、`fieldset` の `legend` はどの値も `show` と同じく表示し、`rows` や `colspan` のような属性はその値のテキストを取る。
 
 ---
 
