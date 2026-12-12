@@ -6,7 +6,7 @@ import { withApp } from "./helpers/source.ts";
 
 type Row = {
   label: string;
-  tile: "button" | "link" | "image";
+  tile: "button" | "link" | "image" | "Pic";
   args?: string;
   block?: string;
   /** Whether the row's check reports it. */
@@ -19,6 +19,7 @@ const CHECKED: Record<Row["tile"], { code: string; attr: string }> = {
   button: { code: "E0701", attr: "aria-label" },
   link: { code: "E0703", attr: "aria-label" },
   image: { code: "E0702", attr: "alt" },
+  Pic: { code: "E0702", attr: "alt" },
 };
 
 const ROWS: Row[] = [
@@ -127,6 +128,27 @@ const ROWS: Row[] = [
     renders: "Close",
   },
   { label: "image, no alt", tile: "image", args: 'src="a.png"', reported: true, renders: null },
+  // A user tile's call-site prop replaces its root's, so an alt written there is the image's.
+  {
+    label: "user tile whose root is an image, alt argument from a slot",
+    tile: "Pic",
+    args: "alt=name",
+    reported: false,
+    renders: "Close",
+  },
+  {
+    label: "user tile whose root is an image, alt prop from a slot",
+    tile: "Pic",
+    block: "alt: name",
+    reported: false,
+    renders: "Close",
+  },
+  {
+    label: "user tile whose root is an image, no alt at its call site",
+    tile: "Pic",
+    reported: false,
+    renders: "A",
+  },
 ];
 
 function call(row: Row, i: number): string {
@@ -136,6 +158,7 @@ function call(row: Row, i: number): string {
 
 // One row per line, so a diagnostic's line says which row it is about.
 const HEADER = `slot name : Text = "Close"
+tile Pic = image(src="a.png", alt="A")
 tile Probe = column(`;
 const FIRST_ROW_LINE = HEADER.split("\n").length + 1;
 const SOURCE = withApp(`${HEADER}\n${ROWS.map(call).join(",\n")})`, "Probe");
@@ -171,30 +194,13 @@ describe("a11y names, written as an argument or a prop", () => {
   });
 });
 
-const codes = (call: string) =>
-  check(parse(lex(withApp(`type Glyph = Dot | Ring\ntile Probe = column(${call})`, "Probe"))), {
-    strictA11y: true,
-  })
-    .map((e) => e.code)
-    .sort();
-
-// A name is a Text, so any other value is E0201 and never mounts. It is still written, so the
-// element is not reported as unnamed too.
-describe("a name that is no Text", () => {
-  it.each([
-    "button(aria-label=Dot)",
-    "button() {aria-label: 42}",
-    'link(to="/", aria-label=Dot)',
-    'image(src="a.png", alt=Dot)',
-    'image(src="a.png") {alt: 42}',
-    'button(aria-label="Close") {aria-label: Dot}',
-  ])("is refused, and is a name: %s", (call) => {
-    expect(codes(call)).toEqual(["E0201"]);
-  });
-});
-
 // A `when` or a `for` is a tile, which a prop cannot hold (E0201), so these never mount.
 describe("a tile written as the name's argument", () => {
+  const codes = (call: string) =>
+    check(parse(lex(withApp(`tile Probe = column(${call})`, "Probe"))), { strictA11y: true })
+      .map((e) => e.code)
+      .sort();
+
   it.each([
     ['button(aria-label=when(true, text("A")))', ["E0201", "E0701"]],
     ['image(src="a.png", alt=when(true, text("A")))', ["E0201", "E0702"]],

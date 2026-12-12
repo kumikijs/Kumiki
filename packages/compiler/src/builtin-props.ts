@@ -61,11 +61,28 @@ const BY_TILE: ReadonlyMap<string, ReadonlyMap<string, BuiltinPropType>> = (() =
   return out;
 })();
 
-// An `aria-label` is the name of whatever element it lands on, a user tile's root as much as a
-// builtin's, and `--strict-a11y` reads it as one; a value that is no Text names nothing.
+// An `aria-label` is the accessible name of whatever element it lands on, a user tile's root
+// included; anything but a Text is announced as its show.
 const EVERY_TILE: ReadonlyMap<string, BuiltinPropType> = new Map([["aria-label", "Text"]]);
 
-/** The type `prop` is held to on `tile`, a builtin or a user tile; none for a prop left untyped. */
-export function builtinPropType(tile: string, prop: string): BuiltinPropType | undefined {
-  return BY_TILE.get(tile)?.get(prop) ?? EVERY_TILE.get(prop);
+// An image's `alt` is its name too. A user tile's call-site prop replaces its root's, so there an
+// `alt` is held as it is on the image the root may render.
+const AT_ROOT: ReadonlySet<string> = new Set(["alt"]);
+
+/**
+ * The type `prop` is held to on `tile`, a builtin or a user tile whose root may render each kind
+ * in `rootKinds`; none for a prop left untyped.
+ */
+export function builtinPropType(
+  tile: string,
+  prop: string,
+  rootKinds: ReadonlySet<string>,
+): BuiltinPropType | undefined {
+  const own = BY_TILE.get(tile)?.get(prop) ?? EVERY_TILE.get(prop);
+  if (own !== undefined || !AT_ROOT.has(prop)) return own;
+  for (const kind of rootKinds) {
+    const atRoot = BY_TILE.get(kind)?.get(prop);
+    if (atRoot !== undefined) return atRoot;
+  }
+  return undefined;
 }

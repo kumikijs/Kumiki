@@ -4,10 +4,25 @@ import { type CheckOptions, checkSource, textAt } from "./helpers/diagnostics.ts
 import { withApp } from "./helpers/programs.ts";
 
 const DEFS = `type Glyph = Dot | Ring
-slot n    : Int  = 42
-slot name : Text = "Close"
-slot flag : Bool = true
-tile Named = button(text="x")`;
+type Label = Text
+type Tag = nominal Text where nonempty
+slot n     : Int  = 42
+slot name  : Text = "Close"
+slot flag  : Bool = true
+slot g     : Glyph = Dot
+slot lbl   : Label = "Close"
+slot short : Text where len-lt(10) = "Close"
+slot tag   : Tag = "Close"
+slot rec   : {title: Text} = {title: "Close"}
+slot names : List(Text) = ["Close"]
+slot rows  : List({title: Text}) = [{title: "Close"}]
+slot maybe : Option(Text) = None
+fn caption(k: Int) -> Text = "n is " + k.show
+tile Named  = button(text="x")
+tile Pic    = image(src="a.png", alt="x")
+tile Framed = Pic
+tile Either = if flag then image(src="a.png", alt="x") else text("x")
+tile Box    = column(text("x"))`;
 
 /** Each diagnostic of `home`, the one child of `App`, as `[code message, the text it points at]`. */
 function pointed(home: string, opts?: CheckOptions): [string, string][] {
@@ -33,9 +48,17 @@ describe("an aria-label, or an image's alt, that is no Text", () => {
     ['image(src="a.png", alt=n)', "n", "Int"],
     ['text("x", aria-label=n)', "n", "Int"],
     ['button(aria-label=if flag then "Open" else 1)', "1", "Int"],
+    ['button(aria-label=match g with | Dot -> "Open" | Ring -> 1)', "1", "Int"],
+    ["button(aria-label=let k = 1 in k)", "k", "Int"],
     ['button(aria-label="Close") {aria-label: Dot}', "Dot", 'variant "Dot"'],
     ["Named {aria-label: Dot}", "Dot", 'variant "Dot"'],
     ["Named(aria-label=42)", "42", "Int"],
+    // At a user tile's call site an `alt` replaces its root's, so where that root is an image
+    // it is the image's name, and the image drops one that is no Text.
+    ["Pic {alt: 42}", "42", "Int"],
+    ["Pic(alt=Dot)", "Dot", 'variant "Dot"'],
+    ["Framed(alt=n)", "n", "Int"],
+    ["Either {alt: Dot}", "Dot", 'variant "Dot"'],
     // A tag no type declares is judged as any variant is, so it is this one report and no E0116.
     ["button() {aria-label: Nope}", "Nope", 'variant "Nope"'],
   ])("is E0201 at the value, and still names the element: %s", (home, value, got) => {
@@ -47,6 +70,14 @@ describe("an aria-label, or an image's alt, that is no Text", () => {
       "E0103",
     ]);
   });
+
+  it("is E0201 at the value of a tile no definition names, beside that tile's E0105", () => {
+    const home = "Undefined(aria-label=42)";
+    expect(strict(home)).toEqual([
+      ['E0105 Reference to undefined tile "Undefined"', `${home})`],
+      ["E0201 Expected Text but got Int", from(home, "42")],
+    ]);
+  });
 });
 
 describe("an aria-label, or an image's alt, that is a Text", () => {
@@ -55,14 +86,31 @@ describe("an aria-label, or an image's alt, that is a Text", () => {
     "button() {aria-label: name}",
     'button(aria-label="")',
     'button(aria-label=if flag then "Open" else "Close")',
+    'button(aria-label=match g with | Dot -> "Open" | Ring -> "Close")',
+    'button(aria-label=let k = "Close" in k)',
+    "button(aria-label=lbl)",
+    "button(aria-label=short)",
+    "button(aria-label=tag)",
+    "button(aria-label=caption(n))",
+    "button(aria-label=rec.title)",
+    'button(aria-label=maybe.get-or(""))',
+    "column(for s in names button(aria-label=s) {key: s})",
+    "column(for row in rows button(aria-label=row.title) {key: row.title})",
     'link(to="/", aria-label=name)',
     'image(src="a.png", alt="")',
     'image(src="a.png") {alt: name}',
     'image(src="a.png", alt=if flag then "On" else "Off")',
     'text("x", aria-label="n is " + n.show)',
     "Named {aria-label: name}",
+    "Pic {alt: name}",
+    "Framed(alt=tag)",
   ])("passes: %s", (home) => {
     expect(strict(home)).toEqual([]);
+  });
+
+  // No tile but an image renders `alt`, so on a user tile whose root is none it names nothing.
+  it("is not asked of an alt on a user tile whose root is no image", () => {
+    expect(strict("Box {alt: 42}")).toEqual([]);
   });
 });
 
@@ -70,18 +118,23 @@ describe("aria-label on every builtin tile", () => {
   /** What a builtin needs written before it checks clean. */
   const NEEDS: Record<string, string> = { error: "field=name" };
 
-  const spellings = (tile: string, value: string) => {
+  const spelled = (tile: string, spelling: "argument" | "prop", value: string) => {
     const needs = NEEDS[tile] === undefined ? [] : [NEEDS[tile]];
-    return [
-      `${tile}(${[...needs, `aria-label=${value}`].join(", ")})`,
-      `${tile}(${needs.join(", ")}) {aria-label: ${value}}`,
-    ];
+    return spelling === "argument"
+      ? `${tile}(${[...needs, `aria-label=${value}`].join(", ")})`
+      : `${tile}(${needs.join(", ")}) {aria-label: ${value}}`;
   };
 
-  it.each([...BUILTIN_TILES])("%s holds it to Text in either spelling", (tile) => {
-    for (const home of spellings(tile, "flag")) {
-      expect(pointed(home)).toEqual([["E0201 Expected Text but got Bool", from(home, "flag")]]);
-    }
-    for (const home of spellings(tile, "name")) expect(pointed(home)).toEqual([]);
+  const CASES = [...BUILTIN_TILES].flatMap((tile) =>
+    (["argument", "prop"] as const).map((spelling) => [tile, spelling] as const),
+  );
+
+  it.each(CASES)("%s, as an %s, refuses a Bool", (tile, spelling) => {
+    const home = spelled(tile, spelling, "flag");
+    expect(pointed(home)).toEqual([["E0201 Expected Text but got Bool", from(home, "flag")]]);
+  });
+
+  it.each(CASES)("%s, as an %s, takes a Text", (tile, spelling) => {
+    expect(pointed(spelled(tile, spelling, "name"))).toEqual([]);
   });
 });

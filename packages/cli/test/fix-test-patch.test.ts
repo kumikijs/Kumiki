@@ -537,7 +537,7 @@ describe("planTestPatchExplained: skip-reason classification", () => {
   it.each([
     ["a check's label", "check(value=false, label=n)", "column[1].label"],
     ["a fieldset's legend", 'fieldset(text("x"), legend=n)', "column[1].legend"],
-    ["an aria-* value", 'column(text("x"), aria-label=n)', "column[1].aria-label"],
+    ["an aria-* value", 'column(text("x"), aria-description=n)', "column[1].aria-description"],
   ])("tile-leaf-shown: %s, whose text may come from a value of any type", (_, tile, diffAt) => {
     // `n` is an `Int`, so the label reads "3": no literal spells it, and "Step 3" is no part of it.
     const { source, testRange } = withTest(

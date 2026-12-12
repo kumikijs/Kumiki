@@ -205,7 +205,7 @@ describe("what the table does not type is not checked against one", () => {
     `modal(text("m"), title=1, onClose=close)`,
     // `bind=` names the slot written, not a value read.
     `select(bind=fruit, options=opts)`,
-    // `alt` is an image's name; elsewhere it is an attribute, which takes its value's text.
+    // `alt` names an image only; no other tile renders it, so it stays untyped.
     `text("x", alt=1)`,
   ])("%s", (home) => {
     expect(diagnostics(home)).toEqual([]);
