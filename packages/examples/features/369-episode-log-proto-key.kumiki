@@ -1,0 +1,37 @@
+# Feature (testing.md, language.md): a key named `__proto__` in a value the
+# episode log recorded is a key like any other when an episode-test replays
+# the log.
+#
+# The fixture next to this file was recorded from this program with
+# `kumiki run --episode-log`. Its one episode is a click on Put, and the
+# slot diff it records leaves `m` holding the key `"__proto__"`. Replay runs
+# `put` again and lands on the same `m`, so `replay-put` passes: `from-log`
+# expects `m` as the log wrote it, `__proto__` key included.
+#
+# In a JavaScript object literal a plain `"__proto__":` key sets the
+# object's prototype instead of a key, so a compiled test that pasted the
+# log in as a literal would expect `m` to be `{}`, and `replay-put` would
+# fail at `slots.m`.
+#
+# `packages/compiler/test/episode-log.test.ts` replays the same key through
+# a slot diff and through a `from-log` effect mock, and
+# `packages/tests/src/episode-log-proto-key.test.ts` runs this file's test.
+
+slot m : Map(Text, Int) = {}
+
+reducer put on=ui.click(Put) do= m := m.insert("__proto__", 1)
+
+tile Put = button(text="Put") {id: "put"}
+
+tile App = column(Put, text("m: " + m.show), text("size: " + m.size.show))
+
+app EpisodeLogProtoKey
+  caps   = []
+  routes = {"/" -> App, "/404" -> App}
+  init   = []
+
+test replay-put =
+    episode-test
+        load   = "369-episode-log-proto-key.fixture.jsonl"
+        mocks  = {}
+        expect = {slots-equal: from-log, no-panics: true}

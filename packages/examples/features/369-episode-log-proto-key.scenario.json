@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {
+      "label": "m starts empty",
+      "expect": { "noErrors": true, "state": { "m": {} }, "domIncludes": ["size: 0"] }
+    },
+    {
+      "label": "Put writes the key __proto__ into m",
+      "do": { "clickText": "Put" },
+      "expect": {
+        "noErrors": true,
+        "state": { "m": { "__proto__": 1 } },
+        "domIncludes": ["size: 1"]
+      }
+    }
+  ]
+}
