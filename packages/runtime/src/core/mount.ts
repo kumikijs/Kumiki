@@ -458,8 +458,8 @@ export function mountCore(
   // `current` turns false once a navigation one of these reducers emitted has superseded the move,
   // so the rest of the chain does not run against a route the app has already left. Until then
   // each runs whatever the ones before it threw, as the reducers on any lifecycle event do.
-  // For `leave`, `move` is the move being left: what the reducers emit is dispatched for it, so a
-  // dialog one of them opens can hold it.
+  // For `leave`, `move` is the move leaving `route`: what the reducers emit is dispatched for it,
+  // so a dialog one of them opens can hold it.
   function fireRouteEvent(
     kind: "enter" | "leave",
     route: ParsedRoute,
@@ -677,10 +677,13 @@ export function mountCore(
     );
     const outer = emittingFor;
     emittingFor = move;
-    for (const emit of result.emits) {
-      step(() => dispatcher.dispatch(emit));
+    try {
+      for (const emit of result.emits) {
+        step(() => dispatcher.dispatch(emit));
+      }
+    } finally {
+      emittingFor = outer;
     }
-    emittingFor = outer;
     for (const name of result.stopTimers ?? []) {
       const h = namedTimers.get(name);
       if (h !== undefined) {

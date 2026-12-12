@@ -313,11 +313,11 @@ export type NavContext = {
 export type BuiltinInstaller = (app: AppShape, nav: NavContext) => void;
 
 /**
- * A `confirm` modal hands over how to close it unanswered and gets back how to
- * settle by its answer the move it holds. One whose `confirm` a leave guard of a
- * move emitted holds that move until a navigation replaces it; any other gets
- * nothing, even one another reducer opens while the guards run, so its answer
- * settles no move.
+ * A `confirm` modal hands over how to close it unanswered and gets back how to settle by its
+ * answer the move it holds. It calls this as it opens, inside the dispatch of its `confirm`, which
+ * is how the seam tells whose `confirm` it is: one a leave guard of a move emitted holds that move
+ * until it is answered or a navigation replaces the move; any other, even one another reducer
+ * opens while the guards run, gets nothing, so its answer settles no move.
  */
 export type HoldLeave = (close: () => void) => ((outcome: "yes" | "no") => void) | undefined;
 

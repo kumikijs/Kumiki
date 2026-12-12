@@ -33,8 +33,8 @@ export type Navigation = {
   navigate(path: string, replace: boolean): void;
   back(): void;
   /**
-   * Called by every `confirm` modal as it opens, with the move whose leave guard emitted its
-   * `confirm`, if one did; see `HoldLeave`.
+   * Backs the `_holdLeave` seam every `confirm` modal calls as it opens. `emittedFor` is the move
+   * whose leave guard is dispatching that `confirm`, if one is; see `HoldLeave`.
    */
   holdLeave(close: () => void, emittedFor: object | undefined): ReturnType<HoldLeave>;
   /**
@@ -55,7 +55,7 @@ export function createNavigation(deps: {
   root: Node;
   /**
    * Runs the event's reducers for `route`'s chain while `current()` holds, dispatching what they
-   * emit for `move`, the move being left.
+   * emit for `move`, the move leaving `route`.
    */
   fireRouteEvent: (
     kind: "enter" | "leave",
