@@ -14,6 +14,7 @@ import {
   KumikiPanic,
   type PanicCategory,
   type PanicCauseLink,
+  type PanicRecord,
   type PathGap,
   panicInfo,
   type ReducerSpec,
@@ -23,6 +24,7 @@ import {
   reportRejectedBatch,
   slotAccepts,
   standInValue,
+  userPanicInfo,
   valueEqual,
   withEnvReplay,
 } from "../core.ts";
@@ -335,6 +337,11 @@ function refusalOf(app: ReplayApp, name: string): EmitRefusal | undefined {
   return { category: "capability", cap };
 }
 
+/** Whether `r` runs on `app.error`. */
+function isAppErrorReducer(r: ReducerSpec): boolean {
+  return r.event.kind === "lifecycle" && r.event.name === "app.error";
+}
+
 /** A `reducer` step, or a `panic` step that names the reducer whose body threw. */
 type EntryStep = EpisodeReducerStep | (EpisodeStepLite & { kind: "panic"; name: string });
 
@@ -501,12 +508,14 @@ export function executeEpisode(
     return list[idx] ?? [];
   };
 
-  // The steps the live dispatcher writes for an emit it refuses: the panic alone, or, under a
-  // policy that claims the `effect-start` at the emit, that start, the panic, then the cancel that
-  // releases it. Nothing runs, so no result follows. Says whether replay stopped there.
+  // The steps the live dispatcher writes for an emit it refuses: the panic, then the `app.error`
+  // reducers' steps, or, under a policy that claims the `effect-start` at the emit, that start
+  // before the panic and the cancel that releases it after. The effect does not run, so no result
+  // follows. Says whether replay stopped there.
   const replayRefusal = (
     refused: { effect: string; args?: unknown[] },
     why: EmitRefusal,
+    emitter: ReducerSpec,
   ): boolean => {
     const name = refused.effect;
     const policy = Object.hasOwn(app.effects, name) ? app.effects[name]?.policy : undefined;
@@ -517,21 +526,39 @@ export function executeEpisode(
     const panic = { message: rec.message, location: rec.location, category: rec.category };
     panics.push(panic);
     if (emit({ kind: "panic", episodeId: ep.id, stepIndex: 0, ...panic })) return true;
-    return claimed && emit({ kind: "effect-cancel", ...at });
+    // Such a policy launches the emit, and the dispatcher refuses it, once this episode's batch
+    // is over. The run told `app.error` then, in an episode of its own, which the log carries and
+    // replay replays as it does any other.
+    if (claimed) return emit({ kind: "effect-cancel", ...at });
+    return tellAppError(emitter, rec, rec.location);
   };
 
   const queue: { reducer: ReducerSpec; payload: Record<string, unknown> }[] = [
     { reducer: entry, payload: entryIn ?? {} },
   ];
+  const appErrorReducers = app.reducers.filter(isAppErrorReducer);
 
   let guard = 0;
   const dirtyForEpisode = new Set<string>();
 
-  while (queue.length > 0 && guard++ < 10000) {
-    const job = queue.shift();
-    if (!job) break;
-    const outcome = withEnvReplay(takeEnvReads(job.reducer.name), () =>
-      job.reducer.apply(app.live, job.payload),
+  // The run tells the program's `app.error` reducers about a reducer's panic, and about an emit
+  // the dispatcher refuses as the reducer's batch goes out, there and then, inside the episode.
+  // A failure of an `app.error` reducer's own is not told to them again, and the server pass that
+  // records an `ssr.hydrate` bootstrap tells no one. Says whether replay stopped there.
+  function tellAppError(failed: ReducerSpec, rec: PanicRecord, location: string): boolean {
+    if (isAppErrorReducer(failed) || ep.trigger.kind === "ssr.hydrate") return false;
+    const $event = userPanicInfo(rec, location, ep.id);
+    for (const handler of appErrorReducers) {
+      if (runReducer(handler, { $event })) return true;
+    }
+    return false;
+  }
+
+  // Runs `reducer` on `payload`: its body, its writes and its emits, each emit's mocked result
+  // queuing the reducers it runs. Says whether replay stopped there.
+  function runReducer(reducer: ReducerSpec, payload: Record<string, unknown>): boolean {
+    const outcome = withEnvReplay(takeEnvReads(reducer.name), () =>
+      reducer.apply(app.live, payload),
     );
     const stepEnv: EnvDrift = {
       live: outcome.env.live,
@@ -545,7 +572,7 @@ export function executeEpisode(
     if (!outcome.ok) {
       const e = outcome.error;
       const rec = panicInfo(e, "reducer");
-      const location = rec.location ?? `reducer "${job.reducer.name}"`;
+      const location = rec.location ?? `reducer "${reducer.name}"`;
       const panicEntry: {
         message: string;
         location?: string;
@@ -568,12 +595,12 @@ export function executeEpisode(
           category: rec.category,
         })
       ) {
-        return { panics, unhandledErrors, stopped: true };
+        return true;
       }
-      continue;
+      return tellAppError(reducer, rec, `reducer "${reducer.name}"`);
     }
     const res = outcome.value;
-    const written = writeSlots(job.reducer.name, res);
+    const written = writeSlots(reducer.name, res);
     const diffs = written ?? [];
     for (const d of diffs) dirtyForEpisode.add(d.name);
     if (
@@ -581,18 +608,18 @@ export function executeEpisode(
         kind: "reducer",
         episodeId: ep.id,
         stepIndex: 0,
-        name: job.reducer.name,
+        name: reducer.name,
         slotDiffs: diffs,
         ...(envClean ? {} : { env: stepEnv }),
       })
     ) {
-      return { panics, unhandledErrors, stopped: true };
+      return true;
     }
-    if (written === null) continue;
+    if (written === null) return false;
     for (const eEmit of res.emits ?? []) {
       const refusal = refusalOf(app, eEmit.effect);
       if (refusal !== undefined) {
-        if (replayRefusal(eEmit, refusal)) return { panics, unhandledErrors, stopped: true };
+        if (replayRefusal(eEmit, refusal, reducer)) return true;
         continue;
       }
       const mock = mocks[eEmit.effect];
@@ -616,7 +643,7 @@ export function executeEpisode(
           args: eEmit.args ?? [],
         })
       ) {
-        return { panics, unhandledErrors, stopped: true };
+        return true;
       }
       // The run released this emit before it had a result, so nothing follows its cancel.
       if (recorded?.kind === "cancelled") continue;
@@ -632,7 +659,7 @@ export function executeEpisode(
             source: "ignored",
           })
         ) {
-          return { panics, unhandledErrors, stopped: true };
+          return true;
         }
         continue;
       }
@@ -652,7 +679,7 @@ export function executeEpisode(
               source: "missing",
             })
           ) {
-            return { panics, unhandledErrors, stopped: true };
+            return true;
           }
           continue;
         }
@@ -675,7 +702,7 @@ export function executeEpisode(
           source,
         })
       ) {
-        return { panics, unhandledErrors, stopped: true };
+        return true;
       }
       let matched = 0;
       for (const r of app.reducers) {
@@ -693,6 +720,13 @@ export function executeEpisode(
       }
       if (outcome === "err" && matched === 0) unhandledErrors.push({ effect: eEmit.effect });
     }
+    return false;
+  }
+
+  while (queue.length > 0 && guard++ < 10000) {
+    const job = queue.shift();
+    if (!job) break;
+    if (runReducer(job.reducer, job.payload)) return { panics, unhandledErrors, stopped: true };
   }
 
   if (dirtyForEpisode.size > 0) {
