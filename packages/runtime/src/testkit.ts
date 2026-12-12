@@ -24,6 +24,7 @@ import {
   _rng,
   type GenDesc,
   genValue,
+  putOwn,
   shrinkCounterexample,
 } from "./testkit/generate.ts";
 import { type ReplayApp, replayEpisodes, type SlotMetaLike, seedRoute } from "./testkit/replay.ts";
@@ -147,7 +148,7 @@ export const _stdlibTest = {
     };
     for (let i = 0; i < count; i++) {
       const binds: Record<string, unknown> = {};
-      for (const k of Object.keys(vars)) binds[k] = genValue(vars[k] as GenDesc, rng);
+      for (const k of Object.keys(vars)) putOwn(binds, k, genValue(vars[k] as GenDesc, rng));
       const first = failure(binds);
       if (first) {
         // A candidate counts only when it fails the way the generated case did.

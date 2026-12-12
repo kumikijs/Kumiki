@@ -93,6 +93,15 @@ export function propertyKey(name: string): string {
   return name === "__proto__" ? `[${fieldKey(name)}]` : fieldKey(name);
 }
 
+/**
+ * `name` as a props object's key, spelled as {@link jsProperty} spells it. A `__proto__` key is
+ * computed, as {@link propertyKey} writes it, so it is a prop rather than the prototype.
+ */
+export function propsKey(name: string): string {
+  const key = jsProperty(name);
+  return key === "__proto__" ? propertyKey(key) : key;
+}
+
 export function tileFamilyVar(f: TileFamily): string {
   return `${f}Tiles`;
 }
