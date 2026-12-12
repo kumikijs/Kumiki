@@ -24,7 +24,7 @@ other field step on a union is:
 The same holds for a named record payload, a variant's later payload, and a
 `File`'s fields: `fv.name` on the stdlib `FormValue` is E0108. A member's name
 written on such a union is **E0602** even when the payload declares it
-(`p.length := 1` on `A({length: Int}) | Z`), and a payload whose type name
+(`p.is-ok := true` on `Ok({is-ok: Bool}) | Z`), and a payload whose type name
 resolves to nothing no longer hides the step: E0117 is reported at the type,
 and E0108 or E0602 at the step.
 
