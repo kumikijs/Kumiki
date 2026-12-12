@@ -1,10 +1,17 @@
-import type { AppShape, MountedApp, MountOptions } from "@kumikijs/runtime";
-import { createEpisodeLogger, hydrate, mount, renderToString } from "@kumikijs/runtime";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { lifecycleReducer } from "./helpers/app.ts";
+import type { AppShape, CapabilityProvider, MountedApp, MountOptions } from "@kumikijs/runtime";
+import {
+  _stdlibCore,
+  createEpisodeLogger,
+  hydrate,
+  mount,
+  renderToString,
+} from "@kumikijs/runtime";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { bareApp, lifecycleReducer, userTile } from "./helpers/app.ts";
 import { freshRoot } from "./helpers/dom.ts";
 import { memoryStorage } from "./helpers/episode-apps.ts";
 import { userApp, userProvider } from "./helpers/ssr-user-app.ts";
+import { thrownBy } from "./helpers/thrown.ts";
 
 function makeApp(): AppShape {
   return userApp([
@@ -29,6 +36,41 @@ type Rendered = Awaited<ReturnType<typeof serverRendered>>;
 function versioned(rendered: Rendered, kumiki: unknown): Rendered {
   return { ...rendered, snapshot: { ...rendered.snapshot, kumiki: kumiki as 1 } };
 }
+
+/** Starts `app` in `target`, which holds the markup `rendered` was served with. */
+type Start = (app: AppShape, target: HTMLElement, rendered: Rendered) => ReturnType<typeof mount>;
+
+/** Breaks `app` after its server pass, so only the client's start meets the throw. */
+type Break = (app: AppShape) => void;
+
+const starts: [string, Start][] = [
+  ["hydrate with a snapshot of this version", (app, target, r) => hydrate(app, target, r)],
+  [
+    "hydrate with a snapshot of another version",
+    (app, target, r) => hydrate(app, target, versioned(r, 2)),
+  ],
+  [
+    "a mount told the target is served markup",
+    (app, target) => mount(app, target, { served: true }),
+  ],
+];
+
+const breaks: [string, Break][] = [
+  [
+    "its root throws",
+    (app) => {
+      app.root = () => {
+        throw new Error("no page");
+      };
+    },
+  ],
+  [
+    "a slot's initial value throws",
+    (app) => {
+      app.slots.broken = _stdlibCore.slotInitial("broken", () => _stdlibCore.index([1, 2], 5));
+    },
+  ],
+];
 
 describe("hydrate", () => {
   let target: HTMLElement;
@@ -112,26 +154,6 @@ describe("hydrate", () => {
     handle.dispose();
   });
 
-  it("falls back to a cold CSR boot when snapshot.kumiki version mismatches", async () => {
-    const provider = userProvider();
-    const app = makeApp();
-    const rendered = await serverRendered(app, provider);
-    const mismatched = {
-      ...rendered,
-      snapshot: { ...rendered.snapshot, kumiki: 2 as unknown as 1 },
-    };
-
-    const handle = hydrate(app, target, mismatched, {
-      episodeLogger: createEpisodeLogger(),
-      providers: { "http.get": provider },
-    });
-
-    expect(handle.episodes()[0]?.trigger.kind).not.toBe("ssr.hydrate");
-    // Once for the server pass, once more for the client's own init.
-    expect(provider).toHaveBeenCalledTimes(2);
-    handle.dispose();
-  });
-
   it.each<[string, unknown]>([
     ["a newer version", 2],
     ["an older version", 0],
@@ -141,51 +163,57 @@ describe("hydrate", () => {
     const rendered = await serverRendered(app);
     target.innerHTML = rendered.html;
     const served = target.firstElementChild;
+    const pending = vi.fn<CapabilityProvider>(() => new Promise(() => {}));
 
-    const handle = hydrate(app, target, versioned(rendered, kumiki));
+    const handle = hydrate(app, target, versioned(rendered, kumiki), {
+      episodeLogger: createEpisodeLogger(),
+      providers: { "http.get": pending },
+    });
+    onTestFinished(() => handle.dispose());
 
     expect(target.children.length).toBe(1);
     expect(target.firstElementChild).not.toBe(served);
-    expect(target.textContent).toContain("count: 0");
-    handle.dispose();
+    expect(target.textContent).toContain("Hi guest");
+    expect(pending).toHaveBeenCalledTimes(1);
+    expect(handle.episodes()[0]?.trigger.kind).not.toBe("ssr.hydrate");
   });
 
   it("shows the tiles a cold boot mounts in a target that no longer holds the served markup", async () => {
     const counted: number[] = [];
-    const app = userApp([
-      lifecycleReducer('tile.mount("Page")', (s) => {
-        counted.push(target.children.length);
-        return { slots: s, emits: [] };
-      }),
-    ]);
-    const page = app.root;
-    app.root = () => ({ kind: "box", children: page ? [page()] : [], props: { _tile: "Page" } });
+    const app = bareApp({
+      root: () => userTile("Page"),
+      reducers: [
+        lifecycleReducer('tile.mount("Page")', (s) => {
+          counted.push(target.children.length);
+          return { slots: s, emits: [] };
+        }),
+      ],
+    });
     const rendered = await serverRendered(app);
     target.innerHTML = rendered.html;
-    counted.length = 0;
 
     const handle = hydrate(app, target, versioned(rendered, 2));
+    onTestFinished(() => handle.dispose());
 
     expect(counted).toEqual([1]);
-    handle.dispose();
   });
 
   it("boots a further view of a running app over the served markup, leaving that view's tree alone in its target", async () => {
     const app = makeApp();
     const rendered = await serverRendered(app);
     const first = freshRoot();
+    onTestFinished(() => first.remove());
     const running = mount(app, first);
+    onTestFinished(() => running.dispose());
     target.innerHTML = rendered.html;
     const served = target.firstElementChild;
 
     const view = hydrate(app, target, versioned(rendered, 2));
+    onTestFinished(() => view.dispose());
 
     expect(target.children.length).toBe(1);
     expect(target.firstElementChild).not.toBe(served);
     expect(target.textContent).toBe(first.textContent);
-    view.dispose();
-    running.dispose();
-    first.remove();
   });
 
   it("leaves the served markup as it was when the cold boot throws before the app starts", async () => {
@@ -200,25 +228,66 @@ describe("hydrate", () => {
       },
     ];
 
-    expect(() => hydrate(app, target, versioned(rendered, 2), { builtins })).toThrow(NO_TOAST);
+    expect(thrownBy(() => hydrate(app, target, versioned(rendered, 2), { builtins }))).toBe(
+      NO_TOAST,
+    );
     expect(target.innerHTML).toBe(served);
   });
 
-  it.each<[string, MountOptions, boolean]>([
-    ["replaces what the target holds when told it is served markup", { served: true }, false],
-    ["keeps what the target holds otherwise, adding its tree after it", {}, true],
-  ])("a mount %s", async (_, options, keeps) => {
+  it.each<[string, MountOptions, boolean, boolean]>([
+    [
+      "replaces what the target holds when told it is served markup",
+      { served: true },
+      false,
+      false,
+    ],
+    ["keeps what the target holds otherwise, adding its tree after it", {}, false, true],
+    [
+      "of a further view replaces what its target holds when told it is served markup",
+      { served: true },
+      true,
+      false,
+    ],
+    [
+      "of a further view keeps what its target holds otherwise, adding its tree after it",
+      {},
+      true,
+      true,
+    ],
+  ])("a mount %s", async (_, options, further, keeps) => {
     const app = makeApp();
     const rendered = await serverRendered(app);
-    target.innerHTML = rendered.html;
-    const served = Array.from(target.children);
+    if (further) {
+      const first = freshRoot();
+      onTestFinished(() => first.remove());
+      const running = mount(app, first);
+      onTestFinished(() => running.dispose());
+    }
+    target.innerHTML = `\n  ${rendered.html}\n`;
+    const served = Array.from(target.childNodes);
 
     const handle = mount(app, target, options);
+    onTestFinished(() => handle.dispose());
 
-    const tree = target.lastElementChild;
+    const tree = target.lastChild;
     expect(served).not.toContain(tree);
-    expect(Array.from(target.children)).toEqual(keeps ? [...served, tree] : [tree]);
-    handle.dispose();
+    expect(Array.from(target.childNodes)).toEqual(keeps ? [...served, tree] : [tree]);
+  });
+
+  it.each(
+    starts.flatMap(([how, start]) =>
+      breaks.map(([what, broken]): [string, string, Start, Break] => [how, what, start, broken]),
+    ),
+  )("%s leaves only the panic display in a target of served markup when %s", async (_, __, start, broken) => {
+    const app = makeApp();
+    const rendered = await serverRendered(app);
+    broken(app);
+    target.innerHTML = `\n  ${rendered.html}\n`;
+
+    const handle = start(app, target, rendered);
+    onTestFinished(() => handle.dispose());
+
+    expect(Array.from(target.childNodes)).toEqual([target.querySelector("[data-kumiki-panic]")]);
   });
 
   it("throws when `hydrate: true` is passed without a bootstrap episode", () => {

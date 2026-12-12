@@ -135,7 +135,7 @@ function mountUnstartable(
   }
   const [first] = unbuilt;
   const display = renderPanicFallback(first?.[1].thrown, first && slotLocation(first[0]));
-  if (options.hydrate) target.replaceChildren(display);
+  if (options.hydrate || options.served) target.replaceChildren(display);
   else target.appendChild(display);
   let disposed = false;
   return {
