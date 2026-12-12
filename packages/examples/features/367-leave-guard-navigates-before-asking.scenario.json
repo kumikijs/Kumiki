@@ -32,6 +32,7 @@
       }
     },
     {
+      "label": "the guard now navigates to the exact location shown, which enters the route again rather than changing its query, and asks there",
       "do": { "clickText": "Back home" },
       "expect": { "domIncludes": ["tab: review", "Discard changes?"] }
     },

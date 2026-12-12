@@ -245,14 +245,14 @@ export function createNavigation(deps: {
     back() {
       router?.back();
     },
-    // A modal opens inside the dispatch that emitted its `confirm`, so any modal opening while the
+    // A modal opens inside the dispatch that emitted its `confirm`, so a modal opening while the
     // guards run holds the move: a guard's own, or one a reducer they set off opens, such as an
-    // `app.error` reducer a guard's failed `confirm` fires. One opened after them cannot settle it.
-    // Only an open modal holds the move: a `confirm` that opens none leaves nothing to answer it.
+    // `app.error` reducer a guard's failed `confirm` fires. A navigation made while they run
+    // replaces the move, one within the route too, which runs no guards and so leaves `leaving`
+    // as it was; hence `gen`. A modal opened after that navigation, or after the guards, cannot
+    // settle the move, and a `confirm` that opens no modal leaves nothing to answer it.
     holdLeave(close) {
       const move = leaving;
-      // A navigation made while the guards run has replaced the move, one to the same route too,
-      // though that runs no guards and so leaves `leaving` as it was.
       if (!move || move.gen !== generation) return undefined;
       pendingLeave = move;
       move.closes.push(close);
