@@ -22,11 +22,11 @@
       }
     },
     {
-      "label": "clear sets both to a variant that holds no value",
+      "label": "clear sets pick to None and job to an Err",
       "do": { "click": "#clear" },
       "expect": {
         "noErrors": true,
-        "state": { "pick": { "_tag": "Skip" }, "job": { "_tag": "Failed", "_0": "disk full" } }
+        "state": { "pick": { "_tag": "None" }, "job": { "_tag": "Err", "_0": "disk full" } }
       }
     },
     {

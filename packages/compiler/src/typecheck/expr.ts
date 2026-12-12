@@ -63,7 +63,6 @@ import {
   fragmentShape,
   KEY_READER_NAMES,
   keyKindOfReader,
-  readsUnionByTag,
   undefMemberError,
   unionAsTagReceiver,
 } from "./members.ts";
@@ -76,6 +75,7 @@ import {
   matchedType,
 } from "./patterns.ts";
 import { routeInAppInitMessage } from "./route-chain.ts";
+import { checkStepReceiver } from "./step-receiver.ts";
 import { resolveType } from "./types.ts";
 
 /** The type one iteration of `for x in iter` binds, given the iterated expression. */
@@ -432,8 +432,12 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
     case "MethodCall": {
       // The chained spelling of the same thing: `run-reducer(inc).run-reducer(dec)`.
       if (ctx.kind === "test" && e.method === RUN_REDUCER && isBuiltinCall(e.method, sym)) {
+        const before = errors.length;
         checkExpr(e.receiver, sym, errors, ctx);
         reportRunReducerPosition(ctx, e.pos, errors);
+        if (ctx.runReducerScope) {
+          checkStepReceiver(e.receiver, sym, errors, ctx, errors.length > before);
+        }
         return;
       }
       let lacksMember = false;
@@ -478,7 +482,6 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
             : null;
         const kind = keyKindOfReader(recvType, e.method, sym);
         if (kind) e.keyKind = kind;
-        if (readsUnionByTag(recvType, e.method, sym)) e.unionReceiver = true;
         const fragment = fragmentArgument(e.method);
         const shape =
           fragment?.second === "pair-value" ? fragmentShape(recvType, e, sym, ctx) : undefined;

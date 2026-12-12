@@ -1,0 +1,27 @@
+# Feature (routing.md): a redirect lands on a path of this app. A target led
+# by what its source binds takes its value from the visitor's URL, which
+# check cannot see, so `"/go/:x" ->> ":x"` passes check. Asked for
+# `/go/mailto:me@example.com`, it would send the visitor to
+# `mailto:me@example.com`, on another origin; `"/go/*" ->> "*"` does the
+# same for `/go/https:/example.com`. The runtime stops such a chain, reports
+# it on console.error (`[kumiki] redirect to another origin: … — stopped, no
+# redirect applied`) and applies no redirect: the URL stays as asked for, and
+# the /404 tile shows it.
+#
+# Check refuses a target that names another origin as written
+# (`"/old" ->> "https://example.com"`, E0125). To send a visitor to another
+# site, render a link to it.
+
+tile Where    = text("[at " + route.path + "]")
+tile Home     = page(heading("Home page"), Where)
+tile NotFound = page(heading("Not found"), Where)
+
+app RelayedRedirect
+    caps   = [nav.push]
+    routes = {
+        "/go/:x" ->> ":x",
+        "/go/*"  ->> "*",
+        "/"      -> Home,
+        "/404"   -> NotFound
+    }
+    init   = []

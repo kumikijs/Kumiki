@@ -210,15 +210,7 @@ export function jsOfExpr(e: Expr, ctx: EvalCtx): string {
       return fnCallJs(cn, e.args, ctx);
     }
     case "MethodCall": {
-      return methodCallJs(
-        e.receiver,
-        e.method,
-        e.args,
-        ctx,
-        e.keyKind,
-        e.fragmentShape,
-        e.unionReceiver,
-      );
+      return methodCallJs(e.receiver, e.method, e.args, ctx, e.keyKind, e.fragmentShape);
     }
     case "RecordLit": {
       const parts = e.fields.map((f) => `${propertyKey(f.name)}: ${jsOfExpr(f.value, ctx)}`);
@@ -500,7 +492,6 @@ export function methodCallJs(
   ctx: EvalCtx,
   keyKind?: KeyKind,
   shape?: FragmentShape,
-  unionReceiver?: true,
 ): string {
   if (
     method === RUN_REDUCER &&
@@ -533,10 +524,8 @@ export function methodCallJs(
 
   switch (method) {
     case "filter":
-      if (unionReceiver) return `_s.variantFilter(${recvJs}, ${argFnList(args[0]!)})`;
       return `_s.filter(${recvJs}, ${argFnList(args[0]!)}${keyKindArg(keyKind)})`;
     case "map":
-      if (unionReceiver) return `_s.variantMap(${recvJs}, ${argFnList(args[0]!)})`;
       return `_s.mapOver(${recvJs}, ${argFnList(args[0]!)}${keyKindArg(keyKind)})`;
     case "flat-map":
       // Option(T).flat-map(f): Some(v) -> f(v) (which itself returns Option), None -> None.
