@@ -1,0 +1,8 @@
+{
+  "GET /api/events": {
+    "json": [
+      { "title": "launch", "at": "2026-03-07" },
+      { "title": "review", "at": "2026-03-09T10:00" }
+    ]
+  }
+}

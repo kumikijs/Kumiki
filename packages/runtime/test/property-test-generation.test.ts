@@ -106,6 +106,20 @@ describe("a generated value is a value of its for-all type", () => {
     }
   });
 
+  it("generates a Bytes as 0 to 50 bytes, any byte value among them", () => {
+    const values = generate({ t: "Bytes" });
+    for (const v of values) {
+      expect(v instanceof Uint8Array, JSON.stringify(v)).toBe(true);
+      expect((v as Uint8Array).length).toBeLessThanOrEqual(50);
+    }
+    const lengths = new Set(values.map((v) => (v as Uint8Array).length));
+    expect(lengths.size).toBeGreaterThan(10);
+    expect(lengths).toContain(0);
+    expect(lengths).toContain(50);
+    // A byte no ASCII text holds, so the values are not text's bytes.
+    expect(values.some((v) => (v as Uint8Array).some((byte) => byte > 127))).toBe(true);
+  });
+
   it("keys a Map by a Tuple the way the runtime keys one", () => {
     // An entry `insert` puts there is keyed by the pair's JSON; any other key no lookup could find.
     const values = generate({
@@ -116,6 +130,21 @@ describe("a generated value is a value of its for-all type", () => {
     const keys = values.flatMap((m) => Object.keys(m as Record<string, unknown>));
     expect(keys.length).toBeGreaterThan(0);
     for (const k of keys) expect(k).toMatch(/^\[-?\d+,-?\d+\]$/);
+  });
+
+  it("keys a Map by a Bytes the way the runtime keys one", () => {
+    // `insert` keys an entry by `entryKey` of its bytes; any other key no lookup could find.
+    const values = generate({ t: "Map", key: { t: "Bytes" }, val: { t: "Int" } });
+    const keys = values.flatMap((m) => Object.keys(m as Record<string, unknown>));
+    expect(keys.length).toBeGreaterThan(0);
+    for (const k of keys) {
+      const bytes = Object.values(JSON.parse(k) as Record<string, unknown>);
+      expect(
+        bytes.every((b) => Number.isInteger(b) && Number(b) >= 0 && Number(b) <= 255),
+        k,
+      ).toBe(true);
+      expect(_stdlib.entryKey(Uint8Array.from(bytes as number[]))).toBe(k);
+    }
   });
 
   it("generates a recursive union to a bounded depth, every level a value of it", () => {
@@ -185,6 +214,53 @@ describe("a shrunk counterexample is a value of its for-all type", () => {
   it("shrinks a length-bounded Text to its shortest length, not to the empty one", () => {
     const { s } = minimal({ s: { t: "Text", minLen: 2 } }) as { s: string };
     expect(s).toHaveLength(2);
+  });
+
+  it("shrinks a failing Bytes to its shortest failing prefix, every candidate a Bytes", () => {
+    const tried: unknown[] = [];
+    let lastFailing: unknown;
+    const r = _stdlib.runPropertyTest({
+      name: "under-three",
+      vars: { b: { t: "Bytes" } },
+      trial: ({ b }) => {
+        tried.push(b);
+        const holds = (b as Uint8Array).length < 3;
+        if (!holds) lastFailing = b;
+        return holds;
+      },
+      seed: 3,
+    });
+    expect(r.pass).toBe(false);
+    expect(tried.filter((b) => !(b instanceof Uint8Array))).toEqual([]);
+    expect(lastFailing).toBeInstanceOf(Uint8Array);
+    expect((lastFailing as Uint8Array).length).toBe(3);
+    // The generated case is tried first without any of its bytes, then with its first half.
+    const at = tried.findIndex((b) => (b as Uint8Array).length >= 3);
+    const generated = tried[at] as Uint8Array;
+    expect(tried.slice(at + 1, at + 3)).toEqual([
+      generated.slice(0, 0),
+      generated.slice(0, Math.floor(generated.length / 2)),
+    ]);
+  });
+
+  it.each([
+    ["one byte", 1, 45],
+    ["36 bytes", 36, 3],
+  ])("shrinks a Bytes of %s that fails at every length to the empty Bytes", (_, start, seed) => {
+    const seen: unknown[] = [];
+    const r = _stdlib.runPropertyTest({
+      name: "never-bytes",
+      vars: { b: { t: "Bytes" } },
+      trial: ({ b }) => {
+        seen.push(b);
+        return false;
+      },
+      seed,
+    });
+    expect(r.pass).toBe(false);
+    expect(seen[0]).toHaveLength(start);
+    expect(seen.at(-1)).toEqual(new Uint8Array(0));
+    expect(r.actual).toBe('counterexample (case 1/100): {"b":""}');
   });
 
   it("shrinks a Tuple element by element and keeps its arity", () => {

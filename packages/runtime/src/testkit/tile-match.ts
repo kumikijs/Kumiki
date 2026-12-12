@@ -1,5 +1,5 @@
-import { valueEqual } from "../stdlib.ts";
-import { _jsonStr } from "./expect.ts";
+import { valueEqual } from "../core.ts";
+import { reportText } from "./expect.ts";
 
 function tileField(node: unknown, k: string): unknown {
   return (node as Record<string, unknown> | null | undefined)?.[k];
@@ -92,7 +92,7 @@ export function serializeTileNode(node: unknown, shape: unknown = node): string 
   for (const k of names) {
     const v = have.get(k);
     if (v === undefined) continue;
-    parts.push(k === "text" ? _jsonStr(String(v)) : `${k}=${_jsonStr(v)}`);
+    parts.push(k === "text" ? reportText(String(v)) : `${k}=${reportText(v)}`);
   }
   const shapeKids = shape === null ? [] : tileChildren(shape);
   tileChildren(node).forEach((kid, i) => {
