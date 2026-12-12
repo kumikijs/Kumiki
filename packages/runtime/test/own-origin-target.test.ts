@@ -102,6 +102,21 @@ describe("runtime: a target naming the page's own origin goes to the router", ()
       expect(seen.replace).not.toHaveBeenCalled();
       expect(errors).toEqual([]);
     });
+
+    it("lands an absolute URL whose path begins with `//` on that path, not on a host", async () => {
+      const errors = captureConsole("error");
+      const m = mountAt(
+        targetApp(() => `${location.origin}//b`),
+        router,
+      );
+      const seen = watchDocument();
+      follow(m, how);
+      await tick(0);
+      expect(m.live?.route).toMatchObject({ path: "//b" });
+      expect(seen.assign).not.toHaveBeenCalled();
+      expect(seen.replace).not.toHaveBeenCalled();
+      expect(errors).toEqual([]);
+    });
   });
 
   it.each(

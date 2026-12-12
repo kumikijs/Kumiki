@@ -112,12 +112,15 @@ export function targetDisposition(to: string): TargetDisposition {
 /**
  * A target naming the page's own origin (`http://localhost:3000/b?x=1`) as the path, query and hash
  * it names, as the history router's `location` reads it after the write: the memory router holds
- * a path, and the whole URL matches no route. Any other target is kept as written.
+ * a path, and the whole URL matches no route. A path that begins `//` is written `/.//…`, as
+ * `resolveTarget` writes one, so it is not read as a host. Any other target is kept as written.
  */
 function ownOriginPath(to: string): string {
   if (namesNoOrigin(to)) return to;
   const at = againstPage(to);
-  return at?.own ? at.target.pathname + at.target.search + at.target.hash : to;
+  if (!at?.own) return to;
+  const { pathname, search, hash } = at.target;
+  return (pathname.startsWith("//") ? "/." : "") + pathname + search + hash;
 }
 
 function memoryRouter(initialPath = "/"): Router {
