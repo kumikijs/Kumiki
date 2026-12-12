@@ -337,6 +337,20 @@ export const _stdlibTest = {
         diffAt: "episodes",
       };
     }
+    // An emit a `from-log` mock found no recorded result left for got none, as under `ignore`, so
+    // no `.ok` / `.err` reducer ran on it: each `expect` would pass over the lost result, or name
+    // a slot those reducers left unwritten rather than the result.
+    if (report.fromLogResultsMissing.length > 0) {
+      return {
+        name,
+        pass: false,
+        expected: "a recorded result for every emit a from-log mock answers",
+        actual: report.fromLogResultsMissing
+          .map((m) => `${m.episodeId}: no recorded result left for ${m.effect}`)
+          .join("; "),
+        diffAt: "mocks",
+      };
+    }
 
     let expectedSlots: Record<string, unknown> | null = null;
     if (expect.slotsEqual === "from-log") {
