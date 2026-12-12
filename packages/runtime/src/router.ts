@@ -98,13 +98,16 @@ function onPageOrigin(target: URL): boolean {
 function judged(
   to: string,
 ):
-  | { disposition: "route" | "unsafe"; target: URL | null }
+  | { disposition: "route"; target: URL | null }
+  | { disposition: "unsafe"; target: URL | null }
   | { disposition: "browser"; target: URL } {
   if (!leavesOrigin(to)) return { disposition: "route", target: null };
   const target = asHref(to);
   if (target === null) return { disposition: "unsafe", target };
   if (onPageOrigin(target)) return { disposition: "route", target };
-  return { disposition: BROWSER_SCHEMES.has(target.protocol) ? "browser" : "unsafe", target };
+  return BROWSER_SCHEMES.has(target.protocol)
+    ? { disposition: "browser", target }
+    : { disposition: "unsafe", target };
 }
 
 /** Judged as the browser judges an `href` in the page, under either router. */
@@ -420,12 +423,13 @@ function go(nav: NavContext, x: NavInput, replace: boolean): void {
   const built = buildPath(x);
   // A template written as one of this app's paths names one whatever its params hold.
   const path = leavesOrigin(x.path) ? built : keptAPath(built);
-  const { disposition, target } = judged(path);
-  if (disposition === "route") nav.navigate(path, replace);
-  else if (disposition === "unsafe") throw new Error(refusal(path));
+  const judgement = judged(path);
+  if (judgement.disposition === "route") nav.navigate(path, replace);
+  else if (judgement.disposition === "unsafe") throw new Error(refusal(path));
   else if (x.external !== true) {
+    const { origin, protocol } = judgement.target;
     // Named by its origin, or by its scheme where it has none (`mailto:`).
-    const where = target.origin !== "null" ? target.origin : target.protocol;
+    const where = origin !== "null" ? origin : protocol;
     throw new Error(`${shownResult(where)} is outside this app; add external: true to follow it`);
   } else if (replace) location.replace(path);
   else location.assign(path);
