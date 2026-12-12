@@ -1,0 +1,90 @@
+{
+  "steps": [
+    {
+      "label": "initial state",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "pair": {
+            "_tag": "Some",
+            "_0": [3, 4]
+          },
+          "span": {
+            "_tag": "Ok",
+            "_0": [10, 20]
+          },
+          "swapped": {
+            "_tag": "None"
+          },
+          "kept": {
+            "_tag": "None"
+          },
+          "widened": {
+            "_tag": "Err",
+            "_0": "unset"
+          }
+        }
+      }
+    },
+    {
+      "label": "map and filter hand the fragment each two-item payload whole",
+      "do": {
+        "click": "#read"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "swapped": {
+            "_tag": "Some",
+            "_0": [4, 3]
+          },
+          "kept": {
+            "_tag": "Some",
+            "_0": [3, 4]
+          },
+          "widened": {
+            "_tag": "Ok",
+            "_0": [10, 20, 30]
+          }
+        },
+        "domIncludes": ["swapped: Some [4, 3]", "kept: Some [3, 4]", "widened: Ok [10, 20, 30]"]
+      }
+    },
+    {
+      "label": "clear sets pair to None",
+      "do": {
+        "click": "#clear"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "pair": {
+            "_tag": "None"
+          }
+        }
+      }
+    },
+    {
+      "label": "on None, the same reads keep None",
+      "do": {
+        "click": "#read"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "swapped": {
+            "_tag": "None"
+          },
+          "kept": {
+            "_tag": "None"
+          },
+          "widened": {
+            "_tag": "Ok",
+            "_0": [10, 20, 30]
+          }
+        },
+        "domIncludes": ["swapped: None", "kept: None"]
+      }
+    }
+  ]
+}

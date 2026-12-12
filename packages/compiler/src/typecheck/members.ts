@@ -235,7 +235,7 @@ export function fragmentBindings(
   sym: SymbolTable,
   ctx: Ctx,
 ): [TypeExpr | null, TypeExpr | null] {
-  const found = fragmentRow(recv, call.method, sym);
+  const found = bindingRow(recv, call.method, sym);
   if (found === null) return [null, null];
   const { row, app } = found;
   if (row.length === 2) {
@@ -320,6 +320,11 @@ export function fragmentRow(
   return row === undefined ? null : { fragment, app, row };
 }
 
+/** As {@link fragmentRow}, reading a program's own union as {@link unionAsTagReceiver} does. */
+function bindingRow(recv: TypeExpr | null, method: string, sym: SymbolTable) {
+  return fragmentRow(recv, method, sym) ?? fragmentRow(unionAsTagReceiver(recv, sym), method, sym);
+}
+
 /**
  * A Map's key or a Set's member is typed only when it reads back as a value of its type: a type
  * parameter or a `Bytes` one is handed over as the string it is stored under. `{}` as a fold's
@@ -347,7 +352,7 @@ export function fragmentShape(
   ctx: Ctx,
 ): FragmentShape | null {
   if (isOpaque(recv, sym)) return "undecided";
-  const found = fragmentRow(recv, call.method, sym);
+  const found = bindingRow(recv, call.method, sym);
   if (found === null || found.fragment.second !== "pair-value") return null;
   const { row } = found;
   if (row.length === 2) return "key-value";

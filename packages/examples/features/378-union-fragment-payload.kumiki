@@ -1,0 +1,49 @@
+# Feature: on a program's own union that reads as an `Option` or a `Result`,
+# a fragment passed to `map` or `filter` is handed the `Some` or `Ok`
+# payload whole, as one over that `Option` or `Result` is. A payload that is
+# a List of two items stays the List, and `$1` has the payload's type.
+#
+# `pair` starts `Some([3, 4])` and `span` starts `Ok([10, 20])`. `read` maps
+# and filters both: `swapped` gets `Some([4, 3])`, `kept` keeps the pair
+# since it has two items, and `widened` gets `Ok([10, 20, 30])`. Once
+# `clear` sets `pair` to `None`, the same reads keep `None`.
+
+type Pair = Some(List(Int)) | None
+type Span = Ok(List(Int)) | Err(Text)
+
+slot pair    : Pair = Some([3, 4])
+slot span    : Span = Ok([10, 20])
+slot swapped : Pair = None
+slot kept    : Pair = None
+slot widened : Span = Err("unset")
+
+reducer read  on=ui.click(ReadBtn)  do= swapped := pair.map($1.reverse)
+                                        kept    := pair.filter($1.length == 2)
+                                        widened := span.map($1.push(30))
+reducer clear on=ui.click(ClearBtn) do= pair := None
+
+fn pairText(p: Pair) -> Text
+   = match p with
+       | Some(xs) -> "Some " + xs.show
+       | None     -> "None"
+
+fn spanText(s: Span) -> Text
+   = match s with
+       | Ok(xs) -> "Ok " + xs.show
+       | Err(m) -> "Err " + m
+
+tile ReadBtn  = button(text="read")  {id: "read"}
+tile ClearBtn = button(text="clear") {id: "clear"}
+
+tile App
+    = column(
+        row(ReadBtn, ClearBtn) {gap: "sm"},
+        text("swapped: " + pairText(swapped)),
+        text("kept: " + pairText(kept)),
+        text("widened: " + spanText(widened)))
+      {gap: "md"}
+
+app UnionFragmentPayload
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
