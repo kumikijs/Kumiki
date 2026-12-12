@@ -37,7 +37,12 @@ export const STANDARD_CAPABILITIES: ReadonlySet<string> = new Set([
 
 const text = primType("Text");
 const textMap = appType("Map", text, text);
-const navigation: TypeExpr = recordType({ path: text, params: textMap, query: textMap });
+const navigation: TypeExpr = recordType({
+  path: text,
+  params: textMap,
+  query: textMap,
+  external: primType("Bool"),
+});
 
 const TEXT_FAILURE_CAPABILITIES: ReadonlySet<string> = new Set([
   "storage.read",
@@ -166,11 +171,13 @@ export type BuiltinEffect = {
   readonly defaulted?: readonly string[];
 };
 
+const NAVIGATION_DEFAULTED = ["params", "query", "external"];
+
 // Keyed by the runtime's `BuiltinEffectName`, so a name added to one and not the other is a type
 // error.
 const BUILTIN_EFFECT_TABLE: { readonly [N in BuiltinEffectName]: BuiltinEffect } = {
-  navigate: { cap: "nav.push", inType: navigation, defaulted: ["params", "query"] },
-  "navigate-replace": { cap: "nav.replace", inType: navigation, defaulted: ["params", "query"] },
+  navigate: { cap: "nav.push", inType: navigation, defaulted: NAVIGATION_DEFAULTED },
+  "navigate-replace": { cap: "nav.replace", inType: navigation, defaulted: NAVIGATION_DEFAULTED },
   "navigate-back": { cap: "nav.back", inType: primType("Unit") },
   "scroll-to": { cap: null, inType: recordType({ x: primType("Int"), y: primType("Int") }) },
   toast: {
