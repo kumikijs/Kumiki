@@ -294,6 +294,13 @@ describe("a member read on a union", () => {
       "get",
       "Map / List / Option / Result",
     ],
+    [
+      `n.get`,
+      `type Odd = Some(Int) | None(Int)\nslot n : Odd = Some(1)`,
+      "Odd",
+      "get",
+      "Map / List / Option / Result",
+    ],
     [`f.get-err`, `type Fault = Ok(Int) | Err\nslot f : Fault = Err`, "Fault", "get-err", "Result"],
   ])("is E0108 in %s", (access, decls, written, member, owners) => {
     expect(summariesOf(withRoot(`text(${access}.show)`, decls))).toEqual([
