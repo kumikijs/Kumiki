@@ -28,7 +28,12 @@ import {
 } from "./panic.ts";
 import { reconcileTree } from "./reconcile.ts";
 import { makeReconcileDiag } from "./reconcile-diag.ts";
-import { computeSlotDiffs, reportRejectedBatch, type SlotMeta, slotAccepts } from "./refinement.ts";
+import {
+  computeSlotDiffs,
+  reportRejectedBatch,
+  type SlotMeta,
+  slotWriteAccepted,
+} from "./refinement.ts";
 import {
   fromLogger,
   type RenderPanic,
@@ -783,16 +788,8 @@ export function mountCore(
     applyReducer(r, { $route: syntheticRoute });
   };
   seams._setSlot = (name, value, at, from) => {
-    // Own keys only: a name the prototype answers (`toString`, `__proto__`) is no slot either.
-    if (name !== "route" && !Object.hasOwn(app.slots, name)) {
-      const declared = [...Object.keys(app.slots), "route"].join(", ");
-      console.warn(
-        `kumiki: the app declares no slot named "${name}", so the write to it was refused (its slots: ${declared}).`,
-      );
-      return false;
-    }
+    if (!slotWriteAccepted(app.slots, name, value, at)) return false;
     const meta = app.slots[name];
-    if (!slotAccepts(meta, value, at)) return false;
     const before = slotValues[name];
     slotValues[name] = value;
     // The write lands and renders even when a hook the journal hands the episode to throws.

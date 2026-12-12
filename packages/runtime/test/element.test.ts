@@ -443,3 +443,110 @@ describe("a write to a name the app declares no slot for", () => {
     expect(el.getSlot("name")).toBe("ada");
   });
 });
+
+describe("a write made before the element first connects", () => {
+  let host: HTMLElement;
+  beforeEach(() => {
+    host = freshRoot();
+  });
+  afterEach(() => {
+    host.remove();
+    vi.restoreAllMocks();
+  });
+
+  const apps: [string, () => AppShape | (() => AppShape)][] = [
+    ["one shared app", () => makeApp()],
+    ["a createApp factory", () => makeApp],
+  ];
+
+  it.each(apps)("%s: a setSlot is made when the element connects", (_, appFor) => {
+    const tag = freshTag();
+    defineKumikiElement(tag, appFor());
+    const el = document.createElement(tag) as SlotElement;
+    expect(el.setSlot("count", 5)).toBe(true);
+    host.appendChild(el);
+    expect(el.getSlot("count")).toBe(5);
+    expect(el.textContent).toContain("Count: 5");
+  });
+
+  it.each(apps)("%s: setSlots holds each write it takes, past one it refuses", (_, appFor) => {
+    const tag = freshTag();
+    defineKumikiElement(tag, appFor());
+    const el = document.createElement(tag) as SlotElement;
+    captureConsole("warn");
+    expect(el.setSlots({ count: 5, name: "ada" })).toBe(true);
+    expect(el.setSlots({ conut: 1, count: -1, name: "grace" })).toBe(false);
+    host.appendChild(el);
+    expect(el.getSlot("count")).toBe(5);
+    expect(el.getSlot("name")).toBe("grace");
+  });
+
+  it("makes the held writes in the order they were made", () => {
+    const tag = freshTag();
+    defineKumikiElement(tag, makeApp());
+    const el = document.createElement(tag) as SlotElement;
+    el.setSlot("count", 1);
+    el.setSlot("count", 2);
+    host.appendChild(el);
+    expect(el.getSlot("count")).toBe(2);
+  });
+
+  it("makes them after the attributes, so a held write wins over an attribute for its slot", () => {
+    const tag = freshTag();
+    defineKumikiElement(tag, makeApp(), {
+      attributeSlots: {
+        "data-count": { slot: "count", parse: (raw) => Number(raw) },
+        "data-name": { slot: "name" },
+      },
+    });
+    const el = document.createElement(tag) as SlotElement;
+    el.setSlot("count", 5);
+    el.setAttribute("data-count", "7");
+    el.setAttribute("data-name", "ada");
+    host.appendChild(el);
+    expect(el.getSlot("count")).toBe(5);
+    expect(el.getSlot("name")).toBe("ada");
+  });
+
+  it.each([
+    { name: "count", value: 5, taken: true, warned: 0 },
+    { name: "count", value: -1, taken: false, warned: 0 },
+    { name: "conut", value: 5, taken: false, warned: 1 },
+    { name: "toString", value: 5, taken: false, warned: 1 },
+  ])("answers $name = $value with $taken at the write, warns $warned time(s) then, and holds only a write it takes", ({
+    name,
+    value,
+    taken,
+    warned,
+  }) => {
+    const tag = freshTag();
+    const app = makeApp();
+    defineKumikiElement(tag, app);
+    const el = document.createElement(tag) as SlotElement;
+    const warnings = captureConsole("warn");
+    expect(el.setSlot(name, value)).toBe(taken);
+    expect(warnings).toHaveLength(warned);
+    host.appendChild(el);
+    expect(warnings).toHaveLength(warned);
+    const live = app.live as Record<string, unknown>;
+    expect(Object.getPrototypeOf(live)).toBe(Object.prototype);
+    expect(Object.keys(live).sort()).toEqual(["count", "name", "route"]);
+    expect(live.count).toBe(taken ? value : 0);
+  });
+
+  it("with a createApp factory, holds the write in the app this element mounts, and no other", () => {
+    const tag = freshTag();
+    let built = 0;
+    defineKumikiElement(tag, () => {
+      built += 1;
+      return makeApp();
+    });
+    const a = document.createElement(tag) as SlotElement;
+    const b = document.createElement(tag) as SlotElement;
+    a.setSlot("count", 5);
+    host.append(a, b);
+    expect(a.getSlot("count")).toBe(5);
+    expect(b.getSlot("count")).toBe(0);
+    expect(built).toBe(2);
+  });
+});

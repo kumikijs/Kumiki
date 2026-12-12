@@ -91,6 +91,29 @@ export function slotAccepts(
   return meta?.refine ? meta.refine(value) : true;
 }
 
+/**
+ * Whether a write of `value` to the slot `name` is let in: the app declares `name`, or it is
+ * `route`, which every mount carries, and the slot's refinement takes `value`. Own keys only, so a
+ * name the prototype answers (`toString`, `__proto__`) is no slot. A name that is no slot is
+ * reported on the console; a refused value is not, since a bound control refuses that way on every
+ * keystroke that does not parse.
+ */
+export function slotWriteAccepted(
+  slots: Record<string, SlotGate>,
+  name: string,
+  value: unknown,
+  at?: readonly PathSegment[],
+): boolean {
+  if (name !== "route" && !Object.hasOwn(slots, name)) {
+    const declared = [...Object.keys(slots), "route"].join(", ");
+    console.warn(
+      `kumiki: the app declares no slot named "${name}", so the write to it was refused (its slots: ${declared}).`,
+    );
+    return false;
+  }
+  return slotAccepts(slots[name], value, at);
+}
+
 export type RefinementNaming = {
   refineKind?: string;
   refineArgs?: (number | string)[];
