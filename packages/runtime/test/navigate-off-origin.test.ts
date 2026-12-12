@@ -325,7 +325,7 @@ describe("runtime: a navigate or navigate-replace to another origin", () => {
   describe.each([
     "navigate",
     "navigate-replace",
-  ] as const)("%s still takes a target on the page's own origin through the history router", (effect) => {
+  ] as const)("%s still takes a target on the page's own origin through the history router, which writes its path", (effect) => {
     it.each([
       { path: "/b", external: true },
       { path: "http://localhost:3000/b" },
@@ -333,7 +333,7 @@ describe("runtime: a navigate or navigate-replace to another origin", () => {
     ])("%j", async (input) => {
       expect(await follow(effect, "history", input)).toEqual({
         ...STAYED,
-        written: [input.path],
+        written: ["/b"],
         shown: "page b",
         path: "/b",
         left: ["/a"],
