@@ -97,7 +97,8 @@ describe("a variant written with as many payloads as no union declaring its tag 
   });
 });
 
-const SHARED = `type Mark = Hit(Float) | Miss
+const SHARED = `type Grade = Hit(Text) | Miss
+type Mark = Hit(Float) | Miss
 type Shot = Hit(Float) | Wide
 type Tagged(A) = Tag(A) | Untagged
 type Label = Tag(Text) | Plain
@@ -159,7 +160,7 @@ describe("a match on a value of the union of one variant", () => {
   it.each([
     ["the variant's own arm", "Hit(1.5)", "f := match v with | Hit(x) -> x", []],
     [
-      "the arms of the first union",
+      "the arms of the first union whose variant holds it",
       "Hit(1.5)",
       "f := match v with | Hit(x) -> x | Miss -> 0.5",
       [],
