@@ -35,11 +35,18 @@ export function mountAt(
   return mountRouted(app, root, { router, initialPath: path });
 }
 
+export type Navigations = {
+  assign: MockInstance<Location["assign"]>;
+  replace: MockInstance<Location["replace"]>;
+  pushState: MockInstance<History["pushState"]>;
+  replaceState: MockInstance<History["replaceState"]>;
+};
+
 /**
  * The document's own navigations, mocked so the document stays where it is, and the history
  * router's writes, spied through so they still move history.
  */
-export function watchNavigations() {
+export function watchNavigations(): Navigations {
   const assign = vi.spyOn(window.location, "assign").mockImplementation(() => undefined);
   const replace = vi.spyOn(window.location, "replace").mockImplementation(() => undefined);
   const pushState = vi.spyOn(window.history, "pushState");
