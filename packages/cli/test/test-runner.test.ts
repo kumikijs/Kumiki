@@ -3,8 +3,9 @@ import { dirname, join } from "node:path";
 import { feature } from "@kumikijs/examples";
 import { KumikiPanic, type TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { runOne, runTests, runTestsSource } from "../src/smoke.ts";
+import { failureLines, runOne, runTests, runTestsSource } from "../src/smoke.ts";
 import { CHILD_TIMEOUT_MS, runCli, SPAWN, spawnCli, spawns, waitFor } from "./helpers/cli.ts";
+import { defined } from "./helpers/defined.ts";
 import { APP_A, seed } from "./helpers/files.ts";
 
 const TESTS = feature("28-tests");
@@ -353,6 +354,52 @@ describe("a test whose body throws", () => {
       pass: false,
       error,
     });
+  });
+});
+
+describe("a failing test's report", () => {
+  const swap = (from: string, to: string, ratio: string) => `slot blob  : Bytes = ${from}
+slot ratio : Float = 0.0
+reducer swap on=ui.click(Swap)
+    do= blob  := ${to}
+        ratio := ${ratio}
+tile Swap = button(text="swap", onClick=swap)
+tile App = column(Swap)
+${APP_A}
+test swap-writes =
+    reducer-test swap
+        given  = {slots: {blob: ${from}}, event: {type: ui.click, target: Swap}}
+        expect = {slots: {blob: ${from}, ratio: 1.0 / 0.0}, effects: []}
+`;
+
+  it.each<[string, string, string, string, string[]]>([
+    [
+      "writes a Bytes as its base64 text",
+      "Bytes.from-bytes([168])",
+      "Bytes.from-bytes([1, 2])",
+      "1.0 / 0.0",
+      [
+        '  expected: slots={"blob":"qA==","ratio":Infinity} effects=[]',
+        '  actual:   slots={"blob":"AQI=","ratio":Infinity} effects=[]',
+        '  diff at:  slots.blob  "qA==" -> "AQI="',
+      ],
+    ],
+    [
+      "writes a non-finite Float as .show writes it",
+      "Bytes.from-bytes([168])",
+      "Bytes.from-bytes([168])",
+      "-1.0 / 0.0",
+      [
+        '  expected: slots={"blob":"qA==","ratio":Infinity} effects=[]',
+        '  actual:   slots={"blob":"qA==","ratio":-Infinity} effects=[]',
+        "  diff at:  slots.ratio  Infinity -> -Infinity",
+      ],
+    ],
+  ])("%s", async (_case, from, to, ratio, lines) => {
+    const [result] = await runTestsSource(swap(from, to, ratio));
+    const failed = defined(result, "the test's result");
+    expect(failed.pass).toBe(false);
+    expect(failureLines(failed)).toEqual(lines);
   });
 });
 

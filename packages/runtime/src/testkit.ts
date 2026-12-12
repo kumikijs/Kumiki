@@ -13,9 +13,9 @@ import {
 import { isPositiveInt } from "./positive-int.ts";
 import type { EpisodeLogEntry, EpisodeMockPolicy } from "./testkit/episode-log.ts";
 import {
-  _jsonStr,
   compareReducerExpect,
   type ReducerExpect,
+  reportText,
   type TestResult,
   unexpectedPanic,
 } from "./testkit/expect.ts";
@@ -34,7 +34,7 @@ import { WILD, WILD_KEY, WILD_MEMBERS, WILD_SLOT_KEYS } from "./testkit/wildcard
 // quotes so "5" reads apart from 5, and a bigint keeps its `n` for the same reason.
 function _countStr(v: unknown): string {
   if (typeof v === "bigint") return `${v}n`;
-  if (typeof v !== "number") return _jsonStr(v);
+  if (typeof v !== "number") return reportText(v);
   return Object.is(v, -0) ? "-0" : String(v);
 }
 
@@ -158,7 +158,7 @@ export const _stdlibTest = {
           name,
           pass: false,
           expected: "invariant holds for all generated inputs",
-          actual: `counterexample (case ${i + 1}/${count}): ${_jsonStr(minimal)}${reason ? ` — ${reason}` : ""}`,
+          actual: `counterexample (case ${i + 1}/${count}): ${reportText(minimal)}${reason ? ` — ${reason}` : ""}`,
           diffAt: "(property)",
           cases: i + 1,
         };
@@ -397,8 +397,8 @@ export const _stdlibTest = {
           return {
             name,
             pass: false,
-            expected: _jsonStr(expectedSlots),
-            actual: _jsonStr(app.live),
+            expected: reportText(expectedSlots),
+            actual: reportText(app.live),
             diffAt: `slots.${k}`,
             leaf: { expected: v, actual: app.live[k] },
           };
@@ -431,7 +431,7 @@ export const _stdlibTest = {
   },
 };
 export type { EpisodeLogEntry, EpisodeMockPolicy } from "./testkit/episode-log.ts";
-export type { TestResult } from "./testkit/expect.ts";
+export { reportText, type TestResult } from "./testkit/expect.ts";
 export type { GenDesc } from "./testkit/generate.ts";
 export {
   type EnvDrift,

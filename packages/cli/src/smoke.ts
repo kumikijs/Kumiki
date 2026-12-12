@@ -5,6 +5,7 @@ import {
   describeDiagnostic,
   type EpisodeLogger,
   isPanic,
+  reportText,
   runScenario,
   type Scenario,
   type ScenarioReport,
@@ -272,24 +273,12 @@ export function runOne(t: TestRunner): TestResult {
 
 /** A panic is the program failing; anything else points at the harness, so it keeps its kind. */
 function thrownText(e: unknown): string {
-  if (!(e instanceof Error)) return leafStr(e);
+  if (!(e instanceof Error)) return reportText(e);
   return isPanic(e) && e.message !== "" ? e.message : String(e);
 }
 
 export async function testFile(path: string, capabilities: string[] = []): Promise<TestResult[]> {
   return runTestsSource(readFileSync(path, "utf8"), capabilities, { sourcePath: path });
-}
-
-/**
- * A leaf, a scalar or an effect's argument list, as the `expected -> actual` arrow shows it: as
- * JSON, so strings get quoted.
- */
-function leafStr(v: unknown): string {
-  try {
-    return JSON.stringify(v) ?? String(v);
-  } catch {
-    return String(v);
-  }
 }
 
 /** Shared with `kumiki fix`, so a failing test reads the same in both. */
@@ -298,7 +287,7 @@ export function failureLines(r: TestResult): string[] {
   if (r.expected !== undefined) lines.push(`  expected: ${r.expected}`);
   if (r.actual !== undefined) lines.push(`  actual:   ${r.actual}`);
   if (r.diffAt !== undefined) {
-    const arrow = r.leaf ? `  ${leafStr(r.leaf.expected)} -> ${leafStr(r.leaf.actual)}` : "";
+    const arrow = r.leaf ? `  ${reportText(r.leaf.expected)} -> ${reportText(r.leaf.actual)}` : "";
     lines.push(`  diff at:  ${r.diffAt}${arrow}`);
   }
   if (r.error !== undefined) lines.push(`  error:    ${r.error}`);

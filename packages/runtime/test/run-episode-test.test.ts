@@ -10,6 +10,7 @@ import type {
 } from "@kumikijs/runtime";
 import { _stdlibTest, dispatchFault, replayEpisodes } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
+import { bytes } from "./helpers/bytes.ts";
 import {
   type LoggedMount,
   mountLogged,
@@ -403,6 +404,45 @@ describe("_stdlibTest.runEpisodeTest reports the failure behind a slot divergenc
       expect: { slotsEqual: { error: null }, ...flags },
     });
     expect(matching).toEqual({ name: "err-unasserted", pass: true });
+  });
+});
+
+describe("an episode-test's `slots-equal` report", () => {
+  it("writes a Bytes as its base64 text and a non-finite Float as .show writes it", () => {
+    const app = replayableApp({
+      slots: { blob: { value: bytes(168) }, ratio: { value: 0 } },
+      reducers: [
+        {
+          name: "load",
+          event: { kind: "ui", ev: "click" },
+          apply: () => ({
+            slots: { blob: bytes(1, 2), ratio: Number.NEGATIVE_INFINITY },
+            emits: [],
+          }),
+        },
+      ],
+    });
+    const result = _stdlibTest.runEpisodeTest({
+      name: "bytes-and-infinity",
+      app,
+      episodes: [
+        {
+          id: "ep_load",
+          trigger: { kind: "ui.click", target: "LoadBtn" },
+          status: "completed",
+          steps: [{ kind: "reducer", name: "load", "slot-diffs": [], emits: [] }],
+        },
+      ],
+      mocks: {},
+      expect: { slotsEqual: { blob: bytes(168), ratio: Number.POSITIVE_INFINITY } },
+    });
+    expect(result).toMatchObject({
+      pass: false,
+      expected: '{"blob":"qA==","ratio":Infinity}',
+      diffAt: "slots.blob",
+    });
+    // `actual` is every live slot, the route the replay mounted included.
+    expect(result.actual).toMatch(/^\{"blob":"AQI=","ratio":-Infinity,/);
   });
 });
 
