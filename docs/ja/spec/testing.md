@@ -386,6 +386,8 @@ test loadUser-success =
 
 `mocks: {effect-name: ok(value) | err(error) | delay(ms, ok(value))}` で任意の effect の結果を差し替える。
 
+outcome は payload を 1 つ運ぶので、`ok(...)` と `err(...)` はちょうど 1 つの引数を取る。`Unit` の側ではそれは `()` であり、`in=Unit` の effect の emit のように `ok()` とは書かず、`ok(())` と書く。`delay(...)` はちょうどミリ秒と outcome 1 つを取る。それ以外の個数はその呼び出しでの [E0213](./errors.md#e0213-call-arity-mismatch)（`Mock "<form>" for "<effect>" expects <n> argument(s) but got <m>`）である：足りない payload は `null` として `.ok` / `.err` reducer に届き、それはどの宣言された型の値でもない（`Text` の側への `err()` はテキスト `"null"` を書く）。余分な引数は何も言わずに捨てられる。どの引数の名前も解決され、payload を effect の `out=` の片側に照らすのは個数が正しいときだけである。`episode-test` の `ok(...)` / `err(...)`（[§8.6](#_8-6-episode-replay)）も同じ規則に従う。
+
 mock のある effect が emit されると、その結果がその effect の `.ok` / `.err` reducer に届く。mock の `value` は reducer の 1 番目の bind に、その結果が答える emit の入力は 2 番目の bind に入る。マウントでも同じである。
 
 この連鎖は、テスト対象の reducer を含めて最大 10000 個の reducer を走らせる。そこでまだ走らせるものがある連鎖 — 毎回答える mock のもとで自身の effect を再び emit する `.ok` reducer — は静止することがないので、そこで止められ、`expect` が何を挙げていてもテストを**失敗**させる。止まった時点の slot を、連鎖が終わったかのように判定することはしない。`actual` は次に走るはずだった reducer を名指す：
