@@ -13,6 +13,7 @@ import {
   receiverParams,
   TYPE_ARGUMENT_OF,
 } from "../stdlib-members.ts";
+import { BUILTIN_UNION_TAGS, isPrimTypeName } from "../stdlib-types.ts";
 import {
   checkAgainst,
   checkEmitTarget,
@@ -52,6 +53,7 @@ import {
   isPrimNamed,
   KNOWN_TOKEN_GROUPS,
   opaqueHandleOf,
+  payloadCounts,
   prim,
   qualifiedMember,
 } from "./infer.ts";
@@ -332,21 +334,24 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       });
       return;
     }
-    case "Variant":
+    case "Variant": {
       // Codegen builds a variant from any spelling, so a tag no type declares is
       // a record that equals nothing and reads `undefined` off every field.
-      if (!sym.constructorTags.has(e.name)) {
-        const report: KumikiError = {
-          code: "E0116",
-          kind: "undef-variant",
-          message: `Reference to undefined variant "${e.name}"${didYouMean(e.name, sym.constructorTags)}`,
-          pos: e.pos,
-        };
+      const report = sym.constructorTags.has(e.name)
+        ? payloadCountError(e, sym)
+        : {
+            code: "E0116",
+            kind: "undef-variant",
+            message: `Reference to undefined variant "${e.name}"${didYouMean(e.name, sym.constructorTags)}`,
+            pos: e.pos,
+          };
+      if (report !== null) {
         errors.push(report);
-        sym.undefinedVariants.set(report, e);
+        sym.variantReports.set(report, e);
       }
       for (const p of e.payload) checkExpr(p, sym, errors, ctx);
       return;
+    }
     case "BinOp": {
       let effectIdMisuse = false;
       if (e.op !== "==" && e.op !== "!=") {
@@ -966,4 +971,24 @@ function memberArgType(
     default:
       return t.args[TYPE_ARGUMENT_OF[param]] ?? null;
   }
+}
+
+const BUILTIN_TAGS: ReadonlySet<string> = new Set([...BUILTIN_UNION_TAGS.values()].flat());
+
+/**
+ * E0213 for a variant written with as many payloads as no union declaring its tag gives it, which
+ * no value of any of them can be. `Some`, `None`, `Ok` and `Err` are read as `Option` and `Result`,
+ * and a primitive's name written alone (`Text`) names the primitive as much as the tag.
+ */
+function payloadCountError(e: Expr & { kind: "Variant" }, sym: SymbolTable): KumikiError | null {
+  if (BUILTIN_TAGS.has(e.name)) return null;
+  if (e.payload.length === 0 && isPrimTypeName(e.name)) return null;
+  const counts = payloadCounts(e.name, sym);
+  if (counts.length === 0 || counts.includes(e.payload.length)) return null;
+  return {
+    code: "E0213",
+    kind: "call-arity-mismatch",
+    message: `Variant "${e.name}" carries ${counts.join(" or ")} payload(s) but got ${e.payload.length}`,
+    pos: e.pos,
+  };
 }

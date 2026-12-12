@@ -1001,7 +1001,7 @@ Chromium では、`controls` があれば Tab は `<video>` に止まり、`focu
 | `reducer-test` の `expect.effects` の `E(...)`（[テスト §8.2](./testing.md#_8-2-reducer-テスト)） | `emit E(...)` と同じ。裸の `E` は引数を固定しない | `Effect "<name>" expects <n> argument(s) but got <m>` |
 | user tile への `T(...)` | `in=` を宣言していれば 1 つ、無ければ 0 | `Tile "<name>" expects <n> argument(s) but got <m>` |
 | 子として書いた user tile の名前（`column(t)`、[言語 §1.7.1](./language.md#_1-7-1-構文)） | 同上。子は何も渡さない | `Tile "<name>" expects 1 argument(s) but got 0` |
-| union variant の `V(...)` | その variant の payload 列 | `Variant "<name>" carries <n> payload(s) but got <m>` |
+| union variant の `V(...)` | その variant の payload 列。型が宣言されていない場所では、そのタグを宣言する各 union のその variant の payload 列（[言語 §1.3.1](./language.md#_1-3-1-構文)） | `Variant "<name>" carries <n> payload(s) but got <m>`。union が与える数が複数あれば `or` でつなぐ（`carries 0 or 1 payload(s)`） |
 | 標準ライブラリのメソッドへの `x.m(...)` | lowering が読む引数の数 | `Method ".<m>" expects <n> argument(s) but got <m>` |
 | 式断片に `fn` 名を渡す `x.m(f)`（[E0127](#e0127-fn-as-value)） | 式断片が束縛する positional の数、ただし 1 つ以上 | `Function "<name>" expects <n> argument(s) but .<m> supplies at most <k>`（または `needs at least 1`、`.fold` では `supplies exactly 2 — the accumulator and the element`、キーと値の対ではないレシーバの上では `on "<T>" supplies 1 — …`） |
 | `x.get-or(...)` | **レシーバ**（どの読みかを選ぶ） | `Method ".get-or" on "<T>" expects <n> argument(s) (…) but got <m> — "…" is the "<U>" reading` |
@@ -1296,7 +1296,7 @@ dispatcher は各リクエストをその key で実行し、同じ key で別�
 
 `Set` の key はその `==` であり、その `==` 自体が Set の作られ方に依存する（[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）。したがって Set の key はプログラムが頼れない規則でリクエストを中断するので、これも報告する。`Decoder` も同じである：`==` を持たず、その key は `Decoder.Json(T)` であるチェックを何も保たない。
 
-メッセージは、key の型がそのいずれかであれば `it is`、エイリアス・ジェネリクス・`nominal` を通して、レコードのフィールド・バリアントのペイロード・コンテナの要素・`Map` の値にそのいずれかを持つ場合は `it holds` と言う：`$1` で key にした `type Spot = {lat: Float, lng: Float}` は報告され、`List(Set(Text))` も、`type Box(A) = {v: A}` に対する `Box(Box(Float))` も報告される。`Map` 自身の key も同じ書き方で格納されるので、2 つの Map の `==` はその key と一致し、`Map(Float, Text)` は報告しない。key はほかの式と同じく型付けされるので、`type Pt = Pt(Float) | Origin` のもとでの `Pt($1.lat)` は Float を持つ `Pt`、`$1.lat.abs` は Float であり、どちらも報告される（[言語 §1.3.1](./language.md#_1-3-1-構文)、[標準ライブラリ §2.2.7](./stdlib.md#_2-2-7-int-float)）。型を検査器が決められない key——結果型を持たない `pow`、2 つ以上のユニオンが宣言するタグのバリアント——は報告せず、`Int` も報告しない。ただし `Int` も有限でない数（`n % 0`、あふれた `pow`、有限でない Float の `.round`）を持つことがあり、そのときは Float と同じく key になる。
+メッセージは、key の型がそのいずれかであれば `it is`、エイリアス・ジェネリクス・`nominal` を通して、レコードのフィールド・バリアントのペイロード・コンテナの要素・`Map` の値にそのいずれかを持つ場合は `it holds` と言う：`$1` で key にした `type Spot = {lat: Float, lng: Float}` は報告され、`List(Set(Text))` も、`type Box(A) = {v: A}` に対する `Box(Box(Float))` も報告される。`Map` 自身の key も同じ書き方で格納されるので、2 つの Map の `==` はその key と一致し、`Map(Float, Text)` は報告しない。key はほかの式と同じく型付けされるので、`type Pt = Pt(Float) | Origin` のもとでの `Pt($1.lat)` は Float を持つ `Pt`、`$1.lat.abs` は Float であり、どちらも報告される（[言語 §1.3.1](./language.md#_1-3-1-構文)、[標準ライブラリ §2.2.7](./stdlib.md#_2-2-7-int-float)）。2 つ以上のユニオンが宣言するタグのバリアントは、そのバリアントだけからなるユニオンの値なので、`type Mark = Hit(Float) | Miss` と `type Shot = Hit(Float) | Wide` のもとでの `Hit($1.lat)` は Float を持つ `Hit(Float)` であり、これも報告される。結果型を持たない `pow` のように型を検査器が決められない key は報告せず、`Int` も報告しない。ただし `Int` も有限でない数（`n % 0`、あふれた `pow`、有限でない Float の `.round`）を持つことがあり、そのときは Float と同じく key になる。
 
 **修正**：別の型の値を key にする — リクエストを識別する入力のフィールド（`latest-per-key($1.id)`）、Float の `.show`、File の `{name: $1.name, size: $1.size}`、あるいはそのようなフィールドのレコード（`latest-per-key({user: $1.user, page: $1.page})`）。
 

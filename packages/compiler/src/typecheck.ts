@@ -127,11 +127,11 @@ function checkAll(
     constructorTags: new Set(constructorTags(program)),
     qualifiers: new Set(qualifierCandidates(program)),
     judgedVariants: new WeakSet(),
-    undefinedVariants: new Map(),
+    variantReports: new Map(),
     appliedIntArgs: new WeakSet(),
     fnResults: new Map(),
     fnLoops: new Set(),
-    unionsByTag: unionsByTag(program.defs),
+    unionsByTag: unionsByTag([...program.defs, ...STDLIB_TYPES]),
     numberLiterals: { met: new Set(), judged: new Set() },
     tileKinds: tileKinds(tiles),
     judgedMapLiterals: new WeakSet(),
@@ -208,7 +208,7 @@ function checkAll(
   checkWrittenNames(program, errors);
 
   return errors.filter((d) => {
-    const variant = sym.undefinedVariants.get(d);
+    const variant = sym.variantReports.get(d);
     if (variant !== undefined && sym.judgedVariants.has(variant)) return false;
     const literal = sym.decoderKeyedLiterals.get(d);
     return literal === undefined || !sym.judgedMapLiterals.has(literal);

@@ -14,14 +14,7 @@ import { type Expr, isIntLiteral, type Pos, type TypeExpr } from "../ast.ts";
 import { isQualifierName, QUALIFIED_BUILTIN_CALLS, RUN_REDUCER } from "../builtin-calls.ts";
 import { qualifierType } from "../parse-reading.ts";
 import { hasMember, isOwnMember } from "../stdlib-members.ts";
-import {
-  FILE_FIELDS,
-  OPAQUE_HANDLES,
-  type PrimName,
-  refType,
-  STDLIB_TYPES,
-} from "../stdlib-types.ts";
-import { unionsByTag } from "../symbols.ts";
+import { FILE_FIELDS, OPAQUE_HANDLES, type PrimName, refType } from "../stdlib-types.ts";
 import { getOrResultType, indexStep, unwrappedType } from "./against.ts";
 import { type Ctx, isBuiltinCall, type SymbolTable } from "./context.ts";
 import { binOpResult, letInScope } from "./expr.ts";
@@ -483,27 +476,29 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
   }
 }
 
-// A program's union reusing one of these tags shares the tag with the standard library's union.
-const STDLIB_UNIONS_BY_TAG = unionsByTag(STDLIB_TYPES);
-
-// A tag only one union declares, and that one the program's own, is a value of that union. A
+// A tag one union declares, the program's or the standard library's, is a value of that union. A
 // generic one is applied to what the payloads written make its parameters, and a parameter they
-// leave open, or read as types that do not join, is `?`. A tag two or more unions declare, the
-// standard library's counted, names none of them, so its type is undecided.
+// leave open, or read as types that do not join, is `?`. A tag two or more unions declare is a value
+// of the union of that variant alone, carrying the payloads written, which lands in each union whose
+// variant holds it (language.md, Syntax). As many payloads as no union gives the tag is E0213, where
+// the type is left undecided.
 function ownTagType(
   tag: string,
   payloads: readonly TypeExpr[],
   sym: SymbolTable,
   pos: Pos,
 ): TypeExpr | null {
-  const unions = sym.unionsByTag.get(tag);
-  const union = unions?.length === 1 && !STDLIB_UNIONS_BY_TAG.has(tag) ? unions[0] : undefined;
+  if (!payloadCounts(tag, sym).includes(payloads.length)) return null;
+  const unions = sym.unionsByTag.get(tag) ?? [];
+  const [union] = unions;
   if (union === undefined) return null;
-  if (union.kind !== "TypeApp")
-    return declaresPayloads(union, tag, payloads, sym) ? { ...union, pos } : null;
+  if (unions.length > 1) {
+    const variant = { name: tag, payloads: [...payloads], pos };
+    return asWritten({ kind: "TypeUnion", variants: [variant], pos }, [{ tag, payloads }]);
+  }
+  if (union.kind !== "TypeApp") return { ...union, pos };
   const def = sym.types.get(union.name);
-  if (def?.body.kind !== "TypeUnion" || !declaresPayloads(def.body, tag, payloads, sym))
-    return null;
+  if (def?.body.kind !== "TypeUnion") return null;
   const variant = def.body.variants.find((v) => v.name === tag);
   const params = new Set(def.params);
   const bound = new Map<string, TypeExpr | null>();
@@ -517,16 +512,15 @@ function ownTagType(
   );
 }
 
-/** True when `union` declares `tag` with as many payloads as were written. */
-function declaresPayloads(
-  union: TypeExpr,
-  tag: string,
-  payloads: readonly TypeExpr[],
-  sym: SymbolTable,
-): boolean {
-  const u = unaliasType(union, sym);
-  const variant = u?.kind === "TypeUnion" ? u.variants.find((v) => v.name === tag) : undefined;
-  return variant?.payloads.length === payloads.length;
+/** How many payloads the unions that declare `tag` give its variant, each count once, fewest first. */
+export function payloadCounts(tag: string, sym: SymbolTable): number[] {
+  const counts = new Set<number>();
+  for (const union of sym.unionsByTag.get(tag) ?? []) {
+    const u = unaliasType(union, sym);
+    const variant = u?.kind === "TypeUnion" ? u.variants.find((v) => v.name === tag) : undefined;
+    if (variant !== undefined) counts.add(variant.payloads.length);
+  }
+  return [...counts].sort((a, b) => a - b);
 }
 
 // Each parameter of `params` that `declared` places is what `actual` holds there. Two readings of
