@@ -84,4 +84,33 @@ describe("value equality", () => {
     expect(listUnique([Number.NaN, 1, Number.NaN, 1])).toEqual([Number.NaN, 1, Number.NaN]);
     expect(listUnique([0, -0, "0", 0])).toEqual([0, "0"]);
   });
+
+  it.each([
+    ["a record", () => ({ k: Number.NaN })],
+    ["a List", () => [1, Number.NaN]],
+    ["a tuple", () => [Number.NaN, "x"]],
+    ["a Map value", () => _stdlibCore.mapInsert({}, "k", Number.NaN)],
+    ["a variant", () => ({ _tag: "Some", _0: Number.NaN })],
+    ["a List of records", () => [{ a: { b: Number.NaN } }]],
+  ])("finds no value holding NaN in %s, that value itself included", (_what, make) => {
+    const v = make();
+    expect(eq(v, v)).toBe(false);
+    expect(eq(v, make())).toBe(false);
+    expect(contains([v], v)).toBe(false);
+    expect(listUnique([v, v])).toHaveLength(2);
+  });
+
+  it.each([
+    ["a record", () => ({ k: 1, t: "x" })],
+    ["a record holding Infinity", () => ({ k: Number.POSITIVE_INFINITY })],
+    ["a List", () => [1, [2, 3]]],
+    ["a variant", () => ({ _tag: "Some", _0: { x: 1 } })],
+    ["Bytes", () => _stdlibCore.bytesFromText("abc")],
+    ["a picked file", () => picked("aaa")],
+  ])("finds %s holding no NaN equal to itself", (_what, make) => {
+    const v = make();
+    expect(eq(v, v)).toBe(true);
+    expect(contains([v], v)).toBe(true);
+    expect(listUnique([v, v])).toEqual([v]);
+  });
 });

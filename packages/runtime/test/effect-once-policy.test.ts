@@ -108,10 +108,10 @@ describe("policy=once discards an emit exactly when its input is == to one alrea
       requests: 2,
     },
     {
-      label: "one NaN-holding input emitted twice, which is == to itself",
+      label: "one NaN-holding input emitted twice, which is == to nothing, itself included",
       first: nanIn,
       second: nanIn,
-      requests: 1,
+      requests: 2,
     },
     {
       label: "two picked Files with the same name, size and type",

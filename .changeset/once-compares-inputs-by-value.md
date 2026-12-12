@@ -15,4 +15,4 @@ before: two requests
 after:  one request
 ```
 
-It now asks `==` (docs/spec/language.md), the same question `List.contains` and the test layer ask. Inputs holding `NaN` that were built apart are not `==`, so each of them runs; one record, tuple, `List`, `Map` or variant emitted twice is still discarded the second time, whatever it holds.
+It now asks `==` (docs/spec/language.md), the same question `List.contains` and the test layer ask. An input holding `NaN` is `==` to none, itself included, so each emit of one runs.
