@@ -22,11 +22,11 @@
       }
     },
     {
-      "label": "reset sets both to a variant that holds no value",
+      "label": "reset sets reading to None and upload to an Err",
       "do": { "click": "#reset" },
       "expect": {
         "noErrors": true,
-        "state": { "reading": { "_tag": "Pending" }, "upload": { "_tag": "Failed", "_0": 413 } }
+        "state": { "reading": { "_tag": "None" }, "upload": { "_tag": "Err", "_0": 413 } }
       }
     },
     {
