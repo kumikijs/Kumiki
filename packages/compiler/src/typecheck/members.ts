@@ -2,6 +2,7 @@ import {
   assignable,
   isOpaque,
   recordFieldType,
+  type TypeEnv,
   typeToString,
   unaliasType,
   unknownType,
@@ -99,8 +100,8 @@ export function unionMemberReceiver(
  * where none does). `null` for any other type, and for a union with a variant that is not such a
  * tag.
  */
-export function unionAsTagReceiver(recv: TypeExpr | null, sym: SymbolTable): TypeExpr | null {
-  const u = unaliasType(recv, sym);
+export function unionAsTagReceiver(recv: TypeExpr | null, env: TypeEnv): TypeExpr | null {
+  const u = unaliasType(recv, env);
   if (u?.kind !== "TypeUnion") return null;
   for (const [name, payloadAt] of BUILTIN_UNION_PAYLOADS) {
     const args = unknownArgs(name, u.pos);
