@@ -1,22 +1,36 @@
+import { isDeepStrictEqual } from "node:util";
 import type {
-  AppShape,
   EffectSpec,
   EmitSpec,
+  Episode,
   EpisodeLogEntry,
+  EpisodeMockPolicy,
   ReducerSpec,
   ReplayEvent,
-  ReplayReport,
+} from "@kumikijs/runtime";
+import {
+  _stdlibCore,
+  _stdlibTest,
+  createEpisodeLogger,
+  hydrate,
+  renderToString,
 } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lifecycleReducer } from "./helpers/app.ts";
 import { captureConsole } from "./helpers/console.ts";
+import { freshRoot } from "./helpers/dom.ts";
 import {
   type Beat,
   beatsOf,
   eventBeat,
-  mountLogged,
+  type LoggedMount,
+  type ReplayableApp,
+  type ReplayStop,
+  recordAwaited,
+  recordDispatch,
   replayableApp,
   replayInto,
+  replayRecorded,
   stepBeat,
 } from "./helpers/episode-apps.ts";
 
@@ -32,14 +46,27 @@ afterEach(() => {
 /** What an `app.error` reducer was handed, as it reached the reducer. */
 type Seen = { reducer: string; event: unknown };
 
-/** An `app.error` reducer named `name` that counts the reports, keeps the last message, and notes what it was handed in `seen`. */
-function catcher(name: string, seen: Seen[], emits: EmitSpec[] = []): ReducerSpec {
+/**
+ * An `app.error` reducer named `name` that counts the reports, keeps the last message, notes what
+ * it was handed in `seen`, and emits `emits`. With `stamps`, it also keeps a `random()` draw in
+ * `stamp`, which the run records as an `env-read` of its step.
+ */
+function catcher(
+  name: string,
+  seen: Seen[],
+  { emits = [], stamps = false }: { emits?: EmitSpec[]; stamps?: boolean } = {},
+): ReducerSpec {
   return {
     ...lifecycleReducer("app.error", (live, payload) => {
       seen.push({ reducer: name, event: payload.$event });
       const event = payload.$event as { message: string };
       return {
-        slots: { ...live, caught: (live.caught as number) + 1, last: event.message },
+        slots: {
+          ...live,
+          caught: (live.caught as number) + 1,
+          last: event.message,
+          ...(stamps ? { stamp: _stdlibCore.random() } : {}),
+        },
         emits,
       };
     }),
@@ -54,21 +81,40 @@ type Shape = {
   panics?: boolean;
   /** `ticked`, the `tick` effect's `.ok` reducer, throws. */
   tickedPanics?: boolean;
+  /** What `ticked` emits when it does not throw. */
+  tickedEmits?: EmitSpec[];
+  /** `tick` has a second `.ok` reducer, `ticked-too`, which keeps `"ticked"` in `last`. */
+  tickedToo?: boolean;
+  /** The program's `app.init`. */
+  init?: EmitSpec[];
   /** The policy of `save`, the one effect gated on a capability. */
   policy?: EffectSpec["policy"];
   /** The program's `app.error` reducers, made over the `seen` list they write to. */
   catchers?: (seen: Seen[]) => ReducerSpec[];
 };
 
+/** A reducer that runs on `tick`'s `.ok` result. */
+const onTicked = (name: string, apply: ReducerSpec["apply"]): ReducerSpec => ({
+  name,
+  event: { kind: "effect", effect: "tick", outcome: "ok" },
+  apply,
+});
+
 /**
  * An app whose `submit` click either panics or emits, with `save` gated on `storage.write`, which
  * `app.caps` does not declare, and `tick`, a presentation effect whose `.ok` reducer is `ticked`.
  */
-function shaped(shape: Shape, seen: Seen[]): ReturnType<typeof replayableApp> {
+function shaped(shape: Shape, seen: Seen[]): ReplayableApp {
   const catchers = shape.catchers ?? ((s) => [catcher("on-panic", s)]);
   return replayableApp({
-    slots: { caught: { value: 0 }, last: { value: "-" }, ticks: { value: 0 } },
+    slots: {
+      caught: { value: 0 },
+      last: { value: "-" },
+      ticks: { value: 0 },
+      stamp: { value: 0 },
+    },
     caps: [],
+    init: shape.init ?? [],
     effects: {
       save: {
         name: "save",
@@ -87,63 +133,59 @@ function shaped(shape: Shape, seen: Seen[]): ReturnType<typeof replayableApp> {
           return { slots: live, emits: shape.emits ?? [] };
         },
       },
-      {
-        name: "ticked",
-        event: { kind: "effect", effect: "tick", outcome: "ok" },
-        apply: (live) => {
-          if (shape.tickedPanics) throw new Error("tick went wrong");
-          return { slots: { ...live, ticks: (live.ticks as number) + 1 }, emits: [] };
-        },
-      },
+      onTicked("ticked", (live) => {
+        if (shape.tickedPanics) throw new Error("tick went wrong");
+        return {
+          slots: { ...live, ticks: (live.ticks as number) + 1 },
+          emits: shape.tickedEmits ?? [],
+        };
+      }),
+      ...(shape.tickedToo
+        ? [onTicked("ticked-too", (live) => ({ slots: { ...live, last: "ticked" }, emits: [] }))]
+        : []),
       ...catchers(seen),
     ],
   });
 }
 
-/**
- * Click `submit` on a live mount of `app`, wait for the `episodes` it logs, and hand back their
- * steps as beats and the log as it reads back from a log line.
- */
-async function recordClick(
-  app: AppShape,
-  episodes: number,
-): Promise<{ log: EpisodeLogEntry[]; beats: Beat[] }> {
-  const mounted = mountLogged(app);
-  try {
-    mounted.dispatch("submit", {});
-    await vi.waitFor(() => expect(mounted.logger.list()).toHaveLength(episodes));
-    // A result still on its way would add steps to an episode after this; none of these has one.
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    const recorded = mounted.logger.list();
-    return {
-      log: JSON.parse(JSON.stringify(recorded)) as EpisodeLogEntry[],
-      beats: beatsOf(
-        recorded.flatMap((ep) => ep.steps),
-        stepBeat,
-      ),
-    };
-  } finally {
-    mounted.dispose();
-  }
-}
+/** Clicks `submit`. */
+const clickSubmit = ({ dispatch }: LoggedMount): void => dispatch("submit", {});
 
-/** Replay `log` against `app`, `tick` from the log. */
-function replayLog(
-  app: ReturnType<typeof replayableApp>,
-  log: EpisodeLogEntry[],
-): { report: ReplayReport; events: ReplayEvent[] } {
-  const events: ReplayEvent[] = [];
-  const report = replayInto(
-    app,
-    log,
-    (ev) => {
-      events.push(ev);
-      return "continue";
-    },
-    { tick: { policy: "from-log" } },
+/** `tick`'s result as the log recorded it. */
+const TICK_FROM_LOG: Record<string, EpisodeMockPolicy> = { tick: { policy: "from-log" } };
+
+/** The beats of every step `recorded` holds, across its episodes. */
+const recordedBeats = (recorded: readonly Episode[]): Beat[] =>
+  beatsOf(
+    recorded.flatMap((ep) => ep.steps),
+    stepBeat,
   );
-  return { report, events };
-}
+
+/**
+ * The slot diffs of each `reducer` step `recorded` holds, by reducer, keeping those that changed
+ * the slot: the run records each slot a batch writes, and replay each it changes.
+ */
+const recordedDiffs = (recorded: readonly Episode[]): { name: string; diffs: unknown }[] =>
+  recorded.flatMap((ep) =>
+    ep.steps.flatMap((s) =>
+      s.kind === "reducer"
+        ? [
+            {
+              name: s.name,
+              diffs: s["slot-diffs"].filter((d) => !isDeepStrictEqual(d.before, d.after)),
+            },
+          ]
+        : [],
+    ),
+  );
+
+/** The slot diffs of each `reducer` event replay made, by reducer. */
+const replayedDiffs = (events: readonly ReplayEvent[]): { name: string; diffs: unknown }[] =>
+  events.flatMap((ev) => (ev.kind === "reducer" ? [{ name: ev.name, diffs: ev.slotDiffs }] : []));
+
+/** The values of `app`'s slots in its live map, as a run or a replay left them. */
+const slotsOf = (app: ReplayableApp): Record<string, unknown> =>
+  Object.fromEntries(Object.keys(app.slots).map((k) => [k, app.live[k]]));
 
 const NO_EFFECT: Beat = {
   kind: "panic",
@@ -166,6 +208,16 @@ const REDUCER_PANIC = (reducer: string, message: string): Beat => ({
 });
 const ran = (name: string): Beat => ({ kind: "reducer", name });
 
+const SVE: EmitSpec = { effect: "sve", args: [] };
+const SAVE: EmitSpec = { effect: "save", args: ["draft"] };
+const TICK: EmitSpec = { effect: "tick", args: [] };
+const QUEUE = { kind: "queue" as const };
+const DEBOUNCE = { kind: "debounce" as const, ms: 1 };
+const twoCatchers = (seen: Seen[]): ReducerSpec[] => [
+  catcher("first", seen),
+  catcher("second", seen),
+];
+
 describe("replay runs the app.error reducers the run ran", () => {
   it.each([
     {
@@ -173,32 +225,28 @@ describe("replay runs the app.error reducers the run ran", () => {
       shape: { panics: true },
       episodes: 1,
       beats: [REDUCER_PANIC("submit", "boom"), ran("on-panic")],
-      caught: 1,
     },
     {
       failure: "an emit naming no effect",
-      shape: { emits: [{ effect: "sve", args: [] }] },
+      shape: { emits: [SVE] },
       episodes: 1,
       beats: [ran("submit"), NO_EFFECT, ran("on-panic")],
-      caught: 1,
     },
     {
       failure: "an emit whose capability app.caps lacks",
-      shape: { emits: [{ effect: "save", args: ["draft"] }] },
+      shape: { emits: [SAVE] },
       episodes: 1,
       beats: [ran("submit"), REFUSED, ran("on-panic")],
-      caught: 1,
     },
     {
       failure: "the same emit under latest, which checks the capability at the emit",
-      shape: { emits: [{ effect: "save", args: ["draft"] }], policy: { kind: "latest" as const } },
+      shape: { emits: [SAVE], policy: { kind: "latest" as const } },
       episodes: 1,
       beats: [ran("submit"), REFUSED, ran("on-panic")],
-      caught: 1,
     },
     {
       failure: "the same emit under queue, whose app.error reducers run in an episode of their own",
-      shape: { emits: [{ effect: "save", args: ["draft"] }], policy: { kind: "queue" as const } },
+      shape: { emits: [SAVE], policy: QUEUE },
       episodes: 2,
       beats: [
         ran("submit"),
@@ -207,15 +255,11 @@ describe("replay runs the app.error reducers the run ran", () => {
         { kind: "effect-cancel", name: "save" },
         ran("on-panic"),
       ],
-      caught: 1,
     },
     {
       failure:
         "the same emit under debounce, whose app.error reducers run in an episode of their own",
-      shape: {
-        emits: [{ effect: "save", args: ["draft"] }],
-        policy: { kind: "debounce" as const, ms: 1 },
-      },
+      shape: { emits: [SAVE], policy: DEBOUNCE },
       episodes: 2,
       beats: [
         ran("submit"),
@@ -224,16 +268,36 @@ describe("replay runs the app.error reducers the run ran", () => {
         { kind: "effect-cancel", name: "save" },
         ran("on-panic"),
       ],
-      caught: 1,
+    },
+    {
+      failure: "the same emit under queue, told to two app.error reducers in an episode each",
+      shape: { emits: [SAVE], policy: QUEUE, catchers: twoCatchers },
+      episodes: 3,
+      beats: [
+        ran("submit"),
+        { kind: "effect-start", name: "save" },
+        REFUSED,
+        { kind: "effect-cancel", name: "save" },
+        ran("first"),
+        ran("second"),
+      ],
+    },
+    {
+      failure: "the same emit under debounce, told to two app.error reducers in an episode each",
+      shape: { emits: [SAVE], policy: DEBOUNCE, catchers: twoCatchers },
+      episodes: 3,
+      beats: [
+        ran("submit"),
+        { kind: "effect-start", name: "save" },
+        REFUSED,
+        { kind: "effect-cancel", name: "save" },
+        ran("first"),
+        ran("second"),
+      ],
     },
     {
       failure: "an emit naming no effect, before the emit beside it goes out",
-      shape: {
-        emits: [
-          { effect: "sve", args: [] },
-          { effect: "tick", args: [] },
-        ],
-      },
+      shape: { emits: [SVE, TICK] },
       episodes: 1,
       beats: [
         ran("submit"),
@@ -243,11 +307,10 @@ describe("replay runs the app.error reducers the run ran", () => {
         { kind: "effect-end", name: "tick" },
         ran("ticked"),
       ],
-      caught: 1,
     },
     {
       failure: "a panic in an effect's .ok reducer",
-      shape: { emits: [{ effect: "tick", args: [] }], tickedPanics: true },
+      shape: { emits: [TICK], tickedPanics: true },
       episodes: 1,
       beats: [
         ran("submit"),
@@ -256,31 +319,54 @@ describe("replay runs the app.error reducers the run ran", () => {
         REDUCER_PANIC("ticked", "tick went wrong"),
         ran("on-panic"),
       ],
-      caught: 1,
+    },
+    {
+      failure: "a panic in the first of an effect's two .ok reducers, ahead of the second",
+      shape: { emits: [TICK], tickedPanics: true, tickedToo: true },
+      episodes: 1,
+      beats: [
+        ran("submit"),
+        { kind: "effect-start", name: "tick" },
+        { kind: "effect-end", name: "tick" },
+        REDUCER_PANIC("ticked", "tick went wrong"),
+        ran("on-panic"),
+        ran("ticked-too"),
+      ],
     },
     {
       failure: "a reducer's panic, told to two app.error reducers in the order they are declared",
-      shape: {
-        panics: true,
-        catchers: (seen: Seen[]) => [catcher("first", seen), catcher("second", seen)],
-      },
+      shape: { panics: true, catchers: twoCatchers },
       episodes: 1,
       beats: [REDUCER_PANIC("submit", "boom"), ran("first"), ran("second")],
-      caught: 2,
+    },
+    {
+      failure: "two emits naming no effect, each told to an app.error reducer that reads random()",
+      shape: {
+        emits: [SVE, SVE],
+        catchers: (seen: Seen[]) => [catcher("on-panic", seen, { stamps: true })],
+      },
+      episodes: 1,
+      beats: [ran("submit"), NO_EFFECT, ran("on-panic"), NO_EFFECT, ran("on-panic")],
     },
   ])("after $failure", async (row) => {
     const liveSeen: Seen[] = [];
-    const { log, beats: recorded } = await recordClick(shaped(row.shape, liveSeen), row.episodes);
-    expect(recorded).toEqual(row.beats);
+    const live = shaped(row.shape, liveSeen);
+    const recorded = await recordAwaited(live, clickSubmit, row.episodes);
+    expect(recordedBeats(recorded)).toEqual(row.beats);
 
     const replaySeen: Seen[] = [];
-    const app = shaped(row.shape, replaySeen);
-    const { report, events } = replayLog(app, log);
+    const { report, events } = replayRecorded(
+      shaped(row.shape, replaySeen),
+      recorded,
+      TICK_FROM_LOG,
+    );
 
-    expect(beatsOf(events, eventBeat)).toEqual(recorded);
+    expect(beatsOf(events, eventBeat)).toEqual(row.beats);
     expect(replaySeen).toEqual(liveSeen);
-    expect(report.finalSlots.caught).toBe(row.caught);
-    expect(report.finalSlots.last).not.toBe("-");
+    expect(replayedDiffs(events)).toEqual(recordedDiffs(recorded));
+    expect(report.finalSlots).toEqual(slotsOf(live));
+    expect(report.envDrift).toEqual({ live: 0, unused: 0, malformed: 0 });
+    expect(report.panics).toHaveLength(row.beats.filter((b) => b.kind === "panic").length);
   });
 
   it.each([
@@ -300,33 +386,41 @@ describe("replay runs the app.error reducers the run ran", () => {
     },
     {
       failure: "emits an effect the dispatcher refuses",
-      catchers: (seen: Seen[]) => [catcher("on-panic", seen, [{ effect: "sve", args: [] }])],
+      catchers: (seen: Seen[]) => [catcher("on-panic", seen, { emits: [SVE] })],
       beats: [REDUCER_PANIC("submit", "boom"), ran("on-panic"), NO_EFFECT],
     },
   ])("does not tell app.error about an app.error reducer that $failure", async (row) => {
     const liveSeen: Seen[] = [];
     const shape = { panics: true, catchers: row.catchers };
-    const { log, beats: recorded } = await recordClick(shaped(shape, liveSeen), 1);
-    expect(recorded).toEqual(row.beats);
+    const live = shaped(shape, liveSeen);
+    const recorded = await recordAwaited(live, clickSubmit);
+    expect(recordedBeats(recorded)).toEqual(row.beats);
 
     const replaySeen: Seen[] = [];
-    const { report, events } = replayLog(shaped(shape, replaySeen), log);
+    const { report, events } = replayRecorded(shaped(shape, replaySeen), recorded);
 
-    expect(beatsOf(events, eventBeat)).toEqual(recorded);
+    expect(beatsOf(events, eventBeat)).toEqual(row.beats);
     expect(replaySeen).toEqual(liveSeen);
-    expect(report.finalSlots.caught).toBe(1);
+    expect(report.finalSlots).toEqual(slotsOf(live));
+    expect(report.panics).toHaveLength(2);
   });
 
   it.each([
     { kind: "once" as const },
     { kind: "throttle" as const, ms: 1000 },
   ])("tells app.error about each refused emit under $kind, where the run told it about the one that launched", async (policy) => {
-    const save = { effect: "save", args: ["draft"] };
-    const shape = { emits: [save, save], policy };
-    const { log, beats: recorded } = await recordClick(shaped(shape, []), 1);
-    expect(recorded).toEqual([ran("submit"), REFUSED, ran("on-panic")]);
+    const shape = {
+      emits: [SAVE, SAVE],
+      policy,
+      catchers: (seen: Seen[]) => [catcher("on-panic", seen, { stamps: true })],
+    };
+    const liveSeen: Seen[] = [];
+    const live = shaped(shape, liveSeen);
+    const recorded = await recordAwaited(live, clickSubmit);
+    expect(recordedBeats(recorded)).toEqual([ran("submit"), REFUSED, ran("on-panic")]);
 
-    const { report, events } = replayLog(shaped(shape, []), log);
+    const replaySeen: Seen[] = [];
+    const { report, events } = replayRecorded(shaped(shape, replaySeen), recorded);
 
     expect(beatsOf(events, eventBeat)).toEqual([
       ran("submit"),
@@ -335,16 +429,26 @@ describe("replay runs the app.error reducers the run ran", () => {
       REFUSED,
       ran("on-panic"),
     ]);
-    expect(report.finalSlots.caught).toBe(2);
+    // Both refusals are the same emit's, so the extra run is handed what the first was.
+    expect(replaySeen).toEqual([liveSeen[0], liveSeen[0]]);
+    // The extra run finds no recorded read left for its `random()`, and draws a live one.
+    expect(report.envDrift).toEqual({ live: 1, unused: 0, malformed: 0 });
+    expect(report.finalSlots).toEqual({
+      ...slotsOf(live),
+      caught: 2,
+      stamp: expect.any(Number),
+    });
   });
 
   it("replays what an app.error reducer emitted, and the reducers its result runs", async () => {
     const shape = {
       panics: true,
-      catchers: (seen: Seen[]) => [catcher("on-panic", seen, [{ effect: "tick", args: [] }])],
+      catchers: (seen: Seen[]) => [catcher("on-panic", seen, { emits: [TICK] })],
     };
-    const { log, beats: recorded } = await recordClick(shaped(shape, []), 1);
-    expect(recorded).toEqual([
+    const liveSeen: Seen[] = [];
+    const live = shaped(shape, liveSeen);
+    const recorded = await recordAwaited(live, clickSubmit);
+    expect(recordedBeats(recorded)).toEqual([
       REDUCER_PANIC("submit", "boom"),
       ran("on-panic"),
       { kind: "effect-start", name: "tick" },
@@ -352,10 +456,13 @@ describe("replay runs the app.error reducers the run ran", () => {
       ran("ticked"),
     ]);
 
-    const { report, events } = replayLog(shaped(shape, []), log);
+    const replaySeen: Seen[] = [];
+    const { report, events } = replayRecorded(shaped(shape, replaySeen), recorded, TICK_FROM_LOG);
 
-    expect(beatsOf(events, eventBeat)).toEqual(recorded);
-    expect(report.finalSlots).toMatchObject({ caught: 1, ticks: 1 });
+    expect(beatsOf(events, eventBeat)).toEqual(recordedBeats(recorded));
+    expect(replaySeen).toEqual(liveSeen);
+    expect(replayedDiffs(events)).toEqual(recordedDiffs(recorded));
+    expect(report.finalSlots).toEqual(slotsOf(live));
   });
 
   it("runs no app.error reducer for a bind write replay cannot make, which raised no panic live", () => {
@@ -374,24 +481,117 @@ describe("replay runs the app.error reducers the run ran", () => {
       },
     ];
 
-    const { report } = replayLog(app, log);
+    const report = replayInto(app, log);
 
     expect(report.panics.map((p) => p.category)).toEqual(["bind"]);
     expect(seen).toEqual([]);
     expect(report.finalSlots.caught).toBe(0);
   });
 
-  it("stops at an app.error reducer's step when the observer says so", async () => {
-    const { log } = await recordClick(shaped({ panics: true }, []), 1);
-    const app = shaped({ panics: true }, []);
-    const seen: string[] = [];
+  it.each([
+    { failure: "a reducer's panic", shape: { panics: true } },
+    { failure: "an emit whose capability app.caps lacks", shape: { emits: [SAVE] } },
+  ])("fails no-panics, and nothing else, on $failure told to app.error", (row) => {
+    const episodes = recordDispatch(shaped(row.shape, []), "submit");
+    const run = (noPanics: boolean) =>
+      _stdlibTest.runEpisodeTest({
+        name: "catches",
+        app: shaped(row.shape, []),
+        episodes,
+        mocks: {},
+        expect: { slotsEqual: "from-log", noPanics },
+      });
 
-    const report = replayInto(app, log, (ev) => {
-      seen.push(ev.kind);
-      return ev.kind === "reducer" ? "stop" : "continue";
-    });
+    expect(run(false)).toMatchObject({ pass: true });
+    expect(run(true)).toMatchObject({ pass: false, diffAt: "panics" });
+  });
+});
 
-    expect(seen).toEqual(["episode-start", "panic", "reducer"]);
-    expect(report.stoppedAt).toBe(2);
+describe("replay stopping where an app.error reducer runs", () => {
+  /** Stops at the step of the reducer named `name`. */
+  const atReducer =
+    (name: string): ReplayStop["at"] =>
+    (ev) =>
+      ev.kind === "reducer" && ev.name === name;
+
+  it.each([
+    {
+      where: "at the app.error reducer a reducer's panic ran",
+      shape: { panics: true },
+      stop: { at: atReducer("on-panic") },
+      beats: [REDUCER_PANIC("submit", "boom"), ran("on-panic")],
+      told: 1,
+    },
+    {
+      where: "at the app.error reducer a refused emit ran, before the emit beside it goes out",
+      shape: { emits: [SVE, TICK] },
+      stop: { at: atReducer("on-panic") },
+      beats: [ran("submit"), NO_EFFECT, ran("on-panic")],
+      told: 1,
+    },
+    {
+      where: "after the refusal's panic step, so no app.error reducer runs",
+      shape: { emits: [SAVE] },
+      stop: { untilStep: 2 },
+      beats: [ran("submit"), REFUSED],
+      told: 0,
+    },
+    {
+      where:
+        "at the first of two app.error reducers a refused emit ran, so the second does not run",
+      shape: { emits: [SVE], catchers: twoCatchers },
+      stop: { at: atReducer("first") },
+      beats: [ran("submit"), NO_EFFECT, ran("first")],
+      told: 1,
+    },
+  ])("stops $where", async (row) => {
+    const liveSeen: Seen[] = [];
+    const recorded = await recordAwaited(shaped(row.shape, liveSeen), clickSubmit);
+
+    const replaySeen: Seen[] = [];
+    const { report, events } = replayRecorded(
+      shaped(row.shape, replaySeen),
+      recorded,
+      TICK_FROM_LOG,
+      row.stop,
+    );
+
+    expect(beatsOf(events, eventBeat)).toEqual(row.beats);
+    expect(report.stoppedAt).toBe(row.beats.length);
+    expect(replaySeen).toEqual(liveSeen.slice(0, row.told));
+    expect(report.finalSlots).toMatchObject({ caught: row.told, ticks: 0 });
+  });
+});
+
+describe("replay of a server-rendered bootstrap, where the server told no app.error reducer", () => {
+  it.each([
+    {
+      failure: "a panic in an init effect's .ok reducer",
+      shape: { init: [TICK], tickedPanics: true },
+      beats: [REDUCER_PANIC("ticked", "tick went wrong")],
+    },
+    {
+      failure: "an emit the dispatcher refuses from an init effect's .ok reducer",
+      shape: { init: [TICK], tickedEmits: [SAVE] },
+      beats: [ran("ticked"), REFUSED],
+    },
+  ])("tells none after $failure", async (row) => {
+    const liveSeen: Seen[] = [];
+    const live = shaped(row.shape, liveSeen);
+    const rendered = await renderToString(live);
+    const root = freshRoot();
+    const hydrated = hydrate(live, root, rendered, { episodeLogger: createEpisodeLogger() });
+    const recorded = hydrated.episodes();
+    hydrated.dispose();
+    root.remove();
+    expect(recorded.map((ep) => ep.trigger.kind)).toEqual(["ssr.hydrate"]);
+    expect(liveSeen).toEqual([]);
+
+    const replaySeen: Seen[] = [];
+    const { report, events } = replayRecorded(shaped(row.shape, replaySeen), recorded);
+
+    expect(beatsOf(events, eventBeat)).toEqual(row.beats);
+    expect(replaySeen).toEqual([]);
+    expect(report.finalSlots).toEqual(slotsOf(live));
   });
 });

@@ -12,8 +12,8 @@
 # The panic is armed by entering a route rather than by a button, since `smoke`
 # clicks every button, fails on a panic and never navigates. The fixture next
 # to this file was recorded from the scenario with `kumiki run --episode-log`,
-# and the panic's `stack`, which names paths on the recording machine, taken
-# out.
+# and the panic's `stack`, which names paths on the recording machine, was
+# taken out.
 #
 # `packages/runtime/test/replay-app-error.test.ts` records each kind of failure
 # live, replays it, and compares the steps.

@@ -227,7 +227,7 @@ function refusalOf(app: ReplayApp, name: string): EmitRefusal | undefined {
   return { category: "capability", cap };
 }
 
-/** Whether `r` is an `app.error` reducer, which the runtime tells about each failure once. */
+/** Whether `r` runs on `app.error`. */
 function isAppErrorReducer(r: ReducerSpec): boolean {
   return r.event.kind === "lifecycle" && r.event.name === "app.error";
 }
@@ -385,9 +385,10 @@ export function executeEpisode(
     return list[idx] ?? [];
   };
 
-  // The steps the live dispatcher writes for an emit it refuses: the panic alone, or, under a
-  // policy that claims the `effect-start` at the emit, that start, the panic, then the cancel that
-  // releases it. Nothing runs, so no result follows. Says whether replay stopped there.
+  // The steps the live dispatcher writes for an emit it refuses: the panic, then the `app.error`
+  // reducers' steps, or, under a policy that claims the `effect-start` at the emit, that start
+  // before the panic and the cancel that releases it after. The effect does not run, so no result
+  // follows. Says whether replay stopped there.
   const replayRefusal = (
     refused: { effect: string; args?: unknown[] },
     why: EmitRefusal,
@@ -419,10 +420,10 @@ export function executeEpisode(
 
   // The run tells the program's `app.error` reducers about a reducer's panic, and about an emit
   // the dispatcher refuses as the reducer's batch goes out, there and then, inside the episode.
-  // A failure of an `app.error` reducer's own is not told to them again. Says whether replay
-  // stopped there.
+  // A failure of an `app.error` reducer's own is not told to them again, and the server pass that
+  // records an `ssr.hydrate` bootstrap tells no one. Says whether replay stopped there.
   function tellAppError(failed: ReducerSpec, rec: PanicRecord, location: string): boolean {
-    if (isAppErrorReducer(failed)) return false;
+    if (isAppErrorReducer(failed) || ep.trigger.kind === "ssr.hydrate") return false;
     const $event = userPanicInfo(rec, location, ep.id);
     for (const handler of appErrorReducers) {
       if (runReducer(handler, { $event })) return true;
@@ -473,7 +474,7 @@ export function executeEpisode(
       ) {
         return true;
       }
-      return tellAppError(reducer, rec, location);
+      return tellAppError(reducer, rec, `reducer "${reducer.name}"`);
     }
     const res = outcome.value;
     const written = writeSlots(reducer.name, res);
