@@ -3,12 +3,11 @@ import { summariesOf } from "./helpers/diagnostics.ts";
 import { loadReducer } from "./helpers/module.ts";
 import { withReducer } from "./helpers/programs.ts";
 
-const PICK = "type Pick = Some(Int) | Skip";
-const OUTCOME = "type Outcome = Ok(Int) | Fail";
-const MAYBE = "type Maybe(T) = Some(T) | Gone";
+const PICK = "type Pick = Some(Int) | None";
+const OUTCOME = "type Outcome = Ok(Int) | Err(Text)";
+const MAYBE = "type Maybe(T) = Some(T) | None";
 const RES = "type Res(T, E) = Ok(T) | Err(E)";
-const TWO = "type Two(T) = Some(T) | Other(T)";
-const BAG = "type Bag(T) = Some(List(T)) | Empty";
+const BAG = "type Bag(T) = Some(List(T)) | None";
 const FNS = `fn inc(n: Int) -> Int = n + 1\nfn wrap(n: Int) -> Option(Int) = Some(n)`;
 
 const some = (v: unknown) => ({ _tag: "Some", _0: v });
@@ -20,7 +19,7 @@ const program = (decl: string, type: string, held: string, rhs: string) =>
     `res := ${rhs}`,
   );
 
-describe("a fragment's answer over a program's own union that names Some or Ok", () => {
+describe("a fragment's answer over a program's own union that reads as an Option or a Result", () => {
   // The same fragment over the Option of the payload's type is the reference.
   it.each([
     { what: "an Int", decl: PICK, type: "Pick", held: "Some(1)", rhs: "v.filter($1 + 1)" },
@@ -50,16 +49,16 @@ describe("a fragment's answer over a program's own union that names Some or Ok",
     expect(summariesOf(program(decl, type, "Some(1)", rhs))).toEqual([]);
   });
 
-  // On every variant but its Some / Ok, flat-map hands the receiver back as it is, so a fragment
-  // that answered an Option or a Result would leave the result holding either.
+  // On its None / Err, flat-map hands the receiver back as it is, so a fragment that answered an
+  // Option or a Result would leave the result holding either.
   it.each([
     { decl: PICK, type: "Pick", held: "Some(1)", rhs: "v.flat-map(Some($1 + 1))", want: [] },
-    { decl: PICK, type: "Pick", held: "Some(1)", rhs: "v.flat-map(Skip)", want: [] },
+    { decl: PICK, type: "Pick", held: "Some(1)", rhs: "v.flat-map(None)", want: [] },
     {
       decl: PICK,
       type: "Pick",
       held: "Some(1)",
-      rhs: "v.flat-map(if $1 > 0 then Some($1) else Skip)",
+      rhs: "v.flat-map(if $1 > 0 then Some($1) else None)",
       want: [],
     },
     {
@@ -77,7 +76,7 @@ describe("a fragment's answer over a program's own union that names Some or Ok",
       want: ["E0201 Expected Pick but got Option(Int)"],
     },
     { decl: OUTCOME, type: "Outcome", held: "Ok(1)", rhs: "v.flat-map(Ok($1 + 1))", want: [] },
-    { decl: OUTCOME, type: "Outcome", held: "Ok(1)", rhs: "v.flat-map(Fail)", want: [] },
+    { decl: OUTCOME, type: "Outcome", held: "Ok(1)", rhs: 'v.flat-map(Err("no"))', want: [] },
     {
       decl: OUTCOME,
       type: "Outcome",
@@ -92,7 +91,7 @@ describe("a fragment's answer over a program's own union that names Some or Ok",
       rhs: "v.flat-map(Some($1.show))",
       want: [],
     },
-    { decl: MAYBE, type: "Maybe(Int)", held: "Some(1)", rhs: "v.flat-map(Gone)", want: [] },
+    { decl: MAYBE, type: "Maybe(Int)", held: "Some(1)", rhs: "v.flat-map(None)", want: [] },
     {
       decl: MAYBE,
       type: "Maybe(Int)",
@@ -121,13 +120,6 @@ describe("a fragment's answer over a program's own union that names Some or Ok",
       rhs: "v.flat-map(Some([$1.length.show]))",
       want: [],
     },
-    {
-      decl: TWO,
-      type: "Two(Int)",
-      held: "Some(1)",
-      rhs: "v.flat-map(Some($1.show))",
-      want: ["E0201 Expected Int but got Text"],
-    },
   ])("holds a flat-map fragment over $type to an answer of that type: `$rhs`", ({
     decl,
     type,
@@ -140,12 +132,12 @@ describe("a fragment's answer over a program's own union that names Some or Ok",
 
   it.each([
     { held: "Some(2)", want: some(20) },
-    { held: "Some(-1)", want: { _tag: "Skip" } },
-    { held: "Skip", want: { _tag: "Skip" } },
+    { held: "Some(-1)", want: { _tag: "None" } },
+    { held: "None", want: { _tag: "None" } },
   ])("runs a flat-map that answers the union itself from $held", {
     timeout: 30_000,
   }, async ({ held, want }) => {
-    const rhs = "v.flat-map(if $1 > 0 then Some($1 * 10) else Skip)";
+    const rhs = "v.flat-map(if $1 > 0 then Some($1 * 10) else None)";
     const reducer = await loadReducer(program(PICK, "Pick", held, rhs), "r");
     expect(reducer.apply({}, {}).slots.res).toEqual(want);
   });

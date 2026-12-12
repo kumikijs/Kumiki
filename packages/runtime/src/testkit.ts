@@ -1,6 +1,7 @@
 import {
   batchRejections,
   type EmitSpec,
+  initialValues,
   isPanic,
   type ReducerSpec,
   type RefinementRejection,
@@ -12,9 +13,9 @@ import {
 import { isPositiveInt } from "./positive-int.ts";
 import type { EpisodeLogEntry, EpisodeMockPolicy } from "./testkit/episode-log.ts";
 import {
-  _jsonStr,
   compareReducerExpect,
   type ReducerExpect,
+  reportText,
   type TestResult,
   unexpectedPanic,
 } from "./testkit/expect.ts";
@@ -33,7 +34,7 @@ import { WILD, WILD_KEY, WILD_MEMBERS, WILD_SLOT_KEYS } from "./testkit/wildcard
 // quotes so "5" reads apart from 5, and a bigint keeps its `n` for the same reason.
 function _countStr(v: unknown): string {
   if (typeof v === "bigint") return `${v}n`;
-  if (typeof v !== "number") return _jsonStr(v);
+  if (typeof v !== "number") return reportText(v);
   return Object.is(v, -0) ? "-0" : String(v);
 }
 
@@ -157,7 +158,7 @@ export const _stdlibTest = {
           name,
           pass: false,
           expected: "invariant holds for all generated inputs",
-          actual: `counterexample (case ${i + 1}/${count}): ${_jsonStr(minimal)}${reason ? ` — ${reason}` : ""}`,
+          actual: `counterexample (case ${i + 1}/${count}): ${reportText(minimal)}${reason ? ` — ${reason}` : ""}`,
           diffAt: "(property)",
           cases: i + 1,
         };
@@ -165,15 +166,21 @@ export const _stdlibTest = {
     }
     return { name, pass: true, cases: count };
   },
+  /**
+   * A seed given as a function is called after the reset, so a seed that reads `live` reads the
+   * declared values and the empty route. A seed given as a record was already evaluated by its
+   * caller.
+   */
   resetLive(
     live: Record<string, unknown>,
     slots: Record<string, { value: unknown }>,
-    given: Record<string, unknown>,
+    seed: Record<string, unknown> | (() => Record<string, unknown>),
   ): void {
     for (const k of Object.keys(live)) delete live[k];
-    for (const [k, v] of Object.entries(slots)) live[k] = v.value;
+    Object.assign(live, initialValues(slots));
     seedRoute(live);
     const base = live.route;
+    const given = typeof seed === "function" ? seed() : seed;
     Object.assign(live, given);
     const seeded = given.route;
     if (seeded && typeof seeded === "object" && !Array.isArray(seeded)) {
@@ -291,6 +298,17 @@ export const _stdlibTest = {
     };
   }): TestResult {
     const { name, app, episodes, mocks, expect } = input;
+    // Replaying no episode leaves every slot at its initial value, which is what `from-log` expects
+    // of an empty log, and raises nothing, so `from-log`, `no-panics` and `no-errors` would all hold.
+    if (episodes.length === 0) {
+      return {
+        name,
+        pass: false,
+        expected: "at least one episode in the log",
+        actual: "the log holds no episodes, so nothing was replayed",
+        diffAt: "load",
+      };
+    }
     const report = replayEpisodes({ app, episodes, mocks, observer: () => "continue" });
 
     // Ahead of every `expect`: an episode that was not replayed moved no slot and raised
@@ -303,6 +321,34 @@ export const _stdlibTest = {
         expected: "every episode replayed",
         actual: report.entryReducersMissing.map((m) => `${m.episodeId}: ${m.message}`).join("; "),
         diffAt: "episodes",
+      };
+    }
+    // An entry reducer whose result the log lacks ran with no `$1`, so the slots it wrote and any
+    // panic it raised come from the missing value, not the program: each `expect` would hold over
+    // it, or name a slot or a panic rather than the missing result.
+    if (report.entryResultsMissing.length > 0) {
+      return {
+        name,
+        pass: false,
+        expected: "a recorded result for every entry reducer",
+        actual: report.entryResultsMissing
+          .map((m) => `${m.episodeId}: no recorded result for ${m.reducer}`)
+          .join("; "),
+        diffAt: "episodes",
+      };
+    }
+    // An emit a `from-log` mock found no recorded result left for got none, as under `ignore`, so
+    // no `.ok` / `.err` reducer ran on it: each `expect` would pass over the lost result, or name
+    // a slot those reducers left unwritten rather than the result.
+    if (report.fromLogResultsMissing.length > 0) {
+      return {
+        name,
+        pass: false,
+        expected: "a recorded result for every emit a from-log mock answers",
+        actual: report.fromLogResultsMissing
+          .map((m) => `${m.episodeId}: no recorded result left for ${m.effect}`)
+          .join("; "),
+        diffAt: "mocks",
       };
     }
 
@@ -351,8 +397,8 @@ export const _stdlibTest = {
           return {
             name,
             pass: false,
-            expected: _jsonStr(expectedSlots),
-            actual: _jsonStr(app.live),
+            expected: reportText(expectedSlots),
+            actual: reportText(app.live),
             diffAt: `slots.${k}`,
             leaf: { expected: v, actual: app.live[k] },
           };
@@ -385,7 +431,7 @@ export const _stdlibTest = {
   },
 };
 export type { EpisodeLogEntry, EpisodeMockPolicy } from "./testkit/episode-log.ts";
-export type { TestResult } from "./testkit/expect.ts";
+export { reportText, type TestResult } from "./testkit/expect.ts";
 export type { GenDesc } from "./testkit/generate.ts";
 export {
   type EnvDrift,

@@ -26,8 +26,7 @@ import { getOrResultType, indexStep, unwrappedType } from "./against.ts";
 import { type Ctx, isBuiltinCall, type SymbolTable } from "./context.ts";
 import { binOpResult, letInScope } from "./expr.ts";
 import { fnResultType } from "./fn.ts";
-import { fragmentAnswerType } from "./fragment-answer.ts";
-import { memberReceivers, unionAsTagReceiver } from "./members.ts";
+import { memberReceivers, unionMemberReceiver } from "./members.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { RESERVED_SLOT_NAMES } from "./slot.ts";
 
@@ -326,9 +325,9 @@ function unlisted(_member: never): null {
 }
 
 /**
- * A member's result on a program's own union, read as the `Option` or `Result` whose variants it
- * names. `filter` and `or` hand back the receiver or a value of its type, and `flat-map` the
- * receiver or what its fragment answers, so their result is the union itself.
+ * A member's result on a program's own union, typed as on the `Option` or `Result` that has the
+ * member. `filter` and `or` hand back the receiver or a value of its type, so their result is the
+ * union itself.
  */
 function unionMemberResult(
   union: TypeExpr,
@@ -337,9 +336,8 @@ function unionMemberResult(
   sym: SymbolTable,
   pos: Pos,
 ): TypeExpr | null {
-  const read = unionAsTagReceiver(union, sym);
+  const read = unionMemberReceiver(union, member, sym);
   if (read === null) return null;
-  if (member === "flat-map") return fragmentAnswerType(union, member, sym);
   const result = receiverMemberResult(read, member, argCount, sym, pos);
   return result !== null && (member === "filter" || member === "or") ? union : result;
 }
@@ -674,7 +672,7 @@ function builtinTagType(tag: string, inner: TypeExpr, pos: Pos): TypeExpr | null
   return null;
 }
 
-function runReducerState(sym: SymbolTable, pos: Pos): TypeExpr {
+export function runReducerState(sym: SymbolTable, pos: Pos): TypeExpr {
   const declared = [...sym.slots.values()].map((s) => ({ name: s.name, type: s.type, pos: s.pos }));
   // The runtime's own `route` slot is in the state too, typed as it is everywhere else.
   const reserved = [...RESERVED_SLOT_NAMES.keys()]

@@ -246,7 +246,10 @@ function readsAt(store: Store): Map<string, Read> {
   for (const e of store.defs) {
     const from = `${e.layer}.${e.name}`;
     for (const r of referenceSites(store, from)) {
-      if (r.pos) out.set(at(r.pos), { pos: r.pos, from, reads: `${r.layer}.${r.name}` });
+      if (!r.pos) continue;
+      // The build renders the builtin there, so a rename that lands on it renders something else.
+      const reads = r.builtin ? `the builtin ${r.name}` : `${r.layer}.${r.name}`;
+      out.set(at(r.pos), { pos: r.pos, from, reads });
     }
   }
   return out;
