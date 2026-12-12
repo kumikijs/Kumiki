@@ -488,7 +488,7 @@ function snapshotState(app: AppShape): Record<string, unknown> {
   return out;
 }
 
-// A `Bytes` stays bytes, so a failure line writes it as its base64; its indexes still match.
+// A `Bytes` stays bytes, so a failure line writes it as base64 and a `state` line can expect that.
 function sanitize(v: unknown): unknown {
   if (v === null || typeof v !== "object") return typeof v === "function" ? "[fn]" : v;
   if (v instanceof Uint8Array) return v;

@@ -1,3 +1,4 @@
+import { _stdlibCore } from "../stdlib.ts";
 import { reportText } from "../testkit/expect.ts";
 
 export function readDottedPath(obj: Record<string, unknown>, path: string): unknown {
@@ -9,8 +10,12 @@ export function readDottedPath(obj: Record<string, unknown>, path: string): unkn
   return cur;
 }
 
-/** Partial structural match: every key/element in `want` must be present in `got`. */
+/**
+ * Partial structural match: every key/element in `want` must be present in `got`. A `Bytes` is
+ * matched by its base64 text, the form a failure line writes it in, or by the bytes at its indexes.
+ */
 export function partialMatch(want: unknown, got: unknown): boolean {
+  if (typeof want === "string" && got instanceof Uint8Array) return want === _stdlibCore.show(got);
   if (want === null || typeof want !== "object") return want === got;
   if (Array.isArray(want)) {
     if (!Array.isArray(got) || got.length !== want.length) return false;

@@ -1,9 +1,8 @@
 import { runScenario } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { bareApp, userTile } from "./helpers/app.ts";
+import { bytes } from "./helpers/bytes.ts";
 import { freshRoot } from "./helpers/dom.ts";
-
-const bytes = (...b: number[]) => new Uint8Array(b);
 
 /** The first step of a scenario that asserts `want` of the slot `v`, which holds `value`. */
 async function stateStep(value: unknown, want: unknown) {
@@ -39,7 +38,26 @@ describe("a scenario's state line", () => {
     expect((await stateStep(value, want))?.failures).toEqual([line]);
   });
 
-  it("matches a Bytes as it did, by the bytes at its indexes", async () => {
-    expect((await stateStep(bytes(1, 2), { 0: 1, 1: 2 }))?.failures).toEqual([]);
+  it.each<[string, unknown, unknown]>([
+    ["a Bytes slot by its base64 text", bytes(1, 2), "AQI="],
+    ["no bytes by the empty text", bytes(), ""],
+    ["bytes that are not UTF-8 text by their base64", bytes(255, 0, 128), "/wCA"],
+    ["a Bytes inside a record by its base64 text", { blob: bytes(1, 2) }, { blob: "AQI=" }],
+    ["a Bytes by the bytes at its indexes", bytes(1, 2), { 0: 1, 1: 2 }],
+  ])("matches %s", async (_case, value, want) => {
+    expect((await stateStep(value, want))?.failures).toEqual([]);
+  });
+
+  it.each<[string, unknown, unknown, string]>([
+    ["the base64 of other bytes", bytes(1, 2), "AQ==", 'state v: expected "AQ==", got "AQI="'],
+    ["the text the bytes decode to", bytes(104, 105), "hi", 'state v: expected "hi", got "aGk="'],
+    [
+      "other bytes at its indexes",
+      bytes(1, 2),
+      { 0: 1, 1: 3 },
+      'state v: expected {"0":1,"1":3}, got "AQI="',
+    ],
+  ])("fails a Bytes slot against %s", async (_case, value, want, line) => {
+    expect((await stateStep(value, want))?.failures).toEqual([line]);
   });
 });

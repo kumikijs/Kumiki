@@ -1,7 +1,6 @@
 import { _stdlib, reportText } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-
-const bytes = (...b: number[]) => new Uint8Array(b);
+import { bytes } from "./helpers/bytes.ts";
 
 describe("reportText", () => {
   it.each<[string, unknown, string]>([
@@ -19,7 +18,7 @@ describe("reportText", () => {
     ],
     ["each of them inside a list", [bytes(168), Number.NaN], '["qA==",NaN]'],
     ["a Bytes inside an Option", { _tag: "Some", _0: bytes(168) }, '{"_tag":"Some","_0":"qA=="}'],
-    ["a Bytes as a Map's value", { a: { b: bytes(168) } }, '{"a":{"b":"qA=="}}'],
+    ["a Bytes as a Map's value", { a: bytes(168) }, '{"a":"qA=="}'],
     [
       "any other value as its JSON",
       { s: 'say "hi"', n: [1, 2.5], b: true, u: null },
