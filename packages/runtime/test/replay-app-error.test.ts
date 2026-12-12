@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from "node:util";
 import type {
   EffectSpec,
   EmitSpec,
@@ -25,7 +24,6 @@ import {
   eventBeat,
   type LoggedMount,
   type ReplayableApp,
-  type ReplayStop,
   recordAwaited,
   recordDispatch,
   replayableApp,
@@ -172,7 +170,9 @@ const recordedDiffs = (recorded: readonly Episode[]): { name: string; diffs: unk
         ? [
             {
               name: s.name,
-              diffs: s["slot-diffs"].filter((d) => !isDeepStrictEqual(d.before, d.after)),
+              diffs: s["slot-diffs"].filter(
+                (d) => JSON.stringify(d.before) !== JSON.stringify(d.after),
+              ),
             },
           ]
         : [],
@@ -510,7 +510,7 @@ describe("replay runs the app.error reducers the run ran", () => {
 describe("replay stopping where an app.error reducer runs", () => {
   /** Stops at the step of the reducer named `name`. */
   const atReducer =
-    (name: string): ReplayStop["at"] =>
+    (name: string): ((ev: ReplayEvent) => boolean) =>
     (ev) =>
       ev.kind === "reducer" && ev.name === name;
 
