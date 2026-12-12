@@ -599,14 +599,9 @@ export function checkEmitTarget(
       pos,
     });
   }
-  const wants = declaresNoInput(inType, sym) ? 0 : 1;
-  if (args.length !== wants) {
-    errors.push({
-      code: "E0213",
-      kind: "call-arity-mismatch",
-      message: `Effect "${effect}" expects ${wants} argument(s) but got ${args.length}`,
-      pos,
-    });
+  const arity = emitArityError(effect, inType, args.length, sym, pos);
+  if (arity) {
+    errors.push(arity);
     return;
   }
   const arg = args[0];
@@ -627,6 +622,24 @@ export function checkEmitTarget(
   if (cap !== null && !sym.effects.get(effect)?.mapRequest) {
     checkEmittedRequest(arg, cap, sym, errors, ctx);
   }
+}
+
+/** An emit takes one argument, or none when its effect's `in=` is `Unit`; any other count is E0213. */
+export function emitArityError(
+  effect: string,
+  inType: TypeExpr,
+  got: number,
+  sym: SymbolTable,
+  pos: Pos,
+): KumikiError | undefined {
+  const wants = declaresNoInput(inType, sym) ? 0 : 1;
+  if (got === wants) return undefined;
+  return {
+    code: "E0213",
+    kind: "call-arity-mismatch",
+    message: `Effect "${effect}" expects ${wants} argument(s) but got ${got}`,
+    pos,
+  };
 }
 
 type Omittable = (field: { readonly name: string; readonly type: TypeExpr }) => boolean;

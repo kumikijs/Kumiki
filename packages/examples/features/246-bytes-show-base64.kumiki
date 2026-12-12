@@ -8,7 +8,9 @@
 #   Bytes.from-bytes([]).show             ""
 #
 # `+` with a `Text` side, `fmt` and a `text` tile render a `Bytes` the same
-# way, since all of them go through `show`.
+# way, since all of them go through `show`. A scenario's `state` expects a
+# `Bytes` slot as that same text (`"raw": "/wCA"`), the form its failure line
+# writes.
 #
 # `Bytes.parse(t)` reads `t` as UTF-8, so it is not `show`'s inverse:
 # `Bytes.parse(hi.show)` is the four bytes of "aGk=", not the two of "hi".
