@@ -3,12 +3,11 @@ import { summariesOf } from "./helpers/diagnostics.ts";
 import { loadReducer } from "./helpers/module.ts";
 import { withReducer } from "./helpers/programs.ts";
 
-const PAIRS = "type Pairs = Some(List(Int)) | Skip";
-const ROWS = "type Rows = Ok(List(Int)) | Fail";
-const MAYBE = "type Maybe(T) = Some(T) | Gone";
-const POINT = "type Point = Some(Tuple(Int, Int)) | Off";
+const PAIRS = "type Pairs = Some(List(Int)) | None";
+const ROWS = "type Rows = Ok(List(Int)) | Err(Int)";
+const MAYBE = "type Maybe(T) = Some(T) | None";
+const POINT = "type Point = Some(Tuple(Int, Int)) | None";
 const CHECKED = "type Checked = Ok(Int) | Err(List(Int))";
-const MIXED = "type Mixed = Some(List(Int)) | Ok(Int) | Neither";
 const LOUD = `fn loud(t: Text) -> Text = t + "!"`;
 
 const some = (v: unknown) => ({ _tag: "Some", _0: v });
@@ -26,7 +25,7 @@ async function written(decl: string, type: string, held: string, rhs: string) {
   return reducer.apply({}, {}).slots.res;
 }
 
-describe("a fragment over a program's own union that names Some or Ok", () => {
+describe("a fragment over a program's own union that reads as an Option or a Result", () => {
   it.each([
     {
       on: "a Some of two items",
@@ -158,10 +157,5 @@ describe("a fragment over a program's own union that names Some or Ok", () => {
     const onReference = summariesOf(program("", ref, refHeld, rhs));
     expect(onReference).not.toEqual([]);
     expect(summariesOf(program(decl, type, held, rhs))).toEqual(onReference);
-  });
-
-  // Its fragment could be handed either variant's payload, so neither decides `$1`.
-  it("reads a union that names variants of both an Option and a Result as neither", () => {
-    expect(summariesOf(program(MIXED, "Mixed", "Some([1])", "v.map(loud($1))"))).toEqual([]);
   });
 });

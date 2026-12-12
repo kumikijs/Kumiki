@@ -14,13 +14,14 @@
             "_0": [10, 20]
           },
           "swapped": {
-            "_tag": "Skip"
+            "_tag": "None"
           },
           "kept": {
-            "_tag": "Skip"
+            "_tag": "None"
           },
           "widened": {
-            "_tag": "Unset"
+            "_tag": "Err",
+            "_0": "unset"
           }
         }
       }
@@ -50,7 +51,7 @@
       }
     },
     {
-      "label": "clear sets pair to Skip",
+      "label": "clear sets pair to None",
       "do": {
         "click": "#clear"
       },
@@ -58,13 +59,13 @@
         "noErrors": true,
         "state": {
           "pair": {
-            "_tag": "Skip"
+            "_tag": "None"
           }
         }
       }
     },
     {
-      "label": "on Skip, the same reads keep Skip",
+      "label": "on None, the same reads keep None",
       "do": {
         "click": "#read"
       },
@@ -72,17 +73,17 @@
         "noErrors": true,
         "state": {
           "swapped": {
-            "_tag": "Skip"
+            "_tag": "None"
           },
           "kept": {
-            "_tag": "Skip"
+            "_tag": "None"
           },
           "widened": {
             "_tag": "Ok",
             "_0": [10, 20, 30]
           }
         },
-        "domIncludes": ["swapped: Skip", "kept: Skip"]
+        "domIncludes": ["swapped: None", "kept: None"]
       }
     }
   ]
