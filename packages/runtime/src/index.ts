@@ -288,7 +288,7 @@ export function hydrate(
   options: MountOptions = {},
 ): ReturnType<typeof mountCore> {
   if (rendered?.snapshot?.kumiki !== 1) {
-    return mount(app, target, options);
+    return mount(app, target, { ...options, served: true });
   }
   return mount(app, target, {
     ...options,
