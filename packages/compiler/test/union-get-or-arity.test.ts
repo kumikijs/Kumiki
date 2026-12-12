@@ -2,11 +2,10 @@ import { describe, expect, it } from "vitest";
 import { builtSummariesOf, pointedErrorsOf } from "./helpers/diagnostics.ts";
 import { withReducer } from "./helpers/programs.ts";
 
-const PICK = "type Pick = Some(Int) | Skip";
-const OUTCOME = "type Outcome = Ok(Int) | Fail";
+const PICK = "type Pick = Some(Int) | None";
 const RES = "type Res = Ok(Int) | Err(Text)";
-const JOB = "type Job = Done | Err(Text)";
-const MAYBE = "type Maybe(T) = Some(T) | Gone";
+const MAYBE = "type Maybe(T) = Some(T) | None";
+const OUTCOME = "type Outcome(T, E) = Ok(T) | Err(E)";
 
 /** `decl`, a slot `v` of `type` holding `held`, and a reducer writing `call` into an `Int` slot. */
 const program = (decl: string, type: string, held: string, call: string) =>
@@ -27,15 +26,14 @@ const AS_RESULT = { name: "Result", type: "Result(Int, Text)", held: "Ok(1)" };
 
 const UNIONS: Row[] = [
   { decl: PICK, type: "Pick", held: "Some(1)", name: "Pick", as: AS_OPTION },
-  { decl: OUTCOME, type: "Outcome", held: "Ok(1)", name: "Outcome", as: AS_RESULT },
   { decl: RES, type: "Res", held: "Ok(1)", name: "Res", as: AS_RESULT },
-  { decl: JOB, type: "Job", held: "Done", name: "Job", as: AS_RESULT },
   { decl: MAYBE, type: "Maybe(Int)", held: "Some(1)", name: "Maybe", as: AS_OPTION },
+  { decl: OUTCOME, type: "Outcome(Int, Text)", held: "Ok(1)", name: "Outcome", as: AS_RESULT },
 ];
 
 const cases = (calls: string[]) => UNIONS.flatMap((row) => calls.map((call) => ({ ...row, call })));
 
-describe(".get-or's argument count on a program's own union that names Some or Ok", () => {
+describe(".get-or's argument count on a program's own union that reads as an Option or a Result", () => {
   // The same call over the Option or Result the union is read as is the reference: it is refused
   // at the same place, in the same words, with the union's name where the receiver is named.
   it.each(
@@ -66,21 +64,12 @@ describe(".get-or's argument count on a program's own union that names Some or O
   });
 });
 
-describe("a union that names both Some and Ok keeps the count of no reading", () => {
-  // It is read as neither an Option nor a Result, so the count is refused only past both
-  // readings, as on a receiver the checker cannot decide.
-  const mixed = (call: string) =>
-    program("type Mixed = Some(Int) | Ok(Int) | Neither", "Mixed", "Neither", call);
-
-  it("accepts two arguments and refuses a third", () => {
-    expect(pointedErrorsOf(mixed("v.get-or(1, 2)"))).toEqual([]);
-    expect(pointedErrorsOf(mixed("v.get-or(1, 2, 3)"))).toEqual([
-      {
-        code: "E0213",
-        message:
-          'Method ".get-or" expects 1 argument(s) (default) or 2 (key, default) but got 3 — no receiver has a reading that takes more',
-        text: "v.get-or(1, 2, 3)",
-      },
+describe("a union that reads as neither an Option nor a Result", () => {
+  // Such a union has no `.get-or`, which is E0108 whatever the count.
+  it.each(["v.get-or(0)", "v.get-or(1, 2)"])("leaves %s to E0108", (call) => {
+    const decl = "type Skipped = Some(Int) | Skip";
+    expect(pointedErrorsOf(program(decl, "Skipped", "Skip", call)).map((e) => e.code)).toEqual([
+      "E0108",
     ]);
   });
 });
