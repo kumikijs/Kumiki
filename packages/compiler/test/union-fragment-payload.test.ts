@@ -146,6 +146,15 @@ describe("a fragment over a program's own union that reads as an Option or a Res
       ref: "Option(Int)",
       refHeld: "None",
     },
+    {
+      what: "the second half of a Tuple(A, B) payload where a Text is wanted",
+      decl: POINT,
+      type: "Point",
+      held: "Some((1, 2))",
+      rhs: "v.map(loud($2))",
+      ref: "Option(Tuple(Int, Int))",
+      refHeld: "None",
+    },
   ])("reports $what as it does on the Option or Result: `$rhs`", ({
     decl,
     type,
