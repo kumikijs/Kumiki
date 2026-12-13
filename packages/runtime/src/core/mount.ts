@@ -58,6 +58,7 @@ import {
   type ParsedRoute,
   type ReducerSpec,
   type Router,
+  seedSlotDefaults,
   type TileNode,
 } from "./types.ts";
 
@@ -176,11 +177,19 @@ export function mountCore(
   const diag = options.onDiagnostic ? makeReconcileDiag(options.onDiagnostic, options) : undefined;
   if (!app.live) {
     app.live = {};
-    for (const [k, v] of Object.entries(app.slots)) app.live[k] = v.value;
+    seedSlotDefaults(app.live, app.slots);
   }
   if (options.ssrSnapshot) {
     for (const [k, v] of Object.entries(options.ssrSnapshot)) {
-      if (k in app.slots) app.live[k] = v;
+      // Defined, not assigned: assigned, an entry named `__proto__` reaches the inherited setter.
+      if (Object.hasOwn(app.slots, k)) {
+        Object.defineProperty(app.live, k, {
+          value: v,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
+      }
     }
   }
   if (!("route" in app.live)) {
