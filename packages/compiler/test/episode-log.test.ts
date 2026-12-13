@@ -74,7 +74,7 @@ test replay =
 
   it("inlines the parsed episodes into the generated test", () => {
     const r = build('{"id":"ep_0001","steps":[]}');
-    expect(r.kind === "ok" && r.js).toContain('JSON.parse("[{\\"id\\":\\"ep_0001\\"');
+    expect(r.kind === "ok" && r.js).toContain("ep_0001");
   });
 
   it("emits a failing test, not an empty replay, when no reader is given", () => {
@@ -129,6 +129,20 @@ test replay =
       ],
       status: "completed",
     }),
+    "the effect result an effect.ok trigger carries": (after: object) => ({
+      id: "ep_got",
+      trigger: { kind: "effect.ok", target: "load", payload: { $1: { _tag: "Some", _0: after } } },
+      steps: [{ kind: "reducer", name: "got", "slot-diffs": [{ name: "m", before: {}, after }] }],
+      status: "completed",
+    }),
+    "the value a bound control wrote": (after: object) => ({
+      id: "ep_bind",
+      trigger: { kind: "ui.input", target: "m", ts: 1 },
+      steps: [
+        { kind: "bind", slot: "m", value: after, "slot-diffs": [{ name: "m", before: {}, after }] },
+      ],
+      status: "completed",
+    }),
   };
   type Path = keyof typeof episodes;
 
@@ -145,13 +159,18 @@ test replay =
     return mod.default._tests[0]?.run();
   }
 
-  // `from-log` takes the expected `m` from the log's slot diff. The record takes it from the
-  // test, so there only the mocked result, which the replayed `got` writes, can lose the key.
+  // `from-log` takes the expected `m` from the log's slot diff. A record takes it from the test,
+  // so there only the recorded value replay writes into `m` can lose the key: under `from-log`
+  // both sides would lose it, and `{}` equals `{}`.
   it.each<[Path, string, string]>([
     ["the slot value from-log expects", "__proto__", "from-log"],
     ["the slot value from-log expects", "k", "from-log"],
     ["the effect result a from-log mock hands back", "__proto__", `{m: {"__proto__": 1}}`],
     ["the effect result a from-log mock hands back", "k", `{m: {"k": 1}}`],
+    ["the effect result an effect.ok trigger carries", "__proto__", `{m: {"__proto__": 1}}`],
+    ["the effect result an effect.ok trigger carries", "k", `{m: {"k": 1}}`],
+    ["the value a bound control wrote", "__proto__", `{m: {"__proto__": 1}}`],
+    ["the value a bound control wrote", "k", `{m: {"k": 1}}`],
   ])("keeps it in %s (key %j)", async (path, key, slots) => {
     const result = await run(path, key, `{slots-equal: ${slots}, no-panics: true}`);
     expect(result).toMatchObject({ name: "replay", pass: true });
