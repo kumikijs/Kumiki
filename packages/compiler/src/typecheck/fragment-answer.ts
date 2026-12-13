@@ -1,4 +1,4 @@
-import { unknownType } from "../assignable.ts";
+import { paramSubstitution, substituteType, unknownType } from "../assignable.ts";
 import type { TypeExpr } from "../ast.ts";
 import { TYPE_ARGUMENT_OF } from "../stdlib-members.ts";
 import type { SymbolTable } from "./context.ts";
@@ -8,8 +8,8 @@ import { fragmentRow, unionAsTagReceiver } from "./members.ts";
 /**
  * The type `recv.method`'s fragment is checked against, from its row's `answer`, or `null`. A
  * `self-any-T` keeps every type argument but `T`: `Option(?)` over an `Option(T)`, and
- * `Result(?, E)` over a `Result(T, E)`. A program's own union is read as the `Option` or `Result`
- * it reads as, as the fragment's bindings are.
+ * `Result(?, E)` over a `Result(T, E)`. A program's own union has the row of the `Option` or
+ * `Result` it reads as, but its `self-any-T` is the union itself ({@link unionAnswer}).
  */
 export function fragmentAnswerType(
   recv: TypeExpr | null,
@@ -41,16 +41,50 @@ export function fragmentAnswerType(
  * left to the fragment, as `T` is over an `Option(T)`.
  */
 function unionAnswer(recv: TypeExpr, sym: SymbolTable): TypeExpr {
-  if (recv.kind !== "TypeApp") return recv;
-  const def = sym.types.get(recv.name);
-  if (def?.body.kind !== "TypeUnion") return recv;
-  const { variants } = def.body;
+  const found = unionApplication(recv, sym);
+  if (found === null) return recv;
+  const { at, params, variants } = found;
   const holds = (param: string, v: (typeof variants)[number]) =>
     v.payloads.some((p) => mentions(p, param));
   const open = (param: string | undefined) =>
     param !== undefined &&
     variants.every((v) => holds(param, v) === (v.name === "Some" || v.name === "Ok"));
-  return { ...recv, args: recv.args.map((a, i) => (open(def.params[i]) ? unknownType(a.pos) : a)) };
+  const args = at.args.map((a, i) => (open(params[i]) ? unknownType(a.pos) : a));
+  return args.some((a, i) => a !== at.args[i]) ? { ...at, args } : recv;
+}
+
+type UnionApplication = {
+  at: Extract<TypeExpr, { kind: "TypeApp" }>;
+  params: string[];
+  variants: Extract<TypeExpr, { kind: "TypeUnion" }>["variants"];
+};
+
+/**
+ * The application of a generic union that `t` is, through aliases and `nominal`s with their
+ * arguments in place of their parameters (`Maybe(Int)` for a `type Score = Maybe(Int)`), or `null`.
+ */
+function unionApplication(t: TypeExpr, sym: SymbolTable): UnionApplication | null {
+  const seen = new Set<string>();
+  let cur = t;
+  for (;;) {
+    if (cur.kind === "TypeNominal") {
+      cur = cur.inner;
+      continue;
+    }
+    if (cur.kind !== "TypeRef" && cur.kind !== "TypeApp") return null;
+    const def = sym.types.get(cur.name);
+    if (def === undefined || seen.has(cur.name)) return null;
+    seen.add(cur.name);
+    if (def.body.kind === "TypeUnion") {
+      return cur.kind === "TypeApp"
+        ? { at: cur, params: def.params, variants: def.body.variants }
+        : null;
+    }
+    cur =
+      cur.kind === "TypeRef"
+        ? def.body
+        : substituteType(def.body, paramSubstitution(def.params, cur.args));
+  }
 }
 
 function mentions(t: TypeExpr, name: string): boolean {
