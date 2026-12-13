@@ -91,7 +91,7 @@ const writeEpisode: EpisodeLogEntry = {
 };
 
 /** One bind that wrote `value` at `path` of slot `s`. */
-const bindEpisode = (value: unknown, path?: (string | number)[]): EpisodeLogEntry => ({
+const bindEpisode = (value: unknown, path?: string[]): EpisodeLogEntry => ({
   id: "ep_1",
   trigger: { kind: "ui.input", target: "Field" },
   steps: [{ kind: "bind", slot: "s", ...(path ? { path } : {}), value, "slot-diffs": [] }],
