@@ -65,7 +65,7 @@
       }
     },
     {
-      "label": "on None, the same reads keep None",
+      "label": "on None, read sets swapped and kept to None",
       "do": {
         "click": "#read"
       },
