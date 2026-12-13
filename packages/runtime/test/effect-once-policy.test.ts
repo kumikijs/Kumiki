@@ -46,7 +46,8 @@ function onceApp(): { app: AppShape; launched: unknown[] } {
 
 const onePick = picked("x");
 const nanIn = { k: Number.NaN };
-const { mapInsert } = _stdlibCore;
+const { mapInsert, setAdd } = _stdlibCore;
+const nanKeyed = mapInsert({}, Number.NaN, 1);
 const one = { id: 1, tag: "a" };
 const two = { id: 2, tag: "b" };
 // What a `Decoder.Json(T)` lowers to: one check for each `T`.
@@ -112,6 +113,24 @@ describe("policy=once discards an emit exactly when its input is == to one alrea
       first: nanIn,
       second: nanIn,
       requests: 2,
+    },
+    {
+      label: "one Map keyed by NaN emitted twice, as the key its NaN is stored under",
+      first: nanKeyed,
+      second: nanKeyed,
+      requests: 1,
+    },
+    {
+      label: "two Maps keyed by NaN built apart",
+      first: mapInsert({}, Number.NaN, 1),
+      second: mapInsert({}, Number.NaN, 1),
+      requests: 1,
+    },
+    {
+      label: "two Sets holding NaN built apart",
+      first: setAdd({}, Number.NaN),
+      second: setAdd({}, Number.NaN),
+      requests: 1,
     },
     {
       label: "two picked Files with the same name, size and type",

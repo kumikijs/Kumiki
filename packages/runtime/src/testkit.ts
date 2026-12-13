@@ -8,7 +8,6 @@ import {
   rejectedBatchText,
   reportRejectedBatch,
   standInValue,
-  valueEqual,
 } from "./core.ts";
 import { isPositiveInt } from "./positive-int.ts";
 import type { EpisodeLogEntry, EpisodeMockPolicy } from "./testkit/episode-log.ts";
@@ -35,6 +34,7 @@ import {
   type SlotMetaLike,
   seedRoute,
 } from "./testkit/replay.ts";
+import { sameValue } from "./testkit/same-value.ts";
 import { serializeTileNode, tileStructEqual } from "./testkit/tile-match.ts";
 import { WILD, WILD_KEY, WILD_MEMBERS, WILD_SLOT_KEYS } from "./testkit/wildcard.ts";
 
@@ -428,7 +428,7 @@ export const _stdlibTest = {
     }
     if (expectedSlots) {
       for (const [k, v] of Object.entries(expectedSlots)) {
-        if (!valueEqual(app.live[k], v)) {
+        if (!sameValue(app.live[k], v)) {
           return {
             name,
             pass: false,

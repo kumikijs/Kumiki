@@ -15,4 +15,4 @@ before: two requests
 after:  one request
 ```
 
-It now asks `==` (docs/spec/language.md), the same question `List.contains` and the test layer ask. An input holding `NaN` is `==` to none, itself included, so each emit of one runs.
+It now asks `==` (docs/spec/language.md), the same question `List.contains` asks. An input that is `NaN`, or holds one in a field, an element, a payload or a `Map`'s value, is `==` to none, itself included, so each emit of one runs. A `NaN` in a `Map`'s key or a `Set`'s member compares as the key it is stored under, so a `Map` keyed by `0.0 / 0.0` emitted again is discarded.

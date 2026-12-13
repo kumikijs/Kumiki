@@ -36,6 +36,7 @@ import type {
   EpisodeReducerStep,
   EpisodeStepLite,
 } from "./episode-log.ts";
+import { sameValue } from "./same-value.ts";
 
 export type SlotMetaLike = {
   value: unknown;
@@ -375,14 +376,6 @@ function namesItsReducer(s: EpisodeStepLite | undefined): s is EntryStep {
   return (s?.kind === "reducer" || s?.kind === "panic") && typeof s.name === "string";
 }
 
-/**
- * Whether a write that left a slot holding `after` changed it from `before`. A slot left holding
- * the very value it held is unchanged, though `==` tells a value holding `NaN` apart from itself.
- */
-function slotChanged(before: unknown, after: unknown): boolean {
-  return before !== after && !valueEqual(before, after);
-}
-
 export function executeEpisode(
   app: ReplayApp,
   ep: EpisodeLogEntry,
@@ -427,7 +420,7 @@ export function executeEpisode(
     for (const [k, v] of Object.entries(res?.slots ?? {})) {
       const before = app.live[k];
       app.live[k] = v;
-      if (slotChanged(before, v)) diffs.push({ name: k, before, after: v });
+      if (!sameValue(before, v)) diffs.push({ name: k, before, after: v });
     }
     return diffs;
   };
@@ -844,8 +837,7 @@ function replayBinds(
     }
     const refused = !slotAccepts(app.slots[b.slot], after, b.path);
     if (!refused) app.live[b.slot] = after;
-    const slotDiffs =
-      refused || !slotChanged(before, after) ? [] : [{ name: b.slot, before, after }];
+    const slotDiffs = refused || sameValue(before, after) ? [] : [{ name: b.slot, before, after }];
     for (const d of slotDiffs) dirty.add(d.name);
     const ev: ReplayEvent = {
       kind: "bind",

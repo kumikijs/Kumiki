@@ -1044,10 +1044,14 @@ are equal when what they hold is equal, all the way down — `xs == []` on an em
 list, `(0, 0) == (0, 0)` and `Some({x: 1}) == Some({x: 1})` are `true`,
 `[1, 2] == [2, 1]` is `false`. A record's fields and a Map's entries compare
 regardless of the order they were written in. `NaN` is `==` to nothing, itself
-included, and so is a value that holds one anywhere: on a slot `s` holding
-`{k: 0.0 / 0.0}`, `s == s` is `false`, as `s.k == s.k` is. `!=` is the negation. `List.contains`
-and `List.unique` ask the same question ([stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)),
-and so do the test layer's comparisons. A `Set` compares as the keys it is stored
+included, and so is a value that holds one, however deep, in a field, an
+element, a payload or a `Map`'s value: on a slot `s` holding `{k: 0.0 / 0.0}`,
+`s == s` is `false`, as `s.k == s.k` is. A `NaN` in a `Map`'s key compares as
+the key it is stored under, so a `Map` keyed by `0.0 / 0.0` is `==` to itself.
+`!=` is the negation. `List.contains` and `List.unique` ask the same question
+([stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)). The test layer's comparisons ask
+it too, except that a test takes `NaN` as the same as `NaN`
+([testing.md §8.2.2](./testing.md#_8-2-2-wildcards)). A `Set` compares as the keys it is stored
 under ([stdlib §2.2.2](./stdlib.md#_2-2-2-set-t)), which depends on how the Set was
 built, so equality over Sets is not a rule a program may rely on.
 

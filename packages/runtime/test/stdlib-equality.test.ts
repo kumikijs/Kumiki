@@ -113,4 +113,45 @@ describe("value equality", () => {
     expect(contains([v], v)).toBe(true);
     expect(listUnique([v, v])).toEqual([v]);
   });
+
+  it.each([
+    ["a Map keyed by NaN", () => _stdlibCore.mapInsert({}, Number.NaN, 1)],
+    ["a Map keyed by a record holding NaN", () => _stdlibCore.mapInsert({}, { k: Number.NaN }, 1)],
+    ["a Set holding NaN", () => _stdlibCore.setAdd({}, Number.NaN)],
+  ])("finds %s == to itself and to one built anew, as the key its NaN is stored under", (_what, make) => {
+    const v = make();
+    expect(eq(v, v)).toBe(true);
+    expect(eq(v, make())).toBe(true);
+    expect(contains([v], v)).toBe(true);
+  });
+
+  it.each([
+    ["no NaN", 0, true],
+    ["NaN", Number.NaN, false],
+  ])("compares a value with itself visiting each part it shares once, holding %s", (_what, leaf, same) => {
+    let visits = 0;
+    const counted = (v: object): object =>
+      new Proxy(v, {
+        ownKeys(target) {
+          visits++;
+          return Reflect.ownKeys(target);
+        },
+      });
+    // Sixteen levels, each holding the level below twice: 17 parts, 2^17 - 1 on a walk that
+    // follows each reference.
+    let t = counted({ _tag: "Leaf", _0: leaf });
+    for (let i = 0; i < 16; i++) t = counted({ _tag: "Node", _0: t, _1: t });
+    expect(eq(t, t)).toBe(same);
+    expect(visits).toBeLessThanOrEqual(17);
+  });
+
+  it.each([
+    ["no NaN", 0, true],
+    ["NaN", Number.NaN, false],
+  ])("compares a value nested 20,000 deep with itself, holding %s", (_what, leaf, same) => {
+    let t: unknown = leaf;
+    for (let i = 0; i < 20_000; i++) t = { _tag: "Some", _0: t };
+    expect(eq(t, t)).toBe(same);
+    expect(contains([t], t)).toBe(same);
+  });
 });
