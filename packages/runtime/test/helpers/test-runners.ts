@@ -1,11 +1,13 @@
-import type { ReducerSpec } from "@kumikijs/runtime";
+import type { ReducerSpec, ReplayApp } from "@kumikijs/runtime";
 import { _stdlib } from "@kumikijs/runtime";
+
+export type KeeperApp = ReplayApp;
 
 /**
  * An app of one reducer on `event`, which keeps the `$event` it is handed in `seen`, the `$el` in
  * `seenEl` and the `$route` in `seenRoute`.
  */
-export function keeperApp(event: ReducerSpec["event"]) {
+export function keeperApp(event: ReducerSpec["event"]): KeeperApp {
   const keep: ReducerSpec = {
     name: "keep",
     event,
@@ -22,8 +24,6 @@ export function keeperApp(event: ReducerSpec["event"]) {
     caps: [],
   };
 }
-
-export type KeeperApp = ReturnType<typeof keeperApp>;
 
 /**
  * Runs the app's reducer on a test's `given.event` (`written`) after seeding `given.slots`
