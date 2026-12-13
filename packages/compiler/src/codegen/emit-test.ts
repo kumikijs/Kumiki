@@ -22,7 +22,14 @@ import {
   recordValueAt,
 } from "../test-sections.ts";
 import { walkExpr } from "../typecheck/expr-walk.ts";
-import { bindRef, type EvalCtx, fieldKey, type GenCtx, makeEvalCtx } from "./context.ts";
+import {
+  bindRef,
+  type EvalCtx,
+  fieldKey,
+  type GenCtx,
+  makeEvalCtx,
+  propertyKey,
+} from "./context.ts";
 import { collectEmits } from "./emit-reducer.ts";
 import { tileExprJs } from "./emit-tile.ts";
 import { jsOfExpr, reducerNameArg } from "./expr.ts";
@@ -139,9 +146,11 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     run: () => (${JSON.stringify(failure)}),
   },`;
     }
+    // A JSON string the test parses, not an object literal: in a literal a `"__proto__"` key
+    // sets the prototype, so a value the log recorded with that key would lose it.
     const episodesJs =
       opts.readEpisodeLog && t.load
-        ? JSON.stringify(parseEpisodeLogText(opts.readEpisodeLog(t.load)))
+        ? `JSON.parse(${JSON.stringify(JSON.stringify(parseEpisodeLogText(opts.readEpisodeLog(t.load))))})`
         : "[]";
     return `  {
     name: ${nameJs},
@@ -163,7 +172,7 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
         // E0715 refuses this at check time; a caller that skipped `check` gets the code, not a stand-in.
         const g = forAllGenerator(f.type, gen);
         if ("refused" in g) throw new Error(`E0715 ${noGeneratorMessage(f.name, g.refused)}`);
-        return `${fieldKey(f.name)}: ${JSON.stringify(g.desc)}`;
+        return `${propertyKey(f.name)}: ${JSON.stringify(g.desc)}`;
       })
       .join(", ");
     const binds = forAll

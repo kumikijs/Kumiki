@@ -58,6 +58,7 @@ import {
   type ParsedRoute,
   type ReducerSpec,
   type Router,
+  seedSlotDefaults,
   type TileNode,
 } from "./types.ts";
 
@@ -176,7 +177,7 @@ export function mountCore(
   const diag = options.onDiagnostic ? makeReconcileDiag(options.onDiagnostic, options) : undefined;
   if (!app.live) {
     app.live = {};
-    for (const [k, v] of Object.entries(app.slots)) app.live[k] = v.value;
+    seedSlotDefaults(app.live, app.slots);
   }
   if (options.ssrSnapshot) {
     for (const [k, v] of Object.entries(options.ssrSnapshot)) {
@@ -466,15 +467,18 @@ export function mountCore(
   // `current` turns false once a navigation one of these reducers emitted has superseded the move,
   // so the rest of the chain does not run against a route the app has already left. Until then
   // each runs whatever the ones before it threw, as the reducers on any lifecycle event do.
+  // For `leave`, `move` is the move leaving `route`: what the reducers emit is dispatched for it,
+  // so a dialog one of them opens can hold it.
   function fireRouteEvent(
     kind: "enter" | "leave",
     route: ParsedRoute,
     current: () => boolean,
+    move?: object,
   ): void {
     const failed: unknown[] = [];
     for (const { reducer } of routeReducers(kind, route)) {
       if (!current()) break;
-      collectThrows(failed, () => applyReducer(reducer, { $route: route }));
+      collectThrows(failed, () => applyReducer(reducer, { $route: route }, undefined, move));
     }
     rethrowCollected(`route.${kind} reducers threw`, failed);
   }
@@ -506,6 +510,11 @@ export function mountCore(
   }
 
   let inPanicHandler = false;
+
+  // The move whose leave guard is dispatching what it emitted, while one is. A reducer a dispatch
+  // sets off dispatches its own emits for no move, so a `confirm` modal, which opens inside the
+  // dispatch of its emit, can hold a move only when one of that move's guards emitted it.
+  let emittingFor: object | undefined;
 
   function handleLivePanic(
     location: string,
@@ -605,6 +614,7 @@ export function mountCore(
     r: ReducerSpec,
     payload: Record<string, unknown>,
     escaped?: (e: unknown) => void,
+    move?: object,
   ): void {
     if (disposed) return;
     const thrown: unknown[] = [];
@@ -624,7 +634,7 @@ export function mountCore(
     };
     try {
       try {
-        thrown.push(...applyReducerBody(r, payload));
+        thrown.push(...applyReducerBody(r, payload, move));
       } catch (e) {
         thrown.push(e);
       }
@@ -646,7 +656,11 @@ export function mountCore(
    * committed, each step after it runs whatever the ones before it threw, so a batch is never left
    * half-applied. What the steps threw is handed back, in order.
    */
-  function applyReducerBody(r: ReducerSpec, payload: Record<string, unknown>): unknown[] {
+  function applyReducerBody(
+    r: ReducerSpec,
+    payload: Record<string, unknown>,
+    move?: object,
+  ): unknown[] {
     const outcome = withEnvRecord(() => r.apply(slotValues, payload));
     const envReads = outcome.env.reads;
     if (!outcome.ok) {
@@ -670,8 +684,14 @@ export function mountCore(
         envReads,
       ),
     );
-    for (const emit of result.emits) {
-      step(() => dispatcher.dispatch(emit));
+    const outer = emittingFor;
+    emittingFor = move;
+    try {
+      for (const emit of result.emits) {
+        step(() => dispatcher.dispatch(emit));
+      }
+    } finally {
+      emittingFor = outer;
     }
     for (const name of result.stopTimers ?? []) {
       const h = namedTimers.get(name);
@@ -815,7 +835,7 @@ export function mountCore(
     return true;
   };
   seams._navigate = (path, replace) => navigation.navigate(path, !!replace);
-  seams._holdLeave = navigation.holdLeave;
+  seams._holdLeave = (close) => navigation.holdLeave(close, emittingFor);
   const openDialogs = new Set<() => void>();
   seams._closeOnDispose = (close) => {
     openDialogs.add(close);
