@@ -1,3 +1,6 @@
 # VitePress build output / cache
 .vitepress/dist
 .vitepress/cache
+
+# cf CLI build output and local state
+.cloudflare/
