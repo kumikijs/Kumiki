@@ -1,0 +1,32 @@
+{
+  "steps": [
+    {
+      "label": "the child is the tile Loading, and the match reads the tag Loading",
+      "expect": {
+        "noErrors": true,
+        "state": { "showDone": false, "mounts": 0, "unmounts": 0 },
+        "domIncludes": ["LOADING", "phase: loading", "Done mounted 0, unmounted 0"],
+        "domExcludes": ["DONE"]
+      }
+    },
+    {
+      "label": "finish writes the tag Done, and the arm mounts the tile Done",
+      "do": { "clickText": "finish" },
+      "expect": {
+        "noErrors": true,
+        "state": { "showDone": true, "mounts": 1, "unmounts": 0 },
+        "domIncludes": ["LOADING", "DONE", "phase: done", "Done mounted 1, unmounted 0"]
+      }
+    },
+    {
+      "label": "reset writes the tag Loading back, and the arm unmounts the tile Done",
+      "do": { "clickText": "reset" },
+      "expect": {
+        "noErrors": true,
+        "state": { "showDone": false, "mounts": 1, "unmounts": 1 },
+        "domIncludes": ["LOADING", "phase: loading", "Done mounted 1, unmounted 1"],
+        "domExcludes": ["DONE"]
+      }
+    }
+  ]
+}

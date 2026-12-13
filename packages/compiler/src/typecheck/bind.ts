@@ -8,8 +8,9 @@ import {
   type TileProp,
   type TypeExpr,
 } from "../ast.ts";
-import { bindTarget } from "../bind-target.ts";
+import { bindTarget, callStepAsWritten } from "../bind-target.ts";
 import { INPUT_BIND_TYPES, inputBindBase } from "../input-bind.ts";
+import { textLiteral } from "../text-literal.ts";
 import { checkAgainst, checkIndexIsPlace, indexStep, unwrappedType } from "./against.ts";
 import {
   type Ctx,
@@ -21,7 +22,7 @@ import {
 } from "./context.ts";
 import { pushMismatch } from "./expr.ts";
 import { inferType, prim } from "./infer.ts";
-import { classifyMember, receiverName } from "./members.ts";
+import { classifyMember, receiverName, unplacedMemberMessage } from "./members.ts";
 
 const BIND_CONTROLS = new Set([
   "input",
@@ -43,21 +44,54 @@ export function checkBindTargetSteps(
   const bind = propOf(t, "bind", ctx)?.value;
   if (!bind) return;
   for (const step of bindTarget(bind).steps) {
-    if (step.kind === "Index") {
-      checkIndexIsPlace(indexStep(inferType(step.base, sym, ctx), sym), step, "bind", errors);
+    switch (step.kind) {
+      case "Index": {
+        const at = indexStep(inferType(step.base, sym, ctx), sym);
+        checkIndexIsPlace(at, step, "bind", errors);
+        // Past an index that names no place, the target names none, so later steps are not judged.
+        if (at.kind === "no-place") return;
+        break;
+      }
+      case "MethodCall": {
+        const hint =
+          step.method === "get" && step.args.length === 0
+            ? ' — the unwrap step is written ".get"'
+            : " — a member derives a value, so there is no place in the receiver for the control to write";
+        errors.push({
+          code: "E0602",
+          kind: "unassignable-member",
+          message: `Cannot bind through "${callStepAsWritten(step)}": a bind target is a path, and a call is not a step of one${hint}`,
+          pos: step.pos,
+        });
+        // Past a call, the target names no place, so later steps are not judged.
+        return;
+      }
+      case "FieldAccess": {
+        const raw = inferType(step.base, sym, ctx);
+        const member = classifyMember(raw, step.field, sym);
+        const base = unaliasType(raw, sym);
+        // A field is a place; a name the receiver lacks is the read's E0108; an undecidable
+        // receiver stays silent, as on the read side.
+        if (base === null || (member !== "member" && member !== "union-member")) break;
+        const message = unplacedMemberMessage(member, raw, base, step.field, "bind", sym);
+        if (message === null) break;
+        errors.push({ code: "E0602", kind: "unassignable-member", message, pos: step.pos });
+        // Past a member that is not the unwrap step, the target names no place, so later steps
+        // are not judged.
+        return;
+      }
     }
-    if (step.kind !== "MethodCall") continue;
-    const hint =
-      step.method === "get" && step.args.length === 0
-        ? ' — the unwrap step is written ".get"'
-        : " — a member derives a value, so there is no place in the receiver for the control to write";
-    errors.push({
-      code: "E0602",
-      kind: "unassignable-member",
-      message: `Cannot bind through ".${step.method}(${step.args.length === 0 ? "" : "…"})": a bind target is a path, and a call is not a step of one${hint}`,
-      pos: step.pos,
-    });
   }
+}
+
+/**
+ * Whether {@link checkBindTargetSteps} reported the target as naming no place. Its E0602 stands at
+ * the target's start, so a check of what the control reads or writes there leaves it the one report.
+ */
+export function bindNamesNoPlace(bind: Expr, errors: readonly KumikiError[]): boolean {
+  return errors.some(
+    (e) => e.code === "E0602" && e.pos.line === bind.pos.line && e.pos.col === bind.pos.col,
+  );
 }
 
 /**
@@ -135,7 +169,7 @@ function bindRootNotASlot(root: Expr, sym: SymbolTable, ctx: Ctx): RootReport | 
     case "Str":
       // Unquoted, a name a local hides is that local, which is no slot either.
       return notASlot(
-        `the text literal ${JSON.stringify(root.value)}`,
+        `the text literal ${textLiteral(root.value)}`,
         "a literal is a value",
         sym.slots.has(root.value) && !ctx.localBinds.has(root.value)
           ? `Write the slot's name without quotes: bind=${root.value}`
@@ -260,7 +294,7 @@ export function checkToggleBind(
     });
   }
   const bound = inferType(bindExpr, sym, ctx);
-  if (bound === null) return;
+  if (bound === null || bindNamesNoPlace(bindExpr, errors)) return;
   if (t.name === "radio") {
     if (value) checkAgainst(value.value, bound, sym, errors, ctx);
     return;
@@ -286,6 +320,7 @@ export function checkInputBindType(
   const typeExpr = propOf(t, "type", ctx)?.value;
   const literal = typeExpr === undefined ? "text" : typeExpr.kind === "Str" ? typeExpr.value : null;
   if (literal === "file") return;
+  if (bindNamesNoPlace(bind, errors)) return;
   const bound = inferType(bind, sym, ctx);
   const u = unaliasType(bound, sym);
   if (!u || u.kind === "TypeRef") return;
@@ -391,7 +426,7 @@ export function checkErrorField(
     switch (step.kind) {
       case "MethodCall":
         refuse(
-          `error(field=…) cannot step through ".${step.method}(${step.args.length === 0 ? "" : "…"})": a call is not a step of a path. ${steps}`,
+          `error(field=…) cannot step through "${callStepAsWritten(step)}": a call is not a step of a path. ${steps}`,
           step.pos,
         );
         return;
@@ -448,7 +483,7 @@ function errorFieldRootProblem(
         ? { named: `"route"`, is: "it is the route slot, whose type carries no refinement to fail" }
         : { named: `"${root.name}"`, is: "it is not a slot" };
     case "Str": {
-      const named = `the text literal ${JSON.stringify(root.value)}`;
+      const named = `the text literal ${textLiteral(root.value)}`;
       return sym.slots.has(root.value) && !ctx.localBinds.has(root.value)
         ? {
             named,

@@ -51,8 +51,8 @@ describe("a caption or an ARIA value is handed to the renderer as its show", () 
     },
     {
       name: "an aria-* written on its own",
-      defs: `tile App = column(text("x")) {aria-label: ${HI}}`,
-      read: (p: Props) => p.aria?.["aria-label"],
+      defs: `tile App = column(text("x")) {aria-description: ${HI}}`,
+      read: (p: Props) => p.aria?.["aria-description"],
       want: HI_SHOWN,
     },
     {
@@ -100,8 +100,8 @@ tile App = column(text("x")) {aria: m}`,
     },
     {
       name: "a tuple aria-* a user tile's call site writes, by its type's shape",
-      defs: `${BOX}\ntile App = Box {aria-label: (1, 2)}`,
-      read: (p: Props) => p.aria?.["aria-label"],
+      defs: `${BOX}\ntile App = Box {aria-description: (1, 2)}`,
+      read: (p: Props) => p.aria?.["aria-description"],
       want: "(1, 2)",
     },
   ])("$name", async ({ defs, read, want }) => {

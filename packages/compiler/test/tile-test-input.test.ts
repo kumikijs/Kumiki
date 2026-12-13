@@ -1,8 +1,7 @@
 import { codegen, lex, parse } from "@kumikijs/compiler";
-import type { TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { errorCodesOf, errorsOf, locatedOf, messagesOf, textAt } from "./helpers/diagnostics.ts";
-import { compileOrFail, importModule, LOADABLE } from "./helpers/module.ts";
+import { loadTests } from "./helpers/module.ts";
 
 /** A program whose `test` definitions are what is under test. */
 function app(tests: string, defs = DEFS): string {
@@ -321,12 +320,7 @@ describe("codegen refuses what check refuses", () => {
     tile-test Card
         given  = {slots: {}, in: "x"}
         expect = text("x")`);
-    const mod = await importModule<{ default: { _tests: { run: () => TestResult }[] } }>(
-      compileOrFail(ok, { ...LOADABLE, includeTests: true }),
-      "tile-test-in",
-    );
-    expect(mod.default._tests.map((t) => t.run())).toEqual([
-      expect.objectContaining({ name: "t", pass: true }),
-    ]);
+    const tests = await loadTests(ok, "tile-test-in");
+    expect(tests.map((t) => t.run())).toEqual([expect.objectContaining({ name: "t", pass: true })]);
   });
 });

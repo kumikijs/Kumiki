@@ -1,0 +1,40 @@
+# Feature: a leave guard that navigates before it asks. The navigation it emits
+# replaces the move the guard was fired for, even one that stays on the route,
+# such as a query change, so the dialog its `confirm` opens after it holds no
+# move: the answer runs `onYes` or `onNo`, and the app stays where the guard's
+# navigation went. Here the guard turns to the review tab and asks there.
+
+slot dirty : Bool = false
+slot homes : Int  = 0
+slot kept  : Int  = 0
+
+reducer edit      on=ui.input(EditField) do= dirty := true
+reducer enterHome on=route.enter("/")    do= homes := homes + 1
+
+reducer guardEdit on=route.leave("/edit")
+    do= if dirty
+        then emit navigate({path: "/edit", query: {"tab": "review"}})
+             emit confirm({title: "Discard changes?",
+                           message: "Review them before you go.",
+                           onYes: discard,
+                           onNo:  keep})
+        else ()
+
+reducer discard on=ui.click(_) do= dirty := false
+reducer keep    on=ui.click(_) do= kept := kept + 1
+
+tile EditField = textarea(placeholder="Notes", onInput=edit)
+tile Home      = page(heading("Home"),
+                      text("home visits: " + homes.show),
+                      link(to="/edit") {text: "Go edit"})
+tile Editor    = page(heading("Editor"),
+                      text("tab: " + route.query.get-or("tab", "write")),
+                      text("dirty: " + dirty.show),
+                      EditField,
+                      link(to="/") {text: "Back home"})
+tile NotFound  = page(heading("404"), link(to="/") {text: "Home"})
+
+app LeaveGuardNavigatesBeforeAsking
+    caps   = [notification.show, nav.push]
+    routes = {"/" -> Home, "/edit" -> Editor, "/404" -> NotFound}
+    init   = []

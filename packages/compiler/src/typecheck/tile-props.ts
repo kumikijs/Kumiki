@@ -107,7 +107,7 @@ export function checkBuiltinProp(
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
-  const want = builtinPropType(tile, prop);
+  const want = builtinPropType(tile, prop, sym.tileKinds.root(tile));
   if (want === undefined) return;
   if (want === "Options") {
     checkSelectOptions(value, sym, errors, ctx);
