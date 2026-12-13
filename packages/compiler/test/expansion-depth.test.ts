@@ -400,10 +400,13 @@ slot o : Option(Int) = None
 describe("what a call to a user tile counts", () => {
   const head = "slot c : Bool = true\n";
   // `k` columns around the call, then the call's own levels, then 3 for the
-  // text `T1` is.
-  const around = (k: number, call: string, takes: string) =>
+  // text `T1` (or `name`) is.
+  const around = (k: number, call: string, takes: string, name = "T1") =>
     program(
-      [`tile T0 = ${"column(".repeat(k)}${call}${")".repeat(k)}`, `tile T1${takes} = text("leaf")`],
+      [
+        `tile T0 = ${"column(".repeat(k)}${call}${")".repeat(k)}`,
+        `tile ${name}${takes} = text("leaf")`,
+      ],
       head,
     );
 
@@ -424,5 +427,18 @@ describe("what a call to a user tile counts", () => {
     const over = pointed(around(k + 1, call, takes));
     expect(over, `${k + 1} + ${levels} + 3 levels`).toHaveLength(1);
     expect(over[0]).toMatch(/^E0237 T1\b/);
+  });
+
+  // A lower-cased tile's call parses as an expression, and is inlined as its capitalised twin's.
+  it.each<[string, string, string, number]>([
+    ["a lower-cased tile's call", "t1()", "", 1],
+    ["a lower-cased tile's call passing an argument", "t1(0)", " in=Int", 2],
+  ])("counts %s as its levels", (_, call, takes, levels) => {
+    const k = LIMIT - 3 - levels;
+    const at = (columns: number) => around(columns, call, takes, "t1");
+    expect(builtSummariesOf(at(k)), `${k} + ${levels} + 3 levels`).toEqual([]);
+    const over = pointed(at(k + 1));
+    expect(over, `${k + 1} + ${levels} + 3 levels`).toHaveLength(1);
+    expect(over[0]).toMatch(/^E0237 t1\(/);
   });
 });

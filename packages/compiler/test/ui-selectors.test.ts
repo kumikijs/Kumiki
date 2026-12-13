@@ -573,6 +573,10 @@ describe("W0212 gives the reason that holds when the element fires the event", (
         "tile D = scroll(pick)\ntile pick = check(value=done)",
       ],
       [
+        "a check in a tile written as a called child",
+        "tile D = scroll(pick())\ntile pick = check(value=done)",
+      ],
+      [
         "a control on each branch",
         "tile D = scroll(if done then switch(value=done) else check(value=done))",
       ],

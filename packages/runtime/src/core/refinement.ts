@@ -10,6 +10,11 @@ export type RefinementPart = {
 
 export type SlotMeta = {
   value: unknown;
+  /**
+   * What computing the initial value threw as the app object was built, in `value`'s place. The
+   * slot has no value to start from, so the app does not start.
+   */
+  thrown?: unknown;
   refine?: RefinementCheck;
   /** Declared `transient`: a hot update starts it at its initial value. */
   transient?: boolean;
@@ -170,11 +175,20 @@ export function batchRejections(
 }
 
 function describeRejection(r: RefinementRejection): string {
-  return `slot ${JSON.stringify(r.slot)} cannot hold ${showRejectedValue(r.value)} (${showRefinementFailure(r)})`;
+  return `slot ${JSON.stringify(r.slot)} cannot hold ${showReportedValue(r.value)} (${showRefinementFailure(r)})`;
 }
 
-function showRejectedValue(value: unknown): string {
+/**
+ * A value as a `[kumiki]` report shows it: as JSON, a non-finite number as itself, cut to 120
+ * characters. A `Date` and a `bigint` name their kind, as JSON would show a `Date` as text that
+ * reads as a valid `Time`, and could not show a `bigint` at all.
+ */
+export function showReportedValue(value: unknown): string {
   if (typeof value === "number" && !Number.isFinite(value)) return String(value);
+  if (typeof value === "bigint") return `a bigint (${value})`;
+  if (value instanceof Date) {
+    return `a Date (${Number.isNaN(value.getTime()) ? "Invalid Date" : value.toISOString()})`;
+  }
   let shown: string;
   try {
     shown = JSON.stringify(value) ?? String(value);

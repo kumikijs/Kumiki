@@ -196,6 +196,12 @@ export type ReducerSpec = {
 
 export type EmitSpec = { effect: string; args: unknown[]; key?: string; id?: string };
 
+/**
+ * An `app.init` entry: the emit it makes, or what computing its arguments threw as the app object
+ * was built. The mount reports that throw where it would dispatch the entry.
+ */
+export type InitEntry = EmitSpec | { effect: string; thrown: unknown };
+
 export type EffectSpec = {
   name: string;
   cap: string;
@@ -307,10 +313,11 @@ export type NavContext = {
 export type BuiltinInstaller = (app: AppShape, nav: NavContext) => void;
 
 /**
- * A `confirm` modal hands over how to close it unanswered and gets back how to
- * settle by its answer the move it holds. One that opens while the leave guards
- * of a move run holds that move, whichever reducer emitted it; one that opens at
- * any other time gets nothing, so its answer settles no move.
+ * A `confirm` modal hands over how to close it unanswered and gets back how to settle by its
+ * answer the move it holds. It calls this as it opens, inside the dispatch of its `confirm`, which
+ * is how the seam tells whose `confirm` it is: one a leave guard of a move emitted holds that move
+ * until it is answered or a navigation replaces the move; any other, even one another reducer
+ * opens while the guards run, gets nothing, so its answer settles no move.
  */
 export type HoldLeave = (close: () => void) => ((outcome: "yes" | "no") => void) | undefined;
 
@@ -323,6 +330,8 @@ export type CloseOnDispose = (close: () => void) => () => void;
 export type RoutingImpl = {
   createRouter(mode: "history" | "memory" | undefined, initialPath?: string): Router;
   parseLocation(routes: AppShape["routes"], loc: LocationLike): ParsedRoute;
+  /** The route `parseLocation` reads for a location no entry matches: `/404` at that location. */
+  notFound(loc: LocationLike): ParsedRoute;
   matchPattern(pattern: string, path: string): Record<string, string> | null;
   findRedirect(routes: AppShape["routes"], loc: LocationLike): string | null;
   /** The URL a parsed route was read from: its path, query and hash. */
@@ -354,6 +363,11 @@ export type MountOptions = {
   ssrSnapshot?: SsrSnapshot;
   bootstrapEpisode?: Episode;
   hydrate?: boolean;
+  /**
+   * The target holds markup served for this app, such as `renderToString`'s `html`: the first
+   * render replaces it instead of adding the client's tree after it. `hydrate` implies it.
+   */
+  served?: boolean;
 };
 
 export type OutletFill = (tree: TileNode) => TileNode;
@@ -377,7 +391,7 @@ export type AppShape = {
   caps: string[];
   reducers: ReducerSpec[];
   effects: Record<string, EffectSpec>;
-  init: EmitSpec[];
+  init: InitEntry[];
   routes?: Array<RouteEntry | RedirectEntry>;
   http?: {
     baseUrl?: string;
@@ -425,6 +439,30 @@ export const NONE: OptionOf<never> = { _tag: "None" };
 /** Own keys only: a name every object inherits (`toString`, `__proto__`) finds nothing. */
 export const own = <T>(table: Readonly<Record<string, T>>, key: string): T | undefined =>
   Object.hasOwn(table, key) ? table[key] : undefined;
+
+/**
+ * Sets slot `name` in `live` to `value` as an own entry. Assigning `live["__proto__"]` would reach
+ * the inherited setter instead, which keeps no entry.
+ */
+export function putSlot(live: Record<string, unknown>, name: string, value: unknown): void {
+  Object.defineProperty(live, name, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+}
+
+/**
+ * Sets each of `slots` in `live` to its initial value with `putSlot`. It does not check for an
+ * initial value that threw, which holds `undefined`; `seedInitialValues` throws that instead.
+ */
+export function seedSlotDefaults(
+  live: Record<string, unknown>,
+  slots: Readonly<Record<string, { value: unknown }>>,
+): void {
+  for (const [k, meta] of Object.entries(slots)) putSlot(live, k, meta.value);
+}
 
 /** `HttpError` as `.err` receives it. */
 export type HttpError = { status: number; message: string; body: OptionOf<string> };

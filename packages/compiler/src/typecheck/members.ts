@@ -1,4 +1,11 @@
-import { assignable, isOpaque, recordFieldType, typeToString, unaliasType } from "../assignable.ts";
+import {
+  assignable,
+  isOpaque,
+  recordFieldType,
+  typeToString,
+  unaliasType,
+  unknownType,
+} from "../assignable.ts";
 import {
   assertNever,
   type Expr,
@@ -7,7 +14,7 @@ import {
   type Pos,
   type TypeExpr,
 } from "../ast.ts";
-import { FIELD_ACCESS_SHORTCUTS, KNOWN_METHODS, METHOD_MIN_ARGS } from "../codegen.ts";
+import { FIELD_ACCESS_SHORTCUTS, METHOD_MIN_ARGS } from "../codegen.ts";
 import { keyRepresentation } from "../key-representation.ts";
 import {
   type FragmentArgument,
@@ -21,10 +28,14 @@ import {
   TYPE_ARGUMENT_OF,
   UNIVERSAL_MEMBERS,
 } from "../stdlib-members.ts";
-import { STDLIB_TYPES } from "../stdlib-types.ts";
+import {
+  BUILTIN_TYPE_CONSTRUCTORS,
+  BUILTIN_UNION_PAYLOADS,
+  STDLIB_TYPES,
+} from "../stdlib-types.ts";
 import { unwrappedType } from "./against.ts";
 import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } from "./context.ts";
-import { inferType, primFieldType, typeName } from "./infer.ts";
+import { container, inferType, primFieldType, typeName } from "./infer.ts";
 
 type MemberClass = "field" | "member" | "union-member" | "unknown" | "undecidable";
 
@@ -37,7 +48,10 @@ export function classifyMember(raw: TypeExpr | null, field: string, sym: SymbolT
     return UNIVERSAL_MEMBERS.has(field) ? "member" : "unknown";
   }
 
-  if (t.kind === "TypeUnion") return unionMember(field);
+  if (t.kind === "TypeUnion") {
+    const has = UNIVERSAL_MEMBERS.has(field) || unionMemberReceiver(t, field, sym) !== null;
+    return has ? "union-member" : "unknown";
+  }
 
   const receivers = memberReceivers(raw, t, sym);
   if (receivers === null) return "undecidable";
@@ -47,15 +61,65 @@ export function classifyMember(raw: TypeExpr | null, field: string, sym: SymbolT
   return receivers.some((r) => hasMember(r, field)) ? "member" : "unknown";
 }
 
+// The `is-` member that tests a value for each tag of `Option` and `Result`.
+const TAG_TESTS: ReadonlyMap<string, { receiver: "Option" | "Result"; tag: string }> = new Map(
+  [...BUILTIN_UNION_PAYLOADS].flatMap(([receiver, tags]) =>
+    [...tags.keys()].map((tag) => [`is-${tag.toLowerCase()}`, { receiver, tag }] as const),
+  ),
+);
+
 /**
- * A union has no fields, and a member dispatches by name on the variant the value holds (a
- * program's union may name a variant `Ok` or `Some`, which `.is-ok` / `.get` read by its tag), so a
- * runtime member name is its own class: its read is left to the runtime, and a write through it has
- * no place to land but `.get`. Any other name is a field step, and it reads the variant object,
- * never a payload: a field the payload declares answers it no more than one it lacks.
+ * The `Option` or `Result` that types `member` on a union, or null where the union has no such
+ * member. The runtime reads a member off the variant object the value holds, and these members read
+ * it by its tag. An `is-` member tests the tag alone, so a union that names the tag has it. Any
+ * other member reads the payload once the tag is `Some` or `Ok`, and on any other variant `.get`
+ * hands the variant itself back and `.filter` reads its keys as a Map's entries, so a union has it
+ * only where every variant is one of those tags ({@link unionAsTagReceiver}).
  */
-function unionMember(field: string): MemberClass {
-  return KNOWN_METHODS.has(field) ? "union-member" : "unknown";
+export function unionMemberReceiver(
+  recv: TypeExpr | null,
+  member: string,
+  sym: SymbolTable,
+): TypeExpr | null {
+  const u = unaliasType(recv, sym);
+  if (u?.kind !== "TypeUnion") return null;
+  const test = TAG_TESTS.get(member);
+  if (test !== undefined) {
+    if (!u.variants.some((v) => v.name === test.tag)) return null;
+    return container(test.receiver, unknownArgs(test.receiver, u.pos), u.pos);
+  }
+  const read = unionAsTagReceiver(u, sym);
+  const has = read?.kind === "TypeApp" && isReceiver(read.name) && hasMember(read.name, member);
+  return has ? read : null;
+}
+
+/**
+ * A program's own union read as the `Option` or `Result` whose tags its variants are, each carrying
+ * the payloads its tag does there, each type argument the payload of the variant that holds it (`?`
+ * where none does). `null` for any other type, and for a union with a variant that is not such a
+ * tag.
+ */
+export function unionAsTagReceiver(recv: TypeExpr | null, sym: SymbolTable): TypeExpr | null {
+  const u = unaliasType(recv, sym);
+  if (u?.kind !== "TypeUnion") return null;
+  for (const [name, payloadAt] of BUILTIN_UNION_PAYLOADS) {
+    const args = unknownArgs(name, u.pos);
+    const reads = u.variants.every((v) => {
+      const at = payloadAt.get(v.name);
+      if (at === undefined) return false;
+      if (at === null) return v.payloads.length === 0;
+      const [payload] = v.payloads;
+      if (payload === undefined || v.payloads.length !== 1) return false;
+      args[at] = payload;
+      return true;
+    });
+    if (reads) return container(name, args, u.pos);
+  }
+  return null;
+}
+
+function unknownArgs(name: string, pos: Pos): TypeExpr[] {
+  return Array.from({ length: BUILTIN_TYPE_CONSTRUCTORS.get(name) ?? 0 }, () => unknownType(pos));
 }
 
 export function memberReceivers(
@@ -74,9 +138,9 @@ export function receiverName(raw: TypeExpr | null, t: TypeExpr, sym: SymbolTable
 
 /**
  * E0602's message for a write through the member step `.field`, or null where `.get` is a step:
- * where it unwraps, and on any union. A member is never a step of a path but `.get` (language.md),
- * on the left of `:=` and in a `bind=` target alike, so the `:=` and `bind=` messages differ only in
- * `verb`.
+ * where it unwraps, on an `Option` or a `Result` and on a union that reads as one. A member is
+ * never a step of a path but `.get` (language.md), on the left of `:=` and in a `bind=` target
+ * alike, so the `:=` and `bind=` messages differ only in `verb`.
  */
 export function unplacedMemberMessage(
   member: "member" | "union-member",
@@ -87,11 +151,10 @@ export function unplacedMemberMessage(
   sym: SymbolTable,
 ): string | null {
   const through = `Cannot ${verb} through ".${field}"`;
+  if (field === "get" && unwrappedType(unionAsTagReceiver(base, sym) ?? base) !== null) return null;
   if (member === "member") {
-    if (field === "get" && unwrappedType(base) !== null) return null;
     return `${through}: it is a member of "${receiverName(raw, base, sym)}", not a field`;
   }
-  if (field === "get") return null;
   return `${through}: "${typeToString(raw ?? base)}" is a union, and a union has no fields — write it whole, as the variant it now holds`;
 }
 
@@ -153,8 +216,9 @@ export function keyKindOfReader(
 ): KeyKind | undefined {
   const t = unaliasType(recv, sym);
   if (t?.kind !== "TypeApp" || !KEY_READERS[t.name]?.has(member)) return undefined;
-  const rep = keyRepresentation(t.args[0] ?? null, sym);
-  return rep === "text" || rep === null ? undefined : rep;
+  // A key type keyRepresentation cannot place (Bytes, a missing argument) reads back as the
+  // string it is stored under, as a Text key does.
+  return keyRepresentation(t.args[0] ?? null, sym) ?? "text";
 }
 
 // The type parameter each receiver stores as object keys, which a Map's `filter` / `map` and a
@@ -331,7 +395,8 @@ export function classifyFieldAccess(
       e.accessKind = "field";
       return;
 
-    case "member": {
+    case "member":
+    case "union-member": {
       const min = METHOD_MIN_ARGS.get(e.field);
       if (min !== undefined && !FIELD_ACCESS_SHORTCUTS.has(e.field)) {
         errors.push({
@@ -352,10 +417,8 @@ export function classifyFieldAccess(
       errors.push(undefMemberError(raw, t, e.field, e.pos, sym));
       return;
 
-    case "union-member":
     case "undecidable":
-      // The read of a runtime member on a union, or a receiver whose type is not known: the
-      // name-based shortcut stays, with no diagnostic.
+      // A receiver whose type is not known: the name-based shortcut stays, with no diagnostic.
       return;
 
     default:

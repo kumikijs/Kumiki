@@ -1,0 +1,4 @@
+{
+  "GET /api/users/a": { "name": "Ann" },
+  "GET /api/users/b": { "name": "Bob" }
+}

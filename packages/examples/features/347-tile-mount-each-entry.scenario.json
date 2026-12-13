@@ -1,0 +1,47 @@
+{
+  "steps": [
+    {
+      "label": "the badge mounts with the app",
+      "expect": {
+        "noErrors": true,
+        "state": { "mounts": 1, "unmounts": 0 },
+        "domIncludes": ["badge", "mounted 1, unmounted 0"]
+      }
+    },
+    {
+      "label": "taking the badge away unmounts it",
+      "do": { "click": "#toggle" },
+      "expect": {
+        "noErrors": true,
+        "state": { "shown": false, "mounts": 1, "unmounts": 1 },
+        "domIncludes": ["mounted 1, unmounted 1"]
+      }
+    },
+    {
+      "label": "bringing it back mounts it again",
+      "do": { "click": "#toggle" },
+      "expect": {
+        "noErrors": true,
+        "state": { "shown": true, "mounts": 2, "unmounts": 1 },
+        "domIncludes": ["badge", "mounted 2, unmounted 1"]
+      }
+    },
+    {
+      "label": "every exit unmounts it",
+      "do": { "click": "#toggle" },
+      "expect": {
+        "noErrors": true,
+        "state": { "mounts": 2, "unmounts": 2 }
+      }
+    },
+    {
+      "label": "and every entry mounts it",
+      "do": { "click": "#toggle" },
+      "expect": {
+        "noErrors": true,
+        "state": { "mounts": 3, "unmounts": 2 },
+        "domIncludes": ["mounted 3, unmounted 2"]
+      }
+    }
+  ]
+}
