@@ -125,9 +125,10 @@ export function checkBuiltinProp(
 const STYLE_BLOCK_SPELLING = "a style block (a record, or a Map keyed by Text)";
 const STYLE_VALUE_SPELLING = "a style value (Text, or a number for px)";
 
-// The runtime writes each entry of a record or a `Text`-keyed map as one declaration, a number as
-// px; anything else writes no style at all. A literal is judged entry by entry, so the report
-// lands on the declaration that is wrong.
+// The runtime writes each entry of any object that is no list as one declaration, a number as px,
+// so a value that is no such object (a number, a `Text`, a `List`) writes none, and the browser
+// drops a declaration it cannot read, as a `Map` keyed by `Int` or a union value gives. A literal
+// is judged entry by entry, so the report lands on the declaration that is wrong.
 function checkStyleBlock(value: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): void {
   forEachBranch(value, sym, ctx, (block, scope) => {
     if (block.kind === "RecordLit") {
@@ -135,6 +136,9 @@ function checkStyleBlock(value: Expr, sym: SymbolTable, errors: KumikiError[], c
       return;
     }
     if (block.kind === "MapLit") {
+      // The `Text` key type judges the literal, so a `Decoder` key gets that report alone, not
+      // E0204's beside it.
+      sym.judgedMapLiterals.add(block);
       for (const entry of block.entries) {
         checkAgainst(entry.key, prim("Text", entry.key.pos), sym, errors, scope);
         checkStyleValue(entry.value, sym, errors, scope);
@@ -154,6 +158,16 @@ function checkStyleBlock(value: Expr, sym: SymbolTable, errors: KumikiError[], c
 
 function checkStyleValue(value: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): void {
   forEachBranch(value, sym, ctx, (v, scope) => {
+    // Nothing infers a type for `{}`, which is no `Text` and no number either.
+    if (v.kind === "MapLit" && v.entries.length === 0) {
+      pushMismatch(
+        errors,
+        "E0201",
+        `Expected ${STYLE_VALUE_SPELLING} but got {}, an empty Map, Set or record`,
+        v.pos,
+      );
+      return;
+    }
     const t = inferType(v, sym, scope);
     if (t === null || isStyleValueType(t, sym)) return;
     pushMismatch(

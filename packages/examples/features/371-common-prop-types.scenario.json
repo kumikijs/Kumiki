@@ -15,6 +15,11 @@
       "expect": { "noErrors": true }
     },
     {
+      "label": "a unitless property written as a Text is written as it is, with no px",
+      "do": { "hover": "#note[style*='opacity: 0.5;']" },
+      "expect": { "noErrors": true }
+    },
+    {
       "label": "a Map(Text, Text) read from a slot writes one declaration per entry",
       "do": { "hover": "#panel[style*='max-width: 120px']" },
       "expect": { "noErrors": true }

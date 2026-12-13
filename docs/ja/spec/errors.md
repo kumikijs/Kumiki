@@ -695,7 +695,7 @@ builtin に、決して描画されない引数が書かれている。値 built
 
 名前付き引数は builtin でもプログラムが定義する tile でも prop なので、値を取る（[言語 §1.7.1](./language.md#_1-7-1-構文)）。`when` と `for` には値の形が無いので、そこに書いたものは tile であり、何もそれを描画しない：`progress(value=1, max=when(busy, text("x")))` は `max` の無いバーを描画し、`box(header=when(c, text("x")))` はヘッダを捨てていた。`when` / `for` の位置で報告し、その中は何も検査しない：それは丸ごと、コンテナの位置引数へ（`box(when(c, text("x")))`）移すか、値に置き換えるものだからである。そこにある値の `if` / `match` は値であり（`button(disabled=if busy then true else false)`）、そこで呼んだ builtin tile は [E0116](#e0116-undef-call-undef-variant-undef-qualifier)、値 builtin の名前付きの内容（`label(text=…)`、`image(src=…)`）にある tile は [E0236](#e0236-tile-as-content)、決して描画されない `text=`（`text(text=…)`、`link("a", text=…)`）にある `when` / `for` は [E0129](#e0129-unrendered-arg)、`error` の `field=` にある `when` / `for` は、`field=` がスロットかその中へのパスを指すとメッセージで示す [E0230](#e0230-error-field-not-path)（`{…}` ブロックにも `field` を書いた場合は、E0230 が判定するのはそちらで、`when` / `for` は E0201 である）であり、イベントハンドラとして書いた `when` / `for` は、ハンドラの `must be a reducer name` として 1 度だけ報告する（下記）。
 
-builtin の共通 prop にも型がある（[stdlib §2.3.10](./stdlib.md#_2-3-10-props-の共通仕様)）：builtin 自身の呼び出しでは、どちらの書き方でも `class`・`test-id`・`id`・`role` を `Text` に照らし、`style` を `Text` か数値を値とするレコードまたは `Text` キーの `Map` として検査するので、`text("x") {class: 7}` は `7` でこのエラーになる。`style` のレコードリテラルやマップリテラルは宣言ごとに判定するので、`style: {color: true}` は `true` で報告する。
+builtin の共通 prop にも型がある（[stdlib §2.3.10](./stdlib.md#_2-3-10-props-の共通仕様)）：builtin 自身の呼び出しでは、どちらの書き方でも `class`・`test-id`・`id`・`role` を `Text` に照らし、`style` を `Text` か数値を値とするレコードまたは `Text` キーの `Map` として検査するので、`text("x") {class: 7}` は `7` でこのエラーになる。`style` のレコードリテラルやマップリテラルは宣言ごとに判定するので、`style: {color: true}` は `true` で、`style: {color: {}}` は `{}` で報告する。
 
 イベントハンドラが束縛するのは **reducer** であり、これは `f(onX=r)` と `f() {onX: r}` のどちらの形でも変わらない。reducer の名前空間で解決される唯一の引数位置であり、そこに書かれた裸の識別子の意味は形ではなくこの位置が決める。
 
@@ -765,7 +765,7 @@ property-test の invariant では、連鎖して書く `.run-reducer(name)` の
 
 ### E0204 `effect-id-misuse`
 
-不透明なハンドル（`EffectId` か `Decoder`）が、定義されていない位置で使われている。`EffectId` 型の値が定義されていない操作に使われている。`EffectId` で定義された操作は等価比較（`==` / `!=`）、`EffectId` 型 slot への代入、`in` 型が `EffectId` の effect への引数渡しのみ。算術・順序比較・テキストとしての描画は拒否する — `EffectId` は不透明型なのでランタイムが表現を変えてもアプリが壊れないようにするため。
+不透明なハンドル（`EffectId` か `Decoder`）が、定義されていない位置で使われている。`EffectId` 型の値が定義されていない操作に使われている。`EffectId` で定義された操作は等価比較（`==` / `!=`）、`EffectId` 型 slot への代入、`in` 型が `EffectId` の effect への引数渡し、tile の `key` になること（[標準ライブラリ §2.3.10](./stdlib.md#_2-3-10-props-の共通仕様)）のみ。算術・順序比較・テキストとしての描画は拒否する — `EffectId` は不透明型なのでランタイムが表現を変えてもアプリが壊れないようにするため。
 
 ハンドルは、次の場所でテキストとして描画されるときに拒否される：
 

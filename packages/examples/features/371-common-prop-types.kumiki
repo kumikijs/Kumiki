@@ -6,6 +6,7 @@
 #                              are Text or numbers, a number being px
 #
 # `Note` writes all five, its `style` a record whose `margin-top` is a number.
+# A unitless property such as `opacity` takes a Text, since a number is px.
 # `Panel` reads its `style` from a `Map(Text, Text)` slot, so `Wider` swaps
 # the map and the width follows. `kumiki check` refuses a value of another
 # type (E0201), written as a named argument or in the `{…}` block alike:
@@ -20,7 +21,7 @@ tile WiderBtn = button(text="Wider") {id: "wider"}
 
 tile Note = text("note", class="badge", role="note", test-id="note") {
   id:    "note",
-  style: {margin-top: -4, color: "teal"}
+  style: {margin-top: -4, color: "teal", opacity: "0.5"}
 }
 
 tile Panel = box(text("panel")) {id: "panel", style: look}

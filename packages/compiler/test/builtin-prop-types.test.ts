@@ -6,6 +6,7 @@ import { withApp } from "./helpers/programs.ts";
 const source = (home: string) =>
   withApp(`type Pick = {label: Text, value: Text}
 type Opts = List(Pick)
+type Css  = {color: Text}
 type Size = S | L
 slot fruit   : Text = "apple"
 slot n       : Int  = 0
@@ -19,8 +20,10 @@ slot wide    : List({label: Text, value: Text, hint: Text}) = [{label: "Ay", val
 slot css     : Map(Text, Text) = {"color": "red"}
 slot lens    : Map(Text, Int)  = {"margin-top": 4}
 slot keyed   : Map(Int, Text)  = {1: "red"}
+slot flags   : Map(Text, Bool) = {"color": true}
 slot look    : {color: Text}   = {color: "red"}
-slot lit     : {color: Bool}   = {color: true}
+slot styled  : Css             = {color: "red"}
+slot lit     : {color: Text, width: Bool} = {color: "red", width: true}
 fn sizes() -> List({label: Text, value: Size}) = [{label: "Small", value: S}, {label: "Large", value: L}]
 reducer close on=ui.click(_) do= n := n + 1
 tile Card = box(text("c"))
@@ -227,7 +230,7 @@ describe("select options", () => {
   });
 });
 
-// Transcribed from stdlib.md §2.3.10: the common props every builtin writes outside its own renderer.
+// Transcribed from stdlib.md's common-props table: the props held to Text on every builtin.
 const COMMON_TEXT = ["class", "id", "role", "test-id"];
 
 /** Builtins of different kinds, each written so that it checks clean on its own. */
@@ -257,6 +260,16 @@ describe.each(commonCases)("$call $prop (Text, a common prop)", ({ call, prop })
   });
 });
 
+// A bare call leaves some builtins short of what they need, so only the class report is asked about.
+describe.each([...BUILTIN_TILES])("%s class (a common prop on every builtin)", (tile) => {
+  it("is E0201 at a number", () => {
+    expect(E0201s(`${tile}() {class: 7}`)).toContainEqual([
+      "E0201 Expected Text but got Int",
+      "7}",
+    ]);
+  });
+});
+
 describe("style", () => {
   const BLOCK = "E0201 Expected a style block (a record, or a Map keyed by Text) but got";
   const VALUE = "E0201 Expected a style value (Text, or a number for px) but got";
@@ -266,7 +279,19 @@ describe("style", () => {
     ["a Text", `text("t") {style: "color: red"}`, `"color: red"}`, `${BLOCK} Text`],
     ["a List", `text("t") {style: names}`, "names}", `${BLOCK} List(Text)`],
     ["a Map keyed by Int", `text("t") {style: keyed}`, "keyed}", `${BLOCK} Map(Int, Text)`],
-    ["a record with a Bool field", `text("t") {style: lit}`, "lit}", `${BLOCK} {color: Bool}`],
+    ["a Map of Bools", `text("t") {style: flags}`, "flags}", `${BLOCK} Map(Text, Bool)`],
+    [
+      "a record with a Bool field beside a Text one",
+      `text("t") {style: lit}`,
+      "lit}",
+      `${BLOCK} {color: Text, width: Bool}`,
+    ],
+    [
+      "a block a let binds",
+      `text("t") {style: let k = keyed in k}`,
+      "k}",
+      `${BLOCK} Map(Int, Text)`,
+    ],
     ["a number as a named argument", `text("t", style=7)`, "7)", `${BLOCK} Int`],
     ["a Bool declaration", `text("t") {style: {color: true}}`, "true}}", `${VALUE} Bool`],
     [
@@ -280,6 +305,30 @@ describe("style", () => {
       `text("t") {style: {"color": true}}`,
       "true}}",
       `${VALUE} Bool`,
+    ],
+    [
+      "a declaration a let binds",
+      `text("t") {style: let c = true in {color: c}}`,
+      "c}}",
+      `${VALUE} Bool`,
+    ],
+    [
+      "a declaration that is a let",
+      `text("t") {style: {color: let c = true in c}}`,
+      "c}}",
+      `${VALUE} Bool`,
+    ],
+    [
+      "an empty {} declaration",
+      `text("t") {style: {color: {}}}`,
+      "{}}}",
+      `${VALUE} {}, an empty Map, Set or record`,
+    ],
+    [
+      "an empty {} declaration in a Map literal",
+      `text("t") {style: {"color": {}}}`,
+      "{}}}",
+      `${VALUE} {}, an empty Map, Set or record`,
     ],
     [
       "the declaration branch of another type",
@@ -299,8 +348,23 @@ describe("style", () => {
       `1: "red"}}`,
       "E0201 Expected Text but got Int",
     ],
+    // The Text key judges the literal, so its report stands alone, without E0204's.
+    [
+      "a Map literal's Decoder key",
+      `text("t") {style: {Decoder.Text: "red"}}`,
+      `Decoder.Text: "red"}}`,
+      "E0201 Expected Text but got Decoder",
+    ],
   ])("is E0201 at %s", (_, home, needle, message) => {
     expect(E0201s(home)).toEqual([[message, from(home, needle)]]);
+  });
+
+  it("is E0201 at each declaration of a literal that is wrong", () => {
+    const home = `text("t") {style: {a: true, b: "x", c: false}}`;
+    expect(E0201s(home)).toEqual([
+      [`${VALUE} Bool`, from(home, "true,")],
+      [`${VALUE} Bool`, from(home, "false}}")],
+    ]);
   });
 
   it.each([
@@ -314,7 +378,12 @@ describe("style", () => {
     "css",
     "lens",
     "look",
+    "styled",
     `if flag then {color: "red"} else css`,
+    // An empty block writes no declaration.
+    "{}",
+    // A type nothing infers is not judged.
+    "css.map($1)",
   ])("takes %s in either spelling", (good) => {
     expect(diagnostics(`text("t") {style: ${good}}`)).toEqual([]);
     expect(diagnostics(`text("t", style=${good})`)).toEqual([]);
@@ -322,8 +391,20 @@ describe("style", () => {
 });
 
 describe("a common prop written on a user tile", () => {
-  it("is not checked against the table", () => {
-    expect(diagnostics(`column(Card {class: 7, style: 7})`)).toEqual([]);
+  it.each([
+    "class",
+    "id",
+    "role",
+    "test-id",
+    "style",
+  ])("%s is not checked against the table", (prop) => {
+    expect(diagnostics(`column(Card {${prop}: 7})`)).toEqual([]);
+  });
+
+  it("aria-label is held to Text there too", () => {
+    expect(E0201s(`column(Card {aria-label: 7})`)).toEqual([
+      ["E0201 Expected Text but got Int", "7})"],
+    ]);
   });
 });
 
