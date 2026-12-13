@@ -1,6 +1,6 @@
 # Feature: a `<slots.X>` in a reducer-test's `expect` stands for slot X's
-# value after the run, so it is a value of X's declared type: it is held to
-# the type of the place it stands in, as that value written there would be.
+# value after the run, so it is held to the type of the place it stands in
+# as a value of X's declared type.
 # `picked` is an `Int`, so it stands for an item of `picks`, a member of
 # `seen` and a key of `counts`; `picks` is a `List(Int)`, which `save` takes,
 # so it stands for `save`'s argument.
