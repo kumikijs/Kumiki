@@ -402,7 +402,7 @@ export const _stdlibTest = {
           }
         }
       }
-      // Object.fromEntries defines each slot as an own entry, a slot named "__proto__" included.
+      // An assigning loop would drop a slot named "__proto__".
       expectedSlots = Object.fromEntries(fromLog);
     } else if (expect.slotsEqual && typeof expect.slotsEqual === "object") {
       expectedSlots = expect.slotsEqual as Record<string, unknown>;

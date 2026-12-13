@@ -56,6 +56,7 @@ import {
   NONE,
   own,
   type ParsedRoute,
+  putSlot,
   type ReducerSpec,
   type Router,
   seedSlotDefaults,
@@ -180,8 +181,10 @@ export function mountCore(
     seedSlotDefaults(app.live, app.slots);
   }
   if (options.ssrSnapshot) {
+    // Put, not assigned: `live` has no entry for a slot whose initial value threw, and assigning one
+    // named `__proto__` would reach the inherited setter, which keeps no entry.
     for (const [k, v] of Object.entries(options.ssrSnapshot)) {
-      if (k in app.slots) app.live[k] = v;
+      if (Object.hasOwn(app.slots, k)) putSlot(app.live, k, v);
     }
   }
   if (!("route" in app.live)) {

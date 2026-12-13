@@ -440,21 +440,27 @@ export const own = <T>(table: Readonly<Record<string, T>>, key: string): T | und
   Object.hasOwn(table, key) ? table[key] : undefined;
 
 /**
- * Sets each of `slots` in `live` to its declared default, as an own entry: assigned, a slot named
- * `__proto__` would reach the inherited setter, which keeps no entry.
+ * Sets slot `name` in `live` to `value` as an own entry. Assigning `live["__proto__"]` would reach
+ * the inherited setter instead, which keeps no entry.
+ */
+export function putSlot(live: Record<string, unknown>, name: string, value: unknown): void {
+  Object.defineProperty(live, name, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+}
+
+/**
+ * Sets each of `slots` in `live` to its initial value with `putSlot`. It does not check for an
+ * initial value that threw, which holds `undefined`; `seedInitialValues` throws that instead.
  */
 export function seedSlotDefaults(
   live: Record<string, unknown>,
   slots: Readonly<Record<string, { value: unknown }>>,
 ): void {
-  for (const [k, meta] of Object.entries(slots)) {
-    Object.defineProperty(live, k, {
-      value: meta.value,
-      writable: true,
-      enumerable: true,
-      configurable: true,
-    });
-  }
+  for (const [k, meta] of Object.entries(slots)) putSlot(live, k, meta.value);
 }
 
 /** `HttpError` as `.err` receives it. */

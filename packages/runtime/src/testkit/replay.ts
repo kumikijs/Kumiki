@@ -901,6 +901,7 @@ export function replayEpisodes(input: {
       break;
     }
   }
+  // An assigning loop would drop a slot named "__proto__".
   const finalSlots: Record<string, unknown> = Object.fromEntries(
     Object.keys(app.slots).map((k) => [k, app.live[k]]),
   );

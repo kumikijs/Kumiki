@@ -479,6 +479,7 @@ function evaluateExpect(
 }
 
 function snapshotState(app: AppShape): Record<string, unknown> {
+  // An assigning loop would drop a slot named "__proto__".
   return Object.fromEntries(
     Object.entries(app.live ?? {})
       .filter(([k]) => k !== "route")

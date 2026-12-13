@@ -134,6 +134,7 @@ export {
   type OptionOf,
   type OutletFill,
   type ParsedRoute,
+  putSlot,
   type ReconcileFallback,
   type ReconcileFallbackReason,
   type RedirectEntry,

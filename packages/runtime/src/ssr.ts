@@ -138,7 +138,7 @@ export async function renderToString(
       throw new Error("renderToString: bootstrap episode was not committed (in-flight effects?)");
     }
 
-    // Object.fromEntries defines each slot as an own entry, a slot named "__proto__" included.
+    // An assigning loop would drop a slot named "__proto__".
     const slots: SsrSnapshot = Object.fromEntries(
       Object.entries(app.slots)
         .filter(([, meta]) => !meta.volatile)

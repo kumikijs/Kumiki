@@ -1,7 +1,15 @@
 import type { AppShape, EpisodeLogEntry, SlotMeta } from "@kumikijs/runtime";
-import { _stdlibTest, renderToString, replayEpisodes, runScenario } from "@kumikijs/runtime";
+import {
+  _stdlibCore,
+  _stdlibTest,
+  hydrate,
+  mount,
+  renderToString,
+  replayEpisodes,
+  runScenario,
+} from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { bareApp, mountApp } from "./helpers/app.ts";
+import { bareApp } from "./helpers/app.ts";
 import { freshRoot } from "./helpers/dom.ts";
 
 /** Values a slot named `__proto__` starts at and is written to. */
@@ -57,9 +65,13 @@ const bumpEpisode = (before: unknown, after: unknown): EpisodeLogEntry => ({
 
 describe.each(VALUES)("a slot named __proto__ holding $of is a slot", ({ start, next }) => {
   it("in the live table a mount builds", () => {
-    const app = mountApp(protoApp(start, next));
-    expect(ownProto(app.live)).toEqual(start);
-    expect(document.body.textContent).toContain(`proto: ${JSON.stringify(start)}`);
+    const app = protoApp(start, next);
+    const root = freshRoot();
+    mount(app, root);
+    expect([ownProto(app.live), root.textContent]).toEqual([
+      start,
+      `proto: ${JSON.stringify(start)}`,
+    ]);
   });
 
   it("in a server render and the snapshot it hands the client", async () => {
@@ -128,6 +140,68 @@ describe.each(VALUES)("a slot named __proto__ holding $of is a slot", ({ start, 
     const report = await runScenario(protoApp(start, next), freshRoot(), {
       steps: [{ expect: { state } }],
     });
-    expect(report.steps.map((s) => [s.ok, s.errors])).toEqual([[true, []]]);
+    expect(report.steps.map((s) => [s.ok, s.errors, ownProto(s.state)])).toEqual([
+      [true, [], start],
+    ]);
+  });
+
+  it("in the live table a hydrate starts from the snapshot, when the client's initial value threw", async () => {
+    const rendered = await renderToString(protoApp(start, next));
+    // A `live` with no entry for the slot, as the compiled module leaves one whose initial value threw.
+    const client = bareApp({
+      slots: holding(_stdlibCore.slotInitial("__proto__", () => _stdlibCore.index([1, 2], 5))),
+      live: {},
+    });
+    client.root = () => ({ kind: "text", text: `proto: ${JSON.stringify(ownProto(client.live))}` });
+    const root = freshRoot();
+    root.innerHTML = rendered.html;
+    hydrate(client, root, rendered);
+    expect([ownProto(client.live), root.textContent]).toEqual([
+      start,
+      `proto: ${JSON.stringify(start)}`,
+    ]);
+  });
+});
+
+describe("a snapshot entry named __proto__ for a slot the client does not declare", () => {
+  it("is dropped, so it does not become the prototype of the client's live table", async () => {
+    const server = bareApp({
+      slots: { ...holding<SlotMeta>({ value: { route: "polluted", n: 9 } }), n: { value: 1 } },
+    });
+    server.root = () => ({ kind: "text", text: "page" });
+    const rendered = await renderToString(server);
+    const client = bareApp({ slots: { n: { value: 1 } }, live: { n: 1 } });
+    client.root = () => ({ kind: "text", text: "page" });
+    const root = freshRoot();
+    root.innerHTML = rendered.html;
+    hydrate(client, root, rendered);
+    const live = client.live ?? {};
+    expect([Object.getPrototypeOf(live) === Object.prototype, ownProto(live), live.route]).toEqual([
+      true,
+      "no own entry",
+      expect.objectContaining({ path: expect.any(String) }),
+    ]);
+  });
+});
+
+describe("an app theme naming a slot", () => {
+  it.each(["n", "__proto__"])("follows the value of the slot %s", (slot) => {
+    const app = bareApp({
+      slots: Object.fromEntries([[slot, { value: "Dark" }]]),
+      themes: {
+        Light: { colors: { surface: "rgb(1, 1, 1)" } },
+        Dark: { colors: { surface: "rgb(2, 2, 2)" } },
+      },
+      themeName: slot,
+      root: () => ({
+        kind: "box",
+        children: [],
+        props: { style: { background: _stdlibCore.token("colors", ["surface"]) } },
+      }),
+    });
+    const root = freshRoot();
+    mount(app, root);
+    const box = root.querySelector<HTMLElement>('[data-kumiki-tile="box"]');
+    expect(box?.style.background).toBe("rgb(2, 2, 2)");
   });
 });

@@ -120,6 +120,7 @@ export function compareReducerExpect(
       }
     }
   }
+  // An assigning loop would drop a slot named "__proto__".
   const pickExpected = (s: Record<string, unknown>): Record<string, unknown> =>
     Object.fromEntries(Object.keys(expect.slots).map((k) => [k, s[k]]));
   return {

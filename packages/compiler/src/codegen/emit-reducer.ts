@@ -230,8 +230,8 @@ export function genStatement(s: Statement, ctx: EvalCtx, matchDepth = 0): string
 }
 
 /**
- * `_next[slot] = value;`. Assigned, `__proto__` reaches the inherited setter, which keeps no entry,
- * so a slot of that name is defined as an own entry instead.
+ * Assigning `_next.__proto__` would reach the inherited setter, which keeps no entry, so a slot of
+ * that name is defined as an own entry instead.
  */
 function nextWriteJs(slot: string, value: string): string {
   return slot === "__proto__"
