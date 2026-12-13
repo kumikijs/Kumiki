@@ -1,4 +1,5 @@
-# Feature: hydration takes a snapshot entry only for a slot the app declares.
+# Feature: hydration takes a snapshot entry only for a slot the app declares,
+# and not for a `volatile` one.
 #
 # A page that hydrates hands the client the slots the server rendered with
 # (`snapshot.slots`). Each entry named after a slot this app declares is
@@ -6,11 +7,16 @@
 # is skipped. That holds for a name this version of the app does not declare,
 # such as one a server running another version sent, and for a name every
 # JavaScript object answers to, such as `toString`, `constructor` or
-# `__proto__`: the client's slots stay `count` and `note`, and `bump` counts on
-# from the count the server served.
+# `__proto__`: the client's slots stay `count`, `note` and `draft`, and `bump`
+# counts on from the count the server served. `draft` is `volatile`, so it
+# stays "blank" even when the snapshot holds an entry for it, as one from a
+# server running a version that does not declare it `volatile` does. The
+# scenario drives a cold mount; what hydration takes from a snapshot is pinned
+# by an integration test in `packages/tests`.
 
 slot count : Int  = 0
 slot note  : Text = "fresh"
+slot draft : Text volatile = "blank"
 
 reducer bump on=ui.click(BumpBtn) do=
     count := count + 1
@@ -21,6 +27,7 @@ tile BumpBtn = button(text="bump") {id: "bump"}
 tile App = column(
   text("count: " + count.show),
   text("note: " + note),
+  text("draft: " + draft),
   BumpBtn)
 
 app SnapshotNames

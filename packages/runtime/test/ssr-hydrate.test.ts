@@ -129,6 +129,18 @@ describe("hydrate", () => {
     handle.dispose();
   });
 
+  it("keeps a volatile slot at its default when the snapshot holds an entry for it, as a server's that declares the slot otherwise does", async () => {
+    const app = makeApp();
+    const rendered = await serverRendered(app);
+    const slots = { ...rendered.snapshot.slots, draft: "served" };
+
+    const handle = hydrate(app, target, { ...rendered, snapshot: { ...rendered.snapshot, slots } });
+
+    expect(app.live?.draft).toBe("");
+    expect(app.live?.user).toEqual({ id: "u_1", name: "Yui" });
+    handle.dispose();
+  });
+
   it.each([
     { name: "toString", value: 5 },
     { name: "constructor", value: 9 },
