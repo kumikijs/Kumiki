@@ -547,11 +547,11 @@ describe("a write made before the element first connects", () => {
     expect(el.getSlot("count")).toBe(7);
   });
 
-  it.each<[string, () => AppShape | (() => AppShape), number]>([
+  it.each<[string, number, () => AppShape | (() => AppShape)]>([
     // One shared app keeps its state into the next mount; a factory builds a new app each connect.
-    ["one shared app", () => makeApp(), 6],
-    ["a createApp factory", () => makeApp, 0],
-  ])("%s: makes the held writes on the first connect only, so a write, a remove and an append leave %s", (_, appFor, reconnected) => {
+    ["one shared app", 6, () => makeApp()],
+    ["a createApp factory", 0, () => makeApp],
+  ])("%s: makes the held writes on the first connect only, so after a write, a remove and an append it shows %i", (_, reconnected, appFor) => {
     const tag = freshTag();
     defineKumikiElement(tag, appFor());
     const el = document.createElement(tag) as SlotElement;
