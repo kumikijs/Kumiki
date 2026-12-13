@@ -3,8 +3,9 @@ import { dirname, join } from "node:path";
 import { feature } from "@kumikijs/examples";
 import { KumikiPanic, type TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { runOne, runTests, runTestsSource } from "../src/smoke.ts";
+import { failureLines, runOne, runTests, runTestsSource } from "../src/smoke.ts";
 import { CHILD_TIMEOUT_MS, runCli, SPAWN, spawnCli, spawns, waitFor } from "./helpers/cli.ts";
+import { defined } from "./helpers/defined.ts";
 import { APP_A, seed } from "./helpers/files.ts";
 
 const TESTS = feature("28-tests");
@@ -278,6 +279,58 @@ test bootstrap-without-its-result =
   });
 });
 
+describe("an episode-test whose `from-log` mock finds no recorded result left", () => {
+  const SAVE = (mock: string) => `slot n : Int = 0
+effect save cap=storage.write
+            in=Int
+            out=Result(Int, Text)
+reducer start on=ui.click(Btn) do= emit save(n)
+reducer saved on=save.ok($v, _) do= n := $v
+tile Btn = button(text="go", onClick=start)
+tile App = column(heading("n = " + n.show), Btn)
+app FromLogGap
+    caps   = [storage.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+test from-log-with-nothing-recorded =
+    episode-test
+        load   = "log.jsonl"
+        mocks  = {save: ${mock}}
+        expect = {no-panics: true, no-errors: true}
+`;
+  const episode = (steps: string): string =>
+    `{"id":"ep_0001","trigger":{"kind":"ui.click","target":"Btn","payload":{}},"steps":[{"kind":"reducer","name":"start","slot-diffs":[],"emits":[{"effect":"save","args":[0]}]}${steps}],"status":"completed"}\n`;
+  const RESULT =
+    ',{"kind":"effect-start","name":"save","args":0},{"kind":"effect-end","name":"save","result":"ok","value":0}';
+  // The run released the emit before it launched, as a replaced `debounce` timer does.
+  const CANCELLED =
+    ',{"kind":"effect-start","name":"save","args":0},{"kind":"effect-cancel","targetId":"save"}';
+
+  it("fails, naming the episode and the effect", async () => {
+    expect(await testOver(SAVE("from-log"), episode(""))).toMatchObject({
+      result: {
+        name: "from-log-with-nothing-recorded",
+        pass: false,
+        diffAt: "mocks",
+        expected: "a recorded result for every emit a from-log mock answers",
+        actual: "ep_0001: no recorded result left for save",
+      },
+      failed: 1,
+    });
+  });
+
+  it.each([
+    ["the log carries the result", "from-log", episode(RESULT)],
+    ["the log carries the cancel that took the emit out", "from-log", episode(CANCELLED)],
+    ["the mock is `ignore`", "ignore", episode("")],
+  ])("passes when %s", async (_, mock, log) => {
+    expect(await testOver(SAVE(mock), log)).toMatchObject({
+      result: { name: "from-log-with-nothing-recorded", pass: true },
+      failed: 0,
+    });
+  });
+});
+
 describe("a test whose body throws", () => {
   it.each<[string, unknown, string]>([
     [
@@ -301,6 +354,52 @@ describe("a test whose body throws", () => {
       pass: false,
       error,
     });
+  });
+});
+
+describe("a failing test's report", () => {
+  const swap = (from: string, to: string, ratio: string) => `slot blob  : Bytes = ${from}
+slot ratio : Float = 0.0
+reducer swap on=ui.click(Swap)
+    do= blob  := ${to}
+        ratio := ${ratio}
+tile Swap = button(text="swap", onClick=swap)
+tile App = column(Swap)
+${APP_A}
+test swap-writes =
+    reducer-test swap
+        given  = {slots: {blob: ${from}}, event: {type: ui.click, target: Swap}}
+        expect = {slots: {blob: ${from}, ratio: 1.0 / 0.0}, effects: []}
+`;
+
+  it.each<[string, string, string, string, string[]]>([
+    [
+      "writes a Bytes as its base64 text",
+      "Bytes.from-bytes([168])",
+      "Bytes.from-bytes([1, 2])",
+      "1.0 / 0.0",
+      [
+        '  expected: slots={"blob":"qA==","ratio":Infinity} effects=[]',
+        '  actual:   slots={"blob":"AQI=","ratio":Infinity} effects=[]',
+        '  diff at:  slots.blob  "qA==" -> "AQI="',
+      ],
+    ],
+    [
+      "writes a non-finite Float as .show writes it",
+      "Bytes.from-bytes([168])",
+      "Bytes.from-bytes([168])",
+      "-1.0 / 0.0",
+      [
+        '  expected: slots={"blob":"qA==","ratio":Infinity} effects=[]',
+        '  actual:   slots={"blob":"qA==","ratio":-Infinity} effects=[]',
+        "  diff at:  slots.ratio  Infinity -> -Infinity",
+      ],
+    ],
+  ])("%s", async (_case, from, to, ratio, lines) => {
+    const [result] = await runTestsSource(swap(from, to, ratio));
+    const failed = defined(result, "the test's result");
+    expect(failed.pass).toBe(false);
+    expect(failureLines(failed)).toEqual(lines);
   });
 });
 

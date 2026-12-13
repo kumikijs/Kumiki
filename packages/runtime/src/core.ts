@@ -17,6 +17,7 @@ export {
   overridableInvoke,
   readStatus,
   runEffect,
+  shownResult,
   standInValue,
 } from "./core/effects.ts";
 export {

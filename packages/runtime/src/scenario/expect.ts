@@ -1,3 +1,6 @@
+import { _stdlibCore } from "../stdlib.ts";
+import { reportText } from "../testkit/expect.ts";
+
 export function readDottedPath(obj: Record<string, unknown>, path: string): unknown {
   let cur: unknown = obj;
   for (const seg of path.split(".")) {
@@ -7,8 +10,12 @@ export function readDottedPath(obj: Record<string, unknown>, path: string): unkn
   return cur;
 }
 
-/** Partial structural match: every key/element in `want` must be present in `got`. */
+/**
+ * Partial structural match: every key/element in `want` must be present in `got`. A `Bytes` is
+ * matched by its base64 text, the form a failure line writes it in, or by the bytes at its indexes.
+ */
 export function partialMatch(want: unknown, got: unknown): boolean {
+  if (typeof want === "string" && got instanceof Uint8Array) return want === _stdlibCore.show(got);
   if (want === null || typeof want !== "object") return want === got;
   if (Array.isArray(want)) {
     if (!Array.isArray(got) || got.length !== want.length) return false;
@@ -19,13 +26,8 @@ export function partialMatch(want: unknown, got: unknown): boolean {
   return Object.entries(want as Record<string, unknown>).every(([k, w]) => partialMatch(w, g[k]));
 }
 
-export function showValue(v: unknown): string {
-  try {
-    return JSON.stringify(v);
-  } catch {
-    return String(v);
-  }
-}
+/** A value in a scenario's failure line, written as a test report writes it. */
+export const showValue: (v: unknown) => string = reportText;
 
 /** One failure line per `expected` entry (slot name or dotted path) that `state` does not match. */
 export function stateMismatches(

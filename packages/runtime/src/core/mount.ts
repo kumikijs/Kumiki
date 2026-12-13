@@ -61,7 +61,16 @@ import {
   type TileNode,
 } from "./types.ts";
 
-const mountedShapes = new WeakMap<AppShape, { attach: (target: HTMLElement) => MountHandle }>();
+const mountedShapes = new WeakMap<
+  AppShape,
+  { attach: (target: HTMLElement, served: boolean) => MountHandle }
+>();
+
+/** As many renders in a row as `tile.mount` and `tile.unmount` reducers may start: the redirect limit. */
+const MAX_TILE_EVENT_RENDERS = 20;
+
+/** `tile.mount("Panel")`, the event's name, as a program writes it: `tile.mount(Panel)`. */
+const shownTileEvent = (name: string): string => name.replace(/\("(.*)"\)$/, "($1)");
 
 const VIEW_REFUSED = [
   "hydrate",
@@ -126,7 +135,7 @@ function mountUnstartable(
   }
   const [first] = unbuilt;
   const display = renderPanicFallback(first?.[1].thrown, first && slotLocation(first[0]));
-  if (options.hydrate) target.replaceChildren(display);
+  if (options.hydrate || options.served) target.replaceChildren(display);
   else target.appendChild(display);
   let disposed = false;
   return {
@@ -147,13 +156,13 @@ export function mountCore(
   const running = mountedShapes.get(app);
   if (running) {
     rejectViewOptions(options);
-    return running.attach(target);
+    return running.attach(target, options.served === true);
   }
   // Checked before anything starts, so a mount refused here leaves nothing to stop.
   const bootstrap = options.hydrate ? options.bootstrapEpisode : undefined;
   if (options.hydrate && !bootstrap) {
     throw new Error(
-      "mountCore: `hydrate: true` requires `bootstrapEpisode`. Fall back to a fresh `mount` if the snapshot is missing or version-mismatched.",
+      "mountCore: `hydrate: true` requires `bootstrapEpisode`. Fall back to a `mount` given `served: true` if the snapshot is missing or version-mismatched.",
     );
   }
   // A slot whose initial value threw has no value to start from, so the app does not start, unless
@@ -207,7 +216,8 @@ export function mountCore(
 
   type MountView = {
     target: HTMLElement;
-    hydrate: boolean;
+    /** The target holds served markup, which the first render replaces. */
+    served: boolean;
     root: HTMLElement | null;
     tree: TileNode | null;
     map: TileElementMap;
@@ -215,20 +225,20 @@ export function mountCore(
   };
   /** What one pass produced: the tree it painted, and what it freshly built. */
   type PassResult = { tree: TileNode | null; touched: string[] };
-  const newView = (into: HTMLElement, hydrate: boolean): MountView => ({
+  const newView = (into: HTMLElement, served: boolean): MountView => ({
     target: into,
-    hydrate,
+    served,
     root: null,
     tree: null,
     map: new WeakMap(),
     theme: null,
   });
-  const ownView = newView(target, options.hydrate === true);
+  const ownView = newView(target, options.hydrate === true || options.served === true);
   const views: MountView[] = [ownView];
   const boundaryPanics: RenderPanicSink = (e, site) =>
     recordRenderPanic(episode, e, site, true).episodeId;
-  const attach = (into: HTMLElement): MountHandle => {
-    const view = newView(into, false);
+  const attach = (into: HTMLElement, served: boolean): MountHandle => {
+    const view = newView(into, served);
     views.push(view);
     registerAppRoot(into, app);
     withRenderingApp(app, boundaryPanics, () => {
@@ -270,7 +280,7 @@ export function mountCore(
   };
   const placeRoot = (view: MountView, dom: HTMLElement): void => {
     if (view.root) view.target.replaceChild(dom, view.root);
-    else if (view.hydrate && view.target.firstChild) view.target.replaceChildren(dom);
+    else if (view.served && view.target.firstChild) view.target.replaceChildren(dom);
     else view.target.appendChild(dom);
   };
   const renderPass = (view: MountView): PassResult => {
@@ -368,6 +378,8 @@ export function mountCore(
       }
     }
     for (const [, tile] of owed) pendingTiles.add(tile);
+    const stopping = !tileChainStopped && tileEventChain.length >= MAX_TILE_EVENT_RENDERS;
+    if (stopping) tileChainStopped = true;
     // Each runs whatever the ones before it threw: they are owed in this render or never.
     const failed: unknown[] = [];
     for (const [mount, tile] of owed) {
@@ -377,16 +389,48 @@ export function mountCore(
       if (mount) announcedTiles.add(tile);
       else announcedTiles.delete(tile);
       const event = `tile.${mount ? "mount" : "unmount"}(${JSON.stringify(tile)})`;
-      collectThrows(failed, () => fireLifecycle(event));
+      if (stopping) reportStoppedTileEvent(event);
+      else if (!tileChainStopped) collectThrows(failed, () => fireLifecycle(event));
     }
     rethrowCollected("tile.mount and tile.unmount reducers threw", failed);
   }
 
+  /**
+   * The `tile.mount` and `tile.unmount` events whose reducers are running, outermost first. Each
+   * reducer renders at once, and that render fires its own events inside it, so the length is how
+   * many renders in a row those reducers have started.
+   */
+  const tileEventChain: string[] = [];
+  /**
+   * Set by the render that would make the chain longer than the limit, and cleared once the chain
+   * has unwound. Meanwhile the reducers already running finish, but their renders run no `tile.*`
+   * reducer, so an event with several reducers cannot start a fresh chain from each.
+   */
+  let tileChainStopped = false;
+
+  const lifecycleReducers = (name: string): ReducerSpec[] =>
+    app.reducers.filter((r) => r.event.kind === "lifecycle" && r.event.name === name);
+
+  function reportStoppedTileEvent(name: string): void {
+    if (lifecycleReducers(name).length === 0) return;
+    const chain = [...tileEventChain, name].map(shownTileEvent).join(" -> ");
+    console.error(
+      `[kumiki] tile.mount and tile.unmount reducers would start more than ${MAX_TILE_EVENT_RENDERS} renders in a row: ${chain} — stopped, ${shownTileEvent(name)} not run`,
+    );
+  }
+
   function fireLifecycle(name: string, payload: Record<string, unknown> = {}): void {
+    const reducers = lifecycleReducers(name);
+    if (reducers.length === 0) return;
+    const tileEvent = name.startsWith("tile.");
+    if (tileEvent) tileEventChain.push(name);
     const failed: unknown[] = [];
-    for (const r of app.reducers) {
-      if (r.event.kind === "lifecycle" && r.event.name === name) {
-        collectThrows(failed, () => applyReducer(r, payload));
+    try {
+      for (const r of reducers) collectThrows(failed, () => applyReducer(r, payload));
+    } finally {
+      if (tileEvent) {
+        tileEventChain.pop();
+        if (tileEventChain.length === 0) tileChainStopped = false;
       }
     }
     rethrowCollected(`${name} reducers threw`, failed);
@@ -414,15 +458,18 @@ export function mountCore(
   // `current` turns false once a navigation one of these reducers emitted has superseded the move,
   // so the rest of the chain does not run against a route the app has already left. Until then
   // each runs whatever the ones before it threw, as the reducers on any lifecycle event do.
+  // For `leave`, `move` is the move leaving `route`: what the reducers emit is dispatched for it,
+  // so a dialog one of them opens can hold it.
   function fireRouteEvent(
     kind: "enter" | "leave",
     route: ParsedRoute,
     current: () => boolean,
+    move?: object,
   ): void {
     const failed: unknown[] = [];
     for (const { reducer } of routeReducers(kind, route)) {
       if (!current()) break;
-      collectThrows(failed, () => applyReducer(reducer, { $route: route }));
+      collectThrows(failed, () => applyReducer(reducer, { $route: route }, undefined, move));
     }
     rethrowCollected(`route.${kind} reducers threw`, failed);
   }
@@ -454,6 +501,11 @@ export function mountCore(
   }
 
   let inPanicHandler = false;
+
+  // The move whose leave guard is dispatching what it emitted, while one is. A reducer a dispatch
+  // sets off dispatches its own emits for no move, so a `confirm` modal, which opens inside the
+  // dispatch of its emit, can hold a move only when one of that move's guards emitted it.
+  let emittingFor: object | undefined;
 
   function handleLivePanic(
     location: string,
@@ -553,6 +605,7 @@ export function mountCore(
     r: ReducerSpec,
     payload: Record<string, unknown>,
     escaped?: (e: unknown) => void,
+    move?: object,
   ): void {
     if (disposed) return;
     const thrown: unknown[] = [];
@@ -572,7 +625,7 @@ export function mountCore(
     };
     try {
       try {
-        thrown.push(...applyReducerBody(r, payload));
+        thrown.push(...applyReducerBody(r, payload, move));
       } catch (e) {
         thrown.push(e);
       }
@@ -594,7 +647,11 @@ export function mountCore(
    * committed, each step after it runs whatever the ones before it threw, so a batch is never left
    * half-applied. What the steps threw is handed back, in order.
    */
-  function applyReducerBody(r: ReducerSpec, payload: Record<string, unknown>): unknown[] {
+  function applyReducerBody(
+    r: ReducerSpec,
+    payload: Record<string, unknown>,
+    move?: object,
+  ): unknown[] {
     const outcome = withEnvRecord(() => r.apply(slotValues, payload));
     const envReads = outcome.env.reads;
     if (!outcome.ok) {
@@ -618,8 +675,14 @@ export function mountCore(
         envReads,
       ),
     );
-    for (const emit of result.emits) {
-      step(() => dispatcher.dispatch(emit));
+    const outer = emittingFor;
+    emittingFor = move;
+    try {
+      for (const emit of result.emits) {
+        step(() => dispatcher.dispatch(emit));
+      }
+    } finally {
+      emittingFor = outer;
     }
     for (const name of result.stopTimers ?? []) {
       const h = namedTimers.get(name);
@@ -763,7 +826,7 @@ export function mountCore(
     return true;
   };
   seams._navigate = (path, replace) => navigation.navigate(path, !!replace);
-  seams._holdLeave = navigation.holdLeave;
+  seams._holdLeave = (close) => navigation.holdLeave(close, emittingFor);
   const openDialogs = new Set<() => void>();
   seams._closeOnDispose = (close) => {
     openDialogs.add(close);

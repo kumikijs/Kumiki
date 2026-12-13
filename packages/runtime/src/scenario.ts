@@ -488,8 +488,10 @@ function snapshotState(app: AppShape): Record<string, unknown> {
   return out;
 }
 
+// A `Bytes` stays bytes, so a failure line writes it as base64 and a `state` line can expect that.
 function sanitize(v: unknown): unknown {
   if (v === null || typeof v !== "object") return typeof v === "function" ? "[fn]" : v;
+  if (v instanceof Uint8Array) return v;
   if (Array.isArray(v)) return v.map(sanitize);
   // Object.fromEntries defines each key as an own entry, so a Map's "__proto__" key stays an entry
   // rather than going to the inherited __proto__ setter.

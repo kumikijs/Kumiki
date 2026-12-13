@@ -25,7 +25,8 @@ import {
   withRenderingApp,
 } from "./core.ts";
 import { createEpisodeLogger, type Episode, type EpisodeLogger } from "./episode.ts";
-import { followRedirects, normalizeLocation, resolveTarget, splitPath } from "./router.ts";
+import { resolveTarget } from "./route-target.ts";
+import { followRedirects, normalizeLocation, splitPath } from "./router.ts";
 import { renderTileToString } from "./ssr-render.ts";
 
 export type RenderToStringOptions = {
@@ -84,10 +85,11 @@ export async function renderToString(
     ? options.routing.findRedirect(app.routes, requested)
     : followRedirects(requested.pathname, (path) => {
         const to = declared(path).find((r): r is RedirectEntry => "redirectTo" in r)?.redirectTo;
-        return to === undefined ? null : resolveTarget(to, splitPath(path));
+        return to === undefined ? null : resolveTarget(to, path);
       });
-  // Each step of the chain is resolved against the path it redirects from.
-  const servedPath = redirectTo ?? routePath;
+  // Each step of the chain is resolved against the path it redirects from, and the path it lands
+  // on is held as the client's router holds it.
+  const servedPath = redirectTo === null ? routePath : normalizeLocation(redirectTo);
 
   const parsedRoute: ParsedRoute =
     options.routing && app.routes && app.routes.length > 0
