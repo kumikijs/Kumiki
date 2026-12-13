@@ -40,7 +40,13 @@ import { collectElementIds, collectPrefetchTargets, tileKinds } from "./typechec
 import { checkTypeDef, reservedTypeName } from "./typecheck/types.ts";
 import { describeDuplicate, findDuplicateDefinitions, findWrittenNames } from "./uniqueness.ts";
 
-export { type KumikiError, type Severity, severityOf } from "./typecheck/context.ts";
+export {
+  type JsonDiagnostic,
+  type KumikiError,
+  type Severity,
+  severityOf,
+  toJsonDiagnostic,
+} from "./typecheck/context.ts";
 export { servesNotFound } from "./typecheck/route-chain.ts";
 export { ROUTE_SLOT_FIELDS } from "./typecheck/slot.ts";
 

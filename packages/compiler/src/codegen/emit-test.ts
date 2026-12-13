@@ -14,6 +14,7 @@ import { parseEpisodeLogText } from "../episode-log.ts";
 import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
 import {
   bareNameAt,
+  eventParts,
   expectSection,
   givenSection,
   isSectionName,
@@ -21,7 +22,14 @@ import {
   recordValueAt,
 } from "../test-sections.ts";
 import { walkExpr } from "../typecheck/expr-walk.ts";
-import { bindRef, type EvalCtx, fieldKey, type GenCtx, makeEvalCtx } from "./context.ts";
+import {
+  bindRef,
+  type EvalCtx,
+  fieldKey,
+  type GenCtx,
+  makeEvalCtx,
+  propertyKey,
+} from "./context.ts";
 import { collectEmits } from "./emit-reducer.ts";
 import { tileExprJs } from "./emit-tile.ts";
 import { jsOfExpr, reducerNameArg } from "./expr.ts";
@@ -164,7 +172,7 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
         // E0715 refuses this at check time; a caller that skipped `check` gets the code, not a stand-in.
         const g = forAllGenerator(f.type, gen);
         if ("refused" in g) throw new Error(`E0715 ${noGeneratorMessage(f.name, g.refused)}`);
-        return `${fieldKey(f.name)}: ${JSON.stringify(g.desc)}`;
+        return `${propertyKey(f.name)}: ${JSON.stringify(g.desc)}`;
       })
       .join(", ");
     const binds = forAll
@@ -220,7 +228,7 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     name: ${nameJs},
     kind: "reducer-test",
     run: () => {
-      _s.resetLive(App.live, App.slots, ${slotsJs});
+      ${resetLiveJs(slotsJs)}
       const _el = ${elJs};
       return _s.runReducerTestFlow({ name: ${nameJs}, app: App, target: ${JSON.stringify(t.target)}, el: _el, mocks: ${mocksJs(mocks, ctx)}, expect: ${expectJs} });
     },
@@ -230,7 +238,7 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     name: ${nameJs},
     kind: "reducer-test",
     run: () => {
-      _s.resetLive(App.live, App.slots, ${slotsJs});
+      ${resetLiveJs(slotsJs)}
       const _el = ${elJs};
       const _r = App.reducers.find((r) => r.name === ${JSON.stringify(t.target)});
       if (!_r) throw new Error("reducer ${t.target} not found");
@@ -259,13 +267,21 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     name: ${nameJs},
     kind: "tile-test",
     run: () => {
-      _s.resetLive(App.live, App.slots, ${slotsJs});
+      ${resetLiveJs(slotsJs)}
       const _in = ${inJs};
       ${underTestJs("_actual", `App._tilesById[${JSON.stringify(t.target)}](_in)`)}
       const _expected = ${expectedJs};
       return _s.runTileTest({ name: ${nameJs}, actual: _actual, panic: _panic, expected: _expected });
     },
   },`;
+}
+
+/**
+ * The seed goes in as a function so the runtime evaluates it after the reset, against the declared
+ * values and the empty route.
+ */
+function resetLiveJs(slotsJs: string): string {
+  return `_s.resetLive(App.live, App.slots, () => (${slotsJs}));`;
 }
 
 /**
@@ -368,12 +384,12 @@ function mockScriptJs(v: Expr, ctx: EvalCtx): string {
   );
 }
 
+/** The `$event` a test hands a reducer: the event's payload, or its `el` value. */
 function eventPayloadJs(event: Expr | undefined, ctx: EvalCtx): string {
   if (event === undefined) return "({})";
-  const fields = recordFieldsAt(event, "given.event");
-  const el = fields.find((f) => f.name === "el");
+  const { payload } = eventParts(recordValueAt(event, "given.event"));
+  const el = payload.find((f) => f.name === "el");
   if (el) return jsOfExpr(el.value, ctx);
-  const rest = fields.filter((f) => f.name !== "type" && f.name !== "target");
-  if (rest.length === 0) return "({})";
-  return jsOfExpr({ kind: "RecordLit", fields: rest, pos: event.pos }, ctx);
+  if (payload.length === 0) return "({})";
+  return jsOfExpr({ kind: "RecordLit", fields: payload, pos: event.pos }, ctx);
 }

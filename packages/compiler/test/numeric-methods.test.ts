@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { codesOf } from "./helpers/diagnostics.ts";
+import { codesOf, errorsOf } from "./helpers/diagnostics.ts";
 import { fnLowering } from "./helpers/module.ts";
+import { withReducer } from "./helpers/programs.ts";
 
 /** The generated body of `fn probe`, which is where the expression lands. */
 function loweringOf(expr: string): string {
@@ -112,6 +113,19 @@ app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
   });
 });
 
+/** The errors writing `expr` to the slot `target` draws, beside nominal number slots. */
+function messagesWriting(target: string, expr: string): string[] {
+  const defs = `type Cents = nominal Int
+type Yen = nominal Int
+type Pos = nominal Int where positive
+slot c : Cents = 0
+slot y : Yen = 0
+slot q : Pos = 1
+slot d : Duration = Duration.ms(5)
+slot t : Text = ""`;
+  return errorsOf(withReducer(defs, `${target} := ${expr}`)).map((e) => `${e.code} ${e.message}`);
+}
+
 describe("what the checker knows about the result", () => {
   it("takes floor / ceil / round as Int", () => {
     for (const m of ["floor", "ceil", "round"]) {
@@ -125,6 +139,40 @@ describe("what the checker knows about the result", () => {
       expect(codesFor("Float", `f.${m}`), m).toEqual([]);
       expect(codesFor("Int", `f.${m}`), m).toEqual(["E0201"]);
     }
+  });
+
+  it.each([
+    ["i.abs", "Int", "Text"],
+    ["f.abs", "Float", "Int"],
+    ["i.neg", "Int", "Text"],
+    ["f.neg", "Float", "Int"],
+    ["i.max(3)", "Int", "Text"],
+    ["i.max(0.5)", "Float", "Int"],
+    ["f.min(1)", "Float", "Int"],
+    ["i.clamp(0, 5)", "Int", "Text"],
+    ["i.clamp(0, 2.5)", "Float", "Int"],
+    ["f.max(i.pow(2))", "Float", "Int"],
+    ["i.clamp(0.5, i.pow(2))", "Float", "Int"],
+  ])("takes %s as %s, so writing it to a slot of %s is E0201", (expr, fits, misses) => {
+    expect(codesFor(fits, expr)).toEqual([]);
+    expect(codesFor(misses, expr)).toEqual(["E0201"]);
+  });
+
+  it.each([
+    ["c.neg", "y", ["E0201 Expected Yen but got Cents"]],
+    ["c.abs", "y", ["E0201 Expected Yen but got Cents"]],
+    ["-c", "y", ["E0201 Expected Yen but got Cents"]],
+    ["c.neg", "c", []],
+    ["c.abs", "c", []],
+    ["d.abs", "t", ["E0201 Expected Text but got Duration"]],
+    // `neg` breaks `positive`, so a `where` on the receiver does not hold of the answer.
+    ["q.neg", "y", []],
+  ])("takes %s on a nominal receiver as that nominal, written to %s", (expr, target, messages) => {
+    expect(messagesWriting(target, expr)).toEqual(messages);
+  });
+
+  it("leaves an Int's max undecided when its argument's type is", () => {
+    expect(codesFor("Text", "i.max(i.pow(2))")).toEqual([]);
   });
 
   it("leaves pow undecided rather than guessing", () => {
@@ -142,6 +190,10 @@ describe("a method written without the arguments it needs", () => {
   it("reports the bare spelling of a method that takes arguments", () => {
     expect(codesFor("Float", "f.pow")).toEqual(["E0213"]);
     expect(codesFor("Float", "f.min")).toEqual(["E0213"]);
+  });
+
+  it.each(["i.max", "i.clamp(0)"])("reports %s only as E0213, with no type to mismatch", (expr) => {
+    expect(codesFor("Text", expr)).toEqual(["E0213"]);
   });
 
   it("still reports the empty call", () => {

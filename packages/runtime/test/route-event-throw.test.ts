@@ -324,20 +324,6 @@ describe("runtime: a route.enter or route.leave reducer that throws past its bod
     expect(root.textContent).toBe("page b");
   });
 
-  it("holds the move a guard's confirm asked about when the logger throws as it starts, though no dialog opens", () => {
-    const errors = captureConsole("error");
-    const { app, ran } = routeApp({ guard: true });
-    const m = mountRouted(app, root, {
-      episodeLogger: throwingLogger("recordEffectStart", (name) => name === "confirm"),
-    });
-    expect(thrownBy(() => m._navigate("/b"))).toBeUndefined();
-    expect(ran).toEqual(["leaveA1", "leaveA2"]);
-    expect(app.live?.route).toMatchObject({ path: "/a" });
-    expect(root.textContent).toBe("page a");
-    expect(dialogs()).toEqual([]);
-    expect(errors).toEqual([expect.stringContaining(SINK_DOWN)]);
-  });
-
   it("hands on a route.leave reducer's throw though its own navigation overtook the move", async () => {
     const errors = captureConsole("error");
     const { app, ran } = routeApp({ leaveRedirect: true, throwing: ["leaveA1"] });

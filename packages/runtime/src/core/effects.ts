@@ -13,6 +13,7 @@ import {
   NONE,
   own,
 } from "./types.ts";
+import { valueEqual } from "./value-equal.ts";
 
 export function makeCapabilityRegistry(
   allowed: string[],
@@ -49,6 +50,31 @@ export function withAnalyticsDefault(
   return { ...(hostProviders ?? {}), "analytics.send": provider };
 }
 
+type PolicyKind = NonNullable<EffectSpec["policy"]>["kind"];
+
+/**
+ * Whether the dispatcher records an emit's `effect-start` at the emit under each policy, holding
+ * the launch back behind it (`debounce`, `queue`), rather than as the request launches. Keyed by
+ * every policy kind, so one added to `EffectSpec` is a type error here until listed.
+ */
+export const CLAIMS_START_AT_EMIT: { readonly [K in PolicyKind]: boolean } = {
+  latest: false,
+  "latest-per-key": false,
+  queue: true,
+  debounce: true,
+  throttle: false,
+  once: false,
+};
+
+/**
+ * Whether the dispatcher checks `cap` against `app.caps` before it launches a request: an empty
+ * cap, a presentation effect such as `scroll-to`, needs no permission, and an `http.cancel` effect
+ * releases a request rather than launching one.
+ */
+export function isGatedCap(cap: string): boolean {
+  return cap !== "" && cap !== "http.cancel";
+}
+
 // The id a reducer body keeps and the one the dispatcher runs the request under must agree, so
 // both ask here. `latest` and `latest-per-key` run one request per key, and the id names it.
 // Under every other policy each emit gets an id of its own. Inside a body its new part is recorded
@@ -59,6 +85,16 @@ export function emitId(eff: Pick<EffectSpec, "policy"> | undefined, emit: EmitSp
   if (p?.kind === "latest") return `${emit.effect}:_`;
   if (p?.kind === "latest-per-key") return `${emit.effect}:${emit.key ?? p.keyOf(emit.args[0])}`;
   return emit.id ?? `${emit.effect}#${readEnv("effect-id", newId)}`;
+}
+
+/** `emit` carrying the key its effect's `latest-per-key` policy reads, as a reducer body's emit does. */
+export function withPolicyKey(
+  eff: Pick<EffectSpec, "policy"> | undefined,
+  emit: EmitSpec,
+): EmitSpec {
+  const p = eff?.policy;
+  if (p?.kind !== "latest-per-key" || emit.key !== undefined) return emit;
+  return { ...emit, key: p.keyOf(emit.args[0]) };
 }
 
 type Dispatcher = {
@@ -104,7 +140,7 @@ export function makeEffectDispatcher(
     // Keyed by effect name: a debounce or throttle window, a once table and a queue belong to the
     // effect, not to one emit.
     timers: Map<string, TimerEntry>;
-    onceSeen: Map<string, Map<string, string>>;
+    onceSeen: Map<string, { input: unknown; id: string }[]>;
     queues: Map<string, Queue>;
     // The id of a `debounce` emit releasing the request it replaced, before it sets its own timer,
     // to its effect's name. A reducer the release's report runs can cancel it or emit the effect
@@ -168,8 +204,7 @@ export function makeEffectDispatcher(
     const presetToken = start?.token;
     let token = presetToken;
     try {
-      // Empty cap = standard presentation effect (e.g. scroll-to); no permission gate.
-      if (eff.cap !== "" && !caps.has(eff.cap)) {
+      if (isGatedCap(eff.cap) && !caps.has(eff.cap)) {
         settle(id);
         try {
           onRefusal(eff.name, { category: "capability", cap: eff.cap }, presetToken);
@@ -265,18 +300,26 @@ export function makeEffectDispatcher(
       const policy = eff.policy ?? { kind: "default" as const };
       const id = emitId(eff, emit);
       if (policy.kind === "once") {
-        const seen = state.onceSeen.get(eff.name) ?? new Map<string, string>();
-        const k = JSON.stringify(input ?? null);
-        const first = seen.get(k);
+        // A list, not a keyed table: no text key holds `==`, under which a File equals only itself
+        // and NaN equals nothing.
+        const seen = state.onceSeen.get(eff.name) ?? [];
+        const spent = input ?? null;
+        const first = seen.find((e) => valueEqual(e.input, spent));
         if (first !== undefined) {
-          if (state.inflight.has(first)) absorb(id, first);
+          if (state.inflight.has(first.id)) absorb(id, first.id);
           return;
         }
-        seen.set(k, id);
+        const entry = { input: spent, id };
+        seen.push(entry);
         state.onceSeen.set(eff.name, seen);
         // Only a throw as `effect-start` is recorded gives the input back: that is the host's
         // logger failing, not an outcome of the request.
-        void launch(eff, input, id, { unspend: () => seen.delete(k) });
+        void launch(eff, input, id, {
+          unspend: () => {
+            const at = seen.indexOf(entry);
+            if (at >= 0) seen.splice(at, 1);
+          },
+        });
         return;
       }
       if (policy.kind === "debounce") {

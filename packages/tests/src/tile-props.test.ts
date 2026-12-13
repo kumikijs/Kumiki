@@ -14,6 +14,8 @@ type Claim = {
   attrs?: Record<string, string | null>;
   /** CSS property -> value, read through the CSSOM on both sides. */
   style?: Record<string, string>;
+  /** The element's text. */
+  text?: string;
 };
 
 type Row = {
@@ -58,6 +60,7 @@ function check(el: HTMLElement, claim: Claim): void {
   for (const [prop, value] of Object.entries(claim.style ?? {})) {
     expect(el.style.getPropertyValue(prop), `css ${prop}`).toBe(value);
   }
+  if (claim.text !== undefined) expect(el.textContent).toBe(claim.text);
 }
 
 /** Rows whose claim holds on the client and on the server alike. */
@@ -228,6 +231,21 @@ const BOTH_PATHS: Row[] = [
     name: "an aria that is not a map writes no attribute at all",
     tile: 'text("z") {aria: "hi"}',
     claim: { attrs: { "aria-0": null, "aria-1": null } },
+  },
+  {
+    name: "an aria value is written as its show, a Bytes as its base64",
+    tile: 'column(text("x")) {aria: {label: Bytes.from-text("hi")}, aria-describedby: Bytes.from-text("id")}',
+    claim: { attrs: { "aria-label": "aGk=", "aria-describedby": "aWQ=" } },
+  },
+  {
+    name: "a check's label is its value's show, a Bytes as its base64",
+    tile: 'check(value=false) {label: Bytes.from-text("hi")}',
+    claim: { at: "span", text: "aGk=" },
+  },
+  {
+    name: "a fieldset's legend is its value's show, a Bytes as its base64",
+    tile: 'fieldset(text("x")) {legend: Bytes.from-text("hi")}',
+    claim: { at: "legend", text: "aGk=" },
   },
   {
     name: "grid rows mirror grid cols",

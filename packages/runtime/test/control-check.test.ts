@@ -209,6 +209,22 @@ describe("readControl finds the control a verb would drive", () => {
     );
   });
 
+  it.each([
+    ["itself", '<input id="a">', "a"],
+    ["the control inside a <label>", '<label id="a"><input id="c"></label>', "c"],
+    ["the control a <label> names", '<label id="a" for="c">x</label><input id="c">', "c"],
+    [
+      "the disabled control it sits in",
+      '<button id="c" disabled><span id="a"></span></button>',
+      "c",
+    ],
+  ])("hands a caller that asks the element it judged: %s", (_what, html, judgedId) => {
+    document.body.innerHTML = html;
+    const judged: { element?: Element } = {};
+    readControl(document.getElementById("a") as Element, judged);
+    expect(judged.element?.id).toBe(judgedId);
+  });
+
   it("does not ascend to a control that is not disabled", () => {
     expect(
       readControl(

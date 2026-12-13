@@ -1,4 +1,5 @@
-import { wildcardEqual } from "./wildcard.ts";
+import { _stdlibCore } from "../stdlib.ts";
+import { shownPattern, wildcardEqual } from "./wildcard.ts";
 
 export type TestResult = {
   name: string;
@@ -18,16 +19,35 @@ export type TestResult = {
   error?: string;
 };
 
-export function _jsonStr(v: unknown): string {
+/**
+ * A value as a test report writes it: its JSON, except for the two kinds JSON has no form for,
+ * which are written as `.show` writes them. A `Bytes` is its base64 text, in quotes, and a number
+ * that is not finite is `NaN`, `Infinity` or `-Infinity`. JSON would write the bytes as an object
+ * keyed by index and each such number as `null`, values no program holds.
+ */
+export function reportText(v: unknown): string {
   try {
-    return JSON.stringify(v);
+    return written(v) ?? String(v);
   } catch {
     return String(v);
   }
 }
 
+// `undefined` where JSON writes nothing: a field holding it is left out, and an element is `null`.
+function written(v: unknown): string | undefined {
+  if (typeof v === "number") return Number.isFinite(v) ? JSON.stringify(v) : String(v);
+  if (v instanceof Uint8Array) return JSON.stringify(_stdlibCore.show(v));
+  if (Array.isArray(v)) return `[${Array.from(v, (x) => written(x) ?? "null").join(",")}]`;
+  if (v === null || typeof v !== "object") return JSON.stringify(v);
+  const fields = Object.entries(v).flatMap(([k, x]) => {
+    const text = written(x);
+    return text === undefined ? [] : [`${JSON.stringify(k)}:${text}`];
+  });
+  return `{${fields.join(",")}}`;
+}
+
 function panicLine(panic: string): string {
-  return `panic: ${_jsonStr(panic)}`;
+  return `panic: ${reportText(panic)}`;
 }
 
 /** One report for a panic where a result was expected, so every runner prints it in the same lines. */
@@ -61,12 +81,12 @@ export function compareReducerExpect(
       ...(pass ? {} : { diffAt: "(panic)" }),
     };
   }
-  if (panic !== null) return unexpectedPanic(name, _jsonStr(expect.slots), panic);
+  if (panic !== null) return unexpectedPanic(name, reportText(expect.slots), panic);
   if (unhandledErr !== null) {
     return {
       name,
       pass: false,
-      expected: _jsonStr(expect.slots),
+      expected: reportText(expect.slots),
       actual: `unhandled effect error: ${unhandledErr} (no .err reducer)`,
       diffAt: "(unhandled effect error)",
     };
@@ -77,7 +97,7 @@ export function compareReducerExpect(
     // Wildcard-aware: `expect` is the pattern, `finalSlots[k]` the value.
     if (!wildcardEqual(expect.slots[k], finalSlots[k], finalSlots)) {
       diffAt = `slots.${k}`;
-      leaf = { expected: expect.slots[k], actual: finalSlots[k] };
+      leaf = { expected: shownPattern(expect.slots[k], finalSlots), actual: finalSlots[k] };
       break;
     }
   }
@@ -94,6 +114,7 @@ export function compareReducerExpect(
         }
         if (ex.argsSpecified && !wildcardEqual(ex.args, ac.args, finalSlots)) {
           diffAt = `effects[${i}].args`;
+          leaf = { expected: shownPattern(ex.args, finalSlots), actual: ac.args };
           break;
         }
       }
@@ -107,8 +128,8 @@ export function compareReducerExpect(
   return {
     name,
     pass: diffAt === undefined,
-    expected: `slots=${_jsonStr(expect.slots)} effects=${_jsonStr(expect.effects.map((e) => e.effect))}`,
-    actual: `slots=${_jsonStr(pickExpected(finalSlots))} effects=${_jsonStr(emits.map((e) => e.effect))}`,
+    expected: `slots=${reportText(expect.slots)} effects=${reportText(expect.effects.map((e) => e.effect))}`,
+    actual: `slots=${reportText(pickExpected(finalSlots))} effects=${reportText(emits.map((e) => e.effect))}`,
     ...(diffAt ? { diffAt } : {}),
     ...(leaf ? { leaf } : {}),
   };

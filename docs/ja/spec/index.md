@@ -85,7 +85,7 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [E0122](./errors.md#e0122-duplicate-pattern-bind) | `duplicate-pattern-bind` | reducer | コア |
 | [E0123](./errors.md#e0123-duplicate-effect-bind) | `duplicate-effect-bind` | reducer | コア |
 | [E0124](./errors.md#e0124-type-constructor-qualifier) | `type-constructor-qualifier` | type | コア |
-| [E0125](./errors.md#e0125-redirect-unbound-param) | `redirect-unbound-param` | app | ルーティング |
+| [E0125](./errors.md#e0125-redirect-unbound-param-redirect-off-origin) | `redirect-unbound-param` / `redirect-off-origin` | app | ルーティング |
 | [E0127](./errors.md#e0127-fn-as-value) | `fn-as-value` | all | コア |
 | [E0128](./errors.md#e0128-value-as-child) | `value-as-child` | tile | コア |
 | [E0129](./errors.md#e0129-unrendered-arg) | `unrendered-arg` | tile | コア |
@@ -112,8 +112,12 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [E0225](./errors.md#e0225-radio-bind-without-value) | `radio-bind-without-value` | tile | フォーム |
 | [E0226](./errors.md#e0226-input-bind-type) | `input-bind-type` | tile | フォーム |
 | [E0227](./errors.md#e0227-non-exhaustive-match) | `non-exhaustive-match` | type | コア |
+| [E0228](./errors.md#e0228-undef-route-pattern) | `undef-route-pattern` | reducer | ルーティング |
 | [E0229](./errors.md#e0229-bind-target-not-slot) | `bind-target-not-slot` | tile | フォーム |
+| [E0230](./errors.md#e0230-error-field-not-path) | `error-field-not-path` | tile | フォーム |
 | [E0231](./errors.md#e0231-reserved-type-name) | `reserved-type-name` | type | コア |
+| [E0232](./errors.md#e0232-index-into-set) | `index-into-set` | all | コア |
+| [E0233](./errors.md#e0233-policy-key-type) | `policy-key-type` | effect | HTTP/Storage |
 | [E0234](./errors.md#e0234-reserved-effect-name) | `reserved-effect-name` | effect | 標準ライブラリ |
 | [E0235](./errors.md#e0235-null-value) | `null-value` | all | コア |
 | [E0236](./errors.md#e0236-tile-as-content) | `tile-as-content` | tile | コア |
@@ -121,6 +125,7 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [E0238](./errors.md#e0238-unindexable-read) | `unindexable-read` | all | コア |
 | [E0239](./errors.md#e0239-negative-theme-length) | `negative-theme-length` | app | スタイル |
 | [E0240](./errors.md#e0240-reserved-field-name) | `reserved-field-name` | all | コア |
+| [E0242](./errors.md#e0242-parse-skips-refinement) | `parse-skips-refinement` | all | 標準ライブラリ |
 | [W0213](./errors.md#w0213-handler-on-inert-tile-warning) | `handler-on-inert-tile` | tile | コア |
 | [W0214](./errors.md#w0214-fmt-placeholder-argument-mismatch-warning) | `fmt-placeholder-argument-mismatch` | all | 標準ライブラリ |
 | [W0216](./errors.md#w0216-selection-beside-bind-warning) | `selection-beside-bind` | tile | フォーム |

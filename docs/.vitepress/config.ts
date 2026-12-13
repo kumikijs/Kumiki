@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { defineConfig } from "vitepress";
+import { join } from "node:path";
+import { createMarkdownRenderer, defineConfig } from "vitepress";
+import { codeTableProblems } from "./code-table";
 
 // Node's ESM loader evaluates this config and cannot import the .ts entry of @kumikijs/syntax,
 // so the grammar JSON is required directly.
@@ -11,6 +14,22 @@ export default defineConfig({
   head: [["link", { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }]],
   cleanUrls: true,
   ignoreDeadLinks: false,
+  // A dead link fails the build, and so does a spec index whose code table disagrees with Error Codes.
+  async buildEnd(site) {
+    const md = await createMarkdownRenderer(
+      site.srcDir,
+      site.markdown,
+      site.site.base,
+      site.logger,
+    );
+    const read = (page: string) => readFileSync(join(site.srcDir, page), "utf8");
+    const problems = codeTableProblems(md, site.site.locales, read);
+    if (problems.length > 0) {
+      throw new Error(
+        `The spec index's code table disagrees with Error Codes:\n${problems.join("\n")}`,
+      );
+    }
+  },
   markdown: {
     // Real Shiki grammar for Kumiki, shipped by @kumikijs/syntax.
     languages: [kumikiGrammar],

@@ -46,7 +46,13 @@ async function replay(episodes: EpisodeLogEntry[]) {
   const app = (await loadApp(EXAMPLE)) as LiveApp;
   const events: ReplayEvent[] = [];
   const report = replayEpisodes({
-    app: { live: app.live, slots: app.slots, reducers: app.reducers, effects: app.effects },
+    app: {
+      live: app.live,
+      slots: app.slots,
+      reducers: app.reducers,
+      effects: app.effects,
+      caps: app.caps,
+    },
     episodes,
     mocks: { fetchQuote: { policy: "from-log" } },
     observer: (ev) => {
@@ -62,7 +68,13 @@ async function episodeTest(episodes: EpisodeLogEntry[]) {
   const app = (await loadApp(EXAMPLE)) as LiveApp;
   return _stdlibTest.runEpisodeTest({
     name: "replays-from-log",
-    app: { live: app.live, slots: app.slots, reducers: app.reducers, effects: app.effects },
+    app: {
+      live: app.live,
+      slots: app.slots,
+      reducers: app.reducers,
+      effects: app.effects,
+      caps: app.caps,
+    },
     episodes,
     mocks: { fetchQuote: { policy: "from-log" } },
     expect: { slotsEqual: "from-log", noPanics: true },
@@ -140,7 +152,8 @@ describe("the entry reducer's recorded result is consumed", () => {
     return {
       live: {},
       slots: { got: { value: [] } },
-      effects: {},
+      effects: { load: { cap: "http.get" } },
+      caps: ["http.get"],
       reducers: [
         {
           name: "load.ok",

@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {
+      "label": "nothing is saved yet",
+      "expect": { "noErrors": true, "domIncludes": ["saves=0", "not saved"] }
+    },
+    {
+      "label": "saving runs its own effect and the standard log",
+      "do": { "clickText": "Save" },
+      "expect": {
+        "noErrors": true,
+        "state": { "saves": 1, "saved": "saved" },
+        "domIncludes": ["saves=1", "saved"]
+      }
+    }
+  ]
+}

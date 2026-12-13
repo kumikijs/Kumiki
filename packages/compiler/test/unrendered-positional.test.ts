@@ -1,7 +1,7 @@
 import { BUILTIN_TILES } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
 import { shownInPlaceOfPositional } from "../src/builtins.ts";
-import { checkSource } from "./helpers/diagnostics.ts";
+import { checkSource, valueAsChildMessage } from "./helpers/diagnostics.ts";
 
 const program = (home: string) => `tile Header = text("header")
 tile Card in={label: Text} = text($1.label)
@@ -245,8 +245,6 @@ describe("a builtin that renders its positional arguments as children", () => {
 
   it("keeps E0128 and its text(…) advice for a value", () => {
     const home = "card(42)";
-    expect(diagnostics(home)).toEqual([
-      `E0128 ${at(home, "42")} A value is not a tile: card renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — \`text(…)\` — or, for a \`let\`, write the value where it is used or compute it in a \`fn\``,
-    ]);
+    expect(diagnostics(home)).toEqual([`E0128 ${at(home, "42")} ${valueAsChildMessage("card")}`]);
   });
 });

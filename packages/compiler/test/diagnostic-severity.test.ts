@@ -7,6 +7,7 @@ import {
   parse,
   parseFailure,
   severityOf,
+  toJsonDiagnostic,
 } from "../src/index.ts";
 
 describe("severityOf", () => {
@@ -61,6 +62,41 @@ describe("parseFailure", () => {
       kind: "parse-error",
       message,
       pos: { line: 0, col: 0 },
+    });
+  });
+});
+
+describe("toJsonDiagnostic", () => {
+  const undef: KumikiError = {
+    code: "E0103",
+    kind: "undef-ref",
+    message: 'Reference to undefined name "x"',
+    pos: { line: 3, col: 7 },
+  };
+  const flat = { code: "E0103", kind: "undef-ref", message: undef.message, line: 3, col: 7 };
+
+  it.each([
+    { given: "an omitted severity", diagnostic: undef, severity: "error" },
+    { given: "a warning", diagnostic: { ...undef, severity: "warning" }, severity: "warning" },
+  ] as const)("flattens the position, and writes $given as $severity, last", ({
+    diagnostic,
+    severity,
+  }) => {
+    const json = toJsonDiagnostic(diagnostic);
+    expect(json).toEqual({ ...flat, severity });
+    expect(Object.keys(json)).toEqual([...Object.keys(flat), "severity"]);
+  });
+
+  it.each([
+    { field: "unrendered", value: "positional" },
+    { field: "accessor", value: "to-list" },
+    { field: "endedScope", value: "let-in" },
+    { field: "laterScope", value: "for-expr" },
+  ] as const)("keeps `$field`, which `kumiki fix` decides by", ({ field, value }) => {
+    expect(toJsonDiagnostic({ ...undef, [field]: value })).toEqual({
+      ...flat,
+      severity: "error",
+      [field]: value,
     });
   });
 });

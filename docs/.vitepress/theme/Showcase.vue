@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vu
 import { createKumikiHighlighter, type Highlight } from "./highlight";
 import { PREVIEW_SANDBOX } from "./preview";
 import { type Lang, previewApp, showcaseApps } from "./showcase";
+import { data as served } from "./showcase.data";
 
 const props = withDefaults(defineProps<{ lang?: Lang }>(), { lang: "en" });
 
@@ -15,7 +16,7 @@ const t = computed(() => TEXT[props.lang]);
 const apps = showcaseApps(props.lang);
 const selected = ref(apps[0]?.name ?? "");
 const app = computed(() => apps.find((a) => a.name === selected.value) ?? apps[0]);
-const preview = computed(() => (app.value ? previewApp(app.value.name) : undefined));
+const preview = computed(() => (app.value ? previewApp(app.value.name, served) : undefined));
 const highlight = shallowRef<Highlight>();
 const sourceHtml = computed(() =>
   app.value && highlight.value ? highlight.value(app.value.source) : "",

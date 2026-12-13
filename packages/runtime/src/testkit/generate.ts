@@ -1,5 +1,5 @@
 import { entryKey } from "../core.ts";
-import { _jsonStr } from "./expect.ts";
+import { reportText } from "./expect.ts";
 
 /** A type's generation recipe, emitted by codegen from the `for-all` types. */
 export type GenDesc =
@@ -13,6 +13,7 @@ export type GenDesc =
       form?: "email" | "url" | "uuid";
       oneOf?: (number | string)[];
     }
+  | { t: "Bytes" }
   | { t: "Bool" }
   | { t: "Unit" }
   | { t: "List"; elem: GenDesc }
@@ -28,6 +29,15 @@ export type GenDesc =
   /** A recursive type: inside `body`, `{t: "Rec", name}` is a step back into it. */
   | { t: "Fix"; name: string; body: GenDesc }
   | { t: "Rec"; name: string };
+
+/**
+ * Defines rather than assigns, since an assignment to `"__proto__"` hits the inherited setter and
+ * makes no entry; the flags match an assigned property, so spread, JSON and a later overwrite treat
+ * it alike.
+ */
+export function putOwn(o: Record<string, unknown>, k: string, v: unknown): void {
+  Object.defineProperty(o, k, { value: v, writable: true, enumerable: true, configurable: true });
+}
 
 /** Deterministic PRNG (mulberry32) so a failing property reproduces exactly. */
 export function _rng(seed: number): () => number {
@@ -53,6 +63,9 @@ const _GEN_ASCII = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ01234567
 
 /** How much longer than its shortest a generated text may be when nothing caps it. */
 const GEN_TEXT_SPAN = 50;
+
+/** The most bytes a generated `Bytes` holds. */
+const GEN_BYTES_MAX = 50;
 
 /**
  * A value of one of the shapes `email` / `url` / `uuid` refine to, within the lengths given. The
@@ -207,6 +220,11 @@ export function genValue(desc: GenDesc, rng: () => number, scope: GenScope = GEN
       for (let i = 0; i < len; i++) s += _GEN_ASCII[Math.floor(rng() * _GEN_ASCII.length)];
       return s;
     }
+    case "Bytes": {
+      const bytes = new Uint8Array(Math.floor(rng() * (GEN_BYTES_MAX + 1)));
+      for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(rng() * 256);
+      return bytes;
+    }
     case "Bool":
       return rng() < 0.5;
     case "Unit":
@@ -221,13 +239,13 @@ export function genValue(desc: GenDesc, rng: () => number, scope: GenScope = GEN
     case "Set": {
       const n = size();
       const o: Record<string, true> = {};
-      for (let i = 0; i < n; i++) o[entryKey(gen(desc.elem))] = true;
+      for (let i = 0; i < n; i++) putOwn(o, entryKey(gen(desc.elem)), true);
       return o;
     }
     case "Map": {
       const n = size();
       const o: Record<string, unknown> = {};
-      for (let i = 0; i < n; i++) o[entryKey(gen(desc.key))] = gen(desc.val);
+      for (let i = 0; i < n; i++) putOwn(o, entryKey(gen(desc.key)), gen(desc.val));
       return o;
     }
     case "Option":
@@ -243,7 +261,7 @@ export function genValue(desc: GenDesc, rng: () => number, scope: GenScope = GEN
     }
     case "Record": {
       const o: Record<string, unknown> = {};
-      for (const f of desc.fields) o[f.name] = gen(f.desc);
+      for (const f of desc.fields) putOwn(o, f.name, gen(f.desc));
       return o;
     }
     case "Tuple":
@@ -273,7 +291,7 @@ export function genValue(desc: GenDesc, rng: () => number, scope: GenScope = GEN
       return genValue(body, rng, { types: scope.types, depth: scope.depth + 1 });
     }
     default:
-      throw new Error(`no generator for the descriptor ${_jsonStr(desc)}`);
+      throw new Error(`no generator for the descriptor ${reportText(desc)}`);
   }
 }
 
@@ -315,6 +333,13 @@ function shrinkCandidates(
       // A form keeps the one of its shapes it was generated in.
       const shape = formShapes(desc).find((s) => s.test(v));
       return [...out].filter((c) => admits(desc, c) && (shape === undefined || shape.test(c)));
+    }
+    // Halving takes a long value down in a few rounds; dropping the last byte then stops it only at
+    // a failing prefix that passes without its last byte, which halving alone can step over.
+    case "Bytes": {
+      if (!(v instanceof Uint8Array) || v.length === 0) return [];
+      const lengths = new Set([0, Math.floor(v.length / 2), v.length - 1]);
+      return [...lengths].map((n) => v.slice(0, n));
     }
     case "List":
       if (!Array.isArray(v) || v.length === 0) return [];

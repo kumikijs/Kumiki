@@ -1,7 +1,8 @@
 import type { AppShape, CapabilityProvider, MountedApp } from "@kumikijs/runtime";
 import { defineKumikiElement } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bareApp, lifecycleReducer } from "./helpers/app.ts";
+import { bareApp, lifecycleReducer, mountApp } from "./helpers/app.ts";
+import { captureConsole } from "./helpers/console.ts";
 import { freshRoot, freshTag, type SlotElement } from "./helpers/dom.ts";
 import { tick } from "./helpers/time.ts";
 
@@ -319,5 +320,126 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     expect(el.textContent).toBe("Count: 1");
     el.setSlot("count", 4);
     expect(el.textContent).toBe("Count: 4");
+  });
+});
+
+describe("a write to a name the app declares no slot for", () => {
+  let host: HTMLElement;
+  beforeEach(() => {
+    host = freshRoot();
+  });
+  afterEach(() => {
+    host.remove();
+    vi.restoreAllMocks();
+  });
+
+  const written = { count: 7 };
+  type Entry = {
+    options: (name: string) => Parameters<typeof defineKumikiElement>[2];
+    write: (el: SlotElement, name: string) => void;
+  };
+  const entries: [string, Entry][] = [
+    ["el.setSlot", { options: () => ({}), write: (el, name) => el.setSlot(name, written) }],
+    ["el.setSlots", { options: () => ({}), write: (el, name) => el.setSlots({ [name]: written }) }],
+    [
+      "an attribute attributeSlots maps to it",
+      {
+        options: (name) => ({ attributeSlots: { "data-x": { slot: name, parse: () => written } } }),
+        write: (el) => el.setAttribute("data-x", "7"),
+      },
+    ],
+  ];
+  const names = ["conut", "toString", "__proto__"];
+
+  it.each(
+    entries.flatMap(([entry, how]) => names.map((name) => [entry, name, how] as const)),
+  )("%s refuses %j, leaves the table as it was, and warns with the name", (_, name, how) => {
+    const tag = freshTag();
+    const app = makeApp();
+    defineKumikiElement(tag, app, how.options(name));
+    const el = document.createElement(tag) as SlotElement;
+    host.appendChild(el);
+    const live = app.live as Record<string, unknown>;
+    const before = { ...live };
+    const warnings = captureConsole("warn");
+    how.write(el, name);
+    expect(Object.getPrototypeOf(live)).toBe(Object.prototype);
+    expect(Object.getOwnPropertyNames(live)).toEqual(Object.keys(before));
+    expect(live).toEqual(before);
+    expect(warnings).toEqual([expect.stringContaining(`no slot named "${name}"`)]);
+  });
+
+  it("names every slot the write could have meant, `route` included", () => {
+    const app = mountApp(makeApp());
+    const warnings = captureConsole("warn");
+    app._setSlot("conut", 3);
+    expect(warnings).toEqual([expect.stringContaining("(its slots: count, name, route)")]);
+  });
+
+  // A refinement's refusal is silent: a bound control refuses that way on every bad keystroke.
+  it.each([
+    { name: "conut", value: 3, accepted: false, warned: 1 },
+    { name: "toString", value: 3, accepted: false, warned: 1 },
+    { name: "__proto__", value: 3, accepted: false, warned: 1 },
+    { name: "count", value: -1, accepted: false, warned: 0 },
+    { name: "count", value: 3, accepted: true, warned: 0 },
+    { name: "route", value: "a copy of the route", accepted: true, warned: 0 },
+  ])("the setSlot seam answers $name = $value with $accepted and warns $warned time(s)", ({
+    name,
+    value,
+    accepted,
+    warned,
+  }) => {
+    const app = mountApp(makeApp());
+    const written = name === "route" ? { ...(app.live.route as object) } : value;
+    const before = { ...app.live };
+    const warnings = captureConsole("warn");
+    expect(app._setSlot(name, written)).toBe(accepted);
+    expect(app.live).toEqual(accepted ? { ...before, [name]: written } : before);
+    if (accepted) expect(app.live[name]).toBe(written);
+    expect(Object.getPrototypeOf(app.live)).toBe(Object.prototype);
+    expect(warnings).toHaveLength(warned);
+  });
+
+  it.each([
+    { write: "setSlot count = 5", run: (el: SlotElement) => el.setSlot("count", 5), taken: true },
+    {
+      write: "setSlot count = -1",
+      run: (el: SlotElement) => el.setSlot("count", -1),
+      taken: false,
+    },
+    { write: "setSlot conut = 5", run: (el: SlotElement) => el.setSlot("conut", 5), taken: false },
+    {
+      write: "setSlots of count and name",
+      run: (el: SlotElement) => el.setSlots({ count: 5, name: "ada" }),
+      taken: true,
+    },
+    {
+      write: "setSlots of count and conut",
+      run: (el: SlotElement) => el.setSlots({ conut: 1, count: 5 }),
+      taken: false,
+    },
+    {
+      write: "setSlots of count = -1 and name",
+      run: (el: SlotElement) => el.setSlots({ count: -1, name: "ada" }),
+      taken: false,
+    },
+  ])("the element's $write answers $taken", ({ run, taken }) => {
+    const tag = freshTag();
+    defineKumikiElement(tag, makeApp());
+    const el = document.createElement(tag) as SlotElement;
+    host.appendChild(el);
+    captureConsole("warn");
+    expect(run(el)).toBe(taken);
+  });
+
+  it("setSlots makes every write it is handed, past one that is refused", () => {
+    const tag = freshTag();
+    defineKumikiElement(tag, makeApp());
+    const el = document.createElement(tag) as SlotElement;
+    host.appendChild(el);
+    captureConsole("warn");
+    el.setSlots({ conut: 1, count: -1, name: "ada" });
+    expect(el.getSlot("name")).toBe("ada");
   });
 });

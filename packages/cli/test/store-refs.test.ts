@@ -187,6 +187,22 @@ ${APP_A}`;
       refusal:
         "Cannot rename tile.leaf to total: tile.App names total at 4:27, where it reads slot.total and would read tile.total instead",
     },
+    {
+      qname: "tile.leaf",
+      to: "spinner",
+      extra: "",
+      child: "leaf()",
+      refusal:
+        "Cannot rename tile.leaf to spinner: tile.App reads it at 4:19, where spinner would read the builtin spinner instead",
+    },
+    {
+      qname: "tile.leaf",
+      to: "spinner",
+      extra: "",
+      child: "when(c, leaf)",
+      refusal:
+        "Cannot rename tile.leaf to spinner: tile.App reads it at 4:27, where spinner would read the builtin spinner instead",
+    },
   ])("refuses to rename $qname to $to beside column($child) and writes nothing", ({
     qname,
     to,
@@ -198,6 +214,12 @@ ${APP_A}`;
     const before = read(f);
     expect(() => renameDef(f, qname, to)).toThrow(refusal);
     expect(read(f)).toBe(before);
+  });
+
+  it("renames a tile to a builtin's name where it is written alone in a container, which still renders it", () => {
+    const out = renamed(seed(CAPTURE("", "leaf")), "tile.leaf", "spinner");
+    expect(out).toContain('tile spinner = text("t")');
+    expect(out).toContain("tile App = column(spinner)");
   });
 
   it("does not count a definition as a reference to itself", () => {

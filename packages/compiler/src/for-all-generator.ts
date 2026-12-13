@@ -163,8 +163,9 @@ function primDesc(name: PrimName): GenDesc {
     case "Float":
       return { t: "Float" };
     case "Text":
-    case "Bytes":
       return { t: "Text" };
+    case "Bytes":
+      return { t: "Bytes" };
     case "Bool":
       return { t: "Bool" };
     case "Unit":
@@ -226,6 +227,7 @@ function partsOf(d: GenDesc): GenDesc[] {
     case "Int":
     case "Float":
     case "Text":
+    case "Bytes":
     case "Bool":
     case "Unit":
     case "Rec":
@@ -264,6 +266,7 @@ function rank(d: GenDesc, ranks: Ranks): number {
     case "Int":
     case "Float":
     case "Text":
+    case "Bytes":
     case "Bool":
     case "Unit":
       return 0;
@@ -326,6 +329,7 @@ function boundRecursion(d: GenDesc, ranks: Ranks): GenDesc {
     case "Int":
     case "Float":
     case "Text":
+    case "Bytes":
     case "Bool":
     case "Unit":
       return d;

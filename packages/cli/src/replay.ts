@@ -113,9 +113,14 @@ export function formatEvent(ev: ReplayEvent): string | null {
       if (ev.source === "ignored") {
         return `  [effect-end] ${ev.name} (ignored)`;
       }
+      if (ev.source === "missing") {
+        return `  [effect-end] ${ev.name} (no recorded result left)`;
+      }
       const tag = ev.source === "from-log" ? "" : ` (mock:${ev.source})`;
       return `  [effect-end] ${ev.name} ${ev.outcome} = ${jsonOrNull(ev.value)}${tag}`;
     }
+    case "effect-cancel":
+      return `  [effect-cancel] ${ev.name}`;
     case "signal-update":
       return `  [signal-update] dirty=[${ev.dirty.join(",")}]`;
     case "panic": {
@@ -138,7 +143,8 @@ export function formatEvent(ev: ReplayEvent): string | null {
       return lines.join("\n");
     }
     case "episode-end":
-      return null;
+      // A cut chain's slots are not where it would have ended, so the trace says where it stopped.
+      return ev.chainCut ? `  (${ev.chainCut.message})` : null;
   }
 }
 
@@ -171,7 +177,13 @@ export async function replayCmd(
   }
 
   const report = replayEpisodes({
-    app: { live: app.live, slots: app.slots, reducers: app.reducers, effects: app.effects },
+    app: {
+      live: app.live,
+      slots: app.slots,
+      reducers: app.reducers,
+      effects: app.effects,
+      caps: app.caps,
+    },
     episodes,
     mocks: opts.mocks,
     ...(opts.untilStep !== undefined ? { untilStep: opts.untilStep } : {}),
@@ -193,6 +205,12 @@ export async function replayCmd(
       .join(", ");
     console.log(`entry results missing: ${formatted}`);
   }
+  if (report.fromLogResultsMissing.length > 0) {
+    const formatted = report.fromLogResultsMissing
+      .map((m) => `${m.episodeId}: ${m.effect}`)
+      .join(", ");
+    console.log(`from-log results missing: ${formatted}`);
+  }
   if (report.stoppedAt !== null) {
     console.log(`(stopped at step ${report.stoppedAt})`);
   }
@@ -209,7 +227,18 @@ export async function replayCmd(
     const formatted = report.unhandledErrors.map((u) => `${u.episodeId}: ${u.effect}`).join(", ");
     console.error(`unhandled effect errors: ${formatted}`);
   }
-  if (report.panics.length > 0 || report.unhandledErrors.length > 0 || notReplayed.length > 0) {
-    process.exit(1);
+  if (report.chainsCut.length > 0) {
+    const formatted = report.chainsCut.map((c) => `${c.episodeId}: ${c.message}`).join("; ");
+    console.error(`chains cut: ${formatted}`);
+  }
+  if (
+    report.panics.length > 0 ||
+    report.unhandledErrors.length > 0 ||
+    notReplayed.length > 0 ||
+    report.chainsCut.length > 0
+  ) {
+    // Not `process.exit`: that drops what a pipe has not yet taken of a long trace, its last
+    // lines and the final slots among it.
+    process.exitCode = 1;
   }
 }

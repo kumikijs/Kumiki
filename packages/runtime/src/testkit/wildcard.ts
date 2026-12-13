@@ -1,5 +1,4 @@
-import { entryKey } from "../core.ts";
-import { valueEqual } from "../stdlib.ts";
+import { entryKey, valueEqual } from "../core.ts";
 
 // `@@`-prefixed sentinels never collide with a Kumiki field name.
 export const WILD = "@@kumiki:wild";
@@ -84,4 +83,40 @@ export function wildcardEqual(
     return wildcardEqual(eo[WILD_KEY], ao[leftover[0] as string], finalSlots);
   }
   return leftover.length === 0;
+}
+
+const ANY_ID_SHOWN = "<any-id>";
+
+/**
+ * `pattern` as a failing test shows it: each `<slots.X>` as slot X after execution and each
+ * `<any-id>` as `"<any-id>"`, so no sentinel reaches the printed arrow.
+ */
+export function shownPattern(pattern: unknown, finalSlots: Record<string, unknown>): unknown {
+  if (isWildValue(pattern)) {
+    return pattern[WILD] === "slot" ? slotWildValue(pattern, finalSlots) : ANY_ID_SHOWN;
+  }
+  if (Array.isArray(pattern)) return pattern.map((x) => shownPattern(x, finalSlots));
+  // A `Bytes` holds no sentinel, and the report writes it as base64 only while it stays one.
+  if (pattern === null || typeof pattern !== "object" || pattern instanceof Uint8Array)
+    return pattern;
+  const po = pattern as Record<string, unknown>;
+  const shown: Record<string, unknown> = {};
+  const put = (k: string, v: unknown): void => {
+    if (!Object.hasOwn(shown, k)) Object.defineProperty(shown, k, { value: v, enumerable: true });
+  };
+  for (const k of Object.keys(po)) {
+    if (k === WILD_KEY || k === WILD_MEMBERS || k === WILD_SLOT_KEYS) continue;
+    put(k, shownPattern(po[k], finalSlots));
+  }
+  if (Object.hasOwn(po, WILD_KEY)) put(ANY_ID_SHOWN, shownPattern(po[WILD_KEY], finalSlots));
+  if (Object.hasOwn(po, WILD_SLOT_KEYS)) {
+    for (const [w, v] of po[WILD_SLOT_KEYS] as [Record<string, unknown>, unknown][]) {
+      put(entryKey(slotWildValue(w, finalSlots)), shownPattern(v, finalSlots));
+    }
+  }
+  const members = Object.hasOwn(po, WILD_MEMBERS) ? (po[WILD_MEMBERS] as number) : 0;
+  for (let i = 1; i <= members; i++) {
+    put(members === 1 ? ANY_ID_SHOWN : `${ANY_ID_SHOWN} ${i}`, true);
+  }
+  return shown;
 }

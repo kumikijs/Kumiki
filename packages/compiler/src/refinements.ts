@@ -260,7 +260,7 @@ function argFits(kind: ArgKind, arg: RefinementArg | undefined): boolean {
 }
 
 /** How argument `i` of `r` reads in a message: as written, and quoted when it is text. */
-function showArg(r: Refinement, i: number): string {
+export function showArg(r: Refinement, i: number): string {
   const arg = r.args[i];
   if (arg === undefined) return "nothing";
   return r.numbers?.find((n) => n.index === i)?.raw ?? JSON.stringify(arg);

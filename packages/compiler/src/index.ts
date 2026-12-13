@@ -68,10 +68,12 @@ export {
 export {
   A11Y_CODES,
   check,
+  type JsonDiagnostic,
   type KumikiError,
   ROUTE_SLOT_FIELDS,
   type Severity,
   servesNotFound,
   severityOf,
+  toJsonDiagnostic,
 } from "./typecheck.ts";
 export { UI_LIFTS, type UiLift } from "./ui-lifts.ts";

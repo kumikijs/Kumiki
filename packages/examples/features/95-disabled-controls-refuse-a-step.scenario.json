@@ -154,6 +154,26 @@
       }
     },
     {
+      "label": "focus on the check is refused through its label, as click is",
+      "do": {
+        "focus": "#agree"
+      },
+      "expect": {
+        "noErrors": true,
+        "actionErrorIncludes": ["the <input> inside the <label> it matched is disabled"]
+      }
+    },
+    {
+      "label": "and so is blur",
+      "do": {
+        "blur": "#agree"
+      },
+      "expect": {
+        "noErrors": true,
+        "actionErrorIncludes": ["the <input> inside the <label> it matched is disabled"]
+      }
+    },
+    {
       "label": "readonly refuses the typing alone — focus still runs",
       "do": {
         "focus": "#sealed"

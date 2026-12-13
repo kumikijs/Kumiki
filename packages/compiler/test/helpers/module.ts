@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { codegen, compile, type ExtendedCodegenOptions, lex, parse } from "@kumikijs/compiler";
-import type { AppShape } from "@kumikijs/runtime";
+import type { AppShape, TestResult } from "@kumikijs/runtime";
 import { expect } from "vitest";
 import { removeScratch } from "./scratch.ts";
 
@@ -67,6 +67,25 @@ export async function loadApp<T>(src: string, prefix?: string): Promise<T> {
   return mod.createApp();
 }
 
+/**
+ * What a fresh app instance from `src` renders at its first route. `live` is written over its
+ * slots' values first, the way a value a provider hands back can hold what no literal spells, such
+ * as the nullish field an HTTP JSON body omits.
+ */
+export async function renderedRoot<N>(
+  src: string,
+  opts: { prefix?: string; live?: Record<string, unknown> } = {},
+): Promise<N> {
+  const app = await loadApp<{ routes: { tile: () => N | undefined }[]; live: object }>(
+    src,
+    opts.prefix,
+  );
+  Object.assign(app.live, opts.live);
+  const tree = app.routes[0]?.tile();
+  if (tree === undefined) expect.fail("the app routes nothing to its first route");
+  return tree;
+}
+
 /** Where a `Decoder.Json(T)` check stops: the predicate or shape refused, and the path to it. */
 export type DecodeFailure = { kind: string; args: unknown[]; path: unknown[] };
 
@@ -120,3 +139,30 @@ export const keyedLoopsIn = (js: string): string[] => [
 /** The generated module for `src` without running `check` first. */
 export const loweredOf = (src: string): string =>
   codegen(parse(lex(src)), { runtimeSpecifier: "./runtime.js" }).js;
+
+/** A test the generated module carries; running it gives its report. */
+export type GeneratedTest = { name: string; run: () => TestResult };
+
+/**
+ * The app a module generated with `includeTests` exports, as `A` plus its tests in the order
+ * written. Its tests share one slot table, so what one leaves shows in the next.
+ */
+export async function loadTestedApp<A = object>(
+  js: string,
+  prefix?: string,
+): Promise<A & { _tests: GeneratedTest[] }> {
+  return (await importModule<{ default: A & { _tests: GeneratedTest[] } }>(js, prefix)).default;
+}
+
+/** The tests `src` generates, in the order written, on one fresh app instance. */
+export async function loadTests(src: string, prefix?: string): Promise<GeneratedTest[]> {
+  return (await loadTestedApp(compileOrFail(src, { ...LOADABLE, includeTests: true }), prefix))
+    ._tests;
+}
+
+/** Runs the test of `tests` called `name`; a name it lacks fails the test rather than skipping. */
+export function runTest(tests: GeneratedTest[], name: string): TestResult {
+  const test = tests.find((t) => t.name === name);
+  if (!test) expect.fail(`no generated test named ${name}`);
+  return test.run();
+}

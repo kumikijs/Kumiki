@@ -1,0 +1,3 @@
+{
+  "GET /api/notes": { "text": "ada's notes" }
+}

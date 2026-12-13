@@ -6,7 +6,7 @@ import { withApp } from "./helpers/source.ts";
 
 type Row = {
   label: string;
-  tile: "button" | "link" | "image";
+  tile: "button" | "link" | "image" | "Pic";
   args?: string;
   block?: string;
   /** Whether the row's check reports it. */
@@ -19,6 +19,7 @@ const CHECKED: Record<Row["tile"], { code: string; attr: string }> = {
   button: { code: "E0701", attr: "aria-label" },
   link: { code: "E0703", attr: "aria-label" },
   image: { code: "E0702", attr: "alt" },
+  Pic: { code: "E0702", attr: "alt" },
 };
 
 const ROWS: Row[] = [
@@ -127,36 +128,26 @@ const ROWS: Row[] = [
     renders: "Close",
   },
   { label: "image, no alt", tile: "image", args: 'src="a.png"', reported: true, renders: null },
-  // A value that is not a Text counts as written, in either spelling, and the element does not
-  // carry it as a name: #988 types these props.
+  // A user tile's call-site prop replaces its root's, so an alt written there is the image's.
   {
-    label: "button, aria-label argument that is a variant",
-    tile: "button",
-    args: "aria-label=Dot",
+    label: "user tile whose root is an image, alt argument from a slot",
+    tile: "Pic",
+    args: "alt=name",
     reported: false,
-    renders: "[object Object]",
+    renders: "Close",
   },
   {
-    label: "link, aria-label argument that is a variant",
-    tile: "link",
-    args: 'to="/", aria-label=Dot',
+    label: "user tile whose root is an image, alt prop from a slot",
+    tile: "Pic",
+    block: "alt: name",
     reported: false,
-    renders: "[object Object]",
+    renders: "Close",
   },
   {
-    label: "image, alt argument that is a variant",
-    tile: "image",
-    args: 'src="a.png", alt=Dot',
+    label: "user tile whose root is an image, no alt at its call site",
+    tile: "Pic",
     reported: false,
-    renders: null,
-  },
-  {
-    label: "button, an aria-label argument under a prop that is a variant",
-    tile: "button",
-    args: 'aria-label="Close"',
-    block: "aria-label: Dot",
-    reported: false,
-    renders: "[object Object]",
+    renders: "A",
   },
 ];
 
@@ -167,7 +158,7 @@ function call(row: Row, i: number): string {
 
 // One row per line, so a diagnostic's line says which row it is about.
 const HEADER = `slot name : Text = "Close"
-type Glyph = Dot | Ring
+tile Pic = image(src="a.png", alt="A")
 tile Probe = column(`;
 const FIRST_ROW_LINE = HEADER.split("\n").length + 1;
 const SOURCE = withApp(`${HEADER}\n${ROWS.map(call).join(",\n")})`, "Probe");

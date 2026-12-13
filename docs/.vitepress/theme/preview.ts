@@ -63,10 +63,14 @@ export const DEMO_PROVIDERS = `globalThis.__kumikiProviders = {
   ${TELEMETRY_PROVIDER},
 };`;
 
-export function buildSrcdoc(js: string, seams: string = DEMO_PROVIDERS): string {
+/**
+ * `served` is markup the root holds before any script runs. Pass it only with seams that set
+ * `hydrate`, or the mount appends a second tree beside it.
+ */
+export function buildSrcdoc(js: string, seams: string = DEMO_PROVIDERS, served = ""): string {
   return `<!doctype html><html><head><meta charset="utf-8">
 <style>body{font-family:system-ui,sans-serif;margin:0;padding:16px}</style></head>
-<body><div id="root"></div>
+<body><div id="root">${served}</div>
 <script>${SANDBOX_PREAMBLE}
 ${seams}</script>
 <script type="module">${js}</script></body></html>`;
@@ -80,7 +84,7 @@ export type ExamplePreview = { kind: "ok"; srcdoc: string } | { kind: "err"; mes
 
 export const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-export function previewDocument(source: string, seams?: string): ExamplePreview {
+export function previewDocument(source: string, seams?: string, served?: string): ExamplePreview {
   let result: ReturnType<typeof compile>;
   try {
     result = compileToJs(source);
@@ -90,7 +94,7 @@ export function previewDocument(source: string, seams?: string): ExamplePreview 
   if (result.kind === "fail") {
     return { kind: "err", message: result.errors.map((e) => `${e.code} ${e.message}`).join("; ") };
   }
-  return { kind: "ok", srcdoc: buildSrcdoc(result.js, seams) };
+  return { kind: "ok", srcdoc: buildSrcdoc(result.js, seams, served) };
 }
 
 export function compileExample(name: string): ExamplePreview {

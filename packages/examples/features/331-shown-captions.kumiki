@@ -1,0 +1,35 @@
+# Feature (stdlib.md): a `check`'s or `radio`'s `label`, a `fieldset`'s
+# `legend` and each ARIA value render their value as `show` does, as a tile's
+# text does.
+#
+# - A `Bytes` there is its base64: the label below reads `aGk=`, where it
+#   rendered nothing, and the `aria-label` is `aGk=` rather than `104,105`.
+# - A variant is its tag, and a `Bool` ARIA value is the `true` / `false`
+#   ARIA reads; both follow the slot behind them.
+# - A label a user tile's call site writes over its root's is shown the same
+#   way: the tuple below reads `(1, 2)`.
+
+type Size = Small | Large
+
+slot size  : Size = Small
+slot agree : Bool = false
+
+reducer toggle on=ui.click(Agree) do= agree := not agree
+reducer grow   on=ui.click(Grow)  do= size := Large
+
+tile Agree = check(value=agree) {label: Bytes.from-text("hi")}
+tile Pick  = radio(group="size", value="s", selected=(size == Small)) {label: size}
+tile Grow  = button(text="Grow")
+tile Box   = check(value=false) {label: "x"}
+
+tile App = column(
+             fieldset(Agree, Pick) {legend: Bytes.from-text("terms")},
+             Box {label: (1, 2)},
+             Grow,
+             text("agree=" + agree.show))
+           {aria: {expanded: agree, label: Bytes.from-text("hi")}}
+
+app ShownCaptions
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

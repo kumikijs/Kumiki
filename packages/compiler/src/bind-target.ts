@@ -1,5 +1,6 @@
 import type { Expr } from "./ast.ts";
 import { isUnwrapStep, type PathStep, UNWRAP_SEGMENT } from "./codegen/path-segment.ts";
+import { textLiteral } from "./text-literal.ts";
 
 export type BindStep = Expr & { kind: "FieldAccess" | "Index" | "MethodCall" };
 
@@ -29,4 +30,44 @@ export function bindTarget(value: Expr): BindTarget {
     else path.push(isUnwrapStep(step.field, step.accessKind) ? UNWRAP_SEGMENT : step.field);
   }
   return { root: cur, steps, path };
+}
+
+/**
+ * A call step spelled as the program writes it, for a message to quote: its arguments print as
+ * `…`, as {@link targetAsWritten} prints any expression it cannot spell.
+ */
+export function callStepAsWritten(step: Expr & { kind: "MethodCall" }): string {
+  return `.${step.method}(${step.args.length === 0 ? "" : "…"})`;
+}
+
+/**
+ * `value` spelled as the program writes it, for a message to quote. A position has no end, so the
+ * source text cannot be cut out: a call's arguments, a variant's payload and any other expression
+ * print as `…`.
+ */
+export function targetAsWritten(value: Expr): string {
+  switch (value.kind) {
+    case "Ref":
+      return value.name;
+    case "Str":
+      return textLiteral(value.value);
+    case "Num":
+      return value.raw;
+    case "Bool":
+      return String(value.value);
+    case "Unit":
+      return "()";
+    case "UnaryOp":
+      return `${value.op}${targetAsWritten(value.rhs)}`;
+    case "Variant":
+      return value.payload.length === 0 ? value.name : `${value.name}(…)`;
+    case "FieldAccess":
+      return `${targetAsWritten(value.base)}.${value.field}`;
+    case "Index":
+      return `${targetAsWritten(value.base)}[${targetAsWritten(value.index)}]`;
+    case "MethodCall":
+      return `${targetAsWritten(value.receiver)}${callStepAsWritten(value)}`;
+    default:
+      return "…";
+  }
 }

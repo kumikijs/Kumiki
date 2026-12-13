@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { _stdlibCore } from "../src/stdlib.ts";
+import { picked } from "./helpers/files.ts";
 
 describe("value equality", () => {
   const { eq, contains, listUnique } = _stdlibCore;
@@ -63,10 +64,6 @@ describe("value equality", () => {
   });
 
   it("keeps apart two picked files whose name, size and type agree", () => {
-    const picked = (body: string) => {
-      const file = new File([body], "a.txt", { type: "text/plain" });
-      return { name: file.name, size: file.size, type: file.type, _file: file };
-    };
     const a = picked("aaa");
     const b = picked("bbb");
     expect(eq(a, b)).toBe(false);

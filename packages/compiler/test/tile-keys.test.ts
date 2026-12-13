@@ -1,6 +1,6 @@
 import { _stdlibCore } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { compileOrFail, keyedLoopsIn, loadApp } from "./helpers/module.ts";
+import { compileOrFail, keyedLoopsIn, renderedRoot } from "./helpers/module.ts";
 import { withApp } from "./helpers/programs.ts";
 
 type Node = {
@@ -10,12 +10,8 @@ type Node = {
 };
 
 /** The tree `/` of the program `defs` completes renders. */
-async function rendered(defs: string): Promise<Node> {
-  const app = await loadApp<{ routes: { tile: () => Node }[] }>(withApp(defs), "keys");
-  const tree = app.routes[0]?.tile();
-  if (!tree) expect.fail("the app routes nothing to `/`");
-  return tree;
-}
+const rendered = (defs: string): Promise<Node> =>
+  renderedRoot<Node>(withApp(defs), { prefix: "keys" });
 
 /** The key of each node the tile `tile` renders in `tree`, in document order. */
 function keysOf(tree: Node, tile: string): (string | undefined)[] {

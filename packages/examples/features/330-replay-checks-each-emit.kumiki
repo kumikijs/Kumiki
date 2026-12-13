@@ -1,0 +1,51 @@
+# Feature (runtime.md, testing.md): replay looks each emit up as the live
+# dispatcher does, so it refuses the emits the dispatcher refuses, and no
+# others.
+#
+# Live, an emit naming no effect in `app.effects`, or one of an effect whose
+# capability `app.caps` does not declare, runs nothing and records a `panic`
+# step, under the category `effect` or `capability`. Replay re-runs the
+# reducer and refuses that emit too: it records the same panic, with the steps
+# the dispatcher writes around it, and no `effect-start` the run did not have.
+#
+# The compiler rejects both emits, so a program can only show the other side.
+# `save` emits `persist`, its own effect under a capability `caps` declares,
+# and `log`, a standard effect. A mount installs `log` into `app.effects`, so
+# the compiled program's own table lacks it, and replay, which mounts nothing,
+# does not refuse it for that. The fixture next to this file was recorded from
+# the scenario with `kumiki run --episode-log`. `replay-clean` replays it and
+# expects no panic and the slots the log recorded.
+#
+# `packages/runtime/test/capability-refusal.test.ts` records a live episode of
+# each refusal, replays it, and compares the steps.
+# `packages/tests/src/replay-checks-each-emit.test.ts` runs `replay-clean`
+# over the fixture and over the log the scenario records.
+
+slot saves : Int  = 0
+slot saved : Text = "not saved"
+
+effect persist cap=storage.write
+               in=Text
+               out=Result(Unit, Text)
+               map-request={key: "note", value: $1}
+
+reducer save on=ui.click(SaveBtn)
+    do= saves := saves + 1
+        emit persist("draft")
+        emit log({level: "info", message: "saving", data: {"note": "draft"}})
+reducer persisted on=persist.ok(_, _)   do= saved := "saved"
+reducer failed    on=persist.err($e, _) do= saved := $e
+
+tile SaveBtn = button(text="Save", onClick=save)
+tile App     = column(text("saves=" + saves.show), text(saved), SaveBtn) {pad: "md", gap: "sm"}
+
+app ReplayChecksEachEmit
+    caps   = [storage.write, log.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test replay-clean =
+    episode-test
+        load   = "330-replay-checks-each-emit.fixture.jsonl"
+        mocks  = {persist: from-log}
+        expect = {slots-equal: from-log, no-panics: true, no-errors: true}

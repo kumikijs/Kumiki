@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {
+      "label": "the blob starts as the bytes of hi, shown as base64",
+      "expect": { "noErrors": true, "domIncludes": ["blob: aGk=", "recodes: 0"] }
+    },
+    {
+      "label": "recode reads the base64 back to the same bytes",
+      "do": { "click": "#recode" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["blob: aGk=", "recodes: 1"],
+        "state": { "recodes": 1 }
+      }
+    }
+  ]
+}

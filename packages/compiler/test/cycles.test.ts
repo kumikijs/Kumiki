@@ -128,6 +128,16 @@ ${TAIL}`);
     ]);
   });
 
+  it("follows a loop between lowercase tiles called as children", () => {
+    const loop = checkSource(`tile a = column(b())
+tile b = column(a())
+tile App = column(a())
+${TAIL}`);
+    expect(loop.map((e) => [e.message, `${e.pos.line}:${e.pos.col}`])).toEqual([
+      [`Tile "a" expands into itself (a → b → a)`, "1:17"],
+    ]);
+  });
+
   const valuePositions: [string, string][] = [
     ["text's content", `column(text(leaf))`],
     ["heading's content", `column(heading(leaf))`],

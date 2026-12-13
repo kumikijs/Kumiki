@@ -24,22 +24,29 @@ export function isPanic(e: unknown): e is KumikiPanic {
 /** Why the dispatcher could not run an emit, as the category its report carries. */
 export type EmitRefusal = { category: "effect" } | { category: "capability"; cap: string };
 
-export function reportRefusedEmit(
+/** The panic record of an emit the dispatcher refused, as a replay of the emit makes it too. */
+export function refusedEmitRecord(
   effect: string,
   why: EmitRefusal,
 ): PanicRecord & { location: string } {
-  const location = `effect "${effect}"`;
-  const rec: PanicRecord & { location: string } = {
+  return {
     message:
       why.category === "effect"
         ? `effect "${effect}" is not declared in app.effects`
         : `capability "${why.cap}" is not declared in app.caps`,
-    location,
+    location: `effect "${effect}"`,
     stack: undefined,
     cause: undefined,
     category: why.category,
   };
-  reportPanicRecord(location, rec, "panic");
+}
+
+export function reportRefusedEmit(
+  effect: string,
+  why: EmitRefusal,
+): PanicRecord & { location: string } {
+  const rec = refusedEmitRecord(effect, why);
+  reportPanicRecord(rec.location, rec, "panic");
   return rec;
 }
 
@@ -206,11 +213,14 @@ export function reportUnhandledEffectError(effect: string, value: unknown): void
   console.error(`[kumiki] effect "${effect}" returned an error with no .err reducer: ${message}`);
 }
 
-/** A minimal top-level fallback for a render panic with no enclosing boundary. */
-export function renderPanicFallback(e: unknown): HTMLElement {
+/**
+ * A minimal top-level fallback for a render panic with no enclosing boundary, naming `at` as where
+ * it happened, or else the location the panic carries.
+ */
+export function renderPanicFallback(e: unknown, at?: string): HTMLElement {
   const { message, location } = panicInfo(e, "tile-render");
   const div = document.createElement("div");
-  div.dataset.kumikiPanic = location ?? "";
+  div.dataset.kumikiPanic = at ?? location ?? "";
   div.setAttribute("role", "alert");
   div.textContent = `Something went wrong: ${message}`;
   return div;

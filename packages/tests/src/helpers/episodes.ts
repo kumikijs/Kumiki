@@ -58,7 +58,13 @@ export async function replayEpisode(
 ): Promise<ReturnType<typeof replayEpisodes>> {
   const app = (await load()) as LiveApp;
   return replayEpisodes({
-    app: { live: app.live, slots: app.slots, reducers: app.reducers, effects: app.effects },
+    app: {
+      live: app.live,
+      slots: app.slots,
+      reducers: app.reducers,
+      effects: app.effects,
+      caps: app.caps,
+    },
     episodes: [ep],
     mocks: {},
     observer: () => "continue",

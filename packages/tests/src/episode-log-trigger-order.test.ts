@@ -13,7 +13,13 @@ async function replay(episodes: EpisodeLogEntry[]) {
   const app = (await loadApp(EXAMPLE)) as LiveApp;
   const ran: string[] = [];
   const report = replayEpisodes({
-    app: { live: app.live, slots: app.slots, reducers: app.reducers, effects: app.effects },
+    app: {
+      live: app.live,
+      slots: app.slots,
+      reducers: app.reducers,
+      effects: app.effects,
+      caps: app.caps,
+    },
     episodes,
     mocks: { save: { policy: "from-log" } },
     observer: (ev) => {

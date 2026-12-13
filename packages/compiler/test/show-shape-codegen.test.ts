@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compileOrFail, loadApp } from "./helpers/module.ts";
+import { compileOrFail, renderedRoot } from "./helpers/module.ts";
 import { withRoot } from "./helpers/programs.ts";
 
 /** Each line of `js` that declares or fills a shape. */
@@ -110,14 +110,14 @@ slot r : R = {__proto__: {}, kids: []}`,
 
   it("shows through the declared shapes when the app runs", async () => {
     type Node = { text?: string; children?: Node[] };
-    const app = await loadApp<{ routes: { tile: () => Node }[] }>(
+    const tree = await renderedRoot<Node>(
       withRoot(
         'text("t: " + t), text("u: " + t)',
         `type Tree = {label: Text, kids: List(Tree), marks: Set(Int)}
 slot t : Tree = {label: "a", kids: [{label: "b", kids: [], marks: [2]}], marks: [1]}`,
       ),
     );
-    const texts = (app.routes[0]?.tile().children ?? []).map((c) => c.text);
+    const texts = (tree.children ?? []).map((c) => c.text);
     const shown = '{label: "a", kids: [{label: "b", kids: [], marks: [2]}], marks: [1]}';
     expect(texts).toEqual([`t: ${shown}`, `u: ${shown}`]);
   });

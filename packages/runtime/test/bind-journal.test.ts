@@ -465,7 +465,13 @@ describe("replaying a journalled bind write", () => {
     const app = replayableApp({ slots: { v: { value: "" }, w: { value: "" } } });
     const seen: ReplayEvent[] = [];
     const report = replayEpisodes({
-      app: { live: app.live, slots: app.slots, reducers: app.reducers, effects: app.effects },
+      app: {
+        live: app.live,
+        slots: app.slots,
+        reducers: app.reducers,
+        effects: app.effects,
+        caps: app.caps,
+      },
       episodes: [
         bindEpisode("ep_1", { slot: "v", value: "a", before: "", after: "a" }),
         bindEpisode("ep_2", { slot: "w", value: "b", before: "", after: "b" }),
@@ -548,7 +554,13 @@ describe("an episode-test's `slots-equal: from-log` over a log that ends with a 
     const app = replayableApp({ slots: { v: { value: "", ...meta } } });
     return _stdlibTest.runEpisodeTest({
       name: "ends-typing",
-      app: { live: app.live, slots: app.slots, reducers: app.reducers, effects: app.effects },
+      app: {
+        live: app.live,
+        slots: app.slots,
+        reducers: app.reducers,
+        effects: app.effects,
+        caps: app.caps,
+      },
       episodes: log,
       mocks: {},
       expect: { slotsEqual: "from-log", noPanics: true },
@@ -564,7 +576,13 @@ describe("an episode-test's `slots-equal: from-log` over a log that ends with a 
     expect(
       _stdlibTest.runEpisodeTest({
         name: "ends-typing",
-        app: { live: app.live, slots: app.slots, reducers: app.reducers, effects: app.effects },
+        app: {
+          live: app.live,
+          slots: app.slots,
+          reducers: app.reducers,
+          effects: app.effects,
+          caps: app.caps,
+        },
         episodes: log,
         mocks: {},
         expect: { slotsEqual: "from-log", noPanics: true },

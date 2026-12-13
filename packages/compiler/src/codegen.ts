@@ -128,7 +128,10 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   lines.push("");
 
   lines.push("const _live = {};");
-  lines.push("for (const [k, v] of Object.entries(_slots)) _live[k] = v.value;");
+  // A slot whose initial value threw has no value, so a hot update finds none to keep for it.
+  lines.push(
+    'for (const [k, v] of Object.entries(_slots)) if (!("thrown" in v)) _live[k] = v.value;',
+  );
   lines.push("");
 
   lines.push("const _reducers = [");

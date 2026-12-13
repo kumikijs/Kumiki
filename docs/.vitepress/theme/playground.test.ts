@@ -184,6 +184,14 @@ describe("kumiki_compile", () => {
     });
   });
 
+  it("hands on the field `kumiki fix` decides its repair by, as the MCP server does", () => {
+    const source = program('text="Count"');
+    expect(mounted().playground.compileSource(source)).toEqual({
+      ok: false,
+      diagnostics: [expect.objectContaining({ code: "E0129", unrendered: "text-prop" })],
+    });
+  });
+
   it.each(UNPARSABLE)("fails $given with the compiler's E0000", ({ source }) => {
     expect(mounted().playground.compileSource(source)).toEqual({
       ok: false,

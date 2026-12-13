@@ -1,0 +1,43 @@
+# Feature: a panic in the key of an `app.init` entry is told to `app.error`,
+# and the app still mounts (spec/http.md, spec/lifecycle.md).
+#
+# `load` runs one request per account under `policy=latest-per-key`, keyed by
+# the `account` slot. No reducer body emits the `app.init` entry, so its key is
+# read as the mount dispatches it, against the slots as that mount finds them.
+#
+# With an account set, the request runs and `notes` shows its answer. Sign out
+# empties `account`. Mounted again, the app reads the key, and `account.get`
+# panics on `None`: `app.error` is told under category "effect" and location
+# `effect "load"`, the request does not run, and the page still renders.
+#
+# The scenario walks the first mount and the sign-out.
+# `packages/tests/src/init-key-panic.test.ts` mounts the app again after the
+# sign-out, which a scenario cannot do.
+
+slot account : Option(Text) = Some("ada")
+slot notes   : Text         = "-"
+slot crash   : Text         = "-"
+
+effect load cap=http.get
+            in=Text
+            out=Result(Text, HttpError)
+            policy=latest-per-key(account.get)
+            map-request={url: "/api/" + $1, decode: Decoder.Text}
+
+reducer loaded  on=load.ok($body, _) do= notes := $body
+reducer failed  on=load.err($err, _) do= notes := "err: " + $err.message
+reducer signOut on=ui.click(SignOut) do= account := None
+reducer onCrash on=app.error         do= crash := $event.category + " in " + $event.location + ": " + $event.message
+
+tile SignOut = button(text="Sign out", onClick=signOut) {id: "sign-out"}
+
+tile App = column(
+    SignOut,
+    text("notes: " + notes),
+    text("crash: " + crash)
+) {pad: "lg", gap: "md"}
+
+app InitKeyPanicReported
+    caps   = [http.get]
+    routes = {"/" -> App, "/404" -> App}
+    init   = [load("notes")]

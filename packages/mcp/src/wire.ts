@@ -5,20 +5,13 @@ import {
   type TestPatchBlock,
   UnreadableLockFileError,
 } from "@kumikijs/cli";
-import { type KumikiError, type Severity, severityOf } from "@kumikijs/compiler";
+import { type JsonDiagnostic, type KumikiError, toJsonDiagnostic } from "@kumikijs/compiler";
 import { CapabilityManifestError } from "@kumikijs/compiler/node";
 
-export type Diagnostic = {
-  code: string;
-  kind: string;
-  message: string;
-  line: number;
-  col: number;
-  severity: Severity;
-};
+export type Diagnostic = JsonDiagnostic;
 
 export const DIAGNOSTIC_SHAPE =
-  'Each diagnostic is `{code, kind, message, line, col, severity}`; `severity` is `"error"` (the file fails `check`, and `build` too unless only a `strict*` toggle surfaced it) or `"warning"` (advisory: reported, but fails neither; docs/spec/errors.md).';
+  'Each diagnostic is `{code, kind, message, line, col, severity}`; `severity` is `"error"` (the file fails `check`, and `build` too unless only a `strict*` toggle surfaced it) or `"warning"` (advisory: reported, but fails neither; docs/spec/errors.md). Some also carry one of the fields naming which repair applies (the one `kumiki_fix` decides by), set only where it applies: `unrendered` on E0129, `accessor` on E0218, and `endedScope` or `laterScope` on E0103; branch on it rather than on the wording of the message.';
 
 export type ToolText = { content: { type: "text"; text: string }[] };
 
@@ -59,14 +52,7 @@ export function json(value: unknown): string {
 }
 
 export function toDiagnostics(errors: KumikiError[]): Diagnostic[] {
-  return errors.map((e) => ({
-    code: e.code,
-    kind: e.kind,
-    message: e.message,
-    line: e.pos.line,
-    col: e.pos.col,
-    severity: severityOf(e),
-  }));
+  return errors.map(toJsonDiagnostic);
 }
 
 /** Each `reason` keeps its own payload, so reading `reason` alone is never misleading. */

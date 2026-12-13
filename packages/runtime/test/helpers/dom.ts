@@ -7,8 +7,8 @@ export function freshRoot(parent: HTMLElement = document.body): HTMLElement {
 
 /** An element `defineKumikiElement` defines, with the slot API it adds. */
 export type SlotElement = HTMLElement & {
-  setSlot(name: string, value: unknown): void;
-  setSlots(values: Record<string, unknown>): void;
+  setSlot(name: string, value: unknown): boolean;
+  setSlots(values: Record<string, unknown>): boolean;
   getSlot(name: string): unknown;
   readonly slots: Record<string, unknown>;
 };

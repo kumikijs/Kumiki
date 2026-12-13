@@ -106,6 +106,20 @@ describe("a generated value is a value of its for-all type", () => {
     }
   });
 
+  it("generates a Bytes as 0 to 50 bytes, any byte value among them", () => {
+    const values = generate({ t: "Bytes" });
+    for (const v of values) {
+      expect(v instanceof Uint8Array, JSON.stringify(v)).toBe(true);
+      expect((v as Uint8Array).length).toBeLessThanOrEqual(50);
+    }
+    const lengths = new Set(values.map((v) => (v as Uint8Array).length));
+    expect(lengths.size).toBeGreaterThan(10);
+    expect(lengths).toContain(0);
+    expect(lengths).toContain(50);
+    // A byte no ASCII text holds, so the values are not text's bytes.
+    expect(values.some((v) => (v as Uint8Array).some((byte) => byte > 127))).toBe(true);
+  });
+
   it("keys a Map by a Tuple the way the runtime keys one", () => {
     // An entry `insert` puts there is keyed by the pair's JSON; any other key no lookup could find.
     const values = generate({
@@ -116,6 +130,21 @@ describe("a generated value is a value of its for-all type", () => {
     const keys = values.flatMap((m) => Object.keys(m as Record<string, unknown>));
     expect(keys.length).toBeGreaterThan(0);
     for (const k of keys) expect(k).toMatch(/^\[-?\d+,-?\d+\]$/);
+  });
+
+  it("keys a Map by a Bytes the way the runtime keys one", () => {
+    // `insert` keys an entry by `entryKey` of its bytes; any other key no lookup could find.
+    const values = generate({ t: "Map", key: { t: "Bytes" }, val: { t: "Int" } });
+    const keys = values.flatMap((m) => Object.keys(m as Record<string, unknown>));
+    expect(keys.length).toBeGreaterThan(0);
+    for (const k of keys) {
+      const bytes = Object.values(JSON.parse(k) as Record<string, unknown>);
+      expect(
+        bytes.every((b) => Number.isInteger(b) && Number(b) >= 0 && Number(b) <= 255),
+        k,
+      ).toBe(true);
+      expect(_stdlib.entryKey(Uint8Array.from(bytes as number[]))).toBe(k);
+    }
   });
 
   it("generates a recursive union to a bounded depth, every level a value of it", () => {
@@ -187,6 +216,53 @@ describe("a shrunk counterexample is a value of its for-all type", () => {
     expect(s).toHaveLength(2);
   });
 
+  it("shrinks a failing Bytes to its shortest failing prefix, every candidate a Bytes", () => {
+    const tried: unknown[] = [];
+    let lastFailing: unknown;
+    const r = _stdlib.runPropertyTest({
+      name: "under-three",
+      vars: { b: { t: "Bytes" } },
+      trial: ({ b }) => {
+        tried.push(b);
+        const holds = (b as Uint8Array).length < 3;
+        if (!holds) lastFailing = b;
+        return holds;
+      },
+      seed: 3,
+    });
+    expect(r.pass).toBe(false);
+    expect(tried.filter((b) => !(b instanceof Uint8Array))).toEqual([]);
+    expect(lastFailing).toBeInstanceOf(Uint8Array);
+    expect((lastFailing as Uint8Array).length).toBe(3);
+    // The generated case is tried first without any of its bytes, then with its first half.
+    const at = tried.findIndex((b) => (b as Uint8Array).length >= 3);
+    const generated = tried[at] as Uint8Array;
+    expect(tried.slice(at + 1, at + 3)).toEqual([
+      generated.slice(0, 0),
+      generated.slice(0, Math.floor(generated.length / 2)),
+    ]);
+  });
+
+  it.each([
+    ["one byte", 1, 45],
+    ["36 bytes", 36, 3],
+  ])("shrinks a Bytes of %s that fails at every length to the empty Bytes", (_, start, seed) => {
+    const seen: unknown[] = [];
+    const r = _stdlib.runPropertyTest({
+      name: "never-bytes",
+      vars: { b: { t: "Bytes" } },
+      trial: ({ b }) => {
+        seen.push(b);
+        return false;
+      },
+      seed,
+    });
+    expect(r.pass).toBe(false);
+    expect(seen[0]).toHaveLength(start);
+    expect(seen.at(-1)).toEqual(new Uint8Array(0));
+    expect(r.actual).toBe('counterexample (case 1/100): {"b":""}');
+  });
+
   it("shrinks a Tuple element by element and keeps its arity", () => {
     const { p } = minimal({
       p: {
@@ -214,6 +290,90 @@ describe("a shrunk counterexample is a value of its for-all type", () => {
         },
       }),
     ).toEqual({ r: { a: 5, b: "" } });
+  });
+});
+
+describe("a key named __proto__ is a key like any other", () => {
+  /** `Text where one-of("__proto__")`, so every key a Map or Set of it holds is that one. */
+  const PROTO_TEXT: GenDesc = { t: "Text", oneOf: ["__proto__"] };
+  const PROTO_OR_A: GenDesc = { t: "Text", oneOf: ["__proto__", "a"] };
+  const SMALL_INT: GenDesc = { t: "Int", min: 3, max: 9 };
+  /** `{__proto__: <desc>, n: Int}` */
+  const protoRecord = (desc: GenDesc): GenDesc => ({
+    t: "Record",
+    fields: [
+      { name: "__proto__", desc },
+      { name: "n", desc: SMALL_INT },
+    ],
+  });
+
+  /**
+   * The distinct lists of own keys among `desc`'s generated values that hold any, whether some value
+   * holds any, and whether every value is a plain object.
+   */
+  function ownKeys(desc: GenDesc): { keys: string[]; someHeld: boolean; plain: boolean } {
+    const values = generate(desc) as object[];
+    const held = values.filter((v) => Object.keys(v).length > 0);
+    return {
+      keys: [...new Set(held.map((v) => Object.keys(v).join(",")))],
+      someHeld: held.length > 0,
+      plain: values.every((v) => Object.getPrototypeOf(v) === Object.prototype),
+    };
+  }
+
+  // An object, unlike an Int, is one an assignment to "__proto__" would make the prototype.
+  it.each<[string, GenDesc, string]>([
+    ["a record field of an Int", protoRecord(SMALL_INT), "__proto__,n"],
+    ["a record field of a record", protoRecord(protoRecord(SMALL_INT)), "__proto__,n"],
+    ["a Set member", { t: "Set", elem: PROTO_TEXT }, "__proto__"],
+    ["a Map key to an Int", { t: "Map", key: PROTO_TEXT, val: SMALL_INT }, "__proto__"],
+    [
+      "a Map key to a record",
+      { t: "Map", key: PROTO_TEXT, val: protoRecord(SMALL_INT) },
+      "__proto__",
+    ],
+  ])("generates %s as an own key", (_, desc, keys) => {
+    expect(ownKeys(desc)).toEqual({ keys: [keys], someHeld: true, plain: true });
+  });
+
+  it.each<[string, GenDesc]>([
+    ["an Int", SMALL_INT],
+    ["a record", protoRecord(SMALL_INT)],
+  ])("hands a trial a binder named __proto__ of %s as its own entry", (_, desc) => {
+    const r = _stdlib.runPropertyTest({
+      name: "proto-binder",
+      vars: Object.fromEntries([["__proto__", desc]]),
+      trial: (b) => Object.hasOwn(b, "__proto__") && Object.getPrototypeOf(b) === Object.prototype,
+    });
+    expect(r).toMatchObject({ pass: true, cases: 100 });
+  });
+
+  it.each<[string, Record<string, GenDesc>, string]>([
+    ["a binder", Object.fromEntries([["__proto__", SMALL_INT]]), '{"__proto__":3}'],
+    ["a record field", { r: protoRecord(SMALL_INT) }, '{"r":{"__proto__":3,"n":3}}'],
+  ])("shrinks and reports %s named __proto__", (_, vars, counterexample) => {
+    const r = _stdlib.runPropertyTest({ name: "never", vars, trial: () => false, seed: 3 });
+    expect(r.actual).toBe(`counterexample (case 1/100): ${counterexample}`);
+  });
+
+  it.each<[string, GenDesc, string]>([
+    ["Map", { t: "Map", key: PROTO_OR_A, val: { t: "Int", min: 3, max: 3 } }, '{"__proto__":3}'],
+    ["Set", { t: "Set", elem: PROTO_OR_A }, '{"__proto__":true}'],
+  ])("shrinks a %s to the __proto__ entry a trial fails on", (_, desc, entry) => {
+    /** The `m` a trial failing while it holds "__proto__" reports, shrunk or as generated. */
+    const reported = (shrink: boolean): string | undefined => {
+      const r = _stdlib.runPropertyTest({
+        name: "proto-entry",
+        vars: { m: desc },
+        trial: (b) => !Object.hasOwn(b.m as object, "__proto__"),
+        seed: 1,
+        shrink,
+      });
+      return r.actual?.slice(r.actual.indexOf("{"));
+    };
+    // The generated `m` holds "a" as well, or shrinking would have nothing to drop.
+    expect(reported(false)).not.toBe(`{"m":${entry}}`);
+    expect(reported(true)).toBe(`{"m":${entry}}`);
   });
 });
 
