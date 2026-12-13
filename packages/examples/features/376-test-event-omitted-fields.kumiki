@@ -1,8 +1,8 @@
 # Feature (testing.md): a field a test's `given.event` leaves out holds a
 # value of its type. An `app.error` reducer reads `$event` as a `PanicInfo`,
 # and a `route.error(<pattern>)` reducer as a `RouteErrorInfo`. A test names
-# only the fields it needs; each one it leaves out holds what a panic with no
-# message, location, episode or cause hands the reducer:
+# only the fields it needs; each one it leaves out holds a blank value of its
+# type, as a `route` seed's left-out fields hold the empty route's:
 #
 #   message    ""          location  ""
 #   episode-id None        cause     None

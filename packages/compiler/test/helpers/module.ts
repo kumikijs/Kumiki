@@ -61,15 +61,6 @@ export function compileOrFail(
   return result.js;
 }
 
-/** What running each `test` definition of `src`'s generated module reports, in order. */
-export async function testResultsOf(src: string, prefix = "tests"): Promise<TestResult[]> {
-  const mod = await importModule<{ default: { _tests: { run: () => TestResult }[] } }>(
-    compileOrFail(src, { ...LOADABLE, includeTests: true }),
-    prefix,
-  );
-  return mod.default._tests.map((t) => t.run());
-}
-
 /** A fresh app instance from `src`'s generated module. */
 export async function loadApp<T>(src: string, prefix?: string): Promise<T> {
   const mod = await importModule<{ createApp: () => T }>(compileOrFail(src, LOADABLE), prefix);
@@ -167,6 +158,11 @@ export async function loadTestedApp<A = object>(
 export async function loadTests(src: string, prefix?: string): Promise<GeneratedTest[]> {
   return (await loadTestedApp(compileOrFail(src, { ...LOADABLE, includeTests: true }), prefix))
     ._tests;
+}
+
+/** What running each test `src` generates reports, in the order written, on one fresh app. */
+export async function testResultsOf(src: string, prefix?: string): Promise<TestResult[]> {
+  return (await loadTests(src, prefix)).map((t) => t.run());
 }
 
 /** Runs the test of `tests` called `name`; a name it lacks fails the test rather than skipping. */

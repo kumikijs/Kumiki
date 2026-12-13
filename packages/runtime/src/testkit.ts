@@ -85,20 +85,36 @@ function failureWay(e: unknown): string {
 
 const ROUTE_ERROR = /^route\.error\((.*)\)$/;
 
-// The `$event` a test hands `r`: a panic reducer reads each field the test leaves out as a panic
-// with no message, location, episode or cause hands it, and a `route.error` reducer reads the
-// pattern it names, as a live render panic hands it. Any other reducer reads the written fields.
+// The `$event` a test hands `r`. A panic reducer's trigger types it, so each field the test leaves
+// out holds a blank value of its type, a `route.error` reducer's `pattern` is the one it names, and
+// an `app.error` reducer reads no `pattern`, which a test writes where an invariant runs reducers of
+// both kinds. A field the type does not declare fails the test rather than being hidden by the
+// blank values, since an `el` value the checker cannot type can carry one. Any other reducer reads
+// the written fields.
 function testEvent(r: ReducerSpec, written: Record<string, unknown>): Record<string, unknown> {
   if (r.event.kind !== "lifecycle") return written;
   const route = ROUTE_ERROR.exec(r.event.name);
   if (r.event.name !== "app.error" && !route) return written;
+  const type = route ? "RouteErrorInfo" : "PanicInfo";
+  if (typeof written !== "object" || written === null || Array.isArray(written)) {
+    throw new Error(
+      `given.event hands reducer "${r.name}" ${reportText(written)}, which is not a ${type}`,
+    );
+  }
   const blank = userPanicInfo(
     { message: "", location: undefined, stack: undefined, cause: undefined, category: "unknown" },
     "",
     undefined,
   );
-  const pattern = route?.[1] === undefined ? {} : { pattern: JSON.parse(route[1]) as string };
-  return { ...blank, ...pattern, ...written };
+  const { pattern, ...fields } = written;
+  const stray = Object.keys(fields).find((k) => !Object.hasOwn(blank, k));
+  if (stray !== undefined) {
+    throw new Error(
+      `given.event hands reducer "${r.name}" the field "${stray}", which ${type} does not declare`,
+    );
+  }
+  if (!route) return { ...blank, ...fields };
+  return { ...blank, pattern: pattern ?? (JSON.parse(route[1] as string) as string), ...fields };
 }
 
 export const _stdlibTest = {
@@ -136,7 +152,7 @@ export const _stdlibTest = {
     const r = app.reducers.find((x) => x.name === name);
     if (!r) throw new Error(`reducer "${name}" not found`);
     const ev = testEvent(r, event);
-    const settled = settleBatch(app.live, r.apply(app.live, { $el: ev, $event: ev }), app.slots);
+    const settled = settleBatch(app.live, r.apply(app.live, { $el: event, $event: ev }), app.slots);
     if ("rejected" in settled) throw new RejectedStep(name, settled.rejected);
     return { slots: settled.slots };
   },
@@ -284,7 +300,7 @@ export const _stdlibTest = {
       const tr = app.reducers.find((r) => r.name === target);
       if (!tr) throw new Error(`reducer ${target} not found`);
       const ev = testEvent(tr, el);
-      const res0 = tr.apply(live, { $el: ev, $event: ev });
+      const res0 = tr.apply(live, { $el: el, $event: ev });
       if (writeSlots(tr.name, res0)) enqueue(res0.emits);
       // The reducer under test starts the chain, so the limit counts it first.
       let ran = 1;

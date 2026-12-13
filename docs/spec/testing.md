@@ -108,13 +108,17 @@ has every `PanicInfo` field. Without the check,
 `given.event: {message: 5}` ran an `app.error` reducer that writes
 `$event.message` into a `Text` slot, and left an `Int` there, and a misspelt
 `mesage` reached the reducer as a field it never reads. A field the test leaves
-out holds what a panic with no message, location, episode or cause hands the
-reducer, as a `route` seed's left-out fields hold the empty route's: `message`
-and `location` are `""`, `episode-id` and `cause` are `None`, `category` is
-`"unknown"`, and a `route.error(<pattern>)` reducer's `pattern` is the one it
-names. So `given.event: {}`, or no `given.event` at all, runs the reducer on a
-whole `PanicInfo`, and where an invariant runs reducers of both kinds, each
-reads the fields the test leaves out as its own type's. On every other trigger `$event` has no declared type, and its payload is not
+out holds a blank value of its type, as a `route` seed's left-out fields hold
+the empty route's: `message` and `location` are `""`, `episode-id` and `cause`
+are `None`, `category` is `"unknown"`, and a `route.error(<pattern>)` reducer's
+`pattern` is the one it names. So `given.event: {}`, or no `given.event` at all,
+runs the reducer on a whole `PanicInfo`. Where an invariant runs reducers of
+both kinds, each reads the fields the test leaves out as its own type's, and the
+`app.error` reducer reads no `pattern`. Only `$event` is filled in: a live panic
+hands the reducer no `$el`, so `$el` holds just the fields the test writes. A
+field neither type declares, which an `el` value the checker cannot type can
+still carry, fails the test rather than reaching the reducer.
+On every other trigger `$event` has no declared type, and its payload is not
 checked.
 
 A slot is *readable* in a test body — the value is the one the slot holds — and
@@ -241,7 +245,7 @@ test route-defaults-to-empty =
         expect = {slots: {seen: "/"}}
 ```
 
-`given.slots` may name `route` to drive a reducer that branches on the current one. This is the one place the harness does *more* than `mount`: a route named in part takes the empty route's values for the fields it leaves out, so an abbreviation cannot hand the reducer an undefined field.
+`given.slots` may name `route` to drive a reducer that branches on the current one. Here the harness does *more* than `mount`, as it does for a panic reducer's `$event` ([§8.1.1](#_8-1-1-the-names-a-test-body-writes)): a route named in part takes the empty route's values for the fields it leaves out, so an abbreviation cannot hand the reducer an undefined field.
 
 ```kumiki fragment
 test route-seeded-in-part =

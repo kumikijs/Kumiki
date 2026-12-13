@@ -243,7 +243,7 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
       const _r = App.reducers.find((r) => r.name === ${JSON.stringify(t.target)});
       if (!_r) throw new Error("reducer ${t.target} not found");
       const _ev = _s.testEvent(_r, _el);
-      ${underTestJs("_res", "_r.apply(App.live, { $el: _ev, $event: _ev })")}
+      ${underTestJs("_res", "_r.apply(App.live, { $el: _el, $event: _ev })")}
       return _s.runReducerTest({ name: ${nameJs}, target: ${JSON.stringify(t.target)}, givenSlots: { ...App.live }, slotMetas: App.slots, result: _res, panic: _panic, expect: ${expectJs} });
     },
   },`;
@@ -386,8 +386,9 @@ function mockScriptJs(v: Expr, ctx: EvalCtx): string {
 }
 
 /**
- * The fields a test writes for a reducer's `$event`: the event's payload, or its `el` value. The
- * runner lays them over what the reducer's trigger hands a field the test leaves out.
+ * The fields a test writes for a reducer's `$event`: the event's payload, or its `el` value. Where
+ * the trigger types `$event`, the runner fills in each field the test leaves out with a blank value
+ * of its type; `$el` keeps the written fields.
  */
 function eventPayloadJs(event: Expr | undefined, ctx: EvalCtx): string {
   if (event === undefined) return "({})";
