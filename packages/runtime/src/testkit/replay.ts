@@ -36,6 +36,7 @@ import type {
   EpisodeReducerStep,
   EpisodeStepLite,
 } from "./episode-log.ts";
+import { sameValue } from "./same-value.ts";
 
 export type SlotMetaLike = {
   value: unknown;
@@ -419,7 +420,7 @@ export function executeEpisode(
     for (const [k, v] of Object.entries(res?.slots ?? {})) {
       const before = app.live[k];
       app.live[k] = v;
-      if (!valueEqual(before, v)) diffs.push({ name: k, before, after: v });
+      if (!sameValue(before, v)) diffs.push({ name: k, before, after: v });
     }
     return diffs;
   };
@@ -836,7 +837,7 @@ function replayBinds(
     }
     const refused = !slotAccepts(app.slots[b.slot], after, b.path);
     if (!refused) app.live[b.slot] = after;
-    const slotDiffs = refused || valueEqual(before, after) ? [] : [{ name: b.slot, before, after }];
+    const slotDiffs = refused || sameValue(before, after) ? [] : [{ name: b.slot, before, after }];
     for (const d of slotDiffs) dirty.add(d.name);
     const ev: ReplayEvent = {
       kind: "bind",

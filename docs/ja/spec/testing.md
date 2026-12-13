@@ -98,6 +98,8 @@ effect-list ::= '[' (effect-call (',' effect-call)*)? ']'
 
 ワイルドカードが書けるのは `reducer-test` の `expect` の中だけである（それ以外の場所は **E0109**）。それ以外の照合は**厳密**である。レコードはキー集合全体で比較され、決定的なテストでは予測できない穴をワイルドカードが埋める。**値**としての `<any-id>` は存在する任意の値（例えば新しく生成された id）に一致し、`<slots.X>` は slot `X` の実行後の値に一致する。**map のキー**としての `<any-id>` は、他のどれとも対応しないエントリちょうど一つと対になる。ゼロ個や二つ以上なら失敗である。**Set リテラルの要素**としての `<any-id>` は、それぞれ他のどれとも対応しない要素一つと対になる。`[<any-id>, <any-id>]` はちょうど二つの生成された要素を、`["a", <any-id>]` は `"a"` ともう一つを求める。**map のキー**や **Set リテラルの要素**としての `<slots.X>` は、値としての場合と同じく slot `X` の実行後の値を表す。`{<slots.pick>: 1}` はその値をキーとするエントリを、`["z", <slots.pick>]` は `"z"` とその値を、その値をその場所に書いた場合と同じに求める。リテラルが書く他の要素やキーと同じく、それは他と異なる自分だけの一つを求める。`pick` が `"z"` を保持するとき、`["z", <slots.pick>]` は一つのキーに二つの要素を求めることになり、二つをどの順に書いても失敗する。同じ値を保持する slot を指す二つの `<slots.X>` キーも同様である。各 `<slots.X>` はどの `<any-id>` が対になるより先に自分のキーを取るので、`[<any-id>, <slots.pick>]` は `pick` の値ともう一つを求める。ワイルドカードが代わりになれるのは要素やキーの全体だけである。構造を持つ要素やキーの内側に入れ子になったもの（`[{id: <slots.pick>}]`）は **E0109** になる。要素はその値全体でキー付けされるので、内側のワイルドカードは決して一致しないからである。部分的なレコード照合に頼るのではなく、他の非決定的なフィールドは値としてのワイルドカードで覆うこと（例：`createdAt: <any-id>`）。失敗したテストが値矢印（`diff at:  <path>  <expected> -> <actual>`）を表示するとき、期待側のワイルドカードはそれが表すものとして表示される：`<slots.X>` は slot `X` の実行後の値、`<any-id>` は `"<any-id>"`。
 
+値は `==` と同じく比較するが（[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）、`NaN` はどれほど深くにあっても `NaN` と同じ値とみなす。テストは slot がある値を持つかを問うものであり、`==` は `NaN` を持つ値を自身とも区別するので、`==` のままではそのような slot には何も一致せず、その slot を名指す `<slots.X>` も一致しないからである。`{k: 0.0 / 0.0}` を持つ slot `s` には `<slots.s>` も `{k: 0.0 / 0.0}` も一致し、`persist(<slots.s>)` は `s` の emit に一致する。`tile-test` のフィールド（[§8.4](#_8-4-tile-snapshot-tests)）と `episode-test` の `slots-equal`（[§8.6](#_8-6-episode-replay)）も値を同じように比較する。
+
 ### 8.2.3 バッチ規則はここにも適用される {#_8-2-3-the-batch-rule-applies-here-too}
 
 reducer テストは*実行中のアプリ*の挙動を表明するものなので、refinement が拒否したバッチはすべての slot を `given` の値のまま残し、effect も発行しない（[batching](./runtime.md#a-batch-commits-all-or-nothing)）。拒否は `expect` ではなく `console.error` に報告される。このティアには `errorIncludes` に相当するものが無いため、`expect` ブロックだけでは「バッチが拒否された」と「reducer が何もしなかった」を区別できない。
@@ -293,7 +295,7 @@ test counter-display =
 
 snapshot は深い構造比較。クラス名やスタイルは比較対象外（明示指定したものだけ）。
 
-比較するのは、期待するノードの `kind`、順序どおりの `children`、そしてそのノードが持つ**すべての内容フィールド**である。内容フィールドとは、ビルトインがノードに載せるフィールド（`text`、`image` の `src`、`link` の `to`、`input` の `value`、`check` のチェック状態、`select` の `options`）と、それ以外にそのノードが書かれた名前付き引数（`image` の `alt`、`button` の `disabled` や `variant`、`aria-*` のラベル、`id` など）である。期待するノードが持たないフィールド（`input(value="x")` は `placeholder` を述べていない）は比較しないので、いくつものフィールドを描くタイルの 1 つだけを snapshot で主張できる。
+比較するのは、期待するノードの `kind`、順序どおりの `children`、そしてそのノードが持つ**すべての内容フィールド**である。内容フィールドとは、ビルトインがノードに載せるフィールド（`text`、`image` の `src`、`link` の `to`、`input` の `value`、`check` のチェック状態、`select` の `options`）と、それ以外にそのノードが書かれた名前付き引数（`image` の `alt`、`button` の `disabled` や `variant`、`aria-*` のラベル、`id` など）である。期待するノードが持たないフィールド（`input(value="x")` は `placeholder` を述べていない）は比較しないので、いくつものフィールドを描くタイルの 1 つだけを snapshot で主張できる。各フィールドは `reducer-test` が値を比較するように比較し（[§8.2.2](#_8-2-2-wildcards)）、`NaN` は `NaN` に一致する。
 
 期待するノードに何が書かれていても、次のものは比較しない：
 
@@ -431,7 +433,7 @@ episode-expect ::= 'slots-equal' ':' (record-lit | 'from-log')
                  | 'no-errors' ':' bool
 ```
 
-`slots-equal: from-log` は最終 slot をログが記録した値と比較する：各 slot について、ログが episode を並べた順で、その slot を名指す最後の `slot-diffs` エントリの `after` である。レコードを書けば、比較する slot とその期待値をそれで名指す。`volatile` な slot はログに書かれないので（[store 層の構文](./language.md#_1-4-1-構文)）、`from-log` はそれを比較から外す。古いログがその slot への書き込みを記録していても同じである。それ以外の slot は、ログがその slot について最後に記録した値を、ログが一度も書かなかったときは初期値を期待される。レコードは、名指したすべての slot を `volatile` かどうかにかかわらず比較する。
+`slots-equal: from-log` は最終 slot をログが記録した値と比較する：各 slot について、ログが episode を並べた順で、その slot を名指す最後の `slot-diffs` エントリの `after` である。レコードを書けば、比較する slot とその期待値をそれで名指す。`volatile` な slot はログに書かれないので（[store 層の構文](./language.md#_1-4-1-構文)）、`from-log` はそれを比較から外す。古いログがその slot への書き込みを記録していても同じである。それ以外の slot は、ログがその slot について最後に記録した値を、ログが一度も書かなかったときは初期値を期待される。レコードは、名指したすべての slot を `volatile` かどうかにかかわらず比較する。どちらでも各 slot は `reducer-test` が値を比較するように比較し（[§8.2.2](#_8-2-2-wildcards)）、`NaN` は `NaN` に一致するので、どの episode も書かない slot は何を持っていても初期値に一致する。
 
 ログの episode は、`kumiki replay` と同じく、ログに並んだ順 — trigger が始まった順 — に 1 つずつ丸ごと replay される（[runtime.md §10.5.3](./runtime.md#_10-5-3-replay)）。したがって、実行が後の trigger より後に受け取った effect の結果は、replay ではその trigger より先に `.ok` / `.err` reducer に届き、その reducer がその trigger の書いた値から計算する slot は、ログの記録とは異なる値で終わることがあり、テストは失敗する。その reducer と後の trigger の両方が書く slot では失敗しない：ログでは trigger の diff が reducer の diff より後に来るので、`from-log` は trigger の値を期待し、replay もその値で終わるため、実行が reducer の値で終わっていてもテストは通る。
 
