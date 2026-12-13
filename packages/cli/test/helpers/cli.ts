@@ -55,11 +55,12 @@ function childEnv(env: ChildEnv = {}): NodeJS.ProcessEnv {
 
 /**
  * Spawn the CLI with `args` and wait for it to exit, in the environment `childEnv` describes and in
- * `cwd` (this process's working directory by default).
+ * `cwd` (this process's working directory by default). `maxBuffer` is the most it reads of each
+ * stream, by default spawnSync's 1 MiB: a child that writes more is killed, and the call throws.
  */
 export function runCli(
   args: readonly string[],
-  options: { input?: string; env?: ChildEnv; cwd?: string } = {},
+  options: { input?: string; env?: ChildEnv; cwd?: string; maxBuffer?: number } = {},
 ): CliResult {
   const res = spawnSync(process.execPath, [...CLI_ARGV, ...args], {
     encoding: "utf8",
@@ -67,6 +68,7 @@ export function runCli(
     cwd: options.cwd,
     timeout: CHILD_TIMEOUT_MS,
     env: childEnv(options.env),
+    ...(options.maxBuffer !== undefined ? { maxBuffer: options.maxBuffer } : {}),
   });
   if (res.error && "code" in res.error && res.error.code === "ETIMEDOUT") {
     throw new Error(

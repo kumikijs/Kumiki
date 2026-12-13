@@ -7,6 +7,7 @@ import {
   writtenVariants,
 } from "../assignable.ts";
 import type { EndsOuterArm, Expr, MatchArm, Pattern, Pos, TypeExpr } from "../ast.ts";
+import { BUILTIN_UNION_TAGS } from "../stdlib-types.ts";
 import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } from "./context.ts";
 import { patternBinds } from "./nested-scopes.ts";
 
@@ -20,11 +21,6 @@ export function armScope(
   checkPatternAgainstType(arm.pattern, scrutType, sym, [], inner);
   return inner;
 }
-
-const BUILTIN_TAGS: ReadonlyMap<string, readonly string[]> = new Map([
-  ["Option", ["Some", "None"]],
-  ["Result", ["Ok", "Err"]],
-]);
 
 /**
  * The type a match with these `arms` reads a scrutinee of type `t` as. A value written as a tag a
@@ -66,7 +62,7 @@ function readAs(
     return args.every((a, i) => a === t.args[i]) ? t : { ...t, args };
   }
   const written = writtenVariants(t)?.[0];
-  const builtin = BUILTIN_TAGS.get(t.name);
+  const builtin = BUILTIN_UNION_TAGS.get(t.name);
   if (written === undefined || builtin === undefined) return t;
   const tags = patterns.flatMap((p) => (p.kind === "PVariant" ? [p.name] : []));
   if (tags.every((tag) => builtin.includes(tag))) return t;

@@ -96,7 +96,9 @@ export function shownPattern(pattern: unknown, finalSlots: Record<string, unknow
     return pattern[WILD] === "slot" ? slotWildValue(pattern, finalSlots) : ANY_ID_SHOWN;
   }
   if (Array.isArray(pattern)) return pattern.map((x) => shownPattern(x, finalSlots));
-  if (pattern === null || typeof pattern !== "object") return pattern;
+  // A `Bytes` holds no sentinel, and the report writes it as base64 only while it stays one.
+  if (pattern === null || typeof pattern !== "object" || pattern instanceof Uint8Array)
+    return pattern;
   const po = pattern as Record<string, unknown>;
   const shown: Record<string, unknown> = {};
   const put = (k: string, v: unknown): void => {

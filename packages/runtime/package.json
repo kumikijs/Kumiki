@@ -37,6 +37,10 @@
       "types": "./dist/positive-int.d.ts",
       "default": "./src/positive-int.ts"
     },
+    "./route-target": {
+      "types": "./dist/route-target.d.ts",
+      "default": "./src/route-target.ts"
+    },
     "./variant-tag": {
       "types": "./dist/variant-tag.d.ts",
       "default": "./src/variant-tag.ts"
@@ -63,6 +67,10 @@
       "./positive-int": {
         "types": "./dist/positive-int.d.ts",
         "import": "./dist/positive-int.js"
+      },
+      "./route-target": {
+        "types": "./dist/route-target.d.ts",
+        "import": "./dist/route-target.js"
       },
       "./variant-tag": {
         "types": "./dist/variant-tag.d.ts",

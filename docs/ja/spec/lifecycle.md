@@ -143,6 +143,14 @@ app TileMountSeveralTiles
 
 1 つの `route.enter` や `route.leave` イベントの reducer も同じであり、reducer が throw した遷移も、throw されたものが渡される前に保留されるか完了する（[ルーティング §3.4](./routing.md#_3-4-ルートライフサイクル)）。
 
+`tile.mount` や `tile.unmount` の reducer はその場で描画し、その描画は、自分の変更が負うイベントを、それを始めた reducer の内側で発火する。いつまでも落ち着かないその連鎖は、ページにたどり着かないリダイレクトの連鎖と同じように止められる（[ルーティング §3.10](./routing.md#_3-10-redirects-static)）。いちばん単純な例は、`tile.mount` の reducer が自分を隠し、`tile.unmount` の reducer がもう一度表示する tile である。これらの reducer が、それぞれ前の描画の内側で、続けて 20 回の描画を始めると、20 回目の描画は、負っている `tile.mount` と `tile.unmount` の reducer を 1 つも実行しない。飛ばしたイベントはそれぞれ `console.error` に報告され、描画を始めた reducer のイベントを順に挙げ、最後に飛ばしたイベントを挙げる:
+
+> `[kumiki] tile.mount and tile.unmount reducers would start more than 20 renders in a row: tile.mount(Flicker) -> tile.unmount(Flicker) -> … -> tile.mount(Flicker) — stopped, tile.mount(Flicker) not run`
+
+連鎖が戻りきるまで、つまり連鎖を始めたイベントの reducer がすべて戻るまでは、ほかの描画も `tile.mount` や `tile.unmount` の reducer を実行せず、それらの描画が飛ばしたイベントは報告されない。すでに実行中の reducer は最後まで実行される。そのため連鎖のイベントに reducer が複数あっても、それぞれ 1 回実行されるだけで自分の連鎖は始めず、各イベントに reducer が 2 つあれば、20 個のイベントで 40 個の reducer が実行されて報告は 1 回になる。描画が負っている reducer を飛ばすのは、これらの描画だけである。
+
+ページは連鎖が最後に行った描画のまま残る。reducer を飛ばした描画が画面に置いた tile はマウント済み、外した tile はアンマウント済みとして扱われる。reducer が実行されていなくても同じである。そのため後の描画は、そうした tile が去るときに `tile.unmount` を発火し、残っている間は何も発火しない。この停止は panic ではない。アプリはマウントされたままで、`app.error` は発火せず、episode にも `panic` ステップは記録されない。数えるのは続けて起きた描画であり、reducer の数ではない。1 回の描画で 25 個の tile がマウントされると、その `tile.mount` の reducer はそれぞれ描画を始めるが、どの描画もほかの描画の内側では実行されない。20 回の描画のうちに落ち着く連鎖は、負っている reducer をすべて実行し、止められた連鎖の後に始まる連鎖は、あらためて 20 回まで描画を始められる。
+
 ---
 
 ## 7.2 エラー処理 {#_7-2-error-handling}

@@ -17,6 +17,7 @@ export {
   overridableInvoke,
   readStatus,
   runEffect,
+  shownResult,
   standInValue,
 } from "./core/effects.ts";
 export {
@@ -73,6 +74,7 @@ export {
   type SlotMeta,
   showRefinementFailure,
   showRefinementPath,
+  showReportedValue,
   slotAccepts,
 } from "./core/refinement.ts";
 export {
