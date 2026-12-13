@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {
+      "label": "rec starts with __proto__ at 0, and the note renders",
+      "expect": {
+        "noErrors": true,
+        "state": { "rec": { "__proto__": 0, "n": 0 } },
+        "domIncludes": ["note", "rec: {__proto__: 0, n: 0}"]
+      }
+    },
+    {
+      "label": "Bump raises the __proto__ field by one",
+      "do": { "clickText": "Bump" },
+      "expect": {
+        "noErrors": true,
+        "state": { "rec": { "__proto__": 1, "n": 0 } },
+        "domIncludes": ["rec: {__proto__: 1, n: 0}"]
+      }
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {
+      "label": "nothing has failed yet",
+      "expect": { "noErrors": true, "domIncludes": ["length: 3", "failures: 0", "last: none"] }
+    },
+    {
+      "label": "a write past the end panics, and app.error keeps its message",
+      "do": { "navigate": "/past-the-end" },
+      "expect": {
+        "state": { "xs": [1, 2, 3], "failures": 1 },
+        "domIncludes": [
+          "length: 3",
+          "failures: 1",
+          "last: Index 3 is out of range for a List of length 3"
+        ],
+        "errorIncludes": ["panic in reducer \"write-past-the-end\""]
+      }
+    }
+  ]
+}

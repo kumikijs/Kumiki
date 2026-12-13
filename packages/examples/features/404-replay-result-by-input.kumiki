@@ -1,0 +1,49 @@
+# Feature (runtime.md, testing.md): a `from-log` mock answers each emit with
+# the result the run recorded for that emit's input.
+#
+# `loadUser` runs `once` per input. `openA` loads "a". `openBoth` then emits
+# `loadUser("a")` and `loadUser("b")`: `once` drops "a", which it has had, and
+# records nothing for it, and launches "b", whose `effect-start` the log keeps
+# with its input. `gotUser` reads that input as `$key`, so the run ends with
+# `names` at "a=Ann;b=Bob;".
+#
+# Replay re-runs `openBoth`, which emits "a" ahead of "b" again. The mock
+# hands "b" the result the log recorded for "b", and "a", which the log has no
+# `effect-start` left for, replays as the drop it was. Handed out in the order
+# the log lists them, the results would go "a" first: `gotUser` would note
+# "a=Bob;", and `replay-by-input` would fail on `slots-equal`.
+#
+# The fixture next to this file was recorded from the scenario with
+# `kumiki run --episode-log`. `packages/tests/src/replay-result-by-input.test.ts`
+# runs `replay-by-input` over it and over the log the scenario records.
+
+type User = {name: Text}
+
+slot names : Text = ""
+
+effect loadUser cap=http.get
+                in=Text
+                out=Result(User, HttpError)
+                policy=once
+                map-request={url: "/api/users/" + $1, decode: Decoder.Json(User)}
+
+reducer openA    on=ui.click(OpenA)       do= emit loadUser("a")
+reducer openBoth on=ui.click(OpenBoth)    do= emit loadUser("a")
+                                              emit loadUser("b")
+reducer gotUser  on=loadUser.ok($u, $key) do= names := names + $key + "=" + $u.name + ";"
+reducer failed   on=loadUser.err(_, $key) do= names := names + $key + "=?;"
+
+tile OpenA    = button(text="Open a", onClick=openA)          {id: "a"}
+tile OpenBoth = button(text="Open a and b", onClick=openBoth) {id: "both"}
+tile App      = column(OpenA, OpenBoth, text(names)) {pad: "md", gap: "sm"}
+
+app ReplayResultByInput
+    caps   = [http.get]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test replay-by-input =
+    episode-test
+        load   = "404-replay-result-by-input.fixture.jsonl"
+        mocks  = {loadUser: from-log}
+        expect = {slots-equal: from-log, no-panics: true, no-errors: true}

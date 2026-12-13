@@ -210,7 +210,8 @@ slot opt : Option(Int) = Some(1)`,
     expect(errors(source)).toEqual([]);
   });
 
-  // A union has no `.map`, `.get-or` or `.length`, so a value read through one is the built-in.
+  // `Box` has no `.map`, `.get-or` or `.length`, `Empty` being no tag of `Option`, so a value read
+  // through one is the built-in.
   it.each([
     ["n := o", ["E0201 Expected Int but got Option(Int)"]],
     ['t := o.get-or("x")', ["E0201 Expected Int but got Text", "E0201 Expected Text but got Int"]],

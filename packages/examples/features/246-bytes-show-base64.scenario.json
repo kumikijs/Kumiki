@@ -1,9 +1,14 @@
 {
   "steps": [
     {
-      "label": "a text tile renders a Bytes as its base64",
+      "label": "a text tile renders a Bytes as its base64, and a state line expects a Bytes slot as that text",
       "expect": {
         "noErrors": true,
+        "state": {
+          "hi": "aGk=",
+          "raw": "/wCA",
+          "none": ""
+        },
         "domIncludes": ["aGk=", "raw=/wCA"]
       }
     },

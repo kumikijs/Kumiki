@@ -14,6 +14,8 @@ const EVERY_EPISODE = feature("191-episode-log-keeps-every-episode");
 const EVERY_EPISODE_SCENARIO = EVERY_EPISODE.replace(/\.kumiki$/, ".scenario.json");
 const TRIGGER_ORDER = feature("283-episode-log-trigger-order");
 const TRIGGER_ORDER_SCENARIO = TRIGGER_ORDER.replace(/\.kumiki$/, ".scenario.json");
+const BY_INPUT = feature("404-replay-result-by-input");
+const BY_INPUT_SCENARIO = BY_INPUT.replace(/\.kumiki$/, ".scenario.json");
 
 describe("kumiki run --episode-log", () => {
   it("records an episode for every reducer the scenario fires", async () => {
@@ -108,7 +110,8 @@ describe("kumiki run --episode-log", () => {
   // The request is still waiting in its retry backoff when the scenario ends. Disposing the app
   // cancels it, so the Load click's episode commits before the run returns, ending in an
   // `effect-cancel`, and nothing the request could still deliver is recorded. Replaying the
-  // log (the sign-in click's episode, then that one) ends in the state the run ended in.
+  // log (the sign-in click's episode, then that one) replays that cancel, and ends in the state
+  // the run ended in.
   it(
     "writes the episode of a request the app's dispose cancelled in its retry backoff",
     SPAWN,
@@ -144,6 +147,8 @@ describe("kumiki run --episode-log", () => {
         "loadQuote: from-log",
       ]);
       expect(replayed.code, replayed.out).toBe(0);
+      expect(replayed.stdout).toContain("[effect-cancel] loadQuote");
+      expect(replayed.stdout).not.toContain("from-log results missing");
       expect(replayed.stdout).toContain(
         'final slots: {"state":{"_tag":"Loading"},"session":"user-1"}',
       );
@@ -196,6 +201,28 @@ describe("kumiki run --episode-log", () => {
     ]);
     expect(replayed.code, replayed.out).toBe(0);
     expect(replayed.stdout).toContain('final slots: {"x":"b","saved":"a"}');
+  });
+
+  // The second click emits "a", which `once` has had and drops, then "b", the one it records.
+  it("replays each emit with the result the run recorded for its input", spawns(2), () => {
+    const logFile = join(tempDir(), "run.log.jsonl");
+    const r = runCli(["run", BY_INPUT, BY_INPUT_SCENARIO, "--episode-log", logFile]);
+    expect(r.code, r.out).toBe(0);
+
+    const replayed = runCli([
+      "replay",
+      BY_INPUT,
+      "--from-log",
+      logFile,
+      "--mock",
+      "loadUser: from-log",
+    ]);
+    expect(replayed.code, replayed.out).toBe(0);
+    expect(replayed.stdout).toContain(
+      '  [reducer] openBoth\n  [effect-start] loadUser(["b"])\n  [effect-end] loadUser ok = {"name":"Bob"}\n',
+    );
+    expect(replayed.stdout).not.toContain("from-log results missing");
+    expect(replayed.stdout).toContain('final slots: {"names":"a=Ann;b=Bob;"}');
   });
 });
 
