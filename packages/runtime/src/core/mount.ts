@@ -28,7 +28,12 @@ import {
 } from "./panic.ts";
 import { reconcileTree } from "./reconcile.ts";
 import { makeReconcileDiag } from "./reconcile-diag.ts";
-import { computeSlotDiffs, reportRejectedBatch, type SlotMeta, slotAccepts } from "./refinement.ts";
+import {
+  computeSlotDiffs,
+  reportRejectedBatch,
+  type SlotMeta,
+  slotWriteAccepted,
+} from "./refinement.ts";
 import {
   fromLogger,
   type RenderPanic,
@@ -56,6 +61,7 @@ import {
   NONE,
   own,
   type ParsedRoute,
+  putSlot,
   type ReducerSpec,
   type Router,
   seedSlotDefaults,
@@ -167,10 +173,12 @@ export function mountCore(
     );
   }
   // A slot whose initial value threw has no value to start from, so the app does not start, unless
-  // the server's snapshot holds one to start it from instead.
+  // the server's snapshot holds one to start it from instead. A volatile slot takes no entry: a
+  // server whose version does not declare it volatile may still have written one.
   const snapshot = options.ssrSnapshot;
   const unbuilt = Object.entries(app.slots).filter(
-    ([name, meta]) => "thrown" in meta && !(snapshot && Object.hasOwn(snapshot, name)),
+    ([name, meta]) =>
+      "thrown" in meta && !(snapshot && !meta.volatile && Object.hasOwn(snapshot, name)),
   );
   if (unbuilt.length > 0) return mountUnstartable(target, unbuilt, options);
   const episode: EpisodeLogger | null = options.episodeLogger ?? null;
@@ -179,17 +187,9 @@ export function mountCore(
     app.live = {};
     seedSlotDefaults(app.live, app.slots);
   }
-  if (options.ssrSnapshot) {
-    for (const [k, v] of Object.entries(options.ssrSnapshot)) {
-      // Defined, not assigned: assigned, an entry named `__proto__` reaches the inherited setter.
-      if (Object.hasOwn(app.slots, k)) {
-        Object.defineProperty(app.live, k, {
-          value: v,
-          writable: true,
-          enumerable: true,
-          configurable: true,
-        });
-      }
+  if (snapshot) {
+    for (const [k, v] of Object.entries(snapshot)) {
+      if (Object.hasOwn(app.slots, k) && !app.slots[k]?.volatile) putSlot(app.live, k, v);
     }
   }
   if (!("route" in app.live)) {
@@ -811,16 +811,8 @@ export function mountCore(
     applyReducer(r, { $route: syntheticRoute });
   };
   seams._setSlot = (name, value, at, from) => {
-    // Own keys only: a name the prototype answers (`toString`, `__proto__`) is no slot either.
-    if (name !== "route" && !Object.hasOwn(app.slots, name)) {
-      const declared = [...Object.keys(app.slots), "route"].join(", ");
-      console.warn(
-        `kumiki: the app declares no slot named "${name}", so the write to it was refused (its slots: ${declared}).`,
-      );
-      return false;
-    }
+    if (!slotWriteAccepted(app.slots, name, value, at)) return false;
     const meta = app.slots[name];
-    if (!slotAccepts(meta, value, at)) return false;
     const before = slotValues[name];
     slotValues[name] = value;
     // The write lands and renders even when a hook the journal hands the episode to throws.
