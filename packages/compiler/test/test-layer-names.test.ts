@@ -215,7 +215,7 @@ describe("a slot value is a value of the slot's type", () => {
     expect(pointedErrorsOf(src)).toEqual(errors);
   });
 
-  it("accepts a wildcard in `expect.slots` that stands for a value of the slot's type", () => {
+  it("accepts a `<slots.X>` of the slot's type and an `<any-id>` in `expect.slots`", () => {
     const src = reducerTest(GIVEN, `{slots: {count: <slots.count>, label: <any-id>}, effects: []}`);
     expect(pointedErrorsOf(src)).toEqual([]);
   });
