@@ -73,7 +73,42 @@
       }
     },
     {
-      "label": "clear sets score to None",
+      "label": "reset sets score back to Some(7)",
+      "do": {
+        "click": "#reset"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "score": {
+            "_tag": "Some",
+            "_0": 7
+          }
+        }
+      }
+    },
+    {
+      "label": "on Some(7) again, filter keeps it and flat-map answers Some(2)",
+      "do": {
+        "click": "#check"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "kept": {
+            "_tag": "Some",
+            "_0": 7
+          },
+          "above": {
+            "_tag": "Some",
+            "_0": 2
+          }
+        },
+        "domIncludes": ["kept: Some 7", "above: Some 2"]
+      }
+    },
+    {
+      "label": "clear sets score to None while kept is Some(7) and above is Some(2)",
       "do": {
         "click": "#clear"
       },
@@ -82,6 +117,14 @@
         "state": {
           "score": {
             "_tag": "None"
+          },
+          "kept": {
+            "_tag": "Some",
+            "_0": 7
+          },
+          "above": {
+            "_tag": "Some",
+            "_0": 2
           }
         }
       }
