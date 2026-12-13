@@ -1,5 +1,6 @@
 import { _stdlib } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
+import { keeperApp, payloadOf, RUNNERS } from "./helpers/test-runners.ts";
 
 const DECLARED = { seen: { value: "" } };
 
@@ -81,5 +82,46 @@ describe("a run-reducer chain", () => {
     expect(first.slots.seen).toBe("/posts/7");
     const second = _stdlib.runReducerStep(app, first, "record", {});
     expect(second.slots.seen).toBe("/posts/7");
+  });
+});
+
+const NONE = { _tag: "None" };
+const EMPTY_ROUTE = { path: "/", pattern: "/", params: {}, query: {}, hash: NONE };
+const ITEM_7 = {
+  path: "/items/7",
+  pattern: "/items/:id",
+  params: { id: "7" },
+  query: {},
+  hash: NONE,
+};
+
+const SEEDS: { when: string; seed: Record<string, unknown>; route: unknown }[] = [
+  { when: "the test seeds no route", seed: {}, route: EMPTY_ROUTE },
+  { when: "the test seeds a whole route", seed: { route: ITEM_7 }, route: ITEM_7 },
+  {
+    when: "the test seeds a route in part",
+    seed: { route: { path: "/items/7", pattern: "/items/:id" } },
+    route: { ...ITEM_7, params: {} },
+  },
+];
+
+describe("a route reducer's $route is the route the test seeds", () => {
+  it.each(
+    RUNNERS.flatMap(([runner, run]) =>
+      ["enter", "leave", "error"].flatMap((kind) =>
+        SEEDS.map((c) => ({ runner, run, kind, ...c })),
+      ),
+    ),
+  )("in $runner, a route.$kind reducer, when $when", ({ run, kind, seed, route }) => {
+    const app = keeperApp({ kind: "lifecycle", name: `route.${kind}("/items/:id")` });
+    expect(run(app, {}, seed).seenRoute).toEqual(route);
+  });
+
+  it.each([
+    ["a ui", { kind: "ui", ev: "click" }],
+    ["an app.error", { kind: "lifecycle", name: "app.error" }],
+    ["an app.start", { kind: "lifecycle", name: "app.start" }],
+  ] as const)("is not handed to %s reducer, which a live app hands none", (_, event) => {
+    expect(Object.hasOwn(payloadOf(event, {}), "$route")).toBe(false);
   });
 });
