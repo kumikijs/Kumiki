@@ -1,24 +1,18 @@
-import { randomUUID } from "node:crypto";
 import { feature } from "@kumikijs/examples";
 import { type AppShape, defineKumikiElement } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { press, shown } from "./helpers/dom.ts";
+import { freshTag, type SlotElement } from "./helpers/element.ts";
 import { loadApp, loadFactory } from "./helpers/load.ts";
 
 const FILE = feature("373-set-slot-before-connect");
-
-type SlotElement = HTMLElement & {
-  setSlot(name: string, value: unknown): boolean;
-  setSlots(values: Record<string, unknown>): boolean;
-};
 
 describe("a custom element a host writes to before putting it in the page", () => {
   it.each<[string, string, () => Promise<AppShape | (() => AppShape)>]>([
     ["one shared app", "early-shared-widget", () => loadApp(FILE)],
     ["a createApp factory", "early-factory-widget", () => loadFactory(FILE)],
   ])("shows the writes %s took once it mounts, over its attribute", async (_, base, load) => {
-    // A tag can be defined once per window, so each run takes one no earlier run has.
-    const tag = `${base}-${randomUUID()}`;
+    const tag = freshTag(base);
     defineKumikiElement(tag, await load(), {
       attributeSlots: { "data-volume": { slot: "volume", parse: Number } },
     });

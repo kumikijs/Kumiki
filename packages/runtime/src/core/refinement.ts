@@ -95,8 +95,9 @@ export function slotAccepts(
  * Whether a write of `value` to the slot `name` is let in: the app declares `name`, or it is
  * `route`, which every mount carries, and the slot's refinement takes `value`. Own keys only, so a
  * name the prototype answers (`toString`, `__proto__`) is no slot. A name that is no slot is
- * reported on the console; a refused value is not, since a bound control refuses that way on every
- * keystroke that does not parse.
+ * reported on the console; a refused value is not, since a bound control refuses that way as the
+ * user types, at each value it reads that the refinement does not take, such as 12 for
+ * `between(0, 11)`.
  */
 export function slotWriteAccepted(
   slots: Record<string, SlotGate>,

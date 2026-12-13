@@ -1,3 +1,4 @@
+import { collectThrows, rethrowCollected } from "./core/collect-throws.ts";
 import { slotWriteAccepted } from "./core/refinement.ts";
 import type { AppShape, CapabilityProvider, MountOptions } from "./index.ts";
 import { mount } from "./index.ts";
@@ -23,6 +24,10 @@ export type KumikiElementOptions = {
 type AppWithSetSlot = AppShape & {
   _setSlot?: (name: string, value: unknown) => boolean;
 };
+
+/** A slot whose initial value threw keeps the app from starting, so its mount takes no write. */
+const cannotStart = (app: AppShape): boolean =>
+  Object.values(app.slots).some((meta) => "thrown" in meta);
 
 export function defineKumikiElement(
   tagName: string,
@@ -60,14 +65,12 @@ export function defineKumikiElement(
     private handle: { dispose: () => void } | null = null;
     // This element's own app instance (independent when a factory was given).
     private app: AppShape | null = null;
-    // Until the first connect: the app it will mount, and the writes taken for it, in order.
+    // Until the first connect makes them: the app it will mount, and the writes taken for it.
     private early: { app: AppShape; writes: [string, unknown][] } | null = null;
 
     connectedCallback(): void {
       if (this.handle) return;
-      const early = this.early;
-      this.early = null;
-      this.app = early?.app ?? makeApp();
+      const app = this.early?.app ?? makeApp();
       let target: HTMLElement = this;
       const mountOpts: MountOptions = { providers: buildProviders(this) };
       if (options.router) mountOpts.router = options.router;
@@ -81,11 +84,23 @@ export function defineKumikiElement(
         mountOpts.styleRoot = root;
         mountOpts.styleHost = container;
       }
-      this.handle = mount(this.app, target, mountOpts);
-      for (const attr of observed) {
-        if (this.hasAttribute(attr)) this.applyAttr(attr, this.getAttribute(attr));
+      this.app = app;
+      try {
+        this.handle = mount(app, target, mountOpts);
+      } catch (e) {
+        // Not mounted, so a write made before the next connect is held for it.
+        this.app = null;
+        throw e;
       }
-      for (const [name, value] of early?.writes ?? []) this.setSlot(name, value);
+      const failed: unknown[] = [];
+      for (const attr of observed) {
+        if (!this.hasAttribute(attr)) continue;
+        collectThrows(failed, () => this.applyAttr(attr, this.getAttribute(attr)));
+      }
+      const held = this.early?.writes ?? [];
+      this.early = null;
+      for (const [name, value] of held) this.write(name, value);
+      rethrowCollected("throws connecting the element", failed);
     }
 
     disconnectedCallback(): void {
@@ -100,20 +115,34 @@ export function defineKumikiElement(
       if (this.handle) this.applyAttr(name, value);
     }
 
+    // Not through `setSlot`: an attribute is no host write that drops the held writes to its slot.
     private applyAttr(name: string, raw: string | null): void {
       const binding = attributeSlots[name];
       if (!binding) return;
-      this.setSlot(binding.slot, binding.parse ? binding.parse(raw) : raw);
+      this.write(binding.slot, binding.parse ? binding.parse(raw) : raw);
+    }
+
+    private write(name: string, value: unknown): boolean {
+      return (this.app as AppWithSetSlot | null)?._setSlot?.(name, value) ?? false;
     }
 
     /**
      * Write a live slot and re-render, and say whether the write was taken: `false` for a name the
-     * app declares no slot for, or a value the slot's refinement refuses. Before the element first
-     * connects, a write it takes is held and made once the app has mounted.
+     * app declares no slot for, a value the slot's refinement refuses, or any write to an app that
+     * cannot start. Before the element first connects, a write it takes is held and made once the
+     * app has mounted.
      */
     setSlot(name: string, value: unknown): boolean {
-      if (this.app) return (this.app as AppWithSetSlot)._setSlot?.(name, value) ?? false;
+      if (this.app) {
+        const taken = this.write(name, value);
+        // While connecting, this write is newer than the held ones to its slot.
+        if (taken && this.early) {
+          this.early.writes = this.early.writes.filter(([held]) => held !== name);
+        }
+        return taken;
+      }
       this.early ??= { app: makeApp(), writes: [] };
+      if (cannotStart(this.early.app)) return false;
       if (!slotWriteAccepted(this.early.app.slots, name, value)) return false;
       this.early.writes.push([name, value]);
       return true;
