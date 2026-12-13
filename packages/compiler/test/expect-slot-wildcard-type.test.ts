@@ -2,13 +2,17 @@ import { describe, expect, it } from "vitest";
 import { codesOf, locatedSummariesOf, summariesOf } from "./helpers/diagnostics.ts";
 import { withTest } from "./helpers/test-layer.ts";
 
-const program = (given: string, expected: string) => `slot n      : Int = 0
+const program = (given: string, expected: string) => `type Id    = nominal Text
+type Other = nominal Text
+slot n      : Int = 0
 slot f      : Float = 0.0
 slot pick   : Text = ""
 slot xs     : List(Int) = []
 slot tags   : Set(Text) = {}
 slot byName : Map(Text, Int) = {}
 slot maybe  : Option(Int) = None
+slot id     : Id = "i"
+slot other  : Other = "o"
 effect persist cap=storage.write in=List(Int) out=Result(Unit, Text)
     map-request={key: "xs", value: $1}
 reducer go on=ui.click(Go) do=
@@ -51,6 +55,14 @@ describe("a `<slots.X>` in a reducer-test `expect` is a value of slot X's type",
       "Int",
     ],
     ["the runtime's `route` slot", "n: 5", "persist(<slots.route>)", "List(Int)", "Route"],
+    ["another nominal type's slot", "other: <slots.id>", "persist", "Other", "Id"],
+    [
+      "a field of an expected `route`",
+      "route: {path: <slots.n>, pattern: <any-id>, params: <any-id>, query: <any-id>, hash: <any-id>}",
+      "persist",
+      "Text",
+      "Int",
+    ],
   ])("reports one of another type as %s (E0201)", (_where, slots, effects, wanted, got) => {
     expect(summariesOf(expecting(slots, effects))).toEqual([
       `E0201 Expected ${wanted} but got ${got}`,
@@ -59,7 +71,7 @@ describe("a `<slots.X>` in a reducer-test `expect` is a value of slot X's type",
 
   it("reports it at the wildcard", () => {
     expect(locatedSummariesOf(expecting("n: 5", "persist(<slots.n>)"))).toEqual([
-      "E0201 24:52 Expected List(Int) but got Int",
+      "E0201 28:52 Expected List(Int) but got Int",
     ]);
   });
 
@@ -86,7 +98,7 @@ describe("a `<slots.X>` in a reducer-test `expect` is a value of slot X's type",
   });
 });
 
-describe("a `<slots.X>` that is already an error draws that error alone", () => {
+describe("a `<slots.X>` naming no slot, or outside a reducer-test `expect`, draws that error alone", () => {
   it("reports one naming no slot as E0103", () => {
     expect(summariesOf(expecting("n: <slots.nope>", "persist"))).toEqual([
       `E0103 Reference to undefined slot "nope" in <slots.nope>`,
