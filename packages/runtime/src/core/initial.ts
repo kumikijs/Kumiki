@@ -1,5 +1,5 @@
 import { isPanic, KumikiPanic, panicInfo } from "./panic.ts";
-import type { EmitSpec, InitEntry } from "./types.ts";
+import { type EmitSpec, type InitEntry, seedSlotDefaults } from "./types.ts";
 
 /** A slot table entry's start: its initial value, or what computing that value threw. */
 type Initial = { value: unknown; thrown?: unknown };
@@ -40,16 +40,17 @@ export function initEmit(effect: string, args: () => unknown[]): InitEntry {
 }
 
 /**
- * Each slot's initial value by name. A slot whose initial value threw throws that again here, as a
- * panic located at the slot.
+ * Sets each slot in `live` to its initial value, as `seedSlotDefaults` does. A slot whose initial
+ * value threw throws that again here, as a panic located at the slot, before any slot is set.
  */
-export function initialValues(slots: Readonly<Record<string, Initial>>): Record<string, unknown> {
-  const values: Record<string, unknown> = {};
+export function seedInitialValues(
+  live: Record<string, unknown>,
+  slots: Readonly<Record<string, Initial>>,
+): void {
   for (const [name, meta] of Object.entries(slots)) {
     if ("thrown" in meta) throw locatedPanic(name, meta.thrown);
-    values[name] = meta.value;
   }
-  return values;
+  seedSlotDefaults(live, slots);
 }
 
 /** The emit `entry` makes. An entry whose arguments threw throws that again here. */

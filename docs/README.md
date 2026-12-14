@@ -12,22 +12,27 @@ pnpm --filter @kumikijs/docs preview
 
 The Playground imports `@kumikijs/runtime/bundle?raw`, so the runtime bundle must exist before the site is built. Use `pnpm exec turbo run build --filter=@kumikijs/docs` — Turborepo's `dependsOn: ^build` builds the runtime and compiler first automatically.
 
-## Deploy (Cloudflare Pages)
+## Deploy (Cloudflare Workers)
 
-Deployed by the **Cloudflare Pages Git Integration** on push to `main`. There is no GitHub Actions workflow and no repo-side Cloudflare secret — CF authenticates the deploy via its GitHub App connection.
+The site is an assets-only Worker configured by `cloudflare.config.ts` and served at <https://kumikijs.dev>. **Workers Builds** deploys it on push to `main` and gives every other branch a Preview. There is no GitHub Actions workflow and no repo-side Cloudflare secret — Cloudflare authenticates through its GitHub App connection.
 
-Pages project settings (dashboard) that must match `wrangler.jsonc`:
+`cloudflare.config.ts` does not hold the build settings; they live in the dashboard (Worker `kumiki` → Settings → Builds):
 
 | Field | Value |
 |---|---|
-| Project name | `kumiki` |
-| Root directory | `/docs` |
+| Production branch | `main` |
+| Root directory | `docs` |
 | Build command | `pnpm exec turbo run build --filter=@kumikijs/docs` |
-| Build output directory | `.vitepress/dist` |
+| Deploy command | `pnpm exec cf deploy .vitepress/dist` |
+| Preview command | `pnpm exec cf previews deploy .vitepress/dist` |
 
-Manual deploy (requires local `wrangler login`):
+`public/_headers` sets the response headers that Workers does not add to static assets by itself.
+
+Manual deploy to production (requires `pnpm exec cf auth login`):
 
 ```sh
+cd docs
 pnpm exec turbo run build --filter=@kumikijs/docs
-cd docs && wrangler pages deploy
+pnpm exec cf deploy .vitepress/dist --dry-run
+pnpm exec cf deploy .vitepress/dist
 ```
