@@ -667,11 +667,14 @@ function checkTestMockValues(
       continue;
     }
     if (v.kind === "Call" && v.callee === "delay" && !episode) {
-      for (const [i, a] of v.args.entries()) {
-        if (i !== 1) checkExpr(a, sym, errors, ctx);
-        else if (isMockOutcome(a)) checkOutcome(f.name, a);
-      }
       const arity = mockArityError("delay", f.name, v);
+      for (const [i, a] of v.args.entries()) {
+        if (i === 1 && isMockOutcome(a)) checkOutcome(f.name, a);
+        // An outcome past the count is still mock vocabulary: only its payload holds names.
+        else if (i > 1 && isMockOutcome(a)) for (const p of a.args) checkExpr(p, sym, errors, ctx);
+        // With the count right, a second argument that is no outcome is the E0713 below alone.
+        else if (i !== 1 || arity) checkExpr(a, sym, errors, ctx);
+      }
       if (arity) errors.push(arity);
       if (arity || isMockOutcome(v.args[1])) continue;
     }

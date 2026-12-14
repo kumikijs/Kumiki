@@ -4,7 +4,7 @@
 
 A test's mock outcome now takes exactly one payload, and `delay(...)` its milliseconds and one outcome: `ok()`, `err()` or an extra argument in `given.mocks` or an `episode-test`'s `mocks` is E0213.
 
-`err()` handed the `.err` reducer `null` as its payload, so a `Text` slot became the text `"null"`, and an extra argument was dropped without a word. A `Unit` half is written `ok(())`, as before.
+`err()` handed the `.err` reducer `null` as its payload, which a `storage.*`, `session.*` or `indexed.*` effect delivers as the text `"null"`, and an extra argument was dropped without a word. A `Unit` half is written `ok(())`, as before.
 
 ```
 before: (no diagnostic)

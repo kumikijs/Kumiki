@@ -66,11 +66,24 @@ describe("a reducer-test's mock outcome takes exactly its arguments", () => {
   it.each([
     [`ok((), doubel(1))`, count("ok", 1, 2)],
     ["delay(10, ok(()), doubel(1))", count("delay", 2, 3)],
-  ])("still resolves the names in an argument past the count of %s", (mock, message) => {
+    ["delay(10, doubel(1), 7)", count("delay", 2, 3)],
+    ["delay(10, ok(doubel(1)), 7)", count("delay", 2, 3)],
+    ["delay(10, ok(()), err(doubel(1)))", count("delay", 2, 3)],
+  ])("still resolves the names in every argument of %s", (mock, message) => {
     expect(summariesOf(reducerTest(mock))).toEqual([
       'E0116 Call to undefined function "doubel"',
       message,
     ]);
+  });
+
+  it("resolves the names in a delay's milliseconds", () => {
+    expect(summariesOf(reducerTest("delay(doubel(1), ok(()))"))).toEqual([
+      'E0116 Call to undefined function "doubel"',
+    ]);
+  });
+
+  it("reads an outcome past a delay's count as an outcome, not as a call", () => {
+    expect(summariesOf(reducerTest(`delay(10, ok(()), err("x"))`))).toEqual([count("delay", 2, 3)]);
   });
 
   it("checks the payload against the effect's outcome only when the count is right", () => {
@@ -78,7 +91,7 @@ describe("a reducer-test's mock outcome takes exactly its arguments", () => {
     expect(summariesOf(reducerTest("err(5, 6)"))).toEqual([count("err", 1, 2)]);
   });
 
-  it("reports a delay of the wrong count once, whatever its arguments are", () => {
+  it("reports a delay of the wrong count once when its second argument isn't an outcome", () => {
     expect(summariesOf(reducerTest("delay(10, 7, 8)"))).toEqual([count("delay", 2, 3)]);
   });
 });
@@ -94,5 +107,11 @@ describe("an episode-test's mock outcome takes exactly one payload", () => {
 
   it.each(["ok(())", `err("no")`, "from-log", "ignore"])("%s passes check", (mock) => {
     expect(summariesOf(episodeTest(mock))).toEqual([]);
+  });
+
+  it("reports a delay as a form it has no place for, not as a count", () => {
+    expect(summariesOf(episodeTest("delay(10)"))).toEqual([
+      'E0712 Mock for "save" must be `from-log`, `ignore`, `ok(...)`, or `err(...)`',
+    ]);
   });
 });
