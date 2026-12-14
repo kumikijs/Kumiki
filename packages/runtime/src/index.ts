@@ -92,6 +92,7 @@ export {
   type ParsedRoute,
   type PathSegment,
   panicInfo,
+  putSlot,
   type ReconcileFallback,
   type ReconcileFallbackReason,
   type RedirectEntry,
