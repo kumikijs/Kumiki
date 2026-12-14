@@ -1,0 +1,49 @@
+# Feature (testing.md, language.md): a `for-all` binder, a record field and a
+# tile prop named `__proto__` are each a name like any other.
+#
+# `bump-from-a-record` generates values of `R`, whose field `__proto__` is an
+# Int, and `bump-from-a-binder` binds `__proto__` itself to a generated Int.
+# Each invariant holds only when that Int is there: in JavaScript, assigning to
+# `"__proto__"` goes to the inherited setter and makes no key, so a value built
+# that way would hand the trial `Object.prototype` instead.
+#
+# `Note`'s props block writes a prop `__proto__`, which no tile reads, so the
+# note renders as it would with any other prop no tile reads. Written as a
+# plain JavaScript key, the record would have become the props' prototype, and
+# the text would have read its `pad` as a prop of its own.
+#
+# Padding is not in a headless scenario's view (it reads text, not styles), so
+# `packages/tests/src/block-prop-proto.test.ts` checks the note renders as it
+# does with an unknown prop.
+
+type R = {__proto__: Int, n: Int}
+
+slot rec : R = {__proto__: 0, n: 0}
+
+reducer bump on=ui.click(Bump) do= rec := {__proto__: rec.__proto__ + 1, n: rec.n}
+
+tile Bump = button(text="Bump")
+
+tile Note = text("note") {__proto__: {pad: "lg"}}
+
+tile App = column(Bump, Note, text("rec: " + rec.show))
+
+app ProtoAsAName
+  caps   = []
+  routes = {"/" -> App, "/404" -> App}
+  init   = []
+
+test bump-from-a-record =
+    property-test
+        for-all   = {x: R}
+        given     = {slots: {rec: x}, event: {type: ui.click, target: Bump}}
+        invariant = run-reducer(bump).slots.rec.__proto__ - x.__proto__ == 1
+
+test bump-from-a-binder =
+    property-test
+        for-all   = {__proto__: Int}
+        given     = {
+            slots: {rec: {__proto__: __proto__, n: 0}},
+            event: {type: ui.click, target: Bump}
+        }
+        invariant = run-reducer(bump).slots.rec.__proto__ - __proto__ == 1
