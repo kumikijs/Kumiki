@@ -20,6 +20,7 @@ import {
   tileNamedAt,
 } from "../builtins.ts";
 import {
+  offOriginRedirects,
   type RouteMapEntry,
   redirectCycles,
   staticPaths,
@@ -173,6 +174,17 @@ export function checkRedirects(
   errors: KumikiError[],
   ownedElsewhere: ReadonlySet<string> = new Set(),
 ): void {
+  for (const { entry, target } of offOriginRedirects(entries)) {
+    errors.push({
+      code: "E0125",
+      kind: "redirect-off-origin",
+      message:
+        `Redirect "${entry.path}" ->> "${target}" leaves the app: a redirect lands on a path ` +
+        `this app serves, and "${target}" names an origin of its own — to send a visitor ` +
+        `there, render a link(to="${target}")`,
+      pos: entry.pathPos,
+    });
+  }
   for (const { entry, target, name } of unboundRedirectNames(entries)) {
     errors.push({
       code: "E0125",
@@ -360,11 +372,16 @@ type ValueName =
 
 type NotATile = Exclude<Occupant, { readonly kind: "tile" }>;
 
+// A variant tag no tile has, bare or applied, is resolved as the constructor it is wherever a value
+// is read, though the parser made it a tile call, and so is one written where a value of its name is
+// out of scope, as a builtin's name written alone is the builtin there.
+//
 // The parser reads every name in an arm or a body as a tile call, so a call of a name no tile has
 // is resolved as a value, and so is a builtin's name written alone, which is the builtin's call when
-// no value in scope has the name. In a container it reads a bare lower-cased name as an expression,
-// and a program's tile of that name is taken before this (`tileNamedAt`), so a `Ref` here is a value
-// or nothing; in both places a value of the same name, written alone, wins over a builtin.
+// no value in scope has the name. In a container it reads a lower-cased name as an expression when
+// it is written alone, or called and no builtin tile has it, and a program's tile of that name is
+// taken before this (`tileNamedAt`), so a `Ref` here is a value or nothing; in both places a value of
+// the same name, written alone, wins over a builtin.
 function occupantOf(v: TileExpr, sym: SymbolTable, ctx: Ctx): Occupant;
 function occupantOf(v: Expr, sym: SymbolTable, ctx: Ctx): NotATile;
 function occupantOf(v: Expr | TileExpr, sym: SymbolTable, ctx: Ctx): Occupant {
@@ -372,9 +389,11 @@ function occupantOf(v: Expr | TileExpr, sym: SymbolTable, ctx: Ctx): Occupant {
     if (v.kind !== "TileCall" || sym.tiles.has(v.name)) return { kind: "tile" };
     const builtin = BUILTIN_TILES.has(v.name);
     if (builtin && v.bare === undefined) return { kind: "tile" };
+    const tag = sym.constructorTags.has(v.name);
     const value = valueNamed(v.name, v.pos, sym, ctx);
-    if (value && !(builtin && value.kind === "out-of-scope")) return value;
-    return builtin ? { kind: "tile" } : { kind: "unknown", name: v.name };
+    if (value && !((builtin || tag) && value.kind === "out-of-scope")) return value;
+    if (builtin) return { kind: "tile" };
+    return tag ? { kind: "value" } : { kind: "unknown", name: v.name };
   }
   if (v.kind !== "Ref") return { kind: "value" };
   const value = valueNamed(v.name, v.pos, sym, ctx);
@@ -411,7 +430,13 @@ function callsValue(name: string, pos: Pos, sym: SymbolTable, ctx: Ctx): boolean
   return !asCall.some((e) => e.code === "E0116");
 }
 
-function notATile(found: NotATile, place: TilePlace, pos: Pos): KumikiError {
+function notATile(
+  found: NotATile,
+  place: TilePlace,
+  written: Expr | TileExpr,
+  sym: SymbolTable,
+): KumikiError {
+  const { pos } = written;
   if (found.kind === "unknown") return undefinedTile(found.name, pos);
   if (found.kind === "out-of-scope") return found.error;
   const rule =
@@ -426,10 +451,24 @@ function notATile(found: NotATile, place: TilePlace, pos: Pos): KumikiError {
       ? `\`${found.name}\` is a builtin tile named without its call: ${rule}. ` +
         `Call it — \`${found.name}()\``
       : `A value is not a tile: ${rule}. Show the value with a tile — \`text(…)\`` +
-        (place.kind === "child"
+        (place.kind === "child" && isCallOrLet(written, sym)
           ? " — or write it where it is used, a `fn` call as `Card(f())` and a `let`'s value in place of its name"
           : "");
   return { code: "E0128", kind: "value-as-child", message, pos };
+}
+
+// The advice to write the value where it is used names the two values it is for, so it follows only
+// those: a constructor, a literal or a slot is not written "as `Card(f())`".
+function isCallOrLet(written: Expr | TileExpr, sym: SymbolTable): boolean {
+  switch (written.kind) {
+    case "Call":
+    case "LetIn":
+      return true;
+    case "TileCall":
+      return sym.fns.has(written.name);
+    default:
+      return false;
+  }
 }
 
 function placeName(place: Exclude<TilePlace, { kind: "child" }>): string {
@@ -698,7 +737,7 @@ function checkTileCall(
     if (unknown) errors.push(undefinedTile(t.name, t.pos));
   } else {
     const found = occupantOf(t, sym, ctx);
-    if (found.kind !== "tile") errors.push(notATile(found, place, t.pos));
+    if (found.kind !== "tile") errors.push(notATile(found, place, t, sym));
     // A value is reported whole, and an argument or a prop on it is moved with it.
     if (found.kind === "value" || found.kind === "out-of-scope") return;
   }
@@ -786,18 +825,10 @@ function checkTileCall(
     if (place !== null) {
       const named = tileNamedAt(t.name, arg, (name) => sym.tiles.get(name));
       if (named) {
-        const { ref, def } = named;
-        const call: TileExpr & { kind: "TileCall" } = {
-          kind: "TileCall",
-          name: ref.name,
-          args: [],
-          props: [],
-          pos: ref.pos,
-        };
-        checkTileInput(call, def, sym, errors, ctx);
+        checkNamedChild(named.call, named.def, sym, errors, ctx);
         continue;
       }
-      errors.push(notATile(occupantOf(v, sym, ctx), place, v.pos));
+      errors.push(notATile(occupantOf(v, sym, ctx), place, v, sym));
       continue;
     }
     if (arg.name !== undefined && checkNamingProp(t.name, arg.name, v, sym, errors, ctx)) continue;
@@ -817,6 +848,22 @@ function checkTileCall(
     }
   }
   checkErrorField(t, sym, errors, ctx);
+}
+
+// A program's tile at a child position, under any name, a builtin's included: only its input is
+// checked, since every other check `checkTileCall` runs is a builtin's, keyed on its name, where
+// the build renders the program's tile.
+function checkNamedChild(
+  call: TileExpr & { kind: "TileCall" },
+  def: TileDef,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  checkTileInput(call, def, sym, errors, ctx);
+  for (const { value } of call.args) {
+    if (!isTileExpr(value)) checkExpr(value, sym, errors, ctx);
+  }
 }
 
 /**

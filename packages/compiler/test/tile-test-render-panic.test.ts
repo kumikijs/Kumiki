@@ -4,7 +4,14 @@
 
 import type { TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { compileOrFail, importModule, LOADABLE, type ReducerShape } from "./helpers/module.ts";
+import {
+  compileOrFail,
+  type GeneratedTest,
+  LOADABLE,
+  loadTestedApp,
+  type ReducerShape,
+  runTest,
+} from "./helpers/module.ts";
 
 const SRC = `slot items : List(Int) = []
 slot count : Int = 0
@@ -72,40 +79,22 @@ test pick-mocked-expects-a-panic =
 /** The message `[0][1]` and `[""][1]` panic with — distinct from the render's. */
 const OWN_PANIC = "Index 1 is out of range for a List of length 1";
 
-type GeneratedTest = { name: string; run: () => TestResult };
-
 type LoadedApp = {
-  _tests: GeneratedTest[];
   _tilesById: Record<string, (input: unknown) => unknown>;
   reducers: ReducerShape[];
 };
 
-async function loadTestedApp(): Promise<LoadedApp> {
-  const mod = await importModule<{ default: LoadedApp }>(
+const loadPanicApp = () =>
+  loadTestedApp<LoadedApp>(
     compileOrFail(SRC, { ...LOADABLE, includeTests: true }),
     "tile-test-panic",
   );
-  return mod.default;
-}
 
-async function loadTests(
-  app: Promise<LoadedApp> = loadTestedApp(),
-): Promise<Map<string, GeneratedTest>> {
-  return new Map((await app)._tests.map((t) => [t.name, t]));
-}
-
-/** Runs the named test of `tests`, which a missing name fails rather than skips. */
-async function runIn(
-  tests: Promise<Map<string, GeneratedTest>>,
-  name: string,
-): Promise<TestResult> {
-  const t = (await tests).get(name);
-  if (!t) throw new Error(`no test ${name}`);
-  return t.run();
-}
+const runIn = async (tests: Promise<GeneratedTest[]>, name: string): Promise<TestResult> =>
+  runTest(await tests, name);
 
 describe("a tile-test's guard", () => {
-  const testsP = loadTests();
+  const testsP = loadPanicApp().then((app) => app._tests);
   const run = (name: string): Promise<TestResult> => runIn(testsP, name);
 
   it("reports a panic in the target's render as the test's unexpected panic", async () => {
@@ -164,20 +153,18 @@ const FAULTS: [string, unknown][] = [
 
 describe.each(FAULTS)("the guard around the code under test, given %s", (_kind, fault) => {
   // The program has no such fault, so the tile and the reducer are replaced with code that throws one.
-  const faultyP = loadTests(
-    loadTestedApp().then((app) => {
-      app._tilesById.First = () => {
-        throw fault;
-      };
-      for (const r of app.reducers) {
-        if (r.name === "pick")
-          r.apply = () => {
-            throw fault;
-          };
-      }
-      return app;
-    }),
-  );
+  const faultyP = loadPanicApp().then((app) => {
+    app._tilesById.First = () => {
+      throw fault;
+    };
+    for (const r of app.reducers) {
+      if (r.name === "pick")
+        r.apply = () => {
+          throw fault;
+        };
+    }
+    return app._tests;
+  });
   const run = (name: string): Promise<TestResult> => runIn(faultyP, name);
 
   it("lets it out of the render, as a throw in the test's body", async () => {

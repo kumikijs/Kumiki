@@ -1,6 +1,6 @@
 import { feature } from "@kumikijs/examples";
 import type { AppShape } from "@kumikijs/runtime";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { click, fill, find, mountApp } from "./helpers/dom.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
@@ -283,5 +283,34 @@ tile App = column(input(bind=at, type="datetime-local", id="at"), LaterBtn)`);
     click(root, "later");
     expect(app.live?.at).toBe(new Date(2026, 2, 4, 11, 15).getTime());
     expect(field(root, "#at").value).toBe("2026-03-04T11:15");
+  });
+});
+
+describe("a field bound to a Time that names no instant", () => {
+  it.each([
+    "date",
+    "datetime-local",
+  ])("reports it on console.error, naming the %s field, which shows nothing", async (type) => {
+    const app = await loadSource(
+      withApp(`
+slot at : Time = Time.parse("2026-01-01").get-or(now)
+tile App = column(input(bind=at, type="${type}", id="at"))`),
+    );
+    // Stands in for text a host provider delivered, which a reducer can write to a Time slot.
+    const live = app.live;
+    if (!live) throw new Error("a compiled app carries its live values");
+    live.at = "next tuesday";
+    const errors: string[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      errors.push(args.map(String).join(" "));
+    });
+    onTestFinished(() => spy.mockRestore());
+
+    const root = mountInto(app);
+
+    expect(field(root, "#at").value).toBe("");
+    expect(errors).toEqual([
+      `[kumiki] input(bind=at, type="${type}") was given "next tuesday", which names no instant, so the field shows nothing`,
+    ]);
   });
 });

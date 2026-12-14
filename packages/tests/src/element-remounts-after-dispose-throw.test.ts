@@ -1,8 +1,8 @@
-import { randomUUID } from "node:crypto";
 import { feature } from "@kumikijs/examples";
 import { type AppShape, defineKumikiElement } from "@kumikijs/runtime";
 import { describe, expect, it, vi } from "vitest";
 import { press, shown } from "./helpers/dom.ts";
+import { freshTag } from "./helpers/element.ts";
 import { loadApp, loadFactory } from "./helpers/load.ts";
 
 const FILE = feature("322-element-remounts-after-dispose-throw");
@@ -27,8 +27,7 @@ describe("a custom element whose app threw as it was disposed on disconnect", ()
     ["one shared app", "remount-shared-widget", () => loadApp(FILE), "clicks=2"],
     ["a createApp factory", "remount-factory-widget", () => loadFactory(FILE), "clicks=1"],
   ])("lets the throw out of disconnectedCallback and mounts %s again when put back", async (_, base, load, after) => {
-    // A tag can be defined once per window, so each run takes one no earlier run has.
-    const tag = `${base}-${randomUUID()}`;
+    const tag = freshTag(base);
     defineKumikiElement(tag, await load());
     const el = document.createElement(tag) as HTMLElement & {
       connectedCallback(): void;

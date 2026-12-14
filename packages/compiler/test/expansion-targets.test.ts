@@ -19,6 +19,8 @@ describe("expansionTargets", () => {
     ["a container's positional identifier", `column(leaf)`, ["column", "leaf"]],
     ["a row's positional identifier", `row(text("x"), leaf)`, ["row", "text", "leaf"]],
     ["a card's positional identifier", `card(leaf)`, ["card", "leaf"]],
+    ["a container's positional call", `column(leaf())`, ["column", "leaf"]],
+    ["a row's positional call with an input", `row(text("x"), leaf(n))`, ["row", "text", "leaf"]],
     ["text's content", `column(text(leaf))`, ["column", "text"]],
     ["heading's content", `column(heading(leaf))`, ["column", "heading"]],
     ["markdown's content", `column(markdown(leaf))`, ["column", "markdown"]],

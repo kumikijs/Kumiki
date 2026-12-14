@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { locatedOf, textAt } from "./helpers/diagnostics.ts";
+import { checkSource, locatedOf, textAt } from "./helpers/diagnostics.ts";
 
 const PAGES = `tile Home = page(heading("home"))
 tile Item = page(heading("item"))
@@ -110,6 +110,105 @@ describe("E0125: a redirect target names only what its source binds", () => {
 
   it("accepts a sub-route redirect whose target names what its source binds", () => {
     expect(locatedOf(nested('"/s/u/:uid" ->> "/items/:uid"'))).toEqual([]);
+  });
+});
+
+/** E0125's message for a redirect from `source` to `target`, which names an origin of its own. */
+const offOrigin = (source: string, target: string): string =>
+  `Redirect "${source}" ->> "${target}" leaves the app: a redirect lands on a path this app ` +
+  `serves, and "${target}" names an origin of its own — to send a visitor there, render a ` +
+  `link(to="${target}")`;
+
+describe("E0125: a redirect target is a path this app serves", () => {
+  it.each([
+    "https://example.com/away",
+    "http://example.com/a?ref=x#top",
+    "HTTPS://Example.com",
+    "//cdn.example.com/a",
+    "mailto:me@example.com",
+    "tel:+81-3-0000-0000",
+    "http:b",
+    "HTTP:/x",
+    "http:x",
+    " http:b",
+    "http://[",
+    "//",
+    "//[",
+    "//a:99999",
+    "//exa mple.com",
+  ])("reports %s, which names an origin of its own, at the redirect entry", (target) => {
+    const src = app(`"/old" ->> "${target}"`);
+    expect(checkSource(src).map((d) => [d.code, d.kind, d.message])).toEqual([
+      ["E0125", "redirect-off-origin", offOrigin("/old", target)],
+    ]);
+    const [d] = locatedOf(src);
+    expect(d && textAt(src, d)).toMatch(/^"\/old" ->>/);
+  });
+
+  it.each([
+    "/items/1",
+    "items/1",
+    "../items/1",
+    "/items/1?ref=x#top",
+    "/http://example.com",
+  ])("accepts %s, a path or one relative to the source", (target) => {
+    expect(locatedOf(app(`"/old/x" ->> "${target}", "/items/:id" -> Item`))).toEqual([]);
+  });
+
+  it.each([
+    ["/old", ".//evil.com"],
+    ["/a/b", "..//evil.com"],
+    ["/old", "/.//evil.com"],
+  ])("accepts %s ->> %s, which resolves against its source to the path //evil.com", (source, target) => {
+    expect(locatedOf(app(`"${source}" ->> "${target}"`))).toEqual([]);
+  });
+
+  it.each([
+    ['"/go/:x" ->> ":x"'],
+    ['"/go/*" ->> "*"'],
+  ])("accepts %s, whose origin only the visitor's URL decides", (entry) => {
+    expect(locatedOf(app(entry))).toEqual([]);
+  });
+
+  it("is the one report for a target that also names a parameter its source does not bind", () => {
+    expect(
+      locatedOf(app('"/u/:id" ->> "https://example.com/users/:key"')).map((d) => d.message),
+    ).toEqual([offOrigin("/u/:id", "https://example.com/users/:key")]);
+  });
+
+  it("reports a target that names its source's own parameter all the same", () => {
+    expect(
+      locatedOf(app('"/u/:id" ->> "https://example.com/users/:id"')).map((d) => d.message),
+    ).toEqual([offOrigin("/u/:id", "https://example.com/users/:id")]);
+  });
+
+  it("is not a cycle, though the target's path is the source's own", () => {
+    expect(
+      locatedOf(app('"/a" ->> "https://example.com/a"')).map((d) => [d.code, d.message]),
+    ).toEqual([["E0125", offOrigin("/a", "https://example.com/a")]]);
+  });
+
+  it("ends a chain of static redirects, which reaches no cycle through it", () => {
+    expect(locatedOf(app('"/a" ->> "/b", "/b" ->> "//example.com/a"')).map((d) => d.code)).toEqual([
+      "E0125",
+    ]);
+  });
+
+  it("reports a sub-route redirect the same way, at its entry", () => {
+    const src = nested('"/s/away" ->> "https://example.com/s"');
+    const found = locatedOf(src);
+    expect(found.map((d) => d.message)).toEqual([offOrigin("/s/away", "https://example.com/s")]);
+    const [d] = found;
+    expect(d && textAt(src, d)).toMatch(/^"\/s\/away" ->>/);
+  });
+
+  it("leaves a /404 redirect to E0001, since it is never followed", () => {
+    const src = `${PAGES}
+app M
+    caps   = []
+    routes = {"/" -> Home, "/404" ->> "https://example.com"}
+    init   = []`;
+    expect(checkSource(src).map((d) => [d.code, d.kind])).toEqual([["E0001", "404-is-redirect"]]);
   });
 });
 

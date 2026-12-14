@@ -113,18 +113,34 @@ export function positionalIsTile(name: string): boolean {
   return CHILD_RENDERING_BUILTINS.has(name);
 }
 
-// A tile's name at a child position is that tile, whatever else shares the name; the checker and
-// the reference graph read it through here so they agree with codegen.
+// A tile's name at a child position is that tile, whatever else shares the name, and so is its
+// call, which the parser reads as an expression unless the name is capitalised or a builtin tile's,
+// whose call is the builtin's: both are the call of the tile with what is written. The checker, the reference graph, the expansion edges and
+// codegen read it through here so they agree.
 export function tileNamedAt<D>(
   callee: string,
   arg: TileArg,
   tileNamed: (name: string) => D | undefined,
-): { readonly ref: Expr & { kind: "Ref" }; readonly def: D } | undefined {
+): { readonly call: TileExpr & { kind: "TileCall" }; readonly def: D } | undefined {
   const v = arg.value;
   if (arg.name !== undefined || !positionalIsTile(callee)) return undefined;
-  if (isTileExpr(v) || v.kind !== "Ref") return undefined;
-  const def = tileNamed(v.name);
-  return def === undefined ? undefined : { ref: v, def };
+  if (isTileExpr(v)) return undefined;
+  const call = asTileCall(v);
+  const def = call && tileNamed(call.name);
+  return call && def !== undefined ? { call, def } : undefined;
+}
+
+function asTileCall(v: Expr): (TileExpr & { kind: "TileCall" }) | undefined {
+  const call = (name: string, args: readonly Expr[]): TileExpr & { kind: "TileCall" } => ({
+    kind: "TileCall",
+    name,
+    args: args.map((value) => ({ kind: "TileArg", value })),
+    props: [],
+    pos: v.pos,
+  });
+  if (v.kind === "Ref") return call(v.name, []);
+  if (v.kind === "Call") return call(v.callee, v.args);
+  return undefined;
 }
 
 // The parser reads a positional argument as a tile, and a capitalised handler as a tile call, on

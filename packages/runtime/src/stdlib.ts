@@ -2,6 +2,7 @@ import {
   _setPathHelper,
   emitId,
   entryKey,
+  initEmit,
   isEntryOf,
   isPanic,
   isPlainDataBag,
@@ -15,13 +16,22 @@ import {
   recordInRenderPass,
   refinementRejectionOf,
   type SlotGate,
+  showReportedValue,
   slotAccepts,
+  slotInitial,
   tokenRef,
   userPanicInfo,
   valueEqual,
 } from "./core.ts";
 
-export type KeyKind = "number" | "bool" | "value";
+/**
+ * How a Map's keys or a Set's members read back from the object keys they are stored under.
+ * A Map's or Set's keys / entries / filter / map / to-list is handed one wherever the checker
+ * decides the receiver's type, so the members an Option or a Result shares read it by its
+ * entries even when one of its keys is "_tag". An Option, a Result, or a receiver of undecided
+ * type is handed none.
+ */
+export type KeyKind = "text" | "number" | "bool" | "value";
 
 // What the type says and the value does not: a record and a Map are both plain objects, a Set
 // is an object of its keys, and a Tuple is an array like a List.
@@ -48,6 +58,7 @@ function entryShape(shape: ShowShape | undefined, key: string): ShowShape {
 function restoreKey(key: string, kind: KeyKind | undefined): unknown {
   switch (kind) {
     case undefined:
+    case "text":
       return key;
     case "number":
       return Number(key);
@@ -110,6 +121,20 @@ function instantOf(value: unknown): number {
   return parsed._tag === "Some" ? (parsed._0 as number) : Number.NaN;
 }
 
+/**
+ * Every field of a value that names no instant is `NaN`, and nothing else on the page marks it, so
+ * `format` reports it on the channel the verification tiers read. A field bound to a `Time` reads
+ * its value through `format` too, though the program never calls it, so its report names the field.
+ */
+function reportNoInstant(value: unknown, pattern: string, field: string | undefined): void {
+  const shown = showReportedValue(value);
+  console.error(
+    field === undefined
+      ? `[kumiki] Time.format(${JSON.stringify(pattern)}) was given ${shown}, which names no instant, so each field renders as NaN`
+      : `[kumiki] ${field} was given ${shown}, which names no instant, so the field shows nothing`,
+  );
+}
+
 const ISO_TIME =
   /^(\d{4})-(\d{2})-(\d{2})(?:[Tt ]([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.(\d+))?)?)?([Zz]|([+-])([01]\d|2[0-3]):([0-5]\d))?$/;
 
@@ -139,6 +164,8 @@ function readNumber(
 
 export const _stdlibCore = {
   entryKey: entryKey as typeof entryKey,
+  slotInitial: slotInitial as typeof slotInitial,
+  initEmit: initEmit as typeof initEmit,
   slotWrite(
     metas: Record<string, SlotGate & RefinementNaming>,
     rejected: RefinementRejection[],
@@ -175,9 +202,11 @@ export const _stdlibCore = {
     const offset = m[9] ? sign * (Number(m[10]) * 60 + Number(m[11])) * 60_000 : 0;
     return _stdlibCore.Some(at.getTime() + offset);
   },
-  formatTime(ms: unknown, pattern: unknown): string {
+  /** `field` is the bound `input` that shows `ms`, as the program writes it, when one does. */
+  formatTime(ms: unknown, pattern: unknown, field?: string): string {
     const d = new Date(instantOf(ms));
     const p = typeof pattern === "string" ? pattern : String(pattern ?? "");
+    if (Number.isNaN(d.getTime())) reportNoInstant(ms, p, field);
     const pad = (n: number, width = 2): string => String(n).padStart(width, "0");
     const fields: Record<string, string> = {
       yyyy: pad(d.getFullYear(), 4),
@@ -241,11 +270,11 @@ export const _stdlibCore = {
   },
   filter(coll: unknown, pred: (x: unknown) => boolean, kind?: KeyKind): unknown {
     if (Array.isArray(coll)) return coll.filter((x) => pred(x));
-    if (_stdlibCore.variantIs(coll, "Some")) {
+    if (kind === undefined && _stdlibCore.variantIs(coll, "Some")) {
       const value = (coll as { _0: unknown })._0;
       return pred(value) ? coll : _stdlibCore.None;
     }
-    if (_stdlibCore.variantIs(coll, "None")) return coll;
+    if (kind === undefined && _stdlibCore.variantIs(coll, "None")) return coll;
     if (coll && typeof coll === "object") {
       return Object.fromEntries(
         Object.entries(coll).filter(([k, v]) => pred([restoreKey(k, kind), v])),
@@ -288,13 +317,16 @@ export const _stdlibCore = {
   },
   mapOver(coll: unknown, fn: (x: unknown) => unknown, kind?: KeyKind): unknown {
     if (Array.isArray(coll)) return coll.map(fn);
-    // Told apart by the variant tag, as `filter` does, not by a `_tag` field alone, which a `Map(Text, _)` may hold as a key.
-    for (const tag of ["Some", "Ok"]) {
-      if (_stdlibCore.variantIs(coll, tag)) {
-        return { _tag: tag, _0: fn((coll as { _0: unknown })._0) };
+    // A Map is handed its key kind; without one (an Option, a Result, or a receiver of undecided
+    // type) the `_tag` decides.
+    if (kind === undefined) {
+      for (const tag of ["Some", "Ok"]) {
+        if (_stdlibCore.variantIs(coll, tag)) {
+          return { _tag: tag, _0: fn((coll as { _0: unknown })._0) };
+        }
       }
+      if (_stdlibCore.variantIs(coll, "None") || _stdlibCore.variantIs(coll, "Err")) return coll;
     }
-    if (_stdlibCore.variantIs(coll, "None") || _stdlibCore.variantIs(coll, "Err")) return coll;
     if (coll && typeof coll === "object") {
       return Object.fromEntries(
         Object.entries(coll).map(([k, v]) => [k, fn([restoreKey(k, kind), v])]),
@@ -592,7 +624,7 @@ export const _stdlibCore = {
   },
   /** Set(T).to-list / Option(T).to-list → List(T). */
   toList(v: unknown, kind?: KeyKind): unknown[] {
-    if (v && typeof v === "object" && "_tag" in (v as Record<string, unknown>)) {
+    if (kind === undefined && v && typeof v === "object" && "_tag" in v) {
       const o = v as { _tag: string; _0?: unknown };
       return o._tag === "Some" ? [o._0] : [];
     }
