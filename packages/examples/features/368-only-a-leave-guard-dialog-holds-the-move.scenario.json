@@ -1,0 +1,63 @@
+{
+  "steps": [
+    {
+      "do": { "clickText": "Go edit" },
+      "expect": { "noErrors": true, "domIncludes": ["Editor"], "state": { "homes": 1 } }
+    },
+    {
+      "label": "the report's dialog holds nothing, so the move home goes on behind it",
+      "do": { "clickText": "Back home" },
+      "expect": {
+        "domIncludes": ["Home", "home visits: 2", "Report it?"],
+        "errorIncludes": ["panic in reducer \"noteLeave\""]
+      }
+    },
+    {
+      "label": "its Yes runs report and moves nothing",
+      "do": { "click": "[data-kumiki-confirm] button[data-kumiki-confirm-action='yes']" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Home", "reports: 1"],
+        "domExcludes": ["Report it?"],
+        "state": { "homes": 2 }
+      }
+    },
+    {
+      "do": { "clickText": "Go edit" },
+      "expect": { "domIncludes": ["Editor"] }
+    },
+    {
+      "do": { "fill": "textarea", "value": "draft" },
+      "expect": { "state": { "dirty": true } }
+    },
+    {
+      "label": "with unsaved edits the guard asks first, and its dialog holds the move",
+      "do": { "clickText": "Back home" },
+      "expect": {
+        "domIncludes": ["Editor", "Discard changes?", "Report it?"],
+        "errorIncludes": ["panic in reducer \"noteLeave\""],
+        "state": { "homes": 2 }
+      }
+    },
+    {
+      "label": "the guard's Yes makes the move; the report's dialog stays open",
+      "do": { "click": "[data-kumiki-confirm] button[data-kumiki-confirm-action='yes']" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Home", "home visits: 3", "Report it?"],
+        "domExcludes": ["Discard changes?"],
+        "state": { "dirty": false }
+      }
+    },
+    {
+      "label": "the report's No runs ignore and moves nothing",
+      "do": { "click": "[data-kumiki-confirm] button[data-kumiki-confirm-action='no']" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Home", "reports: 1"],
+        "domExcludes": ["Report it?"],
+        "state": { "homes": 3 }
+      }
+    }
+  ]
+}
