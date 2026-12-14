@@ -307,10 +307,14 @@ describe("hydrating a page rendered where a slot's initial value computed", () =
     dispose();
   });
 
-  it("replaces the page with the panic display for a volatile slot, which the snapshot does not hold", async () => {
+  it.each([
+    ["the server's version declares it volatile too, so the snapshot does not hold it", true],
+    ["only the client's version declares it volatile, so the snapshot holds it", false],
+  ])("replaces the page with the panic display for a volatile slot: %s", async (_, both) => {
     const client = builtApp(outOfRange);
+    const server = builtApp(() => 2).app;
 
-    const { dispose } = await hydrated(volatile(builtApp(() => 2).app), volatile(client.app));
+    const { dispose } = await hydrated(both ? volatile(server) : server, volatile(client.app));
 
     expect(root.textContent).toBe(`Something went wrong: ${SLOT_PANIC}`);
     expect(errors.map(firstLine)).toEqual([`[kumiki] panic in slot "n": ${SLOT_PANIC}`]);

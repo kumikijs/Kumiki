@@ -1,5 +1,5 @@
-import { valueEqual } from "../core.ts";
 import { reportText } from "./expect.ts";
+import { sameValue } from "./same-value.ts";
 
 function tileField(node: unknown, k: string): unknown {
   return (node as Record<string, unknown> | null | undefined)?.[k];
@@ -67,7 +67,7 @@ export function tileStructEqual(
   for (const [k, raw] of tileContent(expected)) {
     const ev = contentValue(k, raw);
     const av = contentValue(k, got.get(k));
-    if (!valueEqual(ev, av)) {
+    if (!sameValue(ev, av)) {
       // Carry the leaf values so the runner can print the value arrow;
       // `kumiki fix --auto-patch` repairs a text leaf from them.
       return { ok: false, path: `${here}.${k}`, expectedLeaf: ev, actualLeaf: av };

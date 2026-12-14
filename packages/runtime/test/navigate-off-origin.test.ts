@@ -1,9 +1,9 @@
-import type { AppShape, MountedApp, ReducerSpec, TileNode } from "@kumikijs/runtime";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import type { AppShape, ReducerSpec, TileNode } from "@kumikijs/runtime";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareApp } from "./helpers/app.ts";
 import { captureConsole } from "./helpers/console.ts";
 import { freshRoot } from "./helpers/dom.ts";
-import { mountRouted } from "./helpers/routing.ts";
+import { mountAt, pageAt, type RouterMode, watchNavigations } from "./helpers/routing.ts";
 import { tick } from "./helpers/time.ts";
 
 let root: HTMLElement;
@@ -16,7 +16,6 @@ afterEach(() => {
 });
 
 type Effect = "navigate" | "navigate-replace";
-type RouterMode = "history" | "memory";
 type Input = {
   path: string;
   params?: Record<string, string>;
@@ -74,31 +73,11 @@ function navApp(
   return { app, left, refused };
 }
 
-/**
- * The document's own navigations, mocked so the document stays where it is, and the history
- * router's writes, spied through so they still move history.
- */
-function watchNavigations() {
-  const assign = vi.spyOn(window.location, "assign").mockImplementation(() => undefined);
-  const replace = vi.spyOn(window.location, "replace").mockImplementation(() => undefined);
-  const pushState = vi.spyOn(window.history, "pushState");
-  const replaceState = vi.spyOn(window.history, "replaceState");
-  return { assign, replace, pushState, replaceState };
-}
-
-function mountAt(app: AppShape, router: RouterMode): MountedApp {
-  if (router === "history") {
-    window.history.replaceState(null, "", "/a");
-    onTestFinished(() => window.history.replaceState(null, "", "/"));
-  }
-  return mountRouted(app, root, { router });
-}
-
 /** What a click on `go` did, mounted at `/a` under `router`. */
 async function follow(effect: Effect, router: RouterMode, input: Input) {
   const errors = captureConsole("error");
   const { app, left, refused } = navApp(effect, input);
-  const m = mountAt(app, router);
+  const m = mountAt(app, root, router);
   const seen = watchNavigations();
   m._dispatch("go", {});
   await tick(0);
@@ -124,14 +103,6 @@ const STAYED = {
   left: [],
   errors: [],
 };
-
-/** Read the page as at `href`, on `origin`, with `baseURI` as its document's base URL. */
-function pageAt(href: string, origin: string, baseURI: string): void {
-  vi.spyOn(location, "href", "get").mockReturnValue(href);
-  vi.spyOn(location, "origin", "get").mockReturnValue(origin);
-  vi.spyOn(location, "protocol", "get").mockReturnValue(new URL(href).protocol);
-  vi.spyOn(document, "baseURI", "get").mockReturnValue(baseURI);
-}
 
 const outside = (where: string): string =>
   `Error: "${where}" is outside this app; add external: true to follow it`;
@@ -325,7 +296,7 @@ describe("runtime: a navigate or navigate-replace to another origin", () => {
   describe.each([
     "navigate",
     "navigate-replace",
-  ] as const)("%s still takes a target on the page's own origin through the history router", (effect) => {
+  ] as const)("%s still takes a target on the page's own origin through the history router, which writes its path", (effect) => {
     it.each([
       { path: "/b", external: true },
       { path: "http://localhost:3000/b" },
@@ -333,7 +304,7 @@ describe("runtime: a navigate or navigate-replace to another origin", () => {
     ])("%j", async (input) => {
       expect(await follow(effect, "history", input)).toEqual({
         ...STAYED,
-        written: [input.path],
+        written: ["/b"],
         shown: "page b",
         path: "/b",
         left: ["/a"],
