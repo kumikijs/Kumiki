@@ -6,6 +6,7 @@ const PICK = "type Pick = Some(Int) | None";
 const RES = "type Res = Ok(Int) | Err(Text)";
 const MAYBE = "type Maybe(T) = Some(T) | None";
 const OUTCOME = "type Outcome(T, E) = Ok(T) | Err(E)";
+const NOMINAL = `${PICK}\ntype Kept = nominal Pick`;
 
 /** `decl`, a slot `v` of `type` holding `held`, and a reducer writing `call` into an `Int` slot. */
 const program = (decl: string, type: string, held: string, call: string) =>
@@ -15,7 +16,7 @@ type Row = {
   decl: string;
   type: string;
   held: string;
-  /** The name the message gives the receiver. */
+  /** The name the message gives the receiver: a named type's name, else the type as written. */
   name: string;
   /** The `Option` or `Result` the union is read as, and a value of it. */
   as: { name: string; type: string; held: string };
@@ -29,13 +30,23 @@ const UNIONS: Row[] = [
   { decl: RES, type: "Res", held: "Ok(1)", name: "Res", as: AS_RESULT },
   { decl: MAYBE, type: "Maybe(Int)", held: "Some(1)", name: "Maybe", as: AS_OPTION },
   { decl: OUTCOME, type: "Outcome(Int, Text)", held: "Ok(1)", name: "Outcome", as: AS_RESULT },
+  { decl: "", type: "Some(Int) | None", held: "Some(1)", name: "Some(Int) | None", as: AS_OPTION },
+  {
+    decl: "",
+    type: "Ok(Int) | Err(Text)",
+    held: "Ok(1)",
+    name: "Ok(Int) | Err(Text)",
+    as: AS_RESULT,
+  },
+  { decl: PICK, type: "nominal Pick", held: "Some(1)", name: "nominal Pick", as: AS_OPTION },
+  { decl: NOMINAL, type: "Kept", held: "Some(1)", name: "Kept", as: AS_OPTION },
 ];
 
 const cases = (calls: string[]) => UNIONS.flatMap((row) => calls.map((call) => ({ ...row, call })));
 
 describe(".get's argument count on a program's own union that reads as an Option or a Result", () => {
   // The same call over the Option or Result the union is read as is the reference: it is refused
-  // at the same place, in the same words, with the union's name where the receiver is named.
+  // at the same place, in the same words, with the union as written where the receiver is named.
   const refused = cases(["v.get(1)", "v.get(1, 2)"]);
 
   it.each(refused)("$call on $type is refused as on $as.type", (row) => {
@@ -49,13 +60,6 @@ describe(".get's argument count on a program's own union that reads as an Option
     expect(pointedErrorsOf(program(decl, type, held, call))).toEqual(expected);
   });
 
-  it.each(UNIONS)("names the readings $type is not read as", ({ decl, type, held }) => {
-    const [only] = pointedErrorsOf(program(decl, type, held, "v.get(1)"));
-    expect(only?.message).toContain(
-      '".get(key)" is the "Map" reading and ".get(index)" the "List" one',
-    );
-  });
-
   it.each(cases(["v.get", "v.get()"]))("accepts $call on $type", ({ decl, type, held, call }) => {
     expect(pointedErrorsOf(program(decl, type, held, call))).toEqual([]);
   });
@@ -64,6 +68,18 @@ describe(".get's argument count on a program's own union that reads as an Option
     expect(builtSummariesOf(program(decl, type, held, "v.get(1)"))).toEqual([
       `E0213 Method ".get" on "${name}" takes no arguments and unwraps, but got 1 — ".get(key)" is the "Map" reading and ".get(index)" the "List" one`,
     ]);
+  });
+});
+
+describe("an alias of an Option or a Result", () => {
+  // Only a union is named as written: an alias names the Option or Result it stands for.
+  it.each([
+    { decl: "type Opt = Option(Int)", type: "Opt", held: "Some(1)", as: AS_OPTION },
+    { decl: "type Got = Result(Int, Text)", type: "Got", held: "Ok(1)", as: AS_RESULT },
+  ])("refuses v.get(1) on $type as on $as.type", ({ decl, type, held, as }) => {
+    const reference = pointedErrorsOf(program(decl, as.type, as.held, "v.get(1)"));
+    expect(reference.map((e) => e.code)).toEqual(["E0213"]);
+    expect(pointedErrorsOf(program(decl, type, held, "v.get(1)"))).toEqual(reference);
   });
 });
 

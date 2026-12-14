@@ -432,7 +432,7 @@ export function checkGetArity(
   ctx: Ctx,
 ): void {
   const raw = inferType(e.receiver, sym, ctx);
-  // A program's own union takes the count of the Option or Result it is read as, under its name.
+  // A program's own union takes the argument count of the Option or Result it reads as.
   const read = unionAsTagReceiver(raw, sym);
   const recv = read ?? unaliasType(raw, sym);
   const keyed = recv?.kind === "TypeApp" && (recv.name === "Map" || recv.name === "List");
@@ -440,8 +440,7 @@ export function checkGetArity(
 
   if (recv?.kind === "TypeApp" && (keyed || unwraps)) {
     if (e.args.length === (keyed ? 1 : 0)) return;
-    const name =
-      read !== null && (raw?.kind === "TypeRef" || raw?.kind === "TypeApp") ? raw.name : recv.name;
+    const name = arityReceiverName(raw, read, recv);
     const message = keyed
       ? `Method ".get" on "${name}" expects 1 argument (${
           recv.name === "Map" ? "key" : "index"
