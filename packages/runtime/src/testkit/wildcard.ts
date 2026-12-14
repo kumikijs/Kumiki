@@ -1,4 +1,5 @@
-import { entryKey, valueEqual } from "../core.ts";
+import { entryKey } from "../core.ts";
+import { sameValue } from "./same-value.ts";
 
 // `@@`-prefixed sentinels never collide with a Kumiki field name.
 export const WILD = "@@kumiki:wild";
@@ -49,17 +50,17 @@ export function wildcardEqual(
   if (isWildValue(expected)) {
     const kind = expected[WILD];
     if (kind === "any-id") return actual !== undefined;
-    if (kind === "slot") return valueEqual(actual, slotWildValue(expected, finalSlots));
+    if (kind === "slot") return sameValue(actual, slotWildValue(expected, finalSlots));
     return false;
   }
-  if (expected === actual) return true;
   if (
+    expected === actual ||
     expected === null ||
     actual === null ||
     typeof expected !== "object" ||
     typeof actual !== "object"
   ) {
-    return false;
+    return sameValue(expected, actual);
   }
   const eArr = Array.isArray(expected);
   const aArr = Array.isArray(actual);

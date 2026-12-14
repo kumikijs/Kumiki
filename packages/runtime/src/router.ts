@@ -126,6 +126,25 @@ export function refusal(to: string): string {
     : `${shownResult(target.protocol)} is a scheme this runtime does not navigate to`;
 }
 
+/**
+ * A target naming the page's own origin (`http://localhost:3000/b?x=1`) as the path, query and hash
+ * it names, as `location` reads them after the history router's write: the memory router holds a
+ * path, and the whole URL matches no route. Read against `at`, where the router is, since the
+ * memory router's host page is elsewhere and the URL parser reads `http:b` as a relative `b`. Any
+ * other target is kept as written.
+ */
+function ownOriginPath(to: string, at: string): string {
+  const judgement = judged(to);
+  if (judgement.disposition !== "route" || judgement.target === null) return to;
+  const { pathname, search, hash } = new URL(to, location.origin + at);
+  return writtenPath(pathname) + search + hash;
+}
+
+/** A path that begins `//` written `/.//…`, as `resolveTarget` writes one, so it is not read as a host. */
+function writtenPath(path: string): string {
+  return (path.startsWith("//") ? "/." : "") + path;
+}
+
 function memoryRouter(initialPath = "/"): Router {
   const stack: string[] = [normalizeLocation(initialPath)];
   const listeners = new Set<() => void>();
@@ -463,9 +482,10 @@ function installNavEffects(app: AppShape, nav: NavContext): void {
   };
 }
 
+/** The route's URL as the router takes it back: to this route, under either router. */
 function href({ path, query, hash }: ParsedRoute): string {
   const search = new URLSearchParams(query).toString();
-  return path + (search && `?${search}`) + (hash._tag === "Some" ? `#${hash._0}` : "");
+  return writtenPath(path) + (search && `?${search}`) + (hash._tag === "Some" ? `#${hash._0}` : "");
 }
 
 /** The element is looked up in the root the app is mounted in, by the hash as written and then percent-decoded. */
@@ -487,8 +507,9 @@ export const routing: RoutingImpl = {
     const resolving =
       (go: (path: string) => void) =>
       (path: string): void => {
-        const at = router.read();
-        go(resolveTarget(path, at.pathname + at.search + at.hash));
+        const read = router.read();
+        const at = read.pathname + read.search + read.hash;
+        go(resolveTarget(ownOriginPath(path, at), at));
       };
     return { ...router, push: resolving(router.push), replace: resolving(router.replace) };
   },
