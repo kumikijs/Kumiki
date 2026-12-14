@@ -108,9 +108,16 @@ has every `PanicInfo` field. Without the check,
 `given.event: {message: 5}` ran an `app.error` reducer that writes
 `$event.message` into a `Text` slot, and left an `Int` there, and a misspelt
 `mesage` reached the reducer as a field it never reads. A field the test leaves
-out is absent from `$event`, so the reducer reads it as `undefined`: with
-`given.event: {}`, that reducer writes `undefined` into its `Text` slot. That is
-a known gap, not a rule ([#1283](https://github.com/kumikijs/Kumiki/issues/1283)).
+out holds a blank value of its type, as a `route` seed's left-out fields hold
+the empty route's: `message` and `location` are `""`, `episode-id` and `cause`
+are `None`, `category` is `"unknown"`, and a `route.error(<pattern>)` reducer's
+`pattern` is the one it names. So `given.event: {}`, or no `given.event` at all,
+runs the reducer on a whole `PanicInfo`. Where an invariant runs reducers of
+both kinds, each reads the fields the test leaves out as its own type's, and the
+`app.error` reducer reads no `pattern`. Only `$event` is filled in: a live panic
+hands the reducer no `$el`, so `$el` holds just the fields the test writes. A
+field neither type declares, which an `el` value the checker cannot type can
+still carry, fails the test rather than reaching the reducer.
 On every other trigger `$event` has no declared type, and its payload is not
 checked.
 
@@ -201,6 +208,8 @@ An `effects` entry names an effect the reducer is expected to have emitted, in e
 
 A wildcard is legal only inside a `reducer-test` `expect` (anywhere else is **E0109**). Matching is otherwise **exact**: records are compared by their full key set, with wildcards filling the holes a deterministic test cannot predict. As a **value**, `<any-id>` matches any present value (e.g. a freshly generated id) and `<slots.X>` matches slot `X`'s post-execution value. As a **map key**, `<any-id>` pairs with exactly one otherwise-unmatched entry — zero or more than one is a failure. As a **member of a Set literal**, each `<any-id>` pairs with one otherwise-unmatched member, so `[<any-id>, <any-id>]` asks for exactly two generated members and `["a", <any-id>]` for `"a"` and one more. As a **map key** or a **member of a Set literal**, `<slots.X>` stands for slot `X`'s post-execution value just as it does as a value: `{<slots.pick>: 1}` asks for the entry keyed by that value and `["z", <slots.pick>]` for `"z"` and that value, as if the value had been written in its place. Like every member or key a literal writes, it asks for one of its own, distinct from the others: when `pick` holds `"z"`, `["z", <slots.pick>]` asks for two members under one key and fails, whichever order the two are written in, and so do two `<slots.X>` keys whose slots hold the same value. Each `<slots.X>` takes its key before any `<any-id>` pairs, so `[<any-id>, <slots.pick>]` asks for `pick`'s value and one more. A wildcard stands in for a whole member or key only: one nested inside a structured member or key (`[{id: <slots.pick>}]`) is **E0109**, because the member is keyed by its whole value and the wildcard inside it could never match. Use a value wildcard to blank out other non-deterministic fields (e.g. `createdAt: <any-id>`) rather than relying on partial-record matching. Where a failing test prints the value arrow (`diff at:  <path>  <expected> -> <actual>`), a wildcard on the expected side shows what it stood for: `<slots.X>` as slot `X`'s post-execution value, and `<any-id>` as `"<any-id>"`.
 
+Values compare as `==` compares them ([language §1.9.4](./language.md#_1-9-4-operator-types)), except that `NaN` is the same as `NaN`, however deep it sits: a test asks whether a slot holds a value, and `==` tells a value holding `NaN` apart from itself, so under it nothing would match such a slot, `<slots.X>` naming that slot included. On a slot `s` holding `{k: 0.0 / 0.0}`, both `<slots.s>` and `{k: 0.0 / 0.0}` match it, and `persist(<slots.s>)` matches the emit of `s`. A `tile-test`'s fields ([§8.4](#_8-4-tile-snapshot-tests)) and an `episode-test`'s `slots-equal` ([§8.6](#_8-6-episode-replay)) compare values the same way.
+
 ### 8.2.3 The batch rule applies here too
 
 A reducer-test asserts what the *running app* would do, so a batch a refinement rejects leaves every slot at its `given` value and emits nothing ([batching](./runtime.md#a-batch-commits-all-or-nothing)). The rejection is reported on `console.error`, not through `expect` — the tier has no `errorIncludes` counterpart, so an `expect` block alone cannot distinguish "the batch was refused" from "the reducer did nothing".
@@ -236,7 +245,7 @@ test route-defaults-to-empty =
         expect = {slots: {seen: "/"}}
 ```
 
-`given.slots` may name `route` to drive a reducer that branches on the current one. This is the one place the harness does *more* than `mount`: a route named in part takes the empty route's values for the fields it leaves out, so an abbreviation cannot hand the reducer an undefined field.
+`given.slots` may name `route` to drive a reducer that branches on the current one. Here the harness does *more* than `mount`, as it does for a panic reducer's `$event` ([§8.1.1](#_8-1-1-the-names-a-test-body-writes)): a route named in part takes the empty route's values for the fields it leaves out, so an abbreviation cannot hand the reducer an undefined field.
 
 ```kumiki fragment
 test route-seeded-in-part =
@@ -396,7 +405,7 @@ test counter-display =
 
 The snapshot is a deep structural comparison. Class names and styles are out of scope for comparison (only those explicitly specified).
 
-What is compared is the expected node's `kind`, its `children` in order, and **every content field it carries**: the fields its builtin puts on the node — its `text`, an `image`'s `src`, a `link`'s `to`, an `input`'s `value`, a `check`'s checked state, a `select`'s `options` — and every other named argument it is written with, such as an `image`'s `alt`, a `button`'s `disabled` or `variant`, an `aria-*` label or an `id`. A field the expected node does not carry (an `input(value="x")` states no `placeholder`) is not compared, so a snapshot can assert one field of a tile that renders several.
+What is compared is the expected node's `kind`, its `children` in order, and **every content field it carries**: the fields its builtin puts on the node — its `text`, an `image`'s `src`, a `link`'s `to`, an `input`'s `value`, a `check`'s checked state, a `select`'s `options` — and every other named argument it is written with, such as an `image`'s `alt`, a `button`'s `disabled` or `variant`, an `aria-*` label or an `id`. A field the expected node does not carry (an `input(value="x")` states no `placeholder`) is not compared, so a snapshot can assert one field of a tile that renders several. Each field compares as a `reducer-test` compares a value ([§8.2.2](#_8-2-2-wildcards)), `NaN` matching `NaN`.
 
 Some things are never compared, whatever the expected node says:
 
@@ -534,7 +543,7 @@ episode-expect ::= 'slots-equal' ':' (record-lit | 'from-log')
                  | 'no-errors' ':' bool
 ```
 
-`slots-equal: from-log` compares the final slots with the values the log recorded: for each slot, the `after` of the last `slot-diffs` entry that names it, in the order the log lists the episodes. A record names the slots to compare and their expected values instead. A `volatile` slot is not written to the log ([Store Layer Syntax](./language.md#_1-4-1-syntax)), so `from-log` leaves it out, even where an older log recorded a write to it; every other slot is expected at the last value the log recorded for it, or at its initial value when the log never wrote it. A record compares every slot it names, `volatile` or not.
+`slots-equal: from-log` compares the final slots with the values the log recorded: for each slot, the `after` of the last `slot-diffs` entry that names it, in the order the log lists the episodes. A record names the slots to compare and their expected values instead. A `volatile` slot is not written to the log ([Store Layer Syntax](./language.md#_1-4-1-syntax)), so `from-log` leaves it out, even where an older log recorded a write to it; every other slot is expected at the last value the log recorded for it, or at its initial value when the log never wrote it. A record compares every slot it names, `volatile` or not. Either way each slot compares as a `reducer-test` compares a value ([§8.2.2](#_8-2-2-wildcards)), `NaN` matching `NaN`, so a slot no episode writes matches its initial value whatever it holds.
 
 The log's episodes replay in the order the log lists them, which is the order their triggers began, and each runs whole, as `kumiki replay` runs them ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)). So an effect result the run received after a later trigger reaches its `.ok` / `.err` reducers ahead of that trigger in the replay, and a slot those reducers compute from what the trigger wrote can end differently from the log's record, which fails the test. A slot those reducers and the later trigger both write does not: in the log the trigger's diff comes after the reducers', so `from-log` expects the trigger's value, the replay ends on it too, and the test passes, though the run ended on the reducers' value.
 

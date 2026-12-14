@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pointedErrorsOf } from "./helpers/diagnostics.ts";
+import { loadTests, runTest, testResultsOf } from "./helpers/module.ts";
 
 // A test hands `$event` the `given.event` record's fields other than `type` and `target` (or its
 // `el` value), so a reducer whose trigger types `$event` reads them as that type.
@@ -225,5 +226,100 @@ ${propertyTest("{onPanic: Int}", "{message: 5}", "run-reducer(onPanic) == onPani
     expect(
       pointedErrorsOf(propertyTest("{m: Int}", "{type: ui.click, target: Go, n: m}", invariant)),
     ).toEqual([]);
+  });
+});
+
+describe("a field the test's given.event leaves out holds a value of its type", () => {
+  /** A reducer-test that seeds both slots apart from what any default holds. */
+  const seeded = (target: string, given: string, slots: string): string => `${PROGRAM}test t =
+    reducer-test ${target}
+        given  = {slots: {last: "seed", at: "seed"}${given}}
+        expect = {slots: ${slots}, effects: []}
+`;
+
+  it.each([
+    ["no given.event", ""],
+    ["an empty given.event", ", event: {}"],
+    ["an empty el", ", event: {el: {}}"],
+    ["an empty given.event beside mocks", ", event: {}, mocks: {}"],
+  ])("an app.error reducer given %s reads message as an empty Text", async (_, given) => {
+    const results = await testResultsOf(seeded("onPanic", given, `{last: "", at: "seed"}`));
+    expect(results).toEqual([expect.objectContaining({ name: "t", pass: true })]);
+  });
+
+  it.each([
+    ["no given.event", ""],
+    ["an empty given.event", ", event: {}"],
+  ])("a route.error reducer given %s reads its own pattern", async (_, given) => {
+    const results = await testResultsOf(
+      seeded("onItemErr", given, `{last: "seed", at: "/items/:id"}`),
+    );
+    expect(results).toEqual([expect.objectContaining({ name: "t", pass: true })]);
+  });
+
+  it("hands each reducer an invariant runs the fields it leaves out as its own type's", async () => {
+    const both = `run-reducer(onPanic).slots.last == m && run-reducer(onItemErr).slots.at == "/items/:id"`;
+    const results = await testResultsOf(propertyTest("{m: Text}", "{message: m}", both));
+    expect(results).toEqual([expect.objectContaining({ name: "t", pass: true })]);
+  });
+});
+
+describe("a panic reducer's $el holds only the fields the test writes", () => {
+  /** A reducer-test of a reducer that writes `$el.message` into `last`. */
+  const elTest = (
+    given: string,
+    last: string,
+  ): string => `${PROGRAM}reducer onEl on=app.error do= last := $el.message
+test t =
+    reducer-test onEl
+        given  = {slots: {last: "seed"}${given}}
+        expect = {slots: {last: ${last}}, effects: []}
+`;
+
+  it.each([
+    ["no given.event", ""],
+    ["an empty given.event beside mocks", ", event: {}, mocks: {}"],
+  ])("so with %s, $el.message is not filled in", async (_, given) => {
+    expect(await testResultsOf(elTest(given, `""`))).toEqual([
+      expect.objectContaining({ name: "t", pass: false, diffAt: "slots.last" }),
+    ]);
+  });
+
+  it.each([
+    ["a message", `, event: {message: "x"}`],
+    ["a message beside mocks", `, event: {message: "x"}, mocks: {}`],
+  ])("so with %s, $el.message is the message written", async (_, given) => {
+    expect(await testResultsOf(elTest(given, `"x"`))).toEqual([
+      expect.objectContaining({ name: "t", pass: true }),
+    ]);
+  });
+});
+
+describe("an el value carrying a field its reducer's type does not declare", () => {
+  it.each([
+    ["inside a Some, for a missing .get", `{el: Some("boom").map({message: $1})}`, "_tag"],
+    ["misspelt", `{el: ["boom"].map({mesage: $1})[0]}`, "mesage"],
+  ])("throws in the test's body when the field is %s", async (_, event, field) => {
+    const src = reducerTest("onPanic", event);
+    expect(pointedErrorsOf(src)).toEqual([]);
+    const tests = await loadTests(src);
+    expect(() => runTest(tests, "t")).toThrow(
+      `given.event hands reducer "onPanic" the field "${field}", which PanicInfo does not declare`,
+    );
+  });
+});
+
+describe("an invariant that runs reducers of both kinds on a written pattern", () => {
+  it("hands the app.error reducer a PanicInfo, which has no pattern", async () => {
+    const src = `${PROGRAM}slot info : Option(PanicInfo) = None
+reducer keepInfo on=app.error do= info := Some($event)
+test t =
+    property-test
+        for-all   = {m: Text}
+        given     = {slots: {last: ""}, event: {message: m, pattern: "/items/:id"}}
+        invariant = run-reducer(keepInfo).slots.info == Some({message: m, location: "", episode-id: None, cause: None, category: "unknown"}) && run-reducer(onItemErr).slots.at == "/items/:id"
+`;
+    expect(pointedErrorsOf(src)).toEqual([]);
+    expect(await testResultsOf(src)).toEqual([expect.objectContaining({ name: "t", pass: true })]);
   });
 });
