@@ -371,6 +371,19 @@ export function unwrappedType(t: TypeExpr): TypeExpr | null {
   return t.args[0] ?? null;
 }
 
+/**
+ * The name an arity message gives the receiver `recv`, an `Option`, `Result`, `Map` or `List`: a
+ * union read as one of them is named as the program wrote it, a named type by its name alone.
+ */
+function arityReceiverName(
+  raw: TypeExpr | null,
+  read: TypeExpr | null,
+  recv: TypeExpr & { kind: "TypeApp" },
+): string {
+  const named = read !== null && raw !== null ? raw : recv;
+  return named.kind === "TypeRef" || named.kind === "TypeApp" ? named.name : typeToString(named);
+}
+
 export function checkGetOrArity(
   e: Expr & { kind: "MethodCall" },
   sym: SymbolTable,
@@ -378,7 +391,7 @@ export function checkGetOrArity(
   ctx: Ctx,
 ): void {
   const raw = inferType(e.receiver, sym, ctx);
-  // A program's own union takes the count of the Option or Result it is read as, under its name.
+  // A program's own union takes the argument count of the Option or Result it reads as.
   const read = unionAsTagReceiver(raw, sym);
   const recv = read ?? unaliasType(raw, sym);
   const isMap = recv?.kind === "TypeApp" && recv.name === "Map";
@@ -392,8 +405,7 @@ export function checkGetOrArity(
     const other = isMap
       ? '".get-or(default)" is the "Option" / "Result" reading'
       : '".get-or(key, default)" is the "Map" reading';
-    const name =
-      read !== null && (raw?.kind === "TypeRef" || raw?.kind === "TypeApp") ? raw.name : recv.name;
+    const name = arityReceiverName(raw, read, recv);
     errors.push({
       code: "E0213",
       kind: "call-arity-mismatch",
