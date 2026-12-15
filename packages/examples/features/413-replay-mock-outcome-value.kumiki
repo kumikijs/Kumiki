@@ -1,0 +1,52 @@
+# Feature (runtime.md, testing.md): `kumiki replay --mock` answers an effect
+# with an outcome that carries exactly one JSON value, as a test's mock outcome
+# carries exactly one payload.
+#
+# The fixture next to this file was recorded from this program with
+# `kumiki run --episode-log`: one click, whose `persist` failed with
+# "disk full". `replay-persist` replays it with `persist` answered from the
+# log, and passes as written. On the command line the same log can be
+# replayed with another answer:
+#
+#   kumiki replay 413-replay-mock-outcome-value.kumiki \
+#     --from-log 413-replay-mock-outcome-value.fixture.jsonl \
+#     --mock 'persist: err("quota")'
+#
+# hands `persistFailed` the text "quota", and `--mock 'persist: ok(null)'`
+# runs `persistOk`, with `null` for the `Unit` value. `ok()` and `err()` name
+# no value, so they are refused as any malformed `--mock` is:
+#
+#   invalid --mock 'persist: err()': an outcome takes exactly one JSON value; write err(null) for null
+#
+# and the replay exits 2 without replaying an episode.
+#
+# `packages/cli/test/replay.test.ts` replays the fixture with each of these.
+
+slot count  : Int  = 0
+slot status : Text = ""
+
+effect persist cap=storage.write
+               in=Int
+               out=Result(Unit, Text)
+               map-request={key: "count", value: $1}
+
+reducer inc on=ui.click(IncBtn)
+    do= count := count + 1
+        emit persist(count)
+
+reducer persistOk     on=persist.ok(_, _)   do= status := "saved"
+reducer persistFailed on=persist.err($e, _) do= status := $e
+
+tile IncBtn = button(text="+1", onClick=inc)
+tile App    = column(text("count=" + count.show), text("status=" + status), IncBtn) {pad: "md"}
+
+app ReplayMockOutcomeValue
+    caps   = [storage.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test replay-persist =
+    episode-test
+        load   = "413-replay-mock-outcome-value.fixture.jsonl"
+        mocks  = {persist: from-log}
+        expect = {slots-equal: from-log, no-panics: true, no-errors: true}

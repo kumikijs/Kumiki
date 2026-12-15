@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { feature } from "@kumikijs/examples";
 import type { ReplayEvent } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { formatEvent, parseMockArg, replayCmd } from "../src/replay.ts";
@@ -321,6 +322,55 @@ describe("kumiki replay", () => {
     expect(code).toBe(2);
     expect(out).toMatch(/--from-log/);
   });
+});
+
+describe("a --mock outcome carries exactly one JSON value", () => {
+  it.each(["ok()", "err()", "ok( )", "err(\t)"])("refuses %j, which names no value", (spec) => {
+    const outcome = spec.slice(0, spec.indexOf("("));
+    expect(() => parseMockArg(`save: ${spec}`)).toThrow(
+      `invalid --mock 'save: ${spec}': an outcome takes exactly one JSON value; write ${outcome}(null) for null`,
+    );
+  });
+
+  it.each([
+    ["ok(null)", { policy: "fixed", outcome: "ok", value: null }],
+    ["err(null)", { policy: "fixed", outcome: "err", value: null }],
+    ['err("quota")', { policy: "fixed", outcome: "err", value: "quota" }],
+    ['ok({"id": "u1"})', { policy: "fixed", outcome: "ok", value: { id: "u1" } }],
+    ["from-log", { policy: "from-log" }],
+    ["ignore", { policy: "ignore" }],
+  ])("reads %j", (spec, policy) => {
+    expect(parseMockArg(`save: ${spec}`)).toEqual({ effect: "save", policy });
+  });
+
+  const EXAMPLE = feature("413-replay-mock-outcome-value");
+  const LOG = EXAMPLE.replace(/\.kumiki$/, ".fixture.jsonl");
+
+  it.each([
+    ['err("quota")', 0, '[reducer] persistFailed  status: "" -> "quota"'],
+    ["ok(null)", 0, '[reducer] persistOk  status: "" -> "saved"'],
+    [
+      "err()",
+      2,
+      "invalid --mock 'persist: err()': an outcome takes exactly one JSON value; write err(null) for null",
+    ],
+  ])(
+    "replays the example's log with --mock 'persist: %s', and exits %i",
+    SPAWN,
+    (spec, exit, line) => {
+      const { out, code } = runCli([
+        "replay",
+        EXAMPLE,
+        "--from-log",
+        LOG,
+        "--mock",
+        `persist: ${spec}`,
+      ]);
+      expect(code).toBe(exit);
+      expect(out).toContain(line);
+      expect(out.includes("1 episode(s) replayed")).toBe(exit === 0);
+    },
+  );
 });
 
 describe("kumiki replay and the warnings of the compile it runs", () => {
