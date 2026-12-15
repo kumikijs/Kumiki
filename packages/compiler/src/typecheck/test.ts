@@ -51,7 +51,7 @@ import { reachesBrokenDefinition, resolveType } from "./types.ts";
 type Wildcard = Expr & { kind: "Wildcard" };
 
 /** Where a wildcard of a reducer-test's `expect` stands that the test compares no whole value. */
-type WildcardMisplace = "inside-key" | "computed" | "panic" | "effect";
+type WildcardMisplace = "inside-key" | "in-expression" | "panic" | "effect";
 
 /**
  * Each wildcard of a reducer-test's `expect` that the test does not compare as a whole value. The
@@ -98,7 +98,7 @@ function misplacedWildcards(t: TestDef): Map<Wildcard, WildcardMisplace> {
         for (const p of e.payload) compared(p);
         return;
       default:
-        within(e, "computed");
+        within(e, "in-expression");
     }
   };
   for (const { section, value } of testSections(t, "reducer-test", "expect")) {
@@ -112,12 +112,12 @@ function misplacedWildcards(t: TestDef): Map<Wildcard, WildcardMisplace> {
           const named = expectedEffect(it);
           if (it.kind === "Wildcard") place(it, "effect");
           else if (named) for (const a of named.args ?? []) compared(a);
-          else within(it, "computed");
+          else within(it, "in-expression");
         }
         break;
       case "panic":
         if (value.kind === "Wildcard") place(value, "panic");
-        else within(value, "computed");
+        else within(value, "in-expression");
         break;
       default:
         assertNever(section);
@@ -130,8 +130,8 @@ function misplacedWildcards(t: TestDef): Map<Wildcard, WildcardMisplace> {
 const MISPLACED_WILDCARD: Record<WildcardMisplace, string> = {
   "inside-key":
     "cannot stand inside a Set member or map key: the member or key is keyed by its whole value, so a wildcard there can only be the whole member or key",
-  computed:
-    "cannot be computed with: it is matched against the value the run left, so an expression around it computes with the wildcard itself and the test can never pass",
+  "in-expression":
+    "cannot be part of an expression: the expression is handed the wildcard itself, not the value it stands for",
   panic:
     "cannot stand for the expected panic: the test looks for that text in the panic's message, and a wildcard is no text, so it never matches",
   effect:

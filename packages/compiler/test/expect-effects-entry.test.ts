@@ -96,10 +96,10 @@ describe("an entry that another rule already refuses", () => {
     ]);
   });
 
-  it("still reports a wildcard computed with inside an entry that names no effect", () => {
+  it("still reports a wildcard that is part of an entry that names no effect", () => {
     expect(summariesOf(program("<slots.count> + 1"))).toEqual([
       `E0713 ${NAMES_NO_EFFECT}`,
-      'E0109 Test wildcard "<slots.count>" cannot be computed with: it is matched against the value the run left, so an expression around it computes with the wildcard itself and the test can never pass',
+      'E0109 Test wildcard "<slots.count>" cannot be part of an expression: the expression is handed the wildcard itself, not the value it stands for',
     ]);
   });
 });
