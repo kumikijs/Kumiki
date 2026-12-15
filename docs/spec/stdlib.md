@@ -198,8 +198,6 @@ fn empty() -> Bool = todos.is-empty           # same as above
 fn norm() -> List(Todo) = todos.reverse       # same as above
 ```
 
-Only a call that takes no argument on its receiver drops its parentheses this way. `value.get` on an `Option` / `Result` is the unwrap ([§2.2.4](#_2-2-4-option-t)), but on a `Map` / `List` `.get` takes a key / an index, so a bare `m.get` there is the zero-argument call `m.get()` and the same [E0213](./errors.md#e0213-call-arity-mismatch), not a read of the whole map.
-
 > **Dispatch rule.** `recv.m` is dispatched by the **inferred type** of `recv`, not by name: if `recv` is a record with a field `m`, it reads the field; if `recv` is a stdlib type with method `m`, it uses the shortcut. So a record field literally named like a method (`node.head` on `{head, …}`) is read as the field — not shadowed. When the receiver type is **known** and `m` is neither a field nor a member, it is a compile error ([errors E0108](./errors.md#e0108-undef-member)). A member is a name listed for **that** receiver in §2.2.1–§2.2.10 (and `show`, which every value has — on an `EffectId` it is [E0204](./errors.md#e0204-effect-id-misuse), not E0108, §2.2.7) — a name listed for another receiver is not one: a `List` has `length`, not `size`, and a `Result` has no `filter` even though a `Map` has one. A `Duration` is a `nominal Int`, so it has the `Int` members and `to-ms`. A union has no member table, and the runtime reads a member off the variant object the value holds. Its members are `show`; each of `is-some` / `is-none` (§2.2.4) and `is-ok` / `is-err` (§2.2.5) whose tag it names, a `Bool` that tests the tag alone; and the other members of `Option` or `Result` where every variant is one of that type's tags, carrying a payload where the tag does (`Some(T)` and `None`, `Ok(T)` and `Err(E)`). Those read the union as that type, and their results are typed as on it, but a result of the receiver's own type is the union itself: `type Pick = Some(Int) | None` reads as an `Option(Int)`, so `.get-or(0)` on it is an `Int`, and `.filter($1 > 0)` and `.or(None)` are a `Pick`, not an `Option(Int)`. Any other name is E0108, a `List`'s or a `Map`'s member as much as a field, whatever the variants' payloads declare ([E0108's union paragraph](./errors.md#e0108-undef-member)): `.filter` on `type Box(T) = Full(T) | Empty` is refused, since the runtime would read the variant object as a `Map`, and so is `.get` on `type Health = Ok | Degraded | Down`, which would hand `Degraded` back as the payload. When the receiver type can't be inferred (e.g. an untyped reducer payload), the name-based dispatch is used unchanged.
 
 **The lambda arguments of `map` / `filter` / `find` / `sort-by`** are decided by the receiver's **type**, not by the value at run time:
@@ -235,6 +233,8 @@ filter(pred)                : Option(T)
 or(other)                   : Option(T)
 to-list                     : List(T)
 ```
+
+`get` takes no argument on an `Option`, nor on a `Result` ([§2.2.5](#_2-2-5-result-t-e)), so there it may be written without parentheses: `o.get`. On a `Map` it takes a key and on a `List` an index ([§2.2.1](#_2-2-1-map-k-v) / [§2.2.3](#_2-2-3-list-t)), so a bare `m.get` there is the zero-argument call `m.get()` and the same [E0213](./errors.md#e0213-call-arity-mismatch), not a read of the whole map.
 
 ### 2.2.5 Result(T, E)
 

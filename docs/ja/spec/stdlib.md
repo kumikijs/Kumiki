@@ -198,8 +198,6 @@ fn empty() -> Bool = todos.is-empty           # 同上
 fn norm() -> List(Todo) = todos.reverse       # 同上
 ```
 
-こうして括弧を省けるのは、その受け手の上で引数を取らない呼び出しだけである。`Option` / `Result` の上の `value.get` はアンラップ（[§2.2.4](#_2-2-4-option-t)）だが、`Map` / `List` の上の `.get` はキー / インデックスを取るので、そこでの括弧なしの `m.get` は 0 引数の呼び出し `m.get()` であり、同じ [E0213](./errors.md#e0213-call-arity-mismatch) になる。Map 全体を読むことにはならない。
-
 > **dispatch 規則.** `recv.m` は名前ではなく `recv` の**推論型**で dispatch される：`recv` が `m` という名のフィールドを持つ record ならフィールドを読み、`m` メソッドを持つ stdlib 型ならショートカットを使う。よってメソッドと同名の record フィールド（`{head, …}` への `node.head`）はフィールドとして読まれ、shadow されない。受け手型が**既知**で `m` がフィールドでもメンバーでもないときはコンパイルエラー（[エラー E0108](./errors.md#e0108-undef-member)）。メンバーとは §2.2.1–§2.2.10 で**その**受け手に列挙された名前（と、すべての値が持つ `show`。ただし `EffectId` に対しては E0108 ではなく [E0204](./errors.md#e0204-effect-id-misuse) になる、§2.2.7）であり、別の受け手に列挙された名前はメンバーではない：`List` にあるのは `length` で `size` ではなく、`Map` に `filter` があっても `Result` に `filter` はない。`Duration` は `nominal Int` なので、`Int` のメンバーと `to-ms` を持つ。union にはメンバー表が無く、ランタイムはメンバーを値が持つ variant のオブジェクトから読む。union が持つメンバーは、`show`、`is-some` / `is-none`（§2.2.4）と `is-ok` / `is-err`（§2.2.5）のうち union がそのタグを名付けているもの（タグだけを調べる `Bool`）、そしてすべての variant が `Option` か `Result` のタグであり、タグがペイロードを持つところでペイロードを持つ（`Some(T)` と `None`、`Ok(T)` と `Err(E)`）ときの、その型の他のメンバーである。後者は union をその型として読み、結果もその型の上と同じく型付けされるが、受け手自身の型である結果は union そのものになる：`type Pick = Some(Int) | None` は `Option(Int)` として読まれるので、それに対する `.get-or(0)` は `Int` であり、`.filter($1 > 0)` と `.or(None)` は `Option(Int)` ではなく `Pick` である。それ以外の名前は、フィールドでも `List` や `Map` のメンバーでも、variant のペイロードが何を宣言していても E0108 になる（[E0108 の union の段落](./errors.md#e0108-undef-member)）：`type Box(T) = Full(T) | Empty` に対する `.filter` は、ランタイムが variant のオブジェクトを `Map` として読んでしまうので拒否され、`type Health = Ok | Degraded | Down` に対する `.get` も、`Degraded` をペイロードとして返してしまうので拒否される。受け手型が推論できないとき（例：型のない reducer payload）は従来の名前ベース dispatch を使う。
 
 **`map` / `filter` / `find` / `sort-by` の lambda 引数**は、実行時の値ではなく受信側の**型**で決まる：
@@ -235,6 +233,8 @@ filter(pred)                : Option(T)
 or(other)                   : Option(T)
 to-list                     : List(T)
 ```
+
+`Option` の `get` は引数を取らず、`Result` の `get`（[§2.2.5](#_2-2-5-result-t-e)）も同じなので、括弧を省いて `o.get` と書ける。`Map` の `get` はキーを、`List` の `get` はインデックスを取る（[§2.2.1](#_2-2-1-map-k-v) / [§2.2.3](#_2-2-3-list-t)）ので、そこでの括弧なしの `m.get` は 0 引数の呼び出し `m.get()` であり、同じ [E0213](./errors.md#e0213-call-arity-mismatch) になる。Map 全体を読むことにはならない。
 
 ### 2.2.5 Result(T, E)
 
