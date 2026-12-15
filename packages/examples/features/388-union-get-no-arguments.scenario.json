@@ -13,7 +13,7 @@
       }
     },
     {
-      "label": "read unwraps the Some and the Ok",
+      "label": "read unwraps the Some with pick.get and the Ok with job.get()",
       "do": { "click": "#read" },
       "expect": {
         "noErrors": true,

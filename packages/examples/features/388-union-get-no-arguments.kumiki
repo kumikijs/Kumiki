@@ -7,8 +7,11 @@
 # or `Map` reading, which looks the argument up as an index or a key, and a
 # union has neither.
 #
+# `.get` with empty parentheses is the same call: `job.get()` unwraps as
+# `job.get` does, and is not E0213.
+#
 # `pick` starts `Some(3)` and `job` starts `Ok(4)`. `read` copies `pick.get`
-# and `job.get` where each holds a value: 3 and 4. After `clear` sets `pick`
+# and `job.get()` where each holds a value: 3 and 4. After `clear` sets `pick`
 # to `None` and `job` to `Err("disk full")`, neither holds one, so `read`
 # gives 0 and 0 without reading `.get`.
 
@@ -21,7 +24,7 @@ slot picked : Int  = -1
 slot done   : Int  = -1
 
 reducer read on=ui.click(ReadBtn) do= picked := if pick.is-some then pick.get else 0
-                                      done   := if job.is-ok then job.get else 0
+                                      done   := if job.is-ok then job.get() else 0
 reducer clear on=ui.click(ClearBtn) do= pick := None
                                         job  := Err("disk full")
 
