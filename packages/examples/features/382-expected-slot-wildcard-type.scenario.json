@@ -1,0 +1,26 @@
+{
+  "steps": [
+    {
+      "label": "nothing is picked before a click",
+      "expect": {
+        "noErrors": true,
+        "state": { "picked": 0, "picks": [] },
+        "domIncludes": ["picked: 0", "picks: 0 seen: 0 counts: 0"]
+      }
+    },
+    {
+      "label": "Next moves picked on",
+      "do": { "click": "#next" },
+      "expect": { "noErrors": true, "state": { "picked": 1 }, "domIncludes": ["picked: 1"] }
+    },
+    {
+      "label": "Pick records picked's value in the list, the set and the map",
+      "do": { "click": "#pick" },
+      "expect": {
+        "noErrors": true,
+        "state": { "picks": [1], "seen": { "1": true }, "counts": { "1": 1 } },
+        "domIncludes": ["picks: 1 seen: 1 counts: 1"]
+      }
+    }
+  ]
+}
