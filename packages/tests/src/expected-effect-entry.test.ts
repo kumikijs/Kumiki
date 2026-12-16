@@ -1,17 +1,12 @@
 import { readFileSync } from "node:fs";
-import { testFile } from "@kumikijs/cli";
 import { feature } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { writeSource } from "./helpers/load.ts";
+import { outcomesOf } from "./helpers/outcomes.ts";
 import { editedIn } from "./helpers/source.ts";
 
 const EXAMPLE = feature("390-expected-effect-entry");
 const SOURCE = readFileSync(EXAMPLE, "utf8");
-
-/** Each test's name, whether it passed, and where it failed. */
-async function outcomesOf(path: string) {
-  return (await testFile(path)).map((r) => [r.name, r.pass, r.pass ? "" : r.diffAt]);
-}
 
 describe("an `expect.effects` entry names the effect it expects, whatever its case", () => {
   it("passes the example's tests, bare and called, lower-case and capitalised", async () => {
