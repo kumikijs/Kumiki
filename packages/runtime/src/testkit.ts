@@ -14,9 +14,11 @@ import { isPositiveInt } from "./positive-int.ts";
 import type { EpisodeLogEntry, EpisodeMockPolicy } from "./testkit/episode-log.ts";
 import {
   compareReducerExpect,
+  type EvaluatedExpect,
   type ReducerExpect,
   reportText,
   type TestResult,
+  unevaluatedExpect,
   unexpectedPanic,
 } from "./testkit/expect.ts";
 import {
@@ -120,6 +122,19 @@ function testEvent(r: ReducerSpec, written: Record<string, unknown>): Record<str
 export const _stdlibTest = {
   /** Whether a throw in the code under test is a panic, which is the test's outcome. */
   isPanic: isPanic as typeof isPanic,
+  /**
+   * A reducer-test's `expect`, evaluated where the test evaluates it. A panic there is the test's
+   * failure, not a throw in its body; anything else points at the compiler or the runtime, so it
+   * is a throw in the test's body and keeps its kind.
+   */
+  reducerExpect(build: () => ReducerExpect): EvaluatedExpect {
+    try {
+      return build();
+    } catch (e) {
+      if (!isPanic(e)) throw e;
+      return { kind: "unevaluated", panic: e.message || "KumikiPanic" };
+    }
+  },
   /** The wildcard map-key sentinel; codegen lowers a `<any-id>` map key to it. */
   WILD_KEY: WILD_KEY as string,
   /** The Set-literal wildcard count; codegen lowers the `<any-id>` members of a Set literal to it. */
@@ -240,15 +255,10 @@ export const _stdlibTest = {
       rejected?: RefinementRejection[];
     } | null;
     panic: string | null;
-    expect:
-      | { kind: "panic"; message: string }
-      | {
-          kind: "state";
-          slots: Record<string, unknown>;
-          effects: { effect: string; args: unknown[]; argsSpecified?: boolean }[];
-        };
+    expect: EvaluatedExpect;
   }): TestResult {
     const { name, target, givenSlots, slotMetas, result, panic, expect } = input;
+    if (expect.kind === "unevaluated") return unevaluatedExpect(name, expect.panic);
     // No `?? {}` fallback: a caller that forgets `slotMetas` must throw here, not silently lose every refinement check and pass a batch the app refuses.
     const settled = settleBatch(givenSlots, result, slotMetas);
     if (!("rejected" in settled)) {
@@ -263,9 +273,10 @@ export const _stdlibTest = {
     target: string;
     el: Record<string, unknown>;
     mocks: Record<string, { outcome: "ok" | "err"; value?: unknown; delayMs?: number }>;
-    expect: ReducerExpect;
+    expect: EvaluatedExpect;
   }): TestResult {
     const { name, app, target, el, mocks, expect } = input;
+    if (expect.kind === "unevaluated") return unevaluatedExpect(name, expect.panic);
     const { live, slots } = app;
     const residual: { effect: string; args: unknown[] }[] = [];
     // `input` is what a mount binds as an `.ok` / `.err` reducer's `$2`: the emit's argument.
