@@ -170,6 +170,13 @@ export function eventParts(event: Expr): {
   };
 }
 
+function isUiEventType(type: Expr | undefined): boolean {
+  if (type === undefined) return false;
+  // `ui.click` parses as a field read on the name `ui`.
+  if (type.kind === "FieldAccess") return type.base.kind === "Ref" && type.base.name === "ui";
+  return false;
+}
+
 /** The effect an event `type` names, and the outcome it names of it, at the effect's name. */
 export type EventEffect = { name: string; outcome: string; pos: Pos };
 
@@ -189,13 +196,6 @@ function effectOfEventType(type: Expr | undefined): EventEffect | undefined {
   const named = head.kind === "Ref" || (head.kind === "Variant" && head.payload.length === 0);
   if (!named || NON_EFFECT_EVENT_HEADS.has(head.name)) return undefined;
   return { name: head.name, outcome: type.field, pos: head.pos };
-}
-
-function isUiEventType(type: Expr | undefined): boolean {
-  if (type === undefined) return false;
-  // `ui.click` parses as a field read on the name `ui`.
-  if (type.kind === "FieldAccess") return type.base.kind === "Ref" && type.base.name === "ui";
-  return false;
 }
 
 export function givenSection<K extends TestKind>(
