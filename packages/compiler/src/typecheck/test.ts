@@ -9,9 +9,11 @@ import {
 } from "../ast.ts";
 import { RUN_REDUCER } from "../builtin-calls.ts";
 import { BUILTIN_TILES } from "../builtins.ts";
+import { BUILTIN_EFFECTS } from "../capabilities.ts";
 import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
 import {
   bareNameAt,
+  type EventEffect,
   eventParts,
   fitsRecordPosition,
   type GivenSection,
@@ -512,7 +514,7 @@ function checkTestSlotMap(
 }
 
 function checkTestEvent(event: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): void {
-  const { tile, payload } = eventParts(event);
+  const { tile, effect, payload } = eventParts(event);
   if (tile && !BUILTIN_TILES.has(tile.name) && !sym.tiles.has(tile.name)) {
     errors.push({
       code: "E0105",
@@ -521,6 +523,7 @@ function checkTestEvent(event: Expr, sym: SymbolTable, errors: KumikiError[], ct
       pos: tile.pos,
     });
   }
+  if (effect) checkEventEffect(effect, sym, errors);
   for (const f of payload) checkExpr(f.value, sym, errors, ctx);
   // `type` and `target` are a trigger and a tile's name, not expressions, but a `null` there is
   // still the expression E0235 reports.
@@ -528,6 +531,27 @@ function checkTestEvent(event: Expr, sym: SymbolTable, errors: KumikiError[], ct
     if ((f.name === "type" || f.name === "target") && f.value.kind === "Null") {
       checkExpr(f.value, sym, errors, ctx);
     }
+  }
+}
+
+/** An effect outcome's `type` is held to what `on=<effect>.ok(…)` / `.err(…)` is held to. */
+function checkEventEffect(effect: EventEffect, sym: SymbolTable, errors: KumikiError[]): void {
+  if (!sym.effects.has(effect.name) && !BUILTIN_EFFECTS.has(effect.name)) {
+    errors.push({
+      code: "E0104",
+      kind: "undef-effect",
+      message: `Reference to undefined effect "${effect.name}"`,
+      pos: effect.pos,
+    });
+  } else if (effect.outcome !== "ok" && effect.outcome !== "err") {
+    errors.push({
+      code: "E0108",
+      kind: "undef-member",
+      message:
+        `Effect "${effect.name}" has no outcome "${effect.outcome}": its result is ` +
+        `${effect.name}.ok or ${effect.name}.err`,
+      pos: effect.pos,
+    });
   }
 }
 

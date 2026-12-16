@@ -490,8 +490,9 @@ class Walker {
           this.slotValues(value, generated);
           break;
         case "event": {
-          const { tile, payload } = eventParts(value);
+          const { tile, effect, payload } = eventParts(value);
           if (tile) this.add("tile", tile.name, tile.pos);
+          if (effect) this.add("effect", effect.name, effect.pos);
           for (const f of payload) this.expr(f.value, generated);
           break;
         }

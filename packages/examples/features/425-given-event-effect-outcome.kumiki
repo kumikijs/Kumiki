@@ -1,0 +1,49 @@
+# Feature: a test's `given.event` writes an effect's outcome the way the
+# reducer's trigger does, so `type: persist.err` names the effect `persist`.
+#
+#   reducer failed on=persist.err(_, _) do= …
+#   given = {event: {type: persist.err}}
+#                          ^^^^^^^ the effect `persist`
+#
+# It is a reference like any other: `kumiki refs <file> effect.persist` lists
+# both tests, and
+#
+#   kumiki rename <file> effect.persist store   ->  type: store.err
+#
+# leaves a file that checks, with tests that still pass. It is checked as the
+# trigger is, too: `type: presist.err` names no effect (E0104), and
+# `type: persist.done` an outcome the effect does not have (E0108).
+
+slot notes  : List(Text) = []
+slot status : Text       = "idle"
+
+effect persist cap=storage.write
+               in=List(Text)
+               out=Result(Unit, Text)
+               map-request={key: "notes", value: $1}
+
+reducer add on=ui.click(AddBtn) do=
+    notes  := notes.push("note")
+    status := "saving"
+    emit persist(notes)
+
+reducer saved  on=persist.ok(_, _)   do= status := "saved"
+reducer failed on=persist.err(_, _)  do= status := "failed"
+
+tile AddBtn = button(text="Add") {id: "add"}
+tile App    = column(AddBtn, text("status: " + status))
+
+app GivenEventEffectOutcome
+    caps   = [storage.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test saved-says-so =
+    reducer-test saved
+        given  = {slots: {status: "saving"}, event: {type: persist.ok}}
+        expect = {slots: {status: "saved"}, effects: []}
+
+test failed-says-so =
+    reducer-test failed
+        given  = {slots: {status: "saving"}, event: {type: persist.err}}
+        expect = {slots: {status: "failed"}, effects: []}

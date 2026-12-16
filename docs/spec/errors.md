@@ -330,7 +330,7 @@ The scope is named however close another name in scope is: the read is out of sc
 
 ### E0104 `undef-effect` / `init-not-effect-call`
 
-The target of an `emit`, or the effect a reducer waits on in `on=<effect>.ok(…)` / `.err(…)`, refers to an undefined effect. A misspelled selector leaves the reducer waiting for a result nothing produces, which is indistinguishable from an effect that never completes. An `app.init` entry is validated the same way — the grammar makes it an effect call ([§1.12](./language.md#_1-12-application-entry-app)), so the same capability and argument checks apply, and the built-in effects (`toast`, `navigate`, `log`, …) are equally legal there.
+The target of an `emit`, or the effect a reducer waits on in `on=<effect>.ok(…)` / `.err(…)`, refers to an undefined effect. A misspelled selector leaves the reducer waiting for a result nothing produces, which is indistinguishable from an effect that never completes. An `app.init` entry is validated the same way — the grammar makes it an effect call ([§1.12](./language.md#_1-12-application-entry-app)), so the same capability and argument checks apply, and the built-in effects (`toast`, `navigate`, `log`, …) are equally legal there. A test's `given.event.type` written as an effect's outcome (`type: persist.err`) names the effect as the trigger does, and is held to the same check at the effect's name ([Testing §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)); without it a misspelt or renamed effect there checked `ok`.
 
 > `Reference to undefined effect "<name>"`
 
@@ -378,7 +378,11 @@ A union has no member table, and no fields either: a variant carries its payload
 
 When the name is a member of other receivers, the message ends with `— it is a member of <receivers>`, naming them (`Type "Result" has no member ".filter" — it is a member of Map / Set / List / Option`). `<T>` is the receiver the member table reads, through any alias, `where` or `nominal` over it — and a `Duration` is named `Duration`, not the `Int` it is a `nominal` over (`Type "Duration" has no member ".ms"`). On a union the name is followed by `— a union has no fields; read a variant's payload with a match`, before any `— it is a member of <receivers>` (`Type "Foo(Int)" has no member ".keys" — a union has no fields; read a variant's payload with a match — it is a member of Map`), and `<T>` is the union as the program writes it: `"U"` for a slot declared `U`, `"A(Int) | Z"` for one declared with the union inline.
 
-**Fix**: Correct the member name, or — if `recv` is a record — use a field that exists. See [List(T)](./stdlib.md#_2-2-3-list-t). On a union, read the payload with a `match` (`match u with | A(n) -> n | Z -> 0`), and write the value whole (`u := A(n + 1)`). A field a payload declares is read in the arm that binds the payload, and written by building the variant again: `match p with | A(r) -> r.x | Z -> 0`, and `p := match p with | A(r) -> A(r.copy(x=r.x + 1)) | Z -> Z`.
+A test's `given.event.type` written as an effect's outcome reads the member as the outcome, as the trigger `on=<effect>.ok(…)` / `.err(…)` does, and an effect has two: `ok` and `err`. Any other (`type: persist.done`) is this error at the effect's name ([Testing §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)).
+
+> `Effect "<name>" has no outcome "<member>": its result is <name>.ok or <name>.err`
+
+**Fix**: Correct the member name, or — if `recv` is a record — use a field that exists. See [List(T)](./stdlib.md#_2-2-3-list-t). On a union, read the payload with a `match` (`match u with | A(n) -> n | Z -> 0`), and write the value whole (`u := A(n + 1)`). A field a payload declares is read in the arm that binds the payload, and written by building the variant again: `match p with | A(r) -> r.x | Z -> 0`, and `p := match p with | A(r) -> A(r.copy(x=r.x + 1)) | Z -> Z`. In a test's `given.event.type`, write the outcome the reducer waits on, `ok` or `err`.
 
 ### E0110 `unknown-token-group`
 
