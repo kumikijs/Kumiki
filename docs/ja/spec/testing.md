@@ -114,7 +114,7 @@ test addTodo-empty =
         expect = {panic: "draft cannot be empty"}
 ```
 
-panic を期待するテストは、reducer が `expect.panic` を含むメッセージで panic したときに通り、別のメッセージのとき、または panic しなかったときは `diff at: (panic)` で失敗する。`expect.panic` は `Text` であり、リテラルでもその型の任意の式（`"Index " + at.show`）でもよい。別の型の値は **E0201**（`Expected Text but got Int`）である。ランナーはその値のテキストをメッセージの中から探すので、`panic: 5` は 5 を含むどのメッセージでも通ってしまうからである。テストが状態を期待しているところで reducer が panic すると、そのテストは**予期しない panic** として失敗し、状態があるはずの位置に panic のメッセージを示す——上のテストを `expect = {slots: {todos: {}, draft: ""}}` で書いた場合：
+panic を期待するテストは、reducer が `expect.panic` を含むメッセージで panic したときに通り、別のメッセージのとき、または panic しなかったときは `diff at: (panic)` で失敗する。`expect.panic` は `Text` であり、リテラルでもその型の任意の式（`at` を `Int` の slot として `"Index " + at.show`）でもよい。別の型の値は **E0201** である（`panic: 5` なら `Expected Text but got Int`）。これを許すと、ランナーは値のテキストをメッセージの中から探すため、`panic: 5` は 5 を含むどのメッセージでも通ってしまう。テストが状態を期待しているところで reducer が panic すると、そのテストは**予期しない panic** として失敗し、状態があるはずの位置に panic のメッセージを示す——上のテストを `expect = {slots: {todos: {}, draft: ""}}` で書いた場合：
 
 ```
 FAIL  addTodo-empty

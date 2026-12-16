@@ -3,9 +3,9 @@
 # panics past the end of the list, so a test can ask for `"out of range"`, or
 # for a `Text` built from the slots, as `"Index " + at.show` is.
 #
-# `panic: 5` or `panic: true` is E0201 (`Expected Text but got Int`): the runner
-# looks for the value's text inside the message, so `5` would pass on any panic
-# whose message holds a 5.
+# `panic: 5` is E0201 (`Expected Text but got Int`), as `panic: true` is (`… got
+# Bool`): the runner looks for the value's text inside the message, so `5` would
+# pass on any panic whose message holds a 5.
 
 slot items : List(Int) = [1, 2]
 slot at    : Int       = 0

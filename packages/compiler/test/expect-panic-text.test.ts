@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codesOf, locatedSummariesOf, summariesOf } from "./helpers/diagnostics.ts";
+import { locatedSummariesOf, summariesOf } from "./helpers/diagnostics.ts";
 import { GIVEN, reducerTest } from "./helpers/test-layer.ts";
 
 const expectingPanic = (value: string): string => reducerTest(GIVEN, `{panic: ${value}}`);
@@ -13,13 +13,28 @@ describe("a reducer-test's `expect.panic` is a Text", () => {
     ["an Int slot read", "count", "Int"],
     ["an Int expression", "count + 1", "Int"],
     ["a fn result of another type", "double(2)", "Int"],
+    ["a `Some`", `Some("x")`, `variant "Some"`],
   ])("reports %s (E0201)", (_what, value, got) => {
     expect(summariesOf(expectingPanic(value))).toEqual([`E0201 Expected Text but got ${got}`]);
+  });
+
+  it("reports an Option slot read (E0201)", () => {
+    const source = expectingPanic("maybe").replace(
+      'slot label : Text = ""',
+      'slot label : Text = ""\nslot maybe : Option(Text) = None',
+    );
+    expect(summariesOf(source)).toEqual(["E0201 Expected Text but got Option(Text)"]);
   });
 
   it("reports it at the value", () => {
     expect(locatedSummariesOf(expectingPanic("5"))).toEqual([
       "E0201 19:26 Expected Text but got Int",
+    ]);
+  });
+
+  it("reports an `if` whose `else` arm is another type at that arm", () => {
+    expect(locatedSummariesOf(expectingPanic(`if count > 0 then "a" else 5`))).toEqual([
+      "E0201 19:53 Expected Text but got Int",
     ]);
   });
 
@@ -32,7 +47,9 @@ describe("a reducer-test's `expect.panic` is a Text", () => {
     expect(summariesOf(expectingPanic(value))).toEqual([]);
   });
 
-  it("reports a name it cannot resolve as that alone", () => {
-    expect(codesOf(expectingPanic("doubel(1)"))).toEqual(["E0116"]);
+  it("reports a type error inside the value once, and nothing more for the value", () => {
+    expect(summariesOf(expectingPanic(`if 5 then "a" else "b"`))).toEqual([
+      'E0201 Condition of "if" must be Bool but got Int',
+    ]);
   });
 });
