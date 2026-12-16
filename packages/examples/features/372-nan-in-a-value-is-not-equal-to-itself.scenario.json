@@ -1,0 +1,33 @@
+{
+  "steps": [
+    {
+      "label": "before arm no slot holds NaN, so each one is == to itself",
+      "do": {
+        "click": "#probe"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["record=true list=true float=true fresh=false contains=true"]
+      }
+    },
+    {
+      "label": "arm puts NaN in the record, the List and the Float",
+      "do": {
+        "click": "#arm"
+      },
+      "expect": {
+        "noErrors": true
+      }
+    },
+    {
+      "label": "a slot holding NaN is == to nothing, itself included, and contains does not find it",
+      "do": {
+        "click": "#probe"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["record=false list=false float=false fresh=false contains=false"]
+      }
+    }
+  ]
+}

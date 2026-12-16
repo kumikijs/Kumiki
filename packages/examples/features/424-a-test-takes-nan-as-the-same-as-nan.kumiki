@@ -1,0 +1,58 @@
+# Feature: a test takes `NaN` as the same as `NaN` (spec/testing.md).
+#
+# `==` tells a value holding `NaN` apart from itself (spec/language.md), so a
+# test that asked `==` would match nothing against a slot holding one, not
+# even a `<slots.s>` naming that very slot. A test asks whether a slot holds a
+# value, so it compares values as `==` does except that `NaN` is the same as
+# `NaN`, and each test below passes: `persist(<slots.s>)` matches the emit of
+# `s`, `<slots.s>` matches `s` itself and `t` after `copy`, a record holding
+# `NaN` written in the test matches the slot, and the tile-test's radio
+# matches the value the tile renders.
+#
+# `packages/tests/src/a-test-takes-nan-as-the-same-as-nan.test.ts` runs these
+# tests.
+
+slot s     : {k: Float} = {k: 0.0 / 0.0}
+slot t     : {k: Float} = {k: 0.0}
+slot count : Int = 0
+
+effect persist cap=storage.write
+               in={k: Float}
+               out=Result(Unit, Text)
+               map-request={key: "s", value: $1}
+
+reducer save on=ui.click(Save) do=
+    count := count + 1
+    emit persist(s)
+
+reducer copy on=ui.click(Copy) do= t := s
+
+tile Save = button(text="Save", onClick=save) {id: "save"}
+tile Copy = button(text="Copy", onClick=copy) {id: "copy"}
+tile Pick = radio(group="k", value=s)
+tile App  = column(Save, Copy, Pick, text("t.k=" + t.k.show + " count=" + count.show) {id: "out"})
+
+app TestTakesNanAsTheSameAsNan
+    caps   = [storage.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test save-emits-the-slot =
+    reducer-test save
+        given  = {slots: {count: 0}, event: {type: ui.click, target: Save}}
+        expect = {slots: {count: 1, s: <slots.s>}, effects: [persist(<slots.s>)]}
+
+test copy-copies-the-slot =
+    reducer-test copy
+        given  = {slots: {}, event: {type: ui.click, target: Copy}}
+        expect = {slots: {t: <slots.s>}, effects: []}
+
+test copy-writes-a-record-holding-nan =
+    reducer-test copy
+        given  = {slots: {}, event: {type: ui.click, target: Copy}}
+        expect = {slots: {t: {k: 0.0 / 0.0}}, effects: []}
+
+test pick-renders-the-slot =
+    tile-test Pick
+        given  = {slots: {}}
+        expect = radio(group="k", value=s)

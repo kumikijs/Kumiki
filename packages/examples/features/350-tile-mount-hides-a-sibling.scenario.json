@@ -1,0 +1,43 @@
+{
+  "steps": [
+    {
+      "label": "Banner's tile.mount hides Tip before Tip's fires, so Tip fires neither event",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "tipShown": false,
+          "seen": "Banner "
+        },
+        "domIncludes": ["banner", "seen=Banner "]
+      }
+    },
+    {
+      "label": "Show puts Tip on screen, and its tile.mount fires",
+      "do": {
+        "click": "#show"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "tipShown": true,
+          "seen": "Banner Tip "
+        },
+        "domIncludes": ["tip", "seen=Banner Tip "]
+      }
+    },
+    {
+      "label": "Hide takes Tip away again, and its tile.unmount fires",
+      "do": {
+        "click": "#hide"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "tipShown": false,
+          "seen": "Banner Tip -Tip "
+        },
+        "domIncludes": ["seen=Banner Tip -Tip "]
+      }
+    }
+  ]
+}

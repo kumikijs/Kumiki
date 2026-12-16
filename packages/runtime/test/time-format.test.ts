@@ -1,5 +1,10 @@
 import { _stdlib } from "@kumikijs/runtime";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { captureConsole } from "./helpers/console.ts";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("Time.format and Time.parse", () => {
   const at = new Date(2026, 7, 14, 21, 5, 9).getTime();
@@ -38,10 +43,13 @@ describe("Time.format and Time.parse", () => {
 
   it("reads text by Time.parse's grammar and no other", () => {
     const pattern = "yyyy-MM-dd HH:mm";
+    const reported = captureConsole();
+    const report = (shown: string): string =>
+      `[kumiki] Time.format("${pattern}") was given ${shown}, which names no instant, so each field renders as NaN`;
     // Every field of no instant is `NaN`, and `yyyy` pads it to four characters.
     const noInstant = "0NaN-NaN-NaN NaN:NaN";
     expect(_stdlib.formatTime(Number.NaN, pattern)).toBe(noInstant);
-    for (const text of [
+    const refused = [
       "1",
       "12",
       "-1",
@@ -56,7 +64,8 @@ describe("Time.format and Time.parse", () => {
       "Aug 14 2026",
       "2026-02-30",
       "2026-08-14T21:05+0900",
-    ]) {
+    ];
+    for (const text of refused) {
       expect(_stdlib.parseTime(text)._tag, text).toBe("None");
       expect(_stdlib.formatTime(text, pattern), text).toBe(noInstant);
     }
@@ -72,6 +81,10 @@ describe("Time.format and Time.parse", () => {
       expect(parsed._tag, text).toBe("Some");
       expect(_stdlib.formatTime(text, pattern), text).toBe(_stdlib.formatTime(parsed._0, pattern));
     }
+    expect(reported).toEqual([
+      report("NaN"),
+      ...refused.map((text) => report(JSON.stringify(text))),
+    ]);
   });
 
   it("reads a date-only string on the same clock it renders", () => {

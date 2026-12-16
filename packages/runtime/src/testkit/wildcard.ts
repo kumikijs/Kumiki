@@ -1,4 +1,5 @@
-import { entryKey, valueEqual } from "../core.ts";
+import { entryKey } from "../core.ts";
+import { sameValue } from "./same-value.ts";
 
 // `@@`-prefixed sentinels never collide with a Kumiki field name.
 export const WILD = "@@kumiki:wild";
@@ -49,17 +50,17 @@ export function wildcardEqual(
   if (isWildValue(expected)) {
     const kind = expected[WILD];
     if (kind === "any-id") return actual !== undefined;
-    if (kind === "slot") return valueEqual(actual, slotWildValue(expected, finalSlots));
+    if (kind === "slot") return sameValue(actual, slotWildValue(expected, finalSlots));
     return false;
   }
-  if (expected === actual) return true;
   if (
+    expected === actual ||
     expected === null ||
     actual === null ||
     typeof expected !== "object" ||
     typeof actual !== "object"
   ) {
-    return false;
+    return sameValue(expected, actual);
   }
   const eArr = Array.isArray(expected);
   const aArr = Array.isArray(actual);
@@ -96,7 +97,9 @@ export function shownPattern(pattern: unknown, finalSlots: Record<string, unknow
     return pattern[WILD] === "slot" ? slotWildValue(pattern, finalSlots) : ANY_ID_SHOWN;
   }
   if (Array.isArray(pattern)) return pattern.map((x) => shownPattern(x, finalSlots));
-  if (pattern === null || typeof pattern !== "object") return pattern;
+  // A `Bytes` holds no sentinel, and the report writes it as base64 only while it stays one.
+  if (pattern === null || typeof pattern !== "object" || pattern instanceof Uint8Array)
+    return pattern;
   const po = pattern as Record<string, unknown>;
   const shown: Record<string, unknown> = {};
   const put = (k: string, v: unknown): void => {

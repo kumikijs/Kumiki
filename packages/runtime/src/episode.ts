@@ -21,6 +21,10 @@ export type PanicCategory =
   | "capability"
   | "tile-render"
   | "hydrate"
+  /** A throw while the route the app mounts at was resolved. */
+  | "route"
+  /** A throw computing a slot's initial value, which the mount reports. */
+  | "slot"
   /** Replay's own: a bound control's write it cannot make again. No recorded step carries it. */
   | "bind"
   | "unknown";
