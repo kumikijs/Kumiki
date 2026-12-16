@@ -367,14 +367,18 @@ function checkVariantAgainst(
 
 /**
  * The type a `.get` step reaches in `t`, an unaliased receiver: an `Option`'s or a `Result`'s
- * payload, and, given `sym`, the payload of the `Option` or `Result` a program's own union reads
- * as. `null` where `.get` is no step into a payload.
+ * payload, or that of the `Option` or `Result` a program's own union reads as. `null` where `.get`
+ * is no step into a payload.
  */
-export function unwrappedType(t: TypeExpr, sym?: SymbolTable): TypeExpr | null {
-  const read = (sym && unionAsTagReceiver(t, sym)) ?? t;
-  if (read.kind !== "TypeApp") return null;
-  if (read.name !== "Option" && read.name !== "Result") return null;
-  return read.args[0] ?? null;
+export function unwrappedType(t: TypeExpr, sym: SymbolTable): TypeExpr | null {
+  return payloadType(unionAsTagReceiver(t, sym) ?? t);
+}
+
+/** An `Option`'s or a `Result`'s payload type. A union is read as one by {@link unwrappedType}. */
+function payloadType(t: TypeExpr): TypeExpr | null {
+  if (t.kind !== "TypeApp") return null;
+  if (t.name !== "Option" && t.name !== "Result") return null;
+  return t.args[0] ?? null;
 }
 
 /**
@@ -465,7 +469,7 @@ export function checkGetArity(
 export function getOrResultType(recv: TypeExpr | null, argCount: number): TypeExpr | null {
   if (recv?.kind !== "TypeApp") return null;
   if (recv.name === "Map") return argCount === 2 ? (recv.args[1] ?? null) : null;
-  return argCount === 1 ? unwrappedType(recv) : null;
+  return argCount === 1 ? payloadType(recv) : null;
 }
 
 export function lvalueType(lv: Lvalue, sym: SymbolTable): TypeExpr | null {
@@ -478,7 +482,7 @@ export function lvalueType(lv: Lvalue, sym: SymbolTable): TypeExpr | null {
   const base = unaliasType(raw, sym);
   if (!base) return null;
   if (base.kind === "TypeRecord") return recordFieldType(base, lv.field);
-  if (lv.field === "get") return unwrappedType(base);
+  if (lv.field === "get") return payloadType(base);
   return null;
 }
 
