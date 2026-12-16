@@ -312,9 +312,11 @@ tile 参照、またはルート・サブルート・`error-boundary` のター�
 
 > `Reference to undefined tile "<name>"`
 > `Route "<path>" targets undefined tile "<name>"`
-> `Sub-route "<path>" in tile "<tile>" targets undefined tile "<name>"`
-> `Tile "<tile>" declares error-boundary "<name>", which is not a tile`
 > `Tile-test target "<name>" is a built-in tile — a tile-test can only name a tile the program defines`
+>
+> `Sub-route "<path>" in tile "<tile>" targets undefined tile "<name>"`
+>
+> `Tile "<tile>" declares error-boundary "<name>", which is not a tile`
 
 どの形も、報告する名前を最後に引用する（パスや宣言元の tile を引用する形では、それらの後に置く）。診断はその名前の位置で報告され、`kumiki fix` は最後に引用された名前を直す対象として読む。
 

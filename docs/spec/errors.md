@@ -352,9 +352,11 @@ A tile reference, or the target of a route, a sub-route or an error-boundary, re
 
 > `Reference to undefined tile "<name>"`
 > `Route "<path>" targets undefined tile "<name>"`
-> `Sub-route "<path>" in tile "<tile>" targets undefined tile "<name>"`
-> `Tile "<tile>" declares error-boundary "<name>", which is not a tile`
 > `Tile-test target "<name>" is a built-in tile — a tile-test can only name a tile the program defines`
+>
+> `Sub-route "<path>" in tile "<tile>" targets undefined tile "<name>"`
+>
+> `Tile "<tile>" declares error-boundary "<name>", which is not a tile`
 
 Every form quotes the name it reports last, after the path or the declaring tile where it quotes one, and is reported at that name. `kumiki fix` reads the last quoted name as the one to repair.
 
