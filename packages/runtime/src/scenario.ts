@@ -479,17 +479,18 @@ function evaluateExpect(
 }
 
 function snapshotState(app: AppShape): Record<string, unknown> {
-  const live = app.live ?? {};
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(live)) {
-    if (k === "route") continue;
-    out[k] = sanitize(v);
-  }
-  return out;
+  // An assigning loop would drop a slot named "__proto__".
+  return Object.fromEntries(
+    Object.entries(app.live ?? {})
+      .filter(([k]) => k !== "route")
+      .map(([k, v]) => [k, sanitize(v)]),
+  );
 }
 
+// A `Bytes` stays bytes, so a failure line writes it as base64 and a `state` line can expect that.
 function sanitize(v: unknown): unknown {
   if (v === null || typeof v !== "object") return typeof v === "function" ? "[fn]" : v;
+  if (v instanceof Uint8Array) return v;
   if (Array.isArray(v)) return v.map(sanitize);
   // Object.fromEntries defines each key as an own entry, so a Map's "__proto__" key stays an entry
   // rather than going to the inherited __proto__ setter.

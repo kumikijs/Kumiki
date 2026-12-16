@@ -1,0 +1,50 @@
+# Feature: only a dialog a `route.leave` guard opens holds the move. A dialog
+# another reducer opens while the guards run, such as an `app.error` reducer's,
+# asks about something else, so it holds nothing: the move goes on behind it,
+# and its answer runs `onYes` or `onNo` and moves nothing.
+#
+# Here `noteLeave` panics on every leave from the editor: `trail` is empty, so
+# the index names no element. `askReport` asks whether to report the failure.
+# With unsaved edits the guard asks as well, and only its dialog holds the move.
+
+slot dirty   : Bool       = false
+slot trail   : List(Text) = []
+slot reports : Int        = 0
+slot homes   : Int        = 0
+
+reducer edit      on=ui.input(EditField) do= dirty := true
+reducer enterHome on=route.enter("/")    do= homes := homes + 1
+
+reducer guardEdit on=route.leave("/edit")
+    do= if dirty
+        then emit confirm({title: "Discard changes?",
+                           onYes: continueLeave,
+                           onNo:  stayHere})
+        else ()
+reducer noteLeave on=route.leave("/edit") do= trail[0] := "edit"
+
+reducer askReport on=app.error
+    do= emit confirm({title: "Something failed. Report it?",
+                      onYes: report,
+                      onNo:  ignore})
+
+reducer continueLeave on=ui.click(_) do= dirty := false
+reducer stayHere      on=ui.click(_) do= ()
+reducer report        on=ui.click(_) do= reports := reports + 1
+reducer ignore        on=ui.click(_) do= ()
+
+tile EditField = textarea(placeholder="Notes", onInput=edit)
+tile Home      = page(heading("Home"),
+                      text("home visits: " + homes.show),
+                      text("reports: " + reports.show),
+                      link(to="/edit") {text: "Go edit"})
+tile Editor    = page(heading("Editor"),
+                      text("dirty: " + dirty.show),
+                      EditField,
+                      link(to="/") {text: "Back home"})
+tile NotFound  = page(heading("404"), link(to="/") {text: "Home"})
+
+app OnlyAGuardDialogHoldsTheMove
+    caps   = [notification.show, nav.push]
+    routes = {"/" -> Home, "/edit" -> Editor, "/404" -> NotFound}
+    init   = []

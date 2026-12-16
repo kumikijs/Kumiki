@@ -117,7 +117,8 @@ function reducersWritingSlot(
 
 // A tile-test leaf the renderer reads through `show`: a caption or an ARIA value. Its text may come
 // from a value of any type (`label=n` with an `Int` `n` reads "3"), so the part of a literal that
-// spells the same text is no evidence the literal renders it.
+// spells the same text is no evidence the literal renders it. An `aria-label` must be a Text, and
+// is still left alone with the other ARIA values.
 const SHOWN_LEAF = /\.(label|legend|aria-[\w-]+)$/;
 
 /**

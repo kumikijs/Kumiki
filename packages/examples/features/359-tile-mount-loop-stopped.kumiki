@@ -1,0 +1,42 @@
+# Feature: tile.mount and tile.unmount reducers that never settle are stopped
+# (spec/lifecycle.md).
+#
+# `hide` runs when `Flicker` mounts and takes it off the screen, and `show`
+# runs when it leaves and puts it back. Each reducer renders at once, and
+# that render fires the next event inside it, so the pair would never settle.
+# After 20 renders in a row the runtime stops: the 20th render runs none of
+# the reducers it owes, and `console.error` names the chain
+# (`tile.mount(Flicker) -> tile.unmount(Flicker) -> …`). The app stays
+# mounted and keeps the last render: `Flicker` on screen, `visible` true,
+# `flips` 20. `Flicker` now counts as mounted, so later renders fire nothing
+# for it.
+#
+# The loop starts when the scenario navigates to `/flicker`. `smoke` never
+# navigates, and it fails on any console error.
+
+slot visible : Bool = true
+slot flips   : Int  = 0
+slot taps    : Int  = 0
+
+reducer hide on=tile.mount(Flicker)   do= visible := false
+                                          flips := flips + 1
+reducer show on=tile.unmount(Flicker) do= visible := true
+                                          flips := flips + 1
+reducer tap  on=ui.click(Tap)         do= taps := taps + 1
+
+tile Flicker = text("flicker") {id: "flicker"}
+tile Tap     = button(text="tap") {id: "tap"}
+
+tile FlickerPage = column(
+    if visible then Flicker else text(""),
+    Tap,
+    text("flips: " + flips.show),
+    text("taps: " + taps.show)
+) {pad: "lg", gap: "md"}
+
+tile Home = column(Tap, text("taps: " + taps.show)) {pad: "lg", gap: "md"}
+
+app TileMountLoopStopped
+    caps   = []
+    routes = {"/" -> Home, "/flicker" -> FlickerPage, "/404" -> Home}
+    init   = []

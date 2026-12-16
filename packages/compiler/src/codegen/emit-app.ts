@@ -1,4 +1,5 @@
 import type { AppDef, Expr } from "../ast.ts";
+import { cannotThrow } from "./cannot-throw.ts";
 import { type GenCtx, makeEvalCtx } from "./context.ts";
 import { jsOfExpr } from "./expr.ts";
 
@@ -48,7 +49,10 @@ export function emitFromInitExpr(e: Expr, gen: GenCtx): string {
     throw new Error(`app.init entry is not an effect call (${e.kind})`);
   }
   const ctx = makeEvalCtx(gen, new Set(), false);
-  return `{ effect: ${JSON.stringify(e.callee)}, args: [${e.args
-    .map((a) => jsOfExpr(a, ctx))
-    .join(", ")}] }`;
+  const effect = JSON.stringify(e.callee);
+  const args = e.args.map((a) => jsOfExpr(a, ctx)).join(", ");
+  // Arguments that can throw are computed where their throw is kept for the mount to report.
+  return e.args.every(cannotThrow)
+    ? `{ effect: ${effect}, args: [${args}] }`
+    : `_s.initEmit(${effect}, () => [${args}])`;
 }
