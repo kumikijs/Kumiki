@@ -175,6 +175,8 @@ export type Ctx = {
   oneValueFragment?: { method: string; hides: boolean; shape: FragmentShape };
   /** A tile-test's expected tree, whose lowering reads no `{…}` block. */
   expectedTree?: boolean;
+  /** A reducer-test's `expect`, where a `<slots.X>` stands for slot X's value and so has its type. */
+  reducerExpect?: true;
 };
 
 /** The `{…}` block a call's props are read from: none in an expected tree, as its lowering reads. */

@@ -2,14 +2,14 @@ import { statusHandler } from "./core/effects.ts";
 import {
   batchRejections,
   type EmitSpec,
-  initialValues,
   isPanic,
   type ReducerSpec,
   type RefinementRejection,
   rejectedBatchText,
   reportRejectedBatch,
+  seedInitialValues,
   standInValue,
-  valueEqual,
+  userPanicInfo,
 } from "./core.ts";
 import { isPositiveInt } from "./positive-int.ts";
 import type { EpisodeLogEntry, EpisodeMockPolicy } from "./testkit/episode-log.ts";
@@ -25,6 +25,7 @@ import {
   _rng,
   type GenDesc,
   genValue,
+  putOwn,
   shrinkCounterexample,
 } from "./testkit/generate.ts";
 import {
@@ -35,6 +36,7 @@ import {
   type SlotMetaLike,
   seedRoute,
 } from "./testkit/replay.ts";
+import { sameValue } from "./testkit/same-value.ts";
 import { serializeTileNode, tileStructEqual } from "./testkit/tile-match.ts";
 import { WILD, WILD_KEY, WILD_MEMBERS, WILD_SLOT_KEYS } from "./testkit/wildcard.ts";
 
@@ -82,6 +84,40 @@ function failureWay(e: unknown): string {
   return isPanic(e) ? "panicked" : "threw";
 }
 
+const ROUTE_ERROR = /^route\.error\((.*)\)$/;
+
+// The `$event` a test hands `r`. A panic reducer's trigger types it, so each field the test leaves
+// out holds a blank value of its type, a `route.error` reducer's `pattern` is the one it names, and
+// an `app.error` reducer reads no `pattern`, which a test writes where an invariant runs reducers of
+// both kinds. A field the type does not declare fails the test rather than being hidden by the
+// blank values, since an `el` value the checker cannot type can carry one. Any other reducer reads
+// the written fields.
+function testEvent(r: ReducerSpec, written: Record<string, unknown>): Record<string, unknown> {
+  if (r.event.kind !== "lifecycle") return written;
+  const route = ROUTE_ERROR.exec(r.event.name);
+  if (r.event.name !== "app.error" && !route) return written;
+  const type = route ? "RouteErrorInfo" : "PanicInfo";
+  if (typeof written !== "object" || written === null || Array.isArray(written)) {
+    throw new Error(
+      `given.event hands reducer "${r.name}" ${reportText(written)}, which is not a ${type}`,
+    );
+  }
+  const blank = userPanicInfo(
+    { message: "", location: undefined, stack: undefined, cause: undefined, category: "unknown" },
+    "",
+    undefined,
+  );
+  const { pattern, ...fields } = written;
+  const stray = Object.keys(fields).find((k) => !Object.hasOwn(blank, k));
+  if (stray !== undefined) {
+    throw new Error(
+      `given.event hands reducer "${r.name}" the field "${stray}", which ${type} does not declare`,
+    );
+  }
+  if (!route) return { ...blank, ...fields };
+  return { ...blank, pattern: pattern ?? (JSON.parse(route[1] as string) as string), ...fields };
+}
+
 export const _stdlibTest = {
   /** Whether a throw in the code under test is a panic, which is the test's outcome. */
   isPanic: isPanic as typeof isPanic,
@@ -97,6 +133,8 @@ export const _stdlibTest = {
   wild(kind: "any-id" | "slot", slot?: string): Record<string, unknown> {
     return slot === undefined ? { [WILD]: kind } : { [WILD]: kind, slot };
   },
+  /** The `$event` a test whose `given.event` writes `written` hands the reducer `r`. */
+  testEvent: testEvent as typeof testEvent,
   /** Generate one value for a type descriptor (exposed for testing). */
   genValue(desc: GenDesc, rng: () => number): unknown {
     return genValue(desc, rng);
@@ -114,11 +152,8 @@ export const _stdlibTest = {
     this.resetLive(app.live, app.slots, state?.slots ?? {});
     const r = app.reducers.find((x) => x.name === name);
     if (!r) throw new Error(`reducer "${name}" not found`);
-    const settled = settleBatch(
-      app.live,
-      r.apply(app.live, { $el: event, $event: event }),
-      app.slots,
-    );
+    const ev = testEvent(r, event);
+    const settled = settleBatch(app.live, r.apply(app.live, { $el: event, $event: ev }), app.slots);
     if ("rejected" in settled) throw new RejectedStep(name, settled.rejected);
     return { slots: settled.slots };
   },
@@ -155,7 +190,7 @@ export const _stdlibTest = {
     };
     for (let i = 0; i < count; i++) {
       const binds: Record<string, unknown> = {};
-      for (const k of Object.keys(vars)) binds[k] = genValue(vars[k] as GenDesc, rng);
+      for (const k of Object.keys(vars)) putOwn(binds, k, genValue(vars[k] as GenDesc, rng));
       const first = failure(binds);
       if (first) {
         // A candidate counts only when it fails the way the generated case did.
@@ -185,7 +220,7 @@ export const _stdlibTest = {
     seed: Record<string, unknown> | (() => Record<string, unknown>),
   ): void {
     for (const k of Object.keys(live)) delete live[k];
-    Object.assign(live, initialValues(slots));
+    seedInitialValues(live, slots);
     seedRoute(live);
     const base = live.route;
     const given = typeof seed === "function" ? seed() : seed;
@@ -265,7 +300,8 @@ export const _stdlibTest = {
     try {
       const tr = app.reducers.find((r) => r.name === target);
       if (!tr) throw new Error(`reducer ${target} not found`);
-      const res0 = tr.apply(live, { $el: el, $event: el });
+      const ev = testEvent(tr, el);
+      const res0 = tr.apply(live, { $el: el, $event: ev });
       if (writeSlots(tr.name, res0)) enqueue(res0.emits);
       // The reducer under test starts the chain, so the limit counts it first.
       let ran = 1;
@@ -392,19 +428,21 @@ export const _stdlibTest = {
 
     let expectedSlots: Record<string, unknown> | null = null;
     if (expect.slotsEqual === "from-log") {
-      expectedSlots = {};
+      const fromLog = new Map<string, unknown>();
       // The program's log records no write to a `volatile` slot, so it says nothing of where one
       // ends; an older log that does is about a slot the program has since taken out of it.
       const logged = (slot: string) => !app.slots[slot]?.volatile;
-      for (const [k, m] of Object.entries(app.slots)) if (logged(k)) expectedSlots[k] = m.value;
+      for (const [k, m] of Object.entries(app.slots)) if (logged(k)) fromLog.set(k, m.value);
       for (const ep of episodes) {
         for (const s of ep.steps) {
           if (s.kind === "reducer" || s.kind === "bind") {
             const diffs = s["slot-diffs"] ?? [];
-            for (const d of diffs) if (logged(d.name)) expectedSlots[d.name] = d.after;
+            for (const d of diffs) if (logged(d.name)) fromLog.set(d.name, d.after);
           }
         }
       }
+      // An assigning loop would drop a slot named "__proto__".
+      expectedSlots = Object.fromEntries(fromLog);
     } else if (expect.slotsEqual && typeof expect.slotsEqual === "object") {
       expectedSlots = expect.slotsEqual as Record<string, unknown>;
     }
@@ -431,7 +469,7 @@ export const _stdlibTest = {
     }
     if (expectedSlots) {
       for (const [k, v] of Object.entries(expectedSlots)) {
-        if (!valueEqual(app.live[k], v)) {
+        if (!sameValue(app.live[k], v)) {
           return {
             name,
             pass: false,

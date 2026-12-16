@@ -346,7 +346,7 @@ modifier は最大 1 つ。`volatile` は `transient` がすることをすべ�
 
 初期値は必須。`=` の無い slot は、プログラムが最初に書き込むまで何かを保持していなければならないが、言語にその値が無い — null も、型ごとのゼロ値も無い。
 
-初期値は app オブジェクトの構築時、マウントより前に一度だけ評価される。`app.init` の引数と同じである（[§1.12.1](#_1-12-1-when-init-arguments-are-evaluated)）。`slot n : Int = [1, 2][5]` のように panic する初期値（[Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)）は、その slot に開始時の値を残さないので、アプリは開始しない。app オブジェクト自体は構築される。それをマウントすると、panic はスタック付きで、slot を位置として `console.error` に報告され（`[kumiki] panic in slot "n": Index 5 is out of range for a List of length 2`）、アプリの代わりに組み込みの panic 表示が出る（[Lifecycle §7.3](./lifecycle.md#_7-3-エラー境界-タイル単位)）。それ以外は何も走らない。`app.init` のエントリも、`app.start` も、reducer も、`app.error` も走らない。`app.error` の reducer は欠けた値から始まることになるからである。タイルが描画されないので、どの `error-boundary` もそれを見ない。この panic はどの dispatch にも属さない場所で起きるので、`panic` step（`category: "slot"`）として記録されるのは、マウントの時点でホストの episode logger が開いている episode にだけである（[Runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)）。`kumiki smoke` はそれをマウントの失敗として報告する。`renderToString` はその panic で reject し、初期値から始まる `test` と replay も同じ panic を throw する。panic ではない throw は位置を持たないので、そこでは slot を位置とする panic の `cause` になる。サーバーで描画したページを hydrate するマウントは、ページのスナップショットが持つ slot を初期値ではなくスナップショットから始める（[Runtime §10.6.2](./runtime.md#_10-6-2-hydration)）。したがってそうした slot の初期値の panic は何も止めず、報告もされない。`volatile` な slot はスナップショットに入らないので、その初期値の panic は上のとおりアプリを開始させず、panic 表示がサーバーで描画したページを置き換える。
+初期値は app オブジェクトの構築時、マウントより前に一度だけ評価される。`app.init` の引数と同じである（[§1.12.1](#_1-12-1-when-init-arguments-are-evaluated)）。`slot n : Int = [1, 2][5]` のように panic する初期値（[Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)）は、その slot に開始時の値を残さないので、アプリは開始しない。app オブジェクト自体は構築される。それをマウントすると、panic はスタック付きで、slot を位置として `console.error` に報告され（`[kumiki] panic in slot "n": Index 5 is out of range for a List of length 2`）、アプリの代わりに組み込みの panic 表示が出る（[Lifecycle §7.3](./lifecycle.md#_7-3-エラー境界-タイル単位)）。それ以外は何も走らない。`app.init` のエントリも、`app.start` も、reducer も、`app.error` も走らない。`app.error` の reducer は欠けた値から始まることになるからである。タイルが描画されないので、どの `error-boundary` もそれを見ない。この panic はどの dispatch にも属さない場所で起きるので、`panic` step（`category: "slot"`）として記録されるのは、マウントの時点でホストの episode logger が開いている episode にだけである（[Runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)）。`kumiki smoke` はそれをマウントの失敗として報告する。`renderToString` はその panic で reject し、初期値から始まる `test` と replay も同じ panic を throw する。panic ではない throw は位置を持たないので、そこでは slot を位置とする panic の `cause` になる。サーバーで描画したページを hydrate するマウントは、ページのスナップショットが持つ slot を初期値ではなくスナップショットから始める（[Runtime §10.6.2](./runtime.md#_10-6-2-hydration)）。したがってそうした slot の初期値の panic は何も止めず、報告もされない。`volatile` な slot はスナップショットから始まらない。スナップショットはそれを持たず、その slot を `volatile` と宣言しないバージョンを動かすサーバーが書いた entry も hydrate は読み飛ばす。したがってその初期値の panic は上のとおりアプリを開始させず、panic 表示がサーバーで描画したページを置き換える。
 
 ### 1.4.2 不変条件
 
@@ -354,6 +354,7 @@ modifier は最大 1 つ。`volatile` は `transient` がすることをすべ�
 2. 書き換えは **reducer の `do=` からのみ**
 3. 初期値は **純粋式のみ**（effect 実行不可）
 4. **派生 slot は禁止**（派生計算は `fn` レイヤを使う）。runtime の `route` slot も含む。直接読んでも `fn` 呼び出し越しに読んでも同じで、route はすべての初期値が評価された後のマウントで設置される（[E0304](./errors.md#e0304-derived-slot)）
+5. **`__proto__` という名前の slot も他の slot と同じ**。保持・読み取り・書き込み、テストでの初期値指定と期待値、エピソードへの記録と再生のいずれも他の slot と同じに扱われる。同名のレコードフィールドが他のフィールドと同じであるのと同様である（[§1.3.6](#_1-3-6-不変条件) 不変条件 7）
 
 ### 1.4.3 例
 
@@ -572,7 +573,7 @@ subscription が届く tile を決めるのは、その子孫が「どの経路�
 
 lvalue は **path** であり、ネストしたフィールドや Option の中身を直接書き換えられる。コンパイラが immutable update に展開する。
 
-path が取れるステップは**閉じた集合**である：フィールド（`.name`）、インデックス（`[key]`）、そして `Option` / `Result` への `.get` の3つ。それ以外は lvalue ではない。特に標準ライブラリのメンバーは lvalue ではなく、`name.length := 9` は書き込みではなく [E0602](./errors.md#e0602-unassignable-member) である。そもそもそうした書き込みには意味が無い：メンバーはレシーバから値を導出するものなので、代入が着地すべき場所がレシーバ内に存在しない。ユニオンにもフィールドは無い。variant はペイロードを位置で持つからである。したがってユニオンへのフィールドのステップは何も指さない：`type U = A(Int) | Z` のもとで、`u.a := v` は読み取り `u.a` と同じく [E0108](./errors.md#e0108-undef-member) であり、メンバーのステップは他のレシーバと同じく E0602 である（`u.length := 1`）。ある variant のペイロードがフィールドとして宣言する名前でも同じである：ステップが読むのは variant でペイロードではないので、`type P = A({x: Int}) | Z` に対する `p.x` は、読んでも書いても E0108 である。ペイロードは `match` で読み、ユニオンは丸ごと書く（`u := A(n)`）。
+path が取れるステップは**閉じた集合**である：フィールド（`.name`）、インデックス（`[key]`）、そして `Option` / `Result` への `.get`、またはすべての variant がそれらのタグであり、それとして読まれるユニオンへの `.get`（[E0108](./errors.md#e0108-undef-member)）の3つ。それ以外は lvalue ではない。特に標準ライブラリのメンバーは lvalue ではなく、`name.length := 9` は書き込みではなく [E0602](./errors.md#e0602-unassignable-member) である。そもそもそうした書き込みには意味が無い：メンバーはレシーバから値を導出するものなので、代入が着地すべき場所がレシーバ内に存在しない。ユニオンにもフィールドは無い。variant はペイロードを位置で持つからである。したがってユニオンへのフィールドのステップは何も指さない：`type U = A(Int) | Z` のもとで、`u.a := v` は読み取り `u.a` と同じく [E0108](./errors.md#e0108-undef-member) であり、そのメンバーを通るステップは他のレシーバと同じく E0602 であり（`u.show := 1`）、`u.length` のようにそのメンバーでない名前も E0108 である。ある variant のペイロードがフィールドとして宣言する名前でも同じである：ステップが読むのは variant でペイロードではないので、`type P = A({x: Int}) | Z` に対する `p.x` は、読んでも書いても E0108 である。ペイロードは `match` で読み、ユニオンは丸ごと書く（`u := A(n)`）。
 
 ```kumiki snippet
 # これらの reducer 文は:
@@ -1028,9 +1029,14 @@ items.fold(0, $1 + $2.price)               # ($1: acc, $2: elem)
 存在しない：2 つの List・タプル・レコード・Map・バリアントは、保持するものが最後まで
 等しければ等しい — 空リストに対する `xs == []`、`(0, 0) == (0, 0)`、
 `Some({x: 1}) == Some({x: 1})` は `true` であり、`[1, 2] == [2, 1]` は `false` である。
-レコードのフィールドと Map のエントリは書かれた順序によらず比較される。`!=` はその否定である。
-`List.contains` と `List.unique` も同じ問いを立て
-（[stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)）、テスト層の比較も同じである。
+レコードのフィールドと Map のエントリは書かれた順序によらず比較される。`NaN` は自身を含む
+何とも `==` でなく、フィールド・要素・ペイロード・`Map` の値に、どれほど深くでも `NaN` を
+持つ値も同じである：`{k: 0.0 / 0.0}` を持つ slot `s` で `s == s` は `s.k == s.k` と同じく
+`false` である。`Map` のキーにある `NaN` は格納されているキーとして比較されるので、
+`0.0 / 0.0` をキーとする `Map` は自身と `==` である。`!=` はその否定である。
+`List.contains` と `List.unique` も同じ問いを立てる
+（[stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)）。テスト層の比較も同じ問いを立てるが、
+テストは `NaN` を `NaN` と同じ値とみなす（[testing.md §8.2.2](./testing.md#_8-2-2-wildcards)）。
 `Set` は格納されているキーとして比較され（[stdlib §2.2.2](./stdlib.md#_2-2-2-set-t)）、
 それは Set がどう作られたかに依存するので、Set 同士の等価はプログラムが頼ってよい規則ではない。
 
