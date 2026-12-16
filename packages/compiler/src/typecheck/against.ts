@@ -377,13 +377,29 @@ export function unwrappedType(t: TypeExpr, sym?: SymbolTable): TypeExpr | null {
   return read.args[0] ?? null;
 }
 
+/**
+ * The name an arity message gives the receiver `recv`, an `Option`, `Result`, `Map` or `List`: a
+ * union read as one of them is named as the program wrote it, a named type by its name alone.
+ */
+function arityReceiverName(
+  raw: TypeExpr | null,
+  read: TypeExpr | null,
+  recv: TypeExpr & { kind: "TypeApp" },
+): string {
+  const named = read !== null && raw !== null ? raw : recv;
+  return named.kind === "TypeRef" || named.kind === "TypeApp" ? named.name : typeToString(named);
+}
+
 export function checkGetOrArity(
   e: Expr & { kind: "MethodCall" },
   sym: SymbolTable,
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
-  const recv = unaliasType(inferType(e.receiver, sym, ctx), sym);
+  const raw = inferType(e.receiver, sym, ctx);
+  // A program's own union takes the argument count of the Option or Result it reads as.
+  const read = unionAsTagReceiver(raw, sym);
+  const recv = read ?? unaliasType(raw, sym);
   const isMap = recv?.kind === "TypeApp" && recv.name === "Map";
   const unwraps = recv?.kind === "TypeApp" && (recv.name === "Option" || recv.name === "Result");
 
@@ -395,10 +411,11 @@ export function checkGetOrArity(
     const other = isMap
       ? '".get-or(default)" is the "Option" / "Result" reading'
       : '".get-or(key, default)" is the "Map" reading';
+    const name = arityReceiverName(raw, read, recv);
     errors.push({
       code: "E0213",
       kind: "call-arity-mismatch",
-      message: `Method ".get-or" on "${recv.name}" expects ${want} argument(s) ${taken} but got ${e.args.length} — ${other}`,
+      message: `Method ".get-or" on "${name}" expects ${want} argument(s) ${taken} but got ${e.args.length} — ${other}`,
       pos: e.pos,
     });
     return;
