@@ -400,7 +400,7 @@ class Walker {
       case "TileCall":
         // So `rename` and `remove --cascade` reach the read the checker reports as E0128: there it
         // takes such a name as a local, a slot's or a fn's (a theme's is no value), and otherwise
-        // as the builtin, or as E0105.
+        // as the builtin, as a variant's constructor (E0128 too, naming no definition), or as E0105.
         if (tilePlace && !this.index.tile.has(t.name) && (t.bare || !BUILTIN_TILES.has(t.name))) {
           this.bareName(t.name, t.pos, locals, ["slot", "fn"]);
         } else this.add("tile", t.name, t.pos, BUILTIN_TILES.has(t.name));

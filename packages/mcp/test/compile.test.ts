@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { compile } from "@kumikijs/compiler";
 import { nodeRuntimeBundleReader } from "@kumikijs/compiler/node";
+import { feature } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import {
   COUNTER,
@@ -84,6 +85,15 @@ describe("kumiki_run_scenario", () => {
     expect(res.isError).toBe(true);
     expect(res.body).toContain("[FAIL] step 0: click #typo");
     expect(res.body).toContain("action failed: no element matching selector #typo");
+  });
+
+  it("writes the final state as its assert lines write a value", async () => {
+    const res = await callOnce("kumiki_run_scenario", {
+      path: feature("187-stored-bytes-and-infinity"),
+      scenario: { steps: [{ expect: { state: { "sent.data": "qA==" } } }] },
+    });
+    expect(res.body).toContain('assert: state sent.data: expected "qA==", got "aGk="');
+    expect(res.body).toContain('final state: {"sent":{"data":"aGk=","ratio":Infinity}');
   });
 });
 
