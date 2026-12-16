@@ -672,7 +672,8 @@ function checkTestEffects(list: Expr, sym: SymbolTable, errors: KumikiError[], c
   for (const item of list.items) {
     const named = expectedEffect(item);
     if (named === undefined) {
-      // `null` is E0235 and a wildcard E0109 wherever either is written, so neither is also this.
+      // `null` is E0235 wherever it is written, and a whole-entry wildcard is E0109 from the
+      // placement walk, so neither is also this.
       if (item.kind === "Null") checkExpr(item, sym, errors, ctx);
       else if (item.kind !== "Wildcard") {
         errors.push({
