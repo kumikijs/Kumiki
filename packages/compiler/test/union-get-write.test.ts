@@ -9,6 +9,7 @@ const JOB = "type Job = Ok({done: Int, note: Text}) | Err(Text)";
 const BAG = "type Bag = Some(List(Int)) | None";
 const TALLY = "type Tally = Some(Map(Text, Int)) | None";
 const MAYBE = "type Maybe(T) = Some(T) | None";
+const OUTER = `${PICK}\ntype Outer = Some(Pick) | None`;
 
 /** `decl`, a slot `v` of `type` holding `held`, and a reducer that runs `write`. */
 const program = (decl: string, type: string, held: string, write: string) =>
@@ -63,6 +64,21 @@ describe("a write through .get on a program's own union that reads as an Option 
       as: { type: "Option(Map(Text, Int))", held: 'Some({"a": 1})' },
       write: 'v.get["a"] := "x"',
     },
+    // Below another step: a record field holding the union, and a union whose payload is one.
+    {
+      decl: PICK,
+      type: "{p: Pick}",
+      held: "{p: Some(1)}",
+      as: { type: "{p: Option(Int)}", held: "{p: Some(1)}" },
+      write: 'v.p.get := "x"',
+    },
+    {
+      decl: OUTER,
+      type: "Outer",
+      held: "Some(Some(1))",
+      as: { type: "Option(Option(Int))", held: "Some(Some(1))" },
+      write: 'v.get.get := "x"',
+    },
   ])("is reported as over $as.type: `$write` on $type", ({ decl, type, held, as, write }) => {
     const onReference = summariesOf(program("", as.type, as.held, write));
     expect(onReference).not.toEqual([]);
@@ -77,6 +93,8 @@ describe("a write through .get on a program's own union that reads as an Option 
     { decl: JOB, type: "Job", held: JOB_HELD, write: 'v.get := {done: 1, note: "x"}' },
     { decl: BAG, type: "Bag", held: "Some([1])", write: "v.get[0] := 2" },
     { decl: TALLY, type: "Tally", held: 'Some({"a": 1})', write: 'v.get["a"] := 2' },
+    { decl: PICK, type: "{p: Pick}", held: "{p: Some(1)}", write: "v.p.get := 5" },
+    { decl: OUTER, type: "Outer", held: "Some(Some(1))", write: "v.get.get := 5" },
   ])("passes a value of the payload's type: `$write` on $type", ({ decl, type, held, write }) => {
     expect(summariesOf(program(decl, type, held, write))).toEqual([]);
   });
