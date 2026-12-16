@@ -622,10 +622,10 @@ tile F = form(input(bind=draft))
       expect(named("persist")).toEqual(["effect.persist@12:29", "effect.persist@12:53"]);
     });
 
-    // A capitalised name parses as a variant, bare or called; as an entry it still names the
-    // effect, and a called one's arguments are read as any call's are.
+    // A capitalised effect name parses as a variant, bare or called.
     it.each([
       { entry: "Audit", refs: ["effect.Audit@12:29"] },
+      { entry: "Audit()", refs: ["effect.Audit@12:29"] },
       { entry: "Audit(<slots.items>)", refs: ["effect.Audit@12:29", "slot.items@12:42"] },
       { entry: 'Audit([shout("x")])', refs: ["effect.Audit@12:29", "fn.shout@12:36"] },
       { entry: "Some(<slots.items>)", refs: ["slot.items@12:41"] },

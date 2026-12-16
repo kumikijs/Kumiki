@@ -1,9 +1,8 @@
-import { readFileSync } from "node:fs";
-import { findReferences, load, renameDef, testFile } from "@kumikijs/cli";
+import { findReferences, load, testFile } from "@kumikijs/cli";
 import { feature } from "@kumikijs/examples";
 import { beforeEach, describe, expect, it } from "vitest";
 import { errorsOf } from "./helpers/diagnostics.ts";
-import { seedCopy } from "./helpers/files.ts";
+import { renamed, seed, seedCopy } from "./helpers/files.ts";
 
 const EXAMPLE = feature("395-capitalised-effect-references");
 
@@ -46,11 +45,44 @@ describe("an expect.effects entry that names a capitalised effect", () => {
     const named = naming.map((t) => `test.${t}`);
     expect(referrers(path, qname)).toEqual(expect.arrayContaining(named));
 
-    renameDef(path, qname, to);
-    const source = readFileSync(path, "utf8");
+    const source = renamed(path, qname, to);
     for (const entry of written) expect(tests(source)).toContain(entry);
     expect(errorsOf(source)).toEqual([]);
     expect((await testFile(path)).filter((r) => !r.pass)).toEqual([]);
     expect(referrers(path, `effect.${to}`)).toEqual(expect.arrayContaining(named));
+  });
+
+  it("renames a no-input effect written with empty parentheses to a lowercase name", {
+    timeout: 30_000,
+  }, async () => {
+    // An `in=Unit` effect takes no argument, so `restore()` checks as `Restore()` did.
+    const file = seed(`slot items : List(Text) = []
+
+effect Restore cap=storage.read
+               in=Unit
+               out=Result(Option(Text), Text)
+               map-request={key: "items", decode: Decoder.Text}
+
+reducer restoreAll on=ui.click(RestoreBtn) do= emit Restore()
+
+tile RestoreBtn = button(text="Restore") {id: "restore"}
+tile App = column(RestoreBtn)
+
+app NoInputEffect
+    caps   = [storage.read]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test restoring-reads-the-list =
+    reducer-test restoreAll
+        given  = {event: {type: ui.click, target: RestoreBtn}}
+        expect = {effects: [Restore()]}
+`);
+    expect(referrers(file, "effect.Restore")).toContain("test.restoring-reads-the-list");
+
+    const source = renamed(file, "effect.Restore", "restore");
+    expect(tests(source)).toContain("effects: [restore()]");
+    expect(errorsOf(source)).toEqual([]);
+    expect((await testFile(file)).filter((r) => !r.pass)).toEqual([]);
   });
 });
