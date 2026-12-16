@@ -7,18 +7,20 @@
         "state": {
           "reading": { "_tag": "Some", "_0": 7 },
           "upload": { "_tag": "Ok", "_0": "a.png" },
+          "picked": { "_tag": "Err", "_0": "offline" },
           "level": 0,
-          "file": ""
+          "file": "",
+          "count": 0
         }
       }
     },
     {
-      "label": "read gives the payload of the Some and of the Ok",
+      "label": "read gives the payload of the Some and of the Ok, and a Set of one member from the Err",
       "do": { "click": "#read" },
       "expect": {
         "noErrors": true,
-        "state": { "level": 7, "file": "a.png" },
-        "domIncludes": ["level: 7", "file: a.png"]
+        "state": { "level": 7, "file": "a.png", "count": 1 },
+        "domIncludes": ["level: 7", "file: a.png", "count: 1"]
       }
     },
     {
@@ -30,7 +32,7 @@
       }
     },
     {
-      "label": "read gives each default, a value of the payload's type",
+      "label": "read gives each default, of the payload's type",
       "do": { "click": "#read" },
       "expect": {
         "noErrors": true,

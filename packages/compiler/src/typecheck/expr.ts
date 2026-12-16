@@ -528,17 +528,18 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
             fragmentAnswerType(recvType, e.method, sym);
           if (declared !== null) checkAgainst(body, declared, sym, errors, inner);
         }
-      }
-      if (e.method === "get-or") {
-        const raw = inferType(e.receiver, sym, ctx);
-        // A program's own union holds the default to the payload of the Option or Result it is
-        // read as, as its result is typed.
-        const want = getOrResultType(
-          unionAsTagReceiver(raw, sym) ?? unaliasType(raw, sym),
-          e.args.length,
-        );
-        const fallback = e.args.at(-1);
-        if (want !== null && fallback !== undefined) checkAgainst(fallback, want, sym, errors, ctx);
+        if (e.method === "get-or" && recvType !== null) {
+          // A program's own union checks the default against the Option or Result it reads as, the
+          // reading that types the call's result.
+          const want = getOrResultType(
+            unionAsTagReceiver(recvType, sym) ?? unaliasType(recvType, sym),
+            e.args.length,
+          );
+          const fallback = e.args.at(-1);
+          if (want !== null && fallback !== undefined) {
+            checkAgainst(fallback, want, sym, errors, ctx);
+          }
+        }
       }
       return;
     }

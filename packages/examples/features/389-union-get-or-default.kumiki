@@ -1,24 +1,32 @@
 # Feature: on a program's own union that reads as an `Option` or a `Result`,
-# `get-or`'s default is a value of its `Some` or `Ok` payload, as it is over
+# `get-or`'s default is of its `Some` or `Ok` payload's type, as it is over
 # that `Option` or `Result`. `reading.get-or("none")` is E0201
-# `Expected Int but got Text`, as `o.get-or("none")` is on an `Option(Int)`:
-# from `None` it would put a `Text` in the `Int` slot `level`.
+# `Expected Int but got Text`, as `opt.get-or("none")` is on an `Option(Int)`:
+# from `None` it would put a `Text` in the `Int` slot `level`. The default is
+# also built as that type: over the `Set(Int)` payload of `Picked`,
+# `picked.get-or([1, 1])` is a `Set` of one member, as it is over a
+# `Result(Set(Int), Text)`.
 #
-# `reading` starts `Some(7)` and `upload` starts `Ok("a.png")`. `read` copies
-# `reading.get-or(-1)` and `upload.get-or("none")`: 7 and "a.png". After
-# `reset` sets `reading` to `None` and `upload` to `Err(413)`, `read` gives
-# the defaults, -1 and "none".
+# `reading` starts `Some(7)`, `upload` starts `Ok("a.png")` and `picked`
+# starts `Err("offline")`. `read` copies `reading.get-or(-1)`,
+# `upload.get-or("none")` and the size of `picked.get-or([1, 1])`: 7, "a.png"
+# and 1. After `reset` sets `reading` to `None` and `upload` to `Err(413)`,
+# `read` gives the defaults, -1 and "none".
 
 type Reading = Some(Int) | None
 type Upload  = Ok(Text) | Err(Int)
+type Picked  = Ok(Set(Int)) | Err(Text)
 
 slot reading : Reading = Some(7)
 slot upload  : Upload  = Ok("a.png")
+slot picked  : Picked  = Err("offline")
 slot level   : Int     = 0
 slot file    : Text    = ""
+slot count   : Int     = 0
 
 reducer read on=ui.click(ReadBtn) do= level := reading.get-or(-1)
                                       file  := upload.get-or("none")
+                                      count := picked.get-or([1, 1]).size
 reducer reset on=ui.click(ResetBtn) do= reading := None
                                         upload  := Err(413)
 
@@ -29,7 +37,8 @@ tile App
     = column(
         row(ReadBtn, ResetBtn) {gap: "sm"},
         text("level: " + level.show),
-        text("file: " + file))
+        text("file: " + file),
+        text("count: " + count.show))
       {gap: "md"}
 
 app UnionGetOrDefault

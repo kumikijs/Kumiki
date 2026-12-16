@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { builtSummariesOf, pointedErrorsOf } from "./helpers/diagnostics.ts";
+import { loadReducer } from "./helpers/module.ts";
 import { withReducer } from "./helpers/programs.ts";
+
+const PICK = "type Pick = Some(Int) | None";
 
 /** `decl`, a slot `v` of `type` holding `held`, and a reducer writing `call` into a slot of `into`. */
 const program = (decl: string, type: string, held: string, into: string, call: string) =>
@@ -9,8 +12,18 @@ const program = (decl: string, type: string, held: string, into: string, call: s
     `n := ${call}`,
   );
 
-const zeroOf = (type: string): string =>
-  type === "Int" ? "0" : type === "Text" ? '""' : type.startsWith("List") ? "[]" : "false";
+const ZEROS: Record<string, string> = {
+  Int: "0",
+  "List(Int)": "[]",
+  Pick: "None",
+  "{k: Int}": "{k: 0}",
+};
+
+const zeroOf = (type: string): string => {
+  const zero = ZEROS[type];
+  if (zero === undefined) throw new Error(`no starting value for a slot of ${type}`);
+  return zero;
+};
 
 type Row = {
   decl: string;
@@ -28,14 +41,16 @@ type Row = {
 
 const INT_WRONG = ['"x"', "true", "[1]", "{k: 1}", "Some(1)"];
 const INT_RIGHT = ["0", "n", "n + 1"];
+const AS_OPTION = { type: "Option(Int)", held: "None" };
+const AS_RESULT = { type: "Result(Int, Text)", held: 'Err("no")' };
 
 const UNIONS: Row[] = [
   {
-    decl: "type Pick = Some(Int) | None",
+    decl: PICK,
     type: "Pick",
     held: "None",
     payload: "Int",
-    as: { type: "Option(Int)", held: "None" },
+    as: AS_OPTION,
     wrong: INT_WRONG,
     right: INT_RIGHT,
   },
@@ -74,6 +89,34 @@ const UNIONS: Row[] = [
     as: { type: "Option(List(Int))", held: "None" },
     wrong: ['["a"]', "1", '"x"'],
     right: ["[]", "[1, 2]", "n"],
+  },
+  // Written in place, and named again through `nominal`.
+  ...[
+    { decl: "", type: "Some(Int) | None", held: "None", as: AS_OPTION },
+    { decl: "", type: "Ok(Int) | Err(Text)", held: 'Err("no")', as: AS_RESULT },
+    { decl: PICK, type: "nominal Pick", held: "None", as: AS_OPTION },
+    { decl: `${PICK}\ntype Kept = nominal Pick`, type: "Kept", held: "None", as: AS_OPTION },
+    // The payload is read off the `Some` or `Ok` tag, wherever the union declares it.
+    { decl: "type Back = Err(Text) | Ok(Int)", type: "Back", held: 'Err("no")', as: AS_RESULT },
+    { decl: "type Last = None | Some(Int)", type: "Last", held: "None", as: AS_OPTION },
+  ].map((r) => ({ ...r, payload: "Int", wrong: INT_WRONG, right: INT_RIGHT })),
+  {
+    decl: `${PICK}\ntype Outer = Some(Pick) | None`,
+    type: "Outer",
+    held: "None",
+    payload: "Pick",
+    as: { type: "Option(Pick)", held: "None" },
+    wrong: ["1", '"x"', 'Some("x")'],
+    right: ["None", "Some(1)", "n"],
+  },
+  {
+    decl: "type Rec = Some({k: Int}) | None",
+    type: "Rec",
+    held: "None",
+    payload: "{k: Int}",
+    as: { type: "Option({k: Int})", held: "None" },
+    wrong: ['{k: "x"}', "1", '"x"'],
+    right: ["{k: 1}", "n"],
   },
 ];
 
@@ -131,6 +174,39 @@ describe("get-or's default on a program's own union that reads as an Option or a
   it("refuses to build a Text default for an Int payload", () => {
     const src = program("type Pick = Some(Int) | None", "Pick", "None", "Int", 'v.get-or("x")');
     expect(builtSummariesOf(src)).toEqual(["E0201 Expected Int but got Text"]);
+  });
+});
+
+describe("get-or's default on a program's own union is built as its payload's type", () => {
+  // The default is lowered as the type it is checked against: a list written for a `Set` payload
+  // is a `Set`, as it is over the `Option` or `Result` the union reads as.
+  it.each([
+    {
+      decl: "type Res = Ok(Set(Int)) | Err(Text)",
+      type: "Res",
+      as: "Result(Set(Int), Text)",
+      held: 'Err("no")',
+      live: { _tag: "Err", _0: "no" },
+    },
+    {
+      decl: "type Tags = Some(Set(Int)) | None",
+      type: "Tags",
+      as: "Option(Set(Int))",
+      held: "None",
+      live: { _tag: "None" },
+    },
+  ])("v.get-or([1, 1]) on $type is a Set of one member, as on $as", {
+    timeout: 30_000,
+  }, async ({ decl, type, as, held, live }) => {
+    const sizeOn = async (t: string) => {
+      const src = withReducer(
+        `${decl}\nslot v : ${t} = ${held}\nslot n : Int = 0`,
+        "n := v.get-or([1, 1]).size",
+      );
+      return (await loadReducer(src, "r")).apply({ v: live, n: 0 }, {}).slots.n;
+    };
+    expect(await sizeOn(as)).toBe(1);
+    expect(await sizeOn(type)).toBe(1);
   });
 });
 
