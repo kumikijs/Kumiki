@@ -358,7 +358,15 @@ union にはメンバー表が無く、フィールドも無い：variant はペ
 
 > `Test wildcard "<slots.pick>" cannot stand inside a Set member or map key: the member or key is keyed by its whole value, so a wildcard there can only be the whole member or key`
 
-**修正**：ワイルドカードを削除するか、`reducer-test` の `expect` 内に移す。入れ子になったものは、要素やキーを省略せずに書き下すか、ワイルドカードを要素やキーの全体の位置に置く（slot `pick` がレコード全体を保持するなら `[<slots.pick>]`）。
+`reducer-test` の `expect` の中でも、テストが値全体を比較しない場所にあるワイルドカードは E0109 になる。式の一部になっているもの——演算子のオペランド、メソッドのレシーバ、呼び出しの引数、`if`・`let`・`match` のどの部分であれ（`{count: <slots.step> + 5}`、`{label: <slots.count>.show}`）——は、テストが照合する目印として lowering されるので、式に渡るのはワイルドカードが表す値ではなくその目印である。目印をそのまま返す式は照合に通ることもある（`if true then <slots.n> else 0`）が、見かけどおりの値を検査するものは無い：`if <any-id> then 5 else 0` は何も検査しない。期待される `panic` は panic のメッセージが含むべきテキストであり、`expect.effects` の要素は effect を名指すので、ワイルドカードはどちらにもなれない。ここで報告されるワイルドカードは型を持たないので、それ自身の型エラーは出ない。
+
+> `Test wildcard "<slots.step>" cannot be part of an expression: the expression is handed the wildcard itself, not the value it stands for`
+
+> `Test wildcard "<any-id>" cannot stand for the expected panic: the test looks for that text in the panic's message, and a wildcard is no text, so it never matches`
+
+> `Test wildcard "<any-id>" cannot stand for an expected effect: an expected effect is written by its name, and only its arguments can be wildcards`
+
+**修正**：ワイルドカードを削除するか、`reducer-test` の `expect` 内に移す。入れ子になったものは、要素やキーを省略せずに書き下すか、ワイルドカードを要素やキーの全体の位置に置く（slot `pick` がレコード全体を保持するなら `[<slots.pick>]`）。式の一部になっているものは、値を書き下す（`step` が 3 を保持するなら `count: 8`）。残すワイルドカードは別の slot の値全体を表すように書く（`last: Some(<slots.count>)`）。`count: <slots.count>` は `count` を自分自身と比較するので何も検査しない。期待される panic にはメッセージが含むテキストを、期待される effect にはその名前を書く。
 
 ### E0111 `orphan-sub-routes`
 
