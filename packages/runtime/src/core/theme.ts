@@ -12,7 +12,12 @@ export function applyInitialTheme(app: AppShape): void {
 
 export function resolvedThemeName(app: AppShape): string | undefined {
   const name = app.themeName ?? undefined;
-  if (name && app.themes && !(name in app.themes) && typeof app.live?.[name] === "string") {
+  if (
+    name &&
+    app.themes &&
+    !Object.hasOwn(app.themes, name) &&
+    typeof app.live?.[name] === "string"
+  ) {
     return app.live[name] as string;
   }
   return name;

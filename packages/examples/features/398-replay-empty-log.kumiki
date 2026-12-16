@@ -1,0 +1,40 @@
+# Feature (testing.md): an episode-test whose log holds no episodes fails,
+# whatever its `expect` names.
+#
+# The fixture next to this file was recorded from this program with
+# `kumiki run --episode-log`, and `replay-empty-log` passes as written. Replaying
+# no episode leaves every slot at its initial value, which is what
+# `slots-equal: from-log` expects of a log that wrote none, and raises no panic
+# and no error. So once a failed re-record empties the fixture, every
+# expectation below would hold over a replay that tests nothing.
+#
+# The test then fails ahead of every check it makes. Empty the fixture (an
+# empty file, one of only blank lines, or `[]`) and `kumiki test` prints:
+#
+#   FAIL  replay-empty-log (Nms)
+#     expected: at least one episode in the log
+#     actual:   the log holds no episodes, so nothing was replayed
+#     diff at:  load
+#
+# Recording the log again makes the test pass.
+#
+# `packages/tests/src/replay-empty-log.test.ts` runs this test as written,
+# where it passes, and over each kind of empty fixture, where it fails.
+
+slot count : Int = 0
+
+reducer inc on=ui.click(IncBtn) do= count := count + 1
+
+tile IncBtn = button(text="+")
+tile App    = column(text("n=" + count.show), IncBtn) {pad: "md"}
+
+app ReplayEmptyLog
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test replay-empty-log =
+    episode-test
+        load   = "398-replay-empty-log.fixture.jsonl"
+        mocks  = {}
+        expect = {slots-equal: from-log, no-panics: true, no-errors: true}

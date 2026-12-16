@@ -1,7 +1,7 @@
 import { assignable, isOpaque, recordFieldType, typeToString, unaliasType } from "../assignable.ts";
 import type { Expr, TileExpr, TypeExpr } from "../ast.ts";
-import { builtinPropType } from "../builtin-props.ts";
-import { contentArg } from "../builtins.ts";
+import { builtinPropType, commonPropType } from "../builtin-props.ts";
+import { BUILTIN_TILES, contentArg } from "../builtins.ts";
 import { checkAgainst } from "./against.ts";
 import { type Ctx, type KumikiError, propOf, type SymbolTable } from "./context.ts";
 import { letInScope, pushMismatch } from "./expr.ts";
@@ -107,13 +107,97 @@ export function checkBuiltinProp(
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
-  const want = builtinPropType(tile, prop);
+  const want =
+    builtinPropType(tile, prop, sym.tileKinds.root(tile)) ??
+    (BUILTIN_TILES.has(tile) ? commonPropType(prop) : undefined);
   if (want === undefined) return;
   if (want === "Options") {
     checkSelectOptions(value, sym, errors, ctx);
     return;
   }
+  if (want === "Style") {
+    checkStyleBlock(value, sym, errors, ctx);
+    return;
+  }
   checkAgainst(value, prim(want, value.pos), sym, errors, ctx);
+}
+
+const STYLE_BLOCK_SPELLING = "a style block (a record, or a Map keyed by Text)";
+const STYLE_VALUE_SPELLING = "a style value (Text, or a number for px)";
+
+// The runtime writes each entry of any object that is no list as one declaration, a number as px,
+// so a value that is no such object (a number, a `Text`, a `List`) writes none, and the browser
+// drops a declaration it cannot read, as a `Map` keyed by `Int` or a union value gives. A literal
+// is judged entry by entry, so the report lands on the declaration that is wrong.
+function checkStyleBlock(value: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): void {
+  forEachBranch(value, sym, ctx, (block, scope) => {
+    if (block.kind === "RecordLit") {
+      for (const field of block.fields) checkStyleValue(field.value, sym, errors, scope);
+      return;
+    }
+    if (block.kind === "MapLit") {
+      // The `Text` key type judges the literal, so a `Decoder` key gets that report alone, not
+      // E0204's beside it.
+      sym.judgedMapLiterals.add(block);
+      for (const entry of block.entries) {
+        checkAgainst(entry.key, prim("Text", entry.key.pos), sym, errors, scope);
+        checkStyleValue(entry.value, sym, errors, scope);
+      }
+      return;
+    }
+    const t = inferType(block, sym, scope);
+    if (t === null || isOpaque(t, sym) || isStyleBlockType(t, sym)) return;
+    pushMismatch(
+      errors,
+      "E0201",
+      `Expected ${STYLE_BLOCK_SPELLING} but got ${typeToString(t)}`,
+      block.pos,
+    );
+  });
+}
+
+function checkStyleValue(value: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): void {
+  forEachBranch(value, sym, ctx, (v, scope) => {
+    // Nothing infers a type for `{}`, which is no `Text` and no number either.
+    if (v.kind === "MapLit" && v.entries.length === 0) {
+      pushMismatch(
+        errors,
+        "E0201",
+        `Expected ${STYLE_VALUE_SPELLING} but got {}, an empty Map, Set or record`,
+        v.pos,
+      );
+      return;
+    }
+    const t = inferType(v, sym, scope);
+    if (t === null || isStyleValueType(t, sym)) return;
+    pushMismatch(
+      errors,
+      "E0201",
+      `Expected ${STYLE_VALUE_SPELLING} but got ${typeToString(t)}`,
+      v.pos,
+    );
+  });
+}
+
+function isStyleBlockType(t: TypeExpr, sym: SymbolTable): boolean {
+  const u = unaliasType(t, sym);
+  if (u?.kind === "TypeRecord") {
+    return u.fields.every((f) => isStyleValueType(f.type, sym));
+  }
+  if (u?.kind !== "TypeApp" || u.name !== "Map") return false;
+  const [key, val] = u.args;
+  if (key === undefined || val === undefined) return false;
+  return (
+    (isOpaque(key, sym) || assignable(key, prim("Text", u.pos), sym)) && isStyleValueType(val, sym)
+  );
+}
+
+function isStyleValueType(t: TypeExpr, sym: SymbolTable): boolean {
+  return (
+    isOpaque(t, sym) ||
+    assignable(t, prim("Text", t.pos), sym) ||
+    assignable(t, prim("Float", t.pos), sym)
+  );
 }
 
 const OPTION_SPELLING = "{label: Text, value}";
