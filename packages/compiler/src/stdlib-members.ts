@@ -227,7 +227,8 @@ type HavingMethod<M extends string> = {
  * What a fragment has to answer, where the method's signature in stdlib.md fixes it. `Bool` is a
  * predicate's answer. `self-any-T` is the receiver's own type with its `T` left to the fragment:
  * what `flat-map` hands back on a `Some` / `Ok` is the answer itself, so it has to be the next
- * `Option`, or the next `Result` with the receiver's error type.
+ * `Option`, or the next `Result` with the receiver's error type, and over a program's own union
+ * that reads as one of those, the union itself.
  */
 export type FragmentAnswer = "Bool" | "self-any-T";
 
