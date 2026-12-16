@@ -1110,7 +1110,8 @@ app-def    ::= 'app' identifier
 route-map  ::= '{' route-entry (',' route-entry)* '}'
 route-entry ::= string '->' identifier        ; tile 名へ
               | string '->>' string           ; 静的リダイレクト
-emit-list  ::= effect-call (',' effect-call)*
+emit-list  ::= (effect-call (',' effect-call)*)?
+effect-call ::= identifier '(' (expr (',' expr)*)? ')'   ; `emit` の後と同じく、名前の大文字小文字によらない
 ```
 
 → [ルーティング](./routing.md), [HTTP / Storage](./http.md)

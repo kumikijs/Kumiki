@@ -11,6 +11,6 @@ before: error E0104 init-not-effect-call at 13:15: app.init entries must be effe
 after:  (no diagnostic)
 ```
 
-An init entry is an effect call, so a capitalised name applied to arguments is now read as the effect of that name, and every check of a lowercase entry applies to it: capability (E0301), argument count (E0213) and type (E0202), and a route read in an argument (E0120). `kumiki refs`, `kumiki rename` and `kumiki fix` see it too. `Audit()` calls an effect whose `in=` is `Unit`.
+An init entry is an effect call, so a capitalised name written with parentheses is now read as the effect of that name, and every check of a lowercase entry applies to it: capability (E0301), argument count (E0213) and type (E0202), and a route read in an argument (E0120). `kumiki refs`, `kumiki rename` and `kumiki fix` see it too. `Audit()` calls an effect whose `in=` is `Unit`.
 
-A capitalised name applied to arguments that names no effect, `Some(1)` included, is now `undef-effect`, `Reference to undefined effect "Some"`, as `nope(1)` is, so `kumiki fix` can offer a close effect name. A name written bare (`Audit`, `None`) stays `init-not-effect-call`, as a bare lowercase name does.
+A capitalised name written with parentheses that names no effect, `Some(1)` included, is now `undef-effect`, `Reference to undefined effect "Some"`, as `nope(1)` is, so `kumiki fix` can offer a close effect name. A name written bare (`Audit`, `None`) stays `init-not-effect-call`, as a bare lowercase name does.

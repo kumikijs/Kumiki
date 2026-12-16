@@ -1129,7 +1129,8 @@ app-def    ::= 'app' identifier
 route-map  ::= '{' route-entry (',' route-entry)* '}'
 route-entry ::= string '->' identifier        ; to a tile name
               | string '->>' string           ; static redirect
-emit-list  ::= effect-call (',' effect-call)*
+emit-list  ::= (effect-call (',' effect-call)*)?
+effect-call ::= identifier '(' (expr (',' expr)*)? ')'   ; as after `emit`, whatever the case of the name
 ```
 
 → [Routing](./routing.md), [HTTP / Storage](./http.md)

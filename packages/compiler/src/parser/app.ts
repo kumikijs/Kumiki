@@ -332,13 +332,17 @@ export class AppParser extends TileParser {
   }
 
   /**
-   * An entry is an effect call, so a capitalised name applied to arguments calls the effect of
+   * An entry is an effect call, so a capitalised name written with parentheses calls the effect of
    * that name, as it does after `emit`, rather than building a variant.
    */
   protected parseInitEntry(): Expr {
-    const applied = this.matchT("ident") && this.matchTAt(1, "op", "(");
+    // The tokens decide, not the AST: a bare `Audit` and `Audit()` parse to the same variant with
+    // no payload. Parentheses around the entry are transparent, so the name can follow them.
+    let at = 0;
+    while (this.matchTAt(at, "op", "(")) at++;
+    const called = this.matchTAt(at, "ident") && this.matchTAt(at + 1, "op", "(");
     const e = this.parseExpr();
-    if (!applied || e.kind !== "Variant") return e;
+    if (!called || e.kind !== "Variant") return e;
     return { kind: "Call", callee: e.name, args: e.payload, pos: e.pos };
   }
 }
