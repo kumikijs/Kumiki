@@ -59,19 +59,32 @@ test header-shows =
         expect = text("h")
 `;
 
+const ROUTE_MESSAGE = 'Route "/about" targets undefined tile "Abuot"';
+
 describe("an E0105 for a tile a route, a sub-route, an error-boundary or a tile-test names", () => {
   it.each([
-    ["a route in a multi-line route map", ROUTE, "Abuot"],
-    ["a route in a one-line route map", ROUTE_ONE_LINE, "Abuot"],
-    ["a sub-route", SUB_ROUTE, "Biling"],
-    ["an error-boundary", ERROR_BOUNDARY, "Fallbak"],
-    ["a tile-test target", testOf("Haeder"), "Haeder"],
-    ["a tile-test target that is a built-in tile", testOf("text"), "text"],
-  ])("is reported at the name, for %s", (_, src, name) => {
-    expect(
-      pointedErrorsOf(src)
-        .filter((e) => e.code === "E0105")
-        .map((e) => e.text.slice(0, name.length)),
-    ).toEqual([name]);
+    ["a route in a multi-line route map", ROUTE, ROUTE_MESSAGE, "Abuot,"],
+    ["a route in a one-line route map", ROUTE_ONE_LINE, ROUTE_MESSAGE, 'Abuot, "/404" -> Home}'],
+    [
+      "a sub-route",
+      SUB_ROUTE,
+      'Sub-route "/settings/billing" in tile "Settings" targets undefined tile "Biling"',
+      "Biling",
+    ],
+    [
+      "an error-boundary",
+      ERROR_BOUNDARY,
+      'Tile "Guarded" declares error-boundary "Fallbak", which is not a tile',
+      "Fallbak",
+    ],
+    ["a tile-test target", testOf("Haeder"), 'Reference to undefined tile "Haeder"', "Haeder"],
+    [
+      "a tile-test target that is a built-in tile",
+      testOf("text"),
+      'Tile-test target "text" is a built-in tile — a tile-test can only name a tile the program defines',
+      "text",
+    ],
+  ])("is reported at the name, for %s", (_, src, message, text) => {
+    expect(pointedErrorsOf(src)).toEqual([{ code: "E0105", message, text }]);
   });
 });

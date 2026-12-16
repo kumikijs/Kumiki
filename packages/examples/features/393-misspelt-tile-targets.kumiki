@@ -6,7 +6,8 @@
 # and `Header` were written `Abuot`, `Biling`, `Fallbak` and `Haeder`. Each of
 # those messages but the tile-test's quotes another name first — the route's
 # path, or the tile that declares the sub-route or the error-boundary — and the
-# misspelt tile last. `packages/cli/test/fix-plan.test.ts` applies the repairs;
+# misspelt tile last. `packages/cli/test/fix-plan.test.ts` misspells the four
+# targets here and checks that one `kumiki fix` pass gives this program back;
 # the scenario walks each target the repaired program names.
 
 slot broken : Bool         = false

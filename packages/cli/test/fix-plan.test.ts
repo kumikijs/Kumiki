@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { applyFixPlan, fixCmd, load, planFixes, planFixesExplained } from "@kumikijs/cli";
 import { check, collectTimerNames, lex, parse, variantTagsOf } from "@kumikijs/compiler";
+import { feature } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
 import { APP_A, seed, storeOf } from "./helpers/files.ts";
@@ -40,7 +41,12 @@ function planSource(source: string, reword: (message: string) => string = (m) =>
   };
 }
 
-/** Apply the first planned patch to the file's text; the result and its diagnostics. */
+/** `text` with `from`, which must occur in it exactly once, replaced by `to`. */
+function replacedOnce(text: string, from: string, to: string): string {
+  expect(text.split(from), `"${from}" occurs once`).toHaveLength(2);
+  return text.replace(from, to);
+}
+
 /** A program whose tile `tile` declares `error-boundary = target`, and a `Fallback` tile. */
 const boundaryOf = (tile: string, target: string): string => `tile Fallback = text("oops")
 tile ${tile}
@@ -49,6 +55,7 @@ tile ${tile}
 tile App = column(${tile})
 ${APP_A}`;
 
+/** Apply the first planned patch to the file's text; the result and its diagnostics. */
 function applyFirst(file: string): { patched: string; errors: string[] } {
   const patch = defined(planOf(file)[0], "a planned patch");
   const patched = patch.apply(readFileSync(file, "utf8"));
@@ -568,8 +575,8 @@ ${APP_A}`);
     expect(readFileSync(file, "utf8")).toContain(`tile App = ${body.replace("Hedaer", "Header")}`);
   });
 
-  // Each message quotes the route's path or the enclosing tile before the target it names, and each
-  // target sits on a line below the one its definition starts on.
+  // Each target sits on a line below the one its definition starts on, and every message but a
+  // tile-test's quotes another name before it.
   it.each([
     {
       where: "an error-boundary",
@@ -629,6 +636,19 @@ test header-shows =
         expect = text("h")
 `,
     },
+    {
+      where: "a tile-test that names a built-in tile, beside a tile of a close name",
+      from: "text",
+      to: "Text",
+      source: `tile Text = text("t")
+tile App = column(Text)
+${APP_A}
+test text-shows =
+    tile-test text
+        given  = {slots: {}}
+        expect = text("t")
+`,
+    },
   ])("repairs the misspelt target of $where (E0105)", ({ from, to, source }) => {
     const file = seed(source);
     expect(check(load(file).program).map((e) => e.code)).toEqual(["E0105"]);
@@ -637,6 +657,73 @@ test header-shows =
     ]);
     expect(applyFixPlan(file, undefined).applied).toBe(1);
     expect(check(load(file).program)).toEqual([]);
+  });
+
+  it("repairs every misspelt target of a program in one pass (E0105)", () => {
+    const repaired = readFileSync(feature("393-misspelt-tile-targets"), "utf8");
+    const misspellings = [
+      ["-> About,", "-> Abuot,"],
+      ["-> Billing,", "-> Biling,"],
+      ["error-boundary = Fallback", "error-boundary = Fallbak"],
+      ["tile-test Header", "tile-test Haeder"],
+    ] as const;
+    const file = seed(
+      misspellings.reduce((text, [from, to]) => replacedOnce(text, from, to), repaired),
+    );
+    expect(check(load(file).program).map((e) => e.code)).toEqual(misspellings.map(() => "E0105"));
+    expect(applyFixPlan(file, undefined).applied).toBe(4);
+    expect(readFileSync(file, "utf8")).toBe(repaired);
+  });
+
+  // Each program has a tile one edit from its tag, so a planner that read the tag as a misspelt
+  // tile would propose that tile.
+  it.each([
+    [
+      "a route that names a variant tag",
+      `tile Main = text("main")
+tile Sone = text("sone")
+app A
+    caps   = []
+    routes = {"/" -> Main, "/x" -> Some, "/404" -> Main}
+    init   = []
+`,
+      "e0105-variant-tag-is-a-value",
+    ],
+    [
+      "a sub-route that names a variant tag",
+      `tile Main = text("main")
+tile Nome = text("nome")
+tile Settings
+    sub-routes = {
+        "/settings/none" -> None
+    }
+    = column(route-outlet())
+app A
+    caps   = []
+    routes = {"/" -> Main, "/settings/*" -> Settings, "/404" -> Main}
+    init   = []
+`,
+      "e0105-variant-tag-is-a-value",
+    ],
+    [
+      "a tile-test that names a built-in tile, with no tile of a close name",
+      `tile Header = text("h")
+tile App = column(Header)
+${APP_A}
+test text-shows =
+    tile-test text
+        given  = {slots: {}}
+        expect = text("h")
+`,
+      "no-close-name-suggestion",
+    ],
+  ])("proposes no repair for the target of %s (E0105)", (_, source, reason) => {
+    const store = load(seed(source));
+    const errors = check(store.program);
+    expect(errors.map((e) => e.code)).toEqual(["E0105"]);
+    const { patches, skipped } = planFixesExplained(store, errors);
+    expect(patches).toEqual([]);
+    expect(skipped.map((s) => [s.code, s.reason])).toEqual([["E0105", reason]]);
   });
 
   it.each([

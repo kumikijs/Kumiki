@@ -308,11 +308,15 @@ reducer 名がどの `reducer` 定義も指していない。名指す箇所は 
 
 ### E0105 `undef-tile`
 
-tile 参照、またはルート定義のターゲットが未定義の tile を指している。
+tile 参照、またはルート・サブルート・`error-boundary` のターゲットが未定義の tile を指している。
 
 > `Reference to undefined tile "<name>"`
 > `Route "<path>" targets undefined tile "<name>"`
+> `Sub-route "<path>" in tile "<tile>" targets undefined tile "<name>"`
+> `Tile "<tile>" declares error-boundary "<name>", which is not a tile`
 > `Tile-test target "<name>" is a built-in tile — a tile-test can only name a tile the program defines`
+
+どの形も、報告する名前を最後に引用する（パスや宣言元の tile を引用する形では、それらの後に置く）。診断はその名前の位置で報告され、`kumiki fix` は最後に引用された名前を直す対象として読む。
 
 tile が期待される位置 —— コンテナの子、`when` / `if` / `for` / `match` の腕、tile 本体、tile-test の `expect` —— では、値を名指す名前（slot、`fn`、ループ変数、`match` の束縛、名前だけか適用した変種のコンストラクタ（`None`、`Some(1)`））は [E0128](#e0128-value-as-child) であり、その修正は値を表示することである。そこでの E0105 は tile でも値でもない名前で、綴り違いの tile（`when(c, Hedaer)`）などがこれに当たり、`kumiki fix` が近い名前を提案するのはこちらである。
 

@@ -348,11 +348,15 @@ A `stop-timer(N)` statement refers to a timer name `N` that no `timer(d, name=N)
 
 ### E0105 `undef-tile`
 
-A tile reference, or the target of a route definition, refers to an undefined tile.
+A tile reference, or the target of a route, a sub-route or an error-boundary, refers to an undefined tile.
 
 > `Reference to undefined tile "<name>"`
 > `Route "<path>" targets undefined tile "<name>"`
+> `Sub-route "<path>" in tile "<tile>" targets undefined tile "<name>"`
+> `Tile "<tile>" declares error-boundary "<name>", which is not a tile`
 > `Tile-test target "<name>" is a built-in tile — a tile-test can only name a tile the program defines`
+
+Every form quotes the name it reports last, after the path or the declaring tile where it quotes one, and is reported at that name. `kumiki fix` reads the last quoted name as the one to repair.
 
 Where a tile is expected — a container's child, a `when` / `if` / `for` / `match` arm, a tile's body, a tile-test's `expect` — a name that names a value (a slot, a `fn`, a loop variable, a `match` binding, a variant constructor bare or applied (`None`, `Some(1)`)) is [E0128](#e0128-value-as-child), whose fix is to show the value. E0105 there is a name that is neither a tile nor a value, such as a misspelt tile (`when(c, Hedaer)`), and is the one `kumiki fix` proposes a close name for.
 
