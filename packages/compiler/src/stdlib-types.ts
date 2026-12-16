@@ -192,12 +192,33 @@ export const BUILTIN_TYPE_CONSTRUCTORS: ReadonlyMap<string, number | null> = new
   ["Tuple", null],
 ]);
 
-// `Option` and `Result` have no body to read tags from. Every other standard-library union's tags
-// come from its definition above.
-export const BUILTIN_UNION_TAGS: ReadonlyMap<string, readonly string[]> = new Map([
-  ["Option", ["Some", "None"]],
-  ["Result", ["Ok", "Err"]],
+// `Option` and `Result` have no body to read tags from, so each of their tags is listed with the
+// type argument its one payload holds, or null for a tag with none: `Option(T) ; Some(T) | None`
+// and `Result(T, E) ; Ok(T) | Err(E)`. Every other standard-library union's tags come from its
+// definition above.
+export const BUILTIN_UNION_PAYLOADS: ReadonlyMap<
+  "Option" | "Result",
+  ReadonlyMap<string, number | null>
+> = new Map([
+  [
+    "Option",
+    new Map<string, number | null>([
+      ["Some", 0],
+      ["None", null],
+    ]),
+  ],
+  [
+    "Result",
+    new Map<string, number | null>([
+      ["Ok", 0],
+      ["Err", 1],
+    ]),
+  ],
 ]);
+
+export const BUILTIN_UNION_TAGS: ReadonlyMap<string, readonly string[]> = new Map(
+  [...BUILTIN_UNION_PAYLOADS].map(([name, tags]) => [name, [...tags.keys()]]),
+);
 
 const PRIM_TYPE_NAME_SET: ReadonlySet<string> = new Set(PRIM_TYPE_NAMES);
 

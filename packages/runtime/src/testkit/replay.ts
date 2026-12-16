@@ -10,7 +10,6 @@ import {
   type EnvRead,
   emptyRoute,
   entryKey,
-  initialValues,
   isGatedCap,
   KumikiPanic,
   type PanicCategory,
@@ -23,6 +22,7 @@ import {
   type RefinementRejection,
   refusedEmitRecord,
   reportRejectedBatch,
+  seedInitialValues,
   slotAccepts,
   standInValue,
   userPanicInfo,
@@ -37,6 +37,7 @@ import type {
   EpisodeReducerStep,
   EpisodeStepLite,
 } from "./episode-log.ts";
+import { sameValue } from "./same-value.ts";
 
 export type SlotMetaLike = {
   value: unknown;
@@ -223,7 +224,7 @@ export function seedRoute(live: Record<string, unknown>): void {
 /** Reset `app.live` to the slot defaults (hermetic start). */
 export function resetLiveFromSlots(app: ReplayApp): void {
   for (const k of Object.keys(app.live)) delete app.live[k];
-  Object.assign(app.live, initialValues(app.slots));
+  seedInitialValues(app.live, app.slots);
   seedRoute(app.live);
 }
 
@@ -448,7 +449,7 @@ export function executeEpisode(
     for (const [k, v] of Object.entries(res?.slots ?? {})) {
       const before = app.live[k];
       app.live[k] = v;
-      if (!valueEqual(before, v)) diffs.push({ name: k, before, after: v });
+      if (!sameValue(before, v)) diffs.push({ name: k, before, after: v });
     }
     return diffs;
   };
@@ -871,7 +872,7 @@ function replayBinds(
     }
     const refused = !slotAccepts(app.slots[b.slot], after, b.path);
     if (!refused) app.live[b.slot] = after;
-    const slotDiffs = refused || valueEqual(before, after) ? [] : [{ name: b.slot, before, after }];
+    const slotDiffs = refused || sameValue(before, after) ? [] : [{ name: b.slot, before, after }];
     for (const d of slotDiffs) dirty.add(d.name);
     const ev: ReplayEvent = {
       kind: "bind",
@@ -936,8 +937,10 @@ export function replayEpisodes(input: {
       break;
     }
   }
-  const finalSlots: Record<string, unknown> = {};
-  for (const k of Object.keys(app.slots)) finalSlots[k] = app.live[k];
+  // An assigning loop would drop a slot named "__proto__".
+  const finalSlots: Record<string, unknown> = Object.fromEntries(
+    Object.keys(app.slots).map((k) => [k, app.live[k]]),
+  );
   return {
     panics,
     unhandledErrors,

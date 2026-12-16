@@ -190,6 +190,13 @@ ${APP_A}`;
 
 const OUT_OF_RANGE = "Index 5 is out of range for a List of length 2";
 
+/** A page showing `slot`, which starts at `[5, 1][at]`: 5 at 0, 1 at 1, and a panic at 5. */
+const startingAt = (slot: string, at: number): string => `slot ${slot} : Int = [5, 1][${at}]
+
+tile App = text("n=" + ${slot}) {id: "shown"}
+
+${APP_A}`;
+
 const LOG_REFUSED = "log refused the cancelled save";
 const START_REFUSED = "log refused the new app's start";
 const MOUNT_REFUSED = "the new app refused to mount";
@@ -584,6 +591,18 @@ describe("a hot update whose new code has a slot whose initial value panics", ()
 
     expect(shownText()).toBe("n=2");
     expect(overlayMessage()).toBeNull();
+  });
+
+  it.each([
+    "n",
+    "__proto__",
+  ])("keeps the value the slot %s had through it, for the save that fixes it", async (slot) => {
+    const { running, host } = await mounted(seed(startingAt(slot, 0)));
+    await printed(async () => hotSwap(running, await devLoad(seed(startingAt(slot, 5))), host));
+
+    hotSwap(running, await devLoad(seed(startingAt(slot, 1))), host);
+
+    expect(shownText()).toBe("n=5");
   });
 });
 

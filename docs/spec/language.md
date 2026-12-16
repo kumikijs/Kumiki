@@ -346,7 +346,7 @@ At most one modifier: `volatile` already does everything `transient` does, so wr
 
 The initial value is required. A slot with no `=` would have to hold something before the program first writes to it, and the language has no value for that — no null, and no per-type zero.
 
-Initial values are evaluated once, while the app object is built, before it is mounted — as `app.init` arguments are ([§1.12.1](#_1-12-1-when-init-arguments-are-evaluated)). One that panics ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)), such as `slot n : Int = [1, 2][5]`, leaves its slot with no value to start from, so the app does not start. The app object is still built. Mounting it reports the panic to `console.error` with its stack, located at the slot (`[kumiki] panic in slot "n": Index 5 is out of range for a List of length 2`), and shows the built-in panic display in the app's place ([Lifecycle §7.3](./lifecycle.md#_7-3-error-boundaries-per-tile)), and nothing else runs: no `app.init` entry, no `app.start`, no reducer, and no `app.error`, whose reducers would start from the missing value. No `error-boundary` sees it either, since no tile renders. The panic is raised outside any dispatch, so it is recorded as a `panic` step, under `category: "slot"`, only on an episode the host's episode logger has open as the mount runs ([Runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)). `kumiki smoke` reports it as a failure of the mount. `renderToString` rejects with the panic, and a `test` or a replay, which starts from the initial values, throws it; a throw that is not a panic, and so names no location, is the `cause` of a panic located at the slot there. A mount that hydrates a server-rendered page starts each slot the page's snapshot holds from the snapshot, not from its initial value ([Runtime §10.6.2](./runtime.md#_10-6-2-hydration)), so a panic in such a slot's initial value keeps nothing from starting and is not reported. A `volatile` slot is not in the snapshot: a panic in its initial value keeps the app from starting as above, and the panic display replaces the server-rendered page.
+Initial values are evaluated once, while the app object is built, before it is mounted — as `app.init` arguments are ([§1.12.1](#_1-12-1-when-init-arguments-are-evaluated)). One that panics ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)), such as `slot n : Int = [1, 2][5]`, leaves its slot with no value to start from, so the app does not start. The app object is still built. Mounting it reports the panic to `console.error` with its stack, located at the slot (`[kumiki] panic in slot "n": Index 5 is out of range for a List of length 2`), and shows the built-in panic display in the app's place ([Lifecycle §7.3](./lifecycle.md#_7-3-error-boundaries-per-tile)), and nothing else runs: no `app.init` entry, no `app.start`, no reducer, and no `app.error`, whose reducers would start from the missing value. No `error-boundary` sees it either, since no tile renders. The panic is raised outside any dispatch, so it is recorded as a `panic` step, under `category: "slot"`, only on an episode the host's episode logger has open as the mount runs ([Runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)). `kumiki smoke` reports it as a failure of the mount. `renderToString` rejects with the panic, and a `test` or a replay, which starts from the initial values, throws it; a throw that is not a panic, and so names no location, is the `cause` of a panic located at the slot there. A mount that hydrates a server-rendered page starts each slot the page's snapshot holds from the snapshot, not from its initial value ([Runtime §10.6.2](./runtime.md#_10-6-2-hydration)), so a panic in such a slot's initial value keeps nothing from starting and is not reported. A `volatile` slot does not start from the snapshot, which does not hold it, and a hydrate skips an entry for it that a server running a version that does not declare it `volatile` wrote: a panic in its initial value keeps the app from starting as above, and the panic display replaces the server-rendered page.
 
 ### 1.4.2 Invariants
 
@@ -354,6 +354,7 @@ Initial values are evaluated once, while the app object is built, before it is m
 2. Mutation is **only from a reducer's `do=`**
 3. The initial value is **a pure expression only** (effects cannot be executed)
 4. **Derived slots are prohibited** (use the `fn` layer for derived computation). This includes the runtime's `route` slot, read directly or through a `fn` call — it is installed by the mount, after every initial value has been evaluated ([E0304](./errors.md#e0304-derived-slot))
+5. **A slot named `__proto__` is a slot like any other**: it is held, read, written, seeded and expected by a test, recorded and replayed as any other slot is, just as a record field of that name is a field like any other ([§1.3.6](#_1-3-6-invariants), inv. 7)
 
 ### 1.4.3 Examples
 
@@ -578,7 +579,7 @@ A handler written for that same event on a *call site* of the descendant tile (`
 
 An lvalue is a **path**, and you can directly mutate nested fields or the contents of an Option. The compiler expands this into an immutable update.
 
-The steps a path may take are a **closed set**: a field (`.name`), an index (`[key]`), and `.get` on an `Option` / `Result`. Nothing else is an lvalue — in particular a stdlib member is not one, and `name.length := 9` is [E0602](./errors.md#e0602-unassignable-member) rather than a write. There is nothing for such a write to mean: a member derives a value from the receiver, so there is no place in the receiver for the assignment to land. A union has no fields either, since a variant carries its payloads by position. So a field step into a union names nothing: with `type U = A(Int) | Z`, `u.a := v` is [E0108](./errors.md#e0108-undef-member), as the read `u.a` is, and a member step is E0602 there as on any receiver (`u.length := 1`). That holds for a name a variant's payload declares as a field too: the step reads the variant, never its payload, so `p.x` on `type P = A({x: Int}) | Z` is E0108, read or written. A payload is read with a `match`, and the union is written whole (`u := A(n)`).
+The steps a path may take are a **closed set**: a field (`.name`), an index (`[key]`), and `.get` on an `Option` / `Result`, or on a union whose every variant is one of their tags, which reads as one ([E0108](./errors.md#e0108-undef-member)). Nothing else is an lvalue — in particular a stdlib member is not one, and `name.length := 9` is [E0602](./errors.md#e0602-unassignable-member) rather than a write. There is nothing for such a write to mean: a member derives a value from the receiver, so there is no place in the receiver for the assignment to land. A union has no fields either, since a variant carries its payloads by position. So a field step into a union names nothing: with `type U = A(Int) | Z`, `u.a := v` is [E0108](./errors.md#e0108-undef-member), as the read `u.a` is, a step through one of its members is E0602 there as on any receiver (`u.show := 1`), and a name that is no member of it, such as `u.length`, is E0108 as well. That holds for a name a variant's payload declares as a field too: the step reads the variant, never its payload, so `p.x` on `type P = A({x: Int}) | Z` is E0108, read or written. A payload is read with a `match`, and the union is written whole (`u := A(n)`).
 
 ```kumiki snippet
 # These reducer statements:
@@ -1043,9 +1044,15 @@ identity it could mean to compare: two Lists, tuples, records, Maps or variants
 are equal when what they hold is equal, all the way down — `xs == []` on an empty
 list, `(0, 0) == (0, 0)` and `Some({x: 1}) == Some({x: 1})` are `true`,
 `[1, 2] == [2, 1]` is `false`. A record's fields and a Map's entries compare
-regardless of the order they were written in. `!=` is the negation. `List.contains`
-and `List.unique` ask the same question ([stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)),
-and so do the test layer's comparisons. A `Set` compares as the keys it is stored
+regardless of the order they were written in. `NaN` is `==` to nothing, itself
+included, and so is a value that holds one, however deep, in a field, an
+element, a payload or a `Map`'s value: on a slot `s` holding `{k: 0.0 / 0.0}`,
+`s == s` is `false`, as `s.k == s.k` is. A `NaN` in a `Map`'s key compares as
+the key it is stored under, so a `Map` keyed by `0.0 / 0.0` is `==` to itself.
+`!=` is the negation. `List.contains` and `List.unique` ask the same question
+([stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)). The test layer's comparisons ask
+it too, except that a test takes `NaN` as the same as `NaN`
+([testing.md §8.2.2](./testing.md#_8-2-2-wildcards)). A `Set` compares as the keys it is stored
 under ([stdlib §2.2.2](./stdlib.md#_2-2-2-set-t)), which depends on how the Set was
 built, so equality over Sets is not a rule a program may rely on.
 
