@@ -213,11 +213,14 @@ export function reportUnhandledEffectError(effect: string, value: unknown): void
   console.error(`[kumiki] effect "${effect}" returned an error with no .err reducer: ${message}`);
 }
 
-/** A minimal top-level fallback for a render panic with no enclosing boundary. */
-export function renderPanicFallback(e: unknown): HTMLElement {
+/**
+ * A minimal top-level fallback for a render panic with no enclosing boundary, naming `at` as where
+ * it happened, or else the location the panic carries.
+ */
+export function renderPanicFallback(e: unknown, at?: string): HTMLElement {
   const { message, location } = panicInfo(e, "tile-render");
   const div = document.createElement("div");
-  div.dataset.kumikiPanic = location ?? "";
+  div.dataset.kumikiPanic = at ?? location ?? "";
   div.setAttribute("role", "alert");
   div.textContent = `Something went wrong: ${message}`;
   return div;

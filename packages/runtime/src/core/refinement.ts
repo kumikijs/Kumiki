@@ -10,6 +10,11 @@ export type RefinementPart = {
 
 export type SlotMeta = {
   value: unknown;
+  /**
+   * What computing the initial value threw as the app object was built, in `value`'s place. The
+   * slot has no value to start from, so the app does not start.
+   */
+  thrown?: unknown;
   refine?: RefinementCheck;
   /** Declared `transient`: a hot update starts it at its initial value. */
   transient?: boolean;
@@ -84,6 +89,30 @@ export function slotAccepts(
 ): boolean {
   if (meta?.refineFailure) return meta.refineFailure(value, at) === undefined;
   return meta?.refine ? meta.refine(value) : true;
+}
+
+/**
+ * Whether a write of `value` to the slot `name` is let in: the app declares `name`, or it is
+ * `route`, which every mount carries, and the slot's refinement takes `value`. Own keys only, so a
+ * name the prototype answers (`toString`, `__proto__`) is no slot. A name that is no slot is
+ * reported on the console; a refused value is not, since a bound control refuses that way as the
+ * user types, at each value it reads that the refinement does not take, such as 12 for
+ * `between(0, 11)`.
+ */
+export function slotWriteAccepted(
+  slots: Record<string, SlotGate>,
+  name: string,
+  value: unknown,
+  at?: readonly PathSegment[],
+): boolean {
+  if (name !== "route" && !Object.hasOwn(slots, name)) {
+    const declared = [...Object.keys(slots), "route"].join(", ");
+    console.warn(
+      `kumiki: the app declares no slot named "${name}", so the write to it was refused (its slots: ${declared}).`,
+    );
+    return false;
+  }
+  return slotAccepts(slots[name], value, at);
 }
 
 export type RefinementNaming = {
@@ -170,11 +199,20 @@ export function batchRejections(
 }
 
 function describeRejection(r: RefinementRejection): string {
-  return `slot ${JSON.stringify(r.slot)} cannot hold ${showRejectedValue(r.value)} (${showRefinementFailure(r)})`;
+  return `slot ${JSON.stringify(r.slot)} cannot hold ${showReportedValue(r.value)} (${showRefinementFailure(r)})`;
 }
 
-function showRejectedValue(value: unknown): string {
+/**
+ * A value as a `[kumiki]` report shows it: as JSON, a non-finite number as itself, cut to 120
+ * characters. A `Date` and a `bigint` name their kind, as JSON would show a `Date` as text that
+ * reads as a valid `Time`, and could not show a `bigint` at all.
+ */
+export function showReportedValue(value: unknown): string {
   if (typeof value === "number" && !Number.isFinite(value)) return String(value);
+  if (typeof value === "bigint") return `a bigint (${value})`;
+  if (value instanceof Date) {
+    return `a Date (${Number.isNaN(value.getTime()) ? "Invalid Date" : value.toISOString()})`;
+  }
   let shown: string;
   try {
     shown = JSON.stringify(value) ?? String(value);

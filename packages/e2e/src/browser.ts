@@ -285,11 +285,14 @@ async function serveScenario(
   return { ok: steps.every((s) => s.ok), steps };
 }
 
-// Evaluated in the page: copies an app's slots without functions, cycles or the route.
+// Evaluated in the page: copies an app's slots without functions, cycles or the route. A `Bytes`
+// is handed back whole, which Playwright carries as a Uint8Array, so a `state` line reads it as
+// the scenario tier does.
 const sanitizeLiveSrc = `
   const seen = new WeakSet();
   const san = (v) => {
     if (v === null || typeof v !== "object") return typeof v === "function" ? "[fn]" : v;
+    if (v instanceof Uint8Array) return v;
     if (seen.has(v)) return "[circular]";
     seen.add(v);
     if (Array.isArray(v)) return v.map(san);

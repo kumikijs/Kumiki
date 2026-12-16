@@ -2,6 +2,7 @@ import { collectThrows, rethrowCollected } from "./collect-throws.ts";
 import {
   type AppShape,
   type HoldLeave,
+  type LocationLike,
   NONE,
   type ParsedRoute,
   type RouteEntry,
@@ -17,19 +18,31 @@ type NavSource = "push" | "replace" | "pop";
  * guards opened.
  */
 type HeldMove = {
+  /** The `generation` of the sync that set out on it. */
+  gen: number;
   oldRoute: ParsedRoute;
   newRoute: ParsedRoute;
   source: NavSource;
   closes: (() => void)[];
 };
 
+/** What threw while the route the app mounts at was resolved, and the location it was read at. */
+export type StartFailure = { location: string; thrown: unknown };
+
 export type Navigation = {
   navigate(path: string, replace: boolean): void;
   back(): void;
-  /** Called by every `confirm` modal as it opens; see `HoldLeave`. */
-  holdLeave: HoldLeave;
-  /** Read the initial location and follow out-of-band changes (browser back/forward). */
-  start(): void;
+  /**
+   * Backs the `_holdLeave` seam every `confirm` modal calls as it opens. `emittedFor` is the move
+   * whose leave guard is dispatching that `confirm`, if one is; see `HoldLeave`.
+   */
+  holdLeave(close: () => void, emittedFor: object | undefined): ReturnType<HoldLeave>;
+  /**
+   * Read the initial location and follow out-of-band changes (browser back/forward). A location
+   * that cannot be resolved puts the app on its `/404` page, and what threw is handed back for the
+   * mount to report once the app is on that page.
+   */
+  start(): StartFailure | undefined;
   dispose(): void;
 };
 
@@ -40,8 +53,16 @@ export function createNavigation(deps: {
   router: Router | null;
   /** Where an in-page jump looks up the element its hash names. */
   root: Node;
-  /** Runs the event's reducers for `route`'s chain while `current()` holds. */
-  fireRouteEvent: (kind: "enter" | "leave", route: ParsedRoute, current: () => boolean) => void;
+  /**
+   * Runs the event's reducers for `route`'s chain while `current()` holds, dispatching what they
+   * emit for `move`, the move leaving `route`.
+   */
+  fireRouteEvent: (
+    kind: "enter" | "leave",
+    route: ParsedRoute,
+    current: () => boolean,
+    move?: HeldMove,
+  ) => void;
   render: () => void;
 }): Navigation {
   const { app, slots, routing, router, root, fireRouteEvent, render } = deps;
@@ -63,6 +84,13 @@ export function createNavigation(deps: {
    * `navigate` its reducers or its render emitted, replaces it, and has scrolled for itself.
    */
   const shown = (route: ParsedRoute): boolean => slots.route === route;
+
+  /**
+   * Whether `a` and `b` are one route at one path. They differ at one path only when `a` is the
+   * `/404` page a location that could not be resolved opened on, and `b` is what it resolves to.
+   */
+  const sameRoute = (a: ParsedRoute, b: ParsedRoute): boolean =>
+    a.path === b.path && a.pattern === b.pattern && a.childPattern === b.childPattern;
 
   // A `route.enter` reducer that throws past its body has still entered the route, so the move
   // scrolls and renders before what threw is handed on, and a scroll that throws still renders.
@@ -123,10 +151,12 @@ export function createNavigation(deps: {
     // as it would have been, and what it threw is handed on after that.
     const failed: unknown[] = [];
     const handOn = (): void => rethrowCollected(movingTo(newRoute), failed);
-    if (oldRoute && oldRoute.path !== newRoute.path) {
-      const move: HeldMove = { oldRoute, newRoute, source, closes: [] };
+    if (oldRoute && !sameRoute(oldRoute, newRoute)) {
+      const move: HeldMove = { gen, oldRoute, newRoute, source, closes: [] };
       leaving = move;
-      collectThrows(failed, () => fireRouteEvent("leave", oldRoute, () => gen === generation));
+      collectThrows(failed, () =>
+        fireRouteEvent("leave", oldRoute, () => gen === generation, move),
+      );
       leaving = null;
       // A guard's own navigation ran its sync inside the one above, and that one has the last word.
       if (gen !== generation) {
@@ -140,9 +170,11 @@ export function createNavigation(deps: {
       }
     }
     collectThrows(failed, () => {
-      const jump = routing.jump(oldRoute, newRoute, root);
+      // A move to another route enters it, even at the URL shown.
+      const within = oldRoute !== undefined && sameRoute(oldRoute, newRoute);
+      const jump = within ? routing.jump(oldRoute, newRoute, root) : undefined;
       const page = (r: ParsedRoute): string => routing.href({ ...r, hash: NONE });
-      if (source === "pop" && oldRoute && page(oldRoute) === page(newRoute)) {
+      if (source === "pop" && within && page(oldRoute) === page(newRoute)) {
         // Back or Forward between two entries of one page moves within it, as a browser does
         // between a document's fragments: to where that entry was left, else to its element.
         const restore = restoreScrollFor(newRoute);
@@ -226,13 +258,13 @@ export function createNavigation(deps: {
     back() {
       router?.back();
     },
-    // A modal opens inside the dispatch that emitted its `confirm`, so any modal opening while the
-    // guards run holds the move: a guard's own, or one a reducer they set off opens, such as an
-    // `app.error` reducer a guard's failed `confirm` fires. One opened after them cannot settle it.
-    // Only an open modal holds the move: a `confirm` that opens none leaves nothing to answer it.
-    holdLeave(close) {
+    // Only a guard's own modal holds the move (`HoldLeave` has the rule), and only until a
+    // navigation made while the guards run replaces it: one within the route runs no guards and so
+    // leaves `leaving` as it was, hence `gen`. Comparing with `leaving` is belt and braces, since
+    // `emittedFor` is a move only inside `leaving = move`; it gives the opaque token a typed handle.
+    holdLeave(close, emittedFor) {
       const move = leaving;
-      if (!move) return undefined;
+      if (!move || emittedFor !== move || move.gen !== generation) return undefined;
       pendingLeave = move;
       move.closes.push(close);
       return (outcome) => resolveLeave(move, outcome);
@@ -246,13 +278,28 @@ export function createNavigation(deps: {
           // Some embedded contexts (sandboxed iframes) forbid the write.
         }
       }
-      const redirectTo = routing.findRedirect(app.routes, router.read());
-      if (redirectTo !== null) router.replace(redirectTo);
-      slots.route = routing.parseLocation(app.routes, router.read());
+      // A route that cannot be resolved is one no route matches, so the app opens on its `/404`
+      // page, at the location last read. With none read, there is no path either.
+      let at: LocationLike | undefined;
+      const read = (): LocationLike => {
+        at = router.read();
+        return at;
+      };
+      let failed: StartFailure | undefined;
+      try {
+        const redirectTo = routing.findRedirect(app.routes, read());
+        if (redirectTo !== null) router.replace(redirectTo);
+        slots.route = routing.parseLocation(app.routes, read());
+      } catch (thrown) {
+        slots.route = routing.notFound(at ?? { pathname: "/", search: "", hash: "" });
+        const location = at ? `route "${at.pathname}${at.search}${at.hash}"` : "route";
+        failed = { location, thrown };
+      }
       unsubscribe = router.subscribe(() => {
         lastNavSource = "pop";
         syncRouteFromLocation();
       });
+      return failed;
     },
     dispose() {
       unsubscribe?.();

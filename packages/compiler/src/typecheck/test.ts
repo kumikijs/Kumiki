@@ -570,7 +570,7 @@ type RecordReader = { read: EventReader; fields: { name: string; type: TypeExpr 
  * `$event` is the event's payload, or the value of its `el` field, which leaves the payload's
  * other fields out. A record written there names as many fields as the test needs: each is held to
  * its type in every reader that declares it, and is E0108 where none does. A field the test leaves
- * out is absent from `$event`.
+ * out holds a blank value of its type, so it needs no check.
  */
 function checkEventPayload(
   event: Expr,

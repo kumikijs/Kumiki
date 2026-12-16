@@ -196,8 +196,8 @@ const closeTile = nameRepair({
   anchored: true,
 });
 
-// The checker does not look a variant tag up as a value there, but it is one, so a tile written in
-// its place renders something else.
+// A tag named where a tile is named alone — a tile-test's target, a test event's `target` — is a
+// name the program already has, so a tile of a close name there tests something else.
 const undefinedTile: Planner = (err, store) => {
   const name = /"([^"]+)"/.exec(err.message)?.[1];
   return name !== undefined && constructorTags(store.program).includes(name)
