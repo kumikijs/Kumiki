@@ -129,14 +129,15 @@ describe("a reducer-test's event is the one its reducer runs on", () => {
   });
 
   it("holds a reducer-test of the shared program's reducer too", () => {
+    // The event hands \`failed\` the error it binds, so its \`type\` is all that is wrong.
     const src = withTest(`    reducer-test failed
-        given  = {slots: {label: ""}, event: {type: persist.ok}}
+        given  = {slots: {label: ""}, event: {type: persist.ok, error: "disk full"}}
         expect = {slots: {label: ""}, effects: []}`);
     expect(pointedErrorsOf(src)).toEqual([
       {
         code: "E0716",
         message: typeMessage("persist.ok", "failed", "persist.err", "persist.err"),
-        text: "persist.ok}}",
+        text: 'persist.ok, error: "disk full"}}',
       },
     ]);
   });
