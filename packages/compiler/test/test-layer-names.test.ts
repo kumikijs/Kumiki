@@ -7,7 +7,14 @@ import {
   pointedParseErrorOf,
   reservedTypeNameMessage,
 } from "./helpers/diagnostics.ts";
-import { EXPECT, GIVEN, property, reducerTest, withTest } from "./helpers/test-layer.ts";
+import {
+  EXPECT,
+  GIVEN,
+  property,
+  reducerTest,
+  reducerTestOn,
+  withTest,
+} from "./helpers/test-layer.ts";
 
 /** Every field of the standard `Route` but `path`, as an expected route has to write them. */
 const REST_OF_ROUTE = `pattern: "/", params: {}, query: {}, hash: None`;
@@ -592,14 +599,18 @@ describe("an effect outcome's `type` names the effect, as the trigger it stands 
         expect = {slots: {label: ""}, effects: []}`);
 
   it.each([
-    ["a declared effect's ok", "persist.ok"],
-    ["a declared effect's err", "persist.err"],
-    ["a standard effect's outcome", "toast.ok"],
-    ["a ui event, which names no effect", "ui.click"],
-    ["a route event, which names no effect", 'route.error("/")'],
-    ["a route event written without its pattern, which names no effect either", "route.enter"],
-  ])("accepts %s", (_, type) => {
-    expect(pointedErrorsOf(failedOn(type))).toEqual([]);
+    ["a declared effect's ok", "persist.ok(_, _)", "persist.ok"],
+    ["a declared effect's err", "persist.err(_, _)", "persist.err"],
+    ["a standard effect's outcome", "toast.ok(_, _)", "toast.ok"],
+    ["a ui event, which names no effect", "ui.click(B)", "ui.click"],
+    ["a route event, which names no effect", 'route.error("/")', 'route.error("/")'],
+    [
+      "a route event written without its pattern, which names no effect either",
+      'route.enter("/")',
+      "route.enter",
+    ],
+  ])("accepts %s, in a test of a reducer that runs on it", (_, trigger, type) => {
+    expect(pointedErrorsOf(reducerTestOn(trigger, `type: ${type}`))).toEqual([]);
   });
 
   it.each([
@@ -651,17 +662,17 @@ describe("a test's event `type` is read as the trigger grammar reads it", () => 
     `slot count : Int = 0\nreducer r on=${trigger} do= count := count + 1\n`;
 
   it.each([
-    ["an app lifecycle event", "type: app.error"],
-    ["an app lifecycle event with a hyphen in its name", "type: app.http-401"],
-    ["a tile lifecycle event", "type: tile.mount(B)"],
-    ["a tile lifecycle event written without its tile", "type: tile.unmount"],
-    ["a route event", 'type: route.leave("/")'],
-    ["a timer, named by its target", "type: timer, target: countdown"],
-    ["a ui event, aimed by its target", "type: ui.hover, target: B"],
-    ["an effect outcome", "type: persist.ok"],
-  ])("accepts %s", (_, event) => {
-    expect(pointedParseErrorOf(incOn(event))).toBeUndefined();
-    expect(pointedErrorsOf(incOn(event))).toEqual([]);
+    ["an app lifecycle event", "app.error", "type: app.error"],
+    ["an app lifecycle event with a hyphen in its name", "app.http-401", "type: app.http-401"],
+    ["a tile lifecycle event", "tile.mount(B)", "type: tile.mount(B)"],
+    ["a tile lifecycle event written without its tile", "tile.unmount(B)", "type: tile.unmount"],
+    ["a route event", 'route.leave("/")', 'type: route.leave("/")'],
+    ["a timer, named by its target", "timer(2s, name=refresh)", "type: timer, target: refresh"],
+    ["a ui event, aimed by its target", "ui.hover(B)", "type: ui.hover, target: B"],
+    ["an effect outcome", "persist.ok(_, _)", "type: persist.ok"],
+  ])("accepts %s, in a test of a reducer that runs on it", (_, trigger, event) => {
+    expect(pointedParseErrorOf(reducerTestOn(trigger, event))).toBeUndefined();
+    expect(pointedErrorsOf(reducerTestOn(trigger, event))).toEqual([]);
   });
 
   it.each([

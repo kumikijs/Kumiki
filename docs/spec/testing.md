@@ -30,6 +30,7 @@ what it is:
 | `given.event.target`, when `type` is a `ui.*` one | a tile | [E0105](./errors.md#e0105-undef-tile) |
 | the tile of a `given.event.type` that is `tile.mount(<tile>)` / `tile.unmount(<tile>)` | a tile | [E0105](./errors.md#e0105-undef-tile) |
 | `given.event.type`, when it is an effect's outcome (`<effect>.ok` / `<effect>.err`) | an effect, declared or standard, and one of its two outcomes | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call), [E0108](./errors.md#e0108-undef-member) |
+| `given.event.type`, and `target` when `type` is a `ui.*` one | the event the reducer the test runs runs on, and the tile its trigger aims at | [E0716](./errors.md#e0716-test-event-mismatch) |
 | an `expect.effects` entry | an effect, declared or standard | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | a `given.mocks` key | an effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | every expression — a slot value, `given.in`, `expect.panic`, an `invariant`, a mock payload, an `episode-test` `expect` | whatever the expression layer says | E0103, E0116, … |
@@ -93,6 +94,21 @@ trigger's is, and one the program does not have is **E0105** at its name, as a
 `target` is. Every other `type` — `ui.*`, a timer, `app.*`, `route.*` — names no
 definition. Without the check, `type: presist.err` checked `ok`, and so did the
 test left behind when `persist` was renamed.
+
+Whatever `type` names, it is the event the reducer under test runs on. A
+`reducer-test`'s target, or the one reducer a `property-test`'s invariant runs,
+waits on one trigger, and a `type` naming another event is **E0716** at `type`:
+`type: ui.click` for an `on=app.error` reducer, `type: persist.ok` for
+`on=persist.err(…)`, `type: tile.mount(S)` for `on=tile.mount(B)`. A tile or
+route event written without its argument is that event for any tile or
+pattern. For a `ui.*` event, `target` is the tile the trigger aims at, and
+another tile is **E0716** at `target`; the trigger's `#id` is not written in a
+test. A test that leaves `type` out names no event and is held to none, and so
+is one whose invariant runs several reducers, or none. Where the event's own
+names are already wrong, as an undefined effect, tile or reducer is, that is
+the one report. Without the check, a test of an `app.error` reducer written
+with `type: ui.click` passed, and went on passing after the trigger changed,
+because neither field reaches the generated test.
 
 A slot value a test writes is a value of the slot's declared type, in every
 test kind (the multi-step `reducer-test` of [§8.5](#_8-5-effect-mock)

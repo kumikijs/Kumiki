@@ -1844,7 +1844,7 @@ A literal `icon(name="<x>")` or `icon() {name: "<x>"}` reference whose name is n
 
 **Fix**: Correct the typo, register the custom path in `theme.icons`, or install `@kumikijs/icons` so the built-in name is in scope.
 
-Testing-DSL invariants (currently E0712 to E0715; E0710–E0719 reserved for this purpose) fire only inside test-family definitions and do not require an opt-in flag.
+Testing-DSL invariants (currently E0712 to E0716; E0710–E0719 reserved for this purpose) fire only inside test-family definitions and do not require an opt-in flag.
 
 ### E0712 `episode-mock-invalid`
 
@@ -1944,6 +1944,36 @@ Every `Inf` holds another `Inf`, so there is no first one to build: the field `x
 It is reported at the `for-all` field. An error in the type, or in a definition it reaches, is reported by its own code instead, and the field is not asked about its generator as well: a name that resolves to nothing ([E0117](#e0117-undef-type)), a type given the wrong number of arguments, a bare `Tuple` among them ([E0210](#e0210-type-arity-mismatch)), a refinement that cannot be checked ([E0803](#e0803-unimplemented-refinement), [E0804](#e0804-refinement-args-invalid)), or a definition that resolves to itself ([E0009](#e0009-type-cycle)).
 
 **Fix**: Generate a type the property can be stated over — a recursive type given a way to end (`next: Option(Inf)`), the part of a type that does not hold the `File`, or refinements some value passes — or write the case as a reducer-test. Codegen asks the same question, so a caller that skips `check` gets this code as a thrown error rather than a descriptor with a hole in it.
+
+### E0716 `test-event-mismatch`
+
+A test's `given.event` writes a `type` that the reducer it runs does not run on, or, for a `ui.*` event, a `target` that is not the tile the reducer's trigger aims at ([Testing §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)). Neither field reaches the generated test: the runner applies the test's own reducer and hands it the event's other fields. So such a test passes either way, while it says the reducer runs on an event it does not:
+
+```kumiki invalid
+slot status : Text = "idle"
+
+reducer clicked on=ui.click(AddBtn) do= status := "clicked"
+reducer oops on=app.error do= status := $event.message
+
+tile AddBtn = button(text="Add")
+tile App    = column(AddBtn, text(status))
+
+test oops-as-click =
+    reducer-test oops
+        given  = {slots: {status: "idle"}, event: {type: ui.click, target: AddBtn, message: "boom"}}
+        expect = {slots: {status: "boom"}, effects: []}
+```
+
+`oops` runs on `app.error`, and the test says a click runs it. Before this check it passed, and it went on passing when the trigger changed and the test did not.
+
+> `` `type: <event>` is not the event reducer "<reducer>" runs on, `<trigger>`: write `type: <its event>`, or leave `type` out ``
+> `` `target: <tile>` is not the tile reducer "<reducer>" runs on, `<trigger>`: write `target: <its tile>`, or leave `target` out ``
+
+The event is the same when its head and name are: `ui.click`, `app.error`, `persist.err`, `timer`. A tile or route event is also held to the tile or pattern both name, and one written without its argument (`type: tile.mount`) is that event for any. `<trigger>` is the trigger as `on=` writes it, without an effect outcome's binds or a timer's interval; `<its event>` is the form a test writes, so a ui trigger's tile goes in `target`, not in `type`. `target` is checked only for a `ui.*` event, against the trigger's tile; a trigger's `#id` is not written in a test. When both `type` and `target` are wrong, `type` alone is reported.
+
+The reducer is a `reducer-test`'s target, or the one reducer a `property-test`'s invariant runs. An invariant that runs several reducers, or none, holds the event to no trigger. A test that leaves `type` out names no event and is not reported. Nor is one whose event is already wrong on its own terms: an undefined reducer ([E0102](#e0102-undef-reducer)), effect ([E0104](#e0104-undef-effect-init-not-effect-call)) or tile ([E0105](#e0105-undef-tile)), an outcome the effect does not have ([E0108](#e0108-undef-member)), or a `type` that names no event, such as `null` or a wildcard.
+
+**Fix**: Write the event the reducer runs on, test the reducer that runs on the event the test writes, or leave `type` out.
 
 ## E08xx — Runtime Hazards
 
