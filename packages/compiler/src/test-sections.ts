@@ -168,6 +168,24 @@ export function eventParts(event: Expr): {
   };
 }
 
+function isUiEventType(type: Expr | undefined): boolean {
+  if (type === undefined) return false;
+  // `ui.click` parses as a field read on the name `ui`.
+  if (type.kind === "FieldAccess") return type.base.kind === "Ref" && type.base.name === "ui";
+  return false;
+}
+
+/** The effect an event `type` names, and the outcome it names of it, at the effect's name. */
+export type EventEffect = { name: string; outcome: string; pos: Pos };
+
+function effectOfEventType(type: Expr | undefined): EventEffect | undefined {
+  const head = eventHead(type);
+  if (type?.kind !== "FieldAccess" || head === undefined || HEAD_EVENTS.has(head.name)) {
+    return undefined;
+  }
+  return { name: head.name, outcome: type.field, pos: head.pos };
+}
+
 /** The head an event `type` is written under, at its own position: `ui` in `ui.click`. */
 function eventHead(type: Expr | undefined): { name: string; pos: Pos } | undefined {
   const head =
@@ -177,10 +195,6 @@ function eventHead(type: Expr | undefined): { name: string; pos: Pos } | undefin
         ? type.receiver
         : undefined;
   return head?.kind === "Ref" ? head : undefined;
-}
-
-function isUiEventType(type: Expr | undefined): boolean {
-  return eventHead(type)?.name === "ui";
 }
 
 // A capitalised tile name in `target` parses as a `Variant`, a lowercase one as a `Ref`.
@@ -194,17 +208,6 @@ function tileOfEventType(type: Expr | undefined): { name: string; pos: Pos } | u
   if (type?.kind !== "MethodCall" || eventHead(type)?.name !== "tile") return undefined;
   const tile = type.args[0];
   return tile?.kind === "Ref" ? tile : undefined;
-}
-
-/** The effect an event `type` names, and the outcome it names of it, at the effect's name. */
-export type EventEffect = { name: string; outcome: string; pos: Pos };
-
-function effectOfEventType(type: Expr | undefined): EventEffect | undefined {
-  const head = eventHead(type);
-  if (type?.kind !== "FieldAccess" || head === undefined || HEAD_EVENTS.has(head.name)) {
-    return undefined;
-  }
-  return { name: head.name, outcome: type.field, pos: head.pos };
 }
 
 export function givenSection<K extends TestKind>(
