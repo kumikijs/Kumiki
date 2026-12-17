@@ -1,0 +1,35 @@
+# Feature (forms.md): a program's own union that reads as an Option binds
+# its payload through `.get`, as an Option does.
+#
+#   type Note = Some(Text) | None
+#   input(bind=note.get)     the Text the field holds
+#   input(bind=note)         E0226 … — bind its payload with ".get"
+#
+# Bound whole, the field would write its text into the union, which no match
+# on it can read, so `kumiki check` refuses it and points at the payload, the
+# same hint an `Option(Text)` bound whole gets. Bound through `.get`, a typed
+# edit lands in the `Some` the slot holds; while it holds `None` the field is
+# not shown, since a write through `.get` on a `None` has nowhere to land.
+
+type Note = Some(Text) | None
+
+slot note : Note = None
+
+reducer start on=ui.click(StartBtn) do= note := Some("draft")
+reducer clear on=ui.click(ClearBtn) do= note := None
+
+tile StartBtn  = button(text="start") {id: "start"}
+tile ClearBtn  = button(text="clear") {id: "clear"}
+tile NoteInput = input(bind=note.get, id="note")
+
+tile App
+    = column(
+        row(StartBtn, ClearBtn),
+        match note with
+          | None    -> text("no note")
+          | Some(t) -> column(NoteInput, text("note: " + t)))
+
+app UnionBindPayload
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

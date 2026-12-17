@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkSource } from "./helpers/diagnostics.ts";
+import { UNIONS } from "./helpers/union-readings.ts";
 
 const TAIL = `app A caps=[] routes={"/" -> App, "/404" -> App} init=[]`;
 const SLOTS = `
@@ -119,5 +120,54 @@ describe("an input's field kind has to go with the bound type (E0226)", () => {
     [`input(bind=n, type="number") {type: "text"}`, 1],
   ])("reads the bind and the field kind of %s from the {…} block as from the arguments", (input, n) => {
     expect(e0226(input)).toHaveLength(n);
+  });
+});
+
+describe("an Option or Result bound whole is pointed at its payload, however it is written", () => {
+  const HINT = ` — bind its payload with ".get"`;
+  const hintOf = (decl: string, type: string, held: string) => {
+    const [d] = checkSource(
+      `${decl}\nslot v : ${type} = ${held}\ntile App = input(bind=v, type="number")\n${TAIL}`,
+    ).filter((x) => x.code === "E0226");
+    return d?.message.includes(HINT);
+  };
+
+  it.each(UNIONS)("points $type, a union read as $as.name, at its payload", ({
+    decl,
+    type,
+    held,
+  }) => {
+    expect(hintOf(decl, type, held)).toBe(true);
+  });
+
+  it("gives a union the message an Option gets, under its own name", () => {
+    const [d] = checkSource(
+      `type Pick = Some(Int) | None\nslot v : Pick = None\ntile App = input(bind=v)\n${TAIL}`,
+    ).filter((x) => x.code === "E0226");
+    expect(d?.message).toBe(
+      `input(bind=…) cannot bind a value of type Pick: an input binds a Text, Int, Float or Time${HINT} (see docs/spec/forms.md)`,
+    );
+  });
+
+  it.each([
+    ["an alias of an Option", "type Held = Option(Int)", "Held", "None", true],
+    ["an alias of a Result", "type Got = Result(Int, Text)", "Got", "Ok(1)", true],
+    ["a union of other tags", "type Mood = Happy | Sad", "Mood", "Happy", false],
+    [
+      "a union with a tag beside Some and None",
+      "type Seen = Some(Int) | None | Gone",
+      "Seen",
+      "None",
+      false,
+    ],
+    [
+      "a union whose Some carries two payloads",
+      "type Two = Some(Int, Int) | None",
+      "Two",
+      "None",
+      false,
+    ],
+  ])("gives %s the hint only if it reads as an Option or a Result", (_name, decl, type, held, hinted) => {
+    expect(hintOf(decl, type, held)).toBe(hinted);
   });
 });
