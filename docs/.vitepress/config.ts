@@ -16,9 +16,7 @@ export default defineConfig({
   head: [["link", { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }]],
   cleanUrls: true,
   ignoreDeadLinks: false,
-  // A dead link fails the build, and so do a spec index whose code table disagrees with Error Codes,
-  // a code span that closes at a backtick written as \`, and two inline elements on consecutive
-  // lines, which render run together.
+  // A dead link fails the build, and so does each check below.
   async buildEnd(site) {
     const md = await createMarkdownRenderer(
       site.srcDir,
@@ -43,8 +41,9 @@ export default defineConfig({
     const runTogether = runTogetherProblems(md, site.pages, read);
     if (runTogether.length > 0) {
       throw new Error(
-        "A line break between two inline elements renders as nothing, so they run together; " +
-          `put a blank line (">" in a quote) or text between them:\n${runTogether.join("\n")}`,
+        "A soft line break between two inline elements renders as nothing, so they run together; " +
+          'put them on one line, end the first with "\\", or put a blank line (">" in a quote) or ' +
+          `text between them:\n${runTogether.join("\n")}`,
       );
     }
   },

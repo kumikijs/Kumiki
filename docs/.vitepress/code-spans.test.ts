@@ -52,6 +52,16 @@ describe("a code span that escapes a backtick", () => {
       problems: ['spec/errors.md:1: a code span closes at the backtick after "see \\"'],
     },
     {
+      page: "the line after a code span that spans lines",
+      source: "`a\nb` x\n`c \\`d\\``\n",
+      problems: ['spec/errors.md:3: a code span closes at the backtick after "c \\"'],
+    },
+    {
+      page: "the line after raw HTML that spans lines",
+      source: '<span\nclass="x">s</span>\n`c \\`d\\``\n',
+      problems: ['spec/errors.md:3: a code span closes at the backtick after "c \\"'],
+    },
+    {
       page: "a table cell",
       source: "| Code | Message |\n|---|---|\n| E0109 | `only inside \\`expect\\`` |\n",
       problems: ['spec/errors.md:3: a code span closes at the backtick after "only inside \\"'],

@@ -1,4 +1,5 @@
 import type { MarkdownRenderer } from "vitepress";
+import { inlineLines } from "./inline-lines";
 
 type Token = ReturnType<MarkdownRenderer["parse"]>[number];
 
@@ -7,16 +8,19 @@ type Token = ReturnType<MarkdownRenderer["parse"]>[number];
  * line counted from the run's first. A backslash escapes nothing inside a code span, so the span
  * ends in that backslash, and the backticks escaped after it are left as text.
  */
-function escapedClosings(inline: Token): { content: string; offset: number }[] {
+function escapedClosings(
+  md: MarkdownRenderer,
+  inline: Token,
+  env: object,
+): { content: string; offset: number }[] {
+  const lineOf = inlineLines(md, inline, env);
   const children = inline.children ?? [];
-  let offset = 0;
   return children.flatMap((child, i) => {
-    if (child.type === "softbreak" || child.type === "hardbreak") offset++;
     const closedEarly =
       child.type === "code_inline" &&
       child.content.endsWith("\\") &&
       children.slice(i + 1).some((t) => t.type === "text" && t.content.includes("`"));
-    return closedEarly ? [{ content: child.content, offset }] : [];
+    return closedEarly ? [{ content: child.content, offset: lineOf(child) }] : [];
   });
 }
 
@@ -31,12 +35,13 @@ export function escapedBacktickProblems(
   read: (page: string) => string,
 ): string[] {
   return pages.flatMap((page) => {
+    const env = {};
     // A table cell's inline run has no line of its own; it is on the line of its row.
     let line = 0;
-    return md.parse(read(page), {}).flatMap((token) => {
+    return md.parse(read(page), env).flatMap((token) => {
       line = token.map?.[0] ?? line;
       if (token.type !== "inline") return [];
-      return escapedClosings(token).map(
+      return escapedClosings(md, token, env).map(
         ({ content, offset }) =>
           `${page}:${line + offset + 1}: a code span closes at the backtick after "${content}"`,
       );
