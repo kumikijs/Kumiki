@@ -1967,6 +1967,7 @@ test oops-as-click =
 `oops` runs on `app.error`, and the test says a click runs it. Before this check it passed, and it went on passing when the trigger changed and the test did not.
 
 > `` `type: <event>` is not the event reducer "<reducer>" runs on, `<trigger>`: write `type: <its event>`, or leave `type` out ``
+>
 > `` `target: <tile>` is not the tile reducer "<reducer>" runs on, `<trigger>`: write `target: <its tile>`, or leave `target` out ``
 
 The event is the same when its head and name are: `ui.click`, `app.error`, `persist.err`, `timer`. A tile or route event is also held to the tile or pattern both name, and one written without its argument (`type: tile.mount`) is that event for any. `<trigger>` is the trigger as `on=` writes it, without an effect outcome's binds or a timer's interval; `<its event>` is the form a test writes, so a ui trigger's tile goes in `target`, not in `type`. `target` is checked only for a `ui.*` event, against the trigger's tile; a trigger's `#id` is not written in a test. When both `type` and `target` are wrong, `type` alone is reported.

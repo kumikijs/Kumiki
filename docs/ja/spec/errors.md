@@ -1927,6 +1927,7 @@ test oops-as-click =
 `oops` は `app.error` で実行されるが、テストはクリックで実行されると述べている。この検査の前はこれが通り、トリガが変わってテストが変わらなくても通り続けた。
 
 > `` `type: <event>` is not the event reducer "<reducer>" runs on, `<trigger>`: write `type: <its event>`, or leave `type` out ``
+>
 > `` `target: <tile>` is not the tile reducer "<reducer>" runs on, `<trigger>`: write `target: <its tile>`, or leave `target` out ``
 
 イベントは、先頭と名前が同じなら同じである：`ui.click`、`app.error`、`persist.err`、`timer`。tile と route のイベントは、両方が名指す tile またはパターンにも縛られ、引数なしで書いたもの（`type: tile.mount`）はどの tile・パターンのそのイベントでもある。`<trigger>` は `on=` が書くとおりのトリガで、effect の結果の束縛と timer の間隔は除く。`<its event>` はテストが書く形なので、ui トリガの tile は `type` ではなく `target` に入る。`target` は `ui.*` のイベントのときだけ、トリガの tile に照らして検査される。トリガの `#id` はテストには書かない。`type` と `target` の両方が誤っているときは、`type` だけを報告する。
