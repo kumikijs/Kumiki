@@ -4,6 +4,7 @@ import {
   checkSource,
   codesOf,
   pointedErrorsOf,
+  pointedParseErrorOf,
   reservedTypeNameMessage,
 } from "./helpers/diagnostics.ts";
 import { EXPECT, GIVEN, property, reducerTest, withTest } from "./helpers/test-layer.ts";
@@ -638,6 +639,95 @@ describe("an effect outcome's `type` names the effect, as the trigger it stands 
         text: "presist.ok}}",
       },
     ]);
+  });
+});
+
+describe("a test's event `type` is read as the trigger grammar reads it", () => {
+  /** A reducer-test of `inc` given the event `{<event>}`. */
+  const incOn = (event: string) => reducerTest(`{slots: {count: 0}, event: {${event}}}`, EXPECT);
+
+  /** A program whose one reducer waits on `on=<trigger>`. */
+  const triggeredBy = (trigger: string) =>
+    `slot count : Int = 0\nreducer r on=${trigger} do= count := count + 1\n`;
+
+  it.each([
+    ["an app lifecycle event", "type: app.error"],
+    ["an app lifecycle event with a hyphen in its name", "type: app.http-401"],
+    ["a tile lifecycle event", "type: tile.mount(B)"],
+    ["a tile lifecycle event written without its tile", "type: tile.unmount"],
+    ["a route event", 'type: route.leave("/")'],
+    ["a timer, named by its target", "type: timer, target: countdown"],
+    ["a ui event, aimed by its target", "type: ui.hover, target: B"],
+    ["an effect outcome", "type: persist.ok"],
+  ])("accepts %s", (_, event) => {
+    expect(pointedParseErrorOf(incOn(event))).toBeUndefined();
+    expect(pointedErrorsOf(incOn(event))).toEqual([]);
+  });
+
+  it.each([
+    ["a ui event", "ui.clik", "ui.clik(B)", 'Unknown ui event "clik"'],
+    ["an app event", "app.strat", "app.strat", 'Unknown app lifecycle event "app.strat"'],
+    ["a tile event", "tile.mout(B)", "tile.mout(B)", 'Unknown tile lifecycle event "tile.mout"'],
+    [
+      "a route event",
+      'route.entr("/")',
+      'route.entr("/")',
+      'Unknown route lifecycle event "route.entr"',
+    ],
+  ])("refuses %s the trigger grammar does not have, as on= refuses it", (_, type, trigger, message) => {
+    expect(pointedParseErrorOf(incOn(`type: ${type}`))).toEqual({ message, text: `${type}}}` });
+    expect(pointedParseErrorOf(triggeredBy(trigger))?.message).toBe(message);
+  });
+
+  it.each([
+    ["a ui event's tile", "ui.click(B)", "ui.click", " and name the tile with `target`"],
+    ["an effect outcome's binds", "persist.err($e, _)", "persist.err", ""],
+    ["a timer's interval", "timer(1s)", "timer", ""],
+    ["an app event's", "app.start()", "app.start", ""],
+  ])("refuses %s, which the test does not write in `type`", (_, type, event, hint) => {
+    expect(pointedParseErrorOf(incOn(`type: ${type}`))).toEqual({
+      message: `\`type\` names the event alone, without the trigger's arguments: write \`type: ${event}\`${hint}`,
+      text: `${type.slice(event.length)}}}`,
+    });
+  });
+
+  it("reads an app event in a property-test's event too", () => {
+    const src = property("{n: Int}", "{slots: {count: n}, event: {type: app.error}}", "true");
+    expect(pointedParseErrorOf(src)).toBeUndefined();
+  });
+
+  it("refuses an unknown ui event in a property-test's event too", () => {
+    const src = property("{n: Int}", "{slots: {count: n}, event: {type: ui.clik}}", "true");
+    expect(pointedParseErrorOf(src)).toEqual({
+      message: 'Unknown ui event "clik"',
+      text: "ui.clik}}",
+    });
+  });
+
+  it("reports the tile a tile lifecycle event names when the program has none of that name", () => {
+    expect(pointedErrorsOf(incOn("type: tile.mount(Nope)"))).toEqual([
+      { code: "E0105", message: 'Reference to undefined tile "Nope"', text: "Nope)}}" },
+    ]);
+  });
+
+  it.each([
+    ["a record inside the event", incOn("type: ui.click, target: B, el: {type: count}")],
+    [
+      "a record in another section",
+      withTest(`    tile-test Greeting
+        given  = {slots: {}, in: {type: label}}
+        expect = heading("Hi, ")`),
+    ],
+  ])("reads `type` as an event only in the event itself, not in %s", (_, src) => {
+    // There `type` is a record's field, and `count` or `label` the slot of that name.
+    expect(pointedParseErrorOf(src)).toBeUndefined();
+  });
+
+  it.each([
+    ["`null`, which is no value anywhere", "type: null, target: B", "E0235"],
+    ["a wildcard, which a `given` never holds", "type: <any-id>, target: B", "E0109"],
+  ])("reads %s as it reads it anywhere", (_, event, code) => {
+    expect(codesOf(incOn(event))).toEqual([code]);
   });
 });
 

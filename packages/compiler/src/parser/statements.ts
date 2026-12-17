@@ -1,19 +1,14 @@
-import type { EventPattern, Expr, Lvalue, NamedRef, Pos, Statement, UiEventKind } from "../ast.ts";
+import type { EventPattern, Expr, Lvalue, NamedRef, Pos, Statement, Token } from "../ast.ts";
+import { HEAD_EVENTS, isOneOf, ROUTE_EVENTS, TILE_EVENTS, UI_EVENTS } from "../event-names.ts";
 import { ExpressionParser } from "./expressions.ts";
 import { ParseError } from "./token-stream.ts";
 
-const APP_LIFECYCLE_EVENTS = new Set([
-  "start",
-  "stop",
-  "error",
-  "visible",
-  "hidden",
-  "online",
-  "offline",
-  "http-401",
-  "http-403",
-  "http-5xx",
-]);
+type NameToken = Extract<Token, { kind: "ident" | "kw" }>;
+
+/** A token an event's name can start with: `ui`, `app`, `tile`, `route`, or an effect's name. */
+function isEventHead(t: Token): t is NameToken {
+  return t.kind === "ident" || (t.kind === "kw" && (t.value === "app" || t.value === "tile"));
+}
 
 export class StatementParser extends ExpressionParser {
   protected statementLookahead(): boolean {
@@ -62,25 +57,9 @@ export class StatementParser extends ExpressionParser {
         ? { kind: "TimerEvent", intervalMs, pos: t.pos }
         : { kind: "TimerEvent", intervalMs, name, pos: t.pos };
     }
-    // event patterns start with an identifier-like token: `ui`, `app`, `tile`, `route`, or an effect name
-    if (t.kind === "ident" || (t.kind === "kw" && (t.value === "app" || t.value === "tile"))) {
-      const name = t.value;
-      this.next();
-      this.eat("op", ".");
-      const sub = this.eat("ident").value;
-      if (name === "ui") {
-        if (
-          sub !== "click" &&
-          sub !== "submit" &&
-          sub !== "change" &&
-          sub !== "input" &&
-          sub !== "focus" &&
-          sub !== "blur" &&
-          sub !== "key" &&
-          sub !== "hover"
-        ) {
-          throw new ParseError(`Unknown ui event "${sub}"`, t.pos);
-        }
+    if (isEventHead(t)) {
+      const { name, sub } = this.readEventName(t);
+      if (name === "ui" && isOneOf(UI_EVENTS, sub)) {
         this.eat("op", "(");
         const tileTok = this.eat("ident");
         const tile = tileTok.value;
@@ -92,18 +71,12 @@ export class StatementParser extends ExpressionParser {
         this.eat("op", ")");
         const sel: { tile: string; id?: string; tilePos?: Pos } = { tile, tilePos: tileTok.pos };
         if (id) sel.id = id;
-        return { kind: "UiEvent", ev: sub as UiEventKind, selector: sel, pos: t.pos };
+        return { kind: "UiEvent", ev: sub, selector: sel, pos: t.pos };
       }
       if (name === "app") {
-        if (!APP_LIFECYCLE_EVENTS.has(sub)) {
-          throw new ParseError(`Unknown app lifecycle event "app.${sub}"`, t.pos);
-        }
         return { kind: "LifecycleEvent", name: `app.${sub}`, pos: t.pos };
       }
-      if (name === "tile") {
-        if (sub !== "mount" && sub !== "unmount") {
-          throw new ParseError(`Unknown tile lifecycle event "tile.${sub}"`, t.pos);
-        }
+      if (name === "tile" && isOneOf(TILE_EVENTS, sub)) {
         this.eat("op", "(");
         const tileTok = this.eat("ident");
         this.eat("op", ")");
@@ -114,10 +87,7 @@ export class StatementParser extends ExpressionParser {
           pos: t.pos,
         };
       }
-      if (name === "route") {
-        if (sub !== "enter" && sub !== "leave" && sub !== "error") {
-          throw new ParseError(`Unknown route lifecycle event "route.${sub}"`, t.pos);
-        }
+      if (name === "route" && isOneOf(ROUTE_EVENTS, sub)) {
         this.eat("op", "(");
         const patternTok = this.eat("str");
         this.eat("op", ")");
@@ -152,6 +122,64 @@ export class StatementParser extends ExpressionParser {
       throw new ParseError(`Unsupported event pattern "${name}.${sub}"`, t.pos);
     }
     throw new ParseError("Expected event pattern", t.pos);
+  }
+
+  /**
+   * `<head>.<name>`, from the head the next token is, refused as `on=` refuses a name its head does
+   * not have. Under any other head it is an effect's outcome, which the trigger and a test each
+   * check in their own way.
+   */
+  private readEventName(head: NameToken): { name: string; sub: string; pos: Pos } {
+    this.next();
+    this.eat("op", ".");
+    const sub = this.eat("ident").value;
+    const events = HEAD_EVENTS.get(head.value);
+    if (events !== undefined && !isOneOf(events.names, sub)) {
+      throw new ParseError(events.unknown(sub), head.pos);
+    }
+    return { name: head.value, sub, pos: head.pos };
+  }
+
+  /**
+   * A test's `given.event.type`: an event as `on=` names it, refused where `on=` would refuse it.
+   * It is written without the trigger's arguments — a test aims a ui event or a timer with `target`
+   * and binds nothing — except where they are part of the event's name, as `tile.mount(Card)`'s and
+   * `route.enter("/")`'s are, which a test may also leave out. What names no event, such as `null`
+   * or a wildcard, is the expression it is anywhere.
+   */
+  protected parseEventType(): Expr {
+    const t = this.peek();
+    if (t.kind === "ident" && t.value === "timer") {
+      this.next();
+      this.refuseEventArguments("timer");
+      return { kind: "Ref", name: "timer", pos: t.pos };
+    }
+    if (!isEventHead(t)) return this.parseExpr();
+    const { name, sub, pos } = this.readEventName(t);
+    const head: Expr = { kind: "Ref", name, pos };
+    if ((name === "tile" || name === "route") && this.matchOp("(")) {
+      this.next();
+      const arg = this.peek();
+      const named: Expr =
+        name === "tile"
+          ? { kind: "Ref", name: this.eat("ident").value, pos: arg.pos }
+          : { kind: "Str", value: this.eat("str").value, pos: arg.pos };
+      this.eat("op", ")");
+      return { kind: "MethodCall", receiver: head, method: sub, args: [named], pos };
+    }
+    this.refuseEventArguments(
+      `${name}.${sub}`,
+      name === "ui" ? " and name the tile with `target`" : "",
+    );
+    return { kind: "FieldAccess", base: head, field: sub, pos };
+  }
+
+  private refuseEventArguments(event: string, hint = ""): void {
+    if (!this.matchOp("(")) return;
+    throw new ParseError(
+      `\`type\` names the event alone, without the trigger's arguments: write \`type: ${event}\`${hint}`,
+      this.peek().pos,
+    );
   }
 
   protected readBind(): NamedRef {

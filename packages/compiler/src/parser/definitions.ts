@@ -491,7 +491,7 @@ export class Parser extends AppParser {
       throw new ParseError(`Expected "given" in test "${name}"`, givenKw.pos);
     }
     this.eat("op", "=");
-    const given = this.parseExpr();
+    const given = this.parseTestGiven();
 
     const expectKw = this.eat("ident");
     if (expectKw.value !== "expect") {
@@ -526,6 +526,18 @@ export class Parser extends AppParser {
     };
   }
 
+  /** A test's `given`, whose `event.type` is an event the trigger grammar names, not an expression. */
+  private parseTestGiven(): Expr {
+    return this.parseRecordReading((section) =>
+      section === "event"
+        ? () =>
+            this.parseRecordReading((field) =>
+              field === "type" ? () => this.parseEventType() : undefined,
+            )
+        : undefined,
+    );
+  }
+
   /** `property-test for-all={n: T, …} given={…} invariant=expr (count=int)? (shrink=bool)?` */
   private parsePropertyTest(name: string, pos: Pos): TestDef {
     this.expectIdent("for-all", name);
@@ -534,7 +546,7 @@ export class Parser extends AppParser {
 
     this.expectIdent("given", name);
     this.eat("op", "=");
-    const given = this.parseExpr();
+    const given = this.parseTestGiven();
 
     this.expectIdent("invariant", name);
     this.eat("op", "=");

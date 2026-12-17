@@ -1,4 +1,4 @@
-import { check, compile, type KumikiError, lex, parse } from "@kumikijs/compiler";
+import { check, compile, type KumikiError, lex, parse, parseFailure } from "@kumikijs/compiler";
 
 export type CheckOptions = Parameters<typeof check>[1];
 
@@ -129,6 +129,23 @@ export function posOf(source: string, needle: string): { line: number; col: numb
 /** The errors of `src`, each pointing at the source text it was reported at. */
 export const pointedErrorsOf = (src: string): Pointed[] =>
   errorsOf(src).map((e) => ({ code: e.code, message: e.message, text: textAt(src, e.pos) }));
+
+/**
+ * What parsing `src` throws, as its message without the position it starts with and the source text
+ * from that position, or `undefined` when `src` parses.
+ */
+export function pointedParseErrorOf(src: string): Omit<Pointed, "code"> | undefined {
+  try {
+    parse(lex(src));
+    return undefined;
+  } catch (e) {
+    const failure = parseFailure(e);
+    return {
+      message: failure.message.replace(/^Parse error at \d+:\d+: /, ""),
+      text: textAt(src, failure.pos),
+    };
+  }
+}
 
 /** As {@link pointedErrorsOf}, warnings included. */
 export const pointedDiagnosticsOf = (src: string): Pointed[] =>

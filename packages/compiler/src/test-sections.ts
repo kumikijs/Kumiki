@@ -1,5 +1,6 @@
 import { levenshtein } from "@kumikijs/runtime/text-distance";
 import { type Expr, isTileExpr, type Pos, type TestDef, type TileExpr } from "./ast.ts";
+import { HEAD_EVENTS } from "./event-names.ts";
 
 export const TEST_SECTIONS = {
   "reducer-test": {
@@ -147,9 +148,10 @@ export function testSections<K extends TestKind, P extends TestPart>(
 }
 
 /**
- * A `given.event`'s tile, effect and payload. `type` is the trigger grammar's, not an expression;
- * `target` names a tile only on a `ui.*` event, since a timer or effect-driven reducer is aimed at
- * none, and `<effect>.<outcome>` names the effect, as `on=<effect>.ok(…)` does.
+ * A `given.event`'s tile, effect and payload. `type` is an event the trigger grammar names, read by
+ * the parser as `on=` reads it. The tile is a ui event's `target`, since a timer or effect-driven
+ * reducer is aimed at none, or the one `tile.mount(…)` / `tile.unmount(…)` is about; an effect's
+ * outcome, `<effect>.<outcome>`, names the effect, as `on=<effect>.ok(…)` does.
  */
 export function eventParts(event: Expr): {
   tile: { name: string; pos: Pos } | undefined;
@@ -160,41 +162,48 @@ export function eventParts(event: Expr): {
   const type = fields.find((f) => f.name === "type")?.value;
   const target = isUiEventType(type) ? fields.find((f) => f.name === "target")?.value : undefined;
   return {
-    // A capitalised tile name parses as a `Variant`, a lowercase one as a `Ref`.
-    tile:
-      target?.kind === "Variant" || target?.kind === "Ref"
-        ? { name: target.name, pos: target.pos }
-        : undefined,
+    tile: tileOfEventType(type) ?? tileNamedBy(target),
     effect: effectOfEventType(type),
     payload: fields.filter((f) => f.name !== "type" && f.name !== "target"),
   };
 }
 
+/** The head an event `type` is written under, at its own position: `ui` in `ui.click`. */
+function eventHead(type: Expr | undefined): { name: string; pos: Pos } | undefined {
+  const head =
+    type?.kind === "FieldAccess"
+      ? type.base
+      : type?.kind === "MethodCall"
+        ? type.receiver
+        : undefined;
+  return head?.kind === "Ref" ? head : undefined;
+}
+
 function isUiEventType(type: Expr | undefined): boolean {
-  if (type === undefined) return false;
-  // `ui.click` parses as a field read on the name `ui`.
-  if (type.kind === "FieldAccess") return type.base.kind === "Ref" && type.base.name === "ui";
-  return false;
+  return eventHead(type)?.name === "ui";
+}
+
+// A capitalised tile name in `target` parses as a `Variant`, a lowercase one as a `Ref`.
+function tileNamedBy(target: Expr | undefined): { name: string; pos: Pos } | undefined {
+  return target?.kind === "Variant" || target?.kind === "Ref"
+    ? { name: target.name, pos: target.pos }
+    : undefined;
+}
+
+function tileOfEventType(type: Expr | undefined): { name: string; pos: Pos } | undefined {
+  if (type?.kind !== "MethodCall" || eventHead(type)?.name !== "tile") return undefined;
+  const tile = type.args[0];
+  return tile?.kind === "Ref" ? tile : undefined;
 }
 
 /** The effect an event `type` names, and the outcome it names of it, at the effect's name. */
 export type EventEffect = { name: string; outcome: string; pos: Pos };
 
-/** The heads the trigger grammar reads as an event of its own rather than as an effect's. */
-const NON_EFFECT_EVENT_HEADS: ReadonlySet<string> = new Set([
-  "ui",
-  "app",
-  "tile",
-  "route",
-  "timer",
-]);
-
 function effectOfEventType(type: Expr | undefined): EventEffect | undefined {
-  if (type?.kind !== "FieldAccess") return undefined;
-  const head = type.base;
-  // A capitalised effect's name parses as a payload-less `Variant`, a lowercase one as a `Ref`.
-  const named = head.kind === "Ref" || (head.kind === "Variant" && head.payload.length === 0);
-  if (!named || NON_EFFECT_EVENT_HEADS.has(head.name)) return undefined;
+  const head = eventHead(type);
+  if (type?.kind !== "FieldAccess" || head === undefined || HEAD_EVENTS.has(head.name)) {
+    return undefined;
+  }
   return { name: head.name, outcome: type.field, pos: head.pos };
 }
 
