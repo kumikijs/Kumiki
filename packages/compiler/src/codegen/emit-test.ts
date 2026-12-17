@@ -242,8 +242,7 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
       const _el = ${elJs};
       const _r = App.reducers.find((r) => r.name === ${JSON.stringify(t.target)});
       if (!_r) throw new Error("reducer ${t.target} not found");
-      const _ev = _s.testEvent(_r, _el);
-      ${underTestJs("_res", "_r.apply(App.live, { $el: _el, $event: _ev })")}
+      ${underTestJs("_res", "_r.apply(App.live, _s.testPayload(_r, _el))")}
       return _s.runReducerTest({ name: ${nameJs}, target: ${JSON.stringify(t.target)}, givenSlots: { ...App.live }, slotMetas: App.slots, result: _res, panic: _panic, expect: ${expectJs} });
     },
   },`;

@@ -51,14 +51,14 @@ const RUNTIME_RUNNERS: [string, Run][] = [
 ];
 
 // How each runner hands a test's `given.event` to the reducer it runs as `$event`. The generated
-// reducer-test hands it what `testEvent` answers.
+// reducer-test hands it what `testPayload` answers.
 const RUNNERS: [string, (app: KeeperApp, written: Record<string, unknown>) => unknown][] = [
   [
     "a reducer-test",
     (app, written) => {
       const [keep] = app.reducers;
       if (!keep) throw new Error("the app has no reducer");
-      return _stdlib.testEvent(keep, written);
+      return _stdlib.testPayload(keep, written).$event;
     },
   ],
   ...RUNTIME_RUNNERS.map(([runner, run]): [string, Run] => [
@@ -197,6 +197,6 @@ describe("a field the reducer's $event type does not declare", () => {
   it("is handed as written to a reducer whose trigger declares no type", () => {
     const [keep] = keeperApp({ kind: "ui", ev: "click" }).reducers;
     if (!keep) throw new Error("the app has no reducer");
-    expect(_stdlib.testEvent(keep, { mesage: "boom" })).toEqual({ mesage: "boom" });
+    expect(_stdlib.testPayload(keep, { mesage: "boom" }).$event).toEqual({ mesage: "boom" });
   });
 });
