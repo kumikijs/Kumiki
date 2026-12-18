@@ -476,7 +476,8 @@ export function lvalueType(lv: Lvalue, sym: SymbolTable): TypeExpr | null {
   const base = unaliasType(raw, sym);
   if (!base) return null;
   if (base.kind === "TypeRecord") return recordFieldType(base, lv.field);
-  if (lv.field === "get") return unwrappedType(base);
+  // A program's own union is written through as the Option or Result it reads as.
+  if (lv.field === "get") return unwrappedType(unionAsTagReceiver(base, sym) ?? base);
   return null;
 }
 
