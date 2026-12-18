@@ -1,13 +1,11 @@
 import type { AppShape, CapabilityProvider, EffectSpec, Episode } from "@kumikijs/runtime";
 import { renderToString } from "@kumikijs/runtime";
+import type { HttpError } from "../../src/core.ts";
+import { httpError as failure } from "../../src/effects-http.ts";
 import { replayableApp } from "./episode-apps.ts";
 
 /** The `HttpError` an HTTP effect fails with for `status`. */
-export const httpError = (status: number) => ({
-  status,
-  message: `HTTP ${status}`,
-  body: { _tag: "None" },
-});
+export const httpError = (status: number): HttpError => failure(status, `HTTP ${status}`);
 
 /** An effect that asks the host's `http.get` provider, as a compiled HTTP effect does. */
 export function httpEffect(name: string): EffectSpec {
