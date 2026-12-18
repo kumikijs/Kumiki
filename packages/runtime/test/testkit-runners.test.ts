@@ -542,11 +542,10 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
       live: {},
       effects: {},
       caps: [],
-      ...(opts.http === "none"
-        ? {}
-        : {
-            http: opts.http ?? { on401: "signedOut", on403: "forbidden", on5xx: "refreshFailed" },
-          }),
+      http:
+        opts.http === "none"
+          ? undefined
+          : (opts.http ?? { on401: "signedOut", on403: "forbidden", on5xx: "refreshFailed" }),
       reducers: [
         {
           name: "load",
