@@ -431,17 +431,21 @@ export function checkGetArity(
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
-  const recv = unaliasType(inferType(e.receiver, sym, ctx), sym);
+  const raw = inferType(e.receiver, sym, ctx);
+  // A program's own union takes the argument count of the Option or Result it reads as.
+  const read = unionAsTagReceiver(raw, sym);
+  const recv = read ?? unaliasType(raw, sym);
   const keyed = recv?.kind === "TypeApp" && (recv.name === "Map" || recv.name === "List");
   const unwraps = recv?.kind === "TypeApp" && (recv.name === "Option" || recv.name === "Result");
 
   if (recv?.kind === "TypeApp" && (keyed || unwraps)) {
     if (e.args.length === (keyed ? 1 : 0)) return;
+    const name = arityReceiverName(raw, read, recv);
     const message = keyed
-      ? `Method ".get" on "${recv.name}" expects 1 argument (${
+      ? `Method ".get" on "${name}" expects 1 argument (${
           recv.name === "Map" ? "key" : "index"
         }) but got ${e.args.length} — ".get" with no arguments is the "Option" / "Result" reading`
-      : `Method ".get" on "${recv.name}" takes no arguments and unwraps, but got ${e.args.length} — ".get(key)" is the "Map" reading and ".get(index)" the "List" one`;
+      : `Method ".get" on "${name}" takes no arguments and unwraps, but got ${e.args.length} — ".get(key)" is the "Map" reading and ".get(index)" the "List" one`;
     errors.push({ code: "E0213", kind: "call-arity-mismatch", message, pos: e.pos });
     return;
   }
@@ -472,7 +476,8 @@ export function lvalueType(lv: Lvalue, sym: SymbolTable): TypeExpr | null {
   const base = unaliasType(raw, sym);
   if (!base) return null;
   if (base.kind === "TypeRecord") return recordFieldType(base, lv.field);
-  if (lv.field === "get") return unwrappedType(base);
+  // A program's own union is written through as the Option or Result it reads as.
+  if (lv.field === "get") return unwrappedType(unionAsTagReceiver(base, sym) ?? base);
   return null;
 }
 
