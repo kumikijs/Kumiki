@@ -34,8 +34,10 @@ export default defineConfig({
     const spans = escapedBacktickProblems(md, site.pages, read);
     if (spans.length > 0) {
       throw new Error(
-        "A backslash escapes nothing inside a code span; to show a backtick, delimit the span " +
-          `with more backticks than it holds:\n${spans.join("\n")}`,
+        "A backslash escapes nothing inside a code span. To show a backtick, drop the " +
+          "backslashes and delimit the span with a longer run of backticks than any inside it, " +
+          "with a space inside each delimiter when the content starts or ends with a backtick:\n" +
+          spans.join("\n"),
       );
     }
     const runTogether = runTogetherProblems(md, site.pages, read);
