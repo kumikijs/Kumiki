@@ -387,10 +387,10 @@ function reducersReached(
 
 /**
  * The reducers an `ssr.hydrate` bootstrap's `app.init` results reach, each with the payload the
- * server pass handed it, in the order the log recorded the results; the emits those results answer
- * are spent. They are the emits recorded ahead of `entryAt`, the bootstrap's first reducer step:
- * the server pass starts every `app.init` emit before any result arrives, and a reducer's emits
- * after that reducer.
+ * server pass handed it, in the order the log recorded the results; the `app.init` emits are spent.
+ * They are the emits whose `effect-start` the log recorded ahead of `entryAt`, the bootstrap's
+ * first reducer step: the server pass starts every `app.init` emit before any result arrives, and
+ * a reducer's emits after that reducer.
  */
 function initDeliveries(
   app: ReplayApp,
@@ -400,7 +400,7 @@ function initDeliveries(
   const results: { effect: string; emit: RecordedEmit }[] = [];
   for (const [effect, emits] of logged) {
     for (const emit of emits) {
-      if ((emit.startedAt ?? emit.endedAt ?? entryAt) >= entryAt) continue;
+      if (emit.startedAt === undefined || emit.startedAt >= entryAt) continue;
       emit.spent = true;
       results.push({ effect, emit });
     }
@@ -656,10 +656,12 @@ export function executeEpisode(
   };
 
   // A bootstrap's first reducer is one of those its `app.init` results reached, all of which the
-  // server pass ran in that one episode.
+  // server pass ran in that one episode. A log that does not show its result among them, trimmed
+  // or written by hand, replays from that reducer alone.
+  const delivered = ep.trigger.kind === "ssr.hydrate" ? initDeliveries(app, logged, entryAt) : [];
   const queue: { reducer: ReducerSpec; payload: Record<string, unknown> }[] =
-    ep.trigger.kind === "ssr.hydrate" && entryIn !== undefined
-      ? initDeliveries(app, logged, entryAt)
+    entryIn !== undefined && delivered.some((d) => d.reducer === entry)
+      ? delivered
       : [{ reducer: entry, payload: entryIn ?? {} }];
   const appErrorReducers = app.reducers.filter(isAppErrorReducer);
 

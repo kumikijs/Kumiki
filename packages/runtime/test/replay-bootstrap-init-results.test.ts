@@ -240,22 +240,82 @@ describe("an `ssr.hydrate` bootstrap's `app.init` results", () => {
     expect(report.finalSlots).toEqual(recorded.slots);
   });
 
-  it("still runs the entry reducer with no `$1`, and reports it, when the log lost its result", () => {
-    const bootstrap: EpisodeLogEntry = {
-      id: "ep_boot",
-      trigger: { kind: "ssr.hydrate", target: "/" },
+  it.each<{ given: string; steps: Step[]; reducers: ReducerSpec[] }>([
+    {
+      given: "the log lost its result",
+      steps: [start("quote", "today"), red("showQuote")],
+      reducers: [showQuote],
+    },
+    {
+      given: "the program now declares it on another effect's result",
       steps: [
-        { kind: "effect-start", name: "quote", args: "today" },
-        { kind: "reducer", name: "showQuote", "slot-diffs": [], emits: [] },
+        start("quote", "today"),
+        start("user", "me"),
+        end("quote", "Stay curious"),
+        red("showQuote"),
+        end("user", "Yui"),
       ],
-      status: "completed",
-    };
-    const events: ReplayEvent[] = [];
-    const report = replayInto(replayableApp(initApp([], [showQuote])), [bootstrap], (ev) => {
-      events.push(ev);
-      return "continue";
-    });
+      reducers: [onOk("showQuote", "user", "quote")],
+    },
+  ])("still runs the entry reducer alone with no `$1`, and reports it, when $given", ({
+    steps,
+    reducers,
+  }) => {
+    const { report, events } = replayBootstrap(steps, reducers);
     expect(report.entryResultsMissing).toEqual([{ episodeId: "ep_boot", reducer: "showQuote" }]);
     expect(replayedLabels(events)).toEqual([["reducer showQuote"]]);
+    expect(report.finalSlots).toMatchObject({ quote: undefined });
+  });
+
+  it.each<{ given: string; steps: Step[] }>([
+    {
+      given: "records no `effect-start`",
+      steps: [end("quote", "Stay curious"), end("user", "Yui"), red("showQuote")],
+    },
+    {
+      given: "records no `effect-start` for the entry's result",
+      steps: [
+        start("user", "me"),
+        end("user", "Yui"),
+        end("quote", "Stay curious"),
+        red("showQuote"),
+      ],
+    },
+  ])("replays from the entry reducer alone, on its recorded result, when the log $given", ({
+    steps,
+  }) => {
+    const { report, events } = replayBootstrap(steps, [
+      showQuote,
+      onOk("showUser", "user", "user"),
+    ]);
+    expect(report.entryResultsMissing).toEqual([]);
+    expect(replayedLabels(events)).toEqual([["reducer showQuote"]]);
+    expect(report.finalSlots).toMatchObject({ quote: "Stay curious", user: "-" });
   });
 });
+
+type Step = EpisodeLogEntry["steps"][number];
+const start = (name: string, args: unknown): Step => ({ kind: "effect-start", name, args });
+const end = (name: string, value: unknown): Step => ({
+  kind: "effect-end",
+  name,
+  result: "ok",
+  value,
+});
+const red = (name: string): Step => ({ kind: "reducer", name, "slot-diffs": [], emits: [] });
+
+/** Replays a bootstrap that recorded `steps` over an app declaring `reducers`. */
+function replayBootstrap(steps: Step[], reducers: ReducerSpec[]) {
+  const bootstrap: EpisodeLogEntry = {
+    id: "ep_boot",
+    trigger: { kind: "ssr.hydrate", target: "/" },
+    steps,
+    status: "completed",
+  };
+  const events: ReplayEvent[] = [];
+  const report = replayInto(replayableApp(initApp([], reducers)), [bootstrap], (ev) => {
+    events.push(ev);
+    return "continue";
+  });
+  return { report, events };
+}
