@@ -1025,7 +1025,7 @@ Chromium では、`controls` があれば Tab は `<video>` に止まり、`focu
 
 報告されなかった場合、呼び出しは与えられたレシーバの上で、**個数**が名指す読みへ lower されていた。`m.get-or("k")` はアンラップ側のヘルパへ届き、そのヘルパは `_tag` を持たない値をそのまま返すので、slot は Map 全体を受け取っていた。`opt.get-or("k", 0)` は Map 側のヘルパへ届き、そこでは持っていないキーで Option オブジェクトを索いてしまうため、`Some` に対しても fallback が答えになっていた。後者のほうが厄介である —— 型は正しく値だけが誤っているので、後続のどこもつまずかない。
 
-`Option` か `Result` として読まれる**プログラム自身のユニオン**（[標準ライブラリ §2.2.3 の dispatch 規則](./stdlib.md#_2-2-3-list-t)）は、`.get-or` がそこで取るのと同じ1つの引数を取り、メッセージはユニオンの名前を示す：`type Pick = Some(Int) | None` 上の `pick.get-or(1, 2)` は `Method ".get-or" on "Pick" expects 1 argument(s) (default) but got 2 — ".get-or(key, default)" is the "Map" reading` である。どちらとしても読まれないユニオンは `.get-or` を持たず、[E0108](#e0108-undef-member) になる。
+`Option` か `Result` として読まれる**プログラム自身のユニオン**（[標準ライブラリ §2.2.3 の dispatch 規則](./stdlib.md#_2-2-3-list-t)）は、`.get-or` がそこで取るのと同じ1つの引数を取り、`.get` は引数を取らない。メッセージはユニオンの名前を示す：`type Pick = Some(Int) | None` 上の `pick.get-or(1, 2)` は `Method ".get-or" on "Pick" expects 1 argument(s) (default) but got 2 — ".get-or(key, default)" is the "Map" reading` であり、`pick.get(1)` は `Method ".get" on "Pick" takes no arguments and unwraps, but got 1 — ".get(key)" is the "Map" reading and ".get(index)" the "List" one` である。どちらとしても読まれないユニオンは `.get-or` も `.get` も持たず、[E0108](#e0108-undef-member) になる。
 
 型が決定できないレシーバでは、**どちらの読みを意図したか**については何も報告しない：個数は読みを選ぶだけで、それが正しい読みかどうかは決めないからである。動的なレシーバに対する誤ったエラーは沈黙より悪い。ただし**どちらの読みにも収まらない**個数は、レシーバが決定できるかどうかに関わらず報告する — 引数を2つより多く取る読みは存在せず、lowering はちょうど2つしか読まないので、3つ目は何も言われずに捨てられてしまう。
 
