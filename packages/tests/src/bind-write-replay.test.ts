@@ -34,6 +34,7 @@ describe("a form filled in through `bind=` and submitted", () => {
         reducers: app.reducers,
         effects: app.effects,
         caps: app.caps,
+        http: app.http,
       },
       episodes: await recordScenario(EXAMPLE),
       mocks: {},
