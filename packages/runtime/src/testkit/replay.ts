@@ -238,8 +238,16 @@ type RecordedOutcome =
  * One emit of an effect as the log recorded it: the input its `effect-start` carried, as the log
  * keeps it, and what the run recorded for it. `input` is absent when the log has no
  * `effect-start` for the emit or kept no `args` on it, and `outcome` when it recorded nothing.
+ * `startedAt` and `endedAt` are the indexes, among the episode's steps, of its `effect-start` and
+ * of the step that recorded its outcome.
  */
-type RecordedEmit = { input?: { value: unknown }; outcome?: RecordedOutcome; spent: boolean };
+type RecordedEmit = {
+  input?: { value: unknown };
+  outcome?: RecordedOutcome;
+  startedAt?: number;
+  endedAt?: number;
+  spent: boolean;
+};
 
 /** `value` as the log keeps it, which writes each step as JSON. */
 function asLogged(value: unknown): unknown {
@@ -263,20 +271,20 @@ function recordedEmits(ep: EpisodeLogEntry): Map<string, RecordedEmit[]> {
     emits.set(name, list);
     return list;
   };
-  const answer = (name: string, outcome: RecordedOutcome): void => {
+  const answer = (name: string, outcome: RecordedOutcome, endedAt: number): void => {
     const list = of(name);
     const open = list.find((e) => e.outcome === undefined);
-    if (open) open.outcome = outcome;
-    else list.push({ outcome, spent: false });
+    if (open) Object.assign(open, { outcome, endedAt });
+    else list.push({ outcome, endedAt, spent: false });
   };
-  for (const s of ep.steps) {
+  for (const [at, s] of ep.steps.entries()) {
     if (s.kind === "effect-start") {
       const input = Object.hasOwn(s, "args") ? { value: asLogged(s.args) } : undefined;
-      of(s.name).push({ ...(input ? { input } : {}), spent: false });
+      of(s.name).push({ ...(input ? { input } : {}), startedAt: at, spent: false });
     } else if (s.kind === "effect-end") {
-      answer(s.name, { kind: "result", result: s.result, value: s.value });
+      answer(s.name, { kind: "result", result: s.result, value: s.value }, at);
     } else if (s.kind === "effect-cancel") {
-      answer(s.targetId, { kind: "cancelled" });
+      answer(s.targetId, { kind: "cancelled" }, at);
     }
   }
   return emits;
@@ -357,6 +365,56 @@ function entryPayload(
     return event.kind === "effect" || isStatusHandler(app.http, entry.name) ? undefined : {};
   cursors[routed.step.name] = routed.nth + 1;
   return { $1: standInValue(app.effects[routed.step.name], routed.step.result, routed.step.value) };
+}
+
+/**
+ * The reducers a result of `effect` reaches, in the order the run hands it to them: those declared
+ * on its effect and outcome, then, for a failed one, the reducer `app.http` names for its status.
+ */
+function reducersReached(
+  app: ReplayApp,
+  effect: string,
+  outcome: "ok" | "err",
+  value: unknown,
+): ReducerSpec[] {
+  const declared = app.reducers.filter(
+    (r) => r.event.kind === "effect" && r.event.effect === effect && r.event.outcome === outcome,
+  );
+  const name = outcome === "err" ? statusHandler(app.http, value) : undefined;
+  const handler = name ? app.reducers.find((r) => r.name === name) : undefined;
+  return handler ? [...declared, handler] : declared;
+}
+
+/**
+ * The reducers an `ssr.hydrate` bootstrap's `app.init` results reach, each with the payload the
+ * server pass handed it, in the order the log recorded the results; the emits those results answer
+ * are spent. They are the emits recorded ahead of `entryAt`, the bootstrap's first reducer step:
+ * the server pass starts every `app.init` emit before any result arrives, and a reducer's emits
+ * after that reducer.
+ */
+function initDeliveries(
+  app: ReplayApp,
+  logged: Map<string, RecordedEmit[]>,
+  entryAt: number,
+): { reducer: ReducerSpec; payload: Record<string, unknown> }[] {
+  const results: { effect: string; emit: RecordedEmit }[] = [];
+  for (const [effect, emits] of logged) {
+    for (const emit of emits) {
+      if ((emit.startedAt ?? emit.endedAt ?? entryAt) >= entryAt) continue;
+      emit.spent = true;
+      results.push({ effect, emit });
+    }
+  }
+  results.sort((a, b) => (a.emit.endedAt ?? 0) - (b.emit.endedAt ?? 0));
+  return results.flatMap(({ effect, emit: { outcome, input } }) => {
+    if (outcome?.kind !== "result") return [];
+    const value = standInValue(app.effects[effect], outcome.result, outcome.value);
+    const payload = { $1: value, $2: input?.value };
+    return reducersReached(app, effect, outcome.result, value).map((reducer) => ({
+      reducer,
+      payload,
+    }));
+  });
 }
 
 /** Whether `http` names `reducer` for some status, so only a failed result reaches it. */
@@ -597,9 +655,12 @@ export function executeEpisode(
     return tellAppError(emitter, rec, rec.location);
   };
 
-  const queue: { reducer: ReducerSpec; payload: Record<string, unknown> }[] = [
-    { reducer: entry, payload: entryIn ?? {} },
-  ];
+  // A bootstrap's first reducer is one of those its `app.init` results reached, all of which the
+  // server pass ran in that one episode.
+  const queue: { reducer: ReducerSpec; payload: Record<string, unknown> }[] =
+    ep.trigger.kind === "ssr.hydrate" && entryIn !== undefined
+      ? initDeliveries(app, logged, entryAt)
+      : [{ reducer: entry, payload: entryIn ?? {} }];
   const appErrorReducers = app.reducers.filter(isAppErrorReducer);
 
   let guard = 0;
@@ -768,27 +829,11 @@ export function executeEpisode(
       ) {
         return true;
       }
-      let matched = 0;
-      for (const r of app.reducers) {
-        if (
-          r.event.kind === "effect" &&
-          r.event.effect === eEmit.effect &&
-          r.event.outcome === outcome
-        ) {
-          queue.push({
-            reducer: r,
-            payload: { $1: value, $2: eEmit.args?.[0] },
-          });
-          matched++;
-        }
+      const reached = reducersReached(app, eEmit.effect, outcome, value);
+      for (const reducer of reached) {
+        queue.push({ reducer, payload: { $1: value, $2: eEmit.args?.[0] } });
       }
-      const name = outcome === "err" ? statusHandler(app.http, value) : undefined;
-      const handler = name ? app.reducers.find((r) => r.name === name) : undefined;
-      if (handler) {
-        queue.push({ reducer: handler, payload: { $1: value, $2: eEmit.args?.[0] } });
-        matched++;
-      }
-      if (outcome === "err" && matched === 0) unhandledErrors.push({ effect: eEmit.effect });
+      if (outcome === "err" && reached.length === 0) unhandledErrors.push({ effect: eEmit.effect });
     }
     return false;
   }
