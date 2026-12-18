@@ -358,7 +358,15 @@ union にはメンバー表が無く、フィールドも無い：variant はペ
 
 > `Test wildcard "<slots.pick>" cannot stand inside a Set member or map key: the member or key is keyed by its whole value, so a wildcard there can only be the whole member or key`
 
-**修正**：ワイルドカードを削除するか、`reducer-test` の `expect` 内に移す。入れ子になったものは、要素やキーを省略せずに書き下すか、ワイルドカードを要素やキーの全体の位置に置く（slot `pick` がレコード全体を保持するなら `[<slots.pick>]`）。
+`reducer-test` の `expect` の中でも、テストが値全体を比較しない場所にあるワイルドカードは E0109 になる。式の一部になっているもの——演算子のオペランド、メソッドのレシーバ、呼び出しの引数、`if`・`let`・`match` のどの部分であれ（`{count: <slots.step> + 5}`、`{label: <slots.count>.show}`）——は、テストが照合する目印として lowering されるので、式に渡るのはワイルドカードが表す値ではなくその目印である。目印をそのまま返す式は照合に通ることもある（`if true then <slots.n> else 0`）が、見かけどおりの値を検査するものは無い：`if <any-id> then 5 else 0` は何も検査しない。期待される `panic` は panic のメッセージが含むべきテキストであり、`expect.effects` の要素は effect を名指すので、ワイルドカードはどちらにもなれない。ここで報告されるワイルドカードは型を持たないので、それ自身の型エラーは出ない。
+
+> `Test wildcard "<slots.step>" cannot be part of an expression: the expression is handed the wildcard itself, not the value it stands for`
+
+> `Test wildcard "<any-id>" cannot stand for the expected panic: the test looks for that text in the panic's message, and a wildcard is no text, so it never matches`
+
+> `Test wildcard "<any-id>" cannot stand for an expected effect: an expected effect is written by its name, and only its arguments can be wildcards`
+
+**修正**：ワイルドカードを削除するか、`reducer-test` の `expect` 内に移す。入れ子になったものは、要素やキーを省略せずに書き下すか、ワイルドカードを要素やキーの全体の位置に置く（slot `pick` がレコード全体を保持するなら `[<slots.pick>]`）。式の一部になっているものは、値を書き下す（`step` が 3 を保持するなら `count: 8`）。残すワイルドカードは別の slot の値全体を表すように書く（`last: Some(<slots.count>)`）。`count: <slots.count>` は `count` を自分自身と比較するので何も検査しない。期待される panic にはメッセージが含むテキストを、期待される effect にはその名前を書く。
 
 ### E0111 `orphan-sub-routes`
 
@@ -1017,7 +1025,7 @@ Chromium では、`controls` があれば Tab は `<video>` に止まり、`focu
 
 報告されなかった場合、呼び出しは与えられたレシーバの上で、**個数**が名指す読みへ lower されていた。`m.get-or("k")` はアンラップ側のヘルパへ届き、そのヘルパは `_tag` を持たない値をそのまま返すので、slot は Map 全体を受け取っていた。`opt.get-or("k", 0)` は Map 側のヘルパへ届き、そこでは持っていないキーで Option オブジェクトを索いてしまうため、`Some` に対しても fallback が答えになっていた。後者のほうが厄介である —— 型は正しく値だけが誤っているので、後続のどこもつまずかない。
 
-`Option` か `Result` として読まれる**プログラム自身のユニオン**（[標準ライブラリ §2.2.3 の dispatch 規則](./stdlib.md#_2-2-3-list-t)）は、`.get-or` がそこで取るのと同じ1つの引数を取り、メッセージはユニオンの名前を示す：`type Pick = Some(Int) | None` 上の `pick.get-or(1, 2)` は `Method ".get-or" on "Pick" expects 1 argument(s) (default) but got 2 — ".get-or(key, default)" is the "Map" reading` である。どちらとしても読まれないユニオンは `.get-or` を持たず、[E0108](#e0108-undef-member) になる。
+`Option` か `Result` として読まれる**プログラム自身のユニオン**（[標準ライブラリ §2.2.3 の dispatch 規則](./stdlib.md#_2-2-3-list-t)）は、`.get-or` がそこで取るのと同じ1つの引数を取り、`.get` は引数を取らない。メッセージはユニオンの名前を示す：`type Pick = Some(Int) | None` 上の `pick.get-or(1, 2)` は `Method ".get-or" on "Pick" expects 1 argument(s) (default) but got 2 — ".get-or(key, default)" is the "Map" reading` であり、`pick.get(1)` は `Method ".get" on "Pick" takes no arguments and unwraps, but got 1 — ".get(key)" is the "Map" reading and ".get(index)" the "List" one` である。どちらとしても読まれないユニオンは `.get-or` も `.get` も持たず、[E0108](#e0108-undef-member) になる。
 
 型が決定できないレシーバでは、**どちらの読みを意図したか**については何も報告しない：個数は読みを選ぶだけで、それが正しい読みかどうかは決めないからである。動的なレシーバに対する誤ったエラーは沈黙より悪い。ただし**どちらの読みにも収まらない**個数は、レシーバが決定できるかどうかに関わらず報告する — 引数を2つより多く取る読みは存在せず、lowering はちょうど2つしか読まないので、3つ目は何も言われずに捨てられてしまう。
 
