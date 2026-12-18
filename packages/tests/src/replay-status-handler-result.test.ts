@@ -6,22 +6,13 @@ import type { EpisodeLogEntry } from "@kumikijs/runtime";
 import { renderToString } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
+import { untimed } from "./helpers/episodes.ts";
 import { loadApp } from "./helpers/load.ts";
 
 const EXAMPLE = feature("401-replay-status-handler-result");
 const FIXTURE = EXAMPLE.replace(/\.kumiki$/, ".fixture.jsonl");
 
 const [recorded] = parseEpisodeLogText(readFileSync(FIXTURE, "utf8")) as EpisodeLogEntry[];
-
-/** An episode as the log keeps it, less its id and the times each line was written. */
-function untimed(ep: EpisodeLogEntry): unknown {
-  const { ts: _ts, ...trigger } = ep.trigger;
-  return {
-    trigger,
-    status: ep.status,
-    steps: ep.steps.map(({ ts: _stepTs, ...step }) => step),
-  };
-}
 
 describe("an `ssr.hydrate` bootstrap a reducer `app.http` names for a status opens", () => {
   it("has a fixture the SSR pass records when the init request answers 401", async () => {

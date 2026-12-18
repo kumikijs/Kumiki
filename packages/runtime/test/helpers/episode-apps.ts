@@ -16,15 +16,21 @@ import { expect, vi } from "vitest";
 import { bareApp } from "./app.ts";
 import { freshRoot } from "./dom.ts";
 
-/** An app whose `live` map is already populated, which is what replay needs. */
-export type ReplayableApp = AppShape & { live: Record<string, unknown> };
+/**
+ * An app whose `live` map is already populated, which is what replay needs. Its `http` is always
+ * set, to no status handlers when the overrides give none, so it passes as a `ReplayApp` as is.
+ */
+export type ReplayableApp = AppShape & {
+  live: Record<string, unknown>;
+  http: NonNullable<AppShape["http"]>;
+};
 
 /** A bare app plus `overrides`, its `live` map seeded from the slot defaults. */
 export function replayableApp(overrides: Partial<AppShape>): ReplayableApp {
   const app = bareApp({ root: () => ({ kind: "text", text: "" }), ...overrides });
   const live: Record<string, unknown> = {};
   for (const [k, m] of Object.entries(app.slots)) live[k] = m.value;
-  return { ...app, live };
+  return { ...app, http: app.http ?? {}, live };
 }
 
 /** A mount with an episode logger. `dispose` tears it down and takes its root out of the page. */
@@ -167,7 +173,7 @@ export function replayInto(
       reducers: app.reducers,
       effects: app.effects,
       caps: app.caps,
-      ...(app.http ? { http: app.http } : {}),
+      http: app.http,
     },
     episodes,
     mocks,

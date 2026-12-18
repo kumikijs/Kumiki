@@ -471,6 +471,7 @@ describe("replaying a journalled bind write", () => {
         reducers: app.reducers,
         effects: app.effects,
         caps: app.caps,
+        http: app.http,
       },
       episodes: [
         bindEpisode("ep_1", { slot: "v", value: "a", before: "", after: "a" }),
@@ -560,6 +561,7 @@ describe("an episode-test's `slots-equal: from-log` over a log that ends with a 
         reducers: app.reducers,
         effects: app.effects,
         caps: app.caps,
+        http: app.http,
       },
       episodes: log,
       mocks: {},
@@ -582,6 +584,7 @@ describe("an episode-test's `slots-equal: from-log` over a log that ends with a 
           reducers: app.reducers,
           effects: app.effects,
           caps: app.caps,
+          http: app.http,
         },
         episodes: log,
         mocks: {},

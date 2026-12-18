@@ -7,8 +7,9 @@ import type {
   EpisodeMockPolicy,
   ReducerSpec,
 } from "@kumikijs/runtime";
-import { renderToString } from "@kumikijs/runtime";
-import { describe, expect, it } from "vitest";
+import { mount, renderToString } from "@kumikijs/runtime";
+import { describe, expect, it, vi } from "vitest";
+import { freshRoot } from "./helpers/dom.ts";
 import {
   recordedLabels,
   replayableApp,
@@ -90,6 +91,31 @@ function sessionApp(reducers: ReducerSpec[], http?: AppShape["http"]): Partial<A
     reducers,
     ...(http ? { http } : {}),
   };
+}
+
+/** `refresh`'s `.err` reducer, which marks the session the failure left. */
+const refreshFailed: ReducerSpec = {
+  name: "refreshFailed",
+  event: { kind: "effect", effect: "refresh", outcome: "err" },
+  apply: (live) => ({ slots: { session: `${live.session} (refresh failed)` }, emits: [] }),
+};
+
+/**
+ * Waits until a live mount of `build()`, with `provider` answering its requests, holds `settled`
+ * in its slots, as the SSR pass left them. The mount adds `route` beside them.
+ */
+async function mountSettles(
+  build: () => Partial<AppShape>,
+  provider: CapabilityProvider,
+  settled: Record<string, unknown>,
+): Promise<void> {
+  const app = replayableApp(build());
+  const handle = mount(app, freshRoot(), { providers: { "http.get": provider } });
+  try {
+    await vi.waitFor(() => expect(app.live).toMatchObject(settled));
+  } finally {
+    handle.dispose();
+  }
 }
 
 /** The bootstrap the SSR pass records for `build()`, with `provider` answering its requests. */
@@ -201,7 +227,7 @@ describe("an entry reducer whose recorded result `app.http` does not route to it
     value: httpError(status),
   });
 
-  it.each<{ why: string; end: Step; http?: AppShape["http"] }>([
+  it.each<{ why: string; end: Step; http?: AppShape["http"]; on?: ReducerSpec["event"] }>([
     { why: "no `app.http`", end: failed(401) },
     {
       why: "`app.http` naming it for another status",
@@ -215,9 +241,18 @@ describe("an entry reducer whose recorded result `app.http` does not route to it
       end: { kind: "effect-end", name: "fetchMe", result: "ok", value: httpError(401) },
       http: { on401: "signedOut" },
     },
-  ])("still reports it missing under $why", ({ end, http }) => {
+    {
+      why: "a declaration on its `app.http-` event",
+      end: failed(404),
+      http: { on401: "signedOut" },
+      on: { kind: "lifecycle", name: "app.http-401" },
+    },
+  ])("still reports it missing under $why", ({ end, http, on }) => {
     const app = replayableApp(
-      sessionApp([me(), signedOut({ kind: "effect", effect: "refresh", outcome: "err" })], http),
+      sessionApp(
+        [me(), signedOut(on ?? { kind: "effect", effect: "refresh", outcome: "err" })],
+        http,
+      ),
     );
     const report = replayInto(app, [bootstrap(end)]);
     expect(report.entryResultsMissing).toEqual([{ episodeId: "ep_boot", reducer: "signedOut" }]);
@@ -259,11 +294,6 @@ describe("an emit replay makes whose `err` carries a status `app.http` names", (
   });
 
   it("runs the reducer after the effect's own `.err` reducers, as the run did", async () => {
-    const refreshFailed: ReducerSpec = {
-      name: "refreshFailed",
-      event: { kind: "effect", effect: "refresh", outcome: "err" },
-      apply: (live) => ({ slots: { session: `${live.session} (refresh failed)` }, emits: [] }),
-    };
     const build = () =>
       sessionApp(
         [me(["refresh"]), refreshFailed, signedOut({ kind: "lifecycle", name: "app.http-401" })],
@@ -283,6 +313,121 @@ describe("an emit replay makes whose `err` carries a status `app.http` names", (
     const { report, events } = replayRecorded(replayableApp(build()), [episode], {
       refresh: { policy: "from-log" },
     });
+    expect(replayedLabels(events)).toEqual(fromEntry(episode));
+    expect(report.finalSlots).toEqual(slots);
+  });
+});
+
+describe("a reducer `app.http` names, handed a failed result replay makes", () => {
+  it("takes the emit's input as `$2`, as the run handed it", async () => {
+    const holding: ReducerSpec = {
+      name: "me",
+      event: { kind: "effect", effect: "fetchMe", outcome: "ok" },
+      apply: () => ({ slots: {}, emits: [{ effect: "refresh", args: ["token-1"] }] }),
+    };
+    const outWith: ReducerSpec = {
+      name: "signedOut",
+      event: { kind: "lifecycle", name: "app.http-401" },
+      apply: (_live, p) => ({ slots: { session: `out with ${String(p.$2)}` }, emits: [] }),
+    };
+    const build = () => sessionApp([holding, outWith], { on401: "signedOut" });
+    const { episode, slots } = await bootstrapOf(
+      build,
+      answering({ kind: "ok", value: { name: "Yui" } }, { kind: "err", value: httpError(401) }),
+    );
+    expect(slots.session).toBe("out with token-1");
+
+    const { report } = replayRecorded(replayableApp(build()), [episode], {
+      refresh: { policy: "from-log" },
+    });
+    expect(report.finalSlots).toEqual(slots);
+  });
+
+  it("runs twice when it is also the failing effect's own `.err` reducer, live and in replay alike", async () => {
+    const build = () =>
+      sessionApp(
+        [me(["refresh"]), signedOut({ kind: "effect", effect: "refresh", outcome: "err" })],
+        { on401: "signedOut" },
+      );
+    const answers = () =>
+      answering({ kind: "ok", value: { name: "Yui" } }, { kind: "err", value: httpError(401) });
+    const { episode, slots } = await bootstrapOf(build, answers());
+    expect(fromEntry(episode)[0]?.slice(-2)).toEqual(["reducer signedOut", "reducer signedOut"]);
+    expect(slots).toEqual({ session: "out 401", tries: 2 });
+    await mountSettles(build, answers(), slots);
+
+    const { report, events } = replayRecorded(replayableApp(build()), [episode], {
+      refresh: { policy: "from-log" },
+    });
+    expect(replayedLabels(events)).toEqual(fromEntry(episode));
+    expect(report.finalSlots).toEqual(slots);
+  });
+});
+
+describe("the statuses `on-5xx` takes", () => {
+  it.each<[number, boolean]>([
+    [404, false],
+    [499, false],
+    [0, false],
+    [500, true],
+  ])("for a %i, routed: %s, live, on the server and in replay alike", async (status, routed) => {
+    const build = () =>
+      sessionApp(
+        [me(["refresh"]), refreshFailed, signedOut({ kind: "lifecycle", name: "app.http-5xx" })],
+        { on5xx: "signedOut" },
+      );
+    const answers = () =>
+      answering({ kind: "ok", value: { name: "Yui" } }, { kind: "err", value: httpError(status) });
+    const { episode, slots } = await bootstrapOf(build, answers());
+    expect(slots).toEqual(
+      routed
+        ? { session: `out ${status}`, tries: 1 }
+        : { session: "Yui (refresh failed)", tries: 0 },
+    );
+    await mountSettles(build, answers(), slots);
+
+    const { report, events } = replayRecorded(replayableApp(build()), [episode], {
+      refresh: { policy: "from-log" },
+    });
+    expect(replayedLabels(events)).toEqual(fromEntry(episode));
+    expect(report.finalSlots).toEqual(slots);
+  });
+});
+
+describe("a `from-log` effect whose name an object inherits", () => {
+  it.each([
+    "constructor",
+    "toString",
+  ])("answers `%s`'s re-emit after the result the entry reducer took", async (effect) => {
+    const build = (): Partial<AppShape> => ({
+      slots: { session: { value: "guest" }, tries: { value: 0 } },
+      caps: ["http.get"],
+      effects: { [effect]: httpEffect(effect) },
+      init: [{ effect, args: [] }],
+      reducers: [
+        {
+          name: "me",
+          event: { kind: "effect", effect, outcome: "ok" },
+          apply: (live, p) => {
+            const tries = (live.tries as number) + 1;
+            return {
+              slots: { session: (p.$1 as { name: string }).name, tries },
+              emits: tries < 2 ? [{ effect, args: [] }] : [],
+            };
+          },
+        },
+      ],
+    });
+    const { episode, slots } = await bootstrapOf(
+      build,
+      answering({ kind: "ok", value: { name: "u1" } }, { kind: "ok", value: { name: "u2" } }),
+    );
+    expect(slots).toEqual({ session: "u2", tries: 2 });
+
+    const { report, events } = replayRecorded(replayableApp(build()), [episode], {
+      [effect]: { policy: "from-log" },
+    });
+    expect(report.fromLogResultsMissing).toEqual([]);
     expect(replayedLabels(events)).toEqual(fromEntry(episode));
     expect(report.finalSlots).toEqual(slots);
   });

@@ -57,10 +57,11 @@ export type ReplayApp = {
    */
   caps: readonly string[];
   /**
-   * `app.http`'s status handlers. A failed result carrying a status one of them names reaches that
-   * reducer besides the effect's own `.err` reducers, as it does live.
+   * `app.http`'s status handlers, or `undefined` for a program without `app.http`. A failed result
+   * carrying a status one of them names reaches that reducer besides the effect's own `.err`
+   * reducers, as it does live. Required, so that each caller building a `ReplayApp` passes it on.
    */
-  http?: StatusHandlers;
+  http: StatusHandlers | undefined;
 };
 
 type MissingEntryReducer = {
@@ -352,29 +353,35 @@ function entryPayload(
       firstRed,
       (s) => s.result === "err" && statusHandler(app.http, s.value) === entry.name,
     );
-  if (!routed) return event.kind === "effect" ? undefined : {};
+  if (!routed)
+    return event.kind === "effect" || isStatusHandler(app.http, entry.name) ? undefined : {};
   cursors[routed.step.name] = routed.nth + 1;
   return { $1: standInValue(app.effects[routed.step.name], routed.step.result, routed.step.value) };
+}
+
+/** Whether `http` names `reducer` for some status, so only a failed result reaches it. */
+function isStatusHandler(http: StatusHandlers | undefined, reducer: string): boolean {
+  return http !== undefined && [http.on401, http.on403, http.on5xx].includes(reducer);
 }
 
 type EffectEndStep = Extract<EpisodeStepLite, { kind: "effect-end" }>;
 
 /**
  * The last `effect-end` ahead of `firstRed` that `matches`, and how many of its effect's
- * `effect-end`s come before it, which is where a `from-log` mock of that effect goes on from.
+ * `effect-end`s come before it; a `from-log` mock of that effect goes on after it.
  */
 function lastResultBefore(
   ep: EpisodeLogEntry,
   firstRed: EpisodeStepLite,
   matches: (s: EffectEndStep) => boolean,
 ): { step: EffectEndStep; nth: number } | undefined {
-  const seen: Record<string, number> = {};
+  const seen = new Map<string, number>();
   let found: { step: EffectEndStep; nth: number } | undefined;
   for (const s of ep.steps) {
     if (s === firstRed) break;
     if (s.kind !== "effect-end") continue;
-    const nth = seen[s.name] ?? 0;
-    seen[s.name] = nth + 1;
+    const nth = seen.get(s.name) ?? 0;
+    seen.set(s.name, nth + 1);
     if (matches(s)) found = { step: s, nth };
   }
   return found;
