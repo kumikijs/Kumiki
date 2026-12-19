@@ -1896,7 +1896,7 @@ strict-icons 検査は `check(program, { strictIcons: true, iconNames })` で有
 
 **修正**：タイポを直す、カスタムパスを `theme.icons` に登録する、または `@kumikijs/icons` をインストールして組み込み名を有効化する。
 
-テスト DSL 不変条件（現時点では E0712 / E0713 / E0714 / E0715。E0710–E0719 はこの用途のために予約）は test 系定義の内部でのみ発火し、オプトインフラグを必要としない。
+テスト DSL 不変条件（現時点では E0712 / E0713 / E0714 / E0715 / E0716。E0710–E0719 はこの用途のために予約）は test 系定義の内部でのみ発火し、オプトインフラグを必要としない。
 
 ### E0712 `episode-mock-invalid`
 
@@ -2011,6 +2011,37 @@ test inf-has-no-value =
 報告位置は `for-all` のフィールドである。型の中、あるいは型がたどり着く定義の中のエラーは、これではなくそれぞれのコードで報告され、そのフィールドについてジェネレータの有無を重ねて問うことはしない：何にも解決されない名前（[E0117](#e0117-undef-type)）、型引数の数の誤り——裸の `Tuple` を含む（[E0210](#e0210-type-arity-mismatch)）——、検査できない refinement（[E0803](#e0803-unimplemented-refinement)、[E0804](#e0804-refinement-args-invalid)）、自分自身に解決される定義（[E0009](#e0009-type-cycle)）。
 
 **修正**：性質を述べられる型を生成する——再帰型に終わり方を与える（`next: Option(Inf)`）、型のうち `File` を含まない部分を使う、あるいはいずれかの値が通る refinement にする——か、そのケースを reducer-test として書く。codegen も同じ問いを立てるので、`check` を飛ばした呼び出し元は、穴の開いた記述子ではなくこのコードを throw されたエラーとして受け取る。
+
+### E0716 `test-event-mismatch`
+
+テストの `given.event` が、テストの走らせる reducer が実行されないイベントを `type` に書いている。または `ui.*` のイベントで、reducer のトリガが対象とする tile ではない `target` を書いている（[テスト §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)）。どちらのフィールドも生成されるテストには届かない：ランナーはテスト自身の reducer を適用し、イベントのそれ以外のフィールドを渡す。したがってそのようなテストはどちらにせよ通り、reducer が実行されないイベントで実行されると述べ続ける：
+
+```kumiki invalid
+slot status : Text = "idle"
+
+reducer clicked on=ui.click(AddBtn) do= status := "clicked"
+reducer oops on=app.error do= status := $event.message
+
+tile AddBtn = button(text="Add")
+tile App    = column(AddBtn, text(status))
+
+test oops-as-click =
+    reducer-test oops
+        given  = {slots: {status: "idle"}, event: {type: ui.click, target: AddBtn, message: "boom"}}
+        expect = {slots: {status: "boom"}, effects: []}
+```
+
+`oops` は `app.error` で実行されるが、テストはクリックで実行されると述べている。この検査の前はこれが通り、トリガが変わってテストが変わらなくても通り続けた。
+
+> `` `type: <event>` is not the event reducer "<reducer>" runs on, `<trigger>`: write `type: <its event>`, or leave `type` out ``
+>
+> `` `target: <tile>` is not the tile reducer "<reducer>" runs on, `<trigger>`: write `target: <its tile>`, or leave `target` out ``
+
+イベントは、先頭と名前が同じなら同じである：`ui.click`、`app.error`、`persist.err`、`timer`。tile と route のイベントは、両方が名指す tile またはパターンにも縛られ、引数なしで書いたもの（`type: tile.mount`）はどの tile・パターンのそのイベントでもある。`<trigger>` は `on=` が書くとおりのトリガで、effect の結果の束縛と timer の間隔は除く。`<its event>` はテストが書く形なので、ui トリガの tile は `type` ではなく `target` に入る。`target` は `ui.*` のイベントのときだけ、トリガの tile に照らして検査される。トリガの `#id` はテストには書かない。`type` と `target` の両方が誤っているときは、`type` だけを報告する。
+
+reducer は `reducer-test` の対象、または `property-test` の invariant が走らせる唯一の reducer である。複数の reducer を走らせる invariant や、1 つも走らせない invariant は、イベントをどのトリガにも縛らない。`type` を書かないテストはイベントを名指さないので報告されない。イベントがそれ自体ですでに誤っているテストも報告されない：未定義の reducer（[E0102](#e0102-undef-reducer)）・effect（[E0104](#e0104-undef-effect-init-not-effect-call)）・tile（[E0105](#e0105-undef-tile)）、effect が持たない結果（[E0108](#e0108-undef-member)）、`null` やワイルドカードのようにイベントを名指さない `type` である。
+
+**修正**：reducer が実行されるイベントを書く、テストが書くイベントで実行される reducer をテストする、または `type` を書かない。
 
 ## E08xx — ランタイムハザード
 

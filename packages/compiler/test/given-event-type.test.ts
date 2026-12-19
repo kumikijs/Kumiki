@@ -63,7 +63,7 @@ describe("a reducer-test's given.event is the $event its target's trigger declar
     ],
     [
       "a type and a target, which the payload leaves out",
-      `{type: timer, target: Go, message: "boom"}`,
+      `{type: app.error, target: Go, message: "boom"}`,
     ],
     ["no field", "{}"],
     ["an empty el", "{el: {}}"],

@@ -48,6 +48,7 @@ import { prim } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import { eventPayloadType } from "./reducer.ts";
 import { checkRouteSeed, isTestSlot } from "./slot.ts";
+import { checkEventTrigger } from "./test-event-trigger.ts";
 import { checkTileExpr } from "./tile.ts";
 import { reachesBrokenDefinition, resolveType } from "./types.ts";
 
@@ -143,6 +144,7 @@ const MISPLACED_WILDCARD: Record<WildcardMisplace, string> = {
 
 export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): void {
   checkTestNames(t, sym, errors);
+  checkEventTrigger(t, sym, errors);
   walkExpr(t.given, (n) => {
     if (n.kind === "Wildcard") {
       errors.push({

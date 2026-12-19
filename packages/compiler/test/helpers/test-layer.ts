@@ -34,3 +34,10 @@ export const property = (forAll: string, given: string, invariant: string) =>
         for-all   = ${forAll}
         given     = ${given}
         invariant = ${invariant}`);
+
+/** A reducer-test of `r`, a reducer that waits on `on=<trigger>`, given the event `{<event>}`. */
+export const reducerTestOn = (trigger: string, event: string): string =>
+  `${withTest(`    reducer-test r
+        given  = {slots: {count: 0}, event: {${event}}}
+        expect = {slots: {count: 1}, effects: []}`)}reducer r on=${trigger} do= count := count + 1
+`;
