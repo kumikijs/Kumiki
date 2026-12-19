@@ -183,7 +183,8 @@ function unhandedRead(reducer: ReducerDef, sym: SymbolTable): UnhandedRead | nul
   if (bound) return bound;
   const name = firstReservedRead(reducer.do);
   if (name === undefined) return null;
-  const type = on.kind === "LifecycleEvent" ? reservedBindType(on, name) : null;
+  if (on.kind !== "LifecycleEvent") return { name };
+  const type = reservedBindType(on, name);
   return type ? { name, typed: { trigger: on.name, type } } : { name };
 }
 
