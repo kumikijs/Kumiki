@@ -772,6 +772,8 @@ function checkTestMockValues(
         else if (i !== 1 || arity) checkExpr(a, sym, errors, ctx);
       }
       if (arity) errors.push(arity);
+      // Time is virtual in a test, but the milliseconds are still written as a count.
+      else if (v.args[0]) checkAgainst(v.args[0], prim("Int", v.args[0].pos), sym, errors, ctx);
       if (arity || isMockOutcome(v.args[1])) continue;
     }
     // An `episode-test`'s mocks have their own diagnostic, one section up.
