@@ -40,6 +40,7 @@ const flowApp = (panics: boolean): FlowApp => ({
   live: { n: 0 },
   effects: {},
   caps: [],
+  http: undefined,
   reducers: [
     {
       name: "go",
