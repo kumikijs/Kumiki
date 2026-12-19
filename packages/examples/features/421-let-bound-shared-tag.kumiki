@@ -1,0 +1,49 @@
+# Feature: a `let` bound to a tag two unions declare has a type
+# (spec/language.md).
+#
+# `Mark` and `Shot` both declare `Hit(Float)`, and `Cell` shares `Empty` with
+# the standard library's `HttpBody`. Where no type is declared, such a tag is a
+# value of the union of that variant alone, carrying the payloads written:
+# `let hit = Hit(2.5)` is a `Hit(Float)` and `let none = Empty` an `Empty`.
+# The value lands in each union whose variant holds it, so `hit` is written
+# into a `Mark` slot and a `Shot` slot alike. A match reads it as the first
+# union that declares every arm's tag: `Hit` and `Miss` are `Mark`'s, so the
+# arms cover `Mark` and `x` is its `Float`.
+#
+# The checker checks every use of such a value as it does a union's: writing
+# `hit` into an `Int` slot is E0201, `hit.value` is E0108, and a match
+# whose arms leave `Mark` uncovered is E0227. A variant written with as many
+# payloads as no union declaring its tag gives it, `Hit(1.5, 2.5)`, is E0213.
+
+type Mark = Hit(Float) | Miss
+type Shot = Hit(Float) | Wide
+type Cell = Empty | Full(Int)
+
+slot mark  : Mark  = Miss
+slot shot  : Shot  = Wide
+slot cell  : Cell  = Full(1)
+slot score : Float = 0.0
+
+reducer fire
+    on=ui.click(Fire)
+    do= let hit = Hit(2.5)
+        let none = Empty
+        mark := hit
+        shot := hit
+        cell := none
+        score := match hit with | Hit(x) -> x | Miss -> 0.0
+
+tile Fire = button(text="Fire") {id: "fire"}
+
+tile App = column(
+    Fire,
+    text("mark: " + mark.show),
+    text("shot: " + shot.show),
+    text("cell: " + cell.show),
+    text("score: " + score.show)
+) {pad: "lg", gap: "md"}
+
+app LetBoundSharedTag
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
