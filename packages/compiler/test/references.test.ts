@@ -481,6 +481,24 @@ app A
       expect(refsOf(src, "app.A")).toEqual(["tile.App@8:22", "tile.App@8:37", "effect.load@9:15"]);
     });
 
+    it("resolves a capitalised app.init callee as the effect it names", () => {
+      const src = `slot n : Int = 0
+effect Audit cap=storage.read in=Int out=Result(Text, Text)
+reducer got on=Audit.ok($v, _) do= n := 1
+tile App = column(text(n.show))
+app A
+    caps   = [storage.read]
+    routes = {"/" -> App, "/404" -> App}
+    init   = [Audit(n)]
+`;
+      expect(refsOf(src, "app.A")).toEqual([
+        "tile.App@7:22",
+        "tile.App@7:37",
+        "effect.Audit@8:15",
+        "slot.n@8:21",
+      ]);
+    });
+
     it("resolves run-reducer's argument inside a property-test invariant", () => {
       const src = `slot count : Int = 0
 reducer inc on=ui.click(B) do= count := count + 1
@@ -620,6 +638,24 @@ tile F = form(input(bind=draft))
     it("names an expect.effects entry as the effect, at its callee", () => {
       // A call and a bare name alike. Neither is the fn of the same name.
       expect(named("persist")).toEqual(["effect.persist@12:29", "effect.persist@12:53"]);
+    });
+
+    // A capitalised effect name parses as a variant, bare or called.
+    it.each([
+      { entry: "Audit", refs: ["effect.Audit@12:29"] },
+      { entry: "Audit()", refs: ["effect.Audit@12:29"] },
+      { entry: "Audit(<slots.items>)", refs: ["effect.Audit@12:29", "slot.items@12:42"] },
+      { entry: 'Audit([shout("x")])', refs: ["effect.Audit@12:29", "fn.shout@12:36"] },
+      { entry: "Some(<slots.items>)", refs: ["slot.items@12:41"] },
+    ])("reads the entry $entry as $refs", ({ entry, refs }) => {
+      const capitalised = `${decls.replace("effect shout", "effect Audit")}test t =
+    reducer-test add
+        given  = {event: {type: ui.submit, target: F}}
+        expect = {effects: [${entry}]}
+`;
+      expect(refsOf(capitalised, "test.t").filter((r) => /^(effect|slot|fn)\./.test(r))).toEqual(
+        refs,
+      );
     });
 
     it("resolves a call in a given value as the fn it calls, at its callee", () => {

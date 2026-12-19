@@ -2,7 +2,8 @@ import { check, compile, type KumikiError, lex, parse, parseFailure } from "@kum
 
 export type CheckOptions = Parameters<typeof check>[1];
 
-export type Located = { code: string; message: string; line: number; col: number };
+/** A diagnostic at its position; `kind` only when {@link locatedOf} is asked for it. */
+export type Located = { code: string; kind?: string; message: string; line: number; col: number };
 
 /** A diagnostic with the source text from its position to the end of that line. */
 export type Pointed = { code: string; message: string; text: string };
@@ -100,9 +101,10 @@ export function builtSummariesOf(src: string): string[] {
 export const messagesOf = (src: string, { warnings = true } = {}): string[] =>
   (warnings ? checkSource(src) : errorsOf(src)).map((e) => e.message).sort();
 
-export function locatedOf(src: string, { warnings = true } = {}): Located[] {
+export function locatedOf(src: string, { warnings = true, kind = false } = {}): Located[] {
   return (warnings ? checkSource(src) : errorsOf(src)).map((e) => ({
     code: e.code,
+    ...(kind ? { kind: e.kind } : {}),
     message: e.message,
     line: e.pos.line,
     col: e.pos.col,

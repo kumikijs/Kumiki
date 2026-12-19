@@ -318,6 +318,7 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
     live: {},
     effects: {},
     caps: [],
+    http: undefined,
     reducers: [
       {
         name: "fetchUser",
@@ -405,6 +406,7 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
       live: {},
       effects: {},
       caps: [],
+      http: undefined,
       reducers: [
         {
           name: "ask",

@@ -34,6 +34,7 @@ what it is:
 | an `expect.effects` entry | an effect, declared or standard | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | a `given.mocks` key | an effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | every expression — a slot value, `given.in`, `expect.panic`, an `invariant`, a mock payload, an `episode-test` `expect` | whatever the expression layer says | E0103, E0116, … |
+| `expect.panic` | a `Text`, the part of the panic message the test asks for | [E0201](./errors.md#e0201-type-mismatch) |
 | a slot value (in `given.slots`, `expect.slots` or `slots-equal`), an `expect.effects` argument, a `given.mocks` payload | a value of the slot's declared type, the effect's `in=` type, the effect's `out=` half | [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
 | a `given.event` field, when the test runs a reducer whose trigger types `$event` | a field of that type, holding a value of the field's type | [E0108](./errors.md#e0108-undef-member), [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
 | a `given` / `expect` **section** key | one of the closed set that kind accepts | [E0714](./errors.md#e0714-test-section-unknown) |
@@ -191,12 +192,14 @@ lowering does with an unrecognised one is assert something else
 ([E0713](./errors.md#e0713-test-shape-invalid)): a `reducer-test` mock that is
 not `ok(...)` / `err(...)` / `delay(...)` became a success mock, an
 `expect.effects` that is not a list became the assertion that no effect was
-emitted, and a `given` / `expect` / `mocks` (or a `given`'s `mocks` / `event`)
-that is not a record was read as an empty one, so the setup, the assertion or
-the script it was written for did not happen. The slot → value sections one
-level down — a `given`'s `slots`, a `reducer-test` `expect`'s `slots` and an
-`episode-test` `expect`'s `slots-equal` — are records the same way: one that is
-not seeded no slot, or asserted none. `slots-equal` alone also takes the bare
+emitted, an `expect.effects` entry that names no effect became the assertion
+that an effect called `?` was emitted, which no reducer does, and a `given` /
+`expect` / `mocks` (or a `given`'s `mocks` / `event`) that is not a record was
+read as an empty one, so the setup, the assertion or the script it was written
+for did not happen. The slot → value sections one level down — a `given`'s
+`slots`, a `reducer-test` `expect`'s `slots` and an `episode-test` `expect`'s
+`slots-equal` — are records the same way: one that is not seeded no slot, or
+asserted none. `slots-equal` alone also takes the bare
 name `from-log` (the log's own final values) in place of a record; it is a name
 like any other at every other position.
 
@@ -256,7 +259,7 @@ event-type ::= 'ui' '.' ui-kind                  ; aimed with `target`
 effect-list ::= '[' (effect-call (',' effect-call)*)? ']'
 ```
 
-An `effects` entry names an effect the reducer is expected to have emitted, in emit order. Written bare (`persist`), it matches an emit of that effect whatever its arguments. Written as a call (`persist(<slots.todos>)`, `ping()`), it pins them, so it takes the arguments an `emit` of that effect takes: one, or none when the effect's `in=` is `Unit` ([E0213](./errors.md#e0213-call-arity-mismatch)), and that one is a value of the `in=` type ([E0201](./errors.md#e0201-type-mismatch)). A failure on an entry's arguments prints both argument lists after `diff at:  effects[<i>].args`, as `[1] -> [2]`, because `expected:` and `actual:` print each effect by name only.
+An `effects` entry names an effect the reducer is expected to have emitted, in emit order. Written bare (`persist`), it matches an emit of that effect whatever its arguments. Written as a call (`persist(<slots.todos>)`, `ping()`), it pins them, so it takes the arguments an `emit` of that effect takes: one, or none when the effect's `in=` is `Unit` ([E0213](./errors.md#e0213-call-arity-mismatch)), and that one is a value of the `in=` type ([E0201](./errors.md#e0201-type-mismatch)). A capitalised effect is named the same way (`Audit`, `Audit(1)`), as in any position that takes a name ([E0116](./errors.md#e0116-undef-call-undef-variant-undef-qualifier)), and its parentheses are read as written: `Audit()` is a call with no arguments, as `persist()` is, so on an effect that takes an argument it is [E0213](./errors.md#e0213-call-arity-mismatch). A name that is no effect is [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) whatever its case (`nope`, `Some(1)`). An entry that names no effect — a literal (`5`, `"persist"`), a record, a list, an operator expression, a member read, an `if` — is [E0713](./errors.md#e0713-test-shape-invalid): no emit could match it, so the test would fail whatever the reducer did. A `null` entry is [E0235](./errors.md#e0235-null-value) and a wildcard written as the whole entry **E0109** ([§8.2.2](#_8-2-2-wildcards)), each alone. A failure on an entry's arguments prints both argument lists after `diff at:  effects[<i>].args`, as `[1] -> [2]`, because `expected:` and `actual:` print each effect by name only.
 
 ### 8.2.2 Wildcards
 
@@ -279,7 +282,7 @@ test addTodo-empty =
         expect = {panic: "draft cannot be empty"}
 ```
 
-A test that expects a panic passes when the reducer panics with a message that contains `expect.panic`, and fails at `diff at: (panic)` on another message or on no panic. A reducer that panics where its test expects state fails that test as an **unexpected panic**, with the panic's message where the state would be — here, the test above written with `expect = {slots: {todos: {}, draft: ""}}`:
+A test that expects a panic passes when the reducer panics with a message that contains `expect.panic`, and fails at `diff at: (panic)` on another message or on no panic. `expect.panic` is a `Text`, a literal or any expression of that type (`"Index " + at.show`, with `at` an `Int` slot); a value of another type is **E0201** (`panic: 5` is `Expected Text but got Int`), since the runner would look for its text inside the message and `panic: 5` would pass on any message that holds a 5. A reducer that panics where its test expects state fails that test as an **unexpected panic**, with the panic's message where the state would be — here, the test above written with `expect = {slots: {todos: {}, draft: ""}}`:
 
 ```
 FAIL  addTodo-empty
