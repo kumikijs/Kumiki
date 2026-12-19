@@ -398,7 +398,7 @@ A `@<group>.<name>` theme-token reference ([Style §4.3](./style.md#_4-3-token-r
 
 A test wildcard (`<any-id>` / `<slots.X>`) appears outside a `reducer-test` `expect` — in a reducer/tile/fn/app body, or in a test's `given`. Wildcards are a matching construct for the expected result only ([Wildcards](./testing.md#_8-2-2-wildcards)); they have no meaning as a value to compute or feed in.
 
-> `Test wildcard "<any-id>" is only valid inside a reducer-test \`expect\``
+> `` Test wildcard "<any-id>" is only valid inside a reducer-test `expect` ``
 
 Inside a `reducer-test` `expect`, a wildcard nested in a structured Set member or map key (`[{id: <slots.pick>}]`, `{ {x: <any-id>}: 1 }`) is E0109 too. A Set member or map key is keyed by its whole value, so a wildcard can stand in for the whole member or key and nothing smaller; one nested inside would be keyed by its own form and the test could never pass.
 
@@ -1852,7 +1852,7 @@ Testing-DSL invariants (currently E0712 to E0715; E0710–E0719 reserved for thi
 
 An `episode-test` `mocks` record binds an effect to a policy value that is not one of the four accepted forms: the bare identifiers `from-log` (replay recorded outcomes) and `ignore` (skip the effect entirely), or the constructor calls `ok(...)` (return a canned success payload) and `err(...)` (return a canned failure). Any other value — a typo like `from_log`, an arbitrary expression, or a bare reducer name — has no defined lowering in codegen and will trigger a loud `Error` at build time. The purpose of E0712 is to surface that failure earlier, at `check` time, with a source position that points at the offending value — instead of a codegen-stage throw whose stack points at the compiler.
 
-> `Mock for "<name>" must be \`from-log\`, \`ignore\`, \`ok(...)\`, or \`err(...)\``
+> `` Mock for "<name>" must be `from-log`, `ignore`, `ok(...)`, or `err(...)` ``
 
 **Fix**: Replace the mock value with one of the four accepted forms. Use `from-log` to replay from the recorded episode, `ignore` to no-op the effect, `ok(<value>)` to force a success payload, or `err(<value>)` to force a failure. See [episode-test](./testing.md).
 
@@ -1867,7 +1867,7 @@ Four kinds of position have one today:
 - An `expect.effects` entry that names no effect: a literal (`5`, `"persist"`), a record, a list, an operator expression, a member read or an `if`. `effectListJs` lowered it to an expected effect called `?`, which no reducer emits, so the test failed whatever the reducer did, at `diff at:  effects[<i>].effect` when the slots matched and the counts agreed, as if the reducer were wrong. An entry is an effect's name, bare or called and whatever its case ([Testing §8.2.1](./testing.md#_8-2-1-syntax)); a name that is no effect is [E0104](#e0104-undef-effect-init-not-effect-call), a `null` entry is [E0235](#e0235-null-value) and a wildcard written as the whole entry is [E0109](#e0109-test-wildcard-misuse), and none of them is also E0713 at `check`. Codegen lowers neither the `null` nor that wildcard, and throws the E0713 message for each.
 - A position read as a record of named parts that holds something else: a test's `given`, a `reducer-test`'s or `episode-test`'s `expect`, an `episode-test`'s `mocks`, the `mocks` and `event` sections of a `given`, and the slot → value sections: a `given`'s `slots`, a `reducer-test` `expect`'s `slots`, and an `episode-test` `expect`'s `slots-equal` (which also takes the bare name `from-log`). Every reader asks such a position for its fields, and a name or a literal has none, so the whole clause was read as empty. `given = setup` sets nothing and the reducer runs from the slots' declared defaults, an `expect = 41` asserts nothing, `mocks = 41` scripts nothing, and `given = {slots: 41, …}` with `expect = {slots: 41}` seeds no slot and asserts none, so each test passes against a state or an outcome nobody chose. `{}` is the empty record and is accepted. A `tile-test`'s `expect` is a tile expression and a `property-test`'s `invariant` is an expression, so neither is a record position.
 
-> `Mock for "<name>" must be \`ok(...)\`, \`err(...)\`, or \`delay(ms, ok(...)|err(...))\``
+> `` Mock for "<name>" must be `ok(...)`, `err(...)`, or `delay(ms, ok(...)|err(...))` ``
 > `` `expect.effects` must be a list of effects ``
 
 > `` An `expect.effects` entry must name an effect, `<effect>` or `<effect>(…)` ``

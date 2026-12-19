@@ -358,7 +358,7 @@ union にはメンバー表が無く、フィールドも無い：variant はペ
 
 テスト用ワイルドカード（`<any-id>` / `<slots.X>`）が `reducer-test` の `expect` 以外の場所 — reducer / tile / fn / app の本体、あるいはテストの `given` — に出現している。ワイルドカードは期待結果側の照合構文（[ワイルドカード](./testing.md#_8-2-2-wildcards)）であり、計算する値としても、入力として与える値としても意味を持たない。
 
-> `Test wildcard "<any-id>" is only valid inside a reducer-test \`expect\``
+> `` Test wildcard "<any-id>" is only valid inside a reducer-test `expect` ``
 
 `reducer-test` の `expect` の中でも、構造を持つ Set の要素や map のキーの内側に入れ子になったワイルドカード（`[{id: <slots.pick>}]`、`{ {x: <any-id>}: 1 }`）は E0109 になる。Set の要素や map のキーはその値全体でキー付けされるので、ワイルドカードが代わりになれるのは要素やキーの全体だけで、それより小さい部分にはなれない。内側に入れ子になったものはワイルドカード自身の形でキー付けされ、そのテストは決して通らない。
 
@@ -1812,7 +1812,7 @@ strict-icons 検査は `check(program, { strictIcons: true, iconNames })` で有
 
 `episode-test` の `mocks` レコードで、ある effect に対するモック値が受理される 4 形式のいずれでもない。受理されるのは、bare 識別子の `from-log`（記録済みの結果をリプレイ）と `ignore`（effect 全体をスキップ）、およびコンストラクタ呼び出しの `ok(...)`（成功ペイロードを固定）と `err(...)`（失敗ペイロードを固定）。他の値 — `from_log` のようなタイポ、任意の式、bare な reducer 名など — は codegen 側で降ろし方が定義されておらず、build 時に loud な `Error` として throw される。E0712 の役割は、その失敗をより早い `check` 段で、offending value を指す `pos` 付きの診断として浮かび上がらせること — codegen 段の throw（スタックが compiler を指す）ではなく、ソース位置を指した診断で受け取れるようにする。
 
-> `Mock for "<name>" must be \`from-log\`, \`ignore\`, \`ok(...)\`, or \`err(...)\``
+> `` Mock for "<name>" must be `from-log`, `ignore`, `ok(...)`, or `err(...)` ``
 
 **修正**：モック値を 4 形式のいずれかに置換する。記録済みエピソードから再生するなら `from-log`、effect を no-op にするなら `ignore`、成功結果を固定するなら `ok(<value>)`、失敗結果を固定するなら `err(<value>)`。詳細は [episode-test](./testing.md)。
 
@@ -1827,7 +1827,7 @@ strict-icons 検査は `check(program, { strictIcons: true, iconNames })` で有
 - `expect.effects` の要素が effect を名指していない：リテラル（`5`、`"persist"`）、レコード、リスト、演算子式、メンバの読み出し、`if`。`effectListJs` はこれを `?` という名の期待される effect に降ろしていたが、そんな effect を emit する reducer は無い。そのためテストは reducer が何をしても失敗し（slot が一致し個数も合うときは `diff at:  effects[<i>].effect` で）、reducer の誤りであるかのように見えた。要素は effect の名前であり、裸でも呼び出しでもよく、大文字始まりかどうかも問わない（[テスト §8.2.1](./testing.md#_8-2-1-構文)）。effect でない名前は [E0104](#e0104-undef-effect-init-not-effect-call)、`null` の要素は [E0235](#e0235-null-value)、要素全体として書かれたワイルドカードは [E0109](#e0109-test-wildcard-misuse) であり、`check` ではどれも E0713 を重ねない。codegen は `null` もそのワイルドカードも lowering せず、それぞれについて E0713 のメッセージを投げる。
 - 名前付きの部分からなるレコードとして読まれる位置に、別のものが書かれている：テストの `given`、`reducer-test` / `episode-test` の `expect`、`episode-test` の `mocks`、`given` の `mocks` / `event` セクション、そして slot → 値のセクション：`given` の `slots`、`reducer-test` の `expect` の `slots`、`episode-test` の `expect` の `slots-equal`（こちらは裸の名前 `from-log` も取る）。読み手はどれもこの位置にフィールドを尋ねるが、名前やリテラルにはフィールドが無いため、節全体が空として読まれていた。`given = setup` は何も設定せず reducer は slot の宣言時の既定値から走り、`expect = 41` は何も主張せず、`mocks = 41` は何も台本にせず、`given = {slots: 41, …}` と `expect = {slots: 41}` はどの slot も設定せずどの slot も主張しない——どのテストも、誰も選んでいない状態や結果に対して成功する。`{}` は空のレコードとして受理する。`tile-test` の `expect` は tile 式、`property-test` の `invariant` は式なので、どちらもレコード位置ではない。
 
-> `Mock for "<name>" must be \`ok(...)\`, \`err(...)\`, or \`delay(ms, ok(...)|err(...))\``
+> `` Mock for "<name>" must be `ok(...)`, `err(...)`, or `delay(ms, ok(...)|err(...))` ``
 > `` `expect.effects` must be a list of effects ``
 
 > `` An `expect.effects` entry must name an effect, `<effect>` or `<effect>(…)` ``
