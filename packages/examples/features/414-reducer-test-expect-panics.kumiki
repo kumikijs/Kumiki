@@ -1,0 +1,45 @@
+# Feature (testing.md): a reducer-test's `expect` is an expression the test
+# evaluates, and evaluating it can panic, as an index past the end of a list
+# does. `kumiki check` cannot rule that out, since an index panics only once
+# it is read, so the runner reports it: the test fails at `diff at: (expect)`
+# with the expectation's panic, whatever the reducer did. The reducer's own
+# panic, expected or not, is not reported in its place.
+#
+# `take-shows-the-item` reads the text it expects through `items[1]`, which
+# evaluates. Written with `items[5]`, the same test fails with:
+#
+#   expected: an expect that evaluates
+#   actual:   panic: "Index 5 is out of range for a List of length 2"
+#   diff at:  (expect)
+#
+# It fails the same way under `given.mocks`. A panic in `given` is still a
+# throw in the test's body, printed on an `error:` line.
+
+slot items : List(Int) = [10, 20]
+slot at    : Int       = 0
+slot shown : Text      = "none"
+
+reducer take on=ui.click(TakeBtn) do= shown := items[at].show
+
+tile TakeBtn = button(text="Take") {id: "take"}
+tile App = column(TakeBtn, text("shown: " + shown)) {pad: "lg", gap: "md"}
+
+app ReducerTestExpectPanics
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test take-shows-the-item =
+    reducer-test take
+        given  = {slots: {items: [10, 20], at: 1}, event: {type: ui.click, target: TakeBtn}}
+        expect = {slots: {shown: items[1].show}, effects: []}
+
+test take-past-the-end-panics =
+    reducer-test take
+        given  = {slots: {items: [10, 20], at: 5}, event: {type: ui.click, target: TakeBtn}}
+        expect = {panic: "out of range"}
+
+test take-past-the-end-panics-mocked =
+    reducer-test take
+        given  = {slots: {items: [10, 20], at: 5}, event: {type: ui.click, target: TakeBtn}, mocks: {}}
+        expect = {panic: "out of range"}

@@ -86,10 +86,10 @@ const DIGIT_IN_NUMBER = [
 
 /** `[1][3]` indexes past the end of a one-item list, so this test's body throws. */
 const THROWING_TEST = [
-  "test expect-panics =",
+  "test seed-panics =",
   "    reducer-test inc",
-  "        given  = {slots: {count: 0}, event: {type: ui.click, target: Btn1}}",
-  "        expect = {slots: {count: [1][3]}, effects: []}",
+  "        given  = {slots: {count: [1][3]}, event: {type: ui.click, target: Btn1}}",
+  "        expect = {slots: {count: 1}, effects: []}",
 ];
 const THROWN = "Index 3 is out of range for a List of length 1";
 
@@ -378,9 +378,7 @@ describe("the gate judges only tests that passed before", () => {
 describe("a test whose body throws", () => {
   it("is a failing test that says what it threw, with no patch planned from it", async () => {
     const file = seedLines([...DIGIT_IN_IDENTIFIER, ...THROWING_TEST]);
-    const { result: outcome, lines } = await printed(() =>
-      fixFromTest(file, "expect-panics", false),
-    );
+    const { result: outcome, lines } = await printed(() => fixFromTest(file, "seed-panics", false));
 
     expect(outcome.status).toBe("no-patch");
     if (outcome.status === "no-patch") {
@@ -389,7 +387,7 @@ describe("a test whose body throws", () => {
     }
     expect(lines.join("\n")).toContain(
       [
-        '(no auto-patch available) for failing test "expect-panics":',
+        '(no auto-patch available) for failing test "seed-panics":',
         `  error:    ${THROWN}`,
         "  reason: test-threw",
       ].join("\n"),
@@ -397,7 +395,7 @@ describe("a test whose body throws", () => {
   });
 
   it("does not keep another test in the file from being repaired", async () => {
-    // `expect-panics` fails before the patch and after it, so the gate does not
+    // `seed-panics` fails before the patch and after it, so the gate does not
     // count it against the patch.
     const file = seedLines([...DIGIT_IN_IDENTIFIER, ...THROWING_TEST]);
     const outcome = await runFixFromTest(file, "inc-adds-two", true);
@@ -412,8 +410,8 @@ describe("a test whose body throws", () => {
       ...DIGIT_IN_IDENTIFIER,
       "test step-picks =",
       "    reducer-test inc",
-      "        given  = {slots: {count: 0}, event: {type: ui.click, target: Btn1}}",
-      "        expect = {slots: {count: [0, 1][step()]}, effects: []}",
+      "        given  = {slots: {count: [0, 1][step()]}, event: {type: ui.click, target: Btn1}}",
+      "        expect = {slots: {count: 2}, effects: []}",
     ]);
     const before = readFileSync(file, "utf8");
     const thrown = "Index 2 is out of range for a List of length 2";

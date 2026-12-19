@@ -238,6 +238,17 @@ FAIL  addTodo-empty
   diff at:  (unexpected panic)
 ```
 
+A test's `expect` is an expression too, and evaluating it can panic. `kumiki check` cannot rule that out, since an index past the end of a list panics only once it is read, so the runner reports it: the test fails at `diff at: (expect)`, with the expectation's panic where the outcome would be, whatever the reducer did. The reducer's own panic, expected or not, is not reported in its place, where it would read as the cause. Here, the test above written with `expect = {panic: ["draft cannot be empty"][1]}`:
+
+```
+FAIL  addTodo-empty
+  expected: an expect that evaluates
+  actual:   panic: "Index 1 is out of range for a List of length 1"
+  diff at:  (expect)
+```
+
+It fails the same way with `given.mocks` ([§8.5](#_8-5-effect-mock)). A panic in `given`, or in a tile-test's `expect` ([§8.4](#_8-4-tile-snapshot-tests)), is still a throw in the test's body, reported on an `error:` line ([§8.7.1](#_8-7-1-output)).
+
 ### 8.2.5 The route slot
 
 `route` is maintained by the runtime rather than declared by a program ([§3.2](./routing.md#_3-2-current-route-state)), so there is no `slot route` for `given.slots` to override — and the harness would otherwise build its slot table without one, leaving a reducer that reads `route.path` to panic on an absent slot.
@@ -658,7 +669,7 @@ FAIL  counter-display
 
 A value in a report — the `expected` and `actual` lines of a reducer-test or an `episode-test`, a property-test's counterexample, each side of the value arrow, both values of a scenario's `state` failure line ([§8.10](#_8-10-the-three-layers-of-tooling-verification)) and the `final state` line `kumiki_run_scenario` returns — is written as its JSON, so a `Text` keeps its quotes and `"5"` reads apart from `5`. JSON has no form for two kinds of value, and those are written as `.show` writes them ([Standard Library §2.2.7](./stdlib.md#_2-2-7-int-float)): a `Bytes` is its base64 text, in quotes ([§2.2.10](./stdlib.md#_2-2-10-bytes)), and a `Float` that is not finite is `NaN`, `Infinity` or `-Infinity`. A reducer-test that expects `Bytes.from-bytes([168])` where the reducer wrote `Bytes.from-bytes([1, 2])` reports `diff at:  slots.blob  "qA==" -> "AQI="`, and one that expects `1.0 / 0.0` where the reducer wrote `-1.0 / 0.0` reports `Infinity -> -Infinity`. A scenario's `state` expects a `Bytes` in that same form. `"blob": "AQI="` matches a slot holding `Bytes.from-bytes([1, 2])`, and `"blob": "qA=="` fails with `state blob: expected "qA==", got "AQI="`. An object of the bytes at its indexes, `{"0": 1, "1": 2}`, matches it too. A negative zero is `0`, as `.show` writes it.
 
-A test whose body throws is a `FAIL` of that test alone, with what it threw on an `error:` line under it; the file's other tests still run and report. A panic is shown by its message, or as `KumikiPanic` when it has none. Anything else keeps its kind — `TypeError: …` — since it points at the compiler or the runtime rather than at the program, and a thrown value that is not an error is shown as JSON. A panic in the reducer or the tile under test is not such a throw: it is the test's outcome, expected or unexpected ([§8.2.4](#_8-2-4-expecting-a-panic), [§8.4](#_8-4-tile-snapshot-tests)).
+A test whose body throws is a `FAIL` of that test alone, with what it threw on an `error:` line under it; the file's other tests still run and report. A panic is shown by its message, or as `KumikiPanic` when it has none. Anything else keeps its kind — `TypeError: …` — since it points at the compiler or the runtime rather than at the program, and a thrown value that is not an error is shown as JSON. A panic in the reducer or the tile under test is not such a throw: it is the test's outcome, expected or unexpected ([§8.2.4](#_8-2-4-expecting-a-panic), [§8.4](#_8-4-tile-snapshot-tests)). Nor is a panic in a reducer-test's `expect`, which fails that test at `diff at: (expect)` ([§8.2.4](#_8-2-4-expecting-a-panic)).
 
 A file that does not compile runs no test. The runner names the file by its resolved (absolute) path and prints each diagnostic as `kumiki check` does, warnings before errors — `<severity> <code> <kind> at <line>:<col>: <message>` — adding the `test` a diagnostic sits inside:
 
