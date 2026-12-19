@@ -24,6 +24,7 @@ async function replay(episodes: EpisodeLogEntry[]) {
       reducers: app.reducers,
       effects: app.effects,
       caps: app.caps,
+      http: app.http,
     },
     episodes,
     mocks: { loadUser: { policy: "from-log" } },

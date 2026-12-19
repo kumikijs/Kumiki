@@ -32,6 +32,7 @@ test-expr ::= reducer-test | tile-test | episode-test | property-test
 | `expect.effects` の要素 | effect（宣言されたもの、または標準 effect） | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | `given.mocks` のキー | effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | すべての式——slot の値、`given.in`、`expect.panic`、`invariant`、モックのペイロード、`episode-test` の `expect` | 式レイヤの規則どおり | E0103 / E0116 など |
+| `expect.panic` | `Text`（テストが求める panic メッセージの一部） | [E0201](./errors.md#e0201-type-mismatch) |
 | slot の値（`given.slots` / `expect.slots` / `slots-equal`）、`expect.effects` の引数、`given.mocks` のペイロード | slot の宣言された型・effect の `in=` 型・effect の `out=` の該当側の値 | [E0201](./errors.md#e0201-type-mismatch)、[E0213](./errors.md#e0213-call-arity-mismatch)、[E0214](./errors.md#e0214-missing-record-field)、[E0215](./errors.md#e0215-unknown-record-field)、[E0216](./errors.md#e0216-unknown-variant) |
 | `given.event` のフィールド（テストが走らせる reducer のトリガが `$event` の型を宣言しているとき） | その型のフィールドで、そのフィールドの型の値を持つもの | [E0108](./errors.md#e0108-undef-member)、[E0201](./errors.md#e0201-type-mismatch)、[E0213](./errors.md#e0213-call-arity-mismatch)、[E0214](./errors.md#e0214-missing-record-field)、[E0215](./errors.md#e0215-unknown-record-field)、[E0216](./errors.md#e0216-unknown-variant) |
 | `given` / `expect` の**セクション**キー | そのテスト種別が受理する閉じた集合の 1 つ | [E0714](./errors.md#e0714-test-section-unknown) |
@@ -64,7 +65,7 @@ event の `type` のうち定義を名指すものの 1 つは effect の結果�
 
 `reducer-test` と `tile-test` では、ハーネスがまず slot テーブルをリセットし（各 slot を宣言した値に、`route` を空 route に。[§8.2.5](#_8-2-5-the-route-slot)）、その後で `given.slots` を評価して適用する。したがって seed が読む slot は宣言した値を保持しており、直前のテストが残した値にはならない。`route` を読む seed は、実行の最初のテストでも空 route を読む。テストの残りは、`expect` も含めて、seed を適用した後の slot テーブルを読む。
 
-いくつかの位置は名前ではなく**形**を検査する。認識できない形に対して lowering が別の主張をしてしまうからである（[E0713](./errors.md#e0713-test-shape-invalid)）：`reducer-test` のモックが `ok(...)` / `err(...)` / `delay(...)` でなければ成功モックになり、`expect.effects` がリストでなければ「effect は何も emit されなかった」という主張になり、`given` / `expect` / `mocks`（や `given` の `mocks` / `event`）がレコードでなければ空のレコードとして読まれ、書いたはずのセットアップ・主張・台本が起きない。一段下の slot → 値のセクション——`given` の `slots`、`reducer-test` の `expect` の `slots`、`episode-test` の `expect` の `slots-equal`——も同じくレコードであり、そうでなければどの slot も設定せず、どの slot も主張しなかった。`slots-equal` だけはレコードの代わりに裸の名前 `from-log`（ログ自身の最終値）も取る。それ以外のどの位置でも、`from-log` は他と同じただの名前である。
+いくつかの位置は名前ではなく**形**を検査する。認識できない形に対して lowering が別の主張をしてしまうからである（[E0713](./errors.md#e0713-test-shape-invalid)）：`reducer-test` のモックが `ok(...)` / `err(...)` / `delay(...)` でなければ成功モックになり、`expect.effects` がリストでなければ「effect は何も emit されなかった」という主張になり、effect を名指さない `expect.effects` の要素は、どの reducer も emit しない `?` という effect が emit されたという主張になり、`given` / `expect` / `mocks`（や `given` の `mocks` / `event`）がレコードでなければ空のレコードとして読まれ、書いたはずのセットアップ・主張・台本が起きない。一段下の slot → 値のセクション——`given` の `slots`、`reducer-test` の `expect` の `slots`、`episode-test` の `expect` の `slots-equal`——も同じくレコードであり、そうでなければどの slot も設定せず、どの slot も主張しなかった。`slots-equal` だけはレコードの代わりに裸の名前 `from-log`（ログ自身の最終値）も取る。それ以外のどの位置でも、`from-log` は他と同じただの名前である。
 
 参照グラフもテスト本体を同じように、セクションごとに読む（[AI 編集 §9.2](./ai-edit.md#_9-2-kumiki-cli)）。上で解決される名前はどれもテストからの参照であり、`kumiki refs` はその名前のもとにテストを挙げる。テスト種別のどのセクションも名指さないキーの下には、参照は 1 つも無い。セクション名がセクションであるのは、それが属する `given` / `expect` の最上位だけである——`slots` の下の `mocks` や `effects` は他と同じ slot である。`for-all` の名前は、テストがそれを読むどこでも生成された値であり、同名の `fn` や slot ではない。`kumiki rename` はこれらの名前を、テストが書いたその場所で書き換える：呼び出し、`expect.effects` の要素、`<slots.X>`、event の `target`、event の `type` の effect や tile、そしてレコードのキー——`slots` / `slots-equal` のキー、`mocks` のキー——である。キーを値と兼ねて `{count}` と書くと、1 つのトークンが 2 つの名前になる。値が同じ slot なら、書き換えは両方を改名する。値が別のもの——`for-all` の名前や、モックの台本（`ignore` という effect に対する `{ignore}`）——なら、`rename` はキーと一緒に値まで変えることはせず、その名前を拒否する。
 
@@ -102,7 +103,7 @@ event-type ::= 'ui' '.' ui-kind                  ; `target` で向ける
 effect-list ::= '[' (effect-call (',' effect-call)*)? ']'
 ```
 
-`effects` の各エントリは、reducer が emit したと期待する effect を emit 順に名指す。裸で書く（`persist`）と、その effect の emit に引数を問わずマッチする。呼び出しとして書く（`persist(<slots.todos>)`、`ping()`）と引数まで固定するので、その effect の `emit` が取る引数を取る：1 つ、effect の `in=` が `Unit` なら 0 個（[E0213](./errors.md#e0213-call-arity-mismatch)）で、その 1 つは `in=` の型の値（[E0201](./errors.md#e0201-type-mismatch)）。エントリの引数で失敗すると、`diff at:  effects[<i>].args` の後に両側の引数リストを `[1] -> [2]` のように表示する。`expected:` と `actual:` は各 effect を名前だけで表示するからである。
+`effects` の各エントリは、reducer が emit したと期待する effect を emit 順に名指す。裸で書く（`persist`）と、その effect の emit に引数を問わずマッチする。呼び出しとして書く（`persist(<slots.todos>)`、`ping()`）と引数まで固定するので、その effect の `emit` が取る引数を取る：1 つ、effect の `in=` が `Unit` なら 0 個（[E0213](./errors.md#e0213-call-arity-mismatch)）で、その 1 つは `in=` の型の値（[E0201](./errors.md#e0201-type-mismatch)）。大文字始まりの effect も同じように名指す（`Audit`、`Audit(1)`）。名前を取るどの位置とも同じである（[E0116](./errors.md#e0116-undef-call-undef-variant-undef-qualifier)）。括弧は書いたとおりに読むので、`Audit()` は `persist()` と同じく引数のない呼び出しであり、引数を取る effect なら [E0213](./errors.md#e0213-call-arity-mismatch) になる。effect でない名前は、大文字始まりかどうかによらず [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) になる（`nope`、`Some(1)`）。effect を名指さないエントリ——リテラル（`5`、`"persist"`）、レコード、リスト、演算子式、メンバの読み出し、`if`——は [E0713](./errors.md#e0713-test-shape-invalid) である：どの emit もそれに一致しえないので、reducer が何をしてもテストは失敗することになる。`null` のエントリは [E0235](./errors.md#e0235-null-value)、エントリ全体として書かれたワイルドカードは **E0109**（[§8.2.2](#_8-2-2-wildcards)）で、どちらもそれだけを報告する。エントリの引数で失敗すると、`diff at:  effects[<i>].args` の後に両側の引数リストを `[1] -> [2]` のように表示する。`expected:` と `actual:` は各 effect を名前だけで表示するからである。
 
 ### 8.2.2 ワイルドカード {#_8-2-2-wildcards}
 
@@ -125,7 +126,7 @@ test addTodo-empty =
         expect = {panic: "draft cannot be empty"}
 ```
 
-panic を期待するテストは、reducer が `expect.panic` を含むメッセージで panic したときに通り、別のメッセージのとき、または panic しなかったときは `diff at: (panic)` で失敗する。テストが状態を期待しているところで reducer が panic すると、そのテストは**予期しない panic** として失敗し、状態があるはずの位置に panic のメッセージを示す——上のテストを `expect = {slots: {todos: {}, draft: ""}}` で書いた場合：
+panic を期待するテストは、reducer が `expect.panic` を含むメッセージで panic したときに通り、別のメッセージのとき、または panic しなかったときは `diff at: (panic)` で失敗する。`expect.panic` は `Text` であり、リテラルでもその型の任意の式（`at` を `Int` の slot として `"Index " + at.show`）でもよい。別の型の値は **E0201** である（`panic: 5` なら `Expected Text but got Int`）。これを許すと、ランナーは値のテキストをメッセージの中から探すため、`panic: 5` は 5 を含むどのメッセージでも通ってしまう。テストが状態を期待しているところで reducer が panic すると、そのテストは**予期しない panic** として失敗し、状態があるはずの位置に panic のメッセージを示す——上のテストを `expect = {slots: {todos: {}, draft: ""}}` で書いた場合：
 
 ```
 FAIL  addTodo-empty

@@ -15,11 +15,13 @@ import {
   bareNameAt,
   type EventEffect,
   eventParts,
+  expectedEffect,
   fitsRecordPosition,
   type GivenSection,
   givenSection,
   isRecordValue,
   isSectionName,
+  NAMES_NO_EFFECT_MESSAGE,
   nearestSection,
   notARecordMessage,
   type RecordPosition,
@@ -42,6 +44,7 @@ import {
 import { effectOutcomeType } from "./effect.ts";
 import { checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
+import { prim } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import { eventPayloadType } from "./reducer.ts";
 import { checkRouteSeed, isTestSlot } from "./slot.ts";
@@ -109,8 +112,9 @@ function misplacedWildcards(t: TestDef): Map<Wildcard, WildcardMisplace> {
       case "effects":
         if (value.kind !== "ListLit") break;
         for (const it of value.items) {
+          const named = expectedEffect(it);
           if (it.kind === "Wildcard") place(it, "effect");
-          else if (it.kind === "Call") for (const a of it.args) compared(a);
+          else if (named) for (const a of named.args ?? []) compared(a);
           else within(it, "in-expression");
         }
         break;
@@ -283,7 +287,7 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
       message: BUILTIN_TILES.has(tileTarget)
         ? `Tile-test target "${tileTarget}" is a built-in tile — a tile-test can only name a tile the program defines`
         : `Reference to undefined tile "${t.target}"`,
-      pos: t.pos,
+      pos: t.targetPos ?? t.pos,
     });
   }
   checkTileTestInput(t, sym, errors);
@@ -412,6 +416,7 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
           break;
         case "panic":
           checkExpr(f.value, sym, errors, expected);
+          checkAgainst(f.value, prim("Text", f.value.pos), sym, errors, expected);
           break;
         default:
           assertNever(f.section);
@@ -691,11 +696,22 @@ function checkTestEffects(list: Expr, sym: SymbolTable, errors: KumikiError[], c
     return;
   }
   for (const item of list.items) {
-    const name = item.kind === "Call" ? item.callee : item.kind === "Ref" ? item.name : undefined;
-    if (name === undefined) {
+    const named = expectedEffect(item);
+    if (named === undefined) {
+      // `null` is E0235 wherever it is written, and a whole-entry wildcard is E0109 from the
+      // placement walk, so neither is also this.
       if (item.kind === "Null") checkExpr(item, sym, errors, ctx);
+      else if (item.kind !== "Wildcard") {
+        errors.push({
+          code: "E0713",
+          kind: "test-shape-invalid",
+          message: NAMES_NO_EFFECT_MESSAGE,
+          pos: item.pos,
+        });
+      }
       continue;
     }
+    const { name, args } = named;
     const input = effectInput(name, sym);
     if (!input) {
       errors.push({
@@ -705,15 +721,15 @@ function checkTestEffects(list: Expr, sym: SymbolTable, errors: KumikiError[], c
         pos: item.pos,
       });
     }
-    if (item.kind !== "Call") continue;
-    for (const a of item.args) checkExpr(a, sym, errors, ctx);
+    if (args === undefined) continue;
+    for (const a of args) checkExpr(a, sym, errors, ctx);
     if (!input) continue;
-    const arity = emitArityError(name, input.inType, item.args.length, sym, item.pos);
+    const arity = emitArityError(name, input.inType, args.length, sym, item.pos);
     if (arity) {
       errors.push(arity);
       continue;
     }
-    const arg = item.args[0];
+    const arg = args[0];
     if (arg) checkAgainst(arg, input.inType, sym, errors, ctx, "E0201", input.omittable);
   }
 }

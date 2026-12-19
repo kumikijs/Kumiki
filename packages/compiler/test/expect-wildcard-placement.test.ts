@@ -94,7 +94,6 @@ describe("a wildcard in a reducer-test `expect` stands where the test compares a
       "persist, persist(<slots.xs>.push(1))",
       "<slots.xs>",
     ],
-    ["an operand standing as an expected effect", "n: 5", "<slots.n> + 1", "<slots.n>"],
     ["`<any-id>` as an operand", "n: <any-id> + 1", "persist", "<any-id>"],
   ])("reports one as %s (E0109)", (_where, slots, effects, w) => {
     expect(summariesOf(expecting(slots, effects))).toEqual([partOfExpression(w)]);
