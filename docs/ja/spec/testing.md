@@ -391,7 +391,7 @@ test loadUser-success =
 
 outcome は payload を 1 つ運ぶので、`ok(...)` と `err(...)` はちょうど 1 つの引数を取る。`Unit` の側ではそれは `()` であり、`in=Unit` の effect の emit のように `ok()` とは書かず、`ok(())` と書く。`delay(...)` はちょうどミリ秒と outcome 1 つを取る。それ以外の個数はその呼び出しでの [E0213](./errors.md#e0213-call-arity-mismatch)（`Mock "<form>" for "<effect>" expects <n> argument(s) but got <m>`）である。検査がなければ、余分な引数は何も言わずに捨てられ、足りない payload は `null` として `.ok` / `.err` reducer に届く。そのとき `err()` は、`Text` で失敗する `storage.*`・`session.*`・`indexed.*` の effect ではテキスト `"null"` を、それ以外では `null` そのものを届けることになる。`Unit` の側の `()` も `null` なので、そこでの検査は書き方を `ok(())` 1 つに保つ。呼び出しの個数が誤っていても、どの引数の名前も解決され、`delay` の個数を超えた outcome は呼び出しではなく outcome として読まれる。payload を effect の `out=` の片側に照らすのは、その呼び出しの個数が正しいときだけである。`episode-test` の `ok(...)` / `err(...)`（[§8.6](#_8-6-episode-replay)）も同じ規則に従う。
 
-mock のある effect が emit されると、その結果がその effect の `.ok` / `.err` reducer に届く。mock の `value` は reducer の 1 番目の bind に、その結果が答える emit の入力は 2 番目の bind に入る。マウントでも同じである。
+mock のある effect が emit されると、その結果がその effect の `.ok` / `.err` reducer に届く。mock の `value` は reducer の 1 番目の bind に、その結果が答える emit の入力は 2 番目の bind に入る。mock された `err` の `status` を `app.http` が振り向けるとき（`on-401` / `on-403` / `on-5xx`、[認証](./http.md#_6-3-認証)）は、その `err` は名指された reducer にも、effect 自身の `.err` reducer の後に同じ bind で届き、その reducer の emit もループに加わる。マウントでも同じである。どの `.err` reducer にもそうした reducer にも届かない mock の `err` は、黙って通らずにテストを失敗させる（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities) の失敗を黙らせない約束）。
 
 この連鎖は、テスト対象の reducer を含めて最大 10000 個の reducer を走らせる。そこでまだ走らせるものがある連鎖 — 毎回答える mock のもとで自身の effect を再び emit する `.ok` reducer — は静止することがないので、そこで止められ、`expect` が何を挙げていてもテストを**失敗**させる。止まった時点の slot を、連鎖が終わったかのように判定することはしない。`actual` は次に走るはずだった reducer を名指す：
 
