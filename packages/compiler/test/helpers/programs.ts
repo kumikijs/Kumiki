@@ -4,6 +4,21 @@ type AppOptions = { caps?: string | undefined; init?: string | undefined };
 export const LOAD_EFFECT =
   "effect load cap=storage.read in=Text out=Result(Text, Text) map-request={key: $1, decode: Decoder.Json(Text)}";
 
+/**
+ * An app whose one effect `name` takes `input` and answers a `Text` that a reducer on its `.ok`
+ * keeps in the slot `got`, with `init` written as the app's init list. The list opens at 5:68 when
+ * `caps` is `storage.read`.
+ */
+export const initCalling = (
+  init: string,
+  { name = "load", input = "Text", caps = "storage.read" } = {},
+): string => `slot got : Text = ""
+effect ${name} cap=storage.read in=${input} out=Result(Text, Text)
+reducer stored on=${name}.ok($v, _) do= got := $v
+tile App = column(text(got))
+app A caps=[${caps}] routes={"/" -> App, "/404" -> App} init=[${init}]
+`;
+
 /** `defs` completed into a program by an app that routes every path to the tile `App` it declares. */
 export const withApp = (defs: string, { caps = "", init = "" }: AppOptions = {}): string =>
   `${defs}

@@ -1,0 +1,47 @@
+# Feature (forms.md): `error(field=…)` steps through `.get` on a program's own
+# union that reads as an `Option` or a `Result`, as it does through that type.
+# `reply` is a `ReplyTo`, whose `Some` holds an email address, and `cc` the
+# `Option` it reads as: each field's tile shows the failure at its own `.get`.
+#
+# Both start `Some("")`, which a declared default may hold, so both tiles say
+# the address is invalid. A valid address lands and leaves its tile nothing to
+# say; an invalid one is refused, and only its own tile says so.
+#
+# A path through such a union names only what is at or below it, as it does
+# through the `Option` or `Result`. `draft.get.title` passes over the empty
+# `body` beside it, so its tile is quiet and a title lands while the body is
+# still empty. `job.get` names `Ok`'s payload, so the empty `Err` it holds is
+# beside the path, and `tags.get[0]` names the first tag, not the second.
+
+type ReplyTo = Some(Text where email) | None
+type Post    = {title: Text where nonempty, body: Text where nonempty}
+type Draft   = Some(Post) | None
+type Job     = Ok(Text where email) | Err(Text where nonempty)
+type Tags    = Some(List(Text where email)) | None
+
+slot reply : ReplyTo                  = Some("")
+slot cc    : Option(Text where email) = Some("")
+slot draft : Draft                    = Some({title: "Hi", body: ""})
+slot job   : Job                      = Err("")
+slot tags  : Tags                     = Some(["ada@example.com", "bob"])
+
+tile App = column(
+    text("[reply]"),
+    input(bind=reply.get, type="email", id="reply"),
+    error(field=reply.get),
+    text("[cc]"),
+    input(bind=cc.get, type="email", id="cc"),
+    error(field=cc.get),
+    text("[title]"),
+    input(bind=draft.get.title, id="title"),
+    error(field=draft.get.title),
+    text("[job]"),
+    error(field=job.get),
+    text("[tag]"),
+    error(field=tags.get[0]),
+    text("[end]"))
+
+app ErrorFieldUnionGet
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

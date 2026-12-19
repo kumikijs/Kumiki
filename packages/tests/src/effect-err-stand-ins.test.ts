@@ -74,7 +74,7 @@ async function reducerTestSlots(
   const app = (await loadSource(src, capabilities)) as LiveApp;
   _stdlibTest.runReducerTestFlow({
     name: "mocked",
-    app,
+    app: { ...app, http: app.http },
     target: "boot",
     el: {},
     mocks: { run: mock },
@@ -124,7 +124,7 @@ async function replaySlots(
 ): Promise<Record<string, unknown>> {
   const app = (await loadSource(src, capabilities)) as LiveApp;
   const report = replayEpisodes({
-    app,
+    app: { ...app, http: app.http },
     // Through JSON, because that is how an episode reaches `kumiki replay`.
     episodes: [JSON.parse(JSON.stringify(episode)) as EpisodeLogEntry],
     mocks: { run: mock },
@@ -253,7 +253,7 @@ describe("a stand-in's err on a storage-family effect is the Text the real app d
     const app = (await loadSource(failingAtBoot("storage.read", `{key: "k"}`))) as LiveApp;
     const result = _stdlibTest.runEpisodeTest({
       name: "mocked",
-      app,
+      app: { ...app, http: app.http },
       episodes: [bootEpisode({ outcome: "err", value: "recorded" })],
       mocks: { run: { policy: "fixed", outcome: "err", value: { message: "blocked" } } },
       expect: { slotsEqual: { problem: "blocked" }, noPanics: true },

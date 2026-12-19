@@ -1,0 +1,54 @@
+# Feature: a wildcard in a reducer-test's `expect` stands for a whole value
+# the test compares: `<slots.count>` is matched against the value `count` holds
+# after the run. It can be a slot's value, an effect's argument, or a List or
+# Tuple item, a record field, a map value or a variant payload inside one.
+#
+# It is never part of an expression. In `{count: <slots.step> + 5}` the `+ 5`
+# is handed the wildcard itself, not `step`'s value: that is E0109, as is
+# `<slots.count>.show` or `if true then <slots.count> else 0`. Write the value
+# out instead (`count: 8`, as the second test does). A wildcard that stays
+# stands for another slot's value (`last: Some(<slots.count>)`, as the first
+# test does): `count: <slots.count>` would compare `count` with itself.
+# A wildcard is not the expected panic or a whole expected effect either: the
+# panic is text its message contains, and an expected effect is named.
+
+slot count : Int                    = 0
+slot step  : Int                    = 1
+slot log   : List(Int)              = []
+slot last  : Option(Int)            = None
+slot entry : {at: Int, note: Text}  = {at: 0, note: ""}
+
+effect record cap=storage.write
+              in=List(Int)
+              out=Result(Unit, Text)
+              map-request={key: "log", value: $1}
+
+reducer bump on=ui.click(BumpBtn) do=
+    count := count + step
+    log := log.push(count)
+    last := Some(count)
+    entry := {at: count, note: "bumped"}
+    emit record(log)
+
+tile BumpBtn = button(text="Bump") {id: "bump"}
+
+tile App = column(
+  BumpBtn,
+  text("count: " + count.show),
+  text("log: " + log.length.show + " at: " + entry.at.show)) {pad: "lg", gap: "md"}
+
+app ExpectedWildcardWholeValue
+    caps   = [storage.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test the-wildcard-is-a-whole-value =
+    reducer-test bump
+        given  = {slots: {count: 5, step: 3, log: [5]}, event: {type: ui.click, target: BumpBtn}}
+        expect = {slots: {log: [5, <slots.count>], last: Some(<slots.count>), entry: {at: <slots.count>, note: "bumped"}},
+                  effects: [record(<slots.log>)]}
+
+test a-computed-value-is-written-out =
+    reducer-test bump
+        given  = {slots: {count: 5, step: 3, log: [5]}, event: {type: ui.click, target: BumpBtn}}
+        expect = {slots: {count: 8, log: [5, 8]}, effects: [record([5, 8])]}
