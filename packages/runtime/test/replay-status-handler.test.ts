@@ -1,14 +1,14 @@
 import type {
   AppShape,
   CapabilityProvider,
-  EffectSpec,
   Episode,
   EpisodeLogEntry,
   EpisodeMockPolicy,
   ReducerSpec,
 } from "@kumikijs/runtime";
-import { mount, renderToString } from "@kumikijs/runtime";
+import { mount } from "@kumikijs/runtime";
 import { describe, expect, it, vi } from "vitest";
+import { bootstrapOf, httpEffect, httpError } from "./helpers/bootstrap.ts";
 import { freshRoot } from "./helpers/dom.ts";
 import {
   recordedLabels,
@@ -19,26 +19,6 @@ import {
 } from "./helpers/episode-apps.ts";
 
 type HttpField = "on401" | "on403" | "on5xx";
-
-/** The `HttpError` an HTTP effect fails with for `status`. */
-const httpError = (status: number) => ({
-  status,
-  message: `HTTP ${status}`,
-  body: { _tag: "None" },
-});
-
-/** An effect that asks the host's `http.get` provider, as a compiled HTTP effect does. */
-function httpEffect(name: string): EffectSpec {
-  return {
-    name,
-    cap: "http.get",
-    invoke: async (input, caps) => {
-      const provider = caps.provider("http.get");
-      if (!provider) return { kind: "err", value: "no provider" };
-      return await provider(input, caps);
-    },
-  };
-}
 
 /** An `http.get` provider that hands out `answers` in order, one per request. */
 function answering(...answers: { kind: "ok" | "err"; value: unknown }[]): CapabilityProvider {
@@ -116,17 +96,6 @@ async function mountSettles(
   } finally {
     handle.dispose();
   }
-}
-
-/** The bootstrap the SSR pass records for `build()`, with `provider` answering its requests. */
-async function bootstrapOf(
-  build: () => Partial<AppShape>,
-  provider: CapabilityProvider,
-): Promise<{ episode: Episode; slots: Record<string, unknown> }> {
-  const rendered = await renderToString(replayableApp(build()), {
-    providers: { "http.get": provider },
-  });
-  return { episode: rendered.bootstrapEpisode, slots: rendered.snapshot.slots };
 }
 
 /**
