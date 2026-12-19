@@ -698,7 +698,9 @@ function commonType(types: (TypeExpr | null)[], sym: SymbolTable): TypeExpr | nu
     if (!t) return null;
     if (!assignable(t, first, sym) || !assignable(first, t, sym))
       return keepWritten(
-        sharedBase(types, first, sym) ?? numericJoin(types, sym, first.pos),
+        holdingType(types, sym) ??
+          sharedBase(types, first, sym) ??
+          numericJoin(types, sym, first.pos),
         types,
       );
   }
@@ -740,6 +742,18 @@ function keepWritten(common: TypeExpr | null, types: (TypeExpr | null)[]): TypeE
   const kept = each.every((w) => w !== undefined) ? each.flatMap((w) => w ?? []) : null;
   if (kept !== null) return asWritten({ ...common }, kept);
   return writtenVariants(common) === undefined ? common : { ...common };
+}
+
+// A value written as a tag is a value of each union whose variant holds it, so beside values of one
+// such union it is that union's: `if b then v else None`, with `v` a `Pick`, is a `Pick`.
+function holdingType(types: (TypeExpr | null)[], sym: SymbolTable): TypeExpr | null {
+  const held = types.find((t) => t !== null && writtenVariants(t) === undefined);
+  if (held === undefined || held === null) return null;
+  const meets = (t: TypeExpr | null): boolean =>
+    t !== null &&
+    assignable(t, held, sym) &&
+    (writtenVariants(t) !== undefined || assignable(held, t, sym));
+  return types.every(meets) ? held : null;
 }
 
 function sharedBase(
