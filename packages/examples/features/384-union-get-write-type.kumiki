@@ -1,0 +1,48 @@
+# Feature: on a program's own union that reads as an `Option` or a `Result`,
+# a write through `.get` is held to the `Some` or `Ok` payload's type, as a
+# write through `.get` on that `Option` or `Result` is. `job`'s `Ok` holds a
+# `{done: Int, note: Text}` and `pick`'s `Some` an `Int`, so
+# `job.get.note := 5` is E0201 `Expected Text but got Int`, and
+# `pick.get := "x"` is E0201 `Expected Int but got Text`.
+#
+# `job` starts `Ok({done: 0, note: "new"})` and `pick` starts `Some(1)`.
+# `step` adds one to the job's `done` and ten to the pick, `rename` writes the
+# job's `note`, and `reset` writes the job's whole payload: each edits the
+# payload and keeps the tag.
+
+type Job  = Ok({done: Int, note: Text}) | Err(Text)
+type Pick = Some(Int) | None
+
+slot job  : Job  = Ok({done: 0, note: "new"})
+slot pick : Pick = Some(1)
+
+reducer step on=ui.click(StepBtn) do= job.get.done := job.get.done + 1
+                                      pick.get := pick.get + 10
+reducer rename on=ui.click(RenameBtn) do= job.get.note := "renamed"
+reducer reset on=ui.click(ResetBtn) do= job.get := {done: 0, note: "reset"}
+
+fn jobText(j: Job) -> Text
+   = match j with
+       | Ok(p)  -> "done " + p.done.show + ", " + p.note
+       | Err(e) -> "failed: " + e
+
+fn pickText(p: Pick) -> Text
+   = match p with
+       | Some(n) -> "pick " + n.show
+       | None    -> "none"
+
+tile StepBtn   = button(text="step") {id: "step"}
+tile RenameBtn = button(text="rename") {id: "rename"}
+tile ResetBtn  = button(text="reset") {id: "reset"}
+
+tile App
+    = column(
+        row(StepBtn, RenameBtn, ResetBtn) {gap: "sm"},
+        text("job: " + jobText(job)),
+        text(pickText(pick)))
+      {gap: "md"}
+
+app UnionGetWriteType
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

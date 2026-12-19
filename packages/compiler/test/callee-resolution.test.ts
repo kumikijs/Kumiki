@@ -13,6 +13,7 @@ import {
 import { jsBinding } from "../src/codegen/context.ts";
 import { checkSource, codesOf, messagesOf, posOf } from "./helpers/diagnostics.ts";
 import { compileOrFail, fnLowering } from "./helpers/module.ts";
+import { initCalling } from "./helpers/programs.ts";
 
 function inReducer(expr: string): string {
   return `slot a : Int = 0
@@ -552,12 +553,7 @@ app A caps=[] routes={"/" -> App, "/404" -> App} init=[] theme=Light
 });
 
 describe("app.init entries are validated like an emit", () => {
-  const app = (init: string, caps = "storage.read") => `slot n : Int = 0
-effect load cap=storage.read in=Text out=Result(Text, Text)
-reducer got on=load.ok(_, _) do= n := 1
-tile App = column(text(n.show))
-app A caps=[${caps}] routes={"/" -> App, "/404" -> App} init=[${init}]
-`;
+  const app = (init: string, caps = "storage.read") => initCalling(init, { caps });
 
   it("accepts a declared effect", () => {
     expect(codesOf(app('load("k")'))).toEqual([]);
@@ -592,7 +588,7 @@ app A caps=[${caps}] routes={"/" -> App, "/404" -> App} init=[${init}]
   });
 
   it("rejects an entry that is not a call", () => {
-    expect(checkSource(app("n"))).toEqual([
+    expect(checkSource(app("got"))).toEqual([
       {
         code: "E0104",
         kind: "init-not-effect-call",
