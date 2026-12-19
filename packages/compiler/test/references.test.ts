@@ -877,6 +877,29 @@ test err =
         ]);
       });
 
+      it("reads a tile lifecycle event's `type` as the tile it names, at the tile's name", () => {
+        // An app or route event names no definition; the tile a tile event is about is one.
+        const src = `slot n : Int = 0
+reducer shown on=tile.mount(Card) do= n := 1
+reducer crashed on=app.error do= n := 2
+tile Card = text("card")
+test mounted =
+    reducer-test shown
+        given  = {event: {type: tile.mount(Card)}}
+        expect = {slots: {n: 1}}
+test crashed =
+    reducer-test crashed
+        given  = {event: {type: app.error, message: "boom"}}
+        expect = {slots: {n: 2}}
+`;
+        expect(refsOf(src, "test.mounted")).toEqual([
+          "reducer.shown@6:18",
+          "tile.Card@7:44",
+          "slot.n@8:27",
+        ]);
+        expect(refsOf(src, "test.crashed")).toEqual(["reducer.crashed@10:18", "slot.n@12:27"]);
+      });
+
       it("reads a `target` field inside a slot's value as the value it is", () => {
         // `Home` is a variant of `Screen` here, and a tile as well.
         const src = `type Screen = Home | Settings
