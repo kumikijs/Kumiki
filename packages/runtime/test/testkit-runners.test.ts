@@ -312,13 +312,14 @@ describe("resetLive", () => {
 describe("runReducerTestFlow (reducer-test effect mocks)", () => {
   type FlowInput = Parameters<typeof _stdlib.runReducerTestFlow>[0];
   type FlowApp = FlowInput["app"];
-  // `fetchUser` emits `loadUser`; its result drives `userLoaded` (.ok) or `userFailed` (.err).
+  // `fetchUser` emits `loadUser`; its result drives `userLoaded` (.ok) or `userFailed` (.err), and
+  // a failure with a 401 then `signedOut`, which `app.http` names for it.
   const makeFlowApp = (): FlowApp => ({
     slots: { users: { value: {} }, error: { value: "" } },
     live: {},
     effects: {},
     caps: [],
-    http: undefined,
+    http: { on401: "signedOut" },
     reducers: [
       {
         name: "fetchUser",
@@ -340,6 +341,11 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
         name: "userFailed",
         event: { kind: "effect", effect: "loadUser", outcome: "err" },
         apply: (_live, p) => ({ slots: { error: (p as { $1: unknown }).$1 }, emits: [] }),
+      },
+      {
+        name: "signedOut",
+        event: { kind: "lifecycle", name: "app.http-401" },
+        apply: () => ({ slots: { users: {} }, emits: [] }),
       },
     ],
   });
@@ -471,6 +477,11 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
     ["the target", "fetchUser", okMock],
     ["an .ok reducer", "userLoaded", okMock],
     ["an .err reducer", "userFailed", { loadUser: { outcome: "err", value: "boom" } }],
+    [
+      "the reducer `app.http` names for a status",
+      "signedOut",
+      { loadUser: { outcome: "err", value: { status: 401, message: "HTTP 401" } } },
+    ],
   ])("a throw from %s", (_from, reducerName, mocks) => {
     it.each<[string, KumikiPanic, string]>([
       ["a panic, as its message", new KumikiPanic("boom"), 'panic: "boom"'],
@@ -537,6 +548,7 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
       okReducer?: boolean;
       http?: FlowApp["http"] | "none";
       signedOutEmits?: string;
+      cacheCleared?: boolean;
     }): FlowApp => ({
       slots: { log: { value: [] } },
       live: {},
@@ -557,15 +569,17 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
         logger("signedOut", lifecycle("app.http-401"), opts.signedOutEmits),
         logger("forbidden", lifecycle("app.http-403")),
         logger("refreshFailed", onResult("refresh", "err")),
+        ...(opts.cacheCleared ? [logger("cacheCleared", onResult("clearCache", "ok"))] : []),
       ],
     });
 
-    /** Runs `load` with `fetchMe` mocked, expecting `log` and `effects`. */
+    /** Runs `load` with `fetchMe` mocked, and `others` besides, expecting `log` and `effects`. */
     const flow = (
       app: FlowApp,
       mock: { outcome: Outcome; status: number },
       log: string[],
       effects: Emit[] = [],
+      others: FlowInput["mocks"] = {},
     ) => {
       _stdlib.resetLive(app.live, app.slots, { log: [] });
       const { outcome, status } = mock;
@@ -574,7 +588,7 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
         app,
         target: "load",
         el: {},
-        mocks: { fetchMe: { outcome, value: { status, message: `HTTP ${status}` } } },
+        mocks: { ...others, fetchMe: { outcome, value: { status, message: `HTTP ${status}` } } },
         expect: expected(
           { log },
           effects.map((e) => ({ ...e, argsSpecified: true })),
@@ -604,11 +618,22 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
       expect(result.pass).toBe(true);
     });
 
-    it("goes on with the handler's emits, as residual effects", () => {
-      const app = statusApp({ signedOutEmits: "clearCache" });
-      const log = ["signedOut:401:u1"];
-      const residual = [{ effect: "clearCache", args: [] }];
-      const { written, result } = flow(app, { outcome: "err", status: 401 }, log, residual);
+    it.each<[string, FlowInput["mocks"], string[], Emit[]]>([
+      [
+        "leaving one no mock answers residual",
+        {},
+        ["signedOut:401:u1"],
+        [{ effect: "clearCache", args: [] }],
+      ],
+      [
+        "delivering one a mock answers to its reducers",
+        { clearCache: { outcome: "ok", value: { status: 204 } } },
+        ["signedOut:401:u1", "cacheCleared:204:undefined"],
+        [],
+      ],
+    ])("goes on with the handler's emits, %s", (_, others, log, residual) => {
+      const app = statusApp({ signedOutEmits: "clearCache", cacheCleared: true });
+      const { written, result } = flow(app, { outcome: "err", status: 401 }, log, residual, others);
       expect(written).toEqual(log);
       expect(result.pass).toBe(true);
     });

@@ -14,6 +14,14 @@ const cutBefore = (reducer: string): string =>
   `effect chain still running after 10000 reducers — stopped, "${reducer}" not run`;
 const CUT = cutBefore("saved");
 
+const START: ReducerSpec = {
+  name: "start",
+  event: { kind: "ui", ev: "click" },
+  apply: () => ({ slots: {}, emits: [{ effect: "save", args: [0] }] }),
+};
+
+const SAVE = { name: "save", cap: "", invoke: async () => ({ kind: "ok" as const, value: 1 }) };
+
 const LOGGED: ReducerSpec = {
   name: "logged",
   event: { kind: "effect", effect: "save", outcome: "ok" },
@@ -36,13 +44,9 @@ function chainApp(
       bumped: { value: false },
       ...(logged ? { m: { value: 0 } } : {}),
     },
-    effects: { save: { name: "save", cap: "", invoke: async () => ({ kind: "ok", value: 1 }) } },
+    effects: { save: SAVE },
     reducers: [
-      {
-        name: "start",
-        event: { kind: "ui", ev: "click" },
-        apply: () => ({ slots: {}, emits: [{ effect: "save", args: [0] }] }),
-      },
+      START,
       {
         name: "saved",
         event: { kind: "effect", effect: "save", outcome: "ok" },
@@ -238,5 +242,40 @@ describe("a reducer-test whose mocks keep its effect chain running past 10000 re
     expect(result).toMatchObject({ pass: false, actual: cutBefore("logged") });
     // The reducer under test, then 5000 `saved`s, each but the last followed by a `logged`.
     expect({ n, m }).toEqual({ n: 5000, m: 4999 });
+  });
+
+  it("counts the reducer `app.http` names for a status, naming it when it is not run", () => {
+    // `save` has no .err reducer, so each 401 goes to `reauth`, which emits `save` again.
+    const reauth: ReducerSpec = {
+      name: "reauth",
+      event: { kind: "lifecycle", name: "app.http-401" },
+      apply: (live) => ({
+        slots: { n: (live.n as number) + 1 },
+        emits: [{ effect: "save", args: [0] }],
+      }),
+    };
+    const app = replayableApp({
+      slots: { n: { value: 0 } },
+      effects: { save: SAVE },
+      http: { on401: "reauth" },
+      reducers: [START, reauth],
+    });
+    const result = _stdlibTest.runReducerTestFlow({
+      name: "t",
+      app,
+      target: "start",
+      el: {},
+      mocks: { save: { outcome: "err", value: { status: 401, message: "HTTP 401" } } },
+      expect: slots(9999),
+    });
+    expect(result).toEqual({
+      name: "t",
+      pass: false,
+      expected: "the effect chain ended",
+      actual: cutBefore("reauth"),
+      diffAt: "(effect chain cut)",
+    });
+    // The reducer under test and 9999 `reauth`s ran.
+    expect(app.live.n).toBe(9999);
   });
 });
