@@ -32,6 +32,7 @@ import {
   BUILTIN_TYPE_CONSTRUCTORS,
   BUILTIN_UNION_PAYLOADS,
   STDLIB_TYPES,
+  unionTagReading,
 } from "../stdlib-types.ts";
 import { unwrappedType } from "./against.ts";
 import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } from "./context.ts";
@@ -102,20 +103,13 @@ export function unionMemberReceiver(
 export function unionAsTagReceiver(recv: TypeExpr | null, sym: SymbolTable): TypeExpr | null {
   const u = unaliasType(recv, sym);
   if (u?.kind !== "TypeUnion") return null;
-  for (const [name, payloadAt] of BUILTIN_UNION_PAYLOADS) {
-    const args = unknownArgs(name, u.pos);
-    const reads = u.variants.every((v) => {
-      const at = payloadAt.get(v.name);
-      if (at === undefined) return false;
-      if (at === null) return v.payloads.length === 0;
-      const [payload] = v.payloads;
-      if (payload === undefined || v.payloads.length !== 1) return false;
-      args[at] = payload;
-      return true;
-    });
-    if (reads) return container(name, args, u.pos);
-  }
-  return null;
+  const read = unionTagReading(u.variants);
+  if (read === null) return null;
+  return container(
+    read.name,
+    read.args.map((arg) => arg ?? unknownType(u.pos)),
+    u.pos,
+  );
 }
 
 function unknownArgs(name: string, pos: Pos): TypeExpr[] {
@@ -151,7 +145,7 @@ export function unplacedMemberMessage(
   sym: SymbolTable,
 ): string | null {
   const through = `Cannot ${verb} through ".${field}"`;
-  if (field === "get" && unwrappedType(unionAsTagReceiver(base, sym) ?? base) !== null) return null;
+  if (field === "get" && unwrappedType(base, sym) !== null) return null;
   if (member === "member") {
     return `${through}: it is a member of "${receiverName(raw, base, sym)}", not a field`;
   }
