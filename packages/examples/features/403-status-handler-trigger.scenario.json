@@ -1,0 +1,33 @@
+{
+  "effects": {
+    "fetchMe": [
+      {
+        "outcome": "err",
+        "value": { "status": 401, "message": "HTTP 401", "body": { "_tag": "None" } }
+      },
+      {
+        "outcome": "err",
+        "value": { "status": 403, "message": "HTTP 403", "body": { "_tag": "None" } }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "label": "a 401 reaches the reducer declared on app.http-401",
+      "expect": {
+        "noErrors": true,
+        "state": { "session": "signed out", "problem": "-" },
+        "domIncludes": ["session=signed out", "problem=-"]
+      }
+    },
+    {
+      "label": "a 403 reaches the .err reducer on-403 names, with the HttpError as its payload",
+      "do": { "click": "#retry" },
+      "expect": {
+        "noErrors": true,
+        "state": { "session": "signed out", "problem": "HTTP 403" },
+        "domIncludes": ["problem=HTTP 403"]
+      }
+    }
+  ]
+}

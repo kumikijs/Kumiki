@@ -1,10 +1,14 @@
-import { type AppDef, numberLiteral } from "../ast.ts";
+import { assignable, typeToString } from "../assignable.ts";
+import { type AppDef, numberLiteral, type ReducerDef, type TypeExpr } from "../ast.ts";
 import { STANDARD_CAPABILITIES } from "../capabilities.ts";
+import { refType } from "../stdlib-types.ts";
 import { checkAgainst, checkEmitTarget, type LiteralDomain } from "./against.ts";
 import { type Ctx, type KumikiError, pureScope, type SymbolTable } from "./context.ts";
-import { checkExpr } from "./expr.ts";
+import { effectPayloadType } from "./effect.ts";
+import { checkExpr, pushMismatch } from "./expr.ts";
 import { container, prim } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
+import { eventPayloadType } from "./reducer.ts";
 import {
   notFoundEntry,
   type RouteChainResolver,
@@ -103,14 +107,31 @@ export function checkApp(
 function checkAppHttp(app: AppDef, sym: SymbolTable, errors: KumikiError[]): void {
   const http = app.http;
   if (!http) return;
-  for (const handler of [http.on401, http.on403, http.on5xx]) {
-    if (handler === undefined || sym.reducers.has(handler.name)) continue;
-    errors.push({
-      code: "E0102",
-      kind: "undef-reducer",
-      message: `Reference to undefined reducer "${handler.name}"`,
-      pos: handler.pos,
-    });
+  const statuses = [
+    [http.on401, "401"],
+    [http.on403, "403"],
+    [http.on5xx, "5xx"],
+  ] as const;
+  for (const [handler, status] of statuses) {
+    if (handler === undefined) continue;
+    const reducer = sym.reducers.get(handler.name);
+    if (reducer === undefined) {
+      errors.push({
+        code: "E0102",
+        kind: "undef-reducer",
+        message: `Reference to undefined reducer "${handler.name}"`,
+        pos: handler.pos,
+      });
+      continue;
+    }
+    const payload = triggerPayload(reducer.on, sym);
+    if (payload === null || assignable(refType("HttpError"), payload.type, sym)) continue;
+    const got = typeToString(payload.type);
+    const message =
+      `Expected HttpError but got ${got}: on-${status} calls reducer "${reducer.name}" with ` +
+      `the HttpError a ${status} response fails with, but its trigger ${payload.trigger} ` +
+      `types ${payload.name} as ${got} — declare the reducer on=app.http-${status}`;
+    pushMismatch(errors, "E0201", message, handler.pos);
   }
   const fields = [http.baseUrl, http.headers, http.timeout, http.credentials];
   const fieldCtx: Ctx = { ...pureScope([], ...fields), rootsShareNoExpression: true };
@@ -132,6 +153,22 @@ function checkAppHttp(app: AppDef, sym: SymbolTable, errors: KumikiError[]): voi
     const text = prim("Text", http.credentials.pos);
     checkAgainst(http.credentials, text, sym, errors, fieldCtx, "E0201", undefined, fetchMode);
   }
+}
+
+type TriggerPayload = { readonly trigger: string; readonly name: string; readonly type: TypeExpr };
+
+// A status handler is called with the HttpError as `$1` and the request's key as `$2`, and nothing
+// else, so a payload its own trigger types is one that call does not hand it.
+function triggerPayload(on: ReducerDef["on"], sym: SymbolTable): TriggerPayload | null {
+  if (on.kind === "EffectEvent") {
+    const type = effectPayloadType(on.effect, on.outcome, sym);
+    return type && { trigger: `${on.effect}.${on.outcome}`, name: "$1", type };
+  }
+  if (on.kind !== "LifecycleEvent") return null;
+  const event = eventPayloadType(on);
+  if (event) return { trigger: on.name, name: "$event", type: event };
+  if (on.routePattern) return { trigger: on.name, name: "$route", type: refType("Route") };
+  return null;
 }
 
 /** The longest delay `setTimeout` holds: a browser wraps a longer one below 0, and Node shortens it to 1. */
