@@ -1,17 +1,15 @@
-# Feature (http.md): a status handler's trigger hands it the HttpError.
+# Feature (http.md): a status handler is a reducer declared on an app.http trigger.
 #
 # `app.http`'s on-401, on-403 and on-5xx call the reducer they name with the
-# HttpError the response failed with, as `$1`, and with nothing else. So the
-# handler's own trigger has to type that payload as an HttpError, or type no
-# payload at all: `on=app.http-401`, an HTTP effect's `.err`, or a ui event.
-# A reducer on an effect's `.ok`, on a storage effect's `.err`, on
-# `app.error` or on a route event is E0201 at the name `app.http` writes:
-# its trigger types `$1`, `$event` or `$route` as something that call does
-# not hand it, so `on-401: me` here would store no name into `session`.
+# HttpError the response failed with, and with nothing else. A reducer on
+# `app.http-401`, `app.http-403` or `app.http-5xx` is the one to name, and any
+# of the three serves any status. A reducer on another trigger is E0201 at the
+# name `app.http` writes when it reads what that call does not hand it: an
+# effect's `.ok` that binds its value, so `on-401: me` here would store no
+# name into `session`, or a body that reads `$event`, `$el` or `$route`.
 #
-# `signedOut` is declared on `app.http-401`. `denied` is `loadNote`'s `.err`
-# reducer and the on-403 handler too, so a 403 from `fetchMe` reaches it with
-# the HttpError, and it reads the message from it.
+# `fetchMe` has no `.err` reducer: its 401 reaches `signedOut` and its 403
+# reaches `denied` through `app.http` alone.
 
 type Me = {name: Text}
 
@@ -23,15 +21,10 @@ effect fetchMe cap=http.get
                out=Result(Me, HttpError)
                map-request={url: "/api/me", decode: Decoder.Json(Me)}
 
-effect loadNote cap=http.get
-                in=Unit
-                out=Result(Text, HttpError)
-                map-request={url: "/api/note", decode: Decoder.Text}
-
-reducer me        on=fetchMe.ok($m, _)   do= session := $m.name
-reducer signedOut on=app.http-401        do= session := "signed out"
-reducer denied    on=loadNote.err($e, _) do= problem := $e.message
-reducer reload    on=ui.click(RetryBtn)  do= emit fetchMe()
+reducer me        on=fetchMe.ok($m, _)  do= session := $m.name
+reducer signedOut on=app.http-401       do= session := "signed out"
+reducer denied    on=app.http-403       do= problem := "forbidden"
+reducer reload    on=ui.click(RetryBtn) do= emit fetchMe()
 
 tile RetryBtn = button(text="Retry", onClick=reload) {id: "retry"}
 

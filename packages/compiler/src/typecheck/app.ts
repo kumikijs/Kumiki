@@ -1,11 +1,19 @@
 import { assignable, typeToString } from "../assignable.ts";
-import { type AppDef, numberLiteral, type ReducerDef, type TypeExpr } from "../ast.ts";
+import {
+  type AppDef,
+  numberLiteral,
+  type ReducerDef,
+  type Statement,
+  type TypeExpr,
+} from "../ast.ts";
 import { STANDARD_CAPABILITIES } from "../capabilities.ts";
+import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
 import { refType } from "../stdlib-types.ts";
 import { checkAgainst, checkEmitTarget, type LiteralDomain } from "./against.ts";
 import { type Ctx, type KumikiError, pureScope, type SymbolTable } from "./context.ts";
 import { effectPayloadType } from "./effect.ts";
 import { checkExpr, pushMismatch } from "./expr.ts";
+import { walkStatements } from "./expr-walk.ts";
 import { container, prim } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import { eventPayloadType } from "./reducer.ts";
@@ -124,14 +132,20 @@ function checkAppHttp(app: AppDef, sym: SymbolTable, errors: KumikiError[]): voi
       });
       continue;
     }
-    const payload = triggerPayload(reducer.on, sym);
-    if (payload === null || assignable(refType("HttpError"), payload.type, sym)) continue;
-    const got = typeToString(payload.type);
-    const message =
-      `Expected HttpError but got ${got}: on-${status} calls reducer "${reducer.name}" with ` +
-      `the HttpError a ${status} response fails with, but its trigger ${payload.trigger} ` +
-      `types ${payload.name} as ${got} — declare the reducer on=app.http-${status}`;
-    pushMismatch(errors, "E0201", message, handler.pos);
+    const read = unhandedRead(reducer, sym);
+    if (read === null) continue;
+    const call = `on-${status} calls reducer "${reducer.name}" with the HttpError a ${status} response fails with`;
+    const remedy = `name a reducer that does not read ${read.name}, such as one on=app.http-${status}`;
+    const got = read.typed ? typeToString(read.typed.type) : read.name;
+    const reads = read.typed
+      ? `its trigger ${read.typed.trigger} types ${read.name} as ${got}`
+      : `its body reads ${read.name}, which that call does not fill`;
+    pushMismatch(
+      errors,
+      "E0201",
+      `Expected HttpError but got ${got}: ${call}, but ${reads} — ${remedy}`,
+      handler.pos,
+    );
   }
   const fields = [http.baseUrl, http.headers, http.timeout, http.credentials];
   const fieldCtx: Ctx = { ...pureScope([], ...fields), rootsShareNoExpression: true };
@@ -155,20 +169,54 @@ function checkAppHttp(app: AppDef, sym: SymbolTable, errors: KumikiError[]): voi
   }
 }
 
-type TriggerPayload = { readonly trigger: string; readonly name: string; readonly type: TypeExpr };
+type UnhandedRead = {
+  readonly name: string;
+  readonly typed?: { readonly trigger: string; readonly type: TypeExpr };
+};
 
 // A status handler is called with the HttpError as `$1` and the request's key as `$2`, and nothing
-// else, so a payload its own trigger types is one that call does not hand it.
-function triggerPayload(on: ReducerDef["on"], sym: SymbolTable): TriggerPayload | null {
-  if (on.kind === "EffectEvent") {
-    const type = effectPayloadType(on.effect, on.outcome, sym);
-    return type && { trigger: `${on.effect}.${on.outcome}`, name: "$1", type };
-  }
-  if (on.kind !== "LifecycleEvent") return null;
-  const event = eventPayloadType(on);
-  if (event) return { trigger: on.name, name: "$event", type: event };
-  if (on.routePattern) return { trigger: on.name, name: "$route", type: refType("Route") };
+// else. An effect trigger hands its reducer `$1` only through a named first bind, and any reducer
+// reads `$event`, `$el` and `$route` off the call, which fills none of them.
+function unhandedRead(reducer: ReducerDef, sym: SymbolTable): UnhandedRead | null {
+  const on = reducer.on;
+  const bound = on.kind === "EffectEvent" ? boundPayload(on, sym) : null;
+  if (bound) return bound;
+  const name = firstReservedRead(reducer.do);
+  if (name === undefined) return null;
+  const type = on.kind === "LifecycleEvent" ? reservedBindType(on, name) : null;
+  return type ? { name, typed: { trigger: on.name, type } } : { name };
+}
+
+function boundPayload(
+  on: ReducerDef["on"] & { kind: "EffectEvent" },
+  sym: SymbolTable,
+): UnhandedRead | null {
+  const bind = on.binds[0];
+  if (bind === undefined || bind.name === "_") return null;
+  const type = effectPayloadType(on.effect, on.outcome, sym);
+  if (type === null || assignable(refType("HttpError"), type, sym)) return null;
+  return { name: bind.name, typed: { trigger: `${on.effect}.${on.outcome}`, type } };
+}
+
+function reservedBindType(
+  on: ReducerDef["on"] & { kind: "LifecycleEvent" },
+  name: string,
+): TypeExpr | null {
+  if (name === "$event") return eventPayloadType(on);
+  if (name === "$route" && on.routePattern) return refType("Route");
   return null;
+}
+
+/** The first of `$event`, `$el` and `$route` that `body` reads, leaving out one it declares itself. */
+function firstReservedRead(body: Statement[]): string | undefined {
+  const own = new Set(nestedScopes(body).keys());
+  for (const s of body) if (s.kind === "LetStmt") own.add(s.name);
+  let first: string | undefined;
+  walkStatements(body, (e) => {
+    if (first !== undefined || e.kind !== "Ref" || own.has(e.name)) return;
+    if (RESERVED_BIND_NAMES.has(e.name)) first = e.name;
+  });
+  return first;
 }
 
 /** The longest delay `setTimeout` holds: a browser wraps a longer one below 0, and Node shortens it to 1. */

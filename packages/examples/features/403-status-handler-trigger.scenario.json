@@ -21,12 +21,12 @@
       }
     },
     {
-      "label": "a 403 reaches the .err reducer on-403 names, with the HttpError as its payload",
+      "label": "a 403 reaches the reducer declared on app.http-403",
       "do": { "click": "#retry" },
       "expect": {
         "noErrors": true,
-        "state": { "session": "signed out", "problem": "HTTP 403" },
-        "domIncludes": ["problem=HTTP 403"]
+        "state": { "session": "signed out", "problem": "forbidden" },
+        "domIncludes": ["problem=forbidden"]
       }
     }
   ]

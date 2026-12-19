@@ -230,8 +230,8 @@ app App
 マウント時ではなくリクエスト時点のセッションを載せる。
 
 reducer 名の 3 つだけは例外で、そもそも値ではない：コンパイラが `reducer` 定義に
-対して一度だけ解決する。それぞれが名指す reducer には `HttpError` が渡されるので、
-その trigger も検査される（[§6.3.2](#_6-3-2-global-handling-of-401)）。
+対して一度だけ解決する。それぞれが名指す reducer には `HttpError` だけが渡されるので、
+それが読むものはこの呼び出しと照合される（[§6.3.2](#_6-3-2-global-handling-of-401)）。
 
 4 つの式について検査されるのは名前と値である。解決されない名前は書かれた位置で
 [E0103](./errors.md#e0103-undef-ref-undef-slot) になる。型の合わない値は、下の項目が別に定めない限り
@@ -279,13 +279,12 @@ reducer handleUnauthorized
 
 `app.http-401` は `app.http.on-401` で指定した reducer に**自動でルーティング**される。
 
-ランタイムは `on-401`・`on-403`・`on-5xx` が名指す reducer を、応答が失敗した `HttpError` を `$1`、リクエストのキーを `$2` として呼び出し、それ以外は何も渡さない。その reducer 自身の trigger が何であっても同じである。したがって trigger は、ペイロードを `HttpError` と型付けするもの、またはペイロードを型付けしないものでなければならない：
+ランタイムは `on-401`・`on-403`・`on-5xx` が名指す reducer を、応答が失敗した `HttpError` を `$1`、リクエストのキーを `$2` として呼び出し、それ以外は何も渡さない。その reducer 自身の trigger が何であっても同じである。名指すべき reducer は、上の例のとおり `app.http-401`・`app.http-403`・`app.http-5xx` で宣言したものである。3 つのどれもがどのステータスの呼び出しも受けられるので、1 つの reducer を、3 つのどれで宣言していても、`on-401` と `on-403` の両方から名指してよい。
 
-- 上の例のとおりの `app.http-401`・`app.http-403`・`app.http-5xx`
-- effect の `.err`。ただし storage・session・indexed capability のものを除く：`http.*` effect の `.err` には同じ `HttpError` が渡されるので、`on=loadNote.err($e, _)` はどちらの経路でも `$e.status` を読める
-- `ui.*` イベント・`app.start`・`timer` のように、型付きのペイロードを持たない trigger
+trigger が何であれ、reducer は、この呼び出しが渡さない値を読まない限りこの呼び出しを受けられる。次の場合は、フィールドが書く名前の位置で [E0201](./errors.md#e0201-type-mismatch) になる：
 
-effect の `.ok`（`$1` は `out=Result(T, E)` の `T`）、storage・session・indexed effect の `.err`（`$1` は `Text`）、`app.error`（`$event` は `PanicInfo`）、`route.enter`・`route.leave`・`route.error`（`$route` は `Route`、`route.error` の `$event` は `RouteErrorInfo`）の上の reducer は、その呼び出しが渡さない値を読むことになる：`on=refresh.ok($m, _)` を `on-401` のハンドラにすると、`session := $m.name` は `$m` が `HttpError` を保持したまま実行され、そこに `name` はない。これはフィールドが書く名前の位置で [E0201](./errors.md#e0201-type-mismatch) になる。ただし、その trigger が与える型に `HttpError` が代入可能な場合を除く。
+- trigger が `$1` を名前に束縛する effect の `.ok` または `.err` で、`$1` に `HttpError` が代入可能でない型を与える場合：`.ok` の `out=Result(T, E)` の `T`、または storage・session・indexed effect の `.err` の `Text`。`on=refresh.ok($m, _)` を `on-401` のハンドラにすると、`session := $m.name` は `$m` が `HttpError` を保持したまま実行され、そこに `name` はない。`on=refresh.ok(_, _)` や `on=logout.ok()` のように `$1` を束縛しない trigger は、本体に読み違える値を渡さない
+- 本体が `$event`・`$el`・`$route` を読む場合：この呼び出しはそのどれも埋めないので、`on=ui.input(Draft)` で `draft := $event.value` とすると `undefined` が格納される。`let $event = …` のように本体が自ら宣言した名前は、本体自身のものである
 
 ---
 
