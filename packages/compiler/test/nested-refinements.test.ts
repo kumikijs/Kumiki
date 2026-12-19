@@ -479,7 +479,6 @@ slot draft  : Option(Entry) = None`);
     ["a Set member", "nums", [-1], ["x"], [{ member: -1 }]],
     ["a Map key", "byId", { "-1": "a" }, ["x"], [{ key: -1 }]],
     ["a Tuple member", "pair", ["a", 1], ["x"], [1]],
-    ["a union payload", "look", { _tag: "Found", _0: "" }, [GET], [{ variant: "Found" }]],
   ];
   for (const [position, slot, v, focus, path] of unnamed) {
     it(`checks ${position} whole, whatever steps the focus has left`, () => {
@@ -487,6 +486,69 @@ slot draft  : Option(Entry) = None`);
       expect(f?.path).toEqual(path);
     });
   }
+});
+
+describe("a gate asked about a path into a program's own union", () => {
+  const UNIONS = program(`type Post     = {title: Text where nonempty, body: Text where nonempty}
+type Draft    = Some(Post) | None
+type Maybe(a) = Some(a) | None
+type Job      = Ok(Text where email) | Err(Text where nonempty)
+type Tags     = Some(List(Text where email)) | None
+
+slot draft : Draft       = None
+slot mb    : Maybe(Post) = None
+slot job   : Job         = Err("")
+slot tags  : Tags        = None`);
+
+  let unions: Record<string, SlotMeta>;
+  beforeAll(async () => {
+    unions = await load(UNIONS);
+  }, 30_000);
+
+  const at = (slot: string, v: unknown, focus?: PathSegment[]) =>
+    defined(unions[slot]?.refineFailure, `slot "${slot}"'s failure reader`)(v, focus);
+  const GET = { get: true } as const;
+  const some = (v: unknown) => ({ _tag: "Some", _0: v });
+
+  it.each([
+    "draft",
+    "mb",
+  ])("enters %s's Some through .get as an Option's, passing over the payload's other fields", (slot) => {
+    const post = some({ title: "a", body: "" });
+    expect(at(slot, post)?.path).toEqual([{ variant: "Some" }, "body"]);
+    expect(at(slot, post, [GET, "title"])).toBeUndefined();
+    expect(at(slot, some({ title: "", body: "" }), [GET, "title"])).toEqual({
+      kind: "nonempty",
+      args: [],
+      path: [{ variant: "Some" }, "title"],
+    });
+  });
+
+  it("enters Ok through .get as a Result's, and passes over Err, which is beside that path", () => {
+    expect(at("job", { _tag: "Err", _0: "" })?.path).toEqual([{ variant: "Err" }]);
+    expect(at("job", { _tag: "Err", _0: "" }, [GET])).toBeUndefined();
+    expect(at("job", { _tag: "Ok", _0: "nope" }, [GET])).toEqual({
+      kind: "email",
+      args: [],
+      path: [{ variant: "Ok" }],
+    });
+  });
+
+  it("enters only the List element an index after .get names", () => {
+    const tags = some(["ada@example.com", "bob"]);
+    expect(at("tags", tags)?.path).toEqual([{ variant: "Some" }, 1]);
+    expect(at("tags", tags, [GET, { at: 0 }])).toBeUndefined();
+    expect(at("tags", tags, [GET, { at: 1 }])?.path).toEqual([{ variant: "Some" }, 1]);
+  });
+
+  it("passes over the payloads of a union that reads as neither, which no step enters", () => {
+    // `look : Lookup` in the first fixture.
+    const found = { _tag: "Found", _0: "" };
+    expect(failureOf("look", found)?.path).toEqual([{ variant: "Found" }]);
+    expect(
+      defined(meta("look").refineFailure, "look's failure reader")(found, [GET]),
+    ).toBeUndefined();
+  });
 });
 
 describe("a gate asked about a path with an index step", () => {

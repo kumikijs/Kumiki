@@ -278,7 +278,7 @@ function receiverMemberResult(
         case "is-none":
           return bool();
         case "get":
-          return argCount === 0 ? unwrappedType(t) : null;
+          return argCount === 0 ? unwrappedType(t, sym) : null;
         case "get-or":
           return getOrResultType(t, argCount);
         case "filter":
@@ -299,7 +299,7 @@ function receiverMemberResult(
         case "is-err":
           return bool();
         case "get":
-          return argCount === 0 ? unwrappedType(t) : null;
+          return argCount === 0 ? unwrappedType(t, sym) : null;
         case "get-err":
           return argCount === 0 ? a1 : null;
         case "get-or":

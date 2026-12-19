@@ -1,0 +1,42 @@
+# Feature: an `app.init` entry calls an effect whatever the case of its name.
+#
+# `init = [Audit(bootKey)]` runs the effect `Audit` at start-up, as
+# `emit Audit(bootKey)` runs it from a reducer, and `Ping()` calls an effect
+# whose `in=` is `Unit`. An init entry is an effect call, so a capitalised name
+# applied to arguments is the effect of that name, not a variant: the same
+# capability, argument and route checks apply as for a lowercase one.
+#
+# A capitalised name written bare (`init = [Audit]`) is no call, which is
+# E0104, as a bare lowercase name is. A name that is no effect, `Some(1)`
+# included, is E0104 too: an undefined effect, which `kumiki fix` can respell.
+
+slot bootKey : Text = "kumiki:boot"
+slot audited : Text = "(not yet)"
+slot pinged  : Text = "(not yet)"
+
+# Keyed by its argument, so `$k` below is the value `app.init` passed.
+effect Audit cap=storage.read
+             in=Text
+             out=Result(Option(Text), Text)
+             policy=latest-per-key($1)
+             map-request={key: $1, decode: Decoder.Json(Text)}
+
+effect Ping cap=storage.read
+            in=Unit
+            out=Result(Option(Text), Text)
+            map-request={key: "kumiki:ping", decode: Decoder.Json(Text)}
+
+reducer auditOk   on=Audit.ok(_, $k)  do= audited := $k
+reducer auditFail on=Audit.err(_, $k) do= audited := $k
+reducer pingOk    on=Ping.ok($o, _)   do= pinged := $o.get-or("(empty)")
+reducer pingFail  on=Ping.err(_, _)   do= pinged := "(failed)"
+
+tile App = column(
+             text("audited=" + audited),
+             text("pinged=" + pinged))
+           {pad: "lg", gap: "sm"}
+
+app CapitalisedEffectInInit
+    caps   = [storage.read]
+    routes = {"/" -> App, "/404" -> App}
+    init   = [Audit(bootKey), Ping()]
