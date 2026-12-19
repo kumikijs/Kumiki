@@ -1143,7 +1143,8 @@ app-def    ::= 'app' identifier
 route-map  ::= '{' route-entry (',' route-entry)* '}'
 route-entry ::= string '->' identifier        ; to a tile name
               | string '->>' string           ; static redirect
-emit-list  ::= effect-call (',' effect-call)*
+emit-list  ::= (effect-call (',' effect-call)*)?
+effect-call ::= identifier '(' (expr (',' expr)*)? ')'   ; as after `emit`, whatever the case of the name
 ```
 
 → [Routing](./routing.md), [HTTP / Storage](./http.md)
@@ -1155,6 +1156,8 @@ app TodoApp
     init   = [loadTodos()]
     theme  = DefaultTheme
 ```
+
+An `init` entry calls an effect whatever the case of its name: `init = [Audit(n)]` calls the effect `Audit`, as `emit Audit(n)` does, rather than building a variant, and `Audit()` calls one whose `in=` is `Unit`. A name written bare, `Audit` or `loadTodos`, is no call ([E0104](./errors.md#e0104-undef-effect-init-not-effect-call)).
 
 ### 1.12.1 When `init` arguments are evaluated
 

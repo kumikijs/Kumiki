@@ -1123,7 +1123,8 @@ app-def    ::= 'app' identifier
 route-map  ::= '{' route-entry (',' route-entry)* '}'
 route-entry ::= string '->' identifier        ; tile 名へ
               | string '->>' string           ; 静的リダイレクト
-emit-list  ::= effect-call (',' effect-call)*
+emit-list  ::= (effect-call (',' effect-call)*)?
+effect-call ::= identifier '(' (expr (',' expr)*)? ')'   ; `emit` の後と同じく、名前の大文字小文字によらない
 ```
 
 → [ルーティング](./routing.md), [HTTP / Storage](./http.md)
@@ -1135,6 +1136,8 @@ app TodoApp
     init   = [loadTodos()]
     theme  = DefaultTheme
 ```
+
+`init` のエントリは、名前が大文字で始まるかどうかによらず effect を呼び出す。`init = [Audit(n)]` は `emit Audit(n)` と同じく effect `Audit` を呼び出し、variant を作らない。`Audit()` は `in=` が `Unit` の effect を呼び出す。裸で書いた名前（`Audit` や `loadTodos`）は呼び出しではない（[E0104](./errors.md#e0104-undef-effect-init-not-effect-call)）。
 
 ### 1.12.1 `init` の引数が評価されるタイミング {#_1-12-1-when-init-arguments-are-evaluated}
 
