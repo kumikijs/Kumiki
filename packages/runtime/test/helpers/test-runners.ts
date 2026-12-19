@@ -22,6 +22,7 @@ export function keeperApp(event: ReducerSpec["event"]): KeeperApp {
     reducers: [keep],
     effects: {},
     caps: [],
+    http: undefined,
   };
 }
 

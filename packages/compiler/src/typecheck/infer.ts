@@ -278,7 +278,7 @@ function receiverMemberResult(
         case "is-none":
           return bool();
         case "get":
-          return argCount === 0 ? unwrappedType(t) : null;
+          return argCount === 0 ? unwrappedType(t, sym) : null;
         case "get-or":
           return getOrResultType(t, argCount);
         case "filter":
@@ -299,7 +299,7 @@ function receiverMemberResult(
         case "is-err":
           return bool();
         case "get":
-          return argCount === 0 ? unwrappedType(t) : null;
+          return argCount === 0 ? unwrappedType(t, sym) : null;
         case "get-err":
           return argCount === 0 ? a1 : null;
         case "get-or":
@@ -474,6 +474,11 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
       return inferType(e.body, sym, letInScope(e, sym, ctx));
     case "EmitExpr":
       return prim("EffectId", e.pos);
+    case "Wildcard":
+      // `<any-id>` matches whatever value is there, so only a `<slots.X>` has a type, and only
+      // where the test compares it as a whole value.
+      if (e.wild !== "slot" || !ctx.reducerExpect || ctx.misplacedWildcard?.(e)) return null;
+      return sym.slots.get(e.slot)?.type ?? routeType(e.slot, ctx) ?? null;
     case "Call": {
       const builtin = isBuiltinCall(e.callee, sym);
       if (builtin && e.callee === RUN_REDUCER && ctx.runReducerScope) {

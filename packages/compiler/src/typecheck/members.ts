@@ -2,6 +2,7 @@ import {
   assignable,
   isOpaque,
   recordFieldType,
+  type TypeEnv,
   typeToString,
   unaliasType,
   unknownType,
@@ -32,6 +33,7 @@ import {
   BUILTIN_TYPE_CONSTRUCTORS,
   BUILTIN_UNION_PAYLOADS,
   STDLIB_TYPES,
+  unionTagReading,
 } from "../stdlib-types.ts";
 import { unwrappedType } from "./against.ts";
 import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } from "./context.ts";
@@ -99,23 +101,16 @@ export function unionMemberReceiver(
  * where none does). `null` for any other type, and for a union with a variant that is not such a
  * tag.
  */
-export function unionAsTagReceiver(recv: TypeExpr | null, sym: SymbolTable): TypeExpr | null {
-  const u = unaliasType(recv, sym);
+export function unionAsTagReceiver(recv: TypeExpr | null, env: TypeEnv): TypeExpr | null {
+  const u = unaliasType(recv, env);
   if (u?.kind !== "TypeUnion") return null;
-  for (const [name, payloadAt] of BUILTIN_UNION_PAYLOADS) {
-    const args = unknownArgs(name, u.pos);
-    const reads = u.variants.every((v) => {
-      const at = payloadAt.get(v.name);
-      if (at === undefined) return false;
-      if (at === null) return v.payloads.length === 0;
-      const [payload] = v.payloads;
-      if (payload === undefined || v.payloads.length !== 1) return false;
-      args[at] = payload;
-      return true;
-    });
-    if (reads) return container(name, args, u.pos);
-  }
-  return null;
+  const read = unionTagReading(u.variants);
+  if (read === null) return null;
+  return container(
+    read.name,
+    read.args.map((arg) => arg ?? unknownType(u.pos)),
+    u.pos,
+  );
 }
 
 function unknownArgs(name: string, pos: Pos): TypeExpr[] {
@@ -151,7 +146,7 @@ export function unplacedMemberMessage(
   sym: SymbolTable,
 ): string | null {
   const through = `Cannot ${verb} through ".${field}"`;
-  if (field === "get" && unwrappedType(unionAsTagReceiver(base, sym) ?? base) !== null) return null;
+  if (field === "get" && unwrappedType(base, sym) !== null) return null;
   if (member === "member") {
     return `${through}: it is a member of "${receiverName(raw, base, sym)}", not a field`;
   }
@@ -235,7 +230,7 @@ export function fragmentBindings(
   sym: SymbolTable,
   ctx: Ctx,
 ): [TypeExpr | null, TypeExpr | null] {
-  const found = fragmentRow(recv, call.method, sym);
+  const found = bindingRow(recv, call.method, sym);
   if (found === null) return [null, null];
   const { row, app } = found;
   if (row.length === 2) {
@@ -320,6 +315,11 @@ export function fragmentRow(
   return row === undefined ? null : { fragment, app, row };
 }
 
+/** As {@link fragmentRow}, reading a program's own union as {@link unionAsTagReceiver} does. */
+function bindingRow(recv: TypeExpr | null, method: string, sym: SymbolTable) {
+  return fragmentRow(recv, method, sym) ?? fragmentRow(unionAsTagReceiver(recv, sym), method, sym);
+}
+
 /**
  * A Map's key or a Set's member is typed only when it reads back as a value of its type: a type
  * parameter or a `Bytes` one is handed over as the string it is stored under. `{}` as a fold's
@@ -347,7 +347,7 @@ export function fragmentShape(
   ctx: Ctx,
 ): FragmentShape | null {
   if (isOpaque(recv, sym)) return "undecided";
-  const found = fragmentRow(recv, call.method, sym);
+  const found = bindingRow(recv, call.method, sym);
   if (found === null || found.fragment.second !== "pair-value") return null;
   const { row } = found;
   if (row.length === 2) return "key-value";
