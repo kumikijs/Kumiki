@@ -1,0 +1,51 @@
+# Feature: a `map` whose call lands where a program's own union that reads as
+# an `Option` is declared, or whose receiver is such a union, has each answer
+# read as that `Option`'s payload, as a `map` between `Option`s does. So a
+# variant the fragment builds is held to its payload type: with `type Color =
+# Red | Blue(Int)`, `level.map(Blue("x"))` into `shade` or `fallback` is
+# E0201 at `"x"`, as it is between `Option`s.
+#
+# `level` starts `Some(2)`. `paint` maps it into `shade`, a `Maybe(Color)`,
+# and into `fallback`, an `Option(Color)`, and both get `Some(Blue(2))`. Once
+# `clear` sets `level` to `None`, `paint` sets both to `None`.
+
+type Maybe(T) = Some(T) | None
+type Color = Red | Blue(Int)
+
+slot level    : Maybe(Int) = Some(2)
+slot shade    : Maybe(Color) = None
+slot fallback : Option(Color) = None
+
+reducer paint on=ui.click(PaintBtn) do= shade    := level.map(Blue($1))
+                                        fallback := level.map(Blue($1))
+reducer clear on=ui.click(ClearBtn) do= level := None
+
+fn colorText(c: Color) -> Text
+   = match c with
+       | Red     -> "Red"
+       | Blue(n) -> "Blue " + n.show
+
+fn shadeText(s: Maybe(Color)) -> Text
+   = match s with
+       | Some(c) -> "Some " + colorText(c)
+       | None    -> "None"
+
+fn fallbackText(o: Option(Color)) -> Text
+   = match o with
+       | Some(c) -> "Some " + colorText(c)
+       | None    -> "None"
+
+tile PaintBtn = button(text="paint") {id: "paint"}
+tile ClearBtn = button(text="clear") {id: "clear"}
+
+tile App
+    = column(
+        row(PaintBtn, ClearBtn) {gap: "sm"},
+        text("shade: " + shadeText(shade)),
+        text("fallback: " + fallbackText(fallback)))
+      {gap: "md"}
+
+app UnionMapAnswer
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
