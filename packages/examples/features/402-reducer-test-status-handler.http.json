@@ -1,0 +1,3 @@
+{
+  "GET /api/me": { "status": 401, "text": "sign in first" }
+}
