@@ -276,7 +276,7 @@ reducer handleUnauthorized
         emit navigate({path: "/login", params: {}, query: {}})
 ```
 
-`app.http-401` は `app.http.on-401` で指定した reducer に**自動でルーティング**される。
+`app.http-401` は `app.http.on-401` で指定した reducer に**自動でルーティング**される。失敗した結果は、`on-401`・`on-403`・`on-5xx` が名指す reducer に、失敗した effect 自身の `.err` reducer の後に届き、その reducer を 1 回だけ走らせる。その reducer が `.err` reducer の 1 つでもあるとき、たとえば `on-5xx: refreshFailed` と `reducer refreshFailed on=refresh.err($e, _)` では、`refresh` の 5xx は `refreshFailed` を `.err` reducer として走らせ、もう一度は走らせない。
 
 ---
 

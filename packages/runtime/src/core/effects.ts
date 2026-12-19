@@ -12,6 +12,7 @@ import {
   type HttpError,
   NONE,
   own,
+  type ReducerSpec,
 } from "./types.ts";
 import { valueEqual } from "./value-equal.ts";
 
@@ -470,6 +471,25 @@ export function statusHandler(
   if (status === 401) return http?.on401;
   if (status === 403) return http?.on403;
   return status >= 500 ? http?.on5xx : undefined;
+}
+
+/**
+ * The reducers a result of `effect` reaches, in the order a run hands it to them: those declared
+ * on its effect and outcome, then, for a failed one, the reducer `app.http` names for its status,
+ * unless it is already one of them, so that it runs once.
+ */
+export function reducersReached<R extends Pick<ReducerSpec, "name" | "event">>(
+  app: { readonly reducers: readonly R[]; readonly http?: StatusHandlers | undefined },
+  effect: string,
+  outcome: "ok" | "err",
+  value: unknown,
+): R[] {
+  const declared = app.reducers.filter(
+    (r) => r.event.kind === "effect" && r.event.effect === effect && r.event.outcome === outcome,
+  );
+  const name = outcome === "err" ? statusHandler(app.http, value) : undefined;
+  const handler = name ? app.reducers.find((r) => r.name === name) : undefined;
+  return handler && !declared.includes(handler) ? [...declared, handler] : declared;
 }
 
 export function abortedHttpError(): HttpError {

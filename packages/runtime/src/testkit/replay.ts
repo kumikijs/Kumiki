@@ -1,4 +1,4 @@
-import { type StatusHandlers, statusHandler } from "../core/effects.ts";
+import { reducersReached, type StatusHandlers, statusHandler } from "../core/effects.ts";
 import { standardEffectCap } from "../core/standard-effects.ts";
 import {
   _setPathHelper,
@@ -365,24 +365,6 @@ function entryPayload(
     return event.kind === "effect" || isStatusHandler(app.http, entry.name) ? undefined : {};
   cursors[routed.step.name] = routed.nth + 1;
   return { $1: standInValue(app.effects[routed.step.name], routed.step.result, routed.step.value) };
-}
-
-/**
- * The reducers a result of `effect` reaches, in the order the run hands it to them: those declared
- * on its effect and outcome, then, for a failed one, the reducer `app.http` names for its status.
- */
-function reducersReached(
-  app: ReplayApp,
-  effect: string,
-  outcome: "ok" | "err",
-  value: unknown,
-): ReducerSpec[] {
-  const declared = app.reducers.filter(
-    (r) => r.event.kind === "effect" && r.event.effect === effect && r.event.outcome === outcome,
-  );
-  const name = outcome === "err" ? statusHandler(app.http, value) : undefined;
-  const handler = name ? app.reducers.find((r) => r.name === name) : undefined;
-  return handler ? [...declared, handler] : declared;
 }
 
 /**

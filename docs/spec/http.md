@@ -282,7 +282,7 @@ reducer handleUnauthorized
         emit navigate({path: "/login", params: {}, query: {}})
 ```
 
-`app.http-401` is **automatically routed** to the reducer specified by `app.http.on-401`.
+`app.http-401` is **automatically routed** to the reducer specified by `app.http.on-401`. A failed result reaches the reducer `on-401`, `on-403` or `on-5xx` names after the failing effect's own `.err` reducers, and runs it once: when that reducer is one of them, as `refreshFailed` is under `on-5xx: refreshFailed` with `reducer refreshFailed on=refresh.err($e, _)`, a 5xx from `refresh` runs it as the `.err` reducer and not again.
 
 ---
 

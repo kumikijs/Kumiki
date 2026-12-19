@@ -1,0 +1,37 @@
+# Feature (http.md): a reducer that is both the failing effect's own `.err`
+# reducer and the one `app.http` names for the status runs once per failure.
+#
+# `refreshFailed` is `refresh`'s `.err` reducer, and `app.http`'s `on-5xx`
+# names it too. A 503 from `refresh` reaches it as that `.err` reducer, and
+# the status call that would follow is the same reducer, so it is not run a
+# second time: each failure adds one to `n`. The mount, the server pass,
+# replay and a reducer-test all deliver it once.
+
+slot n : Int = 0
+
+effect refresh cap=http.get
+               in=Unit
+               out=Result(Text, HttpError)
+               map-request={url: "/api/refresh", decode: Decoder.Text}
+
+reducer refreshFailed on=refresh.err($e, _) do= n := n + 1
+reducer again         on=ui.click(Retry)    do= emit refresh()
+
+tile Retry = button(text="Retry") {id: "retry"}
+
+tile App = column(text("n=" + Int.show(n)), Retry) {pad: "md"}
+
+app StatusHandlerOwnErrOnce
+    caps   = [http.get]
+    routes = {"/" -> App, "/404" -> App}
+    init   = [refresh()]
+    http   = {on-5xx: refreshFailed}
+
+test a-503-counts-once =
+    reducer-test again
+        given  = {
+            slots: {n: 0},
+            event: {type: ui.click, target: Retry},
+            mocks: {refresh: err({status: 503, message: "HTTP 503", body: None})}
+        }
+        expect = {slots: {n: 1}, effects: []}

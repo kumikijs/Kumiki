@@ -115,6 +115,10 @@ const STATUSES: [number, HttpField][] = [
 ];
 
 const DECLARED: [string, (status: number) => ReducerSpec["event"]][] = [
+  [
+    "the failing effect's own `.err`",
+    () => ({ kind: "effect", effect: "fetchMe", outcome: "err" }),
+  ],
   ["another effect's `.err`", () => ({ kind: "effect", effect: "refresh", outcome: "err" })],
   ["another effect's `.ok`", () => ({ kind: "effect", effect: "refresh", outcome: "ok" })],
   [
@@ -128,17 +132,16 @@ describe("a reducer `app.http` names for a status, entering an `ssr.hydrate` boo
     STATUSES.flatMap(([status, field]) =>
       DECLARED.map(([declared, on]) => ({ status, field, declared, on })),
     ),
-  )("replays a $status it took, declared on $declared, as recorded", async ({
+  )("replays a $status it took once, declared on $declared, as recorded", async ({
     status,
     field,
     on,
   }) => {
     const build = () => sessionApp([me(), signedOut(on(status))], { [field]: "signedOut" });
-    const { episode, slots } = await bootstrapOf(
-      build,
-      answering({ kind: "err", value: httpError(status) }),
-    );
-    expect(slots.session).toBe(`out ${status}`);
+    const answers = () => answering({ kind: "err", value: httpError(status) });
+    const { episode, slots } = await bootstrapOf(build, answers());
+    expect(slots).toEqual({ session: `out ${status}`, tries: 1 });
+    await mountSettles(build, answers(), slots);
 
     const { report, events } = replayRecorded(replayableApp(build()), [episode]);
     expect(report.entryResultsMissing).toEqual([]);
@@ -312,7 +315,7 @@ describe("a reducer `app.http` names, handed a failed result replay makes", () =
     expect(report.finalSlots).toEqual(slots);
   });
 
-  it("runs twice when it is also the failing effect's own `.err` reducer, live and in replay alike", async () => {
+  it("runs once when it is also the failing effect's own `.err` reducer, live, on the server and in replay alike", async () => {
     const build = () =>
       sessionApp(
         [me(["refresh"]), signedOut({ kind: "effect", effect: "refresh", outcome: "err" })],
@@ -321,8 +324,8 @@ describe("a reducer `app.http` names, handed a failed result replay makes", () =
     const answers = () =>
       answering({ kind: "ok", value: { name: "Yui" } }, { kind: "err", value: httpError(401) });
     const { episode, slots } = await bootstrapOf(build, answers());
-    expect(fromEntry(episode)[0]?.slice(-2)).toEqual(["reducer signedOut", "reducer signedOut"]);
-    expect(slots).toEqual({ session: "out 401", tries: 2 });
+    expect(fromEntry(episode)[0]?.slice(-2)).toEqual(["effect-end refresh", "reducer signedOut"]);
+    expect(slots).toEqual({ session: "out 401", tries: 1 });
     await mountSettles(build, answers(), slots);
 
     const { report, events } = replayRecorded(replayableApp(build()), [episode], {
