@@ -225,7 +225,7 @@ type Shape   = Leaf | Branch(Shape, Shape)
 
 > `Redirect "<path>" comes back to itself (<a> ->> <b> ->> <a>)`
 
-check がターゲットをたどるのは、どのエントリがそれを持つかを表だけで決められる場合に限る：同じマップの中にそのパスに対して書かれたリダイレクトがある静的パス（`:name` も `*` も含まない）である。パスはランタイムがマッチするのと同じくセグメントごとに比べるので、`"/a/"` と `"/a"` は同じパスであり、相対的なターゲットはリダイレクト元のパスに対して解決する：`"/docs/a" ->> "b"` と `"/docs/b" ->> "a"` は循環である。ターゲットのクエリやハッシュは関係しない。静的なパターンは、同じパスにマッチするどのパラメータやワイルドカードよりも優先される（[ルーティング §3.1.2](./routing.md#_3-1-2-マッチ順序)）ので、1 つのマップの中で適用されるのはそのリダイレクトである。1 つのパスに 2 つのエントリがある場合（[E0008](#e0008-duplicate-clause-duplicate-key-duplicate-field-duplicate-param-duplicate-variant) / [E0112](#e0112-duplicate-sub-route)）は、ランタイムと同じく先のものがそのパスを持つ。アプリの `routes` のエントリが親より先に取るパスは `sub-routes` マップからは見えない：親の `/*` より優先されるそのパスの静的ルートか、キーのマッチするすべてのパスを取るエントリである。そのパスに対して書かれた `sub-routes` のリダイレクトは適用されず（[W0218](#w0218-shadowed-sub-route-warning) が報告する）、マップ内の連鎖はそこに着いたところで終わる。`/404` に書かれたエントリは何も持たない——`/404` のエントリはフォールバックであり、マッチすることがない——うえ、ターゲットがパス `/404` なら連鎖はそこで終わる（[ルーティング §3.10](./routing.md#_3-10-redirects-static)）ので、どの循環もそこを通らない。パラメータやワイルドカードを経由するループ（`"/p/:x" ->> "/q/:x"` と `"/q/:x" ->> "/p/:x"`）や、アプリの `routes` と `sub-routes` マップの間をまたぐループは、どのエントリが URL を持つかに依存するので、止めるのはランタイムである。
+check がターゲットをたどるのは、どのエントリがそれを持つかを表だけで決められる場合に限る：同じマップの中にそのパスに対して書かれたリダイレクトがある静的パス（`:name` も `*` も含まない）である。パスはランタイムがマッチするのと同じくセグメントごとに比べるので、`"/a/"` と `"/a"` は同じパスであり、相対的なターゲットはリダイレクト元のパスに対して解決する：`"/docs/a" ->> "b"` と `"/docs/b" ->> "a"` は循環である。ターゲットのクエリやハッシュは関係せず、それ自身のオリジンを名指すターゲットで連鎖は終わる：それはマップのパスではなく [E0125](#e0125-redirect-unbound-param-redirect-off-origin) である。静的なパターンは、同じパスにマッチするどのパラメータやワイルドカードよりも優先される（[ルーティング §3.1.2](./routing.md#_3-1-2-マッチ順序)）ので、1 つのマップの中で適用されるのはそのリダイレクトである。1 つのパスに 2 つのエントリがある場合（[E0008](#e0008-duplicate-clause-duplicate-key-duplicate-field-duplicate-param-duplicate-variant) / [E0112](#e0112-duplicate-sub-route)）は、ランタイムと同じく先のものがそのパスを持つ。アプリの `routes` のエントリが親より先に取るパスは `sub-routes` マップからは見えない：親の `/*` より優先されるそのパスの静的ルートか、キーのマッチするすべてのパスを取るエントリである。そのパスに対して書かれた `sub-routes` のリダイレクトは適用されず（[W0218](#w0218-shadowed-sub-route-warning) が報告する）、マップ内の連鎖はそこに着いたところで終わる。`/404` に書かれたエントリは何も持たない——`/404` のエントリはフォールバックであり、マッチすることがない——うえ、ターゲットがパス `/404` なら連鎖はそこで終わる（[ルーティング §3.10](./routing.md#_3-10-redirects-static)）ので、どの循環もそこを通らない。パラメータやワイルドカードを経由するループ（`"/p/:x" ->> "/q/:x"` と `"/q/:x" ->> "/p/:x"`）や、アプリの `routes` と `sub-routes` マップの間をまたぐループは、どのエントリが URL を持つかに依存するので、止めるのはランタイムである。
 
 **修正**：循環上のリダイレクトのどれか 1 つを、ルートが描画するパスへ向ける。
 
@@ -294,7 +294,7 @@ reducer 名がどの `reducer` 定義も指していない。名指す箇所は 
 
 > `Reference to undefined effect "<name>"`
 
-そもそも呼び出しですらない init エントリは kind `init-not-effect-call` になる。コード生成には落とす先が無く、この診断が無かった頃は init 配列に `null` を出力し、dispatcher が mount 時にそこから `.effect` を読んで、位置情報の無い生の `TypeError` でアプリが死んでいた。
+init エントリは名前が大文字で始まるかどうかによらず effect を呼び出すので、大文字始まりの名前を括弧付きで書いたもの（`Audit(0)`、`Audit()`）は `emit` の後と同じくその名前の effect であり、effect を名指さないものは `Some(1)` も含めて `nope(1)` と同じく `undef-effect` になる。そもそも呼び出しですらない init エントリは、裸で書いた名前（`Audit`、`None`、`load`）も含めて kind `init-not-effect-call` になる。コード生成には落とす先が無く、この診断が無かった頃は init 配列に `null` を出力し、dispatcher が mount 時にそこから `.effect` を読んで、位置情報の無い生の `TypeError` でアプリが死んでいた。
 
 > `app.init entries must be effect calls`
 
@@ -308,13 +308,19 @@ reducer 名がどの `reducer` 定義も指していない。名指す箇所は 
 
 ### E0105 `undef-tile`
 
-tile 参照、またはルート定義のターゲットが未定義の tile を指している。
+tile 参照、またはルート・サブルート・`error-boundary` のターゲットが未定義の tile を指している。
 
 > `Reference to undefined tile "<name>"`
 >
 > `Route "<path>" targets undefined tile "<name>"`
 >
 > `Tile-test target "<name>" is a built-in tile — a tile-test can only name a tile the program defines`
+>
+> `Sub-route "<path>" in tile "<tile>" targets undefined tile "<name>"`
+>
+> `Tile "<tile>" declares error-boundary "<name>", which is not a tile`
+
+どの形も、報告する名前を最後に引用する（パスや宣言元の tile を引用する形では、それらの後に置く）。診断はその名前の位置で報告され、`kumiki fix` は最後に引用された名前を直す対象として読む。
 
 tile が期待される位置 —— コンテナの子、`when` / `if` / `for` / `match` の腕、tile 本体、tile-test の `expect` —— では、値を名指す名前（slot、`fn`、ループ変数、`match` の束縛、名前だけか適用した変種のコンストラクタ（`None`、`Some(1)`））は [E0128](#e0128-value-as-child) であり、その修正は値を表示することである。そこでの E0105 は tile でも値でもない名前で、綴り違いの tile（`when(c, Hedaer)`）などがこれに当たり、`kumiki fix` が近い名前を提案するのはこちらである。
 
@@ -334,11 +340,11 @@ tile の `motion: "<name>"` プロップが、`motion <name> = {…}` 定義の�
 
 `recv.member` アクセスで、`recv` の**推論型**が既知なのに `member` がその型のフィールドでも stdlib のメソッド/ショートカットでもない（ADR-002）。タイポ（`list.frist`）、形状違いのメンバー使用（`head` フィールドの無い record への `record.head`）、別の受け手のメンバー（`Result` への `res.filter(…)`、`List` への `xs.size`）を捕捉する。受け手が持つメンバーは標準ライブラリ §2.2 のその受け手自身の一覧であり、いずれかの受け手が持つ名前すべてではない（[§2.2.3 の dispatch 規則](./stdlib.md#_2-2-3-list-t)）。`recv.m` と `recv.m(…)` のどちらの書き方でも、引数がいくつであっても同じである。引数の数は受け手が持つメンバーについての問いなので、持たないメンバーの呼び出しはこのエラーだけになり、[E0213](#e0213-call-arity-mismatch) が併せて出ることはない — `Text` に対する `.get`、`.get()`、`.get(k)`、`.get(1, 2)` はどれも E0108 が 1 つである。受け手型が推論できないときはエラーにならず、名前ベースのショートカット dispatch が使われる。
 
-union にはメンバー表が無く、フィールドも無い：variant はペイロードを位置で持ち、それを読むのは `match` である。メンバーは値が持つ variant に対して名前で dispatch されるので、ランタイムがメンバーを持つ名前（`.length`・`.get`・`.is-ok`）の読み取りは union に対して報告しない。プログラム自身の union は variant に `Ok` や `Some` と名付けてよく、そうしたメンバーはその variant をタグで読む。そうした名前への書き込みは、`.get` を除いて [E0602](#e0602-unassignable-member) になる。ランタイムがメンバーを持たない名前はフィールドのステップでしかありえず、どの variant もそれに答えないので、union に対してはこのエラーになる。`:=` のどちら側でも、その後に何が続いても同じである。`type U = A(Int) | Z` のもとで、`u.a`・`u.a := v`・`u.a["k"] := v`・`u.a[0] := v` はどれも E0108 が 1 つで、書き込みならフィールドの位置、読み取りならアクセスの先頭に出る。この検査が無いと、書き込みは `check` を通り、variant の形を変えていた：`u = Z` から、`u.a["k"] := "x"` は `u` を `{"_tag": "Z", "a": {"k": "x"}}` にし、`u.a[0] := "x"` は reducer の中で panic した。variant のペイロードが何を宣言していても変わらない。ステップが読むのは variant のオブジェクトで、ペイロードには届かないからである。ペイロードがフィールドとして宣言する名前（レコードのものか、`File` のもの）も、他の名前と同じくこのエラーになる。この検査が無いと、`type P = A({x: Int}) | Z` のもとで、`text(p.x.show)` は `p` が `A({x: 5})` を持つときも何も描画せず、`p = Z` から、`p.x := 1` は `p` を `{"_tag": "Z", "x": 1}` にしていた。`FileV` が `File` を持つ標準ライブラリの `FormValue` に対する `fv.name` も同じである。型名が何にも解決しないペイロードは書かれた位置で [E0117](#e0117-undef-type) になり、その union へのフィールドのステップも併せてこのエラーになる。
+union にはメンバー表が無く、フィールドも無い：variant はペイロードを位置で持ち、それを読むのは `match` である。ランタイムはメンバーを値が持つ variant のオブジェクトから読み、[`Option`](./stdlib.md#_2-2-4-option-t) と [`Result`](./stdlib.md#_2-2-5-result-t-e) のメンバーはそのオブジェクトをタグで読む。よって union が持つメンバーは、すべての値が持つ `show`、union がそのタグを名付けている `is-` メンバー（タグだけを調べる。`type Health = Ok | Degraded | Down` に対する `.is-ok` は `Ok` かどうかを調べる）、そしてすべての variant がその型のタグであり、タグがペイロードを持つところでペイロードを持つときの `Option` か `Result` の他のメンバーである（`type Pick = Some(Int) | None` は `.get-or` を持ち、`Option(Int)` の上と同じく型付けされる）。これらの読み取りは報告せず、`.get` 以外への書き込みは [E0602](#e0602-unassignable-member) になる。それ以外の名前は、union に対してはこのエラーになる。`:=` のどちら側でも、その後に何が続いても同じであり、どの variant も答えないフィールドのステップでも、他の受け手のメンバーでも、`Health` に対する `.is-err` や `.get` のように union のタグが与えない `Option` や `Result` のメンバーでも同じである。この検査が無いと、そうしたメンバーは variant のオブジェクトをその受け手の値として読んでいた：`type Foo(T) = A(T) | B` のもとで、`fn f(x: Foo(Int)) -> Int = x.filter(1)` は `check` を通り、variant のキーを `Map` のエントリとして読んで `Int` のところに `{"_tag": "A", "_0": 1}` を返し、`x.keys` は `["_tag", "_0"]` を返し、`Health` に対する `.get` は `Degraded` そのものを返していた。`type U = A(Int) | Z` のもとで、`u.a`・`u.a := v`・`u.a["k"] := v`・`u.a[0] := v` はどれも E0108 が 1 つで、書き込みならフィールドの位置、読み取りならアクセスの先頭に出る。この検査が無いと、書き込みは `check` を通り、variant の形を変えていた：`u = Z` から、`u.a["k"] := "x"` は `u` を `{"_tag": "Z", "a": {"k": "x"}}` にし、`u.a[0] := "x"` は reducer の中で panic した。variant のペイロードが何を宣言していても変わらない。ステップが読むのは variant のオブジェクトで、ペイロードには届かないからである。ペイロードがフィールドとして宣言する名前（レコードのものか、`File` のもの）も、他の名前と同じくこのエラーになる。この検査が無いと、`type P = A({x: Int}) | Z` のもとで、`text(p.x.show)` は `p` が `A({x: 5})` を持つときも何も描画せず、`p = Z` から、`p.x := 1` は `p` を `{"_tag": "Z", "x": 1}` にしていた。`FileV` が `File` を持つ標準ライブラリの `FormValue` に対する `fv.name` も同じであり、`fv.size` も同じである：`FormValue` は上のどのタグも名付けていないので、持つメンバーは `show` だけである。型名が何にも解決しないペイロードは書かれた位置で [E0117](#e0117-undef-type) になり、その union へのフィールドのステップも併せてこのエラーになる。
 
 > `Record type has no field or method ".<member>"` / `Type "<T>" has no member ".<member>"`
 
-その名前が他の受け手のメンバーであるとき、メッセージの末尾はそれらを挙げる `— it is a member of <receivers>` になる（`Type "Result" has no member ".filter" — it is a member of Map / Set / List / Option`）。`<T>` はメンバー表が読む受け手で、別名・`where`・`nominal` を通した先の型。`Duration` は、その下の `Int` ではなく `Duration` と書かれる（`Type "Duration" has no member ".ms"`）。union に対しては、メッセージの末尾は `— a union has no fields; read a variant's payload with a match` になり、`<T>` はプログラムが書いたとおりの union である：`U` と宣言した slot なら `"U"`、union をその場に書いて宣言した slot なら `"A(Int) | Z"`。
+その名前が他の受け手のメンバーであるとき、メッセージの末尾はそれらを挙げる `— it is a member of <receivers>` になる（`Type "Result" has no member ".filter" — it is a member of Map / Set / List / Option`）。`<T>` はメンバー表が読む受け手で、別名・`where`・`nominal` を通した先の型。`Duration` は、その下の `Int` ではなく `Duration` と書かれる（`Type "Duration" has no member ".ms"`）。union に対しては、名前の後に `— a union has no fields; read a variant's payload with a match` が続き、`— it is a member of <receivers>` はその後に置かれる（`Type "Foo(Int)" has no member ".keys" — a union has no fields; read a variant's payload with a match — it is a member of Map`）。`<T>` はプログラムが書いたとおりの union である：`U` と宣言した slot なら `"U"`、union をその場に書いて宣言した slot なら `"A(Int) | Z"`。
 
 **修正**：メンバー名を直す。`recv` が record なら、存在するフィールドを使う。詳細は [List(T)](./stdlib.md#_2-2-3-list-t)。union なら、ペイロードは `match` で読み（`match u with | A(n) -> n | Z -> 0`）、値は丸ごと書く（`u := A(n + 1)`）。ペイロードが宣言するフィールドは、ペイロードを束縛する arm で読み、variant を作り直して書く：`match p with | A(r) -> r.x | Z -> 0`、`p := match p with | A(r) -> A(r.copy(x=r.x + 1)) | Z -> Z`。
 
@@ -360,7 +366,15 @@ union にはメンバー表が無く、フィールドも無い：variant はペ
 
 > `Test wildcard "<slots.pick>" cannot stand inside a Set member or map key: the member or key is keyed by its whole value, so a wildcard there can only be the whole member or key`
 
-**修正**：ワイルドカードを削除するか、`reducer-test` の `expect` 内に移す。入れ子になったものは、要素やキーを省略せずに書き下すか、ワイルドカードを要素やキーの全体の位置に置く（slot `pick` がレコード全体を保持するなら `[<slots.pick>]`）。
+`reducer-test` の `expect` の中でも、テストが値全体を比較しない場所にあるワイルドカードは E0109 になる。式の一部になっているもの——演算子のオペランド、メソッドのレシーバ、呼び出しの引数、`if`・`let`・`match` のどの部分であれ（`{count: <slots.step> + 5}`、`{label: <slots.count>.show}`）——は、テストが照合する目印として lowering されるので、式に渡るのはワイルドカードが表す値ではなくその目印である。目印をそのまま返す式は照合に通ることもある（`if true then <slots.n> else 0`）が、見かけどおりの値を検査するものは無い：`if <any-id> then 5 else 0` は何も検査しない。期待される `panic` は panic のメッセージが含むべきテキストであり、`expect.effects` の要素は effect を名指すので、ワイルドカードはどちらにもなれない。ここで報告されるワイルドカードは型を持たないので、それ自身の型エラーは出ない。
+
+> `Test wildcard "<slots.step>" cannot be part of an expression: the expression is handed the wildcard itself, not the value it stands for`
+
+> `Test wildcard "<any-id>" cannot stand for the expected panic: the test looks for that text in the panic's message, and a wildcard is no text, so it never matches`
+
+> `Test wildcard "<any-id>" cannot stand for an expected effect: an expected effect is written by its name, and only its arguments can be wildcards`
+
+**修正**：ワイルドカードを削除するか、`reducer-test` の `expect` 内に移す。入れ子になったものは、要素やキーを省略せずに書き下すか、ワイルドカードを要素やキーの全体の位置に置く（slot `pick` がレコード全体を保持するなら `[<slots.pick>]`）。式の一部になっているものは、値を書き下す（`step` が 3 を保持するなら `count: 8`）。残すワイルドカードは別の slot の値全体を表すように書く（`last: Some(<slots.count>)`）。`count: <slots.count>` は `count` を自分自身と比較するので何も検査しない。期待される panic にはメッセージが含むテキストを、期待される effect にはその名前を書く。
 
 ### E0111 `orphan-sub-routes`
 
@@ -458,7 +472,7 @@ builtin tile の名前も候補に含まれない。tile は関数ではなく�
 
 どちらのメッセージも、近い候補があれば ` — did you mean "<name>"?` で終わる：variant ならタグ、qualifier ならタグ・型名・名前空間から選ばれる。
 
-値ではなく名前を取る位置の大文字の名前はコンストラクタではなく、その位置自身の検査が解決する：イベントトリガのタイル、ハンドラ、テストイベントの対象、`confirm` の `onYes` / `onNo`、ルートの対象、パターン中のタグ（[E0209](#e0209-pat-unknown-variant)）、`Decoder.Json(T)` がデコードする先の型。
+値ではなく名前を取る位置の大文字の名前はコンストラクタではなく、その位置自身の検査が解決する：イベントトリガのタイル、ハンドラ、テストイベントの対象、`expect.effects` の要素、`confirm` の `onYes` / `onNo`、ルートの対象、パターン中のタグ（[E0209](#e0209-pat-unknown-variant)）、`Decoder.Json(T)` がデコードする先の型。
 
 **修正**：綴りを直すか、`fn` を宣言するか、タグを union に加える。`kumiki fix` が最も近い名前を提案する。
 
@@ -584,15 +598,16 @@ bind list はペイロードの positional を**順に**名指すので、2つ�
 
 **修正**：適用を型として名付け、その名前で呼び出しを修飾する — `type Tagged(T) = nominal Text` に対して `type OrderId = Tagged(Int)` とし、`OrderId.fresh()` と書く。`fresh` の場合、適用した型は `Text` が入る型でなければならない（[標準ライブラリ §2.4.1](./stdlib.md#_2-4-1-id-生成)）: `type Box(T) = nominal List(T)` に対する `type IntBox = Box(Int)` は型を名付けるが、`IntBox.fresh()` は [E0802](#e0802-unimplemented-function) になる。`parse` の場合、適用した型はさらにテキストの読み方がある基底型を持たなければならない（[標準ライブラリ §2.4.3](./stdlib.md#_2-4-3-型変換)）: `type Tagged(T) = nominal Text` に対する `type OrderId = Tagged(Int)` は `Text` として読むが、コンテナには読み方がない — `type IntList = List(Int)` に対する `IntList.parse(t)` は [E0802](#e0802-unimplemented-function) になる — ので、`List.parse` や `Map.parse` などは、部品を `Int`、`Text` … にパースして `fn` で値を組み立てる。`kumiki fix` はこれを修復しない: どの引数を適用するかは作者が決めることであり、skip 理由がそう伝える。
 
-### E0125 `redirect-unbound-param`
+### E0125 `redirect-unbound-param` / `redirect-off-origin`
 
-リダイレクトのターゲットが、ソースの束縛しないパラメータ、またはワイルドカード `*` を名指している（[ルーティング §3.10](./routing.md#_3-10-redirects-static)）。ランタイムはソースがマッチしたもの——各 `:name` にはそれがマッチしたセグメント、`*` にはパスの残り——をターゲットに入れ、それ以外のセグメントは書かれたとおりに残すので、ソースが束縛しない名前は書かれたまま URL に届いてしまう：`"/old" ->> "/items/:id"` はパス `/items/:id` に行き着き、`route.params.id` は `":id"` を読む。名前ごとに 1 件、リダイレクトのエントリの位置で報告する。アプリの `routes` でも tile の `sub-routes` でも同じである。`/404` に書かれたエントリは検査しない：それがたどられることはなく、[E0001](#e0001-missing-404-404-is-redirect-404-in-sub-routes) として、または `app.routes` で `/404` の tile と並ぶときは [E0008](#e0008-duplicate-clause-duplicate-key-duplicate-field-duplicate-param-duplicate-variant) として報告される。
+リダイレクトのターゲットが、そのリダイレクトが届けられるこのアプリのパスではない（[ルーティング §3.10](./routing.md#_3-10-redirects-static)）。リダイレクトのエントリの位置で報告する。アプリの `routes` でも tile の `sub-routes` でも同じである。`/404` に書かれたエントリは検査しない：それがたどられることはなく、[E0001](#e0001-missing-404-404-is-redirect-404-in-sub-routes) として、または `app.routes` で `/404` の tile と並ぶときは [E0008](#e0008-duplicate-clause-duplicate-key-duplicate-field-duplicate-param-duplicate-variant) として報告される。
 
-> `Redirect "<source>" ->> "<target>" names "<segment>", which "<source>" does not bind`
+- `redirect-unbound-param`：ターゲットが、ソースの束縛しないパラメータ、またはワイルドカード `*` を名指している。ランタイムはソースがマッチしたもの——各 `:name` にはそれがマッチしたセグメント、`*` にはパスの残り——をターゲットに入れ、それ以外のセグメントは書かれたとおりに残すので、ソースが束縛しない名前は書かれたまま URL に届いてしまう：`"/old" ->> "/items/:id"` はパス `/items/:id` に行き着き、`route.params.id` は `":id"` を読む。名前ごとに 1 件報告する。ソースが束縛するのは、そこに書かれた各 `:name` セグメントと、ワイルドカードを含むときの `*` である。`*` より後に書かれたものは何も束縛しない：その時点でワイルドカードがパスの残りを取ってしまっているからである。名前は書かれたとおりに比べるので、`"/old/:id" ->> "/items/:key"` は、ソースがパラメータを束縛していてもこのエラーになる——ターゲットが求めるのはそれとは別のパラメータだからである。ターゲットのクエリやハッシュからは名前を読まない：`"/old/:id" ->> "/items/:id?ref=old"` が名指すのは `:id` だけである。
+  > `Redirect "<source>" ->> "<target>" names "<segment>", which "<source>" does not bind`
+- `redirect-off-origin`：ターゲットがパスではなく、それ自身のオリジンを名指している——`https://example.com/away`・`mailto:me@example.com`・`tel:+81-3-0000-0000` のようにスキームを書くか、`//cdn.example.com/a` のようにホストを書いている。リダイレクトは `navigate-replace` と同じくアプリ自身の履歴の中で URL を置き換え、ブラウザはそこで別のオリジンの URL を拒む（`history.replaceState` が `SecurityError` を投げる）ので、そのようなリダイレクトは適用できない：ランタイムはそれを止め、報告し、その連鎖のどれも適用しない（[ルーティング §3.10](./routing.md#_3-10-redirects-static)）。ルート表はターゲットと比べるオリジンを持たないので、どのオリジンを名指すターゲットも報告する。アプリ自身のオリジンでも同じである。スキームで始まるターゲットは、その後に何が続いても、アプリがどのスキームで配信されていてもオリジンを名指す。`http:b` や `HTTP:/x` も同じである。URL パーサーが読めないホストを名指すもの（`http://[`・`//[`・`//a:99999`）も同じく報告する。ターゲットは、ランタイムが解決するのと同じくソースに対して解決してから判定するので、`/old` からの `".//evil.com"` は、このアプリのパス `//evil.com` に解決され、報告されない。パラメータやワイルドカードで始まるターゲット（`"/go/:x" ->> ":x"`）は値を訪問者の URL から取り、check はそれを見ない：その値が別のオリジンを名指すなら、ランタイムがそこで止める。これがそのエントリの唯一の報告である：そこに書かれた、ソースの束縛しない名前は重ねて報告せず、静的なリダイレクトの連鎖はそこで終わるので、どのパスを名指していても [E0010](#e0010-redirect-cycle) の循環にもならない。
+  > `Redirect "<source>" ->> "<target>" leaves the app: a redirect lands on a path this app serves, and "<target>" names an origin of its own — to send a visitor there, render a link(to="<target>")`
 
-ソースが束縛するのは、そこに書かれた各 `:name` セグメントと、ワイルドカードを含むときの `*` である。`*` より後に書かれたものは何も束縛しない：その時点でワイルドカードがパスの残りを取ってしまっているからである。名前は書かれたとおりに比べるので、`"/old/:id" ->> "/items/:key"` は、ソースがパラメータを束縛していてもこのエラーになる——ターゲットが求めるのはそれとは別のパラメータだからである。ターゲットのクエリやハッシュからは名前を読まない：`"/old/:id" ->> "/items/:id?ref=old"` が名指すのは `:id` だけである。
-
-**修正**：ソースが束縛するものをターゲットで名指す（`"/old/:id" ->> "/items/:id"`）か、ターゲットが必要とするものをソースで束縛する——ターゲットの `*` にはワイルドカードのソースが要る（`"/docs/*" ->> "/help/*"`）。ソースがマッチするどのパスでも同じであるべきターゲットは、何も名指さない：`"/old/:id" ->> "/items"`。
+**修正**：ソースが束縛するものをターゲットで名指す（`"/old/:id" ->> "/items/:id"`）か、ターゲットが必要とするものをソースで束縛する——ターゲットの `*` にはワイルドカードのソースが要る（`"/docs/*" ->> "/help/*"`）。ソースがマッチするどのパスでも同じであるべきターゲットは、何も名指さない：`"/old/:id" ->> "/items"`。`redirect-off-origin` には、このアプリのパスを書く（`"/old" ->> "/new"`）。訪問者を別のサイトへ送るには `link(to="https://example.com/away")` を描画する：そのクリックはブラウザ自身がたどる（[ルーティング §3.3.1](./routing.md#_3-3-1-link-要素-推奨)）。
 
 ### E0127 `fn-as-value`
 
@@ -731,6 +746,8 @@ builtin に、決して描画されない引数が書かれている。値 built
 
 名前付き引数は builtin でもプログラムが定義する tile でも prop なので、値を取る（[言語 §1.7.1](./language.md#_1-7-1-構文)）。`when` と `for` には値の形が無いので、そこに書いたものは tile であり、何もそれを描画しない：`progress(value=1, max=when(busy, text("x")))` は `max` の無いバーを描画し、`box(header=when(c, text("x")))` はヘッダを捨てていた。`when` / `for` の位置で報告し、その中は何も検査しない：それは丸ごと、コンテナの位置引数へ（`box(when(c, text("x")))`）移すか、値に置き換えるものだからである。そこにある値の `if` / `match` は値であり（`button(disabled=if busy then true else false)`）、そこで呼んだ builtin tile は [E0116](#e0116-undef-call-undef-variant-undef-qualifier)、値 builtin の名前付きの内容（`label(text=…)`、`image(src=…)`）にある tile は [E0236](#e0236-tile-as-content)、決して描画されない `text=`（`text(text=…)`、`link("a", text=…)`）にある `when` / `for` は [E0129](#e0129-unrendered-arg)、`error` の `field=` にある `when` / `for` は、`field=` がスロットかその中へのパスを指すとメッセージで示す [E0230](#e0230-error-field-not-path)（`{…}` ブロックにも `field` を書いた場合は、E0230 が判定するのはそちらで、`when` / `for` は E0201 である）であり、イベントハンドラとして書いた `when` / `for` は、ハンドラの `must be a reducer name` として 1 度だけ報告する（下記）。
 
+builtin の共通 prop にも型がある（[stdlib §2.3.10](./stdlib.md#_2-3-10-props-の共通仕様)）：builtin 自身の呼び出しでは、どちらの書き方でも `class`・`test-id`・`id`・`role` を `Text` に照らし、`style` を `Text` か数値を値とするレコードまたは `Text` キーの `Map` として検査するので、`text("x") {class: 7}` は `7` でこのエラーになる。`style` のレコードリテラルやマップリテラルは宣言ごとに判定するので、`style: {color: true}` は `true` で、`style: {color: {}}` は `{}` で報告する。
+
 イベントハンドラが束縛するのは **reducer** であり、これは `f(onX=r)` と `f() {onX: r}` のどちらの形でも変わらない。reducer の名前空間で解決される唯一の引数位置であり、そこに書かれた裸の識別子の意味は形ではなくこの位置が決める。
 
 到着する形は一様でなく、それが値の形より先にハンドラであるかを問う理由である。小文字始まりの名前は参照として解析される。大文字始まりの名前は、位置引数を内容として読まない builtin での引数形式では *tile call* として（`box(text("x"), onClick=Card)`、`image(src=…, onClick=Card)`）、それ以外——props ブロック、`link` のように位置引数から内容を読む値 builtin、user tile——では variant タグとして解析される。3 つとも「担っている名前」として読むので、名前自体が大文字始まりの reducer も他と同じように束縛できる：形が記録しているのは大文字か小文字か、そしてその引数がどの tile に載っているかであって、どちらもこの位置で書き手が言い分けていることではない。引数形式は以前は形を先に見ていたため、その位置に書かれた tile 名はリスナのない要素にコンパイルされていた。
@@ -739,7 +756,7 @@ builtin に、決して描画されない引数が書かれている。値 built
 
 したがってこのエラーが報告するのは、そもそも名前でない値である：リテラル、呼び出し（`onClick=box(text("z"))`）、引数か props を伴う大文字始まりの名前（`onClick=Some(1)`、`onClick=Card {x: 1}`）。裸の名前がどの reducer も指さない場合は、大文字始まりかどうかによらず [E0102](#e0102-undef-reducer) になる — そこに書かれた tile 名も含めて。ハンドラ位置が解決する名前空間は 1 つであり、tile 層はそこに無いからである。
 
-照合すべき宣言型を持つ位置は次のとおり：`slot` の初期値、代入の右辺（`.field` / `[k]` のパスを辿った先も含む）、`List` のインデックス（`xs[i]`・`xs[i] := v`・`xs.get(i)` のいずれでも `Int`）と、`xs.slice(start, end)` の両端および `xs.chunk(n)` の大きさ（これらも `Int`。[言語 §1.6.3](./language.md#_1-6-3-lvalue-の意味論)、[標準ライブラリ §2.2.3](./stdlib.md#_2-2-3-list-t)）、宣言済み `fn` への引数、`fn` の body とその `->` 戻り型、`in=` を宣言した user tile への引数、[stdlib §2.3.11](./stdlib.md#_2-3-11-prop-types) が型を与える builtin tile の prop（`modal(open=…)`、`select(options=…)` — builtin 自身の呼び出しに、名前付き引数でも `{…}` ブロックでも書いたもの）、`.get-or` のフォールバック、`Map` / `Set` / `List` のメンバーの引数のうち、パラメータがレシーバのキー・値・要素の型か、レシーバと同じ型の別のコンテナであるもの（`xs.push(x)`、`m.insert(k, v)`、`s.add(x)`、`xs.concat(ys)`。[stdlib §2.2](./stdlib.md#_2-2-コレクションメソッド)）、`app.http` の `base-url` / `headers` / `timeout` / `credentials`（[HTTP §6.3.1](./http.md#_6-3-1-injecting-global-headers)）、`map-request` のレコードリテラルまたはマップリテラルが書く `decode`（`Decoder` に照らす。[HTTP §6.6.1](./http.md#_6-6-1-request-fields)）、`map-request` の無い effect の `in=` のレコードが宣言する `decode` フィールド（これも `Decoder` に照らす）、`check` / `switch` の `bind=`（`Bool`）と、`radio` の `bind=` に対するその `value=`（[Forms §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）、`List(T).sort-by` のキー（`<` が順序を与える数値・`Text`・`Time` のいずれかでなければならない。fragment で書いても、名前で渡した `fn` でもよく、後者はその `fn` の結果の型がキーの型になる。[stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)）、そしてすべての演算子のオペランド。`emit` の引数も検査するが、そちらは [E0202](#e0202-emit-arg-type-mismatch) を報告する。
+照合すべき宣言型を持つ位置は次のとおり：`slot` の初期値、代入の右辺（`.field` / `[k]` のパスを辿った先も含む）、`List` のインデックス（`xs[i]`・`xs[i] := v`・`xs.get(i)` のいずれでも `Int`）と、`xs.slice(start, end)` の両端および `xs.chunk(n)` の大きさ（これらも `Int`。[言語 §1.6.3](./language.md#_1-6-3-lvalue-の意味論)、[標準ライブラリ §2.2.3](./stdlib.md#_2-2-3-list-t)）、宣言済み `fn` への引数、`fn` の body とその `->` 戻り型、`in=` を宣言した user tile への引数、[stdlib §2.3.11](./stdlib.md#_2-3-11-prop-types) が型を与える builtin tile の prop（`modal(open=…)`、`select(options=…)` — builtin 自身の呼び出しに、名前付き引数でも `{…}` ブロックでも書いたもの）、あらゆる tile の `aria-label`（user tile の呼び出し側を含む）、ルートが `image` を描画しうる user tile の呼び出し側に書いた `alt`（[stdlib §2.3.11](./stdlib.md#_2-3-11-prop-types)）、`.get-or` のフォールバック、`Map` / `Set` / `List` のメンバーの引数のうち、パラメータがレシーバのキー・値・要素の型か、レシーバと同じ型の別のコンテナであるもの（`xs.push(x)`、`m.insert(k, v)`、`s.add(x)`、`xs.concat(ys)`。[stdlib §2.2](./stdlib.md#_2-2-コレクションメソッド)）、`app.http` の `base-url` / `headers` / `timeout` / `credentials`（[HTTP §6.3.1](./http.md#_6-3-1-injecting-global-headers)）、`map-request` のレコードリテラルまたはマップリテラルが書く `decode`（`Decoder` に照らす。[HTTP §6.6.1](./http.md#_6-6-1-request-fields)）、`map-request` の無い effect の `in=` のレコードが宣言する `decode` フィールド（これも `Decoder` に照らす）、`check` / `switch` の `bind=`（`Bool`）と、`radio` の `bind=` に対するその `value=`（[Forms §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）、`List(T).sort-by` のキー（`<` が順序を与える数値・`Text`・`Time` のいずれかでなければならない。fragment で書いても、名前で渡した `fn` でもよく、後者はその `fn` の結果の型がキーの型になる。[stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)）、そしてすべての演算子のオペランド。`emit` の引数も検査するが、そちらは [E0202](#e0202-emit-arg-type-mismatch) を報告する。
 
 property-test の invariant では、連鎖して書く `.run-reducer(name)` のレシーバを `run-reducer(name)` が返す状態——宣言された slot と `route` をちょうど持つ `{slots: {…}}`——と照合する（[テスト §8.3.1](./testing.md#_8-3-1-構文)）。直前の手順はその型を持ち、テーブル全体を書いたレコードも持つ。`n: Int` での `n.run-reducer(inc)` は持たず、slot の一部だけを書いたレコードも持たない——それらは `given.slots` で seed する。slot を書き漏らしたテーブルや、プログラムが宣言していない slot を書いたテーブルは、その slot を挙げて一度だけ報告され、その上で書かれた各値が `given.slots` の seed と同じく検査される。`if`・`match`・`let … in` は分岐ごとに検査されるので、状態でない分岐の位置で報告される。
 
@@ -753,7 +770,7 @@ property-test の invariant では、連鎖して書く `.run-reducer(name)` の
 
 `.get-or` のフォールバックはレシーバではなく**呼び出しが返す型**と照合する：空のケースで呼び出しが返す値そのものだから、結果型を担うのはフォールバックである。その結果型はレシーバの型引数から出る — `Option(T)` と `Result(T, E)` は `T`、`Map(K, V)` は `V` — ものであり、だからこそ `Option(S)` の slot に対する `opt := opt.get-or(None)` は 2 回報告される：フォールバックが `S` でないこと、そして `S` は `Option(S)` ではないこと。2 つの読みのどちらを取るかは引数の個数が決める（[Runtime §10.3.7](./runtime.md#_10-3-7-polymorphic-collection-methods)）。したがってレシーバに合わない個数の呼び出しは**ここでは**解決せず、照合する相手も持たない。ただし下げは行われる — 与えられたレシーバに対し、個数が名指す方の読みで — ので、これは沈黙ではなくそれ自体が欠陥である。
 
-式断片が返す値は、メソッドのシグネチャがそれを定める位置で照合される。`filter` の述語は `Bool` を返し（[stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)）、`flat-map` の式断片は受け手自身のコンテナ——`Option`、またはエラーの型が受け手と同じ `Result`——を返す（[stdlib §2.2.5](./stdlib.md#_2-2-5-result-t-e)）。中の値は式断片が決めてよく、メッセージはそれを `?` と示す：`Option(Int)` 上の `o.flat-map($1 + 1)` は `$1 + 1` で `Expected Option(?) but got Int` になり、`Result(Int, Text)` 上の `r.flat-map($1 + 1)` は `Expected Result(?, Text) but got Int` になる。返す値の型を型検査器が決められない式断片は、何とも照合されない。
+式断片が返す値は、メソッドのシグネチャがそれを定める位置で照合される。`filter` の述語は `Bool` を返し（[stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)）、`flat-map` の式断片は受け手自身のコンテナ——`Option`、またはエラーの型が受け手と同じ `Result`——を返す（[stdlib §2.2.5](./stdlib.md#_2-2-5-result-t-e)）。中の値は式断片が決めてよく、メッセージはそれを `?` と示す：`Option(Int)` 上の `o.flat-map($1 + 1)` は `$1 + 1` で `Expected Option(?) but got Int` になり、`Result(Int, Text)` 上の `r.flat-map($1 + 1)` は `Expected Result(?, Text) but got Int` になる。そのどちらかとして読まれるプログラム自身の union の上では、式断片は union そのものを返す：`type Score = Some(Int) | None` では、`score.flat-map($1 + 1)` は `Expected Score but got Int` になる。返す値の型を型検査器が決められない式断片は、何とも照合されない。
 
 代入可能性は構造的で、暗黙変換は 1 つだけ — `Int` は `Float` の位置へ流れ、その逆は流れない。別名と generic の具体化は辿り、`where` の refinement は透過する：この検査が refinement を評価することはない。`type Volume = nominal Int where between(0, 11)` に対する `volume := 50` はこのエラーではなく、値が範囲内かどうかはバリデーションが決める（[Forms §5.6](./forms.md#_5-6-バリデーション戦略)を参照）。
 
@@ -803,7 +820,7 @@ property-test の invariant では、連鎖して書く `.run-reducer(name)` の
 
 ### E0204 `effect-id-misuse`
 
-不透明なハンドル（`EffectId` か `Decoder`）が、定義されていない位置で使われている。`EffectId` 型の値が定義されていない操作に使われている。`EffectId` で定義された操作は等価比較（`==` / `!=`）、`EffectId` 型 slot への代入、`in` 型が `EffectId` の effect への引数渡しのみ。算術・順序比較・テキストとしての描画は拒否する — `EffectId` は不透明型なのでランタイムが表現を変えてもアプリが壊れないようにするため。
+不透明なハンドル（`EffectId` か `Decoder`）が、定義されていない位置で使われている。`EffectId` 型の値が定義されていない操作に使われている。`EffectId` で定義された操作は等価比較（`==` / `!=`）、`EffectId` 型 slot への代入、`in` 型が `EffectId` の effect への引数渡し、tile の `key` になること（[標準ライブラリ §2.3.10](./stdlib.md#_2-3-10-props-の共通仕様)）のみ。算術・順序比較・テキストとしての描画は拒否する — `EffectId` は不透明型なのでランタイムが表現を変えてもアプリが壊れないようにするため。
 
 ハンドルは、次の場所でテキストとして描画されるときに拒否される：
 
@@ -817,7 +834,7 @@ property-test の invariant では、連鎖して書く `.run-reducer(name)` の
 ハンドルを保持するだけでハンドルそのものではない値は、中まで読まれない：`Option(EffectId)` はタグ（`Some` か `None`）を描画し、record はフィールドを描画しない。ただし次のものは表現をそのまま表示し、報告もされない。これは規則ではなく既知のギャップである：
 
 - ハンドルを含む `List` やタプルを、そのまま描画したり `.join(…)` で連結したりしたもの：`text(hs)`、`text((h, 1))`、`Map(Text, EffectId)` に対する `text(m.entries)`。
-- テキストを描画する、上記以外の名前付き引数や prop に渡したハンドル。例えば `tooltip(…, text=h)`、`details(…, summary=h)`、`modal` / `drawer` / `popover` の `title=`、`toast(…, text=h)`、`input(value=h)`、`textarea(value=h)`、`textarea(bind=h)`、`link(…, to=h)`、`input(placeholder=h)`、`image(…, alt=h)`、`{aria-label: h}`、`{title: h}`。
+- テキストを描画する、上記以外の名前付き引数や prop に渡したハンドル。例えば `tooltip(…, text=h)`、`details(…, summary=h)`、`modal` / `drawer` / `popover` の `title=`、`toast(…, text=h)`、`input(value=h)`、`textarea(value=h)`、`textarea(bind=h)`、`link(…, to=h)`、`{title: h}`。
 - `panic(h)`。
 
 `Decoder` はもう 1 つのハンドルである（[標準ライブラリ §2.1.3](./stdlib.md#_2-1-3-domain-types-provided-by-the-standard-library)）。実行時にはセンチネルか、`Decoder.Json(T)` が lower されたチェックなので、それを描画するページはその lower 結果を表示してしまう。上記のどの位置でも拒否され、`Text` と連結する `+` のオペランドとしても拒否される。上記のギャップも同じく当てはまる。メンバーは 1 つも持たない。それ以外の演算子はこのエラーではない：`Decoder` には `==` を含めどの演算子も定義されておらず、いずれも [E0201](#e0201-type-mismatch) になる（[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）。
@@ -1052,7 +1069,8 @@ Chromium では、`controls` があれば Tab は `<video>` に止まり、`focu
 | `fn` への `f(...)` | 仮引数列 | `Function "<name>" expects <n> argument(s) but got <m>` |
 | 組み込み呼び出しへの `b(...)` | 呼び出し側が渡すべき引数の数 | `Function "<name>" expects [at least ]<n> argument(s) but got <m>` |
 | `emit E(...)` | 引数 1 つ、`in=Unit` なら 0 —— 標準 effect では [標準ライブラリ §2.6](./stdlib.md#_2-6-標準-effect) が与える `in=` | `Effect "<name>" expects <n> argument(s) but got <m>` |
-| `reducer-test` の `expect.effects` の `E(...)`（[テスト §8.2](./testing.md#_8-2-reducer-テスト)） | `emit E(...)` と同じ。裸の `E` は引数を固定しない | `Effect "<name>" expects <n> argument(s) but got <m>` |
+| `reducer-test` の `expect.effects` の `E(...)`（[テスト §8.2](./testing.md#_8-2-reducer-テスト)） | `emit E(...)` と同じ。ただし大文字始まりの `E()` は `E` と同じく裸として読む。裸の `E` は引数を固定しない | `Effect "<name>" expects <n> argument(s) but got <m>` |
+| テストのモックの `ok(...)` / `err(...)` / `delay(...)`（[テスト §8.5](./testing.md#_8-5-effect-mock)） | `ok` / `err` は payload 1 つ（`Unit` の側では `()`）、`delay` はミリ秒と outcome 1 つ | `Mock "<form>" for "<effect>" expects <n> argument(s) but got <m>` |
 | user tile への `T(...)` | `in=` を宣言していれば 1 つ、無ければ 0 | `Tile "<name>" expects <n> argument(s) but got <m>` |
 | 子として書いた user tile の名前（`column(t)`、[言語 §1.7.1](./language.md#_1-7-1-構文)） | 同上。子は何も渡さない | `Tile "<name>" expects 1 argument(s) but got 0` |
 | union variant の `V(...)` | その variant の payload 列 | `Variant "<name>" carries <n> payload(s) but got <m>` |
@@ -1067,6 +1085,8 @@ Chromium では、`controls` があれば Tab は `<video>` に止まり、`focu
 **`.get-or` と `.get`** は、引数の個数を**レシーバ**が決めるメンバーである。いずれも1つの名前に2つの読みがあり、引数の個数で区別されるからである：`Option(T).get-or(d)` / `Result(T, E).get-or(d)` と `Map(K, V).get-or(k, d)`、そして引数を取らずアンラップする `Option(T).get` / `Result(T, E).get` と `Map(K, V).get(k)` / `List(T).get(i)`（[標準ライブラリ §2.2.1](./stdlib.md#_2-2-1-map-k-v) / [§2.2.4](./stdlib.md#_2-2-4-option-t)、[ランタイム §10.3.7](./runtime.md#_10-3-7-polymorphic-collection-methods)）。名前そのものにとってはどちらの個数も正しいので、個数が誤りになるのはレシーバに対してだけであり、メッセージは数だけでなくもう一方の読みを示す。そうでなければ、2行上の呼び出しとなぜ違うのかが読み手に分からない。
 
 報告されなかった場合、呼び出しは与えられたレシーバの上で、**個数**が名指す読みへ lower されていた。`m.get-or("k")` はアンラップ側のヘルパへ届き、そのヘルパは `_tag` を持たない値をそのまま返すので、slot は Map 全体を受け取っていた。`opt.get-or("k", 0)` は Map 側のヘルパへ届き、そこでは持っていないキーで Option オブジェクトを索いてしまうため、`Some` に対しても fallback が答えになっていた。後者のほうが厄介である —— 型は正しく値だけが誤っているので、後続のどこもつまずかない。
+
+`Option` か `Result` として読まれる**プログラム自身のユニオン**（[標準ライブラリ §2.2.3 の dispatch 規則](./stdlib.md#_2-2-3-list-t)）は、`.get-or` がそこで取るのと同じ1つの引数を取り、`.get` は引数を取らない。メッセージはユニオンの名前を示す：`type Pick = Some(Int) | None` 上の `pick.get-or(1, 2)` は `Method ".get-or" on "Pick" expects 1 argument(s) (default) but got 2 — ".get-or(key, default)" is the "Map" reading` であり、`pick.get(1)` は `Method ".get" on "Pick" takes no arguments and unwraps, but got 1 — ".get(key)" is the "Map" reading and ".get(index)" the "List" one` である。どちらとしても読まれないユニオンは `.get-or` も `.get` も持たず、[E0108](#e0108-undef-member) になる。
 
 型が決定できないレシーバでは、**どちらの読みを意図したか**については何も報告しない：個数は読みを選ぶだけで、それが正しい読みかどうかは決めないからである。動的なレシーバに対する誤ったエラーは沈黙より悪い。ただし**どちらの読みにも収まらない**個数は、レシーバが決定できるかどうかに関わらず報告する — 引数を2つより多く取る読みは存在せず、lowering はちょうど2つしか読まないので、3つ目は何も言われずに捨てられてしまう。
 
@@ -1319,7 +1339,7 @@ reducer editTodo on=ui.input(TodoText) do= todos[$el.todoId].text := $event.valu
 >
 > `error(field=…) cannot step through an index into "<T>": a path's index names a List element or a Map entry (see docs/spec/forms.md)`
 
-この tile が描画するのは、ある場所の失敗である：field の根が指す slot の、field のステップが辿るパスかそれより下の失敗。1 つ目の形は、根が slot でないもの — リテラル、ローカルな名前（`for` の変数、tile の `$1`）、型が失敗しうる refinement を持たない `route` slot、値を計算する式、あるいは名前付き引数が tile として持つ `for` や `when`。2 つ目は `field=` をまったく持たない `error()` である。`{…}` ブロックに書かれた `field` は同じ prop であり、`field=` と同じように読まれ、判定される。ただし tile-test の `expect` では違う：expected ツリーは名前付き引数だけを比較するので（[テスト §8.4](./testing.md#_8-4-tile-snapshot-tests)）、そのブロックの `field` は読まれず、3 つ目の形になる。残りは、パスのステップでないステップである：値を導出するメンバー（`.length`、あるいは `Map` の `.get`）、`Tuple` へのステップ、union へのメンバーのステップ、呼び出し、レコードへのインデックス。いずれも失敗がありうる場所を指さないので、slot が何を保持していても tile はメッセージを決して描画できない。slot の名前を綴ったテキストリテラルには修正案が付く。意図したのはおそらくその slot だからである。ただし、その場所で同じ名前のローカルが slot を隠しているときは付かない。報告するのは、場所を指さない最初のステップだけである。
+この tile が描画するのは、ある場所の失敗である：field の根が指す slot の、field のステップが辿るパスかそれより下の失敗。1 つ目の形は、根が slot でないもの — リテラル、ローカルな名前（`for` の変数、tile の `$1`）、型が失敗しうる refinement を持たない `route` slot、値を計算する式、あるいは名前付き引数が tile として持つ `for` や `when`。2 つ目は `field=` をまったく持たない `error()` である。`{…}` ブロックに書かれた `field` は同じ prop であり、`field=` と同じように読まれ、判定される。ただし tile-test の `expect` では違う：expected ツリーは名前付き引数だけを比較するので（[テスト §8.4](./testing.md#_8-4-tile-snapshot-tests)）、そのブロックの `field` は読まれず、3 つ目の形になる。残りは、パスのステップでないステップである：値を導出するメンバー（`.length`、あるいは `Map` の `.get`）、`Tuple` へのステップ、union へのメンバーのステップ（`Option` / `Result` として読まれる union への `.get` を除く。[フォーム §5.7.1](./forms.md#_5-7-1-refinement-violation-of-an-individual-field)）、呼び出し、レコードへのインデックス。いずれも失敗がありうる場所を指さないので、slot が何を保持していても tile はメッセージを決して描画できない。slot の名前を綴ったテキストリテラルには修正案が付く。意図したのはおそらくその slot だからである。ただし、その場所で同じ名前のローカルが slot を隠しているときは付かない。報告するのは、場所を指さない最初のステップだけである。
 
 field が持ちうるほかのコードは E0230 として重ねて報告しない：何にも解決しない名前は [E0103](#e0103-undef-ref-undef-slot)、呼び出さずに名指した `fn` は [E0127](#e0127-fn-as-value)、レコードにないフィールドや、ユニオンへのフィールドのステップは [E0108](#e0108-undef-member)、取る引数なしで名指したメンバーは [E0213](#e0213-call-arity-mismatch)、`Int` でない `List` のインデックスや型の違う `Map` のキーは [E0201](#e0201-type-mismatch)、`Set` へのインデックスは [E0232](#e0232-index-into-set)、スカラー・`Option`・`Result`・`Tuple`・union へのインデックスは [E0238](#e0238-unindexable-read)、どの `fn` も定義しない名前の呼び出し（値として書かれた tile、`error(field=text("form"))` など）は [E0116](#e0116-undef-call)、型が何も指さない slot へのステップは [E0117](#e0117-undef-type) である。
 
@@ -1782,11 +1802,11 @@ lvalue のステップがレシーバ内のどの場所も指していない：�
 
 メンバーについて、E0602 は「その名前はこのレシーバの**メンバーである**」と述べるので、その文が真であるときにだけ報告される。このレシーバのメンバーではない名前は、`:=` のどちら側でも [E0108](#e0108-undef-member) になる。単に存在しない名前（`name.frist`）と、別のレシーバに属する名前の両方がこれにあたる — `.abs` は `Int` / `Float` のメソッドなので、`Text` に対しては代入できないのではなく未定義である。型が決定できないレシーバ（不透明な型引数など）ではどちらも報告しない。読み側と同じく、動的なレシーバに対する誤ったエラーは沈黙より悪いからである。
 
-ユニオンにはメンバー表が無いので、ユニオンへのステップは名前で判定する。ランタイムがメンバーを持つ名前は、読むときは値が持つ variant に対して dispatch され、その読み取りは報告しない。しかしメンバーは `.get` を除いてパスのステップにならず、ユニオンにはフィールドも無いので、書き込みはこのエラーになる：`type U = A(Int) | Z` のもとで、`u.length := 1`・`u.length["k"] := "x"`・`u.show[0] := "x"` はどれもメンバーの位置の E0602 が 1 つである。これが無いと、書き込みは値が持つ variant にキーを加えていた：`u = Z` から、`u.length := 1` は `u` を `{"_tag": "Z", "length": 1}` にした。ユニオンに対する `.get` は報告しない。
+ユニオンにはメンバー表が無いので、ユニオンへのステップは名前で判定する。ユニオンが持つメンバー（[E0108](#e0108-undef-member)）は、`show`、ユニオンが名付けている `Option` や `Result` のタグごとの `is-` メンバー、そしてすべての variant がその型のタグであるときの `Option` や `Result` の他のメンバーである。それらは読むときは値が持つ variant に対して dispatch され、その読み取りは報告しない。しかしメンバーは `.get` を除いてパスのステップにならず、ユニオンにはフィールドも無いので、書き込みはこのエラーになる：`type U = A(Int) | Z` のもとで、`u.show := 1`・`u.show["k"] := "x"`・`u.show[0] := "x"` はどれもメンバーの位置の E0602 が 1 つであり、`type Outcome = Ok(Int) | Fail` に対する `o.is-ok := true` も同じである。これが無いと、書き込みは値が持つ variant にメンバーの名前のキーを加えていた。ユニオンに対する `.get` は、ユニオンがそれを持つなら、ユニオンが読まれる `Option` や `Result` の上と同じくステップであり、報告しない。ユニオンのメンバーでない名前は、`U` に対する `u.length` や `u.get` のように、読んでも書いても代わりに E0108 になる。これが無いと、`type O = Some(Int) | Other(Int)` のもとで、`o.get := 9` は `Other(5)` 全体を `9` で置き換えていた。
 
 > `Cannot assign through ".<member>": "<U>" is a union, and a union has no fields — write it whole, as the variant it now holds`
 
-variant のペイロードが何を宣言していても、どちらのエラーも変わらない：ユニオンに書いたメンバーの名前は、ペイロードがそれをフィールドとして宣言していてもこのエラーであり（`type P = A({length: Int}) | Z` に対する `p.length := 1`）、ランタイムがメンバーを持たない名前は、ペイロードが何を宣言していてもユニオンに対して [E0108](#e0108-undef-member) になる。
+variant のペイロードが何を宣言していても、どちらのエラーも変わらない：ユニオンに書いたメンバーの名前は、ペイロードがそれをフィールドとして宣言していてもこのエラーであり（`type P = Ok({is-ok: Bool}) | Z` に対する `p.is-ok := true`）、ユニオンのメンバーでない名前は、ペイロードが何を宣言していてもユニオンに対して [E0108](#e0108-undef-member) になる（`type P = A({length: Int}) | Z` に対する `p.length := 1`）。
 
 インデックスについては、レシーバの型が分かっていて、それが `Map` でも `List` でもないときに E0602 が報告される — 直接の宣言でも、エイリアスや `nominal` を通しても、フィールド・`List` の要素・`Map` の値・`.get` を経由して到達しても同じである。インデックスは場所 — `Map` のエントリ、`List` の位置 — を指し、それ以外に場所を持つものは無い。Set にあるのは所属だけで場所は無いので、`tags[x] := v` には着地する場所が無い：
 
@@ -1844,7 +1864,7 @@ a11y 検査は `check(program, { strictA11y: true })` で有効化される。
 
 > `link must have inner text or aria-label`
 
-`aria-label` と `alt` は、名前付き引数（`button(aria-label="Close")`）と props ブロック（`button() {aria-label: "Close"}`）のどちらで書いても数える。名前付き引数はどこに書いても prop であり（[言語 §1.7.1](./language.md#_1-7-1-構文)）、どちらも要素に属性を付けるからである。両方を書いた場合は、描かれるのと同じく props ブロックのほうを読む。検査が見るのは書かれているかどうかで値ではないので、`""` やスロットから読む値も数える。`Text` でない値はここではまだ検査しない：`button(aria-label=Mark)` はバリアント `Mark` を書いたことになり、検査を通って `aria-label="[object Object]"` を描く。引数に `when` / `for` を書いた場合（`button(aria-label=when(c, text("x")))`）はタイルで prop のデータではなく、属性を描かないので数えない。prop はタイルを保持できないので、これは [E0201](#e0201-type-mismatch) でもある。
+`aria-label` と `alt` は、名前付き引数（`button(aria-label="Close")`）と props ブロック（`button() {aria-label: "Close"}`）のどちらで書いても数える。名前付き引数はどこに書いても prop であり（[言語 §1.7.1](./language.md#_1-7-1-構文)）、どちらも要素に属性を付けるからである。両方を書いた場合は、描かれるのと同じく props ブロックのほうを読む。検査が見るのは書かれているかどうかで値ではないので、`""` やスロットから読む値も数える。値は `Text` である（[標準ライブラリ §2.3.11](./stdlib.md#_2-3-11-prop-types)）：それ以外の値、たとえば `button(aria-label=42)` やバリアントは値の位置で [E0201](#e0201-type-mismatch) になり、名前は書かれているので、要素がここで重ねて報告されることはない。引数に `when` / `for` を書いた場合（`button(aria-label=when(c, text("x")))`）はタイルで prop のデータではなく、属性を描かないので数えない。prop はタイルを保持できないので、これは [E0201](#e0201-type-mismatch) でもある。
 
 `button` の `text` も同じく、どちらで書いても数える：`button(text="Go")` も `button() {text: "Go"}` もボタンの名前になるラベルを描く。`when` / `for` を書いた場合は数えない。
 
@@ -1884,17 +1904,20 @@ strict-icons 検査は `check(program, { strictIcons: true, iconNames })` で有
 
 ### E0713 `test-shape-invalid`
 
-テスト本体のある位置が、lowering の読まない形の値を持っている。しかもその fallback は「失敗」ではない——テストは黙って別のことを主張するか、何も主張しない。
+テスト本体のある位置が、lowering の読まない形の値を持っている。しかもその fallback は、その位置を名指す失敗ではない——テストは黙って別のことを主張するか、何も主張しない。
 
-現在 3 種類ある：
+現在 4 種類ある：
 
-- `reducer-test` の `given.mocks` が、`ok(...)` / `err(...)` / `delay(<ms>, ok(...)|err(...))` 以外を effect に束ねている。`mockScriptJs` はそれ以外を `{outcome: "ok", value: null}` として扱うため、失敗経路を駆動するつもりのモックが成功経路を駆動していた——「effect が失敗したときにどうなるか」を主張するテストが、一度も失敗させないまま永久に緑になる。（[E0712](#e0712-episode-mock-invalid) は `episode-test` に対する同じ規則で、そちらの語彙には `from-log` と `ignore` も含まれる。）
+- `reducer-test` の `given.mocks` が、`ok(...)` / `err(...)` / `delay(<ms>, ok(...)|err(...))` 以外を effect に束ねている。`mockScriptJs` はそれ以外を `{outcome: "ok", value: null}` として扱うため、失敗経路を駆動するつもりのモックが成功経路を駆動していた——「effect が失敗したときにどうなるか」を主張するテストが、一度も失敗させないまま永久に緑になる。引数が 2 つでない `delay` と、引数が 1 つでない `ok` / `err` は、代わりに [E0213](#e0213-call-arity-mismatch) である：lowering の読む形で、引数の数だけが誤っている（[テスト §8.5](./testing.md#_8-5-effect-mock)）。（[E0712](#e0712-episode-mock-invalid) は `episode-test` に対する同じ規則で、そちらの語彙には `from-log` と `ignore` も含まれる。）
 - `expect.effects` がリストでない。`effectListJs` は非リストを `[]` に降ろすが、これは主張が無いのではなく**「effect は何も emit されなかった」という主張**である——角括弧を忘れた `effects: persist(count)` は、何も emit しない reducer に対して成功し、中の effect 名は解決すらされない。
+- `expect.effects` の要素が effect を名指していない：リテラル（`5`、`"persist"`）、レコード、リスト、演算子式、メンバの読み出し、`if`。`effectListJs` はこれを `?` という名の期待される effect に降ろしていたが、そんな effect を emit する reducer は無い。そのためテストは reducer が何をしても失敗し（slot が一致し個数も合うときは `diff at:  effects[<i>].effect` で）、reducer の誤りであるかのように見えた。要素は effect の名前であり、裸でも呼び出しでもよく、大文字始まりかどうかも問わない（[テスト §8.2.1](./testing.md#_8-2-1-構文)）。effect でない名前は [E0104](#e0104-undef-effect-init-not-effect-call)、`null` の要素は [E0235](#e0235-null-value)、要素全体として書かれたワイルドカードは [E0109](#e0109-test-wildcard-misuse) であり、`check` ではどれも E0713 を重ねない。codegen は `null` もそのワイルドカードも lowering せず、それぞれについて E0713 のメッセージを投げる。
 - 名前付きの部分からなるレコードとして読まれる位置に、別のものが書かれている：テストの `given`、`reducer-test` / `episode-test` の `expect`、`episode-test` の `mocks`、`given` の `mocks` / `event` セクション、そして slot → 値のセクション：`given` の `slots`、`reducer-test` の `expect` の `slots`、`episode-test` の `expect` の `slots-equal`（こちらは裸の名前 `from-log` も取る）。読み手はどれもこの位置にフィールドを尋ねるが、名前やリテラルにはフィールドが無いため、節全体が空として読まれていた。`given = setup` は何も設定せず reducer は slot の宣言時の既定値から走り、`expect = 41` は何も主張せず、`mocks = 41` は何も台本にせず、`given = {slots: 41, …}` と `expect = {slots: 41}` はどの slot も設定せずどの slot も主張しない——どのテストも、誰も選んでいない状態や結果に対して成功する。`{}` は空のレコードとして受理する。`tile-test` の `expect` は tile 式、`property-test` の `invariant` は式なので、どちらもレコード位置ではない。
 
 > `` Mock for "<name>" must be `ok(...)`, `err(...)`, or `delay(ms, ok(...)|err(...))` ``
 >
 > `` `expect.effects` must be a list of effects ``
+
+> `` An `expect.effects` entry must name an effect, `<effect>` or `<effect>(…)` ``
 
 > `` `given` must be a record, `{<section>: …}` ``
 >
@@ -1912,7 +1935,7 @@ strict-icons 検査は `check(program, { strictIcons: true, iconNames })` で有
 >
 > `` `expect.slots-equal` must be a record, `{<slot>: …}`, or `from-log` ``
 
-E0713 は節の位置で 1 度だけ報告し、中の名前はセクションとして解決しない。そのため `tile-test` が引数の欠落を重ねて数えることもない。ただし、どこに書かれても成り立つ規則は中でも適用される：`given` の中のワイルドカードは引き続き [E0109](#e0109-test-wildcard-misuse)、`reducer-test` の `expect` の中で slot を名指さない `<slots.X>` は引き続き [E0103](#e0103-undef-ref-undef-slot) である。
+E0713 は節の位置（`expect.effects` の要素ならその要素の位置）で 1 度だけ報告し、中の名前はセクションとして解決しない。そのため `tile-test` が引数の欠落を重ねて数えることもない。ただし、どこに書かれても成り立つ規則は中でも適用される：`given` の中のワイルドカードは引き続き [E0109](#e0109-test-wildcard-misuse)、`reducer-test` の `expect` の中で slot を名指さない `<slots.X>` は引き続き [E0103](#e0103-undef-ref-undef-slot) である。
 
 **修正**：受理される形で書く。これらの位置はすべて codegen 側でも throw するため、`check` を飛ばした呼び出し元は、静かに書き換えられた主張ではなく名前付きの失敗を受け取る。
 

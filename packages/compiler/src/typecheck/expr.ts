@@ -64,6 +64,7 @@ import {
   KEY_READER_NAMES,
   keyKindOfReader,
   undefMemberError,
+  unionAsTagReceiver,
 } from "./members.ts";
 import { laterDeclaration } from "./nested-scopes.ts";
 import {
@@ -527,14 +528,18 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
             fragmentAnswerType(recvType, e.method, sym);
           if (declared !== null) checkAgainst(body, declared, sym, errors, inner);
         }
-      }
-      if (e.method === "get-or") {
-        const want = getOrResultType(
-          unaliasType(inferType(e.receiver, sym, ctx), sym),
-          e.args.length,
-        );
-        const fallback = e.args.at(-1);
-        if (want !== null && fallback !== undefined) checkAgainst(fallback, want, sym, errors, ctx);
+        if (e.method === "get-or" && recvType !== null) {
+          // A program's own union checks the default against the Option or Result it reads as, the
+          // reading that types the call's result.
+          const want = getOrResultType(
+            unionAsTagReceiver(recvType, sym) ?? unaliasType(recvType, sym),
+            e.args.length,
+          );
+          const fallback = e.args.at(-1);
+          if (want !== null && fallback !== undefined) {
+            checkAgainst(fallback, want, sym, errors, ctx);
+          }
+        }
       }
       return;
     }

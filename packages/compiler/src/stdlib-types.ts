@@ -192,12 +192,58 @@ export const BUILTIN_TYPE_CONSTRUCTORS: ReadonlyMap<string, number | null> = new
   ["Tuple", null],
 ]);
 
-// `Option` and `Result` have no body to read tags from. Every other standard-library union's tags
-// come from its definition above.
-export const BUILTIN_UNION_TAGS: ReadonlyMap<string, readonly string[]> = new Map([
-  ["Option", ["Some", "None"]],
-  ["Result", ["Ok", "Err"]],
+// `Option` and `Result` have no body to read tags from, so each of their tags is listed with the
+// type argument its one payload holds, or null for a tag with none: `Option(T) ; Some(T) | None`
+// and `Result(T, E) ; Ok(T) | Err(E)`. Every other standard-library union's tags come from its
+// definition above.
+export const BUILTIN_UNION_PAYLOADS: ReadonlyMap<
+  "Option" | "Result",
+  ReadonlyMap<string, number | null>
+> = new Map([
+  [
+    "Option",
+    new Map<string, number | null>([
+      ["Some", 0],
+      ["None", null],
+    ]),
+  ],
+  [
+    "Result",
+    new Map<string, number | null>([
+      ["Ok", 0],
+      ["Err", 1],
+    ]),
+  ],
 ]);
+
+/**
+ * The `Option` or `Result` a union's variants read as: each variant is one of its tags, carrying
+ * the payloads that tag does there, and each type argument is the payload of the variant that
+ * holds it (`undefined` where none does). `null` where a variant is no such tag.
+ */
+export function unionTagReading(
+  variants: readonly { readonly name: string; readonly payloads: readonly TypeExpr[] }[],
+): { readonly name: "Option" | "Result"; readonly args: readonly (TypeExpr | undefined)[] } | null {
+  for (const [name, payloadAt] of BUILTIN_UNION_PAYLOADS) {
+    const length = BUILTIN_TYPE_CONSTRUCTORS.get(name) ?? 0;
+    const args = Array.from({ length }, (): TypeExpr | undefined => undefined);
+    const reads = variants.every((v) => {
+      const at = payloadAt.get(v.name);
+      if (at === undefined) return false;
+      if (at === null) return v.payloads.length === 0;
+      const [payload] = v.payloads;
+      if (payload === undefined || v.payloads.length !== 1) return false;
+      args[at] = payload;
+      return true;
+    });
+    if (reads) return { name, args };
+  }
+  return null;
+}
+
+export const BUILTIN_UNION_TAGS: ReadonlyMap<string, readonly string[]> = new Map(
+  [...BUILTIN_UNION_PAYLOADS].map(([name, tags]) => [name, [...tags.keys()]]),
+);
 
 const PRIM_TYPE_NAME_SET: ReadonlySet<string> = new Set(PRIM_TYPE_NAMES);
 

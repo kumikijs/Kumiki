@@ -15,14 +15,23 @@ import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
 import {
   bareNameAt,
   eventParts,
+  expectedEffect,
   expectSection,
   givenSection,
   isSectionName,
+  NAMES_NO_EFFECT_MESSAGE,
   recordFieldsAt,
   recordValueAt,
 } from "../test-sections.ts";
 import { walkExpr } from "../typecheck/expr-walk.ts";
-import { bindRef, type EvalCtx, fieldKey, type GenCtx, makeEvalCtx } from "./context.ts";
+import {
+  bindRef,
+  type EvalCtx,
+  fieldKey,
+  type GenCtx,
+  makeEvalCtx,
+  propertyKey,
+} from "./context.ts";
 import { collectEmits } from "./emit-reducer.ts";
 import { tileExprJs } from "./emit-tile.ts";
 import { jsOfExpr, reducerNameArg } from "./expr.ts";
@@ -139,9 +148,11 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     run: () => (${JSON.stringify(failure)}),
   },`;
     }
+    // A JSON string the test parses, not an object literal: in a literal a `"__proto__"` key
+    // sets the prototype, so a value the log recorded with that key would lose it.
     const episodesJs =
       opts.readEpisodeLog && t.load
-        ? JSON.stringify(parseEpisodeLogText(opts.readEpisodeLog(t.load)))
+        ? `JSON.parse(${JSON.stringify(JSON.stringify(parseEpisodeLogText(opts.readEpisodeLog(t.load))))})`
         : "[]";
     return `  {
     name: ${nameJs},
@@ -163,7 +174,7 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
         // E0715 refuses this at check time; a caller that skipped `check` gets the code, not a stand-in.
         const g = forAllGenerator(f.type, gen);
         if ("refused" in g) throw new Error(`E0715 ${noGeneratorMessage(f.name, g.refused)}`);
-        return `${fieldKey(f.name)}: ${JSON.stringify(g.desc)}`;
+        return `${propertyKey(f.name)}: ${JSON.stringify(g.desc)}`;
       })
       .join(", ");
     const binds = forAll
@@ -233,7 +244,8 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
       const _el = ${elJs};
       const _r = App.reducers.find((r) => r.name === ${JSON.stringify(t.target)});
       if (!_r) throw new Error("reducer ${t.target} not found");
-      ${underTestJs("_res", "_r.apply(App.live, { $el: _el, $event: _el })")}
+      const _ev = _s.testEvent(_r, _el);
+      ${underTestJs("_res", "_r.apply(App.live, { $el: _el, $event: _ev })")}
       return _s.runReducerTest({ name: ${nameJs}, target: ${JSON.stringify(t.target)}, givenSlots: { ...App.live }, slotMetas: App.slots, result: _res, panic: _panic, expect: ${expectJs} });
     },
   },`;
@@ -292,14 +304,12 @@ function effectListJs(e: Expr, ctx: EvalCtx): string {
     throw new Error("expect.effects must be a list of effects");
   }
   const items = e.items.map((it) => {
-    if (it.kind === "Call") {
-      const args = it.args.map((a) => jsOfExpr(a, ctx)).join(", ");
-      return `{ effect: ${JSON.stringify(it.callee)}, args: [${args}], argsSpecified: true }`;
-    }
-    if (it.kind === "Ref") {
-      return `{ effect: ${JSON.stringify(it.name)}, args: [], argsSpecified: false }`;
-    }
-    return `{ effect: "?", args: [], argsSpecified: false }`;
+    const named = expectedEffect(it);
+    if (named === undefined) throw new Error(`E0713 ${NAMES_NO_EFFECT_MESSAGE}`);
+    const effect = JSON.stringify(named.name);
+    if (named.args === undefined) return `{ effect: ${effect}, args: [], argsSpecified: false }`;
+    const args = named.args.map((a) => jsOfExpr(a, ctx)).join(", ");
+    return `{ effect: ${effect}, args: [${args}], argsSpecified: true }`;
   });
   return `[${items.join(", ")}]`;
 }
@@ -375,7 +385,11 @@ function mockScriptJs(v: Expr, ctx: EvalCtx): string {
   );
 }
 
-/** The `$event` a test hands a reducer: the event's payload, or its `el` value. */
+/**
+ * The fields a test writes for a reducer's `$event`: the event's payload, or its `el` value. Where
+ * the trigger types `$event`, the runner fills in each field the test leaves out with a blank value
+ * of its type; `$el` keeps the written fields.
+ */
 function eventPayloadJs(event: Expr | undefined, ctx: EvalCtx): string {
   if (event === undefined) return "({})";
   const { payload } = eventParts(recordValueAt(event, "given.event"));

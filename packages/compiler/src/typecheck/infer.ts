@@ -26,7 +26,7 @@ import { getOrResultType, indexStep, unwrappedType } from "./against.ts";
 import { type Ctx, isBuiltinCall, type SymbolTable } from "./context.ts";
 import { binOpResult, letInScope } from "./expr.ts";
 import { fnResultType } from "./fn.ts";
-import { memberReceivers } from "./members.ts";
+import { memberReceivers, unionMemberReceiver } from "./members.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { RESERVED_SLOT_NAMES } from "./slot.ts";
 
@@ -143,6 +143,7 @@ function receiverMemberResult(
 ): TypeExpr | null {
   const t = unaliasType(recv, sym);
   if (!t) return null;
+  if (t.kind === "TypeUnion") return unionMemberResult(recv ?? t, member, argCount, sym, pos);
   const receivers = memberReceivers(recv, t, sym);
   if (receivers === null || !receivers.some((r) => hasMember(r, member))) return null;
 
@@ -277,7 +278,7 @@ function receiverMemberResult(
         case "is-none":
           return bool();
         case "get":
-          return argCount === 0 ? unwrappedType(t) : null;
+          return argCount === 0 ? unwrappedType(t, sym) : null;
         case "get-or":
           return getOrResultType(t, argCount);
         case "filter":
@@ -298,7 +299,7 @@ function receiverMemberResult(
         case "is-err":
           return bool();
         case "get":
-          return argCount === 0 ? unwrappedType(t) : null;
+          return argCount === 0 ? unwrappedType(t, sym) : null;
         case "get-err":
           return argCount === 0 ? a1 : null;
         case "get-or":
@@ -321,6 +322,24 @@ function receiverMemberResult(
 
 function unlisted(_member: never): null {
   return null;
+}
+
+/**
+ * A member's result on a program's own union, typed as on the `Option` or `Result` that has the
+ * member. `filter` and `or` hand back the receiver or a value of its type, so their result is the
+ * union itself.
+ */
+function unionMemberResult(
+  union: TypeExpr,
+  member: string,
+  argCount: number,
+  sym: SymbolTable,
+  pos: Pos,
+): TypeExpr | null {
+  const read = unionMemberReceiver(union, member, sym);
+  if (read === null) return null;
+  const result = receiverMemberResult(read, member, argCount, sym, pos);
+  return result !== null && (member === "filter" || member === "or") ? union : result;
 }
 
 // A `$route` nothing binds has no value to type. A prefetch target fired by its own trigger is
@@ -455,6 +474,11 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
       return inferType(e.body, sym, letInScope(e, sym, ctx));
     case "EmitExpr":
       return prim("EffectId", e.pos);
+    case "Wildcard":
+      // `<any-id>` matches whatever value is there, so only a `<slots.X>` has a type, and only
+      // where the test compares it as a whole value.
+      if (e.wild !== "slot" || !ctx.reducerExpect || ctx.misplacedWildcard?.(e)) return null;
+      return sym.slots.get(e.slot)?.type ?? routeType(e.slot, ctx) ?? null;
     case "Call": {
       const builtin = isBuiltinCall(e.callee, sym);
       if (builtin && e.callee === RUN_REDUCER && ctx.runReducerScope) {

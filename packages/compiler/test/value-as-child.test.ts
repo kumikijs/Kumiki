@@ -645,7 +645,7 @@ describe("a variant tag where only a tile can be named", () => {
     [
       "a tile-test's target",
       "test t = tile-test None given={slots:{}} expect=Header",
-      "test t = tile-test None given={slots:{}} expect=Header",
+      "None given={slots:{}} expect=Header",
     ],
     [
       "a test event's target",

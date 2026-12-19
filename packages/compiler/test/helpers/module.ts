@@ -160,6 +160,11 @@ export async function loadTests(src: string, prefix?: string): Promise<Generated
     ._tests;
 }
 
+/** What running each test `src` generates reports, in the order written, on one fresh app. */
+export async function testResultsOf(src: string, prefix?: string): Promise<TestResult[]> {
+  return (await loadTests(src, prefix)).map((t) => t.run());
+}
+
 /** Runs the test of `tests` called `name`; a name it lacks fails the test rather than skipping. */
 export function runTest(tests: GeneratedTest[], name: string): TestResult {
   const test = tests.find((t) => t.name === name);
