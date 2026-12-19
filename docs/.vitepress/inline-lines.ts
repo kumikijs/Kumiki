@@ -39,3 +39,17 @@ export function inlineStarts(
 export function lineAt(source: string, at: number): number {
   return source.slice(0, at).split("\n").length - 1;
 }
+
+/**
+ * The line each line break and code span of an inline run is on, counted from the run's first.
+ * Counting the breaks before a child is not enough: a code span, an image's alt text, a link's
+ * title and raw HTML can each take in a newline and leave no break for it.
+ */
+export function inlineLines(
+  md: MarkdownRenderer,
+  inline: Token,
+  env: object,
+): (child: Token) => number {
+  const startOf = inlineStarts(md, inline, env);
+  return (child) => lineAt(inline.content, startOf(child));
+}
