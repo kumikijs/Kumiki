@@ -116,7 +116,7 @@ describe.each(VALUES)("a slot named __proto__ holding $of is a slot", ({ start, 
   ])("in an episode-test's from-log check, when the replay writes %s", (_, wrote, pass) => {
     const result = _stdlibTest.runEpisodeTest({
       name: "replays",
-      app: { ...protoApp(start, wrote), live: {} },
+      app: { ...protoApp(start, wrote), live: {}, http: undefined },
       episodes: [bumpEpisode(start, next)],
       mocks: {},
       expect: { slotsEqual: "from-log", noPanics: true },
@@ -126,7 +126,7 @@ describe.each(VALUES)("a slot named __proto__ holding $of is a slot", ({ start, 
 
   it("in the final slots a replay reports", () => {
     const report = replayEpisodes({
-      app: { ...protoApp(start, next), live: {} },
+      app: { ...protoApp(start, next), live: {}, http: undefined },
       episodes: [bumpEpisode(start, next)],
       mocks: {},
       observer: () => "continue",

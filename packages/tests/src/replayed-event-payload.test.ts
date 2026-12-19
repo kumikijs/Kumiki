@@ -52,6 +52,7 @@ async function replay(episodes: EpisodeLogEntry[]) {
       reducers: app.reducers,
       effects: app.effects,
       caps: app.caps,
+      http: app.http,
     },
     episodes,
     mocks: { fetchQuote: { policy: "from-log" } },
@@ -74,6 +75,7 @@ async function episodeTest(episodes: EpisodeLogEntry[]) {
       reducers: app.reducers,
       effects: app.effects,
       caps: app.caps,
+      http: app.http,
     },
     episodes,
     mocks: { fetchQuote: { policy: "from-log" } },
@@ -154,6 +156,7 @@ describe("the entry reducer's recorded result is consumed", () => {
       slots: { got: { value: [] } },
       effects: { load: { cap: "http.get" } },
       caps: ["http.get"],
+      http: undefined,
       reducers: [
         {
           name: "load.ok",

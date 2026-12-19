@@ -21,6 +21,7 @@ function keeperApp(event: ReducerSpec["event"]) {
     reducers: [keep],
     effects: {},
     caps: [],
+    http: undefined,
   };
 }
 
