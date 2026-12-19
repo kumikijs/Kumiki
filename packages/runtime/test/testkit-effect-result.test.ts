@@ -15,6 +15,7 @@ function resultApp(outcome: "ok" | "err") {
     reducers: [keep],
     effects: {},
     caps: [],
+    http: undefined,
   };
 }
 
