@@ -348,11 +348,17 @@ A `stop-timer(N)` statement refers to a timer name `N` that no `timer(d, name=N)
 
 ### E0105 `undef-tile`
 
-A tile reference, or the target of a route definition, refers to an undefined tile.
+A tile reference, or the target of a route, a sub-route or an error-boundary, refers to an undefined tile.
 
 > `Reference to undefined tile "<name>"`
 > `Route "<path>" targets undefined tile "<name>"`
 > `Tile-test target "<name>" is a built-in tile — a tile-test can only name a tile the program defines`
+>
+> `Sub-route "<path>" in tile "<tile>" targets undefined tile "<name>"`
+>
+> `Tile "<tile>" declares error-boundary "<name>", which is not a tile`
+
+Every form quotes the name it reports last, after the path or the declaring tile where it quotes one, and is reported at that name. `kumiki fix` reads the last quoted name as the one to repair.
 
 Where a tile is expected — a container's child, a `when` / `if` / `for` / `match` arm, a tile's body, a tile-test's `expect` — a name that names a value (a slot, a `fn`, a loop variable, a `match` binding, a variant constructor bare or applied (`None`, `Some(1)`)) is [E0128](#e0128-value-as-child), whose fix is to show the value. E0105 there is a name that is neither a tile nor a value, such as a misspelt tile (`when(c, Hedaer)`), and is the one `kumiki fix` proposes a close name for.
 
@@ -398,7 +404,15 @@ Inside a `reducer-test` `expect`, a wildcard nested in a structured Set member o
 
 > `Test wildcard "<slots.pick>" cannot stand inside a Set member or map key: the member or key is keyed by its whole value, so a wildcard there can only be the whole member or key`
 
-**Fix**: Remove the wildcard, or move it into the `reducer-test` `expect`. For a nested one, write the member or key out in full, or put the wildcard in place of the whole member or key (`[<slots.pick>]`, where slot `pick` holds the whole record).
+Inside a `reducer-test` `expect`, a wildcard is E0109 too wherever the test compares no whole value at it. One that is part of an expression — an operand, a receiver, an argument of a call, or any part of an `if`, `let` or `match` (`{count: <slots.step> + 5}`, `{label: <slots.count>.show}`) — is lowered as the marker the test matches, so the expression is handed that marker, not the value the wildcard stands for. An expression that hands the marker back unchanged can still match (`if true then <slots.n> else 0`), but none checks the value it seems to: `if <any-id> then 5 else 0` checks nothing at all. The expected `panic` is text the panic's message must contain, and an `expect.effects` entry names an effect, so a wildcard can be neither. A wildcard reported here has no type, so it draws no type error of its own.
+
+> `Test wildcard "<slots.step>" cannot be part of an expression: the expression is handed the wildcard itself, not the value it stands for`
+
+> `Test wildcard "<any-id>" cannot stand for the expected panic: the test looks for that text in the panic's message, and a wildcard is no text, so it never matches`
+
+> `Test wildcard "<any-id>" cannot stand for an expected effect: an expected effect is written by its name, and only its arguments can be wildcards`
+
+**Fix**: Remove the wildcard, or move it into the `reducer-test` `expect`. For a nested one, write the member or key out in full, or put the wildcard in place of the whole member or key (`[<slots.pick>]`, where slot `pick` holds the whole record). For one that is part of an expression, write the value out (`count: 8`, where `step` holds 3). A wildcard that stays stands for another slot's whole value (`last: Some(<slots.count>)`): `count: <slots.count>` compares `count` with itself and checks nothing. For the expected panic, write text its message contains; for an expected effect, write its name.
 
 ### E0111 `orphan-sub-routes`
 
@@ -496,7 +510,7 @@ So `decode: Decodr.None` is reported at `Decodr`. A qualifier written with an ar
 
 Both messages end with ` — did you mean "<name>"?` when a candidate is close: a tag for a variant, and a tag, a type name or a namespace for a qualifier.
 
-A capitalised name where a position takes a name rather than a value is not a constructor, and is resolved by that position's own check: a tile in an event trigger, a handler, a test event's target, `confirm`'s `onYes` / `onNo`, a route target, a tag in a pattern ([E0209](#e0209-pat-unknown-variant)), and the type `Decoder.Json(T)` decodes to.
+A capitalised name where a position takes a name rather than a value is not a constructor, and is resolved by that position's own check: a tile in an event trigger, a handler, a test event's target, an `expect.effects` entry, `confirm`'s `onYes` / `onNo`, a route target, a tag in a pattern ([E0209](#e0209-pat-unknown-variant)), and the type `Decoder.Json(T)` decodes to.
 
 **Fix**: Correct the spelling, declare the `fn`, or add the tag to a union. `kumiki fix` proposes the closest name.
 
@@ -1040,7 +1054,8 @@ An application passes a different number of arguments than the thing it applies 
 | `f(...)` on a `fn` | its parameter list | `Function "<name>" expects <n> argument(s) but got <m>` |
 | `b(...)` on a built-in call | the arguments a call to it must supply | `Function "<name>" expects [at least ]<n> argument(s) but got <m>` |
 | `emit E(...)` | one argument, or none when `in=Unit` — for a standard effect, the `in=` [Standard Library §2.6](./stdlib.md#_2-6-standard-effects) gives it | `Effect "<name>" expects <n> argument(s) but got <m>` |
-| `E(...)` in a `reducer-test`'s `expect.effects` ([Testing §8.2.1](./testing.md#_8-2-1-syntax)) | the same as `emit E(...)`; a bare `E` pins no arguments | `Effect "<name>" expects <n> argument(s) but got <m>` |
+| `E(...)` in a `reducer-test`'s `expect.effects` ([Testing §8.2.1](./testing.md#_8-2-1-syntax)) | the same as `emit E(...)`, except that a capitalised `E()` is read bare, as `E` is; a bare `E` pins no arguments | `Effect "<name>" expects <n> argument(s) but got <m>` |
+| `ok(...)` / `err(...)` / `delay(...)` as a test's mock ([Testing §8.5](./testing.md#_8-5-effect-mock)) | one payload for `ok` / `err`, `()` on a `Unit` half; the milliseconds and one outcome for `delay` | `Mock "<form>" for "<effect>" expects <n> argument(s) but got <m>` |
 | `T(...)` on a user tile | one argument when it declares `in=`, else none | `Tile "<name>" expects <n> argument(s) but got <m>` |
 | a user tile's name as a child (`column(t)`, [Language §1.7.1](./language.md#_1-7-1-syntax)) | the same, and the child passes none | `Tile "<name>" expects 1 argument(s) but got 0` |
 | `V(...)` on a union variant | that variant's payload list | `Variant "<name>" carries <n> payload(s) but got <m>` |
@@ -1059,6 +1074,8 @@ The tile, effect and route forms are the ones that used to go unreported: a tile
 **`.get-or` and `.get`** are the members whose arity the *receiver* decides, because each is one name with two readings told apart by the argument count: `Option(T).get-or(d)` and `Result(T, E).get-or(d)` against `Map(K, V).get-or(k, d)`, and `Option(T).get` / `Result(T, E).get`, which take none and unwrap, against `Map(K, V).get(k)` and `List(T).get(i)` ([Standard Library §2.2.1](./stdlib.md#_2-2-1-map-k-v) / [§2.2.4](./stdlib.md#_2-2-4-option-t), [Runtime §10.3.7](./runtime.md#_10-3-7-polymorphic-collection-methods)). Both counts are legal for the name, so a count is wrong only against a receiver, and the message names the other reading rather than only the number — otherwise the author is left wondering why this call differs from one two lines up.
 
 Unreported, the call lowered to the reading its **count** named, on the receiver it was given. `m.get-or("k")` reached the unwrapping helper, which hands back the value unchanged when it carries no `_tag`, so a slot received the whole map; `opt.get-or("k", 0)` reached the map helper, which indexes the `Option` object by a key it does not have and answers the fallback on a `Some` as well. The second is the worse shape — a wrong value of the right type, which nothing downstream trips over.
+
+A **program's own union** that reads as an `Option` or a `Result` ([Standard Library §2.2.3's dispatch rule](./stdlib.md#_2-2-3-list-t)) takes the one argument `.get-or` takes there and `.get` none, and the message names the union: on `type Pick = Some(Int) | None`, `pick.get-or(1, 2)` is `Method ".get-or" on "Pick" expects 1 argument(s) (default) but got 2 — ".get-or(key, default)" is the "Map" reading`, and `pick.get(1)` is `Method ".get" on "Pick" takes no arguments and unwraps, but got 1 — ".get(key)" is the "Map" reading and ".get(index)" the "List" one`. A union that reads as neither has no `.get-or` or `.get`, which is [E0108](#e0108-undef-member).
 
 A receiver whose type is undecidable raises nothing about *which* reading was meant: the count selects one but decides nothing about whether it is the right one, and a false error on a dynamic receiver is worse than the silence. A count past **both** readings is reported on any receiver, decidable or not — neither reading takes more than two arguments (one, for `.get`), and the lowering reads exactly that many, so an extra would be dropped without a word.
 
@@ -1289,7 +1306,7 @@ An `error` tile names neither a slot nor a path into one ([Forms §5.7.1](./form
 > `error(field=…) cannot step through ".<method>()": a call is not a step of a path. A path's steps are fields, ".get", and indices (see docs/spec/forms.md)` — `".<method>(…)"` when the call has arguments
 > `error(field=…) cannot step through an index into "<T>": a path's index names a List element or a Map entry (see docs/spec/forms.md)`
 
-The tile renders the failure of a place: the slot its field's root names, at or below the path the field's steps take. The first form is a root that is no slot: a literal, a local name (a `for` variable, a tile's `$1`), the `route` slot, whose type carries no refinement to fail, an expression that computes a value, or a `for` or a `when`, which a named argument holds as a tile. The second is an `error()` with no `field=` at all. A `field` written in the `{…}` block is the same prop, read and judged as `field=` is, except in a tile-test's `expect`: an expected tree compares named arguments only ([Testing §8.4](./testing.md#_8-4-tile-snapshot-tests)), so a `field` in its block is not read, and is the third form. The others are a step that is no step of a path: a member that derives a value (`.length`, or `.keys` on a `Map`), a step into a `Tuple`, or a member step into a union, a call, or an index into a record. None of them names a place a failure could be at, so the tile could never render a message, whatever the slot held. A text literal that spells a slot's name gets the fix, since that slot is the likely meaning, unless a local of that name hides the slot there. Only the first step that names no place is reported.
+The tile renders the failure of a place: the slot its field's root names, at or below the path the field's steps take. The first form is a root that is no slot: a literal, a local name (a `for` variable, a tile's `$1`), the `route` slot, whose type carries no refinement to fail, an expression that computes a value, or a `for` or a `when`, which a named argument holds as a tile. The second is an `error()` with no `field=` at all. A `field` written in the `{…}` block is the same prop, read and judged as `field=` is, except in a tile-test's `expect`: an expected tree compares named arguments only ([Testing §8.4](./testing.md#_8-4-tile-snapshot-tests)), so a `field` in its block is not read, and is the third form. The others are a step that is no step of a path: a member that derives a value (`.length`, or `.keys` on a `Map`), a step into a `Tuple`, or a member step into a union other than `.get` on one read as an `Option` or a `Result` ([Forms §5.7.1](./forms.md#_5-7-1-refinement-violation-of-an-individual-field)), a call, or an index into a record. None of them names a place a failure could be at, so the tile could never render a message, whatever the slot held. A text literal that spells a slot's name gets the fix, since that slot is the likely meaning, unless a local of that name hides the slot there. Only the first step that names no place is reported.
 
 The other codes a field can carry are not reported again as E0230: a name that resolves to nothing is [E0103](#e0103-undef-ref-undef-slot), a `fn` named without a call [E0127](#e0127-fn-as-value), a field the record lacks, or a field step into a union, [E0108](#e0108-undef-member), a member named without the arguments it takes, `.get` on a `Map` or a `List` among them, [E0213](#e0213-call-arity-mismatch), a `List` index that is no `Int` or a `Map` key of another type [E0201](#e0201-type-mismatch), an index into a `Set` [E0232](#e0232-index-into-set), an index into a scalar, an `Option`, a `Result`, a `Tuple` or a union [E0238](#e0238-unindexable-read), a call to a name no `fn` defines, such as a tile written as a value (`error(field=text("form"))`), [E0116](#e0116-undef-call), and a step into a slot whose type names nothing [E0117](#e0117-undef-type).
 
@@ -1843,16 +1860,19 @@ An `episode-test` `mocks` record binds an effect to a policy value that is not o
 
 ### E0713 `test-shape-invalid`
 
-A test-body position holds a value whose shape the lowering does not read, and whose fallback is not a failure: the test silently asserts something else, or nothing.
+A test-body position holds a value whose shape the lowering does not read, and whose fallback is no failure that names it: the test silently asserts something else, or nothing.
 
-Three kinds of position have one today:
+Four kinds of position have one today:
 
-- A `reducer-test`'s `given.mocks` binds an effect to something other than `ok(...)`, `err(...)` or `delay(<ms>, ok(...)|err(...))`. `mockScriptJs` answers anything else with `{outcome: "ok", value: null}`, so a mock written to drive the failure path drove the success one — and a test asserting what happens when an effect fails passed, permanently, having never failed it. ([E0712](#e0712-episode-mock-invalid) is the same rule for an `episode-test`, whose vocabulary also includes `from-log` and `ignore`.)
+- A `reducer-test`'s `given.mocks` binds an effect to something other than `ok(...)`, `err(...)` or `delay(<ms>, ok(...)|err(...))`. `mockScriptJs` answers anything else with `{outcome: "ok", value: null}`, so a mock written to drive the failure path drove the success one — and a test asserting what happens when an effect fails passed, permanently, having never failed it. A `delay` with other than two arguments, and an `ok` or `err` with other than one, is [E0213](#e0213-call-arity-mismatch) instead: its form is one the lowering reads, with the wrong number of arguments ([Testing §8.5](./testing.md#_8-5-effect-mock)). ([E0712](#e0712-episode-mock-invalid) is the same rule for an `episode-test`, whose vocabulary also includes `from-log` and `ignore`.)
 - An `expect.effects` that is not a list. `effectListJs` lowers a non-list to `[]`, which is not an absent assertion but the assertion *no effects were emitted* — so `effects: persist(count)`, a forgotten pair of brackets, passes against a reducer that emits nothing, and the effect named inside it is never resolved.
+- An `expect.effects` entry that names no effect: a literal (`5`, `"persist"`), a record, a list, an operator expression, a member read or an `if`. `effectListJs` lowered it to an expected effect called `?`, which no reducer emits, so the test failed whatever the reducer did, at `diff at:  effects[<i>].effect` when the slots matched and the counts agreed, as if the reducer were wrong. An entry is an effect's name, bare or called and whatever its case ([Testing §8.2.1](./testing.md#_8-2-1-syntax)); a name that is no effect is [E0104](#e0104-undef-effect-init-not-effect-call), a `null` entry is [E0235](#e0235-null-value) and a wildcard written as the whole entry is [E0109](#e0109-test-wildcard-misuse), and none of them is also E0713 at `check`. Codegen lowers neither the `null` nor that wildcard, and throws the E0713 message for each.
 - A position read as a record of named parts that holds something else: a test's `given`, a `reducer-test`'s or `episode-test`'s `expect`, an `episode-test`'s `mocks`, the `mocks` and `event` sections of a `given`, and the slot → value sections: a `given`'s `slots`, a `reducer-test` `expect`'s `slots`, and an `episode-test` `expect`'s `slots-equal` (which also takes the bare name `from-log`). Every reader asks such a position for its fields, and a name or a literal has none, so the whole clause was read as empty. `given = setup` sets nothing and the reducer runs from the slots' declared defaults, an `expect = 41` asserts nothing, `mocks = 41` scripts nothing, and `given = {slots: 41, …}` with `expect = {slots: 41}` seeds no slot and asserts none, so each test passes against a state or an outcome nobody chose. `{}` is the empty record and is accepted. A `tile-test`'s `expect` is a tile expression and a `property-test`'s `invariant` is an expression, so neither is a record position.
 
 > `Mock for "<name>" must be \`ok(...)\`, \`err(...)\`, or \`delay(ms, ok(...)|err(...))\``
 > `` `expect.effects` must be a list of effects ``
+
+> `` An `expect.effects` entry must name an effect, `<effect>` or `<effect>(…)` ``
 
 > `` `given` must be a record, `{<section>: …}` ``
 > `` `expect` must be a record, `{<section>: …}` ``
@@ -1863,7 +1883,7 @@ Three kinds of position have one today:
 > `` `expect.slots` must be a record, `{<slot>: …}` ``
 > `` `expect.slots-equal` must be a record, `{<slot>: …}`, or `from-log` ``
 
-E0713 is reported once, at the clause, and no name inside it is resolved as a section, so a `tile-test` does not also count its argument as missing. A rule that holds wherever it is written still applies inside: a wildcard in a `given` is still [E0109](#e0109-test-wildcard-misuse), and a `<slots.X>` naming no slot in a `reducer-test`'s `expect` is still [E0103](#e0103-undef-ref-undef-slot).
+E0713 is reported once, at the clause (at the entry, for an `expect.effects` entry), and no name inside it is resolved as a section, so a `tile-test` does not also count its argument as missing. A rule that holds wherever it is written still applies inside: a wildcard in a `given` is still [E0109](#e0109-test-wildcard-misuse), and a `<slots.X>` naming no slot in a `reducer-test`'s `expect` is still [E0103](#e0103-undef-ref-undef-slot).
 
 **Fix**: Write the accepted shape. Every one of these positions also throws at codegen, so a caller that skips `check` gets a named failure rather than a silently rewritten assertion.
 
