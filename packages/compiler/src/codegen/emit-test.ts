@@ -1,12 +1,14 @@
 import {
+  type AppHttpConfig,
   assertNever,
   type EffectDef,
   type Expr,
-  type FnDef,
-  type ReducerDef,
+  type NamedRef,
+  numberLiteral,
   type TestDef,
-  type TileDef,
   type TileExpr,
+  type TypeDef,
+  type TypeExpr,
 } from "../ast.ts";
 import { callsBuiltin, RUN_REDUCER } from "../builtin-calls.ts";
 import type { CodegenOptions } from "../codegen.ts";
@@ -36,30 +38,63 @@ import { collectEmits } from "./emit-reducer.ts";
 import { tileExprJs } from "./emit-tile.ts";
 import { jsOfExpr, reducerNameArg } from "./expr.ts";
 
-/** The outcome of a mock value `ok(v)` / `err(e)` / `delay(ms, ok(v)|err(e))`. */
-function mockOutcome(v: Expr): "ok" | "err" | undefined {
-  if (v.kind === "Call" && (v.callee === "ok" || v.callee === "err")) return v.callee;
-  if (v.kind === "Call" && v.callee === "delay") {
-    const inner = v.args[1];
-    if (inner?.kind === "Call" && (inner.callee === "ok" || inner.callee === "err")) {
-      return inner.callee;
-    }
+type MockResult = { outcome: "ok" | "err"; value: Expr | undefined };
+
+/** The result a mock value `ok(v)` / `err(e)` / `delay(ms, ok(v)|err(e))` answers with. */
+function mockResult(v: Expr): MockResult | undefined {
+  const call = v.kind === "Call" && v.callee === "delay" ? v.args[1] : v;
+  if (call?.kind === "Call" && (call.callee === "ok" || call.callee === "err")) {
+    return { outcome: call.callee, value: call.args[0] };
   }
   return undefined;
 }
 
-export function coverageJs(
-  tests: TestDef[],
-  reducers: ReducerDef[],
-  tiles: TileDef[],
-  effects: EffectDef[],
-  fns: FnDef[],
-): string {
+/** The status an `err` payload's record literal spells in `status`. */
+function mockedStatus(payload: Expr | undefined): number | undefined {
+  if (payload?.kind !== "RecordLit") return undefined;
+  const status = payload.fields.find((f) => f.name === "status");
+  return status ? numberLiteral(status.value)?.value : undefined;
+}
+
+/**
+ * The reducers `http` names for a failure with `status`, as the runtime routes one, and every one
+ * it names when `status` is unknown.
+ */
+function statusHandlerNames(http: AppHttpConfig | undefined, status: number | undefined): string[] {
+  if (!http) return [];
+  const named = (ref: NamedRef | undefined): string[] => (ref ? [ref.name] : []);
+  if (status === undefined) return [http.on401, http.on403, http.on5xx].flatMap(named);
+  if (status === 401) return named(http.on401);
+  if (status === 403) return named(http.on403);
+  return status >= 500 ? named(http.on5xx) : [];
+}
+
+/** `t` with every alias it names replaced by what the alias stands for. */
+function unalias(t: TypeExpr | undefined, types: Map<string, TypeDef>): TypeExpr | undefined {
+  const seen = new Set<string>();
+  let at = t;
+  while (at?.kind === "TypeRef" && at.name !== "HttpError" && !seen.has(at.name)) {
+    seen.add(at.name);
+    at = types.get(at.name)?.body;
+  }
+  return at;
+}
+
+function failsWithHttpError(effect: EffectDef | undefined, types: Map<string, TypeDef>): boolean {
+  const out = unalias(effect?.outType, types);
+  if (out?.kind !== "TypeApp" || out.name !== "Result") return false;
+  const error = unalias(out.args[1], types);
+  return error?.kind === "TypeRef" && error.name === "HttpError";
+}
+
+export function coverageJs(tests: TestDef[], gen: GenCtx, http: AppHttpConfig | undefined): string {
+  const { reducers, tiles, effects, fns } = gen;
   const declaresFn = (name: string) => fns.some((f) => f.name === name);
   const usedReducers = new Set<string>();
   const usedTiles = new Set<string>();
   const usedEffects = new Set<string>();
   const byName = new Map(reducers.map((r) => [r.name, r]));
+  const byEffect = new Map(effects.map((e) => [e.name, e]));
   const markReducer = (name: string): void => {
     const r = byName.get(name);
     if (!r) return;
@@ -74,6 +109,18 @@ export function coverageJs(
       }
     }
   };
+  // A failure also reaches the reducer `app.http` names for its status. One no literal spells may
+  // carry any status when the effect fails with an HttpError, and none otherwise.
+  const markStatusHandlers = (effect: string, status: number | undefined): void => {
+    if (status === undefined && !failsWithHttpError(byEffect.get(effect), gen.types)) return;
+    for (const name of statusHandlerNames(http, status)) markReducer(name);
+  };
+  const markMocked = (effect: string, mock: Expr): void => {
+    const result = mockResult(mock);
+    if (!result) return;
+    markEffectReducers(effect, result.outcome);
+    if (result.outcome === "err") markStatusHandlers(effect, mockedStatus(result.value));
+  };
   for (const t of tests) {
     if (t.testKind === "reducer-test") {
       if (t.target) markReducer(t.target);
@@ -81,8 +128,7 @@ export function coverageJs(
       if (mocks?.kind === "RecordLit") {
         for (const f of mocks.fields) {
           usedEffects.add(f.name);
-          const outcome = mockOutcome(f.value);
-          if (outcome) markEffectReducers(f.name, outcome);
+          markMocked(f.name, f.value);
         }
       }
     } else if (t.testKind === "tile-test") {
@@ -104,9 +150,9 @@ export function coverageJs(
           if (f.value.kind === "Ref" && f.value.name === "from-log") {
             markEffectReducers(f.name, "ok");
             markEffectReducers(f.name, "err");
+            markStatusHandlers(f.name, undefined);
           } else {
-            const outcome = mockOutcome(f.value);
-            if (outcome) markEffectReducers(f.name, outcome);
+            markMocked(f.name, f.value);
           }
         }
       }
