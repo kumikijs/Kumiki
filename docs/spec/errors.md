@@ -390,15 +390,15 @@ A test's `given.event.type` written as an effect's outcome reads the member as t
 
 > `Effect "<name>" has no outcome "<member>": its result is <name>.ok or <name>.err`
 
-A test's `given.event`, handed to a reducer an effect's outcome triggers, has the fields the outcome's positions are named by: `value` on `.ok` or `error` on `.err`, and `key` ([Testing §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)). Any other, `el` included, is this error at the field: nothing but the two positions reaches the reducer, so without the check `{type: persist.err, el: "disk full"}` ran `on=persist.err($e, _)` with `$e` undefined.
+A test's `given.event`, handed to a reducer an effect's outcome triggers, has the fields the outcome's positions are named by: `value` on `.ok` or `error` on `.err`, and `key` ([Testing §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)). Any other, `el` included, is this error at the field: nothing but the two positions reaches the reducer, so without the check `{type: persist.err, el: "disk full"}` would run `on=persist.err($e, _)` with `$e` undefined.
 
-> `Reducer "<reducer>" runs on <effect>.<outcome>, which hands it no field "<name>": a test's given.event writes the result as "<value|error>" and the request's key as "key"`
+> `Reducer "<reducer>" runs on <effect>.<outcome>, which hands it no field "<name>": a test's given.event writes the result as "<value|error>" and the input the effect was emitted with as "key"`
 >
 > `Reducers "<a>" and "<b>" read given.event, and neither has a field "<name>" ("<field>" / …)`
 
-The second form is a `property-test` whose invariant runs several reducers, one of them an effect's outcome's, none of which has the field.
+The second form is a `property-test` whose invariant runs several reducers, one of them an effect's outcome's, none of which has the field. A reducer whose trigger types no `$event` reads any field, so where the invariant runs one and no reducer whose trigger types `$event`, only `el` is reported.
 
-**Fix**: Correct the member name, or — if `recv` is a record — use a field that exists. See [List(T)](./stdlib.md#_2-2-3-list-t). On a union, read the payload with a `match` (`match u with | A(n) -> n | Z -> 0`), and write the value whole (`u := A(n + 1)`). A field a payload declares is read in the arm that binds the payload, and written by building the variant again: `match p with | A(r) -> r.x | Z -> 0`, and `p := match p with | A(r) -> A(r.copy(x=r.x + 1)) | Z -> Z`. In a test's `given.event.type`, write the outcome the reducer waits on, `ok` or `err`; in the `given.event` of a reducer an effect's outcome triggers, write the result as `value` or `error`, and the key as `key`.
+**Fix**: Correct the member name, or — if `recv` is a record — use a field that exists. See [List(T)](./stdlib.md#_2-2-3-list-t). On a union, read the payload with a `match` (`match u with | A(n) -> n | Z -> 0`), and write the value whole (`u := A(n + 1)`). A field a payload declares is read in the arm that binds the payload, and written by building the variant again: `match p with | A(r) -> r.x | Z -> 0`, and `p := match p with | A(r) -> A(r.copy(x=r.x + 1)) | Z -> Z`. In a test's `given.event.type`, write the outcome the reducer waits on, `ok` or `err`; in the `given.event` of a reducer an effect's outcome triggers, write the result as `value` or `error`, and the input the effect was emitted with as `key`.
 
 ### E0110 `unknown-token-group`
 
@@ -1182,7 +1182,7 @@ A record literal omits a field its declared type requires. Kumiki records have n
 
 One diagnostic is reported per missing field, at the literal. The second form is a test's expected value of the `route` slot, in `expect.slots` or a `slots-equal`: the harness completes a `given.slots` seed of the route from the empty route, but compares an expectation as written, so a record leaving a field out could never match ([Testing §8.2.5](./testing.md#_8-2-5-the-route-slot)).
 
-The third form is a test's `given.event` for a reducer an effect's outcome triggers, which is handed the result as `value` on `.ok` or `error` on `.err`, and the request's key as `key` ([Testing §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)). A position the trigger binds by a name is read by the reducer, so the test writes it, as a mock's outcome carries its value; one it binds as `_` may be left out. The error is at the `given.event` record, or at `given` when the test writes no event. Without it, `on=persist.err($e, _)` ran with `$e` undefined, and a test that left the error out passed by expecting what the reducer made of nothing.
+The third form is a test's `given.event` for a reducer an effect's outcome triggers, which is handed the result as `value` on `.ok` or `error` on `.err`, and the input the effect was emitted with as `key` ([Testing §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)). A position the trigger binds by a name is read by the reducer, so the test writes it, as a mock's outcome carries its value; one it binds as `_` may be left out. The error is at the `given.event` record, or at `given` when the test writes no event. Without it, `on=persist.err($e, _)` would run with `$e` undefined, so a test that left the error out would pass by expecting what the reducer makes of nothing.
 
 **Fix**: Supply the field, or change the type. For an expected route, write every field; in a `reducer-test`, `<any-id>` may stand for each one the test does not assert. For an effect's outcome, write the result the reducer binds: `given.event: {type: persist.err, error: "disk full"}`.
 

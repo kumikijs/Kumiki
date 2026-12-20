@@ -86,12 +86,16 @@ function failureWay(e: unknown): string {
 
 const ROUTE_ERROR = /^route\.error\((.*)\)$/;
 
+/** The `given.event` fields an effect's outcome is written as. */
+const RESULT_FIELDS = new Set(["value", "error", "key"]);
+
 // The `$event` a test hands `r`. A panic reducer's trigger types it, so each field the test leaves
 // out holds a blank value of its type, a `route.error` reducer's `pattern` is the one it names, and
 // an `app.error` reducer reads no `pattern`, which a test writes where an invariant runs reducers of
-// both kinds. A field the type does not declare fails the test rather than being hidden by the
-// blank values, since an `el` value the checker cannot type can carry one. Any other reducer reads
-// the written fields.
+// both kinds. Neither reads the `value` / `error` / `key` an effect's outcome is written as, which a
+// test writes where an invariant also runs an outcome reducer. Any other field the type does not
+// declare fails the test rather than being hidden by the blank values, since an `el` value the
+// checker cannot type can carry one. Any other reducer reads the written fields.
 function testEvent(r: ReducerSpec, written: Record<string, unknown>): Record<string, unknown> {
   if (r.event.kind !== "lifecycle") return written;
   const route = ROUTE_ERROR.exec(r.event.name);
@@ -107,7 +111,8 @@ function testEvent(r: ReducerSpec, written: Record<string, unknown>): Record<str
     "",
     undefined,
   );
-  const { pattern, ...fields } = written;
+  const { pattern, ...rest } = written;
+  const fields = Object.fromEntries(Object.entries(rest).filter(([k]) => !RESULT_FIELDS.has(k)));
   const stray = Object.keys(fields).find((k) => !Object.hasOwn(blank, k));
   if (stray !== undefined) {
     throw new Error(
@@ -124,16 +129,22 @@ const ROUTE_EVENT = /^route\.(enter|leave|error)\(/;
 // effect's outcome reaches its reducer by position, as a delivered result does:
 // `<effect>.ok($value, $key)` / `.err($error, $key)`, which the test writes as the fields those
 // positions are named by. Any other reducer is handed the written fields as `$el` and `$event`,
-// and a route reducer reads the current route as `$route`, as a live app hands it the route it
-// enters, leaves or failed to render; a reducer on any other trigger is handed none there either.
+// and a route reducer also reads the current route as `$route`, as a live app hands it the route
+// it enters, leaves or failed to render. A live app hands no other reducer a `$route`, nor does a
+// test.
 function testPayload(
   r: ReducerSpec,
   written: Record<string, unknown>,
   live: Record<string, unknown>,
 ): Record<string, unknown> {
   if (r.event.kind === "effect") {
-    const fields: Record<string, unknown> = isPlainRecord(written) ? written : {};
-    return { $1: fields[r.event.outcome === "ok" ? "value" : "error"], $2: fields.key };
+    const result = r.event.outcome === "ok" ? "value" : "error";
+    if (!isPlainRecord(written)) {
+      throw new Error(
+        `given.event hands reducer "${r.name}" ${reportText(written)}, which is not a record of "${result}" and "key"`,
+      );
+    }
+    return { $1: written[result], $2: written.key };
   }
   const payload: Record<string, unknown> = { $el: written, $event: testEvent(r, written) };
   if (r.event.kind === "lifecycle" && ROUTE_EVENT.test(r.event.name)) payload.$route = live.route;

@@ -6,6 +6,7 @@ import { testResultsOf } from "./helpers/module.ts";
 // test writes those two positions as `given.event` fields named after them.
 const PROGRAM = `slot status : Text = ""
 slot count  : Int  = 0
+slot draft  : Text = ""
 effect persist cap=storage.write
                in=Text
                out=Result(Unit, Text)
@@ -21,12 +22,15 @@ effect fetch cap=http.get
 reducer save    on=ui.click(Save)        do= emit persist("x")
 reducer failed  on=persist.err($e, _)    do= status := "failed: " + $e
 reducer keyed   on=persist.err(_, $k)    do= status := "key: " + $k
+reducer single  on=persist.err($e)       do= status := "single: " + $e
 reducer saved   on=persist.ok(_, _)      do= status := "saved"
 reducer loaded  on=load.ok($n, _)        do= count := $n.get-or(0)
 reducer fetched on=fetch.err($e, _)      do= status := "fetch failed"
 reducer oops    on=app.error             do= status := $event.message
+reducer typed   on=ui.input(Box)         do= status := $event.value
 tile Save = button(text="Save", onClick=save)
-tile App  = column(Save, text(status), text(count.show))
+tile Box  = input(bind=draft)
+tile App  = column(Save, Box, text(status), text(count.show))
 app Results
   caps   = [storage.write, storage.read, http.get]
   routes = {"/" -> App, "/404" -> App}
@@ -59,13 +63,19 @@ describe("a reducer-test hands an effect-outcome reducer the result it binds", (
       `{status: "failed: disk full"}`,
     ],
     [
-      "the request's key, as $k",
+      "the input the effect was emitted with, as $k",
       "keyed",
       `{type: persist.err, error: "x", key: "draft"}`,
       `{status: "key: draft"}`,
     ],
     ["the value, as $n", "loaded", `{type: load.ok, value: Some(7)}`, `{count: 7}`],
     ["nothing, where every position is _", "saved", `{type: persist.ok}`, `{status: "saved"}`],
+    [
+      "the error, where the trigger binds only that position",
+      "single",
+      `{type: persist.err, error: "disk full"}`,
+      `{status: "single: disk full"}`,
+    ],
   ])("%s", async (_, target, event, slots) => {
     expect(await testResultsOf(reducerTest(target, event, slots))).toEqual(passes);
   });
@@ -91,12 +101,21 @@ describe("a reducer-test hands an effect-outcome reducer the result it binds", (
     ]);
   });
 
-  it("hands a property-test's run-reducer the result too", async () => {
-    const src = propertyTest(
-      "{m: Text}",
-      "{error: m}",
-      `run-reducer(failed).slots.status == "failed: " + m`,
-    );
+  it.each([
+    ["one outcome reducer", "{error: m}", `run-reducer(failed).slots.status == "failed: " + m`],
+    [
+      "an .ok and an .err reducer",
+      "{value: Some(1), error: m}",
+      `run-reducer(loaded).slots.count == 1 && run-reducer(failed).slots.status == "failed: " + m`,
+    ],
+    [
+      "an outcome reducer and one whose trigger types no $event",
+      "{error: m, value: m}",
+      `run-reducer(failed).slots.status == "failed: " + m && run-reducer(typed).slots.status == m`,
+    ],
+  ])("hands a property-test's run-reducer the result too, with %s", async (_, event, invariant) => {
+    const src = propertyTest("{m: Text}", event, invariant);
+    expect(pointedErrorsOf(src)).toEqual([]);
     expect(await testResultsOf(src)).toEqual(passes);
   });
 });
@@ -128,7 +147,7 @@ describe("a given.event result is held to what the trigger binds", () => {
     code: "E0108",
     message:
       `Reducer "failed" runs on persist.err, which hands it no field "${field}": a test's ` +
-      `given.event writes the result as "error" and the request's key as "key"`,
+      `given.event writes the result as "error" and the input the effect was emitted with as "key"`,
     text: expect.stringMatching(new RegExp(`^${written}`)),
   });
   const missing = {
@@ -157,8 +176,8 @@ describe("a given.event result is held to what the trigger binds", () => {
     ]);
   });
 
-  it("holds a field to each reducer a property-test runs, and refuses one none of them has", () => {
-    const both = `run-reducer(failed).slots.status == run-reducer(oops).slots.status`;
+  it("holds a field to each reducer a property-test runs, and refuses one none of them has", async () => {
+    const both = `run-reducer(failed).slots.status == "failed: " + m && run-reducer(oops).slots.status == m`;
     const fields = [
       ...["message", "location", "episode-id", "cause", "category"],
       ...["error", "key"],
@@ -172,6 +191,62 @@ describe("a given.event result is held to what the trigger binds", () => {
         text: expect.stringMatching(/^nope/),
       },
     ]);
+    expect(await testResultsOf(propertyTest("{m: Text}", `{error: m, message: m}`, both))).toEqual(
+      passes,
+    );
+  });
+
+  it("refuses a field neither of two outcome reducers has", () => {
+    const both = `run-reducer(loaded).slots.count == 1 && run-reducer(failed).slots.status == m`;
+    expect(
+      pointedErrorsOf(propertyTest("{m: Text}", `{value: Some(1), error: m, nope: 1}`, both)),
+    ).toEqual([
+      {
+        code: "E0108",
+        message: `Reducers "loaded" and "failed" read given.event, and neither has a field "nope" ("value" / "key" / "error")`,
+        text: expect.stringMatching(/^nope/),
+      },
+    ]);
+  });
+
+  describe("beside a reducer whose trigger types no $event", () => {
+    const both = `run-reducer(failed).slots.status == "failed: " + m && run-reducer(typed).slots.status == m`;
+
+    it.each([
+      ["the error left out", `{value: m}`, [["E0214", missing.message]]],
+      [
+        "an error of another type",
+        `{error: 5, value: m}`,
+        [["E0201", "Expected Text but got Int"]],
+      ],
+      [
+        "el, which stands for the whole payload",
+        `{error: m, el: m}`,
+        [["E0108", noField("el", "el").message]],
+      ],
+    ])("still refuses %s", (_, event, errors) => {
+      expect(
+        pointedErrorsOf(propertyTest("{m: Text}", event, both)).map((e) => [e.code, e.message]),
+      ).toEqual(errors);
+    });
+
+    it("still refuses a field an app.error reducer run beside them does not declare", () => {
+      const three = `${both} && run-reducer(oops).slots.status == m`;
+      const fields = [
+        ...["message", "location", "episode-id", "cause", "category"],
+        ...["error", "key"],
+      ].map((f) => `"${f}"`);
+      expect(
+        pointedErrorsOf(propertyTest("{m: Text}", `{error: m, message: m, nope: m}`, three)).map(
+          (e) => [e.code, e.message],
+        ),
+      ).toEqual([
+        [
+          "E0108",
+          `Reducers "oops" and "failed" read given.event, and neither has a field "nope" (${fields.join(" / ")})`,
+        ],
+      ]);
+    });
   });
 
   it("refuses a property-test's run-reducer a result it leaves out", () => {

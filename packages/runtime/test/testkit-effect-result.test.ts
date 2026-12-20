@@ -37,4 +37,23 @@ describe("a test hands an effect's outcome to its reducer by position, as a deli
       $2: undefined,
     });
   });
+
+  it.each(
+    RUNNERS.flatMap(([runner, run]) =>
+      (
+        [
+          ["ok", "value"],
+          ["err", "error"],
+        ] as const
+      ).map(([outcome, field]) => ({ runner, run, outcome, field })),
+    ),
+  )("in $runner, fails a test whose .$outcome result is not a record", ({
+    run,
+    outcome,
+    field,
+  }) => {
+    expect(() => run(resultApp(outcome), "boom" as unknown as Record<string, unknown>)).toThrow(
+      `given.event hands reducer "keep" "boom", which is not a record of "${field}" and "key"`,
+    );
+  });
 });

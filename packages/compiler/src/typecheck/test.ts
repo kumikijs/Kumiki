@@ -385,7 +385,13 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
       case "event":
         if (requireRecord(f.value, "given.event", errors)) {
           checkTestEvent(f.value, sym, errors, owned);
-          checkEventPayload(f.value, eventReadersOf(t, sym), outcomes, sym, errors, owned);
+          checkEventPayload(
+            f.value,
+            { typed: eventReadersOf(t, sym), outcomes, untyped: runsUntypedReader(t, sym) },
+            sym,
+            errors,
+            owned,
+          );
         }
         break;
       case "mocks":
@@ -613,7 +619,7 @@ function reducersRunOn(t: TestDef, sym: SymbolTable): ReducerDef[] {
 /**
  * A reducer an effect's outcome triggers. It is handed the result as `<effect>.ok($value, $key)` /
  * `.err($error, $key)` delivers it, which a test writes as the fields `value` or `error`, and `key`.
- * `result` is the type the trigger's first bind has, or `null` where the spec types it as nothing.
+ * `result` is the type the trigger's first bind has, or `null` where the bind has no declared type.
  */
 type OutcomeReader = {
   reducer: string;
@@ -626,6 +632,13 @@ function outcomeReadersOf(t: TestDef, sym: SymbolTable): OutcomeReader[] {
     r.on.kind === "EffectEvent"
       ? [{ reducer: r.name, on: r.on, result: effectPayloadType(r.on.effect, r.on.outcome, sym) }]
       : [],
+  );
+}
+
+/** Whether a test runs a reducer whose trigger is no effect's outcome and types no `$event`. */
+function runsUntypedReader(t: TestDef, sym: SymbolTable): boolean {
+  return reducersRunOn(t, sym).some(
+    (r) => r.on.kind !== "EffectEvent" && eventPayloadType(r.on) === null,
   );
 }
 
@@ -655,6 +668,12 @@ function reportUnwrittenResults(
   }
 }
 
+/**
+ * The reducers a test hands its `given.event`, by how each reads it: through a trigger that types
+ * `$event`, as an effect's outcome, or through a trigger that types neither.
+ */
+type EventConsumers = { typed: EventReader[]; outcomes: OutcomeReader[]; untyped: boolean };
+
 /** A reader of `$event` whose type is a record, with that record's fields. */
 type RecordReader = { read: EventReader; fields: { name: string; type: TypeExpr }[] };
 
@@ -664,12 +683,14 @@ type RecordReader = { read: EventReader; fields: { name: string; type: TypeExpr 
  * its type in every reader that declares it, and is E0108 where none does. A field the test leaves
  * out holds a blank value of its type, so it needs no check. An effect's outcome is read from the
  * payload's `value` or `error` and `key`, and `el` is one of the payload's fields only where no
- * reader reads `$event`.
+ * reader's trigger types `$event`. A reducer whose trigger types no `$event` reads whatever field
+ * the test writes, so where one runs and no reader's trigger types `$event`, which fails the test
+ * on a field its type lacks, a field the others leave unnamed is not reported. `el` still is, since
+ * it stands for the whole payload an outcome is read from.
  */
 function checkEventPayload(
   event: Expr,
-  readers: EventReader[],
-  outcomes: OutcomeReader[],
+  { typed: readers, outcomes, untyped }: EventConsumers,
   sym: SymbolTable,
   errors: KumikiError[],
   ctx: Ctx,
@@ -686,6 +707,7 @@ function checkEventPayload(
     return;
   }
   if (records.length === 0 && outcomes.length === 0) return;
+  const anyField = untyped && records.length === 0;
   const written = el === undefined ? payload : recordFieldsOf(el);
   for (const f of written) {
     // `PanicInfo` and `RouteErrorInfo` share a field's type, so it is checked once.
@@ -703,7 +725,7 @@ function checkEventPayload(
       if (o.result) types.set(typeToString(o.result), o.result);
     }
     for (const type of types.values()) checkAgainst(f.value, type, sym, errors, ctx);
-    if (!named) {
+    if (!named && !(anyField && f.name !== "el")) {
       errors.push({
         code: "E0108",
         kind: "undef-member",
@@ -777,8 +799,8 @@ function noResultFieldMessage(
     const [result, key] = resultFields(only);
     return (
       `Reducer "${only.reducer}" runs on ${only.on.effect}.${only.on.outcome}, which hands it no ` +
-      `field "${name}": a test's given.event writes the result as "${result}" and the request's ` +
-      `key as "${key}"`
+      `field "${name}": a test's given.event writes the result as "${result}" and the input the ` +
+      `effect was emitted with as "${key}"`
     );
   }
   const fields = [

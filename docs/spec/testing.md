@@ -36,7 +36,7 @@ what it is:
 | `expect.panic` | a `Text`, the part of the panic message the test asks for | [E0201](./errors.md#e0201-type-mismatch) |
 | a slot value (in `given.slots`, `expect.slots` or `slots-equal`), an `expect.effects` argument, a `given.mocks` payload | a value of the slot's declared type, the effect's `in=` type, the effect's `out=` half | [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
 | a `given.event` field, when the test runs a reducer whose trigger types `$event` | a field of that type, holding a value of the field's type | [E0108](./errors.md#e0108-undef-member), [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
-| a `given.event` field, when the test runs a reducer an effect's outcome triggers | `value` on `.ok` or `error` on `.err`, and `key`, holding a value of the type the trigger's bind has | [E0108](./errors.md#e0108-undef-member), [E0201](./errors.md#e0201-type-mismatch), [E0214](./errors.md#e0214-missing-record-field), … |
+| a `given.event` field, when the test runs a reducer an effect's outcome triggers | `value` on `.ok` or `error` on `.err`, and `key`, holding a value of the type the trigger's bind has | [E0108](./errors.md#e0108-undef-member), [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
 | a `given` / `expect` **section** key | one of the closed set that kind accepts | [E0714](./errors.md#e0714-test-section-unknown) |
 
 The sections themselves are a vocabulary rather than names to resolve, one
@@ -161,7 +161,7 @@ A reducer an effect's outcome triggers is handed the result by position, as a
 delivered result is: `<effect>.ok($value, $key)` / `<effect>.err($error, $key)`
 ([Language §1.5.2](./language.md#_1-5-2-semantics)). A test writes those
 positions as the `given.event` fields they are named by, `value` on `.ok`,
-`error` on `.err`, and `key`:
+`error` on `.err`, and `key`, the input the effect was emitted with:
 `given.event: {type: persist.err, error: "disk full"}` runs
 `on=persist.err($e, _)` with `$e` holding `"disk full"`. Each holds a value of
 the type its bind has ([Language
@@ -173,10 +173,16 @@ A position the trigger binds must be written, as a mock's outcome carries its
 value ([§8.5](#_8-5-effect-mock)): leaving it out is **E0214**, at the
 `given.event` record or, when the test writes no event, at `given`. A position
 the trigger binds as `_` may be left out. The same holds for a reducer a
-`property-test`'s invariant runs. Without this, no field reached `$e`: a test of
+`property-test`'s invariant runs, and an `app.error` or `route.error` reducer it
+runs as well reads none of the three fields, which do not fail the test there.
+Where the invariant also runs a reducer whose trigger types no `$event`, and
+none whose trigger does, that reducer reads whatever field the test writes, so
+a field the outcome does not have is not reported; `el` still is, since it
+stands for the payload the outcome is read from. Without this, `$e` would be
+undefined whatever the test wrote: a test of
 `on=persist.err($e, _) do= status := "failed: " + $e` expecting
-`"failed: disk full"` failed with `"failed: "`, whatever it wrote, and one
-expecting `"failed: "` passed.
+`"failed: disk full"` would fail with `"failed: "`, and one expecting
+`"failed: "` would pass.
 
 A slot is *readable* in a test body — the value is the one the slot holds — and
 a `for-all` name is in scope in both `given` and `invariant`, with the type its
