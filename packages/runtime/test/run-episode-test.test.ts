@@ -962,6 +962,56 @@ describe("an episode-test over a log that lacks its entry reducer's result", () 
   });
 });
 
+describe("an episode-test over a bootstrap whose `app.init` results replay cannot all hand over", () => {
+  const started: EpisodeLogEntry["steps"][number] = {
+    kind: "effect-start",
+    name: "loadUser",
+    args: { id: 1 },
+  };
+  const loaded = (id: number): EpisodeLogEntry["steps"][number] => ({
+    kind: "effect-end",
+    name: "loadUser",
+    result: "ok",
+    value: { id },
+  });
+  const setUser: EpisodeLogEntry["steps"][number] = {
+    kind: "reducer",
+    name: "setUser",
+    "slot-diffs": [],
+    emits: [],
+  };
+
+  it.each<[string, EpisodeLogEntry["steps"], string, string]>([
+    [
+      "an emit the log recorded no result for",
+      [started],
+      "a recorded result for every app.init emit",
+      "ep_boot: no recorded result for app.init loadUser",
+    ],
+    [
+      "a result handed to no reducer, as the entry's result has no `effect-start`",
+      [started, loaded(1), loaded(2), setUser],
+      "every app.init result replayed",
+      "ep_boot: loadUser.ok not replayed",
+    ],
+  ])("fails naming the episode and the emit, whatever expect names (%s)", (_, steps, expected, actual) => {
+    const everything = { slotsEqual: "from-log" as const, noPanics: true, noErrors: true };
+    for (const ex of [everything, {}]) {
+      expect(episodeTest(makeLoadUserApp(), [bootstrap("ep_boot", steps)], ex)).toEqual(
+        failedOnEpisodes(expected)(actual),
+      );
+    }
+  });
+
+  it("reports an entry reducer's missing result ahead of them", () => {
+    expect(episodeTest(makeLoadUserApp(), [bootstrap("ep_boot", [started, setUser])], {})).toEqual(
+      failedOnEpisodes("a recorded result for every entry reducer")(
+        "ep_boot: no recorded result for setUser",
+      ),
+    );
+  });
+});
+
 describe("a `from-log` mock with no recorded result left", () => {
   /** A click on `start`, which emits `loadUser`, with the steps the log recorded after it. */
   const started = (id: string, after: EpisodeLogEntry["steps"] = []): EpisodeLogEntry => ({

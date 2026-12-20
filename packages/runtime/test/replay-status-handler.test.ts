@@ -99,8 +99,9 @@ async function mountSettles(
 }
 
 /**
- * What replay should make of `episode`: its recorded beats from the entry reducer on, since replay
- * runs no `app.init` emit and so makes none of the steps ahead of it.
+ * What replay should make of `episode`, a bootstrap of {@link sessionApp}'s one `app.init` emit:
+ * its recorded beats from the entry reducer on. Replay runs no `app.init` emit, and with only the
+ * one, all of that emit's steps come ahead of the reducer its result reached.
  */
 function fromEntry(episode: Episode): string[][] {
   return recordedLabels([episode]).map((labels) =>

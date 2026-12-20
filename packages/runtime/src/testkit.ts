@@ -430,6 +430,30 @@ export const _stdlibTest = {
         diffAt: "episodes",
       };
     }
+    // A bootstrap's `app.init` result the log lacks, or one replay handed to no reducer, ran none of
+    // the reducers it reached: each `expect` would pass over it, or name a slot they left unwritten.
+    if (report.initResultsMissing.length > 0) {
+      return {
+        name,
+        pass: false,
+        expected: "a recorded result for every app.init emit",
+        actual: report.initResultsMissing
+          .map((m) => `${m.episodeId}: no recorded result for app.init ${m.effect}`)
+          .join("; "),
+        diffAt: "episodes",
+      };
+    }
+    if (report.initResultsNotReplayed.length > 0) {
+      return {
+        name,
+        pass: false,
+        expected: "every app.init result replayed",
+        actual: report.initResultsNotReplayed
+          .map((m) => `${m.episodeId}: ${m.result} not replayed`)
+          .join("; "),
+        diffAt: "episodes",
+      };
+    }
     // An emit a `from-log` mock found no recorded result left for got none, as under `ignore`, so
     // no `.ok` / `.err` reducer ran on it: each `expect` would pass over the lost result, or name
     // a slot those reducers left unwritten rather than the result.
