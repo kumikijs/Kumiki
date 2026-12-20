@@ -11,9 +11,20 @@ slot f : Option(Float) = Some(1.5)
 slot b : Bool = true
 slot n : Int = 0`;
 
+// The same slots with no union of the program's own declaring `Some` or `None`.
+const NO_UNION_DEFS = `slot f : Option(Float) = Some(1.5)
+slot b : Bool = true
+slot n : Int = 0`;
+
+// A generic union whose bare `Other` leaves its parameter open.
+const TRI_DEFS = `type Tri(T) = Some(T) | None | Other
+slot t : Tri(Int) = Other
+slot b : Bool = true
+slot n : Int = 0`;
+
 /** The messages `n := <expr> + 1` draws: the operand's type is what `+` names when it is no number. */
-const operandErrors = (expr: string): string[] =>
-  errorsOf(withReducer(DEFS, `n := ${expr} + 1`)).map((e) => `${e.code} ${e.message}`);
+const operandErrors = (expr: string, defs = DEFS): string[] =>
+  errorsOf(withReducer(defs, `n := ${expr} + 1`)).map((e) => `${e.code} ${e.message}`);
 
 describe("a branch holding a union's value beside branches written as tags that union holds", () => {
   it.each([
@@ -23,6 +34,18 @@ describe("a branch holding a union's value beside branches written as tags that 
     ["a generic union's value beside a bare None", "(if b then None else m)", "Maybe(Int)"],
     ["match arms", "(match v with | Some(_) -> v | None -> None)", "Pick"],
     ["List items", "[None, v]", "List(Pick)"],
+    [
+      "an else-if ending in a Some the union's variant holds",
+      "(if b then v else if b then None else Some(2))",
+      "Pick",
+    ],
+    [
+      "an else-if ending in the union's value",
+      "(if b then None else if b then None else v)",
+      "Pick",
+    ],
+    ["Map values", '{"a": None, "b": v}', "Map(Text, Pick)"],
+    ["Map keys", "{(v): 1, None: 2}", "Map(Pick, Int)"],
   ])("is that union's value: %s", (_what, expr, type) => {
     expect(operandErrors(expr)).toEqual([`E0201 Operator "+" expects a number but got ${type}`]);
   });
@@ -30,17 +53,63 @@ describe("a branch holding a union's value beside branches written as tags that 
   it.each([
     ["a Some whose payload the union's variant does not hold", '(if b then v else Some("x"))'],
     ["an Option's value, which is written as no tag", "(if b then v else o)"],
+    [
+      "an else-if ending in a Some the union's variant does not hold",
+      '(if b then v else if b then None else Some("x"))',
+    ],
   ])("decides no type beside %s", (_what, expr) => {
     expect(operandErrors(expr)).toEqual([]);
   });
 
   it.each([
+    ["an if", "(if b then f else Some(1))", []],
+    ["a List", "[f, Some(1)]", ['E0201 Operator "+" expects a number but got List(?)']],
+  ])("reads %s of an Option and a Some as it does with no union of the program's own declaring Some", (_what, expr, want) => {
+    expect(operandErrors(expr)).toEqual(want);
+    expect(operandErrors(expr, NO_UNION_DEFS)).toEqual(want);
+  });
+
+  it.each([
     ["a union's value and a bare None", "v", "None"],
     ["an Option(Int) and an Option(Float), neither written as a tag", "o", "f"],
-  ])("gives %s one type whichever is written first", (_what, x, y) => {
+  ])("gives %s the same result whichever is written first", (_what, x, y) => {
     expect(operandErrors(`(if b then ${x} else ${y})`)).toEqual(
       operandErrors(`(if b then ${y} else ${x})`),
     );
+  });
+});
+
+describe("a generic union's bare tag that leaves its parameter open, beside its written tags", () => {
+  it.each([
+    ["a Some after it", "(if b then Other else Some(1))"],
+    ["a Some before it", "(if b then Some(1) else Other)"],
+  ])("is the union applied to the payload written: %s", (_what, expr) => {
+    expect(operandErrors(expr, TRI_DEFS)).toEqual([
+      'E0201 Operator "+" expects a number but got Tri(Int)',
+    ]);
+  });
+
+  it("takes the parameter another value of the union decides, beside a None", () => {
+    expect(operandErrors("[Other, t, None]", TRI_DEFS)).toEqual([
+      'E0201 Operator "+" expects a number but got List(Tri(Int))',
+    ]);
+  });
+
+  it.each([
+    ["Somes whose payloads do not join", '[Other, Some(1), Some("x")]', "List(?)"],
+    ["a None, which decides no parameter", "[Other, None]", "List(?)"],
+  ])("decides no type beside %s", (_what, expr, type) => {
+    expect(operandErrors(expr, TRI_DEFS)).toEqual([
+      `E0201 Operator "+" expects a number but got ${type}`,
+    ]);
+  });
+
+  it("names the applied union in a member's message, as a value of it does", () => {
+    const messages = (expr: string) =>
+      pointedErrorsOf(withReducer(TRI_DEFS, `n := ${expr}`)).map((e) => `${e.code} ${e.message}`);
+    const reference = messages("t.get-or(7, 9)");
+    expect(reference.map((m) => m.split(" ")[0])).toEqual(["E0108"]);
+    expect(messages("(if b then Other else Some(1)).get-or(7, 9)")).toEqual(reference);
   });
 });
 
@@ -62,15 +131,11 @@ describe("a member read through an if of a union's value and a bare None", () =>
       [".size", ["E0108"]],
       [".get-or(7)", []],
       [".get", []],
+      [".get(1)", ["E0213"]],
     ]),
   )("$member through $receiver draws what it does on v", ({ receiver, member, codes }) => {
     const reference = messages(`v${member}`);
     expect(reference.map((m) => m.split(" ")[0])).toEqual(codes);
     expect(messages(`${receiver}${member}`)).toEqual(reference);
-  });
-
-  // `.get` with an argument draws whatever it draws on the union's own value.
-  it.each(RECEIVERS)("%s.get(1) draws what v.get(1) does", (receiver) => {
-    expect(messages(`${receiver}.get(1)`)).toEqual(messages("v.get(1)"));
   });
 });
