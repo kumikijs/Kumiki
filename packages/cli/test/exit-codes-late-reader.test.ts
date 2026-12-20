@@ -1,7 +1,15 @@
 import { createServer } from "node:net";
 import { join } from "node:path";
+import { feature } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
-import { runCli, runCliReadLate, SPAWN } from "./helpers/cli.ts";
+import {
+  CHILD_TIMEOUT_MS,
+  runCli,
+  runCliReadLate,
+  runCliStdoutClosed,
+  runNodeReadLate,
+  SPAWN,
+} from "./helpers/cli.ts";
 import { tempDir } from "./helpers/files.ts";
 import { CLEAN, write } from "./helpers/sources.ts";
 
@@ -55,6 +63,36 @@ type LateRead = {
   verdict: ["stdout" | "stderr", string];
 };
 
+// On Windows a pipe write blocks, so the two children below read the same there.
+describe.skipIf(process.platform === "win32")("the late reader itself", () => {
+  const BYTES = 600_000;
+  const writing = (end: string): string[] => [
+    "-e",
+    `process.stdout.write("x".repeat(${BYTES})); ${end}`,
+  ];
+
+  it(
+    "reads all of a child that sets its exit code and returns, having made it wait",
+    SPAWN,
+    async () => {
+      const result = await runNodeReadLate(
+        writing("process.exitCode = 1;"),
+        "a child that returns",
+      );
+      expect(result.waited).toBe(true);
+      expect(result.stdout).toHaveLength(BYTES);
+      expect(result.code).toBe(1);
+    },
+  );
+
+  it("reads only the start of a child that calls process.exit(1) at once", SPAWN, async () => {
+    const result = await runNodeReadLate(writing("process.exit(1);"), "a child that exits");
+    expect(result.waited).toBe(false);
+    expect(result.stdout.length).toBeLessThan(BYTES);
+    expect(result.code).toBe(1);
+  });
+});
+
 describe("the report of a failing run, read only once the CLI has exited", () => {
   it.each<LateRead>([
     {
@@ -104,6 +142,9 @@ describe("the report of a failing run, read only once the CLI has exited", () =>
     SPAWN,
     async ({ args, source, verdict: [stream, verdict] }) => {
       const result = await runCliReadLate(args(write("warned.kumiki", source)));
+      // Otherwise the report fit in what the system takes before anyone reads, and losing its end
+      // could not show.
+      expect(result.waited).toBe(true);
       expect(warningsIn(result.stderr)).toBe(WARNINGS);
       expect(result[stream]).toContain(verdict);
       expect(result.code).toBe(1);
@@ -111,36 +152,61 @@ describe("the report of a failing run, read only once the CLI has exited", () =>
   );
 });
 
-// A failing run leaves exiting to Node, which would wait on a timer the run left behind.
-describe("a failing run of a program whose timer is still running", () => {
-  const TICKING = `slot seconds : Int = 0
-reducer tick on=timer(1s) do= seconds := seconds + 1
+// A run leaves exiting to Node, which would wait on a timer the run left behind.
+describe("a run of a program that starts a timer", () => {
+  const TICKING = `slot count : Int = 0
+reducer tick on=timer(1s) do= count := count + 1
 reducer boom on=ui.click(BoomBtn) do= panic("boom")
 tile BoomBtn = button(text="go", onClick=boom)
-tile App = column(heading(seconds.show + "s"), BoomBtn)
+tile App = column(heading(count.show + "s"), BoomBtn)
 app Demo
     caps   = []
     routes = {"/" -> App, "/404" -> App}
     init   = []
-test tick-adds-two =
-    reducer-test tick
-        given  = {slots: {seconds: 0}, event: {type: timer}}
-        expect = {slots: {seconds: 2}, effects: []}
 `;
-
-  it.each([
+  // Up for longer than a child is given, so a toast the run left up would stop the child.
+  const TOASTED = `slot count : Int = 0
+reducer boom on=ui.click(BoomBtn) do= panic("boom")
+reducer told on=app.error do= emit toast({kind: "error", text: "Something went wrong", duration: Some(Duration.ms(${10 * CHILD_TIMEOUT_MS}))})
+tile BoomBtn = button(text="go", onClick=boom)
+tile App = column(heading("Count: " + count.show), BoomBtn)
+app Demo
+    caps   = [notification.show]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+`;
+  const programs = [
+    { timer: "a timer reducer", source: TICKING },
+    { timer: "a toast it shows on a panic", source: TOASTED },
+  ];
+  const verbs = [
     { verb: "smoke", args: (file: string) => ["smoke", file] },
     {
       verb: "run",
       args: (file: string) => [
         "run",
         file,
-        write("ticking.json", JSON.stringify({ steps: [{ expect: { state: { seconds: 9 } } }] })),
+        write(
+          "failing.json",
+          JSON.stringify({
+            steps: [{ do: { clickText: "go" } }, { expect: { state: { count: 9 } } }],
+          }),
+        ),
       ],
     },
-    { verb: "test", args: (file: string) => ["test", file] },
-  ])("kumiki $verb still exits 1", SPAWN, ({ args }) => {
-    expect(runCli(args(write("ticking.kumiki", TICKING))).code).toBe(1);
+  ];
+
+  it.each(programs.flatMap((program) => verbs.map((verb) => ({ ...program, ...verb }))))(
+    "kumiki $verb, failing, with $timer, still exits 1",
+    SPAWN,
+    ({ args, source }) => {
+      expect(runCli(args(write("timed.kumiki", source))).code).toBe(1);
+    },
+  );
+
+  it("kumiki run, passing, with a toast up for ten minutes, exits 0", SPAWN, () => {
+    const file = feature("433-a-toast-goes-with-its-app");
+    expect(runCli(["run", file, file.replace(/\.kumiki$/, ".scenario.json")]).code).toBe(0);
   });
 });
 
@@ -148,7 +214,7 @@ test tick-adds-two =
 describe("a verb that throws with what it started still running", () => {
   it("kumiki dev, on a port another process holds, exits 1", SPAWN, async () => {
     const holder = createServer();
-    await new Promise<void>((done) => holder.listen(0, done));
+    await new Promise<void>((done) => holder.listen(0, "localhost", done));
     try {
       const address = holder.address();
       const port = typeof address === "object" && address !== null ? address.port : Number.NaN;
@@ -160,3 +226,25 @@ describe("a verb that throws with what it started still running", () => {
     }
   });
 });
+
+// The write that waits for the output fails once its reader has gone; the run's failure is still
+// the one reported. Not run on Windows, where this was not checked.
+describe.skipIf(process.platform === "win32")(
+  "a verb that throws, its stdout read by nobody",
+  () => {
+    it(
+      "kumiki smoke, of a program that does not compile, exits 1 with no unhandled error",
+      SPAWN,
+      async () => {
+        const broken = write(
+          "broken.kumiki",
+          CLEAN.replace("slot count : Int = 0", 'slot count : Int = "x"'),
+        );
+        const { stderr, code } = await runCliStdoutClosed(["smoke", broken]);
+        expect(stderr).toContain("error E0201");
+        expect(stderr).not.toContain("Unhandled 'error'");
+        expect(code).toBe(1);
+      },
+    );
+  },
+);

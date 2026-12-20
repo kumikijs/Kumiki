@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { dirname, resolve } from "node:path";
+import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -25,10 +26,10 @@ export const spawns = (n: number): { timeout: number } => ({
 });
 export const SPAWN: { timeout: number } = spawns(1);
 
-/** The last lines a child wrote to stderr, for the message that says it was stopped. */
-function stderrTail(stderr: string, lines = 20): string {
-  const tail = stderr.trimEnd().split("\n").slice(-lines).join("\n");
-  return tail === "" ? "" : `\n--- last ${lines} lines of stderr\n${tail}`;
+/** The last lines a child wrote to `stream`, for the message that says it was stopped. */
+function outputTail(stream: "stdout" | "stderr", text: string, lines = 20): string {
+  const tail = text.trimEnd().split("\n").slice(-lines).join("\n");
+  return tail === "" ? "" : `\n--- last ${lines} lines of ${stream}\n${tail}`;
 }
 
 export type CliResult = { stdout: string; stderr: string; out: string; code: number };
@@ -72,7 +73,7 @@ export function runCli(
   });
   if (res.error && "code" in res.error && res.error.code === "ETIMEDOUT") {
     throw new Error(
-      `\`kumiki ${args.join(" ")}\` was stopped after ${CHILD_TIMEOUT_MS} ms, the time a test allows one CLI process${stderrTail(res.stderr)}`,
+      `\`kumiki ${args.join(" ")}\` was stopped after ${CHILD_TIMEOUT_MS} ms, the time a test allows one CLI process${outputTail("stderr", res.stderr)}`,
     );
   }
   // A child that never started has no status; reporting it as a failure exit would satisfy `code: 1` assertions without the CLI having run.
@@ -179,22 +180,37 @@ export async function waitFor(
   }
 }
 
-/** How long a child's unread output must stop growing before `runCliReadLate` reads it. */
+/** How long a child's unread output must stop growing before `runNodeReadLate` reads it. */
 const LATE_READ_QUIET_MS = 2_000;
 
+/** What a late reader read, and whether the child had to wait for it. */
+export type LateReadResult = CliResult & {
+  /** The child was still running once its unread output stopped growing; false if it exited first. */
+  waited: boolean;
+};
+
 /**
- * Spawn the CLI with `args`, in the environment `childEnv` describes, and read nothing of its
- * output until it has exited: the reader of a pipe that is slower than the CLI. A child that waits
- * for its output to be read before it exits is read once that output stops growing, so it can
- * finish; one that exits without waiting keeps only what the system had taken from it.
+ * Spawn the CLI with `args` and read nothing of its output until it has exited: the reader of a
+ * pipe that is slower than the CLI, as `runNodeReadLate` describes.
  */
-export async function runCliReadLate(
-  args: readonly string[],
-  options: { env?: ChildEnv } = {},
-): Promise<CliResult> {
-  const child = spawn(process.execPath, [...CLI_ARGV, ...args], {
+export function runCliReadLate(args: readonly string[]): Promise<LateReadResult> {
+  return runNodeReadLate([...CLI_ARGV, ...args], `kumiki ${args.join(" ")}`);
+}
+
+/**
+ * Spawn Node with `argv`, in the environment `childEnv` describes, and read nothing of its output
+ * until it has exited. A child that waits for its output to be read before it exits is read once
+ * that output stops growing, so it can finish. On POSIX, where a pipe write is asynchronous, one
+ * that exits without waiting leaves the reader only what the system had taken from it; on Windows
+ * the write blocks, so the two read the same. `name` names the child in the error a hung one throws.
+ */
+export async function runNodeReadLate(
+  argv: readonly string[],
+  name: string,
+): Promise<LateReadResult> {
+  const child = spawn(process.execPath, [...argv], {
     stdio: ["ignore", "pipe", "pipe"],
-    env: childEnv(options.env),
+    env: childEnv(),
   });
   const streams = [child.stdout, child.stderr];
   // A listener that reads nothing: without one, Node discards what is left unread on a stream once
@@ -212,17 +228,21 @@ export async function runCliReadLate(
   child.on("close", (code) => {
     state.code = code ?? Number.NaN;
   });
+  const read = { stdout: "", stderr: "" };
   const deadline = Date.now() + CHILD_TIMEOUT_MS;
   const tick = async (): Promise<void> => {
     if (state.failed) throw state.failed;
     if (Date.now() > deadline) {
       child.kill("SIGKILL");
+      const stdout = read.stdout + unreadOf(child.stdout);
+      const stderr = read.stderr + unreadOf(child.stderr);
       throw new Error(
-        `\`kumiki ${args.join(" ")}\` was still running after ${CHILD_TIMEOUT_MS} ms`,
+        `\`${name}\` was still running after ${CHILD_TIMEOUT_MS} ms${outputTail("stdout", stdout)}${outputTail("stderr", stderr)}`,
       );
     }
     await new Promise((r) => setTimeout(r, 20));
   };
+  let waited = false;
   let unread = 0;
   let unreadSince = Date.now();
   while (!state.exited) {
@@ -231,22 +251,61 @@ export async function runCliReadLate(
       unread = now;
       unreadSince = Date.now();
     } else if (unread > 0 && Date.now() - unreadSince >= LATE_READ_QUIET_MS) {
+      waited = true;
       break;
     }
     await tick();
   }
-  let stdout = "";
-  let stderr = "";
   child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
-    stdout += chunk;
+    read.stdout += chunk;
   });
   child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
-    stderr += chunk;
+    read.stderr += chunk;
   });
   for (const stream of streams) {
     stream.removeListener("readable", hold);
     stream.resume();
   }
   while (state.code === undefined) await tick();
-  return { stdout, stderr, out: `${stdout}${stderr}`, code: state.code };
+  const { stdout, stderr } = read;
+  return { stdout, stderr, out: `${stdout}${stderr}`, code: state.code, waited };
+}
+
+/** What `stream` holds that nobody has read yet, taken out of it. */
+function unreadOf(stream: Readable): string {
+  const chunk: unknown = stream.read();
+  return chunk === null ? "" : String(chunk);
+}
+
+/**
+ * Spawn the CLI with `args`, the reading end of its stdout closed before it writes anything, as
+ * when the reader has gone (`kumiki … | true`). Its stderr is read whole.
+ */
+export async function runCliStdoutClosed(args: readonly string[]): Promise<CliResult> {
+  const child = spawn(process.execPath, [...CLI_ARGV, ...args], {
+    stdio: ["ignore", "pipe", "pipe"],
+    env: childEnv(),
+  });
+  child.stdout.destroy();
+  let stderr = "";
+  child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+    stderr += chunk;
+  });
+  let stopped = false;
+  const stop = setTimeout(() => {
+    stopped = true;
+    child.kill("SIGKILL");
+  }, CHILD_TIMEOUT_MS);
+  try {
+    const [code]: unknown[] = await once(child, "close");
+    if (stopped) {
+      throw new Error(
+        `\`kumiki ${args.join(" ")}\` was stopped after ${CHILD_TIMEOUT_MS} ms${outputTail("stderr", stderr)}`,
+      );
+    }
+    // A child killed by a signal has no status: NaN equals no exit code.
+    return { stdout: "", stderr, out: stderr, code: typeof code === "number" ? code : Number.NaN };
+  } finally {
+    clearTimeout(stop);
+  }
 }
