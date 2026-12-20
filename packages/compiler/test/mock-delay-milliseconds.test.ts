@@ -25,7 +25,7 @@ describe("a reducer-test's delay holds its milliseconds to Int", () => {
     ["delay(label, ok(()))", "E0201 Expected Int but got Text"],
     ["delay(count.show, ok(()))", "E0201 Expected Int but got Text"],
     [`delay("x", err("no"))`, "E0201 Expected Int but got Text"],
-    ["delay(Nope, ok(()))", 'E0201 Expected Int but got variant "Nope"'],
+    ["delay(None, ok(()))", 'E0201 Expected Int but got variant "None"'],
   ])("%s is E0201", (mock, message) => {
     expect(summariesOf(inReducerTest(mock))).toEqual([message]);
   });
@@ -46,6 +46,7 @@ describe("a reducer-test's delay holds its milliseconds to Int", () => {
 
   it.each([
     ["delay(nope, ok(()))", 'E0103 Reference to undefined name "nope"'],
+    ["delay(Nope, ok(()))", 'E0116 Reference to undefined variant "Nope" — did you mean "None"?'],
     ["delay(null, ok(()))", `E0235 ${nullValueMessage}`],
     [
       "delay(<any-id>, ok(()))",
