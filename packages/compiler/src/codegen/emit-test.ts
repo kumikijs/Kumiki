@@ -214,16 +214,19 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     const slotsJs = slots ? jsOfExpr(recordValueAt(slots, "given.slots"), ctx) : "({})";
     const elJs = eventPayloadJs(event, ctx);
     const panic = expectSection<"reducer-test">(t, "panic");
-    let expectJs: string;
+    let builtJs: string;
     if (panic) {
-      expectJs = `{ kind: "panic", message: ${jsOfExpr(panic, ctx)} }`;
+      builtJs = `{ kind: "panic", message: ${jsOfExpr(panic, ctx)} }`;
     } else {
       const xs = expectSection<"reducer-test">(t, "slots");
       const xe = expectSection<"reducer-test">(t, "effects");
       const xsJs = xs ? jsOfExpr(recordValueAt(xs, "expect.slots"), ctx) : "({})";
       const effectsJs = xe ? effectListJs(xe, ctx) : "[]";
-      expectJs = `{ kind: "state", slots: ${xsJs}, effects: ${effectsJs} }`;
+      builtJs = `{ kind: "state", slots: ${xsJs}, effects: ${effectsJs} }`;
     }
+    // A panic in the expectation is the test's failure, which the runner reports as the
+    // expectation's and not the reducer's.
+    const expectJs = `_s.reducerExpect(() => (${builtJs}))`;
     const mocks = givenSection<"reducer-test">(t, "mocks");
     if (mocks) {
       return `  {
@@ -290,8 +293,9 @@ function resetLiveJs(slotsJs: string): string {
 /**
  * Declares `<result>` and `_panic`. Only a panic is caught: anything else the call throws points at
  * the compiler or the runtime, so it is a throw in the test's body and keeps its kind. The test's
- * own `given` and `expect` are evaluated outside this guard, so a panic in them stays a throw in
- * the test's body.
+ * own `given` and `expect` are evaluated outside this guard: a panic in `given`, or in a
+ * tile-test's `expect`, stays a throw in the test's body, and a reducer-test's `expect` has a
+ * guard of its own.
  */
 function underTestJs(result: string, call: string): string {
   return `let ${result} = null, _panic = null;

@@ -282,13 +282,13 @@ describe("kumiki_auto_patch", { timeout: 30000 }, () => {
 
   it("says a test whose body threw has no patch, and not that it passes", async () => {
     const file = copy(FIX_TEST_THROWS, "test-throws.kumiki");
-    const res = await callOnce("kumiki_auto_patch", { path: file, testName: "expect-panics" });
+    const res = await callOnce("kumiki_auto_patch", { path: file, testName: "seed-panics" });
     expect(res.isError).toBe(true);
     expect(outcome(res)).toMatchObject({
       status: "no-patch",
       reason: "test-threw",
       failingTest: {
-        name: "expect-panics",
+        name: "seed-panics",
         pass: false,
         error: "Index 3 is out of range for a List of length 1",
       },

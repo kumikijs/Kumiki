@@ -1,0 +1,45 @@
+# Feature: what `.get` reads depends on its receiver. On an `Option` or a
+# `Result` it is the unwrap, and may be written bare: `byKey.get`. On a `Map`
+# it takes the key and on a `List` the index, and answers an `Option`:
+# `scores.get("a")`, `xs.get(1)`. Written bare there, `scores.get` is the
+# zero-argument `.get()` and the same E0213,
+# `Method ".get" on "Map" expects 1 argument (key) but got 0`, not a read
+# that puts the whole map in an `Option` slot.
+#
+# `look` reads key "a" of `scores` into `byKey` and index 1 of `xs` into
+# `byIndex`: `Some(3)` and `Some(20)`. `sum` unwraps both with a bare `.get`
+# and puts 23 in `total`. `miss` reads key "z", which `scores` lacks, so
+# `byKey` is `None` again.
+
+slot scores  : Map(Text, Int) = {"a": 3, "b": 5}
+slot xs      : List(Int)      = [10, 20]
+slot byKey   : Option(Int)    = None
+slot byIndex : Option(Int)    = None
+slot total   : Int            = 0
+
+reducer look on=ui.click(LookBtn) do= byKey   := scores.get("a")
+                                      byIndex := xs.get(1)
+reducer sum  on=ui.click(SumBtn)  do= total   := byKey.get + byIndex.get
+reducer miss on=ui.click(MissBtn) do= byKey   := scores.get("z")
+
+fn optText(o: Option(Int)) -> Text
+   = match o with
+       | Some(n) -> "Some " + n.show
+       | None    -> "None"
+
+tile LookBtn = button(text="look") {id: "look"}
+tile SumBtn  = button(text="sum")  {id: "sum"}
+tile MissBtn = button(text="miss") {id: "miss"}
+
+tile App
+    = column(
+        row(LookBtn, SumBtn, MissBtn) {gap: "sm"},
+        text("byKey: " + optText(byKey)),
+        text("byIndex: " + optText(byIndex)),
+        text("total: " + total.show))
+      {gap: "md"}
+
+app GetReadsByReceiver
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
