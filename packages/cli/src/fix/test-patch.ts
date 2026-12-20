@@ -136,6 +136,8 @@ export function planTestPatchExplained(
     return { patch: null, reason };
   };
   if (r.error !== undefined) return bail("test-threw");
+  // A panic in `expect` leaves no expected value for a source edit to reach.
+  if (!r.pass && r.diffAt === "(expect)") return bail("expect-panicked");
   if (r.pass || !r.leaf) return bail("test-passes-or-no-leaf");
   const { expected, actual } = r.leaf;
   if (actual === expected) return bail("leaf-equal-no-diff");

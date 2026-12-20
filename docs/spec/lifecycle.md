@@ -351,7 +351,7 @@ reducer notifySave
 
 `toast` is a standard effect as well: the `effect` line is its signature, and a program emits it without declaring it.
 
-`kind` is one of `info` / `success` / `warn` / `error`, and reaches the DOM as `data-level` — the runtime attaches no appearance to it. If `duration` is unspecified, the default per kind applies (info 3s, success 3s, warn 5s, error 0 = stays until dismissed); `Some(Duration.ms(0))` asks for the same thing explicitly.
+`kind` is one of `info` / `success` / `warn` / `error`, and reaches the DOM as `data-level` — the runtime attaches no appearance to it. If `duration` is unspecified, the default per kind applies (info 3s, success 3s, warn 5s, error 0 = stays until dismissed); `Some(Duration.ms(0))` asks for the same thing explicitly. A toast still up when the `app` that showed it is disposed goes with it, and so does its timer; a toast another app on the page showed stays for its own time.
 
 The `toast` effect keeps one stack at the bottom-right of the screen: an element of its own in `<body>`, not a tile and apart from the `toast` tile, that comes with the first banner and goes with the last. Toasts shown at the same time are stacked, never drawn over one another: the newest sits nearest the corner, and when one leaves, the others close the gap. The stack takes no pointer itself, so the page under the gaps between banners can still be clicked.
 

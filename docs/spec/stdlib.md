@@ -236,6 +236,8 @@ or(other)                   : Option(T)
 to-list                     : List(T)
 ```
 
+`get` takes no argument on an `Option`, nor on a `Result` ([§2.2.5](#_2-2-5-result-t-e)), so there it may be written without parentheses: `o.get`. On a `Map` it takes a key and on a `List` an index ([§2.2.1](#_2-2-1-map-k-v) / [§2.2.3](#_2-2-3-list-t)), so a bare `m.get` there is the zero-argument call `m.get()` and the same [E0213](./errors.md#e0213-call-arity-mismatch), not a read of the whole map.
+
 ### 2.2.5 Result(T, E)
 
 ```

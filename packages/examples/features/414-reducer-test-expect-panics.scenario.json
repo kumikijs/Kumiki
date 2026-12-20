@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {
+      "label": "nothing is taken yet",
+      "expect": {
+        "noErrors": true,
+        "state": { "items": [10, 20], "at": 0, "shown": "none" },
+        "domIncludes": ["shown: none"]
+      }
+    },
+    {
+      "label": "take shows the item at `at`",
+      "do": { "click": "#take" },
+      "expect": {
+        "noErrors": true,
+        "state": { "shown": "10" },
+        "domIncludes": ["shown: 10"]
+      }
+    }
+  ]
+}

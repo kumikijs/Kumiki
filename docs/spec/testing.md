@@ -28,10 +28,12 @@ what it is:
 |---|---|---|
 | a `given.slots` / `expect.slots` key | a slot | [E0103](./errors.md#e0103-undef-ref-undef-slot) |
 | `given.event.target`, when `type` is a `ui.*` one | a tile | [E0105](./errors.md#e0105-undef-tile) |
+| `given.event.type`, when it is an effect's outcome (`<effect>.<outcome>`) | an effect, declared or standard, and one of its two outcomes | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call), [E0108](./errors.md#e0108-undef-member) |
 | an `expect.effects` entry | an effect, declared or standard | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | a `given.mocks` key | an effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | every expression — a slot value, `given.in`, `expect.panic`, an `invariant`, a mock payload, an `episode-test` `expect` | whatever the expression layer says | E0103, E0116, … |
 | `expect.panic` | a `Text`, the part of the panic message the test asks for | [E0201](./errors.md#e0201-type-mismatch) |
+| a `delay` mock's milliseconds | an `Int`, a count of milliseconds | [E0201](./errors.md#e0201-type-mismatch) |
 | a slot value (in `given.slots`, `expect.slots` or `slots-equal`), an `expect.effects` argument, a `given.mocks` payload | a value of the slot's declared type, the effect's `in=` type, the effect's `out=` half | [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
 | a `given.event` field, when the test runs a reducer whose trigger types `$event` | a field of that type, holding a value of the field's type | [E0108](./errors.md#e0108-undef-member), [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
 | a `given` / `expect` **section** key | one of the closed set that kind accepts | [E0714](./errors.md#e0714-test-section-unknown) |
@@ -64,6 +66,18 @@ driven by an effect outcome has no name to give. Neither field reaches the
 generated test — the payload is built from the event's *other* fields, and the
 reducer the runner applies is the test's own target — so this rule is about
 what the test says rather than what it does.
+
+An effect's outcome is the one event `type` that names a definition:
+`persist.err` names the effect `persist`, as the trigger `on=persist.err(…)`
+does, whatever else of that name the program declares. So it is held to the
+trigger's vocabulary: a declared or standard effect, and `ok` / `err`. An effect
+that is neither declared nor standard is **E0104** at its name,
+`Reference to undefined effect "<name>"`, and an outcome other than `ok` / `err`
+is **E0108** there, naming the two the effect has. Every other `type` a test can
+write — `ui.*`, a timer, `route.*` — names no definition; `app` and `tile` are
+keywords in an expression, so a test cannot write `app.*` or `tile.*`. Without
+the check, `type: presist.err` checked `ok`, and so did the test left behind
+when `persist` was renamed.
 
 A slot value a test writes is a value of the slot's declared type, in every
 test kind (the multi-step `reducer-test` of [§8.5](#_8-5-effect-mock)
@@ -166,11 +180,12 @@ under `slots`, `mocks` or `effects` is a slot like any other — and a `for-all`
 name is the generated value wherever the test reads it, never the `fn` or slot
 of the same name. `kumiki rename` rewrites each of these names where the test
 wrote it: a call, an `expect.effects` entry, a `<slots.X>`, an event `target`,
-and a record key — a `slots` / `slots-equal` key, a `mocks` key. A key written
-as its own value, `{count}`, is one token for two names. When the value is the
-same slot, the rewrite renames both. When it is something else — a `for-all`
-name, or a mock's script (`{ignore}` for an effect named `ignore`) — `rename`
-refuses that name rather than change the value along with the key.
+the effect of an event `type`, and a record key — a `slots` / `slots-equal`
+key, a `mocks` key. A key written as its own value, `{count}`, is one token for
+two names. When the value is the same slot, the rewrite renames both. When it
+is something else — a `for-all` name, or a mock's script (`{ignore}` for an
+effect named `ignore`) — `rename` refuses that name rather than change the
+value along with the key.
 
 Before any of this was resolved, a name in a test body was accepted whatever it
 said, and the lowering dropped what it could not read: a slot key naming
@@ -238,6 +253,17 @@ FAIL  addTodo-empty
   diff at:  (unexpected panic)
 ```
 
+A test's `expect` is an expression too, and evaluating it can panic. `kumiki check` cannot rule that out, since an index past the end of a list panics only once it is read, so the runner reports it: the test fails at `diff at: (expect)`, with the expectation's panic where the outcome would be, whatever the reducer did. The reducer's own panic, expected or not, is not reported in its place, where it would read as the cause. Here, the test above written with `expect = {panic: ["draft cannot be empty"][1]}`:
+
+```
+FAIL  addTodo-empty
+  expected: an expect that evaluates
+  actual:   panic: "Index 1 is out of range for a List of length 1"
+  diff at:  (expect)
+```
+
+It fails the same way with `given.mocks` ([§8.5](#_8-5-effect-mock)). A panic in a reducer-test's `given`, or in the `expect` of a tile-test ([§8.4](#_8-4-tile-snapshot-tests)) or an episode-test ([§8.6](#_8-6-episode-replay)), is still a throw in the test's body, reported on an `error:` line ([§8.7.1](#_8-7-1-output)).
+
 ### 8.2.5 The route slot
 
 `route` is maintained by the runtime rather than declared by a program ([§3.2](./routing.md#_3-2-current-route-state)), so there is no `slot route` for `given.slots` to override — and the harness would otherwise build its slot table without one, leaving a reducer that reads `route.path` to panic on an absent slot.
@@ -259,6 +285,15 @@ test route-seeded-in-part =
         given  = {slots: {at: "", route: {pattern: "/posts/:id", params: {"id": "7"}}},
                   event: {type: ui.click, target: Go}}
         expect = {slots: {at: "/posts/:id#7"}}
+```
+
+A `route.enter`, `route.leave` or `route.error` reducer also reads the route as [`$route`](./routing.md#_3-4-route-lifecycle), and in a test that is the route slot as seeded: the route `given.slots` names, completed as above, or the empty route when it names none. The live runtime hands such a reducer the route it enters, leaves or failed to render, which is the current route when the reducer runs, so `$route` and `route` read alike there too. This holds in a `reducer-test`, with or without `mocks`, and for `run-reducer` in a `property-test`, where a chained step reads the route the step before it carried on. Without it, `p := $route.pattern` in a `route.error` reducer would leave `undefined` in a `Text` slot, whatever route the test seeded. A reducer on any other trigger is handed no `$route` in a test, as in a running app, and a [prefetch](./routing.md#_3-8-prefetch) target on another trigger reads none either, since a test fires it on that trigger.
+
+```kumiki fragment
+test route-reducer-reads-the-seeded-route =
+    reducer-test onItemError
+        given  = {slots: {at: "", route: {path: "/items/7", pattern: "/items/:id"}}}
+        expect = {slots: {at: "/items/7"}}
 ```
 
 A field name outside the route's own — `path`, `pattern`, `params`, `query`, `hash` — is **E0108**, and a `route` that is not a record, a wildcard for the whole route included, is **E0201**. Without those, a typo would be dropped by the completion and the test would run against the empty route: green, and exercising the branch it was written to avoid. Each field a `route` record names, in a seed, an `expect.slots` or a `slots-equal`, is a value of that field's type in the standard `Route` ([§3.2](./routing.md#_3-2-current-route-state)), or a type error at that position as [§8.1.1](#_8-1-1-the-names-a-test-body-writes) describes — the slot holds the runtime's route, and a program cannot declare a `type Route` of its own ([E0231](./errors.md#e0231-reserved-type-name)). The completion fills only the fields left out, so `hash: "top"` (for `Some("top")`) or `params: {"id": 7}` would, without this check, reach the reducer as written: a route the app can never be on.
@@ -504,7 +539,7 @@ test loadUser-success =
 
 With `mocks: {effect-name: ok(value) | err(error) | delay(ms, ok(value))}`, you can replace the result of any effect.
 
-An outcome carries one payload, so `ok(...)` and `err(...)` take exactly one argument: on a `Unit` half that is `()`, written `ok(())`, not `ok()` as an emit of an `in=Unit` effect is. `delay(...)` takes exactly the milliseconds and one outcome. Any other count is [E0213](./errors.md#e0213-call-arity-mismatch) at that call, `Mock "<form>" for "<effect>" expects <n> argument(s) but got <m>`. Without the check, an extra argument would be dropped without a word, and a missing payload would reach the `.ok` / `.err` reducer as `null`: `err()` would deliver the text `"null"` on a `storage.*`, `session.*` or `indexed.*` effect, which fails with `Text`, and `null` itself on any other. A `Unit` half's `()` is `null` too, so there the check keeps `ok(())` its one spelling. When a call's count is wrong, the names in every argument are still resolved, and an outcome past a `delay`'s count is read as an outcome, not as a call; a payload is held to the effect's `out=` half only when its own call's count is right. An `episode-test`'s `ok(...)` / `err(...)` ([§8.6](#_8-6-episode-replay)) follows the same rule.
+An outcome carries one payload, so `ok(...)` and `err(...)` take exactly one argument: on a `Unit` half that is `()`, written `ok(())`, not `ok()` as an emit of an `in=Unit` effect is. `delay(...)` takes exactly the milliseconds and one outcome. Any other count is [E0213](./errors.md#e0213-call-arity-mismatch) at that call, `Mock "<form>" for "<effect>" expects <n> argument(s) but got <m>`. Without the check, an extra argument would be dropped without a word, and a missing payload would reach the `.ok` / `.err` reducer as `null`: `err()` would deliver the text `"null"` on a `storage.*`, `session.*` or `indexed.*` effect, which fails with `Text`, and `null` itself on any other. A `Unit` half's `()` is `null` too, so there the check keeps `ok(())` its one spelling. When a call's count is wrong, the names in every argument are still resolved, and an outcome past a `delay`'s count is read as an outcome, not as a call; a payload is held to the effect's `out=` half only when its own call's count is right. An `episode-test`'s `ok(...)` / `err(...)` ([§8.6](#_8-6-episode-replay)) follows the same rule. A `delay`'s milliseconds are a count, and are held to `Int` on the same condition, when the `delay`'s own count is right: `delay("2s", ok(()))` is [E0201](./errors.md#e0201-type-mismatch) at `"2s"`, as `true` or `1.5` there is. Time is virtual in a test (below), so any `Int` passes, `0` and a negative one included, and so does a `Duration` such as `Duration.s(2)`, which is a count of milliseconds too ([stdlib §2.2.9](./stdlib.md#_2-2-9-duration)).
 
 The runner dispatches the triggering event, then drives the emit → result → reducer loop headlessly: an emitted effect **with** a `mocks` entry is delivered to its `.ok` / `.err` reducer (the mock's `value` arrives as the reducer's first bind, and the input of the emit that result answers as its second, as on a mount; a mocked `err` whose `status` `app.http` routes — `on-401` / `on-403` / `on-5xx`, [Authentication](./http.md#_6-3-authentication) — also reaches the reducer it names, after the effect's own `.err` reducers and with the same binds, and its emits join the loop), and the loop continues until quiescent. An emitted effect **without** a mock is *residual* — recorded and asserted via `expect.effects`, with no result delivered (so a mocked effect is "consumed" and does not appear in `expect.effects`, which is why `loadUser` above leaves `effects: []`). `delay(ms, …)` resolves immediately — time is virtualized (no real wait), results process in emit order. A mock's key must name a declared effect (else **E0104**), and a mocked `err` that neither an `.err` reducer nor such a status reducer consumes fails the test (the [Standard Capabilities](./stdlib.md#_2-5-standard-capabilities) no-silent-failure contract), rather than passing silently.
 
@@ -658,7 +693,7 @@ FAIL  counter-display
 
 A value in a report — the `expected` and `actual` lines of a reducer-test or an `episode-test`, a property-test's counterexample, each side of the value arrow, both values of a scenario's `state` failure line ([§8.10](#_8-10-the-three-layers-of-tooling-verification)) and the `final state` line `kumiki_run_scenario` returns — is written as its JSON, so a `Text` keeps its quotes and `"5"` reads apart from `5`. JSON has no form for two kinds of value, and those are written as `.show` writes them ([Standard Library §2.2.7](./stdlib.md#_2-2-7-int-float)): a `Bytes` is its base64 text, in quotes ([§2.2.10](./stdlib.md#_2-2-10-bytes)), and a `Float` that is not finite is `NaN`, `Infinity` or `-Infinity`. A reducer-test that expects `Bytes.from-bytes([168])` where the reducer wrote `Bytes.from-bytes([1, 2])` reports `diff at:  slots.blob  "qA==" -> "AQI="`, and one that expects `1.0 / 0.0` where the reducer wrote `-1.0 / 0.0` reports `Infinity -> -Infinity`. A scenario's `state` expects a `Bytes` in that same form. `"blob": "AQI="` matches a slot holding `Bytes.from-bytes([1, 2])`, and `"blob": "qA=="` fails with `state blob: expected "qA==", got "AQI="`. An object of the bytes at its indexes, `{"0": 1, "1": 2}`, matches it too. A negative zero is `0`, as `.show` writes it.
 
-A test whose body throws is a `FAIL` of that test alone, with what it threw on an `error:` line under it; the file's other tests still run and report. A panic is shown by its message, or as `KumikiPanic` when it has none. Anything else keeps its kind — `TypeError: …` — since it points at the compiler or the runtime rather than at the program, and a thrown value that is not an error is shown as JSON. A panic in the reducer or the tile under test is not such a throw: it is the test's outcome, expected or unexpected ([§8.2.4](#_8-2-4-expecting-a-panic), [§8.4](#_8-4-tile-snapshot-tests)).
+A test whose body throws is a `FAIL` of that test alone, with what it threw on an `error:` line under it; the file's other tests still run and report. A panic is shown by its message, or as `KumikiPanic` when it has none. Anything else keeps its kind — `TypeError: …` — since it points at the compiler or the runtime rather than at the program, and a thrown value that is not an error is shown as JSON. A panic in the reducer or the tile under test is not such a throw: it is the test's outcome, expected or unexpected ([§8.2.4](#_8-2-4-expecting-a-panic), [§8.4](#_8-4-tile-snapshot-tests)). Nor is a panic in a reducer-test's `expect`, which fails that test at `diff at: (expect)` ([§8.2.4](#_8-2-4-expecting-a-panic)).
 
 A file that does not compile runs no test. The runner names the file by its resolved (absolute) path and prints each diagnostic as `kumiki check` does, warnings before errors — `<severity> <code> <kind> at <line>:<col>: <message>` — adding the `test` a diagnostic sits inside:
 

@@ -22,7 +22,7 @@ export const FIX_MIXED: string = fixture("mixed");
 /** A misspelled slot `fix` renames, a missing tile it has no patch for, and a W0212. */
 export const FIX_PROPOSAL_BESIDE_SKIP: string = fixture("proposal-beside-skip");
 export const FIX_SMOKE_PANICS: string = fixture("smoke-panics");
-/** `expect-panics` indexes past the end of a list in its `expect`; `inc-works` passes. */
+/** `seed-panics` indexes past the end of a list in its `given`; `inc-works` passes. */
 export const FIX_TEST_THROWS: string = fixture("test-throws");
 /** `cnt` is closest to the Text slot `cn`, so the one repair breaks `n := cnt + 1` (E0201). */
 export const FIX_REPAIR_INTRODUCES: string = fixture("repair-introduces");
