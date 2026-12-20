@@ -485,6 +485,26 @@ export function checkGetArity(
   }
 }
 
+/**
+ * A bare `recv.get` is the zero-argument `.get()`, a field access only because it is written
+ * without parentheses, so it is held to the count its receiver takes as that call is.
+ */
+export function checkBareGetArity(
+  e: Expr & { kind: "FieldAccess" },
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  const call: Expr & { kind: "MethodCall" } = {
+    kind: "MethodCall",
+    receiver: e.base,
+    method: "get",
+    args: [],
+    pos: e.pos,
+  };
+  checkGetArity(call, sym, errors, ctx);
+}
+
 export function getOrResultType(recv: TypeExpr | null, argCount: number): TypeExpr | null {
   if (recv?.kind !== "TypeApp") return null;
   if (recv.name === "Map") return argCount === 2 ? (recv.args[1] ?? null) : null;

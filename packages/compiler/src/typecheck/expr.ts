@@ -16,6 +16,7 @@ import {
 import { BUILTIN_UNION_TAGS, isPrimTypeName } from "../stdlib-types.ts";
 import {
   checkAgainst,
+  checkBareGetArity,
   checkEmitTarget,
   checkGetArity,
   checkGetOrArity,
@@ -415,6 +416,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       classifyFieldAccess(e, sym, errors, ctx);
       if (e.accessKind === "shortcut") {
         refuseDecoderComparison(inferType(e.base, sym, ctx), e.field, e.pos, sym, errors);
+        if (e.field === "get") checkBareGetArity(e, sym, errors, ctx);
       }
       // The member, not a record's own field that happens to be named `show`.
       if (e.field === "show" && e.accessKind !== "field") noteShown(e.base, sym, ctx);

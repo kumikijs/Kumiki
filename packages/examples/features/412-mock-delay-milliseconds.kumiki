@@ -1,0 +1,38 @@
+# Feature (testing.md): a test's `delay(ms, outcome)` mock stands for an
+# outcome that arrives `ms` milliseconds later, so `ms` is an `Int`: a literal
+# such as `250`, any `Int` expression, or a `Duration` such as `Duration.s(2)`
+# below, which is a count of milliseconds too. Time is virtual in a test, so the
+# outcome is delivered at once whatever the count.
+#
+# `delay("2s", ok(()))`, `delay(true, ok(()))` or `delay(1.5, ok(()))` is
+# E0201 at the milliseconds: a `Text`, `Bool` or `Float` is not a count.
+
+slot shown : Text = "idle"
+
+effect upload cap=storage.write
+              in=Text
+              out=Result(Unit, Text)
+              map-request={key: "upload", value: $1}
+
+reducer go       on=ui.click(UploadBtn) do= emit upload("report")
+reducer uploaded on=upload.ok(_, _)     do= shown := "uploaded"
+reducer failed   on=upload.err($e, _)   do= shown := "failed: " + $e
+
+tile UploadBtn = button(text="Upload") {id: "upload"}
+
+tile App = column(UploadBtn, text("shown: " + shown)) {pad: "lg", gap: "md"}
+
+app MockDelayMilliseconds
+    caps   = [storage.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test a-slow-upload-still-lands =
+    reducer-test go
+        given  = {slots: {shown: "idle"}, event: {type: ui.click, target: UploadBtn}, mocks: {upload: delay(250, ok(()))}}
+        expect = {slots: {shown: "uploaded"}, effects: []}
+
+test a-duration-is-a-wait =
+    reducer-test go
+        given  = {slots: {shown: "idle"}, event: {type: ui.click, target: UploadBtn}, mocks: {upload: delay(Duration.s(2), err("timeout"))}}
+        expect = {slots: {shown: "failed: timeout"}, effects: []}
