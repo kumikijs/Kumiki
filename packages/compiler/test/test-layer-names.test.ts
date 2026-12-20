@@ -583,6 +583,67 @@ describe("the target is a tile only when the trigger aims at one", () => {
   });
 });
 
+describe("an effect outcome's `type` names the effect, as the trigger it stands for does", () => {
+  /** A reducer-test of `failed`, which waits on `persist.err`, given an event of `type`. */
+  const failedOn = (type: string) =>
+    withTest(`    reducer-test failed
+        given  = {slots: {label: ""}, event: {type: ${type}}}
+        expect = {slots: {label: ""}, effects: []}`);
+
+  it.each([
+    ["a declared effect's ok", "persist.ok"],
+    ["a declared effect's err", "persist.err"],
+    ["a standard effect's outcome", "toast.ok"],
+    ["a ui event, which names no effect", "ui.click"],
+    ["a route event, which names no effect", 'route.error("/")'],
+    ["a route event written without its pattern, which names no effect either", "route.enter"],
+  ])("accepts %s", (_, type) => {
+    expect(pointedErrorsOf(failedOn(type))).toEqual([]);
+  });
+
+  it.each([
+    ["a misspelt effect", "presist.err", "presist"],
+    ["a capitalised name no effect has", "Persist.err", "Persist"],
+    ["a fn, which is no effect", "double.ok", "double"],
+  ])("reports %s at its name, as on=<effect>.err does", (_, type, name) => {
+    expect(pointedErrorsOf(failedOn(type))).toEqual([
+      {
+        code: "E0104",
+        message: `Reference to undefined effect "${name}"`,
+        text: `${type}}}`,
+      },
+    ]);
+  });
+
+  it.each([
+    ["a declared effect", "persist"],
+    ["a standard effect", "toast"],
+  ])("reports an outcome %s does not have, naming the two it has", (_, effect) => {
+    expect(pointedErrorsOf(failedOn(`${effect}.done`))).toEqual([
+      {
+        code: "E0108",
+        message: `Effect "${effect}" has no outcome "done": its result is ${effect}.ok or ${effect}.err`,
+        text: `${effect}.done}}`,
+      },
+    ]);
+  });
+
+  it("reports an undefined effect in a property-test's event too", () => {
+    const src = property(
+      "{n: Int}",
+      "{slots: {count: n}, event: {type: presist.ok}}",
+      "run-reducer(inc).slots.count == n + 1",
+    );
+    expect(pointedErrorsOf(src)).toEqual([
+      {
+        code: "E0104",
+        message: 'Reference to undefined effect "presist"',
+        text: "presist.ok}}",
+      },
+    ]);
+  });
+});
+
 describe("a standard effect is an effect", () => {
   it("accepts one in `expect.effects`, in both spellings", () => {
     const src = withTest(`    reducer-test note
