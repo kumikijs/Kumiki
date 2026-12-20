@@ -14,6 +14,7 @@ import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
 import {
   bareNameAt,
   type EventEffect,
+  type EventTile,
   eventParts,
   expectedEffect,
   fitsRecordPosition,
@@ -522,14 +523,7 @@ function checkTestSlotMap(
 
 function checkTestEvent(event: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): void {
   const { tile, effect, payload } = eventParts(event);
-  if (tile && !BUILTIN_TILES.has(tile.name) && !sym.tiles.has(tile.name)) {
-    errors.push({
-      code: "E0105",
-      kind: "undef-tile",
-      message: `Reference to undefined tile "${tile.name}"`,
-      pos: tile.pos,
-    });
-  }
+  if (tile && !sym.tiles.has(tile.name)) checkEventTile(tile, errors);
   if (effect) checkEventEffect(effect, sym, errors);
   for (const f of payload) checkExpr(f.value, sym, errors, ctx);
   // `type` and `target` are a trigger and a tile's name, not expressions, but a `null` there is
@@ -539,6 +533,23 @@ function checkTestEvent(event: Expr, sym: SymbolTable, errors: KumikiError[], ct
       checkExpr(f.value, sym, errors, ctx);
     }
   }
+}
+
+/**
+ * A tile the program does not define. A ui event's `target` may name a built-in tile, but a tile
+ * event names a tile as its trigger does, and `on=tile.mount(text)` is refused.
+ */
+function checkEventTile(tile: EventTile, errors: KumikiError[]): void {
+  const builtin = BUILTIN_TILES.has(tile.name);
+  if (builtin && tile.event === undefined) return;
+  errors.push({
+    code: "E0105",
+    kind: "undef-tile",
+    message: builtin
+      ? `${tile.event}(…) names "${tile.name}", a built-in tile — a tile lifecycle event can only name a tile the program defines`
+      : `Reference to undefined tile "${tile.name}"`,
+    pos: tile.pos,
+  });
 }
 
 /**

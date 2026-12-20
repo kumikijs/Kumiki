@@ -70,30 +70,40 @@ what the test says rather than what it does.
 
 So `type` is read as `on=` reads it, not as an expression: `type: app.error` and
 `type: tile.mount(Card)` are events there although `app` and `tile` are keywords
-in an expression, and a name the trigger grammar does not have is the parse
-error `on=` gives for it — `type: ui.clik` is `Unknown ui event "clik"`,
-`type: app.strat` is `Unknown app lifecycle event "app.strat"`. It is written
-without the trigger's arguments, which say what the trigger is aimed at and what
-it binds: a test aims a ui event or a timer with `target` and binds nothing. So
-`type: ui.click(B)`, `type: persist.err($e, _)` and `type: timer(1s)` are parse
-errors at the `(`, each naming the form to write: `type: ui.click` with the tile
-as `target`, `type: persist.err`, `type: timer`. The argument of a tile or route
-event is part of the event's name rather than an aim, so `tile.mount(Card)` and
-`route.enter("/")` keep it, and a test may also leave it out. What names no
-event at all, such as `null` or a wildcard, is the expression it is anywhere,
-and reported as it is anywhere (E0235, E0109). Without this, `type: app.error`
-could not be written, and `type: ui.clik` checked `ok`.
+in an expression, and an event name under `ui`, `app`, `tile` or `route` that
+the trigger grammar does not have is the parse error `on=` gives for it —
+`type: ui.clik` is `Unknown ui event "clik"`, `type: app.strat` is
+`Unknown app lifecycle event "app.strat"`. Under any other name but `timer`,
+`<name>.<field>` is an effect's outcome, held to the trigger's vocabulary below.
+It is written without the trigger's arguments, which say what the trigger is
+aimed at and what it binds: a test aims a ui event or a timer with `target` and
+binds nothing. So `type: ui.click(B)`, `type: persist.err($e, _)` and
+`type: timer(1s)` are parse errors at the `(`, each naming the form to write:
+`type: ui.click` with the tile as `target`, `type: persist.err`, `type: timer`.
+The argument of a tile or route event is part of the event's name rather than an
+aim, so `tile.mount(Card)` and `route.enter("/")` keep it, and a test may also
+leave it out.
 
-An effect's outcome is an event `type` that names a definition:
+`null` and a wildcard are the expressions they are anywhere, and reported as
+they are anywhere (E0235, E0109). Anything else names no event, and is a parse
+error at its first token that lists the forms `type` takes: a name with nothing
+under it (`type: click`, `type: persist`, `type: Click`), a name under `timer`
+(`type: timer.tick`), and whatever does not start with a name, such as
+`type: (ui.clik)`, `type: "ui.click"` or `type: [x]`. Without this,
+`type: app.error` could not be written, and `type: ui.clik` checked `ok`, as did
+`type: (ui.clik)`.
+
+An effect's outcome is one of the two event `type`s that name a definition:
 `persist.err` names the effect `persist`, as the trigger `on=persist.err(…)`
 does, whatever else of that name the program declares. So it is held to the
 trigger's vocabulary: a declared or standard effect, and `ok` / `err`. An effect
 that is neither declared nor standard is **E0104** at its name,
 `Reference to undefined effect "<name>"`, and an outcome other than `ok` / `err`
-is **E0108** there, naming the two the effect has. The tile of
-`tile.mount(Card)` / `tile.unmount(Card)` is the other: a tile, as the
-trigger's is, and one the program does not have is **E0105** at its name, as a
-`target` is. Every other `type` — `ui.*`, a timer, `app.*`, `route.*` — names
+is **E0108** there, naming the two the effect has. The other is the tile of
+`tile.mount(Card)` / `tile.unmount(Card)`: a tile, as the trigger's is, and one
+the program does not define is **E0105** at its name. A built-in tile is one of
+those, since `on=tile.mount(text)` is refused too, though a ui event's `target`
+may name one. Every other `type` — `ui.*`, a timer, `app.*`, `route.*` — names
 no definition. Without the check, `type: presist.err` checked `ok`, and so did
 the test left behind when `persist` was renamed.
 
