@@ -74,8 +74,9 @@ that is neither declared nor standard is **E0104** at its name,
 `Reference to undefined effect "<name>"`, and an outcome other than `ok` / `err`
 is **E0108** there, naming the two the effect has. Every other `type` a test can
 write — `ui.*`, a timer, `route.*` — names no definition; `app` and `tile` are
-keywords in an expression, so a test cannot write `app.*` or `tile.*`. Without the check, `type: presist.err` checked `ok`, and so did the
-test left behind when `persist` was renamed.
+keywords in an expression, so a test cannot write `app.*` or `tile.*`. Without
+the check, `type: presist.err` checked `ok`, and so did the test left behind
+when `persist` was renamed.
 
 A slot value a test writes is a value of the slot's declared type, in every
 test kind (the multi-step `reducer-test` of [§8.5](#_8-5-effect-mock)
@@ -180,9 +181,10 @@ of the same name. `kumiki rename` rewrites each of these names where the test
 wrote it: a call, an `expect.effects` entry, a `<slots.X>`, an event `target`,
 the effect of an event `type`, and a record key — a `slots` / `slots-equal`
 key, a `mocks` key. A key written as its own value, `{count}`, is one token for
-two names. When the value is the same slot, the rewrite renames both. When it is something else — a `for-all`
-name, or a mock's script (`{ignore}` for an effect named `ignore`) — `rename`
-refuses that name rather than change the value along with the key.
+two names. When the value is the same slot, the rewrite renames both. When it
+is something else — a `for-all` name, or a mock's script (`{ignore}` for an
+effect named `ignore`) — `rename` refuses that name rather than change the
+value along with the key.
 
 Before any of this was resolved, a name in a test body was accepted whatever it
 said, and the lowering dropped what it could not read: a slot key naming
