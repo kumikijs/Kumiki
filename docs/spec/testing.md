@@ -29,7 +29,7 @@ what it is:
 | a `given.slots` / `expect.slots` key | a slot | [E0103](./errors.md#e0103-undef-ref-undef-slot) |
 | `given.event.target`, when `type` is a `ui.*` one | a tile | [E0105](./errors.md#e0105-undef-tile) |
 | the tile of a `given.event.type` that is `tile.mount(<tile>)` / `tile.unmount(<tile>)` | a tile | [E0105](./errors.md#e0105-undef-tile) |
-| `given.event.type`, when it is an effect's outcome (`<effect>.ok` / `<effect>.err`) | an effect, declared or standard, and one of its two outcomes | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call), [E0108](./errors.md#e0108-undef-member) |
+| `given.event.type`, when it is an effect's outcome (`<effect>.<outcome>`) | an effect, declared or standard, and one of its two outcomes | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call), [E0108](./errors.md#e0108-undef-member) |
 | an `expect.effects` entry | an effect, declared or standard | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | a `given.mocks` key | an effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | every expression — a slot value, `given.in`, `expect.panic`, an `invariant`, a mock payload, an `episode-test` `expect` | whatever the expression layer says | E0103, E0116, … |
@@ -86,15 +86,16 @@ could not be written, and `type: ui.clik` checked `ok`.
 
 An effect's outcome is an event `type` that names a definition:
 `persist.err` names the effect `persist`, as the trigger `on=persist.err(…)`
-does, whatever else of that name the program declares. So it is held to what
-the trigger is held to. An effect that is neither declared nor standard is
-**E0104** at its name, `Reference to undefined effect "<name>"`, and an outcome
-other than `ok` / `err` is **E0108** there, naming the two the effect has. The
-tile of `tile.mount(Card)` / `tile.unmount(Card)` is the other: a tile, as the
+does, whatever else of that name the program declares. So it is held to the
+trigger's vocabulary: a declared or standard effect, and `ok` / `err`. An effect
+that is neither declared nor standard is **E0104** at its name,
+`Reference to undefined effect "<name>"`, and an outcome other than `ok` / `err`
+is **E0108** there, naming the two the effect has. The tile of
+`tile.mount(Card)` / `tile.unmount(Card)` is the other: a tile, as the
 trigger's is, and one the program does not have is **E0105** at its name, as a
-`target` is. Every other `type` — `ui.*`, a timer, `app.*`, `route.*` — names no
-definition. Without the check, `type: presist.err` checked `ok`, and so did the
-test left behind when `persist` was renamed.
+`target` is. Every other `type` — `ui.*`, a timer, `app.*`, `route.*` — names
+no definition. Without the check, `type: presist.err` checked `ok`, and so did
+the test left behind when `persist` was renamed.
 
 A slot value a test writes is a value of the slot's declared type, in every
 test kind (the multi-step `reducer-test` of [§8.5](#_8-5-effect-mock)
@@ -220,10 +221,10 @@ of the same name. `kumiki rename` rewrites each of these names where the test
 wrote it: a call, an `expect.effects` entry, a `<slots.X>`, an event `target`,
 the effect or tile of an event `type`, and a record key — a `slots` /
 `slots-equal` key, a `mocks` key. A key written as its own value, `{count}`, is
-one token for two names. When the value is the
-same slot, the rewrite renames both. When it is something else — a `for-all`
-name, or a mock's script (`{ignore}` for an effect named `ignore`) — `rename`
-refuses that name rather than change the value along with the key.
+one token for two names. When the value is the same slot, the rewrite renames
+both. When it is something else — a `for-all` name, or a mock's script
+(`{ignore}` for an effect named `ignore`) — `rename` refuses that name rather
+than change the value along with the key.
 
 Before any of this was resolved, a name in a test body was accepted whatever it
 said, and the lowering dropped what it could not read: a slot key naming

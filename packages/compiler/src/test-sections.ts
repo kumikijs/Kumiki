@@ -202,7 +202,10 @@ function isUiEventType(type: Expr | undefined): boolean {
   return false;
 }
 
-/** The effect an event `type` names, and the outcome it names of it, at the effect's name. */
+/**
+ * The effect an event `type` names and the outcome it reads; `pos` is the effect's name, where E0104
+ * and E0108 both point.
+ */
 export type EventEffect = { name: string; outcome: string; pos: Pos };
 
 function effectOfEventType(type: Expr | undefined): EventEffect | undefined {

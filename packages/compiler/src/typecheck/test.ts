@@ -545,7 +545,10 @@ function checkTestEvent(event: Expr, sym: SymbolTable, errors: KumikiError[], ct
   }
 }
 
-/** An effect outcome's `type` is held to what `on=<effect>.ok(…)` / `.err(…)` is held to. */
+/**
+ * An effect outcome's `type` is held to the trigger's vocabulary: a declared or standard effect, and
+ * `ok` / `err`.
+ */
 function checkEventEffect(effect: EventEffect, sym: SymbolTable, errors: KumikiError[]): void {
   if (!sym.effects.has(effect.name) && !BUILTIN_EFFECTS.has(effect.name)) {
     errors.push({
