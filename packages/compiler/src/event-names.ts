@@ -1,5 +1,3 @@
-import type { UiEventKind } from "./ast.ts";
-
 export const UI_EVENTS = [
   "click",
   "submit",
@@ -9,7 +7,9 @@ export const UI_EVENTS = [
   "blur",
   "key",
   "hover",
-] as const satisfies readonly UiEventKind[];
+] as const;
+
+export type UiEventKind = (typeof UI_EVENTS)[number];
 
 export const APP_EVENTS = [
   "start",

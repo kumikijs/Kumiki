@@ -148,13 +148,19 @@ export function testSections<K extends TestKind, P extends TestPart>(
 }
 
 /**
+ * The tile a `given.event` names, and the tile event that names it when `type` does, as
+ * `tile.mount(Card)` does; a ui event's `target` names it under no event.
+ */
+export type EventTile = { name: string; pos: Pos; event?: string };
+
+/**
  * A `given.event`'s tile, effect and payload. `type` is an event the trigger grammar names, read by
  * the parser as `on=` reads it. The tile is a ui event's `target`, since a timer or effect-driven
  * reducer is aimed at none, or the one `tile.mount(…)` / `tile.unmount(…)` is about; an effect's
  * outcome, `<effect>.<outcome>`, names the effect, as `on=<effect>.ok(…)` does.
  */
 export function eventParts(event: Expr): {
-  tile: { name: string; pos: Pos } | undefined;
+  tile: EventTile | undefined;
   effect: EventEffect | undefined;
   payload: RecordField[];
 } {
@@ -234,10 +240,12 @@ function tileNamedBy(target: Expr | undefined): { name: string; pos: Pos } | und
     : undefined;
 }
 
-function tileOfEventType(type: Expr | undefined): { name: string; pos: Pos } | undefined {
+function tileOfEventType(type: Expr | undefined): EventTile | undefined {
   if (type?.kind !== "MethodCall" || eventHead(type)?.name !== "tile") return undefined;
   const tile = type.args[0];
-  return tile?.kind === "Ref" ? tile : undefined;
+  return tile?.kind === "Ref"
+    ? { name: tile.name, pos: tile.pos, event: `tile.${type.method}` }
+    : undefined;
 }
 
 export function givenSection<K extends TestKind>(

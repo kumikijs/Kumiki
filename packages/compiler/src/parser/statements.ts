@@ -10,6 +10,12 @@ function isEventHead(t: Token): t is NameToken {
   return t.kind === "ident" || (t.kind === "kw" && (t.value === "app" || t.value === "tile"));
 }
 
+/** What a test's event `type` that names no event is refused with. */
+const EVENT_TYPE_FORMS =
+  "`type` names an event as a trigger does: `ui.<kind>` with the tile as `target`, `timer` with " +
+  "the timer as `target`, `<effect>.ok` or `<effect>.err`, `app.<event>`, `tile.<event>(<tile>)` " +
+  'or `route.<event>("<pattern>")`';
+
 export class StatementParser extends ExpressionParser {
   protected statementLookahead(): boolean {
     if (
@@ -141,20 +147,26 @@ export class StatementParser extends ExpressionParser {
   }
 
   /**
-   * A test's `given.event.type`: an event as `on=` names it, refused where `on=` would refuse it.
-   * It is written without the trigger's arguments — a test aims a ui event or a timer with `target`
-   * and binds nothing — except where they are part of the event's name, as `tile.mount(Card)`'s and
-   * `route.enter("/")`'s are, which a test may also leave out. What names no event, such as `null`
-   * or a wildcard, is the expression it is anywhere.
+   * A test's `given.event.type`: an event as `on=` names it. A name under `ui`, `app`, `tile` or
+   * `route` is refused as `on=` refuses a name its head does not have; an effect's outcome is left
+   * to the checker. It is written without the trigger's arguments — a test aims a ui event or a
+   * timer with `target` and binds nothing — except where they are part of the event's name, as
+   * `tile.mount(Card)`'s and `route.enter("/")`'s are, which a test may also leave out. `null` and
+   * a wildcard are the expressions they are anywhere; anything else names no event, and is refused
+   * at its first token with the forms an event takes.
    */
   protected parseEventType(): Expr {
     const t = this.peek();
-    if (t.kind === "ident" && t.value === "timer") {
+    if (this.matchKw("null") || this.matchOp("<")) return this.parseExpr();
+    const named = isEventHead(t);
+    if (named && t.value === "timer" && !this.matchTAt(1, "op", ".")) {
       this.next();
       this.refuseEventArguments("timer");
       return { kind: "Ref", name: "timer", pos: t.pos };
     }
-    if (!isEventHead(t)) return this.parseExpr();
+    if (!named || t.value === "timer" || !this.matchTAt(1, "op", ".")) {
+      throw new ParseError(EVENT_TYPE_FORMS, t.pos);
+    }
     const { name, sub, pos } = this.readEventName(t);
     const head: Expr = { kind: "Ref", name, pos };
     if ((name === "tile" || name === "route") && this.matchOp("(")) {

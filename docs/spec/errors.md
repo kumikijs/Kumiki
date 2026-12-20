@@ -356,6 +356,8 @@ A tile reference, or the target of a route, a sub-route or an error-boundary, re
 >
 > `Tile-test target "<name>" is a built-in tile — a tile-test can only name a tile the program defines`
 >
+> `<event>(…) names "<name>", a built-in tile — a tile lifecycle event can only name a tile the program defines`
+>
 > `Sub-route "<path>" in tile "<tile>" targets undefined tile "<name>"`
 >
 > `Tile "<tile>" declares error-boundary "<name>", which is not a tile`
