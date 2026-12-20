@@ -17,6 +17,7 @@ const PERSIST = resolve(here, "fixtures/replay/persist.kumiki");
 const PERSIST_LOG = resolve(here, "fixtures/replay/persist.log.jsonl");
 const STATUS_HANDLER = feature("401-replay-status-handler-result");
 const STATUS_HANDLER_LOG = STATUS_HANDLER.replace(/\.kumiki$/, ".fixture.jsonl");
+const INIT_RESULTS = feature("430-replay-bootstrap-init-results");
 
 const replayCounter = (...args: string[]) =>
   runCli(["replay", COUNTER, "--from-log", COUNTER_LOG, ...args]);
@@ -74,6 +75,19 @@ describe("formatEvent episode-end", () => {
   it("prints nothing for an episode that ended", () => {
     expect(formatEvent({ kind: "episode-end", episodeId: "ep_0001" })).toBeNull();
   });
+
+  it("names each `app.init` result replay handed to no reducer, after a cut chain", () => {
+    const message = 'effect chain still running after 10000 reducers — stopped, "saved" not run';
+    const ended = (cut: boolean): ReplayEvent => ({
+      kind: "episode-end",
+      episodeId: "ep_0001",
+      ...(cut ? { chainCut: { reducer: "saved", message } } : {}),
+      initResultsNotReplayed: ["loadUser.ok", "loadQuote.err"],
+    });
+    const notReplayed = "  (app.init results not replayed: loadUser.ok, loadQuote.err)";
+    expect(formatEvent(ended(false))).toBe(notReplayed);
+    expect(formatEvent(ended(true))).toBe(`  (${message})\n${notReplayed}`);
+  });
 });
 
 describe("formatEvent episode-start", () => {
@@ -86,6 +100,18 @@ describe("formatEvent episode-start", () => {
     };
     expect(formatEvent(ev)).toBe(
       "episode ep_0001 — ssr.hydrate on /  (no recorded result for load.ok)",
+    );
+  });
+
+  it("names each `app.init` emit whose recorded result is missing", () => {
+    const ev: ReplayEvent = {
+      kind: "episode-start",
+      episodeId: "ep_0001",
+      trigger: { kind: "ssr.hydrate", target: "/" },
+      initResultsMissing: ["loadQuote", "loadUser"],
+    };
+    expect(formatEvent(ev)).toBe(
+      "episode ep_0001 — ssr.hydrate on /  (no recorded result for app.init loadQuote, loadUser)",
     );
   });
 
@@ -237,12 +263,15 @@ describe("kumiki replay", () => {
   it.each([
     [["ep_nope"], 1, /episode ep_nope not found/],
     [["--mock", "garbage"], 2, /invalid --mock/],
+    [["--mock", "inc: err()"], 2, /an outcome takes exactly one JSON value/],
     [["ep_0001", "ep_0002"], 2, /unexpected positional/],
     [["--until-step", "0"], 2, /--until-step.*positive integer/s],
-  ])("%o exits %i", SPAWN, (args, exit, message) => {
-    const { out, code } = replayCounter(...args);
+  ])("%o exits %i, and replays nothing", SPAWN, (args, exit, message) => {
+    const { out, stdout, code } = replayCounter(...args);
     expect(code).toBe(exit);
     expect(out).toMatch(message);
+    // A replay prints its trace, its slots and its count on stdout; a refusal writes to stderr alone.
+    expect(stdout).toBe("");
   });
 
   it("hands a reducer `app.http` names for a status the result routed to it", SPAWN, () => {
@@ -331,6 +360,81 @@ describe("kumiki replay", () => {
     const { out, code } = runCli(["replay", COUNTER]);
     expect(code).toBe(2);
     expect(out).toMatch(/--from-log/);
+  });
+});
+
+describe("kumiki replay of a bootstrap whose `app.init` results it cannot all hand over", () => {
+  afterEach(() => {
+    process.exitCode = undefined;
+  });
+
+  it("names each in the trace and a summary line, and leaves the exit code alone", async () => {
+    const bootstrap = (id: string, steps: Record<string, unknown>[]): string =>
+      JSON.stringify({
+        id,
+        trigger: { kind: "ssr.hydrate", target: "/" },
+        steps,
+        status: "completed",
+      });
+    const start = (name: string, args: string) => ({ kind: "effect-start", name, args });
+    const end = (name: string, value: string) => ({
+      kind: "effect-end",
+      name,
+      result: "ok",
+      value,
+    });
+    const red = (name: string) => ({ kind: "reducer", name, "slot-diffs": [], emits: [] });
+    const log = seedLines(
+      [
+        // `loadUser`'s result is gone.
+        bootstrap("ep_lost", [
+          start("loadQuote", "today"),
+          start("loadUser", "me"),
+          end("loadQuote", "Stay curious"),
+          red("showQuote"),
+        ]),
+        // The entry's result has no `effect-start`, so replay runs `markQuoted` alone.
+        bootstrap("ep_trimmed", [
+          start("loadUser", "me"),
+          end("loadUser", "Yui"),
+          end("loadQuote", "Stay curious"),
+          red("markQuoted"),
+        ]),
+      ],
+      "init-results.log.jsonl",
+    );
+    const { out, err } = await printed(() =>
+      replayCmd(INIT_RESULTS, [], { fromLog: log, mocks: {} }),
+    );
+    expect(out).toContain(
+      "episode ep_lost — ssr.hydrate on /  (no recorded result for app.init loadUser)\n",
+    );
+    expect(out).toContain("  (app.init results not replayed: loadUser.ok)\n");
+    expect(out).toContain(
+      "app.init results missing: ep_lost: loadUser\napp.init results not replayed: ep_trimmed: loadUser.ok\n",
+    );
+    expect(err).toBe("");
+    expect(process.exitCode).toBeUndefined();
+  });
+});
+
+describe("a --mock outcome carries exactly one JSON value", () => {
+  it.each(["ok()", "err()", "ok( )", "err(\t)"])("refuses %j, which names no value", (spec) => {
+    const outcome = spec.slice(0, spec.indexOf("("));
+    expect(() => parseMockArg(`save: ${spec}`)).toThrow(
+      `invalid --mock 'save: ${spec}': an outcome takes exactly one JSON value; write ${outcome}(null) for null`,
+    );
+  });
+
+  it.each([
+    ["ok(null)", { policy: "fixed", outcome: "ok", value: null }],
+    ["err(null)", { policy: "fixed", outcome: "err", value: null }],
+    ['err("quota")', { policy: "fixed", outcome: "err", value: "quota" }],
+    ['ok({"id": "u1"})', { policy: "fixed", outcome: "ok", value: { id: "u1" } }],
+    ["from-log", { policy: "from-log" }],
+    ["ignore", { policy: "ignore" }],
+  ])("reads %j", (spec, policy) => {
+    expect(parseMockArg(`save: ${spec}`)).toEqual({ effect: "save", policy });
   });
 });
 

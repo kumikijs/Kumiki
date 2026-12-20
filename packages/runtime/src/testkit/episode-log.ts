@@ -25,14 +25,25 @@ type EpisodeEffectEndStep = {
   name: string;
   result: "ok" | "err";
   value: unknown;
+  /**
+   * Which of the episode's `effect-start` steps of the effect this answers, counting from 0; absent
+   * when it answers the earliest of them still waiting, and in a log written before it existed.
+   */
+  answers?: number;
   ts?: number;
 };
 
 /**
  * Something released: an emit's `effect-start` with no `effect-end` to come, when `targetId` is
- * the effect's name, or what an `http.cancel` emit's `EffectId` named.
+ * the effect's name, or what an `http.cancel` emit's `EffectId` named. `answers` is as on
+ * {@link EpisodeEffectEndStep}, for the former.
  */
-type EpisodeEffectCancelStep = { kind: "effect-cancel"; targetId: string; ts?: number };
+type EpisodeEffectCancelStep = {
+  kind: "effect-cancel";
+  targetId: string;
+  answers?: number;
+  ts?: number;
+};
 
 export type EpisodeStepLite =
   | EpisodeReducerStep

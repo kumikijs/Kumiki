@@ -232,7 +232,9 @@ the session that is current at the request rather than the one that was current
 at mount.
 
 The three reducer names are the exception, and are not values at all: they are
-resolved once, by the compiler, against the `reducer` definitions.
+resolved once, by the compiler, against the `reducer` definitions. The reducer
+each one names is handed the `HttpError` and nothing else, so what it reads is
+checked against that call ([§6.3.2](#_6-3-2-global-handling-of-401)).
 
 What is checked in the four expressions is the names and the values. A name
 that resolves to nothing is [E0103](./errors.md#e0103-undef-ref-undef-slot), reported where it is
@@ -283,6 +285,13 @@ reducer handleUnauthorized
 ```
 
 `app.http-401` is **automatically routed** to the reducer specified by `app.http.on-401`. A failed result whose status `on-401`, `on-403` or `on-5xx` routes reaches the reducer it names after the failing effect's own `.err` reducers, and runs it once: when that reducer is one of them, as `refreshFailed` is under `on-5xx: refreshFailed` with `reducer refreshFailed on=refresh.err($e, _)`, a 5xx from `refresh` runs it as the `.err` reducer and not again.
+
+The runtime calls the reducer `on-401`, `on-403` or `on-5xx` names with the `HttpError` the response failed with as `$1` and the request's key as `$2`, and hands it nothing else, whatever that reducer's own trigger is. The reducer to name is one declared on `app.http-401`, `app.http-403` or `app.http-5xx`, as above. Any of the three takes the call for any status, so one reducer may be named by both `on-401` and `on-403`, whichever of the three it is declared on.
+
+A reducer on any trigger takes the call unless it reads a value the call does not hand it. It is [E0201](./errors.md#e0201-type-mismatch) at the name the field writes when:
+
+- its trigger is an effect's `.ok` or `.err` that binds `$1` to a name, and gives `$1` a type an `HttpError` is not assignable to: an `.ok`'s `T` of `out=Result(T, E)`, or the `Text` of a storage, session or indexed effect's `.err`. `on=refresh.ok($m, _)` as the `on-401` handler runs `session := $m.name` with `$m` holding the `HttpError`, which has no `name`. A trigger that binds no `$1`, such as `on=refresh.ok(_, _)` or `on=logout.ok()`, hands the body nothing to misread;
+- its body reads `$event`, `$el` or `$route`, none of which the call fills, so `on=ui.input(Draft)` with `draft := $event.value` stores `undefined`. A name the body declares itself, as in `let $event = …`, is its own.
 
 ---
 

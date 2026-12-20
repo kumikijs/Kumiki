@@ -167,8 +167,9 @@ export function checkAgainst(
 /**
  * The fragment of a `List`'s or an `Option`'s `map` that lands where the same container is
  * declared, with the item type it answers and `$1` bound: each answer is an item there, read as a
- * list literal's item is. Only a fragment whose answer the item type takes is read, so what this
- * reports is a reading the answer makes, not a mismatch of the `map`'s own type.
+ * list literal's item is. A program's own union that reads as an `Option` is that `Option`, on
+ * either side. Only a fragment whose answer the item type takes is read, so what this reports is a
+ * reading the answer makes, not a mismatch of the `map`'s own type.
  */
 function mappedFragment(
   e: Expr,
@@ -177,13 +178,13 @@ function mappedFragment(
   ctx: Ctx,
 ): { body: Expr; item: TypeExpr; scope: Ctx } | null {
   if (e.kind !== "MethodCall" || e.method !== "map" || e.args.length !== 1) return null;
-  if (d.kind !== "TypeApp" || (d.name !== "List" && d.name !== "Option")) return null;
-  const item = d.args[0];
+  const declared = mappedContainer(d, sym);
+  if (declared === null) return null;
+  const item = declared.args[0];
   const body = e.args[0] as Expr;
   if (item === undefined) return null;
   const recv = inferType(e.receiver, sym, ctx);
-  const container = unaliasType(recv, sym);
-  if (container?.kind !== "TypeApp" || container.name !== d.name) return null;
+  if (mappedContainer(recv, sym)?.name !== declared.name) return null;
   const [first, second] = fragmentBindings(recv, e, sym, ctx);
   const scope = innerScope(ctx);
   bindLocal(scope, "$1", first);
@@ -191,6 +192,17 @@ function mappedFragment(
   const answer = inferType(body, sym, scope);
   if (answer === null || !isKnown(answer, sym) || !assignable(answer, item, sym)) return null;
   return { body, item, scope };
+}
+
+/** The `List` or `Option` `t` is, or the `Option` a program's own union reads as. */
+function mappedContainer(
+  t: TypeExpr | null,
+  sym: SymbolTable,
+): (TypeExpr & { kind: "TypeApp" }) | null {
+  const u = unaliasType(t, sym);
+  const read = u?.kind === "TypeUnion" ? unionAsTagReceiver(u, sym) : u;
+  if (read?.kind !== "TypeApp") return null;
+  return read.name === "List" || read.name === "Option" ? read : null;
 }
 
 /**
@@ -468,6 +480,26 @@ export function checkGetArity(
       pos: e.pos,
     });
   }
+}
+
+/**
+ * A bare `recv.get` is the zero-argument `.get()`, a field access only because it is written
+ * without parentheses, so it is held to the count its receiver takes as that call is.
+ */
+export function checkBareGetArity(
+  e: Expr & { kind: "FieldAccess" },
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  const call: Expr & { kind: "MethodCall" } = {
+    kind: "MethodCall",
+    receiver: e.base,
+    method: "get",
+    args: [],
+    pos: e.pos,
+  };
+  checkGetArity(call, sym, errors, ctx);
 }
 
 export function getOrResultType(recv: TypeExpr | null, argCount: number): TypeExpr | null {

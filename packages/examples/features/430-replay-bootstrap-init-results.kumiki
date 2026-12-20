@@ -1,6 +1,6 @@
 # Feature (runtime.md): replay hands each `app.init` result an `ssr.hydrate`
 # bootstrap recorded to every reducer declared on it, with the emit's input as
-# `$2`, as the server pass did.
+# `$2`.
 #
 # `init` asks for `loadQuote("today")` and `loadUser("me")`. `showQuote` and
 # `markQuoted` both run on `loadQuote.ok`, and `showQuote` writes `$day`, the

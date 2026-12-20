@@ -15,9 +15,11 @@ import { isPositiveInt } from "./positive-int.ts";
 import type { EpisodeLogEntry, EpisodeMockPolicy } from "./testkit/episode-log.ts";
 import {
   compareReducerExpect,
+  type EvaluatedExpect,
   type ReducerExpect,
   reportText,
   type TestResult,
+  unevaluatedExpect,
   unexpectedPanic,
 } from "./testkit/expect.ts";
 import {
@@ -118,9 +120,37 @@ function testEvent(r: ReducerSpec, written: Record<string, unknown>): Record<str
   return { ...blank, pattern: pattern ?? (JSON.parse(route[1] as string) as string), ...fields };
 }
 
+const ROUTE_EVENT = /^route\.(enter|leave|error)\(/;
+
+// What a test hands `r` when its `given.event` writes `written`, with `live` already seeded. A
+// route reducer reads the current route as `$route`, as a live app hands it the route it enters,
+// leaves or failed to render; a reducer on any other trigger is handed none there either.
+function testPayload(
+  r: ReducerSpec,
+  written: Record<string, unknown>,
+  live: Record<string, unknown>,
+): Record<string, unknown> {
+  const payload: Record<string, unknown> = { $el: written, $event: testEvent(r, written) };
+  if (r.event.kind === "lifecycle" && ROUTE_EVENT.test(r.event.name)) payload.$route = live.route;
+  return payload;
+}
+
 export const _stdlibTest = {
   /** Whether a throw in the code under test is a panic, which is the test's outcome. */
   isPanic: isPanic as typeof isPanic,
+  /**
+   * Takes a reducer-test's `expect` as a thunk, so a panic in it is caught where the test body
+   * evaluates it. That panic is the test's failure, not a throw in its body; anything else points
+   * at the compiler or the runtime, so it is a throw in the test's body and keeps its kind.
+   */
+  reducerExpect(build: () => ReducerExpect): EvaluatedExpect {
+    try {
+      return build();
+    } catch (e) {
+      if (!isPanic(e)) throw e;
+      return { kind: "unevaluated", panic: e.message || "KumikiPanic" };
+    }
+  },
   /** The wildcard map-key sentinel; codegen lowers a `<any-id>` map key to it. */
   WILD_KEY: WILD_KEY as string,
   /** The Set-literal wildcard count; codegen lowers the `<any-id>` members of a Set literal to it. */
@@ -133,8 +163,8 @@ export const _stdlibTest = {
   wild(kind: "any-id" | "slot", slot?: string): Record<string, unknown> {
     return slot === undefined ? { [WILD]: kind } : { [WILD]: kind, slot };
   },
-  /** The `$event` a test whose `given.event` writes `written` hands the reducer `r`. */
-  testEvent: testEvent as typeof testEvent,
+  /** What a test whose `given.event` writes `written` hands the reducer `r`, once `live` is seeded. */
+  testPayload: testPayload as typeof testPayload,
   /** Generate one value for a type descriptor (exposed for testing). */
   genValue(desc: GenDesc, rng: () => number): unknown {
     return genValue(desc, rng);
@@ -152,8 +182,11 @@ export const _stdlibTest = {
     this.resetLive(app.live, app.slots, state?.slots ?? {});
     const r = app.reducers.find((x) => x.name === name);
     if (!r) throw new Error(`reducer "${name}" not found`);
-    const ev = testEvent(r, event);
-    const settled = settleBatch(app.live, r.apply(app.live, { $el: event, $event: ev }), app.slots);
+    const settled = settleBatch(
+      app.live,
+      r.apply(app.live, testPayload(r, event, app.live)),
+      app.slots,
+    );
     if ("rejected" in settled) throw new RejectedStep(name, settled.rejected);
     return { slots: settled.slots };
   },
@@ -241,21 +274,16 @@ export const _stdlibTest = {
       rejected?: RefinementRejection[];
     } | null;
     panic: string | null;
-    expect:
-      | { kind: "panic"; message: string }
-      | {
-          kind: "state";
-          slots: Record<string, unknown>;
-          effects: { effect: string; args: unknown[]; argsSpecified?: boolean }[];
-        };
+    expect: EvaluatedExpect;
   }): TestResult {
     const { name, target, givenSlots, slotMetas, result, panic, expect } = input;
     // No `?? {}` fallback: a caller that forgets `slotMetas` must throw here, not silently lose every refinement check and pass a batch the app refuses.
     const settled = settleBatch(givenSlots, result, slotMetas);
+    if ("rejected" in settled) reportRejectedBatch(target, settled.rejected);
+    if (expect.kind === "unevaluated") return unevaluatedExpect(name, expect.panic);
     if (!("rejected" in settled)) {
       return compareReducerExpect(name, settled.slots, settled.emits, panic, expect);
     }
-    reportRejectedBatch(target, settled.rejected);
     return compareReducerExpect(name, { ...givenSlots }, [], panic, expect);
   },
   runReducerTestFlow(input: {
@@ -264,7 +292,7 @@ export const _stdlibTest = {
     target: string;
     el: Record<string, unknown>;
     mocks: Record<string, { outcome: "ok" | "err"; value?: unknown; delayMs?: number }>;
-    expect: ReducerExpect;
+    expect: EvaluatedExpect;
   }): TestResult {
     const { name, app, target, el, mocks, expect } = input;
     const { live, slots } = app;
@@ -300,8 +328,7 @@ export const _stdlibTest = {
     try {
       const tr = app.reducers.find((r) => r.name === target);
       if (!tr) throw new Error(`reducer ${target} not found`);
-      const ev = testEvent(tr, el);
-      const res0 = tr.apply(live, { $el: el, $event: ev });
+      const res0 = tr.apply(live, testPayload(tr, el, live));
       if (writeSlots(tr.name, res0)) enqueue(res0.emits);
       // The reducer under test starts the chain, so the limit counts it first.
       let ran = 1;
@@ -328,6 +355,9 @@ export const _stdlibTest = {
       if (!isPanic(e)) throw e;
       panic = e.message || "KumikiPanic";
     }
+    // After the chain, as a test without mocks runs its reducer before its `expect`: a throw that is
+    // not a panic keeps its kind either way, and this failure takes the place of a panic or a cut.
+    if (expect.kind === "unevaluated") return unevaluatedExpect(name, expect.panic);
     // Ahead of every `expect`: the slots and the effects are where the chain was stopped, not
     // where it would have ended, so a slot mismatch would name the symptom.
     if (cut !== null) {
@@ -388,6 +418,30 @@ export const _stdlibTest = {
         expected: "a recorded result for every entry reducer",
         actual: report.entryResultsMissing
           .map((m) => `${m.episodeId}: no recorded result for ${m.reducer}`)
+          .join("; "),
+        diffAt: "episodes",
+      };
+    }
+    // A bootstrap's `app.init` result the log lacks, or one replay handed to no reducer, ran none of
+    // the reducers it reached: each `expect` would pass over it, or name a slot they left unwritten.
+    if (report.initResultsMissing.length > 0) {
+      return {
+        name,
+        pass: false,
+        expected: "a recorded result for every app.init emit",
+        actual: report.initResultsMissing
+          .map((m) => `${m.episodeId}: no recorded result for app.init ${m.effect}`)
+          .join("; "),
+        diffAt: "episodes",
+      };
+    }
+    if (report.initResultsNotReplayed.length > 0) {
+      return {
+        name,
+        pass: false,
+        expected: "every app.init result replayed",
+        actual: report.initResultsNotReplayed
+          .map((m) => `${m.episodeId}: ${m.result} not replayed`)
           .join("; "),
         diffAt: "episodes",
       };
