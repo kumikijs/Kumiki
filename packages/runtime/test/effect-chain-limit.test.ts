@@ -227,6 +227,19 @@ describe("a reducer-test whose mocks keep its effect chain running past 10000 re
     expect(n).toBe(9999);
   });
 
+  // An `expect` that did not evaluate names nothing to hold the stopped chain to.
+  it("runs the chain to its cut, then fails at (expect) when expect did not evaluate", () => {
+    const { result, n } = flow(ENDLESS, { kind: "unevaluated", panic: "x" });
+    expect(result).toEqual({
+      name: "t",
+      pass: false,
+      expected: "an expect that evaluates",
+      actual: 'panic: "x"',
+      diffAt: "(expect)",
+    });
+    expect(n).toBe(9999);
+  });
+
   it.each<[number, number, boolean]>([
     [9999, 9998, true],
     [10000, 9999, true],

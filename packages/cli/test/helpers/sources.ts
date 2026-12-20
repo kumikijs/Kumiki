@@ -84,8 +84,18 @@ test inc-works =
         expect = {slots: {count: 1}, effects: []}
 `;
 
-/** `[1][3]` indexes past the end of a one-item list, so `expect-panics`' body throws. */
+/** `[1][3]` indexes past the end of a one-item list, so `seed-panics`' body throws. */
 export const WITH_THROWING_TEST: string = WITH_TESTS.replace(
+  "test inc-works =",
+  `test seed-panics =
+    reducer-test inc
+        given  = {slots: {count: [1][3]}, event: {type: ui.click, target: IncBtn}}
+        expect = {slots: {count: 1}, effects: []}
+test inc-works =`,
+);
+
+/** `[1][3]` indexes past the end of a one-item list, so `expect-panics`' expectation panics. */
+export const WITH_PANICKING_EXPECT: string = WITH_TESTS.replace(
   "test inc-works =",
   `test expect-panics =
     reducer-test inc

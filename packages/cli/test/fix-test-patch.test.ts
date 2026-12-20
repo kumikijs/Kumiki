@@ -357,6 +357,17 @@ describe("planTestPatchExplained: skip-reason classification", () => {
       { name: "t", pass: false, error: "Index 3 is out of range for a List of length 1" },
     ],
     [
+      "expect-panicked",
+      "a test whose expect panicked, which has nothing to patch toward",
+      {
+        name: "t",
+        pass: false,
+        expected: "an expect that evaluates",
+        actual: 'panic: "x"',
+        diffAt: "(expect)",
+      },
+    ],
+    [
       "leaf-equal-no-diff",
       "leaf.actual === leaf.expected",
       { name: "t", pass: false, leaf: { actual: "same", expected: "same" } },
