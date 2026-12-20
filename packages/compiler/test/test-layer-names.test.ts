@@ -3,6 +3,7 @@ import { defined } from "./helpers/defined.ts";
 import {
   checkSource,
   codesOf,
+  errorCodesOf,
   pointedErrorsOf,
   pointedParseErrorOf,
   reservedTypeNameMessage,
@@ -686,7 +687,7 @@ describe("a test's event `type` is read as the trigger grammar reads it", () => 
     ["a ui event's tile", "ui.click(B)", "ui.click", " and name the tile with `target`"],
     ["an effect outcome's binds", "persist.err($e, _)", "persist.err", ""],
     ["a timer's interval", "timer(1s)", "timer", ""],
-    ["an app event's", "app.start()", "app.start", ""],
+    ["an app event's empty argument list", "app.start()", "app.start", ""],
   ])("refuses %s, which the test does not write in `type`", (_, type, event, hint) => {
     expect(pointedParseErrorOf(incOn(`type: ${type}`))).toEqual({
       message: `\`type\` names the event alone, without the trigger's arguments: write \`type: ${event}\`${hint}`,
@@ -711,6 +712,53 @@ describe("a test's event `type` is read as the trigger grammar reads it", () => 
     expect(pointedErrorsOf(incOn("type: tile.mount(Nope)"))).toEqual([
       { code: "E0105", message: 'Reference to undefined tile "Nope"', text: "Nope)}}" },
     ]);
+  });
+
+  it.each([
+    ["tile.mount", "text"],
+    ["tile.unmount", "spinner"],
+  ])("reports a built-in tile in %s, which its trigger refuses too", (event, tile) => {
+    expect(pointedErrorsOf(incOn(`type: ${event}(${tile})`))).toEqual([
+      {
+        code: "E0105",
+        message: `${event}(…) names "${tile}", a built-in tile — a tile lifecycle event can only name a tile the program defines`,
+        text: `${tile})}}`,
+      },
+    ]);
+    expect(errorCodesOf(triggeredBy(`${event}(${tile})`))).toContain("E0211");
+  });
+
+  it("lets a ui event's `target` name a built-in tile", () => {
+    const given = "{slots: {count: n}, event: {type: ui.click, target: button}}";
+    expect(pointedErrorsOf(property("{n: Int}", given, "true"))).toEqual([]);
+  });
+
+  /** What a `type` that names no event is refused with, at its first token. */
+  const NAMES_NO_EVENT =
+    "`type` names an event as a trigger does: `ui.<kind>` with the tile as `target`, `timer` " +
+    "with the timer as `target`, `<effect>.ok` or `<effect>.err`, `app.<event>`, " +
+    '`tile.<event>(<tile>)` or `route.<event>("<pattern>")`';
+
+  it.each([
+    ["a ui event's kind without `ui.`", "click, target: B"],
+    ["a capitalised name", "Click, target: B"],
+    ["an effect's name without its outcome", "persist"],
+    ["a head without its event", "app"],
+    ["a name under `timer`", "timer.tick, target: countdown"],
+    ["a parenthesised event", "(ui.clik), target: B"],
+    ["a text", '"ui.click", target: B'],
+    ["a list", "[x], target: B"],
+    ["a number", "1"],
+  ])("refuses %s, which names no event, at its first token", (_, event) => {
+    expect(pointedParseErrorOf(incOn(`type: ${event}`))).toEqual({
+      message: NAMES_NO_EVENT,
+      text: `${event}}}`,
+    });
+  });
+
+  it("refuses a name that names no event in a property-test's event too", () => {
+    const src = property("{n: Int}", "{slots: {count: n}, event: {type: click}}", "true");
+    expect(pointedParseErrorOf(src)).toEqual({ message: NAMES_NO_EVENT, text: "click}}" });
   });
 
   it.each([

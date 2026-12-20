@@ -8,9 +8,10 @@
 #
 # That tile is a reference like the trigger's: `kumiki refs <file> tile.Panel`
 # lists the test, and `kumiki rename <file> tile.Panel Drawer` rewrites it to
-# `type: tile.mount(Drawer)`. A name the trigger grammar does not have is
-# refused as `on=` refuses it: `type: ui.clik` is `Unknown ui event "clik"`,
-# and `type: app.strat` is `Unknown app lifecycle event "app.strat"`.
+# `type: tile.mount(Drawer)`. An event name under `ui`, `app`, `tile` or
+# `route` that the trigger grammar does not have is refused as `on=` refuses
+# it: `type: ui.clik` is `Unknown ui event "clik"`, and `type: app.strat` is
+# `Unknown app lifecycle event "app.strat"`.
 
 slot shown  : Int  = 0
 slot status : Text = "fine"
