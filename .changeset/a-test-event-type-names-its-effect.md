@@ -6,7 +6,8 @@ A test's `given.event` written as an effect's outcome, such as `type: persist.er
 
 The trigger `on=persist.err(…)` already named the effect; the test that stands in for that
 trigger did not. A rename of `persist` left the test writing `persist.err`, and a misspelt
-`type: presist.err` checked `ok`. Both are now held to what the trigger is held to:
+`type: presist.err` checked `ok`. Both are now held to the trigger's vocabulary, a declared or
+standard effect and `ok` / `err`:
 
 ```
 type: presist.err
