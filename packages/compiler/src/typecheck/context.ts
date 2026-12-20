@@ -107,10 +107,14 @@ export type SymbolTable = {
   // The program's own tags come first, so a did-you-mean tie goes to one of them.
   constructorTags: ReadonlySet<string>;
   qualifiers: ReadonlySet<string>;
-  // A declared type that judged a variant reports it naming that type, so what is reported of
-  // the variant where no type is declared — a tag no union declares, or as many payloads as no
-  // union gives it — is dropped for it: one mistake, one diagnostic.
+  // `checkExpr` reports a variant whose tag no union declares (E0116), or whose payload count no
+  // union declaring its tag gives (E0213), wherever it is written. A declared type that judged the
+  // variant reports it naming that type, so those reports are dropped for it: one mistake, one
+  // diagnostic.
   judgedVariants: WeakSet<Expr>;
+  // The arguments of a call to an undefined function, which the call may have meant as types, as
+  // `Decoder.Json(Pt)` does: the E0213 of a variant among them is dropped.
+  undefinedCallArgs: WeakSet<Expr>;
   variantReports: Map<KumikiError, Expr>;
   /**
    * The refinements over a type parameter an application has put over `Int` whose number arguments

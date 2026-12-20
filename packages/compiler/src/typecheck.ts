@@ -127,6 +127,7 @@ function checkAll(
     constructorTags: new Set(constructorTags(program)),
     qualifiers: new Set(qualifierCandidates(program)),
     judgedVariants: new WeakSet(),
+    undefinedCallArgs: new WeakSet(),
     variantReports: new Map(),
     appliedIntArgs: new WeakSet(),
     fnResults: new Map(),
@@ -210,6 +211,9 @@ function checkAll(
   return errors.filter((d) => {
     const variant = sym.variantReports.get(d);
     if (variant !== undefined && sym.judgedVariants.has(variant)) return false;
+    if (variant !== undefined && d.code === "E0213" && sym.undefinedCallArgs.has(variant)) {
+      return false;
+    }
     const literal = sym.decoderKeyedLiterals.get(d);
     return literal === undefined || !sym.judgedMapLiterals.has(literal);
   });

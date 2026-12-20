@@ -6,14 +6,17 @@
 # value of the union of that variant alone, carrying the payloads written:
 # `let hit = Hit(2.5)` is a `Hit(Float)` and `let none = Empty` an `Empty`.
 # The value lands in each union whose variant holds it, so `hit` is written
-# into a `Mark` slot and a `Shot` slot alike. A match reads it as the first
-# union that declares every arm's tag: `Hit` and `Miss` are `Mark`'s, so the
-# arms cover `Mark` and `x` is its `Float`.
+# into a `Mark` slot and a `Shot` slot alike. A match whose arms name only
+# `Hit` reads it as `Hit(Float)`; once an arm names another tag, it reads it
+# as the first union that declares every arm's tag and holds the value:
+# `Hit` and `Miss` are `Mark`'s, so the arms cover `Mark` and `x` is its
+# `Float`.
 #
 # The checker checks every use of such a value as it does a union's: writing
-# `hit` into an `Int` slot is E0201, `hit.value` is E0108, and a match
-# whose arms leave `Mark` uncovered is E0227. A variant written with as many
-# payloads as no union declaring its tag gives it, `Hit(1.5, 2.5)`, is E0213.
+# `hit` into the `Float` slot `score` is E0201, `hit.value` is E0108, and a
+# match with a `Miss` arm but no `Hit` arm is E0227, since it reads `hit` as
+# `Mark`. A variant written with a number of payloads that no union declaring
+# its tag gives it, `Hit(1.5, 2.5)`, is E0213.
 
 type Mark = Hit(Float) | Miss
 type Shot = Hit(Float) | Wide

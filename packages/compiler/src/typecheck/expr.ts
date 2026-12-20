@@ -65,6 +65,7 @@ import {
   fragmentShape,
   KEY_READER_NAMES,
   keyKindOfReader,
+  receiverBeside,
   undefMemberError,
   unionAsTagReceiver,
 } from "./members.ts";
@@ -336,8 +337,9 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       return;
     }
     case "Variant": {
-      // Codegen builds a variant from any spelling, so a tag no type declares is
-      // a record that equals nothing and reads `undefined` off every field.
+      // Codegen builds a variant from any spelling and any number of payloads, so a tag no type
+      // declares is a record that equals nothing and reads `undefined` off every field, and a
+      // payload count no union declaring the tag gives is a record no value of those unions equals.
       const report = sym.constructorTags.has(e.name)
         ? payloadCountError(e, sym)
         : {
@@ -430,7 +432,11 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       }
       if (e.callee === "Decoder.Json") checkDecodedArgs(e.args, sym, errors, ctx);
       else for (const a of e.args) checkExpr(a, sym, errors, ctx);
+      const before = errors.length;
       checkCallee(e.callee, e.args, e.pos, sym, errors, ctx);
+      if (errors.slice(before).some((d) => d.kind === "undef-call")) {
+        for (const a of e.args) sym.undefinedCallArgs.add(a);
+      }
       for (const a of shownArgs(e)) noteShown(a, sym, ctx);
       return;
     }
@@ -483,7 +489,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       {
         const recvType =
           e.args.length > 0 || KEY_READER_NAMES.has(e.method)
-            ? inferType(e.receiver, sym, ctx)
+            ? receiverBeside(inferType(e.receiver, sym, ctx), e, sym, ctx)
             : null;
         const kind = keyKindOfReader(recvType, e.method, sym);
         if (kind) e.keyKind = kind;
@@ -981,9 +987,9 @@ function memberArgType(
 const BUILTIN_TAGS: ReadonlySet<string> = new Set([...BUILTIN_UNION_TAGS.values()].flat());
 
 /**
- * E0213 for a variant written with as many payloads as no union declaring its tag gives it, which
- * no value of any of them can be. `Some`, `None`, `Ok` and `Err` are read as `Option` and `Result`,
- * and a primitive's name written alone (`Text`) names the primitive as much as the tag.
+ * E0213 for a variant written with a number of payloads that no union declaring its tag gives it,
+ * which no value of any of them can be. `Some`, `None`, `Ok` and `Err` are read as `Option` and
+ * `Result`, and a primitive's name written alone (`Text`) is as much the primitive's name as the tag.
  */
 function payloadCountError(e: Expr & { kind: "Variant" }, sym: SymbolTable): KumikiError | null {
   if (BUILTIN_TAGS.has(e.name)) return null;

@@ -8,6 +8,7 @@ import {
   substituteType,
   unaliasType,
   unknownType,
+  type WrittenVariant,
   writtenVariants,
 } from "../assignable.ts";
 import { type Expr, isIntLiteral, type Pos, type TypeExpr } from "../ast.ts";
@@ -19,7 +20,7 @@ import { getOrResultType, indexStep, unwrappedType } from "./against.ts";
 import { type Ctx, isBuiltinCall, type SymbolTable } from "./context.ts";
 import { binOpResult, letInScope } from "./expr.ts";
 import { fnResultType } from "./fn.ts";
-import { memberReceivers, unionMemberReceiver } from "./members.ts";
+import { memberReceivers, receiverBeside, unionMemberReceiver } from "./members.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { RESERVED_SLOT_NAMES } from "./slot.ts";
 
@@ -393,7 +394,7 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
       if (e.method === RUN_REDUCER && ctx.runReducerScope && isBuiltinCall(e.method, sym)) {
         return runReducerState(sym, e.pos);
       }
-      const recv = inferType(e.receiver, sym, ctx);
+      const recv = receiverBeside(inferType(e.receiver, sym, ctx), e, sym, ctx);
       const decided =
         numberMemberResult(recv, e.method, e.args, sym, ctx, e.pos) ??
         receiverMemberResult(recv, e.method, e.args.length, sym, e.pos);
@@ -501,11 +502,9 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
 }
 
 // A tag one union declares, the program's or the standard library's, is a value of that union. A
-// generic one is applied to what the payloads written make its parameters, and a parameter they
-// leave open, or read as types that do not join, is `?`. A tag two or more unions declare is a value
-// of the union of that variant alone, carrying the payloads written, which lands in each union whose
-// variant holds it (language.md, Syntax). As many payloads as no union gives the tag is E0213, where
-// the type is left undecided.
+// tag two or more unions declare is a value of the union of that variant alone, carrying the
+// payloads written, which lands in each union whose variant holds it (language.md, Syntax). A
+// payload count no declaring union gives leaves the type undecided; `checkExpr` reports it.
 function ownTagType(
   tag: string,
   payloads: readonly TypeExpr[],
@@ -521,13 +520,29 @@ function ownTagType(
     return asWritten({ kind: "TypeUnion", variants: [variant], pos }, [{ tag, payloads }]);
   }
   if (union.kind !== "TypeApp") return { ...union, pos };
+  return appliedTo(union, [{ tag, payloads }], sym, pos);
+}
+
+/**
+ * The generic `union`, which declares each tag `written`, applied to what their payloads make its
+ * parameters; a parameter they leave open, or read as types that do not join, is `?`.
+ */
+export function appliedTo(
+  union: TypeExpr & { kind: "TypeApp" },
+  written: readonly WrittenVariant[],
+  sym: SymbolTable,
+  pos: Pos,
+): TypeExpr | null {
   const def = sym.types.get(union.name);
   if (def?.body.kind !== "TypeUnion") return null;
-  const variant = def.body.variants.find((v) => v.name === tag);
+  const { variants } = def.body;
   const params = new Set(def.params);
   const bound = new Map<string, TypeExpr | null>();
-  for (const [i, declared] of (variant?.payloads ?? []).entries()) {
-    bindParams(declared, payloads[i] ?? null, params, bound, sym);
+  for (const { tag, payloads } of written) {
+    const variant = variants.find((v) => v.name === tag);
+    for (const [i, declared] of (variant?.payloads ?? []).entries()) {
+      bindParams(declared, payloads[i] ?? null, params, bound, sym);
+    }
   }
   return container(
     def.name,

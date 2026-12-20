@@ -9,6 +9,7 @@ import {
 import type { EndsOuterArm, Expr, MatchArm, Pattern, Pos, TypeExpr } from "../ast.ts";
 import { BUILTIN_UNION_TAGS } from "../stdlib-types.ts";
 import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } from "./context.ts";
+import { appliedTo } from "./infer.ts";
 import { patternBinds } from "./nested-scopes.ts";
 
 export function armScope(
@@ -83,8 +84,11 @@ function readWrittenUnionAs(
   return firstUnionHolding(t, written.tag, tags, sym) ?? t;
 }
 
-// The first union declaring `writtenTag` that declares each of `tags` too and holds a value of `t`.
-function firstUnionHolding(
+/**
+ * The first union declaring `writtenTag` that declares each of `tags` too and holds a value of `t`,
+ * a generic one applied to what the payloads `t` was written with make its parameters.
+ */
+export function firstUnionHolding(
   t: TypeExpr,
   writtenTag: string,
   tags: readonly string[],
@@ -93,7 +97,9 @@ function firstUnionHolding(
   const hasEveryTag = (u: TypeExpr | null): boolean =>
     u?.kind === "TypeUnion" && tags.every((tag) => u.variants.some((v) => v.name === tag));
   const unions = sym.unionsByTag.get(writtenTag) ?? [];
-  return unions.find((u) => hasEveryTag(unaliasType(u, sym)) && assignable(t, u, sym));
+  const found = unions.find((u) => hasEveryTag(unaliasType(u, sym)) && assignable(t, u, sym));
+  if (found?.kind !== "TypeApp") return found;
+  return appliedTo(found, writtenVariants(t) ?? [], sym, t.pos) ?? found;
 }
 
 export function checkPatternBindsAreDistinct(pat: Pattern, errors: KumikiError[]): void {
