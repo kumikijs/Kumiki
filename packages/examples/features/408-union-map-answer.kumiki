@@ -1,13 +1,17 @@
-# Feature: a `map` whose call lands where a program's own union that reads as
-# an `Option` is declared, or whose receiver is such a union, has each answer
-# read as that `Option`'s payload, as a `map` between `Option`s does. So a
-# variant the fragment builds is held to its payload type: with `type Color =
-# Red | Blue(Int)`, `level.map(Blue("x"))` into `shade` or `fallback` is
-# E0201 at `"x"`, as it is between `Option`s.
+# Feature (errors.md): a `map` whose receiver and declared place are each an
+# `Option` or a program's own union that reads as one has each answer read
+# against the payload type, as a `map` between `Option`s does. So a variant
+# the fragment builds is held to its payload type: with `type Color = Red |
+# Blue(Int)`, `level.map(Blue("x"))` into `shade` or `fallback` is E0201 at
+# `"x"`. And a number literal headed for a `Float` payload is read as a
+# `Float`: `level.map(9007199254740993)` into `ratio`, a `Maybe(Float)`, is
+# not E0217, the error of an `Int` literal outside the safe range.
 #
 # `level` starts `Some(2)`. `paint` maps it into `shade`, a `Maybe(Color)`,
-# and into `fallback`, an `Option(Color)`, and both get `Some(Blue(2))`. Once
-# `clear` sets `level` to `None`, `paint` sets both to `None`.
+# and into `fallback`, an `Option(Color)`, and both get `Some(Blue(2))`; it
+# maps it into `ratio` too, which gets that literal as the nearest `Float`,
+# `Some(9007199254740992)`. Once `clear` sets `level` to `None`, `paint` sets
+# all three to `None`.
 
 type Maybe(T) = Some(T) | None
 type Color = Red | Blue(Int)
@@ -15,9 +19,11 @@ type Color = Red | Blue(Int)
 slot level    : Maybe(Int) = Some(2)
 slot shade    : Maybe(Color) = None
 slot fallback : Option(Color) = None
+slot ratio    : Maybe(Float) = None
 
 reducer paint on=ui.click(PaintBtn) do= shade    := level.map(Blue($1))
                                         fallback := level.map(Blue($1))
+                                        ratio    := level.map(9007199254740993)
 reducer clear on=ui.click(ClearBtn) do= level := None
 
 fn colorText(c: Color) -> Text

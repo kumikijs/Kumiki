@@ -43,7 +43,7 @@ describe("a map fragment's answer where a union that reads as an Option is on ei
       want: [TEXT_FOR_INT],
     },
     {
-      what: "a union mapped into a union that is no generic",
+      what: "a union mapped into a union that is not generic",
       row: { v: "Maybe(Int)", held: "Some(1)", a: "Shade", start: "None", rhs: BLUE_X },
       twin: { v: "Option(Int)", a: "Option(Color)" },
       want: [TEXT_FOR_INT],
@@ -73,6 +73,30 @@ describe("a map fragment's answer where a union that reads as an Option is on ei
       want: [],
     },
     {
+      what: "a number literal headed for a Float, from a union into an Option",
+      row: {
+        v: "Maybe(Int)",
+        held: "Some(1)",
+        a: "Option(Float)",
+        start: "None",
+        rhs: "v.map(9007199254740993)",
+      },
+      twin: { v: "Option(Int)", a: "Option(Float)" },
+      want: [],
+    },
+    {
+      what: "a number literal headed for a Float, from an Option into a union",
+      row: {
+        v: "Option(Int)",
+        held: "Some(1)",
+        a: "Maybe(Float)",
+        start: "None",
+        rhs: "v.map(9007199254740993)",
+      },
+      twin: { v: "Option(Int)", a: "Option(Float)" },
+      want: [],
+    },
+    {
       what: "a parse that skips the refinement the payload carries",
       row: {
         v: "Maybe(Text)",
@@ -84,30 +108,74 @@ describe("a map fragment's answer where a union that reads as an Option is on ei
       twin: { v: "Option(Text)", a: "Option(Option(Cents))" },
       want: [expect.stringMatching(/^E0242 /)],
     },
+    {
+      what: "a parse that skips the refinement, from a union into an Option",
+      row: {
+        v: "Maybe(Text)",
+        held: 'Some("1")',
+        a: "Option(Option(Cents))",
+        start: "None",
+        rhs: "v.map($1.parse-int)",
+      },
+      twin: { v: "Option(Text)", a: "Option(Option(Cents))" },
+      want: [expect.stringMatching(/^E0242 /)],
+    },
+    {
+      what: "a parse that skips the refinement, from an Option into a union",
+      row: {
+        v: "Option(Text)",
+        held: 'Some("1")',
+        a: "Maybe(Option(Cents))",
+        start: "None",
+        rhs: "v.map($1.parse-int)",
+      },
+      twin: { v: "Option(Text)", a: "Option(Option(Cents))" },
+      want: [expect.stringMatching(/^E0242 /)],
+    },
+    {
+      what: "an answer that is no item, left to the map's own type",
+      row: {
+        v: "Maybe(Int)",
+        held: "Some(1)",
+        a: "Maybe(Text)",
+        start: "None",
+        rhs: "v.map($1 + 1)",
+      },
+      twin: { v: "Option(Int)", a: "Option(Text)" },
+      want: [],
+    },
   ])("reads the answer of $what as on its Option twin", ({ row, twin, want }) => {
     const onTwin = summariesOf(program({ ...row, ...twin }));
     expect(onTwin).toEqual(want);
     expect(summariesOf(program(row))).toEqual(onTwin);
   });
 
+  // Each twin writes a union as the built-in type it reads as, so the row draws what its twin draws,
+  // and no reading of the answer.
   it.each([
     {
       what: "a union mapped into a union that does not read as an Option",
       row: { v: "Maybe(Int)", held: "Some(1)", a: "Pick", start: "Nothing", rhs: BLUE_X },
+      twin: { v: "Option(Int)" },
     },
     {
       what: "a union mapped into a List",
       row: { v: "Maybe(Int)", held: "Some(1)", a: "List(Color)", start: "[]", rhs: BLUE_X },
+      twin: { v: "Option(Int)" },
     },
     {
       what: "a union that reads as a Result mapped into a union that reads as an Option",
       row: { v: "Res(Int)", held: "Ok(1)", a: "Maybe(Color)", start: "None", rhs: BLUE_X },
+      twin: { v: "Result(Int, Text)", a: "Option(Color)" },
     },
     {
       what: "a union that reads as a Result mapped into the same union, as a Result's is",
       row: { v: "Res(Int)", held: "Ok(1)", a: "Res(Color)", start: 'Err("e")', rhs: BLUE_X },
+      twin: { v: "Result(Int, Text)", a: "Result(Color, Text)" },
     },
-  ])("leaves the answer of $what unread", ({ row }) => {
-    expect(summariesOf(program(row))).toEqual([]);
+  ])("leaves the answer of $what unread, as on its built-in twin", ({ row, twin }) => {
+    const onRow = summariesOf(program(row));
+    expect(onRow).not.toContain(TEXT_FOR_INT);
+    expect(onRow).toEqual(summariesOf(program({ ...row, ...twin })));
   });
 });
