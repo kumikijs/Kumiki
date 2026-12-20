@@ -32,7 +32,8 @@
       "expect": {
         "noErrors": true,
         "state": { "note": { "_tag": "None" } },
-        "domIncludes": ["no note"]
+        "domIncludes": ["no note"],
+        "domExcludes": ["note: "]
       }
     }
   ]

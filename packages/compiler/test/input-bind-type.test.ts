@@ -140,6 +140,14 @@ describe("an Option or Result bound whole is pointed at its payload, however it 
     expect(hintOf(decl, type, held)).toBe(true);
   });
 
+  it.each(UNIONS)("binds $type through .get, as the hint says", ({ decl, type, held }) => {
+    expect(
+      checkSource(
+        `${decl}\nslot v : ${type} = ${held}\ntile App = input(bind=v.get, type="number")\n${TAIL}`,
+      ),
+    ).toEqual([]);
+  });
+
   it("gives a union the message an Option gets, under its own name", () => {
     const [d] = checkSource(
       `type Pick = Some(Int) | None\nslot v : Pick = None\ntile App = input(bind=v)\n${TAIL}`,
