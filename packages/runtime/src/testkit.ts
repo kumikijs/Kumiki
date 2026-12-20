@@ -118,6 +118,21 @@ function testEvent(r: ReducerSpec, written: Record<string, unknown>): Record<str
   return { ...blank, pattern: pattern ?? (JSON.parse(route[1] as string) as string), ...fields };
 }
 
+const ROUTE_EVENT = /^route\.(enter|leave|error)\(/;
+
+// What a test hands `r` when its `given.event` writes `written`, with `live` already seeded. A
+// route reducer reads the current route as `$route`, as a live app hands it the route it enters,
+// leaves or failed to render; a reducer on any other trigger is handed none there either.
+function testPayload(
+  r: ReducerSpec,
+  written: Record<string, unknown>,
+  live: Record<string, unknown>,
+): Record<string, unknown> {
+  const payload: Record<string, unknown> = { $el: written, $event: testEvent(r, written) };
+  if (r.event.kind === "lifecycle" && ROUTE_EVENT.test(r.event.name)) payload.$route = live.route;
+  return payload;
+}
+
 export const _stdlibTest = {
   /** Whether a throw in the code under test is a panic, which is the test's outcome. */
   isPanic: isPanic as typeof isPanic,
@@ -133,8 +148,8 @@ export const _stdlibTest = {
   wild(kind: "any-id" | "slot", slot?: string): Record<string, unknown> {
     return slot === undefined ? { [WILD]: kind } : { [WILD]: kind, slot };
   },
-  /** The `$event` a test whose `given.event` writes `written` hands the reducer `r`. */
-  testEvent: testEvent as typeof testEvent,
+  /** What a test whose `given.event` writes `written` hands the reducer `r`, once `live` is seeded. */
+  testPayload: testPayload as typeof testPayload,
   /** Generate one value for a type descriptor (exposed for testing). */
   genValue(desc: GenDesc, rng: () => number): unknown {
     return genValue(desc, rng);
@@ -152,8 +167,11 @@ export const _stdlibTest = {
     this.resetLive(app.live, app.slots, state?.slots ?? {});
     const r = app.reducers.find((x) => x.name === name);
     if (!r) throw new Error(`reducer "${name}" not found`);
-    const ev = testEvent(r, event);
-    const settled = settleBatch(app.live, r.apply(app.live, { $el: event, $event: ev }), app.slots);
+    const settled = settleBatch(
+      app.live,
+      r.apply(app.live, testPayload(r, event, app.live)),
+      app.slots,
+    );
     if ("rejected" in settled) throw new RejectedStep(name, settled.rejected);
     return { slots: settled.slots };
   },
@@ -300,8 +318,7 @@ export const _stdlibTest = {
     try {
       const tr = app.reducers.find((r) => r.name === target);
       if (!tr) throw new Error(`reducer ${target} not found`);
-      const ev = testEvent(tr, el);
-      const res0 = tr.apply(live, { $el: el, $event: ev });
+      const res0 = tr.apply(live, testPayload(tr, el, live));
       if (writeSlots(tr.name, res0)) enqueue(res0.emits);
       // The reducer under test starts the chain, so the limit counts it first.
       let ran = 1;
