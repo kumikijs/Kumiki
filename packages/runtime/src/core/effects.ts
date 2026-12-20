@@ -458,9 +458,8 @@ export function readStatus(value: unknown): number | null {
 export type StatusHandlers = Pick<NonNullable<AppShape["http"]>, "on401" | "on403" | "on5xx">;
 
 /**
- * The reducer `http` names for the status an `err` value carries, which takes that value besides
- * the effect's own `.err` reducers. The live dispatcher, the server pass and replay all route
- * through here, so the three hand the same result to the same reducer.
+ * The reducer `http` names for the status an `err` value carries; `reducersReached` adds it to
+ * the effect's own `.err` reducers.
  */
 export function statusHandler(
   http: StatusHandlers | undefined,
@@ -476,7 +475,9 @@ export function statusHandler(
 /**
  * The reducers a result of `effect` reaches, in the order a run hands it to them: those declared
  * on its effect and outcome, then, for a failed one, the reducer `app.http` names for its status,
- * unless it is already one of them, so that it runs once.
+ * unless it is already one of them, so that it runs once, where it is declared. The live
+ * dispatcher, the server pass, replay and the reducer-test runner all take a result's reducers
+ * from here, so the four hand it to the same reducers in the same order.
  */
 export function reducersReached<R extends Pick<ReducerSpec, "name" | "event">>(
   app: { readonly reducers: readonly R[]; readonly http?: StatusHandlers | undefined },

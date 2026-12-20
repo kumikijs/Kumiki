@@ -3,9 +3,9 @@
 #
 # `refreshFailed` is `refresh`'s `.err` reducer, and `app.http`'s `on-5xx`
 # names it too. A 503 from `refresh` reaches it as that `.err` reducer, and
-# the status call that would follow is the same reducer, so it is not run a
-# second time: each failure adds one to `n`. The mount, the server pass,
-# replay and a reducer-test all deliver it once.
+# the status handler that would run next is the same reducer, so it does not
+# run a second time: each failure adds one to `n`. The mount, the server
+# pass, replay and a reducer-test all deliver it once.
 
 slot n : Int = 0
 

@@ -57,11 +57,18 @@ describe("reducersReached", () => {
       ["failed", "logged", "refreshFailed"],
     ],
     [
-      "a reducer `app.http` names that is one of the effect's `.err` reducers is reached once",
-      { on5xx: "logged" },
+      "a reducer `app.http` names that is one of the effect's `.err` reducers is reached once, where it is declared",
+      { on5xx: "failed" },
       "err",
       failure(503),
       ["failed", "logged"],
+    ],
+    [
+      "a reducer `app.http` names that is the effect's `.ok` reducer is reached after its `.err` reducers",
+      { on401: "saved" },
+      "err",
+      failure(401),
+      ["failed", "logged", "saved"],
     ],
     [
       "a status `app.http` names no reducer for adds none",
