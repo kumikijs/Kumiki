@@ -312,12 +312,14 @@ describe("resetLive", () => {
 describe("runReducerTestFlow (reducer-test effect mocks)", () => {
   type FlowInput = Parameters<typeof _stdlib.runReducerTestFlow>[0];
   type FlowApp = FlowInput["app"];
-  // `fetchUser` emits `loadUser`; its result drives `userLoaded` (.ok) or `userFailed` (.err).
+  // `fetchUser` emits `loadUser`; its result drives `userLoaded` (.ok) or `userFailed` (.err), and
+  // a failure with a 401 then `signedOut`, which `app.http` names for it.
   const makeFlowApp = (): FlowApp => ({
     slots: { users: { value: {} }, error: { value: "" } },
     live: {},
     effects: {},
     caps: [],
+    http: { on401: "signedOut" },
     reducers: [
       {
         name: "fetchUser",
@@ -339,6 +341,11 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
         name: "userFailed",
         event: { kind: "effect", effect: "loadUser", outcome: "err" },
         apply: (_live, p) => ({ slots: { error: (p as { $1: unknown }).$1 }, emits: [] }),
+      },
+      {
+        name: "signedOut",
+        event: { kind: "lifecycle", name: "app.http-401" },
+        apply: () => ({ slots: { users: {} }, emits: [] }),
       },
     ],
   });
@@ -405,6 +412,7 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
       live: {},
       effects: {},
       caps: [],
+      http: undefined,
       reducers: [
         {
           name: "ask",
@@ -469,6 +477,11 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
     ["the target", "fetchUser", okMock],
     ["an .ok reducer", "userLoaded", okMock],
     ["an .err reducer", "userFailed", { loadUser: { outcome: "err", value: "boom" } }],
+    [
+      "the reducer `app.http` names for a status",
+      "signedOut",
+      { loadUser: { outcome: "err", value: { status: 401, message: "HTTP 401" } } },
+    ],
   ])("a throw from %s", (_from, reducerName, mocks) => {
     it.each<[string, KumikiPanic, string]>([
       ["a panic, as its message", new KumikiPanic("boom"), 'panic: "boom"'],
@@ -498,6 +511,153 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
       const expectsPanic: FlowInput["expect"] = { kind: "panic", message: "not a function" };
       const go = () => run(throwing(reducerName, fault), { mocks, expect: expectsPanic });
       expect(thrownBy(go)).toBe(fault);
+    });
+  });
+
+  describe("a mocked `err` whose status `app.http` routes", () => {
+    type Outcome = "ok" | "err";
+    /** A reducer that appends `<name>:<$1.status>:<$2>` to `log`, and emits `then` if given. */
+    const logger = (
+      name: string,
+      event: FlowApp["reducers"][number]["event"],
+      then?: string,
+    ): FlowApp["reducers"][number] => ({
+      name,
+      event,
+      apply: (live, p) => ({
+        slots: {
+          log: [
+            ...(live.log as string[]),
+            `${name}:${String((p.$1 as { status?: unknown }).status)}:${String(p.$2)}`,
+          ],
+        },
+        emits: then ? [{ effect: then, args: [] }] : [],
+      }),
+    });
+    const lifecycle = (name: string) => ({ kind: "lifecycle" as const, name });
+    const onResult = (effect: string, outcome: Outcome) => ({
+      kind: "effect" as const,
+      effect,
+      outcome,
+    });
+
+    // `load` emits `fetchMe("u1")`. `app.http` names `signedOut` for a 401, `forbidden` for a 403
+    // and, for a 5xx, `refreshFailed`, which is declared on another effect's `.err`.
+    const statusApp = (opts: {
+      errReducer?: boolean;
+      okReducer?: boolean;
+      http?: FlowApp["http"] | "none";
+      signedOutEmits?: string;
+      cacheCleared?: boolean;
+    }): FlowApp => ({
+      slots: { log: { value: [] } },
+      live: {},
+      effects: {},
+      caps: [],
+      http:
+        opts.http === "none"
+          ? undefined
+          : (opts.http ?? { on401: "signedOut", on403: "forbidden", on5xx: "refreshFailed" }),
+      reducers: [
+        {
+          name: "load",
+          event: { kind: "ui", ev: "click" },
+          apply: () => ({ slots: {}, emits: [{ effect: "fetchMe", args: ["u1"] }] }),
+        },
+        ...(opts.errReducer ? [logger("meFailed", onResult("fetchMe", "err"))] : []),
+        ...(opts.okReducer ? [logger("meLoaded", onResult("fetchMe", "ok"))] : []),
+        logger("signedOut", lifecycle("app.http-401"), opts.signedOutEmits),
+        logger("forbidden", lifecycle("app.http-403")),
+        logger("refreshFailed", onResult("refresh", "err")),
+        ...(opts.cacheCleared ? [logger("cacheCleared", onResult("clearCache", "ok"))] : []),
+      ],
+    });
+
+    /** Runs `load` with `fetchMe` mocked, and `others` besides, expecting `log` and `effects`. */
+    const flow = (
+      app: FlowApp,
+      mock: { outcome: Outcome; status: number },
+      log: string[],
+      effects: Emit[] = [],
+      others: FlowInput["mocks"] = {},
+    ) => {
+      _stdlib.resetLive(app.live, app.slots, { log: [] });
+      const { outcome, status } = mock;
+      const result = _stdlib.runReducerTestFlow({
+        name: "t",
+        app,
+        target: "load",
+        el: {},
+        mocks: { ...others, fetchMe: { outcome, value: { status, message: `HTTP ${status}` } } },
+        expect: expected(
+          { log },
+          effects.map((e) => ({ ...e, argsSpecified: true })),
+        ),
+      });
+      return { written: app.live.log, result };
+    };
+
+    it.each<[string, Parameters<typeof statusApp>[0], number, string[]]>([
+      ["runs the reducer `on-401` names on a 401", {}, 401, ["signedOut:401:u1"]],
+      ["runs the reducer `on-403` names on a 403", {}, 403, ["forbidden:403:u1"]],
+      [
+        "runs the reducer `on-5xx` names on a 503, though it is declared on another effect's .err",
+        {},
+        503,
+        ["refreshFailed:503:u1"],
+      ],
+      [
+        "runs it after the effect's own .err reducer, with the same binds",
+        { errReducer: true },
+        401,
+        ["meFailed:401:u1", "signedOut:401:u1"],
+      ],
+    ])("%s", (_, opts, status, log) => {
+      const { written, result } = flow(statusApp(opts), { outcome: "err", status }, log);
+      expect(written).toEqual(log);
+      expect(result.pass).toBe(true);
+    });
+
+    it.each<[string, FlowInput["mocks"], string[], Emit[]]>([
+      [
+        "leaving one no mock answers residual",
+        {},
+        ["signedOut:401:u1"],
+        [{ effect: "clearCache", args: [] }],
+      ],
+      [
+        "delivering one a mock answers to its reducers",
+        { clearCache: { outcome: "ok", value: { status: 204 } } },
+        ["signedOut:401:u1", "cacheCleared:204:undefined"],
+        [],
+      ],
+    ])("goes on with the handler's emits, %s", (_, others, log, residual) => {
+      const app = statusApp({ signedOutEmits: "clearCache", cacheCleared: true });
+      const { written, result } = flow(app, { outcome: "err", status: 401 }, log, residual, others);
+      expect(written).toEqual(log);
+      expect(result.pass).toBe(true);
+    });
+
+    it.each<[string, Parameters<typeof statusApp>[0], number]>([
+      ["a status `app.http` names no reducer for", {}, 404],
+      ["a 401 when `app.http` names no handler", { http: { on403: "forbidden" } }, 401],
+      ["a 401 when the app has no `app.http`", { http: "none" }, 401],
+    ])("still fails %s, which no .err reducer takes, as unhandled", (_, opts, status) => {
+      const { written, result } = flow(statusApp(opts), { outcome: "err", status }, []);
+      expect(written).toEqual([]);
+      expect(result.pass).toBe(false);
+      expect(result.actual).toBe("unhandled effect error: fetchMe (no .err reducer)");
+    });
+
+    it("leaves an `ok` result that carries a status to the .ok reducers", () => {
+      const log = ["meLoaded:401:u1"];
+      const { written, result } = flow(
+        statusApp({ okReducer: true }),
+        { outcome: "ok", status: 401 },
+        log,
+      );
+      expect(written).toEqual(log);
+      expect(result.pass).toBe(true);
     });
   });
 });
