@@ -39,7 +39,7 @@ export function parseMockArg(arg: string): { effect: string; policy: EpisodeMock
   }
   const outcome = call[1] as "ok" | "err";
   const payload = call[2]?.trim() ?? "";
-  // As in a test's mock: an empty outcome would reach the reducer as `null` nobody wrote.
+  // A test's mock refuses this too (E0213): the reducer would get a value nobody wrote.
   if (payload === "") {
     throw new Error(
       `invalid --mock '${arg}': an outcome takes exactly one JSON value; write ${outcome}(null) for null`,

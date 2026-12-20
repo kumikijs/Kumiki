@@ -13,14 +13,12 @@
 #     --mock 'persist: err("quota")'
 #
 # hands `persistFailed` the text "quota", and `--mock 'persist: ok(null)'`
-# runs `persistOk`, with `null` for the `Unit` value. `ok()` and `err()` name
-# no value, so they are refused as any malformed `--mock` is:
-#
-#   invalid --mock 'persist: err()': an outcome takes exactly one JSON value; write err(null) for null
-#
-# and the replay exits 2 without replaying an episode.
-#
-# `packages/cli/test/replay.test.ts` replays the fixture with each of these.
+# runs `persistOk`, with `null` for the `Unit` value. `persist` fails with
+# `Text`, so `--mock 'persist: err(null)'` hands `persistFailed` the text
+# "null", the JSON text of `null`.
+# `ok()` and `err()` name no value, so they are refused as any malformed
+# `--mock` is, with an `invalid --mock` message, and the replay exits 2
+# without replaying an episode.
 
 slot count  : Int  = 0
 slot status : Text = ""
