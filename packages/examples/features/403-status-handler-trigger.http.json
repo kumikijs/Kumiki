@@ -1,0 +1,3 @@
+{
+  "GET /api/me": [{ "status": 401, "text": "no session" }, { "status": 403, "text": "forbidden" }]
+}
