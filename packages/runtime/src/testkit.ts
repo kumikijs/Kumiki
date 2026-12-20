@@ -139,9 +139,9 @@ export const _stdlibTest = {
   /** Whether a throw in the code under test is a panic, which is the test's outcome. */
   isPanic: isPanic as typeof isPanic,
   /**
-   * A reducer-test's `expect`, evaluated where the test evaluates it. A panic there is the test's
-   * failure, not a throw in its body; anything else points at the compiler or the runtime, so it
-   * is a throw in the test's body and keeps its kind.
+   * Takes a reducer-test's `expect` as a thunk, so a panic in it is caught where the test body
+   * evaluates it. That panic is the test's failure, not a throw in its body; anything else points
+   * at the compiler or the runtime, so it is a throw in the test's body and keeps its kind.
    */
   reducerExpect(build: () => ReducerExpect): EvaluatedExpect {
     try {
@@ -277,13 +277,13 @@ export const _stdlibTest = {
     expect: EvaluatedExpect;
   }): TestResult {
     const { name, target, givenSlots, slotMetas, result, panic, expect } = input;
-    if (expect.kind === "unevaluated") return unevaluatedExpect(name, expect.panic);
     // No `?? {}` fallback: a caller that forgets `slotMetas` must throw here, not silently lose every refinement check and pass a batch the app refuses.
     const settled = settleBatch(givenSlots, result, slotMetas);
+    if ("rejected" in settled) reportRejectedBatch(target, settled.rejected);
+    if (expect.kind === "unevaluated") return unevaluatedExpect(name, expect.panic);
     if (!("rejected" in settled)) {
       return compareReducerExpect(name, settled.slots, settled.emits, panic, expect);
     }
-    reportRejectedBatch(target, settled.rejected);
     return compareReducerExpect(name, { ...givenSlots }, [], panic, expect);
   },
   runReducerTestFlow(input: {
@@ -295,7 +295,6 @@ export const _stdlibTest = {
     expect: EvaluatedExpect;
   }): TestResult {
     const { name, app, target, el, mocks, expect } = input;
-    if (expect.kind === "unevaluated") return unevaluatedExpect(name, expect.panic);
     const { live, slots } = app;
     const residual: { effect: string; args: unknown[] }[] = [];
     // `input` is what a mount binds as an `.ok` / `.err` reducer's `$2`: the emit's argument.
@@ -364,6 +363,9 @@ export const _stdlibTest = {
       if (!isPanic(e)) throw e;
       panic = e.message || "KumikiPanic";
     }
+    // After the chain, as a test without mocks runs its reducer before its `expect`: a throw that is
+    // not a panic keeps its kind either way, and this failure takes the place of a panic or a cut.
+    if (expect.kind === "unevaluated") return unevaluatedExpect(name, expect.panic);
     // Ahead of every `expect`: the slots and the effects are where the chain was stopped, not
     // where it would have ended, so a slot mismatch would name the symptom.
     if (cut !== null) {

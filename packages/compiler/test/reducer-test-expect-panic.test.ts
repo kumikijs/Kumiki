@@ -1,28 +1,38 @@
 // A reducer-test's `expect` is an expression the generated test evaluates, and evaluating it can
 // panic. That panic fails the test at `(expect)`, whatever the reducer did; one in `given` is still
-// a throw in the test's body. The generated tests are run rather than read, because where each
-// panic lands is the question.
+// a throw in the test's body, as is a fault in the reducer that is not a panic. The generated tests
+// are run rather than read, because where each throw lands is the question.
 
 import type { TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { loadTests, runTest } from "./helpers/module.ts";
+import {
+  compileOrFail,
+  LOADABLE,
+  loadTestedApp,
+  type ReducerShape,
+  runTest,
+} from "./helpers/module.ts";
 
 const APP = `slot items : List(Int) = [1, 2]
 slot at    : Int       = 0
 slot shown : Text      = ""
 
-reducer take on=ui.click(TakeBtn) do= shown := items[at].show
+effect save cap=storage.write in=Text out=Result(Unit, Text)
+
+reducer take on=ui.click(TakeBtn) do=
+    shown := items[at].show
+    emit save(shown)
 
 tile TakeBtn = button(text="Take") {id: "take"}
 tile App = column(TakeBtn, text(shown))
 
 app PanicInExpect
-    caps   = []
+    caps   = [storage.write]
     routes = {"/" -> App, "/404" -> App}
     init   = []
 `;
 
-/** At 5 `take` panics, as `items` holds two; at 1 it writes "2". */
+/** At 5 `take` panics, as `items` holds two; at 1 it writes "2" and emits `save`. */
 const AT = { panics: 5, writes: 1 } as const;
 type Outcome = keyof typeof AT;
 
@@ -34,7 +44,7 @@ type Case = { name: string; given: string; expect: string };
 
 const PANICKING_EXPECTS = [
   '{panic: panic("x")}',
-  '{panic: "Index " + panic("x")}',
+  '{slots: {shown: "2"}, effects: [save(panic("x"))]}',
   '{slots: {shown: panic("x")}, effects: []}',
 ];
 
@@ -64,13 +74,13 @@ const EVALUATING: (Case & { pass: boolean })[] = [false, true].flatMap((mocked) 
   {
     name: `expects-the-write${mocked ? "-mocked" : ""}`,
     given: given(AT.writes, mocked),
-    expect: '{slots: {shown: "2"}, effects: []}',
+    expect: '{slots: {shown: "2"}, effects: [save("2")]}',
     pass: true,
   },
   {
     name: `expects-another-write${mocked ? "-mocked" : ""}`,
     given: given(AT.writes, mocked),
-    expect: '{slots: {shown: "1"}, effects: []}',
+    expect: '{slots: {shown: "1"}, effects: [save("2")]}',
     pass: false,
   },
 ]);
@@ -89,8 +99,14 @@ test ${c.name} =
 
 const SRC = APP + [...PANICKING, ...EVALUATING, GIVEN_PANICS].map(testOf).join("");
 
+const loadPanicApp = (prefix: string) =>
+  loadTestedApp<{ reducers: ReducerShape[] }>(
+    compileOrFail(SRC, { ...LOADABLE, includeTests: true }),
+    prefix,
+  );
+
 describe("a reducer-test whose expect panics", () => {
-  const testsP = loadTests(SRC, "reducer-test-expect-panic");
+  const testsP = loadPanicApp("reducer-test-expect-panic").then((app) => app._tests);
   const run = async (name: string): Promise<TestResult> => runTest(await testsP, name);
 
   it.each(
@@ -118,5 +134,28 @@ describe("a reducer-test whose expect panics", () => {
     await expect(run(GIVEN_PANICS.name)).rejects.toThrow(
       "Index 1 is out of range for a List of length 1",
     );
+  });
+});
+
+describe("a reducer-test whose expect panics, where the reducer throws a fault that is not a panic", () => {
+  const fault = new TypeError("x.map is not a function");
+  // The program has no such fault, so `take` is replaced with code that throws one.
+  const testsP = loadPanicApp("reducer-test-expect-panic-fault").then((app) => {
+    for (const r of app.reducers) {
+      if (r.name === "take")
+        r.apply = () => {
+          throw fault;
+        };
+    }
+    return app._tests;
+  });
+  const run = async (name: string): Promise<TestResult> => runTest(await testsP, name);
+
+  it.each(
+    PANICKING.filter((c) => c.outcome === "writes").map(
+      (c) => [c.expect, c.mocked ? "with" : "without", c.name] as const,
+    ),
+  )("lets the fault out ahead of %s, %s mocks", async (_ex, _mocks, name) => {
+    await expect(run(name)).rejects.toBe(fault);
   });
 });

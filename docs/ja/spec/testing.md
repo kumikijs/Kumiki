@@ -132,7 +132,7 @@ FAIL  addTodo-empty
   diff at:  (expect)
 ```
 
-`given.mocks` があっても同じように失敗する（[§8.5](#_8-5-effect-mock)）。`given` の panic と、tile-test の `expect` の panic（[§8.4](#_8-4-tile-snapshot-tests)）は、これまでどおりテスト本体が投げたものであり、`error:` 行で報告される（[§8.7.1](#_8-7-1-output)）。
+`given.mocks` があっても同じように失敗する（[§8.5](#_8-5-effect-mock)）。一方、reducer-test の `given` の panic と、tile-test（[§8.4](#_8-4-tile-snapshot-tests)）や episode-test（[§8.6](#_8-6-episode-replay)）の `expect` の panic は、テスト本体が投げたものとして `error:` 行で報告される（[§8.7.1](#_8-7-1-output)）。
 
 ### 8.2.5 route slot {#_8-2-5-the-route-slot}
 

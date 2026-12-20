@@ -247,7 +247,7 @@ FAIL  addTodo-empty
   diff at:  (expect)
 ```
 
-It fails the same way with `given.mocks` ([§8.5](#_8-5-effect-mock)). A panic in `given`, or in a tile-test's `expect` ([§8.4](#_8-4-tile-snapshot-tests)), is still a throw in the test's body, reported on an `error:` line ([§8.7.1](#_8-7-1-output)).
+It fails the same way with `given.mocks` ([§8.5](#_8-5-effect-mock)). A panic in a reducer-test's `given`, or in the `expect` of a tile-test ([§8.4](#_8-4-tile-snapshot-tests)) or an episode-test ([§8.6](#_8-6-episode-replay)), is still a throw in the test's body, reported on an `error:` line ([§8.7.1](#_8-7-1-output)).
 
 ### 8.2.5 The route slot
 

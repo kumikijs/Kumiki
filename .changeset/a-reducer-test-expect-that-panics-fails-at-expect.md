@@ -1,4 +1,5 @@
 ---
+"@kumikijs/cli": patch
 "@kumikijs/compiler": patch
 "@kumikijs/runtime": patch
 ---
@@ -21,4 +22,6 @@ FAIL  panics (0ms)
   diff at:  (expect)
 ```
 
-A panic in `given`, or in a tile-test's `expect`, is still a throw in the test's body, on an `error:` line, and anything but a panic in an `expect` keeps its kind. `testing.md` states the rule, in both language tracks.
+A panic in a reducer-test's `given`, or in the `expect` of a tile-test or an episode-test, is still a throw in the test's body, on an `error:` line. A throw that is not a panic, in the reducer or in an `expect`, keeps its kind with or without `given.mocks`. `testing.md` states the rule, in both language tracks.
+
+`kumiki fix --auto-patch` and the MCP `kumiki_auto_patch` tool skip a test whose `expect` panicked with `reason: expect-panicked`, since there is no expected value to patch toward.

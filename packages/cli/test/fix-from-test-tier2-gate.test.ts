@@ -93,6 +93,14 @@ const THROWING_TEST = [
 ];
 const THROWN = "Index 3 is out of range for a List of length 1";
 
+/** Its `expect` panics with {@link THROWN}, so there is no expected value to patch toward. */
+const PANICKING_EXPECT_TEST = [
+  "test expect-panics =",
+  "    reducer-test inc",
+  "        given  = {slots: {count: 0}, event: {type: ui.click, target: Btn1}}",
+  "        expect = {slots: {count: [1][3]}, effects: []}",
+];
+
 /** A failing reducer-test result on `slots.count`, for calling the planner directly. */
 const failingLeaf = (actual: unknown, expected: unknown): TestResult => ({
   name: "t",
@@ -372,6 +380,27 @@ describe("the gate judges only tests that passed before", () => {
 
     expect(outcome.status).toBe("applied");
     expect(readFileSync(file, "utf8")).toContain("fn step() -> Int = 2");
+  });
+});
+
+describe("a test whose expect panics", () => {
+  it("is a failing test at (expect), with no patch planned from it", async () => {
+    const file = seedLines([...DIGIT_IN_IDENTIFIER, ...PANICKING_EXPECT_TEST]);
+    const { result: outcome, lines } = await printed(() =>
+      fixFromTest(file, "expect-panics", false),
+    );
+
+    expect(outcome.status).toBe("no-patch");
+    if (outcome.status === "no-patch") expect(outcome.reason).toBe("expect-panicked");
+    expect(lines.join("\n")).toContain(
+      [
+        '(no auto-patch available) for failing test "expect-panics":',
+        "  expected: an expect that evaluates",
+        `  actual:   panic: "${THROWN}"`,
+        "  diff at:  (expect)",
+        "  reason: expect-panicked",
+      ].join("\n"),
+    );
   });
 });
 

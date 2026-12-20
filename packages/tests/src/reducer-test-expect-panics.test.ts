@@ -3,6 +3,7 @@ import { testFile } from "@kumikijs/cli";
 import { feature } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { writeSource } from "./helpers/load.ts";
+import { outcomesOf } from "./helpers/outcomes.ts";
 import { editedIn } from "./helpers/source.ts";
 
 const EXAMPLE = feature("414-reducer-test-expect-panics");
@@ -17,10 +18,10 @@ async function runWith(test: string, from: string, to: string) {
 
 describe("a reducer-test whose expect panics", () => {
   it("passes every test the example writes", async () => {
-    expect((await testFile(EXAMPLE)).map((r) => [r.name, r.pass])).toEqual([
-      ["take-shows-the-item", true],
-      ["take-past-the-end-panics", true],
-      ["take-past-the-end-panics-mocked", true],
+    expect(await outcomesOf(EXAMPLE)).toEqual([
+      ["take-shows-the-item", true, ""],
+      ["take-past-the-end-panics", true, ""],
+      ["take-past-the-end-panics-mocked", true, ""],
     ]);
   });
 
