@@ -65,7 +65,7 @@ Private packages:
 | Package | Role |
 |---|---|
 | `@kumikijs/examples` | `features/` (one feature per file) and `apps/` (size-ordered apps), each optionally with `.scenario.json` / `.http.json` / `.browser.json` beside it. `src/index.ts` exports their paths (`feature(name)`, `app(name)`, `allFiles()`, `scenarioCases()`, …) — tests import fixtures from here instead of walking relative paths. |
-| `@kumikijs/tests` | Integration tests that need compiler + runtime + CLI together, in `src/`. `examples.test.ts` compiles, smokes and mounts every example; `scenarios.test.ts` runs every scenario. |
+| `@kumikijs/tests` | Integration tests that need compiler + runtime + CLI together, in `src/`. The `examples-<n>.test.ts` shards compile, smoke and mount every example and run its test blocks; the `scenarios-<n>.test.ts` shards run every scenario. |
 | `@kumikijs/e2e` | Real-browser tier (Playwright/Chromium), runs the `.browser.json` fixtures. |
 | `@kumikijs/benchmarks` | Learning-cost, token and bundle-size benchmarks. Baseline sources there are frozen inputs — never reformat them. |
 | `docs` (`@kumikijs/docs`) | VitePress site: spec, guide, playground, example showcase. |
@@ -86,7 +86,7 @@ The repo's policy is "**looking at it resolves every question**" — questions a
 - **New feature** → update `docs/spec/` (authoritative) **and** add a working example to `packages/examples/`.
 - **Bug** → add a minimal repro to `packages/examples/` with a scenario that pins the behavior, plus a regression test in the package that owns the bug (`packages/<pkg>/test/`; `packages/tests/` only when it needs several packages), then fix.
 - **Spec ⇆ implementation discrepancy** → the spec wins; record which side to fix in the PR description.
-- **Every example must pass check + build + smoke**, and every app example ships a `scenario.json` — `@kumikijs/tests` enforces this in CI.
+- **Every example must pass check + build + smoke and its own test blocks**, and every app example ships a `scenario.json` — `@kumikijs/tests` enforces this in CI.
 
 Follow **TDD (t_wada style)**: Design → Acceptance Criteria (as AC, no code) → test code → implementation → iterate. Don't jump straight to implementation.
 

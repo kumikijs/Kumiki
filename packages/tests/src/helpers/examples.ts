@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { atPageRoot, readHttpFixture, useHttpFixture } from "@kumikijs/cli";
-import { A11Y_CODES, compile, type KumikiError } from "@kumikijs/compiler";
+import { atPageRoot, readHttpFixture, testFile, useHttpFixture } from "@kumikijs/cli";
+import { A11Y_CODES, compile, type KumikiError, lex, parse } from "@kumikijs/compiler";
 import { nodeRuntimeBundleReader, resolveCapabilities } from "@kumikijs/compiler/node";
 import { exampleLabel } from "@kumikijs/examples";
 import { _stdlib, mount, smoke } from "@kumikijs/runtime";
@@ -72,13 +72,30 @@ async function expectSurvivesSmoke(file: string): Promise<void> {
   });
 }
 
-/** The corpus guard for each of `files`: it compiles, passes strict a11y, mounts and survives smoke. */
+/** Every test block in the file at `file` passes, as `kumiki test` runs them. */
+async function expectTestBlocksPass(file: string): Promise<void> {
+  // A run loads the program once more, with its tests compiled in: not worth it for no tests.
+  const { defs } = parse(lex(readFileSync(file, "utf8")));
+  if (!defs.some((d) => d.kind === "TestDef")) return;
+  const results = await testFile(file, resolveCapabilities(file));
+  expect(results.filter((r) => !r.pass)).toEqual([]);
+}
+
+/** One thing the corpus guard asks of every example: `run` throws when the example at a path fails it. */
+export type ExampleCheck = { name: string; run: (file: string) => void | Promise<void> };
+
+export const exampleChecks: readonly ExampleCheck[] = [
+  {
+    name: "compiles, passes strict a11y, and calls only helpers the runtime has",
+    run: expectCompiles,
+  },
+  { name: "mounts, survives smoke, and renders no literal undefined", run: expectSurvivesSmoke },
+  { name: "passes its own test blocks", run: expectTestBlocksPass },
+];
+
+/** The corpus guard for each of `files`: every one of `exampleChecks`. */
 export function describeExamples(files: readonly string[]): void {
   describe.each(files.map((file) => ({ file, name: exampleLabel(file) })))("$name", ({ file }) => {
-    it("compiles, passes strict a11y, and calls only helpers the runtime has", () => {
-      expectCompiles(file);
-    });
-
-    it("mounts, survives smoke, and renders no literal undefined", () => expectSurvivesSmoke(file));
+    it.each(exampleChecks)("$name", ({ run }) => run(file));
   });
 }

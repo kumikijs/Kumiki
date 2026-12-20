@@ -753,6 +753,7 @@ The example corpus (`packages/tests`) is the standing guarantee that **a broken 
 
 - compile, including under `strictA11y`, and call only runtime helpers the runtime exports;
 - mount in a headless DOM (happy-dom), survive `smoke`, and render no text node that is literally `"undefined"`;
+- pass every test block it has (`reducer-test`, `tile-test`, `property-test`, `episode-test`), run as `kumiki test` runs them;
 - pass its scenario, if it ships one (every app example does).
 
 These run in default CI, with no browser binaries.
