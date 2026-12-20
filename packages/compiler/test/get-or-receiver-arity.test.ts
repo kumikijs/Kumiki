@@ -95,10 +95,10 @@ describe("a receiver the checker cannot decide stays silent", () => {
     expect(codesOf(withCall(`slot sink : Int = 0`, `$event.get-or(0)`))).not.toContain("E0213");
   });
 
-  it("does not report the count on a union receiver", () => {
+  it("leaves a union that reads as neither an Option nor a Result to E0108", () => {
     const decls = `type F = All | Done\nslot f : F = All\nslot sink : Int = 0`;
-    expect(codesOf(withCall(decls, `f.get-or(0)`))).not.toContain("E0213");
-    expect(codesOf(withCall(decls, `f.get-or("k", 0)`))).not.toContain("E0213");
+    expect(codesOf(withCall(decls, `f.get-or(0)`))).toEqual(["E0108"]);
+    expect(codesOf(withCall(decls, `f.get-or("k", 0)`))).toEqual(["E0108"]);
   });
 });
 

@@ -7,6 +7,7 @@ import type { EpisodeLogEntry, TestResult } from "@kumikijs/runtime";
 import { renderToString } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
+import { untimed } from "./helpers/episodes.ts";
 import { loadApp, writeSource } from "./helpers/load.ts";
 
 const EXAMPLE = feature("400-replay-entry-result-missing");
@@ -14,16 +15,6 @@ const FIXTURE = EXAMPLE.replace(/\.kumiki$/, ".fixture.jsonl");
 
 const [recorded] = parseEpisodeLogText(readFileSync(FIXTURE, "utf8")) as EpisodeLogEntry[];
 const bootstrap = defined(recorded, "the fixture's bootstrap");
-
-/** An episode as the log keeps it, less its id and the times each line was written. */
-function untimed(ep: EpisodeLogEntry): unknown {
-  const { ts: _ts, ...trigger } = ep.trigger;
-  return {
-    trigger,
-    status: ep.status,
-    steps: ep.steps.map(({ ts: _stepTs, ...step }) => step),
-  };
-}
 
 async function replayEntryResult(path: string): Promise<Omit<TestResult, "ms">> {
   const { ms: _ms, ...result } = defined(

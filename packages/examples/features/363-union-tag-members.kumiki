@@ -1,0 +1,47 @@
+# Feature (stdlib.md): a program's own union has `show`, the `is-` member of
+# `Option` or `Result` for each of their tags it names, and their other members
+# when every variant is one of their tags.
+#
+# `Health` names `Ok`, so `health.is-ok` tests for it. `Pick` is `Some(Int) |
+# None`, so it reads as an `Option(Int)`: `pick.get-or(0)` is its payload, or 0.
+#
+# Any other member is E0108 on a union. `health.is-err` is refused, since
+# `Health` names no `Err`, and so is `health.get`: `Degraded` is no tag of a
+# `Result`, and `.get` on it would hand the variant itself back. `Box` names
+# none of those tags, so `box.filter($1 > 0)` or `box.keys` is refused too, and
+# its payload is read with a match, as `contents` does.
+
+type Health = Ok | Degraded | Down
+type Pick = Some(Int) | None
+type Box(T) = Full(T) | Empty
+
+slot health : Health = Ok
+slot pick : Pick = Some(4)
+slot box : Box(Int) = Full(3)
+
+fn contents(b: Box(Int)) -> Int = match b with | Full(n) -> n | Empty -> 0
+
+reducer degrade on=ui.click(Degrade)
+    do= health := Degraded
+
+reducer unpick on=ui.click(Unpick)
+    do= pick := None
+
+reducer empty on=ui.click(EmptyBox)
+    do= box := Empty
+
+tile Degrade = button(text="degrade") {id: "degrade"}
+tile Unpick = button(text="unpick") {id: "unpick"}
+tile EmptyBox = button(text="empty") {id: "empty"}
+
+tile App = column(
+  row(Degrade, Unpick, EmptyBox),
+  text("healthy: " + health.is-ok.show),
+  text("picked: " + pick.get-or(0).show),
+  text("contents: " + contents(box).show),
+  text("box: " + box.show))
+
+app UnionTagMembers
+  caps   = []
+  routes = {"/" -> App, "/404" -> App}
+  init   = []

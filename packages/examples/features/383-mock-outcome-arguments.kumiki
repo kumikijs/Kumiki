@@ -1,0 +1,53 @@
+# Feature: a test's mock outcome carries one payload, as the result it stands
+# for does. `wipe` answers `Result(Unit, Text)`, so the test mocks its ok as
+# `ok(())`, with the one `Unit` value; `save` fails with `Text`, so its err
+# mock is `err("disk full")`, and the `.err` reducer receives that text.
+# `delay(ms, outcome)` takes the milliseconds and that one outcome.
+#
+# `ok()`, `err()`, `ok((), "x")` or `delay(10, ok(()), 7)` as a mock is E0213:
+# a missing payload would reach the reducer as `null`, and an extra argument
+# would be dropped.
+
+slot shown : Text = "idle"
+
+effect save cap=storage.write
+            in=Text
+            out=Result(Unit, Text)
+            map-request={key: "note", value: $1}
+
+effect wipe cap=storage.write
+            in=Unit
+            out=Result(Unit, Text)
+
+reducer goSave on=ui.click(SaveBtn) do= emit save("hello")
+reducer goWipe on=ui.click(WipeBtn) do= emit wipe()
+
+reducer saved      on=save.ok(_, _)   do= shown := "saved"
+reducer wiped      on=wipe.ok(_, _)   do= shown := "wiped"
+reducer saveFailed on=save.err($e, _) do= shown := "save failed: " + $e
+reducer wipeFailed on=wipe.err($e, _) do= shown := "wipe failed: " + $e
+
+tile SaveBtn = button(text="Save") {id: "save"}
+tile WipeBtn = button(text="Wipe") {id: "wipe"}
+
+tile App = column(SaveBtn, WipeBtn, text("shown: " + shown)) {pad: "lg", gap: "md"}
+
+app MockOutcomeArguments
+    caps   = [storage.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test a-unit-ok-carries-unit =
+    reducer-test goWipe
+        given  = {slots: {shown: "idle"}, event: {type: ui.click, target: WipeBtn}, mocks: {wipe: ok(())}}
+        expect = {slots: {shown: "wiped"}, effects: []}
+
+test an-err-carries-its-text =
+    reducer-test goSave
+        given  = {slots: {shown: "idle"}, event: {type: ui.click, target: SaveBtn}, mocks: {save: err("disk full")}}
+        expect = {slots: {shown: "save failed: disk full"}, effects: []}
+
+test a-delay-takes-ms-and-one-outcome =
+    reducer-test goSave
+        given  = {slots: {shown: "idle"}, event: {type: ui.click, target: SaveBtn}, mocks: {save: delay(10, ok(()))}}
+        expect = {slots: {shown: "saved"}, effects: []}

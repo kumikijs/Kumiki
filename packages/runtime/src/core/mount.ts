@@ -6,7 +6,7 @@ import {
   installLogEffect,
   makeCapabilityRegistry,
   makeEffectDispatcher,
-  readStatus,
+  statusHandler,
   withAnalyticsDefault,
   withPolicyKey,
 } from "./effects.ts";
@@ -28,7 +28,12 @@ import {
 } from "./panic.ts";
 import { reconcileTree } from "./reconcile.ts";
 import { makeReconcileDiag } from "./reconcile-diag.ts";
-import { computeSlotDiffs, reportRejectedBatch, type SlotMeta, slotAccepts } from "./refinement.ts";
+import {
+  computeSlotDiffs,
+  reportRejectedBatch,
+  type SlotMeta,
+  slotWriteAccepted,
+} from "./refinement.ts";
 import {
   fromLogger,
   type RenderPanic,
@@ -56,8 +61,10 @@ import {
   NONE,
   own,
   type ParsedRoute,
+  putSlot,
   type ReducerSpec,
   type Router,
+  seedSlotDefaults,
   type TileNode,
 } from "./types.ts";
 
@@ -166,21 +173,23 @@ export function mountCore(
     );
   }
   // A slot whose initial value threw has no value to start from, so the app does not start, unless
-  // the server's snapshot holds one to start it from instead.
+  // the server's snapshot holds one to start it from instead. A volatile slot takes no entry: a
+  // server whose version does not declare it volatile may still have written one.
   const snapshot = options.ssrSnapshot;
   const unbuilt = Object.entries(app.slots).filter(
-    ([name, meta]) => "thrown" in meta && !(snapshot && Object.hasOwn(snapshot, name)),
+    ([name, meta]) =>
+      "thrown" in meta && !(snapshot && !meta.volatile && Object.hasOwn(snapshot, name)),
   );
   if (unbuilt.length > 0) return mountUnstartable(target, unbuilt, options);
   const episode: EpisodeLogger | null = options.episodeLogger ?? null;
   const diag = options.onDiagnostic ? makeReconcileDiag(options.onDiagnostic, options) : undefined;
   if (!app.live) {
     app.live = {};
-    for (const [k, v] of Object.entries(app.slots)) app.live[k] = v.value;
+    seedSlotDefaults(app.live, app.slots);
   }
-  if (options.ssrSnapshot) {
-    for (const [k, v] of Object.entries(options.ssrSnapshot)) {
-      if (k in app.slots) app.live[k] = v;
+  if (snapshot) {
+    for (const [k, v] of Object.entries(snapshot)) {
+      if (Object.hasOwn(app.slots, k) && !app.slots[k]?.volatile) putSlot(app.live, k, v);
     }
   }
   if (!("route" in app.live)) {
@@ -458,15 +467,18 @@ export function mountCore(
   // `current` turns false once a navigation one of these reducers emitted has superseded the move,
   // so the rest of the chain does not run against a route the app has already left. Until then
   // each runs whatever the ones before it threw, as the reducers on any lifecycle event do.
+  // For `leave`, `move` is the move leaving `route`: what the reducers emit is dispatched for it,
+  // so a dialog one of them opens can hold it.
   function fireRouteEvent(
     kind: "enter" | "leave",
     route: ParsedRoute,
     current: () => boolean,
+    move?: object,
   ): void {
     const failed: unknown[] = [];
     for (const { reducer } of routeReducers(kind, route)) {
       if (!current()) break;
-      collectThrows(failed, () => applyReducer(reducer, { $route: route }));
+      collectThrows(failed, () => applyReducer(reducer, { $route: route }, undefined, move));
     }
     rethrowCollected(`route.${kind} reducers threw`, failed);
   }
@@ -498,6 +510,11 @@ export function mountCore(
   }
 
   let inPanicHandler = false;
+
+  // The move whose leave guard is dispatching what it emitted, while one is. A reducer a dispatch
+  // sets off dispatches its own emits for no move, so a `confirm` modal, which opens inside the
+  // dispatch of its emit, can hold a move only when one of that move's guards emitted it.
+  let emittingFor: object | undefined;
 
   function handleLivePanic(
     location: string,
@@ -597,6 +614,7 @@ export function mountCore(
     r: ReducerSpec,
     payload: Record<string, unknown>,
     escaped?: (e: unknown) => void,
+    move?: object,
   ): void {
     if (disposed) return;
     const thrown: unknown[] = [];
@@ -616,7 +634,7 @@ export function mountCore(
     };
     try {
       try {
-        thrown.push(...applyReducerBody(r, payload));
+        thrown.push(...applyReducerBody(r, payload, move));
       } catch (e) {
         thrown.push(e);
       }
@@ -638,7 +656,11 @@ export function mountCore(
    * committed, each step after it runs whatever the ones before it threw, so a batch is never left
    * half-applied. What the steps threw is handed back, in order.
    */
-  function applyReducerBody(r: ReducerSpec, payload: Record<string, unknown>): unknown[] {
+  function applyReducerBody(
+    r: ReducerSpec,
+    payload: Record<string, unknown>,
+    move?: object,
+  ): unknown[] {
     const outcome = withEnvRecord(() => r.apply(slotValues, payload));
     const envReads = outcome.env.reads;
     if (!outcome.ok) {
@@ -662,8 +684,14 @@ export function mountCore(
         envReads,
       ),
     );
-    for (const emit of result.emits) {
-      step(() => dispatcher.dispatch(emit));
+    const outer = emittingFor;
+    emittingFor = move;
+    try {
+      for (const emit of result.emits) {
+        step(() => dispatcher.dispatch(emit));
+      }
+    } finally {
+      emittingFor = outer;
     }
     for (const name of result.stopTimers ?? []) {
       const h = namedTimers.get(name);
@@ -719,25 +747,11 @@ export function mountCore(
           matched++;
         }
       }
-      if (outcome === "err" && app.http) {
-        const status = readStatus(value);
-        if (status !== null) {
-          const name =
-            status === 401
-              ? app.http.on401
-              : status === 403
-                ? app.http.on403
-                : status >= 500
-                  ? app.http.on5xx
-                  : undefined;
-          if (name) {
-            const r = app.reducers.find((r) => r.name === name);
-            if (r) {
-              applyReducer(r, { $1: value, $2: key }, escaped);
-              matched++;
-            }
-          }
-        }
+      const name = outcome === "err" ? statusHandler(app.http, value) : undefined;
+      const handler = name ? app.reducers.find((r) => r.name === name) : undefined;
+      if (handler) {
+        applyReducer(handler, { $1: value, $2: key }, escaped);
+        matched++;
       }
       if (outcome === "err" && matched === 0) reportUnhandledEffectError(effect, value);
     } finally {
@@ -783,16 +797,8 @@ export function mountCore(
     applyReducer(r, { $route: syntheticRoute });
   };
   seams._setSlot = (name, value, at, from) => {
-    // Own keys only: a name the prototype answers (`toString`, `__proto__`) is no slot either.
-    if (name !== "route" && !Object.hasOwn(app.slots, name)) {
-      const declared = [...Object.keys(app.slots), "route"].join(", ");
-      console.warn(
-        `kumiki: the app declares no slot named "${name}", so the write to it was refused (its slots: ${declared}).`,
-      );
-      return false;
-    }
+    if (!slotWriteAccepted(app.slots, name, value, at)) return false;
     const meta = app.slots[name];
-    if (!slotAccepts(meta, value, at)) return false;
     const before = slotValues[name];
     slotValues[name] = value;
     // The write lands and renders even when a hook the journal hands the episode to throws.
@@ -807,7 +813,7 @@ export function mountCore(
     return true;
   };
   seams._navigate = (path, replace) => navigation.navigate(path, !!replace);
-  seams._holdLeave = navigation.holdLeave;
+  seams._holdLeave = (close) => navigation.holdLeave(close, emittingFor);
   const openDialogs = new Set<() => void>();
   seams._closeOnDispose = (close) => {
     openDialogs.add(close);

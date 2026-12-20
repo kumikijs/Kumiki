@@ -1,3 +1,4 @@
+import { statusHandler } from "./core/effects.ts";
 import { STANDARD_EFFECTS } from "./core/standard-effects.ts";
 import {
   type AppShape,
@@ -5,7 +6,6 @@ import {
   type CapabilityRegistry,
   computeSlotDiffs,
   type EmitSpec,
-  initialValues,
   isGatedCap,
   NONE,
   type ParsedRoute,
@@ -13,7 +13,6 @@ import {
   pickRootTile,
   type RedirectEntry,
   type RoutingImpl,
-  readStatus,
   recordRenderPanic,
   reportPanic,
   reportRefusedEmit,
@@ -21,6 +20,8 @@ import {
   reportUnhandledEffectError,
   runEffect,
   type SsrSnapshot,
+  seedInitialValues,
+  seedSlotDefaults,
   withEnvRecord,
   withRenderingApp,
 } from "./core.ts";
@@ -75,7 +76,7 @@ export async function renderToString(
 
   if (!app.live) app.live = {};
   const live = app.live;
-  Object.assign(live, initialValues(app.slots));
+  seedInitialValues(live, app.slots);
 
   // Without the routing module, a path names the pattern it is, as the URL parser writes it.
   const declared = (path: string) =>
@@ -137,11 +138,12 @@ export async function renderToString(
       throw new Error("renderToString: bootstrap episode was not committed (in-flight effects?)");
     }
 
-    const slots: SsrSnapshot = {};
-    for (const [k, meta] of Object.entries(app.slots)) {
-      if (meta.volatile) continue;
-      slots[k] = live[k];
-    }
+    // An assigning loop would drop a slot named "__proto__".
+    const slots: SsrSnapshot = Object.fromEntries(
+      Object.entries(app.slots)
+        .filter(([, meta]) => !meta.volatile)
+        .map(([k]) => [k, live[k]]),
+    );
 
     const snapshot: RenderedSnapshot = {
       kumiki: 1,
@@ -152,7 +154,7 @@ export async function renderToString(
     };
     return { html, snapshot, bootstrapEpisode: bootstrap };
   } finally {
-    for (const [k, meta] of Object.entries(app.slots)) live[k] = meta.value;
+    seedSlotDefaults(live, app.slots);
   }
 }
 
@@ -203,25 +205,11 @@ async function dispatchEmit(
       matched++;
       followUps.push(...applyReducerOnSsr(r, live, app.slots, payload, logger, dirty));
     }
-    if (result.kind === "err" && app.http) {
-      const status = readStatus(result.value);
-      if (status !== null) {
-        const name =
-          status === 401
-            ? app.http.on401
-            : status === 403
-              ? app.http.on403
-              : status >= 500
-                ? app.http.on5xx
-                : undefined;
-        if (name) {
-          const r = app.reducers.find((x) => x.name === name);
-          if (r) {
-            matched++;
-            followUps.push(...applyReducerOnSsr(r, live, app.slots, payload, logger, dirty));
-          }
-        }
-      }
+    const name = result.kind === "err" ? statusHandler(app.http, result.value) : undefined;
+    const handler = name ? app.reducers.find((x) => x.name === name) : undefined;
+    if (handler) {
+      matched++;
+      followUps.push(...applyReducerOnSsr(handler, live, app.slots, payload, logger, dirty));
     }
     if (result.kind === "err" && matched === 0) {
       reportUnhandledEffectError(emit.effect, result.value);
