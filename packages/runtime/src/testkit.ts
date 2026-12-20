@@ -1,3 +1,4 @@
+import { statusHandler } from "./core/effects.ts";
 import {
   batchRejections,
   type EmitSpec,
@@ -117,14 +118,26 @@ function testEvent(r: ReducerSpec, written: Record<string, unknown>): Record<str
   return { ...blank, pattern: pattern ?? (JSON.parse(route[1] as string) as string), ...fields };
 }
 
-// What a test hands `r` to run on. An effect's outcome reaches its reducer by position, as a
-// delivered result does: `<effect>.ok($value, $key)` / `.err($error, $key)`, which the test writes
-// as the fields those positions are named by. Any other reducer is handed the written fields as
-// `$el` and `$event`.
-function testPayload(r: ReducerSpec, written: Record<string, unknown>): Record<string, unknown> {
-  if (r.event.kind !== "effect") return { $el: written, $event: testEvent(r, written) };
-  const fields: Record<string, unknown> = isPlainRecord(written) ? written : {};
-  return { $1: fields[r.event.outcome === "ok" ? "value" : "error"], $2: fields.key };
+const ROUTE_EVENT = /^route\.(enter|leave|error)\(/;
+
+// What a test hands `r` when its `given.event` writes `written`, with `live` already seeded. An
+// effect's outcome reaches its reducer by position, as a delivered result does:
+// `<effect>.ok($value, $key)` / `.err($error, $key)`, which the test writes as the fields those
+// positions are named by. Any other reducer is handed the written fields as `$el` and `$event`,
+// and a route reducer reads the current route as `$route`, as a live app hands it the route it
+// enters, leaves or failed to render; a reducer on any other trigger is handed none there either.
+function testPayload(
+  r: ReducerSpec,
+  written: Record<string, unknown>,
+  live: Record<string, unknown>,
+): Record<string, unknown> {
+  if (r.event.kind === "effect") {
+    const fields: Record<string, unknown> = isPlainRecord(written) ? written : {};
+    return { $1: fields[r.event.outcome === "ok" ? "value" : "error"], $2: fields.key };
+  }
+  const payload: Record<string, unknown> = { $el: written, $event: testEvent(r, written) };
+  if (r.event.kind === "lifecycle" && ROUTE_EVENT.test(r.event.name)) payload.$route = live.route;
+  return payload;
 }
 
 function isPlainRecord(v: unknown): v is Record<string, unknown> {
@@ -146,7 +159,7 @@ export const _stdlibTest = {
   wild(kind: "any-id" | "slot", slot?: string): Record<string, unknown> {
     return slot === undefined ? { [WILD]: kind } : { [WILD]: kind, slot };
   },
-  /** What a test whose `given.event` writes `written` hands the reducer `r` to run on. */
+  /** What a test whose `given.event` writes `written` hands the reducer `r`, once `live` is seeded. */
   testPayload: testPayload as typeof testPayload,
   /** Generate one value for a type descriptor (exposed for testing). */
   genValue(desc: GenDesc, rng: () => number): unknown {
@@ -165,7 +178,11 @@ export const _stdlibTest = {
     this.resetLive(app.live, app.slots, state?.slots ?? {});
     const r = app.reducers.find((x) => x.name === name);
     if (!r) throw new Error(`reducer "${name}" not found`);
-    const settled = settleBatch(app.live, r.apply(app.live, testPayload(r, event)), app.slots);
+    const settled = settleBatch(
+      app.live,
+      r.apply(app.live, testPayload(r, event, app.live)),
+      app.slots,
+    );
     if ("rejected" in settled) throw new RejectedStep(name, settled.rejected);
     return { slots: settled.slots };
   },
@@ -312,7 +329,7 @@ export const _stdlibTest = {
     try {
       const tr = app.reducers.find((r) => r.name === target);
       if (!tr) throw new Error(`reducer ${target} not found`);
-      const res0 = tr.apply(live, testPayload(tr, el));
+      const res0 = tr.apply(live, testPayload(tr, el, live));
       if (writeSlots(tr.name, res0)) enqueue(res0.emits);
       // The reducer under test starts the chain, so the limit counts it first.
       let ran = 1;
@@ -325,6 +342,9 @@ export const _stdlibTest = {
             r.event.effect === job.effect &&
             r.event.outcome === job.outcome,
         );
+        const handlerName = job.outcome === "err" ? statusHandler(app.http, job.value) : undefined;
+        const handler = handlerName ? app.reducers.find((r) => r.name === handlerName) : undefined;
+        if (handler) handlers.push(handler);
         if (job.outcome === "err" && handlers.length === 0 && unhandledErr === null) {
           unhandledErr = job.effect;
         }
