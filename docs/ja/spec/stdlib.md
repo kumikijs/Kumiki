@@ -236,6 +236,8 @@ or(other)                   : Option(T)
 to-list                     : List(T)
 ```
 
+`Option` の `get` は引数を取らず、`Result` の `get`（[§2.2.5](#_2-2-5-result-t-e)）も同じなので、括弧を省いて `o.get` と書ける。`Map` の `get` はキーを、`List` の `get` はインデックスを取る（[§2.2.1](#_2-2-1-map-k-v) / [§2.2.3](#_2-2-3-list-t)）ので、そこでの括弧なしの `m.get` は 0 引数の呼び出し `m.get()` であり、同じ [E0213](./errors.md#e0213-call-arity-mismatch) になる。Map 全体を読むことにはならない。
+
 ### 2.2.5 Result(T, E)
 
 ```
