@@ -773,6 +773,17 @@ describe("a test's event `type` is read as the trigger grammar reads it", () => 
   });
 
   it.each([
+    ["alone", "type"],
+    ["before a target", "type, target: B"],
+    ["after a target", "target: B, type"],
+  ])("refuses the shorthand `type` %s, whose value is the name `type`, at the key", (_, event) => {
+    const text = `${event.slice(event.indexOf("type"))}}}`;
+    expect(pointedParseErrorOf(incOn(event))).toEqual({ message: NAMES_NO_EVENT, text });
+    const src = property("{n: Int}", `{slots: {count: n}, event: {${event}}}`, "true");
+    expect(pointedParseErrorOf(src)).toEqual({ message: NAMES_NO_EVENT, text });
+  });
+
+  it.each([
     ["a record inside the event", incOn("type: ui.click, target: B, el: {type: count}")],
     [
       "a record in another section",

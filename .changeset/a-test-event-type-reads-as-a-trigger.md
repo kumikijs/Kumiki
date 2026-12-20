@@ -15,8 +15,9 @@ and what it binds, and a test aims a ui event or a timer with `target` and binds
 nothing, so `type: ui.click(B)`, `type: persist.err($e, _)` and `type: timer(1s)` are
 parse errors that name the form to write. A tile or route event's argument is part of
 its name, so `tile.mount(Card)` and `route.enter("/")` keep it and may leave it out.
-Whatever else names no event, such as `type: click`, `type: timer.tick` or
-`type: (ui.clik)`, is a parse error at it that lists the forms `type` takes; `null`
+Whatever else names no event, such as `type: click`, the shorthand `{type}`,
+`type: timer.tick` or `type: (ui.clik)`, is a parse error at it that lists the forms
+`type` takes; `null`
 and a wildcard are reported as they are anywhere. The tile of `tile.mount(Card)` is a
 reference that `kumiki refs` lists and `kumiki rename` rewrites, and a tile there that
 the program does not define, a built-in one included, is E0105.
