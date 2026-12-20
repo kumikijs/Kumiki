@@ -204,17 +204,18 @@ function isUiEventType(type: Expr | undefined): boolean {
   return false;
 }
 
-/** The effect an event `type` names, and the outcome it names of it, at the effect's name. */
+/**
+ * The effect an event `type` names and the outcome it reads; `pos` is the effect's name, where E0104
+ * and E0108 both point.
+ */
 export type EventEffect = { name: string; outcome: string; pos: Pos };
 
-/** The heads the trigger grammar reads as an event of its own rather than as an effect's. */
-const NON_EFFECT_EVENT_HEADS: ReadonlySet<string> = new Set([
-  "ui",
-  "app",
-  "tile",
-  "route",
-  "timer",
-]);
+/**
+ * The heads of a `<head>.<event>` type that name an event of their own rather than an effect's
+ * outcome. A test cannot write `app.*` or `tile.*`, whose heads are keywords in an expression, and
+ * it writes a timer bare.
+ */
+const NON_EFFECT_EVENT_HEADS: ReadonlySet<string> = new Set(["ui", "route"]);
 
 function effectOfEventType(type: Expr | undefined): EventEffect | undefined {
   if (type?.kind !== "FieldAccess") return undefined;

@@ -615,12 +615,15 @@ describe("an effect outcome's `type` names the effect, as the trigger it stands 
     ]);
   });
 
-  it("reports an outcome the effect does not have, naming the two it has", () => {
-    expect(pointedErrorsOf(failedOn("persist.done"))).toEqual([
+  it.each([
+    ["a declared effect", "persist"],
+    ["a standard effect", "toast"],
+  ])("reports an outcome %s does not have, naming the two it has", (_, effect) => {
+    expect(pointedErrorsOf(failedOn(`${effect}.done`))).toEqual([
       {
         code: "E0108",
-        message: 'Effect "persist" has no outcome "done": its result is persist.ok or persist.err',
-        text: "persist.done}}",
+        message: `Effect "${effect}" has no outcome "done": its result is ${effect}.ok or ${effect}.err`,
+        text: `${effect}.done}}`,
       },
     ]);
   });
