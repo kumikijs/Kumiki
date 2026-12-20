@@ -27,10 +27,10 @@ what it is:
 | Position | The name is | Reported as |
 |---|---|---|
 | a `given.slots` / `expect.slots` key | a slot | [E0103](./errors.md#e0103-undef-ref-undef-slot) |
-| `given.event.target`, when `type` is a `ui.*` one | a tile | [E0105](./errors.md#e0105-undef-tile) |
+| `given.event.target`, when `type` is a `ui.*` one, or is left out in a test of a `ui.*` reducer | a tile | [E0105](./errors.md#e0105-undef-tile) |
 | the tile of a `given.event.type` that is `tile.mount(<tile>)` / `tile.unmount(<tile>)` | a tile | [E0105](./errors.md#e0105-undef-tile) |
 | `given.event.type`, when it is an effect's outcome (`<effect>.<outcome>`) | an effect, declared or standard, and one of its two outcomes | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call), [E0108](./errors.md#e0108-undef-member) |
-| `given.event.type`, and `target` when `type` is a `ui.*` one | the event the reducer the test runs runs on, and the tile its trigger aims at | [E0716](./errors.md#e0716-test-event-mismatch) |
+| `given.event.type` and `target` | an event a reducer the test runs runs on, and what that reducer's trigger aims at: a tile, or a timer's `name=` | [E0716](./errors.md#e0716-test-event-mismatch) |
 | an `expect.effects` entry | an effect, declared or standard | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | a `given.mocks` key | an effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | every expression — a slot value, `given.in`, `expect.panic`, an `invariant`, a mock payload, an `episode-test` `expect` | whatever the expression layer says | E0103, E0116, … |
@@ -108,18 +108,30 @@ may name one. Every other `type` — `ui.*`, a timer, `app.*`, `route.*` — nam
 no definition. Without the check, `type: presist.err` checked `ok`, and so did
 the test left behind when `persist` was renamed.
 
-Whatever `type` names, it is the event the reducer under test runs on. A
-`reducer-test`'s target, or the one reducer a `property-test`'s invariant runs,
-waits on one trigger, and a `type` naming another event is **E0716** at `type`:
-`type: ui.click` for an `on=app.error` reducer, `type: persist.ok` for
-`on=persist.err(…)`, `type: tile.mount(S)` for `on=tile.mount(B)`. A tile or
-route event written without its argument is that event for any tile or
-pattern. For a `ui.*` event, `target` is the tile the trigger aims at, and
-another tile is **E0716** at `target`; the trigger's `#id` is not written in a
-test, and `on=ui.click(_)`, aimed at any tile, takes any. A test that leaves
-`type` out names no event and is held to none, and so is one whose invariant
-runs several reducers, or none. A `type` whose own names do not resolve, as an
-undefined effect or tile, is reported for that alone. A `target` naming an
+Whatever `type` names, it is an event a reducer the test runs runs on. A
+`reducer-test`'s target waits on one trigger, and a `type` naming another event
+is **E0716** at `type`: `type: ui.click` for an `on=app.error` reducer,
+`type: persist.ok` for `on=persist.err(…)`, `type: tile.mount(S)` for
+`on=tile.mount(B)`. A `property-test`'s invariant may run several reducers, and
+a `type` none of them runs on is **E0716** too; an invariant that runs none
+holds the event to nothing. A tile or route event written without its argument
+is that event for any tile or pattern.
+
+`target` is held to the one reducer that runs on the event, the event `type`
+names or, with `type` left out, the one the test runs. For a `ui.*` trigger it
+is a tile: the one the trigger aims at, any tile for `on=ui.click(_)`, or one
+that renders a handler for the event naming the reducer, as
+`tile Plus = button(onClick=tap)` does for `on=ui.click(Sink)`, since a click
+on `Plus` runs `tap`. Another tile is **E0716** at `target`, and a tile the
+program does not have is **E0105**; the trigger's `#id` is not written in a
+test. For a timer, `target` is the trigger's `name=`, so another name is
+**E0716**, and so is any name for a trigger with no `name=`, which leaves the
+timer nothing to be called. A `target` given to an event aimed at nothing, an
+`app.*` one or an effect's outcome, is not read, and where several of the
+reducers run on the event, `target` is held to none of them.
+
+A `type` whose own names do not resolve, as an undefined effect or tile, is
+reported for that alone. A `target` naming an
 undefined tile is **E0105** and is not compared with the trigger, while `type`
 still is: for `on=ui.click(B)`, `type: ui.hover, target: Nope` is **E0105** at
 `Nope` and **E0716** at `type`. A test of a reducer the program does not have

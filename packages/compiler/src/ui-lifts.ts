@@ -224,6 +224,11 @@ export function liftForHandler(handler: string): UiLift | undefined {
   return UI_LIFTS.find((l) => l.handler === handler);
 }
 
+/** The handler a tile writes for the ui event `ev`: `onClick` for `click`. */
+export function handlerForEvent(ev: string): string | undefined {
+  return UI_LIFTS.find((l) => l.ev === ev)?.handler;
+}
+
 /** The tile set a `ui.<ev>(Tile)` selector lifts to, looked up by handler name. */
 function liftTilesFor(handler: string): ReadonlySet<string> | null {
   return liftForHandler(handler)?.tiles ?? null;

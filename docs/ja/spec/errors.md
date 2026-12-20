@@ -2024,7 +2024,7 @@ test inf-has-no-value =
 
 ### E0716 `test-event-mismatch`
 
-テストの `given.event` が、テストの走らせる reducer が実行されないイベントを `type` に書いている。または `ui.*` のイベントで、reducer のトリガが対象とする tile ではない `target` を書いている（[テスト §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)）。どちらのフィールドも生成されるテストには届かない：ランナーはテスト自身の reducer を適用し、イベントのそれ以外のフィールドを渡す。したがってそのようなテストはどちらにせよ通り、reducer が実行されないイベントで実行されると述べ続ける：
+テストの `given.event` が、テストの走らせるどの reducer も実行されないイベントを `type` に書いている。またはそのイベントで実行される reducer のトリガが対象とするものではない `target` を書いている。対象とするものは、`ui.*` のトリガではその tile、timer ではその `name=` である（[テスト §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)）。どちらのフィールドも生成されるテストには届かない：ランナーはテスト自身の reducer を適用し、イベントのそれ以外のフィールドを渡す。したがってそのようなテストはどちらにせよ通り、reducer が実行されないイベントで実行されると述べ続ける：
 
 ```kumiki invalid
 slot status : Text = "idle"
@@ -2046,10 +2046,14 @@ test oops-as-click =
 > `` `type: <event>` is not the event reducer "<reducer>" runs on, `<trigger>`: write `type: <its event>`, or leave `type` out ``
 >
 > `` `target: <tile>` is not the tile reducer "<reducer>" runs on, `<trigger>`: write `target: <its tile>`, or leave `target` out ``
+>
+> `` `type: <event>` matches none of the events the invariant's reducers run on ("<reducer>" on `<trigger>`, …): write one of them, or leave `type` out ``
+>
+> `` `target: <name>` is not the timer reducer "<reducer>" runs on: write `target: <its name>`, or leave `target` out ``
+>
+> `` `target: <name>` is not the timer reducer "<reducer>" runs on, which has no `name=`: leave `target` out ``
 
-イベントは、先頭と名前が同じなら同じである：`ui.click`、`app.error`、`persist.err`、`timer`。tile と route のイベントは、両方が名指す tile またはパターンにも縛られ、引数なしで書いたもの（`type: tile.mount`）はどの tile・パターンのそのイベントでもある。`<trigger>` は `on=` が書くとおりのトリガで、effect の結果の束縛と timer の引数は除く。`<its event>` はテストが書く形なので、ui トリガの tile は `type` ではなく `target` に入る。`target` は `ui.*` のイベントのときだけ、トリガの tile に照らして検査される。トリガの `#id` はテストには書かず、どの tile も対象とする `on=ui.click(_)` はどの tile でも受け付ける。`type` と `target` の両方が誤っているときは、`type` だけを報告する。
-
-reducer は `reducer-test` の対象、または `property-test` の invariant が走らせる唯一の reducer である。複数の reducer を走らせる invariant や、1 つも走らせない invariant は、イベントをどのトリガにも縛らない。`type` を書かないテストはイベントを名指さないので報告されず、プログラムに無い reducer のテスト（[E0102](#e0102-undef-reducer)）も報告されない。それ自体ですでに誤っている `type` は、それだけが報告される：未定義の effect（[E0104](#e0104-undef-effect-init-not-effect-call)）や tile（[E0105](#e0105-undef-tile)）、effect が持たない結果（[E0108](#e0108-undef-member)）、`null` やワイルドカードのようにイベントを名指さないものを書いた `type` である。未定義の tile を名指す `target` は [E0105](#e0105-undef-tile) になってトリガとは照合されないが、`type` は照合される。したがって `on=ui.click(B)` に対して `type: ui.hover, target: Nope` は 2 つ報告される：`Nope` の位置の E0105 と、`type` の位置の E0716 である。
+イベントは、先頭と名前が同じなら同じである：`ui.click`、`app.error`、`persist.err`、`timer`。tile と route のイベントは、両方が名指す tile またはパターンにも縛られ、引数なしで書いたもの（`type: tile.mount`）はどの tile・パターンのそのイベントでもある。`<trigger>` は `on=` が書くとおりのトリガで、effect の結果の束縛と timer の引数は除く。`<its event>` はテストが書く形なので、ui トリガの tile は `type` ではなく `target` に入る。reducer は `reducer-test` の対象、または `property-test` の invariant が走らせる reducer である。1 つも走らせない invariant は、イベントを何にも縛らない。`target` は、そのイベントで実行される唯一の reducer に縛られる。`type` を書かないときはテストが走らせる reducer であり、複数の reducer がそのイベントで実行されるときはどれにも縛られない。`ui.*` のトリガではトリガの tile、`on=ui.click(_)` ならどの tile でも、またはそのイベントのハンドラで reducer を名指す tile（`on=ui.click(Sink)` に対する `tile Plus = button(onClick=tap)`）である。トリガの `#id` はテストには書かず、`type` を書かないときにプログラムに無い tile を名指すと [E0105](#e0105-undef-tile) になる。timer ではトリガの `name=` であり、`name=` の無いトリガは `target` を取らない。それ以外のイベントに書いた `target` は読まれない。`type` と `target` の両方が誤っているときは、`type` だけを報告する。プログラムに無い reducer のテスト（[E0102](#e0102-undef-reducer)）は報告されない。それ自体ですでに誤っている `type` は、それだけが報告される：未定義の effect（[E0104](#e0104-undef-effect-init-not-effect-call)）や tile（[E0105](#e0105-undef-tile)）、effect が持たない結果（[E0108](#e0108-undef-member)）、`null` やワイルドカードのようにイベントを名指さないものを書いた `type` である。未定義の tile を名指す `target` は [E0105](#e0105-undef-tile) になってトリガとは照合されないが、`type` は照合される。したがって `on=ui.click(B)` に対して `type: ui.hover, target: Nope` は 2 つ報告される：`Nope` の位置の E0105 と、`type` の位置の E0716 である。
 
 **修正**：reducer が実行されるイベントを書く、テストが書くイベントで実行される reducer をテストする、または `type` を書かない。
 

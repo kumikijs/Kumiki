@@ -180,7 +180,7 @@ describe("a reducer-test's event is the one its reducer runs on", () => {
   });
 });
 
-describe("a property-test's event is the one the reducer its invariant runs runs on", () => {
+describe("a property-test's event is one a reducer its invariant runs runs on", () => {
   it("reports an event the one reducer it runs does not run on", () => {
     const src = property(
       "{n: Int}",
@@ -208,14 +208,144 @@ describe("a property-test's event is the one the reducer its invariant runs runs
   it.each([
     ["one after the other", "run-reducer(inc).slots.count >= run-reducer(tick).slots.count - 1"],
     ["chained", "run-reducer(inc).run-reducer(tick).slots.count >= n"],
-  ])("holds the event to no trigger when the invariant runs reducers %s", (_, invariant) => {
-    // `app.error` is neither `inc`'s event nor `tick`'s.
+  ])("reports an event that none of the reducers it runs, %s, runs on", (_, invariant) => {
     const src = property("{n: Int}", "{slots: {count: n}, event: {type: app.error}}", invariant);
-    expect(codesOf(src)).toEqual([]);
+    expect(pointedErrorsOf(src)).toEqual([
+      {
+        code: "E0716",
+        message:
+          "`type: app.error` matches none of the events the invariant's reducers run on " +
+          '("inc" on `ui.click(B)`, "tick" on `timer`): write one of them, or leave `type` out',
+        text: "app.error}}",
+      },
+    ]);
+  });
+
+  it.each([
+    ["the event one of them runs on", "type: timer"],
+    ["the event and target of one of them", "type: ui.click, target: B"],
+  ])("accepts %s", (_, event) => {
+    const invariant = "run-reducer(inc).slots.count >= run-reducer(tick).slots.count - 1";
+    const src = property("{n: Int}", `{slots: {count: n}, event: {${event}}}`, invariant);
+    expect(pointedErrorsOf(src)).toEqual([]);
+  });
+
+  it("holds `target` to the one reducer that runs on the event", () => {
+    const invariant = "run-reducer(inc).slots.count >= run-reducer(tick).slots.count - 1";
+    const src = property(
+      "{n: Int}",
+      "{slots: {count: n}, event: {type: ui.click, target: S}}",
+      invariant,
+    );
+    expect(pointedErrorsOf(src)).toEqual([
+      { code: "E0716", message: targetMessage("S", "inc", "ui.click(B)", "B"), text: "S}}" },
+    ]);
+  });
+
+  it("holds `target` to none when several reducers run on the event", () => {
+    const invariant = "run-reducer(inc).slots.count == run-reducer(note).slots.count + 1";
+    const src = property(
+      "{n: Int}",
+      "{slots: {count: n}, event: {type: ui.click, target: S}}",
+      invariant,
+    );
+    expect(pointedErrorsOf(src)).toEqual([]);
   });
 
   it("holds it to no trigger when the invariant runs no reducer", () => {
     const src = property("{n: Int}", "{slots: {count: n}, event: {type: app.error}}", "true");
     expect(codesOf(src)).toEqual([]);
+  });
+});
+
+describe("a `target` written without `type` is held to the trigger", () => {
+  it("accepts the tile a ui trigger aims at", () => {
+    expect(pointedErrorsOf(reducerTestOn("ui.click(B)", "target: B"))).toEqual([]);
+  });
+
+  it("reports another tile at `target`", () => {
+    expect(pointedErrorsOf(reducerTestOn("ui.click(B)", "target: S"))).toEqual([
+      { code: "E0716", message: targetMessage("S", "r", "ui.click(B)", "B"), text: "S}}" },
+    ]);
+  });
+
+  it.each([
+    ["the trigger's tile", "ui.click(B)"],
+    ["any tile", "ui.click(_)"],
+  ])("reports a tile the program does not have for a trigger aimed at %s", (_, trigger) => {
+    expect(pointedErrorsOf(reducerTestOn(trigger, "target: Nope"))).toEqual([
+      { code: "E0105", message: 'Reference to undefined tile "Nope"', text: "Nope}}" },
+    ]);
+  });
+
+  it.each([
+    ["an app event", "app.error"],
+    ["an effect's outcome", "persist.err(_, _)"],
+  ])("does not read a `target` given to %s, which is aimed at nothing", (_, trigger) => {
+    expect(pointedErrorsOf(reducerTestOn(trigger, "target: Nope"))).toEqual([]);
+  });
+});
+
+describe("a timer's `target` is the name its trigger gives it", () => {
+  /** E0716's message, for a `target` that is not the timer reducer `r`'s trigger names. */
+  const timerMessage = (written: string, name: string | undefined): string =>
+    name === undefined
+      ? `\`target: ${written}\` is not the timer reducer "r" runs on, which has no \`name=\`: ` +
+        "leave `target` out"
+      : `\`target: ${written}\` is not the timer reducer "r" runs on: ` +
+        `write \`target: ${name}\`, or leave \`target\` out`;
+
+  it.each([
+    ["with `type`", "type: timer, target: refresh"],
+    ["without `type`", "target: refresh"],
+  ])("accepts that name %s", (_, event) => {
+    expect(pointedErrorsOf(reducerTestOn("timer(1s, name=refresh)", event))).toEqual([]);
+  });
+
+  it.each([
+    ["with `type`", "type: timer, target: countdown"],
+    ["without `type`", "target: countdown"],
+  ])("reports another name %s, at `target`", (_, event) => {
+    expect(pointedErrorsOf(reducerTestOn("timer(1s, name=refresh)", event))).toEqual([
+      { code: "E0716", message: timerMessage("countdown", "refresh"), text: "countdown}}" },
+    ]);
+  });
+
+  it("reports any name for a timer its trigger gives none", () => {
+    expect(pointedErrorsOf(reducerTestOn("timer(1s)", "type: timer, target: refresh"))).toEqual([
+      { code: "E0716", message: timerMessage("refresh", undefined), text: "refresh}}" },
+    ]);
+  });
+});
+
+describe("a tile wired to run the reducer is a `target` its event may name", () => {
+  /** A reducer-test of `tap`, which runs on a click on `Sink` and on whatever `Plus` wires. */
+  const tapOn = (plus: string, event: string): string =>
+    `${withTest(`    reducer-test tap
+        given  = {slots: {count: 0}, event: {${event}}}
+        expect = {slots: {count: 1}, effects: []}`)}reducer tap on=ui.click(Sink) do= count := count + 1
+tile Sink = button(text="sink")
+tile Plus = ${plus}
+`;
+
+  it.each([
+    ["on itself", 'button(text="+", onClick=tap)'],
+    ["inside it", 'row(text("count"), button(text="+", onClick=tap))'],
+  ])("accepts a tile that renders the handler %s", (_, plus) => {
+    expect(pointedErrorsOf(tapOn(plus, "type: ui.click, target: Plus"))).toEqual([]);
+    expect(pointedErrorsOf(tapOn(plus, "target: Plus"))).toEqual([]);
+  });
+
+  it.each([
+    ["another reducer", 'button(text="+", onClick=inc)'],
+    ["another event", 'button(text="+", onMouseEnter=tap)'],
+  ])("reports a tile whose handler is for %s", (_, plus) => {
+    expect(pointedErrorsOf(tapOn(plus, "type: ui.click, target: Plus"))).toEqual([
+      {
+        code: "E0716",
+        message: targetMessage("Plus", "tap", "ui.click(Sink)", "Sink"),
+        text: "Plus}}",
+      },
+    ]);
   });
 });

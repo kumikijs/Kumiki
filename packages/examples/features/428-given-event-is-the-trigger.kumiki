@@ -14,7 +14,7 @@
 #   `type: app.error` is not the event reducer "added" runs on,
 #   `ui.click(AddBtn)`: write `type: ui.click`, or leave `type` out
 #
-# A test that leaves `type` out names no event, and is held to none.
+# A test that leaves `type` out is held by its `target` alone.
 
 slot count  : Int  = 0
 slot status : Text = "fine"
