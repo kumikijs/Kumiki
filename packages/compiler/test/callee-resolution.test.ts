@@ -195,13 +195,14 @@ type Load(T) = Waiting | Loaded(T)
     expect(codesOf(inRequest(`{url: "/x", decode: Decoder.Json(${type})}`))).toEqual([]);
   });
 
-  // The declared type names the tags the position takes, so its report is the
-  // more precise one; a second at the same name would be one mistake reported twice.
+  // A union names the tags the position takes, so its report is the more precise one; a type
+  // that is no union names none, so the tag is the undefined variant there. Either way a second
+  // report at the same name would be one mistake reported twice.
   it.each([
     ["slot s : Status = Zork", "E0216"],
-    ["slot n : Int = Zork", "E0201"],
+    ["slot n : Int = Zork", "E0116"],
     ["reducer r on=app.start do= emit save(Zork)", "E0216"],
-  ])("leaves the tag in %s to the declared type's %s", (defs, code) => {
+  ])("reports the tag in %s once, as %s", (defs, code) => {
     const src = `${defs}
 effect save cap=storage.write in=Status out=Result(Unit, Text)
 tile App = column(text("a"))

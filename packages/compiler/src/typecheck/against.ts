@@ -324,7 +324,6 @@ function checkVariantAgainst(
   ctx: Ctx,
   code: MismatchCode,
 ): void {
-  sym.judgedVariants.add(e);
   const payloadsOf = (): TypeExpr[] | "unknown-tag" | null => {
     if (d.kind === "TypeUnion") {
       const v = d.variants.find((variant) => variant.name === e.name);
@@ -344,6 +343,10 @@ function checkVariantAgainst(
   };
 
   const payloads = payloadsOf();
+  // A type that is no union names no tags, so a tag no union declares is left to `checkExpr`'s
+  // undefined-variant report, which suggests the tag it may have meant.
+  if (payloads === null && !sym.constructorTags.has(e.name)) return;
+  sym.judgedVariants.add(e);
   if (payloads === null) {
     // The declared type is not a union at all — `slot n : Int = Idle`.
     pushMismatch(

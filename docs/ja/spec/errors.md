@@ -462,7 +462,7 @@ builtin tile の名前も候補に含まれない。tile は関数ではなく�
 
 タグとは、プログラムが書くすべての union のタグ——`type` の本体か、slot の型・レコードのフィールド・`fn` の引数や戻り値・`effect` の `in=` / `out=`・property test の `for-all` にインラインで書かれた union のもので、ファイル内のどこに書かれていてもよい——と、標準ライブラリのタグである：`Some` / `None`、`Ok` / `Err`、`FormValue` の `TextV` / `NumberV` / `BoolV` / `FileV`、`HttpBody` の `Json` / `Form` / `Multipart` / `Text` / `Bytes` / `Empty`（[HTTP / Storage §6.1.3](./http.md#_6-1-3-httpbody-型)）。コード生成はどんな綴りからも variant を作るため、どの union も宣言していないタグは `{_tag: "<name>"}` へ落ちる：どの `match` arm にも一致せず、他のどの値とも等しくならず、どのフィールドも `undefined` である値である。
 
-宣言された型が variant を判定する位置では、その型を名指してその位置で報告される：`slot s : Status = Zork` は [E0216](#e0216-unknown-variant)、union でない型に与えたタグは [E0201](#e0201-type-mismatch)——`emit` の引数なら [E0202](#e0202-emit-arg-type-mismatch)——である。`undef-variant` は宣言された型が判定しない位置——`let`、`effect` の `map-request`（`Decoder` に照らす `decode` を除く）、`==` のオペランド——のためのものであり、1 つの誤りは 1 つの診断になる。
+宣言された型が variant を判定する位置では、その型を名指してその位置で報告される：`slot s : Status = Zork` は [E0216](#e0216-unknown-variant)、いずれかの union が宣言するタグを union でない型に与えたもの（`slot n : Int = Idle`）は [E0201](#e0201-type-mismatch)——`emit` の引数なら [E0202](#e0202-emit-arg-type-mismatch)——である。union でない型はタグを名指さないので、どの union も宣言していないタグは判定しない：`slot n : Int = Zork` は `undef-variant` であり、型が宣言されていない位置と同じく、すべての union のタグから引いた候補をメッセージに添える。`undef-variant` はそうしたタグと、宣言された型が判定しない位置——`let`、`effect` の `map-request`（`Decoder` に照らす `decode` を除く）、`==` のオペランド——のためのものであり、1 つの誤りは 1 つの診断になる。
 
 **qualifier** とは、引数リストなしで書かれた `Q.member` の `Q` である。タグ（メンバはそのタグが作る値から読まれる：`Idle.show`）、型（`Time.now`）、上の名前空間（メンバは呼び出し）のいずれかを指せる。どれも指さないものは `undef-qualifier` であり、その名前の variant のメンバが `undefined` に評価されるのではなく、qualifier の位置で報告される：
 
@@ -1152,7 +1152,7 @@ variant コンストラクタが、宣言された union 型に無いタグを�
 
 タグは `{_tag: "Zork"}` へ落ち、どの `match` arm にも一致しない。UI は静かに何も描かず、runtime エラーも出ない。パターン側の同じ誤りが [E0209](#e0209-pat-unknown-variant) である。
 
-どの union も宣言していないタグもここで報告される。宣言された型が、その位置が取るタグを名指すからである。宣言された型が判定しない位置では、同じタグは [E0116](#e0116-undef-call-undef-variant-undef-qualifier) `undef-variant` になる。1 つのタグが両方で報告されることはない。
+どの union も宣言していないタグもここで報告される。宣言された型が、その位置が取るタグを名指すからである。宣言された型が判定しない位置や、宣言された型が union でなくタグを名指さない位置では、同じタグは [E0116](#e0116-undef-call-undef-variant-undef-qualifier) `undef-variant` になる。1 つのタグが両方で報告されることはない。
 
 **修正**：宣言済みのタグを使うか、そのタグを union に加える。`kumiki fix` が最も近いタグを提案する。
 

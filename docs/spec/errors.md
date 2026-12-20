@@ -502,7 +502,7 @@ Code generation lowers an unrecognised callee to a call on a binding of the same
 
 The tags are those of every union the program writes — a `type` body, or a union written inline in a slot's type, a record field, a `fn` parameter or result, an `effect`'s `in=` / `out=`, or a property test's `for-all` — wherever in the file it is written, and the standard library's: `Some` / `None`, `Ok` / `Err`, `FormValue`'s `TextV` / `NumberV` / `BoolV` / `FileV`, and `HttpBody`'s `Json` / `Form` / `Multipart` / `Text` / `Bytes` / `Empty` ([HTTP / Storage §6.1.3](./http.md#_6-1-3-the-httpbody-type)). Code generation builds a variant from any spelling, so a tag no union declares lowers to `{_tag: "<name>"}`: a value no `match` arm matches, unequal to every other value, with `undefined` in every field.
 
-A position whose declared type judges the variant reports it there, naming that type: `slot s : Status = Zork` is [E0216](#e0216-unknown-variant), and a tag given to a type that is not a union is [E0201](#e0201-type-mismatch) — [E0202](#e0202-emit-arg-type-mismatch) as an `emit` argument. `undef-variant` is for the positions no declared type judges — a `let`, an `effect`'s `map-request` outside its `decode` (which is held to `Decoder`), an operand of `==` — so one mistake is one diagnostic.
+A position whose declared type judges the variant reports it there, naming that type: `slot s : Status = Zork` is [E0216](#e0216-unknown-variant), and a tag some union declares, given to a type that is not a union, is [E0201](#e0201-type-mismatch) — [E0202](#e0202-emit-arg-type-mismatch) as an `emit` argument: `slot n : Int = Idle`. A type that is not a union names no tags, so it does not judge a tag no union declares: `slot n : Int = Zork` is `undef-variant`, with the suggestion the message draws from every union's tags, as it is wherever no type is declared. `undef-variant` is for those tags and for the positions no declared type judges — a `let`, an `effect`'s `map-request` outside its `decode` (which is held to `Decoder`), an operand of `==` — so one mistake is one diagnostic.
 
 **A qualifier** is the `Q` of a `Q.member` written without an argument list. It may name a tag, whose value the member is read from (`Idle.show`), a type (`Time.now`), or one of the namespaces above, whose members are calls. One that names none of them is `undef-qualifier`, reported at the qualifier rather than as a variant of that name whose member evaluates to `undefined`:
 
@@ -1192,7 +1192,7 @@ A variant constructor names a tag its declared union type does not have — `slo
 
 The tag lowers to `{_tag: "Zork"}`, which no `match` arm can match; the UI silently renders nothing and no runtime error is raised. [E0209](#e0209-pat-unknown-variant) is the same mistake on the pattern side.
 
-A tag no union declares at all is reported here as well, because the declared type names the tags the position takes. Where no declared type judges the position, the same tag is [E0116](#e0116-undef-call-undef-variant-undef-qualifier) `undef-variant`; a tag is never reported as both.
+A tag no union declares at all is reported here as well, because the declared type names the tags the position takes. Where no declared type judges the position, or the declared type is not a union and so names no tags, the same tag is [E0116](#e0116-undef-call-undef-variant-undef-qualifier) `undef-variant`; a tag is never reported as both.
 
 **Fix**: Use one of the declared tags, or add the tag to the union. `kumiki fix` proposes the closest tag.
 
