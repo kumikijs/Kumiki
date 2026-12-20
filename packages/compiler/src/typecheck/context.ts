@@ -107,10 +107,15 @@ export type SymbolTable = {
   // The program's own tags come first, so a did-you-mean tie goes to one of them.
   constructorTags: ReadonlySet<string>;
   qualifiers: ReadonlySet<string>;
-  // A declared type that judged a variant reports it naming that type, so the
-  // undef-variant for the same variant is dropped: one mistake, one diagnostic.
+  // `checkExpr` reports a variant whose tag no union declares (E0116), or whose payload count no
+  // union declaring its tag gives (E0213), wherever it is written. A declared type that judged the
+  // variant reports it naming that type, so those reports are dropped for it: one mistake, one
+  // diagnostic.
   judgedVariants: WeakSet<Expr>;
-  undefinedVariants: Map<KumikiError, Expr>;
+  // The arguments of a call to an undefined function, which the call may have meant as types, as
+  // `Decoder.Json(Pt)` does: the E0213 of a variant among them is dropped.
+  undefinedCallArgs: WeakSet<Expr>;
+  variantReports: Map<KumikiError, Expr>;
   /**
    * The refinements over a type parameter an application has put over `Int` whose number arguments
    * have been judged as `Int`s, so that a literal in one is reported once however often its generic
@@ -121,7 +126,10 @@ export type SymbolTable = {
   fnResults: Map<string, TypeExpr | null>;
   /** The `fn`s that can reach themselves through the `fn`s they call: those E0006 reports. */
   fnLoops: ReadonlySet<string>;
-  /** The program's own unions, by each tag they declare: `unionsByTag`. */
+  /**
+   * Every union that declares each tag, by the tag: the program's own in the order it writes them,
+   * then the standard library's (`unionsByTag`).
+   */
   unionsByTag: ReadonlyMap<string, readonly TypeExpr[]>;
   /**
    * `met`: each number literal `checkExpr` meets. `judged`: each one a declared type reads, which

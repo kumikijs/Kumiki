@@ -1,4 +1,10 @@
-import { type BuiltinEffects, type BuiltinInstaller, overridableInvoke } from "./core.ts";
+import {
+  type AppShape,
+  type BuiltinEffects,
+  type BuiltinInstaller,
+  type CloseOnDispose,
+  overridableInvoke,
+} from "./core.ts";
 
 const DEFAULT_MS: Record<string, number> = {
   info: 3000,
@@ -78,7 +84,9 @@ function cross(): SVGElement {
 
 type ToastInput = { kind?: string; text?: string; duration?: unknown };
 
-function show(t: ToastInput): void {
+type AppWithHooks = AppShape & { _closeOnDispose?: CloseOnDispose };
+
+function show(app: AppWithHooks, t: ToastInput): void {
   const banner = document.createElement("div");
   banner.style.cssText = BANNER_STYLE;
   banner.dataset.kumikiToast = "";
@@ -100,8 +108,10 @@ function show(t: ToastInput): void {
   home.appendChild(banner);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let release: (() => void) | undefined;
   const leave = (): void => {
     clearTimeout(timer);
+    release?.();
     // Focus that would fall to <body> goes to the toast taking this one's place, or back where it
     // came from when none does. It moves before the banner goes, so it never passes through <body>.
     if (banner.contains(document.activeElement)) {
@@ -123,6 +133,8 @@ function show(t: ToastInput): void {
   });
   const ms = durationMs(t.duration, t.kind);
   if (ms > 0) timer = setTimeout(leave, ms);
+  // Goes with the app: its timer would otherwise keep a process that ran the app alive.
+  release = app._closeOnDispose?.(leave);
 }
 
 export const installToast: BuiltinInstaller = (app) => {
@@ -131,7 +143,7 @@ export const installToast: BuiltinInstaller = (app) => {
     name: "toast",
     cap: "notification.show",
     invoke: overridableInvoke("notification.show", async (input) => {
-      show(input as ToastInput);
+      show(app, input as ToastInput);
       return { kind: "ok", value: null };
     }),
   };

@@ -322,8 +322,8 @@ export type BuiltinInstaller = (app: AppShape, nav: NavContext) => void;
 export type HoldLeave = (close: () => void) => ((outcome: "yes" | "no") => void) | undefined;
 
 /**
- * A `confirm` modal hands over how to close it unanswered, so disposing the app closes it, and
- * gets back what to call once it has closed.
+ * A `confirm` modal hands over how to close it unanswered, and a toast how to take it away, so
+ * disposing the app closes it; each gets back what to call once it has closed.
  */
 export type CloseOnDispose = (close: () => void) => () => void;
 

@@ -351,7 +351,7 @@ reducer notifySave
 
 `toast` も標準 effect である：`effect` の行はそのシグネチャであり、プログラムはそれを宣言せずに emit する。
 
-`kind` は `info` / `success` / `warn` / `error` のいずれかで、DOM には `data-level` として載る — ランタイムは見た目を与えない。`duration` 未指定なら kind 別のデフォルト（info 3s, success 3s, warn 5s, error 0 = 閉じるまで残る）。`Some(Duration.ms(0))` は同じことを明示的に頼む書き方。
+`kind` は `info` / `success` / `warn` / `error` のいずれかで、DOM には `data-level` として載る — ランタイムは見た目を与えない。`duration` 未指定なら kind 別のデフォルト（info 3s, success 3s, warn 5s, error 0 = 閉じるまで残る）。`Some(Duration.ms(0))` は同じことを明示的に頼む書き方。トーストを出した `app` が dispose された時点でまだ出ているトーストは、そのタイマーとともに消える。ページの別のアプリが出したトーストは、それ自身の時間まで残る。
 
 `toast` effect は画面右下にスタックを 1 つ持つ。これは `<body>` の中の effect 自身の要素で、tile ではなく `toast` tile とも別物であり、最初のバナーとともに現れ、最後のバナーとともに消える。同時に表示されたトーストは積み重なり、互いの上に描かれることはない：最新のものが最も隅に近く、1 つが消えると残りがその隙間を詰める。スタック自体はポインタを受けないので、バナーの間の隙間の下にあるページはそのままクリックできる。
 

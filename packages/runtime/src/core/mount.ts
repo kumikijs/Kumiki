@@ -814,10 +814,10 @@ export function mountCore(
   };
   seams._navigate = (path, replace) => navigation.navigate(path, !!replace);
   seams._holdLeave = (close) => navigation.holdLeave(close, emittingFor);
-  const openDialogs = new Set<() => void>();
+  const closeOnDispose = new Set<() => void>();
   seams._closeOnDispose = (close) => {
-    openDialogs.add(close);
-    return () => openDialogs.delete(close);
+    closeOnDispose.add(close);
+    return () => closeOnDispose.delete(close);
   };
   seams._submitHeldBy = submitHeldBy;
 
@@ -892,8 +892,9 @@ export function mountCore(
         for (const h of namedTimers.values()) clearInterval(h);
         namedTimers.clear();
       });
-      // A dialog left open would outlive the app, and answering it would still dispatch.
-      for (const close of openDialogs) step(close);
+      // A dialog left open would outlive the app, and answering it would still dispatch; a toast's
+      // timer would keep the process alive.
+      for (const close of closeOnDispose) step(close);
       step(() => navigation.dispose());
       for (const unsub of lifecycleUnsubs) step(unsub);
       step(() => dispatcher.dispose());
