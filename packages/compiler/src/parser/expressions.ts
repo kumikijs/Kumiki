@@ -596,12 +596,17 @@ export class ExpressionParser extends TypeParser {
           throw new ParseError("Expected a record field name", keyTok.pos);
         }
         const fieldPos = keyTok.pos;
-        this.next();
+        const read = readField?.(fieldName);
         let value: Expr;
-        if (this.matchOp("=") || this.matchOp(":")) {
+        if (this.matchTAt(1, "op", "=") || this.matchTAt(1, "op", ":")) {
           this.next();
-          value = readField?.(fieldName)?.() ?? this.parseExpr();
+          this.next();
+          value = read?.() ?? this.parseExpr();
+        } else if (read) {
+          // A shorthand field's value is its name, which a field of its own grammar reads by it.
+          value = read();
         } else {
+          this.next();
           value = { kind: "Ref", name: fieldName, pos: fieldPos };
         }
         fields.push({ name: fieldName, value, pos: fieldPos });

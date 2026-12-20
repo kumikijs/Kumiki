@@ -86,7 +86,8 @@ leave it out.
 `null` and a wildcard are the expressions they are anywhere, and reported as
 they are anywhere (E0235, E0109). Anything else names no event, and is a parse
 error at its first token that lists the forms `type` takes: a name with nothing
-under it (`type: click`, `type: persist`, `type: Click`), a name under `timer`
+under it (`type: click`, `type: persist`, `type: Click`, and the shorthand
+`{type}`, whose value is the name `type`), a name under `timer`
 (`type: timer.tick`), and whatever does not start with a name, such as
 `type: (ui.clik)`, `type: "ui.click"` or `type: [x]`. Without this,
 `type: app.error` could not be written, and `type: ui.clik` checked `ok`, as did
