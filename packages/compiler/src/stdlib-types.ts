@@ -216,6 +216,31 @@ export const BUILTIN_UNION_PAYLOADS: ReadonlyMap<
   ],
 ]);
 
+/**
+ * The `Option` or `Result` a union's variants read as: each variant is one of its tags, carrying
+ * the payloads that tag does there, and each type argument is the payload of the variant that
+ * holds it (`undefined` where none does). `null` where a variant is no such tag.
+ */
+export function unionTagReading(
+  variants: readonly { readonly name: string; readonly payloads: readonly TypeExpr[] }[],
+): { readonly name: "Option" | "Result"; readonly args: readonly (TypeExpr | undefined)[] } | null {
+  for (const [name, payloadAt] of BUILTIN_UNION_PAYLOADS) {
+    const length = BUILTIN_TYPE_CONSTRUCTORS.get(name) ?? 0;
+    const args = Array.from({ length }, (): TypeExpr | undefined => undefined);
+    const reads = variants.every((v) => {
+      const at = payloadAt.get(v.name);
+      if (at === undefined) return false;
+      if (at === null) return v.payloads.length === 0;
+      const [payload] = v.payloads;
+      if (payload === undefined || v.payloads.length !== 1) return false;
+      args[at] = payload;
+      return true;
+    });
+    if (reads) return { name, args };
+  }
+  return null;
+}
+
 export const BUILTIN_UNION_TAGS: ReadonlyMap<string, readonly string[]> = new Map(
   [...BUILTIN_UNION_PAYLOADS].map(([name, tags]) => [name, [...tags.keys()]]),
 );

@@ -252,6 +252,7 @@ describe("what else starts from a slot's initial value that threw", () => {
             reducers: app.reducers,
             effects: app.effects,
             caps: app.caps,
+            http: app.http,
           },
           episodes: [],
           mocks: {},

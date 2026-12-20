@@ -318,6 +318,7 @@ describe("every tier applies the same rule", () => {
       reducers: [overflow("bump")],
       effects: {},
       caps: [],
+      http: undefined,
     };
     const result = _stdlib.runEpisodeTest({
       name: "replay",
@@ -354,6 +355,7 @@ describe("every tier applies the same rule", () => {
       ],
       effects: {},
       caps: [],
+      http: undefined,
     };
     const result = _stdlib.runReducerTestFlow({
       name: "t",

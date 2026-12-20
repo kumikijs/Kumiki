@@ -161,7 +161,7 @@ pred-expr   ::= identifier ('(' literal (',' literal)* ')')?
 
 `variant` は識別子であり、プリミティブ型の名前もその 1 つである：`type SortBy = Name | Time | Size` の `Time` はペイロードを持たない `SortBy` のバリアントであり、`Name` と同じく値・パターン・`==` のオペランドとして書ける。単独で型として読まれるプリミティブの名前は、そのプログラムでもプリミティブを指す：`type Stamp = Time` はプリミティブの別名であり、スロットの型・ペイロード（`At(Time)`）・レコードのフィールドの型・型引数（`Option(Time)`）としての `Time` はプリミティブそのものである。`Time` という名前のバリアントがあっても、`Time.parse(t)` は [stdlib §2.4.3](./stdlib.md#_2-4-3-型変換) の変換である。ユニオンをどこに書いても選択肢はバリアントなので、`Int | Text` はペイロードを持たない 2 つのバリアントであり、「Int または Text」ではない。値を持たせるには、それぞれにペイロードを与える：`I(Int) | T(Text)`。
 
-型が宣言されていない場所——`let`、オペランド、`latest-per-key` の key——では、タグが `Some`・`None`・`Ok`・`Err` のいずれでもないバリアントは、そのタグを宣言するただ 1 つのユニオンの値である：`type Pt = Pt(Float) | Origin` のもとで、`Pt(1.5)` も `Origin` も `Pt` である。ジェネリックなユニオンは、書かれたペイロードがその型パラメータを何にするかで適用され、ペイロードが決めないパラメータや、合わさらない型を与えるパラメータは未決定のまま残る：`type Tagged(A) = Tag(A) | Untagged` のもとで、`Tag(1.5)` は `Tagged(Float)`、`Untagged` は `Tagged(?)` である。2 つ以上のユニオンが宣言するタグは——標準ライブラリのユニオンも数える——そのどれも指さないので、その場所では検査器はその型を決めない：`type Cell = Empty | Full(Int)` は `Empty` を `HttpBody` と共有する。タグが宣言するのと異なる数のペイロードで書かれたバリアントの型も決めない。型が宣言されている場所では、その型がバリアントがどのユニオンのものかを決める。`Some`・`None`・`Ok`・`Err` の読み方は [§1.3.2](#_1-3-2-ビルトイン汎化型) が定める。
+型が宣言されていない場所——`let`、オペランド、`latest-per-key` の key——では、タグが `Some`・`None`・`Ok`・`Err` のいずれでもないバリアントは、そのタグを宣言するただ 1 つのユニオンの値である：`type Pt = Pt(Float) | Origin` のもとで、`Pt(1.5)` も `Origin` も `Pt` である。ジェネリックなユニオンは、書かれたペイロードがその型パラメータを何にするかで適用され、ペイロードが決めないパラメータや、合わさらない型を与えるパラメータは未決定のまま残る：`type Tagged(A) = Tag(A) | Untagged` のもとで、`Tag(1.5)` は `Tagged(Float)`、`Untagged` は `Tagged(?)` である。標準ライブラリのユニオンだけが宣言するタグも同じくそのユニオンの値である：`Json(1.5)` は `HttpBody(Float)` である。2 つ以上のユニオンが宣言するタグは——標準ライブラリのユニオンも数える——そのバリアントだけからなるユニオンの値であり、書かれたペイロードを運ぶ：`type Mark = Hit(Float) | Miss` と `type Shot = Hit(Float) | Wide` のもとで `Hit(1.5)` はユニオン `Hit(Float)` であり、`Empty` を `HttpBody` と共有する `type Cell = Empty | Full(Int)` のもとで `Empty` はユニオン `Empty` である。その値はユニオンが持つメンバーを持つので、それに対する `.value` は [E0108](./errors.md#e0108-undef-member) になる。その値は、そのタグのバリアントが同じ数のペイロードを持ち、各ペイロードの型が書かれたペイロードを受け入れるユニオンのそれぞれに収まる：`Hit(1.5)` は `Mark` のスロットにも `Shot` のスロットにも収まり、`Int` のスロットや、`Hit` が `Text` を運ぶユニオンは [E0201](./errors.md#e0201-type-mismatch) になる。その値に対する `match` は、どのアームのタグもそのバリアントのものである間はそのユニオンとして読み、アームがほかのタグを名指せば、すべてのアームのタグを宣言しその値を収める最初のユニオン——プログラムのものを書かれた順に、次に標準ライブラリのもの——として読み、ジェネリックなものは書かれたペイロードがその型パラメータを何にするかで適用し、アームはそのユニオンを網羅しなければならない。どのユニオンもそうでなければ、その値はそのバリアントのユニオンのままであり、ほかのタグを名指すアームは [E0209](./errors.md#e0209-pat-unknown-variant) になる。そのような値の場所に入るメンバーの引数——`push` や `contains` の要素、`insert` の値、`concat` の要素、`get-or` の既定値——がほかのタグを名指すときも、同じように読む：List・Set・Map・`Option`・`Result` は、引数のタグも宣言しその値を収める最初のユニオンを持つので、引数はそのユニオンに対して検査され、結果はそのユニオンで型付けされる。どのユニオンもそうでなければ、未決定の型を持つ。`Cell` のもとで `[Empty].push(Full(1))` は `List(Cell)` である。タグを宣言するどのユニオンもそのバリアントに与えない数のペイロードで書かれたバリアントは、型が宣言されている場所と同じくそこで [E0213](./errors.md#e0213-call-arity-mismatch) になり、型を持たない。ただし `Text` のように単独で書かれたプリミティブの名前は報告されない。それは `HttpBody` のタグであると同時にプリミティブの名前でもあるからであり、やはり型を持たない。定義されていない関数（[E0116](./errors.md#e0116-undef-call-undef-variant-undef-qualifier)）に渡したバリアントのペイロードの数も報告されない。その呼び出しはそこに型を意図していたかもしれないからであり、`Decoder.Json(Pt)` はそう読む。型が宣言されている場所では、その型がバリアントがどのユニオンのものかを決める。`Some`・`None`・`Ok`・`Err` の読み方は [§1.3.2](#_1-3-2-ビルトイン汎化型) が定める。
 
 `refinement-type` は再帰的なので、1 つの型が `where` を **2 つ以上**持てる。そのとき述語は**連言**であり、すべてが成り立つ値だけが受理される。
 
@@ -597,6 +597,8 @@ editor := editor.map($1.copy(body="Body"))
 - **それ以外の型** — 何も指さない。レコード、スカラー（`Int`、`Text` など）、`Option`、`Result`、`Tuple`、ユニオンにはインデックスが指す場所が無いので、そこへのインデックスのステップも [E0602](./errors.md#e0602-unassignable-member) であり、そのステップの位置で報告される：レコードへの `r["a"] := v`、`Int` への `n[0] := v`、そして要素が `Int` である `List(Int)` への `xs[0][0] := v`。レコードのフィールドはフィールドのステップ（`r.a := v`）で、`Option` / `Result` のペイロードは `.get` を通して書き、それ以外は値全体を置き換える（`n := v`）。リテラルのキーで読むと、レコードはキーが名指すフィールドになり — `cfg["label"]` は `cfg.label` と同じ型を持つ — 実行時に計算されるキーは 1 つのフィールドを名指さないので、型検査器はその読み出しに型を与えない。ほかのどれにも読み出しが答える値は無い：`Int` への `n[0]`、`Text` への `t[0]`、`Option` への `o[0]` は [E0238](./errors.md#e0238-unindexable-read) である。
 
 この名前は予約語ではなくディスパッチされる: `get` という名前のフィールドを持つレコードに対しては、`rec.get.title := v` はそのフィールドへの書き込みになる。左辺と右辺は `.get` を同じ規則（レコード自身のフィールドが優先、それ以外は unwrap）で解決する。
+
+`Option` か `Result` として読まれるプログラム自身の union ([標準ライブラリ §2.2.3 の dispatch 規則](./stdlib.md#_2-2-3-list-t)) は、`.get` を通した書き込みでもその型と同じに扱われる: 書き込む値は `Some` / `Ok` の payload の型に照らされ、`.get` の後の各ステップはその payload 自身の型に照らされる。`type Job = Ok({done: Int, note: Text}) | Err(Text)` のとき、`job.get.note := 5` は [E0201](./errors.md#e0201-type-mismatch) `Expected Text but got Int` になり、`job.get := {done: "no", note: "x"}` は `"no"` の位置で E0201 になる。`get` という名前のフィールドを宣言する payload は、上の規則どおりそのフィールドとして書き込まれる。どちらとしても読まれない union には書き込みを通す `.get` がない ([E0108](./errors.md#e0108-undef-member))。
 
 `bind=` が `.get` を経由する場合、それは書き込みであると同時に **読み取り** でもあるため、値が空のときは panic する: `draft = None` の状態で `input(bind=draft.get.title)` は初回レンダーで失敗し、アプリはマウントしない。他の `.get` 読み取りと同様に、Option の `match` を通して到達させ、アームの中でも slot のパスを bind すること：`| Some(_) -> input(bind=draft.get.title)`。アームが束縛する名前は値であって場所ではないので、`| Some(d) -> input(bind=d.title)` は [E0229](./errors.md#e0229-bind-target-not-slot) になる。インデックスを通るステップも同じく読み取りである：`i` が `rows` のどの要素も指さない間、`input(bind=rows[i].title)` は読み出し `rows[i].title` と同じく描画を panic させる（[フォーム §5.1](./forms.md#_5-1-個別入力の双方向束縛)）。
 
@@ -1121,7 +1123,8 @@ app-def    ::= 'app' identifier
 route-map  ::= '{' route-entry (',' route-entry)* '}'
 route-entry ::= string '->' identifier        ; tile 名へ
               | string '->>' string           ; 静的リダイレクト
-emit-list  ::= effect-call (',' effect-call)*
+emit-list  ::= (effect-call (',' effect-call)*)?
+effect-call ::= identifier '(' (expr (',' expr)*)? ')'   ; `emit` の後と同じく、名前の大文字小文字によらない
 ```
 
 → [ルーティング](./routing.md), [HTTP / Storage](./http.md)
@@ -1133,6 +1136,8 @@ app TodoApp
     init   = [loadTodos()]
     theme  = DefaultTheme
 ```
+
+`init` のエントリは、名前が大文字で始まるかどうかによらず effect を呼び出す。`init = [Audit(n)]` は `emit Audit(n)` と同じく effect `Audit` を呼び出し、variant を作らない。`Audit()` は `in=` が `Unit` の effect を呼び出す。裸で書いた名前（`Audit` や `loadTodos`）は呼び出しではない（[E0104](./errors.md#e0104-undef-effect-init-not-effect-call)）。
 
 ### 1.12.1 `init` の引数が評価されるタイミング {#_1-12-1-when-init-arguments-are-evaluated}
 

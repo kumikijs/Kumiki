@@ -18,7 +18,7 @@ import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } f
 import { letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
 import { container, inferType, isKnown, isPrimNamed, prim } from "./infer.ts";
 import { intLiteralPrecision } from "./int-literal.ts";
-import { fragmentBindings } from "./members.ts";
+import { fragmentBindings, unionAsTagReceiver } from "./members.ts";
 import { parseSkipsRefinement } from "./parse-refinement.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { checkEmittedRequest } from "./request-fields.ts";
@@ -167,8 +167,9 @@ export function checkAgainst(
 /**
  * The fragment of a `List`'s or an `Option`'s `map` that lands where the same container is
  * declared, with the item type it answers and `$1` bound: each answer is an item there, read as a
- * list literal's item is. Only a fragment whose answer the item type takes is read, so what this
- * reports is a reading the answer makes, not a mismatch of the `map`'s own type.
+ * list literal's item is. A program's own union that reads as an `Option` is that `Option`, on
+ * either side. Only a fragment whose answer the item type takes is read, so what this reports is a
+ * reading the answer makes, not a mismatch of the `map`'s own type.
  */
 function mappedFragment(
   e: Expr,
@@ -177,13 +178,13 @@ function mappedFragment(
   ctx: Ctx,
 ): { body: Expr; item: TypeExpr; scope: Ctx } | null {
   if (e.kind !== "MethodCall" || e.method !== "map" || e.args.length !== 1) return null;
-  if (d.kind !== "TypeApp" || (d.name !== "List" && d.name !== "Option")) return null;
-  const item = d.args[0];
+  const declared = mappedContainer(d, sym);
+  if (declared === null) return null;
+  const item = declared.args[0];
   const body = e.args[0] as Expr;
   if (item === undefined) return null;
   const recv = inferType(e.receiver, sym, ctx);
-  const container = unaliasType(recv, sym);
-  if (container?.kind !== "TypeApp" || container.name !== d.name) return null;
+  if (mappedContainer(recv, sym)?.name !== declared.name) return null;
   const [first, second] = fragmentBindings(recv, e, sym, ctx);
   const scope = innerScope(ctx);
   bindLocal(scope, "$1", first);
@@ -191,6 +192,17 @@ function mappedFragment(
   const answer = inferType(body, sym, scope);
   if (answer === null || !isKnown(answer, sym) || !assignable(answer, item, sym)) return null;
   return { body, item, scope };
+}
+
+/** The `List` or `Option` `t` is, or the `Option` a program's own union reads as. */
+function mappedContainer(
+  t: TypeExpr | null,
+  sym: SymbolTable,
+): (TypeExpr & { kind: "TypeApp" }) | null {
+  const u = unaliasType(t, sym);
+  const read = u?.kind === "TypeUnion" ? unionAsTagReceiver(u, sym) : u;
+  if (read?.kind !== "TypeApp") return null;
+  return read.name === "List" || read.name === "Option" ? read : null;
 }
 
 /**
@@ -365,10 +377,33 @@ function checkVariantAgainst(
   });
 }
 
-export function unwrappedType(t: TypeExpr): TypeExpr | null {
+/**
+ * The type a `.get` step reaches in `t`, an unaliased receiver: an `Option`'s or a `Result`'s
+ * payload, or that of the `Option` or `Result` a program's own union reads as. `null` where `.get`
+ * is no step into a payload.
+ */
+export function unwrappedType(t: TypeExpr, sym: SymbolTable): TypeExpr | null {
+  return payloadType(unionAsTagReceiver(t, sym) ?? t);
+}
+
+/** An `Option`'s or a `Result`'s payload type. A union is read as one by {@link unwrappedType}. */
+function payloadType(t: TypeExpr): TypeExpr | null {
   if (t.kind !== "TypeApp") return null;
   if (t.name !== "Option" && t.name !== "Result") return null;
   return t.args[0] ?? null;
+}
+
+/**
+ * The name an arity message gives the receiver `recv`, an `Option`, `Result`, `Map` or `List`: a
+ * union read as one of them is named as the program wrote it, a named type by its name alone.
+ */
+function arityReceiverName(
+  raw: TypeExpr | null,
+  read: TypeExpr | null,
+  recv: TypeExpr & { kind: "TypeApp" },
+): string {
+  const named = read !== null && raw !== null ? raw : recv;
+  return named.kind === "TypeRef" || named.kind === "TypeApp" ? named.name : typeToString(named);
 }
 
 export function checkGetOrArity(
@@ -377,7 +412,10 @@ export function checkGetOrArity(
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
-  const recv = unaliasType(inferType(e.receiver, sym, ctx), sym);
+  const raw = inferType(e.receiver, sym, ctx);
+  // A program's own union takes the argument count of the Option or Result it reads as.
+  const read = unionAsTagReceiver(raw, sym);
+  const recv = read ?? unaliasType(raw, sym);
   const isMap = recv?.kind === "TypeApp" && recv.name === "Map";
   const unwraps = recv?.kind === "TypeApp" && (recv.name === "Option" || recv.name === "Result");
 
@@ -389,10 +427,11 @@ export function checkGetOrArity(
     const other = isMap
       ? '".get-or(default)" is the "Option" / "Result" reading'
       : '".get-or(key, default)" is the "Map" reading';
+    const name = arityReceiverName(raw, read, recv);
     errors.push({
       code: "E0213",
       kind: "call-arity-mismatch",
-      message: `Method ".get-or" on "${recv.name}" expects ${want} argument(s) ${taken} but got ${e.args.length} — ${other}`,
+      message: `Method ".get-or" on "${name}" expects ${want} argument(s) ${taken} but got ${e.args.length} — ${other}`,
       pos: e.pos,
     });
     return;
@@ -414,17 +453,21 @@ export function checkGetArity(
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
-  const recv = unaliasType(inferType(e.receiver, sym, ctx), sym);
+  const raw = inferType(e.receiver, sym, ctx);
+  // A program's own union takes the argument count of the Option or Result it reads as.
+  const read = unionAsTagReceiver(raw, sym);
+  const recv = read ?? unaliasType(raw, sym);
   const keyed = recv?.kind === "TypeApp" && (recv.name === "Map" || recv.name === "List");
   const unwraps = recv?.kind === "TypeApp" && (recv.name === "Option" || recv.name === "Result");
 
   if (recv?.kind === "TypeApp" && (keyed || unwraps)) {
     if (e.args.length === (keyed ? 1 : 0)) return;
+    const name = arityReceiverName(raw, read, recv);
     const message = keyed
-      ? `Method ".get" on "${recv.name}" expects 1 argument (${
+      ? `Method ".get" on "${name}" expects 1 argument (${
           recv.name === "Map" ? "key" : "index"
         }) but got ${e.args.length} — ".get" with no arguments is the "Option" / "Result" reading`
-      : `Method ".get" on "${recv.name}" takes no arguments and unwraps, but got ${e.args.length} — ".get(key)" is the "Map" reading and ".get(index)" the "List" one`;
+      : `Method ".get" on "${name}" takes no arguments and unwraps, but got ${e.args.length} — ".get(key)" is the "Map" reading and ".get(index)" the "List" one`;
     errors.push({ code: "E0213", kind: "call-arity-mismatch", message, pos: e.pos });
     return;
   }
@@ -442,7 +485,7 @@ export function checkGetArity(
 export function getOrResultType(recv: TypeExpr | null, argCount: number): TypeExpr | null {
   if (recv?.kind !== "TypeApp") return null;
   if (recv.name === "Map") return argCount === 2 ? (recv.args[1] ?? null) : null;
-  return argCount === 1 ? unwrappedType(recv) : null;
+  return argCount === 1 ? payloadType(recv) : null;
 }
 
 export function lvalueType(lv: Lvalue, sym: SymbolTable): TypeExpr | null {
@@ -455,7 +498,8 @@ export function lvalueType(lv: Lvalue, sym: SymbolTable): TypeExpr | null {
   const base = unaliasType(raw, sym);
   if (!base) return null;
   if (base.kind === "TypeRecord") return recordFieldType(base, lv.field);
-  if (lv.field === "get") return unwrappedType(base);
+  // A program's own union is written through as the Option or Result it reads as.
+  if (lv.field === "get") return unwrappedType(base, sym);
   return null;
 }
 

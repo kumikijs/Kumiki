@@ -6,7 +6,7 @@ import {
   installLogEffect,
   makeCapabilityRegistry,
   makeEffectDispatcher,
-  readStatus,
+  statusHandler,
   withAnalyticsDefault,
   withPolicyKey,
 } from "./effects.ts";
@@ -747,25 +747,11 @@ export function mountCore(
           matched++;
         }
       }
-      if (outcome === "err" && app.http) {
-        const status = readStatus(value);
-        if (status !== null) {
-          const name =
-            status === 401
-              ? app.http.on401
-              : status === 403
-                ? app.http.on403
-                : status >= 500
-                  ? app.http.on5xx
-                  : undefined;
-          if (name) {
-            const r = app.reducers.find((r) => r.name === name);
-            if (r) {
-              applyReducer(r, { $1: value, $2: key }, escaped);
-              matched++;
-            }
-          }
-        }
+      const name = outcome === "err" ? statusHandler(app.http, value) : undefined;
+      const handler = name ? app.reducers.find((r) => r.name === name) : undefined;
+      if (handler) {
+        applyReducer(handler, { $1: value, $2: key }, escaped);
+        matched++;
       }
       if (outcome === "err" && matched === 0) reportUnhandledEffectError(effect, value);
     } finally {
@@ -828,10 +814,10 @@ export function mountCore(
   };
   seams._navigate = (path, replace) => navigation.navigate(path, !!replace);
   seams._holdLeave = (close) => navigation.holdLeave(close, emittingFor);
-  const openDialogs = new Set<() => void>();
+  const closeOnDispose = new Set<() => void>();
   seams._closeOnDispose = (close) => {
-    openDialogs.add(close);
-    return () => openDialogs.delete(close);
+    closeOnDispose.add(close);
+    return () => closeOnDispose.delete(close);
   };
   seams._submitHeldBy = submitHeldBy;
 
@@ -906,8 +892,9 @@ export function mountCore(
         for (const h of namedTimers.values()) clearInterval(h);
         namedTimers.clear();
       });
-      // A dialog left open would outlive the app, and answering it would still dispatch.
-      for (const close of openDialogs) step(close);
+      // A dialog left open would outlive the app, and answering it would still dispatch; a toast's
+      // timer would keep the process alive.
+      for (const close of closeOnDispose) step(close);
       step(() => navigation.dispose());
       for (const unsub of lifecycleUnsubs) step(unsub);
       step(() => dispatcher.dispose());
