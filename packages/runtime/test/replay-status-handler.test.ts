@@ -147,8 +147,24 @@ describe("a reducer `app.http` names for a status, entering an `ssr.hydrate` boo
     const { report, events } = replayRecorded(replayableApp(build()), [episode]);
     expect(report.entryResultsMissing).toEqual([]);
     expect(report.panics).toEqual([]);
+    expect(report.unhandledErrors).toEqual([]);
     expect(replayedLabels(events)).toEqual(fromEntry(episode));
     expect(report.finalSlots).toEqual(slots);
+  });
+
+  it("runs once on a bootstrap that ran no reducer when the program now declares it on the failing effect's own `.err`", async () => {
+    const answers = () => answering({ kind: "err", value: httpError(401) });
+    const { episode } = await bootstrapOf(() => sessionApp([me()]), answers());
+    expect(recordedLabels([episode])).toEqual([["effect-start fetchMe", "effect-end fetchMe"]]);
+    const build = () =>
+      sessionApp([me(), signedOut({ kind: "effect", effect: "fetchMe", outcome: "err" })], {
+        on401: "signedOut",
+      });
+
+    const { report, events } = replayRecorded(replayableApp(build()), [episode]);
+    expect(report.unhandledErrors).toEqual([]);
+    expect(replayedLabels(events)).toEqual([["reducer signedOut"]]);
+    expect(report.finalSlots).toEqual({ session: "out 401", tries: 1 });
   });
 
   it("consumes the result it took, so a `from-log` re-emit of that effect gets the next one", async () => {
