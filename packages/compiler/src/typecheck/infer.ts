@@ -8,25 +8,19 @@ import {
   substituteType,
   unaliasType,
   unknownType,
+  type WrittenVariant,
   writtenVariants,
 } from "../assignable.ts";
 import { type Expr, isIntLiteral, type Pos, type TypeExpr } from "../ast.ts";
 import { isQualifierName, QUALIFIED_BUILTIN_CALLS, RUN_REDUCER } from "../builtin-calls.ts";
 import { qualifierType } from "../parse-reading.ts";
 import { hasMember, isOwnMember } from "../stdlib-members.ts";
-import {
-  FILE_FIELDS,
-  OPAQUE_HANDLES,
-  type PrimName,
-  refType,
-  STDLIB_TYPES,
-} from "../stdlib-types.ts";
-import { unionsByTag } from "../symbols.ts";
+import { FILE_FIELDS, OPAQUE_HANDLES, type PrimName, refType } from "../stdlib-types.ts";
 import { getOrResultType, indexStep, unwrappedType } from "./against.ts";
 import { type Ctx, isBuiltinCall, type SymbolTable } from "./context.ts";
 import { binOpResult, letInScope } from "./expr.ts";
 import { fnResultType } from "./fn.ts";
-import { memberReceivers, unionMemberReceiver } from "./members.ts";
+import { memberReceivers, receiverBeside, unionMemberReceiver } from "./members.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { RESERVED_SLOT_NAMES } from "./slot.ts";
 
@@ -278,7 +272,7 @@ function receiverMemberResult(
         case "is-none":
           return bool();
         case "get":
-          return argCount === 0 ? unwrappedType(t) : null;
+          return argCount === 0 ? unwrappedType(t, sym) : null;
         case "get-or":
           return getOrResultType(t, argCount);
         case "filter":
@@ -299,7 +293,7 @@ function receiverMemberResult(
         case "is-err":
           return bool();
         case "get":
-          return argCount === 0 ? unwrappedType(t) : null;
+          return argCount === 0 ? unwrappedType(t, sym) : null;
         case "get-err":
           return argCount === 0 ? a1 : null;
         case "get-or":
@@ -400,7 +394,7 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
       if (e.method === RUN_REDUCER && ctx.runReducerScope && isBuiltinCall(e.method, sym)) {
         return runReducerState(sym, e.pos);
       }
-      const recv = inferType(e.receiver, sym, ctx);
+      const recv = receiverBeside(inferType(e.receiver, sym, ctx), e, sym, ctx);
       const decided =
         numberMemberResult(recv, e.method, e.args, sym, ctx, e.pos) ??
         receiverMemberResult(recv, e.method, e.args.length, sym, e.pos);
@@ -507,32 +501,48 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
   }
 }
 
-// A program's union reusing one of these tags shares the tag with the standard library's union.
-const STDLIB_UNIONS_BY_TAG = unionsByTag(STDLIB_TYPES);
-
-// A tag only one union declares, and that one the program's own, is a value of that union. A
-// generic one is applied to what the payloads written make its parameters, and a parameter they
-// leave open, or read as types that do not join, is `?`. A tag two or more unions declare, the
-// standard library's counted, names none of them, so its type is undecided.
+// A tag one union declares, the program's or the standard library's, is a value of that union. A
+// tag two or more unions declare is a value of the union of that variant alone, carrying the
+// payloads written, which lands in each union whose variant holds it (language.md, Syntax). A
+// payload count no declaring union gives leaves the type undecided; `checkExpr` reports it.
 function ownTagType(
   tag: string,
   payloads: readonly TypeExpr[],
   sym: SymbolTable,
   pos: Pos,
 ): TypeExpr | null {
-  const unions = sym.unionsByTag.get(tag);
-  const union = unions?.length === 1 && !STDLIB_UNIONS_BY_TAG.has(tag) ? unions[0] : undefined;
+  if (!payloadCounts(tag, sym).includes(payloads.length)) return null;
+  const unions = sym.unionsByTag.get(tag) ?? [];
+  const [union] = unions;
   if (union === undefined) return null;
-  if (union.kind !== "TypeApp")
-    return declaresPayloads(union, tag, payloads, sym) ? { ...union, pos } : null;
+  if (unions.length > 1) {
+    const variant = { name: tag, payloads: [...payloads], pos };
+    return asWritten({ kind: "TypeUnion", variants: [variant], pos }, [{ tag, payloads }]);
+  }
+  if (union.kind !== "TypeApp") return { ...union, pos };
+  return appliedTo(union, [{ tag, payloads }], sym, pos);
+}
+
+/**
+ * The generic `union`, which declares each tag `written`, applied to what their payloads make its
+ * parameters; a parameter they leave open, or read as types that do not join, is `?`.
+ */
+export function appliedTo(
+  union: TypeExpr & { kind: "TypeApp" },
+  written: readonly WrittenVariant[],
+  sym: SymbolTable,
+  pos: Pos,
+): TypeExpr | null {
   const def = sym.types.get(union.name);
-  if (def?.body.kind !== "TypeUnion" || !declaresPayloads(def.body, tag, payloads, sym))
-    return null;
-  const variant = def.body.variants.find((v) => v.name === tag);
+  if (def?.body.kind !== "TypeUnion") return null;
+  const { variants } = def.body;
   const params = new Set(def.params);
   const bound = new Map<string, TypeExpr | null>();
-  for (const [i, declared] of (variant?.payloads ?? []).entries()) {
-    bindParams(declared, payloads[i] ?? null, params, bound, sym);
+  for (const { tag, payloads } of written) {
+    const variant = variants.find((v) => v.name === tag);
+    for (const [i, declared] of (variant?.payloads ?? []).entries()) {
+      bindParams(declared, payloads[i] ?? null, params, bound, sym);
+    }
   }
   return container(
     def.name,
@@ -541,16 +551,15 @@ function ownTagType(
   );
 }
 
-/** True when `union` declares `tag` with as many payloads as were written. */
-function declaresPayloads(
-  union: TypeExpr,
-  tag: string,
-  payloads: readonly TypeExpr[],
-  sym: SymbolTable,
-): boolean {
-  const u = unaliasType(union, sym);
-  const variant = u?.kind === "TypeUnion" ? u.variants.find((v) => v.name === tag) : undefined;
-  return variant?.payloads.length === payloads.length;
+/** How many payloads the unions that declare `tag` give its variant, each count once, fewest first. */
+export function payloadCounts(tag: string, sym: SymbolTable): number[] {
+  const counts = new Set<number>();
+  for (const union of sym.unionsByTag.get(tag) ?? []) {
+    const u = unaliasType(union, sym);
+    const variant = u?.kind === "TypeUnion" ? u.variants.find((v) => v.name === tag) : undefined;
+    if (variant !== undefined) counts.add(variant.payloads.length);
+  }
+  return [...counts].sort((a, b) => a - b);
 }
 
 // Each parameter of `params` that `declared` places is what `actual` holds there. Two readings of
@@ -698,7 +707,9 @@ function commonType(types: (TypeExpr | null)[], sym: SymbolTable): TypeExpr | nu
     if (!t) return null;
     if (!assignable(t, first, sym) || !assignable(first, t, sym))
       return keepWritten(
-        sharedBase(types, first, sym) ?? numericJoin(types, sym, first.pos),
+        holdingType(types, sym) ??
+          sharedBase(types, first, sym) ??
+          numericJoin(types, sym, first.pos),
         types,
       );
   }
@@ -732,14 +743,57 @@ function numericJoin(types: (TypeExpr | null)[], sym: SymbolTable, pos: Pos): Ty
   return numeric && types.some((t) => isPrimNamed(t, sym, "Float")) ? prim("Float", pos) : null;
 }
 
-// The value is one of `types`' values, so it lands in a union only when each of them was written
-// as a tag that union holds.
+// The value is one of `types`' values, so it keeps the tags it was written as only when each of them
+// was.
 function keepWritten(common: TypeExpr | null, types: (TypeExpr | null)[]): TypeExpr | null {
   if (common === null) return null;
   const each = types.map(writtenVariants);
   const kept = each.every((w) => w !== undefined) ? each.flatMap((w) => w ?? []) : null;
   if (kept !== null) return asWritten({ ...common }, kept);
   return writtenVariants(common) === undefined ? common : { ...common };
+}
+
+// A value written as a tag is a value of each union whose variant holds it, so beside values of one
+// such union it is that union's: `if b then v else None`, with `v` a `Pick`, is a `Pick`. A generic
+// union's parameter the held values leave open is what the written payloads make it, and the
+// expression has no type when they leave it open too.
+function holdingType(types: (TypeExpr | null)[], sym: SymbolTable): TypeExpr | null {
+  const held = types.find((t) => t !== null && writtenVariants(t) === undefined);
+  if (held === undefined || held === null || unaliasType(held, sym)?.kind !== "TypeUnion") {
+    return null;
+  }
+  const meets = (t: TypeExpr | null): boolean =>
+    t !== null &&
+    assignable(t, held, sym) &&
+    (writtenVariants(t) !== undefined || assignable(held, t, sym));
+  if (!types.every(meets)) return null;
+  const decided = types.reduce<TypeExpr>(
+    (acc, t) => (t !== null && writtenVariants(t) === undefined ? fillHoles(acc, t) : acc),
+    held,
+  );
+  const written = types.flatMap((t) => writtenVariants(t) ?? []);
+  const applied = decided.kind === "TypeApp" ? appliedTo(decided, written, sym, decided.pos) : null;
+  const common = applied === null ? decided : fillHoles(decided, applied);
+  return leavesOpen(common) ? null : common;
+}
+
+/** Whether `t` has a `?` anywhere in it. */
+function leavesOpen(t: TypeExpr): boolean {
+  switch (t.kind) {
+    case "TypePrim":
+      return false;
+    case "TypeRef":
+      return isUndecided(t);
+    case "TypeApp":
+      return t.args.some(leavesOpen);
+    case "TypeRecord":
+      return t.fields.some((f) => leavesOpen(f.type));
+    case "TypeUnion":
+      return t.variants.some((v) => v.payloads.some(leavesOpen));
+    case "TypeNominal":
+    case "TypeRefinement":
+      return leavesOpen(t.inner);
+  }
 }
 
 function sharedBase(

@@ -15,9 +15,11 @@ import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
 import {
   bareNameAt,
   eventParts,
+  expectedEffect,
   expectSection,
   givenSection,
   isSectionName,
+  NAMES_NO_EFFECT_MESSAGE,
   recordFieldsAt,
   recordValueAt,
 } from "../test-sections.ts";
@@ -242,8 +244,8 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
       const _el = ${elJs};
       const _r = App.reducers.find((r) => r.name === ${JSON.stringify(t.target)});
       if (!_r) throw new Error("reducer ${t.target} not found");
-      const _ev = _s.testEvent(_r, _el);
-      ${underTestJs("_res", "_r.apply(App.live, { $el: _el, $event: _ev })")}
+      const _payload = _s.testPayload(_r, _el, App.live);
+      ${underTestJs("_res", "_r.apply(App.live, _payload)")}
       return _s.runReducerTest({ name: ${nameJs}, target: ${JSON.stringify(t.target)}, givenSlots: { ...App.live }, slotMetas: App.slots, result: _res, panic: _panic, expect: ${expectJs} });
     },
   },`;
@@ -302,14 +304,12 @@ function effectListJs(e: Expr, ctx: EvalCtx): string {
     throw new Error("expect.effects must be a list of effects");
   }
   const items = e.items.map((it) => {
-    if (it.kind === "Call") {
-      const args = it.args.map((a) => jsOfExpr(a, ctx)).join(", ");
-      return `{ effect: ${JSON.stringify(it.callee)}, args: [${args}], argsSpecified: true }`;
-    }
-    if (it.kind === "Ref") {
-      return `{ effect: ${JSON.stringify(it.name)}, args: [], argsSpecified: false }`;
-    }
-    return `{ effect: "?", args: [], argsSpecified: false }`;
+    const named = expectedEffect(it);
+    if (named === undefined) throw new Error(`E0713 ${NAMES_NO_EFFECT_MESSAGE}`);
+    const effect = JSON.stringify(named.name);
+    if (named.args === undefined) return `{ effect: ${effect}, args: [], argsSpecified: false }`;
+    const args = named.args.map((a) => jsOfExpr(a, ctx)).join(", ");
+    return `{ effect: ${effect}, args: [${args}], argsSpecified: true }`;
   });
   return `[${items.join(", ")}]`;
 }

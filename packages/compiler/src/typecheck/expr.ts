@@ -13,8 +13,10 @@ import {
   receiverParams,
   TYPE_ARGUMENT_OF,
 } from "../stdlib-members.ts";
+import { BUILTIN_UNION_TAGS, isPrimTypeName } from "../stdlib-types.ts";
 import {
   checkAgainst,
+  checkBareGetArity,
   checkEmitTarget,
   checkGetArity,
   checkGetOrArity,
@@ -52,6 +54,7 @@ import {
   isPrimNamed,
   KNOWN_TOKEN_GROUPS,
   opaqueHandleOf,
+  payloadCounts,
   prim,
   qualifiedMember,
 } from "./infer.ts";
@@ -63,7 +66,9 @@ import {
   fragmentShape,
   KEY_READER_NAMES,
   keyKindOfReader,
+  receiverBeside,
   undefMemberError,
+  unionAsTagReceiver,
 } from "./members.ts";
 import { laterDeclaration } from "./nested-scopes.ts";
 import {
@@ -332,21 +337,25 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       });
       return;
     }
-    case "Variant":
-      // Codegen builds a variant from any spelling, so a tag no type declares is
-      // a record that equals nothing and reads `undefined` off every field.
-      if (!sym.constructorTags.has(e.name)) {
-        const report: KumikiError = {
-          code: "E0116",
-          kind: "undef-variant",
-          message: `Reference to undefined variant "${e.name}"${didYouMean(e.name, sym.constructorTags)}`,
-          pos: e.pos,
-        };
+    case "Variant": {
+      // Codegen builds a variant from any spelling and any number of payloads, so a tag no type
+      // declares is a record that equals nothing and reads `undefined` off every field, and a
+      // payload count no union declaring the tag gives is a record no value of those unions equals.
+      const report = sym.constructorTags.has(e.name)
+        ? payloadCountError(e, sym)
+        : {
+            code: "E0116",
+            kind: "undef-variant",
+            message: `Reference to undefined variant "${e.name}"${didYouMean(e.name, sym.constructorTags)}`,
+            pos: e.pos,
+          };
+      if (report !== null) {
         errors.push(report);
-        sym.undefinedVariants.set(report, e);
+        sym.variantReports.set(report, e);
       }
       for (const p of e.payload) checkExpr(p, sym, errors, ctx);
       return;
+    }
     case "BinOp": {
       let effectIdMisuse = false;
       if (e.op !== "==" && e.op !== "!=") {
@@ -407,6 +416,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       classifyFieldAccess(e, sym, errors, ctx);
       if (e.accessKind === "shortcut") {
         refuseDecoderComparison(inferType(e.base, sym, ctx), e.field, e.pos, sym, errors);
+        if (e.field === "get") checkBareGetArity(e, sym, errors, ctx);
       }
       // The member, not a record's own field that happens to be named `show`.
       if (e.field === "show" && e.accessKind !== "field") noteShown(e.base, sym, ctx);
@@ -424,7 +434,11 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       }
       if (e.callee === "Decoder.Json") checkDecodedArgs(e.args, sym, errors, ctx);
       else for (const a of e.args) checkExpr(a, sym, errors, ctx);
+      const before = errors.length;
       checkCallee(e.callee, e.args, e.pos, sym, errors, ctx);
+      if (errors.slice(before).some((d) => d.kind === "undef-call")) {
+        for (const a of e.args) sym.undefinedCallArgs.add(a);
+      }
       for (const a of shownArgs(e)) noteShown(a, sym, ctx);
       return;
     }
@@ -477,7 +491,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       {
         const recvType =
           e.args.length > 0 || KEY_READER_NAMES.has(e.method)
-            ? inferType(e.receiver, sym, ctx)
+            ? receiverBeside(inferType(e.receiver, sym, ctx), e, sym, ctx)
             : null;
         const kind = keyKindOfReader(recvType, e.method, sym);
         if (kind) e.keyKind = kind;
@@ -527,14 +541,18 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
             fragmentAnswerType(recvType, e.method, sym);
           if (declared !== null) checkAgainst(body, declared, sym, errors, inner);
         }
-      }
-      if (e.method === "get-or") {
-        const want = getOrResultType(
-          unaliasType(inferType(e.receiver, sym, ctx), sym),
-          e.args.length,
-        );
-        const fallback = e.args.at(-1);
-        if (want !== null && fallback !== undefined) checkAgainst(fallback, want, sym, errors, ctx);
+        if (e.method === "get-or" && recvType !== null) {
+          // A program's own union checks the default against the Option or Result it reads as, the
+          // reading that types the call's result.
+          const want = getOrResultType(
+            unionAsTagReceiver(recvType, sym) ?? unaliasType(recvType, sym),
+            e.args.length,
+          );
+          const fallback = e.args.at(-1);
+          if (want !== null && fallback !== undefined) {
+            checkAgainst(fallback, want, sym, errors, ctx);
+          }
+        }
       }
       return;
     }
@@ -966,4 +984,24 @@ function memberArgType(
     default:
       return t.args[TYPE_ARGUMENT_OF[param]] ?? null;
   }
+}
+
+const BUILTIN_TAGS: ReadonlySet<string> = new Set([...BUILTIN_UNION_TAGS.values()].flat());
+
+/**
+ * E0213 for a variant written with a number of payloads that no union declaring its tag gives it,
+ * which no value of any of them can be. `Some`, `None`, `Ok` and `Err` are read as `Option` and
+ * `Result`, and a primitive's name written alone (`Text`) is as much the primitive's name as the tag.
+ */
+function payloadCountError(e: Expr & { kind: "Variant" }, sym: SymbolTable): KumikiError | null {
+  if (BUILTIN_TAGS.has(e.name)) return null;
+  if (e.payload.length === 0 && isPrimTypeName(e.name)) return null;
+  const counts = payloadCounts(e.name, sym);
+  if (counts.length === 0 || counts.includes(e.payload.length)) return null;
+  return {
+    code: "E0213",
+    kind: "call-arity-mismatch",
+    message: `Variant "${e.name}" carries ${counts.join(" or ")} payload(s) but got ${e.payload.length}`,
+    pos: e.pos,
+  };
 }

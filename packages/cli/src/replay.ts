@@ -39,13 +39,17 @@ export function parseMockArg(arg: string): { effect: string; policy: EpisodeMock
   }
   const outcome = call[1] as "ok" | "err";
   const payload = call[2]?.trim() ?? "";
-  let value: unknown = null;
-  if (payload !== "") {
-    try {
-      value = JSON.parse(payload);
-    } catch (e) {
-      throw new Error(`invalid --mock '${arg}': value is not valid JSON — ${messageOf(e)}`);
-    }
+  // A test's mock refuses this too (E0213): the reducer would get a value nobody wrote.
+  if (payload === "") {
+    throw new Error(
+      `invalid --mock '${arg}': an outcome takes exactly one JSON value; write ${outcome}(null) for null`,
+    );
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(payload);
+  } catch (e) {
+    throw new Error(`invalid --mock '${arg}': value is not valid JSON — ${messageOf(e)}`);
   }
   return { effect: name, policy: { policy: "fixed", outcome, value } };
 }
@@ -183,6 +187,7 @@ export async function replayCmd(
       reducers: app.reducers,
       effects: app.effects,
       caps: app.caps,
+      http: app.http,
     },
     episodes,
     mocks: opts.mocks,

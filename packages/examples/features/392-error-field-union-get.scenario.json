@@ -1,0 +1,63 @@
+{
+  "steps": [
+    {
+      "label": "both address tiles say the address is invalid at their .get",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["[reply]Invalid email format[cc]Invalid email format[title]"]
+      }
+    },
+    {
+      "label": "a path through a union shows nothing beside it: the body, the Err, the second tag",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["[title][job][tag][end]"]
+      }
+    },
+    {
+      "label": "a valid reply address lands in the Some and leaves its tile nothing to say",
+      "do": { "fill": "#reply", "value": "ada@example.com" },
+      "expect": {
+        "noErrors": true,
+        "state": { "reply": { "_tag": "Some", "_0": "ada@example.com" } },
+        "domIncludes": ["[reply][cc]Invalid email format[title]"]
+      }
+    },
+    {
+      "label": "the Option's field lands the same way",
+      "do": { "fill": "#cc", "value": "bob@example.com" },
+      "expect": {
+        "noErrors": true,
+        "state": { "cc": { "_tag": "Some", "_0": "bob@example.com" } },
+        "domIncludes": ["[reply][cc][title]"]
+      }
+    },
+    {
+      "label": "an invalid reply address is refused and only the reply's tile says so",
+      "do": { "fill": "#reply", "value": "ada" },
+      "expect": {
+        "noErrors": true,
+        "state": { "reply": { "_tag": "Some", "_0": "ada@example.com" } },
+        "domIncludes": ["[reply]Invalid email format[cc][title]"]
+      }
+    },
+    {
+      "label": "a title lands in the draft while the body beside it is still empty",
+      "do": { "fill": "#title", "value": "Hello" },
+      "expect": {
+        "noErrors": true,
+        "state": { "draft": { "_tag": "Some", "_0": { "title": "Hello", "body": "" } } },
+        "domIncludes": ["[title][job][tag][end]"]
+      }
+    },
+    {
+      "label": "an empty title is refused and its tile says it is required",
+      "do": { "fill": "#title", "value": "" },
+      "expect": {
+        "noErrors": true,
+        "state": { "draft": { "_tag": "Some", "_0": { "title": "Hello", "body": "" } } },
+        "domIncludes": ["[title]Required[job][tag][end]"]
+      }
+    }
+  ]
+}

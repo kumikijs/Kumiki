@@ -122,6 +122,8 @@ m.get-or(k, default)         # Map: default if there is no value
 opt.get-or(default)          # Option: default if None, v if Some(v)
 ```
 
+On a program's own union that reads as an `Option` or a `Result` (the dispatch rule in [§2.2.3](#_2-2-3-list-t)), `get-or`'s default is held to the type of the `Some` / `Ok` payload, as on that `Option` or `Result`: with `type Reading = Some(Int) | None`, `reading.get-or("none")` is [E0201](./errors.md#e0201-type-mismatch) `Expected Int but got Text`, as `opt.get-or("none")` is on an `Option(Int)`.
+
 `.filter` **can be used on a List, a Map, or an Option**, and the runtime dispatches automatically by looking at the receiver's type (polymorphic dispatch):
 - Receiver is List → evaluate `pred($1)` for each element, keep only elements that are `true`
 - Receiver is Map  → evaluate `pred($1, $2)` (key, value) for each entry, keep only entries that are `true`
@@ -233,6 +235,8 @@ filter(pred)                : Option(T)
 or(other)                   : Option(T)
 to-list                     : List(T)
 ```
+
+`get` takes no argument on an `Option`, nor on a `Result` ([§2.2.5](#_2-2-5-result-t-e)), so there it may be written without parentheses: `o.get`. On a `Map` it takes a key and on a `List` an index ([§2.2.1](#_2-2-1-map-k-v) / [§2.2.3](#_2-2-3-list-t)), so a bare `m.get` there is the zero-argument call `m.get()` and the same [E0213](./errors.md#e0213-call-arity-mismatch), not a read of the whole map.
 
 ### 2.2.5 Result(T, E)
 

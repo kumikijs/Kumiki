@@ -31,6 +31,8 @@ what it is:
 | an `expect.effects` entry | an effect, declared or standard | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | a `given.mocks` key | an effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | every expression — a slot value, `given.in`, `expect.panic`, an `invariant`, a mock payload, an `episode-test` `expect` | whatever the expression layer says | E0103, E0116, … |
+| `expect.panic` | a `Text`, the part of the panic message the test asks for | [E0201](./errors.md#e0201-type-mismatch) |
+| a `delay` mock's milliseconds | an `Int`, a count of milliseconds | [E0201](./errors.md#e0201-type-mismatch) |
 | a slot value (in `given.slots`, `expect.slots` or `slots-equal`), an `expect.effects` argument, a `given.mocks` payload | a value of the slot's declared type, the effect's `in=` type, the effect's `out=` half | [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
 | a `given.event` field, when the test runs a reducer whose trigger types `$event` | a field of that type, holding a value of the field's type | [E0108](./errors.md#e0108-undef-member), [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
 | a `given` / `expect` **section** key | one of the closed set that kind accepts | [E0714](./errors.md#e0714-test-section-unknown) |
@@ -145,12 +147,14 @@ lowering does with an unrecognised one is assert something else
 ([E0713](./errors.md#e0713-test-shape-invalid)): a `reducer-test` mock that is
 not `ok(...)` / `err(...)` / `delay(...)` became a success mock, an
 `expect.effects` that is not a list became the assertion that no effect was
-emitted, and a `given` / `expect` / `mocks` (or a `given`'s `mocks` / `event`)
-that is not a record was read as an empty one, so the setup, the assertion or
-the script it was written for did not happen. The slot → value sections one
-level down — a `given`'s `slots`, a `reducer-test` `expect`'s `slots` and an
-`episode-test` `expect`'s `slots-equal` — are records the same way: one that is
-not seeded no slot, or asserted none. `slots-equal` alone also takes the bare
+emitted, an `expect.effects` entry that names no effect became the assertion
+that an effect called `?` was emitted, which no reducer does, and a `given` /
+`expect` / `mocks` (or a `given`'s `mocks` / `event`) that is not a record was
+read as an empty one, so the setup, the assertion or the script it was written
+for did not happen. The slot → value sections one level down — a `given`'s
+`slots`, a `reducer-test` `expect`'s `slots` and an `episode-test` `expect`'s
+`slots-equal` — are records the same way: one that is not seeded no slot, or
+asserted none. `slots-equal` alone also takes the bare
 name `from-log` (the log's own final values) in place of a record; it is a name
 like any other at every other position.
 
@@ -203,7 +207,7 @@ event-lit ::= '{' 'type' ':' event-pattern (',' kv)* '}'
 effect-list ::= '[' (effect-call (',' effect-call)*)? ']'
 ```
 
-An `effects` entry names an effect the reducer is expected to have emitted, in emit order. Written bare (`persist`), it matches an emit of that effect whatever its arguments. Written as a call (`persist(<slots.todos>)`, `ping()`), it pins them, so it takes the arguments an `emit` of that effect takes: one, or none when the effect's `in=` is `Unit` ([E0213](./errors.md#e0213-call-arity-mismatch)), and that one is a value of the `in=` type ([E0201](./errors.md#e0201-type-mismatch)). A failure on an entry's arguments prints both argument lists after `diff at:  effects[<i>].args`, as `[1] -> [2]`, because `expected:` and `actual:` print each effect by name only.
+An `effects` entry names an effect the reducer is expected to have emitted, in emit order. Written bare (`persist`), it matches an emit of that effect whatever its arguments. Written as a call (`persist(<slots.todos>)`, `ping()`), it pins them, so it takes the arguments an `emit` of that effect takes: one, or none when the effect's `in=` is `Unit` ([E0213](./errors.md#e0213-call-arity-mismatch)), and that one is a value of the `in=` type ([E0201](./errors.md#e0201-type-mismatch)). A capitalised effect is named the same way (`Audit`, `Audit(1)`), as in any position that takes a name ([E0116](./errors.md#e0116-undef-call-undef-variant-undef-qualifier)), and its parentheses are read as written: `Audit()` is a call with no arguments, as `persist()` is, so on an effect that takes an argument it is [E0213](./errors.md#e0213-call-arity-mismatch). A name that is no effect is [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) whatever its case (`nope`, `Some(1)`). An entry that names no effect — a literal (`5`, `"persist"`), a record, a list, an operator expression, a member read, an `if` — is [E0713](./errors.md#e0713-test-shape-invalid): no emit could match it, so the test would fail whatever the reducer did. A `null` entry is [E0235](./errors.md#e0235-null-value) and a wildcard written as the whole entry **E0109** ([§8.2.2](#_8-2-2-wildcards)), each alone. A failure on an entry's arguments prints both argument lists after `diff at:  effects[<i>].args`, as `[1] -> [2]`, because `expected:` and `actual:` print each effect by name only.
 
 ### 8.2.2 Wildcards
 
@@ -226,7 +230,7 @@ test addTodo-empty =
         expect = {panic: "draft cannot be empty"}
 ```
 
-A test that expects a panic passes when the reducer panics with a message that contains `expect.panic`, and fails at `diff at: (panic)` on another message or on no panic. A reducer that panics where its test expects state fails that test as an **unexpected panic**, with the panic's message where the state would be — here, the test above written with `expect = {slots: {todos: {}, draft: ""}}`:
+A test that expects a panic passes when the reducer panics with a message that contains `expect.panic`, and fails at `diff at: (panic)` on another message or on no panic. `expect.panic` is a `Text`, a literal or any expression of that type (`"Index " + at.show`, with `at` an `Int` slot); a value of another type is **E0201** (`panic: 5` is `Expected Text but got Int`), since the runner would look for its text inside the message and `panic: 5` would pass on any message that holds a 5. A reducer that panics where its test expects state fails that test as an **unexpected panic**, with the panic's message where the state would be — here, the test above written with `expect = {slots: {todos: {}, draft: ""}}`:
 
 ```
 FAIL  addTodo-empty
@@ -256,6 +260,15 @@ test route-seeded-in-part =
         given  = {slots: {at: "", route: {pattern: "/posts/:id", params: {"id": "7"}}},
                   event: {type: ui.click, target: Go}}
         expect = {slots: {at: "/posts/:id#7"}}
+```
+
+A `route.enter`, `route.leave` or `route.error` reducer also reads the route as [`$route`](./routing.md#_3-4-route-lifecycle), and in a test that is the route slot as seeded: the route `given.slots` names, completed as above, or the empty route when it names none. The live runtime hands such a reducer the route it enters, leaves or failed to render, which is the current route when the reducer runs, so `$route` and `route` read alike there too. This holds in a `reducer-test`, with or without `mocks`, and for `run-reducer` in a `property-test`, where a chained step reads the route the step before it carried on. Without it, `p := $route.pattern` in a `route.error` reducer would leave `undefined` in a `Text` slot, whatever route the test seeded. A reducer on any other trigger is handed no `$route` in a test, as in a running app, and a [prefetch](./routing.md#_3-8-prefetch) target on another trigger reads none either, since a test fires it on that trigger.
+
+```kumiki fragment
+test route-reducer-reads-the-seeded-route =
+    reducer-test onItemError
+        given  = {slots: {at: "", route: {path: "/items/7", pattern: "/items/:id"}}}
+        expect = {slots: {at: "/items/7"}}
 ```
 
 A field name outside the route's own — `path`, `pattern`, `params`, `query`, `hash` — is **E0108**, and a `route` that is not a record, a wildcard for the whole route included, is **E0201**. Without those, a typo would be dropped by the completion and the test would run against the empty route: green, and exercising the branch it was written to avoid. Each field a `route` record names, in a seed, an `expect.slots` or a `slots-equal`, is a value of that field's type in the standard `Route` ([§3.2](./routing.md#_3-2-current-route-state)), or a type error at that position as [§8.1.1](#_8-1-1-the-names-a-test-body-writes) describes — the slot holds the runtime's route, and a program cannot declare a `type Route` of its own ([E0231](./errors.md#e0231-reserved-type-name)). The completion fills only the fields left out, so `hash: "top"` (for `Some("top")`) or `params: {"id": 7}` would, without this check, reach the reducer as written: a route the app can never be on.
@@ -501,9 +514,9 @@ test loadUser-success =
 
 With `mocks: {effect-name: ok(value) | err(error) | delay(ms, ok(value))}`, you can replace the result of any effect.
 
-An outcome carries one payload, so `ok(...)` and `err(...)` take exactly one argument: on a `Unit` half that is `()`, written `ok(())`, not `ok()` as an emit of an `in=Unit` effect is. `delay(...)` takes exactly the milliseconds and one outcome. Any other count is [E0213](./errors.md#e0213-call-arity-mismatch) at that call, `Mock "<form>" for "<effect>" expects <n> argument(s) but got <m>`. Without the check, an extra argument would be dropped without a word, and a missing payload would reach the `.ok` / `.err` reducer as `null`: `err()` would deliver the text `"null"` on a `storage.*`, `session.*` or `indexed.*` effect, which fails with `Text`, and `null` itself on any other. A `Unit` half's `()` is `null` too, so there the check keeps `ok(())` its one spelling. When a call's count is wrong, the names in every argument are still resolved, and an outcome past a `delay`'s count is read as an outcome, not as a call; a payload is held to the effect's `out=` half only when its own call's count is right. An `episode-test`'s `ok(...)` / `err(...)` ([§8.6](#_8-6-episode-replay)) follows the same rule.
+An outcome carries one payload, so `ok(...)` and `err(...)` take exactly one argument: on a `Unit` half that is `()`, written `ok(())`, not `ok()` as an emit of an `in=Unit` effect is. `delay(...)` takes exactly the milliseconds and one outcome. Any other count is [E0213](./errors.md#e0213-call-arity-mismatch) at that call, `Mock "<form>" for "<effect>" expects <n> argument(s) but got <m>`. Without the check, an extra argument would be dropped without a word, and a missing payload would reach the `.ok` / `.err` reducer as `null`: `err()` would deliver the text `"null"` on a `storage.*`, `session.*` or `indexed.*` effect, which fails with `Text`, and `null` itself on any other. A `Unit` half's `()` is `null` too, so there the check keeps `ok(())` its one spelling. When a call's count is wrong, the names in every argument are still resolved, and an outcome past a `delay`'s count is read as an outcome, not as a call; a payload is held to the effect's `out=` half only when its own call's count is right. An `episode-test`'s `ok(...)` / `err(...)` ([§8.6](#_8-6-episode-replay)) follows the same rule. A `delay`'s milliseconds are a count, and are held to `Int` on the same condition, when the `delay`'s own count is right: `delay("2s", ok(()))` is [E0201](./errors.md#e0201-type-mismatch) at `"2s"`, as `true` or `1.5` there is. Time is virtual in a test (below), so any `Int` passes, `0` and a negative one included, and so does a `Duration` such as `Duration.s(2)`, which is a count of milliseconds too ([stdlib §2.2.9](./stdlib.md#_2-2-9-duration)).
 
-The runner dispatches the triggering event, then drives the emit → result → reducer loop headlessly: an emitted effect **with** a `mocks` entry is delivered to its `.ok` / `.err` reducer (the mock's `value` arrives as the reducer's first bind, and the input of the emit that result answers as its second, as on a mount), and the loop continues until quiescent. An emitted effect **without** a mock is *residual* — recorded and asserted via `expect.effects`, with no result delivered (so a mocked effect is "consumed" and does not appear in `expect.effects`, which is why `loadUser` above leaves `effects: []`). `delay(ms, …)` resolves immediately — time is virtualized (no real wait), results process in emit order. A mock's key must name a declared effect (else **E0104**), and a mocked `err` that no `.err` reducer consumes fails the test (the [Standard Capabilities](./stdlib.md#_2-5-standard-capabilities) no-silent-failure contract), rather than passing silently.
+The runner dispatches the triggering event, then drives the emit → result → reducer loop headlessly: an emitted effect **with** a `mocks` entry is delivered to its `.ok` / `.err` reducer (the mock's `value` arrives as the reducer's first bind, and the input of the emit that result answers as its second, as on a mount; a mocked `err` whose `status` `app.http` routes — `on-401` / `on-403` / `on-5xx`, [Authentication](./http.md#_6-3-authentication) — also reaches the reducer it names, after the effect's own `.err` reducers and with the same binds, and its emits join the loop), and the loop continues until quiescent. An emitted effect **without** a mock is *residual* — recorded and asserted via `expect.effects`, with no result delivered (so a mocked effect is "consumed" and does not appear in `expect.effects`, which is why `loadUser` above leaves `effects: []`). `delay(ms, …)` resolves immediately — time is virtualized (no real wait), results process in emit order. A mock's key must name a declared effect (else **E0104**), and a mocked `err` that neither an `.err` reducer nor such a status reducer consumes fails the test (the [Standard Capabilities](./stdlib.md#_2-5-standard-capabilities) no-silent-failure contract), rather than passing silently.
 
 The loop runs at most 10000 reducers, the reducer under test included. A loop that has another to run then — an `.ok` reducer that emits its own effect again, under a mock that answers it every time — would never become quiescent, so it is stopped there and **fails** the test whatever its `expect` names, rather than having the slots it stopped at judged as if it had ended. `actual` names the reducer the loop would have run next:
 

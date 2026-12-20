@@ -122,6 +122,8 @@ m.get-or(k, default)         # Map: 値がなければ default
 opt.get-or(default)          # Option: None なら default、Some(v) なら v
 ```
 
+`Option` か `Result` として読まれるプログラム自身の union（[§2.2.3](#_2-2-3-list-t) の dispatch 規則）では、`get-or` の既定値はその `Option` / `Result` 上と同じく `Some` / `Ok` の payload の型に縛られる：`type Reading = Some(Int) | None` なら、`Option(Int)` 上の `opt.get-or("none")` と同じく `reading.get-or("none")` は [E0201](./errors.md#e0201-type-mismatch) `Expected Int but got Text` である。
+
 `.filter` は **List・Map・Option のいずれに対しても使え**、ランタイムが受信側の型を見て自動振り分けする (polymorphic dispatch)：
 - 受信側が List → 各要素について `pred($1)` を評価、`true` の要素だけ残す
 - 受信側が Map  → 各エントリについて `pred($1, $2)` (key, value) を評価、`true` のエントリだけ残す
@@ -233,6 +235,8 @@ filter(pred)                : Option(T)
 or(other)                   : Option(T)
 to-list                     : List(T)
 ```
+
+`Option` の `get` は引数を取らず、`Result` の `get`（[§2.2.5](#_2-2-5-result-t-e)）も同じなので、括弧を省いて `o.get` と書ける。`Map` の `get` はキーを、`List` の `get` はインデックスを取る（[§2.2.1](#_2-2-1-map-k-v) / [§2.2.3](#_2-2-3-list-t)）ので、そこでの括弧なしの `m.get` は 0 引数の呼び出し `m.get()` であり、同じ [E0213](./errors.md#e0213-call-arity-mismatch) になる。Map 全体を読むことにはならない。
 
 ### 2.2.5 Result(T, E)
 

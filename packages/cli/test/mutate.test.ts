@@ -84,6 +84,22 @@ app A caps=[http.get] routes={"/" -> B, "/404" -> B} init=[log("x")]
     expect(check(load(file).program)).toEqual([]);
   });
 
+  it.each([
+    ["audit", "Audit"],
+    ["Audit", "AuditLog"],
+  ])("renames effect.%s to %s together with the app.init entry that calls it", (from, to) => {
+    const file = seed(`slot got : Text = ""
+effect ${from} cap=storage.read in=Text out=Result(Text, Text)
+reducer stored on=${from}.ok($v, _) do= got := $v
+tile App = column(text(got))
+app A caps=[storage.read] routes={"/" -> App, "/404" -> App} init=[${from}("k")]
+`);
+    const after = renamed(file, `effect.${from}`, to);
+    expect(after).toContain(`init=[${to}("k")]`);
+    expect(after.match(new RegExp(`\\b${from}\\b`, "g"))).toBeNull();
+    expect(check(load(file).program)).toEqual([]);
+  });
+
   it("rename updates the def and every reference", () => {
     renameDef(path, "slot.draft", "newTodoText");
     const store = load(path);

@@ -457,7 +457,14 @@ type ExprForm =
   | { kind: "IfExpr"; cond: Expr; consequent: Expr; alternate: Expr; pos: Pos }
   | { kind: "LetIn"; name: string; namePos: Pos; value: Expr; body: Expr; pos: Pos }
   | { kind: "EmitExpr"; effect: string; args: Expr[]; effectPos?: Pos; pos: Pos }
-  | { kind: "Variant"; name: string; payload: Expr[]; pos: Pos } // e.g., All, Some(x), Loaded(t)
+  | {
+      kind: "Variant";
+      name: string;
+      payload: Expr[];
+      pos: Pos;
+      /** Set on `Name()`, which only an `expect.effects` entry reads apart from `Name`. */
+      emptyParens?: true;
+    } // e.g., All, Some(x), Loaded(t)
   | { kind: "TokenRef"; group: string; path: string[]; pos: Pos };
 
 export type MatchArm = {

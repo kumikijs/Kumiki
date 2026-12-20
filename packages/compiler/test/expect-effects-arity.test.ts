@@ -5,6 +5,8 @@ const program = (effects: string) => `slot n : Int = 0
 effect ping cap=http.get in=Unit out=Result(Text, HttpError)
     map-request={url: "/ping", decode: Decoder.Text}
 effect persist cap=storage.write in=Int out=Result(Unit, Text)
+effect Ping cap=http.get in=Unit out=Result(Text, HttpError)
+    map-request={url: "/ping", decode: Decoder.Text}
 reducer go on=ui.click(Go) do=
     n := n + 1
     emit ping()
@@ -29,6 +31,7 @@ describe("an `expect.effects` entry takes the arguments an emit of its effect ta
     ["ping(1, 2)", `Effect "ping" expects 0 argument(s) but got 2`],
     ["persist()", `Effect "persist" expects 1 argument(s) but got 0`],
     ["persist(1, 2)", `Effect "persist" expects 1 argument(s) but got 2`],
+    ["Ping(())", `Effect "Ping" expects 0 argument(s) but got 1`],
     ["navigate-back(1)", `Effect "navigate-back" expects 0 argument(s) but got 1`],
     ["toast()", `Effect "toast" expects 1 argument(s) but got 0`],
   ])("%s is E0213", (entry, message) => {
@@ -41,6 +44,8 @@ describe("an `expect.effects` entry takes the arguments an emit of its effect ta
     "persist(1)",
     "persist",
     "navigate-back()",
+    "Ping()",
+    "Ping",
   ])("%s passes check", (entry) => {
     expect(diagnostics(entry)).toEqual([]);
   });
@@ -67,7 +72,7 @@ describe("an `expect.effects` entry takes the arguments an emit of its effect ta
 
   it("reports the count at the entry", () => {
     expect(locatedSummariesOf(program("ping, persist(1, 2)"))).toEqual([
-      `E0213 18:50 Effect "persist" expects 1 argument(s) but got 2`,
+      `E0213 20:50 Effect "persist" expects 1 argument(s) but got 2`,
     ]);
   });
 
