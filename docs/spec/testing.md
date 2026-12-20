@@ -116,10 +116,14 @@ waits on one trigger, and a `type` naming another event is **E0716** at `type`:
 route event written without its argument is that event for any tile or
 pattern. For a `ui.*` event, `target` is the tile the trigger aims at, and
 another tile is **E0716** at `target`; the trigger's `#id` is not written in a
-test. A test that leaves `type` out names no event and is held to none, and so
-is one whose invariant runs several reducers, or none. Where the event's own
-names are already wrong, as an undefined effect, tile or reducer is, that is
-the one report. Without the check, a test of an `app.error` reducer written
+test, and `on=ui.click(_)`, aimed at any tile, takes any. A test that leaves
+`type` out names no event and is held to none, and so is one whose invariant
+runs several reducers, or none. A `type` whose own names do not resolve, as an
+undefined effect or tile, is reported for that alone. A `target` naming an
+undefined tile is **E0105** and is not compared with the trigger, while `type`
+still is: for `on=ui.click(B)`, `type: ui.hover, target: Nope` is **E0105** at
+`Nope` and **E0716** at `type`. A test of a reducer the program does not have
+is E0102 alone. Without the check, a test of an `app.error` reducer written
 with `type: ui.click` passed, and went on passing after the trigger changed,
 because neither field reaches the generated test.
 

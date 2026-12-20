@@ -2081,15 +2081,15 @@ test oops-as-click =
         expect = {slots: {status: "boom"}, effects: []}
 ```
 
-`oops` runs on `app.error`, and the test says a click runs it. Before this check it passed, and it went on passing when the trigger changed and the test did not.
+`oops` runs on `app.error`, and the test says a click runs it. Without the check, it passes, and goes on passing when the trigger changes and the test does not.
 
 > `` `type: <event>` is not the event reducer "<reducer>" runs on, `<trigger>`: write `type: <its event>`, or leave `type` out ``
 >
 > `` `target: <tile>` is not the tile reducer "<reducer>" runs on, `<trigger>`: write `target: <its tile>`, or leave `target` out ``
 
-The event is the same when its head and name are: `ui.click`, `app.error`, `persist.err`, `timer`. A tile or route event is also held to the tile or pattern both name, and one written without its argument (`type: tile.mount`) is that event for any. `<trigger>` is the trigger as `on=` writes it, without an effect outcome's binds or a timer's interval; `<its event>` is the form a test writes, so a ui trigger's tile goes in `target`, not in `type`. `target` is checked only for a `ui.*` event, against the trigger's tile; a trigger's `#id` is not written in a test. When both `type` and `target` are wrong, `type` alone is reported.
+The event is the same when its head and name are: `ui.click`, `app.error`, `persist.err`, `timer`. A tile or route event is also held to the tile or pattern both name, and one written without its argument (`type: tile.mount`) is that event for any. `<trigger>` is the trigger as `on=` writes it, without an effect outcome's binds or a timer's arguments; `<its event>` is the form a test writes, so a ui trigger's tile goes in `target`, not in `type`. `target` is checked only for a `ui.*` event, against the trigger's tile; a trigger's `#id` is not written in a test, and `on=ui.click(_)`, aimed at any tile, takes any. When both `type` and `target` are wrong, `type` alone is reported.
 
-The reducer is a `reducer-test`'s target, or the one reducer a `property-test`'s invariant runs. An invariant that runs several reducers, or none, holds the event to no trigger. A test that leaves `type` out names no event and is not reported. Nor is one whose event is already wrong on its own terms: an undefined reducer ([E0102](#e0102-undef-reducer)), effect ([E0104](#e0104-undef-effect-init-not-effect-call)) or tile ([E0105](#e0105-undef-tile)), an outcome the effect does not have ([E0108](#e0108-undef-member)), or a `type` that names no event, such as `null` or a wildcard.
+The reducer is a `reducer-test`'s target, or the one reducer a `property-test`'s invariant runs. An invariant that runs several reducers, or none, holds the event to no trigger. A test that leaves `type` out names no event and is not reported, and neither is a test of a reducer the program does not have ([E0102](#e0102-undef-reducer)). A `type` already wrong on its own terms is reported for that alone: one naming an undefined effect ([E0104](#e0104-undef-effect-init-not-effect-call)) or tile ([E0105](#e0105-undef-tile)), an outcome the effect does not have ([E0108](#e0108-undef-member)), or no event, such as `null` or a wildcard. A `target` naming an undefined tile is [E0105](#e0105-undef-tile) and is not compared with the trigger, while `type` still is, so for `on=ui.click(B)`, `type: ui.hover, target: Nope` is reported twice: E0105 at `Nope`, and E0716 at `type`.
 
 **Fix**: Write the event the reducer runs on, test the reducer that runs on the event the test writes, or leave `type` out.
 

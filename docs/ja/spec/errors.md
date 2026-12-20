@@ -2041,15 +2041,15 @@ test oops-as-click =
         expect = {slots: {status: "boom"}, effects: []}
 ```
 
-`oops` は `app.error` で実行されるが、テストはクリックで実行されると述べている。この検査の前はこれが通り、トリガが変わってテストが変わらなくても通り続けた。
+`oops` は `app.error` で実行されるが、テストはクリックで実行されると述べている。この検査が無ければこれは通り、トリガが変わってテストが変わらなくても通り続ける。
 
 > `` `type: <event>` is not the event reducer "<reducer>" runs on, `<trigger>`: write `type: <its event>`, or leave `type` out ``
 >
 > `` `target: <tile>` is not the tile reducer "<reducer>" runs on, `<trigger>`: write `target: <its tile>`, or leave `target` out ``
 
-イベントは、先頭と名前が同じなら同じである：`ui.click`、`app.error`、`persist.err`、`timer`。tile と route のイベントは、両方が名指す tile またはパターンにも縛られ、引数なしで書いたもの（`type: tile.mount`）はどの tile・パターンのそのイベントでもある。`<trigger>` は `on=` が書くとおりのトリガで、effect の結果の束縛と timer の間隔は除く。`<its event>` はテストが書く形なので、ui トリガの tile は `type` ではなく `target` に入る。`target` は `ui.*` のイベントのときだけ、トリガの tile に照らして検査される。トリガの `#id` はテストには書かない。`type` と `target` の両方が誤っているときは、`type` だけを報告する。
+イベントは、先頭と名前が同じなら同じである：`ui.click`、`app.error`、`persist.err`、`timer`。tile と route のイベントは、両方が名指す tile またはパターンにも縛られ、引数なしで書いたもの（`type: tile.mount`）はどの tile・パターンのそのイベントでもある。`<trigger>` は `on=` が書くとおりのトリガで、effect の結果の束縛と timer の引数は除く。`<its event>` はテストが書く形なので、ui トリガの tile は `type` ではなく `target` に入る。`target` は `ui.*` のイベントのときだけ、トリガの tile に照らして検査される。トリガの `#id` はテストには書かず、どの tile も対象とする `on=ui.click(_)` はどの tile でも受け付ける。`type` と `target` の両方が誤っているときは、`type` だけを報告する。
 
-reducer は `reducer-test` の対象、または `property-test` の invariant が走らせる唯一の reducer である。複数の reducer を走らせる invariant や、1 つも走らせない invariant は、イベントをどのトリガにも縛らない。`type` を書かないテストはイベントを名指さないので報告されない。イベントがそれ自体ですでに誤っているテストも報告されない：未定義の reducer（[E0102](#e0102-undef-reducer)）・effect（[E0104](#e0104-undef-effect-init-not-effect-call)）・tile（[E0105](#e0105-undef-tile)）、effect が持たない結果（[E0108](#e0108-undef-member)）、`null` やワイルドカードのようにイベントを名指さない `type` である。
+reducer は `reducer-test` の対象、または `property-test` の invariant が走らせる唯一の reducer である。複数の reducer を走らせる invariant や、1 つも走らせない invariant は、イベントをどのトリガにも縛らない。`type` を書かないテストはイベントを名指さないので報告されず、プログラムに無い reducer のテスト（[E0102](#e0102-undef-reducer)）も報告されない。それ自体ですでに誤っている `type` は、それだけが報告される：未定義の effect（[E0104](#e0104-undef-effect-init-not-effect-call)）や tile（[E0105](#e0105-undef-tile)）、effect が持たない結果（[E0108](#e0108-undef-member)）、`null` やワイルドカードのようにイベントを名指さないものを書いた `type` である。未定義の tile を名指す `target` は [E0105](#e0105-undef-tile) になってトリガとは照合されないが、`type` は照合される。したがって `on=ui.click(B)` に対して `type: ui.hover, target: Nope` は 2 つ報告される：`Nope` の位置の E0105 と、`type` の位置の E0716 である。
 
 **修正**：reducer が実行されるイベントを書く、テストが書くイベントで実行される reducer をテストする、または `type` を書かない。
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codesOf, pointedErrorsOf } from "./helpers/diagnostics.ts";
+import { codesOf, pointedErrorsOf, pointedParseErrorOf } from "./helpers/diagnostics.ts";
 import { property, reducerTestOn, withTest } from "./helpers/test-layer.ts";
 
 /** E0716's message, for a `type` the reducer under test does not run on. */
@@ -23,6 +23,11 @@ describe("a reducer-test's event is the one its reducer runs on", () => {
       "type: ui.click, target: B",
     ],
     ["a timer, with no target", "timer(1s)", "type: timer"],
+    [
+      "a ui event whose trigger aims at any tile, with a tile as target",
+      "ui.click(_)",
+      "type: ui.click, target: S",
+    ],
   ])("accepts %s", (_, trigger, event) => {
     expect(pointedErrorsOf(reducerTestOn(trigger, event))).toEqual([]);
   });
@@ -114,7 +119,31 @@ describe("a reducer-test's event is the one its reducer runs on", () => {
   });
 
   it("reports only the `type` when both it and the target are wrong", () => {
-    expect(codesOf(reducerTestOn("ui.click(B)", "type: ui.hover, target: S"))).toEqual(["E0716"]);
+    expect(pointedErrorsOf(reducerTestOn("ui.click(B)", "type: ui.hover, target: S"))).toEqual([
+      {
+        code: "E0716",
+        message: typeMessage("ui.hover", "r", "ui.click(B)", "ui.click"),
+        text: "ui.hover, target: S}}",
+      },
+    ]);
+  });
+
+  it("still holds the `type` to the trigger when the `target` names no tile", () => {
+    expect(pointedErrorsOf(reducerTestOn("ui.click(B)", "type: ui.hover, target: Nope"))).toEqual([
+      { code: "E0105", message: 'Reference to undefined tile "Nope"', text: "Nope}}" },
+      {
+        code: "E0716",
+        message: typeMessage("ui.hover", "r", "ui.click(B)", "ui.click"),
+        text: "ui.hover, target: Nope}}",
+      },
+    ]);
+  });
+
+  it.each([
+    ["a ui event", "ui.click(B)"],
+    ["a timer", "timer(1s)"],
+  ])("refuses the shorthand `{type}` in a test of %s as naming no event", (_, trigger) => {
+    expect(pointedParseErrorOf(reducerTestOn(trigger, "type"))?.text).toBe("type}}");
   });
 
   it.each([
@@ -130,7 +159,7 @@ describe("a reducer-test's event is the one its reducer runs on", () => {
   });
 
   it("holds a reducer-test of the shared program's reducer too", () => {
-    // The event hands \`failed\` the error it binds, so its \`type\` is all that is wrong.
+    // The event hands `failed` the error it binds, so its `type` is all that is wrong.
     const src = withTest(`    reducer-test failed
         given  = {slots: {label: ""}, event: {type: persist.ok, error: "disk full"}}
         expect = {slots: {label: ""}, effects: []}`);
@@ -176,13 +205,12 @@ describe("a property-test's event is the one the reducer its invariant runs runs
     expect(codesOf(src)).toEqual([]);
   });
 
-  it("holds the event to no trigger when the invariant runs reducers that run on different ones", () => {
-    // `timer` is `tick`'s event and not `inc`'s, which the invariant runs first.
-    const src = property(
-      "{n: Int}",
-      "{slots: {count: n}, event: {type: timer}}",
-      "run-reducer(inc).slots.count >= run-reducer(tick).slots.count - 1",
-    );
+  it.each([
+    ["one after the other", "run-reducer(inc).slots.count >= run-reducer(tick).slots.count - 1"],
+    ["chained", "run-reducer(inc).run-reducer(tick).slots.count >= n"],
+  ])("holds the event to no trigger when the invariant runs reducers %s", (_, invariant) => {
+    // `app.error` is neither `inc`'s event nor `tick`'s.
+    const src = property("{n: Int}", "{slots: {count: n}, event: {type: app.error}}", invariant);
     expect(codesOf(src)).toEqual([]);
   });
 

@@ -1,6 +1,8 @@
 import { levenshtein } from "@kumikijs/runtime/text-distance";
 import { type Expr, isTileExpr, type Pos, type TestDef, type TileExpr } from "./ast.ts";
+import { callsBuiltin, RUN_REDUCER } from "./builtin-calls.ts";
 import { HEAD_EVENTS } from "./event-names.ts";
+import { walkExpr } from "./typecheck/expr-walk.ts";
 
 export const TEST_SECTIONS = {
   "reducer-test": {
@@ -168,7 +170,7 @@ export function eventParts(event: Expr): {
   const type = fields.find((f) => f.name === "type")?.value;
   const target = isUiEventType(type) ? fields.find((f) => f.name === "target")?.value : undefined;
   return {
-    tile: tileOfEventType(type) ?? tileNamedBy(target),
+    tile: tileOfEventType(type) ?? targetNamed(target),
     effect: effectOfEventType(type),
     payload: fields.filter((f) => f.name !== "type" && f.name !== "target"),
   };
@@ -233,8 +235,8 @@ function eventHead(type: Expr | undefined): { name: string; pos: Pos } | undefin
   return head?.kind === "Ref" ? head : undefined;
 }
 
-// A capitalised tile name in `target` parses as a `Variant`, a lowercase one as a `Ref`.
-function tileNamedBy(target: Expr | undefined): { name: string; pos: Pos } | undefined {
+/** The name a `target` writes: a capitalised one parses as a `Variant`, a lowercase one as a `Ref`. */
+export function targetNamed(target: Expr | undefined): { name: string; pos: Pos } | undefined {
   return target?.kind === "Variant" || target?.kind === "Ref"
     ? { name: target.name, pos: target.pos }
     : undefined;
@@ -246,6 +248,32 @@ function tileOfEventType(type: Expr | undefined): EventTile | undefined {
   return tile?.kind === "Ref"
     ? { name: tile.name, pos: tile.pos, event: `tile.${type.method}` }
     : undefined;
+}
+
+/** A `run-reducer` call, and the reducer its one argument names where it names one. */
+export type ReducerRun = { reducer: string | undefined; args: Expr[]; pos: Pos };
+
+/**
+ * The reducers a property-test's invariant runs: its `run-reducer` calls, in either spelling. None
+ * where the program declares a `fn run-reducer`, which both spellings then call.
+ */
+export function reducersRunBy(
+  invariant: Expr | undefined,
+  declaresFn: (name: string) => boolean,
+): ReducerRun[] {
+  if (!callsBuiltin(RUN_REDUCER, declaresFn)) return [];
+  const runs: ReducerRun[] = [];
+  walkExpr(invariant, (n) => {
+    if (
+      (n.kind === "Call" && n.callee === RUN_REDUCER) ||
+      (n.kind === "MethodCall" && n.method === RUN_REDUCER)
+    ) {
+      const [arg] = n.args;
+      const named = n.args.length === 1 && (arg?.kind === "Ref" || arg?.kind === "Variant");
+      runs.push({ reducer: named ? arg.name : undefined, args: n.args, pos: n.pos });
+    }
+  });
+  return runs;
 }
 
 export function givenSection<K extends TestKind>(

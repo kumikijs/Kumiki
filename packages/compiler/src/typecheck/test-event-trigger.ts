@@ -1,10 +1,15 @@
 import type { EventPattern, Expr, ReducerDef, TestDef } from "../ast.ts";
-import { RUN_REDUCER } from "../builtin-calls.ts";
 import { BUILTIN_TILES } from "../builtins.ts";
 import { BUILTIN_EFFECTS } from "../capabilities.ts";
-import { recordFieldsOf, testSections } from "../test-sections.ts";
-import { isBuiltinCall, type KumikiError, type SymbolTable } from "./context.ts";
-import { walkExpr } from "./expr-walk.ts";
+import { HEAD_EVENTS } from "../event-names.ts";
+import {
+  type EventEffect,
+  recordFieldsOf,
+  reducersRunBy,
+  targetNamed,
+  testSections,
+} from "../test-sections.ts";
+import type { KumikiError, SymbolTable } from "./context.ts";
 
 /**
  * An event as a test's `type` and a trigger both name it: its head (`ui`, `app`, `tile`, `route`,
@@ -38,18 +43,20 @@ export function checkEventTrigger(t: TestDef, sym: SymbolTable, errors: KumikiEr
     });
     return;
   }
-  if (reducer.on.kind !== "UiEvent") return;
-  const target = fields.find((f) => f.name === "target")?.value;
-  const tile = target === undefined ? undefined : tileNamed(target, sym);
-  if (target === undefined || tile === undefined || tile === reducer.on.selector.tile) return;
+  // `ui.click(_)` is aimed at any tile.
+  if (reducer.on.kind !== "UiEvent" || reducer.on.selector.tile === "_") return;
+  const tile = targetNamed(fields.find((f) => f.name === "target")?.value);
+  if (tile === undefined || !isTile(tile.name, sym) || tile.name === reducer.on.selector.tile) {
+    return;
+  }
   errors.push({
     code: "E0716",
     kind: "test-event-mismatch",
     message:
-      `\`target: ${tile}\` is not the tile reducer "${reducer.name}" runs on, ` +
+      `\`target: ${tile.name}\` is not the tile reducer "${reducer.name}" runs on, ` +
       `\`${triggerText(reducer.on)}\`: write \`target: ${reducer.on.selector.tile}\`, ` +
       "or leave `target` out",
-    pos: target.pos,
+    pos: tile.pos,
   });
 }
 
@@ -60,15 +67,9 @@ export function checkEventTrigger(t: TestDef, sym: SymbolTable, errors: KumikiEr
  */
 function soleReducerRunOn(t: TestDef, sym: SymbolTable): ReducerDef | undefined {
   if (t.testKind === "reducer-test") return sym.reducers.get(t.target ?? "");
-  if (t.testKind !== "property-test" || !isBuiltinCall(RUN_REDUCER, sym)) return undefined;
-  const run = new Set<string>();
-  walkExpr(t.invariant, (n) => {
-    const runs =
-      (n.kind === "Call" && n.callee === RUN_REDUCER) ||
-      (n.kind === "MethodCall" && n.method === RUN_REDUCER);
-    const arg = runs && n.args.length === 1 ? n.args[0] : undefined;
-    if (arg?.kind === "Ref" || arg?.kind === "Variant") run.add(arg.name);
-  });
+  if (t.testKind !== "property-test") return undefined;
+  const runs = reducersRunBy(t.invariant, (name) => sym.fns.has(name));
+  const run = new Set(runs.flatMap(({ reducer }) => reducer ?? []));
   const [only] = run;
   return run.size === 1 && only !== undefined ? sym.reducers.get(only) : undefined;
 }
@@ -80,14 +81,12 @@ function soleReducerRunOn(t: TestDef, sym: SymbolTable): ReducerDef | undefined 
  */
 function eventOfType(type: Expr, sym: SymbolTable): NamedEvent | undefined {
   // `timer` is the one event the parser reads as a bare name.
-  if (type.kind === "Ref") return { head: "timer" };
+  if (type.kind === "Ref" && type.name === "timer") return { head: "timer" };
   if (type.kind === "FieldAccess" && type.base.kind === "Ref") {
-    const head = type.base.name;
-    if (isEventHead(head)) return { head, name: type.field };
-    const resolves = sym.effects.has(head) || BUILTIN_EFFECTS.has(head);
-    return resolves && (type.field === "ok" || type.field === "err")
-      ? { head, name: type.field }
-      : undefined;
+    const event = { head: type.base.name, name: type.field };
+    if (HEAD_EVENTS.has(event.head)) return event;
+    const effect = { name: event.head, outcome: type.field, pos: type.base.pos };
+    return eventEffectError(effect, sym) === undefined ? event : undefined;
   }
   if (type.kind !== "MethodCall" || type.receiver.kind !== "Ref") return undefined;
   const [arg] = type.args;
@@ -100,14 +99,33 @@ function eventOfType(type: Expr, sym: SymbolTable): NamedEvent | undefined {
   return undefined;
 }
 
-function isEventHead(head: string): boolean {
-  return head === "ui" || head === "app" || head === "tile" || head === "route";
+/**
+ * Why an effect outcome's `type` is outside the trigger's vocabulary: an effect neither declared nor
+ * standard, or an outcome other than `ok` / `err`.
+ */
+export function eventEffectError(effect: EventEffect, sym: SymbolTable): KumikiError | undefined {
+  if (!sym.effects.has(effect.name) && !BUILTIN_EFFECTS.has(effect.name)) {
+    return {
+      code: "E0104",
+      kind: "undef-effect",
+      message: `Reference to undefined effect "${effect.name}"`,
+      pos: effect.pos,
+    };
+  }
+  if (effect.outcome === "ok" || effect.outcome === "err") return undefined;
+  return {
+    code: "E0108",
+    kind: "undef-member",
+    message:
+      `Effect "${effect.name}" has no outcome "${effect.outcome}": its result is ` +
+      `${effect.name}.ok or ${effect.name}.err`,
+    pos: effect.pos,
+  };
 }
 
-/** The tile a ui event's `target` names: one the program defines, or a built-in one. */
-function tileNamed(e: Expr, sym: SymbolTable): string | undefined {
-  if (e.kind !== "Ref" && e.kind !== "Variant") return undefined;
-  return sym.tiles.has(e.name) || BUILTIN_TILES.has(e.name) ? e.name : undefined;
+/** A tile a ui event's `target` may name: one the program defines, or a built-in one. */
+function isTile(name: string, sym: SymbolTable): boolean {
+  return sym.tiles.has(name) || BUILTIN_TILES.has(name);
 }
 
 function eventOfTrigger(on: EventPattern): NamedEvent {
@@ -151,7 +169,7 @@ function typeText(e: NamedEvent): string {
   return e.arg === undefined ? named : `${named}(${e.arg})`;
 }
 
-/** The trigger as `on=` writes it, without the binds an effect's outcome or a timer's interval. */
+/** The trigger as `on=` writes it, without an effect outcome's binds or a timer's arguments. */
 function triggerText(on: EventPattern): string {
   if (on.kind !== "UiEvent") return typeText(eventOfTrigger(on));
   const id = on.selector.id === undefined ? "" : `#${on.selector.id}`;

@@ -7,13 +7,10 @@ import {
   type TileExpr,
   type TypeExpr,
 } from "../ast.ts";
-import { RUN_REDUCER } from "../builtin-calls.ts";
 import { BUILTIN_TILES } from "../builtins.ts";
-import { BUILTIN_EFFECTS } from "../capabilities.ts";
 import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
 import {
   bareNameAt,
-  type EventEffect,
   type EventTile,
   eventParts,
   expectedEffect,
@@ -26,7 +23,9 @@ import {
   nearestSection,
   notARecordMessage,
   type RecordPosition,
+  type ReducerRun,
   recordFieldsOf,
+  reducersRunBy,
   type SectionName,
   sectionNames,
   type TestKind,
@@ -37,7 +36,6 @@ import { checkAgainst, effectInput, emitArityError } from "./against.ts";
 import {
   bindLocal,
   type Ctx,
-  isBuiltinCall,
   type KumikiError,
   type SymbolTable,
   wildcardText,
@@ -49,7 +47,7 @@ import { prim } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import { eventPayloadType } from "./reducer.ts";
 import { checkRouteSeed, isTestSlot } from "./slot.ts";
-import { checkEventTrigger } from "./test-event-trigger.ts";
+import { checkEventTrigger, eventEffectError } from "./test-event-trigger.ts";
 import { checkTileExpr } from "./tile.ts";
 import { reachesBrokenDefinition, resolveType } from "./types.ts";
 
@@ -201,7 +199,7 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
         });
       }
     }
-    const checkRunReducer = (args: Expr[], pos: Pos): void => {
+    const checkRunReducer = ({ reducer: rn, args, pos }: ReducerRun): void => {
       if (args.length !== 1) {
         errors.push({
           code: "E0213",
@@ -212,7 +210,6 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
         return;
       }
       const arg = args[0] as Expr;
-      const rn = arg.kind === "Ref" ? arg.name : arg.kind === "Variant" ? arg.name : undefined;
       if (rn === undefined) {
         errors.push({
           code: "E0102",
@@ -231,12 +228,9 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
         });
       }
     };
-    // With a `fn run-reducer` declared, neither spelling is the built-in (Language §1.8.5).
-    if (!isBuiltinCall(RUN_REDUCER, sym)) return;
-    walkExpr(t.invariant, (n) => {
-      if (n.kind === "Call" && n.callee === RUN_REDUCER) checkRunReducer(n.args, n.pos);
-      if (n.kind === "MethodCall" && n.method === RUN_REDUCER) checkRunReducer(n.args, n.pos);
-    });
+    for (const run of reducersRunBy(t.invariant, (name) => sym.fns.has(name))) {
+      checkRunReducer(run);
+    }
     return;
   }
   if (t.testKind === "reducer-test") {
@@ -524,7 +518,8 @@ function checkTestSlotMap(
 function checkTestEvent(event: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): void {
   const { tile, effect, payload } = eventParts(event);
   if (tile && !sym.tiles.has(tile.name)) checkEventTile(tile, errors);
-  if (effect) checkEventEffect(effect, sym, errors);
+  const unresolved = effect && eventEffectError(effect, sym);
+  if (unresolved) errors.push(unresolved);
   for (const f of payload) checkExpr(f.value, sym, errors, ctx);
   // `type` and `target` are a trigger and a tile's name, not expressions, but a `null` there is
   // still the expression E0235 reports.
@@ -552,30 +547,6 @@ function checkEventTile(tile: EventTile, errors: KumikiError[]): void {
   });
 }
 
-/**
- * An effect outcome's `type` is held to the trigger's vocabulary: a declared or standard effect, and
- * `ok` / `err`.
- */
-function checkEventEffect(effect: EventEffect, sym: SymbolTable, errors: KumikiError[]): void {
-  if (!sym.effects.has(effect.name) && !BUILTIN_EFFECTS.has(effect.name)) {
-    errors.push({
-      code: "E0104",
-      kind: "undef-effect",
-      message: `Reference to undefined effect "${effect.name}"`,
-      pos: effect.pos,
-    });
-  } else if (effect.outcome !== "ok" && effect.outcome !== "err") {
-    errors.push({
-      code: "E0108",
-      kind: "undef-member",
-      message:
-        `Effect "${effect.name}" has no outcome "${effect.outcome}": its result is ` +
-        `${effect.name}.ok or ${effect.name}.err`,
-      pos: effect.pos,
-    });
-  }
-}
-
 /** A reducer the test hands `given.event` to, and the type its trigger hands `$event`. */
 type EventReader = { reducer: string; type: TypeExpr };
 
@@ -593,14 +564,8 @@ function eventReadersOf(t: TestDef, sym: SymbolTable): EventReader[] {
     }
   };
   if (t.testKind === "reducer-test") add(t.target);
-  if (t.testKind === "property-test" && isBuiltinCall(RUN_REDUCER, sym)) {
-    walkExpr(t.invariant, (n) => {
-      const runs =
-        (n.kind === "Call" && n.callee === RUN_REDUCER) ||
-        (n.kind === "MethodCall" && n.method === RUN_REDUCER);
-      const arg = runs && n.args.length === 1 ? n.args[0] : undefined;
-      add(arg?.kind === "Ref" || arg?.kind === "Variant" ? arg.name : undefined);
-    });
+  if (t.testKind === "property-test") {
+    for (const run of reducersRunBy(t.invariant, (name) => sym.fns.has(name))) add(run.reducer);
   }
   return [...readers.values()];
 }
