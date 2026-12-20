@@ -30,6 +30,7 @@ test-expr ::= reducer-test | tile-test | episode-test | property-test
 | `expect.effects` の要素 | effect（宣言されたもの、または標準 effect） | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | `given.mocks` のキー | effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | すべての式——slot の値、`given.in`、`expect.panic`、`invariant`、モックのペイロード、`episode-test` の `expect` | 式レイヤの規則どおり | E0103 / E0116 など |
+| `expect.panic` | `Text`（テストが求める panic メッセージの一部） | [E0201](./errors.md#e0201-type-mismatch) |
 | slot の値（`given.slots` / `expect.slots` / `slots-equal`）、`expect.effects` の引数、`given.mocks` のペイロード | slot の宣言された型・effect の `in=` 型・effect の `out=` の該当側の値 | [E0201](./errors.md#e0201-type-mismatch)、[E0213](./errors.md#e0213-call-arity-mismatch)、[E0214](./errors.md#e0214-missing-record-field)、[E0215](./errors.md#e0215-unknown-record-field)、[E0216](./errors.md#e0216-unknown-variant) |
 | `given.event` のフィールド（テストが走らせる reducer のトリガが `$event` の型を宣言しているとき） | その型のフィールドで、そのフィールドの型の値を持つもの | [E0108](./errors.md#e0108-undef-member)、[E0201](./errors.md#e0201-type-mismatch)、[E0213](./errors.md#e0213-call-arity-mismatch)、[E0214](./errors.md#e0214-missing-record-field)、[E0215](./errors.md#e0215-unknown-record-field)、[E0216](./errors.md#e0216-unknown-variant) |
 | `given` / `expect` の**セクション**キー | そのテスト種別が受理する閉じた集合の 1 つ | [E0714](./errors.md#e0714-test-section-unknown) |
@@ -50,15 +51,15 @@ test-expr ::= reducer-test | tile-test | episode-test | property-test
 
 `given.event.type` が名指すのは event であり、その語彙は式レイヤではなくトリガ文法のものである。`target` が tile なのはその event が `ui.*` のときだけで、timer で駆動される reducer は timer 名を書き、effect の結果で駆動される reducer には書く名前が無い。どちらのフィールドも生成されたテストには届かない——payload は event の*その他の*フィールドから作られ、ランナーが適用する reducer はテスト自身の target である——ので、この規則はテストが何を*する*かではなく何を*言っている*かについてのものである。
 
-テストが書く slot の値は、その slot の宣言された型の値である。これはどのテスト種別でも（[§8.5](#_8-5-effect-mock) の multi-step 形の `reducer-test` を含む）、slot の値を書くどのセクションでも同じである: `given.slots` の seed、`expect.slots` の値、`episode-test` の `slots-equal` のレコード。slot 自身の初期値と同じ規則で検査され——`Int` は `Float` に流れ込み、空の `[]` や `{}` は宣言されたコレクション、`None` は宣言された `Option` になり、`where` の refinement は評価されない——型が受け取らない値は、その位置で型エラーになる（**E0201**、レコードやヴァリアントの形が違うときは E0213 / E0214 / E0215 / E0216）。型の違う seed は、アプリが決して取りえない状態から reducer を走らせ、型の違う期待値は、アプリが決して到達しない状態を表明する: `slot count : Int` に対して `given.slots: {count: "5"}` は `count + 1` をテキスト `"51"` にし、`expect.slots: {count: "51"}` はそれに一致してしまう。検査器が型を推論しない値は、まだ slot の型と照合されない: `.map` / `.fold` / `.zip` / `.flat-map` の結果は、slot の型が何であれ `ok` になる。初期値でもテストでも同じである。これは既知の欠落であり、規則ではない（[#959](https://github.com/kumikijs/Kumiki/issues/959)）。`reducer-test` の `expect` 中のワイルドカード（[§8.2.2](#_8-2-2-wildcards)）は型を持たないので、slot の型とは照合されない。`route` slot はランタイムのもので型は標準の `Route` であり、その seed は必要なフィールドだけを書き、期待値はすべてのフィールドを書く。ワイルドカードはそのフィールドの 1 つの代わりにはなれるが、route 全体の代わりにはなれない（[§8.2.5](#_8-2-5-the-route-slot)）。
+テストが書く slot の値は、その slot の宣言された型の値である。これはどのテスト種別でも（[§8.5](#_8-5-effect-mock) の multi-step 形の `reducer-test` を含む）、slot の値を書くどのセクションでも同じである: `given.slots` の seed、`expect.slots` の値、`episode-test` の `slots-equal` のレコード。slot 自身の初期値と同じ規則で検査され——`Int` は `Float` に流れ込み、空の `[]` や `{}` は宣言されたコレクション、`None` は宣言された `Option` になり、`where` の refinement は評価されない——型が受け取らない値は、その位置で型エラーになる（**E0201**、レコードやヴァリアントの形が違うときは E0213 / E0214 / E0215 / E0216）。型の違う seed は、アプリが決して取りえない状態から reducer を走らせ、型の違う期待値は、アプリが決して到達しない状態を表明する: `slot count : Int` に対して `given.slots: {count: "5"}` は `count + 1` をテキスト `"51"` にし、`expect.slots: {count: "51"}` はそれに一致してしまう。検査器が型を推論しない値は、まだ slot の型と照合されない: `.map` / `.fold` / `.zip` / `.flat-map` の結果は、slot の型が何であれ `ok` になる。初期値でもテストでも同じである。これは既知の欠落であり、規則ではない（[#959](https://github.com/kumikijs/Kumiki/issues/959)）。`reducer-test` の `expect` の中（[§8.2.2](#_8-2-2-wildcards)）では、`<slots.X>` は slot `X` の値を表すので、`X` の宣言された型の値としてその slot の型と照合される: `slot count : Int` と `slot label : Text` に対して `expect.slots: {count: <slots.label>}` は **E0201** である。`<any-id>` は任意の値に一致するので、どの型とも照合されない。`route` slot はランタイムのもので型は標準の `Route` であり、その seed は必要なフィールドだけを書き、期待値はすべてのフィールドを書く。ワイルドカードはそのフィールドの 1 つの代わりにはなれるが、route 全体の代わりにはなれない（[§8.2.5](#_8-2-5-the-route-slot)）。
 
-テストが reducer に渡す `$event` も、その reducer のトリガが型を宣言しているときは同じように検査される: `app.error` の reducer はそれを `PanicInfo` として、`route.error(<pattern>)` の reducer は `RouteErrorInfo` として読む（[ライフサイクル §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）。その reducer とは `reducer-test` の対象、または `property-test` の invariant が `run-reducer` で走らせる reducer である。payload は `given.event` の `type` と `target` 以外のフィールド、`el` フィールドがあればその値であり、そのとき `el` と並ぶフィールドは `$event` に入らず、検査もされない: `{el: {message: "x"}, mesage: 1}` は通る。レコードとして書いた payload は、テストに必要なフィールドだけを書く: 各フィールドはそのフィールドの型の値を持ち（**E0201**、レコードやヴァリアントの形が違うときは E0213 / E0214 / E0215 / E0216）、型に無い名前は reducer の中で読んだときと同じく **E0108** になる。両方の種類の reducer を走らせる invariant では、フィールドはそれを宣言するそれぞれの型の値として検査され、**E0108** になるのはどの型も宣言していないときだけである。したがって、`app.error` の reducer が決して読まない `RouteErrorInfo` のフィールド `pattern` は受け付けられる。それ以外の形で書いた `el` の値は、型全体の値であり、両方の種類の reducer が走るときは `RouteErrorInfo` の値である。どの reducer も同じ 1 つの値を読み、`RouteErrorInfo` は `PanicInfo` のフィールドをすべて持つからである。この検査が無ければ、`given.event: {message: 5}` は `$event.message` を `Text` の slot に書く `app.error` の reducer を走らせ、そこに `Int` を残したし、綴り間違いの `mesage` は reducer が決して読まないフィールドとして届いていた。テストが書かなかったフィールドは `$event` に無いので、reducer はそれを `undefined` として読む: `given.event: {}` では、その reducer は `Text` の slot に `undefined` を書く。これは既知の欠落であり、規則ではない（[#1283](https://github.com/kumikijs/Kumiki/issues/1283)）。それ以外のトリガでは `$event` は宣言された型を持たず、その payload は検査されない。
+テストが reducer に渡す `$event` も、その reducer のトリガが型を宣言しているときは同じように検査される: `app.error` の reducer はそれを `PanicInfo` として、`route.error(<pattern>)` の reducer は `RouteErrorInfo` として読む（[ライフサイクル §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）。その reducer とは `reducer-test` の対象、または `property-test` の invariant が `run-reducer` で走らせる reducer である。payload は `given.event` の `type` と `target` 以外のフィールド、`el` フィールドがあればその値であり、そのとき `el` と並ぶフィールドは `$event` に入らず、検査もされない: `{el: {message: "x"}, mesage: 1}` は通る。レコードとして書いた payload は、テストに必要なフィールドだけを書く: 各フィールドはそのフィールドの型の値を持ち（**E0201**、レコードやヴァリアントの形が違うときは E0213 / E0214 / E0215 / E0216）、型に無い名前は reducer の中で読んだときと同じく **E0108** になる。両方の種類の reducer を走らせる invariant では、フィールドはそれを宣言するそれぞれの型の値として検査され、**E0108** になるのはどの型も宣言していないときだけである。したがって、`app.error` の reducer が決して読まない `RouteErrorInfo` のフィールド `pattern` は受け付けられる。それ以外の形で書いた `el` の値は、型全体の値であり、両方の種類の reducer が走るときは `RouteErrorInfo` の値である。どの reducer も同じ 1 つの値を読み、`RouteErrorInfo` は `PanicInfo` のフィールドをすべて持つからである。この検査が無ければ、`given.event: {message: 5}` は `$event.message` を `Text` の slot に書く `app.error` の reducer を走らせ、そこに `Int` を残したし、綴り間違いの `mesage` は reducer が決して読まないフィールドとして届いていた。テストが書かなかったフィールドは、その型の空の値を持つ。`route` の seed が書かなかったフィールドが空の route の値を持つのと同じである: `message` と `location` は `""`、`episode-id` と `cause` は `None`、`category` は `"unknown"` であり、`route.error(<pattern>)` の reducer の `pattern` はその reducer が名指すパターンである。したがって `given.event: {}` でも、`given.event` を書かなくても、reducer は完全な `PanicInfo` の上で走る。両方の種類の reducer を走らせる invariant では、テストが書かなかったフィールドをそれぞれの reducer が自分の型の値として読み、`app.error` の reducer は `pattern` を読まない。埋めるのは `$event` だけである。実際の panic は reducer に `$el` を渡さないので、`$el` はテストが書いたフィールドだけを持つ。どちらの型も宣言しないフィールドは、検査器が型を付けられない `el` の値になら紛れ込みうるが、reducer には届かず、そのテストを失敗させる。それ以外のトリガでは `$event` は宣言された型を持たず、その payload は検査されない。
 
 テスト本体から slot は**読める**（その slot が保持する値になる）。`for-all` の名前は `given` と `invariant` の両方でスコープに入り、generator が宣言した型を持つ。`fn run-reducer` を宣言していないプログラム（[言語 §1.8.5](./language.md#_1-8-5-calling-from-tile-reducer)）では、`run-reducer(<reducer>)` が取るのは値ではなく reducer 名であり、呼べるのは property-test の invariant だけである（[§8.3](#_8-3-property-tests)）：trial の束縛を読む形に lowering されるため、それ以外の場所では、生成モジュールがどのテストも結果を出す前に死ぬ。
 
 `reducer-test` と `tile-test` では、ハーネスがまず slot テーブルをリセットし（各 slot を宣言した値に、`route` を空 route に。[§8.2.5](#_8-2-5-the-route-slot)）、その後で `given.slots` を評価して適用する。したがって seed が読む slot は宣言した値を保持しており、直前のテストが残した値にはならない。`route` を読む seed は、実行の最初のテストでも空 route を読む。テストの残りは、`expect` も含めて、seed を適用した後の slot テーブルを読む。
 
-いくつかの位置は名前ではなく**形**を検査する。認識できない形に対して lowering が別の主張をしてしまうからである（[E0713](./errors.md#e0713-test-shape-invalid)）：`reducer-test` のモックが `ok(...)` / `err(...)` / `delay(...)` でなければ成功モックになり、`expect.effects` がリストでなければ「effect は何も emit されなかった」という主張になり、`given` / `expect` / `mocks`（や `given` の `mocks` / `event`）がレコードでなければ空のレコードとして読まれ、書いたはずのセットアップ・主張・台本が起きない。一段下の slot → 値のセクション——`given` の `slots`、`reducer-test` の `expect` の `slots`、`episode-test` の `expect` の `slots-equal`——も同じくレコードであり、そうでなければどの slot も設定せず、どの slot も主張しなかった。`slots-equal` だけはレコードの代わりに裸の名前 `from-log`（ログ自身の最終値）も取る。それ以外のどの位置でも、`from-log` は他と同じただの名前である。
+いくつかの位置は名前ではなく**形**を検査する。認識できない形に対して lowering が別の主張をしてしまうからである（[E0713](./errors.md#e0713-test-shape-invalid)）：`reducer-test` のモックが `ok(...)` / `err(...)` / `delay(...)` でなければ成功モックになり、`expect.effects` がリストでなければ「effect は何も emit されなかった」という主張になり、effect を名指さない `expect.effects` の要素は、どの reducer も emit しない `?` という effect が emit されたという主張になり、`given` / `expect` / `mocks`（や `given` の `mocks` / `event`）がレコードでなければ空のレコードとして読まれ、書いたはずのセットアップ・主張・台本が起きない。一段下の slot → 値のセクション——`given` の `slots`、`reducer-test` の `expect` の `slots`、`episode-test` の `expect` の `slots-equal`——も同じくレコードであり、そうでなければどの slot も設定せず、どの slot も主張しなかった。`slots-equal` だけはレコードの代わりに裸の名前 `from-log`（ログ自身の最終値）も取る。それ以外のどの位置でも、`from-log` は他と同じただの名前である。
 
 参照グラフもテスト本体を同じように、セクションごとに読む（[AI 編集 §9.2](./ai-edit.md#_9-2-kumiki-cli)）。上で解決される名前はどれもテストからの参照であり、`kumiki refs` はその名前のもとにテストを挙げる。テスト種別のどのセクションも名指さないキーの下には、参照は 1 つも無い。セクション名がセクションであるのは、それが属する `given` / `expect` の最上位だけである——`slots` の下の `mocks` や `effects` は他と同じ slot である。`for-all` の名前は、テストがそれを読むどこでも生成された値であり、同名の `fn` や slot ではない。`kumiki rename` はこれらの名前を、テストが書いたその場所で書き換える：呼び出し、`expect.effects` の要素、`<slots.X>`、event の `target`、そしてレコードのキー——`slots` / `slots-equal` のキー、`mocks` のキー——である。キーを値と兼ねて `{count}` と書くと、1 つのトークンが 2 つの名前になる。値が同じ slot なら、書き換えは両方を改名する。値が別のもの——`for-all` の名前や、モックの台本（`ignore` という effect に対する `{ignore}`）——なら、`rename` はキーと一緒に値まで変えることはせず、その名前を拒否する。
 
@@ -90,13 +91,15 @@ event-lit ::= '{' 'type' ':' event-pattern (',' kv)* '}'
 effect-list ::= '[' (effect-call (',' effect-call)*)? ']'
 ```
 
-`effects` の各エントリは、reducer が emit したと期待する effect を emit 順に名指す。裸で書く（`persist`）と、その effect の emit に引数を問わずマッチする。呼び出しとして書く（`persist(<slots.todos>)`、`ping()`）と引数まで固定するので、その effect の `emit` が取る引数を取る：1 つ、effect の `in=` が `Unit` なら 0 個（[E0213](./errors.md#e0213-call-arity-mismatch)）で、その 1 つは `in=` の型の値（[E0201](./errors.md#e0201-type-mismatch)）。エントリの引数で失敗すると、`diff at:  effects[<i>].args` の後に両側の引数リストを `[1] -> [2]` のように表示する。`expected:` と `actual:` は各 effect を名前だけで表示するからである。
+`effects` の各エントリは、reducer が emit したと期待する effect を emit 順に名指す。裸で書く（`persist`）と、その effect の emit に引数を問わずマッチする。呼び出しとして書く（`persist(<slots.todos>)`、`ping()`）と引数まで固定するので、その effect の `emit` が取る引数を取る：1 つ、effect の `in=` が `Unit` なら 0 個（[E0213](./errors.md#e0213-call-arity-mismatch)）で、その 1 つは `in=` の型の値（[E0201](./errors.md#e0201-type-mismatch)）。大文字始まりの effect も同じように名指す（`Audit`、`Audit(1)`）。名前を取るどの位置とも同じである（[E0116](./errors.md#e0116-undef-call-undef-variant-undef-qualifier)）。括弧は書いたとおりに読むので、`Audit()` は `persist()` と同じく引数のない呼び出しであり、引数を取る effect なら [E0213](./errors.md#e0213-call-arity-mismatch) になる。effect でない名前は、大文字始まりかどうかによらず [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) になる（`nope`、`Some(1)`）。effect を名指さないエントリ——リテラル（`5`、`"persist"`）、レコード、リスト、演算子式、メンバの読み出し、`if`——は [E0713](./errors.md#e0713-test-shape-invalid) である：どの emit もそれに一致しえないので、reducer が何をしてもテストは失敗することになる。`null` のエントリは [E0235](./errors.md#e0235-null-value)、エントリ全体として書かれたワイルドカードは **E0109**（[§8.2.2](#_8-2-2-wildcards)）で、どちらもそれだけを報告する。エントリの引数で失敗すると、`diff at:  effects[<i>].args` の後に両側の引数リストを `[1] -> [2]` のように表示する。`expected:` と `actual:` は各 effect を名前だけで表示するからである。
 
 ### 8.2.2 ワイルドカード {#_8-2-2-wildcards}
 
 `<any-id>` は「任意の生成 ID」、`<slots.todos>` は「実行後の slot 値への参照」。
 
-ワイルドカードが書けるのは `reducer-test` の `expect` の中だけである（それ以外の場所は **E0109**）。それ以外の照合は**厳密**である。レコードはキー集合全体で比較され、決定的なテストでは予測できない穴をワイルドカードが埋める。**値**としての `<any-id>` は存在する任意の値（例えば新しく生成された id）に一致し、`<slots.X>` は slot `X` の実行後の値に一致する。**map のキー**としての `<any-id>` は、他のどれとも対応しないエントリちょうど一つと対になる。ゼロ個や二つ以上なら失敗である。**Set リテラルの要素**としての `<any-id>` は、それぞれ他のどれとも対応しない要素一つと対になる。`[<any-id>, <any-id>]` はちょうど二つの生成された要素を、`["a", <any-id>]` は `"a"` ともう一つを求める。**map のキー**や **Set リテラルの要素**としての `<slots.X>` は、値としての場合と同じく slot `X` の実行後の値を表す。`{<slots.pick>: 1}` はその値をキーとするエントリを、`["z", <slots.pick>]` は `"z"` とその値を、その値をその場所に書いた場合と同じに求める。リテラルが書く他の要素やキーと同じく、それは他と異なる自分だけの一つを求める。`pick` が `"z"` を保持するとき、`["z", <slots.pick>]` は一つのキーに二つの要素を求めることになり、二つをどの順に書いても失敗する。同じ値を保持する slot を指す二つの `<slots.X>` キーも同様である。各 `<slots.X>` はどの `<any-id>` が対になるより先に自分のキーを取るので、`[<any-id>, <slots.pick>]` は `pick` の値ともう一つを求める。ワイルドカードが代わりになれるのは要素やキーの全体だけである。構造を持つ要素やキーの内側に入れ子になったもの（`[{id: <slots.pick>}]`）は **E0109** になる。要素はその値全体でキー付けされるので、内側のワイルドカードは決して一致しないからである。部分的なレコード照合に頼るのではなく、他の非決定的なフィールドは値としてのワイルドカードで覆うこと（例：`createdAt: <any-id>`）。失敗したテストが値矢印（`diff at:  <path>  <expected> -> <actual>`）を表示するとき、期待側のワイルドカードはそれが表すものとして表示される：`<slots.X>` は slot `X` の実行後の値、`<any-id>` は `"<any-id>"`。
+ワイルドカードが書けるのは `reducer-test` の `expect` の中だけである（それ以外の場所は **E0109**）。それ以外の照合は**厳密**である。レコードはキー集合全体で比較され、決定的なテストでは予測できない穴をワイルドカードが埋める。**値**としての `<any-id>` は存在する任意の値（例えば新しく生成された id）に一致し、`<slots.X>` は slot `X` の実行後の値に一致する。どこに書かれても——値、要素、キー、`expect.effects` の引数——`<slots.X>` は slot `X` の宣言された型の値としてその場所の型と照合される: `in=List(Text)` と宣言された effect に対して、`Text` の `draft` で書いた `persist(<slots.draft>)` は **E0201** である。どの実行もそれに一致しえないからである。`<any-id>` はどの型とも照合されない。**map のキー**としての `<any-id>` は、他のどれとも対応しないエントリちょうど一つと対になる。ゼロ個や二つ以上なら失敗である。**Set リテラルの要素**としての `<any-id>` は、それぞれ他のどれとも対応しない要素一つと対になる。`[<any-id>, <any-id>]` はちょうど二つの生成された要素を、`["a", <any-id>]` は `"a"` ともう一つを求める。**map のキー**や **Set リテラルの要素**としての `<slots.X>` は、値としての場合と同じく slot `X` の実行後の値を表す。`{<slots.pick>: 1}` はその値をキーとするエントリを、`["z", <slots.pick>]` は `"z"` とその値を、その値をその場所に書いた場合と同じに求める。リテラルが書く他の要素やキーと同じく、それは他と異なる自分だけの一つを求める。`pick` が `"z"` を保持するとき、`["z", <slots.pick>]` は一つのキーに二つの要素を求めることになり、二つをどの順に書いても失敗する。同じ値を保持する slot を指す二つの `<slots.X>` キーも同様である。各 `<slots.X>` はどの `<any-id>` が対になるより先に自分のキーを取るので、`[<any-id>, <slots.pick>]` は `pick` の値ともう一つを求める。ワイルドカードが代わりになれるのは要素やキーの全体だけである。構造を持つ要素やキーの内側に入れ子になったもの（`[{id: <slots.pick>}]`）は **E0109** になる。要素はその値全体でキー付けされるので、内側のワイルドカードは決して一致しないからである。`expect` のどこでも、ワイルドカードが表すのはテストが比較する値全体——slot の値、`expect.effects` の引数、あるいはその中の List や Tuple の要素、レコードのフィールド、map の値、ヴァリアントの payload、Set の要素全体や map のキー全体——であり、式の一部にはならない: 演算子のオペランド、メソッドのレシーバ、呼び出しの引数、`if`・`let`・`match` のどこかになっているもの（`{count: <slots.step> + 5}`、`{label: <slots.count>.show}`）は **E0109** になる。式に渡るのはワイルドカードが表す値ではなくワイルドカード自身だからである。代わりに値を書き下すこと（`step` が 3 を保持するなら `count: 8`）。残すワイルドカードは別の slot の値を表すように書く（`last: Some(<slots.count>)`）。`count: <slots.count>` は `count` を自分自身と比較するので何も検査しない。ワイルドカードは、panic のメッセージが含むテキストである期待される `panic` にも、effect を名指す `expect.effects` の要素全体にもなれない: どちらも **E0109** である。**E0109** になったワイルドカードは型を持たないので、それ自身の型エラーは出ない。部分的なレコード照合に頼るのではなく、他の非決定的なフィールドは値としてのワイルドカードで覆うこと（例：`createdAt: <any-id>`）。失敗したテストが値矢印（`diff at:  <path>  <expected> -> <actual>`）を表示するとき、期待側のワイルドカードはそれが表すものとして表示される：`<slots.X>` は slot `X` の実行後の値、`<any-id>` は `"<any-id>"`。
+
+値は `==` と同じく比較するが（[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）、`NaN` はどれほど深くにあっても `NaN` と同じ値とみなす。テストは slot がある値を持つかを問うものであり、`==` は `NaN` を持つ値を自身とも区別するので、`==` のままではそのような slot には何も一致せず、その slot を名指す `<slots.X>` も一致しないからである。`{k: 0.0 / 0.0}` を持つ slot `s` には `<slots.s>` も `{k: 0.0 / 0.0}` も一致し、`persist(<slots.s>)` は `s` の emit に一致する。`tile-test` のフィールド（[§8.4](#_8-4-tile-snapshot-tests)）と `episode-test` の `slots-equal`（[§8.6](#_8-6-episode-replay)）も値を同じように比較する。
 
 ### 8.2.3 バッチ規則はここにも適用される {#_8-2-3-the-batch-rule-applies-here-too}
 
@@ -111,7 +114,7 @@ test addTodo-empty =
         expect = {panic: "draft cannot be empty"}
 ```
 
-panic を期待するテストは、reducer が `expect.panic` を含むメッセージで panic したときに通り、別のメッセージのとき、または panic しなかったときは `diff at: (panic)` で失敗する。テストが状態を期待しているところで reducer が panic すると、そのテストは**予期しない panic** として失敗し、状態があるはずの位置に panic のメッセージを示す——上のテストを `expect = {slots: {todos: {}, draft: ""}}` で書いた場合：
+panic を期待するテストは、reducer が `expect.panic` を含むメッセージで panic したときに通り、別のメッセージのとき、または panic しなかったときは `diff at: (panic)` で失敗する。`expect.panic` は `Text` であり、リテラルでもその型の任意の式（`at` を `Int` の slot として `"Index " + at.show`）でもよい。別の型の値は **E0201** である（`panic: 5` なら `Expected Text but got Int`）。これを許すと、ランナーは値のテキストをメッセージの中から探すため、`panic: 5` は 5 を含むどのメッセージでも通ってしまう。テストが状態を期待しているところで reducer が panic すると、そのテストは**予期しない panic** として失敗し、状態があるはずの位置に panic のメッセージを示す——上のテストを `expect = {slots: {todos: {}, draft: ""}}` で書いた場合：
 
 ```
 FAIL  addTodo-empty
@@ -133,7 +136,7 @@ test route-defaults-to-empty =
         expect = {slots: {seen: "/"}}
 ```
 
-`given.slots` で `route` を指定すれば、現在の route で分岐する reducer を駆動できる。ここはハーネスが `mount` より*多く*やる唯一の箇所である: 一部のフィールドだけを書いた route は、書かれなかったフィールドに空 route の値を取るので、省略記法が reducer に undefined を渡すことはない。
+`given.slots` で `route` を指定すれば、現在の route で分岐する reducer を駆動できる。ここではハーネスが `mount` より*多く*をやる。panic を受ける reducer の `$event` でも同じである（[§8.1.1](#_8-1-1-the-names-a-test-body-writes)）: 一部のフィールドだけを書いた route は、書かれなかったフィールドに空 route の値を取るので、省略記法が reducer に undefined を渡すことはない。
 
 ```kumiki fragment
 test route-seeded-in-part =
@@ -293,7 +296,7 @@ test counter-display =
 
 snapshot は深い構造比較。クラス名やスタイルは比較対象外（明示指定したものだけ）。
 
-比較するのは、期待するノードの `kind`、順序どおりの `children`、そしてそのノードが持つ**すべての内容フィールド**である。内容フィールドとは、ビルトインがノードに載せるフィールド（`text`、`image` の `src`、`link` の `to`、`input` の `value`、`check` のチェック状態、`select` の `options`）と、それ以外にそのノードが書かれた名前付き引数（`image` の `alt`、`button` の `disabled` や `variant`、`aria-*` のラベル、`id` など）である。期待するノードが持たないフィールド（`input(value="x")` は `placeholder` を述べていない）は比較しないので、いくつものフィールドを描くタイルの 1 つだけを snapshot で主張できる。
+比較するのは、期待するノードの `kind`、順序どおりの `children`、そしてそのノードが持つ**すべての内容フィールド**である。内容フィールドとは、ビルトインがノードに載せるフィールド（`text`、`image` の `src`、`link` の `to`、`input` の `value`、`check` のチェック状態、`select` の `options`）と、それ以外にそのノードが書かれた名前付き引数（`image` の `alt`、`button` の `disabled` や `variant`、`aria-*` のラベル、`id` など）である。期待するノードが持たないフィールド（`input(value="x")` は `placeholder` を述べていない）は比較しないので、いくつものフィールドを描くタイルの 1 つだけを snapshot で主張できる。各フィールドは `reducer-test` が値を比較するように比較し（[§8.2.2](#_8-2-2-wildcards)）、`NaN` は `NaN` に一致する。
 
 期待するノードに何が書かれていても、次のものは比較しない：
 
@@ -386,7 +389,20 @@ test loadUser-success =
 
 `mocks: {effect-name: ok(value) | err(error) | delay(ms, ok(value))}` で任意の effect の結果を差し替える。
 
-mock のある effect が emit されると、その結果がその effect の `.ok` / `.err` reducer に届く。mock の `value` は reducer の 1 番目の bind に、その結果が答える emit の入力は 2 番目の bind に入る。マウントでも同じである。
+outcome は payload を 1 つ運ぶので、`ok(...)` と `err(...)` はちょうど 1 つの引数を取る。`Unit` の側ではそれは `()` であり、`in=Unit` の effect の emit のように `ok()` とは書かず、`ok(())` と書く。`delay(...)` はちょうどミリ秒と outcome 1 つを取る。それ以外の個数はその呼び出しでの [E0213](./errors.md#e0213-call-arity-mismatch)（`Mock "<form>" for "<effect>" expects <n> argument(s) but got <m>`）である。検査がなければ、余分な引数は何も言わずに捨てられ、足りない payload は `null` として `.ok` / `.err` reducer に届く。そのとき `err()` は、`Text` で失敗する `storage.*`・`session.*`・`indexed.*` の effect ではテキスト `"null"` を、それ以外では `null` そのものを届けることになる。`Unit` の側の `()` も `null` なので、そこでの検査は書き方を `ok(())` 1 つに保つ。呼び出しの個数が誤っていても、どの引数の名前も解決され、`delay` の個数を超えた outcome は呼び出しではなく outcome として読まれる。payload を effect の `out=` の片側に照らすのは、その呼び出しの個数が正しいときだけである。`episode-test` の `ok(...)` / `err(...)`（[§8.6](#_8-6-episode-replay)）も同じ規則に従う。
+
+mock のある effect が emit されると、その結果がその effect の `.ok` / `.err` reducer に届く。mock の `value` は reducer の 1 番目の bind に、その結果が答える emit の入力は 2 番目の bind に入る。mock された `err` の `status` を `app.http` が振り向けるとき（`on-401` / `on-403` / `on-5xx`、[認証](./http.md#_6-3-認証)）は、その `err` は名指された reducer にも、effect 自身の `.err` reducer の後に同じ bind で届き、その reducer の emit もループに加わる。マウントでも同じである。どの `.err` reducer にもそうした reducer にも届かない mock の `err` は、黙って通らずにテストを失敗させる（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities) の失敗を黙らせない約束）。
+
+この連鎖は、テスト対象の reducer を含めて最大 10000 個の reducer を走らせる。そこでまだ走らせるものがある連鎖 — 毎回答える mock のもとで自身の effect を再び emit する `.ok` reducer — は静止することがないので、そこで止められ、`expect` が何を挙げていてもテストを**失敗**させる。止まった時点の slot を、連鎖が終わったかのように判定することはしない。`actual` は次に走るはずだった reducer を名指す：
+
+```
+FAIL  save-loop (Nms)
+  expected: the effect chain ended
+  actual:   effect chain still running after 10000 reducers — stopped, "saved" not run
+  diff at:  (effect chain cut)
+```
+
+`kumiki replay` と `episode-test` も、replay する連鎖を同じ数で止める（[§8.6](#_8-6-episode-replay)）。
 
 mock は effect の結果の代わりに置かれるので、その結果と同じように読まれる。`.kumiki` のテストでは checker が先に payload を見て、effect の `out=` の片側に照らす（[§8.1.1](#_8-1-1-the-names-a-test-body-writes)）。`storage.*` / `session.*` / `indexed.*` の effect は `Text` で失敗するので、そこへの `err({message: "blocked"})` は **E0201** であり、テストは `err("blocked")` と書く。checker が見ない値 — [`kumiki replay --mock`](./runtime.md#_10-5-3-replay) の JSON payload や、`from-log` で replay される記録済みの `effect-end`（[§8.6](#_8-6-episode-replay)） — は、そうした effect では、その effect が provider の err 値を読むのと同じ読み方で読まれる（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）。scenario の effect スクリプトと同じである（[§8.10](#_8-10-the-three-layers-of-tooling-verification)）：`Text` は書いたとおり、`Text` の `message` を持つレコードはそのフィールド（`{"message": "blocked"}` は `"blocked"`）、それ以外はその JSON テキスト。したがって mock の下でも、アプリには決して入れられない値を `Text` の slot が持つことはない。それ以外の capability への `err`（`HttpError` や、カスタム capability 自身の `E`）は、書いたとおり `.err` に届く。
 
@@ -420,13 +436,15 @@ episode-expect ::= 'slots-equal' ':' (record-lit | 'from-log')
                  | 'no-errors' ':' bool
 ```
 
-`slots-equal: from-log` は最終 slot をログが記録した値と比較する：各 slot について、ログが episode を並べた順で、その slot を名指す最後の `slot-diffs` エントリの `after` である。レコードを書けば、比較する slot とその期待値をそれで名指す。`volatile` な slot はログに書かれないので（[store 層の構文](./language.md#_1-4-1-構文)）、`from-log` はそれを比較から外す。古いログがその slot への書き込みを記録していても同じである。それ以外の slot は、ログがその slot について最後に記録した値を、ログが一度も書かなかったときは初期値を期待される。レコードは、名指したすべての slot を `volatile` かどうかにかかわらず比較する。
+`slots-equal: from-log` は最終 slot をログが記録した値と比較する：各 slot について、ログが episode を並べた順で、その slot を名指す最後の `slot-diffs` エントリの `after` である。レコードを書けば、比較する slot とその期待値をそれで名指す。`volatile` な slot はログに書かれないので（[store 層の構文](./language.md#_1-4-1-構文)）、`from-log` はそれを比較から外す。古いログがその slot への書き込みを記録していても同じである。それ以外の slot は、ログがその slot について最後に記録した値を、ログが一度も書かなかったときは初期値を期待される。レコードは、名指したすべての slot を `volatile` かどうかにかかわらず比較する。どちらでも各 slot は `reducer-test` が値を比較するように比較し（[§8.2.2](#_8-2-2-wildcards)）、`NaN` は `NaN` に一致するので、どの episode も書かない slot は何を持っていても初期値に一致する。
 
 ログの episode は、`kumiki replay` と同じく、ログに並んだ順 — trigger が始まった順 — に 1 つずつ丸ごと replay される（[runtime.md §10.5.3](./runtime.md#_10-5-3-replay)）。したがって、実行が後の trigger より後に受け取った effect の結果は、replay ではその trigger より先に `.ok` / `.err` reducer に届き、その reducer がその trigger の書いた値から計算する slot は、ログの記録とは異なる値で終わることがあり、テストは失敗する。その reducer と後の trigger の両方が書く slot では失敗しない：ログでは trigger の diff が reducer の diff より後に来るので、`from-log` は trigger の値を期待し、replay もその値で終わるため、実行が reducer の値で終わっていてもテストは通る。
 
 bind したコントロールが書いた slot は、その書き込みの `bind` step に記録される（[runtime.md §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)）。`from-log` は reducer の書いた値を `reducer` step から読むのと同じく、その値をその step の `slot-diffs` から読む。したがって、どの reducer も後に続かない入力で終わるログは、フィールドの slot を入力された値で期待し、書き込みをやり直す replay もそこで終わる。
 
-`no-panics: true` は replay した reducer が panic したとき、あるいは replay が emit を拒否したときに（[runtime.md §10.5.3](./runtime.md#_10-5-3-replay)）、`no-errors: true` は effect の `err` がどの `.err` reducer にも届かないときに（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）テストを失敗させる。どちらも、そのキーが `true` のときにだけ報告される。ランナーはまずログに episode があり、そのすべてが replay され、どの `.ok` / `.err` の入口の reducer についてもログがその結果を持ち、`from-log` の mock が答えたどの emit にも記録済みの結果が残っていたことを確かめ（[用途](#_8-6-2-use-cases)）、次にこの 2 つをこの順に、どちらも `slots-equal` より先に判定し、最初に失敗したものを報告する。panic した reducer は何も書かず何も emit せず、取りこぼされた `err` はどの reducer も走らせないので、そのどちらかが届くはずだった slot は元の値のままになる。先に比較すれば、slot の差分が原因の代わりにその症状を報告してしまう。
+`app.error` reducer が書いた slot も、ほかの slot と同じく比較される。replay は、replay した reducer の panic と replay が拒否する emit を、実行が伝えたとおりに `app.error` reducer に伝える（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）ので、失敗を slot に残すプログラムは、実行が記録した値へと replay される。`app.error` に伝えても panic を処理したことにはならないので、`no-panics: true` はそれでも失敗させる。
+
+`no-panics: true` は replay した reducer が panic したとき、あるいは replay が emit を拒否したときに（[runtime.md §10.5.3](./runtime.md#_10-5-3-replay)）、`no-errors: true` は effect の `err` がどの `.err` reducer にも届かないときに（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）テストを失敗させる。どちらも、そのキーが `true` のときにだけ報告される。ランナーはまずログに episode があり、そのすべてが replay され、どの `.ok` / `.err` の入口の reducer についてもログがその結果を持ち、`from-log` の mock が答えたどの emit にも記録済みの結果が残っていて（[用途](#_8-6-2-use-cases)）、replay がどの effect の連鎖も終わりまで走らせたこと（後述）を確かめ、次にこの 2 つをこの順に、どちらも `slots-equal` より先に判定し、最初に失敗したものを報告する。panic した reducer は何も書かず何も emit せず、取りこぼされた `err` はどの reducer も走らせないので、そのどちらかが届くはずだった slot は元の値のままになる。先に比較すれば、slot の差分が原因の代わりにその症状を報告してしまう。
 
 ```
 FAIL  bug-2026-05-21
@@ -436,6 +454,15 @@ FAIL  bug-2026-05-21
 ```
 
 どちらも失敗しなければ、食い違った slot がその slot で、期待値と実際値とともに報告される（[出力](#_8-7-1-output)）。
+
+replay が 10000 個の reducer の後で effect の連鎖を止めた episode（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）は、`expect` が何を挙げていても `episode-test` を**失敗**させる。`from-log` の mock が答えたどの emit にも記録済みの結果が残っていたことを確かめた後、どの `expect` よりも先に判定する：その slot は連鎖が終わるはずだった値ではなく止まった時点の値なので、slot の差分は症状を報告してしまう。報告は `kumiki replay` と同じくそのような episode をそれぞれ挙げる：
+
+```
+FAIL  replay-save-loop (Nms)
+  expected: every effect chain ended
+  actual:   ep_0001: effect chain still running after 10000 reducers — stopped, "saved" not run
+  diff at:  episodes
+```
 
 ### 8.6.1 episode log の形式
 

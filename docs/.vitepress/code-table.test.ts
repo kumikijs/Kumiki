@@ -1,6 +1,6 @@
-import { createMarkdownRenderer, type MarkdownRenderer } from "vitepress";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { codeTableProblems } from "./code-table";
+import { renderer, site } from "./test-helpers";
 
 const section = (code: string, kinds: string) => `### ${code} ${kinds}\n\nWhat it reports.\n`;
 const row = (code: string, anchor: string, kinds: string) =>
@@ -25,18 +25,7 @@ const index = (...rows: string[]) =>
     "",
   ].join("\n");
 
-const site =
-  (pages: Record<string, string>) =>
-  (page: string): string => {
-    const source = pages[page];
-    if (source === undefined) throw new Error(`no page ${page}`);
-    return source;
-  };
-
-let md: MarkdownRenderer;
-beforeAll(async () => {
-  md = await createMarkdownRenderer(import.meta.dirname);
-});
+const md = renderer();
 
 describe("the spec index's code table", () => {
   it.each([
@@ -93,7 +82,7 @@ describe("the spec index's code table", () => {
     },
   ])("against errors.md: $table", ({ rows, problems }) => {
     const read = site({ "spec/index.md": index(...rows), "spec/errors.md": errors });
-    expect(codeTableProblems(md, { root: {} }, read)).toEqual(problems);
+    expect(codeTableProblems(md(), { root: {} }, read)).toEqual(problems);
   });
 
   it("reports a code that heads two sections, though each has its row", () => {
@@ -101,7 +90,7 @@ describe("the spec index's code table", () => {
       "spec/index.md": index(E0001, W0002, row("W0002", "w0002-fn-cycle", "`fn-cycle`")),
       "spec/errors.md": `${errors}\n${section("W0002", "`fn-cycle`")}`,
     });
-    expect(codeTableProblems(md, { root: {} }, read)).toEqual([
+    expect(codeTableProblems(md(), { root: {} }, read)).toEqual([
       "spec/index.md: W0002 is the code of 2 sections",
       "spec/index.md: W0002 has 2 rows",
     ]);
@@ -115,7 +104,7 @@ describe("the spec index's code table", () => {
       ),
       "spec/errors.md": "### E0001 `missing-app` で opt-in\n",
     });
-    expect(codeTableProblems(md, { root: {} }, read)).toEqual([]);
+    expect(codeTableProblems(md(), { root: {} }, read)).toEqual([]);
   });
 
   it.each([
@@ -128,7 +117,7 @@ describe("the spec index's code table", () => {
     },
   ])("asks for the table between its markers, on a page with $page", ({ lines }) => {
     const read = site({ "spec/index.md": lines.join("\n"), "spec/errors.md": errors });
-    expect(codeTableProblems(md, { root: {} }, read)).toEqual([
+    expect(codeTableProblems(md(), { root: {} }, read)).toEqual([
       "spec/index.md: no code table between <!-- codes:start --> and <!-- codes:end -->",
     ]);
   });
@@ -176,12 +165,12 @@ describe("the spec index's code table", () => {
         section("E0212", "`selector-id-mismatch` (opt-in via `--strict-selector-id`)"),
       ].join("\n"),
     });
-    expect(codeTableProblems(md, { root: {} }, read)).toEqual(problems);
+    expect(codeTableProblems(md(), { root: {} }, read)).toEqual(problems);
   });
 
   it("checks the root locale's table on a site that configures no locale", () => {
     const read = site({ "spec/index.md": index(E0001), "spec/errors.md": errors });
-    expect(codeTableProblems(md, {}, read)).toEqual([
+    expect(codeTableProblems(md(), {}, read)).toEqual([
       "spec/index.md: W0002 has a section in errors.md and no row",
     ]);
   });
@@ -193,7 +182,7 @@ describe("the spec index's code table", () => {
       "ja/spec/index.md": index(E0001),
       "ja/spec/errors.md": errors,
     });
-    expect(codeTableProblems(md, { root: {}, ja: {} }, read)).toEqual([
+    expect(codeTableProblems(md(), { root: {}, ja: {} }, read)).toEqual([
       "ja/spec/index.md: W0002 has a section in errors.md and no row",
     ]);
   });

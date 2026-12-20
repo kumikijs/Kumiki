@@ -115,7 +115,7 @@ tile Nav = row(
 
 `link` は自動的に `nav.push` capability を使う（暗黙）。`<a href>` と異なりフルリロードしない。
 
-`to` に書けるのは**このアプリが配信するパス**である。別オリジンの宛先（`https://example.com/docs`、`mailto:` / `tel:` など）はルーターが扱えない。`history.pushState` に渡せるのは同一オリジンの URL だけだからである。そうしたリンクはそもそも横取りされず、クリックはブラウザのものとして `<a href>` と同じように遷移する。`external`（[stdlib §2.3.2](./stdlib.md#_2-3-2-テキスト要素)）はリンクがアプリを離れることを*宣言*し、加えて新しいブラウジングコンテキストで開くためのものであり、別オリジンのリンクを動かすためのものではない。同一オリジンの絶対 URL（`http://localhost:3000/todos`）は同一オリジンなので、ブラウザではなくルーターが受け取る。
+`to` に書けるのは**このアプリが配信するパス**である。別オリジンの宛先（`https://example.com/docs`、`mailto:` / `tel:` など）はルーターが扱えない。`history.pushState` に渡せるのは同一オリジンの URL だけだからである。そうしたリンクはそもそも横取りされず、クリックはブラウザのものとして `<a href>` と同じように遷移する。`external`（[stdlib §2.3.2](./stdlib.md#_2-3-2-テキスト要素)）はリンクがアプリを離れることを*宣言*し、加えて新しいブラウジングコンテキストで開くためのものであり、別オリジンのリンクを動かすためのものではない。同一オリジンの絶対 URL（`http://localhost:3000/todos`）は同一オリジンなので、ブラウザではなくルーターが受け取り、どちらのルータでもその URL が示すパス・クエリ・ハッシュ（`/todos`）へ移る。ページのスキームを名指すがホストを名指さないもの（`http:` のページ上の `http:b`）は、URL パーサにとっては相対の `b` なので、相対の `to` と同じく現在の location に対して解決される：`/docs/intro` 上では `/docs/b` へ行く。宛先が別オリジンであるとは、それが自身のスキームまたはホストを名指し、ページ内の `href` をブラウザが読むとおりに——document のベース URL、サンドボックスのフレームの `about:srcdoc` なら親から受け継ぐベース URL に対して——読むと、ページとは別のオリジンに行き着くことである：`//example.com/docs` と `/\example.com/docs` はホスト `example.com` を、`https:` のページ上の `http:b` はホスト `b` を名指す。オリジンが opaque なサンドボックスのフレームでは、そうした宛先はすべて別オリジンである。`http:`・`https:`・`mailto:`・`tel:`・`sms:` 以外のスキーム（`javascript:` など）へのリンクはキャンセルされ、オリジンを名指すが URL ではないもの（`http://[` など）も、どのブラウザもたどらないのでキャンセルされる。ランタイムはその理由を `console.warn` に出す。
 
 パスでない `to`——`?page=2`、`#faq`、`install`、`../guide`、`""`——は相対である。`<base>` の無いページでブラウザが `href` を解決するのと同じく、URL 標準に従って現在の location に対して解決される：`/docs/intro` 上では `?page=2` は `/docs/intro?page=2` へ、`#faq` は `/docs/intro#faq` へ、`install` は `/docs/install` へ、`../guide` は `/guide` へ、`""` は表示中のパスとクエリへ（ハッシュは付けずに）行く。`navigate` / `navigate-replace`（§3.3.2）に渡す `path` も同じように解決される。`//` で始まるパスに解決されるものは、このアプリのそのパスへ行く：`/docs/intro` 上で `.//x` はホスト `x` ではなくパス `//x` へ行く。パス（`/docs`）は何かに対して解決されることはないが、どの宛先とも同じく URL パーサが書く形で保持される（§3.1.1）。表示中のページでの `#faq` はページ内ジャンプであり、ルートを切り替えずに、それが指す要素へスクロールする（[§3.9](#_3-9-スクロール復元)）。
 
@@ -134,10 +134,18 @@ reducer save  on=ui.click(SaveBtn)
 ビルトイン effect — そのシグネチャ。プログラムはこれらを宣言せずに emit する（[E0234](./errors.md#e0234-reserved-effect-name)）:
 
 ```kumiki fragment
-effect navigate         cap=nav.push     in={path: Text, params: Map(Text, Text)}    out=Unit
-effect navigate-replace cap=nav.replace  in={path: Text, params: Map(Text, Text)}    out=Unit
-effect navigate-back    cap=nav.back     in=Unit                                     out=Unit
+effect navigate         cap=nav.push     in={path: Text, params: Map(Text, Text), query: Map(Text, Text), external: Bool}    out=Unit
+effect navigate-replace cap=nav.replace  in={path: Text, params: Map(Text, Text), query: Map(Text, Text), external: Bool}    out=Unit
+effect navigate-back    cap=nav.back     in=Unit                                                                             out=Unit
 ```
+
+`path` は、どちらのルータでも、リンクの `to` と同じ宛先である（[§3.3.1](#_3-3-1-link-要素-推奨)）：ページのオリジン上の宛先は `external` の有無によらずルータのものであり、effect は、そこへのリンクと同じく、アプリをその URL が示すパス・クエリ・ハッシュへ移す。このアプリのパスとして書かれたテンプレートは、`params` が何を持っていてもパスのままである：`{path: "/{team}/{user}", params: {team: "", user: "evil.com"}}` はホスト `evil.com` ではなく、このアプリのパス `//evil.com` へ行く。
+
+別オリジンの宛先へアプリが離れるのは、effect が `external: true` でそう明示したときだけである。ブラウザがたどるリンクには訪問者のクリックがあるが、`navigate` は reducer が算出したどんな path でも実行し、その path はサインイン後の `?next=` のように訪問者が送ったものから来うる。`external` が無ければ、そうした宛先は拒否される：何も遷移せず、effect の `err` の `message` が宛先のオリジンを、オリジンが無ければスキームを示す（`"https://example.com" is outside this app; add external: true to follow it`）。訪問者が送ったものから取った宛先に `external: true` を付けると、アプリはオープンリダイレクトになる。アプリが訪問者をその宛先へ送るつもりの所でだけ書くこと。
+
+`external: true` があれば、どちらのルータでもルータは動かず、ブラウザが宛先を受け取る：`navigate` は `location.assign` を、`navigate-replace` は `location.replace` を呼ぶ。別の document を読み込む宛先（`https:` の URL など）では、アプリはルート間を移動するのではなくアンロードされるので、ブラウザがたどるリンクと同じく、`route.leave` reducer は走らず、leave ガードもこの移動を保留しない（[§3.5.2](#_3-5-2-leave-ガード)）。`navigate` はそのための履歴エントリを追加し、`navigate-replace` は現在のエントリを置き換える。`mailto:`・`tel:`・`sms:` の宛先は document を読み込まない：ブラウザはそれを別のアプリケーションに渡し、アプリはその場に留まり、履歴エントリも追加されない。ユーザーアクティベーションの無いもの、たとえば `http.ok` reducer が emit したものをブラウザが無視することもあり、そのときも effect は `ok` を返す。memory ルータでは、遷移する document はアプリが埋め込まれている document——iframe ならそのフレーム、Web Component ならホストページ——であり、その中のリンクと同じである。
+
+リンクでもたどらない宛先は、`external` の有無によらず拒否される：`http:`・`https:`・`mailto:`・`tel:`・`sms:` 以外のスキーム（`javascript:` や `data:` など。`"javascript:" is a scheme this runtime does not navigate to`）と、オリジンを名指すが URL ではない宛先（`https://exa mple.com/x` など）である。`message` は宛先全体ではなくスキームを示し、URL ではない宛先は 200 文字で切って示す。
 
 ### 3.3.3 動的パス構築
 
@@ -149,7 +157,7 @@ emit navigate({path: "/todos/{id}", params: {"id": todo.id.show}})
 
 ### 3.3.4 ルータソース：`history` と `memory`
 
-デフォルトでは、ランタイムは**周辺 document** の location/history を読み書きする：`mount(app, el)` は初期ルートを `location.pathname` から解決し、`navigate` / link クリックは `history.pushState` / `replaceState` を呼ぶ。実 origin で配信されるアプリにはこれが正しい。
+デフォルトでは、ランタイムは**周辺 document** の location/history を読み書きする：`mount(app, el)` は初期ルートを `location.pathname` から解決し、ページのオリジンへの `navigate` / link クリックは `history.pushState` / `replaceState` を呼ぶ。実 origin で配信されるアプリにはこれが正しい。
 
 **埋め込み／サンドボックスホスト**——docs プレイグラウンドの `<iframe srcdoc sandbox="allow-scripts">`、Web Component、Kumiki アプリがトップレベル URL を所有しない任意の埋め込み——では本物のパスが無く（初期マッチが `/404` に落ちる）、origin が opaque（`history.pushState` が `SecurityError` を投げる）。それらでは **memory ルータ**でマウントする：
 
@@ -157,7 +165,7 @@ emit navigate({path: "/todos/{id}", params: {"id": todo.id.show}})
 mount(app, el, { router: "memory", initialPath: "/" }); // initialPath は任意、デフォルト "/"
 ```
 
-memory ルータは現在のパスをメモリに保持する：初期ルートは（`location` ではなく）`initialPath` から解決され、`navigate` / `navigate-replace` / `navigate-back` / link クリックはそのメモリ内パスを更新して再描画し、`history.*` には触れない。パスパラメータ・query・リダイレクト（`->>`）・`/404` フォールバック・相対の宛先（[§3.3.1](#_3-3-1-link-要素-推奨)。メモリ内の location に対して解決される）はすべて同一に振る舞う——変わるのは location の*ソース*だけ。空白や ASCII 以外の文字を含むパスは、URL 標準が解決するとおり、どちらのルータでもパーセントエンコードした形で保持される。ブラウザが `location.pathname` を URL パーサに通すのと同じく、`initialPath` と push されるすべての宛先も URL パーサを通る（§3.1.1）。`router: "history"` がデフォルトのままなので、実 origin で配信されるアプリは影響を受けない。埋め込みシームが公開する：自動マウントするバンドルはマウント前に `globalThis.__kumikiMount`（例 `{ router: "memory" }`）を読み、`defineKumikiElement(tag, app, { router: "memory" })` は Web Component へ転送する。
+memory ルータは現在のパスをメモリに保持する：初期ルートは（`location` ではなく）`initialPath` から解決され、`navigate` / `navigate-replace` / `navigate-back` / link クリックはそのメモリ内パスを更新して再描画し、`history.*` には触れない。別オリジンへのリンクと、`external: true` を付けた別オリジンへの `navigate` は、このルータでもページを離れる（§3.3.2）。パスパラメータ・query・リダイレクト（`->>`）・`/404` フォールバック・相対の宛先（[§3.3.1](#_3-3-1-link-要素-推奨)。メモリ内の location に対して解決される）はすべて同一に振る舞う——変わるのは location の*ソース*だけ。空白や ASCII 以外の文字を含むパスは、URL 標準が解決するとおり、どちらのルータでもパーセントエンコードした形で保持される。ブラウザが `location.pathname` を URL パーサに通すのと同じく、`initialPath` と push されるすべての宛先も URL パーサを通る（§3.1.1）。`router: "history"` がデフォルトのままなので、実 origin で配信されるアプリは影響を受けない。埋め込みシームが公開する：自動マウントするバンドルはマウント前に `globalThis.__kumikiMount`（例 `{ router: "memory" }`）を読み、`defineKumikiElement(tag, app, { router: "memory" })` は Web Component へ転送する。
 
 ---
 
@@ -173,7 +181,7 @@ memory ルータは現在のパスをメモリに保持する：初期ルート�
 
 **`pattern` は宣言済みのルートを指す。** `app.routes`（[§3.1](#_3-1-ルートの宣言)）か `sub-routes` マップ（[§3.6.2](#_3-6-2-child-route-map)）の中で tile を描画するエントリ（`->>` ではなく `->`）のキーであり、書かれたとおりにそれらのキーと比較される — パスと照合されるのではない。`route.enter("/todos/:id")` は id によらず `"/todos/:id"` として宣言されたルートで発火し、`route.enter("/*")` が発火するのは `"/*"` として宣言されたルートだけで、すべてのルートではない。そうしたキーを指さないパターン — タイポ、glob、あるいはルートが表示される前にルーターが辿る `->>` リダイレクトのキー — は決して発火しないので、`kumiki check` がパターンの位置で報告する（[E0228](./errors.md#e0228-undef-route-pattern)）。ルーターが行き着かない `sub-routes` のキー——`app.routes` のエントリが、そのキーのマッチするすべてのパスを親より先に取るもの（[§3.6.3](#_3-6-3-matching-rules)）——は、宣言されていても表示されることがない：`kumiki check` は代わりにそのキーの位置で警告し（[W0218](./errors.md#w0218-shadowed-sub-route-warning)）、別のエントリが同じキーを宣言していなければ、それを購読する reducer を名指す。
 
-**ルートはパターンの連鎖の下でマッチする**：トップレベルのパターンと、そのルートの tile が `sub-routes` を宣言していれば、その下でマッチしたサブルートのパターン（親のデフォルトの子を含む、[§3.6.3](#_3-6-3-matching-rules)）である。`"/settings/*" -> SettingsLayout` とそのレイアウトの `"/settings/account" -> AccountSettings` があるとき、`/settings/account` での連鎖は `"/settings/*"`、`"/settings/account"` である。親と同じキーのサブルート（`"/docs/*"` のマップの中の `"/docs/*"`）は親自身のパターンであり、連鎖はそれを 1 度だけ持つ。各イベントは連鎖のすべてのパターンについて発火する：`route.enter` は親、続いてそのサブルートの順、`route.leave` はサブルート、続いてその親の順で、1 つのパターンの reducer は定義順に走る。どれも同じ `$route` を受け取り、その `pattern` はトップレベルのものである（[§3.2](#_3-2-current-route-state)）。そのうちの 1 つが emit した `navigate` か `navigate-replace` でアプリが別のルートへ移ると、そのイベントの残りの reducer は走らない：それらが発火したルートからアプリはもう離れており、そのナビゲーションが自分の遷移のイベントを発火し、それらが発火した遷移はスクロールしない（[§3.9](#_3-9-スクロール復元)）。そうでない限り、emit したものの dispatch や、それを記録するホストの episode logger のように、1 つが本体の外で throw しても次の reducer は実行され、遷移はそうでなかったときのとおりに進む：leave ガードの `confirm` が開いたダイアログは遷移を保留したままであり（[§3.5.2](#_3-5-2-leave-ガード)）、そうでなければアプリはそのルートに入り、[§3.9](#_3-9-スクロール復元) のとおりにスクロールして描画する。throw されたものは、遷移が保留されるか完了した後に、1 つの throw のまま、または実行された順に各 throw を持つ 1 つの `AggregateError` として渡る。遷移を始めたのが `navigate` か `navigate-replace` effect、または memory ルータの下の `navigate-back` なら、それはその effect の `err` になり、その `message` が各 throw を挙げる。それ以外は遷移を始めたリスナーの外へ出る：リンクをたどったリスナー、戻る・進むに応えたリスナー（history ルータの下の `navigate-back` には、ブラウザが戻ると同じく応える）、または leave ガードのダイアログの Yes を受けたリスナーである。保留された遷移はその Yes で完了するので、その `route.enter` reducer が throw したものは、遷移がどこから始まったかによらず Yes のリスナーの外へ出る。初期ルートの `route.enter` reducer は、`mount` がそれらの throw したものを投げる前にすべて実行され、`mount` は自身の最初の描画をせずに投げる。マウントの `tile.mount` reducer も同様に、throw したものが `mount` の外へ出る前にすべて実行される（[ライフサイクル §7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount)）。
+**ルートはパターンの連鎖の下でマッチする**：トップレベルのパターンと、そのルートの tile が `sub-routes` を宣言していれば、その下でマッチしたサブルートのパターン（親のデフォルトの子を含む、[§3.6.3](#_3-6-3-matching-rules)）である。`"/settings/*" -> SettingsLayout` とそのレイアウトの `"/settings/account" -> AccountSettings` があるとき、`/settings/account` での連鎖は `"/settings/*"`、`"/settings/account"` である。親と同じキーのサブルート（`"/docs/*"` のマップの中の `"/docs/*"`）は親自身のパターンであり、連鎖はそれを 1 度だけ持つ。各イベントは連鎖のすべてのパターンについて発火する：`route.enter` は親、続いてそのサブルートの順、`route.leave` はサブルート、続いてその親の順で、1 つのパターンの reducer は定義順に走る。どれも同じ `$route` を受け取り、その `pattern` はトップレベルのものである（[§3.2](#_3-2-current-route-state)）。そのうちの 1 つが emit した `navigate` か `navigate-replace` でアプリが移ると、そのナビゲーションのパスによらず — ルート上のクエリやハッシュの変更も含め — そのイベントの残りの reducer は走らない：そのナビゲーションはそれらが発火した遷移を置き換え、代わりに自分の遷移のイベントがあればそれを発火するので、それらが発火した遷移はスクロールしない（[§3.9](#_3-9-スクロール復元)）。そうでない限り、emit したものの dispatch や、それを記録するホストの episode logger のように、1 つが本体の外で throw しても次の reducer は実行され、遷移はそうでなかったときのとおりに進む：leave ガードの `confirm` が開いたダイアログは遷移を保留したままであり（[§3.5.2](#_3-5-2-leave-ガード)）、そうでなければアプリはそのルートに入り、[§3.9](#_3-9-スクロール復元) のとおりにスクロールして描画する。throw されたものは、遷移が保留されるか完了した後に、1 つの throw のまま、または実行された順に各 throw を持つ 1 つの `AggregateError` として渡る。遷移を始めたのが `navigate` か `navigate-replace` effect、または memory ルータの下の `navigate-back` なら、それはその effect の `err` になり、その `message` が各 throw を挙げる。それ以外は遷移を始めたリスナーの外へ出る：リンクをたどったリスナー、戻る・進むに応えたリスナー（history ルータの下の `navigate-back` には、ブラウザが戻ると同じく応える）、または leave ガードのダイアログの Yes を受けたリスナーである。保留された遷移はその Yes で完了するので、その `route.enter` reducer が throw したものは、遷移がどこから始まったかによらず Yes のリスナーの外へ出る。初期ルートの `route.enter` reducer は、`mount` がそれらの throw したものを投げる前にすべて実行され、`mount` は自身の最初の描画をせずに投げる。マウントの `tile.mount` reducer も同様に、throw したものが `mount` の外へ出る前にすべて実行される（[ライフサイクル §7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount)）。
 
 別のパスへのナビゲーションは切替であり、両方のイベントを次の順で発火する：離れるルートの連鎖のすべてのパターンの `route.leave`、続いて入るルートの連鎖のすべてのパターンの `route.enter`。2 つが同じパターンでも同じである。`/todos/1/edit` から `/todos/2/edit` への移動は todo 1 を離れて todo 2 に入り、`sub-routes` の親の下で子を切り替えると、古い子と親を離れてから、親と新しい子に入る。表示中のパスに留まるナビゲーションは切替ではない：ルートに留まるので `route.leave` は走らず、leave ガード（§3.5.2）が確認を求めることもない。宛先がハッシュを持ち、クエリも保つなら（`/docs` 上の `#faq`）、それはページ内ジャンプ（[§3.9](#_3-9-スクロール復元)）であり、`route.hash` を更新して `route.enter` を走らせない。ハッシュだけが違う 2 つのエントリの間の戻る・進むも `route.enter` を走らせない。それ以外（クエリが変わる、link や effect がハッシュを落とす、表示中の URL をハッシュなしでたどる）では、`route` slot は更新され、連鎖の `route.enter` が新しい `$route` で再び走るので、`$route.query` から読み込む reducer は新しいクエリを受け取る。離れるルートの無い初期ルートも、連鎖のすべてのパターンについて `route.enter` だけを発火する。それを捕える `error-boundary` の無い描画が panic すると、表示中のルートのすべてのパターンについて親から順に `route.error` を発火し、各 reducer の `$event.pattern` はその reducer が指すパターンである（[ライフサイクル §7.5](./lifecycle.md#_7-5-404-と-error-ページ)）。
 
@@ -232,11 +240,11 @@ reducer guardEdit
 
 ガードが保留するのは遷移であり、連鎖の残りではない：離れるルートの `route.leave` の reducer は、ガードもそれ以外も、親のものも含めてすべて同じ 1 回の処理で走る。したがって No のあともルートは表示されたままで、それ以外の reducer が書いた値は残る。
 
-ダイアログが開いている間、遷移は**保留**される：離れようとしているルートが画面に残り、`route` slot と `route.enter` は答えを待つ。答えの reducer が先に走り、そのあと Yes なら遷移を完了し、No なら URL を表示中のルートへ戻す。その reducer が本体の外で throw してもそうし、throw したものはそのあと、遷移の `route.enter` reducer が throw したものとともにボタンのリスナーの外へ渡る（[§3.4](#_3-4-ルートライフサイクル)）。遷移を確定するのは、その遷移の leave ガードが走っている間に開いたダイアログだけで、そのあとで別の reducer が開いた `confirm` ではない。その間に 2 つのダイアログが開いたときは、先に出た答えが遷移を確定し、もう一方のダイアログは答えのないまま閉じる。ホストが `notification.show` の provider を登録していても、ダイアログはランタイム自身のものである（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）。
+ダイアログが開いている間、遷移は**保留**される：離れようとしているルートが画面に残り、`route` slot と `route.enter` は答えを待つ。答えの reducer が先に走り、そのあと Yes なら遷移を完了し、No なら URL を表示中のルートへ戻す。その reducer が本体の外で throw してもそうし、throw したものはそのあと、遷移の `route.enter` reducer が throw したものとともにボタンのリスナーの外へ渡る（[§3.4](#_3-4-ルートライフサイクル)）。遷移を保留して確定するのは、その遷移の leave ガードが emit した `confirm` のダイアログだけである。別の reducer が開いたダイアログは、ガードが走っている間に開いたもの（`app.error` reducer のものや、`route.leave` reducer の描画が発火する `tile.mount` reducer のもの）であっても、ガードのあとで開いたものと同じく何も保留せず、その答えは `onYes` か `onNo` を走らせるだけでアプリを動かさない。ガードのダイアログが 2 つ開いたときは、先に出た答えが遷移を確定し、もう一方のダイアログは答えのないまま閉じる。ホストが `notification.show` の provider を登録していても、ダイアログはランタイム自身のものである（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）。
 
-遷移を保留するのは開いたダイアログだけである。ガードの `confirm` がダイアログを開かないことがある：capability check がそれを拒否したとき（[ランタイム §10.4.2](./runtime.md#_10-4-2-capability-check)）、ホストが `confirm` を組み込んでいないとき（[ランタイム §10.4.1](./runtime.md#_10-4-1-acceptance)）、ホストの episode logger がそのリクエストの開始を記録する際に throw したとき（[ランタイム §10.4.5](./runtime.md#_10-4-5-delivery-of-results)）である。そうした `confirm` はそれらの節のとおりに報告され、何も保留しないので、ガードが走っている間にダイアログが 1 つも開かなければ、遷移はガードが尋ねなかったときのとおりに進み、`onYes` も `onNo` も走らない。その間に開いたダイアログは、別のガードのものでも、その報告が発火する `app.error` reducer が開いたものでも、いつもどおり遷移を保留する。
+遷移を保留するのは開いたダイアログだけである。ガードの `confirm` がダイアログを開かないことがある：capability check がそれを拒否したとき（[ランタイム §10.4.2](./runtime.md#_10-4-2-capability-check)）、ホストが `confirm` を組み込んでいないとき（[ランタイム §10.4.1](./runtime.md#_10-4-1-acceptance)）、ホストの episode logger がそのリクエストの開始を記録する際に throw したとき（[ランタイム §10.4.5](./runtime.md#_10-4-5-delivery-of-results)）である。そうした `confirm` はそれらの節のとおりに報告され、何も保留しないので、ガードのダイアログが 1 つも開かなければ、遷移はガードが尋ねなかったときのとおりに進み、その `confirm` の `onYes` も `onNo` も走らない。別のガードのダイアログが開けば、それはいつもどおり遷移を保留する。その報告が発火する `app.error` reducer が開いたダイアログは上のとおり何も保留せず、遷移はそれがなかったときのとおりに進む。
 
-遷移が保留されている間に届いたナビゲーションは、その遷移を置き換える：保留中の遷移は破棄され、開いたままのダイアログは答えのないまま閉じる（`onYes` も `onNo` も走らない）。別のパスへのナビゲーションは表示中のルートから離れるので、そのルートの leave ガードがもう一度走る。表示中の位置（パス・クエリ・ハッシュ）へ戻るナビゲーション — ダイアログが開いている間のブラウザの「戻る」がそれにあたる — は保留中の遷移を取り下げるだけである：ルートから離れていないので、ガードは走らず、`route.enter` も再び走らない。答えの reducer 自身が emit したナビゲーションも、その reducer が走ったあとで同じように遷移を置き換え、その答えはもう何も確定しない。したがって保留中の遷移は、そのダイアログに答えが出るかどうかにかかわらず、次のナビゲーションを妨げることはない。アプリをアンマウントしたときも、保留中の遷移のダイアログは答えのないまま閉じる。
+遷移が保留されている間に届いたナビゲーションは、その遷移を置き換える：保留中の遷移は破棄され、開いたままのダイアログは答えのないまま閉じる（`onYes` も `onNo` も走らない）。別のパスへのナビゲーションは表示中のルートから離れるので、そのルートの leave ガードがもう一度走る。表示中の位置（パス・クエリ・ハッシュ）へ戻るナビゲーション — ダイアログが開いている間のブラウザの「戻る」がそれにあたる — は保留中の遷移を取り下げるだけである：ルートから離れていないので、ガードは走らず、`route.enter` も再び走らない。答えの reducer 自身が emit したナビゲーションも、その reducer が走ったあとで同じように遷移を置き換え、その答えはもう何も確定しない。ガード自身が emit したナビゲーションも、ルート上のクエリやハッシュの変更を含め、パスによらず遷移を置き換える（[§3.4](#_3-4-ルートライフサイクル)）：それより前に開いたガードのダイアログは答えのないまま閉じ、それよりあとに開いたダイアログはどの遷移も保留しないので、その答えは `onYes` か `onNo` を走らせるだけでアプリを動かさない。したがって保留中の遷移は、そのダイアログに答えが出るかどうかにかかわらず、次のナビゲーションを妨げることはない。アプリをアンマウントしたときも、保留中の遷移のダイアログは答えのないまま閉じる。
 
 ---
 
@@ -307,11 +315,11 @@ emit navigate({
 
 ```kumiki fragment
 effect navigate cap=nav.push
-                in={path: Text, params: Map(Text, Text), query: Map(Text, Text)}
+                in={path: Text, params: Map(Text, Text), query: Map(Text, Text), external: Bool}
                 out=Unit
 ```
 
-`params` と `query` は未指定なら `{}`。
+`params` と `query` は未指定なら `{}`、`external` は `false`（§3.3.2）。
 
 ---
 
@@ -372,7 +380,7 @@ app App
     }
 ```
 
-`->>` は **静的リダイレクト**。マッチした瞬間に `navigate-replace` 相当を実行。適用されるのは [§3.1.2](#_3-1-2-マッチ順序) でそのパスを持つエントリであるときだけで、表のどこに書かれていても、より具体的な描画ルートがあればそちらが勝つ。パスでない宛先は、link と同じく（[§3.3.1](#_3-3-1-link-要素-推奨)）、リダイレクト元のパスに対して解決される：`"/docs/old" ->> "moved"` は `/docs/moved` へ行く。
+`->>` は **静的リダイレクト**。マッチした瞬間に、アプリのオリジン上の宛先への `navigate-replace` と同じく、URL をその宛先で置き換える。`external: true` を付けた `navigate-replace` と違い、別オリジンへは決して離れない（後述）。適用されるのは [§3.1.2](#_3-1-2-マッチ順序) でそのパスを持つエントリであるときだけで、表のどこに書かれていても、より具体的な描画ルートがあればそちらが勝つ。パスでない宛先は、link と同じく（[§3.3.1](#_3-3-1-link-要素-推奨)）、リダイレクト元のパスに対して解決される：`"/docs/old" ->> "moved"` は `/docs/moved` へ行く。
 
 ターゲットはこのアプリが配信するパスを名指す。それ自身のオリジンを名指すもの——`https://example.com/away` や `mailto:`・`tel:` の URL、アプリがどのスキームで配信されていても `http:b` のようにスキームを書くもの、あるいは `//cdn.example.com/a` のようにホストを書くもの——はそうではない：リダイレクトはアプリ自身の履歴の中で URL を置き換え、そこに入れるのはアプリのオリジンの URL だけだからである。check はそれをエントリの位置で [E0125](./errors.md#e0125-redirect-unbound-param-redirect-off-origin)（`redirect-off-origin`）として報告する。表は比べるオリジンを持たないので、どのオリジンを名指していても同じである。ターゲットはソースに対して解決してから判定するので、`"/old" ->> ".//evil.com"` はこのアプリのパス `//evil.com` に行き着く。訪問者を別のサイトへ送るには、そこへの `link` を描画する。そのクリックはブラウザ自身がたどる（[§3.3.1](#_3-3-1-link-要素-推奨)）。
 

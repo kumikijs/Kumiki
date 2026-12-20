@@ -92,6 +92,7 @@ export {
   type ParsedRoute,
   type PathSegment,
   panicInfo,
+  putSlot,
   type ReconcileFallback,
   type ReconcileFallbackReason,
   type RedirectEntry,
@@ -288,7 +289,7 @@ export function hydrate(
   options: MountOptions = {},
 ): ReturnType<typeof mountCore> {
   if (rendered?.snapshot?.kumiki !== 1) {
-    return mount(app, target, options);
+    return mount(app, target, { ...options, served: true });
   }
   return mount(app, target, {
     ...options,

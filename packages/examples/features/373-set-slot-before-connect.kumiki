@@ -1,0 +1,39 @@
+# Feature: a slot a host writes on a custom element before putting it in the
+# page holds, and the element shows it once it mounts (spec/runtime.md).
+#
+# `volume` is a `Volume`, an `Int` from 0 to 11, and `label` is plain text.
+# louder and quieter step the volume.
+#
+# Embedded with `defineKumikiElement`, the element mounts the app when it is
+# connected. A host that sets the element up before inserting it, with
+# `el.setSlot("volume", 7)` or `el.setSlots({…})`, has the write held and made
+# once the element mounts, after the attributes `attributeSlots` maps, so the
+# widget shows volume=7 from the start. `setSlot` answers at the write, as it
+# does on a connected element: `el.setSlot("volume", 12)` answers `false`, since
+# `Volume` refuses 12, and that write is not held.
+#
+# The scenario steps the volume with no host write.
+# `packages/tests/src/set-slot-before-connect.test.ts` embeds this app as a
+# custom element and writes to it before connecting it.
+
+type Volume = Int where between(0, 11)
+
+slot volume : Volume = 3
+slot label  : Text   = "Speaker"
+
+reducer up   on=ui.click(UpBtn)   do= if volume < 11 then volume := volume + 1
+reducer down on=ui.click(DownBtn) do= if volume > 0  then volume := volume - 1
+
+tile UpBtn   = button(text="louder", onClick=up) {id: "up"}
+tile DownBtn = button(text="quieter", onClick=down) {id: "down"}
+
+tile Widget = column(
+    text(label) {id: "label"},
+    text("volume=" + volume.show) {id: "volume"},
+    row(DownBtn, UpBtn) {gap: "sm"}
+) {pad: "lg", gap: "md"}
+
+app SetSlotBeforeConnect
+    caps   = []
+    routes = {"/" -> Widget, "/404" -> Widget}
+    init   = []

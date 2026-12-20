@@ -31,6 +31,7 @@ what it is:
 | an `expect.effects` entry | an effect, declared or standard | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | a `given.mocks` key | an effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | every expression — a slot value, `given.in`, `expect.panic`, an `invariant`, a mock payload, an `episode-test` `expect` | whatever the expression layer says | E0103, E0116, … |
+| `expect.panic` | a `Text`, the part of the panic message the test asks for | [E0201](./errors.md#e0201-type-mismatch) |
 | a slot value (in `given.slots`, `expect.slots` or `slots-equal`), an `expect.effects` argument, a `given.mocks` payload | a value of the slot's declared type, the effect's `in=` type, the effect's `out=` half | [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
 | a `given.event` field, when the test runs a reducer whose trigger types `$event` | a field of that type, holding a value of the field's type | [E0108](./errors.md#e0108-undef-member), [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
 | a `given` / `expect` **section** key | one of the closed set that kind accepts | [E0714](./errors.md#e0714-test-section-unknown) |
@@ -80,9 +81,12 @@ and an expectation of one asserts a state it can never reach: on
 checker does not infer is not yet held to the slot's: the result of a `.map` /
 `.fold` / `.zip` / `.flat-map` checks `ok` whatever the slot's type, in a test as
 in an initializer. That is a known gap, not a rule
-([#959](https://github.com/kumikijs/Kumiki/issues/959)). A wildcard in a
-`reducer-test` `expect` ([§8.2.2](#_8-2-2-wildcards)) has no type, so it is not
-held to the slot's. The `route` slot is the runtime's, of the standard
+([#959](https://github.com/kumikijs/Kumiki/issues/959)). In a
+`reducer-test` `expect` ([§8.2.2](#_8-2-2-wildcards)), a `<slots.X>` stands for slot `X`'s
+value, so it is held to that slot's type as a value of `X`'s declared type: on `slot count : Int` and
+`slot label : Text`, `expect.slots: {count: <slots.label>}` is **E0201**.
+`<any-id>` matches any value, so it is held to no type. The `route` slot is the
+runtime's, of the standard
 `Route`; a seed of it names only the fields it needs, an expected value of it
 names every field, and a wildcard may stand for one of those fields but not for
 the whole route ([§8.2.5](#_8-2-5-the-route-slot)).
@@ -108,9 +112,16 @@ has every `PanicInfo` field. Without the check,
 `given.event: {message: 5}` ran an `app.error` reducer that writes
 `$event.message` into a `Text` slot, and left an `Int` there, and a misspelt
 `mesage` reached the reducer as a field it never reads. A field the test leaves
-out is absent from `$event`, so the reducer reads it as `undefined`: with
-`given.event: {}`, that reducer writes `undefined` into its `Text` slot. That is
-a known gap, not a rule ([#1283](https://github.com/kumikijs/Kumiki/issues/1283)).
+out holds a blank value of its type, as a `route` seed's left-out fields hold
+the empty route's: `message` and `location` are `""`, `episode-id` and `cause`
+are `None`, `category` is `"unknown"`, and a `route.error(<pattern>)` reducer's
+`pattern` is the one it names. So `given.event: {}`, or no `given.event` at all,
+runs the reducer on a whole `PanicInfo`. Where an invariant runs reducers of
+both kinds, each reads the fields the test leaves out as its own type's, and the
+`app.error` reducer reads no `pattern`. Only `$event` is filled in: a live panic
+hands the reducer no `$el`, so `$el` holds just the fields the test writes. A
+field neither type declares, which an `el` value the checker cannot type can
+still carry, fails the test rather than reaching the reducer.
 On every other trigger `$event` has no declared type, and its payload is not
 checked.
 
@@ -135,12 +146,14 @@ lowering does with an unrecognised one is assert something else
 ([E0713](./errors.md#e0713-test-shape-invalid)): a `reducer-test` mock that is
 not `ok(...)` / `err(...)` / `delay(...)` became a success mock, an
 `expect.effects` that is not a list became the assertion that no effect was
-emitted, and a `given` / `expect` / `mocks` (or a `given`'s `mocks` / `event`)
-that is not a record was read as an empty one, so the setup, the assertion or
-the script it was written for did not happen. The slot → value sections one
-level down — a `given`'s `slots`, a `reducer-test` `expect`'s `slots` and an
-`episode-test` `expect`'s `slots-equal` — are records the same way: one that is
-not seeded no slot, or asserted none. `slots-equal` alone also takes the bare
+emitted, an `expect.effects` entry that names no effect became the assertion
+that an effect called `?` was emitted, which no reducer does, and a `given` /
+`expect` / `mocks` (or a `given`'s `mocks` / `event`) that is not a record was
+read as an empty one, so the setup, the assertion or the script it was written
+for did not happen. The slot → value sections one level down — a `given`'s
+`slots`, a `reducer-test` `expect`'s `slots` and an `episode-test` `expect`'s
+`slots-equal` — are records the same way: one that is not seeded no slot, or
+asserted none. `slots-equal` alone also takes the bare
 name `from-log` (the log's own final values) in place of a record; it is a name
 like any other at every other position.
 
@@ -193,13 +206,15 @@ event-lit ::= '{' 'type' ':' event-pattern (',' kv)* '}'
 effect-list ::= '[' (effect-call (',' effect-call)*)? ']'
 ```
 
-An `effects` entry names an effect the reducer is expected to have emitted, in emit order. Written bare (`persist`), it matches an emit of that effect whatever its arguments. Written as a call (`persist(<slots.todos>)`, `ping()`), it pins them, so it takes the arguments an `emit` of that effect takes: one, or none when the effect's `in=` is `Unit` ([E0213](./errors.md#e0213-call-arity-mismatch)), and that one is a value of the `in=` type ([E0201](./errors.md#e0201-type-mismatch)). A failure on an entry's arguments prints both argument lists after `diff at:  effects[<i>].args`, as `[1] -> [2]`, because `expected:` and `actual:` print each effect by name only.
+An `effects` entry names an effect the reducer is expected to have emitted, in emit order. Written bare (`persist`), it matches an emit of that effect whatever its arguments. Written as a call (`persist(<slots.todos>)`, `ping()`), it pins them, so it takes the arguments an `emit` of that effect takes: one, or none when the effect's `in=` is `Unit` ([E0213](./errors.md#e0213-call-arity-mismatch)), and that one is a value of the `in=` type ([E0201](./errors.md#e0201-type-mismatch)). A capitalised effect is named the same way (`Audit`, `Audit(1)`), as in any position that takes a name ([E0116](./errors.md#e0116-undef-call-undef-variant-undef-qualifier)), and its parentheses are read as written: `Audit()` is a call with no arguments, as `persist()` is, so on an effect that takes an argument it is [E0213](./errors.md#e0213-call-arity-mismatch). A name that is no effect is [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) whatever its case (`nope`, `Some(1)`). An entry that names no effect — a literal (`5`, `"persist"`), a record, a list, an operator expression, a member read, an `if` — is [E0713](./errors.md#e0713-test-shape-invalid): no emit could match it, so the test would fail whatever the reducer did. A `null` entry is [E0235](./errors.md#e0235-null-value) and a wildcard written as the whole entry **E0109** ([§8.2.2](#_8-2-2-wildcards)), each alone. A failure on an entry's arguments prints both argument lists after `diff at:  effects[<i>].args`, as `[1] -> [2]`, because `expected:` and `actual:` print each effect by name only.
 
 ### 8.2.2 Wildcards
 
 `<any-id>` means "any generated ID," and `<slots.todos>` means "a reference to the slot value after execution."
 
-A wildcard is legal only inside a `reducer-test` `expect` (anywhere else is **E0109**). Matching is otherwise **exact**: records are compared by their full key set, with wildcards filling the holes a deterministic test cannot predict. As a **value**, `<any-id>` matches any present value (e.g. a freshly generated id) and `<slots.X>` matches slot `X`'s post-execution value. As a **map key**, `<any-id>` pairs with exactly one otherwise-unmatched entry — zero or more than one is a failure. As a **member of a Set literal**, each `<any-id>` pairs with one otherwise-unmatched member, so `[<any-id>, <any-id>]` asks for exactly two generated members and `["a", <any-id>]` for `"a"` and one more. As a **map key** or a **member of a Set literal**, `<slots.X>` stands for slot `X`'s post-execution value just as it does as a value: `{<slots.pick>: 1}` asks for the entry keyed by that value and `["z", <slots.pick>]` for `"z"` and that value, as if the value had been written in its place. Like every member or key a literal writes, it asks for one of its own, distinct from the others: when `pick` holds `"z"`, `["z", <slots.pick>]` asks for two members under one key and fails, whichever order the two are written in, and so do two `<slots.X>` keys whose slots hold the same value. Each `<slots.X>` takes its key before any `<any-id>` pairs, so `[<any-id>, <slots.pick>]` asks for `pick`'s value and one more. A wildcard stands in for a whole member or key only: one nested inside a structured member or key (`[{id: <slots.pick>}]`) is **E0109**, because the member is keyed by its whole value and the wildcard inside it could never match. Use a value wildcard to blank out other non-deterministic fields (e.g. `createdAt: <any-id>`) rather than relying on partial-record matching. Where a failing test prints the value arrow (`diff at:  <path>  <expected> -> <actual>`), a wildcard on the expected side shows what it stood for: `<slots.X>` as slot `X`'s post-execution value, and `<any-id>` as `"<any-id>"`.
+A wildcard is legal only inside a `reducer-test` `expect` (anywhere else is **E0109**). Matching is otherwise **exact**: records are compared by their full key set, with wildcards filling the holes a deterministic test cannot predict. As a **value**, `<any-id>` matches any present value (e.g. a freshly generated id) and `<slots.X>` matches slot `X`'s post-execution value. Wherever it is written — a value, a member, a key, an `expect.effects` argument — a `<slots.X>` is held to that place's type as a value of slot `X`'s declared type: `persist(<slots.draft>)` on an effect declared `in=List(Text)`, with `draft` a `Text`, is **E0201**, because no run could match it. `<any-id>` is held to no type. As a **map key**, `<any-id>` pairs with exactly one otherwise-unmatched entry — zero or more than one is a failure. As a **member of a Set literal**, each `<any-id>` pairs with one otherwise-unmatched member, so `[<any-id>, <any-id>]` asks for exactly two generated members and `["a", <any-id>]` for `"a"` and one more. As a **map key** or a **member of a Set literal**, `<slots.X>` stands for slot `X`'s post-execution value just as it does as a value: `{<slots.pick>: 1}` asks for the entry keyed by that value and `["z", <slots.pick>]` for `"z"` and that value, as if the value had been written in its place. Like every member or key a literal writes, it asks for one of its own, distinct from the others: when `pick` holds `"z"`, `["z", <slots.pick>]` asks for two members under one key and fails, whichever order the two are written in, and so do two `<slots.X>` keys whose slots hold the same value. Each `<slots.X>` takes its key before any `<any-id>` pairs, so `[<any-id>, <slots.pick>]` asks for `pick`'s value and one more. A wildcard stands in for a whole member or key only: one nested inside a structured member or key (`[{id: <slots.pick>}]`) is **E0109**, because the member is keyed by its whole value and the wildcard inside it could never match. Anywhere in `expect`, a wildcard stands for a whole value the test compares — a slot's value, an `expect.effects` argument, or, inside either, a List or Tuple item, a record field, a map value, a variant payload, or a whole Set member or map key — and is never part of an expression: one that is an operand, a receiver, an argument of a call, or any part of an `if`, `let` or `match` (`{count: <slots.step> + 5}`, `{label: <slots.count>.show}`) is **E0109**, because the expression is handed the wildcard itself, not the value it stands for. Write the value out instead (`count: 8`, where `step` holds 3). A wildcard that stays stands for another slot's value (`last: Some(<slots.count>)`), since `count: <slots.count>` compares `count` with itself and checks nothing. Nor is a wildcard the expected `panic`, which is text the panic's message contains, or a whole `expect.effects` entry, which names an effect: both are **E0109** too. A wildcard that is **E0109** has no type, so it draws no type error of its own. Use a value wildcard to blank out other non-deterministic fields (e.g. `createdAt: <any-id>`) rather than relying on partial-record matching. Where a failing test prints the value arrow (`diff at:  <path>  <expected> -> <actual>`), a wildcard on the expected side shows what it stood for: `<slots.X>` as slot `X`'s post-execution value, and `<any-id>` as `"<any-id>"`.
+
+Values compare as `==` compares them ([language §1.9.4](./language.md#_1-9-4-operator-types)), except that `NaN` is the same as `NaN`, however deep it sits: a test asks whether a slot holds a value, and `==` tells a value holding `NaN` apart from itself, so under it nothing would match such a slot, `<slots.X>` naming that slot included. On a slot `s` holding `{k: 0.0 / 0.0}`, both `<slots.s>` and `{k: 0.0 / 0.0}` match it, and `persist(<slots.s>)` matches the emit of `s`. A `tile-test`'s fields ([§8.4](#_8-4-tile-snapshot-tests)) and an `episode-test`'s `slots-equal` ([§8.6](#_8-6-episode-replay)) compare values the same way.
 
 ### 8.2.3 The batch rule applies here too
 
@@ -214,7 +229,7 @@ test addTodo-empty =
         expect = {panic: "draft cannot be empty"}
 ```
 
-A test that expects a panic passes when the reducer panics with a message that contains `expect.panic`, and fails at `diff at: (panic)` on another message or on no panic. A reducer that panics where its test expects state fails that test as an **unexpected panic**, with the panic's message where the state would be — here, the test above written with `expect = {slots: {todos: {}, draft: ""}}`:
+A test that expects a panic passes when the reducer panics with a message that contains `expect.panic`, and fails at `diff at: (panic)` on another message or on no panic. `expect.panic` is a `Text`, a literal or any expression of that type (`"Index " + at.show`, with `at` an `Int` slot); a value of another type is **E0201** (`panic: 5` is `Expected Text but got Int`), since the runner would look for its text inside the message and `panic: 5` would pass on any message that holds a 5. A reducer that panics where its test expects state fails that test as an **unexpected panic**, with the panic's message where the state would be — here, the test above written with `expect = {slots: {todos: {}, draft: ""}}`:
 
 ```
 FAIL  addTodo-empty
@@ -236,7 +251,7 @@ test route-defaults-to-empty =
         expect = {slots: {seen: "/"}}
 ```
 
-`given.slots` may name `route` to drive a reducer that branches on the current one. This is the one place the harness does *more* than `mount`: a route named in part takes the empty route's values for the fields it leaves out, so an abbreviation cannot hand the reducer an undefined field.
+`given.slots` may name `route` to drive a reducer that branches on the current one. Here the harness does *more* than `mount`, as it does for a panic reducer's `$event` ([§8.1.1](#_8-1-1-the-names-a-test-body-writes)): a route named in part takes the empty route's values for the fields it leaves out, so an abbreviation cannot hand the reducer an undefined field.
 
 ```kumiki fragment
 test route-seeded-in-part =
@@ -396,7 +411,7 @@ test counter-display =
 
 The snapshot is a deep structural comparison. Class names and styles are out of scope for comparison (only those explicitly specified).
 
-What is compared is the expected node's `kind`, its `children` in order, and **every content field it carries**: the fields its builtin puts on the node — its `text`, an `image`'s `src`, a `link`'s `to`, an `input`'s `value`, a `check`'s checked state, a `select`'s `options` — and every other named argument it is written with, such as an `image`'s `alt`, a `button`'s `disabled` or `variant`, an `aria-*` label or an `id`. A field the expected node does not carry (an `input(value="x")` states no `placeholder`) is not compared, so a snapshot can assert one field of a tile that renders several.
+What is compared is the expected node's `kind`, its `children` in order, and **every content field it carries**: the fields its builtin puts on the node — its `text`, an `image`'s `src`, a `link`'s `to`, an `input`'s `value`, a `check`'s checked state, a `select`'s `options` — and every other named argument it is written with, such as an `image`'s `alt`, a `button`'s `disabled` or `variant`, an `aria-*` label or an `id`. A field the expected node does not carry (an `input(value="x")` states no `placeholder`) is not compared, so a snapshot can assert one field of a tile that renders several. Each field compares as a `reducer-test` compares a value ([§8.2.2](#_8-2-2-wildcards)), `NaN` matching `NaN`.
 
 Some things are never compared, whatever the expected node says:
 
@@ -489,7 +504,20 @@ test loadUser-success =
 
 With `mocks: {effect-name: ok(value) | err(error) | delay(ms, ok(value))}`, you can replace the result of any effect.
 
-The runner dispatches the triggering event, then drives the emit → result → reducer loop headlessly: an emitted effect **with** a `mocks` entry is delivered to its `.ok` / `.err` reducer (the mock's `value` arrives as the reducer's first bind, and the input of the emit that result answers as its second, as on a mount), and the loop continues until quiescent. An emitted effect **without** a mock is *residual* — recorded and asserted via `expect.effects`, with no result delivered (so a mocked effect is "consumed" and does not appear in `expect.effects`, which is why `loadUser` above leaves `effects: []`). `delay(ms, …)` resolves immediately — time is virtualized (no real wait), results process in emit order. A mock's key must name a declared effect (else **E0104**), and a mocked `err` that no `.err` reducer consumes fails the test (the [Standard Capabilities](./stdlib.md#_2-5-standard-capabilities) no-silent-failure contract), rather than passing silently.
+An outcome carries one payload, so `ok(...)` and `err(...)` take exactly one argument: on a `Unit` half that is `()`, written `ok(())`, not `ok()` as an emit of an `in=Unit` effect is. `delay(...)` takes exactly the milliseconds and one outcome. Any other count is [E0213](./errors.md#e0213-call-arity-mismatch) at that call, `Mock "<form>" for "<effect>" expects <n> argument(s) but got <m>`. Without the check, an extra argument would be dropped without a word, and a missing payload would reach the `.ok` / `.err` reducer as `null`: `err()` would deliver the text `"null"` on a `storage.*`, `session.*` or `indexed.*` effect, which fails with `Text`, and `null` itself on any other. A `Unit` half's `()` is `null` too, so there the check keeps `ok(())` its one spelling. When a call's count is wrong, the names in every argument are still resolved, and an outcome past a `delay`'s count is read as an outcome, not as a call; a payload is held to the effect's `out=` half only when its own call's count is right. An `episode-test`'s `ok(...)` / `err(...)` ([§8.6](#_8-6-episode-replay)) follows the same rule.
+
+The runner dispatches the triggering event, then drives the emit → result → reducer loop headlessly: an emitted effect **with** a `mocks` entry is delivered to its `.ok` / `.err` reducer (the mock's `value` arrives as the reducer's first bind, and the input of the emit that result answers as its second, as on a mount; a mocked `err` whose `status` `app.http` routes — `on-401` / `on-403` / `on-5xx`, [Authentication](./http.md#_6-3-authentication) — also reaches the reducer it names, after the effect's own `.err` reducers and with the same binds, and its emits join the loop), and the loop continues until quiescent. An emitted effect **without** a mock is *residual* — recorded and asserted via `expect.effects`, with no result delivered (so a mocked effect is "consumed" and does not appear in `expect.effects`, which is why `loadUser` above leaves `effects: []`). `delay(ms, …)` resolves immediately — time is virtualized (no real wait), results process in emit order. A mock's key must name a declared effect (else **E0104**), and a mocked `err` that neither an `.err` reducer nor such a status reducer consumes fails the test (the [Standard Capabilities](./stdlib.md#_2-5-standard-capabilities) no-silent-failure contract), rather than passing silently.
+
+The loop runs at most 10000 reducers, the reducer under test included. A loop that has another to run then — an `.ok` reducer that emits its own effect again, under a mock that answers it every time — would never become quiescent, so it is stopped there and **fails** the test whatever its `expect` names, rather than having the slots it stopped at judged as if it had ended. `actual` names the reducer the loop would have run next:
+
+```
+FAIL  save-loop (Nms)
+  expected: the effect chain ended
+  actual:   effect chain still running after 10000 reducers — stopped, "saved" not run
+  diff at:  (effect chain cut)
+```
+
+`kumiki replay` and an `episode-test` stop a replayed chain at the same count ([§8.6](#_8-6-episode-replay)).
 
 A mock takes the place of the effect's result, so it is read as that result would be. In a `.kumiki` test the checker sees the payload first and holds it to the effect's `out=` half ([§8.1.1](#_8-1-1-the-names-a-test-body-writes)): a `storage.*` / `session.*` / `indexed.*` effect fails with `Text`, so `err({message: "blocked"})` on one is **E0201** and the test writes `err("blocked")`. A value no checker sees — a [`kumiki replay --mock`](./runtime.md#_10-5-3-replay) JSON payload, or a recorded `effect-end` replayed by `from-log` ([§8.6](#_8-6-episode-replay)) — is read on such an effect the way the effect reads a provider's err value ([Standard Library §2.5](./stdlib.md#_2-5-standard-capabilities)), exactly as a scenario's effect script is ([§8.10](#_8-10-the-three-layers-of-tooling-verification)): a `Text` as written, a record with a `Text` `message` as that field (`{"message": "blocked"}` is `"blocked"`), anything else as its JSON text. A `Text` slot therefore cannot hold, under a mock, what the app could never put there. An `err` on any other capability (an `HttpError`, a custom capability's own `E`) reaches `.err` as written.
 
@@ -523,13 +551,15 @@ episode-expect ::= 'slots-equal' ':' (record-lit | 'from-log')
                  | 'no-errors' ':' bool
 ```
 
-`slots-equal: from-log` compares the final slots with the values the log recorded: for each slot, the `after` of the last `slot-diffs` entry that names it, in the order the log lists the episodes. A record names the slots to compare and their expected values instead. A `volatile` slot is not written to the log ([Store Layer Syntax](./language.md#_1-4-1-syntax)), so `from-log` leaves it out, even where an older log recorded a write to it; every other slot is expected at the last value the log recorded for it, or at its initial value when the log never wrote it. A record compares every slot it names, `volatile` or not.
+`slots-equal: from-log` compares the final slots with the values the log recorded: for each slot, the `after` of the last `slot-diffs` entry that names it, in the order the log lists the episodes. A record names the slots to compare and their expected values instead. A `volatile` slot is not written to the log ([Store Layer Syntax](./language.md#_1-4-1-syntax)), so `from-log` leaves it out, even where an older log recorded a write to it; every other slot is expected at the last value the log recorded for it, or at its initial value when the log never wrote it. A record compares every slot it names, `volatile` or not. Either way each slot compares as a `reducer-test` compares a value ([§8.2.2](#_8-2-2-wildcards)), `NaN` matching `NaN`, so a slot no episode writes matches its initial value whatever it holds.
 
 The log's episodes replay in the order the log lists them, which is the order their triggers began, and each runs whole, as `kumiki replay` runs them ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)). So an effect result the run received after a later trigger reaches its `.ok` / `.err` reducers ahead of that trigger in the replay, and a slot those reducers compute from what the trigger wrote can end differently from the log's record, which fails the test. A slot those reducers and the later trigger both write does not: in the log the trigger's diff comes after the reducers', so `from-log` expects the trigger's value, the replay ends on it too, and the test passes, though the run ended on the reducers' value.
 
 A slot a bound control wrote is recorded on the `bind` step of that write ([runtime.md §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)), and `from-log` reads its value from that step's `slot-diffs` as it reads a reducer's from a `reducer` step's. So a log that ends with typing no reducer follows expects the field's slot at what was typed, and the replay, which makes the write again, ends there.
 
-`no-panics: true` fails the test when a replayed reducer panics or replay refuses an emit ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), and `no-errors: true` when an effect's `err` reaches no `.err` reducer ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)); each is reported only when its key is `true`. The runner first checks that the log holds an episode, that every episode in it was replayed, that the log carries the result of every `.ok` / `.err` entry reducer and that every emit a `from-log` mock answered found a recorded result ([Use Cases](#_8-6-2-use-cases)), then judges these two in that order, both ahead of `slots-equal`, and reports the first that fails. A reducer that panicked writes nothing and emits nothing, and a dropped `err` runs no reducer, so the slots either would have reached keep their old values: compared first, a slot diff would report that symptom in place of its cause.
+A slot an `app.error` reducer wrote is compared like any other. Replay tells the `app.error` reducers about a replayed reducer's panic and an emit replay refuses, as the run told them ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), so a program that keeps its failures in a slot replays to the value the run recorded. Telling `app.error` does not handle a panic, so `no-panics: true` still fails on it.
+
+`no-panics: true` fails the test when a replayed reducer panics or replay refuses an emit ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), and `no-errors: true` when an effect's `err` reaches no `.err` reducer ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)); each is reported only when its key is `true`. The runner first checks that the log holds an episode, that every episode in it was replayed, that the log carries the result of every `.ok` / `.err` entry reducer, that every emit a `from-log` mock answered found a recorded result ([Use Cases](#_8-6-2-use-cases)) and that replay ran every effect chain to its end (below), then judges these two in that order, both ahead of `slots-equal`, and reports the first that fails. A reducer that panicked writes nothing and emits nothing, and a dropped `err` runs no reducer, so the slots either would have reached keep their old values: compared first, a slot diff would report that symptom in place of its cause.
 
 ```
 FAIL  bug-2026-05-21
@@ -539,6 +569,15 @@ FAIL  bug-2026-05-21
 ```
 
 When neither fails, a slot that diverges is reported at that slot, with its expected and actual values ([§8.7.1](#_8-7-1-output)).
+
+An episode whose effect chain replay stopped after 10000 reducers ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)) **fails** an `episode-test` whatever its `expect` names, after the check that every emit a `from-log` mock answered found a recorded result and ahead of every `expect`: its slots are where the chain was stopped, not where it would have ended, so a slot diff would report the symptom. The report names each such episode as `kumiki replay` does:
+
+```
+FAIL  replay-save-loop (Nms)
+  expected: every effect chain ended
+  actual:   ep_0001: effect chain still running after 10000 reducers — stopped, "saved" not run
+  diff at:  episodes
+```
 
 ### 8.6.1 The Format of the episode log
 
