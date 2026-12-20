@@ -13,7 +13,7 @@ effect load cap=http.get in=Spot out=Result(Text, HttpError)
 
 Before, the checker gave `Pt($1.lat)` no type, and `$1.lat.abs` none either, so a key built from either passed check unjudged, although `Pt($1.lat)` holds a `Float` (inside which NaN, Infinity and -Infinity are one key) and `$1.lat.abs` is one (whose NaN is one key though `NaN == NaN` is false). After, `Pt($1.lat)` is a `Pt` and `$1.lat.abs` a `Float`, and both keys are E0233 at the key.
 
-A tag only one union declares, and that one the program's own, is a value of that union. A generic union is applied to what the payloads make its parameters: `Tag(1.5)` of `type Tagged(A) = Tag(A) | Untagged` is a `Tagged(Float)`, and `Untagged` a `Tagged(?)`. A tag two or more unions declare, a standard-library union such as `HttpBody` or `FormValue` among them, or one written with a different number of payloads than its union declares, still has no type of its own; a declared type decides it, as it does `Some` and `None`.
+A tag only one union declares, and that one the program's own, is a value of that union. A generic union is applied to what the payloads make its parameters: `Tag(1.5)` of `type Tagged(A) = Tag(A) | Untagged` is a `Tagged(Float)`, and `Untagged` a `Tagged(?)`.
 
 The same types reach the other checks. With `type Mode = Light | Dark`, `let m = Light in match m with | Light -> 1` is now E0227 for the missing `Dark` arm. With `type Size = Small | Large(Int)`, `Small < Large(1)` is now E0201 `Operator "<" cannot compare Size with Size`, and `if Origin then 1 else 2` is E0201 `Condition of "if" must be Bool but got Pt`.
 
