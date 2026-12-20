@@ -1,0 +1,57 @@
+# Feature: a capitalised effect named in a reducer-test's `expect.effects`
+# takes the arguments an `emit` of it takes, with its parentheses read as
+# written. `Clear` is declared `in=Unit`, so the reducer emits `Clear()` and
+# the test expects `Clear()`, a call with no arguments. `Audit` is declared
+# `in=Int`, so the test expects `Audit(1)`, its one argument, or `Audit`
+# bare, which matches its emit whatever the argument.
+#
+# `Audit()` as an entry is E0213, as `emit Audit()` in a reducer is: written
+# with parentheses it is a call, and `Audit` takes one argument.
+
+slot count : Int = 0
+slot shown : Text = "idle"
+
+effect Audit cap=storage.write
+             in=Int
+             out=Result(Unit, Text)
+             map-request={key: "audit", value: $1}
+
+effect Clear cap=storage.write
+             in=Unit
+             out=Result(Unit, Text)
+
+reducer save on=ui.click(SaveBtn) do=
+    count := count + 1
+    emit Audit(count)
+
+reducer clear on=ui.click(ClearBtn) do=
+    count := 0
+    emit Clear()
+
+reducer audited on=Audit.ok(_, _) do= shown := "audited"
+reducer cleared on=Clear.ok(_, _) do= shown := "cleared"
+
+tile SaveBtn  = button(text="Save") {id: "save"}
+tile ClearBtn = button(text="Clear") {id: "clear"}
+
+tile App = column(SaveBtn, ClearBtn, text("count: " + count.show + ", " + shown)) {pad: "lg", gap: "md"}
+
+app ExpectedCapitalisedCall
+    caps   = [storage.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test clear-takes-no-argument =
+    reducer-test clear
+        given  = {slots: {count: 3, shown: "idle"}, event: {type: ui.click, target: ClearBtn}}
+        expect = {slots: {count: 0, shown: "idle"}, effects: [Clear()]}
+
+test save-takes-its-one-argument =
+    reducer-test save
+        given  = {slots: {count: 0, shown: "idle"}, event: {type: ui.click, target: SaveBtn}}
+        expect = {slots: {count: 1, shown: "idle"}, effects: [Audit(1)]}
+
+test a-bare-entry-names-the-effect =
+    reducer-test save
+        given  = {slots: {count: 4, shown: "idle"}, event: {type: ui.click, target: SaveBtn}}
+        expect = {slots: {count: 5, shown: "idle"}, effects: [Audit]}

@@ -2,9 +2,11 @@ import {
   assignable,
   isOpaque,
   recordFieldType,
+  type TypeEnv,
   typeToString,
   unaliasType,
   unknownType,
+  writtenVariants,
 } from "../assignable.ts";
 import {
   assertNever,
@@ -24,6 +26,7 @@ import {
   hasMember,
   isReceiver,
   type Receiver,
+  receiverParams,
   receiversOf,
   TYPE_ARGUMENT_OF,
   UNIVERSAL_MEMBERS,
@@ -32,10 +35,12 @@ import {
   BUILTIN_TYPE_CONSTRUCTORS,
   BUILTIN_UNION_PAYLOADS,
   STDLIB_TYPES,
+  unionTagReading,
 } from "../stdlib-types.ts";
 import { unwrappedType } from "./against.ts";
 import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } from "./context.ts";
 import { container, inferType, primFieldType, typeName } from "./infer.ts";
+import { firstUnionHolding } from "./patterns.ts";
 
 type MemberClass = "field" | "member" | "union-member" | "unknown" | "undecidable";
 
@@ -99,23 +104,16 @@ export function unionMemberReceiver(
  * where none does). `null` for any other type, and for a union with a variant that is not such a
  * tag.
  */
-export function unionAsTagReceiver(recv: TypeExpr | null, sym: SymbolTable): TypeExpr | null {
-  const u = unaliasType(recv, sym);
+export function unionAsTagReceiver(recv: TypeExpr | null, env: TypeEnv): TypeExpr | null {
+  const u = unaliasType(recv, env);
   if (u?.kind !== "TypeUnion") return null;
-  for (const [name, payloadAt] of BUILTIN_UNION_PAYLOADS) {
-    const args = unknownArgs(name, u.pos);
-    const reads = u.variants.every((v) => {
-      const at = payloadAt.get(v.name);
-      if (at === undefined) return false;
-      if (at === null) return v.payloads.length === 0;
-      const [payload] = v.payloads;
-      if (payload === undefined || v.payloads.length !== 1) return false;
-      args[at] = payload;
-      return true;
-    });
-    if (reads) return container(name, args, u.pos);
-  }
-  return null;
+  const read = unionTagReading(u.variants);
+  if (read === null) return null;
+  return container(
+    read.name,
+    read.args.map((arg) => arg ?? unknownType(u.pos)),
+    u.pos,
+  );
 }
 
 function unknownArgs(name: string, pos: Pos): TypeExpr[] {
@@ -151,7 +149,7 @@ export function unplacedMemberMessage(
   sym: SymbolTable,
 ): string | null {
   const through = `Cannot ${verb} through ".${field}"`;
-  if (field === "get" && unwrappedType(unionAsTagReceiver(base, sym) ?? base) !== null) return null;
+  if (field === "get" && unwrappedType(base, sym) !== null) return null;
   if (member === "member") {
     return `${through}: it is a member of "${receiverName(raw, base, sym)}", not a field`;
   }
@@ -219,6 +217,84 @@ export function keyKindOfReader(
   // A key type keyRepresentation cannot place (Bytes, a missing argument) reads back as the
   // string it is stored under, as a Text key does.
   return keyRepresentation(t.args[0] ?? null, sym) ?? "text";
+}
+
+/**
+ * `recv` with each type argument that is a value of the union of one variant read beside the
+ * values `call`'s arguments place there, as the first union that declares their tags too and holds
+ * it, or as undecided where no union does (language.md, Syntax). The argument is then checked
+ * against that union, and the result is typed by it.
+ */
+export function receiverBeside(
+  recv: TypeExpr | null,
+  call: Expr & { kind: "MethodCall" },
+  sym: SymbolTable,
+  ctx: Ctx,
+): TypeExpr | null {
+  const t = unaliasType(recv, sym);
+  const isWrittenUnion = (a: TypeExpr): boolean =>
+    a.kind === "TypeUnion" && writtenVariants(a) !== undefined;
+  if (t?.kind !== "TypeApp" || !t.args.some(isWrittenUnion)) return recv;
+  const args = [...t.args];
+  for (const [at, tags] of placedTags(t, call, sym, ctx)) {
+    const placed = t.args[at] ?? null;
+    if (placed?.kind !== "TypeUnion") continue;
+    const written = writtenVariants(placed)?.[0];
+    if (written === undefined || tags.every((tag) => placed.variants.some((v) => v.name === tag))) {
+      continue;
+    }
+    args[at] = firstUnionHolding(placed, written.tag, tags, sym) ?? unknownType(placed.pos);
+  }
+  return args.every((a, i) => a === t.args[i]) ? recv : container(t.name, args, t.pos);
+}
+
+// A `get-or`'s default is the argument at the index of the place it goes in: a Map's value, or an
+// `Option`'s or a `Result`'s payload.
+const DEFAULT_PLACE: ReadonlyMap<string, number> = new Map([
+  ["Map", 1],
+  ["Option", 0],
+  ["Result", 0],
+]);
+
+/** The tags of the values `call`'s arguments place in each type argument of `t`, by its index. */
+function placedTags(
+  t: TypeExpr & { kind: "TypeApp" },
+  call: Expr & { kind: "MethodCall" },
+  sym: SymbolTable,
+  ctx: Ctx,
+): Map<number, string[]> {
+  const placed = new Map<number, string[]>();
+  const place = (at: number, tags: readonly string[]): void => {
+    placed.set(at, [...(placed.get(at) ?? []), ...tags]);
+  };
+  const params = receiverParams(t.name, call.method) ?? [];
+  const fragment = fragmentArgument(call.method);
+  for (const [i, arg] of call.args.entries()) {
+    if (fragment?.index === i) continue;
+    if (call.method === "get-or" && DEFAULT_PLACE.get(t.name) === i) {
+      place(i, tagsOf(arg, sym, ctx));
+      continue;
+    }
+    const param = params[i] ?? null;
+    if (param === "self") {
+      const other = unaliasType(inferType(arg, sym, ctx), sym);
+      if (other?.kind !== "TypeApp" || other.name !== t.name) continue;
+      for (const [at, a] of other.args.entries()) place(at, tagsOfType(a, sym));
+    } else if (param !== null && param !== "Int") {
+      place(TYPE_ARGUMENT_OF[param], tagsOf(arg, sym, ctx));
+    }
+  }
+  return placed;
+}
+
+// A variant is its own tag, whatever payloads it is written with.
+function tagsOf(arg: Expr, sym: SymbolTable, ctx: Ctx): string[] {
+  return arg.kind === "Variant" ? [arg.name] : tagsOfType(inferType(arg, sym, ctx), sym);
+}
+
+function tagsOfType(t: TypeExpr | null, sym: SymbolTable): string[] {
+  const u = unaliasType(t, sym);
+  return u?.kind === "TypeUnion" ? u.variants.map((v) => v.name) : [];
 }
 
 // The type parameter each receiver stores as object keys, which a Map's `filter` / `map` and a

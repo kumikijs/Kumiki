@@ -1,4 +1,4 @@
-import type { Expr } from "../ast.ts";
+import { assertNever, type Expr, type Lvalue, type Statement } from "../ast.ts";
 
 export function walkExpr(e: Expr | undefined, visit: (n: Expr) => void): void {
   if (!e) return;
@@ -58,4 +58,49 @@ export function walkExpr(e: Expr | undefined, visit: (n: Expr) => void): void {
       for (const a of e.args) walkExpr(a, visit);
       return;
   }
+}
+
+/** Every expression `stmts` evaluate, through the bodies nested in them. */
+export function walkStatements(stmts: readonly Statement[], visit: (n: Expr) => void): void {
+  for (const s of stmts) {
+    switch (s.kind) {
+      case "SlotAssign":
+        walkLvalue(s.lvalue, visit);
+        walkExpr(s.rhs, visit);
+        break;
+      case "LetStmt":
+        walkExpr(s.rhs, visit);
+        break;
+      case "Emit":
+        for (const a of s.args) walkExpr(a, visit);
+        break;
+      case "PanicStmt":
+        walkExpr(s.message, visit);
+        break;
+      case "StopTimer":
+      case "NoopStmt":
+        break;
+      case "ForStmt":
+        walkExpr(s.iter, visit);
+        walkStatements(s.body, visit);
+        break;
+      case "IfStmt":
+        walkExpr(s.cond, visit);
+        walkStatements(s.consequent, visit);
+        walkStatements(s.alternate, visit);
+        break;
+      case "MatchStmt":
+        walkExpr(s.scrutinee, visit);
+        for (const arm of s.arms) walkStatements(arm.body, visit);
+        break;
+      default:
+        assertNever(s);
+    }
+  }
+}
+
+function walkLvalue(lv: Lvalue, visit: (n: Expr) => void): void {
+  if (lv.kind === "LSlot") return;
+  walkLvalue(lv.base, visit);
+  if (lv.kind === "LIndex") walkExpr(lv.index, visit);
 }

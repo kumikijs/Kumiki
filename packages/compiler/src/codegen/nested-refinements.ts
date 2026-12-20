@@ -11,6 +11,7 @@ import {
   typeKey,
 } from "../refinement-positions.ts";
 import { refinementBodyJs } from "../refinements.ts";
+import { unionTagReading } from "../stdlib-types.ts";
 import { fieldKey } from "./context.ts";
 
 /** A failure as the runtime reads it back: see `RefinementFailure` in runtime `core/refinement.ts`. */
@@ -35,6 +36,9 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
       ? `if ((f = ${named$(check)}(${valueJs}))) ${found}`
       : `if ((!o?.length || ${onPath}) && (f = ${named$(check)}(${valueJs}, o?.slice(1)))) ${found}`;
   };
+
+  /** Whether the focus names `tag`'s payload: `.get` enters `Some`'s and `Ok`'s, not `Err`'s. */
+  const getNames = (tag: string): string => (tag === "Err" ? "false" : "o[0]?.get === true");
 
   let indexDeclared = false;
 
@@ -94,7 +98,10 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
             return check ? [at(name, check, `v[${fieldKey(field.name)}]`, `o[0] === ${name}`)] : [];
           }),
         );
-      case "TypeUnion":
+      case "TypeUnion": {
+        // `.get` steps into a union that reads as an Option or a Result as it does into that type.
+        // No step enters any other union, so a focus with steps left names none of its payloads.
+        const read = unionTagReading(t.variants) !== null;
         return walk(
           t,
           t.variants
@@ -109,12 +116,14 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
                 variant.payloads.length === 1
                   ? `{ variant: ${tag} }`
                   : `{ variant: ${tag}, payload: ${i} }`;
+              const onPath = read ? getNames(variant.name) : "false";
               return [
-                `if (v.${VARIANT_TAG_FIELD} === ${tag}) { ${at(step, check, `v[${JSON.stringify(`_${i}`)}]`)} }`,
+                `if (v.${VARIANT_TAG_FIELD} === ${tag}) { ${at(step, check, `v[${JSON.stringify(`_${i}`)}]`, onPath)} }`,
               ];
             }),
           ),
         );
+      }
       default:
         assertNever(t);
         return undefined;
@@ -272,10 +281,9 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
     const tagged = (tag: string, x: TypeExpr | undefined): string[] => {
       const check = sub(x);
       const name = JSON.stringify(tag);
-      const onPath = tag === "Err" ? "false" : "o[0]?.get === true";
       return check
         ? [
-            `if (v.${VARIANT_TAG_FIELD} === ${name}) { ${at(`{ variant: ${name} }`, check, "v._0", onPath)} }`,
+            `if (v.${VARIANT_TAG_FIELD} === ${name}) { ${at(`{ variant: ${name} }`, check, "v._0", getNames(tag))} }`,
           ]
         : [];
     };
