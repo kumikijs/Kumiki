@@ -9,6 +9,7 @@ import {
 import type { EndsOuterArm, Expr, MatchArm, Pattern, Pos, TypeExpr } from "../ast.ts";
 import { BUILTIN_UNION_TAGS } from "../stdlib-types.ts";
 import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } from "./context.ts";
+import { appliedTo } from "./infer.ts";
 import { patternBinds } from "./nested-scopes.ts";
 
 export function armScope(
@@ -26,7 +27,8 @@ export function armScope(
  * The type a match with these `arms` reads a scrutinee of type `t` as. A value written as a tag a
  * union of the program's own declares too is its `Option` / `Result` unless an arm names a tag
  * that type lacks; then it is the first such union that has every arm's tag and a variant holding
- * the value (language.md, Built-in Generic Types).
+ * the value (language.md, Built-in Generic Types). A value written as a tag two or more unions
+ * declare is read the same way from the union of that variant alone (language.md, Syntax).
  */
 export function matchedType(
   t: TypeExpr | null,
@@ -45,6 +47,7 @@ function readAs(
   patterns: readonly Pattern[],
   sym: SymbolTable,
 ): TypeExpr | null {
+  if (t?.kind === "TypeUnion") return readWrittenUnionAs(t, patterns, sym);
   if (t?.kind !== "TypeApp") return t;
   if (t.name === "Tuple") {
     const columns = patterns.flatMap((p) =>
@@ -66,10 +69,37 @@ function readAs(
   if (written === undefined || builtin === undefined) return t;
   const tags = patterns.flatMap((p) => (p.kind === "PVariant" ? [p.name] : []));
   if (tags.every((tag) => builtin.includes(tag))) return t;
+  return firstUnionHolding(t, written.tag, tags, sym) ?? t;
+}
+
+function readWrittenUnionAs(
+  t: TypeExpr & { kind: "TypeUnion" },
+  patterns: readonly Pattern[],
+  sym: SymbolTable,
+): TypeExpr {
+  const written = writtenVariants(t)?.[0];
+  if (written === undefined) return t;
+  const tags = patterns.flatMap((p) => (p.kind === "PVariant" ? [p.name] : []));
+  if (tags.every((tag) => t.variants.some((v) => v.name === tag))) return t;
+  return firstUnionHolding(t, written.tag, tags, sym) ?? t;
+}
+
+/**
+ * The first union declaring `writtenTag` that declares each of `tags` too and holds a value of `t`,
+ * a generic one applied to what the payloads `t` was written with make its parameters.
+ */
+export function firstUnionHolding(
+  t: TypeExpr,
+  writtenTag: string,
+  tags: readonly string[],
+  sym: SymbolTable,
+): TypeExpr | undefined {
   const hasEveryTag = (u: TypeExpr | null): boolean =>
     u?.kind === "TypeUnion" && tags.every((tag) => u.variants.some((v) => v.name === tag));
-  const unions = sym.unionsByTag.get(written.tag) ?? [];
-  return unions.find((u) => hasEveryTag(unaliasType(u, sym)) && assignable(t, u, sym)) ?? t;
+  const unions = sym.unionsByTag.get(writtenTag) ?? [];
+  const found = unions.find((u) => hasEveryTag(unaliasType(u, sym)) && assignable(t, u, sym));
+  if (found?.kind !== "TypeApp") return found;
+  return appliedTo(found, writtenVariants(t) ?? [], sym, t.pos) ?? found;
 }
 
 export function checkPatternBindsAreDistinct(pat: Pattern, errors: KumikiError[]): void {
