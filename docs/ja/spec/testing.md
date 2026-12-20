@@ -157,6 +157,15 @@ test route-seeded-in-part =
         expect = {slots: {at: "/posts/:id#7"}}
 ```
 
+`route.enter`・`route.leave`・`route.error` の reducer は route を [`$route`](./routing.md#_3-4-ルートライフサイクル) としても読み、テストではそれは seed された route slot である: `given.slots` が書いた route を上のとおり補完したもの、書かなければ空 route である。実行中のランタイムはそのような reducer に、入る route・出る route・描画に失敗した route を渡し、それは reducer が走るときの現在の route なので、そこでも `$route` と `route` は同じものを読む。これは `mocks` の有無によらず `reducer-test` で、そして `property-test` の `run-reducer` でも成り立ち、連鎖した手順は直前の手順が引き継いだ route を読む。これがなければ、`route.error` reducer の `p := $route.pattern` は、テストがどの route を seed しても、`Text` の slot に `undefined` を残すことになる。それ以外のトリガの reducer には、実行中のアプリと同じく、テストでも `$route` は渡されない。別のトリガの[プリフェッチ](./routing.md#_3-8-prefetch)対象も `$route` を読まない。テストはそれをそのトリガで発火させるからである。
+
+```kumiki fragment
+test route-reducer-reads-the-seeded-route =
+    reducer-test onItemError
+        given  = {slots: {at: "", route: {path: "/items/7", pattern: "/items/:id"}}}
+        expect = {slots: {at: "/items/7"}}
+```
+
 route 自身のフィールド（`path` / `pattern` / `params` / `query` / `hash`）以外の名前は **E0108**、record でない `route` は——route 全体に書いたワイルドカードも含めて——**E0201** である。これらが無ければ、綴り間違いは補完に飲み込まれ、テストは空 route に対して走る — 緑のまま、避けようとした分岐を実行しながら。`route` のレコードが書いたフィールドの値は、seed でも `expect.slots` でも `slots-equal` でも、標準の `Route`（[§3.2](./routing.md#_3-2-current-route-state)）におけるそのフィールドの型の値でなければならず、そうでなければ [§8.1.1](#_8-1-1-the-names-a-test-body-writes) のとおりその位置で型エラーになる — この slot が持つのはランタイムの route であり、プログラムが独自の `type Route` を宣言することはできない（[E0231](./errors.md#e0231-reserved-type-name)）。補完が埋めるのは書かれなかったフィールドだけなので、`hash: "top"`（`Some("top")` のつもり）や `params: {"id": 7}` は、この検査がなければ書いたとおり reducer に届く: アプリが決して居ることのない route である。
 
 `expect.slots` は比較する slot を列挙するものであり、書かれなかった slot は比較されない。したがって seed した route を毎回書き直す必要はなく、テストの主題であるときは他の slot と同様に表明できる。ただし列挙された slot の値は**完全なキー集合で厳密に照合**される（[§8.2.2](#_8-2-2-wildcards)）ため、`expect` に `route` を書くときは record 全体を書く: `expect.slots` や `slots-equal` の `route` レコードが標準の `Route` のフィールドを欠くと **E0214** であり、欠けたフィールド 1 つにつき 1 件、レコードの位置に報告する。期待値は補完されないので、`path` だけを書いたレコードは reducer が残す route と決して一致しえず、この検査がなければ check が `ok` を返したままテストは毎回失敗することになる。`reducer-test` では、表明しない各フィールドにワイルドカードを書ける（`hash: <any-id>`）。
@@ -402,7 +411,7 @@ test loadUser-success =
 
 outcome は payload を 1 つ運ぶので、`ok(...)` と `err(...)` はちょうど 1 つの引数を取る。`Unit` の側ではそれは `()` であり、`in=Unit` の effect の emit のように `ok()` とは書かず、`ok(())` と書く。`delay(...)` はちょうどミリ秒と outcome 1 つを取る。それ以外の個数はその呼び出しでの [E0213](./errors.md#e0213-call-arity-mismatch)（`Mock "<form>" for "<effect>" expects <n> argument(s) but got <m>`）である。検査がなければ、余分な引数は何も言わずに捨てられ、足りない payload は `null` として `.ok` / `.err` reducer に届く。そのとき `err()` は、`Text` で失敗する `storage.*`・`session.*`・`indexed.*` の effect ではテキスト `"null"` を、それ以外では `null` そのものを届けることになる。`Unit` の側の `()` も `null` なので、そこでの検査は書き方を `ok(())` 1 つに保つ。呼び出しの個数が誤っていても、どの引数の名前も解決され、`delay` の個数を超えた outcome は呼び出しではなく outcome として読まれる。payload を effect の `out=` の片側に照らすのは、その呼び出しの個数が正しいときだけである。`episode-test` の `ok(...)` / `err(...)`（[§8.6](#_8-6-episode-replay)）も同じ規則に従う。
 
-mock のある effect が emit されると、その結果がその effect の `.ok` / `.err` reducer に届く。mock の `value` は reducer の 1 番目の bind に、その結果が答える emit の入力は 2 番目の bind に入る。マウントでも同じである。
+mock のある effect が emit されると、その結果がその effect の `.ok` / `.err` reducer に届く。mock の `value` は reducer の 1 番目の bind に、その結果が答える emit の入力は 2 番目の bind に入る。mock された `err` の `status` を `app.http` が振り向けるとき（`on-401` / `on-403` / `on-5xx`、[認証](./http.md#_6-3-認証)）は、その `err` は名指された reducer にも、effect 自身の `.err` reducer の後に同じ bind で届き、その reducer の emit もループに加わる。マウントでも同じである。どの `.err` reducer にもそうした reducer にも届かない mock の `err` は、黙って通らずにテストを失敗させる（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities) の失敗を黙らせない約束）。
 
 この連鎖は、テスト対象の reducer を含めて最大 10000 個の reducer を走らせる。そこでまだ走らせるものがある連鎖 — 毎回答える mock のもとで自身の effect を再び emit する `.ok` reducer — は静止することがないので、そこで止められ、`expect` が何を挙げていてもテストを**失敗**させる。止まった時点の slot を、連鎖が終わったかのように判定することはしない。`actual` は次に走るはずだった reducer を名指す：
 
