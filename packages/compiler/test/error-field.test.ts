@@ -101,6 +101,11 @@ describe("a field= that is not a slot or a path into one is E0230", () => {
       `error(field=…) cannot step through ".length": it is a member of "Text", not a field. ${STEPS}`,
     ],
     [
+      "a Map's .keys, which derives a value",
+      `tile App = error(field=m.keys)`,
+      `error(field=…) cannot step through ".keys": it is a member of "Map", not a field. ${STEPS}`,
+    ],
+    [
       "a step into a Tuple",
       `tile App = error(field=r.pair._1)`,
       `error(field=…) cannot step through "._1": "Tuple(Text, Int)" has no fields. ${STEPS}`,
