@@ -1,6 +1,6 @@
 import { _stdlib } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { keeperApp, payloadOf, RUNNERS } from "./helpers/test-runners.ts";
+import { keeperApp, RUNNERS } from "./helpers/test-runners.ts";
 
 const DECLARED = { seen: { value: "" } };
 
@@ -117,11 +117,21 @@ describe("a route reducer's $route is the route the test seeds", () => {
     expect(run(app, {}, seed).seenRoute).toEqual(route);
   });
 
-  it.each([
-    ["a ui", { kind: "ui", ev: "click" }],
-    ["an app.error", { kind: "lifecycle", name: "app.error" }],
-    ["an app.start", { kind: "lifecycle", name: "app.start" }],
-  ] as const)("is not handed to %s reducer, which a live app hands none", (_, event) => {
-    expect(Object.hasOwn(payloadOf(event, {}), "$route")).toBe(false);
+  it.each(
+    RUNNERS.flatMap(([runner, run]) =>
+      (
+        [
+          ["a ui", { kind: "ui", ev: "click" }],
+          ["an app.error", { kind: "lifecycle", name: "app.error" }],
+          ["an app.start", { kind: "lifecycle", name: "app.start" }],
+        ] as const
+      ).map(([trigger, event]) => ({ runner, run, trigger, event })),
+    ),
+  )("is not handed to $trigger reducer in $runner, which a live app hands none", ({
+    run,
+    event,
+  }) => {
+    const seed = { route: ITEM_7 };
+    expect(run(keeperApp(event), {}, seed).seenRoute).toBeUndefined();
   });
 });

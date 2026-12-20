@@ -146,7 +146,7 @@ test route-seeded-in-part =
         expect = {slots: {at: "/posts/:id#7"}}
 ```
 
-`route.enter`・`route.leave`・`route.error` の reducer は route を [`$route`](./routing.md#_3-4-ルートライフサイクル) としても読み、テストではそれは seed された route slot である: `given.slots` が書いた route を上のとおり補完したもの、書かなければ空 route である。実行中のランタイムはそのような reducer に、入る route・出る route・描画に失敗した route を渡し、それは reducer が走るときの現在の route なので、そこでも `$route` と `route` は同じものを読む。これは `mocks` の有無によらず `reducer-test` で、そして `property-test` の `run-reducer` でも成り立ち、連鎖した手順は直前の手順が引き継いだ route を読む。それ以外のトリガの reducer には、実行中のアプリと同じく、テストでも `$route` は渡されない。これがなければ、`$route` はどのテストでも束縛されなかった: `route.error` reducer の `p := $route.pattern` は、テストがどの route を seed しても、`Text` の slot に `undefined` を残した。
+`route.enter`・`route.leave`・`route.error` の reducer は route を [`$route`](./routing.md#_3-4-ルートライフサイクル) としても読み、テストではそれは seed された route slot である: `given.slots` が書いた route を上のとおり補完したもの、書かなければ空 route である。実行中のランタイムはそのような reducer に、入る route・出る route・描画に失敗した route を渡し、それは reducer が走るときの現在の route なので、そこでも `$route` と `route` は同じものを読む。これは `mocks` の有無によらず `reducer-test` で、そして `property-test` の `run-reducer` でも成り立ち、連鎖した手順は直前の手順が引き継いだ route を読む。これがなければ、`route.error` reducer の `p := $route.pattern` は、テストがどの route を seed しても、`Text` の slot に `undefined` を残すことになる。それ以外のトリガの reducer には、実行中のアプリと同じく、テストでも `$route` は渡されない。別のトリガの[プリフェッチ](./routing.md#_3-8-prefetch)対象も `$route` を読まない。テストはそれをそのトリガで発火させるからである。
 
 ```kumiki fragment
 test route-reducer-reads-the-seeded-route =
