@@ -75,6 +75,7 @@ describe("an `ssr.hydrate` bootstrap's `app.init` results", () => {
     given: string;
     init: AppShape["init"];
     reducers: ReducerSpec[];
+    provider?: CapabilityProvider;
     replayed: string[];
     slots: Record<string, unknown>;
   }>([
@@ -112,14 +113,29 @@ describe("an `ssr.hydrate` bootstrap's `app.init` results", () => {
       replayed: ["reducer collect", "reducer collect"],
       slots: { seen: "a=v:a#1;b=v:b#1;" },
     },
+    {
+      given: "two `app.init` emits of one effect that settle in the other order",
+      init: [
+        { effect: "quote", args: ["a"] },
+        { effect: "quote", args: ["b"] },
+      ],
+      reducers: [collect],
+      provider: async (input) => {
+        if (input === "a") await new Promise((resolve) => setTimeout(resolve, 5));
+        return { kind: "ok", value: `v:${String(input)}` };
+      },
+      replayed: ["reducer collect", "reducer collect"],
+      slots: { seen: "b=v:b;a=v:a;" },
+    },
   ])("replays every reducer each reached, given $given", async ({
     init,
     reducers,
+    provider,
     replayed,
     slots,
   }) => {
     const build = () => initApp(init, reducers);
-    const recorded = await bootstrapOf(build, counting());
+    const recorded = await bootstrapOf(build, provider ?? counting());
     expect(recorded.slots).toMatchObject(slots);
     expect(recordedLabels([recorded.episode])[0]?.filter((l) => l.startsWith("reducer "))).toEqual(
       replayed,
@@ -242,6 +258,39 @@ describe("an `ssr.hydrate` bootstrap's `app.init` results", () => {
     const { report, events } = replayRecorded(replayableApp(build()), [recorded.episode]);
     expect(replayedLabels(events)).toEqual([["reducer meFailed", "reducer signedOut"]]);
     expect(report.finalSlots).toEqual(recorded.slots);
+  });
+
+  it.each<{ given: string; before?: Step[]; answers: Partial<Step>; seen: string }>([
+    { given: "names the emit each answers", answers: { answers: 1 }, seen: "b=v:b;a=v:a;" },
+    {
+      given: "names the emit each answers, after a result with no `effect-start`",
+      before: [end("quote", "v:x")],
+      answers: { answers: 1 },
+      seen: "b=v:b;a=v:a;",
+    },
+    {
+      given: "names none, as an older one does, by the earliest emit still waiting",
+      answers: {},
+      seen: "a=v:b;b=v:a;",
+    },
+  ])("pairs results that came out of start order with their emits when the log $given", ({
+    before = [],
+    answers,
+    seen,
+  }) => {
+    const { report } = replayBootstrap(
+      [
+        ...before,
+        start("quote", "a"),
+        start("quote", "b"),
+        { ...end("quote", "v:b"), ...answers } as Step,
+        red("collect"),
+        end("quote", "v:a"),
+        red("collect"),
+      ],
+      [collect],
+    );
+    expect(report.finalSlots).toMatchObject({ seen });
   });
 
   it("runs every reducer they reached when the first of them panicked", async () => {

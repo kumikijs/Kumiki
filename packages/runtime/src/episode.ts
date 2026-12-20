@@ -57,9 +57,21 @@ export type EpisodeStep =
       name: string;
       result: "ok" | "err";
       value: unknown;
+      /**
+       * Which of the episode's `effect-start` steps of `name` this answers, counting from 0, when
+       * an earlier one still waits for its outcome: two emits of one effect can settle in either
+       * order, and the step names neither.
+       */
+      answers?: number;
       ts: number;
     }
-  | { kind: "effect-cancel"; targetId: string; ts: number }
+  | {
+      kind: "effect-cancel";
+      targetId: string;
+      /** As on `effect-end`, for a cancel that releases an emit's `effect-start`. */
+      answers?: number;
+      ts: number;
+    }
   | {
       kind: "signal-update";
       "dirty-slots": string[];
@@ -271,6 +283,28 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
   const ending = new Map<string, () => void>();
   /** Per-episode count of effect-starts whose effect-end has not landed yet. */
   const pending = new Map<Episode, number>();
+  /**
+   * Per episode and effect, how many `effect-start`s it has recorded, and the tokens of those still
+   * waiting for an outcome, in the order they started.
+   */
+  const starts = new WeakMap<Episode, Map<string, { count: number; waiting: string[] }>>();
+  /** Each waiting token's effect, and the place of its `effect-start` among that effect's. */
+  const startOf = new Map<string, { name: string; place: number }>();
+
+  /**
+   * What an outcome for `token` carries to say which `effect-start` it answers: nothing when that
+   * is the earliest of its effect still waiting, as a reader pairs an outcome by default. The start
+   * no longer waits.
+   */
+  function answering(ep: Episode, token: string): { answers?: number } {
+    const start = startOf.get(token);
+    startOf.delete(token);
+    const waiting = start && starts.get(ep)?.get(start.name)?.waiting;
+    const at = waiting?.indexOf(token) ?? -1;
+    if (!start || !waiting || at < 0) return {};
+    waiting.splice(at, 1);
+    return at === 0 ? {} : { answers: start.place };
+  }
   /** Episodes whose `endTrigger` fired while effects were still in flight. */
   const closedAwaiting = new Set<Episode>();
   /** How many episodes this logger had opened when each one's trigger began, until it commits. */
@@ -413,6 +447,12 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
       if (!ep) return "";
       const token = idGen();
       ep.steps.push({ kind: "effect-start", name, args, ts: now() });
+      const byName = starts.get(ep) ?? new Map<string, { count: number; waiting: string[] }>();
+      starts.set(ep, byName);
+      const started = byName.get(name) ?? { count: 0, waiting: [] };
+      byName.set(name, started);
+      startOf.set(token, { name, place: started.count++ });
+      started.waiting.push(token);
       inflight.set(token, ep);
       pending.set(ep, (pending.get(ep) ?? 0) + 1);
       return token;
@@ -424,7 +464,7 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
       // `cancelPendingEffect` can still release it.
       const ts = now();
       inflight.delete(token);
-      ep.steps.push({ kind: "effect-end", name, result, value, ts });
+      ep.steps.push({ kind: "effect-end", name, result, value, ...answering(ep, token), ts });
       stack.push(ep);
       let exited = false;
       const exit = (): void => {
@@ -456,7 +496,8 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
       inflight.delete(token);
       // Settled even when the clock throws: nothing would release the request again.
       try {
-        ep.steps.push({ kind: "effect-cancel", targetId: name, ts: now() });
+        const pairing = answering(ep, token);
+        ep.steps.push({ kind: "effect-cancel", targetId: name, ...pairing, ts: now() });
       } finally {
         const count = pending.get(ep) ?? 0;
         if (count > 0) pending.set(ep, count - 1);

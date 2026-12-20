@@ -272,13 +272,13 @@ function asLogged(value: unknown): unknown {
 }
 
 /**
- * The emits `ep` recorded of each effect, in the order of their `effect-start` steps. Each takes
- * the next of the effect's outcomes in the order the log lists them: the result an `effect-end`
- * carried, or an `effect-cancel` naming the effect, which the run recorded in place of a result
- * for an emit it released first, as when a newer emit replaced a `debounce` timer or disposing the
- * app cancelled a launch. An outcome with no `effect-start` left to take it is an emit of its own.
- * The cancel an `http.cancel` emit records names an `EffectId`, not an effect, so no emit of an
- * effect is answered with it.
+ * The emits `ep` recorded of each effect, in the order of their `effect-start` steps, each with its
+ * outcome: the result an `effect-end` carried, or an `effect-cancel` naming the effect, which the
+ * run recorded in place of a result for an emit it released first, as when a newer emit replaced a
+ * `debounce` timer or disposing the app cancelled a launch. An outcome goes to the `effect-start`
+ * its `answers` names, or else to the earliest of its effect still waiting for one; with none left
+ * to take it, it is an emit of its own. The cancel an `http.cancel` emit records names an
+ * `EffectId`, not an effect, so no emit of an effect is answered with it.
  */
 function recordedEmits(ep: EpisodeLogEntry): Map<string, RecordedEmit[]> {
   const emits = new Map<string, RecordedEmit[]>();
@@ -287,20 +287,33 @@ function recordedEmits(ep: EpisodeLogEntry): Map<string, RecordedEmit[]> {
     emits.set(name, list);
     return list;
   };
-  const answer = (name: string, outcome: RecordedOutcome, endedAt: number): void => {
+  // Per effect, the emits with an `effect-start`, which `answers` counts among.
+  const started = new Map<string, RecordedEmit[]>();
+  const answer = (
+    name: string,
+    outcome: RecordedOutcome,
+    endedAt: number,
+    answers: unknown,
+  ): void => {
     const list = of(name);
-    const open = list.find((e) => e.outcome === undefined);
+    const named = typeof answers === "number" ? started.get(name)?.[answers] : undefined;
+    const open =
+      named && named.outcome === undefined ? named : list.find((e) => e.outcome === undefined);
     if (open) Object.assign(open, { outcome, endedAt });
     else list.push({ outcome, endedAt, spent: false });
   };
   for (const [at, s] of ep.steps.entries()) {
     if (s.kind === "effect-start") {
       const input = Object.hasOwn(s, "args") ? { value: asLogged(s.args) } : undefined;
-      of(s.name).push({ ...(input ? { input } : {}), startedAt: at, spent: false });
+      const emit: RecordedEmit = { ...(input ? { input } : {}), startedAt: at, spent: false };
+      of(s.name).push(emit);
+      const ofName = started.get(s.name) ?? [];
+      started.set(s.name, ofName);
+      ofName.push(emit);
     } else if (s.kind === "effect-end") {
-      answer(s.name, { kind: "result", result: s.result, value: s.value }, at);
+      answer(s.name, { kind: "result", result: s.result, value: s.value }, at, s.answers);
     } else if (s.kind === "effect-cancel") {
-      answer(s.targetId, { kind: "cancelled" }, at);
+      answer(s.targetId, { kind: "cancelled" }, at, s.answers);
     }
   }
   return emits;
