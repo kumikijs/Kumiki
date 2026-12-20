@@ -1,0 +1,35 @@
+# Feature: an `if` with a union's value in one branch and a bare tag that
+# union holds in the other is a value of that union. `None` is a tag of the
+# standard `Option` and of `Pick` alike, so beside `pick`, a `Pick`, it is
+# `Pick`'s `None`, and `(if use then pick else None)` is a `Pick`. Its members
+# are `Pick`'s, read as the `Option` a `Pick` reads as: `get-or` takes one
+# argument, the default, and `(if use then pick else None).get-or(7, 9)` is
+# E0213 `Method ".get-or" on "Pick" expects 1 argument(s) (default) but got
+# 2 — ".get-or(key, default)" is the "Map" reading`, as `pick.get-or(7, 9)` is.
+#
+# `pick` starts `Some(1)` and `use` starts `true`. `read` copies
+# `(if use then pick else None).get-or(7)`: 1. After `skip` sets `use` to
+# `false`, the `if` is `None` and `read` gives the default, 7.
+
+type Pick = Some(Int) | None
+
+slot pick : Pick = Some(1)
+slot use  : Bool = true
+slot got  : Int  = -1
+
+reducer read on=ui.click(ReadBtn) do= got := (if use then pick else None).get-or(7)
+reducer skip on=ui.click(SkipBtn) do= use := false
+
+tile ReadBtn = button(text="read") {id: "read"}
+tile SkipBtn = button(text="skip") {id: "skip"}
+
+tile App
+    = column(
+        row(ReadBtn, SkipBtn) {gap: "sm"},
+        text("got: " + got.show))
+      {gap: "md"}
+
+app UnionBesideBareTag
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

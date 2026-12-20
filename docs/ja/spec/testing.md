@@ -28,7 +28,7 @@ test-expr ::= reducer-test | tile-test | episode-test | property-test
 | `given.slots` / `expect.slots` のキー | slot | [E0103](./errors.md#e0103-undef-ref-undef-slot) |
 | `given.event.target`（`type` が `ui.*` のとき） | tile | [E0105](./errors.md#e0105-undef-tile) |
 | `given.event.type` が `tile.mount(<tile>)` / `tile.unmount(<tile>)` のときの tile | tile | [E0105](./errors.md#e0105-undef-tile) |
-| `given.event.type`（effect の結果 `<effect>.ok` / `<effect>.err` のとき） | effect（宣言されたもの、または標準 effect）と、その 2 つの結果の一方 | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call)、[E0108](./errors.md#e0108-undef-member) |
+| `given.event.type`（effect の結果 `<effect>.<outcome>` のとき） | effect（宣言されたもの、または標準 effect）と、その 2 つの結果の一方 | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call)、[E0108](./errors.md#e0108-undef-member) |
 | `given.event.type`、および `type` が `ui.*` のときの `target` | テストが走らせる reducer が実行されるイベントと、そのトリガが対象とする tile | [E0716](./errors.md#e0716-test-event-mismatch) |
 | `expect.effects` の要素 | effect（宣言されたもの、または標準 effect） | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | `given.mocks` のキー | effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
@@ -56,7 +56,7 @@ test-expr ::= reducer-test | tile-test | episode-test | property-test
 
 したがって `type` は式としてではなく、`on=` と同じように読まれる: `app` と `tile` は式の中ではキーワードだが、`type: app.error` や `type: tile.mount(Card)` はここでは event であり、トリガ文法に無い名前は `on=` がその名前に出すのと同じ構文エラーになる——`type: ui.clik` は `Unknown ui event "clik"`、`type: app.strat` は `Unknown app lifecycle event "app.strat"` である。`type` にはトリガの引数を書かない。引数はトリガが何に向けられ、何を束縛するかを言うものであり、テストは ui event や timer を `target` で向け、何も束縛しないからである。したがって `type: ui.click(B)`、`type: persist.err($e, _)`、`type: timer(1s)` は `(` の位置での構文エラーになり、それぞれ書くべき形——tile を `target` にした `type: ui.click`、`type: persist.err`、`type: timer`——を示す。tile や route の event の引数は向け先ではなく event の名前の一部なので、`tile.mount(Card)` や `route.enter("/")` はそれを保ち、テストは省いてもよい。そもそも event を名指さないもの——`null` やワイルドカード——は、どこにあっても同じ式であり、どこにあっても同じように報告される（E0235、E0109）。これが無ければ、`type: app.error` は書けず、`type: ui.clik` は `ok` になっていた。
 
-event の `type` のうち定義を名指すものの 1 つは effect の結果である: `persist.err` は、トリガ `on=persist.err(…)` と同じく、プログラムが同じ名前で他に何を宣言していても effect `persist` を名指す。したがってトリガと同じ検査を受ける。宣言されたものでも標準のものでもない effect はその名前の位置で **E0104**（`Reference to undefined effect "<name>"`）、`ok` / `err` 以外の結果はそこで **E0108** になり、その effect が持つ 2 つの結果を示す。もう 1 つは `tile.mount(Card)` / `tile.unmount(Card)` の tile である。トリガのものと同じく tile であり、プログラムに無い tile は `target` と同じくその名前の位置で **E0105** になる。それ以外の `type`——`ui.*`、timer、`app.*`、`route.*`——は定義を名指さない。この検査が無ければ、`type: presist.err` は `ok` になり、`persist` を改名した後に取り残されたテストも同じく `ok` になっていた。
+event の `type` のうち定義を名指すものの 1 つは effect の結果である: `persist.err` は、トリガ `on=persist.err(…)` と同じく、プログラムが同じ名前で他に何を宣言していても effect `persist` を名指す。したがってトリガの語彙——宣言されたもの、または標準の effect と、`ok` / `err`——に従う。宣言されたものでも標準のものでもない effect はその名前の位置で **E0104**（`Reference to undefined effect "<name>"`）、`ok` / `err` 以外の結果はそこで **E0108** になり、その effect が持つ 2 つの結果を示す。もう 1 つは `tile.mount(Card)` / `tile.unmount(Card)` の tile である。トリガのものと同じく tile であり、プログラムに無い tile は `target` と同じくその名前の位置で **E0105** になる。それ以外の `type`——`ui.*`、timer、`app.*`、`route.*`——は定義を名指さない。この検査が無ければ、`type: presist.err` は `ok` になり、`persist` を改名した後に取り残されたテストも同じく `ok` になっていた。
 
 `type` が何を名指すにせよ、それはテスト対象の reducer が実行されるイベントである。`reducer-test` の対象、または `property-test` の invariant が走らせる唯一の reducer は 1 つのトリガを待つので、別のイベントを名指す `type` は `type` の位置で **E0716** になる：`on=app.error` の reducer に対する `type: ui.click`、`on=persist.err(…)` に対する `type: persist.ok`、`on=tile.mount(B)` に対する `type: tile.mount(S)`。引数なしで書いた tile・route のイベントは、どの tile・パターンのそのイベントでもある。`ui.*` のイベントでは `target` はトリガが対象とする tile であり、別の tile は `target` の位置で **E0716** になる。トリガの `#id` はテストには書かない。`type` を書かないテストはイベントを名指さないのでどれにも縛られず、invariant が複数の reducer を走らせるテストや 1 つも走らせないテストも同じである。イベント自身の名前がすでに誤っているとき（未定義の effect・tile・reducer など）は、その報告 1 つだけになる。この検査が無いと、`app.error` の reducer のテストを `type: ui.click` で書いても通り、トリガが変わった後も通り続けた。どちらのフィールドも生成されるテストには届かないからである。
 
@@ -159,6 +159,15 @@ test route-seeded-in-part =
         given  = {slots: {at: "", route: {pattern: "/posts/:id", params: {"id": "7"}}},
                   event: {type: ui.click, target: Go}}
         expect = {slots: {at: "/posts/:id#7"}}
+```
+
+`route.enter`・`route.leave`・`route.error` の reducer は route を [`$route`](./routing.md#_3-4-ルートライフサイクル) としても読み、テストではそれは seed された route slot である: `given.slots` が書いた route を上のとおり補完したもの、書かなければ空 route である。実行中のランタイムはそのような reducer に、入る route・出る route・描画に失敗した route を渡し、それは reducer が走るときの現在の route なので、そこでも `$route` と `route` は同じものを読む。これは `mocks` の有無によらず `reducer-test` で、そして `property-test` の `run-reducer` でも成り立ち、連鎖した手順は直前の手順が引き継いだ route を読む。これがなければ、`route.error` reducer の `p := $route.pattern` は、テストがどの route を seed しても、`Text` の slot に `undefined` を残すことになる。それ以外のトリガの reducer には、実行中のアプリと同じく、テストでも `$route` は渡されない。別のトリガの[プリフェッチ](./routing.md#_3-8-prefetch)対象も `$route` を読まない。テストはそれをそのトリガで発火させるからである。
+
+```kumiki fragment
+test route-reducer-reads-the-seeded-route =
+    reducer-test onItemError
+        given  = {slots: {at: "", route: {path: "/items/7", pattern: "/items/:id"}}}
+        expect = {slots: {at: "/items/7"}}
 ```
 
 route 自身のフィールド（`path` / `pattern` / `params` / `query` / `hash`）以外の名前は **E0108**、record でない `route` は——route 全体に書いたワイルドカードも含めて——**E0201** である。これらが無ければ、綴り間違いは補完に飲み込まれ、テストは空 route に対して走る — 緑のまま、避けようとした分岐を実行しながら。`route` のレコードが書いたフィールドの値は、seed でも `expect.slots` でも `slots-equal` でも、標準の `Route`（[§3.2](./routing.md#_3-2-current-route-state)）におけるそのフィールドの型の値でなければならず、そうでなければ [§8.1.1](#_8-1-1-the-names-a-test-body-writes) のとおりその位置で型エラーになる — この slot が持つのはランタイムの route であり、プログラムが独自の `type Route` を宣言することはできない（[E0231](./errors.md#e0231-reserved-type-name)）。補完が埋めるのは書かれなかったフィールドだけなので、`hash: "top"`（`Some("top")` のつもり）や `params: {"id": 7}` は、この検査がなければ書いたとおり reducer に届く: アプリが決して居ることのない route である。
@@ -406,7 +415,7 @@ test loadUser-success =
 
 outcome は payload を 1 つ運ぶので、`ok(...)` と `err(...)` はちょうど 1 つの引数を取る。`Unit` の側ではそれは `()` であり、`in=Unit` の effect の emit のように `ok()` とは書かず、`ok(())` と書く。`delay(...)` はちょうどミリ秒と outcome 1 つを取る。それ以外の個数はその呼び出しでの [E0213](./errors.md#e0213-call-arity-mismatch)（`Mock "<form>" for "<effect>" expects <n> argument(s) but got <m>`）である。検査がなければ、余分な引数は何も言わずに捨てられ、足りない payload は `null` として `.ok` / `.err` reducer に届く。そのとき `err()` は、`Text` で失敗する `storage.*`・`session.*`・`indexed.*` の effect ではテキスト `"null"` を、それ以外では `null` そのものを届けることになる。`Unit` の側の `()` も `null` なので、そこでの検査は書き方を `ok(())` 1 つに保つ。呼び出しの個数が誤っていても、どの引数の名前も解決され、`delay` の個数を超えた outcome は呼び出しではなく outcome として読まれる。payload を effect の `out=` の片側に照らすのは、その呼び出しの個数が正しいときだけである。`episode-test` の `ok(...)` / `err(...)`（[§8.6](#_8-6-episode-replay)）も同じ規則に従う。
 
-mock のある effect が emit されると、その結果がその effect の `.ok` / `.err` reducer に届く。mock の `value` は reducer の 1 番目の bind に、その結果が答える emit の入力は 2 番目の bind に入る。マウントでも同じである。
+mock のある effect が emit されると、その結果がその effect の `.ok` / `.err` reducer に届く。mock の `value` は reducer の 1 番目の bind に、その結果が答える emit の入力は 2 番目の bind に入る。mock された `err` の `status` を `app.http` が振り向けるとき（`on-401` / `on-403` / `on-5xx`、[認証](./http.md#_6-3-認証)）は、その `err` は名指された reducer にも、effect 自身の `.err` reducer の後に同じ bind で届き、その reducer の emit もループに加わる。マウントでも同じである。どの `.err` reducer にもそうした reducer にも届かない mock の `err` は、黙って通らずにテストを失敗させる（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities) の失敗を黙らせない約束）。
 
 この連鎖は、テスト対象の reducer を含めて最大 10000 個の reducer を走らせる。そこでまだ走らせるものがある連鎖 — 毎回答える mock のもとで自身の effect を再び emit する `.ok` reducer — は静止することがないので、そこで止められ、`expect` が何を挙げていてもテストを**失敗**させる。止まった時点の slot を、連鎖が終わったかのように判定することはしない。`actual` は次に走るはずだった reducer を名指す：
 

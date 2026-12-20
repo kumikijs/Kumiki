@@ -92,6 +92,26 @@ export async function main(argv: string[]): Promise<void> {
       process.exit(2);
     }
     console.error(String(e));
+    // Not left to the event loop, which a server or a watcher the verb started would keep alive;
+    // but not before the output is written either, or a slow reader loses what it has not read.
+    await written(process.stdout, process.stderr);
     process.exit(1);
   }
+}
+
+/** Settles once everything written to `streams` so far has been handed to the system. */
+async function written(...streams: NodeJS.WriteStream[]): Promise<void> {
+  await Promise.all(
+    streams.map(
+      (stream) =>
+        new Promise<void>((done) =>
+          stream.write("", (error) => {
+            // A reader that has gone fails the write, and the stream then emits the failure: taken
+            // here, the way `console` takes it, it does not bury the error the run stopped on.
+            if (error) stream.once("error", () => {});
+            done();
+          }),
+        ),
+    ),
+  );
 }
