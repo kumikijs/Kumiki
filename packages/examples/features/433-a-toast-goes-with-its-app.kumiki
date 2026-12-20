@@ -1,0 +1,32 @@
+# Feature: a toast stays up for the duration it asks for, however long, and
+# goes with the app that showed it when that app is disposed
+# (spec/lifecycle.md).
+#
+# The `app.error` reducer below shows a toast for ten minutes, longer than any
+# run waits. Disposing the app, as `kumiki smoke` and `kumiki run` do when they
+# end, takes the toast and its timer away, so the run ends when its scenario
+# does rather than when the toast's time is up.
+#
+# The panic is armed by entering a route rather than by a button: `smoke`
+# drives every button and fails on anything that reaches the error channel,
+# and it never navigates.
+#
+# The scenario beside this file shows no toast before anything fails, and the
+# toast once entering `/boom` panics.
+
+slot secret      : Option(Text) = None
+slot lastMessage : Text         = "none"
+
+# `secret` is None, so `.get` panics, and `app.error` is handed the panic.
+reducer breakOnEnter on=route.enter("/boom") do= lastMessage := secret.get
+
+reducer tell
+    on=app.error
+    do= emit toast({kind: "warn", text: "Something went wrong", duration: Some(Duration.s(600))})
+
+tile Status = column(heading("Status"), text("last: " + lastMessage))
+
+app ToastGoesWithItsApp
+    caps   = [notification.show]
+    routes = {"/" -> Status, "/boom" -> Status, "/404" -> Status}
+    init   = []
