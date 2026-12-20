@@ -316,6 +316,8 @@ tile 参照、またはルート・サブルート・`error-boundary` のター�
 >
 > `Tile-test target "<name>" is a built-in tile — a tile-test can only name a tile the program defines`
 >
+> `<event>(…) names "<name>", a built-in tile — a tile lifecycle event can only name a tile the program defines`
+>
 > `Sub-route "<path>" in tile "<tile>" targets undefined tile "<name>"`
 >
 > `Tile "<tile>" declares error-boundary "<name>", which is not a tile`

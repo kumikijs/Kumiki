@@ -27,6 +27,7 @@ test-expr ::= reducer-test | tile-test | episode-test | property-test
 |---|---|---|
 | `given.slots` / `expect.slots` のキー | slot | [E0103](./errors.md#e0103-undef-ref-undef-slot) |
 | `given.event.target`（`type` が `ui.*` のとき） | tile | [E0105](./errors.md#e0105-undef-tile) |
+| `given.event.type` が `tile.mount(<tile>)` / `tile.unmount(<tile>)` のときの tile | tile | [E0105](./errors.md#e0105-undef-tile) |
 | `given.event.type`（effect の結果 `<effect>.<outcome>` のとき） | effect（宣言されたもの、または標準 effect）と、その 2 つの結果の一方 | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call)、[E0108](./errors.md#e0108-undef-member) |
 | `expect.effects` の要素 | effect（宣言されたもの、または標準 effect） | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | `given.mocks` のキー | effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
@@ -53,7 +54,11 @@ test-expr ::= reducer-test | tile-test | episode-test | property-test
 
 `given.event.type` が名指すのは event であり、その語彙は式レイヤではなくトリガ文法のものである。`target` が tile なのはその event が `ui.*` のときだけで、timer で駆動される reducer は timer 名を書き、effect の結果で駆動される reducer には書く名前が無い。どちらのフィールドも生成されたテストには届かない——payload は event の*その他の*フィールドから作られ、ランナーが適用する reducer はテスト自身の target である——ので、この規則はテストが何を*する*かではなく何を*言っている*かについてのものである。
 
-event の `type` のうち定義を名指すのは effect の結果だけである: `persist.err` は、トリガ `on=persist.err(…)` と同じく、プログラムが同じ名前で他に何を宣言していても effect `persist` を名指す。したがってトリガの語彙——宣言されたもの、または標準の effect と、`ok` / `err`——に従う。宣言されたものでも標準のものでもない effect はその名前の位置で **E0104**（`Reference to undefined effect "<name>"`）、`ok` / `err` 以外の結果はそこで **E0108** になり、その effect が持つ 2 つの結果を示す。テストが書けるそれ以外の `type`——`ui.*`、timer、`route.*`——は定義を名指さない。`app` と `tile` は式ではキーワードなので、テストは `app.*` や `tile.*` を書けない。この検査が無ければ、`type: presist.err` は `ok` になり、`persist` を改名した後に取り残されたテストも同じく `ok` になっていた。
+したがって `type` は式としてではなく、`on=` と同じように読まれる: `app` と `tile` は式の中ではキーワードだが、`type: app.error` や `type: tile.mount(Card)` はここでは event であり、`ui`・`app`・`tile`・`route` の下でトリガ文法に無い event の名前は `on=` がその名前に出すのと同じ構文エラーになる——`type: ui.clik` は `Unknown ui event "clik"`、`type: app.strat` は `Unknown app lifecycle event "app.strat"` である。`timer` を除くそれ以外の名前の下の `<name>.<field>` は effect の結果であり、下で述べるトリガの語彙に従う。`type` にはトリガの引数を書かない。引数はトリガが何に向けられ、何を束縛するかを言うものであり、テストは ui event や timer を `target` で向け、何も束縛しないからである。したがって `type: ui.click(B)`、`type: persist.err($e, _)`、`type: timer(1s)` は `(` の位置での構文エラーになり、それぞれ書くべき形——tile を `target` にした `type: ui.click`、`type: persist.err`、`type: timer`——を示す。tile や route の event の引数は向け先ではなく event の名前の一部なので、`tile.mount(Card)` や `route.enter("/")` はそれを保ち、テストは省いてもよい。
+
+`null` とワイルドカードは、どこにあっても同じ式であり、どこにあっても同じように報告される（E0235、E0109）。それ以外のものは event を名指さず、その最初のトークンの位置での構文エラーになり、`type` が取る形を並べる: 下に何も無い名前（`type: click`、`type: persist`、`type: Click`。値が名前 `type` である省略形 `{type}` もこれに当たる）、`timer` の下の名前（`type: timer.tick`）、そして名前で始まらないもの——`type: (ui.clik)`、`type: "ui.click"`、`type: [x]` など——である。これが無ければ、`type: app.error` は書けず、`type: ui.clik` は `ok` になり、`type: (ui.clik)` も同じだった。
+
+event の `type` のうち定義を名指すものの 1 つは effect の結果である: `persist.err` は、トリガ `on=persist.err(…)` と同じく、プログラムが同じ名前で他に何を宣言していても effect `persist` を名指す。したがってトリガの語彙——宣言されたもの、または標準の effect と、`ok` / `err`——に従う。宣言されたものでも標準のものでもない effect はその名前の位置で **E0104**（`Reference to undefined effect "<name>"`）、`ok` / `err` 以外の結果はそこで **E0108** になり、その effect が持つ 2 つの結果を示す。もう 1 つは `tile.mount(Card)` / `tile.unmount(Card)` の tile である。トリガのものと同じく tile であり、プログラムが定義していない tile はその名前の位置で **E0105** になる。`on=tile.mount(text)` も拒否されるので、組み込みの tile もそこに含まれる。ただし ui event の `target` は組み込みの tile を名指してよい。それ以外の `type`——`ui.*`、timer、`app.*`、`route.*`——は定義を名指さない。この検査が無ければ、`type: presist.err` は `ok` になり、`persist` を改名した後に取り残されたテストも同じく `ok` になっていた。
 
 テストが書く slot の値は、その slot の宣言された型の値である。これはどのテスト種別でも（[§8.5](#_8-5-effect-mock) の multi-step 形の `reducer-test` を含む）、slot の値を書くどのセクションでも同じである: `given.slots` の seed、`expect.slots` の値、`episode-test` の `slots-equal` のレコード。slot 自身の初期値と同じ規則で検査され——`Int` は `Float` に流れ込み、空の `[]` や `{}` は宣言されたコレクション、`None` は宣言された `Option` になり、`where` の refinement は評価されない——型が受け取らない値は、その位置で型エラーになる（**E0201**、レコードやヴァリアントの形が違うときは E0213 / E0214 / E0215 / E0216）。型の違う seed は、アプリが決して取りえない状態から reducer を走らせ、型の違う期待値は、アプリが決して到達しない状態を表明する: `slot count : Int` に対して `given.slots: {count: "5"}` は `count + 1` をテキスト `"51"` にし、`expect.slots: {count: "51"}` はそれに一致してしまう。検査器が型を推論しない値は、まだ slot の型と照合されない: `.map` / `.fold` / `.zip` / `.flat-map` の結果は、slot の型が何であれ `ok` になる。初期値でもテストでも同じである。これは既知の欠落であり、規則ではない（[#959](https://github.com/kumikijs/Kumiki/issues/959)）。`reducer-test` の `expect` の中（[§8.2.2](#_8-2-2-wildcards)）では、`<slots.X>` は slot `X` の値を表すので、`X` の宣言された型の値としてその slot の型と照合される: `slot count : Int` と `slot label : Text` に対して `expect.slots: {count: <slots.label>}` は **E0201** である。`<any-id>` は任意の値に一致するので、どの型とも照合されない。`route` slot はランタイムのもので型は標準の `Route` であり、その seed は必要なフィールドだけを書き、期待値はすべてのフィールドを書く。ワイルドカードはそのフィールドの 1 つの代わりにはなれるが、route 全体の代わりにはなれない（[§8.2.5](#_8-2-5-the-route-slot)）。
 
@@ -65,7 +70,7 @@ event の `type` のうち定義を名指すのは effect の結果だけであ�
 
 いくつかの位置は名前ではなく**形**を検査する。認識できない形に対して lowering が別の主張をしてしまうからである（[E0713](./errors.md#e0713-test-shape-invalid)）：`reducer-test` のモックが `ok(...)` / `err(...)` / `delay(...)` でなければ成功モックになり、`expect.effects` がリストでなければ「effect は何も emit されなかった」という主張になり、effect を名指さない `expect.effects` の要素は、どの reducer も emit しない `?` という effect が emit されたという主張になり、`given` / `expect` / `mocks`（や `given` の `mocks` / `event`）がレコードでなければ空のレコードとして読まれ、書いたはずのセットアップ・主張・台本が起きない。一段下の slot → 値のセクション——`given` の `slots`、`reducer-test` の `expect` の `slots`、`episode-test` の `expect` の `slots-equal`——も同じくレコードであり、そうでなければどの slot も設定せず、どの slot も主張しなかった。`slots-equal` だけはレコードの代わりに裸の名前 `from-log`（ログ自身の最終値）も取る。それ以外のどの位置でも、`from-log` は他と同じただの名前である。
 
-参照グラフもテスト本体を同じように、セクションごとに読む（[AI 編集 §9.2](./ai-edit.md#_9-2-kumiki-cli)）。上で解決される名前はどれもテストからの参照であり、`kumiki refs` はその名前のもとにテストを挙げる。テスト種別のどのセクションも名指さないキーの下には、参照は 1 つも無い。セクション名がセクションであるのは、それが属する `given` / `expect` の最上位だけである——`slots` の下の `mocks` や `effects` は他と同じ slot である。`for-all` の名前は、テストがそれを読むどこでも生成された値であり、同名の `fn` や slot ではない。`kumiki rename` はこれらの名前を、テストが書いたその場所で書き換える：呼び出し、`expect.effects` の要素、`<slots.X>`、event の `target`、event の `type` の effect、そしてレコードのキー——`slots` / `slots-equal` のキー、`mocks` のキー——である。キーを値と兼ねて `{count}` と書くと、1 つのトークンが 2 つの名前になる。値が同じ slot なら、書き換えは両方を改名する。値が別のもの——`for-all` の名前や、モックの台本（`ignore` という effect に対する `{ignore}`）——なら、`rename` はキーと一緒に値まで変えることはせず、その名前を拒否する。
+参照グラフもテスト本体を同じように、セクションごとに読む（[AI 編集 §9.2](./ai-edit.md#_9-2-kumiki-cli)）。上で解決される名前はどれもテストからの参照であり、`kumiki refs` はその名前のもとにテストを挙げる。テスト種別のどのセクションも名指さないキーの下には、参照は 1 つも無い。セクション名がセクションであるのは、それが属する `given` / `expect` の最上位だけである——`slots` の下の `mocks` や `effects` は他と同じ slot である。`for-all` の名前は、テストがそれを読むどこでも生成された値であり、同名の `fn` や slot ではない。`kumiki rename` はこれらの名前を、テストが書いたその場所で書き換える：呼び出し、`expect.effects` の要素、`<slots.X>`、event の `target`、event の `type` の effect や tile、そしてレコードのキー——`slots` / `slots-equal` のキー、`mocks` のキー——である。キーを値と兼ねて `{count}` と書くと、1 つのトークンが 2 つの名前になる。値が同じ slot なら、書き換えは両方を改名する。値が別のもの——`for-all` の名前や、モックの台本（`ignore` という effect に対する `{ignore}`）——なら、`rename` はキーと一緒に値まで変えることはせず、その名前を拒否する。
 
 これらが解決されるまで、テスト本体の名前は何を書いても受理され、lowering は読めないものを捨てていた：何も名指さない slot キーはテストを slot の既定値のまま走らせる——**成功**しながら、自分が用意していない前提を主張していた。`invariant` の中の未定義呼び出しはさらに悪い。property ランナーが trial の例外を捕まえて invariant の反証として描画するため、出力は無実のコードを犯人に仕立てていた。
 
@@ -91,7 +96,13 @@ reducer-test ::= 'reducer-test' identifier
                  'given'  '=' '{' 'slots' ':' record-lit ',' 'event' ':' event-lit '}'
                  'expect' '=' '{' 'slots' ':' record-lit ',' 'effects' ':' effect-list '}'
 
-event-lit ::= '{' 'type' ':' event-pattern (',' kv)* '}'
+event-lit  ::= '{' 'type' ':' event-type (',' kv)* '}'
+event-type ::= 'ui' '.' ui-kind                  ; `target` で向ける
+             | 'timer'                           ; `target` で名指す
+             | identifier '.' ('ok' | 'err')     ; effect の結果
+             | 'app' '.' identifier              ; lifecycle-event の app.* の event のどれか
+             | ('tile.mount' | 'tile.unmount') ('(' identifier ')')?
+             | ('route.enter' | 'route.leave' | 'route.error') ('(' string ')')?
 effect-list ::= '[' (effect-call (',' effect-call)*)? ']'
 ```
 

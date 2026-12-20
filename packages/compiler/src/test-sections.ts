@@ -1,5 +1,6 @@
 import { levenshtein } from "@kumikijs/runtime/text-distance";
 import { type Expr, isTileExpr, type Pos, type TestDef, type TileExpr } from "./ast.ts";
+import { HEAD_EVENTS } from "./event-names.ts";
 
 export const TEST_SECTIONS = {
   "reducer-test": {
@@ -147,12 +148,19 @@ export function testSections<K extends TestKind, P extends TestPart>(
 }
 
 /**
- * A `given.event`'s tile, effect and payload. `type` is the trigger grammar's, not an expression;
- * `target` names a tile only on a `ui.*` event, since a timer or effect-driven reducer is aimed at
- * none, and `<effect>.<outcome>` names the effect, as `on=<effect>.ok(…)` does.
+ * The tile a `given.event` names, and the tile event that names it when `type` does, as
+ * `tile.mount(Card)` does; a ui event's `target` names it under no event.
+ */
+export type EventTile = { name: string; pos: Pos; event?: string };
+
+/**
+ * A `given.event`'s tile, effect and payload. `type` is an event the trigger grammar names, read by
+ * the parser as `on=` reads it. The tile is a ui event's `target`, since a timer or effect-driven
+ * reducer is aimed at none, or the one `tile.mount(…)` / `tile.unmount(…)` is about; an effect's
+ * outcome, `<effect>.<outcome>`, names the effect, as `on=<effect>.ok(…)` does.
  */
 export function eventParts(event: Expr): {
-  tile: { name: string; pos: Pos } | undefined;
+  tile: EventTile | undefined;
   effect: EventEffect | undefined;
   payload: RecordField[];
 } {
@@ -160,11 +168,7 @@ export function eventParts(event: Expr): {
   const type = fields.find((f) => f.name === "type")?.value;
   const target = isUiEventType(type) ? fields.find((f) => f.name === "target")?.value : undefined;
   return {
-    // A capitalised tile name parses as a `Variant`, a lowercase one as a `Ref`.
-    tile:
-      target?.kind === "Variant" || target?.kind === "Ref"
-        ? { name: target.name, pos: target.pos }
-        : undefined,
+    tile: tileOfEventType(type) ?? tileNamedBy(target),
     effect: effectOfEventType(type),
     payload: fields.filter((f) => f.name !== "type" && f.name !== "target"),
   };
@@ -210,20 +214,38 @@ function isUiEventType(type: Expr | undefined): boolean {
  */
 export type EventEffect = { name: string; outcome: string; pos: Pos };
 
-/**
- * The heads of a `<head>.<event>` type that name an event of their own rather than an effect's
- * outcome. A test cannot write `app.*` or `tile.*`, whose heads are keywords in an expression, and
- * it writes a timer bare.
- */
-const NON_EFFECT_EVENT_HEADS: ReadonlySet<string> = new Set(["ui", "route"]);
-
 function effectOfEventType(type: Expr | undefined): EventEffect | undefined {
-  if (type?.kind !== "FieldAccess") return undefined;
-  const head = type.base;
-  // A capitalised effect's name parses as a payload-less `Variant`, a lowercase one as a `Ref`.
-  const named = head.kind === "Ref" || (head.kind === "Variant" && head.payload.length === 0);
-  if (!named || NON_EFFECT_EVENT_HEADS.has(head.name)) return undefined;
+  const head = eventHead(type);
+  if (type?.kind !== "FieldAccess" || head === undefined || HEAD_EVENTS.has(head.name)) {
+    return undefined;
+  }
   return { name: head.name, outcome: type.field, pos: head.pos };
+}
+
+/** The head an event `type` is written under, at its own position: `ui` in `ui.click`. */
+function eventHead(type: Expr | undefined): { name: string; pos: Pos } | undefined {
+  const head =
+    type?.kind === "FieldAccess"
+      ? type.base
+      : type?.kind === "MethodCall"
+        ? type.receiver
+        : undefined;
+  return head?.kind === "Ref" ? head : undefined;
+}
+
+// A capitalised tile name in `target` parses as a `Variant`, a lowercase one as a `Ref`.
+function tileNamedBy(target: Expr | undefined): { name: string; pos: Pos } | undefined {
+  return target?.kind === "Variant" || target?.kind === "Ref"
+    ? { name: target.name, pos: target.pos }
+    : undefined;
+}
+
+function tileOfEventType(type: Expr | undefined): EventTile | undefined {
+  if (type?.kind !== "MethodCall" || eventHead(type)?.name !== "tile") return undefined;
+  const tile = type.args[0];
+  return tile?.kind === "Ref"
+    ? { name: tile.name, pos: tile.pos, event: `tile.${type.method}` }
+    : undefined;
 }
 
 export function givenSection<K extends TestKind>(

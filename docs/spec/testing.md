@@ -28,6 +28,7 @@ what it is:
 |---|---|---|
 | a `given.slots` / `expect.slots` key | a slot | [E0103](./errors.md#e0103-undef-ref-undef-slot) |
 | `given.event.target`, when `type` is a `ui.*` one | a tile | [E0105](./errors.md#e0105-undef-tile) |
+| the tile of a `given.event.type` that is `tile.mount(<tile>)` / `tile.unmount(<tile>)` | a tile | [E0105](./errors.md#e0105-undef-tile) |
 | `given.event.type`, when it is an effect's outcome (`<effect>.<outcome>`) | an effect, declared or standard, and one of its two outcomes | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call), [E0108](./errors.md#e0108-undef-member) |
 | an `expect.effects` entry | an effect, declared or standard | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | a `given.mocks` key | an effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
@@ -67,17 +68,45 @@ generated test — the payload is built from the event's *other* fields, and the
 reducer the runner applies is the test's own target — so this rule is about
 what the test says rather than what it does.
 
-An effect's outcome is the one event `type` that names a definition:
+So `type` is read as `on=` reads it, not as an expression: `type: app.error` and
+`type: tile.mount(Card)` are events there although `app` and `tile` are keywords
+in an expression, and an event name under `ui`, `app`, `tile` or `route` that
+the trigger grammar does not have is the parse error `on=` gives for it —
+`type: ui.clik` is `Unknown ui event "clik"`, `type: app.strat` is
+`Unknown app lifecycle event "app.strat"`. Under any other name but `timer`,
+`<name>.<field>` is an effect's outcome, held to the trigger's vocabulary below.
+It is written without the trigger's arguments, which say what the trigger is
+aimed at and what it binds: a test aims a ui event or a timer with `target` and
+binds nothing. So `type: ui.click(B)`, `type: persist.err($e, _)` and
+`type: timer(1s)` are parse errors at the `(`, each naming the form to write:
+`type: ui.click` with the tile as `target`, `type: persist.err`, `type: timer`.
+The argument of a tile or route event is part of the event's name rather than an
+aim, so `tile.mount(Card)` and `route.enter("/")` keep it, and a test may also
+leave it out.
+
+`null` and a wildcard are the expressions they are anywhere, and reported as
+they are anywhere (E0235, E0109). Anything else names no event, and is a parse
+error at its first token that lists the forms `type` takes: a name with nothing
+under it (`type: click`, `type: persist`, `type: Click`, and the shorthand
+`{type}`, whose value is the name `type`), a name under `timer`
+(`type: timer.tick`), and whatever does not start with a name, such as
+`type: (ui.clik)`, `type: "ui.click"` or `type: [x]`. Without this,
+`type: app.error` could not be written, and `type: ui.clik` checked `ok`, as did
+`type: (ui.clik)`.
+
+An effect's outcome is one of the two event `type`s that name a definition:
 `persist.err` names the effect `persist`, as the trigger `on=persist.err(…)`
 does, whatever else of that name the program declares. So it is held to the
 trigger's vocabulary: a declared or standard effect, and `ok` / `err`. An effect
 that is neither declared nor standard is **E0104** at its name,
 `Reference to undefined effect "<name>"`, and an outcome other than `ok` / `err`
-is **E0108** there, naming the two the effect has. Every other `type` a test can
-write — `ui.*`, a timer, `route.*` — names no definition; `app` and `tile` are
-keywords in an expression, so a test cannot write `app.*` or `tile.*`. Without
-the check, `type: presist.err` checked `ok`, and so did the test left behind
-when `persist` was renamed.
+is **E0108** there, naming the two the effect has. The other is the tile of
+`tile.mount(Card)` / `tile.unmount(Card)`: a tile, as the trigger's is, and one
+the program does not define is **E0105** at its name. A built-in tile is one of
+those, since `on=tile.mount(text)` is refused too, though a ui event's `target`
+may name one. Every other `type` — `ui.*`, a timer, `app.*`, `route.*` — names
+no definition. Without the check, `type: presist.err` checked `ok`, and so did
+the test left behind when `persist` was renamed.
 
 A slot value a test writes is a value of the slot's declared type, in every
 test kind (the multi-step `reducer-test` of [§8.5](#_8-5-effect-mock)
@@ -180,12 +209,12 @@ under `slots`, `mocks` or `effects` is a slot like any other — and a `for-all`
 name is the generated value wherever the test reads it, never the `fn` or slot
 of the same name. `kumiki rename` rewrites each of these names where the test
 wrote it: a call, an `expect.effects` entry, a `<slots.X>`, an event `target`,
-the effect of an event `type`, and a record key — a `slots` / `slots-equal`
-key, a `mocks` key. A key written as its own value, `{count}`, is one token for
-two names. When the value is the same slot, the rewrite renames both. When it
-is something else — a `for-all` name, or a mock's script (`{ignore}` for an
-effect named `ignore`) — `rename` refuses that name rather than change the
-value along with the key.
+the effect or tile of an event `type`, and a record key — a `slots` /
+`slots-equal` key, a `mocks` key. A key written as its own value, `{count}`, is
+one token for two names. When the value is the same slot, the rewrite renames
+both. When it is something else — a `for-all` name, or a mock's script
+(`{ignore}` for an effect named `ignore`) — `rename` refuses that name rather
+than change the value along with the key.
 
 Before any of this was resolved, a name in a test body was accepted whatever it
 said, and the lowering dropped what it could not read: a slot key naming
@@ -217,7 +246,13 @@ reducer-test ::= 'reducer-test' identifier
                  'given'  '=' '{' 'slots' ':' record-lit ',' 'event' ':' event-lit '}'
                  'expect' '=' '{' 'slots' ':' record-lit ',' 'effects' ':' effect-list '}'
 
-event-lit ::= '{' 'type' ':' event-pattern (',' kv)* '}'
+event-lit  ::= '{' 'type' ':' event-type (',' kv)* '}'
+event-type ::= 'ui' '.' ui-kind                  ; aimed with `target`
+             | 'timer'                           ; named with `target`
+             | identifier '.' ('ok' | 'err')     ; an effect's outcome
+             | 'app' '.' identifier              ; one of lifecycle-event's app.* events
+             | ('tile.mount' | 'tile.unmount') ('(' identifier ')')?
+             | ('route.enter' | 'route.leave' | 'route.error') ('(' string ')')?
 effect-list ::= '[' (effect-call (',' effect-call)*)? ']'
 ```
 
