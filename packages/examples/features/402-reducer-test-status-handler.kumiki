@@ -1,0 +1,54 @@
+# Feature (testing.md, http.md): a reducer-test delivers a mocked failure whose
+# status `app.http` routes to the reducer it names, as a mount does.
+#
+# `load` emits `fetchMe()`, and the test mocks it to fail with a 401. No
+# `fetchMe.err` reducer takes the error, but `app.http`'s `on-401` names
+# `signedOut`, so the error reaches it: `session` becomes "anon", and the
+# `navigate` it emits is one of the effects the test expects. A mocked failure
+# that neither an `.err` reducer nor such a reducer takes still fails the test
+# as an unhandled effect error.
+
+type Me = {name: Text}
+
+slot session : Text = "guest"
+
+effect fetchMe cap=http.get
+               in=Unit
+               out=Result(Me, HttpError)
+               map-request={url: "/api/me", decode: Decoder.Json(Me)}
+
+reducer load      on=ui.click(Load)    do= emit fetchMe()
+reducer me        on=fetchMe.ok($m, _) do= session := $m.name
+reducer signedOut on=app.http-401
+                  do= session := "anon"
+                      emit navigate({path: "/login", params: {}, query: {}})
+
+tile Load = button(text="Load") {id: "load"}
+
+tile App = column(text("session=" + session), Load) {pad: "md"}
+
+app ReducerTestStatusHandler
+    caps   = [http.get, nav.push]
+    routes = {"/" -> App, "/login" -> App, "/404" -> App}
+    http   = {on-401: signedOut}
+
+test a-401-signs-out =
+    reducer-test load
+        given  = {
+            slots: {session: "guest"},
+            event: {type: ui.click, target: Load},
+            mocks: {fetchMe: err({status: 401, message: "HTTP 401", body: None})}
+        }
+        expect = {
+            slots: {session: "anon"},
+            effects: [navigate({path: "/login", params: {}, query: {}})]
+        }
+
+test an-ok-result-takes-the-name =
+    reducer-test load
+        given  = {
+            slots: {session: "guest"},
+            event: {type: ui.click, target: Load},
+            mocks: {fetchMe: ok({name: "Ada"})}
+        }
+        expect = {slots: {session: "Ada"}, effects: []}

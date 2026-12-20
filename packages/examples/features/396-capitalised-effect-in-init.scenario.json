@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {
+      "label": "both init entries ran: Audit with the argument init passed, Ping with none",
+      "expect": {
+        "noErrors": true,
+        "state": { "audited": "kumiki:boot", "pinged": "pong" },
+        "domIncludes": ["audited=kumiki:boot", "pinged=pong"]
+      }
+    }
+  ],
+  "effects": {
+    "Audit": [{ "outcome": "ok", "value": { "_tag": "None" } }],
+    "Ping": [{ "outcome": "ok", "value": { "_tag": "Some", "_0": "pong" } }]
+  }
+}

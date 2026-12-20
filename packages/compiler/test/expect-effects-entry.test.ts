@@ -82,6 +82,15 @@ describe("an `expect.effects` entry names an effect", () => {
     expect(summariesOf(program(`${name}(1, 2)`))).toEqual([
       `E0213 Effect "${name}" expects 1 argument(s) but got 2`,
     ]);
+    expect(summariesOf(program(`${name}()`))).toEqual([
+      `E0213 Effect "${name}" expects 1 argument(s) but got 0`,
+    ]);
+  });
+
+  it("reports a capitalised call with no arguments at the entry", () => {
+    expect(locatedSummariesOf(program("persist, Audit()"))).toEqual([
+      'E0213 20:57 Effect "Audit" expects 1 argument(s) but got 0',
+    ]);
   });
 });
 

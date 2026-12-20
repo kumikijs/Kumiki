@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {
+      "label": "no toast before anything fails",
+      "expect": { "noErrors": true, "domExcludes": ["Something went wrong"] }
+    },
+    {
+      "label": "the app.error reducer shows the toast when entering /boom panics",
+      "do": { "navigate": "/boom" },
+      "expect": {
+        "domIncludes": ["Something went wrong"],
+        "errorIncludes": ["panic in reducer \"breakOnEnter\""]
+      }
+    }
+  ]
+}
