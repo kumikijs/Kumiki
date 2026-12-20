@@ -13,11 +13,13 @@ import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
 import {
   bareNameAt,
   eventParts,
+  expectedEffect,
   fitsRecordPosition,
   type GivenSection,
   givenSection,
   isRecordValue,
   isSectionName,
+  NAMES_NO_EFFECT_MESSAGE,
   nearestSection,
   notARecordMessage,
   type RecordPosition,
@@ -40,32 +42,102 @@ import {
 import { effectOutcomeType } from "./effect.ts";
 import { checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
+import { prim } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import { eventPayloadType } from "./reducer.ts";
 import { checkRouteSeed, isTestSlot } from "./slot.ts";
 import { checkTileExpr } from "./tile.ts";
 import { reachesBrokenDefinition, resolveType } from "./types.ts";
 
-function checkWildcardsInKeys(expect: Expr, errors: KumikiError[]): void {
-  const reported = new Set<Expr>();
-  const refuseNested = (key: Expr): void => {
-    if (key.kind === "Wildcard") return;
-    walkExpr(key, (n) => {
-      if (n.kind !== "Wildcard" || reported.has(n)) return;
-      reported.add(n);
-      errors.push({
-        code: "E0109",
-        kind: "test-wildcard-misuse",
-        message: `Test wildcard "${wildcardText(n)}" cannot stand inside a Set member or map key: the member or key is keyed by its whole value, so a wildcard there can only be the whole member or key`,
-        pos: n.pos,
-      });
+type Wildcard = Expr & { kind: "Wildcard" };
+
+/** Where a wildcard of a reducer-test's `expect` stands that the test compares no whole value. */
+type WildcardMisplace = "inside-key" | "in-expression" | "panic" | "effect";
+
+/**
+ * Each wildcard of a reducer-test's `expect` that the test does not compare as a whole value. The
+ * test compares a slot's value, an effect's argument and, within either, a List or Tuple item, a
+ * record field, a map value and a variant payload; a Set member or map key only whole, since it is
+ * keyed by its whole value.
+ */
+function misplacedWildcards(t: TestDef): Map<Wildcard, WildcardMisplace> {
+  const out = new Map<Wildcard, WildcardMisplace>();
+  if (t.testKind !== "reducer-test") return out;
+  const place = (w: Wildcard, where: WildcardMisplace): void => {
+    if (!out.has(w)) out.set(w, where);
+  };
+  const within = (e: Expr, where: WildcardMisplace): void => {
+    walkExpr(e, (n) => {
+      if (n.kind === "Wildcard") place(n, where);
     });
   };
-  walkExpr(expect, (n) => {
-    if (n.kind === "ListLit" && n.asSet) for (const it of n.items) refuseNested(it);
-    if (n.kind === "MapLit") for (const en of n.entries) refuseNested(en.key);
+  const keyed = (key: Expr): void => {
+    if (key.kind !== "Wildcard") within(key, "inside-key");
+  };
+  walkExpr(t.expect as Expr, (n) => {
+    if (n.kind === "ListLit" && n.asSet) for (const it of n.items) keyed(it);
+    if (n.kind === "MapLit") for (const en of n.entries) keyed(en.key);
   });
+  const compared = (e: Expr): void => {
+    switch (e.kind) {
+      case "Wildcard":
+        return;
+      case "RecordLit":
+        for (const f of e.fields) compared(f.value);
+        return;
+      case "ListLit":
+      case "TupleLit":
+        for (const it of e.items) compared(it);
+        return;
+      case "MapLit":
+        for (const en of e.entries) {
+          compared(en.key);
+          compared(en.value);
+        }
+        return;
+      case "Variant":
+        for (const p of e.payload) compared(p);
+        return;
+      default:
+        within(e, "in-expression");
+    }
+  };
+  for (const { section, value } of testSections(t, "reducer-test", "expect")) {
+    switch (section) {
+      case "slots":
+        if (isRecordValue(value)) compared(value);
+        break;
+      case "effects":
+        if (value.kind !== "ListLit") break;
+        for (const it of value.items) {
+          const named = expectedEffect(it);
+          if (it.kind === "Wildcard") place(it, "effect");
+          else if (named) for (const a of named.args ?? []) compared(a);
+          else within(it, "in-expression");
+        }
+        break;
+      case "panic":
+        if (value.kind === "Wildcard") place(value, "panic");
+        else within(value, "in-expression");
+        break;
+      default:
+        assertNever(section);
+    }
+  }
+  return out;
 }
+
+/** What a wildcard that stands at each place is told, after its own text. */
+const MISPLACED_WILDCARD: Record<WildcardMisplace, string> = {
+  "inside-key":
+    "cannot stand inside a Set member or map key: the member or key is keyed by its whole value, so a wildcard there can only be the whole member or key",
+  "in-expression":
+    "cannot be part of an expression: the expression is handed the wildcard itself, not the value it stands for",
+  panic:
+    "cannot stand for the expected panic: the test looks for that text in the panic's message, and a wildcard is no text, so it never matches",
+  effect:
+    "cannot stand for an expected effect: an expected effect is written by its name, and only its arguments can be wildcards",
+};
 
 export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): void {
   checkTestNames(t, sym, errors);
@@ -174,7 +246,14 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
         });
       }
     });
-    checkWildcardsInKeys(t.expect as Expr, errors);
+    for (const [w, where] of misplacedWildcards(t)) {
+      errors.push({
+        code: "E0109",
+        kind: "test-wildcard-misuse",
+        message: `Test wildcard "${wildcardText(w)}" ${MISPLACED_WILDCARD[where]}`,
+        pos: w.pos,
+      });
+    }
     if (!sym.reducers.has(t.target ?? "")) {
       errors.push({
         code: "E0102",
@@ -206,7 +285,7 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
       message: BUILTIN_TILES.has(tileTarget)
         ? `Tile-test target "${tileTarget}" is a built-in tile — a tile-test can only name a tile the program defines`
         : `Reference to undefined tile "${t.target}"`,
-      pos: t.pos,
+      pos: t.targetPos ?? t.pos,
     });
   }
   checkTileTestInput(t, sym, errors);
@@ -318,18 +397,24 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
   }
   if (t.invariant) checkExpr(t.invariant, sym, errors, { ...base, runReducerScope: true });
   if (t.testKind === "reducer-test") {
+    const expected: Ctx = {
+      ...owned,
+      reducerExpect: true,
+      misplacedWildcard: (w) => misplacedWildcards(t).has(w),
+    };
     for (const f of sectionsOf(t, "reducer-test", "expect", errors)) {
       switch (f.section) {
         case "slots":
           if (requireRecord(f.value, "expect.slots", errors)) {
-            checkTestSlotMap(f.value, sym, errors, owned, "expected");
+            checkTestSlotMap(f.value, sym, errors, expected, "expected");
           }
           break;
         case "effects":
-          checkTestEffects(f.value, sym, errors, owned);
+          checkTestEffects(f.value, sym, errors, expected);
           break;
         case "panic":
-          checkExpr(f.value, sym, errors, owned);
+          checkExpr(f.value, sym, errors, expected);
+          checkAgainst(f.value, prim("Text", f.value.pos), sym, errors, expected);
           break;
         default:
           assertNever(f.section);
@@ -587,11 +672,22 @@ function checkTestEffects(list: Expr, sym: SymbolTable, errors: KumikiError[], c
     return;
   }
   for (const item of list.items) {
-    const name = item.kind === "Call" ? item.callee : item.kind === "Ref" ? item.name : undefined;
-    if (name === undefined) {
+    const named = expectedEffect(item);
+    if (named === undefined) {
+      // `null` is E0235 wherever it is written, and a whole-entry wildcard is E0109 from the
+      // placement walk, so neither is also this.
       if (item.kind === "Null") checkExpr(item, sym, errors, ctx);
+      else if (item.kind !== "Wildcard") {
+        errors.push({
+          code: "E0713",
+          kind: "test-shape-invalid",
+          message: NAMES_NO_EFFECT_MESSAGE,
+          pos: item.pos,
+        });
+      }
       continue;
     }
+    const { name, args } = named;
     const input = effectInput(name, sym);
     if (!input) {
       errors.push({
@@ -601,18 +697,44 @@ function checkTestEffects(list: Expr, sym: SymbolTable, errors: KumikiError[], c
         pos: item.pos,
       });
     }
-    if (item.kind !== "Call") continue;
-    for (const a of item.args) checkExpr(a, sym, errors, ctx);
+    if (args === undefined) continue;
+    for (const a of args) checkExpr(a, sym, errors, ctx);
     if (!input) continue;
-    const arity = emitArityError(name, input.inType, item.args.length, sym, item.pos);
+    const arity = emitArityError(name, input.inType, args.length, sym, item.pos);
     if (arity) {
       errors.push(arity);
       continue;
     }
-    const arg = item.args[0];
+    const arg = args[0];
     if (arg) checkAgainst(arg, input.inType, sym, errors, ctx, "E0201", input.omittable);
   }
 }
+
+type MockCall = Expr & { kind: "Call" };
+
+/** `ok(...)` and `err(...)` carry one payload, `()` on a `Unit` half; `delay` its ms and one outcome. */
+const MOCK_ARITY = { ok: 1, err: 1, delay: 2 } as const;
+
+function mockArityError(
+  form: keyof typeof MOCK_ARITY,
+  effect: string,
+  call: MockCall,
+): KumikiError | undefined {
+  const wants = MOCK_ARITY[form];
+  const got = call.args.length;
+  if (got === wants) return undefined;
+  return {
+    code: "E0213",
+    kind: "call-arity-mismatch",
+    message: `Mock "${form}" for "${effect}" expects ${wants} argument(s) but got ${got}`,
+    pos: call.pos,
+  };
+}
+
+type MockOutcome = MockCall & { callee: "ok" | "err" };
+
+const isMockOutcome = (v: Expr | undefined): v is MockOutcome =>
+  v?.kind === "Call" && (v.callee === "ok" || v.callee === "err");
 
 function checkTestMockValues(
   rec: Expr | undefined,
@@ -621,27 +743,36 @@ function checkTestMockValues(
   ctx: Ctx,
   episode = false,
 ): void {
-  const checkOutcome = (effect: string, call: Expr & { kind: "Call" }): void => {
+  const checkOutcome = (effect: string, call: MockOutcome): void => {
     for (const a of call.args) checkExpr(a, sym, errors, ctx);
-    const payload = call.args[0];
-    const outcome = call.callee === "ok" ? "ok" : "err";
-    if (payload) checkAgainst(payload, effectOutcomeType(effect, outcome, sym), sym, errors, ctx);
+    const arity = mockArityError(call.callee, effect, call);
+    if (arity) {
+      errors.push(arity);
+      return;
+    }
+    const [payload] = call.args;
+    if (payload) {
+      checkAgainst(payload, effectOutcomeType(effect, call.callee, sym), sym, errors, ctx);
+    }
   };
   for (const f of recordFieldsOf(rec)) {
     const v = f.value;
     if (episode && v.kind === "Ref" && (v.name === "from-log" || v.name === "ignore")) continue;
-    const outcome = v.kind === "Call" && (v.callee === "ok" || v.callee === "err") ? v : undefined;
-    if (outcome) {
-      checkOutcome(f.name, outcome);
+    if (isMockOutcome(v)) {
+      checkOutcome(f.name, v);
       continue;
     }
     if (v.kind === "Call" && v.callee === "delay" && !episode) {
-      const [ms, inner] = v.args;
-      if (ms) checkExpr(ms, sym, errors, ctx);
-      if (inner?.kind === "Call" && (inner.callee === "ok" || inner.callee === "err")) {
-        checkOutcome(f.name, inner);
-        continue;
+      const arity = mockArityError("delay", f.name, v);
+      for (const [i, a] of v.args.entries()) {
+        if (i === 1 && isMockOutcome(a)) checkOutcome(f.name, a);
+        // An outcome past the count is still mock vocabulary: only its payload holds names.
+        else if (i > 1 && isMockOutcome(a)) for (const p of a.args) checkExpr(p, sym, errors, ctx);
+        // With the count right, a second argument that is no outcome is the E0713 below alone.
+        else if (i !== 1 || arity) checkExpr(a, sym, errors, ctx);
       }
+      if (arity) errors.push(arity);
+      if (arity || isMockOutcome(v.args[1])) continue;
     }
     // An `episode-test`'s mocks have their own diagnostic, one section up.
     if (episode) continue;

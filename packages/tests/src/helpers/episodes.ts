@@ -27,6 +27,16 @@ export function reducerStep(ep: EpisodeLogEntry): ReducerStep {
   return step as ReducerStep;
 }
 
+/** An episode as the log keeps it, less its id and the times each line was written. */
+export function untimed(ep: EpisodeLogEntry): unknown {
+  const { ts: _ts, ...trigger } = ep.trigger;
+  return {
+    trigger,
+    status: ep.status,
+    steps: ep.steps.map(({ ts: _stepTs, ...step }) => step),
+  };
+}
+
 /** The slot values the recorded reducer produced — what a replay must land on. */
 export function afterValues(ep: EpisodeLogEntry): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -64,6 +74,7 @@ export async function replayEpisode(
       reducers: app.reducers,
       effects: app.effects,
       caps: app.caps,
+      http: app.http,
     },
     episodes: [ep],
     mocks: {},
