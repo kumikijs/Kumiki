@@ -121,6 +121,7 @@ describe("a reducer-test's event is the one its reducer runs on", () => {
     ["an effect the program does not have", "persist.err(_, _)", "type: presist.err", "E0104"],
     ["an outcome the effect does not have", "persist.err(_, _)", "type: persist.done", "E0108"],
     ["a tile the program does not have", "tile.mount(B)", "type: tile.mount(Nope)", "E0105"],
+    ["a built-in tile in a tile event", "tile.mount(B)", "type: tile.mount(text)", "E0105"],
     ["a target the program does not have", "ui.click(B)", "type: ui.click, target: Nope", "E0105"],
     ["a `null` type", "ui.click(B)", "type: null", "E0235"],
     ["a wildcard type", "ui.click(B)", "type: <any-id>", "E0109"],

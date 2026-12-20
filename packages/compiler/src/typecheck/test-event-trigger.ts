@@ -76,6 +76,7 @@ function soleReducerRunOn(t: TestDef, sym: SymbolTable): ReducerDef | undefined 
 /**
  * The event a `type` names, or `undefined` where it names none to hold: an expression that is no
  * event (`null`, a wildcard), and an event whose own names do not resolve, which is reported there.
+ * A tile event's tile resolves only to a tile the program defines, as its trigger's does.
  */
 function eventOfType(type: Expr, sym: SymbolTable): NamedEvent | undefined {
   // `timer` is the one event the parser reads as a bare name.
@@ -91,9 +92,7 @@ function eventOfType(type: Expr, sym: SymbolTable): NamedEvent | undefined {
   if (type.kind !== "MethodCall" || type.receiver.kind !== "Ref") return undefined;
   const [arg] = type.args;
   if (type.receiver.name === "tile" && arg?.kind === "Ref") {
-    return tileNamed(arg, sym) === undefined
-      ? undefined
-      : { head: "tile", name: type.method, arg: arg.name };
+    return sym.tiles.has(arg.name) ? { head: "tile", name: type.method, arg: arg.name } : undefined;
   }
   if (type.receiver.name === "route" && arg?.kind === "Str") {
     return { head: "route", name: type.method, arg: JSON.stringify(arg.value) };
@@ -105,7 +104,7 @@ function isEventHead(head: string): boolean {
   return head === "ui" || head === "app" || head === "tile" || head === "route";
 }
 
-/** A tile name the program has, as `target` or a tile event's argument writes it. */
+/** The tile a ui event's `target` names: one the program defines, or a built-in one. */
 function tileNamed(e: Expr, sym: SymbolTable): string | undefined {
   if (e.kind !== "Ref" && e.kind !== "Variant") return undefined;
   return sym.tiles.has(e.name) || BUILTIN_TILES.has(e.name) ? e.name : undefined;
