@@ -42,7 +42,7 @@ describe("kumiki_test", { timeout: 30000 }, () => {
       failed: 1,
       results: [
         {
-          name: "expect-panics",
+          name: "seed-panics",
           pass: false,
           error: "Index 3 is out of range for a List of length 1",
         },

@@ -63,6 +63,23 @@ export type ReducerExpect =
       effects: { effect: string; args: unknown[]; argsSpecified?: boolean }[];
     };
 
+/** A reducer-test's `expect` as its test evaluated it: the expectation, or the panic that stopped it. */
+export type EvaluatedExpect = ReducerExpect | { kind: "unevaluated"; panic: string };
+
+/**
+ * An `expect` that panicked has nothing to compare, so its test fails on the expectation itself,
+ * whatever the reducer did: in a reducer's place its panic would read as the reducer's.
+ */
+export function unevaluatedExpect(name: string, panic: string): TestResult {
+  return {
+    name,
+    pass: false,
+    expected: "an expect that evaluates",
+    actual: panicLine(panic),
+    diffAt: "(expect)",
+  };
+}
+
 export function compareReducerExpect(
   name: string,
   finalSlots: Record<string, unknown>,

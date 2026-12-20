@@ -33,6 +33,7 @@ test-expr ::= reducer-test | tile-test | episode-test | property-test
 | `given.mocks` のキー | effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | すべての式——slot の値、`given.in`、`expect.panic`、`invariant`、モックのペイロード、`episode-test` の `expect` | 式レイヤの規則どおり | E0103 / E0116 など |
 | `expect.panic` | `Text`（テストが求める panic メッセージの一部） | [E0201](./errors.md#e0201-type-mismatch) |
+| `delay` モックのミリ秒 | `Int`（ミリ秒の数） | [E0201](./errors.md#e0201-type-mismatch) |
 | slot の値（`given.slots` / `expect.slots` / `slots-equal`）、`expect.effects` の引数、`given.mocks` のペイロード | slot の宣言された型・effect の `in=` 型・effect の `out=` の該当側の値 | [E0201](./errors.md#e0201-type-mismatch)、[E0213](./errors.md#e0213-call-arity-mismatch)、[E0214](./errors.md#e0214-missing-record-field)、[E0215](./errors.md#e0215-unknown-record-field)、[E0216](./errors.md#e0216-unknown-variant) |
 | `given.event` のフィールド（テストが走らせる reducer のトリガが `$event` の型を宣言しているとき） | その型のフィールドで、そのフィールドの型の値を持つもの | [E0108](./errors.md#e0108-undef-member)、[E0201](./errors.md#e0201-type-mismatch)、[E0213](./errors.md#e0213-call-arity-mismatch)、[E0214](./errors.md#e0214-missing-record-field)、[E0215](./errors.md#e0215-unknown-record-field)、[E0216](./errors.md#e0216-unknown-variant) |
 | `given` / `expect` の**セクション**キー | そのテスト種別が受理する閉じた集合の 1 つ | [E0714](./errors.md#e0714-test-section-unknown) |
@@ -136,6 +137,17 @@ FAIL  addTodo-empty
   actual:   panic: "draft cannot be empty"
   diff at:  (unexpected panic)
 ```
+
+テストの `expect` も式であり、その評価が panic することがある。リストの末尾を越えた添字は読まれて初めて panic するので、`kumiki check` はそれを排除できない。そのためランナーが報告する: テストは `diff at: (expect)` で失敗し、reducer が何をしたかにかかわらず、結果があるはずの位置に期待値の panic を示す。reducer 自身の panic は、期待したものでもそうでないものでも、その代わりには報告されない。そこに示すと原因のように読めるからである。上のテストを `expect = {panic: ["draft cannot be empty"][1]}` で書いた場合：
+
+```
+FAIL  addTodo-empty
+  expected: an expect that evaluates
+  actual:   panic: "Index 1 is out of range for a List of length 1"
+  diff at:  (expect)
+```
+
+`given.mocks` があっても同じように失敗する（[§8.5](#_8-5-effect-mock)）。一方、reducer-test の `given` の panic と、tile-test（[§8.4](#_8-4-tile-snapshot-tests)）や episode-test（[§8.6](#_8-6-episode-replay)）の `expect` の panic は、テスト本体が投げたものとして `error:` 行で報告される（[§8.7.1](#_8-7-1-output)）。
 
 ### 8.2.5 route slot {#_8-2-5-the-route-slot}
 
@@ -412,7 +424,7 @@ test loadUser-success =
 
 `mocks: {effect-name: ok(value) | err(error) | delay(ms, ok(value))}` で任意の effect の結果を差し替える。
 
-outcome は payload を 1 つ運ぶので、`ok(...)` と `err(...)` はちょうど 1 つの引数を取る。`Unit` の側ではそれは `()` であり、`in=Unit` の effect の emit のように `ok()` とは書かず、`ok(())` と書く。`delay(...)` はちょうどミリ秒と outcome 1 つを取る。それ以外の個数はその呼び出しでの [E0213](./errors.md#e0213-call-arity-mismatch)（`Mock "<form>" for "<effect>" expects <n> argument(s) but got <m>`）である。検査がなければ、余分な引数は何も言わずに捨てられ、足りない payload は `null` として `.ok` / `.err` reducer に届く。そのとき `err()` は、`Text` で失敗する `storage.*`・`session.*`・`indexed.*` の effect ではテキスト `"null"` を、それ以外では `null` そのものを届けることになる。`Unit` の側の `()` も `null` なので、そこでの検査は書き方を `ok(())` 1 つに保つ。呼び出しの個数が誤っていても、どの引数の名前も解決され、`delay` の個数を超えた outcome は呼び出しではなく outcome として読まれる。payload を effect の `out=` の片側に照らすのは、その呼び出しの個数が正しいときだけである。`episode-test` の `ok(...)` / `err(...)`（[§8.6](#_8-6-episode-replay)）も同じ規則に従う。
+outcome は payload を 1 つ運ぶので、`ok(...)` と `err(...)` はちょうど 1 つの引数を取る。`Unit` の側ではそれは `()` であり、`in=Unit` の effect の emit のように `ok()` とは書かず、`ok(())` と書く。`delay(...)` はちょうどミリ秒と outcome 1 つを取る。それ以外の個数はその呼び出しでの [E0213](./errors.md#e0213-call-arity-mismatch)（`Mock "<form>" for "<effect>" expects <n> argument(s) but got <m>`）である。検査がなければ、余分な引数は何も言わずに捨てられ、足りない payload は `null` として `.ok` / `.err` reducer に届く。そのとき `err()` は、`Text` で失敗する `storage.*`・`session.*`・`indexed.*` の effect ではテキスト `"null"` を、それ以外では `null` そのものを届けることになる。`Unit` の側の `()` も `null` なので、そこでの検査は書き方を `ok(())` 1 つに保つ。呼び出しの個数が誤っていても、どの引数の名前も解決され、`delay` の個数を超えた outcome は呼び出しではなく outcome として読まれる。payload を effect の `out=` の片側に照らすのは、その呼び出しの個数が正しいときだけである。`episode-test` の `ok(...)` / `err(...)`（[§8.6](#_8-6-episode-replay)）も同じ規則に従う。`delay` のミリ秒は数なので、その `delay` の呼び出しの個数が正しいときにだけ `Int` に照らす。`delay("2s", ok(()))` は `"2s"` での [E0201](./errors.md#e0201-type-mismatch) であり、そこに `true` や `1.5` を書いても同じである。`delay(ms, …)` は直ちに解決する。テストでは時間が仮想で実際には待たず、結果は emit 順に処理するので、`0` や負の数を含め、どの `Int` も通り、`Duration.s(2)` のような `Duration` もミリ秒の数なので通る（[標準ライブラリ §2.2.9](./stdlib.md#_2-2-9-duration)）。
 
 mock のある effect が emit されると、その結果がその effect の `.ok` / `.err` reducer に届く。mock の `value` は reducer の 1 番目の bind に、その結果が答える emit の入力は 2 番目の bind に入る。mock された `err` の `status` を `app.http` が振り向けるとき（`on-401` / `on-403` / `on-5xx`、[認証](./http.md#_6-3-認証)）は、その `err` は名指された reducer にも、effect 自身の `.err` reducer の後に同じ bind で届き、その reducer の emit もループに加わる。マウントでも同じである。どの `.err` reducer にもそうした reducer にも届かない mock の `err` は、黙って通らずにテストを失敗させる（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities) の失敗を黙らせない約束）。
 
@@ -566,7 +578,7 @@ FAIL  counter-display
 
 レポートに出る値 — reducer-test や `episode-test` の `expected` / `actual` 行、property-test の反例、値の矢印の両辺、シナリオの `state` の失敗行の両方の値（[§8.10](#_8-10-the-three-layers-of-tooling-verification)）、`kumiki_run_scenario` が返す `final state` 行 — は JSON で書く。そのため `Text` は引用符付きのままで、`"5"` と `5` は見分けがつく。JSON に表記のない値が二種類あり、それらは `.show` と同じ形で書く（[標準ライブラリ §2.2.7](./stdlib.md#_2-2-7-int-float)）。`Bytes` はその base64 テキストを引用符で囲んだもの（[§2.2.10](./stdlib.md#_2-2-10-bytes)）、有限でない `Float` は `NaN`・`Infinity`・`-Infinity` である。`Bytes.from-bytes([168])` を期待した reducer-test で reducer が `Bytes.from-bytes([1, 2])` を書けば `diff at:  slots.blob  "qA==" -> "AQI="` と報告され、`1.0 / 0.0` を期待したところへ `-1.0 / 0.0` が書かれれば `Infinity -> -Infinity` と報告される。シナリオの `state` も `Bytes` を同じ形で期待する。`"blob": "AQI="` は `Bytes.from-bytes([1, 2])` を保持する slot に一致し、`"blob": "qA=="` は `state blob: expected "qA==", got "AQI="` で失敗する。各インデックスのバイトを並べたオブジェクト `{"0": 1, "1": 2}` も一致する。負のゼロは `.show` と同じく `0` と書く。
 
-本体が例外を投げたテストは、そのテストだけの `FAIL` となり、投げた内容をその下の `error:` 行に示す。ファイル内の他のテストはそのまま実行され、結果を報告する。panic はそのメッセージで示し、メッセージが空なら `KumikiPanic` と示す。それ以外の例外は種類も添えて示す — `TypeError: …` — プログラムではなくコンパイラかランタイムの不具合を指すからである。エラーでない値が投げられた場合は JSON で示す。テスト対象の reducer や tile の panic はこの例外ではなく、テストの結果——期待したもの、または予期しないもの——である（[§8.2.4](#_8-2-4-expecting-a-panic)、[§8.4](#_8-4-tile-snapshot-tests)）。
+本体が例外を投げたテストは、そのテストだけの `FAIL` となり、投げた内容をその下の `error:` 行に示す。ファイル内の他のテストはそのまま実行され、結果を報告する。panic はそのメッセージで示し、メッセージが空なら `KumikiPanic` と示す。それ以外の例外は種類も添えて示す — `TypeError: …` — プログラムではなくコンパイラかランタイムの不具合を指すからである。エラーでない値が投げられた場合は JSON で示す。テスト対象の reducer や tile の panic はこの例外ではなく、テストの結果——期待したもの、または予期しないもの——である（[§8.2.4](#_8-2-4-expecting-a-panic)、[§8.4](#_8-4-tile-snapshot-tests)）。reducer-test の `expect` の panic もこの例外ではなく、そのテストを `diff at: (expect)` で失敗させる（[§8.2.4](#_8-2-4-expecting-a-panic)）。
 
 コンパイルできないファイルではテストはひとつも走らない。ランナーはファイルを解決済みの（絶対）パスで示し、各診断を `kumiki check` と同じく警告、エラーの順に同じ形 — `<severity> <code> <kind> at <line>:<col>: <message>` — で出力し、診断が `test` の中にあればその名前を添える：
 

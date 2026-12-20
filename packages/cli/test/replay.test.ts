@@ -237,12 +237,15 @@ describe("kumiki replay", () => {
   it.each([
     [["ep_nope"], 1, /episode ep_nope not found/],
     [["--mock", "garbage"], 2, /invalid --mock/],
+    [["--mock", "inc: err()"], 2, /an outcome takes exactly one JSON value/],
     [["ep_0001", "ep_0002"], 2, /unexpected positional/],
     [["--until-step", "0"], 2, /--until-step.*positive integer/s],
-  ])("%o exits %i", SPAWN, (args, exit, message) => {
-    const { out, code } = replayCounter(...args);
+  ])("%o exits %i, and replays nothing", SPAWN, (args, exit, message) => {
+    const { out, stdout, code } = replayCounter(...args);
     expect(code).toBe(exit);
     expect(out).toMatch(message);
+    // A replay prints its trace, its slots and its count on stdout; a refusal writes to stderr alone.
+    expect(stdout).toBe("");
   });
 
   it("hands a reducer `app.http` names for a status the result routed to it", SPAWN, () => {
@@ -331,6 +334,26 @@ describe("kumiki replay", () => {
     const { out, code } = runCli(["replay", COUNTER]);
     expect(code).toBe(2);
     expect(out).toMatch(/--from-log/);
+  });
+});
+
+describe("a --mock outcome carries exactly one JSON value", () => {
+  it.each(["ok()", "err()", "ok( )", "err(\t)"])("refuses %j, which names no value", (spec) => {
+    const outcome = spec.slice(0, spec.indexOf("("));
+    expect(() => parseMockArg(`save: ${spec}`)).toThrow(
+      `invalid --mock 'save: ${spec}': an outcome takes exactly one JSON value; write ${outcome}(null) for null`,
+    );
+  });
+
+  it.each([
+    ["ok(null)", { policy: "fixed", outcome: "ok", value: null }],
+    ["err(null)", { policy: "fixed", outcome: "err", value: null }],
+    ['err("quota")', { policy: "fixed", outcome: "err", value: "quota" }],
+    ['ok({"id": "u1"})', { policy: "fixed", outcome: "ok", value: { id: "u1" } }],
+    ["from-log", { policy: "from-log" }],
+    ["ignore", { policy: "ignore" }],
+  ])("reads %j", (spec, policy) => {
+    expect(parseMockArg(`save: ${spec}`)).toEqual({ effect: "save", policy });
   });
 });
 
