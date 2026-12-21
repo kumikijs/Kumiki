@@ -3,7 +3,7 @@ import { atPageRoot, readHttpFixture, testFile, useHttpFixture } from "@kumikijs
 import { A11Y_CODES, compile, type KumikiError, lex, parse } from "@kumikijs/compiler";
 import { nodeRuntimeBundleReader, resolveCapabilities } from "@kumikijs/compiler/node";
 import { exampleLabel } from "@kumikijs/examples";
-import { _stdlib, mount, smoke } from "@kumikijs/runtime";
+import { _stdlib, mount, smoke, type TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { withRoot } from "./dom.ts";
 import { loadApp } from "./load.ts";
@@ -72,13 +72,33 @@ async function expectSurvivesSmoke(file: string): Promise<void> {
   });
 }
 
+/**
+ * What is wrong with `results` as the run of the test blocks `names`: each block that failed, with
+ * what its result says, and each block the run gave no result.
+ */
+export function testBlockFailures(
+  names: readonly string[],
+  results: readonly TestResult[],
+): string[] {
+  const said = ({ expected, actual, diffAt, error }: TestResult): string =>
+    JSON.stringify({ expected, actual, diffAt, error });
+  const ran = new Set(results.map((r) => r.name));
+  return [
+    ...results.filter((r) => !r.pass).map((r) => `${r.name} failed: ${said(r)}`),
+    ...names.filter((name) => !ran.has(name)).map((name) => `${name} has no result`),
+  ];
+}
+
 /** Every test block in the file at `file` passes, as `kumiki test` runs them. */
 async function expectTestBlocksPass(file: string): Promise<void> {
-  // A run loads the program once more, with its tests compiled in: not worth it for no tests.
   const { defs } = parse(lex(readFileSync(file, "utf8")));
-  if (!defs.some((d) => d.kind === "TestDef")) return;
+  const names = defs.flatMap((d) => (d.kind === "TestDef" ? [d.name] : []));
+  // `testFile` compiles and imports the program again, with its tests included; skip that when it
+  // has none.
+  if (names.length === 0) return;
   const results = await testFile(file, resolveCapabilities(file));
-  expect(results.filter((r) => !r.pass)).toEqual([]);
+  const failures = testBlockFailures(names, results);
+  expect(failures, failures.join("\n")).toEqual([]);
 }
 
 /** One thing the corpus guard asks of every example: `run` throws when the example at a path fails it. */
