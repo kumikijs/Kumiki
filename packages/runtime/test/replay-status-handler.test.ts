@@ -27,11 +27,15 @@ const httpError = (status: number) => ({
   body: { _tag: "None" },
 });
 
-/** An effect that asks the host's `http.get` provider, as a compiled HTTP effect does. */
+/**
+ * An effect that asks the host's `http.get` provider, as a compiled HTTP effect declared to fail
+ * with an `HttpError` does.
+ */
 function httpEffect(name: string): EffectSpec {
   return {
     name,
     cap: "http.get",
+    httpError: true,
     invoke: async (input, caps) => {
       const provider = caps.provider("http.get");
       if (!provider) return { kind: "err", value: "no provider" };

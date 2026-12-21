@@ -456,16 +456,25 @@ export function readStatus(value: unknown): number | null {
 /** The status handlers `app.http` names: the reducers a failed result with that status reaches. */
 export type StatusHandlers = Pick<NonNullable<AppShape["http"]>, "on401" | "on403" | "on5xx">;
 
+/** The status handlers an app names, and the effects whose failures may reach them. */
+export type StatusRouting = {
+  http?: StatusHandlers | undefined;
+  effects: Record<string, Pick<EffectSpec, "httpError">>;
+};
+
 /**
- * The reducer `http` names for the status an `err` value carries, which takes that value besides
- * the effect's own `.err` reducers. The live dispatcher, the server pass and replay all route
- * through here, so the three hand the same result to the same reducer.
+ * The reducer `app.http` names for the status a failure of `effect` carries, which takes that value
+ * besides the effect's own `.err` reducers. Only an effect declared to fail with an `HttpError`
+ * fails into one. The live dispatcher, the server pass and replay all route through here, so the
+ * three hand the same result to the same reducer.
  */
 export function statusHandler(
-  http: StatusHandlers | undefined,
+  app: StatusRouting,
+  effect: string,
   value: unknown,
 ): string | undefined {
-  const status = http ? readStatus(value) : null;
+  const { http, effects } = app;
+  const status = http && effects[effect]?.httpError === true ? readStatus(value) : null;
   if (status === null) return undefined;
   if (status === 401) return http?.on401;
   if (status === 403) return http?.on403;

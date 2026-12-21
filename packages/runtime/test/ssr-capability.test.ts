@@ -235,6 +235,7 @@ function deliveryApp(d: Delivery): AppShape {
   const load: EffectSpec = {
     name: "load",
     cap: "http.get",
+    httpError: true,
     invoke: async () => {
       const answer = answers.shift();
       if (!answer) throw new Error("load made an attempt it had no answer for");

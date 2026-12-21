@@ -363,7 +363,8 @@ export const _stdlibTest = {
             r.event.effect === job.effect &&
             r.event.outcome === job.outcome,
         );
-        const handlerName = job.outcome === "err" ? statusHandler(app.http, job.value) : undefined;
+        const handlerName =
+          job.outcome === "err" ? statusHandler(app, job.effect, job.value) : undefined;
         const handler = handlerName ? app.reducers.find((r) => r.name === handlerName) : undefined;
         if (handler) handlers.push(handler);
         if (job.outcome === "err" && handlers.length === 0 && unhandledErr === null) {

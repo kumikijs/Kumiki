@@ -11,9 +11,9 @@ const HANDLERS = ["signedOut", "forbidden", "down"];
  * A program whose `app.http` is `http`, naming a reducer for each status by default, with `test t`
  * the given body. `fetchMe`, `fetchAlias`, `fetchRes` and `fetchWhole` fail with an `HttpError`:
  * `fetchAlias` through an alias of it, `fetchRes` through a generic alias of the `Result`, and
- * `fetchWhole` through an alias of the whole `Result`. `save` fails with `Text`, `digest` with a
- * record that has no `status`, `refuse` with one whose `status` is an `Int`, and `oddity` with one
- * whose `status` is `Text`.
+ * `fetchWhole` through an alias of the whole `Result`, and `mimic` with a record of an `HttpError`'s
+ * fields. `save` fails with `Text`, `digest` with a record that has no `status`, `refuse` with one
+ * whose `status` is an `Int`, and `oddity` with one whose `status` is `Text`.
  */
 function program(body: string, http: string | null = ALL_STATUSES): string {
   return `type Me = {name: Text}
@@ -23,6 +23,7 @@ type Failure = HttpError
 type Res(T) = Result(T, HttpError)
 type MeResult = Result(Me, HttpError)
 type Odd = {status: Text}
+type Lookalike = {status: HttpStatus, message: Text, body: Option(Text)}
 
 slot session : Text = "guest"
 
@@ -43,6 +44,7 @@ effect save cap=storage.write in=Text out=Result(Unit, Text)
 effect digest cap=crypto.hash in=Text out=Result(Text, Problem)
 effect refuse cap=crypto.hash in=Text out=Result(Text, Refusal)
 effect oddity cap=crypto.hash in=Text out=Result(Text, Odd)
+effect mimic cap=crypto.hash in=Text out=Result(Text, Lookalike)
 effect forget cap=storage.write in={key: Text} out=Result(Unit, Text)
 
 reducer load      on=ui.click(Load) do= emit fetchMe()
@@ -53,6 +55,7 @@ reducer store     on=ui.click(Load) do= emit save(session)
 reducer hash      on=ui.click(Load) do= emit digest(session)
 reducer deny      on=ui.click(Load) do= emit refuse(session)
 reducer odd       on=ui.click(Load) do= emit oddity(session)
+reducer imitate   on=ui.click(Load) do= emit mimic(session)
 reducer signedOut on=app.http-401
                   do= session := "anon"
                       emit forget({key: "token"})
@@ -159,22 +162,22 @@ describe("coverage of the reducer `app.http` names for a status", () => {
     ["a Text error counts none", "store", `{save: err("disk full")}`, []],
     ["a record error with no status counts none", "hash", `{digest: err({reason: "x"})}`, []],
     [
-      "a record error of another type counts the one for the status it spells",
+      "a record error of another type counts none, though it spells a status",
       "deny",
       `{refuse: err({status: 403, why: "x"})}`,
-      ["forbidden"],
+      [],
     ],
     [
-      "a status above 599 counts on-5xx's, which has no upper bound",
-      "deny",
-      `{refuse: err({status: 600, why: "x"})}`,
-      ["down"],
-    ],
-    [
-      "a record error of another type that is no record literal counts every one",
+      "a record error of another type that is no record literal counts none",
       "deny",
       "{refuse: err(refusal())}",
-      HANDLERS,
+      [],
+    ],
+    [
+      "a record error of an HttpError's fields counts the one for the status it spells",
+      "imitate",
+      `{mimic: err({status: 403, message: "HTTP 403", body: None})}`,
+      ["forbidden"],
     ],
     [
       "a record error whose status is no number counts none",
@@ -208,9 +211,14 @@ describe("coverage of the reducer `app.http` names for a status", () => {
       HANDLERS,
     ],
     [
-      "a from-log mock of an effect failing with a record whose status is an Int counts every one",
-      "{refuse: from-log}",
+      "a from-log mock of an effect failing with a record of an HttpError's fields counts every one",
+      "{mimic: from-log}",
       HANDLERS,
+    ],
+    [
+      "a from-log mock of an effect failing with a record whose status is an Int counts none",
+      "{refuse: from-log}",
+      [],
     ],
     ["a from-log mock of an effect failing with Text counts none", "{save: from-log}", []],
     [

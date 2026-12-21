@@ -1,5 +1,5 @@
 import type { BuiltinEffectName } from "@kumikijs/runtime";
-import { type TypeEnv, unaliasType, unknownType } from "./assignable.ts";
+import { assignable, type TypeEnv, unaliasType, unknownType } from "./assignable.ts";
 import type { Pos, TypeExpr } from "./ast.ts";
 import { appType, primType, recordType, refType } from "./stdlib-types.ts";
 
@@ -57,6 +57,21 @@ const TEXT_FAILURE_CAPABILITIES: ReadonlySet<string> = new Set([
 /** Whether an effect on `cap` fails with the `Text` its `out=` declares. */
 export function failsWithText(cap: string): boolean {
   return TEXT_FAILURE_CAPABILITIES.has(cap);
+}
+
+const HTTP_ERROR = refType("HttpError");
+
+/**
+ * Whether an effect whose `out=` is `out` fails with an `HttpError`, the only failures the reducer
+ * `app.http` names for a status takes: through any alias, `out` is a `Result` whose error type is
+ * assignable to `HttpError`.
+ */
+export function failsWithHttpError(out: TypeExpr | null, env: TypeEnv): boolean {
+  const result = unaliasType(out, env);
+  if (result?.kind !== "TypeApp" || result.name !== "Result" || result.args.length !== 2) {
+    return false;
+  }
+  return assignable(result.args[1] ?? null, HTTP_ERROR, env);
 }
 
 /** A field of a request, and what the checker holds the value a literal writes for it to. */

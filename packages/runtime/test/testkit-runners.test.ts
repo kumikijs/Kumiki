@@ -317,7 +317,7 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
   const makeFlowApp = (): FlowApp => ({
     slots: { users: { value: {} }, error: { value: "" } },
     live: {},
-    effects: {},
+    effects: { loadUser: { cap: "http.get", httpError: true } },
     caps: [],
     http: { on401: "signedOut" },
     reducers: [
@@ -552,7 +552,7 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
     }): FlowApp => ({
       slots: { log: { value: [] } },
       live: {},
-      effects: {},
+      effects: { fetchMe: { cap: "http.get", httpError: true } },
       caps: [],
       http:
         opts.http === "none"

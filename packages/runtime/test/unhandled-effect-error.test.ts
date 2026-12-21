@@ -119,6 +119,7 @@ function bootFailingApp(taker: Taker): AppShape {
       load: {
         name: "load",
         cap: "",
+        httpError: true,
         invoke: async () => ({ kind: "err", value: { status: 503, message: "busy" } }),
       },
     },

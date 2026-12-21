@@ -281,6 +281,8 @@ reducer handleUnauthorized
 
 ランタイムは `on-401`・`on-403`・`on-5xx` が名指す reducer を、応答が失敗した `HttpError` を `$1`、リクエストのキーを `$2` として呼び出し、それ以外は何も渡さない。その reducer 自身の trigger が何であっても同じである。名指すべき reducer は、上の例のとおり `app.http-401`・`app.http-403`・`app.http-5xx` で宣言したものである。3 つのどれもがどのステータスの呼び出しも受けられるので、1 つの reducer を、3 つのどれで宣言していても、`on-401` と `on-403` の両方から名指してよい。
 
+この呼び出しを受けるのは、`HttpError` で失敗すると宣言した effect の失敗だけである。すなわち `out=` が、別名をいくつ経ても、エラー型が `HttpError` に代入可能な `Result` である effect で、`out=Result(Me, HttpError)` も、`type MeResult = Result(Me, HttpError)` に対する `out=MeResult` もこれに当たる。ほかの effect の失敗は、その値が `status` を持っていても、その effect 自身の `.err` reducer にだけ届く。`type Refusal = {status: Int, message: Text}` に対して `out=Result(Unit, Refusal)` と宣言した `track` は、どのステータスで失敗しても `on-401` が名指す reducer には届かない。
+
 trigger が何であれ、reducer は、この呼び出しが渡さない値を読まない限りこの呼び出しを受けられる。次の場合は、フィールドが書く名前の位置で [E0201](./errors.md#e0201-type-mismatch) になる：
 
 - trigger が `$1` を名前に束縛する effect の `.ok` または `.err` で、`$1` に `HttpError` が代入可能でない型を与える場合：`.ok` の `out=Result(T, E)` の `T`、または storage・session・indexed effect の `.err` の `Text`。`on=refresh.ok($m, _)` を `on-401` のハンドラにすると、`session := $m.name` は `$m` が `HttpError` を保持したまま実行され、そこに `name` はない。`on=refresh.ok(_, _)` や `on=logout.ok()` のように `$1` を束縛しない trigger は、本体に読み違える値を渡さない

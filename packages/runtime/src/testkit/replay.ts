@@ -49,7 +49,7 @@ export type ReplayApp = {
   live: Record<string, unknown>;
   slots: Record<string, SlotMetaLike>;
   reducers: ReducerSpec[];
-  effects: Record<string, Pick<EffectSpec, "errText" | "cap" | "policy">>;
+  effects: Record<string, Pick<EffectSpec, "errText" | "cap" | "policy" | "httpError">>;
   /**
    * What `app.caps` declares. Replay refuses an emit of an effect gated on a capability not
    * listed here, a standard effect by the capability `mount` installs it under. An empty cap and
@@ -351,7 +351,7 @@ function entryPayload(
     lastResultBefore(
       ep,
       firstRed,
-      (s) => s.result === "err" && statusHandler(app.http, s.value) === entry.name,
+      (s) => s.result === "err" && statusHandler(app, s.name, s.value) === entry.name,
     );
   if (!routed)
     return event.kind === "effect" || isStatusHandler(app.http, entry.name) ? undefined : {};
@@ -782,7 +782,7 @@ export function executeEpisode(
           matched++;
         }
       }
-      const name = outcome === "err" ? statusHandler(app.http, value) : undefined;
+      const name = outcome === "err" ? statusHandler(app, eEmit.effect, value) : undefined;
       const handler = name ? app.reducers.find((r) => r.name === name) : undefined;
       if (handler) {
         queue.push({ reducer: handler, payload: { $1: value, $2: eEmit.args?.[0] } });

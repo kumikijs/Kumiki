@@ -747,7 +747,7 @@ export function mountCore(
           matched++;
         }
       }
-      const name = outcome === "err" ? statusHandler(app.http, value) : undefined;
+      const name = outcome === "err" ? statusHandler(app, effect, value) : undefined;
       const handler = name ? app.reducers.find((r) => r.name === name) : undefined;
       if (handler) {
         applyReducer(handler, { $1: value, $2: key }, escaped);

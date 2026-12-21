@@ -205,7 +205,7 @@ async function dispatchEmit(
       matched++;
       followUps.push(...applyReducerOnSsr(r, live, app.slots, payload, logger, dirty));
     }
-    const name = result.kind === "err" ? statusHandler(app.http, result.value) : undefined;
+    const name = result.kind === "err" ? statusHandler(app, emit.effect, result.value) : undefined;
     const handler = name ? app.reducers.find((x) => x.name === name) : undefined;
     if (handler) {
       matched++;
