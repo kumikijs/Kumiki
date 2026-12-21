@@ -1,0 +1,54 @@
+# Feature (http.md): only a failure of an effect declared to fail with an
+# `HttpError` reaches the reducer `app.http` names for its status.
+#
+# `track` fails with a `Refusal`, a record that carries a `status` as well,
+# but no `HttpError`: its 401 reaches `refused`, its own `.err` reducer, and
+# not `signedOut`, so the session stays. `fetchMe` fails with an `HttpError`,
+# so its 401 reaches `signedOut` through `app.http`'s `on-401` as well.
+
+type Me      = {name: Text}
+type Refusal = {status: Int, message: Text}
+
+slot session : Text = "guest"
+slot problem : Text = ""
+
+effect track cap=telemetry.track in={name: Text} out=Result(Unit, Refusal)
+
+effect fetchMe cap=http.get
+               in=Unit
+               out=Result(Me, HttpError)
+               map-request={url: "/api/me", decode: Decoder.Json(Me)}
+
+reducer fire      on=ui.click(TrackBtn) do= emit track({name: "click"})
+reducer refused   on=track.err($r, _)   do= problem := $r.message
+reducer load      on=ui.click(LoadBtn)  do= emit fetchMe()
+reducer me        on=fetchMe.ok($m, _)  do= session := $m.name
+reducer signedOut on=app.http-401       do= session := "anon"
+
+tile TrackBtn = button(text="Track") {id: "track"}
+tile LoadBtn  = button(text="Load") {id: "load"}
+
+tile App = column(text("session=" + session), text("problem=" + problem), TrackBtn, LoadBtn) {pad: "md"}
+
+app StatusHandlerTakesOnlyHttpErrors
+    caps   = [telemetry.track, http.get]
+    routes = {"/" -> App, "/404" -> App}
+    http   = {on-401: signedOut}
+
+test a-refusal-leaves-the-session =
+    reducer-test fire
+        given  = {
+            slots: {session: "guest", problem: ""},
+            event: {type: ui.click, target: TrackBtn},
+            mocks: {track: err({status: 401, message: "locked"})}
+        }
+        expect = {slots: {session: "guest", problem: "locked"}, effects: []}
+
+test an-http-401-signs-out =
+    reducer-test load
+        given  = {
+            slots: {session: "guest"},
+            event: {type: ui.click, target: LoadBtn},
+            mocks: {fetchMe: err({status: 401, message: "HTTP 401", body: None})}
+        }
+        expect = {slots: {session: "anon"}, effects: []}
