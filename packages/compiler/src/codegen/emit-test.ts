@@ -1,3 +1,4 @@
+import { type TypeEnv, unaliasType } from "../assignable.ts";
 import {
   type AppHttpConfig,
   assertNever,
@@ -8,7 +9,6 @@ import {
   type TestDef,
   type TileExpr,
 } from "../ast.ts";
-import { type TypeEnv, unaliasType } from "../assignable.ts";
 import type { CodegenOptions } from "../codegen.ts";
 import { parseEpisodeLogText } from "../episode-log.ts";
 import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
