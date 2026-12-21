@@ -566,7 +566,7 @@ describe("the target is a tile only when the trigger aims at one", () => {
 
   it("accepts an effect-outcome trigger with no target at all", () => {
     const src = withTest(`    reducer-test failed
-        given  = {slots: {label: ""}, event: {type: persist.err}}
+        given  = {slots: {label: ""}, event: {type: persist.err, error: ""}}
         expect = {slots: {label: ""}, effects: []}`);
     expect(codesOf(src)).toEqual([]);
   });
@@ -589,7 +589,7 @@ describe("an effect outcome's `type` names the effect, as the trigger it stands 
   /** A reducer-test of `failed`, which waits on `persist.err`, given an event of `type`. */
   const failedOn = (type: string) =>
     withTest(`    reducer-test failed
-        given  = {slots: {label: ""}, event: {type: ${type}}}
+        given  = {slots: {label: ""}, event: {error: "", type: ${type}}}
         expect = {slots: {label: ""}, effects: []}`);
 
   it.each([

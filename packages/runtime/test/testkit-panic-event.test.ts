@@ -38,9 +38,21 @@ const CASES: {
     seen: { ...BLANK_PANIC, message: "boom" },
   },
   {
+    when: "an app.error reducer is given an effect outcome's fields, as an invariant that also runs an outcome reducer writes them",
+    event: APP_ERROR,
+    written: { message: "boom", error: "disk full", value: 1, key: "draft" },
+    seen: { ...BLANK_PANIC, message: "boom" },
+  },
+  {
     when: "a route.error reducer is given no field",
     event: ITEM_ERROR,
     written: {},
+    seen: { ...BLANK_PANIC, pattern: "/items/:id" },
+  },
+  {
+    when: "a route.error reducer is given an effect outcome's fields",
+    event: ITEM_ERROR,
+    written: { error: "disk full", key: "draft" },
     seen: { ...BLANK_PANIC, pattern: "/items/:id" },
   },
   {

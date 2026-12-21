@@ -352,7 +352,15 @@ union にはメンバー表が無く、フィールドも無い：variant はペ
 
 > `Effect "<name>" has no outcome "<member>": its result is <name>.ok or <name>.err`
 
-**修正**：メンバー名を直す。`recv` が record なら、存在するフィールドを使う。詳細は [List(T)](./stdlib.md#_2-2-3-list-t)。union なら、ペイロードは `match` で読み（`match u with | A(n) -> n | Z -> 0`）、値は丸ごと書く（`u := A(n + 1)`）。ペイロードが宣言するフィールドは、ペイロードを束縛する arm で読み、variant を作り直して書く：`match p with | A(r) -> r.x | Z -> 0`、`p := match p with | A(r) -> A(r.copy(x=r.x + 1)) | Z -> Z`。テストの `given.event.type` では、reducer が待ち受ける結果 `ok` か `err` を書く。
+effect の結果がトリガの reducer に渡すテストの `given.event` のフィールドは、その結果の位置の名前である: `.ok` では `value`、`.err` では `error`、そして `key`（[テスト §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)）。それ以外は `el` も含めて、そのフィールドの位置でこのエラーになる。reducer に届くのは 2 つの位置だけなので、この検査が無ければ `{type: persist.err, el: "disk full"}` は `on=persist.err($e, _)` を `$e` が未定義のまま走らせてしまう。
+
+> `Reducer "<reducer>" runs on <effect>.<outcome>, which hands it no field "<name>": a test's given.event writes the result as "<value|error>" and the input the effect was emitted with as "key"`
+>
+> `Reducers "<a>" and "<b>" read given.event, and neither has a field "<name>" ("<field>" / …)`
+
+2 つ目の形は、invariant が複数の reducer を走らせ、そのうち 1 つが effect の結果の reducer で、どれもそのフィールドを持たない `property-test` である。`$event` の型を宣言しないトリガの reducer はどのフィールドも読むので、invariant がそれを走らせ、`$event` の型を宣言するトリガの reducer を走らせないときは、`el` だけが報告される。
+
+**修正**：メンバー名を直す。`recv` が record なら、存在するフィールドを使う。詳細は [List(T)](./stdlib.md#_2-2-3-list-t)。union なら、ペイロードは `match` で読み（`match u with | A(n) -> n | Z -> 0`）、値は丸ごと書く（`u := A(n + 1)`）。ペイロードが宣言するフィールドは、ペイロードを束縛する arm で読み、variant を作り直して書く：`match p with | A(r) -> r.x | Z -> 0`、`p := match p with | A(r) -> A(r.copy(x=r.x + 1)) | Z -> Z`。テストの `given.event.type` では、reducer が待ち受ける結果 `ok` か `err` を書く。effect の結果がトリガの reducer の `given.event` では、結果を `value` か `error` として、effect が emit されたときの入力を `key` として書く。
 
 ### E0110 `unknown-token-group`
 
@@ -1133,10 +1141,14 @@ record リテラルが、宣言型の要求するフィールドを欠いてい�
 > `Record literal is missing field "<name>" of type <type>`
 >
 > `Record literal is missing field "<name>" of type <type> — an expected "route" is matched on every field, unlike a seed`
+>
+> `given.event is missing field "<field>", which reducer "<reducer>" binds as <bind> on <effect>.<outcome>`
 
 欠けたフィールド 1 つにつき 1 件、リテラルの位置に報告する。2 つ目の形は、テストが書く `route` slot の期待値（`expect.slots` や `slots-equal`）である: ハーネスは `given.slots` の route の seed を空 route で補完するが、期待値は書いたとおりに比較するので、フィールドを欠いたレコードは決して一致しない（[テスト §8.2.5](./testing.md#_8-2-5-the-route-slot)）。
 
-**修正**：フィールドを与えるか、型を変える。route の期待値ではすべてのフィールドを書く。`reducer-test` では、表明しないフィールドに `<any-id>` を書ける。
+3 つ目の形は、effect の結果がトリガの reducer に渡すテストの `given.event` である。その reducer には結果が `.ok` では `value`、`.err` では `error` として、effect が emit されたときの入力が `key` として渡される（[テスト §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)）。トリガが名前で束縛する位置は reducer が読むので、モックの結果がその値を持つのと同じく、テストはそれを書く。`_` で束縛する位置は省いてよい。エラーは `given.event` のレコードの位置、テストが event を書かないときは `given` の位置に報告する。これが無ければ `on=persist.err($e, _)` は `$e` が未定義のまま走るので、error を書かなかったテストは、reducer が何も無いところから作るものを期待することで通ってしまう。
+
+**修正**：フィールドを与えるか、型を変える。route の期待値ではすべてのフィールドを書く。`reducer-test` では、表明しないフィールドに `<any-id>` を書ける。effect の結果では、reducer が束縛する結果を書く: `given.event: {type: persist.err, error: "disk full"}`。
 
 ### E0215 `unknown-record-field`
 

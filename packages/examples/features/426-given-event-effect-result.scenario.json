@@ -1,0 +1,29 @@
+{
+  "steps": [
+    {
+      "label": "nothing is saved yet",
+      "expect": { "noErrors": true, "domIncludes": ["status: idle"] }
+    },
+    {
+      "label": "a save that succeeds hands the persist.ok reducer the note the first test writes as key",
+      "do": { "click": "#save" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["status: saved draft"],
+        "state": { "status": "saved draft" }
+      }
+    },
+    {
+      "label": "a save that fails hands the persist.err reducer the error and key the second test writes",
+      "do": { "click": "#save" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["status: could not save draft: disk full"],
+        "state": { "status": "could not save draft: disk full" }
+      }
+    }
+  ],
+  "effects": {
+    "persist": [{ "outcome": "ok", "value": null }, { "outcome": "err", "value": "disk full" }]
+  }
+}

@@ -1,0 +1,46 @@
+# Feature: a reducer-test hands a reducer an effect's outcome triggers the
+# result it binds, written as the fields the outcome's positions are named by.
+#
+# A result reaches its reducer by position, `persist.err($error, $key)`, so a
+# test writes
+#
+#   reducer failed on=persist.err($e, $note) do= …
+#   given = {event: {type: persist.err, error: "disk full", key: "draft"}}
+#
+# and the reducer runs with `$e` holding "disk full" and `$note` "draft", as it
+# would when a real write of "draft" fails. `error` is held to what `$e` is (the
+# failure's `Text` message on a storage effect), a field the outcome does not
+# have (`el`, `e`) is E0108, and leaving out a position the trigger binds by a
+# name is E0214. A position bound as `_` may be left out.
+
+slot status : Text = "idle"
+
+effect persist cap=storage.write
+               in=Text
+               out=Result(Unit, Text)
+               map-request={key: "notes", value: $1}
+
+reducer add on=ui.click(AddBtn) do=
+    status := "saving"
+    emit persist("draft")
+
+reducer saved  on=persist.ok(_, $note)   do= status := "saved " + $note
+reducer failed on=persist.err($e, $note) do= status := "could not save " + $note + ": " + $e
+
+tile AddBtn = button(text="Save") {id: "save"}
+tile App    = column(AddBtn, text("status: " + status))
+
+app GivenEventEffectResult
+    caps   = [storage.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test saved-names-the-note =
+    reducer-test saved
+        given  = {slots: {status: "saving"}, event: {type: persist.ok, key: "draft"}}
+        expect = {slots: {status: "saved draft"}, effects: []}
+
+test failed-says-why =
+    reducer-test failed
+        given  = {slots: {status: "saving"}, event: {type: persist.err, error: "disk full", key: "draft"}}
+        expect = {slots: {status: "could not save draft: disk full"}, effects: []}
