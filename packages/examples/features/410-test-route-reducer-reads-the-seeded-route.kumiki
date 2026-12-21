@@ -1,0 +1,65 @@
+# Feature (testing.md): a test hands a route reducer the route it seeds as
+# `$route`. A `route.enter`, `route.leave` or `route.error` reducer reads the
+# route it enters, leaves or failed to render as `$route`, and that is the
+# current route while it runs. In a test it is the `route` slot as seeded:
+# the route `given.slots` names, with the empty route's values for the fields
+# it leaves out, or the empty route when it names none. That holds with or
+# without `mocks`, and for `run-reducer` in a `property-test`, where a chained
+# step reads the route the step before it carried on. A reducer on any other
+# trigger is handed no `$route`, in a test as in the app.
+
+slot opened : Text = "none"
+slot left   : Text = "none"
+slot failed : Text = "none"
+
+reducer onOpen
+    on=route.enter("/items/:id")
+    do= opened := $route.path + " #" + $route.params.get-or("id", "-")
+
+reducer onLeave
+    on=route.leave("/items/:id")
+    do= left := $route.path
+
+# The scenario never fires this one: nothing under `/items/:id` throws while
+# it renders. The tests below drive it.
+reducer onFail
+    on=route.error("/items/:id")
+    do= failed := $route.pattern
+
+tile Status
+    = column(
+        text("opened: " + opened),
+        text("left: " + left),
+        text("failed: " + failed))
+      {pad: "lg", gap: "md"}
+
+app TestRouteReducerRoute
+    caps   = []
+    routes = {"/" -> Status, "/items/:id" -> Status, "/404" -> Status}
+    init   = []
+
+test enter-reads-the-seeded-route =
+    reducer-test onOpen
+        given  = {slots: {route: {path: "/items/7", pattern: "/items/:id", params: {"id": "7"}}}}
+        expect = {slots: {opened: "/items/7 #7"}, effects: []}
+
+test leave-reads-a-partial-route =
+    reducer-test onLeave
+        given  = {slots: {route: {path: "/items/9", pattern: "/items/:id"}}}
+        expect = {slots: {left: "/items/9"}, effects: []}
+
+test error-reads-it-beside-mocks =
+    reducer-test onFail
+        given  = {slots: {route: {path: "/items/7", pattern: "/items/:id"}}, mocks: {}}
+        expect = {slots: {failed: "/items/:id"}, effects: []}
+
+test enter-reads-the-empty-route =
+    reducer-test onOpen
+        given  = {slots: {}}
+        expect = {slots: {opened: "/ #-"}, effects: []}
+
+test a-chained-step-reads-the-route =
+    property-test
+        for-all   = {n: Int}
+        given     = {slots: {route: {path: "/items/7", pattern: "/items/:id", params: {"id": "7"}}}}
+        invariant = run-reducer(onOpen).run-reducer(onLeave).slots.left == "/items/7"

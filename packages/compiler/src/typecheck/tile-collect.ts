@@ -17,6 +17,7 @@ import {
 } from "../def-graph.ts";
 import {
   HANDLER_NAMES,
+  handlerForEvent,
   handlerReducerName,
   UI_EVENT_TILE_KINDS,
   WRAPS_FOCUSED,
@@ -425,7 +426,21 @@ export function namedByHandler(reducer: string, sym: SymbolTable): boolean {
   return named.has(reducer);
 }
 
-function collectHandlerReducers(expr: TileExpr, out: Set<string>): void {
+/** Whether the tile renders a handler for `ev` that names the reducer, as `onClick=r` does for a click. */
+export function wiresReducer(tile: string, ev: string, reducer: string, sym: SymbolTable): boolean {
+  const def = sym.tiles.get(tile);
+  const handler = handlerForEvent(ev);
+  if (def === undefined || handler === undefined) return false;
+  const named = new Set<string>();
+  collectHandlerReducers(def.body, named, new Set([handler]));
+  return named.has(reducer);
+}
+
+function collectHandlerReducers(
+  expr: TileExpr,
+  out: Set<string>,
+  handlers: ReadonlySet<string> = HANDLER_NAMES,
+): void {
   const add = (value: Expr | TileExpr): void => {
     const name = handlerReducerName(value);
     if (name !== null) out.add(name);
@@ -433,20 +448,20 @@ function collectHandlerReducers(expr: TileExpr, out: Set<string>): void {
   switch (expr.kind) {
     case "TileFor":
     case "TileWhen":
-      collectHandlerReducers(expr.body, out);
+      collectHandlerReducers(expr.body, out, handlers);
       return;
     case "TileIf":
-      collectHandlerReducers(expr.consequent, out);
-      collectHandlerReducers(expr.alternate, out);
+      collectHandlerReducers(expr.consequent, out, handlers);
+      collectHandlerReducers(expr.alternate, out, handlers);
       return;
     case "TileMatch":
-      for (const arm of expr.arms) collectHandlerReducers(arm.body, out);
+      for (const arm of expr.arms) collectHandlerReducers(arm.body, out, handlers);
       return;
     case "TileCall":
-      for (const p of expr.props) if (HANDLER_NAMES.has(p.name)) add(p.value);
+      for (const p of expr.props) if (handlers.has(p.name)) add(p.value);
       for (const a of expr.args) {
-        if (a.name !== undefined && HANDLER_NAMES.has(a.name)) add(a.value);
-        else if (isTileExpr(a.value)) collectHandlerReducers(a.value, out);
+        if (a.name !== undefined && handlers.has(a.name)) add(a.value);
+        else if (isTileExpr(a.value)) collectHandlerReducers(a.value, out, handlers);
       }
       return;
     default:

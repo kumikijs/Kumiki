@@ -330,7 +330,7 @@ The scope is named however close another name in scope is: the read is out of sc
 
 ### E0104 `undef-effect` / `init-not-effect-call`
 
-The target of an `emit`, or the effect a reducer waits on in `on=<effect>.ok(…)` / `.err(…)`, refers to an undefined effect. A misspelled selector leaves the reducer waiting for a result nothing produces, which is indistinguishable from an effect that never completes. An `app.init` entry is validated the same way — the grammar makes it an effect call ([§1.12](./language.md#_1-12-application-entry-app)), so the same capability and argument checks apply, and the built-in effects (`toast`, `navigate`, `log`, …) are equally legal there.
+The target of an `emit`, or the effect a reducer waits on in `on=<effect>.ok(…)` / `.err(…)`, refers to an undefined effect. A misspelled selector leaves the reducer waiting for a result nothing produces, which is indistinguishable from an effect that never completes. An `app.init` entry is validated the same way — the grammar makes it an effect call ([§1.12](./language.md#_1-12-application-entry-app)), so the same capability and argument checks apply, and the built-in effects (`toast`, `navigate`, `log`, …) are equally legal there. A test's `given.event.type` written as an effect's outcome (`type: persist.err`) names the effect as the trigger does, and is held to the same check at the effect's name ([Testing §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)); without it a misspelt or renamed effect there checked `ok`.
 
 > `Reference to undefined effect "<name>"`
 
@@ -355,6 +355,8 @@ A tile reference, or the target of a route, a sub-route or an error-boundary, re
 > `Route "<path>" targets undefined tile "<name>"`
 >
 > `Tile-test target "<name>" is a built-in tile — a tile-test can only name a tile the program defines`
+>
+> `<event>(…) names "<name>", a built-in tile — a tile lifecycle event can only name a tile the program defines`
 >
 > `Sub-route "<path>" in tile "<tile>" targets undefined tile "<name>"`
 >
@@ -386,7 +388,19 @@ A union has no member table, and no fields either: a variant carries its payload
 
 When the name is a member of other receivers, the message ends with `— it is a member of <receivers>`, naming them (`Type "Result" has no member ".filter" — it is a member of Map / Set / List / Option`). `<T>` is the receiver the member table reads, through any alias, `where` or `nominal` over it — and a `Duration` is named `Duration`, not the `Int` it is a `nominal` over (`Type "Duration" has no member ".ms"`). On a union the name is followed by `— a union has no fields; read a variant's payload with a match`, before any `— it is a member of <receivers>` (`Type "Foo(Int)" has no member ".keys" — a union has no fields; read a variant's payload with a match — it is a member of Map`), and `<T>` is the union as the program writes it: `"U"` for a slot declared `U`, `"A(Int) | Z"` for one declared with the union inline.
 
-**Fix**: Correct the member name, or — if `recv` is a record — use a field that exists. See [List(T)](./stdlib.md#_2-2-3-list-t). On a union, read the payload with a `match` (`match u with | A(n) -> n | Z -> 0`), and write the value whole (`u := A(n + 1)`). A field a payload declares is read in the arm that binds the payload, and written by building the variant again: `match p with | A(r) -> r.x | Z -> 0`, and `p := match p with | A(r) -> A(r.copy(x=r.x + 1)) | Z -> Z`.
+A test's `given.event.type` written as an effect's outcome reads the member as the outcome, as the trigger `on=<effect>.ok(…)` / `.err(…)` does, and an effect has two: `ok` and `err`. Any other (`type: persist.done`) is this error at the effect's name ([Testing §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)).
+
+> `Effect "<name>" has no outcome "<member>": its result is <name>.ok or <name>.err`
+
+A test's `given.event`, handed to a reducer an effect's outcome triggers, has the fields the outcome's positions are named by: `value` on `.ok` or `error` on `.err`, and `key` ([Testing §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)). Any other, `el` included, is this error at the field: nothing but the two positions reaches the reducer, so without the check `{type: persist.err, el: "disk full"}` would run `on=persist.err($e, _)` with `$e` undefined.
+
+> `Reducer "<reducer>" runs on <effect>.<outcome>, which hands it no field "<name>": a test's given.event writes the result as "<value|error>" and the input the effect was emitted with as "key"`
+>
+> `Reducers "<a>" and "<b>" read given.event, and neither has a field "<name>" ("<field>" / …)`
+
+The second form is a `property-test` whose invariant runs several reducers, one of them an effect's outcome's, none of which has the field. A reducer whose trigger types no `$event` reads any field, so where the invariant runs one and no reducer whose trigger types `$event`, only `el` is reported.
+
+**Fix**: Correct the member name, or — if `recv` is a record — use a field that exists. See [List(T)](./stdlib.md#_2-2-3-list-t). On a union, read the payload with a `match` (`match u with | A(n) -> n | Z -> 0`), and write the value whole (`u := A(n + 1)`). A field a payload declares is read in the arm that binds the payload, and written by building the variant again: `match p with | A(r) -> r.x | Z -> 0`, and `p := match p with | A(r) -> A(r.copy(x=r.x + 1)) | Z -> Z`. In a test's `given.event.type`, write the outcome the reducer waits on, `ok` or `err`; in the `given.event` of a reducer an effect's outcome triggers, write the result as `value` or `error`, and the input the effect was emitted with as `key`.
 
 ### E0110 `unknown-token-group`
 
@@ -1125,7 +1139,7 @@ An application passes a different number of arguments than the thing it applies 
 | `x.m(...)` on a stdlib method | the arguments its lowering reads | `Method ".<m>" expects <n> argument(s) but got <m>` |
 | `x.m(f)` with a `fn` name as the fragment ([E0127](#e0127-fn-as-value)) | the positionals the fragment binds, at least one | `Function "<name>" expects <n> argument(s) but .<m> supplies at most <k>` (or `needs at least 1`, `supplies exactly 2 — the accumulator and the element` on `.fold`, `on "<T>" supplies 1 — …` over a receiver that is not a key/value pair) |
 | `x.get-or(...)` | the **receiver**, which selects the reading | `Method ".get-or" on "<T>" expects <n> argument(s) (…) but got <m> — "…" is the "<U>" reading` |
-| `x.get(...)` | the **receiver**, which selects the reading | `Method ".get" on "<T>" …, but got <m> — "…" is the "<U>" reading` |
+| `x.get(...)`, or `x.get` written bare | the **receiver**, which selects the reading | `Method ".get" on "<T>" …, but got <m> — "…" is the "<U>" reading` |
 | `"/p" -> T` in `app.routes` | no argument, so no `in=` | `Route "<path>" targets tile "<name>", which expects 1 argument(s) — a route target is rendered with none` |
 | `"/p" -> T` in a tile's `sub-routes` | the same | `Sub-route "<path>" in tile "<parent>" targets tile "<name>", which expects 1 argument(s) — a route target is rendered with none` |
 | `given.in` in a `tile-test` | its target's `in=`, so one when it declares one and none otherwise | `Tile "<name>" expects <n> argument(s) but got <m>` |
@@ -1143,6 +1157,8 @@ A **program's own union** that reads as an `Option` or a `Result` ([Standard Lib
 A receiver whose type is undecidable raises nothing about *which* reading was meant: the count selects one but decides nothing about whether it is the right one, and a false error on a dynamic receiver is worse than the silence. A count past **both** readings is reported on any receiver, decidable or not — neither reading takes more than two arguments (one, for `.get`), and the lowering reads exactly that many, so an extra would be dropped without a word.
 
 For `.get` the minimum alone could not state the rule, because the two readings disagree about it: the table says one, which is the `Map` / `List` reading, so `o.get()` was told it "expects 1 argument(s)" on a receiver that takes none, while the opposite mistake — `o.get(1)` — cleared the minimum and was reported by nothing at all. The result type is no help either, since a count its receiver does not take resolves to nothing and is therefore checked against nothing.
+
+Written bare, `.get` is still that call. `o.get` may drop its parentheses because the `Option` / `Result` reading takes nothing, so a bare `m.get` or `xs.get` on a `Map` or a `List` is the zero-argument `.get()` on that receiver, held to the same count and reported with the same message: `Method ".get" on "Map" expects 1 argument (key) but got 0 — ".get" with no arguments is the "Option" / "Result" reading`. Unreported, it reached the unwrapping helper, which hands back a value without a `_tag` unchanged, so `v := m.get` put the whole map in the `Option(Int)` slot `v`, and `xs.get` the whole list. On an `Option`, a `Result`, or a program union that reads as one, the bare `.get` is the unwrap as before, and a receiver whose type is undecidable raises nothing, as above.
 
 A **`tile-test`** applies its target the way a tile body does — the lowering applies `App._tilesById["<T>"]` to `given.in` ([Testing §8.4](./testing.md#_8-4-tile-snapshot-tests)) — so `given.in` is that application's argument, counted as one when it is written and none when it is not, and the message is the tile form's. Missing, the target was applied to `undefined`: the first read of it threw a bare `TypeError: Cannot read properties of undefined` — no test name, no position, no code, the shape this band indicts for `t.format()` below. Nothing catches it, so it reached the CLI and printed as that bare line, and every other test in the file lost its result with it. Written where the target declares no `in=`, it was dropped, and the test asserted a render that never saw the value it was written for.
 
@@ -1165,10 +1181,14 @@ A record literal omits a field its declared type requires. Kumiki records have n
 > `Record literal is missing field "<name>" of type <type>`
 >
 > `Record literal is missing field "<name>" of type <type> — an expected "route" is matched on every field, unlike a seed`
+>
+> `given.event is missing field "<field>", which reducer "<reducer>" binds as <bind> on <effect>.<outcome>`
 
 One diagnostic is reported per missing field, at the literal. The second form is a test's expected value of the `route` slot, in `expect.slots` or a `slots-equal`: the harness completes a `given.slots` seed of the route from the empty route, but compares an expectation as written, so a record leaving a field out could never match ([Testing §8.2.5](./testing.md#_8-2-5-the-route-slot)).
 
-**Fix**: Supply the field, or change the type. For an expected route, write every field; in a `reducer-test`, `<any-id>` may stand for each one the test does not assert.
+The third form is a test's `given.event` for a reducer an effect's outcome triggers, which is handed the result as `value` on `.ok` or `error` on `.err`, and the input the effect was emitted with as `key` ([Testing §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)). A position the trigger binds by a name is read by the reducer, so the test writes it, as a mock's outcome carries its value; one it binds as `_` may be left out. The error is at the `given.event` record, or at `given` when the test writes no event. Without it, `on=persist.err($e, _)` would run with `$e` undefined, so a test that left the error out would pass by expecting what the reducer makes of nothing.
+
+**Fix**: Supply the field, or change the type. For an expected route, write every field; in a `reducer-test`, `<any-id>` may stand for each one the test does not assert. For an effect's outcome, write the result the reducer binds: `given.event: {type: persist.err, error: "disk full"}`.
 
 ### E0215 `unknown-record-field`
 
@@ -1387,9 +1407,9 @@ An `error` tile names neither a slot nor a path into one ([Forms §5.7.1](./form
 >
 > `error(field=…) cannot step through an index into "<T>": a path's index names a List element or a Map entry (see docs/spec/forms.md)`
 
-The tile renders the failure of a place: the slot its field's root names, at or below the path the field's steps take. The first form is a root that is no slot: a literal, a local name (a `for` variable, a tile's `$1`), the `route` slot, whose type carries no refinement to fail, an expression that computes a value, or a `for` or a `when`, which a named argument holds as a tile. The second is an `error()` with no `field=` at all. A `field` written in the `{…}` block is the same prop, read and judged as `field=` is, except in a tile-test's `expect`: an expected tree compares named arguments only ([Testing §8.4](./testing.md#_8-4-tile-snapshot-tests)), so a `field` in its block is not read, and is the third form. The others are a step that is no step of a path: a member that derives a value (`.length`, or `.get` on a `Map`), a step into a `Tuple`, or a member step into a union other than `.get` on one read as an `Option` or a `Result` ([Forms §5.7.1](./forms.md#_5-7-1-refinement-violation-of-an-individual-field)), a call, or an index into a record. None of them names a place a failure could be at, so the tile could never render a message, whatever the slot held. A text literal that spells a slot's name gets the fix, since that slot is the likely meaning, unless a local of that name hides the slot there. Only the first step that names no place is reported.
+The tile renders the failure of a place: the slot its field's root names, at or below the path the field's steps take. The first form is a root that is no slot: a literal, a local name (a `for` variable, a tile's `$1`), the `route` slot, whose type carries no refinement to fail, an expression that computes a value, or a `for` or a `when`, which a named argument holds as a tile. The second is an `error()` with no `field=` at all. A `field` written in the `{…}` block is the same prop, read and judged as `field=` is, except in a tile-test's `expect`: an expected tree compares named arguments only ([Testing §8.4](./testing.md#_8-4-tile-snapshot-tests)), so a `field` in its block is not read, and is the third form. The others are a step that is no step of a path: a member that derives a value (`.length`, or `.keys` on a `Map`), a step into a `Tuple`, or a member step into a union other than `.get` on one read as an `Option` or a `Result` ([Forms §5.7.1](./forms.md#_5-7-1-refinement-violation-of-an-individual-field)), a call, or an index into a record. None of them names a place a failure could be at, so the tile could never render a message, whatever the slot held. A text literal that spells a slot's name gets the fix, since that slot is the likely meaning, unless a local of that name hides the slot there. Only the first step that names no place is reported.
 
-The other codes a field can carry are not reported again as E0230: a name that resolves to nothing is [E0103](#e0103-undef-ref-undef-slot), a `fn` named without a call [E0127](#e0127-fn-as-value), a field the record lacks, or a field step into a union, [E0108](#e0108-undef-member), a member named without the arguments it takes [E0213](#e0213-call-arity-mismatch), a `List` index that is no `Int` or a `Map` key of another type [E0201](#e0201-type-mismatch), an index into a `Set` [E0232](#e0232-index-into-set), an index into a scalar, an `Option`, a `Result`, a `Tuple` or a union [E0238](#e0238-unindexable-read), a call to a name no `fn` defines, such as a tile written as a value (`error(field=text("form"))`), [E0116](#e0116-undef-call), and a step into a slot whose type names nothing [E0117](#e0117-undef-type).
+The other codes a field can carry are not reported again as E0230: a name that resolves to nothing is [E0103](#e0103-undef-ref-undef-slot), a `fn` named without a call [E0127](#e0127-fn-as-value), a field the record lacks, or a field step into a union, [E0108](#e0108-undef-member), a member named without the arguments it takes, `.get` on a `Map` or a `List` among them, [E0213](#e0213-call-arity-mismatch), a `List` index that is no `Int` or a `Map` key of another type [E0201](#e0201-type-mismatch), an index into a `Set` [E0232](#e0232-index-into-set), an index into a scalar, an `Option`, a `Result`, a `Tuple` or a union [E0238](#e0238-unindexable-read), a call to a name no `fn` defines, such as a tile written as a value (`error(field=text("form"))`), [E0116](#e0116-undef-call), and a step into a slot whose type names nothing [E0117](#e0117-undef-type).
 
 **Fix**: Name the slot, or the field of it whose message belongs here — `error(field=form)` for any failure in `form`, `error(field=form.email)` for the email's alone. Name an element by its index or key: `error(field=rows[0].email)`, or `error(field=rows[i].email)` for the element the slot `i` names.
 
@@ -1940,7 +1960,7 @@ A literal `icon(name="<x>")` or `icon() {name: "<x>"}` reference whose name is n
 
 **Fix**: Correct the typo, register the custom path in `theme.icons`, or install `@kumikijs/icons` so the built-in name is in scope.
 
-Testing-DSL invariants (currently E0712 to E0715; E0710–E0719 reserved for this purpose) fire only inside test-family definitions and do not require an opt-in flag.
+Testing-DSL invariants (currently E0712 to E0716; E0710–E0719 reserved for this purpose) fire only inside test-family definitions and do not require an opt-in flag.
 
 ### E0712 `episode-mock-invalid`
 
@@ -2055,6 +2075,41 @@ Every `Inf` holds another `Inf`, so there is no first one to build: the field `x
 It is reported at the `for-all` field. An error in the type, or in a definition it reaches, is reported by its own code instead, and the field is not asked about its generator as well: a name that resolves to nothing ([E0117](#e0117-undef-type)), a type given the wrong number of arguments, a bare `Tuple` among them ([E0210](#e0210-type-arity-mismatch)), a refinement that cannot be checked ([E0803](#e0803-unimplemented-refinement), [E0804](#e0804-refinement-args-invalid)), or a definition that resolves to itself ([E0009](#e0009-type-cycle)).
 
 **Fix**: Generate a type the property can be stated over — a recursive type given a way to end (`next: Option(Inf)`), the part of a type that does not hold the `File`, or refinements some value passes — or write the case as a reducer-test. Codegen asks the same question, so a caller that skips `check` gets this code as a thrown error rather than a descriptor with a hole in it.
+
+### E0716 `test-event-mismatch`
+
+A test's `given.event` writes a `type` that no reducer it runs runs on, or a `target` that is not what the trigger of the reducer that runs on the event aims at: for a `ui.*` trigger its tile, and for a timer its `name=` ([Testing §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)). Neither field reaches the generated test: the runner applies the test's own reducer and hands it the event's other fields. So such a test passes either way, while it says the reducer runs on an event it does not:
+
+```kumiki invalid
+slot status : Text = "idle"
+
+reducer clicked on=ui.click(AddBtn) do= status := "clicked"
+reducer oops on=app.error do= status := $event.message
+
+tile AddBtn = button(text="Add")
+tile App    = column(AddBtn, text(status))
+
+test oops-as-click =
+    reducer-test oops
+        given  = {slots: {status: "idle"}, event: {type: ui.click, target: AddBtn, message: "boom"}}
+        expect = {slots: {status: "boom"}, effects: []}
+```
+
+`oops` runs on `app.error`, and the test says a click runs it. Without the check, it passes, and goes on passing when the trigger changes and the test does not.
+
+> `` `type: <event>` is not the event reducer "<reducer>" runs on, `<trigger>`: write `type: <its event>`, or leave `type` out ``
+>
+> `` `target: <tile>` is not the tile reducer "<reducer>" runs on, `<trigger>`: write `target: <its tile>`, or leave `target` out ``
+>
+> `` `type: <event>` matches none of the events the invariant's reducers run on ("<reducer>" on `<trigger>`, …): write one of them, or leave `type` out ``
+>
+> `` `target: <name>` is not the timer reducer "<reducer>" runs on: write `target: <its name>`, or leave `target` out ``
+>
+> `` `target: <name>` is not the timer reducer "<reducer>" runs on, which has no `name=`: leave `target` out ``
+
+The event is the same when its head and name are: `ui.click`, `app.error`, `persist.err`, `timer`. A tile or route event is also held to the tile or pattern both name, and one written without its argument (`type: tile.mount`) is that event for any. `<trigger>` is the trigger as `on=` writes it, without an effect outcome's binds or a timer's arguments; `<its event>` is the form a test writes, so a ui trigger's tile goes in `target`, not in `type`. The reducers are a `reducer-test`'s target, or those a `property-test`'s invariant runs; an invariant that runs none holds the event to nothing. `target` is held to the one reducer that runs on the event, which is the reducer the test runs where `type` is left out, and to none where several do. For a `ui.*` trigger it is the trigger's tile, any tile for `on=ui.click(_)`, or a tile that renders a handler for the event naming the reducer (`tile Plus = button(onClick=tap)` for `on=ui.click(Sink)`); a trigger's `#id` is not written in a test, and with `type` left out a tile the program does not have is [E0105](#e0105-undef-tile). For a timer it is the trigger's `name=`, and a trigger with no `name=` takes no `target`. A `target` given to any other event is not read. When both `type` and `target` are wrong, `type` alone is reported. A test of a reducer the program does not have ([E0102](#e0102-undef-reducer)) is not reported. A `type` already wrong on its own terms is reported for that alone: one naming an undefined effect ([E0104](#e0104-undef-effect-init-not-effect-call)) or tile ([E0105](#e0105-undef-tile)), an outcome the effect does not have ([E0108](#e0108-undef-member)), or no event, such as `null` or a wildcard. A `target` naming an undefined tile is [E0105](#e0105-undef-tile) and is not compared with the trigger, while `type` still is, so for `on=ui.click(B)`, `type: ui.hover, target: Nope` is reported twice: E0105 at `Nope`, and E0716 at `type`.
+
+**Fix**: Write the event the reducer runs on, test the reducer that runs on the event the test writes, or leave `type` out.
 
 ## E08xx — Runtime Hazards
 

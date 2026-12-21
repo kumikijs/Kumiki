@@ -1,0 +1,53 @@
+# Feature: a test's `given.event` writes the event the reducer it runs runs
+# on. `type` is held to the reducer's trigger, and a ui event's `target` to
+# the tile the trigger aims at:
+#
+#   reducer added on=ui.click(AddBtn) do= …
+#   given = {event: {type: ui.click, target: AddBtn}}
+#                          ^^^^^^^^          ^^^^^^ the trigger's tile
+#                          the trigger's event
+#
+# Neither field reaches the generated test, so a test of `added` written with
+# `type: app.error`, or with `target: ClearBtn`, would still pass while it
+# said something untrue of `added`. `kumiki check` reports it instead (E0716):
+#
+#   `type: app.error` is not the event reducer "added" runs on,
+#   `ui.click(AddBtn)`: write `type: ui.click`, or leave `type` out
+#
+# A test that leaves `type` out is held by its `target` alone.
+
+slot count  : Int  = 0
+slot status : Text = "fine"
+
+reducer added   on=ui.click(AddBtn)   do= count := count + 1
+reducer cleared on=ui.click(ClearBtn) do= count := 0
+reducer crashed on=app.error          do= status := "crashed: " + $event.message
+
+tile AddBtn   = button(text="Add") {id: "add"}
+tile ClearBtn = button(text="Clear") {id: "clear"}
+tile App      = column(AddBtn, ClearBtn, text("count: " + count.show), text("status: " + status))
+
+app GivenEventIsTheTrigger
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test add-counts =
+    reducer-test added
+        given  = {slots: {count: 1}, event: {type: ui.click, target: AddBtn}}
+        expect = {slots: {count: 2}, effects: []}
+
+test clear-empties =
+    reducer-test cleared
+        given  = {slots: {count: 3}, event: {type: ui.click, target: ClearBtn}}
+        expect = {slots: {count: 0}, effects: []}
+
+test crash-says-what-panicked =
+    reducer-test crashed
+        given  = {slots: {status: "fine"}, event: {type: app.error, message: "boom"}}
+        expect = {slots: {status: "crashed: boom"}, effects: []}
+
+test add-without-a-type =
+    reducer-test added
+        given  = {slots: {count: 0}, event: {}}
+        expect = {slots: {count: 1}, effects: []}

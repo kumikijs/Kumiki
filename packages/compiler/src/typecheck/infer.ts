@@ -707,7 +707,9 @@ function commonType(types: (TypeExpr | null)[], sym: SymbolTable): TypeExpr | nu
     if (!t) return null;
     if (!assignable(t, first, sym) || !assignable(first, t, sym))
       return keepWritten(
-        sharedBase(types, first, sym) ?? numericJoin(types, sym, first.pos),
+        holdingType(types, sym) ??
+          sharedBase(types, first, sym) ??
+          numericJoin(types, sym, first.pos),
         types,
       );
   }
@@ -741,14 +743,57 @@ function numericJoin(types: (TypeExpr | null)[], sym: SymbolTable, pos: Pos): Ty
   return numeric && types.some((t) => isPrimNamed(t, sym, "Float")) ? prim("Float", pos) : null;
 }
 
-// The value is one of `types`' values, so it lands in a union only when each of them was written
-// as a tag that union holds.
+// The value is one of `types`' values, so it keeps the tags it was written as only when each of them
+// was.
 function keepWritten(common: TypeExpr | null, types: (TypeExpr | null)[]): TypeExpr | null {
   if (common === null) return null;
   const each = types.map(writtenVariants);
   const kept = each.every((w) => w !== undefined) ? each.flatMap((w) => w ?? []) : null;
   if (kept !== null) return asWritten({ ...common }, kept);
   return writtenVariants(common) === undefined ? common : { ...common };
+}
+
+// A value written as a tag is a value of each union whose variant holds it, so beside values of one
+// such union it is that union's: `if b then v else None`, with `v` a `Pick`, is a `Pick`. A generic
+// union's parameter the held values leave open is what the written payloads make it, and the
+// expression has no type when they leave it open too.
+function holdingType(types: (TypeExpr | null)[], sym: SymbolTable): TypeExpr | null {
+  const held = types.find((t) => t !== null && writtenVariants(t) === undefined);
+  if (held === undefined || held === null || unaliasType(held, sym)?.kind !== "TypeUnion") {
+    return null;
+  }
+  const meets = (t: TypeExpr | null): boolean =>
+    t !== null &&
+    assignable(t, held, sym) &&
+    (writtenVariants(t) !== undefined || assignable(held, t, sym));
+  if (!types.every(meets)) return null;
+  const decided = types.reduce<TypeExpr>(
+    (acc, t) => (t !== null && writtenVariants(t) === undefined ? fillHoles(acc, t) : acc),
+    held,
+  );
+  const written = types.flatMap((t) => writtenVariants(t) ?? []);
+  const applied = decided.kind === "TypeApp" ? appliedTo(decided, written, sym, decided.pos) : null;
+  const common = applied === null ? decided : fillHoles(decided, applied);
+  return leavesOpen(common) ? null : common;
+}
+
+/** Whether `t` has a `?` anywhere in it. */
+function leavesOpen(t: TypeExpr): boolean {
+  switch (t.kind) {
+    case "TypePrim":
+      return false;
+    case "TypeRef":
+      return isUndecided(t);
+    case "TypeApp":
+      return t.args.some(leavesOpen);
+    case "TypeRecord":
+      return t.fields.some((f) => leavesOpen(f.type));
+    case "TypeUnion":
+      return t.variants.some((v) => v.payloads.some(leavesOpen));
+    case "TypeNominal":
+    case "TypeRefinement":
+      return leavesOpen(t.inner);
+  }
 }
 
 function sharedBase(
