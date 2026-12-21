@@ -22,7 +22,12 @@ import {
 } from "./context.ts";
 import { pushMismatch } from "./expr.ts";
 import { inferType, prim } from "./infer.ts";
-import { classifyMember, receiverName, unplacedMemberMessage } from "./members.ts";
+import {
+  classifyMember,
+  receiverName,
+  unionAsTagReceiver,
+  unplacedMemberMessage,
+} from "./members.ts";
 
 const BIND_CONTROLS = new Set([
   "input",
@@ -329,8 +334,9 @@ export function checkInputBindType(
   const typeName = bound ? typeToString(bound) : "?";
   const see = "(see docs/spec/forms.md)";
   if (base === null) {
+    const read = unionAsTagReceiver(u, sym) ?? u;
     const payload =
-      u.kind === "TypeApp" && (u.name === "Option" || u.name === "Result")
+      read.kind === "TypeApp" && (read.name === "Option" || read.name === "Result")
         ? ` — bind its payload with ".get"`
         : "";
     errors.push({
