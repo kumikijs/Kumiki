@@ -9,36 +9,50 @@ const HANDLERS = ["signedOut", "forbidden", "down"];
 
 /**
  * A program whose `app.http` is `http`, naming a reducer for each status by default, with `test t`
- * the given body. `fetchMe` and `fetchAlias` fail with an `HttpError`, `fetchAlias` through an
- * alias; `save` fails with `Text`, `digest` with a record that has no `status`, and `refuse` with
- * one that has a `status` of its own.
+ * the given body. `fetchMe`, `fetchAlias`, `fetchRes` and `fetchWhole` fail with an `HttpError`:
+ * `fetchAlias` through an alias of it, `fetchRes` through a generic alias of the `Result`, and
+ * `fetchWhole` through an alias of the whole `Result`. `save` fails with `Text`, `digest` with a
+ * record that has no `status`, `refuse` with one whose `status` is an `Int`, and `oddity` with one
+ * whose `status` is `Text`.
  */
 function program(body: string, http: string | null = ALL_STATUSES): string {
   return `type Me = {name: Text}
 type Problem = {reason: Text}
 type Refusal = {status: Int, why: Text}
 type Failure = HttpError
+type Res(T) = Result(T, HttpError)
+type MeResult = Result(Me, HttpError)
+type Odd = {status: Text}
 
 slot session : Text = "guest"
 
 fn failure() -> HttpError = {status: 401, message: "HTTP 401", body: None}
 fn code() -> HttpStatus = 401
+fn refusal() -> Refusal = {status: 401, why: "x"}
 
 effect fetchMe cap=http.get in=Unit out=Result(Me, HttpError)
                map-request={url: "/api/me", decode: Decoder.Json(Me)}
 effect fetchAlias cap=http.get in=Unit out=Result(Me, Failure)
                   map-request={url: "/api/me", decode: Decoder.Json(Me)}
+effect fetchRes cap=http.get in=Unit out=Res(Me)
+                map-request={url: "/api/me", decode: Decoder.Json(Me)}
+effect fetchWhole cap=http.get in=Unit out=MeResult
+                  map-request={url: "/api/me", decode: Decoder.Json(Me)}
 effect save cap=storage.write in=Text out=Result(Unit, Text)
             map-request={key: "note", value: $1}
 effect digest cap=crypto.hash in=Text out=Result(Text, Problem)
 effect refuse cap=crypto.hash in=Text out=Result(Text, Refusal)
+effect oddity cap=crypto.hash in=Text out=Result(Text, Odd)
 effect forget cap=storage.write in={key: Text} out=Result(Unit, Text)
 
 reducer load      on=ui.click(Load) do= emit fetchMe()
 reducer loadAlias on=ui.click(Load) do= emit fetchAlias()
+reducer loadRes   on=ui.click(Load) do= emit fetchRes()
+reducer loadWhole on=ui.click(Load) do= emit fetchWhole()
 reducer store     on=ui.click(Load) do= emit save(session)
 reducer hash      on=ui.click(Load) do= emit digest(session)
 reducer deny      on=ui.click(Load) do= emit refuse(session)
+reducer odd       on=ui.click(Load) do= emit oddity(session)
 reducer signedOut on=app.http-401
                   do= session := "anon"
                       emit forget({key: "token"})
@@ -93,6 +107,16 @@ describe("coverage of the reducer `app.http` names for a status", () => {
       ["down"],
     ],
     [
+      "a mocked 500 counts on-5xx's",
+      `{fetchMe: err({status: 500, message: "HTTP 500", body: None})}`,
+      ["down"],
+    ],
+    [
+      "a mocked 499 counts none, as on-5xx's starts at 500",
+      `{fetchMe: err({status: 499, message: "HTTP 499", body: None})}`,
+      [],
+    ],
+    [
       "a mocked 404 counts none, as no status handler takes it",
       `{fetchMe: err({status: 404, message: "HTTP 404", body: None})}`,
       [],
@@ -120,6 +144,18 @@ describe("coverage of the reducer `app.http` names for a status", () => {
       "{fetchAlias: err(failure())}",
       HANDLERS,
     ],
+    [
+      "an error of a generic alias of the Result counts every one",
+      "loadRes",
+      "{fetchRes: err(failure())}",
+      HANDLERS,
+    ],
+    [
+      "an error of an alias of the whole Result counts every one",
+      "loadWhole",
+      "{fetchWhole: err(failure())}",
+      HANDLERS,
+    ],
     ["a Text error counts none", "store", `{save: err("disk full")}`, []],
     ["a record error with no status counts none", "hash", `{digest: err({reason: "x"})}`, []],
     [
@@ -127,6 +163,24 @@ describe("coverage of the reducer `app.http` names for a status", () => {
       "deny",
       `{refuse: err({status: 403, why: "x"})}`,
       ["forbidden"],
+    ],
+    [
+      "a status above 599 counts on-5xx's, which has no upper bound",
+      "deny",
+      `{refuse: err({status: 600, why: "x"})}`,
+      ["down"],
+    ],
+    [
+      "a record error of another type that is no record literal counts every one",
+      "deny",
+      "{refuse: err(refusal())}",
+      HANDLERS,
+    ],
+    [
+      "a record error whose status is no number counts none",
+      "odd",
+      `{oddity: err({status: "401"})}`,
+      [],
     ],
   ])("in a reducer-test, %s", async (_, target, mocks, used) => {
     expect(handlersUsed(await coverageOf(program(reducerTest(target, mocks))))).toEqual(used);
@@ -143,8 +197,32 @@ describe("coverage of the reducer `app.http` names for a status", () => {
       "{fetchAlias: from-log}",
       HANDLERS,
     ],
+    [
+      "a from-log mock of a generic alias of the Result counts every one",
+      "{fetchRes: from-log}",
+      HANDLERS,
+    ],
+    [
+      "a from-log mock of an alias of the whole Result counts every one",
+      "{fetchWhole: from-log}",
+      HANDLERS,
+    ],
+    [
+      "a from-log mock of an effect failing with a record whose status is an Int counts every one",
+      "{refuse: from-log}",
+      HANDLERS,
+    ],
     ["a from-log mock of an effect failing with Text counts none", "{save: from-log}", []],
-    ["a from-log mock of an effect failing with a record counts none", "{digest: from-log}", []],
+    [
+      "a from-log mock of an effect failing with a record with no status counts none",
+      "{digest: from-log}",
+      [],
+    ],
+    [
+      "a from-log mock of an effect failing with a record whose status is no number counts none",
+      "{oddity: from-log}",
+      [],
+    ],
     [
       "a mocked 403 counts on-403's",
       `{fetchMe: err({status: 403, message: "HTTP 403", body: None})}`,

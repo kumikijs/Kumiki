@@ -13,4 +13,4 @@ after:   reducers  3/3
          effects   2/2
 ```
 
-An `err` mock whose record literal spells its `status` counts the reducer named for that status. Any other `err` mock, and a `from-log` mock, count every reducer `app.http` names when the effect fails with an `HttpError`, an alias of it included, and none otherwise.
+An `err` mock whose record literal spells its `status` counts the reducer named for that status. Any other `err` mock, and a `from-log` mock, count every reducer `app.http` names when the effect is declared, through any alias, to fail with a record whose `status` is a number, as an `HttpError` is, and none otherwise.

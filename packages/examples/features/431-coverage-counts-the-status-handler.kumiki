@@ -6,8 +6,7 @@
 # No `fetchMe.err` reducer takes the error, but `app.http`'s `on-401` names
 # `signedOut`, so the error reaches it, and the `forgetToken` it emits is one
 # of the effects the test expects. Coverage lists `signedOut` as covered and
-# `forgetToken` as used, though no test targets the one or mocks the other. A mock whose status no literal spells, or a `from-log` mock of an
-# effect that fails with an `HttpError`, counts every reducer `app.http` names.
+# `forgetToken` as used, though no test targets the one or mocks the other.
 
 type Me = {name: Text}
 
