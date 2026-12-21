@@ -101,9 +101,9 @@ describe("a field= that is not a slot or a path into one is E0230", () => {
       `error(field=…) cannot step through ".length": it is a member of "Text", not a field. ${STEPS}`,
     ],
     [
-      "a Map's .get, which is a member rather than an unwrap",
-      `tile App = error(field=m.get)`,
-      `error(field=…) cannot step through ".get": it is a member of "Map", not a field. ${STEPS}`,
+      "a Map's .keys, which derives a value",
+      `tile App = error(field=m.keys)`,
+      `error(field=…) cannot step through ".keys": it is a member of "Map", not a field. ${STEPS}`,
     ],
     [
       "a step into a Tuple",
@@ -216,6 +216,8 @@ describe("a path another code reports is not E0230 as well", () => {
     ["a variant's name as a step into a union", `d.shape.Square`, "E0108"],
     ["a member a union has none of as a step into it", `d.shape.length`, "E0108"],
     ["a member named without its call", `form.email.contains`, "E0213"],
+    ["a Map's .get named without its key", `m.get`, "E0213"],
+    ["a List's .get named without its index", `xs.get`, "E0213"],
     ["a name that resolves to nothing", `nope`, "E0103"],
     ["a fn named without a call", `shout`, "E0127"],
     ["a List index that is not an Int", `xs["a"]`, "E0201"],

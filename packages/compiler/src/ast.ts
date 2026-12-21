@@ -1,4 +1,5 @@
 import type { IndexedDbStore, KeyKind, ShowShape } from "@kumikijs/runtime";
+import type { UiEventKind } from "./event-names.ts";
 import type { PrimName } from "./stdlib-types.ts";
 
 export type Pos = { line: number; col: number };
@@ -346,15 +347,7 @@ export type EventPattern =
       pos: Pos;
     };
 
-export type UiEventKind =
-  | "click"
-  | "submit"
-  | "change"
-  | "input"
-  | "focus"
-  | "blur"
-  | "key"
-  | "hover";
+export type { UiEventKind };
 
 // ----- Statements (reducer body) -----
 

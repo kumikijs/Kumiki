@@ -827,7 +827,7 @@ test p =
         expect(refsOf(src, "test.p")).toEqual(["slot.total@8:30", "tile.B@8:84", "reducer.r@9:33"]);
       });
 
-      it("reads an event's `type` as no name, and its `target` as a tile only for a ui event", () => {
+      it("reads a ui or timer event's `type` as no name, and its `target` as a tile only for a ui event", () => {
         // `ui` is a slot, and `ui.click` still names the event. A timer's
         // event is aimed at no tile, whatever its `target` says.
         const src = `slot ui : Int = 0
@@ -845,6 +845,59 @@ test timed =
 `;
         expect(refsOf(src, "test.t")).toEqual(["reducer.r@6:18", "tile.B@7:51", "slot.ui@8:27"]);
         expect(refsOf(src, "test.timed")).toEqual(["reducer.tick@10:18", "slot.ui@12:27"]);
+      });
+
+      it("reads an effect outcome's `type` as the effect, at the effect's name", () => {
+        // `persist` is a fn as well, and a capitalised effect's outcome parses as a field of a
+        // variant: the trigger grammar names the effect either way.
+        const src = `slot n : Int = 0
+fn persist(x: Int) -> Int = x
+effect persist cap=storage.write in=Int out=Result(Unit, Text)
+effect Audit cap=storage.write in=Int out=Result(Unit, Text)
+reducer saved on=persist.ok(_, _) do= n := 1
+reducer audited on=Audit.err(_, _) do= n := 2
+test ok =
+    reducer-test saved
+        given  = {event: {type: persist.ok}}
+        expect = {slots: {n: 1}}
+test err =
+    reducer-test audited
+        given  = {event: {type: Audit.err, el: "x"}}
+        expect = {slots: {n: 2}}
+`;
+        expect(refsOf(src, "test.ok")).toEqual([
+          "reducer.saved@8:18",
+          "effect.persist@9:33",
+          "slot.n@10:27",
+        ]);
+        expect(refsOf(src, "test.err")).toEqual([
+          "reducer.audited@12:18",
+          "effect.Audit@13:33",
+          "slot.n@14:27",
+        ]);
+      });
+
+      it("reads a tile lifecycle event's `type` as the tile it names, at the tile's name", () => {
+        // An app or route event names no definition; the tile a tile event is about is one.
+        const src = `slot n : Int = 0
+reducer shown on=tile.mount(Card) do= n := 1
+reducer crashed on=app.error do= n := 2
+tile Card = text("card")
+test mounted =
+    reducer-test shown
+        given  = {event: {type: tile.mount(Card)}}
+        expect = {slots: {n: 1}}
+test crashed =
+    reducer-test crashed
+        given  = {event: {type: app.error, message: "boom"}}
+        expect = {slots: {n: 2}}
+`;
+        expect(refsOf(src, "test.mounted")).toEqual([
+          "reducer.shown@6:18",
+          "tile.Card@7:44",
+          "slot.n@8:27",
+        ]);
+        expect(refsOf(src, "test.crashed")).toEqual(["reducer.crashed@10:18", "slot.n@12:27"]);
       });
 
       it("reads a `target` field inside a slot's value as the value it is", () => {

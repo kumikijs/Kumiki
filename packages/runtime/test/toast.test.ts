@@ -1,8 +1,21 @@
-import type { CapabilityRegistry, TileCtx, TileNode } from "@kumikijs/runtime";
-import { installToast, renderToString, statusTiles, TOAST_STACK_SELECTOR } from "@kumikijs/runtime";
+import type {
+  AppShape,
+  CapabilityRegistry,
+  MountedApp,
+  TileCtx,
+  TileNode,
+} from "@kumikijs/runtime";
+import {
+  installToast,
+  mount,
+  renderToString,
+  statusTiles,
+  TOAST_STACK_SELECTOR,
+} from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareApp } from "./helpers/app.ts";
 import { defined } from "./helpers/defined.ts";
+import { freshRoot } from "./helpers/dom.ts";
 
 const ctx: TileCtx = {
   render: () => {
@@ -276,6 +289,68 @@ describe("the toast effect", () => {
     vi.advanceTimersByTime(3_001);
     dismissButton(banner()).click();
     expect(document.activeElement).toBe(own);
+  });
+});
+
+describe("a toast of an app that is disposed", () => {
+  /** An app whose `show` reducer emits a toast of `input`. */
+  const toasting = (input: Record<string, unknown>): AppShape =>
+    bareApp({
+      caps: ["notification.show"],
+      reducers: [
+        {
+          name: "show",
+          event: { kind: "ui", ev: "click" },
+          apply: () => ({ slots: {}, emits: [{ effect: "toast", args: [input] }] }),
+        },
+      ],
+      root: () => ({ kind: "column", children: [] }),
+    });
+  const shown = async (app: AppShape): Promise<void> => {
+    (app as MountedApp)._dispatch("show", {});
+    await vi.advanceTimersByTimeAsync(0);
+  };
+  const texts = (): string[] =>
+    Array.from(document.querySelectorAll("[data-kumiki-toast]"), (b) => b.textContent ?? "");
+
+  beforeEach(() => {
+    document.body.replaceChildren();
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Its timer would keep the process that ran the app alive until the toast's time is up.
+  it.each<[string, Record<string, unknown>]>([
+    [
+      "one with time left",
+      { kind: "info", text: "Saved", duration: { _tag: "Some", _0: 600_000 } },
+    ],
+    ["one that waits to be dismissed", { kind: "error", text: "Failed" }],
+  ])("goes with the app, %s, and leaves no timer behind", async (_, input) => {
+    const app = toasting(input);
+    const { dispose } = mount(app, freshRoot());
+    await shown(app);
+    expect(texts()).toEqual([input.text]);
+    dispose();
+    expect(texts()).toEqual([]);
+    expect(document.querySelector(TOAST_STACK_SELECTOR)).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("leaves the toast of another app on the page up to its own time", async () => {
+    const going = toasting({ kind: "info", text: "going" });
+    const staying = toasting({ kind: "info", text: "staying" });
+    const { dispose } = mount(going, freshRoot());
+    const kept = mount(staying, freshRoot());
+    await shown(going);
+    await shown(staying);
+    dispose();
+    expect(texts()).toEqual(["staying"]);
+    vi.advanceTimersByTime(3_001);
+    expect(texts()).toEqual([]);
+    kept.dispose();
   });
 });
 

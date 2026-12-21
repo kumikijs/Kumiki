@@ -34,7 +34,13 @@ function fieldNameOf(t: Token): string | undefined {
   return undefined;
 }
 
+/** How a record literal reads the value of a field that has a grammar of its own, if `name` has one. */
+export type FieldReader = (name: string) => (() => Expr) | undefined;
+
 export class ExpressionParser extends TypeParser {
+  /** The {@link FieldReader} of the record literal read next; taken by that literal alone. */
+  private nextRecordFields: FieldReader | undefined;
+
   parseExpr(): Expr {
     return this.descend(() => this.parseExprNested());
   }
@@ -541,8 +547,23 @@ export class ExpressionParser extends TypeParser {
     throw new ParseError("Expected pattern bind", t.pos);
   }
 
+  /**
+   * An expression whose fields, when it is a record literal, `read` may read by a grammar of their
+   * own. A record nested in those fields reads its own as expressions unless `read` says otherwise.
+   */
+  protected parseRecordReading(read: FieldReader): Expr {
+    if (this.matchOp("{")) this.nextRecordFields = read;
+    try {
+      return this.parseExpr();
+    } finally {
+      this.nextRecordFields = undefined;
+    }
+  }
+
   protected parseRecordOrMapLit(): Expr {
     const start = this.eat("op", "{");
+    const readField = this.nextRecordFields;
+    this.nextRecordFields = undefined;
     if (this.matchOp("}")) {
       this.next();
       return { kind: "MapLit", entries: [], pos: start.pos };
@@ -575,12 +596,17 @@ export class ExpressionParser extends TypeParser {
           throw new ParseError("Expected a record field name", keyTok.pos);
         }
         const fieldPos = keyTok.pos;
-        this.next();
+        const read = readField?.(fieldName);
         let value: Expr;
-        if (this.matchOp("=") || this.matchOp(":")) {
+        if (this.matchTAt(1, "op", "=") || this.matchTAt(1, "op", ":")) {
           this.next();
-          value = this.parseExpr();
+          this.next();
+          value = read?.() ?? this.parseExpr();
+        } else if (read) {
+          // A shorthand field's value is its name, which a field of its own grammar reads by it.
+          value = read();
         } else {
+          this.next();
           value = { kind: "Ref", name: fieldName, pos: fieldPos };
         }
         fields.push({ name: fieldName, value, pos: fieldPos });

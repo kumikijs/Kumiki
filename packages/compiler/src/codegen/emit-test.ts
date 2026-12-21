@@ -10,7 +10,6 @@ import {
   type TypeDef,
   type TypeExpr,
 } from "../ast.ts";
-import { callsBuiltin, RUN_REDUCER } from "../builtin-calls.ts";
 import type { CodegenOptions } from "../codegen.ts";
 import { parseEpisodeLogText } from "../episode-log.ts";
 import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
@@ -24,8 +23,8 @@ import {
   NAMES_NO_EFFECT_MESSAGE,
   recordFieldsAt,
   recordValueAt,
+  reducersRunBy,
 } from "../test-sections.ts";
-import { walkExpr } from "../typecheck/expr-walk.ts";
 import {
   bindRef,
   type EvalCtx,
@@ -36,7 +35,7 @@ import {
 } from "./context.ts";
 import { collectEmits } from "./emit-reducer.ts";
 import { tileExprJs } from "./emit-tile.ts";
-import { jsOfExpr, reducerNameArg } from "./expr.ts";
+import { jsOfExpr } from "./expr.ts";
 
 type MockResult = { outcome: "ok" | "err"; value: Expr | undefined };
 
@@ -134,14 +133,9 @@ export function coverageJs(tests: TestDef[], gen: GenCtx, http: AppHttpConfig | 
     } else if (t.testKind === "tile-test") {
       if (t.target) usedTiles.add(t.target);
     } else if (t.testKind === "property-test") {
-      // The checker reads the invariant the same way (typecheck/test.ts).
-      if (!callsBuiltin(RUN_REDUCER, declaresFn)) continue;
-      walkExpr(t.invariant, (n) => {
-        if (n.kind === "Call" && n.callee === RUN_REDUCER) markReducer(reducerNameArg(n.args[0]));
-        if (n.kind === "MethodCall" && n.method === RUN_REDUCER) {
-          markReducer(reducerNameArg(n.args[0]));
-        }
-      });
+      for (const { reducer } of reducersRunBy(t.invariant, declaresFn)) {
+        if (reducer !== undefined) markReducer(reducer);
+      }
     } else if (t.testKind === "episode-test") {
       // episode-test replays a log: every effect mocked is one the test exercises.
       if (t.mocks?.kind === "RecordLit") {
@@ -260,16 +254,19 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     const slotsJs = slots ? jsOfExpr(recordValueAt(slots, "given.slots"), ctx) : "({})";
     const elJs = eventPayloadJs(event, ctx);
     const panic = expectSection<"reducer-test">(t, "panic");
-    let expectJs: string;
+    let builtJs: string;
     if (panic) {
-      expectJs = `{ kind: "panic", message: ${jsOfExpr(panic, ctx)} }`;
+      builtJs = `{ kind: "panic", message: ${jsOfExpr(panic, ctx)} }`;
     } else {
       const xs = expectSection<"reducer-test">(t, "slots");
       const xe = expectSection<"reducer-test">(t, "effects");
       const xsJs = xs ? jsOfExpr(recordValueAt(xs, "expect.slots"), ctx) : "({})";
       const effectsJs = xe ? effectListJs(xe, ctx) : "[]";
-      expectJs = `{ kind: "state", slots: ${xsJs}, effects: ${effectsJs} }`;
+      builtJs = `{ kind: "state", slots: ${xsJs}, effects: ${effectsJs} }`;
     }
+    // A panic in the expectation is the test's failure, which the runner reports as the
+    // expectation's and not the reducer's.
+    const expectJs = `_s.reducerExpect(() => (${builtJs}))`;
     const mocks = givenSection<"reducer-test">(t, "mocks");
     if (mocks) {
       return `  {
@@ -290,8 +287,8 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
       const _el = ${elJs};
       const _r = App.reducers.find((r) => r.name === ${JSON.stringify(t.target)});
       if (!_r) throw new Error("reducer ${t.target} not found");
-      const _ev = _s.testEvent(_r, _el);
-      ${underTestJs("_res", "_r.apply(App.live, { $el: _el, $event: _ev })")}
+      const _payload = _s.testPayload(_r, _el, App.live);
+      ${underTestJs("_res", "_r.apply(App.live, _payload)")}
       return _s.runReducerTest({ name: ${nameJs}, target: ${JSON.stringify(t.target)}, givenSlots: { ...App.live }, slotMetas: App.slots, result: _res, panic: _panic, expect: ${expectJs} });
     },
   },`;
@@ -336,8 +333,9 @@ function resetLiveJs(slotsJs: string): string {
 /**
  * Declares `<result>` and `_panic`. Only a panic is caught: anything else the call throws points at
  * the compiler or the runtime, so it is a throw in the test's body and keeps its kind. The test's
- * own `given` and `expect` are evaluated outside this guard, so a panic in them stays a throw in
- * the test's body.
+ * own `given` and `expect` are evaluated outside this guard: a panic in `given`, or in a
+ * tile-test's `expect`, stays a throw in the test's body, and a reducer-test's `expect` has a
+ * guard of its own.
  */
 function underTestJs(result: string, call: string): string {
   return `let ${result} = null, _panic = null;
