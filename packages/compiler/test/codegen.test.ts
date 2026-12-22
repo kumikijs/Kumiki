@@ -217,7 +217,7 @@ describe("codegen", () => {
   it("makes a standard http effect provider-overridable (provider checked before the builtin)", () => {
     const src = `
       slot xs : List(Int) = []
-      effect load cap=http.get in={url: Url} out=Unit
+      effect load cap=http.get in={url: Url} out=Result(Unit, HttpError)
       reducer go on=ui.click(B) do= emit load({url: "https://example.com/x"})
       tile B = button(text="b")
       tile App = column(B)
@@ -464,7 +464,7 @@ describe("expressions outside a reducer body still see the slot table", () => {
     slot got     : Text = "none"
     effect loadNote cap=http.get
                     in=Text
-                    out=Result(Text, Text)
+                    out=Result(Text, HttpError)
                     policy=latest-per-key(noteKey)
     reducer onOk on=loadNote.ok($v, _) do= got := $v
     tile App = column(text(got))
@@ -494,7 +494,7 @@ describe("expressions outside a reducer body still see the slot table", () => {
     const js = compileOrFail(
       `
       slot got : Text = "none"
-      effect load cap=http.get in=Text out=Result(Text, Text) policy=latest-per-key($1)
+      effect load cap=http.get in=Text out=Result(Text, HttpError) policy=latest-per-key($1)
       reducer onOk on=load.ok($v, _) do= got := $v
       tile App = column(text(got))
       app A caps=[http.get] routes={"/" -> App, "/404" -> App} init=[]

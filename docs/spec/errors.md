@@ -102,6 +102,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0009` | no | Which name on the chain should have been a record, a union or a primitive — and what its body should be — is user intent. |
 | `E0304` | no | Where the derived value should be computed — a `fn`, or a reducer that runs once on entry — is user intent. |
 | `E0306` | no | Rewriting `E` to `Text` is mechanical, but every `.err` read written to the old `E` (`$e.message`, `$e.code`) then needs rewriting to the message, and what the program wanted from those fields is user intent. |
+| `E0307` | no | Rewriting `out=` to `Result(T, HttpError)` is mechanical, but every test mock written to the old `E` (`err("boom")` for a `Text`) then needs rewriting to an `HttpError`, and what the program meant its own `E` to carry is user intent. |
 | Others | no | Not currently auto-repairable (open an issue if a common shape emerges). |
 
 Every close-name suggestion above is one ranking. The candidates nearest to the
@@ -1819,6 +1820,16 @@ An effect on a storage / session / indexed capability declares `out=Result(T, E)
 > `effect "<name>" with cap=<cap> declares its error as <E>, but <cap> delivers a failure as its message, a Text — declare out=Result(<T>, Text)`
 
 **Fix**: Declare the error as `Text` — `out=Result(T, Text)` — and read `$e` as that message. A program that needs a structured failure builds it in the `.err` reducer from the message.
+
+### E0307 `err-type-not-http-error`
+
+An effect on an HTTP request capability — `http.get`, `http.post`, `http.put`, `http.patch` or `http.delete` — declares an `out=` that is not `Result(T, E)` with an `E` assignable to `HttpError`. Every request fails with an `HttpError`, whatever `out=` says ([Standard effect](./http.md#_6-1-2-standard-effect)). An `E` of `Text` would type a test's mocked failure as a `Text` the run never delivers, and `app.http` routes a status only from an effect declared to fail with an `HttpError`, so its `on-401` reducer would never run on this effect's 401 ([Global Handling of 401](./http.md#_6-3-2-global-handling-of-401)). An `out=` that is no `Result`, such as `out=Me`, declares no failure at all. An `E` that is `HttpError` through an alias, or a record of an `HttpError`'s fields, is one, and so is an `out=` that names such a `Result` through an alias. An `out=` naming a type no program declares is [E0117](#e0117-undef-type)'s, not this check's, and `http.cancel`, which sends no request, is [E0303](#e0303-invalid-cancel-target)'s.
+
+> `effect "<name>" with cap=<cap> declares its error as <E>, but <cap> fails with an HttpError — declare out=Result(<T>, HttpError)`
+>
+> `effect "<name>" with cap=<cap> declares out=<out>, which is no Result, but <cap> fails with an HttpError — declare out=Result(<out>, HttpError)`
+
+**Fix**: Declare the error as `HttpError` — `out=Result(T, HttpError)` — and read a failure's `status`, `message` and `body` from it. A test mocks the effect's failure as an `HttpError`: `err({status: 401, message: "HTTP 401", body: None})`.
 
 ## E04xx — Motion
 

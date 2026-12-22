@@ -3,7 +3,7 @@ import { locatedSummariesOf, pointedErrorsOf } from "./helpers/diagnostics.ts";
 
 const app = (slots: string, http: string): string =>
   `${slots}
-effect ping cap=http.get in=Unit out=Result(Text, Text) map-request={url: "/ping"}
+effect ping cap=http.get in=Unit out=Result(Text, HttpError) map-request={url: "/ping"}
 reducer boot on=app.start do= emit ping()
 tile Main = column(text("hi"))
 app Types

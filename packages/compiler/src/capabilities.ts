@@ -59,6 +59,19 @@ export function failsWithText(cap: string): boolean {
   return TEXT_FAILURE_CAPABILITIES.has(cap);
 }
 
+const HTTP_REQUEST_CAPABILITIES: ReadonlySet<string> = new Set([
+  "http.get",
+  "http.post",
+  "http.put",
+  "http.patch",
+  "http.delete",
+]);
+
+/** Whether an effect on `cap` sends an HTTP request, which fails with an `HttpError`. */
+export function sendsHttpRequest(cap: string): boolean {
+  return HTTP_REQUEST_CAPABILITIES.has(cap);
+}
+
 const HTTP_ERROR = refType("HttpError");
 
 /**

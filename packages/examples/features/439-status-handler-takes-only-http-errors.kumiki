@@ -5,6 +5,9 @@
 # but no `HttpError`: its 401 reaches `refused`, its own `.err` reducer, and
 # not `signedOut`, so the session stays. `fetchMe` fails with an `HttpError`,
 # so its 401 reaches `signedOut` through `app.http`'s `on-401` as well.
+#
+# An effect on an HTTP request capability that declares any other failure is
+# E0307, so `track` is on a capability of the program's own.
 
 type Me      = {name: Text}
 type Refusal = {status: Int, message: Text}

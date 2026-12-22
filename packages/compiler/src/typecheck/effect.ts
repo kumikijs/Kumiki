@@ -1,6 +1,12 @@
 import { typeToString, unaliasType } from "../assignable.ts";
 import type { EffectDef, Expr, TypeExpr } from "../ast.ts";
-import { BUILTIN_EFFECTS, declaresNoInput, failsWithText } from "../capabilities.ts";
+import {
+  BUILTIN_EFFECTS,
+  declaresNoInput,
+  failsWithHttpError,
+  failsWithText,
+  sendsHttpRequest,
+} from "../capabilities.ts";
 import { type UnkeyedPart, unkeyedPart } from "../unkeyed-part.ts";
 import { type Ctx, type KumikiError, pureScope, type SymbolTable } from "./context.ts";
 import { checkExpr } from "./expr.ts";
@@ -50,7 +56,9 @@ export function checkEffect(eff: EffectDef, sym: SymbolTable, errors: KumikiErro
     });
   }
   resolveType(eff.inType, sym, errors);
+  const unresolved = errors.length;
   resolveType(eff.outType, sym, errors);
+  if (errors.length === unresolved) checkHttpFailure(eff, sym, errors);
   if (eff.cap === "http.cancel") {
     const inOk = eff.inType.kind === "TypePrim" && eff.inType.name === "EffectId";
     const outOk = eff.outType.kind === "TypePrim" && eff.outType.name === "Unit";
@@ -138,6 +146,25 @@ function checkPolicyKeyType(key: Expr, sym: SymbolTable, scope: Ctx, errors: Kum
 function effectScope(eff: EffectDef, sym: SymbolTable, expr: Expr): Ctx {
   if (declaresNoInput(eff.inType, sym)) return { ...pureScope([], expr), noInputEffect: eff.name };
   return pureScope([{ name: "$1", type: eff.inType }], expr);
+}
+
+// Every request fails with an `HttpError`, and `app.http` routes the failures of an effect only
+// when its `out=` says so.
+function checkHttpFailure(eff: EffectDef, sym: SymbolTable, errors: KumikiError[]): void {
+  if (!sendsHttpRequest(eff.cap) || failsWithHttpError(eff.outType, sym)) return;
+  const out = unaliasType(eff.outType, sym);
+  const result = out?.kind === "TypeApp" && out.name === "Result" ? out : null;
+  if (result && result.args.length !== 2) return;
+  const [ok, declared] = result?.args ?? [eff.outType];
+  const claim = declared
+    ? `declares its error as ${typeToString(declared)}`
+    : `declares out=${typeToString(eff.outType)}, which is no Result`;
+  errors.push({
+    code: "E0307",
+    kind: "err-type-not-http-error",
+    message: `effect "${eff.name}" with cap=${eff.cap} ${claim}, but ${eff.cap} fails with an HttpError — declare out=Result(${ok ? typeToString(ok) : "Unit"}, HttpError)`,
+    pos: eff.pos,
+  });
 }
 
 function checkTextFailure(eff: EffectDef, sym: SymbolTable, errors: KumikiError[]): void {

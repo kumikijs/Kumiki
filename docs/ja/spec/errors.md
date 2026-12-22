@@ -83,6 +83,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 | `E0009` | なし | 連鎖上のどの名前がレコード・ユニオン・プリミティブであるべきで、その本体が何かはユーザの意図である。 |
 | `E0304` | なし | 導出値をどこで計算するか（`fn` か、入場時に 1 度だけ走る reducer か）はユーザの意図である。 |
 | `E0306` | なし | `E` を `Text` に書き換えること自体は機械的だが、古い `E` に合わせて書かれた `.err` の読み取り（`$e.message`、`$e.code`）もメッセージに合わせて書き直す必要があり、それらのフィールドで何を得たかったかはユーザの意図である。 |
+| `E0307` | なし | `out=` を `Result(T, HttpError)` に書き換えること自体は機械的だが、古い `E` に合わせて書かれたテストの mock（`Text` に対する `err("boom")`）も `HttpError` に書き直す必要があり、プログラムが自身の `E` に何を持たせたかったかはユーザの意図である。 |
 | `E0210` | なし | 型引数の追加はユーザの意図の合成であり、静的修復の外側にある。 |
 | その他 | なし | 現時点では自動修復の対象外（よくある形が見つかれば issue を立てること）。 |
 
@@ -1779,6 +1780,16 @@ storage / session / indexed の capability の effect が、`Text` でない `E`
 > `effect "<name>" with cap=<cap> declares its error as <E>, but <cap> delivers a failure as its message, a Text — declare out=Result(<T>, Text)`
 
 **修正**：エラーを `Text` として宣言し（`out=Result(T, Text)`）、`$e` をそのメッセージとして読む。構造化された失敗が必要なプログラムは、`.err` reducer の中でメッセージから組み立てる。
+
+### E0307 `err-type-not-http-error`
+
+HTTP のリクエストを送る capability — `http.get`・`http.post`・`http.put`・`http.patch`・`http.delete` — の effect が、`HttpError` に代入可能な `E` を持つ `Result(T, E)` でない `out=` を宣言している。リクエストは `out=` が何を言っていても `HttpError` で失敗する（[標準 effect](./http.md#_6-1-2-standard-effect)）。`E` が `Text` なら、テストが mock した失敗を、実行が決して渡さない `Text` として型付けることになり、`app.http` は `HttpError` で失敗すると宣言した effect からしか status を振り向けないので、この effect の 401 で `on-401` の reducer が走ることもない（[401 のグローバル処理](./http.md#_6-3-2-global-handling-of-401)）。`out=Me` のような `Result` でない `out=` は、失敗をまったく宣言していない。別名を介した `HttpError` や、`HttpError` のフィールドのレコードである `E` はこれに当たり、そうした `Result` を別名で名指す `out=` も同じである。どのプログラムも宣言していない型を名指す `out=` は [E0117](#e0117-undef-type) のものでこの検査の対象ではなく、リクエストを送らない `http.cancel` は [E0303](#e0303-invalid-cancel-target) のものである。
+
+> `effect "<name>" with cap=<cap> declares its error as <E>, but <cap> fails with an HttpError — declare out=Result(<T>, HttpError)`
+>
+> `effect "<name>" with cap=<cap> declares out=<out>, which is no Result, but <cap> fails with an HttpError — declare out=Result(<out>, HttpError)`
+
+**修正**：エラーを `HttpError` として宣言し（`out=Result(T, HttpError)`）、失敗の `status`・`message`・`body` をそこから読む。テストはこの effect の失敗を `HttpError` として mock する：`err({status: 401, message: "HTTP 401", body: None})`。
 
 ## E04xx — モーション
 

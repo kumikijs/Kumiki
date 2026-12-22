@@ -168,8 +168,8 @@ describe("a union is read wherever the program writes it", () => {
     ["a tile's in=", 'tile Badge in=Ok | Down = text("x")', []],
     ["a fn's parameter", 'fn f(h: Ok | Down) -> Text = "x"', []],
     ["a fn's result", "fn f() -> Ok | Down = Down", []],
-    ["an effect's in=", "effect send cap=http.post in=Ok | Down out=Unit", []],
-    ["an effect's out=", "effect load cap=http.get in=Text out=Ok | Down", []],
+    ["an effect's in=", "effect send cap=http.post in=Ok | Down out=Result(Unit, HttpError)", []],
+    ["an effect's out=", "effect load cap=http.get in=Text out=Result(Ok | Down, HttpError)", []],
     [
       "a property test's for-all",
       `test t =
