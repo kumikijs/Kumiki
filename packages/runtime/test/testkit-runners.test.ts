@@ -612,6 +612,12 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
         401,
         ["meFailed:401:u1", "signedOut:401:u1"],
       ],
+      [
+        "runs it once when it is the effect's own .err reducer",
+        { errReducer: true, http: { on401: "meFailed" } },
+        401,
+        ["meFailed:401:u1"],
+      ],
     ])("%s", (_, opts, status, log) => {
       const { written, result } = flow(statusApp(opts), { outcome: "err", status }, log);
       expect(written).toEqual(log);

@@ -90,11 +90,14 @@ export function formatEvent(ev: ReplayEvent): string | null {
       const missing = ev.entryResultMissing
         ? `  (no recorded result for ${ev.entryResultMissing})`
         : "";
+      const initMissing = ev.initResultsMissing
+        ? `  (no recorded result for app.init ${ev.initResultsMissing.join(", ")})`
+        : "";
       // Nothing follows this line, so it says why rather than reading as an episode that did nothing.
       const skipped = ev.entryReducerMissing
         ? `  (not replayed: ${ev.entryReducerMissing.message})`
         : "";
-      return `episode ${ev.episodeId} — ${ev.trigger.kind}${target}${missing}${skipped}`;
+      return `episode ${ev.episodeId} — ${ev.trigger.kind}${target}${missing}${initMissing}${skipped}`;
     }
     case "reducer": {
       const diffs = ev.slotDiffs
@@ -146,9 +149,15 @@ export function formatEvent(ev: ReplayEvent): string | null {
       }
       return lines.join("\n");
     }
-    case "episode-end":
+    case "episode-end": {
       // A cut chain's slots are not where it would have ended, so the trace says where it stopped.
-      return ev.chainCut ? `  (${ev.chainCut.message})` : null;
+      const cut = ev.chainCut ? [`  (${ev.chainCut.message})`] : [];
+      const notReplayed = ev.initResultsNotReplayed
+        ? [`  (app.init results not replayed: ${ev.initResultsNotReplayed.join(", ")})`]
+        : [];
+      const lines = [...cut, ...notReplayed];
+      return lines.length > 0 ? lines.join("\n") : null;
+    }
   }
 }
 
@@ -209,6 +218,18 @@ export async function replayCmd(
       .map((m) => `${m.episodeId}: ${m.reducer}`)
       .join(", ");
     console.log(`entry results missing: ${formatted}`);
+  }
+  if (report.initResultsMissing.length > 0) {
+    const formatted = report.initResultsMissing
+      .map((m) => `${m.episodeId}: ${m.effect}`)
+      .join(", ");
+    console.log(`app.init results missing: ${formatted}`);
+  }
+  if (report.initResultsNotReplayed.length > 0) {
+    const formatted = report.initResultsNotReplayed
+      .map((m) => `${m.episodeId}: ${m.result}`)
+      .join(", ");
+    console.log(`app.init results not replayed: ${formatted}`);
   }
   if (report.fromLogResultsMissing.length > 0) {
     const formatted = report.fromLogResultsMissing

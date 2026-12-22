@@ -6,7 +6,7 @@ import {
   installLogEffect,
   makeCapabilityRegistry,
   makeEffectDispatcher,
-  statusHandler,
+  reducersReached,
   withAnalyticsDefault,
   withPolicyKey,
 } from "./effects.ts";
@@ -739,21 +739,10 @@ export function mountCore(
       reportPanic(location, e);
       fireAppError(panicInfo(e, "effect"), location);
     };
-    let matched = 0;
     try {
-      for (const r of app.reducers) {
-        if (r.event.kind === "effect" && r.event.effect === effect && r.event.outcome === outcome) {
-          applyReducer(r, { $1: value, $2: key }, escaped);
-          matched++;
-        }
-      }
-      const name = outcome === "err" ? statusHandler(app, effect, value) : undefined;
-      const handler = name ? app.reducers.find((r) => r.name === name) : undefined;
-      if (handler) {
-        applyReducer(handler, { $1: value, $2: key }, escaped);
-        matched++;
-      }
-      if (outcome === "err" && matched === 0) reportUnhandledEffectError(effect, value);
+      const reached = reducersReached(app, effect, outcome, value);
+      for (const r of reached) applyReducer(r, { $1: value, $2: key }, escaped);
+      if (outcome === "err" && reached.length === 0) reportUnhandledEffectError(effect, value);
     } finally {
       exitScope?.();
     }

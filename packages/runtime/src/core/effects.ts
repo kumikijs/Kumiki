@@ -12,6 +12,7 @@ import {
   type HttpError,
   NONE,
   own,
+  type ReducerSpec,
 } from "./types.ts";
 import { valueEqual } from "./value-equal.ts";
 
@@ -463,10 +464,9 @@ export type StatusRouting = {
 };
 
 /**
- * The reducer `app.http` names for the status a failure of `effect` carries, which takes that value
- * besides the effect's own `.err` reducers. Only an effect declared to fail with an `HttpError`
- * fails into one. The live dispatcher, the server pass and replay all route through here, so the
- * three hand the same result to the same reducer.
+ * The reducer `app.http` names for the status a failure of `effect` carries. Only an effect declared
+ * to fail with an `HttpError` fails into one; `reducersReached` adds it to the effect's own `.err`
+ * reducers.
  */
 export function statusHandler(
   app: StatusRouting,
@@ -479,6 +479,27 @@ export function statusHandler(
   if (status === 401) return http?.on401;
   if (status === 403) return http?.on403;
   return status >= 500 ? http?.on5xx : undefined;
+}
+
+/**
+ * The reducers a result of `effect` reaches, in the order a run hands it to them: those declared
+ * on its effect and outcome, then, for a failed one, the reducer `app.http` names for its status,
+ * unless it is already one of them, so that it runs once, where it is declared. The live
+ * dispatcher, the server pass, replay and the reducer-test runner all take a result's reducers
+ * from here, so the four hand it to the same reducers in the same order.
+ */
+export function reducersReached<R extends Pick<ReducerSpec, "name" | "event">>(
+  app: StatusRouting & { readonly reducers: readonly R[] },
+  effect: string,
+  outcome: "ok" | "err",
+  value: unknown,
+): R[] {
+  const declared = app.reducers.filter(
+    (r) => r.event.kind === "effect" && r.event.effect === effect && r.event.outcome === outcome,
+  );
+  const name = outcome === "err" ? statusHandler(app, effect, value) : undefined;
+  const handler = name ? app.reducers.find((r) => r.name === name) : undefined;
+  return handler && !declared.includes(handler) ? [...declared, handler] : declared;
 }
 
 export function abortedHttpError(): HttpError {

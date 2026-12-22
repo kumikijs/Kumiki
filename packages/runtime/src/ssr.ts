@@ -1,4 +1,4 @@
-import { statusHandler } from "./core/effects.ts";
+import { reducersReached } from "./core/effects.ts";
 import { STANDARD_EFFECTS } from "./core/standard-effects.ts";
 import {
   type AppShape,
@@ -191,27 +191,13 @@ async function dispatchEmit(
   const payload = { $1: result.value, $2: input };
   try {
     const dirty: string[] = [];
-    let matched = 0;
     const followUps: EmitSpec[] = [];
-    for (const r of app.reducers) {
-      if (
-        r.event.kind !== "effect" ||
-        r.event.effect !== emit.effect ||
-        r.event.outcome !== result.kind
-      ) {
-        continue;
-      }
-      // A reducer that panics or is refused still took the result, as a mount counts it.
-      matched++;
+    const reached = reducersReached(app, emit.effect, result.kind, result.value);
+    for (const r of reached) {
       followUps.push(...applyReducerOnSsr(r, live, app.slots, payload, logger, dirty));
     }
-    const name = result.kind === "err" ? statusHandler(app, emit.effect, result.value) : undefined;
-    const handler = name ? app.reducers.find((x) => x.name === name) : undefined;
-    if (handler) {
-      matched++;
-      followUps.push(...applyReducerOnSsr(handler, live, app.slots, payload, logger, dirty));
-    }
-    if (result.kind === "err" && matched === 0) {
+    // A reducer that panics or is refused still took the result, as a mount counts it.
+    if (result.kind === "err" && reached.length === 0) {
       reportUnhandledEffectError(emit.effect, result.value);
     }
     for (const nextEmit of followUps) {
