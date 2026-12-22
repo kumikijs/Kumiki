@@ -282,7 +282,11 @@ describe("a log recorded when `track`'s 401 reached the reducer `app.http` names
       ...base,
       effects: {
         ...base.effects,
-        ready: { name: "ready", cap: "telemetry.track", invoke: async () => ({ kind: "ok" }) },
+        ready: {
+          name: "ready",
+          cap: "telemetry.track",
+          invoke: async () => ({ kind: "ok", value: null }),
+        },
       },
       reducers: [
         ...(base.reducers ?? []),
@@ -293,8 +297,12 @@ describe("a log recorded when `track`'s 401 reached the reducer `app.http` names
         },
       ],
     });
-    const red = (name: string, emits: string[] = []) =>
-      ({ kind: "reducer", name, "slot-diffs": [], emits }) as const;
+    const red = (name: string, emits: string[] = []): EpisodeLogEntry["steps"][number] => ({
+      kind: "reducer",
+      name,
+      "slot-diffs": [],
+      emits,
+    });
     const bootstrap: EpisodeLogEntry = {
       id: "ep_boot",
       trigger: { kind: "ssr.hydrate", target: "/" },
