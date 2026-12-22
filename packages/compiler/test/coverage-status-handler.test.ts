@@ -13,7 +13,8 @@ const HANDLERS = ["signedOut", "forbidden", "down"];
  * `fetchAlias` through an alias of it, `fetchRes` through a generic alias of the `Result`, and
  * `fetchWhole` through an alias of the whole `Result`, and `mimic` with a record of an `HttpError`'s
  * fields. `save` fails with `Text`, `digest` with a record that has no `status`, `refuse` with one
- * whose `status` is an `Int`, and `oddity` with one whose `status` is `Text`.
+ * that has a `status` but none of an `HttpError`'s other fields, and `oddity` with one whose
+ * `status` is `Text`.
  */
 function program(body: string, http: string | null = ALL_STATUSES): string {
   return `type Me = {name: Text}
@@ -216,7 +217,7 @@ describe("coverage of the reducer `app.http` names for a status", () => {
       HANDLERS,
     ],
     [
-      "a from-log mock of an effect failing with a record whose status is an Int counts none",
+      "a from-log mock of an effect failing with a record that has a status but no HttpError's other fields counts none",
       "{refuse: from-log}",
       [],
     ],
