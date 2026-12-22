@@ -694,6 +694,7 @@ example コーパス（`packages/tests`）は「**壊れた example は決して
 
 - `strictA11y` を含めてコンパイルが通り、ランタイムが export するヘルパーだけを呼ぶ。
 - headless DOM（happy-dom）にマウントでき、`smoke` を生き延び、リテラル `"undefined"` のテキストノードを描画しない。
+- 持っている test ブロック（`reducer-test`・`tile-test`・`property-test`・`episode-test`）を、`kumiki test` と同じように実行してすべて通る。
 - scenario を持つなら（app example は必ず持つ）それを通過する。
 
 これらはブラウザバイナリ無しで既定 CI で走る。

@@ -30,7 +30,7 @@ pnpm exec turbo run typecheck test build && pnpm lint
 
 すべて緑であること。特に:
 
-- **新しい example は必ず check + build + smoke が通る**（`packages/tests/` が自動検証する）。`check`/`build` は構文・型・codegen までしか保証しない。**実際に mount して操作して落ちないか**は `kumiki smoke <file>` で検証し、`packages/tests/` が全 example に対してこれを実行する。「コンパイルは通るが動かすとエラー/何も描画されない」バグはここで捕まえる。
+- **新しい example は必ず check + build + smoke と自身の test ブロックが通る**（`packages/tests/` が自動検証する）。`check`/`build` は構文・型・codegen までしか保証しない。**実際に mount して操作して落ちないか**は `kumiki smoke <file>` で検証し、`packages/tests/` が全 example に対してこれを実行する。「コンパイルは通るが動かすとエラー/何も描画されない」バグはここで捕まえる。`packages/tests/` は example 自身の test ブロックも `kumiki test` と同じように実行するため、失敗する test ブロックがあれば CI が落ちる。
 - **example はネットワークに出ない。** http effect を emit する example は、隣に `<source>.http.json` を置く — `{"GET /api/quote": {"json": …}}`、retry のはしごのように応答を変えたい場合は最後の要素が繰り返される配列。エントリのないリクエストは報告されて実行を失敗させるので、fixture の欠落がアプリ自身の `.err` reducer に隠れることはない。
 - **app example は必ず `scenario.json` を持つ**。`packages/tests/` がそれを実行する。コンパイルが通り `smoke` を生き延びることは、そのアプリが目的を果たすかについて何も言っていない。それを書き留める場所が scenario である。feature example も同様に `<name>.scenario.json` を追加できる。
 - **テストファイルは型チェックされるプログラムの中に置く。** Vitest は型を検査せず剥がすだけなので、型チェックされていないファイルの assertion は落ちないまま何も主張しなくなる。テストを持つ workspace パッケージは、それらを include する config を指す `typecheck` script を宣言する。
