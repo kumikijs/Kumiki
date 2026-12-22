@@ -549,10 +549,11 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
       http?: FlowApp["http"] | "none";
       signedOutEmits?: string;
       cacheCleared?: boolean;
+      unflagged?: boolean;
     }): FlowApp => ({
       slots: { log: { value: [] } },
       live: {},
-      effects: { fetchMe: { cap: "http.get", httpError: true } },
+      effects: { fetchMe: { cap: "http.get", ...(opts.unflagged ? {} : { httpError: true }) } },
       caps: [],
       http:
         opts.http === "none"
@@ -648,6 +649,7 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
       ["a status `app.http` names no reducer for", {}, 404],
       ["a 401 when `app.http` names no handler", { http: { on403: "forbidden" } }, 401],
       ["a 401 when the app has no `app.http`", { http: "none" }, 401],
+      ["a 401 of an effect not flagged `httpError`", { unflagged: true }, 401],
     ])("still fails %s, which no .err reducer takes, as unhandled", (_, opts, status) => {
       const { written, result } = flow(statusApp(opts), { outcome: "err", status }, []);
       expect(written).toEqual([]);

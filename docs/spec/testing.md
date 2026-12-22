@@ -752,6 +752,17 @@ FAIL  bootstrap-without-its-result (Nms)
 
 Replay runs that reducer with no `$1` ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), so the slots it writes and any panic it raises come from the missing value, not from the program: `no-panics` / `no-errors` would hold over it, or `no-panics` would name a panic the program does not raise, and `slots-equal` would name the slot that ended wrong rather than the result the reducer never had. Record the log again.
 
+A reducer `app.http` names for a status that the run ran on a failure the program no longer routes to it — the failure of an effect whose `out=` no longer fails with an `HttpError`, or one an older runtime, which routed every failure by its status, handed it — **fails** the `episode-test` too, next, ahead of every `expect`, and the report names the episode, the effect and the reducer ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)):
+
+```
+FAIL  status-handler-on-a-result-no-longer-routed (Nms)
+  expected: every recorded result routed as it was recorded
+  actual:   ep_0001: recorded result of track is no longer routed to signedOut
+  diff at:  episodes
+```
+
+Within an episode, replay does not run the reducer on that failure, as the program would not now, so `slots-equal: from-log` would name a slot the recorded run of it wrote rather than the routing that changed. A bootstrap it entered on that failure replays from it all the same, so every `expect` would judge a run the program no longer makes. Record the log again with the program as it is now.
+
 An `ssr.hydrate` bootstrap's `app.init` results are checked the same way, after the entry reducer's and ahead of every `expect` ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)). An `app.init` emit whose result the log lacks **fails** the `episode-test`, and so does a result replay handed to no reducer because it ran the bootstrap from its entry reducer alone, the log not showing that reducer's result among the `app.init` results. The report names the episode and the effect, or the result as `<effect>.<outcome>`:
 
 ```

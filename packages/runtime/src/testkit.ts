@@ -444,6 +444,23 @@ export const _stdlibTest = {
         diffAt: "episodes",
       };
     }
+    // A status handler the run ran on a failure the program no longer routes to it does not run on
+    // it here, or, entering a bootstrap, runs on it as the program now would not: each `expect`
+    // would judge that difference rather than name it.
+    if (report.resultsUnrouted.length > 0) {
+      return {
+        name,
+        pass: false,
+        expected: "every recorded result routed as it was recorded",
+        actual: report.resultsUnrouted
+          .map(
+            (u) =>
+              `${u.episodeId}: recorded result of ${u.effect} is no longer routed to ${u.reducer}`,
+          )
+          .join("; "),
+        diffAt: "episodes",
+      };
+    }
     // A bootstrap's `app.init` result the log lacks, or one replay handed to no reducer, ran none of
     // the reducers it reached: each `expect` would pass over it, or name a slot they left unwritten.
     if (report.initResultsMissing.length > 0) {

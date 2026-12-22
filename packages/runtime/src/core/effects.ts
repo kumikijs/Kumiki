@@ -463,22 +463,29 @@ export type StatusRouting = {
   effects: Record<string, Pick<EffectSpec, "httpError">>;
 };
 
+/** The reducer `http` names for the status `value` carries, whichever effect failed with it. */
+export function handlerForStatus(
+  http: StatusHandlers | undefined,
+  value: unknown,
+): string | undefined {
+  const status = http ? readStatus(value) : null;
+  if (status === null) return undefined;
+  if (status === 401) return http?.on401;
+  if (status === 403) return http?.on403;
+  return status >= 500 ? http?.on5xx : undefined;
+}
+
 /**
- * The reducer `app.http` names for the status a failure of `effect` carries. Only an effect declared
- * to fail with an `HttpError` fails into one; `reducersReached` adds it to the effect's own `.err`
- * reducers.
+ * The reducer `app.http` names for the status a failure of `effect` carries, when `effect` is
+ * flagged `httpError`: codegen flags an effect whose `out=` fails with an `HttpError`, and a
+ * failure of any other effect reaches no status handler.
  */
 export function statusHandler(
   app: StatusRouting,
   effect: string,
   value: unknown,
 ): string | undefined {
-  const { http, effects } = app;
-  const status = http && effects[effect]?.httpError === true ? readStatus(value) : null;
-  if (status === null) return undefined;
-  if (status === 401) return http?.on401;
-  if (status === 403) return http?.on403;
-  return status >= 500 ? http?.on5xx : undefined;
+  return app.effects[effect]?.httpError === true ? handlerForStatus(app.http, value) : undefined;
 }
 
 /**

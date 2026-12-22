@@ -18,6 +18,7 @@ const PERSIST_LOG = resolve(here, "fixtures/replay/persist.log.jsonl");
 const STATUS_HANDLER = feature("401-replay-status-handler-result");
 const STATUS_HANDLER_LOG = STATUS_HANDLER.replace(/\.kumiki$/, ".fixture.jsonl");
 const INIT_RESULTS = feature("430-replay-bootstrap-init-results");
+const HTTP_ERRORS_ONLY = feature("439-status-handler-takes-only-http-errors");
 
 const replayCounter = (...args: string[]) =>
   runCli(["replay", COUNTER, "--from-log", COUNTER_LOG, ...args]);
@@ -87,6 +88,33 @@ describe("formatEvent episode-end", () => {
     const notReplayed = "  (app.init results not replayed: loadUser.ok, loadQuote.err)";
     expect(formatEvent(ended(false))).toBe(notReplayed);
     expect(formatEvent(ended(true))).toBe(`  (${message})\n${notReplayed}`);
+  });
+});
+
+describe("formatEvent of a recorded failure no longer routed to a status handler", () => {
+  const unrouted = { effect: "track", reducer: "signedOut" };
+  const says = "(recorded result of track is no longer routed to signedOut)";
+
+  it("names it on the episode-start of a bootstrap entering at the handler", () => {
+    const ev: ReplayEvent = {
+      kind: "episode-start",
+      episodeId: "ep_0001",
+      trigger: { kind: "ssr.hydrate", target: "/" },
+      entryResultUnrouted: unrouted,
+    };
+    expect(formatEvent(ev)).toBe(`episode ep_0001 — ssr.hydrate on /  ${says}`);
+  });
+
+  it("names each on the episode-end, after the app.init results not replayed", () => {
+    const ev: ReplayEvent = {
+      kind: "episode-end",
+      episodeId: "ep_0001",
+      initResultsNotReplayed: ["loadUser.ok"],
+      resultsUnrouted: [unrouted, unrouted],
+    };
+    expect(formatEvent(ev)).toBe(
+      `  (app.init results not replayed: loadUser.ok)\n  ${says}\n  ${says}`,
+    );
   });
 });
 
@@ -562,5 +590,47 @@ app EndlessChain caps=[storage.write] routes={"/" -> App, "/404" -> App} init=[]
     } finally {
       exit.mockRestore();
     }
+  });
+});
+
+describe("kumiki replay of a log whose status handler ran on a failure the program no longer routes there", () => {
+  afterEach(() => {
+    process.exitCode = undefined;
+  });
+
+  it("names it in the trace and a summary line, and leaves the exit code alone", async () => {
+    const log = seedLines(
+      [
+        JSON.stringify({
+          id: "ep_fire",
+          trigger: { kind: "ui.click", target: "TrackBtn", payload: { $el: {}, $event: {} } },
+          steps: [
+            { kind: "reducer", name: "fire", "slot-diffs": [], emits: ["track"] },
+            { kind: "effect-start", name: "track", args: { name: "click" } },
+            {
+              kind: "effect-end",
+              name: "track",
+              result: "err",
+              value: { status: 401, message: "locked" },
+            },
+            { kind: "reducer", name: "refused", "slot-diffs": [], emits: [] },
+            { kind: "reducer", name: "signedOut", "slot-diffs": [], emits: [] },
+          ],
+          status: "completed",
+        }),
+      ],
+      "unrouted.log.jsonl",
+    );
+    const { out, err } = await printed(() =>
+      replayCmd(HTTP_ERRORS_ONLY, ["telemetry.track"], {
+        fromLog: log,
+        mocks: { track: { policy: "from-log" } },
+      }),
+    );
+    expect(out).toContain("  (recorded result of track is no longer routed to signedOut)\n");
+    expect(out).toContain("results no longer routed: ep_fire: track to signedOut\n");
+    expect(out).toContain('final slots: {"session":"guest","problem":"locked"}');
+    expect(err).toBe("");
+    expect(process.exitCode).toBeUndefined();
   });
 });

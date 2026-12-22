@@ -552,6 +552,17 @@ FAIL  bootstrap-without-its-result (Nms)
 
 replay はその reducer を `$1` なしで走らせる（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）ので、それが書く slot も起こす panic も、プログラムではなく欠けた値から来る。`no-panics` / `no-errors` はその上で成り立ってしまうか、`no-panics` がプログラムの起こさない panic を名指し、`slots-equal` は、reducer が受け取らなかった結果ではなく、誤った値で終わった slot を名指す。ログを記録し直す。
 
+実行が、プログラムがもう振り向けない失敗の上で走らせた、status に対して `app.http` が名指す reducer — `out=` がもう `HttpError` で失敗しない effect の失敗や、すべての失敗をその status で振り向けていた古いランタイムがそれに渡した失敗の上で走ったもの — も `episode-test` を**失敗**させる。それは次に、どの `expect` よりも先に報告され、その報告は episode・effect・reducer を名指す（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）：
+
+```
+FAIL  status-handler-on-a-result-no-longer-routed (Nms)
+  expected: every recorded result routed as it was recorded
+  actual:   ep_0001: recorded result of track is no longer routed to signedOut
+  diff at:  episodes
+```
+
+episode の途中では、replay はいまのプログラムと同じくその失敗の上でその reducer を走らせないので、`slots-equal: from-log` は変わった振り向けではなく、記録時のその実行が書いた slot を名指す。その失敗の上でそれが入口になった bootstrap は、それでもそこから replay されるので、どの `expect` も、プログラムがもう行わない実行を判定する。いまのプログラムでログを記録し直す。
+
 `ssr.hydrate` の bootstrap の `app.init` の結果も同じように、入口の reducer の結果の後、どの `expect` よりも先に検査される（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）。ログが結果を持たない `app.init` の emit は `episode-test` を**失敗**させ、ログが入口の reducer の結果を `app.init` の結果の中に示さないために replay が bootstrap をその reducer だけから走らせ、どの reducer にも渡さなかった結果も同じである。その報告は episode と effect を、あるいは結果を `<effect>.<outcome>` として名指す：
 
 ```
