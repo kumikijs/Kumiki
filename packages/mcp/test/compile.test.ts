@@ -154,6 +154,13 @@ describe("the diagnostic wire shape", () => {
       value: "for-expr",
       tile: "column(text(x.show), for x in [1] text(x.show))",
     },
+    {
+      code: "E0116",
+      field: "untaggedType",
+      value: "Int",
+      slot: "slot n : Int = Nope",
+      tile: "column(text(n.show))",
+    },
   ])("kumiki_check hands on $code's `$field` (`$value`), the field `kumiki fix` reads", async ({
     code,
     field,

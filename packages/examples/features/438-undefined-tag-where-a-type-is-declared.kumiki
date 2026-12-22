@@ -1,6 +1,7 @@
-# Feature (errors.md): a tag no union declares is an undefined variant, whether
-# or not a type is declared where it is written. A declared union names the
-# tags its positions take; a type that is no union, such as `Int`, names none.
+# Feature (errors.md): a tag no union declares is an undefined variant wherever
+# no union is declared for it — no type at all, or a type that is no union,
+# such as `Int`, which names no tags. A declared union names the tags its
+# positions take, so there the same tag is E0216.
 #
 # So `count := Nope` is E0116 `Reference to undefined variant "Nope" — did you
 # mean "None"?`, the report `if Nope == None` gets where no type is declared,
