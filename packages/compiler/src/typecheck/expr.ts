@@ -343,12 +343,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       // payload count no union declaring the tag gives is a record no value of those unions equals.
       const report = sym.constructorTags.has(e.name)
         ? payloadCountError(e, sym)
-        : {
-            code: "E0116",
-            kind: "undef-variant",
-            message: `Reference to undefined variant "${e.name}"${didYouMean(e.name, sym.constructorTags)}`,
-            pos: e.pos,
-          };
+        : undefinedVariant(e, sym);
       if (report !== null) {
         errors.push(report);
         sym.variantReports.set(report, e);
@@ -984,6 +979,17 @@ function memberArgType(
     default:
       return t.args[TYPE_ARGUMENT_OF[param]] ?? null;
   }
+}
+
+// A definition's name is spelled right, so no tag is suggested for it.
+function undefinedVariant(e: Expr & { kind: "Variant" }, sym: SymbolTable): KumikiError {
+  const suggestion = sym.definedNames.has(e.name) ? "" : didYouMean(e.name, sym.constructorTags);
+  return {
+    code: "E0116",
+    kind: "undef-variant",
+    message: `Reference to undefined variant "${e.name}"${suggestion}`,
+    pos: e.pos,
+  };
 }
 
 const BUILTIN_TAGS: ReadonlySet<string> = new Set([...BUILTIN_UNION_TAGS.values()].flat());

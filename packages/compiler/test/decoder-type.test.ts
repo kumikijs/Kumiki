@@ -103,8 +103,8 @@ describe("a map-request's decode", () => {
     expect(locatedSummariesOf(src)).toEqual(refusedAt(src, at, actual));
   });
 
-  // `Decoder` names no tags, so a tag no type declares is the undefined variant, and no E0201.
-  it("reports a tag no type declares as the undefined variant alone, at the value", () => {
+  // `Decoder` names no tags, so a tag no union declares is left to the undefined-variant report.
+  it("reports a tag no union declares as the undefined variant alone, at the value", () => {
     const src = mapped(`{key: "note", decode: Nonsense}`);
     const { line, col } = posOf(src, "Nonsense");
     expect(locatedSummariesOf(src)).toEqual([

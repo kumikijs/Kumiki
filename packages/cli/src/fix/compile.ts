@@ -165,19 +165,28 @@ function positionalReason(err: KumikiError, store: Store): Declined | undefined 
   };
 }
 
+const closeTag = nameRepair({
+  prefix: "e0116-",
+  quoted: 1,
+  pool: (store) => constructorTags(store.program),
+  noSuggestion: "no-close-variant",
+  anchored: false,
+});
+
+// No tag fits a type that is no union, so a tag written there is an E0201 again; and a definition's
+// name is spelled right, so a tag close to it names something else.
+const undefinedVariant: Planner = (err, store) => {
+  if (err.untaggedType !== undefined) return { reason: "e0116-tag-in-untagged-type" };
+  const written = quotedNames(err.message)[0];
+  return written !== undefined && namesIn(store).includes(written)
+    ? { reason: "e0116-names-a-definition" }
+    : closeTag(err, store);
+};
+
 // Each kind is repaired from the namespace its diagnostic suggests from: a slot
 // or tile proposed for a callee is E0116 again at the same position.
 const UNDEFINED_NAME: ReadonlyMap<string, Planner> = new Map([
-  [
-    "undef-variant",
-    nameRepair({
-      prefix: "e0116-",
-      quoted: 1,
-      pool: (store) => constructorTags(store.program),
-      noSuggestion: "no-close-variant",
-      anchored: false,
-    }),
-  ],
+  ["undef-variant", undefinedVariant],
   [
     "undef-qualifier",
     nameRepair({

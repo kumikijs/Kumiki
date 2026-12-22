@@ -63,8 +63,8 @@ describe("an aria-label, or an image's alt, that is no Text", () => {
     expect(strict(home)).toEqual([[`E0201 Expected Text but got ${got}`, from(home, value)]]);
   });
 
-  // `Text` names no tags, so a tag no type declares is the undefined variant, and no E0201.
-  it("is the undefined variant alone when it is a tag no type declares", () => {
+  // `Text` names no tags, so a tag no union declares is left to the undefined-variant report.
+  it("is the undefined variant alone when it is a tag no union declares", () => {
     const home = "button() {aria-label: Nope}";
     expect(strict(home)).toEqual([
       ['E0116 Reference to undefined variant "Nope" — did you mean "None"?', from(home, "Nope")],

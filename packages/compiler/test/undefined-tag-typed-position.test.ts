@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+import { feature } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
-import { pointedErrorsOf, summariesOf } from "./helpers/diagnostics.ts";
-import { withApp } from "./helpers/programs.ts";
+import { checkSource, pointedErrorsOf, summariesOf } from "./helpers/diagnostics.ts";
+import { respelled, withReducer } from "./helpers/programs.ts";
 
 const DEFS = `type Status = Idle | Busy
 slot n : Int = 0
@@ -12,14 +14,11 @@ slot o : Option(Int) = None
 fn twice(x: Int) -> Int = x * 2
 effect save cap=storage.write in=Int out=Result(Unit, Text) map-request={key: "n", value: $1.show}
 tile Amount in=Int = text($1.show)
-tile B = button(text="x")
 reducer saved on=save.ok(_, _) do= label := "saved"`;
 
-/** `DEFS` plus `extra`, a reducer `r` that runs `body` when `B` is clicked, and an `App` of `B`. */
+/** `DEFS` plus `extra`, a reducer `r` that runs `body` when the button `B` is clicked, and an app. */
 const program = ({ body = "n := 1", extra = "" } = {}): string =>
-  withApp(`${DEFS}\n${extra}\nreducer r on=ui.click(B) do= ${body}\ntile App = column(B)`, {
-    caps: "storage.write",
-  });
+  withReducer(`${DEFS}\n${extra}`, body, { caps: "storage.write" });
 
 const undefinedNope = 'E0116 Reference to undefined variant "Nope" — did you mean "None"?';
 
@@ -65,14 +64,31 @@ describe("a tag no union declares, written where a type that is no union is decl
   });
 
   it.each([
-    ["the tag", "Nope"],
-    ["a tile's name, which is no tag", "B"],
-  ])("is the report an untyped position gives %s", (_what, name) => {
+    ["the tag", "Nope", undefinedNope],
+    // A tile's name is spelled right, so no tag close to it is suggested.
+    ["a tile's name, which is no tag", "B", 'E0116 Reference to undefined variant "B"'],
+  ])("is the report an untyped position gives %s", (_what, name, message) => {
     const typed = summariesOf(program({ body: `n := ${name}` }));
     expect(typed).toEqual(summariesOf(program({ body: `if ${name} == None then n := 1` })));
-    expect(typed).toEqual([
-      expect.stringMatching(`^E0116 Reference to undefined variant "${name}"`),
+    expect(typed).toEqual([message]);
+  });
+
+  it.each([
+    ["an assignment to an Int slot", "n := Nope", "Int"],
+    ["a Text slot", "label := Nope", "Text"],
+    ["an Option's payload", "o := Some(Nope)", "Int"],
+    ["a record field", "rec := {a: Nope}", "Int"],
+    ["an emit argument", "emit save(Nope)", "Int"],
+  ])("carries the type declared there, which no tag fits, in %s", (_where, body, type) => {
+    expect(checkSource(program({ body })).map((e) => [e.code, e.untaggedType])).toEqual([
+      ["E0116", type],
     ]);
+  });
+
+  it("carries no type where none is declared", () => {
+    const [report] = checkSource(program({ body: "if Nope == None then n := 1" }));
+    expect(report).toMatchObject({ code: "E0116" });
+    expect(report).not.toHaveProperty("untaggedType");
   });
 
   it("is reported once, and its payload is still checked", () => {
@@ -103,5 +119,23 @@ describe("a tag no union declares, written where a union is declared", () => {
     ["an Option", "o := Nne", 'E0216 Variant "Nne" is not a member of type "Option(Int)"'],
   ])("is reported against %s, which names the tags the position takes", (_w, body, message) => {
     expect(summariesOf(program({ body }))).toEqual([message]);
+  });
+});
+
+const EXAMPLE = readFileSync(feature("438-undefined-tag-where-a-type-is-declared"), "utf8");
+
+describe("the undefined tag where a type is declared example", () => {
+  it("checks", () => {
+    expect(summariesOf(EXAMPLE)).toEqual([]);
+  });
+
+  it.each([
+    ["count := count + 1", "count := Nope", [undefinedNope]],
+    ["count := count + 1", "if Nope == None then count := 1", [undefinedNope]],
+    ["last := Some(count)", "last := Some(Nope)", [undefinedNope]],
+    ["count := count + 1", "count := Busy", ['E0201 Expected Int but got variant "Busy"']],
+    ["status := Busy", "status := Bsy", ['E0216 Variant "Bsy" is not a member of type "Status"']],
+  ])("respelled from `%s` to `%s`", (written, wrong, messages) => {
+    expect(summariesOf(respelled(EXAMPLE, written, wrong))).toEqual(messages);
   });
 });

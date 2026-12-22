@@ -41,6 +41,11 @@ export type KumikiError = {
   laterScope?: NestedScopeKind;
   /** E0218 only: the member whose append alone makes the target a List; `kumiki fix` reads it. */
   accessor?: "keys" | "to-list";
+  /**
+   * E0116 `undef-variant` only: the type declared where the tag is written, which is no union and
+   * so takes no tag; `kumiki fix` reads it to skip the rename.
+   */
+  untaggedType?: string;
 };
 
 export function severityOf(d: Pick<KumikiError, "severity">): Severity {
@@ -106,12 +111,17 @@ export type SymbolTable = {
   tileKinds: TileKinds;
   // The program's own tags come first, so a did-you-mean tie goes to one of them.
   constructorTags: ReadonlySet<string>;
+  /** The name of every definition the program declares, a tag close to which is no likelier meant. */
+  definedNames: ReadonlySet<string>;
   qualifiers: ReadonlySet<string>;
   // `checkExpr` reports a variant whose tag no union declares (E0116), or whose payload count no
   // union declaring its tag gives (E0213), wherever it is written. A declared type that judged the
   // variant reports it naming that type, so those reports are dropped for it: one mistake, one
   // diagnostic.
   judgedVariants: WeakSet<Expr>;
+  // A variant whose tag no union declares, written where a type that is no union is declared, and
+  // that type: its undefined-variant report carries it.
+  tagsInUntaggedTypes: WeakMap<Expr, string>;
   // The arguments of a call to an undefined function, which the call may have meant as types, as
   // `Decoder.Json(Pt)` does: the E0213 of a variant among them is dropped.
   undefinedCallArgs: WeakSet<Expr>;

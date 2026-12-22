@@ -1226,6 +1226,50 @@ ${APP_A}`;
   });
 });
 
+// `Nope` is one edit from `None`, which an `Int` slot no more takes than `Nope`.
+const typedNope = (body: string): string => `slot n     : Int  = 0
+slot label : Text = ""
+reducer r on=ui.click(B) do= ${body}
+reducer q on=ui.click(B) do= label := lable
+tile B = button(text="b")
+tile App = column(B, text(label))
+${APP_A}`;
+
+describe("planFixesExplained: a tag no union declares, where a type that is no union is declared (E0116)", () => {
+  const ONE_OF_EACH = {
+    patches: ['replace "lable" with "label" at 4:39'],
+    skipped: [["E0116", "e0116-tag-in-untagged-type"]],
+  };
+
+  it("proposes no tag, and still renames a misspelling beside it", () => {
+    expect(planSource(typedNope("n := Nope"))).toMatchObject(ONE_OF_EACH);
+  });
+
+  it("tells the two apart by the diagnostic's field, not its message", () => {
+    const reworded = planSource(typedNope("n := Nope"), (m) => m.replace(/ — .*/, ""));
+    expect(reworded.messages).toEqual([
+      'Reference to undefined variant "Nope"',
+      'Reference to undefined name "lable"',
+    ]);
+    expect(reworded).toMatchObject(ONE_OF_EACH);
+  });
+
+  it("still proposes the closest tag where no type is declared", () => {
+    expect(planSource(typedNope("if Nope == None then n := 1"))).toMatchObject({
+      patches: ['replace "Nope" with "None" at 3:33', 'replace "lable" with "label" at 4:39'],
+      skipped: [],
+    });
+  });
+
+  it("proposes no tag for a name a definition has, which is spelled right", () => {
+    expect(planSource(typedNope("if B == None then n := 1"))).toMatchObject({
+      messages: ['Reference to undefined variant "B"', 'Reference to undefined name "lable"'],
+      patches: ['replace "lable" with "label" at 4:39'],
+      skipped: [["E0116", "e0116-names-a-definition"]],
+    });
+  });
+});
+
 describe("planFixesExplained: a `$` name, which no top-level definition has (E0103)", () => {
   // Each `$` name is one edit from a slot of a type the read accepts, so a rename would
   // type-check and read the slot.
@@ -1355,6 +1399,15 @@ ${APP_A}`);
     expect(result.regressionBlocked).toBeFalsy();
     expect(result.applied).toBe(1);
     expect(readFileSync(file, "utf8")).toContain("for x in idx(rows) text");
+  });
+
+  it("writes a rename beside a tag no union declares where an Int is declared (E0116)", () => {
+    const file = seed(typedNope("n := Nope"));
+    const result = applyFixPlan(file, undefined);
+    expect(result.regressionBlocked).toBeFalsy();
+    expect(result.applied).toBe(1);
+    expect(readFileSync(file, "utf8")).toBe(typedNope("n := Nope").replace("lable", "label"));
+    expect(result.remaining.map((e) => [e.code, e.untaggedType])).toEqual([["E0116", "Int"]]);
   });
 
   it("no resolutions: rolled back even when nothing new is introduced", () => {

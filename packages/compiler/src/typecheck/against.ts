@@ -343,9 +343,13 @@ function checkVariantAgainst(
   };
 
   const payloads = payloadsOf();
-  // A type that is no union names no tags, so a tag no union declares is left to `checkExpr`'s
-  // undefined-variant report, which suggests the tag it may have meant.
-  if (payloads === null && !sym.constructorTags.has(e.name)) return;
+  // A type that is no union names no tags, so a tag no union declares is not judged here: left
+  // unmarked, `checkExpr`'s undefined-variant report stands. No tag fits the type either, so the
+  // report carries it for `kumiki fix`.
+  if (payloads === null && !sym.constructorTags.has(e.name)) {
+    sym.tagsInUntaggedTypes.set(e, typeToString(declared));
+    return;
+  }
   sym.judgedVariants.add(e);
   if (payloads === null) {
     // The declared type is not a union at all — `slot n : Int = Idle`.
