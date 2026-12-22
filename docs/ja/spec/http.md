@@ -43,6 +43,8 @@ effect http-post cap=http.post
 
 `Decoded` と `T` は、ここでも [6.7](#_6-7-storage-effects) のストレージの宣言でも、プログラムが選ぶ型を表す：`Decoded` は応答を decode した先の型（`decode: Decoder.Json(User)` なら `User`）、`T` はリクエストが運ぶものの型 — 本文の `Json` が持つもの（[6.1.3](#_6-1-3-httpbody-型)）、または書き込みが保存しクエリが返す値 — である。プログラム自身の宣言は、その位置に自分の型を書く：`body: HttpBody(Note)`、`out=Result(User, HttpError)`。
 
+リクエストは、effect が何を宣言していても `HttpError` で失敗する（[6.1.4](#_6-1-4-decoder-型)、[6.4.1](#_6-4-1-挙動)）。そのため `http.get`・`http.post`・`http.put`・`http.patch`・`http.delete` の effect は、別名を介してでも、`HttpError` に代入可能な `E` を持つ `out=Result(T, E)` を宣言する：`HttpError` そのもの、その別名、またはそのフィールドのレコードである。`out=Result(Me, Text)` や `out=Me` のようなそれ以外の `out=` は **[E0307](./errors.md#e0307-err-type-not-http-error)** になる：届く失敗は宣言したものではなく、`app.http` は `HttpError` で失敗すると宣言した effect からしか status を振り向けない（[6.3.2](#_6-3-2-global-handling-of-401)）。`http.cancel` はリクエストを送らず、`out=Unit` を宣言する（[6.4](#_6-4-cancellation)）。
+
 `query` は `http.*` のすべてのメソッド（get・post・put・patch・delete）で同じく URL のクエリ文字列として送られる。各エントリは URL エンコードされ（`URLSearchParams` による。空白は `+` に、値の中の `&` はエスケープされる）、`url` が既に持つクエリ文字列の後ろ・フラグメントの前に付け足される。空の `query` は `url` をそのまま残す。クエリ文字列中のエントリの順序は保証されないので、それに依存してはならない。
 
 `http.get` 等は **未指定なら使えない**（capability ガード）。`app.caps` に列挙必須。
@@ -280,6 +282,8 @@ reducer handleUnauthorized
 `app.http-401` は `app.http.on-401` で指定した reducer に**自動でルーティング**される。失敗した結果は、その status を `on-401`・`on-403`・`on-5xx` が振り向けるとき、名指された reducer に、失敗した effect 自身の `.err` reducer の後に届き、その reducer を 1 回だけ走らせる。その reducer が `.err` reducer の 1 つでもあるとき、たとえば `on-5xx: refreshFailed` と `reducer refreshFailed on=refresh.err($e, _)` では、`refresh` の 5xx は `refreshFailed` を `.err` reducer として走らせ、もう一度は走らせない。
 
 ランタイムは `on-401`・`on-403`・`on-5xx` が名指す reducer を、応答が失敗した `HttpError` を `$1`、リクエストのキーを `$2` として呼び出し、それ以外は何も渡さない。その reducer 自身の trigger が何であっても同じである。名指すべき reducer は、上の例のとおり `app.http-401`・`app.http-403`・`app.http-5xx` で宣言したものである。3 つのどれもがどのステータスの呼び出しも受けられるので、1 つの reducer を、3 つのどれで宣言していても、`on-401` と `on-403` の両方から名指してよい。
+
+この呼び出しを受けるのは、`HttpError` で失敗すると宣言した effect の失敗だけである。すなわち `out=` が、別名をいくつ経ても、エラー型が `HttpError` に代入可能な `Result` である effect で、`out=Result(Me, HttpError)` も、`type MeResult = Result(Me, HttpError)` に対する `out=MeResult` もこれに当たる。ほかの effect の失敗は、その値が `status` を持っていても、その effect 自身の `.err` reducer にだけ届く。HTTP のリクエストを送る capability の effect は必ず `HttpError` で失敗すると宣言されている（[6.1.2](#_6-1-2-standard-effect)）ので、そうした effect はほかの capability のものである：プログラム自身の capability の上で、`type Refusal = {status: Int, message: Text}` に対して `out=Result(Unit, Refusal)` と宣言した `track` は、どのステータスで失敗しても `on-401` が名指す reducer には届かない。
 
 trigger が何であれ、reducer は、この呼び出しが渡さない値を読まない限りこの呼び出しを受けられる。次の場合は、フィールドが書く名前の位置で [E0201](./errors.md#e0201-type-mismatch) になる：
 

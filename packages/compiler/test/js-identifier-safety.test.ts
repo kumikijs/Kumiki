@@ -157,7 +157,7 @@ describe("names the emitted module depends on", () => {
     const { app } = await build(`
       slot res : Text = ""
       fn httpFetch(x: Text) -> Text = x + "!"
-      effect fetchIt cap=http.get in=Text out=Result(Text, Text)
+      effect fetchIt cap=http.get in=Text out=Result(Text, HttpError)
                      map-request={url: "/x", decode: Decoder.Text}
       reducer go on=ui.click(Btn) do= res := httpFetch("a")
       reducer ok on=fetchIt.ok($v, _) do= res := $v
@@ -172,7 +172,7 @@ describe("names the emitted module depends on", () => {
     const { app } = await build(`
       slot res : Text = ""
       fn p(x: Text) -> Text = x + "!"
-      effect fetchIt cap=http.get in=Text out=Result(Text, Text)
+      effect fetchIt cap=http.get in=Text out=Result(Text, HttpError)
                      map-request={url: p($1), decode: Decoder.Text}
       reducer go on=ui.click(Btn) do= emit fetchIt("a")
       reducer ok on=fetchIt.ok($v, _) do= res := $v
@@ -189,7 +189,7 @@ describe("names the emitted module depends on", () => {
     const src = `
       slot n : Int = 0
       slot txt : Text = ""
-      effect load cap=http.get in=Text out=Result(Text, Text)
+      effect load cap=http.get in=Text out=Result(Text, HttpError)
                   map-request={url: "/x", decode: Decoder.Text}
       effect save cap=storage.write in=Text out=Unit map-request={key: "k", value: $1}
       reducer go on=ui.click(Btn) do= emit load("a")

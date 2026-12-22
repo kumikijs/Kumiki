@@ -1,6 +1,11 @@
 import type { TypeEnv } from "../assignable.ts";
 import type { EffectDef, PolicyExpr, RetryExpr } from "../ast.ts";
-import { declaresNoInput, failsWithText, STORAGE_READ_FIELDS } from "../capabilities.ts";
+import {
+  declaresNoInput,
+  failsWithHttpError,
+  failsWithText,
+  STORAGE_READ_FIELDS,
+} from "../capabilities.ts";
 import { bindRef, type GenCtx, makeEvalCtx } from "./context.ts";
 import { jsOfExpr, policyKeyOfJs } from "./expr.ts";
 
@@ -65,13 +70,14 @@ export function genEffect(eff: EffectDef, gen: GenCtx): string {
     : `${head}${lookup} if (_provider) return ${call}; return ${fallback};`;
   const invokeBody = `async (${params}) => { ${body} }`;
   const errText = failsWithText(eff.cap) ? "\n    errText: _errText," : "";
+  const httpError = failsWithHttpError(eff.outType, gen) ? "\n    httpError: true," : "";
 
   return `{
     name: ${JSON.stringify(eff.name)},
     cap: ${JSON.stringify(eff.cap)},
     policy: ${policyJs(gen, eff.policy)},
     retry: ${retryJs(eff.retry)},
-    invoke: ${invokeBody},${errText}
+    invoke: ${invokeBody},${errText}${httpError}
   }`;
 }
 

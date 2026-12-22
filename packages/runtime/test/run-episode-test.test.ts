@@ -962,6 +962,41 @@ describe("an episode-test over a log that lacks its entry reducer's result", () 
   });
 });
 
+describe("an episode-test over a bootstrap whose status handler ran on a failure the program no longer routes there", () => {
+  // `track` is not flagged `httpError`, so its 401 now reaches no reducer `app.http` names.
+  const app = (): ReplayableApp =>
+    replayableApp({
+      slots: { session: { value: "guest" } },
+      effects: {
+        track: { name: "track", cap: "", invoke: async () => ({ kind: "ok", value: null }) },
+      },
+      http: { on401: "signedOut" },
+      reducers: [
+        {
+          name: "signedOut",
+          event: { kind: "lifecycle", name: "app.http-401" },
+          apply: () => ({ slots: { session: "anon" }, emits: [] }),
+        },
+      ],
+    });
+  const steps: EpisodeLogEntry["steps"] = [
+    { kind: "effect-start", name: "track" },
+    { kind: "effect-end", name: "track", result: "err", value: { status: 401, message: "x" } },
+    { kind: "reducer", name: "signedOut", "slot-diffs": [], emits: [] },
+  ];
+
+  it("fails naming the episode, the effect and the reducer, whatever expect names", () => {
+    const everything = { slotsEqual: "from-log" as const, noPanics: true, noErrors: true };
+    for (const ex of [everything, {}]) {
+      expect(episodeTest(app(), [bootstrap("ep_boot", steps)], ex)).toEqual(
+        failedOnEpisodes("every recorded result routed as it was recorded")(
+          "ep_boot: recorded result of track is no longer routed to signedOut",
+        ),
+      );
+    }
+  });
+});
+
 describe("an episode-test over a bootstrap whose `app.init` results replay cannot all hand over", () => {
   const started: EpisodeLogEntry["steps"][number] = {
     kind: "effect-start",

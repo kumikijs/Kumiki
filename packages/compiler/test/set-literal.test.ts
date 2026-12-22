@@ -181,7 +181,7 @@ test t = reducer-test go
 
   it("is built as a Set in an expected effect's argument and in a mocked result", () => {
     const out = js(
-      `effect save cap=http.post in=Set(Text) out=Result(Set(Text), Set(Int))
+      `effect save cap=analytics.send in=Set(Text) out=Result(Set(Text), Set(Int))
 slot w : Set(Text) = []
 reducer go on=ui.click(Btn) do= emit save(w)
 test t = reducer-test go
@@ -190,7 +190,7 @@ test t = reducer-test go
 test u = reducer-test go
     given  = {event: {type: ui.click, target: Btn}, mocks: {save: delay(5, err([7]))}}
     expect = {slots: {}}`,
-      "http.post",
+      "analytics.send",
     );
     expect(out).toContain('_s.setOf(["m"])');
     expect(out).toContain('_s.setOf(["e"])');

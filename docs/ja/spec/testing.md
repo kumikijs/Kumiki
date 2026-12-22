@@ -436,7 +436,7 @@ test loadUser-success =
 
 outcome は payload を 1 つ運ぶので、`ok(...)` と `err(...)` はちょうど 1 つの引数を取る。`Unit` の側ではそれは `()` であり、`in=Unit` の effect の emit のように `ok()` とは書かず、`ok(())` と書く。`delay(...)` はちょうどミリ秒と outcome 1 つを取る。それ以外の個数はその呼び出しでの [E0213](./errors.md#e0213-call-arity-mismatch)（`Mock "<form>" for "<effect>" expects <n> argument(s) but got <m>`）である。検査がなければ、余分な引数は何も言わずに捨てられ、足りない payload は `null` として `.ok` / `.err` reducer に届く。そのとき `err()` は、`Text` で失敗する `storage.*`・`session.*`・`indexed.*` の effect ではテキスト `"null"` を、それ以外では `null` そのものを届けることになる。`Unit` の側の `()` も `null` なので、そこでの検査は書き方を `ok(())` 1 つに保つ。呼び出しの個数が誤っていても、どの引数の名前も解決され、`delay` の個数を超えた outcome は呼び出しではなく outcome として読まれる。payload を effect の `out=` の片側に照らすのは、その呼び出しの個数が正しいときだけである。`episode-test` の `ok(...)` / `err(...)`（[§8.6](#_8-6-episode-replay)）も同じ規則に従う。`delay` のミリ秒は数なので、その `delay` の呼び出しの個数が正しいときにだけ `Int` に照らす。`delay("2s", ok(()))` は `"2s"` での [E0201](./errors.md#e0201-type-mismatch) であり、そこに `true` や `1.5` を書いても同じである。`delay(ms, …)` は直ちに解決する。テストでは時間が仮想で実際には待たず、結果は emit 順に処理するので、`0` や負の数を含め、どの `Int` も通り、`Duration.s(2)` のような `Duration` もミリ秒の数なので通る（[標準ライブラリ §2.2.9](./stdlib.md#_2-2-9-duration)）。
 
-mock のある effect が emit されると、その結果がその effect の `.ok` / `.err` reducer に届く。mock の `value` は reducer の 1 番目の bind に、その結果が答える emit の入力は 2 番目の bind に入る。mock された `err` の `status` を `app.http` が振り向けるとき（`on-401` / `on-403` / `on-5xx`、[認証](./http.md#_6-3-認証)）は、その `err` は名指された reducer にも、effect 自身の `.err` reducer の後に同じ bind で 1 回だけ届き（その `.err` reducer の 1 つであれば、もう一度は届かない）、その reducer の emit もループに加わる。マウントでも同じである。どの `.err` reducer にもそうした reducer にも届かない mock の `err` は、黙って通らずにテストを失敗させる（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities) の失敗を黙らせない約束）。
+mock のある effect が emit されると、その結果がその effect の `.ok` / `.err` reducer に届く。mock の `value` は reducer の 1 番目の bind に、その結果が答える emit の入力は 2 番目の bind に入る。`HttpError` で失敗すると宣言した effect の、mock された `err` の `status` を `app.http` が振り向けるとき（`on-401` / `on-403` / `on-5xx`、[認証](./http.md#_6-3-認証)）は、その `err` は名指された reducer にも、effect 自身の `.err` reducer の後に同じ bind で 1 回だけ届き（その `.err` reducer の 1 つであれば、もう一度は届かない）、その reducer の emit もループに加わる。マウントでも同じである。どの `.err` reducer にもそうした reducer にも届かない mock の `err` は、黙って通らずにテストを失敗させる（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities) の失敗を黙らせない約束）。
 
 この連鎖は、テスト対象の reducer を含めて最大 10000 個の reducer を走らせる。そこでまだ走らせるものがある連鎖 — 毎回答える mock のもとで自身の effect を再び emit する `.ok` reducer — は静止することがないので、そこで止められ、`expect` が何を挙げていてもテストを**失敗**させる。止まった時点の slot を、連鎖が終わったかのように判定することはしない。`actual` は次に走るはずだった reducer を名指す：
 
@@ -552,6 +552,17 @@ FAIL  bootstrap-without-its-result (Nms)
 
 replay はその reducer を `$1` なしで走らせる（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）ので、それが書く slot も起こす panic も、プログラムではなく欠けた値から来る。`no-panics` / `no-errors` はその上で成り立ってしまうか、`no-panics` がプログラムの起こさない panic を名指し、`slots-equal` は、reducer が受け取らなかった結果ではなく、誤った値で終わった slot を名指す。ログを記録し直す。
 
+実行が、プログラムがもう振り向けない失敗の上で走らせた、status に対して `app.http` が名指す reducer — `out=` がもう `HttpError` で失敗しない effect の失敗や、すべての失敗をその status で振り向けていた古いランタイムがそれに渡した失敗の上で走ったもの — も `episode-test` を**失敗**させる。それは次に、どの `expect` よりも先に報告され、その報告は episode・effect・reducer を名指す（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）：
+
+```
+FAIL  status-handler-on-a-result-no-longer-routed (Nms)
+  expected: every recorded result routed as it was recorded
+  actual:   ep_0001: recorded result of track is no longer routed to signedOut
+  diff at:  episodes
+```
+
+episode の途中では、replay はいまのプログラムと同じくその失敗の上でその reducer を走らせないので、`slots-equal: from-log` は変わった振り向けではなく、記録時のその実行が書いた slot を名指す。その失敗の上でそれが入口になった bootstrap は、それでもそこから replay されるので、どの `expect` も、プログラムがもう行わない実行を判定する。いまのプログラムでログを記録し直す。
+
 `ssr.hydrate` の bootstrap の `app.init` の結果も同じように、入口の reducer の結果の後、どの `expect` よりも先に検査される（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）。ログが結果を持たない `app.init` の emit は `episode-test` を**失敗**させ、ログが入口の reducer の結果を `app.init` の結果の中に示さないために replay が bootstrap をその reducer だけから走らせ、どの reducer にも渡さなかった結果も同じである。その報告は episode と effect を、あるいは結果を `<effect>.<outcome>` として名指す：
 
 ```
@@ -591,7 +602,7 @@ kumiki test --coverage         # カバレッジ (reducer/effect/tile 単位)
 
 各実行は渡されたファイルの `test` 定義だけを報告する。ひとつのプロセスでプログラムを次々に読み込む `--watch` の再実行や MCP の `kumiki_test` も同じである。`test` を持たないファイルは何も報告しない。フィルタがなければ、`kumiki test` は `no tests found` と出力し、`kumiki_test` は空の `results` を返す。フィルタがあれば、`kumiki test` は stderr に `no tests match "<filter>"` と出力して `1` で終了し、`kumiki_test` は空の `results` を `isError` 付きで返す。
 
-`--coverage` を付けると、報告の最後に、プログラムの reducer・effect・tile のうちテストが実行したものの数と、実行しなかったものの名前が出る。reducer は、reducer-test が対象にしたとき、property-test の `invariant` が `runReducer` で走らせたとき、またはテストが effect をその reducer が宣言された結果で mock したときに数える。`from-log` の mock は両方の結果で答える。mock した失敗は、`app.http` がその status に名指す reducer ([認証](./http.md#_6-3-認証)) も、実行が数値の `status` を持つ失敗を振り分けるのと同じく数える。401 なら `on-401` の、403 なら `on-403` の、500 以上なら `on-5xx` の reducer である。`err` の mock のレコードリテラルが `status` を書いていれば、その status に対するものを数える。別名を介してでも、`status` が数値のレコード (`HttpError` もそのひとつ) で失敗すると宣言された effect なら、それ以外の `err` の mock や `from-log` の mock で `app.http` が名指すものをすべて数える。effect はテストが mock したときか、数えた reducer が emit するときに数え、tile は tile-test が対象にしたときに数える。
+`--coverage` を付けると、報告の最後に、プログラムの reducer・effect・tile のうちテストが実行したものの数と、実行しなかったものの名前が出る。reducer は、reducer-test が対象にしたとき、property-test の `invariant` が `runReducer` で走らせたとき、またはテストが effect をその reducer が宣言された結果で mock したときに数える。`from-log` の mock は両方の結果で答える。別名を介してでも `HttpError` で失敗すると宣言された effect の mock した失敗は、`app.http` がその status に名指す reducer ([認証](./http.md#_6-3-認証)) も、実行がそれを振り分けるのと同じく数える。401 なら `on-401` の、403 なら `on-403` の、500 以上なら `on-5xx` の reducer である。`err` の mock のレコードリテラルが `status` を書いていれば、その status に対するものを数え、それ以外の `err` の mock や `from-log` の mock なら `app.http` が名指すものをすべて数える。ほかの effect の失敗は、その値が `status` を持っていても、そのどれも数えない。effect はテストが mock したときか、数えた reducer が emit するときに数え、tile は tile-test が対象にしたときに数える。
 
 ### 8.7.1 出力 {#_8-7-1-output}
 

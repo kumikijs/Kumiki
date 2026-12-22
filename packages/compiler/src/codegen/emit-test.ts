@@ -1,14 +1,13 @@
-import { type TypeEnv, unaliasType } from "../assignable.ts";
 import {
   type AppHttpConfig,
   assertNever,
-  type EffectDef,
   type Expr,
   type NamedRef,
   numberLiteral,
   type TestDef,
   type TileExpr,
 } from "../ast.ts";
+import { failsWithHttpError } from "../capabilities.ts";
 import type { CodegenOptions } from "../codegen.ts";
 import { parseEpisodeLogText } from "../episode-log.ts";
 import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
@@ -57,7 +56,7 @@ function mockedStatus(payload: Expr | undefined): number | undefined {
 /**
  * The reducers `http` names for a failure with `status`, and every one it names when `status` is
  * unknown. Kept in step with `statusHandler` in `packages/runtime/src/core/effects.ts`, which routes
- * a run's failures, so coverage counts what a run calls.
+ * a run's failures of an effect `failsWithHttpError` holds, so coverage counts what a run calls.
  */
 function statusHandlerNames(http: AppHttpConfig | undefined, status: number | undefined): string[] {
   if (!http) return [];
@@ -66,23 +65,6 @@ function statusHandlerNames(http: AppHttpConfig | undefined, status: number | un
   if (status === 401) return named(http.on401);
   if (status === 403) return named(http.on403);
   return status >= 500 ? named(http.on5xx) : [];
-}
-
-/** The primitives a run holds as a number, the only `status` the runtime's `readStatus` routes. */
-const NUMBER_PRIMS: ReadonlySet<string> = new Set(["Int", "Float", "Time"]);
-
-/**
- * Whether `effect` is declared to fail with a record whose `status` is a number, which a run routes
- * by that status whatever the record's type. An `HttpError` is one.
- */
-function failsWithStatus(effect: EffectDef | undefined, env: TypeEnv): boolean {
-  const out = unaliasType(effect?.outType ?? null, env);
-  if (out?.kind !== "TypeApp" || out.name !== "Result") return false;
-  const error = unaliasType(out.args[1] ?? null, env);
-  if (error?.kind !== "TypeRecord") return false;
-  const status = error.fields.find((f) => f.name === "status");
-  const held = status ? unaliasType(status.type, env) : null;
-  return held?.kind === "TypePrim" && NUMBER_PRIMS.has(held.name);
 }
 
 export function coverageJs(tests: TestDef[], gen: GenCtx, http: AppHttpConfig | undefined): string {
@@ -107,11 +89,10 @@ export function coverageJs(tests: TestDef[], gen: GenCtx, http: AppHttpConfig | 
       }
     }
   };
-  // A failure also reaches the reducer `app.http` names for its status. A failure whose status no
-  // literal spells counts every one of them when its effect is declared to fail with a record whose
-  // `status` is a number, and none otherwise.
+  // A failure of an effect declared to fail with an `HttpError` also reaches the reducer
+  // `app.http` names for its status, and one whose status no literal spells counts every one.
   const markStatusHandlers = (effect: string, status: number | undefined): void => {
-    if (status === undefined && !failsWithStatus(byEffect.get(effect), gen)) return;
+    if (!failsWithHttpError(byEffect.get(effect)?.outType ?? null, gen)) return;
     for (const name of statusHandlerNames(http, status)) markReducer(name);
   };
   const markMocked = (effect: string, mock: Expr): void => {

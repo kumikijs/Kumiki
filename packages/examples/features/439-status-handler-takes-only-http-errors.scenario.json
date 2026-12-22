@@ -1,0 +1,39 @@
+{
+  "effects": {
+    "track": [{ "outcome": "err", "value": { "status": 401, "message": "locked" } }],
+    "fetchMe": [
+      {
+        "outcome": "err",
+        "value": { "status": 401, "message": "HTTP 401", "body": { "_tag": "None" } }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "label": "nothing has failed before a click",
+      "expect": {
+        "noErrors": true,
+        "state": { "session": "guest", "problem": "" },
+        "domIncludes": ["session=guest", "problem="]
+      }
+    },
+    {
+      "label": "track's 401 reaches refused alone, so the session stays",
+      "do": { "click": "#track" },
+      "expect": {
+        "noErrors": true,
+        "state": { "session": "guest", "problem": "locked" },
+        "domIncludes": ["session=guest", "problem=locked"]
+      }
+    },
+    {
+      "label": "fetchMe's 401 reaches signedOut through app.http's on-401",
+      "do": { "click": "#load" },
+      "expect": {
+        "noErrors": true,
+        "state": { "session": "anon", "problem": "locked" },
+        "domIncludes": ["session=anon"]
+      }
+    }
+  ]
+}

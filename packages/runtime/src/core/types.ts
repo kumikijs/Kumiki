@@ -217,6 +217,8 @@ export type EffectSpec = {
     | { kind: "exponential"; n: number; ms: number; factor: number };
   invoke: (input: unknown, caps: CapabilityRegistry, signal?: AbortSignal) => Promise<EffectResult>;
   errText?: (value: unknown) => string;
+  /** Set on an effect declared to fail with an `HttpError`, the only failures a status handler takes. */
+  httpError?: boolean;
 };
 
 export type EffectResult =

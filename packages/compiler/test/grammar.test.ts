@@ -391,7 +391,7 @@ describe("a duration is a length of time", () => {
   it("still accepts the durations a program actually writes", () => {
     clean(`slot n : Int = 0\nreducer tick on=timer(1s) do= n := n + 1${APP}`);
     clean(
-      `effect e cap=http.get in=Unit out=Result(Text, Text) retry=exponential(3, 100ms, 2.0)${APP}`,
+      `effect e cap=http.get in=Unit out=Result(Text, HttpError) retry=exponential(3, 100ms, 2.0)${APP}`,
     );
   });
 });

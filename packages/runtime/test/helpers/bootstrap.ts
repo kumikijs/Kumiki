@@ -7,11 +7,15 @@ import { replayableApp } from "./episode-apps.ts";
 /** The `HttpError` an HTTP effect fails with for `status`. */
 export const httpError = (status: number): HttpError => failure(status, `HTTP ${status}`);
 
-/** An effect that asks the host's `http.get` provider, as a compiled HTTP effect does. */
+/**
+ * An effect that asks the host's `http.get` provider, as a compiled HTTP effect declared to fail
+ * with an `HttpError` does.
+ */
 export function httpEffect(name: string): EffectSpec {
   return {
     name,
     cap: "http.get",
+    httpError: true,
     invoke: async (input, caps) => {
       const provider = caps.provider("http.get");
       if (!provider) return { kind: "err", value: "no provider" };

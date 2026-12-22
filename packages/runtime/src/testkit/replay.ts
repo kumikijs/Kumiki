@@ -1,4 +1,9 @@
-import { reducersReached, type StatusHandlers, statusHandler } from "../core/effects.ts";
+import {
+  handlerForStatus,
+  reducersReached,
+  type StatusHandlers,
+  statusHandler,
+} from "../core/effects.ts";
 import { standardEffectCap } from "../core/standard-effects.ts";
 import {
   _setPathHelper,
@@ -49,7 +54,7 @@ export type ReplayApp = {
   live: Record<string, unknown>;
   slots: Record<string, SlotMetaLike>;
   reducers: ReducerSpec[];
-  effects: Record<string, Pick<EffectSpec, "errText" | "cap" | "policy">>;
+  effects: Record<string, Pick<EffectSpec, "errText" | "cap" | "policy" | "httpError">>;
   /**
    * What `app.caps` declares. Replay refuses an emit of an effect gated on a capability not
    * listed here, a standard effect by the capability `mount` installs it under. An empty cap and
@@ -58,11 +63,18 @@ export type ReplayApp = {
   caps: readonly string[];
   /**
    * `app.http`'s status handlers, or `undefined` for a program without `app.http`. A failed result
-   * carrying a status one of them names reaches that reducer besides the effect's own `.err`
-   * reducers, as it does live. Required, so that each caller building a `ReplayApp` passes it on.
+   * of an effect flagged `httpError` carrying a status one of them names reaches that reducer
+   * besides the effect's own `.err` reducers, as it does live. Required, so that each caller
+   * building a `ReplayApp` passes it on.
    */
   http: StatusHandlers | undefined;
 };
+
+/**
+ * A recorded failure the run handed the reducer `app.http` names for its status, which the program
+ * no longer routes there: its effect is not flagged `httpError`.
+ */
+export type UnroutedResult = { effect: string; reducer: string };
 
 type MissingEntryReducer = {
   /** The name the log gives the entry reducer; absent when the log gives none. */
@@ -94,6 +106,11 @@ export type ReplayEvent =
        * The entry reducer, when it is an `.ok` / `.err` reducer whose value the log does not carry: it runs with no `$1`.
        */
       entryResultMissing?: string;
+      /**
+       * The entry reducer, a status handler, and the effect whose recorded failure it ran on, which
+       * no longer reaches it: replay takes the bootstrap to have entered on that failure.
+       */
+      entryResultUnrouted?: UnroutedResult;
       /**
        * Why the episode is not replayed: the program has no reducer by its entry reducer's name, or
        * the log gives it none; or a bind write names a slot the program does not declare, or none,
@@ -179,6 +196,12 @@ export type ReplayEvent =
        * emit took them.
        */
       initResultsNotReplayed?: string[];
+      /**
+       * Failures a `from-log` mock answered with that the run handed the reducer `app.http` names
+       * for their status, which replay handed none: the log ran that reducer more often than
+       * replay did.
+       */
+      resultsUnrouted?: UnroutedResult[];
     };
 
 export type ReplayObserver = (event: ReplayEvent) => "continue" | "stop";
@@ -219,6 +242,11 @@ export type ReplayReport = {
   initResultsMissing: { episodeId: string; effect: string }[];
   /** `app.init` results handed to no reducer, as `episode-end`'s `initResultsNotReplayed` names. */
   initResultsNotReplayed: { episodeId: string; result: string }[];
+  /**
+   * Recorded failures the run routed to a status handler that the program no longer routes there,
+   * as `episode-start`'s `entryResultUnrouted` and `episode-end`'s `resultsUnrouted` name them.
+   */
+  resultsUnrouted: ({ episodeId: string } & UnroutedResult)[];
   /**
    * Episodes not replayed, for the reasons `episode-start`'s `entryReducerMissing` gives.
    */
@@ -374,14 +402,16 @@ type ResultAt = { effect: string; at: number; nth: number };
 
 /**
  * What the entry reducer runs on: the payload its trigger recorded, or the recorded result of its
- * effect and outcome, and where that result sits; `undefined` when the log lacks that result.
+ * effect and outcome, and where that result sits; `undefined` when the log lacks that result. A
+ * status handler that ran on a failure the program no longer routes to it takes that failure, which
+ * `unrouted` names.
  */
 function entryPayload(
   app: ReplayApp,
   ep: EpisodeLogEntry,
   entry: ReducerSpec,
   firstRed: EpisodeStepLite,
-): { payload: Record<string, unknown>; result?: ResultAt } | undefined {
+): { payload: Record<string, unknown>; result?: ResultAt; unrouted?: string } | undefined {
   const recorded = ep.trigger.payload;
   if (recorded !== null && typeof recorded === "object" && !Array.isArray(recorded)) {
     return { payload: recorded as Record<string, unknown> };
@@ -390,25 +420,42 @@ function entryPayload(
   const declared =
     event.kind === "effect" &&
     lastResultBefore(ep, firstRed, (s) => s.name === event.effect && s.result === event.outcome);
-  // A reducer `app.http` names for a status also runs on a failed result carrying that status,
-  // whatever event it is declared on, so the result a bootstrap it opens holds can be any effect's.
+  // A reducer `app.http` names for a status also runs on a failed result of a flagged effect
+  // carrying that status, whatever event it is declared on, so the result a bootstrap it opens
+  // holds can be any such effect's.
   const routed =
     declared ||
     lastResultBefore(
       ep,
       firstRed,
-      (s) => s.result === "err" && statusHandler(app.http, s.value) === entry.name,
+      (s) => s.result === "err" && statusHandler(app, s.name, s.value) === entry.name,
     );
-  if (!routed) {
+  // A run that routed every failure by its status entered such a bootstrap on any failure carrying
+  // that status, which the program no longer routes there when no result above reaches it.
+  const unrouted =
+    !routed &&
+    lastResultBefore(
+      ep,
+      firstRed,
+      (s) => s.result === "err" && handlerForStatus(app.http, s.value) === entry.name,
+    );
+  const taken = routed || unrouted;
+  if (!taken) {
     return event.kind === "effect" || isStatusHandler(app.http, entry.name)
       ? undefined
       : { payload: {} };
   }
-  const { step, at, nth } = routed;
+  const { step, at, nth } = taken;
   return {
     payload: { $1: standInValue(app.effects[step.name], step.result, step.value) },
     result: { effect: step.name, at, nth },
+    ...(unrouted ? { unrouted: step.name } : {}),
   };
+}
+
+/** How many times `ep` records `reducer` running: its `reducer` steps, and its `panic` steps. */
+function recordedRuns(ep: EpisodeLogEntry, reducer: string): number {
+  return ep.steps.filter((s) => namesItsReducer(s) && s.name === reducer).length;
 }
 
 /** A reducer to run, and what to hand it. */
@@ -608,6 +655,10 @@ export function executeEpisode(
   // Reported rather than inferred: a trimmed or hand-edited log that
   // lost the value would otherwise read as a reducer that panics on its own.
   const entryResultMissing = entryIn === undefined ? entry?.name : undefined;
+  const entryResultUnrouted =
+    entry && entryIn?.unrouted !== undefined
+      ? { effect: entryIn.unrouted, reducer: entry.name }
+      : undefined;
   // Per effect, the emits the log recorded, which `from-log` mocks answer emits from.
   const logged = recordedEmits(ep);
   const inits =
@@ -623,6 +674,7 @@ export function executeEpisode(
     episodeId: ep.id,
     trigger: ep.trigger,
     ...(entryResultMissing !== undefined ? { entryResultMissing } : {}),
+    ...(entryResultUnrouted !== undefined ? { entryResultUnrouted } : {}),
     ...(entryReducerMissing !== undefined ? { entryReducerMissing } : {}),
     ...(initResultsMissing.length > 0 ? { initResultsMissing } : {}),
   };
@@ -727,6 +779,13 @@ export function executeEpisode(
 
   let guard = 0;
   const dirtyForEpisode = new Set<string>();
+  // The status handler each `from-log` failure would have reached had the run routed it, and the
+  // runs of each reducer here, which the log's own runs of that handler are set against. An entry
+  // that ran on an unrouted failure is reported on `episode-start`, so its recorded run counts as
+  // one whether or not replay runs it.
+  const unroutedFailures: UnroutedResult[] = [];
+  const runs = new Map<string, number>();
+  if (entryResultUnrouted !== undefined && onInit) runs.set(entryResultUnrouted.reducer, 1);
 
   // The run tells the program's `app.error` reducers about a reducer's panic, and about an emit
   // the dispatcher refuses as the reducer's batch goes out, there and then, inside the episode.
@@ -744,6 +803,7 @@ export function executeEpisode(
   // Runs `reducer` on `payload`: its body, its writes and its emits, each emit's mocked result
   // queuing the reducers it runs. Says whether replay stopped there.
   function runReducer(reducer: ReducerSpec, payload: Record<string, unknown>): boolean {
+    runs.set(reducer.name, (runs.get(reducer.name) ?? 0) + 1);
     const outcome = withEnvReplay(takeEnvReads(reducer.name), () =>
       reducer.apply(app.live, payload),
     );
@@ -896,6 +956,11 @@ export function executeEpisode(
       for (const reducer of reached) {
         queue.push({ reducer, payload: { $1: value, $2: eEmit.args?.[0] } });
       }
+      const former =
+        source === "from-log" && outcome === "err" ? handlerForStatus(app.http, value) : undefined;
+      if (former !== undefined && !reached.some((r) => r.name === former)) {
+        unroutedFailures.push({ effect: eEmit.effect, reducer: former });
+      }
       if (outcome === "err" && reached.length === 0) unhandledErrors.push({ effect: eEmit.effect });
     }
     return false;
@@ -930,11 +995,21 @@ export function executeEpisode(
       ? [`${effect}.${recorded.outcome.result}`]
       : [],
   );
+  // Reported, not passed over: a log recorded while every failure was routed by its status ran a
+  // status handler on such a failure, and the trace would just leave that run out. A handler the
+  // log ran no more often than replay did ran here for every failure it had run on.
+  const shortOf = new Map<string, number>();
+  const resultsUnrouted = unroutedFailures.filter(({ reducer }) => {
+    const short = shortOf.get(reducer) ?? recordedRuns(ep, reducer) - (runs.get(reducer) ?? 0);
+    shortOf.set(reducer, short - 1);
+    return short > 0;
+  });
   emit({
     kind: "episode-end",
     episodeId: ep.id,
     ...(cut ? { chainCut: cut } : {}),
     ...(initResultsNotReplayed.length > 0 ? { initResultsNotReplayed } : {}),
+    ...(resultsUnrouted.length > 0 ? { resultsUnrouted } : {}),
   });
   return { panics, unhandledErrors, ...cutOf, stopped: false };
 }
@@ -1038,7 +1113,11 @@ export function replayEpisodes(input: {
   const fromLogResultsMissing: ReplayReport["fromLogResultsMissing"] = [];
   const initResultsMissing: ReplayReport["initResultsMissing"] = [];
   const initResultsNotReplayed: ReplayReport["initResultsNotReplayed"] = [];
+  const resultsUnrouted: ReplayReport["resultsUnrouted"] = [];
   const noting: ReplayObserver = (ev) => {
+    if (ev.kind === "episode-start" && ev.entryResultUnrouted !== undefined) {
+      resultsUnrouted.push({ episodeId: ev.episodeId, ...ev.entryResultUnrouted });
+    }
     if (ev.kind === "episode-start" && ev.entryResultMissing !== undefined) {
       entryResultsMissing.push({ episodeId: ev.episodeId, reducer: ev.entryResultMissing });
     }
@@ -1056,6 +1135,9 @@ export function replayEpisodes(input: {
     if (ev.kind === "episode-end") {
       for (const result of ev.initResultsNotReplayed ?? []) {
         initResultsNotReplayed.push({ episodeId: ev.episodeId, result });
+      }
+      for (const unrouted of ev.resultsUnrouted ?? []) {
+        resultsUnrouted.push({ episodeId: ev.episodeId, ...unrouted });
       }
     }
     return observer(ev);
@@ -1088,6 +1170,7 @@ export function replayEpisodes(input: {
     fromLogResultsMissing,
     initResultsMissing,
     initResultsNotReplayed,
+    resultsUnrouted,
     entryReducersMissing,
     chainsCut,
     replayed,

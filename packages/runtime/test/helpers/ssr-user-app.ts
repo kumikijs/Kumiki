@@ -16,8 +16,8 @@ export const userProvider = (user: User = { id: "u_1", name: "Yui" }): Mock<Capa
   vi.fn<CapabilityProvider>(async () => ({ kind: "ok", value: user }));
 
 /**
- * Loads a `user` at init through the host's `http.get` provider and counts clicks on `+`;
- * `draft` is volatile. `reducers` join `userLoaded` and `inc`.
+ * Loads a `user` at init through the host's `http.get` provider, an effect declared to fail with an
+ * `HttpError`, and counts clicks on `+`; `draft` is volatile. `reducers` join `userLoaded` and `inc`.
  */
 export function userApp(reducers: ReducerSpec[] = []): AppShape {
   const app: AppShape = {
@@ -31,6 +31,7 @@ export function userApp(reducers: ReducerSpec[] = []): AppShape {
       loadUser: {
         name: "loadUser",
         cap: "http.get",
+        httpError: true,
         invoke: async (input, caps) => {
           const provider = caps.provider("http.get");
           if (!provider) return { kind: "err", value: "no provider" };

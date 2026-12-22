@@ -269,7 +269,7 @@ describe("a reducer-test whose mocks keep its effect chain running past 10000 re
     };
     const app = replayableApp({
       slots: { n: { value: 0 } },
-      effects: { save: SAVE },
+      effects: { save: { ...SAVE, httpError: true } },
       http: { on401: "reauth" },
       reducers: [START, reauth],
     });

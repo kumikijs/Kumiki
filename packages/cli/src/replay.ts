@@ -83,12 +83,20 @@ function formatStackForReplay(stack: string, message: string, indent: string): s
   return out;
 }
 
+/** How the trace says a recorded failure no longer reaches the status handler it ran. */
+function noLongerRouted({ effect, reducer }: { effect: string; reducer: string }): string {
+  return `recorded result of ${effect} is no longer routed to ${reducer}`;
+}
+
 export function formatEvent(ev: ReplayEvent): string | null {
   switch (ev.kind) {
     case "episode-start": {
       const target = ev.trigger.target ? ` on ${ev.trigger.target}` : "";
       const missing = ev.entryResultMissing
         ? `  (no recorded result for ${ev.entryResultMissing})`
+        : "";
+      const unrouted = ev.entryResultUnrouted
+        ? `  (${noLongerRouted(ev.entryResultUnrouted)})`
         : "";
       const initMissing = ev.initResultsMissing
         ? `  (no recorded result for app.init ${ev.initResultsMissing.join(", ")})`
@@ -97,7 +105,7 @@ export function formatEvent(ev: ReplayEvent): string | null {
       const skipped = ev.entryReducerMissing
         ? `  (not replayed: ${ev.entryReducerMissing.message})`
         : "";
-      return `episode ${ev.episodeId} — ${ev.trigger.kind}${target}${missing}${initMissing}${skipped}`;
+      return `episode ${ev.episodeId} — ${ev.trigger.kind}${target}${missing}${unrouted}${initMissing}${skipped}`;
     }
     case "reducer": {
       const diffs = ev.slotDiffs
@@ -155,7 +163,8 @@ export function formatEvent(ev: ReplayEvent): string | null {
       const notReplayed = ev.initResultsNotReplayed
         ? [`  (app.init results not replayed: ${ev.initResultsNotReplayed.join(", ")})`]
         : [];
-      const lines = [...cut, ...notReplayed];
+      const unrouted = (ev.resultsUnrouted ?? []).map((u) => `  (${noLongerRouted(u)})`);
+      const lines = [...cut, ...notReplayed, ...unrouted];
       return lines.length > 0 ? lines.join("\n") : null;
     }
   }
@@ -230,6 +239,12 @@ export async function replayCmd(
       .map((m) => `${m.episodeId}: ${m.result}`)
       .join(", ");
     console.log(`app.init results not replayed: ${formatted}`);
+  }
+  if (report.resultsUnrouted.length > 0) {
+    const formatted = report.resultsUnrouted
+      .map((u) => `${u.episodeId}: ${u.effect} to ${u.reducer}`)
+      .join(", ");
+    console.log(`results no longer routed: ${formatted}`);
   }
   if (report.fromLogResultsMissing.length > 0) {
     const formatted = report.fromLogResultsMissing

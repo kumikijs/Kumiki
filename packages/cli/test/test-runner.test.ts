@@ -94,6 +94,16 @@ describe("kumiki test", () => {
       expect(stdout).toMatch(/^ {2}effects {3}2\/2$/m);
     },
   );
+
+  it("runs a status handler on a mocked failure of an HttpError effect alone", async () => {
+    const file = feature("439-status-handler-takes-only-http-errors");
+    const { results, failed } = await runTests(file, undefined, ["telemetry.track"]);
+    expect(results.map((r) => [r.name, r.pass])).toEqual([
+      ["a-refusal-leaves-the-session", true],
+      ["an-http-401-signs-out", true],
+    ]);
+    expect(failed).toBe(0);
+  });
 });
 
 describe("kumiki test on a compile error", () => {

@@ -457,11 +457,14 @@ export function readStatus(value: unknown): number | null {
 /** The status handlers `app.http` names: the reducers a failed result with that status reaches. */
 export type StatusHandlers = Pick<NonNullable<AppShape["http"]>, "on401" | "on403" | "on5xx">;
 
-/**
- * The reducer `http` names for the status an `err` value carries; `reducersReached` adds it to
- * the effect's own `.err` reducers.
- */
-export function statusHandler(
+/** The status handlers an app names, and the effects whose failures may reach them. */
+export type StatusRouting = {
+  http?: StatusHandlers | undefined;
+  effects: Record<string, Pick<EffectSpec, "httpError">>;
+};
+
+/** The reducer `http` names for the status `value` carries, whichever effect failed with it. */
+export function handlerForStatus(
   http: StatusHandlers | undefined,
   value: unknown,
 ): string | undefined {
@@ -473,6 +476,19 @@ export function statusHandler(
 }
 
 /**
+ * The reducer `app.http` names for the status a failure of `effect` carries, when `effect` is
+ * flagged `httpError`: codegen flags an effect whose `out=` fails with an `HttpError`, and a
+ * failure of any other effect reaches no status handler.
+ */
+export function statusHandler(
+  app: StatusRouting,
+  effect: string,
+  value: unknown,
+): string | undefined {
+  return app.effects[effect]?.httpError === true ? handlerForStatus(app.http, value) : undefined;
+}
+
+/**
  * The reducers a result of `effect` reaches, in the order a run hands it to them: those declared
  * on its effect and outcome, then, for a failed one, the reducer `app.http` names for its status,
  * unless it is already one of them, so that it runs once, where it is declared. The live
@@ -480,7 +496,7 @@ export function statusHandler(
  * from here, so the four hand it to the same reducers in the same order.
  */
 export function reducersReached<R extends Pick<ReducerSpec, "name" | "event">>(
-  app: { readonly reducers: readonly R[]; readonly http?: StatusHandlers | undefined },
+  app: StatusRouting & { readonly reducers: readonly R[] },
   effect: string,
   outcome: "ok" | "err",
   value: unknown,
@@ -488,7 +504,7 @@ export function reducersReached<R extends Pick<ReducerSpec, "name" | "event">>(
   const declared = app.reducers.filter(
     (r) => r.event.kind === "effect" && r.event.effect === effect && r.event.outcome === outcome,
   );
-  const name = outcome === "err" ? statusHandler(app.http, value) : undefined;
+  const name = outcome === "err" ? statusHandler(app, effect, value) : undefined;
   const handler = name ? app.reducers.find((r) => r.name === name) : undefined;
   return handler && !declared.includes(handler) ? [...declared, handler] : declared;
 }

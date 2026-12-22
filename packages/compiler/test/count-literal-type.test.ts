@@ -21,7 +21,7 @@ function refusalsOf(src: string): Pointed[] {
 }
 
 const retry = (policy: string): string =>
-  withButtonApp(`effect e cap=http.get in=Unit out=Result(Text, Text) retry=${policy}`, {
+  withButtonApp(`effect e cap=http.get in=Unit out=Result(Text, HttpError) retry=${policy}`, {
     caps: "http.get",
   });
 
@@ -39,7 +39,7 @@ tile App = box(text("hi")) {motion: "Fade"}`);
 const MOTION_AT = "motion Fade = {keyframes: {from: {opacity: 0}, to: {opacity: 1}}, ";
 
 const policy = (window: string): string =>
-  withButtonApp(`effect e cap=http.get in=Unit out=Result(Text, Text) policy=${window}`, {
+  withButtonApp(`effect e cap=http.get in=Unit out=Result(Text, HttpError) policy=${window}`, {
     caps: "http.get",
   });
 

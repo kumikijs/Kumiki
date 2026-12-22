@@ -131,6 +131,7 @@ function deliveryApp(opts: DeliveryOptions): { app: AppShape; seen: Seen } {
         cap: "storage.read",
         invoke: () => opts.answer(),
         ...(opts.errText ? { errText: opts.errText } : {}),
+        ...(opts.on5xx ? { httpError: true } : {}),
       },
       save: keylessEffect("save", (what) => new Error(noKeyFor(what))),
     },

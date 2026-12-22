@@ -23,6 +23,9 @@ const REDUCERS: ReducerSpec[] = [
   reducer("logged", onResult("save", "err")),
 ];
 
+// `save` is declared to fail with an `HttpError`, so a status its `err` carries routes.
+const EFFECTS = { save: { httpError: true } };
+
 const failure = (status: number) => ({ status, message: `HTTP ${status}` });
 
 describe("reducersReached", () => {
@@ -92,7 +95,18 @@ describe("reducersReached", () => {
       ["failed", "logged"],
     ],
   ])("%s", (_, http, outcome, value, names) => {
-    const reached = reducersReached({ reducers: REDUCERS, http }, "save", outcome, value);
+    const reached = reducersReached(
+      { reducers: REDUCERS, http, effects: EFFECTS },
+      "save",
+      outcome,
+      value,
+    );
     expect(reached.map((r) => r.name)).toEqual(names);
+  });
+
+  it("an `err` of an effect not declared to fail with an `HttpError` reaches no status handler", () => {
+    const app = { reducers: REDUCERS, http: { on401: "signedOut" }, effects: { save: {} } };
+    const reached = reducersReached(app, "save", "err", failure(401));
+    expect(reached.map((r) => r.name)).toEqual(["failed", "logged"]);
   });
 });
