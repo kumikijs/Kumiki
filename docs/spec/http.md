@@ -284,7 +284,7 @@ reducer handleUnauthorized
         emit navigate({path: "/login", params: {}, query: {}})
 ```
 
-`app.http-401` is **automatically routed** to the reducer specified by `app.http.on-401`.
+`app.http-401` is **automatically routed** to the reducer specified by `app.http.on-401`. A failed result whose status `on-401`, `on-403` or `on-5xx` routes reaches the reducer it names after the failing effect's own `.err` reducers, and runs it once: when that reducer is one of them, as `refreshFailed` is under `on-5xx: refreshFailed` with `reducer refreshFailed on=refresh.err($e, _)`, a 5xx from `refresh` runs it as the `.err` reducer and not again.
 
 The runtime calls the reducer `on-401`, `on-403` or `on-5xx` names with the `HttpError` the response failed with as `$1` and the request's key as `$2`, and hands it nothing else, whatever that reducer's own trigger is. The reducer to name is one declared on `app.http-401`, `app.http-403` or `app.http-5xx`, as above. Any of the three takes the call for any status, so one reducer may be named by both `on-401` and `on-403`, whichever of the three it is declared on.
 

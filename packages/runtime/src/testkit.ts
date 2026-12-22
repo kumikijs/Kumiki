@@ -1,4 +1,4 @@
-import { statusHandler } from "./core/effects.ts";
+import { reducersReached } from "./core/effects.ts";
 import {
   batchRejections,
   type EmitSpec,
@@ -357,15 +357,7 @@ export const _stdlibTest = {
       while (queue.length > 0 && cut === null) {
         const job = queue.shift();
         if (!job) break;
-        const handlers = app.reducers.filter(
-          (r) =>
-            r.event.kind === "effect" &&
-            r.event.effect === job.effect &&
-            r.event.outcome === job.outcome,
-        );
-        const handlerName = job.outcome === "err" ? statusHandler(app.http, job.value) : undefined;
-        const handler = handlerName ? app.reducers.find((r) => r.name === handlerName) : undefined;
-        if (handler) handlers.push(handler);
+        const handlers = reducersReached(app, job.effect, job.outcome, job.value);
         if (job.outcome === "err" && handlers.length === 0 && unhandledErr === null) {
           unhandledErr = job.effect;
         }
