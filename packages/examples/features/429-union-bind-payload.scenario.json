@@ -1,0 +1,40 @@
+{
+  "steps": [
+    {
+      "label": "no note yet",
+      "expect": {
+        "noErrors": true,
+        "state": { "note": { "_tag": "None" } },
+        "domIncludes": ["no note"]
+      }
+    },
+    {
+      "label": "start a note",
+      "do": { "click": "#start" },
+      "expect": {
+        "noErrors": true,
+        "state": { "note": { "_tag": "Some", "_0": "draft" } },
+        "domIncludes": ["note: draft"]
+      }
+    },
+    {
+      "label": "the field writes its text into the Some the slot holds",
+      "do": { "fill": "#note", "value": "renamed" },
+      "expect": {
+        "noErrors": true,
+        "state": { "note": { "_tag": "Some", "_0": "renamed" } },
+        "domIncludes": ["note: renamed"]
+      }
+    },
+    {
+      "label": "clearing the note leaves no field to write through",
+      "do": { "click": "#clear" },
+      "expect": {
+        "noErrors": true,
+        "state": { "note": { "_tag": "None" } },
+        "domIncludes": ["no note"],
+        "domExcludes": ["note: "]
+      }
+    }
+  ]
+}

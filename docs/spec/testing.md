@@ -27,8 +27,10 @@ what it is:
 | Position | The name is | Reported as |
 |---|---|---|
 | a `given.slots` / `expect.slots` key | a slot | [E0103](./errors.md#e0103-undef-ref-undef-slot) |
-| `given.event.target`, when `type` is a `ui.*` one | a tile | [E0105](./errors.md#e0105-undef-tile) |
+| `given.event.target`, when `type` is a `ui.*` one, or is left out in a test of a `ui.*` reducer | a tile | [E0105](./errors.md#e0105-undef-tile) |
+| the tile of a `given.event.type` that is `tile.mount(<tile>)` / `tile.unmount(<tile>)` | a tile | [E0105](./errors.md#e0105-undef-tile) |
 | `given.event.type`, when it is an effect's outcome (`<effect>.<outcome>`) | an effect, declared or standard, and one of its two outcomes | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call), [E0108](./errors.md#e0108-undef-member) |
+| `given.event.type` and `target` | an event a reducer the test runs runs on, and what that reducer's trigger aims at: a tile, or a timer's `name=` | [E0716](./errors.md#e0716-test-event-mismatch) |
 | an `expect.effects` entry | an effect, declared or standard | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | a `given.mocks` key | an effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | every expression — a slot value, `given.in`, `expect.panic`, an `invariant`, a mock payload, an `episode-test` `expect` | whatever the expression layer says | E0103, E0116, … |
@@ -36,6 +38,7 @@ what it is:
 | a `delay` mock's milliseconds | an `Int`, a count of milliseconds | [E0201](./errors.md#e0201-type-mismatch) |
 | a slot value (in `given.slots`, `expect.slots` or `slots-equal`), an `expect.effects` argument, a `given.mocks` payload | a value of the slot's declared type, the effect's `in=` type, the effect's `out=` half | [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
 | a `given.event` field, when the test runs a reducer whose trigger types `$event` | a field of that type, holding a value of the field's type | [E0108](./errors.md#e0108-undef-member), [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
+| a `given.event` field, when the test runs a reducer an effect's outcome triggers | `value` on `.ok` or `error` on `.err`, and `key`, holding a value of the type the trigger's bind has | [E0108](./errors.md#e0108-undef-member), [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
 | a `given` / `expect` **section** key | one of the closed set that kind accepts | [E0714](./errors.md#e0714-test-section-unknown) |
 
 The sections themselves are a vocabulary rather than names to resolve, one
@@ -67,17 +70,76 @@ generated test — the payload is built from the event's *other* fields, and the
 reducer the runner applies is the test's own target — so this rule is about
 what the test says rather than what it does.
 
-An effect's outcome is the one event `type` that names a definition:
+So `type` is read as `on=` reads it, not as an expression: `type: app.error` and
+`type: tile.mount(Card)` are events there although `app` and `tile` are keywords
+in an expression, and an event name under `ui`, `app`, `tile` or `route` that
+the trigger grammar does not have is the parse error `on=` gives for it —
+`type: ui.clik` is `Unknown ui event "clik"`, `type: app.strat` is
+`Unknown app lifecycle event "app.strat"`. Under any other name but `timer`,
+`<name>.<field>` is an effect's outcome, held to the trigger's vocabulary below.
+It is written without the trigger's arguments, which say what the trigger is
+aimed at and what it binds: a test aims a ui event or a timer with `target` and
+binds nothing. So `type: ui.click(B)`, `type: persist.err($e, _)` and
+`type: timer(1s)` are parse errors at the `(`, each naming the form to write:
+`type: ui.click` with the tile as `target`, `type: persist.err`, `type: timer`.
+The argument of a tile or route event is part of the event's name rather than an
+aim, so `tile.mount(Card)` and `route.enter("/")` keep it, and a test may also
+leave it out.
+
+`null` and a wildcard are the expressions they are anywhere, and reported as
+they are anywhere (E0235, E0109). Anything else names no event, and is a parse
+error at its first token that lists the forms `type` takes: a name with nothing
+under it (`type: click`, `type: persist`, `type: Click`, and the shorthand
+`{type}`, whose value is the name `type`), a name under `timer`
+(`type: timer.tick`), and whatever does not start with a name, such as
+`type: (ui.clik)`, `type: "ui.click"` or `type: [x]`. Without this,
+`type: app.error` could not be written, and `type: ui.clik` checked `ok`, as did
+`type: (ui.clik)`.
+
+An effect's outcome is one of the two event `type`s that name a definition:
 `persist.err` names the effect `persist`, as the trigger `on=persist.err(…)`
 does, whatever else of that name the program declares. So it is held to the
 trigger's vocabulary: a declared or standard effect, and `ok` / `err`. An effect
 that is neither declared nor standard is **E0104** at its name,
 `Reference to undefined effect "<name>"`, and an outcome other than `ok` / `err`
-is **E0108** there, naming the two the effect has. Every other `type` a test can
-write — `ui.*`, a timer, `route.*` — names no definition; `app` and `tile` are
-keywords in an expression, so a test cannot write `app.*` or `tile.*`. Without
-the check, `type: presist.err` checked `ok`, and so did the test left behind
-when `persist` was renamed.
+is **E0108** there, naming the two the effect has. The other is the tile of
+`tile.mount(Card)` / `tile.unmount(Card)`: a tile, as the trigger's is, and one
+the program does not define is **E0105** at its name. A built-in tile is one of
+those, since `on=tile.mount(text)` is refused too, though a ui event's `target`
+may name one. Every other `type` — `ui.*`, a timer, `app.*`, `route.*` — names
+no definition. Without the check, `type: presist.err` checked `ok`, and so did
+the test left behind when `persist` was renamed.
+
+Whatever `type` names, it is an event a reducer the test runs runs on. A
+`reducer-test`'s target waits on one trigger, and a `type` naming another event
+is **E0716** at `type`: `type: ui.click` for an `on=app.error` reducer,
+`type: persist.ok` for `on=persist.err(…)`, `type: tile.mount(S)` for
+`on=tile.mount(B)`. A `property-test`'s invariant may run several reducers, and
+a `type` none of them runs on is **E0716** too; an invariant that runs none
+holds the event to nothing. A tile or route event written without its argument
+is that event for any tile or pattern.
+
+`target` is held to the one reducer that runs on the event, the event `type`
+names or, with `type` left out, the one the test runs. For a `ui.*` trigger it
+is a tile: the one the trigger aims at, any tile for `on=ui.click(_)`, or one
+that renders a handler for the event naming the reducer, as
+`tile Plus = button(onClick=tap)` does for `on=ui.click(Sink)`, since a click
+on `Plus` runs `tap`. Another tile is **E0716** at `target`, and a tile the
+program does not have is **E0105**; the trigger's `#id` is not written in a
+test. For a timer, `target` is the trigger's `name=`, so another name is
+**E0716**, and so is any name for a trigger with no `name=`, which leaves the
+timer nothing to be called. A `target` given to an event aimed at nothing, an
+`app.*` one or an effect's outcome, is not read, and where several of the
+reducers run on the event, `target` is held to none of them.
+
+A `type` whose own names do not resolve, as an undefined effect or tile, is
+reported for that alone. A `target` naming an
+undefined tile is **E0105** and is not compared with the trigger, while `type`
+still is: for `on=ui.click(B)`, `type: ui.hover, target: Nope` is **E0105** at
+`Nope` and **E0716** at `type`. A test of a reducer the program does not have
+is E0102 alone. Without the check, a test of an `app.error` reducer written
+with `type: ui.click` passed, and went on passing after the trigger changed,
+because neither field reaches the generated test.
 
 A slot value a test writes is a value of the slot's declared type, in every
 test kind (the multi-step `reducer-test` of [§8.5](#_8-5-effect-mock)
@@ -136,8 +198,35 @@ both kinds, each reads the fields the test leaves out as its own type's, and the
 hands the reducer no `$el`, so `$el` holds just the fields the test writes. A
 field neither type declares, which an `el` value the checker cannot type can
 still carry, fails the test rather than reaching the reducer.
-On every other trigger `$event` has no declared type, and its payload is not
-checked.
+On every other trigger but an effect's outcome `$event` has no declared type,
+and its payload is not checked.
+
+A reducer an effect's outcome triggers is handed the result by position, as a
+delivered result is: `<effect>.ok($value, $key)` / `<effect>.err($error, $key)`
+([Language §1.5.2](./language.md#_1-5-2-semantics)). A test writes those
+positions as the `given.event` fields they are named by, `value` on `.ok`,
+`error` on `.err`, and `key`, the input the effect was emitted with:
+`given.event: {type: persist.err, error: "disk full"}` runs
+`on=persist.err($e, _)` with `$e` holding `"disk full"`. Each holds a value of
+the type its bind has ([Language
+§1.6.5](./language.md#_1-6-5-positional-binding)): the result the type the
+effect's `out=` gives it, `Text` on a storage `.err`, and any value where the
+bind has no declared type, as the key never does. Any other field, `el`
+included, is **E0108**, since nothing but the two positions reaches the reducer.
+A position the trigger binds must be written, as a mock's outcome carries its
+value ([§8.5](#_8-5-effect-mock)): leaving it out is **E0214**, at the
+`given.event` record or, when the test writes no event, at `given`. A position
+the trigger binds as `_` may be left out. The same holds for a reducer a
+`property-test`'s invariant runs, and an `app.error` or `route.error` reducer it
+runs as well reads none of the three fields, which do not fail the test there.
+Where the invariant also runs a reducer whose trigger types no `$event`, and
+none whose trigger does, that reducer reads whatever field the test writes, so
+a field the outcome does not have is not reported; `el` still is, since it
+stands for the payload the outcome is read from. Without this, `$e` would be
+undefined whatever the test wrote: a test of
+`on=persist.err($e, _) do= status := "failed: " + $e` expecting
+`"failed: disk full"` would fail with `"failed: "`, and one expecting
+`"failed: "` would pass.
 
 A slot is *readable* in a test body — the value is the one the slot holds — and
 a `for-all` name is in scope in both `given` and `invariant`, with the type its
@@ -180,12 +269,12 @@ under `slots`, `mocks` or `effects` is a slot like any other — and a `for-all`
 name is the generated value wherever the test reads it, never the `fn` or slot
 of the same name. `kumiki rename` rewrites each of these names where the test
 wrote it: a call, an `expect.effects` entry, a `<slots.X>`, an event `target`,
-the effect of an event `type`, and a record key — a `slots` / `slots-equal`
-key, a `mocks` key. A key written as its own value, `{count}`, is one token for
-two names. When the value is the same slot, the rewrite renames both. When it
-is something else — a `for-all` name, or a mock's script (`{ignore}` for an
-effect named `ignore`) — `rename` refuses that name rather than change the
-value along with the key.
+the effect or tile of an event `type`, and a record key — a `slots` /
+`slots-equal` key, a `mocks` key. A key written as its own value, `{count}`, is
+one token for two names. When the value is the same slot, the rewrite renames
+both. When it is something else — a `for-all` name, or a mock's script
+(`{ignore}` for an effect named `ignore`) — `rename` refuses that name rather
+than change the value along with the key.
 
 Before any of this was resolved, a name in a test body was accepted whatever it
 said, and the lowering dropped what it could not read: a slot key naming
@@ -217,7 +306,13 @@ reducer-test ::= 'reducer-test' identifier
                  'given'  '=' '{' 'slots' ':' record-lit ',' 'event' ':' event-lit '}'
                  'expect' '=' '{' 'slots' ':' record-lit ',' 'effects' ':' effect-list '}'
 
-event-lit ::= '{' 'type' ':' event-pattern (',' kv)* '}'
+event-lit  ::= '{' 'type' ':' event-type (',' kv)* '}'
+event-type ::= 'ui' '.' ui-kind                  ; aimed with `target`
+             | 'timer'                           ; named with `target`
+             | identifier '.' ('ok' | 'err')     ; an effect's outcome
+             | 'app' '.' identifier              ; one of lifecycle-event's app.* events
+             | ('tile.mount' | 'tile.unmount') ('(' identifier ')')?
+             | ('route.enter' | 'route.leave' | 'route.error') ('(' string ')')?
 effect-list ::= '[' (effect-call (',' effect-call)*)? ']'
 ```
 

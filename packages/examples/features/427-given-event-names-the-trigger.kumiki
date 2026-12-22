@@ -1,0 +1,38 @@
+# Feature: a test's `given.event` names its event as the reducer's trigger
+# does, so the trigger grammar's whole vocabulary reads there, `app.*` and
+# `tile.*` included:
+#
+#   reducer opened on=tile.mount(Panel) do= …
+#   given = {event: {type: tile.mount(Panel)}}
+#                                     ^^^^^ the tile `Panel`
+#
+# That tile is a reference like the trigger's: `kumiki refs <file> tile.Panel`
+# lists the test, and `kumiki rename <file> tile.Panel Drawer` rewrites it to
+# `type: tile.mount(Drawer)`. An event name under `ui`, `app`, `tile` or
+# `route` that the trigger grammar does not have is refused as `on=` refuses
+# it: `type: ui.clik` is `Unknown ui event "clik"`, and `type: app.strat` is
+# `Unknown app lifecycle event "app.strat"`.
+
+slot shown  : Int  = 0
+slot status : Text = "fine"
+
+reducer opened  on=tile.mount(Panel) do= shown := shown + 1
+reducer crashed on=app.error         do= status := "crashed: " + $event.message
+
+tile Panel = text("panel")
+tile App   = column(Panel, text("shown: " + shown.show), text("status: " + status))
+
+app GivenEventNamesTheTrigger
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test panel-counts-its-mount =
+    reducer-test opened
+        given  = {slots: {shown: 0}, event: {type: tile.mount(Panel)}}
+        expect = {slots: {shown: 1}, effects: []}
+
+test crash-says-what-panicked =
+    reducer-test crashed
+        given  = {slots: {status: "fine"}, event: {type: app.error, message: "boom"}}
+        expect = {slots: {status: "crashed: boom"}, effects: []}

@@ -316,6 +316,8 @@ tile 参照、またはルート・サブルート・`error-boundary` のター�
 >
 > `Tile-test target "<name>" is a built-in tile — a tile-test can only name a tile the program defines`
 >
+> `<event>(…) names "<name>", a built-in tile — a tile lifecycle event can only name a tile the program defines`
+>
 > `Sub-route "<path>" in tile "<tile>" targets undefined tile "<name>"`
 >
 > `Tile "<tile>" declares error-boundary "<name>", which is not a tile`
@@ -350,7 +352,15 @@ union にはメンバー表が無く、フィールドも無い：variant はペ
 
 > `Effect "<name>" has no outcome "<member>": its result is <name>.ok or <name>.err`
 
-**修正**：メンバー名を直す。`recv` が record なら、存在するフィールドを使う。詳細は [List(T)](./stdlib.md#_2-2-3-list-t)。union なら、ペイロードは `match` で読み（`match u with | A(n) -> n | Z -> 0`）、値は丸ごと書く（`u := A(n + 1)`）。ペイロードが宣言するフィールドは、ペイロードを束縛する arm で読み、variant を作り直して書く：`match p with | A(r) -> r.x | Z -> 0`、`p := match p with | A(r) -> A(r.copy(x=r.x + 1)) | Z -> Z`。テストの `given.event.type` では、reducer が待ち受ける結果 `ok` か `err` を書く。
+effect の結果がトリガの reducer に渡すテストの `given.event` のフィールドは、その結果の位置の名前である: `.ok` では `value`、`.err` では `error`、そして `key`（[テスト §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)）。それ以外は `el` も含めて、そのフィールドの位置でこのエラーになる。reducer に届くのは 2 つの位置だけなので、この検査が無ければ `{type: persist.err, el: "disk full"}` は `on=persist.err($e, _)` を `$e` が未定義のまま走らせてしまう。
+
+> `Reducer "<reducer>" runs on <effect>.<outcome>, which hands it no field "<name>": a test's given.event writes the result as "<value|error>" and the input the effect was emitted with as "key"`
+>
+> `Reducers "<a>" and "<b>" read given.event, and neither has a field "<name>" ("<field>" / …)`
+
+2 つ目の形は、invariant が複数の reducer を走らせ、そのうち 1 つが effect の結果の reducer で、どれもそのフィールドを持たない `property-test` である。`$event` の型を宣言しないトリガの reducer はどのフィールドも読むので、invariant がそれを走らせ、`$event` の型を宣言するトリガの reducer を走らせないときは、`el` だけが報告される。
+
+**修正**：メンバー名を直す。`recv` が record なら、存在するフィールドを使う。詳細は [List(T)](./stdlib.md#_2-2-3-list-t)。union なら、ペイロードは `match` で読み（`match u with | A(n) -> n | Z -> 0`）、値は丸ごと書く（`u := A(n + 1)`）。ペイロードが宣言するフィールドは、ペイロードを束縛する arm で読み、variant を作り直して書く：`match p with | A(r) -> r.x | Z -> 0`、`p := match p with | A(r) -> A(r.copy(x=r.x + 1)) | Z -> Z`。テストの `given.event.type` では、reducer が待ち受ける結果 `ok` か `err` を書く。effect の結果がトリガの reducer の `given.event` では、結果を `value` か `error` として、effect が emit されたときの入力を `key` として書く。
 
 ### E0110 `unknown-token-group`
 
@@ -1131,10 +1141,14 @@ record リテラルが、宣言型の要求するフィールドを欠いてい�
 > `Record literal is missing field "<name>" of type <type>`
 >
 > `Record literal is missing field "<name>" of type <type> — an expected "route" is matched on every field, unlike a seed`
+>
+> `given.event is missing field "<field>", which reducer "<reducer>" binds as <bind> on <effect>.<outcome>`
 
 欠けたフィールド 1 つにつき 1 件、リテラルの位置に報告する。2 つ目の形は、テストが書く `route` slot の期待値（`expect.slots` や `slots-equal`）である: ハーネスは `given.slots` の route の seed を空 route で補完するが、期待値は書いたとおりに比較するので、フィールドを欠いたレコードは決して一致しない（[テスト §8.2.5](./testing.md#_8-2-5-the-route-slot)）。
 
-**修正**：フィールドを与えるか、型を変える。route の期待値ではすべてのフィールドを書く。`reducer-test` では、表明しないフィールドに `<any-id>` を書ける。
+3 つ目の形は、effect の結果がトリガの reducer に渡すテストの `given.event` である。その reducer には結果が `.ok` では `value`、`.err` では `error` として、effect が emit されたときの入力が `key` として渡される（[テスト §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)）。トリガが名前で束縛する位置は reducer が読むので、モックの結果がその値を持つのと同じく、テストはそれを書く。`_` で束縛する位置は省いてよい。エラーは `given.event` のレコードの位置、テストが event を書かないときは `given` の位置に報告する。これが無ければ `on=persist.err($e, _)` は `$e` が未定義のまま走るので、error を書かなかったテストは、reducer が何も無いところから作るものを期待することで通ってしまう。
+
+**修正**：フィールドを与えるか、型を変える。route の期待値ではすべてのフィールドを書く。`reducer-test` では、表明しないフィールドに `<any-id>` を書ける。effect の結果では、reducer が束縛する結果を書く: `given.event: {type: persist.err, error: "disk full"}`。
 
 ### E0215 `unknown-record-field`
 
@@ -1267,11 +1281,11 @@ bind した radio が選ばれたときに書き込むものは 1 つ — 自分
 
 bind した `input` はテキストを bind 位置の基底型として読み、その基底型の値を表示し返すので、`Int` / `Float` / `Time` はテキストが往復できるフィールド種別とだけ組み合わせられる：`Int` / `Float` は `type="number"`、`Time` は `type="date"` か `type="datetime-local"`。それ以外のフィールド種別では、往復が何も言わずに壊れる。`type="time"`（あるいは `month`、`week`、`type` なし）のフィールドの `Time` にはミリ秒の数値が表示され、編集のたびに `Time.parse` がそれを拒否するので、フィールドは決して書き込めない。date フィールドの `Int` は、日付ピッカーが保持できない数値を表示する。`Text` は入力されたとおりに書き込まれるので、値が入力されたテキストそのものであるどのフィールドとも組み合わせられる — date フィールドの `Text` は `"2026-03-04"` を保持してそのまま表示する — ので、そのようなテキストを持たないフィールド（`type="checkbox"` など）でだけ報告される。
 
-2 つ目の形は、bind した型が表にまったく現れない場合である：`Bool`（`check` に bind する）、レコード、あるいは丸ごと bind した `Option` / `Result`。以前はフィールドの文字列がそこに書き込まれていた — `Option(Int)` の slot が `"5"` を保持し、それに対するどの `match` もそれを読めなかった。ペイロードを通して bind する位置、`bind=limit.get` は `Int` であり、`Int` として読まれる。
+2 つ目の形は、bind した型が表にまったく現れない場合である：`Bool`（`check` に bind する）、レコード、あるいは丸ごと bind した `Option` / `Result`。以前はフィールドの文字列がそこに書き込まれていた — `Option(Int)` の slot が `"5"` を保持し、それに対するどの `match` もそれを読めなかった。ペイロードを通して bind する位置、`bind=limit.get` は `Int` であり、`Int` として読まれる。そのため、丸ごと bind した `Option` / `Result` と、そのどちらかとして読まれるプログラム自身の union（[標準ライブラリ §2.2.3 の dispatch 規則](./stdlib.md#_2-2-3-list-t)）には、メッセージに ` — bind its payload with ".get"` が付く：`type Pick = Some(Int) | None` を丸ごと bind したときも、`bind=pick.get` が同じように `Int` を bind するので付く。
 
 bind した型は先にエイリアスを解くので、`type Qty = Int where positive` や `nominal Int` はここでは `Int` である。それと照合されるのはリテラルの `type=` だけである。式で書かれた `type=` はここでは分からないので、その隣では 2 つ目の形だけが適用される。型が読めない bind は報告しない（[E0103](#e0103-undef-ref-undef-slot) など、それ自身のコードが示す）。bind 付きの `type="file"` は [E0205](#e0205-bind-on-file-input) である。
 
-**修正**：型と組み合わせられるフィールド種別を与える — `input(bind=age, type="number")`、`input(bind=due, type="date")` — か、フィールドが保持する型の slot を bind する。時刻だけなら `type="time"` のフィールドで `Text` として保持するか、`type="datetime-local"` のフィールドで `Time` を使う。`Option` はペイロードを `.get` で bind する。
+**修正**：型と組み合わせられるフィールド種別を与える — `input(bind=age, type="number")`、`input(bind=due, type="date")` — か、フィールドが保持する型の slot を bind する。時刻だけなら `type="time"` のフィールドで `Text` として保持するか、`type="datetime-local"` のフィールドで `Time` を使う。`Option` / `Result`、またはそのどちらかとして読まれる union は、ペイロードを `.get` で bind する。
 
 ### E0227 `non-exhaustive-match`
 
@@ -1906,7 +1920,7 @@ strict-icons 検査は `check(program, { strictIcons: true, iconNames })` で有
 
 **修正**：タイポを直す、カスタムパスを `theme.icons` に登録する、または `@kumikijs/icons` をインストールして組み込み名を有効化する。
 
-テスト DSL 不変条件（現時点では E0712 / E0713 / E0714 / E0715。E0710–E0719 はこの用途のために予約）は test 系定義の内部でのみ発火し、オプトインフラグを必要としない。
+テスト DSL 不変条件（現時点では E0712 / E0713 / E0714 / E0715 / E0716。E0710–E0719 はこの用途のために予約）は test 系定義の内部でのみ発火し、オプトインフラグを必要としない。
 
 ### E0712 `episode-mock-invalid`
 
@@ -2021,6 +2035,41 @@ test inf-has-no-value =
 報告位置は `for-all` のフィールドである。型の中、あるいは型がたどり着く定義の中のエラーは、これではなくそれぞれのコードで報告され、そのフィールドについてジェネレータの有無を重ねて問うことはしない：何にも解決されない名前（[E0117](#e0117-undef-type)）、型引数の数の誤り——裸の `Tuple` を含む（[E0210](#e0210-type-arity-mismatch)）——、検査できない refinement（[E0803](#e0803-unimplemented-refinement)、[E0804](#e0804-refinement-args-invalid)）、自分自身に解決される定義（[E0009](#e0009-type-cycle)）。
 
 **修正**：性質を述べられる型を生成する——再帰型に終わり方を与える（`next: Option(Inf)`）、型のうち `File` を含まない部分を使う、あるいはいずれかの値が通る refinement にする——か、そのケースを reducer-test として書く。codegen も同じ問いを立てるので、`check` を飛ばした呼び出し元は、穴の開いた記述子ではなくこのコードを throw されたエラーとして受け取る。
+
+### E0716 `test-event-mismatch`
+
+テストの `given.event` が、テストの走らせるどの reducer も実行されないイベントを `type` に書いている。またはそのイベントで実行される reducer のトリガが対象とするものではない `target` を書いている。対象とするものは、`ui.*` のトリガではその tile、timer ではその `name=` である（[テスト §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)）。どちらのフィールドも生成されるテストには届かない：ランナーはテスト自身の reducer を適用し、イベントのそれ以外のフィールドを渡す。したがってそのようなテストはどちらにせよ通り、reducer が実行されないイベントで実行されると述べ続ける：
+
+```kumiki invalid
+slot status : Text = "idle"
+
+reducer clicked on=ui.click(AddBtn) do= status := "clicked"
+reducer oops on=app.error do= status := $event.message
+
+tile AddBtn = button(text="Add")
+tile App    = column(AddBtn, text(status))
+
+test oops-as-click =
+    reducer-test oops
+        given  = {slots: {status: "idle"}, event: {type: ui.click, target: AddBtn, message: "boom"}}
+        expect = {slots: {status: "boom"}, effects: []}
+```
+
+`oops` は `app.error` で実行されるが、テストはクリックで実行されると述べている。この検査が無ければこれは通り、トリガが変わってテストが変わらなくても通り続ける。
+
+> `` `type: <event>` is not the event reducer "<reducer>" runs on, `<trigger>`: write `type: <its event>`, or leave `type` out ``
+>
+> `` `target: <tile>` is not the tile reducer "<reducer>" runs on, `<trigger>`: write `target: <its tile>`, or leave `target` out ``
+>
+> `` `type: <event>` matches none of the events the invariant's reducers run on ("<reducer>" on `<trigger>`, …): write one of them, or leave `type` out ``
+>
+> `` `target: <name>` is not the timer reducer "<reducer>" runs on: write `target: <its name>`, or leave `target` out ``
+>
+> `` `target: <name>` is not the timer reducer "<reducer>" runs on, which has no `name=`: leave `target` out ``
+
+イベントは、先頭と名前が同じなら同じである：`ui.click`、`app.error`、`persist.err`、`timer`。tile と route のイベントは、両方が名指す tile またはパターンにも縛られ、引数なしで書いたもの（`type: tile.mount`）はどの tile・パターンのそのイベントでもある。`<trigger>` は `on=` が書くとおりのトリガで、effect の結果の束縛と timer の引数は除く。`<its event>` はテストが書く形なので、ui トリガの tile は `type` ではなく `target` に入る。reducer は `reducer-test` の対象、または `property-test` の invariant が走らせる reducer である。1 つも走らせない invariant は、イベントを何にも縛らない。`target` は、そのイベントで実行される唯一の reducer に縛られる。`type` を書かないときはテストが走らせる reducer であり、複数の reducer がそのイベントで実行されるときはどれにも縛られない。`ui.*` のトリガではトリガの tile、`on=ui.click(_)` ならどの tile でも、またはそのイベントのハンドラで reducer を名指す tile（`on=ui.click(Sink)` に対する `tile Plus = button(onClick=tap)`）である。トリガの `#id` はテストには書かず、`type` を書かないときにプログラムに無い tile を名指すと [E0105](#e0105-undef-tile) になる。timer ではトリガの `name=` であり、`name=` の無いトリガは `target` を取らない。それ以外のイベントに書いた `target` は読まれない。`type` と `target` の両方が誤っているときは、`type` だけを報告する。プログラムに無い reducer のテスト（[E0102](#e0102-undef-reducer)）は報告されない。それ自体ですでに誤っている `type` は、それだけが報告される：未定義の effect（[E0104](#e0104-undef-effect-init-not-effect-call)）や tile（[E0105](#e0105-undef-tile)）、effect が持たない結果（[E0108](#e0108-undef-member)）、`null` やワイルドカードのようにイベントを名指さないものを書いた `type` である。未定義の tile を名指す `target` は [E0105](#e0105-undef-tile) になってトリガとは照合されないが、`type` は照合される。したがって `on=ui.click(B)` に対して `type: ui.hover, target: Nope` は 2 つ報告される：`Nope` の位置の E0105 と、`type` の位置の E0716 である。
+
+**修正**：reducer が実行されるイベントを書く、テストが書くイベントで実行される reducer をテストする、または `type` を書かない。
 
 ## E08xx — ランタイムハザード
 

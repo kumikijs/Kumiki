@@ -3,17 +3,16 @@ import {
   assertNever,
   type Expr,
   type Pos,
+  type ReducerDef,
   type TestDef,
   type TileExpr,
   type TypeExpr,
 } from "../ast.ts";
-import { RUN_REDUCER } from "../builtin-calls.ts";
 import { BUILTIN_TILES } from "../builtins.ts";
-import { BUILTIN_EFFECTS } from "../capabilities.ts";
 import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
 import {
   bareNameAt,
-  type EventEffect,
+  type EventTile,
   eventParts,
   expectedEffect,
   fitsRecordPosition,
@@ -25,7 +24,9 @@ import {
   nearestSection,
   notARecordMessage,
   type RecordPosition,
+  type ReducerRun,
   recordFieldsOf,
+  reducersRunBy,
   type SectionName,
   sectionNames,
   type TestKind,
@@ -36,18 +37,18 @@ import { checkAgainst, effectInput, emitArityError } from "./against.ts";
 import {
   bindLocal,
   type Ctx,
-  isBuiltinCall,
   type KumikiError,
   type SymbolTable,
   wildcardText,
 } from "./context.ts";
-import { effectOutcomeType } from "./effect.ts";
+import { effectOutcomeType, effectPayloadType } from "./effect.ts";
 import { checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
 import { prim } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import { eventPayloadType } from "./reducer.ts";
 import { checkRouteSeed, isTestSlot } from "./slot.ts";
+import { checkEventTrigger, eventEffectError } from "./test-event-trigger.ts";
 import { checkTileExpr } from "./tile.ts";
 import { reachesBrokenDefinition, resolveType } from "./types.ts";
 
@@ -143,6 +144,7 @@ const MISPLACED_WILDCARD: Record<WildcardMisplace, string> = {
 
 export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): void {
   checkTestNames(t, sym, errors);
+  checkEventTrigger(t, sym, errors);
   walkExpr(t.given, (n) => {
     if (n.kind === "Wildcard") {
       errors.push({
@@ -198,7 +200,7 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
         });
       }
     }
-    const checkRunReducer = (args: Expr[], pos: Pos): void => {
+    const checkRunReducer = ({ reducer: rn, args, pos }: ReducerRun): void => {
       if (args.length !== 1) {
         errors.push({
           code: "E0213",
@@ -209,7 +211,6 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
         return;
       }
       const arg = args[0] as Expr;
-      const rn = arg.kind === "Ref" ? arg.name : arg.kind === "Variant" ? arg.name : undefined;
       if (rn === undefined) {
         errors.push({
           code: "E0102",
@@ -228,12 +229,9 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
         });
       }
     };
-    // With a `fn run-reducer` declared, neither spelling is the built-in (Language §1.8.5).
-    if (!isBuiltinCall(RUN_REDUCER, sym)) return;
-    walkExpr(t.invariant, (n) => {
-      if (n.kind === "Call" && n.callee === RUN_REDUCER) checkRunReducer(n.args, n.pos);
-      if (n.kind === "MethodCall" && n.method === RUN_REDUCER) checkRunReducer(n.args, n.pos);
-    });
+    for (const run of reducersRunBy(t.invariant, (name) => sym.fns.has(name))) {
+      checkRunReducer(run);
+    }
     return;
   }
   if (t.testKind === "reducer-test") {
@@ -372,7 +370,9 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
   }
   if (t.testKind === "episode-test") requireRecord(t.mocks, "mocks", errors);
 
-  for (const f of sectionsOf(t, t.testKind, "given", errors)) {
+  const outcomes = outcomeReadersOf(t, sym);
+  const givenSections = sectionsOf(t, t.testKind, "given", errors);
+  for (const f of givenSections) {
     switch (f.section) {
       case "slots":
         if (requireRecord(f.value, "given.slots", errors)) {
@@ -382,7 +382,13 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
       case "event":
         if (requireRecord(f.value, "given.event", errors)) {
           checkTestEvent(f.value, sym, errors, owned);
-          checkEventPayload(f.value, eventReadersOf(t, sym), sym, errors, owned);
+          checkEventPayload(
+            f.value,
+            { typed: eventReadersOf(t, sym), outcomes, untyped: runsUntypedReader(t, sym) },
+            sym,
+            errors,
+            owned,
+          );
         }
         break;
       case "mocks":
@@ -396,6 +402,9 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
       default:
         assertNever(f.section);
     }
+  }
+  if (isRecordValue(t.given) && !givenSections.some((f) => f.section === "event")) {
+    reportUnwrittenResults(outcomes, [], t.given.pos, errors);
   }
   if (t.invariant) checkExpr(t.invariant, sym, errors, { ...base, runReducerScope: true });
   if (t.testKind === "reducer-test") {
@@ -520,15 +529,9 @@ function checkTestSlotMap(
 
 function checkTestEvent(event: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): void {
   const { tile, effect, payload } = eventParts(event);
-  if (tile && !BUILTIN_TILES.has(tile.name) && !sym.tiles.has(tile.name)) {
-    errors.push({
-      code: "E0105",
-      kind: "undef-tile",
-      message: `Reference to undefined tile "${tile.name}"`,
-      pos: tile.pos,
-    });
-  }
-  if (effect) checkEventEffect(effect, sym, errors);
+  if (tile && !sym.tiles.has(tile.name)) checkEventTile(tile, errors);
+  const unresolved = effect && eventEffectError(effect, sym);
+  if (unresolved) errors.push(unresolved);
   for (const f of payload) checkExpr(f.value, sym, errors, ctx);
   // `type` and `target` are a trigger and a tile's name, not expressions, but a `null` there is
   // still the expression E0235 reports.
@@ -540,27 +543,20 @@ function checkTestEvent(event: Expr, sym: SymbolTable, errors: KumikiError[], ct
 }
 
 /**
- * An effect outcome's `type` is held to the trigger's vocabulary: a declared or standard effect, and
- * `ok` / `err`.
+ * A tile the program does not define. A ui event's `target` may name a built-in tile, but a tile
+ * event names a tile as its trigger does, and `on=tile.mount(text)` is refused.
  */
-function checkEventEffect(effect: EventEffect, sym: SymbolTable, errors: KumikiError[]): void {
-  if (!sym.effects.has(effect.name) && !BUILTIN_EFFECTS.has(effect.name)) {
-    errors.push({
-      code: "E0104",
-      kind: "undef-effect",
-      message: `Reference to undefined effect "${effect.name}"`,
-      pos: effect.pos,
-    });
-  } else if (effect.outcome !== "ok" && effect.outcome !== "err") {
-    errors.push({
-      code: "E0108",
-      kind: "undef-member",
-      message:
-        `Effect "${effect.name}" has no outcome "${effect.outcome}": its result is ` +
-        `${effect.name}.ok or ${effect.name}.err`,
-      pos: effect.pos,
-    });
-  }
+function checkEventTile(tile: EventTile, errors: KumikiError[]): void {
+  const builtin = BUILTIN_TILES.has(tile.name);
+  if (builtin && tile.event === undefined) return;
+  errors.push({
+    code: "E0105",
+    kind: "undef-tile",
+    message: builtin
+      ? `${tile.event}(…) names "${tile.name}", a built-in tile — a tile lifecycle event can only name a tile the program defines`
+      : `Reference to undefined tile "${tile.name}"`,
+    pos: tile.pos,
+  });
 }
 
 /** A reducer the test hands `given.event` to, and the type its trigger hands `$event`. */
@@ -572,25 +568,89 @@ type EventReader = { reducer: string; type: TypeExpr };
  */
 function eventReadersOf(t: TestDef, sym: SymbolTable): EventReader[] {
   const readers = new Map<string, EventReader>();
-  const add = (name: string | undefined): void => {
-    const r = name === undefined ? undefined : sym.reducers.get(name);
-    const type = r ? eventPayloadType(r.on) : null;
-    if (r && type && !readers.has(typeToString(type))) {
+  for (const r of reducersRunOn(t, sym)) {
+    const type = eventPayloadType(r.on);
+    if (type && !readers.has(typeToString(type))) {
       readers.set(typeToString(type), { reducer: r.name, type });
     }
-  };
-  if (t.testKind === "reducer-test") add(t.target);
-  if (t.testKind === "property-test" && isBuiltinCall(RUN_REDUCER, sym)) {
-    walkExpr(t.invariant, (n) => {
-      const runs =
-        (n.kind === "Call" && n.callee === RUN_REDUCER) ||
-        (n.kind === "MethodCall" && n.method === RUN_REDUCER);
-      const arg = runs && n.args.length === 1 ? n.args[0] : undefined;
-      add(arg?.kind === "Ref" || arg?.kind === "Variant" ? arg.name : undefined);
-    });
   }
   return [...readers.values()];
 }
+
+/**
+ * The reducers a test hands its `given.event`: a reducer-test's target, and each reducer a
+ * property-test's invariant runs, in the order written.
+ */
+function reducersRunOn(t: TestDef, sym: SymbolTable): ReducerDef[] {
+  const runs = new Map<string, ReducerDef>();
+  const add = (name: string | undefined): void => {
+    const r = name === undefined ? undefined : sym.reducers.get(name);
+    if (r) runs.set(r.name, r);
+  };
+  if (t.testKind === "reducer-test") add(t.target);
+  if (t.testKind === "property-test") {
+    for (const run of reducersRunBy(t.invariant, (name) => sym.fns.has(name))) add(run.reducer);
+  }
+  return [...runs.values()];
+}
+
+/**
+ * A reducer an effect's outcome triggers. It is handed the result as `<effect>.ok($value, $key)` /
+ * `.err($error, $key)` delivers it, which a test writes as the fields `value` or `error`, and `key`.
+ * `result` is the type the trigger's first bind has, or `null` where the bind has no declared type.
+ */
+type OutcomeReader = {
+  reducer: string;
+  on: ReducerDef["on"] & { kind: "EffectEvent" };
+  result: TypeExpr | null;
+};
+
+function outcomeReadersOf(t: TestDef, sym: SymbolTable): OutcomeReader[] {
+  return reducersRunOn(t, sym).flatMap((r): OutcomeReader[] =>
+    r.on.kind === "EffectEvent"
+      ? [{ reducer: r.name, on: r.on, result: effectPayloadType(r.on.effect, r.on.outcome, sym) }]
+      : [],
+  );
+}
+
+/** Whether a test runs a reducer whose trigger is no effect's outcome and types no `$event`. */
+function runsUntypedReader(t: TestDef, sym: SymbolTable): boolean {
+  return reducersRunOn(t, sym).some(
+    (r) => r.on.kind !== "EffectEvent" && eventPayloadType(r.on) === null,
+  );
+}
+
+/** The `given.event` fields an outcome's positions are written as, in the order it binds them. */
+function resultFields(o: OutcomeReader): [string, string] {
+  return [o.on.outcome === "ok" ? "value" : "error", "key"];
+}
+
+/** A position the trigger binds reads the field the test writes, so a test leaving it out is E0214. */
+function reportUnwrittenResults(
+  outcomes: OutcomeReader[],
+  written: string[],
+  pos: Pos,
+  errors: KumikiError[],
+): void {
+  for (const o of outcomes) {
+    resultFields(o).forEach((field, i) => {
+      const bind = o.on.binds[i];
+      if (bind === undefined || bind.name === "_" || written.includes(field)) return;
+      errors.push({
+        code: "E0214",
+        kind: "missing-record-field",
+        message: `given.event is missing field "${field}", which reducer "${o.reducer}" binds as ${bind.name} on ${o.on.effect}.${o.on.outcome}`,
+        pos,
+      });
+    });
+  }
+}
+
+/**
+ * The reducers a test hands its `given.event`, by how each reads it: through a trigger that types
+ * `$event`, as an effect's outcome, or through a trigger that types neither.
+ */
+type EventConsumers = { typed: EventReader[]; outcomes: OutcomeReader[]; untyped: boolean };
 
 /** A reader of `$event` whose type is a record, with that record's fields. */
 type RecordReader = { read: EventReader; fields: { name: string; type: TypeExpr }[] };
@@ -599,43 +659,68 @@ type RecordReader = { read: EventReader; fields: { name: string; type: TypeExpr 
  * `$event` is the event's payload, or the value of its `el` field, which leaves the payload's
  * other fields out. A record written there names as many fields as the test needs: each is held to
  * its type in every reader that declares it, and is E0108 where none does. A field the test leaves
- * out holds a blank value of its type, so it needs no check.
+ * out holds a blank value of its type, so it needs no check. An effect's outcome is read from the
+ * payload's `value` or `error` and `key`, and `el` is one of the payload's fields only where no
+ * reader's trigger types `$event`. A reducer whose trigger types no `$event` reads whatever field
+ * the test writes, so where one runs and no reader's trigger types `$event`, which fails the test
+ * on a field its type lacks, a field the others leave unnamed is not reported. `el` still is, since
+ * it stands for the whole payload an outcome is read from.
  */
 function checkEventPayload(
   event: Expr,
-  readers: EventReader[],
+  { typed: readers, outcomes, untyped }: EventConsumers,
   sym: SymbolTable,
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
   const { payload } = eventParts(event);
-  const el = payload.find((f) => f.name === "el")?.value;
+  const el = readers.length > 0 ? payload.find((f) => f.name === "el")?.value : undefined;
   const records = readers.flatMap((read): RecordReader[] => {
     const declared = unaliasType(read.type, sym);
     return declared?.kind === "TypeRecord" ? [{ read, fields: declared.fields }] : [];
   });
   if (el !== undefined && !isRecordValue(el)) {
     checkEventValue(el, readers, records, sym, errors, ctx);
+    reportUnwrittenResults(outcomes, [], event.pos, errors);
     return;
   }
-  if (records.length === 0) return;
-  for (const f of el === undefined ? payload : recordFieldsOf(el)) {
+  if (records.length === 0 && outcomes.length === 0) return;
+  const anyField = untyped && records.length === 0;
+  const written = el === undefined ? payload : recordFieldsOf(el);
+  for (const f of written) {
     // `PanicInfo` and `RouteErrorInfo` share a field's type, so it is checked once.
     const types = new Map<string, TypeExpr>();
     for (const { fields } of records) {
       const field = fields.find((d) => d.name === f.name);
       if (field) types.set(typeToString(field.type), field.type);
     }
+    let named = types.size > 0;
+    for (const o of outcomes) {
+      const [result, key] = resultFields(o);
+      if (f.name === key) named = true;
+      if (f.name !== result) continue;
+      named = true;
+      if (o.result) types.set(typeToString(o.result), o.result);
+    }
     for (const type of types.values()) checkAgainst(f.value, type, sym, errors, ctx);
-    if (types.size === 0) {
+    if (!named && !(anyField && f.name !== "el")) {
       errors.push({
         code: "E0108",
         kind: "undef-member",
-        message: noEventFieldMessage(f.name, records),
+        message:
+          outcomes.length === 0
+            ? noEventFieldMessage(f.name, records)
+            : noResultFieldMessage(f.name, records, outcomes),
         pos: f.pos,
       });
     }
   }
+  reportUnwrittenResults(
+    outcomes,
+    written.map((f) => f.name),
+    event.pos,
+    errors,
+  );
 }
 
 /**
@@ -680,6 +765,31 @@ function noEventFieldMessage(name: string, records: RecordReader[]): string {
   const types = spoken(records.map((r) => `a ${typeToString(r.read.type)}`));
   const none = records.length === 2 ? "neither" : "none of them";
   return `Reducers ${reducers} read $event as ${types}, and ${none} has a ${tail}`;
+}
+
+function noResultFieldMessage(
+  name: string,
+  records: RecordReader[],
+  outcomes: OutcomeReader[],
+): string {
+  const [only] = outcomes;
+  if (records.length === 0 && outcomes.length === 1 && only) {
+    const [result, key] = resultFields(only);
+    return (
+      `Reducer "${only.reducer}" runs on ${only.on.effect}.${only.on.outcome}, which hands it no ` +
+      `field "${name}": a test's given.event writes the result as "${result}" and the input the ` +
+      `effect was emitted with as "${key}"`
+    );
+  }
+  const fields = [
+    ...new Set([
+      ...records.flatMap((r) => r.fields.map((d) => d.name)),
+      ...outcomes.flatMap(resultFields),
+    ]),
+  ].map((f) => `"${f}"`);
+  const reducers = [...records.map((r) => r.read.reducer), ...outcomes.map((o) => o.reducer)];
+  const none = reducers.length === 2 ? "neither" : "none of them";
+  return `Reducers ${spoken(reducers.map((r) => `"${r}"`))} read given.event, and ${none} has a field "${name}" (${fields.join(" / ")})`;
 }
 
 /** `a`, `a and b`, `a, b and c`. */

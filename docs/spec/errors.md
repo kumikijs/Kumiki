@@ -356,6 +356,8 @@ A tile reference, or the target of a route, a sub-route or an error-boundary, re
 >
 > `Tile-test target "<name>" is a built-in tile — a tile-test can only name a tile the program defines`
 >
+> `<event>(…) names "<name>", a built-in tile — a tile lifecycle event can only name a tile the program defines`
+>
 > `Sub-route "<path>" in tile "<tile>" targets undefined tile "<name>"`
 >
 > `Tile "<tile>" declares error-boundary "<name>", which is not a tile`
@@ -390,7 +392,15 @@ A test's `given.event.type` written as an effect's outcome reads the member as t
 
 > `Effect "<name>" has no outcome "<member>": its result is <name>.ok or <name>.err`
 
-**Fix**: Correct the member name, or — if `recv` is a record — use a field that exists. See [List(T)](./stdlib.md#_2-2-3-list-t). On a union, read the payload with a `match` (`match u with | A(n) -> n | Z -> 0`), and write the value whole (`u := A(n + 1)`). A field a payload declares is read in the arm that binds the payload, and written by building the variant again: `match p with | A(r) -> r.x | Z -> 0`, and `p := match p with | A(r) -> A(r.copy(x=r.x + 1)) | Z -> Z`. In a test's `given.event.type`, write the outcome the reducer waits on, `ok` or `err`.
+A test's `given.event`, handed to a reducer an effect's outcome triggers, has the fields the outcome's positions are named by: `value` on `.ok` or `error` on `.err`, and `key` ([Testing §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)). Any other, `el` included, is this error at the field: nothing but the two positions reaches the reducer, so without the check `{type: persist.err, el: "disk full"}` would run `on=persist.err($e, _)` with `$e` undefined.
+
+> `Reducer "<reducer>" runs on <effect>.<outcome>, which hands it no field "<name>": a test's given.event writes the result as "<value|error>" and the input the effect was emitted with as "key"`
+>
+> `Reducers "<a>" and "<b>" read given.event, and neither has a field "<name>" ("<field>" / …)`
+
+The second form is a `property-test` whose invariant runs several reducers, one of them an effect's outcome's, none of which has the field. A reducer whose trigger types no `$event` reads any field, so where the invariant runs one and no reducer whose trigger types `$event`, only `el` is reported.
+
+**Fix**: Correct the member name, or — if `recv` is a record — use a field that exists. See [List(T)](./stdlib.md#_2-2-3-list-t). On a union, read the payload with a `match` (`match u with | A(n) -> n | Z -> 0`), and write the value whole (`u := A(n + 1)`). A field a payload declares is read in the arm that binds the payload, and written by building the variant again: `match p with | A(r) -> r.x | Z -> 0`, and `p := match p with | A(r) -> A(r.copy(x=r.x + 1)) | Z -> Z`. In a test's `given.event.type`, write the outcome the reducer waits on, `ok` or `err`; in the `given.event` of a reducer an effect's outcome triggers, write the result as `value` or `error`, and the input the effect was emitted with as `key`.
 
 ### E0110 `unknown-token-group`
 
@@ -1171,10 +1181,14 @@ A record literal omits a field its declared type requires. Kumiki records have n
 > `Record literal is missing field "<name>" of type <type>`
 >
 > `Record literal is missing field "<name>" of type <type> — an expected "route" is matched on every field, unlike a seed`
+>
+> `given.event is missing field "<field>", which reducer "<reducer>" binds as <bind> on <effect>.<outcome>`
 
 One diagnostic is reported per missing field, at the literal. The second form is a test's expected value of the `route` slot, in `expect.slots` or a `slots-equal`: the harness completes a `given.slots` seed of the route from the empty route, but compares an expectation as written, so a record leaving a field out could never match ([Testing §8.2.5](./testing.md#_8-2-5-the-route-slot)).
 
-**Fix**: Supply the field, or change the type. For an expected route, write every field; in a `reducer-test`, `<any-id>` may stand for each one the test does not assert.
+The third form is a test's `given.event` for a reducer an effect's outcome triggers, which is handed the result as `value` on `.ok` or `error` on `.err`, and the input the effect was emitted with as `key` ([Testing §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)). A position the trigger binds by a name is read by the reducer, so the test writes it, as a mock's outcome carries its value; one it binds as `_` may be left out. The error is at the `given.event` record, or at `given` when the test writes no event. Without it, `on=persist.err($e, _)` would run with `$e` undefined, so a test that left the error out would pass by expecting what the reducer makes of nothing.
+
+**Fix**: Supply the field, or change the type. For an expected route, write every field; in a `reducer-test`, `<any-id>` may stand for each one the test does not assert. For an effect's outcome, write the result the reducer binds: `given.event: {type: persist.err, error: "disk full"}`.
 
 ### E0215 `unknown-record-field`
 
@@ -1307,11 +1321,11 @@ An `input` binds a type its field kind does not go with ([Forms §5.1.1](./forms
 
 A bound `input` reads its text as the bound position's base and shows that base's value back, so an `Int`, `Float` or `Time` goes only with the field kinds its text round-trips through: `type="number"` for an `Int` or a `Float`, `type="date"` or `type="datetime-local"` for a `Time`. Any other field kind breaks the round trip without a word. A `Time` in a `type="time"` field (or `month`, `week`, or no `type` at all) is shown its millisecond count, which `Time.parse` then refuses on every edit, so the field can never write. An `Int` in a date field shows a number the date picker cannot hold. A `Text` is written as typed, so it goes with every field whose value is the text typed — a `Text` in a date field holds `"2026-03-04"` and shows it back — and is reported only in a field that has no such text (`type="checkbox"`, …).
 
-The second form is a bound type with no row in the table at all: a `Bool` (bind it to a `check`), a record, or an `Option` / `Result` bound whole. The field's string used to be written into it — an `Option(Int)` slot came to hold `"5"`, which no `match` on it can read. The position its payload is bound through, `bind=limit.get`, is an `Int` and reads as one.
+The second form is a bound type with no row in the table at all: a `Bool` (bind it to a `check`), a record, or an `Option` / `Result` bound whole. The field's string used to be written into it — an `Option(Int)` slot came to hold `"5"`, which no `match` on it can read. The position its payload is bound through, `bind=limit.get`, is an `Int` and reads as one. So the message adds ` — bind its payload with ".get"` for an `Option` or a `Result` bound whole, and for a program's own union that reads as one ([Standard Library §2.2.3's dispatch rule](./stdlib.md#_2-2-3-list-t)): `type Pick = Some(Int) | None` bound whole gets it, since `bind=pick.get` binds its `Int` the same way.
 
 The bound type is unaliased first, so `type Qty = Int where positive` and a `nominal Int` are an `Int` here. Only a literal `type=` is judged against it; a `type=` written as an expression is not known here, and only the second form applies beside one. A bind whose type cannot be read is not reported (its own code, such as [E0103](#e0103-undef-ref-undef-slot), names it), and `type="file"` with a bind is [E0205](#e0205-bind-on-file-input).
 
-**Fix**: Give the field the kind its type goes with — `input(bind=age, type="number")`, `input(bind=due, type="date")` — or bind a slot of the type the field holds. For a time of day, keep it as `Text` in a `type="time"` field, or use a `Time` in a `type="datetime-local"` one. For an `Option`, bind its payload with `.get`.
+**Fix**: Give the field the kind its type goes with — `input(bind=age, type="number")`, `input(bind=due, type="date")` — or bind a slot of the type the field holds. For a time of day, keep it as `Text` in a `type="time"` field, or use a `Time` in a `type="datetime-local"` one. For an `Option` or a `Result`, or a union that reads as one, bind its payload with `.get`.
 
 ### E0227 `non-exhaustive-match`
 
@@ -1946,7 +1960,7 @@ A literal `icon(name="<x>")` or `icon() {name: "<x>"}` reference whose name is n
 
 **Fix**: Correct the typo, register the custom path in `theme.icons`, or install `@kumikijs/icons` so the built-in name is in scope.
 
-Testing-DSL invariants (currently E0712 to E0715; E0710–E0719 reserved for this purpose) fire only inside test-family definitions and do not require an opt-in flag.
+Testing-DSL invariants (currently E0712 to E0716; E0710–E0719 reserved for this purpose) fire only inside test-family definitions and do not require an opt-in flag.
 
 ### E0712 `episode-mock-invalid`
 
@@ -2061,6 +2075,41 @@ Every `Inf` holds another `Inf`, so there is no first one to build: the field `x
 It is reported at the `for-all` field. An error in the type, or in a definition it reaches, is reported by its own code instead, and the field is not asked about its generator as well: a name that resolves to nothing ([E0117](#e0117-undef-type)), a type given the wrong number of arguments, a bare `Tuple` among them ([E0210](#e0210-type-arity-mismatch)), a refinement that cannot be checked ([E0803](#e0803-unimplemented-refinement), [E0804](#e0804-refinement-args-invalid)), or a definition that resolves to itself ([E0009](#e0009-type-cycle)).
 
 **Fix**: Generate a type the property can be stated over — a recursive type given a way to end (`next: Option(Inf)`), the part of a type that does not hold the `File`, or refinements some value passes — or write the case as a reducer-test. Codegen asks the same question, so a caller that skips `check` gets this code as a thrown error rather than a descriptor with a hole in it.
+
+### E0716 `test-event-mismatch`
+
+A test's `given.event` writes a `type` that no reducer it runs runs on, or a `target` that is not what the trigger of the reducer that runs on the event aims at: for a `ui.*` trigger its tile, and for a timer its `name=` ([Testing §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)). Neither field reaches the generated test: the runner applies the test's own reducer and hands it the event's other fields. So such a test passes either way, while it says the reducer runs on an event it does not:
+
+```kumiki invalid
+slot status : Text = "idle"
+
+reducer clicked on=ui.click(AddBtn) do= status := "clicked"
+reducer oops on=app.error do= status := $event.message
+
+tile AddBtn = button(text="Add")
+tile App    = column(AddBtn, text(status))
+
+test oops-as-click =
+    reducer-test oops
+        given  = {slots: {status: "idle"}, event: {type: ui.click, target: AddBtn, message: "boom"}}
+        expect = {slots: {status: "boom"}, effects: []}
+```
+
+`oops` runs on `app.error`, and the test says a click runs it. Without the check, it passes, and goes on passing when the trigger changes and the test does not.
+
+> `` `type: <event>` is not the event reducer "<reducer>" runs on, `<trigger>`: write `type: <its event>`, or leave `type` out ``
+>
+> `` `target: <tile>` is not the tile reducer "<reducer>" runs on, `<trigger>`: write `target: <its tile>`, or leave `target` out ``
+>
+> `` `type: <event>` matches none of the events the invariant's reducers run on ("<reducer>" on `<trigger>`, …): write one of them, or leave `type` out ``
+>
+> `` `target: <name>` is not the timer reducer "<reducer>" runs on: write `target: <its name>`, or leave `target` out ``
+>
+> `` `target: <name>` is not the timer reducer "<reducer>" runs on, which has no `name=`: leave `target` out ``
+
+The event is the same when its head and name are: `ui.click`, `app.error`, `persist.err`, `timer`. A tile or route event is also held to the tile or pattern both name, and one written without its argument (`type: tile.mount`) is that event for any. `<trigger>` is the trigger as `on=` writes it, without an effect outcome's binds or a timer's arguments; `<its event>` is the form a test writes, so a ui trigger's tile goes in `target`, not in `type`. The reducers are a `reducer-test`'s target, or those a `property-test`'s invariant runs; an invariant that runs none holds the event to nothing. `target` is held to the one reducer that runs on the event, which is the reducer the test runs where `type` is left out, and to none where several do. For a `ui.*` trigger it is the trigger's tile, any tile for `on=ui.click(_)`, or a tile that renders a handler for the event naming the reducer (`tile Plus = button(onClick=tap)` for `on=ui.click(Sink)`); a trigger's `#id` is not written in a test, and with `type` left out a tile the program does not have is [E0105](#e0105-undef-tile). For a timer it is the trigger's `name=`, and a trigger with no `name=` takes no `target`. A `target` given to any other event is not read. When both `type` and `target` are wrong, `type` alone is reported. A test of a reducer the program does not have ([E0102](#e0102-undef-reducer)) is not reported. A `type` already wrong on its own terms is reported for that alone: one naming an undefined effect ([E0104](#e0104-undef-effect-init-not-effect-call)) or tile ([E0105](#e0105-undef-tile)), an outcome the effect does not have ([E0108](#e0108-undef-member)), or no event, such as `null` or a wildcard. A `target` naming an undefined tile is [E0105](#e0105-undef-tile) and is not compared with the trigger, while `type` still is, so for `on=ui.click(B)`, `type: ui.hover, target: Nope` is reported twice: E0105 at `Nope`, and E0716 at `type`.
+
+**Fix**: Write the event the reducer runs on, test the reducer that runs on the event the test writes, or leave `type` out.
 
 ## E08xx — Runtime Hazards
 
