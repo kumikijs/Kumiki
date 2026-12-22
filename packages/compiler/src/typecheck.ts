@@ -125,8 +125,10 @@ function checkAll(
     iconDomain,
     elementIds: new Set(),
     constructorTags: new Set(constructorTags(program)),
+    definedNames: new Set(program.defs.flatMap((d) => ("name" in d ? [d.name] : []))),
     qualifiers: new Set(qualifierCandidates(program)),
     judgedVariants: new WeakSet(),
+    tagsInUntaggedTypes: new WeakMap(),
     undefinedCallArgs: new WeakSet(),
     variantReports: new Map(),
     appliedIntArgs: new WeakSet(),
@@ -208,15 +210,21 @@ function checkAll(
   checkCycles(program, sym, index, errors);
   checkWrittenNames(program, errors);
 
-  return errors.filter((d) => {
-    const variant = sym.variantReports.get(d);
-    if (variant !== undefined && sym.judgedVariants.has(variant)) return false;
-    if (variant !== undefined && d.code === "E0213" && sym.undefinedCallArgs.has(variant)) {
-      return false;
-    }
-    const literal = sym.decoderKeyedLiterals.get(d);
-    return literal === undefined || !sym.judgedMapLiterals.has(literal);
-  });
+  return errors
+    .filter((d) => {
+      const variant = sym.variantReports.get(d);
+      if (variant !== undefined && sym.judgedVariants.has(variant)) return false;
+      if (variant !== undefined && d.code === "E0213" && sym.undefinedCallArgs.has(variant)) {
+        return false;
+      }
+      const literal = sym.decoderKeyedLiterals.get(d);
+      return literal === undefined || !sym.judgedMapLiterals.has(literal);
+    })
+    .map((d) => {
+      const variant = sym.variantReports.get(d);
+      const untaggedType = variant && sym.tagsInUntaggedTypes.get(variant);
+      return untaggedType === undefined ? d : { ...d, untaggedType };
+    });
 }
 
 /**

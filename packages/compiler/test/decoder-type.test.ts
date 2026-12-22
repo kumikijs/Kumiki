@@ -97,11 +97,19 @@ describe("a map-request's decode", () => {
     ["an Int", "1", "1}", "Int"],
     ["a record", "{kind: mode}", "{kind: mode}", "{kind: Text}"],
     ["an Option's None", "None", "None}", 'variant "None"'],
-    ["a tag no type declares", "Nonsense", "Nonsense}", 'variant "Nonsense"'],
     ["{}", "{}", "{}}", "{}, an empty Map, Set or record"],
   ])("refuses %s at the value", (_what, value, at, actual) => {
     const src = mapped(`{key: "note", decode: ${value}}`);
     expect(locatedSummariesOf(src)).toEqual(refusedAt(src, at, actual));
+  });
+
+  // `Decoder` names no tags, so a tag no union declares is left to the undefined-variant report.
+  it("reports a tag no union declares as the undefined variant alone, at the value", () => {
+    const src = mapped(`{key: "note", decode: Nonsense}`);
+    const { line, col } = posOf(src, "Nonsense");
+    expect(locatedSummariesOf(src)).toEqual([
+      `E0116 ${line}:${col} Reference to undefined variant "Nonsense"`,
+    ]);
   });
 
   it.each([

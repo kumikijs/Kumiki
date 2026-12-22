@@ -1,0 +1,46 @@
+# Feature (errors.md): a tag no union declares is an undefined variant wherever
+# no union is declared for it — no type at all, or a type that is no union,
+# such as `Int`, which names no tags. A declared union names the tags its
+# positions take, so there the same tag is E0216.
+#
+# So `count := Nope` is E0116 `Reference to undefined variant "Nope" — did you
+# mean "None"?`, the report `if Nope == None` gets where no type is declared,
+# and so is `last := Some(Nope)`, whose payload is an `Int`. `count := Busy`,
+# a tag `Status` declares, is E0201 `Expected Int but got variant "Busy"`, and
+# `status := Bsy` is E0216 `Variant "Bsy" is not a member of type "Status"`.
+#
+# Below, `count` reads a `Status` through a `match`, and `last` holds `None`,
+# a tag its `Option(Int)` names.
+
+type Status = Idle | Busy
+
+slot status : Status      = Idle
+slot count  : Int         = 0
+slot last   : Option(Int) = Some(0)
+
+reducer work on=ui.click(WorkBtn)
+    do= status := Busy
+        count := count + 1
+        last := Some(count)
+
+reducer rest on=ui.click(RestBtn)
+    do= count := match status with | Idle -> 0 | Busy -> count
+        status := Idle
+        last := None
+
+tile WorkBtn = button(text="work") {id: "work"}
+tile RestBtn = button(text="rest") {id: "rest"}
+
+tile App
+    = column(
+        heading("a tag where a type is declared"),
+        row(WorkBtn, RestBtn) {gap: "sm"},
+        text("status: " + status.show),
+        text("count: " + count.show),
+        text("last: " + last.get-or(-1).show))
+      {pad: "lg", gap: "md"}
+
+app UndefinedTagWhereATypeIsDeclared
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

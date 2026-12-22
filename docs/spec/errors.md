@@ -17,6 +17,7 @@ type KumikiError = {
   accessor?: "keys" | "to-list";  // E0218 only
   endedScope?: NestedScopeKind;   // E0103 only: the scope that declared the name ended before the read
   laterScope?: NestedScopeKind;   // E0103 only: the scope that declares the name begins after the read
+  untaggedType?: string;          // E0116 `undef-variant` only: the type declared where the tag is written, which is no union
 };
 
 type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-expr";
@@ -30,7 +31,7 @@ A parse error is `throw`n as a `ParseError` (`message` + `pos`), and a lexical o
 
 The checker's codes come from `packages/compiler/src/typecheck.ts` and the modules under `packages/compiler/src/typecheck/`; `E0000` is built by `parseFailure` in `packages/compiler/src/compile.ts`, which the two tools named above call.
 
-Some diagnostics also carry a field that says which repair applies, or that none does, and `kumiki fix` reads that field, not the message, to choose it: `unrendered` on [E0129](#e0129-unrendered-arg), `accessor` on [E0218](#e0218-for-over-non-list), and `endedScope` or `laterScope` on [E0103](#e0103-undef-ref-undef-slot). Each is absent where it does not apply, so a missing field says something too: an E0103 with neither scope field, for example, is read as a plain misspelling. An MCP tool's JSON carries the field on the diagnostic as it is, so a client tells which repair applies from the field instead of matching the message's wording.
+Some diagnostics also carry a field that says which repair applies, or that none does, and `kumiki fix` reads that field, not the message, to choose it: `unrendered` on [E0129](#e0129-unrendered-arg), `accessor` on [E0218](#e0218-for-over-non-list), `endedScope` or `laterScope` on [E0103](#e0103-undef-ref-undef-slot), and `untaggedType` on [E0116](#e0116-undef-call-undef-variant-undef-qualifier)'s `undef-variant`. Each is absent where it does not apply, so a missing field says something too: an E0103 with neither scope field, for example, is read as a plain misspelling. An MCP tool's JSON carries the field on the diagnostic as it is, so a client tells which repair applies from the field instead of matching the message's wording.
 
 ## The Code System
 
@@ -78,7 +79,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0104` | yes | Close-name suggestion against declared `effect` names plus the [standard effects](./stdlib.md#_2-6-standard-effects), which no program declares (scoped — a tile or slot whose name is close is not a candidate). |
 | `E0105` | yes | Close-name suggestion against known tile names. |
 | `E0107` | yes | Close-name suggestion against declared motion names. |
-| `E0116` | yes | Close-name suggestion against declared `fn` names plus the built-in calls (scoped — a slot or tile whose name is close is not a candidate). `undef-variant` is suggested against the tags of every union the program writes plus the standard library's, and `undef-qualifier` against those tags, the type names and the built-in-call namespaces — the candidates the message's own suggestion is drawn from. |
+| `E0116` | yes | Close-name suggestion against declared `fn` names plus the built-in calls (scoped — a slot or tile whose name is close is not a candidate). `undef-variant` is suggested against the tags of every union the program writes plus the standard library's, and `undef-qualifier` against those tags, the type names and the built-in-call namespaces — the candidates the message's own suggestion is drawn from. No patch for an `undef-variant` written where the declared type is no union (the diagnostic's `untaggedType` is set): such a type names no tags, so any tag written there is an [E0201](#e0201-type-mismatch). No patch either for one whose name a definition of the program has, such as a tile's name written as a value: the name is spelled right, and a tag close to it names something else. |
 | `E0211` | yes | Close-name suggestion against declared tile names for the selector target. |
 | `E0301` | yes | Append the required capability to the app's `caps = [...]` array, right after its last entry, so a comment after that entry stays a comment. |
 | `E0106` | yes | Close-name suggestion against timer names collected from `on=timer(d, name=N)` triggers (scoped — top-level defs are not candidates). |
@@ -516,7 +517,7 @@ Code generation lowers an unrecognised callee to a call on a binding of the same
 
 The tags are those of every union the program writes — a `type` body, or a union written inline in a slot's type, a record field, a `fn` parameter or result, an `effect`'s `in=` / `out=`, or a property test's `for-all` — wherever in the file it is written, and the standard library's: `Some` / `None`, `Ok` / `Err`, `FormValue`'s `TextV` / `NumberV` / `BoolV` / `FileV`, and `HttpBody`'s `Json` / `Form` / `Multipart` / `Text` / `Bytes` / `Empty` ([HTTP / Storage §6.1.3](./http.md#_6-1-3-the-httpbody-type)). Code generation builds a variant from any spelling, so a tag no union declares lowers to `{_tag: "<name>"}`: a value no `match` arm matches, unequal to every other value, with `undefined` in every field.
 
-A position whose declared type judges the variant reports it there, naming that type: `slot s : Status = Zork` is [E0216](#e0216-unknown-variant), and a tag given to a type that is not a union is [E0201](#e0201-type-mismatch) — [E0202](#e0202-emit-arg-type-mismatch) as an `emit` argument. `undef-variant` is for the positions no declared type judges — a `let`, an `effect`'s `map-request` outside its `decode` (which is held to `Decoder`), an operand of `==` — so one mistake is one diagnostic.
+A position whose declared type judges the variant reports it there, naming that type: `slot s : Status = Zork` is [E0216](#e0216-unknown-variant), and a tag some union declares, given to a type that is not a union, is [E0201](#e0201-type-mismatch) (`slot n : Int = Idle`) — [E0202](#e0202-emit-arg-type-mismatch) as an `emit` argument. A type that is not a union names no tags, so it does not judge a tag no union declares: `slot n : Int = Zork` is `undef-variant`, with the suggestion the message draws from every union's tags, as it is wherever no type is declared, and the diagnostic's `untaggedType` names the declared type (`"Int"`). `undef-variant` is for a tag no union declares written where no union is declared, and for the positions no declared type judges — a `let`, an `effect`'s `map-request` outside its `decode` (which is held to `Decoder`), an operand of `==` — so one mistake is one diagnostic.
 
 **A qualifier** is the `Q` of a `Q.member` written without an argument list. It may name a tag, whose value the member is read from (`Idle.show`), a type (`Time.now`), or one of the namespaces above, whose members are calls. One that names none of them is `undef-qualifier`, reported at the qualifier rather than as a variant of that name whose member evaluates to `undefined`:
 
@@ -524,11 +525,11 @@ A position whose declared type judges the variant reports it there, naming that 
 
 So `decode: Decodr.None` is reported at `Decodr`. A qualifier written with an argument list is a call, and `undef-call` above.
 
-Both messages end with ` — did you mean "<name>"?` when a candidate is close: a tag for a variant, and a tag, a type name or a namespace for a qualifier.
+Both messages end with ` — did you mean "<name>"?` when a candidate is close: a tag for a variant, and a tag, a type name or a namespace for a qualifier. A variant whose name a definition of the program has — a tile's name written as a value, say — gets no suggestion: the name is spelled right, and what is wrong is where it is written.
 
 A capitalised name where a position takes a name rather than a value is not a constructor, and is resolved by that position's own check: a tile in an event trigger, a handler, a test event's target, an `expect.effects` entry, `confirm`'s `onYes` / `onNo`, a route target, a tag in a pattern ([E0209](#e0209-pat-unknown-variant)), and the type `Decoder.Json(T)` decodes to.
 
-**Fix**: Correct the spelling, declare the `fn`, or add the tag to a union. `kumiki fix` proposes the closest name.
+**Fix**: Correct the spelling, declare the `fn`, or add the tag to a union. `kumiki fix` proposes the closest name, but no tag where the declared type is no union, and none for a name a definition has.
 
 ### E0117 `undef-type`
 
@@ -1212,7 +1213,7 @@ A variant constructor names a tag its declared union type does not have — `slo
 
 The tag lowers to `{_tag: "Zork"}`, which no `match` arm can match; the UI silently renders nothing and no runtime error is raised. [E0209](#e0209-pat-unknown-variant) is the same mistake on the pattern side.
 
-A tag no union declares at all is reported here as well, because the declared type names the tags the position takes. Where no declared type judges the position, the same tag is [E0116](#e0116-undef-call-undef-variant-undef-qualifier) `undef-variant`; a tag is never reported as both.
+A tag no union declares at all is reported here as well, because the declared type names the tags the position takes. Where no declared type judges the position, or the declared type is not a union and so names no tags, the same tag is [E0116](#e0116-undef-call-undef-variant-undef-qualifier) `undef-variant`; a tag is never reported as both.
 
 **Fix**: Use one of the declared tags, or add the tag to the union. `kumiki fix` proposes the closest tag.
 

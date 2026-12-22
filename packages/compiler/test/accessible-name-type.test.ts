@@ -59,10 +59,16 @@ describe("an aria-label, or an image's alt, that is no Text", () => {
     ["Pic(alt=Dot)", "Dot", 'variant "Dot"'],
     ["Framed(alt=n)", "n", "Int"],
     ["Either {alt: Dot}", "Dot", 'variant "Dot"'],
-    // A tag no type declares is judged as any variant is, so it is this one report and no E0116.
-    ["button() {aria-label: Nope}", "Nope", 'variant "Nope"'],
   ])("is E0201 at the value, and still names the element: %s", (home, value, got) => {
     expect(strict(home)).toEqual([[`E0201 Expected Text but got ${got}`, from(home, value)]]);
+  });
+
+  // `Text` names no tags, so a tag no union declares is left to the undefined-variant report.
+  it("is the undefined variant alone when it is a tag no union declares", () => {
+    const home = "button() {aria-label: Nope}";
+    expect(strict(home)).toEqual([
+      ['E0116 Reference to undefined variant "Nope" — did you mean "None"?', from(home, "Nope")],
+    ]);
   });
 
   it("is an undefined name when it names nothing, and nothing else", () => {

@@ -324,7 +324,6 @@ function checkVariantAgainst(
   ctx: Ctx,
   code: MismatchCode,
 ): void {
-  sym.judgedVariants.add(e);
   const payloadsOf = (): TypeExpr[] | "unknown-tag" | null => {
     if (d.kind === "TypeUnion") {
       const v = d.variants.find((variant) => variant.name === e.name);
@@ -344,6 +343,14 @@ function checkVariantAgainst(
   };
 
   const payloads = payloadsOf();
+  // A type that is no union names no tags, so a tag no union declares is not judged here: left
+  // unmarked, `checkExpr`'s undefined-variant report stands. No tag fits the type either, so the
+  // report carries it for `kumiki fix`.
+  if (payloads === null && !sym.constructorTags.has(e.name)) {
+    sym.tagsInUntaggedTypes.set(e, typeToString(declared));
+    return;
+  }
+  sym.judgedVariants.add(e);
   if (payloads === null) {
     // The declared type is not a union at all — `slot n : Int = Idle`.
     pushMismatch(
