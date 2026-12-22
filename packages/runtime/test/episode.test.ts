@@ -201,6 +201,65 @@ describe("EpisodeLogger", () => {
   });
 });
 
+describe("which `effect-start` an outcome answers", () => {
+  type Settle = (logger: EpisodeLogger, started: string[]) => void;
+  const end = (logger: EpisodeLogger, token: string | undefined) =>
+    logger.recordEffectEnd(token ?? "", "quote", "ok", null)();
+
+  /** Each outcome step's `answers`, or `null` without one, as `settle` records them. */
+  function answersOf(settle: Settle): (number | null)[] {
+    const { logger } = makeLogger();
+    logger.beginTrigger({ kind: "ui.click", target: "Go" });
+    const started = ["a", "b", "c"].map((input) => logger.recordEffectStart("quote", input));
+    logger.endTrigger();
+    settle(logger, started);
+    const steps = logger.list()[0]?.steps ?? [];
+    return steps.flatMap((s) =>
+      s.kind === "effect-end" || s.kind === "effect-cancel" ? [s.answers ?? null] : [],
+    );
+  }
+
+  /** Ends the emits `order` names, by their place among those started. */
+  const ending =
+    (...order: number[]): Settle =>
+    (logger, started) => {
+      for (const at of order) end(logger, started[at]);
+    };
+
+  it.each<{ order: string; settle: Settle; answers: (number | null)[] }>([
+    { order: "in the order they started", settle: ending(0, 1, 2), answers: [null, null, null] },
+    { order: "the other way round", settle: ending(2, 1, 0), answers: [2, 1, null] },
+    { order: "the first, then the last", settle: ending(0, 2, 1), answers: [null, 2, null] },
+    {
+      order: "the second released first",
+      settle: (logger, started) => {
+        logger.cancelPendingEffect(started[1] ?? "", "quote");
+        ending(0, 2)(logger, started);
+      },
+      answers: [1, null, null],
+    },
+  ])("names it only when an earlier emit of the effect still waits, settled $order", ({
+    settle,
+    answers,
+  }) => {
+    expect(answersOf(settle)).toEqual(answers);
+  });
+
+  it("counts each episode's emits apart", () => {
+    const { logger } = makeLogger();
+    const started: string[] = [];
+    for (const target of ["First", "Second"]) {
+      logger.beginTrigger({ kind: "ui.click", target });
+      started.push(logger.recordEffectStart("quote", target));
+      logger.endTrigger();
+    }
+    for (const token of started.reverse()) end(logger, token);
+    const outcomes = logger.list().flatMap((ep) => ep.steps.filter((s) => s.kind === "effect-end"));
+    expect(outcomes).toHaveLength(2);
+    expect(outcomes.filter((s) => "answers" in s)).toEqual([]);
+  });
+});
+
 describe("the order the logger keeps episodes in", () => {
   type LoggerOpts = Partial<Parameters<typeof createEpisodeLogger>[0]>;
   /** A logger, and the trigger targets one of its outlets holds, in the order it holds them. */

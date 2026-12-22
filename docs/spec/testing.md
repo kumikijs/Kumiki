@@ -689,7 +689,7 @@ A slot a bound control wrote is recorded on the `bind` step of that write ([runt
 
 A slot an `app.error` reducer wrote is compared like any other. Replay tells the `app.error` reducers about a replayed reducer's panic and an emit replay refuses, as the run told them ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), so a program that keeps its failures in a slot replays to the value the run recorded. Telling `app.error` does not handle a panic, so `no-panics: true` still fails on it.
 
-`no-panics: true` fails the test when a replayed reducer panics or replay refuses an emit ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), and `no-errors: true` when an effect's `err` reaches no `.err` reducer ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)); each is reported only when its key is `true`. The runner first checks that the log holds an episode, that every episode in it was replayed, that the log carries the result of every `.ok` / `.err` entry reducer, that every emit a `from-log` mock answered found a recorded result ([Use Cases](#_8-6-2-use-cases)) and that replay ran every effect chain to its end (below), then judges these two in that order, both ahead of `slots-equal`, and reports the first that fails. A reducer that panicked writes nothing and emits nothing, and a dropped `err` runs no reducer, so the slots either would have reached keep their old values: compared first, a slot diff would report that symptom in place of its cause.
+`no-panics: true` fails the test when a replayed reducer panics or replay refuses an emit ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), and `no-errors: true` when an effect's `err` reaches no `.err` reducer ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)); each is reported only when its key is `true`. The runner first checks that the log holds an episode, that every episode in it was replayed, that the log carries the result of every `.ok` / `.err` entry reducer, that it carries the result of every `app.init` emit of a bootstrap and replay handed each that reaches a reducer to one, that every emit a `from-log` mock answered found a recorded result ([Use Cases](#_8-6-2-use-cases)) and that replay ran every effect chain to its end (below), then judges these two in that order, both ahead of `slots-equal`, and reports the first that fails. A reducer that panicked writes nothing and emits nothing, and a dropped `err` runs no reducer, so the slots either would have reached keep their old values: compared first, a slot diff would report that symptom in place of its cause.
 
 ```
 FAIL  bug-2026-05-21
@@ -728,7 +728,7 @@ FAIL  replay-renamed (Nms)
   diff at:  episodes
 ```
 
-Replay has nothing to run such an episode with ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), and an episode that is not replayed raises no panic and no error, so `no-panics` / `no-errors` alone would hold over it on the very rename that stopped it testing anything. Record the log again, or give the reducer the name the log has. An entry `reducer` step with no `name` fails it the same way, with `reducer step <n> has no name`, and so does a `bind` step naming a slot the program no longer declares (`no slot named "<name>"`), one with no `slot`, and one that shares its episode with a `reducer` step. An `ssr.hydrate` bootstrap with no entry reducer at all is one in which no reducer ran, and replays clean; an episode a bound control's write recorded replays that write; any other episode without one fails it with `no reducer step`. runtime.md §10.5.3 says why.
+Replay has nothing to run such an episode with ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), and an episode that is not replayed raises no panic and no error, so `no-panics` / `no-errors` alone would hold over it on the very rename that stopped it testing anything. Record the log again, or give the reducer the name the log has. An entry `reducer` step with no `name` fails it the same way, with `reducer step <n> has no name`, and so does a `bind` step naming a slot the program no longer declares (`no slot named "<name>"`), one with no `slot`, and one that shares its episode with a `reducer` step. An `ssr.hydrate` bootstrap with no entry reducer at all is one in which no reducer ran, and replays as any bootstrap does; an episode a bound control's write recorded replays that write; any other episode without one fails it with `no reducer step`. runtime.md §10.5.3 says why.
 
 A log with no episodes at all — an empty file, one of only blank lines, or `[]` — **fails** an `episode-test` the same way, whatever its `expect` names, and ahead of every check it makes:
 
@@ -751,6 +751,22 @@ FAIL  bootstrap-without-its-result (Nms)
 ```
 
 Replay runs that reducer with no `$1` ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), so the slots it writes and any panic it raises come from the missing value, not from the program: `no-panics` / `no-errors` would hold over it, or `no-panics` would name a panic the program does not raise, and `slots-equal` would name the slot that ended wrong rather than the result the reducer never had. Record the log again.
+
+An `ssr.hydrate` bootstrap's `app.init` results are checked the same way, after the entry reducer's and ahead of every `expect` ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)). An `app.init` emit whose result the log lacks **fails** the `episode-test`, and so does a result replay handed to no reducer because it ran the bootstrap from its entry reducer alone, the log not showing that reducer's result among the `app.init` results. The report names the episode and the effect, or the result as `<effect>.<outcome>`:
+
+```
+FAIL  bootstrap-without-an-init-result (Nms)
+  expected: a recorded result for every app.init emit
+  actual:   ep_0001: no recorded result for app.init loadUser
+  diff at:  episodes
+
+FAIL  bootstrap-trimmed-of-its-entry-result (Nms)
+  expected: every app.init result replayed
+  actual:   ep_0001: loadUser.ok not replayed
+  diff at:  episodes
+```
+
+Either way the reducers that result reached did not run: `no-panics` / `no-errors` would hold over it, and `slots-equal` would name a slot they left unwritten. Record the log again.
 
 A `from-log` mock that finds nothing recorded left for an emit — the log lost the effect's `effect-end` or `effect-cancel` steps, or the program now emits the effect more often than the run did, or with an input the run did not — **fails** an `episode-test` too, after the checks above and ahead of every `expect`, and the report names the episode and the effect once for each such emit:
 

@@ -489,7 +489,7 @@ bind したコントロールが書いた slot は、その書き込みの `bind
 
 `app.error` reducer が書いた slot も、ほかの slot と同じく比較される。replay は、replay した reducer の panic と replay が拒否する emit を、実行が伝えたとおりに `app.error` reducer に伝える（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）ので、失敗を slot に残すプログラムは、実行が記録した値へと replay される。`app.error` に伝えても panic を処理したことにはならないので、`no-panics: true` はそれでも失敗させる。
 
-`no-panics: true` は replay した reducer が panic したとき、あるいは replay が emit を拒否したときに（[runtime.md §10.5.3](./runtime.md#_10-5-3-replay)）、`no-errors: true` は effect の `err` がどの `.err` reducer にも届かないときに（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）テストを失敗させる。どちらも、そのキーが `true` のときにだけ報告される。ランナーはまずログに episode があり、そのすべてが replay され、どの `.ok` / `.err` の入口の reducer についてもログがその結果を持ち、`from-log` の mock が答えたどの emit にも記録済みの結果が残っていて（[用途](#_8-6-2-use-cases)）、replay がどの effect の連鎖も終わりまで走らせたこと（後述）を確かめ、次にこの 2 つをこの順に、どちらも `slots-equal` より先に判定し、最初に失敗したものを報告する。panic した reducer は何も書かず何も emit せず、取りこぼされた `err` はどの reducer も走らせないので、そのどちらかが届くはずだった slot は元の値のままになる。先に比較すれば、slot の差分が原因の代わりにその症状を報告してしまう。
+`no-panics: true` は replay した reducer が panic したとき、あるいは replay が emit を拒否したときに（[runtime.md §10.5.3](./runtime.md#_10-5-3-replay)）、`no-errors: true` は effect の `err` がどの `.err` reducer にも届かないときに（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）テストを失敗させる。どちらも、そのキーが `true` のときにだけ報告される。ランナーはまずログに episode があり、そのすべてが replay され、どの `.ok` / `.err` の入口の reducer についてもログがその結果を持ち、bootstrap のどの `app.init` の emit についてもログがその結果を持ち、reducer に届くその結果を replay がどれも reducer に渡し、`from-log` の mock が答えたどの emit にも記録済みの結果が残っていて（[用途](#_8-6-2-use-cases)）、replay がどの effect の連鎖も終わりまで走らせたこと（後述）を確かめ、次にこの 2 つをこの順に、どちらも `slots-equal` より先に判定し、最初に失敗したものを報告する。panic した reducer は何も書かず何も emit せず、取りこぼされた `err` はどの reducer も走らせないので、そのどちらかが届くはずだった slot は元の値のままになる。先に比較すれば、slot の差分が原因の代わりにその症状を報告してしまう。
 
 ```
 FAIL  bug-2026-05-21
@@ -528,7 +528,7 @@ FAIL  replay-renamed (Nms)
   diff at:  episodes
 ```
 
-replay にはそのような episode を走らせる手段がなく（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）、replay されない episode は panic もエラーも起こさないので、`no-panics` / `no-errors` だけでは、それを何もテストしないものにした改名そのものの上で成り立ってしまう。ログを記録し直すか、reducer にログの持つ名前を付ける。`name` のない入口の `reducer` step も同じように失敗させ、その報告は `reducer step <n> has no name` である。プログラムがもう宣言していない slot を名指す `bind` step（`no slot named "<name>"`）、`slot` のない `bind` step、`reducer` step と同じ episode にある `bind` step も同じように失敗させる。入口の reducer がまったくない `ssr.hydrate` の bootstrap は reducer が 1 つも走らなかった episode であり、クリーンに replay される。bind したコントロールの書き込みが記録した episode は、その書き込みを replay する。それ以外の episode に入口の reducer がなければ、`no reducer step` で失敗させる。その理由はランタイム §10.5.3 にある。
+replay にはそのような episode を走らせる手段がなく（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）、replay されない episode は panic もエラーも起こさないので、`no-panics` / `no-errors` だけでは、それを何もテストしないものにした改名そのものの上で成り立ってしまう。ログを記録し直すか、reducer にログの持つ名前を付ける。`name` のない入口の `reducer` step も同じように失敗させ、その報告は `reducer step <n> has no name` である。プログラムがもう宣言していない slot を名指す `bind` step（`no slot named "<name>"`）、`slot` のない `bind` step、`reducer` step と同じ episode にある `bind` step も同じように失敗させる。入口の reducer がまったくない `ssr.hydrate` の bootstrap は reducer が 1 つも走らなかった episode であり、ほかの bootstrap と同じく replay される。bind したコントロールの書き込みが記録した episode は、その書き込みを replay する。それ以外の episode に入口の reducer がなければ、`no reducer step` で失敗させる。その理由はランタイム §10.5.3 にある。
 
 episode をひとつも持たないログ（空のファイル、空行だけのファイル、`[]`）も、同じように `episode-test` を**失敗させる**。`expect` が何を挙げていても、そのどれを判定するよりも先である：
 
@@ -551,6 +551,22 @@ FAIL  bootstrap-without-its-result (Nms)
 ```
 
 replay はその reducer を `$1` なしで走らせる（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）ので、それが書く slot も起こす panic も、プログラムではなく欠けた値から来る。`no-panics` / `no-errors` はその上で成り立ってしまうか、`no-panics` がプログラムの起こさない panic を名指し、`slots-equal` は、reducer が受け取らなかった結果ではなく、誤った値で終わった slot を名指す。ログを記録し直す。
+
+`ssr.hydrate` の bootstrap の `app.init` の結果も同じように、入口の reducer の結果の後、どの `expect` よりも先に検査される（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)）。ログが結果を持たない `app.init` の emit は `episode-test` を**失敗**させ、ログが入口の reducer の結果を `app.init` の結果の中に示さないために replay が bootstrap をその reducer だけから走らせ、どの reducer にも渡さなかった結果も同じである。その報告は episode と effect を、あるいは結果を `<effect>.<outcome>` として名指す：
+
+```
+FAIL  bootstrap-without-an-init-result (Nms)
+  expected: a recorded result for every app.init emit
+  actual:   ep_0001: no recorded result for app.init loadUser
+  diff at:  episodes
+
+FAIL  bootstrap-trimmed-of-its-entry-result (Nms)
+  expected: every app.init result replayed
+  actual:   ep_0001: loadUser.ok not replayed
+  diff at:  episodes
+```
+
+どちらの場合も、その結果が届いた reducer は走らなかった。`no-panics` / `no-errors` はその上で成り立ってしまい、`slots-equal` はそれらの reducer が書かなかった slot を名指す。ログを記録し直す。
 
 `from-log` の mock が emit に対して記録済みのものをもう見つけられない場合 — ログがその effect の `effect-end` や `effect-cancel` の step を失った、あるいはプログラムが記録時より多くその effect を emit するようになった、または記録時になかった入力で emit するようになった — も `episode-test` を**失敗**させる。それは上の検査の後、どの `expect` よりも先に報告され、その報告はそのような emit ごとに episode と effect を名指す：
 
