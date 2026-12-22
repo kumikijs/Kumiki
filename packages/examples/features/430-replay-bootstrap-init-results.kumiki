@@ -1,0 +1,49 @@
+# Feature (runtime.md): replay hands each `app.init` result an `ssr.hydrate`
+# bootstrap recorded to every reducer declared on it, with the emit's input as
+# `$2`.
+#
+# `init` asks for `loadQuote("today")` and `loadUser("me")`. `showQuote` and
+# `markQuoted` both run on `loadQuote.ok`, and `showQuote` writes `$day`, the
+# input the request was made with. `showUser` runs on `loadUser.ok`.
+#
+# The fixture next to this file is the bootstrap the SSR pass records: both
+# `effect-start`s, then each result and the reducers it reached. Replay runs
+# all three reducers, handing `showQuote` `today` as `$day`, so
+# `replay-bootstrap` passes as written.
+#
+# `packages/tests/src/replay-bootstrap-init-results.test.ts` checks the
+# fixture is what the SSR pass records, and runs this test.
+
+slot quote  : Text = "none"
+slot quoted : Bool = false
+slot user   : Text = "guest"
+
+effect loadQuote cap=http.get
+                 in=Text
+                 out=Result(Text, HttpError)
+                 map-request={url: "/quote/" + $1, decode: Decoder.Text}
+effect loadUser  cap=http.get
+                 in=Text
+                 out=Result(Text, HttpError)
+                 map-request={url: "/user/" + $1, decode: Decoder.Text}
+
+reducer showQuote  on=loadQuote.ok($q, $day) do= quote := $q + " (" + $day + ")"
+reducer markQuoted on=loadQuote.ok(_, _)     do= quoted := true
+reducer showUser   on=loadUser.ok($u, _)     do= user := $u
+
+tile App = column(
+             text("quote=" + quote),
+             text("quoted=" + quoted.show),
+             text("user=" + user))
+           {pad: "md"}
+
+app ReplayBootstrapInitResults
+    caps   = [http.get]
+    routes = {"/" -> App, "/404" -> App}
+    init   = [loadQuote("today"), loadUser("me")]
+
+test replay-bootstrap =
+    episode-test
+        load   = "430-replay-bootstrap-init-results.fixture.jsonl"
+        mocks  = {}
+        expect = {slots-equal: from-log, no-panics: true, no-errors: true}

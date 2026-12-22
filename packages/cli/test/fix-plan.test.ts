@@ -415,6 +415,21 @@ tile App = column(text("hi"))
 ${APP_A.replace("caps   = []", "caps   = [http.get]")}`,
     },
     {
+      from: "presist",
+      to: "persist",
+      where: "an effect in a test's given.event.type",
+      source: `slot n : Int = 0
+effect persist cap=storage.write in=Int out=Result(Unit, Text) map-request={key: "n", value: $1}
+reducer saved on=persist.ok(_, _) do= n := 1
+tile App = column(text("hi"))
+${APP_A.replace("caps   = []", "caps   = [storage.write]")}
+test saved-sets-n =
+    reducer-test saved
+        given  = {slots: {n: 0}, event: {type: presist.ok}}
+        expect = {slots: {n: 1}, effects: []}
+`,
+    },
+    {
       from: "Audti",
       to: "Audit",
       where: "a capitalised effect called from app.init (E0104)",

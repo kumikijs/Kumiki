@@ -27,7 +27,10 @@ what it is:
 | Position | The name is | Reported as |
 |---|---|---|
 | a `given.slots` / `expect.slots` key | a slot | [E0103](./errors.md#e0103-undef-ref-undef-slot) |
-| `given.event.target`, when `type` is a `ui.*` one | a tile | [E0105](./errors.md#e0105-undef-tile) |
+| `given.event.target`, when `type` is a `ui.*` one, or is left out in a test of a `ui.*` reducer | a tile | [E0105](./errors.md#e0105-undef-tile) |
+| the tile of a `given.event.type` that is `tile.mount(<tile>)` / `tile.unmount(<tile>)` | a tile | [E0105](./errors.md#e0105-undef-tile) |
+| `given.event.type`, when it is an effect's outcome (`<effect>.<outcome>`) | an effect, declared or standard, and one of its two outcomes | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call), [E0108](./errors.md#e0108-undef-member) |
+| `given.event.type` and `target` | an event a reducer the test runs runs on, and what that reducer's trigger aims at: a tile, or a timer's `name=` | [E0716](./errors.md#e0716-test-event-mismatch) |
 | an `expect.effects` entry | an effect, declared or standard | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | a `given.mocks` key | an effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | every expression — a slot value, `given.in`, `expect.panic`, an `invariant`, a mock payload, an `episode-test` `expect` | whatever the expression layer says | E0103, E0116, … |
@@ -35,6 +38,7 @@ what it is:
 | a `delay` mock's milliseconds | an `Int`, a count of milliseconds | [E0201](./errors.md#e0201-type-mismatch) |
 | a slot value (in `given.slots`, `expect.slots` or `slots-equal`), an `expect.effects` argument, a `given.mocks` payload | a value of the slot's declared type, the effect's `in=` type, the effect's `out=` half | [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
 | a `given.event` field, when the test runs a reducer whose trigger types `$event` | a field of that type, holding a value of the field's type | [E0108](./errors.md#e0108-undef-member), [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
+| a `given.event` field, when the test runs a reducer an effect's outcome triggers | `value` on `.ok` or `error` on `.err`, and `key`, holding a value of the type the trigger's bind has | [E0108](./errors.md#e0108-undef-member), [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
 | a `given` / `expect` **section** key | one of the closed set that kind accepts | [E0714](./errors.md#e0714-test-section-unknown) |
 
 The sections themselves are a vocabulary rather than names to resolve, one
@@ -65,6 +69,77 @@ driven by an effect outcome has no name to give. Neither field reaches the
 generated test — the payload is built from the event's *other* fields, and the
 reducer the runner applies is the test's own target — so this rule is about
 what the test says rather than what it does.
+
+So `type` is read as `on=` reads it, not as an expression: `type: app.error` and
+`type: tile.mount(Card)` are events there although `app` and `tile` are keywords
+in an expression, and an event name under `ui`, `app`, `tile` or `route` that
+the trigger grammar does not have is the parse error `on=` gives for it —
+`type: ui.clik` is `Unknown ui event "clik"`, `type: app.strat` is
+`Unknown app lifecycle event "app.strat"`. Under any other name but `timer`,
+`<name>.<field>` is an effect's outcome, held to the trigger's vocabulary below.
+It is written without the trigger's arguments, which say what the trigger is
+aimed at and what it binds: a test aims a ui event or a timer with `target` and
+binds nothing. So `type: ui.click(B)`, `type: persist.err($e, _)` and
+`type: timer(1s)` are parse errors at the `(`, each naming the form to write:
+`type: ui.click` with the tile as `target`, `type: persist.err`, `type: timer`.
+The argument of a tile or route event is part of the event's name rather than an
+aim, so `tile.mount(Card)` and `route.enter("/")` keep it, and a test may also
+leave it out.
+
+`null` and a wildcard are the expressions they are anywhere, and reported as
+they are anywhere (E0235, E0109). Anything else names no event, and is a parse
+error at its first token that lists the forms `type` takes: a name with nothing
+under it (`type: click`, `type: persist`, `type: Click`, and the shorthand
+`{type}`, whose value is the name `type`), a name under `timer`
+(`type: timer.tick`), and whatever does not start with a name, such as
+`type: (ui.clik)`, `type: "ui.click"` or `type: [x]`. Without this,
+`type: app.error` could not be written, and `type: ui.clik` checked `ok`, as did
+`type: (ui.clik)`.
+
+An effect's outcome is one of the two event `type`s that name a definition:
+`persist.err` names the effect `persist`, as the trigger `on=persist.err(…)`
+does, whatever else of that name the program declares. So it is held to the
+trigger's vocabulary: a declared or standard effect, and `ok` / `err`. An effect
+that is neither declared nor standard is **E0104** at its name,
+`Reference to undefined effect "<name>"`, and an outcome other than `ok` / `err`
+is **E0108** there, naming the two the effect has. The other is the tile of
+`tile.mount(Card)` / `tile.unmount(Card)`: a tile, as the trigger's is, and one
+the program does not define is **E0105** at its name. A built-in tile is one of
+those, since `on=tile.mount(text)` is refused too, though a ui event's `target`
+may name one. Every other `type` — `ui.*`, a timer, `app.*`, `route.*` — names
+no definition. Without the check, `type: presist.err` checked `ok`, and so did
+the test left behind when `persist` was renamed.
+
+Whatever `type` names, it is an event a reducer the test runs runs on. A
+`reducer-test`'s target waits on one trigger, and a `type` naming another event
+is **E0716** at `type`: `type: ui.click` for an `on=app.error` reducer,
+`type: persist.ok` for `on=persist.err(…)`, `type: tile.mount(S)` for
+`on=tile.mount(B)`. A `property-test`'s invariant may run several reducers, and
+a `type` none of them runs on is **E0716** too; an invariant that runs none
+holds the event to nothing. A tile or route event written without its argument
+is that event for any tile or pattern.
+
+`target` is held to the one reducer that runs on the event, the event `type`
+names or, with `type` left out, the one the test runs. For a `ui.*` trigger it
+is a tile: the one the trigger aims at, any tile for `on=ui.click(_)`, or one
+that renders a handler for the event naming the reducer, as
+`tile Plus = button(onClick=tap)` does for `on=ui.click(Sink)`, since a click
+on `Plus` runs `tap`. Another tile is **E0716** at `target`, and a tile the
+program does not have is **E0105**; the trigger's `#id` is not written in a
+test. For a timer, `target` is the trigger's `name=`, so another name is
+**E0716**, and so is any name for a trigger with no `name=`, which leaves the
+timer nothing to be called. A `target` given to an event aimed at nothing, an
+`app.*` one or an effect's outcome, is not read, and where several of the
+reducers run on the event, `target` is held to none of them.
+
+A `type` whose own names do not resolve, as an undefined effect or tile, is
+reported for that alone. A `target` naming an
+undefined tile is **E0105** and is not compared with the trigger, while `type`
+still is: for `on=ui.click(B)`, `type: ui.hover, target: Nope` is **E0105** at
+`Nope` and **E0716** at `type`. A test of a reducer the program does not have
+is E0102 alone. Without the check, a test of an `app.error` reducer written
+with `type: ui.click` passed, and went on passing after the trigger changed,
+because neither field reaches the generated test.
 
 A slot value a test writes is a value of the slot's declared type, in every
 test kind (the multi-step `reducer-test` of [§8.5](#_8-5-effect-mock)
@@ -123,8 +198,35 @@ both kinds, each reads the fields the test leaves out as its own type's, and the
 hands the reducer no `$el`, so `$el` holds just the fields the test writes. A
 field neither type declares, which an `el` value the checker cannot type can
 still carry, fails the test rather than reaching the reducer.
-On every other trigger `$event` has no declared type, and its payload is not
-checked.
+On every other trigger but an effect's outcome `$event` has no declared type,
+and its payload is not checked.
+
+A reducer an effect's outcome triggers is handed the result by position, as a
+delivered result is: `<effect>.ok($value, $key)` / `<effect>.err($error, $key)`
+([Language §1.5.2](./language.md#_1-5-2-semantics)). A test writes those
+positions as the `given.event` fields they are named by, `value` on `.ok`,
+`error` on `.err`, and `key`, the input the effect was emitted with:
+`given.event: {type: persist.err, error: "disk full"}` runs
+`on=persist.err($e, _)` with `$e` holding `"disk full"`. Each holds a value of
+the type its bind has ([Language
+§1.6.5](./language.md#_1-6-5-positional-binding)): the result the type the
+effect's `out=` gives it, `Text` on a storage `.err`, and any value where the
+bind has no declared type, as the key never does. Any other field, `el`
+included, is **E0108**, since nothing but the two positions reaches the reducer.
+A position the trigger binds must be written, as a mock's outcome carries its
+value ([§8.5](#_8-5-effect-mock)): leaving it out is **E0214**, at the
+`given.event` record or, when the test writes no event, at `given`. A position
+the trigger binds as `_` may be left out. The same holds for a reducer a
+`property-test`'s invariant runs, and an `app.error` or `route.error` reducer it
+runs as well reads none of the three fields, which do not fail the test there.
+Where the invariant also runs a reducer whose trigger types no `$event`, and
+none whose trigger does, that reducer reads whatever field the test writes, so
+a field the outcome does not have is not reported; `el` still is, since it
+stands for the payload the outcome is read from. Without this, `$e` would be
+undefined whatever the test wrote: a test of
+`on=persist.err($e, _) do= status := "failed: " + $e` expecting
+`"failed: disk full"` would fail with `"failed: "`, and one expecting
+`"failed: "` would pass.
 
 A slot is *readable* in a test body — the value is the one the slot holds — and
 a `for-all` name is in scope in both `given` and `invariant`, with the type its
@@ -167,11 +269,12 @@ under `slots`, `mocks` or `effects` is a slot like any other — and a `for-all`
 name is the generated value wherever the test reads it, never the `fn` or slot
 of the same name. `kumiki rename` rewrites each of these names where the test
 wrote it: a call, an `expect.effects` entry, a `<slots.X>`, an event `target`,
-and a record key — a `slots` / `slots-equal` key, a `mocks` key. A key written
-as its own value, `{count}`, is one token for two names. When the value is the
-same slot, the rewrite renames both. When it is something else — a `for-all`
-name, or a mock's script (`{ignore}` for an effect named `ignore`) — `rename`
-refuses that name rather than change the value along with the key.
+the effect or tile of an event `type`, and a record key — a `slots` /
+`slots-equal` key, a `mocks` key. A key written as its own value, `{count}`, is
+one token for two names. When the value is the same slot, the rewrite renames
+both. When it is something else — a `for-all` name, or a mock's script
+(`{ignore}` for an effect named `ignore`) — `rename` refuses that name rather
+than change the value along with the key.
 
 Before any of this was resolved, a name in a test body was accepted whatever it
 said, and the lowering dropped what it could not read: a slot key naming
@@ -203,7 +306,13 @@ reducer-test ::= 'reducer-test' identifier
                  'given'  '=' '{' 'slots' ':' record-lit ',' 'event' ':' event-lit '}'
                  'expect' '=' '{' 'slots' ':' record-lit ',' 'effects' ':' effect-list '}'
 
-event-lit ::= '{' 'type' ':' event-pattern (',' kv)* '}'
+event-lit  ::= '{' 'type' ':' event-type (',' kv)* '}'
+event-type ::= 'ui' '.' ui-kind                  ; aimed with `target`
+             | 'timer'                           ; named with `target`
+             | identifier '.' ('ok' | 'err')     ; an effect's outcome
+             | 'app' '.' identifier              ; one of lifecycle-event's app.* events
+             | ('tile.mount' | 'tile.unmount') ('(' identifier ')')?
+             | ('route.enter' | 'route.leave' | 'route.error') ('(' string ')')?
 effect-list ::= '[' (effect-call (',' effect-call)*)? ']'
 ```
 
@@ -238,6 +347,17 @@ FAIL  addTodo-empty
   actual:   panic: "draft cannot be empty"
   diff at:  (unexpected panic)
 ```
+
+A test's `expect` is an expression too, and evaluating it can panic. `kumiki check` cannot rule that out, since an index past the end of a list panics only once it is read, so the runner reports it: the test fails at `diff at: (expect)`, with the expectation's panic where the outcome would be, whatever the reducer did. The reducer's own panic, expected or not, is not reported in its place, where it would read as the cause. Here, the test above written with `expect = {panic: ["draft cannot be empty"][1]}`:
+
+```
+FAIL  addTodo-empty
+  expected: an expect that evaluates
+  actual:   panic: "Index 1 is out of range for a List of length 1"
+  diff at:  (expect)
+```
+
+It fails the same way with `given.mocks` ([§8.5](#_8-5-effect-mock)). A panic in a reducer-test's `given`, or in the `expect` of a tile-test ([§8.4](#_8-4-tile-snapshot-tests)) or an episode-test ([§8.6](#_8-6-episode-replay)), is still a throw in the test's body, reported on an `error:` line ([§8.7.1](#_8-7-1-output)).
 
 ### 8.2.5 The route slot
 
@@ -516,7 +636,7 @@ With `mocks: {effect-name: ok(value) | err(error) | delay(ms, ok(value))}`, you 
 
 An outcome carries one payload, so `ok(...)` and `err(...)` take exactly one argument: on a `Unit` half that is `()`, written `ok(())`, not `ok()` as an emit of an `in=Unit` effect is. `delay(...)` takes exactly the milliseconds and one outcome. Any other count is [E0213](./errors.md#e0213-call-arity-mismatch) at that call, `Mock "<form>" for "<effect>" expects <n> argument(s) but got <m>`. Without the check, an extra argument would be dropped without a word, and a missing payload would reach the `.ok` / `.err` reducer as `null`: `err()` would deliver the text `"null"` on a `storage.*`, `session.*` or `indexed.*` effect, which fails with `Text`, and `null` itself on any other. A `Unit` half's `()` is `null` too, so there the check keeps `ok(())` its one spelling. When a call's count is wrong, the names in every argument are still resolved, and an outcome past a `delay`'s count is read as an outcome, not as a call; a payload is held to the effect's `out=` half only when its own call's count is right. An `episode-test`'s `ok(...)` / `err(...)` ([§8.6](#_8-6-episode-replay)) follows the same rule. A `delay`'s milliseconds are a count, and are held to `Int` on the same condition, when the `delay`'s own count is right: `delay("2s", ok(()))` is [E0201](./errors.md#e0201-type-mismatch) at `"2s"`, as `true` or `1.5` there is. Time is virtual in a test (below), so any `Int` passes, `0` and a negative one included, and so does a `Duration` such as `Duration.s(2)`, which is a count of milliseconds too ([stdlib §2.2.9](./stdlib.md#_2-2-9-duration)).
 
-The runner dispatches the triggering event, then drives the emit → result → reducer loop headlessly: an emitted effect **with** a `mocks` entry is delivered to its `.ok` / `.err` reducer (the mock's `value` arrives as the reducer's first bind, and the input of the emit that result answers as its second, as on a mount; a mocked `err` whose `status` `app.http` routes — `on-401` / `on-403` / `on-5xx`, [Authentication](./http.md#_6-3-authentication) — also reaches the reducer it names, after the effect's own `.err` reducers and with the same binds, and its emits join the loop), and the loop continues until quiescent. An emitted effect **without** a mock is *residual* — recorded and asserted via `expect.effects`, with no result delivered (so a mocked effect is "consumed" and does not appear in `expect.effects`, which is why `loadUser` above leaves `effects: []`). `delay(ms, …)` resolves immediately — time is virtualized (no real wait), results process in emit order. A mock's key must name a declared effect (else **E0104**), and a mocked `err` that neither an `.err` reducer nor such a status reducer consumes fails the test (the [Standard Capabilities](./stdlib.md#_2-5-standard-capabilities) no-silent-failure contract), rather than passing silently.
+The runner dispatches the triggering event, then drives the emit → result → reducer loop headlessly: an emitted effect **with** a `mocks` entry is delivered to its `.ok` / `.err` reducer (the mock's `value` arrives as the reducer's first bind, and the input of the emit that result answers as its second, as on a mount; a mocked `err` whose `status` `app.http` routes — `on-401` / `on-403` / `on-5xx`, [Authentication](./http.md#_6-3-authentication) — also reaches the reducer it names, after the effect's own `.err` reducers and with the same binds, once, so not again when it is one of them, and its emits join the loop), and the loop continues until quiescent. An emitted effect **without** a mock is *residual* — recorded and asserted via `expect.effects`, with no result delivered (so a mocked effect is "consumed" and does not appear in `expect.effects`, which is why `loadUser` above leaves `effects: []`). `delay(ms, …)` resolves immediately — time is virtualized (no real wait), results process in emit order. A mock's key must name a declared effect (else **E0104**), and a mocked `err` that neither an `.err` reducer nor such a status reducer consumes fails the test (the [Standard Capabilities](./stdlib.md#_2-5-standard-capabilities) no-silent-failure contract), rather than passing silently.
 
 The loop runs at most 10000 reducers, the reducer under test included. A loop that has another to run then — an `.ok` reducer that emits its own effect again, under a mock that answers it every time — would never become quiescent, so it is stopped there and **fails** the test whatever its `expect` names, rather than having the slots it stopped at judged as if it had ended. `actual` names the reducer the loop would have run next:
 
@@ -569,7 +689,7 @@ A slot a bound control wrote is recorded on the `bind` step of that write ([runt
 
 A slot an `app.error` reducer wrote is compared like any other. Replay tells the `app.error` reducers about a replayed reducer's panic and an emit replay refuses, as the run told them ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), so a program that keeps its failures in a slot replays to the value the run recorded. Telling `app.error` does not handle a panic, so `no-panics: true` still fails on it.
 
-`no-panics: true` fails the test when a replayed reducer panics or replay refuses an emit ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), and `no-errors: true` when an effect's `err` reaches no `.err` reducer ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)); each is reported only when its key is `true`. The runner first checks that the log holds an episode, that every episode in it was replayed, that the log carries the result of every `.ok` / `.err` entry reducer, that every emit a `from-log` mock answered found a recorded result ([Use Cases](#_8-6-2-use-cases)) and that replay ran every effect chain to its end (below), then judges these two in that order, both ahead of `slots-equal`, and reports the first that fails. A reducer that panicked writes nothing and emits nothing, and a dropped `err` runs no reducer, so the slots either would have reached keep their old values: compared first, a slot diff would report that symptom in place of its cause.
+`no-panics: true` fails the test when a replayed reducer panics or replay refuses an emit ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), and `no-errors: true` when an effect's `err` reaches no `.err` reducer ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)); each is reported only when its key is `true`. The runner first checks that the log holds an episode, that every episode in it was replayed, that the log carries the result of every `.ok` / `.err` entry reducer, that it carries the result of every `app.init` emit of a bootstrap and replay handed each that reaches a reducer to one, that every emit a `from-log` mock answered found a recorded result ([Use Cases](#_8-6-2-use-cases)) and that replay ran every effect chain to its end (below), then judges these two in that order, both ahead of `slots-equal`, and reports the first that fails. A reducer that panicked writes nothing and emits nothing, and a dropped `err` runs no reducer, so the slots either would have reached keep their old values: compared first, a slot diff would report that symptom in place of its cause.
 
 ```
 FAIL  bug-2026-05-21
@@ -608,7 +728,7 @@ FAIL  replay-renamed (Nms)
   diff at:  episodes
 ```
 
-Replay has nothing to run such an episode with ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), and an episode that is not replayed raises no panic and no error, so `no-panics` / `no-errors` alone would hold over it on the very rename that stopped it testing anything. Record the log again, or give the reducer the name the log has. An entry `reducer` step with no `name` fails it the same way, with `reducer step <n> has no name`, and so does a `bind` step naming a slot the program no longer declares (`no slot named "<name>"`), one with no `slot`, and one that shares its episode with a `reducer` step. An `ssr.hydrate` bootstrap with no entry reducer at all is one in which no reducer ran, and replays clean; an episode a bound control's write recorded replays that write; any other episode without one fails it with `no reducer step`. runtime.md §10.5.3 says why.
+Replay has nothing to run such an episode with ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), and an episode that is not replayed raises no panic and no error, so `no-panics` / `no-errors` alone would hold over it on the very rename that stopped it testing anything. Record the log again, or give the reducer the name the log has. An entry `reducer` step with no `name` fails it the same way, with `reducer step <n> has no name`, and so does a `bind` step naming a slot the program no longer declares (`no slot named "<name>"`), one with no `slot`, and one that shares its episode with a `reducer` step. An `ssr.hydrate` bootstrap with no entry reducer at all is one in which no reducer ran, and replays as any bootstrap does; an episode a bound control's write recorded replays that write; any other episode without one fails it with `no reducer step`. runtime.md §10.5.3 says why.
 
 A log with no episodes at all — an empty file, one of only blank lines, or `[]` — **fails** an `episode-test` the same way, whatever its `expect` names, and ahead of every check it makes:
 
@@ -631,6 +751,22 @@ FAIL  bootstrap-without-its-result (Nms)
 ```
 
 Replay runs that reducer with no `$1` ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), so the slots it writes and any panic it raises come from the missing value, not from the program: `no-panics` / `no-errors` would hold over it, or `no-panics` would name a panic the program does not raise, and `slots-equal` would name the slot that ended wrong rather than the result the reducer never had. Record the log again.
+
+An `ssr.hydrate` bootstrap's `app.init` results are checked the same way, after the entry reducer's and ahead of every `expect` ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)). An `app.init` emit whose result the log lacks **fails** the `episode-test`, and so does a result replay handed to no reducer because it ran the bootstrap from its entry reducer alone, the log not showing that reducer's result among the `app.init` results. The report names the episode and the effect, or the result as `<effect>.<outcome>`:
+
+```
+FAIL  bootstrap-without-an-init-result (Nms)
+  expected: a recorded result for every app.init emit
+  actual:   ep_0001: no recorded result for app.init loadUser
+  diff at:  episodes
+
+FAIL  bootstrap-trimmed-of-its-entry-result (Nms)
+  expected: every app.init result replayed
+  actual:   ep_0001: loadUser.ok not replayed
+  diff at:  episodes
+```
+
+Either way the reducers that result reached did not run: `no-panics` / `no-errors` would hold over it, and `slots-equal` would name a slot they left unwritten. Record the log again.
 
 A `from-log` mock that finds nothing recorded left for an emit — the log lost the effect's `effect-end` or `effect-cancel` steps, or the program now emits the effect more often than the run did, or with an input the run did not — **fails** an `episode-test` too, after the checks above and ahead of every `expect`, and the report names the episode and the effect once for each such emit:
 
@@ -668,7 +804,7 @@ FAIL  counter-display
 
 A value in a report — the `expected` and `actual` lines of a reducer-test or an `episode-test`, a property-test's counterexample, each side of the value arrow, both values of a scenario's `state` failure line ([§8.10](#_8-10-the-three-layers-of-tooling-verification)) and the `final state` line `kumiki_run_scenario` returns — is written as its JSON, so a `Text` keeps its quotes and `"5"` reads apart from `5`. JSON has no form for two kinds of value, and those are written as `.show` writes them ([Standard Library §2.2.7](./stdlib.md#_2-2-7-int-float)): a `Bytes` is its base64 text, in quotes ([§2.2.10](./stdlib.md#_2-2-10-bytes)), and a `Float` that is not finite is `NaN`, `Infinity` or `-Infinity`. A reducer-test that expects `Bytes.from-bytes([168])` where the reducer wrote `Bytes.from-bytes([1, 2])` reports `diff at:  slots.blob  "qA==" -> "AQI="`, and one that expects `1.0 / 0.0` where the reducer wrote `-1.0 / 0.0` reports `Infinity -> -Infinity`. A scenario's `state` expects a `Bytes` in that same form. `"blob": "AQI="` matches a slot holding `Bytes.from-bytes([1, 2])`, and `"blob": "qA=="` fails with `state blob: expected "qA==", got "AQI="`. An object of the bytes at its indexes, `{"0": 1, "1": 2}`, matches it too. A negative zero is `0`, as `.show` writes it.
 
-A test whose body throws is a `FAIL` of that test alone, with what it threw on an `error:` line under it; the file's other tests still run and report. A panic is shown by its message, or as `KumikiPanic` when it has none. Anything else keeps its kind — `TypeError: …` — since it points at the compiler or the runtime rather than at the program, and a thrown value that is not an error is shown as JSON. A panic in the reducer or the tile under test is not such a throw: it is the test's outcome, expected or unexpected ([§8.2.4](#_8-2-4-expecting-a-panic), [§8.4](#_8-4-tile-snapshot-tests)).
+A test whose body throws is a `FAIL` of that test alone, with what it threw on an `error:` line under it; the file's other tests still run and report. A panic is shown by its message, or as `KumikiPanic` when it has none. Anything else keeps its kind — `TypeError: …` — since it points at the compiler or the runtime rather than at the program, and a thrown value that is not an error is shown as JSON. A panic in the reducer or the tile under test is not such a throw: it is the test's outcome, expected or unexpected ([§8.2.4](#_8-2-4-expecting-a-panic), [§8.4](#_8-4-tile-snapshot-tests)). Nor is a panic in a reducer-test's `expect`, which fails that test at `diff at: (expect)` ([§8.2.4](#_8-2-4-expecting-a-panic)).
 
 A file that does not compile runs no test. The runner names the file by its resolved (absolute) path and prints each diagnostic as `kumiki check` does, warnings before errors — `<severity> <code> <kind> at <line>:<col>: <message>` — adding the `test` a diagnostic sits inside:
 

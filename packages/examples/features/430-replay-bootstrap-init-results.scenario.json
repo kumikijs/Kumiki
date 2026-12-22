@@ -1,0 +1,16 @@
+{
+  "effects": {
+    "loadQuote": [{ "outcome": "ok", "value": "Stay curious" }],
+    "loadUser": [{ "outcome": "ok", "value": "Yui" }]
+  },
+  "steps": [
+    {
+      "label": "each init result reached every reducer declared on it, the quote with its day",
+      "expect": {
+        "noErrors": true,
+        "state": { "quote": "Stay curious (today)", "quoted": true, "user": "Yui" },
+        "domIncludes": ["quote=Stay curious (today)", "quoted=true", "user=Yui"]
+      }
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import { tempDir } from "./helpers/files.ts";
 import {
   CLEAN,
   WARN_ONLY,
+  WITH_PANICKING_EXPECT,
   WITH_RENDER_PANIC,
   WITH_TESTS,
   WITH_THROWING_TEST,
@@ -32,7 +33,7 @@ describe("kumiki test", () => {
     // if the run goes on past the throw.
     const { stdout, code } = runCli(["test", write("test-throws.kumiki", WITH_THROWING_TEST)]);
     expect(stdout).toMatch(
-      /^FAIL {2}expect-panics \(\d+ms\)\n {2}error: {4}Index 3 is out of range for a List of length 1$/m,
+      /^FAIL {2}seed-panics \(\d+ms\)\n {2}error: {4}Index 3 is out of range for a List of length 1$/m,
     );
     expect(stdout).toMatch(/^PASS {2}inc-works \(\d+ms\)$/m);
     expect(stdout).toContain("1/2 passed");
@@ -58,6 +59,31 @@ describe("kumiki test", () => {
     expect(stdout).toContain("1/2 passed");
     expect(code).toBe(1);
   });
+
+  it(
+    "reports an expect that panics as its test's failure at (expect), not as a throw",
+    SPAWN,
+    () => {
+      const { stdout, code } = runCli([
+        "test",
+        write("test-expect-panics.kumiki", WITH_PANICKING_EXPECT),
+      ]);
+      expect(stdout).toMatch(
+        new RegExp(
+          [
+            "^FAIL {2}expect-panics \\(\\d+ms\\)",
+            " {2}expected: an expect that evaluates",
+            ' {2}actual: {3}panic: "Index 3 is out of range for a List of length 1"',
+            " {2}diff at: {2}\\(expect\\)",
+            "PASS {2}inc-works \\(\\d+ms\\)$",
+          ].join("\n"),
+          "m",
+        ),
+      );
+      expect(stdout).toContain("1/2 passed");
+      expect(code).toBe(1);
+    },
+  );
 });
 
 describe("kumiki run", () => {

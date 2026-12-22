@@ -3,10 +3,19 @@ import { defined } from "./helpers/defined.ts";
 import {
   checkSource,
   codesOf,
+  errorCodesOf,
   pointedErrorsOf,
+  pointedParseErrorOf,
   reservedTypeNameMessage,
 } from "./helpers/diagnostics.ts";
-import { EXPECT, GIVEN, property, reducerTest, withTest } from "./helpers/test-layer.ts";
+import {
+  EXPECT,
+  GIVEN,
+  property,
+  reducerTest,
+  reducerTestOn,
+  withTest,
+} from "./helpers/test-layer.ts";
 
 /** Every field of the standard `Route` but `path`, as an expected route has to write them. */
 const REST_OF_ROUTE = `pattern: "/", params: {}, query: {}, hash: None`;
@@ -564,7 +573,7 @@ describe("the target is a tile only when the trigger aims at one", () => {
 
   it("accepts an effect-outcome trigger with no target at all", () => {
     const src = withTest(`    reducer-test failed
-        given  = {slots: {label: ""}, event: {type: persist.err}}
+        given  = {slots: {label: ""}, event: {type: persist.err, error: ""}}
         expect = {slots: {label: ""}, effects: []}`);
     expect(codesOf(src)).toEqual([]);
   });
@@ -580,6 +589,218 @@ describe("the target is a tile only when the trigger aims at one", () => {
     expect(
       codesOf(reducerTest(`{slots: {count: 0}, event: {type: ui.click, target: Nope}}`, EXPECT)),
     ).toEqual(["E0105"]);
+  });
+});
+
+describe("an effect outcome's `type` names the effect, as the trigger it stands for does", () => {
+  /** A reducer-test of `failed`, which waits on `persist.err`, given an event of `type`. */
+  const failedOn = (type: string) =>
+    withTest(`    reducer-test failed
+        given  = {slots: {label: ""}, event: {error: "", type: ${type}}}
+        expect = {slots: {label: ""}, effects: []}`);
+
+  it.each([
+    ["a declared effect's ok", "persist.ok(_, _)", "persist.ok"],
+    ["a declared effect's err", "persist.err(_, _)", "persist.err"],
+    ["a standard effect's outcome", "toast.ok(_, _)", "toast.ok"],
+    ["a ui event, which names no effect", "ui.click(B)", "ui.click"],
+    ["a route event, which names no effect", 'route.error("/")', 'route.error("/")'],
+    [
+      "a route event written without its pattern, which names no effect either",
+      'route.enter("/")',
+      "route.enter",
+    ],
+  ])("accepts %s, in a test of a reducer that runs on it", (_, trigger, type) => {
+    expect(pointedErrorsOf(reducerTestOn(trigger, `type: ${type}`))).toEqual([]);
+  });
+
+  it.each([
+    ["a misspelt effect", "presist.err", "presist"],
+    ["a capitalised name no effect has", "Persist.err", "Persist"],
+    ["a fn, which is no effect", "double.ok", "double"],
+  ])("reports %s at its name, as on=<effect>.err does", (_, type, name) => {
+    expect(pointedErrorsOf(failedOn(type))).toEqual([
+      {
+        code: "E0104",
+        message: `Reference to undefined effect "${name}"`,
+        text: `${type}}}`,
+      },
+    ]);
+  });
+
+  it.each([
+    ["a declared effect", "persist"],
+    ["a standard effect", "toast"],
+  ])("reports an outcome %s does not have, naming the two it has", (_, effect) => {
+    expect(pointedErrorsOf(failedOn(`${effect}.done`))).toEqual([
+      {
+        code: "E0108",
+        message: `Effect "${effect}" has no outcome "done": its result is ${effect}.ok or ${effect}.err`,
+        text: `${effect}.done}}`,
+      },
+    ]);
+  });
+
+  it("reports an undefined effect in a property-test's event too", () => {
+    const src = property(
+      "{n: Int}",
+      "{slots: {count: n}, event: {type: presist.ok}}",
+      "run-reducer(inc).slots.count == n + 1",
+    );
+    expect(pointedErrorsOf(src)).toEqual([
+      {
+        code: "E0104",
+        message: 'Reference to undefined effect "presist"',
+        text: "presist.ok}}",
+      },
+    ]);
+  });
+});
+
+describe("a test's event `type` is read as the trigger grammar reads it", () => {
+  /** A reducer-test of `inc` given the event `{<event>}`. */
+  const incOn = (event: string) => reducerTest(`{slots: {count: 0}, event: {${event}}}`, EXPECT);
+
+  /** A program whose one reducer waits on `on=<trigger>`. */
+  const triggeredBy = (trigger: string) =>
+    `slot count : Int = 0\nreducer r on=${trigger} do= count := count + 1\n`;
+
+  it.each([
+    ["an app lifecycle event", "app.error", "type: app.error"],
+    ["an app lifecycle event with a hyphen in its name", "app.http-401", "type: app.http-401"],
+    ["a tile lifecycle event", "tile.mount(B)", "type: tile.mount(B)"],
+    ["a tile lifecycle event written without its tile", "tile.unmount(B)", "type: tile.unmount"],
+    ["a route event", 'route.leave("/")', 'type: route.leave("/")'],
+    ["a timer, named by its target", "timer(2s, name=refresh)", "type: timer, target: refresh"],
+    ["a ui event, aimed by its target", "ui.hover(B)", "type: ui.hover, target: B"],
+    ["an effect outcome", "persist.ok(_, _)", "type: persist.ok"],
+  ])("accepts %s, in a test of a reducer that runs on it", (_, trigger, event) => {
+    expect(pointedParseErrorOf(reducerTestOn(trigger, event))).toBeUndefined();
+    expect(pointedErrorsOf(reducerTestOn(trigger, event))).toEqual([]);
+  });
+
+  it.each([
+    ["a ui event", "ui.clik", "ui.clik(B)", 'Unknown ui event "clik"'],
+    ["an app event", "app.strat", "app.strat", 'Unknown app lifecycle event "app.strat"'],
+    ["a tile event", "tile.mout(B)", "tile.mout(B)", 'Unknown tile lifecycle event "tile.mout"'],
+    [
+      "a route event",
+      'route.entr("/")',
+      'route.entr("/")',
+      'Unknown route lifecycle event "route.entr"',
+    ],
+  ])("refuses %s the trigger grammar does not have, as on= refuses it", (_, type, trigger, message) => {
+    expect(pointedParseErrorOf(incOn(`type: ${type}`))).toEqual({ message, text: `${type}}}` });
+    expect(pointedParseErrorOf(triggeredBy(trigger))?.message).toBe(message);
+  });
+
+  it.each([
+    ["a ui event's tile", "ui.click(B)", "ui.click", " and name the tile with `target`"],
+    ["an effect outcome's binds", "persist.err($e, _)", "persist.err", ""],
+    ["a timer's interval", "timer(1s)", "timer", ""],
+    ["an app event's empty argument list", "app.start()", "app.start", ""],
+  ])("refuses %s, which the test does not write in `type`", (_, type, event, hint) => {
+    expect(pointedParseErrorOf(incOn(`type: ${type}`))).toEqual({
+      message: `\`type\` names the event alone, without the trigger's arguments: write \`type: ${event}\`${hint}`,
+      text: `${type.slice(event.length)}}}`,
+    });
+  });
+
+  it("reads an app event in a property-test's event too", () => {
+    const src = property("{n: Int}", "{slots: {count: n}, event: {type: app.error}}", "true");
+    expect(pointedParseErrorOf(src)).toBeUndefined();
+  });
+
+  it("refuses an unknown ui event in a property-test's event too", () => {
+    const src = property("{n: Int}", "{slots: {count: n}, event: {type: ui.clik}}", "true");
+    expect(pointedParseErrorOf(src)).toEqual({
+      message: 'Unknown ui event "clik"',
+      text: "ui.clik}}",
+    });
+  });
+
+  it("reports the tile a tile lifecycle event names when the program has none of that name", () => {
+    expect(pointedErrorsOf(incOn("type: tile.mount(Nope)"))).toEqual([
+      { code: "E0105", message: 'Reference to undefined tile "Nope"', text: "Nope)}}" },
+    ]);
+  });
+
+  it.each([
+    ["tile.mount", "text"],
+    ["tile.unmount", "spinner"],
+  ])("reports a built-in tile in %s, which its trigger refuses too", (event, tile) => {
+    expect(pointedErrorsOf(incOn(`type: ${event}(${tile})`))).toEqual([
+      {
+        code: "E0105",
+        message: `${event}(…) names "${tile}", a built-in tile — a tile lifecycle event can only name a tile the program defines`,
+        text: `${tile})}}`,
+      },
+    ]);
+    expect(errorCodesOf(triggeredBy(`${event}(${tile})`))).toContain("E0211");
+  });
+
+  it("lets a ui event's `target` name a built-in tile", () => {
+    const given = "{slots: {count: n}, event: {type: ui.click, target: button}}";
+    expect(pointedErrorsOf(property("{n: Int}", given, "true"))).toEqual([]);
+  });
+
+  /** What a `type` that names no event is refused with, at its first token. */
+  const NAMES_NO_EVENT =
+    "`type` names an event as a trigger does: `ui.<kind>` with the tile as `target`, `timer` " +
+    "with the timer as `target`, `<effect>.ok` or `<effect>.err`, `app.<event>`, " +
+    '`tile.<event>(<tile>)` or `route.<event>("<pattern>")`';
+
+  it.each([
+    ["a ui event's kind without `ui.`", "click, target: B"],
+    ["a capitalised name", "Click, target: B"],
+    ["an effect's name without its outcome", "persist"],
+    ["a head without its event", "app"],
+    ["a name under `timer`", "timer.tick, target: countdown"],
+    ["a parenthesised event", "(ui.clik), target: B"],
+    ["a text", '"ui.click", target: B'],
+    ["a list", "[x], target: B"],
+    ["a number", "1"],
+  ])("refuses %s, which names no event, at its first token", (_, event) => {
+    expect(pointedParseErrorOf(incOn(`type: ${event}`))).toEqual({
+      message: NAMES_NO_EVENT,
+      text: `${event}}}`,
+    });
+  });
+
+  it("refuses a name that names no event in a property-test's event too", () => {
+    const src = property("{n: Int}", "{slots: {count: n}, event: {type: click}}", "true");
+    expect(pointedParseErrorOf(src)).toEqual({ message: NAMES_NO_EVENT, text: "click}}" });
+  });
+
+  it.each([
+    ["alone", "type"],
+    ["before a target", "type, target: B"],
+    ["after a target", "target: B, type"],
+  ])("refuses the shorthand `type` %s, whose value is the name `type`, at the key", (_, event) => {
+    const text = `${event.slice(event.indexOf("type"))}}}`;
+    expect(pointedParseErrorOf(incOn(event))).toEqual({ message: NAMES_NO_EVENT, text });
+    const src = property("{n: Int}", `{slots: {count: n}, event: {${event}}}`, "true");
+    expect(pointedParseErrorOf(src)).toEqual({ message: NAMES_NO_EVENT, text });
+  });
+
+  it.each([
+    ["a record inside the event", incOn("type: ui.click, target: B, el: {type: count}")],
+    [
+      "a record in another section",
+      withTest(`    tile-test Greeting
+        given  = {slots: {}, in: {type: label}}
+        expect = heading("Hi, ")`),
+    ],
+  ])("reads `type` as an event only in the event itself, not in %s", (_, src) => {
+    // There `type` is a record's field, and `count` or `label` the slot of that name.
+    expect(pointedParseErrorOf(src)).toBeUndefined();
+  });
+
+  it.each([
+    ["`null`, which is no value anywhere", "type: null, target: B", "E0235"],
+    ["a wildcard, which a `given` never holds", "type: <any-id>, target: B", "E0109"],
+  ])("reads %s as it reads it anywhere", (_, event, code) => {
+    expect(codesOf(incOn(event))).toEqual([code]);
   });
 });
 

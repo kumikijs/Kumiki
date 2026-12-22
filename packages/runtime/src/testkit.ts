@@ -1,4 +1,4 @@
-import { statusHandler } from "./core/effects.ts";
+import { reducersReached } from "./core/effects.ts";
 import {
   batchRejections,
   type EmitSpec,
@@ -15,9 +15,11 @@ import { isPositiveInt } from "./positive-int.ts";
 import type { EpisodeLogEntry, EpisodeMockPolicy } from "./testkit/episode-log.ts";
 import {
   compareReducerExpect,
+  type EvaluatedExpect,
   type ReducerExpect,
   reportText,
   type TestResult,
+  unevaluatedExpect,
   unexpectedPanic,
 } from "./testkit/expect.ts";
 import {
@@ -86,12 +88,16 @@ function failureWay(e: unknown): string {
 
 const ROUTE_ERROR = /^route\.error\((.*)\)$/;
 
+/** The `given.event` fields an effect's outcome is written as. */
+const RESULT_FIELDS = new Set(["value", "error", "key"]);
+
 // The `$event` a test hands `r`. A panic reducer's trigger types it, so each field the test leaves
 // out holds a blank value of its type, a `route.error` reducer's `pattern` is the one it names, and
 // an `app.error` reducer reads no `pattern`, which a test writes where an invariant runs reducers of
-// both kinds. A field the type does not declare fails the test rather than being hidden by the
-// blank values, since an `el` value the checker cannot type can carry one. Any other reducer reads
-// the written fields.
+// both kinds. Neither reads the `value` / `error` / `key` an effect's outcome is written as, which a
+// test writes where an invariant also runs an outcome reducer. Any other field the type does not
+// declare fails the test rather than being hidden by the blank values, since an `el` value the
+// checker cannot type can carry one. Any other reducer reads the written fields.
 function testEvent(r: ReducerSpec, written: Record<string, unknown>): Record<string, unknown> {
   if (r.event.kind !== "lifecycle") return written;
   const route = ROUTE_ERROR.exec(r.event.name);
@@ -107,7 +113,8 @@ function testEvent(r: ReducerSpec, written: Record<string, unknown>): Record<str
     "",
     undefined,
   );
-  const { pattern, ...fields } = written;
+  const { pattern, ...rest } = written;
+  const fields = Object.fromEntries(Object.entries(rest).filter(([k]) => !RESULT_FIELDS.has(k)));
   const stray = Object.keys(fields).find((k) => !Object.hasOwn(blank, k));
   if (stray !== undefined) {
     throw new Error(
@@ -120,22 +127,52 @@ function testEvent(r: ReducerSpec, written: Record<string, unknown>): Record<str
 
 const ROUTE_EVENT = /^route\.(enter|leave|error)\(/;
 
-// What a test hands `r` when its `given.event` writes `written`, with `live` already seeded. A
-// route reducer reads the current route as `$route`, as a live app hands it the route it enters,
-// leaves or failed to render; a reducer on any other trigger is handed none there either.
+// What a test hands `r` when its `given.event` writes `written`, with `live` already seeded. An
+// effect's outcome reaches its reducer by position, as a delivered result does:
+// `<effect>.ok($value, $key)` / `.err($error, $key)`, which the test writes as the fields those
+// positions are named by. Any other reducer is handed the written fields as `$el` and `$event`,
+// and a route reducer also reads the current route as `$route`, as a live app hands it the route
+// it enters, leaves or failed to render. A live app hands no other reducer a `$route`, nor does a
+// test.
 function testPayload(
   r: ReducerSpec,
   written: Record<string, unknown>,
   live: Record<string, unknown>,
 ): Record<string, unknown> {
+  if (r.event.kind === "effect") {
+    const result = r.event.outcome === "ok" ? "value" : "error";
+    if (!isPlainRecord(written)) {
+      throw new Error(
+        `given.event hands reducer "${r.name}" ${reportText(written)}, which is not a record of "${result}" and "key"`,
+      );
+    }
+    return { $1: written[result], $2: written.key };
+  }
   const payload: Record<string, unknown> = { $el: written, $event: testEvent(r, written) };
   if (r.event.kind === "lifecycle" && ROUTE_EVENT.test(r.event.name)) payload.$route = live.route;
   return payload;
 }
 
+function isPlainRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
 export const _stdlibTest = {
   /** Whether a throw in the code under test is a panic, which is the test's outcome. */
   isPanic: isPanic as typeof isPanic,
+  /**
+   * Takes a reducer-test's `expect` as a thunk, so a panic in it is caught where the test body
+   * evaluates it. That panic is the test's failure, not a throw in its body; anything else points
+   * at the compiler or the runtime, so it is a throw in the test's body and keeps its kind.
+   */
+  reducerExpect(build: () => ReducerExpect): EvaluatedExpect {
+    try {
+      return build();
+    } catch (e) {
+      if (!isPanic(e)) throw e;
+      return { kind: "unevaluated", panic: e.message || "KumikiPanic" };
+    }
+  },
   /** The wildcard map-key sentinel; codegen lowers a `<any-id>` map key to it. */
   WILD_KEY: WILD_KEY as string,
   /** The Set-literal wildcard count; codegen lowers the `<any-id>` members of a Set literal to it. */
@@ -259,21 +296,16 @@ export const _stdlibTest = {
       rejected?: RefinementRejection[];
     } | null;
     panic: string | null;
-    expect:
-      | { kind: "panic"; message: string }
-      | {
-          kind: "state";
-          slots: Record<string, unknown>;
-          effects: { effect: string; args: unknown[]; argsSpecified?: boolean }[];
-        };
+    expect: EvaluatedExpect;
   }): TestResult {
     const { name, target, givenSlots, slotMetas, result, panic, expect } = input;
     // No `?? {}` fallback: a caller that forgets `slotMetas` must throw here, not silently lose every refinement check and pass a batch the app refuses.
     const settled = settleBatch(givenSlots, result, slotMetas);
+    if ("rejected" in settled) reportRejectedBatch(target, settled.rejected);
+    if (expect.kind === "unevaluated") return unevaluatedExpect(name, expect.panic);
     if (!("rejected" in settled)) {
       return compareReducerExpect(name, settled.slots, settled.emits, panic, expect);
     }
-    reportRejectedBatch(target, settled.rejected);
     return compareReducerExpect(name, { ...givenSlots }, [], panic, expect);
   },
   runReducerTestFlow(input: {
@@ -282,7 +314,7 @@ export const _stdlibTest = {
     target: string;
     el: Record<string, unknown>;
     mocks: Record<string, { outcome: "ok" | "err"; value?: unknown; delayMs?: number }>;
-    expect: ReducerExpect;
+    expect: EvaluatedExpect;
   }): TestResult {
     const { name, app, target, el, mocks, expect } = input;
     const { live, slots } = app;
@@ -325,15 +357,7 @@ export const _stdlibTest = {
       while (queue.length > 0 && cut === null) {
         const job = queue.shift();
         if (!job) break;
-        const handlers = app.reducers.filter(
-          (r) =>
-            r.event.kind === "effect" &&
-            r.event.effect === job.effect &&
-            r.event.outcome === job.outcome,
-        );
-        const handlerName = job.outcome === "err" ? statusHandler(app.http, job.value) : undefined;
-        const handler = handlerName ? app.reducers.find((r) => r.name === handlerName) : undefined;
-        if (handler) handlers.push(handler);
+        const handlers = reducersReached(app, job.effect, job.outcome, job.value);
         if (job.outcome === "err" && handlers.length === 0 && unhandledErr === null) {
           unhandledErr = job.effect;
         }
@@ -353,6 +377,9 @@ export const _stdlibTest = {
       if (!isPanic(e)) throw e;
       panic = e.message || "KumikiPanic";
     }
+    // After the chain, as a test without mocks runs its reducer before its `expect`: a throw that is
+    // not a panic keeps its kind either way, and this failure takes the place of a panic or a cut.
+    if (expect.kind === "unevaluated") return unevaluatedExpect(name, expect.panic);
     // Ahead of every `expect`: the slots and the effects are where the chain was stopped, not
     // where it would have ended, so a slot mismatch would name the symptom.
     if (cut !== null) {
@@ -413,6 +440,30 @@ export const _stdlibTest = {
         expected: "a recorded result for every entry reducer",
         actual: report.entryResultsMissing
           .map((m) => `${m.episodeId}: no recorded result for ${m.reducer}`)
+          .join("; "),
+        diffAt: "episodes",
+      };
+    }
+    // A bootstrap's `app.init` result the log lacks, or one replay handed to no reducer, ran none of
+    // the reducers it reached: each `expect` would pass over it, or name a slot they left unwritten.
+    if (report.initResultsMissing.length > 0) {
+      return {
+        name,
+        pass: false,
+        expected: "a recorded result for every app.init emit",
+        actual: report.initResultsMissing
+          .map((m) => `${m.episodeId}: no recorded result for app.init ${m.effect}`)
+          .join("; "),
+        diffAt: "episodes",
+      };
+    }
+    if (report.initResultsNotReplayed.length > 0) {
+      return {
+        name,
+        pass: false,
+        expected: "every app.init result replayed",
+        actual: report.initResultsNotReplayed
+          .map((m) => `${m.episodeId}: ${m.result} not replayed`)
           .join("; "),
         diffAt: "episodes",
       };
