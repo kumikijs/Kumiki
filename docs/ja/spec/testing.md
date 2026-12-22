@@ -591,6 +591,8 @@ kumiki test --coverage         # カバレッジ (reducer/effect/tile 単位)
 
 各実行は渡されたファイルの `test` 定義だけを報告する。ひとつのプロセスでプログラムを次々に読み込む `--watch` の再実行や MCP の `kumiki_test` も同じである。`test` を持たないファイルは何も報告しない。フィルタがなければ、`kumiki test` は `no tests found` と出力し、`kumiki_test` は空の `results` を返す。フィルタがあれば、`kumiki test` は stderr に `no tests match "<filter>"` と出力して `1` で終了し、`kumiki_test` は空の `results` を `isError` 付きで返す。
 
+`--coverage` を付けると、報告の最後に、プログラムの reducer・effect・tile のうちテストが実行したものの数と、実行しなかったものの名前が出る。reducer は、reducer-test が対象にしたとき、property-test の `invariant` が `runReducer` で走らせたとき、またはテストが effect をその reducer が宣言された結果で mock したときに数える。`from-log` の mock は両方の結果で答える。mock した失敗は、`app.http` がその status に名指す reducer ([認証](./http.md#_6-3-認証)) も、実行が数値の `status` を持つ失敗を振り分けるのと同じく数える。401 なら `on-401` の、403 なら `on-403` の、500 以上なら `on-5xx` の reducer である。`err` の mock のレコードリテラルが `status` を書いていれば、その status に対するものを数える。別名を介してでも、`status` が数値のレコード (`HttpError` もそのひとつ) で失敗すると宣言された effect なら、それ以外の `err` の mock や `from-log` の mock で `app.http` が名指すものをすべて数える。effect はテストが mock したときか、数えた reducer が emit するときに数え、tile は tile-test が対象にしたときに数える。
+
 ### 8.7.1 出力 {#_8-7-1-output}
 
 ```

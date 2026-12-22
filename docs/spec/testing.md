@@ -791,6 +791,8 @@ kumiki test --coverage         # coverage (per reducer/effect/tile)
 
 Every run reports the `test` definitions of the file it was given and nothing else — a `--watch` re-run and each call of the MCP `kumiki_test` too, though both load one program after another in a single process. A file with no `test` reports none. Without a filter, `kumiki test` prints `no tests found` and `kumiki_test` returns an empty `results`. With a filter, `kumiki test` prints `no tests match "<filter>"` on stderr and exits 1, and `kumiki_test` returns the empty `results` with `isError`.
 
+With `--coverage`, the report ends with how many of the program's reducers, effects and tiles its tests exercise, naming the ones they do not. A reducer counts when a reducer-test targets it, when a property-test's `invariant` runs it through `runReducer`, or when a test mocks an effect with the outcome the reducer is declared on; a `from-log` mock answers with both. A mocked failure also counts the reducer `app.http` names for its status ([Authentication](./http.md#_6-3-authentication)), as a run routes a failure whose value has a numeric `status`: `on-401`'s for 401, `on-403`'s for 403, and `on-5xx`'s for 500 and above. For an `err` mock whose record literal spells `status`, that is the one for the status it spells. For an effect declared, through any alias, to fail with a record whose `status` is a number, an `HttpError` among them, it is every one `app.http` names, for any other `err` mock or a `from-log` mock. An effect counts when a test mocks it or a counted reducer emits it, and a tile when a tile-test targets it.
+
 ### 8.7.1 Output
 
 ```

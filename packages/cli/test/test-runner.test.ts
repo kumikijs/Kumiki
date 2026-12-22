@@ -82,6 +82,18 @@ describe("kumiki test", () => {
     expect(stdout).toMatch(/tiles {5}2\/5/);
     expect(stdout).toContain("uncovered:");
   });
+
+  it(
+    "--coverage counts the reducer app.http names for a mocked failure, and what it emits",
+    SPAWN,
+    () => {
+      const file = feature("431-coverage-counts-the-status-handler");
+      const { stdout, code } = runCli(["test", file, "--coverage"]);
+      expect(code).toBe(0);
+      expect(stdout).toMatch(/^ {2}reducers {2}3\/3$/m);
+      expect(stdout).toMatch(/^ {2}effects {3}2\/2$/m);
+    },
+  );
 });
 
 describe("kumiki test on a compile error", () => {
