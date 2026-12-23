@@ -21,7 +21,12 @@ import { type Ctx, isBuiltinCall, type SymbolTable } from "./context.ts";
 import { binOpResult, letInScope } from "./expr.ts";
 import { fnResultType } from "./fn.ts";
 import { fragmentCallResult } from "./fragment-result.ts";
-import { memberReceivers, receiverBeside, unionMemberReceiver } from "./members.ts";
+import {
+  memberReceivers,
+  receiverBeside,
+  receiverHolding,
+  unionMemberReceiver,
+} from "./members.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { RESERVED_SLOT_NAMES } from "./slot.ts";
 
@@ -419,11 +424,18 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
       if (e.method === RUN_REDUCER && ctx.runReducerScope && isBuiltinCall(e.method, sym)) {
         return runReducerState(sym, e.pos);
       }
-      const recv = receiverBeside(inferType(e.receiver, sym, ctx), e, sym, ctx);
+      const receiver = inferType(e.receiver, sym, ctx);
+      const recv = receiverBeside(receiver, e, sym, ctx);
       const decided =
         numberMemberResult(recv, e.method, e.args, sym, ctx, e.pos) ??
         fragmentCallResult(recv, e, sym, ctx) ??
-        receiverMemberResult(recv, e.method, e.args.length, sym, e.pos);
+        receiverMemberResult(
+          receiverHolding(receiver, recv, e, sym, ctx),
+          e.method,
+          e.args.length,
+          sym,
+          e.pos,
+        );
       if (decided) return decided;
       const fixed = METHOD_RESULT.get(e.method);
       return fixed ? prim(fixed, e.pos) : null;

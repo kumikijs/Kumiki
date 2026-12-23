@@ -11,6 +11,7 @@ import {
 } from "../src/stdlib-members.ts";
 import { codesOf, pointedErrorsOf, summariesOf } from "./helpers/diagnostics.ts";
 import { withApp } from "./helpers/programs.ts";
+import { AS_OPTION, program, type Reading, UNIONS } from "./helpers/union-readings.ts";
 
 const app = (defs: string): string =>
   withApp(`${defs}\ntile Btn = button(text="go")\ntile App = column(Btn)`);
@@ -291,6 +292,7 @@ slot p  : Pick              = None
 slot l  : Load(Int)         = Ok(1)
 slot c  : Option(Color)     = None
 slot of : Option(Float)     = None
+slot os : List(Option(Int)) = []
 fn alt(n: Int) -> Option(Int) = if n > 0 then Some(n) else None`;
   const errors = (stmt: string) =>
     pointedErrorsOf(app(`${TAGGED}\nreducer go on=ui.click(Btn) do= ${stmt}`));
@@ -305,6 +307,20 @@ fn alt(n: Int) -> Option(Int) = if n > 0 then Some(n) else None`;
     ["a generic one read as a Result", "l := l.or(Err(2))", "2))", "Expected Text but got Int"],
     ["a union, an Option", "p := p.or(o)", "o)", "Expected Pick but got Option(Int)"],
     ["a call's answer", 'o := alt(1).or(Some("a"))', '"a"))', "Expected Int but got Text"],
+    ["Option, a Float", "o := o.or(Some(1.5))", "1.5))", "Expected Int but got Float"],
+    [
+      "Option, an Option of Float",
+      "o := o.or(of)",
+      "of)",
+      "Expected Option(Int) but got Option(Float)",
+    ],
+    ["Option, a union", "o := o.or(p)", "p)", "Expected Option(Int) but got Pick"],
+    [
+      "a fragment's positional",
+      'os := os.map($1.or(Some("a")))',
+      '"a")))',
+      "Expected Int but got Text",
+    ],
   ])("%s: another type is one E0201, at the value", (_receiver, stmt, text, message) => {
     expect(errors(stmt)).toEqual([{ code: "E0201", message, text }]);
   });
@@ -327,8 +343,19 @@ fn alt(n: Int) -> Option(Int) = if n > 0 then Some(n) else None`;
     "c := c.or(Some(Red)).or(Some(Blue))",
     "c := Some(Red).or(Some(Blue))",
     "of := of.or(Some(1)).or(o)",
+    'r := Ok(1).or(Err("x"))',
   ])("accepts `%s`", (stmt) => {
     expect(errors(stmt)).toEqual([]);
+  });
+
+  const filled = (as: Reading, payload: string) =>
+    `v.or(${as === AS_OPTION ? "Some" : "Ok"}(${payload})).get-or(0)`;
+
+  it.each(UNIONS)("checks the payload on $type", ({ decl, type, held, as }) => {
+    expect(pointedErrorsOf(program(decl, type, held, filled(as, '"a"')))).toEqual([
+      { code: "E0201", message: "Expected Int but got Text", text: '"a")).get-or(0)' },
+    ]);
+    expect(pointedErrorsOf(program(decl, type, held, filled(as, "2")))).toEqual([]);
   });
 });
 

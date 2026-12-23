@@ -2,8 +2,9 @@
 # `Ok`, and `b` where it does not. `b` is another of the receiver's type, so the
 # result can be read as `a` is, whichever of the two it came from.
 #
-# What is written as `b` is held to that type as a slot write is. With `chosen :
-# Option(Int)`, each of these is E0201 at the argument:
+# What is written as `b` is held to that type as a slot write is. With
+# `chosen : Option(Int)`, each of these is E0201 where the value of the wrong
+# type is written:
 #
 #   chosen.or(Some("large"))   # Expected Int but got Text
 #   chosen.or(16)              # Expected Option(Int) but got Int
