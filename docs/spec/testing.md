@@ -236,13 +236,17 @@ rather than a value, and only a property-test invariant may call it
 ([§8.3](#_8-3-property-tests)): it lowers to a read of the trial's bindings, so
 anywhere else the generated module dies before a single test reports.
 
-In a `reducer-test` and a `tile-test`, the harness first resets the slot table —
+In a `reducer-test`, a `tile-test` and each trial of a `property-test`, the harness
+first resets the slot table —
 every slot to its declared value and `route` to the empty route
 ([§8.2.5](#_8-2-5-the-route-slot)) — and then evaluates `given.slots` and
 applies it. A slot the seed reads therefore holds its declared value, never what
 the previous test left, and a seed that reads `route` reads the empty route even
-in the run's first test. The rest of the test, `expect` included, reads the
-table with the seed applied.
+in the run's first test. The rest of the test, `expect` and `invariant` included,
+reads the table with the seed applied. A `run-reducer` answers a new state and
+leaves that table as it was, so a slot an invariant reads is the seeded one before
+the step and after it: `count + 1 == run-reducer(inc).slots.count` holds wherever
+`run-reducer(inc).slots.count == count + 1` does.
 
 Some positions are checked for *shape* rather than for names, because what the
 lowering does with an unrecognised one is assert something else

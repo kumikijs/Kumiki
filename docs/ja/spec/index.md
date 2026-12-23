@@ -480,6 +480,7 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `333-own-tag-and-abs-types.kumiki` | type, slot, tile | コア | [§1.3.1](./language.md#_1-3-1-構文) [§1.9](./language.md#_1-9-式言語) |
 | `334-init-key-panic-reported.kumiki` | slot, effect, reducer, tile, app | HTTP/Storage | [§6.4](./http.md#_6-4-cancellation) [§7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer) [§10.4.5](./runtime.md#_10-4-5-delivery-of-results) |
 | `335-once-compares-inputs-by-value.kumiki` | slot, effect, reducer, tile | コア | [§10.4.3](./runtime.md#_10-4-3-policy-処理) |
+| `338-property-reads-slots.kumiki` | slot, reducer, tile | テスト | [§8.3.1](./testing.md#_8-3-1-syntax) |
 | `342-tile-call-as-child.kumiki` | slot, reducer, tile, fn | コア | [§1.7.1](./language.md#_1-7-1-構文) |
 | `345-test-seed-reads-declared-values.kumiki` | slot, reducer, tile | テスト | [§8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes) |
 | `347-tile-mount-each-entry.kumiki` | slot, reducer, tile | ライフサイクル | [§7.1](./lifecycle.md#_7-1-list-of-lifecycle-events) [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |

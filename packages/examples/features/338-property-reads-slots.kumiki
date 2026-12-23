@@ -1,0 +1,56 @@
+# Feature (testing.md): a slot read in a property-test means one thing. Each
+# trial resets the slot table to the declared values, then evaluates
+# `given.slots` and applies it, and a slot the invariant reads is that table's.
+#
+# So `count` below is the trial's own `count` on either side of a `run-reducer`,
+# which answers a new state and leaves the table as it was. A seed that reads a
+# slot reads its declared value, whatever the test before it left.
+
+slot count : Int = 0
+slot step  : Int = 1
+
+reducer inc on=ui.click(Inc) do= count := count + step
+
+tile Inc = button(text="+") {id: "inc"}
+
+tile App = column(Inc, text("count: " + count.show))
+
+app PropertyReadsSlots
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test read-after-the-step =
+    property-test
+        for-all   = {n: Int where between(0, 50)}
+        given     = {slots: {count: n}, event: {type: ui.click, target: Inc}}
+        invariant = run-reducer(inc).slots.count == count + 1
+
+test read-before-the-step =
+    property-test
+        for-all   = {n: Int where between(0, 50)}
+        given     = {slots: {count: n}, event: {type: ui.click, target: Inc}}
+        invariant = count + 1 == run-reducer(inc).slots.count
+
+test read-after-a-chain =
+    property-test
+        for-all   = {n: Int where between(0, 50)}
+        given     = {slots: {count: n}, event: {type: ui.click, target: Inc}}
+        invariant = run-reducer(inc).run-reducer(inc).slots.count == count + 2
+
+test leaves-count-at-forty =
+    reducer-test inc
+        given  = {slots: {count: 40, step: 5}, event: {type: ui.click, target: Inc}}
+        expect = {slots: {count: 45}, effects: []}
+
+test an-unseeded-slot-is-its-default =
+    property-test
+        for-all   = {n: Int where between(0, 50)}
+        given     = {slots: {count: n}, event: {type: ui.click, target: Inc}}
+        invariant = step == 1 && count == n
+
+test a-seed-reads-declared-values =
+    property-test
+        for-all   = {n: Int where between(0, 50)}
+        given     = {slots: {count: count + step + n}, event: {type: ui.click, target: Inc}}
+        invariant = run-reducer(inc).slots.count == n + 2
