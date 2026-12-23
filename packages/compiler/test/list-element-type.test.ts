@@ -1,5 +1,5 @@
 // A `List` member that needs something of its elements runs on any: `join` puts a record into the
-// text as `[object Object]`.
+// text as `[object Object]`, and `sort` answers a list with no order as it was.
 
 import { describe, expect, it } from "vitest";
 import { pointedErrorsOf } from "./helpers/diagnostics.ts";
@@ -27,6 +27,52 @@ slot short : List(Short)       = []`;
 
 const errors = (expr: string) =>
   pointedErrorsOf(withApp(`${DEFS}\ntile App = column(text((${expr}).show))`));
+
+describe("sort takes a list with an order", () => {
+  it.each([
+    ["rows", "Row"],
+    ["bs", "Bool"],
+    ["os", "Option(Int)"],
+    ["cs", "Color"],
+    ["by", "Bytes"],
+    ["xss", "List(Text)"],
+    ["ids", "EffectId"],
+    ["rows.map($1.n > 0)", "Bool"],
+  ])("`%s.sort` is E0201 at the member, naming %s, however it is written", (list, element) => {
+    for (const call of [`${list}.sort`, `${list}.sort()`]) {
+      expect(errors(call), call).toEqual([
+        {
+          code: "E0201",
+          message: `".sort" orders its elements as "<" does, which needs a number, Text or Time, but these are ${element} — sort-by orders them by a key`,
+          text: `${call}).show))`,
+        },
+      ]);
+    }
+  });
+
+  it.each([
+    "nums",
+    "fs",
+    "ts",
+    "ats",
+    "pays",
+    "slugs",
+    "short",
+    "rows.map($1.name)",
+    "[3, 1]",
+    "[]",
+    "[rows].fold({}, $2)",
+  ])("`%s.sort` is accepted", (list) => {
+    expect(errors(`${list}.sort`)).toEqual([]);
+    expect(errors(`${list}.sort()`)).toEqual([]);
+  });
+
+  it("leaves a record's own field of the name alone", () => {
+    const src = withApp(`slot prefs : {sort: Bool} = {sort: true}
+tile App = column(text(prefs.sort.show))`);
+    expect(pointedErrorsOf(src)).toEqual([]);
+  });
+});
 
 describe("join takes a list of Text", () => {
   it.each([
