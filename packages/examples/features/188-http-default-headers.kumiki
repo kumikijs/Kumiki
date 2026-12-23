@@ -1,7 +1,8 @@
 # Feature (http.md): the headers the runtime puts on an HTTP request
 # itself, and the program's own headers over them. A header name matches in
 # any letter case, so a header the program sets replaces the default of that
-# name and exactly one value is sent.
+# name and exactly one value is sent. `headers` is a `Map(Text, Text)`, so its
+# keys are quoted: `{Accept: "text/csv"}` is a record, and is E0201.
 #
 #   load    GET    Decoder.Json(Item)               Accept: application/json
 #   rename  PATCH  Decoder.Json(Item), a record     Accept: application/json

@@ -124,8 +124,12 @@ const RANGE: RequestField = {
   type: appType("Option", appType("IndexRange", unknownType(NO_POS))),
 };
 
-const HTTP_READ = [field("url"), field("headers"), field("query"), DECODE];
-const HTTP_SEND = [field("url"), field("headers"), field("query"), field("body"), DECODE];
+// The type `app.http.headers` has. The handler spreads the value over those, so any other spreads to
+// no header the program named.
+const HEADERS: RequestField = { name: "headers", type: appType("Map", text, text) };
+
+const HTTP_READ = [field("url"), HEADERS, field("query"), DECODE];
+const HTTP_SEND = [field("url"), HEADERS, field("query"), field("body"), DECODE];
 
 /** What the built-in `storage.read` / `session.read` handler reads, which codegen hands it. */
 export const STORAGE_READ_FIELDS: readonly RequestField[] = [field("key"), DECODE];

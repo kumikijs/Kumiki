@@ -3,7 +3,7 @@
 // is a header that is never sent.
 
 import { describe, expect, it } from "vitest";
-import { checkSource, codesOf, textAt } from "./helpers/diagnostics.ts";
+import { checkSource, codesOf, pointedErrorsOf, textAt } from "./helpers/diagnostics.ts";
 import { withApp } from "./helpers/programs.ts";
 
 /** A program with one effect on `cap` whose `map-request` is `request`. */
@@ -202,6 +202,68 @@ tile App = text("x")`,
     expect(found.map((d) => d.code)).toEqual(["E0215"]);
     expect(found[0]?.message).toContain(hint);
     expect(at(source, found[0])).toMatch(field);
+  });
+});
+
+describe("an http request's own headers are a Map(Text, Text)", () => {
+  const mismatch = (got: string, text: string) => ({
+    code: "E0201",
+    message: `Expected ${got}`,
+    text,
+  });
+  /** What `check` says of `headers: <value>` ending an `http.get` request. */
+  const errorsWith = (value: string, defs = "") =>
+    pointedErrorsOf(`${defs}${program("http.get", `{url: "/x", headers: ${value}}`)}`);
+
+  it.each([
+    ["a map literal", `{"X-A": "1", "X-B": $1}`],
+    ["an empty literal", "{}"],
+    ["a fn's Map(Text, Text)", "auth($1)"],
+    ["a branch of each", `if $1 == "" then {} else auth($1)`],
+  ])("accepts %s", (_, value) => {
+    const auth = `fn auth(t: Text) -> Map(Text, Text) = {"Authorization": "Bearer " + t}\n`;
+    expect(errorsWith(value, auth)).toEqual([]);
+  });
+
+  it.each([
+    ["an Int", "42", mismatch("Map(Text, Text) but got Int", "42}")],
+    ["a Text", "$1", mismatch("Map(Text, Text) but got Text", "$1}")],
+    [
+      "a record, whose keys are bare,",
+      `{Content-Type: "text/csv"}`,
+      mismatch("Map(Text, Text) but got {Content-Type: Text}", `{Content-Type: "text/csv"}}`),
+    ],
+    [
+      "an `if` branch that is no map",
+      `if $1 == "" then {} else 5`,
+      mismatch("Map(Text, Text) but got Int", "5}"),
+    ],
+  ])("reports %s at the value", (_, value, error) => {
+    expect(errorsWith(value)).toEqual([error]);
+  });
+
+  it.each([
+    ["value", `{"X-Page": 1}`, mismatch("Text but got Int", "1}}")],
+    ["key", `{1: "x"}`, mismatch("Text but got Int", `1: "x"}}`)],
+  ])("reports a %s that is no Text where it is written", (_, value, error) => {
+    expect(errorsWith(value)).toEqual([error]);
+  });
+
+  it.each(
+    REQUESTS.filter(([, cap]) => cap.startsWith("http.")).map(([, cap]) => cap),
+  )("holds an %s request to it", (cap) => {
+    expect(codesOf(program(cap, `{url: "/x", headers: 42}`))).toEqual(["E0201"]);
+  });
+
+  it("holds the input an effect with no map-request declares to it", () => {
+    const src = withApp(
+      `effect run cap=http.get in={url: Text, headers: Map(Text, Int)} out=Result(Text, HttpError)
+tile App = text("x")`,
+      { caps: "http.get" },
+    );
+    expect(pointedErrorsOf(src).map((e) => `${e.code} ${e.message}`)).toEqual([
+      'E0201 Expected Map(Text, Text) but got Map(Text, Int): with no map-request, effect "run"\'s input is the http.get request',
+    ]);
   });
 });
 
