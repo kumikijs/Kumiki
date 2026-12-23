@@ -27,7 +27,6 @@ import {
   type ReducerRun,
   recordFieldsOf,
   reducersRunBy,
-  type SectionName,
   sectionNames,
   type TestKind,
   type TestPart,
