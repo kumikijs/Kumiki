@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { pointedErrorsOf } from "./helpers/diagnostics.ts";
 import { testResultsOf } from "./helpers/module.ts";
 
-// An effect's outcome reaches its reducer as `<effect>.ok($value, $key)` / `.err($error, $key)`. A
+// An effect's outcome reaches its reducer as `<effect>.ok($value, $input)` / `.err($error, $input)`. A
 // test writes those two positions as `given.event` fields named after them.
 const PROGRAM = `slot status : Text = ""
 slot count  : Int  = 0
@@ -129,6 +129,7 @@ describe("a given.event result is held to what the trigger binds", () => {
       `{value: "seven"}`,
       "Expected Option(Int) but got Text",
     ],
+    ["the input is the in= type", "keyed", `{error: "x", key: 5}`, "Expected Text but got Int"],
   ])("%s", (_, target, event, message) => {
     expect(pointedErrorsOf(reducerTest(target, event, "{}"))).toEqual([
       { code: "E0201", message, text: expect.stringMatching(/^(5|"seven")/) },
@@ -137,7 +138,7 @@ describe("a given.event result is held to what the trigger binds", () => {
 
   it.each([
     ["an http error, which the trigger does not type", "fetched", `{error: 5}`],
-    ["a key, which no trigger types", "keyed", `{error: "x", key: 5}`],
+    ["the input", "keyed", `{error: "x", key: "note"}`],
     ["a result where the trigger binds _", "saved", `{value: ()}`],
   ])("accepts %s", (_, target, event) => {
     expect(pointedErrorsOf(reducerTest(target, event, "{}"))).toEqual([]);

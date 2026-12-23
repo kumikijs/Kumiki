@@ -1,0 +1,57 @@
+# Feature (language.md): the second bind of an effect's result is the input
+# the effect was emitted with, and has the type its `in=` declares.
+#
+#   on=saveNote.ok(_, $note)    $note is the whole Note
+#   $note.id                    the id latest-per-key($1.id) keys it by
+#
+# It is not the key: `sync.has($note)` would look a Note up among ids, and is
+# E0201. A field of it is read as the field, so `$note.size` is the note's
+# `size` and not the count of its fields, and a misspelt `$note.sze` is E0108.
+#
+# The two saves run at once, and each result marks the note it belongs to.
+
+type NoteId = nominal Text
+type Note   = {id: NoteId, size: Int}
+type Sync   = Saving | Saved | Failed(Text)
+
+slot sync  : Map(NoteId, Sync) = {}
+slot bytes : Int               = 0
+
+effect saveNote cap=storage.write
+                in=Note
+                out=Result(Unit, Text)
+                policy=latest-per-key($1.id)
+                map-request={key: "note/" + $1.id.show, value: $1}
+
+reducer save on=ui.click(Save)
+    do= sync := {"a": Saving, "b": Saving}
+        emit saveNote({id: "a", size: 20})
+        emit saveNote({id: "b", size: 7})
+
+reducer saved on=saveNote.ok(_, $note)
+    do= sync[$note.id] := Saved
+        bytes := bytes + $note.size
+
+reducer failed on=saveNote.err($why, $note)
+    do= sync[$note.id] := Failed($why)
+
+fn label(s: Sync) -> Text =
+  match s with | Saving -> "saving" | Saved -> "saved" | Failed(why) -> "failed: " + why
+
+tile Save = button(text="save both") {id: "save"}
+
+tile App = column(
+  Save,
+  for id in sync.keys text(id.show + " " + label(sync[id])) {key: id},
+  text("saved bytes: " + bytes.show))
+
+app AResultCarriesItsInput
+  caps   = [storage.write]
+  routes = {"/" -> App, "/404" -> App}
+  init   = []
+
+test a-saved-note-is-marked-by-its-id =
+    reducer-test saved
+        given  = {slots: {sync: {"a": Saving, "b": Saving}},
+                  event: {type: saveNote.ok, value: (), key: {id: "a", size: 20}}}
+        expect = {slots: {sync: {"a": Saved, "b": Saving}, bytes: 20}, effects: []}

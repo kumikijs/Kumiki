@@ -1149,8 +1149,8 @@ describe("a branch's `let` leaves the type of the name after the `if` alone", ()
 });
 
 describe("a bind with no type of its own, over a slot of its name", () => {
-  // `.map` with a fragment answers no type today, and nothing types a trigger's second payload
-  // bind, so each `name` / `key` below is a bind with no type, over the slot `name : Text` /
+  // `.map` with a fragment answers no type today, and a `log.write` effect's failure has no declared
+  // type, so each `name` / `key` below is a bind with no type, over the slot `name : Text` /
   // `key : Text`. Each row reads it into an `Int` slot and a `Text` one: a bind that took the
   // slot's `Text` is reported at the first, and one that has a type of its own at the second.
   const SLOTS = `slot n    : Int       = 0
@@ -1188,8 +1188,8 @@ effect e cap=log.write in=Unit out=Result(Unit, Text) map-request={level: "info"
     t := match xs.map($1).head with | Some(name) -> name | None -> t`),
     ],
     [
-      "an effect trigger's second payload",
-      `reducer r on=e.ok(_, key) do= n := key
+      "an effect trigger's failure",
+      `reducer r on=e.err(key, _) do= n := key
     t := key`,
     ],
     ["a `for` in a tile", "tile T = column(for name in xs.map($1) text(name.size.show))"],

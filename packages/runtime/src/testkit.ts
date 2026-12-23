@@ -129,8 +129,8 @@ const ROUTE_EVENT = /^route\.(enter|leave|error)\(/;
 
 // What a test hands `r` when its `given.event` writes `written`, with `live` already seeded. An
 // effect's outcome reaches its reducer by position, as a delivered result does:
-// `<effect>.ok($value, $key)` / `.err($error, $key)`, which the test writes as the fields those
-// positions are named by. Any other reducer is handed the written fields as `$el` and `$event`,
+// `<effect>.ok($value, $input)` / `.err($error, $input)`, which the test writes as the field
+// `value` or `error`, and `key`. Any other reducer is handed the written fields as `$el` and `$event`,
 // and a route reducer also reads the current route as `$route`, as a live app hands it the route
 // it enters, leaves or failed to render. A live app hands no other reducer a `$route`, nor does a
 // test.

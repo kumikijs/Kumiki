@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { checkSource } from "./helpers/diagnostics.ts";
+import { compileOrFail } from "./helpers/module.ts";
 
-const app = (defs: string): string =>
+const app = (defs: string, caps = "storage.read"): string =>
   `type Session = {email: Text}
 ${defs}
 tile B = button(text="x")
 tile App = column(B)
 app A
-    caps   = [storage.read]
+    caps   = [${caps}]
     routes = {"/" -> App, "/404" -> App}
     init   = []`;
 
@@ -219,18 +220,59 @@ app A
   });
 });
 
+describe("the second bind is the input the effect was emitted with", () => {
+  const noteApp = (reducers: string): string =>
+    app(
+      `type NoteId = nominal Text
+type Note   = {id: NoteId, size: Int}
+type Stored = Note
+slot notes : Map(NoteId, Note) = {}
+slot n     : Int  = 0
+slot label : Text = ""
+effect save   cap=storage.write in=Stored out=Result(Unit, Text) policy=latest-per-key($1.id) map-request={key: "n", value: $1}
+effect remove cap=storage.write in=NoteId out=Result(Unit, Text) map-request={key: $1.show, value: 0}
+reducer go on=ui.click(B) do= emit save({id: "a", size: 20}); emit remove("a")
+${reducers}`,
+      "storage.write",
+    );
+
+  it.each([
+    ["save.ok(_, $k)", "n := $k.size", []],
+    ["save.err($e, $k)", "n := $k.size", []],
+    ["save.ok(_, $k)", "if notes.has($k.id) then n := 1", []],
+    ["remove.ok(_, $id)", "if notes.has($id) then n := 1", []],
+    ["save.ok(_, $k)", "label := $k.idd", ['E0108 Record type has no field or method ".idd"']],
+    ["save.ok(_, $k)", "n := $k", ["E0201 Expected Int but got Stored"]],
+    ["save.err(_, $k)", "if notes.has($k) then n := 1", ["E0201 Expected NoteId but got Stored"]],
+  ])("on=%s do= %s", (trigger, body, reports) => {
+    expect(
+      checkSource(noteApp(`reducer done on=${trigger} do= ${body}`)).map(
+        (e) => `${e.code} ${e.message}`,
+      ),
+    ).toEqual(reports);
+  });
+
+  // `size` is a member of a Map too, and an untyped `$k.size` counted the record's fields.
+  it("a field of it is read as the field, not as the member of its name", () => {
+    expect(compileOrFail(noteApp("reducer done on=save.ok(_, $k) do= n := $k.size"))).toContain(
+      `_next["n"] = (_d_k)["size"];`,
+    );
+  });
+});
+
 describe("what stays undecided", () => {
-  it("the second bind, the request key", () => {
+  it("a built-in effect's binds", () => {
     expect(
       diagnostics(
-        app(`slot label : Text = ""
-slot n : Int = 0
-${LOAD}
-reducer keyed on=loadSession.ok($s, $k)
-    do= label := $s
-        n := $k`),
+        app(
+          `slot n : Int = 0
+reducer leave   on=ui.click(B) do= emit navigate-back()
+reducer arrived on=navigate-back.ok($v, _) do= n := $v
+reducer left    on=navigate-back.ok(_, $k) do= n := $k`,
+          "nav.back",
+        ),
       ),
-    ).toEqual(["E0201 8 Expected Text but got Option(Session)"]);
+    ).toEqual([]);
   });
 
   it("an out= whose type is undecidable leaves its bind undecided", () => {

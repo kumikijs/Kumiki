@@ -773,7 +773,7 @@ step が付く episode は、いま開いている episode ではなく、その
 
 ### 10.4.5 結果の配送 {#_10-4-5-delivery-of-results}
 
-effect 完了時、結果を `<effect-name>.ok($value, $key)` / `<effect-name>.err($error, $key)` イベントとしてランタイムに通知。マッチする reducer が実行される。
+effect 完了時、結果を `<effect-name>.ok($value, $input)` / `<effect-name>.err($error, $input)` イベントとしてランタイムに通知。マッチする reducer が実行される。
 
 1 つのリクエストが配送する結果は**ちょうど 1 つ**である。invoke が例外を投げた場合は、それがそのリクエストの err になる。`{kind, value}` の結果以外のものに解決した invoke（`return` のないホストのプロバイダなど）も、例外を投げたものとして同じく err になる。`Text` で失敗する effect（[http.md §6.7](./http.md#_6-7-storage-effects)）では、その `.err` reducer は投げられた値のテキストをその `Text` として受け取り、それ以外の effect では [stdlib.md §2.5](./stdlib.md#_2-5-standard-capabilities) の `{message: Text}` を受け取る。
 

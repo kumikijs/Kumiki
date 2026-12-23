@@ -41,7 +41,7 @@ import {
   type SymbolTable,
   wildcardText,
 } from "./context.ts";
-import { effectOutcomeType, effectPayloadType } from "./effect.ts";
+import { effectBindTypes, effectOutcomeType } from "./effect.ts";
 import { checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
 import { prim } from "./infer.ts";
@@ -595,20 +595,20 @@ function reducersRunOn(t: TestDef, sym: SymbolTable): ReducerDef[] {
 }
 
 /**
- * A reducer an effect's outcome triggers. It is handed the result as `<effect>.ok($value, $key)` /
- * `.err($error, $key)` delivers it, which a test writes as the fields `value` or `error`, and `key`.
- * `result` is the type the trigger's first bind has, or `null` where the bind has no declared type.
+ * A reducer an effect's outcome triggers. It is handed the result as `<effect>.ok($value, $input)` /
+ * `.err($error, $input)` delivers it, which a test writes as the fields `value` or `error`, and `key`.
+ * `types` holds the type of each of the trigger's binds, `null` for one with no declared type.
  */
 type OutcomeReader = {
   reducer: string;
   on: ReducerDef["on"] & { kind: "EffectEvent" };
-  result: TypeExpr | null;
+  types: readonly (TypeExpr | null)[];
 };
 
 function outcomeReadersOf(t: TestDef, sym: SymbolTable): OutcomeReader[] {
   return reducersRunOn(t, sym).flatMap((r): OutcomeReader[] =>
     r.on.kind === "EffectEvent"
-      ? [{ reducer: r.name, on: r.on, result: effectPayloadType(r.on.effect, r.on.outcome, sym) }]
+      ? [{ reducer: r.name, on: r.on, types: effectBindTypes(r.on, sym) }]
       : [],
   );
 }
@@ -696,11 +696,11 @@ function checkEventPayload(
     }
     let named = types.size > 0;
     for (const o of outcomes) {
-      const [result, key] = resultFields(o);
-      if (f.name === key) named = true;
-      if (f.name !== result) continue;
+      const position = resultFields(o).indexOf(f.name);
+      if (position === -1) continue;
       named = true;
-      if (o.result) types.set(typeToString(o.result), o.result);
+      const type = o.types[position];
+      if (type) types.set(typeToString(type), type);
     }
     for (const type of types.values()) checkAgainst(f.value, type, sym, errors, ctx);
     if (!named && !(anyField && f.name !== "el")) {

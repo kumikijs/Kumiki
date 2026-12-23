@@ -822,7 +822,7 @@ A request cancelled during the wait between attempts ends the wait at once and m
 
 ### 10.4.5 Delivery of Results
 
-On effect completion, the result is notified to the runtime as an `<effect-name>.ok($value, $key)` / `<effect-name>.err($error, $key)` event. The matching reducer is executed.
+On effect completion, the result is notified to the runtime as an `<effect-name>.ok($value, $input)` / `<effect-name>.err($error, $input)` event. The matching reducer is executed.
 
 A request delivers **exactly one** result. An invoke that throws is that request's err, and so is one that resolves to anything but a `{kind, value}` result, such as a host provider with no `return`, which fails as if it had thrown. On an effect that fails with `Text` ([http.md §6.7](./http.md#_6-7-storage-effects)) its `.err` reducer receives the thrown value's text as that `Text`, and on any other effect the `{message: Text}` of [stdlib.md §2.5](./stdlib.md#_2-5-standard-capabilities).
 
