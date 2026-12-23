@@ -70,6 +70,22 @@ describe("a hand-built route entry and the outlet fill", () => {
     expect(root.querySelector('[data-kumiki-tile="route-outlet"]')?.textContent).toBe("child");
   });
 
+  it("fills an outlet anywhere in the list a parent's body comes to", () => {
+    const parent = (fill?: OutletFill): TileNode => ({
+      kind: "box",
+      children: (fill as OutletFill)([
+        text("frame "),
+        text("x "),
+        { kind: "column", children: [outlet()], props: {} },
+      ]),
+      props: {},
+    });
+    const child: RouteEntry = { pattern: "/shell/a", tile: () => text("child") };
+    const root = mountAt(shellApp(parent, child), "/shell/a");
+    expect(root.textContent).toBe("frame x child");
+    expect(root.querySelector('[data-kumiki-tile="route-outlet"]')?.textContent).toBe("child");
+  });
+
   it("builds no child for a parent that takes the fill but never reached it", () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const parent = (fill?: OutletFill): TileNode => {
@@ -146,12 +162,20 @@ describe("a hand-built route entry and the outlet fill", () => {
     expect(root.textContent).toBe("caught");
   });
 
-  it("reports a parent whose tree has no outlet for the matched child", () => {
+  it.each<[string, (fill: OutletFill) => TileNode, string]>([
+    ["one node", (fill) => fill(text("frame")), "frame"],
+    [
+      "a list",
+      (fill) => ({ kind: "box", children: fill([text("a "), text("b")]), props: {} }),
+      "a b",
+    ],
+    ["nothing", (fill) => ({ kind: "box", children: fill(null) ?? [], props: {} }), ""],
+  ])("reports a parent that comes to %s with no outlet for the matched child", (_what, tree, shown) => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    const parent = (fill?: OutletFill): TileNode => (fill as OutletFill)(text("frame"));
+    const parent = (fill?: OutletFill): TileNode => tree(fill as OutletFill);
     const child: RouteEntry = { pattern: "/shell/a", name: "Child", tile: () => text("child") };
     const root = mountAt(shellApp(parent, child), "/shell/a");
-    expect(root.textContent).toBe("frame");
+    expect(root.textContent).toBe(shown);
     expect(err).toHaveBeenCalledTimes(1);
     expect(String(err.mock.calls[0]?.[0])).toContain(
       'route "/shell/*" matched sub-route "/shell/a" but tile "Shell" rendered no route-outlet',

@@ -75,8 +75,8 @@ export async function mountSource(
 }
 
 /**
- * Server-render `src` at `route`, then hydrate that HTML with a fresh instance of the app under a
- * memory router and let the first client render settle. The mount is torn down when the test
+ * Server-render `src` at `route`, then hydrate that HTML at the same route with a fresh instance of
+ * the app under a memory router, and let the first client render settle. The mount is torn down when the test
  * finishes.
  */
 export async function hydrateSource(
@@ -87,7 +87,7 @@ export async function hydrateSource(
   const app = await loadSource(src);
   const root = freshRoot();
   root.innerHTML = rendered.html;
-  const handle = hydrate(app, root, rendered, { router: "memory" });
+  const handle = hydrate(app, root, rendered, { router: "memory", initialPath: route });
   onTestFinished(() => {
     handle.dispose();
     root.remove();
