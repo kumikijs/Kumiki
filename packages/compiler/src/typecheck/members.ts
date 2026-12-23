@@ -156,8 +156,7 @@ export function memberCountError(
   const t = unionAsTagReceiver(raw, sym) ?? unaliasType(raw, sym);
   const arity = memberArity(member, (t && memberReceivers(raw, t, sym)) ?? undefined);
   if (arity === undefined || (given >= arity.min && given <= arity.max)) return null;
-  const { min, max } = arity;
-  const wanted = min === max ? `${min}` : `${min} ${max === min + 1 ? "or" : "to"} ${max}`;
+  const wanted = arity.min === arity.max ? `${arity.min}` : `${arity.min} or ${arity.max}`;
   return {
     code: "E0213",
     kind: "call-arity-mismatch",
@@ -230,6 +229,21 @@ export function undefMemberError(
     code: "E0108",
     kind: "undef-member",
     message: owners.length > 0 ? `${head} — it is a member of ${owners.join(" / ")}` : head,
+    pos,
+  };
+}
+
+/** E0108 for `recv.field(…)`, a call of a field: a field is read, and holds nothing to call. */
+export function fieldCallError(
+  raw: TypeExpr | null,
+  t: TypeExpr,
+  field: string,
+  pos: Pos,
+): KumikiError {
+  return {
+    code: "E0108",
+    kind: "undef-member",
+    message: `".${field}" is a field of "${typeToString(raw ?? t)}", not a method — read it without parentheses`,
     pos,
   };
 }

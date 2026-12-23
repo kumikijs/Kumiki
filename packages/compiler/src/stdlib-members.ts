@@ -160,7 +160,7 @@ const NUMBER_PARAMS = {
   log: [],
   exp: [],
   pow: [null],
-} as const;
+} as const satisfies Readonly<Record<MemberOf<"Int"> & MemberOf<"Float">, readonly null[]>>;
 
 /**
  * The parameters of each member of each receiver, as many as its signature in stdlib.md has. A
@@ -460,26 +460,36 @@ export function receiverParams(
   return PARAM_ROWS.get(receiver)?.get(member);
 }
 
-// The one parameter a call may leave out: `slice(start)` runs to the end.
-const OPTIONAL_LAST: ReadonlySet<string> = new Set(["slice"]);
+/** How many of a member's last parameters a call may leave out: `slice(start)` runs to the end. */
+const OPTIONAL_TRAILING = { List: { slice: 1 }, Text: { slice: 1 } } as const satisfies {
+  readonly [R in Receiver]?: { readonly [M in MemberOf<R>]?: 1 };
+};
+
+const OPTIONAL_ROWS = new Map<string, ReadonlyMap<string, number>>(
+  Object.entries(OPTIONAL_TRAILING).map(([r, row]) => [r, new Map(Object.entries(row))]),
+);
 
 export type MemberArity = { readonly min: number; readonly max: number };
 
 /**
- * How many arguments `member` takes on `receivers`, or `undefined` where none of them has it. A
- * receiver whose type is undecided may be any that has the member, so there `receivers` is every
- * one, and the bounds are the widest they give it.
+ * The least and the most arguments `member` takes on `receivers`, or `undefined` where none of them
+ * has it. A receiver whose type is undecided may be any that has the member, so there `receivers`
+ * is every one.
  */
 export function memberArity(
   member: string,
   receivers: readonly string[] = [...PARAM_ROWS.keys()],
 ): MemberArity | undefined {
   if (UNIVERSAL_MEMBERS.has(member)) return { min: 0, max: 0 };
-  const counts = receivers.flatMap((r) => receiverParams(r, member)?.length ?? []);
-  if (counts.length === 0) return undefined;
+  const arities = receivers.flatMap((r): MemberArity[] => {
+    const max = receiverParams(r, member)?.length;
+    if (max === undefined) return [];
+    return [{ min: max - (OPTIONAL_ROWS.get(r)?.get(member) ?? 0), max }];
+  });
+  if (arities.length === 0) return undefined;
   return {
-    min: Math.min(...counts) - (OPTIONAL_LAST.has(member) ? 1 : 0),
-    max: Math.max(...counts),
+    min: Math.min(...arities.map((a) => a.min)),
+    max: Math.max(...arities.map((a) => a.max)),
   };
 }
 
