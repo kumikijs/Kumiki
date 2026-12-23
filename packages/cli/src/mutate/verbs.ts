@@ -1,8 +1,10 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
+import { BUILTIN_EFFECTS } from "@kumikijs/compiler";
 import {
   findReferences,
   joinLines,
   load,
+  type RefSite,
   requireSourceFile,
   type Store,
   spliceLines,
@@ -129,6 +131,16 @@ function replaceDefLocked(
 export const CASCADE_HELP =
   "also remove its dependents: every definition that references it, directly or transitively, which can include the app";
 
+/**
+ * The references that name nothing once `qname` is removed. A standard effect needs no
+ * declaration, so the uses of a declaration under its name are the built-in's without it.
+ */
+function dependents(store: Store, qname: string): RefSite[] {
+  const entry = store.byQName.get(qname);
+  if (entry?.layer === "effect" && BUILTIN_EFFECTS.has(entry.name)) return [];
+  return findReferences(store, qname);
+}
+
 /** Removes `qname`, plus everything that references it when `cascade`. */
 export function removeDef(
   path: string,
@@ -151,7 +163,7 @@ function removeDefLocked(
   const store = load(path);
   const entry = store.byQName.get(qname);
   if (!entry) throw new Error(`Definition "${qname}" not found`);
-  const refs = findReferences(store, qname);
+  const refs = dependents(store, qname);
   if (refs.length > 0 && !cascade) {
     const summary = refs
       .slice(0, 5)
@@ -167,7 +179,7 @@ function removeDefLocked(
     while (frontier.length > 0) {
       const next: string[] = [];
       for (const q of frontier) {
-        for (const r of findReferences(store, q)) {
+        for (const r of dependents(store, q)) {
           if (!toRemove.has(r.qname)) {
             toRemove.add(r.qname);
             next.push(r.qname);
@@ -210,7 +222,7 @@ function removeSetLocked(
   const members = new Set<string>(set);
   const dangling = new Set<string>();
   for (const q of set) {
-    for (const r of findReferences(store, q)) {
+    for (const r of dependents(store, q)) {
       if (!members.has(r.qname)) dangling.add(`${r.qname} references ${q}`);
     }
   }
