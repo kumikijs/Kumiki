@@ -129,7 +129,8 @@ export type MemberOf<R extends Receiver> = (typeof RECEIVER_MEMBERS)[R][number];
 // `slice` and the size of `chunk`.
 type MapParam = "K" | "V" | "self";
 type SetParam = "T" | "self";
-type ListParam = "T" | "self" | "Int";
+// `self-any-T` is the receiver's own type with any element: a `List(?)` over a `List(T)`.
+type ListParam = "T" | "self" | "self-any-T" | "Int";
 
 export type ReceiverParam = MapParam | SetParam | ListParam;
 
@@ -193,7 +194,7 @@ export const RECEIVER_PARAMS = {
     fold: [null, null],
     join: [null],
     chunk: ["Int"],
-    zip: [null],
+    zip: ["self-any-T"],
   },
 } as const satisfies {
   Map: ParamRow<"Map", MapParam>;
@@ -215,7 +216,7 @@ export type FragmentPositional = FragmentParams[FragmentReceiver] | "Acc";
 
 /** Which type argument of its receiver each type parameter is. */
 export const TYPE_ARGUMENT_OF = { T: 0, K: 0, V: 1, E: 1 } as const satisfies Record<
-  FragmentParams[FragmentReceiver] | Exclude<ReceiverParam, "self" | "Int">,
+  FragmentParams[FragmentReceiver] | Exclude<ReceiverParam, "self" | "self-any-T" | "Int">,
   number
 >;
 
@@ -337,6 +338,29 @@ export function fragmentArgument(method: string): FragmentArgument | undefined {
 /** How many positionals the fragment binds: a `second` binds `$2` as well. */
 export function fragmentBinds(fragment: FragmentArgument): 1 | 2 {
   return fragment.second === undefined ? 1 : 2;
+}
+
+/**
+ * The type parameter of each receiver that `map` or `map-err` answers anew: over a `Map(K, V)`,
+ * `map` answers a `Map(K, V')`. A receiver that gains either without a line here is a `tsc` error.
+ */
+const MAPPED_PARAMS = {
+  map: { List: "T", Option: "T", Result: "T", Map: "V" },
+  "map-err": { Result: "E" },
+} as const satisfies {
+  readonly [M in "map" | "map-err"]: { readonly [R in HavingMethod<M>]: FragmentParams[R] };
+};
+
+const MAPPED_ROWS = new Map<string, ReadonlyMap<string, FragmentParams[FragmentReceiver]>>(
+  Object.entries(MAPPED_PARAMS).map(([m, row]) => [m, new Map(Object.entries(row))]),
+);
+
+/** The type parameter of `receiver` that `method` answers anew, or `undefined` where it does not. */
+export function mappedParam(
+  receiver: string,
+  method: string,
+): FragmentParams[FragmentReceiver] | undefined {
+  return MAPPED_ROWS.get(method)?.get(receiver);
 }
 
 const PARAM_ROWS = new Map<string, ReadonlyMap<string, readonly (ReceiverParam | null)[]>>(

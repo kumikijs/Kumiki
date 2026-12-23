@@ -20,6 +20,7 @@ import { getOrResultType, indexStep, unwrappedType } from "./against.ts";
 import { type Ctx, isBuiltinCall, type SymbolTable } from "./context.ts";
 import { binOpResult, letInScope } from "./expr.ts";
 import { fnResultType } from "./fn.ts";
+import { fragmentCallResult } from "./fragment-result.ts";
 import { memberReceivers, receiverBeside, unionMemberReceiver } from "./members.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { RESERVED_SLOT_NAMES } from "./slot.ts";
@@ -39,7 +40,11 @@ export function primFieldType(primName: PrimName, field: string): TypeExpr | nul
 
 export const prim = (name: PrimName, pos: Pos): TypeExpr => ({ kind: "TypePrim", name, pos });
 
-export const container = (name: string, args: TypeExpr[], pos: Pos): TypeExpr => ({
+export const container = (
+  name: string,
+  args: TypeExpr[],
+  pos: Pos,
+): Extract<TypeExpr, { kind: "TypeApp" }> => ({
   kind: "TypeApp",
   name,
   args,
@@ -178,6 +183,8 @@ function receiverMemberResult(
 
   const a0 = t.args[0] ?? null;
   const a1 = t.args[1] ?? null;
+  // The receiver alone does not decide these; `fragmentCallResult` answers them.
+  const byArgument = null;
 
   switch (t.name) {
     case "Map":
@@ -205,7 +212,7 @@ function receiverMemberResult(
         case "filter":
           return t;
         case "map":
-          return null;
+          return byArgument;
         default:
           return unlisted(member);
       }
@@ -261,7 +268,7 @@ function receiverMemberResult(
         case "map":
         case "fold":
         case "zip":
-          return null;
+          return byArgument;
         default:
           return unlisted(member);
       }
@@ -282,7 +289,7 @@ function receiverMemberResult(
           return a0 && list(a0);
         case "map":
         case "flat-map":
-          return null;
+          return byArgument;
         default:
           return unlisted(member);
       }
@@ -305,7 +312,7 @@ function receiverMemberResult(
         case "map":
         case "map-err":
         case "flat-map":
-          return null;
+          return byArgument;
         default:
           return unlisted(member);
       }
@@ -397,6 +404,7 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
       const recv = receiverBeside(inferType(e.receiver, sym, ctx), e, sym, ctx);
       const decided =
         numberMemberResult(recv, e.method, e.args, sym, ctx, e.pos) ??
+        fragmentCallResult(recv, e, sym, ctx) ??
         receiverMemberResult(recv, e.method, e.args.length, sym, e.pos);
       if (decided) return decided;
       const fixed = METHOD_RESULT.get(e.method);
@@ -700,18 +708,22 @@ export function runReducerState(sym: SymbolTable, pos: Pos): TypeExpr {
   return { kind: "TypeRecord", fields: [{ name: "slots", type: slots, pos }], pos };
 }
 
-function commonType(types: (TypeExpr | null)[], sym: SymbolTable): TypeExpr | null {
+/**
+ * The type each of `types` is read as where one value is any of theirs, or `null` where they share
+ * none or one of them is undecided.
+ */
+export function commonType(types: (TypeExpr | null)[], sym: SymbolTable): TypeExpr | null {
   const first = types[0];
   if (types.length === 0 || !first) return null;
   for (const t of types.slice(1)) {
     if (!t) return null;
-    if (!assignable(t, first, sym) || !assignable(first, t, sym))
-      return keepWritten(
+    if (!assignable(t, first, sym) || !assignable(first, t, sym)) {
+      const common =
         holdingType(types, sym) ??
-          sharedBase(types, first, sym) ??
-          numericJoin(types, sym, first.pos),
-        types,
-      );
+        sharedBase(types, first, sym) ??
+        numericJoin(types, sym, first.pos);
+      return common === null ? null : keepWritten(common, types);
+    }
   }
   // An undecided `?` relates to anything, so the readings all meet the first; a hole the first
   // leaves open is filled from the one that decides it, whichever comes first.
@@ -743,14 +755,48 @@ function numericJoin(types: (TypeExpr | null)[], sym: SymbolTable, pos: Pos): Ty
   return numeric && types.some((t) => isPrimNamed(t, sym, "Float")) ? prim("Float", pos) : null;
 }
 
-// The value is one of `types`' values, so it keeps the tags it was written as only when each of them
-// was.
-function keepWritten(common: TypeExpr | null, types: (TypeExpr | null)[]): TypeExpr | null {
-  if (common === null) return null;
-  const each = types.map(writtenVariants);
-  const kept = each.every((w) => w !== undefined) ? each.flatMap((w) => w ?? []) : null;
-  if (kept !== null) return asWritten({ ...common }, kept);
-  return writtenVariants(common) === undefined ? common : { ...common };
+/**
+ * `common`, the type of a value that is one of `types`' values, read also as the variants each of
+ * them may have been written as, there and at each place inside it. A place where one of them was
+ * written as no variant, or where a `null` leaves that unknown, is read as its own type alone. A `?`
+ * tells nothing of the value there, so the others decide.
+ */
+export function keepWritten(
+  common: TypeExpr,
+  types: readonly (TypeExpr | null | undefined)[],
+): TypeExpr {
+  const decided = types.filter((t) => !t || !isUndecided(t));
+  if (decided.length === 0) return common;
+  const held = keepWrittenWithin(common, decided);
+  const each = decided.map((t) => writtenVariants(t ?? null));
+  if (each.every((w) => w !== undefined)) return asWritten({ ...held }, [...new Set(each.flat())]);
+  return writtenVariants(held) === undefined ? held : { ...held };
+}
+
+function keepWrittenWithin(
+  common: TypeExpr,
+  types: readonly (TypeExpr | null | undefined)[],
+): TypeExpr {
+  if (common.kind === "TypeApp") {
+    const args = common.args.map((arg, i) =>
+      keepWritten(
+        arg,
+        types.map((t) => (t?.kind === "TypeApp" && t.name === common.name ? t.args[i] : null)),
+      ),
+    );
+    return args.every((arg, i) => arg === common.args[i]) ? common : { ...common, args };
+  }
+  if (common.kind === "TypeRecord") {
+    const fields = common.fields.map((f) => {
+      const there = types.map((t) =>
+        t?.kind === "TypeRecord" ? recordFieldType(t, f.name) : null,
+      );
+      const type = keepWritten(f.type, there);
+      return type === f.type ? f : { ...f, type };
+    });
+    return fields.every((f, i) => f === common.fields[i]) ? common : { ...common, fields };
+  }
+  return common;
 }
 
 // A value written as a tag is a value of each union whose variant holds it, so beside values of one
