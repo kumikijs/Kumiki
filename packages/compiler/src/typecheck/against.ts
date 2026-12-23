@@ -100,15 +100,12 @@ export function checkAgainst(
     }
     return;
   }
-  if (d.kind === "TypeApp" && e.kind === "MapLit") {
-    if (d.name === "Set") return;
-    if (d.name === "Map") {
-      for (const ent of e.entries) {
-        checkAgainst(ent.key, d.args[0] ?? null, sym, errors, ctx, code);
-        checkAgainst(ent.value, d.args[1] ?? null, sym, errors, ctx, code);
-      }
-      return;
+  if (d.kind === "TypeApp" && d.name === "Map" && e.kind === "MapLit") {
+    for (const ent of e.entries) {
+      checkAgainst(ent.key, d.args[0] ?? null, sym, errors, ctx, code);
+      checkAgainst(ent.value, d.args[1] ?? null, sym, errors, ctx, code);
     }
+    return;
   }
   if (d.kind === "TypeRecord" && e.kind === "RecordLit") {
     checkRecordLit(e, d, sym, errors, ctx, code, omittable);
