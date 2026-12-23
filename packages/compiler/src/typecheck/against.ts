@@ -166,10 +166,11 @@ export function checkAgainst(
 
 /**
  * Reads the fragment of `call`, a `map`, `map-err` or `flat-map`, against the declared type it lands
- * in, as a list literal's items are read: each answer of a `map` is what `declared` holds there, and
- * the answer of a `flat-map` is the value itself. `false`, with nothing read, where the call answers
- * another container than the one declared, which is the call's own mismatch. A program's own union
- * that reads as an `Option` or a `Result` is that container, on either side.
+ * in, as a list literal's items are read: each answer of a `map` or a `map-err` is what `declared`
+ * holds there, and the answer of a `flat-map` is the value itself. `false`, with nothing read, for
+ * any other method, and where the call does not fit there whatever its fragment answers (another
+ * container, or another type argument the receiver decides), which is the call's own mismatch. A
+ * program's own union that reads as an `Option` or a `Result` is that container, on either side.
  */
 function readsFragmentThere(
   call: Expr & { kind: "MethodCall" },
