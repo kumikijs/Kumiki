@@ -230,6 +230,17 @@ slot xs : List(Text)        = []`;
     expect(diagnostics(`${SLOTS}\nreducer go on=ui.click(Btn) do= w := ${call}`)).toEqual([want]);
   });
 
+  it.each([
+    ["the argument of union", 'w := w.union({"a": 5})', "Set(Text)", "Map(Text, Int)"],
+    ["a reducer write", 'w := {"a": true}', "Set(Text)", "Map(Text, Bool)"],
+    ["a Set's own member", 'ss := ss.add({"a": 1})', "Set(Text)", "Map(Text, Int)"],
+    ["an if's branch", 'w := if n.has(1) then {"a": 1} else {}', "Set(Text)", "Map(Text, Int)"],
+  ])("refuses a map literal with entries in %s", (_case, stmt, want, got) => {
+    const src = `${SLOTS}\nslot ss : Set(Set(Text)) = []\nreducer go on=ui.click(Btn) do= ${stmt}`;
+    const at = `6:${"reducer go on=ui.click(Btn) do= ".length + stmt.indexOf('{"') + 1}`;
+    expect(diagnostics(src)).toEqual([`E0201 ${at} Expected ${want} but got ${got}`]);
+  });
+
   it("reports nothing for a Set of the receiver's type, `{}`, or an alias or nominal receiver", () => {
     expect(
       diagnostics(`type Tags   = Set(Text)
