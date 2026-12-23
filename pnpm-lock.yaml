@@ -478,12 +478,18 @@ importers:
       '@kumikijs/runtime':
         specifier: workspace:*
         version: link:../runtime
+      '@kumikijs/vite':
+        specifier: workspace:*
+        version: link:../vite
       '@types/node':
         specifier: 'catalog:'
         version: 25.9.1
       happy-dom:
         specifier: 'catalog:'
         version: 21.0.4
+      kumiki:
+        specifier: workspace:*
+        version: link:../kumiki
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
