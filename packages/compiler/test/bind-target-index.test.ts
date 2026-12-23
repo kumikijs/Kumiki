@@ -76,7 +76,7 @@ tile App = column(B)`);
   check(bind=rows[i].done), switch(bind=rows[i].done),
   radio(group="g", bind=rows[i].size, value=Large),
   select(bind=rows[i].size, options=[{label: "S", value: Small}]),
-  slider(bind=rows[i].qty, min=0, max=9), editable("x", bind=rows[i].title),
+  slider(bind=rows[i].qty, min=0, max=9), editable(bind=rows[i].title),
   input(bind=m["k"]), input(bind=mt["k"].title), input(bind=draft.get.title),
   for k in mt.keys input(bind=mt[k].title))`),
       ),

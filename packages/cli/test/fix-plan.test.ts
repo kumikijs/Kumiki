@@ -230,6 +230,31 @@ app P
       fixed: `tile A = label("Y")\ntile B = link(to="/x", "Y")\n`,
     },
     {
+      repair: "removes the content bind= replaces on an editable (E0129)",
+      source: `slot s : Text = "A"
+fn mark(t: Text, by: Text) -> Text = t + by
+tile A = editable(bind=s, "init")
+tile B = editable(("a" + s).trim, bind=s)
+tile C = editable(bind=s, text=mark("a", "b"), id="c")
+tile D = editable(mark(s, "!")) {bind: s}
+tile App = column(A, B, C, D)
+${APP_A}`,
+      applied: 4,
+      fixed: `tile A = editable(bind=s)
+tile B = editable(bind=s)
+tile C = editable(bind=s, id="c")
+tile D = editable() {bind: s}
+`,
+    },
+    {
+      repair: "removes every argument bind= replaces in one call (E0129)",
+      source: `slot s : Text = "A"
+tile App = column(editable("a", "b", bind=s, text="c"))
+${APP_A}`,
+      applied: 3,
+      fixed: "column(editable(bind=s))",
+    },
+    {
       repair: "lands both repairs when one line holds two, and the first shifts the second",
       source: `slot seen : Bool = false
 reducer clicked on=ui.click(Btn) do= seen := $route.path == $route.pattern

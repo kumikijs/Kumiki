@@ -5,6 +5,7 @@ import { escapeRegExp } from "../text.ts";
 
 const OPENING = new Set(["(", "[", "{"]);
 const CLOSING = new Set([")", "]", "}"]);
+const COMMA = new Set([","]);
 
 /** The plain name at `pos`, or null when it is followed by `.`, `(` or `[`. */
 export function identifierAt(store: Store, pos: Pos): string | null {
@@ -45,47 +46,53 @@ export function replaceOnLine(
   );
 }
 
-/** Drops the `name=value` argument at `pos` together with the comma that separates it. */
-export function removeNamedArg(text: string, pos: Pos, name: string): string {
-  const offset = (p: Pos): number | null => {
-    const span = lineSpan(text, p.line);
-    return span ? span.start + p.col - 1 : null;
-  };
+/** Drops the argument `pos` is in, of the innermost call of a tile in `tiles`, with its comma. */
+export function removeArgAt(text: string, pos: Pos, tiles: ReadonlySet<string>): string {
+  const offset = (t: Token): number => (lineSpan(text, t.pos.line)?.start ?? 0) + t.pos.col - 1;
   let tokens: Token[];
   try {
     tokens = lex(text);
   } catch {
     return text;
   }
+  const isOp = (t: Token | undefined, among: ReadonlySet<string>): boolean =>
+    t?.kind === "op" && among.has(t.value);
   const at = tokens.findIndex((t) => t.pos.line === pos.line && t.pos.col === pos.col);
-  const nameTok = tokens[at];
-  const eq = tokens[at + 1];
-  if (nameTok?.kind !== "ident" && nameTok?.kind !== "kw") return text;
-  if (nameTok.value !== name || eq?.kind !== "op" || eq.value !== "=") return text;
+  const enclosing: number[] = [];
+  for (const [i, t] of tokens.slice(0, Math.max(at, 0)).entries()) {
+    if (isOp(t, OPENING)) enclosing.push(i);
+    else if (isOp(t, CLOSING)) enclosing.pop();
+  }
+  const open = enclosing
+    .filter((i) => {
+      const callee = tokens[i - 1];
+      return callee?.kind === "ident" && tiles.has(callee.value);
+    })
+    .at(-1);
+  if (open === undefined) return text;
+  // The `(` or `,` before the argument, and the `,` or `)` after it.
+  let before = open;
+  let after = open;
   let depth = 0;
-  let stop: Token | undefined;
-  for (const t of tokens.slice(at + 2)) {
-    if (t.kind !== "op") continue;
-    if (OPENING.has(t.value)) depth += 1;
-    else if (CLOSING.has(t.value) && depth > 0) depth -= 1;
-    else if (CLOSING.has(t.value) || (t.value === "," && depth === 0)) {
-      stop = t;
-      break;
-    }
+  while (after <= at) {
+    before = after;
+    do {
+      after += 1;
+      const t = tokens[after];
+      if (t === undefined) return text;
+      if (isOp(t, OPENING)) depth += 1;
+      else if (isOp(t, CLOSING)) depth -= 1;
+    } while (depth > 0 || (depth === 0 && !isOp(tokens[after], COMMA)));
   }
-  const start = offset(pos);
-  const stopAt = stop && offset(stop.pos);
-  if (start === null || !stop || stopAt == null) return text;
-  if (stop.kind === "op" && stop.value === ",") {
-    // `name=…, next` → `next`, keeping whatever precedes the argument.
-    const gap = /^[ \t]*/.exec(text.slice(stopAt + 1))?.[0].length ?? 0;
-    return text.slice(0, start) + text.slice(stopAt + 1 + gap);
+  const [left, first, right] = [tokens[before], tokens[before + 1], tokens[after]];
+  if (!left || !first || !right) return text;
+  if (isOp(right, COMMA)) {
+    // `dropped, next` → `next`, keeping whatever precedes the argument.
+    const gap = /^[ \t]*/.exec(text.slice(offset(right) + 1))?.[0].length ?? 0;
+    return text.slice(0, offset(first)) + text.slice(offset(right) + 1 + gap);
   }
-  const comma = tokens[at - 1];
-  const commaAt = comma && offset(comma.pos);
-  if (comma?.kind !== "op" || comma.value !== "," || commaAt == null) return text;
-  const valueEnd = start + text.slice(start, stopAt).trimEnd().length;
-  return text.slice(0, commaAt) + text.slice(valueEnd);
+  const valueEnd = text.slice(0, offset(right)).trimEnd().length;
+  return text.slice(0, offset(isOp(left, COMMA) ? left : first)) + text.slice(valueEnd);
 }
 
 /** Appends `entry` to the app's `caps` or `routes` list; null when it cannot or need not. */

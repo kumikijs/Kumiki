@@ -578,11 +578,10 @@ function tileCallJs(
       case "editable": {
         const fields: string[] = [`kind: "editable"`];
         const bindInfo = extractBindPath(prop("bind"), ctx);
-        const textJs = contentJs(t, ctx);
         if (bindInfo) {
           fields.push(...bindFields(bindInfo), `text: ${showJs(bindInfo.read, undefined, gen)}`);
         } else {
-          fields.push(`text: ${textJs}`);
+          fields.push(`text: ${contentJs(t, ctx)}`);
         }
         field(fields, "id");
         fields.push(`props: ${propsObj}`);

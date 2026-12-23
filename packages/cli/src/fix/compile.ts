@@ -30,10 +30,13 @@ import {
   append404Route,
   appendAppCap,
   identifierAt,
-  removeNamedArg,
+  removeArgAt,
   replaceAt,
   replaceOnLine,
 } from "./text-edit.ts";
+
+/** The builtins that take their content as a positional argument or `text=`. */
+const TEXT_CONTENT_TILES: ReadonlySet<string> = new Set(["link", "label", "editable"]);
 
 /** A planned repair without the diagnostic it answers, or the reason there is none. */
 type Planned = Omit<AutoPatch, "code" | "message"> | Declined;
@@ -376,7 +379,15 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
       if (err.unrendered === "text-shadowed") {
         return {
           description: `remove the text= argument the positional one shadows at ${err.pos.line}:${err.pos.col}`,
-          apply: (text) => removeNamedArg(text, err.pos, "text"),
+          apply: (text) => removeArgAt(text, err.pos, TEXT_CONTENT_TILES),
+          anchor: { kind: "span", pos: err.pos },
+        };
+      }
+      if (err.unrendered === "text-bound" || err.unrendered === "positional-bound") {
+        const dropped = err.unrendered === "text-bound" ? "text=" : "positional";
+        return {
+          description: `remove the ${dropped} argument bind= replaces at ${err.pos.line}:${err.pos.col}`,
+          apply: (text) => removeArgAt(text, err.pos, TEXT_CONTENT_TILES),
           anchor: { kind: "span", pos: err.pos },
         };
       }

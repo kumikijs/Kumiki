@@ -7,6 +7,9 @@
 # argument and a block entry are one prop on every builtin. When a call writes
 # both, the block's value is the content, so neither `hidden` text renders. Each
 # step reads or clicks text that only the block wrote.
+#
+# This `editable` has no `bind=`. One that has shows its slot, so content written on
+# it in any spelling would never render, and is an error (E0129).
 
 tile Home
     = column(

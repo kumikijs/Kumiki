@@ -48,7 +48,8 @@ kumiki fix app.kumiki --apply  # apply them
   there is none;
 - **a `for` over a `Map` / `Set`** (`E0218`): appends `.keys` / `.to-list`;
 - **`$route` in a reducer whose trigger binds none** (`E0119`): reads `route` instead;
-- **a label written where the builtin does not read it** (`E0129`): corrects `text=`.
+- **a label written where the builtin does not read it** (`E0129`): corrects `text=`, and
+  removes the content of an `editable` that has a `bind=`.
 
 It exits `1` while the file still has errors, so the dry run exits `1` when it has something to
 propose — read its output, not the exit code.
