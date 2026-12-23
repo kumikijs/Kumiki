@@ -3,7 +3,7 @@ import { BUILTIN_TILES, INPUT_ELEMENTS, TILE_FAMILY } from "../src/builtins.ts";
 import { checkSource, pointedErrorsOf } from "./helpers/diagnostics.ts";
 import { withApp } from "./helpers/programs.ts";
 
-const source = (home: string) =>
+const source = (home: string, tiles = "") =>
   withApp(`type Pick = {label: Text, value: Text}
 type Opts = List(Pick)
 type Css  = {color: Text}
@@ -27,13 +27,14 @@ slot lit     : {color: Text, width: Bool} = {color: "red", width: true}
 fn sizes() -> List({label: Text, value: Size}) = [{label: "Small", value: S}, {label: "Large", value: L}]
 reducer close on=ui.click(_) do= n := n + 1
 tile Card = box(text("c"))
+${tiles}
 tile App = ${home}`);
 
-const diagnostics = (home: string) => checkSource(source(home));
+const diagnostics = (home: string, tiles?: string) => checkSource(source(home, tiles));
 
 /** The E0201s of `home`, each `[message, the text of `home` from where it points]`. */
-const E0201s = (home: string) =>
-  pointedErrorsOf(source(home)).map((e) => [`${e.code} ${e.message}`, e.text]);
+const E0201s = (home: string, tiles?: string) =>
+  pointedErrorsOf(source(home, tiles)).map((e) => [`${e.code} ${e.message}`, e.text]);
 
 /** `home` from `needle` on: what a diagnostic reported at `needle` points at. */
 function from(home: string, needle: string): string {
@@ -120,6 +121,44 @@ describe.each(cases)("$tile $prop ($type)", ({ tile, prop, type }) => {
   it.each(RIGHT[type])("takes %s in either spelling", (good) => {
     expect(diagnostics(named(tile, prop, good))).toEqual([]);
     expect(diagnostics(block(tile, prop, good))).toEqual([]);
+  });
+});
+
+describe("a prop written on a user tile is held to what the tile's root renders", () => {
+  it.each<[string, string, string]>([
+    ["a tile it calls at its root", "Own", `tile Btn = button(text="Go")\ntile Own = Btn`],
+    ["a tile it names with a bare name", "Own", `tile btn = button(text="Go")\ntile Own = btn()`],
+    ["a when", "Own", `tile Own = when(flag, button(text="Go"))`],
+    ["a for", "Own", `tile Own = for x in names button(text=x)`],
+    ["one arm of an if", "Own", `tile Own = if flag then text("off") else button(text="Go")`],
+    [
+      "one arm of a match",
+      "Own",
+      `tile Own = match size with | S -> text("s") | L -> button(text="Go")`,
+    ],
+    ["a tile with an input", `Own("x")`, `tile Own in=Text = button(text=$1)`],
+  ])("through %s", (_what, call, tiles) => {
+    expect(E0201s(`column(${call} {disabled: "true"})`, tiles)).toEqual([
+      ["E0201 Expected Bool but got Text", `"true"})`],
+    ]);
+    expect(diagnostics(`column(${call} {disabled: flag})`, tiles)).toEqual([]);
+  });
+
+  it("leaves a kind under the root out", () => {
+    const tiles = `tile Own = box(button(text="Go"))`;
+    expect(diagnostics(`Own {disabled: "true"}`, tiles)).toEqual([]);
+  });
+
+  it("is reported once where several kinds of the root take it", () => {
+    const tiles = `tile Own = if flag then check() else slider()`;
+    expect(E0201s(`Own {disabled: "true"}`, tiles)).toEqual([
+      ["E0201 Expected Bool but got Text", `"true"}`],
+    ]);
+  });
+
+  it("is data for $el where the builtin reads the prop from its own arguments", () => {
+    const tiles = `tile Own = check(value=flag)`;
+    expect(diagnostics(`Own {value: "row 7"}`, tiles)).toEqual([]);
   });
 });
 
@@ -396,15 +435,19 @@ describe("a common prop written on a user tile", () => {
     "id",
     "role",
     "test-id",
-    "style",
-  ])("%s is not checked against the table", (prop) => {
-    expect(diagnostics(`column(Card {${prop}: 7})`)).toEqual([]);
-  });
-
-  it("aria-label is held to Text there too", () => {
-    expect(E0201s(`column(Card {aria-label: 7})`)).toEqual([
+    "aria-label",
+  ])("%s is held to Text, whatever the root renders", (prop) => {
+    expect(E0201s(`column(Card {${prop}: 7})`)).toEqual([
       ["E0201 Expected Text but got Int", "7})"],
     ]);
+    expect(diagnostics(`column(Card {${prop}: "x"})`)).toEqual([]);
+  });
+
+  it("style is held to a style block", () => {
+    expect(E0201s(`column(Card {style: {color: true}})`)).toEqual([
+      ["E0201 Expected a style value (Text, or a number for px) but got Bool", "true}})"],
+    ]);
+    expect(diagnostics(`column(Card {style: {color: "red"}})`)).toEqual([]);
   });
 });
 
@@ -417,6 +460,8 @@ describe("what the table does not type is not checked against one", () => {
     `select(bind=fruit, options=opts)`,
     // `alt` names an image only; no other tile renders it, so it stays untyped.
     `text("x", alt=1)`,
+    // A name no builtin reads is data for a reducer's `$el`.
+    `Card {rowId: 7}`,
   ])("%s", (home) => {
     expect(diagnostics(home)).toEqual([]);
   });

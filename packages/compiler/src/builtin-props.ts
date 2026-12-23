@@ -51,32 +51,6 @@ const BY_TILE: ReadonlyMap<string, ReadonlyMap<string, BuiltinPropType>> = (() =
   return out;
 })();
 
-// An `aria-label` is the accessible name of whatever element it lands on, a user tile's root
-// included; anything but a Text is announced as its show.
-const EVERY_TILE: ReadonlyMap<string, BuiltinPropType> = new Map([["aria-label", "Text"]]);
-
-// An image's `alt` is its name too. A user tile's call-site prop replaces its root's, so there an
-// `alt` is held as it is on the image the root may render.
-const AT_ROOT: ReadonlySet<string> = new Set(["alt"]);
-
-/**
- * The type `prop` is held to on `tile`, a builtin or a user tile whose root may render each kind
- * in `rootKinds`; none for a prop left untyped.
- */
-export function builtinPropType(
-  tile: string,
-  prop: string,
-  rootKinds: ReadonlySet<string>,
-): BuiltinPropType | undefined {
-  const own = BY_TILE.get(tile)?.get(prop) ?? EVERY_TILE.get(prop);
-  if (own !== undefined || !AT_ROOT.has(prop)) return own;
-  for (const kind of rootKinds) {
-    const atRoot = BY_TILE.get(kind)?.get(prop);
-    if (atRoot !== undefined) return atRoot;
-  }
-  return undefined;
-}
-
 // The runtime writes these on every builtin outside its own renderer, so each holds one type
 // whatever the kind. A `class` that is no Text writes no class at all. `Style` is a block of CSS
 // declarations: a record or a `Map` keyed by `Text`, each value a `Text` or a number.
@@ -88,7 +62,38 @@ const COMMON_PROP_TYPES: ReadonlyMap<string, BuiltinPropType> = new Map([
   ["style", "Style"],
 ]);
 
-/** The type a common prop is held to on a builtin tile; none for any other prop. */
-export function commonPropType(prop: string): BuiltinPropType | undefined {
-  return COMMON_PROP_TYPES.get(prop);
+// An `aria-label` is the accessible name of whatever element it lands on, so it is held to a Text
+// on a tile that renders none too; anything else is announced as its show.
+const EVERY_TILE: ReadonlyMap<string, BuiltinPropType> = new Map([["aria-label", "Text"]]);
+
+// The props of the table a renderer reads off the element's props, which a user tile's call site
+// is merged onto. A builtin lowers the others from its own arguments, so one written on a user tile
+// is data for `$el` alone.
+const MERGED_ONTO_ROOT: ReadonlySet<string> = new Set([
+  "disabled",
+  "readonly",
+  "auto-complete",
+  "loading",
+  "level",
+  "external",
+  "alt",
+]);
+
+/**
+ * The types `prop` is held to where it is written on a builtin's own call, `kinds` holding that
+ * builtin, or on a user tile whose root may render each of `kinds`. None for a prop left untyped
+ * on them all.
+ */
+export function builtinPropTypes(
+  prop: string,
+  kinds: ReadonlySet<string>,
+  on: "builtin" | "user-tile",
+): ReadonlySet<BuiltinPropType> {
+  const every = EVERY_TILE.get(prop);
+  if (every !== undefined) return new Set([every]);
+  const types = [...kinds].map((kind) => {
+    const own = on === "builtin" || MERGED_ONTO_ROOT.has(prop);
+    return (own ? BY_TILE.get(kind)?.get(prop) : undefined) ?? COMMON_PROP_TYPES.get(prop);
+  });
+  return new Set(types.filter((type) => type !== undefined));
 }
