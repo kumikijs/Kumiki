@@ -1,9 +1,20 @@
-import { type Def, LexError, lex, type Pos, type Token } from "@kumikijs/compiler";
+import {
+  check,
+  type Def,
+  LexError,
+  lex,
+  type Pos,
+  type Reference,
+  severityOf,
+  type Token,
+  UNQUALIFIED_BUILTIN_CALLS,
+} from "@kumikijs/compiler";
 import {
   type DefEntry,
   definitionText,
   joinLines,
   loadSource,
+  posInFile,
   posInText,
   referenceSites,
   type Store,
@@ -238,7 +249,7 @@ export function nameSites(
 
 const at = (p: Pos): string => `${p.line}:${p.col}`;
 
-type Read = { pos: Pos; from: string; reads: string };
+type Read = { pos: Pos; from: string; reads: string; ref: Reference };
 
 /** Each positioned reference in `store`, by where it is: the definition it is in, and what it reads. */
 function readsAt(store: Store): Map<string, Read> {
@@ -249,10 +260,48 @@ function readsAt(store: Store): Map<string, Read> {
       if (!r.pos) continue;
       // The build renders the builtin there, so a rename that lands on it renders something else.
       const reads = r.builtin ? `the builtin ${r.name}` : `${r.layer}.${r.name}`;
-      out.set(at(r.pos), { pos: r.pos, from, reads });
+      out.set(at(r.pos), { pos: r.pos, from, reads, ref: r });
     }
   }
   return out;
+}
+
+/** What a name read before `now` had a definition to read; only a `fn` can take one from a builtin. */
+function formerRead(prior: Read | undefined, now: Read): string | undefined {
+  if (prior) return prior.reads;
+  const { layer, name } = now.ref;
+  return layer === "fn" && UNQUALIFIED_BUILTIN_CALLS.has(name) ? `the builtin ${name}` : undefined;
+}
+
+const capture = (read: Read, name: string, was: Pos, prior: string | undefined): string =>
+  `${read.from} names ${name} at ${at(was)}, where it reads ${prior ?? "no definition"} and would read ${read.reads} instead`;
+
+const errorsAt = (store: Store): Set<string> =>
+  new Set(
+    check(store.program, { requireApp: false }).flatMap((d) =>
+      severityOf(d) === "error" && d.pos ? [at(d.pos)] : [],
+    ),
+  );
+
+/**
+ * Why going from `before` to `after` would change what a definition reads whose text is the same in
+ * both. `undefined` when every such read stays put, read nothing before, or was itself an error,
+ * which the write repairs: a value where a tile belongs, once a tile of that name is added.
+ */
+export function capturedRead(before: Store, after: Store): string | undefined {
+  const prior = readsAt(before);
+  let broken: Set<string> | undefined;
+  for (const read of readsAt(after).values()) {
+    const now = after.byQName.get(read.from);
+    const old = before.byQName.get(read.from);
+    if (!now || !old || definitionText(before, old) !== definitionText(after, now)) continue;
+    const was = posInFile(old, posInText(now, read.pos));
+    const formerly = formerRead(prior.get(at(was)), read);
+    if (formerly === undefined || formerly === read.reads) continue;
+    broken ??= errorsAt(before);
+    if (!broken.has(at(was))) return capture(read, read.ref.name, was, formerly);
+  }
+  return undefined;
 }
 
 /**
@@ -300,8 +349,7 @@ export function renameCapture(
   for (const [key, read] of now) {
     if (read.reads !== renamed || rewritten.has(key)) continue;
     const was = unshifted(read.pos);
-    const prior = before.get(at(was))?.reads;
-    return `${read.from} names ${to} at ${at(was)}, where it reads ${prior ?? "no definition"} and would read ${renamed} instead`;
+    return capture(read, to, was, formerRead(before.get(at(was)), read));
   }
   return undefined;
 }

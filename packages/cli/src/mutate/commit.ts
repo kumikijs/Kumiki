@@ -3,6 +3,7 @@ import { check, lex, parse, severityOf } from "@kumikijs/compiler";
 import { definitionText, loadSource, type Store } from "../store.ts";
 import { messageOf } from "../text.ts";
 import { atomicWriteFileSync } from "../write-lock.ts";
+import { capturedRead } from "./definition-text.ts";
 import { lockViolation } from "./locks.ts";
 import { OpLogChanged } from "./op-log.ts";
 
@@ -22,12 +23,16 @@ function validate(
   } catch (e) {
     return { ok: false, message: `Parse/lex failed: ${String(e)}` };
   }
-  const { changed, added } = definitionChanges(before, src);
+  const a = storeOf(before);
+  const b = storeOf(src);
+  const { changed, added } = definitionChanges(a, b);
   // Reported first: a definition the write changed by mistake is why the checker may now object.
   const others = changed.filter((q) => only !== undefined && q !== only);
   if (others.length > 0) {
     return { ok: false, message: `writing ${only} would change ${others.join(", ")} too` };
   }
+  const captured = a && b && capturedRead(a, b);
+  if (captured) return { ok: false, message: captured };
   if (errors.length > 0) {
     const summary = errors
       .slice(0, 3)
@@ -47,12 +52,15 @@ export function touchedLockViolation(
   before: string,
   after: string,
 ): string | undefined {
-  const { changed, added } = definitionChanges(before, after);
+  const { changed, added } = definitionChanges(storeOf(before), storeOf(after));
   return lockViolation(path, [...changed, ...added].sort(compareQNames));
 }
 
 /** The definitions of `before` that `after` holds otherwise or not at all, and those it adds. */
-function definitionChanges(before: string, after: string): { changed: string[]; added: string[] } {
+function definitionChanges(
+  before: Store | undefined,
+  after: Store | undefined,
+): { changed: string[]; added: string[] } {
   const a = definitionTexts(before);
   const b = definitionTexts(after);
   return {
@@ -61,14 +69,17 @@ function definitionChanges(before: string, after: string): { changed: string[]; 
   };
 }
 
-function definitionTexts(source: string): Map<string, string> {
-  const out = new Map<string, string>();
-  let store: Store;
+function storeOf(source: string): Store | undefined {
   try {
-    store = loadSource(source);
+    return loadSource(source);
   } catch {
-    return out;
+    return undefined;
   }
+}
+
+function definitionTexts(store: Store | undefined): Map<string, string> {
+  const out = new Map<string, string>();
+  if (store === undefined) return out;
   for (const e of store.defs) {
     const q = `${e.layer}.${e.name}`;
     const text = definitionText(store, e);

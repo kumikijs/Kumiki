@@ -1,6 +1,6 @@
 export { levenshtein, nearestName, nearestNames } from "@kumikijs/runtime/text-distance";
 export type * from "./ast.ts";
-export { calleeCandidates, isBuiltinCallee } from "./builtin-calls.ts";
+export { calleeCandidates, isBuiltinCallee, UNQUALIFIED_BUILTIN_CALLS } from "./builtin-calls.ts";
 export {
   BUILTIN_TILES,
   EFFECT_HANDLERS_SHARED,
