@@ -20,9 +20,9 @@ const program = ({ v, held, a, start, rhs }: Row) =>
 const BLUE_X = 'v.map(Blue("x"))';
 const TEXT_FOR_INT = "E0201 Expected Int but got Text";
 
-describe("a map fragment's answer where a union that reads as an Option is on either side", () => {
-  // Each row's Option twin is the reference: the same program with each union written as the
-  // Option it reads as.
+describe("a map fragment's answer where a union that reads as a built-in one is on either side", () => {
+  // Each row's twin is the reference: the same program with each union written as the built-in type
+  // it reads as.
   it.each([
     {
       what: "a union mapped into the same union",
@@ -133,7 +133,7 @@ describe("a map fragment's answer where a union that reads as an Option is on ei
       want: [expect.stringMatching(/^E0242 /)],
     },
     {
-      what: "an answer that is no item, left to the map's own type",
+      what: "an answer that is no item",
       row: {
         v: "Maybe(Int)",
         held: "Some(1)",
@@ -142,9 +142,15 @@ describe("a map fragment's answer where a union that reads as an Option is on ei
         rhs: "v.map($1 + 1)",
       },
       twin: { v: "Option(Int)", a: "Option(Text)" },
-      want: [],
+      want: ["E0201 Expected Text but got Int"],
     },
-  ])("reads the answer of $what as on its Option twin", ({ row, twin, want }) => {
+    {
+      what: "a union that reads as a Result mapped into the same union",
+      row: { v: "Res(Int)", held: "Ok(1)", a: "Res(Color)", start: 'Err("e")', rhs: BLUE_X },
+      twin: { v: "Result(Int, Text)", a: "Result(Color, Text)" },
+      want: [TEXT_FOR_INT],
+    },
+  ])("reads the answer of $what as on its built-in twin", ({ row, twin, want }) => {
     const onTwin = summariesOf(program({ ...row, ...twin }));
     expect(onTwin).toEqual(want);
     expect(summariesOf(program(row))).toEqual(onTwin);
@@ -166,12 +172,7 @@ describe("a map fragment's answer where a union that reads as an Option is on ei
     {
       what: "a union that reads as a Result mapped into a union that reads as an Option",
       row: { v: "Res(Int)", held: "Ok(1)", a: "Maybe(Color)", start: "None", rhs: BLUE_X },
-      twin: { v: "Result(Int, Text)", a: "Option(Color)" },
-    },
-    {
-      what: "a union that reads as a Result mapped into the same union, as a Result's is",
-      row: { v: "Res(Int)", held: "Ok(1)", a: "Res(Color)", start: 'Err("e")', rhs: BLUE_X },
-      twin: { v: "Result(Int, Text)", a: "Result(Color, Text)" },
+      twin: { v: "Result(Int, Text)" },
     },
   ])("leaves the answer of $what unread, as on its built-in twin", ({ row, twin }) => {
     const onRow = summariesOf(program(row));
