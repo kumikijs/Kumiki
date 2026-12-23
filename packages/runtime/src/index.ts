@@ -153,6 +153,7 @@ export {
 export {
   type BindWrite,
   createEpisodeLogger,
+  type DeferredEmit,
   type Episode,
   type EpisodeLocalStorage,
   type EpisodeLogger,

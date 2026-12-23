@@ -117,6 +117,45 @@ describe("hydrate", () => {
     handle.dispose();
   });
 
+  it("runs the standard effects the bootstrap deferred before app.start, and no other name in it", async () => {
+    const ran: string[] = [];
+    vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => {
+      ran.push(String((args[1] as { message: string }).message));
+    });
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+    });
+    const app = userApp([
+      {
+        name: "started",
+        event: { kind: "lifecycle", name: "app.start" },
+        apply: () => ({
+          slots: {},
+          emits: [{ effect: "log", args: [{ level: "info", message: "started", data: {} }] }],
+        }),
+      },
+    ]);
+    app.caps = [...app.caps, "log.write"];
+    const provider = userProvider();
+    const rendered = await serverRendered(app, provider);
+    const boot = { effect: "log", args: [{ level: "info", message: "boot", data: {} }] };
+    const bootstrap = {
+      ...rendered.bootstrapEpisode,
+      deferred: [boot, { effect: "loadUser", args: [{ url: "/api/me" }] }],
+    };
+
+    const { dispose } = hydrate(
+      app,
+      target,
+      { ...rendered, bootstrapEpisode: bootstrap },
+      { providers: { "http.get": provider } },
+    );
+    onTestFinished(dispose);
+
+    await vi.waitFor(() => expect(ran).toEqual(["boot", "started"]));
+    expect(provider).toHaveBeenCalledTimes(1);
+  });
+
   it("overlays snapshot.slots onto app.live but keeps volatile slots at default", async () => {
     const app = makeApp();
     const rendered = await serverRendered(app);

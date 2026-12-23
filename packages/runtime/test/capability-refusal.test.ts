@@ -637,7 +637,7 @@ const installedCaps = ((): Record<string, string> => {
 })();
 const installed = Object.keys(installedCaps);
 
-describe("an emit of a standard effect is skipped on the server", () => {
+describe("an emit of a standard effect waits for the page on the server", () => {
   it("knows all seven, so the cases below cannot pass on an empty list", () => {
     expect([...installed].sort()).toEqual([
       "confirm",
@@ -650,7 +650,9 @@ describe("an emit of a standard effect is skipped on the server", () => {
     ]);
   });
 
-  it.each(installed)("skips %s, a standard effect the pass does not run", async (name) => {
+  it.each(
+    installed,
+  )("reports nothing for %s, and defers it to the page that hydrates", async (name) => {
     // Reporting it would put a panic on the console of every server render of a valid program
     // whose `init` emits one, and ship its bootstrap as `"panic"`.
     const { app } = makeApp([]);
@@ -662,6 +664,7 @@ describe("an emit of a standard effect is skipped on the server", () => {
     expect(errors).toEqual([]);
     expect(snapshot.bootstrap.steps).toEqual([]);
     expect(snapshot.bootstrap.status).toBe("completed");
+    expect(snapshot.bootstrap.deferred).toEqual([{ effect: name, args: [{}] }]);
   });
 });
 

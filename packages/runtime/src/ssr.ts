@@ -25,7 +25,12 @@ import {
   withEnvRecord,
   withRenderingApp,
 } from "./core.ts";
-import { createEpisodeLogger, type Episode, type EpisodeLogger } from "./episode.ts";
+import {
+  createEpisodeLogger,
+  type DeferredEmit,
+  type Episode,
+  type EpisodeLogger,
+} from "./episode.ts";
 import { resolveTarget } from "./route-target.ts";
 import { followRedirects, normalizeLocation, splitPath } from "./router.ts";
 import { renderTileToString } from "./ssr-render.ts";
@@ -114,13 +119,15 @@ export async function renderToString(
     provider: (cap: string) => options.providers?.[cap],
   };
 
+  const deferred: DeferredEmit[] = [];
+
   try {
     logger.beginTrigger({ kind: "ssr.hydrate", target: servedPath });
     await Promise.all(
       app.init.map((entry) =>
         "thrown" in entry
           ? reportInitThrow(entry.effect, entry.thrown, logger)
-          : dispatchEmit(app, live, entry, caps, logger),
+          : dispatchEmit(app, live, entry, caps, logger, deferred),
       ),
     );
     // Before `endTrigger`: the render is the bootstrap chain's last step, so a
@@ -133,10 +140,11 @@ export async function renderToString(
     logger.endTrigger();
 
     const list = logger.list();
-    const bootstrap = list[list.length - 1];
-    if (!bootstrap) {
+    const committed = list[list.length - 1];
+    if (!committed) {
       throw new Error("renderToString: bootstrap episode was not committed (in-flight effects?)");
     }
+    const bootstrap = deferred.length > 0 ? { ...committed, deferred } : committed;
 
     // An assigning loop would drop a slot named "__proto__".
     const slots: SsrSnapshot = Object.fromEntries(
@@ -164,11 +172,16 @@ async function dispatchEmit(
   emit: EmitSpec,
   caps: CapabilityRegistry,
   logger: EpisodeLogger,
+  deferred: DeferredEmit[],
 ): Promise<void> {
   const effect = Object.hasOwn(app.effects, emit.effect) ? app.effects[emit.effect] : undefined;
   if (!effect) {
-    // Skipped unreported: this pass installs no standard effect.
-    if (STANDARD_EFFECTS.has(emit.effect)) return;
+    // This pass installs no standard effect: each acts on a page, so it waits for the one that
+    // hydrates this render.
+    if (STANDARD_EFFECTS.has(emit.effect)) {
+      deferred.push({ effect: emit.effect, args: emit.args });
+      return;
+    }
     // No effect-start / effect-cancel pair, unlike a refused capability: with no effect there is
     // nothing to start, and the live dispatcher records the panic step alone too.
     logger.recordPanic(reportRefusedEmit(emit.effect, { category: "effect" }));
@@ -201,7 +214,7 @@ async function dispatchEmit(
       reportUnhandledEffectError(emit.effect, result.value);
     }
     for (const nextEmit of followUps) {
-      await dispatchEmit(app, live, nextEmit, caps, logger);
+      await dispatchEmit(app, live, nextEmit, caps, logger, deferred);
     }
     if (dirty.length > 0) logger.recordSignalUpdate(dirty);
   } finally {

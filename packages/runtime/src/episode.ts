@@ -112,7 +112,14 @@ export type Episode = {
   trigger: EpisodeTrigger;
   steps: EpisodeStep[];
   status: EpisodeStatus;
+  /**
+   * On an `ssr.hydrate` bootstrap only: the standard effects its chain emitted, in order. The server
+   * pass runs none of them, so the page that hydrates it does.
+   */
+  deferred?: DeferredEmit[];
 };
+
+export type DeferredEmit = { effect: string; args: unknown[] };
 
 export type EpisodeLocalStorage = {
   getItem(key: string): string | null;

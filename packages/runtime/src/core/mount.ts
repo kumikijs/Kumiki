@@ -45,6 +45,7 @@ import {
   withRenderingView,
 } from "./rendering.ts";
 import { emptyRoute, pickRootTile, routeChain } from "./route.ts";
+import { STANDARD_EFFECTS } from "./standard-effects.ts";
 import { useStyleRoot } from "./style-root.ts";
 import { applyInitialTheme, maybeReapplyTheme, resolvedThemeName } from "./theme.ts";
 import { makeMappingTileCtx, type TileElementMap } from "./tile-ctx.ts";
@@ -822,6 +823,9 @@ export function mountCore(
       // No episode is open around the render that ends the mount. A fallback it rebuilds over the
       // served one names the bootstrap, which already holds that panic's step, so it records none.
       lastPanics = () => bootstrap.id;
+      for (const emit of bootstrap.deferred ?? []) {
+        if (STANDARD_EFFECTS.has(emit.effect)) dispatcher.dispatch(emit);
+      }
     } else {
       for (const emit of app.init) dispatchInitEntry(emit);
     }
