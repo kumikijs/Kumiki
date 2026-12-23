@@ -162,7 +162,7 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 :::
 
 ::: details 機能 example — マトリクスのセルごとに動く 1 ファイル
-Layers はその example が中心に据える定義、Spec は実演しているセクション。
+Layers はその example が中心に据える定義で、`app` は example が app の宣言するもの（`routes`・`caps`・`init`・テーマ、または `http`・`indexed-db`・`meta`・`analytics` 節）か `app.error` に伝わるものを扱うときだけ挙げる。Spec は実演しているセクション。
 
 <!-- examples:start -->
 | Example | 層 | 機能 | 仕様 |
@@ -206,7 +206,7 @@ Layers はその example が中心に据える定義、Spec は実演してい�
 | `38-confirm-leave-guard.kumiki` | reducer | ルーティング | [§3.5.2](./routing.md#_3-5-2-leave-ガード) |
 | `39-effect-session.kumiki` | effect | HTTP/Storage | [§6.7.4](./http.md#_6-7-4-sessionstorage-indexeddb) |
 | `40-nested-routes.kumiki` | app, tile | ルーティング | [§3.6](./routing.md#_3-6-nested-routes) |
-| `40-token-refs.kumiki` | tile | スタイル | [§4.3](./style.md#_4-3-トークン参照) |
+| `40-token-refs.kumiki` | tile, app | スタイル | [§4.3](./style.md#_4-3-トークン参照) |
 | `41-link-prefetch.kumiki` | tile | ルーティング | [§3.8](./routing.md#_3-8-prefetch) |
 | `42-scroll-restoration.kumiki` | app | ルーティング | [§3.9](./routing.md#_3-9-スクロール復元) |
 | `43-file-upload-preview.kumiki` | tile | フォーム | [§5.10](./forms.md#_5-10-file-upload) |
@@ -235,7 +235,7 @@ Layers はその example が中心に据える定義、Spec は実演してい�
 | `66-value-types.kumiki` | type, slot, fn | コア | [§1.9.4](./language.md#_1-9-4-演算子の型) |
 | `67-self-reference.kumiki` | type, slot, tile, fn | コア | [§1.3.6](./language.md#_1-3-6-不変条件) |
 | `68-name-uniqueness.kumiki` | type, slot, fn | コア | [§1.3.1](./language.md#_1-3-1-構文) |
-| `69-builtin-effect-capabilities.kumiki` | reducer, effect | 標準ライブラリ | [§2.6](./stdlib.md#_2-6-標準-effect) |
+| `69-builtin-effect-capabilities.kumiki` | reducer, effect, app | 標準ライブラリ | [§2.6](./stdlib.md#_2-6-標準-effect) |
 | `70-spec-grammar.kumiki` | type, slot, fn, reducer | コア | [§1.2](./language.md#_1-2-字句) |
 | `71-button-type.kumiki` | slot, reducer, tile | フォーム | [§5.2.2](./forms.md#_5-2-2-submit-の挙動) |
 | `72-time-format.kumiki` | slot, fn, tile | 標準ライブラリ | [§2.2.8](./stdlib.md#_2-2-8-time) |
@@ -247,7 +247,7 @@ Layers はその example が中心に据える定義、Spec は実演してい�
 | `78-editable-input-selector.kumiki` | slot, reducer, tile | コア | [§W0212](./errors.md#w0212-ui-event-tile-mismatch-warning) |
 | `79-option-get-assignment.kumiki` | slot, reducer, tile | コア | [§1.6.3](./language.md#_1-6-3-lvalue-の意味論) |
 | `80-route-in-tests.kumiki` | slot, effect, reducer, tile | テスト | [§8.2.5](./testing.md#_8-2-5-the-route-slot) |
-| `81-http-config-from-slots.kumiki` | slot, effect, reducer, tile | HTTP/Storage | [§6.3.1](./http.md#_6-3-1-injecting-global-headers) |
+| `81-http-config-from-slots.kumiki` | slot, effect, reducer, tile, app | HTTP/Storage | [§6.3.1](./http.md#_6-3-1-injecting-global-headers) |
 | `82-handler-on-a-user-tile.kumiki` | slot, reducer, tile | コア | [§1.7.3](./language.md#_1-7-3-event-handler-props) |
 | `83-let-shadowing.kumiki` | slot, reducer, fn, tile | コア | [§1.6.7](./language.md#_1-6-7-scoping-and-shadowing) |
 | `84-off-origin-link.kumiki` | app, tile | ルーティング | [§3.3.1](./routing.md#_3-3-1-link-要素-推奨) |
@@ -342,7 +342,7 @@ Layers はその example が中心に据える定義、Spec は実演してい�
 | `190-http-base-url-join.kumiki` | type, slot, effect, reducer, tile, app | HTTP/Storage | [§6.3.1](./http.md#_6-3-1-injecting-global-headers) |
 | `191-episode-log-keeps-every-episode.kumiki` | slot, reducer, tile | コア | [§10.5.2](./runtime.md#_10-5-2-episode-store) |
 | `192-retry-backoff-cancel.kumiki` | type, slot, effect, reducer, tile | HTTP/Storage | [§10.4.4](./runtime.md#_10-4-4-retry) [§6.5](./http.md#_6-5-リトライ) |
-| `193-run-reducer-full-state.kumiki` | slot, reducer, tile, app | テスト | [§8.3.2](./testing.md#_8-3-2-generators) |
+| `193-run-reducer-full-state.kumiki` | slot, reducer, tile | テスト | [§8.3.2](./testing.md#_8-3-2-generators) |
 | `194-replay-missing-reducer.kumiki` | slot, reducer, tile | コア | [§8.6.2](./testing.md#_8-6-2-use-cases) |
 | `195-text-replace-verbatim.kumiki` | slot, tile | 標準ライブラリ | [§2.2.6](./stdlib.md#_2-2-6-text) |
 | `196-float-sort-infinity.kumiki` | slot, reducer, tile | 標準ライブラリ | [§2.2.3](./stdlib.md#_2-2-3-list-t) |
@@ -355,7 +355,7 @@ Layers はその example が中心に据える定義、Spec は実演してい�
 | `203-map-set-prototype-keys.kumiki` | slot, reducer, tile | 標準ライブラリ | [§2.2.2](./stdlib.md#_2-2-2-set-t) |
 | `204-input-props-rendered.kumiki` | slot, reducer, tile | 標準ライブラリ | [§2.3.4](./stdlib.md#_2-3-4-入力要素) [§2.3.5](./stdlib.md#_2-3-5-フォーム) |
 | `205-path-param-stray-percent.kumiki` | tile, app | ルーティング | [§3.1.1](./routing.md#_3-1-1-パスセグメントの種類) [§3.3.4](./routing.md#_3-3-4-ルータソース-history-と-memory) |
-| `206-memory-router-relative-link.kumiki` | slot, reducer, tile, app | ルーティング | [§3.9](./routing.md#_3-9-スクロール復元) [§3.3.1](./routing.md#_3-3-1-link-要素-推奨) |
+| `206-memory-router-relative-link.kumiki` | slot, reducer, tile | ルーティング | [§3.9](./routing.md#_3-9-スクロール復元) [§3.3.1](./routing.md#_3-3-1-link-要素-推奨) |
 | `207-match-exhaustive.kumiki` | type, slot, reducer, tile, fn | コア | [§1.9](./language.md#_1-9-式言語) |
 | `208-redirect-chain-params.kumiki` | reducer, tile, app | ルーティング | [§3.10](./routing.md#_3-10-redirects-static) |
 | `209-effect-id-opaque.kumiki` | slot, effect, reducer, tile, fn | 標準ライブラリ | [§2.1.1.1](./stdlib.md#_2-1-1-1-effectid) [§2.2.3](./stdlib.md#_2-2-3-list-t) |
@@ -407,12 +407,12 @@ Layers はその example が中心に据える定義、Spec は実演してい�
 | `258-served-radio-structural-value.kumiki` | type, slot, tile | コア | [§10.3.8](./runtime.md#_10-3-8-value-matching-of-select) [§10.6.1](./runtime.md#_10-6-1-ssr) |
 | `259-select-record-field-order.kumiki` | type, slot, tile, fn | コア | [§10.3.8](./runtime.md#_10-3-8-value-matching-of-select) |
 | `260-dispose-cancels-launched-effects.kumiki` | type, slot, effect, reducer, tile | コア | [§10.4.7](./runtime.md#_10-4-7-dispose) |
-| `261-effect-result-delivered-once.kumiki` | slot, effect, reducer, tile | コア | [§10.4.5](./runtime.md#_10-4-5-delivery-of-results) |
+| `261-effect-result-delivered-once.kumiki` | slot, effect, reducer, tile, app | コア | [§10.4.5](./runtime.md#_10-4-5-delivery-of-results) |
 | `262-error-field-computed-index.kumiki` | type, slot, reducer, tile | フォーム | [§5.7.1](./forms.md#_5-7-1-refinement-violation-of-an-individual-field) |
-| `263-init-standard-effect-on-the-server.kumiki` | slot, reducer, tile | コア | [§10.4.1](./runtime.md#_10-4-1-acceptance) |
+| `263-init-standard-effect-on-the-server.kumiki` | slot, reducer, tile, app | コア | [§10.4.1](./runtime.md#_10-4-1-acceptance) |
 | `264-choose-option.kumiki` | slot, tile, fn | テスト | [§8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification) |
 | `265-shadowed-sub-route.kumiki` | slot, reducer, tile, app | ルーティング | [§3.4](./routing.md#_3-4-ルートライフサイクル) [§3.6.3](./routing.md#_3-6-3-matching-rules) |
-| `266-outlet-and-scroll-selectors.kumiki` | slot, reducer, tile, app | コア | [§W0212](./errors.md#w0212-ui-event-tile-mismatch-warning) |
+| `266-outlet-and-scroll-selectors.kumiki` | slot, reducer, tile | コア | [§W0212](./errors.md#w0212-ui-event-tile-mismatch-warning) |
 | `267-set-filter-member.kumiki` | slot, reducer, tile, fn | コア | [§1.8.6](./language.md#_1-8-6-部分適用と高階関数) [§2.2.3](./stdlib.md#_2-2-3-list-t) |
 | `268-fold-accumulator-widens.kumiki` | slot, reducer, tile, fn | コア | [§1.8.6](./language.md#_1-8-6-部分適用と高階関数) [§2.2.3](./stdlib.md#_2-2-3-list-t) |
 | `269-fold-record-literal.kumiki` | slot, reducer, tile | 標準ライブラリ | [§2.2.3](./stdlib.md#_2-2-3-list-t) |
@@ -421,7 +421,7 @@ Layers はその example が中心に据える定義、Spec は実演してい�
 | `273-stored-file-refused.kumiki` | slot, effect, reducer, tile | HTTP/Storage | [§6.7.2](./http.md#_6-7-2-宣言-localstorage) [§6.1.3](./http.md#_6-1-3-httpbody-型) |
 | `274-index-read-receivers.kumiki` | type, slot, reducer, tile | コア | [§E0238](./errors.md#e0238-unindexable-read) |
 | `275-union-payload-step.kumiki` | type, slot, reducer, tile | コア | [§1.6.3](./language.md#_1-6-3-lvalue-の意味論) |
-| `276-negative-literal-sign.kumiki` | type, slot, reducer, tile, app | コア | [§1.2](./language.md#_1-2-字句) |
+| `276-negative-literal-sign.kumiki` | type, slot, reducer, tile | コア | [§1.2](./language.md#_1-2-字句) |
 | `277-theme-lengths-from-zero.kumiki` | tile, app | スタイル | [§4.2](./style.md#_4-2-design-tokens) |
 | `278-decoder-type.kumiki` | slot, effect, reducer, tile, fn | HTTP/Storage | [§6.1.4](./http.md#_6-1-4-decoder-型) |
 | `279-for-all-shadows-a-slot.kumiki` | slot, reducer, tile | テスト | [§8.3.1](./testing.md#_8-3-1-構文) |
@@ -449,23 +449,23 @@ Layers はその example が中心に据える定義、Spec は実演してい�
 | `301-decoder-json-tuple-type.kumiki` | type, slot, effect, reducer, tile | HTTP/Storage | [§6.1.4](./http.md#_6-1-4-decoder-型) |
 | `302-counts-are-ints.kumiki` | type, slot, effect, reducer, tile | コア | [§1.2](./language.md#_1-2-字句) |
 | `303-int-bounds-are-ints.kumiki` | type, slot, reducer, tile | コア | [§E0201](./errors.md#e0201-type-mismatch) |
-| `304-mocked-result-reads-its-key.kumiki` | slot, effect, reducer, tile, app | テスト | [§8.5](./testing.md#_8-5-effect-mock) |
+| `304-mocked-result-reads-its-key.kumiki` | slot, effect, reducer, tile | テスト | [§8.5](./testing.md#_8-5-effect-mock) |
 | `305-err-reducer-panics-on-the-server.kumiki` | slot, effect, reducer, tile, app | 標準ライブラリ | [§2.5](./stdlib.md#_2-5-standard-capabilities) |
 | `306-app-meta-analytics.kumiki` | slot, effect, reducer, tile, app | スタイル | [§4.10](./style.md#_4-10-global-css-reset) [§10.4.6](./runtime.md#_10-4-6-標準-capability-の実装) |
 | `307-multi-subscribe.kumiki` | slot, reducer, tile | コア | [§1.6.4](./language.md#_1-6-4-不変条件) |
 | `308-signup-form.kumiki` | type, slot, reducer, tile | フォーム | [§5.6](./forms.md#_5-6-バリデーション戦略) [§5.7.1](./forms.md#_5-7-1-refinement-violation-of-an-individual-field) |
 | `309-decode-drops-undeclared-keys.kumiki` | type, slot, effect, reducer, tile | HTTP/Storage | [§6.1.4](./http.md#_6-1-4-decoder-型) |
 | `310-once-start-throw-not-spent.kumiki` | slot, effect, reducer, tile, app | コア | [§10.4.3](./runtime.md#_10-4-3-policy-処理) [§10.4.5](./runtime.md#_10-4-5-delivery-of-results) |
-| `311-effect-end-throw-commits-episode.kumiki` | slot, effect, reducer, tile | コア | [§10.4.5](./runtime.md#_10-4-5-delivery-of-results) [§10.5.1](./runtime.md#_10-5-1-structure-of-an-episode) |
+| `311-effect-end-throw-commits-episode.kumiki` | slot, effect, reducer, tile, app | コア | [§10.4.5](./runtime.md#_10-4-5-delivery-of-results) [§10.5.1](./runtime.md#_10-5-1-structure-of-an-episode) |
 | `312-tile-mount-throw-runs-the-rest.kumiki` | slot, reducer, tile | ライフサイクル | [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
 | `313-debounce-start-throw-resend.kumiki` | slot, effect, reducer, tile, app | コア | [§10.4.5](./runtime.md#_10-4-5-delivery-of-results) |
 | `314-mount-throw-stops-the-app.kumiki` | slot, reducer, tile | ライフサイクル | [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) [§10.4.7](./runtime.md#_10-4-7-dispose) |
-| `315-route-enter-throw-runs-the-rest.kumiki` | slot, reducer, tile, app | ルーティング | [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) [§3.4](./routing.md#_3-4-ルートライフサイクル) |
+| `315-route-enter-throw-runs-the-rest.kumiki` | slot, reducer, tile | ルーティング | [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) [§3.4](./routing.md#_3-4-ルートライフサイクル) |
 | `316-debounce-release-throw-cancel.kumiki` | slot, effect, reducer, tile, app | HTTP/Storage | [§10.5.1](./runtime.md#_10-5-1-structure-of-an-episode) [§6.4.1](./http.md#_6-4-1-挙動) |
-| `317-in-page-jump-throw-still-scrolls.kumiki` | slot, reducer, tile, app | ルーティング | [§3.9](./routing.md#_3-9-スクロール復元) |
+| `317-in-page-jump-throw-still-scrolls.kumiki` | slot, reducer, tile | ルーティング | [§3.9](./routing.md#_3-9-スクロール復元) |
 | `318-episode-open-throw-runs-the-reducer.kumiki` | slot, reducer, tile | コア | [§10.3.3](./runtime.md#_10-3-3-batching) |
 | `319-dispose-throws-every-commit-throw.kumiki` | type, slot, effect, reducer, tile | コア | [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) [§10.4.7](./runtime.md#_10-4-7-dispose) |
-| `320-overtaken-jump-does-not-scroll.kumiki` | slot, reducer, tile, app | ルーティング | [§3.9](./routing.md#_3-9-スクロール復元) [§3.4](./routing.md#_3-4-ルートライフサイクル) |
+| `320-overtaken-jump-does-not-scroll.kumiki` | slot, reducer, tile | ルーティング | [§3.9](./routing.md#_3-9-スクロール復元) [§3.4](./routing.md#_3-4-ルートライフサイクル) |
 | `321-hot-update-keeps-slots.kumiki` | slot, reducer, tile | コア | [§10.7](./runtime.md#_10-7-development-server) |
 | `322-element-remounts-after-dispose-throw.kumiki` | slot, reducer, tile | コア | [§10.9](./runtime.md#_10-9-ランタイム-api-埋め込み用) |
 | `323-hot-update-after-dispose-throws.kumiki` | slot, effect, reducer, tile | コア | [§10.7](./runtime.md#_10-7-development-server) |
@@ -481,7 +481,7 @@ Layers はその example が中心に据える定義、Spec は実演してい�
 | `334-init-key-panic-reported.kumiki` | slot, effect, reducer, tile, app | HTTP/Storage | [§6.4](./http.md#_6-4-cancellation) [§7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer) [§10.4.5](./runtime.md#_10-4-5-delivery-of-results) |
 | `335-once-compares-inputs-by-value.kumiki` | slot, effect, reducer, tile | コア | [§10.4.3](./runtime.md#_10-4-3-policy-処理) |
 | `342-tile-call-as-child.kumiki` | slot, reducer, tile, fn | コア | [§1.7.1](./language.md#_1-7-1-構文) |
-| `345-test-seed-reads-declared-values.kumiki` | slot, reducer, tile, app | テスト | [§8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes) |
+| `345-test-seed-reads-declared-values.kumiki` | slot, reducer, tile | テスト | [§8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes) |
 | `347-tile-mount-each-entry.kumiki` | slot, reducer, tile | ライフサイクル | [§7.1](./lifecycle.md#_7-1-list-of-lifecycle-events) [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
 | `350-tile-mount-hides-a-sibling.kumiki` | slot, reducer, tile | ライフサイクル | [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
 | `351-time-format-no-instant.kumiki` | type, slot, effect, reducer, tile | 標準ライブラリ | [§2.2.8](./stdlib.md#_2-2-8-time) |
@@ -489,9 +489,9 @@ Layers はその example が中心に据える定義、Spec は実演してい�
 | `357-replay-runs-app-error.kumiki` | slot, reducer, tile, app | コア | [§10.5.3](./runtime.md#_10-5-3-replay) [§8.6](./testing.md#_8-6-episode-replay) |
 | `359-tile-mount-loop-stopped.kumiki` | slot, reducer, tile | ライフサイクル | [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
 | `363-union-tag-members.kumiki` | type, slot, reducer, tile, fn | 標準ライブラリ | [§2.2.3](./stdlib.md#_2-2-3-list-t) |
-| `364-navigate-off-origin.kumiki` | slot, reducer, tile, app | ルーティング | [§3.3.2](./routing.md#_3-3-2-effect-として書く) |
+| `364-navigate-off-origin.kumiki` | slot, reducer, tile | ルーティング | [§3.3.2](./routing.md#_3-3-2-effect-として書く) |
 | `366-proto-as-a-name.kumiki` | type, slot, reducer, tile | テスト | [§8.3.1](./testing.md#_8-3-1-構文) [§1.3.6](./language.md#_1-3-6-不変条件) |
-| `367-leave-guard-navigates-before-asking.kumiki` | slot, reducer, tile, app | ライフサイクル | [§7.6](./lifecycle.md#_7-6-confirmation-dialogs) [§3.4](./routing.md#_3-4-ルートライフサイクル) |
+| `367-leave-guard-navigates-before-asking.kumiki` | slot, reducer, tile | ライフサイクル | [§7.6](./lifecycle.md#_7-6-confirmation-dialogs) [§3.4](./routing.md#_3-4-ルートライフサイクル) |
 | `368-only-a-leave-guard-dialog-holds-the-move.kumiki` | slot, reducer, tile, app | ルーティング | [§3.5.2](./routing.md#_3-5-2-leave-ガード) [§7.6](./lifecycle.md#_7-6-confirmation-dialogs) |
 | `369-episode-log-proto-key.kumiki` | slot, reducer, tile | テスト | [§8.6.1](./testing.md#_8-6-1-episode-log-の形式) |
 | `370-slot-named-proto.kumiki` | slot, reducer, tile | コア | [§1.4.2](./language.md#_1-4-2-不変条件) |
@@ -520,7 +520,7 @@ Layers はその example が中心に据える定義、Spec は実演してい�
 | `396-capitalised-effect-in-init.kumiki` | slot, effect, reducer, tile, app | コア | [§1.12](./language.md#_1-12-アプリエントリ-app) |
 | `397-union-get-number-input.kumiki` | type, slot, tile | フォーム | [§5.1.1](./forms.md#_5-1-1-elements-that-support-bind) |
 | `398-replay-empty-log.kumiki` | slot, reducer, tile | テスト | [§8.6.2](./testing.md#_8-6-2-use-cases) |
-| `399-run-reducer-whole-state-receiver.kumiki` | slot, reducer, tile, app | テスト | [§8.3.1](./testing.md#_8-3-1-構文) |
+| `399-run-reducer-whole-state-receiver.kumiki` | slot, reducer, tile | テスト | [§8.3.1](./testing.md#_8-3-1-構文) |
 | `400-replay-entry-result-missing.kumiki` | type, slot, effect, reducer, tile | テスト | [§8.6.2](./testing.md#_8-6-2-use-cases) |
 | `401-replay-status-handler-result.kumiki` | type, slot, effect, reducer, tile, app | コア | [§10.5.3](./runtime.md#_10-5-3-replay) |
 | `402-reducer-test-status-handler.kumiki` | type, slot, effect, reducer, tile, app | テスト | [§8.5](./testing.md#_8-5-effect-mock) |
@@ -530,7 +530,7 @@ Layers はその example が中心に据える定義、Spec は実演してい�
 | `407-redirect-off-origin-from-the-url.kumiki` | tile, app | ルーティング | [§3.10](./routing.md#_3-10-redirects-static) |
 | `408-union-map-answer.kumiki` | type, slot, reducer, tile, fn | コア | [§E0201](./errors.md#e0201-type-mismatch) [§E0242](./errors.md#e0242-parse-skips-refinement) |
 | `409-union-beside-bare-tag.kumiki` | type, slot, reducer, tile | コア | [§1.3.2](./language.md#_1-3-2-ビルトイン汎化型) [§1.9](./language.md#_1-9-式言語) |
-| `410-test-route-reducer-reads-the-seeded-route.kumiki` | slot, reducer, tile, app | テスト | [§8.2.5](./testing.md#_8-2-5-the-route-slot) |
+| `410-test-route-reducer-reads-the-seeded-route.kumiki` | slot, reducer, tile | テスト | [§8.2.5](./testing.md#_8-2-5-the-route-slot) |
 | `412-mock-delay-milliseconds.kumiki` | slot, effect, reducer, tile | テスト | [§8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes) [§8.5](./testing.md#_8-5-effect-mock) |
 | `413-replay-mock-outcome-value.kumiki` | slot, effect, reducer, tile | コア | [§10.5.3](./runtime.md#_10-5-3-replay) |
 | `414-reducer-test-expect-panics.kumiki` | slot, reducer, tile | テスト | [§8.2.4](./testing.md#_8-2-4-expecting-a-panic) |
