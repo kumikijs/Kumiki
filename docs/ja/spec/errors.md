@@ -1932,7 +1932,7 @@ strict-icons 検査は `check(program, { strictIcons: true, iconNames })` で有
 
 **修正**：タイポを直す、カスタムパスを `theme.icons` に登録する、または `@kumikijs/icons` をインストールして組み込み名を有効化する。
 
-テスト DSL 不変条件（現時点では E0712 / E0713 / E0714 / E0715 / E0716 / E0717。E0710–E0719 はこの用途のために予約）は test 系定義の内部でのみ発火し、オプトインフラグを必要としない。
+テスト DSL 不変条件（現時点では E0712 / E0713 / E0714 / E0715 / E0716 / E0717 / E0718。E0710–E0719 はこの用途のために予約）は test 系定義の内部でのみ発火し、オプトインフラグを必要としない。
 
 ### E0712 `episode-mock-invalid`
 
@@ -2108,6 +2108,29 @@ test boom =
 該当する各セクションのキーの位置で報告する。`panic` を取り除くのも 2 つの直し方の 1 つなので、セクションの中身は `panic` が無いときと同じように検査する。
 
 **修正**：`slots` と `effects` を取り除く。panic した reducer は slot を 1 つもコミットせず、effect も発行しない（[ライフサイクル §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)）ので、アサートできるのはメッセージである。状態をアサートするなら `panic` を取り除く。
+
+### E0718 `test-expects-nothing`
+
+`expect` が、実行の結果にかかわらず成り立つ値を書いている。次の 2 つである：
+
+- `episode-test` の `no-panics` または `no-errors` が、リテラルの `true` 以外の `Bool` である。どちらのキーもアサートすることは 1 つで、それを `true` と書く：`no-panics: false` は panic を期待もしなければ禁じもしない（[テスト §8.6](./testing.md#_8-6-episode-replay)）。`Bool` でない値は [E0201](#e0201-type-mismatch) である。
+- `reducer-test` の `panic: ""`。テストは panic のメッセージがそのテキストを含むときに通り、空のテキストはどのメッセージにも含まれる（[テスト §8.2.4](./testing.md#_8-2-4-expecting-a-panic)）。
+
+```kumiki invalid
+test replay-checkout =
+    episode-test
+        load   = "checkout.jsonl"
+        mocks  = {}
+        expect = {no-panics: false}
+```
+
+> `` `<no-panics|no-errors>` asserts nothing unless it is `true`: write `<key>: true`, or leave `<key>` out ``
+>
+> `` `panic: ""` asserts nothing, since every message contains the empty text: write a part of the message ``
+
+ここで空だと分かるのはリテラルの `""` だけである。評価して空になる `expect.panic` は、そのテストを `diff at: (panic)` で失敗させる。
+
+**修正**：`true`、またはメッセージの一部を書く。replay が panic してもよいなら `no-panics` を書かない。その場合も `slots-equal` は replay が終わった状態を比較する。
 
 ## E08xx — ランタイムハザード
 

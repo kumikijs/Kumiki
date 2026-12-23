@@ -1972,7 +1972,7 @@ A literal `icon(name="<x>")` or `icon() {name: "<x>"}` reference whose name is n
 
 **Fix**: Correct the typo, register the custom path in `theme.icons`, or install `@kumikijs/icons` so the built-in name is in scope.
 
-Testing-DSL invariants (currently E0712 to E0717; E0710–E0719 reserved for this purpose) fire only inside test-family definitions and do not require an opt-in flag.
+Testing-DSL invariants (currently E0712 to E0718; E0710–E0719 reserved for this purpose) fire only inside test-family definitions and do not require an opt-in flag.
 
 ### E0712 `episode-mock-invalid`
 
@@ -2148,6 +2148,29 @@ test boom =
 It is reported at the key of each such section. What the section holds is still checked as it is without `panic`, since removing `panic` is one of the two fixes.
 
 **Fix**: Remove `slots` and `effects`. A reducer that panics commits no slot and emits no effect ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)), so its message is what there is to assert. To assert a state instead, remove `panic`.
+
+### E0718 `test-expects-nothing`
+
+An `expect` writes a value that holds whatever the run does. There are two:
+
+- An `episode-test`'s `no-panics` or `no-errors` with a `Bool` other than the literal `true`. Each key asserts one thing, and `true` is how it is written: `no-panics: false` would neither expect a panic nor forbid one ([Testing §8.6](./testing.md#_8-6-episode-replay)). A value that is not a `Bool` is [E0201](#e0201-type-mismatch).
+- A `reducer-test`'s `panic: ""`. The test passes when the panic's message contains the text, and every message contains the empty one ([Testing §8.2.4](./testing.md#_8-2-4-expecting-a-panic)).
+
+```kumiki invalid
+test replay-checkout =
+    episode-test
+        load   = "checkout.jsonl"
+        mocks  = {}
+        expect = {no-panics: false}
+```
+
+> `` `<no-panics|no-errors>` asserts nothing unless it is `true`: write `<key>: true`, or leave `<key>` out ``
+>
+> `` `panic: ""` asserts nothing, since every message contains the empty text: write a part of the message ``
+
+Only a literal `""` is known to be empty here. An `expect.panic` that evaluates to it fails its test at `diff at: (panic)`.
+
+**Fix**: Write `true`, or a part of the message. To let the replay panic, leave `no-panics` out; `slots-equal` still compares where it ended.
 
 ## E08xx — Runtime Hazards
 

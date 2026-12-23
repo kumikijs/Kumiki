@@ -400,8 +400,8 @@ export const _stdlibTest = {
     mocks: Record<string, EpisodeMockPolicy>;
     expect: {
       slotsEqual?: "from-log" | Record<string, unknown>;
-      noPanics?: boolean;
-      noErrors?: boolean;
+      noPanics?: true;
+      noErrors?: true;
     };
   }): TestResult {
     const { name, app, episodes, mocks, expect } = input;

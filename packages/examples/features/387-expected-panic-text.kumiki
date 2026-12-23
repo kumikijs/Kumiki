@@ -8,7 +8,8 @@
 # pass on any panic whose message holds a 5.
 #
 # A test expects a panic or a state. `{panic: "out of range", slots: {shown: ""}}`
-# is E0717 at `slots`, which nothing would compare.
+# is E0717 at `slots`, which nothing would compare. `{panic: ""}` is E0718, since
+# every message contains the empty text.
 
 slot items : List(Int) = [1, 2]
 slot at    : Int       = 0
