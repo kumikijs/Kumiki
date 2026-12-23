@@ -750,6 +750,12 @@ builtin に、決して描画されない引数が書かれている。値 built
 >
 > `".sort-by" orders by its key as "<" does, which needs a number, Text or Time, but the key is <type>`
 >
+> `".join" joins Text elements, but these are <type> — map each to its text first, as .map(<text>).join(sep) does`
+>
+> `".join" joins Text elements, but these are <type> — map each to its text first`
+>
+> `".join" joins Text elements, but these are <handle>`
+>
 > `Expected <declared> but got <type>: with no map-request, effect "<name>"'s input is the <cap> request`
 >
 > `Expected {slots: {…}} but got <type | {} | a value whose type cannot be decided>: a chained ".run-reducer" starts from its receiver, which has to be a whole state as "run-reducer" answers it`

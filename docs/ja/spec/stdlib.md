@@ -202,7 +202,10 @@ zip(other)                  : List(Tuple(T, U))
 
 `join(sep)` は各要素をそのままつなぐので、`List(Text)` を取る（`Text` を基底とする `nominal` や
 `where` も含む）。それ以外のリストでは呼び出しの位置で [E0201](./errors.md#e0201-type-mismatch)
-になる：`nums : List(Int)` での `nums.join(", ")` は `nums.map($1.show).join(", ")` と書く。
+になる（`[]` のように要素の型が決まっていないリストは照合しない）：`nums : List(Int)` での
+`nums.join(", ")` は `nums.map($1.show).join(", ")` と書く。`map` は対を分解するので、対は両方の
+要素を書く：`m.entries.map($1.show + " " + $2.show).join(", ")`。メッセージが `map` の例を示すのは
+それが何も落とさない場合だけであり、`show` がタグだけになる `Option` のリストには示さない。
 
 **括弧なしショートカット**: 引数なしメソッド（`is-empty` / `length` / `reverse` / `sort` / `unique` / `head` / `tail` / `last`）は **`()` を省略して field のように書ける**：
 

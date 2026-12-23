@@ -8,7 +8,9 @@
           "tags: new / sale",
           "scores: 3, 10",
           "parts: aGk=|eW8=",
-          "sizes: Small or Large"
+          "sizes: Small or Large",
+          "stock: tea 4, jam 1",
+          "grid: a-b, c"
         ]
       }
     },

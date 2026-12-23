@@ -201,8 +201,12 @@ the first occurrence of each value, in order. A `Decoder` has no `==`, so on a `
 whose element type is or holds one each is [E0201](./errors.md#e0201-type-mismatch).
 
 `join(sep)` writes each element as it is, so it takes a `List(Text)`, a `nominal` or a `where` over
-`Text` included. On any other list it is [E0201](./errors.md#e0201-type-mismatch) at the call: with
-`nums : List(Int)`, `nums.join(", ")` is written `nums.map($1.show).join(", ")`.
+`Text` included. On any other list it is [E0201](./errors.md#e0201-type-mismatch) at the call (one
+whose element type is still open, as `[]`'s is, is not checked): with `nums : List(Int)`,
+`nums.join(", ")` is written `nums.map($1.show).join(", ")`. `map` takes a pair apart, so one is
+written with both its halves: `m.entries.map($1.show + " " + $2.show).join(", ")`. The message
+suggests a `map` only where it leaves nothing out, so none for a list of `Option`s, whose `show` is
+the tag alone.
 
 **Parenthesis-free shortcut**: argument-less methods (`is-empty` / `length` / `reverse` / `sort` / `unique` / `head` / `tail` / `last`) **can omit `()` and be written like a field**:
 

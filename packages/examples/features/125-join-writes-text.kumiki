@@ -3,18 +3,21 @@
 #
 # It writes each element as it is, so a list of anything else is mapped to text
 # first. `show` writes each value as the page does: a number as its digits, a
-# `Bytes` as its base64, a variant as its tag. Without the `map`, each of these is
-# E0201 at the call:
+# `Bytes` as its base64, a variant as its tag. `map` takes a pair apart, so the text
+# of one names both halves. Without the `map`, each of these is E0201 at the call:
 #
-#   scores.join(", ")   # joins Text elements, but these are Int
-#   parts.join("|")     # joins Text elements, but these are Bytes
+#   scores.join(", ")         # joins Text elements, but these are Int
+#   parts.join("|")           # joins Text elements, but these are Bytes
+#   stock.entries.join(", ")  # joins Text elements, but these are Tuple(Text, Int)
 
 type Size = Small | Large
 
-slot tags   : List(Text)  = ["new", "sale"]
-slot scores : List(Int)   = [3, 10]
-slot parts  : List(Bytes) = [Bytes.from-text("hi"), Bytes.from-text("yo")]
-slot sizes  : List(Size)  = [Small, Large]
+slot tags   : List(Text)       = ["new", "sale"]
+slot scores : List(Int)        = [3, 10]
+slot parts  : List(Bytes)      = [Bytes.from-text("hi"), Bytes.from-text("yo")]
+slot sizes  : List(Size)       = [Small, Large]
+slot stock  : Map(Text, Int)   = {"tea": 4, "jam": 1}
+slot grid   : List(List(Text)) = [["a", "b"], ["c"]]
 
 reducer add on=ui.click(Add)
     do= tags := tags.push("last")
@@ -27,6 +30,8 @@ tile App = column(
   text("scores: " + scores.map($1.show).join(", ")),
   text("parts: " + parts.map($1.show).join("|")),
   text("sizes: " + sizes.map($1.show).join(" or ")),
+  text("stock: " + stock.entries.map($1.show + " " + $2.show).join(", ")),
+  text("grid: " + grid.map($1.join("-")).join(", ")),
   Add)
 
 app JoinWritesText
