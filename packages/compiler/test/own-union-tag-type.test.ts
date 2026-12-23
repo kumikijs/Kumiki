@@ -29,7 +29,9 @@ slot step : Step = Hold
 slot rec : {s: Step} = {s: Hold}
 slot lf : FL = Nil
 slot b : Bool = true
-slot n : Int = 0`;
+slot n : Int = 0
+fn none-first(c: Bool) = if c then None else Some(1.5)
+fn some-first(c: Bool) = if c then Some(1.5) else None`;
 
 /** The messages `n := <expr> + 1` draws: the operand's type is what `+` names when it is no number. */
 const operandErrors = (expr: string, defs = UNIONS): string[] =>
@@ -412,6 +414,27 @@ describe("the type of values that are one of several readings does not depend on
     ["a List whose first item decides it", "[Tag(1.5), Untagged]", "List(Tagged(Float))"],
     ["an if of None, then Some", "(if b then None else Some(1.5))", "Option(Float)"],
     ["an if of Some, then None", "(if b then Some(1.5) else None)", "Option(Float)"],
+    [
+      "an if of None on both sides, which neither decides",
+      "(if b then None else None)",
+      "Option(?)",
+    ],
+    [
+      "a match of None, then Some",
+      "(match step with | Hold -> None | _ -> Some(1.5))",
+      "Option(Float)",
+    ],
+    [
+      "a match of Some, then None",
+      "(match step with | Hold -> Some(1.5) | _ -> None)",
+      "Option(Float)",
+    ],
+    ["a List of None, then Some", "[None, Some(1.5)]", "List(Option(Float))"],
+    ["a List of Some, then None", "[Some(1.5), None]", "List(Option(Float))"],
+    ["a Map whose last value is Some", '{"a": None, "b": Some(1.5)}', "Map(Text, Option(Float))"],
+    ["a Map whose first value is Some", '{"a": Some(1.5), "b": None}', "Map(Text, Option(Float))"],
+    ["a fn with no -> answering None, then Some", "none-first(b)", "Option(Float)"],
+    ["a fn with no -> answering Some, then None", "some-first(b)", "Option(Float)"],
     [
       "an if of records, the else's field deciding it",
       "(if b then {v: None} else {v: Some(1.5)})",
