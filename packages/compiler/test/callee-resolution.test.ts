@@ -995,7 +995,7 @@ tile App = column(text("x"))`);
     }
   });
 
-  // Both sides of the comparison were `undefined`, so the test passed whatever the reducer wrote.
+  // Read as fields of nothing, both sides would be `undefined` and compare equal.
   it("reports it in a reducer-test's given and expect", () => {
     const src = `type Stamp = nominal Time
 slot at : Stamp = Time.now

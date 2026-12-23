@@ -5,8 +5,7 @@
 #   Time.now        is  Time.now()
 #   Mood.show       is  the text of the value Mood, not a call
 #
-# `NoteId.fresh` was read as the field `fresh` of nothing, so `latest` held
-# no id and no diagnostic said why. A member the type has not, `Stamp.now` on
+# So `latest` below holds an id. A member the type has not, `Stamp.now` on
 # `type Stamp = nominal Time`, is E0116 in both spellings, and one written
 # without its argument, `Int.parse`, is E0213.
 #
