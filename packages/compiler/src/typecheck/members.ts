@@ -16,13 +16,14 @@ import {
   type Pos,
   type TypeExpr,
 } from "../ast.ts";
-import { FIELD_ACCESS_SHORTCUTS, METHOD_MIN_ARGS } from "../codegen.ts";
+import { FIELD_ACCESS_SHORTCUTS, fragmentCall, METHOD_MIN_ARGS } from "../codegen.ts";
 import { keyRepresentation } from "../key-representation.ts";
 import {
   type FragmentArgument,
   type FragmentPositional,
   type FragmentPositionals,
   fragmentArgument,
+  fragmentBinds,
   hasMember,
   isReceiver,
   type Receiver,
@@ -39,7 +40,7 @@ import {
 } from "../stdlib-types.ts";
 import { unwrappedType } from "./against.ts";
 import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } from "./context.ts";
-import { container, inferType, primFieldType, typeName } from "./infer.ts";
+import { container, inferType, isKnown, keepWritten, primFieldType, typeName } from "./infer.ts";
 import { firstUnionHolding } from "./patterns.ts";
 
 type MemberClass = "field" | "member" | "union-member" | "unknown" | "undecidable";
@@ -280,7 +281,7 @@ function placedTags(
       const other = unaliasType(inferType(arg, sym, ctx), sym);
       if (other?.kind !== "TypeApp" || other.name !== t.name) continue;
       for (const [at, a] of other.args.entries()) place(at, tagsOfType(a, sym));
-    } else if (param !== null && param !== "Int") {
+    } else if (param !== null && param !== "self-any-T" && param !== "Int") {
       place(TYPE_ARGUMENT_OF[param], tagsOf(arg, sym, ctx));
     }
   }
@@ -326,36 +327,100 @@ export function fragmentBindings(
     : [only, null];
 }
 
+/** Whether `a`, a fragment argument, names a `fn` bare, which stands for a call the method makes. */
+export function isFragmentFnName(a: Expr, sym: SymbolTable, ctx: Ctx): a is Expr & { kind: "Ref" } {
+  return (
+    a.kind === "Ref" && !ctx.localBinds.has(a.name) && !sym.slots.has(a.name) && sym.fns.has(a.name)
+  );
+}
+
+/**
+ * The expression a fragment argument stands for: itself, or, for a bare `fn` name, the call the
+ * lowering makes of it.
+ */
+export function fragmentBody(a: Expr, sym: SymbolTable, ctx: Ctx): Expr {
+  if (!isFragmentFnName(a, sym, ctx)) return a;
+  return fragmentCall(a.name, sym.fns.get(a.name)?.params.length ?? 0, a.pos);
+}
+
+/**
+ * The scope `body`, `call`'s fragment over `recv`, is read in, with its positionals bound, and the
+ * accumulator where the method is a `fold`, whose type `$1` has there. Every reading of a fragment
+ * takes its scope from here, so its check and the type of its call cannot bind a positional two ways.
+ */
+export function bindFragment(
+  recv: TypeExpr | null,
+  call: Expr & { kind: "MethodCall" },
+  body: Expr,
+  sym: SymbolTable,
+  ctx: Ctx,
+): { scope: Ctx; acc: Accumulator | null } {
+  const fragment = fragmentArgument(call.method);
+  const [first, second] = fragmentBindings(recv, call, sym, ctx);
+  // `fold`'s fragment answers the next `$1`, so `$1` and its result share the accumulator's type.
+  const acc =
+    fragment?.second === "element" ? accumulatorType(first, second, body, sym, ctx) : null;
+  const scope = innerScope(ctx);
+  bindLocal(scope, "$1", acc?.type ?? first);
+  const shape = fragment?.second === "pair-value" ? fragmentShape(recv, call, sym, ctx) : undefined;
+  if (shape === "value" || shape === "key") {
+    scope.localBinds.delete("$2");
+    scope.localTypes.delete("$2");
+    scope.oneValueFragment = { method: call.method, hides: ctx.localBinds.has("$2"), shape };
+  } else if (fragment !== undefined && fragmentBinds(fragment) === 2) {
+    bindLocal(scope, "$2", second);
+  }
+  return { scope, acc };
+}
+
 /** How many times `accumulatorType` reads the fragment, each time with the type it widened to. */
 const ACCUMULATOR_READINGS = 4;
+
+/** `fold`'s accumulator, and the fragment's result as it was last read, `null` where undecided. */
+type Accumulator = { type: TypeExpr; result: TypeExpr | null };
 
 /**
  * `fold`'s accumulator: the fragment's result type where only the init's type fits it (an `Int`
  * init answered a `Float`) or where it fills a hole the init's type leaves (`[]` answered a
- * `List(Int)`), otherwise the init's type, so a tie or a mismatch keeps what the init gives. A
- * widened type is the next `$1`, so the fragment is read again with it until it answers no wider
- * one, at most `ACCUMULATOR_READINGS` times. `null` when the init has no type.
+ * `List(Int)`), otherwise the init's type, so a tie or a mismatch keeps what the init gives. The
+ * value is the init's or an answer's, so it was written as any tag either was. A type that changes
+ * is the next `$1`, so the fragment is read again with it until it answers nothing new, at most
+ * `ACCUMULATOR_READINGS` times. `null` when the init has no type.
  */
-export function accumulatorType(
+function accumulatorType(
   init: TypeExpr | null,
   elem: TypeExpr | null,
   body: Expr,
   sym: SymbolTable,
   ctx: Ctx,
-): TypeExpr | null {
-  if (init === null) return null;
+): Accumulator | null {
+  if (init === null || !isKnown(init, sym)) return null;
   let acc = init;
+  let result: TypeExpr | null = null;
   for (let reading = 0; reading < ACCUMULATOR_READINGS; reading++) {
     const scope = innerScope(ctx);
     bindLocal(scope, "$1", acc);
     bindLocal(scope, "$2", elem);
-    const result = inferType(body, sym, scope);
-    if (result === null || !assignable(acc, result, sym)) return acc;
-    const widens = !assignable(result, acc, sym) || holes(result) < holes(acc);
-    if (!widens) return acc;
-    acc = result;
+    result = inferType(body, sym, scope);
+    if (result === null) return { type: acc, result };
+    const fits = assignable(result, acc, sym);
+    const holds = assignable(acc, result, sym);
+    if (!fits && !holds) return { type: acc, result };
+    const widens = holds && (!fits || holes(result) < holes(acc));
+    const next = keepWritten(widens ? result : acc, [acc, result]);
+    if (!widens && writtenTags(next) === writtenTags(acc)) return { type: next, result };
+    acc = next;
   }
-  return acc;
+  // The tags of a further answer are not known, so the value is claimed to be written as none.
+  return { type: keepWritten(acc, [null]), result };
+}
+
+/** The tags written at each place of `t`, as one text. */
+function writtenTags(t: TypeExpr): string {
+  const here = new Set(writtenVariants(t)?.map((v) => v.tag));
+  const within =
+    t.kind === "TypeApp" ? t.args : t.kind === "TypeRecord" ? t.fields.map((f) => f.type) : [];
+  return `${[...here].sort().join("|")}(${within.map(writtenTags).join(",")})`;
 }
 
 /** How many `?` a type leaves undecided. */

@@ -57,6 +57,8 @@ reducer go on=ui.click(Btn) do=
     ["List.concat, a list", "xs := xs.concat(ts)", "ts)", "Expected List(Int) but got List(Text)"],
     ["List.concat, a literal", `xs := xs.concat(["a"])`, '"a"])', "Expected Int but got Text"],
     ["List.contains", `b := xs.contains("a")`, '"a")', "Expected Int but got Text"],
+    ["List.zip, no List", "n := xs.zip(5).length", "5).length", "Expected List(?) but got Int"],
+    ["List.zip, a Set", "n := xs.zip(s).length", "s).length", "Expected List(?) but got Set(Text)"],
     ["Map.has", "b := m.has(1)", "1)", "Expected Text but got Int"],
     ["Map.get", "n := m.get(1).get-or(0)", "1).get-or(0)", "Expected Text but got Int"],
     ["Map.get-or's key", "n := m.get-or(1, 0)", "1, 0)", "Expected Text but got Int"],
@@ -146,6 +148,18 @@ reducer go on=ui.click(Btn) do=
     n := byNum.get(1).map($1.length).get-or(0) + byColor.get-or(Red, 0)
     txt := byNum.get-or(1, "none")`),
       ),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ["a List of another element", "xs.zip(ts)"],
+    ["an empty literal", "xs.zip([])"],
+    ["a nominal List", "xs.zip(tags)"],
+    ["a value whose type is undecided", "xs.zip(xs.fold({}, $1))"],
+  ])("takes %s as the other of a zip, whose element is its own", (_, call) => {
+    const defs = `${SLOTS}\ntype Tags = nominal List(Text)\nslot tags : Tags = ["a"]`;
+    expect(
+      pointedErrorsOf(app(`${defs}\nreducer go on=ui.click(Btn) do= n := ${call}.length`)),
     ).toEqual([]);
   });
 
@@ -264,11 +278,15 @@ describe("an Int literal past the safe range as a member argument the receiver t
   const reported = (call: string) =>
     pointedErrorsOf(probe(call)).map(({ code, text }) => ({ code, text }));
 
-  // A `self` parameter takes the literal inside a literal of the receiver's own type.
+  // A `self` or `self-any-T` parameter takes the literal inside a literal of the receiver's own type.
   const pastBound = (receiver: string, param: string): readonly string[] =>
-    param !== "self" ? [BIG] : receiver === "Map" ? [`{${BIG}: 1}`, `{1: ${BIG}}`] : [`[${BIG}]`];
+    !param.startsWith("self")
+      ? [BIG]
+      : receiver === "Map"
+        ? [`{${BIG}: 1}`, `{1: ${BIG}}`]
+        : [`[${BIG}]`];
   const inBound = (receiver: string, param: string | null): string =>
-    param !== "self" ? "1" : receiver === "Map" ? "{1: 1}" : "[1]";
+    !param?.startsWith("self") ? "1" : receiver === "Map" ? "{1: 1}" : "[1]";
 
   // Each typed position of each call the arity allows, the short call of a member that reads one
   // included, with the literal there and an argument in range everywhere else.
