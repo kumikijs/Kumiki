@@ -1149,8 +1149,8 @@ describe("a branch's `let` leaves the type of the name after the `if` alone", ()
 });
 
 describe("a bind with no type of its own, over a slot of its name", () => {
-  // `.map` with a fragment answers no type today, and a `log.write` effect's failure has no declared
-  // type, so each `name` / `key` below is a bind with no type, over the slot `name : Text` /
+  // A `.fold` that starts from `{}` answers no type, and a `log.write` effect's failure has no
+  // declared type, so each `name` / `key` below is a bind with no type, over the slot `name : Text` /
   // `key : Text`. Each row reads it into an `Int` slot and a `Text` one: a bind that took the
   // slot's `Text` is reported at the first, and one that has a type of its own at the second.
   const SLOTS = `slot n    : Int       = 0
@@ -1166,33 +1166,33 @@ effect e cap=log.write in=Unit out=Result(Unit, Text) map-request={level: "info"
   it.each([
     [
       "a `let … in`",
-      onClick(`n := let name = xs.map($1) in name
-    t := let name = xs.map($1) in name`),
+      onClick(`n := let name = xs.fold({}, $1) in name
+    t := let name = xs.fold({}, $1) in name`),
     ],
     [
       "a `let` statement",
-      onClick(`let name = xs.map($1)
+      onClick(`let name = xs.fold({}, $1)
     n := name
     t := name`),
     ],
     [
       "a `for`",
-      onClick(`for name in xs.map($1) {
+      onClick(`for name in xs.fold({}, $1) {
       n := name
       t := name
     }`),
     ],
     [
       "a match arm",
-      onClick(`n := match xs.map($1).head with | Some(name) -> name | None -> n
-    t := match xs.map($1).head with | Some(name) -> name | None -> t`),
+      onClick(`n := match xs.fold({}, $1).head with | Some(name) -> name | None -> n
+    t := match xs.fold({}, $1).head with | Some(name) -> name | None -> t`),
     ],
     [
       "an effect trigger's failure",
       `reducer r on=e.err(key, _) do= n := key
     t := key`,
     ],
-    ["a `for` in a tile", "tile T = column(for name in xs.map($1) text(name.size.show))"],
+    ["a `for` in a tile", "tile T = column(for name in xs.fold({}, $1) text(name.size.show))"],
   ])("reports nothing when %s binds it", (_, defs) => {
     expect(summaries(defs)).toEqual([]);
   });
@@ -1204,13 +1204,13 @@ effect e cap=log.write in=Unit out=Result(Unit, Text) map-request={level: "info"
   it.each([
     [
       "a `let … in`",
-      onClick(`t := let name = xs.map($1) in name
+      onClick(`t := let name = xs.fold({}, $1) in name
     n := name`),
       "E0201 Expected Int but got Text",
     ],
     [
       "a `for`",
-      onClick(`for name in xs.map($1) {
+      onClick(`for name in xs.fold({}, $1) {
       t := name
     }
     n := name`),
@@ -1218,7 +1218,7 @@ effect e cap=log.write in=Unit out=Result(Unit, Text) map-request={level: "info"
     ],
     [
       "a tile's `for`",
-      `tile T = column(for name in xs.map($1) text("x"), text(name.size.show))`,
+      `tile T = column(for name in xs.fold({}, $1) text("x"), text(name.size.show))`,
       'E0108 Type "Text" has no member ".size" — it is a member of Map / Set',
     ],
   ])("reads the slot again once %s ends", (_, defs, expected) => {
@@ -1230,11 +1230,11 @@ describe("a `bind=` root that a local shadows", () => {
   // The lowering writes a bind's root slot whatever shadows it, so the checker refuses a local
   // root whether or not the local has a type; its type is never what the bind is checked by.
   it.each([
-    ["input", "no type", "slot draft : List(Int) = []", "draft", "xs.map($1)"],
+    ["input", "no type", "slot draft : List(Int) = []", "draft", "xs.fold({}, $1)"],
     ["input", "a type", "slot draft : List(Int) = []", "draft", "ys"],
-    ["check", "no type", 'slot flag : Text = ""', "flag", "xs.map($1)"],
+    ["check", "no type", 'slot flag : Text = ""', "flag", "xs.fold({}, $1)"],
     ["check", "a type", 'slot flag : Text = ""', "flag", "bs"],
-    ["editable", "no type", "slot id : EffectId = EffectId.none", "id", "xs.map($1)"],
+    ["editable", "no type", "slot id : EffectId = EffectId.none", "id", "xs.fold({}, $1)"],
     ["editable", "a type", "slot id : EffectId = EffectId.none", "id", "ys"],
   ])("is E0229 on %s, for a `for` variable with %s", (control, _, slot, name, list) => {
     const defs = `${slot}
