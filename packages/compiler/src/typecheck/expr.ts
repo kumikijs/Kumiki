@@ -2,7 +2,7 @@ import { nearestName } from "@kumikijs/runtime/text-distance";
 import { elementType, nominallyComparable, typeToString, unaliasType } from "../assignable.ts";
 import { type Expr, type FragmentShape, numberLiteral, type Pos, type TypeExpr } from "../ast.ts";
 import { isQualifierName, RUN_REDUCER, visitDecodedParts } from "../builtin-calls.ts";
-import { fragmentCall, KNOWN_METHODS, METHOD_MIN_ARGS } from "../codegen.ts";
+import { KNOWN_METHODS, METHOD_MIN_ARGS } from "../codegen.ts";
 import { decoderKeyError, heldDecoder, noEquality, undecodableErrors } from "../held-decoder.ts";
 import { showShapeOf } from "../show-shape.ts";
 import {
@@ -59,11 +59,12 @@ import {
   qualifiedMember,
 } from "./infer.ts";
 import {
-  accumulatorType,
+  bindFragment,
   classifyFieldAccess,
   classifyMember,
-  fragmentBindings,
+  fragmentBody,
   fragmentShape,
+  isFragmentFnName,
   KEY_READER_NAMES,
   keyKindOfReader,
   receiverBeside,
@@ -502,7 +503,6 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
             continue;
           }
           // A bare `fn` name is checked as the call the lowering makes of it.
-          let body: Expr = a;
           if (isFragmentFnName(a, sym, ctx)) {
             ctx.fragmentFnCallsSeen?.push({ name: a.name, pos: a.pos });
             if (lacksMember) continue;
@@ -510,28 +510,15 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
             if (!checkFragmentFnArity(a, arity, e.method, fragment, recvType, shape, errors)) {
               continue;
             }
-            body = fragmentCall(a.name, arity, a.pos);
           }
-          const [p1, p2] = fragmentBindings(recvType, e, sym, ctx);
-          // `fold`'s fragment answers the next `$1`, so `$1` and its result share the
-          // accumulator's type.
-          const acc =
-            fragment.second === "element" ? accumulatorType(p1, p2, body, sym, ctx) : null;
-          const inner = innerScope(ctx);
-          bindLocal(inner, "$1", acc ?? p1);
-          if (shape === "value" || shape === "key") {
-            inner.localBinds.delete("$2");
-            inner.localTypes.delete("$2");
-            inner.oneValueFragment = { method: e.method, hides: ctx.localBinds.has("$2"), shape };
-          } else if (fragmentBinds(fragment) === 2) {
-            bindLocal(inner, "$2", p2);
-          }
+          const body = fragmentBody(a, sym, ctx);
+          const { scope: inner, acc } = bindFragment(recvType, e, body, sym, ctx);
           checkExpr(body, sym, errors, inner);
           if (e.method === "sort-by" && i === 0) {
             checkSortKey(inferType(body, sym, inner), a.pos, recvType, sym, errors);
           }
           const declared =
-            acc ??
+            acc?.type ??
             memberArgType(recvType, e.method, i, e.args.length, sym) ??
             fragmentAnswerType(recvType, e.method, sym);
           if (declared !== null) checkAgainst(body, declared, sym, errors, inner);
@@ -676,12 +663,6 @@ function asWritten(e: Expr | undefined, type: TypeExpr): string {
 const leftToTheCount = (): void => undefined;
 
 const checkedAbove = (): void => undefined;
-
-function isFragmentFnName(a: Expr, sym: SymbolTable, ctx: Ctx): a is Expr & { kind: "Ref" } {
-  return (
-    a.kind === "Ref" && !ctx.localBinds.has(a.name) && !sym.slots.has(a.name) && sym.fns.has(a.name)
-  );
-}
 
 function checkFragmentFnArity(
   a: Expr & { kind: "Ref" },

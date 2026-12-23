@@ -16,13 +16,14 @@ import {
   type Pos,
   type TypeExpr,
 } from "../ast.ts";
-import { FIELD_ACCESS_SHORTCUTS, METHOD_MIN_ARGS } from "../codegen.ts";
+import { FIELD_ACCESS_SHORTCUTS, fragmentCall, METHOD_MIN_ARGS } from "../codegen.ts";
 import { keyRepresentation } from "../key-representation.ts";
 import {
   type FragmentArgument,
   type FragmentPositional,
   type FragmentPositionals,
   fragmentArgument,
+  fragmentBinds,
   hasMember,
   isReceiver,
   type Receiver,
@@ -326,8 +327,54 @@ export function fragmentBindings(
     : [only, null];
 }
 
+/** Whether `a`, a fragment argument, names a `fn` bare, which stands for a call the method makes. */
+export function isFragmentFnName(a: Expr, sym: SymbolTable, ctx: Ctx): a is Expr & { kind: "Ref" } {
+  return (
+    a.kind === "Ref" && !ctx.localBinds.has(a.name) && !sym.slots.has(a.name) && sym.fns.has(a.name)
+  );
+}
+
+/** The expression a fragment argument stands for: itself, or the call a bare `fn` name is. */
+export function fragmentBody(a: Expr, sym: SymbolTable, ctx: Ctx): Expr {
+  if (!isFragmentFnName(a, sym, ctx)) return a;
+  return fragmentCall(a.name, sym.fns.get(a.name)?.params.length ?? 0, a.pos);
+}
+
+/**
+ * The scope `body`, `call`'s fragment over `recv`, is read in, with its positionals bound, and the
+ * accumulator where the method is a `fold`, whose type `$1` has there. Every reading of a fragment
+ * takes its scope from here, so its check and the type of its call cannot bind a positional two ways.
+ */
+export function bindFragment(
+  recv: TypeExpr | null,
+  call: Expr & { kind: "MethodCall" },
+  body: Expr,
+  sym: SymbolTable,
+  ctx: Ctx,
+): { scope: Ctx; acc: Accumulator | null } {
+  const fragment = fragmentArgument(call.method);
+  const [first, second] = fragmentBindings(recv, call, sym, ctx);
+  // `fold`'s fragment answers the next `$1`, so `$1` and its result share the accumulator's type.
+  const acc =
+    fragment?.second === "element" ? accumulatorType(first, second, body, sym, ctx) : null;
+  const scope = innerScope(ctx);
+  bindLocal(scope, "$1", acc?.type ?? first);
+  const shape = fragment?.second === "pair-value" ? fragmentShape(recv, call, sym, ctx) : undefined;
+  if (shape === "value" || shape === "key") {
+    scope.localBinds.delete("$2");
+    scope.localTypes.delete("$2");
+    scope.oneValueFragment = { method: call.method, hides: ctx.localBinds.has("$2"), shape };
+  } else if (fragment !== undefined && fragmentBinds(fragment) === 2) {
+    bindLocal(scope, "$2", second);
+  }
+  return { scope, acc };
+}
+
 /** How many times `accumulatorType` reads the fragment, each time with the type it widened to. */
 const ACCUMULATOR_READINGS = 4;
+
+/** `fold`'s accumulator, and whether the fragment's result fits it (`true` where that is undecided). */
+type Accumulator = { type: TypeExpr; fits: boolean };
 
 /**
  * `fold`'s accumulator: the fragment's result type where only the init's type fits it (an `Int`
@@ -336,13 +383,13 @@ const ACCUMULATOR_READINGS = 4;
  * widened type is the next `$1`, so the fragment is read again with it until it answers no wider
  * one, at most `ACCUMULATOR_READINGS` times. `null` when the init has no type.
  */
-export function accumulatorType(
+function accumulatorType(
   init: TypeExpr | null,
   elem: TypeExpr | null,
   body: Expr,
   sym: SymbolTable,
   ctx: Ctx,
-): TypeExpr | null {
+): Accumulator | null {
   if (init === null) return null;
   let acc = init;
   for (let reading = 0; reading < ACCUMULATOR_READINGS; reading++) {
@@ -350,12 +397,14 @@ export function accumulatorType(
     bindLocal(scope, "$1", acc);
     bindLocal(scope, "$2", elem);
     const result = inferType(body, sym, scope);
-    if (result === null || !assignable(acc, result, sym)) return acc;
-    const widens = !assignable(result, acc, sym) || holes(result) < holes(acc);
-    if (!widens) return acc;
+    if (result === null) return { type: acc, fits: true };
+    const fits = assignable(result, acc, sym);
+    if (!assignable(acc, result, sym)) return { type: acc, fits };
+    const widens = !fits || holes(result) < holes(acc);
+    if (!widens) return { type: acc, fits };
     acc = result;
   }
-  return acc;
+  return { type: acc, fits: false };
 }
 
 /** How many `?` a type leaves undecided. */

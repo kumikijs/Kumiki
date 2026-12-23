@@ -133,7 +133,7 @@ describe("a value match whose arms leave a value out", () => {
 
   it("names the values it can decide beside an arm that hinges on an undecidable item", () => {
     expect(
-      inReducer(`n := match (c, cs.fold(c, $2)) with | (Red, Green) -> 1 | (Green, _) -> 2`),
+      inReducer(`n := match (c, cs.fold({}, $2)) with | (Red, Green) -> 1 | (Green, _) -> 2`),
     ).toEqual([missing("Tuple(Color, ?)", "(Blue, _)")]);
   });
 
@@ -218,8 +218,11 @@ describe("the forms the rule leaves to another diagnostic or another construct",
   });
 
   it.each([
-    ["a scrutinee", `n := match cs.fold(c, $2) with | Red -> 1 | Green -> 2`],
-    ["a tuple item", `n := match (cs.fold(c, $2), o) with | (Red, _) -> 1 | (Green, Some(v)) -> v`],
+    ["a scrutinee", `n := match cs.fold({}, $2) with | Red -> 1 | Green -> 2`],
+    [
+      "a tuple item",
+      `n := match (cs.fold({}, $2), o) with | (Red, _) -> 1 | (Green, Some(v)) -> v`,
+    ],
     ["the props of the tile that fired", `n := match $el.choice with | Red -> 1`],
   ])("leaves %s whose type is undecidable to the run", (_, body) => {
     expect(inReducer(body)).toEqual([]);
@@ -228,18 +231,18 @@ describe("the forms the rule leaves to another diagnostic or another construct",
   it("still reads the other columns of a tuple with an undecidable item", () => {
     expect(
       inReducer(
-        `n := match (cs.fold(c, $2), o) with | (Red, _) -> 1 | (_, Some(v)) -> v | (_, None) -> 0`,
+        `n := match (cs.fold({}, $2), o) with | (Red, _) -> 1 | (_, Some(v)) -> v | (_, None) -> 0`,
       ),
     ).toEqual([]);
     expect(
-      inReducer(`n := match (cs.fold(c, $2), c) with | (_, Red) -> 1 | (_, Green) -> 2`),
+      inReducer(`n := match (cs.fold({}, $2), c) with | (_, Red) -> 1 | (_, Green) -> 2`),
     ).toEqual([missing("Tuple(?, Color)", "(_, Blue)")]);
   });
 });
 
 describe("a value match that no arm matches at run time", () => {
   it("panics, naming where the match is", async () => {
-    const src = withReducer(DEFS, `n := match cs.fold(c, $2) with | Red -> 1`);
+    const src = withReducer(DEFS, `n := match cs.fold({}, $2) with | Red -> 1`);
     const reducer = await loadReducer(src, "r");
     const { line, col } = posOf(src, "match cs.fold");
     const live = { c: { _tag: "Red" }, cs: [{ _tag: "Red" }, { _tag: "Blue" }], n: 0 };

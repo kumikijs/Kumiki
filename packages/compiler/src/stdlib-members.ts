@@ -339,6 +339,29 @@ export function fragmentBinds(fragment: FragmentArgument): 1 | 2 {
   return fragment.second === undefined ? 1 : 2;
 }
 
+/**
+ * The type parameter of each receiver that `map` or `map-err` answers anew: over a `Map(K, V)`,
+ * `map` answers a `Map(K, V')`. A receiver that gains either without a line here is a `tsc` error.
+ */
+const MAPPED_PARAMS = {
+  map: { List: "T", Option: "T", Result: "T", Map: "V" },
+  "map-err": { Result: "E" },
+} as const satisfies {
+  readonly [M in "map" | "map-err"]: { readonly [R in HavingMethod<M>]: FragmentParams[R] };
+};
+
+const MAPPED_ROWS = new Map<string, ReadonlyMap<string, FragmentParams[FragmentReceiver]>>(
+  Object.entries(MAPPED_PARAMS).map(([m, row]) => [m, new Map(Object.entries(row))]),
+);
+
+/** The type parameter of `receiver` that `method` answers anew, or `undefined` where it does not. */
+export function mappedParam(
+  receiver: string,
+  method: string,
+): FragmentParams[FragmentReceiver] | undefined {
+  return MAPPED_ROWS.get(method)?.get(receiver);
+}
+
 const PARAM_ROWS = new Map<string, ReadonlyMap<string, readonly (ReceiverParam | null)[]>>(
   Object.entries(RECEIVER_PARAMS).map(([r, row]) => [r, new Map(Object.entries(row))]),
 );

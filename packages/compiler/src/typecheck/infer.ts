@@ -20,6 +20,7 @@ import { getOrResultType, indexStep, unwrappedType } from "./against.ts";
 import { type Ctx, isBuiltinCall, type SymbolTable } from "./context.ts";
 import { binOpResult, letInScope } from "./expr.ts";
 import { fnResultType } from "./fn.ts";
+import { fragmentCallResult } from "./fragment-result.ts";
 import { memberReceivers, receiverBeside, unionMemberReceiver } from "./members.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { RESERVED_SLOT_NAMES } from "./slot.ts";
@@ -39,7 +40,11 @@ export function primFieldType(primName: PrimName, field: string): TypeExpr | nul
 
 export const prim = (name: PrimName, pos: Pos): TypeExpr => ({ kind: "TypePrim", name, pos });
 
-export const container = (name: string, args: TypeExpr[], pos: Pos): TypeExpr => ({
+export const container = (
+  name: string,
+  args: TypeExpr[],
+  pos: Pos,
+): Extract<TypeExpr, { kind: "TypeApp" }> => ({
   kind: "TypeApp",
   name,
   args,
@@ -128,6 +133,8 @@ export function freshResultType(qualifier: string, pos: Pos, sym: SymbolTable): 
   return assignable(prim("Text", pos), named, sym) ? named : null;
 }
 
+// `null` for a member listed here with no type to give: `fragmentCallResult` answers those that an
+// argument decides.
 function receiverMemberResult(
   recv: TypeExpr | null,
   member: string,
@@ -397,6 +404,7 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
       const recv = receiverBeside(inferType(e.receiver, sym, ctx), e, sym, ctx);
       const decided =
         numberMemberResult(recv, e.method, e.args, sym, ctx, e.pos) ??
+        fragmentCallResult(recv, e, sym, ctx) ??
         receiverMemberResult(recv, e.method, e.args.length, sym, e.pos);
       if (decided) return decided;
       const fixed = METHOD_RESULT.get(e.method);
@@ -700,7 +708,8 @@ export function runReducerState(sym: SymbolTable, pos: Pos): TypeExpr {
   return { kind: "TypeRecord", fields: [{ name: "slots", type: slots, pos }], pos };
 }
 
-function commonType(types: (TypeExpr | null)[], sym: SymbolTable): TypeExpr | null {
+/** The type each of `types` is read as where one value is any of theirs, or `null` where none is. */
+export function commonType(types: (TypeExpr | null)[], sym: SymbolTable): TypeExpr | null {
   const first = types[0];
   if (types.length === 0 || !first) return null;
   for (const t of types.slice(1)) {
