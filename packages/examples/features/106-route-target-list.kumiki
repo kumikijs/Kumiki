@@ -1,0 +1,32 @@
+# Feature (routing.md): a route target renders whatever its body comes to: a
+# list when the body is a `for`, or nothing when it is a `when` that does not
+# hold. The page, and a `route-outlet`, take one node from the route, so such a
+# target is placed there in a `box`, as `box(Shopping)` would place it.
+#
+# `/list` shows `Shopping`, a bare `for`, as the whole page. `/shell/list`
+# shows the same tile in the outlet of `Shell`, and `/shell/note` a `when`
+# that holds only once something has been bought.
+
+slot items  : List(Text) = ["milk", "eggs"]
+slot bought : Int        = 0
+
+reducer buy on=ui.click(Item)
+    do= items := items.filter($1 != $el.id)
+        bought := bought + 1
+
+tile Item in=Text = button(text=$1) {id: $1}
+tile Shopping     = for x in items Item(x)
+tile Note         = when(bought > 0, text("bought " + bought.show))
+tile Home         = column(heading("home"))
+tile Shell
+    sub-routes = {
+        "/shell/list" -> Shopping,
+        "/shell/note" -> Note,
+        "/shell"      -> Home
+    }
+    = column(text("shell"), route-outlet())
+
+app RouteTargetList
+    caps   = []
+    routes = {"/list" -> Shopping, "/shell/*" -> Shell, "/" -> Home, "/404" -> Home}
+    init   = []

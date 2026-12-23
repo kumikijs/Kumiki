@@ -19,20 +19,20 @@ export function routeChain(route: ParsedRoute): string[] {
   return child === undefined || child === route.pattern ? [route.pattern] : [route.pattern, child];
 }
 
-function injectRouteOutlet(node: TileNode, child: TileNode): boolean {
-  if (!node || typeof node !== "object") return false;
-  if ((node as { kind?: string }).kind === "route-outlet") {
-    (node as { children: TileNode[] }).children = [child];
+/** `nodes` is the parent tile's tree: a list, or nothing, where its body comes to one. */
+function injectRouteOutlet(nodes: TileNode | readonly TileNode[] | null, child: TileNode): boolean {
+  if (nodes === null || typeof nodes !== "object") return false;
+  if (isNodeList(nodes)) return nodes.some((node) => injectRouteOutlet(node, child));
+  if (nodes.kind === "route-outlet") {
+    nodes.children = [child];
     return true;
   }
-  const children = (node as { children?: TileNode[] }).children;
-  if (Array.isArray(children)) {
-    for (const c of children) {
-      if (injectRouteOutlet(c, child)) return true;
-    }
-  }
-  return false;
+  const children = (nodes as { children?: TileNode[] }).children;
+  return Array.isArray(children) && injectRouteOutlet(children, child);
 }
+
+const isNodeList = (tree: TileNode | readonly TileNode[]): tree is readonly TileNode[] =>
+  Array.isArray(tree);
 
 export function pickRootTile(app: AppShape, slotValues: Record<string, unknown>): TileNode {
   if (app.routes && app.routes.length > 0) {

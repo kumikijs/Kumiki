@@ -68,6 +68,18 @@ app M caps=[] routes={"/" -> Panel, "/404" -> Panel} init=[]
 
 そもそも引数が要る場面がない。描画されているルートは標準 slot `route`（[§3.2](#_3-2-current-route-state)）にあり、どの tile からも読める。入力を取る tile が tile の本体から呼べることは変わらない — `column(Panel("a"))` は影響を受けず、何も渡さないのはルートの位置だけである。
 
+### 3.1.5 ルートターゲットが描画するもの {#_3-1-5-what-a-route-target-renders}
+
+ターゲットの body は通常の tile の body（[§1.7.1](./language.md#_1-7-1-構文)）なので、リスト（`for`）になることも、何も描画しない（成り立たない `when`）こともある。ページも `route-outlet` もルートからノードを 1 つ受け取る。したがって、**body が 1 つのノード以外になりうるターゲットは、そこに `box` に入れて置かれる**。ルートは `Items` の代わりに `box(Items)` を描画する。
+
+```kumiki
+slot xs : List(Text) = ["a", "b"]
+tile Items = for x in xs text("item " + x)
+app M caps=[] routes={"/" -> Items, "/404" -> Items} init=[]
+```
+
+問うのは body が何に*なりうるか*なので、その時点で何になっているかにかかわらず `box` はある。空になったリストはページに空の `box` を残し、`if c then Items else text("none")` は `c` が変わっても `box` を保つ。リストになりうる、または何も描画しないことがあるのは `for` と `when` であり、`if` と `match` は腕のどれかがそうであるとき、プログラムの tile の呼び出しはその tile か、それに代わりうる `error-boundary` のフォールバックがそうであるときである。それ以外のターゲットは 1 つのノードであり、そのまま置かれる。この `box` はターゲットの一部ではない。`tile.mount(Items)`（[§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount)）は `column(Items)` のときと同じく、`Items` が描画するノードについてのものである。リストの周りにレイアウトが要るターゲットは、`column(for x in xs …)` のようにコンテナを自分で書く。
+
 ---
 
 ## 3.2 現在のルート状態 {#_3-2-current-route-state}

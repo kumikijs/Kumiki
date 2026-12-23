@@ -1,0 +1,44 @@
+{
+  "steps": [
+    {
+      "label": "a for as the whole page renders each item",
+      "do": { "navigate": "/list" },
+      "expect": { "noErrors": true, "domIncludes": ["milk", "eggs"], "domExcludes": ["shell"] }
+    },
+    {
+      "label": "and follows the list as it changes",
+      "do": { "click": "#milk" },
+      "expect": {
+        "noErrors": true,
+        "state": { "items": ["eggs"], "bought": 1 },
+        "domIncludes": ["eggs"],
+        "domExcludes": ["milk"]
+      }
+    },
+    {
+      "label": "the same tile fills the outlet",
+      "do": { "navigate": "/shell/list" },
+      "expect": { "noErrors": true, "domIncludes": ["shell", "eggs"] }
+    },
+    {
+      "label": "so does a when that holds",
+      "do": { "navigate": "/shell/note" },
+      "expect": { "noErrors": true, "domIncludes": ["shell", "bought 1"] }
+    },
+    {
+      "label": "an emptied list leaves the outlet empty",
+      "do": { "navigate": "/shell/list" },
+      "expect": { "noErrors": true, "domIncludes": ["shell", "eggs"] }
+    },
+    {
+      "label": "with nothing in it to render",
+      "do": { "click": "#eggs" },
+      "expect": {
+        "noErrors": true,
+        "state": { "items": [] },
+        "domIncludes": ["shell"],
+        "domExcludes": ["eggs"]
+      }
+    }
+  ]
+}
