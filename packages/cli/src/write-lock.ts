@@ -114,10 +114,38 @@ type Created =
   | { kind: "exists" }
   | { kind: "transient"; code: string };
 
+/**
+ * Creates `lock`, naming this writer, unless it exists. The file is filled in under a name of its own
+ * and linked into place, so no other writer ever finds it empty, however long this one stalls on the way:
+ * an empty lock is taken over as abandoned.
+ */
 function tryCreateLock(lock: string): Created {
+  if (fs.existsSync(lock)) return { kind: "exists" };
+  const token = randomBytes(8).toString("hex");
+  const draft = `${lock}.${token}.tmp`;
+  const drafted = createFilled(draft, token);
+  if (drafted.kind !== "created") return drafted;
+  try {
+    fs.linkSync(draft, lock);
+    return drafted;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") return { kind: "exists" };
+  } finally {
+    unlinkQuietly(draft);
+  }
+  // Not every filesystem has hard links. There the lock is empty until it is filled in, so one that
+  // took as long as the grace period may be another writer's by now: this writer finds out as for
+  // any lock that exists.
+  const startedAt = Date.now();
+  const created = createFilled(lock, token);
+  const late = Date.now() - startedAt >= UNREADABLE_LOCK_GRACE_MS;
+  return created.kind === "created" && late ? { kind: "exists" } : created;
+}
+
+function createFilled(file: string, token: string): Created {
   let fd: number;
   try {
-    fd = fs.openSync(lock, "wx");
+    fd = fs.openSync(file, "wx");
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code ?? "";
     if (code === "EEXIST") return { kind: "exists" };
@@ -125,7 +153,7 @@ function tryCreateLock(lock: string): Created {
     throw e;
   }
   const holder: LockHolder = { pid: process.pid, host: hostname(), threadId };
-  const content = JSON.stringify({ ...holder, token: randomBytes(8).toString("hex") });
+  const content = JSON.stringify({ ...holder, token });
   let open = true;
   try {
     fs.writeSync(fd, content);
@@ -145,7 +173,7 @@ function tryCreateLock(lock: string): Created {
       }
     }
     try {
-      fs.unlinkSync(lock);
+      fs.unlinkSync(file);
     } catch {
       // Already gone; nothing to clean up.
     }

@@ -19,24 +19,22 @@ process.emitWarning = ((warning: string | Error) =>
 
 const lock = writeLockPath(file);
 const open = fs.openSync;
+// Set once this writer has met the lock, or holds it: its own release opens the lock too.
 let met = false;
 fs.openSync = (...args: Parameters<typeof fs.openSync>): number => {
-  try {
-    return open(...args);
-  } catch (e) {
-    const [path, flags] = args;
-    if (!met && path === lock && flags === "wx" && (e as NodeJS.ErrnoException).code === "EEXIST") {
-      met = true;
-      record("met the lock");
-    }
-    throw e;
+  const fd = open(...args);
+  if (!met && args[0] === lock) {
+    met = true;
+    record("met the lock");
   }
+  return fd;
 };
 syncBuiltinESMExports();
 
 record("locking");
 try {
   withWriteLock(file, () => {
+    met = true;
     record(`in ${readFileSync(lock, "utf8")}`);
     if (hold) {
       Atomics.store(hold, 0, 1);

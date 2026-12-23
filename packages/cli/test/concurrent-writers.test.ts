@@ -100,19 +100,15 @@ const RACER = [
   "const saw = [];",
   "const open = fs.openSync;",
   "fs.openSync = (path, flags, ...rest) => {",
-  "  try {",
-  "    return open(path, flags, ...rest);",
-  "  } catch (e) {",
-  '    if (e.code === "EEXIST" && resolve(String(path)) === resolve(lock)) {',
-  "      try {",
-  '        const { pid } = JSON.parse(fs.readFileSync(lock, "utf8"));',
-  "        if (!saw.includes(pid)) saw.push(pid);",
-  "      } catch {",
-  "        // Released, or not filled in yet, before it could be read.",
-  "      }",
+  "  if (resolve(String(path)) === resolve(lock)) {",
+  "    try {",
+  '      const { pid } = JSON.parse(fs.readFileSync(lock, "utf8"));',
+  "      if (pid !== process.pid && !saw.includes(pid)) saw.push(pid);",
+  "    } catch {",
+  "      // Released before it could be read.",
   "    }",
-  "    throw e;",
   "  }",
+  "  return open(path, flags, ...rest);",
   "};",
   "syncBuiltinESMExports();",
   `const { addDef } = await import(${JSON.stringify(MUTATE)});`,
@@ -150,7 +146,7 @@ async function race(setup: () => void = () => {}): Promise<Racer[]> {
     if (contended) return results;
     expect(
       attempt,
-      `in ${RACE_ATTEMPTS} attempts no writer found the lock held by another: either they missed the start instant and ran one after another, or the lock is no longer created exclusively (no EEXIST was ever observed)`,
+      `in ${RACE_ATTEMPTS} attempts no writer found the lock held by another: either they missed the start instant and ran one after another, or the lock no longer keeps the others out`,
     ).toBeLessThan(RACE_ATTEMPTS);
   }
 }
