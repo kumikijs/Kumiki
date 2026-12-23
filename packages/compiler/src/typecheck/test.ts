@@ -32,6 +32,7 @@ import {
   type TestKind,
   type TestPart,
   testSections,
+  type WrittenSection,
 } from "../test-sections.ts";
 import { checkAgainst, effectInput, emitArityError } from "./against.ts";
 import {
@@ -413,7 +414,9 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
       reducerExpect: true,
       misplacedWildcard: (w) => misplacedWildcards(t).has(w),
     };
-    for (const f of sectionsOf(t, "reducer-test", "expect", errors)) {
+    const sections = sectionsOf(t, "reducer-test", "expect", errors);
+    checkOneOutcome(sections, errors);
+    for (const f of sections) {
       switch (f.section) {
         case "slots":
           if (requireRecord(f.value, "expect.slots", errors)) {
@@ -455,12 +458,31 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
   // A tile-test's `expect` is a tile expression, checked by `checkTileExpr`.
 }
 
+/** A reducer-test expects the reducer to panic or to leave a state, and only one of them is compared. */
+function checkOneOutcome(
+  sections: readonly WrittenSection<"reducer-test", "expect">[],
+  errors: KumikiError[],
+): void {
+  if (!sections.some((f) => f.section === "panic")) return;
+  for (const f of sections) {
+    if (f.section === "panic") continue;
+    errors.push({
+      code: "E0717",
+      kind: "test-expect-conflict",
+      message:
+        `\`${f.section}\` is not compared in an \`expect\` with \`panic\`, which passes on the panic's message alone: ` +
+        `remove \`${f.section}\`, or remove \`panic\` to expect the state the reducer leaves`,
+      pos: f.pos,
+    });
+  }
+}
+
 function sectionsOf<K extends TestKind, P extends TestPart>(
   t: TestDef,
   kind: K,
   part: P,
   errors: KumikiError[],
-): { section: SectionName<K, P>; value: Expr }[] {
+): WrittenSection<K, P>[] {
   return testSections(t, kind, part, (f) => {
     errors.push({
       code: "E0714",

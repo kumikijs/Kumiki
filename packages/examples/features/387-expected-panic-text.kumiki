@@ -6,6 +6,9 @@
 # `panic: 5` is E0201 (`Expected Text but got Int`), as `panic: true` is (`… got
 # Bool`): the runner looks for the value's text inside the message, so `5` would
 # pass on any panic whose message holds a 5.
+#
+# A test expects a panic or a state. `{panic: "out of range", slots: {shown: ""}}`
+# is E0717 at `slots`, which nothing would compare.
 
 slot items : List(Int) = [1, 2]
 slot at    : Int       = 0

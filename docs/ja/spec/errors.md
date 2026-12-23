@@ -1932,7 +1932,7 @@ strict-icons 検査は `check(program, { strictIcons: true, iconNames })` で有
 
 **修正**：タイポを直す、カスタムパスを `theme.icons` に登録する、または `@kumikijs/icons` をインストールして組み込み名を有効化する。
 
-テスト DSL 不変条件（現時点では E0712 / E0713 / E0714 / E0715 / E0716。E0710–E0719 はこの用途のために予約）は test 系定義の内部でのみ発火し、オプトインフラグを必要としない。
+テスト DSL 不変条件（現時点では E0712 / E0713 / E0714 / E0715 / E0716 / E0717。E0710–E0719 はこの用途のために予約）は test 系定義の内部でのみ発火し、オプトインフラグを必要としない。
 
 ### E0712 `episode-mock-invalid`
 
@@ -2082,6 +2082,32 @@ test oops-as-click =
 イベントは、先頭と名前が同じなら同じである：`ui.click`、`app.error`、`persist.err`、`timer`。tile と route のイベントは、両方が名指す tile またはパターンにも縛られ、引数なしで書いたもの（`type: tile.mount`）はどの tile・パターンのそのイベントでもある。`<trigger>` は `on=` が書くとおりのトリガで、effect の結果の束縛と timer の引数は除く。`<its event>` はテストが書く形なので、ui トリガの tile は `type` ではなく `target` に入る。reducer は `reducer-test` の対象、または `property-test` の invariant が走らせる reducer である。1 つも走らせない invariant は、イベントを何にも縛らない。`target` は、そのイベントで実行される唯一の reducer に縛られる。`type` を書かないときはテストが走らせる reducer であり、複数の reducer がそのイベントで実行されるときはどれにも縛られない。`ui.*` のトリガではトリガの tile、`on=ui.click(_)` ならどの tile でも、またはそのイベントのハンドラで reducer を名指す tile（`on=ui.click(Sink)` に対する `tile Plus = button(onClick=tap)`）である。トリガの `#id` はテストには書かず、`type` を書かないときにプログラムに無い tile を名指すと [E0105](#e0105-undef-tile) になる。timer ではトリガの `name=` であり、`name=` の無いトリガは `target` を取らない。それ以外のイベントに書いた `target` は読まれない。`type` と `target` の両方が誤っているときは、`type` だけを報告する。プログラムに無い reducer のテスト（[E0102](#e0102-undef-reducer)）は報告されない。それ自体ですでに誤っている `type` は、それだけが報告される：未定義の effect（[E0104](#e0104-undef-effect-init-not-effect-call)）や tile（[E0105](#e0105-undef-tile)）、effect が持たない結果（[E0108](#e0108-undef-member)）、`null` やワイルドカードのようにイベントを名指さないものを書いた `type` である。未定義の tile を名指す `target` は [E0105](#e0105-undef-tile) になってトリガとは照合されないが、`type` は照合される。したがって `on=ui.click(B)` に対して `type: ui.hover, target: Nope` は 2 つ報告される：`Nope` の位置の E0105 と、`type` の位置の E0716 である。
 
 **修正**：reducer が実行されるイベントを書く、テストが書くイベントで実行される reducer をテストする、または `type` を書かない。
+
+### E0717 `test-expect-conflict`
+
+`reducer-test` の `expect` が、`panic` と並べて `slots` または `effects` を書いている。テストが期待するのは、reducer が panic することか、状態を残すことのどちらかであり、両方ではない：panic を期待するテストはメッセージだけで通る（[テスト §8.2.4](./testing.md#_8-2-4-expecting-a-panic)）ので、並べて書いた状態は何とも比較されない。
+
+```kumiki invalid
+slot count : Int = 0
+
+reducer inc on=ui.click(B) do= panic("overflow")
+
+tile B   = button(text="+")
+tile App = column(B, text(count.show))
+
+test boom =
+    reducer-test inc
+        given  = {slots: {count: 0}, event: {type: ui.click, target: B}}
+        expect = {panic: "overflow", slots: {count: 99}}
+```
+
+`inc` は 99 を書き込まないが、この検査が無ければテストは通る。
+
+> `` `<section>` is not compared in an `expect` with `panic`, which passes on the panic's message alone: remove `<section>`, or remove `panic` to expect the state the reducer leaves ``
+
+該当する各セクションのキーの位置で報告する。`panic` を取り除くのも 2 つの直し方の 1 つなので、セクションの中身は `panic` が無いときと同じように検査する。
+
+**修正**：`slots` と `effects` を取り除く。panic した reducer は slot を 1 つもコミットせず、effect も発行しない（[ライフサイクル §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)）ので、アサートできるのはメッセージである。状態をアサートするなら `panic` を取り除く。
 
 ## E08xx — ランタイムハザード
 

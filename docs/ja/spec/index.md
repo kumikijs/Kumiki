@@ -154,6 +154,7 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [E0714](./errors.md#e0714-test-section-unknown) | `test-section-unknown` | effect | テスト |
 | [E0715](./errors.md#e0715-for-all-no-generator) | `for-all-no-generator` | effect | テスト |
 | [E0716](./errors.md#e0716-test-event-mismatch) | `test-event-mismatch` | effect | テスト |
+| [E0717](./errors.md#e0717-test-expect-conflict) | `test-expect-conflict` | effect | テスト |
 | [E0801](./errors.md#e0801-unimplemented-method) | `unimplemented-method` | fn | 標準ライブラリ |
 | [E0802](./errors.md#e0802-unimplemented-function) | `unimplemented-function` | fn | 標準ライブラリ |
 | [E0803](./errors.md#e0803-unimplemented-refinement) | `unimplemented-refinement` | type | コア |
