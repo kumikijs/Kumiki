@@ -175,9 +175,9 @@ Each is filed against the spec or the tools, not the vendors:
   Claude three v5 criteria on both tracks and Gemini five on the spec track,
   and Codex's spec-track program has it too, silently: the bind has no type,
   so nothing checks what it is used as.
-- **`retry=exponential(N, …)` counts attempts; the spec reads as counting
-  retries.** v5's task spec says "at most three attempts in all" to stay clear
-  of it.
+- **`retry=exponential(N, …)` counts attempts; the spec read as counting
+  retries.** `http.md` says attempts since. v5's task spec says "at most three
+  attempts in all" to stay clear of it.
 - **A scenario's `state: {x: {}}` matches any map.** The acceptance criteria
   assert the DOM instead.
 

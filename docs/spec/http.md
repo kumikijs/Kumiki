@@ -354,8 +354,10 @@ effect loadCritical cap=http.get
 | retry | Behavior |
 |---|---|
 | `none` | Do not retry (default) |
-| `linear(N, ms)` | Up to N times, retried at ms intervals |
-| `exponential(N, initial-ms, factor)` | Up to N times, initial-ms the first time, multiplied by factor each time |
+| `linear(N, ms)` | At most N attempts, with ms before each one after the first |
+| `exponential(N, initial-ms, factor)` | At most N attempts, with initial-ms before the second and factor times the previous wait before each one after it |
+
+`N` counts every request sent, the first included, so `N` attempts are at most `N - 1` retries. `exponential(3, 200ms, 2.0)` sends at most three: the first at once, the second 200 ms after the first fails, and the third 400 ms after the second fails. An effect whose last attempt fails delivers that attempt's `.err`. An `N` of 1 or 0 sends one request, as `none` does.
 
 Retries only target **5xx and connection errors**. 4xx is not retried (by specification), and neither is a 2xx whose body cannot be read ([6.4.1](#_6-4-1-behavior)), does not parse as JSON, or holds a value `T` refuses ([6.1.4](#_6-1-4-the-decoder-type)): the server already accepted the request, so a retry would duplicate its effect. Nor is a request that fails before it is sent, though its `status` is `0` as a connection error's is: a request body that cannot be sent ([6.1.3](#_6-1-3-the-httpbody-type)) or a `decode` that is no decoder ([6.1.4](#_6-1-4-the-decoder-type)) fails every attempt the same way.
 

@@ -306,6 +306,24 @@ describe("a request waiting between retry attempts", () => {
     expect((a.attempts[1]?.at ?? 0) - (a.attempts[0]?.at ?? 0)).toBe(500);
   });
 
+  it.each<[string, NonNullable<BackoffOptions["retry"]>, number[]]>([
+    ["linear(3, 200ms)", { kind: "linear", n: 3, ms: 200 }, [0, 200, 400]],
+    [
+      "exponential(3, 200ms, 2.0)",
+      { kind: "exponential", n: 3, ms: 200, factor: 2 },
+      [0, 200, 600],
+    ],
+    ["linear(1, 200ms)", { kind: "linear", n: 1, ms: 200 }, [0]],
+    ["linear(0, 200ms)", { kind: "linear", n: 0, ms: 200 }, [0]],
+  ])("under %s, counts the first request among the attempts it makes", async (_, retry, sentAt) => {
+    const start = Date.now();
+    const a = open({ retry });
+    a.dispatch("go");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(a.attempts.map((t) => t.at - start)).toEqual(sentAt);
+    expect(a.errs).toEqual([httpError(503, "busy")]);
+  });
+
   it("ends at a cancel during the second wait, delivering the aborted err once", async () => {
     const a = open({ retry: { kind: "linear", n: 3, ms: 500 } });
     a.dispatch("go", { id: "load#a" });
