@@ -52,6 +52,10 @@ function _wk(node, key) {
   }
   return { ...node, key: key };
 }
+// A number, so no explicit key, which is a string, spells the place of a list.
+function _place(nodes, place) {
+  return Array.isArray(nodes) ? _wk(nodes, place) : nodes;
+}
 // Only a key spelled exactly as _wk spells a list key (an array of two or more,
 // as JSON.stringify writes it) is split, so its elements give back that one key.
 function _keySegments(k) {
