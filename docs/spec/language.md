@@ -892,6 +892,8 @@ fn normalizeAll(ts: Map(TodoId, Todo)) -> Map(TodoId, Todo)
 
 An effect or a type is different. The runtime supplies the values of a standard effect or type itself, so a program's declaration under that name cannot take effect the way a `fn`'s does. A built-in function is the compiler's to check and to lower, so it can honour the declaration, and a built-in added later cannot break a program that already has a `fn` of that name.
 
+**A binding of the same name does not hide a `fn` either.** Inside `for tag in names`, a match arm's `Some(tag)`, a `let tag`, or a parameter `tag`, a call `tag(…)` is still to the `fn` `tag`, since a binding holds a value and no value can be called. The name without parentheses is the binding, in a fragment position too: there `xs.map(tag)` maps each element to the binding's value.
+
 `panic(message)` written on its own as a reducer statement is the statement form rather than a call, since a `fn`'s value would have nowhere to go there. It stops the reducer whatever the program declares.
 
 ### 1.8.6 Partial Application and Higher-Order Functions

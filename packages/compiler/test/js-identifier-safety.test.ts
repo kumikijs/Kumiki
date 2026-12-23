@@ -1,6 +1,6 @@
 import { check, compile, lex, parse } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
-import { EMITTED_MODULE_BINDINGS, jsBinding } from "../src/codegen/context.ts";
+import { EMITTED_MODULE_BINDINGS, fnVar, jsBinding } from "../src/codegen/context.ts";
 import { compileOrFail, importModule, LOADABLE, type ReducerShape } from "./helpers/module.ts";
 
 type Provider = (req: { url: string }) => { kind: string; value: unknown };
@@ -248,6 +248,19 @@ describe("runtime-managed slot names", () => {
 
   it("leaves the keyword-shaped reserved names to the lexer", () => {
     expect(() => parse(lex(`slot now : Text = "x"`))).toThrow(/Expected ident, got kw\(now\)/);
+  });
+});
+
+describe("the function a fn is emitted as", () => {
+  const NAMES = ["tag", "new", "App", "_fn_tag", "$1", "_tag", "file-url", "file_url", "String"];
+
+  it("is a name no binding maps to", () => {
+    const bound = new Set(NAMES.map(jsBinding));
+    expect(NAMES.map(fnVar).filter((name) => bound.has(name))).toEqual([]);
+  });
+
+  it("is its own for each fn", () => {
+    expect(new Set(NAMES.map(fnVar)).size).toBe(NAMES.length);
   });
 });
 

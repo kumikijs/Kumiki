@@ -10,7 +10,7 @@ import {
   UNIMPLEMENTED_CALLS,
   UNQUALIFIED_BUILTIN_CALLS,
 } from "../src/builtin-calls.ts";
-import { jsBinding } from "../src/codegen/context.ts";
+import { fnVar } from "../src/codegen/context.ts";
 import { checkSource, codesOf, messagesOf, posOf } from "./helpers/diagnostics.ts";
 import { compileOrFail, fnLowering } from "./helpers/module.ts";
 import { initCalling } from "./helpers/programs.ts";
@@ -474,9 +474,7 @@ test chain =
   });
 
   it.each(DECLARABLE)("lowers every call to fn %s to the fn", (name) => {
-    // A builtin lowers through `_s.`, which the look-behind leaves alone.
-    const calls = new RegExp(`(?<![.\\w$])${jsBinding(name)}\\(`, "g");
-    expect(emit(name).replace(calls, `${OWN}(`)).toBe(emit(OWN));
+    expect(emit(name).replaceAll(`${fnVar(name)}(`, `${fnVar(OWN)}(`)).toBe(emit(OWN));
   });
 
   it("leaves the reducer statement `panic(message)` the builtin", () => {
@@ -491,7 +489,7 @@ app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
 `;
     expect(checkSource(src)).toEqual([]);
     const js = emit("panic", src);
-    expect(js).toContain('_next["t"] = panic("expr");');
+    expect(js).toContain('_next["t"] = _fn_panic("expr");');
     expect(js).toContain('_s.panic("stmt");');
     expect(js).not.toContain('_s.panic("expr")');
   });
@@ -634,10 +632,7 @@ describe("the checker accepts exactly what codegen lowers", () => {
     const site = CALL_SITE[name] ?? `${name}(1)`;
     it(`${name} does not lower to the user-fn fallback`, () => {
       const body = loweringOf(site);
-      for (const spelling of [name, name.replace(/[.-]/g, "_")]) {
-        const bare = new RegExp(`(?<![.\\w$])${spelling.replace(/\./g, "\\.")}\\s*\\(`);
-        expect(body, `${name} fell through to the fallback: ${body}`).not.toMatch(bare);
-      }
+      expect(body, `${name} fell through to the fallback`).not.toContain(`${fnVar(name)}(`);
     });
   }
 
@@ -826,7 +821,7 @@ test stamps =
     // lowering is looked for, so the comparison cannot hold vacuously.
     const bare = moduleWith("now");
     const POSITIONS = [
-      "function later(t) { return ((_s.now())",
+      "function _fn_later(t) { return ((_s.now())",
       '"at": { ..._s.slotInitial("at", () => (_s.now())) }',
       '_next["at"] = _s.now();',
       '_s.formatTime(_s.now(), "yyyy")',

@@ -10,6 +10,7 @@ import {
   declareBind,
   type EvalCtx,
   fieldKey,
+  fnVar,
   type GenCtx,
   jsBinding,
   jsProperty,
@@ -70,7 +71,7 @@ function parseJs(callee: string, args: Expr[], pos: Pos, ctx: EvalCtx): string {
 }
 
 function fnCallJs(callee: string, args: Expr[], ctx: EvalCtx): string {
-  return `${jsBinding(callee)}(${args.map((a) => jsOfExpr(a, ctx)).join(", ")})`;
+  return `${fnVar(callee)}(${args.map((a) => jsOfExpr(a, ctx)).join(", ")})`;
 }
 
 /** A fragment as an arrow, its body parenthesized: a record or map literal would read as a block. */
