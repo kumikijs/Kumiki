@@ -1,5 +1,5 @@
-// A `null` type lands in every typed position, so a member that answered one let a value of any
-// type into a slot, and left the members chained after it unchecked.
+// A call with no type lands in every typed position and leaves the members chained after it
+// unchecked.
 
 import { describe, expect, it } from "vitest";
 import { errorsOf, pointedErrorsOf, summariesOf } from "./helpers/diagnostics.ts";
@@ -10,6 +10,9 @@ type Pick = Some(Int) | None
 type Shade = Some(Color) | None
 type Maybe(T) = Some(T) | None
 type Tagged = {tags: Set(Text)}
+type Ids = {ids: Set(Int)}
+type Slot = Some(Int) | Nope
+type Held = {at: Slot}
 slot xs : List(Int)         = [1, 2]
 slot ts : List(Text)        = ["a"]
 slot fs : List(Float)       = [0.5]
@@ -19,6 +22,7 @@ slot r  : Result(Int, Text) = Ok(1)
 slot pk : Pick              = Some(1)
 slot my : Maybe(Int)        = Some(1)
 slot seen : Set(Int)        = [3]
+slot ids : Ids              = {ids: [3]}
 fn double(n: Int) -> Int = n * 2
 fn label(n: Int) -> Text = n.show
 fn sum(acc: Int, x: Int) -> Int = acc + x`;
@@ -51,6 +55,20 @@ describe("a call whose result its argument decides has a type", () => {
     ["xs.fold([], [$2.show].concat($1))", "List(Text)"],
     ["xs.fold([], $1.push($2.show))", "List(?)"],
     ["xs.fold(seen, $1.add($2))", "Set(Int)"],
+    ["xs.fold(seen, [$2])", "Set(Int)"],
+    ["xs.fold(ids, {ids: [$2]})", "Ids"],
+    [
+      "xs.fold({a: [], b: [], c: []}, {a: [$2], b: $1.a, c: $1.b})",
+      "{a: List(Int), b: List(Int), c: List(Int)}",
+    ],
+    [
+      "xs.fold({a: [], b: [], c: [], d: []}, {a: [$2], b: $1.a, c: $1.b, d: $1.c})",
+      "{a: List(Int), b: List(Int), c: List(Int), d: List(Int)}",
+    ],
+    [
+      "xs.fold({a: [], b: [], c: [], d: [], e: []}, {a: [$2], b: $1.a, c: $1.b, d: $1.c, e: $1.d})",
+      "{a: List(Int), b: List(Int), c: List(Int), d: List(Int), e: List(?)}",
+    ],
     ["xs.zip(ts)", "List(Tuple(Int, Text))"],
     ["xs.zip([])", "List(Tuple(Int, ?))"],
   ])("%s is a %s", (rhs, type) => {
@@ -131,10 +149,87 @@ describe("the result is held to the place it lands in", () => {
     expect(landing(type, start, rhs)).toEqual([]);
   });
 
-  it("reports a fold's fragment that does not answer the accumulator, and nothing beside it", () => {
-    expect(landing("Text", '""', "xs.fold(0, $1.show)")).toEqual([
-      { code: "E0201", message: "Expected Int but got Text", text: "$1.show)" },
-    ]);
+  it.each([
+    ["Text", '""', "xs.fold(0, $1.show)", "$1.show)", "Expected Int but got Text"],
+    [
+      "Map(Text, Int)",
+      "{}",
+      "xs.fold(0, {})",
+      "{})",
+      "Expected Int but got {}, an empty Map, Set or record",
+    ],
+    ["Text", '""', "xs.fold(seen, [$2.show])", "$2.show])", "Expected Int but got Text"],
+  ])("into a %s, reports a fold's fragment that does not answer the accumulator, and nothing beside it: `%s %s`", (type, start, rhs, at, message) => {
+    expect(landing(type, start, rhs)).toEqual([{ code: "E0201", message, text: at }]);
+  });
+
+  // `[$1].fold({}, …)` is an answer of no type, whatever it is called with.
+  it.each([
+    ["Text", '""', "xs.fold(0, [$1].fold({}, $2.show))"],
+    ["Int", "0", "xs.fold(0, [$1].fold({}, $2.show)).length"],
+    ["List(Int)", "[]", "xs.map([$1].fold({}, $2))"],
+    ["Result(Int, Int)", "Ok(1)", "r.map-err([$1].fold({}, $2.length))"],
+    ["Option(Text)", "None", "o.flat-map([$1].fold({}, Some($2.show)))"],
+    ["List(Text)", "[]", "xs.zip([]).map(xs.fold($2, 5))"],
+    ["List(List(Int))", "[]", "xs.map([])"],
+    ["Option(Text)", "None", "o.flat-map(None)"],
+  ])("into a %s, holds nothing against a fragment whose result is undecided: `%s %s`", (type, start, rhs) => {
+    expect(landing(type, start, rhs)).toEqual([]);
+  });
+
+  // The value is the init, an answer, or what an answer reads off either, so it may be any of their
+  // tags. `Slot` has a `Some(Int)` but no `None`, and `Pick` has both.
+  it.each([
+    ["Slot", "Nope", "xs.fold(None, Some($2))", "Expected Slot but got Option(Int)"],
+    ["Slot", "Nope", "xs.fold(Some(1), None)", "Expected Slot but got Option(Int)"],
+    [
+      "Held",
+      "{at: Nope}",
+      "xs.fold({at: None}, {at: Some($2)})",
+      "Expected Held but got {at: Option(Int)}",
+    ],
+    [
+      "{a: Slot, b: Slot}",
+      "{a: Nope, b: Nope}",
+      "xs.fold({a: Some(1), b: Some(1)}, {a: Some($2), b: if $2 > 1 then None else $1.b})",
+      "Expected {a: Slot, b: Slot} but got {a: Option(Int), b: Option(Int)}",
+    ],
+    [
+      "{a: Pick, b: Slot}",
+      "{a: None, b: Nope}",
+      "xs.fold({a: Some(1), b: Some(1)}, {a: None, b: $1.a})",
+      "Expected {a: Pick, b: Slot} but got {a: Option(Int), b: Option(Int)}",
+    ],
+    [
+      "{a: Pick, b: Pick, c: Pick, d: Pick, e: Slot}",
+      "{a: None, b: None, c: None, d: None, e: Nope}",
+      "xs.fold({a: Some(1), b: Some(1), c: Some(1), d: Some(1), e: Some(1)}, {a: None, b: $1.a, c: $1.b, d: $1.c, e: $1.d})",
+      "Expected {a: Pick, b: Pick, c: Pick, d: Pick, e: Slot} but got {a: Option(Int), b: Option(Int), c: Option(Int), d: Option(Int), e: Option(Int)}",
+    ],
+    [
+      "{at: Slot, n: Float}",
+      "{at: Nope, n: 0.0}",
+      "xs.fold({at: Some(1), n: 0.5}, {at: None, n: $2})",
+      "Expected {at: Slot, n: Float} but got {at: Option(Int), n: Float}",
+    ],
+  ])("into a %s, reports a fold that may answer its init's variant: `%s %s`", (type, start, rhs, message) => {
+    expect(landing(type, start, rhs)).toEqual([{ code: "E0201", message, text: rhs }]);
+  });
+
+  it.each([
+    ["Pick", "None", "xs.fold(None, Some($2))"],
+    ["Pick", "None", "xs.fold(Some(1), None)"],
+    ["Slot", "Nope", "xs.fold(Some(1), Some($2))"],
+    ["{at: Pick}", "{at: None}", "xs.fold({at: None}, {at: Some($2)})"],
+    [
+      "{a: Pick, b: Slot}",
+      "{a: None, b: Nope}",
+      "xs.fold({a: None, b: Some(1)}, {a: $1.b, b: $1.b})",
+    ],
+    ["List(Pick)", "[]", "xs.fold([], $1.concat([Some($2)]))"],
+    ["List(Pick)", "[]", "xs.fold([], [Some($2)].concat($1))"],
+  ])("into a %s, accepts a fold whose every variant is one of its own: `%s %s`", (type, start, rhs) => {
+    expect(landing(type, start, rhs)).toEqual([]);
   });
 
   it("reports a flat-map's answer that is no container once", () => {
@@ -152,6 +247,7 @@ describe("a member chained after one is checked", () => {
     ['xs.map($1 * 2).push("w")', "Expected Int but got Text"],
     ['xs.map($1 * 2).filter($1 > 0).push("w")', "Expected Int but got Text"],
     ['xs.fold([], [$2].concat($1)).push("w")', "Expected Int but got Text"],
+    ['xs.fold(seen, [$2]).to-list.push("w")', "Expected Int but got Text"],
   ])("`%s` reports the argument", (rhs, message) => {
     expect(landing("List(Int)", "[]", rhs)).toEqual([{ code: "E0201", message, text: '"w")' }]);
   });

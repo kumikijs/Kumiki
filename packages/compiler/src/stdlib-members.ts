@@ -138,7 +138,8 @@ export function isFixedParam(param: ReceiverParam): param is FixedParam {
 // `self` is the receiver's own type: the `other` of `Map.merge`, `Set.union` or `List.concat`.
 type MapParam = "K" | "V" | "self";
 type SetParam = "T" | "self";
-type ListParam = "T" | "self" | "Int";
+// `self-any-T` is the receiver's own type with any element: a `List(?)` over a `List(T)`.
+type ListParam = "T" | "self" | "self-any-T" | "Int";
 
 export type ReceiverParam = MapParam | SetParam | ListParam | FixedParam;
 
@@ -202,7 +203,7 @@ export const RECEIVER_PARAMS = {
     fold: [null, null],
     join: [null],
     chunk: ["Int"],
-    zip: [null],
+    zip: ["self-any-T"],
   },
   Text: {
     length: [],
@@ -248,7 +249,7 @@ export type FragmentPositional = FragmentParams[FragmentReceiver] | "Acc";
 
 /** Which type argument of its receiver each type parameter is. */
 export const TYPE_ARGUMENT_OF = { T: 0, K: 0, V: 1, E: 1 } as const satisfies Record<
-  FragmentParams[FragmentReceiver] | Exclude<ReceiverParam, "self" | FixedParam>,
+  FragmentParams[FragmentReceiver] | Exclude<ReceiverParam, "self" | "self-any-T" | FixedParam>,
   number
 >;
 
