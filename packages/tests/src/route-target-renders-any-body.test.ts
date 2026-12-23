@@ -2,6 +2,7 @@ import { runScenario } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import {
   byText,
+  find,
   hydrateSource,
   mountFeature,
   mountSource,
@@ -14,7 +15,7 @@ import { loadSource } from "./helpers/load.ts";
 import { failureDetail } from "./helpers/scenario.ts";
 import { withApp } from "./helpers/source.ts";
 
-/** Slots each body below reads, and a reducer that changes what the body comes to. */
+/** Slots, a tile whose body is a `for`, and a tile whose fallback is that tile, for the bodies below to read. */
 const DEFS = `type Mode = Many | One
 slot xs   : List(Text) = ["a", "b"]
 slot none : List(Text) = []
@@ -30,6 +31,13 @@ function pageOf(root: HTMLElement): { kind: string | undefined; leaves: string[]
   expect(root.childElementCount).toBe(1);
   const el = root.firstElementChild as HTMLElement;
   return { kind: el.dataset.kumikiTile, leaves: texts(root) };
+}
+
+/** What `renderToString` sent, as elements. */
+function parsed(html: string): HTMLElement {
+  const page = document.createElement("div");
+  page.innerHTML = html;
+  return page;
 }
 
 const LIST = { kind: "box", leaves: ["item a", "item b"] };
@@ -56,7 +64,9 @@ describe("a route target whose body comes to a list, or to nothing", () => {
   ])("renders %s in a box", async (_what, body, page) => {
     const src = withApp(`${DEFS}\ntile App = ${body}`);
     expect(pageOf((await mountSource(src)).root)).toEqual(page);
-    expect(pageOf((await hydrateSource(src)).root)).toEqual(page);
+    const { root, html } = await hydrateSource(src);
+    expect(pageOf(parsed(html))).toEqual(page);
+    expect(pageOf(root)).toEqual(page);
   });
 
   it("puts no box around a target that is one node whichever way its body goes", async () => {
@@ -113,7 +123,7 @@ app A
     init   = []
 `;
 
-  it("renders the matched target's list in the outlet, and nothing for an empty one", async () => {
+  it("renders the matched target's list in the outlet, and nothing for a when that does not hold", async () => {
     const app = await loadSource(shell(`column(heading("shell"), route-outlet())`));
     const report = await withRoot((root) =>
       runScenario(
@@ -145,13 +155,27 @@ app A
     await navigate(app, "/items");
     expect(texts(root)).toEqual(["1", "item a", "item b"]);
   });
+
+  it.each([
+    ["one node", `column(heading("shell"), route-outlet())`, "shell"],
+    ["a list", "for x in [1] row(text(x.show), route-outlet())", "1"],
+  ])("fills the outlet of a parent that is %s, served and hydrated", async (_what, body, frame) => {
+    const { root, html } = await hydrateSource(shell(body), "/items");
+    for (const page of [parsed(html), root]) {
+      expect(texts(page)).toEqual([frame, "item a", "item b"]);
+      expect(pageOf(find(page, '[data-kumiki-tile="route-outlet"]'))).toEqual(LIST);
+    }
+  });
 });
 
-it("the example renders its list at the route, and again under the outlet", async () => {
-  const { root, errors } = await mountFeature("106-route-target-list", {
+it("the example renders its list as the whole page, and again in the outlet", async () => {
+  const { app, root, errors } = await mountFeature("106-route-target-list", {
     router: "memory",
     initialPath: "/list",
   });
-  expect(pageOf(root)).toEqual({ kind: "box", leaves: ["milk", "eggs"] });
+  const list = { kind: "box", leaves: ["milk", "eggs"] };
+  expect(pageOf(root)).toEqual(list);
+  await navigate(app, "/shell/list");
+  expect(pageOf(find(root, '[data-kumiki-tile="route-outlet"]'))).toEqual(list);
   expect(errors).toEqual([]);
 });

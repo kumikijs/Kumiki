@@ -18,3 +18,5 @@ after:  item a / item b, in a box
 ```
 
 The route now places a target that may come to anything but one node in a `box`, as `box(App)` would, in `app.routes` and in a `sub-routes` map, in the browser and in `renderToString`. A target that is one node whichever way its body goes is placed as it was, with no `box`. A parent whose own body is a list finds the `route-outlet` in it.
+
+`OutletFill`, the type of the function a hand-built `RouteEntry` is handed, is now generic: it takes a node, a list of nodes or `null`, and answers what it was given. A call with a node type-checks as before; an implementation written as `(tree: TileNode) => TileNode` no longer does.

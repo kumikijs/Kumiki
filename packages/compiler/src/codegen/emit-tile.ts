@@ -69,7 +69,8 @@ function boundaryJs(
 }
 
 // A route position holds one node: the page's root, or the child an outlet is filled with. A target
-// whose body may come to a list, or to nothing, is placed there as a `box` around it places it.
+// that may come to a list, or to nothing (its body or its `error-boundary` fallback), is placed
+// there in a `box`, as `box(T)` would place it.
 export function genRouteTile(tile: TileDef, gen: GenCtx, where: string, fill?: string): string {
   if (tile.in) throw new Error(`${where} targets tile "${tile.name}", which declares in=`);
   const tree = placedTileJs(tile, genTile(tile, gen), gen, undefined, (marked) =>

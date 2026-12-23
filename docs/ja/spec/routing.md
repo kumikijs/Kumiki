@@ -78,7 +78,7 @@ tile Items = for x in xs text("item " + x)
 app M caps=[] routes={"/" -> Items, "/404" -> Items} init=[]
 ```
 
-問うのは body が何に*なりうるか*なので、その時点で何になっているかにかかわらず `box` はある。空になったリストはページに空の `box` を残し、`if c then Items else text("none")` は `c` が変わっても `box` を保つ。リストになりうる、または何も描画しないことがあるのは `for` と `when` であり、`if` と `match` は腕のどれかがそうであるとき、プログラムの tile の呼び出しはその tile か、それに代わりうる `error-boundary` のフォールバックがそうであるときである。それ以外のターゲットは 1 つのノードであり、そのまま置かれる。この `box` はターゲットの一部ではない。`tile.mount(Items)`（[§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount)）は `column(Items)` のときと同じく、`Items` が描画するノードについてのものである。リストの周りにレイアウトが要るターゲットは、`column(for x in xs …)` のようにコンテナを自分で書く。
+問うのは body が何に*なりうるか*なので、その時点で何になっているかにかかわらず `box` はある。空になったリストはページに空の `box` を残し、`if c then Items else text("none")` は `c` が変わっても `box` を保つ。リストになりうる、または何も描画しないことがあるのは `for` と `when` であり、`if` と `match` は腕のどれかがそうであるとき、プログラムの tile の呼び出しはその tile か、それに代わりうる `error-boundary` のフォールバックがそうであるときである。ターゲット自身の `error-boundary` のフォールバックも同じように数える。body が 1 つのノードであるターゲットも、そのフォールバックがリストになりうる、または何も描画しないことがあるなら `box` に入れて置かれる。それ以外のターゲットは 1 つのノードであり、そのまま置かれる。この `box` はターゲットの一部ではない。`tile.mount(Items)`（[§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount)）は `column(Items)` のときと同じく、`Items` が描画するノードについてのものである。リストの周りにレイアウトが要るターゲットは、`column(for x in xs …)` のようにコンテナを自分で書く。
 
 ---
 

@@ -19,7 +19,7 @@ export function routeChain(route: ParsedRoute): string[] {
   return child === undefined || child === route.pattern ? [route.pattern] : [route.pattern, child];
 }
 
-/** `nodes` is the parent tile's tree: a list, or nothing, where its body comes to one. */
+/** A node, a list of nodes, or nothing: a parent whose body is a `for` or a `when` has no single root to search. */
 function injectRouteOutlet(nodes: TileNode | readonly TileNode[] | null, child: TileNode): boolean {
   if (nodes === null || typeof nodes !== "object") return false;
   if (isNodeList(nodes)) return nodes.some((node) => injectRouteOutlet(node, child));
