@@ -22,7 +22,7 @@ You do not have to read it end to end. [Language Core](./language.md) is the one
 
 ## Indexes
 
-Three cross-references into the documents above, written by hand. The docs build fails when the code table leaves out or misnames a code [Error Codes](./errors.md) documents, and when the examples table does not list exactly the files in `packages/examples/features/`.
+Three cross-references into the documents above, written by hand. The docs build fails when the code table leaves out or misnames a code [Error Codes](./errors.md) documents, and when the examples table does not list exactly the `.kumiki` files in `packages/examples/features/`.
 
 ::: details Layer × feature matrix — where each feature touches the 7 layers
 A cell links to the section that specifies that intersection; `—` means the dimension has no layer-specific rules there.
