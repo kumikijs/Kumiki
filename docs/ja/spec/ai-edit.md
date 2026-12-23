@@ -396,6 +396,8 @@ kumiki mcp serve --store ./project.kumiki-store
 
 `kumiki_list`・`kumiki_view`・`kumiki_replace`・`kumiki_edit`・`kumiki_rename`・`kumiki_remove` は、同名の CLI verb と同じく、定義を最初のトークンから最後のトークンまでとして扱う（§9.2.1・§9.2.2）。
 
+呼び出しは並列に行ってよい。どの呼び出しも、サーバがほかに何を実行していても、渡されたプログラムについて報告する。`kumiki_smoke`・`kumiki_run_scenario`・`kumiki_test`・`kumiki_auto_patch` はサーバに 1 つだけあるヘッドレスのページでプログラムを実行するので、実行はそこで順番に行われ、それぞれ storage が空の `/` のページから始まる。
+
 AI からはファイル操作の代わりにこれらを呼ぶ。
 
 ## 9.8 エージェント並列開発プロトコル

@@ -20,7 +20,14 @@ import {
   readHttpFixture,
   useHttpFixture,
 } from "./harness.ts";
-import { compileForLoad, ensureDom, printWarnings } from "./load.ts";
+import {
+  type Coverage,
+  compileForLoad,
+  ensureDom,
+  inTurn,
+  printWarnings,
+  type TestRunner,
+} from "./load.ts";
 import { messageOf } from "./text.ts";
 
 /** Compile + mount + exercise a Kumiki source string; return the smoke report. */
@@ -36,35 +43,39 @@ export async function smokeSource(
     settleMs?: number;
   } = {},
 ): Promise<SmokeReport & { warnings: KumikiError[] }> {
-  await ensureDom();
-  clearStorage();
-  atPageRoot();
-  useHttpFixture(
-    opts.httpFixture !== undefined
-      ? opts.httpFixture
-      : opts.sourcePath
-        ? readHttpFixture(opts.sourcePath)
-        : null,
-  );
-  const { app, warnings } = await compileForLoad(source, capabilities, opts);
-  const report = await inFreshRoot((root) =>
-    smoke(app, root, {
+  const fixture =
+    opts.httpFixture !== undefined ? opts.httpFixture : fixtureBeside(opts.sourcePath);
+  return onFreshPage(fixture, async (root) => {
+    const { app, warnings } = await compileForLoad(source, capabilities, opts);
+    const report = await smoke(app, root, {
       settleMs: opts.settleMs ?? 20,
       diagnosticsAsIssues: opts.diagnosticsAsIssues ?? false,
-    }),
-  );
-  return { ...report, warnings };
+    });
+    return { ...report, warnings };
+  });
 }
 
-async function inFreshRoot<T>(run: (root: HTMLElement) => Promise<T>): Promise<T> {
-  const doc = (globalThis as unknown as { document: Document }).document;
-  const root = doc.createElement("div");
-  doc.body.appendChild(root);
-  try {
-    return await run(root);
-  } finally {
-    root.remove();
-  }
+const fixtureBeside = (sourcePath: string | undefined): HttpFixture | null =>
+  sourcePath ? readHttpFixture(sourcePath) : null;
+
+/** Runs `run` alone on the page, put back as a first visit finds it, with an empty root to mount into. */
+function onFreshPage<T>(
+  fixture: HttpFixture | null,
+  run: (root: HTMLElement) => Promise<T>,
+): Promise<T> {
+  return inTurn(async () => {
+    await ensureDom();
+    clearStorage();
+    atPageRoot();
+    useHttpFixture(fixture);
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    try {
+      return await run(root);
+    } finally {
+      root.remove();
+    }
+  });
 }
 
 export async function smokeFile(
@@ -120,17 +131,14 @@ export async function runScenarioSource(
   capabilities: string[] = [],
   opts: { episodeLogger?: EpisodeLogger | null; sourcePath?: string } = {},
 ): Promise<ScenarioReport & { warnings: KumikiError[] }> {
-  await ensureDom();
-  clearStorage();
-  atPageRoot();
-  useHttpFixture(opts.sourcePath ? readHttpFixture(opts.sourcePath) : null);
-  const { app, warnings } = await compileForLoad(source, capabilities, {
-    ...(opts.sourcePath ? { sourcePath: opts.sourcePath } : {}),
+  const { episodeLogger = null, sourcePath } = opts;
+  return onFreshPage(fixtureBeside(sourcePath), async (root) => {
+    const { app, warnings } = await compileForLoad(source, capabilities, {
+      ...(sourcePath ? { sourcePath } : {}),
+    });
+    const report = await runScenario(app, root, scenario, { settleMs: 20, episodeLogger });
+    return { ...report, warnings };
   });
-  const report = await inFreshRoot((root) =>
-    runScenario(app, root, scenario, { settleMs: 20, episodeLogger: opts.episodeLogger ?? null }),
-  );
-  return { ...report, warnings };
 }
 
 function loadScenario(path: string): Scenario {
@@ -241,8 +249,6 @@ export async function runCmd(
   if (!report.ok) process.exitCode = 1;
 }
 
-type TestRunner = { name: string; kind: string; run: () => TestResult };
-
 /** Compile a source with tests included, import it, and run every `test` definition. */
 export async function runTestsSource(
   source: string,
@@ -252,23 +258,24 @@ export async function runTestsSource(
   return (await compileAndRunTests(source, capabilities, opts)).results;
 }
 
-async function compileAndRunTests(
+function compileAndRunTests(
   source: string,
   capabilities: string[],
   opts: { sourcePath?: string },
-): Promise<{ results: TestResult[]; warnings: KumikiError[] }> {
-  await ensureDom();
-  const { warnings } = await compileForLoad(source, capabilities, {
-    includeTests: true,
-    ...(opts.sourcePath ? { sourcePath: opts.sourcePath } : {}),
+): Promise<{ results: TestResult[]; coverage: Coverage | undefined; warnings: KumikiError[] }> {
+  // A test runs no effect, so there is no request for a fixture to answer.
+  return onFreshPage(null, async () => {
+    const { app, warnings } = await compileForLoad(source, capabilities, {
+      includeTests: true,
+      ...(opts.sourcePath ? { sourcePath: opts.sourcePath } : {}),
+    });
+    const results = (app._tests ?? []).map((t) => {
+      const t0 = performance.now();
+      const r = runOne(t);
+      return { ...r, ms: Math.round(performance.now() - t0) };
+    });
+    return { results, coverage: app._coverage, warnings };
   });
-  const tests = (globalThis as unknown as { __kumikiTests?: TestRunner[] }).__kumikiTests ?? [];
-  const results = tests.map((t) => {
-    const t0 = performance.now();
-    const r = runOne(t);
-    return { ...r, ms: Math.round(performance.now() - t0) };
-  });
-  return { results, warnings };
 }
 
 export function runOne(t: TestRunner): TestResult {
@@ -308,9 +315,6 @@ function matchesFilter(name: string, filter: string | undefined): boolean {
   if (filter.endsWith("*")) return name.startsWith(filter.slice(0, -1));
   return name === filter;
 }
-
-type CoverageCat = { total: string[]; used: string[] };
-export type Coverage = { reducers: CoverageCat; tiles: CoverageCat; effects: CoverageCat };
 
 /** Prints coverage per reducer / effect / tile, listing the uncovered. */
 function printCoverage(cov: Coverage): void {
@@ -354,22 +358,20 @@ async function testReportOf(
   capabilities: string[],
   opts: { coverage?: boolean },
 ): Promise<TestReport> {
-  const { results: all, warnings } = await compileAndRunTests(source, capabilities, {
-    sourcePath: path,
-  });
+  const {
+    results: all,
+    coverage,
+    warnings,
+  } = await compileAndRunTests(source, capabilities, { sourcePath: path });
   const results = all.filter((r) => matchesFilter(r.name, filter));
   const passed = results.filter((r) => r.pass).length;
-  const cov =
-    opts.coverage === true
-      ? (globalThis as unknown as { __kumikiCoverage?: Coverage }).__kumikiCoverage
-      : undefined;
   return {
     results,
     filter,
     total: results.length,
     passed,
     failed: results.length - passed,
-    ...(cov ? { coverage: cov } : {}),
+    ...(opts.coverage === true && coverage ? { coverage } : {}),
     warnings,
   };
 }

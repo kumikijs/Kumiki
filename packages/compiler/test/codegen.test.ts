@@ -21,7 +21,7 @@ describe("codegen", () => {
     expect(js).toContain("globalThis.__kumikiApp = App;");
   });
 
-  describe("the test globals", () => {
+  describe("a program's tests and their coverage", () => {
     const NO_TESTS = `
       slot n : Int = 0
       reducer inc on=ui.click(B) do= n := n + 1
@@ -29,46 +29,26 @@ describe("codegen", () => {
       tile App = column(B, text(n.show))
       app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
     `;
-    type Host = { __kumikiTests?: unknown; __kumikiCoverage?: unknown };
     type Loaded = { default: { _tests?: unknown; _coverage?: unknown } };
-    const EARLIER_TESTS = ["from an earlier program"];
-    const EARLIER_COVERAGE = { from: "an earlier program" };
 
-    /** Import `js` with both globals preset to an earlier program's, then clear them. */
-    async function importOver(js: string, check: (mod: Loaded, host: Host) => void): Promise<void> {
-      const host = globalThis as Host;
-      host.__kumikiTests = EARLIER_TESTS;
-      host.__kumikiCoverage = EARLIER_COVERAGE;
-      try {
-        check(await importModule<Loaded>(js, "codegen"), host);
-      } finally {
-        delete host.__kumikiTests;
-        delete host.__kumikiCoverage;
-      }
-    }
-
-    it("are the program's own when tests are included: no tests, and its definitions with none used", async () => {
-      await importOver(
-        compileOrFail(NO_TESTS, { ...LOADABLE, includeTests: true }),
-        (mod, host) => {
-          expect(host.__kumikiTests).toEqual([]);
-          expect(host.__kumikiTests).toBe(mod.default._tests);
-          expect(host.__kumikiCoverage).toEqual({
-            reducers: { total: ["inc"], used: [] },
-            tiles: { total: ["B", "App"], used: [] },
-            effects: { total: [], used: [] },
-          });
-        },
-      );
+    it("are on the app when tests are included: no tests, and its definitions with none used", async () => {
+      const js = compileOrFail(NO_TESTS, { ...LOADABLE, includeTests: true });
+      const { default: app } = await importModule<Loaded>(js, "codegen");
+      expect(app._tests).toEqual([]);
+      expect(app._coverage).toEqual({
+        reducers: { total: ["inc"], used: [] },
+        tiles: { total: ["B", "App"], used: [] },
+        effects: { total: [], used: [] },
+      });
     });
 
-    it("are left alone by a module compiled without tests", async () => {
-      await importOver(compileOrFail(NO_TESTS, LOADABLE), (mod, host) => {
-        expect(host.__kumikiTests).toBe(EARLIER_TESTS);
-        expect(host.__kumikiCoverage).toBe(EARLIER_COVERAGE);
-        expect(mod.default._tests).toBeUndefined();
-        expect(mod.default._coverage).toBeUndefined();
-      });
+    it("are absent from a module compiled without tests", async () => {
+      const { default: app } = await importModule<Loaded>(
+        compileOrFail(NO_TESTS, LOADABLE),
+        "codegen",
+      );
+      expect(app._tests).toBeUndefined();
+      expect(app._coverage).toBeUndefined();
     });
   });
 

@@ -394,6 +394,8 @@ The tools provided:
 
 `kumiki_list`, `kumiki_view`, `kumiki_replace`, `kumiki_edit`, `kumiki_rename` and `kumiki_remove` take a definition from its first token to its last, as the CLI verbs of the same names do (§9.2.1, §9.2.2).
 
+Calls may be made in parallel. Each reports the program it was given, whatever else the server is running. `kumiki_smoke`, `kumiki_run_scenario`, `kumiki_test` and `kumiki_auto_patch` run programs on the server's one headless page, so their runs take turns there, each on a page with empty storage at `/`.
+
 From the AI, these are called in place of file operations.
 
 ## 9.8 Agent Parallel Development Protocol
