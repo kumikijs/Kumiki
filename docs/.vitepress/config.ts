@@ -1,9 +1,10 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { createMarkdownRenderer, defineConfig } from "vitepress";
 import { escapedBacktickProblems } from "./code-spans";
 import { codeTableProblems } from "./code-table";
+import { exampleTableProblems } from "./example-table";
 import { runTogetherProblems } from "./line-breaks";
 
 // Node's ESM loader evaluates this config and cannot import the .ts entry of @kumikijs/syntax,
@@ -29,6 +30,15 @@ export default defineConfig({
     if (problems.length > 0) {
       throw new Error(
         `The spec index's code table disagrees with Error Codes:\n${problems.join("\n")}`,
+      );
+    }
+    const examples = readdirSync(join(site.root, "../packages/examples/features")).filter((f) =>
+      f.endsWith(".kumiki"),
+    );
+    const exampleProblems = exampleTableProblems(md, site.site.locales, read, examples);
+    if (exampleProblems.length > 0) {
+      throw new Error(
+        `The spec index's examples table disagrees with packages/examples/features:\n${exampleProblems.join("\n")}`,
       );
     }
     const spans = escapedBacktickProblems(md, site.pages, read);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { codeTableProblems } from "./code-table";
-import { renderer, site } from "./test-helpers";
+import { markedTable, renderer, site, specIndex } from "./test-helpers";
 
 const section = (code: string, kinds: string) => `### ${code} ${kinds}\n\nWhat it reports.\n`;
 const row = (code: string, anchor: string, kinds: string) =>
@@ -12,18 +12,7 @@ const W0002 = row("W0002", "w0002-tile-cycle", "`tile-cycle`");
 const tableHead = ["| Code | Kind | Layer | Feature |", "|---|---|---|---|"];
 
 /** A spec index whose code table, between its markers, holds these rows. */
-const index = (...rows: string[]) =>
-  [
-    "# Overview",
-    "",
-    "::: details Diagnostic codes",
-    "<!-- codes:start -->",
-    ...tableHead,
-    ...rows,
-    "<!-- codes:end -->",
-    ":::",
-    "",
-  ].join("\n");
+const index = (...rows: string[]) => specIndex(markedTable("codes", tableHead, rows));
 
 const md = renderer();
 
@@ -166,6 +155,19 @@ describe("the spec index's code table", () => {
       ].join("\n"),
     });
     expect(codeTableProblems(md(), { root: {} }, read)).toEqual(problems);
+  });
+
+  it("reads its own table on a page that holds the examples table after it", () => {
+    const examples = markedTable(
+      "examples",
+      ["| Example | Layers | Feature | Spec |", "|---|---|---|---|"],
+      ["| `01-slot.kumiki` | slot | core | [§1.4](./language.md) |"],
+    );
+    const read = site({
+      "spec/index.md": specIndex(markedTable("codes", tableHead, [E0001, W0002]), examples),
+      "spec/errors.md": errors,
+    });
+    expect(codeTableProblems(md(), { root: {} }, read)).toEqual([]);
   });
 
   it("checks the root locale's table on a site that configures no locale", () => {

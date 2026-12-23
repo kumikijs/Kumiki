@@ -21,3 +21,20 @@ export function renderer(): () => MarkdownRenderer {
     return md;
   };
 }
+
+/**
+ * A `::: details` block holding a table of this head and these rows between the
+ * `<!-- marker:start -->` and `<!-- marker:end -->` comments a spec index marks it with.
+ */
+export const markedTable = (marker: string, head: readonly string[], rows: readonly string[]) =>
+  [
+    "::: details",
+    `<!-- ${marker}:start -->`,
+    ...head,
+    ...rows,
+    `<!-- ${marker}:end -->`,
+    ":::",
+  ].join("\n");
+
+/** A spec index of these blocks, under its title. */
+export const specIndex = (...blocks: string[]) => ["# Overview", ...blocks, ""].join("\n\n");

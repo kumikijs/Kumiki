@@ -4,7 +4,7 @@ English · [日本語](./README.ja.md)
 
 Minimal examples, one feature per file. Each file is a self-contained, working Kumiki app, with parsing, type checking, and build verified in CI.
 
-The tables below are a curated tour grouped by topic, not a directory listing. The complete list of what ships here is the examples table in the [spec index](../../../docs/spec/index.md), which CI keeps in exact step with the files on disk.
+The tables below are a curated tour grouped by topic, not a directory listing. The complete list of the examples here is the examples table in the [spec index](../../../docs/spec/index.md). The docs build, which CI runs, fails when that table does not list exactly the `.kumiki` files in `packages/examples/features/`.
 
 ## Language core
 
