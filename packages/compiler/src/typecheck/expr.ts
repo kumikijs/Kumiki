@@ -173,15 +173,16 @@ export function refuseRenderedHandle(
   sym: SymbolTable,
   errors: KumikiError[],
   ctx: Ctx,
-): void {
+): boolean {
   const handle = opaqueHandleOf(inferType(value, sym, ctx), sym);
-  if (handle === undefined) return;
+  if (handle === undefined) return false;
   errors.push({
     code: "E0204",
     kind: "effect-id-misuse",
     message: `${renderer} cannot render ${handle} — it is an opaque handle`,
     pos: value.pos,
   });
+  return true;
 }
 
 /** `v.show`, `v.show()` and `T.show(v)`, whose qualifier is discarded: codegen lowers all three to `_s.show(v)`. */

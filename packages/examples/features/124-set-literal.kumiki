@@ -8,6 +8,11 @@
 # from those members, so every Set member reads it the way it reads a Set
 # built one `add` at a time: `has(5)` is true, a repeated member counts once,
 # and adding a member already there changes nothing.
+#
+# `{}` is the empty Set, and the empty Map. A map literal with entries is a Map
+# alone, so it is no Set:
+#
+#   slot s : Set(Text) = {"a": true}   # E0201 Expected Set(Text) but got Map(Text, Bool)
 
 type Bag = {tags: Set(Text)}
 
