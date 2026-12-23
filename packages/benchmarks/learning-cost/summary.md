@@ -171,10 +171,12 @@ command before `npx kumiki`.
 Each is filed against the spec or the tools, not the vendors:
 
 - **The second bind of an effect result is the input, not the request key the
-  spec names.** The runtime is right and `language.md` gets fixed. It cost
-  Claude three v5 criteria on both tracks and Gemini five on the spec track,
-  and Codex's spec-track program has it too, silently: the bind has no type,
-  so nothing checks what it is used as.
+  spec names.** It cost Claude three v5 criteria on both tracks and Gemini
+  five on the spec track, and Codex's spec-track program has it too, silently:
+  the bind had no type, so nothing checked what it is used as. The spec now
+  names it the input and `check` types it from `in=`, so each of the four
+  programs, which this take scored as clean or as E0001 alone, is E0201 where
+  it reads the bind as a key.
 - **`retry=exponential(N, …)` counts attempts; the spec reads as counting
   retries.** v5's task spec says "at most three attempts in all" to stay clear
   of it.
