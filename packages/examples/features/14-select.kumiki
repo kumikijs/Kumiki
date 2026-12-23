@@ -1,4 +1,8 @@
 # Feature: select dropdown bound to a slot, with typed options.
+#
+# Choosing an option writes its `value` to the slot unchanged, so `kumiki check`
+# holds each option's `value` to the slot's type: options whose values are `Text`
+# are an E0201 here, where `size` holds a `Size`.
 
 type Size = S | M | L
 

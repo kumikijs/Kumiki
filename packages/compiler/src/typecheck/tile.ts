@@ -81,7 +81,13 @@ import {
   checkPatternBindsAreDistinct,
   matchedType,
 } from "./patterns.ts";
-import { checkA11y, checkBuiltinProp, checkButtonType, checkIconName } from "./tile-props.ts";
+import {
+  checkA11y,
+  checkBuiltinProp,
+  checkButtonType,
+  checkIconName,
+  checkSelectBind,
+} from "./tile-props.ts";
 import { resolveType } from "./types.ts";
 
 export function checkTile(tile: TileDef, sym: SymbolTable, errors: KumikiError[]): void {
@@ -756,6 +762,7 @@ function checkTileCall(
   checkBindTargetSteps(t, sym, errors, ctx);
   checkBindTargetRoot(t, sym, errors, ctx);
   checkToggleBind(t, sym, errors, ctx);
+  checkSelectBind(t, sym, errors, ctx);
   checkSecondSpelling(t, errors, ctx);
   checkInputBindType(t, sym, errors, ctx);
   if (t.name === "input") {

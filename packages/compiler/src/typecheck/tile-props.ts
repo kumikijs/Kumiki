@@ -1,8 +1,9 @@
 import { assignable, isOpaque, recordFieldType, typeToString, unaliasType } from "../assignable.ts";
-import type { Expr, TileExpr, TypeExpr } from "../ast.ts";
+import type { Expr, Pos, TileExpr, TypeExpr } from "../ast.ts";
 import { builtinPropType, commonPropType } from "../builtin-props.ts";
 import { BUILTIN_TILES, contentArg } from "../builtins.ts";
 import { checkAgainst } from "./against.ts";
+import { bindNamesNoPlace } from "./bind.ts";
 import { type Ctx, type KumikiError, propOf, type SymbolTable } from "./context.ts";
 import { letInScope, pushMismatch } from "./expr.ts";
 import { inferType, prim } from "./infer.ts";
@@ -226,6 +227,52 @@ function checkSelectOptions(value: Expr, sym: SymbolTable, errors: KumikiError[]
       `Expected ${OPTIONS_SPELLING} but got ${typeToString(t)}`,
       options.pos,
     );
+  });
+}
+
+/**
+ * Holds each option's `value`, which choosing it writes to the slot, to the bound value's type. A
+ * literal's is reported where it is written, and any other option list where the list is.
+ */
+export function checkSelectBind(
+  t: TileExpr & { kind: "TileCall" },
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  if (t.name !== "select") return;
+  const bind = propOf(t, "bind", ctx)?.value;
+  const written = propOf(t, "options", ctx)?.value;
+  if (!bind || !written) return;
+  const bound = inferType(bind, sym, ctx);
+  if (bound === null || bindNamesNoPlace(bind, errors)) return;
+  const checkWrites = (option: TypeExpr | null, pos: Pos): void => {
+    const record = unaliasType(option, sym);
+    const value = record?.kind === "TypeRecord" ? recordFieldType(record, "value") : null;
+    if (value === null || isOpaque(value, sym) || assignable(value, bound, sym)) return;
+    pushMismatch(
+      errors,
+      "E0201",
+      `select(bind=…) writes the chosen option's value, a ${typeToString(value)}, but the bound value is ${typeToString(bound)} (see docs/spec/forms.md)`,
+      pos,
+    );
+  };
+  forEachBranch(written, sym, ctx, (options, scope) => {
+    if (options.kind !== "ListLit") {
+      const list = unaliasType(inferType(options, sym, scope), sym);
+      if (list?.kind === "TypeApp" && list.name === "List") {
+        checkWrites(list.args[0] ?? null, options.pos);
+      }
+      return;
+    }
+    for (const item of options.items) {
+      forEachBranch(item, sym, scope, (option, at) => {
+        const literal =
+          option.kind === "RecordLit" ? option.fields.find((f) => f.name === "value") : undefined;
+        if (literal) checkAgainst(literal.value, bound, sym, errors, at);
+        else checkWrites(inferType(option, sym, at), option.pos);
+      });
+    }
   });
 }
 
