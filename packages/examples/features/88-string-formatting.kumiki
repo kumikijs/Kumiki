@@ -7,12 +7,13 @@
 # formatted result it was standing in for, so nothing downstream could tell
 # the two apart. Only a scenario that names the substituted string can.
 #
-# The template is a `Text`: with the arguments the wrong way round, as in
-# `fmt(unread, "you have {0}")`, it is E0201 at the number.
-#
 # Each slot below pins one rule of `fmt`. The last three are the ones the
 # spec used to leave open — an index the arguments do not reach, an argument
 # no placeholder names, and a `{` that opens no placeholder.
+#
+# Not pinned here, because it fails `check`: the template is a `Text`, so with
+# the arguments the wrong way round, as in `fmt(unread, "you have {0}")`, it is
+# E0201 at `unread`.
 
 slot who      : Text = "Ada"
 slot unread   : Int  = 3

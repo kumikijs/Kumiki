@@ -214,8 +214,9 @@ const TYPED_ARGUMENTS: ReadonlyMap<string, readonly PrimName[]> = new Map([
 ]);
 
 /**
- * The types of the leading arguments of the builtin `callee`. An argument past them is of any type:
- * `fmt` renders whatever fills its template.
+ * The types of the leading arguments of a call that reaches the builtin `callee`, `T.parse` on any
+ * qualifier included. An argument past them is not held to a type here: `fmt` renders what fills
+ * its template.
  */
 export function builtinArgumentTypes(callee: string): readonly PrimName[] {
   const typed = TYPED_ARGUMENTS.get(callee);

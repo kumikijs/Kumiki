@@ -658,7 +658,7 @@ Three cases are decided here rather than left to the implementation:
 
 Neither of the first two stops a program, and neither is silent where it can be seen: when the template is a **literal**, its placeholders are counted against the call's arguments and a disagreement in either direction is [W0214](./errors.md#w0214-fmt-placeholder-argument-mismatch-warning). A template that is an expression carries no count to check, and is answered by the rules above at runtime.
 
-The call is counted ([E0213](./errors.md#e0213-call-arity-mismatch)) against the signature above — the template is all that is required, because a template with no placeholders takes no arguments. The template is a `Text`, and anything else there is [E0201](./errors.md#e0201-type-mismatch): `fmt(n, "{0} items")` with `n : Int` has its two arguments the wrong way round. An argument after it is of any type, since it is rendered.
+The call is counted ([E0213](./errors.md#e0213-call-arity-mismatch)) against the signature above — the template is all that is required, because a template with no placeholders takes no arguments. The template is a `Text`, and anything else there is [E0201](./errors.md#e0201-type-mismatch): `fmt(n, "{0} items")` with `n : Int` has its two arguments the wrong way round. An argument after it is not held to a type, since it is rendered; an opaque handle, there or as the template, is [E0204](./errors.md#e0204-effect-id-misuse) instead.
 
 When you concatenate `Text` with another type using `+`, the equivalent of `show` is called automatically ([§2.2.7](#_2-2-7-int-float)): `"p: " + {name: "ada"}` is `p: {name: "ada"}`.
 

@@ -466,7 +466,7 @@ effect uploadFile  cap=http.post
                    map-request={url: "/api/upload", body: Multipart({file: FileV($1.file)}), decode: Decoder.Json({url: Url})}
 ```
 
-`file-url(file)` は `URL.createObjectURL` 相当の組み込み（自動解放）。`File` を取って `Text` を返し、それ以外のものは引数の位置で [E0201](./errors.md#e0201-type-mismatch) になる。選ばれたファイルを持つ slot は `Option(File)` であって `File` ではない：上のように、slot が持っていると分かっている位置では `.get` で、そうでなければ `match` でファイルを取り出す。`Text` に持っている URL は、そのまま `image(src=…)` に渡す。
+`file-url(file)` は `URL.createObjectURL` 相当の組み込み（自動解放）。`File` を取って `Text` を返し、それ以外のものは引数の位置で [E0201](./errors.md#e0201-type-mismatch) になる。`$event.files.head` を入れた slot は `Option(File)` であって `File` ではない：上のように、slot が持っていると分かっている位置では `.get` で、そうでなければ `match` でファイルを取り出す。`Text` に持っている URL は、そのまま `image(src=…)` に渡す。
 
 `accept` / `multiple` は `type="file"` のときのみ有効。他の `type` で使う場合 — あるいは `type` を省略した場合（デフォルトは `"text"`）— typecheck が [E0206](./errors.md#e0206-file-only-prop) で拒否する。
 
