@@ -108,8 +108,26 @@ slot r : R = {__proto__: {}, kids: []}`,
     expect(js).toContain('_s.show(_s.add(_live["n"], 1))');
   });
 
+  type Node = { text?: string; children?: Node[] };
+
+  it.each([
+    ["a zip", "xs.zip(ts).show", '[(1, "a"), (2, "b")]'],
+    ["a Map's map", 'm.map($2.show + "!").show', '{1: "3!"}'],
+    ["a fold into a Set", "xs.fold(s, $1.add($2)).show", "[1, 2, 3]"],
+  ])("shows the result of %s by the type its argument decides", async (_, shown, text) => {
+    const tree = await renderedRoot<Node>(
+      withRoot(
+        `text(${shown})`,
+        `slot xs : List(Int) = [1, 2]
+slot ts : List(Text) = ["a", "b"]
+slot m : Map(Int, Int) = {1: 3}
+slot s : Set(Int) = [3]`,
+      ),
+    );
+    expect(tree.children?.map((c) => c.text)).toEqual([text]);
+  });
+
   it("shows through the declared shapes when the app runs", async () => {
-    type Node = { text?: string; children?: Node[] };
     const tree = await renderedRoot<Node>(
       withRoot(
         'text("t: " + t), text("u: " + t)',
