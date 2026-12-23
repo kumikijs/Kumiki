@@ -217,6 +217,12 @@ describe("the forms the rule leaves to another diagnostic or another construct",
     ).toEqual([]);
   });
 
+  it("holds the result of a fold to its arms, whose type its accumulator decides", () => {
+    expect(inReducer(`n := match cs.fold(c, $2) with | Red -> 1 | Green -> 2`)).toEqual([
+      missing("Color", "Blue"),
+    ]);
+  });
+
   it.each([
     ["a scrutinee", `n := match cs.fold({}, $2) with | Red -> 1 | Green -> 2`],
     [
