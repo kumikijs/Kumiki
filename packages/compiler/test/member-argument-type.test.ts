@@ -2,7 +2,13 @@
 // `Text` into a `List(Int)` slot.
 
 import { describe, expect, it } from "vitest";
-import { RECEIVER_PARAMS, readsShortCall } from "../src/stdlib-members.ts";
+import {
+  type FixedParam,
+  isFixedParam,
+  RECEIVER_PARAMS,
+  type ReceiverParam,
+  readsShortCall,
+} from "../src/stdlib-members.ts";
 import { codesOf, pointedErrorsOf, summariesOf } from "./helpers/diagnostics.ts";
 import { withApp } from "./helpers/programs.ts";
 
@@ -246,7 +252,7 @@ reducer go on=ui.click(Btn) do=
 const rowsOf = (
   receiver: string,
   recv: string,
-  row: Readonly<Record<string, readonly (string | null)[]>>,
+  row: Readonly<Record<string, readonly (ReceiverParam | null)[]>>,
 ) =>
   Object.entries(row)
     .filter(([, params]) => params.length > 0)
@@ -327,12 +333,14 @@ fn alt(n: Int) -> Option(Int) = if n > 0 then Some(n) else None`;
 });
 
 describe("a member argument of one type whatever the receiver holds", () => {
-  const TYPED = `type Slug = nominal Text
+  const TYPED = `type Slug  = nominal Text
+type Cents = nominal Int
 slot n    : Int      = 3
 slot t    : Text     = "a-b"
 slot slug : Slug     = "s"
 slot at   : Time     = now
 slot day  : Duration = Duration.d(1)
+slot cost : Cents    = 5
 slot b    : Bool     = false
 slot ts   : List(Text) = []`;
   const errors = (stmt: string) =>
@@ -354,6 +362,19 @@ slot ts   : List(Text) = []`;
     ["Time.minus", "at := at.minus(now)", "now)", "Expected Duration but got Time"],
     ["Time.diff", "day := at.diff(day)", "day)", "Expected Time but got Duration"],
     ["Time.format", "t := at.format(3)", "3)", "Expected Text but got Int"],
+    ["Text.split, on a call", "ts := t.trim.split(n)", "n)", "Expected Text but got Int"],
+    [
+      "Time.plus, on a call",
+      'at := at.plus(day).plus("1")',
+      '"1")',
+      "Expected Duration but got Text",
+    ],
+    [
+      "Time.plus, on another nominal Int",
+      "at := at.plus(cost)",
+      "cost)",
+      "Expected Duration but got Cents",
+    ],
   ])("%s is one E0201, at the argument", (_member, stmt, text, message) => {
     expect(errors(stmt)).toEqual([{ code: "E0201", message, text }]);
   });
@@ -363,10 +384,46 @@ slot ts   : List(Text) = []`;
     't := t.replace("-", slug).slice(0, n).slice(1)',
     "ts := t.split(t)",
     "at := at.plus(day).minus(Duration.h(1)).plus(Duration.d(n))",
+    // A `Duration` is a `nominal Int`, so an `Int` that carries no name of its own is one.
+    "at := at.plus(n).minus(1000)",
     "day := at.diff(now).to-ms",
     't := at.format("yyyy") + now.format(t)',
   ])("accepts `%s`", (stmt) => {
     expect(errors(stmt)).toEqual([]);
+  });
+
+  it("reports each wrong argument of the calls a tile's text renders", () => {
+    const calls = [
+      't.replace("-", n) + t.replace(n, "x")',
+      "t.starts-with(n).show",
+      "t.ends-with(true).show",
+      '"a3b".contains(n).show',
+      '"a3b".split(n).length.show',
+      '"hello".slice("1", "3")',
+      'at.plus("1").to-ms.show',
+      "at.minus(now).to-ms.show",
+      "at.diff(Duration.d(1)).to-ms.show",
+      "at.format(3)",
+    ];
+    const source = withApp(
+      `${TYPED}\ntile App = column(\n  ${calls.map((c) => `text(${c})`).join(",\n  ")})`,
+    );
+    expect(pointedErrorsOf(source).map(({ code, message, text }) => [code, message, text])).toEqual(
+      [
+        ["E0201", "Expected Text but got Int", 'n) + t.replace(n, "x")),'],
+        ["E0201", "Expected Text but got Int", 'n, "x")),'],
+        ["E0201", "Expected Text but got Int", "n).show),"],
+        ["E0201", "Expected Text but got Bool", "true).show),"],
+        ["E0201", "Expected Text but got Int", "n).show),"],
+        ["E0201", "Expected Text but got Int", "n).length.show),"],
+        ["E0201", "Expected Int but got Text", '"1", "3")),'],
+        ["E0201", "Expected Int but got Text", '"3")),'],
+        ["E0201", "Expected Duration but got Text", '"1").to-ms.show),'],
+        ["E0201", "Expected Duration but got Time", "now).to-ms.show),"],
+        ["E0201", "Expected Time but got Duration", "Duration.d(1)).to-ms.show),"],
+        ["E0201", "Expected Text but got Int", "3)))"],
+      ],
+    );
   });
 });
 
@@ -378,7 +435,8 @@ describe("an Int literal past the safe range as a member argument the receiver t
     pointedErrorsOf(probe(call)).map(({ code, text }) => ({ code, text }));
 
   // A `self` or `self-any-T` parameter takes the literal inside a literal of the receiver's own
-  // type, and a `Duration` is a number of milliseconds. A `Text` or a `Time` takes no number.
+  // type. A `Duration` is a `nominal Int`, so it takes the literal itself; a `Text` or a `Time`
+  // takes no number.
   const pastBound = (receiver: string, param: string): readonly string[] => {
     if (param === "Text" || param === "Time") return [];
     if (!param.startsWith("self")) return [BIG];
@@ -396,8 +454,18 @@ describe("an Int literal past the safe range as a member argument the receiver t
         return [`[${n}]`];
     }
   };
-  const inBound = (receiver: string, param: string | null): string =>
-    !param?.startsWith("self") ? "1" : (ownLiterals(receiver, "1")[0] ?? "");
+  const IN_BOUND: Readonly<Record<FixedParam, string>> = {
+    Int: "1",
+    Text: '"x"',
+    Time: "now",
+    Duration: "Duration.ms(1)",
+  };
+  const inBound = (receiver: string, param: ReceiverParam | null): string => {
+    if (param === null) return "1";
+    if (isFixedParam(param)) return IN_BOUND[param];
+    if (!param.startsWith("self")) return "1";
+    return ownLiterals(receiver, "1")[0] ?? "";
+  };
 
   // Each typed position of each call the arity allows, the short call of a member that reads one
   // included, with the literal there and an argument in range everywhere else.

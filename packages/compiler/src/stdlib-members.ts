@@ -150,8 +150,8 @@ type ParamRow<R extends Receiver, P extends string> = Readonly<
 
 // `null` is a parameter this table does not type. `get-or`'s default is one: it is checked
 // against what the call answers. A fragment is another: its answer, such as `filter`'s `Bool`, is
-// its row's `answer` in `FRAGMENT_ARGUMENTS`. Every member of a receiver listed here is listed, so a
-// member it gains without a line here is a `tsc` error.
+// its row's `answer` in `FRAGMENT_ARGUMENTS`. Each receiver with a row here lists every one of its
+// members, so a member it gains without a line here is a `tsc` error.
 export const RECEIVER_PARAMS = {
   Map: {
     keys: [],
