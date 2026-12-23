@@ -1,0 +1,31 @@
+# Feature (stdlib.md): `slice(start, end)` on a `Text` and on a `List`, and
+# `slice(start)`, which runs to the end.
+#
+# `end` is the one argument of a standard library member a call may leave out.
+# Every other member takes the arguments its signature lists, so each of these is
+# E0213 at the call, where the extra argument was once dropped without a word:
+#
+#   steps.push("pack", "ship")   # expects 1 argument(s) but got 2
+#   code.slice()                 # expects 1 or 2 argument(s) but got 0
+#   steps.reverse(1)             # expects 0 argument(s) but got 1
+
+slot code  : Text       = "SKU-20418"
+slot steps : List(Text) = ["pick", "pack", "ship"]
+slot done  : Int        = 0
+
+reducer advance on=ui.click(Next)
+    do= done := (done + 1).min(steps.length)
+
+tile Next = button(text="next") {id: "next"}
+
+tile App = column(
+  text("prefix: " + code.slice(0, 3)),
+  text("number: " + code.slice(4)),
+  text("done: " + steps.slice(0, done).join(", ") + "."),
+  text("left: " + steps.slice(done).join(", ") + "."),
+  Next)
+
+app SliceToTheEnd
+  caps   = []
+  routes = {"/" -> App, "/404" -> App}
+  init   = []

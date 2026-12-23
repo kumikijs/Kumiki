@@ -2,7 +2,7 @@ import { nearestName } from "@kumikijs/runtime/text-distance";
 import { elementType, nominallyComparable, typeToString, unaliasType } from "../assignable.ts";
 import { type Expr, type FragmentShape, numberLiteral, type Pos, type TypeExpr } from "../ast.ts";
 import { isQualifierName, RUN_REDUCER, visitDecodedParts } from "../builtin-calls.ts";
-import { KNOWN_METHODS, METHOD_MIN_ARGS } from "../codegen.ts";
+import { KNOWN_METHODS } from "../codegen.ts";
 import { decoderKeyError, heldDecoder, noEquality, undecodableErrors } from "../held-decoder.ts";
 import { showShapeOf } from "../show-shape.ts";
 import {
@@ -11,7 +11,7 @@ import {
   fragmentArgument,
   fragmentBinds,
   isFixedParam,
-  readsShortCall,
+  memberArity,
   receiverParams,
   TYPE_ARGUMENT_OF,
 } from "../stdlib-members.ts";
@@ -69,6 +69,7 @@ import {
   isFragmentFnName,
   KEY_READER_NAMES,
   keyKindOfReader,
+  memberCountError,
   receiverBeside,
   undefMemberError,
   unionAsTagReceiver,
@@ -469,18 +470,13 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         } else refuseDecoderComparison(raw, e.method, e.pos, sym, errors);
       }
       if (!lacksMember) {
-        const min = METHOD_MIN_ARGS.get(e.method);
-        if (e.method === "get") {
-          checkGetArity(e, sym, errors, ctx);
-        } else if (min !== undefined && e.args.length < min) {
-          errors.push({
-            code: "E0213",
-            kind: "call-arity-mismatch",
-            message: `Method ".${e.method}" expects ${min} argument(s) but got ${e.args.length}`,
-            pos: e.pos,
-          });
-        } else if (e.method === "get-or") {
+        if (e.method === "get") checkGetArity(e, sym, errors, ctx);
+        else if (e.method === "get-or" && e.args.length > 0) {
           checkGetOrArity(e, sym, errors, ctx);
+        } else {
+          const raw = inferType(e.receiver, sym, ctx);
+          const miscounted = memberCountError(raw, e.method, e.args.length, e.pos, sym);
+          if (miscounted !== null) errors.push(miscounted);
         }
       }
       checkExpr(e.receiver, sym, errors, ctx);
@@ -937,8 +933,6 @@ export function letInScope(e: Expr & { kind: "LetIn" }, sym: SymbolTable, ctx: C
 
 // A call given fewer arguments than the signature takes has none read against it: which argument
 // it meant as which is not decided (`m.get-or(d)` is the Option reading, whose argument is no key).
-// A call that can only drop trailing arguments, as `xs.slice(start)` does, still has the ones it
-// was given read.
 function memberArgType(
   recv: TypeExpr | null,
   member: string,
@@ -950,8 +944,7 @@ function memberArgType(
   const t = unionAsTagReceiver(recv, sym) ?? unaliasType(recv, sym);
   if (t?.kind !== "TypeApp" && t?.kind !== "TypePrim") return null;
   const params = receiverParams(t.name, member);
-  if (params === undefined) return null;
-  if (argCount < params.length && !readsShortCall(t.name, member)) return null;
+  if (params === undefined || argCount < (memberArity(member, [t.name])?.min ?? 0)) return null;
   const param = params[index] ?? null;
   if (param === null) return null;
   if (param === "self") return recv;

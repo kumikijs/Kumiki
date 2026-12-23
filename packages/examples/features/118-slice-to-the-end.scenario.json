@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {
+      "label": "without end, a slice runs to the end",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["prefix: SKU", "number: 20418", "done: .", "left: pick, pack, ship."]
+      }
+    },
+    {
+      "label": "the two halves of the list meet at start",
+      "do": { "click": "#next" },
+      "expect": { "noErrors": true, "domIncludes": ["done: pick.", "left: pack, ship."] }
+    }
+  ]
+}

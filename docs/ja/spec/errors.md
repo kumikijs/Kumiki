@@ -1098,7 +1098,7 @@ Chromium では、`controls` があれば Tab は `<video>` に止まり、`focu
 | user tile への `T(...)` | `in=` を宣言していれば 1 つ、無ければ 0 | `Tile "<name>" expects <n> argument(s) but got <m>` |
 | 子として書いた user tile の名前（`column(t)`、[言語 §1.7.1](./language.md#_1-7-1-構文)） | 同上。子は何も渡さない | `Tile "<name>" expects 1 argument(s) but got 0` |
 | union variant の `V(...)` | その variant の payload 列。型が宣言されていない場所では、そのタグを宣言する各 union のその variant の payload 列（[言語 §1.3.1](./language.md#_1-3-1-構文)） | `Variant "<name>" carries <n> payload(s) but got <m>`。union が与える数が複数あれば `or` でつなぐ（`carries 0 or 1 payload(s)`） |
-| 標準ライブラリのメソッドへの `x.m(...)` | lowering が読む引数の数 | `Method ".<m>" expects <n> argument(s) but got <m>` |
+| 標準ライブラリのメソッドへの `x.m(...)` | そのシグネチャが挙げる引数の数 | `Method ".<m>" expects <n> argument(s) but got <m>` |
 | 式断片に `fn` 名を渡す `x.m(f)`（[E0127](#e0127-fn-as-value)） | 式断片が束縛する positional の数、ただし 1 つ以上 | `Function "<name>" expects <n> argument(s) but .<m> supplies at most <k>`（または `needs at least 1`、`.fold` では `supplies exactly 2 — the accumulator and the element`、キーと値の対ではないレシーバの上では `on "<T>" supplies 1 — …`） |
 | `x.get-or(...)` | **レシーバ**（どの読みかを選ぶ） | `Method ".get-or" on "<T>" expects <n> argument(s) (…) but got <m> — "…" is the "<U>" reading` |
 | `x.get(...)`、括弧なしの `x.get` | **レシーバ**（どの読みかを選ぶ） | `Method ".get" on "<T>" …, but got <m> — "…" is the "<U>" reading` |
@@ -1128,9 +1128,9 @@ tile と effect とルートの形は、これまで報告されていなかっ�
 
 範囲を持つ組み込みは `fmt` だけである。シグネチャが `fmt(template, ...args)`（[標準ライブラリ §2.4.5](./stdlib.md#_2-4-5-文字列フォーマット)）なので要求できるのはテンプレートだけで、メッセージは最小個数を名指す — `expects at least 1 argument(s) but got 0`。`now` は 0 個ちょうどに縛られているが、それを破る呼び出しは書けない：名前ではなくキーワードであり、0 引数の呼び出しを parser 自身が組み立てるため、`now(1)` はここに届く前に、その `(` の位置で `now` が括弧を取らないことを告げる parse error になる（[言語 §1.2.2](./language.md#_1-2-2-予約語)）。
 
-**メソッド**は、lowering が決まった数の引数を読む場合に検査する — `t.format()` は以前 `check` を通り、位置情報を持たない素の `TypeError` で `build` を殺していた。強制するのは最小個数だけである：`get` / `get-or` / `slice` は渡された個数で分岐し、前の2つはさらに上記のとおりレシーバに照らして検査される。
+**メソッド**は、[標準ライブラリ §2.2](./stdlib.md#_2-2-コレクションメソッド) のシグネチャが挙げる引数を過不足なく取る：`t.format()`・`xs.push(1, "a")`・`xs.reverse(1)` は、いずれも呼び出しの位置で報告される。lowering はシグネチャにある引数だけを読むので、余分な引数は何も言われずに捨てられ、足りない引数は位置情報を持たない素の `TypeError` で `build` を殺していた。範囲を持つメソッドは `slice` だけで、`slice(start)` は末尾までを返す。そのメッセージは両方の個数を示す：`Method ".slice" expects 1 or 2 argument(s) but got 0`。引数を取るメソッドを括弧なしで書いたものは引数 0 個の呼び出しなので、`xs.push` も同じエラーになる。型を決定できないレシーバでは、そのメソッドを持つどのレシーバも取らない個数だけが報告される。
 
-`.get` は最小個数だけでは規則を述べられない。2つの読みが最小個数について食い違うからである：表が言う「1」は `Map` / `List` の読みのものなので、引数を取らないレシーバに対する `o.get()` が "expects 1 argument(s)" と言われ、逆の誤り `o.get(1)` は最小個数を満たしてしまい何も報告されなかった。結果型も助けにならない — レシーバが取らない個数は何にも解決せず、したがって照合相手を持たないからである。
+`.get` は最小個数だけでは規則を述べられない。2つの読みが最小個数について食い違うからである：1 個という数は `Map` / `List` の読みのものなので、引数を取らないレシーバに対する `o.get()` が "expects 1 argument(s)" と言われ、逆の誤り `o.get(1)` は最小個数を満たしてしまい何も報告されなかった。結果型も助けにならない — レシーバが取らない個数は何にも解決せず、したがって照合相手を持たないからである。
 
 括弧なしで書いても `.get` はその呼び出しである。`o.get` が括弧を省けるのは `Option` / `Result` の読みが引数を取らないからであり、`Map` や `List` の上の括弧なしの `m.get` / `xs.get` はそのレシーバに対する 0 引数の `.get()` なので、同じ個数で検査し、同じメッセージで報告する：`Method ".get" on "Map" expects 1 argument (key) but got 0 — ".get" with no arguments is the "Option" / "Result" reading`。報告されなかった場合、これはアンラップ側のヘルパへ届き、そのヘルパは `_tag` を持たない値をそのまま返すので、`v := m.get` は `Option(Int)` の slot `v` に Map 全体を入れ、`xs.get` は List 全体を入れていた。`Option`、`Result`、およびそのどちらかとして読めるプログラムの union の上では、括弧なしの `.get` はこれまでどおりアンラップであり、型が決定できないレシーバでは上記のとおり何も報告しない。
 

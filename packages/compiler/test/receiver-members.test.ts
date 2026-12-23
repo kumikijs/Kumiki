@@ -1,7 +1,12 @@
 import { compile } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
-import { KNOWN_MEMBERS, METHOD_MIN_ARGS } from "../src/codegen/expr.ts";
-import { RECEIVER_MEMBERS, type Receiver, UNIVERSAL_MEMBERS } from "../src/stdlib-members.ts";
+import { KNOWN_MEMBERS } from "../src/codegen/expr.ts";
+import {
+  memberArity,
+  RECEIVER_MEMBERS,
+  type Receiver,
+  UNIVERSAL_MEMBERS,
+} from "../src/stdlib-members.ts";
 import { checkSource } from "./helpers/diagnostics.ts";
 
 const APP = `tile App = column(text("x"))
@@ -46,7 +51,7 @@ const nameOf = (param: string): string => param.split(":")[0] as string;
 
 /** `recv.member` written with as many arguments as the member needs. */
 function use(recv: string, member: string, parens: boolean): string {
-  const n = METHOD_MIN_ARGS.get(member) ?? 0;
+  const n = memberArity(member)?.min ?? 0;
   const args = Array.from({ length: n }, () => "1").join(", ");
   return parens || n > 0 ? `${recv}.${member}(${args})` : `${recv}.${member}`;
 }

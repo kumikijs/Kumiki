@@ -16,7 +16,7 @@ import {
   type Pos,
   type TypeExpr,
 } from "../ast.ts";
-import { FIELD_ACCESS_SHORTCUTS, fragmentCall, METHOD_MIN_ARGS } from "../codegen.ts";
+import { fragmentCall } from "../codegen.ts";
 import { keyRepresentation } from "../key-representation.ts";
 import {
   type FragmentArgument,
@@ -27,6 +27,7 @@ import {
   hasMember,
   isFixedParam,
   isReceiver,
+  memberArity,
   type Receiver,
   receiverParams,
   receiversOf,
@@ -130,6 +131,30 @@ export function memberReceivers(
   const name = t.kind === "TypePrim" || t.kind === "TypeApp" ? t.name : null;
   if (name === null || !isReceiver(name)) return null;
   return isStdlibDuration(raw, sym) ? [name, "Duration"] : [name];
+}
+
+/**
+ * E0213 for a member of `raw` given a number of arguments its signature does not take, or null where
+ * it takes them.
+ */
+export function memberCountError(
+  raw: TypeExpr | null,
+  member: string,
+  given: number,
+  pos: Pos,
+  sym: SymbolTable,
+): KumikiError | null {
+  const t = unionAsTagReceiver(raw, sym) ?? unaliasType(raw, sym);
+  const arity = memberArity(member, (t && memberReceivers(raw, t, sym)) ?? undefined);
+  if (arity === undefined || (given >= arity.min && given <= arity.max)) return null;
+  const { min, max } = arity;
+  const wanted = min === max ? `${min}` : `${min} ${max === min + 1 ? "or" : "to"} ${max}`;
+  return {
+    code: "E0213",
+    kind: "call-arity-mismatch",
+    message: `Method ".${member}" expects ${wanted} argument(s) but got ${given}`,
+    pos,
+  };
 }
 
 export function receiverName(raw: TypeExpr | null, t: TypeExpr, sym: SymbolTable): string {
@@ -528,14 +553,10 @@ export function classifyFieldAccess(
 
     case "member":
     case "union-member": {
-      const min = METHOD_MIN_ARGS.get(e.field);
-      if (min !== undefined && !FIELD_ACCESS_SHORTCUTS.has(e.field)) {
-        errors.push({
-          code: "E0213",
-          kind: "call-arity-mismatch",
-          message: `Method ".${e.field}" expects ${min} argument(s) but got 0`,
-          pos: e.pos,
-        });
+      // A bare `.get` is held to its receiver's count by `checkBareGetArity`.
+      const miscounted = e.field === "get" ? null : memberCountError(raw, e.field, 0, e.pos, sym);
+      if (miscounted !== null) {
+        errors.push(miscounted);
         return;
       }
       e.accessKind = "shortcut";
