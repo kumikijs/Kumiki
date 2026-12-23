@@ -6,9 +6,11 @@ import { KNOWN_METHODS, METHOD_MIN_ARGS } from "../codegen.ts";
 import { decoderKeyError, heldDecoder, noEquality, undecodableErrors } from "../held-decoder.ts";
 import { showShapeOf } from "../show-shape.ts";
 import {
+  type FixedParam,
   type FragmentArgument,
   fragmentArgument,
   fragmentBinds,
+  isFixedParam,
   readsShortCall,
   receiverParams,
   TYPE_ARGUMENT_OF,
@@ -945,21 +947,19 @@ function memberArgType(
   sym: SymbolTable,
 ): TypeExpr | null {
   const t = unaliasType(recv, sym);
-  if (t?.kind !== "TypeApp") return null;
+  if (t?.kind !== "TypeApp" && t?.kind !== "TypePrim") return null;
   const params = receiverParams(t.name, member);
   if (params === undefined) return null;
   if (argCount < params.length && !readsShortCall(t.name, member)) return null;
   const param = params[index] ?? null;
-  switch (param) {
-    case null:
-      return null;
-    case "self":
-      return recv;
-    case "Int":
-      return prim("Int", t.pos);
-    default:
-      return t.args[TYPE_ARGUMENT_OF[param]] ?? null;
-  }
+  if (param === null) return null;
+  if (param === "self") return recv;
+  if (isFixedParam(param)) return fixedParamType(param, t.pos);
+  return t.kind === "TypeApp" ? (t.args[TYPE_ARGUMENT_OF[param]] ?? null) : null;
+}
+
+function fixedParamType(param: FixedParam, pos: Pos): TypeExpr {
+  return param === "Duration" ? { kind: "TypeRef", name: param, pos } : prim(param, pos);
 }
 
 // A definition's name is spelled right, so no tag is suggested for it.

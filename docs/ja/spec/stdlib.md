@@ -71,7 +71,7 @@ let id = emit fetchQuote()
 
 ## 2.2 コレクションメソッド
 
-**引数はそのパラメータの型を持つ**。§2.2.1〜§2.2.3 のシグネチャでは、`K` と `V` は `Map(K, V)` のキーと値の型、`T` は `Set(T)` や `List(T)` の要素型である。これらの型のパラメータはその型の値を取り、`merge` / `union` / `intersect` / `diff` / `concat` の `other` はレシーバと同じ型の別のコンテナである：
+**引数はそのパラメータの型を持つ**。§2.2.1〜§2.2.3 のシグネチャでは、`K` と `V` は `Map(K, V)` のキーと値の型、`T` は `Set(T)` や `List(T)` の要素型である。これらの型のパラメータはその型の値を取り、`merge` / `union` / `intersect` / `diff` / `concat` の `other` はレシーバと同じ型の別のコンテナである。`Text` と `Time` のメンバーのパラメータの型は、レシーバによらず 1 つに決まっている：
 
 | レシーバ | パラメータ | メンバー |
 |---|---|---|
@@ -82,8 +82,13 @@ let id = emit fetchQuote()
 | | `other`（`Set(T)`） | `union` / `intersect` / `diff` |
 | `List(T)` | 要素 `T` | `push` / `prepend` / `contains` |
 | | `other`（`List(T)`） | `concat` |
+| `Text` | `Text` | `starts-with` / `ends-with` / `contains` / `split` / `replace`（両方の引数） |
+| | `Int` | `slice`（両方の引数） |
+| `Time` | `Duration` | `plus` / `minus` |
+| | `Time` | `diff` |
+| | `Text` | `format` |
 
-引数はその型の場所へ書き込まれる値と同じようにその型と照合されるので、合わなければ引数の位置で [E0201](./errors.md#e0201-type-mismatch) になる：`List(Int)` に対する `xs.push("3")` は `xs := ["3"]` と同じく `"3"` で報告され、`Map(Text, Int)` に対する `m.insert(1, 0)` は `1` で報告される。同じ規則は slot が受け入れるものを受け入れる — 要素が `Float` の位置への `Int`、`Option(T)` の位置への `None`、キーが `nominal Text` と宣言された位置への `Text`。それ以外のパラメータはレシーバが型を与えるものではない：`update` 以外のフラグメント、`join` の区切り、`fold` の初期アキュムレータ、そして独自の要素型を持つ `List(U)` である `zip` の `other`。`get-or` の `default` は呼び出しが返す型と、`List.get` の添字、`slice` の両端と `chunk` の大きさは `xs[i]` の添字と同じく `Int` と照合される（[E0201](./errors.md#e0201-type-mismatch)）。型検査器がレシーバの型を決定できない場所では、どの引数もパラメータの型と照合されない（各引数の式そのものは検査される）。そうした場所は init が `{}` である `fold` のアキュムレータ `$1` とその `fold` の結果、そして `->` を持たず本体の型も決まらない `fn` の結果である。したがって `List(Int)` に対する `xs.fold({}, $1.add($2)).add("w")` は `check` を通る。これはチェッカーが解決できる範囲の欠落であって、プログラムが頼ってよい規則ではない。それ自身が呼び出しであるレシーバの型は、その呼び出しが返すものの型である（[言語 §1.8.6](./language.md#_1-8-6-部分適用と高階関数)）：`xs.map($1 * 2).push("w")` は `"w"` で E0201 になる。
+引数はその型の場所へ書き込まれる値と同じようにその型と照合されるので、合わなければ引数の位置で [E0201](./errors.md#e0201-type-mismatch) になる：`List(Int)` に対する `xs.push("3")` は `xs := ["3"]` と同じく `"3"` で報告され、`Map(Text, Int)` に対する `m.insert(1, 0)` は `1` で報告される。`s.replace("-", 3)` は `3` で、`Time` に対する `t.plus("1")` は `"1"` で報告される。同じ規則は slot が受け入れるものを受け入れる — 要素が `Float` の位置への `Int`、`Option(T)` の位置への `None`、キーが `nominal Text` と宣言された位置への `Text`。コレクションのそれ以外のパラメータはレシーバが型を与えるものではない：`update` 以外のフラグメント、`join` の区切り、`fold` の初期アキュムレータ、そして独自の要素型を持つ `List(U)` である `zip` の `other`。`get-or` の `default` は呼び出しが返す型と、`List.get` の添字、`slice` の両端と `chunk` の大きさは `xs[i]` の添字と同じく `Int` と照合される（[E0201](./errors.md#e0201-type-mismatch)）。型検査器がレシーバの型を決定できない場所では、どの引数もパラメータの型と照合されない（各引数の式そのものは検査される）。そうした場所は init が `{}` である `fold` のアキュムレータ `$1` とその `fold` の結果、そして `->` を持たず本体の型も決まらない `fn` の結果である。したがって `List(Int)` に対する `xs.fold({}, $1.add($2)).add("w")` は `check` を通る。これはチェッカーが解決できる範囲の欠落であって、プログラムが頼ってよい規則ではない。それ自身が呼び出しであるレシーバの型は、その呼び出しが返すものの型である（[言語 §1.8.6](./language.md#_1-8-6-部分適用と高階関数)）：`xs.map($1 * 2).push("w")` は `"w"` で E0201 になる。
 
 ### 2.2.1 Map(K, V)
 
@@ -265,12 +270,12 @@ is-empty                    : Bool
 upper                       : Text
 lower                       : Text
 trim                        : Text
-starts-with(s)              : Bool
-ends-with(s)                : Bool
-contains(s)                 : Bool
-split(sep)                  : List(Text)
-replace(from, to)           : Text
-slice(start, end)           : Text
+starts-with(s)              : Bool             ; s は Text
+ends-with(s)                : Bool             ; s は Text
+contains(s)                 : Bool             ; s は Text
+split(sep)                  : List(Text)       ; sep は Text
+replace(from, to)           : Text             ; from と to は Text
+slice(start, end)           : Text             ; start と end は Int
 parse-int                   : Option(Int)
 parse-float                 : Option(Float)
 ```
@@ -315,10 +320,10 @@ Kumiki の算術はこれで全部である。`math` 名前空間は存在しな
 ```
 Time.now                    : Time            ; 現在時刻 — 組み込みの now（§2.4.2）
 Time.parse(text)            : Option(Time)    ; ISO8601
-plus(duration)              : Time
-minus(duration)             : Time
-diff(other)                 : Duration        ; レシーバから other を引いた値
-format(pattern)             : Text            ; "yyyy-MM-dd HH:mm"
+plus(duration)              : Time            ; duration は Duration
+minus(duration)             : Time            ; duration は Duration
+diff(other)                 : Duration        ; other は Time。レシーバから other を引いた値
+format(pattern)             : Text            ; pattern は Text、"yyyy-MM-dd HH:mm"
 to-ms                       : Int             ; Unix エポックからのミリ秒
 ```
 

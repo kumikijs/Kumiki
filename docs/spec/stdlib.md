@@ -71,7 +71,7 @@ A program uses these names without declaring them. `PanicInfo`, `RouteErrorInfo`
 
 ## 2.2 Collection Methods
 
-**An argument has its parameter's type.** In the signatures of §2.2.1–§2.2.3, `K` and `V` are a `Map(K, V)`'s key and value types and `T` is a `Set(T)`'s or a `List(T)`'s element type. A parameter of one of those types takes a value of it, and the `other` of `merge` / `union` / `intersect` / `diff` / `concat` is another container of the receiver's type:
+**An argument has its parameter's type.** In the signatures of §2.2.1–§2.2.3, `K` and `V` are a `Map(K, V)`'s key and value types and `T` is a `Set(T)`'s or a `List(T)`'s element type. A parameter of one of those types takes a value of it, and the `other` of `merge` / `union` / `intersect` / `diff` / `concat` is another container of the receiver's type. A parameter of a `Text` or a `Time` member has one type whatever the receiver holds:
 
 | Receiver | Parameter | Members |
 |---|---|---|
@@ -82,8 +82,13 @@ A program uses these names without declaring them. `PanicInfo`, `RouteErrorInfo`
 | | `other`, a `Set(T)` | `union` / `intersect` / `diff` |
 | `List(T)` | the element, `T` | `push` / `prepend` / `contains` |
 | | `other`, a `List(T)` | `concat` |
+| `Text` | a `Text` | `starts-with` / `ends-with` / `contains` / `split` / `replace`, both of its arguments |
+| | an `Int` | `slice`, both of its arguments |
+| `Time` | a `Duration` | `plus` / `minus` |
+| | a `Time` | `diff` |
+| | a `Text` | `format` |
 
-An argument is checked against that type the way a value written to a place of the type is, so a mismatch is [E0201](./errors.md#e0201-type-mismatch) at the argument: `xs.push("3")` on a `List(Int)` is reported at `"3"`, as `xs := ["3"]` is, and `m.insert(1, 0)` on a `Map(Text, Int)` at the `1`. The same rule admits what a slot admits — an `Int` where a `Float` is the element, `None` where an `Option(T)` is, a `Text` where the key is declared `nominal Text`. The other parameters are not the receiver's to type: a fragment other than `update`'s, the separator of `join`, the initial accumulator of `fold`, and the `other` of `zip`, a `List(U)` of an element type of its own; the `default` of `get-or` is checked against what the call answers, and the index of `List.get`, the bounds of `slice` and the size of `chunk` against `Int`, as `xs[i]`'s is ([E0201](./errors.md#e0201-type-mismatch)). Where the checker cannot decide the receiver's type, no argument is read against a parameter type, though each argument's own expression is still checked. That is the accumulator `$1` of a `fold` from `{}` and that `fold`'s result, and the result of a `fn` with no `->` whose body's type is not decided. So `xs.fold({}, $1.add($2)).add("w")` on a `List(Int)` passes `check`. That is a gap in what the checker resolves, not a rule a program may rely on. A receiver that is itself a call is typed by what it answers ([Language §1.8.6](./language.md#_1-8-6-partial-application-and-higher-order-functions)): `xs.map($1 * 2).push("w")` is E0201 at `"w"`.
+An argument is checked against that type the way a value written to a place of the type is, so a mismatch is [E0201](./errors.md#e0201-type-mismatch) at the argument: `xs.push("3")` on a `List(Int)` is reported at `"3"`, as `xs := ["3"]` is, and `m.insert(1, 0)` on a `Map(Text, Int)` at the `1`. `s.replace("-", 3)` is reported at the `3`, and `t.plus("1")` on a `Time` at the `"1"`. The same rule admits what a slot admits — an `Int` where a `Float` is the element, `None` where an `Option(T)` is, a `Text` where the key is declared `nominal Text`. The other parameters of a collection are not the receiver's to type: a fragment other than `update`'s, the separator of `join`, the initial accumulator of `fold`, and the `other` of `zip`, a `List(U)` of an element type of its own; the `default` of `get-or` is checked against what the call answers, and the index of `List.get`, the bounds of `slice` and the size of `chunk` against `Int`, as `xs[i]`'s is ([E0201](./errors.md#e0201-type-mismatch)). Where the checker cannot decide the receiver's type, no argument is read against a parameter type, though each argument's own expression is still checked. That is the accumulator `$1` of a `fold` from `{}` and that `fold`'s result, and the result of a `fn` with no `->` whose body's type is not decided. So `xs.fold({}, $1.add($2)).add("w")` on a `List(Int)` passes `check`. That is a gap in what the checker resolves, not a rule a program may rely on. A receiver that is itself a call is typed by what it answers ([Language §1.8.6](./language.md#_1-8-6-partial-application-and-higher-order-functions)): `xs.map($1 * 2).push("w")` is E0201 at `"w"`.
 
 ### 2.2.1 Map(K, V)
 
@@ -265,12 +270,12 @@ is-empty                    : Bool
 upper                       : Text
 lower                       : Text
 trim                        : Text
-starts-with(s)              : Bool
-ends-with(s)                : Bool
-contains(s)                 : Bool
-split(sep)                  : List(Text)
-replace(from, to)           : Text
-slice(start, end)           : Text
+starts-with(s)              : Bool             ; s is Text
+ends-with(s)                : Bool             ; s is Text
+contains(s)                 : Bool             ; s is Text
+split(sep)                  : List(Text)       ; sep is Text
+replace(from, to)           : Text             ; from and to are Text
+slice(start, end)           : Text             ; start and end are Int
 parse-int                   : Option(Int)
 parse-float                 : Option(Float)
 ```
@@ -315,10 +320,10 @@ At run time a Map is an object like a record, a Set an object of its members, an
 ```
 Time.now                    : Time            ; the current time — the builtin now (§2.4.2)
 Time.parse(text)            : Option(Time)    ; ISO8601
-plus(duration)              : Time
-minus(duration)             : Time
-diff(other)                 : Duration        ; the receiver minus other
-format(pattern)             : Text            ; "yyyy-MM-dd HH:mm"
+plus(duration)              : Time            ; duration is Duration
+minus(duration)             : Time            ; duration is Duration
+diff(other)                 : Duration        ; other is Time; the receiver minus other
+format(pattern)             : Text            ; pattern is Text, "yyyy-MM-dd HH:mm"
 to-ms                       : Int             ; milliseconds since the Unix epoch
 ```
 
