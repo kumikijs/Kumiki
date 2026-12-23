@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exampleTableProblems } from "./example-table";
-import { renderer, site } from "./test-helpers";
+import { markedTable, renderer, site, specIndex } from "./test-helpers";
 
 const row = (file: string) => `| \`${file}\` | slot, reducer | core | [§1.4](./language.md) |`;
 const tableHead = ["| Example | Layers | Feature | Spec |", "|---|---|---|---|"];
@@ -9,18 +9,7 @@ const TYPE = "02-type.kumiki";
 const onDisk = [SLOT, TYPE];
 
 /** A spec index whose examples table, between its markers, holds these rows. */
-const index = (...rows: string[]) =>
-  [
-    "# Overview",
-    "",
-    "::: details Examples",
-    "<!-- examples:start -->",
-    ...tableHead,
-    ...rows,
-    "<!-- examples:end -->",
-    ":::",
-    "",
-  ].join("\n");
+const index = (...rows: string[]) => specIndex(markedTable("examples", tableHead, rows));
 
 const md = renderer();
 
@@ -85,6 +74,18 @@ describe("the spec index's examples table", () => {
     expect(exampleTableProblems(md(), { root: {} }, read, onDisk)).toEqual([
       "spec/index.md: no examples table between <!-- examples:start --> and <!-- examples:end -->",
     ]);
+  });
+
+  it("reads its own table on a page that holds the code table before it", () => {
+    const codes = markedTable(
+      "codes",
+      ["| Code | Kind | Layer | Feature |", "|---|---|---|---|"],
+      ["| [E0001](./errors.md#e0001-missing-app) | `missing-app` | all | core |"],
+    );
+    const read = site({
+      "spec/index.md": specIndex(codes, markedTable("examples", tableHead, [row(SLOT), row(TYPE)])),
+    });
+    expect(exampleTableProblems(md(), { root: {} }, read, onDisk)).toEqual([]);
   });
 
   it("checks the root locale's table on a site that configures no locale", () => {

@@ -35,10 +35,10 @@ export default defineConfig({
     const examples = readdirSync(join(site.root, "../packages/examples/features")).filter((f) =>
       f.endsWith(".kumiki"),
     );
-    const unlisted = exampleTableProblems(md, site.site.locales, read, examples);
-    if (unlisted.length > 0) {
+    const exampleProblems = exampleTableProblems(md, site.site.locales, read, examples);
+    if (exampleProblems.length > 0) {
       throw new Error(
-        `The spec index's examples table disagrees with packages/examples/features:\n${unlisted.join("\n")}`,
+        `The spec index's examples table disagrees with packages/examples/features:\n${exampleProblems.join("\n")}`,
       );
     }
     const spans = escapedBacktickProblems(md, site.pages, read);

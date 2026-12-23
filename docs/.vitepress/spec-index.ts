@@ -2,6 +2,9 @@ import type { MarkdownRenderer } from "vitepress";
 
 export type Token = ReturnType<MarkdownRenderer["parse"]>[number];
 
+/** A table row's cells, each its inline token: a row has one at least. */
+export type Row = [Token, ...Token[]];
+
 /** The text of an inline token's code spans, in order. */
 export const codeSpans = (inline: Token | undefined) =>
   inline?.children?.flatMap((c) => (c.type === "code_inline" ? [c.content] : [])) ?? [];
@@ -10,18 +13,14 @@ export const codeSpans = (inline: Token | undefined) =>
  * The cells of each body row of the table between two marker comments, each cell its inline
  * token, or undefined without both markers in that order.
  */
-export function markedTableRows(
-  tokens: Token[],
-  start: string,
-  end: string,
-): Token[][] | undefined {
+export function markedTableRows(tokens: Token[], start: string, end: string): Row[] | undefined {
   const isMarker = (token: Token, marker: string) =>
     token.type === "html_block" && token.content.includes(marker);
   const from = tokens.findIndex((t) => isMarker(t, start));
   const to = tokens.findIndex((t, i) => i > from && isMarker(t, end));
   if (from < 0 || to < 0) return undefined;
   const table = tokens.slice(from, to);
-  const rows: Token[][] = [];
+  const rows: Row[] = [];
   for (const [i, t] of table.entries()) {
     const cell = table[i + 1];
     if (t.type !== "td_open" || !cell) continue;

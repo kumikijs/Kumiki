@@ -19,7 +19,6 @@ function tableProblems(md: MarkdownRenderer, index: string, examples: readonly s
   const problems: string[] = [];
   const rows = new Map<string, number>();
   for (const [cell] of table) {
-    if (!cell) continue;
     const file = named(cell);
     if (file) rows.set(file, (rows.get(file) ?? 0) + 1);
     else problems.push(`a row of the examples table names no example: ${cell.content}`);

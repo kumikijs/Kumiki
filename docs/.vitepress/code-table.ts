@@ -42,7 +42,6 @@ function tableProblems(md: MarkdownRenderer, index: string, errors: string): str
   const problems: string[] = [];
   const rows: Entry[] = [];
   for (const [cell, kind] of table) {
-    if (!cell) continue;
     const text = cell.children?.flatMap((c) => (c.type === "text" ? [c.content] : [])).join("");
     if (text && CODE.test(text)) {
       // markdown-it percent-encodes a link; an anchor is matched as its heading's id is written.
