@@ -92,6 +92,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0122` | no | Which of the two binds is the mistaken one, and what the other should be called, is user intent. |
 | `E0123` | no | Which of the two binds is the mistaken one, and what the other should be called, is user intent — as for E0122, whose rule this is at the trigger. |
 | `E0218` | yes | Append the list accessor the iterated collection is missing (`.keys` for a `Map`, `.to-list` for a `Set`), when the iterated expression is a plain name. No patch for any other target: what an `Option`'s `None` or a `Result`'s `Err` iterates, or where a `Text` is split, is user intent. |
+| `E0243` | no | Whether the bind belongs on a control inside the tile, or the call meant to show the value, is user intent. |
 | `E0220` | no | The fallback's `in=` is fixed, but whether its body reads the panic the way `PanicInfo` gives it is user intent. |
 | `E0210` | no | Adding type arguments requires synthesizing user-intent — outside static repair. |
 | `E0003` | no | Synthesizing an entry point means choosing a root tile, a route table and a capability set — user intent, not static repair. |
@@ -1751,6 +1752,20 @@ What the `Some(-5)` that `t.parse-int` reads from `"-5"` does next depends on wh
 Only a reading is refused here. A value that is already an `Option(Int)` — a slot, a `fn`'s result, a `let` name, a reading that `.map` has carried on (`t.parse-int.map($1 + 1)`) — lands in an `Option(Cents)` as an `Int` lands in a `Cents` ([language.md §1.3.5](./language.md#_1-3-5-type-canonicalization)), and its refinement is judged when it is written ([language.md §1.6.4](./language.md#_1-6-4-invariants), Invariant 6). Nor is a reading reported when its type carries every refinement `U` does — `U.parse` itself, or `Pos.parse` with `type Pos = Int where positive` — or when `U` carries none: `t.parse-int` into an `Option(Int)`, or into an `Option(Plain)` with `type Plain = nominal Int`.
 
 **Fix**: Read the text as the type the place holds: `p := Cents.parse(t)`. For a refined type written inline, declare it with `type` first. To keep a reading by the same predicate, declare the place with the reading's type.
+
+### E0243 `bind-on-no-control`
+
+A `bind=` is written on a call that lowers none. Only the controls that write back bind a slot — `input`, `textarea`, `select`, `slider`, `check`, `switch`, `radio` and `editable` ([Forms §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)) — so on any other builtin, and on a tile the program defines, the argument reaches nothing.
+
+> `"bind" on <builtin>() is dropped: only input, textarea, select, slider, check, switch, radio and editable write to a slot. Remove it, or bind one of those (see docs/spec/forms.md)`
+>
+> `"bind" on <Tile>() is dropped: a call does not pass it on to the control the tile renders. Write it on the control in the body of <Tile> (see docs/spec/forms.md)`
+
+The second form holds whatever the tile renders. A `bind=` is one of the arguments a builtin renders from, and those are not merged from a call site ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)): over `tile EmailField = input(type="email")`, the field of `EmailField(bind=email)` renders empty, and typing into it writes nothing. Unlike a `value` or a `placeholder` written there, it does not reach `$el` as data either.
+
+It is reported at each `bind` the call writes, as a named argument or in the `{…}` block. The argument is moved or removed whole, so nothing inside it is checked.
+
+**Fix**: Write the `bind=` on the control: `tile EmailField = input(bind=email, type="email")`. A tile that shows the same field for several places takes the key as its input and binds through it: `tile TitleField in=Text = input(bind=notes[$1].title)`, called as `TitleField("a")`. To show a value without editing it, pass it as content: `text(email)`.
 
 ## E03xx — Capabilities and Purity
 

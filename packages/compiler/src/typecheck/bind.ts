@@ -9,6 +9,7 @@ import {
   type TypeExpr,
 } from "../ast.ts";
 import { bindTarget, callStepAsWritten } from "../bind-target.ts";
+import { BUILTIN_TILES } from "../builtins.ts";
 import { INPUT_BIND_TYPES, inputBindBase } from "../input-bind.ts";
 import { textLiteral } from "../text-literal.ts";
 import { checkAgainst, checkIndexIsPlace, indexStep, unwrappedType } from "./against.ts";
@@ -224,6 +225,35 @@ function writtenAt(
     ...t.args.flatMap((a) => (a.name === name ? [a.namePos] : [])),
     ...block.flatMap((p) => (p.name === name ? [p.pos] : [])),
   ];
+}
+
+/**
+ * Reports a `bind=` on a call that lowers none, and says whether it did: a program's tile, or a
+ * builtin that writes nothing back. Nothing else reads the argument, not even `$el`.
+ */
+export function checkDroppedBind(
+  t: TileExpr & { kind: "TileCall" },
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): boolean {
+  if (BIND_CONTROLS.has(t.name)) return false;
+  const builtin = BUILTIN_TILES.has(t.name);
+  if (!builtin && !sym.tiles.has(t.name)) return false;
+  const controls = [...BIND_CONTROLS];
+  const because = builtin
+    ? `only ${controls.slice(0, -1).join(", ")} and ${controls.at(-1)} write to a slot. Remove it, or bind one of those`
+    : `a call does not pass it on to the control the tile renders. Write it on the control in the body of ${t.name}`;
+  const dropped = writtenAt(t, "bind", propBlock(t, ctx));
+  for (const pos of dropped) {
+    errors.push({
+      code: "E0243",
+      kind: "bind-on-no-control",
+      message: `"bind" on ${t.name}() is dropped: ${because} (see docs/spec/forms.md)`,
+      pos,
+    });
+  }
+  return dropped.length > 0;
 }
 
 /**

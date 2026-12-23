@@ -1,0 +1,32 @@
+# Feature (forms.md): a control wrapped in a tile binds in that tile's body. To
+# show one field for several places, the tile takes the key and binds through it.
+#
+# `TitleField(id)` renders a labelled input over `notes[id].title`, so each call
+# edits its own note. A `bind=` written on the call instead would reach nothing,
+# since a call does not pass it on to the control the tile renders: `kumiki
+# check` refuses `TitleField(bind=…)` and `text(bind=…)` alike (E0243).
+
+type Note = {title: Text, done: Bool}
+
+slot notes : Map(Text, Note) = {
+    "a": {title: "milk", done: false},
+    "b": {title: "eggs", done: true}
+}
+
+tile TitleField in=Text = row(
+    label("Title of " + $1),
+    input(bind=notes[$1].title, id="title-" + $1))
+
+tile DoneBox in=Text = check(bind=notes[$1].done, label="done") {id: "done-" + $1}
+
+tile App = column(
+    TitleField("a"),
+    DoneBox("a"),
+    TitleField("b"),
+    DoneBox("b"),
+    text("notes=" + notes.entries.map($2.title + "/" + $2.done.show).join(",")))
+
+app FieldTileBindsByKey
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

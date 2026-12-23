@@ -73,6 +73,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 | `E0122` | なし | 2つの束縛のどちらが誤りで、もう一方を何と呼ぶべきかは作者の意図。 |
 | `E0123` | なし | 2つの束縛のどちらが誤りで、もう一方を何と呼ぶべきかは作者の意図 — E0122 と同じであり、その規則をトリガに適用したものだからである。 |
 | `E0218` | あり | 反復対象に欠けているリストアクセサを付ける（`Map` なら `.keys`、`Set` なら `.to-list`）。反復する式が裸の名前のときのみ。それ以外の対象には修正を出さない：`Option` の `None` や `Result` の `Err` で何を反復するか、`Text` をどこで区切るかは作者の意図である。 |
+| `E0243` | なし | bind が tile の中のコントロールに書かれるべきものか、値を表示するつもりだったのかは、ユーザの意図である。 |
 | `E0220` | なし | フォールバックの `in=` は決まっているが、その body が `PanicInfo` の与える形で panic を読むかは作者の意図である。 |
 | `E0301` | あり | 必要なケイパビリティをアプリの `caps = [...]` 配列の最後の要素の直後へ追記する。その要素の後ろのコメントはコメントのまま残る。 |
 | `E0003` | なし | エントリポイントの合成は root tile・ルートテーブル・ケイパビリティ集合の選択を伴う。静的修復ではなくユーザの意図である。 |
@@ -1711,6 +1712,20 @@ fn f(x: Color, y: Size) -> Int = match x with | Red -> match y with | Small -> 1
 ここで拒否するのは読み取りだけである。すでに `Option(Int)` である値 — slot、`fn` の結果、`let` の名前、`.map` が先へ運んだ読み取り（`t.parse-int.map($1 + 1)`）— は、`Int` が `Cents` に入るのと同じく `Option(Cents)` に入り（[language.md §1.3.5](./language.md#_1-3-5-型の一意化)）、その refinement は書き込みのときに判定される（[language.md §1.6.4](./language.md#_1-6-4-不変条件) 不変条件 6）。読み取りの型が `U` の持つ refinement をすべて持つとき — `U.parse` 自身や、`type Pos = Int where positive` のもとでの `Pos.parse` — や、`U` が refinement を持たないとき — `Option(Int)` への、あるいは `type Plain = nominal Int` のもとで `Option(Plain)` への `t.parse-int` — も報告しない。
 
 **修正**：テキストを、その位置が持つ型として読む：`p := Cents.parse(t)`。型の中に書いた refinement には、先に `type` で型を宣言する。同じ述語による読み取りを保つには、その位置を読み取りの型で宣言する。
+
+### E0243 `bind-on-no-control`
+
+`bind=` が、それを lower しない呼び出しに書かれている。slot を bind するのは書き戻しを行うコントロール —— `input`・`textarea`・`select`・`slider`・`check`・`switch`・`radio`・`editable`（[フォーム §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）—— だけなので、それ以外の builtin でも、プログラムが定義する tile でも、この引数はどこにも届かない。
+
+> `"bind" on <builtin>() is dropped: only input, textarea, select, slider, check, switch, radio and editable write to a slot. Remove it, or bind one of those (see docs/spec/forms.md)`
+>
+> `"bind" on <Tile>() is dropped: a call does not pass it on to the control the tile renders. Write it on the control in the body of <Tile> (see docs/spec/forms.md)`
+
+2 つ目の形は、tile が何を描画するかにかかわらず成り立つ。`bind=` は builtin が描画に使う自身の引数の 1 つであり、それらは呼び出し側からマージされない（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）：`tile EmailField = input(type="email")` に対する `EmailField(bind=email)` のフィールドは空のまま描画され、入力しても何も書き込まれない。そこに書いた `value` や `placeholder` と違い、データとして `$el` に届くこともない。
+
+名前付き引数でも `{…}` ブロックでも、呼び出しが書いた `bind` のそれぞれの位置で報告する。引数は丸ごと移すか取り除くものなので、その中身は検査しない。
+
+**修正**：`bind=` をコントロールに書く：`tile EmailField = input(bind=email, type="email")`。同じフィールドを複数の場所に対して表示する tile は、キーを入力に取り、それを通して bind する：`tile TitleField in=Text = input(bind=notes[$1].title)` を `TitleField("a")` と呼ぶ。編集せずに値を表示するだけなら、内容として渡す：`text(email)`。
 
 ## E03xx — ケイパビリティと純粋性
 
