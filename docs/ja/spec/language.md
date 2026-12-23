@@ -950,7 +950,7 @@ entry       ::= expr ':' expr
 
 match-arm   ::= '|' pattern '->' expr
 pattern     ::= identifier                            ; union の variant、または束縛名
-              | identifier '(' bind (',' bind)* ')'
+              | identifier '(' bind (',' bind)* ')'   ; variant。各 bind は任意のペイロードを受け取る
               | '(' pattern (',' pattern)* ')'        ; tuple
               | '_'
 
@@ -967,6 +967,18 @@ unop        ::= '-' | '!'
 `let x = v in body` の値は本体の値であり、本体は `x` を `v` の型に束縛して読まれる。したがって式の行き先に入るのは本体である。`fn label(n: Int) -> Text = let m = n + 1 in m` は `m` で [E0201](./errors.md#e0201-type-mismatch) になり、`… in m.show` は通る。型を宣言する側がない位置では、式の型は本体の型であり、そこから読むメンバはその型のメンバになる。`size` フィールドを持つレコードに対する `(let b = box in b).size` はそのフィールドを読む。
 
 `match` はいずれかの arm の値に評価されるので、**scrutinee の型のすべての値に arm がいる**。union の各 variant（`Option` なら `None` と `Some`、`Result` なら `Ok` と `Err`）と、tuple の要素の組み合わせのそれぞれに arm がいる。variant パターンの bind はどのペイロードも受けるので `Some(v)` はすべての `Some` を覆い、`_` と名前はすべてを覆う。`Bool`・`Int`・`Text`・レコード・リストには名指せる variant がなく、リテラルパターンもない（[§1.9.1](#_1-9-1-禁止事項)）ので、これらを覆うのは `_` か名前である。arm が値を取りこぼす `match` は [E0227](./errors.md#e0227-non-exhaustive-match) になり、取りこぼした値をそれぞれ、それに一致するパターンとして挙げる（`Blue`、`None`、`(Some(_), Green)`）。scrutinee の型が決められない場合（たとえばチェッカーが props に型を付けない `$el` や、`fold` の結果）、どの arm にも一致しない値は **panic** になる（[ライフサイクル §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)）。reducer の中なら、その書き込みはロールバックされ `app.error` が走る。描画の中なら、いちばん近い `error-boundary` が受け取る。それがなければ、アプリはページの代わりに panic を表示し、`app.error` は走らない。値としての `match` が、いずれかの arm の値以外に評価されることはない。
+
+**ペイロードの位置は束縛だけをする。** `Wrap(c)` はすべての `Wrap` に一致し、そのペイロードを `c` と名付ける。そこに variant を書いた `Wrap(Red)` も名前が 1 つ増えるだけで、すべての `Wrap` に一致してしまう。そのため、大文字で始まる束縛は [E0130](./errors.md#e0130-capitalised-bind) である。ペイロードの variant は、束縛した名前に対する `match` で見分ける。後ろに別の arm が続くときは括弧で囲む。tuple の各項目はそれ自体がパターンなので、tuple を使えば複数のペイロードを一度に見分けられる：
+
+```kumiki snippet
+match w with
+  | Wrap(c) -> (match c with | Red -> "red" | _ -> "another color")
+  | Empty   -> "empty"
+
+match p with
+  | Both(a, b) -> (match (a, b) with | (Red, Red) -> "both red" | _ -> "not both red")
+  | Neither    -> "neither"
+```
 
 reducer 本体の `match` 文（[§1.6.1](#_1-6-1-構文)）とタイル位置の `match`（[§1.7.1](#_1-7-1-構文)）は値ではなく、この規則の対象外である。どの arm にも一致しない `match` 文は、条件が偽のときの `else` なし `if` 文と同じく何も実行せず、どの arm にも一致しないタイルの `match` は空の `text` を描画する。
 

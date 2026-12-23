@@ -962,7 +962,7 @@ entry       ::= expr ':' expr
 
 match-arm   ::= '|' pattern '->' expr
 pattern     ::= identifier                            ; a union variant, or a binding name
-              | identifier '(' bind (',' bind)* ')'   ; variant with payload binds
+              | identifier '(' bind (',' bind)* ')'   ; variant; each bind takes any payload
               | '(' pattern (',' pattern)* ')'        ; tuple
               | '_'                                   ; wildcard
 
@@ -979,6 +979,18 @@ An `if` and a `match` evaluate to one of their branches, so **every branch has t
 A `let x = v in body` evaluates to its body, read with `x` bound to `v`'s type, so the body is what lands where the expression is written: `fn label(n: Int) -> Text = let m = n + 1 in m` is [E0201](./errors.md#e0201-type-mismatch) at `m`, and `… in m.show` checks. Where nothing declares a type, the expression has its body's type, and a member read off it is that type's member: `(let b = box in b).size` on a record with a `size` field reads the field.
 
 Since a `match` evaluates to one of its arms, it needs **an arm for every value of the scrutinee's type**: each variant of a union (`None` and `Some` of an `Option`, `Ok` and `Err` of a `Result`) and each combination of a tuple's items. A variant pattern's binds take any payload, so `Some(v)` covers every `Some`; `_` and a name cover everything. `Bool`, `Int`, `Text`, records and lists have no variants to name and there are no literal patterns ([§1.9.1](#_1-9-1-prohibitions)), so `_` or a name is what covers them. A `match` whose arms leave a value out is [E0227](./errors.md#e0227-non-exhaustive-match), which names each value as the pattern that would match it (`Blue`, `None`, `(Some(_), Green)`). Where the scrutinee's type cannot be decided, for example `$el`, whose props the checker does not type, or the result of a `fold`, a value no arm matches is a **panic** ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)). In a reducer, its writes roll back and `app.error` runs. During a render, the nearest `error-boundary` takes it; with none, the app shows the panic in place of the page, and `app.error` does not run. A value `match` never evaluates to anything but one of its arms.
+
+**A payload position only binds.** `Wrap(c)` matches every `Wrap` and names its payload `c`; a variant written there, `Wrap(Red)`, would be one more name and match every `Wrap` too, so a bind that starts with a capital letter is [E0130](./errors.md#e0130-capitalised-bind). Tell a payload's variants apart with a `match` on the bind, in parentheses where another arm follows it. The items of a tuple are patterns of their own, so a tuple tells several payloads apart at once:
+
+```kumiki snippet
+match w with
+  | Wrap(c) -> (match c with | Red -> "red" | _ -> "another color")
+  | Empty   -> "empty"
+
+match p with
+  | Both(a, b) -> (match (a, b) with | (Red, Red) -> "both red" | _ -> "not both red")
+  | Neither    -> "neither"
+```
 
 A `match` statement in a reducer body ([§1.6.1](#_1-6-1-syntax)) and a `match` in tile position ([§1.7.1](#_1-7-1-syntax)) are not values, and are not held to this: a statement `match` that no arm matches runs none of its arms, as an `if` statement without `else` runs nothing on a false condition, and a tile `match` that no arm matches renders an empty `text`.
 

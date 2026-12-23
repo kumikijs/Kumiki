@@ -75,7 +75,7 @@ import {
   checkArmsAfterNestedMatch,
   checkMatchCovers,
   checkPatternAgainstType,
-  checkPatternBindsAreDistinct,
+  checkPatternBinds,
   matchedType,
 } from "./patterns.ts";
 import { routeInAppInitMessage } from "./route-chain.ts";
@@ -579,7 +579,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       const scrutType = matchedType(inferType(e.scrutinee, sym, ctx), e.arms, sym);
       let patternsFit = true;
       checkArms(e.arms, ctx, (arm, inner) => {
-        checkPatternBindsAreDistinct(arm.pattern, errors);
+        checkPatternBinds(arm.pattern, errors);
         const before = errors.length;
         checkPatternAgainstType(arm.pattern, scrutType, sym, errors, inner);
         if (errors.length > before) patternsFit = false;

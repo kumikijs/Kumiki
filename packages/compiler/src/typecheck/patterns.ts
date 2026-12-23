@@ -102,9 +102,31 @@ export function firstUnionHolding(
   return appliedTo(found, writtenVariants(t) ?? [], sym, t.pos) ?? found;
 }
 
-export function checkPatternBindsAreDistinct(pat: Pattern, errors: KumikiError[]): void {
+/**
+ * E0130 for a payload bind written as a variant is, which takes any payload. `null` for one no
+ * expression could read as a variant.
+ */
+export function capitalisedBindError(name: string, pos: Pos): KumikiError | null {
+  if (!/^[A-Z]/.test(name)) return null;
+  return {
+    code: "E0130",
+    kind: "capitalised-bind",
+    message:
+      `"${name}" is a bind here, not a variant: it takes any payload, and a read of "${name}" ` +
+      `is the variant, not what it took. Bind a lowercase name and match that — ` +
+      `match x with | ${name} -> …`,
+    pos,
+  };
+}
+
+export function checkPatternBinds(pat: Pattern, errors: KumikiError[]): void {
   const seen = new Set<string>();
   for (const { name, pos } of patternBinds(pat)) {
+    const capitalised = capitalisedBindError(name, pos);
+    if (capitalised !== null) {
+      errors.push(capitalised);
+      continue;
+    }
     if (seen.has(name)) {
       errors.push({
         code: "E0122",

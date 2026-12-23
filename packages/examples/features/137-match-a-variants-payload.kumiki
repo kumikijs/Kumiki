@@ -1,0 +1,43 @@
+# Feature (language.md): a variant pattern binds its payload, and a `match` on
+# the bind tells the payload's own variants apart.
+#
+#   | Filled(c) -> (match c with | Red -> … | _ -> …)    matches the payload
+#   | Filled(Red) -> …                                    is E0130
+#
+# A payload position only binds, so `Filled(Red)` would name the payload `Red`
+# and match every `Filled`, the blue one too. Several payloads are told apart
+# at once by a tuple, whose items are patterns of their own:
+# `match (a, b) with | (Red, Red) -> …`.
+
+type Color = Red | Green | Blue
+type Cell  = Filled(Color) | Empty
+type Pair  = Both(Color, Color) | One(Color)
+
+slot cell : Cell = Filled(Blue)
+slot pair : Pair = Both(Red, Blue)
+
+fn cell-label(c: Cell) -> Text =
+  match c with
+    | Filled(color) -> (match color with | Red -> "red" | _ -> "another color")
+    | Empty         -> "empty"
+
+fn pair-label(p: Pair) -> Text =
+  match p with
+    | Both(a, b) -> (match (a, b) with | (Red, Red) -> "both red" | _ -> "not both red")
+    | One(_)     -> "one"
+
+reducer paint on=ui.click(Paint)
+    do= cell := Filled(Red)
+        pair := Both(Red, Red)
+
+tile Paint = button(text="paint red") {id: "paint"}
+
+tile App = column(
+  Paint,
+  text("cell: " + cell-label(cell)),
+  text("pair: " + pair-label(pair)))
+
+app MatchAVariantsPayload
+  caps   = []
+  routes = {"/" -> App, "/404" -> App}
+  init   = []
