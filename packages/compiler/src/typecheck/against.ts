@@ -16,9 +16,17 @@ import {
 } from "../capabilities.ts";
 import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } from "./context.ts";
 import { letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
-import { container, inferType, isKnown, isPrimNamed, prim } from "./infer.ts";
+import {
+  container,
+  hasFields,
+  inferType,
+  isKnown,
+  isPrimNamed,
+  prim,
+  primFieldType,
+} from "./infer.ts";
 import { intLiteralPrecision } from "./int-literal.ts";
-import { fragmentBindings, unionAsTagReceiver } from "./members.ts";
+import { fragmentBindings, undefFieldError, unionAsTagReceiver } from "./members.ts";
 import { parseSkipsRefinement } from "./parse-refinement.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { checkEmittedRequest } from "./request-fields.ts";
@@ -571,28 +579,64 @@ export function checkIndexStep(
   if (step.kind === "place" && step.key) checkAgainst(index, step.key, sym, errors, ctx);
   if (step.kind !== "no-place") return;
   if (side === "write") {
-    checkIndexIsPlace(step, { index, pos }, "assign", errors);
+    checkIndexIsPlace(step, { index, pos }, "assign", sym, errors, ctx);
     return;
   }
-  // A record read through a literal key has its field's type (`inferType`), and through a
-  // computed key a value of no type; no other receiver with no places has a value to read.
-  if (!readRefused(step.base)) return;
-  const into = `Cannot read through an index into "${typeToString(step.raw)}"`;
-  errors.push(
-    isSet(step.base)
-      ? {
-          code: "E0232",
-          kind: "index-into-set",
-          message: `${into}: a Set has members, not places — use .has`,
-          pos,
-        }
-      : {
-          code: "E0238",
-          kind: "unindexable-read",
-          message: `${into}: an index names a place only in a Map or a List`,
-          pos,
-        },
-  );
+  const refused = readRefusal(step, index, pos, sym, ctx);
+  if (refused !== null) errors.push(refused);
+}
+
+/**
+ * The field a literal key into a value with no places reads: a record's or a `File`'s. `null` for a
+ * key computed at run time, which names no one field, and for any other receiver.
+ */
+export function fieldAtKey(
+  base: TypeExpr,
+  index: Expr,
+): { name: string; type: TypeExpr | null } | null {
+  if (index.kind !== "Str") return null;
+  const name = index.value;
+  if (base.kind === "TypeRecord") return { name, type: recordFieldType(base, name) };
+  if (base.kind !== "TypePrim" || !hasFields(base.name)) return null;
+  return { name, type: primFieldType(base.name, name) };
+}
+
+/** Why a read through an index into a value with no places is refused, or `null` where it is not. */
+function readRefusal(
+  { raw, base }: IndexStep & { kind: "no-place" },
+  index: Expr,
+  pos: Pos,
+  sym: SymbolTable,
+  ctx: Ctx,
+): KumikiError | null {
+  const field = fieldAtKey(base, index);
+  if (field !== null)
+    return field.type === null ? undefFieldError(raw, base, field.name, pos, sym) : null;
+  const into = `Cannot read through an index into "${typeToString(raw)}"`;
+  if (base.kind === "TypeRecord") {
+    // A key computed at run time may name any of the fields, so the read is a value of no type.
+    const key = inferType(index, sym, ctx);
+    if (key === null || !isKnown(key, sym) || isPrimNamed(key, sym, "Text")) return null;
+    return {
+      code: "E0238",
+      kind: "unindexable-read",
+      message: `${into}: a key names a field of a record by its Text, but this key is ${typeToString(key)}`,
+      pos,
+    };
+  }
+  return isSet(base)
+    ? {
+        code: "E0232",
+        kind: "index-into-set",
+        message: `${into}: a Set has members, not places — use .has`,
+        pos,
+      }
+    : {
+        code: "E0238",
+        kind: "unindexable-read",
+        message: `${into}: an index names a place only in a Map or a List`,
+        pos,
+      };
 }
 
 /** An index step a write goes through, on the left of `:=` or in a `bind=` target. */
@@ -600,11 +644,13 @@ export function checkIndexIsPlace(
   step: IndexStep,
   at: { index: Expr; pos: Pos },
   verb: "assign" | "bind",
+  sym: SymbolTable,
   errors: KumikiError[],
+  ctx: Ctx,
 ): void {
   if (step.kind !== "no-place") return;
   // A bound control reads its target before it writes it, and that read is the one report.
-  if (verb === "bind" && readRefused(step.base)) return;
+  if (verb === "bind" && readRefusal(step, at.index, at.pos, sym, ctx) !== null) return;
   errors.push({
     code: "E0602",
     kind: "unassignable-member",
@@ -615,11 +661,6 @@ export function checkIndexIsPlace(
 
 function isSet(base: TypeExpr): boolean {
   return base.kind === "TypeApp" && base.name === "Set";
-}
-
-/** Whether an index read into `base`, which has no places, is reported: one into a record is not. */
-function readRefused(base: TypeExpr): boolean {
-  return base.kind !== "TypeRecord";
 }
 
 function noPlaceMessage(
