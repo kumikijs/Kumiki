@@ -1,0 +1,24 @@
+{
+  "steps": [
+    {
+      "label": "each element is its text",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": [
+          "tags: new / sale",
+          "scores: 3, 10",
+          "parts: aGk=|eW8=",
+          "sizes: Small or Large"
+        ]
+      }
+    },
+    {
+      "label": "a longer list",
+      "do": { "click": "#add" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["tags: new / sale / last", "scores: 3, 10, 7"]
+      }
+    }
+  ]
+}

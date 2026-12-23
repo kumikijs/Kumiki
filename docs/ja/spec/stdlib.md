@@ -90,7 +90,7 @@ let id = emit fetchQuote()
 | | `Time` | `diff` |
 | | `Text` | `format` |
 
-呼び出しはシグネチャが挙げる引数を過不足なく渡す（[E0213](./errors.md#e0213-call-arity-mismatch)）。省けるのは `slice` の `end` だけである。引数はその型の場所へ書き込まれる値と同じようにその型と照合されるので、合わなければ引数の位置で [E0201](./errors.md#e0201-type-mismatch) になる：`List(Int)` に対する `xs.push("3")` は `xs := ["3"]` と同じく `"3"` で報告され、`Map(Text, Int)` に対する `m.insert(1, 0)` は `1` で報告される。`s.replace("-", 3)` は `3` で、`Time` に対する `t.plus("1")` は `"1"` で報告される。同じ規則は slot が受け入れるものを受け入れる — 要素が `Float` の位置への `Int`、`Option(T)` の位置への `None`、キーが `nominal Text` と宣言された位置への `Text`。コレクションのそれ以外のパラメータはレシーバが型を与えるものではない：`update` 以外のフラグメント、`join` の区切り、`fold` の初期アキュムレータ、そして独自の要素型を持つ `List(U)` である `zip` の `other`。`get-or` の `default` は呼び出しが返す型と、`List.get` の添字、`slice` の両端と `chunk` の大きさは `xs[i]` の添字と同じく `Int` と照合される（[E0201](./errors.md#e0201-type-mismatch)）。型検査器がレシーバの型を決定できない場所では、どの引数もパラメータの型と照合されない（各引数の式そのものは検査される）。そうした場所は init が `{}` である `fold` のアキュムレータ `$1` とその `fold` の結果、そして `->` を持たず本体の型も決まらない `fn` の結果である。したがって `List(Int)` に対する `xs.fold({}, $1.add($2)).add("w")` は `check` を通る。これはチェッカーが解決できる範囲の欠落であって、プログラムが頼ってよい規則ではない。それ自身が呼び出しであるレシーバの型は、その呼び出しが返すものの型である（[言語 §1.8.6](./language.md#_1-8-6-部分適用と高階関数)）：`xs.map($1 * 2).push("w")` は `"w"` で E0201 になる。
+呼び出しはシグネチャが挙げる引数を過不足なく渡す（[E0213](./errors.md#e0213-call-arity-mismatch)）。省けるのは `slice` の `end` だけである。引数はその型の場所へ書き込まれる値と同じようにその型と照合されるので、合わなければ引数の位置で [E0201](./errors.md#e0201-type-mismatch) になる：`List(Int)` に対する `xs.push("3")` は `xs := ["3"]` と同じく `"3"` で報告され、`Map(Text, Int)` に対する `m.insert(1, 0)` は `1` で報告される。`s.replace("-", 3)` は `3` で、`Time` に対する `t.plus("1")` は `"1"` で報告される。同じ規則は slot が受け入れるものを受け入れる — 要素が `Float` の位置への `Int`、`Option(T)` の位置への `None`、キーが `nominal Text` と宣言された位置への `Text`。コレクションのそれ以外のパラメータはレシーバが型を与えるものではない：`update` 以外のフラグメント、`fold` の初期アキュムレータ、そして独自の要素型を持つ `List(U)` である `zip` の `other`。`get-or` の `default` は呼び出しが返す型と、`List.get` の添字、`slice` の両端と `chunk` の大きさは `xs[i]` の添字と同じく `Int` と、`join` の区切りは `Text` と照合される（[E0201](./errors.md#e0201-type-mismatch)）。型検査器がレシーバの型を決定できない場所では、どの引数もパラメータの型と照合されない（各引数の式そのものは検査される）。そうした場所は init が `{}` である `fold` のアキュムレータ `$1` とその `fold` の結果、そして `->` を持たず本体の型も決まらない `fn` の結果である。したがって `List(Int)` に対する `xs.fold({}, $1.add($2)).add("w")` は `check` を通る。これはチェッカーが解決できる範囲の欠落であって、プログラムが頼ってよい規則ではない。それ自身が呼び出しであるレシーバの型は、その呼び出しが返すものの型である（[言語 §1.8.6](./language.md#_1-8-6-部分適用と高階関数)）：`xs.map($1 * 2).push("w")` は `"w"` で E0201 になる。
 
 ### 2.2.1 Map(K, V)
 
@@ -187,7 +187,7 @@ filter(pred)                : List(T)
 contains(x)                 : Bool
 find(pred)                  : Option(T)
 fold(init, expr)            : Acc              ; expr の中で $1=acc, $2=elem
-join(sep)                   : Text             ; T が Text
+join(sep)                   : Text             ; T も sep も Text
 chunk(n)                    : List(List(T))    ; n は Int
 zip(other)                  : List(Tuple(T, U))
 ```
@@ -197,6 +197,10 @@ zip(other)                  : List(Tuple(T, U))
 は `true`、`[Some(1), Some(1), None].unique` は `[Some(1), None]` である。`unique` は各値の
 最初の出現を順序どおりに残す。`Decoder` には `==` が無いため、要素の型が `Decoder` である、
 または `Decoder` を持つ `List` ではどちらも [E0201](./errors.md#e0201-type-mismatch) である。
+
+`join(sep)` は各要素をそのままつなぐので、`List(Text)` を取る（`Text` を基底とする `nominal` や
+`where` も含む）。それ以外のリストでは呼び出しの位置で [E0201](./errors.md#e0201-type-mismatch)
+になる：`nums : List(Int)` での `nums.join(", ")` は `nums.map($1.show).join(", ")` と書く。
 
 **括弧なしショートカット**: 引数なしメソッド（`is-empty` / `length` / `reverse` / `sort` / `unique` / `head` / `tail` / `last`）は **`()` を省略して field のように書ける**：
 

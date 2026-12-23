@@ -161,13 +161,11 @@ slot flags  : Map(Int, Bool)         = {}
 slot shown  : List(Text)             = []
 slot pairs  : List(Tuple(Int, Text)) = []
 slot first  : Text                   = ""
-slot joined : Text                   = ""
 slot folded : Text                   = ""
 slot found  : Int                    = 0
 reducer go on=ui.click(Btn) do=
     first := ts.get(0).get-or("")
     ts := ts.sort-by($1.length)
-    joined := nums.join(",")
     byNum := byNum.filter($2 != "")
     flags := byNum.map($2 == "")
     s := s.filter($1 != "")

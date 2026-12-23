@@ -90,7 +90,7 @@ A program uses these names without declaring them. `PanicInfo`, `RouteErrorInfo`
 | | a `Time` | `diff` |
 | | a `Text` | `format` |
 
-A call passes the arguments its signature lists, no fewer and no more ([E0213](./errors.md#e0213-call-arity-mismatch)); only the `end` of `slice` may be left out. An argument is checked against that type the way a value written to a place of the type is, so a mismatch is [E0201](./errors.md#e0201-type-mismatch) at the argument: `xs.push("3")` on a `List(Int)` is reported at `"3"`, as `xs := ["3"]` is, and `m.insert(1, 0)` on a `Map(Text, Int)` at the `1`. `s.replace("-", 3)` is reported at the `3`, and `t.plus("1")` on a `Time` at the `"1"`. The same rule admits what a slot admits — an `Int` where a `Float` is the element, `None` where an `Option(T)` is, a `Text` where the key is declared `nominal Text`. The other parameters of a collection are not the receiver's to type: a fragment other than `update`'s, the separator of `join`, the initial accumulator of `fold`, and the `other` of `zip`, a `List(U)` of an element type of its own; the `default` of `get-or` is checked against what the call answers, and the index of `List.get`, the bounds of `slice` and the size of `chunk` against `Int`, as `xs[i]`'s is ([E0201](./errors.md#e0201-type-mismatch)). Where the checker cannot decide the receiver's type, no argument is read against a parameter type, though each argument's own expression is still checked. That is the accumulator `$1` of a `fold` from `{}` and that `fold`'s result, and the result of a `fn` with no `->` whose body's type is not decided. So `xs.fold({}, $1.add($2)).add("w")` on a `List(Int)` passes `check`. That is a gap in what the checker resolves, not a rule a program may rely on. A receiver that is itself a call is typed by what it answers ([Language §1.8.6](./language.md#_1-8-6-partial-application-and-higher-order-functions)): `xs.map($1 * 2).push("w")` is E0201 at `"w"`.
+A call passes the arguments its signature lists, no fewer and no more ([E0213](./errors.md#e0213-call-arity-mismatch)); only the `end` of `slice` may be left out. An argument is checked against that type the way a value written to a place of the type is, so a mismatch is [E0201](./errors.md#e0201-type-mismatch) at the argument: `xs.push("3")` on a `List(Int)` is reported at `"3"`, as `xs := ["3"]` is, and `m.insert(1, 0)` on a `Map(Text, Int)` at the `1`. `s.replace("-", 3)` is reported at the `3`, and `t.plus("1")` on a `Time` at the `"1"`. The same rule admits what a slot admits — an `Int` where a `Float` is the element, `None` where an `Option(T)` is, a `Text` where the key is declared `nominal Text`. The other parameters of a collection are not the receiver's to type: a fragment other than `update`'s, the initial accumulator of `fold`, and the `other` of `zip`, a `List(U)` of an element type of its own; the `default` of `get-or` is checked against what the call answers, and the index of `List.get`, the bounds of `slice` and the size of `chunk` against `Int`, as `xs[i]`'s is, and the separator of `join` against `Text` ([E0201](./errors.md#e0201-type-mismatch)). Where the checker cannot decide the receiver's type, no argument is read against a parameter type, though each argument's own expression is still checked. That is the accumulator `$1` of a `fold` from `{}` and that `fold`'s result, and the result of a `fn` with no `->` whose body's type is not decided. So `xs.fold({}, $1.add($2)).add("w")` on a `List(Int)` passes `check`. That is a gap in what the checker resolves, not a rule a program may rely on. A receiver that is itself a call is typed by what it answers ([Language §1.8.6](./language.md#_1-8-6-partial-application-and-higher-order-functions)): `xs.map($1 * 2).push("w")` is E0201 at `"w"`.
 
 ### 2.2.1 Map(K, V)
 
@@ -187,7 +187,7 @@ filter(pred)                : List(T)
 contains(x)                 : Bool
 find(pred)                  : Option(T)
 fold(init, expr)            : Acc              ; within expr, $1=acc, $2=elem
-join(sep)                   : Text             ; T is Text
+join(sep)                   : Text             ; T is Text, and sep is
 chunk(n)                    : List(List(T))    ; n is Int
 zip(other)                  : List(Tuple(T, U))
 ```
@@ -197,6 +197,10 @@ zip(other)                  : List(Tuple(T, U))
 is `true` and `[Some(1), Some(1), None].unique` is `[Some(1), None]`. `unique` keeps
 the first occurrence of each value, in order. A `Decoder` has no `==`, so on a `List`
 whose element type is or holds one each is [E0201](./errors.md#e0201-type-mismatch).
+
+`join(sep)` writes each element as it is, so it takes a `List(Text)`, a `nominal` or a `where` over
+`Text` included. On any other list it is [E0201](./errors.md#e0201-type-mismatch) at the call: with
+`nums : List(Int)`, `nums.join(", ")` is written `nums.map($1.show).join(", ")`.
 
 **Parenthesis-free shortcut**: argument-less methods (`is-empty` / `length` / `reverse` / `sort` / `unique` / `head` / `tail` / `last`) **can omit `()` and be written like a field**:
 

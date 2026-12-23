@@ -139,7 +139,7 @@ export function isFixedParam(param: ReceiverParam): param is FixedParam {
 // `Option.or`.
 type MapParam = "K" | "V" | "self";
 type SetParam = "T" | "self";
-type ListParam = "T" | "self" | "Int";
+type ListParam = "T" | "self" | "Int" | "Text";
 
 export type ReceiverParam = MapParam | SetParam | ListParam | FixedParam;
 
@@ -220,7 +220,7 @@ export const RECEIVER_PARAMS = {
     contains: ["T"],
     find: [null],
     fold: [null, null],
-    join: [null],
+    join: ["Text"],
     chunk: ["Int"],
     zip: [null],
   },

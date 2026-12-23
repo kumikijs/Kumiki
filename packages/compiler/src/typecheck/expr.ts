@@ -414,7 +414,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       } else checkExpr(e.base, sym, errors, ctx);
       classifyFieldAccess(e, sym, errors, ctx);
       if (e.accessKind === "shortcut") {
-        refuseDecoderComparison(inferType(e.base, sym, ctx), e.field, e.pos, sym, errors);
+        refuseElements(inferType(e.base, sym, ctx), e.field, e.pos, sym, errors);
         if (e.field === "get") checkBareGetArity(e, sym, errors, ctx);
       }
       // The member, not a record's own field that happens to be named `show`.
@@ -467,7 +467,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         if (rt && !recordUpdate && classifyMember(raw, e.method, sym) === "unknown") {
           errors.push(undefMemberError(raw, rt, e.method, e.pos, sym));
           lacksMember = true;
-        } else refuseDecoderComparison(raw, e.method, e.pos, sym, errors);
+        } else refuseElements(raw, e.method, e.pos, sym, errors);
       }
       if (!lacksMember) {
         if (e.method === "get") checkGetArity(e, sym, errors, ctx);
@@ -722,28 +722,50 @@ function orderingFamily(t: TypeExpr | null, sym: SymbolTable): string | null {
   return null;
 }
 
-// The List members that compare elements with `==`. A Set's and a Map's members compare keys,
-// but a key type holding a Decoder is refused where it is written, and a Map literal's at its key.
-const COMPARING_LIST_MEMBERS: ReadonlySet<string> = new Set(["contains", "unique"]);
-
-function refuseDecoderComparison(
+/**
+ * E0201 for a `List` member whose signature takes only some element types, on a list of another:
+ * `contains` and `unique` compare elements with `==`, and `join` puts each into the text as it is.
+ * A Set's and a Map's members compare keys, but a key type holding a Decoder is refused where it is
+ * written, and a Map literal's at its key.
+ */
+function refuseElements(
   receiver: TypeExpr | null,
   member: string,
   pos: Pos,
   sym: SymbolTable,
   errors: KumikiError[],
 ): void {
-  if (!COMPARING_LIST_MEMBERS.has(member)) return;
   const r = unaliasType(receiver, sym);
   const element = r?.kind === "TypeApp" && r.name === "List" ? (r.args[0] ?? null) : null;
-  const held = heldDecoder(element, sym);
-  if (!element || !held) return;
+  if (element === null) return;
+  const why = elementProblem(element, member, sym);
+  if (why === null) return;
   errors.push({
     code: "E0201",
     kind: "type-mismatch",
-    message: `".${member}" cannot compare elements of type ${typeToString(element)}: ${noEquality(element, held)}`,
+    message: `".${member}" ${why}`,
     pos,
   });
+}
+
+function elementProblem(element: TypeExpr, member: string, sym: SymbolTable): string | null {
+  switch (member) {
+    case "contains":
+    case "unique": {
+      const held = heldDecoder(element, sym);
+      if (!held) return null;
+      return `cannot compare elements of type ${typeToString(element)}: ${noEquality(element, held)}`;
+    }
+    case "join": {
+      if (!isKnown(element, sym) || isPrimNamed(element, sym, "Text")) return null;
+      const refused = `joins Text elements, but these are ${typeToString(element)}`;
+      // A handle has no text to map it to.
+      if (opaqueHandleOf(element, sym) !== undefined) return refused;
+      return `${refused} — map each to its text first, as .map($1.show).join(sep) does`;
+    }
+    default:
+      return null;
+  }
 }
 
 // What a written `Map(Decoder, V)` is refused for, reported once at the first key holding one, and

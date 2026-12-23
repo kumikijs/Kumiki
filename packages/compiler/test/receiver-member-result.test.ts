@@ -150,7 +150,7 @@ describe("a member whose result the receiver decides resolves to that result", (
     expect(rejects("Text", expr)).toBe(true);
   });
 
-  it.each(['xs.join(",")'])("%s is a Text", (expr) => {
+  it.each(['ts.join(",")'])("%s is a Text", (expr) => {
     expect(rejects("Int", expr)).toBe(true);
   });
 
@@ -220,7 +220,7 @@ describe("every entry answers its member's exact type", () => {
     ["List(Int)", "xs.sort-by($1)"],
     ["List(Int)", "xs.unique"],
     ["List(Int)", "xs.filter($1 > 1)"],
-    ["Text", 'xs.join(",")'],
+    ["Text", 'ts.join(",")'],
     ["List(List(Int))", "xs.chunk(2)"],
     // Option
     ["Bool", "opt.is-some"],
