@@ -3,7 +3,13 @@ import { elementType, nominallyComparable, typeToString, unaliasType } from "../
 import { type Expr, type FragmentShape, numberLiteral, type Pos, type TypeExpr } from "../ast.ts";
 import { isQualifierName, RUN_REDUCER, visitDecodedParts } from "../builtin-calls.ts";
 import { KNOWN_METHODS } from "../codegen.ts";
-import { decoderKeyError, heldDecoder, noEquality, undecodableErrors } from "../held-decoder.ts";
+import {
+  decoderKeyError,
+  heldDecoder,
+  noEquality,
+  showsWhole,
+  undecodableErrors,
+} from "../held-decoder.ts";
 import { showShapeOf } from "../show-shape.ts";
 import {
   type FixedParam,
@@ -66,6 +72,7 @@ import {
   bindFragment,
   classifyFieldAccess,
   classifyMember,
+  elementShape,
   fieldCallError,
   fragmentBody,
   fragmentShape,
@@ -760,6 +767,16 @@ function refuseElements(
   });
 }
 
+/** A fragment for `map` that gives the text of an `element` with nothing left out, or null for none. */
+function textOfElement(element: TypeExpr, sym: SymbolTable): string | null {
+  const u = unaliasType(element, sym);
+  if (u?.kind === "TypeApp" && u.name === "List" && isPrimNamed(u.args[0] ?? null, sym, "Text")) {
+    return "$1.join(sep)";
+  }
+  if (!showsWhole(element, sym)) return null;
+  return elementShape(element, sym).shape === "pair" ? '$1.show + " " + $2.show' : "$1.show";
+}
+
 function elementProblem(element: TypeExpr, member: string, sym: SymbolTable): string | null {
   switch (member) {
     case "contains":
@@ -773,7 +790,9 @@ function elementProblem(element: TypeExpr, member: string, sym: SymbolTable): st
       const refused = `joins Text elements, but these are ${typeToString(element)}`;
       // A handle has no text to map it to.
       if (opaqueHandleOf(element, sym) !== undefined) return refused;
-      return `${refused} — map each to its text first, as .map($1.show).join(sep) does`;
+      const text = textOfElement(element, sym);
+      const as = text === null ? "" : `, as .map(${text}).join(sep) does`;
+      return `${refused} — map each to its text first${as}`;
     }
     default:
       return null;
