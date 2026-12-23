@@ -2,9 +2,10 @@ import { asWritten, unaliasType, unknownType } from "../assignable.ts";
 import type { Expr, Pos, TypeExpr } from "../ast.ts";
 import { fragmentArgument, mappedParam, TYPE_ARGUMENT_OF } from "../stdlib-members.ts";
 import { BUILTIN_UNION_PAYLOADS } from "../stdlib-types.ts";
-import type { Ctx, SymbolTable } from "./context.ts";
+import { checkAgainst } from "./against.ts";
+import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
 import { fragmentAnswerType } from "./fragment-answer.ts";
-import { commonType, container, inferType } from "./infer.ts";
+import { commonType, container, inferType, isKnown } from "./infer.ts";
 import { bindFragment, fragmentBody, unionAsTagReceiver } from "./members.ts";
 
 type MethodCall = Expr & { kind: "MethodCall" };
@@ -14,7 +15,8 @@ type Application = Extract<TypeExpr, { kind: "TypeApp" }>;
  * What `call`, a method whose result an argument decides, answers on `recv`: `fold` its accumulator,
  * `map` and `map-err` the receiver's container with the answer in place of what they replace,
  * `flat-map` the container its fragment answers, and `zip` a list of pairs. `null` for any other
- * method, and for a receiver without this one. An argument whose type is undecided leaves a `?`.
+ * method, for a receiver without this one, and for a `fold` whose fragment is not known to answer an
+ * accumulator. Elsewhere an argument whose type is undecided leaves a `?`.
  */
 export function fragmentCallResult(
   recv: TypeExpr | null,
@@ -28,12 +30,10 @@ export function fragmentCallResult(
   if (at !== null)
     return mappedResult(app, at, fragmentAnswer(recv, call, sym, ctx), sym, call.pos);
   switch (call.method) {
-    case "fold": {
-      if (app.name !== "List" || call.args.length !== 2) return null;
-      const acc = readFragment(recv, call, sym, ctx)?.acc;
-      // A fragment that does not answer the accumulator is reported there, and leaves no type here.
-      return acc?.fits ? acc.type : null;
-    }
+    case "fold":
+      return app.name === "List" && call.args.length === 2
+        ? foldResult(recv, call, sym, ctx)
+        : null;
     case "zip":
       return app.name === "List" && call.args.length === 1 ? zipResult(app, call, sym, ctx) : null;
     case "flat-map": {
@@ -48,9 +48,9 @@ export function fragmentCallResult(
 
 /**
  * What `call`, a `map`, `map-err` or `flat-map`, answers on `recv` with the part its fragment
- * decides left a `?`. `at` is the type argument a `map`'s fragment answers, and `null` for a
- * `flat-map`, whose fragment answers the whole: the receiver's `None` or `Err` is handed on as it
- * is, so the result is the receiver's container whatever the fragment answers.
+ * decides left a `?`. `at` is the type argument the fragment of a `map` or a `map-err` answers, and
+ * `null` for a `flat-map`, whose fragment answers the whole: the receiver's `None` or `Err` is
+ * handed on as it is, so the result is the receiver's container whatever the fragment answers.
  */
 export function openResult(
   recv: TypeExpr | null,
@@ -97,6 +97,24 @@ function readFragment(recv: TypeExpr | null, call: MethodCall, sym: SymbolTable,
   if (written === undefined) return null;
   const body = fragmentBody(written, sym, ctx);
   return { body, ...bindFragment(recv, call, body, sym, ctx) };
+}
+
+/**
+ * The accumulator, where the fragment is known to answer it: the check of the fragment reports
+ * nothing, and its result has a type. The type is read off that check, so that a `fold` with an
+ * error has none.
+ */
+function foldResult(
+  recv: TypeExpr | null,
+  call: MethodCall,
+  sym: SymbolTable,
+  ctx: Ctx,
+): TypeExpr | null {
+  const read = readFragment(recv, call, sym, ctx);
+  if (!read?.acc || !isKnown(read.acc.result, sym)) return null;
+  const refused: KumikiError[] = [];
+  checkAgainst(read.body, read.acc.type, sym, refused, read.scope);
+  return refused.length === 0 ? read.acc.type : null;
 }
 
 function zipResult(app: Application, call: MethodCall, sym: SymbolTable, ctx: Ctx): TypeExpr {
