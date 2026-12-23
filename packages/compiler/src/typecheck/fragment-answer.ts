@@ -27,12 +27,14 @@ export function fragmentAnswerType(
       return prim("Bool", app.pos);
     case "self-any-T":
       if (own === null && recv !== null) return unionAnswer(recv, sym);
-      return container(
-        app.name,
-        app.args.map((a, i) => (i === TYPE_ARGUMENT_OF.T ? unknownType(a.pos) : a)),
-        app.pos,
-      );
+      return withAnyT(app);
   }
+}
+
+/** `app` with its `T` left a `?`: a `List(?)` for a `List(Int)`. */
+export function withAnyT(app: Extract<TypeExpr, { kind: "TypeApp" }>): TypeExpr {
+  const args = app.args.map((a, i) => (i === TYPE_ARGUMENT_OF.T ? unknownType(a.pos) : a));
+  return container(app.name, args, app.pos);
 }
 
 /**

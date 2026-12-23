@@ -46,7 +46,7 @@ import {
   wildcardText,
 } from "./context.ts";
 import { currentFnName } from "./fn.ts";
-import { fragmentAnswerType } from "./fragment-answer.ts";
+import { fragmentAnswerType, withAnyT } from "./fragment-answer.ts";
 import {
   arithmeticResult,
   inferType,
@@ -500,7 +500,6 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
             if (declared !== null) checkAgainst(a, declared, sym, errors, ctx);
             continue;
           }
-          // A bare `fn` name is checked as the call the lowering makes of it.
           if (isFragmentFnName(a, sym, ctx)) {
             ctx.fragmentFnCallsSeen?.push({ name: a.name, pos: a.pos });
             if (lacksMember) continue;
@@ -949,7 +948,8 @@ function memberArgType(
   if (param === null) return null;
   if (param === "self") return recv;
   if (isFixedParam(param)) return fixedParamType(param, t.pos);
-  return t.kind === "TypeApp" ? (t.args[TYPE_ARGUMENT_OF[param]] ?? null) : null;
+  if (t.kind !== "TypeApp") return null;
+  return param === "self-any-T" ? withAnyT(t) : (t.args[TYPE_ARGUMENT_OF[param]] ?? null);
 }
 
 function fixedParamType(param: FixedParam, pos: Pos): TypeExpr {
