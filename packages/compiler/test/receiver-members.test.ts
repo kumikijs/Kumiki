@@ -142,12 +142,12 @@ describe("the per-receiver table, enumerated", () => {
     ...UNIVERSAL_MEMBERS,
   ]);
   // A `Duration` is a `nominal Int`, so it is a number with one member more.
-  const own = (r: Receiver): Set<string> =>
+  const own = (r: Receiver, parens: boolean): Set<string> =>
     new Set<string>([
       ...RECEIVER_MEMBERS[r],
       ...(r === "Duration" ? RECEIVER_MEMBERS.Int : []),
-      // A `File`'s metadata is a field, not a member.
-      ...(r === "File" ? ["name", "size", "type"] : []),
+      // A `File`'s metadata is a field, which is read and never called.
+      ...(r === "File" && !parens ? ["name", "size", "type"] : []),
       ...UNIVERSAL_MEMBERS,
     ]);
 
@@ -162,7 +162,8 @@ describe("the per-receiver table, enumerated", () => {
         for (const parens of [false, true]) {
           const expr = use(nameOf(param), m, parens);
           const reported = codes(expr).includes("E0108");
-          if (reported === own(r).has(m)) wrong.push(`${expr} ${reported ? "E0108" : "ok"}`);
+          if (reported === own(r, parens).has(m))
+            wrong.push(`${expr} ${reported ? "E0108" : "ok"}`);
         }
       }
       expect(wrong).toEqual([]);

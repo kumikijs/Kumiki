@@ -8,7 +8,7 @@
       }
     },
     {
-      "label": "the two halves of the list meet at start",
+      "label": "the two halves of the list meet at done",
       "do": { "click": "#next" },
       "expect": { "noErrors": true, "domIncludes": ["done: pick.", "left: pack, ship."] }
     }

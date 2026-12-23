@@ -1,4 +1,5 @@
-// Codegen reads the arguments a member uses, so one more is dropped and one fewer is `undefined`.
+// Codegen reads the arguments a member's signature lists, so an extra one is dropped from the
+// output and a missing one crashes the build.
 
 import { describe, expect, it } from "vitest";
 import { RECEIVER_MEMBERS, type Receiver } from "../src/stdlib-members.ts";
@@ -8,7 +9,7 @@ import { withApp } from "./helpers/programs.ts";
 const probe = (call: string): string =>
   withApp(`type Pick = Some(Int) | None
 type Load = Ok(Int) | Err(Text)
-fn probe(m: Map(Int, Int), s: Set(Int), xs: List(Int), o: Option(Int), r: Result(Int, Int), t: Text, i: Int, f: Float, b: Bool, tm: Time, d: Duration, by: Bytes, fl: File, pick: Pick, load: Load, rec: {n: Int}) = ${call}
+fn probe(m: Map(Int, Int), s: Set(Int), xs: List(Int), o: Option(Int), r: Result(Int, Int), t: Text, i: Int, f: Float, b: Bool, tm: Time, d: Duration, by: Bytes, fl: File, pick: Pick, load: Load, rec: {n: Int}, own: {size: Int, push: Int, title: Text, show: Int}, p: {id: Int, name: Text}) = ${call}
 tile App = column(text("x"))`);
 
 const call = (recv: string, member: string, count: number): string =>
@@ -80,6 +81,14 @@ describe("a member call is held to the count its signature has", () => {
     expect(refused).toEqual([0, 1, 2, 3].filter((n) => n < least || n > takes));
   });
 
+  it.each(rows)("$receiver.$member written bare is the call with none", ({
+    recv,
+    member,
+    least,
+  }) => {
+    expect(codesOf(probe(`${recv}.${member}`))).toEqual(least > 0 ? ["E0213"] : []);
+  });
+
   it.each([
     ["one too many", 'xs.push(1, "a")', "expects 1 argument(s) but got 2"],
     ["one a member takes none of", "xs.reverse(1)", "expects 0 argument(s) but got 1"],
@@ -93,6 +102,8 @@ describe("a member call is held to the count its signature has", () => {
     ["a union read as a Result", "load.to-option(1)", "expects 0 argument(s) but got 1"],
     ["show, on a record", "rec.show(1)", "expects 0 argument(s) but got 1"],
     ["get-or with none, on a Map", "m.get-or()", "expects 2 argument(s) but got 0"],
+    ["get-or with none, on an Option", "o.get-or()", "expects 1 argument(s) but got 0"],
+    ["get-or with none, on a union", "pick.get-or()", "expects 1 argument(s) but got 0"],
   ])("reports %s once, at the call", (_what, written, count) => {
     const member = written.match(/\.([a-z-]+)/)?.[1];
     expect(pointedErrorsOf(probe(written))).toEqual([
@@ -106,6 +117,64 @@ describe("a member call is held to the count its signature has", () => {
     ["fl.show(1)"],
   ])("holds the member every value has to its count: %s", (written) => {
     expect(codesOf(probe(written))).toEqual(["E0213"]);
+  });
+
+  it.each([
+    ["p.copy(p)", "1 positional argument(s)"],
+    ["p.copy()", "none"],
+    ['p.copy({id: 2}, {name: "x"})', "2 positional argument(s)"],
+  ])("refuses a copy given anything but its fields: %s", (written, got) => {
+    expect(pointedErrorsOf(probe(written))).toEqual([
+      {
+        code: "E0213",
+        message: `Method ".copy" takes the fields it replaces, as in .copy(done=true), but got ${got}`,
+        text: written,
+      },
+    ]);
+  });
+
+  it.each(["p.copy(id=2)", 'p.copy(id=2, name="x")'])("accepts %s", (written) => {
+    expect(codesOf(probe(written))).toEqual([]);
+  });
+});
+
+describe("a call of a field", () => {
+  const RECORD = "{size: Int, push: Int, title: Text, show: Int}";
+
+  it.each([
+    ["named like a member", "own.size(1)", RECORD],
+    ["with the count that member takes", "own.push(1)", RECORD],
+    ["with none", "own.size()", RECORD],
+    ["named like no member", "own.title()", RECORD],
+    ["of a File", "fl.size(1, 2)", "File"],
+  ])("is one E0108: %s", (_what, written, type) => {
+    const field = written.match(/\.([a-z]+)/)?.[1];
+    expect(pointedErrorsOf(probe(written))).toEqual([
+      {
+        code: "E0108",
+        message: `".${field}" is a field of "${type}", not a method — read it without parentheses`,
+        text: written,
+      },
+    ]);
+  });
+
+  it.each(["own.size", "fl.size", "own.show()"])("accepts %s", (written) => {
+    expect(codesOf(probe(written))).toEqual([]);
+  });
+});
+
+describe("a receiver that is reported and has no type", () => {
+  it.each([
+    ["math.abs(i)", "E0103"],
+    ["math.max(i, 1)", "E0103"],
+    ["math.pow()", "E0103"],
+    ["math.get(1, 2)", "E0103"],
+    ["math.get-or(1, 2, 3)", "E0103"],
+    ["math.copy(1)", "E0103"],
+    ["nosuch(1).push(1, 2)", "E0116"],
+    ["i.nosuch.push(1, 2)", "E0108"],
+  ])("raises no count beside its own error: %s", (written, code) => {
+    expect(codesOf(probe(written))).toEqual([code]);
   });
 });
 
@@ -127,6 +196,8 @@ tile App = column(B)`),
     "$el.x.slice(1)",
     "$el.x.slice(1, 2)",
     "$el.x.remove(1)",
+    // It may be a field.
+    "$el.x.push",
   ])("accepts each count one of them takes: %s", (written) => {
     expect(codes(written)).toEqual([]);
   });
