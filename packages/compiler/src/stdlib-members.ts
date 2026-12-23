@@ -135,8 +135,7 @@ export function isFixedParam(param: ReceiverParam): param is FixedParam {
   return FIXED_PARAM_SET.has(param);
 }
 
-// `self` is the receiver's own type: the `other` of `Map.merge`, `Set.union`, `List.concat` or
-// `Option.or`.
+// `self` is the receiver's own type, as the `other` of `Map.merge` or `Option.or` is.
 type MapParam = "K" | "V" | "self";
 type SetParam = "T" | "self";
 // `self-any-T` is the receiver's own type with any element: a `List(?)` over a `List(T)`.
