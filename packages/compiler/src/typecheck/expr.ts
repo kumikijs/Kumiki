@@ -946,7 +946,8 @@ function memberArgType(
   argCount: number,
   sym: SymbolTable,
 ): TypeExpr | null {
-  const t = unaliasType(recv, sym);
+  // A program's own union that reads as an `Option` or a `Result` has that one's parameters.
+  const t = unionAsTagReceiver(recv, sym) ?? unaliasType(recv, sym);
   if (t?.kind !== "TypeApp" && t?.kind !== "TypePrim") return null;
   const params = receiverParams(t.name, member);
   if (params === undefined) return null;

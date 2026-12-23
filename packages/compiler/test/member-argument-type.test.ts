@@ -250,14 +250,67 @@ const rows = [
   ...rowsOf("Map", "m", RECEIVER_PARAMS.Map),
   ...rowsOf("Set", "s", RECEIVER_PARAMS.Set),
   ...rowsOf("List", "xs", RECEIVER_PARAMS.List),
+  ...rowsOf("Option", "opt", RECEIVER_PARAMS.Option),
+  ...rowsOf("Result", "res", RECEIVER_PARAMS.Result),
   ...rowsOf("Text", "txt", RECEIVER_PARAMS.Text),
   ...rowsOf("Time", "at", RECEIVER_PARAMS.Time),
 ];
 
 /** A program whose one fn's body is `call`, with a parameter of each receiver to call it on. */
 const probe = (call: string): string =>
-  withApp(`fn probe(m: Map(Int, Int), mf: Map(Int, Float), fm: Map(Float, Int), s: Set(Int), xs: List(Int), txt: Text, at: Time) = ${call}
+  withApp(`fn probe(m: Map(Int, Int), mf: Map(Int, Float), fm: Map(Float, Int), s: Set(Int), xs: List(Int), opt: Option(Int), res: Result(Int, Int), txt: Text, at: Time) = ${call}
 tile App = column(text("x"))`);
+
+describe("the other of or, on an Option, a Result and a union read as one", () => {
+  const TAGGED = `type Pick    = Some(Int) | None
+type Load(T) = Ok(T) | Err(Text)
+type Color   = Red | Green | Blue
+slot o  : Option(Int)       = None
+slot r  : Result(Int, Text) = Err("no")
+slot p  : Pick              = None
+slot l  : Load(Int)         = Ok(1)
+slot c  : Option(Color)     = None
+slot of : Option(Float)     = None
+fn alt(n: Int) -> Option(Int) = if n > 0 then Some(n) else None`;
+  const errors = (stmt: string) =>
+    pointedErrorsOf(app(`${TAGGED}\nreducer go on=ui.click(Btn) do= ${stmt}`));
+
+  it.each([
+    ["Option", 'o := o.or(Some("a"))', '"a"))', "Expected Int but got Text"],
+    ["Option, a bare value", "o := o.or(1)", "1)", "Expected Option(Int) but got Int"],
+    ["Option, a Result", "o := o.or(r)", "r)", "Expected Option(Int) but got Result(Int, Text)"],
+    ["Result's Ok", 'r := r.or(Ok("a"))', '"a"))', "Expected Int but got Text"],
+    ["Result's Err", "r := r.or(Err(1))", "1))", "Expected Text but got Int"],
+    ["a union read as an Option", 'p := p.or(Some("a"))', '"a"))', "Expected Int but got Text"],
+    ["a generic one read as a Result", "l := l.or(Err(2))", "2))", "Expected Text but got Int"],
+    ["a union, an Option", "p := p.or(o)", "o)", "Expected Pick but got Option(Int)"],
+    ["a call's answer", 'o := alt(1).or(Some("a"))', '"a"))', "Expected Int but got Text"],
+  ])("%s: another type is one E0201, at the value", (_receiver, stmt, text, message) => {
+    expect(errors(stmt)).toEqual([{ code: "E0201", message, text }]);
+  });
+
+  it("reports a tag the element's union does not have", () => {
+    expect(errors("c := c.or(Some(Purple))")).toEqual([
+      {
+        code: "E0216",
+        message: 'Variant "Purple" is not a member of type "Color"',
+        text: "Purple))",
+      },
+    ]);
+  });
+
+  it.each([
+    "o := o.or(Some(1)).or(None).or(alt(3)).or(o)",
+    'r := r.or(Ok(1)).or(Err("x")).or(r)',
+    "p := p.or(None).or(Some(3)).or(p)",
+    'l := l.or(Ok(3)).or(Err("x"))',
+    "c := c.or(Some(Red)).or(Some(Blue))",
+    "c := Some(Red).or(Some(Blue))",
+    "of := of.or(Some(1)).or(o)",
+  ])("accepts `%s`", (stmt) => {
+    expect(errors(stmt)).toEqual([]);
+  });
+});
 
 describe("a member argument of one type whatever the receiver holds", () => {
   const TYPED = `type Slug = nominal Text
@@ -315,10 +368,22 @@ describe("an Int literal past the safe range as a member argument the receiver t
   const pastBound = (receiver: string, param: string): readonly string[] => {
     if (param === "Text" || param === "Time") return [];
     if (param !== "self") return [BIG];
-    return receiver === "Map" ? [`{${BIG}: 1}`, `{1: ${BIG}}`] : [`[${BIG}]`];
+    return ownLiterals(receiver, BIG);
+  };
+  const ownLiterals = (receiver: string, n: string): readonly string[] => {
+    switch (receiver) {
+      case "Map":
+        return [`{${n}: 1}`, `{1: ${n}}`];
+      case "Option":
+        return [`Some(${n})`];
+      case "Result":
+        return [`Ok(${n})`, `Err(${n})`];
+      default:
+        return [`[${n}]`];
+    }
   };
   const inBound = (receiver: string, param: string | null): string =>
-    param !== "self" ? "1" : receiver === "Map" ? "{1: 1}" : "[1]";
+    param !== "self" ? "1" : (ownLiterals(receiver, "1")[0] ?? "");
 
   // Each typed position of each call the arity allows, the short call of a member that reads one
   // included, with the literal there and an argument in range everywhere else.
