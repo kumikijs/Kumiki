@@ -746,6 +746,8 @@ builtin に、決して描画されない引数が書かれている。値 built
 >
 > `<tile>(bind=…) writes a Bool, but the bound value is <type> (see docs/spec/forms.md)`
 >
+> `select(bind=…) writes the chosen option's value, which is <type>, but the bound value is <type> (see docs/spec/forms.md)`
+>
 > `".sort-by" orders by its key as "<" does, which needs a number, Text or Time, but the key is <type>`
 >
 > `Expected <declared> but got <type>: with no map-request, effect "<name>"'s input is the <cap> request`

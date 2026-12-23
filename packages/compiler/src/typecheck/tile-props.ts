@@ -253,7 +253,7 @@ export function checkSelectBind(
     pushMismatch(
       errors,
       "E0201",
-      `select(bind=…) writes the chosen option's value, a ${typeToString(value)}, but the bound value is ${typeToString(bound)} (see docs/spec/forms.md)`,
+      `select(bind=…) writes the chosen option's value, which is ${typeToString(value)}, but the bound value is ${typeToString(bound)} (see docs/spec/forms.md)`,
       pos,
     );
   };
