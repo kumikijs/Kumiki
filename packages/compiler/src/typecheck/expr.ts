@@ -786,9 +786,13 @@ function elementProblem(element: TypeExpr, member: string, sym: SymbolTable): st
       if (!held) return null;
       return `cannot compare elements of type ${typeToString(element)}: ${noEquality(element, held)}`;
     }
-    case "sort":
+    case "sort": {
       if (!isKnown(element, sym) || orderingFamily(element, sym) !== null) return null;
-      return `orders its elements as "<" does, which needs a number, Text or Time, but these are ${typeToString(element)} — sort-by orders them by a key`;
+      const refused = `orders its elements as "<" does, which needs a number, Text or Time, but these are ${typeToString(element)}`;
+      // A handle has no member to make a key of.
+      if (opaqueHandleOf(element, sym) !== undefined) return refused;
+      return `${refused} — sort-by orders them by a key`;
+    }
     case "join": {
       if (!isKnown(element, sym) || isPrimNamed(element, sym, "Text")) return null;
       const refused = `joins Text elements, but these are ${typeToString(element)}`;

@@ -750,6 +750,10 @@ builtin に、決して描画されない引数が書かれている。値 built
 >
 > `".sort-by" orders by its key as "<" does, which needs a number, Text or Time, but the key is <type>`
 >
+> `".sort" orders its elements as "<" does, which needs a number, Text or Time, but these are <type> — sort-by orders them by a key`
+>
+> `".sort" orders its elements as "<" does, which needs a number, Text or Time, but these are <handle>`
+>
 > `".join" joins Text elements, but these are <type> — map each to its text first, as .map(<text>).join(sep) does`
 >
 > `".join" joins Text elements, but these are <type> — map each to its text first`

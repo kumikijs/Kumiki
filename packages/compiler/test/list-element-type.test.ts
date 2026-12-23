@@ -50,7 +50,7 @@ describe("sort takes a list with an order", () => {
     ["cs", "Color"],
     ["by", "Bytes"],
     ["xss", "List(Text)"],
-    ["ids", "EffectId"],
+    ["m.entries", "Tuple(Text, Int)"],
     ["rows.map($1.n > 0)", "Bool"],
   ])("`%s.sort` is E0201 at the member, naming %s, however it is written", (list, element) => {
     for (const call of [`${list}.sort`, `${list}.sort()`]) {
@@ -61,6 +61,29 @@ describe("sort takes a list with an order", () => {
           text: `${call}).show))`,
         },
       ]);
+    }
+  });
+
+  it.each([
+    ["ids", "EffectId"],
+    ["[Decoder.Text]", "Decoder"],
+  ])("suggests no key for the handles of `%s`, which have no member", (list, element) => {
+    expect(errors(`${list}.sort`)).toEqual([
+      {
+        code: "E0201",
+        message: `".sort" orders its elements as "<" does, which needs a number, Text or Time, but these are ${element}`,
+        text: `${list}.sort).show))`,
+      },
+    ]);
+  });
+
+  it("takes a list of `Bool`s, `List`s or pairs through a key", () => {
+    for (const keyed of [
+      "bs.sort-by(if $1 then 1 else 0)",
+      'xss.sort-by($1.join(","))',
+      "m.entries.sort-by($1)",
+    ]) {
+      expect(errors(keyed), keyed).toEqual([]);
     }
   });
 
