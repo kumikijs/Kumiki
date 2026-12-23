@@ -1,5 +1,5 @@
 import type { Expr, Pos, TypeExpr } from "./ast.ts";
-import { isPrimTypeName } from "./stdlib-types.ts";
+import { isPrimTypeName, type PrimName } from "./stdlib-types.ts";
 
 export type BuiltinArity = { readonly min: number; readonly max: number };
 
@@ -206,6 +206,21 @@ export function builtinArity(callee: string): BuiltinArity | undefined {
   const dot = callee.indexOf(".");
   if (dot <= 0 || !QUALIFIER_RE.test(callee.slice(0, dot))) return undefined;
   return TYPE_MEMBER_CALLS.get(callee.slice(dot + 1));
+}
+
+const TYPED_ARGUMENTS: ReadonlyMap<string, readonly PrimName[]> = new Map([
+  ["fmt", ["Text"]],
+  ["file-url", ["File"]],
+]);
+
+/**
+ * The types of the leading arguments of the builtin `callee`. An argument past them is of any type:
+ * `fmt` renders whatever fills its template.
+ */
+export function builtinArgumentTypes(callee: string): readonly PrimName[] {
+  const typed = TYPED_ARGUMENTS.get(callee);
+  if (typed !== undefined) return typed;
+  return callee.endsWith(".parse") ? ["Text"] : [];
 }
 
 /**

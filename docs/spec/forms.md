@@ -466,7 +466,7 @@ effect uploadFile  cap=http.post
                    map-request={url: "/api/upload", body: Multipart({file: FileV($1.file)}), decode: Decoder.Json({url: Url})}
 ```
 
-`file-url(file)` is a built-in equivalent to `URL.createObjectURL` (with automatic release).
+`file-url(file)` is a built-in equivalent to `URL.createObjectURL` (with automatic release). It takes a `File` and answers a `Text`; anything else is [E0201](./errors.md#e0201-type-mismatch) at the argument. A slot holding what was picked is an `Option(File)`, which is not a `File`: take the file out with `.get` where the slot is known to hold one, as above, or with a `match`. A URL already held in a `Text` is what `image(src=…)` takes as it is.
 
 `accept` and `multiple` are only valid when `type="file"`. Used on any other `type` — or with `type` omitted (which defaults to `"text"`) — the typecheck rejects them with [E0206](./errors.md#e0206-file-only-prop).
 

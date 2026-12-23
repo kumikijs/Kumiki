@@ -2,6 +2,9 @@
 # The change event on a file input carries `files: List(File)`; head gives back
 # Option(File). file-url() is the URL.createObjectURL equivalent, used here to
 # preview the picked image without first uploading it.
+#
+# file-url takes a File: `file-url(avatar)` is E0201, because the slot holds an
+# Option(File), and so is a URL held in a Text, which `image(src=…)` takes as it is.
 
 slot avatar : Option(File) = None
 
