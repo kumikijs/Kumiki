@@ -2,8 +2,8 @@
 # `slice(start)`, which runs to the end.
 #
 # `end` is the one argument of a standard library member a call may leave out.
-# Every other member takes the arguments its signature lists, so each of these is
-# E0213 at the call, where the extra argument was once dropped without a word:
+# Every other member takes exactly the arguments its signature lists, so each of
+# these is E0213 at the call:
 #
 #   steps.push("pack", "ship")   # expects 1 argument(s) but got 2
 #   code.slice()                 # expects 1 or 2 argument(s) but got 0

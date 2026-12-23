@@ -250,6 +250,21 @@ function checkReducerRef(
   );
 }
 
+/**
+ * `.copy` is given the fields it replaces, which the parser reads as one record literal. The
+ * lowering reads nothing else, so any other argument would leave the record as it was.
+ */
+export function checkCopyArgs(e: Expr & { kind: "MethodCall" }, errors: KumikiError[]): void {
+  if (e.args.length === 1 && e.args[0]?.kind === "RecordLit") return;
+  const got = e.args.length === 0 ? "none" : `${e.args.length} positional argument(s)`;
+  errors.push({
+    code: "E0213",
+    kind: "call-arity-mismatch",
+    message: `Method ".copy" takes the fields it replaces, as in .copy(done=true), but got ${got}`,
+    pos: e.pos,
+  });
+}
+
 export function checkRecordUpdate(
   e: Expr & { kind: "MethodCall" },
   sym: SymbolTable,
