@@ -13,7 +13,7 @@ import {
 import { jsBinding } from "../src/codegen/context.ts";
 import { checkSource, codesOf, messagesOf, posOf } from "./helpers/diagnostics.ts";
 import { compileOrFail, fnLowering } from "./helpers/module.ts";
-import { initCalling } from "./helpers/programs.ts";
+import { initCalling, withApp } from "./helpers/programs.ts";
 
 function inReducer(expr: string): string {
   return `slot a : Int = 0
@@ -918,19 +918,100 @@ app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
 `;
     expect(codesOf(src)).toEqual(["E0116"]);
   });
+});
 
-  // A known gap (errors.md E0116): written bare on any qualifier other than Time and the four
-  // namespaces, a member is a field read with no type. This test changes when the gap closes.
-  it("leaves a bare Stamp.now a field read that passes check", () => {
-    const src = `type Stamp = nominal Time
-slot s : Stamp = Stamp.now
-tile App = column(text(s.show))
-app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
-`;
-    expect(codesOf(src)).toEqual([]);
-    expect(compileOrFail(src)).toContain(
-      '"s": { ..._s.slotInitial("s", () => ((({ _tag: "Stamp" }))["now"])) }',
+describe("a member written without parentheses on a type's name is its call with no arguments", () => {
+  const program = (read: string) =>
+    withApp(`type Stamp  = nominal Time
+type Clock  = Time
+type NoteId = nominal Text
+type Mood   = Mood | Calm
+type Shape  = Shape(Int) | Point
+type Color  = Red | Green(Int)
+type Box(T) = {v: T}
+fn read() -> Text = let m = ${read} in "x"
+tile App = column(text("x"))`);
+
+  it.each([
+    ["Stamp.now", "E0116"],
+    ["Clock.now", "E0116"],
+    ["Stamp.yesterday", "E0116"],
+    ["Text.length", "E0116"],
+    ["Shape.nope", "E0116"],
+    ["Stamp.show", "E0213"],
+    ["Text.show", "E0213"],
+    ["Shape.show", "E0213"],
+    ["Int.parse", "E0213"],
+    ["Stamp.parse", "E0213"],
+    ["Stamp.fresh", "E0802"],
+    ["NoteIdd.fresh", "E0117"],
+    ["Box.show", "E0124"],
+    ["List.show", "E0124"],
+    ["List.length", "E0116"],
+  ])("%s has the %s of its call", (bare, code) => {
+    const called = checkSource(program(`${bare}()`));
+    expect(called.map((e) => e.code)).toEqual([code]);
+    expect(checkSource(program(bare))).toEqual(called);
+    expect(checkSource(program(bare.replace(/^\w+/, "($&)"))).map((e) => e.message)).toEqual(
+      called.map((e) => e.message),
     );
+  });
+
+  it.each([
+    ["NoteId.fresh", "NoteId.fresh()"],
+    ["(NoteId).fresh", "NoteId.fresh()"],
+    ["(NoteId).fresh()", "NoteId.fresh()"],
+    ["(Time).now", "Time.now"],
+    ["(Time).now()", "Time.now"],
+    ["(EffectId).none", "EffectId.none"],
+    ["(Duration).s(1)", "Duration.s(1)"],
+  ])("%s compiles to what %s does", (bare, called) => {
+    expect(compileOrFail(program(bare))).toBe(compileOrFail(program(called)));
+  });
+
+  it.each([
+    "Red.show",
+    "Calm.show",
+    "Mood.show",
+    "Point.show",
+    "None.is-none",
+  ])("%s reads the value of the tag", (read) => {
+    expect(codesOf(program(read))).toEqual([]);
+  });
+
+  it("holds a tag to the payload its member is read from", () => {
+    expect(checkSource(program("Green.show")).map((e) => e.message)).toEqual([
+      'Variant "Green" carries 1 payload(s) but got 0',
+    ]);
+  });
+
+  it("reads Stamp() as a value, as it is without a member", () => {
+    const message = 'Reference to undefined variant "Stamp"';
+    for (const read of ["Stamp()", "Stamp().now"]) {
+      expect(
+        checkSource(program(read)).map((e) => e.message),
+        read,
+      ).toEqual([message]);
+    }
+  });
+
+  // Both sides of the comparison were `undefined`, so the test passed whatever the reducer wrote.
+  it("reports it in a reducer-test's given and expect", () => {
+    const src = `type Stamp = nominal Time
+slot at : Stamp = Time.now
+reducer touch on=ui.click(Touch) do= at := Time.now
+tile Touch = button(text="touch")
+tile App = column(Touch, text(at.show))
+app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
+test stamps =
+    reducer-test touch
+        given  = {slots: {at: Stamp.yesterday}, event: {type: ui.click, target: Touch}}
+        expect = {slots: {at: Stamp.tomorrow}, effects: []}
+`;
+    expect(checkSource(src).map((e) => e.message)).toEqual([
+      'Call to undefined function "Stamp.yesterday"',
+      'Call to undefined function "Stamp.tomorrow"',
+    ]);
   });
 });
 
