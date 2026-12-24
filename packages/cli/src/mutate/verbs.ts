@@ -129,7 +129,7 @@ function replaceDefLocked(
 }
 
 export const CASCADE_HELP =
-  "also remove its dependents: every definition that references it, directly or transitively, which can include the app";
+  "also remove its dependents: every definition that references it, directly or transitively, which can include the app (an effect declared under a standard effect's name has none, and its uses become the built-in's)";
 
 /**
  * The references that name nothing once `qname` is removed. A standard effect needs no
