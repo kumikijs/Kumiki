@@ -248,7 +248,10 @@ export function fieldCallError(
   };
 }
 
-/** E0108 for a key that names no field of a record or a `File`, as the field step `.field` is. */
+/**
+ * E0108 for a key that names no field of a record or a `File`. A key naming a member every value has
+ * gets its own message, since a key reads fields only.
+ */
 export function undefFieldError(
   raw: TypeExpr | null,
   t: TypeExpr,

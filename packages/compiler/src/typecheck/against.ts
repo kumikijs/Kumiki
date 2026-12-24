@@ -599,8 +599,8 @@ export function checkIndexStep(
 }
 
 /**
- * The field a literal key into a value with no places reads: a record's or a `File`'s. `null` for a
- * key computed at run time, which names no one field, and for any other receiver.
+ * The field a `Text` literal key into a value with no places reads: a record's or a `File`'s, with
+ * `type` `null` where it names none. `null` for any other key, and for any other receiver.
  */
 export function fieldAtKey(
   base: TypeExpr,
@@ -626,7 +626,7 @@ function readRefusal(
     return field.type === null ? undefFieldError(raw, base, field.name, pos, sym) : null;
   const into = `Cannot read through an index into "${typeToString(raw)}"`;
   if (base.kind === "TypeRecord") {
-    // A key computed at run time may name any of the fields, so the read is a value of no type.
+    // A computed `Text` key may name any field, so it reads a value of no type; any other key names none.
     const key = inferType(index, sym, ctx);
     if (key === null || !isKnown(key, sym) || isPrimNamed(key, sym, "Text")) return null;
     return {
@@ -683,11 +683,9 @@ function noPlaceMessage(
   const { raw, base } = step;
   const into = `Cannot ${verb} through an index into "${typeToString(raw)}"`;
   if (isSet(base)) return `${into}: a Set has members, not places — use .add / .remove / .toggle`;
-  const field =
-    base.kind === "TypeRecord" && index.kind === "Str" && recordFieldType(base, index.value)
-      ? ` — write the field step ".${index.value}"`
-      : "";
-  return `${into}: an index names a place only in a Map or a List${field}`;
+  const field = fieldAtKey(base, index);
+  const fix = field?.type ? ` — write the field step ".${field.name}"` : "";
+  return `${into}: an index names a place only in a Map or a List${fix}`;
 }
 
 /** A type name that resolves to nothing is E0117 where it is written, and judges no value. */

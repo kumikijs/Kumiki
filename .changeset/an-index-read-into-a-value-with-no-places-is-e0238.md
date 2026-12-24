@@ -3,7 +3,7 @@
 "@kumikijs/runtime": patch
 ---
 
-Report an index read into a scalar, an `Option`, a `Result`, a `Tuple` or a union (E0238), and show the value an index reached when it panics
+Report an index read into a scalar, a `File` through a computed key, an `Option`, a `Result`, a `Tuple` or a union (E0238), and show the value an index reached when it panics
 
 An index names a place only in a `Map` or a `List` (language.md), and the
 write `n[0] := v` into anything else was already E0602. The read took the
@@ -29,9 +29,9 @@ report the one E0238. A `bind=` target that takes the step
 (`input(bind=n[0])`) is E0238 rather than E0602, as a Set's is E0232, since
 the control shows its target before it writes one; and the field of an
 `error` tile, `error(field=pair[0])` on a `Tuple`, is E0238 where it was
-E0230. A Set keeps E0232. A record read through a literal key is the field
-the key names, and through a computed `Text` a value of no type. A receiver
-whose type the checker cannot decide stays silent.
+E0230. A Set keeps E0232. A record or a `File` read through a literal key is
+the field the key names, and a record through a computed `Text` a value of no
+type. A receiver whose type the checker cannot decide stays silent.
 
 Where such a read still runs, its panic shows the value the index reached.
 Into a value that is not an object, it is `Index 0 reaches no List or Map,
@@ -43,9 +43,12 @@ the Map this way too. An `app.error` reducer that matched on the old text
 sees the new one.
 
 **Migration.** A `Tuple` read through an index used to run: a Tuple is a
-`List` at run time, so `p[0]` on `(7, 8)` answered `7`. That read had no
-type, and it is now E0238 too, which is why the compiler's bump is `minor`.
-Read the value another way: part of a `Text` with its member
-`.slice(start, end)`, an `Option`'s payload with `.get-or(d)` or `.map(…)`,
-and a `Tuple`'s members with a `match` that takes it apart. For a value
-stored under a key or at a position, declare a `Map(K, V)` or a `List(T)`.
+`List` at run time, so `p[0]` on `(7, 8)` answered `7`. So did a `File` read
+through a computed key: it holds its fields as entries, so `f[k]` answered
+the field `k` named. Those reads had no type, and they are now E0238 too,
+which is why the compiler's bump is `minor`. Read the value another way: part
+of a `Text` with its member `.slice(start, end)`, an `Option`'s payload with
+`.get-or(d)` or `.map(…)`, a `File`'s field with a field step (`f.name`) or a
+literal key (`f["name"]`), and a `Tuple`'s members with a `match` that takes
+it apart. For a value stored under a key or at a position, declare a
+`Map(K, V)` or a `List(T)`.

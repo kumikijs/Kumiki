@@ -1,5 +1,4 @@
-// `c["name"]` and `c.name` read the same field, so each case is written both ways. A read of a field
-// that is not there runs, and panics the render.
+// Unreported, a read of a field that is not there would run and panic the render.
 
 import { describe, expect, it } from "vitest";
 import { codesOf, pointedErrorsOf } from "./helpers/diagnostics.ts";
@@ -11,11 +10,13 @@ type Alias = Cfg
 type Wrap  = nominal Cfg
 type Name  = nominal Text
 type Short = Text where len-lt(9)
-fn read(c: Cfg, a: Alias, w: Wrap, x: File, xs: List(Cfg), key: Text, name: Name, short: Short, n: Int, b: Bool, o: Option(Text)) -> ${ret} = ${read}
+type Shown = {show: Text}
+fn read(s: Shown, c: Cfg, a: Alias, w: Wrap, x: File, xs: List(Cfg), key: Text, name: Name, short: Short, n: Int, b: Bool, o: Option(Text)) -> ${ret} = ${read}
 tile App = column(text("x"))`);
 
 const errors = (read: string, ret = "Text") => pointedErrorsOf(program(read, ret));
 
+// `c["name"]` and `c.name` read the same field, so each case is written both ways.
 describe("a literal key into a record or a File is the field it names", () => {
   it.each([
     [`c["label"]`, "c.label", "Text"],
@@ -27,6 +28,8 @@ describe("a literal key into a record or a File is the field it names", () => {
     [`x["name"]`, "x.name", "Text"],
     [`x["size"]`, "x.size", "Int"],
     [`x["type"]`, "x.type", "Text"],
+    // A field of its own hides the member every value has.
+    [`s["show"]`, "s.show", "Text"],
   ])("%s has the type of %s", (keyed, field, type) => {
     const other = type === "Text" ? "Int" : "Text";
     for (const read of [keyed, field]) {
@@ -54,7 +57,7 @@ describe("a literal key into a record or a File is the field it names", () => {
     ]);
   });
 
-  // `show` is a member of every value, and no field of any.
+  // `show` is a member of every value, and no field of `Cfg` or `File`.
   it.each([
     [`c["show"]`, "c.show", "Record type"],
     [`x["show"]`, "x.show()", 'Type "File"'],
@@ -118,6 +121,7 @@ describe("a tile that reads a path", () => {
     codesOf(
       withApp(`type Form = {email: Text where email}
 slot form : Form = {email: ""}
+slot file : Option(File) = None
 tile App = column(${tile})`),
     );
 
@@ -125,9 +129,15 @@ tile App = column(${tile})`),
     [`input(bind=form["nope"])`, "E0108"],
     [`input(bind=form[0])`, "E0238"],
     [`input(bind=form["email"])`, "E0602"],
+    [`input(bind=file.get["nope"])`, "E0108"],
+    [`input(bind=file.get[0])`, "E0238"],
+    [`input(bind=file.get["name"])`, "E0602"],
     [`error(field=form["nope"])`, "E0108"],
     [`error(field=form[0])`, "E0238"],
     [`error(field=form["email"])`, "E0230"],
+    [`error(field=file.get["nope"])`, "E0108"],
+    [`error(field=file.get[0])`, "E0238"],
+    [`error(field=file.get["name"])`, "E0230"],
   ])("reports %s once, as %s", (tile, code) => {
     expect(codes(tile)).toEqual([code]);
   });
