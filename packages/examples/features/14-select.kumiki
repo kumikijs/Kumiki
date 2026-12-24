@@ -1,4 +1,9 @@
 # Feature: select dropdown bound to a slot, with typed options.
+#
+# Choosing an option writes its `value` to the slot unchanged, so each option's
+# `value` is held to the slot's type. With `size : Size`, this is E0201 at "S":
+#
+#   select(bind=size, options=[{label: "Small", value: "S"}])   # Expected Size but got Text
 
 type Size = S | M | L
 

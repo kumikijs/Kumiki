@@ -282,7 +282,9 @@ describe("which argument a user tile takes as its input", () => {
 
   it("takes the positional argument over a named one that is not a handler", () => {
     expect(inputArg(emit('column(Row(alt="x", "hi"), text(n.show))', HOST), "Row")).toBe('"hi"');
-    expect(inputArg(emit('column(Row(bind=draft, "hi"), text(n.show))', HOST), "Row")).toBe('"hi"');
+    expect(inputArg(emit('column(Row(title=draft, "hi"), text(n.show))', HOST), "Row")).toBe(
+      '"hi"',
+    );
   });
 
   // Outside an event handler, a named argument parses as a value, so only a `when` or a
