@@ -99,8 +99,9 @@ export function checkA11y(
 }
 
 /**
- * Checks a named argument or a `{…}` entry, which the checker reads as one prop. On a user tile it
- * is held to each kind the root may render, and a value that misses several is reported once.
+ * Checks a named argument or a `{…}` entry, which the checker reads as one prop. The kinds a user
+ * tile's call site is merged onto may read one name under two types, as `loading` is a `button`'s
+ * `Bool` and an `image`'s `Text`: a value of either is taken, and any other is reported once.
  */
 export function checkBuiltinProp(
   tile: string,
@@ -111,11 +112,12 @@ export function checkBuiltinProp(
   ctx: Ctx,
 ): void {
   const on = BUILTIN_TILES.has(tile) ? "builtin" : "user-tile";
-  const before = errors.length;
-  for (const want of builtinPropTypes(prop, sym.tileKinds.root(tile), on)) {
-    checkPropType(want, value, sym, errors, ctx);
-    if (errors.length > before) return;
-  }
+  const reports = [...builtinPropTypes(prop, sym.tileKinds.merged(tile), on)].map((want) => {
+    const report: KumikiError[] = [];
+    checkPropType(want, value, sym, report, ctx);
+    return report;
+  });
+  if (reports.every((report) => report.length > 0)) errors.push(...(reports[0] ?? []));
 }
 
 function checkPropType(

@@ -57,25 +57,31 @@ const INPUTS = [
   "editable",
 ];
 
-// Transcribed from stdlib.md's prop-type table, row by row.
-const SPEC: [props: string[], type: PropType, tiles: string[]][] = [
-  [["disabled", "readonly", "required", "auto-focus"], "Bool", INPUTS],
-  [["placeholder", "auto-complete"], "Text", INPUTS],
-  [["loading"], "Bool", ["button"]],
-  [["multiple"], "Bool", ["input"]],
-  [["value"], "Bool", ["check", "switch"]],
-  [["selected"], "Bool", ["radio"]],
-  [["options"], "Options", ["select"]],
-  [["value", "min", "max", "step"], "Float", ["slider"]],
-  [["auto-complete"], "Text", ["form"]],
-  [["novalidate"], "Bool", ["form"]],
-  [["level"], "Float", ["heading"]],
-  [["external"], "Bool", ["link"]],
-  [["controls", "autoplay"], "Bool", ["video"]],
-  [["ordered"], "Bool", ["list"]],
-  [["open"], "Bool", ["modal", "drawer", "popover", "details"]],
-  [["value", "max"], "Float", ["progress"]],
-  [["alt"], "Text", ["image"]],
+/** What a value at a user tile's call site is: held to the type its root's kind has, or `$el`'s data. */
+type AtCallSite = "held" | "data";
+
+// Transcribed from stdlib.md's prop-type table, row by row, and the props it holds at a call site.
+const SPEC: [props: string[], type: PropType, tiles: string[], atCallSite: AtCallSite][] = [
+  [["disabled", "readonly"], "Bool", INPUTS, "held"],
+  [["required", "auto-focus"], "Bool", INPUTS, "data"],
+  [["placeholder"], "Text", INPUTS, "data"],
+  [["auto-complete"], "Text", INPUTS, "held"],
+  [["loading"], "Bool", ["button"], "held"],
+  [["loading"], "Text", ["image"], "held"],
+  [["multiple"], "Bool", ["input"], "data"],
+  [["value"], "Bool", ["check", "switch"], "data"],
+  [["selected"], "Bool", ["radio"], "data"],
+  [["options"], "Options", ["select"], "data"],
+  [["value", "min", "max", "step"], "Float", ["slider"], "data"],
+  [["auto-complete"], "Text", ["form"], "held"],
+  [["novalidate"], "Bool", ["form"], "held"],
+  [["level"], "Float", ["heading"], "held"],
+  [["external"], "Bool", ["link"], "held"],
+  [["controls", "autoplay"], "Bool", ["video"], "data"],
+  [["ordered"], "Bool", ["list"], "data"],
+  [["open"], "Bool", ["modal", "drawer", "popover", "details"], "data"],
+  [["value", "max"], "Float", ["progress"], "data"],
+  [["alt"], "Text", ["image"], "held"],
 ];
 
 /** `multiple` is allowed on a file input only (E0206). */
@@ -103,9 +109,14 @@ const RIGHT: Record<PropType, string[]> = {
   Options: [`[{label: "A", value: "a"}]`, "opts"],
 };
 
-const cases = SPEC.flatMap(([props, type, tiles]) =>
-  tiles.flatMap((tile) => props.map((prop) => ({ tile, prop, type }))),
+const cases = SPEC.flatMap(([props, type, tiles, atCallSite]) =>
+  tiles.flatMap((tile) => props.map((prop) => ({ tile, prop, type, atCallSite }))),
 );
+
+const casesAt = (where: AtCallSite) => cases.filter((c) => c.atCallSite === where);
+
+/** A user tile `Own` whose root renders `tile`. */
+const over = (tile: string) => `tile Own = ${tile}(${(BASE_ARGS[tile] ?? []).join(", ")})`;
 
 describe.each(cases)("$tile $prop ($type)", ({ tile, prop, type }) => {
   const [value, message] = WRONG[type];
@@ -124,6 +135,21 @@ describe.each(cases)("$tile $prop ($type)", ({ tile, prop, type }) => {
   });
 });
 
+describe("a prop written on a user tile", () => {
+  it.each(casesAt("held"))("$prop is held to $type over $tile", ({ tile, prop, type }) => {
+    const [value, message] = WRONG[type];
+    expect(E0201s(`Own(${prop}=${value})`, over(tile))).toEqual([[message, `${value})`]]);
+    expect(E0201s(`Own {${prop}: ${value}}`, over(tile))).toEqual([[message, `${value}}`]]);
+    expect(diagnostics(`Own {${prop}: ${RIGHT[type][0]}}`, over(tile))).toEqual([]);
+  });
+
+  it.each(casesAt("data"))("$prop is a reducer's data over $tile", ({ tile, prop, type }) => {
+    const [value] = WRONG[type];
+    expect(diagnostics(`Own(${prop}=${value})`, over(tile))).toEqual([]);
+    expect(diagnostics(`Own {${prop}: ${value}}`, over(tile))).toEqual([]);
+  });
+});
+
 describe("a prop written on a user tile is held to what the tile's root renders", () => {
   it.each<[string, string, string]>([
     ["a tile it calls at its root", "Own", `tile Btn = button(text="Go")\ntile Own = Btn`],
@@ -137,6 +163,21 @@ describe("a prop written on a user tile is held to what the tile's root renders"
       `tile Own = match size with | S -> text("s") | L -> button(text="Go")`,
     ],
     ["a tile with an input", `Own("x")`, `tile Own in=Text = button(text=$1)`],
+    [
+      "the error-boundary fallback of a tile it calls",
+      "Own",
+      `tile Retry = button(text="Retry")
+tile Inner error-boundary=Retry = text(fruit)
+tile Own = Inner`,
+    ],
+    [
+      "a fallback of that fallback",
+      "Own",
+      `tile Last = button(text="Last")
+tile Retry error-boundary=Last = text("retry")
+tile Inner error-boundary=Retry = text(fruit)
+tile Own = Inner`,
+    ],
   ])("through %s", (_what, call, tiles) => {
     expect(E0201s(`column(${call} {disabled: "true"})`, tiles)).toEqual([
       ["E0201 Expected Bool but got Text", `"true"})`],
@@ -156,9 +197,23 @@ describe("a prop written on a user tile is held to what the tile's root renders"
     ]);
   });
 
-  it("is data for $el where the builtin reads the prop from its own arguments", () => {
-    const tiles = `tile Own = check(value=flag)`;
-    expect(diagnostics(`Own {value: "row 7"}`, tiles)).toEqual([]);
+  it("leaves the tile's own error-boundary fallback out", () => {
+    const tiles = `tile Retry = button(text="Retry")\ntile Own error-boundary=Retry = text(fruit)`;
+    expect(diagnostics(`Own {disabled: "true"}`, tiles)).toEqual([]);
+  });
+
+  describe("of a name two kinds of the root type apart", () => {
+    const tiles = `tile Own = if flag then button(text="Go") else image(src=fruit, alt="a cat")`;
+
+    it.each([`"lazy"`, "true"])("takes %s, which one of them reads", (value) => {
+      expect(diagnostics(`Own {loading: ${value}}`, tiles)).toEqual([]);
+    });
+
+    it("reports a value neither reads once", () => {
+      expect(E0201s(`Own {loading: 7}`, tiles)).toEqual([
+        ["E0201 Expected Bool but got Int", "7}"],
+      ]);
+    });
   });
 });
 

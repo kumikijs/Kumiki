@@ -1,58 +1,81 @@
 import { check, lex, parse } from "@kumikijs/compiler";
-import { describe, expect, it, onTestFinished } from "vitest";
-import { mountApp } from "./helpers/dom.ts";
+import { describe, expect, it } from "vitest";
+import { find, withMounted } from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
+import { withApp } from "./helpers/source.ts";
 
-const program = (home: string, own: string): string => `
-tile Own = ${own}
-tile App = ${home}
-app A
-  caps   = []
-  routes = {"/" -> App, "/404" -> App}
-  init   = []`;
+const program = (home: string, own: string): string =>
+  withApp(`tile Own = ${own}\ntile App = ${home}`);
+
+const STATE = ["checked", "value", "max", "min", "step", "open", "multiple", "controls"];
 
 /** What a page shows of the control it renders: its markup, and the state markup leaves out. */
 async function rendered(home: string, own: string): Promise<string> {
-  const { root, handle } = mountApp(await loadSource(program(home, own)));
-  onTestFinished(() => {
-    handle.dispose();
-    root.remove();
+  return withMounted(await loadSource(program(home, own)), async (root) => {
+    const control = root.querySelector("input, textarea, select, button, progress, details, video");
+    const state = STATE.map((name) => `${name}=${String(control && Reflect.get(control, name))}`);
+    return [root.innerHTML, ...state].join("\n");
   });
-  const control = root.querySelector("input, textarea, select, button, progress, details, video");
-  const state = ["checked", "value", "max", "min", "step", "open", "multiple", "controls"].map(
-    (name) => `${name}=${String(control && Reflect.get(control, name))}`,
-  );
-  return [root.innerHTML, ...state].join("\n");
 }
 
-const codes = (home: string, own: string): string[] =>
-  check(parse(lex(program(home, own)))).map((e) => e.code);
+const codesOf = (src: string): string[] => check(parse(lex(src))).map((e) => e.code);
+const codes = (home: string, own: string): string[] => codesOf(program(home, own));
 
 type Case = [prop: string, tile: string, good: string, bad: string];
 
+/** Each of `props` on each of `tiles`, with a value of its type and one of another. */
+const each = (props: string[], tiles: string[], good: string, bad: string): Case[] =>
+  props.flatMap((prop) => tiles.map((tile): Case => [prop, tile, good, bad]));
+
+const IMAGE = `image(src="/x.png")`;
+const RADIO = `radio(group="g")`;
+const INPUTS = [
+  "button()",
+  "input()",
+  "textarea()",
+  "check()",
+  RADIO,
+  "select()",
+  "slider()",
+  "switch()",
+  "editable()",
+];
+
+const inputsBut = (...left: string[]): string[] => INPUTS.filter((tile) => !left.includes(tile));
+
 const MERGED: Case[] = [
-  ["disabled", "button()", "true", `"true"`],
-  ["disabled", "input()", "true", `"true"`],
-  ["readonly", "textarea()", "true", `"true"`],
-  ["auto-complete", "input()", `"email"`, "true"],
+  ...each(["disabled"], INPUTS, "true", `"true"`),
+  ...each(["readonly"], inputsBut("button()", "select()"), "true", `"true"`),
+  ...each(["auto-complete"], inputsBut("button()"), `"email"`, "true"),
   ["loading", "button()", "true", `"true"`],
+  ["loading", IMAGE, `"lazy"`, "true"],
   ["level", `heading("h")`, "3", `"3"`],
   ["external", `link("l", to="/x")`, "true", `"true"`],
-  ["alt", `image(src="/x.png")`, `"a cat"`, "7"],
+  ["alt", IMAGE, `"a cat"`, "7"],
 ];
 
 const OWN_ARGUMENT: Case[] = [
-  ["required", "input()", "true", `"true"`],
-  ["placeholder", "input()", `"name"`, "true"],
+  ...each(["required", "auto-focus"], ["input()"], "true", `"true"`),
+  ...each(["placeholder"], ["input()", "textarea()", "select()"], `"name"`, "true"),
   ["multiple", `input(type="file")`, "true", `"true"`],
-  ["value", "check()", "true", `"true"`],
-  ["selected", `radio(group="g")`, "true", `"true"`],
+  ...each(["value"], ["check()", "switch()"], "true", `"true"`),
+  ["selected", RADIO, "true", `"true"`],
   ["options", "select()", `[{label: "A", value: "a"}]`, `"a"`],
-  ["min", "slider()", "2", `"2"`],
-  ["controls", "video()", "true", `"true"`],
+  ...each(["value", "min", "max", "step"], ["slider()"], "7", `"7"`),
+  ...each(["controls", "autoplay"], ["video()"], "true", `"true"`),
   ["ordered", "list()", "true", `"true"`],
+  ...each(["open"], ["modal()", "drawer()", "popover()"], "false", `"false"`),
   ["open", "details()", "true", `"true"`],
-  ["value", "progress()", "0.5", `"half"`],
+  ...each(["value", "max"], ["progress()"], "0.5", `"half"`),
+];
+
+/** The rest of the table: the kind renders nothing for the prop, wherever it is written. */
+const UNREAD: Case[] = [
+  ...each(["required", "auto-focus"], inputsBut("input()"), "true", `"true"`),
+  ...each(["placeholder"], inputsBut("input()", "textarea()", "select()"), `"name"`, "true"),
+  ...each(["readonly"], ["button()", "select()"], "true", `"true"`),
+  ...each(["auto-complete"], ["button()", "form()"], `"off"`, "true"),
+  ["novalidate", "form()", "true", `"true"`],
 ];
 
 /** The builtin's own call with the prop written on it. */
@@ -78,5 +101,37 @@ describe("a prop on a user tile is checked where it reaches the element its root
     expect(await rendered("Own", withProp(tile, prop, good))).not.toBe(bare);
     expect(await rendered(`Own {${prop}: ${good}}`, tile)).toBe(bare);
     expect(codes(`Own {${prop}: ${bad}}`, tile)).toEqual([]);
+    expect(codes(`Own(${prop}=${bad})`, tile)).toEqual([]);
+  });
+
+  it.each(UNREAD)("%s on %s renders nothing on either call", async (prop, tile, good) => {
+    const bare = await rendered("Own", tile);
+    expect(await rendered("Own", withProp(tile, prop, good))).toBe(bare);
+    expect(await rendered(`Own {${prop}: ${good}}`, tile)).toBe(bare);
+  });
+});
+
+describe("a prop on a tile whose root calls one that falls back", () => {
+  const fallingBack = (home: string): string =>
+    withApp(`slot boom : Option(Text) = None
+tile Retry = button(text="Retry") {id: "retry"}
+tile Inner error-boundary=Retry = text(boom.get)
+tile Outer = Inner
+tile App = ${home}`);
+
+  const retryDisabled = async (home: string): Promise<boolean> =>
+    withMounted(
+      await loadSource(fallingBack(home)),
+      async (root) => find<HTMLButtonElement>(root, "#retry").disabled,
+    );
+
+  it("lands on the fallback at that root, and is held to its type", async () => {
+    expect(await retryDisabled("Outer(disabled=true)")).toBe(true);
+    expect(codesOf(fallingBack(`Outer(disabled="true")`))).toEqual(["E0201"]);
+  });
+
+  it("leaves the fallback of the tile it is written on as it was, and takes any value", async () => {
+    expect(await retryDisabled("Inner(disabled=true)")).toBe(false);
+    expect(codesOf(fallingBack(`Inner(disabled="true")`))).toEqual([]);
   });
 });
