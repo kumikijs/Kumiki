@@ -1,5 +1,7 @@
 // Codegen lowers `join` to the platform's, which writes each element as JavaScript does, so a
-// list of anything but `Text` would put a record into the text as `[object Object]`.
+// list of anything but `Text` would put a record into the text as `[object Object]`. The runtime's
+// `sort` orders elements that are neither all numbers nor all `Text` by that same writing, which
+// leaves a list of records as it is and puts a list of `Bool`s in the order of their names.
 
 import { describe, expect, it } from "vitest";
 import { pointedErrorsOf } from "./helpers/diagnostics.ts";
@@ -39,6 +41,75 @@ slot short : List(Short)       = []`;
 
 const errors = (expr: string) =>
   pointedErrorsOf(withApp(`${DEFS}\ntile App = column(text((${expr}).show))`));
+
+describe("sort takes a list with an order", () => {
+  it.each([
+    ["rows", "Row"],
+    ["bs", "Bool"],
+    ["os", "Option(Int)"],
+    ["cs", "Color"],
+    ["by", "Bytes"],
+    ["xss", "List(Text)"],
+    ["m.entries", "Tuple(Text, Int)"],
+    ["rows.map($1.n > 0)", "Bool"],
+  ])("`%s.sort` is E0201 at the member, naming %s, however it is written", (list, element) => {
+    for (const call of [`${list}.sort`, `${list}.sort()`]) {
+      expect(errors(call), call).toEqual([
+        {
+          code: "E0201",
+          message: `".sort" orders its elements as "<" does, which needs a number, Text or Time, but these are ${element} — sort-by orders them by a key`,
+          text: `${call}).show))`,
+        },
+      ]);
+    }
+  });
+
+  it.each([
+    ["ids", "EffectId"],
+    ["[Decoder.Text]", "Decoder"],
+  ])("suggests no key for the handles of `%s`, which have no member", (list, element) => {
+    expect(errors(`${list}.sort`)).toEqual([
+      {
+        code: "E0201",
+        message: `".sort" orders its elements as "<" does, which needs a number, Text or Time, but these are ${element}`,
+        text: `${list}.sort).show))`,
+      },
+    ]);
+  });
+
+  it("takes a list of `Bool`s, `List`s or pairs through a key", () => {
+    for (const keyed of [
+      "bs.sort-by(if $1 then 1 else 0)",
+      'xss.sort-by($1.join(","))',
+      "m.entries.sort-by($1)",
+    ]) {
+      expect(errors(keyed), keyed).toEqual([]);
+    }
+  });
+
+  it.each([
+    "nums",
+    "fs",
+    "ts",
+    "ats",
+    "pays",
+    "slugs",
+    "short",
+    "rows.map($1.name)",
+    "[3, 1]",
+    "[]",
+    "[rows].fold({}, $2)",
+  ])("`%s.sort` is accepted", (list) => {
+    expect(errors(`${list}.sort`)).toEqual([]);
+    expect(errors(`${list}.sort()`)).toEqual([]);
+  });
+
+  it("leaves a record's own field of the name alone", () => {
+    const src = withApp(`slot prefs : {sort: Bool} = {sort: true}
+tile App = column(text(prefs.sort.show))`);
+    expect(pointedErrorsOf(src)).toEqual([]);
+  });
+});
 
 /** E0201 for `<list>.join(",")` over a list of `element`, ending in `hint`. */
 const refused = (list: string, element: string, hint: string) => [
