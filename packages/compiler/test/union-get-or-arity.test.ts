@@ -17,8 +17,8 @@ describe(".get-or's argument count on a program's own union that reads as an Opt
     expect(pointedErrorsOf(program(decl, type, held, call))).toEqual(expected);
   });
 
-  // With no argument the call never reaches the count of a reading: the minimum every `.get-or`
-  // takes refuses it first, in words that name no receiver, once over a union as over an Option.
+  // With no argument the call names neither reading, so the message gives the count the receiver's
+  // reading takes and no other reading, over a union as over an Option.
   it.each(UNIONS)("refuses v.get-or() on $type as on $as.type", ({ decl, type, held, as }) => {
     const reference = pointedErrorsOf(program(decl, as.type, as.held, "v.get-or()"));
     expect(reference.map((e) => e.code)).toEqual(["E0213"]);

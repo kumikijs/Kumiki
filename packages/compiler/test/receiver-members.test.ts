@@ -1,7 +1,12 @@
 import { compile } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
-import { KNOWN_MEMBERS, METHOD_MIN_ARGS } from "../src/codegen/expr.ts";
-import { RECEIVER_MEMBERS, type Receiver, UNIVERSAL_MEMBERS } from "../src/stdlib-members.ts";
+import { KNOWN_MEMBERS } from "../src/codegen/expr.ts";
+import {
+  memberArity,
+  RECEIVER_MEMBERS,
+  type Receiver,
+  UNIVERSAL_MEMBERS,
+} from "../src/stdlib-members.ts";
 import { checkSource } from "./helpers/diagnostics.ts";
 
 const APP = `tile App = column(text("x"))
@@ -46,7 +51,7 @@ const nameOf = (param: string): string => param.split(":")[0] as string;
 
 /** `recv.member` written with as many arguments as the member needs. */
 function use(recv: string, member: string, parens: boolean): string {
-  const n = METHOD_MIN_ARGS.get(member) ?? 0;
+  const n = memberArity(member)?.min ?? 0;
   const args = Array.from({ length: n }, () => "1").join(", ");
   return parens || n > 0 ? `${recv}.${member}(${args})` : `${recv}.${member}`;
 }
@@ -137,12 +142,12 @@ describe("the per-receiver table, enumerated", () => {
     ...UNIVERSAL_MEMBERS,
   ]);
   // A `Duration` is a `nominal Int`, so it is a number with one member more.
-  const own = (r: Receiver): Set<string> =>
+  const own = (r: Receiver, parens: boolean): Set<string> =>
     new Set<string>([
       ...RECEIVER_MEMBERS[r],
       ...(r === "Duration" ? RECEIVER_MEMBERS.Int : []),
-      // A `File`'s metadata is a field, not a member.
-      ...(r === "File" ? ["name", "size", "type"] : []),
+      // A `File`'s metadata is a field, which is read and never called.
+      ...(r === "File" && !parens ? ["name", "size", "type"] : []),
       ...UNIVERSAL_MEMBERS,
     ]);
 
@@ -157,7 +162,8 @@ describe("the per-receiver table, enumerated", () => {
         for (const parens of [false, true]) {
           const expr = use(nameOf(param), m, parens);
           const reported = codes(expr).includes("E0108");
-          if (reported === own(r).has(m)) wrong.push(`${expr} ${reported ? "E0108" : "ok"}`);
+          if (reported === own(r, parens).has(m))
+            wrong.push(`${expr} ${reported ? "E0108" : "ok"}`);
         }
       }
       expect(wrong).toEqual([]);
