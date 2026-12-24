@@ -1,5 +1,6 @@
 import type { EffectDef, FnDef, ReducerDef, SlotDef, TileDef, TypeDef } from "../ast.ts";
 import { isPerTileFamily, TILE_FAMILY, type TileFamily } from "../builtins.ts";
+import type { KeyedByPlace } from "../def-graph.ts";
 import type { ParseReading } from "../parse-reading.ts";
 import type { Decoders } from "./decoders.ts";
 import type { NestedRefinements } from "./nested-refinements.ts";
@@ -19,6 +20,7 @@ export type GenCtx = {
   decoders: Decoders;
   usedReaders: Set<ParseReading>;
   showShapes: ShowShapes;
+  keyedByPlace: KeyedByPlace;
   expectedTree?: boolean;
 };
 

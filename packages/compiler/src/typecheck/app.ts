@@ -6,12 +6,12 @@ import {
   type Statement,
   type TypeExpr,
 } from "../ast.ts";
-import { STANDARD_CAPABILITIES } from "../capabilities.ts";
+import { failsWithHttpError, STANDARD_CAPABILITIES } from "../capabilities.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
 import { refType } from "../stdlib-types.ts";
 import { checkAgainst, checkEmitTarget, type LiteralDomain } from "./against.ts";
 import { type Ctx, type KumikiError, pureScope, type SymbolTable } from "./context.ts";
-import { effectPayloadType } from "./effect.ts";
+import { effectBindTypes } from "./effect.ts";
 import { checkExpr, pushMismatch } from "./expr.ts";
 import { walkStatements } from "./expr-walk.ts";
 import { container, prim } from "./infer.ts";
@@ -134,8 +134,12 @@ function checkAppHttp(app: AppDef, sym: SymbolTable, errors: KumikiError[]): voi
     }
     const read = unhandedRead(reducer, sym);
     if (read === null) continue;
-    const call = `on-${status} calls reducer "${reducer.name}" with the HttpError a ${status} response fails with`;
+    const passed = read.input
+      ? `the input of the effect that failed, and effect "${read.input.effect}" takes ${typeToString(read.input.type)}`
+      : `the HttpError a ${status} response fails with`;
+    const call = `on-${status} calls reducer "${reducer.name}" with ${passed}`;
     const remedy = `name a reducer that does not read ${read.name}, such as one on=app.http-${status}`;
+    const expected = read.input ? typeToString(read.input.type) : "HttpError";
     const got = read.typed ? typeToString(read.typed.type) : read.name;
     const reads = read.typed
       ? `its trigger ${read.typed.trigger} types ${read.name} as ${got}`
@@ -143,7 +147,7 @@ function checkAppHttp(app: AppDef, sym: SymbolTable, errors: KumikiError[]): voi
     pushMismatch(
       errors,
       "E0201",
-      `Expected HttpError but got ${got}: ${call}, but ${reads} — ${remedy}`,
+      `Expected ${expected} but got ${got}: ${call}, but ${reads} — ${remedy}`,
       handler.pos,
     );
   }
@@ -172,11 +176,13 @@ function checkAppHttp(app: AppDef, sym: SymbolTable, errors: KumikiError[]): voi
 type UnhandedRead = {
   readonly name: string;
   readonly typed?: { readonly trigger: string; readonly type: TypeExpr };
+  /** The effect whose failure hands `name`, the second bind, an input of another type. */
+  readonly input?: { readonly effect: string; readonly type: TypeExpr };
 };
 
-// A status handler is called with the HttpError as `$1` and the request's key as `$2`, and nothing
-// else. An effect trigger hands its reducer `$1` only through a named first bind, and any reducer
-// reads `$event`, `$el` and `$route` off the call, which fills none of them.
+// A status handler is called with the HttpError as `$1` and the input of the effect that failed as
+// `$2`, and nothing else. An effect trigger hands its reducer those two only through a named bind,
+// and any reducer reads `$event`, `$el` and `$route` off the call, which fills none of them.
 function unhandedRead(reducer: ReducerDef, sym: SymbolTable): UnhandedRead | null {
   const on = reducer.on;
   const bound = on.kind === "EffectEvent" ? boundPayload(on, sym) : null;
@@ -192,11 +198,18 @@ function boundPayload(
   on: ReducerDef["on"] & { kind: "EffectEvent" },
   sym: SymbolTable,
 ): UnhandedRead | null {
-  const bind = on.binds[0];
-  if (bind === undefined || bind.name === "_") return null;
-  const type = effectPayloadType(on.effect, on.outcome, sym);
-  if (type === null || assignable(refType("HttpError"), type, sym)) return null;
-  return { name: bind.name, typed: { trigger: `${on.effect}.${on.outcome}`, type } };
+  const trigger = `${on.effect}.${on.outcome}`;
+  const types = effectBindTypes(on, sym);
+  const [answer, input] = on.binds.map(({ name }, i) => {
+    const type = types[i];
+    return name === "_" || !type ? null : { name, typed: { trigger, type } };
+  });
+  if (answer && !assignable(refType("HttpError"), answer.typed.type, sym)) return answer;
+  if (!input) return null;
+  const other = [...sym.effects.values()].find(
+    (eff) => failsWithHttpError(eff.outType, sym) && !assignable(eff.inType, input.typed.type, sym),
+  );
+  return other ? { ...input, input: { effect: other.name, type: other.inType } } : null;
 }
 
 function reservedBindType(

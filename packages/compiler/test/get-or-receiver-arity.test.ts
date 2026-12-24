@@ -85,7 +85,7 @@ describe("a receiver the checker cannot decide stays silent", () => {
     const errs = checkSource(
       withCall(
         `slot xs : List(Int) = []\nslot sink : List(Int) = []`,
-        `xs.fold([], $1.push($2)).map($1.get-or(0))`,
+        `xs.map($1.pow(2)).map($1.get-or(0))`,
       ),
     );
     expect(errs).toEqual([]);

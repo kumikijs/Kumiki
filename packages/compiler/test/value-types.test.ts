@@ -367,10 +367,10 @@ describe("undecidable types stay silent", () => {
     expect(reducerCodes(`slot n : Int = 0`, `n := $event.head`)).toEqual([]);
   });
 
-  it("says nothing about a member whose result a lambda body decides", () => {
-    expect(reducerCodes(`slot n : Int = 0\nslot l : List(Int) = []`, `n := l.map($1 + 1)`)).toEqual(
-      [],
-    );
+  it("says nothing about a fold whose init has no type", () => {
+    expect(
+      reducerCodes(`slot n : Int = 0\nslot l : List(Int) = []`, `n := l.fold({}, $2)`),
+    ).toEqual([]);
   });
 
   it("says nothing about an opaque type parameter", () => {

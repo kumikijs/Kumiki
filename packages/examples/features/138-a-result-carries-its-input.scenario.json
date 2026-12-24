@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {
+      "label": "each result marks its own note, the failed one too",
+      "do": { "click": "#save" },
+      "expect": {
+        "noErrors": true,
+        "state": { "bytes": 20 },
+        "domIncludes": ["a saved", "b failed: disk full", "saved bytes: 20"]
+      }
+    }
+  ],
+  "effects": {
+    "saveNote": [{ "outcome": "ok", "value": null }, { "outcome": "err", "value": "disk full" }]
+  }
+}

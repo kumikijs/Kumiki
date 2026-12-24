@@ -1,7 +1,8 @@
 # Feature (stdlib.md): a `File` is what a file input reports about each
 # picked file, and a program reads three fields on it: `name : Text`,
 # `size : Int` and `type : Text` (the MIME type, `""` when the browser does not
-# know it). Any other field is E0108.
+# know it), by a field step, `f.name`, or a literal key, `f["type"]`. Any other
+# field is E0108.
 #
 # The file's bytes are not a field: a browser reads them only asynchronously,
 # so the record the `change` event delivers cannot hold them. They reach a
@@ -19,7 +20,7 @@ slot sentTo : Text         = "-"
 fn summary(p: Option(File)) -> Text
    = match p with
        | None    -> "no file"
-       | Some(f) -> f.name + " (" + f.type + ", " + f.size.show + " bytes)"
+       | Some(f) -> f.name + " (" + f["type"] + ", " + f.size.show + " bytes)"
 
 effect uploadFile cap=http.post
                   in=File

@@ -128,6 +128,14 @@ reducer go on=ui.click(Btn) do= w := w.union(["a"])`);
       ),
     ).toMatch(/_s\.contains\(.*, _s\.setOf\(\[1\]\)\)/);
   });
+
+  it("builds the argument of Set.union in a fragment over a List of Sets", () => {
+    expect(
+      js(
+        "slot ls : List(Set(Int)) = []\nreducer go on=ui.click(Btn) do= ls := ls.map($1.union([1]))",
+      ),
+    ).toMatch(/_s\.setUnion\([^,]+, _s\.setOf\(\[1\]\)\)/);
+  });
 });
 
 describe("a Set literal in a test", () => {
@@ -228,6 +236,39 @@ slot xs : List(Text)        = []`;
     ],
   ])("%s is one E0201, at the argument", (_case, call, want) => {
     expect(diagnostics(`${SLOTS}\nreducer go on=ui.click(Btn) do= w := ${call}`)).toEqual([want]);
+  });
+
+  it.each([
+    [
+      "the argument of union",
+      'w := w.union({"a": 5})',
+      "E0201 6:46 Expected Set(Text) but got Map(Text, Int)",
+    ],
+    [
+      "a reducer write",
+      'w := {"a": true}',
+      "E0201 6:38 Expected Set(Text) but got Map(Text, Bool)",
+    ],
+    [
+      "a Set's own member",
+      'ss := ss.add({"a": 1})',
+      "E0201 6:46 Expected Set(Text) but got Map(Text, Int)",
+    ],
+    [
+      "an if's branch",
+      'w := if n.has(1) then {"a": 1} else {}',
+      "E0201 6:55 Expected Set(Text) but got Map(Text, Int)",
+    ],
+  ])("refuses a map literal with entries in %s", (_case, stmt, want) => {
+    const src = `${SLOTS}\nslot ss : Set(Set(Text)) = []\nreducer go on=ui.click(Btn) do= ${stmt}`;
+    expect(diagnostics(src)).toEqual([want]);
+  });
+
+  it("refuses a map literal with entries as a slot's initial value, and takes `{}` there", () => {
+    expect(diagnostics('slot s : Set(Text) = {"a": true}')).toEqual([
+      "E0201 1:22 Expected Set(Text) but got Map(Text, Bool)",
+    ]);
+    expect(diagnostics("slot s : Set(Text) = {}")).toEqual([]);
   });
 
   it("reports nothing for a Set of the receiver's type, `{}`, or an alias or nominal receiver", () => {

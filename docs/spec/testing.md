@@ -154,10 +154,8 @@ seed of the wrong type runs the reducer from a state the app can never be in,
 and an expectation of one asserts a state it can never reach: on
 `slot count : Int`, `given.slots: {count: "5"}` makes `count + 1` the text
 `"51"`, which `expect.slots: {count: "51"}` agrees with. A value whose type the
-checker does not infer is not yet held to the slot's: the result of a `.map` /
-`.fold` / `.zip` / `.flat-map` checks `ok` whatever the slot's type, in a test as
-in an initializer. That is a known gap, not a rule
-([#959](https://github.com/kumikijs/Kumiki/issues/959)). In a
+checker cannot decide, such as a `fold` from `{}`, is held to nothing, in a test
+as in an initializer. In a
 `reducer-test` `expect` ([§8.2.2](#_8-2-2-wildcards)), a `<slots.X>` stands for slot `X`'s
 value, so it is held to that slot's type as a value of `X`'s declared type: on `slot count : Int` and
 `slot label : Text`, `expect.slots: {count: <slots.label>}` is **E0201**.
@@ -202,22 +200,23 @@ On every other trigger but an effect's outcome `$event` has no declared type,
 and its payload is not checked.
 
 A reducer an effect's outcome triggers is handed the result by position, as a
-delivered result is: `<effect>.ok($value, $key)` / `<effect>.err($error, $key)`
+delivered result is: `<effect>.ok($value, $input)` / `<effect>.err($error, $input)`
 ([Language §1.5.2](./language.md#_1-5-2-semantics)). A test writes those
-positions as the `given.event` fields they are named by, `value` on `.ok`,
-`error` on `.err`, and `key`, the input the effect was emitted with:
+positions as fields of `given.event`: `value` on `.ok`, `error` on `.err`, and
+`key`, the input the effect was emitted with:
 `given.event: {type: persist.err, error: "disk full"}` runs
 `on=persist.err($e, _)` with `$e` holding `"disk full"`. Each holds a value of
 the type its bind has ([Language
 §1.6.5](./language.md#_1-6-5-positional-binding)): the result the type the
-effect's `out=` gives it, `Text` on a storage `.err`, and any value where the
-bind has no declared type, as the key never does. Any other field, `el`
-included, is **E0108**, since nothing but the two positions reaches the reducer.
+effect's `out=` gives it (`Text` on a storage `.err`), the input the type its
+`in=` declares, and any value where the bind has no declared type. Any other
+field, `el` included, is **E0108**, since nothing but the two positions reaches
+the reducer.
 A position the trigger binds must be written, as a mock's outcome carries its
 value ([§8.5](#_8-5-effect-mock)): leaving it out is **E0214**, at the
 `given.event` record or, when the test writes no event, at `given`. A position
-the trigger binds as `_` may be left out. The same holds for a reducer a
-`property-test`'s invariant runs, and an `app.error` or `route.error` reducer it
+the trigger binds as `_`, or does not bind, may be left out, and holds any value
+when it is written. The same holds for a reducer a `property-test`'s invariant runs, and an `app.error` or `route.error` reducer it
 runs as well reads none of the three fields, which do not fail the test there.
 Where the invariant also runs a reducer whose trigger types no `$event`, and
 none whose trigger does, that reducer reads whatever field the test writes, so
@@ -303,9 +302,15 @@ test addTodo-basic =
 
 ```
 reducer-test ::= 'reducer-test' identifier
-                 'given'  '=' '{' 'slots' ':' record-lit ',' 'event' ':' event-lit '}'
-                 'expect' '=' '{' ('slots' ':' record-lit ',' 'effects' ':' effect-list
-                                  | 'panic' ':' expr) '}'
+                 'given'  '=' '{' (reducer-given (',' reducer-given)*)? '}'
+                 'expect' '=' '{' (reducer-state (',' reducer-state)* | 'panic' ':' expr)? '}'
+
+reducer-given ::= 'slots' ':' record-lit | 'event' ':' event-lit | 'mocks' ':' mock-map
+reducer-state ::= 'slots' ':' record-lit | 'effects' ':' effect-list
+
+mock-map     ::= '{' (identifier ':' mock-outcome (',' identifier ':' mock-outcome)*)? '}'
+mock-outcome ::= mock-result | 'delay' '(' expr ',' mock-result ')'
+mock-result  ::= 'ok' '(' expr ')' | 'err' '(' expr ')'
 
 event-lit  ::= '{' 'type' ':' event-type (',' kv)* '}'
 event-type ::= 'ui' '.' ui-kind                  ; aimed with `target`
@@ -340,7 +345,7 @@ test addTodo-empty =
         expect = {panic: "draft cannot be empty"}
 ```
 
-A test that expects a panic passes when the reducer panics with a message that contains `expect.panic`, and fails at `diff at: (panic)` on another message or on no panic. `expect.panic` is a `Text`, a literal or any expression of that type (`"Index " + at.show`, with `at` an `Int` slot); a value of another type is **E0201** (`panic: 5` is `Expected Text but got Int`), since the runner would look for its text inside the message and `panic: 5` would pass on any message that holds a 5. The empty text is part of every message, so `panic: ""` is [E0718](./errors.md#e0718-test-expects-nothing), and an expression that evaluates to it fails the test at `(panic)`. A panic is expected on its own: `slots` or `effects` beside it would be compared with nothing, so either is [E0717](./errors.md#e0717-test-expect-conflict). A reducer that panics where its test expects state fails that test as an **unexpected panic**, with the panic's message where the state would be — here, the test above written with `expect = {slots: {todos: {}, draft: ""}}`:
+A test that expects a panic passes when the reducer panics with a message that contains `expect.panic`, and fails at `diff at: (panic)` on another message or on no panic. `expect.panic` is a `Text`, a literal or any expression of that type (`"Index " + at.show`, with `at` an `Int` slot); a value of another type is **E0201** (`panic: 5` is `Expected Text but got Int`), since the runner would look for its text inside the message and `panic: 5` would pass on any message that holds a 5. The empty text is part of every message, so `panic: ""` is [E0718](./errors.md#e0718-test-expects-nothing), and an expression that evaluates to it fails the test at `(panic)`. A panic is expected on its own: `slots` or `effects` beside it would be compared with nothing, so either is [E0717](./errors.md#e0717-test-expect-conflict), under `given.mocks` ([§8.5](#_8-5-effect-mock)) too, where the reducers that ran before the one that panicked have left a state. A reducer that panics where its test expects state fails that test as an **unexpected panic**, with the panic's message where the state would be — here, the test above written with `expect = {slots: {todos: {}, draft: ""}}`:
 
 ```
 FAIL  addTodo-empty

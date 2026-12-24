@@ -41,7 +41,7 @@ import {
   type SymbolTable,
   wildcardText,
 } from "./context.ts";
-import { effectOutcomeType, effectPayloadType } from "./effect.ts";
+import { effectBindTypes, effectOutcomeType } from "./effect.ts";
 import { checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
 import { prim } from "./infer.ts";
@@ -487,7 +487,7 @@ function expectsNothing(message: string, pos: Pos, errors: KumikiError[]): void 
   errors.push({ code: "E0718", kind: "test-expects-nothing", message, pos });
 }
 
-/** A reducer-test expects the reducer to panic or to leave a state, and only one of them is compared. */
+/** The runner compares a test that expects a panic on its message alone, whatever state was left. */
 function checkOneOutcome(
   sections: readonly WrittenSection<"reducer-test", "expect">[],
   errors: KumikiError[],
@@ -500,7 +500,7 @@ function checkOneOutcome(
       kind: "test-expect-conflict",
       message:
         `\`${f.section}\` is not compared in an \`expect\` with \`panic\`, which passes on the panic's message alone: ` +
-        `remove \`${f.section}\`, or remove \`panic\` to expect the state the reducer leaves`,
+        `remove \`${f.section}\`, or remove \`panic\` to expect the state of a run that does not panic`,
       pos: f.pos,
     });
   }
@@ -646,20 +646,21 @@ function reducersRunOn(t: TestDef, sym: SymbolTable): ReducerDef[] {
 }
 
 /**
- * A reducer an effect's outcome triggers. It is handed the result as `<effect>.ok($value, $key)` /
- * `.err($error, $key)` delivers it, which a test writes as the fields `value` or `error`, and `key`.
- * `result` is the type the trigger's first bind has, or `null` where the bind has no declared type.
+ * A reducer an effect's outcome triggers. It is handed the result as `<effect>.ok($value, $input)`
+ * / `.err($error, $input)` delivers it, which a test writes as the fields `value` or `error`, and
+ * `key`. `types` holds the type of each of the trigger's binds, `null` for one with no declared
+ * type.
  */
 type OutcomeReader = {
   reducer: string;
   on: ReducerDef["on"] & { kind: "EffectEvent" };
-  result: TypeExpr | null;
+  types: readonly (TypeExpr | null)[];
 };
 
 function outcomeReadersOf(t: TestDef, sym: SymbolTable): OutcomeReader[] {
   return reducersRunOn(t, sym).flatMap((r): OutcomeReader[] =>
     r.on.kind === "EffectEvent"
-      ? [{ reducer: r.name, on: r.on, result: effectPayloadType(r.on.effect, r.on.outcome, sym) }]
+      ? [{ reducer: r.name, on: r.on, types: effectBindTypes(r.on, sym) }]
       : [],
   );
 }
@@ -676,6 +677,12 @@ function resultFields(o: OutcomeReader): [string, string] {
   return [o.on.outcome === "ok" ? "value" : "error", "key"];
 }
 
+/** Whether the trigger names the position. `_`, or no bind at all, leaves nothing to read. */
+function readsPosition(o: OutcomeReader, position: number): boolean {
+  const bind = o.on.binds[position];
+  return bind !== undefined && bind.name !== "_";
+}
+
 /** A position the trigger binds reads the field the test writes, so a test leaving it out is E0214. */
 function reportUnwrittenResults(
   outcomes: OutcomeReader[],
@@ -685,12 +692,11 @@ function reportUnwrittenResults(
 ): void {
   for (const o of outcomes) {
     resultFields(o).forEach((field, i) => {
-      const bind = o.on.binds[i];
-      if (bind === undefined || bind.name === "_" || written.includes(field)) return;
+      if (!readsPosition(o, i) || written.includes(field)) return;
       errors.push({
         code: "E0214",
         kind: "missing-record-field",
-        message: `given.event is missing field "${field}", which reducer "${o.reducer}" binds as ${bind.name} on ${o.on.effect}.${o.on.outcome}`,
+        message: `given.event is missing field "${field}", which reducer "${o.reducer}" binds as ${o.on.binds[i]?.name} on ${o.on.effect}.${o.on.outcome}`,
         pos,
       });
     });
@@ -747,11 +753,11 @@ function checkEventPayload(
     }
     let named = types.size > 0;
     for (const o of outcomes) {
-      const [result, key] = resultFields(o);
-      if (f.name === key) named = true;
-      if (f.name !== result) continue;
+      const position = resultFields(o).indexOf(f.name);
+      if (position === -1) continue;
       named = true;
-      if (o.result) types.set(typeToString(o.result), o.result);
+      const type = o.types[position];
+      if (type && readsPosition(o, position)) types.set(typeToString(type), type);
     }
     for (const type of types.values()) checkAgainst(f.value, type, sym, errors, ctx);
     if (!named && !(anyField && f.name !== "el")) {
