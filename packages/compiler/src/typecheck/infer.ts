@@ -104,6 +104,7 @@ const METHOD_RESULT: ReadonlyMap<string, PrimName> = new Map<string, PrimName>([
   ["sqrt", "Float"],
   ["log", "Float"],
   ["exp", "Float"],
+  ["to-ms", "Int"],
 ]);
 
 const CALL_RESULT: ReadonlyMap<string, PrimName> = new Map<string, PrimName>([
@@ -174,6 +175,23 @@ function receiverMemberResult(
         return option(int());
       case "parse-float":
         return option(prim("Float", pos));
+      default:
+        return unlisted(member);
+    }
+  }
+
+  if (t.kind === "TypePrim" && t.name === "Time") {
+    if (!isOwnMember("Time", member)) return null;
+    switch (member) {
+      case "plus":
+      case "minus":
+        return prim("Time", pos);
+      case "diff":
+        return refType("Duration");
+      case "format":
+        return text();
+      case "to-ms":
+        return int();
       default:
         return unlisted(member);
     }
