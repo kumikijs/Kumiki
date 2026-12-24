@@ -304,6 +304,7 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `135-form-submit-gate.kumiki` | slot, reducer, tile | forms | [§5.2.2](./forms.md#_5-2-2-submit-behavior) |
 | `136-submit-button-click.kumiki` | slot, reducer, tile | forms | [§5.2.2](./forms.md#_5-2-2-submit-behavior) |
 | `137-match-a-variants-payload.kumiki` | type, slot, reducer, tile, fn | core | [§1.9](./language.md#_1-9-expression-language) [§E0130](./errors.md#e0130-capitalised-bind) |
+| `138-a-result-carries-its-input.kumiki` | type, slot, effect, reducer, tile, fn | core | [§1.6.5](./language.md#_1-6-5-positional-binding) |
 | `139-get-unwrap-with-parentheses.kumiki` | slot, reducer, tile | stdlib | [§2.2.4](./stdlib.md#_2-2-4-option-t) |
 | `140-is-empty-both-spellings.kumiki` | slot, reducer, tile | stdlib | [§2.2.1](./stdlib.md#_2-2-1-map-k-v) |
 | `141-el-kebab-prop.kumiki` | type, slot, reducer, tile | core | [§1.6.5](./language.md#_1-6-5-positional-binding) |

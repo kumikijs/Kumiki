@@ -200,22 +200,23 @@ On every other trigger but an effect's outcome `$event` has no declared type,
 and its payload is not checked.
 
 A reducer an effect's outcome triggers is handed the result by position, as a
-delivered result is: `<effect>.ok($value, $key)` / `<effect>.err($error, $key)`
+delivered result is: `<effect>.ok($value, $input)` / `<effect>.err($error, $input)`
 ([Language §1.5.2](./language.md#_1-5-2-semantics)). A test writes those
-positions as the `given.event` fields they are named by, `value` on `.ok`,
-`error` on `.err`, and `key`, the input the effect was emitted with:
+positions as fields of `given.event`: `value` on `.ok`, `error` on `.err`, and
+`key`, the input the effect was emitted with:
 `given.event: {type: persist.err, error: "disk full"}` runs
 `on=persist.err($e, _)` with `$e` holding `"disk full"`. Each holds a value of
 the type its bind has ([Language
 §1.6.5](./language.md#_1-6-5-positional-binding)): the result the type the
-effect's `out=` gives it, `Text` on a storage `.err`, and any value where the
-bind has no declared type, as the key never does. Any other field, `el`
-included, is **E0108**, since nothing but the two positions reaches the reducer.
+effect's `out=` gives it (`Text` on a storage `.err`), the input the type its
+`in=` declares, and any value where the bind has no declared type. Any other
+field, `el` included, is **E0108**, since nothing but the two positions reaches
+the reducer.
 A position the trigger binds must be written, as a mock's outcome carries its
 value ([§8.5](#_8-5-effect-mock)): leaving it out is **E0214**, at the
 `given.event` record or, when the test writes no event, at `given`. A position
-the trigger binds as `_` may be left out. The same holds for a reducer a
-`property-test`'s invariant runs, and an `app.error` or `route.error` reducer it
+the trigger binds as `_`, or does not bind, may be left out, and holds any value
+when it is written. The same holds for a reducer a `property-test`'s invariant runs, and an `app.error` or `route.error` reducer it
 runs as well reads none of the three fields, which do not fail the test there.
 Where the invariant also runs a reducer whose trigger types no `$event`, and
 none whose trigger does, that reducer reads whatever field the test writes, so

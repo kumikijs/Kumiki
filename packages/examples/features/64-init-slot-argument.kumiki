@@ -31,9 +31,9 @@ effect loadNote  cap=storage.read
                  policy=latest-per-key(noteKey)
                  map-request={key: $1, decode: Decoder.Json(Text)}
 
-# The idiomatic form: keyed by the argument. This is what makes the init
-# argument's value observable from inside the app — `$k` below is the value
-# that was passed, so a scenario can assert it.
+# The idiomatic form: keyed by the argument, so a load of one key leaves a load
+# of another running. Under either policy `$k` below is the input the effect was
+# emitted with, which is what lets a scenario assert the init argument's value.
 effect loadTheme cap=storage.read
                  in=Text
                  out=Result(Option(Text), Text)

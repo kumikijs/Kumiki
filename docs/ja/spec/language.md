@@ -398,7 +398,8 @@ map-expr        ::= record-literal       ; 高レベル effect → 低レベル�
 - reducer は `emit name(args)` で放出
 - 実行は **runtime の effect dispatcher**
 - 実行前に **capability check**（未宣言なら**コンパイル時エラー**）
-- 結果は `effect-name.ok($value, $key)` または `effect-name.err($error, $key)` として reducer に届く
+- 結果は `effect-name.ok($value, $input)` または `effect-name.err($error, $input)` として reducer に届く。
+  `$input` は effect が emit されたときの入力の全体である（[§1.6.5](#_1-6-5-positional-binding)）
 - `policy=latest-per-key(<expr>)` と `map-request` は effect 自身の式。どちらも
   effect の入力に適用されるため、`$1` が唯一の束縛であり、slot と `fn` は読めるが
   `$route` はここでは名前ではない
@@ -646,7 +647,9 @@ issue.copy(status=Done, priority=High)
 
 > **束縛は小文字で始まる。** 束縛はその位置にあるものに名前を付けるだけで、何も検査しない。そこに variant を書いた `on=load.ok(None, _)` はすべての `ok` で動いてしまうので、**E0130** である。ペイロードを束縛し、body で `match` する。
 
-> **最初の束縛は effect の `out=` が宣言する型を持つ。** `out=Result(T, E)` なら `load.ok($v, _)` は `$v : T` を束縛し、`Result` 以外の `out=` では `.ok` の値全体になる。したがって別の型の slot への `session := $v` は **E0201** であり、`$v` へのメンバ呼び出しはその型の slot に対するのと同じく `T` から答えが決まる。`.err` では、storage / session / indexed の capability の effect が `$e : Text` を束縛する。これらの effect は失敗のメッセージを渡す（`map-request` やホストの provider が例外を投げた場合も同じ。[ストレージ Effect](./http.md#_6-7-storage-effects)）ので、`problem := $e` はそれを格納し、`$e.message` は **E0108** になる。その `out=` もそう宣言しなければならない — `Result(T, Text)` であり、それ以外の `E` は **E0306** である。それ以外の capability の `.err` は `out=` から型付けされない。HTTP ハンドラは `{status, message, body}` レコードを渡し（HTTP のリクエストを送る effect の `out=` はそれを、`HttpError` に代入可能な `E` を持つ `Result(T, E)` として宣言し、そうでなければ **E0307** である）、カスタム capability の値はその provider が決める（[標準 capability](./stdlib.md#_2-5-standard-capabilities)）ため、そこでの `$e` の読み取りは検査されない。2つ目の束縛（リクエストキー）と組み込み effect の結果も宣言された型を持たない。
+> **最初の束縛は effect の `out=` が宣言する型を持つ。** `out=Result(T, E)` なら `load.ok($v, _)` は `$v : T` を束縛し、`Result` 以外の `out=` では `.ok` の値全体になる。したがって別の型の slot への `session := $v` は **E0201** であり、`$v` へのメンバ呼び出しはその型の slot に対するのと同じく `T` から答えが決まる。`.err` では、storage / session / indexed の capability の effect が `$e : Text` を束縛する。これらの effect は失敗のメッセージを渡す（`map-request` やホストの provider が例外を投げた場合も同じ。[ストレージ Effect](./http.md#_6-7-storage-effects)）ので、`problem := $e` はそれを格納し、`$e.message` は **E0108** になる。その `out=` もそう宣言しなければならない — `Result(T, Text)` であり、それ以外の `E` は **E0306** である。それ以外の capability の `.err` は `out=` から型付けされない。HTTP ハンドラは `{status, message, body}` レコードを渡し（HTTP のリクエストを送る effect の `out=` はそれを、`HttpError` に代入可能な `E` を持つ `Result(T, E)` として宣言し、そうでなければ **E0307** である）、カスタム capability の値はその provider が決める（[標準 capability](./stdlib.md#_2-5-standard-capabilities)）ため、そこでの `$e` の読み取りは検査されない。組み込み effect の束縛も宣言された型を持たない。
+
+> **2つ目の束縛は effect が emit されたときの入力であり、`in=` が宣言する型を持つ。** 入力の全体であって、`latest-per-key` policy がそこから読むキーではない。`effect updateNote … in=Note … policy=latest-per-key($1.id)` なら `updateNote.ok(_, $note)` は `$note : Note` を束縛し、ノートの id は `$note.id` である。`Map(NoteId, Note)` に対する `notes.has($note)` は **E0201**、`$note.idd` は **E0108** になる。id を束縛するのは、入力が id そのものである effect（`in=NoteId`）だけである。何も渡さない emit（`in=Unit` の effect）の入力は `()` である。
 
 > **`$route` は `Route` であり、panic の `$event` は型を持つ。** `route.enter` / `route.leave` / `route.error` の reducer では、`$route` は標準の `Route` 型を持つ —— `route` slot がどこでもそうであるように（[ルーティング §3.2](./routing.md#_3-2-current-route-state)）。それ以外のトリガの[プリフェッチ](./routing.md#_3-8-prefetch)対象は、それを宣言された型なしで読む：自分のトリガで発火したときは空だからだ。`app.error` reducer の `$event` は標準の `PanicInfo` であり、`route.error(<pattern>)` reducer のものは `RouteErrorInfo` —— 同じフィールドに、その reducer が指す `pattern` が乗ったもの —— である（[ライフサイクル §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）。したがって `Int` の slot への `n := $route.path` は **E0201** であり、`$event.mesage` は **E0108** である。それ以外のトリガの `$event` は宣言された型を持たない。
 

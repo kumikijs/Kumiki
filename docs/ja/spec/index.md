@@ -304,6 +304,7 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `135-form-submit-gate.kumiki` | slot, reducer, tile | フォーム | [§5.2.2](./forms.md#_5-2-2-submit-の挙動) |
 | `136-submit-button-click.kumiki` | slot, reducer, tile | フォーム | [§5.2.2](./forms.md#_5-2-2-submit-の挙動) |
 | `137-match-a-variants-payload.kumiki` | type, slot, reducer, tile, fn | コア | [§1.9](./language.md#_1-9-式言語) [§E0130](./errors.md#e0130-capitalised-bind) |
+| `138-a-result-carries-its-input.kumiki` | type, slot, effect, reducer, tile, fn | コア | [§1.6.5](./language.md#_1-6-5-positional-binding) |
 | `139-get-unwrap-with-parentheses.kumiki` | slot, reducer, tile | 標準ライブラリ | [§2.2.4](./stdlib.md#_2-2-4-option-t) |
 | `140-is-empty-both-spellings.kumiki` | slot, reducer, tile | 標準ライブラリ | [§2.2.1](./stdlib.md#_2-2-1-map-k-v) |
 | `141-el-kebab-prop.kumiki` | type, slot, reducer, tile | コア | [§1.6.5](./language.md#_1-6-5-positional-binding) |
