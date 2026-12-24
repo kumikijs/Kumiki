@@ -123,7 +123,7 @@ fresh  self  now  null
 
 - tile 自身の本体は、パーサが一つの定義に上限を掛けるとき（上記）と同じに数える：呼び出しと `for`・`when`・`if`・`match`、そしてその中に書いた式も数える
 - 裸の識別子で書いた tile（`column(sidebar)`）もその tile の呼び出しとして数える
-- ユーザー tile の本体はその呼び出しの 1 段下にぶら下がり、コード生成がそのまわりに置く包みごとにさらに 1 段下がる：呼び出しが引数を渡すときに 1 段、キーが付くときに 1 段。キーは自分で書いた `{key: …}` によっても、それを描画する `for` によっても付く（間に `when` / `if` / `match` があっても付くが、builtin の子の中へは及ばない）
+- ユーザー tile の本体はその呼び出しの 1 段下にぶら下がり、コード生成がそのまわりに置く包みごとにさらに 1 段下がる：呼び出しが引数を渡すときに 1 段、キーが付くときに 1 段。キーは自分で書いた `{key: …}` によっても、それを描画する `for` によっても付く（間に `when` / `if` / `match` があっても付くが、builtin の子の中へは及ばない）。コンテナの子がそこでの場所を key とするとき（[§10.3.10](./runtime.md#_10-3-10-安定タイル-identity)）もその子は包まれ、その中のユーザー tile はどれもさらに 1 段下がる
 - `error-boundary` はそれ自体で 1 段: 宣言した tile の呼び出しをすべて包み、その tile の本体とフォールバックの本体はどちらもその下にある
 
 兄弟は足し合わされない（木の深さは最も深い経路の深さ）。`tile T0 = column(T1)`、`tile T1 = column(T2)`、… という連鎖は 1 リンクあたり 2 段なので、末尾が `text("leaf")` なら 127 リンクまで収まる。引数を渡すキー付きの呼び出しの連鎖は 1 リンクあたり 3 段、`for` が描画し引数を渡す呼び出しの連鎖は 4 段である。`tile-test` の期待する木もテストをコンパイルする場所で展開されるので、同じ上限を掛ける。`sub-routes` の子は展開されない（ルーターが `route-outlet` を通して描画する）ので、親の木には数えない。
@@ -398,7 +398,8 @@ map-expr        ::= record-literal       ; 高レベル effect → 低レベル�
 - reducer は `emit name(args)` で放出
 - 実行は **runtime の effect dispatcher**
 - 実行前に **capability check**（未宣言なら**コンパイル時エラー**）
-- 結果は `effect-name.ok($value, $key)` または `effect-name.err($error, $key)` として reducer に届く
+- 結果は `effect-name.ok($value, $input)` または `effect-name.err($error, $input)` として reducer に届く。
+  `$input` は effect が emit されたときの入力の全体である（[§1.6.5](#_1-6-5-positional-binding)）
 - `policy=latest-per-key(<expr>)` と `map-request` は effect 自身の式。どちらも
   effect の入力に適用されるため、`$1` が唯一の束縛であり、slot と `fn` は読めるが
   `$route` はここでは名前ではない
@@ -493,7 +494,7 @@ lifecycle-event ::= 'app.start' | 'app.stop' | 'app.error'
 route-event   ::= 'route.enter' '(' string ')'
                 | 'route.leave' '(' string ')'
                 | 'route.error' '(' string ')'
-bind          ::= '$' identifier
+bind          ::= '$'? identifier | '_'       ; identifier は小文字で始まる
 
 do-block      ::= statement-list
 statement-list ::= statement ((';' | newline) statement)*
@@ -594,7 +595,7 @@ editor := editor.map($1.copy(body="Body"))
 - **`Map(K, V)`** — そのキーのエントリで、インデックスは読み取りでも書き込みでも `K` である（それ以外は [E0201](./errors.md#e0201-type-mismatch)）。キーは `K` の値と同じように受け入れられる（[§1.3.5](#_1-3-5-型の一意化)）：`TodoId` と `PostId` がどちらも `nominal Text` と宣言されていれば、`PostId` は `Map(TodoId, V)` のキーではなく、`TodoId`、`Text`、リテラル `"t1"` はキーである。`m[k] := v` はエントリを挿入または置換し、`m[k].f := v` はエントリのフィールドへ書き込む。`k` が存在しなければ、展開先の `update` と同じく何も書き込まない。存在しない `k` での読み取り `m[k]` は、List の末尾より先のインデックスと同じく **panic** になる（[ライフサイクル §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)）：それが返せる `V` がないからである。そこで `None` を返す読み取りは `m.get(k)` である。タイルではこの読み取りはレンダー中に走るので、存在しないキーは初回を含めそのレンダーを panic させる：最も近い `error-boundary` が fallback を表示し、無ければ組み込みの panic 表示がページを置き換える（[ライフサイクル §7.3](./lifecycle.md#_7-3-エラー境界-タイル単位)）。存在しないかもしれないキーをタイルで読むには `m.get(k)` か `m.get-or(k, d)` を使う。
 - **`List(T)`** — その位置の要素で、インデックスは `Int` である（それ以外は [E0201](./errors.md#e0201-type-mismatch)）。`xs[i] := v` は同じ長さの新しい `List` の中で `i` の要素を置き換え、`xs[i].f := v` はその要素を通して書き込む。どの階層も形を保つ。要素を指さないインデックス — 末尾より先、または負の `i` — は **panic** である（[ライフサイクル §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)）：その reducer の書き込みはロールバックされ、`app.error` が走る。読み取り `xs[i]` も同じインデックスで panic するので、`:=` の両側は一致する。そこで panic せずに `None` を返す読み取りは `xs.get(i)` である。リストを伸ばすには `xs := xs.push(v)` と書く。
 - **`Set(T)`** — 何も指さない。Set にあるのは所属だけで場所は無いので、`s[x] := v` は [E0602](./errors.md#e0602-unassignable-member)、読み取りの `s[x]` は [E0232](./errors.md#e0232-index-into-set) である。所属は `.has` で読み、`.add` / `.remove` / `.toggle` で変える（[標準ライブラリ §2.2.2](./stdlib.md#_2-2-2-set-t)）。
-- **それ以外の型** — 何も指さない。レコード、スカラー（`Int`、`Text` など）、`Option`、`Result`、`Tuple`、ユニオンにはインデックスが指す場所が無いので、そこへのインデックスのステップも [E0602](./errors.md#e0602-unassignable-member) であり、そのステップの位置で報告される：レコードへの `r["a"] := v`、`Int` への `n[0] := v`、そして要素が `Int` である `List(Int)` への `xs[0][0] := v`。レコードのフィールドはフィールドのステップ（`r.a := v`）で、`Option` / `Result` のペイロードは `.get` を通して書き、それ以外は値全体を置き換える（`n := v`）。リテラルのキーで読むと、レコードはキーが名指すフィールドになり — `cfg["label"]` は `cfg.label` と同じ型を持つ — 実行時に計算されるキーは 1 つのフィールドを名指さないので、型検査器はその読み出しに型を与えない。ほかのどれにも読み出しが答える値は無い：`Int` への `n[0]`、`Text` への `t[0]`、`Option` への `o[0]` は [E0238](./errors.md#e0238-unindexable-read) である。
+- **それ以外の型** — 何も指さない。レコード、スカラー（`Int`、`Text` など）、`Option`、`Result`、`Tuple`、ユニオンにはインデックスが指す場所が無いので、そこへのインデックスのステップも [E0602](./errors.md#e0602-unassignable-member) であり、そのステップの位置で報告される：レコードへの `r["a"] := v`、`Int` への `n[0] := v`、そして要素が `Int` である `List(Int)` への `xs[0][0] := v`。レコードのフィールドはフィールドのステップ（`r.a := v`）で、`Option` / `Result` のペイロードは `.get` を通して書き、それ以外は値全体を置き換える（`n := v`）。`Text` のリテラルのキーで読むと、レコードと `File` はキーが名指すフィールドになり、フィールドのステップと同じく検査される：`cfg["label"]` は `cfg.label` と同じ型を持ち、`file["name"]` は `Text` であり、`cfg["nope"]` は `cfg.nope` と同じくキーの位置で [E0108](./errors.md#e0108-undef-member) になる。キーが読むのはフィールドだけでメンバーは読まないので、`cfg["show"]` も E0108 である。レコードへのほかのキーは 1 つのフィールドを名指さない：計算された `Text` のキーでの読み出しは型の無い値で、`Text` でないキー — `cfg[0]`・`cfg[true]`・`Int` の `n` による `cfg[n]` — は [E0238](./errors.md#e0238-unindexable-read) である。型が決められないキーは報告しない。ほかのどれにも読み出しが答える値は無い：`Int` への `n[0]`、`Text` への `t[0]`、`Option` への `o[0]`、計算されたキーによる `file[k]` は [E0238](./errors.md#e0238-unindexable-read) である。
 
 この名前は予約語ではなくディスパッチされる: `get` という名前のフィールドを持つレコードに対しては、`rec.get.title := v` はそのフィールドへの書き込みになる。左辺と右辺は `.get` を同じ規則（レコード自身のフィールドが優先、それ以外は unwrap）で解決する。
 
@@ -602,7 +603,7 @@ editor := editor.map($1.copy(body="Body"))
 
 `bind=` が `.get` を経由する場合、それは書き込みであると同時に **読み取り** でもあるため、値が空のときは panic する: `draft = None` の状態で `input(bind=draft.get.title)` は初回レンダーで失敗し、アプリはマウントしない。他の `.get` 読み取りと同様に、Option の `match` を通して到達させ、アームの中でも slot のパスを bind すること：`| Some(_) -> input(bind=draft.get.title)`。アームが束縛する名前は値であって場所ではないので、`| Some(d) -> input(bind=d.title)` は [E0229](./errors.md#e0229-bind-target-not-slot) になる。インデックスを通るステップも同じく読み取りである：`i` が `rows` のどの要素も指さない間、`input(bind=rows[i].title)` は読み出し `rows[i].title` と同じく描画を panic させる（[フォーム §5.1](./forms.md#_5-1-個別入力の双方向束縛)）。
 
-**`.copy(field=value, ...)`**: record の immutable update を行うショートカット。method 呼び出しに見えるが、内部的には named-arg を集めて `recordCopy(rec, {field: value, ...})` に展開される。複数 field を 1 度に更新できる：
+**`.copy(field=value, ...)`**: record の immutable update を行うショートカット。method 呼び出しに見えるが、内部的には named-arg を集めて `recordCopy(rec, {field: value, ...})` に展開される。取るのは field だけなので、`p.copy(q)` や `p.copy()` は [E0213](./errors.md#e0213-call-arity-mismatch) になる。複数 field を 1 度に更新できる：
 
 ```kumiki snippet
 editor := editor.copy(title="New", body="Body", updatedAt=now)
@@ -644,7 +645,11 @@ issue.copy(status=Done, priority=High)
 
 > **bind list の名前は互いに異なっていなければならない。** bind list はペイロードの positional を順に名指すので、2つの束縛が同じものを名指すと、もう一方の positional は読む手段を失う — `on=load.ok(dup, dup)` は **E0123** である。`_` は何度書かれても対象外であり、位置を飛ばすのではなく占める：reducer が読まない positional のための綴りがそれである。
 
-> **最初の束縛は effect の `out=` が宣言する型を持つ。** `out=Result(T, E)` なら `load.ok($v, _)` は `$v : T` を束縛し、`Result` 以外の `out=` では `.ok` の値全体になる。したがって別の型の slot への `session := $v` は **E0201** であり、`$v` へのメンバ呼び出しはその型の slot に対するのと同じく `T` から答えが決まる。`.err` では、storage / session / indexed の capability の effect が `$e : Text` を束縛する。これらの effect は失敗のメッセージを渡す（`map-request` やホストの provider が例外を投げた場合も同じ。[ストレージ Effect](./http.md#_6-7-storage-effects)）ので、`problem := $e` はそれを格納し、`$e.message` は **E0108** になる。その `out=` もそう宣言しなければならない — `Result(T, Text)` であり、それ以外の `E` は **E0306** である。それ以外の capability の `.err` は `out=` から型付けされない。HTTP ハンドラは `{status, message, body}` レコードを渡し（HTTP のリクエストを送る effect の `out=` はそれを、`HttpError` に代入可能な `E` を持つ `Result(T, E)` として宣言し、そうでなければ **E0307** である）、カスタム capability の値はその provider が決める（[標準 capability](./stdlib.md#_2-5-standard-capabilities)）ため、そこでの `$e` の読み取りは検査されない。2つ目の束縛（リクエストキー）と組み込み effect の結果も宣言された型を持たない。
+> **束縛は小文字で始まる。** 束縛はその位置にあるものに名前を付けるだけで、何も検査しない。そこに variant を書いた `on=load.ok(None, _)` はすべての `ok` で動いてしまうので、**E0130** である。ペイロードを束縛し、body で `match` する。
+
+> **最初の束縛は effect の `out=` が宣言する型を持つ。** `out=Result(T, E)` なら `load.ok($v, _)` は `$v : T` を束縛し、`Result` 以外の `out=` では `.ok` の値全体になる。したがって別の型の slot への `session := $v` は **E0201** であり、`$v` へのメンバ呼び出しはその型の slot に対するのと同じく `T` から答えが決まる。`.err` では、storage / session / indexed の capability の effect が `$e : Text` を束縛する。これらの effect は失敗のメッセージを渡す（`map-request` やホストの provider が例外を投げた場合も同じ。[ストレージ Effect](./http.md#_6-7-storage-effects)）ので、`problem := $e` はそれを格納し、`$e.message` は **E0108** になる。その `out=` もそう宣言しなければならない — `Result(T, Text)` であり、それ以外の `E` は **E0306** である。それ以外の capability の `.err` は `out=` から型付けされない。HTTP ハンドラは `{status, message, body}` レコードを渡し（HTTP のリクエストを送る effect の `out=` はそれを、`HttpError` に代入可能な `E` を持つ `Result(T, E)` として宣言し、そうでなければ **E0307** である）、カスタム capability の値はその provider が決める（[標準 capability](./stdlib.md#_2-5-standard-capabilities)）ため、そこでの `$e` の読み取りは検査されない。組み込み effect の束縛も宣言された型を持たない。
+
+> **2つ目の束縛は effect が emit されたときの入力であり、`in=` が宣言する型を持つ。** 入力の全体であって、`latest-per-key` policy がそこから読むキーではない。`effect updateNote … in=Note … policy=latest-per-key($1.id)` なら `updateNote.ok(_, $note)` は `$note : Note` を束縛し、ノートの id は `$note.id` である。`Map(NoteId, Note)` に対する `notes.has($note)` は **E0201**、`$note.idd` は **E0108** になる。id を束縛するのは、入力が id そのものである effect（`in=NoteId`）だけである。何も渡さない emit（`in=Unit` の effect）の入力は `()` である。
 
 > **`$route` は `Route` であり、panic の `$event` は型を持つ。** `route.enter` / `route.leave` / `route.error` の reducer では、`$route` は標準の `Route` 型を持つ —— `route` slot がどこでもそうであるように（[ルーティング §3.2](./routing.md#_3-2-current-route-state)）。それ以外のトリガの[プリフェッチ](./routing.md#_3-8-prefetch)対象は、それを宣言された型なしで読む：自分のトリガで発火したときは空だからだ。`app.error` reducer の `$event` は標準の `PanicInfo` であり、`route.error(<pattern>)` reducer のものは `RouteErrorInfo` —— 同じフィールドに、その reducer が指す `pattern` が乗ったもの —— である（[ライフサイクル §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）。したがって `Int` の slot への `n := $route.path` は **E0201** であり、`$event.mesage` は **E0108** である。それ以外のトリガの `$event` は宣言された型を持たない。
 
@@ -737,7 +742,7 @@ pattern      ::= identifier
 
 **builtin の内容 — 位置引数**:
 - テキスト系 builtin（`text("Home")`, `heading("Hi")`, `code("…")`）の内容は `( … )` に書く最初の**位置**引数である。名前付き引数はどこに書いても prop である — `heading(level=2, title)` が表示するのは `title` で、`level` は prop のまま。
-- `button` のラベルは名前付き引数 `text=` である。（`button` は props ブロックの `{text: "Save"}` も受け付け、どちらも同じノードにコンパイルされる。）`link` と `label` はどちらでも取る：最初の位置引数（`link("Home", to="/x")`、`label("Name")`）、それが無ければ `text=`（`link(to="/x", text="Home")`）。したがって `editable` と同じく、位置引数と並べた `text=` は読まれない。この `text=` は、`image` の `src=`、`icon` の `name=` と同じく、同じ名前の `{ … }` の項目と 1 つの引数である：`label() {text: "Name"}`、`link(to="/x") {text: "Home"}`、`image(alt="Logo") {src: "logo.png"}`、`icon() {name: "plus"}` は `text=`・`src=`・`name=` で書いたときと同じに描画され、1 つの呼び出しが両方を書いたときに内容になるのはブロックの値である。builtin が読まない引数を内容として書くと —— 2 つ目の位置引数、位置引数の無いテキスト系 builtin の `text=`、または `link` / `label` / `editable` で位置引数と並べた `text=`（後の 2 つは `text=` で書いてもブロックに書いても同じ）—— [E0129](./errors.md#e0129-unrendered-arg) になる：`text=` は `button` / `link` / `label` / `editable` のラベル引数であり、テキスト系 builtin では prop である。
+- `button` のラベルは名前付き引数 `text=` である。（`button` は props ブロックの `{text: "Save"}` も受け付け、どちらも同じノードにコンパイルされる。）`link` と `label` はどちらでも取る：最初の位置引数（`link("Home", to="/x")`、`label("Name")`）、それが無ければ `text=`（`link(to="/x", text="Home")`）。したがって `editable` と同じく、位置引数と並べた `text=` は読まれない。この `text=` は、`image` の `src=`、`icon` の `name=` と同じく、同じ名前の `{ … }` の項目と 1 つの引数である：`label() {text: "Name"}`、`link(to="/x") {text: "Home"}`、`image(alt="Logo") {src: "logo.png"}`、`icon() {name: "plus"}` は `text=`・`src=`・`name=` で書いたときと同じに描画され、1 つの呼び出しが両方を書いたときに内容になるのはブロックの値である。builtin が読まない引数を内容として書くと —— 2 つ目の位置引数、位置引数の無いテキスト系 builtin の `text=`、`link` / `label` / `editable` で位置引数と並べた `text=`、または `bind=` を持ち slot を表示する `editable` の内容（`text` は `text=` で書いてもブロックに書いても同じ）—— [E0129](./errors.md#e0129-unrendered-arg) になる：`text=` は `button` / `link` / `label` / `editable` のラベル引数であり、テキスト系 builtin では prop である。
 - 位置引数を子として描画する builtin はコンテナである：`page`・`region`・`row`・`column`・`stack`・`overlay`・`grid`・`box`・`card`・`panel`・`scroll`・`form`・`fieldset`・`list`・`list-item`・`table`・`table-head`・`table-body`・`table-row`・`table-cell`・`modal`・`drawer`・`tooltip`・`popover`・`details`。値 builtin（`text`・`heading`・`markdown`・`code`・`editable`・`label`・`link`・`image`・`icon`）でもないそれ以外の builtin —— `button`・`input`・`progress`・`divider` など —— は位置引数を tile でも値でも描画しないので、そこに書いたものは [E0129](./errors.md#e0129-unrendered-arg) になり、builtin が代わりに表示するものを名指す（`button(text="Go")`、`progress(value=…)`）。tile はコンテナの中でその隣に置く。コンテナの位置引数は、tile —— `tile-expr` か、定義済み tile の名前（名前だけでも呼び出しでもよい：`leaf`、`leaf()`）—— のときにだけ描画される。プログラムが定義する tile の名前は、大文字小文字にかかわらず、また同じ名前を持つものが他にあっても、そこではその tile である：同じ名前の slot や `fn`（[E0007](./errors.md#e0007-duplicate-definition) は層ごとに定義を数えるので許される）、あるいはスコープにある `let` / `for` / `match` の束縛である。したがって `slot leaf` の横でも `column(leaf)` は tile を描画し、`column(Leaf)` が `Leaf` を描画するのと同じである。束縛が定義をシャドーしない唯一の場所である（[§1.6.7](#_1-6-7-scoping-and-shadowing)）：そこに書いた値は何であれ何も描画せず E0128 になるので、tile がその名前の成り立つ唯一の読みだからである。名前は何も渡さずに呼んだ tile なので、`in=` を宣言する tile はそこで [E0213](./errors.md#e0213-call-arity-mismatch) になり、その本体は呼び出しと同じく自分のスコープを読み、子の周りの束縛は読まない。値の位置（`text(leaf)`・`Card(leaf)`・名前付き引数）では名前は値である。そこに書いた値 —— `column(text("a"), 42)`、slot、`column(let x = 42 in Card(x))` —— は何も描画せず [E0128](./errors.md#e0128-value-as-child) になる：tile で表示する（`text(n.show)`）か、値を使う位置に直接書く。それを計算する `fn` も、呼び出しが値なので同じ位置で呼ぶ：`column(greeting())` は E0128 で、`column(text(greeting()))` や `column(Card(f()))` なら描画される。値の位置（値 builtin の内容、ユーザー tile の入力、名前付き引数）では `let` は値であり、値として検査される。tile 本体と `when` / `if` / `for` / `match` の腕はそれ自体が `tile-expr` なので、そこでの `let` はパースエラーになり、そこに書いた名前は tile 呼び出しとして読まれる：そこで名指した値 —— `when(c, total)`、`if c then greeting() else Header`、`for x in xs x` —— も E0128 になる。組み込み tile の名前はコンテナの中では値なので、`column(divider)` は何も描画せず E0128 になる（`divider()` と書く）。腕や本体の中では呼び出しとして読まれる（`when(c, divider)`）。スコープ内に同じ名前の値があれば、どちらの位置でもその値である（[§1.6.7](#_1-6-7-scoping-and-shadowing)）：`for spinner in xs when(c, spinner)` も E0128 になり、`spinner()` は builtin である。
 
 **`when(cond, tile)` のセマンティクス**:
@@ -824,7 +829,7 @@ fn-def      ::= 'fn' identifier
 fn-param    ::= identifier ':' type-expr
 ```
 
-**`->` を省いた `fn` は本体の型を返す**。本体は、各引数をその宣言型として読む。その `fn` の呼び出しは、置かれたどの位置でも、同じ型を宣言した `fn` の呼び出しと同じく検査される：`fn greeting() = "hello"` に対して `slot n : Int = greeting()` は [E0201](./errors.md#e0201-type-mismatch) であり、呼び出しから読むメンバもその型から答えが決まる。`->` を持たない `fn` のうち 2 種類は結果の型を持たず、その呼び出しの結果は何とも照合されない（呼び出しの引数は引き続きパラメータと照合される）：型検査器が本体自身の型を決定できないもの — `.map` や `.fold` の結果、空の `{}` — と、直接または他の `fn` を経由して自分に戻る、呼び出しのループ上のもの（[E0006](./errors.md#e0006-fn-cycle)）である。そのループ上の `fn` は、呼び出しがどれに先に届いても、`->` を宣言していない限りすべて型を持たない。ループの外からループを呼ぶ `fn` は、ループ上の `fn` を型の無いものとして、他の `fn` と同じく本体から読まれる。
+**`->` を省いた `fn` は本体の型を返す**。本体は、各引数をその宣言型として読む。その `fn` の呼び出しは、置かれたどの位置でも、同じ型を宣言した `fn` の呼び出しと同じく検査される：`fn greeting() = "hello"` に対して `slot n : Int = greeting()` は [E0201](./errors.md#e0201-type-mismatch) であり、呼び出しから読むメンバもその型から答えが決まる。`->` を持たない `fn` のうち 2 種類は結果の型を持たず、その呼び出しの結果は何とも照合されない（呼び出しの引数は引き続きパラメータと照合される）：型検査器が本体自身の型を決定できないもの — 空の `{}` と、そこからの `fold` — と、直接または他の `fn` を経由して自分に戻る、呼び出しのループ上のもの（[E0006](./errors.md#e0006-fn-cycle)）である。そのループ上の `fn` は、呼び出しがどれに先に届いても、`->` を宣言していない限りすべて型を持たない。ループの外からループを呼ぶ `fn` は、ループ上の `fn` を型の無いものとして、他の `fn` と同じく本体から読まれる。
 
 ### 1.8.3 不変条件
 
@@ -917,9 +922,22 @@ items.filter(isActiveOnly)
 | `update(k, f)` | `Map(K, V)` | 現在の値、`V` | — |
 | `map-err` | `Result(T, E)` | エラー、`E` | — |
 
-`filter`・`map`・`find`・`sort-by` では、`Tuple(A, B)` である `T`——`.entries` が返すもの——は分解され、`$1` が `A`、`$2` が `B` になる（[標準ライブラリ §2.2.3](./stdlib.md#_2-2-3-list-t)）。`Set` のメンバーは分解されない：`Map` のキーと同じく、丸ごと `$1` になる。positional はその型の値として検査され、fn 名は自身が表す呼び出しとして検査される：`fn loud(t: Text)` に対して、`List(Int)` 上の `xs.map(loud($1))` は [E0201](./errors.md#e0201-type-mismatch) であり、`xs.map(loud)` も同じである。`xs.fold(0, f)` は `f` の第 1 パラメータをアキュムレータと、第 2 パラメータを要素と照合する。アキュムレータの型は init の型と式断片の結果の型のうち広いほう——もう一方がそこに収まるほう、互いに収まるなら init の型。ただし init の型が残す `?` を結果が埋めるときは結果の型（`[]` は `List(?)`、`None` は `Option(?)`）——であり、`$1` はどの回でもその型をもつ：`List(Float)` の上の `ps.fold(0, $1 + $2)` のアキュムレータは `Float` であり、`Int` は `Float` に広がる。どこまで広がるかは [標準ライブラリ §2.2.3](./stdlib.md#_2-2-3-list-t) にある。どちらももう一方に収まらないときは、アキュムレータは init の型をもち、式断片は [E0201](./errors.md#e0201-type-mismatch) となる。報告されるのは式断片の位置、名前だけで書いた `fn` ならその名前の位置である：`Int` の init からの `xs.fold(0, $1.show)` も、`fn f(acc: Int, x: Int) -> Text` に対する `xs.fold(0, f)` も E0201 である。結果の型を型検査器が決められない式断片は何とも照合されないので、後の回に別の型が渡ることはなおありうる：型検査器は `fold` の呼び出しに型を推論しないので、`xs.fold(0, [$1].fold("", $1 + $2.show))` は通る。
+`filter`・`map`・`find`・`sort-by` では、`Tuple(A, B)` である `T`——`.entries` が返すもの——は分解され、`$1` が `A`、`$2` が `B` になる（[標準ライブラリ §2.2.3](./stdlib.md#_2-2-3-list-t)）。`Set` のメンバーは分解されない：`Map` のキーと同じく、丸ごと `$1` になる。positional はその型の値として検査され、fn 名は自身が表す呼び出しとして検査される：`fn loud(t: Text)` に対して、`List(Int)` 上の `xs.map(loud($1))` は [E0201](./errors.md#e0201-type-mismatch) であり、`xs.map(loud)` も同じである。`xs.fold(0, f)` は `f` の第 1 パラメータをアキュムレータと、第 2 パラメータを要素と照合する。アキュムレータの型は init の型と式断片の結果の型のうち広いほう——もう一方がそこに収まるほう、互いに収まるなら init の型。ただし init の型が残す `?` を結果が埋めるときは結果の型（`[]` は `List(?)`、`None` は `Option(?)`）——であり、`$1` はどの回でもその型をもつ：`List(Float)` の上の `ps.fold(0, $1 + $2)` のアキュムレータは `Float` であり、`Int` は `Float` に広がる。どこまで広がるかは [標準ライブラリ §2.2.3](./stdlib.md#_2-2-3-list-t) にある。どちらももう一方に収まらないときは、アキュムレータは init の型をもち、式断片は [E0201](./errors.md#e0201-type-mismatch) となる。報告されるのは式断片の位置、名前だけで書いた `fn` ならその名前の位置である：`Int` の init からの `xs.fold(0, $1.show)` も、`fn f(acc: Int, x: Int) -> Text` に対する `xs.fold(0, f)` も E0201 である。結果の型を型検査器が決められない式断片は何とも照合されないので、後の回に別の型が渡ることはなおありうる：`{}` からの `fold` には型がないので、`xs.fold(0, [$1].fold({}, $2.show))` は通る。
 
 型検査器が型を決められない positional には型がなく、何とも照合されない：型の決まらないレシーバの上（型パラメータ、`->` を持たず本体の型も決まらない `fn` の結果）、型として読み戻されない `Map` のキーや `Set` のメンバー（`Bytes` のものや、型が型パラメータであるものは、格納されている文字列のまま渡される）、そして init 自体に型のない `fold` のアキュムレータ——空の Map でも空の Set でもある `{}`——がそれにあたる。
+
+**呼び出しの型**は、レシーバの型と式断片の結果の型から作られる。`map` はレシーバのコンテナの、式断片が置き換える値の位置に結果を入れたものを返す。それぞれの型は次のとおりである：
+
+| 呼び出し | レシーバ | その型 |
+|---|---|---|
+| `map(f)` | `List(T)`、`Option(T)` | `f` の結果が `R` なら `List(R)`、`Option(R)` |
+| `map(f)` | `Result(T, E)`、`Map(K, V)` | `Result(R, E)`、`Map(K, R)` |
+| `map-err(f)` | `Result(T, E)` | `Result(T, R)` |
+| `flat-map(f)` | `Option(T)`、`Result(T, E)` | `f` が返すコンテナ、`Option(R)` または `Result(R, E)` |
+| `fold(init, f)` | `List(T)` | アキュムレータの型 |
+| `zip(other)` | `List(T)` | `other` が `List(U)` なら `List(Tuple(T, U))` |
+
+したがって呼び出しは置かれた位置の型と照合され、その後に続くメンバーは呼び出しの型と照合される。`List(Int)` の slot に入る `xs.map($1.show)` は、答えが書かれている `$1.show` で [E0201](./errors.md#e0201-type-mismatch) になり、`xs.zip(ts)` は呼び出しの位置で E0201 になる。`xs.map($1 * 2).push("w")` は `"w"` で E0201 になる。`map`・`map-err`・`flat-map` の式断片は、結果の型を型検査器が決められないとき、その位置に `?` を残す：呼び出しは `List`・`Option`・`Result`・`Map` のままである。型を決められない `zip` の `other` も同じである。`List` でないとわかっている `other` は、`xs.zip(5)` のように引数の位置で E0201 になる。`fold` がアキュムレータの型をもつのは、式断片がそれを返すとわかっているときだけである：`{}` からの `fold`、式断片の結果の型を型検査器が決められない `fold`、式断片自身が報告される `fold` には型がない。したがって `xs.fold(0, [$1].fold({}, $2.show))` は、`Int` にも `Text` にも入る。`Option` や `Result` として読まれるプログラム自身の union（[標準ライブラリ §2.2.3](./stdlib.md#_2-2-3-list-t)）の上では、`flat-map` は union を返し、`map` と `map-err` はそれが読まれる `Option` や `Result` を返す。`map` と `map-err` が作るのは `Some`・`None`・`Ok`・`Err` なので、書き出されたバリアントと同じく、そのバリアントを持つそれぞれの union の値でもある：`type Pick = Some(Int) | None` の上の `pick.map($1 + 1)` は、`Option(Int)` にも `Pick` にも入る。`fold` が返すのは init か式断片の答えなので、そのどちらかが書かれたすべてのバリアントを持つそれぞれの union の値である：`xs.fold(None, Some($2))` は `Pick` に入り、`None` を持たない `type Slot = Some(Int) | Nope` に入れると E0201 になる。型のどれかを決めないレシーバ（[標準ライブラリ §2.2](./stdlib.md#_2-2-コレクションメソッド)）への呼び出しが返すのは、レシーバの値か、呼び出しがそこに置いた値なので、同じように入る：`o` が `None` のとき、`o.or(Some(1))` は `Pick` に入り、`Slot` に入れると E0201 になる。
 
 ---
 
@@ -952,7 +970,7 @@ entry       ::= expr ':' expr
 
 match-arm   ::= '|' pattern '->' expr
 pattern     ::= identifier                            ; union の variant、または束縛名
-              | identifier '(' bind (',' bind)* ')'
+              | identifier '(' bind (',' bind)* ')'   ; variant。各 bind は任意のペイロードを受け取る
               | '(' pattern (',' pattern)* ')'        ; tuple
               | '_'
 
@@ -964,11 +982,23 @@ unop        ::= '-' | '!'
 
 **`{ … }` リテラルは、最初のキーがフィールド名ならレコード、そうでなければ Map である。** フィールド名は識別子か予約語なので `{type: ui.click, target: Go}` や `{for: "name"}` はレコードだが、単独で式になる予約語 — 値である `true`・`false`・`now` と、値ですらない `null` — はフィールド名ではない。これら 4 つはキーである。`{true: "on", false: "off"}` は `Map(Bool, Text)` で、`{(true): "on", false: "off"}` が書くのと同じ Map になり、`{now: "start"}` は `Map(Time, Text)` になる。`{null: 1}` も Map であり、そのキーは [E0235](./errors.md#e0235-null-value) になる。それ以外の最初のキー — 文字列、数値、`Some(1)`、括弧で囲んだ名前 `(k)` — もリテラルを Map にする。リテラル全体の読み方は最初のキーが決める。`{a: 1, true: 2}` は `true` の位置で構文エラーになる。`true` は値であり、レコードのフィールド名ではないからである。`{true}` や `{true = 1}` も同じ構文エラーになる。Map のキーには `:` が続くので、`,`・`=`・`}` が続く `true` はフィールド名の位置にある。これらの位置の `null` も構文エラーになり、そのメッセージは `null` が値でもないことを述べる。
 
-`if` と `match` の値はいずれかの分岐の値なので、**どの分岐も式の行き先に合っていなければならない**。`ou` が `Option(UserId)`、`p` が `PostId` のとき、`p := match ou with | Some(id) -> id | None -> p` は `Some` の arm で [E0201](./errors.md#e0201-type-mismatch) になる。各 arm はそのパターンが束縛する型で読まれ、`p := ou.get-or(p)` と同じ扱いになる。型を宣言する側がない位置（`let`、演算子のオペランド）では、式の型は分岐の共通の型になる。分岐どうしが食い違う場合、共通の型は分岐が共有する基底型で、nominal は落ちる。`UserId` の分岐と `PostId` の分岐なら `Text` になる。`Int` の分岐と `Float` の分岐なら、`Int` が広がる先の `Float` になる。`1 + 1.5` が `Float` であるのと同じである。`List` リテラルの要素、`Map` リテラルのキーと値も同じように合わさる：`[1, 1.5]` は `List(Float)` である。`?` を残す分岐とそれを決める分岐は、どちらが先に書かれていても決まった型で合わさる：`if b then None else Some(1.5)` も `if b then Some(1.5) else None` も `Option(Float)` であり、`[None, Some(1.5)]` は `List(Option(Float))` である。プログラム自身の union が保持するタグとして書かれた分岐は、その union の値でもある（[§1.3.2](#_1-3-2-ビルトイン汎化型)）ので、その union の値を持つ分岐と並べば、その union として合わさる。`pick` が `Pick`（`type Pick = Some(Int) | None`）のとき、`if b then pick else None` も `if b then None else pick` も `Pick` であり、`[None, pick]` は `List(Pick)` である。このとき `if` は `Pick` のメンバーを持つので、`(if b then pick else None).get-or(7, 9)` は `pick.get-or(7, 9)` と同じく [E0213](./errors.md#e0213-call-arity-mismatch) になる。`Option(Int)` の slot のように、タグとして書かれていない `Option(Int)` を持つ分岐は、`pick` と基底型を共有しない。generic な union の型引数をその値が決めないままにしているとき、型引数は並んで書かれたタグが決める。`type Tri(T) = Some(T) | None | Other` のとき、`if b then Other else Some(1)` は `Tri(Int)` であり、タグが型引数を合わさらない 2 つの型にする `[Other, Some(1), Some("x")]` や、タグが型引数を決めない `[Other, None]` は要素の型を持たない。式が型を持たず何も報告されないのは、分岐が基底型を共有しない場合か、型が決められない分岐がある場合だけである。
+`if` と `match` の値はいずれかの分岐の値なので、**どの分岐も式の行き先に合っていなければならない**。`ou` が `Option(UserId)`、`p` が `PostId` のとき、`p := match ou with | Some(id) -> id | None -> p` は `Some` の arm で [E0201](./errors.md#e0201-type-mismatch) になる。各 arm はそのパターンが束縛する型で読まれ、`p := ou.get-or(p)` と同じ扱いになる。型を宣言する側がない位置（`let`、演算子のオペランド）では、式の型は分岐の共通の型になる。分岐どうしが食い違う場合、共通の型は分岐が共有する基底型で、nominal は落ちる。`UserId` の分岐と `PostId` の分岐なら `Text` になる。`Int` の分岐と `Float` の分岐なら、`Int` が広がる先の `Float` になる。`1 + 1.5` が `Float` であるのと同じである。`List` リテラルの要素、`Map` リテラルのキーと値も同じように合わさる：`[1, 1.5]` は `List(Float)` である。`?` を残す分岐とそれを決める分岐は、どちらが先に書かれていても決まった型で合わさる：`if b then None else Some(1.5)` も `if b then Some(1.5) else None` も `Option(Float)` であり、`[None, Some(1.5)]` は `List(Option(Float))` である。プログラム自身の union が保持するタグとして書かれた分岐は、その union の値でもある（[§1.3.2](#_1-3-2-ビルトイン汎化型)）ので、その union の値を持つ分岐と並べば、その union として合わさる。`pick` が `Pick`（`type Pick = Some(Int) | None`）のとき、`if b then pick else None` も `if b then None else pick` も `Pick` であり、`[None, pick]` は `List(Pick)` である。どの分岐もタグとして書かれているとき、その値は、分岐の値そのものでも record やコンテナの中でも、それらのタグをすべて持つそれぞれの union の値である：`if b then {at: Some(1)} else {at: None}` は `{at: Pick}` の値であり、`None` を持たない union を持つ record の値ではない。このとき `if` は `Pick` のメンバーを持つので、`(if b then pick else None).get-or(7, 9)` は `pick.get-or(7, 9)` と同じく [E0213](./errors.md#e0213-call-arity-mismatch) になる。`Option(Int)` の slot のように、タグとして書かれていない `Option(Int)` を持つ分岐は、`pick` と基底型を共有しない。generic な union の型引数をその値が決めないままにしているとき、型引数は並んで書かれたタグが決める。`type Tri(T) = Some(T) | None | Other` のとき、`if b then Other else Some(1)` は `Tri(Int)` であり、タグが型引数を合わさらない 2 つの型にする `[Other, Some(1), Some("x")]` や、タグが型引数を決めない `[Other, None]` は要素の型を持たない。式が型を持たず何も報告されないのは、分岐が基底型を共有しない場合か、型が決められない分岐がある場合だけである。
 
 `let x = v in body` の値は本体の値であり、本体は `x` を `v` の型に束縛して読まれる。したがって式の行き先に入るのは本体である。`fn label(n: Int) -> Text = let m = n + 1 in m` は `m` で [E0201](./errors.md#e0201-type-mismatch) になり、`… in m.show` は通る。型を宣言する側がない位置では、式の型は本体の型であり、そこから読むメンバはその型のメンバになる。`size` フィールドを持つレコードに対する `(let b = box in b).size` はそのフィールドを読む。
 
-`match` はいずれかの arm の値に評価されるので、**scrutinee の型のすべての値に arm がいる**。union の各 variant（`Option` なら `None` と `Some`、`Result` なら `Ok` と `Err`）と、tuple の要素の組み合わせのそれぞれに arm がいる。variant パターンの bind はどのペイロードも受けるので `Some(v)` はすべての `Some` を覆い、`_` と名前はすべてを覆う。`Bool`・`Int`・`Text`・レコード・リストには名指せる variant がなく、リテラルパターンもない（[§1.9.1](#_1-9-1-禁止事項)）ので、これらを覆うのは `_` か名前である。arm が値を取りこぼす `match` は [E0227](./errors.md#e0227-non-exhaustive-match) になり、取りこぼした値をそれぞれ、それに一致するパターンとして挙げる（`Blue`、`None`、`(Some(_), Green)`）。scrutinee の型が決められない場合（たとえばチェッカーが props に型を付けない `$el` や、`fold` の結果）、どの arm にも一致しない値は **panic** になる（[ライフサイクル §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)）。reducer の中なら、その書き込みはロールバックされ `app.error` が走る。描画の中なら、いちばん近い `error-boundary` が受け取る。それがなければ、アプリはページの代わりに panic を表示し、`app.error` は走らない。値としての `match` が、いずれかの arm の値以外に評価されることはない。
+`match` はいずれかの arm の値に評価されるので、**scrutinee の型のすべての値に arm がいる**。union の各 variant（`Option` なら `None` と `Some`、`Result` なら `Ok` と `Err`）と、tuple の要素の組み合わせのそれぞれに arm がいる。variant パターンの bind はどのペイロードも受けるので `Some(v)` はすべての `Some` を覆い、`_` と名前はすべてを覆う。`Bool`・`Int`・`Text`・レコード・リストには名指せる variant がなく、リテラルパターンもない（[§1.9.1](#_1-9-1-禁止事項)）ので、これらを覆うのは `_` か名前である。arm が値を取りこぼす `match` は [E0227](./errors.md#e0227-non-exhaustive-match) になり、取りこぼした値をそれぞれ、それに一致するパターンとして挙げる（`Blue`、`None`、`(Some(_), Green)`）。scrutinee の型が決められない場合（たとえばチェッカーが props に型を付けない `$el` や、`{}` からの `fold` の結果）、どの arm にも一致しない値は **panic** になる（[ライフサイクル §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)）。reducer の中なら、その書き込みはロールバックされ `app.error` が走る。描画の中なら、いちばん近い `error-boundary` が受け取る。それがなければ、アプリはページの代わりに panic を表示し、`app.error` は走らない。値としての `match` が、いずれかの arm の値以外に評価されることはない。
+
+**ペイロードの位置は束縛だけをする。** `Wrap(c)` はすべての `Wrap` に一致し、そのペイロードを `c` と名付ける。そこに variant を書いた `Wrap(Red)` も名前が 1 つ増えるだけで、すべての `Wrap` に一致してしまう。そのため、大文字で始まる束縛は [E0130](./errors.md#e0130-capitalised-bind) である。ペイロードの variant は、束縛した名前に対する `match` で見分ける。後ろに別の arm が続くときは括弧で囲む。tuple の各項目はそれ自体がパターンなので、tuple を使えば複数のペイロードを一度に見分けられる：
+
+```kumiki snippet
+match w with
+  | Wrap(c) -> (match c with | Red -> "red" | _ -> "another color")
+  | Empty   -> "empty"
+
+match p with
+  | Both(a, b) -> (match (a, b) with | (Red, Red) -> "both red" | _ -> "not both red")
+  | Neither    -> "neither"
+```
 
 reducer 本体の `match` 文（[§1.6.1](#_1-6-1-構文)）とタイル位置の `match`（[§1.7.1](#_1-7-1-構文)）は値ではなく、この規則の対象外である。どの arm にも一致しない `match` 文は、条件が偽のときの `else` なし `if` 文と同じく何も実行せず、どの arm にも一致しないタイルの `match` は空の `text` を描画する。
 

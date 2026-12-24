@@ -5,6 +5,9 @@
 # (`$$`, `$&`, `` $` ``, `$'`), so a price, a currency template or text held in
 # a slot comes out as it went in. `from-slot=` reads `to` from `price`, which
 # the input edits; the scenario types `$&` into it.
+#
+# Both arguments are Text. A number is written as its text first,
+# `.replace("X", n.show)`, and `.replace("X", n)` is E0201 at `n`.
 
 slot price : Text = "$$5"
 

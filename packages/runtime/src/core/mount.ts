@@ -7,6 +7,7 @@ import {
   makeCapabilityRegistry,
   makeEffectDispatcher,
   reducersReached,
+  resultPayload,
   withAnalyticsDefault,
   withPolicyKey,
 } from "./effects.ts";
@@ -213,8 +214,8 @@ export function mountCore(
   const dispatcher = makeEffectDispatcher(
     app,
     caps,
-    (effect, outcome, value, key, token) => {
-      handleEffectResult(effect, outcome, value, key, token);
+    (effect, outcome, value, input, token) => {
+      handleEffectResult(effect, outcome, value, input, token);
     },
     handleRefusedEmit,
     handleLaunchThrow,
@@ -711,7 +712,7 @@ export function mountCore(
     effect: string,
     outcome: "ok" | "err",
     value: unknown,
-    key: unknown,
+    input: unknown,
     token = "",
   ): void {
     let exitScope: (() => void) | undefined;
@@ -741,7 +742,7 @@ export function mountCore(
     };
     try {
       const reached = reducersReached(app, effect, outcome, value);
-      for (const r of reached) applyReducer(r, { $1: value, $2: key }, escaped);
+      for (const r of reached) applyReducer(r, resultPayload(value, input), escaped);
       if (outcome === "err" && reached.length === 0) reportUnhandledEffectError(effect, value);
     } finally {
       exitScope?.();

@@ -139,3 +139,41 @@ describe("a member read through an if of a union's value and a bare None", () =>
     expect(messages(`${receiver}${member}`)).toEqual(reference);
   });
 });
+
+describe("a value held inside one of several was written as any of the tags the others hold there", () => {
+  const HELD = `type Slot = Some(Int) | Nope
+type Pick = Some(Int) | None
+slot b : Bool = true
+slot o : Option(Int) = None
+fn some-or(t: Bool, held: Option(Int)) = if t then {at: Some(1)} else {at: held}
+fn some-or-none(t: Bool) = if t then {at: Some(1)} else {at: None}
+fn none-or-some(t: Bool) = if t then {at: None} else {at: Some(1)}
+fn somes(t: Bool) = if t then {at: Some(1)} else {at: Some(2)}
+fn listed(t: Bool) = if t then [Some(1)] else [None]
+fn empty-or(t: Bool) = if t then [] else [Some(1)]`;
+
+  const landing = (type: string, start: string, rhs: string) =>
+    errorsOf(withReducer(`${HELD}\nslot res : ${type} = ${start}`, `res := ${rhs}`)).map(
+      (e) => `${e.code} ${e.message}`,
+    );
+
+  // `Slot` has no `None`, so only a value each of whose tags is a `Some` lands there.
+  it.each([
+    ["{at: Slot}", "{at: Nope}", "some-or-none(b)", "{at: Option(Int)}"],
+    ["{at: Slot}", "{at: Nope}", "none-or-some(b)", "{at: Option(Int)}"],
+    ["{at: Slot}", "{at: Nope}", "some-or(b, o)", "{at: Option(Int)}"],
+    ["List(Slot)", "[]", "listed(b)", "List(Option(Int))"],
+  ])("refuses, in a %s of `%s`, %s", (type, start, rhs, got) => {
+    expect(landing(type, start, rhs)).toEqual([`E0201 Expected ${type} but got ${got}`]);
+  });
+
+  it.each([
+    ["{at: Slot}", "{at: Nope}", "somes(b)"],
+    ["{at: Pick}", "{at: None}", "some-or-none(b)"],
+    ["{at: Pick}", "{at: None}", "none-or-some(b)"],
+    ["List(Pick)", "[]", "listed(b)"],
+    ["List(Slot)", "[]", "empty-or(b)"],
+  ])("takes, in a %s of `%s`, %s", (type, start, rhs) => {
+    expect(landing(type, start, rhs)).toEqual([]);
+  });
+});

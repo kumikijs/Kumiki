@@ -43,8 +43,9 @@ describe("a file input reports each picked file as a File", () => {
   });
 
   it("carries name, size and type and no other field", async () => {
-    const { handle, live } = await pick(hiTxt());
+    const { root, handle, live } = await pick(hiTxt());
     try {
+      expect(root.textContent).toContain("picked: hi.txt (text/plain, 2 bytes)");
       expect(live.picked).toMatchObject({ _tag: "Some" });
       const record = (live.picked as { _0: Record<string, unknown> })._0;
       // `_`-prefixed keys are the runtime's bookkeeping; the checker lets no program read them.

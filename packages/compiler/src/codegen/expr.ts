@@ -271,47 +271,6 @@ export function jsOfExpr(e: Expr, ctx: EvalCtx): string {
   }
 }
 
-export const METHOD_MIN_ARGS: ReadonlyMap<string, number> = new Map([
-  ["add", 1],
-  ["chunk", 1],
-  ["clamp", 2],
-  ["concat", 1],
-  ["contains", 1],
-  ["diff", 1],
-  ["ends-with", 1],
-  ["filter", 1],
-  ["find", 1],
-  ["flat-map", 1],
-  ["fold", 2],
-  ["format", 1],
-  ["get", 1],
-  ["get-or", 1],
-  ["has", 1],
-  ["insert", 2],
-  ["intersect", 1],
-  ["join", 1],
-  ["map", 1],
-  ["map-err", 1],
-  ["max", 1],
-  ["pow", 1],
-  ["merge", 1],
-  ["min", 1],
-  ["minus", 1],
-  ["or", 1],
-  ["plus", 1],
-  ["prepend", 1],
-  ["push", 1],
-  ["remove", 1],
-  ["replace", 2],
-  ["sort-by", 1],
-  ["split", 1],
-  ["starts-with", 1],
-  ["toggle", 1],
-  ["union", 1],
-  ["update", 2],
-  ["zip", 1],
-]);
-
 /** `fragmentFnCall` lowers this call and the checker checks it, so both read the bare name alike. */
 export function fragmentCall(fn: string, arity: number, pos: Pos): Expr & { kind: "Call" } {
   return {

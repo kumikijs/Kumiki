@@ -91,21 +91,21 @@ describe("a value match in a reducer whose coverage is undecidable", () => {
     ]));
 });
 
-/** A page whose `last` is a value match over the result of a `fold`, which the checker cannot type. */
+/** A page whose `last` is a value match over a `fold` from `{}`, which the checker cannot type. */
 const rendering = (shown: string, boundary: boolean) =>
   withApp(`type Color = Red | Green | Blue
 slot cs     : List(Color) = [Red]
 slot failed : Text        = "-"
 reducer add on=ui.click(Add) do= cs := cs.push(Blue)
 reducer on-panic on=app.error do= failed := $event.message
-fn name(xs: List(Color)) -> Text = match xs.fold(Red, $2) with | Red -> "r" | Green -> "g"
+fn name(xs: List(Color)) -> Text = match xs.fold({}, $2) with | Red -> "r" | Green -> "g"
 tile Add = button(text="add")
 tile Fallback in=PanicInfo = column(text("caught: " + $1.message))
 tile Last${boundary ? " error-boundary=Fallback" : ""} = column(text("last: " + ${shown}))
 tile App = column(Add, text("failed: " + failed), Last)`);
 
 const SHOWN = [
-  ["a tile expression", `(match cs.fold(Red, $2) with | Red -> "r" | Green -> "g")`, "match cs"],
+  ["a tile expression", `(match cs.fold({}, $2) with | Red -> "r" | Green -> "g")`, "match cs"],
   ["a fn called from a tile", "name(cs)", "match xs"],
 ] as const;
 
