@@ -1,4 +1,4 @@
-import { reducersReached } from "./core/effects.ts";
+import { reducersReached, resultPayload } from "./core/effects.ts";
 import { STANDARD_EFFECTS } from "./core/standard-effects.ts";
 import {
   type AppShape,
@@ -187,8 +187,7 @@ async function dispatchEmit(
   const token = logger.recordEffectStart(emit.effect, input);
   const result = await runEffect(effect, input, caps);
   const exitScope = logger.recordEffectEnd(token, emit.effect, result.kind, result.value);
-  // What the live dispatcher hands the same reducers: `$2` is the emit's input.
-  const payload = { $1: result.value, $2: input };
+  const payload = resultPayload(result.value, input);
   try {
     const dirty: string[] = [];
     const followUps: EmitSpec[] = [];

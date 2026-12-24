@@ -27,15 +27,17 @@ import {
   type StatementScope,
   type SymbolTable,
 } from "./context.ts";
-import { effectPayloadType } from "./effect.ts";
+import { effectBindTypes } from "./effect.ts";
 import { checkCondition, checkExpr, checkIterationTarget, elementTypeOf } from "./expr.ts";
 import { inferType, prim } from "./infer.ts";
 import { classifyMember, undefMemberError, unplacedMemberMessage } from "./members.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import {
+  capitalisedBindError,
   checkArmsAfterNestedMatch,
   checkPatternAgainstType,
-  checkPatternBindsAreDistinct,
+  checkPatternBinds,
+  isCapitalised,
   matchedType,
 } from "./patterns.ts";
 import { bindsRoute, namedByHandler, outletFilled, subscriptionIds } from "./tile-collect.ts";
@@ -61,9 +63,21 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
   if (r.on.kind === "EffectEvent") {
     const boundAt = new Map<string, number>();
     const trigger = r.on;
+    const types = effectBindTypes(trigger, sym);
     trigger.binds.forEach((b, i) => {
       if (b.name === "_") return;
-      if (RESERVED_BIND_NAMES.has(b.name)) {
+      // A bind refused here is untyped, so a read of it is not a second report.
+      let type = types[i] ?? null;
+      if (isCapitalised(b.name)) {
+        type = null;
+        if (!boundAt.has(b.name)) {
+          const head = `${trigger.effect}.${trigger.outcome}`;
+          const names = trigger.binds.map((bind) => bind.name);
+          errors.push(capitalisedBindError(b.name, head, names, b.pos));
+        }
+        boundAt.set(b.name, i + 1);
+      } else if (RESERVED_BIND_NAMES.has(b.name)) {
+        type = null;
         errors.push({
           code: "E0121",
           kind: "reserved-bind-name",
@@ -76,7 +90,8 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
       } else {
         const first = boundAt.get(b.name);
         if (first === undefined) boundAt.set(b.name, i + 1);
-        else
+        else {
+          type = null;
           errors.push({
             code: "E0123",
             kind: "duplicate-effect-bind",
@@ -87,11 +102,8 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
               `one, or write "_" for a positional the reducer does not read`,
             pos: b.pos,
           });
+        }
       }
-      const type =
-        i === 0 && !RESERVED_BIND_NAMES.has(b.name)
-          ? effectPayloadType(trigger.effect, trigger.outcome, sym)
-          : null;
       bindLocal(ctx, b.name, type);
     });
     if (!sym.effects.has(r.on.effect) && !BUILTIN_EFFECTS.has(r.on.effect)) {
@@ -294,7 +306,7 @@ function checkStmt(
     const arms = s.arms.map((arm) => ({
       stmts: arm.body,
       bind: (inner: Ctx) => {
-        checkPatternBindsAreDistinct(arm.pattern, errors);
+        checkPatternBinds(arm.pattern, errors);
         const before = errors.length;
         checkPatternAgainstType(arm.pattern, scrutType, sym, errors, inner);
         if (errors.length > before) patternsFit = false;

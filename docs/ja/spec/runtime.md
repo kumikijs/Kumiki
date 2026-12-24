@@ -773,7 +773,7 @@ step が付く episode は、いま開いている episode ではなく、その
 
 ### 10.4.5 結果の配送 {#_10-4-5-delivery-of-results}
 
-effect 完了時、結果を `<effect-name>.ok($value, $key)` / `<effect-name>.err($error, $key)` イベントとしてランタイムに通知。マッチする reducer が実行される。
+effect 完了時、結果を `<effect-name>.ok($value, $input)` / `<effect-name>.err($error, $input)` イベントとしてランタイムに通知。マッチする reducer が実行される。
 
 1 つのリクエストが配送する結果は**ちょうど 1 つ**である。invoke が例外を投げた場合は、それがそのリクエストの err になる。`{kind, value}` の結果以外のものに解決した invoke（`return` のないホストのプロバイダなど）も、例外を投げたものとして同じく err になる。`Text` で失敗する effect（[http.md §6.7](./http.md#_6-7-storage-effects)）では、その `.err` reducer は投げられた値のテキストをその `Text` として受け取り、それ以外の effect では [stdlib.md §2.5](./stdlib.md#_2-5-standard-capabilities) の `{message: Text}` を受け取る。
 
@@ -783,7 +783,7 @@ effect 完了時、結果を `<effect-name>.ok($value, $key)` / `<effect-name>.e
 
 `app.init` エントリの `latest-per-key` の key での throw も、リクエストの起動の中での throw と同じように報告される。ただし、まだどのリクエストも起動していない：そのエントリを emit する reducer 本体は無いので、マウントがエントリを dispatch するときにその key を読む（[http.md §6.4](./http.md#_6-4-cancellation)）。報告の `location` はエントリの effect を名指す。そのエントリのリクエストは実行されず、後続のエントリは引き続き dispatch され、アプリはマウントされる。マウントが `app.init` を dispatch している間、アプリの episode は開いていないので、どの episode も step を受け取らず、報告の `episode-id` は `None` である。ただし、マウントの時点でホストの episode logger が episode を開いている場合 —— その logger を共有する別のアプリが開いたものなど —— は、その episode が step を受け取り、報告はそれを名指す。
 
-サーバパス（[§10.6.1](#_10-6-1-ssr)）も、`app.init` の連鎖にある effect の結果を同じように配送する：effect は同じ `retry`（[§10.4.4](#_10-4-4-retry)）のもとで走り、throw した invoke は同じ `.err` の値で失敗し、マッチする reducer には同じ `$value` / `$error` と同じ `$key` が渡される。hydration は `app.init` を再実行しない（[§10.6.2](#_10-6-2-hydration)）ので、サーバが計算したものが hydrate されたページに残り、それはマウントが計算するものと同じである。
+サーバパス（[§10.6.1](#_10-6-1-ssr)）も、`app.init` の連鎖にある effect の結果を同じように配送する：effect は同じ `retry`（[§10.4.4](#_10-4-4-retry)）のもとで走り、throw した invoke は同じ `.err` の値で失敗し、マッチする reducer には同じ `$value` / `$error` と同じ `$input` が渡される。hydration は `app.init` を再実行しない（[§10.6.2](#_10-6-2-hydration)）ので、サーバが計算したものが hydrate されたページに残り、それはマウントが計算するものと同じである。
 
 ### 10.4.6 標準 capability の実装
 

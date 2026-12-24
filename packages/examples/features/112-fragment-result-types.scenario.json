@@ -1,0 +1,29 @@
+{
+  "steps": [
+    {
+      "label": "run writes each result to a slot of the type it has",
+      "do": { "click": "#run" },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "doubled": [6, 2, 6],
+          "members": [1, 3, 10],
+          "merged": [1, 3, 10],
+          "pairs": [[3, "c"], [1, "a"], [3, "b"]],
+          "labels": { "pen": "pen x2" },
+          "counted": { "_tag": "Err", "_0": 3 }
+        },
+        "domIncludes": [
+          "doubled: 6,2,6",
+          "members plus one: 2,4,11",
+          "merged: 1,3,10",
+          "pairs: c3,a1,b3",
+          "labels: pen x2",
+          "shown: 7!",
+          "errors: 3",
+          "tags: 1,1"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+# Feature (errors.md, E0116): a member written on a type's name is a call,
+# with or without its parentheses.
+#
+#   NoteId.fresh    is  NoteId.fresh()
+#
+# So `latest` below holds an id. A member the type does not have, `Stamp.now` on
+# `type Stamp = nominal Time`, is E0116 in both spellings, and one written
+# without its argument, `Int.parse`, is E0213.
+#
+# A name that is also a tag with no payload is that tag's value, so
+# `Mood.show` reads the value's own `show`.
+
+type NoteId = nominal Text
+type Mood   = Mood | Calm
+
+slot latest : NoteId = NoteId.fresh
+slot kept   : NoteId = "none"
+slot mood   : Text   = Mood.show
+
+reducer mint on=ui.click(Mint)
+    do= kept   := latest
+        latest := NoteId.fresh
+
+tile Mint = button(text="mint") {id: "mint"}
+
+tile App = column(
+  Mint,
+  text("latest has " + latest.show.length.show + " characters"),
+  text("kept has " + kept.show.length.show + ", another id: " + (latest != kept).show),
+  text("mood: " + mood))
+
+app ATypesMemberIsACall
+  caps   = []
+  routes = {"/" -> App, "/404" -> App}
+  init   = []
