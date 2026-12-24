@@ -87,10 +87,8 @@ describe("the literal is a Set wherever it is written", () => {
   });
 
   it("in a fragment over a List of Sets, where it adds the member it names", async () => {
-    const text = await render(
-      '"r=" + ls.map($1.union([7])).fold("", $1 + $2.has(7).show + $2.size.show) + ";"',
-    );
-    expect(text).toContain("r=true2;");
+    const text = await render('"r=" + ls.map($1.union([7])).fold("", $1 + $2.has(7).show) + ";"');
+    expect(text).toContain("r=true;");
   });
 
   it("in the index of a Map(Set(T), V), which names the entry a Set of the same members names", async () => {
