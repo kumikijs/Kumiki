@@ -496,7 +496,7 @@ lifecycle-event ::= 'app.start' | 'app.stop' | 'app.error'
 route-event   ::= 'route.enter' '(' string ')'
                 | 'route.leave' '(' string ')'
                 | 'route.error' '(' string ')'
-bind          ::= '$' identifier
+bind          ::= '$'? identifier | '_'       ; the identifier starts lowercase
 
 do-block      ::= statement-list
 statement-list ::= statement ((';' | newline) statement)*
@@ -601,7 +601,7 @@ editor := editor.map($1.copy(body="Body"))
 - **`Map(K, V)`** — the entry at the key, and the index is a `K`, in a read as in a write (anything else is [E0201](./errors.md#e0201-type-mismatch)). A key is accepted the way a value of `K` is ([§1.3.5](#_1-3-5-type-canonicalization)): with `TodoId` and `PostId` both declared `nominal Text`, a `PostId` is no key of a `Map(TodoId, V)`, while a `TodoId`, a `Text` and the literal `"t1"` are. `m[k] := v` inserts or replaces the entry; `m[k].f := v` writes a field of the entry, and on an absent `k` writes nothing, as the `update` it expands to does. A read `m[k]` at an absent `k` is a **panic** ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)), as a List index past the end is: there is no `V` for it to answer. `m.get(k)` is the read that answers `None` there instead. In a tile the read runs during render, so an absent key panics that render, the first one included: the nearest `error-boundary` shows its fallback, and with none the built-in panic display replaces the page ([Lifecycle §7.3](./lifecycle.md#_7-3-error-boundaries-per-tile)). A tile reads a key that may be absent through `m.get(k)` or `m.get-or(k, d)`.
 - **`List(T)`** — the element at the position, and the index is an `Int` (anything else is [E0201](./errors.md#e0201-type-mismatch)). `xs[i] := v` replaces the element at `i` in a new `List` of the same length, and `xs[i].f := v` writes through it; every level keeps its shape. An index that names no element — `i` past the end, or negative — is a **panic** ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)): the reducer's writes roll back and `app.error` runs. A read `xs[i]` panics at the same indices, so the two sides of `:=` agree; `xs.get(i)` is the read that answers `None` there instead. To grow a list, write `xs := xs.push(v)`.
 - **`Set(T)`** — nothing. A Set has membership and no places, so `s[x] := v` is [E0602](./errors.md#e0602-unassignable-member) and the read `s[x]` is [E0232](./errors.md#e0232-index-into-set); membership is read with `.has` and changes through `.add` / `.remove` / `.toggle` ([Standard Library §2.2.2](./stdlib.md#_2-2-2-set-t)).
-- **Any other type** — nothing. A record, a scalar (`Int`, `Text`, …), an `Option`, a `Result`, a `Tuple` and a union have no place an index names, so an index step into one is [E0602](./errors.md#e0602-unassignable-member) as well, reported at the step: `r["a"] := v` on a record, `n[0] := v` on an `Int`, and `xs[0][0] := v` on a `List(Int)`, whose element is an `Int`. A record's field is written with a field step (`r.a := v`), the payload of an `Option` / `Result` through `.get`, and anything else is replaced whole (`n := v`). Read through a literal key, a record is the field the key names — `cfg["label"]` has the type `cfg.label` has — while a key computed at runtime names no one field, so the checker gives that read no type. None of the others has a value for a read to answer either: `n[0]` on an `Int`, `t[0]` on a `Text` and `o[0]` on an `Option` are [E0238](./errors.md#e0238-unindexable-read).
+- **Any other type** — nothing. A record, a scalar (`Int`, `Text`, …), an `Option`, a `Result`, a `Tuple` and a union have no place an index names, so an index step into one is [E0602](./errors.md#e0602-unassignable-member) as well, reported at the step: `r["a"] := v` on a record, `n[0] := v` on an `Int`, and `xs[0][0] := v` on a `List(Int)`, whose element is an `Int`. A record's field is written with a field step (`r.a := v`), the payload of an `Option` / `Result` through `.get`, and anything else is replaced whole (`n := v`). Read through a `Text` literal key, a record or a `File` is the field the key names, judged as the field step is: `cfg["label"]` has the type `cfg.label` has, `file["name"]` is a `Text`, and `cfg["nope"]` is [E0108](./errors.md#e0108-undef-member) at the key, as `cfg.nope` is. A key reads a field and never a member, so `cfg["show"]` is E0108 too. Any other key into a record names no one field: a computed `Text` key reads a value of no type, and a key that is no `Text` — `cfg[0]`, `cfg[true]`, `cfg[n]` on an `Int` `n` — is [E0238](./errors.md#e0238-unindexable-read); a key whose type cannot be decided is not reported. None of the others has a value for a read to answer either: `n[0]` on an `Int`, `t[0]` on a `Text`, `o[0]` on an `Option` and `file[k]` by a computed key are [E0238](./errors.md#e0238-unindexable-read).
 
 The name is dispatched, not reserved: on a record that declares a field named `get`, `rec.get.title := v` writes that field. Both sides resolve `.get` by the same rule — a record's own field wins, otherwise it is the unwrap.
 
@@ -650,6 +650,8 @@ issue.copy(status=Done, priority=High)
 > **An `effect-event` trigger cannot bind these names.** The compiler declares `$el`, `$event` and `$route` in every reducer body, seeded from whatever the trigger's payload carries — so a bind that takes one of them is a second declaration of the same name, and `on=load.ok($el, _)` is **E0121**. The numbered binds stay bindable; nothing else declares one.
 
 > **A bind list's names must be distinct.** A bind list names the payload's positionals in order, so two binds naming one thing leaves the other positional with no name to read it by — `on=load.ok(dup, dup)` is **E0123**. `_` is exempt however often it is written, and occupies a position rather than skipping one: it is the spelling for a positional the reducer does not read.
+
+> **A bind starts with a lowercase letter.** A bind names whatever its position holds and tests nothing, so a variant written there, `on=load.ok(None, _)`, would run on every `ok`: it is **E0130**. Bind the payload and `match` it in the body.
 
 > **The first bind has the type the effect's `out=` declares.** On `out=Result(T, E)`, `load.ok($v, _)` binds `$v : T`; any other `out=` is the whole value on `.ok`. So `session := $v` into a slot of another type is **E0201**, and a member call on `$v` answers from `T` as it would on a slot of that type. On `.err`, an effect on a storage / session / indexed capability binds `$e : Text`: those effects deliver the failure's message, also when the `map-request` or a host provider throws ([Storage Effects](./http.md#_6-7-storage-effects)), so `problem := $e` stores it and `$e.message` is **E0108**. Their `out=` must say so — `Result(T, Text)`; any other `E` is **E0306**. `.err` on any other capability is not typed from `out=`: an HTTP handler delivers its `{status, message, body}` record, which an HTTP request effect's `out=` declares as `Result(T, E)` with an `E` assignable to `HttpError` (**E0307** otherwise), and a custom capability's value is its provider's ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)), so reads of `$e` there are not checked. A built-in effect's binds have no declared type either.
 
@@ -978,7 +980,7 @@ entry       ::= expr ':' expr
 
 match-arm   ::= '|' pattern '->' expr
 pattern     ::= identifier                            ; a union variant, or a binding name
-              | identifier '(' bind (',' bind)* ')'   ; variant with payload binds
+              | identifier '(' bind (',' bind)* ')'   ; variant; each bind takes any payload
               | '(' pattern (',' pattern)* ')'        ; tuple
               | '_'                                   ; wildcard
 
@@ -995,6 +997,18 @@ An `if` and a `match` evaluate to one of their branches, so **every branch has t
 A `let x = v in body` evaluates to its body, read with `x` bound to `v`'s type, so the body is what lands where the expression is written: `fn label(n: Int) -> Text = let m = n + 1 in m` is [E0201](./errors.md#e0201-type-mismatch) at `m`, and `… in m.show` checks. Where nothing declares a type, the expression has its body's type, and a member read off it is that type's member: `(let b = box in b).size` on a record with a `size` field reads the field.
 
 Since a `match` evaluates to one of its arms, it needs **an arm for every value of the scrutinee's type**: each variant of a union (`None` and `Some` of an `Option`, `Ok` and `Err` of a `Result`) and each combination of a tuple's items. A variant pattern's binds take any payload, so `Some(v)` covers every `Some`; `_` and a name cover everything. `Bool`, `Int`, `Text`, records and lists have no variants to name and there are no literal patterns ([§1.9.1](#_1-9-1-prohibitions)), so `_` or a name is what covers them. A `match` whose arms leave a value out is [E0227](./errors.md#e0227-non-exhaustive-match), which names each value as the pattern that would match it (`Blue`, `None`, `(Some(_), Green)`). Where the scrutinee's type cannot be decided, for example `$el`, whose props the checker does not type, or the result of a `fold` from `{}`, a value no arm matches is a **panic** ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)). In a reducer, its writes roll back and `app.error` runs. During a render, the nearest `error-boundary` takes it; with none, the app shows the panic in place of the page, and `app.error` does not run. A value `match` never evaluates to anything but one of its arms.
+
+**A payload position only binds.** `Wrap(c)` matches every `Wrap` and names its payload `c`; a variant written there, `Wrap(Red)`, would be one more name and match every `Wrap` too, so a bind that starts with a capital letter is [E0130](./errors.md#e0130-capitalised-bind). Tell a payload's variants apart with a `match` on the bind, in parentheses where another arm follows it. The items of a tuple are patterns of their own, so a tuple tells several payloads apart at once:
+
+```kumiki snippet
+match w with
+  | Wrap(c) -> (match c with | Red -> "red" | _ -> "another color")
+  | Empty   -> "empty"
+
+match p with
+  | Both(a, b) -> (match (a, b) with | (Red, Red) -> "both red" | _ -> "not both red")
+  | Neither    -> "neither"
+```
 
 A `match` statement in a reducer body ([§1.6.1](#_1-6-1-syntax)) and a `match` in tile position ([§1.7.1](#_1-7-1-syntax)) are not values, and are not held to this: a statement `match` that no arm matches runs none of its arms, as an `if` statement without `else` runs nothing on a false condition, and a tile `match` that no arm matches renders an empty `text`.
 

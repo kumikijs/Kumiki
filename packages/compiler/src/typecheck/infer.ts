@@ -16,7 +16,7 @@ import { isQualifierName, QUALIFIED_BUILTIN_CALLS, RUN_REDUCER } from "../builti
 import { qualifierType } from "../parse-reading.ts";
 import { hasMember, isOwnMember } from "../stdlib-members.ts";
 import { FILE_FIELDS, OPAQUE_HANDLES, type PrimName, refType } from "../stdlib-types.ts";
-import { getOrResultType, indexStep, unwrappedType } from "./against.ts";
+import { fieldAtKey, getOrResultType, indexStep, unwrappedType } from "./against.ts";
 import { type Ctx, isBuiltinCall, type SymbolTable } from "./context.ts";
 import { binOpResult, letInScope } from "./expr.ts";
 import { fnResultType } from "./fn.ts";
@@ -39,8 +39,13 @@ export const KNOWN_TOKEN_GROUPS: ReadonlySet<string> = new Set([
   "breakpoints",
 ]);
 
+/** Whether a value of the primitive has fields of its own to read, as a record does. */
+export function hasFields(primName: PrimName): boolean {
+  return primName === "File";
+}
+
 export function primFieldType(primName: PrimName, field: string): TypeExpr | null {
-  return primName === "File" ? recordFieldType(FILE_FIELDS, field) : null;
+  return hasFields(primName) ? recordFieldType(FILE_FIELDS, field) : null;
 }
 
 export const prim = (name: PrimName, pos: Pos): TypeExpr => ({ kind: "TypePrim", name, pos });
@@ -414,10 +419,7 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
     case "Index": {
       const step = indexStep(inferType(e.base, sym, ctx), sym);
       if (step.kind === "place") return step.type;
-      if (step.kind === "no-place" && step.base.kind === "TypeRecord" && e.index.kind === "Str") {
-        return recordFieldType(step.base, e.index.value);
-      }
-      return null;
+      return step.kind === "no-place" ? (fieldAtKey(step.base, e.index)?.type ?? null) : null;
     }
     case "MethodCall": {
       if (e.method === "copy") return inferType(e.receiver, sym, ctx);

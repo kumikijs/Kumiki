@@ -65,10 +65,6 @@ const BUILTIN_MEMBER_QUALIFIERS: ReadonlySet<string> = new Set(
 // parentheses, so it never repairs a call.
 const MEMBER_ONLY_BUILTINS: ReadonlySet<string> = new Set(BUILTIN_MEMBERS.values());
 
-export function readsBareMemberAsCall(qualifier: string): boolean {
-  return QUALIFIED_CALL_NAMESPACES.has(qualifier) || BUILTIN_MEMBER_QUALIFIERS.has(qualifier);
-}
-
 export function qualifiedCallee(qualifier: string, member: string): string {
   const written = `${qualifier}.${member}`;
   return BUILTIN_MEMBERS.get(written) ?? written;
@@ -79,6 +75,19 @@ export const TYPE_MEMBER_CALLS: ReadonlyMap<string, BuiltinArity> = new Map([
   ["parse", exactly(1)],
   ["show", exactly(1)],
 ]);
+
+/**
+ * Whether the parser can read a bare `Q.member` as a call before `Q` is resolved: any member of a
+ * call namespace or of `Time`, and `fresh` / `parse` on any name. `show` waits for the checker,
+ * since `Red.show` may read a tag's.
+ */
+export function readsBareMemberAsCall(qualifier: string, member: string): boolean {
+  return (
+    QUALIFIED_CALL_NAMESPACES.has(qualifier) ||
+    BUILTIN_MEMBER_QUALIFIERS.has(qualifier) ||
+    (member !== "show" && TYPE_MEMBER_CALLS.has(member))
+  );
+}
 
 export const UNIMPLEMENTED_CALLS: ReadonlySet<string> = new Set(["trace"]);
 
