@@ -293,6 +293,32 @@ ${APP_A}`,
     expect(readFileSync(file, "utf8")).toContain(fixed);
   });
 
+  // `edited` differs from `source` only where the diagnostic points, on the same column.
+  it.each([
+    {
+      now: "another argument stands where text= stood (E0129)",
+      source: 'label("Y", text="X")',
+      edited: 'label("Y", tone="X")',
+    },
+    {
+      now: "the value stands under a name (E0129)",
+      source: 'editable(bind=s, "init")',
+      edited: 'editable(bind=s+ "init")',
+    },
+    {
+      now: "the value stands inside another call (E0129)",
+      source: 'editable(bind=s, "init")',
+      edited: 'editable(join(s, "init"))',
+    },
+  ])("a patch leaves the text alone where $now", ({ source, edited }) => {
+    const program = (tile: string) => `slot s : Text = "A"\ntile App = column(${tile})\n${APP_A}`;
+    const store = storeOf(program(source));
+    const patches = planFixes(store, check(store.program));
+    expect(patches).toHaveLength(1);
+    expect(patches[0]?.apply(program(source))).not.toBe(program(source));
+    expect(patches[0]?.apply(program(edited))).toBe(program(edited));
+  });
+
   it("leaves the file's line endings alone", () => {
     const source = [
       'slot counter : Text = ""',

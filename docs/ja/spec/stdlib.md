@@ -472,7 +472,7 @@ Kumiki の組み込みタイル。**意味タグ**であり HTML タグの直訳
 | `select` | セレクト | `bind`, `options` (List of `{label, value}`), `placeholder`, `onChange` |
 | `slider` | スライダー | `bind`, `value`, `min`, `max`, `step`, `onChange` |
 | `switch` | トグル | `value`, `onClick`, `onChange` |
-| `editable` | contenteditable なテキストフィールド —— `<div contenteditable="true">` で、`input` のたびに `textContent` をプレーンテキストとして書き戻す | `bind`、または `bind` が無いときの `text`（位置引数でも名前付きでも）, `id` |
+| `editable` | contenteditable なテキストフィールド —— `<div contenteditable="true">` で、`input` のたびに `textContent` をプレーンテキストとして書き戻す | `bind`, `text`（位置引数でも名前付きでも。`bind` が無いときだけ読む）, `id` |
 
 `button` の `text` はラベルで、ほかと同じくどちらで書いても 1 つの prop である（[言語 §1.7.1](./language.md#_1-7-1-構文)）：`button() {text: "Save"}` は `Save` を表示する。`button` の `loading` はボタンを無効化し、`aria-busy` を付け、ラベルの手前にスピナーを置く（[フォーム §5.8](./forms.md#_5-8-ui-during-submission)）。`disabled` は単独で無効化する。`variant` は `data-kumiki-variant` 属性になる——`class` やテーマのスタイルシートが選択するためのフックである。Kumiki はどの variant 名にも見た目を同梱しない：「ghost」ボタンがどう見えるべきかはデザインの決定であり、ここで発明すればそれは言語機能になってしまう。
 

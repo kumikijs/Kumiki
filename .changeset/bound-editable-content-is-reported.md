@@ -3,4 +3,4 @@
 "@kumikijs/cli": patch
 ---
 
-Content written on an `editable` that has a `bind=` (`editable(bind=name, "init")`) is E0129, since the field renders the slot and drops it, and `kumiki fix` removes it.
+Content written on an `editable` that has a `bind=` (`editable(bind=name, "init")`) is E0129, since the field shows the slot and never renders it, and `kumiki fix` removes it unless it is written in the `{ … }` block.

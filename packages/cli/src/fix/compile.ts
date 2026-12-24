@@ -30,13 +30,10 @@ import {
   append404Route,
   appendAppCap,
   identifierAt,
-  removeArgAt,
+  removeContentArg,
   replaceAt,
   replaceOnLine,
 } from "./text-edit.ts";
-
-/** The builtins that take their content as a positional argument or `text=`. */
-const TEXT_CONTENT_TILES: ReadonlySet<string> = new Set(["link", "label", "editable"]);
 
 /** A planned repair without the diagnostic it answers, or the reason there is none. */
 type Planned = Omit<AutoPatch, "code" | "message"> | Declined;
@@ -379,19 +376,19 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
       if (err.unrendered === "text-shadowed") {
         return {
           description: `remove the text= argument the positional one shadows at ${err.pos.line}:${err.pos.col}`,
-          apply: (text) => removeArgAt(text, err.pos, TEXT_CONTENT_TILES),
+          apply: (text) => removeContentArg(text, err.pos, "text="),
           anchor: { kind: "span", pos: err.pos },
         };
       }
       if (err.unrendered === "text-bound" || err.unrendered === "positional-bound") {
-        const dropped = err.unrendered === "text-bound" ? "text=" : "positional";
+        const written = err.unrendered === "text-bound" ? "text=" : "positional";
         return {
-          description: `remove the ${dropped} argument bind= replaces at ${err.pos.line}:${err.pos.col}`,
-          apply: (text) => removeArgAt(text, err.pos, TEXT_CONTENT_TILES),
+          description: `remove the ${written} argument bind= replaces at ${err.pos.line}:${err.pos.col}`,
+          apply: (text) => removeContentArg(text, err.pos, written),
           anchor: { kind: "span", pos: err.pos },
         };
       }
-      // A block entry names no shape: `kumiki fix` rewrites the `text=` spelling alone.
+      // A block entry names no shape: `kumiki fix` leaves the block as written.
       if (err.unrendered === undefined) return { reason: "e0129-block-entry-not-rewritten" };
       return { reason: "e0129-dropped-argument-has-no-single-repair" };
     },

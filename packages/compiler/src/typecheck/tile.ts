@@ -740,8 +740,9 @@ function tilesInContent(v: Expr | TileExpr, sym: SymbolTable, ctx: Ctx): (Expr |
 }
 
 /**
- * The values a builtin renders as text, as its lowering reads them: its content in either spelling,
- * `button`'s `text` in either spelling, and the value `editable` binds.
+ * The values a builtin renders as text, as its lowering reads them: its content in either spelling
+ * (on an `editable` that has a `bind=`, the value it binds in place of it), and `button`'s `text`
+ * in either spelling.
  */
 function renderedText(t: TileExpr & { kind: "TileCall" }, ctx: Ctx): Expr[] {
   const bound = t.name === "editable" ? propOf(t, "bind", ctx)?.value : undefined;

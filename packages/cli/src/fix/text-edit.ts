@@ -1,11 +1,20 @@
 import type { AppDef, Pos, Program, Token } from "@kumikijs/compiler";
-import { LexError, lex, ParseError, parse, servesNotFound } from "@kumikijs/compiler";
+import {
+  LexError,
+  lex,
+  ParseError,
+  parse,
+  servesNotFound,
+  TEXT_ARG_BUILTINS,
+} from "@kumikijs/compiler";
 import { lineSpan, type Store } from "../store.ts";
 import { escapeRegExp } from "../text.ts";
 
 const OPENING = new Set(["(", "[", "{"]);
 const CLOSING = new Set([")", "]", "}"]);
 const COMMA = new Set([","]);
+const EQUALS = new Set(["="]);
+const GROUP = new Set(["("]);
 
 /** The plain name at `pos`, or null when it is followed by `.`, `(` or `[`. */
 export function identifierAt(store: Store, pos: Pos): string | null {
@@ -46,8 +55,12 @@ export function replaceOnLine(
   );
 }
 
-/** Drops the argument `pos` is in, of the innermost call of a tile in `tiles`, with its comma. */
-export function removeArgAt(text: string, pos: Pos, tiles: ReadonlySet<string>): string {
+/**
+ * Drops the content argument at `pos`, with its comma, from the call of a `link`, `label` or
+ * `editable` it is written in. The text stays as it is where no argument `written` that way starts
+ * at `pos`.
+ */
+export function removeContentArg(text: string, pos: Pos, written: "text=" | "positional"): string {
   const offset = (t: Token): number => (lineSpan(text, t.pos.line)?.start ?? 0) + t.pos.col - 1;
   let tokens: Token[];
   try {
@@ -66,7 +79,7 @@ export function removeArgAt(text: string, pos: Pos, tiles: ReadonlySet<string>):
   const open = enclosing
     .filter((i) => {
       const callee = tokens[i - 1];
-      return callee?.kind === "ident" && tiles.has(callee.value);
+      return callee?.kind === "ident" && TEXT_ARG_BUILTINS.has(callee.value);
     })
     .at(-1);
   if (open === undefined) return text;
@@ -86,6 +99,11 @@ export function removeArgAt(text: string, pos: Pos, tiles: ReadonlySet<string>):
   }
   const [left, first, right] = [tokens[before], tokens[before + 1], tokens[after]];
   if (!left || !first || !right) return text;
+  const named = isOp(tokens[before + 2], EQUALS);
+  if (named !== (written === "text=")) return text;
+  if (named && !("value" in first && first.value === "text")) return text;
+  // An expression in parentheses is positioned inside them.
+  if (!tokens.slice(before + 1, at).every((t) => isOp(t, GROUP))) return text;
   if (isOp(right, COMMA)) {
     // `dropped, next` → `next`, keeping whatever precedes the argument.
     const gap = /^[ \t]*/.exec(text.slice(offset(right) + 1))?.[0].length ?? 0;

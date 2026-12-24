@@ -473,7 +473,7 @@ A `to` on another origin is left to the browser with or without it: the router c
 | `select` | select | `bind`, `options` (List of `{label, value}`), `placeholder`, `onChange` |
 | `slider` | slider | `bind`, `value`, `min`, `max`, `step`, `onChange` |
 | `switch` | toggle | `value`, `onClick`, `onChange` |
-| `editable` | contenteditable text field (#190) — `<div contenteditable="true">` with plain-text `textContent` write-back on `input` | `bind`, or `text` (positional or named) when there is no `bind`, `id` |
+| `editable` | contenteditable text field — `<div contenteditable="true">` with plain-text `textContent` write-back on `input` | `bind`, `text` (positional or named; read only when there is no `bind`), `id` |
 
 `button` `text` is its label, and one prop in either spelling like the others ([Language §1.7.1](./language.md#_1-7-1-syntax)): `button() {text: "Save"}` shows `Save`. `button` `loading` disables the button, marks it `aria-busy`, and puts a spinner in front of its label ([Forms §5.8](./forms.md#_5-8-ui-during-submission)); `disabled` disables it on its own. `variant` becomes the `data-kumiki-variant` attribute — a hook for a `class` or a theme stylesheet to select on. Kumiki ships no appearance for any variant name: what a "ghost" button looks like is a design decision, and inventing one here would make it a language feature.
 

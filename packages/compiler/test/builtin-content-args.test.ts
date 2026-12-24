@@ -148,6 +148,16 @@ describe("content on an editable that binds a slot", () => {
     ["the block's text", 'editable(bind=title) {text: "init"}', [["text:", "the block's `text`"]]],
     ["a bind in the block", 'editable("init") {bind: title}', [['"init"', "this argument"]]],
     [
+      "text= and a bind in the block",
+      'editable(text="init") {bind: title}',
+      [["text=", "`text=`"]],
+    ],
+    [
+      "both in the block",
+      'editable() {bind: title, text: "init"}',
+      [["text:", "the block's `text`"]],
+    ],
+    [
       "each spelling written",
       'editable("a", "b", bind=title, text="c") {text: "d"}',
       [
@@ -167,6 +177,16 @@ describe("content on an editable that binds a slot", () => {
       "a name nothing defines, removed with it",
       "editable(nope, bind=title)",
       [["nope", "this argument"]],
+    ],
+    [
+      "a name nothing defines in the block, removed with it",
+      "editable(bind=title) {text: nope}",
+      [["text:", "the block's `text`"]],
+    ],
+    [
+      "a tile in the block, reported once",
+      'editable(bind=title) {text: text("t")}',
+      [["text:", "the block's `text`"]],
     ],
   ])("is E0129 at the dropped argument: %s", (_what, tile, dropped) => {
     expect(diagnostics(tile)).toEqual(
