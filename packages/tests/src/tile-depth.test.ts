@@ -70,6 +70,17 @@ const CHAINS: readonly Chain[] = [
     links: 85,
     link: (i, last) => `tile T${i} = ${last ? LEAF : `for x in [1] column(T${i + 1})`}`,
   },
+  {
+    // Four levels a link: the if, the column, the place its child is keyed by, and the call. The
+    // last column holds the leaf, which shares no loop with `Items`, so it keys no child.
+    what: "a column whose children share a loop",
+    links: 64,
+    link: (i, last) =>
+      `tile T${i} = ${last ? LEAF : `if [1].is-empty then Items else column(T${i + 1}, Items)`}`,
+    head: 'tile Items = for x in [1] text("item")\n',
+    // A column for each link but the last, in the box a route puts around a tile that may be a list.
+    elements: 64,
+  },
 ];
 
 const source = ({ link, head = "" }: Chain, n: number): string =>

@@ -4,10 +4,11 @@
 #
 # A list literal written where a `Set` is declared — for example a slot, a
 # record field, a `fn` parameter, a reducer write, the argument of `union` /
-# `intersect` / `diff`, a test's slots — builds the same value `add` builds
-# from those members, so every Set member reads it the way it reads a Set
-# built one `add` at a time: `has(5)` is true, a repeated member counts once,
-# and adding a member already there changes nothing.
+# `intersect` / `diff` (on the `$1` of a fragment over a `List(Set(Int))` too),
+# a test's slots — builds the same value `add` builds from those members, so
+# every Set member reads it the way it reads a Set built one `add` at a time:
+# `has(5)` is true, a repeated member counts once, and adding a member already
+# there changes nothing.
 #
 # `{}` is the empty Set, and the empty Map. A map literal with entries is a Map
 # alone, so it is no Set:
@@ -20,6 +21,7 @@ slot nums  : Set(Int)  = [5, 5]
 slot words : Set(Text) = ["a", "b"]
 slot bag   : Bag       = {tags: ["x"]}
 slot seen  : Int       = 0
+slot rows  : List(Set(Int)) = [[1], [2, 3]]
 slot built : Bool      = false
 
 fn count(s: Set(Text)) -> Int = s.size
@@ -46,6 +48,7 @@ tile App = column(
   text("intersect: " + words.intersect(["b", "z"]).size.show),
   text("diff: " + words.diff(["b"]).has("a").show + words.diff(["b"]).size.show),
   text("bag-x: " + bag.tags.has("x").show),
+  text("rows: " + rows.map($1.union([7])).fold("", $1 + $2.has(7).show)),
   text("words: " + words.size.show + " c=" + words.has("c").show),
   text("fn-arg: " + seen.show),
   text("built: " + built.show))

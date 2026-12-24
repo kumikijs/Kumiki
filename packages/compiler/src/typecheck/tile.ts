@@ -583,6 +583,34 @@ function alternatives(items: readonly string[]): string {
   return items.length > 1 ? `${items.slice(0, -1).join(", ")} or ${items.at(-1)}` : items.join("");
 }
 
+/** The content `t` writes and its `bind=` replaces, each reported and removed whole. */
+function checkBoundContent(
+  t: TileExpr & { kind: "TileCall" },
+  errors: KumikiError[],
+  ctx: Ctx,
+): ReadonlySet<TileArg | TileProp> {
+  if (t.name !== "editable" || propOf(t, "bind", ctx) === undefined) return new Set();
+  const report = (said: string, pos: Pos, unrendered?: KumikiError["unrendered"]): void => {
+    errors.push({
+      code: "E0129",
+      kind: "unrendered-arg",
+      message:
+        `${t.name} renders the value its \`bind=\` names, so ${said} is never rendered. ` +
+        `Remove it, or make it the slot's initial value`,
+      pos,
+      ...(unrendered ? { unrendered } : {}),
+    });
+  };
+  const args = t.args.filter((a) => a.name === undefined || a.name === "text");
+  for (const a of args) {
+    if (a.name === undefined) report("this argument", a.value.pos, "positional-bound");
+    else report("`text=`", a.namePos, "text-bound");
+  }
+  const block = t.props.filter((p) => p.name === "text");
+  for (const p of block) report("the block's `text`", p.pos);
+  return new Set([...args, ...block]);
+}
+
 // Returns the `text=` argument it reports, which is moved or removed whole.
 function checkUnrenderedArgs(
   t: TileExpr & { kind: "TileCall" },
@@ -718,15 +746,15 @@ function tilesInContent(v: Expr | TileExpr, sym: SymbolTable, ctx: Ctx): (Expr |
 }
 
 /**
- * The values a builtin renders as text, as its lowering reads them: its content in either spelling,
- * `button`'s `text` in either spelling, and the value `editable` binds.
+ * The values a builtin renders as text, as its lowering reads them: its content in either spelling
+ * (on an `editable` that has a `bind=`, the value it binds in place of it), and `button`'s `text`
+ * in either spelling.
  */
 function renderedText(t: TileExpr & { kind: "TileCall" }, ctx: Ctx): Expr[] {
-  const content = contentArg(t)?.value;
+  const bound = t.name === "editable" ? propOf(t, "bind", ctx)?.value : undefined;
   const values = [
-    content,
+    bound ?? contentArg(t)?.value,
     t.name === "button" ? propOf(t, "text", ctx)?.value : undefined,
-    t.name === "editable" ? propOf(t, "bind", ctx)?.value : undefined,
   ];
   return values.filter((v): v is Expr => v !== undefined && !isTileExpr(v));
 }
@@ -750,8 +778,10 @@ function checkTileCall(
   const userTile = sym.tiles.get(t.name);
   if (userTile) checkTileInput(t, userTile, sym, errors, ctx);
   checkA11y(t, sym, errors, ctx);
-  const unrenderedText = checkUnrenderedArgs(t, errors);
-  const tileContent = checkTileAsContent(t, sym, errors, ctx);
+  const boundContent = checkBoundContent(t, errors, ctx);
+  const replaced = boundContent.size > 0;
+  const unrenderedText = replaced ? undefined : checkUnrenderedArgs(t, errors);
+  const tileContent = replaced ? undefined : checkTileAsContent(t, sym, errors, ctx);
   const errorFieldTile = tileAsErrorField(t, ctx);
   for (const value of renderedText(t, ctx)) {
     refuseRenderedHandle(value, `${t.name}(...)`, sym, errors, ctx);
@@ -809,6 +839,8 @@ function checkTileCall(
     // checkUnrenderedArgs reports this as E0129, tile or value; it is moved or removed whole, so
     // nothing inside it is checked.
     if (arg.name === undefined && shownInPlaceOfPositional(t.name)) continue;
+    // checkBoundContent reports this as E0129; it is removed whole, so nothing inside it is checked.
+    if (boundContent.has(arg)) continue;
     // checkUnrenderedArgs reports this `text=` as E0129; a tile in it is moved or removed whole, so
     // nothing inside it is checked.
     if (arg === unrenderedText && isTileExpr(v)) continue;
@@ -844,6 +876,7 @@ function checkTileCall(
     if (arg.name !== undefined) checkBuiltinProp(t.name, arg.name, v, sym, errors, ctx);
   }
   for (const prop of t.props) {
+    if (boundContent.has(prop)) continue;
     // checkTileAsContent reports this as E0236; it is moved whole, so nothing inside it is checked.
     if (prop === tileContent) continue;
     if (HANDLER_NAMES.has(prop.name)) {

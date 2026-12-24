@@ -1,6 +1,6 @@
 import { assignable, isOpaque, recordFieldType, typeToString, unaliasType } from "../assignable.ts";
 import type { Expr, Pos, TileExpr, TypeExpr } from "../ast.ts";
-import { builtinPropType, commonPropType } from "../builtin-props.ts";
+import { type BuiltinPropType, builtinPropTypes } from "../builtin-props.ts";
 import { BUILTIN_TILES, contentArg } from "../builtins.ts";
 import { checkAgainst } from "./against.ts";
 import { bindNamesNoPlace } from "./bind.ts";
@@ -99,7 +99,11 @@ export function checkA11y(
   }
 }
 
-// The checker reads the named argument and the `{…}` block as one prop.
+/**
+ * Checks a named argument or a `{…}` entry, which the checker reads as one prop. The kinds a user
+ * tile's call site is merged onto may read one name under two types, as `loading` is a `button`'s
+ * `Bool` and an `image`'s `Text`: a value of either is taken, and any other is reported once.
+ */
 export function checkBuiltinProp(
   tile: string,
   prop: string,
@@ -108,19 +112,32 @@ export function checkBuiltinProp(
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
-  const want =
-    builtinPropType(tile, prop, sym.tileKinds.root(tile)) ??
-    (BUILTIN_TILES.has(tile) ? commonPropType(prop) : undefined);
-  if (want === undefined) return;
-  if (want === "Options") {
-    checkSelectOptions(value, sym, errors, ctx);
-    return;
+  const on = BUILTIN_TILES.has(tile) ? "builtin" : "user-tile";
+  const reports = [...builtinPropTypes(prop, sym.tileKinds.merged(tile), on)].map((want) => {
+    const report: KumikiError[] = [];
+    checkPropType(want, value, sym, report, ctx);
+    return report;
+  });
+  if (reports.every((report) => report.length > 0)) errors.push(...(reports[0] ?? []));
+}
+
+function checkPropType(
+  want: BuiltinPropType,
+  value: Expr,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  switch (want) {
+    case "Options":
+      checkSelectOptions(value, sym, errors, ctx);
+      return;
+    case "Style":
+      checkStyleBlock(value, sym, errors, ctx);
+      return;
+    default:
+      checkAgainst(value, prim(want, value.pos), sym, errors, ctx);
   }
-  if (want === "Style") {
-    checkStyleBlock(value, sym, errors, ctx);
-    return;
-  }
-  checkAgainst(value, prim(want, value.pos), sym, errors, ctx);
 }
 
 const STYLE_BLOCK_SPELLING = "a style block (a record, or a Map keyed by Text)";
