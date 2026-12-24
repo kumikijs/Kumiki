@@ -457,7 +457,7 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
   // A tile-test's `expect` is a tile expression, checked by `checkTileExpr`.
 }
 
-/** A reducer-test expects the reducer to panic or to leave a state, and only one of them is compared. */
+/** The runner compares a test that expects a panic on its message alone, whatever state was left. */
 function checkOneOutcome(
   sections: readonly WrittenSection<"reducer-test", "expect">[],
   errors: KumikiError[],
@@ -470,7 +470,7 @@ function checkOneOutcome(
       kind: "test-expect-conflict",
       message:
         `\`${f.section}\` is not compared in an \`expect\` with \`panic\`, which passes on the panic's message alone: ` +
-        `remove \`${f.section}\`, or remove \`panic\` to expect the state the reducer leaves`,
+        `remove \`${f.section}\`, or remove \`panic\` to expect the state of a run that does not panic`,
       pos: f.pos,
     });
   }
