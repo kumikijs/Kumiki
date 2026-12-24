@@ -781,7 +781,7 @@ button(text="Save", onClick=saveTodo) {todoId: $1}
 
 `onClick=saveTodo` で reducer `saveTodo` がクリック時に呼ばれる。`{todoId: $1}` は `$el.todoId` として reducer に届く。
 
-user tile の呼び出し側に書いたデータ prop は、その tile がルートに描画するノードへ 1 つずつマージされる：そのノードの同名の prop を置き換え、呼び出し側が書かなかった prop — `aria-*` 属性は 1 つずつ別の prop として数える — は、描画される要素でも `$el` でも tile が書いたまま残る。したがって `tile Ghost = button(text="Ghost", id="three")` に対して `Ghost {variant: "ghost"}` は id `three` を保ち、`ui.click(Ghost#three)`（[§1.6.2](#_1-6-2-セレクタ)）はそのボタンで発火する。一方 `Ghost {id: "x"}` と `Ghost(id="x")` はその id を `x` に置き換える。要素は `id` を props から受け取るので、`id=` をノードにも持つコントロールも呼び出し側に従う：`tile Field = input(id="name", bind=q)` に対して `Field {id: "other"}` は input を `#other` として描画する。builtin が自身の引数から描画するものは prop ではなく、マージされない：`Ghost(text="Other")` も `Ghost {text: "Other"}` も `Ghost` と表示したままで、呼び出し側の `text` は `$el` にだけ届く。input の `value` や `placeholder` も同じである。
+user tile の呼び出し側に書いたデータ prop は、その tile がルートに描画するノードへ 1 つずつマージされる：そのノードの同名の prop を置き換え、呼び出し側が書かなかった prop — `aria-*` 属性は 1 つずつ別の prop として数える — は、描画される要素でも `$el` でも tile が書いたまま残る。したがって `tile Ghost = button(text="Ghost", id="three")` に対して `Ghost {variant: "ghost"}` は id `three` を保ち、`ui.click(Ghost#three)`（[§1.6.2](#_1-6-2-セレクタ)）はそのボタンで発火する。一方 `Ghost {id: "x"}` と `Ghost(id="x")` はその id を `x` に置き換える。要素は `id` を props から受け取るので、`id=` をノードにも持つコントロールも呼び出し側に従う：`tile Field = input(id="name", bind=q)` に対して `Field {id: "other"}` は input を `#other` として描画する。builtin が自身の引数から描画するものは prop ではなく、マージされない：`Ghost(text="Other")` も `Ghost {text: "Other"}` も `Ghost` と表示したままで、呼び出し側の `text` は `$el` にだけ届く。input の `value` や `placeholder` も同じである。`bind=` もそのような引数だが、呼び出し側ではデータとしての用途も無いので、そこに書くと [E0243](./errors.md#e0243-bind-on-no-control) になる。
 
 名前が解決される名前空間は reducer だけであり、これは大文字始まりでも変わらない：`onClick=Bump` は reducer `Bump` を束縛し、どの reducer も指さない名前は [E0102](./errors.md#e0102-undef-reducer) になる — そこに書かれた tile 名も含めて。大文字か小文字かが決めるのはパーサが与える形だけであって、どの層を指しているかを言い分ける手段ではない。イベントハンドラ（`onClick=` / `onChange=` 等）として書いた大文字始まりの名前は、位置引数を内容として読まない builtin（`box` / `button` / `check` / `radio` / `column` / `image` 等）では *tile call* に、それ以外——props ブロック、`link` のように位置引数から内容を読む値 builtin、user tile——では variant タグになる。
 
@@ -884,6 +884,8 @@ fn normalizeAll(ts: Map(TodoId, Todo)) -> Map(TodoId, Todo)
 **宣言した `fn` は同名のビルトイン関数に優先する。** 呼び出し `name(…)` は、プログラムがその名前で `fn` を宣言していればその `fn` の呼び出しであり、していなければ[ビルトイン関数](./stdlib.md#_2-4-builtin-functions)の呼び出しである。qualifier を付けずに呼び出すビルトインすべてがこれに従う：`random`、`fmt`、`panic`、`file-url`、`prefers-dark`、`trace`、そして [property-test の invariant](./testing.md#_8-3-property-tests) における `run-reducer`。`now` は予約語なので、その名前の `fn` は宣言できない。`fn` を宣言すると、その名前の呼び出しはすべて `fn` のシグネチャで検査され、`fn` の本体を実行する：tile、reducer、別の `fn`、テスト本体、そして `fn` を名指す式断片の位置（[§1.8.6](#_1-8-6-部分適用と高階関数)）のいずれでも同じである。連鎖して書く `….run-reducer(r)` もビルトインではなくなり、どの型にも無いメソッドになる（[E0801](./errors.md#e0801-unimplemented-method)）。下の reducer 文を除けば、そのプログラムからビルトインには届かなくなるので、両方が要るプログラムは `fn` に別の名前を付ける。
 
 effect や型は事情が異なる。標準の effect や型の値はランタイム自身が供給するので、その名前でプログラムが宣言しても、`fn` のようには効力を持てない。ビルトイン関数は検査も lowering もコンパイラが受け持つので宣言を尊重でき、後から加わったビルトインが、その名前の `fn` を既に持つプログラムを壊すこともない。
+
+**同名の束縛も `fn` を隠さない。** `for tag in names` の中でも、match の腕の `Some(tag)`、`let tag`、引数 `tag` のもとでも、呼び出し `tag(…)` は `fn` `tag` の呼び出しのままである。束縛が持つのは値であり、呼び出せる値は無いからである。括弧の無い名前は束縛であり、フラグメントの位置でも同じである：そこでの `xs.map(tag)` は、各要素を束縛の値に写す。
 
 reducer の文として単独で書いた `panic(message)` は呼び出しではなく文の形である。そこでは `fn` の値の行き先が無いからである。プログラムが何を宣言していても、reducer を停止する。
 

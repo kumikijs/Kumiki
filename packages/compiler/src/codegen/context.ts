@@ -276,4 +276,13 @@ export function jsBinding(name: string): string {
   return JS_UNSAFE_BINDINGS.has(mapped) ? `${mapped}$` : mapped;
 }
 
+/**
+ * The JS function a program's fn is emitted as. A call that names a fn reaches it whatever else is in
+ * scope, so it is spelled where no {@link jsBinding} can land: a local of the same name would shadow
+ * it.
+ */
+export function fnVar(name: string): string {
+  return `_fn_${jsBinding(name)}`;
+}
+
 export type EnclosingTiles = readonly string[];

@@ -127,6 +127,7 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [E0239](./errors.md#e0239-negative-theme-length) | `negative-theme-length` | app | スタイル |
 | [E0240](./errors.md#e0240-reserved-field-name) | `reserved-field-name` | all | コア |
 | [E0242](./errors.md#e0242-parse-skips-refinement) | `parse-skips-refinement` | all | 標準ライブラリ |
+| [E0243](./errors.md#e0243-bind-on-no-control) | `bind-on-no-control` | tile | フォーム |
 | [W0213](./errors.md#w0213-handler-on-inert-tile-warning) | `handler-on-inert-tile` | tile | コア |
 | [W0214](./errors.md#w0214-fmt-placeholder-argument-mismatch-warning) | `fmt-placeholder-argument-mismatch` | all | 標準ライブラリ |
 | [W0216](./errors.md#w0216-selection-beside-bind-warning) | `selection-beside-bind` | tile | フォーム |
@@ -492,6 +493,8 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `333-own-tag-and-abs-types.kumiki` | type, slot, tile | コア | [§1.3.1](./language.md#_1-3-1-構文) [§1.9](./language.md#_1-9-式言語) |
 | `334-init-key-panic-reported.kumiki` | slot, effect, reducer, tile, app | HTTP/Storage | [§6.4](./http.md#_6-4-cancellation) [§7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer) [§10.4.5](./runtime.md#_10-4-5-delivery-of-results) |
 | `335-once-compares-inputs-by-value.kumiki` | slot, effect, reducer, tile | コア | [§10.4.3](./runtime.md#_10-4-3-policy-処理) |
+| `336-field-tile-binds-by-key.kumiki` | type, slot, tile | フォーム | [§5.1.1](./forms.md#_5-1-1-elements-that-support-bind) |
+| `337-fn-named-like-a-binding.kumiki` | slot, reducer, tile, fn | コア | [§1.8.5](./language.md#_1-8-5-calling-from-tile-reducer) |
 | `342-tile-call-as-child.kumiki` | slot, reducer, tile, fn | コア | [§1.7.1](./language.md#_1-7-1-構文) |
 | `345-test-seed-reads-declared-values.kumiki` | slot, reducer, tile | テスト | [§8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes) |
 | `347-tile-mount-each-entry.kumiki` | slot, reducer, tile | ライフサイクル | [§7.1](./lifecycle.md#_7-1-list-of-lifecycle-events) [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
