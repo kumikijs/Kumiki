@@ -1,6 +1,19 @@
 import { nearestName } from "@kumikijs/runtime/text-distance";
-import { elementType, nominallyComparable, typeToString, unaliasType } from "../assignable.ts";
-import { type Expr, type FragmentShape, numberLiteral, type Pos, type TypeExpr } from "../ast.ts";
+import {
+  elementType,
+  isKnownTypeName,
+  nominallyComparable,
+  typeToString,
+  unaliasType,
+} from "../assignable.ts";
+import {
+  type Expr,
+  type FragmentShape,
+  isNameAlone,
+  numberLiteral,
+  type Pos,
+  type TypeExpr,
+} from "../ast.ts";
 import { isQualifierName, RUN_REDUCER, visitDecodedParts } from "../builtin-calls.ts";
 import { KNOWN_METHODS } from "../codegen.ts";
 import {
@@ -89,7 +102,7 @@ import {
   checkArmsAfterNestedMatch,
   checkMatchCovers,
   checkPatternAgainstType,
-  checkPatternBindsAreDistinct,
+  checkPatternBinds,
   matchedType,
 } from "./patterns.ts";
 import { routeInAppInitMessage } from "./route-chain.ts";
@@ -409,20 +422,11 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       return;
     }
     case "FieldAccess":
-      // A bare `Q.member`'s `Q` is resolved as a qualifier (a tag, a type or a
-      // call namespace), not as the variant it parsed as: a type is no tag, and
-      // a misspelt one is reported once.
-      if (e.base.kind === "Variant" && e.base.payload.length === 0) {
-        if (!sym.qualifiers.has(e.base.name)) {
-          errors.push({
-            code: "E0116",
-            kind: "undef-qualifier",
-            message: `Reference to undefined qualifier "${e.base.name}" in "${e.base.name}.${e.field}"${didYouMean(e.base.name, sym.qualifiers)}`,
-            pos: e.base.pos,
-          });
-          return;
-        }
-      } else checkExpr(e.base, sym, errors, ctx);
+      if (isNameAlone(e.base) && !readsTag(e.base.name, sym)) {
+        checkQualifiedMember(e.base, e.field, sym, errors, ctx);
+        return;
+      }
+      checkExpr(e.base, sym, errors, ctx);
       classifyFieldAccess(e, sym, errors, ctx);
       if (e.accessKind === "shortcut") {
         refuseElements(inferType(e.base, sym, ctx), e.field, e.pos, sym, errors);
@@ -583,7 +587,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       const scrutType = matchedType(inferType(e.scrutinee, sym, ctx), e.arms, sym);
       let patternsFit = true;
       checkArms(e.arms, ctx, (arm, inner) => {
-        checkPatternBindsAreDistinct(arm.pattern, errors);
+        checkPatternBinds(arm.pattern, errors);
         const before = errors.length;
         checkPatternAgainstType(arm.pattern, scrutType, sym, errors, inner);
         if (errors.length > before) patternsFit = false;
@@ -1017,6 +1021,38 @@ function memberArgType(
 
 function fixedParamType(param: FixedParam, pos: Pos): TypeExpr {
   return param === "Duration" ? { kind: "TypeRef", name: param, pos } : prim(param, pos);
+}
+
+/**
+ * Whether a name written alone is a tag's value. A tag that is also a type's name is read as the
+ * type unless the tag takes no payload: `Text` names a type, and HttpBody's `Text(…)` takes one.
+ */
+function readsTag(name: string, sym: SymbolTable): boolean {
+  if (!sym.constructorTags.has(name)) return false;
+  return (
+    payloadCounts(name, sym).includes(0) || !(isPrimTypeName(name) || isKnownTypeName(name, sym))
+  );
+}
+
+/** A bare `Q.member` whose `Q` is no value: a type, whose member is the call `Q.member()`, or nothing. */
+function checkQualifiedMember(
+  qualifier: Expr & { kind: "Variant" },
+  member: string,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  const { name, pos } = qualifier;
+  if (sym.qualifiers.has(name)) {
+    checkCallee(`${name}.${member}`, [], pos, sym, errors, ctx);
+    return;
+  }
+  errors.push({
+    code: "E0116",
+    kind: "undef-qualifier",
+    message: `Reference to undefined qualifier "${name}" in "${name}.${member}"${didYouMean(name, sym.qualifiers)}`,
+    pos,
+  });
 }
 
 // A definition's name is spelled right, so no tag is suggested for it.

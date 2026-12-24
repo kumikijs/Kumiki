@@ -27,7 +27,7 @@ slot r     : Pair                            = {pair: ("", 0)}
 slot d     : Drawing                         = {shape: Circle(0)}
 slot i     : Int                             = 0
 slot pick  : Text                            = "b"
-slot tags  : Set(Text where email)           = Set.empty
+slot tags  : Set(Text where email)           = {}
 fn shout(t: Text) -> Text = t
 `;
 const program = (tile: string) => withApp(`${DEFS}\n${tile}`);
@@ -122,7 +122,7 @@ describe("a field= that is not a slot or a path into one is E0230", () => {
     ],
     [
       "an index into a record",
-      `tile App = error(field=form[0])`,
+      `tile App = error(field=form["email"])`,
       `error(field=…) cannot step through an index into "Contact": a path's index names a List element or a Map entry ${SEE}`,
     ],
     [
