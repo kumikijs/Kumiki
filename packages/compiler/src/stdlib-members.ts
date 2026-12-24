@@ -135,7 +135,7 @@ export function isFixedParam(param: ReceiverParam): param is FixedParam {
   return FIXED_PARAM_SET.has(param);
 }
 
-// `self` is the receiver's own type: the `other` of `Map.merge`, `Set.union` or `List.concat`.
+// `self` is the receiver's own type, as the `other` of `Map.merge` or `Option.or` is.
 type MapParam = "K" | "V" | "self";
 type SetParam = "T" | "self";
 // `self-any-T` is the receiver's own type with any element: a `List(?)` over a `List(T)`.
@@ -205,6 +205,29 @@ export const RECEIVER_PARAMS = {
     chunk: ["Int"],
     zip: ["self-any-T"],
   },
+  Option: {
+    "is-some": [],
+    "is-none": [],
+    get: [],
+    "get-or": [null],
+    map: [null],
+    "flat-map": [null],
+    filter: [null],
+    or: ["self"],
+    "to-list": [],
+  },
+  Result: {
+    "is-ok": [],
+    "is-err": [],
+    get: [],
+    "get-err": [],
+    "get-or": [null],
+    map: [null],
+    "map-err": [null],
+    "flat-map": [null],
+    or: ["self"],
+    "to-option": [],
+  },
   Text: {
     length: [],
     "is-empty": [],
@@ -231,6 +254,8 @@ export const RECEIVER_PARAMS = {
   Map: ParamRow<"Map", MapParam>;
   Set: ParamRow<"Set", SetParam>;
   List: ParamRow<"List", ListParam>;
+  Option: ParamRow<"Option", "self">;
+  Result: ParamRow<"Result", "self">;
   Text: ParamRow<"Text", FixedParam>;
   Time: ParamRow<"Time", FixedParam>;
 };

@@ -124,7 +124,7 @@ describe("a member of one container on another", () => {
   it("stays silent on a receiver whose type it cannot decide", () => {
     const errs = reducerErrors(
       "slot xs : List(Int) = []\nslot n : Int = 0",
-      "n := xs.fold([], $1.push($2)).map($1.size).length",
+      "n := xs.map($1.pow(2)).map($1.size).length",
     );
     expect(errs.map((e) => e.code)).not.toContain("E0108");
   });
