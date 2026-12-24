@@ -32,15 +32,13 @@ export function mountApp(
   return { root, handle: mount(app, root, options) };
 }
 
+type Collected = { app: AppShape; root: HTMLElement; errors: string[] };
+
 /**
- * Mount the feature example `name` into a fresh root with `options`, collecting every
- * `console.error` until the test ends, when the mount is torn down.
+ * Mount `app` into a fresh root with `options`, collecting every `console.error` until the test
+ * ends, when the mount is torn down.
  */
-export async function mountFeature(
-  name: string,
-  options: MountOptions = {},
-): Promise<{ app: AppShape; root: HTMLElement; errors: string[] }> {
-  const app = await loadApp(feature(name));
+function mountCollecting(app: AppShape, options: MountOptions): Collected {
   const root = freshRoot();
   const errors: string[] = [];
   const spy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
@@ -53,6 +51,19 @@ export async function mountFeature(
     spy.mockRestore();
   });
   return { app, root, errors };
+}
+
+/** Mount the feature example `name`, collecting the errors the console is told. */
+export async function mountFeature(name: string, options: MountOptions = {}): Promise<Collected> {
+  return mountCollecting(await loadApp(feature(name)), options);
+}
+
+/** Compile and mount `src`, collecting the errors the console is told. */
+export async function mountSourceWithErrors(
+  src: string,
+  options: MountOptions = {},
+): Promise<Collected> {
+  return mountCollecting(await loadSource(src), options);
 }
 
 /**

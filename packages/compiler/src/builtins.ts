@@ -282,6 +282,14 @@ export function contentReading(name: string): ContentReading | undefined {
 
 export const VALUE_ARG_BUILTINS: ReadonlySet<string> = new Set(Object.keys(VALUE_BUILTIN_CONTENT));
 
+/** The builtins that read their content from a positional argument, or from `text=` with none. */
+export const TEXT_ARG_BUILTINS: ReadonlySet<string> = new Set(
+  [...VALUE_ARG_BUILTINS].filter((name) => {
+    const reading = contentReading(name);
+    return reading?.positional && reading.named === "text";
+  }),
+);
+
 /**
  * Where `t` writes the content it renders: its positional argument where it reads one, else its
  * named content argument, which is one argument with the `{…}` entry of its name, the entry read

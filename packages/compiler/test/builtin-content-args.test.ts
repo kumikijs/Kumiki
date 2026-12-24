@@ -137,6 +137,76 @@ describe("text= and the block's text written in one call", () => {
   });
 });
 
+describe("content on an editable that binds a slot", () => {
+  const bound = (said: string) =>
+    `editable renders the value its \`bind=\` names, so ${said} is never rendered. Remove it, or make it the slot's initial value`;
+
+  it.each<[string, string, [at: string, said: string][]]>([
+    ["a positional argument", 'editable(bind=title, "init")', [['"init"', "this argument"]]],
+    ["one before the bind", 'editable("init", bind=title)', [['"init"', "this argument"]]],
+    ["text=", 'editable(bind=title, text="init")', [["text=", "`text=`"]]],
+    ["the block's text", 'editable(bind=title) {text: "init"}', [["text:", "the block's `text`"]]],
+    ["a bind in the block", 'editable("init") {bind: title}', [['"init"', "this argument"]]],
+    [
+      "text= and a bind in the block",
+      'editable(text="init") {bind: title}',
+      [["text=", "`text=`"]],
+    ],
+    [
+      "both in the block",
+      'editable() {bind: title, text: "init"}',
+      [["text:", "the block's `text`"]],
+    ],
+    [
+      "each spelling written",
+      'editable("a", "b", bind=title, text="c") {text: "d"}',
+      [
+        ['"a"', "this argument"],
+        ['"b"', "this argument"],
+        ["text=", "`text=`"],
+        ["text:", "the block's `text`"],
+      ],
+    ],
+    ["a tile, reported once", 'editable(text("t"), bind=title)', [['text("t")', "this argument"]]],
+    [
+      "a when, reported once",
+      'editable(bind=title, text=when(true, text("t")))',
+      [["text=", "`text=`"]],
+    ],
+    [
+      "a name nothing defines, removed with it",
+      "editable(nope, bind=title)",
+      [["nope", "this argument"]],
+    ],
+    [
+      "a name nothing defines in the block, removed with it",
+      "editable(bind=title) {text: nope}",
+      [["text:", "the block's `text`"]],
+    ],
+    [
+      "a tile in the block, reported once",
+      'editable(bind=title) {text: text("t")}',
+      [["text:", "the block's `text`"]],
+    ],
+  ])("is E0129 at the dropped argument: %s", (_what, tile, dropped) => {
+    expect(diagnostics(tile)).toEqual(
+      dropped.map(([arg, said]) => `E0129 2:${at(tile, arg)} ${bound(said)}`),
+    );
+  });
+
+  it("names the shape of an argument, and none for the block's", () => {
+    expect(shapes('editable("a", bind=title, text="c") {text: "d"}')).toEqual([
+      "positional-bound",
+      "text-bound",
+      undefined,
+    ]);
+  });
+
+  it("reads the positional argument of an editable with no bind", () => {
+    expect(diagnostics('editable("init")')).toEqual([]);
+  });
+});
+
 describe("a positional argument the builtin never reads", () => {
   it("says it is the positional shape", () => {
     expect(shapes(`text("A", "B")`)).toEqual(["positional"]);

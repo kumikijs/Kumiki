@@ -1,4 +1,4 @@
-import type { Pos, TileDef, TileExpr, TypeDef, TypeExpr } from "./ast.ts";
+import type { Pos, TileArg, TileDef, TileExpr, TypeDef, TypeExpr } from "./ast.ts";
 import { isTileExpr, writtenProp } from "./ast.ts";
 import { CHILD_RENDERING_BUILTINS, tileNamedAt } from "./builtins.ts";
 
@@ -31,32 +31,37 @@ export type Cycle = {
  * `match` alone, so a call site of the tile merges its props onto it (`_attachProps`). `call`
  * is absent for a container's argument standing in for a tile, a name or a lower-cased call.
  */
-export type TileEdge = PlacedEdge & {
+export type TileEdge = GraphEdge & {
   readonly root: boolean;
   readonly call?: TileExpr & { kind: "TileCall" };
 };
 
+/** The children in a call of `container` that code generation keys by their place in it. */
+export type KeyedByPlace = (container: string, args: readonly TileArg[]) => ReadonlySet<TileArg>;
+
 export function expansionTargets(body: TileExpr): readonly TileEdge[] {
-  const edges: TileEdge[] = [];
-  walkTileBody(body, 1, edges, true, false);
+  return placedTargets(body, () => new Set());
+}
+
+function placedTargets(body: TileExpr, places: KeyedByPlace): readonly (TileEdge & PlacedEdge)[] {
+  const edges: (TileEdge & PlacedEdge)[] = [];
+  walkTileBody(body, 1, { edges, places }, true, false);
   return edges;
 }
 
 /**
  * A tree as written, before any tile it names is inlined: a tile's body, or a tile-test's expected
- * tree. `depth` is the parser's count of it, which puts every node at least as deep as the edges'
- * levels do.
+ * tree. `depth` is the parser's count of it; `places` is asked for the wrappers it cannot know of,
+ * which the edges' levels count.
  */
-export function treeExpansion(body: TileExpr, depth: number): TileExpansion {
-  const edges: TileEdge[] = [];
-  walkTileBody(body, 1, edges, true, false);
-  return { depth, edges };
+export function treeExpansion(body: TileExpr, depth: number, places: KeyedByPlace): TileExpansion {
+  return { depth, edges: placedTargets(body, places) };
 }
 
 // An `error-boundary` is a level of its own: codegen wraps every call of the tile in its `try`, so
 // the tile's body and the fallback's both hang beneath it.
-export function tileExpansion(def: TileDef): TileExpansion {
-  const { depth, edges } = treeExpansion(def.body, def.depth);
+export function tileExpansion(def: TileDef, places: KeyedByPlace): TileExpansion {
+  const { depth, edges } = treeExpansion(def.body, def.depth, places);
   const boundary = boundaryTarget(def);
   if (!boundary) return { depth, edges };
   return {
@@ -191,7 +196,7 @@ export function aliasTarget(
 function walkTileBody(
   t: TileExpr,
   level: number,
-  out: TileEdge[],
+  out: { readonly edges: (TileEdge & PlacedEdge)[]; readonly places: KeyedByPlace },
   root: boolean,
   keyed: boolean,
 ): void {
@@ -210,16 +215,20 @@ function walkTileBody(
       for (const arm of t.arms) walkTileBody(arm.body, level + 1, out, root, keyed);
       return;
     case "TileCall": {
-      out.push({ to: t.name, pos: t.pos, level: level + wrappers(t, keyed), root, call: t });
+      const at = level + wrappers(t, keyed);
+      out.edges.push({ to: t.name, pos: t.pos, level: at, root, call: t });
       // Codegen renders the positional arguments of these builtins alone, as children; every
       // other call reads them as values (`text(leaf)`, `Card(leaf)`) or drops them
       // (`button(leaf)`), so nothing written there is inlined.
       if (!CHILD_RENDERING_BUILTINS.has(t.name)) return;
+      const placed = out.places(t.name, t.args);
       for (const a of t.args) {
         const v = a.value;
         if (a.name !== undefined) continue;
+        // A child keyed by its place is wrapped once more (`_place`), whatever it is.
+        const below = level + (placed.has(a) ? 2 : 1);
         if (isTileExpr(v)) {
-          walkTileBody(v, level + 1, out, false, false);
+          walkTileBody(v, below, out, false, false);
           continue;
         }
         // Every name: the caller filters against the tiles it knows. A bare child or a call of a
@@ -227,12 +236,8 @@ function walkTileBody(
         const named = tileNamedAt(t.name, a, (name) => name);
         if (named) {
           const { call, def } = named;
-          out.push({
-            to: def,
-            pos: call.pos,
-            level: level + 1 + wrappers(call, false),
-            root: false,
-          });
+          const at = below + wrappers(call, false);
+          out.edges.push({ to: def, pos: call.pos, level: at, root: false });
         }
       }
       return;

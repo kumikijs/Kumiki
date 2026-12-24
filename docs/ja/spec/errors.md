@@ -13,7 +13,7 @@ type KumikiError = {
   message: string;  // 人間向けメッセージ（対象名を含む）
   pos: Pos;          // { line, col }
   severity?: "error" | "warning"; // 省略時は "error"
-  unrendered?: "positional" | "text-prop" | "text-shadowed"; // E0129 のみ
+  unrendered?: "positional" | "text-prop" | "text-shadowed" | "positional-bound" | "text-bound"; // E0129 のみ
   accessor?: "keys" | "to-list";  // E0218 のみ
   endedScope?: NestedScopeKind;   // E0103 のみ：名前を宣言したスコープが、参照より前に終わっている
   laterScope?: NestedScopeKind;   // E0103 のみ：名前を宣言するスコープが、参照より後に始まる
@@ -74,6 +74,8 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 | `E0123` | なし | 2つの束縛のどちらが誤りで、もう一方を何と呼ぶべきかは作者の意図 — E0122 と同じであり、その規則をトリガに適用したものだからである。 |
 | `E0130` | なし | ペイロードに一致させたかったのか、名前を付けたかっただけなのかは作者の意図。 |
 | `E0218` | あり | 反復対象に欠けているリストアクセサを付ける（`Map` なら `.keys`、`Set` なら `.to-list`）。反復する式が裸の名前のときのみ。それ以外の対象には修正を出さない：`Option` の `None` や `Result` の `Err` で何を反復するか、`Text` をどこで区切るかは作者の意図である。 |
+| `E0129` | あり | テキスト系 builtin の `text=` を位置引数の内容にする。または、位置引数に隠れた `text=` と、`editable` の `bind=` に置き換えられる内容を取り除く。それ以外の捨てられる位置引数には一意の修正が無く、`{ … }` ブロックの `text` は書き換えないので、どちらもパッチしない。 |
+| `E0243` | なし | bind を tile の中のコントロールに移すのか、builtin の代わりにコントロールを呼ぶのか、値を内容として渡すのかは作者の意図。 |
 | `E0220` | なし | フォールバックの `in=` は決まっているが、その body が `PanicInfo` の与える形で panic を読むかは作者の意図である。 |
 | `E0301` | あり | 必要なケイパビリティをアプリの `caps = [...]` 配列の最後の要素の直後へ追記する。その要素の後ろのコメントはコメントのまま残る。 |
 | `E0003` | なし | エントリポイントの合成は root tile・ルートテーブル・ケイパビリティ集合の選択を伴う。静的修復ではなくユーザの意図である。 |
@@ -684,6 +686,7 @@ builtin に、決して描画されない引数が書かれている。値 built
 - 位置引数を描画しない builtin への位置引数（tile でも値でも）：`image`・`icon`、および値 builtin でもコンテナでもないすべての builtin —— `button`・`input`・`textarea`・`check`・`radio`・`select`・`slider`・`switch`・`video`・`toast`・`progress`・`spinner`・`skeleton`・`error`・`divider`・`route-outlet`。`button(Header, text="Go")` は `Go` と書かれたボタンを描画し、`Header` は描画しない。`progress(text("a"))` はバーを描画し、`a` は描画しない。
 - 位置引数の無い `text` / `heading` / `code` / `markdown` の `text=`。`text=` は `button`・`link`・`label`・`editable` のラベル引数であり、テキスト系 builtin では prop なので、`heading(text=title)` は空の見出しを描画する。
 - `link` / `label` / `editable` で位置引数と並べた `text=`。これらは位置引数が無いときだけ `text=` を読むので、`label(text="A", "B")` は `B` を描画し、`A` は捨てられる。
+- `bind=` を持つ `editable` の内容の引数すべて。フィールドが表示するのは slot なので、`editable(bind=name, "init")` は `name` の値を描画し、`editable(bind=name, text="init")` も同じであり、`init` は捨てられる。フィールドが最初に表示するものは slot の初期値である。
 
 > `` <builtin> renders its first positional argument only — positional argument <n> is never rendered. Join the values (`a + b`, `fmt(…)`) or give each its own <builtin> ``
 >
@@ -694,14 +697,16 @@ builtin に、決して描画されない引数が書かれている。値 built
 > `` content is positional: write `<builtin>("…")` — `text=` is a prop on <builtin> and never renders (it is the label argument of button, link, label and editable) ``
 >
 > `` <builtin> renders its positional argument, so `text=` is never rendered — it is read only when no positional argument is written. Remove `text=` or the positional argument ``
+>
+> `` editable renders the value its `bind=` names, so `text=` is never rendered. Remove it, or make it the slot's initial value ``
 
 位置引数を描画しない builtin では、`<args>` はその代わりに表示するものを 1 つの表から名指す：`image` と `video` は `src=`、`icon` は `name=`、`button` と `toast` は `text=`、`input` と `textarea` は `bind=`・`value=`・`placeholder=` のいずれか、`select` は `options=`・`bind=`・`value=`・`placeholder=` のいずれか、`check` は `label=`・`bind=`・`value=` のいずれか、`switch` は `bind=`・`value=` のいずれか、`radio` は `label=`・`bind=`・`selected=` のいずれか、`slider` は `bind=`・`value=` のいずれか、`progress` は `value=`・`max=` のいずれか、`error` は `field=`。`divider`・`spinner`・`skeleton`・`route-outlet` は引数から表示するものが無く、3 つ目の形になる。引数は丸ごと報告し、その中身 —— tile、`let`、綴り違いの名前 —— は検査しない。コンテナの中の値（[E0128](#e0128-value-as-child)）と同じく、その中の診断は引数を描画される位置に移したときに出る。
 
-どれも捨てられる引数の位置で報告し、診断の `unrendered` フィールドがどの形かを示す：最初の 3 つの形は `positional`、続いて `text-prop`・`text-shadowed`。ほかに報告するものはない：引数はパースされビルドされるがページには届かないので、`smoke` もそれを通す。位置引数も書かれていれば、テキスト系 builtin の `text=` は普通の prop であり報告しない。
+どれも捨てられる引数の位置で報告し、診断の `unrendered` フィールドがどの形かを示す：最初の 3 つの形は `positional`、続いて `text-prop`・`text-shadowed`、最後の形は `positional-bound` か `text-bound` で、位置引数のときメッセージは `this argument` と言う。`bind=` に置き換えられる内容は丸ごと取り除くものなので、その中身は検査せず、ほかの形としても報告しない。ほかに報告するものはない：引数はパースされビルドされるがページには届かないので、`smoke` もそれを通す。位置引数も書かれていれば、テキスト系 builtin の `text=` は普通の prop であり報告しない。
 
-`text=` とブロックの `text` は 1 つの引数なので、後の 2 つの形はどちらの書き方でも報告する：`heading() {text: title}` と `label("B") {text: "A"}` はブロックの項目の位置で E0129 になり、メッセージは上の `` `text=` `` の代わりに ``the block's `text` `` と言う。この診断には `unrendered` フィールドが無い。`kumiki fix` が書き換えるのは `text=` だけだからである。項目を消すか、その値を builtin が読む位置へ移す。builtin がその引数を読む場合は、ブロックの項目がその内容であり（`label() {text: "A"}`、`image(alt="…") {src: url}`、[言語 §1.7.1](./language.md#_1-7-1-構文)）、何も報告しない。
+`text=` とブロックの `text` は 1 つの引数なので、`text=` が取りうる形はどれも、どちらの書き方でも報告する：`heading() {text: title}`、`label("B") {text: "A"}`、`editable(bind=name) {text: "A"}` はブロックの項目の位置で E0129 になり、メッセージは上の `` `text=` `` の代わりに ``the block's `text` `` と言う。この診断には `unrendered` フィールドが無い。`kumiki fix` は `{ … }` ブロックを書き換えないからである。項目を消すか、その値を builtin が読む位置へ移す。builtin がその引数を読む場合は、ブロックの項目がその内容であり（`label() {text: "A"}`、`image(alt="…") {src: url}`、[言語 §1.7.1](./language.md#_1-7-1-構文)）、何も報告しない。
 
-**修正**：builtin が読む位置に内容を書く —— `heading(title)`、`image(src=url, alt=…)`、`button(text="Go")` —— 一緒に表示したい値はつなげる（`text(a + " " + b)`）。位置引数を描画しない builtin には、tile をコンテナの中でその隣に置く：`row(button(text="Go"), Header)`。`kumiki fix` は位置引数の無いテキスト系 builtin の `text=` を取り除いてその値を内容にし、`link` / `label` / `editable` で位置引数に隠れた `text=` を取り除く —— どちらも描画を変えない。捨てられる位置引数には一意の修正が無いので手で直す。
+**修正**：builtin が読む位置に内容を書く —— `heading(title)`、`image(src=url, alt=…)`、`button(text="Go")` —— 一緒に表示したい値はつなげる（`text(a + " " + b)`）。位置引数を描画しない builtin には、tile をコンテナの中でその隣に置く：`row(button(text="Go"), Header)`。`kumiki fix` は位置引数の無いテキスト系 builtin の `text=` を取り除いてその値を内容にし、`link` / `label` / `editable` で位置引数に隠れた `text=` を取り除き、`bind=` を持つ `editable` の位置引数と `text=` を取り除く —— どれも描画を変えない。それ以外の捨てられる位置引数には一意の修正が無いので手で直す。
 
 ### E0130 `capitalised-bind`
 
@@ -765,6 +770,8 @@ builtin に、決して描画されない引数が書かれている。値 built
 >
 > `<tile>(bind=…) writes a Bool, but the bound value is <type> (see docs/spec/forms.md)`
 >
+> `select(bind=…) writes the chosen option's value, which is <type>, but the bound value is <type> (see docs/spec/forms.md)`
+>
 > `".sort-by" orders by its key as "<" does, which needs a number, Text or Time, but the key is <type>`
 >
 > `".sort" orders its elements as "<" does, which needs a number, Text or Time, but these are <type> — sort-by orders them by a key`
@@ -797,7 +804,7 @@ builtin に、決して描画されない引数が書かれている。値 built
 
 名前付き引数は builtin でもプログラムが定義する tile でも prop なので、値を取る（[言語 §1.7.1](./language.md#_1-7-1-構文)）。`when` と `for` には値の形が無いので、そこに書いたものは tile であり、何もそれを描画しない：`progress(value=1, max=when(busy, text("x")))` は `max` の無いバーを描画し、`box(header=when(c, text("x")))` はヘッダを捨てていた。`when` / `for` の位置で報告し、その中は何も検査しない：それは丸ごと、コンテナの位置引数へ（`box(when(c, text("x")))`）移すか、値に置き換えるものだからである。そこにある値の `if` / `match` は値であり（`button(disabled=if busy then true else false)`）、そこで呼んだ builtin tile は [E0116](#e0116-undef-call-undef-variant-undef-qualifier)、値 builtin の名前付きの内容（`label(text=…)`、`image(src=…)`）にある tile は [E0236](#e0236-tile-as-content)、決して描画されない `text=`（`text(text=…)`、`link("a", text=…)`）にある `when` / `for` は [E0129](#e0129-unrendered-arg)、`error` の `field=` にある `when` / `for` は、`field=` がスロットかその中へのパスを指すとメッセージで示す [E0230](#e0230-error-field-not-path)（`{…}` ブロックにも `field` を書いた場合は、E0230 が判定するのはそちらで、`when` / `for` は E0201 である）であり、イベントハンドラとして書いた `when` / `for` は、ハンドラの `must be a reducer name` として 1 度だけ報告する（下記）。
 
-builtin の共通 prop にも型がある（[stdlib §2.3.10](./stdlib.md#_2-3-10-props-の共通仕様)）：builtin 自身の呼び出しでは、どちらの書き方でも `class`・`test-id`・`id`・`role` を `Text` に照らし、`style` を `Text` か数値を値とするレコードまたは `Text` キーの `Map` として検査するので、`text("x") {class: 7}` は `7` でこのエラーになる。`style` のレコードリテラルやマップリテラルは宣言ごとに判定するので、`style: {color: true}` は `true` で、`style: {color: {}}` は `{}` で報告する。
+builtin の共通 prop にも型がある（[stdlib §2.3.10](./stdlib.md#_2-3-10-props-の共通仕様)）：builtin 自身の呼び出しでも user tile の呼び出しでも、どちらの書き方でも `class`・`test-id`・`id`・`role` を `Text` に照らし、`style` を `Text` か数値を値とするレコードまたは `Text` キーの `Map` として検査するので、`text("x") {class: 7}` は `7` でこのエラーになる。`style` のレコードリテラルやマップリテラルは宣言ごとに判定するので、`style: {color: true}` は `true` で、`style: {color: {}}` は `{}` で報告する。
 
 イベントハンドラが束縛するのは **reducer** であり、これは `f(onX=r)` と `f() {onX: r}` のどちらの形でも変わらない。reducer の名前空間で解決される唯一の引数位置であり、そこに書かれた裸の識別子の意味は形ではなくこの位置が決める。
 
@@ -807,7 +814,7 @@ builtin の共通 prop にも型がある（[stdlib §2.3.10](./stdlib.md#_2-3-1
 
 したがってこのエラーが報告するのは、そもそも名前でない値である：リテラル、呼び出し（`onClick=box(text("z"))`）、引数か props を伴う大文字始まりの名前（`onClick=Some(1)`、`onClick=Card {x: 1}`）。裸の名前がどの reducer も指さない場合は、大文字始まりかどうかによらず [E0102](#e0102-undef-reducer) になる — そこに書かれた tile 名も含めて。ハンドラ位置が解決する名前空間は 1 つであり、tile 層はそこに無いからである。
 
-照合すべき宣言型を持つ位置は次のとおり：`slot` の初期値、代入の右辺（`.field` / `[k]` のパスを辿った先も含む）、`List` のインデックス（`xs[i]`・`xs[i] := v`・`xs.get(i)` のいずれでも `Int`）と、`xs.slice(start, end)` の両端および `xs.chunk(n)` の大きさ（これらも `Int`。[言語 §1.6.3](./language.md#_1-6-3-lvalue-の意味論)、[標準ライブラリ §2.2.3](./stdlib.md#_2-2-3-list-t)）、宣言済み `fn` への引数、`fmt` のテンプレートと `T.parse(text)` のテキスト（`Text`。[標準ライブラリ §2.4.5](./stdlib.md#_2-4-5-文字列フォーマット)、[§2.4.3](./stdlib.md#_2-4-3-型変換)）、`file-url` のファイル（`File`。[Forms §5.10](./forms.md#_5-10-file-upload)）、`fn` の body とその `->` 戻り型、`in=` を宣言した user tile への引数、[stdlib §2.3.11](./stdlib.md#_2-3-11-prop-types) が型を与える builtin tile の prop（`modal(open=…)`、`select(options=…)` — builtin 自身の呼び出しに、名前付き引数でも `{…}` ブロックでも書いたもの）、あらゆる tile の `aria-label`（user tile の呼び出し側を含む）、ルートが `image` を描画しうる user tile の呼び出し側に書いた `alt`（[stdlib §2.3.11](./stdlib.md#_2-3-11-prop-types)）、`.get-or` のフォールバック、`Map` / `Set` / `List` のメンバーの引数のうち、パラメータがレシーバのキー・値・要素の型か、レシーバと同じ型の別のコンテナであるもの（`xs.push(x)`、`m.insert(k, v)`、`s.add(x)`、`xs.concat(ys)`。[stdlib §2.2](./stdlib.md#_2-2-コレクションメソッド)）、`Option` と `Result` の `or` の `other`（[stdlib §2.2.4](./stdlib.md#_2-2-4-option-t)、[§2.2.5](./stdlib.md#_2-2-5-result-t-e)）、`Text` と `Time` のメンバーの引数（`txt.split(sep)`、`t.plus(duration)`。[stdlib §2.2.6](./stdlib.md#_2-2-6-text)、[§2.2.8](./stdlib.md#_2-2-8-time)）、`app.http` の `base-url` / `headers` / `timeout` / `credentials`（[HTTP §6.3.1](./http.md#_6-3-1-injecting-global-headers)）、`map-request` のレコードリテラルまたはマップリテラルが書く `decode`（`Decoder` に照らす。[HTTP §6.6.1](./http.md#_6-6-1-request-fields)）、`map-request` の無い effect の `in=` のレコードが宣言する `decode` フィールド（これも `Decoder` に照らす）、`check` / `switch` の `bind=`（`Bool`）と、`radio` の `bind=` に対するその `value=`（[Forms §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）、`List(T).sort-by` のキー（`<` が順序を与える数値・`Text`・`Time` のいずれかでなければならない。fragment で書いても、名前で渡した `fn` でもよく、後者はその `fn` の結果の型がキーの型になる。[stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)）、`sort` を呼ぶ `List` の要素（これも `<` が順序を与えるもの）、`join` を呼ぶ `List` の要素（`Text` でなければならない）とその区切り（これも `Text`。[stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)）、そしてすべての演算子のオペランド。`emit` の引数も検査するが、そちらは [E0202](#e0202-emit-arg-type-mismatch) を報告する。
+照合すべき宣言型を持つ位置は次のとおり：`slot` の初期値、代入の右辺（`.field` / `[k]` のパスを辿った先も含む）、`List` のインデックス（`xs[i]`・`xs[i] := v`・`xs.get(i)` のいずれでも `Int`）と、`xs.slice(start, end)` の両端および `xs.chunk(n)` の大きさ（これらも `Int`。[言語 §1.6.3](./language.md#_1-6-3-lvalue-の意味論)、[標準ライブラリ §2.2.3](./stdlib.md#_2-2-3-list-t)）、宣言済み `fn` への引数、`fmt` のテンプレートと `T.parse(text)` のテキスト（`Text`。[標準ライブラリ §2.4.5](./stdlib.md#_2-4-5-文字列フォーマット)、[§2.4.3](./stdlib.md#_2-4-3-型変換)）、`file-url` のファイル（`File`。[Forms §5.10](./forms.md#_5-10-file-upload)）、`fn` の body とその `->` 戻り型、`in=` を宣言した user tile への引数、[stdlib §2.3.11](./stdlib.md#_2-3-11-prop-types) が型を与える builtin tile の prop（`modal(open=…)`、`select(options=…)` — builtin 自身の呼び出しに、名前付き引数でも `{…}` ブロックでも書いたもの）、ルートがその builtin を描画しうる user tile の呼び出し側に書いた、そこにマージされる同じ prop（`disabled`・`alt` など、[stdlib §2.3.11](./stdlib.md#_2-3-11-prop-types)）、あらゆる tile の `class`・`id`・`role`・`test-id`・`style`・`aria-label`（user tile の呼び出し側を含む）、`.get-or` のフォールバック、`Map` / `Set` / `List` のメンバーの引数のうち、パラメータがレシーバのキー・値・要素の型か、レシーバと同じ型の別のコンテナであるもの（`xs.push(x)`、`m.insert(k, v)`、`s.add(x)`、`xs.concat(ys)`。[stdlib §2.2](./stdlib.md#_2-2-コレクションメソッド)）、`Option` と `Result` の `or` の `other`（[stdlib §2.2.4](./stdlib.md#_2-2-4-option-t)、[§2.2.5](./stdlib.md#_2-2-5-result-t-e)）、`Text` と `Time` のメンバーの引数（`txt.split(sep)`、`t.plus(duration)`。[stdlib §2.2.6](./stdlib.md#_2-2-6-text)、[§2.2.8](./stdlib.md#_2-2-8-time)）、`app.http` の `base-url` / `headers` / `timeout` / `credentials`（[HTTP §6.3.1](./http.md#_6-3-1-injecting-global-headers)）、`map-request` のレコードリテラルまたはマップリテラルが書く `decode`（`Decoder` に照らす。[HTTP §6.6.1](./http.md#_6-6-1-request-fields)）、`map-request` の無い effect の `in=` のレコードが宣言する `decode` フィールド（これも `Decoder` に照らす）、`check` / `switch` の `bind=`（`Bool`）、`bind=` に対する `radio` の `value=` と `select` の各選択肢の `value`（[Forms §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）、`List(T).sort-by` のキー（`<` が順序を与える数値・`Text`・`Time` のいずれかでなければならない。fragment で書いても、名前で渡した `fn` でもよく、後者はその `fn` の結果の型がキーの型になる。[stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)）、`sort` を呼ぶ `List` の要素（これも `<` が順序を与えるもの）、`join` を呼ぶ `List` の要素（`Text` でなければならない）とその区切り（これも `Text`。[stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)）、そしてすべての演算子のオペランド。`emit` の引数も検査するが、そちらは [E0202](#e0202-emit-arg-type-mismatch) を報告する。
 
 property-test の invariant では、連鎖して書く `.run-reducer(name)` のレシーバを `run-reducer(name)` が返す状態——宣言された slot と `route` をちょうど持つ `{slots: {…}}`——と照合する（[テスト §8.3.1](./testing.md#_8-3-1-構文)）。直前の手順はその型を持ち、テーブル全体を書いたレコードも持つ。`n: Int` での `n.run-reducer(inc)` は持たず、slot の一部だけを書いたレコードも持たない——それらは `given.slots` で seed する。slot を書き漏らしたテーブルや、プログラムが宣言していない slot を書いたテーブルは、その slot を挙げて一度だけ報告され、その上で書かれた各値が `given.slots` の seed と同じく検査される。`if`・`match`・`let … in` は分岐ごとに検査されるので、状態でない分岐の位置で報告される。
 
@@ -1507,7 +1514,7 @@ tile の木が、その中のユーザー tile を展開すると 256 段より�
 >
 > `The expected tree of tile-test "<test>" nests <depth> levels deep once the tiles in it are inlined, past the limit of 256; it goes over where <from> expands into "<to>"`
 
-段の数え方は [§1.2.3](./language.md#_1-2-3-設計判断) のとおりである。tile 自身の本体は、パーサが一つの定義に上限を掛けるときと同じに数え、その中の式も含める。ユーザー tile の本体はその呼び出しの下にぶら下がり、コード生成がそのまわりに置く包みごとにさらに 1 段下がる：呼び出しが引数を渡すときに 1 段、呼び出しにキーが付くときに 1 段——自分で書いた `{key: …}` によっても、それを描画する `for` によっても（間に `when` / `if` / `match` があっても）キーは付く。`error-boundary` はさらに 1 段で、フォールバックの本体は tile 自身の本体と並んでその下にある。`tile T0 = column(T1)`、`tile T1 = column(T2)`、… という連鎖は 1 リンクあたり 2 段、末尾の `text("leaf")` が 3 段なので、127 リンクまでは収まり、128 番目のリンクで上限を超える。引数を渡すキー付きの呼び出しの連鎖（`tile T0 = T1(0) {key: "k"}`、…）は 1 リンクあたり 3 段、`for` が描画し引数を渡す呼び出しの連鎖（`tile T0 = for x in xs T1(x)`、…）は 4 段である。コード生成が何も描画しない位置——値の位置、あるいは位置引数を描画しない builtin の位置引数（[E0005](#e0005-tile-cycle) のとおり）——に書かれた tile は木に無く、段を足さない。
+段の数え方は [§1.2.3](./language.md#_1-2-3-設計判断) のとおりである。tile 自身の本体は、パーサが一つの定義に上限を掛けるときと同じに数え、その中の式も含める。ユーザー tile の本体はその呼び出しの下にぶら下がり、コード生成がそのまわりに置く包みごとにさらに 1 段下がる：呼び出しが引数を渡すときに 1 段、呼び出しにキーが付くときに 1 段——自分で書いた `{key: …}` によっても、それを描画する `for` によっても（間に `when` / `if` / `match` があっても）キーは付く。下りていく途中に、コンテナでの場所を key とする子（[§10.3.10](./runtime.md#_10-3-10-安定タイル-identity)）があれば、その子ごとにさらに 1 段下がる。`error-boundary` はさらに 1 段で、フォールバックの本体は tile 自身の本体と並んでその下にある。`tile T0 = column(T1)`、`tile T1 = column(T2)`、… という連鎖は 1 リンクあたり 2 段、末尾の `text("leaf")` が 3 段なので、127 リンクまでは収まり、128 番目のリンクで上限を超える。引数を渡すキー付きの呼び出しの連鎖（`tile T0 = T1(0) {key: "k"}`、…）は 1 リンクあたり 3 段、`for` が描画し引数を渡す呼び出しの連鎖（`tile T0 = for x in xs T1(x)`、…）は 4 段である。コード生成が何も描画しない位置——値の位置、あるいは位置引数を描画しない builtin の位置引数（[E0005](#e0005-tile-cycle) のとおり）——に書かれた tile は木に無く、段を足さない。
 
 深さを持つどの tile も展開しない tile——ルートの対象、あるいはどこからも名指されない tile——ごとに 1 件報告する。その木を浅くすれば、その中のどの木も浅くなるからである。ループに届く tile には深さが無く、[E0005](#e0005-tile-cycle) に任せる。その下にある深い木はそれ自体として報告される。`tile-test` の期待する木も、テストをコンパイルする場所で同じように展開されるので、同じ上限を掛けてテストについて報告する（2 つ目のメッセージ）。ただしその木が展開する tile がループに届くか、それ自体で上限を超えるときは、その tile の報告に任せる。位置は木が上限を超える箇所である：`<root>`（あるいは期待する木）から最も深い経路をたどって下り、対象の本体が 256 段目より下へ届く、`<from>` の中の呼び出し（または `error-boundary` 節）。2 つ目のメッセージの `<from>` は、期待する木そのものなら `the expected tree`、そこへ展開された tile なら `"<tile>"` である。
 
@@ -1748,6 +1755,20 @@ fn f(x: Color, y: Size) -> Int = match x with | Red -> match y with | Small -> 1
 
 **修正**：テキストを、その位置が持つ型として読む：`p := Cents.parse(t)`。型の中に書いた refinement には、先に `type` で型を宣言する。同じ述語による読み取りを保つには、その位置を読み取りの型で宣言する。
 
+### E0243 `bind-on-no-control`
+
+`bind=` が、それを lower しない呼び出しに書かれている。slot を bind するのは書き戻しを行うコントロール —— `input`・`textarea`・`select`・`slider`・`check`・`switch`・`radio`・`editable`（[フォーム §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）—— だけなので、それ以外の builtin でも、プログラムが定義する tile でも、この引数はどこにも届かない。
+
+> `"bind" on <builtin>() is dropped: only input, textarea, select, slider, check, switch, radio and editable write to a slot. Remove it, or bind one of those (see docs/spec/forms.md)`
+>
+> `"bind" on <Tile>() is dropped: a call does not pass it on to the control the tile renders. Write it on the control in the body of <Tile> (see docs/spec/forms.md)`
+
+2 つ目の形は、tile が何を描画するかにかかわらず成り立つ。`bind=` は builtin が描画に使う自身の引数の 1 つであり、それらは呼び出し側からマージされない（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）：`tile EmailField = input(type="email")` に対する `EmailField(bind=email)` のフィールドは空のまま描画され、入力しても何も書き込まれない。そこに書いた `value` や `placeholder` と違い、データとして `$el` に届くこともない。
+
+名前付き引数でも `{…}` ブロックでも、呼び出しが書いた `bind` のそれぞれの位置で報告する。引数は丸ごと移すか取り除くものなので、その中身は検査しない。
+
+**修正**：`bind=` をコントロールに書く：`tile EmailField = input(bind=email, type="email")`。同じフィールドを複数の場所に対して表示する tile は、キーを入力に取り、それを通して bind する：`tile TitleField in=Text = input(bind=notes[$1].title)` を `TitleField("a")` と呼ぶ。編集せずに値を表示するだけなら、内容として渡す：`text(email)`。
+
 ## E03xx — ケイパビリティと純粋性
 
 ### E0301 `missing-capability`
@@ -1912,7 +1933,7 @@ Set からの読み取り `tags[x]` も同じステップを踏み、やはり�
 
 > `Cannot bind through ".<member>": "<U>" is a union, and a union has no fields — write it whole, as the variant it now holds`
 
-この検査が無いと、メンバーは束縛した slot のフィールドになっていた：`Int` に対する `input(bind=count.show)` は `check` も `build` も通り、`7` を入力すると `count` は `{"show": "7"}` を持っていた。報告するのは場所を指さない最初のステップ — 呼び出し、メンバー、インデックス — だけである。その後ろのステップには踏み込む先が無い。その E0602 が対象で唯一の報告になる：場所を指さない対象には、コントロールが読むものも書くものも無いので、そこでの読み出しのエラー — 引数を取るメンバーを引数なしで書いたときの [E0213](#e0213-call-arity-mismatch)、たとえば `input(bind=title.split)` — も、束縛した型とコントロールとの照合 — `input` の [E0226](#e0226-input-bind-type)、`check`・`switch`・`radio` の `value=` の [E0201](#e0201-type-mismatch) — も加えない。レシーバが持たない名前は読み出しの [E0108](#e0108-undef-member) になる：コントロールは対象を書く前にそれを表示する。
+この検査が無いと、メンバーは束縛した slot のフィールドになっていた：`Int` に対する `input(bind=count.show)` は `check` も `build` も通り、`7` を入力すると `count` は `{"show": "7"}` を持っていた。報告するのは場所を指さない最初のステップ — 呼び出し、メンバー、インデックス — だけである。その後ろのステップには踏み込む先が無い。その E0602 が対象で唯一の報告になる：場所を指さない対象には、コントロールが読むものも書くものも無いので、そこでの読み出しのエラー — 引数を取るメンバーを引数なしで書いたときの [E0213](#e0213-call-arity-mismatch)、たとえば `input(bind=title.split)` — も、束縛した型とコントロールとの照合 — `input` の [E0226](#e0226-input-bind-type)、`check`・`switch`・`radio` の `value=`・`select` の選択肢の [E0201](#e0201-type-mismatch) — も加えない。レシーバが持たない名前は読み出しの [E0108](#e0108-undef-member) になる：コントロールは対象を書く前にそれを表示する。
 
 bind の対象のインデックスのステップは、`:=` の左辺で指すのと同じ場所 — `List` の要素、`Map` のエントリ — を指すので、キーがフィールドの 1 つを名指すレコードや `File` へのインデックスと、計算された `Text` によるレコードへのインデックスは、ここでも対象の先頭で E0602 になる。メッセージは上のインデックスについての二つ目の `assign` を `bind` にしたものである：
 
@@ -1968,7 +1989,7 @@ strict-icons 検査は `check(program, { strictIcons: true, iconNames })` で有
 
 **修正**：タイポを直す、カスタムパスを `theme.icons` に登録する、または `@kumikijs/icons` をインストールして組み込み名を有効化する。
 
-テスト DSL 不変条件（現時点では E0712 / E0713 / E0714 / E0715 / E0716。E0710–E0719 はこの用途のために予約）は test 系定義の内部でのみ発火し、オプトインフラグを必要としない。
+テスト DSL 不変条件（現時点では E0712 / E0713 / E0714 / E0715 / E0716 / E0717。E0710–E0719 はこの用途のために予約）は test 系定義の内部でのみ発火し、オプトインフラグを必要としない。
 
 ### E0712 `episode-mock-invalid`
 
@@ -2118,6 +2139,34 @@ test oops-as-click =
 イベントは、先頭と名前が同じなら同じである：`ui.click`、`app.error`、`persist.err`、`timer`。tile と route のイベントは、両方が名指す tile またはパターンにも縛られ、引数なしで書いたもの（`type: tile.mount`）はどの tile・パターンのそのイベントでもある。`<trigger>` は `on=` が書くとおりのトリガで、effect の結果の束縛と timer の引数は除く。`<its event>` はテストが書く形なので、ui トリガの tile は `type` ではなく `target` に入る。reducer は `reducer-test` の対象、または `property-test` の invariant が走らせる reducer である。1 つも走らせない invariant は、イベントを何にも縛らない。`target` は、そのイベントで実行される唯一の reducer に縛られる。`type` を書かないときはテストが走らせる reducer であり、複数の reducer がそのイベントで実行されるときはどれにも縛られない。`ui.*` のトリガではトリガの tile、`on=ui.click(_)` ならどの tile でも、またはそのイベントのハンドラで reducer を名指す tile（`on=ui.click(Sink)` に対する `tile Plus = button(onClick=tap)`）である。トリガの `#id` はテストには書かず、`type` を書かないときにプログラムに無い tile を名指すと [E0105](#e0105-undef-tile) になる。timer ではトリガの `name=` であり、`name=` の無いトリガは `target` を取らない。それ以外のイベントに書いた `target` は読まれない。`type` と `target` の両方が誤っているときは、`type` だけを報告する。プログラムに無い reducer のテスト（[E0102](#e0102-undef-reducer)）は報告されない。それ自体ですでに誤っている `type` は、それだけが報告される：未定義の effect（[E0104](#e0104-undef-effect-init-not-effect-call)）や tile（[E0105](#e0105-undef-tile)）、effect が持たない結果（[E0108](#e0108-undef-member)）、`null` やワイルドカードのようにイベントを名指さないものを書いた `type` である。未定義の tile を名指す `target` は [E0105](#e0105-undef-tile) になってトリガとは照合されないが、`type` は照合される。したがって `on=ui.click(B)` に対して `type: ui.hover, target: Nope` は 2 つ報告される：`Nope` の位置の E0105 と、`type` の位置の E0716 である。
 
 **修正**：reducer が実行されるイベントを書く、テストが書くイベントで実行される reducer をテストする、または `type` を書かない。
+
+### E0717 `test-expect-conflict`
+
+`reducer-test` の `expect` が、`panic` と並べて `slots` または `effects` を書いている。panic を期待するテストは panic のメッセージだけで通る（[テスト §8.2.4](./testing.md#_8-2-4-expecting-a-panic)）ので、並べて書いた状態は何とも比較されない。
+
+```kumiki invalid
+slot count : Int = 0
+
+reducer inc on=ui.click(B) do= panic("overflow")
+
+tile B   = button(text="+")
+tile App = column(B, text(count.show))
+
+test boom =
+    reducer-test inc
+        given  = {slots: {count: 0}, event: {type: ui.click, target: B}}
+        expect = {panic: "overflow", slots: {count: 99}}
+```
+
+`inc` は 99 を書き込まないが、この検査が無ければテストは通る。
+
+> `` `<section>` is not compared in an `expect` with `panic`, which passes on the panic's message alone: remove `<section>`, or remove `panic` to expect the state of a run that does not panic ``
+
+該当する各セクションのキーの位置で報告する。`panic` を取り除くのも 2 つの直し方の 1 つなので、セクションの中身は `panic` が無いときと同じように検査する。
+
+**修正**：panic を期待するなら `slots` と `effects` を取り除く。どの reducer も panic しない実行の状態を期待するなら `panic` を取り除く。
+
+panic の後に残った状態はアサートできない。panic した reducer 自身は slot を 1 つもコミットせず、effect も発行しない（[ライフサイクル §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)）。しかし `given.mocks`（[テスト §8.5](./testing.md#_8-5-effect-mock)）の下では、連鎖の中でそれより前に走った reducer が自分の分をコミットしており、それは何とも比較されない：panic を期待するテストはメッセージだけを読み、状態を期待するテストは panic で失敗する。それらが残すものをアサートするには、panic する reducer に結果が届く effect の mock を外したテストをもう 1 つ書く。その emit は `expect.effects` に並び、その reducer は走らない。
 
 ## E08xx — ランタイムハザード
 

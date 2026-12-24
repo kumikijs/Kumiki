@@ -1,5 +1,6 @@
 import type { EffectDef, FnDef, ReducerDef, SlotDef, TileDef, TypeDef } from "../ast.ts";
 import { isPerTileFamily, TILE_FAMILY, type TileFamily } from "../builtins.ts";
+import type { KeyedByPlace } from "../def-graph.ts";
 import type { ParseReading } from "../parse-reading.ts";
 import type { Decoders } from "./decoders.ts";
 import type { NestedRefinements } from "./nested-refinements.ts";
@@ -19,6 +20,7 @@ export type GenCtx = {
   decoders: Decoders;
   usedReaders: Set<ParseReading>;
   showShapes: ShowShapes;
+  keyedByPlace: KeyedByPlace;
   expectedTree?: boolean;
 };
 
@@ -272,6 +274,15 @@ export function jsBinding(name: string): string {
   if (name.startsWith("$")) return mapSpecialChars(name);
   const mapped = name.replace(/_/g, "_$").replace(/[-.]/g, "_");
   return JS_UNSAFE_BINDINGS.has(mapped) ? `${mapped}$` : mapped;
+}
+
+/**
+ * The JS function a program's fn is emitted as. A call that names a fn reaches it whatever else is in
+ * scope, so it is spelled where no {@link jsBinding} can land: a local of the same name would shadow
+ * it.
+ */
+export function fnVar(name: string): string {
+  return `_fn_${jsBinding(name)}`;
 }
 
 export type EnclosingTiles = readonly string[];

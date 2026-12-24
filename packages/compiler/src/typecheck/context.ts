@@ -28,7 +28,7 @@ export type KumikiError = {
   message: string;
   pos: Pos;
   severity?: Severity;
-  unrendered?: "positional" | "text-prop" | "text-shadowed";
+  unrendered?: "positional" | "text-prop" | "text-shadowed" | "positional-bound" | "text-bound";
   /**
    * E0103 only: the kind of nested scope that declared the name and ended before this read;
    * `kumiki fix` reads it to skip the rename.

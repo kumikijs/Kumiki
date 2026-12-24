@@ -128,6 +128,14 @@ reducer go on=ui.click(Btn) do= w := w.union(["a"])`);
       ),
     ).toMatch(/_s\.contains\(.*, _s\.setOf\(\[1\]\)\)/);
   });
+
+  it("builds the argument of Set.union in a fragment over a List of Sets", () => {
+    expect(
+      js(
+        "slot ls : List(Set(Int)) = []\nreducer go on=ui.click(Btn) do= ls := ls.map($1.union([1]))",
+      ),
+    ).toMatch(/_s\.setUnion\([^,]+, _s\.setOf\(\[1\]\)\)/);
+  });
 });
 
 describe("a Set literal in a test", () => {
