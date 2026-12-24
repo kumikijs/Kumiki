@@ -178,8 +178,8 @@ Each is filed against the spec or the tools, not the vendors:
   programs, which this take scored as clean or as E0001 alone, is E0201 where
   it reads the bind as a key.
 - **`retry=exponential(N, …)` counts attempts; the spec read as counting
-  retries.** `http.md` says attempts since. v5's task spec says "at most three
-  attempts in all" to stay clear of it.
+  retries.** v5's task spec says "at most three attempts in all" to stay clear
+  of it. The spec now says attempts.
 - **A scenario's `state: {x: {}}` matches any map.** The acceptance criteria
   assert the DOM instead.
 
