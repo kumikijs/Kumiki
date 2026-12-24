@@ -13,7 +13,7 @@ type KumikiError = {
   message: string;  // a human-facing message (includes the target name)
   pos: Pos;         // { line, col }
   severity?: "error" | "warning"; // omitted ⇒ "error"
-  unrendered?: "positional" | "text-prop" | "text-shadowed"; // E0129 only
+  unrendered?: "positional" | "text-prop" | "text-shadowed" | "positional-bound" | "text-bound"; // E0129 only
   accessor?: "keys" | "to-list";  // E0218 only
   endedScope?: NestedScopeKind;   // E0103 only: the scope that declared the name ended before the read
   laterScope?: NestedScopeKind;   // E0103 only: the scope that declares the name begins after the read
@@ -93,6 +93,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0123` | no | Which of the two binds is the mistaken one, and what the other should be called, is user intent — as for E0122, whose rule this is at the trigger. |
 | `E0130` | no | Whether the bind meant to match the payload or only to name it is user intent. |
 | `E0218` | yes | Append the list accessor the iterated collection is missing (`.keys` for a `Map`, `.to-list` for a `Set`), when the iterated expression is a plain name. No patch for any other target: what an `Option`'s `None` or a `Result`'s `Err` iterates, or where a `Text` is split, is user intent. |
+| `E0129` | yes | Make a text builtin's `text=` its positional content, or remove the `text=` a positional argument shadows and the content the `bind=` of an `editable` replaces. No patch for any other dropped positional argument, which has no single repair, or for a `text` in the `{ … }` block. |
 | `E0220` | no | The fallback's `in=` is fixed, but whether its body reads the panic the way `PanicInfo` gives it is user intent. |
 | `E0210` | no | Adding type arguments requires synthesizing user-intent — outside static repair. |
 | `E0003` | no | Synthesizing an entry point means choosing a root tile, a route table and a capability set — user intent, not static repair. |
@@ -724,6 +725,7 @@ A builtin is written with an argument it never renders. A value builtin reads it
 - A positional argument, tile or value, on a builtin that renders none: `image`, `icon`, and every builtin that is neither a value builtin nor a container — `button`, `input`, `textarea`, `check`, `radio`, `select`, `slider`, `switch`, `video`, `toast`, `progress`, `spinner`, `skeleton`, `error`, `divider` and `route-outlet`. `button(Header, text="Go")` renders a button that says `Go` and no `Header`; `progress(text("a"))` renders a bar and no `a`.
 - `text=` on `text` / `heading` / `code` / `markdown` with no positional argument. `text=` is the label argument of `button`, `link`, `label` and `editable`, and a prop on the text builtins, so `heading(text=title)` renders an empty heading.
 - `text=` beside a positional argument on `link` / `label` / `editable`. These read `text=` only when no positional argument is written, so `label(text="A", "B")` renders `B`; `A` is dropped.
+- Any content argument on an `editable` that has a `bind=`. The field shows the slot, so `editable(bind=name, "init")` renders the value of `name`, and `editable(bind=name, text="init")` does too; `init` is dropped. What the field starts with is the slot's initial value.
 
 > `` <builtin> renders its first positional argument only — positional argument <n> is never rendered. Join the values (`a + b`, `fmt(…)`) or give each its own <builtin> ``
 >
@@ -734,14 +736,16 @@ A builtin is written with an argument it never renders. A value builtin reads it
 > `` content is positional: write `<builtin>("…")` — `text=` is a prop on <builtin> and never renders (it is the label argument of button, link, label and editable) ``
 >
 > `` <builtin> renders its positional argument, so `text=` is never rendered — it is read only when no positional argument is written. Remove `text=` or the positional argument ``
+>
+> `` editable renders the value its `bind=` names, so `text=` is never rendered. Remove it, or make it the slot's initial value ``
 
 On a builtin that renders no positional argument, `<args>` names what it shows in its place, from one table: `src=` on `image` and `video`; `name=` on `icon`; `text=` on `button` and `toast`; `bind=`, `value=` or `placeholder=` on `input` and `textarea`; `options=`, `bind=`, `value=` or `placeholder=` on `select`; `label=`, `bind=` or `value=` on `check`; `bind=` or `value=` on `switch`; `label=`, `bind=` or `selected=` on `radio`; `bind=` or `value=` on `slider`; `value=` or `max=` on `progress`; `field=` on `error`. `divider`, `spinner`, `skeleton` and `route-outlet` show nothing an argument gives them, and draw the third form. The argument is reported whole, and nothing inside it is checked — a tile, a `let`, a misspelt name — as for a value in a container ([E0128](#e0128-value-as-child)): a diagnostic in there shows once the argument is moved where it renders.
 
-Each is reported at the dropped argument, and the diagnostic's `unrendered` field names which shape it is: `positional` for the first three forms, then `text-prop` and `text-shadowed`. Nothing else reports these: the argument parses and builds, and never reaches the page, so a `smoke` run is green on it. With a positional argument also written, `text=` on a text builtin is an ordinary prop and is not reported.
+Each is reported at the dropped argument, and the diagnostic's `unrendered` field names which shape it is: `positional` for the first three forms, then `text-prop` and `text-shadowed`, and `positional-bound` or `text-bound` for the last, whose message says `this argument` for a positional one. The content a `bind=` replaces is removed whole, so nothing inside it is checked, and it draws none of the other forms. Nothing else reports these: the argument parses and builds, and never reaches the page, so a `smoke` run is green on it. With a positional argument also written, `text=` on a text builtin is an ordinary prop and is not reported.
 
-`text=` and the block's `text` are one argument, so the last two shapes are reported in whichever spelling is written: `heading() {text: title}` and `label("B") {text: "A"}` are E0129 at the block entry, and the message says ``the block's `text` `` where it says `` `text=` `` above. Such a diagnostic has no `unrendered` field, since `kumiki fix` rewrites `text=` only; remove the entry, or move its value to where the builtin reads it. Where the builtin does read that argument, the block entry is its content (`label() {text: "A"}`, `image(alt="…") {src: url}`, [Language §1.7.1](./language.md#_1-7-1-syntax)), and nothing is reported.
+`text=` and the block's `text` are one argument, so every shape a `text=` can have is reported in whichever spelling is written: `heading() {text: title}`, `label("B") {text: "A"}` and `editable(bind=name) {text: "A"}` are E0129 at the block entry, and the message says ``the block's `text` `` where it says `` `text=` `` above. Such a diagnostic has no `unrendered` field, since `kumiki fix` leaves the `{ … }` block as written; remove the entry, or move its value to where the builtin reads it. Where the builtin does read that argument, the block entry is its content (`label() {text: "A"}`, `image(alt="…") {src: url}`, [Language §1.7.1](./language.md#_1-7-1-syntax)), and nothing is reported.
 
-**Fix**: Write the content where the builtin reads it — `heading(title)`, `image(src=url, alt=…)`, `button(text="Go")` — and join values meant to show together (`text(a + " " + b)`). A tile goes beside a builtin that renders none, in a container: `row(button(text="Go"), Header)`. `kumiki fix` removes the `text=` of a text builtin that has no positional argument, making its value the content, and removes a `text=` that a positional argument shadows on `link` / `label` / `editable` — neither changes what renders. A dropped positional argument has no single repair and is left to you.
+**Fix**: Write the content where the builtin reads it — `heading(title)`, `image(src=url, alt=…)`, `button(text="Go")` — and join values meant to show together (`text(a + " " + b)`). A tile goes beside a builtin that renders none, in a container: `row(button(text="Go"), Header)`. `kumiki fix` removes the `text=` of a text builtin that has no positional argument, making its value the content, removes a `text=` that a positional argument shadows on `link` / `label` / `editable`, and removes the positional arguments and the `text=` of an `editable` that has a `bind=` — none of these changes what renders. Any other dropped positional argument has no single repair and is left to you.
 
 ### E0130 `capitalised-bind`
 
