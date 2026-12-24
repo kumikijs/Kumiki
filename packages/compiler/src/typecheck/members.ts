@@ -25,6 +25,7 @@ import {
   fragmentArgument,
   fragmentBinds,
   hasMember,
+  isFixedParam,
   isReceiver,
   type Receiver,
   receiverParams,
@@ -281,7 +282,7 @@ function placedTags(
       const other = unaliasType(inferType(arg, sym, ctx), sym);
       if (other?.kind !== "TypeApp" || other.name !== t.name) continue;
       for (const [at, a] of other.args.entries()) place(at, tagsOfType(a, sym));
-    } else if (param !== null && param !== "self-any-T" && param !== "Int") {
+    } else if (param !== null && param !== "self-any-T" && !isFixedParam(param)) {
       place(TYPE_ARGUMENT_OF[param], tagsOf(arg, sym, ctx));
     }
   }
