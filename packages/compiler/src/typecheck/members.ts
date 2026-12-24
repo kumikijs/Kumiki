@@ -602,7 +602,7 @@ export function fragmentShape(
   return elementShape(positionalType(row[0], found.app, call, sym, ctx), sym).shape;
 }
 
-function elementShape(
+export function elementShape(
   elem: TypeExpr | null,
   sym: SymbolTable,
 ):

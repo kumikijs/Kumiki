@@ -139,7 +139,7 @@ export function isFixedParam(param: ReceiverParam): param is FixedParam {
 type MapParam = "K" | "V" | "self";
 type SetParam = "T" | "self";
 // `self-any-T` is the receiver's own type with any element: a `List(?)` over a `List(T)`.
-type ListParam = "T" | "self" | "self-any-T" | "Int";
+type ListParam = "T" | "self" | "self-any-T" | "Int" | "Text";
 
 export type ReceiverParam = MapParam | SetParam | ListParam | FixedParam;
 
@@ -220,7 +220,7 @@ export const RECEIVER_PARAMS = {
     contains: ["T"],
     find: [null],
     fold: [null, null],
-    join: [null],
+    join: ["Text"],
     chunk: ["Int"],
     zip: ["self-any-T"],
   },
