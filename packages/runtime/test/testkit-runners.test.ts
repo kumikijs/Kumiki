@@ -635,7 +635,7 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
       [
         "delivering one a mock answers to its reducers",
         { clearCache: { outcome: "ok", value: { status: 204 } } },
-        ["signedOut:401:u1", "cacheCleared:204:undefined"],
+        ["signedOut:401:u1", "cacheCleared:204:null"],
         [],
       ],
     ])("goes on with the handler's emits, %s", (_, others, log, residual) => {

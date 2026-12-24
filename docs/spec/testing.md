@@ -34,7 +34,8 @@ what it is:
 | an `expect.effects` entry | an effect, declared or standard | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | a `given.mocks` key | an effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | every expression — a slot value, `given.in`, `expect.panic`, an `invariant`, a mock payload, an `episode-test` `expect` | whatever the expression layer says | E0103, E0116, … |
-| `expect.panic` | a `Text`, the part of the panic message the test asks for | [E0201](./errors.md#e0201-type-mismatch) |
+| `expect.panic` | a `Text`, the part of the panic message the test asks for, and not `""` | [E0201](./errors.md#e0201-type-mismatch), [E0718](./errors.md#e0718-test-expects-nothing) |
+| `no-panics` / `no-errors` in an `episode-test`'s `expect` | the literal `true` | [E0201](./errors.md#e0201-type-mismatch), [E0718](./errors.md#e0718-test-expects-nothing) |
 | a `delay` mock's milliseconds | an `Int`, a count of milliseconds | [E0201](./errors.md#e0201-type-mismatch) |
 | a slot value (in `given.slots`, `expect.slots` or `slots-equal`), an `expect.effects` argument, a `given.mocks` payload | a value of the slot's declared type, the effect's `in=` type, the effect's `out=` half | [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
 | a `given.event` field, when the test runs a reducer whose trigger types `$event` | a field of that type, holding a value of the field's type | [E0108](./errors.md#e0108-undef-member), [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
@@ -154,10 +155,8 @@ seed of the wrong type runs the reducer from a state the app can never be in,
 and an expectation of one asserts a state it can never reach: on
 `slot count : Int`, `given.slots: {count: "5"}` makes `count + 1` the text
 `"51"`, which `expect.slots: {count: "51"}` agrees with. A value whose type the
-checker does not infer is not yet held to the slot's: the result of a `.map` /
-`.fold` / `.zip` / `.flat-map` checks `ok` whatever the slot's type, in a test as
-in an initializer. That is a known gap, not a rule
-([#959](https://github.com/kumikijs/Kumiki/issues/959)). In a
+checker cannot decide, such as a `fold` from `{}`, is held to nothing, in a test
+as in an initializer. In a
 `reducer-test` `expect` ([§8.2.2](#_8-2-2-wildcards)), a `<slots.X>` stands for slot `X`'s
 value, so it is held to that slot's type as a value of `X`'s declared type: on `slot count : Int` and
 `slot label : Text`, `expect.slots: {count: <slots.label>}` is **E0201**.
@@ -202,22 +201,23 @@ On every other trigger but an effect's outcome `$event` has no declared type,
 and its payload is not checked.
 
 A reducer an effect's outcome triggers is handed the result by position, as a
-delivered result is: `<effect>.ok($value, $key)` / `<effect>.err($error, $key)`
+delivered result is: `<effect>.ok($value, $input)` / `<effect>.err($error, $input)`
 ([Language §1.5.2](./language.md#_1-5-2-semantics)). A test writes those
-positions as the `given.event` fields they are named by, `value` on `.ok`,
-`error` on `.err`, and `key`, the input the effect was emitted with:
+positions as fields of `given.event`: `value` on `.ok`, `error` on `.err`, and
+`key`, the input the effect was emitted with:
 `given.event: {type: persist.err, error: "disk full"}` runs
 `on=persist.err($e, _)` with `$e` holding `"disk full"`. Each holds a value of
 the type its bind has ([Language
 §1.6.5](./language.md#_1-6-5-positional-binding)): the result the type the
-effect's `out=` gives it, `Text` on a storage `.err`, and any value where the
-bind has no declared type, as the key never does. Any other field, `el`
-included, is **E0108**, since nothing but the two positions reaches the reducer.
+effect's `out=` gives it (`Text` on a storage `.err`), the input the type its
+`in=` declares, and any value where the bind has no declared type. Any other
+field, `el` included, is **E0108**, since nothing but the two positions reaches
+the reducer.
 A position the trigger binds must be written, as a mock's outcome carries its
 value ([§8.5](#_8-5-effect-mock)): leaving it out is **E0214**, at the
 `given.event` record or, when the test writes no event, at `given`. A position
-the trigger binds as `_` may be left out. The same holds for a reducer a
-`property-test`'s invariant runs, and an `app.error` or `route.error` reducer it
+the trigger binds as `_`, or does not bind, may be left out, and holds any value
+when it is written. The same holds for a reducer a `property-test`'s invariant runs, and an `app.error` or `route.error` reducer it
 runs as well reads none of the three fields, which do not fail the test there.
 Where the invariant also runs a reducer whose trigger types no `$event`, and
 none whose trigger does, that reducer reads whatever field the test writes, so
@@ -303,8 +303,15 @@ test addTodo-basic =
 
 ```
 reducer-test ::= 'reducer-test' identifier
-                 'given'  '=' '{' 'slots' ':' record-lit ',' 'event' ':' event-lit '}'
-                 'expect' '=' '{' 'slots' ':' record-lit ',' 'effects' ':' effect-list '}'
+                 'given'  '=' '{' (reducer-given (',' reducer-given)*)? '}'
+                 'expect' '=' '{' (reducer-state (',' reducer-state)* | 'panic' ':' expr)? '}'
+
+reducer-given ::= 'slots' ':' record-lit | 'event' ':' event-lit | 'mocks' ':' mock-map
+reducer-state ::= 'slots' ':' record-lit | 'effects' ':' effect-list
+
+mock-map     ::= '{' (identifier ':' mock-outcome (',' identifier ':' mock-outcome)*)? '}'
+mock-outcome ::= mock-result | 'delay' '(' expr ',' mock-result ')'
+mock-result  ::= 'ok' '(' expr ')' | 'err' '(' expr ')'
 
 event-lit  ::= '{' 'type' ':' event-type (',' kv)* '}'
 event-type ::= 'ui' '.' ui-kind                  ; aimed with `target`
@@ -339,7 +346,7 @@ test addTodo-empty =
         expect = {panic: "draft cannot be empty"}
 ```
 
-A test that expects a panic passes when the reducer panics with a message that contains `expect.panic`, and fails at `diff at: (panic)` on another message or on no panic. `expect.panic` is a `Text`, a literal or any expression of that type (`"Index " + at.show`, with `at` an `Int` slot); a value of another type is **E0201** (`panic: 5` is `Expected Text but got Int`), since the runner would look for its text inside the message and `panic: 5` would pass on any message that holds a 5. A reducer that panics where its test expects state fails that test as an **unexpected panic**, with the panic's message where the state would be — here, the test above written with `expect = {slots: {todos: {}, draft: ""}}`:
+A test that expects a panic passes when the reducer panics with a message that contains `expect.panic`, and fails at `diff at: (panic)` on another message or on no panic. `expect.panic` is a `Text`, a literal or any expression of that type (`"Index " + at.show`, with `at` an `Int` slot); a value of another type is **E0201** (`panic: 5` is `Expected Text but got Int`), since the runner would look for its text inside the message and `panic: 5` would pass on any message that holds a 5. The empty text is part of every message, so `panic: ""` is [E0718](./errors.md#e0718-test-expects-nothing), and an expression that evaluates to it fails the test at `(panic)`. A panic is expected on its own: `slots` or `effects` beside it would be compared with nothing, so either is [E0717](./errors.md#e0717-test-expect-conflict), under `given.mocks` ([§8.5](#_8-5-effect-mock)) too, where the reducers that ran before the one that panicked have left a state. A reducer that panics where its test expects state fails that test as an **unexpected panic**, with the panic's message where the state would be — here, the test above written with `expect = {slots: {todos: {}, draft: ""}}`:
 
 ```
 FAIL  addTodo-empty
@@ -677,8 +684,8 @@ episode-test ::= 'episode-test'
 
 mock-policy    ::= 'from-log' | 'ignore' | 'ok' '(' expr ')' | 'err' '(' expr ')'
 episode-expect ::= 'slots-equal' ':' (record-lit | 'from-log')
-                 | 'no-panics' ':' bool
-                 | 'no-errors' ':' bool
+                 | 'no-panics' ':' 'true'
+                 | 'no-errors' ':' 'true'
 ```
 
 `slots-equal: from-log` compares the final slots with the values the log recorded: for each slot, the `after` of the last `slot-diffs` entry that names it, in the order the log lists the episodes. A record names the slots to compare and their expected values instead. A `volatile` slot is not written to the log ([Store Layer Syntax](./language.md#_1-4-1-syntax)), so `from-log` leaves it out, even where an older log recorded a write to it; every other slot is expected at the last value the log recorded for it, or at its initial value when the log never wrote it. A record compares every slot it names, `volatile` or not. Either way each slot compares as a `reducer-test` compares a value ([§8.2.2](#_8-2-2-wildcards)), `NaN` matching `NaN`, so a slot no episode writes matches its initial value whatever it holds.
@@ -689,7 +696,7 @@ A slot a bound control wrote is recorded on the `bind` step of that write ([runt
 
 A slot an `app.error` reducer wrote is compared like any other. Replay tells the `app.error` reducers about a replayed reducer's panic and an emit replay refuses, as the run told them ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), so a program that keeps its failures in a slot replays to the value the run recorded. Telling `app.error` does not handle a panic, so `no-panics: true` still fails on it.
 
-`no-panics: true` fails the test when a replayed reducer panics or replay refuses an emit ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), and `no-errors: true` when an effect's `err` reaches no `.err` reducer ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)); each is reported only when its key is `true`. The runner first checks that the log holds an episode, that every episode in it was replayed, that the log carries the result of every `.ok` / `.err` entry reducer, that it carries the result of every `app.init` emit of a bootstrap and replay handed each that reaches a reducer to one, that every emit a `from-log` mock answered found a recorded result ([Use Cases](#_8-6-2-use-cases)) and that replay ran every effect chain to its end (below), then judges these two in that order, both ahead of `slots-equal`, and reports the first that fails. A reducer that panicked writes nothing and emits nothing, and a dropped `err` runs no reducer, so the slots either would have reached keep their old values: compared first, a slot diff would report that symptom in place of its cause.
+`no-panics: true` fails the test when a replayed reducer panics or replay refuses an emit ([runtime.md §10.5.3](./runtime.md#_10-5-3-replay)), and `no-errors: true` when an effect's `err` reaches no `.err` reducer ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)). Leave a key out to allow what it forbids: `true` is the only value either takes, and `false` or any other `Bool` is [E0718](./errors.md#e0718-test-expects-nothing). The runner first checks that the log holds an episode, that every episode in it was replayed, that the log carries the result of every `.ok` / `.err` entry reducer, that it carries the result of every `app.init` emit of a bootstrap and replay handed each that reaches a reducer to one, that every emit a `from-log` mock answered found a recorded result ([Use Cases](#_8-6-2-use-cases)) and that replay ran every effect chain to its end (below), then judges these two in that order, both ahead of `slots-equal`, and reports the first that fails. A reducer that panicked writes nothing and emits nothing, and a dropped `err` runs no reducer, so the slots either would have reached keep their old values: compared first, a slot diff would report that symptom in place of its cause.
 
 ```
 FAIL  bug-2026-05-21

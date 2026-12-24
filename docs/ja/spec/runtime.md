@@ -392,12 +392,11 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
    したがってリストの要素は相異なる必要はない。`[7, 3, 7]` も、1 つの親の下で
    値を共有する 2 つのループも、すべての子を別の key にする。`None` だけの
    リストや表示値が空の要素も同様に区別される。出現回数が key に含まれる前は、
-   前者は重複 key の panic、後者は `_wk` が拒否する空 key だった。唯一の例外は、
-   ソース上の 1 つのループが 1 つの親の子リストに 2 回以上寄与する場合である。
-   `tile Items = for x in xs text(x.show)` を `column(Items, Items)` と使うと
-   1 つのループが 2 回展開され、両方の展開が同じ key を持ち、親は 1. の重複 key
-   の panic になる。それぞれの使用箇所に別のコンテナを与える
-   （`column(row(Items), row(Items))`）。
+   前者は重複 key の panic、後者は `_wk` が拒否する空 key だった。1 つのループが
+   1 つの親の子リストに 2 か所以上から入る場合も、その場所によって別の key に
+   する（3.）。呼び出し側が同じ key を付けたノードは区別しない：
+   `tile Named = Items {key: "k"}` を `column(Named, Named)` と使うと、1 つの
+   明示的な key を 2 回書いたことになり、1. の重複 key の panic になる。
 
    **表示値が相異なる**要素の並べ替えでは、どの要素もその表示値の最初の出現
    なので key は変わらず、上述の再利用の保証はそのまま成り立つ。出現回数から
@@ -450,6 +449,20 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
    ちょうどその 1 つの key が戻る。外側のリストを並べ替えると各ノードの要素が
    移動し、リスト内の並べ替えはノード自身の key で移動する。リストのノードは、
    それを生んだ `for` がどれだけ入れ子でも、呼び出しが置かれたコンテナの子になる。
+
+   key を持たない呼び出しは、リストのノードの key をそのまま残す。1 つのループが、
+   コンテナに書かれた子の 2 つ以上からその子リストに入るとき —
+   `tile Items = for x in xs text(x.show)` を `column(Items, Items)` と使うとき —
+   そのままでは両方の展開が同じ key を持つ。そこで、そのような子はそれぞれ
+   自身の**場所**、すなわちコンテナに書かれた子の中での 0 から数えた位置で
+   リストを名指し、ノードは組 `[place, nodeKey]` を key とする（上と同じように
+   伸ばす）。場所は JSON 配列の中の数値であり、呼び出し側の key は文字列なので、
+   両者が一致することはない。`when`・`if`・`match` の分岐は合わせて 1 つの
+   書かれた子なので、ある分岐の呼び出しが別の分岐の呼び出しに替わる再描画でも、
+   2 つのリストに共通する要素は保たれる。`column(Rows(pinned), Rows(rest))` で
+   `rest` から `pinned` へ移った行のように、ある場所から別の場所へ移った要素は、
+   移った先で新しい要素になる。ループがほかの場所からそのコンテナに入らない子は、
+   key をそのまま保つ。
 4. **`TileWhen` / `TileIf` / `TileMatch`** は透過。タイルを emit する分岐に
    暗黙 key を素通しで伝える。
 
@@ -773,7 +786,7 @@ step が付く episode は、いま開いている episode ではなく、その
 
 ### 10.4.5 結果の配送 {#_10-4-5-delivery-of-results}
 
-effect 完了時、結果を `<effect-name>.ok($value, $key)` / `<effect-name>.err($error, $key)` イベントとしてランタイムに通知。マッチする reducer が実行される。
+effect 完了時、結果を `<effect-name>.ok($value, $input)` / `<effect-name>.err($error, $input)` イベントとしてランタイムに通知。マッチする reducer が実行される。
 
 1 つのリクエストが配送する結果は**ちょうど 1 つ**である。invoke が例外を投げた場合は、それがそのリクエストの err になる。`{kind, value}` の結果以外のものに解決した invoke（`return` のないホストのプロバイダなど）も、例外を投げたものとして同じく err になる。`Text` で失敗する effect（[http.md §6.7](./http.md#_6-7-storage-effects)）では、その `.err` reducer は投げられた値のテキストをその `Text` として受け取り、それ以外の effect では [stdlib.md §2.5](./stdlib.md#_2-5-standard-capabilities) の `{message: Text}` を受け取る。
 
@@ -783,7 +796,7 @@ effect 完了時、結果を `<effect-name>.ok($value, $key)` / `<effect-name>.e
 
 `app.init` エントリの `latest-per-key` の key での throw も、リクエストの起動の中での throw と同じように報告される。ただし、まだどのリクエストも起動していない：そのエントリを emit する reducer 本体は無いので、マウントがエントリを dispatch するときにその key を読む（[http.md §6.4](./http.md#_6-4-cancellation)）。報告の `location` はエントリの effect を名指す。そのエントリのリクエストは実行されず、後続のエントリは引き続き dispatch され、アプリはマウントされる。マウントが `app.init` を dispatch している間、アプリの episode は開いていないので、どの episode も step を受け取らず、報告の `episode-id` は `None` である。ただし、マウントの時点でホストの episode logger が episode を開いている場合 —— その logger を共有する別のアプリが開いたものなど —— は、その episode が step を受け取り、報告はそれを名指す。
 
-サーバパス（[§10.6.1](#_10-6-1-ssr)）も、`app.init` の連鎖にある effect の結果を同じように配送する：effect は同じ `retry`（[§10.4.4](#_10-4-4-retry)）のもとで走り、throw した invoke は同じ `.err` の値で失敗し、マッチする reducer には同じ `$value` / `$error` と同じ `$key` が渡される。hydration は `app.init` を再実行しない（[§10.6.2](#_10-6-2-hydration)）ので、サーバが計算したものが hydrate されたページに残り、それはマウントが計算するものと同じである。
+サーバパス（[§10.6.1](#_10-6-1-ssr)）も、`app.init` の連鎖にある effect の結果を同じように配送する：effect は同じ `retry`（[§10.4.4](#_10-4-4-retry)）のもとで走り、throw した invoke は同じ `.err` の値で失敗し、マッチする reducer には同じ `$value` / `$error` と同じ `$input` が渡される。hydration は `app.init` を再実行しない（[§10.6.2](#_10-6-2-hydration)）ので、サーバが計算したものが hydrate されたページに残り、それはマウントが計算するものと同じである。
 
 ### 10.4.6 標準 capability の実装
 
