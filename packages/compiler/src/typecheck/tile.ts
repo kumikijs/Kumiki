@@ -79,7 +79,7 @@ import {
   armScope,
   checkArmsAfterNestedMatch,
   checkPatternAgainstType,
-  checkPatternBindsAreDistinct,
+  checkPatternBinds,
   matchedType,
 } from "./patterns.ts";
 import { checkA11y, checkBuiltinProp, checkButtonType, checkIconName } from "./tile-props.ts";
@@ -525,7 +525,7 @@ export function checkTileExpr(
       const scrutType = matchedType(inferType(t.scrutinee, sym, ctx), t.arms, sym);
       let patternsFit = true;
       checkArms(t.arms, ctx, (arm, inner) => {
-        checkPatternBindsAreDistinct(arm.pattern, errors);
+        checkPatternBinds(arm.pattern, errors);
         const before = errors.length;
         checkPatternAgainstType(arm.pattern, scrutType, sym, errors, inner);
         if (errors.length > before) patternsFit = false;

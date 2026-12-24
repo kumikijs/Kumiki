@@ -53,7 +53,7 @@ export function checkBindTargetSteps(
     switch (step.kind) {
       case "Index": {
         const at = indexStep(inferType(step.base, sym, ctx), sym);
-        checkIndexIsPlace(at, step, "bind", errors);
+        checkIndexIsPlace(at, step, "bind", sym, errors, ctx);
         // Past an index that names no place, the target names none, so later steps are not judged.
         if (at.kind === "no-place") return;
         break;

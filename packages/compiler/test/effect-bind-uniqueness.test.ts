@@ -8,7 +8,7 @@ function app(binds: string, body = 'seen := "x"'): string {
   return `slot seen : Text = ""
 
 effect ping cap=log.write
-            in=Unit
+            in=Text
             out=Result(Text, Text)
             map-request={level: "info", message: "p"}
 
@@ -78,6 +78,7 @@ describe("a bind list's names are distinct", () => {
 
   it("keeps the duplicate in scope, so the body's reads do not cascade", () => {
     expect(codesOf(app("dup, dup", "seen := dup"))).toEqual(["E0123"]);
+    expect(codesOf(app("dup, dup", "seen := dup.nope"))).toEqual(["E0123"]);
   });
 });
 
