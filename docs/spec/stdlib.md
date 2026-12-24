@@ -71,7 +71,7 @@ A program uses these names without declaring them. `PanicInfo`, `RouteErrorInfo`
 
 ## 2.2 Collection Methods
 
-**An argument has its parameter's type.** In the signatures of §2.2.1–§2.2.3, `K` and `V` are a `Map(K, V)`'s key and value types and `T` is a `Set(T)`'s or a `List(T)`'s element type. A parameter of one of those types takes a value of it, and the `other` of `merge` / `union` / `intersect` / `diff` / `concat` is another container of the receiver's type:
+**An argument has its parameter's type.** In the signatures of §2.2.1–§2.2.5, `K` and `V` are a `Map(K, V)`'s key and value types, `T` is a `Set(T)`'s or a `List(T)`'s element type and the payload of an `Option(T)`'s `Some` or a `Result(T, E)`'s `Ok`, and `E` is the payload of a `Result(T, E)`'s `Err`. A parameter of one of those types takes a value of it, and the `other` of `merge` / `union` / `intersect` / `diff` / `concat` / `or` is another value of the receiver's type. A parameter of a `Text` or a `Time` member, like the `Int` or the `Text` of a `List` member, has the one type its signature names, not one taken from the receiver:
 
 | Receiver | Parameter | Members |
 |---|---|---|
@@ -82,8 +82,17 @@ A program uses these names without declaring them. `PanicInfo`, `RouteErrorInfo`
 | | `other`, a `Set(T)` | `union` / `intersect` / `diff` |
 | `List(T)` | the element, `T` | `push` / `prepend` / `contains` |
 | | `other`, a `List(T)` | `concat` |
+| | an `Int`, as the index of `xs[i]` is | `get` / `chunk` / `slice`, both of its arguments |
+| | a `Text` | `join` |
+| `Option(T)` | `other`, an `Option(T)` | `or` |
+| `Result(T, E)` | `other`, a `Result(T, E)` | `or` |
+| `Text` | a `Text` | `starts-with` / `ends-with` / `contains` / `split` / `replace`, both of its arguments |
+| | an `Int` | `slice`, both of its arguments |
+| `Time` | a `Duration` | `plus` / `minus` |
+| | a `Time` | `diff` |
+| | a `Text` | `format` |
 
-An argument is checked against that type the way a value written to a place of the type is, so a mismatch is [E0201](./errors.md#e0201-type-mismatch) at the argument: `xs.push("3")` on a `List(Int)` is reported at `"3"`, as `xs := ["3"]` is, and `m.insert(1, 0)` on a `Map(Text, Int)` at the `1`. The same rule admits what a slot admits — an `Int` where a `Float` is the element, `None` where an `Option(T)` is, a `Text` where the key is declared `nominal Text`. The other parameters are not the receiver's to type: a fragment other than `update`'s, the separator of `join`, the initial accumulator of `fold`, and the element type of `zip`'s `other`, which is any `List(U)` (one that is no `List` is E0201 at the argument); the `default` of `get-or` is checked against what the call answers, and the index of `List.get`, the bounds of `slice` and the size of `chunk` against `Int`, as `xs[i]`'s is ([E0201](./errors.md#e0201-type-mismatch)). Where the checker cannot decide the receiver's type, no argument is read against a parameter type, though each argument's own expression is still checked. That is the accumulator `$1` of a `fold` from `{}` and that `fold`'s result, and the result of a `fn` with no `->` whose body's type is not decided. So `xs.fold({}, $1.add($2)).add("w")` on a `List(Int)` passes `check`. That is a gap in what the checker resolves, not a rule a program may rely on. A receiver that is itself a call is typed by what it answers ([Language §1.8.6](./language.md#_1-8-6-partial-application-and-higher-order-functions)): `xs.map($1 * 2).push("w")` is E0201 at `"w"`.
+A call passes the arguments its signature lists, no fewer and no more ([E0213](./errors.md#e0213-call-arity-mismatch)); only the `end` of `slice` may be left out. An argument is checked against that type the way a value written to a place of the type is, so a mismatch is [E0201](./errors.md#e0201-type-mismatch) at the argument: `xs.push("3")` on a `List(Int)` is reported at `"3"`, as `xs := ["3"]` is, and `m.insert(1, 0)` on a `Map(Text, Int)` at the `1`. `s.replace("-", 3)` on a `Text` is reported at the `3`, and `t.plus("1")` on a `Time` at the `"1"`. A receiver that leaves one of those types open, as `[]`, `None` and `Err("x")` do, takes a value of any type there, and the call's answer has the type that value makes it: `[].push("a")` is a `List(Text)` and `Err("x").or(Ok(1))` a `Result(Int, Text)`. So `Err("x").or(Ok("a"))` written to a `Result(Int, Text)` is E0201 at the call, and `[].push(1).push("a")` is E0201 at the `"a"`. The same rule admits what a slot admits — an `Int` where a `Float` is the element, `None` where an `Option(T)` is, a `Text` where the key is declared `nominal Text`. The other parameters of a collection are not the receiver's to type: a fragment other than `update`'s, the initial accumulator of `fold`, and the element type of `zip`'s `other`, which is any `List(U)` (one that is no `List` is E0201 at the argument); the `default` of `get-or` is checked against what the call answers. Where the checker cannot decide the receiver's type, no argument is read against a parameter type, though each argument's own expression is still checked. That is the accumulator `$1` of a `fold` from `{}` and that `fold`'s result, and the result of a `fn` with no `->` whose body's type is not decided. So `xs.fold({}, $1.add($2)).add("w")` on a `List(Int)` passes `check`. That is a gap in what the checker resolves, not a rule a program may rely on. A receiver that is itself a call is typed by what it answers ([Language §1.8.6](./language.md#_1-8-6-partial-application-and-higher-order-functions)): `xs.map($1 * 2).push("w")` is E0201 at `"w"`.
 
 ### 2.2.1 Map(K, V)
 
@@ -146,7 +155,7 @@ filter(pred)                : Set(T)
 to-list                     : List(T)
 ```
 
-**A Set literal is a Set.** A Set is written `{}` when empty, or as a list literal wherever a `Set` is declared: `slot s : Set(Int) = [5, 5]` is the Set of one member `5`. It is the same value `{}.add(5).add(5)` builds, so `s.has(5)` is `true`, `s.size` is `1`, and `s.add(5)` still has one member. "Declared" means any position the checker reads against a type — for example a slot, a record field, a `fn` parameter or return value, a reducer write, a `let … in` body, an element of a `List(Set(T))`, a value of a `Map(K, Set(T))` or the index of a `Map(Set(T), V)`, an argument whose parameter is a `Set` type ([§2.2](#_2-2-collection-methods)) — the element of `List.push` / `contains` on a `List(Set(T))`, a key or value of `Map.insert` on a `Map` of Sets — and a test's slot values, expected effect arguments and mocked results. The argument of `union` / `intersect` / `diff` is another `Set(T)` of the receiver's type, so a `List`, a `Set` of another element type or an `Option(Set(T))` there is [E0201](./errors.md#e0201-type-mismatch).
+**A Set literal is a Set.** A Set is written `{}` when empty, or as a list literal wherever a `Set` is declared: `slot s : Set(Int) = [5, 5]` is the Set of one member `5`. It is the same value `{}.add(5).add(5)` builds, so `s.has(5)` is `true`, `s.size` is `1`, and `s.add(5)` still has one member. "Declared" means any position the checker reads against a type — for example a slot, a record field, a `fn` parameter or return value, a reducer write, a `let … in` body, an element of a `List(Set(T))`, a value of a `Map(K, Set(T))` or the index of a `Map(Set(T), V)`, an argument whose parameter is a `Set` type ([§2.2](#_2-2-collection-methods)) — the element of `List.push` / `contains` on a `List(Set(T))`, a key or value of `Map.insert` on a `Map` of Sets — and a test's slot values, expected effect arguments and mocked results. The argument of `union` / `intersect` / `diff` is another `Set(T)` of the receiver's type, so a `List`, a `Set` of another element type or an `Option(Set(T))` there is [E0201](./errors.md#e0201-type-mismatch). A map literal with entries is a `Map`, though the empty one is a Set too, so `{"a": 5}` where a `Set(Text)` is declared is E0201 `Expected Set(Text) but got Map(Text, Int)` at the literal, whatever its values are: write `["a"]`.
 
 Where the checker cannot decide the receiver's type, neither rule applies: the accumulator `$1` of a `fold` whose init is `{}` — `nums.fold({}, $1.union([2]))`, where `{}` is both the empty Map and the empty Set — has no type, so the argument is neither checked nor built as a Set, and stays an array. An init of a decided type gives the accumulator a type ([§2.2.3](#_2-2-3-list-t)): from a `Set(Int)` slot `seen`, `nums.fold(seen, $1.union([2]))` builds the argument as a Set. A fragment over a `List(Set(T))` is not such a place: there `$1` is the element, typed `Set(T)` ([§2.2.3](#_2-2-3-list-t)), so `groups.map($1.union([2]).to-list)` builds the argument as a Set and reads its keys back as `T`. That is a gap in what the checker resolves, not a rule a program may rely on. A member is keyed the way `add` keys it, so a literal of records or variants holds exactly what the `add` chain of the same members holds, keyed as the paragraphs below say.
 
@@ -180,7 +189,7 @@ filter(pred)                : List(T)
 contains(x)                 : Bool
 find(pred)                  : Option(T)
 fold(init, expr)            : Acc              ; within expr, $1=acc, $2=elem
-join(sep)                   : Text             ; T is Text
+join(sep)                   : Text             ; T is Text, and sep is
 chunk(n)                    : List(List(T))    ; n is Int
 zip(other)                  : List(Tuple(T, U))
 ```
@@ -191,6 +200,14 @@ is `true` and `[Some(1), Some(1), None].unique` is `[Some(1), None]`. `unique` k
 the first occurrence of each value, in order. A `Decoder` has no `==`, so on a `List`
 whose element type is or holds one each is [E0201](./errors.md#e0201-type-mismatch).
 
+`join(sep)` writes each element as it is, so it takes a `List(Text)`, a `nominal` or a `where` over
+`Text` included. On any other list it is [E0201](./errors.md#e0201-type-mismatch) at the call (one
+whose element type is still open, as `[]`'s is, is not checked): with `nums : List(Int)`,
+`nums.join(", ")` is written `nums.map($1.show).join(", ")`. `map` takes a pair apart, so one is
+written with both its halves: `m.entries.map($1.show + " " + $2.show).join(", ")`. The message
+suggests a `map` only where it leaves nothing out, so none for a list of `Option`s, whose `show` is
+the tag alone.
+
 **Parenthesis-free shortcut**: argument-less methods (`is-empty` / `length` / `reverse` / `sort` / `unique` / `head` / `tail` / `last`) **can omit `()` and be written like a field**:
 
 ```kumiki fragment
@@ -200,7 +217,7 @@ fn empty() -> Bool = todos.is-empty           # same as above
 fn norm() -> List(Todo) = todos.reverse       # same as above
 ```
 
-> **Dispatch rule.** `recv.m` is dispatched by the **inferred type** of `recv`, not by name: if `recv` is a record with a field `m`, it reads the field; if `recv` is a stdlib type with method `m`, it uses the shortcut. So a record field literally named like a method (`node.head` on `{head, …}`) is read as the field — not shadowed. When the receiver type is **known** and `m` is neither a field nor a member, it is a compile error ([errors E0108](./errors.md#e0108-undef-member)). A member is a name listed for **that** receiver in §2.2.1–§2.2.10 (and `show`, which every value has — on an `EffectId` it is [E0204](./errors.md#e0204-effect-id-misuse), not E0108, §2.2.7) — a name listed for another receiver is not one: a `List` has `length`, not `size`, and a `Result` has no `filter` even though a `Map` has one. A `Duration` is a `nominal Int`, so it has the `Int` members and `to-ms`. A union has no member table, and the runtime reads a member off the variant object the value holds. Its members are `show`; each of `is-some` / `is-none` (§2.2.4) and `is-ok` / `is-err` (§2.2.5) whose tag it names, a `Bool` that tests the tag alone; and the other members of `Option` or `Result` where every variant is one of that type's tags, carrying a payload where the tag does (`Some(T)` and `None`, `Ok(T)` and `Err(E)`). Those read the union as that type, and their results are typed as on it, but a result of the receiver's own type is the union itself: `type Pick = Some(Int) | None` reads as an `Option(Int)`, so `.get-or(0)` on it is an `Int`, and `.get-or(0, 1)` and `.get(0)` are [E0213](./errors.md#e0213-call-arity-mismatch), as on an `Option(Int)`, while `.filter($1 > 0)` and `.or(None)` are a `Pick`, not an `Option(Int)`. Any other name is E0108, a `List`'s or a `Map`'s member as much as a field, whatever the variants' payloads declare ([E0108's union paragraph](./errors.md#e0108-undef-member)): `.filter` on `type Box(T) = Full(T) | Empty` is refused, since the runtime would read the variant object as a `Map`, and so is `.get` on `type Health = Ok | Degraded | Down`, which would hand `Degraded` back as the payload. When the receiver type can't be inferred (e.g. an untyped reducer payload), the name-based dispatch is used unchanged.
+> **Dispatch rule.** `recv.m` is dispatched by the **inferred type** of `recv`, not by name: if `recv` is a record with a field `m`, it reads the field; if `recv` is a stdlib type with method `m`, it uses the shortcut. So a record field literally named like a method (`node.head` on `{head, …}`) is read as the field — not shadowed. When the receiver type is **known** and `m` is neither a field nor a member, it is a compile error ([errors E0108](./errors.md#e0108-undef-member)). A member is a name listed for **that** receiver in §2.2.1–§2.2.10 (and `show`, which every value has — on an `EffectId` it is [E0204](./errors.md#e0204-effect-id-misuse), not E0108, §2.2.7) — a name listed for another receiver is not one: a `List` has `length`, not `size`, and a `Result` has no `filter` even though a `Map` has one. A `Duration` is a `nominal Int`, so it has the `Int` members and `to-ms`. A union has no member table, and the runtime reads a member off the variant object the value holds. Its members are `show`; each of `is-some` / `is-none` (§2.2.4) and `is-ok` / `is-err` (§2.2.5) whose tag it names, a `Bool` that tests the tag alone; and the other members of `Option` or `Result` where every variant is one of that type's tags, carrying a payload where the tag does (`Some(T)` and `None`, `Ok(T)` and `Err(E)`). Those read the union as that type, and their results are typed as on it, but a result of the receiver's own type is the union itself: `type Pick = Some(Int) | None` reads as an `Option(Int)`, so `.get-or(0)` on it is an `Int`, and `.get-or(0, 1)` and `.get(0)` are [E0213](./errors.md#e0213-call-arity-mismatch), as on an `Option(Int)`, while `.filter($1 > 0)` and `.or(None)` are a `Pick`, not an `Option(Int)`, and the `other` of `.or` is a `Pick` too. Any other name is E0108, a `List`'s or a `Map`'s member as much as a field, whatever the variants' payloads declare ([E0108's union paragraph](./errors.md#e0108-undef-member)): `.filter` on `type Box(T) = Full(T) | Empty` is refused, since the runtime would read the variant object as a `Map`, and so is `.get` on `type Health = Ok | Degraded | Down`, which would hand `Degraded` back as the payload. When the receiver type can't be inferred (e.g. an untyped reducer payload), the name-based dispatch is used unchanged.
 
 **The lambda arguments of `map` / `filter` / `find` / `sort-by`** are decided by the receiver's **type**, not by the value at run time:
 - An element that is a `Tuple(A, B)` — the `[k, v]` pair `.entries` produces — is taken apart: `$1` is its first half, `$2` its second. Example: `m.entries.sort-by($2.createdAt).map($1)` with `$1=key`, `$2=value`. An `Option` / `Result` holding a `Tuple(A, B)` is taken apart the same way.
@@ -265,12 +282,12 @@ is-empty                    : Bool
 upper                       : Text
 lower                       : Text
 trim                        : Text
-starts-with(s)              : Bool
-ends-with(s)                : Bool
-contains(s)                 : Bool
-split(sep)                  : List(Text)
-replace(from, to)           : Text
-slice(start, end)           : Text
+starts-with(s)              : Bool             ; s is Text
+ends-with(s)                : Bool             ; s is Text
+contains(s)                 : Bool             ; s is Text
+split(sep)                  : List(Text)       ; sep is Text
+replace(from, to)           : Text             ; from and to are Text
+slice(start, end)           : Text             ; start and end are Int; without end, to the text's end
 parse-int                   : Option(Int)
 parse-float                 : Option(Float)
 ```
@@ -315,10 +332,10 @@ At run time a Map is an object like a record, a Set an object of its members, an
 ```
 Time.now                    : Time            ; the current time — the builtin now (§2.4.2)
 Time.parse(text)            : Option(Time)    ; ISO8601
-plus(duration)              : Time
-minus(duration)             : Time
-diff(other)                 : Duration        ; the receiver minus other
-format(pattern)             : Text            ; "yyyy-MM-dd HH:mm"
+plus(duration)              : Time            ; duration is Duration
+minus(duration)             : Time            ; duration is Duration
+diff(other)                 : Duration        ; other is Time; the receiver minus other
+format(pattern)             : Text            ; pattern is Text, "yyyy-MM-dd HH:mm"
 to-ms                       : Int             ; milliseconds since the Unix epoch
 ```
 
@@ -658,7 +675,7 @@ Three cases are decided here rather than left to the implementation:
 
 Neither of the first two stops a program, and neither is silent where it can be seen: when the template is a **literal**, its placeholders are counted against the call's arguments and a disagreement in either direction is [W0214](./errors.md#w0214-fmt-placeholder-argument-mismatch-warning). A template that is an expression carries no count to check, and is answered by the rules above at runtime.
 
-The call is counted ([E0213](./errors.md#e0213-call-arity-mismatch)) against the signature above — the template is all that is required, because a template with no placeholders takes no arguments.
+The call is counted ([E0213](./errors.md#e0213-call-arity-mismatch)) against the signature above — the template is all that is required, because a template with no placeholders takes no arguments. The template is a `Text`, and anything else there is [E0201](./errors.md#e0201-type-mismatch): `fmt(n, "{0} items")` with `n : Int` has its two arguments the wrong way round. An argument after it is not held to a type, since it is rendered; an opaque handle, there or as the template, is [E0204](./errors.md#e0204-effect-id-misuse) instead.
 
 When you concatenate `Text` with another type using `+`, the equivalent of `show` is called automatically ([§2.2.7](#_2-2-7-int-float)): `"p: " + {name: "ada"}` is `p: {name: "ada"}`.
 

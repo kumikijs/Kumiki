@@ -283,12 +283,15 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `114-unit-value.kumiki` | slot, reducer, fn, tile | 標準ライブラリ | [§2.1](./stdlib.md#_2-1-ビルトイン型) |
 | `115-fn-name-fragment.kumiki` | slot, reducer, fn, tile | コア | [§1.8.6](./language.md#_1-8-6-部分適用と高階関数) |
 | `116-emit-id-after-key-write.kumiki` | slot, effect, reducer, tile | HTTP/Storage | [§6.4](./http.md#_6-4-cancellation) |
+| `117-option-or.kumiki` | type, slot, reducer, tile, fn | 標準ライブラリ | [§2.2.4](./stdlib.md#_2-2-4-option-t) [§2.2.5](./stdlib.md#_2-2-5-result-t-e) |
+| `118-slice-to-the-end.kumiki` | slot, reducer, tile | 標準ライブラリ | [§2.2.3](./stdlib.md#_2-2-3-list-t) [§2.2.6](./stdlib.md#_2-2-6-text) |
 | `119-effect-payload-bind-types.kumiki` | type, slot, effect, reducer, tile | コア | [§1.6.5](./language.md#_1-6-5-positional-binding) |
 | `120-http-config-value-types.kumiki` | slot, effect, reducer, tile, app | HTTP/Storage | [§6.3.1](./http.md#_6-3-1-injecting-global-headers) |
 | `121-boundary-fallback-input.kumiki` | type, slot, reducer, tile | ライフサイクル | [§7.3](./lifecycle.md#_7-3-エラー境界-タイル単位) |
 | `122-value-equality.kumiki` | type, slot, reducer, tile | コア | [§1.9.4](./language.md#_1-9-4-演算子の型) |
 | `123-one-key-per-value.kumiki` | type, slot, reducer, tile | 標準ライブラリ | [§2.2.1](./stdlib.md#_2-2-1-map-k-v) |
 | `124-set-literal.kumiki` | type, slot, reducer, tile, fn | 標準ライブラリ | [§2.2.2](./stdlib.md#_2-2-2-set-t) |
+| `125-join-writes-text.kumiki` | type, slot, reducer, tile | 標準ライブラリ | [§2.2.3](./stdlib.md#_2-2-3-list-t) |
 | `127-http-query-string.kumiki` | type, slot, effect, reducer, tile | HTTP/Storage | [§6.1.2](./http.md#_6-1-2-standard-effect) |
 | `128-http-body-variants.kumiki` | slot, effect, reducer, tile | HTTP/Storage | [§6.1.3](./http.md#_6-1-3-httpbody-型) |
 | `129-http-decode-failure.kumiki` | type, slot, effect, reducer, tile | HTTP/Storage | [§6.5](./http.md#_6-5-リトライ) |

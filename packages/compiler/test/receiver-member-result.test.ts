@@ -28,6 +28,8 @@ const DEFAULTS: Record<string, string> = {
   "Option(Int)": "None",
   "Option(Float)": "None",
   "Result(Int, Text)": 'Err("e")',
+  Time: "now",
+  Duration: "Duration.s(1)",
 };
 
 const program = (body: string): string =>
@@ -150,8 +152,22 @@ describe("a member whose result the receiver decides resolves to that result", (
     expect(rejects("Text", expr)).toBe(true);
   });
 
-  it.each(['xs.join(",")'])("%s is a Text", (expr) => {
+  it.each(['ts.join(",")'])("%s is a Text", (expr) => {
     expect(rejects("Int", expr)).toBe(true);
+  });
+
+  it.each([
+    "inst.plus(dur)",
+    "inst.minus(dur)",
+    "inst.diff(inst)",
+    "inst.to-ms",
+    "dur.to-ms",
+  ])("%s is not a Text", (expr) => {
+    expect(rejects("Text", expr)).toBe(true);
+  });
+
+  it('inst.format("yyyy") is a Text', () => {
+    expect(rejects("Int", 'inst.format("yyyy")')).toBe(true);
   });
 
   it.each(["res.to-option", "res.or(res)"])("%s is not the ok type", (expr) => {
@@ -179,6 +195,14 @@ describe("every entry answers its member's exact type", () => {
     ["List(Text)", 'txt.split(",")'],
     ["Option(Int)", "txt.parse-int"],
     ["Option(Float)", "txt.parse-float"],
+    // Time
+    ["Time", "inst.plus(dur)"],
+    ["Time", "inst.minus(dur)"],
+    ["Duration", "inst.diff(inst)"],
+    ["Text", 'inst.format("yyyy")'],
+    ["Int", "inst.to-ms"],
+    // Duration
+    ["Int", "dur.to-ms"],
     // Map
     ["Int", "m.size"],
     ["Bool", "m.is-empty"],
@@ -220,7 +244,7 @@ describe("every entry answers its member's exact type", () => {
     ["List(Int)", "xs.sort-by($1)"],
     ["List(Int)", "xs.unique"],
     ["List(Int)", "xs.filter($1 > 1)"],
-    ["Text", 'xs.join(",")'],
+    ["Text", 'ts.join(",")'],
     ["List(List(Int))", "xs.chunk(2)"],
     // Option
     ["Bool", "opt.is-some"],
@@ -333,14 +357,6 @@ describe("what stays undecidable", () => {
 
   it("says nothing about a fold from `{}`, the empty Map and the empty Set alike", () => {
     expect(codesOf(withSink("Text", "xs.fold({}, $2)"))).toEqual([]);
-  });
-
-  it.each([
-    "dur.to-ms",
-    'inst.format("yyyy")',
-    "inst.diff(inst)",
-  ])("%s stays undecidable, being another family", (expr) => {
-    expect(codesOf(withSink("List(Int)", expr))).toEqual([]);
   });
 
   it("pow stays undecidable", () => {
