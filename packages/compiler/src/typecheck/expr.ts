@@ -743,7 +743,8 @@ function orderingFamily(t: TypeExpr | null, sym: SymbolTable): string | null {
 
 /**
  * E0201 for a `List` member whose signature takes only some element types, on a list of another:
- * `contains` and `unique` compare elements with `==`, and `join` puts each into the text as it is.
+ * `contains` and `unique` compare elements with `==`, `sort` with `<`, and `join` puts each into the
+ * text as it is.
  * A Set's and a Map's members compare keys, but a key type holding a Decoder is refused where it is
  * written, and a Map literal's at its key.
  */
@@ -784,6 +785,13 @@ function elementProblem(element: TypeExpr, member: string, sym: SymbolTable): st
       const held = heldDecoder(element, sym);
       if (!held) return null;
       return `cannot compare elements of type ${typeToString(element)}: ${noEquality(element, held)}`;
+    }
+    case "sort": {
+      if (!isKnown(element, sym) || orderingFamily(element, sym) !== null) return null;
+      const refused = `orders its elements as "<" does, which needs a number, Text or Time, but these are ${typeToString(element)}`;
+      // A handle has no member to make a key of.
+      if (opaqueHandleOf(element, sym) !== undefined) return refused;
+      return `${refused} — sort-by orders them by a key`;
     }
     case "join": {
       if (!isKnown(element, sym) || isPrimNamed(element, sym, "Text")) return null;
