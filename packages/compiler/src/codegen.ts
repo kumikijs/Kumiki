@@ -29,6 +29,7 @@ import { bindReaderDecls, genRouteTile, genTile } from "./codegen/emit-tile.ts";
 import { analyzeRuntimeUsage, emitImportHeader } from "./codegen/imports.ts";
 import { nestedRefinements } from "./codegen/nested-refinements.ts";
 import { showShapes } from "./codegen/show-shapes.ts";
+import { keyedByPlace } from "./loop-places.ts";
 import { STDLIB_TYPES } from "./stdlib-types.ts";
 
 export type CodegenOptions = {
@@ -97,6 +98,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     decoders: decoders({ types }, refinements),
     usedReaders: new Set(),
     showShapes: showShapes(),
+    keyedByPlace: keyedByPlace((name) => tiles.find((t) => t.name === name)),
   };
 
   const lines: string[] = [];

@@ -1,6 +1,6 @@
 import { indexPlaceType, unaliasType } from "../assignable.ts";
 import type { Expr, TileArg, TileDef, TileExpr, TileProp, TypeExpr } from "../ast.ts";
-import { isTileExpr, writtenProp } from "../ast.ts";
+import { isTileExpr } from "../ast.ts";
 import { bindTarget, targetAsWritten } from "../bind-target.ts";
 import { BUILTIN_TILES, contentArg, positionalIsTile, tileNamedAt } from "../builtins.ts";
 import { TIME_INPUT_PATTERNS } from "../input-bind.ts";
@@ -105,7 +105,7 @@ function placesOneNode(def: TileDef, gen: GenCtx, known = new Map<string, boolea
   return answer;
 }
 
-function loopName(t: Loop, gen: GenCtx): LoopName {
+function loopName(t: TileExpr & { kind: "TileFor" }, gen: GenCtx): LoopName {
   let names = loopNames.get(gen.tiles);
   if (!names) {
     const table = new Map<TileExpr, LoopName>();
@@ -162,52 +162,6 @@ function forEachLoop(t: TileExpr, f: (loop: TileExpr & { kind: "TileFor" }) => v
       throw new Error(`forEachLoop: unhandled tile kind ${(unhandled as TileExpr).kind}`);
     }
   }
-}
-
-type Loop = TileExpr & { kind: "TileFor" };
-
-const loopsOfTiles = new WeakMap<readonly TileDef[], Map<TileDef, ReadonlySet<Loop>>>();
-
-/**
- * The loops whose nodes `t` puts straight into the container it stands in. The outermost ones
- * only, since a loop's name leads the key of every node under it, and none under a call that
- * carries its own `{key: …}`, which leads theirs.
- */
-function loopsPlacedBy(t: TileExpr, gen: GenCtx): ReadonlySet<Loop> {
-  switch (t.kind) {
-    case "TileFor":
-      return new Set([t]);
-    case "TileWhen":
-      return loopsPlacedBy(t.body, gen);
-    case "TileIf":
-      return union([t.consequent, t.alternate].map((b) => loopsPlacedBy(b, gen)));
-    case "TileMatch":
-      return union(t.arms.map((arm) => loopsPlacedBy(arm.body, gen)));
-    case "TileCall": {
-      if (BUILTIN_TILES.has(t.name) || writtenProp(t, "key")) return new Set();
-      const def = gen.tiles.find((x) => x.name === t.name);
-      return def ? loopsPlacedByTile(def, gen) : new Set();
-    }
-  }
-}
-
-function loopsPlacedByTile(def: TileDef, gen: GenCtx): ReadonlySet<Loop> {
-  let known = loopsOfTiles.get(gen.tiles);
-  if (!known) {
-    known = new Map();
-    loopsOfTiles.set(gen.tiles, known);
-  }
-  const found = known.get(def);
-  if (found) return found;
-  const fallback = gen.tiles.find((x) => x.name === def.errorBoundary);
-  const own = loopsPlacedBy(def.body, gen);
-  const loops = fallback ? union([own, loopsPlacedByTile(fallback, gen)]) : own;
-  known.set(def, loops);
-  return loops;
-}
-
-function union<T>(sets: readonly ReadonlySet<T>[]): ReadonlySet<T> {
-  return new Set(sets.flatMap((s) => [...s]));
 }
 
 export function tileExprJs(
@@ -751,34 +705,23 @@ function collectChildren(
   ctx: EvalCtx,
   enclosingTiles?: EnclosingTiles,
 ): string {
-  const parts: { js: string; loops: ReadonlySet<Loop> }[] = [];
+  const parts: string[] = [];
+  const placed = gen.keyedByPlace(container, args);
+  const push = (a: TileArg, js: string): void => {
+    parts.push(placed.has(a) ? `_place(${js}, ${parts.length})` : js);
+  };
   for (const a of args) {
     if (a.name) continue; // skip named args at container level
     const v = a.value;
     if (isTileExpr(v)) {
-      parts.push({
-        js: tileExprJs(v, gen, ctx, enclosingTiles),
-        loops: loopsPlacedBy(v, gen),
-      });
+      push(a, tileExprJs(v, gen, ctx, enclosingTiles));
       continue;
     }
     // The program's tile, never a builtin of its name, as the checker reads it.
     const named = tileNamedAt(container, a, (name) => gen.tiles.find((x) => x.name === name));
-    if (named) {
-      parts.push({
-        js: userTileCallJs(named.call, named.def, gen, ctx, enclosingTiles),
-        loops: loopsPlacedByTile(named.def, gen),
-      });
-    } else if (v.kind === "Ref") parts.push({ js: "null", loops: new Set() });
+    if (named) push(a, userTileCallJs(named.call, named.def, gen, ctx, enclosingTiles));
+    else if (v.kind === "Ref") parts.push("null");
   }
-  const placed = new Set<Loop>();
-  const repeated = new Set<Loop>();
-  for (const { loops } of parts) {
-    for (const loop of loops) (placed.has(loop) ? repeated : placed).add(loop);
-  }
-  const children = parts.map(({ js, loops }, place) =>
-    [...loops].some((loop) => repeated.has(loop)) ? `_place(${js}, ${place})` : js,
-  );
   // Wrap in _children(...) so the runtime can flatten arrays and drop nulls.
-  return `..._children(${children.join(", ")})`;
+  return `..._children(${parts.join(", ")})`;
 }

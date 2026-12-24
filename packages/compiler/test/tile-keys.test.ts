@@ -106,6 +106,49 @@ tile App = column(for x in xs Row, for y in xs when(y > 1, Row))`;
     expect(await keys('\n\n\ntile Other = text("other")\n')).toEqual(before);
   });
 
+  const items = loopKeys([1, 2], "Items_0");
+  const outer = loopKeys([7], "Outer_0");
+  const under = (lead: string | number, keys: readonly string[]): string[] =>
+    keys.map((key) => {
+      const own: unknown = key.startsWith("[") ? JSON.parse(key) : key;
+      return JSON.stringify([lead, own].flat());
+    });
+  const nested = outer.flatMap((key) => under(key, items));
+  it.each<[string, string, (string | undefined)[]]>([
+    ["leads each by its place", "Items, Items", [...under(0, items), ...under(1, items)]],
+    [
+      "counts the places over every child written",
+      'Items, text("x"), Items',
+      [...under(0, items), undefined, ...under(2, items)],
+    ],
+    [
+      "leads the arm of an if by the place of the if",
+      'text("x"), if up then Items else text("none"), Items',
+      [undefined, ...under(1, items), ...under(2, items)],
+    ],
+    ["leads a nest of loops once", "Outer, Outer", [...under(0, nested), ...under(1, nested)]],
+    ["leaves a loop no other child renders as it is", 'Items, text("x")', [...items, undefined]],
+    [
+      "leaves a loop another child holds in a container",
+      "Items, row(Items)",
+      [...items, undefined],
+    ],
+    ["leaves a loop another child renders inside its own", "Outer, Items", [...nested, ...items]],
+    [
+      "leaves a loop another child renders under a key",
+      'Items {key: "k"}, Items',
+      [...under("k", items), ...items],
+    ],
+  ])("%s: column(%s)", async (_, children, keys) => {
+    const tree = await rendered(`slot xs : List(Int) = [1, 2]
+slot os : List(Int) = [7]
+slot up : Bool = true
+tile Items = for x in xs text(x.show)
+tile Outer = for o in os Items
+tile App = column(${children})`);
+    expect(tree.children?.map((child) => child.key)).toEqual(keys);
+  });
+
   // Whether a loop computes keys nobody reads shows only in the module.
   it.each([
     ["its own key", "text(x.show) {key: x.show}"],

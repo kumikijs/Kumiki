@@ -1,13 +1,13 @@
 # Feature: a tile whose body is a `for` can stand in two places under one parent.
 #
-# `Tags` renders a list, so `column(Tags, …, Tags)` holds its nodes twice, from the
+# `Tags` renders a list, so `column(Tags, Tags)` holds its nodes twice, from the
 # same loop over the same values. Each place adds its position to the keys of the
 # nodes it renders, so every node keeps an identity of its own: a re-render updates
 # both lists in place, and a reorder of `tags` moves the elements of each.
 #
-# The arms of an `if` share one place, since only one of them renders: `trim` swaps
-# one call of `Rows` for another, and the rows the two have in common keep their
-# elements.
+# The arms of an `if` are one child of the column, so they share one place: `trim`
+# swaps one call of `Rows` for another, and the rows the two have in common keep
+# their elements.
 
 slot tags  : List(Text) = ["a", "b", "c"]
 slot short : Bool       = false

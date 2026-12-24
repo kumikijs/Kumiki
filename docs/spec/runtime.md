@@ -411,8 +411,10 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
    `None`s and an element whose shown value is empty key apart the same way;
    before the occurrence was part of the key, the first was a duplicate-key
    panic and the second an empty key that `_wk` refused. One loop that reaches
-   a parent's children from two places keys them apart too, by the place
-   (item 3).
+   a parent's children from two or more places keys them apart too, by the
+   place (item 3). Nodes a call site names by the same key are not kept apart:
+   `tile Named = Items {key: "k"}` used as `column(Named, Named)` writes one
+   explicit key twice, which is the duplicate-key panic of item 1.
 
    A reorder of elements with **distinct shown values** keeps every key, since
    each is the first occurrence of its shown value, so the reuse guarantees
@@ -482,8 +484,10 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
    array, which no call site's key is, since that is a string. The branches of
    a `when`, an `if` or a `match` are one written child, so a render that swaps
    one branch's call for another's keeps the elements the two lists have in
-   common. A child whose loops reach the container from nowhere else keeps its
-   keys as they are.
+   common. An element of the list that moves from one place to another, as a
+   row does that leaves `rest` for `pinned` in `column(Rows(pinned), Rows(rest))`,
+   is a new element there. A child whose loops reach the container from nowhere
+   else keeps its keys as they are.
 4. **`TileWhen` / `TileIf` / `TileMatch`** are transparent: the implicit key
    flows through the branch that emits the tile.
 

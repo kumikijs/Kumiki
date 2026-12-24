@@ -52,7 +52,7 @@ function _wk(node, key) {
   }
   return { ...node, key: key };
 }
-// A number, so no explicit key, which is a string, spells the place of a list.
+// The place is a number, so no explicit key, which is always a string, can equal it.
 function _place(nodes, place) {
   return Array.isArray(nodes) ? _wk(nodes, place) : nodes;
 }

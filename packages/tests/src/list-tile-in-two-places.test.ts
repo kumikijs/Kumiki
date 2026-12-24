@@ -1,10 +1,5 @@
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { click, find, mountApp, mountFeature, texts } from "./helpers/dom.ts";
-import { loadSource } from "./helpers/load.ts";
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
+import { describe, expect, it } from "vitest";
+import { click, find, mountFeature, mountSourceWithErrors, texts } from "./helpers/dom.ts";
 
 /** The elements `#id` holds, in order. */
 const childrenOf = (root: ParentNode, id: string): Element[] => [...find(root, `#${id}`).children];
@@ -49,70 +44,111 @@ describe("a for-bodied tile in two places under one parent", () => {
   });
 });
 
-describe("one loop reaches a parent's children from two places", () => {
+describe("one loop reaches a parent's children from two or more places", () => {
   const program = (tiles: string, children: string): string => `
 slot xs : List(Int) = [1, 2]
+slot os : List(Int) = [1, 2]
 slot up : Bool      = true
 slot n  : Int       = 0
 reducer tick on=ui.click(Tick) do= n := n + 1
                                    xs := xs.reverse
-tile Tick  = button(text="tick")
+reducer flip on=ui.click(Flip) do= up := !up
+reducer move on=ui.click(Move) do= xs := [1]
+                                   os := [1, 2, 3]
+tile Tick  = button(text="tick") {id: "tick"}
+tile Flip  = button(text="flip") {id: "flip"}
+tile Move  = button(text="move") {id: "move"}
 tile Items = for x in xs text("item " + x.show)
+tile Rows in=List(Int) = for x in $1 text("row " + x.show)
 ${tiles}
-tile App = column(Tick, text("n=" + n.show), column(${children}) {id: "list"})
+tile App = column(Tick, Flip, Move, text("n=" + n.show), column(${children}) {id: "list"})
 app A
   caps   = []
   routes = {"/" -> App, "/404" -> App}
   init   = []`;
-  const TWICE = ["item 1", "item 2", "item 1", "item 2"];
+  const ITEMS = ["item 1", "item 2"];
+  const reconcileErrors = (errors: readonly string[]): string[] =>
+    errors.filter((line) => line.includes("reconcile"));
 
-  it.each<[string, string, string, string[]]>([
-    ["two bare names", "", "Items, Items", TWICE],
-    ["a call with a block", "", `Items {tone: "muted"}, Items`, TWICE],
-    ["another tile that renders it", "tile Also = Items", "Items, Also", TWICE],
-    ["a when", "", "Items, when(up, Items)", TWICE],
-    ["an arm of an if", "", `Items, if up then Items else text("none")`, TWICE],
+  // Each row lists the texts of every place's nodes, whose order `tick` reverses place by place.
+  it.each<[string, string, string, string[][]]>([
+    ["two bare names", "", "Items, Items", [ITEMS, ITEMS]],
+    ["three", "", "Items, Items, Items", [ITEMS, ITEMS, ITEMS]],
+    ["two around another", "", 'Items, text("x") {key: "x"}, Items', [ITEMS, ["x"], ITEMS]],
+    ["a call with a block", "", `Items {tone: "muted"}, Items`, [ITEMS, ITEMS]],
+    ["another tile that renders it", "tile Also = Items", "Items, Also", [ITEMS, ITEMS]],
+    [
+      "a loop around it",
+      "tile Outer = for o in os Items",
+      "Outer, Outer",
+      [ITEMS, ITEMS, ITEMS, ITEMS],
+    ],
+    ["a when", "", "Items, when(up, Items)", [ITEMS, ITEMS]],
+    ["an arm of an if", "", `Items, if up then Items else text("none")`, [ITEMS, ITEMS]],
     [
       "an arm of a match",
       "",
       "Items, match Some(1) with | Some(_) -> Items | None -> Items",
-      TWICE,
+      [ITEMS, ITEMS],
     ],
     [
       "nodes with explicit keys",
       "tile Keyed = for x in xs text(x.show) {key: x.show}",
       "Keyed, Keyed",
-      ["1", "2", "1", "2"],
+      [
+        ["1", "2"],
+        ["1", "2"],
+      ],
     ],
     [
       "a call whose key spells the other's place",
       "",
       `Items {key: "1"}, Items, Items`,
-      [...TWICE, "item 1", "item 2"],
+      [ITEMS, ITEMS, ITEMS],
     ],
     [
       "a fallback that renders it",
       "tile Boom error-boundary=Items = text(xs[9].show)",
       "Boom, Items",
-      TWICE,
+      [ITEMS, ITEMS],
     ],
-  ])("through %s", async (_what, tiles, children, want) => {
-    const app = await loadSource(program(tiles, children));
-    const { root, handle } = mountApp(app);
-    onTestFinished(() => {
-      handle.dispose();
-      root.remove();
-    });
-    const seen = vi.spyOn(console, "error").mockImplementation(() => {});
+  ])("through %s", async (_what, tiles, children, places) => {
+    const { root, errors } = await mountSourceWithErrors(program(tiles, children));
     const before = childrenOf(root, "list");
-    expect(before.map((e) => e.textContent)).toEqual(want);
-    seen.mockClear();
+    expect(before.map((e) => e.textContent)).toEqual(places.flat());
     click(root, "tick");
     const after = childrenOf(root, "list");
-    expect(after).toHaveLength(before.length);
-    const swapped = before.map((_, i) => before[i % 2 === 0 ? i + 1 : i - 1]);
-    for (const [i, e] of after.entries()) expect(e).toBe(swapped[i]);
-    const reconcile = seen.mock.calls.filter(([line]) => String(line).includes("reconcile"));
-    expect(reconcile).toEqual([]);
+    const rest = [...before];
+    const moved = places.flatMap((texts) => rest.splice(0, texts.length).reverse());
+    expect(after).toHaveLength(moved.length);
+    for (const [i, e] of after.entries()) expect(e).toBe(moved[i]);
+    expect(reconcileErrors(errors)).toEqual([]);
+  });
+
+  it("through a when that goes off and comes back, which leaves the other place alone", async () => {
+    const { root, errors } = await mountSourceWithErrors(program("", "when(up, Items), Items"));
+    const kept = childrenOf(root, "list").slice(2);
+    const shown = (): (string | null)[] => childrenOf(root, "list").map((e) => e.textContent);
+    click(root, "flip");
+    expect(shown()).toEqual(ITEMS);
+    for (const [i, e] of childrenOf(root, "list").entries()) expect(e).toBe(kept[i]);
+    click(root, "flip");
+    expect(shown()).toEqual([...ITEMS, ...ITEMS]);
+    for (const [i, e] of childrenOf(root, "list").slice(2).entries()) expect(e).toBe(kept[i]);
+    expect(reconcileErrors(errors)).toEqual([]);
+  });
+
+  it("makes an element that moves to another place a new one", async () => {
+    const { root, errors } = await mountSourceWithErrors(
+      program("", "Rows(xs), Rows(os.filter(!xs.contains($1)))"),
+    );
+    // `move` takes 2 out of the first list, so the second takes it in.
+    const [one, two] = childrenOf(root, "list");
+    click(root, "move");
+    const after = childrenOf(root, "list");
+    expect(after.map((e) => e.textContent)).toEqual(["row 1", "row 2", "row 3"]);
+    expect(after[0]).toBe(one);
+    expect(after[1]).not.toBe(two);
+    expect(reconcileErrors(errors)).toEqual([]);
   });
 });
