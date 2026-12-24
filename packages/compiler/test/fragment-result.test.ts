@@ -12,6 +12,8 @@ type Maybe(T) = Some(T) | None
 type Tagged = {tags: Set(Text)}
 type Ids = {ids: Set(Int)}
 type Slot = Some(Int) | Nope
+type Load(T) = Ok(T) | Err(Text)
+type Cell = Empty | Full(Int)
 type Held = {at: Slot}
 slot xs : List(Int)         = [1, 2]
 slot ts : List(Text)        = ["a"]
@@ -53,7 +55,7 @@ describe("a call whose result its argument decides has a type", () => {
     ["xs.fold(0, sum)", "Int"],
     ["xs.fold(0, $1 + 0.5)", "Float"],
     ["xs.fold([], [$2.show].concat($1))", "List(Text)"],
-    ["xs.fold([], $1.push($2.show))", "List(?)"],
+    ["xs.fold([], $1.push($2.show))", "List(Text)"],
     ["xs.fold(seen, $1.add($2))", "Set(Int)"],
     ["xs.fold(seen, [$2])", "Set(Int)"],
     ["xs.fold(ids, {ids: [$2]})", "Ids"],
@@ -86,6 +88,80 @@ describe("a call whose result its argument decides has a type", () => {
   ])("over a program's own union, %s is a %s", (rhs, type) => {
     expect(summaries("Bytes", 'Bytes.from-text("")', rhs)).toEqual([
       `E0201 Expected Bytes but got ${type}`,
+    ]);
+  });
+});
+
+describe("a receiver that leaves a type open reads it from the value placed there", () => {
+  it.each([
+    ["[].push(1)", "List(Int)"],
+    ["[].prepend($event)", "List(?)"],
+    ["[].concat(ts)", "List(Text)"],
+    ["[].concat([])", "List(?)"],
+    ["[None].push(Some(1))", "List(Option(Int))"],
+    ["[{at: None}].push({at: Some(1)})", "List({at: Option(Int)})"],
+    ["[].push(Red).push(Blue(1))", "List(Color)"],
+    ['{"a": None}.insert("b", Some(1))', "Map(Text, Option(Int))"],
+    ['{"a": None}.merge({"b": Some(1)})', "Map(Text, Option(Int))"],
+    ["(None).or(Some(1))", "Option(Int)"],
+    ["(None).or(None)", "Option(?)"],
+    ['(None).get-or("a")', "Text"],
+    ['Err("x").or(Ok(1))', "Result(Int, Text)"],
+    ['Ok(1).or(Err("x"))', "Result(Int, Text)"],
+    ["Err(Empty).or(Err(Full(1)))", "Result(?, Cell)"],
+    ["xs.fold(None, $1.or(Some($2)))", "Option(Int)"],
+  ])("%s is a %s", (rhs, type) => {
+    expect(summaries("Bytes", 'Bytes.from-text("")', rhs)).toEqual([
+      `E0201 Expected Bytes but got ${type}`,
+    ]);
+  });
+
+  it.each([
+    ["List(Int)", "[]", '[].push("a")', "List(Text)"],
+    ["List(Int)", "[]", '[].concat(["a"])', "List(Text)"],
+    ["Option(Int)", "None", 'xs.fold(None, $1.or(Some("a")))', "Option(Text)"],
+    ["Result(Int, Text)", "Ok(1)", 'Err("x").or(Ok("a"))', "Result(Text, Text)"],
+    ["Pick", "None", 'xs.fold(None, $1.or(Some("a")))', "Option(Text)"],
+    ["Load(Int)", "Ok(1)", "Ok(1).or(Err(2))", "Result(Int, Int)"],
+    ["Slot", "Nope", "xs.fold(None, $1.or(Some($2)))", "Option(Int)"],
+    // `Slot` has no `None`, so a list a `None` is pushed on is no list of it.
+    ["List(Slot)", "[]", "[Some(1)].push(None)", "List(Option(Int))"],
+  ])("into a %s that is another type (start %s), refuses `%s`", (type, start, rhs, got) => {
+    expect(landing(type, start, rhs)).toEqual([
+      { code: "E0201", message: `Expected ${type} but got ${got}`, text: rhs },
+    ]);
+  });
+
+  it.each([
+    ["List(Float)", "[]", "[].push(1)"],
+    ["List(Pick)", "[]", "[None].push(Some(1))"],
+    ["List(Slot)", "[]", "[Some(1)].push(Some(2))"],
+    ["Option(Float)", "None", "(None).or(Some(1))"],
+    ["Pick", "None", "(None).or(Some(1))"],
+    ["Load(Int)", "Ok(1)", 'Err("x").or(Ok(1))'],
+  ])("into a %s (start %s), accepts `%s`", (type, start, rhs) => {
+    expect(landing(type, start, rhs)).toEqual([]);
+  });
+
+  it("checks a value chained after against the type the first one made", () => {
+    expect(landing("List(Int)", "[]", '[].push(1).push("a")')).toEqual([
+      { code: "E0201", message: "Expected Int but got Text", text: '"a")' },
+    ]);
+  });
+
+  it("refuses a parenthesized `None` with another type, at the value", () => {
+    expect(landing("Option(Int)", "None", '(None).or(Some("a"))')).toEqual([
+      {
+        code: "E0201",
+        message: "Expected Option(Int) but got Option(Text)",
+        text: 'None).or(Some("a"))',
+      },
+    ]);
+  });
+
+  it("is written as either tag, so a match on it needs both", () => {
+    expect(summaries("Int", "0", "(match (None).or(Some(1)) with | None -> 0)")).toEqual([
+      expect.stringMatching(/^E0227 This match on "Option\(Int\)" has no arm for Some\(_\)/),
     ]);
   });
 });
