@@ -124,11 +124,12 @@ export async function renderToString(
   try {
     logger.beginTrigger({ kind: "ssr.hydrate", target: servedPath });
     await Promise.all(
-      app.init.map((entry) =>
-        "thrown" in entry
-          ? reportInitThrow(entry.effect, entry.thrown, logger)
-          : dispatchBatch(app, live, [entry], caps, logger, deferred),
-      ),
+      app.init.map(async (entry) => {
+        if ("thrown" in entry) return reportInitThrow(entry.effect, entry.thrown, logger);
+        for (const emit of deferStandard(app, [entry], deferred)) {
+          await dispatchEmit(app, live, emit, caps, logger, deferred);
+        }
+      }),
     );
     // Before `endTrigger`: the render is the bootstrap chain's last step, so a
     // panic an `error-boundary` catches in it lands on that episode.
@@ -167,27 +168,24 @@ export async function renderToString(
 }
 
 /**
- * Run what one batch emitted, each emit with the chain its result sets off. This pass installs no
- * standard effect: each acts on a page, so it is left in `deferred` for the one that hydrates this
- * render. The batch's own come before any its results emit, as a mount dispatches a whole batch
- * before a result of it arrives.
+ * Move the standard effects of the batch `emits` into `deferred`, and return the rest for this pass
+ * to run. It installs no standard effect: each acts on a page, so it waits for the one that hydrates
+ * this render. Taking a whole batch's at once keeps them ahead of any its results emit, as a mount
+ * dispatches the batch before a result of it arrives.
  */
-async function dispatchBatch(
+function deferStandard(
   app: AppShape,
-  live: Record<string, unknown>,
   emits: readonly EmitSpec[],
-  caps: CapabilityRegistry,
-  logger: EpisodeLogger,
   deferred: DeferredEmit[],
-): Promise<void> {
-  const isDeferred = ({ effect }: EmitSpec): boolean =>
-    STANDARD_EFFECTS.has(effect) && !Object.hasOwn(app.effects, effect);
+): EmitSpec[] {
+  const kept: EmitSpec[] = [];
   for (const emit of emits) {
-    if (isDeferred(emit)) deferred.push({ effect: emit.effect, args: emit.args });
+    const { effect, args } = emit;
+    if (STANDARD_EFFECTS.has(effect) && !Object.hasOwn(app.effects, effect)) {
+      deferred.push({ effect, args });
+    } else kept.push(emit);
   }
-  for (const emit of emits) {
-    if (!isDeferred(emit)) await dispatchEmit(app, live, emit, caps, logger, deferred);
-  }
+  return kept;
 }
 
 async function dispatchEmit(
@@ -230,7 +228,9 @@ async function dispatchEmit(
     if (result.kind === "err" && reached.length === 0) {
       reportUnhandledEffectError(emit.effect, result.value);
     }
-    await dispatchBatch(app, live, followUps, caps, logger, deferred);
+    for (const nextEmit of deferStandard(app, followUps, deferred)) {
+      await dispatchEmit(app, live, nextEmit, caps, logger, deferred);
+    }
     if (dirty.length > 0) logger.recordSignalUpdate(dirty);
   } finally {
     exitScope();
