@@ -1,6 +1,7 @@
-# Feature (testing.md): a slot read in a property-test means one thing. Each
-# trial resets the slot table to the declared values, then evaluates
-# `given.slots` and applies it, and a slot the invariant reads is that table's.
+# Feature (testing.md): a slot read in a property-test never depends on what ran
+# before it. Each trial resets the slot table to the declared values, then
+# evaluates `given.slots` and applies it, and a slot the invariant reads is that
+# table's.
 #
 # So `count` below is the trial's own `count` on either side of a `run-reducer`,
 # which answers a new state and leaves the table as it was. A seed that reads a

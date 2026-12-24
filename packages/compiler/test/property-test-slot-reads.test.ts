@@ -23,11 +23,11 @@ test ${name} =
         invariant = ${invariant}
 `;
 
-/** Leaves `count` at 40 and `step` at 7 for the test after it. */
+/** Leaves `count` at 40, `step` at 7 and the route at `/x` for the test after it. */
 const LEAVES_SLOTS = `
 test leaves-slots =
     reducer-test inc
-        given  = {slots: {count: 40, step: 7}, event: {type: ui.click, target: IncBtn}}
+        given  = {slots: {count: 40, step: 7, route: {path: "/x"}}, event: {type: ui.click, target: IncBtn}}
         expect = {slots: {count: 47}, effects: []}
 `;
 
@@ -38,7 +38,7 @@ describe("a slot read in a property-test", () => {
     ["after a chain", "run-reducer(inc).run-reducer(inc).slots.count == count + 2"],
     [
       "between two steps",
-      "run-reducer(inc).slots.count == count + 1 && run-reducer(inc).slots.count == count + 1",
+      "run-reducer(inc).run-reducer(inc).slots.count == n + 2 && count + 1 == run-reducer(inc).slots.count",
     ],
     ["with no step", "count == n && step == 1"],
     ["of the route", 'route.path == "/"'],
@@ -47,6 +47,16 @@ describe("a slot read in a property-test", () => {
       APP + LEAVES_SLOTS + property("reads", "{count: n}", invariant),
     );
     expect(result).toEqual({ name: "reads", pass: true, cases: 100 });
+  });
+
+  it("is the candidate's own while a counterexample shrinks", async () => {
+    const [, result] = await testResultsOf(
+      APP + LEAVES_SLOTS + property("shrinks", "{count: n}", "count < 10"),
+    );
+    expect(result).toMatchObject({
+      pass: false,
+      actual: expect.stringMatching(/^counterexample \(case \d+\/100\): \{"n":[1-5]\d\}$/),
+    });
   });
 
   it("is the declared value in `given.slots`, not what the test before left", async () => {
@@ -65,5 +75,16 @@ describe("a slot read in a property-test", () => {
         property("event", "{step: n}", "run-reducer(take).slots.seen == n.show", "TakeBtn"),
     );
     expect(result).toEqual({ name: "event", pass: true, cases: 100 });
+  });
+
+  it("fails the test where a declared value panics, even one the test does not read", async () => {
+    const [result] = await testResultsOf(
+      `${APP}slot broken : Int = [1].get(5).get-or(panic("no value"))
+${property("unread", "{count: n}", "n + 1 > n")}`,
+    );
+    expect(result).toMatchObject({
+      pass: false,
+      actual: 'counterexample (case 1/100): {"n":1} — panicked: no value',
+    });
   });
 });
