@@ -257,6 +257,11 @@ export function isTileExpr(v: Expr | TileExpr): v is TileExpr {
   return TILE_EXPR_KINDS.has((v as TileExpr).kind);
 }
 
+/** A capitalised name written alone. It parses as a variant with no payload, whatever it names. */
+export function isNameAlone(e: Expr): e is Expr & { kind: "Variant" } {
+  return e.kind === "Variant" && e.payload.length === 0 && !e.emptyParens;
+}
+
 export type WrittenProp = { value: Expr; namePos: Pos };
 
 // A named argument and a `{…}` entry of the same name are one prop, and every prop reader asks here

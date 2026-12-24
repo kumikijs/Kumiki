@@ -6,9 +6,11 @@
 #
 # An index names a place — an entry of a Map, a position of a List — so
 # `xs[0]` and `ages["ada"]` read a value, and so does a record through a
-# literal key, `cfg["label"]`, which is the field the key names. A Text, an
-# Int, an Option, a Result, a Tuple and a union have no place an index
-# names: reading `word[0]` on a Text is E0238, and writing through it E0602.
+# literal key, `cfg["label"]`, which is the field the key names: a key that
+# names none, `cfg["nope"]`, is E0108 as `cfg.nope` is, and a key that is no
+# Text, `cfg[0]`, is E0238. A Text, an Int, an Option, a Result, a Tuple and
+# a union have no place an index names: reading `word[0]` on a Text is
+# E0238, and writing through it E0602.
 # Each is read another way: part of a Text by its member `.slice`, an
 # Option's payload by `.get-or`, and the members of a Tuple by a `match`
 # that takes them apart.

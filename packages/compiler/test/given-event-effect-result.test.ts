@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { pointedErrorsOf } from "./helpers/diagnostics.ts";
 import { testResultsOf } from "./helpers/module.ts";
 
-// An effect's outcome reaches its reducer as `<effect>.ok($value, $key)` / `.err($error, $key)`. A
-// test writes those two positions as `given.event` fields named after them.
+// An effect's outcome reaches its reducer as `<effect>.ok($value, $input)` or
+// `.err($error, $input)`. A test writes the two positions as the `given.event` fields `value` or
+// `error`, and `key`.
 const PROGRAM = `slot status : Text = ""
 slot count  : Int  = 0
 slot draft  : Text = ""
@@ -121,6 +122,18 @@ describe("a reducer-test hands an effect-outcome reducer the result it binds", (
 });
 
 describe("a given.event result is held to what the trigger binds", () => {
+  it("is held to the reducers that bind it, where several run on one event", () => {
+    const invariant = (first: string, second: string) =>
+      `run-reducer(${first}).slots.count == run-reducer(${second}).slots.count`;
+    const event = `{error: "x", value: (), key: 5}`;
+    expect(pointedErrorsOf(propertyTest("{m: Text}", event, invariant("failed", "saved")))).toEqual(
+      [],
+    );
+    expect(pointedErrorsOf(propertyTest("{m: Text}", event, invariant("saved", "keyed")))).toEqual([
+      { code: "E0201", message: "Expected Text but got Int", text: expect.stringMatching(/^5/) },
+    ]);
+  });
+
   it.each([
     ["a storage error is Text", "failed", `{error: 5}`, "Expected Text but got Int"],
     [
@@ -129,6 +142,7 @@ describe("a given.event result is held to what the trigger binds", () => {
       `{value: "seven"}`,
       "Expected Option(Int) but got Text",
     ],
+    ["the input is the in= type", "keyed", `{error: "x", key: 5}`, "Expected Text but got Int"],
   ])("%s", (_, target, event, message) => {
     expect(pointedErrorsOf(reducerTest(target, event, "{}"))).toEqual([
       { code: "E0201", message, text: expect.stringMatching(/^(5|"seven")/) },
@@ -137,8 +151,11 @@ describe("a given.event result is held to what the trigger binds", () => {
 
   it.each([
     ["an http error, which the trigger does not type", "fetched", `{error: 5}`],
-    ["a key, which no trigger types", "keyed", `{error: "x", key: 5}`],
+    ["the input", "keyed", `{error: "x", key: "note"}`],
     ["a result where the trigger binds _", "saved", `{value: ()}`],
+    ["any result where the trigger binds _", "saved", `{value: 5}`],
+    ["any input where the trigger binds _", "failed", `{error: "x", key: 5}`],
+    ["any input where the trigger does not bind it", "single", `{error: "x", key: 5}`],
   ])("accepts %s", (_, target, event) => {
     expect(pointedErrorsOf(reducerTest(target, event, "{}"))).toEqual([]);
   });

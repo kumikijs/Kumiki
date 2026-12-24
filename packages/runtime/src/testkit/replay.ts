@@ -1,6 +1,7 @@
 import {
   handlerForStatus,
   reducersReached,
+  resultPayload,
   type StatusHandlers,
   statusHandler,
 } from "../core/effects.ts";
@@ -487,7 +488,7 @@ function appInitEmits(
         continue;
       }
       const value = standInValue(app.effects[effect], outcome.result, outcome.value);
-      const payload = { $1: value, $2: input?.value };
+      const payload = resultPayload(value, input?.value);
       const reached = reducersReached(app, effect, outcome.result, value);
       inits.push({
         effect,
@@ -954,7 +955,7 @@ export function executeEpisode(
       }
       const reached = reducersReached(app, eEmit.effect, outcome, value);
       for (const reducer of reached) {
-        queue.push({ reducer, payload: { $1: value, $2: eEmit.args?.[0] } });
+        queue.push({ reducer, payload: resultPayload(value, eEmit.args?.[0]) });
       }
       const former =
         source === "from-log" && outcome === "err" ? handlerForStatus(app.http, value) : undefined;

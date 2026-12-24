@@ -14,7 +14,7 @@ slot bootKey : Text = "kumiki:boot"
 slot audited : Text = "(not yet)"
 slot pinged  : Text = "(not yet)"
 
-# Keyed by its argument, so `$k` below is the value `app.init` passed.
+# `$k` below is the effect's input, the value `app.init` passed.
 effect Audit cap=storage.read
              in=Text
              out=Result(Option(Text), Text)
