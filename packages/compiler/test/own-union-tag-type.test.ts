@@ -249,6 +249,33 @@ describe("a value of a tag only a standard-library union declares lands as that 
   });
 });
 
+describe("a variant of a union without parameters, where no type is declared", () => {
+  const defs = `type Color = Red | Green | Blue
+type Paint = Wrap(Color) | Bare
+slot c : Color = Red
+slot b : Bool = true
+slot n : Int = 0`;
+  const uncovered = [`E0227 ${nonExhaustiveMessage("Color", "Green, Blue")}`];
+
+  it.each([
+    ["a tag as an operand", "Blue + 1", notANumber("Color")],
+    ["a tag carrying another as an operand", "Wrap(Blue) + 1", notANumber("Paint")],
+    ["a match on the tag itself", "match Blue with | Red -> 1", uncovered],
+    [
+      "a match on an if of a slot's value and a tag",
+      "match (if b then c else Green) with | Red -> 1",
+      uncovered,
+    ],
+    [
+      "a match on an if of a tag and a slot's value",
+      "match (if b then Green else c) with | Red -> 1",
+      uncovered,
+    ],
+  ])("%s", (_what, value, messages) => {
+    expect(summariesOf(withReducer(defs, `n := ${value}`))).toEqual(messages);
+  });
+});
+
 describe("a match on a value of the union of one variant", () => {
   it.each([
     ["the variant's own arm", "Hit(1.5)", "f := match v with | Hit(x) -> x", []],
@@ -397,6 +424,10 @@ describe("a receiver whose element is a value of the union of one variant", () =
 // A reading that leaves a parameter open beside one that decides it is the decided one, whichever
 // is written first.
 describe("the type of values that are one of several readings does not depend on their order", () => {
+  const defs = `${UNIONS}
+fn none-first(c: Bool) = if c then None else Some(1.5)
+fn some-first(c: Bool) = if c then Some(1.5) else None`;
+
   it.each([
     ["a payload left open before one that decides it", "Two(Nil, Cons(1.5, Nil))", "Two(L(Float))"],
     ["a payload that decides it before one left open", "Two(Cons(1.5, Nil), Nil)", "Two(L(Float))"],
@@ -413,6 +444,29 @@ describe("the type of values that are one of several readings does not depend on
     ["an if of None, then Some", "(if b then None else Some(1.5))", "Option(Float)"],
     ["an if of Some, then None", "(if b then Some(1.5) else None)", "Option(Float)"],
     [
+      "an if of None on both sides, which neither decides",
+      "(if b then None else None)",
+      "Option(?)",
+    ],
+    [
+      "a match of None, then Some",
+      "(match step with | Hold -> None | _ -> Some(1.5))",
+      "Option(Float)",
+    ],
+    [
+      "a match of Some, then None",
+      "(match step with | Hold -> Some(1.5) | _ -> None)",
+      "Option(Float)",
+    ],
+    ["a List of None, then Some", "[None, Some(1.5)]", "List(Option(Float))"],
+    ["a List of Some, then None", "[Some(1.5), None]", "List(Option(Float))"],
+    ["a Map of None, then Some", '{"a": None, "b": Some(1.5)}', "Map(Text, Option(Float))"],
+    ["a Map of Some, then None", '{"a": Some(1.5), "b": None}', "Map(Text, Option(Float))"],
+    ["a Map keyed by None, then Some", "{(None): 1, (Some(1.5)): 2}", "Map(Option(Float), Int)"],
+    ["a Map keyed by Some, then None", "{(Some(1.5)): 1, (None): 2}", "Map(Option(Float), Int)"],
+    ["a fn with no -> answering None, then Some", "none-first(b)", "Option(Float)"],
+    ["a fn with no -> answering Some, then None", "some-first(b)", "Option(Float)"],
+    [
       "an if of records, the else's field deciding it",
       "(if b then {v: None} else {v: Some(1.5)})",
       "{v: Option(Float)}",
@@ -423,7 +477,33 @@ describe("the type of values that are one of several readings does not depend on
       "{v: Option(Float)}",
     ],
   ])("%s", (_what, expr, type) => {
-    expect(operandErrors(expr)).toEqual(notANumber(type));
+    expect(operandErrors(expr, defs)).toEqual(notANumber(type));
+  });
+});
+
+describe("a `let` of None and Some of another payload is refused where it is written", () => {
+  const defs = `slot b : Bool = true
+slot o : Option(Int) = None
+slot os : List(Option(Int)) = []
+fn none-first(c: Bool) = if c then None else Some("x")
+fn some-first(c: Bool) = if c then Some("x") else None`;
+  const option = ["E0201 Expected Option(Int) but got Option(Text)"];
+  const list = ["E0201 Expected List(Option(Int)) but got List(Option(Text))"];
+
+  it.each([
+    ["an if of None, then Some", 'if b then None else Some("x")', "o", option],
+    ["an if of Some, then None", 'if b then Some("x") else None', "o", option],
+    ["a List of None, then Some", '[None, Some("x")]', "os", list],
+    ["a List of Some, then None", '[Some("x"), None]', "os", list],
+    ["a fn with no -> answering None, then Some", "none-first(b)", "o", option],
+    ["a fn with no -> answering Some, then None", "some-first(b)", "o", option],
+  ])("%s", (_what, value, target, messages) => {
+    expect(sharedErrors(value, `${target} := v`, defs)).toEqual(messages);
+  });
+
+  it.each(["Int", "Text"])("but not one of None alone, into an Option(%s)", (payload) => {
+    const slots = `slot b : Bool = true\nslot o : Option(${payload}) = None`;
+    expect(sharedErrors("if b then None else None", "o := v", slots)).toEqual([]);
   });
 });
 
