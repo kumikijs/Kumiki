@@ -71,7 +71,7 @@ let id = emit fetchQuote()
 
 ## 2.2 コレクションメソッド
 
-**引数はそのパラメータの型を持つ**。§2.2.1〜§2.2.3 のシグネチャでは、`K` と `V` は `Map(K, V)` のキーと値の型、`T` は `Set(T)` や `List(T)` の要素型である。これらの型のパラメータはその型の値を取り、`merge` / `union` / `intersect` / `diff` / `concat` の `other` はレシーバと同じ型の別のコンテナである：
+**引数はそのパラメータの型を持つ**。§2.2.1〜§2.2.5 のシグネチャでは、`K` と `V` は `Map(K, V)` のキーと値の型、`T` は `Set(T)` や `List(T)` の要素型、および `Option(T)` の `Some` や `Result(T, E)` の `Ok` のペイロードの型、`E` は `Result(T, E)` の `Err` のペイロードの型である。これらの型のパラメータはその型の値を取り、`merge` / `union` / `intersect` / `diff` / `concat` / `or` の `other` はレシーバと同じ型の別の値である。`Text` と `Time` のメンバーのパラメータの型は、`List` のメンバーの `Int` や `Text` と同じく、レシーバによらず 1 つに決まっている：
 
 | レシーバ | パラメータ | メンバー |
 |---|---|---|
@@ -82,8 +82,17 @@ let id = emit fetchQuote()
 | | `other`（`Set(T)`） | `union` / `intersect` / `diff` |
 | `List(T)` | 要素 `T` | `push` / `prepend` / `contains` |
 | | `other`（`List(T)`） | `concat` |
+| | `Int`（`xs[i]` の添字と同じ） | `get` / `chunk` / `slice`（両方の引数） |
+| | `Text` | `join` |
+| `Option(T)` | `other`（`Option(T)`） | `or` |
+| `Result(T, E)` | `other`（`Result(T, E)`） | `or` |
+| `Text` | `Text` | `starts-with` / `ends-with` / `contains` / `split` / `replace`（両方の引数） |
+| | `Int` | `slice`（両方の引数） |
+| `Time` | `Duration` | `plus` / `minus` |
+| | `Time` | `diff` |
+| | `Text` | `format` |
 
-引数はその型の場所へ書き込まれる値と同じようにその型と照合されるので、合わなければ引数の位置で [E0201](./errors.md#e0201-type-mismatch) になる：`List(Int)` に対する `xs.push("3")` は `xs := ["3"]` と同じく `"3"` で報告され、`Map(Text, Int)` に対する `m.insert(1, 0)` は `1` で報告される。同じ規則は slot が受け入れるものを受け入れる — 要素が `Float` の位置への `Int`、`Option(T)` の位置への `None`、キーが `nominal Text` と宣言された位置への `Text`。それ以外のパラメータはレシーバが型を与えるものではない：`update` 以外のフラグメント、`join` の区切り、`fold` の初期アキュムレータ、そして独自の要素型を持つ `List(U)` である `zip` の `other`。`get-or` の `default` は呼び出しが返す型と、`List.get` の添字、`slice` の両端と `chunk` の大きさは `xs[i]` の添字と同じく `Int` と照合される（[E0201](./errors.md#e0201-type-mismatch)）。型検査器がレシーバの型を決定できない場所では、どの引数もパラメータの型と照合されない（各引数の式そのものは検査される）。そうした場所は init が `{}` である `fold` のアキュムレータ `$1`、`->` を持たず本体の型も決まらない `fn` の結果、そして型検査器が結果の型を推論しないメンバーの結果 — `List.map` / `fold` / `zip`、`Map.map`、`Option.map` / `Result.map` — である。したがって `List(Int)` に対する `xs.map($1 * 2).push("w")` は `check` を通る。これはチェッカーが解決できる範囲の欠落であって、プログラムが頼ってよい規則ではない。
+呼び出しはシグネチャが挙げる引数を過不足なく渡す（[E0213](./errors.md#e0213-call-arity-mismatch)）。省けるのは `slice` の `end` だけである。引数はその型の場所へ書き込まれる値と同じようにその型と照合されるので、合わなければ引数の位置で [E0201](./errors.md#e0201-type-mismatch) になる：`List(Int)` に対する `xs.push("3")` は `xs := ["3"]` と同じく `"3"` で報告され、`Map(Text, Int)` に対する `m.insert(1, 0)` は `1` で報告される。`Text` に対する `s.replace("-", 3)` は `3` で、`Time` に対する `t.plus("1")` は `"1"` で報告される。`[]`・`None`・`Err("x")` のようにこれらの型のどれかを決めないレシーバは、そこにどの型の値も取り、呼び出しが返すものの型はその値が決める：`[].push("a")` は `List(Text)`、`Err("x").or(Ok(1))` は `Result(Int, Text)` である。したがって `Err("x").or(Ok("a"))` を `Result(Int, Text)` に書けば呼び出しの位置で E0201 になり、`[].push(1).push("a")` は `"a"` で E0201 になる。同じ規則は slot が受け入れるものを受け入れる — 要素が `Float` の位置への `Int`、`Option(T)` の位置への `None`、キーが `nominal Text` と宣言された位置への `Text`。コレクションのそれ以外のパラメータはレシーバが型を与えるものではない：`update` 以外のフラグメント、`fold` の初期アキュムレータ、そして `zip` の `other` の要素型で、`other` はどの `List(U)` でもよい（`List` でなければ引数の位置で E0201 になる）。`get-or` の `default` は呼び出しが返す型と照合される。型検査器がレシーバの型を決定できない場所では、どの引数もパラメータの型と照合されない（各引数の式そのものは検査される）。そうした場所は init が `{}` である `fold` のアキュムレータ `$1` とその `fold` の結果、そして `->` を持たず本体の型も決まらない `fn` の結果である。したがって `List(Int)` に対する `xs.fold({}, $1.add($2)).add("w")` は `check` を通る。これはチェッカーが解決できる範囲の欠落であって、プログラムが頼ってよい規則ではない。それ自身が呼び出しであるレシーバの型は、その呼び出しが返すものの型である（[言語 §1.8.6](./language.md#_1-8-6-部分適用と高階関数)）：`xs.map($1 * 2).push("w")` は `"w"` で E0201 になる。
 
 ### 2.2.1 Map(K, V)
 
@@ -146,7 +155,7 @@ filter(pred)                : Set(T)
 to-list                     : List(T)
 ```
 
-**Set リテラルは Set である**。Set は空なら `{}` と書き、`Set` が宣言された位置ならどこでもリストリテラルで書ける：`slot s : Set(Int) = [5, 5]` は要素 `5` 一つの Set である。これは `{}.add(5).add(5)` が作るのと同じ値なので、`s.has(5)` は `true`、`s.size` は `1`、`s.add(5)` の要素も一つのままである。「宣言された位置」とはチェッカーが型に照らして読む位置すべてを指す——たとえば slot、レコードのフィールド、`fn` の引数や戻り値、reducer の書き込み、`let … in` の本体、`List(Set(T))` の要素、`Map(K, Set(T))` の値や `Map(Set(T), V)` のインデックス、パラメータが `Set` 型である引数（[§2.2](#_2-2-コレクションメソッド)。`List(Set(T))` に対する `List.push` / `contains` の要素、Set を持つ `Map` に対する `Map.insert` のキーや値）、テストの slot の値・期待する effect の引数・モックの結果。`union` / `intersect` / `diff` の引数はレシーバと同じ型の `Set(T)` なので、そこに `List`、要素型の違う `Set`、`Option(Set(T))` を渡すと [E0201](./errors.md#e0201-type-mismatch)。
+**Set リテラルは Set である**。Set は空なら `{}` と書き、`Set` が宣言された位置ならどこでもリストリテラルで書ける：`slot s : Set(Int) = [5, 5]` は要素 `5` 一つの Set である。これは `{}.add(5).add(5)` が作るのと同じ値なので、`s.has(5)` は `true`、`s.size` は `1`、`s.add(5)` の要素も一つのままである。「宣言された位置」とはチェッカーが型に照らして読む位置すべてを指す——たとえば slot、レコードのフィールド、`fn` の引数や戻り値、reducer の書き込み、`let … in` の本体、`List(Set(T))` の要素、`Map(K, Set(T))` の値や `Map(Set(T), V)` のインデックス、パラメータが `Set` 型である引数（[§2.2](#_2-2-コレクションメソッド)。`List(Set(T))` に対する `List.push` / `contains` の要素、Set を持つ `Map` に対する `Map.insert` のキーや値）、テストの slot の値・期待する effect の引数・モックの結果。`union` / `intersect` / `diff` の引数はレシーバと同じ型の `Set(T)` なので、そこに `List`、要素型の違う `Set`、`Option(Set(T))` を渡すと [E0201](./errors.md#e0201-type-mismatch)。空の Map リテラルは Set でもあるが、エントリを持つものは `Map` なので、`Set(Text)` が宣言された位置の `{"a": 5}` は、値が何であれ、リテラルの位置で E0201 `Expected Set(Text) but got Map(Text, Int)` になる。`["a"]` と書く。
 
 チェッカーがレシーバの型を決められない位置では、どちらの規則も適用されない：init が `{}`（空の Map でも空の Set でもある）である `fold` のアキュムレータ `$1`——`nums.fold({}, $1.union([2]))`——には型がないので、引数は検査されず Set としても組み立てられず、配列のままである。型の決まる init はアキュムレータに型を与える（[§2.2.3](#_2-2-3-list-t)）：`Set(Int)` の slot `seen` から始める `nums.fold(seen, $1.union([2]))` は、引数を Set として組み立てる。`List(Set(T))` に対するフラグメントはそうした位置ではない：そこでの `$1` は `Set(T)` 型の要素であり（[§2.2.3](#_2-2-3-list-t)）、`groups.map($1.union([2]).to-list)` は引数を Set として組み立て、キーを `T` として読み戻す。これはチェッカーが解決できる範囲の欠落であって、プログラムが頼ってよい規則ではない。要素は `add` と同じ方法でキー化されるので、レコードやバリアントのリテラルは同じ要素の `add` 連鎖とちょうど同じものを保持する。それらのキー化は以下の段落のとおりである。
 
@@ -154,7 +163,7 @@ to-list                     : List(T)
 
 **値ごとに一つのキー**。エントリを書き込み・探し・取り除くすべてのメンバー — `add` / `remove` / `toggle` / `has`、`get` / `get-or` / `insert` / `remove` / `update`、インデックス読み取り `m[k]`、インデックス書き込み `m[k] := v` — はキーを同じ方法で保存し検索する。したがって二つのキーが一つのエントリになるのは、それらが `==` で等しいときに限る（[language §1.9.4](./language.md#_1-9-4-演算子の型)）。`picked.add(Red).has(Blue)` は `false` であり、`votes[Red] := 1` と `votes.insert(Green, 1)` は二つのエントリを書き、`Map(Int, V)` に対する `m.remove(1)` は `1` のエントリを取り除く。
 
-何を変換するかは、受信側がどこから来たものであっても、その型から決まる：slot、`let`、レコードのフィールド、`fn` の引数、`fn` の呼び出し（その `->` が宣言する型、`->` が無ければ本体の型 — [言語 §1.8.2](./language.md#_1-8-2-構文)）、フラグメントが受け取る `$1` / `$2`（`List` や `Option` の要素、`.entries` のタプルや `Map.filter` / `Map.map` のキーと値、`Set.filter` のメンバー、`Map.update` の値、init の型と式断片の結果のうち広いほうの型をもつ `fold` のアキュムレータ）、そして property テストの invariant が `run-reducer` を通して読む状態（[テスト §8.3](./testing.md#_8-3-property-tests)）。型検査器が受信側の型を決定できない場合 — `{}` から始める `fold` のアキュムレータ `$1`、`->` を持たず本体の型も決まらない `fn` の呼び出し、型検査器が結果の型を推論しないメンバーの結果（`List.map` / `fold` / `zip`、`Map.map`、`Option.map` / `Result.map`）— キーは文字列のままであり、`Option`（`map` は `Result` も）にもある `filter`・`map`・`to-list` は `"_tag"` を持つ Map や Set をバリアントとみなしうる。これは型検査器が解決できる範囲の欠落であり、プログラムが依存してよい規則ではない：それらの型が決定できるようになるにつれて閉じる。
+何を変換するかは、受信側がどこから来たものであっても、その型から決まる：slot、`let`、レコードのフィールド、`fn` の引数、`fn` の呼び出し（その `->` が宣言する型、`->` が無ければ本体の型 — [言語 §1.8.2](./language.md#_1-8-2-構文)）、フラグメントが受け取る `$1` / `$2`（`List` や `Option` の要素、`.entries` のタプルや `Map.filter` / `Map.map` のキーと値、`Set.filter` のメンバー、`Map.update` の値、init の型と式断片の結果のうち広いほうの型をもつ `fold` のアキュムレータ）、そして property テストの invariant が `run-reducer` を通して読む状態（[テスト §8.3](./testing.md#_8-3-property-tests)）。式断片が結果を決める呼び出しもその 1 つである：`Set(Int)` の slot `picked` からの `nums.fold(picked, $1.add($2)).to-list` は `Int` を返す。型検査器が受信側の型を決定できない場合 — `{}` から始める `fold` のアキュムレータ `$1` とその `fold` の結果、`->` を持たず本体の型も決まらない `fn` の呼び出し — キーは文字列のままであり、`Option`（`map` は `Result` も）にもある `filter`・`map`・`to-list` は `"_tag"` を持つ Map や Set をバリアントとみなしうる。これは型検査器が解決できる範囲の欠落であり、プログラムが依存してよい規則ではない：それらの型が決定できるようになるにつれて閉じる。
 
 **どんな `Text` も普通のキーである**。`Object.prototype` のメンバーと同じ綴りのキー — `constructor` / `toString` / `valueOf` / `hasOwnProperty` / `__proto__` など — や、バリアントを保持するフィールドと同じ綴りのキー — `_tag` / `_0` — も、ほかのキーと同じく書き込まれてはじめて保持される：空の `Map(Text, Int)` では `has("constructor")` は `false`、`get("constructor")` は `None`、`get-or("constructor", 0)` は `0` であり、空の `Set(Text)` への `toggle("toString")` はそれを加える。書き込まれたそのエントリはどのメンバーからも読み戻せ、別のキーの `remove`、`intersect`、`diff`、`filter`、`map` はほかのエントリと同じくそれを残す。型検査器が型を決定する、`"_tag"` を持つ Map や Set も、`Option` にもあるメンバーからは Map や Set として読まれる：それを持つ `Set(Text)` の `to-list` はそれを並べ、`Map(Text, Text)` の `{"_tag": "Some", "_0": "x"}` に対する `filter($2 == "z")` は `{}`、`map($2 + "!")` は `{"_tag": "Some!", "_0": "x!"}` である。動く例：[353-tag-key-in-map-and-set](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/353-tag-key-in-map-and-set.kumiki)。
 
@@ -180,7 +189,7 @@ filter(pred)                : List(T)
 contains(x)                 : Bool
 find(pred)                  : Option(T)
 fold(init, expr)            : Acc              ; expr の中で $1=acc, $2=elem
-join(sep)                   : Text             ; T が Text
+join(sep)                   : Text             ; T も sep も Text
 chunk(n)                    : List(List(T))    ; n は Int
 zip(other)                  : List(Tuple(T, U))
 ```
@@ -191,6 +200,13 @@ zip(other)                  : List(Tuple(T, U))
 最初の出現を順序どおりに残す。`Decoder` には `==` が無いため、要素の型が `Decoder` である、
 または `Decoder` を持つ `List` ではどちらも [E0201](./errors.md#e0201-type-mismatch) である。
 
+`join(sep)` は各要素をそのままつなぐので、`List(Text)` を取る（`Text` を基底とする `nominal` や
+`where` も含む）。それ以外のリストでは呼び出しの位置で [E0201](./errors.md#e0201-type-mismatch)
+になる（`[]` のように要素の型が決まっていないリストは照合しない）：`nums : List(Int)` での
+`nums.join(", ")` は `nums.map($1.show).join(", ")` と書く。`map` は対を分解するので、対は両方の
+要素を書く：`m.entries.map($1.show + " " + $2.show).join(", ")`。メッセージが `map` の例を示すのは
+それが何も落とさない場合だけであり、`show` がタグだけになる `Option` のリストには示さない。
+
 **括弧なしショートカット**: 引数なしメソッド（`is-empty` / `length` / `reverse` / `sort` / `unique` / `head` / `tail` / `last`）は **`()` を省略して field のように書ける**：
 
 ```kumiki fragment
@@ -200,7 +216,7 @@ fn empty() -> Bool = todos.is-empty           # 同上
 fn norm() -> List(Todo) = todos.reverse       # 同上
 ```
 
-> **dispatch 規則.** `recv.m` は名前ではなく `recv` の**推論型**で dispatch される：`recv` が `m` という名のフィールドを持つ record ならフィールドを読み、`m` メソッドを持つ stdlib 型ならショートカットを使う。よってメソッドと同名の record フィールド（`{head, …}` への `node.head`）はフィールドとして読まれ、shadow されない。受け手型が**既知**で `m` がフィールドでもメンバーでもないときはコンパイルエラー（[エラー E0108](./errors.md#e0108-undef-member)）。メンバーとは §2.2.1–§2.2.10 で**その**受け手に列挙された名前（と、すべての値が持つ `show`。ただし `EffectId` に対しては E0108 ではなく [E0204](./errors.md#e0204-effect-id-misuse) になる、§2.2.7）であり、別の受け手に列挙された名前はメンバーではない：`List` にあるのは `length` で `size` ではなく、`Map` に `filter` があっても `Result` に `filter` はない。`Duration` は `nominal Int` なので、`Int` のメンバーと `to-ms` を持つ。union にはメンバー表が無く、ランタイムはメンバーを値が持つ variant のオブジェクトから読む。union が持つメンバーは、`show`、`is-some` / `is-none`（§2.2.4）と `is-ok` / `is-err`（§2.2.5）のうち union がそのタグを名付けているもの（タグだけを調べる `Bool`）、そしてすべての variant が `Option` か `Result` のタグであり、タグがペイロードを持つところでペイロードを持つ（`Some(T)` と `None`、`Ok(T)` と `Err(E)`）ときの、その型の他のメンバーである。後者は union をその型として読み、結果もその型の上と同じく型付けされるが、受け手自身の型である結果は union そのものになる：`type Pick = Some(Int) | None` は `Option(Int)` として読まれるので、それに対する `.get-or(0)` は `Int`、`.get-or(0, 1)` と `.get(0)` は `Option(Int)` 上と同じく [E0213](./errors.md#e0213-call-arity-mismatch) であり、`.filter($1 > 0)` と `.or(None)` は `Option(Int)` ではなく `Pick` である。それ以外の名前は、フィールドでも `List` や `Map` のメンバーでも、variant のペイロードが何を宣言していても E0108 になる（[E0108 の union の段落](./errors.md#e0108-undef-member)）：`type Box(T) = Full(T) | Empty` に対する `.filter` は、ランタイムが variant のオブジェクトを `Map` として読んでしまうので拒否され、`type Health = Ok | Degraded | Down` に対する `.get` も、`Degraded` をペイロードとして返してしまうので拒否される。受け手型が推論できないとき（例：型のない reducer payload）は従来の名前ベース dispatch を使う。
+> **dispatch 規則.** `recv.m` は名前ではなく `recv` の**推論型**で dispatch される：`recv` が `m` という名のフィールドを持つ record ならフィールドを読み、`m` メソッドを持つ stdlib 型ならショートカットを使う。よってメソッドと同名の record フィールド（`{head, …}` への `node.head`）はフィールドとして読まれ、shadow されない。受け手型が**既知**で `m` がフィールドでもメンバーでもないときはコンパイルエラー（[エラー E0108](./errors.md#e0108-undef-member)）。メンバーとは §2.2.1–§2.2.10 で**その**受け手に列挙された名前（と、すべての値が持つ `show`。ただし `EffectId` に対しては E0108 ではなく [E0204](./errors.md#e0204-effect-id-misuse) になる、§2.2.7）であり、別の受け手に列挙された名前はメンバーではない：`List` にあるのは `length` で `size` ではなく、`Map` に `filter` があっても `Result` に `filter` はない。`Duration` は `nominal Int` なので、`Int` のメンバーと `to-ms` を持つ。union にはメンバー表が無く、ランタイムはメンバーを値が持つ variant のオブジェクトから読む。union が持つメンバーは、`show`、`is-some` / `is-none`（§2.2.4）と `is-ok` / `is-err`（§2.2.5）のうち union がそのタグを名付けているもの（タグだけを調べる `Bool`）、そしてすべての variant が `Option` か `Result` のタグであり、タグがペイロードを持つところでペイロードを持つ（`Some(T)` と `None`、`Ok(T)` と `Err(E)`）ときの、その型の他のメンバーである。後者は union をその型として読み、結果もその型の上と同じく型付けされるが、受け手自身の型である結果は union そのものになる：`type Pick = Some(Int) | None` は `Option(Int)` として読まれるので、それに対する `.get-or(0)` は `Int`、`.get-or(0, 1)` と `.get(0)` は `Option(Int)` 上と同じく [E0213](./errors.md#e0213-call-arity-mismatch) であり、`.filter($1 > 0)` と `.or(None)` は `Option(Int)` ではなく `Pick` であり、`.or` の `other` も `Pick` である。それ以外の名前は、フィールドでも `List` や `Map` のメンバーでも、variant のペイロードが何を宣言していても E0108 になる（[E0108 の union の段落](./errors.md#e0108-undef-member)）：`type Box(T) = Full(T) | Empty` に対する `.filter` は、ランタイムが variant のオブジェクトを `Map` として読んでしまうので拒否され、`type Health = Ok | Degraded | Down` に対する `.get` も、`Degraded` をペイロードとして返してしまうので拒否される。受け手型が推論できないとき（例：型のない reducer payload）は従来の名前ベース dispatch を使う。
 
 **`map` / `filter` / `find` / `sort-by` の lambda 引数**は、実行時の値ではなく受信側の**型**で決まる：
 - `Tuple(A, B)` である要素 — `.entries` が作る `[k, v]` ペア — は分解される：`$1` が前半、`$2` が後半。例: `m.entries.sort-by($2.createdAt).map($1)` で `$1=key`, `$2=value`。`Tuple(A, B)` を持つ `Option` / `Result` も同じく分解される。
@@ -210,7 +226,7 @@ fn norm() -> List(Todo) = todos.reverse       # 同上
 - `Option` か `Result` として読まれるプログラム自身の union（上の dispatch 規則）では、フラグメントにはその `Option` か `Result` のときと同じものが渡される：`$1` はその `Some` / `Ok` の payload（`map-err` では `Err` の payload）で、その variant が宣言する型を持つ。`map` / `filter` では、上と同じく分解される `Tuple(A, B)` でない限り丸ごとであり、`flat-map` / `map-err` では `Tuple(A, B)` も丸ごとである。`type Pair = Some(List(Int)) | None` が `Some([3, 4])` を持つとき、`pair.map($1.reverse)` は `Some([4, 3])`、`pair.map($2)` は E0103 である。
 - それ以外の場所では、lowering は値を見て判断する：2 要素の配列は分解して `$1` / `$2` とし、それ以外は `$1` とし、`$2` は添字（`map` / `find`）か再び `$1`（`filter` / `sort-by`）になる。型検査器が要素の型を決定できない場所（型パラメータ、型のない payload — `nums.fold([], $1.push([$2, $2])).map(…)`）がこれにあたる。受信側がそもそも持たないメソッド — `Map.find` / `sort-by`、`Option.find` / `sort-by`、`Result.filter` / `find` / `sort-by`、コレクションでない受信側の上のそれら — は、上の dispatch 規則により代わりに [E0108](./errors.md#e0108-undef-member) になる。そこにフラグメントとして名指した `fn` が 2 つ目のパラメータを取れるのは、型検査器が決定できない受信側の上だけであり、決定できる受信側の上では [E0213](./errors.md#e0213-call-arity-mismatch) になる。これらは欠落であってプログラムが頼ってよい規則ではなく、型が決定できるようになるにつれて閉じる。
 
-**`fold(init, expr)` のラムダ引数**は、アキュムレータ `$1` と要素 `$2` であり、要素は丸ごと渡される——`Tuple(A, B)` である要素も分解されない。`$1` はアキュムレータの型を、`$2` は要素の型をもつ（[言語 §1.8.6](./language.md#_1-8-6-部分適用と高階関数)）。アキュムレータの型は init の型と式断片の結果の型のうち広いほう——もう一方がそこに収まるほう、互いに収まるなら init の型。ただし init の型が残す `?` を結果が埋めるときは結果の型（`[]` は `List(?)`、`None` は `Option(?)`）——である。`nums.fold("", $1 + $2.show)` ではそれは `Text` である。`nums.fold(0, f)` は、`f` が `Int` を返すときは `f` の第 1 パラメータを `Int` と、`Float` を返すときは `Float` と照合するので、`fn grow(acc: Int, p: Float) -> Float` は `grow` の位置で [E0201](./errors.md#e0201-type-mismatch) になる。`List(Float)` の上の `ps.fold(0, $1 + $2)` は `Int` の init を `Float` のアキュムレータに広げ、`fn step(acc: List(Text), x: Int) -> List(Int)` に対する `xs.fold([], step)` のアキュムレータは `List(Int)` なので、`step` はその名前の位置で E0201 になる。広がった型は次の `$1` なので、式断片はそれ以上広い型を返さなくなるまで、最大 4 回、その型で読み直される：`ps.fold({a: 0, b: 0}, let r = $1 in {a: r.b, b: r.a + $2})` は `{a: Int, b: Float}` に、続いて `{a: Float, b: Float}` に広がる。結果と init の型がどちらの向きにも収まらない式断片は [E0201](./errors.md#e0201-type-mismatch) であり、式断片の位置、名前だけで書いた `fn` ならその名前の位置で報告される：`Int` の init からの `xs.fold(0, $1.show)` は、2 回目に `Text` を渡すことになるので E0201 である。型検査器が型を決められない init——空の Map でも空の Set でもある `{}`——からは、`$1` は型をもたない。したがって Set への fold は `{}` か型の決まった Set から始める：`[]` は `List` なので、`xs.fold([], $1.add($2))` は [E0108](./errors.md#e0108-undef-member) であり、アキュムレータのパラメータが `Set(Int)` である `fn` をそこに渡すと [E0201](./errors.md#e0201-type-mismatch) になる。結果の型を型検査器が決められない式断片は何とも照合されない：`xs.fold(0, [$1].fold("", $1 + $2.show))` は通り、2 回目に `Text` を渡す。
+**`fold(init, expr)` のラムダ引数**は、アキュムレータ `$1` と要素 `$2` であり、要素は丸ごと渡される——`Tuple(A, B)` である要素も分解されない。`$1` はアキュムレータの型を、`$2` は要素の型をもつ（[言語 §1.8.6](./language.md#_1-8-6-部分適用と高階関数)）。アキュムレータの型は init の型と式断片の結果の型のうち広いほう——もう一方がそこに収まるほう、互いに収まるなら init の型。ただし init の型が残す `?` を結果が埋めるときは結果の型（`[]` は `List(?)`、`None` は `Option(?)`）——である。`nums.fold("", $1 + $2.show)` ではそれは `Text` である。`nums.fold(0, f)` は、`f` が `Int` を返すときは `f` の第 1 パラメータを `Int` と、`Float` を返すときは `Float` と照合するので、`fn grow(acc: Int, p: Float) -> Float` は `grow` の位置で [E0201](./errors.md#e0201-type-mismatch) になる。`List(Float)` の上の `ps.fold(0, $1 + $2)` は `Int` の init を `Float` のアキュムレータに広げ、`fn step(acc: List(Text), x: Int) -> List(Int)` に対する `xs.fold([], step)` のアキュムレータは `List(Int)` なので、`step` はその名前の位置で E0201 になる。広がった型は次の `$1` なので、式断片はそれ以上広い型を返さなくなるまで、最大 4 回、その型で読み直される：`ps.fold({a: 0, b: 0}, let r = $1 in {a: r.b, b: r.a + $2})` は `{a: Int, b: Float}` に、続いて `{a: Float, b: Float}` に広がる。結果と init の型がどちらの向きにも収まらない式断片は [E0201](./errors.md#e0201-type-mismatch) であり、式断片の位置、名前だけで書いた `fn` ならその名前の位置で報告される：`Int` の init からの `xs.fold(0, $1.show)` は、2 回目に `Text` を渡すことになるので E0201 である。型検査器が型を決められない init——空の Map でも空の Set でもある `{}`——からは、`$1` は型をもたない。したがって Set への fold は `{}` か型の決まった Set から始める：`[]` は `List` なので、`xs.fold([], $1.add($2))` は [E0108](./errors.md#e0108-undef-member) であり、アキュムレータのパラメータが `Set(Int)` である `fn` をそこに渡すと [E0201](./errors.md#e0201-type-mismatch) になる。結果の型を型検査器が決められない式断片は何とも照合されない：`xs.fold(0, [$1].fold({}, $2.show))` は通り、2 回目に `Text` を渡す。
 
 **`sort-by(expr)` はキーを `<` が 2 値を並べる順で並べる**（[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）。数値と `Time` は数値として、`Text` は `<` が 2 つの `Text` を比べる順で並べる。キーが等しい要素は元の順を保つ。順序を持たないキー（record、variant、`Bool`、`Option`、コンテナ）は、同じ 2 値の `a < b` と同じく [E0201](./errors.md#e0201-type-mismatch)。キーは名前で渡した `fn`（`xs.sort-by(keyOf)`）でもよく、その呼び出しが返す型 — `->` が宣言する型、`->` が無ければ本体の型（[言語 §1.8.2](./language.md#_1-8-2-構文)）— がキーの型になる。
 
@@ -265,12 +281,12 @@ is-empty                    : Bool
 upper                       : Text
 lower                       : Text
 trim                        : Text
-starts-with(s)              : Bool
-ends-with(s)                : Bool
-contains(s)                 : Bool
-split(sep)                  : List(Text)
-replace(from, to)           : Text
-slice(start, end)           : Text
+starts-with(s)              : Bool             ; s は Text
+ends-with(s)                : Bool             ; s は Text
+contains(s)                 : Bool             ; s は Text
+split(sep)                  : List(Text)       ; sep は Text
+replace(from, to)           : Text             ; from と to は Text
+slice(start, end)           : Text             ; start と end は Int。end を省くとテキストの末尾まで
 parse-int                   : Option(Int)
 parse-float                 : Option(Float)
 ```
@@ -308,17 +324,17 @@ Kumiki の算術はこれで全部である。`math` 名前空間は存在しな
 
 その各部分も同じ規則で書かれるが、違いが1つある：record やコレクションの中の `Text` は引用符で囲まれ、JSON が文字列をエスケープするとおりにエスケープされる（`["a", "say \"hi\""]`）。単独の `Text` はその文字列のままである。中のバリアントはタグ（`[Some, None]`、`{role: Admin}`）、空の List と Set は `[]`、空の Map は `{}` である。Map のキーと Set のメンバーは `keys` / `to-list` が返す値である：`Map(Int, Text)` なら `{3: "c"}`、`Map(Pt, Text)` なら <code v-pre>{{x: 0, y: 0}: "o"}</code>。`Bytes` はその base64（`aGk=`、[§2.2.10](#_2-2-10-bytes)）、`Time` と `Duration` は保持しているミリ秒の数（[§2.2.9](#_2-2-9-duration)）であり、単独でも構造の中でも同じである。
 
-実行時の Map は record と同じくオブジェクト、Set はメンバーをキーとするオブジェクト、Tuple は List と同じく配列なので、値をそのどれとして書くかを決めるのは**型**である。checker は、Map・Set・Tuple を含む型の式を show するすべての箇所で、その型を `show` に渡す——エイリアス、ジェネリクス、自分自身を含む型を通しても同じである。checker が型を決められない場所——`{}` から始める `fold` のアキュムレータ `$1`、本体の型を checker が決められない、`->` のない `fn` の結果、ジェネリック型がそれより小さくない引数で自分自身を最初に繰り返す箇所より下の部分（`type N(T) = {v: T, kids: List(N(List(T)))}`）——では、Map は格納されたキーの record として、Set は `true` の record として、Tuple は List として書かれ、`_tag` キーを持つ Map はバリアントとして読まれて、そのキーの値として書かれる。これは checker が解決できる範囲の穴であり、プログラムが頼ってよい規則ではない。
+実行時の Map は record と同じくオブジェクト、Set はメンバーをキーとするオブジェクト、Tuple は List と同じく配列なので、値をそのどれとして書くかを決めるのは**型**である。checker は、Map・Set・Tuple を含む型の式を show するすべての箇所で、その型を `show` に渡す——エイリアス、ジェネリクス、自分自身を含む型を通しても同じである。checker が型を決められない場所——`{}` から始める `fold` のアキュムレータ `$1` とその `fold` の結果、本体の型を checker が決められない、`->` のない `fn` の結果、ジェネリック型がそれより小さくない引数で自分自身を最初に繰り返す箇所より下の部分（`type N(T) = {v: T, kids: List(N(List(T)))}`）——では、Map は格納されたキーの record として、Set は `true` の record として、Tuple は List として書かれ、`_tag` キーを持つ Map はバリアントとして読まれて、そのキーの値として書かれる。これは checker が解決できる範囲の穴であり、プログラムが頼ってよい規則ではない。
 
 ### 2.2.8 Time
 
 ```
 Time.now                    : Time            ; 現在時刻 — 組み込みの now（§2.4.2）
 Time.parse(text)            : Option(Time)    ; ISO8601
-plus(duration)              : Time
-minus(duration)             : Time
-diff(other)                 : Duration        ; レシーバから other を引いた値
-format(pattern)             : Text            ; "yyyy-MM-dd HH:mm"
+plus(duration)              : Time            ; duration は Duration
+minus(duration)             : Time            ; duration は Duration
+diff(other)                 : Duration        ; other は Time。レシーバから other を引いた値
+format(pattern)             : Text            ; pattern は Text、"yyyy-MM-dd HH:mm"
 to-ms                       : Int             ; Unix エポックからのミリ秒
 ```
 
@@ -657,7 +673,7 @@ fmt(template, ...args)     : Text         ; "Hello {0}, you have {1}"
 
 前の2つはいずれもプログラムを止めないが、見える場所では黙ってもいない：テンプレートが**リテラル**なら、そのプレースホルダを呼び出しの引数と突き合わせ、どちらの向きの食い違いも [W0214](./errors.md#w0214-fmt-placeholder-argument-mismatch-warning) になる。式であるテンプレートには突き合わせる個数が無いので、実行時に上の規則が答える。
 
-個数の検査（[E0213](./errors.md#e0213-call-arity-mismatch)）は上のシグネチャに対して行われる。必須なのはテンプレートだけである——プレースホルダの無いテンプレートは引数を取らないからだ。
+個数の検査（[E0213](./errors.md#e0213-call-arity-mismatch)）は上のシグネチャに対して行われる。必須なのはテンプレートだけである——プレースホルダの無いテンプレートは引数を取らないからだ。テンプレートは `Text` であり、そこに書かれたそれ以外のものは [E0201](./errors.md#e0201-type-mismatch) になる：`n : Int` での `fmt(n, "{0} items")` は、2 つの引数が逆になっている。その後ろの引数は、描画されるだけなので型を問わない。opaque handle は、そこでもテンプレートでも [E0204](./errors.md#e0204-effect-id-misuse) になる。
 
 `+` で `Text` と他型を結合した場合、自動で `show` 相当が呼ばれる（[§2.2.7](#_2-2-7-int-float)）：`"p: " + {name: "ada"}` は `p: {name: "ada"}` である。
 

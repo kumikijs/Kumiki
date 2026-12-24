@@ -106,7 +106,7 @@ fn j(l: List(Text)) -> Text = l.join()`,
     expect(codesOf(joinSrc)).toEqual(["E0213"]);
   });
 
-  it("enforces the minimum, not an exact count", () => {
+  it("holds get-or to the count its receiver's reading takes", () => {
     const one = withRoot(
       "text(v(m))",
       `slot m : Map(Text, Text) = {}
