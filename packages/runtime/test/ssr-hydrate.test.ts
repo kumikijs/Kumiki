@@ -5,9 +5,11 @@ import {
   hydrate,
   mount,
   renderToString,
+  routing,
 } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { bareApp, lifecycleReducer, userTile } from "./helpers/app.ts";
+import { captureConsole } from "./helpers/console.ts";
 import { freshRoot } from "./helpers/dom.ts";
 import { memoryStorage } from "./helpers/episode-apps.ts";
 import { userApp, userProvider } from "./helpers/ssr-user-app.ts";
@@ -117,11 +119,62 @@ describe("hydrate", () => {
     handle.dispose();
   });
 
-  it("runs the standard effects the bootstrap deferred before app.start, and no other name in it", async () => {
+  it("opens the episodes of what a deferred effect runs as it is dispatched before app.start's", async () => {
+    const app = bareApp({
+      caps: ["nav.push"],
+      init: [
+        { effect: "log", args: [{ level: "info", message: "boot", data: {} }] },
+        { effect: "navigate", args: [{ path: "/b" }] },
+      ],
+      reducers: [
+        "app.error",
+        "app.start",
+        'route.enter("/a")',
+        'route.leave("/a")',
+        'route.enter("/b")',
+      ].map((name) => lifecycleReducer(name, () => ({ slots: {}, emits: [] }))),
+    });
+    app.routes = ["/a", "/b"].map((pattern) => ({ pattern, tile: () => userTile("Page") }));
+    const errors = captureConsole("error");
+    const rendered = await renderToString(app, { route: "/a", routing });
+    delete app.live;
+    const root = freshRoot();
+    onTestFinished(() => root.remove());
+    const logger = createEpisodeLogger();
+    const handle = hydrate(app, root, rendered, {
+      router: "memory",
+      initialPath: "/a",
+      episodeLogger: logger,
+    });
+    onTestFinished(() => handle.dispose());
+
+    expect(logger.list().map((ep) => ep.trigger)).toMatchObject([
+      { kind: "ssr.hydrate", target: "/a" },
+      {
+        target: "app.error",
+        payload: {
+          $event: {
+            category: "capability",
+            location: 'effect "log"',
+            "episode-id": { _tag: "None" },
+          },
+        },
+      },
+      { target: 'route.leave("/a")' },
+      { target: 'route.enter("/b")' },
+      { target: "app.start" },
+    ]);
+    expect(errors).toEqual([
+      '[kumiki] panic in effect "log": capability "log.write" is not declared in app.caps',
+    ]);
+  });
+
+  it("runs the standard effects the bootstrap deferred before app.start, and skips any other name with a warning", async () => {
     const ran: string[] = [];
     vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => {
       ran.push(String((args[1] as { message: string }).message));
     });
+    const warnings = captureConsole("warn");
     onTestFinished(() => {
       vi.restoreAllMocks();
     });
@@ -154,6 +207,9 @@ describe("hydrate", () => {
 
     await vi.waitFor(() => expect(ran).toEqual(["boot", "started"]));
     expect(provider).toHaveBeenCalledTimes(1);
+    expect(warnings).toEqual([
+      'kumiki: the server left "loadUser" for this page to run, and this runtime has no standard effect of that name, so it was skipped.',
+    ]);
   });
 
   it("overlays snapshot.slots onto app.live but keeps volatile slots at default", async () => {

@@ -127,7 +127,7 @@ export async function renderToString(
       app.init.map((entry) =>
         "thrown" in entry
           ? reportInitThrow(entry.effect, entry.thrown, logger)
-          : dispatchEmit(app, live, entry, caps, logger, deferred),
+          : dispatchBatch(app, live, [entry], caps, logger, deferred),
       ),
     );
     // Before `endTrigger`: the render is the bootstrap chain's last step, so a
@@ -166,6 +166,30 @@ export async function renderToString(
   }
 }
 
+/**
+ * Run what one batch emitted, each emit with the chain its result sets off. This pass installs no
+ * standard effect: each acts on a page, so it is left in `deferred` for the one that hydrates this
+ * render. The batch's own come before any its results emit, as a mount dispatches a whole batch
+ * before a result of it arrives.
+ */
+async function dispatchBatch(
+  app: AppShape,
+  live: Record<string, unknown>,
+  emits: readonly EmitSpec[],
+  caps: CapabilityRegistry,
+  logger: EpisodeLogger,
+  deferred: DeferredEmit[],
+): Promise<void> {
+  const isDeferred = ({ effect }: EmitSpec): boolean =>
+    STANDARD_EFFECTS.has(effect) && !Object.hasOwn(app.effects, effect);
+  for (const emit of emits) {
+    if (isDeferred(emit)) deferred.push({ effect: emit.effect, args: emit.args });
+  }
+  for (const emit of emits) {
+    if (!isDeferred(emit)) await dispatchEmit(app, live, emit, caps, logger, deferred);
+  }
+}
+
 async function dispatchEmit(
   app: AppShape,
   live: Record<string, unknown>,
@@ -176,12 +200,6 @@ async function dispatchEmit(
 ): Promise<void> {
   const effect = Object.hasOwn(app.effects, emit.effect) ? app.effects[emit.effect] : undefined;
   if (!effect) {
-    // This pass installs no standard effect: each acts on a page, so it waits for the one that
-    // hydrates this render.
-    if (STANDARD_EFFECTS.has(emit.effect)) {
-      deferred.push({ effect: emit.effect, args: emit.args });
-      return;
-    }
     // No effect-start / effect-cancel pair, unlike a refused capability: with no effect there is
     // nothing to start, and the live dispatcher records the panic step alone too.
     logger.recordPanic(reportRefusedEmit(emit.effect, { category: "effect" }));
@@ -212,9 +230,7 @@ async function dispatchEmit(
     if (result.kind === "err" && reached.length === 0) {
       reportUnhandledEffectError(emit.effect, result.value);
     }
-    for (const nextEmit of followUps) {
-      await dispatchEmit(app, live, nextEmit, caps, logger, deferred);
-    }
+    await dispatchBatch(app, live, followUps, caps, logger, deferred);
     if (dirty.length > 0) logger.recordSignalUpdate(dirty);
   } finally {
     exitScope();
