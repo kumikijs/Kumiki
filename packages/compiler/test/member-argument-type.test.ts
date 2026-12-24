@@ -2,7 +2,13 @@
 // `Text` into a `List(Int)` slot.
 
 import { describe, expect, it } from "vitest";
-import { RECEIVER_PARAMS, readsShortCall } from "../src/stdlib-members.ts";
+import {
+  type FixedParam,
+  isFixedParam,
+  RECEIVER_PARAMS,
+  type ReceiverParam,
+  readsShortCall,
+} from "../src/stdlib-members.ts";
 import { codesOf, pointedErrorsOf, summariesOf } from "./helpers/diagnostics.ts";
 import { withApp } from "./helpers/programs.ts";
 
@@ -246,7 +252,7 @@ reducer go on=ui.click(Btn) do=
 const rowsOf = (
   receiver: string,
   recv: string,
-  row: Readonly<Record<string, readonly (string | null)[]>>,
+  row: Readonly<Record<string, readonly (ReceiverParam | null)[]>>,
 ) =>
   Object.entries(row)
     .filter(([, params]) => params.length > 0)
@@ -264,12 +270,109 @@ const rows = [
   ...rowsOf("Map", "m", RECEIVER_PARAMS.Map),
   ...rowsOf("Set", "s", RECEIVER_PARAMS.Set),
   ...rowsOf("List", "xs", RECEIVER_PARAMS.List),
+  ...rowsOf("Text", "txt", RECEIVER_PARAMS.Text),
+  ...rowsOf("Time", "at", RECEIVER_PARAMS.Time),
 ];
 
 /** A program whose one fn's body is `call`, with a parameter of each receiver to call it on. */
 const probe = (call: string): string =>
-  withApp(`fn probe(m: Map(Int, Int), mf: Map(Int, Float), fm: Map(Float, Int), s: Set(Int), xs: List(Int)) = ${call}
+  withApp(`fn probe(m: Map(Int, Int), mf: Map(Int, Float), fm: Map(Float, Int), s: Set(Int), xs: List(Int), txt: Text, at: Time) = ${call}
 tile App = column(text("x"))`);
+
+describe("a member argument of one type whatever the receiver holds", () => {
+  const TYPED = `type Slug  = nominal Text
+type Cents = nominal Int
+slot n    : Int      = 3
+slot t    : Text     = "a-b"
+slot slug : Slug     = "s"
+slot at   : Time     = now
+slot day  : Duration = Duration.d(1)
+slot cost : Cents    = 5
+slot b    : Bool     = false
+slot ts   : List(Text) = []`;
+  const errors = (stmt: string) =>
+    pointedErrorsOf(app(`${TYPED}\nreducer go on=ui.click(Btn) do= ${stmt}`));
+
+  it.each([
+    ["Text.starts-with", "b := t.starts-with(n)", "n)", "Expected Text but got Int"],
+    ["Text.ends-with", "b := t.ends-with(true)", "true)", "Expected Text but got Bool"],
+    ["Text.contains", "b := t.contains(n)", "n)", "Expected Text but got Int"],
+    ["Text.contains, on a literal", 'b := "a3b".contains(3)', "3)", "Expected Text but got Int"],
+    ["Text.contains, on a nominal", "b := slug.contains(n)", "n)", "Expected Text but got Int"],
+    ["Text.split", "ts := t.split(n)", "n)", "Expected Text but got Int"],
+    ["Text.replace's from", 't := t.replace(n, "x")', 'n, "x")', "Expected Text but got Int"],
+    ["Text.replace's to", 't := t.replace("-", n)', "n)", "Expected Text but got Int"],
+    ["Text.slice's start", 't := t.slice("1", 3)', '"1", 3)', "Expected Int but got Text"],
+    ["Text.slice's end", 't := t.slice(1, "3")', '"3")', "Expected Int but got Text"],
+    ["Text.slice's start alone", 't := t.slice("1")', '"1")', "Expected Int but got Text"],
+    ["Time.plus", 'at := at.plus("1")', '"1")', "Expected Duration but got Text"],
+    ["Time.minus", "at := at.minus(now)", "now)", "Expected Duration but got Time"],
+    ["Time.diff", "day := at.diff(day)", "day)", "Expected Time but got Duration"],
+    ["Time.format", "t := at.format(3)", "3)", "Expected Text but got Int"],
+    ["Text.split, on a call", "ts := t.trim.split(n)", "n)", "Expected Text but got Int"],
+    [
+      "Time.plus, on a call",
+      'at := at.plus(day).plus("1")',
+      '"1")',
+      "Expected Duration but got Text",
+    ],
+    [
+      "Time.plus, on another nominal Int",
+      "at := at.plus(cost)",
+      "cost)",
+      "Expected Duration but got Cents",
+    ],
+  ])("%s is one E0201, at the argument", (_member, stmt, text, message) => {
+    expect(errors(stmt)).toEqual([{ code: "E0201", message, text }]);
+  });
+
+  it.each([
+    'b := t.starts-with(slug) && t.ends-with("b") && slug.contains(t)',
+    't := t.replace("-", slug).slice(0, n).slice(1)',
+    "ts := t.split(t)",
+    "at := at.plus(day).minus(Duration.h(1)).plus(Duration.d(n))",
+    // A `Duration` is a `nominal Int`, so an `Int` that carries no name of its own is one.
+    "at := at.plus(n).minus(1000)",
+    "day := at.diff(now).to-ms",
+    't := at.format("yyyy") + now.format(t)',
+  ])("accepts `%s`", (stmt) => {
+    expect(errors(stmt)).toEqual([]);
+  });
+
+  it("reports each wrong argument of the calls a tile's text renders", () => {
+    const calls = [
+      't.replace("-", n) + t.replace(n, "x")',
+      "t.starts-with(n).show",
+      "t.ends-with(true).show",
+      '"a3b".contains(n).show',
+      '"a3b".split(n).length.show',
+      '"hello".slice("1", "3")',
+      'at.plus("1").to-ms.show',
+      "at.minus(now).to-ms.show",
+      "at.diff(Duration.d(1)).to-ms.show",
+      "at.format(3)",
+    ];
+    const source = withApp(
+      `${TYPED}\ntile App = column(\n  ${calls.map((c) => `text(${c})`).join(",\n  ")})`,
+    );
+    expect(pointedErrorsOf(source).map(({ code, message, text }) => [code, message, text])).toEqual(
+      [
+        ["E0201", "Expected Text but got Int", 'n) + t.replace(n, "x")),'],
+        ["E0201", "Expected Text but got Int", 'n, "x")),'],
+        ["E0201", "Expected Text but got Int", "n).show),"],
+        ["E0201", "Expected Text but got Bool", "true).show),"],
+        ["E0201", "Expected Text but got Int", "n).show),"],
+        ["E0201", "Expected Text but got Int", "n).length.show),"],
+        ["E0201", "Expected Int but got Text", '"1", "3")),'],
+        ["E0201", "Expected Int but got Text", '"3")),'],
+        ["E0201", "Expected Duration but got Text", '"1").to-ms.show),'],
+        ["E0201", "Expected Duration but got Time", "now).to-ms.show),"],
+        ["E0201", "Expected Time but got Duration", "Duration.d(1)).to-ms.show),"],
+        ["E0201", "Expected Text but got Int", "3)))"],
+      ],
+    );
+  });
+});
 
 // A member argument the receiver types as an `Int` is an `Int` position, so a literal there past
 // the safe range is one E0217 at its sign, as it is as a slot's value or a Map literal's key.
@@ -278,15 +381,26 @@ describe("an Int literal past the safe range as a member argument the receiver t
   const reported = (call: string) =>
     pointedErrorsOf(probe(call)).map(({ code, text }) => ({ code, text }));
 
-  // A `self` or `self-any-T` parameter takes the literal inside a literal of the receiver's own type.
-  const pastBound = (receiver: string, param: string): readonly string[] =>
-    !param.startsWith("self")
-      ? [BIG]
-      : receiver === "Map"
-        ? [`{${BIG}: 1}`, `{1: ${BIG}}`]
-        : [`[${BIG}]`];
-  const inBound = (receiver: string, param: string | null): string =>
-    !param?.startsWith("self") ? "1" : receiver === "Map" ? "{1: 1}" : "[1]";
+  // A `self` or `self-any-T` parameter takes the literal inside a literal of the receiver's own
+  // type. A `Duration` is a `nominal Int`, so it takes the literal itself; a `Text` or a `Time`
+  // takes no number.
+  const pastBound = (receiver: string, param: string): readonly string[] => {
+    if (param === "Text" || param === "Time") return [];
+    if (!param.startsWith("self")) return [BIG];
+    return receiver === "Map" ? [`{${BIG}: 1}`, `{1: ${BIG}}`] : [`[${BIG}]`];
+  };
+  const IN_BOUND: Readonly<Record<FixedParam, string>> = {
+    Int: "1",
+    Text: '"x"',
+    Time: "now",
+    Duration: "Duration.ms(1)",
+  };
+  const inBound = (receiver: string, param: ReceiverParam | null): string => {
+    if (param === null) return "1";
+    if (isFixedParam(param)) return IN_BOUND[param];
+    if (!param.startsWith("self")) return "1";
+    return receiver === "Map" ? "{1: 1}" : "[1]";
+  };
 
   // Each typed position of each call the arity allows, the short call of a member that reads one
   // included, with the literal there and an argument in range everywhere else.
@@ -344,7 +458,7 @@ describe("each row of the parameter table is the member's arity", () => {
     expect(codes(call(n - 1))).toContain("E0213");
   });
 
-  // A `Text` is none of the receivers' key, value, element or own type, nor an `Int`.
+  // A `Text` is none of these receivers' key, value or element type, nor an `Int`.
   it.each(
     shortCalls,
   )("$name with one argument fewer than its row has each argument it was given read", ({

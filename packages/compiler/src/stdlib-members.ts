@@ -124,15 +124,24 @@ export const UNIVERSAL_MEMBERS: ReadonlySet<string> = new Set(["show"]);
 export type Receiver = keyof typeof RECEIVER_MEMBERS;
 export type MemberOf<R extends Receiver> = (typeof RECEIVER_MEMBERS)[R][number];
 
+const FIXED_PARAMS = ["Int", "Text", "Time", "Duration"] as const;
+
+/** A parameter of the type it names, whatever the receiver's type arguments are. */
+export type FixedParam = (typeof FIXED_PARAMS)[number];
+
+const FIXED_PARAM_SET: ReadonlySet<string> = new Set(FIXED_PARAMS);
+
+export function isFixedParam(param: ReceiverParam): param is FixedParam {
+  return FIXED_PARAM_SET.has(param);
+}
+
 // `self` is the receiver's own type: the `other` of `Map.merge`, `Set.union` or `List.concat`.
-// `Int` is an `Int` whatever the receiver's type arguments: the index of `List.get`, the bounds of
-// `slice` and the size of `chunk`.
 type MapParam = "K" | "V" | "self";
 type SetParam = "T" | "self";
 // `self-any-T` is the receiver's own type with any element: a `List(?)` over a `List(T)`.
 type ListParam = "T" | "self" | "self-any-T" | "Int";
 
-export type ReceiverParam = MapParam | SetParam | ListParam;
+export type ReceiverParam = MapParam | SetParam | ListParam | FixedParam;
 
 type ParamRow<R extends Receiver, P extends string> = Readonly<
   Record<MemberOf<R>, readonly (P | null)[]>
@@ -140,8 +149,8 @@ type ParamRow<R extends Receiver, P extends string> = Readonly<
 
 // `null` is a parameter this table does not type. `get-or`'s default is one: it is checked
 // against what the call answers. A fragment is another: its answer, such as `filter`'s `Bool`, is
-// its row's `answer` in `FRAGMENT_ARGUMENTS`. Every member of the three rows is listed, so a member
-// a row gains without a line here is a `tsc` error.
+// its row's `answer` in `FRAGMENT_ARGUMENTS`. Each receiver with a row here lists every one of its
+// members, so a member it gains without a line here is a `tsc` error.
 export const RECEIVER_PARAMS = {
   Map: {
     keys: [],
@@ -196,10 +205,34 @@ export const RECEIVER_PARAMS = {
     chunk: ["Int"],
     zip: ["self-any-T"],
   },
+  Text: {
+    length: [],
+    "is-empty": [],
+    upper: [],
+    lower: [],
+    trim: [],
+    "starts-with": ["Text"],
+    "ends-with": ["Text"],
+    contains: ["Text"],
+    split: ["Text"],
+    replace: ["Text", "Text"],
+    slice: ["Int", "Int"],
+    "parse-int": [],
+    "parse-float": [],
+  },
+  Time: {
+    plus: ["Duration"],
+    minus: ["Duration"],
+    diff: ["Time"],
+    format: ["Text"],
+    "to-ms": [],
+  },
 } as const satisfies {
   Map: ParamRow<"Map", MapParam>;
   Set: ParamRow<"Set", SetParam>;
   List: ParamRow<"List", ListParam>;
+  Text: ParamRow<"Text", FixedParam>;
+  Time: ParamRow<"Time", FixedParam>;
 };
 
 // The type parameters of each receiver a fragment's positional can be, named as stdlib.md names
@@ -216,7 +249,7 @@ export type FragmentPositional = FragmentParams[FragmentReceiver] | "Acc";
 
 /** Which type argument of its receiver each type parameter is. */
 export const TYPE_ARGUMENT_OF = { T: 0, K: 0, V: 1, E: 1 } as const satisfies Record<
-  FragmentParams[FragmentReceiver] | Exclude<ReceiverParam, "self" | "self-any-T" | "Int">,
+  FragmentParams[FragmentReceiver] | Exclude<ReceiverParam, "self" | "self-any-T" | FixedParam>,
   number
 >;
 
@@ -375,9 +408,10 @@ export function receiverParams(
   return PARAM_ROWS.get(receiver)?.get(member);
 }
 
-// `xs.slice(start)` drops only the trailing end, so its one argument is still the start.
+// `slice(start)` drops only the trailing end, so its one argument is still the start.
 const SHORT_CALLS_READ: { readonly [R in Receiver]?: readonly MemberOf<R>[] } = {
   List: ["slice"],
+  Text: ["slice"],
 };
 
 const SHORT_CALL_ROWS = new Map<string, ReadonlySet<string>>(
