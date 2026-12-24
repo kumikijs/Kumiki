@@ -68,11 +68,41 @@ function boundaryJs(
   return `((() => { try { return ${body}; } catch (_err) { const ${bindRef(fbCtx, "$1")} = _s.boundaryPanic(_err, ${JSON.stringify(def.name)}); return ${placedTileJs(fb, fbBody, gen, enclosingTiles)}; } })())`;
 }
 
+// A route position holds one node: the page's root, or the child an outlet is filled with. A target
+// that may come to a list, or to nothing (its body or its `error-boundary` fallback), is placed
+// there in a `box`, as `box(T)` would place it.
 export function genRouteTile(tile: TileDef, gen: GenCtx, where: string, fill?: string): string {
   if (tile.in) throw new Error(`${where} targets tile "${tile.name}", which declares in=`);
-  return placedTileJs(tile, genTile(tile, gen), gen, undefined, (marked) =>
+  const tree = placedTileJs(tile, genTile(tile, gen), gen, undefined, (marked) =>
     fill ? `${fill}(${marked})` : marked,
   );
+  if (placesOneNode(tile, gen)) return tree;
+  gen.usedTiles.add("box");
+  return `({ kind: "box", children: _children(${tree}), props: {} })`;
+}
+
+/** Whether `def`, its `error-boundary` fallback in its place included, is one node whatever it reads. */
+function placesOneNode(def: TileDef, gen: GenCtx, known = new Map<string, boolean>()): boolean {
+  const placed = (name: string | undefined): boolean => {
+    const target = gen.tiles.find((x) => x.name === name);
+    return target === undefined || placesOneNode(target, gen, known);
+  };
+  const isOne = (t: TileExpr): boolean => {
+    switch (t.kind) {
+      case "TileFor":
+      case "TileWhen":
+        return false;
+      case "TileIf":
+        return isOne(t.consequent) && isOne(t.alternate);
+      case "TileMatch":
+        return t.arms.every((arm) => isOne(arm.body));
+      case "TileCall":
+        return BUILTIN_TILES.has(t.name) || placed(t.name);
+    }
+  };
+  const answer = known.get(def.name) ?? (isOne(def.body) && placed(def.errorBoundary));
+  known.set(def.name, answer);
+  return answer;
 }
 
 function loopName(t: Loop, gen: GenCtx): LoopName {

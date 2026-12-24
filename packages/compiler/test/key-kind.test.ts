@@ -168,6 +168,20 @@ describe("the receiver's type is followed wherever it comes from", () => {
     expect(kindOf(decls, "Option(List(Int))", "o.map($1.ids.to-list)")).toBe("number");
   });
 
+  it.each([
+    ["a fold", "xs.fold(st, $1.add($2)).to-list"],
+    ["a filter of a fold", "xs.fold(st, $1.add($2)).filter($1 > 2).to-list"],
+    ["a fold whose fragment writes a Set literal", "xs.fold(st, $1.union([$2])).to-list"],
+    ["a Map's map", "m.map($2.show).keys"],
+    ["a fn with no `->`", "grow(st, 1).to-list"],
+  ])("the result of %s", (_, rhs) => {
+    const decls = `slot xs : List(Int) = [1]
+slot st : Set(Int) = {}
+slot m : Map(Int, Int) = {}
+fn grow(s: Set(Int), x: Int) = s.add(x)`;
+    expect(kindOf(decls, "List(Int)", rhs)).toBe("number");
+  });
+
   it("the slots a property-test invariant reads through run-reducer", () => {
     const readers = readersOf(`slot st : Set(Int) = {}
 reducer add on=ui.click(B)
