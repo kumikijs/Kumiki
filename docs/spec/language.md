@@ -495,7 +495,7 @@ lifecycle-event ::= 'app.start' | 'app.stop' | 'app.error'
 route-event   ::= 'route.enter' '(' string ')'
                 | 'route.leave' '(' string ')'
                 | 'route.error' '(' string ')'
-bind          ::= '$' identifier
+bind          ::= '$'? identifier | '_'       ; the identifier starts lowercase
 
 do-block      ::= statement-list
 statement-list ::= statement ((';' | newline) statement)*
@@ -649,6 +649,8 @@ issue.copy(status=Done, priority=High)
 > **An `effect-event` trigger cannot bind these names.** The compiler declares `$el`, `$event` and `$route` in every reducer body, seeded from whatever the trigger's payload carries — so a bind that takes one of them is a second declaration of the same name, and `on=load.ok($el, _)` is **E0121**. The numbered binds stay bindable; nothing else declares one.
 
 > **A bind list's names must be distinct.** A bind list names the payload's positionals in order, so two binds naming one thing leaves the other positional with no name to read it by — `on=load.ok(dup, dup)` is **E0123**. `_` is exempt however often it is written, and occupies a position rather than skipping one: it is the spelling for a positional the reducer does not read.
+
+> **A bind starts with a lowercase letter.** A bind names whatever its position holds and tests nothing, so a variant written there, `on=load.ok(None, _)`, would run on every `ok`: it is **E0130**. Bind the payload and `match` it in the body.
 
 > **The first bind has the type the effect's `out=` declares.** On `out=Result(T, E)`, `load.ok($v, _)` binds `$v : T`; any other `out=` is the whole value on `.ok`. So `session := $v` into a slot of another type is **E0201**, and a member call on `$v` answers from `T` as it would on a slot of that type. On `.err`, an effect on a storage / session / indexed capability binds `$e : Text`: those effects deliver the failure's message, also when the `map-request` or a host provider throws ([Storage Effects](./http.md#_6-7-storage-effects)), so `problem := $e` stores it and `$e.message` is **E0108**. Their `out=` must say so — `Result(T, Text)`; any other `E` is **E0306**. `.err` on any other capability is not typed from `out=`: an HTTP handler delivers its `{status, message, body}` record, which an HTTP request effect's `out=` declares as `Result(T, E)` with an `E` assignable to `HttpError` (**E0307** otherwise), and a custom capability's value is its provider's ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)), so reads of `$e` there are not checked. The second bind (the request key) and a built-in effect's result have no declared type either.
 
@@ -975,7 +977,7 @@ entry       ::= expr ':' expr
 
 match-arm   ::= '|' pattern '->' expr
 pattern     ::= identifier                            ; a union variant, or a binding name
-              | identifier '(' bind (',' bind)* ')'   ; variant with payload binds
+              | identifier '(' bind (',' bind)* ')'   ; variant; each bind takes any payload
               | '(' pattern (',' pattern)* ')'        ; tuple
               | '_'                                   ; wildcard
 
@@ -992,6 +994,18 @@ An `if` and a `match` evaluate to one of their branches, so **every branch has t
 A `let x = v in body` evaluates to its body, read with `x` bound to `v`'s type, so the body is what lands where the expression is written: `fn label(n: Int) -> Text = let m = n + 1 in m` is [E0201](./errors.md#e0201-type-mismatch) at `m`, and `… in m.show` checks. Where nothing declares a type, the expression has its body's type, and a member read off it is that type's member: `(let b = box in b).size` on a record with a `size` field reads the field.
 
 Since a `match` evaluates to one of its arms, it needs **an arm for every value of the scrutinee's type**: each variant of a union (`None` and `Some` of an `Option`, `Ok` and `Err` of a `Result`) and each combination of a tuple's items. A variant pattern's binds take any payload, so `Some(v)` covers every `Some`; `_` and a name cover everything. `Bool`, `Int`, `Text`, records and lists have no variants to name and there are no literal patterns ([§1.9.1](#_1-9-1-prohibitions)), so `_` or a name is what covers them. A `match` whose arms leave a value out is [E0227](./errors.md#e0227-non-exhaustive-match), which names each value as the pattern that would match it (`Blue`, `None`, `(Some(_), Green)`). Where the scrutinee's type cannot be decided, for example `$el`, whose props the checker does not type, or the result of a `fold` from `{}`, a value no arm matches is a **panic** ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)). In a reducer, its writes roll back and `app.error` runs. During a render, the nearest `error-boundary` takes it; with none, the app shows the panic in place of the page, and `app.error` does not run. A value `match` never evaluates to anything but one of its arms.
+
+**A payload position only binds.** `Wrap(c)` matches every `Wrap` and names its payload `c`; a variant written there, `Wrap(Red)`, would be one more name and match every `Wrap` too, so a bind that starts with a capital letter is [E0130](./errors.md#e0130-capitalised-bind). Tell a payload's variants apart with a `match` on the bind, in parentheses where another arm follows it. The items of a tuple are patterns of their own, so a tuple tells several payloads apart at once:
+
+```kumiki snippet
+match w with
+  | Wrap(c) -> (match c with | Red -> "red" | _ -> "another color")
+  | Empty   -> "empty"
+
+match p with
+  | Both(a, b) -> (match (a, b) with | (Red, Red) -> "both red" | _ -> "not both red")
+  | Neither    -> "neither"
+```
 
 A `match` statement in a reducer body ([§1.6.1](#_1-6-1-syntax)) and a `match` in tile position ([§1.7.1](#_1-7-1-syntax)) are not values, and are not held to this: a statement `match` that no arm matches runs none of its arms, as an `if` statement without `else` runs nothing on a false condition, and a tile `match` that no arm matches renders an empty `text`.
 

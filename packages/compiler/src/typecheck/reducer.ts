@@ -33,9 +33,11 @@ import { inferType, prim } from "./infer.ts";
 import { classifyMember, undefMemberError, unplacedMemberMessage } from "./members.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import {
+  capitalisedBindError,
   checkArmsAfterNestedMatch,
   checkPatternAgainstType,
-  checkPatternBindsAreDistinct,
+  checkPatternBinds,
+  isCapitalised,
   matchedType,
 } from "./patterns.ts";
 import { bindsRoute, namedByHandler, outletFilled, subscriptionIds } from "./tile-collect.ts";
@@ -63,7 +65,14 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
     const trigger = r.on;
     trigger.binds.forEach((b, i) => {
       if (b.name === "_") return;
-      if (RESERVED_BIND_NAMES.has(b.name)) {
+      if (isCapitalised(b.name)) {
+        if (!boundAt.has(b.name)) {
+          const head = `${trigger.effect}.${trigger.outcome}`;
+          const names = trigger.binds.map((bind) => bind.name);
+          errors.push(capitalisedBindError(b.name, head, names, b.pos));
+        }
+        boundAt.set(b.name, i + 1);
+      } else if (RESERVED_BIND_NAMES.has(b.name)) {
         errors.push({
           code: "E0121",
           kind: "reserved-bind-name",
@@ -294,7 +303,7 @@ function checkStmt(
     const arms = s.arms.map((arm) => ({
       stmts: arm.body,
       bind: (inner: Ctx) => {
-        checkPatternBindsAreDistinct(arm.pattern, errors);
+        checkPatternBinds(arm.pattern, errors);
         const before = errors.length;
         checkPatternAgainstType(arm.pattern, scrutType, sym, errors, inner);
         if (errors.length > before) patternsFit = false;

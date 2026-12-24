@@ -72,6 +72,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 | `E0121` | なし | 代わりの名前を選び、body 内のすべての読みを書き換えるのは作者の意図であり、静的修復の外。 |
 | `E0122` | なし | 2つの束縛のどちらが誤りで、もう一方を何と呼ぶべきかは作者の意図。 |
 | `E0123` | なし | 2つの束縛のどちらが誤りで、もう一方を何と呼ぶべきかは作者の意図 — E0122 と同じであり、その規則をトリガに適用したものだからである。 |
+| `E0130` | なし | ペイロードに一致させたかったのか、名前を付けたかっただけなのかは作者の意図。 |
 | `E0218` | あり | 反復対象に欠けているリストアクセサを付ける（`Map` なら `.keys`、`Set` なら `.to-list`）。反復する式が裸の名前のときのみ。それ以外の対象には修正を出さない：`Option` の `None` や `Result` の `Err` で何を反復するか、`Text` をどこで区切るかは作者の意図である。 |
 | `E0220` | なし | フォールバックの `in=` は決まっているが、その body が `PanicInfo` の与える形で panic を読むかは作者の意図である。 |
 | `E0301` | あり | 必要なケイパビリティをアプリの `caps = [...]` 配列の最後の要素の直後へ追記する。その要素の後ろのコメントはコメントのまま残る。 |
@@ -701,6 +702,22 @@ builtin に、決して描画されない引数が書かれている。値 built
 `text=` とブロックの `text` は 1 つの引数なので、後の 2 つの形はどちらの書き方でも報告する：`heading() {text: title}` と `label("B") {text: "A"}` はブロックの項目の位置で E0129 になり、メッセージは上の `` `text=` `` の代わりに ``the block's `text` `` と言う。この診断には `unrendered` フィールドが無い。`kumiki fix` が書き換えるのは `text=` だけだからである。項目を消すか、その値を builtin が読む位置へ移す。builtin がその引数を読む場合は、ブロックの項目がその内容であり（`label() {text: "A"}`、`image(alt="…") {src: url}`、[言語 §1.7.1](./language.md#_1-7-1-構文)）、何も報告しない。
 
 **修正**：builtin が読む位置に内容を書く —— `heading(title)`、`image(src=url, alt=…)`、`button(text="Go")` —— 一緒に表示したい値はつなげる（`text(a + " " + b)`）。位置引数を描画しない builtin には、tile をコンテナの中でその隣に置く：`row(button(text="Go"), Header)`。`kumiki fix` は位置引数の無いテキスト系 builtin の `text=` を取り除いてその値を内容にし、`link` / `label` / `editable` で位置引数に隠れた `text=` を取り除く —— どちらも描画を変えない。捨てられる位置引数には一意の修正が無いので手で直す。
+
+### E0130 `capitalised-bind`
+
+束縛が大文字で始まっている：variant パターンのペイロード（`Wrap(Red)`）、またはエフェクトの結果のペイロード（`on=load.ok(None, _)`）である。どちらの位置も束縛だけをする（パターンは[言語 §1.9](./language.md#_1-9-式言語)、トリガは [§1.6.5](./language.md#_1-6-5-positional-binding)）ので、そこに書いた名前は新しい名前であり、その位置にあるものを何でも受け取る。
+
+> ``"<name>" is a bind here, not a variant: it takes any payload, and a read of "<name>" is the variant, not what it took. Bind a lowercase name, and match that name to tell its variants apart: `<head>(c)`, then `match c with | … -> …` ``
+
+`<head>` は variant、トリガではエフェクトの結果（`load.ok`）であり、ほかの束縛は `c` と並べて示す。
+
+この検査がないと、「`Red` を持つ `Wrap`」と読めるアームがすべての `Wrap` に一致し、「値が無いときだけ」と読めるトリガがすべての `ok` で動く。`check` も `smoke` も問題を報告せず、網羅性の検査はこのアームが variant 全体を覆うと数える。束縛は名前としても役に立たない：式の中に単独で書いた大文字の名前は variant なので、`Wrap(Red) -> Red` はペイロードではなく variant `Red` になる。これは大文字で始まるどの名前でも同じなので、どの union も宣言していない名前（`Wrap(Rde)`）も報告する。報告する位置は、E0122 と同じく variant パターンであり、トリガでは束縛である。
+
+**同じ大文字の名前を繰り返しても E0130 は 1 件**で、その名前の最初の束縛に出る。[E0122](#e0122-duplicate-pattern-bind) と [E0123](#e0123-duplicate-effect-bind) は出ない：`Both(Red, Red)` と `on=load.ok(None, None)` はどちらも 1 件である。名前が重複しているかどうかによらず、束縛の名前は変えなければならないからである。
+
+パターン全体として、または tuple の項目として書かれた大文字の名前は、ペイロードの無い variant であり、束縛ではない。
+
+**修正**：小文字の名前に束縛し、それに match する：`| Wrap(c) -> (match c with | Red -> … | _ -> …)`。アームが読まないペイロードには `_` を書く。
 
 ## E02xx — 型
 
