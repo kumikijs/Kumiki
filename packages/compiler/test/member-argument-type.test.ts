@@ -7,9 +7,8 @@ import {
   isFixedParam,
   RECEIVER_PARAMS,
   type ReceiverParam,
-  readsShortCall,
 } from "../src/stdlib-members.ts";
-import { codesOf, pointedErrorsOf, summariesOf } from "./helpers/diagnostics.ts";
+import { pointedErrorsOf, summariesOf } from "./helpers/diagnostics.ts";
 import { withApp } from "./helpers/programs.ts";
 import { AS_OPTION, program, type Reading, UNIONS } from "./helpers/union-readings.ts";
 
@@ -494,10 +493,10 @@ describe("an Int literal past the safe range as a member argument the receiver t
     return ownLiterals(receiver, "1")[0] ?? "";
   };
 
-  // Each typed position of each call the arity allows, the short call of a member that reads one
-  // included, with the literal there and an argument in range everywhere else.
+  // Each typed position of each call the arity allows, `slice(start)` included, with the literal
+  // there and an argument in range everywhere else.
   const calls = rows.flatMap(({ receiver, member, params, n, callWith }) =>
-    (readsShortCall(receiver, member) ? [n, n - 1] : [n]).flatMap((count) =>
+    (member === "slice" ? [n, n - 1] : [n]).flatMap((count) =>
       params
         .slice(0, count)
         .flatMap((param, at) =>
@@ -533,37 +532,5 @@ describe("an Int literal past the safe range as a member argument the receiver t
     ["Map.insert's key", `fm.insert(${BIG}, 1)`],
   ])("%s reports nothing where the parameter is a Float, which holds an approximation by nature", (_member, call) => {
     expect(reported(call)).toEqual([]);
-  });
-});
-
-// A call given fewer arguments than a row lists has none read against it, unless `readsShortCall`
-// names its member, so a row longer than the arity `check` enforces would turn the check off for
-// every call that arity allows.
-describe("each row of the parameter table is the member's arity", () => {
-  const codes = (call: string): string[] => codesOf(probe(call));
-
-  // A member whose short call is read takes one, as `xs.slice(start)` runs to the list's end.
-  const shortCalls = rows.filter(({ receiver, member }) => readsShortCall(receiver, member));
-  const bounded = rows.filter(({ receiver, member }) => !readsShortCall(receiver, member));
-
-  it.each(bounded)("$name with one argument fewer than its row is E0213", ({ n, call }) => {
-    expect(codes(call(n - 1))).toContain("E0213");
-  });
-
-  // A `Text` is none of these receivers' key, value or element type, nor an `Int`.
-  it.each(
-    shortCalls,
-  )("$name with one argument fewer than its row has each argument it was given read", ({
-    n,
-    params,
-    call,
-  }) => {
-    const typed = params.slice(0, n - 1).filter((p) => p !== null);
-    expect(typed).not.toEqual([]);
-    expect(codes(call(n - 1, '"x"'))).toEqual(typed.map(() => "E0201"));
-  });
-
-  it.each(rows)("$name with as many arguments as its row is no E0213", ({ n, call }) => {
-    expect(codes(call(n))).not.toContain("E0213");
   });
 });

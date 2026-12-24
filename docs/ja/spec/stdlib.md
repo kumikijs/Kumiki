@@ -91,7 +91,7 @@ let id = emit fetchQuote()
 | | `Time` | `diff` |
 | | `Text` | `format` |
 
-引数はその型の場所へ書き込まれる値と同じようにその型と照合されるので、合わなければ引数の位置で [E0201](./errors.md#e0201-type-mismatch) になる：`List(Int)` に対する `xs.push("3")` は `xs := ["3"]` と同じく `"3"` で報告され、`Map(Text, Int)` に対する `m.insert(1, 0)` は `1` で報告される。`Text` に対する `s.replace("-", 3)` は `3` で、`Time` に対する `t.plus("1")` は `"1"` で報告される。`[]`・`None`・`Err("x")` のようにこれらの型のどれかを決めないレシーバは、そこにどの型の値も取り、呼び出しが返すものの型はその値が決める：`[].push("a")` は `List(Text)`、`Err("x").or(Ok(1))` は `Result(Int, Text)` である。したがって `Err("x").or(Ok("a"))` を `Result(Int, Text)` に書けば呼び出しの位置で E0201 になり、`[].push(1).push("a")` は `"a"` で E0201 になる。同じ規則は slot が受け入れるものを受け入れる — 要素が `Float` の位置への `Int`、`Option(T)` の位置への `None`、キーが `nominal Text` と宣言された位置への `Text`。コレクションのそれ以外のパラメータはレシーバが型を与えるものではない：`update` 以外のフラグメント、`join` の区切り、`fold` の初期アキュムレータ、そして `zip` の `other` の要素型で、`other` はどの `List(U)` でもよい（`List` でなければ引数の位置で E0201 になる）。`get-or` の `default` は呼び出しが返す型と照合される。型検査器がレシーバの型を決定できない場所では、どの引数もパラメータの型と照合されない（各引数の式そのものは検査される）。そうした場所は init が `{}` である `fold` のアキュムレータ `$1` とその `fold` の結果、そして `->` を持たず本体の型も決まらない `fn` の結果である。したがって `List(Int)` に対する `xs.fold({}, $1.add($2)).add("w")` は `check` を通る。これはチェッカーが解決できる範囲の欠落であって、プログラムが頼ってよい規則ではない。それ自身が呼び出しであるレシーバの型は、その呼び出しが返すものの型である（[言語 §1.8.6](./language.md#_1-8-6-部分適用と高階関数)）：`xs.map($1 * 2).push("w")` は `"w"` で E0201 になる。
+呼び出しはシグネチャが挙げる引数を過不足なく渡す（[E0213](./errors.md#e0213-call-arity-mismatch)）。省けるのは `slice` の `end` だけである。引数はその型の場所へ書き込まれる値と同じようにその型と照合されるので、合わなければ引数の位置で [E0201](./errors.md#e0201-type-mismatch) になる：`List(Int)` に対する `xs.push("3")` は `xs := ["3"]` と同じく `"3"` で報告され、`Map(Text, Int)` に対する `m.insert(1, 0)` は `1` で報告される。`Text` に対する `s.replace("-", 3)` は `3` で、`Time` に対する `t.plus("1")` は `"1"` で報告される。`[]`・`None`・`Err("x")` のようにこれらの型のどれかを決めないレシーバは、そこにどの型の値も取り、呼び出しが返すものの型はその値が決める：`[].push("a")` は `List(Text)`、`Err("x").or(Ok(1))` は `Result(Int, Text)` である。したがって `Err("x").or(Ok("a"))` を `Result(Int, Text)` に書けば呼び出しの位置で E0201 になり、`[].push(1).push("a")` は `"a"` で E0201 になる。同じ規則は slot が受け入れるものを受け入れる — 要素が `Float` の位置への `Int`、`Option(T)` の位置への `None`、キーが `nominal Text` と宣言された位置への `Text`。コレクションのそれ以外のパラメータはレシーバが型を与えるものではない：`update` 以外のフラグメント、`join` の区切り、`fold` の初期アキュムレータ、そして `zip` の `other` の要素型で、`other` はどの `List(U)` でもよい（`List` でなければ引数の位置で E0201 になる）。`get-or` の `default` は呼び出しが返す型と照合される。型検査器がレシーバの型を決定できない場所では、どの引数もパラメータの型と照合されない（各引数の式そのものは検査される）。そうした場所は init が `{}` である `fold` のアキュムレータ `$1` とその `fold` の結果、そして `->` を持たず本体の型も決まらない `fn` の結果である。したがって `List(Int)` に対する `xs.fold({}, $1.add($2)).add("w")` は `check` を通る。これはチェッカーが解決できる範囲の欠落であって、プログラムが頼ってよい規則ではない。それ自身が呼び出しであるレシーバの型は、その呼び出しが返すものの型である（[言語 §1.8.6](./language.md#_1-8-6-部分適用と高階関数)）：`xs.map($1 * 2).push("w")` は `"w"` で E0201 になる。
 
 ### 2.2.1 Map(K, V)
 
@@ -278,7 +278,7 @@ ends-with(s)                : Bool             ; s は Text
 contains(s)                 : Bool             ; s は Text
 split(sep)                  : List(Text)       ; sep は Text
 replace(from, to)           : Text             ; from と to は Text
-slice(start, end)           : Text             ; start と end は Int
+slice(start, end)           : Text             ; start と end は Int。end を省くとテキストの末尾まで
 parse-int                   : Option(Int)
 parse-float                 : Option(Float)
 ```
