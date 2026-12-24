@@ -283,6 +283,8 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `114-unit-value.kumiki` | slot, reducer, fn, tile | stdlib | [§2.1](./stdlib.md#_2-1-built-in-types) |
 | `115-fn-name-fragment.kumiki` | slot, reducer, fn, tile | core | [§1.8.6](./language.md#_1-8-6-partial-application-and-higher-order-functions) |
 | `116-emit-id-after-key-write.kumiki` | slot, effect, reducer, tile | http | [§6.4](./http.md#_6-4-cancellation) |
+| `117-option-or.kumiki` | type, slot, reducer, tile, fn | stdlib | [§2.2.4](./stdlib.md#_2-2-4-option-t) [§2.2.5](./stdlib.md#_2-2-5-result-t-e) |
+| `118-slice-to-the-end.kumiki` | slot, reducer, tile | stdlib | [§2.2.3](./stdlib.md#_2-2-3-list-t) [§2.2.6](./stdlib.md#_2-2-6-text) |
 | `119-effect-payload-bind-types.kumiki` | type, slot, effect, reducer, tile | core | [§1.6.5](./language.md#_1-6-5-positional-binding) |
 | `120-http-config-value-types.kumiki` | slot, effect, reducer, tile, app | http | [§6.3.1](./http.md#_6-3-1-injecting-global-headers) |
 | `121-boundary-fallback-input.kumiki` | type, slot, reducer, tile | lifecycle | [§7.3](./lifecycle.md#_7-3-error-boundaries-per-tile) |

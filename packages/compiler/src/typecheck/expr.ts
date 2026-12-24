@@ -2,21 +2,25 @@ import { nearestName } from "@kumikijs/runtime/text-distance";
 import { elementType, nominallyComparable, typeToString, unaliasType } from "../assignable.ts";
 import { type Expr, type FragmentShape, numberLiteral, type Pos, type TypeExpr } from "../ast.ts";
 import { isQualifierName, RUN_REDUCER, visitDecodedParts } from "../builtin-calls.ts";
-import { KNOWN_METHODS, METHOD_MIN_ARGS } from "../codegen.ts";
+import { KNOWN_METHODS } from "../codegen.ts";
 import { decoderKeyError, heldDecoder, noEquality, undecodableErrors } from "../held-decoder.ts";
 import { showShapeOf } from "../show-shape.ts";
 import {
+  type FixedParam,
   type FragmentArgument,
   fragmentArgument,
   fragmentBinds,
-  readsShortCall,
+  isFixedParam,
+  memberArity,
   receiverParams,
   TYPE_ARGUMENT_OF,
+  UNIVERSAL_MEMBERS,
 } from "../stdlib-members.ts";
 import { BUILTIN_UNION_TAGS, isPrimTypeName } from "../stdlib-types.ts";
 import {
   checkAgainst,
   checkBareGetArity,
+  checkCopyArgs,
   checkEmitTarget,
   checkGetArity,
   checkGetOrArity,
@@ -62,11 +66,13 @@ import {
   bindFragment,
   classifyFieldAccess,
   classifyMember,
+  fieldCallError,
   fragmentBody,
   fragmentShape,
   isFragmentFnName,
   KEY_READER_NAMES,
   keyKindOfReader,
+  memberCountError,
   receiverBeside,
   undefMemberError,
   unionAsTagReceiver,
@@ -171,15 +177,16 @@ export function refuseRenderedHandle(
   sym: SymbolTable,
   errors: KumikiError[],
   ctx: Ctx,
-): void {
+): boolean {
   const handle = opaqueHandleOf(inferType(value, sym, ctx), sym);
-  if (handle === undefined) return;
+  if (handle === undefined) return false;
   errors.push({
     code: "E0204",
     kind: "effect-id-misuse",
     message: `${renderer} cannot render ${handle} — it is an opaque handle`,
     pos: value.pos,
   });
+  return true;
 }
 
 /** `v.show`, `v.show()` and `T.show(v)`, whose qualifier is discarded: codegen lowers all three to `_s.show(v)`. */
@@ -449,8 +456,17 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         }
         return;
       }
+      const inReceiver: KumikiError[] = [];
+      checkExpr(e.receiver, sym, inReceiver, ctx);
+      const raw = inferType(e.receiver, sym, ctx);
+      const rt = unaliasType(raw, sym);
+      const recordUpdate = e.method === "copy" && rt?.kind === "TypeRecord";
+      const member = recordUpdate ? "member" : classifyMember(raw, e.method, sym);
       let lacksMember = false;
-      if (!KNOWN_METHODS.has(e.method)) {
+      if (rt && member === "field" && !UNIVERSAL_MEMBERS.has(e.method)) {
+        errors.push(fieldCallError(raw, rt, e.method, e.pos));
+        lacksMember = true;
+      } else if (!KNOWN_METHODS.has(e.method)) {
         errors.push({
           code: "E0801",
           kind: "unimplemented-method",
@@ -458,30 +474,25 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
           pos: e.pos,
         });
       } else {
-        const raw = inferType(e.receiver, sym, ctx);
-        const rt = unaliasType(raw, sym);
-        const recordUpdate = e.method === "copy" && rt?.kind === "TypeRecord";
-        if (rt && !recordUpdate && classifyMember(raw, e.method, sym) === "unknown") {
+        if (rt && member === "unknown") {
           errors.push(undefMemberError(raw, rt, e.method, e.pos, sym));
           lacksMember = true;
         } else refuseDecoderComparison(raw, e.method, e.pos, sym, errors);
       }
-      if (!lacksMember) {
-        const min = METHOD_MIN_ARGS.get(e.method);
-        if (e.method === "get") {
-          checkGetArity(e, sym, errors, ctx);
-        } else if (min !== undefined && e.args.length < min) {
-          errors.push({
-            code: "E0213",
-            kind: "call-arity-mismatch",
-            message: `Method ".${e.method}" expects ${min} argument(s) but got ${e.args.length}`,
-            pos: e.pos,
-          });
-        } else if (e.method === "get-or") {
+      // A receiver that is reported and has no type does not say which member this is, so its count
+      // is not a second mistake.
+      const unresolved = rt === null && inReceiver.length > 0;
+      if (!lacksMember && !unresolved) {
+        if (e.method === "copy") checkCopyArgs(e, errors);
+        else if (e.method === "get") checkGetArity(e, sym, errors, ctx);
+        else if (e.method === "get-or" && e.args.length > 0) {
           checkGetOrArity(e, sym, errors, ctx);
+        } else {
+          const miscounted = memberCountError(raw, e.method, e.args.length, e.pos, sym);
+          if (miscounted !== null) errors.push(miscounted);
         }
       }
-      checkExpr(e.receiver, sym, errors, ctx);
+      errors.push(...inReceiver);
       if (e.method === "copy") checkRecordUpdate(e, sym, errors, ctx);
       if (e.method === "show") noteShown(e.receiver, sym, ctx);
       {
@@ -932,10 +943,9 @@ export function letInScope(e: Expr & { kind: "LetIn" }, sym: SymbolTable, ctx: C
   return inner;
 }
 
-// A call given fewer arguments than the signature takes has none read against it: which argument
-// it meant as which is not decided (`m.get-or(d)` is the Option reading, whose argument is no key).
-// A call that can only drop trailing arguments, as `xs.slice(start)` does, still has the ones it
-// was given read.
+// A call given fewer arguments than its member's least count has none read against it: which
+// argument it meant as which is not decided (`m.get-or(d)` is the Option reading, whose argument is
+// no key). `slice(start)` is that least count, so its start is read.
 function memberArgType(
   recv: TypeExpr | null,
   member: string,
@@ -943,24 +953,21 @@ function memberArgType(
   argCount: number,
   sym: SymbolTable,
 ): TypeExpr | null {
-  const t = unaliasType(recv, sym);
-  if (t?.kind !== "TypeApp") return null;
+  // A program's own union that reads as an `Option` or a `Result` has that one's parameters.
+  const t = unionAsTagReceiver(recv, sym) ?? unaliasType(recv, sym);
+  if (t?.kind !== "TypeApp" && t?.kind !== "TypePrim") return null;
   const params = receiverParams(t.name, member);
-  if (params === undefined) return null;
-  if (argCount < params.length && !readsShortCall(t.name, member)) return null;
+  if (params === undefined || argCount < (memberArity(member, [t.name])?.min ?? 0)) return null;
   const param = params[index] ?? null;
-  switch (param) {
-    case null:
-      return null;
-    case "self":
-      return recv;
-    case "self-any-T":
-      return withAnyT(t);
-    case "Int":
-      return prim("Int", t.pos);
-    default:
-      return t.args[TYPE_ARGUMENT_OF[param]] ?? null;
-  }
+  if (param === null) return null;
+  if (param === "self") return recv;
+  if (isFixedParam(param)) return fixedParamType(param, t.pos);
+  if (t.kind !== "TypeApp") return null;
+  return param === "self-any-T" ? withAnyT(t) : (t.args[TYPE_ARGUMENT_OF[param]] ?? null);
+}
+
+function fixedParamType(param: FixedParam, pos: Pos): TypeExpr {
+  return param === "Duration" ? { kind: "TypeRef", name: param, pos } : prim(param, pos);
 }
 
 // A definition's name is spelled right, so no tag is suggested for it.

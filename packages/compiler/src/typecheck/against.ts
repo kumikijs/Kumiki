@@ -114,15 +114,12 @@ export function checkAgainst(
     }
     return;
   }
-  if (d.kind === "TypeApp" && e.kind === "MapLit") {
-    if (d.name === "Set") return;
-    if (d.name === "Map") {
-      for (const ent of e.entries) {
-        checkAgainst(ent.key, d.args[0] ?? null, sym, errors, ctx, code);
-        checkAgainst(ent.value, d.args[1] ?? null, sym, errors, ctx, code);
-      }
-      return;
+  if (d.kind === "TypeApp" && d.name === "Map" && e.kind === "MapLit") {
+    for (const ent of e.entries) {
+      checkAgainst(ent.key, d.args[0] ?? null, sym, errors, ctx, code);
+      checkAgainst(ent.value, d.args[1] ?? null, sym, errors, ctx, code);
     }
+    return;
   }
   if (d.kind === "TypeRecord" && e.kind === "RecordLit") {
     checkRecordLit(e, d, sym, errors, ctx, code, omittable);
@@ -262,6 +259,21 @@ function checkReducerRef(
     `Expected ${typeToString(REDUCER_REF)} but got ${actual ? typeToString(actual) : "an expression that is not a reducer name"}`,
     e.pos,
   );
+}
+
+/**
+ * `.copy` is given the fields it replaces, which the parser reads as one record literal. The
+ * lowering reads nothing else, so any other argument would leave the record as it was.
+ */
+export function checkCopyArgs(e: Expr & { kind: "MethodCall" }, errors: KumikiError[]): void {
+  if (e.args.length === 1 && e.args[0]?.kind === "RecordLit") return;
+  const got = e.args.length === 0 ? "none" : `${e.args.length} positional argument(s)`;
+  errors.push({
+    code: "E0213",
+    kind: "call-arity-mismatch",
+    message: `Method ".copy" takes the fields it replaces, as in .copy(done=true), but got ${got}`,
+    pos: e.pos,
+  });
 }
 
 export function checkRecordUpdate(
