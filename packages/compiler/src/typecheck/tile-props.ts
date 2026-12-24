@@ -231,8 +231,8 @@ function checkSelectOptions(value: Expr, sym: SymbolTable, errors: KumikiError[]
 }
 
 /**
- * Holds each option's `value`, which choosing it writes to the slot, to the bound value's type. A
- * literal's is reported where it is written, and any other option list where the list is.
+ * Choosing an option writes its `value` to the bound place unchanged, so each one has to be
+ * assignable to the bound type.
  */
 export function checkSelectBind(
   t: TileExpr & { kind: "TileCall" },

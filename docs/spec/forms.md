@@ -55,7 +55,7 @@ reducer editTodo
 | `input` | `Text` (`type=text/email/password/url/search/tel`, or any other field whose value is the text typed: `number/date/datetime-local/time/month/week/color`), `Int`/`Float` (`type=number`), `Time` (`type=date/datetime-local`) |
 | `textarea` | `Text` |
 | `editable` | `Text` (written back as the field's plain-text `textContent`) |
-| `select` | Any (same type as the `value` of `options`) |
+| `select` | Any (a type the `value` of each of `options` is assignable to) |
 | `slider` | `Int` / `Float` |
 | `check` / `switch` | `Bool` |
 | `radio` | One of a union type |
@@ -64,7 +64,7 @@ An `input` bound to an `Int`, `Float` or `Time` reads its text the way `Int.pars
 
 `check` / `switch` show the bound `Bool` and write the box's new state back when it is ticked; `radio(group=…, bind=b, value=V)` is selected exactly when `b == V` and writes `V` when it is chosen. All three go through the same write-back as `input` — the refinement refusal of [§5.1.2](#_5-1-2-handling-of-refinement) included — and it runs before the control's own `onClick` / `onChange`, so a handler reads the slot already written: moving `check(value=b, onClick=toggle)` to `check(bind=b, onClick=toggle)` inverts `b` twice, and the `onClick` has to go. With a `bind=`, the argument that decides the selection of an unbound control — `value=` on `check` / `switch`, `selected=` on `radio` — is not read ([W0216](./errors.md#w0216-selection-beside-bind-warning)); a radio's own `value=` is still what it writes. A `bind` of another type on `check` / `switch`, or a radio `value` that is not a value of the bound type, is reported by `kumiki check` ([E0201](./errors.md#e0201-type-mismatch), or [E0216](./errors.md#e0216-unknown-variant) for a variant of another union), and so is a bound radio with no `value=` to write ([E0225](./errors.md#e0225-radio-bind-without-value)).
 
-A `select` shows the option whose `value` equals the bound value and writes the `value` of the option chosen, unchanged, so each option's `value` has to be a value the bound position takes, as the right-hand side of an assignment to it would be: `select(bind=n, options=[{label: "One", value: "1"}])` on `slot n : Int` would put the text `"1"` in the slot. `kumiki check` reports it ([E0201](./errors.md#e0201-type-mismatch), or [E0216](./errors.md#e0216-unknown-variant) for a variant of another union), at the `value` of an option written as a literal, and at the option or the list where it is any other expression. An `Int` value goes into a `Float`.
+A `select` shows the option whose `value` equals the bound value and writes the `value` of the option chosen, unchanged, so each option's `value` has to be a value the bound position takes, as the right-hand side of an assignment to it has to be: `select(bind=n, options=[{label: "One", value: "1"}])` on `slot n : Int` would put the text `"1"` in the slot. `kumiki check` reports it ([E0201](./errors.md#e0201-type-mismatch), or [E0216](./errors.md#e0216-unknown-variant) for a variant of another union written in a literal option), at the `value` of an option written as a literal, and at the option or the list where it is any other expression. An `Int` value goes into a `Float`.
 
 ### 5.1.2 Handling of refinement
 

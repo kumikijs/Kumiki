@@ -24,7 +24,7 @@ slot wide  : List({label: Text, value: Int, hint: Text}) = [{label: "A", value: 
 fn sizes() -> List({label: Text, value: Size}) = [{label: "Small", value: S}]
 tile App = ${select}`);
 
-/** Each diagnostic of `select`, with the source text from where it points to the end of the call. */
+/** Each error of `select`, with the source text from where it points to the end of its line. */
 const errors = (select: string) =>
   pointedErrorsOf(source(select)).map((e) => [`${e.code} ${e.message}`, e.text]);
 
@@ -98,6 +98,11 @@ describe("a select writes the chosen option's value to the slot it binds", () =>
       [[writes("Text", "Int"), "texts)"]],
     ],
     [
+      "an Int list into an Option, which the select never wraps in Some",
+      "select(bind=pick, options=wide)",
+      [[writes("Int", "Option(Int)"), "wide)"]],
+    ],
+    [
       "both props in the block",
       "select() {bind: n, options: texts}",
       [[writes("Text", "Int"), "texts}"]],
@@ -111,6 +116,7 @@ describe("a select writes the chosen option's value to the slot it binds", () =>
     ["a union from literals", `select(bind=size, options=${options("S", "L")})`],
     ["an Option", `select(bind=pick, options=${options("Some(1)", "None")})`],
     ["an Int into a Float", "select(bind=rate, options=wide)"],
+    ["a literal Int into a Float", `select(bind=rate, options=${options("1")})`],
     ["literals into a nominal", `select(bind=post, options=${options('"p1"', '"p2"')})`],
     ["literals into a refined Text", `select(bind=named, options=${options('"a"')})`],
     ["a record", `select(bind=at, options=${options("{x: 1}")})`],
@@ -119,6 +125,16 @@ describe("a select writes the chosen option's value to the slot it binds", () =>
     ["no bind", "select(options=texts, value=n)"],
   ])("takes %s", (_what, select) => {
     expect(summariesOf(source(select))).toEqual([]);
+  });
+
+  it("leaves a bind through a member to its own error", () => {
+    const select = `select(bind=n.show, options=${options("1")})`;
+    expect(errors(select)).toEqual([
+      [
+        `E0602 Cannot bind through ".show": it is a member of "Int", not a field`,
+        'n.show, options=[{label: "x", value: 1}])',
+      ],
+    ]);
   });
 
   it("leaves a bind that names no slot, and options that are no options, to their own errors", () => {
