@@ -201,16 +201,21 @@ export const _stdlibTest = {
     name: string,
     event: Record<string, unknown>,
   ): { slots: Record<string, unknown> } {
-    this.resetLive(app.live, app.slots, state?.slots ?? {});
-    const r = app.reducers.find((x) => x.name === name);
-    if (!r) throw new Error(`reducer "${name}" not found`);
-    const settled = settleBatch(
-      app.live,
-      r.apply(app.live, testPayload(r, event, app.live)),
-      app.slots,
-    );
-    if ("rejected" in settled) throw new RejectedStep(name, settled.rejected);
-    return { slots: settled.slots };
+    const { live, slots } = app;
+    // A compiled reducer reads `live` itself, so the step runs on it, and then hands it back as the
+    // trial seeded it: the invariant may read a slot after the step as well as before it.
+    const seeded = Object.entries(live);
+    try {
+      this.resetLive(live, slots, state?.slots ?? {});
+      const r = app.reducers.find((x) => x.name === name);
+      if (!r) throw new Error(`reducer "${name}" not found`);
+      const settled = settleBatch(live, r.apply(live, testPayload(r, event, live)), slots);
+      if ("rejected" in settled) throw new RejectedStep(name, settled.rejected);
+      return { slots: settled.slots };
+    } finally {
+      for (const k of Object.keys(live)) delete live[k];
+      for (const [k, v] of seeded) putOwn(live, k, v);
+    }
   },
   runPropertyTest(input: {
     name: string;
