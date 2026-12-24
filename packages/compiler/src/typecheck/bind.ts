@@ -47,6 +47,7 @@ export function checkBindTargetSteps(
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
+  if (!BIND_CONTROLS.has(t.name)) return;
   const bind = propOf(t, "bind", ctx)?.value;
   if (!bind) return;
   for (const step of bindTarget(bind).steps) {
@@ -229,7 +230,7 @@ function writtenAt(
 
 /**
  * Reports a `bind=` on a call that lowers none, and says whether it did: a program's tile, or a
- * builtin that writes nothing back. Nothing else reads the argument, not even `$el`.
+ * builtin that writes nothing back. Nothing renders or delivers the argument, not even to `$el`.
  */
 export function checkDroppedBind(
   t: TileExpr & { kind: "TileCall" },

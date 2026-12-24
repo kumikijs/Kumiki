@@ -6,6 +6,7 @@ import { withApp } from "./helpers/programs.ts";
 const source = (home: string): string =>
   withApp(`slot email : Text = "a@b"
 slot flag  : Bool = true
+slot n     : Int = 0
 tile EmailField = input(type="email")
 tile Row in=Text = text($1)
 tile App = ${home}`);
@@ -49,9 +50,16 @@ describe("a bind= on a call that lowers none", () => {
     ]);
   });
 
-  it("is the only report at a target that names nothing, or that is a tile", () => {
-    expect(codesOf(source(`column(text("x", bind=nope))`))).toEqual(["E0243"]);
-    expect(codesOf(source(`column(EmailField(bind=when(flag, text("x"))))`))).toEqual(["E0243"]);
+  it.each([
+    ["names nothing", `text("x", bind=nope)`],
+    ["names nothing, in the block", `text("x") {bind: nope}`],
+    ["is a tile", `EmailField(bind=when(flag, text("x")))`],
+    ["goes through a member", `text("x", bind=n.show)`],
+    ["goes through a call", "EmailField(bind=email.trim())"],
+    ["goes through a member, in the block", "EmailField() {bind: n.show}"],
+    ["steps through an index that names no place", "EmailField(bind=email[0])"],
+  ])("is the only report at a target that %s", (_what, call) => {
+    expect(codesOf(source(`column(${call})`))).toEqual(["E0243"]);
   });
 
   it("leaves a tile nothing defines to its own error", () => {

@@ -809,7 +809,8 @@ function checkTileCall(
     if (arg === unrenderedText && isTileExpr(v)) continue;
     // checkTileAsContent reports this as E0236; it is moved whole, so nothing inside it is checked.
     if (arg === tileContent) continue;
-    // checkDroppedBind reports this as E0243; it is moved or removed whole.
+    // checkDroppedBind reports this as E0243; it is moved or removed whole, so nothing inside it is
+    // checked.
     if (arg.name === "bind" && dropsBind) continue;
     // checkErrorField reports this as E0230, whose message says field= names a slot; it is replaced
     // whole, so nothing inside it is checked.
@@ -843,6 +844,8 @@ function checkTileCall(
   for (const prop of t.props) {
     // checkTileAsContent reports this as E0236; it is moved whole, so nothing inside it is checked.
     if (prop === tileContent) continue;
+    // checkDroppedBind reports this as E0243; it is moved or removed whole, so nothing inside it is
+    // checked.
     if (prop.name === "bind" && dropsBind) continue;
     if (HANDLER_NAMES.has(prop.name)) {
       checkHandlerBinding(t.name, prop.name, "prop", prop.value, sym, errors);
