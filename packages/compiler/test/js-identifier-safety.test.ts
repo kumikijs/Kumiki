@@ -251,44 +251,45 @@ describe("runtime-managed slot names", () => {
   });
 });
 
-describe("the function a fn is emitted as", () => {
-  const NAMES = ["tag", "new", "App", "_fn_tag", "$1", "_tag", "file-url", "file_url", "String"];
+/** Every string over `alphabet` up to `maxLen`, as one flat list. */
+function stringsUpTo(alphabet: string[], maxLen: number): string[] {
+  let level = [""];
+  const out: string[] = [];
+  for (let n = 0; n < maxLen; n++) {
+    level = level.flatMap((prefix) => alphabet.map((c) => prefix + c));
+    out.push(...level);
+  }
+  return out;
+}
 
-  it("is a name no binding maps to", () => {
-    const bound = new Set(NAMES.map(jsBinding));
-    expect(NAMES.map(fnVar).filter((name) => bound.has(name))).toEqual([]);
+/** The candidates the lexer really accepts as one identifier token. */
+function lexableIdentifiers(candidates: string[]): string[] {
+  return candidates.filter((c) => {
+    try {
+      const tokens = lex(c);
+      // `lex` appends an eof token; one identifier means exactly one before it.
+      return tokens.length === 2 && tokens[0]?.kind === "ident" && tokens[0]?.value === c;
+    } catch {
+      return false;
+    }
   });
+}
 
-  it("is its own for each fn", () => {
-    expect(new Set(NAMES.map(fnVar)).size).toBe(NAMES.length);
+/** What the first shadowed declarations of `name` take. */
+const shadowsOf = (name: string): string[] => [1, 2, 3].map((k) => `${jsBinding(name)}$${k}`);
+
+describe("the function a fn is emitted as", () => {
+  it("is a name no binding takes, shadowed or not", () => {
+    const names = lexableIdentifiers(stringsUpTo(["_", "f", "n", "-", "a"], 5));
+    expect(names).toContain("_fn_a");
+    expect(names.length).toBeGreaterThan(500);
+
+    const bound = new Set(names.flatMap((n) => [jsBinding(n), ...shadowsOf(n)]));
+    expect(names.map(fnVar).filter((fn) => bound.has(fn))).toEqual([]);
   });
 });
 
 describe("the identifier a shadowed declaration takes", () => {
-  /** Every string over `alphabet` up to `maxLen`, as one flat list. */
-  function stringsUpTo(alphabet: string[], maxLen: number): string[] {
-    let level = [""];
-    const out: string[] = [];
-    for (let n = 0; n < maxLen; n++) {
-      level = level.flatMap((prefix) => alphabet.map((c) => prefix + c));
-      out.push(...level);
-    }
-    return out;
-  }
-
-  /** The candidates the lexer really accepts as one identifier token. */
-  function lexableIdentifiers(candidates: string[]): string[] {
-    return candidates.filter((c) => {
-      try {
-        const tokens = lex(c);
-        // `lex` appends an eof token; one identifier means exactly one before it.
-        return tokens.length === 2 && tokens[0]?.kind === "ident" && tokens[0]?.value === c;
-      } catch {
-        return false;
-      }
-    });
-  }
-
   it("cannot be produced by jsBinding from any other name", () => {
     const names = lexableIdentifiers(stringsUpTo(["a", "n", "_", "-", "0", "1"], 5));
     expect(names.length).toBeGreaterThan(500);
@@ -296,9 +297,7 @@ describe("the identifier a shadowed declaration takes", () => {
     const mapped = new Set(names.map((n) => jsBinding(n)));
     expect(mapped.size).toBe(names.length);
 
-    const collisions = names.flatMap((n) =>
-      [1, 2, 3].map((k) => `${jsBinding(n)}$${k}`).filter((shadow) => mapped.has(shadow)),
-    );
+    const collisions = names.flatMap((n) => shadowsOf(n).filter((shadow) => mapped.has(shadow)));
     expect(collisions).toEqual([]);
   });
 
