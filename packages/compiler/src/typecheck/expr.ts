@@ -985,7 +985,10 @@ function memberArgType(
   }
 }
 
-/** Whether a name written alone is a tag's value. `Text` names a type, and its tag takes a payload. */
+/**
+ * Whether a name written alone is a tag's value. A tag that is also a type's name is read as the
+ * type unless the tag takes no payload: `Text` names a type, and HttpBody's `Text(…)` takes one.
+ */
 function readsTag(name: string, sym: SymbolTable): boolean {
   if (!sym.constructorTags.has(name)) return false;
   return (

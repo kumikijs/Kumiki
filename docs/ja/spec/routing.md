@@ -72,11 +72,7 @@ app M caps=[] routes={"/" -> Panel, "/404" -> Panel} init=[]
 
 ## 3.2 現在のルート状態 {#_3-2-current-route-state}
 
-ランタイムは標準 slot `route` を提供する：
-
-```kumiki fragment
-slot route : Route = Route.empty       # ランタイムが管理
-```
+ランタイムは `Route` 型の標準 slot `route` を提供し、描画中のルートに保つ。プログラムは読むだけで、宣言はしない（[E0115](./errors.md#e0115-reserved-slot-name)）。
 
 `Route` 型は[標準ライブラリ](./stdlib.md#_2-1-3-domain-types-provided-by-the-standard-library)が提供し、プログラムは名指すだけで宣言はしない（[E0231](./errors.md#e0231-reserved-type-name)）：
 

@@ -77,8 +77,9 @@ export const TYPE_MEMBER_CALLS: ReadonlyMap<string, BuiltinArity> = new Map([
 ]);
 
 /**
- * Whether a member written without parentheses on a capitalised name is a call whatever the name is.
- * Every value has a `show`, so `Red.show` may read a tag's; no value has a `fresh` or a `parse`.
+ * Whether the parser can read a bare `Q.member` as a call before `Q` is resolved: any member of a
+ * call namespace or of `Time`, and `fresh` / `parse` on any name. `show` waits for the checker,
+ * since `Red.show` may read a tag's.
  */
 export function readsBareMemberAsCall(qualifier: string, member: string): boolean {
   return (

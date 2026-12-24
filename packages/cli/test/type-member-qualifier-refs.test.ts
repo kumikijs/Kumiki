@@ -55,6 +55,7 @@ ${APP_A}`),
     const moods = renamed(seed(source), "type.Mood", "Feeling");
     expect(moods).toContain("type Feeling  = Mood | Calm");
     expect(moods).toContain("Text  = Mood.show");
+    expect(errorsOf(moods)).toEqual([]);
   });
 
   it("does not stop the todomvc id type from being renamed, in its decoder too", () => {

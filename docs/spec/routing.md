@@ -72,11 +72,7 @@ There is nothing a target would need the argument for: the route being rendered 
 
 ## 3.2 Current Route State
 
-The runtime provides the standard slot `route`:
-
-```kumiki fragment
-slot route : Route = Route.empty       # managed by the runtime
-```
+The runtime provides the standard slot `route`, of type `Route`, and keeps it at the route being rendered. A program reads it and does not declare it ([E0115](./errors.md#e0115-reserved-slot-name)).
 
 The `Route` type is [provided by the standard library](./stdlib.md#_2-1-3-domain-types-provided-by-the-standard-library) — a program names it and does not declare it ([E0231](./errors.md#e0231-reserved-type-name)):
 

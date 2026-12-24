@@ -929,8 +929,10 @@ type Mood   = Mood | Calm
 type Shape  = Shape(Int) | Point
 type Color  = Red | Green(Int)
 type Box(T) = {v: T}
-fn read() -> Text = let m = ${read} in "x"
+fn read(s: Stamp) -> Text = let m = ${read} in "x"
 tile App = column(text("x"))`);
+  const parenthesised = (read: string) => read.replace(/^\w+/, "($&)");
+  const messagesOf = (read: string) => checkSource(program(read)).map((e) => e.message);
 
   it.each([
     ["Stamp.now", "E0116"],
@@ -945,6 +947,7 @@ tile App = column(text("x"))`);
     ["Stamp.parse", "E0213"],
     ["Stamp.fresh", "E0802"],
     ["NoteIdd.fresh", "E0117"],
+    ["Calm.fresh", "E0117"],
     ["Box.show", "E0124"],
     ["List.show", "E0124"],
     ["List.length", "E0116"],
@@ -952,9 +955,23 @@ tile App = column(text("x"))`);
     const called = checkSource(program(`${bare}()`));
     expect(called.map((e) => e.code)).toEqual([code]);
     expect(checkSource(program(bare))).toEqual(called);
-    expect(checkSource(program(bare.replace(/^\w+/, "($&)"))).map((e) => e.message)).toEqual(
-      called.map((e) => e.message),
-    );
+    expect(messagesOf(parenthesised(bare))).toEqual(called.map((e) => e.message));
+  });
+
+  // An argument list settles that the name is no tag's value.
+  it.each([
+    ["Stamp.now()", "E0116"],
+    ["Stamp.nope(1)", "E0116"],
+    ["Stamp.show()", "E0213"],
+    ["Mood.show()", "E0213"],
+    ["Red.show()", "E0117"],
+    ['Red.parse("x")', "E0117"],
+    ["None.is-none()", "E0116"],
+    ["Nope.x()", "E0116"],
+  ])("%s has the same %s with its name in parentheses", (call, code) => {
+    const reports = checkSource(program(call));
+    expect(reports.map((e) => e.code)).toEqual([code]);
+    expect(messagesOf(parenthesised(call))).toEqual(reports.map((e) => e.message));
   });
 
   it.each([
@@ -965,8 +982,12 @@ tile App = column(text("x"))`);
     ["(Time).now()", "Time.now"],
     ["(EffectId).none", "EffectId.none"],
     ["(Duration).s(1)", "Duration.s(1)"],
-  ])("%s compiles to what %s does", (bare, called) => {
-    expect(compileOrFail(program(bare))).toBe(compileOrFail(program(called)));
+    ["(Stamp).show(s)", "Stamp.show(s)"],
+    ["NoteId.fresh.show", "NoteId.fresh().show"],
+    ["(NoteId).fresh.show.length", "NoteId.fresh().show.length"],
+    ["Time.now.show", "Time.now().show"],
+  ])("%s compiles to what %s does", (written, called) => {
+    expect(compileOrFail(program(written))).toBe(compileOrFail(program(called)));
   });
 
   it.each([
@@ -975,23 +996,21 @@ tile App = column(text("x"))`);
     "Mood.show",
     "Point.show",
     "None.is-none",
+    "Some.show",
+    "Ok.show",
+    "Err.show",
   ])("%s reads the value of the tag", (read) => {
     expect(codesOf(program(read))).toEqual([]);
   });
 
   it("holds a tag to the payload its member is read from", () => {
-    expect(checkSource(program("Green.show")).map((e) => e.message)).toEqual([
-      'Variant "Green" carries 1 payload(s) but got 0',
-    ]);
+    expect(messagesOf("Green.show")).toEqual(['Variant "Green" carries 1 payload(s) but got 0']);
   });
 
   it("reads Stamp() as a value, as it is without a member", () => {
     const message = 'Reference to undefined variant "Stamp"';
     for (const read of ["Stamp()", "Stamp().now"]) {
-      expect(
-        checkSource(program(read)).map((e) => e.message),
-        read,
-      ).toEqual([message]);
+      expect(messagesOf(read), read).toEqual([message]);
     }
   });
 
