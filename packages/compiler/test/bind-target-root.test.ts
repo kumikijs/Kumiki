@@ -236,7 +236,7 @@ slot xs : List(Text) = ["a"]
   input(bind=name), input(bind=n, type="number"), textarea(bind=name),
   select(bind=filter, options=[{label: "All", value: All}]), slider(bind=n, min=0, max=9),
   check(bind=flag), switch(bind=flag), radio(group="g", bind=filter, value=Active),
-  editable("x", bind=name))`,
+  editable(bind=name))`,
     ],
     [
       "a field path into one",

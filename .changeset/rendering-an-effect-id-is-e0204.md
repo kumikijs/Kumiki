@@ -54,6 +54,6 @@ it with the sentinel answers instead: `text(if h == EffectId.none then "idle"
 else "loading")`, or `(h != EffectId.none).show`.
 
 Some places still show a handle and are not reported, as known gaps: a `List`
-or a tuple with handles in it, rendered whole or joined with `.join(…)`; a
-handle given to another named argument or prop that renders text, such as
-`tooltip(…, text=h)` or `input(value=h)`; and `panic(h)`.
+or a tuple with handles in it, rendered whole; a handle given to another named
+argument or prop that renders text, such as `tooltip(…, text=h)` or
+`input(value=h)`; and `panic(h)`.

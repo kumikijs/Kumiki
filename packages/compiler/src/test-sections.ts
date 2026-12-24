@@ -131,6 +131,13 @@ export function recordFieldsOf(e: Expr | TileExpr | undefined): RecordField[] {
   return e.fields;
 }
 
+/** A section a test body writes, and where its key is. */
+export type WrittenSection<K extends TestKind, P extends TestPart> = {
+  section: SectionName<K, P>;
+  value: Expr;
+  pos: Pos;
+};
+
 /**
  * The sections of a test's `given` / `expect` that `kind` has, at the top of the part only. The
  * checker and the reference walk both read a test body through this, so they read the same names.
@@ -140,10 +147,11 @@ export function testSections<K extends TestKind, P extends TestPart>(
   kind: K,
   part: P,
   unknown?: (field: RecordField) => void,
-): { section: SectionName<K, P>; value: Expr }[] {
-  const out: { section: SectionName<K, P>; value: Expr }[] = [];
+): WrittenSection<K, P>[] {
+  const out: WrittenSection<K, P>[] = [];
   for (const f of recordFieldsOf(part === "given" ? t.given : t.expect)) {
-    if (isSectionName(kind, part, f.name)) out.push({ section: f.name, value: f.value });
+    if (isSectionName(kind, part, f.name))
+      out.push({ section: f.name, value: f.value, pos: f.pos });
     else unknown?.(f);
   }
   return out;
