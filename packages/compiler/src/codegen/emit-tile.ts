@@ -706,16 +706,20 @@ function collectChildren(
   enclosingTiles?: EnclosingTiles,
 ): string {
   const parts: string[] = [];
+  const placed = gen.keyedByPlace(container, args);
+  const push = (a: TileArg, js: string): void => {
+    parts.push(placed.has(a) ? `_place(${js}, ${parts.length})` : js);
+  };
   for (const a of args) {
     if (a.name) continue; // skip named args at container level
     const v = a.value;
     if (isTileExpr(v)) {
-      parts.push(tileExprJs(v, gen, ctx, enclosingTiles));
+      push(a, tileExprJs(v, gen, ctx, enclosingTiles));
       continue;
     }
     // The program's tile, never a builtin of its name, as the checker reads it.
     const named = tileNamedAt(container, a, (name) => gen.tiles.find((x) => x.name === name));
-    if (named) parts.push(userTileCallJs(named.call, named.def, gen, ctx, enclosingTiles));
+    if (named) push(a, userTileCallJs(named.call, named.def, gen, ctx, enclosingTiles));
     else if (v.kind === "Ref") parts.push("null");
   }
   // Wrap in _children(...) so the runtime can flatten arrays and drop nulls.

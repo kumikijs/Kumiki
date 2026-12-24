@@ -410,12 +410,11 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
    under one parent that share a value, key every child apart. A list of
    `None`s and an element whose shown value is empty key apart the same way;
    before the occurrence was part of the key, the first was a duplicate-key
-   panic and the second an empty key that `_wk` refused. The one exception is
-   a single loop in the source that contributes to one parent's children more
-   than once: `tile Items = for x in xs text(x.show)` used as
-   `column(Items, Items)` expands one loop twice, both expansions carry the
-   same keys, and the parent is the duplicate-key panic of item 1. Give each
-   use its own container (`column(row(Items), row(Items))`).
+   panic and the second an empty key that `_wk` refused. One loop that reaches
+   a parent's children from two or more places keys them apart too, by the
+   place (item 3). Nodes a call site names by the same key are not kept apart:
+   `tile Named = Items {key: "k"}` used as `column(Named, Named)` writes one
+   explicit key twice, which is the duplicate-key panic of item 1.
 
    A reorder of elements with **distinct shown values** keeps every key, since
    each is the first occurrence of its shown value, so the reuse guarantees
@@ -474,6 +473,21 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
    the outer list moves each node's element; a reorder inside the list moves
    them by their own keys. The list's nodes are children of the container the
    call sits in, however deeply the `for`s that produced them nest.
+
+   A call with no key leaves its list's nodes their own keys. When one loop
+   reaches a container's children from more than one of the children written in
+   it, as in `tile Items = for x in xs text(x.show)` used as
+   `column(Items, Items)`, both expansions would then carry the same keys. So
+   each of those children names its list by its **place**, its position among
+   the container's written children counted from 0, and a node takes the pair
+   `[place, nodeKey]`, extended as above. The place is a number in the JSON
+   array, which no call site's key is, since that is a string. The branches of
+   a `when`, an `if` or a `match` are one written child, so a render that swaps
+   one branch's call for another's keeps the elements the two lists have in
+   common. An element of the list that moves from one place to another, as a
+   row does that leaves `rest` for `pinned` in `column(Rows(pinned), Rows(rest))`,
+   is a new element there. A child whose loops reach the container from nowhere
+   else keeps its keys as they are.
 4. **`TileWhen` / `TileIf` / `TileMatch`** are transparent: the implicit key
    flows through the branch that emits the tile.
 

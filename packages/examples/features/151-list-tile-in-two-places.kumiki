@@ -1,0 +1,38 @@
+# Feature: a tile whose body is a `for` can stand in two places under one parent.
+#
+# `Tags` renders a list, so `column(Tags, Tags)` holds its nodes twice, from the
+# same loop over the same values. Each place adds its position to the keys of the
+# nodes it renders, so every node keeps an identity of its own: a re-render updates
+# both lists in place, and a reorder of `tags` moves the elements of each.
+#
+# The arms of an `if` are one child of the column, so they share one place: `trim`
+# swaps one call of `Rows` for another, and the rows the two have in common keep
+# their elements.
+
+slot tags  : List(Text) = ["a", "b", "c"]
+slot short : Bool       = false
+slot n     : Int        = 0
+
+reducer tick on=ui.click(Tick) do= n := n + 1
+reducer flip on=ui.click(Flip) do= tags := tags.reverse
+reducer trim on=ui.click(Trim) do= short := !short
+
+tile Tick = button(text="tick") {id: "tick"}
+tile Flip = button(text="flip") {id: "flip"}
+tile Trim = button(text="trim") {id: "trim"}
+
+tile Tags = for t in tags text("tag " + t)
+
+tile Rows in=List(Text) = for t in $1 text("row " + t)
+
+tile App = column(
+             row(Tick, Flip, Trim),
+             text("n=" + n.show),
+             column(Tags, Tags) {id: "twice"},
+             column(if short then Rows(tags.filter($1 != "b")) else Rows(tags), Rows(["z"])) {id: "arms"}
+           )
+
+app ListTileInTwoPlaces
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
