@@ -39,6 +39,7 @@ import {
   type Ctx,
   type KumikiError,
   type SymbolTable,
+  severityOf,
   wildcardText,
 } from "./context.ts";
 import { effectBindTypes, effectOutcomeType } from "./effect.ts";
@@ -430,7 +431,7 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
           checkAgainst(f.value, prim("Text", f.value.pos), sym, errors, expected);
           if (f.value.kind === "Str" && f.value.value === "") {
             expectsNothing(
-              '`panic: ""` asserts nothing, since every message contains the empty text: write a part of the message',
+              '`panic: ""` passes on any panic, since every message contains the empty text: write a part of the message',
               f.value.pos,
               errors,
             );
@@ -475,7 +476,8 @@ function checkHolds(
   const reported = errors.length;
   checkExpr(value, sym, errors, ctx);
   checkAgainst(value, prim("Bool", value.pos), sym, errors, ctx);
-  if (errors.length > reported || (value.kind === "Bool" && value.value)) return;
+  if (errors.slice(reported).some((e) => severityOf(e) === "error")) return;
+  if (value.kind === "Bool" && value.value) return;
   expectsNothing(
     `\`${section}\` asserts nothing unless it is \`true\`: write \`${section}: true\`, or leave \`${section}\` out`,
     value.pos,

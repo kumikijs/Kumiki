@@ -33,7 +33,8 @@ test-expr ::= reducer-test | tile-test | episode-test | property-test
 | `expect.effects` の要素 | effect（宣言されたもの、または標準 effect） | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | `given.mocks` のキー | effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | すべての式——slot の値、`given.in`、`expect.panic`、`invariant`、モックのペイロード、`episode-test` の `expect` | 式レイヤの規則どおり | E0103 / E0116 など |
-| `expect.panic` | `Text`（テストが求める panic メッセージの一部） | [E0201](./errors.md#e0201-type-mismatch) |
+| `expect.panic` | `Text`（テストが求める panic メッセージの一部）。`""` は書けない | [E0201](./errors.md#e0201-type-mismatch)、[E0718](./errors.md#e0718-test-expects-nothing) |
+| `episode-test` の `expect` の `no-panics` / `no-errors` | リテラルの `true` | [E0201](./errors.md#e0201-type-mismatch)、[E0718](./errors.md#e0718-test-expects-nothing) |
 | `delay` モックのミリ秒 | `Int`（ミリ秒の数） | [E0201](./errors.md#e0201-type-mismatch) |
 | slot の値（`given.slots` / `expect.slots` / `slots-equal`）、`expect.effects` の引数、`given.mocks` のペイロード | slot の宣言された型・effect の `in=` 型・effect の `out=` の該当側の値 | [E0201](./errors.md#e0201-type-mismatch)、[E0213](./errors.md#e0213-call-arity-mismatch)、[E0214](./errors.md#e0214-missing-record-field)、[E0215](./errors.md#e0215-unknown-record-field)、[E0216](./errors.md#e0216-unknown-variant) |
 | `given.event` のフィールド（テストが走らせる reducer のトリガが `$event` の型を宣言しているとき） | その型のフィールドで、そのフィールドの型の値を持つもの | [E0108](./errors.md#e0108-undef-member)、[E0201](./errors.md#e0201-type-mismatch)、[E0213](./errors.md#e0213-call-arity-mismatch)、[E0214](./errors.md#e0214-missing-record-field)、[E0215](./errors.md#e0215-unknown-record-field)、[E0216](./errors.md#e0216-unknown-variant) |

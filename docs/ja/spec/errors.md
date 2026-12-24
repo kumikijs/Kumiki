@@ -2153,26 +2153,26 @@ panic の後に残った状態はアサートできない。panic した reducer
 
 ### E0718 `test-expects-nothing`
 
-`expect` が、実行の結果にかかわらず成り立つ値を書いている。次の 2 つである：
+`expect` が、そのキーの確かめるべきことを確かめない値を書いている。E0718 が報告するのは次の 2 つである：
 
 - `episode-test` の `no-panics` または `no-errors` が、リテラルの `true` 以外の `Bool` である。どちらのキーもアサートすることは 1 つで、それを `true` と書く：`no-panics: false` は panic を期待もしなければ禁じもしない（[テスト §8.6](./testing.md#_8-6-episode-replay)）。`Bool` でない値は [E0201](#e0201-type-mismatch) である。
-- `reducer-test` の `panic: ""`。テストは panic のメッセージがそのテキストを含むときに通り、空のテキストはどのメッセージにも含まれる（[テスト §8.2.4](./testing.md#_8-2-4-expecting-a-panic)）。
+- `reducer-test` の `panic: ""`。テストは panic のメッセージがそのテキストを含むときに通り、空のテキストはどのメッセージにも含まれるので、どの panic でも通ってしまう（[テスト §8.2.4](./testing.md#_8-2-4-expecting-a-panic)）。
 
 ```kumiki invalid
 test replay-checkout =
     episode-test
         load   = "checkout.jsonl"
         mocks  = {}
-        expect = {no-panics: false}
+        expect = {slots-equal: from-log, no-panics: false}
 ```
 
 > `` `<no-panics|no-errors>` asserts nothing unless it is `true`: write `<key>: true`, or leave `<key>` out ``
 >
-> `` `panic: ""` asserts nothing, since every message contains the empty text: write a part of the message ``
+> `` `panic: ""` passes on any panic, since every message contains the empty text: write a part of the message ``
 
 ここで空だと分かるのはリテラルの `""` だけである。評価して空になる `expect.panic` は、そのテストを `diff at: (panic)` で失敗させる。
 
-**修正**：`true`、またはメッセージの一部を書く。replay が panic してもよいなら `no-panics` を書かない。その場合も `slots-equal` は replay が終わった状態を比較する。
+**修正**：`true`、またはメッセージの一部を書く。`no-panics` や `no-errors` が禁じることを許すなら、そのキーを書かない。その場合も `slots-equal` は replay が終わったときの slot を比較する。
 
 ## E08xx — ランタイムハザード
 

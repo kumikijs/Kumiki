@@ -34,7 +34,8 @@ what it is:
 | an `expect.effects` entry | an effect, declared or standard | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | a `given.mocks` key | an effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | every expression — a slot value, `given.in`, `expect.panic`, an `invariant`, a mock payload, an `episode-test` `expect` | whatever the expression layer says | E0103, E0116, … |
-| `expect.panic` | a `Text`, the part of the panic message the test asks for | [E0201](./errors.md#e0201-type-mismatch) |
+| `expect.panic` | a `Text`, the part of the panic message the test asks for, and not `""` | [E0201](./errors.md#e0201-type-mismatch), [E0718](./errors.md#e0718-test-expects-nothing) |
+| `no-panics` / `no-errors` in an `episode-test`'s `expect` | the literal `true` | [E0201](./errors.md#e0201-type-mismatch), [E0718](./errors.md#e0718-test-expects-nothing) |
 | a `delay` mock's milliseconds | an `Int`, a count of milliseconds | [E0201](./errors.md#e0201-type-mismatch) |
 | a slot value (in `given.slots`, `expect.slots` or `slots-equal`), an `expect.effects` argument, a `given.mocks` payload | a value of the slot's declared type, the effect's `in=` type, the effect's `out=` half | [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
 | a `given.event` field, when the test runs a reducer whose trigger types `$event` | a field of that type, holding a value of the field's type | [E0108](./errors.md#e0108-undef-member), [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |

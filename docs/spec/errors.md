@@ -2193,26 +2193,26 @@ The state a panic leaves behind cannot be asserted. A reducer that panics commit
 
 ### E0718 `test-expects-nothing`
 
-An `expect` writes a value that holds whatever the run does. There are two:
+An `expect` writes a value under which its key does not check what it is there to check. E0718 reports two:
 
-- An `episode-test`'s `no-panics` or `no-errors` with a `Bool` other than the literal `true`. Each key asserts one thing, and `true` is how it is written: `no-panics: false` would neither expect a panic nor forbid one ([Testing §8.6](./testing.md#_8-6-episode-replay)). A value that is not a `Bool` is [E0201](#e0201-type-mismatch).
-- A `reducer-test`'s `panic: ""`. The test passes when the panic's message contains the text, and every message contains the empty one ([Testing §8.2.4](./testing.md#_8-2-4-expecting-a-panic)).
+- An `episode-test`'s `no-panics` or `no-errors` with a `Bool` other than the literal `true`. Each key asserts one thing, and `true` is how it is written: `no-panics: false` neither expects a panic nor forbids one ([Testing §8.6](./testing.md#_8-6-episode-replay)). A value that is not a `Bool` is [E0201](#e0201-type-mismatch).
+- A `reducer-test`'s `panic: ""`. The test passes when the panic's message contains the text, and every message contains the empty one, so any panic would pass ([Testing §8.2.4](./testing.md#_8-2-4-expecting-a-panic)).
 
 ```kumiki invalid
 test replay-checkout =
     episode-test
         load   = "checkout.jsonl"
         mocks  = {}
-        expect = {no-panics: false}
+        expect = {slots-equal: from-log, no-panics: false}
 ```
 
 > `` `<no-panics|no-errors>` asserts nothing unless it is `true`: write `<key>: true`, or leave `<key>` out ``
 >
-> `` `panic: ""` asserts nothing, since every message contains the empty text: write a part of the message ``
+> `` `panic: ""` passes on any panic, since every message contains the empty text: write a part of the message ``
 
 Only a literal `""` is known to be empty here. An `expect.panic` that evaluates to it fails its test at `diff at: (panic)`.
 
-**Fix**: Write `true`, or a part of the message. To let the replay panic, leave `no-panics` out; `slots-equal` still compares where it ended.
+**Fix**: Write `true`, or a part of the message. To allow what `no-panics` or `no-errors` forbids, leave that key out; `slots-equal` still compares the slots the replay ended with.
 
 ## E08xx — Runtime Hazards
 

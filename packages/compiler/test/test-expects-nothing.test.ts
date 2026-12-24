@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pointedErrorsOf } from "./helpers/diagnostics.ts";
+import { codesOf, pointedErrorsOf } from "./helpers/diagnostics.ts";
 import { GIVEN, reducerTest, withTest } from "./helpers/test-layer.ts";
 
 const episode = (expected: string): string =>
@@ -26,6 +26,12 @@ describe.each(["no-panics", "no-errors"])("an episode-test's %s", (section) => {
     ]);
   });
 
+  it("reports a value that also draws a warning", () => {
+    const src = episode(`${section}: fmt("a", 1) == "b"`);
+    expect(codesOf(src)).toContain("W0214");
+    expect(pointedErrorsOf(src)).toEqual([unlessTrue(section, 'fmt("a", 1) == "b"}')]);
+  });
+
   it.each([
     ["1", "Int"],
     ['"yes"', "Text"],
@@ -45,7 +51,7 @@ describe("a reducer-test's expect.panic", () => {
   it('reports `""`, which every message contains, at the text', () => {
     expect(pointedErrorsOf(reducerTest(GIVEN, '{panic: ""}'))).toEqual([
       nothing(
-        '`panic: ""` asserts nothing, since every message contains the empty text: write a part of the message',
+        '`panic: ""` passes on any panic, since every message contains the empty text: write a part of the message',
         '""}',
       ),
     ]);
