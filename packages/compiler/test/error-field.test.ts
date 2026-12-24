@@ -27,7 +27,7 @@ slot r     : Pair                            = {pair: ("", 0)}
 slot d     : Drawing                         = {shape: Circle(0)}
 slot i     : Int                             = 0
 slot pick  : Text                            = "b"
-slot tags  : Set(Text where email)           = Set.empty
+slot tags  : Set(Text where email)           = {}
 fn shout(t: Text) -> Text = t
 `;
 const program = (tile: string) => withApp(`${DEFS}\n${tile}`);

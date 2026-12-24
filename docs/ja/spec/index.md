@@ -296,6 +296,7 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `128-http-body-variants.kumiki` | slot, effect, reducer, tile | HTTP/Storage | [§6.1.3](./http.md#_6-1-3-httpbody-型) |
 | `129-http-decode-failure.kumiki` | type, slot, effect, reducer, tile | HTTP/Storage | [§6.5](./http.md#_6-5-リトライ) |
 | `130-storage-remove-clear.kumiki` | slot, effect, reducer, tile | HTTP/Storage | [§6.7.2](./http.md#_6-7-2-宣言-localstorage) |
+| `131-a-types-member-is-a-call.kumiki` | type, slot, reducer, tile | 標準ライブラリ | [§E0116](./errors.md#e0116-undef-call-undef-variant-undef-qualifier) |
 | `132-toggle-bind.kumiki` | type, slot, reducer, tile | フォーム | [§5.1.1](./forms.md#_5-1-1-elements-that-support-bind) |
 | `133-typed-input-bind.kumiki` | type, slot, reducer, tile | フォーム | [§5.1.1](./forms.md#_5-1-1-elements-that-support-bind) |
 | `134-record-field-bind.kumiki` | type, slot, tile | フォーム | [§5.6](./forms.md#_5-6-バリデーション戦略) |
