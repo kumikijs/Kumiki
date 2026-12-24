@@ -492,6 +492,7 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `334-init-key-panic-reported.kumiki` | slot, effect, reducer, tile, app | http | [§6.4](./http.md#_6-4-cancellation) [§7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer) [§10.4.5](./runtime.md#_10-4-5-delivery-of-results) |
 | `335-once-compares-inputs-by-value.kumiki` | slot, effect, reducer, tile | core | [§10.4.3](./runtime.md#_10-4-3-policy-handling) |
 | `336-field-tile-binds-by-key.kumiki` | type, slot, tile | forms | [§5.1.1](./forms.md#_5-1-1-elements-that-support-bind) |
+| `337-fn-named-like-a-binding.kumiki` | slot, reducer, tile, fn | core | [§1.8.5](./language.md#_1-8-5-calling-from-tile-reducer) |
 | `342-tile-call-as-child.kumiki` | slot, reducer, tile, fn | core | [§1.7.1](./language.md#_1-7-1-syntax) |
 | `345-test-seed-reads-declared-values.kumiki` | slot, reducer, tile | testing | [§8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes) |
 | `347-tile-mount-each-entry.kumiki` | slot, reducer, tile | lifecycle | [§7.1](./lifecycle.md#_7-1-list-of-lifecycle-events) [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
