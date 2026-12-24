@@ -30,7 +30,7 @@ import {
   append404Route,
   appendAppCap,
   identifierAt,
-  removeNamedArg,
+  removeContentArg,
   replaceAt,
   replaceOnLine,
 } from "./text-edit.ts";
@@ -376,11 +376,19 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
       if (err.unrendered === "text-shadowed") {
         return {
           description: `remove the text= argument the positional one shadows at ${err.pos.line}:${err.pos.col}`,
-          apply: (text) => removeNamedArg(text, err.pos, "text"),
+          apply: (text) => removeContentArg(text, err.pos, "text="),
           anchor: { kind: "span", pos: err.pos },
         };
       }
-      // A block entry names no shape: `kumiki fix` rewrites the `text=` spelling alone.
+      if (err.unrendered === "text-bound" || err.unrendered === "positional-bound") {
+        const written = err.unrendered === "text-bound" ? "text=" : "positional";
+        return {
+          description: `remove the ${written} argument bind= replaces at ${err.pos.line}:${err.pos.col}`,
+          apply: (text) => removeContentArg(text, err.pos, written),
+          anchor: { kind: "span", pos: err.pos },
+        };
+      }
+      // A block entry names no shape: `kumiki fix` leaves the block as written.
       if (err.unrendered === undefined) return { reason: "e0129-block-entry-not-rewritten" };
       return { reason: "e0129-dropped-argument-has-no-single-repair" };
     },

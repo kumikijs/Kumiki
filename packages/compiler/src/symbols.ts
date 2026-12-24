@@ -4,6 +4,7 @@ import { assertNever } from "./ast.ts";
 import { QUALIFIED_CALL_NAMESPACES } from "./builtin-calls.ts";
 import {
   BUILTIN_TYPE_CONSTRUCTORS,
+  BUILTIN_UNION_PAYLOADS,
   BUILTIN_UNION_TAGS,
   isReservedTypeName,
   STDLIB_TYPES,
@@ -19,25 +20,57 @@ export function constructorTags(program: Program): string[] {
   return [...tags];
 }
 
+/** The names that written alone are a value and no type: the tags with no payload that no type shares. */
+export function valueNames(program: Program): ReadonlySet<string> {
+  const names = new Set<string>();
+  for (const payloads of BUILTIN_UNION_PAYLOADS.values()) {
+    for (const [tag, payload] of payloads) if (payload === null) names.add(tag);
+  }
+  forEachVariant([...program.defs, ...STDLIB_TYPES], (variant) => {
+    if (variant.payloads.length === 0) names.add(variant.name);
+  });
+  for (const type of typeCandidates(typeNames(program))) names.delete(type);
+  return names;
+}
+
+const typeNames = (program: Program): string[] =>
+  program.defs.filter((d) => d.kind === "TypeDef").map((d) => d.name);
+
 // The call namespaces are included although the parser reads their members as
 // calls: a misspelt one is exactly the name whose closest candidate is that namespace.
 export function qualifierCandidates(program: Program): string[] {
-  const userTypes = program.defs.filter((d) => d.kind === "TypeDef").map((d) => d.name);
-  return [...constructorTags(program), ...QUALIFIED_CALL_NAMESPACES, ...typeCandidates(userTypes)];
+  return [
+    ...constructorTags(program),
+    ...QUALIFIED_CALL_NAMESPACES,
+    ...typeCandidates(typeNames(program)),
+  ];
 }
 
-/**
- * The unions `defs` write, by each tag they declare. A union is a union wherever it is written —
- * a `type` body, or the type of a slot, a fn's parameter or result, an effect, a tile's `in=` or a
- * property test's `for-all` — and at any depth inside one. Each is listed as the type a value of
- * it is read as: the `type` by name where the union is its whole body, its parameters undecided,
- * and the union itself anywhere else.
- */
+/** The unions `defs` write, by each tag they declare. */
 export function unionsByTag(defs: readonly Def[]): Map<string, TypeExpr[]> {
   const unions = new Map<string, TypeExpr[]>();
-  const add = (union: TypeExpr, t: TypeExpr & { kind: "TypeUnion" }): void => {
+  forEachVariant(defs, ({ name }, union) => {
+    unions.set(name, [...(unions.get(name) ?? []), union]);
+  });
+  return unions;
+}
+
+type TypeUnion = TypeExpr & { kind: "TypeUnion" };
+
+/**
+ * Visits each variant of the unions `defs` write. A union is a union wherever it is written — a
+ * `type` body, or the type of a slot, a fn's parameter or result, an effect, a tile's `in=` or a
+ * property test's `for-all` — and at any depth inside one. Each is given as the type a value of it
+ * is read as: the `type` by name where the union is its whole body, its parameters undecided, and
+ * the union itself anywhere else.
+ */
+function forEachVariant(
+  defs: readonly Def[],
+  visit: (variant: TypeUnion["variants"][number], union: TypeExpr) => void,
+): void {
+  const add = (union: TypeExpr, t: TypeUnion): void => {
     for (const v of t.variants) {
-      unions.set(v.name, [...(unions.get(v.name) ?? []), union]);
+      visit(v, union);
       for (const p of v.payloads) walk(p);
     }
   };
@@ -74,7 +107,6 @@ export function unionsByTag(defs: readonly Def[]): Map<string, TypeExpr[]> {
     else if (open.length === 0) add({ kind: "TypeRef", name: def.name, pos: def.pos }, body);
     else add({ kind: "TypeApp", name: def.name, args: open, pos: def.pos }, body);
   }
-  return unions;
 }
 
 function typesWrittenIn(def: Def): TypeExpr[] {

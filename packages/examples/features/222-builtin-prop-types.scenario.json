@@ -42,6 +42,20 @@
       }
     },
     {
+      "label": "the button its tile's call site disables refuses the click too",
+      "do": {
+        "click": "#draft"
+      },
+      "expect": {
+        "noErrors": true,
+        "actionErrorIncludes": ["<button> is disabled"],
+        "state": {
+          "saves": 0
+        },
+        "domIncludes": ["saves=0"]
+      }
+    },
+    {
       "label": "Open sets the slot the modal's open reads",
       "do": {
         "click": "#open"

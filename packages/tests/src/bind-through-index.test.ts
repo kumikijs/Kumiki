@@ -72,7 +72,7 @@ slot rows : List(Row) = [{title: "a", lit: false, qty: 1, size: Small}, {title: 
 slot i : Int = 1
 tile P = column(
   textarea(bind=rows[i].title, id="ta"),
-  editable("x", bind=rows[i].title) {id: "ed"},
+  editable(bind=rows[i].title) {id: "ed"},
   switch(bind=rows[i].lit) {id: "sw"},
   radio(group="g", bind=rows[i].size, value=Large) {id: "rl"},
   select(bind=rows[i].size, options=[{label: "S", value: Small}, {label: "L", value: Large}]) {id: "sel"},

@@ -32,15 +32,13 @@ export function mountApp(
   return { root, handle: mount(app, root, options) };
 }
 
+type Collected = { app: AppShape; root: HTMLElement; errors: string[] };
+
 /**
- * Mount the feature example `name` into a fresh root with `options`, collecting every
- * `console.error` until the test ends, when the mount is torn down.
+ * Mount `app` into a fresh root with `options`, collecting every `console.error` until the test
+ * ends, when the mount is torn down.
  */
-export async function mountFeature(
-  name: string,
-  options: MountOptions = {},
-): Promise<{ app: AppShape; root: HTMLElement; errors: string[] }> {
-  const app = await loadApp(feature(name));
+function mountCollecting(app: AppShape, options: MountOptions): Collected {
   const root = freshRoot();
   const errors: string[] = [];
   const spy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
@@ -53,6 +51,19 @@ export async function mountFeature(
     spy.mockRestore();
   });
   return { app, root, errors };
+}
+
+/** Mount the feature example `name`, collecting the errors the console is told. */
+export async function mountFeature(name: string, options: MountOptions = {}): Promise<Collected> {
+  return mountCollecting(await loadApp(feature(name)), options);
+}
+
+/** Compile and mount `src`, collecting the errors the console is told. */
+export async function mountSourceWithErrors(
+  src: string,
+  options: MountOptions = {},
+): Promise<Collected> {
+  return mountCollecting(await loadSource(src), options);
 }
 
 /**
@@ -75,8 +86,8 @@ export async function mountSource(
 }
 
 /**
- * Server-render `src` at `route`, then hydrate that HTML with a fresh instance of the app under a
- * memory router and let the first client render settle. The mount is torn down when the test
+ * Server-render `src` at `route`, then hydrate that HTML at the same route with a fresh instance of
+ * the app under a memory router, and let the first client render settle. The mount is torn down when the test
  * finishes.
  */
 export async function hydrateSource(
@@ -87,7 +98,7 @@ export async function hydrateSource(
   const app = await loadSource(src);
   const root = freshRoot();
   root.innerHTML = rendered.html;
-  const handle = hydrate(app, root, rendered, { router: "memory" });
+  const handle = hydrate(app, root, rendered, { router: "memory", initialPath: route });
   onTestFinished(() => {
     handle.dispose();
     root.remove();
