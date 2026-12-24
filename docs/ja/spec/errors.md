@@ -1989,7 +1989,7 @@ strict-icons 検査は `check(program, { strictIcons: true, iconNames })` で有
 
 **修正**：タイポを直す、カスタムパスを `theme.icons` に登録する、または `@kumikijs/icons` をインストールして組み込み名を有効化する。
 
-テスト DSL 不変条件（現時点では E0712 / E0713 / E0714 / E0715 / E0716 / E0717。E0710–E0719 はこの用途のために予約）は test 系定義の内部でのみ発火し、オプトインフラグを必要としない。
+テスト DSL 不変条件（現時点では E0712 / E0713 / E0714 / E0715 / E0716 / E0717 / E0718。E0710–E0719 はこの用途のために予約）は test 系定義の内部でのみ発火し、オプトインフラグを必要としない。
 
 ### E0712 `episode-mock-invalid`
 
@@ -2167,6 +2167,29 @@ test boom =
 **修正**：panic を期待するなら `slots` と `effects` を取り除く。どの reducer も panic しない実行の状態を期待するなら `panic` を取り除く。
 
 panic の後に残った状態はアサートできない。panic した reducer 自身は slot を 1 つもコミットせず、effect も発行しない（[ライフサイクル §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)）。しかし `given.mocks`（[テスト §8.5](./testing.md#_8-5-effect-mock)）の下では、連鎖の中でそれより前に走った reducer が自分の分をコミットしており、それは何とも比較されない：panic を期待するテストはメッセージだけを読み、状態を期待するテストは panic で失敗する。それらが残すものをアサートするには、panic する reducer に結果が届く effect の mock を外したテストをもう 1 つ書く。その emit は `expect.effects` に並び、その reducer は走らない。
+
+### E0718 `test-expects-nothing`
+
+`expect` が、そのキーの確かめるべきことを確かめない値を書いている。E0718 が報告するのは次の 2 つである：
+
+- `episode-test` の `no-panics` または `no-errors` が、リテラルの `true` 以外の `Bool` である。どちらのキーもアサートすることは 1 つで、それを `true` と書く：`no-panics: false` は panic を期待もしなければ禁じもしない（[テスト §8.6](./testing.md#_8-6-episode-replay)）。`Bool` でない値は [E0201](#e0201-type-mismatch) である。
+- `reducer-test` の `panic: ""`。テストは panic のメッセージがそのテキストを含むときに通り、空のテキストはどのメッセージにも含まれるので、どの panic でも通ってしまう（[テスト §8.2.4](./testing.md#_8-2-4-expecting-a-panic)）。
+
+```kumiki invalid
+test replay-checkout =
+    episode-test
+        load   = "checkout.jsonl"
+        mocks  = {}
+        expect = {slots-equal: from-log, no-panics: false}
+```
+
+> `` `<no-panics|no-errors>` asserts nothing unless it is `true`: write `<key>: true`, or leave `<key>` out ``
+>
+> `` `panic: ""` passes on any panic, since every message contains the empty text: write a part of the message ``
+
+ここで空だと分かるのはリテラルの `""` だけである。評価して空になる `expect.panic` は、そのテストを `diff at: (panic)` で失敗させる。
+
+**修正**：`true`、またはメッセージの一部を書く。`no-panics` や `no-errors` が禁じることを許すなら、そのキーを書かない。その場合も `slots-equal` は replay が終わったときの slot を比較する。
 
 ## E08xx — ランタイムハザード
 

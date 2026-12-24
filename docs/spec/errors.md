@@ -2029,7 +2029,7 @@ A literal `icon(name="<x>")` or `icon() {name: "<x>"}` reference whose name is n
 
 **Fix**: Correct the typo, register the custom path in `theme.icons`, or install `@kumikijs/icons` so the built-in name is in scope.
 
-Testing-DSL invariants (currently E0712 to E0717; E0710–E0719 reserved for this purpose) fire only inside test-family definitions and do not require an opt-in flag.
+Testing-DSL invariants (currently E0712 to E0718; E0710–E0719 reserved for this purpose) fire only inside test-family definitions and do not require an opt-in flag.
 
 ### E0712 `episode-mock-invalid`
 
@@ -2207,6 +2207,29 @@ It is reported at the key of each such section. What the section holds is still 
 **Fix**: Remove `slots` and `effects` to expect the panic, or remove `panic` to expect the state of a run in which no reducer panics.
 
 The state a panic leaves behind cannot be asserted. A reducer that panics commits no slot and emits no effect itself ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)), but under `given.mocks` ([Testing §8.5](./testing.md#_8-5-effect-mock)) the reducers that ran before it in the chain have committed theirs, and nothing compares those: a test that expects the panic reads only its message, and one that expects a state fails on the panic. To assert what they leave, write a second test without the mock whose result reaches the reducer that panics: that emit is then listed in `expect.effects`, and the reducer does not run.
+
+### E0718 `test-expects-nothing`
+
+An `expect` writes a value under which its key does not check what it is there to check. E0718 reports two:
+
+- An `episode-test`'s `no-panics` or `no-errors` with a `Bool` other than the literal `true`. Each key asserts one thing, and `true` is how it is written: `no-panics: false` neither expects a panic nor forbids one ([Testing §8.6](./testing.md#_8-6-episode-replay)). A value that is not a `Bool` is [E0201](#e0201-type-mismatch).
+- A `reducer-test`'s `panic: ""`. The test passes when the panic's message contains the text, and every message contains the empty one, so any panic would pass ([Testing §8.2.4](./testing.md#_8-2-4-expecting-a-panic)).
+
+```kumiki invalid
+test replay-checkout =
+    episode-test
+        load   = "checkout.jsonl"
+        mocks  = {}
+        expect = {slots-equal: from-log, no-panics: false}
+```
+
+> `` `<no-panics|no-errors>` asserts nothing unless it is `true`: write `<key>: true`, or leave `<key>` out ``
+>
+> `` `panic: ""` passes on any panic, since every message contains the empty text: write a part of the message ``
+
+Only a literal `""` is known to be empty here. An `expect.panic` that evaluates to it fails its test at `diff at: (panic)`.
+
+**Fix**: Write `true`, or a part of the message. To allow what `no-panics` or `no-errors` forbids, leave that key out; `slots-equal` still compares the slots the replay ended with.
 
 ## E08xx — Runtime Hazards
 

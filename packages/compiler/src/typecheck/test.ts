@@ -39,6 +39,7 @@ import {
   type Ctx,
   type KumikiError,
   type SymbolTable,
+  severityOf,
   wildcardText,
 } from "./context.ts";
 import { effectBindTypes, effectOutcomeType } from "./effect.ts";
@@ -428,6 +429,13 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
         case "panic":
           checkExpr(f.value, sym, errors, expected);
           checkAgainst(f.value, prim("Text", f.value.pos), sym, errors, expected);
+          if (f.value.kind === "Str" && f.value.value === "") {
+            expectsNothing(
+              '`panic: ""` passes on any panic, since every message contains the empty text: write a part of the message',
+              f.value.pos,
+              errors,
+            );
+          }
           break;
         default:
           assertNever(f.section);
@@ -447,7 +455,7 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
           break;
         case "no-panics":
         case "no-errors":
-          checkExpr(f.value, sym, errors, base);
+          checkHolds(f.section, f.value, sym, errors, base);
           break;
         default:
           assertNever(f.section);
@@ -455,6 +463,30 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
     }
   }
   // A tile-test's `expect` is a tile expression, checked by `checkTileExpr`.
+}
+
+/** `no-panics` and `no-errors` each assert one thing, so the one value either takes is `true`. */
+function checkHolds(
+  section: "no-panics" | "no-errors",
+  value: Expr,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  const reported = errors.length;
+  checkExpr(value, sym, errors, ctx);
+  checkAgainst(value, prim("Bool", value.pos), sym, errors, ctx);
+  if (errors.slice(reported).some((e) => severityOf(e) === "error")) return;
+  if (value.kind === "Bool" && value.value) return;
+  expectsNothing(
+    `\`${section}\` asserts nothing unless it is \`true\`: write \`${section}: true\`, or leave \`${section}\` out`,
+    value.pos,
+    errors,
+  );
+}
+
+function expectsNothing(message: string, pos: Pos, errors: KumikiError[]): void {
+  errors.push({ code: "E0718", kind: "test-expects-nothing", message, pos });
 }
 
 /** The runner compares a test that expects a panic on its message alone, whatever state was left. */
