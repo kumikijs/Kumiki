@@ -91,7 +91,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0121` | no | Choosing a replacement name, and rewriting every read of it in the body, is user intent. |
 | `E0122` | no | Which of the two binds is the mistaken one, and what the other should be called, is user intent. |
 | `E0123` | no | Which of the two binds is the mistaken one, and what the other should be called, is user intent — as for E0122, whose rule this is at the trigger. |
-| `E0130` | no | Whether the arm meant to match the payload or only to name it is user intent. |
+| `E0130` | no | Whether the bind meant to match the payload or only to name it is user intent. |
 | `E0218` | yes | Append the list accessor the iterated collection is missing (`.keys` for a `Map`, `.to-list` for a `Set`), when the iterated expression is a plain name. No patch for any other target: what an `Option`'s `None` or a `Result`'s `Err` iterates, or where a `Text` is split, is user intent. |
 | `E0220` | no | The fallback's `in=` is fixed, but whether its body reads the panic the way `PanicInfo` gives it is user intent. |
 | `E0210` | no | Adding type arguments requires synthesizing user-intent — outside static repair. |
@@ -745,11 +745,15 @@ Each is reported at the dropped argument, and the diagnostic's `unrendered` fiel
 
 ### E0130 `capitalised-bind`
 
-A bind starts with a capital letter: the payload of a variant pattern, `Wrap(Red)`, or the payload of an effect's outcome, `on=load.ok(None, _)`. Both positions only bind ([Language §1.9](./language.md#_1-9-expression-language)), so the name written there is a new one and takes whatever the position holds.
+A bind starts with a capital letter: the payload of a variant pattern, `Wrap(Red)`, or the payload of an effect's outcome, `on=load.ok(None, _)`. Both positions only bind (a pattern's by [Language §1.9](./language.md#_1-9-expression-language), a trigger's by [§1.6.5](./language.md#_1-6-5-positional-binding)), so the name written there is a new one and takes whatever the position holds.
 
-> `"<name>" is a bind here, not a variant: it takes any payload, and a read of "<name>" is the variant, not what it took. Bind a lowercase name and match that — match x with | <name> -> …`
+> ``"<name>" is a bind here, not a variant: it takes any payload, and a read of "<name>" is the variant, not what it took. Bind a lowercase name, and match that name to tell its variants apart: `<head>(c)`, then `match c with | … -> …` ``
 
-The arm reads as "a `Wrap` holding `Red`" and matched every `Wrap`; the trigger reads as "only where there is nothing" and ran on every `ok`. `check` and `smoke` were clean, and the exhaustiveness check counted the arm as covering the whole variant. The bind had no use as a name either: a capitalised name in an expression is always a variant, so `Wrap(Red) -> Red` gave the variant `Red` and not the payload. That holds of any capitalised name, so one that no union declares (`Wrap(Rde)`) is reported too. It is reported at the variant pattern, as E0122 is, and at the bind in a trigger.
+`<head>` is the variant, or the effect's outcome in a trigger (`load.ok`), and its other binds stand beside `c`.
+
+Without this check the arm, which reads as "a `Wrap` holding `Red`", matches every `Wrap`, and the trigger, which reads as "only where there is nothing", runs on every `ok`. `check` and `smoke` are clean, and the exhaustiveness check counts the arm as covering the whole variant. The bind has no use as a name either: a bare capitalised name in an expression is a variant, so `Wrap(Red) -> Red` gives the variant `Red` and not the payload. That holds of any capitalised name, so one that no union declares (`Wrap(Rde)`) is reported too. It is reported at the variant pattern, as E0122 is, and at the bind in a trigger.
+
+**A repeated capitalised name is one E0130**, at the first bind that has it, and no [E0122](#e0122-duplicate-pattern-bind) or [E0123](#e0123-duplicate-effect-bind): `Both(Red, Red)` and `on=load.ok(None, None)` are one report each, since the bind has to be renamed whether or not the name is repeated.
 
 A capitalised name that is a whole pattern, or an item of a tuple, is a variant with no payload, and is not a bind.
 

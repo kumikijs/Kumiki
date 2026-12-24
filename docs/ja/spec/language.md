@@ -493,7 +493,7 @@ lifecycle-event ::= 'app.start' | 'app.stop' | 'app.error'
 route-event   ::= 'route.enter' '(' string ')'
                 | 'route.leave' '(' string ')'
                 | 'route.error' '(' string ')'
-bind          ::= '$' identifier
+bind          ::= '$'? identifier | '_'       ; identifier は小文字で始まる
 
 do-block      ::= statement-list
 statement-list ::= statement ((';' | newline) statement)*
@@ -643,6 +643,8 @@ issue.copy(status=Done, priority=High)
 > **`effect-event` のトリガはこれらの名前を束縛できない。** コンパイラは `$el` / `$event` / `$route` をどの reducer の body にも宣言し、種にはトリガのペイロードが持っている値を使う。したがってこの名前を取る束縛は同じ名前の2つ目の宣言になり、`on=load.ok($el, _)` は **E0121** である。番号付きの束縛はこれまでどおり束縛できる — 他に宣言する者がいないからである。
 
 > **bind list の名前は互いに異なっていなければならない。** bind list はペイロードの positional を順に名指すので、2つの束縛が同じものを名指すと、もう一方の positional は読む手段を失う — `on=load.ok(dup, dup)` は **E0123** である。`_` は何度書かれても対象外であり、位置を飛ばすのではなく占める：reducer が読まない positional のための綴りがそれである。
+
+> **束縛は小文字で始まる。** 束縛はその位置にあるものに名前を付けるだけで、何も検査しない。そこに variant を書いた `on=load.ok(None, _)` はすべての `ok` で動いてしまうので、**E0130** である。ペイロードを束縛し、body で `match` する。
 
 > **最初の束縛は effect の `out=` が宣言する型を持つ。** `out=Result(T, E)` なら `load.ok($v, _)` は `$v : T` を束縛し、`Result` 以外の `out=` では `.ok` の値全体になる。したがって別の型の slot への `session := $v` は **E0201** であり、`$v` へのメンバ呼び出しはその型の slot に対するのと同じく `T` から答えが決まる。`.err` では、storage / session / indexed の capability の effect が `$e : Text` を束縛する。これらの effect は失敗のメッセージを渡す（`map-request` やホストの provider が例外を投げた場合も同じ。[ストレージ Effect](./http.md#_6-7-storage-effects)）ので、`problem := $e` はそれを格納し、`$e.message` は **E0108** になる。その `out=` もそう宣言しなければならない — `Result(T, Text)` であり、それ以外の `E` は **E0306** である。それ以外の capability の `.err` は `out=` から型付けされない。HTTP ハンドラは `{status, message, body}` レコードを渡し（HTTP のリクエストを送る effect の `out=` はそれを、`HttpError` に代入可能な `E` を持つ `Result(T, E)` として宣言し、そうでなければ **E0307** である）、カスタム capability の値はその provider が決める（[標準 capability](./stdlib.md#_2-5-standard-capabilities)）ため、そこでの `$e` の読み取りは検査されない。2つ目の束縛（リクエストキー）と組み込み effect の結果も宣言された型を持たない。
 

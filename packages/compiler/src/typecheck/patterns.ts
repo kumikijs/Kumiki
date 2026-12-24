@@ -102,32 +102,40 @@ export function firstUnionHolding(
   return appliedTo(found, writtenVariants(t) ?? [], sym, t.pos) ?? found;
 }
 
+export const isCapitalised = (name: string): boolean => /^[A-Z]/.test(name);
+
 /**
- * E0130 for a payload bind written as a variant is, which takes any payload. `null` for one no
- * expression could read as a variant.
+ * E0130 for a payload bind spelled like a variant: the position only binds, so it takes any
+ * payload, and a read of the name gives the variant. `binds` are all the binds of `head`, the
+ * variant or the effect's outcome. The hint writes its other capitalised ones as `_`, since
+ * nothing can read them.
  */
-export function capitalisedBindError(name: string, pos: Pos): KumikiError | null {
-  if (!/^[A-Z]/.test(name)) return null;
+export function capitalisedBindError(
+  name: string,
+  head: string,
+  binds: readonly string[],
+  pos: Pos,
+): KumikiError {
+  const lowercase = binds.includes("c") ? "payload" : "c";
+  const at = binds.indexOf(name);
+  const renamed = binds.map((b, i) => (i === at ? lowercase : isCapitalised(b) ? "_" : b));
   return {
     code: "E0130",
     kind: "capitalised-bind",
     message:
       `"${name}" is a bind here, not a variant: it takes any payload, and a read of "${name}" ` +
-      `is the variant, not what it took. Bind a lowercase name and match that — ` +
-      `match x with | ${name} -> …`,
+      `is the variant, not what it took. Bind a lowercase name, and match that name to tell its ` +
+      `variants apart: \`${head}(${renamed.join(", ")})\`, then \`match ${lowercase} with | … -> …\``,
     pos,
   };
 }
 
 export function checkPatternBinds(pat: Pattern, errors: KumikiError[]): void {
   const seen = new Set<string>();
-  for (const { name, pos } of patternBinds(pat)) {
-    const capitalised = capitalisedBindError(name, pos);
-    if (capitalised !== null) {
-      errors.push(capitalised);
-      continue;
-    }
-    if (seen.has(name)) {
+  for (const { name, pos, of } of patternBinds(pat)) {
+    if (of !== undefined && isCapitalised(name)) {
+      if (!seen.has(name)) errors.push(capitalisedBindError(name, of.name, of.binds, pos));
+    } else if (seen.has(name)) {
       errors.push({
         code: "E0122",
         kind: "duplicate-pattern-bind",
@@ -137,7 +145,6 @@ export function checkPatternBinds(pat: Pattern, errors: KumikiError[]): void {
           `values the pattern names would be unreadable. Rename one`,
         pos,
       });
-      continue;
     }
     seen.add(name);
   }

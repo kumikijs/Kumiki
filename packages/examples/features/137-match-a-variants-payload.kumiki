@@ -1,8 +1,8 @@
 # Feature (language.md): a variant pattern binds its payload, and a `match` on
 # the bind tells the payload's own variants apart.
 #
-#   | Filled(c) -> (match c with | Red -> … | _ -> …)    matches the payload
-#   | Filled(Red) -> …                                    is E0130
+#   | Filled(color) -> (match color with | Red -> … | _ -> …)    tells the payload apart
+#   | Filled(Red) -> …                                            is E0130
 #
 # A payload position only binds, so `Filled(Red)` would name the payload `Red`
 # and match every `Filled`, the blue one too. Several payloads are told apart

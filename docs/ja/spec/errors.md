@@ -705,11 +705,15 @@ builtin に、決して描画されない引数が書かれている。値 built
 
 ### E0130 `capitalised-bind`
 
-束縛が大文字で始まっている：variant パターンのペイロード（`Wrap(Red)`）、またはエフェクトの結果のペイロード（`on=load.ok(None, _)`）である。どちらの位置も束縛だけをする（[言語 §1.9](./language.md#_1-9-式言語)）ので、そこに書いた名前は新しい名前であり、その位置にあるものを何でも受け取る。
+束縛が大文字で始まっている：variant パターンのペイロード（`Wrap(Red)`）、またはエフェクトの結果のペイロード（`on=load.ok(None, _)`）である。どちらの位置も束縛だけをする（パターンは[言語 §1.9](./language.md#_1-9-式言語)、トリガは [§1.6.5](./language.md#_1-6-5-positional-binding)）ので、そこに書いた名前は新しい名前であり、その位置にあるものを何でも受け取る。
 
-> `"<name>" is a bind here, not a variant: it takes any payload, and a read of "<name>" is the variant, not what it took. Bind a lowercase name and match that — match x with | <name> -> …`
+> ``"<name>" is a bind here, not a variant: it takes any payload, and a read of "<name>" is the variant, not what it took. Bind a lowercase name, and match that name to tell its variants apart: `<head>(c)`, then `match c with | … -> …` ``
 
-このアームは「`Red` を持つ `Wrap`」と読めるが、すべての `Wrap` に一致していた。トリガは「値が無いときだけ」と読めるが、すべての `ok` で動いていた。`check` も `smoke` も問題を報告せず、網羅性の検査はこのアームが variant 全体を覆うと数えていた。束縛は名前としても役に立たなかった：式の中の大文字で始まる名前は必ず variant なので、`Wrap(Red) -> Red` はペイロードではなく variant `Red` になる。これは大文字で始まるどの名前でも同じなので、どの union も宣言していない名前（`Wrap(Rde)`）も報告する。報告する位置は、E0122 と同じく variant パターンであり、トリガでは束縛である。
+`<head>` は variant、トリガではエフェクトの結果（`load.ok`）であり、ほかの束縛は `c` と並べて示す。
+
+この検査がないと、「`Red` を持つ `Wrap`」と読めるアームがすべての `Wrap` に一致し、「値が無いときだけ」と読めるトリガがすべての `ok` で動く。`check` も `smoke` も問題を報告せず、網羅性の検査はこのアームが variant 全体を覆うと数える。束縛は名前としても役に立たない：式の中に単独で書いた大文字の名前は variant なので、`Wrap(Red) -> Red` はペイロードではなく variant `Red` になる。これは大文字で始まるどの名前でも同じなので、どの union も宣言していない名前（`Wrap(Rde)`）も報告する。報告する位置は、E0122 と同じく variant パターンであり、トリガでは束縛である。
+
+**同じ大文字の名前を繰り返しても E0130 は 1 件**で、その名前の最初の束縛に出る。[E0122](#e0122-duplicate-pattern-bind) と [E0123](#e0123-duplicate-effect-bind) は出ない：`Both(Red, Red)` と `on=load.ok(None, None)` はどちらも 1 件である。名前が重複しているかどうかによらず、束縛の名前は変えなければならないからである。
 
 パターン全体として、または tuple の項目として書かれた大文字の名前は、ペイロードの無い variant であり、束縛ではない。
 

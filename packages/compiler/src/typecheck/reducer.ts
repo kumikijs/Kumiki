@@ -37,6 +37,7 @@ import {
   checkArmsAfterNestedMatch,
   checkPatternAgainstType,
   checkPatternBinds,
+  isCapitalised,
   matchedType,
 } from "./patterns.ts";
 import { bindsRoute, namedByHandler, outletFilled, subscriptionIds } from "./tile-collect.ts";
@@ -64,9 +65,13 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
     const trigger = r.on;
     trigger.binds.forEach((b, i) => {
       if (b.name === "_") return;
-      const capitalised = capitalisedBindError(b.name, b.pos);
-      if (capitalised !== null) {
-        errors.push(capitalised);
+      if (isCapitalised(b.name)) {
+        if (!boundAt.has(b.name)) {
+          const head = `${trigger.effect}.${trigger.outcome}`;
+          const names = trigger.binds.map((bind) => bind.name);
+          errors.push(capitalisedBindError(b.name, head, names, b.pos));
+        }
+        boundAt.set(b.name, i + 1);
       } else if (RESERVED_BIND_NAMES.has(b.name)) {
         errors.push({
           code: "E0121",
