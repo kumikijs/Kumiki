@@ -252,9 +252,11 @@ export class ExpressionParser extends TypeParser {
             }
           }
           this.eat("op", ")");
-          e = isNameAlone(e)
-            ? memberCall(e, fld, args)
-            : { kind: "MethodCall", receiver: e, method: fld, args, pos: e.pos };
+          if (isNameAlone(e)) this.calledNames.add(e.name);
+          e =
+            isNameAlone(e) && (!this.values.has(e.name) || readsBareMemberAsCall(e.name, fld))
+              ? memberCall(e, fld, args)
+              : { kind: "MethodCall", receiver: e, method: fld, args, pos: e.pos };
         } else {
           e =
             isNameAlone(e) && readsBareMemberAsCall(e.name, fld)

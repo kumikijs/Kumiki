@@ -960,15 +960,18 @@ tile App = column(text("x"))`);
     expect(messagesOf(parenthesised(bare))).toEqual(called.map((e) => e.message));
   });
 
-  // An argument list settles that the name is no tag's value.
+  // With an argument list, a name that is both a type's and a tag's is the type.
   it.each([
     ["Stamp.now()", "E0116"],
     ["Stamp.nope(1)", "E0116"],
     ["Stamp.show()", "E0213"],
     ["Mood.show()", "E0213"],
-    ["Red.show()", "E0117"],
+    ["Shape.show()", "E0213"],
+    ["Red.show(1)", "E0213"],
+    ["Red.nope()", "E0801"],
     ['Red.parse("x")', "E0117"],
-    ["None.is-none()", "E0116"],
+    ["Green.show()", "E0117"],
+    ["Some.show()", "E0117"],
     ["Nope.x()", "E0116"],
   ])("%s has the same %s with its name in parentheses", (call, code) => {
     const reports = checkSource(program(call));
@@ -988,6 +991,10 @@ tile App = column(text("x"))`);
     ["NoteId.fresh.show", "NoteId.fresh().show"],
     ["(NoteId).fresh.show.length", "NoteId.fresh().show.length"],
     ["Time.now.show", "Time.now().show"],
+    ["Red.show()", "Red.show"],
+    ["(Red).show()", "Red.show"],
+    ["None.is-none()", "(None).is-none()"],
+    ["None.or(Some(1))", "(None).or(Some(1))"],
   ])("%s compiles to what %s does", (written, called) => {
     expect(compileOrFail(program(written))).toBe(compileOrFail(program(called)));
   });
