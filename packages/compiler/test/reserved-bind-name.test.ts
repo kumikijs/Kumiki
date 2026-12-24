@@ -37,6 +37,11 @@ describe("an effect bind named after a positional binding", () => {
     });
   }
 
+  it.each(["$el", "$event", "$route"])("is E0121 alone where %s is the second bind", (name) => {
+    // The input is a `Unit`, which `seen := …` would be a second report on.
+    expect(codesOf(program(`_, ${name}`, `seen := ${name}`))).toEqual(["E0121"]);
+  });
+
   it("reads the same on an `.err` trigger", () => {
     expect(codesOf(program("$event", "seen := $event", "err"))).toEqual(["E0121"]);
   });

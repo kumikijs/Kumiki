@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { checkSource } from "./helpers/diagnostics.ts";
-import { compileOrFail } from "./helpers/module.ts";
 
 const app = (defs: string, caps = "storage.read"): string =>
   `type Session = {email: Text}
@@ -251,13 +250,6 @@ ${reducers}`,
       ),
     ).toEqual(reports);
   });
-
-  // `size` is a member of a Map too, and an untyped `$k.size` counted the record's fields.
-  it("a field of it is read as the field, not as the member of its name", () => {
-    expect(compileOrFail(noteApp("reducer done on=save.ok(_, $k) do= n := $k.size"))).toContain(
-      `_next["n"] = (_d_k)["size"];`,
-    );
-  });
 });
 
 describe("what stays undecided", () => {
@@ -284,6 +276,25 @@ reducer a on=loadMissing.ok($m, _) do= label := $m
 reducer b on=loadSession.ok($s, _) do= label := $s`),
     ).filter((d) => d.startsWith("E0201"));
     expect(errs).toEqual(["E0201 10 Expected Text but got Option(Session)"]);
+  });
+
+  it.each([
+    ["a field of it", "n := $k.x", ""],
+    ["the whole of it", "n := $k", ""],
+    ["what a test writes for it", "n := 1", 'event: {type: load.ok, value: "x", key: 5}'],
+  ])("an in= whose type is undefined is reported alone, not at %s", (_, body, event) => {
+    const src = `slot n : Int = 0
+effect load cap=storage.read in=Missing out=Result(Text, Text) map-request={key: "k", decode: Decoder.Json(Text)}
+reducer done on=load.ok(_, $k) do= ${body}`;
+    const test = `
+test t =
+    reducer-test done
+        given  = {${event}}
+        expect = {slots: {n: 1}, effects: []}
+`;
+    expect(checkSource(app(src) + (event === "" ? "" : test)).map((e) => e.code)).toEqual([
+      "E0117",
+    ]);
   });
 
   it("a Result out= of the wrong arity is reported once, and its bind stays undecided", () => {

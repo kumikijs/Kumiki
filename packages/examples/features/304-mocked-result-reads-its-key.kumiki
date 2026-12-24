@@ -1,7 +1,7 @@
-# Feature: an effect's `.ok` / `.err` reducer reads the request key, the input
-# the effect was emitted with, as its second bind. A reducer-test's `mocks`
-# answer each emit with a stand-in result, and the reducer that takes it reads
-# the key of the emit it answers, as it does in the app: `noteOk` reads
+# Feature: an effect's `.ok` / `.err` reducer reads the input the effect was
+# emitted with as its second bind. A reducer-test's `mocks` answer each emit
+# with a stand-in result, and the reducer that takes it reads the input of the
+# emit it answers, here a storage key, as it does in the app: `noteOk` reads
 # "kumiki:note", and the `themeOk` that its `loadTheme` reaches reads
 # "kumiki:theme".
 

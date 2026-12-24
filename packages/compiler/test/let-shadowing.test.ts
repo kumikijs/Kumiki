@@ -1149,10 +1149,11 @@ describe("a branch's `let` leaves the type of the name after the `if` alone", ()
 });
 
 describe("a bind with no type of its own, over a slot of its name", () => {
-  // A `.fold` that starts from `{}` answers no type, and a `log.write` effect's failure has no
-  // declared type, so each `name` / `key` below is a bind with no type, over the slot `name : Text` /
-  // `key : Text`. Each row reads it into an `Int` slot and a `Text` one: a bind that took the
-  // slot's `Text` is reported at the first, and one that has a type of its own at the second.
+  // A `.fold` that starts from `{}` answers no type, and a `log.write` effect's failure is not
+  // typed from its `out=`, so each `name` / `key` below is a bind with no type, over the slot
+  // `name : Text` / `key : Text`. Each row reads it into an `Int` slot and a `Text` one: a bind
+  // that took the slot's `Text` is reported at the first, and one that has a type of its own at
+  // the second.
   const SLOTS = `slot n    : Int       = 0
 slot t    : Text      = ""
 slot name : Text      = ""

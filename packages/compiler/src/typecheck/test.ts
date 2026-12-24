@@ -595,9 +595,10 @@ function reducersRunOn(t: TestDef, sym: SymbolTable): ReducerDef[] {
 }
 
 /**
- * A reducer an effect's outcome triggers. It is handed the result as `<effect>.ok($value, $input)` /
- * `.err($error, $input)` delivers it, which a test writes as the fields `value` or `error`, and `key`.
- * `types` holds the type of each of the trigger's binds, `null` for one with no declared type.
+ * A reducer an effect's outcome triggers. It is handed the result as `<effect>.ok($value, $input)`
+ * / `.err($error, $input)` delivers it, which a test writes as the fields `value` or `error`, and
+ * `key`. `types` holds the type of each of the trigger's binds, `null` for one with no declared
+ * type.
  */
 type OutcomeReader = {
   reducer: string;
@@ -625,6 +626,12 @@ function resultFields(o: OutcomeReader): [string, string] {
   return [o.on.outcome === "ok" ? "value" : "error", "key"];
 }
 
+/** Whether the trigger names the position. `_`, or no bind at all, leaves nothing to read. */
+function readsPosition(o: OutcomeReader, position: number): boolean {
+  const bind = o.on.binds[position];
+  return bind !== undefined && bind.name !== "_";
+}
+
 /** A position the trigger binds reads the field the test writes, so a test leaving it out is E0214. */
 function reportUnwrittenResults(
   outcomes: OutcomeReader[],
@@ -634,12 +641,11 @@ function reportUnwrittenResults(
 ): void {
   for (const o of outcomes) {
     resultFields(o).forEach((field, i) => {
-      const bind = o.on.binds[i];
-      if (bind === undefined || bind.name === "_" || written.includes(field)) return;
+      if (!readsPosition(o, i) || written.includes(field)) return;
       errors.push({
         code: "E0214",
         kind: "missing-record-field",
-        message: `given.event is missing field "${field}", which reducer "${o.reducer}" binds as ${bind.name} on ${o.on.effect}.${o.on.outcome}`,
+        message: `given.event is missing field "${field}", which reducer "${o.reducer}" binds as ${o.on.binds[i]?.name} on ${o.on.effect}.${o.on.outcome}`,
         pos,
       });
     });
@@ -700,7 +706,7 @@ function checkEventPayload(
       if (position === -1) continue;
       named = true;
       const type = o.types[position];
-      if (type) types.set(typeToString(type), type);
+      if (type && readsPosition(o, position)) types.set(typeToString(type), type);
     }
     for (const type of types.values()) checkAgainst(f.value, type, sym, errors, ctx);
     if (!named && !(anyField && f.name !== "el")) {
