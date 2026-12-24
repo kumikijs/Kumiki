@@ -9,6 +9,9 @@
 # `status` below reads it that way — and `.to-ms.abs` is the distance between
 # two instants when the order does not matter.
 #
+# `other` is a Time. `late.diff(Duration.d(1))` is E0201 at the Duration: a
+# day before `late` is `late.minus(Duration.d(1))`.
+#
 # Both instants are parsed from fixed strings rather than read from `now`, so
 # what renders does not depend on the clock.
 

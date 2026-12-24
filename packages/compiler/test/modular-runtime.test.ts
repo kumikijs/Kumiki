@@ -3,6 +3,7 @@ import { compile } from "@kumikijs/compiler";
 import { app } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { compileOrFail } from "./helpers/module.ts";
+import { withApp } from "./helpers/programs.ts";
 
 const COUNTER_PATH = app("01-counter");
 
@@ -89,6 +90,14 @@ describe("modular runtime emission", () => {
     expect(r.js).toContain('import { routing } from "./runtime/router.js"');
     expect(r.js).toMatch(/mountCore\([\s\S]*\{ tiles: _tiles, tilePatchers: _patchers, routing,/);
     expect(r.runtimeModules).toContain("router");
+  });
+
+  it.each([
+    ["ships the box a list-bodied route target is placed in", "for x in xs text(x)", true],
+    ["ships no box for a route target that is one node", `text("a")`, false],
+  ])("%s", (_what, body, ships) => {
+    const r = modular(withApp(`slot xs : List(Text) = ["a"]\ntile App = ${body}`));
+    expect(r.runtimeModules?.includes("tiles-layout")).toBe(ships);
   });
 
   it("a storage app ships effects-storage (and only the handlers it uses)", () => {

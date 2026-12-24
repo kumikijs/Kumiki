@@ -189,15 +189,17 @@ export function laterDeclaration(
   return later;
 }
 
+type PatternBind = { name: string; pos: Pos; of?: Pattern & { kind: "PVariant" } };
+
 /** A variant's binds have no position of their own, so they are placed at the variant pattern. */
-export function patternBinds(pat: Pattern): { name: string; pos: Pos }[] {
+export function patternBinds(pat: Pattern): PatternBind[] {
   switch (pat.kind) {
     case "PWildcard":
       return [];
     case "PBind":
       return pat.name === "_" ? [] : [{ name: pat.name, pos: pat.pos }];
     case "PVariant":
-      return pat.binds.filter((b) => b !== "_").map((name) => ({ name, pos: pat.pos }));
+      return pat.binds.filter((b) => b !== "_").map((name) => ({ name, pos: pat.pos, of: pat }));
     case "PTuple":
       return pat.items.flatMap(patternBinds);
     default:

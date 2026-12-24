@@ -48,7 +48,4 @@ unchanged. `kumiki fix` offers `Time.now` for a misspelling such as
 such as `nwo()`: `now` takes no parentheses, so that repair broke the file.
 
 A type declared over `Time` (`type Stamp = nominal Time`) has no `now`
-member, and `Stamp.now()` is still E0116. A bare `Stamp.now` is still a field
-read that passes `check` and evaluates to `undefined`, as on any qualifier
-other than `Time` and the four namespaces; errors.md (E0116) lists it as a
-known gap.
+member, and `Stamp.now()` is still E0116.

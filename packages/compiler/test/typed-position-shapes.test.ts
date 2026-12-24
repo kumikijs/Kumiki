@@ -214,11 +214,11 @@ fn p(n: Int) = g(n) - 1`;
       true,
     ],
     [
-      "a body that is a fragment's result",
-      "fn bumped(xs: List(Int)) = xs.map($1 + 1)",
-      "fn bumped(xs: List(Int)) -> List(Int) = xs.map($1 + 1)",
-      "bumped([1])",
-      "List(Int)",
+      "a body that folds from {}",
+      "fn last(xs: List(Int)) = xs.fold({}, $2)",
+      "fn last(xs: List(Int)) -> Int = xs.fold({}, $2)",
+      "last([1])",
+      "Int",
       false,
     ],
     [

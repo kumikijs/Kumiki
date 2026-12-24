@@ -410,12 +410,11 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
    under one parent that share a value, key every child apart. A list of
    `None`s and an element whose shown value is empty key apart the same way;
    before the occurrence was part of the key, the first was a duplicate-key
-   panic and the second an empty key that `_wk` refused. The one exception is
-   a single loop in the source that contributes to one parent's children more
-   than once: `tile Items = for x in xs text(x.show)` used as
-   `column(Items, Items)` expands one loop twice, both expansions carry the
-   same keys, and the parent is the duplicate-key panic of item 1. Give each
-   use its own container (`column(row(Items), row(Items))`).
+   panic and the second an empty key that `_wk` refused. One loop that reaches
+   a parent's children from two or more places keys them apart too, by the
+   place (item 3). Nodes a call site names by the same key are not kept apart:
+   `tile Named = Items {key: "k"}` used as `column(Named, Named)` writes one
+   explicit key twice, which is the duplicate-key panic of item 1.
 
    A reorder of elements with **distinct shown values** keeps every key, since
    each is the first occurrence of its shown value, so the reuse guarantees
@@ -474,6 +473,21 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
    the outer list moves each node's element; a reorder inside the list moves
    them by their own keys. The list's nodes are children of the container the
    call sits in, however deeply the `for`s that produced them nest.
+
+   A call with no key leaves its list's nodes their own keys. When one loop
+   reaches a container's children from more than one of the children written in
+   it, as in `tile Items = for x in xs text(x.show)` used as
+   `column(Items, Items)`, both expansions would then carry the same keys. So
+   each of those children names its list by its **place**, its position among
+   the container's written children counted from 0, and a node takes the pair
+   `[place, nodeKey]`, extended as above. The place is a number in the JSON
+   array, which no call site's key is, since that is a string. The branches of
+   a `when`, an `if` or a `match` are one written child, so a render that swaps
+   one branch's call for another's keeps the elements the two lists have in
+   common. An element of the list that moves from one place to another, as a
+   row does that leaves `rest` for `pinned` in `column(Rows(pinned), Rows(rest))`,
+   is a new element there. A child whose loops reach the container from nowhere
+   else keeps its keys as they are.
 4. **`TileWhen` / `TileIf` / `TileMatch`** are transparent: the implicit key
    flows through the branch that emits the tile.
 
@@ -822,7 +836,7 @@ A request cancelled during the wait between attempts ends the wait at once and m
 
 ### 10.4.5 Delivery of Results
 
-On effect completion, the result is notified to the runtime as an `<effect-name>.ok($value, $key)` / `<effect-name>.err($error, $key)` event. The matching reducer is executed.
+On effect completion, the result is notified to the runtime as an `<effect-name>.ok($value, $input)` / `<effect-name>.err($error, $input)` event. The matching reducer is executed.
 
 A request delivers **exactly one** result. An invoke that throws is that request's err, and so is one that resolves to anything but a `{kind, value}` result, such as a host provider with no `return`, which fails as if it had thrown. On an effect that fails with `Text` ([http.md §6.7](./http.md#_6-7-storage-effects)) its `.err` reducer receives the thrown value's text as that `Text`, and on any other effect the `{message: Text}` of [stdlib.md §2.5](./stdlib.md#_2-5-standard-capabilities).
 
@@ -832,7 +846,7 @@ What throws past a request's launch, outside the reducers its result runs, is re
 
 A throw in the `latest-per-key` key of an `app.init` entry is reported the same way, as a throw past a request's launch is, though no request has launched yet: no reducer body emits the entry, so the mount reads its key as it dispatches the entry ([http.md §6.4](./http.md#_6-4-cancellation)). The report's `location` names the entry's effect. That entry's request does not run, the entries after it are still dispatched, and the app mounts. No episode of the app is open while the mount dispatches `app.init`, so no episode gets the step and the report's `episode-id` is `None`, unless the host's episode logger has an episode open as the mount runs, such as one another app sharing that logger opened: that episode gets the step, and the report names it.
 
-The server pass ([§10.6.1](#_10-6-1-ssr)) delivers the result of an effect in the `app.init` chain the same way: the effect runs under the same `retry` ([§10.4.4](#_10-4-4-retry)), an invoke that throws fails with the same `.err` value, and the matching reducer is handed the same `$value` / `$error` and the same `$key`. Hydration does not run `app.init` again ([§10.6.2](#_10-6-2-hydration)), so what the server computed is what the hydrated page keeps, and it is what a mount computes.
+The server pass ([§10.6.1](#_10-6-1-ssr)) delivers the result of an effect in the `app.init` chain the same way: the effect runs under the same `retry` ([§10.4.4](#_10-4-4-retry)), an invoke that throws fails with the same `.err` value, and the matching reducer is handed the same `$value` / `$error` and the same `$input`. Hydration does not run `app.init` again ([§10.6.2](#_10-6-2-hydration)), so what the server computed is what the hydrated page keeps, and it is what a mount computes.
 
 ### 10.4.6 Implementation of Standard Capabilities
 

@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Title of a", "Title of b", "notes=milk/false,eggs/true"]
+      }
+    },
+    {
+      "do": { "fill": "#title-b", "value": "bread" },
+      "expect": { "noErrors": true, "domIncludes": ["notes=milk/false,bread/true"] }
+    },
+    {
+      "do": { "click": "#done-a" },
+      "expect": { "noErrors": true, "domIncludes": ["notes=milk/true,bread/true"] }
+    }
+  ]
+}
