@@ -154,10 +154,8 @@ seed of the wrong type runs the reducer from a state the app can never be in,
 and an expectation of one asserts a state it can never reach: on
 `slot count : Int`, `given.slots: {count: "5"}` makes `count + 1` the text
 `"51"`, which `expect.slots: {count: "51"}` agrees with. A value whose type the
-checker does not infer is not yet held to the slot's: the result of a `.map` /
-`.fold` / `.zip` / `.flat-map` checks `ok` whatever the slot's type, in a test as
-in an initializer. That is a known gap, not a rule
-([#959](https://github.com/kumikijs/Kumiki/issues/959)). In a
+checker cannot decide, such as a `fold` from `{}`, is held to nothing, in a test
+as in an initializer. In a
 `reducer-test` `expect` ([§8.2.2](#_8-2-2-wildcards)), a `<slots.X>` stands for slot `X`'s
 value, so it is held to that slot's type as a value of `X`'s declared type: on `slot count : Int` and
 `slot label : Text`, `expect.slots: {count: <slots.label>}` is **E0201**.
