@@ -306,8 +306,15 @@ test addTodo-basic =
 
 ```
 reducer-test ::= 'reducer-test' identifier
-                 'given'  '=' '{' 'slots' ':' record-lit ',' 'event' ':' event-lit '}'
-                 'expect' '=' '{' 'slots' ':' record-lit ',' 'effects' ':' effect-list '}'
+                 'given'  '=' '{' (reducer-given (',' reducer-given)*)? '}'
+                 'expect' '=' '{' (reducer-state (',' reducer-state)* | 'panic' ':' expr)? '}'
+
+reducer-given ::= 'slots' ':' record-lit | 'event' ':' event-lit | 'mocks' ':' mock-map
+reducer-state ::= 'slots' ':' record-lit | 'effects' ':' effect-list
+
+mock-map     ::= '{' (identifier ':' mock-outcome (',' identifier ':' mock-outcome)*)? '}'
+mock-outcome ::= mock-result | 'delay' '(' expr ',' mock-result ')'
+mock-result  ::= 'ok' '(' expr ')' | 'err' '(' expr ')'
 
 event-lit  ::= '{' 'type' ':' event-type (',' kv)* '}'
 event-type ::= 'ui' '.' ui-kind                  ; aimed with `target`
@@ -342,7 +349,7 @@ test addTodo-empty =
         expect = {panic: "draft cannot be empty"}
 ```
 
-A test that expects a panic passes when the reducer panics with a message that contains `expect.panic`, and fails at `diff at: (panic)` on another message or on no panic. `expect.panic` is a `Text`, a literal or any expression of that type (`"Index " + at.show`, with `at` an `Int` slot); a value of another type is **E0201** (`panic: 5` is `Expected Text but got Int`), since the runner would look for its text inside the message and `panic: 5` would pass on any message that holds a 5. A reducer that panics where its test expects state fails that test as an **unexpected panic**, with the panic's message where the state would be — here, the test above written with `expect = {slots: {todos: {}, draft: ""}}`:
+A test that expects a panic passes when the reducer panics with a message that contains `expect.panic`, and fails at `diff at: (panic)` on another message or on no panic. `expect.panic` is a `Text`, a literal or any expression of that type (`"Index " + at.show`, with `at` an `Int` slot); a value of another type is **E0201** (`panic: 5` is `Expected Text but got Int`), since the runner would look for its text inside the message and `panic: 5` would pass on any message that holds a 5. A panic is expected on its own: `slots` or `effects` beside it would be compared with nothing, so either is [E0717](./errors.md#e0717-test-expect-conflict), under `given.mocks` ([§8.5](#_8-5-effect-mock)) too, where the reducers that ran before the one that panicked have left a state. A reducer that panics where its test expects state fails that test as an **unexpected panic**, with the panic's message where the state would be — here, the test above written with `expect = {slots: {todos: {}, draft: ""}}`:
 
 ```
 FAIL  addTodo-empty
