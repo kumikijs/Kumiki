@@ -547,9 +547,9 @@ describe("the assignability relation itself", () => {
   });
 
   it("refuses a scalar where a tuple is declared", () => {
-    expect(
-      assign(`slot t : Tuple(Int, Text) = [1].zip(["a"])\nslot n : Int = 0`, "t", "n"),
-    ).toEqual(["E0201"]);
+    expect(assign(`slot t : Tuple(Int, Text) = (1, "a")\nslot n : Int = 0`, "t", "n")).toEqual([
+      "E0201",
+    ]);
   });
 
   it("accepts a container of the same shape", () => {

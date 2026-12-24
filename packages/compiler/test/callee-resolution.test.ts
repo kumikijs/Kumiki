@@ -24,12 +24,14 @@ tile B = button(text="b")
 tile App = column(B, text(a.show), text(t))
 app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
 type Probe = Text
+slot upload : Option(File) = None
 `;
 }
 
 const inFn = (callSite: string): string => `slot a : Int = 0
-fn probe() -> Int = [${callSite}].length
-tile App = column(text(probe()))
+slot upload : Option(File) = None
+fn probe(picked: File) -> Int = [${callSite}].length
+tile App = column(when(upload.is-some, text(probe(upload.get))))
 app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
 type Probe = Text
 `;
@@ -606,7 +608,7 @@ describe("the checker accepts exactly what codegen lowers", () => {
     random: "random()",
     fmt: 'fmt("{0}", 1)',
     panic: 'panic("x")',
-    "file-url": "file-url(1)",
+    "file-url": "file-url(picked)",
     "prefers-dark": "prefers-dark()",
     "EffectId.none": "EffectId.none",
     "Decoder.Json": "Decoder.Json(Text)",
@@ -1035,7 +1037,12 @@ test stamps =
 });
 
 describe("every built-in is held to the count its lowering reads", () => {
-  const fillerOf = (name: string) => (name === "parse" ? `"1"` : "1");
+  const TYPED_FILLER: Record<string, string> = {
+    fmt: `"1"`,
+    "file-url": "upload.get",
+    parse: `"1"`,
+  };
+  const fillerOf = (name: string) => TYPED_FILLER[name] ?? "1";
 
   /** `fresh` / `parse` / `show` resolve on any capitalised qualifier. */
   const QUALIFIER = "Probe";

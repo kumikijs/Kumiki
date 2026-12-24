@@ -423,8 +423,8 @@ describe("a fn named as the fragment is checked as the call it stands for", () =
       defs: `fn step(acc: Int, x: Int) -> Int = x\n${XS}`,
       inline: "xs.fold(0.5, step($1, $2))",
       bare: "xs.fold(0.5, step)",
-      res: "Int",
-      slotInit: "0",
+      res: "Float",
+      slotInit: "0.5",
       want: ["E0201 Expected Int but got Float"],
     },
     {
@@ -562,8 +562,8 @@ describe("a fn named as the fragment is checked as the call it stands for", () =
   it("binds each positional FRAGMENT_ARGUMENTS lists to its type, in both spellings", () => {
     // A parameter no positional has (`Bool`), over receivers whose type arguments differ, and a
     // `fold` from a `Text`, so each mismatch names the type its positional is bound to. A row for a
-    // receiver that lacks the method would show up as E0108 here. `probe` answers a `List.map`,
-    // whose answer the checker does not infer, so nothing is checked against what it returns.
+    // receiver that lacks the method would show up as E0108 here. `probe` answers a `fold`
+    // from `{}`, which has no type, so nothing is checked against what it returns.
     const receivers: Record<string, string> = {
       List: "List(Int)",
       Option: "Option(Int)",
@@ -600,7 +600,7 @@ describe("a fn named as the fragment is checked as the call it stands for", () =
         const lead = ["", method === "fold" ? '"", ' : '"k", '][fragment.index];
         const errors = (f: string) =>
           summariesOf(
-            withApp(`fn probe(${params}) = [true].map($1)
+            withApp(`fn probe(${params}) = [true].fold({}, $2)
 fn run(c: ${receivers[receiver]}) = c.${method}(${lead}${f})
 tile App = text("x")`),
           );
@@ -616,7 +616,7 @@ tile App = text("x")`),
 
 describe("where the lowering's reading is not certain, nothing is bound", () => {
   it("a receiver whose type is not decided", () => {
-    const defs = `${LOUD}\nfn anything(n: Int) = [n].map($1)`;
+    const defs = `${LOUD}\nfn anything(n: Int) = [n].fold({}, [$2])`;
     expect(diagnostics(defs, "anything(1).map(loud($1))", "List(Text)")).not.toContain(
       "E0201 Expected Text but got Int",
     );

@@ -14,11 +14,12 @@ import {
   declaresNoInput,
   REDUCER_REF,
 } from "../capabilities.ts";
-import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } from "./context.ts";
+import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
 import { letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
+import { containerRead, openResult } from "./fragment-result.ts";
 import { container, inferType, isKnown, isPrimNamed, prim } from "./infer.ts";
 import { intLiteralPrecision } from "./int-literal.ts";
-import { fragmentBindings, unionAsTagReceiver } from "./members.ts";
+import { bindFragment, fragmentBody, receiverBeside, unionAsTagReceiver } from "./members.ts";
 import { parseSkipsRefinement } from "./parse-refinement.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { checkEmittedRequest } from "./request-fields.ts";
@@ -99,15 +100,12 @@ export function checkAgainst(
     }
     return;
   }
-  if (d.kind === "TypeApp" && e.kind === "MapLit") {
-    if (d.name === "Set") return;
-    if (d.name === "Map") {
-      for (const ent of e.entries) {
-        checkAgainst(ent.key, d.args[0] ?? null, sym, errors, ctx, code);
-        checkAgainst(ent.value, d.args[1] ?? null, sym, errors, ctx, code);
-      }
-      return;
+  if (d.kind === "TypeApp" && d.name === "Map" && e.kind === "MapLit") {
+    for (const ent of e.entries) {
+      checkAgainst(ent.key, d.args[0] ?? null, sym, errors, ctx, code);
+      checkAgainst(ent.value, d.args[1] ?? null, sym, errors, ctx, code);
     }
+    return;
   }
   if (d.kind === "TypeRecord" && e.kind === "RecordLit") {
     checkRecordLit(e, d, sym, errors, ctx, code, omittable);
@@ -136,8 +134,7 @@ export function checkAgainst(
     }
     return;
   }
-  const mapped = mappedFragment(e, d, sym, ctx);
-  if (mapped) checkAgainst(mapped.body, mapped.item, sym, errors, mapped.scope, code);
+  if (e.kind === "MethodCall" && readsFragmentThere(e, declared, sym, errors, ctx, code)) return;
   const judged = judgedLiteral(e, sym);
   const imprecise =
     judged !== null && d.kind === "TypePrim" && d.name === "Int"
@@ -165,44 +162,38 @@ export function checkAgainst(
 }
 
 /**
- * The fragment of a `List`'s or an `Option`'s `map` that lands where the same container is
- * declared, with the item type it answers and `$1` bound: each answer is an item there, read as a
- * list literal's item is. A program's own union that reads as an `Option` is that `Option`, on
- * either side. Only a fragment whose answer the item type takes is read, so what this reports is a
- * reading the answer makes, not a mismatch of the `map`'s own type.
+ * Reads the fragment of `call`, a `map`, `map-err` or `flat-map`, against the declared type it lands
+ * in, as a list literal's items are read: each answer of a `map` or a `map-err` is what `declared`
+ * holds there, and the answer of a `flat-map` is the value itself. `false`, with nothing read, for
+ * any other method, and where the call does not fit there whatever its fragment answers (another
+ * container, or another type argument the receiver decides), which is the call's own mismatch. A
+ * program's own union that reads as an `Option` or a `Result` is that container, on either side.
  */
-function mappedFragment(
-  e: Expr,
-  d: TypeExpr,
+function readsFragmentThere(
+  call: Expr & { kind: "MethodCall" },
+  declared: TypeExpr,
   sym: SymbolTable,
+  errors: KumikiError[],
   ctx: Ctx,
-): { body: Expr; item: TypeExpr; scope: Ctx } | null {
-  if (e.kind !== "MethodCall" || e.method !== "map" || e.args.length !== 1) return null;
-  const declared = mappedContainer(d, sym);
-  if (declared === null) return null;
-  const item = declared.args[0];
-  const body = e.args[0] as Expr;
-  if (item === undefined) return null;
-  const recv = inferType(e.receiver, sym, ctx);
-  if (mappedContainer(recv, sym)?.name !== declared.name) return null;
-  const [first, second] = fragmentBindings(recv, e, sym, ctx);
-  const scope = innerScope(ctx);
-  bindLocal(scope, "$1", first);
-  if (second !== null) bindLocal(scope, "$2", second);
-  const answer = inferType(body, sym, scope);
-  if (answer === null || !isKnown(answer, sym) || !assignable(answer, item, sym)) return null;
-  return { body, item, scope };
-}
-
-/** The `List` or `Option` `t` is, or the `Option` a program's own union reads as. */
-function mappedContainer(
-  t: TypeExpr | null,
-  sym: SymbolTable,
-): (TypeExpr & { kind: "TypeApp" }) | null {
-  const u = unaliasType(t, sym);
-  const read = u?.kind === "TypeUnion" ? unionAsTagReceiver(u, sym) : u;
-  if (read?.kind !== "TypeApp") return null;
-  return read.name === "List" || read.name === "Option" ? read : null;
+  code: MismatchCode,
+): boolean {
+  const recv = receiverBeside(inferType(call.receiver, sym, ctx), call, sym, ctx);
+  const open = openResult(recv, call, sym);
+  const there = containerRead(declared, sym);
+  const [written] = call.args;
+  if (open === null || there === null || written === undefined) return false;
+  if (!assignable(open.type, declared, sym)) return false;
+  const body = fragmentBody(written, sym, ctx);
+  const { scope } = bindFragment(recv, call, body, sym, ctx);
+  if (open.at !== null) {
+    checkAgainst(body, there.args[open.at] ?? null, sym, errors, scope, code);
+    return true;
+  }
+  // An answer that is no such container is reported where the fragment is checked, and not twice.
+  const refused: KumikiError[] = [];
+  checkAgainst(body, open.type, sym, refused, scope, code);
+  if (refused.length === 0) checkAgainst(body, declared, sym, errors, scope, code);
+  return true;
 }
 
 /**
@@ -254,6 +245,21 @@ function checkReducerRef(
     `Expected ${typeToString(REDUCER_REF)} but got ${actual ? typeToString(actual) : "an expression that is not a reducer name"}`,
     e.pos,
   );
+}
+
+/**
+ * `.copy` is given the fields it replaces, which the parser reads as one record literal. The
+ * lowering reads nothing else, so any other argument would leave the record as it was.
+ */
+export function checkCopyArgs(e: Expr & { kind: "MethodCall" }, errors: KumikiError[]): void {
+  if (e.args.length === 1 && e.args[0]?.kind === "RecordLit") return;
+  const got = e.args.length === 0 ? "none" : `${e.args.length} positional argument(s)`;
+  errors.push({
+    code: "E0213",
+    kind: "call-arity-mismatch",
+    message: `Method ".copy" takes the fields it replaces, as in .copy(done=true), but got ${got}`,
+    pos: e.pos,
+  });
 }
 
 export function checkRecordUpdate(

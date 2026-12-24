@@ -12,8 +12,9 @@
 #
 # A bind shadows a slot of its name even when the checker cannot decide its
 # value's type, and is then undecidable rather than typed as that slot:
-# `let box = xs.map($1 * 2) in box.size` is the list's size, 3, and not the
-# `size` field of the slot `box` it shadows.
+# a `fold` from `{}`, the empty Map and the empty Set alike, has none, so
+# `let box = xs.fold({}, $1.insert($2, $2 * 2)) in box.size` is the size of the
+# Map it built, 3, and not the `size` field of the slot `box` it shadows.
 
 type Box = {size: Int, label: Text}
 
@@ -28,7 +29,7 @@ slot sum     : Int            = 0
 slot box     : Box            = {size: 7, label: "seven"}
 slot counts  : Map(Int, Text) = {1: "one", 20: "twenty"}
 slot xs      : List(Int)      = [1, 2, 3]
-slot doubled : Int            = 0
+slot built   : Int            = 0
 
 reducer go on=ui.click(Go)
     do= name := label(41)
@@ -37,7 +38,7 @@ reducer measure on=ui.click(Measure)
     do= size := name.length
         boxed := sizeOf(box)
         sum := keySum(counts)
-        doubled := let box = xs.map($1 * 2) in box.size
+        built := let box = xs.fold({}, $1.insert($2, $2 * 2)) in box.size
 
 tile Go      = button(text="go")      {id: "go"}
 tile Measure = button(text="measure") {id: "measure"}
@@ -49,7 +50,7 @@ tile App = column(
     text("size: " + size.show),
     text("boxed: " + boxed.show),
     text("sum: " + sum.show),
-    text("doubled: " + doubled.show)
+    text("built: " + built.show)
 )
 
 app LetInTyped

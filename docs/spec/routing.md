@@ -68,6 +68,18 @@ The same holds for a sub-route target ([§3.6.2](#_3-6-2-child-route-map)), and 
 
 There is nothing a target would need the argument for: the route being rendered is in the standard `route` slot ([§3.2](#_3-2-current-route-state)), which every tile can read. A tile that takes an input stays callable from a tile body — `column(Panel("a"))` is unaffected; it is the route position alone that supplies none.
 
+### 3.1.5 What a Route Target Renders
+
+A target's body is any tile body ([§1.7.1](./language.md#_1-7-1-syntax)), so it may come to a list (a `for`), or to nothing (a `when` that does not hold). The page takes one node from the route, and so does a `route-outlet`, so **a target whose body may come to anything but one node is placed there in a `box`**: the route renders `box(Items)` in place of `Items`.
+
+```kumiki
+slot xs : List(Text) = ["a", "b"]
+tile Items = for x in xs text("item " + x)
+app M caps=[] routes={"/" -> Items, "/404" -> Items} init=[]
+```
+
+What is asked is what the body *may* come to, so the `box` is there whatever the body comes to at the moment: a list that empties leaves the page an empty `box`, and `if c then Items else text("none")` keeps its `box` when `c` turns. A `for` and a `when` may come to a list or to nothing; an `if` or a `match` does when any arm does; a call of a program's tile does when that tile, or the `error-boundary` fallback that may replace it, does. The target's own `error-boundary` fallback counts the same way: a target whose body is one node is still placed in a `box` when that fallback may come to a list or to nothing. Every other target is one node, and is placed as it is. The `box` is no part of the target: `tile.mount(Items)` ([§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount)) is about the nodes `Items` renders, as it is in `column(Items)`. A target that wants a layout around its list writes the container itself, `column(for x in xs …)`.
+
 ---
 
 ## 3.2 Current Route State
