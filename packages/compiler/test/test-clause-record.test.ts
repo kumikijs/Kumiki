@@ -202,6 +202,7 @@ describe("a clause read as a record of sections is a record", () => {
 
   it("reports an `expect.slots` that is not a record beside a `panic`", () => {
     expect(at(reducerTest(GIVEN, `{panic: "boom", slots: 41}`))).toEqual([
+      expect.objectContaining({ code: "E0717", text: "slots: 41}" }),
       e0713("expect.slots", "41}"),
     ]);
   });

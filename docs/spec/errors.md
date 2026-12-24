@@ -2029,7 +2029,7 @@ A literal `icon(name="<x>")` or `icon() {name: "<x>"}` reference whose name is n
 
 **Fix**: Correct the typo, register the custom path in `theme.icons`, or install `@kumikijs/icons` so the built-in name is in scope.
 
-Testing-DSL invariants (currently E0712 to E0716; E0710–E0719 reserved for this purpose) fire only inside test-family definitions and do not require an opt-in flag.
+Testing-DSL invariants (currently E0712 to E0717; E0710–E0719 reserved for this purpose) fire only inside test-family definitions and do not require an opt-in flag.
 
 ### E0712 `episode-mock-invalid`
 
@@ -2179,6 +2179,34 @@ test oops-as-click =
 The event is the same when its head and name are: `ui.click`, `app.error`, `persist.err`, `timer`. A tile or route event is also held to the tile or pattern both name, and one written without its argument (`type: tile.mount`) is that event for any. `<trigger>` is the trigger as `on=` writes it, without an effect outcome's binds or a timer's arguments; `<its event>` is the form a test writes, so a ui trigger's tile goes in `target`, not in `type`. The reducers are a `reducer-test`'s target, or those a `property-test`'s invariant runs; an invariant that runs none holds the event to nothing. `target` is held to the one reducer that runs on the event, which is the reducer the test runs where `type` is left out, and to none where several do. For a `ui.*` trigger it is the trigger's tile, any tile for `on=ui.click(_)`, or a tile that renders a handler for the event naming the reducer (`tile Plus = button(onClick=tap)` for `on=ui.click(Sink)`); a trigger's `#id` is not written in a test, and with `type` left out a tile the program does not have is [E0105](#e0105-undef-tile). For a timer it is the trigger's `name=`, and a trigger with no `name=` takes no `target`. A `target` given to any other event is not read. When both `type` and `target` are wrong, `type` alone is reported. A test of a reducer the program does not have ([E0102](#e0102-undef-reducer)) is not reported. A `type` already wrong on its own terms is reported for that alone: one naming an undefined effect ([E0104](#e0104-undef-effect-init-not-effect-call)) or tile ([E0105](#e0105-undef-tile)), an outcome the effect does not have ([E0108](#e0108-undef-member)), or no event, such as `null` or a wildcard. A `target` naming an undefined tile is [E0105](#e0105-undef-tile) and is not compared with the trigger, while `type` still is, so for `on=ui.click(B)`, `type: ui.hover, target: Nope` is reported twice: E0105 at `Nope`, and E0716 at `type`.
 
 **Fix**: Write the event the reducer runs on, test the reducer that runs on the event the test writes, or leave `type` out.
+
+### E0717 `test-expect-conflict`
+
+A `reducer-test`'s `expect` writes `slots` or `effects` beside `panic`. A test that expects a panic passes on the panic's message alone ([Testing §8.2.4](./testing.md#_8-2-4-expecting-a-panic)), so a state beside it is compared with nothing.
+
+```kumiki invalid
+slot count : Int = 0
+
+reducer inc on=ui.click(B) do= panic("overflow")
+
+tile B   = button(text="+")
+tile App = column(B, text(count.show))
+
+test boom =
+    reducer-test inc
+        given  = {slots: {count: 0}, event: {type: ui.click, target: B}}
+        expect = {panic: "overflow", slots: {count: 99}}
+```
+
+`inc` writes no 99, and without the check the test passes.
+
+> `` `<section>` is not compared in an `expect` with `panic`, which passes on the panic's message alone: remove `<section>`, or remove `panic` to expect the state of a run that does not panic ``
+
+It is reported at the key of each such section. What the section holds is still checked as it is without `panic`, since removing `panic` is one of the two fixes.
+
+**Fix**: Remove `slots` and `effects` to expect the panic, or remove `panic` to expect the state of a run in which no reducer panics.
+
+The state a panic leaves behind cannot be asserted. A reducer that panics commits no slot and emits no effect itself ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)), but under `given.mocks` ([Testing §8.5](./testing.md#_8-5-effect-mock)) the reducers that ran before it in the chain have committed theirs, and nothing compares those: a test that expects the panic reads only its message, and one that expects a state fails on the panic. To assert what they leave, write a second test without the mock whose result reaches the reducer that panics: that emit is then listed in `expect.effects`, and the reducer does not run.
 
 ## E08xx — Runtime Hazards
 
