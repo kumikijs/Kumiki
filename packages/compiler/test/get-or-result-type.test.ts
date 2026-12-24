@@ -143,13 +143,13 @@ reducer keep on=ui.click(B) do= o := m.get-or("k")`),
     ]);
   });
 
-  it("a None with no element type decides neither the fallback nor the result", () => {
+  it("a None with no element type does not decide the fallback, which decides the result", () => {
     expect(
-      checkSource(
+      summariesOf(
         withButtonApp(`slot n : Int = 0
 reducer keep on=ui.click(B) do= n := let o = None in o.get-or("not an Int")`),
       ),
-    ).toEqual([]);
+    ).toEqual(["E0201 Expected Int but got Text"]);
   });
 
   it("an untyped payload receiver says nothing", () => {

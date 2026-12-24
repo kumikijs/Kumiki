@@ -1,5 +1,6 @@
 import {
   assignable,
+  asWritten,
   isOpaque,
   recordFieldType,
   type TypeEnv,
@@ -16,15 +17,18 @@ import {
   type Pos,
   type TypeExpr,
 } from "../ast.ts";
-import { FIELD_ACCESS_SHORTCUTS, METHOD_MIN_ARGS } from "../codegen.ts";
+import { fragmentCall } from "../codegen.ts";
 import { keyRepresentation } from "../key-representation.ts";
 import {
   type FragmentArgument,
   type FragmentPositional,
   type FragmentPositionals,
   fragmentArgument,
+  fragmentBinds,
   hasMember,
+  isFixedParam,
   isReceiver,
+  memberArity,
   type Receiver,
   receiverParams,
   receiversOf,
@@ -39,7 +43,15 @@ import {
 } from "../stdlib-types.ts";
 import { unwrappedType } from "./against.ts";
 import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } from "./context.ts";
-import { container, inferType, primFieldType, typeName } from "./infer.ts";
+import {
+  commonType,
+  container,
+  inferType,
+  isKnown,
+  keepWritten,
+  primFieldType,
+  typeName,
+} from "./infer.ts";
 import { firstUnionHolding } from "./patterns.ts";
 
 type MemberClass = "field" | "member" | "union-member" | "unknown" | "undecidable";
@@ -130,6 +142,29 @@ export function memberReceivers(
   return isStdlibDuration(raw, sym) ? [name, "Duration"] : [name];
 }
 
+/**
+ * E0213 for a member of `raw` given a number of arguments its signature does not take, or null where
+ * it takes them.
+ */
+export function memberCountError(
+  raw: TypeExpr | null,
+  member: string,
+  given: number,
+  pos: Pos,
+  sym: SymbolTable,
+): KumikiError | null {
+  const t = unionAsTagReceiver(raw, sym) ?? unaliasType(raw, sym);
+  const arity = memberArity(member, (t && memberReceivers(raw, t, sym)) ?? undefined);
+  if (arity === undefined || (given >= arity.min && given <= arity.max)) return null;
+  const wanted = arity.min === arity.max ? `${arity.min}` : `${arity.min} or ${arity.max}`;
+  return {
+    code: "E0213",
+    kind: "call-arity-mismatch",
+    message: `Method ".${member}" expects ${wanted} argument(s) but got ${given}`,
+    pos,
+  };
+}
+
 export function receiverName(raw: TypeExpr | null, t: TypeExpr, sym: SymbolTable): string {
   return isStdlibDuration(raw, sym) ? "Duration" : typeName(t, sym);
 }
@@ -198,6 +233,21 @@ export function undefMemberError(
   };
 }
 
+/** E0108 for `recv.field(…)`, a call of a field: a field is read, and holds nothing to call. */
+export function fieldCallError(
+  raw: TypeExpr | null,
+  t: TypeExpr,
+  field: string,
+  pos: Pos,
+): KumikiError {
+  return {
+    code: "E0108",
+    kind: "undef-member",
+    message: `".${field}" is a field of "${typeToString(raw ?? t)}", not a method — read it without parentheses`,
+    pos,
+  };
+}
+
 const KEY_READERS: Readonly<Record<string, ReadonlySet<string>>> = {
   Set: new Set(["to-list", "filter"]),
   Map: new Set(["keys", "entries", "filter", "map"]),
@@ -232,11 +282,9 @@ export function receiverBeside(
   ctx: Ctx,
 ): TypeExpr | null {
   const t = unaliasType(recv, sym);
-  const isWrittenUnion = (a: TypeExpr): boolean =>
-    a.kind === "TypeUnion" && writtenVariants(a) !== undefined;
   if (t?.kind !== "TypeApp" || !t.args.some(isWrittenUnion)) return recv;
   const args = [...t.args];
-  for (const [at, tags] of placedTags(t, call, sym, ctx)) {
+  for (const [at, tags] of placedTags(placements(t, call, sym, ctx), sym)) {
     const placed = t.args[at] ?? null;
     if (placed?.kind !== "TypeUnion") continue;
     const written = writtenVariants(placed)?.[0];
@@ -248,6 +296,48 @@ export function receiverBeside(
   return args.every((a, i) => a === t.args[i]) ? recv : container(t.name, args, t.pos);
 }
 
+/**
+ * `recv` as `call`'s result holds it once the values its arguments place there are in it. A type
+ * argument `recv` leaves open is what those values make it: `[].push("a")` is a `List(Text)`, and
+ * `Err("x").or(Ok(1))` a `Result(Int, Text)`. `beside` is `recv` as `receiverBeside` reads it, which
+ * decides an argument that is the union of one variant.
+ */
+export function receiverHolding(
+  recv: TypeExpr | null,
+  beside: TypeExpr | null,
+  call: Expr & { kind: "MethodCall" },
+  sym: SymbolTable,
+  ctx: Ctx,
+): TypeExpr | null {
+  const t = unaliasType(recv, sym);
+  const read = unaliasType(beside, sym);
+  if (t?.kind !== "TypeApp" || read?.kind !== "TypeApp" || !t.args.some(isOpen)) return beside;
+  const args = [...read.args];
+  const written = [writtenVariants(t)];
+  for (const { at, type, of } of placements(t, call, sym, ctx)) {
+    if (of !== undefined) written.push(writtenVariants(of));
+    const a = t.args[at];
+    if (a === undefined || type === null || isWrittenUnion(a) || !assignable(type, a, sym))
+      continue;
+    args[at] = commonType([a, type], sym) ?? a;
+  }
+  const held = container(t.name, args, t.pos);
+  return written.every((w) => w !== undefined)
+    ? asWritten(held, [...new Set(written.flat())])
+    : held;
+}
+
+const isWrittenUnion = (t: TypeExpr): boolean =>
+  t.kind === "TypeUnion" && writtenVariants(t) !== undefined;
+
+/** Whether `t` has a place a further value may widen: a `?`, or one read as the tags written there. */
+function isOpen(t: TypeExpr): boolean {
+  if (writtenVariants(t) !== undefined) return true;
+  if (t.kind === "TypeApp") return t.args.some(isOpen);
+  if (t.kind === "TypeRecord") return t.fields.some((f) => isOpen(f.type));
+  return holes(t) > 0;
+}
+
 // A `get-or`'s default is the argument at the index of the place it goes in: a Map's value, or an
 // `Option`'s or a `Result`'s payload.
 const DEFAULT_PLACE: ReadonlyMap<string, number> = new Map([
@@ -256,40 +346,52 @@ const DEFAULT_PLACE: ReadonlyMap<string, number> = new Map([
   ["Result", 0],
 ]);
 
-/** The tags of the values `call`'s arguments place in each type argument of `t`, by its index. */
-function placedTags(
+/**
+ * A value a call's argument places in the type argument at `at`: the argument itself, or one that
+ * `of`, another container of the receiver's type, holds.
+ */
+type Placement = { at: number; type: TypeExpr | null; arg?: Expr; of?: TypeExpr };
+
+/** The values `call`'s arguments place in the type arguments of `t`. */
+function placements(
   t: TypeExpr & { kind: "TypeApp" },
   call: Expr & { kind: "MethodCall" },
   sym: SymbolTable,
   ctx: Ctx,
-): Map<number, string[]> {
-  const placed = new Map<number, string[]>();
-  const place = (at: number, tags: readonly string[]): void => {
-    placed.set(at, [...(placed.get(at) ?? []), ...tags]);
+): Placement[] {
+  const placed: Placement[] = [];
+  const place = (at: number, arg: Expr): void => {
+    placed.push({ at, type: inferType(arg, sym, ctx), arg });
   };
   const params = receiverParams(t.name, call.method) ?? [];
   const fragment = fragmentArgument(call.method);
   for (const [i, arg] of call.args.entries()) {
     if (fragment?.index === i) continue;
     if (call.method === "get-or" && DEFAULT_PLACE.get(t.name) === i) {
-      place(i, tagsOf(arg, sym, ctx));
+      place(i, arg);
       continue;
     }
     const param = params[i] ?? null;
     if (param === "self") {
       const other = unaliasType(inferType(arg, sym, ctx), sym);
       if (other?.kind !== "TypeApp" || other.name !== t.name) continue;
-      for (const [at, a] of other.args.entries()) place(at, tagsOfType(a, sym));
-    } else if (param !== null && param !== "Int") {
-      place(TYPE_ARGUMENT_OF[param], tagsOf(arg, sym, ctx));
+      for (const [at, type] of other.args.entries()) placed.push({ at, type, of: other });
+    } else if (param !== null && param !== "self-any-T" && !isFixedParam(param)) {
+      place(TYPE_ARGUMENT_OF[param], arg);
     }
   }
   return placed;
 }
 
-// A variant is its own tag, whatever payloads it is written with.
-function tagsOf(arg: Expr, sym: SymbolTable, ctx: Ctx): string[] {
-  return arg.kind === "Variant" ? [arg.name] : tagsOfType(inferType(arg, sym, ctx), sym);
+/** The tags of the values placed in each type argument, by its index. */
+function placedTags(placed: readonly Placement[], sym: SymbolTable): Map<number, string[]> {
+  const tags = new Map<number, string[]>();
+  for (const { at, type, arg } of placed) {
+    // A variant is its own tag, whatever payloads it is written with.
+    const own = arg?.kind === "Variant" ? [arg.name] : tagsOfType(type, sym);
+    tags.set(at, [...(tags.get(at) ?? []), ...own]);
+  }
+  return tags;
 }
 
 function tagsOfType(t: TypeExpr | null, sym: SymbolTable): string[] {
@@ -326,36 +428,100 @@ export function fragmentBindings(
     : [only, null];
 }
 
+/** Whether `a`, a fragment argument, names a `fn` bare, which stands for a call the method makes. */
+export function isFragmentFnName(a: Expr, sym: SymbolTable, ctx: Ctx): a is Expr & { kind: "Ref" } {
+  return (
+    a.kind === "Ref" && !ctx.localBinds.has(a.name) && !sym.slots.has(a.name) && sym.fns.has(a.name)
+  );
+}
+
+/**
+ * The expression a fragment argument stands for: itself, or, for a bare `fn` name, the call the
+ * lowering makes of it.
+ */
+export function fragmentBody(a: Expr, sym: SymbolTable, ctx: Ctx): Expr {
+  if (!isFragmentFnName(a, sym, ctx)) return a;
+  return fragmentCall(a.name, sym.fns.get(a.name)?.params.length ?? 0, a.pos);
+}
+
+/**
+ * The scope `body`, `call`'s fragment over `recv`, is read in, with its positionals bound, and the
+ * accumulator where the method is a `fold`, whose type `$1` has there. Every reading of a fragment
+ * takes its scope from here, so its check and the type of its call cannot bind a positional two ways.
+ */
+export function bindFragment(
+  recv: TypeExpr | null,
+  call: Expr & { kind: "MethodCall" },
+  body: Expr,
+  sym: SymbolTable,
+  ctx: Ctx,
+): { scope: Ctx; acc: Accumulator | null } {
+  const fragment = fragmentArgument(call.method);
+  const [first, second] = fragmentBindings(recv, call, sym, ctx);
+  // `fold`'s fragment answers the next `$1`, so `$1` and its result share the accumulator's type.
+  const acc =
+    fragment?.second === "element" ? accumulatorType(first, second, body, sym, ctx) : null;
+  const scope = innerScope(ctx);
+  bindLocal(scope, "$1", acc?.type ?? first);
+  const shape = fragment?.second === "pair-value" ? fragmentShape(recv, call, sym, ctx) : undefined;
+  if (shape === "value" || shape === "key") {
+    scope.localBinds.delete("$2");
+    scope.localTypes.delete("$2");
+    scope.oneValueFragment = { method: call.method, hides: ctx.localBinds.has("$2"), shape };
+  } else if (fragment !== undefined && fragmentBinds(fragment) === 2) {
+    bindLocal(scope, "$2", second);
+  }
+  return { scope, acc };
+}
+
 /** How many times `accumulatorType` reads the fragment, each time with the type it widened to. */
 const ACCUMULATOR_READINGS = 4;
+
+/** `fold`'s accumulator, and the fragment's result as it was last read, `null` where undecided. */
+type Accumulator = { type: TypeExpr; result: TypeExpr | null };
 
 /**
  * `fold`'s accumulator: the fragment's result type where only the init's type fits it (an `Int`
  * init answered a `Float`) or where it fills a hole the init's type leaves (`[]` answered a
- * `List(Int)`), otherwise the init's type, so a tie or a mismatch keeps what the init gives. A
- * widened type is the next `$1`, so the fragment is read again with it until it answers no wider
- * one, at most `ACCUMULATOR_READINGS` times. `null` when the init has no type.
+ * `List(Int)`), otherwise the init's type, so a tie or a mismatch keeps what the init gives. The
+ * value is the init's or an answer's, so it was written as any tag either was. A type that changes
+ * is the next `$1`, so the fragment is read again with it until it answers nothing new, at most
+ * `ACCUMULATOR_READINGS` times. `null` when the init has no type.
  */
-export function accumulatorType(
+function accumulatorType(
   init: TypeExpr | null,
   elem: TypeExpr | null,
   body: Expr,
   sym: SymbolTable,
   ctx: Ctx,
-): TypeExpr | null {
-  if (init === null) return null;
+): Accumulator | null {
+  if (init === null || !isKnown(init, sym)) return null;
   let acc = init;
+  let result: TypeExpr | null = null;
   for (let reading = 0; reading < ACCUMULATOR_READINGS; reading++) {
     const scope = innerScope(ctx);
     bindLocal(scope, "$1", acc);
     bindLocal(scope, "$2", elem);
-    const result = inferType(body, sym, scope);
-    if (result === null || !assignable(acc, result, sym)) return acc;
-    const widens = !assignable(result, acc, sym) || holes(result) < holes(acc);
-    if (!widens) return acc;
-    acc = result;
+    result = inferType(body, sym, scope);
+    if (result === null) return { type: acc, result };
+    const fits = assignable(result, acc, sym);
+    const holds = assignable(acc, result, sym);
+    if (!fits && !holds) return { type: acc, result };
+    const widens = holds && (!fits || holes(result) < holes(acc));
+    const next = keepWritten(widens ? result : acc, [acc, result]);
+    if (!widens && writtenTags(next) === writtenTags(acc)) return { type: next, result };
+    acc = next;
   }
-  return acc;
+  // The tags of a further answer are not known, so the value is claimed to be written as none.
+  return { type: keepWritten(acc, [null]), result };
+}
+
+/** The tags written at each place of `t`, as one text. */
+function writtenTags(t: TypeExpr): string {
+  const here = new Set(writtenVariants(t)?.map((v) => v.tag));
+  const within =
+    t.kind === "TypeApp" ? t.args : t.kind === "TypeRecord" ? t.fields.map((f) => f.type) : [];
+  return `${[...here].sort().join("|")}(${within.map(writtenTags).join(",")})`;
 }
 
 /** How many `?` a type leaves undecided. */
@@ -436,7 +602,7 @@ export function fragmentShape(
   return elementShape(positionalType(row[0], found.app, call, sym, ctx), sym).shape;
 }
 
-function elementShape(
+export function elementShape(
   elem: TypeExpr | null,
   sym: SymbolTable,
 ):
@@ -478,14 +644,10 @@ export function classifyFieldAccess(
 
     case "member":
     case "union-member": {
-      const min = METHOD_MIN_ARGS.get(e.field);
-      if (min !== undefined && !FIELD_ACCESS_SHORTCUTS.has(e.field)) {
-        errors.push({
-          code: "E0213",
-          kind: "call-arity-mismatch",
-          message: `Method ".${e.field}" expects ${min} argument(s) but got 0`,
-          pos: e.pos,
-        });
+      // A bare `.get` is held to its receiver's count by `checkBareGetArity`.
+      const miscounted = e.field === "get" ? null : memberCountError(raw, e.field, 0, e.pos, sym);
+      if (miscounted !== null) {
+        errors.push(miscounted);
         return;
       }
       e.accessKind = "shortcut";
