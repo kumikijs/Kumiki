@@ -248,6 +248,26 @@ export function fieldCallError(
   };
 }
 
+/**
+ * E0108 for a key that names no field of a record or a `File`. A key naming a member every value has
+ * gets its own message, since a key reads fields only.
+ */
+export function undefFieldError(
+  raw: TypeExpr | null,
+  t: TypeExpr,
+  field: string,
+  pos: Pos,
+  sym: SymbolTable,
+): KumikiError {
+  const report = undefMemberError(raw, t, field, pos, sym);
+  if (!UNIVERSAL_MEMBERS.has(field)) return report;
+  const head = t.kind === "TypeRecord" ? "Record type" : `Type "${receiverName(raw, t, sym)}"`;
+  return {
+    ...report,
+    message: `${head} has no field "${field}" — it is a member, written ".${field}", and a key reads a field`,
+  };
+}
+
 const KEY_READERS: Readonly<Record<string, ReadonlySet<string>>> = {
   Set: new Set(["to-list", "filter"]),
   Map: new Set(["keys", "entries", "filter", "map"]),

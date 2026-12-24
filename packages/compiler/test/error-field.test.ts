@@ -122,7 +122,7 @@ describe("a field= that is not a slot or a path into one is E0230", () => {
     ],
     [
       "an index into a record",
-      `tile App = error(field=form[0])`,
+      `tile App = error(field=form["email"])`,
       `error(field=…) cannot step through an index into "Contact": a path's index names a List element or a Map entry ${SEE}`,
     ],
     [
