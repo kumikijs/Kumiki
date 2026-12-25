@@ -128,10 +128,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
       },
     },
     async ({ path, layer, name, body }) =>
-      opLogAnswer(
-        (options) => addDef(absPath(path), layer, name, body, options),
-        (opId) => describeEdit({ op: "add", qname: `${layer}.${name}`, opId }),
-      ),
+      opLogAnswer((options) => addDef(absPath(path), layer, name, body, options), describeEdit),
   );
 
   tool(
@@ -144,10 +141,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
       inputSchema: { path: z.string(), name: z.string(), body: z.string() },
     },
     async ({ path, name, body }) =>
-      opLogAnswer(
-        (options) => replaceDef(absPath(path), name, body, options),
-        (result) => describeEdit({ op: "replace", qname: name, ...result }),
-      ),
+      opLogAnswer((options) => replaceDef(absPath(path), name, body, options), describeEdit),
   );
 
   tool(
@@ -165,7 +159,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     async ({ path, name, cascade }) =>
       opLogAnswer(
         (options) => removeDef(absPath(path), name, cascade ?? false, options),
-        (result) => describeEdit({ op: "remove", qname: name, ...result }),
+        describeEdit,
       ),
   );
 
@@ -177,10 +171,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
       inputSchema: { path: z.string(), name: z.string(), newName: z.string() },
     },
     async ({ path, name, newName }) =>
-      opLogAnswer(
-        (options) => renameDef(absPath(path), name, newName, options),
-        (opId) => describeEdit({ op: "rename", qname: name, newName, opId }),
-      ),
+      opLogAnswer((options) => renameDef(absPath(path), name, newName, options), describeEdit),
   );
 
   tool(
@@ -202,10 +193,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
       },
     },
     async ({ path, name, patch }) =>
-      opLogAnswer(
-        (options) => editDef(absPath(path), name, patch, options),
-        (opId) => describeEdit({ op: "edit", qname: name, opId }),
-      ),
+      opLogAnswer((options) => editDef(absPath(path), name, patch, options), describeEdit),
   );
 
   tool(

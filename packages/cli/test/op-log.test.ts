@@ -36,7 +36,7 @@ const ULID_OP_ID = /^op_[0-9A-HJ-NP-TV-Z]{26}$/;
 
 describe("op log wire format", () => {
   it("emits kebab-case op-id, parent-ops, depends-on, author, ts", () => {
-    const id = addDef(path, "slot", "lastFilter", "Filter = All");
+    const id = addDef(path, "slot", "lastFilter", "Filter = All").opId;
     const log = readOpLog(path);
     expect(log).toHaveLength(1);
     const entry = defined(log[0], "the add op");
@@ -48,8 +48,8 @@ describe("op log wire format", () => {
   });
 
   it("chains parent-ops to the last op-id, with ULID-shaped ids that sort by time", () => {
-    const first = addDef(path, "slot", "lastSync", "Option(Time) = None");
-    const second = addDef(path, "slot", "prevSync", "Option(Time) = None");
+    const first = addDef(path, "slot", "lastSync", "Option(Time) = None").opId;
+    const second = addDef(path, "slot", "prevSync", "Option(Time) = None").opId;
     expect(readOpLog(path).map((e) => [e["op-id"], e["parent-ops"]])).toEqual([
       [first, []],
       [second, [first]],
@@ -114,7 +114,7 @@ describe("patch apply / revert", () => {
   });
 
   it("reverts an add op", () => {
-    const id = addDef(path, "slot", "lastSync", "Option(Time) = None");
+    const id = addDef(path, "slot", "lastSync", "Option(Time) = None").opId;
     patchRevert(path, id);
     expect(load(path).byQName.has("slot.lastSync")).toBe(false);
   });
@@ -128,7 +128,7 @@ describe("patch apply / revert", () => {
   it("reverts edit2 in an add → edit1 → edit2 chain to the edit1 state", () => {
     addDef(path, "slot", "counter", "Int = 0");
     editDef(path, "slot.counter", { find: "= 0", replace: "= 1" });
-    patchRevert(path, editDef(path, "slot.counter", { find: "= 1", replace: "= 2" }));
+    patchRevert(path, editDef(path, "slot.counter", { find: "= 1", replace: "= 2" }).opId);
     expect(viewDef(load(path), "slot.counter")).toContain("= 1");
   });
 });
@@ -157,7 +157,7 @@ describe("viewHistory / viewHash", () => {
   });
 
   it("aligns the depends-on hash with view --hash of the same dep", () => {
-    const id = addDef(path, "slot", "lastFilter", "Filter = All");
+    const id = addDef(path, "slot", "lastFilter", "Filter = All").opId;
     const entry = readOpLog(path).find((e) => e["op-id"] === id);
     const filterDep = defined(
       entry?.["depends-on"].find((d) => d.startsWith("type:Filter@h:")),

@@ -71,7 +71,7 @@ function patchRevertLocked(path: string, opId: string, options: OpLogOptions): s
     case "rename": {
       if (!target.newName) throw new Error("patch revert: rename op missing newName");
       const now = nameOf(`renamed ${own} to`, `${target.layer}.${target.newName}`);
-      return renameDef(path, now, target.name, undoing);
+      return renameDef(path, now, target.name, undoing).opId;
     }
     default:
       throw new Error(`patch revert: unsupported op kind "${target.op}"`);

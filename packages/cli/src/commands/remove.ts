@@ -18,10 +18,9 @@ export function registerRemove(program: Command): string {
       (file: string | undefined, qname: string | undefined, options: { cascade?: boolean }) => {
         if (!file || !qname) exitWithUsage(USAGE);
         const path = sourceFileArg(file);
-        printOrExit(() => {
-          const result = removeDef(path, qname, Boolean(options.cascade), WARN_SKIPPED);
-          return describeEdit({ op: "remove", qname, ...result });
-        });
+        printOrExit(() =>
+          describeEdit(removeDef(path, qname, Boolean(options.cascade), WARN_SKIPPED)),
+        );
       },
     );
   return USAGE;

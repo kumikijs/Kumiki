@@ -118,7 +118,7 @@ const RACER = [
   "while (Date.now() < at) {}",
   "const pid = process.pid;",
   "try {",
-  '  console.log(JSON.stringify({ name, pid, saw, opId: addDef(file, "slot", name, "Int = 0") }));',
+  '  console.log(JSON.stringify({ name, pid, saw, opId: addDef(file, "slot", name, "Int = 0").opId }));',
   "} catch (e) {",
   "  console.log(JSON.stringify({ name, pid, saw, error: String(e) }));",
   "}",
