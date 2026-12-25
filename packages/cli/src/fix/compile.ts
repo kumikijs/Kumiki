@@ -454,6 +454,8 @@ export function advisory(diagnostics: KumikiError[]): KumikiError[] {
 export type FixPlan = {
   /** Typecheck errors on `path`, warnings excluded. Empty when the file is clean. */
   errors: KumikiError[];
+  /** What the checker says only once another error is repaired, and so is not the repair's doing. */
+  followOns: KumikiError[];
   warnings: KumikiError[];
   /** Repairable subset, filtered by `onlyCode` when the caller passed it. */
   patches: CompilePatch[];
@@ -466,13 +468,14 @@ export function planFix(
   capabilities: string[] = [],
 ): FixPlan {
   const store = load(path);
-  const diagnostics = check(store.program, { capabilities });
-  const errors = repairable(diagnostics);
+  const diagnostics = check(store.program, { capabilities, followOns: true });
+  const followOns = diagnostics.filter((d) => d.followsFrom !== undefined);
+  const errors = repairable(diagnostics).filter((d) => d.followsFrom === undefined);
   const warnings = advisory(diagnostics);
-  if (errors.length === 0) return { errors, warnings, patches: [], skipped: [] };
+  if (errors.length === 0) return { errors, followOns, warnings, patches: [], skipped: [] };
   const { patches: all, skipped } = planFixesExplained(store, errors);
   const patches = onlyCode ? all.filter((p) => p.code === onlyCode) : all;
-  return { errors, warnings, patches, skipped };
+  return { errors, followOns, warnings, patches, skipped };
 }
 
 export type FixApplyResult = {
@@ -540,7 +543,7 @@ export function applyFixPlan(
       blocked: { reason: "locked", message: locked },
     };
   }
-  const gate = gateComposed(plan.errors, after, capabilities);
+  const gate = gateComposed(plan.errors, after, capabilities, plan.followOns);
   if (gate.blocked !== undefined) {
     return {
       ...nothingWritten(plan, before),
@@ -606,6 +609,7 @@ export function gateComposed(
   errors: KumikiError[],
   after: string,
   capabilities: string[] = [],
+  followOns: KumikiError[] = [],
 ): GateVerdict {
   let parsed: ReturnType<typeof parse>;
   try {
@@ -619,7 +623,7 @@ export function gateComposed(
   }
   const diagnostics = check(parsed, { capabilities });
   const remaining = repairable(diagnostics);
-  const introduced = surplus(remaining, errors);
+  const introduced = surplus(remaining, [...errors, ...followOns]);
   if (introduced.length > 0)
     return { blocked: { reason: "introduced", introduced }, remaining: errors };
   if (surplus(errors, remaining).length === 0) {
