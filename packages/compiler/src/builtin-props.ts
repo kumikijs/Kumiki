@@ -170,7 +170,7 @@ export function ownBuiltinProps(tile: string, readFrom?: "props" | "call"): stri
 
 /**
  * Whether `prop` is one the builtin `tile` takes. The element's props are held with `_` for `-`, so
- * one read off them is spelt either way. A `bind` counts on every tile: E0243 reports it where no
+ * one read off them is spelt either way, bar an `aria-*`. A `bind` counts on every tile: E0243 reports it where no
  * tile takes one.
  */
 export function isBuiltinProp(tile: string, prop: string): boolean {
@@ -178,6 +178,8 @@ export function isBuiltinProp(tile: string, prop: string): boolean {
   if (prop === "bind" || prop.startsWith("aria-")) return true;
   if (COMMON_PROPS.has(prop) || own?.has(prop)) return true;
   const kebab = prop.replaceAll("_", "-");
+  // Codegen gathers a name into the `aria` map only where it is spelt `aria-`.
+  if (kebab.startsWith("aria-")) return false;
   return COMMON_PROPS.has(kebab) || own?.get(kebab)?.readFrom === "props";
 }
 

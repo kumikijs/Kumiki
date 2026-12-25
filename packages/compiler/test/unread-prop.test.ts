@@ -1,5 +1,8 @@
+import { codegen, lex, parse } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
+import { RECEIVER_MEMBERS, UNIVERSAL_MEMBERS } from "../src/stdlib-members.ts";
 import { checkSource, pointedDiagnosticsOf } from "./helpers/diagnostics.ts";
+import { LOADABLE } from "./helpers/module.ts";
 
 /** `tile` as the root of an app, with a user tile `Card` and a reducer that runs `body`. */
 const program = (tile: string, body = 'picked := "x"') => `slot picked : Text = ""
@@ -18,7 +21,7 @@ const reported = (tile: string, body?: string) =>
   }));
 const unread = (prop: string, tile: string, hint = "") => ({
   code: "W0222",
-  message: `"${prop}" on ${tile}() is read by nothing — it is no prop of ${tile}, and no reducer reads $el.${prop}${hint} (see docs/spec/stdlib.md)`,
+  message: `"${prop}" is no prop of ${tile}(), and no reducer reads $el.${prop}${hint} (see docs/spec/stdlib.md)`,
   at: prop,
 });
 
@@ -35,6 +38,13 @@ describe("a prop of a builtin nothing reads", () => {
       "width",
     ],
     ["a call's prop spelt with _", "input(auto_focus=true)", "auto_focus", "input", "auto-focus"],
+    [
+      "an ARIA attribute spelt with _",
+      'button(text="a", aria_label="Close")',
+      "aria_label",
+      "button",
+      "aria-label",
+    ],
     ["a handler", 'button(text="a") {onClic: "pick"}', "onClic", "button", "onClick"],
   ])("is reported with the nearest name: %s", (_, tile, prop, kind, near) => {
     expect(reported(tile)).toEqual([unread(prop, kind, `; did you mean "${near}"?`)]);
@@ -73,8 +83,27 @@ describe("a prop something reads", () => {
     ["by name", "picked := $el.todoId"],
     ["by an index", 'picked := $el["todoId"]'],
     ["with the rest of $el", "let props = $el; picked := props.todoId"],
+    ["by name off $event, which is the same element", "picked := $event.todoId"],
+    ["by an index off $event", 'picked := $event["todoId"]'],
+    ["with the rest of $event", "let props = $event; picked := props.todoId"],
   ])("is not reported where a reducer reads it %s", (_, body) => {
     expect(reported('button(text="a", onClick=pick) {todoId: "1"}', body)).toEqual([]);
+  });
+
+  it("is reported beside an $event that is no element", () => {
+    const failed = `reducer failed on=app.error do= picked := $event.message
+${program('text("a") {message: "1"}')}`;
+    expect(pointedDiagnosticsOf(failed).map((d) => d.code)).toEqual(["W0222"]);
+  });
+
+  // The names `$el` is lowered to a call on, rather than to a read of the prop so named.
+  const MEMBERS = [...new Set([...Object.values(RECEIVER_MEMBERS).flat(), ...UNIVERSAL_MEMBERS])];
+  it.each(MEMBERS)("is reported beside $el.%s only where that reads one prop", (member) => {
+    const src = program('text("a") {todoId: "1"}', `picked := $el.${member}`);
+    const { js } = codegen(parse(lex(src)), LOADABLE);
+    const readsOneProp = js.includes(`["${member}"]`);
+    const codes = pointedDiagnosticsOf(src).map((d) => d.code);
+    expect(codes).toEqual(readsOneProp ? ["W0222"] : []);
   });
 
   it("is reported where the reducers read another, which it may misspell", () => {

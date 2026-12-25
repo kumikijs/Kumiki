@@ -12,7 +12,7 @@ import {
 import { BUILTIN_TILES, contentArg } from "../builtins.ts";
 import { HANDLER_NAMES } from "../ui-lifts.ts";
 import { checkAgainst } from "./against.ts";
-import { bindNamesNoPlace } from "./bind.ts";
+import { bindNamesNoPlace, refusesStrict } from "./bind.ts";
 import { type Ctx, type KumikiError, propOf, type SymbolTable } from "./context.ts";
 import { letInScope, pushMismatch } from "./expr.ts";
 import { inferType, prim } from "./infer.ts";
@@ -109,9 +109,9 @@ export function checkA11y(
 }
 
 /**
- * Warns (W0222) on a prop of a builtin that nothing reads. Every prop is data on `$el` for a
- * reducer the tile's events reach, so one some reducer reads there is read whatever the builtin
- * takes, and a reducer that reads `$el` whole may read any.
+ * Warns (W0222) on a prop its builtin does not take and no reducer reads. Every prop is data on
+ * `$el` for a reducer the tile's events reach, so one some reducer reads there is read whatever the
+ * builtin takes, and a reducer that reads `$el` whole may read any.
  */
 export function checkPropIsRead(
   tile: string,
@@ -122,6 +122,7 @@ export function checkPropIsRead(
 ): void {
   if (!BUILTIN_TILES.has(tile) || isBuiltinProp(tile, prop)) return;
   if (sym.elReads.whole || sym.elReads.names.has(prop)) return;
+  if (prop === "strict" && refusesStrict(tile)) return; // E0219
   const others = builtinsTaking(prop);
   const own = ownBuiltinProps(tile);
   const near = nearestName(
@@ -139,7 +140,7 @@ export function checkPropIsRead(
     code: "W0222",
     kind: "unread-prop",
     severity: "warning",
-    message: `"${prop}" on ${tile}() is read by nothing — it is no prop of ${tile}, and no reducer reads $el.${prop}${hint} (see docs/spec/stdlib.md)`,
+    message: `"${prop}" is no prop of ${tile}(), and no reducer reads $el.${prop}${hint} (see docs/spec/stdlib.md)`,
     pos,
   });
 }

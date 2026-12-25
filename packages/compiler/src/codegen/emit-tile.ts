@@ -2,7 +2,7 @@ import { indexPlaceType, unaliasType } from "../assignable.ts";
 import type { Expr, TileArg, TileDef, TileExpr, TileProp, TypeExpr } from "../ast.ts";
 import { isTileExpr } from "../ast.ts";
 import { bindTarget, targetAsWritten } from "../bind-target.ts";
-import { type CallProp, isBuiltinProp } from "../builtin-props.ts";
+import type { CallProp } from "../builtin-props.ts";
 import { BUILTIN_TILES, contentArg, positionalIsTile, tileNamedAt } from "../builtins.ts";
 import { TIME_INPUT_PATTERNS } from "../input-bind.ts";
 import type { ParseReading } from "../parse-reading.ts";
@@ -546,9 +546,7 @@ function tileCallJs(
         const fields: string[] = [`kind: ${JSON.stringify(name)}`, `children: ${children}`];
         const openJs = propJs("open");
         fields.push(`open: ${openJs === undefined ? "true" : truthy(openJs)}`);
-        for (const key of ["title", "side", "placement"] as const) {
-          if (isBuiltinProp(name, key)) field(fields, key, key, show);
-        }
+        for (const key of ["title", "side", "placement"] as const) field(fields, key, key, show);
         fields.push(`props: ${propsObj}`);
         return `({ ${fields.join(", ")} })`;
       }

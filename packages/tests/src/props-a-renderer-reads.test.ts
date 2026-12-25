@@ -1,7 +1,15 @@
 import { BUILTIN_TILES, COMMON_PROPS, ownBuiltinProps, UI_LIFTS } from "@kumikijs/compiler";
-import { type AppShape, mount, renderTileToString, type TileNode } from "@kumikijs/runtime";
+import {
+  type AppShape,
+  mount,
+  renderTileToString,
+  type TileNode,
+  type TileRenderer,
+} from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { freshRoot } from "./helpers/dom.ts";
+import { loadSource } from "./helpers/load.ts";
+import { withApp } from "./helpers/source.ts";
 
 /** What each read of a prop answers. A renderer reads some props only where another holds a value. */
 const ANSWERS = [undefined, "x", true, { base: "x" }];
@@ -85,5 +93,26 @@ describe("the props a renderer reads off its element's props", () => {
     const gaps = new Set(unread(kind).filter((prop) => prop !== "disabled" || !own.includes(prop)));
     const taken = new Set([...COMMON_PROPS, ...own].filter((prop) => !LIFTED.includes(prop)));
     expect(readsOf(kind).sort()).toEqual([...taken].filter((prop) => !gaps.has(prop)).sort());
+  });
+});
+
+describe("a host renderer in the place of an overlay", () => {
+  it.each([
+    "modal",
+    "drawer",
+    "popover",
+  ])("is handed the side and placement of a %s", async (kind) => {
+    const app = await loadSource(
+      withApp(`tile App = ${kind}(text("b"), side="right", placement="top", title="t")`),
+    );
+    const root = freshRoot();
+    const drawn: unknown[] = [];
+    const host: TileRenderer = (node) => {
+      drawn.push(node);
+      return document.createElement("div");
+    };
+    mount(app, root, { tiles: { [kind]: host } }).dispose();
+    root.remove();
+    expect(drawn).toMatchObject([{ title: "t", side: "right", placement: "top" }]);
   });
 });

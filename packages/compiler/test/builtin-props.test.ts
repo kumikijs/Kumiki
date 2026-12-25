@@ -47,10 +47,19 @@ const UNREAD: Record<string, readonly string[]> = {
   toast: ["duration"],
 };
 
+/** What each overlay's node carries for a host renderer put in its place, its own reading none of it. */
+const CARRIED: Record<string, readonly string[]> = {
+  modal: ["placement", "side"],
+  drawer: ["placement"],
+  popover: ["side"],
+};
+
 describe("the props a builtin reads off its call", () => {
   it.each([...BUILTIN_TILES])("are the ones listed for %s", (tile) => {
     const data = lowered(tile, "zz-zz");
-    const read = NAMES.filter((prop) => lowered(tile, prop) !== data);
+    const read = NAMES.filter(
+      (prop) => lowered(tile, prop) !== data && !CARRIED[tile]?.includes(prop),
+    );
     const listed = ownBuiltinProps(tile, "call").filter((prop) => !UNREAD[tile]?.includes(prop));
     expect(read.sort()).toEqual(listed.sort());
   });
