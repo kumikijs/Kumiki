@@ -183,7 +183,7 @@ export function tileExprJs(
       const list = key.read
         ? `_loop(${JSON.stringify(name)}, (${iter}) || [], (${bind}, ${key.js}) => (${body}))`
         : `((${iter}) || []).map((${bind}) => (${body}))`;
-      return implicitKey ? `_wk(${list}, ${readKey(implicitKey)})` : list;
+      return implicitKey ? `_lk(${list}, ${readKey(implicitKey)})` : list;
     }
     case "TileWhen":
       // Returns a Node or null. Caller flattens nulls away.
@@ -320,8 +320,12 @@ function tileCallJs(
   rootHandlers?: HandlerWiring,
 ): string {
   const name = t.name;
-  const keyJs = keyFor(t, ctx) ?? (implicitKey && readKey(implicitKey)) ?? null;
-  const wrap = (lit: string): string => (keyJs ? `_wk(${lit}, ${keyJs})` : lit);
+  const keyJs = keyFor(t, ctx);
+  const loopKeyJs = keyJs === null && implicitKey ? readKey(implicitKey) : null;
+  const wrap = (lit: string): string => {
+    if (keyJs !== null) return `_wk(${lit}, ${keyJs})`;
+    return loopKeyJs === null ? lit : `_lk(${lit}, ${loopKeyJs})`;
+  };
 
   if (!BUILTIN_TILES.has(name)) {
     const def = gen.tiles.find((x) => x.name === name);

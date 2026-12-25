@@ -260,24 +260,28 @@ It maintains the focus and cursor position of an input/textarea being edited eve
 
 The compiler↔runtime tile-tree contract carries an optional per-tile identity
 field for keyed reconcile (introduced in #187 as the diff kernel, wired end to
-end in #188):
+end in #188), and beside it the mark of the siblings a `for` cannot tell apart:
 
 ```ts
-type TileNode = (/* … kind variants … */) & { readonly key?: string };
+type TileNode = (/* … kind variants … */) & {
+  readonly key?: string;
+  readonly alike?: string;
+};
 ```
 
 **Contract.**
 
-- The field is **additive and optional**. A tile without `key` is a legal
+- Both fields are **additive and optional**. A tile without `key` is a legal
   `TileNode`; old compiled output (no keys anywhere) still mounts on a new
-  runtime, and an old runtime ignores the field. That is a statement about the
-  field only: the stdlib helpers the compiler calls to compute a key (the
+  runtime, and an old runtime ignores the fields. That is a statement about the
+  fields only: the stdlib helpers the compiler calls to compute a key (the
   implicit key's `_s.loopKeys`, below) are not forward-compatible, so a new
   compiler's output needs a runtime at least as new as it (see **Migration**).
 - The reconciler uses **all-or-nothing keyed matching per parent**: when every
   child at a given level carries a `key`, the runtime pairs children across
   renders by key (survives reorder, insert, and remove without rebuilding the
-  parent's subtree). When any child is missing a `key`, the reconciler falls
+  parent's subtree). Children that carry the same `alike` pair with one another
+  whatever their keys, so as to move the fewest. When any child is missing a `key`, the reconciler falls
   back to the pre-#188 structural walk (position + `kind` + data-prop
   equality; length change → rebuild).
 - **The structural walk is all-or-nothing per parent too.** Its two remaining
@@ -418,23 +422,32 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
 
    A reorder of elements with **distinct shown values** keeps every key, since
    each is the first occurrence of its shown value, so the reuse guarantees
-   above hold as before. Two qualifications follow from the occurrence:
-   - An insert or remove before a repeated value renumbers its later
-     occurrences, so the elements of equal values may trade places, and the
-     moves that makes can take a neighbouring row with them.
-   - Elements that share a shown value are told apart by their occurrence
-     alone, so where every element shows alike the implicit key
-     **degenerates to position**. A record, a Map and a Set add nothing to
-     the shown value, at any depth, so every record shows alike; a variant
-     shows only its tag, so `Done(1)` and `Done(2)` show alike too. Editing a
-     record in place therefore keeps its row's key, and the row's DOM
-     elements with it, whether the record is the element or sits inside one,
-     as in an `.entries` pair, whose key still tells its row from the others.
-     Where the key is the position, a reorder, insert or remove patches rows
-     in place instead of moving them: the guarantees above (minimum moves,
-     `<input>` focus and caret, an open `<select>`, IME composition) do not
-     hold for such a list. A reorderable list of records wants an explicit
-     key, `{key: t.id}`.
+   above hold as before. Elements that share a shown value are **alike**: the
+   loop has nothing to tell the first `7` from the second by, so either may take
+   the other's DOM element, and the reconciler pairs them the way that moves the
+   fewest rows. Removing the first `7` of `[7, 3, 7]` moves none: the `3` stays
+   where it is, and the `7` left keeps the second `7`'s element. An insert
+   before a repeated value places only the newcomer. Which of two equal rows a
+   change was made to is not something this can recover: after `[7, 7]` becomes
+   `[7]`, the row left keeps the first element, whichever `7` was removed.
+
+   Where **every** element shows alike, that pairing is by position. A record, a
+   Map and a Set add nothing to the shown value, at any depth, so every record
+   shows alike; a variant shows only its tag, so `Done(1)` and `Done(2)` show
+   alike too. Editing a record in place therefore keeps its row's key, and the
+   row's DOM elements with it, whether the record is the element or sits inside
+   one, as in an `.entries` pair, whose key still tells its row from the others.
+   In a list paired by position, a reorder, insert or remove patches rows in
+   place instead of moving them: the guarantees above (minimum moves, `<input>`
+   focus and caret, an open `<select>`, IME composition) do not hold for it. A
+   reorderable list of records wants an explicit key, `{key: t.id}`.
+
+   *Informative:* a tile keyed this way carries `alike` beside its `key`, the
+   same text with the occurrence left out (`<loop>||<shown>`), and in a list
+   item 3 keys, `alike` is composed as `key` is. The keys stay unique, so the
+   duplicate-key panic of item 1 never fires for them. A pass over a long list
+   of few distinct values, where more than 2^18 pairs of rows would have to be
+   weighed, pairs alike rows by occurrence instead.
 
    Explicit keys always win. Nested `for` loops overwrite the enclosing
    implicit key with the inner loop's, so a tile call under `for i in inner` is
@@ -492,8 +505,8 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
    flows through the branch that emits the tile.
 
 **Runtime consumption.** The reconciler in `packages/runtime/src/core/reconcile.ts`
-reads `oldNode.key` and `newNode.key` at the child-list level. `key` is
-included in `TILE_SKIP_TOP` so a key change alone does not trigger
+reads the `key` and `alike` of the old and the new nodes at the child-list level. Both are
+included in `TILE_SKIP_TOP` so a change to them alone does not trigger
 `replaceWithFreshTile` on the parent — key drives which old child pairs with
 which new child, not whether the tile itself is rebuilt.
 
@@ -502,7 +515,8 @@ a change to it bumps both packages in one release, at whatever level its
 changeset names. `@kumikijs/compiler` depends on `@kumikijs/runtime`, and a
 runtime release raises the compiler's range on it, so a compiler installed
 from the registry brings a runtime at least as new.
-An old compiler's output runs on a new runtime. A new compiler's output needs
+An old compiler's output runs on a new runtime; one that writes no `alike` has
+its equal rows paired by occurrence. A new compiler's output needs
 a runtime at least as new: it calls `_s.loopKeys`, which an older runtime does
 not have, and fails at the first render with `_s.loopKeys is not a function`.
 The reorder-stable-reuse guarantees (survives `<select>` value, `<input>`

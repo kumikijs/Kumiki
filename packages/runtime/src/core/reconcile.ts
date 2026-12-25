@@ -1,3 +1,4 @@
+import { type KeyedPairing, pairKeyedChildren } from "./keyed-pairing.ts";
 import type { ReconcileDiag } from "./reconcile-diag.ts";
 import { patchCommonProps, patchPropStyle } from "./style.ts";
 import type { TileElementMap } from "./tile-ctx.ts";
@@ -117,6 +118,7 @@ function reconcileNode(
         oldChildren,
         decision.oldEls,
         newChildren,
+        decision.pairing,
         oldMap,
         newMap,
         ctx,
@@ -196,7 +198,7 @@ export const WRAPPING_TILE_KINDS: readonly string[] = Object.freeze([
 const WRAPPING_TILE_KIND_SET: ReadonlySet<string> = new Set(WRAPPING_TILE_KINDS);
 
 type KeyedPassDecision =
-  | { readonly run: true; readonly oldEls: readonly HTMLElement[] }
+  | { readonly run: true; readonly oldEls: readonly HTMLElement[]; readonly pairing: KeyedPairing }
   | { readonly run: false; readonly fallback: ReconcileFallback };
 
 function decideKeyedPass(
@@ -223,15 +225,17 @@ function decideKeyedPass(
     }
     oldEls.push(el);
   }
-  if (!WRAPPING_TILE_KIND_SET.has(parentNode.kind)) return { run: true, oldEls };
-  const newcomer = firstUnmatchedChild(oldChildren, newChildren);
-  if (!newcomer) return { run: true, oldEls };
+  const pairing = pairKeyedChildren(oldChildren, newChildren);
+  const newcomer = WRAPPING_TILE_KIND_SET.has(parentNode.kind)
+    ? pairing.oldIndexOf.indexOf(-1)
+    : -1;
+  if (newcomer < 0) return { run: true, oldEls, pairing };
   return {
     run: false,
     fallback: {
       reason: "unplaceable-insert",
-      index: newcomer.index,
-      childKind: newcomer.childKind,
+      index: newcomer,
+      childKind: (newChildren[newcomer] as TileNode).kind,
     },
   };
 }
@@ -277,19 +281,6 @@ function resolvePositionalChildren(
   return { paired: true, pairs };
 }
 
-function firstUnmatchedChild(
-  oldChildren: TileNode[],
-  newChildren: TileNode[],
-): { index: number; childKind: string } | undefined {
-  const oldKeys = new Set<string>();
-  for (const child of oldChildren) if (typeof child?.key === "string") oldKeys.add(child.key);
-  for (let i = 0; i < newChildren.length; i++) {
-    const child = newChildren[i];
-    if (child && !oldKeys.has(child.key as string)) return { index: i, childKind: child.kind };
-  }
-  return undefined;
-}
-
 function firstWrappedChild(
   parentEl: HTMLElement,
   oldChildren: TileNode[],
@@ -309,6 +300,7 @@ function reconcileKeyedChildren(
   oldChildren: TileNode[],
   oldEls: readonly HTMLElement[],
   newChildren: TileNode[],
+  pairing: KeyedPairing,
   oldMap: TileElementMap,
   newMap: TileElementMap,
   ctx: TileCtx,
@@ -327,44 +319,29 @@ function reconcileKeyedChildren(
     seenNew.add(k);
   }
   const tailAnchor = childListEnd(oldEls);
-  const byKey = new Map<string, { node: TileNode; index: number }>();
-  for (let i = 0; i < oldChildren.length; i++) {
-    const oc = oldChildren[i] as TileNode;
-    if (typeof oc.key === "string") byKey.set(oc.key, { node: oc, index: i });
-  }
-  const targetEls: HTMLElement[] = [];
-  const oldIndexOf: number[] = [];
-  const matched = new Set<TileNode>();
-  for (const newChild of newChildren) {
-    const key = newChild.key as string;
-    const pairing = byKey.get(key);
-    if (pairing) {
-      const oldChild = pairing.node;
-      matched.add(oldChild);
-      const el = reconcileNode(
-        oldChild,
-        oldEls[pairing.index] as HTMLElement,
-        oldMap,
-        newChild,
-        newMap,
-        ctx,
-        patchers,
-        touched,
-        diag,
-      );
-      targetEls.push(el);
-      oldIndexOf.push(pairing.index);
-    } else {
+  const { oldIndexOf, stays } = pairing;
+  const targetEls = newChildren.map((newChild, i) => {
+    const oldIndex = oldIndexOf[i] as number;
+    if (oldIndex < 0) {
       touched.push(tileTouchedId(newChild));
-      targetEls.push(ctx.render(newChild));
-      oldIndexOf.push(-1);
+      return ctx.render(newChild);
     }
-  }
+    return reconcileNode(
+      oldChildren[oldIndex] as TileNode,
+      oldEls[oldIndex] as HTMLElement,
+      oldMap,
+      newChild,
+      newMap,
+      ctx,
+      patchers,
+      touched,
+      diag,
+    );
+  });
+  const kept = new Set(oldIndexOf);
   for (let i = 0; i < oldChildren.length; i++) {
-    if (matched.has(oldChildren[i] as TileNode)) continue;
-    parentEl.removeChild(oldEls[i] as HTMLElement);
+    if (!kept.has(i)) parentEl.removeChild(oldEls[i] as HTMLElement);
   }
-  const stays = childrenAlreadyInOrder(oldIndexOf);
   for (let i = targetEls.length - 1; i >= 0; i--) {
     if (stays.has(i)) continue;
     parentEl.insertBefore(targetEls[i] as HTMLElement, targetEls[i + 1] ?? tailAnchor);
@@ -373,42 +350,6 @@ function reconcileKeyedChildren(
 
 function childListEnd(oldEls: readonly HTMLElement[]): ChildNode | null {
   return (oldEls[oldEls.length - 1] as HTMLElement).nextSibling;
-}
-
-function childrenAlreadyInOrder(oldIndexOf: number[]): Set<number> {
-  const survivors: number[] = [];
-  let ascending = true;
-  let highest = -1;
-  for (let i = 0; i < oldIndexOf.length; i++) {
-    const old = oldIndexOf[i] as number;
-    if (old < 0) continue;
-    if (old < highest) ascending = false;
-    else highest = old;
-    survivors.push(i);
-  }
-  if (ascending) return new Set(survivors);
-
-  const predecessor = new Array<number>(survivors.length).fill(-1);
-  const runEnds: number[] = [];
-  for (let s = 0; s < survivors.length; s++) {
-    const value = oldIndexOf[survivors[s] as number] as number;
-    let lo = 0;
-    let hi = runEnds.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if ((oldIndexOf[survivors[runEnds[mid] as number] as number] as number) < value) lo = mid + 1;
-      else hi = mid;
-    }
-    if (lo > 0) predecessor[s] = runEnds[lo - 1] as number;
-    runEnds[lo] = s;
-  }
-  const stays = new Set<number>();
-  let cursor = runEnds.length > 0 ? (runEnds[runEnds.length - 1] as number) : -1;
-  while (cursor >= 0) {
-    stays.add(survivors[cursor] as number);
-    cursor = predecessor[cursor] as number;
-  }
-  return stays;
 }
 
 function replaceWithFreshTile(

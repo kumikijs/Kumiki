@@ -260,12 +260,15 @@ compiler↔runtime のタイル木コントラクトが keyed reconcile 用の�
 identity フィールドを持つ（#187 で diff カーネルを、#188 で end-to-end 配線）:
 
 ```ts
-type TileNode = (/* … kind variants … */) & { readonly key?: string };
+type TileNode = (/* … kind variants … */) & {
+  readonly key?: string;
+  readonly alike?: string;
+};
 ```
 
 **コントラクト**
 
-- `key` は **additive で optional**。key を持たないタイルも合法な `TileNode`
+- どちらのフィールドも **additive で optional**。key を持たないタイルも合法な `TileNode`
   で、key を含まない旧コンパイル出力は新 runtime でそのまま mount し、旧
   runtime はこのフィールドを無視する。これはフィールドについての記述に限られる。
   コンパイラが key を計算するために呼ぶ stdlib ヘルパ（後述の暗黙 key の
@@ -273,7 +276,8 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
   runtime が要る（**Migration** を参照）。
 - reconciler は **親ごとに all-or-nothing** で keyed matching を判断する: ある
   レベルの全子が `key` を持つときのみ key で pairing し、reorder/insert/remove
-  を親サブツリー再構築なしで乗り越える。1 つでも key を欠く子があれば、
+  を親サブツリー再構築なしで乗り越える。同じ `alike` を持つ子どうしは、key が
+  違っても、動く子が最も少なくなるように pairing する。1 つでも key を欠く子があれば、
   #187 以前と同じ構造 diff（位置 + `kind` + データプロップ等価、length 変化 →
   再構築）にフォールバックする。
 - **構造 diff も親ごとに all-or-nothing である。** 残る 2 つの離脱条件 —
@@ -399,22 +403,31 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
    明示的な key を 2 回書いたことになり、1. の重複 key の panic になる。
 
    **表示値が相異なる**要素の並べ替えでは、どの要素もその表示値の最初の出現
-   なので key は変わらず、上述の再利用の保証はそのまま成り立つ。出現回数から
-   次の 2 つの留保が生じる。
-   - 繰り返される値より前への挿入や削除は、その値の後の出現の番号を振り直す
-     ため、等しい値の要素どうしが入れ替わることがあり、そのための移動が隣の
-     行を巻き込むこともある。
-   - 表示値を共有する要素どうしは出現回数だけで区別されるので、すべての要素が
-     同じ表示になるとき、暗黙 key は**位置に退化する**。レコード・Map・Set は
-     深さによらず表示値に何も加えないので、レコードはどれも同じ表示になる。
-     ヴァリアントはタグだけを表示するので `Done(1)` と `Done(2)` も同じ表示に
-     なる。したがってレコードをその場で編集してもその行の key は変わらず、行の
-     DOM 要素も残る。レコードが要素そのものでも、`.entries` のペアのように
-     要素の中にあっても同じであり、後者ではペアのキーが行どうしを区別する。
-     key が位置そのものであるとき、並べ替え・挿入・削除は行を移動せずその場で
-     パッチする。上述の保証（最小の移動、`<input>` のフォーカスとキャレット、
-     開いた `<select>`、IME composition）はそのようなリストには成り立たない。
-     並べ替えるレコードのリストには明示 key `{key: t.id}` を書く。
+   なので key は変わらず、上述の再利用の保証はそのまま成り立つ。表示値を共有する
+   要素どうしは**同類**（alike）である。最初の `7` と 2 つ目の `7` を区別する材料を
+   ループは持たないので、どちらがどちらの DOM 要素を引き継いでもよく、reconciler は
+   動く行が最も少ない対応を選ぶ。`[7, 3, 7]` の最初の `7` を消しても行は 1 つも
+   動かない。`3` はその場に残り、残った `7` は 2 つ目の `7` の要素を保つ。繰り返される
+   値より前への挿入で配置されるのは新入りだけである。等しい行のどちらに変更が
+   あったかまでは復元できない。`[7, 7]` が `[7]` になったとき、どちらの `7` を消したかに
+   かかわらず、残る行は最初の要素を保つ。
+
+   **すべての**要素が同じ表示になるとき、この対応は位置による。レコード・Map・Set は
+   深さによらず表示値に何も加えないので、レコードはどれも同じ表示になる。
+   ヴァリアントはタグだけを表示するので `Done(1)` と `Done(2)` も同じ表示に
+   なる。したがってレコードをその場で編集してもその行の key は変わらず、行の
+   DOM 要素も残る。レコードが要素そのものでも、`.entries` のペアのように
+   要素の中にあっても同じであり、後者ではペアのキーが行どうしを区別する。
+   位置で対応付くリストでは、並べ替え・挿入・削除は行を移動せずその場で
+   パッチする。上述の保証（最小の移動、`<input>` のフォーカスとキャレット、
+   開いた `<select>`、IME composition）はそのようなリストには成り立たない。
+   並べ替えるレコードのリストには明示 key `{key: t.id}` を書く。
+
+   *参考（非規範）:* このように key が付いたタイルは `key` の隣に `alike` を持つ。
+   同じ綴りから出現回数を除いたもの（`<loop>||<shown>`）であり、項目 3 が key を付ける
+   リストでは `alike` も `key` と同じように組み立てる。key 自体は一意のままなので、
+   項目 1 の重複 key の panic はこれらには起きない。相異なる値が少ない長いリストで、
+   比べる行の組が 2^18 を超えるときは、同類の行を出現回数で対応付ける。
 
    明示 key が常に優先。ネストした `for` は内側のループの key で上書きされ、
    `for i in inner` 配下のタイルは外側の `for o in outer` の影響を受けず `i` で
@@ -467,8 +480,8 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
    暗黙 key を素通しで伝える。
 
 **runtime の消費**  `packages/runtime/src/core/reconcile.ts` の reconciler が
-`oldNode.key` と `newNode.key` を子リストレベルで参照する。`key` は
-`TILE_SKIP_TOP` に含まれ、key の変化だけでは親の `replaceWithFreshTile` を
+新旧ノードの `key` と `alike` を子リストレベルで参照する。どちらも
+`TILE_SKIP_TOP` に含まれ、その変化だけでは親の `replaceWithFreshTile` を
 起こさない — key は「どの旧子がどの新子と対応するか」を決めるだけで、
 タイル自体が再構築されるかどうかを決めるものではない。
 
@@ -477,7 +490,7 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
 同じリリースで bump する。`@kumikijs/compiler` は `@kumikijs/runtime` に依存し、
 runtime のリリースはコンパイラ側の依存範囲を引き上げるので、レジストリから
 入れたコンパイラはそれ以上に新しい runtime を伴う。旧コンパイラの出力は新
-runtime で動く。新コンパイラの出力にはそれ以上に新しい runtime が要る。出力は
+runtime で動く。`alike` を書かない出力では、等しい行を出現回数で対応付ける。新コンパイラの出力にはそれ以上に新しい runtime が要る。出力は
 `_s.loopKeys` を呼ぶが、それより古い runtime はこれを持たず、最初のレンダで
 `_s.loopKeys is not a function` で失敗する。`<select>` value / `<input>` focus と
 caret / event listener が insert/remove/reorder をまたいで保持されるという保証は

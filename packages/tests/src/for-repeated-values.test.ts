@@ -91,9 +91,7 @@ describe("two for loops under one parent that share a value", () => {
 
 describe("a keyed reorder", () => {
   it.each([
-    // keys |1|1, |1|2, |1|3 -> |1|3, |1|2, |1|1
     ["distinct values", "[1, 2, 3]", [2, 1, 0]],
-    // keys |1|7, |2|7, |1|3 -> |1|3, |1|7, |2|7
     ["a repeated value", "[7, 7, 3]", [2, 0, 1]],
   ])("reuses every element for %s", async (_what, init, permutation) => {
     const lists = `slot xs : List(Int) = ${init}\nreducer flip on=ui.click(Flip) do= xs := xs.reverse\ntile Flip = button(text="flip")`;
@@ -123,16 +121,21 @@ describe("an insert or remove in the middle of a list that repeats a value", () 
     );
 
   it.each([
-    // keys |1|7, |1|3, |2|7, |1|5 -> |1|7, |2|7, |1|5
-    ["a remove", "[7, 3, 7, 5]", "[7, 7, 5]", [0, 2, 3]],
-    // keys |1|7, |1|3, |2|7 -> |1|7, |2|7, |1|3, |3|7 (a newcomer)
-    ["an insert", "[7, 3, 7]", "[7, 7, 3, 7]", [0, 2, 1, -1]],
-  ])("keeps every surviving element through %s", async (_what, init, next, permutation) => {
+    ["a remove between two equals", "[7, 3, 7, 5]", "[7, 7, 5]", [0, 2, 3]],
+    ["a remove of the first of two equals", "[7, 3, 7]", "[3, 7]", [1, 2]],
+    ["removes at both ends", "[7, 3, 7, 5, 7, 9]", "[3, 7, 5, 9]", [1, 2, 3, 5]],
+    ["an insert before a repeated value", "[7, 3, 7]", "[7, 7, 3, 7]", [0, -1, 1, 2]],
+  ])("moves no surviving element for %s", async (_what, init, next, permutation) => {
     const { root } = await mounted(program(lists(init, next), loop));
     const seen = errors();
     const before = items(root);
+    const list = before[0]?.parentElement as HTMLElement;
+    const placed = vi.spyOn(list, "insertBefore");
     click(root, "edit");
     const after = items(root);
+    expect(placed.mock.calls.map(([node]) => node)).toEqual(
+      after.filter((e) => !before.includes(e)),
+    );
     expect(seen).toEqual([]);
     expect(after.map((e) => e.textContent)).toEqual(
       JSON.parse(next).map((x: number) => `item ${x}`),
@@ -142,8 +145,11 @@ describe("an insert or remove in the middle of a list that repeats a value", () 
 });
 
 describe("an input inside a loop that repeats a value", () => {
-  it("keeps its focus and caret across a re-render and a remove", async () => {
-    const lists = `slot xs : List(Int) = [7, 3, 7]\nreducer drop on=ui.click(Drop) do= xs := [7, 3]\ntile Drop = button(text="drop")`;
+  it.each([
+    ["the last", "[7, 3]"],
+    ["the first", "[3, 7]"],
+  ])("keeps its focus and caret across a re-render and a remove of %s", async (_which, next) => {
+    const lists = `slot xs : List(Int) = [7, 3, 7]\nreducer drop on=ui.click(Drop) do= xs := ${next}\ntile Drop = button(text="drop")`;
     const { root } = await mounted(
       program(lists, `Drop, column(for x in xs row(text("item " + x.show), input()))`),
     );
@@ -155,9 +161,12 @@ describe("an input inside a loop that repeats a value", () => {
     field.setSelectionRange(1, 2);
     click(root, "tick");
     expect(document.activeElement).toBe(field);
+    const blurred = vi.fn();
+    field.addEventListener("blur", blurred);
     click(root, "drop");
     expect(seen).toEqual([]);
-    expect(inputs()[1]).toBe(field);
+    expect(inputs()).toContain(field);
+    expect(blurred).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(field);
     expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(["abc", 1, 2]);
   });

@@ -36,7 +36,12 @@ function _loop(loop, xs, render) {
   const keys = _s.loopKeys(xs, loop);
   return xs.map((x, i) => render(x, keys[i]));
 }
-function _wk(node, key) {
+// Nodes of equal elements differ only in the occurrence their keys count, so \`alike\` is the key
+// without it: whichever of them the reconciler moves the least for may take another's element.
+function _lk(node, key) {
+  return _wk(node, key, key.replace(/\\|\\d+\\|/, "||"));
+}
+function _wk(node, key, alike) {
   if (node === null || node === undefined) return node;
   if (key === undefined || key === null || key === "") {
     throw new Error(
@@ -46,11 +51,14 @@ function _wk(node, key) {
     );
   }
   if (Array.isArray(node)) {
-    return _children(node).map((n, i) =>
-      _wk(n, JSON.stringify([key, ...(typeof n.key === "string" ? _keySegments(n.key) : [i])])),
-    );
+    return _children(node).map((n, i) => {
+      const under = (list, own) =>
+        JSON.stringify([list, ...(typeof own === "string" ? _keySegments(own) : [i])]);
+      const loose = alike !== undefined || n.alike !== undefined;
+      return _wk(n, under(key, n.key), loose ? under(alike ?? key, n.alike ?? n.key) : undefined);
+    });
   }
-  return { ...node, key: key };
+  return { ...node, key, alike };
 }
 // The place is a number, so no explicit key, which is always a string, can equal it.
 function _place(nodes, place) {
