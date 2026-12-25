@@ -1692,6 +1692,24 @@ It is a warning, because the program runs as it is parsed: a statement or tile `
 
 **Fix**: Close the inner `match` off as the message says, so that the arm is the outer `match`'s, or delete the arm if it was meant for the inner one.
 
+### W0221 `test-verifies-nothing` (warning)
+
+An `episode-test`'s `expect` compares nothing: it is `{}`, or its one key is a `slots-equal` that names no slot. The replay runs, and the test passes whatever slots it ends with and whatever panics or fails in it. Reported at the `expect`.
+
+```kumiki
+test replay-checkout =
+    episode-test
+        load   = "checkout.jsonl"
+        mocks  = {}
+        expect = {}
+```
+
+> `` This test verifies nothing: its `expect` compares no slot and asks for neither `no-panics` nor `no-errors`, so it passes whatever the replayed episodes do — write `slots-equal: from-log`, `no-panics: true` or `no-errors: true` ``
+
+It is a warning, because an empty record is a value `expect` and `slots-equal` take, and such a test can still fail: on a log that holds no episode, or that replay cannot follow ([Testing §8.6](./testing.md#_8-6-episode-replay)). A key written so that it checks nothing, as in `no-panics: false`, is [E0718](#e0718-test-expects-nothing) alone.
+
+**Fix**: Write what the replay should end with. `slots-equal: from-log` holds every slot to what the log recorded.
+
 ### E0231 `reserved-type-name`
 
 A `type` is declared under a name that already means a type in every program. Reported at the declaration, once per declaration. The reserved names are the checker's own tables, in three groups, and the message names the group:

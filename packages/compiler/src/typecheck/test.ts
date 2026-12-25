@@ -461,8 +461,29 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
           assertNever(f.section);
       }
     }
+    if (t.expect && comparesNothing(t.expect)) {
+      errors.push({
+        code: "W0221",
+        kind: "test-verifies-nothing",
+        severity: "warning",
+        message:
+          "This test verifies nothing: its `expect` compares no slot and asks for neither " +
+          "`no-panics` nor `no-errors`, so it passes whatever the replayed episodes do — write " +
+          "`slots-equal: from-log`, `no-panics: true` or `no-errors: true`",
+        pos: t.expect.pos,
+      });
+    }
   }
   // A tile-test's `expect` is a tile expression, checked by `checkTileExpr`.
+}
+
+/** Whether an episode-test's `expect` is `{}`, or names `slots-equal` alone with no slot in it. */
+function comparesNothing(expect: Expr | TileExpr): boolean {
+  const isEmpty = (e: Expr): boolean => isRecordValue(e) && recordFieldsOf(e).length === 0;
+  return (
+    isRecordValue(expect) &&
+    recordFieldsOf(expect).every((f) => f.name === "slots-equal" && isEmpty(f.value))
+  );
 }
 
 /** `no-panics` and `no-errors` each assert one thing, so the one value either takes is `true`. */
