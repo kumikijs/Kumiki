@@ -439,16 +439,18 @@ function printTestReport(report: TestReport): number {
 }
 
 /** CLI entry: run `test` definitions, print the report, exit non-zero on any failure. */
+/** `capabilities` may be a function, asked again for each run a `watch` makes. */
 export async function testCmd(
   path: string,
   filter: string | undefined,
-  capabilities: RegisteredCapabilities = [],
+  capabilities: RegisteredCapabilities | (() => RegisteredCapabilities) = [],
   opts: { coverage?: boolean; watch?: boolean } = {},
 ): Promise<void> {
   const runOnce = async (): Promise<number> => {
     // Read once, so the lines the warnings are placed by are the lines that were compiled.
     const source = readFileSync(path, "utf8");
-    const report = await testReportOf(source, path, filter, capabilities, {
+    const registered = typeof capabilities === "function" ? capabilities() : capabilities;
+    const report = await testReportOf(source, path, filter, registered, {
       coverage: opts.coverage ?? false,
     });
     printWarnings(source, report.warnings);

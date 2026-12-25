@@ -1,8 +1,8 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { feature } from "@kumikijs/examples";
 import { beforeEach, describe, expect, it } from "vitest";
-import { runCli, SPAWN } from "./helpers/cli.ts";
+import { CHILD_TIMEOUT_MS, runCli, SPAWN, spawnCli, waitFor } from "./helpers/cli.ts";
 import { tempDir } from "./helpers/files.ts";
 
 const CUSTOM_CAP_SRC = `slot sent : Int = 0
@@ -12,6 +12,12 @@ reducer untracked on=track.err($e) do= sent := 0
 tile B = button(text="b")
 tile App = column(B, text(sent.show))
 app A caps=[telemetry.track] routes={"/" -> App, "/404" -> App} init=[]
+`;
+
+const CUSTOM_CAP_TEST = `${CUSTOM_CAP_SRC}test starts =
+    tile-test App
+        given  = {slots: {sent: 0}}
+        expect = column(B, text("0"))
 `;
 
 it("kumiki smoke runs a file whose capability is declared in kumiki.caps.json", SPAWN, () => {
@@ -59,8 +65,17 @@ describe("the verbs and the capability manifest", () => {
     fix: () => [source],
   };
   const verbs = Object.entries(ARGS);
+  /** The arguments each verb that edits the source is run with, for an edit it can make. */
+  const EDIT_ARGS: Record<string, () => string[]> = {
+    add: () => [source, "slot", "more", "Int = 0"],
+    replace: () => [source, "slot.sent", "Int = 1"],
+    edit: () => [source, "slot.sent", JSON.stringify({ "body:1": "replace '0' -> '2'" })],
+    rename: () => [source, "slot.sent", "count"],
+    remove: () => [source, "reducer.untracked"],
+  };
+  const edits = Object.entries(EDIT_ARGS);
 
-  it.each(verbs)(
+  it.each([...verbs, ...edits])(
     "%s names the directories it searched when there is no manifest",
     SPAWN,
     (verb, args) => {
@@ -70,7 +85,7 @@ describe("the verbs and the capability manifest", () => {
     },
   );
 
-  it.each(verbs)(
+  it.each([...verbs, ...edits])(
     "%s names the manifest it read when that manifest lacks the capability",
     SPAWN,
     (verb, args) => {
@@ -80,6 +95,21 @@ describe("the verbs and the capability manifest", () => {
       expect(out).toContain(`(registered capabilities come from ${manifest})`);
     },
   );
+
+  it.each(edits)("%s takes a capability the manifest registers", SPAWN, (verb, args) => {
+    writeManifest(["telemetry.track"]);
+    const { out, code } = runCli([verb, ...args()]);
+    expect(out).not.toContain("rejected");
+    expect(code).toBe(0);
+  });
+
+  it("rejects an edit under a manifest it cannot read, naming it", SPAWN, () => {
+    const manifest = written("kumiki.caps.json", "{");
+    const { out, code } = runCli(["rename", source, "slot.sent", "count"]);
+    expect(code).toBe(1);
+    expect(out).toContain(`rename rejected: capability manifest error: ${manifest}: invalid JSON`);
+    expect(readFileSync(source, "utf8")).toBe(CUSTOM_CAP_SRC);
+  });
 
   it.each(verbs)(
     "%s warns of a manifest above any project, which the file passes against",
@@ -93,6 +123,30 @@ describe("the verbs and the capability manifest", () => {
       expect(out).toContain(manifest);
     },
   );
+
+  // Three waits of up to CHILD_TIMEOUT_MS each, and SPAWN's margin over one for the stop.
+  it("test --watch reads the manifest again for each run", {
+    timeout: 2 * CHILD_TIMEOUT_MS + SPAWN.timeout,
+  }, async () => {
+    writeFileSync(source, CUSTOM_CAP_TEST);
+    writeManifest([]);
+    const cli = spawnCli(["test", source, "--watch"]);
+    const output = (): string => cli.stdout + cli.stderr;
+    try {
+      await waitFor(cli, () => cli.stdout.includes("watching for changes"), "the first run");
+      expect(output()).toContain("E0302");
+
+      written("kumiki.caps.json", "{");
+      writeFileSync(source, `${CUSTOM_CAP_TEST}\n`);
+      await waitFor(cli, () => output().includes("invalid JSON"), "the unreadable manifest");
+
+      writeManifest(["telemetry.track"]);
+      writeFileSync(source, CUSTOM_CAP_TEST);
+      await waitFor(cli, () => output().includes("1/1 passed"), "the run under the manifest");
+    } finally {
+      await cli.stop();
+    }
+  });
 
   it("says nothing about manifests when the diagnostic is not about capabilities", SPAWN, () => {
     writeFileSync(
