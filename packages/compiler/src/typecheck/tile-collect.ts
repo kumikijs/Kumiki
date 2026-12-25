@@ -36,6 +36,11 @@ export type TileKinds = {
    * tile called at the root lends its own root, and a nested tile's fallback is left out as above.
    */
   readonly root: (tileName: string) => ReadonlySet<string>;
+  /**
+   * The kinds a prop written at the tile's call site is merged onto (E0201): `root`'s, and those
+   * at the root of a nested tile's `error-boundary` fallback, which renders in that tile's place.
+   */
+  readonly merged: (tileName: string) => ReadonlySet<string>;
   /** The kinds a subscription on the tile is wired onto (W0212), a nested tile's fallback included. */
   readonly subscribed: (tileName: string) => ReadonlySet<string>;
   /**
@@ -77,13 +82,15 @@ export function tileKinds(tiles: ReadonlyMap<string, TileDef>): TileKinds {
   const rendered = asked(reachedFrom(expansion, own));
   // A tile placed in the body also leads to its `error-boundary` fallbacks, which render in its
   // place: a bare child that names the tile is lowered as its call, so it is placed as a call is.
-  const placed = (node: string): readonly GraphEdge[] =>
-    expansion(node).flatMap((edge) => {
+  const placed = (edges: readonly TileEdge[]): readonly GraphEdge[] =>
+    edges.flatMap((edge) => {
       const callee = tiles.get(edge.to);
       return callee ? [edge, ...fallbackChain(callee, tiles)] : [edge];
     });
+  const everyPlaced = (node: string) => placed(expansion(node));
+  const atRoot = (node: string) => expansion(node).filter((edge) => edge.root);
   const held = focusHeld(tiles);
-  const scrolls = reachedFrom(placed, (node): readonly true[] => {
+  const scrolls = reachedFrom(everyPlaced, (node): readonly true[] => {
     const def = tiles.get(node);
     if (!def) return [];
     const mayTakeFocus = expansionTargets(def.body).some(
@@ -94,8 +101,9 @@ export function tileKinds(tiles: ReadonlyMap<string, TileDef>): TileKinds {
   return {
     handled: rendered,
     rendered,
-    root: asked(reachedFrom((node) => expansion(node).filter((edge) => edge.root), own)),
-    subscribed: asked(reachedFrom(placed, own)),
+    root: asked(reachedFrom(atRoot, own)),
+    merged: asked(reachedFrom((node) => placed(atRoot(node)), own)),
+    subscribed: asked(reachedFrom(everyPlaced, own)),
     // A builtin asked by name is a call with no content to read.
     focusableScroll: (tileName) =>
       BUILTIN_TILES.has(tileName) ? tileName === "scroll" : scrolls(tileName).size > 0,

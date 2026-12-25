@@ -67,6 +67,44 @@ const flowApp = (go: Go, capped = false): FlowApp => ({
   ],
 });
 
+describe("an expected panic", () => {
+  const EMPTY = {
+    name: "t",
+    pass: false,
+    expected: "a part of the panic's message",
+    actual: 'expect.panic = ""',
+    diffAt: "(panic)",
+  };
+
+  it.each<[string, string, Go, object]>([
+    ["passes on a part of the message", "oo", "panics", { pass: true }],
+    ["fails on a text the message lacks", "bam", "panics", { pass: false, diffAt: "(panic)" }],
+    ["fails on the empty text, which every message contains", "", "panics", EMPTY],
+    ["fails on the empty text where nothing panicked", "", "writes", EMPTY],
+  ])("%s, with and without mocks", (_, message, go, outcome) => {
+    const expected: Expectation = { kind: "panic", message };
+    const mocked = _stdlib.runReducerTestFlow({
+      name: "t",
+      app: flowApp(go),
+      target: "go",
+      el: {},
+      mocks: {},
+      expect: expected,
+    });
+    const unmocked = _stdlib.runReducerTest({
+      name: "t",
+      target: "go",
+      slotMetas: slotsOf(),
+      givenSlots: { n: 0 },
+      result: go === "panics" ? null : { slots: { n: 1 }, emits: [] },
+      panic: go === "panics" ? "boom" : null,
+      expect: expected,
+    });
+    expect(mocked).toMatchObject(outcome);
+    expect(unmocked).toMatchObject(outcome);
+  });
+});
+
 const UNEVALUATED = { kind: "unevaluated", panic: "x" } as const;
 
 const FAILURE = {

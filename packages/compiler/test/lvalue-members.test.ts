@@ -690,6 +690,22 @@ describe.each([
     arg: `[5]`,
   },
   { code: "E0238", into: "an Int", decl: `slot s : Int = 5`, read: `s[0]`, param: `Int`, arg: `5` },
+  {
+    code: "E0238",
+    into: "a record by a key that is no Text",
+    decl: `slot s : {a: Int} = {a: 1}`,
+    read: `s[0]`,
+    param: `{a: Int}`,
+    arg: `{a: 1}`,
+  },
+  {
+    code: "E0108",
+    into: "a record by a key that names no field",
+    decl: `slot s : {a: Int} = {a: 1}`,
+    read: `s["nope"]`,
+    param: `{a: Int}`,
+    arg: `{a: 1}`,
+  },
 ])("an index read into $into is $code alone", ({ code, decl, read, param, arg }) => {
   it.each([
     ["a Text", `slot t : Text = ""`, `t := ${read}`],
@@ -813,6 +829,7 @@ describe("an index step into a receiver with no places", () => {
       "R",
       ".a",
     ],
+    ["a File", `slot f : Option(File) = None`, `f.get["name"] := "x"`, "File", ".name"],
   ])("names the field step on %s", (_what, decls, body, name, field) => {
     const errs = checkSource(withBody(decls, body));
     expect(errs.map((e) => e.code)).toEqual(["E0602"]);

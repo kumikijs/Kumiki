@@ -82,6 +82,14 @@ describe("what a builtin renders as text", () => {
     expect(diagnostics(body)).toEqual([rendered(body, "handle", `${name}(...)`)]);
   });
 
+  it("leaves a handle written as the content a bind= replaces to E0129", () => {
+    const body = tile("editable(handle, bind=t)");
+    const message =
+      "editable renders the value its `bind=` names, so this argument is never rendered. " +
+      "Remove it, or make it the slot's initial value";
+    expect(diagnostics(body)).toEqual([at(body, "handle", "E0129", message)]);
+  });
+
   it("refuses a handle a let names, at the let", () => {
     const body = tile("text(let x = handle in x)");
     expect(diagnostics(body)).toEqual([rendered(body, "let", "text(...)")]);

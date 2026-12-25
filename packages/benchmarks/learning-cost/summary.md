@@ -138,12 +138,12 @@ command before `npx kumiki`.
 - **Effects are where the spec alone falls short.** On v5 the spec track loses
   3, 14 and 5 criteria. With the CLI, Codex and Gemini reach 14/14; Claude
   keeps its three failures.
-  - All three vendors read the second bind of an effect result as the spec
-    names it, the request key, where the runtime passes the effect's input.
+  - All three vendors read the second bind of an effect result as what the spec
+    then called it, the request key, where the runtime passes the effect's input.
     Claude and Gemini read `updateNote.err($error, $id)` as the note's id; the
     input is the whole `Note`, so a failed save never shows as failed, which
-    fails 08, 09 and 14. The checker gives the bind no type, so `check` and
-    `smoke` are both clean.
+    fails 08, 09 and 14. The checker gave the bind no type then, so `check` and
+    `smoke` were both clean.
   - Gemini also reads `createNote.ok($created, $tempId)` as the temporary id.
     The input is the new note's record, so the optimistic note is never
     swapped for the saved one (05, 06), and a later edit sends a `PUT` under
@@ -155,7 +155,7 @@ command before `npx kumiki`.
     (E0001). The v5 task spec has no routes, and the rule is the kind a
     compiler run catches at once.
 - **The CLI helps the agents that run the app.** Claude reads a guide and runs
-  `check` once, which a wrong bind passes. Codex and Gemini write their own
+  `check` once, which a wrong bind passed then. Codex and Gemini write their own
   scenarios and run them, up to 21 times on v5, and their v5 programs read the
   note's id out of the bind (`$request.id`, `$req.id`).
 - **On the large tasks the tools shorten programs.** On v3 and v4 every
@@ -171,13 +171,15 @@ command before `npx kumiki`.
 Each is filed against the spec or the tools, not the vendors:
 
 - **The second bind of an effect result is the input, not the request key the
-  spec names.** The runtime is right and `language.md` gets fixed. It cost
-  Claude three v5 criteria on both tracks and Gemini five on the spec track,
-  and Codex's spec-track program has it too, silently: the bind has no type,
-  so nothing checks what it is used as.
-- **`retry=exponential(N, …)` counts attempts; the spec reads as counting
+  spec named.** It cost Claude three v5 criteria on both tracks and Gemini
+  five on the spec track, and Codex's spec-track program has it too, silently:
+  the bind had no type, so nothing checked what it is used as. The spec now
+  names it the input and `check` types it from `in=`, so each of the four
+  programs, which this take scored as clean or as E0001 alone, is E0201 where
+  it reads the bind as a key.
+- **`retry=exponential(N, …)` counts attempts; the spec read as counting
   retries.** v5's task spec says "at most three attempts in all" to stay clear
-  of it.
+  of it. The spec now says attempts.
 - **A scenario's `state: {x: {}}` matches any map.** The acceptance criteria
   assert the DOM instead.
 

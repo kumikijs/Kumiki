@@ -1,4 +1,4 @@
-import { reducersReached } from "./core/effects.ts";
+import { reducersReached, resultPayload } from "./core/effects.ts";
 import {
   batchRejections,
   type EmitSpec,
@@ -129,11 +129,11 @@ const ROUTE_EVENT = /^route\.(enter|leave|error)\(/;
 
 // What a test hands `r` when its `given.event` writes `written`, with `live` already seeded. An
 // effect's outcome reaches its reducer by position, as a delivered result does:
-// `<effect>.ok($value, $key)` / `.err($error, $key)`, which the test writes as the fields those
-// positions are named by. Any other reducer is handed the written fields as `$el` and `$event`,
-// and a route reducer also reads the current route as `$route`, as a live app hands it the route
-// it enters, leaves or failed to render. A live app hands no other reducer a `$route`, nor does a
-// test.
+// `<effect>.ok($value, $input)` / `.err($error, $input)`, which the test writes as the field
+// `value` or `error`, and `key`. Any other reducer is handed the written fields as `$el` and
+// `$event`, and a route reducer also reads the current route as `$route`, as a live app hands it the
+// route it enters, leaves or failed to render. A live app hands no other reducer a `$route`, nor
+// does a test.
 function testPayload(
   r: ReducerSpec,
   written: Record<string, unknown>,
@@ -201,16 +201,21 @@ export const _stdlibTest = {
     name: string,
     event: Record<string, unknown>,
   ): { slots: Record<string, unknown> } {
-    this.resetLive(app.live, app.slots, state?.slots ?? {});
-    const r = app.reducers.find((x) => x.name === name);
-    if (!r) throw new Error(`reducer "${name}" not found`);
-    const settled = settleBatch(
-      app.live,
-      r.apply(app.live, testPayload(r, event, app.live)),
-      app.slots,
-    );
-    if ("rejected" in settled) throw new RejectedStep(name, settled.rejected);
-    return { slots: settled.slots };
+    const { live, slots } = app;
+    // A compiled reducer reads `live` itself, so the step runs on it, and then hands it back as the
+    // trial seeded it: the invariant may read a slot after the step as well as before it.
+    const seeded = Object.entries(live);
+    try {
+      this.resetLive(live, slots, state?.slots ?? {});
+      const r = app.reducers.find((x) => x.name === name);
+      if (!r) throw new Error(`reducer "${name}" not found`);
+      const settled = settleBatch(live, r.apply(live, testPayload(r, event, live)), slots);
+      if ("rejected" in settled) throw new RejectedStep(name, settled.rejected);
+      return { slots: settled.slots };
+    } finally {
+      for (const k of Object.keys(live)) delete live[k];
+      for (const [k, v] of seeded) putOwn(live, k, v);
+    }
   },
   runPropertyTest(input: {
     name: string;
@@ -367,7 +372,7 @@ export const _stdlibTest = {
             break;
           }
           ran++;
-          const res = r.apply(live, { $1: job.value, $2: job.input });
+          const res = r.apply(live, resultPayload(job.value, job.input));
           if (writeSlots(r.name, res)) enqueue(res.emits);
         }
       }

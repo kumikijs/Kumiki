@@ -39,6 +39,25 @@ ${APP_A}`);
     expect(names(readFileSync(file, "utf8"), "Token")).toBe(false);
   });
 
+  it("is one without its parentheses too, but not where the name is a tag's value", () => {
+    const source = renamed(
+      seed(`type Token = nominal Text where uuid
+type Mood  = Mood | Calm
+slot id   : Token = Token.fresh
+slot mood : Text  = Mood.show
+tile App = column(text(id.show), text(mood))
+${APP_A}`),
+      "type.Token",
+      "Ticket",
+    );
+    expect(source).toContain("slot id   : Ticket = Ticket.fresh");
+    expect(errorsOf(source)).toEqual([]);
+    const moods = renamed(seed(source), "type.Mood", "Feeling");
+    expect(moods).toContain("type Feeling  = Mood | Calm");
+    expect(moods).toContain("Text  = Mood.show");
+    expect(errorsOf(moods)).toEqual([]);
+  });
+
   it("does not stop the todomvc id type from being renamed, in its decoder too", () => {
     const source = renamed(seedCopy(TODOMVC), "type.TodoId", "TaskId");
     expect(source).toContain("let id = TaskId.fresh()");

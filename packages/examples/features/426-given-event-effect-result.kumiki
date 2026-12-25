@@ -1,7 +1,7 @@
 # Feature: a reducer-test hands a reducer an effect's outcome triggers the
-# result it binds, written as the fields the outcome's positions are named by.
+# result it binds, written as a field for each position.
 #
-# A result reaches its reducer by position, `persist.err($error, $key)`, so a
+# A result reaches its reducer by position, `persist.err($error, $input)`, so a
 # test writes
 #
 #   reducer failed on=persist.err($e, $note) do= …

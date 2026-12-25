@@ -1,0 +1,63 @@
+# Feature (language.md, stdlib.md): a call whose result its fragment decides has
+# a type, built from the receiver's and the fragment's:
+#
+#   nums.map($1 * 2)            # a List(Int)
+#   nums.fold(picked, …)        # what the accumulator is, a Set(Int)
+#   nums.zip(words)             # a List(Tuple(Int, Text))
+#   stock.map($2.show)          # a Map(Text, Text)
+#   first.map($1.show)          # an Option(Text)
+#   parsed.map-err($1.length)   # a Result(Int, Int)
+#
+# So it is held to the place it lands in, as any value is: each of these is E0201
+# at the fragment.
+#
+#   nums := nums.map($1.show)   # Expected Int but got Text
+#   first := first.map($1.show) # Expected Int but got Text
+#
+# What is chained after it reads that type too. The keys of a `Set(Int)` a fold
+# answers read back as Ints, so they sort and add as numbers.
+
+type Tagged = {id: Int, tags: Set(Text)}
+
+slot nums    : List(Int)              = [3, 1, 3]
+slot words   : List(Text)             = ["c", "a", "b"]
+slot stock   : Map(Text, Int)         = {"pen": 2}
+slot picked  : Set(Int)               = [10]
+slot first   : Option(Int)            = Some(7)
+slot parsed  : Result(Int, Text)      = Err("bad")
+
+slot doubled : List(Int)              = []
+slot members : List(Int)              = []
+slot merged  : List(Int)              = []
+slot pairs   : List(Tuple(Int, Text)) = []
+slot labels  : Map(Text, Text)        = {}
+slot shown   : Option(Text)           = None
+slot counted : Result(Int, Int)       = Ok(0)
+slot tagged  : List(Tagged)           = []
+
+reducer run on=ui.click(Run)
+    do= doubled := nums.map($1 * 2)
+        members := nums.fold(picked, $1.add($2)).to-list.sort
+        merged  := nums.fold(picked, $1.union([$2])).to-list.sort
+        pairs   := nums.zip(words)
+        labels  := stock.map($1 + " x" + $2.show)
+        shown   := first.map($1.show + "!")
+        counted := parsed.map-err($1.length)
+        tagged  := nums.unique.map({id: $1, tags: ["new", "new"]})
+
+tile Run = button(text="run") {id: "run"}
+tile App = column(
+    Run,
+    text("doubled: " + doubled.map($1.show).join(",")),
+    text("members plus one: " + members.map(($1 + 1).show).join(",")),
+    text("merged: " + merged.map($1.show).join(",")),
+    text("pairs: " + pairs.map($2 + $1.show).join(",")),
+    text("labels: " + labels.values.join(",")),
+    text("shown: " + shown.get-or("none")),
+    text("errors: " + (match counted with | Ok(_) -> "none" | Err(n) -> n.show)),
+    text("tags: " + tagged.map($1.tags.size.show).join(",")))
+
+app FragmentResultTypes
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

@@ -200,6 +200,12 @@ describe("a check that follows tiles into the tiles they inline reaches the repo
   const atRoot = (e: { code: string; message: string }) =>
     `${e.code} ${e.message.match(/observed at its root: [^)]*/)?.[0]}`;
 
+  it("finds the loop at the end of a chain two children of a column render", () => {
+    const links = rootChain((next) => `${next}()`);
+    links[LONG - 1] = `tile T${LONG - 1} = for x in [1] text("item")`;
+    expect(diagnosed(program(["tile Top = column(T0, T1)", ...links])).errors).toEqual(["E0237"]);
+  });
+
   it("answers an onFocus on a call to the head of a chain whose root is a check", () => {
     const { errors, warnings } = diagnosed(
       program(
@@ -440,5 +446,27 @@ describe("what a call to a user tile counts", () => {
     const over = pointed(at(k + 1));
     expect(over, `${k + 1} + ${levels} + 3 levels`).toHaveLength(1);
     expect(over[0]).toMatch(/^E0237 t1\(/);
+  });
+
+  // A child that shares a loop with another is keyed by its place, which wraps what it renders.
+  // `T1` and `items` nest five levels and `Items` four, so the path through `Items` never decides.
+  it.each<[string, string, number]>([
+    ["shares a loop with another", "column(if c then Items else T1, Items)", 4],
+    ["shares none", "column(if c then Items else T1, row(Items))", 3],
+    ["is a lower-cased name and shares a loop with another", "column(items, items)", 3],
+  ])("counts a call in a child that %s as its levels", (_, call, levels) => {
+    const at = (k: number) =>
+      program(
+        [
+          `tile T0 = ${"column(".repeat(k)}${call}${")".repeat(k)}`,
+          'tile T1 = row(row(text("leaf")))',
+          'tile Items = for x in [1] text("item")',
+          'tile items = for x in [1] row(text("item"))',
+        ],
+        head,
+      );
+    const k = LIMIT - 5 - levels;
+    expect(builtSummariesOf(at(k)), `${k} + ${levels} + 5 levels`).toEqual([]);
+    expect(codesOf(at(k + 1)), `${k + 1} + ${levels} + 5 levels`).toEqual(["E0237"]);
   });
 });
