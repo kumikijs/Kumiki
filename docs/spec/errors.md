@@ -774,6 +774,8 @@ A value does not have the type its position requires.
 >
 > `Expected <declared> but got <type>: "<name>" in this union is a variant with no payload, not the type <name> — to hold a value of that type, give the variant a payload, as in Of<name>(<name>)[, or use Option(<name>)]`
 >
+> `Expected <declared> but got Text: the variant "<tag>" is written without quotes`
+>
 > `Expected <declared> but got a tuple of <n> item(s)`
 >
 > `Operator "<op>" expects a number but got <type>`
@@ -794,7 +796,7 @@ A value does not have the type its position requires.
 >
 > `Expected <declared> but got variant "<name>"`
 >
-> `Expected <declared> but got {}, an empty Map, Set or record`
+> `Expected <declared> but got {}, an empty Map, Set or record[: "<name>" in this union is a variant with no payload, …]`
 >
 > `Tile "<name>" expects a value of type <type> but got a tile`
 >
@@ -1251,11 +1253,13 @@ Both record forms lower to a plain object spread, so an undeclared field would b
 
 A variant constructor names a tag its declared union type does not have — `slot s : Status = Zork` where `type Status = Idle | Busy`.
 
-> `Variant "<name>" is not a member of type "<type>"`
+> `Variant "<name>" is not a member of type "<type>"[: "<name>" in this union is a variant with no payload, …]`
 
 The tag lowers to `{_tag: "Zork"}`, which no `match` arm can match; the UI silently renders nothing and no runtime error is raised. [E0209](#e0209-pat-unknown-variant) is the same mistake on the pattern side.
 
 A tag no union declares at all is reported here as well, because the declared type names the tags the position takes. Where no declared type judges the position, or the declared type is not a union and so names no tags, the same tag is [E0116](#e0116-undef-call-undef-variant-undef-qualifier) `undef-variant`; a tag is never reported as both.
+
+Where one of the union's variants has no payload and is spelt like the type the written variant is a value of — `slot s : Status | Nothing = Idle` — the message ends with the sentence [E0201](#e0201-type-mismatch) gives for it.
 
 **Fix**: Use one of the declared tags, or add the tag to the union. `kumiki fix` proposes the closest tag.
 

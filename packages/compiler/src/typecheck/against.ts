@@ -1,5 +1,6 @@
 import {
   assignable,
+  carriesNominal,
   isKnownTypeName,
   recordFieldType,
   typeToString,
@@ -14,7 +15,7 @@ import {
   declaresNoInput,
   REDUCER_REF,
 } from "../capabilities.ts";
-import { isPrimTypeName } from "../stdlib-types.ts";
+import { isPrimTypeName, STDLIB_TYPES } from "../stdlib-types.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
 import { letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
 import { containerRead, openResult } from "./fragment-result.ts";
@@ -66,7 +67,7 @@ export function checkAgainst(
     pushMismatch(
       errors,
       code,
-      `Expected ${typeToString(declared)} but got ${typeToString(actual)}${variantForType(d, actual, sym)}`,
+      `Expected ${typeToString(declared)} but got ${typeToString(actual)}${unionHint(d, at, actual, sym)}`,
       at.pos,
     );
   };
@@ -109,7 +110,7 @@ export function checkAgainst(
       pushMismatch(
         errors,
         code,
-        `Expected ${typeToString(declared)} but got {}, an empty Map, Set or record`,
+        `Expected ${typeToString(declared)} but got {}, an empty Map, Set or record${variantForType(d, (t) => !refusesEmptyBraces(unaliasType(t, sym) ?? t), sym)}`,
         e.pos,
       );
     }
@@ -176,17 +177,44 @@ export function checkAgainst(
   if (outside) pushMismatch(errors, code, outside, e.pos);
 }
 
+/** What the author of `e`, a value of type `actual` that the union `d` does not hold, likely meant. */
+function unionHint(d: TypeExpr, e: Expr, actual: TypeExpr, sym: SymbolTable): string {
+  const tag = e.kind === "Str" && d.kind === "TypeUnion" && payloadlessTag(d, e.value);
+  if (tag) return `: the variant "${tag}" is written without quotes`;
+  return variantForType(d, (t) => isValueOf(actual, t, sym), sym, typeToString(actual));
+}
+
+function payloadlessTag(d: TypeExpr & { kind: "TypeUnion" }, name: string): string | undefined {
+  return d.variants.find((v) => v.name === name && v.payloads.length === 0)?.name;
+}
+
 /**
- * Why `d` does not hold a value of type `actual`, where it is a union whose author likely meant it
- * to: one of its variants has no payload and the name of a type the value has. `""` elsewhere.
+ * Whether the author of a value of type `actual` may have meant it as a `t`. Any `Text` fits the
+ * library's `Email`, so a value that no declaration makes one is none.
  */
-function variantForType(d: TypeExpr, actual: TypeExpr, sym: SymbolTable): string {
+function isValueOf(actual: TypeExpr, t: TypeExpr, sym: SymbolTable): boolean {
+  if (!assignable(actual, t, sym)) return false;
+  const def = t.kind === "TypeRef" ? sym.types.get(t.name) : undefined;
+  if (def?.body.kind !== "TypeNominal" || !STDLIB_TYPES.includes(def)) return true;
+  return carriesNominal(actual, def.name, sym);
+}
+
+/**
+ * Why the union `d` does not hold a value its author likely meant it to: one of its variants has no
+ * payload and the name of a type that `holds` it. `spelled` is the value's own type, preferred.
+ */
+function variantForType(
+  d: TypeExpr,
+  holds: (type: TypeExpr) => boolean,
+  sym: SymbolTable,
+  spelled?: string,
+): string {
   if (d.kind !== "TypeUnion") return "";
   const named = d.variants.filter((v) => {
     const type = v.payloads.length === 0 ? typeNamed(v.name, v.pos, sym) : null;
-    return type !== null && assignable(actual, type, sym);
+    return type !== null && holds(type);
   });
-  const name = (named.find((v) => v.name === typeToString(actual)) ?? named[0])?.name;
+  const name = (named.find((v) => v.name === spelled) ?? named[0])?.name;
   if (name === undefined) return "";
   // Beside one more tag alone, a union is most often written for "a value, or none".
   const [other, ...more] = d.variants.filter((v) => v.name !== name);
@@ -408,10 +436,11 @@ function checkVariantAgainst(
     return;
   }
   if (payloads === "unknown-tag") {
+    const own = inferType(e, sym, ctx);
     errors.push({
       code: "E0216",
       kind: "unknown-variant",
-      message: `Variant "${e.name}" is not a member of type "${typeToString(declared)}"`,
+      message: `Variant "${e.name}" is not a member of type "${typeToString(declared)}"${own ? unionHint(d, e, own, sym) : ""}`,
       pos: e.pos,
     });
     return;
