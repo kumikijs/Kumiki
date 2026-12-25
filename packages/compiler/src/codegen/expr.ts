@@ -256,13 +256,9 @@ export function jsOfExpr(e: Expr, ctx: EvalCtx): string {
     case "EmitExpr":
       return emitExprJs(e, ctx);
     case "MatchExpr":
-      return matchExprJs(e, ctx);
     case "IfExpr":
-      return `((${jsOfExpr(e.cond, ctx)}) ? (${jsOfExpr(e.consequent, ctx)}) : (${jsOfExpr(e.alternate, ctx)}))`;
-    case "LetIn": {
-      const inner = addBind(ctx, e.name);
-      return `(() => { const ${bindRef(inner, e.name)} = ${jsOfExpr(e.value, ctx)}; return ${jsOfExpr(e.body, inner)}; })()`;
-    }
+    case "LetIn":
+      return branchesJs(e, ctx, jsOfExpr);
     case "Variant":
       return variantJs(e.name, e.payload, ctx);
     case "TokenRef": {
@@ -685,12 +681,21 @@ export function slotReadJs(name: string, reducerScope: boolean | undefined): str
 
 /** One argument of a call to `effect`, with the name of each reducer it names in place of a read. */
 export function effectArgJs(effect: string, arg: Expr, ctx: EvalCtx): string {
-  if (arg.kind !== "RecordLit") return jsOfExpr(arg, ctx);
-  const parts = arg.fields.map(({ name, value }) => {
-    const named = value.kind === "Ref" && fieldNamesReducer(effect, name);
-    return `${propertyKey(name)}: ${named ? JSON.stringify(value.name) : jsOfExpr(value, ctx)}`;
-  });
-  return `{ ${parts.join(", ")} }`;
+  switch (arg.kind) {
+    case "MatchExpr":
+    case "IfExpr":
+    case "LetIn":
+      return branchesJs(arg, ctx, (branch, inner) => effectArgJs(effect, branch, inner));
+    case "RecordLit": {
+      const parts = arg.fields.map(({ name, value }) => {
+        const named = value.kind === "Ref" && fieldNamesReducer(effect, name);
+        return `${propertyKey(name)}: ${named ? JSON.stringify(value.name) : jsOfExpr(value, ctx)}`;
+      });
+      return `{ ${parts.join(", ")} }`;
+    }
+    default:
+      return jsOfExpr(arg, ctx);
+  }
 }
 
 export function reducerEmitJs(
@@ -719,18 +724,33 @@ export function policyKeyOfJs(key: Expr, gen: GenCtx, reducerScope: boolean): st
   return `((${bindRef(keyCtx, "$1")}) => _s.entryKey(${jsOfExpr(key, keyCtx)}))`;
 }
 
-/** A value `match` has to evaluate to one of its arms, so a miss panics rather than let `undefined` reach a slot or a render. */
-export function matchExprJs(e: Expr & { kind: "MatchExpr" }, ctx: EvalCtx): string {
-  const miss = JSON.stringify(
-    `No arm of the match at ${e.pos.line}:${e.pos.col} matches its value`,
-  );
-  return matchValueJs(
-    jsOfExpr(e.scrutinee, ctx),
-    e.arms,
-    ctx,
-    (arm, inner) => jsOfExpr(arm.body, inner),
-    `_s.panic(${miss})`,
-  );
+/** Lowers a value that takes one of its branches, reading each branch with `branchJs`. */
+function branchesJs(
+  e: Expr & { kind: "MatchExpr" | "IfExpr" | "LetIn" },
+  ctx: EvalCtx,
+  branchJs: (branch: Expr, inner: EvalCtx) => string,
+): string {
+  switch (e.kind) {
+    case "IfExpr":
+      return `((${jsOfExpr(e.cond, ctx)}) ? (${branchJs(e.consequent, ctx)}) : (${branchJs(e.alternate, ctx)}))`;
+    case "LetIn": {
+      const inner = addBind(ctx, e.name);
+      return `(() => { const ${bindRef(inner, e.name)} = ${jsOfExpr(e.value, ctx)}; return ${branchJs(e.body, inner)}; })()`;
+    }
+    case "MatchExpr": {
+      // A miss panics rather than let `undefined` reach a slot or a render.
+      const miss = JSON.stringify(
+        `No arm of the match at ${e.pos.line}:${e.pos.col} matches its value`,
+      );
+      return matchValueJs(
+        jsOfExpr(e.scrutinee, ctx),
+        e.arms,
+        ctx,
+        (arm, inner) => branchJs(arm.body, inner),
+        `_s.panic(${miss})`,
+      );
+    }
+  }
 }
 
 /** The name a match binds its scrutinee to, so every arm tests the one value it evaluated to. */

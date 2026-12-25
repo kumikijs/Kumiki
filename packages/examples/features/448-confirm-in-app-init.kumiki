@@ -2,16 +2,21 @@
 # `onNo` name reducers there as they do in an `emit`.
 #
 # The page opens with the dialog. Yes dispatches `resume` and No dispatches
-# `startOver`. The button opens the same dialog through an `emit`, and the test
-# names the same two reducers in the call it expects.
+# `startOver`. The button opens a dialog through an `emit`, whose argument is an
+# `if`: each branch names reducers as a record written alone does. The test names
+# them in the call it expects. A slot is called `resume` too, and no dialog means
+# it.
 
 slot edits  : Int  = 3
 slot answer : Text = "none"
+slot resume : Text = "not a reducer"
 
 reducer resume    on=ui.click(_)        do= answer := "resumed"
 reducer startOver on=ui.click(_)        do= answer := "started over"
                                             edits  := 0
-reducer ask       on=ui.click(AskBtn)   do= emit confirm({title: "Resume the draft?", onYes: resume, onNo: startOver})
+reducer ask       on=ui.click(AskBtn)   do=
+    emit confirm(if edits > 0 then {title: "Resume the draft?", onYes: resume, onNo: startOver}
+                 else {title: "Resume an empty draft?", onYes: resume, onNo: startOver})
 
 tile AskBtn = button(text="Ask again", onClick=ask)
 tile App    = column(heading("Draft"), text("answer: " + answer), text("edits: " + edits.show), AskBtn) {pad: "lg", gap: "md"}

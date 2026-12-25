@@ -127,6 +127,24 @@ app A
     ]);
   });
 
+  const branched = {
+    "an if": (a: string, b: string) => `confirm(if 1 > 0 then ${a} else ${b})`,
+    "a match": (a: string, b: string) =>
+      `confirm(match Some(1) with | Some(_) -> ${a} | None -> ${b})`,
+    "a let": (a: string, b: string) => `confirm(let t = "t" in if 1 > 0 then ${a} else ${b})`,
+  };
+  const inBranches = Object.entries(branched).flatMap(([form, call]) =>
+    positions.map(([position, program]) => ({ form, position, call, program })),
+  );
+
+  it.each(inBranches)("are read in each branch of $form of $position", ({ call, program }) => {
+    const named = `{title: "t", onYes: yes, onNo: no}`;
+    expect(report(program(call(named, named)))).toEqual([]);
+    expect(report(program(call(named, `{title: "t", onYes: n, onNo: no}`)))).toEqual([
+      `E0103 confirm "onYes" refers to undefined reducer "n"`,
+    ]);
+  });
+
   it.each(positions)("are held to a lower-case name in %s", (_, position) => {
     expect(report(position(`confirm({title: "t", onYes: Up, onNo: no})`))).toEqual([
       expect.stringMatching(/^E020[12] Expected ReducerRef but got /),

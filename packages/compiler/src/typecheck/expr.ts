@@ -583,36 +583,11 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       }
       refuseDecoderKeyedLiteral(e, sym, errors, ctx);
       return;
-    case "MatchExpr": {
-      checkExpr(e.scrutinee, sym, errors, ctx);
-      const scrutType = matchedType(inferType(e.scrutinee, sym, ctx), e.arms, sym);
-      let patternsFit = true;
-      checkArms(e.arms, ctx, (arm, inner) => {
-        checkPatternBinds(arm.pattern, errors);
-        const before = errors.length;
-        checkPatternAgainstType(arm.pattern, scrutType, sym, errors, inner);
-        if (errors.length > before) patternsFit = false;
-        checkExpr(arm.body, sym, errors, inner);
-      });
-      if (patternsFit) {
-        checkMatchCovers(e, scrutType, sym, errors);
-        checkArmsAfterNestedMatch(e, "value", scrutType, sym, errors);
-      }
-      return;
-    }
+    case "MatchExpr":
     case "IfExpr":
-      checkExpr(e.cond, sym, errors, ctx);
-      checkCondition(e.cond, inferType(e.cond, sym, ctx), sym, errors, '"if"');
-      checkExpr(e.consequent, sym, errors, ctx);
-      checkExpr(e.alternate, sym, errors, ctx);
+    case "LetIn":
+      checkBranches(e, sym, errors, ctx, (branch, inner) => checkExpr(branch, sym, errors, inner));
       return;
-    case "LetIn": {
-      checkExpr(e.value, sym, errors, ctx);
-      const inner = letInScope(e, sym, ctx);
-      checkExpr(e.body, sym, errors, inner);
-      endScope("let-in", inner, ctx);
-      return;
-    }
     case "TokenRef":
       if (!KNOWN_TOKEN_GROUPS.has(e.group)) {
         errors.push({
@@ -639,6 +614,48 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
   }
 }
 
+/** Checks a value that takes one of its branches, reading each branch with `checkBranch`. */
+function checkBranches(
+  e: Expr & { kind: "MatchExpr" | "IfExpr" | "LetIn" },
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+  checkBranch: (branch: Expr, inner: Ctx) => void,
+): void {
+  switch (e.kind) {
+    case "MatchExpr": {
+      checkExpr(e.scrutinee, sym, errors, ctx);
+      const scrutType = matchedType(inferType(e.scrutinee, sym, ctx), e.arms, sym);
+      let patternsFit = true;
+      checkArms(e.arms, ctx, (arm, inner) => {
+        checkPatternBinds(arm.pattern, errors);
+        const before = errors.length;
+        checkPatternAgainstType(arm.pattern, scrutType, sym, errors, inner);
+        if (errors.length > before) patternsFit = false;
+        checkBranch(arm.body, inner);
+      });
+      if (patternsFit) {
+        checkMatchCovers(e, scrutType, sym, errors);
+        checkArmsAfterNestedMatch(e, "value", scrutType, sym, errors);
+      }
+      return;
+    }
+    case "IfExpr":
+      checkExpr(e.cond, sym, errors, ctx);
+      checkCondition(e.cond, inferType(e.cond, sym, ctx), sym, errors, '"if"');
+      checkBranch(e.consequent, ctx);
+      checkBranch(e.alternate, ctx);
+      return;
+    case "LetIn": {
+      checkExpr(e.value, sym, errors, ctx);
+      const inner = letInScope(e, sym, ctx);
+      checkBranch(e.body, inner);
+      endScope("let-in", inner, ctx);
+      return;
+    }
+  }
+}
+
 /** Resolves what the arguments of a call to `effect` name, wherever the call is written. */
 export function checkEffectArgs(
   effect: string,
@@ -648,6 +665,12 @@ export function checkEffectArgs(
   ctx: Ctx,
 ): void {
   for (const a of args) {
+    if (a.kind === "MatchExpr" || a.kind === "IfExpr" || a.kind === "LetIn") {
+      checkBranches(a, sym, errors, ctx, (branch, inner) =>
+        checkEffectArgs(effect, [branch], sym, errors, inner),
+      );
+      continue;
+    }
     if (a.kind !== "RecordLit") {
       checkExpr(a, sym, errors, ctx);
       continue;

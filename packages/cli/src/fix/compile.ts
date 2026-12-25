@@ -78,7 +78,7 @@ function namesIn(store: Store, ...layers: string[]): string[] {
 type NameRepair = {
   /** Prefix of every skip reason this repair reports, except a tie's shared `close-names-tied`. */
   prefix: string;
-  /** How many quoted names the message must carry; the misspelled one is the first. */
+  /** How many quoted names the message must carry; the misspelled one is the first unless `pick` says otherwise. */
   quoted: 1 | 2;
   /** The names the misspelling may be close to; null when there are none to pick from. */
   pool: (store: Store, quoted: readonly string[]) => Iterable<string> | null;
@@ -88,7 +88,6 @@ type NameRepair = {
   noSuggestion: string;
   /** Write at the name when it sits at the diagnostic's position, else on its line. */
   anchored: boolean;
-  /** The misspelled name, when it is not the first quoted one. */
   pick?: (quoted: readonly string[]) => string;
 };
 
@@ -126,6 +125,22 @@ const anyDefinition = nameRepair({
   noSuggestion: "no-close-name-suggestion",
   anchored: true,
 });
+
+/** The message names the field first, then the reducer the field misspells. */
+const reducerInField = nameRepair({
+  prefix: "",
+  quoted: 2,
+  pick: (quoted) => quoted[1]!,
+  pool: (store) => namesIn(store, "reducer"),
+  noSuggestion: "no-close-name-suggestion",
+  anchored: true,
+});
+
+const undefinedName: Planner = (err, store) =>
+  (err.message.includes('" refers to undefined reducer "') ? reducerInField : anyDefinition)(
+    err,
+    store,
+  );
 
 function variantTag(prefix: string, anchored: boolean): Planner {
   return nameRepair({
@@ -238,7 +253,7 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
   [
     "E0103", // undef-ref / undef-slot
     (err, store) =>
-      outOfScopeReason(err) ?? positionalReason(err, store) ?? anyDefinition(err, store),
+      outOfScopeReason(err) ?? positionalReason(err, store) ?? undefinedName(err, store),
   ],
   ["E0105", undefinedTile], // undef-tile
   ["E0107", anyDefinition], // undef-motion

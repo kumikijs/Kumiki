@@ -454,6 +454,21 @@ reducer yes on=ui.click(B) do= n := 1
       expect(named("test.t")).toEqual(["reducer.yes@6:53", "reducer.yes@6:64"]);
     });
 
+    it.each([
+      ["an if", (a: string, b: string) => `if n > 0 then ${a} else ${b}`],
+      ["a match", (a: string, b: string) => `match Some(n) with | Some(_) -> ${a} | None -> ${b}`],
+      ["a let", (a: string, b: string) => `let yes = 1 in if n > yes then ${a} else ${b}`],
+    ])("resolves them in each branch of %s", (_, branched) => {
+      const src = `slot n : Int = 0
+reducer yes on=ui.click(B) do= n := 1
+reducer no  on=ui.click(B) do= n := 2
+reducer ask on=ui.click(B) do= emit confirm(${branched('{title: "t", onYes: yes}', '{title: "t", onNo: no}')})
+tile B = button(text="b")
+`;
+      const named = refsOf(src, "reducer.ask").map((r) => r.replace(/@.*/, ""));
+      expect(named.filter((r) => r.startsWith("reducer."))).toEqual(["reducer.yes", "reducer.no"]);
+    });
+
     it("resolves a motion prop, which is a string literal, at the name inside the quotes", () => {
       const src = `motion Spin = {from: {rotate: "0deg"}, to: {rotate: "360deg"}, duration: "1s"}
 tile S = box() {motion: "Spin"}

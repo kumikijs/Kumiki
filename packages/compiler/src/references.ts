@@ -284,26 +284,11 @@ class Walker {
           this.expr(en.value, locals);
         }
         return;
-      case "MatchExpr": {
-        this.expr(e.scrutinee, locals);
-        for (const arm of e.arms) {
-          const inner = withPatternBinds(locals, arm.pattern);
-          this.expr(arm.body, inner);
-        }
-        return;
-      }
+      case "MatchExpr":
       case "IfExpr":
-        this.expr(e.cond, locals);
-        this.expr(e.consequent, locals);
-        this.expr(e.alternate, locals);
+      case "LetIn":
+        this.branches(e, locals, (branch, inner) => this.expr(branch, inner));
         return;
-      case "LetIn": {
-        this.expr(e.value, locals);
-        const inner = new Set(locals);
-        inner.add(e.name);
-        this.expr(e.body, inner);
-        return;
-      }
       case "EmitExpr":
         this.add("effect", e.effect, e.effectPos);
         this.effectArgs(e.effect, e.args, locals);
@@ -317,6 +302,28 @@ class Walker {
         if (e.wild === "slot" && this.wildcardsNameSlots) this.add("slot", e.slot, e.slotPos);
         return;
       default:
+        return;
+    }
+  }
+
+  private branches(
+    e: Expr & { kind: "MatchExpr" | "IfExpr" | "LetIn" },
+    locals: ReadonlySet<string>,
+    branch: (e: Expr, locals: ReadonlySet<string>) => void,
+  ): void {
+    switch (e.kind) {
+      case "MatchExpr":
+        this.expr(e.scrutinee, locals);
+        for (const arm of e.arms) branch(arm.body, withPatternBinds(locals, arm.pattern));
+        return;
+      case "IfExpr":
+        this.expr(e.cond, locals);
+        branch(e.consequent, locals);
+        branch(e.alternate, locals);
+        return;
+      case "LetIn":
+        this.expr(e.value, locals);
+        branch(e.body, new Set([...locals, e.name]));
         return;
     }
   }
@@ -377,6 +384,10 @@ class Walker {
 
   private effectArgs(effect: string, args: readonly Expr[], locals: ReadonlySet<string>): void {
     for (const a of args) {
+      if (a.kind === "MatchExpr" || a.kind === "IfExpr" || a.kind === "LetIn") {
+        this.branches(a, locals, (branch, inner) => this.effectArgs(effect, [branch], inner));
+        continue;
+      }
       if (a.kind !== "RecordLit") {
         this.expr(a, locals);
         continue;

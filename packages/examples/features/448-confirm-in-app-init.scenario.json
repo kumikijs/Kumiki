@@ -17,9 +17,9 @@
       }
     },
     {
-      "label": "the button opens the same dialog",
+      "label": "the button opens the dialog the else branch describes",
       "do": { "clickText": "Ask again" },
-      "expect": { "noErrors": true, "domIncludes": ["Resume the draft?"] }
+      "expect": { "noErrors": true, "domIncludes": ["Resume an empty draft?"] }
     },
     {
       "label": "Yes dispatches the reducer onYes names",
