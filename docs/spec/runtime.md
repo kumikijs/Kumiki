@@ -275,7 +275,7 @@ type TileNode = (/* … kind variants … */) & {
   `TileNode`; old compiled output (no keys anywhere) still mounts on a new
   runtime, and an old runtime ignores the fields. That is a statement about the
   fields only: the stdlib helpers the compiler calls to compute a key (the
-  implicit key's `_s.loopKeys`, below) are not forward-compatible, so a new
+  implicit key's `_s.loopMarks`, below) are not forward-compatible, so a new
   compiler's output needs a runtime at least as new as it (see **Migration**).
 - The reconciler uses **all-or-nothing keyed matching per parent**: when every
   child at a given level carries a `key`, the runtime pairs children across
@@ -403,7 +403,7 @@ type TileNode = (/* … kind variants … */) & {
    written in and its ordinal among that definition's loops in source order
    (`App_0`, `App_1`, …), so a blank line or an edit outside that definition
    leaves every key as it was. It joins the parts as `<loop>|<occurrence>|<shown>`
-   with `_s.loopKeys(<list>, "<loop>")`, called once per evaluation of the
+   with `_s.loopMarks(<list>, "<loop>")`, called once per evaluation of the
    loop, and hands iteration *i* the *i*-th entry. The loop name and the
    occurrence hold no `|` and the occurrence is a run of digits, so the three
    parts read back unambiguously and no shown value can spell another
@@ -422,32 +422,41 @@ type TileNode = (/* … kind variants … */) & {
 
    A reorder of elements with **distinct shown values** keeps every key, since
    each is the first occurrence of its shown value, so the reuse guarantees
-   above hold as before. Elements that share a shown value are **alike**: the
-   loop has nothing to tell the first `7` from the second by, so either may take
-   the other's DOM element, and the reconciler pairs them the way that moves the
-   fewest rows. Removing the first `7` of `[7, 3, 7]` moves none: the `3` stays
-   where it is, and the `7` left keeps the second `7`'s element. An insert
-   before a repeated value places only the newcomer. Which of two equal rows a
-   change was made to is not something this can recover: after `[7, 7]` becomes
-   `[7]`, the row left keeps the first element, whichever `7` was removed.
+   above hold as before. Elements that share a shown value which shows **all**
+   of each are equal, and so **alike**: the loop has nothing to tell the first
+   `7` from the second by, so either may take the other's DOM element, and the
+   reconciler pairs them the way that moves the fewest rows. Removing the first
+   `7` of `[7, 3, 7]` moves none: the `3` stays where it is, and the `7` left
+   keeps the second `7`'s element. An insert before a repeated value places only
+   the newcomer. Of two ways that move as few, it takes the one in which more
+   elements keep their key, so a stable sort of `[2, 1, 3, 2]` leaves each `2`
+   its own element, and in a nested loop a row added to one group takes none
+   from the next. Which of two equal rows a change was made to is not something
+   this can recover: after `[7, 7]` becomes `[7]`, the row left keeps the first
+   element, whichever `7` was removed.
 
-   Where **every** element shows alike, that pairing is by position. A record, a
-   Map and a Set add nothing to the shown value, at any depth, so every record
-   shows alike; a variant shows only its tag, so `Done(1)` and `Done(2)` show
-   alike too. Editing a record in place therefore keeps its row's key, and the
-   row's DOM elements with it, whether the record is the element or sits inside
-   one, as in an `.entries` pair, whose key still tells its row from the others.
-   In a list paired by position, a reorder, insert or remove patches rows in
-   place instead of moving them: the guarantees above (minimum moves, `<input>`
-   focus and caret, an open `<select>`, IME composition) do not hold for it. A
-   reorderable list of records wants an explicit key, `{key: t.id}`.
+   An element whose shown value leaves a part out is alike to no other, and is
+   paired by its key alone. A record, a Map and a Set add nothing to the shown
+   value, at any depth, and a variant shows only its tag, so records, and
+   `Done(1)` and `Done(2)`, are told apart by their occurrence: their place
+   among the elements of the list that show the same. Editing a record in place
+   therefore keeps its row's key, and the row's DOM elements with it, whether
+   the record is the element or sits inside one, as in an `.entries` pair, whose
+   key still tells its row from the others. So does hiding a row with `when`: the
+   occurrence counts the elements of the list, not the rows drawn. A reorder,
+   insert or remove, though, patches rows in place instead of moving them: the
+   guarantees above (minimum moves, `<input>` focus and caret, an open
+   `<select>`, IME composition) do not hold for such a list. A reorderable list
+   of records wants an explicit key, `{key: t.id}`.
 
-   *Informative:* a tile keyed this way carries `alike` beside its `key`, the
-   same text with the occurrence left out (`<loop>||<shown>`), and in a list
-   item 3 keys, `alike` is composed as `key` is. The keys stay unique, so the
-   duplicate-key panic of item 1 never fires for them. A pass over a long list
-   of few distinct values, where more than 2^18 pairs of rows would have to be
-   weighed, pairs alike rows by occurrence instead.
+   *Informative:* a tile keyed after an element its key shows all of carries
+   `alike` beside its `key`, the same text with the occurrence left out
+   (`<loop>||<shown>`). In a list item 3 keys, `alike` is composed as `key` is,
+   from the `alike` of each part that has one and the `key` of each that has
+   not, so equal items under two records are not alike. The keys stay unique, so
+   the duplicate-key panic of item 1 never fires for them. A pass over a long
+   list of few distinct values, where more than 2^18 pairs of rows would have to
+   be weighed, chooses the rows that stay by key alone.
 
    Explicit keys always win. Nested `for` loops overwrite the enclosing
    implicit key with the inner loop's, so a tile call under `for i in inner` is
@@ -517,8 +526,8 @@ runtime release raises the compiler's range on it, so a compiler installed
 from the registry brings a runtime at least as new.
 An old compiler's output runs on a new runtime; one that writes no `alike` has
 its equal rows paired by occurrence. A new compiler's output needs
-a runtime at least as new: it calls `_s.loopKeys`, which an older runtime does
-not have, and fails at the first render with `_s.loopKeys is not a function`.
+a runtime at least as new: it calls `_s.loopMarks`, which an older runtime does
+not have, and fails at the first render with `_s.loopMarks is not a function`.
 The reorder-stable-reuse guarantees (survives `<select>` value, `<input>`
 focus and caret, and event listeners across insert/remove/reorder) require
 both.

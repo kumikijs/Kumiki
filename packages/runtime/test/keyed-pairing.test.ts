@@ -86,6 +86,37 @@ describe("pairKeyedChildren", () => {
     }
   });
 
+  it("keeps every element for its own key through a stable sort, for every short list", () => {
+    for (const from of wordsOf("abc", 5)) {
+      const to = [...from].sort().join("");
+      const olds = looped(from).map((node) => node.key);
+      expect(pair(from, to).oldIndexOf, `${from} to ${to}`).toEqual(
+        looped(to).map((node) => olds.indexOf(node.key)),
+      );
+    }
+  });
+
+  it("takes no element from a node that keeps its key when a row beside it goes", () => {
+    // The two groups of a nested loop, each holding an `a`: the second loses its own `b`.
+    const at = (group: number, letter: string): TileNode => ({
+      kind: "text",
+      text: letter,
+      key: `["G|${group}|g","L|1|${letter}"]`,
+      alike: `["G||g","L||${letter}"]`,
+    });
+    const { oldIndexOf } = pairKeyedChildren(
+      [at(1, "a"), at(1, "b"), at(2, "a"), at(2, "b")],
+      [at(1, "b"), at(2, "a"), at(2, "b")],
+    );
+    expect(oldIndexOf).toEqual([1, 2, 3]);
+  });
+
+  it("keeps the element of a node whose key stays where its `alike` goes", () => {
+    // An empty List of records that takes its first: the key still shows `[]`, and no longer all.
+    const after: TileNode = { kind: "text", text: "a", key: "L|1|a" };
+    expect(pairKeyedChildren(looped("a"), [after]).oldIndexOf).toEqual([0]);
+  });
+
   it("pairs nodes with no `alike` by their key alone", () => {
     const { oldIndexOf, stays } = pairKeyedChildren(keyed("abc"), keyed("cabd"));
     expect(oldIndexOf).toEqual([2, 0, 1, -1]);

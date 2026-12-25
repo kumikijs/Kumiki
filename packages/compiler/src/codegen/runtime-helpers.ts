@@ -33,13 +33,13 @@ function _named(node, name) {
 // A \`for\` whose nodes read its key renders through this, so a nest of them adds one
 // call and one function to the module a level, as deep as the parser lets them nest.
 function _loop(loop, xs, render) {
-  const keys = _s.loopKeys(xs, loop);
-  return xs.map((x, i) => render(x, keys[i]));
+  const marks = _s.loopMarks(xs, loop);
+  return xs.map((x, i) => render(x, marks[i]));
 }
-// Nodes of equal elements differ only in the occurrence their keys count, so \`alike\` is the key
-// without it: whichever of them the reconciler moves the least for may take another's element.
-function _lk(node, key) {
-  return _wk(node, key, key.replace(/\\|\\d+\\|/, "||"));
+// \`alike\` is what equal elements share where their keys tell them apart, so whichever of their
+// nodes the reconciler moves the least for may take another's element.
+function _lk(node, mark) {
+  return _wk(node, mark.key, mark.alike);
 }
 function _wk(node, key, alike) {
   if (node === null || node === undefined) return node;
