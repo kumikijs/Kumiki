@@ -57,6 +57,21 @@ describe("a failed storage-family effect delivers its declared Text to .err", ()
     expect(text).not.toContain("[object Object]");
   });
 
+  it("a host provider's err is retried as the Text it is read as, whatever `status` it has", async () => {
+    const app = await loadSource(
+      failingAtBoot("storage.write", `{key: "k", value: "v"}`, "retry=linear(3, 1ms)"),
+    );
+    const provider = vi.fn(
+      async (): Promise<EffectResult> => ({
+        kind: "err",
+        value: { status: 404, message: "gone" },
+      }),
+    );
+    const text = await problemShown(app, { "storage.write": provider });
+    expect(text).toContain("problem: gone");
+    expect(provider).toHaveBeenCalledTimes(3);
+  });
+
   it("a host provider for indexed.write that returns a Text err passes it through unchanged", async () => {
     const app = await loadSource(
       failingAtBoot("indexed.write", `{store: "notes", key: "k", value: "v"}`),
