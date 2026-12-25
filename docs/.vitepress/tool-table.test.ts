@@ -57,6 +57,13 @@ describe("the spec's MCP tool table", () => {
       ],
     },
     {
+      table: "one argument given twice in place of another",
+      rows: ["| `kumiki_view` | `path: string, path: string, withDeps?: bool` | |", SPEC_LIST],
+      problems: [
+        "kumiki_view's row gives (path, path, withDeps?), and the tool takes (path, name, withDeps?)",
+      ],
+    },
+    {
       table: "an optional argument given as required",
       rows: ["| `kumiki_view` | `path: string, name: string, withDeps: bool` | |", SPEC_LIST],
       problems: [

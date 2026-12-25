@@ -388,7 +388,7 @@ The tools provided (an argument marked `?` may be left out):
 | `kumiki_smoke` | `source?: string, path?: string, capabilities?: string[]` | the verdict of `kumiki smoke` ([Testing](./testing.md)); then the compile's warnings, if any |
 | `kumiki_run_scenario` | `scenario: object, source?: string, path?: string, capabilities?: string[]` | the per-step trace of `kumiki run` ([Testing](./testing.md)); then the compile's warnings, if any |
 | `kumiki_test` | `path: string, filter?: string, capabilities?: string[]` | pass/fail report of the file's `test` definitions (JSON); then the compile's warnings, if any |
-| `kumiki_fix` | `path: string, apply?: bool, only?: string, capabilities?: string[]` | the proposed patches, one per line, or with `apply` what was written and the diagnostics that remain (JSON); `only` limits it to one code |
+| `kumiki_fix` | `path: string, apply?: bool, only?: string, capabilities?: string[]` | each diagnostic on a line, with the repair of one that has any on an indented `fix: …` line under it; or, with `apply`, what was written and the diagnostics that remain (JSON). `only` limits it to one code |
 | `kumiki_auto_patch` | `path: string, testName: string, apply?: bool, capabilities?: string[]` | the outcome of repairing the file from that failing test (JSON); its `status` says what was proposed, written or refused |
 | `kumiki_list` | `path: string, layer?: string` | list of definition names |
 | `kumiki_view` | `path: string, name: string, withDeps?: bool` | definition text |
@@ -410,6 +410,10 @@ The tools provided (an argument marked `?` may be left out):
 | `kumiki_spec_search` | `query: string` | the spec lines containing the query, as `doc:line  text` |
 
 <!-- tools:end -->
+
+The `name` of a definition is its qualified name, `<layer>.<name>` (`slot.count`). `kumiki_add` takes the bare name (`count`), beside `layer`, and so does the `newName` of `kumiki_rename`.
+
+`capabilities` are the project-registered capabilities `app.caps` may name ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)). Left out, they are the ones the nearest `kumiki.caps.json` at or above `path` registers, and none for a `source`.
 
 `kumiki_list`, `kumiki_view`, `kumiki_replace`, `kumiki_edit`, `kumiki_rename` and `kumiki_remove` take a definition from its first token to its last, as the CLI verbs of the same names do (§9.2.1, §9.2.2).
 

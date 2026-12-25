@@ -390,7 +390,7 @@ npx @kumikijs/mcp
 | `kumiki_smoke` | `source?: string, path?: string, capabilities?: string[]` | `kumiki smoke` の判定（[テスト](./testing.md)）。コンパイルの警告があれば続けて返す |
 | `kumiki_run_scenario` | `scenario: object, source?: string, path?: string, capabilities?: string[]` | `kumiki run` のステップごとの trace（[テスト](./testing.md)）。コンパイルの警告があれば続けて返す |
 | `kumiki_test` | `path: string, filter?: string, capabilities?: string[]` | ファイルの `test` 定義の合否レポート（JSON）。コンパイルの警告があれば続けて返す |
-| `kumiki_fix` | `path: string, apply?: bool, only?: string, capabilities?: string[]` | 提案された patch。1 行に 1 つ。`apply` なら書き込んだ内容と残った診断（JSON）。`only` は対象を 1 つのコードに絞る |
+| `kumiki_fix` | `path: string, apply?: bool, only?: string, capabilities?: string[]` | 診断を 1 行に 1 つ。修復がある診断には、字下げした `fix: …` の行でその修復が続く。`apply` なら書き込んだ内容と残った診断（JSON）。`only` は対象を 1 つのコードに絞る |
 | `kumiki_auto_patch` | `path: string, testName: string, apply?: bool, capabilities?: string[]` | 失敗しているそのテストからファイルを修復した結果（JSON）。提案・書き込み・拒否のどれになったかは `status` が示す |
 | `kumiki_list` | `path: string, layer?: string` | 定義名リスト |
 | `kumiki_view` | `path: string, name: string, withDeps?: bool` | 定義テキスト |
@@ -412,6 +412,10 @@ npx @kumikijs/mcp
 | `kumiki_spec_search` | `query: string` | クエリを含む仕様の行。`doc:line  text` の形 |
 
 <!-- tools:end -->
+
+定義の `name` は修飾名 `<layer>.<name>`（`slot.count`）である。`kumiki_add` は `layer` と並べて修飾なしの名前（`count`）を受け取り、`kumiki_rename` の `newName` も修飾なしである。
+
+`capabilities` は、`app.caps` に書けるプロジェクト登録の capability である（[標準 capability](./stdlib.md#_2-5-standard-capabilities)）。省略すると、`path` の位置かその上で最も近い `kumiki.caps.json` が登録するものになり、`source` では空になる。
 
 `kumiki_list`・`kumiki_view`・`kumiki_replace`・`kumiki_edit`・`kumiki_rename`・`kumiki_remove` は、同名の CLI verb と同じく、定義を最初のトークンから最後のトークンまでとして扱う（§9.2.1・§9.2.2）。
 

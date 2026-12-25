@@ -14,7 +14,7 @@ const declaredArgs = (cell: string | undefined): string[] =>
 const shown = (args: string[]) => (args.length > 0 ? `(${args.join(", ")})` : "no arguments");
 
 const sameArgs = (a: string[], b: string[]) =>
-  a.length === b.length && a.every((arg) => b.includes(arg));
+  a.length === b.length && a.every((arg) => b.includes(arg)) && b.every((arg) => a.includes(arg));
 
 function tableProblems(md: MarkdownRenderer, page: string, tools: RegisteredTool[]): string[] {
   const table = markedTableRows(md.parse(page, {}), START, END);
