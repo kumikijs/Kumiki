@@ -1906,7 +1906,7 @@ effect persist cap=storage.write in=Map(ItemId, Item) out=Result(Unit, Text)
 - `its map-request names no "key"`, at a record or map literal: `{value: $1}`, `{}`.
 - `its key is <type>, not Text`, at the key's value, or where the type is written. A `nominal` over `Text` is a `Text` here.
 
-Each branch of an `if` or `match` and the body of a `let` is a request of its own. A field the request does not have is [E0215](#e0215-unknown-record-field), which lists the fields it has, so `{k: $1}` is that error alone. A request whose type is not known here, such as a map literal with a computed key, is left to the handler, as is a `key` that turns out empty.
+Each branch of an `if` or `match` and the body of a `let` is a request of its own. A field the request does not have is [E0215](#e0215-unknown-record-field), which lists the fields it has, so `{k: $1}` is that error alone. A request whose type is not known here, such as a map literal with a computed key, is left to the handler, as is a `key` that turns out empty. So is a `Map` that may hold a `Text` under `key`, since it runs as the object a record does: a `Map(Text, Text)` is left to the handler, and a `Map(ItemId, Item)` is refused.
 
 **Fix**: Write a `map-request` that names the key the value is stored under: `map-request={key: "items", value: $1}`.
 

@@ -6,6 +6,8 @@ type Draft  = {key: Text, value: Int}
 type Named  = {name: Text}
 type Nothing = Unit
 fn asDraft(name: Text) -> Draft = {key: name, value: 1}
+fn asMap(name: Text) -> Map(Text, Text) = {"key": name, "value": "v"}
+fn counts(name: Text) -> Map(Text, Int) = {"key": 1, "value": 2}
 fn named(name: Text) -> Named = {name: name}
 effect store ${effect}
 tile B = button(text="b")
@@ -37,6 +39,17 @@ describe.each(["storage.write", "session.write"])("an effect on %s", (cap) => {
     ["a remove it builds", "in=NoteId map-request={key: $1}"],
     ["one a map literal builds", 'in=Int map-request={"key": "n", "value": $1}'],
     ["one a fn returns", "in=Text map-request=asDraft($1)"],
+    ["a Map that may hold it", "in=Map(Text, Text)"],
+    ["a Map of a nominal over Text that may hold it", "in=Map(NoteId, NoteId)"],
+    ["a Map a fn returns that may hold it", "in=Text map-request=asMap($1)"],
+    [
+      "a Map a let binds that may hold it",
+      'in=Text map-request=let r = {"key": $1, "value": "v"} in r',
+    ],
+    [
+      "a Map of values of two types a let binds",
+      'in=Int map-request=let r = {"key": "n", "value": $1} in r',
+    ],
     [
       "either, by a condition",
       'in=Int map-request=if $1 > 0 then {key: "n", value: $1} else {key: "n"}',
@@ -53,6 +66,11 @@ describe.each(["storage.write", "session.write"])("an effect on %s", (cap) => {
       'its input is Map(Text, Int), which has no field "key"',
       "Map(Text, Int)",
     ],
+    [
+      "in=Map(Int, Text)",
+      'its input is Map(Int, Text), which has no field "key"',
+      "Map(Int, Text)",
+    ],
     ["in=Named", 'its input is Named, which has no field "key"', "Named"],
     ["in={key: Int}", "its key is Int, not Text", "{key: Int}"],
   ])("refuses %s with no map-request", (declared, why, text) => {
@@ -65,6 +83,7 @@ describe.each(["storage.write", "session.write"])("an effect on %s", (cap) => {
     ["$1", 'its map-request is Text, which has no field "key"', "$1"],
     ["()", 'its map-request is Unit, which has no field "key"', "()"],
     ["named($1)", 'its map-request is Named, which has no field "key"', "named($1)"],
+    ["counts($1)", 'its map-request is Map(Text, Int), which has no field "key"', "counts($1)"],
     ["{key: 3, value: $1}", "its key is Int, not Text", "3"],
     ['{"key": 3}', "its key is Int, not Text", "3"],
     [

@@ -212,6 +212,17 @@ function refuseStorageWrite(eff: EffectDef, why: string, pos: Pos, errors: Kumik
   });
 }
 
+function mayBeText(type: TypeExpr | undefined, sym: SymbolTable): boolean {
+  return type === undefined || isOpaque(type, sym) || isPrimNamed(type, sym, "Text");
+}
+
+/** Whether `type` is a `Map`, which runs as the object a record does, that may hold a `Text` key. */
+function mayHoldTextKey(type: TypeExpr | null, sym: SymbolTable): boolean {
+  if (type?.kind !== "TypeApp" || type.name !== "Map") return false;
+  const [keys, values] = type.args;
+  return mayBeText(keys, sym) && mayBeText(values, sym);
+}
+
 function checkStorageKey(
   type: TypeExpr | null,
   pos: Pos,
@@ -219,7 +230,7 @@ function checkStorageKey(
   sym: SymbolTable,
   errors: KumikiError[],
 ): void {
-  if (type === null || isOpaque(type, sym) || isPrimNamed(type, sym, "Text")) return;
+  if (type === null || mayBeText(type, sym)) return;
   refuseStorageWrite(eff, `its key is ${typeToString(type)}, not Text`, pos, errors);
 }
 
@@ -232,7 +243,7 @@ function checkStorageType(
   errors: KumikiError[],
 ): void {
   const record = unaliasType(type, sym);
-  if (type === null || isOpaque(type, sym)) return;
+  if (type === null || isOpaque(type, sym) || mayHoldTextKey(record, sym)) return;
   const key = record?.kind === "TypeRecord" ? recordFieldType(record, "key") : null;
   if (key !== null) checkStorageKey(key, pos, eff, sym, errors);
   else {
