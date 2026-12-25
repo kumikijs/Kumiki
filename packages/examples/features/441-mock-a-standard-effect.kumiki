@@ -1,0 +1,45 @@
+# Feature (testing.md): a test's `mocks` names a standard effect as it names a
+# declared one.
+#
+# `share` emits `toast` and `log`, which no program declares, and three reducers
+# run on what they answer. A test reaches those reducers by mocking the effects
+# under their own names. A standard effect answers `Unit`, so its ok is written
+# `ok(())`. An effect left out of `mocks` stays in `expect.effects`.
+
+slot told    : Text = "nothing yet"
+slot entries : Int  = 0
+
+reducer share      on=ui.click(ShareBtn) do= emit toast({kind: "success", text: "Shared"})
+                                             emit log({level: "info", message: "shared", data: {}})
+reducer wasToasted on=toast.ok(_, _)     do= told := "told"
+reducer notToasted on=toast.err(_, _)    do= told := "could not tell"
+reducer wasLogged  on=log.ok(_, _)       do= entries := entries + 1
+
+tile ShareBtn = button(text="Share") {id: "share"}
+tile App = column(ShareBtn, text(told), text("entries " + entries.show)) {pad: "lg", gap: "md"}
+
+app MockAStandardEffect
+    caps   = [notification.show, log.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test each-answer-runs-its-reducer =
+    reducer-test share
+        given  = {slots: {told: "nothing yet", entries: 0},
+                  event: {type: ui.click, target: ShareBtn},
+                  mocks: {toast: ok(()), log: ok(())}}
+        expect = {slots: {told: "told", entries: 1}, effects: []}
+
+test a-failed-toast-runs-its-reducer =
+    reducer-test share
+        given  = {slots: {told: "nothing yet", entries: 0},
+                  event: {type: ui.click, target: ShareBtn},
+                  mocks: {toast: err("no banner here")}}
+        expect = {slots: {told: "could not tell", entries: 0},
+                  effects: [log({level: "info", message: "shared", data: {}})]}
+
+test a-replayed-share-is-answered =
+    episode-test
+        load   = "441-mock-a-standard-effect.fixture.jsonl"
+        mocks  = {toast: from-log, log: ok(())}
+        expect = {slots-equal: from-log, no-panics: true, no-errors: true}
