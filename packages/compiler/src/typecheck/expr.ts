@@ -478,12 +478,14 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         errors.push(fieldCallError(raw, rt, e.method, e.pos));
         lacksMember = true;
       } else if (!KNOWN_METHODS.has(e.method)) {
-        errors.push({
-          code: "E0801",
-          kind: "unimplemented-method",
-          message: `Method ".${e.method}" is not implemented by the runtime`,
-          pos: e.pos,
-        });
+        if (!startsAtUndefinedName(e.receiver, inReceiver)) {
+          errors.push({
+            code: "E0801",
+            kind: "unimplemented-method",
+            message: `Method ".${e.method}" is not implemented by the runtime`,
+            pos: e.pos,
+          });
+        }
       } else {
         if (rt && member === "unknown") {
           errors.push(undefMemberError(raw, rt, e.method, e.pos, sym));
@@ -957,6 +959,31 @@ function checkBinOpOperands(
 }
 
 /** A condition — `if`, `when`, `!` — must be a `Bool` when its type is known. */
+/**
+ * Whether the chain `receiver` ends starts at a name `reported` calls undefined, as `math.pi` does
+ * where no `math` is. The method called on it is then no second mistake: the author meant another
+ * name or none at all, and either decides which methods there are.
+ */
+function startsAtUndefinedName(receiver: Expr, reported: readonly KumikiError[]): boolean {
+  switch (receiver.kind) {
+    case "FieldAccess":
+    case "Index":
+      return startsAtUndefinedName(receiver.base, reported);
+    case "MethodCall":
+      return startsAtUndefinedName(receiver.receiver, reported);
+    case "Ref":
+    case "Call":
+      return reported.some(
+        (d) =>
+          (d.kind === "undef-ref" || d.kind === "undef-call") &&
+          d.pos.line === receiver.pos.line &&
+          d.pos.col === receiver.pos.col,
+      );
+    default:
+      return false;
+  }
+}
+
 export function checkCondition(
   e: Expr,
   t: TypeExpr | null,
