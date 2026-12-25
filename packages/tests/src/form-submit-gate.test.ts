@@ -308,6 +308,56 @@ slot b : Text where nonempty = ""`,
       fields: `input(bind=form.name, id="e")`,
       says: "the field bound to form fails its validation",
     },
+    {
+      name: "the slot after its failing field, when it fails in both",
+      slots: `slot form : {name: Text where nonempty, code: Text where nonempty} = {name: "", code: ""}`,
+      fields: `input(bind=form.name, id="e")`,
+      says: "the fields bound to form.name, form fail their validation",
+    },
+    {
+      name: "the slot after its last field, before the slot bound next",
+      slots: `slot form : {x: Text where nonempty, y: Text, code: Text where nonempty} = {x: "", y: "", code: ""}
+slot last : Text where nonempty = ""`,
+      fields: `input(bind=form.x, id="e"), input(bind=form.y), input(bind=last)`,
+      says: "the fields bound to form.x, form, last fail their validation",
+    },
+    {
+      name: "the slot, when another field of a bound List element fails too",
+      slots: `slot rows : List({email: Text where email, name: Text where nonempty}) = [{email: "", name: ""}]`,
+      fields: `input(bind=rows[0].email, id="e")`,
+      says: "the fields bound to rows[0].email, rows fail their validation",
+    },
+    {
+      name: "the slot, when another element of a bound List fails too",
+      slots: `slot rows : List({email: Text where email}) = [{email: ""}, {email: ""}]`,
+      fields: `input(bind=rows[0].email, id="e")`,
+      says: "the fields bound to rows[0].email, rows fail their validation",
+    },
+    {
+      name: "the slot, when another entry of a bound Map fails too",
+      slots: `slot rows : Map(Text, {email: Text where email}) = {"a": {email: ""}, "b": {email: ""}}`,
+      fields: `input(bind=rows["a"].email, id="e")`,
+      says: 'the fields bound to rows["a"].email, rows fail their validation',
+    },
+    {
+      name: "the slot, when the key of a bound Map entry fails too",
+      slots: `slot rows : Map(Text where nonempty, {email: Text where email}) = {"": {email: ""}}`,
+      fields: `input(bind=rows[""].email, id="e")`,
+      says: 'the fields bound to rows[""].email, rows fail their validation',
+    },
+    {
+      name: "the slot, when what an Option holds fails beside a bound field of it",
+      slots: `type Card = {name: Text where nonempty, code: Text where nonempty}
+slot card : Option(Card) = Some({name: "", code: ""})`,
+      fields: `input(bind=card.get.name, id="e")`,
+      says: "the fields bound to card.get.name, card fail their validation",
+    },
+    {
+      name: "the failing field alone, when every other part of its slot passes",
+      slots: `slot rows : List({email: Text where email, tags: Map(Text where nonempty, Text)}) = [{email: "", tags: {"a": ""}}, {email: "a@example.com", tags: {}}]`,
+      fields: `input(bind=rows[0].email, id="e"), input(bind=rows[0].tags["a"])`,
+      says: "the field bound to rows[0].email fails its validation",
+    },
   ])("names $name", async ({ slots, fields, fill: typed, says }) => {
     const report = await run(
       program(
