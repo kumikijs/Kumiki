@@ -18,10 +18,11 @@ type Manifest = {
 const manifestIn = (dir: string): Manifest =>
   JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as Manifest;
 
-function run(command: string, args: readonly string[], cwd: string): void {
-  const done = spawnSync(command, args, { cwd, encoding: "utf8" });
+/** Through a shell, since on Windows pnpm is usually a `.cmd` shim, which nothing else can start. */
+function run(command: string, cwd: string): void {
+  const done = spawnSync(command, { cwd, encoding: "utf8", shell: true });
   if (done.status !== 0) {
-    throw done.error ?? new Error(`${command} ${args.join(" ")}:\n${done.stdout}${done.stderr}`);
+    throw done.error ?? new Error(`${command}:\n${done.stdout}${done.stderr}`);
   }
 }
 
@@ -38,11 +39,10 @@ export function installPacked(): { dir: string; bin: string; remove: () => void 
   for (const p of INSTALLED) {
     const source = join(packagesDir, p);
     const { name, dependencies, peerDependencies } = manifestIn(source);
-    const target = join(modules, name);
-    mkdirSync(target, { recursive: true });
-    const tarball = join(dir, `${p}.tgz`);
-    run("pnpm", ["pack", "--out", tarball], source);
-    run("tar", ["-xzf", tarball, "-C", target, "--strip-components=1"], dir);
+    mkdirSync(join(modules, name), { recursive: true });
+    run(`pnpm pack --out "${join(dir, `${p}.tgz`)}"`, source);
+    // Named from `dir`: GNU tar reads the colon of a Windows drive as the end of a host name.
+    run(`tar -xzf ${p}.tgz -C node_modules/${name} --strip-components=1`, dir);
     for (const dep of Object.keys({ ...dependencies, ...peerDependencies })) {
       if (names.has(dep) || linked.has(dep)) continue;
       linked.add(dep);
