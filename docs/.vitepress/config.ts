@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { createMarkdownRenderer, defineConfig } from "vitepress";
+import { appTableProblems } from "./app-table";
 import { escapedBacktickProblems } from "./code-spans";
 import { codeTableProblems } from "./code-table";
 import { exampleTableProblems } from "./example-table";
@@ -39,6 +40,18 @@ export default defineConfig({
     if (exampleProblems.length > 0) {
       throw new Error(
         `The spec index's examples table disagrees with packages/examples/features:\n${exampleProblems.join("\n")}`,
+      );
+    }
+    const examplesRoot = join(site.root, "../packages/examples");
+    const apps = readdirSync(join(examplesRoot, "apps"), { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name);
+    const appProblems = ["README.md", "README.ja.md"].flatMap((page) =>
+      appTableProblems(md, page, readFileSync(join(examplesRoot, page), "utf8"), apps),
+    );
+    if (appProblems.length > 0) {
+      throw new Error(
+        `The apps table in packages/examples disagrees with its apps:\n${appProblems.join("\n")}`,
       );
     }
     const spans = escapedBacktickProblems(md, site.pages, read);
