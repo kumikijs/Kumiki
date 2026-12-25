@@ -222,7 +222,8 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
       vars: { ${varsJs} },
       trial: (_b) => {
         ${binds}
-        const _init = { slots: ${initSlotsJs} };
+        ${resetLiveJs(initSlotsJs)}
+        const _init = { slots: { ...App.live } };
         const _event = ${eventJs};
         return ${invariantJs};
       },${runOpts ? ` ${runOpts},` : ""}

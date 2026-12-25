@@ -20,7 +20,6 @@ const inReducer = (body: string, defs = ""): string => withReducer(`${DEFS}\n${d
 const SKIPPING: [where: string, src: string, text: string][] = [
   ["a parse-int written to the slot", inReducer("p := t.parse-int"), "t.parse-int"],
   ["parse-int called with parentheses", inReducer("p := t.parse-int()"), "t.parse-int()"],
-  ["parse-int with an argument", inReducer("p := t.parse-int(10)"), "t.parse-int(10)"],
   ["Int.parse", inReducer("p := Int.parse(t)"), "Int.parse(t)"],
   [
     "a parse-float into a refined Float",

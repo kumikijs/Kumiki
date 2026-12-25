@@ -7,6 +7,7 @@ export {
   isPerTileFamily,
   PER_TILE_FAMILIES,
   PER_TILE_FAMILY_SHARED,
+  TEXT_ARG_BUILTINS,
   TILE_FAMILY,
   type TileFamily,
   tileModule,

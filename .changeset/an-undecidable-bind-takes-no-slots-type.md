@@ -11,4 +11,4 @@ a spurious `E0108`. The member was lowered by the slot's type too: beside a
 wrote `undefined`, where it now writes `3`. Such a bind is now undecidable, as
 it already was when no slot shared its name. The same holds for every bind that
 can have no type of its own: a `let` statement, a `for` bind, a match-arm
-pattern and an effect trigger's later payload binds (`on=e.ok(_, key)`).
+pattern and a bind of an effect's result that has no declared type.

@@ -20,6 +20,7 @@ import {
   tileExpansion,
   treeExpansion,
 } from "./def-graph.ts";
+import { keyedByPlace } from "./loop-places.ts";
 import { MAX_NESTING_DEPTH } from "./parser.ts";
 import { buildDefIndex, type DefIndex, referencesIn } from "./references.ts";
 import { isReservedTypeName, STDLIB_TYPES } from "./stdlib-types.ts";
@@ -270,9 +271,10 @@ function checkCycles(
   errors: KumikiError[],
 ): void {
   const tiles = program.defs.filter((d): d is TileDef => d.kind === "TileDef");
+  const places = keyedByPlace((name) => sym.tiles.get(name));
   const tileGraph = new Map<string, TileExpansion>();
   for (const [name, def] of sym.tiles) {
-    const { depth, edges } = tileExpansion(def);
+    const { depth, edges } = tileExpansion(def, places);
     tileGraph.set(name, { depth, edges: edges.filter((e) => sym.tiles.has(e.to)) });
   }
   const tileEdges = (name: string): readonly PlacedEdge[] => tileGraph.get(name)?.edges ?? [];
@@ -289,7 +291,7 @@ function checkCycles(
   }
   const expectedTrees = program.defs.flatMap((d) =>
     d.kind === "TestDef" && d.testKind === "tile-test" && d.expect && isTileExpr(d.expect)
-      ? [{ test: d.name, ...treeExpansion(d.expect, d.expectDepth ?? 0) }]
+      ? [{ test: d.name, ...treeExpansion(d.expect, d.expectDepth ?? 0, places) }]
       : [],
   );
   checkTileDepth(tileGraph, expectedTrees, errors);

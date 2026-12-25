@@ -32,6 +32,18 @@ export function effectPayloadType(
   return out;
 }
 
+/**
+ * The type of each bind of an effect's outcome trigger, in order: what the effect answered, and the
+ * input it was emitted with. `null` for one the checker leaves untyped: an `.err` off a capability
+ * that does not fail with `Text`, and any bind of an effect the program does not declare.
+ */
+export function effectBindTypes(
+  { effect, outcome }: { effect: string; outcome: "ok" | "err" },
+  sym: SymbolTable,
+): [answer: TypeExpr | null, input: TypeExpr | null] {
+  return [effectPayloadType(effect, outcome, sym), sym.effects.get(effect)?.inType ?? null];
+}
+
 export function effectOutcomeType(
   effect: string,
   outcome: "ok" | "err",
