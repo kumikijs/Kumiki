@@ -57,7 +57,10 @@ function emittedNames(app: AppDef, reducers: ReducerDef[]): Set<string> {
   return emits;
 }
 
-/** Whether the app moves between routes, or has one that is not the page at `/`. */
+/**
+ * Whether the app moves between routes, has one that is not the page at `/`, or tells a path no
+ * route matches from `/`.
+ */
 export function usesRouter(
   app: AppDef,
   reducers: ReducerDef[],
@@ -72,6 +75,7 @@ export function usesRouter(
     emits.has("scroll-to") ||
     usedTiles.has("link") ||
     usedTiles.has("route-outlet") ||
+    reducers.some((r) => r.on.kind === "LifecycleEvent" && r.on.routePattern?.pattern === "/404") ||
     app.routes.some((r) => r.tile.startsWith(">>") || (r.path !== "/" && r.path !== "/404"))
   );
 }

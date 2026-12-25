@@ -67,6 +67,56 @@ reducer mounted on=tile.mount(NotFound) do= log := log + "mounted;"`),
   });
 });
 
+describe("the link on the built-in page", () => {
+  const shownAt = async (routes: string) => {
+    const { root } = await mountSource(
+      `tile Dash = page(heading("Dash"))
+app Site
+    caps   = []
+    routes = ${routes}
+    init   = []
+`,
+      "/dash/typo",
+    );
+    return texts(root);
+  };
+
+  it.each([
+    ['{"/dash" -> Dash, "/" -> Dash}', BUILT_IN],
+    ['{"/dash" -> Dash, "/" ->> "/dash"}', BUILT_IN],
+    ['{"/dash" -> Dash}', ["Not found"]],
+    ['{"/dash" -> Dash, "/:page" -> Dash}', ["Not found"]],
+  ])("is there where some route takes /: %s", async (routes, want) => {
+    expect(await shownAt(routes)).toEqual(want);
+  });
+});
+
+describe("an app of one page, with nothing that moves off it", () => {
+  const onePage = (more = "") => `slot n : Int = 0
+${more}
+tile Home = page(heading("Hi " + n.show))
+app Widget
+    caps   = []
+    routes = {"/" -> Home}
+    init   = []
+`;
+
+  it("is that page at every path, mounted, served and hydrated", async () => {
+    const { root } = await mountSource(onePage(), "/pricing");
+    expect(texts(root)).toEqual(["Hi 0"]);
+    const served = await renderToString(await loadSource(onePage()), { route: "/pricing" });
+    expect(served.html).toContain("Hi 0");
+    expect(texts((await hydrateSource(onePage(), "/pricing")).root)).toEqual(["Hi 0"]);
+  });
+
+  it("shows the built-in page once a reducer tells an unmatched path from /", async () => {
+    const missed = `reducer missed on=route.enter("/404") do= n := n + 1`;
+    const { app, root } = await mountSource(onePage(missed), "/nowhere");
+    expect(texts(root)).toEqual(BUILT_IN);
+    expect(app.live?.n).toBe(1);
+  });
+});
+
 it("an app that declares /404 shows its own tile", async () => {
   const { root } = await mountSource(
     appOf(`tile Lost = page(heading("Lost"))`, ', "/404" -> Lost'),

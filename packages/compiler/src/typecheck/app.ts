@@ -55,6 +55,17 @@ export function checkApp(
     checkRouteTargetArity(r, `Route "${r.path}"`, sym, errors);
   }
   checkRedirects(app.routes, errors);
+  for (const r of app.routes) {
+    if (r.path === "/404" || r.path.split("/").filter(Boolean).join("/") !== "404") continue;
+    errors.push({
+      code: "E0001",
+      kind: "404-spelling",
+      message:
+        `Route "${r.path}" is not the page for the paths no route matches, which only an entry ` +
+        `written "/404" is — write "/404"`,
+      pos: r.pathPos,
+    });
+  }
   const notFound = notFoundEntry(app.routes);
   if (notFound?.tile.startsWith(">>")) {
     errors.push({

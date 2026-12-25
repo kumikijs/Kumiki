@@ -251,10 +251,13 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     lines.push(`App._coverage = ${coverageJs(tests, ctx, app.http)};`);
   }
 
-  // A build that leaves the router out shows the one route it has at every path.
-  const routes = !opts.runtimeModulesDir || usesRouter(app, reducers, ctx.usedTiles);
-  if (routes && !app.routes.some((r) => r.path === "/404")) {
-    lines.push(`App.routes.push(${builtInNotFoundJs(ctx)});`);
+  if (!app.routes.some((r) => r.path === "/404")) {
+    if (usesRouter(app, reducers, ctx.usedTiles)) {
+      lines.push(`App.routes.push(${builtInNotFoundJs(app.routes, ctx)});`);
+    } else {
+      // An app of one page is that page at every path, as its build is, which has no router.
+      lines.push(`App.routes.push({ ...App.routes[0], pattern: "/404" });`);
+    }
   }
 
   lines.splice(refinementsAt, 0, ...ctx.refinements.decls, ...ctx.decoders.decls);

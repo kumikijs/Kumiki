@@ -92,6 +92,17 @@ describe("modular runtime emission", () => {
     expect(r.runtimeModules).toContain("router");
   });
 
+  it("an app of one page ships the router for a reducer on /404 alone", () => {
+    const modules = (pattern: string, routes = '{"/" -> Home}') =>
+      modular(`slot n : Int = 0
+reducer entered on=route.enter("${pattern}") do= n := n + 1
+tile Home = text(n.show)
+app A caps=[] routes=${routes} init=[]`).runtimeModules;
+    expect(modules("/404")).toContain("router");
+    expect(modules("/404", '{"/" -> Home, "/404" -> Home}')).toContain("router");
+    expect(modules("/")).not.toContain("router");
+  });
+
   it("a routing app with no /404 ships what the built-in page renders", () => {
     const modules = (routes: string) =>
       modular(`tile Home = spinner()\napp A caps=[] routes=${routes} init=[]`).runtimeModules;

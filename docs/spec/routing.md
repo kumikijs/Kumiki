@@ -46,11 +46,13 @@ Specificity is compared segment by segment from the left: at the first segment w
 page(heading("Not found"), link(to="/", text="Home"))
 ```
 
-The built-in page is drawn as these tiles are anywhere else, so the app's theme styles it, and it is the page in every place a declared one would be: under the history and the memory router, in server rendering, and under a hydrated page. The route it shows is `/404` as well, with `route.path` the path that was asked for, so `route.enter("/404")` fires with no entry declared ([§3.4](#_3-4-route-lifecycle)). It is no tile of the program: no `ui.*` or `tile.*` subscription names it, a program's own tile called `NotFound` included. To change anything about it, declare `/404`.
+The link is there when some entry of `app.routes` takes `/`: a tile, a redirect or a wildcard. In an app whose routes all sit elsewhere it would lead back to this page, so the page is the heading alone.
 
-`kumiki build` leaves the router out of an app that has one page, at `/`, and nothing that moves off it (no `link`, no navigation effect, no `nav.*` capability). Such a build shows that page at every path it is served at.
+The built-in page is drawn as these tiles are anywhere else, so the app's theme styles it, and it is the page in every place a declared one would be: under the history and the memory router, in server rendering, and under a hydrated page. The route it shows is `/404` as well, with `route.path` the path that was asked for, so `route.enter("/404")` fires with no entry declared ([§3.4](#_3-4-route-lifecycle)). It is no tile of the program: no `ui.*` or `tile.*` subscription names it, a program's own tile called `NotFound` included. To change anything about it, declare `/404`. The key is written `"/404"`: one that spells it another way, such as `"/404/"`, is E0001 (`404-spelling`).
 
-A declared fallback renders a tile, so `X` is a tile and **`/404` may not be a redirect**. `"/404" ->> "/"` is [E0001](./errors.md#e0001-404-is-redirect-404-in-sub-routes-no-route) (`404-is-redirect`), reported at the redirect:
+An app that has **one page**, at `/`, and nothing that moves off it (no `link`, no navigation effect, no `nav.*` capability) shows that page at every path instead, as if it declared `"/404"` with the same tile. It has no other page a path could have meant, and it is what a widget embedded in a page of someone else's site is. `kumiki build` leaves the router out of such an app. A `route.*("/404")` reducer tells the paths no route matches from `/`, so an app that has one shows the built-in page and ships the router.
+
+A declared fallback renders a tile, so `X` is a tile and **`/404` may not be a redirect**. `"/404" ->> "/"` is [E0001](./errors.md#e0001-404-is-redirect-404-in-sub-routes-404-spelling-no-route) (`404-is-redirect`), reported at the redirect:
 
 ```kumiki invalid
 tile Home = column(text("h"))
@@ -175,7 +177,7 @@ emit navigate({path: "/todos/{id}", params: {"id": todo.id.show}})
 
 By default the runtime reads and writes the **ambient document** location/history: `mount(app, el)` resolves the initial route from `location.pathname` and `navigate` / link clicks to a target on the page's origin call `history.pushState` / `replaceState`. This is correct for an app served at a real origin.
 
-In an **embedded or sandboxed host** — the docs playground `<iframe srcdoc sandbox="allow-scripts">`, a Web Component, any embed where the Kumiki app does not own the top-level URL — there is no real path (initial matching would fall to `/404`) and the origin is opaque (`history.pushState` throws `SecurityError`). For those, mount with the **memory router**:
+In an **embedded or sandboxed host** — the docs playground `<iframe srcdoc sandbox="allow-scripts">`, a Web Component, any embed where the Kumiki app does not own the top-level URL — there is no real path (the initial match would be `/404`, which in an app of more than one page is not the page it opens on) and the origin is opaque (`history.pushState` throws `SecurityError`). For those, mount with the **memory router**:
 
 ```js
 mount(app, el, { router: "memory", initialPath: "/" }); // initialPath optional, defaults to "/"

@@ -1,4 +1,4 @@
-import type { AppDef, Pos, Program, Token } from "@kumikijs/compiler";
+import type { Pos, Program, Token } from "@kumikijs/compiler";
 import { LexError, lex, ParseError, parse, TEXT_ARG_BUILTINS } from "@kumikijs/compiler";
 import { lineSpan, type Store } from "../store.ts";
 import { escapeRegExp } from "../text.ts";

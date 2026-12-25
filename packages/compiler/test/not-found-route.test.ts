@@ -55,6 +55,26 @@ describe('a redirect at "/404" in app.routes', () => {
   });
 });
 
+describe("a key of app.routes that spells /404 another way", () => {
+  it.each(["/404/", "//404", "404"])("is reported at the key: %s", (key) => {
+    const src = app(`{"/" -> Home, "${key}" -> NotFound}`);
+    const [d, ...rest] = checkSource(src);
+    expect(rest).toEqual([]);
+    expect(d).toMatchObject({
+      code: "E0001",
+      kind: "404-spelling",
+      message:
+        `Route "${key}" is not the page for the paths no route matches, which only an entry ` +
+        'written "/404" is — write "/404"',
+    });
+    expect(d && textAt(src, d.pos)).toMatch(new RegExp(`^"${key}"`));
+  });
+
+  it("is no path that goes on past it or stands under another", () => {
+    expect(codesOf(app('{"/" -> Home, "/404/a" -> Home, "/a/404" -> Home}'))).toEqual([]);
+  });
+});
+
 describe("an app.routes that renders no tile", () => {
   const NO_ROUTE = {
     code: "E0001",
