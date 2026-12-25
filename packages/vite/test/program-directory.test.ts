@@ -1,5 +1,5 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { build, createServer, normalizePath, type ServerOptions, type ViteDevServer } from "vite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type KumikiPluginOptions, kumiki } from "../src/index.ts";
@@ -208,5 +208,25 @@ describe("a program in several files under the dev server", () => {
       },
       { timeout: 10_000, interval: 100 },
     );
+  });
+
+  it("leaves the page as it is when an editor locks one of its files", async () => {
+    const { root, program } = project();
+    const vite = await serve(root, {}, { ws: false });
+    const send = vi.spyOn(vite.environments.client.hot, "send");
+    await vite.transformRequest("/src/main.ts");
+    await vite.transformRequest("/src/app.kumiki");
+    await watching(vite, program);
+    const lock = join(program, "view/.#tiles.kumiki");
+    const file = join(program, "view/tiles.kumiki");
+    const reloadedBy = (path: string) =>
+      expect.objectContaining({ type: "full-reload", triggeredBy: path });
+    writeFileSync(lock, "");
+    await vi.waitFor(() =>
+      expect(vite.watcher.getWatched()[dirname(lock)]).toContain(basename(lock)),
+    );
+    writeFileSync(file, 'tile App = column(text("changed"))\n');
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(reloadedBy(file)));
+    expect(send).not.toHaveBeenCalledWith(reloadedBy(lock));
   });
 });

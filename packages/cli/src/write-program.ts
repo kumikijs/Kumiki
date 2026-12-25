@@ -1,15 +1,16 @@
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { lstatSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, isAbsolute, join, posix, sep } from "node:path";
 import { splitFiles } from "@kumikijs/compiler";
+import { isProgramFilePath } from "@kumikijs/compiler/node";
 import { messageOf } from "./text.ts";
 import { atomicWriteFileSync } from "./write-lock.ts";
 
 /** `file` spelled as a program directory's paths are; an error when none of its files can be there. */
 export function programFile(file: string): string {
   const path = posix.normalize(file.split(sep).join("/"));
-  if (isAbsolute(file) || path.startsWith("../") || !path.endsWith(".kumiki")) {
+  if (isAbsolute(file) || !isProgramFilePath(path)) {
     throw new Error(
-      `"${file}" is no file of the program: it is the path of a .kumiki file, from the program's directory`,
+      `"${file}" is no file of the program: it is the path of a .kumiki file, from the program's directory, and no name in it starts with "."`,
     );
   }
   return path;
@@ -36,8 +37,8 @@ export function writeProgram(path: string, before: string, next: string): void {
       const text = has.get(file);
       if (text === had.get(file)) continue;
       const at = join(path, file);
-      // The disk may take two spellings for one file, or have a directory of that name.
-      if (!had.has(file) && existsSync(at)) {
+      // The disk may take two spellings for one file, or have a directory or a broken link there.
+      if (!had.has(file) && lstatSync(at, { throwIfNoEntry: false }) !== undefined) {
         throw new Error(`${at} is there already, and not as a file of the program`);
       }
       putFile(at, text);

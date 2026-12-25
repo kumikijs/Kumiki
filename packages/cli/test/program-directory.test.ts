@@ -1,4 +1,12 @@
-import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { threadId } from "node:worker_threads";
 import {
@@ -20,7 +28,7 @@ import {
 } from "@kumikijs/cli";
 import { describe, expect, it } from "vitest";
 import { runCli, SPAWN, spawnCli, spawns, waitFor } from "./helpers/cli.ts";
-import { readFiles, seed, seedFiles } from "./helpers/files.ts";
+import { read, readFiles, seed, seedFiles } from "./helpers/files.ts";
 
 const APP = `app A
     caps   = []
@@ -150,6 +158,8 @@ describe("adding to a program in several files", () => {
     ["out of it by a longer way", "count/../../other.kumiki"],
     ["from the root of the disk", "/tmp/other.kumiki"],
     ["that is no .kumiki file", "count/more.txt"],
+    ["of a hidden file", "count/.more.kumiki"],
+    ["in a hidden directory", ".count/more.kumiki"],
   ])("refuses a path %s", (_what, file) => {
     const dir = program();
     expect(refusal(dir, () => addDef(dir, "slot", "max", "Int = 9", { file }))).toContain(
@@ -157,10 +167,13 @@ describe("adding to a program in several files", () => {
     );
   });
 
-  it("leaves what is at the path of a new file as it is", () => {
+  it.each<[string, (at: string) => void]>([
+    ["a directory", (at) => mkdirSync(at)],
+    ["a link to nothing", (at) => symlinkSync(join(at, "../gone"), at, "junction")],
+  ])("leaves %s at the path of a new file as it is", (_what, make) => {
     const dir = program();
-    mkdirSync(join(dir, "more.kumiki"));
     const file = "more.kumiki";
+    make(join(dir, file));
     expect(refusal(dir, () => addDef(dir, "slot", "max", "Int = 9", { file }))).toContain(
       `${join(dir, file)} is there already`,
     );
@@ -292,6 +305,19 @@ describe("patch revert in a program in several files", () => {
     patchRevert(dir, opId);
     const { "count/tiles.kumiki": tiles, ...others } = before;
     expect(readFiles(dir)).toEqual({ ...others, "view.kumiki": tiles });
+  });
+
+  it.each([
+    "../out.kumiki",
+    "count/out.txt",
+  ])("is refused when the log has %s for a file that is gone", (file) => {
+    const { dir, opId } = cascaded();
+    const log = `${dir}.kumiki-ops.jsonl`;
+    writeFileSync(log, read(log).replaceAll('"app.kumiki"', JSON.stringify(file)));
+    rmSync(join(dir, "app.kumiki"));
+    expect(refusal(dir, () => patchRevert(dir, opId))).toContain(
+      `"${file}" is no file of the program`,
+    );
   });
 
   describe("of a program that was one file when the op was logged", () => {

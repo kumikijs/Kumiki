@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { splitFiles } from "@kumikijs/compiler";
 import {
@@ -50,6 +50,34 @@ describe("a program directory on the disk", () => {
     expect(splitFiles(readProgram(program))).toEqual([
       { path: "tasks.kumiki", text: "slot tasks : Int = 0\n" },
       { path: "view/list.kumiki", text: "tile List = text(tasks)\n" },
+    ]);
+  });
+
+  it.each([
+    "._tasks.kumiki",
+    ".kumiki",
+    "view/.#list.kumiki",
+    ".backup/tasks.kumiki",
+  ])("leaves out the hidden %s", (path) => {
+    const dir = directory({ ...FILES, [`app.kumiki/${path}`]: "not a definition" });
+    expect(programFilePaths(join(dir, "app.kumiki")).sort()).toEqual([
+      "tasks.kumiki",
+      "view/list.kumiki",
+    ]);
+  });
+
+  it.each([
+    ["no file for a link to nothing", "gone.kumiki", []],
+    ["the files of a directory for a link to it", "app.kumiki/view", ["link.kumiki/list.kumiki"]],
+  ])("has %s", (_what, target, files) => {
+    const dir = directory(FILES);
+    const program = join(dir, "app.kumiki");
+    // As a junction, which Windows lets every user make.
+    symlinkSync(join(dir, target), join(program, "link.kumiki"), "junction");
+    expect(programFilePaths(program).sort()).toEqual([
+      ...files,
+      "tasks.kumiki",
+      "view/list.kumiki",
     ]);
   });
 

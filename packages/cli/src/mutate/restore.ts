@@ -2,6 +2,7 @@ import { rewriteFile, splitFiles } from "@kumikijs/compiler";
 import { readProgram } from "@kumikijs/compiler/node";
 import { homeFile, joinLines, load, loadSource, type Store, spliceLines } from "../store.ts";
 import { withWriteLock } from "../write-lock.ts";
+import { programFile } from "../write-program.ts";
 import { commit } from "./commit.ts";
 import { appended, bodyOf, withText } from "./definition-text.ts";
 import { enforceLock } from "./locks.ts";
@@ -115,7 +116,7 @@ function fileFor(source: string, d: RestoredDef): string | undefined {
     const followed = after === undefined ? undefined : byQName.get(after);
     if (followed !== undefined) return followed.def.pos.file?.path;
   }
-  if (d.file !== undefined) return d.file;
+  if (d.file !== undefined) return programFile(d.file);
   throw new Error(
     `patch revert: the log does not say which file ${d.layer}.${d.name} goes back to; nothing was written`,
   );

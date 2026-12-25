@@ -37,6 +37,8 @@ These seven are the **logic/data/UI core** — what an author must learn to expr
 
 A program is written in one `.kumiki` file, or in several. Several are a **directory whose name ends in `.kumiki`**: the program is every `.kumiki` file in it, at any depth.
 
+A file is left out when its name, or the name of a directory it is in there, starts with `.`: editors and operating systems keep their lock and backup files under such names. A symbolic link stands for the file or the directory it leads to, and one that leads to nothing is left out as well.
+
 ```
 app.kumiki/
 ├── app.kumiki

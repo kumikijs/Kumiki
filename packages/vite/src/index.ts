@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   type CompileResult,
@@ -14,6 +14,7 @@ import {
   CapabilityManifestError,
   describeCapabilitySearch,
   isProgramDirectory,
+  isProgramFilePath,
   nodeRuntimeBundleReader,
   programFilePaths,
   readProgram,
@@ -116,9 +117,10 @@ function importedDirectory(
 /** The directories a program can be that `file` is one of the files of. */
 function programsAbove(file: string): string[] {
   const out: string[] = [];
-  if (!KUMIKI_RE.test(file)) return out;
   for (let dir = dirname(file); dirname(dir) !== dir; dir = dirname(dir)) {
-    if (KUMIKI_RE.test(dir)) out.push(normalizePath(dir));
+    if (KUMIKI_RE.test(dir) && isProgramFilePath(normalizePath(relative(dir, file)))) {
+      out.push(normalizePath(dir));
+    }
   }
   return out;
 }

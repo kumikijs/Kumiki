@@ -14,11 +14,23 @@ export function isProgramDirectory(path: string): boolean {
   );
 }
 
-/** The `.kumiki` files of the program directory `dir`, at any depth, as paths from it. */
+/**
+ * Whether a program directory's file at `path`, from the directory, is one of the program: a
+ * `.kumiki` file that is not hidden, as the lock and backup files of editors are.
+ */
+export function isProgramFilePath(path: string): boolean {
+  return path.endsWith(".kumiki") && !path.split("/").some((name) => name.startsWith("."));
+}
+
+/** The files of the program directory `dir`, at any depth, as paths from it. */
 export function programFilePaths(dir: string): string[] {
   return readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((e) => e.name.endsWith(".kumiki") && !e.isDirectory())
-    .map((e) => relative(dir, join(e.parentPath, e.name)).split(sep).join("/"));
+    .map((e) => relative(dir, join(e.parentPath, e.name)).split(sep).join("/"))
+    .filter(
+      (path) =>
+        isProgramFilePath(path) &&
+        statSync(join(dir, path), { throwIfNoEntry: false })?.isFile() === true,
+    );
 }
 
 /** The text of the program at `path`: a file's, or a program directory's files joined. */
