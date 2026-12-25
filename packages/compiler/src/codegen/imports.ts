@@ -101,6 +101,7 @@ export function analyzeRuntimeUsage(
   const { testkit } = given;
   const uses: Record<CorePart, boolean> = {
     startEffects: emits.size > 0,
+    createNavigation: router,
     motion: usedProps.has("motion") || usedProps.has("transition"),
     listenPageEvents: reducers.some((r) => isPageEvent(r.on)),
     theming: given.themed,
@@ -150,15 +151,22 @@ export function emitImportHeader(
   const header: string[] = [];
   if (opts.runtimeModulesDir) {
     const dir = opts.runtimeModulesDir.replace(/\/+$/, "");
-    const fromCore = usage.parts.filter((part) => CORE_PARTS[part] === "core");
-    header.push(`import { ${["mountCore", ...fromCore].join(", ")} } from "${dir}/core.js";`);
+    const partsOf = (module: string) => usage.parts.filter((part) => CORE_PARTS[part] === module);
+    header.push(
+      `import { ${["mountCore", ...partsOf("core")].join(", ")} } from "${dir}/core.js";`,
+    );
     // Read off the namespace, so a linked build keeps only the functions the module calls.
     header.push(`import * as ${usage.testkit ? "_stdlibCore" : "_s"} from "${dir}/stdlib.js";`);
     if (usage.testkit) header.push(`import { _stdlibTest } from "${dir}/testkit.js";`);
-    for (const part of usage.parts.filter((part) => !fromCore.includes(part))) {
-      header.push(`import { ${part} } from "${dir}/${CORE_PARTS[part]}.js";`);
+    for (const part of usage.parts) {
+      const module = CORE_PARTS[part];
+      if (module === "core" || module === "router") continue;
+      header.push(`import { ${part} } from "${dir}/${module}.js";`);
     }
-    if (usage.router) header.push(`import { routing } from "${dir}/router.js";`);
+    if (usage.router)
+      header.push(
+        `import { ${[...partsOf("router"), "routing"].join(", ")} } from "${dir}/router.js";`,
+      );
     if (usage.storage.length > 0)
       header.push(`import { ${usage.storage.join(", ")} } from "${dir}/effects-storage.js";`);
     if (usage.indexed.length > 0)

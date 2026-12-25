@@ -18,7 +18,7 @@ import {
   mount,
   mountCore as mountWithEveryPart,
 } from "../src/index.ts";
-import { routing } from "../src/router.ts";
+import { createNavigation, routing } from "../src/router.ts";
 import * as _stdlibCore from "../src/stdlib.ts";
 import { _stdlibTest } from "../src/testkit.ts";
 import { collectionTiles } from "../src/tiles-collection.ts";
@@ -172,6 +172,7 @@ describe("mountCore routing seam", () => {
     });
     const handle = mountCore(app, target, {
       tiles: { ...layoutTiles, ...textTiles },
+      createNavigation,
       routing,
       router: "memory",
     });

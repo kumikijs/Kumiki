@@ -654,15 +654,17 @@ export function mountCore(
     applyReducer,
     fireAppError,
   });
-  const navigation = routing?.createNavigation({
-    app,
-    slots: slotValues,
-    routing,
-    router: routing.createRouter(options.router, options.initialPath),
-    root: target,
-    fireRouteEvent,
-    render,
-  });
+  const navigation =
+    routing &&
+    options.createNavigation?.({
+      app,
+      slots: slotValues,
+      routing,
+      router: routing.createRouter(options.router, options.initialPath),
+      root: target,
+      fireRouteEvent,
+      render,
+    });
   const nav: NavContext = {
     navigate: (path, replace) => navigation?.navigate(path, replace),
     back: () => navigation?.back(),

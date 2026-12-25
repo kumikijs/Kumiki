@@ -104,6 +104,12 @@ describe("modular runtime emission", () => {
       ["effects"],
     ],
     [
+      "the effects to an app whose one emit is a key it writes at",
+      `slot sent : Map(EffectId, Bool) = {}\nreducer say on=app.start do= sent[emit log({level: "info", message: "up", data: {}})] := true\ntile App = column(text(sent.size))\napp A caps=[log.write] ${page}`,
+      ["startEffects"],
+      ["effects"],
+    ],
+    [
       "the motion to an app with a `motion` prop",
       `${N}motion Spin = {keyframes: {from: {rotate: 0}, to: {rotate: 360}}, duration: "normal", easing: "linear"}\n${root} {motion: "Spin"}\napp A caps=[] ${page}`,
       ["motion"],
@@ -155,8 +161,10 @@ describe("modular runtime emission", () => {
 
   it("a routing app (link + extra route + nav cap) ships the router module", () => {
     const r = modular(ROUTED);
-    expect(r.js).toContain('import { routing } from "./runtime/router.js"');
-    expect(r.js).toMatch(/mountCore\([\s\S]*\{ tiles: _tiles, tilePatchers: _patchers, routing,/);
+    expect(r.js).toContain('import { createNavigation, routing } from "./runtime/router.js"');
+    expect(r.js).toMatch(
+      /mountCore\([\s\S]*\{ tiles: _tiles, tilePatchers: _patchers, createNavigation, routing,/,
+    );
     expect(r.runtimeModules).toContain("router");
   });
 

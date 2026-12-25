@@ -235,6 +235,7 @@ export function withImportedModules(modules: readonly string[]): string[] {
 /** The parts of `mountCore` an app can do without: the export each is handed over as, and its module. */
 export const CORE_PARTS = {
   startEffects: "effects",
+  createNavigation: "router",
   motion: "motion",
   listenPageEvents: "page-events",
   theming: "core",

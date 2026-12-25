@@ -343,8 +343,6 @@ export type RoutingImpl = {
   href(route: ParsedRoute): string;
   /** For an in-page jump, what brings the hash's element into view once the page has rendered; `undefined` for any other move. */
   jump(from: ParsedRoute, to: ParsedRoute, root: Node): (() => void) | undefined;
-  /** Follows the location: where the app opens, each move, and what holds one. */
-  createNavigation: typeof createNavigation;
   /** Register navigate / navigate-replace / navigate-back / scroll-to on `app.effects`. */
   installNavEffects(app: AppShape, nav: NavContext): void;
 };
@@ -399,6 +397,8 @@ export type ThemingImpl = {
 export type CoreParts = {
   /** Used once the app emits an effect. */
   startEffects: (host: EffectHost) => EffectRuns;
+  /** Used once the app routes: follows the location through the mount's `routing`. */
+  createNavigation: typeof createNavigation;
   /** Used once a tile has a `motion` or `transition` prop. */
   motion: MotionImpl;
   /** Used once the app declares a theme. */
