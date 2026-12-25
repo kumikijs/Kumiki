@@ -53,8 +53,11 @@ Emitting a standard effect needs no declaration and is unchanged, as are
 effects named `logger`, `toasts` or `navigate2`, and a reducer or slot named
 `log` or `toast`. A declaration that restates a standard effect with its own
 signature — `effect navigate cap=nav.push in={path: Text, …}` — is refused
-too, and is deleted rather than renamed. Delete its line directly:
-`kumiki remove` counts the emits as references to the declaration and refuses.
+too, and is deleted rather than renamed: `kumiki remove app.kumiki
+effect.navigate` deletes the declaration and leaves its emits to the built-in.
+Either command is refused while the program has any other error, so in a program
+that declares several effects under standard names, rename or delete those
+declarations in the file itself.
 
 The list is kept once: the compiler's table of standard effects is keyed by
 the runtime's new `BuiltinEffectName` type, so a name added to one and not the
