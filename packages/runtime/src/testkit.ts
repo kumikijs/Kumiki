@@ -304,7 +304,7 @@ export const _stdlibTest = {
     expect: EvaluatedExpect;
   }): TestResult {
     const { name, target, givenSlots, slotMetas, result, panic, expect } = input;
-    // No `?? {}` fallback: a caller that forgets `slotMetas` must throw here, not silently lose every refinement check and pass a batch the app refuses.
+    // No `?? {}` fallback: without `slotMetas`, a batch that writes a slot must throw here rather than skip its refinement check and pass where the app refuses it.
     const settled = settleBatch(givenSlots, result, slotMetas);
     if ("rejected" in settled) reportRejectedBatch(target, settled.rejected);
     if (expect.kind === "unevaluated") return unevaluatedExpect(name, expect.panic);
