@@ -38,16 +38,24 @@ import { parseSkipsRefinement } from "./parse-refinement.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { checkEmittedRequest } from "./request-fields.ts";
 
+/** What a site adds to reading a value against its declared type. */
+type AgainstOptions = {
+  /** The code of a mismatch, `E0201` by default. */
+  readonly code?: MismatchCode;
+  /** The fields of the declared record a value may leave out. */
+  readonly omittable?: Omittable | undefined;
+  readonly domain?: LiteralDomain;
+};
+
 export function checkAgainst(
   e: Expr,
   declared: TypeExpr | null,
   sym: SymbolTable,
   errors: KumikiError[],
   ctx: Ctx,
-  code: MismatchCode = "E0201",
-  omittable?: Omittable,
-  domain?: LiteralDomain,
+  options: AgainstOptions = {},
 ): void {
+  const { code = "E0201", omittable, domain } = options;
   if (declared === null) return;
   if (declared === REDUCER_REF) {
     checkReducerRef(e, sym, errors, ctx, code);
@@ -73,7 +81,7 @@ export function checkAgainst(
 
   if (d.kind === "TypeApp" && (d.name === "List" || d.name === "Set") && e.kind === "ListLit") {
     if (d.name === "Set") e.asSet = true;
-    for (const item of e.items) checkAgainst(item, d.args[0] ?? null, sym, errors, ctx, code);
+    for (const item of e.items) checkAgainst(item, d.args[0] ?? null, sym, errors, ctx, { code });
     return;
   }
   if (d.kind === "TypeApp" && d.name === "Tuple" && e.kind === "TupleLit") {
@@ -94,7 +102,7 @@ export function checkAgainst(
       return;
     }
     for (let i = 0; i < e.items.length; i++) {
-      checkAgainst(e.items[i] as Expr, d.args[i] ?? null, sym, errors, ctx, code);
+      checkAgainst(e.items[i] as Expr, d.args[i] ?? null, sym, errors, ctx, { code });
     }
     return;
   }
@@ -116,8 +124,8 @@ export function checkAgainst(
   }
   if (d.kind === "TypeApp" && d.name === "Map" && e.kind === "MapLit") {
     for (const ent of e.entries) {
-      checkAgainst(ent.key, d.args[0] ?? null, sym, errors, ctx, code);
-      checkAgainst(ent.value, d.args[1] ?? null, sym, errors, ctx, code);
+      checkAgainst(ent.key, d.args[0] ?? null, sym, errors, ctx, { code });
+      checkAgainst(ent.value, d.args[1] ?? null, sym, errors, ctx, { code });
     }
     return;
   }
@@ -130,21 +138,21 @@ export function checkAgainst(
     return;
   }
   if (e.kind === "IfExpr") {
-    checkAgainst(e.consequent, declared, sym, errors, ctx, code, omittable, domain);
-    checkAgainst(e.alternate, declared, sym, errors, ctx, code, omittable, domain);
+    checkAgainst(e.consequent, declared, sym, errors, ctx, options);
+    checkAgainst(e.alternate, declared, sym, errors, ctx, options);
     return;
   }
   if (e.kind === "LetIn") {
     // The body is the value that lands here, read with the name bound.
     const scope = letInScope(e, sym, ctx);
-    checkAgainst(e.body, declared, sym, errors, scope, code, omittable, domain);
+    checkAgainst(e.body, declared, sym, errors, scope, options);
     return;
   }
   if (e.kind === "MatchExpr") {
     const scrutType = matchedType(inferType(e.scrutinee, sym, ctx), e.arms, sym);
     for (const arm of e.arms) {
       const scope = armScope(arm, scrutType, sym, ctx);
-      checkAgainst(arm.body, declared, sym, errors, scope, code, omittable, domain);
+      checkAgainst(arm.body, declared, sym, errors, scope, options);
     }
     return;
   }
@@ -171,7 +179,7 @@ export function checkAgainst(
     errors.push(skips);
     return;
   }
-  const outside = domain?.(e);
+  const outside = domain && outsideDomain(e, domain);
   if (outside) pushMismatch(errors, code, outside, e.pos);
 }
 
@@ -200,13 +208,13 @@ function readsFragmentThere(
   const body = fragmentBody(written, sym, ctx);
   const { scope } = bindFragment(recv, call, body, sym, ctx);
   if (open.at !== null) {
-    checkAgainst(body, there.args[open.at] ?? null, sym, errors, scope, code);
+    checkAgainst(body, there.args[open.at] ?? null, sym, errors, scope, { code });
     return true;
   }
   // An answer that is no such container is reported where the fragment is checked, and not twice.
   const refused: KumikiError[] = [];
-  checkAgainst(body, open.type, sym, refused, scope, code);
-  if (refused.length === 0) checkAgainst(body, declared, sym, errors, scope, code);
+  checkAgainst(body, open.type, sym, refused, scope, { code });
+  if (refused.length === 0) checkAgainst(body, declared, sym, errors, scope, { code });
   return true;
 }
 
@@ -224,13 +232,21 @@ function judgedLiteral(e: Expr, sym: SymbolTable): { literal: NumberLiteral; pos
 }
 
 /**
- * A value domain a site puts on its literals: the message for a literal it
- * cannot take, or `null`. Asked of each leaf that the value, an `if` branch, a
- * `match` arm or a `let … in` body yields, once its type is found right, so a
- * literal is reported once; never of the items of a list, tuple, map or record.
- * Every such leaf reaches it, so one that is not a literal answers `null`.
+ * A value domain a site puts on its literals: for a number or a `Text` literal, the message for one
+ * it cannot take, or `null`. Asked of each literal that the value, an `if` branch, a `match` arm or
+ * a `let … in` body yields, once its type is found right, so a literal is reported once; never of
+ * the items of a list, tuple, map or record.
  */
-export type LiteralDomain = (e: Expr) => string | null;
+export type LiteralDomain = {
+  readonly number?: (literal: NumberLiteral) => string | null;
+  readonly text?: (value: string) => string | null;
+};
+
+function outsideDomain(e: Expr, domain: LiteralDomain): string | null {
+  if (e.kind === "Str") return domain.text?.(e.value) ?? null;
+  const literal = numberLiteral(e);
+  return literal && (domain.number?.(literal) ?? null);
+}
 
 function withoutOmitted(
   d: TypeExpr,
@@ -331,7 +347,7 @@ function checkRecordLit(
       });
       continue;
     }
-    checkAgainst(f.value, want, sym, errors, ctx, code);
+    checkAgainst(f.value, want, sym, errors, ctx, { code });
   }
 }
 
@@ -400,7 +416,7 @@ function checkVariantAgainst(
     return;
   }
   e.payload.forEach((p, i) => {
-    checkAgainst(p, payloads[i] ?? null, sym, errors, ctx, code);
+    checkAgainst(p, payloads[i] ?? null, sym, errors, ctx, { code });
   });
 }
 
@@ -739,7 +755,7 @@ export function checkEmitTarget(
     }
     return;
   }
-  checkAgainst(arg, inType, sym, errors, ctx, "E0202", omittable);
+  checkAgainst(arg, inType, sym, errors, ctx, { code: "E0202", omittable });
   if (cap !== null && !sym.effects.get(effect)?.mapRequest) {
     checkEmittedRequest(arg, cap, sym, errors, ctx);
   }
