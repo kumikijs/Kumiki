@@ -65,7 +65,7 @@ export type ReducerExpect =
   | {
       kind: "panic";
       message: string;
-      /** What the reducers of a mocked chain that ran before the panic committed. */
+      /** What a mocked chain in which a reducer panicked ends at. */
       left?: StateExpect;
     }
   | StateExpect;

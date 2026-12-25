@@ -2158,7 +2158,7 @@ test boom =
         expect = {panic: "overflow", slots: {count: 99}}
 ```
 
-`inc` は 99 を書き込まず、それより前に走った reducer もない。
+`inc` は 99 を書き込まず、他に走る reducer もない。
 
 > `` `<section>` has nothing to compare beside `panic` without `given.mocks`, since a reducer that panics commits nothing: remove `<section>`, or remove `panic` to expect the state of a run that does not panic ``
 
@@ -2166,7 +2166,7 @@ test boom =
 
 **修正**：panic を期待するなら `slots` と `effects` を取り除く。どの reducer も panic しない実行の状態を期待するなら `panic` を取り除く。
 
-`given.mocks`（[テスト §8.5](./testing.md#_8-5-effect-mock)）があれば、panic した reducer より前に走った reducer が自分の分をコミットしているので、`slots` と `effects` を `panic` と並べて書き、それらが残したものを確かめられる（[テスト §8.2.4](./testing.md#the-state-a-panic-leaves)）。
+`given.mocks`（[テスト §8.5](./testing.md#_8-5-effect-mock)）があれば、連鎖の他の reducer が自分の分をコミットするので、`slots` と `effects` を `panic` と並べて書き、それらが残したものを確かめられる（[テスト §8.2.4](./testing.md#the-state-a-panic-leaves)）。
 
 ### E0718 `test-expects-nothing`
 

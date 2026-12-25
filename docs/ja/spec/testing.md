@@ -148,7 +148,7 @@ test addTodo-empty =
         expect = {panic: "draft cannot be empty"}
 ```
 
-panic を期待するテストは、reducer が `expect.panic` を含むメッセージで panic したときに通り、別のメッセージのとき、または panic しなかったときは `diff at: (panic)` で失敗する。`expect.panic` は `Text` であり、リテラルでもその型の任意の式（`at` を `Int` の slot として `"Index " + at.show`）でもよい。別の型の値は **E0201** である（`panic: 5` なら `Expected Text but got Int`）。これを許すと、ランナーは値のテキストをメッセージの中から探すため、`panic: 5` は 5 を含むどのメッセージでも通ってしまう。空のテキストはどのメッセージにも含まれるので、`panic: ""` は [E0718](./errors.md#e0718-test-expects-nothing) であり、評価して空になる式はテストを `(panic)` で失敗させる。`given.mocks` がなければ、panic は単独で期待する：テストが走らせる reducer は 1 つで、panic した reducer は何もコミットしないので、並べて書いた `slots` や `effects` は [E0717](./errors.md#e0717-test-expect-conflict) である。`given.mocks`（[§8.5](#_8-5-effect-mock)）があれば、panic した reducer より前に走った reducer が状態を残しており、テストはそれも確かめられる（[後述](#the-state-a-panic-leaves)）。テストが状態を期待しているところで reducer が panic すると、そのテストは**予期しない panic** として失敗し、状態があるはずの位置に panic のメッセージを示す——上のテストを `expect = {slots: {todos: {}, draft: ""}}` で書いた場合：
+panic を期待するテストは、reducer が `expect.panic` を含むメッセージで panic したときに通り、別のメッセージのとき、または panic しなかったときは `diff at: (panic)` で失敗する。`expect.panic` は `Text` であり、リテラルでもその型の任意の式（`at` を `Int` の slot として `"Index " + at.show`）でもよい。別の型の値は **E0201** である（`panic: 5` なら `Expected Text but got Int`）。これを許すと、ランナーは値のテキストをメッセージの中から探すため、`panic: 5` は 5 を含むどのメッセージでも通ってしまう。空のテキストはどのメッセージにも含まれるので、`panic: ""` は [E0718](./errors.md#e0718-test-expects-nothing) であり、評価して空になる式はテストを `(panic)` で失敗させる。`given.mocks` がなければ、panic は単独で期待する：テストが走らせる reducer は 1 つで、panic した reducer は何もコミットしないので、並べて書いた `slots` や `effects` は [E0717](./errors.md#e0717-test-expect-conflict) である。`given.mocks`（[§8.5](#_8-5-effect-mock)）があれば、連鎖の他の reducer が状態を残すので、テストはそれも確かめられる（[後述](#the-state-a-panic-leaves)）。テストが状態を期待しているところで reducer が panic すると、そのテストは**予期しない panic** として失敗し、状態があるはずの位置に panic のメッセージを示す——上のテストを `expect = {slots: {todos: {}, draft: ""}}` で書いた場合：
 
 ```
 FAIL  addTodo-empty
@@ -179,7 +179,7 @@ test save-fails =
         expect = {panic: "the disk is full", slots: {pending: true}, effects: []}
 ```
 
-`save` は `pending` を立てて `persist` を emit し、`persist.err` の reducer が panic する。panic で実行は終わるので、キューに残った結果は届かない。比較するのは、最後にコミットした reducer が残した状態、すなわち slot と、mock のない emit である。両方が成り立たなければならない。先に panic を判定し、それで失敗したテストは `(panic)` と報告する。続いて、`panic` のない `expect` と同じように状態を比較する。書かなかった slot は比較せず、`effects` を書かなければ emit がないことを期待する。`panic` だけの `expect` は、何が残っていてもメッセージだけで通る。
+`save` は `pending` を立てて `persist` を emit し、`persist.err` の reducer が panic する。実行中のアプリと同じく、panic が取り消すのはその reducer 自身がしたことだけである。まず [`app.error`](./lifecycle.md#_7-2-3-the-app-error-reducer) の reducer が panic を知らされ、次にその結果を受ける effect の他の reducer が走り、キューに残った結果も届く。比較するのは連鎖が終わった時点の状態、すなわち slot と、mock のない emit である。両方が成り立たなければならない。複数の reducer が panic したときは、`panic` は最初のメッセージと比較する。先に panic を判定し、それで失敗したテストは `(panic)` と報告する。続いて、`panic` のない `expect` と同じように状態を比較する。書かなかった slot は比較せず、`effects` を書かなければ emit がないことを期待する。`panic` だけの `expect` は、何が残っていてもメッセージだけで通る。`mocks` がなければ、テストが走らせる reducer は 1 つで、`app.error` の reducer には知らせない。
 
 ### 8.2.5 route slot {#_8-2-5-the-route-slot}
 
@@ -460,7 +460,7 @@ outcome は payload を 1 つ運ぶので、`ok(...)` と `err(...)` はちょ�
 
 mock のある effect が emit されると、その結果がその effect の `.ok` / `.err` reducer に届く。mock の `value` は reducer の 1 番目の bind に、その結果が答える emit の入力は 2 番目の bind に入る。`HttpError` で失敗すると宣言した effect の、mock された `err` の `status` を `app.http` が振り向けるとき（`on-401` / `on-403` / `on-5xx`、[認証](./http.md#_6-3-認証)）は、その `err` は名指された reducer にも、effect 自身の `.err` reducer の後に同じ bind で 1 回だけ届き（その `.err` reducer の 1 つであれば、もう一度は届かない）、その reducer の emit もループに加わる。マウントでも同じである。どの `.err` reducer にもそうした reducer にも届かない mock の `err` は、黙って通らずにテストを失敗させる（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities) の失敗を黙らせない約束）。
 
-この連鎖は、テスト対象の reducer を含めて最大 10000 個の reducer を走らせる。そこでまだ走らせるものがある連鎖 — 毎回答える mock のもとで自身の effect を再び emit する `.ok` reducer — は静止することがないので、そこで止められ、`expect` が何を挙げていてもテストを**失敗**させる。止まった時点の slot を、連鎖が終わったかのように判定することはしない。`actual` は次に走るはずだった reducer を名指す：
+この連鎖は、テスト対象の reducer と、panic を知らされる `app.error` の reducer を含めて、最大 10000 個の reducer を走らせる。そこでまだ走らせるものがある連鎖 — 毎回答える mock のもとで自身の effect を再び emit する `.ok` reducer — は静止することがないので、そこで止められ、`expect` が何を挙げていてもテストを**失敗**させる。止まった時点の slot を、連鎖が終わったかのように判定することはしない。`actual` は次に走るはずだった reducer を名指す：
 
 ```
 FAIL  save-loop (Nms)

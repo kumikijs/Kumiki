@@ -2198,7 +2198,7 @@ test boom =
         expect = {panic: "overflow", slots: {count: 99}}
 ```
 
-`inc` writes no 99, and no reducer ran before it.
+`inc` writes no 99, and no other reducer runs.
 
 > `` `<section>` has nothing to compare beside `panic` without `given.mocks`, since a reducer that panics commits nothing: remove `<section>`, or remove `panic` to expect the state of a run that does not panic ``
 
@@ -2206,7 +2206,7 @@ It is reported at the key of each such section. What the section holds is still 
 
 **Fix**: Remove `slots` and `effects` to expect the panic, or remove `panic` to expect the state of a run in which no reducer panics.
 
-With `given.mocks` ([Testing §8.5](./testing.md#_8-5-effect-mock)) the reducers that ran before the one that panicked have committed theirs, so `slots` and `effects` may stand beside `panic` and hold what they left ([Testing §8.2.4](./testing.md#the-state-a-panic-leaves)).
+With `given.mocks` ([Testing §8.5](./testing.md#_8-5-effect-mock)) the other reducers of the loop commit theirs, so `slots` and `effects` may stand beside `panic` and hold what they leave ([Testing §8.2.4](./testing.md#the-state-a-panic-leaves)).
 
 ### E0718 `test-expects-nothing`
 

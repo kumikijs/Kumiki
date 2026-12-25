@@ -3,6 +3,7 @@ import {
   batchRejections,
   type EmitSpec,
   isPanic,
+  panicInfo,
   type ReducerSpec,
   type RefinementRejection,
   rejectedBatchText,
@@ -33,6 +34,7 @@ import {
 import {
   CHAIN_LIMIT,
   chainCut,
+  isAppErrorReducer,
   type ReplayApp,
   replayEpisodes,
   type SlotMetaLike,
@@ -326,9 +328,11 @@ export const _stdlibTest = {
     const residual: { effect: string; args: unknown[] }[] = [];
     // `input` is what a mount binds as an `.ok` / `.err` reducer's `$2`: the emit's argument.
     const queue: { effect: string; outcome: "ok" | "err"; value: unknown; input: unknown }[] = [];
-    let panic: string | null = null;
-    let unhandledErr: string | null = null;
-    let cut: string | null = null;
+    const ended: { panic: string | null; unhandledErr: string | null; cut: string | null } = {
+      panic: null,
+      unhandledErr: null,
+      cut: null,
+    };
 
     const writeSlots = (
       reducerName: string,
@@ -352,36 +356,42 @@ export const _stdlibTest = {
       }
     };
 
-    try {
-      const tr = app.reducers.find((r) => r.name === target);
-      if (!tr) throw new Error(`reducer ${target} not found`);
-      const res0 = tr.apply(live, testPayload(tr, el, live));
-      if (writeSlots(tr.name, res0)) enqueue(res0.emits);
-      // The reducer under test starts the chain, so the limit counts it first.
-      let ran = 1;
-      while (queue.length > 0 && cut === null) {
-        const job = queue.shift();
-        if (!job) break;
-        const handlers = reducersReached(app, job.effect, job.outcome, job.value);
-        if (job.outcome === "err" && handlers.length === 0 && unhandledErr === null) {
-          unhandledErr = job.effect;
-        }
-        for (const r of handlers) {
-          if (ran === CHAIN_LIMIT) {
-            cut = r.name;
-            break;
-          }
-          ran++;
-          const res = r.apply(live, resultPayload(job.value, job.input));
-          if (writeSlots(r.name, res)) enqueue(res.emits);
-        }
+    let ran = 0;
+    // As a mounted app does, a panic takes back its own reducer's batch and nothing else: the
+    // `app.error` reducers are told there and then, and the rest of the chain still runs.
+    const run = (r: ReducerSpec, payload: Record<string, unknown>): void => {
+      if (ended.cut !== null) return;
+      if (ran === CHAIN_LIMIT) {
+        ended.cut = r.name;
+        return;
       }
-    } catch (e) {
-      // Only a panic is the test's outcome: anything else points at the compiler or the runtime,
-      // so it is a throw in the test's body and keeps its kind.
-      if (!isPanic(e)) throw e;
-      panic = e.message || "KumikiPanic";
+      ran++;
+      let res: ReturnType<ReducerSpec["apply"]>;
+      try {
+        res = r.apply(live, payload);
+      } catch (e) {
+        // Only a panic is the test's outcome: anything else points at the compiler or the runtime,
+        // so it is a throw in the test's body and keeps its kind.
+        if (!isPanic(e)) throw e;
+        ended.panic ??= e.message || "KumikiPanic";
+        if (isAppErrorReducer(r)) return;
+        const $event = userPanicInfo(panicInfo(e, "reducer"), `reducer "${r.name}"`, undefined);
+        for (const told of app.reducers.filter(isAppErrorReducer)) run(told, { $event });
+        return;
+      }
+      if (writeSlots(r.name, res)) enqueue(res.emits);
+    };
+
+    const tr = app.reducers.find((r) => r.name === target);
+    if (!tr) throw new Error(`reducer ${target} not found`);
+    run(tr, testPayload(tr, el, live));
+    for (let job = queue.shift(); job !== undefined && ended.cut === null; job = queue.shift()) {
+      const { effect, outcome, value, input } = job;
+      const handlers = reducersReached(app, effect, outcome, value);
+      if (outcome === "err" && handlers.length === 0) ended.unhandledErr ??= effect;
+      for (const r of handlers) run(r, resultPayload(value, input));
     }
+    const { panic, unhandledErr, cut } = ended;
     // After the chain, as a test without mocks runs its reducer before its `expect`: a throw that is
     // not a panic keeps its kind either way, and this failure takes the place of a panic or a cut.
     if (expect.kind === "unevaluated") return unevaluatedExpect(name, expect.panic);

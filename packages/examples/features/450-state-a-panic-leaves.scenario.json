@@ -4,12 +4,12 @@
   },
   "steps": [
     {
-      "label": "a failed save panics, and what the click wrote stays",
+      "label": "a failed save panics: the click's writes stay, and the other reducers run",
       "do": { "clickText": "Save" },
       "expect": {
         "errorIncludes": ["save failed: the disk is full"],
-        "domIncludes": ["count: 1", "saving"],
-        "state": { "count": 1, "pending": true }
+        "domIncludes": ["count: 1", "idle", "problem: save failed: the disk is full"],
+        "state": { "count": 1, "pending": false, "problem": "save failed: the disk is full" }
       }
     },
     {
