@@ -1,21 +1,29 @@
-import { applyRefine, type GenDescData, refinementToJs } from "@kumikijs/compiler";
+import {
+  applyRefine,
+  type GenDescData,
+  type RefinementPred,
+  refinementToJs,
+} from "@kumikijs/compiler";
 import { _stdlibCore, _stdlibTest, type GenDesc } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 
 const NO_POS = { line: 0, col: 0 };
-const refinement = (pred: string, args: (number | string)[] = []) =>
+const refinement = (pred: RefinementPred, args: (number | string)[] = []) =>
   ({ kind: "Refinement", pred, args, pos: NO_POS }) as const;
 
 /** The predicate a slot of this refinement is gated by, as a callable. */
-function predicate(pred: string, args: (number | string)[] = []): (v: unknown) => boolean {
+function predicate(pred: RefinementPred, args: (number | string)[] = []): (v: unknown) => boolean {
   const js = refinementToJs(refinement(pred, args));
   if (js === undefined) throw new Error(`"${pred}" lowers to nothing`);
   return new Function(`return (${js});`)() as (v: unknown) => boolean;
 }
 
 /** The descriptor codegen emits for that refinement over `base`. */
-const descriptor = (base: GenDescData, pred: string, args: (number | string)[] = []): GenDesc =>
-  applyRefine(base, refinement(pred, args));
+const descriptor = (
+  base: GenDescData,
+  pred: RefinementPred,
+  args: (number | string)[] = [],
+): GenDesc => applyRefine(base, refinement(pred, args));
 
 /**
  * 200 generated values, each asserted against the predicate.
@@ -33,14 +41,14 @@ function generatedValuesPass(desc: GenDesc, accepts: (v: unknown) => boolean): s
 }
 
 describe("a generated value passes the check the runtime applies to a write", () => {
-  it.each(["email", "url", "uuid"])("generates a %s its own predicate accepts", (pred) => {
+  it.each(["email", "url", "uuid"] as const)("generates a %s its own predicate accepts", (pred) => {
     const desc = descriptor({ t: "Text" }, pred);
     expect(desc).toMatchObject({ t: "Text", form: pred });
     expect(generatedValuesPass(desc, predicate(pred))).toBeUndefined();
   });
 
   // `positive` on a Float is the arm where a bound of 0 would hand the check the one value it refuses.
-  it.each<[string, GenDescData, (number | string)[]]>([
+  it.each<[RefinementPred, GenDescData, (number | string)[]]>([
     ["one-of", { t: "Text" }, ["sm", "md", "lg"]],
     ["one-of", { t: "Int" }, [1, 2, 3]],
     ["positive", { t: "Int" }, []],
@@ -86,19 +94,19 @@ function shrinkPath(
 }
 
 /** The descriptor a stack of refinements over `Text` folds to. */
-const stacked = (stack: [string, (number | string)[]][]): GenDesc =>
+const stacked = (stack: [RefinementPred, (number | string)[]][]): GenDesc =>
   stack.reduce<GenDesc>((d, [pred, args]) => applyRefine(d, refinement(pred, args)), {
     t: "Text",
   });
 
 /** Whether every refinement of `stack` accepts a value. */
-const accepting = (stack: [string, (number | string)[]][]) => {
+const accepting = (stack: [RefinementPred, (number | string)[]][]) => {
   const checks = stack.map(([pred, args]) => predicate(pred, args));
   return (v: unknown): boolean => checks.every((p) => p(v));
 };
 
 describe("a shrunk value passes the check the generator honoured", () => {
-  it.each<[string, GenDescData, (number | string)[]]>([
+  it.each<[RefinementPred, GenDescData, (number | string)[]]>([
     ["email", { t: "Text" }, []],
     ["url", { t: "Text" }, []],
     ["uuid", { t: "Text" }, []],
@@ -122,7 +130,10 @@ describe("a shrunk value passes the check the generator honoured", () => {
   });
 
   // The check above means something for a form only if shrinking reached a shorter value.
-  it.each(["email", "url"])("shrinks a Text where %s through shorter values it accepts", (pred) => {
+  it.each([
+    "email",
+    "url",
+  ] as const)("shrinks a Text where %s through shorter values it accepts", (pred) => {
     const { tried, settled } = shrinkPath(descriptor({ t: "Text" }, pred), predicate(pred));
     expect((settled as string).length).toBeLessThan((tried[0] as string).length);
   });
@@ -130,7 +141,7 @@ describe("a shrunk value passes the check the generator honoured", () => {
 
 describe("a generated value passes every refinement stacked on its type", () => {
   // Each bound narrows the ones before it, and a shape is built at the length the rest allow.
-  it.each<[GenDescData, [string, (number | string)[]][]]>([
+  it.each<[GenDescData, [RefinementPred, (number | string)[]][]]>([
     [
       { t: "Int" },
       [
@@ -203,7 +214,7 @@ describe("a generated value passes every refinement stacked on its type", () => 
 describe("a shrunk value passes every refinement stacked on its type", () => {
   // A shape built at a length shrinks inside the lengths the rest allow, down to the shortest
   // value of the shape it was generated in.
-  it.each<[[string, (number | string)[]][], number, RegExp]>([
+  it.each<[[RefinementPred, (number | string)[]][], number, RegExp]>([
     [
       [
         ["email", []],
@@ -259,7 +270,7 @@ describe("a shrunk value passes every refinement stacked on its type", () => {
     ["from 9 to 21 characters", 8, /^https:\/\/[a-z]+$/, 9, 21],
     ["up to 8 characters", 7, /^[a-z]+:\/\/[a-z]$/, 5, 8],
   ])("keeps a url under len-lt(100) generated %s in that shape", (_, seed, shape, min, max) => {
-    const stack: [string, (number | string)[]][] = [
+    const stack: [RefinementPred, (number | string)[]][] = [
       ["url", []],
       ["len-lt", [100]],
     ];
