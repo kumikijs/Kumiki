@@ -1,4 +1,12 @@
-import type { BinOp, EndsOuterArm, Expr, Pattern, Pos, Token } from "../ast.ts";
+import {
+  type BinOp,
+  type EndsOuterArm,
+  type Expr,
+  isNameAlone,
+  type Pattern,
+  type Pos,
+  type Token,
+} from "../ast.ts";
 import { qualifiedCallee, readsBareMemberAsCall } from "../builtin-calls.ts";
 import { ParseError } from "./token-stream.ts";
 import { TypeParser } from "./types.ts";
@@ -32,6 +40,11 @@ function fieldNameOf(t: Token): string | undefined {
   if (t.kind === "ident") return t.value;
   if (t.kind === "kw" && !EXPRESSION_KEYWORDS.has(t.value)) return t.value;
   return undefined;
+}
+
+/** The call of a member of the type or namespace a name written alone stands for. */
+function memberCall(name: Expr & { kind: "Variant" }, member: string, args: Expr[]): Expr {
+  return { kind: "Call", callee: qualifiedCallee(name.name, member), args, pos: name.pos };
 }
 
 /** How a record literal reads the value of a field that has a grammar of its own, if `name` has one. */
@@ -239,9 +252,16 @@ export class ExpressionParser extends TypeParser {
             }
           }
           this.eat("op", ")");
-          e = { kind: "MethodCall", receiver: e, method: fld, args, pos: e.pos };
+          if (isNameAlone(e)) this.calledNames.add(e.name);
+          e =
+            isNameAlone(e) && (!this.values.has(e.name) || readsBareMemberAsCall(e.name, fld))
+              ? memberCall(e, fld, args)
+              : { kind: "MethodCall", receiver: e, method: fld, args, pos: e.pos };
         } else {
-          e = { kind: "FieldAccess", base: e, field: fld, pos: e.pos };
+          e =
+            isNameAlone(e) && readsBareMemberAsCall(e.name, fld)
+              ? memberCall(e, fld, [])
+              : { kind: "FieldAccess", base: e, field: fld, pos: e.pos };
         }
       } else if (this.matchOp("[")) {
         this.chainStep(chain);
@@ -371,38 +391,6 @@ export class ExpressionParser extends TypeParser {
     if (t.kind === "ident") {
       this.next();
       const name = t.value;
-      const isQualifierReceiver = !!name[0] && name[0]! >= "A" && name[0]! <= "Z";
-      if (
-        readsBareMemberAsCall(name) &&
-        this.matchOp(".") &&
-        (this.matchTAt(1, "ident") || this.matchTAt(1, "kw")) &&
-        !this.matchTAt(2, "op", "(")
-      ) {
-        this.next();
-        const member = (this.next() as { value: string }).value;
-        return { kind: "Call", callee: qualifiedCallee(name, member), args: [], pos: t.pos };
-      }
-      if (
-        isQualifierReceiver &&
-        this.matchOp(".") &&
-        (this.matchTAt(1, "ident") || this.matchTAt(1, "kw")) &&
-        this.matchTAt(2, "op", "(")
-      ) {
-        this.next();
-        const subTok = this.next();
-        const sub = "value" in subTok ? String(subTok.value) : "";
-        this.eat("op", "(");
-        const args: Expr[] = [];
-        if (!this.matchOp(")")) {
-          args.push(this.parseExpr());
-          while (this.matchOp(",")) {
-            this.next();
-            args.push(this.parseExpr());
-          }
-        }
-        this.eat("op", ")");
-        return { kind: "Call", callee: qualifiedCallee(name, sub), args, pos: t.pos };
-      }
       if (this.matchOp("(")) {
         this.next();
         const args: Expr[] = [];

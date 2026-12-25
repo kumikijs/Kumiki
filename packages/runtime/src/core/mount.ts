@@ -7,6 +7,7 @@ import {
   makeCapabilityRegistry,
   makeEffectDispatcher,
   reducersReached,
+  resultPayload,
   withAnalyticsDefault,
   withPolicyKey,
 } from "./effects.ts";
@@ -36,6 +37,7 @@ import {
 } from "./refinement.ts";
 import {
   fromLogger,
+  holdsCaughtPanic,
   type RenderPanic,
   type RenderPanicSink,
   recordRenderPanic,
@@ -45,6 +47,7 @@ import {
   withRenderingView,
 } from "./rendering.ts";
 import { emptyRoute, pickRootTile, routeChain } from "./route.ts";
+import { STANDARD_EFFECTS } from "./standard-effects.ts";
 import { useStyleRoot } from "./style-root.ts";
 import { applyInitialTheme, maybeReapplyTheme, resolvedThemeName } from "./theme.ts";
 import { makeMappingTileCtx, type TileElementMap } from "./tile-ctx.ts";
@@ -213,8 +216,8 @@ export function mountCore(
   const dispatcher = makeEffectDispatcher(
     app,
     caps,
-    (effect, outcome, value, key, token) => {
-      handleEffectResult(effect, outcome, value, key, token);
+    (effect, outcome, value, input, token) => {
+      handleEffectResult(effect, outcome, value, input, token);
     },
     handleRefusedEmit,
     handleLaunchThrow,
@@ -711,7 +714,7 @@ export function mountCore(
     effect: string,
     outcome: "ok" | "err",
     value: unknown,
-    key: unknown,
+    input: unknown,
     token = "",
   ): void {
     let exitScope: (() => void) | undefined;
@@ -741,7 +744,7 @@ export function mountCore(
     };
     try {
       const reached = reducersReached(app, effect, outcome, value);
-      for (const r of reached) applyReducer(r, { $1: value, $2: key }, escaped);
+      for (const r of reached) applyReducer(r, resultPayload(value, input), escaped);
       if (outcome === "err" && reached.length === 0) reportUnhandledEffectError(effect, value);
     } finally {
       exitScope?.();
@@ -821,7 +824,17 @@ export function mountCore(
       episode?.ingestBootstrap(bootstrap);
       // No episode is open around the render that ends the mount. A fallback it rebuilds over the
       // served one names the bootstrap, which already holds that panic's step, so it records none.
-      lastPanics = () => bootstrap.id;
+      // One for another panic, as on a route the app has moved to since, does not name it.
+      lastPanics = (e, site) =>
+        holdsCaughtPanic(bootstrap, e, site) ? bootstrap.id : boundaryPanics(e, site);
+      for (const emit of bootstrap.deferred ?? []) {
+        if (STANDARD_EFFECTS.has(emit.effect)) dispatcher.dispatch(emit);
+        else {
+          console.warn(
+            `kumiki: the server left "${emit.effect}" for this page to run, and this runtime has no standard effect of that name, so it was skipped.`,
+          );
+        }
+      }
     } else {
       for (const emit of app.init) dispatchInitEntry(emit);
     }
@@ -834,10 +847,7 @@ export function mountCore(
         else anonTimers.push(handle);
       }
     }
-    if (app.routes && app.routes.length > 0) {
-      const initial = slotValues.route as ParsedRoute;
-      fireRouteEvent("enter", initial, () => slotValues.route === initial);
-    }
+    navigation.enterInitial();
     render(lastPanics);
     // Reported once the app has rendered its `/404` page, outside any dispatch: an `app.error`
     // reducer told about it can move the app on from there.

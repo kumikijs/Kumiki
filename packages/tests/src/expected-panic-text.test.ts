@@ -29,4 +29,18 @@ describe("a reducer-test's expect.panic, written as a Text", () => {
       'panic: "Index 6"',
     ]);
   });
+
+  it("fails when the Text the slots hold is empty, which every message contains", async () => {
+    const empty = readFileSync(EXAMPLE, "utf8").replace(
+      'expect = {panic: "Index " + at.show}',
+      "expect = {panic: shown}",
+    );
+    const results = await testFile(writeSource("expected-panic-text-empty", empty));
+    expect(results.find((r) => r.name === "the-message-names-the-index")).toMatchObject({
+      pass: false,
+      expected: "a part of the panic's message",
+      actual: 'expect.panic = ""',
+      diffAt: "(panic)",
+    });
+  });
 });

@@ -1,4 +1,4 @@
-import { reducersReached } from "./core/effects.ts";
+import { reducersReached, resultPayload } from "./core/effects.ts";
 import { STANDARD_EFFECTS } from "./core/standard-effects.ts";
 import {
   type AppShape,
@@ -25,7 +25,12 @@ import {
   withEnvRecord,
   withRenderingApp,
 } from "./core.ts";
-import { createEpisodeLogger, type Episode, type EpisodeLogger } from "./episode.ts";
+import {
+  createEpisodeLogger,
+  type DeferredEmit,
+  type Episode,
+  type EpisodeLogger,
+} from "./episode.ts";
 import { resolveTarget } from "./route-target.ts";
 import { followRedirects, normalizeLocation, splitPath } from "./router.ts";
 import { renderTileToString } from "./ssr-render.ts";
@@ -114,14 +119,17 @@ export async function renderToString(
     provider: (cap: string) => options.providers?.[cap],
   };
 
+  const deferred: DeferredEmit[] = [];
+
   try {
     logger.beginTrigger({ kind: "ssr.hydrate", target: servedPath });
     await Promise.all(
-      app.init.map((entry) =>
-        "thrown" in entry
-          ? reportInitThrow(entry.effect, entry.thrown, logger)
-          : dispatchEmit(app, live, entry, caps, logger),
-      ),
+      app.init.map(async (entry) => {
+        if ("thrown" in entry) return reportInitThrow(entry.effect, entry.thrown, logger);
+        for (const emit of deferStandard(app, [entry], deferred)) {
+          await dispatchEmit(app, live, emit, caps, logger, deferred);
+        }
+      }),
     );
     // Before `endTrigger`: the render is the bootstrap chain's last step, so a
     // panic an `error-boundary` catches in it lands on that episode.
@@ -133,10 +141,11 @@ export async function renderToString(
     logger.endTrigger();
 
     const list = logger.list();
-    const bootstrap = list[list.length - 1];
-    if (!bootstrap) {
+    const committed = list[list.length - 1];
+    if (!committed) {
       throw new Error("renderToString: bootstrap episode was not committed (in-flight effects?)");
     }
+    const bootstrap = deferred.length > 0 ? { ...committed, deferred } : committed;
 
     // An assigning loop would drop a slot named "__proto__".
     const slots: SsrSnapshot = Object.fromEntries(
@@ -158,17 +167,37 @@ export async function renderToString(
   }
 }
 
+/**
+ * Move the standard effects of the batch `emits` into `deferred`, and return the rest for this pass
+ * to run. It installs no standard effect: each acts on a page, so it waits for the one that hydrates
+ * this render. Taking a whole batch's at once keeps them ahead of any its results emit, as a mount
+ * dispatches the batch before a result of it arrives.
+ */
+function deferStandard(
+  app: AppShape,
+  emits: readonly EmitSpec[],
+  deferred: DeferredEmit[],
+): EmitSpec[] {
+  const kept: EmitSpec[] = [];
+  for (const emit of emits) {
+    const { effect, args } = emit;
+    if (STANDARD_EFFECTS.has(effect) && !Object.hasOwn(app.effects, effect)) {
+      deferred.push({ effect, args });
+    } else kept.push(emit);
+  }
+  return kept;
+}
+
 async function dispatchEmit(
   app: AppShape,
   live: Record<string, unknown>,
   emit: EmitSpec,
   caps: CapabilityRegistry,
   logger: EpisodeLogger,
+  deferred: DeferredEmit[],
 ): Promise<void> {
   const effect = Object.hasOwn(app.effects, emit.effect) ? app.effects[emit.effect] : undefined;
   if (!effect) {
-    // Skipped unreported: this pass installs no standard effect.
-    if (STANDARD_EFFECTS.has(emit.effect)) return;
     // No effect-start / effect-cancel pair, unlike a refused capability: with no effect there is
     // nothing to start, and the live dispatcher records the panic step alone too.
     logger.recordPanic(reportRefusedEmit(emit.effect, { category: "effect" }));
@@ -187,8 +216,7 @@ async function dispatchEmit(
   const token = logger.recordEffectStart(emit.effect, input);
   const result = await runEffect(effect, input, caps);
   const exitScope = logger.recordEffectEnd(token, emit.effect, result.kind, result.value);
-  // What the live dispatcher hands the same reducers: `$2` is the emit's input.
-  const payload = { $1: result.value, $2: input };
+  const payload = resultPayload(result.value, input);
   try {
     const dirty: string[] = [];
     const followUps: EmitSpec[] = [];
@@ -200,8 +228,8 @@ async function dispatchEmit(
     if (result.kind === "err" && reached.length === 0) {
       reportUnhandledEffectError(emit.effect, result.value);
     }
-    for (const nextEmit of followUps) {
-      await dispatchEmit(app, live, nextEmit, caps, logger);
+    for (const nextEmit of deferStandard(app, followUps, deferred)) {
+      await dispatchEmit(app, live, nextEmit, caps, logger, deferred);
     }
     if (dirty.length > 0) logger.recordSignalUpdate(dirty);
   } finally {

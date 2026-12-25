@@ -1,4 +1,4 @@
-import type { EpisodeLogger } from "../episode.ts";
+import type { Episode, EpisodeLogger } from "../episode.ts";
 import { type PanicRecord, panicInfo } from "./panic.ts";
 import type { AppShape, MountedApp } from "./types.ts";
 
@@ -103,6 +103,14 @@ export function recordRenderPanic(
     () => logger?.recordPanic({ ...rec, location: site, handled }) ?? logger?.currentId(),
   );
   return { rec, episodeId };
+}
+
+/** Whether `ep` holds the step an `error-boundary` that caught `e` at `site` records. */
+export function holdsCaughtPanic(ep: Episode, e: unknown, site: string): boolean {
+  const { message } = panicInfo(e, "tile-render");
+  return ep.steps.some(
+    (s) => s.kind === "panic" && s.handled && s.location === site && s.message === message,
+  );
 }
 
 // On globalThis because a `bundle: true` app carries its own inlined runtime: the

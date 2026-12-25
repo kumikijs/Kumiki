@@ -228,6 +228,21 @@ function undecodable(t: TypeExpr, env: TypeEnv): Undecodable | undefined {
   );
 }
 
+/**
+ * Whether the `show` of a `t` writes all it holds: a variant shows as its tag alone, and neither an
+ * opaque handle nor a File has a text of its own.
+ */
+export function showsWhole(t: TypeExpr, env: TypeEnv): boolean {
+  const lost = search(t, env, new Set(), (x) =>
+    (x.kind === "TypePrim" && (x.name === "File" || OPAQUE_HANDLES.has(x.name))) ||
+    (x.kind === "TypeApp" && (x.name === "Option" || x.name === "Result")) ||
+    (x.kind === "TypeUnion" && x.variants.some((v) => v.payloads.length > 0))
+      ? true
+      : undefined,
+  );
+  return lost === undefined;
+}
+
 const article = (name: string): string => (/^[AEIOU]/.test(name) ? "an" : "a");
 
 /** E0204 at `t`, which is or holds a handle no JSON body decodes into. */

@@ -51,8 +51,8 @@ const builtins: readonly (readonly [string, string, (x: string) => string, strin
   ["label as text=", "label", (x) => `label(text=${x})`, "label(text=x.show)"],
   ["link", "link", (x) => `link(${x}, to="/")`, "link(x.show)"],
   ["link as text=", "link", (x) => `link(to="/", text=${x})`, "link(text=x.show)"],
-  ["editable", "editable", (x) => `editable(${x}, bind=s)`, "editable(x.show)"],
-  ["editable as text=", "editable", (x) => `editable(bind=s, text=${x})`, "editable(text=x.show)"],
+  ["editable", "editable", (x) => `editable(${x})`, "editable(x.show)"],
+  ["editable as text=", "editable", (x) => `editable(text=${x})`, "editable(text=x.show)"],
   ["image", "image", (x) => `image(src=${x}, alt="a")`, "image(src=x.show)"],
   ["icon", "icon", (x) => `icon(name=${x})`, "icon(name=x.show)"],
 ];
@@ -61,7 +61,7 @@ const builtins: readonly (readonly [string, string, (x: string) => string, strin
 const inTheBlock: typeof builtins = [
   ["label", "label", (x) => `label() {text: ${x}}`, "label {text: x.show}"],
   ["link", "link", (x) => `link(to="/") {text: ${x}}`, "link {text: x.show}"],
-  ["editable", "editable", (x) => `editable(bind=s) {text: ${x}}`, "editable {text: x.show}"],
+  ["editable", "editable", (x) => `editable() {text: ${x}}`, "editable {text: x.show}"],
   ["image", "image", (x) => `image(alt="a") {src: ${x}}`, "image {src: x.show}"],
   ["icon", "icon", (x) => `icon() {name: ${x}}`, "icon {name: x.show}"],
 ];

@@ -55,4 +55,20 @@ describe("the state run-reducer answers", () => {
     expect(first.slots).toEqual({ count: 4, label: "x", route: emptyRoute() });
     expect(second.slots).toEqual({ count: 5, label: "x", route: emptyRoute() });
   });
+
+  it("leaves the table the trial seeded as it was", () => {
+    const app = { ...makeApp(), live: { count: 7, label: "z" } };
+    _stdlib.runReducerStep(app, { slots: { count: 3 } }, "inc", {});
+
+    expect(app.live).toEqual({ count: 7, label: "z" });
+  });
+
+  it("leaves it as it was when the step throws", () => {
+    const app = { ...makeApp(), live: { count: 7, label: "z" } };
+
+    expect(() => _stdlib.runReducerStep(app, undefined, "missing", {})).toThrow(
+      'reducer "missing" not found',
+    );
+    expect(app.live).toEqual({ count: 7, label: "z" });
+  });
 });

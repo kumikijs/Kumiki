@@ -1,12 +1,12 @@
 # Feature (runtime.md): `init` emits a standard effect, and the server pass
-# skips it.
+# leaves it to the page.
 #
 # A mount installs `log` onto the app's effects before it dispatches anything,
 # so in the browser the entry is written and `wasLogged` counts it. The server
-# pass installs no standard effect: an emit of one names an effect that pass
-# does not run, not a missing one, so `renderToString` skips it without a
-# report. The page is served with nothing on the console and a bootstrap
-# episode whose status is `completed`, not `panic`.
+# pass installs no standard effect, since each acts on a page. `renderToString`
+# reports nothing, serves `logged 0`, and hands the emit on in the bootstrap
+# episode's `deferred`. The page that hydrates the snapshot writes the entry
+# once and shows `logged 1`, as a mounted page does.
 
 slot logged : Int = 0
 

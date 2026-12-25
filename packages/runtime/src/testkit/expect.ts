@@ -89,6 +89,17 @@ export function compareReducerExpect(
   unhandledErr: string | null = null,
 ): TestResult {
   if (expect.kind === "panic") {
+    // Every message contains the empty text. The checker refuses `""` in source, but an expression
+    // that evaluates to it lands here.
+    if (expect.message === "") {
+      return {
+        name,
+        pass: false,
+        expected: "a part of the panic's message",
+        actual: `expect.panic = ${reportText(expect.message)}`,
+        diffAt: "(panic)",
+      };
+    }
     const pass = panic !== null && String(panic).includes(expect.message);
     return {
       name,

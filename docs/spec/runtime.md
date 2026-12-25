@@ -410,12 +410,11 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
    under one parent that share a value, key every child apart. A list of
    `None`s and an element whose shown value is empty key apart the same way;
    before the occurrence was part of the key, the first was a duplicate-key
-   panic and the second an empty key that `_wk` refused. The one exception is
-   a single loop in the source that contributes to one parent's children more
-   than once: `tile Items = for x in xs text(x.show)` used as
-   `column(Items, Items)` expands one loop twice, both expansions carry the
-   same keys, and the parent is the duplicate-key panic of item 1. Give each
-   use its own container (`column(row(Items), row(Items))`).
+   panic and the second an empty key that `_wk` refused. One loop that reaches
+   a parent's children from two or more places keys them apart too, by the
+   place (item 3). Nodes a call site names by the same key are not kept apart:
+   `tile Named = Items {key: "k"}` used as `column(Named, Named)` writes one
+   explicit key twice, which is the duplicate-key panic of item 1.
 
    A reorder of elements with **distinct shown values** keeps every key, since
    each is the first occurrence of its shown value, so the reuse guarantees
@@ -474,6 +473,21 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
    the outer list moves each node's element; a reorder inside the list moves
    them by their own keys. The list's nodes are children of the container the
    call sits in, however deeply the `for`s that produced them nest.
+
+   A call with no key leaves its list's nodes their own keys. When one loop
+   reaches a container's children from more than one of the children written in
+   it, as in `tile Items = for x in xs text(x.show)` used as
+   `column(Items, Items)`, both expansions would then carry the same keys. So
+   each of those children names its list by its **place**, its position among
+   the container's written children counted from 0, and a node takes the pair
+   `[place, nodeKey]`, extended as above. The place is a number in the JSON
+   array, which no call site's key is, since that is a string. The branches of
+   a `when`, an `if` or a `match` are one written child, so a render that swaps
+   one branch's call for another's keeps the elements the two lists have in
+   common. An element of the list that moves from one place to another, as a
+   row does that leaves `rest` for `pinned` in `column(Rows(pinned), Rows(rest))`,
+   is a new element there. A child whose loops reach the container from nowhere
+   else keeps its keys as they are.
 4. **`TileWhen` / `TileIf` / `TileMatch`** are transparent: the implicit key
    flows through the branch that emits the tile.
 
@@ -782,7 +796,7 @@ An emit whose name is not an own key of `app.effects` names no effect, so nothin
 
 No `effect-start` is recorded for it, on either pass, and so no `effect-cancel` either. A policy ([§10.4.3](#_10-4-3-policy-handling)) is a property of an effect, so with no effect there is nothing to defer the emit: it is reported the moment it reaches the dispatcher, and the episode that owns it is the one in focus — the triggering episode, or the one an effect result reopens around its `.ok` / `.err` reducer. From `app.init` the answer is the refused capability's: no episode on the live pass (`episode-id: None`), and the bootstrap episode on the server ([§10.5.1.1](#_10-5-1-1-bootstrap-episode-ssr-hydration)).
 
-The standard effects ([stdlib.md §2.6](./stdlib.md#_2-6-standard-effects)) are keys of `app.effects` on the live pass, where a mount installs the ones its build ships before it dispatches anything. The server pass installs none, so an emit of a standard effect finds no entry there and is skipped without a report: it names an effect that pass does not run, not a missing one. The client does not run it either, because hydration does not run `app.init` again ([§10.6.2](#_10-6-2-hydration)): in an app rendered by `renderToString` and then hydrated, a standard effect emitted in the `app.init` chain does not run at all.
+The standard effects ([stdlib.md §2.6](./stdlib.md#_2-6-standard-effects)) are keys of `app.effects` on the live pass, where a mount installs the ones its build ships before it dispatches anything. The server pass installs none, since each acts on a page: its console, its location, its scroll position, its overlays. An emit of one in the `app.init` chain finds no entry there and is not reported, as it names an effect that pass does not run, not a missing one. The bootstrap keeps it in `deferred` ([§10.5.1.1](#_10-5-1-1-bootstrap-episode-ssr-hydration)), and the page that hydrates the snapshot runs it ([§10.6.2](#_10-6-2-hydration)). A page served without being hydrated runs none.
 
 The compiler rejects an emit naming no effect ([E0104](./errors.md#e0104-undef-effect-init-not-effect-call)), so one reaches the dispatcher in four ways. A `mountCore` host that leaves out a standard effect's installer — `installToast` or `installConfirm` in `builtins`, or `routing` for `navigate`, `navigate-replace`, `navigate-back` and `scroll-to` — is the one way a correctly compiled program reaches it, and only on the live pass. The other three are a host-built `AppShape`, an `effects` map edited after codegen, and a codegen or plugin bug that drops an effect while an emit of it survives.
 
@@ -798,7 +812,7 @@ Both passes report, in the same words. What differs is what they can report *to*
 
 The episode a refusal attaches to is the one that **owns the emit**, which is not always the one in focus. Under the default policy the dispatcher refuses while the triggering episode is still open, and the step lands there. Under a deferred policy ([§10.4.3](#_10-4-3-policy-handling)) the launch fires from a timer or a queue tail, long after that episode closed; the step MUST still land on the episode that claimed the `effect-start`, and `episode-id` MUST name it — a refusal that fell back to "no episode" would leave that episode holding an `effect-start` and an `effect-cancel` and nothing else, which is what a replaced `debounce` timer looks like. Where a refusal produces both a `panic` step and an `effect-cancel`, the `panic` step comes **first**: the cancel settles the episode, and a reader meets the reason before the consequence.
 
-The one emit with no episode to name is one from `app.init`, dispatched before the first episode opens: it reports to the console and to `app.error`, carrying `episode-id: None`.
+Two emits have no episode to name: one from `app.init`, dispatched before the first episode opens, and one a hydrating page dispatches from `bootstrap.deferred` ([§10.6.2](#_10-6-2-hydration)), whose own episode the server committed. Each reports to the console and to `app.error`, carrying `episode-id: None`.
 
 ### 10.4.3 policy Handling
 
@@ -822,7 +836,7 @@ A request cancelled during the wait between attempts ends the wait at once and m
 
 ### 10.4.5 Delivery of Results
 
-On effect completion, the result is notified to the runtime as an `<effect-name>.ok($value, $key)` / `<effect-name>.err($error, $key)` event. The matching reducer is executed.
+On effect completion, the result is notified to the runtime as an `<effect-name>.ok($value, $input)` / `<effect-name>.err($error, $input)` event. The matching reducer is executed.
 
 A request delivers **exactly one** result. An invoke that throws is that request's err, and so is one that resolves to anything but a `{kind, value}` result, such as a host provider with no `return`, which fails as if it had thrown. On an effect that fails with `Text` ([http.md §6.7](./http.md#_6-7-storage-effects)) its `.err` reducer receives the thrown value's text as that `Text`, and on any other effect the `{message: Text}` of [stdlib.md §2.5](./stdlib.md#_2-5-standard-capabilities).
 
@@ -832,7 +846,7 @@ What throws past a request's launch, outside the reducers its result runs, is re
 
 A throw in the `latest-per-key` key of an `app.init` entry is reported the same way, as a throw past a request's launch is, though no request has launched yet: no reducer body emits the entry, so the mount reads its key as it dispatches the entry ([http.md §6.4](./http.md#_6-4-cancellation)). The report's `location` names the entry's effect. That entry's request does not run, the entries after it are still dispatched, and the app mounts. No episode of the app is open while the mount dispatches `app.init`, so no episode gets the step and the report's `episode-id` is `None`, unless the host's episode logger has an episode open as the mount runs, such as one another app sharing that logger opened: that episode gets the step, and the report names it.
 
-The server pass ([§10.6.1](#_10-6-1-ssr)) delivers the result of an effect in the `app.init` chain the same way: the effect runs under the same `retry` ([§10.4.4](#_10-4-4-retry)), an invoke that throws fails with the same `.err` value, and the matching reducer is handed the same `$value` / `$error` and the same `$key`. Hydration does not run `app.init` again ([§10.6.2](#_10-6-2-hydration)), so what the server computed is what the hydrated page keeps, and it is what a mount computes.
+The server pass ([§10.6.1](#_10-6-1-ssr)) delivers the result of an effect in the `app.init` chain the same way: the effect runs under the same `retry` ([§10.4.4](#_10-4-4-retry)), an invoke that throws fails with the same `.err` value, and the matching reducer is handed the same `$value` / `$error` and the same `$input`. Hydration does not run `app.init` again ([§10.6.2](#_10-6-2-hydration)), so what the server computed is what the hydrated page keeps, and it is what a mount computes.
 
 ### 10.4.6 Implementation of Standard Capabilities
 
@@ -958,7 +972,7 @@ The server-side `renderToString` pass collapses the entire `app.init` causal cha
 - `trigger.kind = "ssr.hydrate"`, `trigger.target = <initial-route-path>`.
 - `steps` mirror the real server-side execution: each `app.init` emit produces a paired `effect-start` / `effect-end`, the matching `{effect, outcome}` reducer adds a `reducer` step (with `volatile`-filtered `slot-diffs`), and a final `signal-update` lists the non-`volatile` slots that changed. There is no synthesised `ssr.bootstrap` step — the chain stays in the canonical episode grammar so replay tooling works unchanged.
 - Two emits produce no pair. One is an emit the capability check refuses ([§10.4.2](#_10-4-2-capability-check)): the pass records `effect-start`, then a `panic` step carrying the refusal, then `effect-cancel` (`targetId = <effect-name>`), and runs nothing. A reader MUST NOT take that unpaired start as truncation or as an effect still in flight — the episode is complete, and the emit did not run; the `panic` step says why, and makes the episode `status: "panic"`. The live dispatcher writes the same three steps in the same order for a refusal under a deferred policy, which is the case where it too claimed a token; under the default policy it returns before claiming one, so only the `panic` step lands. Either way both sides report the refusal, and `status` is `"panic"` wherever the step is. The other is an emit naming no effect in `app.effects` ([§10.4.1](#_10-4-1-acceptance)): the pass records the `panic` step alone, with no `effect-start` before it and no `effect-cancel` after, because there is no effect to have started — and the live dispatcher writes the same: with no effect there is no policy to defer it.
-- An emit of a standard effect, which the pass does not run ([§10.4.1](#_10-4-1-acceptance)), records no step at all.
+- An emit of a standard effect, which the pass does not run ([§10.4.1](#_10-4-1-acceptance)), records no step at all. The episode carries it in `deferred` instead: a list of `{"effect": <name>, "args": [<input>]}` beside `steps`, with an empty `args` for an effect emitted with no input, such as `navigate-back()`, in the order the chain emitted them, whether an `app.init` entry or a reducer of its results did. A chain that emitted none carries no `deferred`, and no other episode does.
 - The render that serves the page is the chain's last step: it runs inside the episode, which commits after it. A render nothing panics in adds nothing. Each panic an `error-boundary` catches in it adds a `panic` step after the chain's (`category: "tile-render"`, `location` the one the fallback is handed, `handled: true` — [§10.5.1](#_10-5-1-structure-of-an-episode)), which makes the episode `status: "panic"`, and the fallback served in the HTML carries the bootstrap's id as its `episode-id` ([lifecycle.md §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)). A render panic no boundary catches is not recorded here: it escapes `renderToString` as a throw.
 
 Example:
@@ -1087,11 +1101,11 @@ Hydration runs in a strict, synchronous order. If any step throws, the client di
 2. **Slot overlay.** Write each entry of `snapshot.slots` into `app.live` BEFORE wiring routing, effects, or `app.start`. Only an entry named after a slot the app declares is written, and every other entry is skipped: a name this version of the app does not declare, such as one a server running another version sent, and a name every object inherits, such as `toString`, `constructor` or `__proto__`. A slot the app declares under one of those names takes its entry like any other. Volatile slots stay at their declared default: the server never writes one, and an entry named after a slot this version of the app declares `volatile`, such as one a server running a version that does not declare it `volatile` sent, is skipped too.
 3. **Bootstrap ingest.** Inject `snapshot.bootstrap` into the episode logger via the dedicated `ingestBootstrap` path. This is the only legal way for a client to surface an `ssr.hydrate` episode; `beginTrigger` is forbidden for that kind. After this step, `app.episodes()[0]` is the SSR causal chain.
 4. **Event handler attach.** Attach the runtime's event delegation to the SSR HTML so user input starts dispatching client-side reducers.
-5. **`app.start` fires.** The lifecycle reducer fires normally (it never ran on the server). `app.init` does NOT re-fire — the snapshot already carries its results. `route.enter` for every pattern the current route is matched under ([Routing §3.4](./routing.md#_3-4-route-lifecycle)) fires after `app.start`, exactly as in a CSR boot.
+5. **`app.start` fires.** The lifecycle reducer fires normally (it never ran on the server). `app.init` does NOT re-fire — the snapshot already carries its results. The standard effects its chain emitted are the exception, since the server ran none of them: just before `app.start`, where a mount dispatches `app.init`, the client dispatches each entry of `bootstrap.deferred` in order, with the arguments the server computed. An entry naming any other effect is skipped, with a console warning that names it. So a `toast` opens, a `log` prints and a `navigate` moves the page off the route the server rendered, as it moves a mounted page off the one it opened on, and each delivers its result to its own `.ok` / `.err` reducers. A redirect the path alone decides is better written as a static one ([Routing §3.10](./routing.md#_3-10-redirects-static)), which the server follows before it renders. `route.enter` for every pattern the current route is matched under ([Routing §3.4](./routing.md#_3-4-route-lifecycle)) fires after `app.start`, exactly as in a CSR boot, unless a deferred `navigate` or one an `app.start` reducer emitted has already entered a route.
 
-The observed order on the client is therefore `app.episodes() = [bootstrap, app.start episode, route.enter episodes..., user-driven episodes...]`, with one `route.enter` episode for each reducer the chain runs, the parent's first. The hydration boundary preserves episode continuity — no `ssr.hydrate`-to-`app.start` gap and no duplicate init effects.
+The observed order on the client is therefore `app.episodes() = [bootstrap, app.start episode, route.enter episodes..., user-driven episodes...]`, with one `route.enter` episode for each reducer the chain runs, the parent's first. The reducers a deferred effect runs as it is dispatched open theirs between the bootstrap and `app.start`'s: the `route.leave` and `route.enter` reducers of a `navigate`, after which none for the initial route's `route.enter` follows, and an `app.error` reducer told of a capability refused. The hydration boundary preserves episode continuity — no `ssr.hydrate`-to-`app.start` gap and no duplicate init effects. A reducer that runs on a deferred effect's result opens its episode when the result arrives, as after a mount.
 
-The render that ends hydration replaces the served DOM, and no episode is open around it. An `error-boundary` fallback it rebuilds keeps the bootstrap episode's id as its `episode-id`, as the fallback served in the HTML carries it ([§10.5.1.1](#_10-5-1-1-bootstrap-episode-ssr-hydration)), and records no step: the bootstrap is already committed, and holds the server's. The hydrated page therefore shows the fallback the server served. Every later render records a panic a boundary catches as a mount does ([§10.5.1](#_10-5-1-structure-of-an-episode)).
+The render that ends hydration replaces the served DOM, and no episode is open around it. An `error-boundary` fallback it rebuilds for a panic the bootstrap holds a step of, with the same `location` and `message`, keeps the bootstrap episode's id as its `episode-id`, as the fallback served in the HTML carries it ([§10.5.1.1](#_10-5-1-1-bootstrap-episode-ssr-hydration)), and records no step: the bootstrap is already committed, and holds the server's. The hydrated page therefore shows the fallback the server served. A fallback for any other panic, such as one on a route a deferred `navigate` moved to, or one over a slot an `app.start` reducer wrote, names no episode, as in the render that ends a mount: its `episode-id` is `None`. Every later render records a panic a boundary catches as a mount does ([§10.5.1](#_10-5-1-structure-of-an-episode)).
 
 The auto-mounting bundle (the `app.js` of `kumiki build`, or `compile` without `exportApp`) hydrates through the seam it reads its router from: it spreads `globalThis.__kumikiMount` ([Routing §3.3.4](./routing.md#_3-3-4-router-source-history-vs-memory)) into its mount options. A page that serves `renderToString`'s `html` inside `#root` therefore hydrates it by setting, before the bundle loads:
 

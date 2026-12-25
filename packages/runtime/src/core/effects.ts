@@ -110,7 +110,7 @@ export function makeEffectDispatcher(
     effect: string,
     outcome: "ok" | "err",
     value: unknown,
-    key: unknown,
+    input: unknown,
     token: string,
   ) => void,
   onRefusal: (effect: string, why: EmitRefusal, token?: string) => void,
@@ -507,6 +507,14 @@ export function reducersReached<R extends Pick<ReducerSpec, "name" | "event">>(
   const name = outcome === "err" ? statusHandler(app, effect, value) : undefined;
   const handler = name ? app.reducers.find((r) => r.name === name) : undefined;
   return handler && !declared.includes(handler) ? [...declared, handler] : declared;
+}
+
+/**
+ * What a result hands each reducer it reaches: `$1`, what the effect answered, and `$2`, the input
+ * it was emitted with, which is `()` for an emit that passes nothing.
+ */
+export function resultPayload(value: unknown, input: unknown): { $1: unknown; $2: unknown } {
+  return { $1: value, $2: input ?? null };
 }
 
 export function abortedHttpError(): HttpError {

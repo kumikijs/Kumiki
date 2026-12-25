@@ -201,12 +201,14 @@ type BackoffOptions = {
 /**
  * `load` on `cap`, retrying with `retry`, whose every attempt fails with `fail` (a 503 unless
  * given) and is stamped with the clock's time. `go` emits `load($el.input)`, under `$el.id` when
- * given; `stop` cancels `$el.id`. Each `.err` lands in `errs`.
+ * given; `stop` cancels `$el.id`. Each `.err` lands in `errs`, and its time
+ * in `errsAt`.
  */
 function backoffApp(opts: BackoffOptions) {
   const cap = opts.cap ?? "http.get";
   const attempts: { at: number; input: unknown }[] = [];
   const errs: unknown[] = [];
+  const errsAt: number[] = [];
   const reducers: ReducerSpec[] = [
     {
       name: "go",
@@ -232,6 +234,7 @@ function backoffApp(opts: BackoffOptions) {
       event: { kind: "effect", effect: "load", outcome: "err" },
       apply: (_live, payload) => {
         errs.push(payload.$1);
+        errsAt.push(Date.now());
         return { slots: {}, emits: [] };
       },
     });
@@ -271,7 +274,7 @@ function backoffApp(opts: BackoffOptions) {
     handle.dispose();
     root.remove();
   };
-  return { attempts, errs, dispatch, dispose };
+  return { attempts, errs, errsAt, dispatch, dispose };
 }
 
 const ABORTED_HTTP = httpError(0, "aborted");
@@ -304,6 +307,31 @@ describe("a request waiting between retry attempts", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(a.attempts).toHaveLength(2);
     expect((a.attempts[1]?.at ?? 0) - (a.attempts[0]?.at ?? 0)).toBe(500);
+  });
+
+  it.each<[string, NonNullable<BackoffOptions["retry"]>, number[]]>([
+    ["linear(3, 200ms)", { kind: "linear", n: 3, ms: 200 }, [0, 200, 400]],
+    [
+      "exponential(3, 200ms, 2.0)",
+      { kind: "exponential", n: 3, ms: 200, factor: 2 },
+      [0, 200, 600],
+    ],
+    [
+      "exponential(4, 200ms, 3.0)",
+      { kind: "exponential", n: 4, ms: 200, factor: 3 },
+      [0, 200, 800, 2600],
+    ],
+    ["linear(1, 200ms)", { kind: "linear", n: 1, ms: 200 }, [0]],
+    ["linear(0, 200ms)", { kind: "linear", n: 0, ms: 200 }, [0]],
+  ])("under %s, counts the first request among the attempts it makes", async (_, retry, sentAt) => {
+    const start = Date.now();
+    const a = open({ retry });
+    a.dispatch("go");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(a.attempts.map((t) => t.at - start)).toEqual(sentAt);
+    expect(a.errs).toEqual([httpError(503, "busy")]);
+    // At the last attempt's failure, with no wait after it.
+    expect(a.errsAt.map((at) => at - start)).toEqual(sentAt.slice(-1));
   });
 
   it("ends at a cancel during the second wait, delivering the aborted err once", async () => {

@@ -43,6 +43,11 @@ export type Navigation = {
    * mount to report once the app is on that page.
    */
   start(): StartFailure | undefined;
+  /**
+   * Run `route.enter` for the route the app opened on. A move made since `start` that entered a
+   * route has left that one and run its own `route.enter`, so nothing more is owed.
+   */
+  enterInitial(): void;
   dispose(): void;
 };
 
@@ -74,6 +79,8 @@ export function createNavigation(deps: {
   /** How the move the next sync makes was made. */
   let lastNavSource: NavSource = "push";
   let unsubscribe: (() => void) | undefined;
+  /** Whether a move has entered a route. A move within the page shown enters none. */
+  let entered = false;
 
   /** What the throws of one move count as, named by the route it set out for. */
   const movingTo = (route: ParsedRoute): string =>
@@ -95,6 +102,7 @@ export function createNavigation(deps: {
   // A `route.enter` reducer that throws past its body has still entered the route, so the move
   // scrolls and renders before what threw is handed on, and a scroll that throws still renders.
   const enter = (route: ParsedRoute, source: NavSource): void => {
+    entered = true;
     const scroll = scrollInto(route, source);
     slots.route = route;
     const failed: unknown[] = [];
@@ -300,6 +308,11 @@ export function createNavigation(deps: {
         syncRouteFromLocation();
       });
       return failed;
+    },
+    enterInitial() {
+      if (entered || !app.routes || app.routes.length === 0) return;
+      const initial = slots.route as ParsedRoute;
+      fireRouteEvent("enter", initial, () => shown(initial));
     },
     dispose() {
       unsubscribe?.();
