@@ -9,10 +9,11 @@ function _children(...xs) {
   for (const x of xs) add(x);
   return out;
 }
-// Beside nodes that have keys, a node without one is known by the written child it is.
-function _childrenByPlace(...xs) {
+// Beside nodes that have keys, a node without one is known by the written child it is, and by the
+// container that child is written in, since another one may be rendered where this one was.
+function _childrenByPlace(container, ...xs) {
   const lone = (x) => x !== null && x !== undefined && !Array.isArray(x);
-  return _children(...xs.map((x, place) => (lone(x) ? { ...x, place } : x)));
+  return _children(...xs.map((x, i) => (lone(x) ? { ...x, place: container + "." + i } : x)));
 }
 function _attachProps(node, props) {
   if (node === null || node === undefined || !props) return node;
@@ -38,15 +39,15 @@ function _named(node, name) {
 // A \`for\` whose nodes read its key renders through this, so a nest of them adds one
 // call and one function to the module a level, as deep as the parser lets them nest.
 function _loop(loop, xs, render) {
-  const keys = _s.loopKeys(xs, loop);
-  return xs.map((x, i) => render(x, keys[i]));
+  const marks = _s.loopMarks(xs, loop);
+  return xs.map((x, i) => render(x, marks[i]));
 }
-// Nodes of equal elements differ only in the occurrence their keys count, so \`alike\` is the key
-// without it: whichever of them the reconciler moves the least for may take another's element.
-function _lk(node, key) {
-  return _wk(node, key, key.replace(/\\|\\d+\\|/, "||"));
+// \`alike\` is what equal elements share where their keys tell them apart, so whichever of their
+// nodes the reconciler moves the least for may take another's element.
+function _lk(node, mark) {
+  return _wk(node, mark.key, mark.alike, mark.row);
 }
-function _wk(node, key, alike) {
+function _wk(node, key, alike, row) {
   if (node === null || node === undefined) return node;
   if (key === undefined || key === null || key === "") {
     throw new Error(
@@ -60,10 +61,15 @@ function _wk(node, key, alike) {
       const under = (list, own) =>
         JSON.stringify([list, ...(typeof own === "string" ? _keySegments(own) : [i])]);
       const loose = alike !== undefined || n.alike !== undefined;
-      return _wk(n, under(key, n.key), loose ? under(alike ?? key, n.alike ?? n.key) : undefined);
+      return _wk(
+        n,
+        under(key, n.key),
+        loose ? under(alike ?? key, n.alike ?? n.key) : undefined,
+        n.row && { at: under(row ? row.at : key, n.row.at), shown: under(alike ?? key, n.row.shown) },
+      );
     });
   }
-  return { ...node, key, alike };
+  return { ...node, key, alike, row };
 }
 // The place is a number, so no explicit key, which is always a string, can equal it.
 function _place(nodes, place) {

@@ -51,6 +51,13 @@ describe("a for beside a child with no key", () => {
     ["a reorder", `heading("items"), ${LOOP}`, "xs := xs.reverse", [0, 3, 2, 1]],
     ["an insert", `heading("items"), ${LOOP}`, "xs := xs.prepend(0)", [0, -1, 1, 2, 3]],
     ["a remove", `heading("items"), ${LOOP}, text("end")`, "xs := xs.tail", [0, 2, 3, 4]],
+    ["a row edited where it stands", `heading("items"), ${LOOP}`, "xs[0] := 9", [0, 1, 2, 3]],
+    [
+      "a row edited to the value of the next",
+      `heading("items"), ${LOOP}`,
+      "xs[0] := xs[0] + 1",
+      [0, 1, 2, 3],
+    ],
     ["the last row leaving", `heading("items"), ${LOOP}`, "xs := []", [0]],
     [
       "a conditional sibling coming in",
@@ -94,6 +101,54 @@ describe("a for beside a child with no key", () => {
   ])("reaches the loop through %s", async (_, call, defs) => {
     const source = program(`heading("items"), ${call}`, "xs := xs.reverse", defs);
     expect(await edited(source)).toMatchObject({ from: [0, 3, 2, 1], diagnostics: [], errors: [] });
+  });
+});
+
+describe("what is typed beside a for", () => {
+  const typed = async (source: string) => {
+    const { root, handle } = mountApp(await loadSource(source));
+    onTestFinished(() => {
+      handle.dispose();
+      root.remove();
+    });
+    const notes = () => [...root.querySelectorAll<HTMLInputElement>("#held input")];
+    for (const [i, input] of notes().entries()) input.value = `note ${i}`;
+    click(root, "edit");
+    return notes().map((input) => input.value);
+  };
+
+  it("stays in a row whose value of a Map entry is edited", async () => {
+    const lists = `slot cart : Map(Text, Int) = {"tea": 1, "milk": 2}`;
+    const loop = `for e in cart.entries row(text(e.show), input(placeholder="note"))`;
+    const source = program(`heading("cart"), ${loop}`, `cart["tea"] := 5`, lists);
+    expect(await typed(source)).toEqual(["note 0", "note 1"]);
+  });
+
+  it("stays in each row that shows only its tag when one before it changes its tag", async () => {
+    const lists = `type Task = Todo(Text) | Done(Text)
+slot tasks : List(Task) = [Todo("a"), Done("b"), Todo("c")]`;
+    const loop = `for t in tasks row(text(t.show), input(placeholder="note"))`;
+    const source = program(`heading("tasks"), ${loop}`, `tasks[0] := Done("a")`, lists);
+    expect(await typed(source)).toEqual(["note 0", "note 1", "note 2"]);
+  });
+
+  it("does not carry over to another container that takes this one's place", async () => {
+    const page = (name: string, list: string) =>
+      `tile ${name} = column(heading("${name}"), input(placeholder="note"), for x in ${list} text(x.show)) {id: "held"}`;
+    const source = `
+slot xs   : List(Int) = [1, 2]
+slot ys   : List(Int) = [3, 4, 5]
+slot open : Bool      = false
+reducer change on=ui.click(Edit) do= open := true
+tile Edit = button(text="edit") {id: "edit"}
+${page("Users", "xs")}
+${page("Posts", "ys")}
+tile App  = column(Edit, if open then Posts else Users)
+app Pages
+  caps   = []
+  routes = {"/" -> App, "/404" -> App}
+  init   = []`;
+    expect(await typed(source)).toEqual([""]);
   });
 });
 

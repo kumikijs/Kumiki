@@ -78,7 +78,7 @@ export function genRouteTile(tile: TileDef, gen: GenCtx, where: string, fill?: s
   );
   if (placesOneNode(tile, gen)) return tree;
   gen.usedTiles.add("box");
-  return `({ kind: "box", children: _childrenByPlace(${tree}), props: {} })`;
+  return `({ kind: "box", children: _childrenByPlace(${JSON.stringify(tile.name)}, ${tree}), props: {} })`;
 }
 
 /** Whether `def`, its `error-boundary` fallback in its place included, is one node whatever it reads. */
@@ -105,27 +105,44 @@ function placesOneNode(def: TileDef, gen: GenCtx, known = new Map<string, boolea
   return answer;
 }
 
-function loopName(t: TileExpr & { kind: "TileFor" }, gen: GenCtx): LoopName {
-  let names = loopNames.get(gen.tiles);
-  if (!names) {
-    const table = new Map<TileExpr, LoopName>();
-    for (const def of gen.tiles) {
-      let n = 0;
-      forEachLoop(def.body, (loop) => {
-        table.set(loop, { name: `${def.name}_${n++}`, id: table.size });
-      });
-    }
-    names = table;
-    loopNames.set(gen.tiles, names);
+/** What a loop or a call is known by at run time: its tile, and which one there it is. */
+type SourceName = { readonly name: string; readonly id: number };
+
+type SourceNames = {
+  readonly loops: Map<TileExpr, SourceName>;
+  readonly calls: Map<TileExpr, SourceName>;
+};
+
+const sourceNames = new WeakMap<readonly TileDef[], SourceNames>();
+
+function namesIn(gen: GenCtx): SourceNames {
+  const known = sourceNames.get(gen.tiles);
+  if (known) return known;
+  const names: SourceNames = { loops: new Map(), calls: new Map() };
+  for (const def of gen.tiles) {
+    let loops = 0;
+    let calls = 0;
+    forEachTile(def.body, (t) => {
+      if (t.kind === "TileFor") {
+        names.loops.set(t, { name: `${def.name}_${loops++}`, id: names.loops.size });
+      } else if (t.kind === "TileCall") {
+        // No tile's name holds a dot, so a call's never spells a tile's.
+        names.calls.set(t, { name: `${def.name}.${calls++}`, id: names.calls.size });
+      }
+    });
   }
+  sourceNames.set(gen.tiles, names);
+  return names;
+}
+
+/** The name `t` has in `names`, or the next free one for a tree written in a test. */
+function nameOf(names: Map<TileExpr, SourceName>, t: TileExpr): SourceName {
   const known = names.get(t);
   if (known) return known;
   const named = { name: `expect_${names.size}`, id: names.size };
   names.set(t, named);
   return named;
 }
-
-type LoopName = { readonly name: string; readonly id: number };
 
 /** The key a `for` hands each node in its body, and whether the code for one of them reads it. */
 type ImplicitKey = { readonly js: string; read: boolean };
@@ -135,31 +152,27 @@ function readKey(key: ImplicitKey): string {
   return key.js;
 }
 
-const loopNames = new WeakMap<readonly TileDef[], Map<TileExpr, LoopName>>();
-
-/** Every `for` under `t`, outer before inner and in source order. */
-function forEachLoop(t: TileExpr, f: (loop: TileExpr & { kind: "TileFor" }) => void): void {
+/** `t` and every tile expression under it, outer before inner and in source order. */
+function forEachTile(t: TileExpr, f: (tile: TileExpr) => void): void {
+  f(t);
   switch (t.kind) {
     case "TileFor":
-      f(t);
-      forEachLoop(t.body, f);
-      return;
     case "TileWhen":
-      forEachLoop(t.body, f);
+      forEachTile(t.body, f);
       return;
     case "TileIf":
-      forEachLoop(t.consequent, f);
-      forEachLoop(t.alternate, f);
+      forEachTile(t.consequent, f);
+      forEachTile(t.alternate, f);
       return;
     case "TileMatch":
-      for (const arm of t.arms) forEachLoop(arm.body, f);
+      for (const arm of t.arms) forEachTile(arm.body, f);
       return;
     case "TileCall":
-      for (const a of t.args) if (isTileExpr(a.value)) forEachLoop(a.value, f);
+      for (const a of t.args) if (isTileExpr(a.value)) forEachTile(a.value, f);
       return;
     default: {
       const unhandled: never = t;
-      throw new Error(`forEachLoop: unhandled tile kind ${(unhandled as TileExpr).kind}`);
+      throw new Error(`forEachTile: unhandled tile kind ${(unhandled as TileExpr).kind}`);
     }
   }
 }
@@ -177,7 +190,7 @@ export function tileExprJs(
       const iter = jsOfExpr(t.iter, ctx);
       const inner = childCtx(ctx);
       const bind = declareBind(inner, t.bind);
-      const { name, id } = loopName(t, gen);
+      const { name, id } = nameOf(namesIn(gen).loops, t);
       const key: ImplicitKey = { js: `__fk${id}`, read: false };
       const body = tileExprJs(t.body, gen, inner, enclosingTiles, key, rootHandlers);
       const list = key.read
@@ -337,7 +350,7 @@ function tileCallJs(
   const propsObj = propsFor(t, ctx, enclosingTiles, explicitHandlers(t, rootHandlers));
   // Read off the set the checker reads, so what `check` accepts as a child is what renders.
   const children = positionalIsTile(name)
-    ? `[${collectChildren(name, t.args, gen, ctx, enclosingTiles)}]`
+    ? `[${collectChildren(t, gen, ctx, enclosingTiles)}]`
     : "[]";
   const prop = (propName: string): Expr | undefined => propValue(t, propName, ctx);
   const propJs = (propName: string): string | undefined => {
@@ -702,12 +715,12 @@ function asExpr(v: Expr | TileExpr): Expr {
 // program's tile of that name is lowered as that tile call, so it is marked, bounded and scoped as
 // the call is.
 function collectChildren(
-  container: string,
-  args: TileArg[],
+  t: TileExpr & { kind: "TileCall" },
   gen: GenCtx,
   ctx: EvalCtx,
   enclosingTiles?: EnclosingTiles,
 ): string {
+  const { name: container, args } = t;
   const parts: string[] = [];
   const placed = gen.keyedByPlace(container, args);
   const push = (a: TileArg, js: string): void => {
@@ -725,6 +738,7 @@ function collectChildren(
     if (named) push(a, userTileCallJs(named.call, named.def, gen, ctx, enclosingTiles));
     else if (v.kind === "Ref") parts.push("null");
   }
-  const children = gen.holdsKeys(container, args) ? "_childrenByPlace" : "_children";
-  return `...${children}(${parts.join(", ")})`;
+  if (!gen.holdsKeys(container, args)) return `..._children(${parts.join(", ")})`;
+  const scope = JSON.stringify(nameOf(namesIn(gen).calls, t).name);
+  return `..._childrenByPlace(${[scope, ...parts].join(", ")})`;
 }

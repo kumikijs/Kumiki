@@ -111,7 +111,7 @@ function reconcileNode(
   if (allIdentified(oldChildren) && allIdentified(newChildren)) {
     const decision = decideKeyedPass(oldEl, newNode, oldChildren, newChildren, oldMap);
     if (!decision.run) {
-      diag?.fallback(decision.fallback, newNode);
+      if (decision.fallback) diag?.fallback(decision.fallback, newNode);
     } else {
       reconcileKeyedChildren(
         oldEl,
@@ -193,7 +193,8 @@ const WRAPPING_TILE_KIND_SET: ReadonlySet<string> = new Set(WRAPPING_TILE_KINDS)
 
 type KeyedPassDecision =
   | { readonly run: true; readonly oldEls: readonly HTMLElement[]; readonly pairing: KeyedPairing }
-  | { readonly run: false; readonly fallback: ReconcileFallback };
+  /** `fallback` is absent where the structural walk that follows is the one to report. */
+  | { readonly run: false; readonly fallback?: ReconcileFallback };
 
 function decideKeyedPass(
   parentEl: HTMLElement,
@@ -213,8 +214,10 @@ function decideKeyedPass(
   for (const oldChild of oldChildren) {
     const el = oldMap.get(oldChild);
     if (!el) {
+      const keyed = (child: TileNode) => child.key !== undefined;
+      if (!oldChildren.every(keyed) || !newChildren.every(keyed)) return { run: false };
       throw new Error(
-        `reconcile: keyed old tile "${oldChild.key ?? oldChild.place}" has no live element mapping — invariant violation in makeMappingTileCtx`,
+        `reconcile: keyed old tile "${oldChild.key}" has no live element mapping — invariant violation in makeMappingTileCtx`,
       );
     }
     oldEls.push(el);

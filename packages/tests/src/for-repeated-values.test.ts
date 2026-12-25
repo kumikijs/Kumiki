@@ -198,6 +198,81 @@ describe("a nested for over lists that repeat a value", () => {
   });
 });
 
+describe("a note typed into each row of a loop", () => {
+  const edit = (next: string) =>
+    `reducer edit on=ui.click(Edit) do= ${next}\ntile Edit = button(text="edit")`;
+  const TASKS = `type Task = {id: Int, title: Text, done: Bool}
+type Group = {name: Text, tasks: List(Task)}`;
+  const group = (name: string, ...tasks: string[]): string =>
+    `{name: "${name}", tasks: [${tasks.join(", ")}]}`;
+  const task = (id: number, title: string): string => `{id: ${id}, title: "${title}", done: false}`;
+
+  const RANKED = `type Task = Low(Text) | Normal(Text) | Urgent(Text)
+fn rank(t: Task) -> Int =
+  match t with
+    | Urgent(x) -> 0
+    | Normal(x) -> 1
+    | Low(x)    -> 2
+fn title(t: Task) -> Text =
+  match t with
+    | Urgent(x) -> x
+    | Normal(x) -> x
+    | Low(x)    -> x
+slot tasks : List(Task) = [Normal("mail"), Urgent("fire"), Low("tidy"), Normal("call")]`;
+
+  it.each<[string, string, string, Record<string, string>]>([
+    [
+      "a row is added to the group before its own",
+      `${TASKS}
+slot groups : List(Group) = [${group("one", task(1, "a1"))}, ${group("two", task(2, "b1"))}]
+${edit(`groups[0].tasks := groups[0].tasks.push(${task(3, "a2")})`)}`,
+      'column(for g in groups for t in g.tasks row(text(t.title), input(placeholder="note")))',
+      { a1: "on a1", a2: "", b1: "on b1" },
+    ],
+    [
+      "a row with the same author's key goes from the group before its own",
+      `${TASKS}
+slot groups : List(Group) = [${group("one", task(1, "a1"))}, ${group("two", task(1, "b1"))}]
+${edit("groups[0].tasks := []")}`,
+      'column(for g in groups for t in g.tasks row(text(t.title), input(placeholder="note")) {key: t.id})',
+      { b1: "on b1" },
+    ],
+    [
+      "an equal item goes from the group before its own",
+      `type Shop = {name: Text, items: List(Text)}
+slot shops : List(Shop) = [{name: "A", items: ["milk"]}, {name: "B", items: ["milk"]}]
+${edit("shops[0].items := []")}`,
+      'column(for s in shops for i in s.items row(text(s.name + i), input(placeholder="note")))',
+      { Bmilk: "on Bmilk" },
+    ],
+    [
+      "a `when` hides the row before its own and shows another",
+      `${TASKS}
+slot tasks : List(Task) = [${task(1, "mail")}, ${task(2, "call")}, {id: 3, title: "tidy", done: true}]
+${edit("tasks := tasks.map({id: $1.id, title: $1.title, done: $1.id == 1})")}`,
+      'column(for t in tasks when(!t.done, row(text(t.title), input(placeholder="note"))))',
+      { call: "on call", tidy: "" },
+    ],
+    [
+      "a sort moves rows that show one tag",
+      `${RANKED}\n${edit("tasks := tasks.sort-by(rank($1))")}`,
+      'column(for t in tasks row(text(title(t)), input(placeholder="note")))',
+      { fire: "on fire", mail: "on mail", call: "on call", tidy: "on tidy" },
+    ],
+  ])("stays with its row when %s", async (_what, lists, loop, notes) => {
+    const { root } = await mounted(program(lists, `Edit, ${loop}`));
+    const seen = errors();
+    const rows = () =>
+      Array.from(root.querySelectorAll<HTMLInputElement>('input[placeholder="note"]')).map(
+        (input) => ({ input, title: input.previousElementSibling?.textContent ?? "" }),
+      );
+    for (const { input, title } of rows()) input.value = `on ${title}`;
+    click(root, "edit");
+    expect(seen).toEqual([]);
+    expect(rows().map(({ input, title }) => [title, input.value])).toEqual(Object.entries(notes));
+  });
+});
+
 describe("a for over a list of records", () => {
   it("re-renders without a reconcile panic", async () => {
     const lists = `slot todos : List({id: Int, title: Text}) = [{id: 1, title: "a"}, {id: 2, title: "b"}]`;
