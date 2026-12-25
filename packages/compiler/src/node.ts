@@ -10,7 +10,10 @@ export { parseEpisodeLogText } from "./episode-log.ts";
 /** Whether `path` is a program in several files: a directory, whose name ends in `.kumiki`. */
 export function isProgramDirectory(path: string): boolean {
   return (
-    path.endsWith(".kumiki") && statSync(path, { throwIfNoEntry: false })?.isDirectory() === true
+    path.endsWith(".kumiki") &&
+    // A bundler's id for a module that is on no disk, which `statSync` throws on.
+    !path.includes("\0") &&
+    statSync(path, { throwIfNoEntry: false })?.isDirectory() === true
   );
 }
 

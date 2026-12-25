@@ -1,13 +1,15 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   type CompileResult,
   compile,
   generateDts,
+  type KumikiError,
   LexError,
   ParseError,
   type Pos,
+  placeOf,
 } from "@kumikijs/compiler";
 import {
   type CapabilityLookup,
@@ -21,7 +23,15 @@ import {
   resolveBuiltinIcons,
   resolveCapabilityManifest,
 } from "@kumikijs/compiler/node";
-import { normalizePath, type Plugin, type Rollup, type ViteDevServer } from "vite";
+import {
+  type Environment,
+  normalizePath,
+  type Plugin,
+  type ResolvedConfig,
+  type Rollup,
+  type ViteDevServer,
+} from "vite";
+import { type ImportRules, importedDirectory } from "./program-import.ts";
 import { undecodablePathFallback } from "./spa-fallback.ts";
 
 export type KumikiPluginOptions = {
@@ -91,29 +101,6 @@ function kumikiFile(id: string): string | null {
   return VITE_QUERY_RE.test(id.slice(q)) ? null : file;
 }
 
-/** How the dev server writes the URL of a file that is not under its root. */
-const FS_URL = "/@fs/";
-
-/**
- * The program directory `source` imports, as `importer` writes it, which Vite resolves no import to;
- * null when it is not one. A path that is no directory of the disk is one of the project's `root`.
- */
-function importedDirectory(
-  source: string,
-  importer: string | undefined,
-  root: string,
-): string | null {
-  const written = kumikiFile(source);
-  if (written === null) return null;
-  const from = importer === undefined ? root : dirname(importer);
-  const candidates = written.startsWith(FS_URL)
-    ? [resolve("/", written.slice(FS_URL.length))]
-    : isAbsolute(written)
-      ? [written, join(root, written)]
-      : [resolve(from, written)];
-  return candidates.find(isProgramDirectory) ?? null;
-}
-
 /** The directories a program can be that `file` is one of the files of. */
 function programsAbove(file: string): string[] {
   const out: string[] = [];
@@ -123,6 +110,20 @@ function programsAbove(file: string): string[] {
     }
   }
   return out;
+}
+
+/**
+ * How `config` resolves an import, in `environment`; `undefined` before Vite had environments. Vite
+ * writes the condition of its mode as both of the modes, and takes `import` as given.
+ */
+function importRules(config: ResolvedConfig, environment: Environment | undefined): ImportRules {
+  const { conditions } = (environment?.config ?? config).resolve;
+  const mode = config.isProduction ? "production" : "development";
+  return {
+    root: config.root,
+    conditions: [...conditions.map((c) => (c === "development|production" ? mode : c)), "import"],
+    preserveSymlinks: config.resolve.preserveSymlinks,
+  };
 }
 
 /** Every module graph `server` keeps: one an environment, and one in all before Vite had environments. */
@@ -160,6 +161,14 @@ function locOf(file: string, pos: Pos): { file: string; line: number; column: nu
 }
 
 /**
+ * A diagnostic as `kumiki check` words it. The place is in the words too: a build shows `loc` after
+ * the module's id, which for a program in several files is the directory and not the file.
+ */
+function worded(d: KumikiError): string {
+  return `${d.code} ${d.kind} at ${placeOf(d.pos)}: ${d.message}`;
+}
+
+/**
  * Render a failure about the author's source that reached us as an exception — a lex or parse error, which carry a position, or a malformed capability manifest, which names a file — as a diagnostic Vite can place.
  * A stack of compiler frames in the overlay tells the author nothing about their source.
  * Anything else is a defect in the toolchain rather than in the source, and is rethrown untouched: its stack and `cause` are the whole of what a bug report would carry, and flattening it to one line would throw that away.
@@ -177,13 +186,13 @@ function reportThrown(ctx: Rollup.PluginContext, e: unknown, file: string): neve
 
 export function kumiki(options: KumikiPluginOptions = {}): Plugin {
   const bundle = options.bundle ?? false;
-  let root = process.cwd();
+  let config: ResolvedConfig | undefined;
   let server: ViteDevServer | undefined;
   return {
     name: "vite-plugin-kumiki",
     enforce: "pre",
-    configResolved(config) {
-      root = config.root;
+    configResolved(resolved) {
+      config = resolved;
     },
     config() {
       // A project with two copies of the runtime on disk (its own install plus a nested one) would otherwise bundle both; the resolution below only guarantees that the compiled module and the app agree.
@@ -197,7 +206,13 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
     configurePreviewServer: undecodablePathFallback,
     async resolveId(source, importer, opts) {
       if (source !== RUNTIME_SPECIFIER) {
-        const directory = importedDirectory(source, importer, root);
+        const written = kumikiFile(source);
+        if (written === null || config === undefined) return null;
+        const directory = importedDirectory(
+          written,
+          importer,
+          importRules(config, this.environment),
+        );
         return directory === null ? null : normalizePath(directory);
       }
       // The project's own resolution wins, so the app and the compiled module share one copy; this only answers when there is nothing to share.
@@ -272,12 +287,12 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
       // Emitted before the error bail-out: `this.error` throws, and warnings found alongside a fatal error would be lost.
       for (const w of first.warnings) {
         this.warn({
-          message: `${w.code} ${w.kind}: ${w.message}`,
+          message: worded(w),
           loc: locOf(file, w.pos),
         });
       }
       if (first.kind !== "ok") {
-        const detail = first.errors.map((e) => `  ${e.code} ${e.message}`).join("\n");
+        const detail = first.errors.map((e) => `  ${worded(e)}`).join("\n");
         // A capability the manifest was supposed to register is the one error whose fix is a file the author cannot see from the message alone.
         const note = first.errors.some((e) => e.code === "E0302")
           ? `\n  ${describeCapabilitySearch(caps)}`

@@ -1,6 +1,21 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { build, createServer, normalizePath, type ServerOptions, type ViteDevServer } from "vite";
+import {
+  build,
+  createServer,
+  normalizePath,
+  type Plugin,
+  type ServerOptions,
+  type ViteDevServer,
+} from "vite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type KumikiPluginOptions, kumiki } from "../src/index.ts";
 import { APP_A, buildInto } from "./helpers/plugin.ts";
@@ -111,6 +126,84 @@ describe("importing a program in several files", () => {
     expect(resolved?.id).toBe(normalizePath(program));
   });
 
+  it("compiles a directory that only a link names as a program", async () => {
+    const { root, program } = project();
+    renameSync(program, join(root, "src", "parts"));
+    symlinkSync(join(root, "src", "parts"), program, "junction");
+    expect(await buildInto(root, join(root, "dist"), [kumiki()])).toContain('"tiles"');
+  });
+
+  describe("of a package, by the package's name", () => {
+    type Manifest = { name: string; exports?: object };
+
+    /** A project with `manifest`'s package in `node_modules`, whose program is at `at` in it. */
+    function depending(manifest: Manifest, at = "app.kumiki") {
+      const { root } = project();
+      const dir = join(root, "node_modules", manifest.name);
+      write(dir, { "package.json": JSON.stringify(manifest) });
+      write(join(dir, at), FILES);
+      return { root, dir, program: join(dir, at) };
+    }
+
+    const resolvedIn = async (root: string, source: string) =>
+      (await serve(root)).environments.client.pluginContainer.resolveId(
+        source,
+        join(root, "src", "main.ts"),
+      );
+
+    it.each<[string, Manifest]>([
+      ["with no `exports`", { name: "pkg" }],
+      ["of a scope", { name: "@acme/pkg" }],
+      ["that exports it", { name: "pkg", exports: { "./app.kumiki": "./src/app.kumiki" } }],
+      ["that exports all of a directory", { name: "pkg", exports: { "./*": "./src/*" } }],
+      [
+        "that exports it on a condition of Vite's",
+        {
+          name: "pkg",
+          exports: {
+            "./app.kumiki": { production: "./dist/app.js", development: "./src/app.kumiki" },
+          },
+        },
+      ],
+    ])("resolves one %s", async (_what, manifest) => {
+      const { root, program } = depending(manifest, manifest.exports && "src/app.kumiki");
+      const resolved = await resolvedIn(root, `${manifest.name}/app.kumiki`);
+      expect(resolved?.id).toBe(normalizePath(program));
+    });
+
+    it("resolves none that the package does not export", async () => {
+      const { root } = depending({ name: "pkg", exports: { ".": "./index.js" } });
+      await expect(resolvedIn(root, "pkg/app.kumiki")).rejects.toThrow(/"\.\/app\.kumiki"/);
+    });
+
+    it("resolves a linked one to where it is", async () => {
+      const { program } = project();
+      write(dirname(program), { "package.json": JSON.stringify({ name: "pkg" }) });
+      const { root } = project();
+      mkdirSync(join(root, "node_modules"));
+      symlinkSync(dirname(program), join(root, "node_modules", "pkg"), "junction");
+      expect((await resolvedIn(root, "pkg/app.kumiki"))?.id).toBe(normalizePath(program));
+    });
+
+    it("builds it", async () => {
+      const { root } = depending({ name: "pkg" });
+      write(root, { "src/main.ts": 'import App from "pkg/app.kumiki";\nconsole.log(App);\n' });
+      expect(await buildInto(root, join(root, "dist"), [kumiki()])).toContain('"tiles"');
+    });
+  });
+
+  it("leaves a program that another plugin makes up to that plugin", async () => {
+    const { root } = project();
+    write(root, { "src/main.ts": 'import App from "virtual:app.kumiki";\nconsole.log(App);\n' });
+    const virtual: Plugin = {
+      name: "virtual-program",
+      resolveId: (source) => (source === "virtual:app.kumiki" ? `\0${source}` : null),
+      load: (id) =>
+        id === "\0virtual:app.kumiki" ? `tile App = column(text("made up"))\n${APP_A}` : null,
+    };
+    expect(await buildInto(root, join(root, "dist"), [kumiki(), virtual])).toContain('"made up"');
+  });
+
   it("writes its typed helpers beside the directory", async () => {
     const { root, program } = project();
     await (await serve(root, { types: true })).transformRequest("/src/app.kumiki");
@@ -127,6 +220,35 @@ describe("importing a program in several files", () => {
       loc: { file, ...at },
       frame: expect.stringContaining(tiles.split("\n")[1] ?? ""),
     });
+  });
+
+  it("names the file of each error in a build", async () => {
+    const { root } = project({
+      "app.kumiki": FILES["app.kumiki"].replace('"/" -> App', '"/" -> Home'),
+      "view/tiles.kumiki": "tile App = column(\n    text(nope))\n",
+    });
+    const failure = await buildInto(root, join(root, "dist"), [kumiki()]).catch((e: Error) => e);
+    expect(failure).toMatchObject({
+      message: expect.stringMatching(
+        /E0105 undef-tile at app\.kumiki:1:\d+: [\s\S]*E0103 undef-ref at view\/tiles\.kumiki:2:10: /,
+      ),
+    });
+  });
+
+  it("names the file of a warning", async () => {
+    const { root } = project({
+      ...FILES,
+      "view/card.kumiki":
+        'slot f : Text = ""\nreducer mark on=ui.focus(Card) do= f := "x"\ntile Card = box(text(f))\n',
+      "view/tiles.kumiki": "tile App = column(Card)\n",
+    });
+    const warned: string[] = [];
+    const listener: Plugin = {
+      name: "listener",
+      onLog: (_level, log) => void warned.push(log.message),
+    };
+    await buildInto(root, join(root, "dist"), [kumiki(), listener]);
+    expect(warned).toEqual([expect.stringMatching(/^W0212 .* at view\/card\.kumiki:2:\d+: /)]);
   });
 });
 

@@ -29,6 +29,7 @@ describe("isProgramDirectory", () => {
     ["another directory", "src", false],
     ["a .kumiki file", "one.kumiki", false],
     ["a path nothing is at", "none.kumiki", false],
+    ["an id no path can be", "\0virtual:app.kumiki", false],
   ])("answers for %s", (_what, name, expected) => {
     const dir = directory({ "app.kumiki/a.kumiki": "", "src/a.kumiki": "", "one.kumiki": "" });
     expect(isProgramDirectory(join(dir, name))).toBe(expected);
