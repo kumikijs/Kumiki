@@ -482,53 +482,87 @@ export function bindsRoute(r: ReducerDef, sym: SymbolTable): boolean {
   return sym.prefetchTargets.has(r.name);
 }
 
-export function collectPrefetchTargets(expr: TileExpr, out: Set<string>): void {
+type Call = TileExpr & { kind: "TileCall" };
+
+/** Visits each call written in `expr`, the ones among another's arguments included. */
+export function visitCalls(expr: TileExpr, visit: (call: Call) => void): void {
   switch (expr.kind) {
     case "TileFor":
     case "TileWhen":
-      collectPrefetchTargets(expr.body, out);
+      visitCalls(expr.body, visit);
       return;
     case "TileIf":
-      collectPrefetchTargets(expr.consequent, out);
-      collectPrefetchTargets(expr.alternate, out);
+      visitCalls(expr.consequent, visit);
+      visitCalls(expr.alternate, visit);
       return;
     case "TileMatch":
-      for (const arm of expr.arms) collectPrefetchTargets(arm.body, out);
+      for (const arm of expr.arms) visitCalls(arm.body, visit);
       return;
-    case "TileCall": {
-      if (expr.name === "link") {
-        const v = writtenProp(expr, "prefetch")?.value;
-        if (v?.kind === "Ref") out.add(v.name);
-        else if (v?.kind === "Str") out.add(v.value);
-      }
-      for (const a of expr.args) if (isTileExpr(a.value)) collectPrefetchTargets(a.value, out);
+    case "TileCall":
+      visit(expr);
+      for (const a of expr.args) if (isTileExpr(a.value)) visitCalls(a.value, visit);
       return;
-    }
     default:
       assertNever(expr);
   }
 }
 
-export function collectElementIds(expr: TileExpr, out: Set<string>): void {
-  switch (expr.kind) {
-    case "TileFor":
-    case "TileWhen":
-      collectElementIds(expr.body, out);
-      return;
-    case "TileIf":
-      collectElementIds(expr.consequent, out);
-      collectElementIds(expr.alternate, out);
-      return;
-    case "TileMatch":
-      for (const arm of expr.arms) collectElementIds(arm.body, out);
-      return;
-    case "TileCall": {
-      const id = writtenProp(expr, "id")?.value;
-      if (id?.kind === "Str") out.add(id.value);
-      for (const a of expr.args) if (isTileExpr(a.value)) collectElementIds(a.value, out);
-      return;
-    }
-    default:
-      assertNever(expr);
+export function collectPrefetchTargets(expr: TileExpr, out: Set<string>): void {
+  visitCalls(expr, (call) => {
+    if (call.name !== "link") return;
+    const v = writtenProp(call, "prefetch")?.value;
+    if (v?.kind === "Ref") out.add(v.name);
+    else if (v?.kind === "Str") out.add(v.value);
+  });
+}
+
+/** What the program's tiles write for one prop: each literal text, and whether any is computed. */
+export type WrittenTexts = { readonly literals: ReadonlySet<string>; readonly computed: boolean };
+
+export function writtenTexts(tiles: Iterable<TileDef>, prop: string): WrittenTexts {
+  const literals = new Set<string>();
+  let computed = false;
+  for (const def of tiles) {
+    visitCalls(def.body, (call) => {
+      const v = writtenProp(call, prop)?.value;
+      if (v?.kind === "Str") literals.add(v.value);
+      else if (v !== undefined) computed = true;
+    });
   }
+  return { literals, computed };
+}
+
+/**
+ * For each builtin call at the root of a tile, the names of the props the call sites of that tile
+ * merge onto it, through every tile that renders the tile at its own root.
+ */
+export function propsFromCallSites(
+  tiles: ReadonlyMap<string, TileDef>,
+): ReadonlyMap<TileExpr, ReadonlySet<string>> {
+  const onCall = new Map<TileExpr, Set<string>>();
+  const onTile = new Map<string, Set<string>>();
+  const open: { tile: string; props: readonly string[] }[] = [];
+  for (const def of tiles.values()) {
+    visitCalls(def.body, (call) => {
+      if (BUILTIN_TILES.has(call.name)) return;
+      const args = call.args.flatMap((a) => (a.name === undefined ? [] : [a.name]));
+      open.push({ tile: call.name, props: [...args, ...call.props.map((p) => p.name)] });
+    });
+  }
+  for (let site = open.pop(); site !== undefined; site = open.pop()) {
+    const known = onTile.get(site.tile) ?? new Set();
+    const added = site.props.filter((prop) => !known.has(prop));
+    const def = tiles.get(site.tile);
+    if (added.length === 0 || def === undefined) continue;
+    onTile.set(site.tile, new Set([...known, ...added]));
+    for (const edge of expansionTargets(def.body)) {
+      if (!edge.root) continue;
+      if (rendersBuiltin(edge)) {
+        onCall.set(edge.call, new Set([...(onCall.get(edge.call) ?? []), ...added]));
+      } else {
+        open.push({ tile: edge.to, props: added });
+      }
+    }
+  }
+  return onCall;
 }

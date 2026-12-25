@@ -82,6 +82,7 @@ import {
   checkPatternBinds,
   matchedType,
 } from "./patterns.ts";
+import { checkShorthandTokens } from "./style-token.ts";
 import {
   checkA11y,
   checkBuiltinProp,
@@ -878,7 +879,10 @@ function checkTileCall(
     if (arg.name !== undefined && checkNamingProp(t.name, arg.name, v, sym, errors, ctx)) continue;
     checkPropValue(arg.name, v, sym, errors, ctx);
     if (shownWhereWritten(t.name, arg.name)) noteShown(v, sym, ctx);
-    if (arg.name !== undefined) checkBuiltinProp(t.name, arg.name, v, sym, errors, ctx);
+    if (arg.name !== undefined) {
+      checkBuiltinProp(t.name, arg.name, v, sym, errors, ctx);
+      checkShorthandTokens(t.name, arg.name, v, sym, errors, ctx);
+    }
   }
   for (const prop of t.props) {
     if (boundContent.has(prop)) continue;
@@ -893,6 +897,7 @@ function checkTileCall(
       checkPropValue(prop.name, prop.value, sym, errors, ctx);
       if (shownWhereWritten(t.name, prop.name)) noteShown(prop.value, sym, ctx);
       checkBuiltinProp(t.name, prop.name, prop.value, sym, errors, ctx);
+      checkShorthandTokens(t.name, prop.name, prop.value, sym, errors, ctx);
     }
   }
   checkErrorField(t, sym, errors, ctx);
