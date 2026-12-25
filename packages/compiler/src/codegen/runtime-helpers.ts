@@ -19,6 +19,7 @@ function _attachProps(node, props) {
 function _mergeProps(own, call, inEl) {
   const out = { ...own, ...call };
   if (own.aria && call.aria) out.aria = { ...own.aria, ...call.aria };
+  if (own._data && call._data) out._data = { ...own._data, ...call._data };
   if (!inEl && own.el && call.el) out.el = _mergeProps(own.el, call.el, true);
   return out;
 }

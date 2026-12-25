@@ -87,6 +87,7 @@ import {
   checkBuiltinProp,
   checkButtonType,
   checkIconName,
+  checkRuntimeAttrs,
   checkSelectBind,
 } from "./tile-props.ts";
 import { resolveType } from "./types.ts";
@@ -789,6 +790,7 @@ function checkTileCall(
   }
   checkIconName(t, sym, errors);
   checkButtonType(t, errors, ctx);
+  checkRuntimeAttrs(t, errors);
   checkBindStrictProp(t, errors);
   checkBindTargetSteps(t, sym, errors, ctx);
   checkBindTargetRoot(t, sym, errors, ctx);

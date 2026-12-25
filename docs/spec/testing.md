@@ -552,7 +552,7 @@ test counter-display =
 
 The snapshot is a deep structural comparison. Class names and styles are out of scope for comparison (only those explicitly specified).
 
-What is compared is the expected node's `kind`, its `children` in order, and **every content field it carries**: the fields its builtin puts on the node — its `text`, an `image`'s `src`, a `link`'s `to`, an `input`'s `value`, a `check`'s checked state, a `select`'s `options` — and every other named argument it is written with, such as an `image`'s `alt`, a `button`'s `disabled` or `variant`, an `aria-*` label or an `id`. A field the expected node does not carry (an `input(value="x")` states no `placeholder`) is not compared, so a snapshot can assert one field of a tile that renders several. Each field compares as a `reducer-test` compares a value ([§8.2.2](#_8-2-2-wildcards)), `NaN` matching `NaN`.
+What is compared is the expected node's `kind`, its `children` in order, and **every content field it carries**: the fields its builtin puts on the node — its `text`, an `image`'s `src`, a `link`'s `to`, an `input`'s `value`, a `check`'s checked state, a `select`'s `options` — and every other named argument it is written with, such as an `image`'s `alt`, a `button`'s `disabled` or `variant`, an `aria-*` label, a `data-*` attribute or an `id`. A field the expected node does not carry (an `input(value="x")` states no `placeholder`) is not compared, so a snapshot can assert one field of a tile that renders several. Each field compares as a `reducer-test` compares a value ([§8.2.2](#_8-2-2-wildcards)), `NaN` matching `NaN`.
 
 Some things are never compared, whatever the expected node says:
 
@@ -575,7 +575,7 @@ A builtin fills in some fields when their argument is left out, and the expected
 | `error` | `field: ""` |
 | `modal`, `drawer`, `popover` | `open: true` |
 
-Each `aria-*` attribute is a field of its own, however it was written (as `aria-label="…"`, in the `aria` map, or in the actual tile's `{…}` block): `button(text="x", aria-label="Close")` asserts the label and says nothing about an `aria-describedby` the tile also renders. Its path is `button.aria-label`, and a `check`'s or `switch`'s checked state is reported as `value`, the argument that sets it.
+Each `aria-*` attribute is a field of its own, however it was written (as `aria-label="…"`, in the `aria` map, or in the actual tile's `{…}` block): `button(text="x", aria-label="Close")` asserts the label and says nothing about an `aria-describedby` the tile also renders. Its path is `button.aria-label`. A `data-*` attribute is a field the same way, and both compare as the text the attribute holds, so `data-active=true` states `data-active="true"`. A `check`'s or `switch`'s checked state is reported as `value`, the argument that sets it.
 
 A mismatch reports the field's path and the value arrow, as `image.src  "/a.png" -> "/b.png"`. The `expected:` and `actual:` lines print only the compared fields: each actual node shows the fields the expected node in its position states, so a placeholder or a `bind` that only the actual node carries is not printed.
 

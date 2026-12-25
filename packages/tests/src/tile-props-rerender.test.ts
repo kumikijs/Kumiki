@@ -120,6 +120,25 @@ tile Probe = column(
     expect(text.getAttribute("aria-label")).toBe(null);
   });
 
+  it("rewrites a data-* attribute in place, and re-creates a container whose `as` changed", async () => {
+    const { root, flip } = await mountProbe(`
+slot lit : Bool = false
+reducer flip on=ui.click(Flip) do= lit := !lit
+tile Flip  = button(text="flip")
+tile Probe = column(
+               Flip,
+               box(text("x") {data-lit: lit}) {as: if lit then "nav" else "aside"})
+`);
+    const shape = () => {
+      const box = find(root, '[data-kumiki-tile="box"]');
+      return [box.tagName, find(box, "[data-lit]").getAttribute("data-lit"), box.textContent];
+    };
+    expect(shape()).toEqual(["ASIDE", "false", "x"]);
+    await flip();
+    expect(shape()).toEqual(["NAV", "true", "x"]);
+    expect(root.querySelector("aside")).toBe(null);
+  });
+
   it("disables a control in place", async () => {
     const { root, flip } = await mountProbe(BOUND);
     const input = find<HTMLInputElement>(root, '[data-kumiki-tile="input"]');

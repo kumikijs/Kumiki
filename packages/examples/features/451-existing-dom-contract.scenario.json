@@ -1,0 +1,25 @@
+{
+  "steps": [
+    {
+      "label": "the page is drawn in the contract's elements",
+      "do": {
+        "click": "main[data-ready='true'] > section.calculator button[data-testid='key-subtract'][data-active='false']"
+      },
+      "expect": { "noErrors": true, "domIncludes": ["0"] }
+    },
+    {
+      "label": "the pending key says so in its attribute, and another takes over",
+      "do": {
+        "click": "button[data-testid='key-subtract'][data-active='true'] ~ button[data-testid='key-1']"
+      },
+      "expect": { "noErrors": true, "domIncludes": ["-1"], "state": { "shown": -1 } }
+    },
+    {
+      "label": "the output element holds the count, and the pending key is cleared",
+      "do": {
+        "click": "section.calculator:has(> output.display) button[data-testid='key-subtract'][data-active='false']"
+      },
+      "expect": { "noErrors": true }
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import {
   applyContainerProps,
   gridTracks,
+  PatchRequiresRebuild,
   pickForViewport,
   type TileCtx,
   type TileNode,
@@ -10,6 +11,40 @@ import {
 } from "./core.ts";
 
 type Node<K extends TileNode["kind"]> = TileNode & { kind: K };
+
+type ContainerKind =
+  | "page"
+  | "region"
+  | "row"
+  | "column"
+  | "stack"
+  | "grid"
+  | "box"
+  | "card"
+  | "panel"
+  | "scroll";
+
+const CONTAINER_TAGS: ReadonlySet<unknown> = new Set([
+  "section",
+  "header",
+  "nav",
+  "main",
+  "footer",
+  "aside",
+  "article",
+  "output",
+]);
+
+/** The element a container renders. `as` may come from data, so no name off the list is one. */
+export function containerTag(props?: TileProps): string {
+  return CONTAINER_TAGS.has(props?.as) ? String(props?.as) : "div";
+}
+
+function containerElement(node: Node<ContainerKind>): HTMLElement {
+  const el = document.createElement(containerTag(node.props));
+  el.dataset.kumikiTile = node.kind;
+  return el;
+}
 
 function appendChildren(el: HTMLElement, children: TileNode[], ctx: TileCtx): void {
   for (const child of children) {
@@ -41,8 +76,7 @@ function applyDividerOrientation(hr: HTMLElement, props?: TileProps): void {
 }
 
 function renderFlexColumn(node: Node<"page" | "column">, ctx: TileCtx): HTMLElement {
-  const div = document.createElement("div");
-  div.dataset.kumikiTile = node.kind;
+  const div = containerElement(node);
   div.style.display = "flex";
   div.style.flexDirection = "column";
   applyContainerProps(div, node.props);
@@ -54,8 +88,7 @@ function renderBox(
   node: Node<"card" | "box" | "panel" | "stack" | "region" | "scroll">,
   ctx: TileCtx,
 ): HTMLElement {
-  const div = document.createElement("div");
-  div.dataset.kumikiTile = node.kind;
+  const div = containerElement(node);
   if (node.kind === "card") {
     if (!node.props || node.props.pad === undefined) div.style.padding = "16px";
     div.style.marginBottom = "12px";
@@ -77,8 +110,7 @@ export const layoutTiles: TileRenderers = {
   page: renderFlexColumn,
   column: renderFlexColumn,
   row(node, ctx) {
-    const div = document.createElement("div");
-    div.dataset.kumikiTile = "row";
+    const div = containerElement(node);
     div.style.display = "flex";
     div.style.flexDirection = "row";
     applyContainerProps(div, node.props);
@@ -92,8 +124,7 @@ export const layoutTiles: TileRenderers = {
   region: renderBox,
   scroll: renderBox,
   grid(node, ctx) {
-    const div = document.createElement("div");
-    div.dataset.kumikiTile = "grid";
+    const div = containerElement(node);
     div.style.display = "grid";
     applyGridTracks(div, node.props);
     applyContainerProps(div, node.props);
@@ -114,8 +145,13 @@ export const layoutTiles: TileRenderers = {
   },
 };
 
-function patchContainer(el: HTMLElement, _oldNode: TileNode, newNode: TileNode): void {
-  applyContainerProps(el, (newNode as { props?: import("./core.ts").TileProps }).props);
+function patchContainer(el: HTMLElement, _oldNode: TileNode, newNode: Node<ContainerKind>): void {
+  const want = containerTag(newNode.props);
+  // Another `as` is a different element, which cannot be retagged in place.
+  if (el.tagName.toLowerCase() !== want) {
+    throw new PatchRequiresRebuild(`"as" changed (${el.tagName} → ${want})`);
+  }
+  applyContainerProps(el, newNode.props);
 }
 
 export const layoutPatchers: TilePatchers = {
@@ -128,10 +164,9 @@ export const layoutPatchers: TilePatchers = {
   stack: patchContainer,
   region: patchContainer,
   scroll: patchContainer,
-  grid(el, _oldNode, newNode) {
-    const div = el as HTMLDivElement;
-    applyGridTracks(div, newNode.props);
-    applyContainerProps(div, newNode.props);
+  grid(el, oldNode, newNode) {
+    applyGridTracks(el, newNode.props);
+    patchContainer(el, oldNode, newNode);
   },
   divider(el, _oldNode, newNode) {
     applyDividerOrientation(el as HTMLElement, newNode.props);
