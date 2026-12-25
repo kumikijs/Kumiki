@@ -42,6 +42,18 @@ describe("the sections of one spec page in two locales", () => {
       problems: ["ja/spec/language.md has 1.3 where spec/language.md has 1.2"],
     },
     {
+      tracks: "a last section the other locale repeats",
+      en: ["## 1.1 Slots", "## 1.2 Tiles"],
+      ja: ["## 1.1 スロット", "## 1.2 タイル", "## 1.2 タイル"],
+      problems: ["ja/spec/language.md has 1.2 where spec/language.md has no more"],
+    },
+    {
+      tracks: "a last section the root locale repeats",
+      en: ["## 1.1 Slots", "## 1.2 Tiles", "## 1.2 Tiles"],
+      ja: ["## 1.1 スロット", "## 1.2 タイル"],
+      problems: ["ja/spec/language.md has no more where spec/language.md has 1.2"],
+    },
+    {
       tracks: "a heading that opens with a count, in one locale alone",
       en: ["## 1.1 Slots", "#### The ways to bind"],
       ja: ["## 1.1 スロット", "#### 3 つの束縛の形", "### 1 つの束縛"],

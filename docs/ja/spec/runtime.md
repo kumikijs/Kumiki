@@ -1196,7 +1196,7 @@ again.env.live;                                 // その一覧では答えら�
 
 ```ts
 import { defineKumikiElement } from "@kumikijs/runtime";
-import { App } from "./my-compiled-app.js"; // バンドルが export する AppShape
+import App from "./my-compiled-app.js"; // バンドルがデフォルトエクスポートする AppShape
 
 defineKumikiElement("my-widget", App, {
   // 内向き（ホスト → アプリ）：カスタム capability のホスト側の実装

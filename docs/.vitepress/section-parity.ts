@@ -34,9 +34,11 @@ function pageProblems(from: string, a: Section[], to: string, b: Section[]): str
   const order = (of: Section[], shared: Map<string, string>) =>
     of.filter((s) => shared.has(s.number)).map((s) => s.number);
   const [orderA, orderB] = [order(a, inB), order(b, inA)];
-  const at = orderA.findIndex((number, i) => number !== orderB[i]);
-  if (at >= 0)
-    problems.push(`${to} has ${orderB[at] ?? "no more"} where ${from} has ${orderA[at]}`);
+  const at = [...orderA, undefined].findIndex((number, i) => number !== orderB[i]);
+  if (at >= 0) {
+    const [hasA, hasB] = [orderA[at] ?? "no more", orderB[at] ?? "no more"];
+    problems.push(`${to} has ${hasB} where ${from} has ${hasA}`);
+  }
   return problems;
 }
 
