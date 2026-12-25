@@ -40,9 +40,19 @@ export function containerTag(props?: TileProps): string {
   return CONTAINER_TAGS.has(props?.as) ? String(props?.as) : "div";
 }
 
+/**
+ * What the element of a container needs beside its tag. A form's reset replaces the children of each
+ * `<output>` it owns with their text, and a `form` naming no form leaves the element without one.
+ */
+export function containerAttrs(tag: string): Record<string, string> {
+  return tag === "output" ? { form: "" } : {};
+}
+
 function containerElement(node: Node<ContainerKind>): HTMLElement {
-  const el = document.createElement(containerTag(node.props));
+  const tag = containerTag(node.props);
+  const el = document.createElement(tag);
   el.dataset.kumikiTile = node.kind;
+  for (const [name, value] of Object.entries(containerAttrs(tag))) el.setAttribute(name, value);
   return el;
 }
 
@@ -145,12 +155,16 @@ export const layoutTiles: TileRenderers = {
   },
 };
 
-function patchContainer(el: HTMLElement, _oldNode: TileNode, newNode: Node<ContainerKind>): void {
+function patchContainer(
+  el: HTMLElement,
+  oldNode: Node<ContainerKind>,
+  newNode: Node<ContainerKind>,
+): void {
+  // Another `as` is a different element, which cannot be retagged in place. The nodes say so and
+  // `el` does not: a host's renderer may draw the container as an element of its own choice.
+  const was = containerTag(oldNode.props);
   const want = containerTag(newNode.props);
-  // Another `as` is a different element, which cannot be retagged in place.
-  if (el.tagName.toLowerCase() !== want) {
-    throw new PatchRequiresRebuild(`"as" changed (${el.tagName} → ${want})`);
-  }
+  if (was !== want) throw new PatchRequiresRebuild(`"as" changed (${was} → ${want})`);
   applyContainerProps(el, newNode.props);
 }
 

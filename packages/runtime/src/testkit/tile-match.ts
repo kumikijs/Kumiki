@@ -42,7 +42,7 @@ function tileContent(node: unknown): Map<string, unknown> {
       }
       continue;
     }
-    if (k === "_data") {
+    if (k === "data-*") {
       for (const [attr, d] of Object.entries(v as object)) if (d != null) out.set(attr, d);
       continue;
     }

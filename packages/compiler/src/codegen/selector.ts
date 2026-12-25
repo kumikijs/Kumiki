@@ -71,7 +71,7 @@ function mergedAria(parts: AriaParts, ctx: EvalCtx, shown: boolean): string | nu
   return `{ ${fields.join(", ")} }`;
 }
 
-/** The `data-*` attributes a tile asked for, each with the text it shows. */
+/** The `data-*` attributes a tile asked for, each with the text it shows. The renderer reads them under `"data-*"`, which no prop of a program can be named. */
 function dataAttrsJs(attrs: ReadonlyArray<[attr: string, value: Expr]>, ctx: EvalCtx): string {
   const fields = attrs.map(
     ([attr, e]) => `${JSON.stringify(attr)}: ${showAttrJs(jsOfExpr(e, ctx), e, ctx.gen)}`,
@@ -189,7 +189,7 @@ export function propsFor(
     entries.push(`aria: ${ariaJs}`);
     elProps.push(`aria: ${mergedAria(aria, ctx, false)}`);
   }
-  if (data.length > 0) entries.push(`_data: ${dataAttrsJs(data, ctx)}`);
+  if (data.length > 0) entries.push(`"data-*": ${dataAttrsJs(data, ctx)}`);
   if (elProps.length > 0) {
     entries.push(`el: { ${elProps.join(", ")} }`);
   }

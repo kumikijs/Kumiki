@@ -198,7 +198,7 @@ export function commonAttrDecls(props?: TileProps): AttrDecl[] {
   for (const [key, value] of attrEntries(props.aria)) {
     out.push([key.startsWith("aria-") ? key : `aria-${key}`, value]);
   }
-  out.push(...attrEntries(props._data));
+  out.push(...attrEntries(props["data-*"]).filter(([name]) => name.startsWith("data-")));
   return out;
 }
 

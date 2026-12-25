@@ -13,7 +13,7 @@ import { overlayLayerStyle } from "./ssr-render/style.ts";
 import { valueKey } from "./tiles/input/_shared.ts";
 import { boxLabelText } from "./tiles/input/check.ts";
 import { headingTag } from "./tiles/text/heading.ts";
-import { containerTag } from "./tiles-layout.ts";
+import { containerAttrs, containerTag } from "./tiles-layout.ts";
 
 /** The spinner a loading button carries, as the renderer builds it. */
 const BUTTON_SPINNER =
@@ -44,13 +44,15 @@ export function renderTileToString(node: TileNode): string {
     case "stack":
     case "region":
     case "scroll":
-    case "panel":
+    case "panel": {
+      const tag = containerTag(node.props);
       return el(
         node,
-        containerTag(node.props),
-        { "data-kumiki-tile": node.kind },
+        tag,
+        { "data-kumiki-tile": node.kind, ...containerAttrs(tag) },
         renderChildren(node.children),
       );
+    }
     case "fieldset": {
       const legend = attrValue(node.props?.legend);
       return el(

@@ -439,7 +439,7 @@ Each of them but `divider` renders a `<div>`, and `as` picks another element for
 tile Calculator = region(box(text(shown.show)) {as: "output"}) {as: "section", class: "calculator"}
 ```
 
-`as` changes the element and nothing else: the tile is laid out and patched as the same tile, and the element brings what a browser gives it, a landmark role or, for `output`, a live region that flows in the line unless a `class` or a `style` gives it a `display`. An `as` that changes between renders re-creates the element with its children, since a tag cannot change in place. An `as` written as a literal that names no element of the list is [E0201](./errors.md#e0201-type-mismatch), and one that arrives as data renders the `<div>`, so data cannot pick an element such as `script`.
+`as` changes the element and nothing else: the tile is laid out and patched as the same tile, and the element brings what a browser gives it, a landmark role or, for `output`, a live region that flows in the line unless a `class` or a `style` gives it a `display`. An `output` is not a control of the form around it: a form's reset would replace its children with their text, so it carries `form=""`, which leaves it without a form. An `as` that changes between renders re-creates the element with its children, since a tag cannot change in place. An `as` written as a literal that names no element of the list is [E0201](./errors.md#e0201-type-mismatch), and one that arrives as data renders the `<div>`, so data cannot pick an element such as `script`.
 
 ### 2.3.2 Text Elements
 

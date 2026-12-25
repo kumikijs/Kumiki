@@ -102,9 +102,22 @@ const BOTH_PATHS: Row[] = [
     claim: { attrs: { data: null, database: null, "data-0": null } },
   },
   {
+    name: "a map under a name of the runtime's own spelling writes no attribute",
+    tile: 'text("x") {_data: {"onclick": "x()", "data-kumiki-tile": "y", "data-z": "z"}}',
+    claim: { attrs: { onclick: null, "data-kumiki-tile": "text", "data-z": null } },
+  },
+  {
+    name: "a container drawn as an output has no form to reset it",
+    tile: 'form(box(text("x")) {as: "output"})',
+    claim: { at: "output", attrs: { form: "" }, text: "x" },
+  },
+  {
     name: "a container is the element `as` names",
     tile: 'region(text("x")) {as: "section", class: "calculator"}',
-    claim: { tag: "section", attrs: { class: "calculator", "data-kumiki-tile": "region" } },
+    claim: {
+      tag: "section",
+      attrs: { class: "calculator", "data-kumiki-tile": "region", form: null },
+    },
   },
   {
     name: "a container is a div where `as` is data that names no element of the list",

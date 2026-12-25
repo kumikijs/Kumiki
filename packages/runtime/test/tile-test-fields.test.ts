@@ -64,10 +64,10 @@ describe("a tile-test compares the named arguments in props", () => {
     const rendered = {
       kind: "button",
       text: "x",
-      props: { _data: { "data-on": "true", "data-row": "7" } },
+      props: { "data-*": { "data-on": "true", "data-row": "7" } },
     };
     const stating = (value: string) =>
-      run({ kind: "button", text: "x", props: { _data: { "data-on": value } } }, rendered);
+      run({ kind: "button", text: "x", props: { "data-*": { "data-on": value } } }, rendered);
     expect(stating("true").pass).toBe(true);
     const r = stating("false");
     expect(r.diffAt).toBe("button.data-on");
