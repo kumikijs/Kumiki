@@ -813,6 +813,17 @@ describe("a trial that throws fails with what it threw", () => {
     expect(m?.[2]).toBe(`${kind}: Index ${n} is out of range`);
   });
 
+  it("stops at the value next to the simplest one, where halving the distance rounds back to it", () => {
+    // Floats are 2 apart here, so there is none between these two.
+    const [simplest, next] = [9007199254740994, 9007199254740996];
+    const r = _stdlib.runPropertyTest({
+      name: "far-out",
+      vars: { n: { t: "Float", min: simplest, max: 9007199254750000 } },
+      trial: (b) => b.n === simplest,
+    });
+    expect(r.actual).toMatch(new RegExp(`: \\{"n":${next}\\}$`));
+  });
+
   it("leaves an invariant that is false without a reason", () => {
     const r = _stdlib.runPropertyTest({
       name: "false",

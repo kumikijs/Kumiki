@@ -321,8 +321,9 @@ function simplerScalars(v: unknown, desc: GenDesc): unknown[] {
         desc.max ?? Number.POSITIVE_INFINITY,
       );
       if (v === target) return [];
+      // Past 2^53 neighbouring values are more than 1 apart, and the sum can round back to `v`.
       const half = target + Math.trunc((v - target) / 2);
-      return (half === target ? [target] : [target, half]).filter((c) => admits(desc, c));
+      return [...new Set([target, half])].filter((c) => c !== v && admits(desc, c));
     }
     case "Text": {
       if (typeof v !== "string") return [];
