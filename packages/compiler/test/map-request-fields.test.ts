@@ -3,7 +3,13 @@
 // is a header that is never sent.
 
 import { describe, expect, it } from "vitest";
-import { checkSource, codesOf, pointedErrorsOf, textAt } from "./helpers/diagnostics.ts";
+import {
+  checkSource,
+  codesOf,
+  pointedErrorsOf,
+  summariesOf,
+  textAt,
+} from "./helpers/diagnostics.ts";
 import { withApp } from "./helpers/programs.ts";
 
 /** A program with one effect on `cap` whose `map-request` is `request`. */
@@ -206,9 +212,9 @@ tile App = text("x")`,
 });
 
 describe("an http request's own headers are a Map(Text, Text)", () => {
-  const mismatch = (got: string, text: string) => ({
+  const mismatch = (expected: string, got: string, text: string) => ({
     code: "E0201",
-    message: `Expected ${got}`,
+    message: `Expected ${expected} but got ${got}`,
     text,
   });
   /** What `check` says of `headers: <value>` ending an `http.get` request. */
@@ -226,25 +232,25 @@ describe("an http request's own headers are a Map(Text, Text)", () => {
   });
 
   it.each([
-    ["an Int", "42", mismatch("Map(Text, Text) but got Int", "42}")],
-    ["a Text", "$1", mismatch("Map(Text, Text) but got Text", "$1}")],
+    ["an Int", "42", mismatch("Map(Text, Text)", "Int", "42}")],
+    ["a Text", "$1", mismatch("Map(Text, Text)", "Text", "$1}")],
     [
       "a record, whose keys are bare,",
       `{Content-Type: "text/csv"}`,
-      mismatch("Map(Text, Text) but got {Content-Type: Text}", `{Content-Type: "text/csv"}}`),
+      mismatch("Map(Text, Text)", "{Content-Type: Text}", `{Content-Type: "text/csv"}}`),
     ],
     [
       "an `if` branch that is no map",
       `if $1 == "" then {} else 5`,
-      mismatch("Map(Text, Text) but got Int", "5}"),
+      mismatch("Map(Text, Text)", "Int", "5}"),
     ],
   ])("reports %s at the value", (_, value, error) => {
     expect(errorsWith(value)).toEqual([error]);
   });
 
   it.each([
-    ["value", `{"X-Page": 1}`, mismatch("Text but got Int", "1}}")],
-    ["key", `{1: "x"}`, mismatch("Text but got Int", `1: "x"}}`)],
+    ["value", `{"X-Page": 1}`, mismatch("Text", "Int", "1}}")],
+    ["key", `{1: "x"}`, mismatch("Text", "Int", `1: "x"}}`)],
   ])("reports a %s that is no Text where it is written", (_, value, error) => {
     expect(errorsWith(value)).toEqual([error]);
   });
@@ -261,7 +267,7 @@ describe("an http request's own headers are a Map(Text, Text)", () => {
 tile App = text("x")`,
       { caps: "http.get" },
     );
-    expect(pointedErrorsOf(src).map((e) => `${e.code} ${e.message}`)).toEqual([
+    expect(summariesOf(src)).toEqual([
       'E0201 Expected Map(Text, Text) but got Map(Text, Int): with no map-request, effect "run"\'s input is the http.get request',
     ]);
   });

@@ -414,11 +414,12 @@ map-expr        ::= record-literal       ; 高レベル effect → 低レベル�
 - effect の capability が [http.md §6.6.1](./http.md#_6-6-1-request-fields) に行を
   持つとき、`map-request` のレコードリテラルまたはマップリテラルが書くフィールドは
   その capability のリクエストに照らされる：リクエストに無いフィールドは
-  [E0215](./errors.md#e0215-unknown-record-field)、`Decoder` でない `decode` と、
-  キーで読む `indexed.read` に書かれた `Decoder.Text` / `Decoder.Bytes` は
-  [E0201](./errors.md#e0201-type-mismatch)。`map-request` の無い effect は入力を
-  そのままリクエストとしてハンドラに渡すので、その `in=` のレコードが宣言する
-  `decode` も `Decoder` に照らされる：`storage.read` 上の
+  [E0215](./errors.md#e0215-unknown-record-field)、値がその節の与える型でない
+  フィールド（`decode`、http のリクエストの `headers`、`indexed.read` のクエリの
+  `range`）と、キーで読む `indexed.read` に書かれた `Decoder.Text` /
+  `Decoder.Bytes` は [E0201](./errors.md#e0201-type-mismatch)。`map-request` の
+  無い effect は入力をそのままリクエストとしてハンドラに渡すので、その `in=` の
+  レコードが宣言するこれらのフィールドも同じ型に照らされる：`storage.read` 上の
   `in={key: Text, decode: Text}` はその `Text` の位置で E0201 になる
 - `latest-per-key` の key は `emit` が実行された地点で評価される。key が読む slot は
   reducer 本体のその文までの書き込みを反映し、それ以降の書き込みは反映しない

@@ -414,12 +414,13 @@ map-expr        ::= record-literal       ; conversion from high-level effect →
 - A field a `map-request` record or map literal writes is held to the request
   of the effect's capability when that capability has a row in
   [http.md §6.6.1](./http.md#_6-6-1-request-fields): one the request does not have
-  is [E0215](./errors.md#e0215-unknown-record-field), and a `decode` that is not a
-  `Decoder`, or a `Decoder.Text` / `Decoder.Bytes` written in an `indexed.read` by
-  key, is [E0201](./errors.md#e0201-type-mismatch). An effect with no
-  `map-request` hands its input to the handler as the request, so a `decode` its
-  `in=` record declares is held to `Decoder` too: `in={key: Text, decode: Text}`
-  on `storage.read` is E0201 at that `Text`
+  is [E0215](./errors.md#e0215-unknown-record-field), and one whose value is not of
+  the type that section gives it is [E0201](./errors.md#e0201-type-mismatch): a
+  `decode`, an http request's `headers` or an `indexed.read` query's `range`. So is
+  a `Decoder.Text` / `Decoder.Bytes` written in an `indexed.read` by key. An effect
+  with no `map-request` hands its input to the handler as the request, so those
+  fields are held to the same types in its `in=` record:
+  `in={key: Text, decode: Text}` on `storage.read` is E0201 at that `Text`
 - A `latest-per-key` key is evaluated where the `emit` runs, so a slot it reads
   sees the reducer body's writes up to that statement and none after it
   ([http.md §6.4](./http.md#_6-4-cancellation))

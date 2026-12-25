@@ -124,9 +124,8 @@ const RANGE: RequestField = {
   type: appType("Option", appType("IndexRange", unknownType(NO_POS))),
 };
 
-// The type `app.http.headers` has. The handler spreads the value over those, so any other spreads to
-// no header the program named.
-const HEADERS: RequestField = { name: "headers", type: appType("Map", text, text) };
+// The type `app.http.headers` has: the handler merges the two, name by name.
+const HEADERS: RequestField = { name: "headers", type: textMap };
 
 const HTTP_READ = [field("url"), HEADERS, field("query"), DECODE];
 const HTTP_SEND = [field("url"), HEADERS, field("query"), field("body"), DECODE];
