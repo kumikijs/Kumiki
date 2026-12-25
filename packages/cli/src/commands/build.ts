@@ -2,8 +2,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { compile } from "@kumikijs/compiler";
 import type { Command } from "commander";
+import type { Rolldown } from "vite";
 import { formatDiagnostic } from "../diagnostic.ts";
 import { builtinIconSubset } from "../icons.ts";
 import { capsFor, reportCapabilitySearch } from "./_shared/caps.ts";
@@ -49,9 +51,18 @@ export type BuildOptions = {
 /** The files a build writes, as content — assembled before anything lands on disk. */
 type Artifacts = { appJs: string; modules: Map<string, string>; html: string };
 
+/**
+ * The `rolldown` that Vite links with. Vite exposes no `rolldown()`, and its `build` would run its
+ * own plugins, which rewrite text of the app that spells one of their placeholders. A `rolldown`
+ * dependency of the CLI would be a second native copy wherever the two ranges part.
+ */
+async function vitesRolldown(): Promise<typeof Rolldown> {
+  const fromVite = createRequire(require.resolve("vite/package.json"));
+  return import(pathToFileURL(fromVite.resolve("rolldown")).href);
+}
+
 async function link(artifacts: Artifacts, bundle: boolean): Promise<Artifacts> {
-  // Loaded here, so a plain build never loads Vite.
-  const { build } = await import("vite");
+  const { rolldown } = await vitesRolldown();
   const stage = mkdtempSync(join(tmpdir(), "kumiki-link-"));
   try {
     writeFileSync(join(stage, "app.js"), artifacts.appJs);
@@ -59,34 +70,27 @@ async function link(artifacts: Artifacts, bundle: boolean): Promise<Artifacts> {
     for (const [name, code] of artifacts.modules) {
       writeFileSync(join(stage, "runtime", `${name}.js`), code);
     }
-    const built = await build({
-      root: stage,
-      logLevel: "warn",
-      configFile: false,
-      build: {
-        write: false,
-        target: "esnext",
-        rolldownOptions: {
-          input: join(stage, "app.js"),
-          output: { entryFileNames: "app.js" },
-          ...(bundle ? {} : { external: (id) => id.startsWith("./runtime/") }),
-        },
-      },
+    const build = await rolldown({
+      input: join(stage, "app.js"),
+      platform: "browser",
+      ...(bundle ? {} : { external: (id: string) => id.startsWith("./runtime/") }),
     });
-    const chunks = [built]
-      .flat()
-      .flatMap((b) => ("output" in b ? b.output : []))
-      .filter((o) => o.type === "chunk");
-    const [chunk] = chunks;
-    if (!chunk || chunks.length > 1) {
-      const names = chunks.map((c) => c.fileName).join(", ");
-      throw new Error(`kumiki build: expected one chunk, got ${chunks.length} (${names})`);
+    try {
+      const { output } = await build.generate({ format: "esm", minify: true });
+      const chunks = output.filter((o) => o.type === "chunk");
+      const [chunk] = chunks;
+      if (!chunk || chunks.length > 1) {
+        const names = chunks.map((c) => c.fileName).join(", ");
+        throw new Error(`kumiki build: expected one chunk, got ${chunks.length} (${names})`);
+      }
+      return {
+        appJs: chunk.code,
+        modules: bundle ? new Map() : artifacts.modules,
+        html: artifacts.html,
+      };
+    } finally {
+      await build.close();
     }
-    return {
-      appJs: chunk.code,
-      modules: bundle ? new Map() : artifacts.modules,
-      html: artifacts.html,
-    };
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
