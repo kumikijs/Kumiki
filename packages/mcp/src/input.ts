@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { requireSourceFile } from "@kumikijs/cli";
-import { resolveCapabilities } from "@kumikijs/compiler/node";
+import type { RegisteredCapabilities } from "@kumikijs/compiler";
+import { resolveCapabilityManifest } from "@kumikijs/compiler/node";
 import { z } from "zod";
 
 export function absPath(path: string): string {
@@ -20,8 +21,8 @@ export function readSource(input: {
 export function capsForInput(input: {
   path?: string | undefined;
   capabilities?: string[] | undefined;
-}): string[] {
-  if (input.path) return resolveCapabilities(absPath(input.path));
+}): RegisteredCapabilities {
+  if (input.path) return resolveCapabilityManifest(absPath(input.path));
   return input.capabilities ?? [];
 }
 

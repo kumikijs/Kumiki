@@ -1,4 +1,4 @@
-import type { KumikiError } from "@kumikijs/compiler";
+import type { KumikiError, RegisteredCapabilities } from "@kumikijs/compiler";
 import { formatDiagnostic } from "./diagnostic.ts";
 import { applyFixPlan, type FixApplyResult, planFix } from "./fix/compile.ts";
 import { type FixFromTestOutcome, runFixFromTest } from "./fix/from-test.ts";
@@ -69,7 +69,7 @@ export function fixCmd(
   path: string,
   apply: boolean,
   onlyCode?: string,
-  capabilities: string[] = [],
+  capabilities: RegisteredCapabilities = [],
 ): number {
   if (!apply) {
     const { errors, warnings, patches, skipped } = planFix(path, onlyCode, capabilities);
@@ -124,7 +124,7 @@ export async function fixFromTest(
   path: string,
   testName: string,
   apply: boolean,
-  capabilities: string[] = [],
+  capabilities: RegisteredCapabilities = [],
 ): Promise<FixFromTestOutcome> {
   const outcome = await runFixFromTest(path, testName, apply, capabilities);
   printFixFromTest(outcome, testName, path);

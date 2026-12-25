@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { compile, type KumikiError } from "@kumikijs/compiler";
+import { compile, type KumikiError, type RegisteredCapabilities } from "@kumikijs/compiler";
 import { nodeEpisodeLogReader, nodeRuntimeBundlePath } from "@kumikijs/compiler/node";
 import type { AppShape, TestResult } from "@kumikijs/runtime";
 import { formatDiagnostic } from "./diagnostic.ts";
@@ -71,7 +71,7 @@ type LoadOptions = { includeTests?: boolean; sourcePath?: string; moduleDir?: st
 
 export async function loadApp(
   source: string,
-  capabilities: string[] = [],
+  capabilities: RegisteredCapabilities = [],
   opts: LoadOptions = {},
 ): Promise<LoadedApp> {
   return (await compileForLoad(source, capabilities, opts)).app;
@@ -79,7 +79,7 @@ export async function loadApp(
 
 export async function compileForLoad(
   source: string,
-  capabilities: string[],
+  capabilities: RegisteredCapabilities,
   opts: LoadOptions,
 ): Promise<{ app: LoadedApp & Tested; warnings: KumikiError[] }> {
   // The module imports the runtime bundle instead of carrying a copy of it, so it is small to write

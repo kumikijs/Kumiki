@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { feature } from "@kumikijs/examples";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -6,8 +6,9 @@ import { runCli, SPAWN } from "./helpers/cli.ts";
 import { tempDir } from "./helpers/files.ts";
 
 const CUSTOM_CAP_SRC = `slot sent : Int = 0
-effect track cap=telemetry.track in={name: Text} out=Unit
+effect track cap=telemetry.track in={name: Text} out=Result(Unit, Text)
 reducer fire on=ui.click(B) do= emit track({name: "x"})
+reducer untracked on=track.err($e) do= sent := 0
 tile B = button(text="b")
 tile App = column(B, text(sent.show))
 app A caps=[telemetry.track] routes={"/" -> App, "/404" -> App} init=[]
@@ -19,7 +20,7 @@ it("kumiki smoke runs a file whose capability is declared in kumiki.caps.json", 
   expect(stdout).toContain("ok");
 });
 
-describe("kumiki check and the capability manifest", () => {
+describe("the verbs and the capability manifest", () => {
   /** `<root>/src/app.kumiki`, with `<root>/package.json`. */
   let root: string;
   let source: string;
@@ -31,11 +32,13 @@ describe("kumiki check and the capability manifest", () => {
     writeFileSync(source, CUSTOM_CAP_SRC);
   });
 
-  const writeManifest = (capabilities: string[]): string => {
-    const manifest = join(root, "kumiki.caps.json");
-    writeFileSync(manifest, JSON.stringify({ capabilities }));
-    return manifest;
+  const written = (name: string, text: string): string => {
+    const file = join(root, name);
+    writeFileSync(file, text);
+    return file;
   };
+  const writeManifest = (capabilities: string[]): string =>
+    written("kumiki.caps.json", JSON.stringify({ capabilities }));
 
   it("reads a manifest at the project root, not only beside the source", SPAWN, () => {
     writeManifest(["telemetry.track"]);
@@ -44,26 +47,52 @@ describe("kumiki check and the capability manifest", () => {
     expect(stdout).toContain("ok");
   });
 
-  it.each([["check"], ["build"]])(
+  const CLICK = { do: { clickText: "b" }, expect: { noErrors: true } };
+  /** The arguments each verb that reads the source for diagnostics is run with. */
+  const ARGS: Record<string, () => string[]> = {
+    check: () => [source],
+    build: () => [source, join(root, "out")],
+    smoke: () => [source],
+    run: () => [source, written("scenario.json", JSON.stringify({ steps: [CLICK] }))],
+    test: () => [source],
+    replay: () => [source, "--from-log", written("log.jsonl", "")],
+    fix: () => [source],
+  };
+  const verbs = Object.entries(ARGS);
+
+  it.each(verbs)(
     "%s names the directories it searched when there is no manifest",
     SPAWN,
-    (verb) => {
-      const args = verb === "build" ? [verb, source, join(root, "out")] : [verb, source];
-      const { stderr, code } = runCli(args);
+    (verb, args) => {
+      const { out, code } = runCli([verb, ...args()]);
       expect(code).toBe(1);
-      expect(stderr).toContain("E0302");
-      expect(stderr).toContain("no kumiki.caps.json found");
-      expect(stderr).toContain(join(root, "src"));
+      expect(out).toContain(`(no kumiki.caps.json found; searched: ${join(root, "src")}, ${root})`);
     },
   );
 
-  it("names the manifest it read when that manifest lacks the capability", SPAWN, () => {
-    const manifest = writeManifest(["telemetry.identify"]);
-    const { stderr, code } = runCli(["check", source]);
-    expect(code).toBe(1);
-    expect(stderr).toContain("E0302");
-    expect(stderr).toContain(manifest);
-  });
+  it.each(verbs)(
+    "%s names the manifest it read when that manifest lacks the capability",
+    SPAWN,
+    (verb, args) => {
+      const manifest = writeManifest(["telemetry.identify"]);
+      const { out, code } = runCli([verb, ...args()]);
+      expect(code).toBe(1);
+      expect(out).toContain(`(registered capabilities come from ${manifest})`);
+    },
+  );
+
+  it.each(verbs)(
+    "%s warns of a manifest above any project, which the file passes against",
+    SPAWN,
+    (verb, args) => {
+      rmSync(join(root, "package.json"));
+      const manifest = writeManifest(["telemetry.track"]);
+      const { out, code } = runCli([verb, ...args()]);
+      expect(code).toBe(0);
+      expect(out).toContain("W0225");
+      expect(out).toContain(manifest);
+    },
+  );
 
   it("says nothing about manifests when the diagnostic is not about capabilities", SPAWN, () => {
     writeFileSync(

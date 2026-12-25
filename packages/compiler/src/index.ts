@@ -17,9 +17,11 @@ export {
   BUILTIN_EFFECT_CAPS,
   BUILTIN_EFFECTS,
   type BuiltinEffect,
+  type CapabilityLookup,
   type CapabilityManifest,
   type ManifestResult,
   parseCapabilityManifest,
+  type RegisteredCapabilities,
   STANDARD_CAPABILITIES,
 } from "./capabilities.ts";
 export {

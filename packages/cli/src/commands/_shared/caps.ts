@@ -1,8 +1,6 @@
-import type { KumikiError } from "@kumikijs/compiler";
 import {
   type CapabilityLookup,
   CapabilityManifestError,
-  describeCapabilitySearch,
   resolveCapabilityManifest,
 } from "@kumikijs/compiler/node";
 
@@ -16,9 +14,4 @@ export function capsFor(inputPath: string): CapabilityLookup {
     }
     throw e;
   }
-}
-
-export function reportCapabilitySearch(diagnostics: KumikiError[], caps: CapabilityLookup): void {
-  if (!diagnostics.some((d) => d.code === "E0302")) return;
-  console.error(`note: ${describeCapabilitySearch(caps)}`);
 }

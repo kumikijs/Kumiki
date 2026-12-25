@@ -1,5 +1,5 @@
 import { appendFileSync, readFileSync } from "node:fs";
-import type { KumikiError } from "@kumikijs/compiler";
+import type { KumikiError, RegisteredCapabilities } from "@kumikijs/compiler";
 import {
   createEpisodeLogger,
   describeDiagnostic,
@@ -42,7 +42,7 @@ type RunOptions = {
 /** Compile + mount + exercise a Kumiki source string; return the smoke report. */
 export async function smokeSource(
   source: string,
-  capabilities: string[] = [],
+  capabilities: RegisteredCapabilities = [],
   opts: RunOptions & {
     sourcePath?: string;
     diagnosticsAsIssues?: boolean;
@@ -99,7 +99,7 @@ async function freshPage<T>(
 
 export async function smokeFile(
   path: string,
-  capabilities: string[] = [],
+  capabilities: RegisteredCapabilities = [],
   opts: { diagnosticsAsIssues?: boolean } = {},
 ): Promise<SmokeReport & { warnings: KumikiError[] }> {
   return smokeSource(readFileSync(path, "utf8"), capabilities, { ...opts, sourcePath: path });
@@ -108,7 +108,7 @@ export async function smokeFile(
 /** CLI entry: print a human-readable report and exit non-zero on failure. */
 export async function smokeCmd(
   path: string,
-  capabilities: string[] = [],
+  capabilities: RegisteredCapabilities = [],
   opts: { diagnosticsAsIssues?: boolean } = {},
 ): Promise<void> {
   const source = readFileSync(path, "utf8");
@@ -147,7 +147,7 @@ function printDiagnostics(report: SmokeReport, write: (line: string) => void): v
 export async function runScenarioSource(
   source: string,
   scenario: Scenario,
-  capabilities: string[] = [],
+  capabilities: RegisteredCapabilities = [],
   opts: RunOptions & { episodeLogger?: EpisodeLogger | null; sourcePath?: string } = {},
 ): Promise<ScenarioReport & { warnings: KumikiError[] }> {
   const { episodeLogger = null, sourcePath, signal } = opts;
@@ -227,7 +227,7 @@ export function fileEpisodeLogger(path: string): {
 export async function runCmd(
   kumikiPath: string,
   scenarioPath: string,
-  capabilities: string[] = [],
+  capabilities: RegisteredCapabilities = [],
   opts: { episodeLog?: string } = {},
 ): Promise<void> {
   const scenario = loadScenario(scenarioPath);
@@ -271,7 +271,7 @@ export async function runCmd(
 /** Compile a source with tests included, import it, and run every `test` definition. */
 export async function runTestsSource(
   source: string,
-  capabilities: string[] = [],
+  capabilities: RegisteredCapabilities = [],
   opts: { sourcePath?: string } = {},
 ): Promise<TestResult[]> {
   const run = await inTurn(() => compileAndRunTests(source, capabilities, opts), undefined);
@@ -282,14 +282,14 @@ export async function runTestsSource(
 export async function runTestsThisTurn(
   source: string,
   sourcePath: string,
-  capabilities: string[],
+  capabilities: RegisteredCapabilities,
 ): Promise<TestResult[]> {
   return (await compileAndRunTests(source, capabilities, { sourcePath })).results;
 }
 
 function compileAndRunTests(
   source: string,
-  capabilities: string[],
+  capabilities: RegisteredCapabilities,
   opts: { sourcePath?: string },
 ): Promise<{ results: TestResult[]; coverage: Coverage | undefined; warnings: KumikiError[] }> {
   // A test runs no effect, so there is no request for a fixture to answer.
@@ -321,7 +321,10 @@ function thrownText(e: unknown): string {
   return isPanic(e) && e.message !== "" ? e.message : String(e);
 }
 
-export async function testFile(path: string, capabilities: string[] = []): Promise<TestResult[]> {
+export async function testFile(
+  path: string,
+  capabilities: RegisteredCapabilities = [],
+): Promise<TestResult[]> {
   return runTestsSource(readFileSync(path, "utf8"), capabilities, { sourcePath: path });
 }
 
@@ -374,7 +377,7 @@ export type TestReport = {
 export async function runTests(
   path: string,
   filter: string | undefined,
-  capabilities: string[] = [],
+  capabilities: RegisteredCapabilities = [],
   opts: RunOptions & { coverage?: boolean } = {},
 ): Promise<TestReport> {
   return testReportOf(readFileSync(path, "utf8"), path, filter, capabilities, opts);
@@ -384,7 +387,7 @@ async function testReportOf(
   source: string,
   path: string,
   filter: string | undefined,
-  capabilities: string[],
+  capabilities: RegisteredCapabilities,
   opts: RunOptions & { coverage?: boolean },
 ): Promise<TestReport> {
   const {
@@ -439,7 +442,7 @@ function printTestReport(report: TestReport): number {
 export async function testCmd(
   path: string,
   filter: string | undefined,
-  capabilities: string[] = [],
+  capabilities: RegisteredCapabilities = [],
   opts: { coverage?: boolean; watch?: boolean } = {},
 ): Promise<void> {
   const runOnce = async (): Promise<number> => {

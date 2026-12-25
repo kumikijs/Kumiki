@@ -196,6 +196,24 @@ describe("the diagnostic wire shape", () => {
     ]);
   });
 
+  it.each([
+    "kumiki_check",
+    "kumiki_build",
+    "kumiki_smoke",
+    "kumiki_fix",
+  ])("%s names the manifest read for a capability it does not register", async (tool) => {
+    const file = join(workdir.path, "caps.kumiki");
+    const manifest = join(workdir.path, "kumiki.caps.json");
+    writeFileSync(manifest, JSON.stringify({ capabilities: ["telemetry.identify"] }));
+    writeFileSync(
+      file,
+      ["tile App = column()", ...APP].join("\n").replace("[]", "[telemetry.track]"),
+    );
+    const res = await callOnce(tool, { path: file });
+    expect(res.isError).toBe(true);
+    expect(res.body).toContain(`(registered capabilities come from ${manifest})`);
+  });
+
   it("gives every diagnostic a severity and keeps its repair field, whichever tool reports it", async () => {
     const file = join(workdir.path, "mixed.kumiki");
     const source = [

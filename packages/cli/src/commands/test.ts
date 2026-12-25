@@ -23,7 +23,7 @@ export function registerTest(program: Command): string {
       ) => {
         if (!input) exitWithUsage(USAGE);
         const inputPath = sourceFileArg(input);
-        await testCmd(inputPath, filter, capsFor(inputPath).capabilities, {
+        await testCmd(inputPath, filter, capsFor(inputPath), {
           coverage: Boolean(options.coverage),
           watch: Boolean(options.watch),
         });

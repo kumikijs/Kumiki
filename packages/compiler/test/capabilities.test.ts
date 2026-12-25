@@ -1,8 +1,15 @@
-import { check, lex, parse, parseCapabilityManifest } from "@kumikijs/compiler";
+import {
+  type CapabilityLookup,
+  check,
+  lex,
+  parse,
+  parseCapabilityManifest,
+  type RegisteredCapabilities,
+} from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
 import { checkSource } from "./helpers/diagnostics.ts";
 
-const checkSrc = (src: string, capabilities?: string[]) =>
+const checkSrc = (src: string, capabilities?: RegisteredCapabilities) =>
   checkSource(src, capabilities ? { capabilities } : {});
 
 const appWith = (caps: string): string => `
@@ -151,5 +158,66 @@ describe("capability checking (E0302)", () => {
         (e) => e.code === "E0302",
       ),
     ).toBe(true);
+  });
+
+  it.each<{ given: string; lookup: RegisteredCapabilities; says: string }>([
+    {
+      given: "no manifest was found",
+      lookup: { searched: ["/p/src", "/p"], manifestPath: null, capabilities: [] },
+      says: " (no kumiki.caps.json found; searched: /p/src, /p)",
+    },
+    {
+      given: "the manifest read does not register it",
+      lookup: {
+        searched: ["/p"],
+        manifestPath: "/p/kumiki.caps.json",
+        capabilities: ["telemetry.identify"],
+        outsideProject: false,
+      },
+      says: " (registered capabilities come from /p/kumiki.caps.json)",
+    },
+    { given: "the caller passed a list", lookup: ["telemetry.identify"], says: "" },
+  ])("says where it looked when $given", ({ lookup, says }) => {
+    expect(checkSrc(appWith("[telemetry.track]"), lookup).map((e) => e.message)).toEqual([
+      `Unknown capability "telemetry.track" in app.caps — use a standard capability or register it in kumiki.caps.json${says}`,
+    ]);
+  });
+});
+
+describe("a manifest outside any project (W0225)", () => {
+  const read = (outsideProject: boolean): CapabilityLookup => ({
+    searched: ["/home/u/notes", "/home/u"],
+    manifestPath: "/home/u/kumiki.caps.json",
+    capabilities: ["telemetry.track", "payments.charge"],
+    outsideProject,
+  });
+
+  it("names the capabilities the app takes from it, once", () => {
+    const [warning, ...rest] = checkSrc(
+      appWith("[telemetry.track, log.write, payments.charge]"),
+      read(true),
+    );
+    expect(rest).toEqual([]);
+    expect(warning).toMatchObject({
+      code: "W0225",
+      kind: "manifest-outside-project",
+      severity: "warning",
+    });
+    expect(warning?.message).toContain(
+      'app.caps takes "telemetry.track", "payments.charge" from /home/u/kumiki.caps.json',
+    );
+  });
+
+  it.each([
+    { given: "a manifest of the project", caps: "[telemetry.track]", outside: false },
+    { given: "an app that takes nothing from it", caps: "[log.write]", outside: true },
+  ])("says nothing about $given", ({ caps, outside }) => {
+    expect(checkSrc(appWith(caps), read(outside))).toEqual([]);
+  });
+
+  it("reports it beside a capability the manifest does not register", () => {
+    expect(
+      checkSrc(appWith("[telemetry.track, bogus.thing]"), read(true)).map((e) => e.code),
+    ).toEqual(["E0302", "W0225"]);
   });
 });
