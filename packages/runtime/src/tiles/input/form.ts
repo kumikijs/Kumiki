@@ -6,23 +6,39 @@ import type {
   TileProps,
   TileRenderer,
 } from "../../core.ts";
-import { judgeShownField, noteHeldSubmit, resolveApp } from "../../core.ts";
+import { bindLabel, judgeShownField, noteHeldSubmit, resolveApp } from "../../core.ts";
 import type { InputHandlers } from "./_shared.ts";
 import { INPUT_STATE, inputHandlers, reconcileId, setHandlers, tileId } from "./_shared.ts";
 
-function failingBoundSlots(form: HTMLFormElement): string[] {
+type BoundField = { slot: string; path: BindSegment[] };
+
+/**
+ * What the fields that hold `form`'s submit back bind, in the order the form binds them. A slot is
+ * judged whole, so one that fails where no control of the form binds is named by itself.
+ */
+function failingFields(form: HTMLFormElement): string[] {
   const app = resolveApp(form);
   if (!app) return [];
-  const controls = new Set<Node>();
-  const slots = new Set<string>();
+  const fields = new Map<Node, BoundField>();
   for (const el of form.querySelectorAll<HTMLElement>("[data-kumiki-bind]")) {
-    const slot = INPUT_STATE.get(el)?.bind;
-    if (!slot) continue;
-    controls.add(el);
-    slots.add(slot);
+    const state = INPUT_STATE.get(el);
+    if (state?.bind) fields.set(el, { slot: state.bind, path: state.bindPath ?? [] });
   }
-  const inForm = { contains: (el: Node | null) => el !== null && controls.has(el) };
-  return [...slots].filter((slot) => !judgeShownField(app, slot, inForm).valid);
+  const inForm = { contains: (el: Node | null) => el !== null && fields.has(el) };
+  const fails = (slot: string, path?: BindSegment[]) =>
+    !judgeShownField(app, slot, inForm, path).valid;
+
+  const bound = [...fields.values()];
+  const failingSlots = new Set(bound.map((f) => f.slot));
+  for (const slot of failingSlots) if (!fails(slot)) failingSlots.delete(slot);
+  const suspects = bound.filter((f) => failingSlots.has(f.slot));
+  const failing = new Set(suspects.filter((f) => fails(f.slot, f.path)));
+  const explained = new Set([...failing].map((f) => f.slot));
+  const named = suspects.flatMap((f) => {
+    if (failing.has(f)) return bindLabel(f.slot, f.path);
+    return explained.has(f.slot) ? [] : f.slot;
+  });
+  return [...new Set(named)];
 }
 
 function formHandlers(node: {
@@ -45,7 +61,7 @@ export const formTile: TileRenderer<"form"> = (node, ctx: TileCtx) => {
     e.preventDefault();
     const state = INPUT_STATE.get(form);
     if (!state?.onSubmit) return;
-    const failing = failingBoundSlots(form);
+    const failing = failingFields(form);
     if (failing.length > 0) noteHeldSubmit(e, failing);
     else state.onSubmit(state.el ?? {});
   });
