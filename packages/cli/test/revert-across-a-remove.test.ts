@@ -71,6 +71,48 @@ describe("a definition put back by reverting its remove", () => {
     expect(view(file, "slot.count")).toBe("slot count : Int = 0");
   });
 
+  describe("whose remove was undone twice", () => {
+    /** The remove undone again, once what it put back the first time is `slot.total`. */
+    function restoredTwice() {
+      const { file, replace, remove } = restored();
+      renameDef(file, "slot.count", "total");
+      return { file, replace, second: patchRevert(file, remove) };
+    }
+
+    it("is the latest one put back while that one is in the file", () => {
+      const { file, replace } = restoredTwice();
+      patchRevert(file, replace);
+      expect(view(file, "slot.count")).toBe("slot count : Int = 0");
+      expect(view(file, "slot.total")).toBe("slot total : Int = 1");
+    });
+
+    it("is the one put back before it once that one is gone", () => {
+      const { file, replace, second } = restoredTwice();
+      patchRevert(file, second);
+      patchRevert(file, replace);
+      expect(view(file, "slot.total")).toBe("slot total : Int = 0");
+    });
+
+    it("is ended by what took the latest one once every one is gone", () => {
+      const { file, replace, second } = restoredTwice();
+      const undone = patchRevert(file, second);
+      removeDef(file, "slot.total", false);
+      expect(() => patchRevert(file, replace)).toThrowError(
+        `patch revert: ${replace} replaced slot.count, which is no longer in the file: ${undone} removed slot.count; nothing was written`,
+      );
+    });
+
+    it("is found though the second remove was the one undone twice", () => {
+      const { file, replace, remove } = restored();
+      const { opId: removeAgain } = removeDef(file, "slot.count", false);
+      const third = patchRevert(file, remove);
+      patchRevert(file, third);
+      patchRevert(file, removeAgain);
+      patchRevert(file, replace);
+      expect(view(file, "slot.count")).toBe("slot count : Int = 0");
+    });
+  });
+
   it("is told from one that had its name while it was gone", () => {
     const file = seed(COUNT);
     const { opId: replace } = replaceDef(file, "slot.count", "Int = 1");
@@ -111,6 +153,18 @@ describe("a definition put back by reverting its remove", () => {
       `patch revert: ${replace} replaced slot.count, which is no longer in the file: ${remove} removed slot.count; nothing was written`,
     );
     expect(snapshot(file)).toEqual(before);
+  });
+
+  it("is another definition when the log line of its remove has no op id", () => {
+    const file = seed(COUNT);
+    const { opId: replace } = replaceDef(file, "slot.count", "Int = 1");
+    const { opId: remove } = removeDef(file, "slot.count", false);
+    addDef(file, "slot", "count", "Int = 99");
+    rewriteLogEntry(file, remove, (e) => {
+      delete e["op-id"];
+    });
+    expect(() => patchRevert(file, replace)).toThrowError(/which is no longer in the file/);
+    expect(view(file, "slot.count")).toBe("slot count : Int = 99");
   });
 
   it("is each member of a cascade the revert put back", () => {
