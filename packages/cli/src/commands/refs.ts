@@ -1,6 +1,6 @@
 import type { Command } from "commander";
-import { findReferences, load } from "../store.ts";
-import { sourceFileArg } from "./_shared/source-file.ts";
+import { describeSite, findReferences, load } from "../store.ts";
+import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage } from "./_shared/usage.ts";
 
 const USAGE = "Usage: kumiki refs <input.kumiki> <qname>";
@@ -16,14 +16,18 @@ export function refsCmd(inputArg: string, qname: string): void {
     console.log(`(no references to ${qname})`);
     return;
   }
-  for (const r of refs) console.log(`${r.qname}  ${inputArg}:${r.line}`);
+  const program = inputArg.replace(/[\\/]+$/, "");
+  for (const r of refs) {
+    const separator = r.file === undefined ? ":" : "/";
+    console.log(`${r.qname}  ${program}${separator}${describeSite(r)}`);
+  }
 }
 
 export function registerRefs(program: Command): string {
   program
     .command("refs")
     .description("Print every definition that references <qname>")
-    .argument("[input]", "input .kumiki file")
+    .argument("[input]", PROGRAM_ARG)
     .argument("[qname]", "qualified name")
     .allowExcessArguments(false)
     .action((input: string | undefined, qname: string | undefined) => {

@@ -2,6 +2,7 @@ import { VARIANT_TAG_FIELD } from "@kumikijs/runtime/variant-tag";
 import type { Expr, FragmentShape, KeyKind, Pattern, Pos } from "../ast.ts";
 import { callsBuiltin, decodedType, RUN_REDUCER } from "../builtin-calls.ts";
 import { type ParseReading, parseQualifier } from "../parse-reading.ts";
+import { placeOf } from "../program-files.ts";
 import { fragmentArgument } from "../stdlib-members.ts";
 import {
   addBind,
@@ -30,7 +31,7 @@ function requiredArg(callee: string, args: Expr[], pos: Pos, ctx: EvalCtx): stri
   const arg = args[0];
   if (!arg) {
     throw new Error(
-      `${callee}() at ${pos.line}:${pos.col} is missing its argument — run \`check\` for the diagnostic`,
+      `${callee}() at ${placeOf(pos)} is missing its argument — run \`check\` for the diagnostic`,
     );
   }
   return jsOfExpr(arg, ctx);
@@ -61,7 +62,7 @@ function parseJs(callee: string, args: Expr[], pos: Pos, ctx: EvalCtx): string {
   const answer = parseQualifier(qualifier, ctx.gen);
   if (answer.kind !== "reading") {
     throw new Error(
-      `${callee}() at ${pos.line}:${pos.col} names a type no text has a reading as — run \`check\` for the diagnostic`,
+      `${callee}() at ${placeOf(pos)} names a type no text has a reading as — run \`check\` for the diagnostic`,
     );
   }
   const read = readingJs(answer.reading, a);
@@ -92,7 +93,7 @@ export function jsOfExpr(e: Expr, ctx: EvalCtx): string {
     case "Null":
       // Only reached without `check()`; lowered to JavaScript `null` it would pass for `()`.
       throw new Error(
-        `\`null\` at ${e.pos.line}:${e.pos.col} has no lowering — run \`check\` for the diagnostic`,
+        `\`null\` at ${placeOf(e.pos)} has no lowering — run \`check\` for the diagnostic`,
       );
     case "Ref": {
       if (ctx.localBinds.has(e.name)) return bindRef(ctx, e.name);
@@ -710,9 +711,7 @@ export function policyKeyOfJs(key: Expr, gen: GenCtx, reducerScope: boolean): st
 
 /** A value `match` has to evaluate to one of its arms, so a miss panics rather than let `undefined` reach a slot or a render. */
 export function matchExprJs(e: Expr & { kind: "MatchExpr" }, ctx: EvalCtx): string {
-  const miss = JSON.stringify(
-    `No arm of the match at ${e.pos.line}:${e.pos.col} matches its value`,
-  );
+  const miss = JSON.stringify(`No arm of the match at ${placeOf(e.pos)} matches its value`);
   return matchValueJs(
     jsOfExpr(e.scrutinee, ctx),
     e.arms,

@@ -1,0 +1,6 @@
+tile EmptyBtn = button(text="Empty")
+
+tile BasketBar = row(
+        text("basket: " + basket.map(fruitName($1)).join(", ")),
+        EmptyBtn
+      )

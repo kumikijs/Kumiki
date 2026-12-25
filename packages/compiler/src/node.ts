@@ -1,10 +1,44 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseCapabilityManifest } from "./capabilities.ts";
+import { joinFiles } from "./program-files.ts";
 
 export { parseEpisodeLogText } from "./episode-log.ts";
+
+/** Whether `path` is a program in several files: a directory, whose name ends in `.kumiki`. */
+export function isProgramDirectory(path: string): boolean {
+  return (
+    path.endsWith(".kumiki") && statSync(path, { throwIfNoEntry: false })?.isDirectory() === true
+  );
+}
+
+/** The `.kumiki` files of the program directory `dir`, at any depth, as paths from it. */
+export function programFilePaths(dir: string): string[] {
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.name.endsWith(".kumiki") && !e.isDirectory())
+    .map((e) => relative(dir, join(e.parentPath, e.name)).split(sep).join("/"));
+}
+
+/** The text of the program at `path`: a file's, or a program directory's files joined. */
+export function readProgram(path: string): string {
+  if (!isProgramDirectory(path)) return readFileSync(path, "utf8");
+  return joinFiles(
+    programFilePaths(path).map((file) => ({
+      path: file,
+      text: readFileSync(join(path, file), "utf8"),
+    })),
+  );
+}
+
+/**
+ * The directory what a program names is found from, such as an episode log or the nearest
+ * `kumiki.caps.json`: the one its files are in.
+ */
+function directoryOf(programPath: string): string {
+  return isProgramDirectory(programPath) ? programPath : dirname(programPath);
+}
 
 /** The runtime bundle's file: what `nodeRuntimeBundleReader` reads, and what a module can import. */
 export function nodeRuntimeBundlePath(): string {
@@ -16,7 +50,7 @@ export function nodeRuntimeBundleReader(): string {
 }
 
 export function nodeEpisodeLogReader(kumikiFilePath: string): (relPath: string) => string {
-  const baseDir = dirname(kumikiFilePath);
+  const baseDir = directoryOf(kumikiFilePath);
   return (relPath: string) => readFileSync(join(baseDir, relPath), "utf8");
 }
 
@@ -35,7 +69,7 @@ function isProjectRoot(dir: string): boolean {
 
 export function resolveCapabilityManifest(kumikiFilePath: string): CapabilityLookup {
   const searched: string[] = [];
-  let dir = dirname(resolve(kumikiFilePath));
+  let dir = directoryOf(resolve(kumikiFilePath));
   for (;;) {
     searched.push(dir);
     const manifestPath = join(dir, "kumiki.caps.json");
@@ -82,7 +116,7 @@ const ICON_REGISTRY_CACHE = new Map<string, Record<string, string> | null>();
 export async function resolveBuiltinIcons(
   kumikiFilePath: string,
 ): Promise<Record<string, string> | null> {
-  const baseDir = dirname(kumikiFilePath);
+  const baseDir = directoryOf(kumikiFilePath);
   if (ICON_REGISTRY_CACHE.has(baseDir)) return ICON_REGISTRY_CACHE.get(baseDir) ?? null;
   let resolved: string;
   try {

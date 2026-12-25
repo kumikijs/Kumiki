@@ -1,0 +1,94 @@
+# A project's tasks as a board, one column a status.
+
+reducer moveTaskStatus
+    on=ui.click(MoveTaskBtn)
+    do= tasks[$el.taskId].status := nextStatus(tasks[$el.taskId].status)
+        tasks[$el.taskId].updatedAt := now
+        emit saveTasks(tasks)
+
+tile MoveTaskBtn         = button(text=">") {variant: "ghost"}
+
+tile BoardColumnTask
+    in=TaskId
+    = card(
+        column(
+          link(to="/projects/" + tasks[$1].projectId.show + "/tasks/" + $1.show) {
+            text: tasks[$1].title, weight: "bold"
+          },
+          row(
+            text(priorityLabel(tasks[$1].priority)) {color: priorityColor(tasks[$1].priority), size: "sm"},
+            when(not tasks[$1].assignee.is-empty,
+              text("@" + tasks[$1].assignee) {color: "muted", size: "sm"})
+          ) {gap: "sm"},
+          when(not tasks[$1].tags.is-empty,
+            row(
+              for tag in tasks[$1].tags
+                TaskTagPill(tag) {key: tag}
+            ) {gap: "xs", wrap: true}),
+          row(
+            MoveTaskBtn {taskId: $1},
+            DeleteTaskBtn {taskId: $1}
+          ) {gap: "xs", justify: "end"}
+        ) {gap: "xs"}
+      ) {pad: "sm", bg: "bg", radius: "sm"}
+
+tile BoardColumnBacklog
+    in=ProjectId
+    = panel(
+        column(
+          heading(statusLabel(Backlog)) {size: "md", color: statusColor(Backlog)},
+          text(tasksByStatus(tasks, $1, filter, Backlog).length.show + " tasks") {color: "muted", size: "sm"},
+          column(
+            for tid in tasksByStatus(tasks, $1, filter, Backlog)
+              BoardColumnTask(tid) {key: tid.show}
+          ) {gap: "xs"})
+        {gap: "sm"}
+      ) {pad: "sm", bg: "surface", radius: "md"}
+
+tile BoardColumnInProgress
+    in=ProjectId
+    = panel(
+        column(
+          heading(statusLabel(InProgress)) {size: "md", color: statusColor(InProgress)},
+          text(tasksByStatus(tasks, $1, filter, InProgress).length.show + " tasks") {color: "muted", size: "sm"},
+          column(
+            for tid in tasksByStatus(tasks, $1, filter, InProgress)
+              BoardColumnTask(tid) {key: tid.show}
+          ) {gap: "xs"})
+        {gap: "sm"}
+      ) {pad: "sm", bg: "surface", radius: "md"}
+
+tile BoardColumnReview
+    in=ProjectId
+    = panel(
+        column(
+          heading(statusLabel(Review)) {size: "md", color: statusColor(Review)},
+          text(tasksByStatus(tasks, $1, filter, Review).length.show + " tasks") {color: "muted", size: "sm"},
+          column(
+            for tid in tasksByStatus(tasks, $1, filter, Review)
+              BoardColumnTask(tid) {key: tid.show}
+          ) {gap: "xs"})
+        {gap: "sm"}
+      ) {pad: "sm", bg: "surface", radius: "md"}
+
+tile BoardColumnDone
+    in=ProjectId
+    = panel(
+        column(
+          heading(statusLabel(Done)) {size: "md", color: statusColor(Done)},
+          text(tasksByStatus(tasks, $1, filter, Done).length.show + " tasks") {color: "muted", size: "sm"},
+          column(
+            for tid in tasksByStatus(tasks, $1, filter, Done)
+              BoardColumnTask(tid) {key: tid.show}
+          ) {gap: "xs"})
+        {gap: "sm"}
+      ) {pad: "sm", bg: "surface", radius: "md"}
+
+tile ProjectBoardView
+    in=ProjectId
+    = grid(
+        BoardColumnBacklog($1),
+        BoardColumnInProgress($1),
+        BoardColumnReview($1),
+        BoardColumnDone($1)
+      ) {cols: {base: 1, md: 2, lg: 4}, gap: "md"}

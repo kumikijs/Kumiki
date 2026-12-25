@@ -1,0 +1,54 @@
+# A project's tasks as a list.
+
+tile TaskTagPill
+    in=Text
+    = text("#" + $1) {color: "primary", size: "sm"}
+
+tile TaskCard
+    in=TaskId
+    = card(
+        column(
+          row(
+            link(to="/projects/" + tasks[$1].projectId.show + "/tasks/" + $1.show) {
+              text: tasks[$1].title, size: "lg", weight: "bold"
+            },
+            text(statusLabel(tasks[$1].status)) {color: statusColor(tasks[$1].status), weight: "medium"}
+          ) {justify: "between"},
+          when(not tasks[$1].description.is-empty,
+            text(tasks[$1].description) {color: "muted", size: "sm"}),
+          row(
+            text("Priority: " + priorityLabel(tasks[$1].priority)) {color: priorityColor(tasks[$1].priority), size: "sm"},
+            when(not tasks[$1].assignee.is-empty,
+              text("@" + tasks[$1].assignee) {color: "muted", size: "sm"}),
+            text(dueStatusLabel(dueDateStatus(tasks[$1].dueDate))) {color: dueStatusColor(dueDateStatus(tasks[$1].dueDate)), size: "sm"}
+          ) {gap: "md"},
+          when(not tasks[$1].tags.is-empty,
+            row(
+              for tag in tasks[$1].tags
+                TaskTagPill(tag) {key: tag}
+            ) {gap: "xs", wrap: true}),
+          row(
+            link(to="/projects/" + tasks[$1].projectId.show + "/tasks/" + $1.show) {text: "Open"},
+            MoveTaskBtn {taskId: $1},
+            DeleteTaskBtn {taskId: $1}
+          ) {gap: "sm", justify: "end"}
+        ) {gap: "xs"}
+      ) {pad: "md"}
+
+tile TaskListEmptyState
+    = card(
+        column(
+          text("No tasks match the current filter.") {color: "muted"},
+          text("Try clearing filters or creating a new task.") {color: "muted", size: "sm"})
+        {gap: "xs"}) {pad: "md"}
+
+tile ProjectTaskListView
+    in=ProjectId
+    = column(
+        if filteredTasks(tasks, $1, filter).is-empty
+          then TaskListEmptyState
+          else column(
+                 for tid in filteredTasks(tasks, $1, filter)
+                   TaskCard(tid) {key: tid.show}
+               ) {gap: "sm"}
+      ) {gap: "md"}

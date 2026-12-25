@@ -11,7 +11,7 @@ type KumikiError = {
   code: string;     // a stable identifier such as "E0103"
   kind: string;     // a machine-readable classification such as "undef-slot"
   message: string;  // a human-facing message (includes the target name)
-  pos: Pos;         // { line, col }
+  pos: Pos;         // { line, col }, and `file` when the program has several
   severity?: "error" | "warning"; // omitted ⇒ "error"
   unrendered?: "positional" | "text-prop" | "text-shadowed" | "positional-bound" | "text-bound"; // E0129 only
   accessor?: "keys" | "to-list";  // E0218 only
@@ -25,7 +25,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 
 `code` is a permanent contract; once assigned, its meaning does not change. `kind` is a sub-classification under the same `code`, used to branch diagnostic logic. `severity` defaults to `"error"`: a missing field means the same as `"error"` for backward compatibility with existing diagnostics. The `"warning"` tier is non-fatal — it is surfaced to stderr (CLI) and to Rollup's `this.warn` (Vite) but does not change the exit code or block the build.
 
-`kumiki check` prints each diagnostic as one line that leads with its severity: `<severity> <code> <kind> at <line>:<col>: <message>`, as in `error E0103 undef-ref at 4:30: Reference to undefined name "totl"` or `warning W0212 ui-event-tile-mismatch at 2:17: …`. The word is the `severity` field, so a reader tells an advisory diagnostic from a failure without knowing what a code's first letter stands for. `build`, `test`, `smoke`, `run` and `replay` print a diagnostic in the same form. So does `fix`, for every diagnostic it lists, each at the start of its line: the diagnostic a patch is proposed for, with the edit indented under it as `fix: …`; an error it has no patch for, followed by `[<reason>]`; the errors that remain; the warnings; and under `--auto-patch`, the compile errors and the errors a refused patch would introduce. The MCP `kumiki_fix` dry run lists them the same way, with `(no auto-patch)` after an error it has no patch for. The MCP tools that answer in JSON carry `severity` on each diagnostic instead.
+`kumiki check` prints each diagnostic as one line that leads with its severity: `<severity> <code> <kind> at <line>:<col>: <message>`, as in `error E0103 undef-ref at 4:30: Reference to undefined name "totl"` or `warning W0212 ui-event-tile-mismatch at 2:17: …`. In a program of several files ([Language §1.1.2](./language.md#_1-1-2-the-files-of-a-program)) the place opens with the file, `at tasks/task.kumiki:4:30`, and the line is the line in it. The word is the `severity` field, so a reader tells an advisory diagnostic from a failure without knowing what a code's first letter stands for. `build`, `test`, `smoke`, `run` and `replay` print a diagnostic in the same form. So does `fix`, for every diagnostic it lists, each at the start of its line: the diagnostic a patch is proposed for, with the edit indented under it as `fix: …`; an error it has no patch for, followed by `[<reason>]`; the errors that remain; the warnings; and under `--auto-patch`, the compile errors and the errors a refused patch would introduce. The MCP `kumiki_fix` dry run lists them the same way, with `(no auto-patch)` after an error it has no patch for. The MCP tools that answer in JSON carry `severity` on each diagnostic instead.
 
 A parse error is `throw`n as a `ParseError` (`message` + `pos`), and a lexical one as a `LexError`. Neither carries a `code`: the stage stops at the first error, so there is no set of diagnostics for one to index into. A tool whose output *is* such a set — `kumiki fix`'s rollback report, the MCP tools' JSON envelope — synthesizes [E0000](#e0000-parse-error) so that "no diagnostics" keeps meaning "clean". Every diagnostic in an MCP tool's JSON carries `severity`, never omitted, so a client never has to know the default above.
 
@@ -186,7 +186,7 @@ The one exception is a program under construction. The [AI-editing](./ai-edit.md
 
 The program declares more than one `app` definition. There is one entry point: code generation reads the first and drops the rest, so a second `app` takes its routes, `caps`, `init` and `theme` out of the artifact without any of them appearing anywhere. Reported once per app past the first, at that definition.
 
-> `Program declares more than one app definition ("<name>")`
+> `Program declares more than one app definition ("<name>"), the first at <place>`
 
 Unlike `E0003`, this is not relaxed for a program under construction — one app too few is an unfinished program, one app too many is a wrong one.
 
@@ -214,7 +214,9 @@ A `fn` calls itself, directly or through other functions ([fn Layer Invariants](
 
 Two definitions of the same layer share a name. Symbol collection keeps one entry per name, so the later declaration replaced the earlier one and the program that ran was not the program that was written. Reported once per declaration past the first, at that declaration.
 
-> `<layer> "<name>" is declared more than once; only one of the two declarations takes effect`
+> `<layer> "<name>" is declared more than once, first at <place>; only one of the two declarations takes effect`
+
+The two may be in different files of a program in several ([Language §1.1.2](./language.md#_1-1-2-the-files-of-a-program)); `<place>` then opens with the file of the first, as in `tasks/task.kumiki:3:1`.
 
 Which declaration survives is not uniform, which is why the message does not say. Symbol collection keeps the **last**, so that is what the checker validated — but two `reducer`s of one name both reach the artifact and the runtime dispatches the **first**. The two halves of the toolchain disagreed about which definition existed.
 

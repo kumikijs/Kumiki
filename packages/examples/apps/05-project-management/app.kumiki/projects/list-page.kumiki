@@ -1,0 +1,102 @@
+# The page of every project, and the form that creates one.
+
+type DraftProject = {
+    name: Text,
+    description: Text,
+    color: Text
+}
+
+slot draftProject : DraftProject = {name: "", description: "", color: "#0070f3"}
+
+reducer createProject
+    on=ui.submit(NewProjectForm)
+    do= let pid = ProjectId.fresh()
+        projects[pid] := {
+            id: pid,
+            name: draftProject.name,
+            description: draftProject.description,
+            color: draftProject.color,
+            archived: false,
+            createdAt: now
+        }
+        draftProject := {name: "", description: "", color: "#0070f3"}
+        emit saveProjects(projects)
+        emit navigate({path: "/projects/" + pid.show, params: {}, query: {}})
+
+tile ArchiveProjectBtn   = button(text="Archive") {variant: "ghost"}
+tile UnarchiveProjectBtn = button(text="Unarchive") {variant: "ghost"}
+tile DeleteProjectBtn    = button(text="Delete") {variant: "ghost", color: "danger"}
+tile ProjectNameInput        = input(bind=draftProject.name, placeholder="Project name", id="proj-name", required=true)
+tile ProjectDescriptionInput = textarea(bind=draftProject.description, placeholder="Description", rows=2, id="proj-desc")
+tile ProjectColorInput       = input(bind=draftProject.color, type="text", placeholder="#0070f3", id="proj-color")
+
+tile NewProjectForm
+    = form(
+        column(
+          heading("Create new project") {size: "lg"},
+          label(text="Name") {for: "proj-name"},
+          ProjectNameInput,
+          label(text="Description") {for: "proj-desc"},
+          ProjectDescriptionInput,
+          label(text="Color") {for: "proj-color"},
+          ProjectColorInput,
+          button(text="Create project", type="submit") {bg: "primary"}
+        ) {gap: "sm"}
+      ) {pad: "md", bg: "surface", radius: "md"}
+
+tile ProjectCard
+    in=ProjectId
+    = card(
+        column(
+          row(
+            link(to="/projects/" + $1.show) {text: projects[$1].name, size: "lg", weight: "bold"},
+            text(if projects[$1].archived then "Archived" else "") {color: "muted", size: "sm"}
+          ) {justify: "between"},
+          text(projects[$1].description) {color: "muted"},
+          row(
+            text(projectActiveCount(tasks, $1).show + " active") {color: "primary", size: "sm"},
+            text(projectDoneCount(tasks, $1).show + " done") {color: "success", size: "sm"},
+            text(projectTaskCount(tasks, $1).show + " total") {color: "muted", size: "sm"}
+          ) {gap: "md"},
+          row(
+            link(to="/projects/" + $1.show) {text: "Open"},
+            if projects[$1].archived
+              then UnarchiveProjectBtn {projectId: $1}
+              else ArchiveProjectBtn {projectId: $1},
+            DeleteProjectBtn {projectId: $1}
+          ) {gap: "sm", justify: "end"}
+        ) {gap: "sm"}
+      ) {pad: "md"}
+
+tile ActiveProjectsSection
+    = column(
+        heading("Active projects") {size: "lg"},
+        if activeProjectIds(projects).is-empty
+          then text("No active projects yet. Create your first one above.") {color: "muted"}
+          else column(
+                 for id in activeProjectIds(projects)
+                   ProjectCard(id) {key: id.show}
+               ) {gap: "md"}
+      ) {gap: "sm"}
+
+tile ArchivedProjectsSection
+    = when(not archivedProjectIds(projects).is-empty,
+        column(
+          heading("Archived projects") {size: "md", color: "muted"},
+          column(
+            for id in archivedProjectIds(projects)
+              ProjectCard(id) {key: id.show}
+          ) {gap: "md"}
+        ) {gap: "sm"})
+
+tile ProjectsPage
+    = page(
+        TopNav,
+        column(
+          heading("Projects") {size: "xxl"},
+          NewProjectForm,
+          when(ready, ActiveProjectsSection),
+          when(ready, ArchivedProjectsSection),
+          when(not ready, spinner() {size: "lg"})
+        ) {pad: "lg", gap: "lg", max-w: 960}
+      )

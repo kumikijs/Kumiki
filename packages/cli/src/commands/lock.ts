@@ -1,6 +1,6 @@
 import type { Command } from "commander";
 import { lockDef, lockPatternProblem } from "../mutate.ts";
-import { sourceFileArg } from "./_shared/source-file.ts";
+import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage, printOrExit } from "./_shared/usage.ts";
 
 const USAGE = "Usage: kumiki lock <file> <agent-id> <pattern>";
@@ -9,7 +9,7 @@ export function registerLock(program: Command): string {
   program
     .command("lock")
     .description("Lock a name / pattern to an owning agent")
-    .argument("[file]", "target .kumiki file")
+    .argument("[file]", PROGRAM_ARG)
     .argument("[agent-id]", "agent id claiming the lock")
     .argument("[pattern]", "glob pattern of definitions to lock")
     .allowExcessArguments(false)

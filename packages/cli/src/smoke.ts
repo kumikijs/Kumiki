@@ -1,5 +1,6 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import type { KumikiError } from "@kumikijs/compiler";
+import { isProgramDirectory, readProgram } from "@kumikijs/compiler/node";
 import {
   createEpisodeLogger,
   describeDiagnostic,
@@ -102,7 +103,7 @@ export async function smokeFile(
   capabilities: string[] = [],
   opts: { diagnosticsAsIssues?: boolean } = {},
 ): Promise<SmokeReport & { warnings: KumikiError[] }> {
-  return smokeSource(readFileSync(path, "utf8"), capabilities, { ...opts, sourcePath: path });
+  return smokeSource(readProgram(path), capabilities, { ...opts, sourcePath: path });
 }
 
 /** CLI entry: print a human-readable report and exit non-zero on failure. */
@@ -111,7 +112,7 @@ export async function smokeCmd(
   capabilities: string[] = [],
   opts: { diagnosticsAsIssues?: boolean } = {},
 ): Promise<void> {
-  const source = readFileSync(path, "utf8");
+  const source = readProgram(path);
   const report = await smokeSource(source, capabilities, { ...opts, sourcePath: path });
   printWarnings(source, report.warnings);
   if (report.ok) {
@@ -242,7 +243,7 @@ export async function runCmd(
     }
   }
   const log = logFile ? fileEpisodeLogger(logFile) : null;
-  const source = readFileSync(kumikiPath, "utf8");
+  const source = readProgram(kumikiPath);
   const report = await runScenarioSource(source, scenario, capabilities, {
     episodeLogger: log?.logger ?? null,
     sourcePath: kumikiPath,
@@ -322,7 +323,7 @@ function thrownText(e: unknown): string {
 }
 
 export async function testFile(path: string, capabilities: string[] = []): Promise<TestResult[]> {
-  return runTestsSource(readFileSync(path, "utf8"), capabilities, { sourcePath: path });
+  return runTestsSource(readProgram(path), capabilities, { sourcePath: path });
 }
 
 /** Shared with `kumiki fix`, so a failing test reads the same in both. */
@@ -377,7 +378,7 @@ export async function runTests(
   capabilities: string[] = [],
   opts: RunOptions & { coverage?: boolean } = {},
 ): Promise<TestReport> {
-  return testReportOf(readFileSync(path, "utf8"), path, filter, capabilities, opts);
+  return testReportOf(readProgram(path), path, filter, capabilities, opts);
 }
 
 async function testReportOf(
@@ -444,7 +445,7 @@ export async function testCmd(
 ): Promise<void> {
   const runOnce = async (): Promise<number> => {
     // Read once, so the lines the warnings are placed by are the lines that were compiled.
-    const source = readFileSync(path, "utf8");
+    const source = readProgram(path);
     const report = await testReportOf(source, path, filter, capabilities, {
       coverage: opts.coverage ?? false,
     });
@@ -462,7 +463,7 @@ export async function testCmd(
     await runSafe();
     const { watch } = await import("node:fs");
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const watcher = watch(path, () => {
+    const watcher = watch(path, { recursive: isProgramDirectory(path) }, () => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         console.log("\n— change detected —");

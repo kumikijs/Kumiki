@@ -1,23 +1,24 @@
-import { readFileSync } from "node:fs";
-import { joinLines, load, loadSource, type Store, spliceLines } from "../store.ts";
+import { rewriteFile, splitFiles } from "@kumikijs/compiler";
+import { readProgram } from "@kumikijs/compiler/node";
+import { homeFile, joinLines, load, loadSource, type Store, spliceLines } from "../store.ts";
 import { withWriteLock } from "../write-lock.ts";
 import { commit } from "./commit.ts";
-import { bodyOf, withText } from "./definition-text.ts";
+import { appended, bodyOf, withText } from "./definition-text.ts";
 import { enforceLock } from "./locks.ts";
 import { type DefSpec, logOp } from "./op-log.ts";
 
 /**
  * Where a definition's text goes back: `gap` lines after the end of the definition `after` names,
- * or after the start of the file without one.
+ * or after the start of its file without one.
  */
 export type Place = { after?: string; gap: number };
 
 /** A definition a `remove` deleted, to write back as the text it recorded. */
 export type RestoredDef = DefSpec & {
   text: string;
-  /** Whether it ended the file, with no line break after it. */
+  /** Whether it ended its file, with no line break after it. */
   last: boolean;
-  /** Where it goes: at the first of these with no `after` or one in the file, or else at the end. */
+  /** Where it goes: at the first of these with no `after` or one in its file, or else at the end. */
   places: readonly Place[];
 };
 
@@ -39,7 +40,7 @@ export function replaceText(
     const entry = store.byQName.get(qname);
     if (!entry) throw new Error(`Definition "${qname}" not found`);
     const { start, end } = entry.range;
-    const held = wrote === undefined ? undefined : joinLines(store.source, [wrote]);
+    const held = wrote === undefined ? undefined : joinLines(homeFile(store, entry).text, [wrote]);
     const stop = start + (held?.length ?? 0);
     const to =
       held !== undefined && store.source.startsWith(held, start) && endsLine(store.source, stop)
@@ -75,9 +76,18 @@ export function restoreDefs(path: string, defs: readonly [RestoredDef, ...Restor
   enforceLock(path, qname);
   return withWriteLock(path, () => {
     enforceLock(path, qname);
-    let next = readFileSync(path, "utf8");
-    for (const d of placeOrder(defs)) next = placeText(next, d);
-    const spec = ({ layer, name, body }: DefSpec): DefSpec => ({ layer, name, body });
+    const files = new Map<RestoredDef, string | undefined>();
+    let next = readProgram(path);
+    for (const d of placeOrder(defs)) {
+      const file = fileFor(next, d);
+      files.set(d, file);
+      next = rewriteFile(next, file, (text) => placeText(text, d));
+    }
+    const spec = (d: RestoredDef): DefSpec => {
+      const { layer, name, body } = d;
+      const file = files.get(d);
+      return { layer, name, body, ...(file === undefined ? {} : { file }) };
+    };
     return commit(path, next, "add", () =>
       logOp(
         path,
@@ -90,6 +100,25 @@ export function restoreDefs(path: string, defs: readonly [RestoredDef, ...Restor
       ),
     );
   });
+}
+
+/**
+ * The file `d` goes back to: the one it was in, or without that one, as when it was renamed or the
+ * program was one file then, the one the definition it followed is in now.
+ */
+function fileFor(source: string, d: RestoredDef): string | undefined {
+  const files = splitFiles(source);
+  if (files === undefined) return undefined;
+  if (files.some((f) => f.path === d.file)) return d.file;
+  const { byQName } = loadSource(source);
+  for (const { after } of d.places) {
+    const followed = after === undefined ? undefined : byQName.get(after);
+    if (followed !== undefined) return followed.def.pos.file?.path;
+  }
+  if (d.file !== undefined) return d.file;
+  throw new Error(
+    `patch revert: the log does not say which file ${d.layer}.${d.name} goes back to; nothing was written`,
+  );
 }
 
 /** Each definition after the one it followed, when that is one of them too. */
@@ -111,7 +140,7 @@ function placeText(source: string, d: RestoredDef): string {
     const line = lineFor(store, place);
     if (line !== undefined) return writeAt(source, store, line, d);
   }
-  return source + joinLines(source, [source.endsWith("\n") ? `\n${d.text}\n` : `\n\n${d.text}\n`]);
+  return appended(source, d.text);
 }
 
 /** `d`'s text written to start on `line`, with blank lines before it where the file is shorter. */

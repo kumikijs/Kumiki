@@ -33,7 +33,11 @@ type ThemeRecordReading = { duplicates: DuplicateName[]; leaves: ThemeLeaf[] };
 export class Parser extends AppParser {
   parseProgram(): Program {
     const defs: Def[] = [];
-    while (!this.matchT("eof")) {
+    while (!this.atEnd()) {
+      if (this.matchT("eof")) {
+        this.next();
+        continue;
+      }
       if (this.matchT("ident", "theme")) {
         defs.push(this.parseThemeDef());
         continue;

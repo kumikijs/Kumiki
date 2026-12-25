@@ -1,0 +1,9 @@
+# One program in several files: a directory whose name ends in .kumiki. Its files share one
+# namespace, so nothing here says where Shelf or BasketBar is written.
+
+tile App = column(Shelf, BasketBar)
+
+app Shop
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

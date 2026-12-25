@@ -27,6 +27,14 @@ app MyApp
     init   = []
 ```
 
+## One file or several
+
+A program is one `.kumiki` file, or a directory whose name ends in `.kumiki`: then every `.kumiki`
+file in it, at any depth, is part of the one program, still without imports. Every verb takes the
+directory where it takes a file. Split a long program by feature, not by layer, so that a type, its
+slots, its reducers and its tiles are read together. `kumiki add` needs `--file <path>` there, a path
+from the directory; the other edits find the definition by its name.
+
 ## Workflow
 
 1. Read the spec for what you are about to write. `kumiki spec language` is the one document to

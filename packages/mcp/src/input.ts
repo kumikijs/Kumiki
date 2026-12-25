@@ -1,8 +1,12 @@
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { requireSourceFile } from "@kumikijs/cli";
-import { resolveCapabilities } from "@kumikijs/compiler/node";
+import { readProgram, resolveCapabilities } from "@kumikijs/compiler/node";
 import { z } from "zod";
+
+export const PROGRAM_PATH =
+  "Path (relative to cwd) to a .kumiki file, or to a program in several files: a directory whose name ends in .kumiki";
+
+export const programPath: z.ZodString = z.string().describe(PROGRAM_PATH);
 
 export function absPath(path: string): string {
   return resolve(process.cwd(), path);
@@ -13,7 +17,7 @@ export function readSource(input: {
   path?: string | undefined;
 }): string {
   if (typeof input.source === "string") return input.source;
-  if (input.path) return readFileSync(requireSourceFile(input.path), "utf8");
+  if (input.path) return readProgram(requireSourceFile(input.path));
   throw new Error("provide either `source` or `path`");
 }
 

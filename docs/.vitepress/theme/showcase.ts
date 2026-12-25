@@ -1,3 +1,4 @@
+import { joinFiles, type SourceFile } from "@kumikijs/compiler";
 import { type FixtureCursors, fixtureFetch, type HttpFixture } from "./fixture";
 import { type ExamplePreview, errorMessage, previewDocument, TELEMETRY_ONLY } from "./preview";
 import type { ServedPage } from "./serve";
@@ -7,13 +8,31 @@ const raw = (modules: Record<string, unknown>): Record<string, string> =>
     Object.entries(modules).map(([path, text]) => [path.split("/").at(-2) ?? path, String(text)]),
   );
 
-const sources = raw(
-  import.meta.glob("../../../packages/examples/apps/*/app.kumiki", {
-    query: "?raw",
-    import: "default",
-    eager: true,
-  }),
+const sourceModules = import.meta.glob<string>(
+  [
+    "../../../packages/examples/apps/*/app.kumiki",
+    "../../../packages/examples/apps/*/app.kumiki/**/*.kumiki",
+  ],
+  { query: "?raw", import: "default", eager: true },
 );
+
+/** The files of each app's program: `app.kumiki`, or those of the directory of that name. */
+const programs: Record<string, SourceFile[]> = {};
+for (const [module, text] of Object.entries(sourceModules)) {
+  const [, name, path] = /\/apps\/([^/]+)\/(.+)$/.exec(module) ?? [];
+  if (name === undefined || path === undefined) throw new Error(`${module} is no app's source`);
+  programs[name] = [...(programs[name] ?? []), { path, text }];
+}
+
+/** The text `files` compile as: one file's own, or those of a program directory joined. */
+function programText(files: SourceFile[]): string {
+  const [only] = files;
+  if (only?.path === "app.kumiki") return only.text;
+  return joinFiles(
+    files.map(({ path, text }) => ({ path: path.slice("app.kumiki/".length), text })),
+  );
+}
+
 const fixtures = raw(
   import.meta.glob("../../../packages/examples/apps/*/app.http.json", {
     query: "?raw",
@@ -46,8 +65,11 @@ export type ShowcaseApp = {
   summary: string;
   learn: string[];
   lines: number;
+  files: SourceFile[];
   source: string;
 };
+
+const lineCount = (text: string): number => text.trimEnd().split("\n").length;
 
 export function parseReadme(readme: string): Pick<ShowcaseApp, "title" | "summary" | "learn"> {
   const blocks = readme.split(/\n\s*\n/).map((b) => b.trim());
@@ -66,17 +88,15 @@ export function parseReadme(readme: string): Pick<ShowcaseApp, "title" | "summar
 }
 
 export function showcaseApps(lang: Lang): ShowcaseApp[] {
-  return Object.keys(sources)
-    .sort()
-    .map((name) => {
-      const source = sources[name] ?? "";
-      return {
-        name,
-        ...parseReadme(readmes[lang][name] ?? readmes.en[name] ?? `# ${name}`),
-        lines: source.trimEnd().split("\n").length,
-        source,
-      };
-    });
+  return Object.entries(programs)
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([name, files]) => ({
+      name,
+      ...parseReadme(readmes[lang][name] ?? readmes.en[name] ?? `# ${name}`),
+      lines: files.reduce((sum, { text }) => sum + lineCount(text), 0),
+      files,
+      source: programText(files),
+    }));
 }
 
 const FETCH_LATENCY_MS = 400;
@@ -123,7 +143,7 @@ export function previewSource(
  * page, hydrated, and any other app mounts as a client app.
  */
 export function previewApp(name: string, served: Record<string, ServedPage> = {}): ExamplePreview {
-  const source = sources[name];
-  if (source === undefined) return { kind: "err", message: `unknown app: ${name}` };
-  return previewSource(source, fixtures[name], served[name]);
+  const files = programs[name];
+  if (files === undefined) return { kind: "err", message: `unknown app: ${name}` };
+  return previewSource(programText(files), fixtures[name], served[name]);
 }

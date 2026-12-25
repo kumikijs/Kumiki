@@ -16,7 +16,7 @@ import { normalizePath, type ViteDevServer } from "vite";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { startDevServer } from "../src/dev.ts";
 import { runCli, SPAWN, spawnCli, waitFor } from "./helpers/cli.ts";
-import { tempDir } from "./helpers/files.ts";
+import { seedFiles, tempDir } from "./helpers/files.ts";
 
 const COUNTER = app("01-counter");
 
@@ -245,6 +245,22 @@ app A caps=[telemetry.track] routes={"/" -> App, "/404" -> App} init=[]
     const server = await start();
     const { default: served } = (await server.ssrLoadModule(COUNTER)) as { default: AppShape };
     expect(served.slots.count?.typeKey).toBeTypeOf("string");
+  });
+
+  it("serves a program in several files, and what the client imports is its one app", async () => {
+    const program = seedFiles({
+      "app.kumiki": 'app A caps=[] routes={"/" -> App, "/404" -> App} init=[]\n',
+      "count/slots.kumiki": "slot count : Int = 0\n",
+      "count/tiles.kumiki": "tile App = text(count)\n",
+    });
+    const { server, url } = await startBound(program);
+    close = () => server.close();
+    const client = await (await fetch(new URL("/@kumiki-dev/client.ts", url))).text();
+    const imported = /import\s+\w+\s+from\s*"([^"]+\.kumiki[^"]*)"/.exec(client)?.[1];
+    if (imported === undefined) throw new Error(`the dev client imports no program:\n${client}`);
+    expect((await fetch(new URL(imported, url))).status).toBe(200);
+    const { default: served } = (await server.ssrLoadModule(imported)) as { default: AppShape };
+    expect(Object.keys(served.slots)).toEqual(["count"]);
   });
 
   it("propagates --strict-a11y to the kumiki vite plugin so a11y violations fail compile", async () => {

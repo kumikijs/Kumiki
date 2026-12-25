@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   type CompileResult,
@@ -12,11 +13,14 @@ import {
   type CapabilityLookup,
   CapabilityManifestError,
   describeCapabilitySearch,
+  isProgramDirectory,
   nodeRuntimeBundleReader,
+  programFilePaths,
+  readProgram,
   resolveBuiltinIcons,
   resolveCapabilityManifest,
 } from "@kumikijs/compiler/node";
-import { normalizePath, type Plugin, type Rollup } from "vite";
+import { normalizePath, type Plugin, type Rollup, type ViteDevServer } from "vite";
 import { undecodablePathFallback } from "./spa-fallback.ts";
 
 export type KumikiPluginOptions = {
@@ -86,6 +90,48 @@ function kumikiFile(id: string): string | null {
   return VITE_QUERY_RE.test(id.slice(q)) ? null : file;
 }
 
+/** How the dev server writes the URL of a file that is not under its root. */
+const FS_URL = "/@fs/";
+
+/**
+ * The program directory `source` imports, as `importer` writes it, which Vite resolves no import to;
+ * null when it is not one. A path that is no directory of the disk is one of the project's `root`.
+ */
+function importedDirectory(
+  source: string,
+  importer: string | undefined,
+  root: string,
+): string | null {
+  const written = kumikiFile(source);
+  if (written === null) return null;
+  const from = importer === undefined ? root : dirname(importer);
+  const candidates = written.startsWith(FS_URL)
+    ? [resolve("/", written.slice(FS_URL.length))]
+    : isAbsolute(written)
+      ? [written, join(root, written)]
+      : [resolve(from, written)];
+  return candidates.find(isProgramDirectory) ?? null;
+}
+
+/** The directories a program can be that `file` is one of the files of. */
+function programsAbove(file: string): string[] {
+  const out: string[] = [];
+  if (!KUMIKI_RE.test(file)) return out;
+  for (let dir = dirname(file); dirname(dir) !== dir; dir = dirname(dir)) {
+    if (KUMIKI_RE.test(dir)) out.push(normalizePath(dir));
+  }
+  return out;
+}
+
+/** Every module graph `server` keeps: one an environment, and one in all before Vite had environments. */
+function moduleGraphsOf(
+  server: Pick<ViteDevServer, "moduleGraph"> & Partial<Pick<ViteDevServer, "environments">>,
+): Array<{ onFileChange(file: string): void }> {
+  return server.environments === undefined
+    ? [server.moduleGraph]
+    : Object.values(server.environments).map((environment) => environment.moduleGraph);
+}
+
 /**
  * Where this plugin's own copy of the runtime lives — the fallback for a project that installed `@kumikijs/vite` alone.
  * `@kumikijs/runtime` is a dependency of this package, so it is always on disk; under a strict node_modules layout it is not resolvable *from the project*, and without this the generated `import` would simply fail.
@@ -103,9 +149,12 @@ function pluginLocalRuntime(ctx: Rollup.PluginContext): string | null {
  * Where a diagnostic sits, in the form Rollup and Vite read it.
  * The compiler counts columns from 1, as `kumiki check` prints them; Rollup's `loc.column` counts from 0 (its `line` counts from 1), and Vite's code frame adds it to the offset of the line's start.
  * Every located report goes through here so the overlay's caret lands on the character the compiler named.
+ * In a program of several files it is in the one the compiler names, not in the directory.
  */
 function locOf(file: string, pos: Pos): { file: string; line: number; column: number } {
-  return { file, line: pos.line, column: pos.col - 1 };
+  const column = pos.col - 1;
+  if (pos.file === undefined) return { file, line: pos.line, column };
+  return { file: join(file, pos.file.path), line: pos.file.line, column };
 }
 
 /**
@@ -126,21 +175,55 @@ function reportThrown(ctx: Rollup.PluginContext, e: unknown, file: string): neve
 
 export function kumiki(options: KumikiPluginOptions = {}): Plugin {
   const bundle = options.bundle ?? false;
+  let root = process.cwd();
+  let server: ViteDevServer | undefined;
   return {
     name: "vite-plugin-kumiki",
     enforce: "pre",
+    configResolved(config) {
+      root = config.root;
+    },
     config() {
       // A project with two copies of the runtime on disk (its own install plus a nested one) would otherwise bundle both; the resolution below only guarantees that the compiled module and the app agree.
       return { resolve: { dedupe: [RUNTIME_SPECIFIER] } };
     },
     // A returned function installs after Vite's HTML fallback and before the middleware that serves HTML, so its rewrite is still served.
-    configureServer: undecodablePathFallback,
+    configureServer(devServer) {
+      server = devServer;
+      return undecodablePathFallback(devServer);
+    },
     configurePreviewServer: undecodablePathFallback,
     async resolveId(source, importer, opts) {
-      if (source !== RUNTIME_SPECIFIER) return null;
+      if (source !== RUNTIME_SPECIFIER) {
+        const directory = importedDirectory(source, importer, root);
+        return directory === null ? null : normalizePath(directory);
+      }
       // The project's own resolution wins, so the app and the compiled module share one copy; this only answers when there is nothing to share.
       const own = await this.resolve(source, importer, { ...opts, skipSelf: true });
       return own ? null : pluginLocalRuntime(this);
+    },
+    load(id) {
+      const directory = kumikiFile(id);
+      if (directory === null || !isProgramDirectory(directory)) return null;
+      for (const file of programFilePaths(directory)) this.addWatchFile(join(directory, file));
+      // A file the program gets later is not one of those. To the dev server a watched file is also
+      // an import of the module, and this module would be importing itself.
+      if (server === undefined) this.addWatchFile(directory);
+      else server.watcher.add(directory);
+      return readProgram(directory);
+    },
+    // The module of a program directory is the directory's, so Vite finds none for a file of it.
+    watchChange(id) {
+      if (server === undefined) return;
+      for (const directory of programsAbove(id)) {
+        for (const graph of moduleGraphsOf(server)) graph.onFileChange(directory);
+      }
+    },
+    hotUpdate({ file, modules }) {
+      const programs = programsAbove(file).flatMap((dir) => [
+        ...(this.environment.moduleGraph.getModulesByFile(dir) ?? []),
+      ]);
+      return programs.length === 0 ? undefined : [...new Set([...modules, ...programs])];
     },
     async transform(code, id) {
       const file = kumikiFile(id);

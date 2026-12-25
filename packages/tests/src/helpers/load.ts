@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadApp as cliLoadApp } from "@kumikijs/cli";
 import { compile } from "@kumikijs/compiler";
-import { nodeRuntimeBundleReader, resolveCapabilities } from "@kumikijs/compiler/node";
+import { nodeRuntimeBundleReader, readProgram, resolveCapabilities } from "@kumikijs/compiler/node";
 import type { AppShape } from "@kumikijs/runtime";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -12,7 +12,7 @@ export const TMP_ROOT = join(here, "..", "..", ".smoke-tmp");
 mkdirSync(TMP_ROOT, { recursive: true });
 
 export async function loadApp(kumikiPath: string): Promise<AppShape> {
-  return cliLoadApp(readFileSync(kumikiPath, "utf8"), resolveCapabilities(kumikiPath), {
+  return cliLoadApp(readProgram(kumikiPath), resolveCapabilities(kumikiPath), {
     sourcePath: kumikiPath,
     moduleDir: TMP_ROOT,
   });
@@ -29,7 +29,7 @@ export async function loadSource(src: string, capabilities: string[] = []): Prom
  * The compiled module's `createApp`, for tests that need two independent instances of one app — `loadApp` hands back only the default instance.
  */
 export async function loadFactory(kumikiPath: string): Promise<() => AppShape> {
-  const result = compile(readFileSync(kumikiPath, "utf8"), {
+  const result = compile(readProgram(kumikiPath), {
     runtimeSpecifier: "ignored",
     bundle: true,
     exportApp: true,

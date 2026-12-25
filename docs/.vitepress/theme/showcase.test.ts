@@ -44,6 +44,17 @@ describe("the showcase catalog", () => {
     expect(counter?.lines).toBe(counter?.source.trimEnd().split("\n").length);
   });
 
+  it("shows the source of an app under the name of each of its files", () => {
+    const filesOf = (name: string) =>
+      showcaseApps("en")
+        .find((a) => a.name === name)
+        ?.files.map((f) => f.path);
+    expect(filesOf("01-counter")).toEqual(["app.kumiki"]);
+    expect(filesOf("05-project-management")).toEqual(
+      expect.arrayContaining(["app.kumiki/app.kumiki", "app.kumiki/tasks/task.kumiki"]),
+    );
+  });
+
   it("reads the Japanese README for the Japanese page", () => {
     const counter = showcaseApps("ja").find((a) => a.name === "01-counter");
     expect(counter?.summary).toMatch(/[ぁ-んァ-ン一-龥]/);

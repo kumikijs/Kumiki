@@ -1,7 +1,6 @@
-import { readFileSync } from "node:fs";
 import { atPageRoot, readHttpFixture, testFile, useHttpFixture } from "@kumikijs/cli";
-import { A11Y_CODES, compile, type KumikiError, lex, parse } from "@kumikijs/compiler";
-import { nodeRuntimeBundleReader, resolveCapabilities } from "@kumikijs/compiler/node";
+import { A11Y_CODES, compile, type KumikiError, lex, parse, placeOf } from "@kumikijs/compiler";
+import { nodeRuntimeBundleReader, readProgram, resolveCapabilities } from "@kumikijs/compiler/node";
 import { exampleLabel } from "@kumikijs/examples";
 import { _stdlib, mount, smoke, type TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
@@ -9,12 +8,12 @@ import { withRoot } from "./dom.ts";
 import { loadApp } from "./load.ts";
 
 const fmtErrors = (errors: KumikiError[]): string =>
-  errors.map((e) => `${e.code} ${e.kind} @ ${e.pos.line}:${e.pos.col}: ${e.message}`).join("\n");
+  errors.map((e) => `${e.code} ${e.kind} @ ${placeOf(e.pos)}: ${e.message}`).join("\n");
 
 const stdlibHelpers = new Set(Object.keys(_stdlib));
 
 function expectCompiles(file: string): void {
-  const source = readFileSync(file, "utf8");
+  const source = readProgram(file);
   const capabilities = resolveCapabilities(file);
   const bundled = compile(source, {
     runtimeSpecifier: "./runtime.js",
@@ -91,7 +90,7 @@ export function testBlockFailures(
 
 /** Every test block in the file at `file` passes, as `kumiki test` runs them. */
 async function expectTestBlocksPass(file: string): Promise<void> {
-  const { defs } = parse(lex(readFileSync(file, "utf8")));
+  const { defs } = parse(lex(readProgram(file)));
   const names = defs.flatMap((d) => (d.kind === "TestDef" ? [d.name] : []));
   // `testFile` compiles and imports the program again, with its tests included; skip that when it
   // has none.

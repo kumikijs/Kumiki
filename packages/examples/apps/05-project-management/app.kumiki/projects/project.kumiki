@@ -1,0 +1,82 @@
+# A project, where the projects are kept, and what is read out of them.
+
+type ProjectId = nominal Text where uuid
+
+type Project = {
+    id: ProjectId,
+    name: Text,
+    description: Text,
+    color: Text,
+    archived: Bool,
+    createdAt: Time
+}
+
+slot projects : Map(ProjectId, Project) = {}
+
+effect loadProjects cap=storage.read
+                    in=Unit
+                    out=Result(Option(Map(ProjectId, Project)), Text)
+                    policy=once
+                    map-request={key: "pm.projects", decode: Decoder.Json(Map(ProjectId, Project))}
+
+effect saveProjects cap=storage.write
+                    in=Map(ProjectId, Project)
+                    out=Result(Unit, Text)
+                    policy=debounce(300ms)
+                    map-request={key: "pm.projects", value: $1}
+
+fn projectTaskCount(ts: Map(TaskId, Task), pid: ProjectId) -> Int
+   = ts.entries.filter($2.projectId == pid).length
+
+fn projectActiveCount(ts: Map(TaskId, Task), pid: ProjectId) -> Int
+   = ts.entries.filter($2.projectId == pid).filter($2.status != Done).length
+
+fn projectDoneCount(ts: Map(TaskId, Task), pid: ProjectId) -> Int
+   = ts.entries.filter($2.projectId == pid).filter($2.status == Done).length
+
+fn routeProjectId(r: Route) -> Option(ProjectId)
+   = ProjectId.parse(r.params.get-or("id", ""))
+
+fn currentProject(r: Route, ps: Map(ProjectId, Project)) -> Option(Project)
+   = match routeProjectId(r) with
+       | None      -> None
+       | Some(pid) -> ps.get(pid)
+
+fn sortedProjectIds(ps: Map(ProjectId, Project)) -> List(ProjectId)
+   = ps.entries.sort-by(-$2.createdAt.to-ms).map($1)
+
+fn activeProjectIds(ps: Map(ProjectId, Project)) -> List(ProjectId)
+   = ps.entries.filter(not $2.archived).sort-by(-$2.createdAt.to-ms).map($1)
+
+fn archivedProjectIds(ps: Map(ProjectId, Project)) -> List(ProjectId)
+   = ps.entries.filter($2.archived).sort-by(-$2.createdAt.to-ms).map($1)
+
+reducer projectsLoaded
+    on=loadProjects.ok($m, _)
+    do= projects := $m.get-or({})
+
+reducer projectsLoadFailed on=loadProjects.err(_, _) do= projects := {}
+
+reducer archiveProject
+    on=ui.click(ArchiveProjectBtn)
+    do= projects[$el.projectId].archived := true
+        emit saveProjects(projects)
+
+reducer unarchiveProject
+    on=ui.click(UnarchiveProjectBtn)
+    do= projects[$el.projectId].archived := false
+        emit saveProjects(projects)
+
+reducer deleteProject
+    on=ui.click(DeleteProjectBtn)
+    do= projects := projects.remove($el.projectId)
+        tasks := tasks.filter($2.projectId != $el.projectId)
+        comments := comments.filter(commentTaskInProject($2, $el.projectId, tasks))
+        emit saveProjects(projects)
+        emit saveTasks(tasks)
+        emit saveComments(comments)
+
+fn commentTaskInProject(c: Comment, pid: ProjectId, ts: Map(TaskId, Task)) -> Bool
+   = match ts.get(c.taskId) with
+       | None    -> false
+       | Some(t) -> t.projectId != pid

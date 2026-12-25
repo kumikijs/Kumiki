@@ -10,6 +10,7 @@ import {
 } from "../builtin-calls.ts";
 import { BUILTIN_TILES } from "../builtins.ts";
 import { PARSE_READINGS_PHRASE, parseQualifier, qualifierType } from "../parse-reading.ts";
+import { placeOf } from "../program-files.ts";
 import { isPrimTypeName } from "../stdlib-types.ts";
 import { checkAgainst } from "./against.ts";
 import {
@@ -298,7 +299,7 @@ export function endedScopeHint(name: string, ended: EndedScope, ctx: Ctx): strin
 
 /** Like `endedScopeHint`, for a read before the scope that declares the name. */
 export function laterScopeHint({ kind, at }: ScopedDeclaration, ctx: Ctx): string {
-  const where = `later, at ${at.line}:${at.col}, ${DECLARED[kind]}`;
+  const where = `later, at ${placeOf(at)}, ${DECLARED[kind]}`;
   return ` — it is declared ${where}: ${laterScopeRepair(kind, ctx)}${SEE}`;
 }
 

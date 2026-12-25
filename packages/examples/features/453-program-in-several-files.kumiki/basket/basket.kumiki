@@ -1,0 +1,9 @@
+slot basket : List(Fruit) = []
+
+reducer take
+    on=ui.click(TakeBtn)
+    do= basket := basket.push($event.fruit)
+
+reducer empty
+    on=ui.click(EmptyBtn)
+    do= basket := []

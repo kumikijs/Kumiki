@@ -1,9 +1,8 @@
-import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { compile, EFFECT_HANDLERS_SHARED, PER_TILE_FAMILY_SHARED } from "@kumikijs/compiler";
-import { resolveCapabilities } from "@kumikijs/compiler/node";
+import { readProgram, resolveCapabilities } from "@kumikijs/compiler/node";
 import { exampleLabel } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 
@@ -27,7 +26,7 @@ export function describeModularExamples(files: readonly string[]): void {
     it.each(files.map((file) => ({ file, name: exampleLabel(file) })))("$name", async ({
       file,
     }) => {
-      const result = compile(readFileSync(file, "utf8"), {
+      const result = compile(readProgram(file), {
         runtimeSpecifier: "unused",
         runtimeModulesDir: "./runtime",
         capabilities: resolveCapabilities(file),

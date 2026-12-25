@@ -1,7 +1,7 @@
 import type { Command } from "commander";
 import { CASCADE_HELP, describeEdit, removeDef } from "../mutate.ts";
 import { WARN_SKIPPED } from "./_shared/op-log.ts";
-import { sourceFileArg } from "./_shared/source-file.ts";
+import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage, printOrExit } from "./_shared/usage.ts";
 
 const USAGE = "Usage: kumiki remove <file> <qname> [--cascade]";
@@ -10,7 +10,7 @@ export function registerRemove(program: Command): string {
   program
     .command("remove")
     .description("Remove a definition")
-    .argument("[file]", "target .kumiki file")
+    .argument("[file]", PROGRAM_ARG)
     .argument("[qname]", "qualified name")
     .option("--cascade", CASCADE_HELP)
     .allowExcessArguments(false)

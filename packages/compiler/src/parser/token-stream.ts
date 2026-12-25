@@ -1,10 +1,11 @@
 import { isIntLiteral, type Pos, type Token } from "../ast.ts";
+import { placeOf } from "../program-files.ts";
 
 export class ParseError extends Error {
   pos: Pos;
 
   constructor(message: string, pos: Pos) {
-    super(`Parse error at ${pos.line}:${pos.col}: ${message}`);
+    super(`Parse error at ${placeOf(pos)}: ${message}`);
     this.pos = pos;
   }
 }
@@ -166,6 +167,11 @@ export class TokenStream {
     if (t.kind !== kind) return false;
     if (value !== undefined && "value" in t && t.value !== value) return false;
     return true;
+  }
+
+  /** Whether only the last `eof` is left: a program of several files has one at the end of each. */
+  protected atEnd(): boolean {
+    return this.i >= this.tokens.length - 1;
   }
 
   protected matchT(kind: Token["kind"], value?: string): boolean {

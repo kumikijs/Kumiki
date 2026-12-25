@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Def, Program, Token } from "@kumikijs/compiler";
 import {
@@ -8,7 +8,10 @@ import {
   parse,
   type Reference,
   referencesIn,
+  rewriteFile,
+  splitFiles,
 } from "@kumikijs/compiler";
+import { isProgramDirectory, readProgram } from "@kumikijs/compiler/node";
 
 /** Where a definition's text is: from its first token to its last, whatever the line layout. */
 export type DefRange = {
@@ -59,20 +62,25 @@ LAYER_OF satisfies Record<Def["kind"], string> &
 
 export const LAYERS: (typeof LAYER_OF)[Def["kind"]][] = Object.values(LAYER_OF);
 
-// Asks only whether there is a file at the path, not whether it parses: `check` and `fix` exist to
-// diagnose and repair a file that does not parse. Only a directory is refused among what is there,
-// so a FIFO or a character device such as `/dev/stdin` is still read as a file.
+// Asks only whether there is a program at the path, not whether it parses: `check` and `fix` exist
+// to diagnose and repair one that does not parse. Among what is there, only a directory that is no
+// program is refused, so a FIFO or a character device such as `/dev/stdin` is still read as a file.
 export function requireSourceFile(path: string): string {
   const abs = resolve(process.cwd(), path);
   // `undefined` is a path with no entry (ENOENT, ENOTDIR). Any other failure
   // to look, such as a directory that may not be searched, throws as it is.
   const entry = statSync(abs, { throwIfNoEntry: false });
-  if (entry === undefined || entry.isDirectory()) throw new Error(`File "${abs}" not found`);
+  if (entry === undefined) throw new Error(`File "${abs}" not found`);
+  if (entry.isDirectory() && !isProgramDirectory(abs)) {
+    throw new Error(
+      `"${abs}" is a directory, and only one whose name ends in ".kumiki" is a program`,
+    );
+  }
   return abs;
 }
 
 export function load(path: string): Store {
-  return loadSource(readFileSync(path, "utf8"));
+  return loadSource(readProgram(path));
 }
 
 // A lone `\r` is whitespace inside a line (language.md), not a line break.
@@ -154,9 +162,12 @@ function buildEntries(program: Program, source: string, tokens: Token[]): DefEnt
   }
   return program.defs.map((d, i) => {
     const first = tokens[firsts[i]!]!;
-    const last = tokens[(firsts[i + 1] ?? tokens.length - 1) - 1]!;
+    // Past the end of its file too, when it is the last one there.
+    let end = firsts[i + 1] ?? tokens.length;
+    while (tokens[end - 1]!.kind === "eof") end--;
+    const last = tokens[end - 1]!;
     const lastAt = offsetOf(last.pos);
-    const end = lastAt + tokenLength(source, lastAt, last);
+    const stop = lastAt + tokenLength(source, lastAt, last);
     const own = "name" in d ? d.name : "_";
     const name = tokens[firsts[i]! + 1];
     return {
@@ -165,9 +176,9 @@ function buildEntries(program: Program, source: string, tokens: Token[]): DefEnt
       def: d,
       range: {
         startLine: first.pos.line,
-        endLine: last.pos.line + (source.slice(lastAt, end).match(/\n/g)?.length ?? 0),
+        endLine: last.pos.line + (source.slice(lastAt, stop).match(/\n/g)?.length ?? 0),
         start: offsetOf(first.pos),
-        end,
+        end: stop,
       },
       namePos: name?.kind === "ident" && name.value === own ? name.pos : undefined,
     };
@@ -194,6 +205,49 @@ function tokenLength(source: string, at: number, t: Token): number {
     default:
       return t.value.length;
   }
+}
+
+/**
+ * Where a report says a definition is: its lines, as its file counts them, and the file when the
+ * program has several.
+ */
+export function linesInFile({ def, range }: DefEntry): {
+  file?: string;
+  startLine: number;
+  endLine: number;
+} {
+  const { file } = def.pos;
+  const { startLine, endLine } = range;
+  if (file === undefined) return { startLine, endLine };
+  return { file: file.path, startLine: file.line, endLine: file.line + endLine - startLine };
+}
+
+/** `1-3`, after the file when the program has several. */
+export function describeLines(entry: DefEntry): string {
+  const { file, startLine, endLine } = linesInFile(entry);
+  return `${file === undefined ? "" : `${file}:`}${startLine}-${endLine}`;
+}
+
+/** The file the definition is in: its text, and how much of the program's text is before it. */
+export type HomeFile = { text: string; linesBefore: number; charsBefore: number };
+
+export function homeFile(store: Store, { def: { pos } }: DefEntry): HomeFile {
+  const { source } = store;
+  if (pos.file === undefined) return { text: source, linesBefore: 0, charsBefore: 0 };
+  const { path, line } = pos.file;
+  const text = splitFiles(source)?.find((f) => f.path === path)?.text ?? "";
+  const linesBefore = pos.line - line;
+  return { text, linesBefore, charsBefore: lineSpan(source, linesBefore + 1)?.start ?? 0 };
+}
+
+/** `store.source` with what `rewrite` makes of the file the definition is in. */
+export function rewriteHome(
+  store: Store,
+  entry: DefEntry,
+  rewrite: (home: HomeFile) => string,
+): string {
+  const home = homeFile(store, entry);
+  return rewriteFile(store.source, entry.def.pos.file?.path, () => rewrite(home));
 }
 
 /** The definition's text, from its first token to its last, with `\n` line breaks. */
@@ -256,12 +310,24 @@ export function directDeps(store: Store, qname: string): string[] {
   return Array.from(out).sort();
 }
 
-export type RefSite = { qname: string; layer: string; name: string; line: number };
+export type RefSite = {
+  qname: string;
+  layer: string;
+  name: string;
+  /** The file, when the program has several; `line` is then its line. */
+  file?: string;
+  line: number;
+};
+
+/** Where a report says a reference is: its line, after the file when the program has several. */
+export function describeSite({ file, line }: RefSite): string {
+  return file === undefined ? `${line}` : `${file}:${line}`;
+}
 
 export function findReferences(store: Store, targetQname: string): RefSite[] {
   const target = store.byQName.get(targetQname);
   if (!target) return [];
-  const out: RefSite[] = [];
+  const out: { site: RefSite; line: number }[] = [];
   const seen = new Set<string>();
   for (const e of store.defs) {
     if (e === target) continue;
@@ -271,15 +337,19 @@ export function findReferences(store: Store, targetQname: string): RefSite[] {
       const key = `${from}:${r.pos?.line ?? 0}`;
       if (seen.has(key)) continue;
       seen.add(key);
+      const { line, file } = r.pos ?? e.def.pos;
       out.push({
-        qname: from,
-        layer: e.layer,
-        name: e.name,
-        line: r.pos?.line ?? e.range.startLine,
+        site: {
+          qname: from,
+          layer: e.layer,
+          name: e.name,
+          ...(file === undefined ? { line } : { file: file.path, line: file.line }),
+        },
+        line,
       });
     }
   }
-  return out.sort((a, b) => a.line - b.line);
+  return out.sort((a, b) => a.line - b.line).map(({ site }) => site);
 }
 
 /** Every reference site inside `qname`'s own body, for a precise rewrite. */

@@ -2,6 +2,7 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { readProgram } from "@kumikijs/compiler/node";
 import { runScenarioInBrowser, type Scenario } from "./index.ts";
 
 async function main(argv: string[]): Promise<void> {
@@ -11,7 +12,7 @@ async function main(argv: string[]): Promise<void> {
     console.error("Usage: kumiki-e2e <input.kumiki> <scenario.json> [--headed]");
     process.exit(2);
   }
-  const source = readFileSync(resolve(process.cwd(), file), "utf8");
+  const source = readProgram(resolve(process.cwd(), file));
   const scenario = JSON.parse(
     readFileSync(resolve(process.cwd(), scenarioPath), "utf8"),
   ) as Scenario;

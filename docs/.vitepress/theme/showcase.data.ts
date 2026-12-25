@@ -9,6 +9,7 @@ export { data };
 export default {
   watch: [
     "../../../packages/examples/apps/*/app.kumiki",
+    "../../../packages/examples/apps/*/app.kumiki/**/*.kumiki",
     "../../../packages/examples/apps/*/app.http.json",
   ],
   load: serveShowcase,
