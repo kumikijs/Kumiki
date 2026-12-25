@@ -107,16 +107,21 @@ describe("history across a rename", () => {
     expect(historyOf(file, "slot.total")).toEqual([add, rename, removed]);
   });
 
-  it("follows a definition back to the restore that lists its old name in `with`, and no further", () => {
-    // The cascade lists `tile.Show` in `removed`: it ended the definition the restore's `with` then added under the same name.
+  it("follows a definition back through the restore that lists its old name in `with`", () => {
     const file = seed("slot a : Int = 0\nslot b : Int = 1\ntile Show = text(b.show)\n");
     const { opId: cascade, removed } = removeDef(file, "slot.b", true);
     expect(removed).toEqual(["slot.b", "tile.Show"]);
     const restore = patchRevert(file, cascade);
     const rename = renameDef(file, "tile.Show", "View");
 
-    expect(historyOf(file, "tile.View")).toEqual([restore, rename]);
+    expect(historyOf(file, "tile.View")).toEqual([cascade, restore, rename]);
     expect(historyOf(file, "tile.Show")).toEqual([cascade, restore, rename]);
+
+    // One logged before a restore said what it undoes adds a definition of its own.
+    rewriteLogEntry(file, restore, (e) => {
+      delete e.reverts;
+    });
+    expect(historyOf(file, "tile.View")).toEqual([restore, rename]);
   });
 });
 
