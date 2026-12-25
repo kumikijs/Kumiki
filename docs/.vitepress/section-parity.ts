@@ -35,7 +35,8 @@ function pageProblems(from: string, a: Section[], to: string, b: Section[]): str
     of.filter((s) => shared.has(s.number)).map((s) => s.number);
   const [orderA, orderB] = [order(a, inB), order(b, inA)];
   const at = orderA.findIndex((number, i) => number !== orderB[i]);
-  if (at >= 0) problems.push(`${to} has ${orderB[at] ?? "no more"} where ${from} has ${orderA[at]}`);
+  if (at >= 0)
+    problems.push(`${to} has ${orderB[at] ?? "no more"} where ${from} has ${orderA[at]}`);
   return problems;
 }
 

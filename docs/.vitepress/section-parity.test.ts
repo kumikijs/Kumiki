@@ -73,7 +73,10 @@ describe("the sections of one spec page in two locales", () => {
   });
 
   it("compares nothing outside the spec, nor in a site with one locale", () => {
-    const pages = { "guide/start.md": page("## 1.1 Install"), "spec/language.md": page("## 1.1 A") };
+    const pages = {
+      "guide/start.md": page("## 1.1 Install"),
+      "spec/language.md": page("## 1.1 A"),
+    };
     expect(problemsOf({ ...pages, "ja/spec/language.md": page("## 1.1 A") })).toEqual([]);
     expect(sectionParityProblems(md(), { root: {} }, Object.keys(pages), site(pages))).toEqual([]);
   });
