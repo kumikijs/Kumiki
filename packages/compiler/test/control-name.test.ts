@@ -50,6 +50,12 @@ describe("a control nothing names", () => {
     expect(reported(tile)).toEqual([unnamed("input")]);
   });
 
+  it("is reported with a type that a label names in one of its branches", () => {
+    expect(reported('input(type=if b then "submit" else "password", value=s)')).toEqual([
+      unnamed("input"),
+    ]);
+  });
+
   // The `id` is on the wrapping `<label>`, which another label's `for` names to no effect.
   it("is reported on a wrapped control whose id a label names", () => {
     expect(reported('row(label(text="Dark") {for: "dark"}, switch(bind=b) {id: "dark"})')).toEqual([
@@ -87,6 +93,11 @@ describe("a control something names, or may", () => {
     ["a computed for", 'row(label(text="Name") {for: s}, input(bind=s, id="n"))'],
     ["a computed aria map", 'input(bind=s) {aria: {"" + s: s}}'],
     ["a type no label names", 'row(input(type="hidden", value=s), input(type="submit"))'],
+    [
+      "a type no label names in any branch",
+      'input(type=if b then "submit" else "button", value=s)',
+    ],
+    ["a computed type", "input(type=s, value=s)"],
   ])("is not reported: %s", (_, tile) => {
     expect(reported(tile)).toEqual([]);
   });
@@ -98,5 +109,13 @@ describe("a control something names, or may", () => {
   ])("is not reported where %s names it", (_, tile) => {
     const defs = "tile Field = when(true, input(bind=s))\ntile Outer = Field";
     expect(reported(tile, defs)).toEqual([]);
+  });
+
+  it("is not reported where the call site names the fallback that renders in its tile's place", () => {
+    const defs = `tile Last  = input(value=s)
+tile Plain error-boundary=Last = input(value=s)
+tile Field error-boundary=Plain = input(bind=s)
+tile City = Field`;
+    expect(reported('City {aria-label: "City"}', defs)).toEqual([]);
   });
 });

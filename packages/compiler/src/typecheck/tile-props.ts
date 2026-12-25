@@ -145,7 +145,7 @@ const UNLABELLED_INPUTS = new Set(["hidden", "submit", "reset", "button", "image
 const ARIA_NAMES = ["aria-label", "aria-labelledby"];
 
 /**
- * Whether something names the control, or may: a computed `id`, `for` or `aria`, and a prop a call
+ * Whether something names the control, or may: a computed `id`, `for`, `aria` or `type`, and a prop a call
  * site merges onto it, are known only when the app runs.
  */
 function mayBeNamed(
@@ -156,7 +156,7 @@ function mayBeNamed(
 ): boolean {
   const written = (prop: string) => propOf(t, prop, ctx)?.value;
   const type = t.name === "input" ? written("type") : undefined;
-  if (type?.kind === "Str" && UNLABELLED_INPUTS.has(type.value)) return true;
+  if (type && !takesLabel(type, sym, ctx)) return true;
   const naming = [...by, ...ARIA_NAMES];
   if (naming.some((prop) => written(prop) !== undefined)) return true;
   const fromCallSites = sym.propsFromCallSites.get(t);
@@ -167,6 +167,15 @@ function mayBeNamed(
   const id = byLabel ? written("id") : undefined;
   if (id === undefined) return false;
   return id.kind !== "Str" || sym.labelTargets.computed || sym.labelTargets.literals.has(id.value);
+}
+
+/** Whether an `input` whose `type` is `e` is, in some branch, certainly one that a label names. */
+function takesLabel(type: Expr, sym: SymbolTable, ctx: Ctx): boolean {
+  let takes = false;
+  forEachBranch(type, sym, ctx, (v) => {
+    if (v.kind === "Str" && !UNLABELLED_INPUTS.has(v.value)) takes = true;
+  });
+  return takes;
 }
 
 /** Whether an `aria` map is written out in full and has no entry that names the element. */

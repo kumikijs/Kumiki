@@ -2023,9 +2023,9 @@ a11y 検査は `check(program, { strictA11y: true })` で有効化される。
 
 何にも名付けられていないコントロール。スクリーンリーダーはその種類だけを読み上げ（「テキストを編集」）、隣のテキストを名前としては読まない。`placeholder` は名前に数えない。それはヒントであり、ユーザーが入力すると消える。
 
-メッセージの形は、そのコントロールを何が名付けるかで決まる。`input`・`textarea`・`select`・`slider` は、`aria-label` か、`label {for: "<id>"}` が指す `id` を取る。後者のラベルは、クリックするとコントロールにフォーカスも移す。`check` と `radio` は、自身の `label` prop か `aria-label` を取る。`switch` はテキストを表示せず、`aria-label` を取る。この 3 つは、`id` を持つ `<label>` 要素の中にボックスを描画するので、ほかのラベルの `for` では名付けられない。`aria-labelledby` と、`label` か `labelledby` を持つ `aria` マップは、`aria-label` と同じに数える。型が `hidden`・`submit`・`reset`・`button`・`image` の `input` は検査しない。
+メッセージの形は、そのコントロールを何が名付けるかで決まる。`input`・`textarea`・`select`・`slider` は、`aria-label` か、`label {for: "<id>"}` が指す `id` を取る。後者のラベルは、クリックするとコントロールにフォーカスも移す。`check` と `radio` は、自身の `label` prop か `aria-label` を取る。`switch` はテキストを表示せず、`aria-label` を取る。この 3 つは、`id` を持つ `<label>` 要素の中にボックスを描画するので、ほかのラベルの `for` では名付けられない。`aria-labelledby` と、`label` か `labelledby` を持つ `aria` マップは、`aria-label` と同じに数える。型が `hidden`・`submit`・`reset`・`button`・`image` の `input` は検査しない。`type` が計算されている `input` も、その分岐のどれかがほかの型のリテラルでないかぎり検査しない。
 
-報告するのは、確実に名前がないコントロールだけである。計算された `id` や `aria` マップの中は見ない。プログラムのどれかの `for` が計算されているあいだは、`id` を持つコントロールを報告しない。その `for` が名付けているかもしれないからである。user tile の呼び出し側に書いた名前は、そのタイルのルートにあるコントロールにマージされる（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。したがって、どこかの呼び出し側が名前か `id` を書いているコントロールは報告しない。
+報告するのは、確実に名前がないコントロールだけである。計算された `id` や `aria` マップの中は見ない。プログラムのどれかの `for` が計算されているあいだは、`id` を持つコントロールを報告しない。その `for` が名付けているかもしれないからである。user tile の呼び出し側に書いた名前は、そのタイル、またはその代わりに描画される `error-boundary` フォールバックの、ルートにあるコントロールにマージされる（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。したがって、どこかの呼び出し側が名前か `id` を書いているコントロールは報告しない。
 
 **修正**：コントロールに名前を付ける：`row(label(text="Email") {for: "email"}, input(bind=email, id="email"))`、`check(bind=done, label="Done")`、ページがそのためのテキストを表示しないなら `aria-label`。
 

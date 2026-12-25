@@ -534,7 +534,8 @@ export function writtenTexts(tiles: Iterable<TileDef>, prop: string): WrittenTex
 
 /**
  * For each builtin call at the root of a tile, the names of the props the call sites of that tile
- * merge onto it, through every tile that renders the tile at its own root.
+ * merge onto it, through every tile that renders the tile, or a tile it is the fallback of, at its
+ * own root.
  */
 export function propsFromCallSites(
   tiles: ReadonlyMap<string, TileDef>,
@@ -560,7 +561,11 @@ export function propsFromCallSites(
       if (rendersBuiltin(edge)) {
         onCall.set(edge.call, new Set([...(onCall.get(edge.call) ?? []), ...added]));
       } else {
-        open.push({ tile: edge.to, props: added });
+        const callee = tiles.get(edge.to);
+        if (callee === undefined) continue;
+        // A fallback renders in the tile's place, inside what these props are merged onto.
+        const placed = [callee.name, ...fallbackChain(callee, tiles).map((fb) => fb.to)];
+        for (const tile of placed) open.push({ tile, props: added });
       }
     }
   }
