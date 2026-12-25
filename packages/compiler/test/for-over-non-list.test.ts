@@ -49,7 +49,7 @@ slot tg     : Tags                    = ["s"]
 fn rowsOf(ys: List(Text)) -> List(Text) = ys
 fn pick() -> Option(List(Int)) = None
 fn idx(ys: List(Int)) -> Map(Text, Int) = {"k": 1}
-fn loose(ys: List(Int)) = ys.map($1)
+fn loose(ys: List(Int)) = ys.fold({}, $2)
 fn firstOf(ys: List(Int)) = ys.head
 fn one(a: Int) -> Int = a
 `;
@@ -219,7 +219,7 @@ describe("a target E0218 cannot judge is not reported", () => {
     it(`${form} form: a fn with no -> whose body is undecided is undecided`, () => {
       const src = FORMS[form]("untyped(rows)").replace(
         "fn one(",
-        "fn untyped(ys: List(Int)) = ys.fold(0, $1 + $2)\nfn one(",
+        "fn untyped(ys: List(Int)) = ys.fold({}, $2)\nfn one(",
       );
       expect(checkSource(src)).toEqual([]);
     });

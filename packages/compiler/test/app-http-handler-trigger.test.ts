@@ -155,3 +155,55 @@ describe("app.http: a status handler's trigger", () => {
     ]);
   });
 });
+
+describe("app.http: a status handler's second bind, the input of whichever effect failed", () => {
+  const inputs = (trigger: string, sendIn = "Int"): string => `
+type Note = {id: Text, size: Int}
+type Draft = Note
+slot n : Int = 0
+effect save cap=http.post in=Note out=Result(Unit, HttpError) map-request={url: "/notes", body: $1}
+effect send cap=http.post in=${sendIn} out=Result(Unit, HttpError) map-request={url: "/send", body: $1}
+effect keep cap=storage.write in=Text out=Result(Unit, Text) map-request={key: "k", value: $1}
+reducer handler on=${trigger} do= n := n + 1
+tile App = column(text(n.show))
+app Repro
+    caps   = [http.post, storage.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+    http   = {on-5xx: handler}
+`;
+
+  const mismatch = (expected: string, effect: string, trigger: string, got: string): string =>
+    `E0201 Expected ${expected} but got ${got}: on-5xx calls reducer "handler" with the input of ` +
+    `the effect that failed, and effect "${effect}" takes ${expected}, but its trigger ${trigger} ` +
+    `types $k as ${got} — ${remedy("$k", "5xx")}`;
+
+  it.each([
+    ["save.err(_, $k)", mismatch("Int", "send", "save.err", "Note")],
+    ["save.ok(_, $k)", mismatch("Int", "send", "save.ok", "Note")],
+    ["send.err($e, $k)", mismatch("Note", "save", "send.err", "Int")],
+    ["keep.err(_, $k)", mismatch("Note", "save", "keep.err", "Text")],
+  ])("reports %s, whose type another effect's input is not", (trigger, message) => {
+    expect(diagnosticsOf(inputs(trigger))).toEqual([message]);
+  });
+
+  it("reports a trigger that misreads both binds at the first", () => {
+    expect(diagnosticsOf(inputs("save.ok($v, $k)"))).toEqual([
+      `E0201 Expected HttpError but got Unit: on-5xx calls reducer "handler" with the HttpError ` +
+        `a 5xx response fails with, but its trigger save.ok types $v as Unit — ` +
+        remedy("$v", "5xx"),
+    ]);
+  });
+
+  it.each([
+    ["binds it as _", inputs("save.err($e, _)")],
+    ["does not bind it", inputs("save.err($e)")],
+    ["binds an input every effect that can fail there has", inputs("save.err(_, $k)", "Draft")],
+  ])("accepts a trigger that %s", (_, src) => {
+    expect(diagnosticsOf(src)).toEqual([]);
+  });
+
+  it("leaves an input whose type is undefined to the report of that type", () => {
+    expect(checkSource(inputs("save.err(_, $k)", "Missing")).map((e) => e.code)).toEqual(["E0117"]);
+  });
+});

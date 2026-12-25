@@ -68,15 +68,23 @@ app M caps=[] routes={"/" -> Panel, "/404" -> Panel} init=[]
 
 そもそも引数が要る場面がない。描画されているルートは標準 slot `route`（[§3.2](#_3-2-current-route-state)）にあり、どの tile からも読める。入力を取る tile が tile の本体から呼べることは変わらない — `column(Panel("a"))` は影響を受けず、何も渡さないのはルートの位置だけである。
 
+### 3.1.5 ルートターゲットが描画するもの {#_3-1-5-what-a-route-target-renders}
+
+ターゲットの body は通常の tile の body（[§1.7.1](./language.md#_1-7-1-構文)）なので、リスト（`for`）になることも、何も描画しない（成り立たない `when`）こともある。ページも `route-outlet` もルートからノードを 1 つ受け取る。したがって、**body が 1 つのノード以外になりうるターゲットは、そこに `box` に入れて置かれる**。ルートは `Items` の代わりに `box(Items)` を描画する。
+
+```kumiki
+slot xs : List(Text) = ["a", "b"]
+tile Items = for x in xs text("item " + x)
+app M caps=[] routes={"/" -> Items, "/404" -> Items} init=[]
+```
+
+問うのは body が何に*なりうるか*なので、その時点で何になっているかにかかわらず `box` はある。空になったリストはページに空の `box` を残し、`if c then Items else text("none")` は `c` が変わっても `box` を保つ。リストになりうる、または何も描画しないことがあるのは `for` と `when` であり、`if` と `match` は腕のどれかがそうであるとき、プログラムの tile の呼び出しはその tile か、それに代わりうる `error-boundary` のフォールバックがそうであるときである。ターゲット自身の `error-boundary` のフォールバックも同じように数える。body が 1 つのノードであるターゲットも、そのフォールバックがリストになりうる、または何も描画しないことがあるなら `box` に入れて置かれる。それ以外のターゲットは 1 つのノードであり、そのまま置かれる。この `box` はターゲットの一部ではない。`tile.mount(Items)`（[§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount)）は `column(Items)` のときと同じく、`Items` が描画するノードについてのものである。リストの周りにレイアウトが要るターゲットは、`column(for x in xs …)` のようにコンテナを自分で書く。
+
 ---
 
 ## 3.2 現在のルート状態 {#_3-2-current-route-state}
 
-ランタイムは標準 slot `route` を提供する：
-
-```kumiki fragment
-slot route : Route = Route.empty       # ランタイムが管理
-```
+ランタイムは `Route` 型の標準 slot `route` を提供し、描画中のルートに保つ。プログラムは読むだけで、宣言はしない（[E0115](./errors.md#e0115-reserved-slot-name)）。
 
 `Route` 型は[標準ライブラリ](./stdlib.md#_2-1-3-domain-types-provided-by-the-standard-library)が提供し、プログラムは名指すだけで宣言はしない（[E0231](./errors.md#e0231-reserved-type-name)）：
 
@@ -183,7 +191,7 @@ memory ルータは現在のパスをメモリに保持する：初期ルート�
 
 **ルートはパターンの連鎖の下でマッチする**：トップレベルのパターンと、そのルートの tile が `sub-routes` を宣言していれば、その下でマッチしたサブルートのパターン（親のデフォルトの子を含む、[§3.6.3](#_3-6-3-matching-rules)）である。`"/settings/*" -> SettingsLayout` とそのレイアウトの `"/settings/account" -> AccountSettings` があるとき、`/settings/account` での連鎖は `"/settings/*"`、`"/settings/account"` である。親と同じキーのサブルート（`"/docs/*"` のマップの中の `"/docs/*"`）は親自身のパターンであり、連鎖はそれを 1 度だけ持つ。各イベントは連鎖のすべてのパターンについて発火する：`route.enter` は親、続いてそのサブルートの順、`route.leave` はサブルート、続いてその親の順で、1 つのパターンの reducer は定義順に走る。どれも同じ `$route` を受け取り、その `pattern` はトップレベルのものである（[§3.2](#_3-2-current-route-state)）。そのうちの 1 つが emit した `navigate` か `navigate-replace` でアプリが移ると、そのナビゲーションのパスによらず — ルート上のクエリやハッシュの変更も含め — そのイベントの残りの reducer は走らない：そのナビゲーションはそれらが発火した遷移を置き換え、代わりに自分の遷移のイベントがあればそれを発火するので、それらが発火した遷移はスクロールしない（[§3.9](#_3-9-スクロール復元)）。そうでない限り、emit したものの dispatch や、それを記録するホストの episode logger のように、1 つが本体の外で throw しても次の reducer は実行され、遷移はそうでなかったときのとおりに進む：leave ガードの `confirm` が開いたダイアログは遷移を保留したままであり（[§3.5.2](#_3-5-2-leave-ガード)）、そうでなければアプリはそのルートに入り、[§3.9](#_3-9-スクロール復元) のとおりにスクロールして描画する。throw されたものは、遷移が保留されるか完了した後に、1 つの throw のまま、または実行された順に各 throw を持つ 1 つの `AggregateError` として渡る。遷移を始めたのが `navigate` か `navigate-replace` effect、または memory ルータの下の `navigate-back` なら、それはその effect の `err` になり、その `message` が各 throw を挙げる。それ以外は遷移を始めたリスナーの外へ出る：リンクをたどったリスナー、戻る・進むに応えたリスナー（history ルータの下の `navigate-back` には、ブラウザが戻ると同じく応える）、または leave ガードのダイアログの Yes を受けたリスナーである。保留された遷移はその Yes で完了するので、その `route.enter` reducer が throw したものは、遷移がどこから始まったかによらず Yes のリスナーの外へ出る。初期ルートの `route.enter` reducer は、`mount` がそれらの throw したものを投げる前にすべて実行され、`mount` は自身の最初の描画をせずに投げる。マウントの `tile.mount` reducer も同様に、throw したものが `mount` の外へ出る前にすべて実行される（[ライフサイクル §7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount)）。
 
-別のパスへのナビゲーションは切替であり、両方のイベントを次の順で発火する：離れるルートの連鎖のすべてのパターンの `route.leave`、続いて入るルートの連鎖のすべてのパターンの `route.enter`。2 つが同じパターンでも同じである。`/todos/1/edit` から `/todos/2/edit` への移動は todo 1 を離れて todo 2 に入り、`sub-routes` の親の下で子を切り替えると、古い子と親を離れてから、親と新しい子に入る。表示中のパスに留まるナビゲーションは切替ではない：ルートに留まるので `route.leave` は走らず、leave ガード（§3.5.2）が確認を求めることもない。宛先がハッシュを持ち、クエリも保つなら（`/docs` 上の `#faq`）、それはページ内ジャンプ（[§3.9](#_3-9-スクロール復元)）であり、`route.hash` を更新して `route.enter` を走らせない。ハッシュだけが違う 2 つのエントリの間の戻る・進むも `route.enter` を走らせない。それ以外（クエリが変わる、link や effect がハッシュを落とす、表示中の URL をハッシュなしでたどる）では、`route` slot は更新され、連鎖の `route.enter` が新しい `$route` で再び走るので、`$route.query` から読み込む reducer は新しいクエリを受け取る。離れるルートの無い初期ルートも、連鎖のすべてのパターンについて `route.enter` だけを発火する。それを捕える `error-boundary` の無い描画が panic すると、表示中のルートのすべてのパターンについて親から順に `route.error` を発火し、各 reducer の `$event.pattern` はその reducer が指すパターンである（[ライフサイクル §7.5](./lifecycle.md#_7-5-404-と-error-ページ)）。
+別のパスへのナビゲーションは切替であり、両方のイベントを次の順で発火する：離れるルートの連鎖のすべてのパターンの `route.leave`、続いて入るルートの連鎖のすべてのパターンの `route.enter`。2 つが同じパターンでも同じである。`/todos/1/edit` から `/todos/2/edit` への移動は todo 1 を離れて todo 2 に入り、`sub-routes` の親の下で子を切り替えると、古い子と親を離れてから、親と新しい子に入る。表示中のパスに留まるナビゲーションは切替ではない：ルートに留まるので `route.leave` は走らず、leave ガード（§3.5.2）が確認を求めることもない。宛先がハッシュを持ち、クエリも保つなら（`/docs` 上の `#faq`）、それはページ内ジャンプ（[§3.9](#_3-9-スクロール復元)）であり、`route.hash` を更新して `route.enter` を走らせない。ハッシュだけが違う 2 つのエントリの間の戻る・進むも `route.enter` を走らせない。それ以外（クエリが変わる、link や effect がハッシュを落とす、表示中の URL をハッシュなしでたどる）では、`route` slot は更新され、連鎖の `route.enter` が新しい `$route` で再び走るので、`$route.query` から読み込む reducer は新しいクエリを受け取る。離れるルートの無い初期ルートも、連鎖のすべてのパターンについて `route.enter` だけを発火する。アプリの起動中に `app.init` か `app.start` の reducer が emit した `navigate` は、その `route.enter` が走る前に初期ルートから行うナビゲーションである。それ自身が `route.enter` を走らせるものは初期ルートの `route.enter` に取って代わり、初期ルートのものは後から走らない。ページ内ジャンプや、leave ガードが止めたナビゲーションは、初期ルートの `route.enter` をそのまま走らせる。それを捕える `error-boundary` の無い描画が panic すると、表示中のルートのすべてのパターンについて親から順に `route.error` を発火し、各 reducer の `$event.pattern` はその reducer が指すパターンである（[ライフサイクル §7.5](./lifecycle.md#_7-5-404-と-error-ページ)）。
 
 ```kumiki fragment
 reducer loadTodoOnEnter

@@ -5,6 +5,7 @@ import type {
   EpisodeLogEntry,
   EpisodeLogger,
   EpisodeLoggerOptions,
+  EpisodeMockPolicy,
   EpisodeStep,
   Scenario,
   ScenarioStep,
@@ -61,10 +62,11 @@ export async function recordOne(
   return JSON.parse(JSON.stringify(eps[0])) as EpisodeLogEntry;
 }
 
-/** Replay `ep` against a fresh load of the app, with no mocks. */
+/** Replay `ep` against a fresh load of the app, answering its effects as `mocks` says. */
 export async function replayEpisode(
   load: () => Promise<AppShape>,
   ep: EpisodeLogEntry,
+  mocks: Record<string, EpisodeMockPolicy> = {},
 ): Promise<ReturnType<typeof replayEpisodes>> {
   const app = (await load()) as LiveApp;
   return replayEpisodes({
@@ -77,7 +79,7 @@ export async function replayEpisode(
       http: app.http,
     },
     episodes: [ep],
-    mocks: {},
+    mocks,
     observer: () => "continue",
   });
 }

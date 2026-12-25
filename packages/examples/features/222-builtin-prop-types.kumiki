@@ -13,6 +13,9 @@
 # `options=["apple", "pear"]` is entries with no label and no value,
 # `open="false"` is a non-empty text, which reads as open, and
 # `disabled="true"` is not `true`, which leaves the button enabled.
+#
+# `DraftBtn(disabled=true)` writes the prop on the program's own tile, whose
+# button it lands on, so it disables that button and takes a Bool as well.
 
 slot fruit : Text = "apple"
 slot shown : Bool = false
@@ -21,10 +24,12 @@ slot saves : Int  = 0
 tile OpenBtn  = button(text="Open") {id: "open"}
 tile CloseBtn = button(text="Close") {id: "close"}
 tile SaveBtn  = button(text="Save", disabled=true) {id: "save"}
+tile DraftBtn = button(text="Draft") {id: "draft"}
 
 reducer openModal  on=ui.click(OpenBtn)  do= shown := true
 reducer closeModal on=ui.click(CloseBtn) do= shown := false
 reducer save       on=ui.click(SaveBtn)  do= saves := saves + 1
+reducer draft      on=ui.click(DraftBtn) do= saves := saves + 1
 
 tile App = column(
   select(bind=fruit,
@@ -33,6 +38,7 @@ tile App = column(
   OpenBtn,
   modal(text("Keep the pick?"), CloseBtn, open=shown, title="Confirm", onClose=closeModal),
   SaveBtn,
+  DraftBtn(disabled=true),
   text("saves=" + saves.show),
   text("shown=" + shown.show))
 

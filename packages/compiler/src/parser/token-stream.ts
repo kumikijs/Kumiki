@@ -31,9 +31,14 @@ export class TokenStream {
   /** The deepest level a node of the part being measured sits at. */
   protected reached = 0;
   protected tokens: Token[];
+  /** The names that written alone are a tag's value, which a first reading of the program tells. */
+  protected readonly values: ReadonlySet<string>;
+  /** Every name written alone that a member is called on with an argument list. */
+  readonly calledNames = new Set<string>();
 
-  constructor(tokens: Token[]) {
+  constructor(tokens: Token[], values: ReadonlySet<string> = new Set()) {
     this.tokens = tokens;
+    this.values = values;
   }
 
   /**

@@ -1,8 +1,9 @@
 import { assignable, isOpaque, recordFieldType, typeToString, unaliasType } from "../assignable.ts";
-import type { Expr, TileExpr, TypeExpr } from "../ast.ts";
-import { builtinPropType, commonPropType } from "../builtin-props.ts";
+import type { Expr, Pos, TileExpr, TypeExpr } from "../ast.ts";
+import { type BuiltinPropType, builtinPropTypes } from "../builtin-props.ts";
 import { BUILTIN_TILES, contentArg } from "../builtins.ts";
 import { checkAgainst } from "./against.ts";
+import { bindNamesNoPlace } from "./bind.ts";
 import { type Ctx, type KumikiError, propOf, type SymbolTable } from "./context.ts";
 import { letInScope, pushMismatch } from "./expr.ts";
 import { inferType, prim } from "./infer.ts";
@@ -98,7 +99,11 @@ export function checkA11y(
   }
 }
 
-// The checker reads the named argument and the `{…}` block as one prop.
+/**
+ * Checks a named argument or a `{…}` entry, which the checker reads as one prop. The kinds a user
+ * tile's call site is merged onto may read one name under two types, as `loading` is a `button`'s
+ * `Bool` and an `image`'s `Text`: a value of either is taken, and any other is reported once.
+ */
 export function checkBuiltinProp(
   tile: string,
   prop: string,
@@ -107,19 +112,32 @@ export function checkBuiltinProp(
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
-  const want =
-    builtinPropType(tile, prop, sym.tileKinds.root(tile)) ??
-    (BUILTIN_TILES.has(tile) ? commonPropType(prop) : undefined);
-  if (want === undefined) return;
-  if (want === "Options") {
-    checkSelectOptions(value, sym, errors, ctx);
-    return;
+  const on = BUILTIN_TILES.has(tile) ? "builtin" : "user-tile";
+  const reports = [...builtinPropTypes(prop, sym.tileKinds.merged(tile), on)].map((want) => {
+    const report: KumikiError[] = [];
+    checkPropType(want, value, sym, report, ctx);
+    return report;
+  });
+  if (reports.every((report) => report.length > 0)) errors.push(...(reports[0] ?? []));
+}
+
+function checkPropType(
+  want: BuiltinPropType,
+  value: Expr,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  switch (want) {
+    case "Options":
+      checkSelectOptions(value, sym, errors, ctx);
+      return;
+    case "Style":
+      checkStyleBlock(value, sym, errors, ctx);
+      return;
+    default:
+      checkAgainst(value, prim(want, value.pos), sym, errors, ctx);
   }
-  if (want === "Style") {
-    checkStyleBlock(value, sym, errors, ctx);
-    return;
-  }
-  checkAgainst(value, prim(want, value.pos), sym, errors, ctx);
 }
 
 const STYLE_BLOCK_SPELLING = "a style block (a record, or a Map keyed by Text)";
@@ -226,6 +244,52 @@ function checkSelectOptions(value: Expr, sym: SymbolTable, errors: KumikiError[]
       `Expected ${OPTIONS_SPELLING} but got ${typeToString(t)}`,
       options.pos,
     );
+  });
+}
+
+/**
+ * Choosing an option writes its `value` to the bound place unchanged, so each one has to be
+ * assignable to the bound type.
+ */
+export function checkSelectBind(
+  t: TileExpr & { kind: "TileCall" },
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  if (t.name !== "select") return;
+  const bind = propOf(t, "bind", ctx)?.value;
+  const written = propOf(t, "options", ctx)?.value;
+  if (!bind || !written) return;
+  const bound = inferType(bind, sym, ctx);
+  if (bound === null || bindNamesNoPlace(bind, errors)) return;
+  const checkWrites = (option: TypeExpr | null, pos: Pos): void => {
+    const record = unaliasType(option, sym);
+    const value = record?.kind === "TypeRecord" ? recordFieldType(record, "value") : null;
+    if (value === null || isOpaque(value, sym) || assignable(value, bound, sym)) return;
+    pushMismatch(
+      errors,
+      "E0201",
+      `select(bind=…) writes the chosen option's value, which is ${typeToString(value)}, but the bound value is ${typeToString(bound)} (see docs/spec/forms.md)`,
+      pos,
+    );
+  };
+  forEachBranch(written, sym, ctx, (options, scope) => {
+    if (options.kind !== "ListLit") {
+      const list = unaliasType(inferType(options, sym, scope), sym);
+      if (list?.kind === "TypeApp" && list.name === "List") {
+        checkWrites(list.args[0] ?? null, options.pos);
+      }
+      return;
+    }
+    for (const item of options.items) {
+      forEachBranch(item, sym, scope, (option, at) => {
+        const literal =
+          option.kind === "RecordLit" ? option.fields.find((f) => f.name === "value") : undefined;
+        if (literal) checkAgainst(literal.value, bound, sym, errors, at);
+        else checkWrites(inferType(option, sym, at), option.pos);
+      });
+    }
   });
 }
 

@@ -87,7 +87,7 @@ describe("a replayed entry reducer gets the payload it ran with", () => {
   it("replays `$el`, `$event` and an effect result's `$1` to what the live run wrote", async () => {
     const eps = await recordScenario();
     expect(eps.map((ep) => [ep.trigger.kind, ep.trigger.payload])).toEqual([
-      ["effect.ok", { $1: { text: "hi", author: "me" } }],
+      ["effect.ok", { $1: { text: "hi", author: "me" }, $2: null }],
       ["ui.click", { $el: { idx: 5 }, $event: { idx: 5 } }],
       // `Field`'s `bind=draft` writes ahead of the reducer, and a bind write has no payload.
       ["ui.input", undefined],
@@ -216,7 +216,7 @@ describe("the entry reducer's recorded result is consumed", () => {
     expect(ends).toEqual([["ok", "second", "from-log"]]);
     expect(got).toEqual([
       ["ok", { $1: "first" }],
-      ["ok", { $1: "second", $2: undefined }],
+      ["ok", { $1: "second", $2: null }],
     ]);
   });
 
@@ -224,7 +224,7 @@ describe("the entry reducer's recorded result is consumed", () => {
     const { ends, got } = run(hydrate([end("err", "boom"), end("ok", "v"), red("load.err")]));
     expect(got).toEqual([
       ["err", { $1: "boom" }],
-      ["ok", { $1: "v", $2: undefined }],
+      ["ok", { $1: "v", $2: null }],
     ]);
     expect(ends).toEqual([["ok", "v", "from-log"]]);
   });

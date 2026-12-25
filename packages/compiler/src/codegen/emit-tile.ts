@@ -68,11 +68,41 @@ function boundaryJs(
   return `((() => { try { return ${body}; } catch (_err) { const ${bindRef(fbCtx, "$1")} = _s.boundaryPanic(_err, ${JSON.stringify(def.name)}); return ${placedTileJs(fb, fbBody, gen, enclosingTiles)}; } })())`;
 }
 
+// A route position holds one node: the page's root, or the child an outlet is filled with. A target
+// that may come to a list, or to nothing (its body or its `error-boundary` fallback), is placed
+// there in a `box`, as `box(T)` would place it.
 export function genRouteTile(tile: TileDef, gen: GenCtx, where: string, fill?: string): string {
   if (tile.in) throw new Error(`${where} targets tile "${tile.name}", which declares in=`);
-  return placedTileJs(tile, genTile(tile, gen), gen, undefined, (marked) =>
+  const tree = placedTileJs(tile, genTile(tile, gen), gen, undefined, (marked) =>
     fill ? `${fill}(${marked})` : marked,
   );
+  if (placesOneNode(tile, gen)) return tree;
+  gen.usedTiles.add("box");
+  return `({ kind: "box", children: _children(${tree}), props: {} })`;
+}
+
+/** Whether `def`, its `error-boundary` fallback in its place included, is one node whatever it reads. */
+function placesOneNode(def: TileDef, gen: GenCtx, known = new Map<string, boolean>()): boolean {
+  const placed = (name: string | undefined): boolean => {
+    const target = gen.tiles.find((x) => x.name === name);
+    return target === undefined || placesOneNode(target, gen, known);
+  };
+  const isOne = (t: TileExpr): boolean => {
+    switch (t.kind) {
+      case "TileFor":
+      case "TileWhen":
+        return false;
+      case "TileIf":
+        return isOne(t.consequent) && isOne(t.alternate);
+      case "TileMatch":
+        return t.arms.every((arm) => isOne(arm.body));
+      case "TileCall":
+        return BUILTIN_TILES.has(t.name) || placed(t.name);
+    }
+  };
+  const answer = known.get(def.name) ?? (isOne(def.body) && placed(def.errorBoundary));
+  known.set(def.name, answer);
+  return answer;
 }
 
 function loopName(t: TileExpr & { kind: "TileFor" }, gen: GenCtx): LoopName {
@@ -578,11 +608,10 @@ function tileCallJs(
       case "editable": {
         const fields: string[] = [`kind: "editable"`];
         const bindInfo = extractBindPath(prop("bind"), ctx);
-        const textJs = contentJs(t, ctx);
         if (bindInfo) {
           fields.push(...bindFields(bindInfo), `text: ${showJs(bindInfo.read, undefined, gen)}`);
         } else {
-          fields.push(`text: ${textJs}`);
+          fields.push(`text: ${contentJs(t, ctx)}`);
         }
         field(fields, "id");
         fields.push(`props: ${propsObj}`);
@@ -676,16 +705,20 @@ function collectChildren(
   enclosingTiles?: EnclosingTiles,
 ): string {
   const parts: string[] = [];
+  const placed = gen.keyedByPlace(container, args);
+  const push = (a: TileArg, js: string): void => {
+    parts.push(placed.has(a) ? `_place(${js}, ${parts.length})` : js);
+  };
   for (const a of args) {
     if (a.name) continue; // skip named args at container level
     const v = a.value;
     if (isTileExpr(v)) {
-      parts.push(tileExprJs(v, gen, ctx, enclosingTiles));
+      push(a, tileExprJs(v, gen, ctx, enclosingTiles));
       continue;
     }
     // The program's tile, never a builtin of its name, as the checker reads it.
     const named = tileNamedAt(container, a, (name) => gen.tiles.find((x) => x.name === name));
-    if (named) parts.push(userTileCallJs(named.call, named.def, gen, ctx, enclosingTiles));
+    if (named) push(a, userTileCallJs(named.call, named.def, gen, ctx, enclosingTiles));
     else if (v.kind === "Ref") parts.push("null");
   }
   // Wrap in _children(...) so the runtime can flatten arrays and drop nulls.
