@@ -17,8 +17,10 @@
     "@kumikijs/examples": "workspace:*",
     "@kumikijs/icons": "workspace:*",
     "@kumikijs/runtime": "workspace:*",
+    "@kumikijs/vite": "workspace:*",
     "@types/node": "catalog:",
     "happy-dom": "catalog:",
+    "kumiki": "workspace:*",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }
