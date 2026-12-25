@@ -51,6 +51,8 @@ test("a selector matching nothing fails the step off the error channel", async (
 // One test each, so a verb that waits out the test's own timeout is named rather than taking its
 // neighbours down with it.
 const UNMATCHED: Action[] = [
+  { key: "#typo", value: "Enter" },
+  { hover: "#typo" },
   { submit: "#typo" },
   { choose: "#typo", value: "x" },
   { setProperty: "#typo", property: "value", value: "x" },
@@ -68,6 +70,79 @@ for (const action of UNMATCHED) {
     expect(report.steps[0]?.errors).toEqual([]);
   });
 }
+
+const PRESS_SOURCE = `slot keys    : Text = ""
+slot entered : Int  = 0
+slot sent    : Int  = 0
+slot note    : Text = ""
+slot agreed  : Bool = false
+reducer typed on=ui.key(Panel)   do= keys := keys + $el.key
+reducer enter on=ui.hover(Under) do= entered := entered + 1
+reducer send  on=ui.submit(Send) do= sent := sent + 1
+tile Plain = box(text("no control in here")) {id: "plain"}
+tile Panel = box(input(bind=note) {id: "note"}) {id: "panel"}
+tile Agree = check(label="Agree", bind=agreed) {id: "agree"}
+tile Under = box(text("under")) {id: "under"}
+tile Send  = form(input(value="") {id: "in-form"})
+tile App   = column(Plain, Panel, Agree, overlay(Under, box(text("over")) {id: "over"}), Send)
+app Presses
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+`;
+
+test("a key on an element that takes no focus fails the step instead of going elsewhere", async ({
+  page,
+}) => {
+  const report = await runOnPage(page, PRESS_SOURCE, {
+    steps: [{ do: { focus: "#note" } }, { do: { key: "#plain", value: "a" } }],
+  });
+  expect(report.steps[1]?.actionError).toBe(
+    'key #plain "a": #plain matched <div>, which takes no focus, so a key pressed on it reaches ' +
+      "another element — key targets an element that takes focus",
+  );
+  expect(report.steps[1]?.state).toMatchObject({ keys: "", note: "" });
+});
+
+test("a key on a container reaches the control in it that holds focus", async ({ page }) => {
+  const report = await runOnPage(page, PRESS_SOURCE, {
+    steps: [
+      { do: { focus: "#note" } },
+      { do: { key: "#panel", value: "a" }, expect: { state: { keys: "a", note: "a" } } },
+    ],
+  });
+  expect(report.ok, JSON.stringify(report.steps)).toBe(true);
+});
+
+test("a key on a <label> reaches the control it labels", async ({ page }) => {
+  const report = await runOnPage(page, PRESS_SOURCE, {
+    steps: [{ do: { key: "#agree", value: "Space" }, expect: { state: { agreed: true } } }],
+  });
+  expect(report.ok, JSON.stringify(report.steps)).toBe(true);
+});
+
+test("Enter pressed in a form's field submits the form", async ({ page }) => {
+  const report = await runOnPage(page, PRESS_SOURCE, {
+    steps: [{ do: { key: "#in-form", value: "Enter" }, expect: { state: { sent: 1 } } }],
+  });
+  expect(report.ok, JSON.stringify(report.steps)).toBe(true);
+});
+
+test("a key the keyboard does not have fails the step, naming it", async ({ page }) => {
+  const report = await runOnPage(page, PRESS_SOURCE, {
+    steps: [{ do: { key: "#note", value: "Entr" } }],
+  });
+  expect(report.steps[0]?.actionError).toContain('Unknown key: "Entr"');
+});
+
+test("a hover on an element another one covers fails the step", async ({ page }) => {
+  const report = await runOnPage(page, PRESS_SOURCE, {
+    steps: [{ do: { hover: "#under" }, expect: { state: { entered: 0 } } }],
+  });
+  expect(report.ok).toBe(false);
+  expect(report.steps[0]?.actionError).toContain("intercepts pointer events");
+  expect(report.steps[0]?.failures).toEqual([]);
+});
 
 // What the example's browser fixture cannot hold: a step that fails without a refusal fails the
 // fixture. `packages/tests/src/scenario-action-faults.test.ts` asserts the same two at the
