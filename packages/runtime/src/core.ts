@@ -115,6 +115,7 @@ export {
   type BuiltinInstaller,
   type CapabilityProvider,
   type CapabilityRegistry,
+  type CaughtPanic,
   type CloseOnDispose,
   type DiagnosticSite,
   type EffectResult,

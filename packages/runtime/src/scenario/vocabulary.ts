@@ -42,7 +42,11 @@ type CommonExpect = {
 };
 
 /** Assertions a headless step evaluates against the snapshot taken after it. */
-export type Expect = CommonExpect & { errorIncludes?: string[] };
+export type Expect = CommonExpect & {
+  errorIncludes?: string[];
+  /** Whether an `error-boundary` caught a panic since the previous step. */
+  boundaryFired?: boolean;
+};
 
 /** Assertions a browser-tier step evaluates against the live page. */
 export type BrowserExpect = CommonExpect & {
@@ -109,6 +113,7 @@ export const HEADLESS_EXPECT_KEYS = [
   "noErrors",
   "errorIncludes",
   "actionErrorIncludes",
+  "boundaryFired",
   "state",
   "domIncludes",
   "domExcludes",
@@ -150,7 +155,7 @@ type TierRules = {
   expects: readonly string[];
   /** Why a key the other tier owns is refused here: completes `"<key>" is …`. */
   foreignAction: string;
-  foreignExpect: string;
+  foreignExpect: (key: string) => string;
 };
 
 const TO_E2E = "a browser-tier assertion; run this fixture with @kumikijs/e2e";
@@ -163,7 +168,7 @@ const TIERS: Record<ScenarioTier, TierRules> = {
     actions: HEADLESS_ACTION_KEYS,
     expects: HEADLESS_EXPECT_KEYS,
     foreignAction: TO_E2E,
-    foreignExpect: TO_E2E,
+    foreignExpect: () => TO_E2E,
   },
   browser: {
     noun: "fixture",
@@ -174,7 +179,10 @@ const TIERS: Record<ScenarioTier, TierRules> = {
     actions: BROWSER_ACTION_KEYS,
     expects: BROWSER_EXPECT_KEYS,
     foreignAction: "a scenario-tier action; run this fixture with kumiki run",
-    foreignExpect: "a scenario-tier assertion; this tier treats every reported error as fatal",
+    foreignExpect: (key) =>
+      key === "errorIncludes"
+        ? "a scenario-tier assertion; this tier treats every reported error as fatal"
+        : "a scenario-tier assertion; this tier reads only what the page shows",
   },
 };
 
@@ -327,11 +335,16 @@ function validateExpect(
 ): string[] {
   const isForeign = foreignTo(rules, other, "expects");
   const problems: string[] = [];
-  for (const key of Object.keys(expect)) {
-    if (rules.expects.includes(key)) continue;
+  for (const [key, value] of Object.entries(expect)) {
+    if (rules.expects.includes(key)) {
+      if (key === "boundaryFired" && typeof value !== "boolean") {
+        problems.push(`${where}: "boundaryFired" must be true or false, not ${shownResult(value)}`);
+      }
+      continue;
+    }
     problems.push(
       isForeign(key)
-        ? `${where}: "${key}" is ${rules.foreignExpect}`
+        ? `${where}: "${key}" is ${rules.foreignExpect(key)}`
         : `${where}: unknown expect key "${key}" (${rules.expects.join(", ")})`,
     );
   }

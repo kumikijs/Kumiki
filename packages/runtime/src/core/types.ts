@@ -278,6 +278,9 @@ export type RuntimeDiagnostic =
       cause: NeverEqualCause;
     });
 
+/** A panic an `error-boundary` caught, at the `tile` its fallback's `PanicInfo.location` names. */
+export type CaughtPanic = { message: string; tile: string };
+
 export type DiagnosticSite = {
   /** The tile kind the walker was deciding about. */
   tileKind: string;
@@ -361,6 +364,8 @@ export type MountOptions = {
   builtins?: BuiltinInstaller[];
   episodeLogger?: EpisodeLogger | null;
   onDiagnostic?: (d: RuntimeDiagnostic) => void;
+  /** Told of each panic an `error-boundary` catches, on every render that catches one. */
+  onCaughtPanic?: (panic: CaughtPanic) => void;
   hostTileKinds?: readonly string[];
   ssrSnapshot?: SsrSnapshot;
   bootstrapEpisode?: Episode;

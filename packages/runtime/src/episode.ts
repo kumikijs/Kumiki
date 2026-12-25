@@ -83,6 +83,8 @@ export type EpisodeStep =
       message: string;
       /** Human-readable source label (`reducer "addTodo"`, `"render"`, ...). */
       location?: string;
+      /** The tile a render panic is attributed to; absent where none is known, and on any other. */
+      tile?: string;
       name?: string;
       "env-reads"?: EnvRead[];
       /** `Error.stack` of the caught throw, when available. */
@@ -211,6 +213,7 @@ export type EpisodeLogger = {
     info: {
       message: string;
       location?: string | undefined;
+      tile?: string | undefined;
       stack?: string | undefined;
       cause?: PanicCauseLink[] | undefined;
       category?: PanicCategory | undefined;
@@ -530,6 +533,7 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
       if (!ep) return undefined;
       const step: EpisodeStep = { kind: "panic", message: info.message, ts: now() };
       if (info.location !== undefined) step.location = info.location;
+      if (info.tile !== undefined) step.tile = info.tile;
       if (info.name !== undefined) step.name = info.name;
       if (info.envReads !== undefined && info.envReads.length > 0) {
         step["env-reads"] = info.envReads.slice();

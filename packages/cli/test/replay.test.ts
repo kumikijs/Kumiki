@@ -63,6 +63,21 @@ describe("formatEvent panic", () => {
 });
 
 describe("formatEvent episode-end", () => {
+  it("names the tile of each render panic the log recorded, and says which a boundary caught", () => {
+    const ev: ReplayEvent = {
+      kind: "episode-end",
+      episodeId: "ep_0001",
+      renderPanics: [
+        { message: "get called on None", at: "Report", handled: true },
+        { message: "get called on None", at: "Page", handled: false },
+      ],
+    };
+    expect(formatEvent(ev)?.split("\n")).toEqual([
+      "  (recorded render panic at Report, caught by an error-boundary, not replayed: get called on None)",
+      "  (recorded render panic at Page, not replayed: get called on None)",
+    ]);
+  });
+
   it("says where replay stopped an effect chain that was still running", () => {
     const message = 'effect chain still running after 10000 reducers — stopped, "saved" not run';
     const ev: ReplayEvent = {
