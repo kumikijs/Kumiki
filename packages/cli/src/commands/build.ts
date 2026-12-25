@@ -50,10 +50,8 @@ export type BuildOptions = {
 type Artifacts = { appJs: string; modules: Map<string, string>; html: string };
 
 async function link(artifacts: Artifacts, bundle: boolean): Promise<Artifacts> {
-  // Irregular dependency: the CLI's `rolldown` range is copied by hand from the range its `vite`
-  // declares, because vite exposes no `rolldown()` to link with and any other range installs a
-  // second native toolchain. A vite bump that moves that range must move this one too.
-  const { rolldown } = await import("rolldown");
+  // Loaded here, so a plain build never loads Vite.
+  const { build } = await import("vite");
   const stage = mkdtempSync(join(tmpdir(), "kumiki-link-"));
   try {
     writeFileSync(join(stage, "app.js"), artifacts.appJs);
@@ -61,28 +59,34 @@ async function link(artifacts: Artifacts, bundle: boolean): Promise<Artifacts> {
     for (const [name, code] of artifacts.modules) {
       writeFileSync(join(stage, "runtime", `${name}.js`), code);
     }
-    const build = await rolldown({
-      input: join(stage, "app.js"),
-      platform: "browser",
-      ...(bundle ? {} : { external: (id: string) => id.startsWith("./runtime/") }),
+    const built = await build({
+      root: stage,
+      logLevel: "warn",
+      configFile: false,
+      build: {
+        write: false,
+        target: "esnext",
+        rolldownOptions: {
+          input: join(stage, "app.js"),
+          output: { entryFileNames: "app.js" },
+          ...(bundle ? {} : { external: (id) => id.startsWith("./runtime/") }),
+        },
+      },
     });
-    try {
-      const { output } = await build.generate({ format: "esm", minify: true });
-      const chunks = output.filter((o) => o.type === "chunk");
-      if (chunks.length !== 1) {
-        const names = chunks.map((c) => c.fileName).join(", ");
-        throw new Error(`kumiki build: expected one chunk, got ${chunks.length} (${names})`);
-      }
-      const [chunk] = chunks;
-      if (!chunk) throw new Error("kumiki build: linker produced no chunk");
-      return {
-        appJs: chunk.code,
-        modules: bundle ? new Map() : artifacts.modules,
-        html: artifacts.html,
-      };
-    } finally {
-      await build.close();
+    const chunks = [built]
+      .flat()
+      .flatMap((b) => ("output" in b ? b.output : []))
+      .filter((o) => o.type === "chunk");
+    const [chunk] = chunks;
+    if (!chunk || chunks.length > 1) {
+      const names = chunks.map((c) => c.fileName).join(", ");
+      throw new Error(`kumiki build: expected one chunk, got ${chunks.length} (${names})`);
     }
+    return {
+      appJs: chunk.code,
+      modules: bundle ? new Map() : artifacts.modules,
+      html: artifacts.html,
+    };
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
