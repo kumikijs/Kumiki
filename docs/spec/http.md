@@ -275,7 +275,12 @@ it, is a literal. Its type is compared first, so `timeout: -5.5` is reported as
 a `Float`. A value computed any other way — a slot, a name bound by `let`,
 arithmetic such as `1 - 1`, a call such as `Duration.ms(0)`, a concatenation —
 is decided at run time, so one of the right type is accepted whatever it will
-hold.
+hold. A request that finds a `timeout` outside `1` to `2147483647`, or a
+`credentials` that is none of the three modes, is made with the default of
+[§6.9](#_6-9-default-settings) in its place, and `console.error` names the field
+and the value. Each request reads the field again, so each one made while the
+value stands logs it, an attempt `retry` makes included, and the first made after
+a reducer has corrected the slot uses it.
 
 ### 6.3.2 Global Handling of 401
 
