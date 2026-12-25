@@ -173,8 +173,8 @@ describe("a match with no declared destination has its arms' common type", () =>
   });
 
   it("has no type when one arm's value is undecidable, rather than the other arm's", () => {
-    // `.map` with a fragment answers no type, so the `None` arm is undecidable.
-    const undecided = "Some(p).map($1).get-or(p)";
+    // A `fold` from `{}` has no type, so the `None` arm is undecidable.
+    const undecided = "[p].fold({}, $2)";
     expect(
       inReducer(`let v = match ou with | Some(id) -> id | None -> ${undecided}; p := v`),
     ).toEqual([]);

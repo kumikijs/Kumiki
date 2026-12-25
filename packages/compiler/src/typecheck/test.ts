@@ -27,11 +27,11 @@ import {
   type ReducerRun,
   recordFieldsOf,
   reducersRunBy,
-  type SectionName,
   sectionNames,
   type TestKind,
   type TestPart,
   testSections,
+  type WrittenSection,
 } from "../test-sections.ts";
 import { checkAgainst, effectInput, emitArityError } from "./against.ts";
 import {
@@ -39,9 +39,10 @@ import {
   type Ctx,
   type KumikiError,
   type SymbolTable,
+  severityOf,
   wildcardText,
 } from "./context.ts";
-import { effectOutcomeType, effectPayloadType } from "./effect.ts";
+import { effectBindTypes, effectOutcomeType } from "./effect.ts";
 import { checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
 import { prim } from "./infer.ts";
@@ -413,7 +414,9 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
       reducerExpect: true,
       misplacedWildcard: (w) => misplacedWildcards(t).has(w),
     };
-    for (const f of sectionsOf(t, "reducer-test", "expect", errors)) {
+    const sections = sectionsOf(t, "reducer-test", "expect", errors);
+    checkOneOutcome(sections, errors);
+    for (const f of sections) {
       switch (f.section) {
         case "slots":
           if (requireRecord(f.value, "expect.slots", errors)) {
@@ -426,6 +429,13 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
         case "panic":
           checkExpr(f.value, sym, errors, expected);
           checkAgainst(f.value, prim("Text", f.value.pos), sym, errors, expected);
+          if (f.value.kind === "Str" && f.value.value === "") {
+            expectsNothing(
+              '`panic: ""` passes on any panic, since every message contains the empty text: write a part of the message',
+              f.value.pos,
+              errors,
+            );
+          }
           break;
         default:
           assertNever(f.section);
@@ -445,7 +455,7 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
           break;
         case "no-panics":
         case "no-errors":
-          checkExpr(f.value, sym, errors, base);
+          checkHolds(f.section, f.value, sym, errors, base);
           break;
         default:
           assertNever(f.section);
@@ -455,12 +465,55 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
   // A tile-test's `expect` is a tile expression, checked by `checkTileExpr`.
 }
 
+/** `no-panics` and `no-errors` each assert one thing, so the one value either takes is `true`. */
+function checkHolds(
+  section: "no-panics" | "no-errors",
+  value: Expr,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  const reported = errors.length;
+  checkExpr(value, sym, errors, ctx);
+  checkAgainst(value, prim("Bool", value.pos), sym, errors, ctx);
+  if (errors.slice(reported).some((e) => severityOf(e) === "error")) return;
+  if (value.kind === "Bool" && value.value) return;
+  expectsNothing(
+    `\`${section}\` asserts nothing unless it is \`true\`: write \`${section}: true\`, or leave \`${section}\` out`,
+    value.pos,
+    errors,
+  );
+}
+
+function expectsNothing(message: string, pos: Pos, errors: KumikiError[]): void {
+  errors.push({ code: "E0718", kind: "test-expects-nothing", message, pos });
+}
+
+/** The runner compares a test that expects a panic on its message alone, whatever state was left. */
+function checkOneOutcome(
+  sections: readonly WrittenSection<"reducer-test", "expect">[],
+  errors: KumikiError[],
+): void {
+  if (!sections.some((f) => f.section === "panic")) return;
+  for (const f of sections) {
+    if (f.section === "panic") continue;
+    errors.push({
+      code: "E0717",
+      kind: "test-expect-conflict",
+      message:
+        `\`${f.section}\` is not compared in an \`expect\` with \`panic\`, which passes on the panic's message alone: ` +
+        `remove \`${f.section}\`, or remove \`panic\` to expect the state of a run that does not panic`,
+      pos: f.pos,
+    });
+  }
+}
+
 function sectionsOf<K extends TestKind, P extends TestPart>(
   t: TestDef,
   kind: K,
   part: P,
   errors: KumikiError[],
-): { section: SectionName<K, P>; value: Expr }[] {
+): WrittenSection<K, P>[] {
   return testSections(t, kind, part, (f) => {
     errors.push({
       code: "E0714",
@@ -595,20 +648,21 @@ function reducersRunOn(t: TestDef, sym: SymbolTable): ReducerDef[] {
 }
 
 /**
- * A reducer an effect's outcome triggers. It is handed the result as `<effect>.ok($value, $key)` /
- * `.err($error, $key)` delivers it, which a test writes as the fields `value` or `error`, and `key`.
- * `result` is the type the trigger's first bind has, or `null` where the bind has no declared type.
+ * A reducer an effect's outcome triggers. It is handed the result as `<effect>.ok($value, $input)`
+ * / `.err($error, $input)` delivers it, which a test writes as the fields `value` or `error`, and
+ * `key`. `types` holds the type of each of the trigger's binds, `null` for one with no declared
+ * type.
  */
 type OutcomeReader = {
   reducer: string;
   on: ReducerDef["on"] & { kind: "EffectEvent" };
-  result: TypeExpr | null;
+  types: readonly (TypeExpr | null)[];
 };
 
 function outcomeReadersOf(t: TestDef, sym: SymbolTable): OutcomeReader[] {
   return reducersRunOn(t, sym).flatMap((r): OutcomeReader[] =>
     r.on.kind === "EffectEvent"
-      ? [{ reducer: r.name, on: r.on, result: effectPayloadType(r.on.effect, r.on.outcome, sym) }]
+      ? [{ reducer: r.name, on: r.on, types: effectBindTypes(r.on, sym) }]
       : [],
   );
 }
@@ -625,6 +679,12 @@ function resultFields(o: OutcomeReader): [string, string] {
   return [o.on.outcome === "ok" ? "value" : "error", "key"];
 }
 
+/** Whether the trigger names the position. `_`, or no bind at all, leaves nothing to read. */
+function readsPosition(o: OutcomeReader, position: number): boolean {
+  const bind = o.on.binds[position];
+  return bind !== undefined && bind.name !== "_";
+}
+
 /** A position the trigger binds reads the field the test writes, so a test leaving it out is E0214. */
 function reportUnwrittenResults(
   outcomes: OutcomeReader[],
@@ -634,12 +694,11 @@ function reportUnwrittenResults(
 ): void {
   for (const o of outcomes) {
     resultFields(o).forEach((field, i) => {
-      const bind = o.on.binds[i];
-      if (bind === undefined || bind.name === "_" || written.includes(field)) return;
+      if (!readsPosition(o, i) || written.includes(field)) return;
       errors.push({
         code: "E0214",
         kind: "missing-record-field",
-        message: `given.event is missing field "${field}", which reducer "${o.reducer}" binds as ${bind.name} on ${o.on.effect}.${o.on.outcome}`,
+        message: `given.event is missing field "${field}", which reducer "${o.reducer}" binds as ${o.on.binds[i]?.name} on ${o.on.effect}.${o.on.outcome}`,
         pos,
       });
     });
@@ -696,11 +755,11 @@ function checkEventPayload(
     }
     let named = types.size > 0;
     for (const o of outcomes) {
-      const [result, key] = resultFields(o);
-      if (f.name === key) named = true;
-      if (f.name !== result) continue;
+      const position = resultFields(o).indexOf(f.name);
+      if (position === -1) continue;
       named = true;
-      if (o.result) types.set(typeToString(o.result), o.result);
+      const type = o.types[position];
+      if (type && readsPosition(o, position)) types.set(typeToString(type), type);
     }
     for (const type of types.values()) checkAgainst(f.value, type, sym, errors, ctx);
     if (!named && !(anyField && f.name !== "el")) {

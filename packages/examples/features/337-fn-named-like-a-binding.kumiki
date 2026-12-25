@@ -1,0 +1,37 @@
+# Feature (language.md): a call always names a fn, so a binding that shares the
+# fn's name is not in its way.
+#
+# Below, `tag` is a fn, and also a loop variable, a match binding, a parameter
+# and a `let`. `tag(…)` calls the fn in each of those scopes, and `tag` without
+# parentheses is the binding. `Fixed` calls it from its own body, which a loop
+# over `tag` renders.
+
+fn tag(x: Text) -> Text = "[" + x + "]"
+fn twice(tag: Text) -> Text = tag(tag(tag))
+
+slot names  : List(Text)   = ["a", "b"]
+slot picked : Option(Text) = Some("p")
+slot made   : Text         = "-"
+
+tile Make = button(text="make") {id: "make"}
+
+reducer make
+    on=ui.click(Make)
+    do= let tag = "new"
+        made := tag(tag)
+
+tile Fixed = text(tag("fixed"))
+
+tile App = column(
+    for tag in names column(text(tag + " is " + tag(tag)), Fixed),
+    match picked with
+        | Some(tag) -> text("picked " + tag(tag))
+        | None      -> text("nothing picked"),
+    text("twice " + twice("t")),
+    Make,
+    text("made " + made))
+
+app FnNamedLikeABinding
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

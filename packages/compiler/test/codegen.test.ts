@@ -138,7 +138,7 @@ describe("codegen", () => {
       app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
     `;
     const js = compileOrFail(src);
-    expect(js).toContain('_s.show(label(_live["light"]))');
+    expect(js).toContain('_s.show(_fn_label(_live["light"]))');
     expect(js).not.toContain("_s.show(undefined)");
   });
 

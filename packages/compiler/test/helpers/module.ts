@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { codegen, compile, type ExtendedCodegenOptions, lex, parse } from "@kumikijs/compiler";
 import type { AppShape, TestResult } from "@kumikijs/runtime";
 import { expect } from "vitest";
+import { fnVar } from "../../src/codegen/context.ts";
 import { removeScratch } from "./scratch.ts";
 
 // Under the package: what `importModule` writes imports `@kumikijs/runtime` by name.
@@ -119,12 +120,12 @@ export async function loadReducer(src: string, name: string): Promise<ReducerSha
   return reducer;
 }
 
-/** The generated line declaring `function <name>`, which is where a fn body's lowering lands. */
+/** The generated line declaring the fn `name`, which is where its body's lowering lands. */
 export function fnLowering(src: string, name = "probe"): string {
   const line = compileOrFail(src)
     .split("\n")
-    .find((l) => l.includes(`function ${name}`));
-  if (line === undefined) expect.fail(`no \`function ${name}\` in the generated module`);
+    .find((l) => l.startsWith(`function ${fnVar(name)}(`));
+  if (line === undefined) expect.fail(`no fn \`${name}\` in the generated module`);
   return line;
 }
 

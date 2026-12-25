@@ -372,7 +372,7 @@ export type MountOptions = {
   served?: boolean;
 };
 
-export type OutletFill = (tree: TileNode) => TileNode;
+export type OutletFill = <T extends TileNode | TileNode[] | null>(tree: T) => T;
 
 export type RouteEntry = {
   pattern: string;

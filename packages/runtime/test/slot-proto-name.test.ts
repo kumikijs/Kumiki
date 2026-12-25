@@ -93,6 +93,13 @@ describe.each(VALUES)("a slot named __proto__ holding $of is a slot", ({ start, 
     expect(ownProto(live)).toEqual(held);
   });
 
+  it("in what a `run-reducer` step answers, and in the live table it hands back", () => {
+    const app = protoApp(start, next);
+    const live = holding(start);
+    const answer = _stdlibTest.runReducerStep({ ...app, live }, undefined, "bump", {});
+    expect([ownProto(answer.slots), ownProto(live)]).toEqual([next, start]);
+  });
+
   it("in what a reducer-test reports", () => {
     const app = protoApp(start, next);
     const result = _stdlibTest.runReducerTest({
