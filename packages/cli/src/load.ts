@@ -32,10 +32,14 @@ let lastTurn: Promise<unknown> = Promise.resolve();
 /**
  * Runs `run` once every run asked for before it has settled. The headless page is one per process,
  * and a run uses all of it: its storage, its location, its HTTP fixture. A `run` that asks for a
- * turn itself waits for its own end.
+ * turn itself waits for its own end. One whose `signal` is aborted by the time its turn comes is
+ * skipped.
  */
-export function inTurn<T>(run: () => Promise<T>): Promise<T> {
-  const turn = lastTurn.then(run);
+export function inTurn<T>(run: () => Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  const turn = lastTurn.then(() => {
+    signal?.throwIfAborted();
+    return run();
+  });
   lastTurn = turn.catch(() => undefined);
   return turn;
 }

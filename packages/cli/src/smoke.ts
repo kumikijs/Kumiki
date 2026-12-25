@@ -30,11 +30,20 @@ import {
 } from "./load.ts";
 import { messageOf } from "./text.ts";
 
+/** What every run on the page takes. */
+type RunOptions = {
+  /**
+   * Gives the run up. One whose turn has not come is skipped, and a smoke or a scenario under way
+   * ends at its current wait.
+   */
+  signal?: AbortSignal | undefined;
+};
+
 /** Compile + mount + exercise a Kumiki source string; return the smoke report. */
 export async function smokeSource(
   source: string,
   capabilities: string[] = [],
-  opts: {
+  opts: RunOptions & {
     sourcePath?: string;
     diagnosticsAsIssues?: boolean;
     /** Overrides the fixture read from `sourcePath`; for a source with no file. */
@@ -45,11 +54,12 @@ export async function smokeSource(
 ): Promise<SmokeReport & { warnings: KumikiError[] }> {
   const fixture =
     opts.httpFixture !== undefined ? opts.httpFixture : fixtureBeside(opts.sourcePath);
-  return onFreshPage(fixture, async (root) => {
+  return onFreshPage(fixture, opts.signal, async (root) => {
     const { app, warnings } = await compileForLoad(source, capabilities, opts);
     const report = await smoke(app, root, {
       settleMs: opts.settleMs ?? 20,
       diagnosticsAsIssues: opts.diagnosticsAsIssues ?? false,
+      signal: opts.signal,
     });
     return { ...report, warnings };
   });
@@ -58,24 +68,33 @@ export async function smokeSource(
 const fixtureBeside = (sourcePath: string | undefined): HttpFixture | null =>
   sourcePath ? readHttpFixture(sourcePath) : null;
 
-/** Runs `run` alone on the page, put back as a first visit finds it, with an empty root to mount into. */
 function onFreshPage<T>(
+  fixture: HttpFixture | null,
+  signal: AbortSignal | undefined,
+  run: (root: HTMLElement) => Promise<T>,
+): Promise<T> {
+  return inTurn(() => freshPage(fixture, run), signal);
+}
+
+/**
+ * Runs `run` on the page put back as a first visit finds it, with an empty root to mount into. For
+ * a caller whose turn on the page it already is.
+ */
+async function freshPage<T>(
   fixture: HttpFixture | null,
   run: (root: HTMLElement) => Promise<T>,
 ): Promise<T> {
-  return inTurn(async () => {
-    await ensureDom();
-    clearStorage();
-    atPageRoot();
-    useHttpFixture(fixture);
-    const root = document.createElement("div");
-    document.body.appendChild(root);
-    try {
-      return await run(root);
-    } finally {
-      root.remove();
-    }
-  });
+  await ensureDom();
+  clearStorage();
+  atPageRoot();
+  useHttpFixture(fixture);
+  const root = document.createElement("div");
+  document.body.appendChild(root);
+  try {
+    return await run(root);
+  } finally {
+    root.remove();
+  }
 }
 
 export async function smokeFile(
@@ -129,14 +148,14 @@ export async function runScenarioSource(
   source: string,
   scenario: Scenario,
   capabilities: string[] = [],
-  opts: { episodeLogger?: EpisodeLogger | null; sourcePath?: string } = {},
+  opts: RunOptions & { episodeLogger?: EpisodeLogger | null; sourcePath?: string } = {},
 ): Promise<ScenarioReport & { warnings: KumikiError[] }> {
-  const { episodeLogger = null, sourcePath } = opts;
-  return onFreshPage(fixtureBeside(sourcePath), async (root) => {
+  const { episodeLogger = null, sourcePath, signal } = opts;
+  return onFreshPage(fixtureBeside(sourcePath), signal, async (root) => {
     const { app, warnings } = await compileForLoad(source, capabilities, {
       ...(sourcePath ? { sourcePath } : {}),
     });
-    const report = await runScenario(app, root, scenario, { settleMs: 20, episodeLogger });
+    const report = await runScenario(app, root, scenario, { settleMs: 20, episodeLogger, signal });
     return { ...report, warnings };
   });
 }
@@ -255,7 +274,17 @@ export async function runTestsSource(
   capabilities: string[] = [],
   opts: { sourcePath?: string } = {},
 ): Promise<TestResult[]> {
-  return (await compileAndRunTests(source, capabilities, opts)).results;
+  const run = await inTurn(() => compileAndRunTests(source, capabilities, opts), undefined);
+  return run.results;
+}
+
+/** `runTestsSource` for a caller whose turn on the page it already is. */
+export async function runTestsThisTurn(
+  source: string,
+  sourcePath: string,
+  capabilities: string[],
+): Promise<TestResult[]> {
+  return (await compileAndRunTests(source, capabilities, { sourcePath })).results;
 }
 
 function compileAndRunTests(
@@ -264,7 +293,7 @@ function compileAndRunTests(
   opts: { sourcePath?: string },
 ): Promise<{ results: TestResult[]; coverage: Coverage | undefined; warnings: KumikiError[] }> {
   // A test runs no effect, so there is no request for a fixture to answer.
-  return onFreshPage(null, async () => {
+  return freshPage(null, async () => {
     const { app, warnings } = await compileForLoad(source, capabilities, {
       includeTests: true,
       ...(opts.sourcePath ? { sourcePath: opts.sourcePath } : {}),
@@ -346,7 +375,7 @@ export async function runTests(
   path: string,
   filter: string | undefined,
   capabilities: string[] = [],
-  opts: { coverage?: boolean } = {},
+  opts: RunOptions & { coverage?: boolean } = {},
 ): Promise<TestReport> {
   return testReportOf(readFileSync(path, "utf8"), path, filter, capabilities, opts);
 }
@@ -356,13 +385,16 @@ async function testReportOf(
   path: string,
   filter: string | undefined,
   capabilities: string[],
-  opts: { coverage?: boolean },
+  opts: RunOptions & { coverage?: boolean },
 ): Promise<TestReport> {
   const {
     results: all,
     coverage,
     warnings,
-  } = await compileAndRunTests(source, capabilities, { sourcePath: path });
+  } = await inTurn(
+    () => compileAndRunTests(source, capabilities, { sourcePath: path }),
+    opts.signal,
+  );
   const results = all.filter((r) => matchesFilter(r.name, filter));
   const passed = results.filter((r) => r.pass).length;
   return {

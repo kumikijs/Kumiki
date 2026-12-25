@@ -396,7 +396,9 @@ kumiki mcp serve --store ./project.kumiki-store
 
 `kumiki_list`・`kumiki_view`・`kumiki_replace`・`kumiki_edit`・`kumiki_rename`・`kumiki_remove` は、同名の CLI verb と同じく、定義を最初のトークンから最後のトークンまでとして扱う（§9.2.1・§9.2.2）。
 
-呼び出しは並列に行ってよい。どの呼び出しも、サーバがほかに何を実行していても、渡されたプログラムについて報告する。`kumiki_smoke`・`kumiki_run_scenario`・`kumiki_test`・`kumiki_auto_patch` はサーバに 1 つだけあるヘッドレスのページでプログラムを実行するので、実行はそこで順番に行われ、それぞれ storage が空の `/` のページから始まる。
+呼び出しは並列に行ってよい。どの呼び出しも、サーバがほかに何を実行していても、渡されたプログラムについて報告する。`kumiki_smoke`・`kumiki_run_scenario`・`kumiki_test`・`kumiki_auto_patch` はサーバに 1 つだけあるヘッドレスのページでプログラムを実行するので、実行はそこで順番に行われ、それぞれ storage が空の `/` のページから始まる。`kumiki_auto_patch` は、順番が来た時点のファイルを修復する。
+
+クライアントが取り消した呼び出しは、後ろの呼び出しを待たせない。順番を待っている呼び出しは実行されない。実行中の `kumiki_smoke` と `kumiki_run_scenario` は、`wait` ステップなどで待っているときはすぐに、そうでなければ次に待つところで終わる。実行中の `kumiki_auto_patch` は、それ以降何も書き込まない。
 
 AI からはファイル操作の代わりにこれらを呼ぶ。
 

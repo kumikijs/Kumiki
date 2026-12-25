@@ -394,7 +394,9 @@ The tools provided:
 
 `kumiki_list`, `kumiki_view`, `kumiki_replace`, `kumiki_edit`, `kumiki_rename` and `kumiki_remove` take a definition from its first token to its last, as the CLI verbs of the same names do (§9.2.1, §9.2.2).
 
-Calls may be made in parallel. Each reports the program it was given, whatever else the server is running. `kumiki_smoke`, `kumiki_run_scenario`, `kumiki_test` and `kumiki_auto_patch` run programs on the server's one headless page, so their runs take turns there, each on a page with empty storage at `/`.
+Calls may be made in parallel. Each reports the program it was given, whatever else the server is running. `kumiki_smoke`, `kumiki_run_scenario`, `kumiki_test` and `kumiki_auto_patch` run programs on the server's one headless page, so their runs take turns there, each on a page with empty storage at `/`. `kumiki_auto_patch` repairs the file as it stands when its turn comes.
+
+A call the client cancels does not hold up the calls behind it. One still waiting for its turn is left out. A `kumiki_smoke` or `kumiki_run_scenario` that is running ends at once if it is waiting, in a `wait` step among others, and otherwise at its next wait. A `kumiki_auto_patch` that is running writes nothing more.
 
 From the AI, these are called in place of file operations.
 

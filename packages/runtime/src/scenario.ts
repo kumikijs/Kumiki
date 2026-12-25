@@ -23,6 +23,7 @@ import {
   unhandledAction,
   validateScenario,
 } from "./scenario/vocabulary.ts";
+import { settle } from "./settle.ts";
 import { submitFault } from "./submit-check.ts";
 
 export type Scenario = {
@@ -42,8 +43,6 @@ export type StepResult = StepOutcome & {
 
 export type ScenarioReport<S = StepResult> = { ok: boolean; steps: S[] };
 
-const settle = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-
 const OVERLAYS = RUNTIME_OVERLAY_SELECTORS.join(", ");
 
 type Dispatchable = AppShape & {
@@ -61,6 +60,8 @@ export async function runScenario(
     router?: "history" | "memory";
     initialPath?: string;
     episodeLogger?: EpisodeLogger | null;
+    /** Ends the run at its current wait: the app is disposed, and the signal's reason is thrown. */
+    signal?: AbortSignal | undefined;
   } = {},
 ): Promise<ScenarioReport> {
   const settleMs = opts.settleMs ?? 25;
@@ -153,7 +154,7 @@ export async function runScenario(
       );
       return finish();
     }
-    await settle(settleMs);
+    await settle(settleMs, opts.signal);
 
     if (errorBuf.length > 0) {
       steps.push(
@@ -174,7 +175,7 @@ export async function runScenario(
           fault =
             e instanceof StepRefusal ? { message: e.message, refusal: e } : { message: errStr(e) };
         }
-        await settle(settleMs + ("wait" in step.do ? step.do.wait : 0));
+        await settle(settleMs + ("wait" in step.do ? step.do.wait : 0), opts.signal);
       }
       const expected = errorBuf.filter((e) =>
         (step.expect?.errorIncludes ?? []).some((s) => e.includes(s)),

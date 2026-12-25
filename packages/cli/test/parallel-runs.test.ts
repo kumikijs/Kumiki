@@ -1,6 +1,6 @@
-import { writeFileSync } from "node:fs";
-import { runScenarioSource, runTests, smokeSource } from "@kumikijs/cli";
-import { describe, expect, it } from "vitest";
+import { readFileSync, writeFileSync } from "node:fs";
+import { runFixFromTest, runScenarioSource, runTests, smokeSource } from "@kumikijs/cli";
+import { describe, expect, it, vi } from "vitest";
 import { runTestsSource } from "../src/smoke.ts";
 import { APP_A, seed } from "./helpers/files.ts";
 
@@ -15,6 +15,16 @@ test ${slot}-counts =
     reducer-test inc
         given  = {slots: {${slot}: 1}, event: {type: ui.click, target: B}}
         expect = {slots: {${slot}: 2}}
+`;
+
+/** Its test passes when `shown` is `hello`; the repair of any other text is to write `hello`. */
+const greeting = (shown: string): string => `tile Greeting = text("${shown}")
+tile App = column(Greeting)
+${APP_A}
+test greets =
+    tile-test Greeting
+        given  = {slots: {}}
+        expect = text("hello")
 `;
 
 /** Panics when the word it fetches is not `own`. */
@@ -113,5 +123,81 @@ describe("runs started at once in one process", () => {
     ]);
     expect(broken.status).toBe("rejected");
     expect(fine).toMatchObject({ status: "fulfilled", value: [{ name: "alpha-counts" }] });
+  });
+});
+
+describe("a run given up", () => {
+  const REASON = new Error("given up");
+  const MINUTE = 60_000;
+
+  /** A scenario that is in its minute of waiting, and the way to give it up. */
+  async function waiting(): Promise<{ run: Promise<unknown>; giveUp: () => void }> {
+    const abort = new AbortController();
+    const steps = [{ do: { clickText: "up" } }, { do: { wait: MINUTE } }];
+    const run = runScenarioSource(counting("held"), { steps }, [], { signal: abort.signal });
+    await vi.waitFor(() => expect(document.body.textContent).toBe("up1"));
+    return { run, giveUp: () => abort.abort(REASON) };
+  }
+
+  it("while it waits in a scenario lets the next one go on", async () => {
+    const { run, giveUp } = await waiting();
+    const next = runTests(seed(tested("alpha")), undefined);
+    giveUp();
+    await expect(run).rejects.toBe(REASON);
+    expect(await next).toMatchObject({ passed: 1, failed: 0 });
+  });
+
+  it("while it settles in a smoke lets the next one go on", async () => {
+    const abort = new AbortController();
+    const run = smokeSource(counting("held"), [], { settleMs: MINUTE, signal: abort.signal });
+    await vi.waitFor(() => expect(document.body.textContent).toBe("up0"));
+    const next = runTests(seed(tested("alpha")), undefined);
+    abort.abort(REASON);
+    await expect(run).rejects.toBe(REASON);
+    expect(await next).toMatchObject({ passed: 1, failed: 0 });
+  });
+
+  it.each<[string, (signal: AbortSignal) => Promise<unknown>]>([
+    ["runTests", (signal) => runTests(seed(tested("alpha")), undefined, [], { signal })],
+    ["smokeSource", (signal) => smokeSource(counting("alpha"), [], { signal })],
+    ["runScenarioSource", (signal) => runScenarioSource("", { steps: [] }, [], { signal })],
+    [
+      "runFixFromTest",
+      (signal) => runFixFromTest(seed(tested("alpha")), "t", true, [], { signal }),
+    ],
+  ])("before its turn is left out: %s", async (_, start) => {
+    const { run, giveUp } = await waiting();
+    const abort = new AbortController();
+    const queued = start(abort.signal);
+    abort.abort(REASON);
+    giveUp();
+    await expect(run).rejects.toBe(REASON);
+    await expect(queued).rejects.toBe(REASON);
+  });
+
+  it("before its turn writes no repair, though one that is not given up does", async () => {
+    const { run, giveUp } = await waiting();
+    const [left, kept] = [seed(greeting("hullo")), seed(greeting("hullo"))];
+    const abort = new AbortController();
+    const repairs = [
+      runFixFromTest(left, "greets", true, [], { signal: abort.signal }),
+      runFixFromTest(kept, "greets", true),
+    ];
+    abort.abort(REASON);
+    giveUp();
+    await Promise.allSettled([run, ...repairs]);
+    expect(readFileSync(left, "utf8")).toBe(greeting("hullo"));
+    expect(readFileSync(kept, "utf8")).toBe(greeting("hello"));
+  });
+});
+
+describe("a repair that waited for its turn", () => {
+  it("starts from the file as it is by then", async () => {
+    const file = seed(greeting("hullo"));
+    const before = smokeSource(counting("alpha"));
+    const repair = runFixFromTest(file, "greets", false);
+    writeFileSync(file, greeting("hello"));
+    await before;
+    expect(await repair).toMatchObject({ status: "already-pass" });
   });
 });
