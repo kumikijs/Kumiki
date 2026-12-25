@@ -20,8 +20,11 @@ vi.mock("../src/smoke.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/smoke.ts")>();
   return {
     ...actual,
-    runTestsSource: (...args: Parameters<typeof actual.runTestsSource>) =>
-      gateRunner.override ? gateRunner.override() : actual.runTestsSource(...args),
+    // The gate's run is the one of a source that is not what the file holds.
+    runTestsThisTurn: (source: string, path: string, capabilities: string[]) =>
+      gateRunner.override && source !== readFileSync(path, "utf8")
+        ? gateRunner.override()
+        : actual.runTestsThisTurn(source, path, capabilities),
   };
 });
 
@@ -528,6 +531,22 @@ describe("the gate when the runner misbehaves on the patched source", () => {
     }
     expect(readFileSync(file, "utf8")).toBe(before);
   });
+});
+
+it("a repair given up while the gate runs it writes nothing", async () => {
+  const file = seedLines(DIGIT_IN_IDENTIFIER);
+  const before = readFileSync(file, "utf8");
+  const abort = new AbortController();
+  const reason = new Error("given up");
+  const run = withRunner(async () => {
+    abort.abort(reason);
+    return [{ name: "inc-adds-two", pass: true }];
+  });
+
+  const outcome = run(file, "inc-adds-two", true, [], { signal: abort.signal });
+
+  await expect(outcome).rejects.toBe(reason);
+  expect(readFileSync(file, "utf8")).toBe(before);
 });
 
 describe("a dry run is not gated", () => {

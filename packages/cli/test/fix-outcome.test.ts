@@ -196,7 +196,7 @@ ${APP_A}test t =
     vi.resetModules();
     vi.doMock("../src/smoke.ts", async (importOriginal) => ({
       ...(await importOriginal<typeof import("../src/smoke.ts")>()),
-      testFile: () => {
+      runTestsThisTurn: () => {
         throw new Error("the generated module threw");
       },
     }));

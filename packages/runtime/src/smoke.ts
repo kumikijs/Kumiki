@@ -2,6 +2,7 @@ import { type ControlVerb, readControl, refusesControl } from "./control-check.t
 import { reportPanic } from "./core.ts";
 import type { AppShape, NeverEqualCause, ReconcileFallback, RuntimeDiagnostic } from "./index.ts";
 import { mount } from "./index.ts";
+import { settle } from "./settle.ts";
 
 export type SmokePhase = "mount" | "initial-render" | "interaction" | "async" | "dispose";
 
@@ -37,9 +38,9 @@ export type SmokeOptions = {
    * Also record each reconcile diagnostic as an issue, so any identity-losing rebuild fails the run.
    */
   diagnosticsAsIssues?: boolean;
+  /** Ends the run at its current wait: the app is disposed, and the signal's reason is thrown. */
+  signal?: AbortSignal | undefined;
 };
-
-const settle = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /** Position + tag + text signature: stable across re-renders of the same element. */
 function signature(el: Element, index: number): string {
@@ -58,6 +59,7 @@ export async function smoke(
     maxInteractions = 40,
     settleMs = 30,
     diagnosticsAsIssues = false,
+    signal,
   } = opts;
   const issues: SmokeIssue[] = [];
   const diagnostics: SmokeDiagnostic[] = [];
@@ -107,7 +109,7 @@ export async function smoke(
     }
 
     phase = "async";
-    await settle(settleMs);
+    await settle(settleMs, signal);
 
     phase = "initial-render";
     rendered = hasContent(root);
@@ -130,7 +132,7 @@ export async function smoke(
           issues.push({ phase: "interaction", message: errStr(e), trigger: currentTrigger });
         }
         interactions++;
-        await settle(settleMs);
+        await settle(settleMs, signal);
         if (!hasContent(root)) {
           issues.push({
             phase: "interaction",

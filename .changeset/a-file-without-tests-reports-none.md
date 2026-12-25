@@ -8,7 +8,7 @@
 
 A module loaded by `kumiki test` or `kumiki_test` published its tests and
 coverage on `globalThis.__kumikiTests` / `__kumikiCoverage` only when the
-program had at least one `test`. The runner reads those globals after loading
+program had at least one `test`. The runner read those globals after loading
 the module, so a file without tests reported whatever the previous file in the
 same process had left there. `kumiki test --watch` runs in such a process, and
 the bug shows once the last `test` is deleted; so does the MCP server's
@@ -28,7 +28,7 @@ An agent calling `kumiki_test` on a file with no tests, after one that had
 some, was handed the previous file's results, and `kumiki_auto_patch` could
 answer `already-pass` for a test the file does not have.
 
-When `kumiki test` or `kumiki_test` loads a module, the module now publishes
+When `kumiki test` or `kumiki_test` loads a module, the module's app now holds
 the program's own tests and coverage, even for a program without tests: no
 tests, and its definitions with none used. Each run reports the file it was
 given:

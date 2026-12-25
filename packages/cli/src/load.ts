@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { compile, type KumikiError } from "@kumikijs/compiler";
 import { nodeEpisodeLogReader, nodeRuntimeBundlePath } from "@kumikijs/compiler/node";
-import type { AppShape } from "@kumikijs/runtime";
+import type { AppShape, TestResult } from "@kumikijs/runtime";
 import { formatDiagnostic } from "./diagnostic.ts";
 import { installTestDoubles, PAGE_URL } from "./harness.ts";
 import { builtinIconSubset } from "./icons.ts";
@@ -27,7 +27,32 @@ async function registerDom(): Promise<void> {
   installTestDoubles();
 }
 
+let lastTurn: Promise<unknown> = Promise.resolve();
+
+/**
+ * Runs `run` once every run asked for before it has settled. The headless page is one per process,
+ * and a run uses all of it: its storage, its location, its HTTP fixture. A `run` that asks for a
+ * turn itself waits for its own end. One whose `signal` is aborted by the time its turn comes is
+ * skipped.
+ */
+export function inTurn<T>(run: () => Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  const turn = lastTurn.then(() => {
+    signal?.throwIfAborted();
+    return run();
+  });
+  lastTurn = turn.catch(() => undefined);
+  return turn;
+}
+
 export type LoadedApp = AppShape & { live: Record<string, unknown> };
+
+export type TestRunner = { name: string; kind: string; run: () => TestResult };
+
+type CoverageCat = { total: string[]; used: string[] };
+export type Coverage = { reducers: CoverageCat; tiles: CoverageCat; effects: CoverageCat };
+
+/** What codegen hangs on the app of a module compiled with its tests. */
+type Tested = { _tests?: TestRunner[]; _coverage?: Coverage };
 
 /**
  * The count of loads this process has made. It is kept on `globalThis` so that a copy of this
@@ -56,7 +81,7 @@ export async function compileForLoad(
   source: string,
   capabilities: string[],
   opts: LoadOptions,
-): Promise<{ app: LoadedApp; warnings: KumikiError[] }> {
+): Promise<{ app: LoadedApp & Tested; warnings: KumikiError[] }> {
   // The module imports the runtime bundle instead of carrying a copy of it, so it is small to write
   // and to read back. The query gives each load in a process a runtime of its own, and is the same
   // from one run to the next, so Node's compile cache reads the runtime back rather than growing.
@@ -65,6 +90,7 @@ export async function compileForLoad(
     runtimeSpecifier: `${pathToFileURL(nodeRuntimeBundlePath()).href}${load}`,
     capabilities,
     includeTests: opts.includeTests === true,
+    exportApp: true,
     ...(opts.sourcePath ? { readEpisodeLog: nodeEpisodeLogReader(opts.sourcePath) } : {}),
   } as const;
   const first = compile(source, baseOpts);
@@ -79,12 +105,13 @@ export async function compileForLoad(
     if (second.kind === "ok") result = second;
   }
 
-  const patched = result.js.replace(/mount\(App, document\.getElementById\("root"\)[^;]*\);?/, "");
   const dir = fs.mkdtempSync(join(opts.moduleDir ?? tmpdir(), "kumiki-smoke-"));
   const file = join(dir, "app.mjs");
-  fs.writeFileSync(file, patched);
+  fs.writeFileSync(file, result.js);
+  let app: LoadedApp & Tested;
   try {
-    await import(`${pathToFileURL(file).href}${load}`);
+    // Read off the module, not `globalThis`: a load that overlaps this one writes the same globals.
+    ({ default: app } = await import(`${pathToFileURL(file).href}${load}`));
   } catch (e) {
     // The module stays, and the error names it, so the code that threw can be read.
     throw new Error(`${file} threw as it loaded: ${messageOf(e)}`, { cause: e });
@@ -96,8 +123,6 @@ export async function compileForLoad(
   } catch {
     // The load's result does not depend on the cleanup.
   }
-  const app = (globalThis as unknown as { __kumikiApp?: LoadedApp }).__kumikiApp;
-  if (!app) throw new Error("compiled module did not expose __kumikiApp");
   return { app, warnings: result.warnings };
 }
 

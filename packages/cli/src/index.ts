@@ -33,7 +33,7 @@ export {
   readHttpFixture,
   useHttpFixture,
 } from "./harness.ts";
-export { type LoadedApp, loadApp } from "./load.ts";
+export { type Coverage, type LoadedApp, loadApp } from "./load.ts";
 export {
   addDef,
   CASCADE_HELP,
@@ -78,7 +78,6 @@ export {
   unknownSpecDoc,
 } from "./skills.ts";
 export {
-  type Coverage,
   runCmd,
   runScenarioSource,
   runTests,

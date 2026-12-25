@@ -165,8 +165,8 @@ export function registerCompileTools(tool: RegisterTool): void {
         capabilities: runCapabilities,
       },
     },
-    async (input) => {
-      const report = await smokeSource(readSource(input), capsForInput(input));
+    async (input, { signal }) => {
+      const report = await smokeSource(readSource(input), capsForInput(input), { signal });
       if (report.ok) {
         return text(
           ...withWarnings(
@@ -205,11 +205,12 @@ export function registerCompileTools(tool: RegisterTool): void {
         capabilities: runCapabilities,
       },
     },
-    async (input) => {
+    async (input, { signal }) => {
       const report = await runScenarioSource(
         readSource(input),
         input.scenario as unknown as Scenario,
         capsForInput(input),
+        { signal },
       );
       const lines = report.steps.map((s, i) => {
         const status = s.ok ? "ok" : "FAIL";

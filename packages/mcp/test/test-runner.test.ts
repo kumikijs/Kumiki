@@ -26,6 +26,20 @@ describe("kumiki_test", { timeout: 30000 }, () => {
     expect(parsed.results.map((r) => r.name).sort()).toEqual(["dec-works", "inc-works"]);
   });
 
+  it("reports each file's own tests to calls made in parallel", async () => {
+    const reports = await withClient((client) =>
+      Promise.all(
+        [FIX_COUNTER_TESTS, FIX_FAILING_SINGLE, COUNTER].map((path) =>
+          call(client, "kumiki_test", { path }),
+        ),
+      ),
+    );
+    expect(
+      reports.map((r) => (JSON.parse(r.body) as Report).results.map((t) => t.name).sort()),
+    ).toEqual([["dec-works", "inc-works"], ["greet-should-say-planet"], []]);
+    expect(reports.map((r) => r.isError)).toEqual([false, true, false]);
+  });
+
   it("supports a prefix filter", async () => {
     const res = await callOnce("kumiki_test", { path: FIX_COUNTER_TESTS, filter: "inc-*" });
     const parsed = JSON.parse(res.body) as Report;

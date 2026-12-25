@@ -97,13 +97,14 @@ export function registerRepairTools(tool: RegisterTool): void {
         capabilities: pathCapabilities,
       },
     },
-    async (input) => {
+    async (input, { signal }) => {
       const apply = input.apply === true;
       const outcome = await runFixFromTest(
         requireSourceFile(input.path),
         input.testName,
         apply,
         capsForInput(input),
+        { signal },
       );
       const body = json(serialiseFixFromTest(outcome));
       const repaired = outcome.status === "already-pass" || (apply && outcome.ok);
@@ -125,11 +126,12 @@ export function registerRepairTools(tool: RegisterTool): void {
         capabilities: pathCapabilities,
       },
     },
-    async (input) => {
+    async (input, { signal }) => {
       const report = await runTests(
         requireSourceFile(input.path),
         input.filter,
         capsForInput(input),
+        { signal },
       );
       const body = json({
         total: report.total,

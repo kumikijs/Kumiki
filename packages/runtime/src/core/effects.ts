@@ -616,7 +616,7 @@ function abortedErr(eff: EffectSpec): unknown {
 }
 
 /** `true` when the wait ran its course, `false` when `signal` aborted it first. */
-function sleep(ms: number, signal?: AbortSignal): Promise<boolean> {
+export function sleep(ms: number, signal?: AbortSignal): Promise<boolean> {
   // An abort that already happened fires no `abort` event.
   if (signal?.aborted) return Promise.resolve(false);
   return new Promise((resolve) => {

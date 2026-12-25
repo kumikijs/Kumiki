@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import type { KumikiError } from "@kumikijs/compiler";
 import { check, lex, parse } from "@kumikijs/compiler";
 import type { TestResult } from "@kumikijs/runtime";
+import { inTurn } from "../load.ts";
 import { touchedLockViolation } from "../mutate/commit.ts";
-import { runTestsSource, testFile } from "../smoke.ts";
-import { load } from "../store.ts";
+import { runTestsThisTurn } from "../smoke.ts";
+import { loadSource } from "../store.ts";
 import { messageOf } from "../text.ts";
 import {
   advisory,
@@ -125,14 +126,30 @@ function noCompilePatch(
   };
 }
 
-/** Repairs compile errors first (a file that does not compile cannot run its tests), then the named test. */
-export async function runFixFromTest(
+/**
+ * Repairs compile errors first (a file that does not compile cannot run its tests), then the named
+ * test. The whole repair is one turn on the page and starts from the file as that turn finds it,
+ * so what a run before it wrote is what gets repaired. Aborting `signal` keeps it from writing.
+ */
+export function runFixFromTest(
   path: string,
   testName: string,
   apply: boolean,
   capabilities: string[] = [],
+  opts: { signal?: AbortSignal | undefined } = {},
 ): Promise<FixFromTestOutcome> {
-  const store = load(path);
+  const { signal } = opts;
+  return inTurn(() => fixFromTestThisTurn(path, testName, apply, capabilities, signal), signal);
+}
+
+async function fixFromTestThisTurn(
+  path: string,
+  testName: string,
+  apply: boolean,
+  capabilities: string[],
+  signal: AbortSignal | undefined,
+): Promise<FixFromTestOutcome> {
+  let store = loadSource(readFileSync(path, "utf8"));
   const firstPass = check(store.program, { capabilities });
   const compileErrors = repairable(firstPass);
   let warnings = advisory(firstPass);
@@ -183,12 +200,13 @@ export async function runFixFromTest(
         compileErrors: result.remaining,
       });
     }
+    store = loadSource(result.after);
   }
   const fixedCount = compileFixes ? { compileFixes } : {};
 
   let before: TestResult[];
   try {
-    before = await testFile(path, capabilities);
+    before = await runTestsThisTurn(store.source, path, capabilities);
   } catch (e) {
     return stamp({
       ok: false,
@@ -211,9 +229,7 @@ export async function runFixFromTest(
     return stamp({ ok: true, status: "already-pass", pass: true, ...fixedCount });
   }
 
-  const curSource = readFileSync(path, "utf8");
-  const curStore = load(path);
-  const attempt = planTestPatchExplained(curSource, target, testBodyLineRanges(curStore), curStore);
+  const attempt = planTestPatchExplained(store.source, target, testBodyLineRanges(store), store);
   if (!attempt.patch) {
     return stamp({
       ok: false,
@@ -227,9 +243,9 @@ export async function runFixFromTest(
   if (!apply) {
     return stamp({ ok: true, status: "proposed", patch, ...fixedCount });
   }
-  const patched = patch.apply(curSource);
+  const patched = patch.apply(store.source);
   // Before the gate, as for a compile fix: a patch the lock refuses is never run.
-  const locked = touchedLockViolation(path, curSource, patched);
+  const locked = touchedLockViolation(path, store.source, patched);
   if (locked !== undefined) {
     return stamp({
       ok: false,
@@ -249,8 +265,9 @@ export async function runFixFromTest(
       ...fixedCount,
     });
   }
+  signal?.throwIfAborted();
   // Written by the compile tier's writer, which asks the lock again as it stands at the write.
-  const unwritten = writeFix(path, curSource, patched);
+  const unwritten = writeFix(path, store.source, patched);
   if (unwritten !== undefined && "blocked" in unwritten) {
     return stamp({
       ok: false,
@@ -298,7 +315,7 @@ async function gateTestPatch(
   if (introduced.length > 0) return { blocked: { reason: "introduced", introduced } };
   let after: TestResult[];
   try {
-    after = await runTestsSource(patched, capabilities, { sourcePath: path });
+    after = await runTestsThisTurn(patched, path, capabilities);
   } catch (e) {
     return { blocked: { reason: "test-runner-threw", message: messageOf(e) } };
   }
