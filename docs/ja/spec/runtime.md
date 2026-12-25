@@ -915,8 +915,8 @@ episode が effect を待っている間、それより後に始まった episod
 ```bash
 kumiki replay <input.kumiki> --from-log <log.jsonl>           # ログのすべての episode を replay
 kumiki replay <input.kumiki> --from-log <log> <episode-id>    # id で指定した 1 つの episode を replay
-kumiki replay <input.kumiki> --from-log <log> \               # 繰り返せる。各指定は §8.6 の
-  --mock 'loadUser: from-log' --mock 'persist: ignore'        # mock の文法に従う
+kumiki replay <input.kumiki> --from-log <log> \
+  --mock 'loadUser: from-log' --mock 'persist: ignore'        # 繰り返せる。各指定は §8.6 の mock の文法に従う
 kumiki replay <input.kumiki> --from-log <log> --until-step 5  # 観測した 5 番目の step で止まる
 ```
 
