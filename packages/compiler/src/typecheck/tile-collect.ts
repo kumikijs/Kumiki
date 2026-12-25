@@ -29,13 +29,14 @@ export type TileKinds = {
   /**
    * The kinds a handler written at the tile's call site can land on (W0213). A nested tile's
    * `error-boundary` fallback is rendered without that call site's handlers, so it is left out.
+   * `undefined` where a name at the tile's root is no tile, so what the handler lands on is unknown.
    */
-  readonly handled: (tileName: string) => ReadonlySet<string>;
+  readonly handled: (tileName: string) => ReadonlySet<string> | undefined;
   /**
    * Of those, the kinds a handler written at the tile's call site is merged onto: its root's. A
    * tile called at the root lends its own root, and a nested tile's fallback is left out as above.
    */
-  readonly root: (tileName: string) => ReadonlySet<string>;
+  readonly root: (tileName: string) => ReadonlySet<string> | undefined;
   /**
    * The kinds a prop written at the tile's call site is merged onto (E0201): `root`'s, and those
    * at the root of a nested tile's `error-boundary` fallback, which renders in that tile's place.
@@ -43,8 +44,11 @@ export type TileKinds = {
   readonly merged: (tileName: string) => ReadonlySet<string>;
   /** The kinds a subscription on the tile is wired onto (W0212), a nested tile's fallback included. */
   readonly subscribed: (tileName: string) => ReadonlySet<string>;
-  /** The kinds a call renders, its content's and a nested tile's fallback included. */
-  readonly inCall: (call: TileExpr & { kind: "TileCall" }) => ReadonlySet<string>;
+  /**
+   * The kinds an event may bubble from to a handler written on `call`: its own, its content's, and
+   * a nested tile's fallback's. `undefined` where a name in there is no tile.
+   */
+  readonly inCall: (call: TileExpr & { kind: "TileCall" }) => ReadonlySet<string> | undefined;
   /**
    * The kinds the tile renders: the tiles codegen inlines into its tree (E0113). A bare name
    * counts only where it names a tile, since codegen reads any other as a value.
@@ -78,8 +82,8 @@ export function tileKinds(tiles: ReadonlyMap<string, TileDef>): TileKinds {
   };
   // A position that asks about a tile by a builtin's name calls it, so it asks about the builtin.
   const asked =
-    (walk: (node: string) => ReadonlySet<string>) =>
-    (tileName: string): ReadonlySet<string> =>
+    <T>(walk: (node: string) => ReadonlySet<T>) =>
+    (tileName: string): ReadonlySet<T> =>
       walk(BUILTIN_TILES.has(tileName) ? BUILTIN_NODE + tileName : tileName);
   // A handler at a call site lands on what the tile renders, bar the fallbacks of tiles in it.
   const rendered = asked(reachedFrom(expansion, own));
@@ -93,6 +97,14 @@ export function tileKinds(tiles: ReadonlyMap<string, TileDef>): TileKinds {
   const everyPlaced = (node: string) => placed(expansion(node));
   const everyKind = reachedFrom(everyPlaced, own);
   const atRoot = (node: string) => expansion(node).filter((edge) => edge.root);
+  const noTile = (node: string): readonly true[] =>
+    node.startsWith(BUILTIN_NODE) || tiles.has(node) ? [] : [true];
+  const unresolvedIn = reachedFrom(everyPlaced, noTile);
+  const unresolvedAtRoot = asked(reachedFrom(atRoot, noTile));
+  const whereResolved =
+    (walk: (tileName: string) => ReadonlySet<string>) =>
+    (tileName: string): ReadonlySet<string> | undefined =>
+      unresolvedAtRoot(tileName).size > 0 ? undefined : walk(tileName);
   const held = focusHeld(tiles);
   const scrolls = reachedFrom(everyPlaced, (node): readonly true[] => {
     const def = tiles.get(node);
@@ -103,12 +115,19 @@ export function tileKinds(tiles: ReadonlyMap<string, TileDef>): TileKinds {
     return mayTakeFocus ? [true] : [];
   });
   return {
-    handled: rendered,
+    handled: whereResolved(rendered),
     rendered,
-    root: asked(reachedFrom(atRoot, own)),
+    root: whereResolved(asked(reachedFrom(atRoot, own))),
     merged: asked(reachedFrom((node) => placed(atRoot(node)), own)),
     subscribed: asked(everyKind),
-    inCall: (call) => new Set(placed(edgesOf(call)).flatMap((edge) => [...everyKind(edge.to)])),
+    inCall: (call) => {
+      // A user tile's own fallback replaces it, without the handlers written on the call.
+      const nodes = BUILTIN_TILES.has(call.name)
+        ? placed(edgesOf(call)).map((edge) => edge.to)
+        : [call.name];
+      if (nodes.some((node) => unresolvedIn(node).size > 0)) return undefined;
+      return new Set(nodes.flatMap((node) => [...everyKind(node)]));
+    },
     // A builtin asked by name is a call with no content to read.
     focusableScroll: (tileName) =>
       BUILTIN_TILES.has(tileName) ? tileName === "scroll" : scrolls(tileName).size > 0,
@@ -290,18 +309,20 @@ function bottomUp<T>(
 /**
  * The fallbacks that can render in the tile's place: its `error-boundary`, that fallback's own,
  * and so on, since each is placed with its boundary like any other tile. The chain ends at a
- * tile already on it, which E0005 reports after the selector checks run. It is followed in a
- * loop, since it runs before E0237 refuses a chain of fallbacks too deep to inline.
+ * tile already on it, which E0005 reports after the selector checks run, or at a name that is no
+ * tile, E0105. It is followed in a loop, since it runs before E0237 refuses a chain of fallbacks
+ * too deep to inline.
  */
 function fallbackChain(def: TileDef, tiles: ReadonlyMap<string, TileDef>): GraphEdge[] {
   const chain: GraphEdge[] = [];
   const seen = new Set([def.name]);
   let boundary = boundaryTarget(def);
   while (boundary) {
-    const fallback = tiles.get(boundary.to);
-    if (!fallback || seen.has(fallback.name)) break;
+    if (seen.has(boundary.to)) break;
     chain.push(boundary);
-    seen.add(fallback.name);
+    seen.add(boundary.to);
+    const fallback = tiles.get(boundary.to);
+    if (!fallback) break;
     boundary = boundaryTarget(fallback);
   }
   return chain;

@@ -1538,7 +1538,7 @@ tile の木が、その中のユーザー tile を展開すると 256 段より�
 >
 > `"onBlur" on details() is dropped — the runtime listens for "blur" on a details's <details>, and the "blur" its <summary> fires does not bubble to the <details>. Put it on button / editable / input / link / scroll / select / slider / textarea / video, or subscribe with a reducer's on=ui.blur(<Tile>) on a tile that takes focus itself`
 
-focus を受けないほかのタイルも、`onFocus` / `onBlur` を同じく捨てる。コンテナの中の control は focus を受けるが、どちらのイベントもコンテナへはバブルしないので、`box(Field, onFocus=r)` が `r` を実行することはない:
+focus を受けないほかのタイルも、`onFocus` / `onBlur` を同じく捨てる。コンテナの中の control は focus を受けるが、どちらのイベントもコンテナへはバブルしないので、`box(Field, onFocus=r)` が `r` を実行することはない。ここでは `route-outlet` もコンテナである。route が名指すタイルは、outlet 自身の要素の中に描画される:
 
 > `"onFocus" on box() is dropped — a box takes no focus, and the "focus" of a tile inside it does not bubble to it. Put it on button / editable / input / link / scroll / select / slider / textarea / video, or subscribe with a reducer's on=ui.focus(<Tile>) on a tile that takes focus itself`
 >
@@ -1566,9 +1566,9 @@ body の kind がイベントを発火するのに、そのレンダラがハン
 
 `<kinds>` は tile の描画ツリーを辿って集めたもので、これは [W0212](#w0212-ui-event-tile-mismatch-warning) が使うのと同じ走査である。ただし本体内で呼ばれた tile の `error-boundary` フォールバックには入らない: そのフォールバックは、呼び出し側に書いたハンドラなしで描画される。報告するのは、そのツリーのどこにもハンドラを呼ぶ種類が無い場合だけ。これは意図的に控えめである：prop が着地するのはその tile の **root** ノードなので、`tile Card = box(button(...))` もハンドラを捨てるが、この検査は root かその下かを問わずツリーのどこかの種類がハンドラを呼ぶかを問うため報告しない。`onFocus` / `onBlur` は root だけに問う。ランタイムはそれらを root の要素に付け、`focus` と `blur` は内側のどこからもそこへバブルしないので、root より下の種類はそれらを実行できない。root のどの種類も自身では focus を受けないとき報告する：`tile Faq = details(summary="Q", text("a"))` は `Faq(onFocus=r)` で、`tile Row = row(input(bind=name))` も `Row(onFocus=r)` で報告する。`onKeyDown` は、中にある tile のフォールバックも含めて、その tile が描画するものすべてに問う。どこで押したキーも root へバブルするからである。逆に、報告するものはすべて確実に捨てられる。
 
-走査が種類を 1 つも見つけられなかった場合は報告しない — その tile の root 自体が、builtin でも宣言済み tile でもない名前である場合（`tile Inner = Nope()`、あるいは循環 `tile Inner = Inner()`）で、走査は何も学べていない。W0212 も同じ空の答えを前にして黙る。これらの形にはそれぞれの符号がある（[E0005](#e0005-tile-cycle)、[E0105](#e0105-undef-tile)）。解決できない名前が解決可能な body の**内側**にある場合（`tile Inner = box(Nope())`）は別の話で、その周囲の種類は root についての正しい答えなので、W0213 は解決できない部分を名指す符号と並んで報告される。
+走査が種類を 1 つも見つけられなかった場合は報告しない — その tile の root 自体が、builtin でも宣言済み tile でもない名前である場合（`tile Inner = Nope()`、あるいは循環 `tile Inner = Inner()`）で、走査は何も学べていない。W0212 も同じ空の答えを前にして黙る。これらの形にはそれぞれの符号がある（[E0005](#e0005-tile-cycle)、[E0105](#e0105-undef-tile)）。そのような名前が root の分岐の 1 つである場合（`tile Inner = if open then box(Field) else Nope()`）も、ハンドラがそこで何に着地するかが分からないので報告しない。`onKeyDown` では、フォールバックも含めて、タイルが描画するもののどこにあっても（`box(Nope(), onKeyDown=r)`）報告しない。キーがその中で押されうるからである。ほかのハンドラでは、解決できない名前が解決可能な body の**内側**にある場合（`tile Inner = box(Nope())`）は別の話で、その周囲の種類は root についての正しい答えなので、W0213 は解決できない部分を名指す符号と並んで報告される。
 
-`onMouseEnter` はどの要素も発火するので報告しない。focus を受けるかどうかは kind から読む。タイルの要素をフォーカス可能にする prop は無いからである。focus を受けないと決して言わない kind が 2 つある。`route-outlet` は route が名指すタイルを表示し、それは focus を受けうる。`scroll` は、内容があふれていて、その中に focus を受けるものが無いとき、タブ順に入る。ページ自身のスタイルシートがスクロールさせるコンテナもタブ順に入りうるが、それでも報告する。そのようなコンテナは `scroll` で書く。
+`onMouseEnter` はどの要素も発火するので報告しない。focus を受けるかどうかは kind から読む。タイルの要素をフォーカス可能にする prop は無いからである。`onKeyDown` を決して捨てない kind が 2 つある。`route-outlet` は route が名指すタイルを表示し、それは focus を受けうる。`scroll` は、内容があふれていて、その中に focus を受けるものが無いとき、タブ順に入るので、`onFocus` / `onBlur` でも報告しない。ページ自身のスタイルシートがスクロールさせるコンテナもタブ順に入りうるが、それでも報告する。そのようなコンテナは `scroll` で書く。
 
 [W0212](#w0212-ui-event-tile-mismatch-warning) は同じ黙殺を反対側から見たもの — 対象のタイルが `<ev>` をどの reducer にも渡さない `ui.<ev>(Tile)` 購読である。こちらは捕まえられない：コンテナはクリック可能な子孫が 1 つでもあれば通過し、ボタンを含むカードのレイアウトはすべてそれに当たる。
 

@@ -80,13 +80,11 @@ function rootListenedTiles(ev: RootListened): ReadonlySet<string> {
   return new Set([...FOCUSABLE_ROOT, ...wrapped]);
 }
 
-// The kinds that take focus or put an element that does inside theirs. A `route-outlet` shows the
-// tile its route names, which may.
-const MAY_TAKE_FOCUS: ReadonlySet<string> = new Set([
-  ...FOCUSABLE_ROOT,
-  ...Object.keys(WRAPPED_KIND),
-  "route-outlet",
-]);
+/** The kinds that take focus or put an element of their own that does inside theirs. */
+const TAKES_FOCUS: ReadonlySet<string> = new Set([...FOCUSABLE_ROOT, ...Object.keys(WRAPPED_KIND)]);
+
+// An outlet's element holds the tile its route names, which is not one of its written children.
+const OUTLET = "route-outlet";
 
 /**
  * How `ev` reaches a handler attached to the element a tile produced: `bubbling` from whatever
@@ -98,9 +96,14 @@ export function focusReach(ev: UiEventKind): "bubbling" | "at-target" | undefine
   return ROOT_LISTENED_BUBBLES[ev] ? "bubbling" : "at-target";
 }
 
-/** Of `kinds`, those that take no focus and put nothing that does in their element, sorted. */
-export function unfocusable(kinds: Iterable<string>): string[] {
-  return [...kinds].filter((k) => !MAY_TAKE_FOCUS.has(k)).sort();
+/** Of `kinds`, those that take no focus themselves, sorted. */
+function unfocusable(kinds: Iterable<string>): string[] {
+  return [...kinds].filter((k) => !TAKES_FOCUS.has(k)).sort();
+}
+
+/** Whether something in a tree of `kinds` may take focus: one of them, or the tile an outlet shows. */
+export function mayHoldFocus(kinds: ReadonlySet<string>): boolean {
+  return kinds.has(OUTLET) || unfocusable(kinds).length < kinds.size;
 }
 
 export type WrappedUnreached = {
@@ -231,8 +234,9 @@ export function wrappedClause(ev: UiEventKind, g: WrappedUnreached): string {
 /** W0213's clauses for the kinds that take no focus: one for the containers, one for the rest. */
 export function unfocusableClauses(ev: UiEventKind, kinds: Iterable<string>): string[] {
   const none = unfocusable(kinds);
-  const containers = none.filter((k) => CHILD_RENDERING_BUILTINS.has(k));
-  const leaves = none.filter((k) => !CHILD_RENDERING_BUILTINS.has(k));
+  const holdsTiles = (k: string) => CHILD_RENDERING_BUILTINS.has(k) || k === OUTLET;
+  const containers = none.filter(holdsTiles);
+  const leaves = none.filter((k) => !holdsTiles(k));
   const inside = `, and the "${ev}" of a tile inside it does not bubble to it`;
   return [
     ...(containers.length === 0 ? [] : [`${kindsPhrase(containers)} takes no focus${inside}`]),

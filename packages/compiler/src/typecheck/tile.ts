@@ -36,7 +36,7 @@ import {
   HANDLER_PROP_TILES,
   handlerReducerName,
   liftForHandler,
-  unfocusable,
+  mayHoldFocus,
   unfocusableClauses,
   wrappedClause,
   wrapperNeverReceives,
@@ -1107,7 +1107,7 @@ function notCalled(
   }
   if (!sym.tiles.has(tileName)) return null;
   const kinds = sym.tileKinds.handled(tileName);
-  if (kinds.size === 0 || [...kinds].some((k) => reach.allowed.has(k))) return null;
+  if (!kinds?.size || [...kinds].some((k) => reach.allowed.has(k))) return null;
   const observed = `(observed in body: ${[...kinds].sort().join(", ")})`;
   const clauses = unheard(kinds);
   return clauses.length === 0
@@ -1131,7 +1131,7 @@ function notReceived(
   if (BUILTIN_TILES.has(tileName)) return clauses([tileName])[0] ?? null;
   if (!sym.tiles.has(tileName)) return null;
   const kinds = sym.tileKinds.root(tileName);
-  if (kinds.size === 0 || [...kinds].some((k) => clauses([k]).length === 0)) return null;
+  if (!kinds?.size || [...kinds].some((k) => clauses([k]).length === 0)) return null;
   return (
     `${tileName} renders nothing at its root where "${ev}" reaches it: ` +
     `${clauses(kinds).join("; ")} (observed at its root: ${[...kinds].sort().join(", ")})`
@@ -1140,14 +1140,10 @@ function notReceived(
 
 /** Why no key is pressed in what `call` renders, or `null` where something in it may take focus. */
 function notFocusedInside(call: TileExpr & { kind: "TileCall" }, sym: SymbolTable): string | null {
-  const { name } = call;
-  if (!BUILTIN_TILES.has(name) && !sym.tiles.has(name)) return null;
-  const kinds = BUILTIN_TILES.has(name)
-    ? sym.tileKinds.inCall(call)
-    : sym.tileKinds.subscribed(name);
-  const none = unfocusable(kinds);
-  if (kinds.size === 0 || none.length < kinds.size) return null;
-  return `${name} renders nothing that takes focus, so no key is pressed in it (observed in it: ${none.join(", ")})`;
+  const kinds = sym.tileKinds.inCall(call);
+  if (!kinds?.size || mayHoldFocus(kinds)) return null;
+  const observed = [...kinds].sort().join(", ");
+  return `${call.name} renders nothing that takes focus, so no key is pressed in it (observed in it: ${observed})`;
 }
 
 function tilesPhrase(tiles: ReadonlySet<string>): string {
