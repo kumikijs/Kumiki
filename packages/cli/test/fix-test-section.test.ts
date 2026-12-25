@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
-import { applyFixPlan, planFix } from "@kumikijs/cli";
+import { applyFixPlan, fixFromTest, planFix, runFixFromTest } from "@kumikijs/cli";
 import { describe, expect, it } from "vitest";
+import { printed } from "./helpers/console.ts";
 import { APP_A, seed } from "./helpers/files.ts";
 
 const PROGRAM = `slot count : Int = 0
@@ -115,5 +116,84 @@ describe("kumiki fix on a test section no test kind has (E0714)", () => {
     expect(result.applied).toBe(0);
     expect(result.blocked).toMatchObject({ reason: "introduced", introduced: [{ code: "E0103" }] });
     expect(readFileSync(file, "utf8")).toBe(source);
+  });
+
+  it.each([
+    { what: "an undeclared slot", given: `{slot: {conut: 0}, ${CLICK}}` },
+    { what: "a value of another type", given: `{slot: {count: "a"}, ${CLICK}}` },
+  ])("writes the other repairs when a rename would expose $what", ({ given }) => {
+    const source = reducerTest(given).replace("text(count.show)", "text(conut.show)");
+    const file = seed(source);
+    const result = applyFixPlan(file, undefined);
+    expect(result).toMatchObject({ applied: 1, remaining: [{ code: "E0714" }] });
+    expect(result.written.map((p) => p.code)).toEqual(["E0103"]);
+    expect(result.skipped.map((s) => s.reason)).toEqual(["e0714-section-has-errors"]);
+    expect(readFileSync(file, "utf8")).toBe(source.replace("text(conut.show)", "text(count.show)"));
+  });
+
+  it("writes the renames that expose nothing beside one that does", () => {
+    const source = `${reducerTest(`{slot: {conut: 0}, ${CLICK}}`)}
+test greets =
+    tile-test Greeting
+        given  = {slot: {count: 0}, in: "Ada"}
+        expect = heading("Hi, Ada")
+`;
+    const file = seed(source);
+    expect(applyFixPlan(file, undefined)).toMatchObject({
+      applied: 1,
+      remaining: [{ code: "E0714" }],
+    });
+    expect(readFileSync(file, "utf8")).toBe(
+      source.replace(`{slot: {count: 0}, in`, `{slots: {count: 0}, in`),
+    );
+  });
+});
+
+describe("kumiki fix --auto-patch on a test with a misspelled section", () => {
+  const seeded = (start: number, expected: string): string =>
+    reducerTest(`{slot: {count: ${start}}, ${CLICK}}`, expected);
+
+  it("renames the section and leaves the reducer to another call when the test then fails", async () => {
+    const source = seeded(41, "{slots: {count: 1}, effects: []}");
+    const file = seed(source);
+    const outcome = await runFixFromTest(file, "counts", true);
+    expect(outcome).toMatchObject({
+      ok: false,
+      status: "test-changed",
+      compileFixes: 1,
+      failingTest: { name: "counts", pass: false },
+    });
+    expect(readFileSync(file, "utf8")).toBe(source.replace("{slot: ", "{slots: "));
+  });
+
+  it("says that the test ran with it for the first time, and what it got", async () => {
+    const file = seed(seeded(41, "{slots: {count: 1}, effects: []}"));
+    const { out } = await printed(() => fixFromTest(file, "counts", true));
+    expect(out).toContain('a section of test "counts" was renamed');
+    expect(out).toContain("42");
+  });
+
+  it("reports the test as passing when the rename was all it needed", async () => {
+    const file = seed(seeded(41, "{slots: {count: 42}, effects: []}"));
+    expect(await runFixFromTest(file, "counts", true)).toMatchObject({
+      status: "already-pass",
+      compileFixes: 1,
+    });
+  });
+
+  it("still repairs the program for a test whose own sections it did not rename", async () => {
+    const other = `
+test greets =
+    tile-test Greeting
+        given  = {slot: {count: 0}, in: "Ada"}
+        expect = heading("Hi, Ada")
+`;
+    const file = seed(
+      reducerTest(`{slots: {count: 0}, ${CLICK}}`, "{slots: {count: 2}, effects: []}") + other,
+    );
+    expect(await runFixFromTest(file, "counts", true)).toMatchObject({
+      status: "applied",
+      compileFixes: 1,
+    });
   });
 });

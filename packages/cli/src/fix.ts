@@ -199,6 +199,14 @@ function printFixFromTest(outcome: FixFromTestOutcome, testName: string, path: s
       console.error(`no test named "${testName}" (have: ${have})`);
       return;
     }
+    case "test-changed": {
+      console.log(
+        `a section of test "${testName}" was renamed, so it ran with it for the first time, and FAILS:`,
+      );
+      for (const line of failureLines(outcome.failingTest)) console.log(line);
+      console.log("  check what it expects, then run the command again to repair the program");
+      return;
+    }
     case "already-pass": {
       console.log(verdict(`test "${testName}" passes — nothing to fix`, outcome.warnings));
       return;

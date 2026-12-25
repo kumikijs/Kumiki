@@ -20,6 +20,7 @@ import {
   givenSection,
   isRecordValue,
   isSectionName,
+  misspells,
   NAMES_NO_EFFECT_MESSAGE,
   nearestSection,
   notARecordMessage,
@@ -521,15 +522,19 @@ function sectionsOf<K extends TestKind, P extends TestPart>(
     isSectionName(kind, otherPart(part), f.name) ? undefined : nearestSection(kind, part, f.name),
   );
   const claimed: (string | undefined)[] = [...sections.map((f) => f.section), ...nearest];
+  // A `panic` is compared alone (`checkOneOutcome`), so no rename settles a clause that has both.
+  const outcomes = new Set(claimed.filter((name) => name !== undefined));
+  const conflict = part === "expect" && outcomes.has("panic") && outcomes.size > 1;
   for (const [i, f] of unknown.entries()) {
     const near = nearest[i];
     const alone = claimed.filter((name) => name === near).length === 1;
+    const renames = near !== undefined && alone && !conflict && misspells(f.name, near);
     errors.push({
       code: "E0714",
       kind: "test-section-unknown",
       message: unknownSectionMessage(kind, part, f.name, near),
       pos: f.pos,
-      ...(near !== undefined && alone ? { nearestSection: near } : {}),
+      ...(renames ? { nearestSection: near } : {}),
     });
   }
   return sections;

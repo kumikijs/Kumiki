@@ -1000,9 +1000,31 @@ describe("a section name is one the test kind accepts", () => {
     { given: "{effects: []}", nearest: [undefined] },
     { given: "{slot: {count: 41}, slots: {count: 0}}", nearest: [undefined] },
     { given: "{slot: {count: 41}, slotz: {count: 0}}", nearest: [undefined, undefined] },
+    { given: "{no-event: {type: ui.click, target: B}}", nearest: [undefined] },
   ])("carries the section each key of $given can be renamed to", ({ given, nearest }) => {
     const unknown = checkSource(reducerTest(given, EXPECT)).filter((e) => e.code === "E0714");
     expect(unknown.map((e) => e.nearestSection)).toEqual(nearest);
+  });
+
+  it.each([
+    { expected: '{panics: "boom"}', nearest: ["panic"] },
+    { expected: '{slots: {count: 1}, panics: "boom"}', nearest: [undefined] },
+    { expected: '{panic: "boom", slot: {count: 1}}', nearest: [undefined] },
+    { expected: '{slot: {count: 1}, panics: "boom"}', nearest: [undefined, undefined] },
+    { expected: "{slots-not: {count: 0}, effects: []}", nearest: [undefined] },
+    { expected: "{slots: {count: 1}, no-effects: []}", nearest: [undefined] },
+    { expected: "{slots: {count: 1}, eff: []}", nearest: ["effects"] },
+  ])("carries the section each key of $expected can be renamed to", ({ expected, nearest }) => {
+    const unknown = checkSource(reducerTest(GIVEN, expected)).filter((e) => e.code === "E0714");
+    expect(unknown.map((e) => e.nearestSection)).toEqual(nearest);
+  });
+
+  it("still suggests a section to a key that only begins with its name", () => {
+    const src = reducerTest(GIVEN, "{slots-not: {count: 0}, effects: []}");
+    expect(message(src)).toBe(
+      'Unknown section "slots-not" in a reducer-test `expect` — did you mean "slots"? ' +
+        "(accepted: slots, effects, panic)",
+    );
   });
 
   it("reports an `expect` section a reducer-test does not have", () => {

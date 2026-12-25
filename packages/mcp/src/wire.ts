@@ -98,6 +98,8 @@ export function serialiseFixFromTest(o: FixFromTestOutcome): Record<string, unkn
         compileFixes: o.compileFixes,
         ...(o.compileErrors ? { compileErrors: toDiagnostics(o.compileErrors) } : {}),
       };
+    case "test-changed":
+      return { ...base, failingTest: o.failingTest, ...withCompileFixes };
     case "not-found":
       return { ...base, availableTests: o.availableTests, ...withCompileFixes };
     case "already-pass":

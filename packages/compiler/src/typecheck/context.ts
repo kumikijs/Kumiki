@@ -47,9 +47,9 @@ export type KumikiError = {
    */
   untaggedType?: string;
   /**
-   * E0714 only: the section to rename the key to. Absent where no section or more than one is
-   * nearest, and where another key of the clause is that section or nearest to it; `kumiki fix`
-   * reads it.
+   * E0714 only: the section to rename the key to. Absent where the key is not one section
+   * misspelled or cut short, and where the clause with that section would be refused: another key
+   * is it or nearest to it, or one of the two is `panic`; `kumiki fix` reads it.
    */
   nearestSection?: string;
 };
