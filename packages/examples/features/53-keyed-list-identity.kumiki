@@ -4,12 +4,9 @@
 # reorder without rebuilding the subtree — each Row's `<input>` keeps the text
 # the user typed into it, and keeps the same DOM element.
 #
-# The loop has a container to itself, and that is load-bearing. Keyed matching
-# is all-or-nothing per parent: a `for` sharing a parent with the
-# heading and the button row would put unkeyed siblings in that child list, the
-# keys would never be consulted, and every length change would rebuild the
-# whole column — heading, buttons, inputs and all. `RowList` is the parent
-# whose children are only the loop.
+# The rows share their column with a heading and the button row, which have no
+# key. Beside keyed siblings each of those is known by its place among the
+# children written there, so they too keep their elements when a row leaves.
 
 slot ids : List(Int) = [1, 2, 3, 4]
 
@@ -37,13 +34,11 @@ tile Row in=Int
 tile DropBtn    = button(text="drop first")
 tile RotateBtn  = button(text="rotate")
 
-tile RowList = column(for id in ids Row(id) {key: id.show}) {gap: "sm"}
-
 tile App
     = column(
         heading("keyed list identity"),
         row(DropBtn, RotateBtn) {gap: "sm"},
-        RowList
+        for id in ids Row(id) {key: id.show}
       ) {gap: "md", pad: "md"}
 
 app KeyedListIdentity

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pairKeyedChildren } from "../src/core/keyed-pairing.ts";
+import { allIdentified, pairKeyedChildren } from "../src/core/keyed-pairing.ts";
 import type { TileNode } from "../src/core/types.ts";
 
 /** One node per letter, as a loop writes them: equal letters are alike, and keyed apart. */
@@ -92,6 +92,22 @@ describe("pairKeyedChildren", () => {
     expect([...stays].sort()).toEqual([1, 2]);
   });
 
+  it("pairs nodes with no key by their place, beside any that have one", () => {
+    const at = (place: number): TileNode => ({ kind: "text", text: `at ${place}`, place });
+    const { oldIndexOf, stays } = pairKeyedChildren(
+      [at(0), ...looped("ab"), at(2)],
+      [at(0), at(1), ...looped("ba"), at(2)],
+    );
+    expect(oldIndexOf).toEqual([0, -1, 2, 1, 3]);
+    expect(stays.size).toBe(3);
+  });
+
+  it("never pairs a place with a key of the same digits", () => {
+    const placed: TileNode = { kind: "text", text: "a", place: 1 };
+    const author: TileNode = { kind: "text", text: "a", key: "1" };
+    expect(pairKeyedChildren([placed], [author]).oldIndexOf).toEqual([-1]);
+  });
+
   it("never pairs a key with an `alike` of the same spelling", () => {
     const loop: TileNode = { kind: "text", text: "a", key: "L|1|a", alike: "L||a" };
     const author: TileNode = { kind: "text", text: "a", key: "L||a" };
@@ -102,5 +118,22 @@ describe("pairKeyedChildren", () => {
     const from = "ab".repeat(1500);
     const to = `${"b".repeat(700)}${"a".repeat(1500)}${"b".repeat(800)}`;
     expect(sound(from, to).reused).toBe(3000);
+  });
+});
+
+describe("allIdentified", () => {
+  const node = (identity: { key?: string; place?: number }): TileNode => ({
+    kind: "text",
+    text: "a",
+    ...identity,
+  });
+
+  it.each<[string, (TileNode | null)[], boolean]>([
+    ["a key or a place on each", [node({ key: "a" }), node({ place: 0 })], true],
+    ["a node with neither", [node({ key: "a" }), node({})], false],
+    ["a hole", [node({ key: "a" }), null], false],
+    ["no node", [], false],
+  ])("answers for %s", (_what, nodes, answer) => {
+    expect(allIdentified(nodes)).toBe(answer);
   });
 });

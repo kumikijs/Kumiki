@@ -260,30 +260,36 @@ It maintains the focus and cursor position of an input/textarea being edited eve
 
 The compiler↔runtime tile-tree contract carries an optional per-tile identity
 field for keyed reconcile (introduced in #187 as the diff kernel, wired end to
-end in #188), and beside it the mark of the siblings a `for` cannot tell apart:
+end in #188), and beside it the mark of the siblings a `for` cannot tell apart
+and the place of a child that has no key:
 
 ```ts
 type TileNode = (/* … kind variants … */) & {
   readonly key?: string;
   readonly alike?: string;
+  readonly place?: number;
 };
 ```
 
 **Contract.**
 
-- Both fields are **additive and optional**. A tile without `key` is a legal
+- The fields are **additive and optional**. A tile without `key` is a legal
   `TileNode`; old compiled output (no keys anywhere) still mounts on a new
   runtime, and an old runtime ignores the fields. That is a statement about the
   fields only: the stdlib helpers the compiler calls to compute a key (the
   implicit key's `_s.loopKeys`, below) are not forward-compatible, so a new
   compiler's output needs a runtime at least as new as it (see **Migration**).
 - The reconciler uses **all-or-nothing keyed matching per parent**: when every
-  child at a given level carries a `key`, the runtime pairs children across
-  renders by key (survives reorder, insert, and remove without rebuilding the
-  parent's subtree). Children that carry the same `alike` pair with one another
-  whatever their keys, so as to move the fewest. When any child is missing a `key`, the reconciler falls
-  back to the pre-#188 structural walk (position + `kind` + data-prop
-  equality; length change → rebuild).
+  child at a given level carries a `key`, or a `place` where it has no key, the
+  runtime pairs children across renders by it (survives reorder, insert, and
+  remove without rebuilding the parent's subtree). Children that carry the same
+  `alike` pair with one another whatever their keys, so as to move the fewest.
+  When any child has neither, the reconciler falls back to the pre-#188
+  structural walk (position + `kind` + data-prop equality; length change →
+  rebuild). The compiler writes a `place` on every other child of a container
+  that holds a keyed one (**What the compiler emits**, item 5), so in a compiled
+  program the structural walk is for containers none of whose children has a
+  key.
 - **The structural walk is all-or-nothing per parent too.** Its two remaining
   give-up conditions — a hole in the child list, and an old child with no
   element mapping — are decided for the whole list *before* any of it is
@@ -321,7 +327,8 @@ type TileNode = (/* … kind variants … */) & {
   This is the "empty state → first item" transition — an empty todo list, a
   result set before the first query, an empty cart — and it only reaches this
   path when the container's children are **only** the loop. A `for` sharing a
-  parent with static siblings never empties that parent's child list.
+  parent with static siblings never empties that parent's child list; there the
+  keyed pass mounts the first row beside them.
 - Keyed matching additionally requires that the parent's renderer **place its
   children directly under its own element**. Matching by key is only half the
   work: the reconciler then moves survivors, drops departures, and mounts
@@ -379,17 +386,14 @@ type TileNode = (/* … kind variants … */) & {
    to the emitted `TileNode`'s top-level `key` field. The value is coerced to
    a string via `_s.show(...)`. It does **not** also flow into `props.el`.
    The author promises it is unique among its siblings: within one loop, and
-   across loops and other keyed children under one parent. When every child at
-   that level carries a key (the all-or-nothing rule above), two siblings with
+   across loops and other keyed children under one parent. Two siblings with
    one key are a `location: "reconcile"` panic on the next render, because the
    runtime cannot tell which of them the key meant. A loop whose `{key: …}`
    values collide (`for s in [7, 3, 7] text(s.show) {key: s.show}`) is then a
    program error: the runtime does not fall back to position, it reports
    `[kumiki] error in reconcile: reconcile: duplicate TileNode.key "7" among sibling tiles — keys must be unique within a parent's children list`
    and rebuilds the whole tree, replacing every element on the page
-   ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)). When a
-   sibling at that level has no key, the keyed pass does not run, so the
-   colliding keys go unused and the parent takes the structural walk.
+   ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)).
 2. **Inside `for` iteration**, tile calls that do not declare their own
    `{key: ...}` receive an implicit key with three parts, in this order:
    - the **loop**: an identifier that is stable across renders and distinct
@@ -503,10 +507,20 @@ type TileNode = (/* … kind variants … */) & {
    else keeps its keys as they are.
 4. **`TileWhen` / `TileIf` / `TileMatch`** are transparent: the implicit key
    flows through the branch that emits the tile.
+5. **A child with no key beside one that has a key** carries its `place`: its
+   position among the container's written children, counted from 0, the number
+   item 3 leads a list's keys with. This is a container that holds what a `for`
+   renders or a tile with a `{key: …}`, whether written there, in a branch, or
+   by a tile called there. In `column(heading("items"), for x in xs text(x.show))`
+   the heading is known by its place and the rows by their keys, so a reorder of
+   `xs` moves rows, and an insert adds one, with the heading left as it is. The
+   place counts what is written and not what is rendered, so a `when` that
+   renders nothing does not shift the children after it. A container none of
+   whose children has a key writes no places.
 
 **Runtime consumption.** The reconciler in `packages/runtime/src/core/reconcile.ts`
-reads the `key` and `alike` of the old and the new nodes at the child-list level. Both are
-included in `TILE_SKIP_TOP` so a change to them alone does not trigger
+reads the `key`, `alike` and `place` of the old and the new nodes at the child-list
+level. All three are in `TILE_SKIP_TOP` so a change to them alone does not trigger
 `replaceWithFreshTile` on the parent — key drives which old child pairs with
 which new child, not whether the tile itself is rebuilt.
 
@@ -632,11 +646,11 @@ actionable without re-deriving it from the source:
 | reason | evidence | what was lost |
 |---|---|---|
 | `no-patcher` | — | The tile's data props changed and no patcher is registered for its kind, so the subtree was rebuilt — discarding focus, caret, `<select>` open state, `<video>` playback on that element. |
-| `child-count-change` | `oldCount`, `newCount` | An unkeyed sibling list changed length, so the parent was rebuilt. Giving every child a `key` ([§10.3.10](#_10-3-10-stable-tile-identity)) lifts this: the keyed matcher then survives insert / remove / reorder without touching the untouched siblings. Never fires when one side of the change is empty — that boundary keeps the parent regardless of keys ([§10.3.10](#_10-3-10-stable-tile-identity)). |
+| `child-count-change` | `oldCount`, `newCount` | A child list with no key in it changed length, so the parent was rebuilt. Giving a child a `key` lifts this, since its siblings are then told apart by their place ([§10.3.10](#_10-3-10-stable-tile-identity)): the keyed matcher then survives insert / remove / reorder without touching the untouched siblings. Never fires when one side of the change is empty — that boundary keeps the parent regardless of keys ([§10.3.10](#_10-3-10-stable-tile-identity)). |
 | `child-hole` | `index` | A children array had an empty slot. Kumiki codegen flattens nils away, so this only reaches the walker from a host-built tile tree. Reported before any sibling is applied ([§10.3.10](#_10-3-10-stable-tile-identity)), so the parent's rebuild is the only thing this render did. |
 | `child-unmapped` | `index`, `childKind` | An old child had no entry in the node → element map, meaning its parent's renderer built it without going through `ctx.render`. The walker cannot reuse what it cannot find, so that parent rebuilds on every render. Reported before any sibling is applied, same as `child-hole`. |
-| `wrapped-children` | `index`, `childKind` | Every child carried a `key`, but the parent's renderer wraps its children instead of placing them directly ([§10.3.10](#_10-3-10-stable-tile-identity)), so the keyed matcher stood down and the positional walk ran. Rebuilds nothing on its own: what is lost is reorder-stable element identity, not the subtree. |
-| `unplaceable-insert` | `index`, `childKind` | Every child carried a `key` and every mounted one sits directly under the parent — but the new child at `index` is a newcomer under a renderer that does not place every child directly ([§10.3.10](#_10-3-10-stable-tile-identity)), so there is no slot the keyed matcher may mount it into. A short list measures as placeable right up until it grows, which is why this is read from the renderer rather than from the DOM. Rebuilds nothing on its own; the positional walk that follows reports `child-count-change` if the length changed. |
+| `wrapped-children` | `index`, `childKind` | Every child carried a `key` or a `place`, but the parent's renderer wraps its children instead of placing them directly ([§10.3.10](#_10-3-10-stable-tile-identity)), so the keyed matcher stood down and the positional walk ran. Rebuilds nothing on its own: what is lost is reorder-stable element identity, not the subtree. |
+| `unplaceable-insert` | `index`, `childKind` | Every child carried a `key` or a `place` and every mounted one sits directly under the parent — but the new child at `index` is a newcomer under a renderer that does not place every child directly ([§10.3.10](#_10-3-10-stable-tile-identity)), so there is no slot the keyed matcher may mount it into. A short list measures as placeable right up until it grows, which is why this is read from the renderer rather than from the DOM. Rebuilds nothing on its own; the positional walk that follows reports `child-count-change` if the length changed. |
 
 Two rebuild paths are deliberately **not** reported. A `kind` change means a
 different thing occupies that position, so there is no identity to preserve.

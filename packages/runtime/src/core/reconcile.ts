@@ -1,4 +1,4 @@
-import { type KeyedPairing, pairKeyedChildren } from "./keyed-pairing.ts";
+import { allIdentified, type KeyedPairing, pairKeyedChildren } from "./keyed-pairing.ts";
 import type { ReconcileDiag } from "./reconcile-diag.ts";
 import { patchCommonProps, patchPropStyle } from "./style.ts";
 import type { TileElementMap } from "./tile-ctx.ts";
@@ -108,7 +108,7 @@ function reconcileNode(
   if (oldChildren.length === 0 || newChildren.length === 0) {
     return adoptFreshChildren(oldEl, newNode, newChildren, ctx, newMap, touched);
   }
-  if (allChildrenKeyed(oldChildren) && allChildrenKeyed(newChildren)) {
+  if (allIdentified(oldChildren) && allIdentified(newChildren)) {
     const decision = decideKeyedPass(oldEl, newNode, oldChildren, newChildren, oldMap);
     if (!decision.run) {
       diag?.fallback(decision.fallback, newNode);
@@ -163,12 +163,6 @@ function reconcileNode(
   return oldEl;
 }
 
-function allChildrenKeyed(nodes: TileNode[]): boolean {
-  if (nodes.length === 0) return false;
-  for (const n of nodes) if (!n || typeof n.key !== "string") return false;
-  return true;
-}
-
 function adoptFreshChildren(
   oldEl: HTMLElement,
   newNode: TileNode,
@@ -220,7 +214,7 @@ function decideKeyedPass(
     const el = oldMap.get(oldChild);
     if (!el) {
       throw new Error(
-        `reconcile: keyed old tile "${oldChild.key}" has no live element mapping — invariant violation in makeMappingTileCtx`,
+        `reconcile: keyed old tile "${oldChild.key ?? oldChild.place}" has no live element mapping — invariant violation in makeMappingTileCtx`,
       );
     }
     oldEls.push(el);
@@ -310,7 +304,8 @@ function reconcileKeyedChildren(
 ): void {
   const seenNew = new Set<string>();
   for (const nc of newChildren) {
-    const k = nc.key as string;
+    const k = nc.key;
+    if (k === undefined) continue;
     if (seenNew.has(k)) {
       throw new Error(
         `reconcile: duplicate TileNode.key "${k}" among sibling tiles — keys must be unique within a parent's children list`,

@@ -263,23 +263,28 @@ identity フィールドを持つ（#187 で diff カーネルを、#188 で end
 type TileNode = (/* … kind variants … */) & {
   readonly key?: string;
   readonly alike?: string;
+  readonly place?: number;
 };
 ```
 
 **コントラクト**
 
-- どちらのフィールドも **additive で optional**。key を持たないタイルも合法な `TileNode`
+- どのフィールドも **additive で optional**。key を持たないタイルも合法な `TileNode`
   で、key を含まない旧コンパイル出力は新 runtime でそのまま mount し、旧
   runtime はこのフィールドを無視する。これはフィールドについての記述に限られる。
   コンパイラが key を計算するために呼ぶ stdlib ヘルパ（後述の暗黙 key の
   `_s.loopKeys`）は前方互換ではなく、新コンパイラの出力にはそれ以上に新しい
   runtime が要る（**Migration** を参照）。
 - reconciler は **親ごとに all-or-nothing** で keyed matching を判断する: ある
-  レベルの全子が `key` を持つときのみ key で pairing し、reorder/insert/remove
-  を親サブツリー再構築なしで乗り越える。同じ `alike` を持つ子どうしは、key が
-  違っても、動く子が最も少なくなるように pairing する。1 つでも key を欠く子があれば、
+  レベルの全子が `key`（key が無い子は `place`）を持つときのみそれで pairing し、
+  reorder/insert/remove を親サブツリー再構築なしで乗り越える。同じ `alike` を
+  持つ子どうしは、key が違っても、動く子が最も少なくなるように pairing する。
+  どちらも欠く子が 1 つでもあれば、
   #187 以前と同じ構造 diff（位置 + `kind` + データプロップ等価、length 変化 →
-  再構築）にフォールバックする。
+  再構築）にフォールバックする。key 付きの子を含む container では、コンパイラが
+  残りのすべての子に `place` を書く（**コンパイラの emit** の項目 5）。したがって
+  コンパイルされたプログラムで構造 diff をたどるのは、key を持つ子が 1 つも無い
+  container だけである。
 - **構造 diff も親ごとに all-or-nothing である。** 残る 2 つの離脱条件 —
   子リストの穴と、要素マッピングを持たない旧子 — は、**子を 1 件も適用する前に**
   リスト全体について決着させる。したがって親は「全ての子を reconcile する」か
@@ -313,7 +318,7 @@ type TileNode = (/* … kind variants … */) & {
   これが「空状態 → 最初の 1 件」の遷移（空の todo リスト、初回クエリ前の
   結果セット、空のカート）である。ただしこの経路に入るのは、container の子が
   **ループだけ**の場合に限る。静的な兄弟と同居する `for` はその親の子リストを
-  空にしない。
+  空にせず、そこでは keyed pass が最初の行を兄弟の隣にマウントする。
 - keyed matching はさらに、**親のレンダラが子を自分の要素の直下に配置している**
   ことを要求する。key で対応付けるのは半分でしかなく、その後 reconciler は
   生存した子の移動・消えた子の削除・新入りのマウントを親要素に対して行う —
@@ -365,16 +370,13 @@ type TileNode = (/* … kind variants … */) & {
    emit される `TileNode` のトップレベル `key` に置かれる。値は `_s.show(...)`
    で文字列化される。`props.el` には流れない。兄弟の中で一意であること、
    つまり 1 つのループの中でも、1 つの親の下のループどうしや他の key 付きの子
-   との間でも一意であることは作者が約束する。そのレベルの全子が key を持つとき
-   （上述の all-or-nothing 規則）、同じ key を持つ 2 つの兄弟は、どちらを指すかを
-   runtime が判断できないため、次のレンダで `location: "reconcile"` の panic になる。
+   との間でも一意であることは作者が約束する。同じ key を持つ 2 つの兄弟は、
+   どちらを指すかを runtime が判断できないため、次のレンダで `location: "reconcile"` の panic になる。
    このとき `{key: …}` の値が衝突するループ（`for s in [7, 3, 7] text(s.show) {key: s.show}`）
    はプログラムの誤りであり、runtime は位置による対応に退避せず、
    `[kumiki] error in reconcile: reconcile: duplicate TileNode.key "7" among sibling tiles — keys must be unique within a parent's children list`
    を報告してツリー全体を再構築し、ページ上のすべての要素を置き換える
    （[ライフサイクル §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)）。
-   そのレベルに key を持たない兄弟があるときは keyed pass が走らないため、
-   衝突した key は使われず、親は構造 diff をたどる。
 2. **`for` 反復の内側** で `{key: ...}` を書いていないタイル呼び出しには、
    次の 3 つの部分をこの順に持つ暗黙 key を合成する。
    - **ループ**: レンダをまたいで安定し、ソース上のループごとに異なる識別子。
@@ -478,9 +480,18 @@ type TileNode = (/* … kind variants … */) & {
    key をそのまま保つ。
 4. **`TileWhen` / `TileIf` / `TileMatch`** は透過。タイルを emit する分岐に
    暗黙 key を素通しで伝える。
+5. **key を持つ子の隣にある key の無い子** は `place` を持つ。container に書かれた
+   子のうち何番目か（0 から数える）であり、項目 3 がリストの key の先頭に置く番号と
+   同じである。対象は、`for` が描くものか `{key: …}` を持つタイルを含む container で、
+   それがその場に書かれていても、分岐の中でも、そこで呼ばれるタイルの中でもよい。
+   `column(heading("items"), for x in xs text(x.show))` では見出しを place で、行を
+   key で見分けるので、`xs` の並べ替えは行を動かし、挿入は行を 1 つ足し、見出しは
+   そのまま残る。place は描かれた子ではなく書かれた子を数えるので、何も描かない
+   `when` が後ろの子の番号をずらすことはない。key を持つ子が 1 つも無い container には
+   place を書かない。
 
 **runtime の消費**  `packages/runtime/src/core/reconcile.ts` の reconciler が
-新旧ノードの `key` と `alike` を子リストレベルで参照する。どちらも
+新旧ノードの `key`・`alike`・`place` を子リストレベルで参照する。いずれも
 `TILE_SKIP_TOP` に含まれ、その変化だけでは親の `replaceWithFreshTile` を
 起こさない — key は「どの旧子がどの新子と対応するか」を決めるだけで、
 タイル自体が再構築されるかどうかを決めるものではない。
@@ -594,11 +605,11 @@ throw が漏れれば `location: "reconcile"` の panic として記録されツ
 | reason | 証拠 | 失われたもの |
 |---|---|---|
 | `no-patcher` | — | タイルの data prop が変わったが、その kind に patcher が登録されていないため subtree ごと再構築した。その要素の focus / キャレット / `<select>` の open 状態 / `<video>` の再生位置が失われる。 |
-| `child-count-change` | `oldCount`, `newCount` | キーの無い兄弟リストの長さが変わったため親を再構築した。全ての子に `key` を付ける（[§10.3.10](#_10-3-10-安定タイル-identity)）とこの制限は外れ、keyed matcher が insert / remove / reorder を越えて無関係な兄弟に触れずに済む。片側が空になる変化では出ない — その境界は key の有無に関係なく親を保つ（[§10.3.10](#_10-3-10-安定タイル-identity)）。 |
+| `child-count-change` | `oldCount`, `newCount` | key を持つ子が 1 つも無い子リストの長さが変わったため親を再構築した。どれかの子に `key` を付けると、残りの兄弟も place で見分けられる（[§10.3.10](#_10-3-10-安定タイル-identity)）のでこの制限は外れ、keyed matcher が insert / remove / reorder を越えて無関係な兄弟に触れずに済む。片側が空になる変化では出ない — その境界は key の有無に関係なく親を保つ（[§10.3.10](#_10-3-10-安定タイル-identity)）。 |
 | `child-hole` | `index` | children 配列に空スロットがあった。Kumiki の codegen は nil を潰すので、これはホストが組んだタイルツリーからしか到達しない。兄弟を 1 件も適用する前に報告される（[§10.3.10](#_10-3-10-安定タイル-identity)）ので、このレンダがしたことは親の再構築だけである。 |
 | `child-unmapped` | `index`, `childKind` | 旧 child がノード → 要素マップに存在しなかった。つまり親のレンダラが `ctx.render` を通さずに子を組んでいる。見つからないものは再利用できないので、その親は毎レンダ再構築される。`child-hole` と同じく、兄弟を 1 件も適用する前に報告される。 |
-| `wrapped-children` | `index`, `childKind` | 全ての子が `key` を持っていたが、親のレンダラが子を直下に置かず包んでいる（[§10.3.10](#_10-3-10-安定タイル-identity)）ため、keyed matcher が辞退して構造 diff が走った。それ自体は何も再構築せず、失われるのは subtree ではなく「並べ替えを越えた要素同一性」である。 |
-| `unplaceable-insert` | `index`, `childKind` | 全ての子が `key` を持ち、マウント済みの子は全て親の直下に居たが、`index` の新しい子は新入りで、この親のレンダラは全ての子を直下に置かない（[§10.3.10](#_10-3-10-安定タイル-identity)）。keyed matcher が新入りをマウントできるスロットが無い。短いリストは成長するその瞬間まで「配置可能」と実測されるので、これは DOM ではなくレンダラ側から読む。それ自体は何も再構築せず、続く構造 diff が長さの変化を見れば `child-count-change` を出す。 |
+| `wrapped-children` | `index`, `childKind` | 全ての子が `key` か `place` を持っていたが、親のレンダラが子を直下に置かず包んでいる（[§10.3.10](#_10-3-10-安定タイル-identity)）ため、keyed matcher が辞退して構造 diff が走った。それ自体は何も再構築せず、失われるのは subtree ではなく「並べ替えを越えた要素同一性」である。 |
+| `unplaceable-insert` | `index`, `childKind` | 全ての子が `key` か `place` を持ち、マウント済みの子は全て親の直下に居たが、`index` の新しい子は新入りで、この親のレンダラは全ての子を直下に置かない（[§10.3.10](#_10-3-10-安定タイル-identity)）。keyed matcher が新入りをマウントできるスロットが無い。短いリストは成長するその瞬間まで「配置可能」と実測されるので、これは DOM ではなくレンダラ側から読む。それ自体は何も再構築せず、続く構造 diff が長さの変化を見れば `child-count-change` を出す。 |
 
 再構築パスのうち 2 つは**意図的に報告しない**。`kind` の変化はその位置に別のものが
 来たという意味なので、保つべき identity が無い。patcher が `PatchRequiresRebuild`

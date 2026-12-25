@@ -78,7 +78,7 @@ export function genRouteTile(tile: TileDef, gen: GenCtx, where: string, fill?: s
   );
   if (placesOneNode(tile, gen)) return tree;
   gen.usedTiles.add("box");
-  return `({ kind: "box", children: _children(${tree}), props: {} })`;
+  return `({ kind: "box", children: _childrenByPlace(${tree}), props: {} })`;
 }
 
 /** Whether `def`, its `error-boundary` fallback in its place included, is one node whatever it reads. */
@@ -725,6 +725,6 @@ function collectChildren(
     if (named) push(a, userTileCallJs(named.call, named.def, gen, ctx, enclosingTiles));
     else if (v.kind === "Ref") parts.push("null");
   }
-  // Wrap in _children(...) so the runtime can flatten arrays and drop nulls.
-  return `..._children(${parts.join(", ")})`;
+  const children = gen.holdsKeys(container, args) ? "_childrenByPlace" : "_children";
+  return `...${children}(${parts.join(", ")})`;
 }

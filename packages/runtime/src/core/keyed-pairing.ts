@@ -7,9 +7,18 @@ export type KeyedPairing = {
   readonly stays: ReadonlySet<number>;
 };
 
+/** Whether there are nodes, and each has a key or a place to tell it from the others by. */
+export function allIdentified(nodes: readonly (TileNode | null | undefined)[]): boolean {
+  return (
+    nodes.length > 0 &&
+    nodes.every((n) => typeof n?.key === "string" || typeof n?.place === "number")
+  );
+}
+
 /**
- * Pairs new children with old ones of the same `key`, and nodes a loop marks `alike` with any old
- * one alike, choosing so that the most elements stay where they are.
+ * Pairs new children with old ones of the same `key`, or of the same `place` where they have none,
+ * and nodes a loop marks `alike` with any old one alike, choosing so that the most elements stay
+ * where they are.
  */
 export function pairKeyedChildren(
   oldChildren: readonly TileNode[],
@@ -38,17 +47,16 @@ export function pairKeyedChildren(
 
 /** Numbers children so that two share a number when either may take the other's element. */
 function identities(): (child: TileNode) => number {
-  const byKey = new Map<string | undefined, number>();
-  const byAlike = new Map<string | undefined, number>();
-  return (child) => {
-    // Apart, so an author's key that spells a loop's `alike` is still its own.
-    const [ids, name] = child.alike === undefined ? [byKey, child.key] : [byAlike, child.alike];
-    const known = ids.get(name);
-    if (known !== undefined) return known;
-    const id = byKey.size + byAlike.size;
+  // Apart, so an author's key that spells a loop's `alike` is still its own.
+  const byAlike = new Map<string, number>();
+  const byKeyOrPlace = new Map<string | number | undefined, number>();
+  const idIn = <T>(ids: Map<T, number>, name: T): number => {
+    const id = ids.get(name) ?? byAlike.size + byKeyOrPlace.size;
     ids.set(name, id);
     return id;
   };
+  return ({ alike, key, place }) =>
+    alike === undefined ? idIn(byKeyOrPlace, key ?? place) : idIn(byAlike, alike);
 }
 
 function placesById(ids: readonly number[], indices: readonly number[]): Map<number, number[]> {

@@ -9,6 +9,11 @@ function _children(...xs) {
   for (const x of xs) add(x);
   return out;
 }
+// Beside nodes that have keys, a node without one is known by the written child it is.
+function _childrenByPlace(...xs) {
+  const lone = (x) => x !== null && x !== undefined && !Array.isArray(x);
+  return _children(...xs.map((x, place) => (lone(x) ? { ...x, place } : x)));
+}
 function _attachProps(node, props) {
   if (node === null || node === undefined || !props) return node;
   if (Array.isArray(node)) return node.map((n) => _attachProps(n, props));
