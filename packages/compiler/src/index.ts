@@ -56,6 +56,7 @@ export {
   layerOfDef,
   type Reference,
   type RefLayer,
+  readsBuiltin,
   referencesIn,
 } from "./references.ts";
 export { refinementToJs } from "./refinements.ts";
