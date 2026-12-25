@@ -127,6 +127,8 @@ effect login    cap=http.post
 | `auto-complete` | `Text` | ブラウザのオートコンプリート（`on` / `off`） |
 | `novalidate` | `Bool` | HTML5 標準バリデーションを抑制 |
 
+`novalidate=true` がなければ、先にブラウザが検証する。`required` や `type` が課すチェック（`type="email"`、`type="number"` など）に失敗するコントロールがあると、ブラウザ自身のメッセージとともに送信が止まり、form の reducer は走らない。`novalidate=true` なら送信はアプリに届く。form の中で bind された slot を form 自身が判定すること（[5.2.2](#_5-2-2-submit-の挙動)）は、どちらの場合も変わらない。
+
 form 自体には `onSubmit` を書かない。submit ハンドラは **その form をラップする tile 名**で `ui.submit(WrapperTile)` を reducer の `on=` に書く。
 
 ### 5.2.2 submit の挙動

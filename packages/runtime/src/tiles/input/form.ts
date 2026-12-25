@@ -6,9 +6,16 @@ import type {
   TileProps,
   TileRenderer,
 } from "../../core.ts";
-import { judgeShownField, noteHeldSubmit, resolveApp } from "../../core.ts";
+import { attrValue, judgeShownField, noteHeldSubmit, resolveApp } from "../../core.ts";
 import type { InputHandlers } from "./_shared.ts";
-import { INPUT_STATE, inputHandlers, reconcileId, setHandlers, tileId } from "./_shared.ts";
+import {
+  INPUT_STATE,
+  inputHandlers,
+  reconcileId,
+  setHandlers,
+  setStringAttr,
+  tileId,
+} from "./_shared.ts";
 
 function failingBoundSlots(form: HTMLFormElement): string[] {
   const app = resolveApp(form);
@@ -35,11 +42,18 @@ function formHandlers(node: {
   return h;
 }
 
+function applyFormProps(form: HTMLElement, props?: TileProps): void {
+  form.toggleAttribute("novalidate", props?.novalidate === true);
+  const auto = attrValue(props?.auto_complete);
+  setStringAttr(form, "autocomplete", auto === undefined ? undefined : String(auto));
+}
+
 export const formTile: TileRenderer<"form"> = (node, ctx: TileCtx) => {
   const form = document.createElement("form");
   form.dataset.kumikiTile = "form";
   const id = tileId(node);
   if (id) form.id = id;
+  applyFormProps(form, node.props);
   setHandlers(form, formHandlers(node));
   form.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -58,5 +72,6 @@ export const formTile: TileRenderer<"form"> = (node, ctx: TileCtx) => {
 export const formPatcher: TilePatcher<"form"> = (el, _oldNode, newNode) => {
   const form = el as HTMLFormElement;
   reconcileId(form, newNode);
+  applyFormProps(form, newNode.props);
   setHandlers(form, formHandlers(newNode));
 };

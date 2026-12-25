@@ -1,4 +1,4 @@
-import type { AppShape, MountedApp, TileCtx, TileNode } from "@kumikijs/runtime";
+import type { AppShape, MountedApp, TileCtx, TileNode, TileProps } from "@kumikijs/runtime";
 import { inputPatchers, inputTiles, mount, textPatchers, textTiles } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { appOf, bareApp, mountApp } from "./helpers/app.ts";
@@ -31,6 +31,32 @@ describe("markdown", () => {
     defined(textPatchers.markdown, "markdown patcher")(el, before, md("A"), ctx);
     expect(paragraphs(el)).toEqual(["A"]);
     expect(el.querySelector("p")).toBe(first);
+  });
+});
+
+describe("form", () => {
+  const form = (props: TileProps = {}): Of<"form"> => ({ kind: "form", children: [], props });
+  const attrs = (el: HTMLElement): Record<string, string> =>
+    Object.fromEntries(
+      Array.from(el.attributes, (a) => [a.name, a.value] as const).filter(
+        ([name]) => name === "novalidate" || name === "autocomplete",
+      ),
+    );
+
+  it.each<[string, TileProps, Record<string, string>]>([
+    ["no prop", {}, {}],
+    ["novalidate=true", { novalidate: true }, { novalidate: "" }],
+    ["novalidate=false", { novalidate: false }, {}],
+    ["auto-complete", { auto_complete: "off" }, { autocomplete: "off" }],
+  ])("given %s, holds the same attributes mounted and patched to", (_, props, expected) => {
+    const render = defined(inputTiles.form, "form");
+    expect(attrs(render(form(props), ctx))).toEqual(expected);
+
+    for (const before of [form(), form({ novalidate: true, auto_complete: "on" })]) {
+      const el = render(before, ctx);
+      defined(inputPatchers.form, "form patcher")(el, before, form(props), ctx);
+      expect(attrs(el)).toEqual(expected);
+    }
   });
 });
 

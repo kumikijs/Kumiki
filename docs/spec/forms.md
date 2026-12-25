@@ -127,6 +127,8 @@ effect login    cap=http.post
 | `auto-complete` | `Text` | Browser autocomplete: `on` / `off` |
 | `novalidate` | `Bool` | Suppress HTML5 standard validation |
 
+Without `novalidate=true` the browser validates first: a control that fails `required`, or the check its `type` brings (`type="email"`, `type="number"`, …), stops the submit with the browser's own message, and the form's reducer does not run. With it, the submit reaches the app. The form's own judgement of the slots bound inside it ([5.2.2](#_5-2-2-submit-behavior)) is made either way.
+
 Do not write `onSubmit` on the form itself. For the submit handler, write `ui.submit(WrapperTile)` in the reducer's `on=`, using **the name of the tile that wraps the form**.
 
 ### 5.2.2 Submit Behavior
