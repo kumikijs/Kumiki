@@ -21,10 +21,11 @@ import {
   callsBuiltin,
   RUN_REDUCER,
   typeMemberQualifier,
+  UNQUALIFIED_BUILTIN_CALLS,
   visitDecodedParts,
 } from "./builtin-calls.ts";
 import { BUILTIN_TILES, positionalIsTile, tileNamedAt } from "./builtins.ts";
-import { isReservedTypeName } from "./stdlib-types.ts";
+import { isReservedTypeName, STDLIB_TYPES } from "./stdlib-types.ts";
 import {
   eventParts,
   expectedEffect,
@@ -52,6 +53,17 @@ export type Reference = {
    */
   builtin?: true;
 };
+
+/**
+ * Whether `name` reads something built in where the program defines no `layer` of that name, and
+ * the program's own where it does: a builtin function, or a standard type a program may declare.
+ */
+export function readsBuiltin(layer: RefLayer, name: string): boolean {
+  if (layer === "fn") return UNQUALIFIED_BUILTIN_CALLS.has(name);
+  if (layer === "type")
+    return !isReservedTypeName(name) && STDLIB_TYPES.some((t) => t.name === name);
+  return false;
+}
 
 /** Definition names by layer, for resolving a bare name to a definition. */
 export type DefIndex = Record<RefLayer, Set<string>>;

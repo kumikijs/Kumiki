@@ -1,20 +1,22 @@
 import {
+  buildDefIndex,
   check,
   type Def,
   LexError,
   lex,
   type Pos,
   type Reference,
+  readsBuiltin,
+  referencesIn,
   severityOf,
   type Token,
-  UNQUALIFIED_BUILTIN_CALLS,
 } from "@kumikijs/compiler";
 import {
   type DefEntry,
   definitionText,
   joinLines,
+  lineSpan,
   loadSource,
-  posInFile,
   posInText,
   referenceSites,
   type Store,
@@ -251,55 +253,69 @@ const at = (p: Pos): string => `${p.line}:${p.col}`;
 
 type Read = { pos: Pos; from: string; reads: string; ref: Reference };
 
-/** Each positioned reference in `store`, by where it is: the definition it is in, and what it reads. */
-function readsAt(store: Store): Map<string, Read> {
+const FROM_BUILTIN: Partial<Record<Reference["layer"], string>> = {
+  fn: "the builtin",
+  type: "the standard type",
+};
+
+/** Each positioned one of `refs`, which `from` makes, by where it is, and what it reads. */
+function readsIn(from: string, refs: readonly Reference[]): Map<string, Read> {
   const out = new Map<string, Read>();
-  for (const e of store.defs) {
-    const from = `${e.layer}.${e.name}`;
-    for (const r of referenceSites(store, from)) {
-      if (!r.pos) continue;
-      // The build renders the builtin there, so a rename that lands on it renders something else.
-      const reads = r.builtin ? `the builtin ${r.name}` : `${r.layer}.${r.name}`;
-      out.set(at(r.pos), { pos: r.pos, from, reads, ref: r });
-    }
+  for (const ref of refs) {
+    if (!ref.pos) continue;
+    // The build renders the builtin there, so a rename that lands on it renders something else.
+    const reads = ref.builtin ? `the builtin ${ref.name}` : `${ref.layer}.${ref.name}`;
+    out.set(at(ref.pos), { pos: ref.pos, from, reads, ref });
   }
   return out;
 }
 
-/** What a name read before `now` had a definition to read; only a `fn` can take one from a builtin. */
-function formerRead(prior: Read | undefined, now: Read): string | undefined {
-  if (prior) return prior.reads;
-  const { layer, name } = now.ref;
-  return layer === "fn" && UNQUALIFIED_BUILTIN_CALLS.has(name) ? `the builtin ${name}` : undefined;
+function readsAt(store: Store): Map<string, Read> {
+  const names = store.defs.map((e) => `${e.layer}.${e.name}`);
+  return new Map(names.flatMap((from) => [...readsIn(from, referenceSites(store, from))]));
 }
 
-const capture = (read: Read, name: string, was: Pos, prior: string | undefined): string =>
-  `${read.from} names ${name} at ${at(was)}, where it reads ${prior ?? "no definition"} and would read ${read.reads} instead`;
+/** What the name `ref` spells reads where no definition takes it. */
+function undefinedRead({ ref: { layer, name } }: Read): string | undefined {
+  return readsBuiltin(layer, name) ? `${FROM_BUILTIN[layer]} ${name}` : undefined;
+}
 
-const errorsAt = (store: Store): Set<string> =>
-  new Set(
-    check(store.program, { requireApp: false }).flatMap((d) =>
-      severityOf(d) === "error" && d.pos ? [at(d.pos)] : [],
-    ),
-  );
+const capture = (read: Read, was: string | undefined, would: string): string =>
+  `${read.from} names ${read.ref.name} at ${at(read.pos)}, where it reads ${was ?? "no definition"} and would read ${would} instead`;
+
+/** The offsets in the source of the errors `check` reports. */
+function errorOffsets(store: Store): number[] {
+  return check(store.program, { requireApp: false }).flatMap((d) => {
+    const line = severityOf(d) === "error" && d.pos ? lineSpan(store.source, d.pos.line) : null;
+    return line && d.pos ? [line.start + d.pos.col - 1] : [];
+  });
+}
 
 /**
  * Why going from `before` to `after` would change what a definition reads whose text is the same in
- * both. `undefined` when every such read stays put, read nothing before, or was itself an error,
- * which the write repairs: a value where a tile belongs, once a tile of that name is added.
+ * both. `undefined` when every such name reads the same, reads nothing on one side, or is in a
+ * definition with an error, which the write repairs: `1 + random()` in an `Int` slot, once a `fn
+ * random` returning one is added.
  */
 export function capturedRead(before: Store, after: Store): string | undefined {
-  const prior = readsAt(before);
-  let broken: Set<string> | undefined;
-  for (const read of readsAt(after).values()) {
-    const now = after.byQName.get(read.from);
-    const old = before.byQName.get(read.from);
-    if (!now || !old || definitionText(before, old) !== definitionText(after, now)) continue;
-    const was = posInFile(old, posInText(now, read.pos));
-    const formerly = formerRead(prior.get(at(was)), read);
-    if (formerly === undefined || formerly === read.reads) continue;
-    broken ??= errorsAt(before);
-    if (!broken.has(at(was))) return capture(read, read.ref.name, was, formerly);
+  const had = buildDefIndex(before.program);
+  const has = buildDefIndex(after.program);
+  let errors: number[] | undefined;
+  for (const old of before.defs) {
+    const name = `${old.layer}.${old.name}`;
+    const now = after.byQName.get(name);
+    if (!now || definitionText(before, old) !== definitionText(after, now)) continue;
+    // One tree under both indexes, so a name is at the same position on both sides.
+    const was = readsIn(name, referencesIn(old.def, had));
+    const would = readsIn(name, referencesIn(old.def, has));
+    for (const [pos, read] of new Map([...was, ...would])) {
+      const from = was.get(pos)?.reads ?? undefinedRead(read);
+      const to = would.get(pos)?.reads ?? undefinedRead(read);
+      if (from === undefined || to === undefined || from === to) continue;
+      errors ??= errorOffsets(before);
+      if (errors.some((o) => old.range.start <= o && o < old.range.end)) break;
+      return capture(read, from, to);
+    }
   }
   return undefined;
 }
@@ -348,8 +364,9 @@ export function renameCapture(
   const rewritten = new Set(refs.map((p) => at(shifted(p))));
   for (const [key, read] of now) {
     if (read.reads !== renamed || rewritten.has(key)) continue;
-    const was = unshifted(read.pos);
-    return capture(read, to, was, formerRead(before.get(at(was)), read));
+    const pos = unshifted(read.pos);
+    const was = before.get(at(pos))?.reads ?? undefinedRead(read);
+    return capture({ ...read, pos }, was, renamed);
   }
   return undefined;
 }

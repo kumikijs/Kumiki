@@ -92,6 +92,17 @@ ${APP_A}`,
     expect(read(file)).toBe(rolls(DICE));
   });
 
+  it("edit that respells a fn away from a builtin's name is refused", () => {
+    const source = rolls("fn random() -> Float = 0.5\n");
+    const file = seed(source);
+    expect(() =>
+      editDef(file, "fn.random", { find: "fn random", replace: "fn dice" }),
+    ).toThrowError(
+      "edit rejected: reducer.go names random at 3:40, where it reads fn.random and would read the builtin random instead",
+    );
+    expect(read(file)).toBe(source);
+  });
+
   it("patch apply rolls the whole patch back", () => {
     const source = rolls();
     const file = seed(source);
@@ -130,6 +141,54 @@ ${APP_A}    theme  = mode
   });
 });
 
+describe("an edit that would change which type an existing name reads", () => {
+  const parses = (defs = ""): string => `${defs}slot ok : Bool = Email.parse("nope").is-some
+tile App = text(ok.show)
+${APP_A}`;
+
+  it.each([
+    ["the qualifier of a parse", parses(), "slot.ok names Email at 1:18"],
+    [
+      "a declared type",
+      `slot to : Email = "a@example.com"\ntile App = text(to)\n${APP_A}`,
+      "slot.to names Email at 1:11",
+    ],
+  ])("add of a type under a standard type's name is refused at %s", (_where, source, names) => {
+    const file = seed(source);
+    expect(errorsIn(file)).toEqual([]);
+    expect(() => addDef(file, "type", "Email", "nominal Text")).toThrowError(
+      `add rejected: ${names}, where it reads the standard type Email and would read type.Email instead`,
+    );
+    expect(read(file)).toBe(source);
+  });
+
+  it("edit that respells a type away from a standard type's name is refused", () => {
+    const source = parses("type Email = nominal Text\n");
+    const file = seed(source);
+    expect(errorsIn(file)).toEqual([]);
+    expect(() =>
+      editDef(file, "type.Email", { find: "type Email", replace: "type Mail" }),
+    ).toThrowError(
+      "edit rejected: slot.ok names Email at 2:18, where it reads type.Email and would read the standard type Email instead",
+    );
+    expect(read(file)).toBe(source);
+  });
+
+  it("rename to a standard type's name names the standard type", () => {
+    const file = seed(parses("type Mail = nominal Text\n"));
+    expect(() => renameDef(file, "type.Mail", "Email")).toThrowError(
+      "Cannot rename type.Mail to Email: slot.ok names Email at 2:18, where it reads the standard type Email and would read type.Email instead",
+    );
+  });
+
+  it("add of a type under a reserved name reports that the name is reserved", () => {
+    const file = seed(`slot left : Duration = Duration.s(1)\ntile App = text("a")\n${APP_A}`);
+    expect(() => addDef(file, "type", "Duration", "nominal Int")).toThrowError(
+      /^add rejected: Validation failed: E0231 /,
+    );
+  });
+});
+
 describe("an edit that changes no working call", () => {
   it.each([
     ["no call has the name", rolls("", "1.0"), "fn", "random", "() -> Float = 0.5"],
@@ -146,6 +205,27 @@ describe("an edit that changes no working call", () => {
       "fn",
       "random",
       "(max: Float) -> Float = max",
+    ],
+    [
+      "the call is an operand of an error the fn repairs",
+      rolls("", "1 + random()").replace("roll : Float = 0.0", "roll : Int = 0"),
+      "fn",
+      "random",
+      "() -> Int = 4",
+    ],
+    [
+      "the call is a let's value and the error is where the let is read",
+      rolls("", "let r = random() in r").replace("roll : Float = 0.0", "roll : Int = 0"),
+      "fn",
+      "random",
+      "() -> Int = 4",
+    ],
+    [
+      "no name in the file reads the standard type",
+      `tile App = text("a")\n${APP_A}`,
+      "type",
+      "Email",
+      "nominal Text",
     ],
     ["a call names nothing yet", rolls("", "dice()"), "fn", "dice", "() -> Float = 0.5"],
     [
