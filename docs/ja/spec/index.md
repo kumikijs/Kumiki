@@ -564,5 +564,6 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `433-a-toast-goes-with-its-app.kumiki` | slot, reducer, tile, app | ライフサイクル | [§7.7](./lifecycle.md#_7-7-トースト) |
 | `438-undefined-tag-where-a-type-is-declared.kumiki` | type, slot, reducer, tile | コア | [§E0116](./errors.md#e0116-undef-call-undef-variant-undef-qualifier) |
 | `439-status-handler-takes-only-http-errors.kumiki` | type, slot, effect, reducer, tile, app | HTTP/Storage | [§6.1.2](./http.md#_6-1-2-standard-effect) [§6.3.2](./http.md#_6-3-2-global-handling-of-401) |
+| `450-state-left-before-a-panic.kumiki` | slot, effect, reducer, tile | テスト | [§8.2.4](./testing.md#_8-2-4-expecting-a-panic) [§8.5](./testing.md#_8-5-effect-mock) |
 <!-- examples:end -->
 :::

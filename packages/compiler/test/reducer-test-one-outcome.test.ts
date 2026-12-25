@@ -36,7 +36,7 @@ const saveExpects = (expected: string) =>
 const conflictAt = (section: string, text: string) => ({
   code: "E0717",
   message:
-    `\`${section}\` is not compared in an \`expect\` with \`panic\`, which passes on the panic's message alone: ` +
+    `\`${section}\` has nothing to compare beside \`panic\` without \`given.mocks\`, since a reducer that panics commits nothing: ` +
     `remove \`${section}\`, or remove \`panic\` to expect the state of a run that does not panic`,
   text,
 });
@@ -76,13 +76,18 @@ describe("a reducer-test expects a panic or a state", () => {
     expect(pointedErrorsOf(incExpects(expected))).toEqual(errors);
   });
 
-  it("reports the state an earlier reducer of a mocked chain left, which is not compared either", () => {
+  it.each([
+    '{panic: "disk full", slots: {count: 1}, effects: [toast]}',
+    '{slots: {count: 1}, panic: "disk full"}',
+    '{effects: [toast], panic: "disk full"}',
+  ])("accepts %s under mocks, where earlier reducers have left a state", (expected) => {
+    expect(pointedErrorsOf(saveExpects(expected))).toEqual([]);
+  });
+
+  it("holds that state to the slots' types", () => {
     expect(
-      pointedErrorsOf(saveExpects('{panic: "disk full", slots: {count: 1}, effects: [toast]}')),
-    ).toEqual([
-      conflictAt("slots", "slots: {count: 1}, effects: [toast]}"),
-      conflictAt("effects", "effects: [toast]}"),
-    ]);
+      pointedErrorsOf(saveExpects('{panic: "disk full", slots: {count: "1"}}')).map((e) => e.code),
+    ).toEqual(["E0201"]);
   });
 
   it("still checks what the section holds, which removing the panic keeps", () => {

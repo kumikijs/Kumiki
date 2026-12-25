@@ -308,10 +308,11 @@ test addTodo-basic =
 ```
 reducer-test ::= 'reducer-test' identifier
                  'given'  '=' '{' (reducer-given (',' reducer-given)*)? '}'
-                 'expect' '=' '{' (reducer-state (',' reducer-state)* | 'panic' ':' expr)? '}'
+                 'expect' '=' '{' (reducer-outcome (',' reducer-outcome)*)? '}'
 
 reducer-given ::= 'slots' ':' record-lit | 'event' ':' event-lit | 'mocks' ':' mock-map
-reducer-state ::= 'slots' ':' record-lit | 'effects' ':' effect-list
+reducer-outcome ::= 'slots' ':' record-lit | 'effects' ':' effect-list
+                  | 'panic' ':' expr                ; beside the other two only under `mocks`
 
 mock-map     ::= '{' (identifier ':' mock-outcome (',' identifier ':' mock-outcome)*)? '}'
 mock-outcome ::= mock-result | 'delay' '(' expr ',' mock-result ')'
@@ -350,7 +351,7 @@ test addTodo-empty =
         expect = {panic: "draft cannot be empty"}
 ```
 
-A test that expects a panic passes when the reducer panics with a message that contains `expect.panic`, and fails at `diff at: (panic)` on another message or on no panic. `expect.panic` is a `Text`, a literal or any expression of that type (`"Index " + at.show`, with `at` an `Int` slot); a value of another type is **E0201** (`panic: 5` is `Expected Text but got Int`), since the runner would look for its text inside the message and `panic: 5` would pass on any message that holds a 5. The empty text is part of every message, so `panic: ""` is [E0718](./errors.md#e0718-test-expects-nothing), and an expression that evaluates to it fails the test at `(panic)`. A panic is expected on its own: `slots` or `effects` beside it would be compared with nothing, so either is [E0717](./errors.md#e0717-test-expect-conflict), under `given.mocks` ([§8.5](#_8-5-effect-mock)) too, where the reducers that ran before the one that panicked have left a state. A reducer that panics where its test expects state fails that test as an **unexpected panic**, with the panic's message where the state would be — here, the test above written with `expect = {slots: {todos: {}, draft: ""}}`:
+A test that expects a panic passes when the reducer panics with a message that contains `expect.panic`, and fails at `diff at: (panic)` on another message or on no panic. `expect.panic` is a `Text`, a literal or any expression of that type (`"Index " + at.show`, with `at` an `Int` slot); a value of another type is **E0201** (`panic: 5` is `Expected Text but got Int`), since the runner would look for its text inside the message and `panic: 5` would pass on any message that holds a 5. The empty text is part of every message, so `panic: ""` is [E0718](./errors.md#e0718-test-expects-nothing), and an expression that evaluates to it fails the test at `(panic)`. Without `given.mocks` a panic is expected on its own: the test runs one reducer, and one that panics commits nothing, so `slots` or `effects` beside it is [E0717](./errors.md#e0717-test-expect-conflict). With `given.mocks` ([§8.5](#_8-5-effect-mock)) the reducers that ran before the one that panicked have left a state, which the test can hold as well ([below](#the-state-a-panic-leaves)). A reducer that panics where its test expects state fails that test as an **unexpected panic**, with the panic's message where the state would be — here, the test above written with `expect = {slots: {todos: {}, draft: ""}}`:
 
 ```
 FAIL  addTodo-empty
@@ -369,6 +370,19 @@ FAIL  addTodo-empty
 ```
 
 It fails the same way with `given.mocks` ([§8.5](#_8-5-effect-mock)). A panic in a reducer-test's `given`, or in the `expect` of a tile-test ([§8.4](#_8-4-tile-snapshot-tests)) or an episode-test ([§8.6](#_8-6-episode-replay)), is still a throw in the test's body, reported on an `error:` line ([§8.7.1](#_8-7-1-output)).
+
+#### The state a panic leaves {#the-state-a-panic-leaves}
+
+Under `given.mocks`, `slots` and `effects` may stand beside `panic`:
+
+```kumiki fragment
+test save-fails =
+    reducer-test save
+        given  = {slots: {pending: false}, event: {type: ui.click, target: SaveBtn}, mocks: {persist: err("the disk is full")}}
+        expect = {panic: "the disk is full", slots: {pending: true}, effects: []}
+```
+
+`save` sets `pending` and emits `persist`, and the reducer on `persist.err` panics. The panic ends the run, so a result still queued is not delivered, and what is compared is the state the last reducer to commit left: the slots, and the emits without a mock. Both parts have to hold. The panic is judged first, and a test that fails on it says so at `(panic)`; the state is then compared as an `expect` without `panic` compares it, so a slot it leaves out is not compared, and an `effects` it leaves out expects no emit. An `expect` with `panic` alone passes on the message, whatever was left.
 
 ### 8.2.5 The route slot
 

@@ -1,0 +1,21 @@
+{
+  "effects": {
+    "save": [{ "outcome": "err", "value": "the disk is full" }, { "outcome": "ok", "value": null }]
+  },
+  "steps": [
+    {
+      "label": "a failed save panics, and what the click wrote stays",
+      "do": { "clickText": "Save" },
+      "expect": {
+        "errorIncludes": ["save failed: the disk is full"],
+        "domIncludes": ["count: 1", "saving"],
+        "state": { "count": 1, "pending": true }
+      }
+    },
+    {
+      "label": "the next one is kept",
+      "do": { "clickText": "Save" },
+      "expect": { "domIncludes": ["count: 2", "idle"], "state": { "count": 2, "pending": false } }
+    }
+  ]
+}

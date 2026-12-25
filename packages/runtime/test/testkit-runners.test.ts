@@ -447,6 +447,50 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
     expect(r.pass).toBe(true);
   });
 
+  describe("a chain that panics after a reducer committed", () => {
+    // `fetchUser` sets `error` and emits `loadUser` and an unmocked `log`; `userLoaded` panics.
+    const panickingApp = (): FlowApp => {
+      const app = makeFlowApp();
+      const [fetchUser, userLoaded] = app.reducers;
+      if (!fetchUser || !userLoaded) throw new Error("makeFlowApp lost a reducer");
+      fetchUser.apply = () => ({
+        slots: { error: "loading" },
+        emits: [
+          { effect: "loadUser", args: [{ id: "u1" }] },
+          { effect: "log", args: ["asked"] },
+        ],
+      });
+      userLoaded.apply = () => _stdlib.panic("too many users");
+      return app;
+    };
+    const LEFT = { slots: { error: "loading" }, effects: [{ effect: "log", args: ["asked"] }] };
+    const outcome = (app: FlowApp, message: string, left?: Partial<typeof LEFT>) => {
+      const { pass, diffAt } = run(app, {
+        mocks: { loadUser: { outcome: "ok", value: { id: "u1" } } },
+        expect: {
+          kind: "panic",
+          message,
+          ...(left ? { left: { kind: "state", ...LEFT, ...left } } : {}),
+        },
+      });
+      return pass ? "pass" : diffAt;
+    };
+
+    it.each<[string, string, Partial<typeof LEFT> | undefined, string]>([
+      ["the message alone", "too many", undefined, "pass"],
+      ["the message and what was left", "too many", {}, "pass"],
+      ["another message", "too few", {}, "(panic)"],
+      ["another slot value", "too many", { slots: { error: "" } }, "slots.error"],
+      ["no emit", "too many", { effects: [] }, "effects.length"],
+    ])("is held to %s", (_, message, left, want) => {
+      expect(outcome(panickingApp(), message, left)).toBe(want);
+    });
+
+    it("fails for want of the panic when the chain ends without one", () => {
+      expect(outcome(makeFlowApp(), "too many", { slots: { error: "" } })).toBe("(panic)");
+    });
+  });
+
   it("fails a mocked `err` that no .err reducer handles", () => {
     const app = makeFlowApp();
     app.reducers = app.reducers.filter((r) => r.name !== "userFailed");
