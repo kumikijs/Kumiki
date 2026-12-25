@@ -11,8 +11,8 @@ export function readDottedPath(obj: Record<string, unknown>, path: string): unkn
 }
 
 /**
- * Partial structural match: every key/element in `want` must be present in `got`. A `Bytes` is
- * matched by its base64 text, the form a failure line writes it in, or by the bytes at its indexes.
+ * Partial structural match: every key/element in `want` must be present in `got`. An empty object
+ * names no key to look for, so it matches only a value that has none. A `Bytes` is matched by its base64 text, the form a failure line writes it in, or by the bytes at its indexes.
  */
 export function partialMatch(want: unknown, got: unknown): boolean {
   if (typeof want === "string" && got instanceof Uint8Array) return want === _stdlibCore.show(got);
@@ -23,7 +23,9 @@ export function partialMatch(want: unknown, got: unknown): boolean {
   }
   if (got === null || typeof got !== "object") return false;
   const g = got as Record<string, unknown>;
-  return Object.entries(want as Record<string, unknown>).every(([k, w]) => partialMatch(w, g[k]));
+  const named = Object.entries(want as Record<string, unknown>);
+  if (named.length === 0) return Object.keys(g).length === 0;
+  return named.every(([k, w]) => partialMatch(w, g[k]));
 }
 
 /** A value in a scenario's failure line, written as a test report writes it. */
