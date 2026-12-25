@@ -1889,6 +1889,27 @@ An effect on an HTTP request capability — `http.get`, `http.post`, `http.put`,
 
 **Fix**: Declare the error as `HttpError` — `out=Result(T, HttpError)` — and read a failure's `status`, `message` and `body` from it. A test mocks the effect's failure as an `HttpError`: `err({status: 401, message: "HTTP 401", body: None})`.
 
+### E0308 `not-a-storage-write`
+
+An effect on `storage.write` or `session.write` makes a request that is none of the three its handler takes: a write, `{key: Text, value: T}`; a remove, `{key: Text}`; or a clear, which is an effect declared `in=Unit` with no `map-request` ([The declarations](./http.md#_6-7-2-the-declarations-localstorage)). The handler fails on every other request and changes nothing, so the effect never does what it is there for. The request is the effect's input, or what its `map-request` builds.
+
+```kumiki
+effect persist cap=storage.write in=Map(ItemId, Item) out=Result(Unit, Text)
+```
+
+> `effect "<name>" with cap=<cap> is no write, remove or clear: <reason> — a write is {key: Text, value: T}, a remove is {key: Text}, and a clear is in=Unit with no map-request`
+
+`<reason>` is one of:
+
+- `its input is <type>, which has no field "key"`, at the `in=`, for an effect with no `map-request`.
+- `its map-request is <type>, which has no field "key"`, at the expression that gives it: `$1` on `in=Text`, or a `fn` whose result has no `key`.
+- `its map-request names no "key"`, at a record or map literal: `{value: $1}`, `{}`.
+- `its key is <type>, not Text`, at the key's value, or where the type is written. A `nominal` over `Text` is a `Text` here.
+
+Each branch of an `if` or `match` and the body of a `let` is a request of its own. A field the request does not have is [E0215](#e0215-unknown-record-field), which lists the fields it has, so `{k: $1}` is that error alone. A request whose type is not known here, such as a map literal with a computed key, is left to the handler, as is a `key` that turns out empty.
+
+**Fix**: Write a `map-request` that names the key the value is stored under: `map-request={key: "items", value: $1}`.
+
 ## E04xx — Motion
 
 Validity of a `motion` definition's closed grammar ([The motion definition](./style.md#_4-9-1-the-motion-definition)).

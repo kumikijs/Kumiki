@@ -141,6 +141,7 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [E0305](./errors.md#e0305-fn-impurity) | `fn-impurity` | fn | コア |
 | [E0306](./errors.md#e0306-err-type-not-text) | `err-type-not-text` | effect | HTTP/Storage |
 | [E0307](./errors.md#e0307-err-type-not-http-error) | `err-type-not-http-error` | effect | HTTP |
+| [E0308](./errors.md#e0308-not-a-storage-write) | `not-a-storage-write` | effect | HTTP |
 | [E0401](./errors.md#e0401-motion-unknown-property) | `motion-unknown-property` | tile | スタイル |
 | [E0402](./errors.md#e0402-motion-invalid-timing) | `motion-invalid-timing` | tile | スタイル |
 | [E0403](./errors.md#e0403-motion-malformed) | `motion-malformed` | tile | スタイル |

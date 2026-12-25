@@ -4,7 +4,7 @@ import { checkSource, codesOf } from "./helpers/diagnostics.ts";
 import { EXPECT, GIVEN, property, reducerTest, withTest } from "./helpers/test-layer.ts";
 
 const program = (test: string): string => `slot count : Int = 0
-effect persist cap=storage.write in=Int out=Result(Unit, Text)
+effect persist cap=storage.write in=Int out=Result(Unit, Text) map-request={key: "k", value: $1}
 reducer inc on=ui.click(B) do= count := count + 1
 tile B = button(text="+", onClick=inc)
 tile App = column(B, text(count.show))
