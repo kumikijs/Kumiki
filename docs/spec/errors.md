@@ -1707,7 +1707,7 @@ fn convert(g: G(Int)) -> H(Int) = g
 
 > `Cannot prove that <actual> fits <declared>: they nest their type arguments deeper at every level, and comparing them stopped after 64 levels with no mismatch found`
 
-It is a warning, because nothing was found wrong: the value is taken as fitting, and the program builds. It is reported at the value, wherever an [E0201](#e0201-type-mismatch) or an [E0202](#e0202-emit-arg-type-mismatch) would be, and says which two types to compare by hand. A mismatch met before the bound is that error, as for any other two types. Where branches or list items are given one type, a comparison that stopped does not make them one: they have no common type, and what reads the value concludes nothing from it.
+It is a warning, because nothing was found wrong: the value is taken as fitting, and the program builds. It is reported at the value, wherever an [E0201](#e0201-type-mismatch) or an [E0202](#e0202-emit-arg-type-mismatch) would be, and says which two types to compare by hand. A mismatch met before the bound is that error, as for any other two types. Where no type is declared for branches or list items, they are compared with one another, and one whose comparison with the first stopped is given the first one's type and reported in the same words. So is a scrutinee read as the union that has every arm's tag, and the init of a `fold` read as the type its fragment answers.
 
 **Fix**: declare both places with one generic. Two applications of one generic are compared by their arguments, which always ends. Where the two are meant to differ, check by hand that they agree at every level.
 

@@ -1,6 +1,6 @@
 import {
+  assignable,
   paramSubstitution,
-  provenAssignable,
   substituteType,
   typeToString,
   unaliasType,
@@ -9,7 +9,8 @@ import {
 import type { EndsOuterArm, Expr, MatchArm, Pattern, Pos, TypeExpr } from "../ast.ts";
 import { BUILTIN_UNION_TAGS } from "../stdlib-types.ts";
 import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } from "./context.ts";
-import { appliedTo } from "./infer.ts";
+import { fits } from "./expr.ts";
+import { appliedTo, inferType } from "./infer.ts";
 import { patternBinds } from "./nested-scopes.ts";
 
 export function armScope(
@@ -40,6 +41,21 @@ export function matchedType(
     arms.map((arm) => arm.pattern),
     sym,
   );
+}
+
+/** `matchedType` of the value `match` reads, with W0220 where a comparison that stopped decides it. */
+export function checkMatchedType(
+  match: { readonly scrutinee: Expr; readonly arms: readonly { readonly pattern: Pattern }[] },
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): TypeExpr | null {
+  const own = inferType(match.scrutinee, sym, ctx);
+  const read = matchedType(own, match.arms, sym);
+  if (own !== null && read !== null && read !== own) {
+    fits(own, read, match.scrutinee.pos, sym, errors);
+  }
+  return read;
 }
 
 function readAs(
@@ -97,7 +113,7 @@ export function firstUnionHolding(
   const hasEveryTag = (u: TypeExpr | null): boolean =>
     u?.kind === "TypeUnion" && tags.every((tag) => u.variants.some((v) => v.name === tag));
   const unions = sym.unionsByTag.get(writtenTag) ?? [];
-  const found = unions.find((u) => hasEveryTag(unaliasType(u, sym)) && provenAssignable(t, u, sym));
+  const found = unions.find((u) => hasEveryTag(unaliasType(u, sym)) && assignable(t, u, sym));
   if (found?.kind !== "TypeApp") return found;
   return appliedTo(found, writtenVariants(t) ?? [], sym, t.pos) ?? found;
 }

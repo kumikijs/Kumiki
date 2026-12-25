@@ -586,17 +586,85 @@ describe("a comparison that stopped, wherever a type is compared", () => {
     [
       "warns at a map's receiver, where the part the fragment does not answer is compared",
       `${PAIR}\nfn f(r: Result(Int, G(Int))) -> Result(Int, H(Int)) = r.map($1 + 1)`,
-      [unproven("Result(Int, G(Int))", "Result(Int, H(Int))")],
-    ],
-    [
-      "gives branches that are one of each no common type, so nothing is concluded of them",
-      `${PAIR}\nfn need(n: Int) -> Int = n\nfn f(c: Bool, g: G(Int), h: H(Int)) -> Int = need(if c then g else h)`,
-      ["E0201 Expected Int but got G(Int)", "E0201 Expected Int but got H(Int)"],
+      [unproven("Result(?, G(Int))", "Result(Int, H(Int))")],
     ],
     [
       "warns at the one branch that needs it",
       `${PAIR}\nfn f(c: Bool, g: G(Int), h: H(Int)) -> H(Int) = if c then g else h`,
       stopped,
+    ],
+  ]);
+
+  // What a stopped comparison decides is still the type, so what is read of the value is checked.
+  const records = `${PAIR}
+type R1 = {m: Map(Int, Int), g: G(Int)}
+type R2 = {m: Map(Int, Int), g: H(Int)}`;
+  run([
+    [
+      "warns at a branch joined with another, and types the value they are",
+      `${PAIR}\nfn need(n: Int) -> Int = n\nfn f(c: Bool, g: G(Int), h: H(Int)) -> Int = let x = if c then g else h in need(x)`,
+      [unproven("H(Int)", "G(Int)"), "E0201 Expected Int but got G(Int)"],
+    ],
+    [
+      "warns at an arm joined with another",
+      `${PAIR}\nfn need(n: Int) -> Int = n\nfn f(o: Option(Int), g: G(Int), h: H(Int)) -> Int = let x = match o with | Some(n) -> g | None -> h in need(x)`,
+      [unproven("H(Int)", "G(Int)"), "E0201 Expected Int but got G(Int)"],
+    ],
+    [
+      "warns at a list item joined with another, and reads the items as one type",
+      `${records}\nfn f(r: R1, s: R2) -> List(Int) = [r, s].map($1.c)`,
+      [unproven("R2", "R1"), 'E0108 Record type has no field or method ".c"'],
+    ],
+    [
+      "warns at a Map's value joined with another",
+      `${PAIR}\nfn f(g: G(Int), h: H(Int)) -> Int = {"a": g, "b": h}.size`,
+      [unproven("H(Int)", "G(Int)")],
+    ],
+    [
+      "does not warn of parts that have no common type anyway",
+      `${PAIR}\nfn f(g: G(Int), h: H(Int)) -> Int = [g, h, 1].length`,
+      [],
+    ],
+    [
+      "warns at each part a declared type is compared with, and of no join",
+      `${PAIR}\nfn f(g: G(Int), h: H(Int)) -> List(H(Int)) = [h, g]`,
+      stopped,
+    ],
+    [
+      "warns at a scrutinee read as the union that has every arm's tag, and refuses none of them",
+      `${PAIR}\ntype B = Some(H(Int)) | Nope\nfn f(g: G(Int)) -> Int = match Some(g) with | Some(x) -> 1 | Nope -> 2`,
+      [unproven("Option(G(Int))", "B")],
+    ],
+    [
+      "refuses a map's fragment beside the part that is not proven",
+      `${PAIR}\nfn f(b: Bool, r: Result(Int, G(Int))) -> Result(Int, H(Int)) = r.map(if b then 1 else "a")`,
+      [unproven("Result(?, G(Int))", "Result(Int, H(Int))"), "E0201 Expected Int but got Text"],
+    ],
+    [
+      "refuses what a fold whose fragment is warned of is given to",
+      `${PAIR}\nfn f(xs: List(Int), g: G(Int), h: H(Int)) -> Int = xs.fold(h, g)`,
+      [...stopped, "E0201 Expected Int but got H(Int)"],
+    ],
+    [
+      "warns at the init of a fold that is widened to its fragment's type",
+      `${PAIR}\nfn f(ts: List(Float), h: H(Int), g: G(Int)) -> Float = ts.fold({a: 0, g: h}, {a: $1.a + $2, g: g}).a`,
+      [unproven("{a: Int, g: H(Int)}", "{a: Float, g: G(Int)}")],
+    ],
+    [
+      "fills a hole of a fold's init, and refuses what is read of it",
+      `${PAIR}\nfn need(xs: List(Int)) -> Int = 1\nfn f(ts: List(Int), h: H(Int), g: G(Int)) -> Int = ts.fold({a: [], n: 0, g: h}, {a: ["s"], n: need($1.a), g: g}).n`,
+      [
+        unproven("{a: List(?), n: Int, g: H(Int)}", "{a: List(Text), n: Int, g: G(Int)}"),
+        "E0201 Expected List(Int) but got List(Text)",
+      ],
+    ],
+    [
+      "refuses the argument count of a call on a receiver that is warned of and has no type",
+      `${PAIR}\nfn k(h: H(Int)) -> Int = 1\nfn f(c: Bool, g: G(Int)) -> Int = (if c then k(g) else "s").get-or(1, 2, 3)`,
+      [
+        'E0213 Method ".get-or" expects 1 argument(s) (default) or 2 (key, default) but got 3 — no receiver has a reading that takes more',
+        ...stopped,
+      ],
     ],
   ]);
 

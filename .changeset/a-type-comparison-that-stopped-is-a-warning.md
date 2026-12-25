@@ -15,4 +15,4 @@ before: ok
 after:  warning W0220 unproven-type-match at 3:35: Cannot prove that G(Int) fits H(Int): they nest their type arguments deeper at every level, and comparing them stopped after 64 levels with no mismatch found
 ```
 
-The program still builds. Branches or list items of two such types no longer have a common type, where they took the first one's. Two applications of one generic are compared by their arguments and never warn.
+The program still builds. Branches or list items of two such types still take the first one's, and the others are warned of. Two applications of one generic are compared by their arguments and never warn.

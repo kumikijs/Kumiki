@@ -1,7 +1,7 @@
 import {
+  assignable,
   asWritten,
   isOpaque,
-  provenAssignable,
   recordFieldType,
   type TypeEnv,
   typeToString,
@@ -337,7 +337,7 @@ export function receiverHolding(
   for (const { at, type, of } of placements(t, call, sym, ctx)) {
     if (of !== undefined) written.push(writtenVariants(of));
     const a = t.args[at];
-    if (a === undefined || type === null || isWrittenUnion(a) || !provenAssignable(type, a, sym))
+    if (a === undefined || type === null || isWrittenUnion(a) || !assignable(type, a, sym))
       continue;
     args[at] = commonType([a, type], sym) ?? a;
   }
@@ -524,8 +524,8 @@ function accumulatorType(
     bindLocal(scope, "$2", elem);
     result = inferType(body, sym, scope);
     if (result === null) return { type: acc, result };
-    const fits = provenAssignable(result, acc, sym);
-    const holds = provenAssignable(acc, result, sym);
+    const fits = assignable(result, acc, sym);
+    const holds = assignable(acc, result, sym);
     if (!fits && !holds) return { type: acc, result };
     const widens = holds && (!fits || holes(result) < holes(acc));
     const next = keepWritten(widens ? result : acc, [acc, result]);

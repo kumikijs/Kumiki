@@ -3,7 +3,6 @@ import {
   asWritten,
   isOpaque,
   paramSubstitution,
-  provenAssignable,
   recordFieldType,
   refinementsOf,
   substituteType,
@@ -750,7 +749,7 @@ export function commonType(types: (TypeExpr | null)[], sym: SymbolTable): TypeEx
   if (types.length === 0 || !first) return null;
   for (const t of types.slice(1)) {
     if (!t) return null;
-    if (!provenAssignable(t, first, sym) || !provenAssignable(first, t, sym)) {
+    if (!assignable(t, first, sym) || !assignable(first, t, sym)) {
       const common =
         holdingType(types, sym) ??
         sharedBase(types, first, sym) ??
@@ -843,8 +842,8 @@ function holdingType(types: (TypeExpr | null)[], sym: SymbolTable): TypeExpr | n
   }
   const meets = (t: TypeExpr | null): boolean =>
     t !== null &&
-    provenAssignable(t, held, sym) &&
-    (writtenVariants(t) !== undefined || provenAssignable(held, t, sym));
+    assignable(t, held, sym) &&
+    (writtenVariants(t) !== undefined || assignable(held, t, sym));
   if (!types.every(meets)) return null;
   const decided = types.reduce<TypeExpr>(
     (acc, t) => (t !== null && writtenVariants(t) === undefined ? fillHoles(acc, t) : acc),
@@ -883,6 +882,6 @@ function sharedBase(
   const base = unaliasType(first, sym);
   if (base === null) return null;
   const meets = (t: TypeExpr | null): boolean =>
-    t !== null && provenAssignable(t, base, sym) && provenAssignable(base, t, sym);
+    t !== null && assignable(t, base, sym) && assignable(base, t, sym);
   return types.every(meets) ? base : null;
 }

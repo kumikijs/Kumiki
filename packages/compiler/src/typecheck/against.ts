@@ -1,7 +1,6 @@
 import {
   assignable,
   isKnownTypeName,
-  provenAssignable,
   recordFieldType,
   typeToString,
   unaliasType,
@@ -15,7 +14,7 @@ import {
   declaresNoInput,
   REDUCER_REF,
 } from "../capabilities.ts";
-import { type Ctx, type KumikiError, type SymbolTable, severityOf } from "./context.ts";
+import { type Ctx, hasError, type KumikiError, type SymbolTable } from "./context.ts";
 import { fits, letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
 import { containerRead, openResult } from "./fragment-result.ts";
 import {
@@ -74,6 +73,7 @@ export function checkAgainst(
 
   if (d.kind === "TypeApp" && (d.name === "List" || d.name === "Set") && e.kind === "ListLit") {
     if (d.name === "Set") e.asSet = true;
+    sym.judgedJoins.add(e);
     for (const item of e.items) checkAgainst(item, d.args[0] ?? null, sym, errors, ctx, code);
     return;
   }
@@ -116,6 +116,7 @@ export function checkAgainst(
     return;
   }
   if (d.kind === "TypeApp" && d.name === "Map" && e.kind === "MapLit") {
+    sym.judgedJoins.add(e);
     for (const ent of e.entries) {
       checkAgainst(ent.key, d.args[0] ?? null, sym, errors, ctx, code);
       checkAgainst(ent.value, d.args[1] ?? null, sym, errors, ctx, code);
@@ -131,6 +132,7 @@ export function checkAgainst(
     return;
   }
   if (e.kind === "IfExpr") {
+    sym.judgedJoins.add(e);
     checkAgainst(e.consequent, declared, sym, errors, ctx, code, omittable, domain);
     checkAgainst(e.alternate, declared, sym, errors, ctx, code, omittable, domain);
     return;
@@ -142,6 +144,7 @@ export function checkAgainst(
     return;
   }
   if (e.kind === "MatchExpr") {
+    sym.judgedJoins.add(e);
     const scrutType = matchedType(inferType(e.scrutinee, sym, ctx), e.arms, sym);
     for (const arm of e.arms) {
       const scope = armScope(arm, scrutType, sym, ctx);
@@ -197,7 +200,7 @@ function readsFragmentThere(
   const there = containerRead(declared, sym);
   const [written] = call.args;
   if (open === null || there === null || written === undefined) return false;
-  if (!provenAssignable(open.type, declared, sym)) return false;
+  if (!fits(open.type, declared, call.pos, sym, errors)) return false;
   const body = fragmentBody(written, sym, ctx);
   const { scope } = bindFragment(recv, call, body, sym, ctx);
   if (open.at !== null) {
@@ -207,7 +210,7 @@ function readsFragmentThere(
   // An answer that is no such container is reported where the fragment is checked, and not twice.
   const refused: KumikiError[] = [];
   checkAgainst(body, open.type, sym, refused, scope, code);
-  if (!refused.some((r) => severityOf(r) === "error")) {
+  if (!hasError(refused)) {
     checkAgainst(body, declared, sym, errors, scope, code);
   }
   return true;

@@ -354,19 +354,12 @@ export function relationOf(
   return [...reentries.values()].some((n) => n > REENTRY_LIMIT) ? "unproven" : "holds";
 }
 
-/** Whether no mismatch was found: `unproven` is assignable too, for a caller that reports it. */
+/** Whether no mismatch was found. `unproven` is assignable too, and `fits` is what reports it. */
 export const assignable = (
   actual: TypeExpr | null,
   declared: TypeExpr | null,
   env: TypeEnv,
 ): boolean => relationOf(actual, declared, env) !== "fails";
-
-/** Whether the comparison ran to its end with no mismatch: what a type is decided by. */
-export const provenAssignable = (
-  actual: TypeExpr | null,
-  declared: TypeExpr | null,
-  env: TypeEnv,
-): boolean => relationOf(actual, declared, env) === "holds";
 
 // `pairs` is keyed on the types as written, which is finite for a regular recursive type. A generic
 // that nests its argument deeper at each level (`G` against an identically shaped `H`, with
