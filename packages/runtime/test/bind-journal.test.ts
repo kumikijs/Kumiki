@@ -366,6 +366,7 @@ describe("writes a bound control makes one after another", () => {
       {
         kind: "bind",
         value: "milk",
+        writes: [{ value: "m" }, { at: 1, put: "i" }, { at: 2, put: "l" }, { at: 3, put: "k" }],
         "slot-diffs": [
           { name: "form", before: { title: "", body: "" }, after: { title: "milk", body: "" } },
         ],
@@ -467,6 +468,52 @@ describe("writes a bound control makes one after another", () => {
     } finally {
       dispose();
     }
+  });
+
+  it("keep an episode each from the reducer the hook handed their episode runs", () => {
+    const driven: { dispatch?: MountedApp["_dispatch"] } = {};
+    const { logger, handedOver } = recordingLogger((ep) => {
+      if (ep.trigger.kind === "ui.input") driven.dispatch?.("noop", { from: "the hook" });
+    });
+    const { root, dispatch, dispose } = mountLogged(twoFields(), logger);
+    driven.dispatch = dispatch;
+    try {
+      typeKeys(field(root, 0), "ab");
+      dispatch("noop", { from: "the click" });
+    } finally {
+      dispose();
+    }
+    expect(handedOver.map((ep) => [ep.trigger.payload, ep.steps.length])).toEqual(
+      logger.list().map((ep) => [ep.trigger.payload, ep.steps.length]),
+    );
+    expect(written(handedOver)).toEqual([["form.title", "ab"], "ui.click", "ui.click"]);
+    for (const ep of handedOver.slice(1)) {
+      expect(ep.steps.filter((s) => s.kind === "reducer")).toHaveLength(1);
+    }
+  });
+
+  it("are all handed over when the hook writes a bound field as another is typed in", () => {
+    const page: { root?: HTMLElement } = {};
+    const { logger, handedOver } = recordingLogger((ep) => {
+      const step = ep.steps[0];
+      if (page.root && step?.kind === "bind" && step.value === "ab") {
+        typeInto(field(page.root, 0), "from the hook");
+      }
+    });
+    const { root, dispose } = mountLogged(twoFields(), logger);
+    page.root = root;
+    try {
+      typeKeys(field(root, 0), "ab");
+      typeKeys(field(root, 1), "x");
+    } finally {
+      dispose();
+    }
+    expect(written(handedOver)).toEqual([
+      ["form.title", "ab"],
+      ["form.title", "from the hook"],
+      ["form.body", "x"],
+    ]);
+    expect(written(logger.list())).toEqual(written(handedOver));
   });
 
   it("cost the trigger after them no episode when onEpisode throws on theirs", () => {
@@ -580,6 +627,50 @@ describe("replaying a journalled bind write", () => {
         ],
       },
     ]);
+  });
+
+  it("that joined into one step leaves the slot at the last one the program now takes", () => {
+    const app = replayableApp({
+      slots: { v: { value: "", refine: (x) => String(x).length < 4 } },
+    });
+    const recorded = boundTo("", { kind: "input", bind: "v" });
+    const log = recordDriven(recorded, ({ root }) => {
+      const input = control<HTMLInputElement>(root, "input");
+      for (const text of ["m", "mi", "mil", "milk"]) typeInto(input, text);
+    });
+    const { report, binds } = eventsOf(app, log);
+    expect(report.finalSlots).toEqual({ v: "mil" });
+    expect(binds).toMatchObject([
+      {
+        value: "milk",
+        slotDiffs: [{ name: "v", before: "", after: "mil" }],
+        refused: true,
+      },
+    ]);
+  });
+
+  it.each<[string, unknown, TileNode, unknown[]]>([
+    [
+      "text edited at its start, middle and end",
+      "",
+      { kind: "textarea", bind: "v" },
+      ["b", "ab", "abb", "ab", "aXb", "", "aaa", "aa", "aaaa", "👍", "👋", "👋!"],
+    ],
+    ["a slider's numbers", 0, { kind: "slider", min: 0, max: 10, bind: "v" }, [1, 2, 7, 3]],
+  ])("makes each write of %s again", (_, from, node, values) => {
+    const log = recordDriven(boundTo(from, node), ({ root }) => {
+      const el = control<HTMLInputElement>(root, node.kind === "slider" ? "input" : "textarea");
+      for (const value of values) typeInto(el, String(value));
+    });
+    expect(log).toHaveLength(1);
+    const seen: unknown[] = [];
+    const refine = (x: unknown): boolean => seen.push(x) > 0;
+    const { report } = eventsOf(
+      replayableApp({ slots: { v: { value: from, refine } } }),
+      JSON.parse(JSON.stringify(log)),
+    );
+    expect(seen).toEqual(values);
+    expect(report.finalSlots).toEqual({ v: values.at(-1) });
   });
 
   it("that the program now refuses leaves the slot, and says so", () => {

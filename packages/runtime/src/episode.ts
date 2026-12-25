@@ -1,4 +1,5 @@
 import { type BindSegment, bindLabel } from "./core/path.ts";
+import { type JoinedWrite, joinedWrite } from "./joined-writes.ts";
 
 export type EpisodeTrigger = {
   kind: string;
@@ -46,8 +47,10 @@ export type EpisodeStep =
       slot: string;
       /** Where in that slot, for a control bound through a path; absent for the slot itself. */
       path?: BindSegment[];
-      /** What the control wrote, at `path`. */
+      /** What the control wrote, at `path`: the last of `writes`, where several joined. */
       value: unknown;
+      /** Every write that joined into the step, in order; absent on a write of its own. */
+      writes?: JoinedWrite[];
       "slot-diffs": SlotDiff[];
       ts: number;
     }
@@ -176,8 +179,17 @@ export type BindWrite = {
 /** An episode the ring holds, and its place among the episodes its logger opened. */
 type Kept = { seq: number; ep: Episode };
 
-/** The `bind` episode later writes can still join, and the slot before its first and after its last. */
-type BindRun = { kept: Kept; readonly before: unknown; after: unknown };
+/**
+ * The `bind` episode later writes can still join: the slot before its first write and after its
+ * last, what that last one wrote, and every write so far.
+ */
+type BindRun = {
+  readonly kept: Kept;
+  readonly before: unknown;
+  after: unknown;
+  written: unknown;
+  writes: JoinedWrite[];
+};
 
 export type EpisodeLogger = {
   beginTrigger(t: Omit<EpisodeTrigger, "ts"> & { ts?: number }): string;
@@ -405,10 +417,12 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
   }
 
   function letBindRunGo(): void {
-    if (!bindRun) return;
-    const { kept } = bindRun;
-    bindRun = null;
-    release(kept, owed);
+    // Again while there is one: the hook a run is handed to can itself cause a bound write.
+    while (bindRun) {
+      const { kept } = bindRun;
+      bindRun = null;
+      release(kept, owed);
+    }
   }
 
   function rethrowFirst(thrown: unknown[]): void {
@@ -456,8 +470,10 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
       if (t.target !== undefined) trigger.target = t.target;
       if (t.payload !== undefined) trigger.payload = t.payload;
       const ep: Episode = { id: idGen(), trigger, steps: [], status: "ongoing" };
-      stack.push(ep);
+      // Opened first: that ends the typing before it, and what the hook then journals is not this
+      // episode's.
       open(ep);
+      stack.push(ep);
       return ep.id;
     },
     endTrigger() {
@@ -487,16 +503,18 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
       const ts = now();
       const trigger = { kind: bindTrigger(control), target: bindLabel(slot, path), ts };
       const run = joinable(trigger, before);
+      const writes = run ? [...run.writes, joinedWrite(written, run.written)] : [];
       const step: EpisodeStep = {
         kind: "bind",
         slot,
         ...(path.length > 0 ? { path: [...path] } : {}),
         value: written,
+        ...(run ? { writes } : {}),
         "slot-diffs": [{ name: slot, before: run ? run.before : before, after }],
         ts,
       };
       if (run) {
-        run.after = after;
+        Object.assign(run, { after, written, writes });
         run.kept.ep = { ...run.kept.ep, steps: [step] };
         persistLocalStorage();
         const thrown = owed.splice(0);
@@ -507,7 +525,7 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
       // Committed as it opens: a bind runs no reducer and emits nothing, so nothing of its own
       // follows it.
       const ep: Episode = { id: idGen(), trigger, steps: [step], status: "completed" };
-      bindRun = { kept: open(ep), before, after };
+      bindRun = { kept: open(ep), before, after, written, writes: [{ value: written }] };
       const thrown = owed.splice(0);
       keep(ep, thrown);
       rethrowFirst(thrown);

@@ -36,6 +36,7 @@ import {
   withEnvReplay,
 } from "../core.ts";
 import { noReducerNamed, noSlotNamed } from "../dispatch-check.ts";
+import { writtenValues } from "../joined-writes.ts";
 import type {
   EpisodeBindStep,
   EpisodeLogEntry,
@@ -142,10 +143,10 @@ export type ReplayEvent =
       stepIndex: number;
       /** The bind path the control wrote to, as `data-kumiki-bind` names it (`rows[0].title`). */
       name: string;
-      /** What the control wrote there. */
+      /** What the control wrote there, by the last write where several joined into the step. */
       value: unknown;
       slotDiffs: { name: string; before: unknown; after: unknown }[];
-      /** The program's refinement refused the write, so the slot kept its value. */
+      /** The program's refinement refused `value`, so the slot kept what it held before it. */
       refused?: true;
     }
   | {
@@ -1040,9 +1041,10 @@ function panicAtGap(gap: PathGap): never {
 
 /**
  * Make each recorded bind write again: the value at its path, over the slot as replay has left
- * it, so a reducer that now writes the rest of the slot differently shows. A write the program's
- * refinement now refuses leaves the slot, as it would live, and a path the slot no longer has is
- * a panic. Says whether replay stopped there, at the observer's word or at `untilStep`.
+ * it, so a reducer that now writes the rest of the slot differently shows. Writes that joined into
+ * one step are made in turn, since one the program's refinement now refuses leaves the slot as the
+ * write before it did, as it would live. A path the slot no longer has is a panic. Says whether
+ * replay stopped there, at the observer's word or at `untilStep`.
  */
 function replayBinds(
   app: ReplayApp,
@@ -1055,9 +1057,15 @@ function replayBinds(
   for (const b of binds) {
     const label = bindLabel(b.slot, b.path);
     const before = app.live[b.slot];
-    let after: unknown;
+    let refused = false;
     try {
-      after = b.path?.length ? _setPathHelper(before ?? {}, b.path, b.value, panicAtGap) : b.value;
+      for (const value of b.writes ? writtenValues(b.writes) : [b.value]) {
+        const next = b.path?.length
+          ? _setPathHelper(app.live[b.slot] ?? {}, b.path, value, panicAtGap)
+          : value;
+        refused = !slotAccepts(app.slots[b.slot], next, b.path);
+        if (!refused) app.live[b.slot] = next;
+      }
     } catch (e) {
       // The path names what the replayed slot no longer holds: an index past its end, a key its
       // Map lacks, or the inside of a `None`. Anything else is not the log's doing.
@@ -1071,9 +1079,8 @@ function replayBinds(
       if (emit({ kind: "panic", episodeId: ep.id, stepIndex: 0, ...panic })) return true;
       continue;
     }
-    const refused = !slotAccepts(app.slots[b.slot], after, b.path);
-    if (!refused) app.live[b.slot] = after;
-    const slotDiffs = refused || sameValue(before, after) ? [] : [{ name: b.slot, before, after }];
+    const after = app.live[b.slot];
+    const slotDiffs = sameValue(before, after) ? [] : [{ name: b.slot, before, after }];
     for (const d of slotDiffs) dirty.add(d.name);
     const ev: ReplayEvent = {
       kind: "bind",
