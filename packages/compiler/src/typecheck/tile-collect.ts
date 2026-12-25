@@ -43,6 +43,8 @@ export type TileKinds = {
   readonly merged: (tileName: string) => ReadonlySet<string>;
   /** The kinds a subscription on the tile is wired onto (W0212), a nested tile's fallback included. */
   readonly subscribed: (tileName: string) => ReadonlySet<string>;
+  /** The kinds a call renders, its content's and a nested tile's fallback included. */
+  readonly inCall: (call: TileExpr & { kind: "TileCall" }) => ReadonlySet<string>;
   /**
    * The kinds the tile renders: the tiles codegen inlines into its tree (E0113). A bare name
    * counts only where it names a tile, since codegen reads any other as a value.
@@ -66,12 +68,13 @@ const BUILTIN_NODE = "builtin ";
 export function tileKinds(tiles: ReadonlyMap<string, TileDef>): TileKinds {
   const own = (node: string): readonly string[] =>
     node.startsWith(BUILTIN_NODE) ? [node.slice(BUILTIN_NODE.length)] : [];
-  const expansion = (node: string): readonly TileEdge[] => {
-    const def = node.startsWith(BUILTIN_NODE) ? undefined : tiles.get(node);
-    if (!def) return [];
-    return expansionTargets(def.body).map((edge) =>
+  const edgesOf = (tree: TileExpr): readonly TileEdge[] =>
+    expansionTargets(tree).map((edge) =>
       rendersBuiltin(edge) ? { ...edge, to: BUILTIN_NODE + edge.to } : edge,
     );
+  const expansion = (node: string): readonly TileEdge[] => {
+    const def = node.startsWith(BUILTIN_NODE) ? undefined : tiles.get(node);
+    return def ? edgesOf(def.body) : [];
   };
   // A position that asks about a tile by a builtin's name calls it, so it asks about the builtin.
   const asked =
@@ -88,6 +91,7 @@ export function tileKinds(tiles: ReadonlyMap<string, TileDef>): TileKinds {
       return callee ? [edge, ...fallbackChain(callee, tiles)] : [edge];
     });
   const everyPlaced = (node: string) => placed(expansion(node));
+  const everyKind = reachedFrom(everyPlaced, own);
   const atRoot = (node: string) => expansion(node).filter((edge) => edge.root);
   const held = focusHeld(tiles);
   const scrolls = reachedFrom(everyPlaced, (node): readonly true[] => {
@@ -103,7 +107,8 @@ export function tileKinds(tiles: ReadonlyMap<string, TileDef>): TileKinds {
     rendered,
     root: asked(reachedFrom(atRoot, own)),
     merged: asked(reachedFrom((node) => placed(atRoot(node)), own)),
-    subscribed: asked(reachedFrom(everyPlaced, own)),
+    subscribed: asked(everyKind),
+    inCall: (call) => new Set(placed(edgesOf(call)).flatMap((edge) => [...everyKind(edge.to)])),
     // A builtin asked by name is a call with no content to read.
     focusableScroll: (tileName) =>
       BUILTIN_TILES.has(tileName) ? tileName === "scroll" : scrolls(tileName).size > 0,

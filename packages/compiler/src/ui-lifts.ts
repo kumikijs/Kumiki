@@ -80,6 +80,29 @@ function rootListenedTiles(ev: RootListened): ReadonlySet<string> {
   return new Set([...FOCUSABLE_ROOT, ...wrapped]);
 }
 
+// The kinds that take focus or put an element that does inside theirs. A `route-outlet` shows the
+// tile its route names, which may.
+const MAY_TAKE_FOCUS: ReadonlySet<string> = new Set([
+  ...FOCUSABLE_ROOT,
+  ...Object.keys(WRAPPED_KIND),
+  "route-outlet",
+]);
+
+/**
+ * How `ev` reaches a handler attached to the element a tile produced: `bubbling` from whatever
+ * takes focus inside it, or `at-target`, on that element alone. `undefined` for an event that
+ * does not depend on focus.
+ */
+export function focusReach(ev: UiEventKind): "bubbling" | "at-target" | undefined {
+  if (!isRootListened(ev)) return undefined;
+  return ROOT_LISTENED_BUBBLES[ev] ? "bubbling" : "at-target";
+}
+
+/** Of `kinds`, those that take no focus and put nothing that does in their element, sorted. */
+export function unfocusable(kinds: Iterable<string>): string[] {
+  return [...kinds].filter((k) => !MAY_TAKE_FOCUS.has(k)).sort();
+}
+
 export type WrappedUnreached = {
   readonly kinds: string[];
   readonly wrapper: string;
@@ -203,6 +226,18 @@ export function wrappedClause(ev: UiEventKind, g: WrappedUnreached): string {
     `since a control ${holding} takes the subscription instead — ` +
     `write ${g.handler}= on the ${g.kinds.join(" / ")} to hear a "${ev}" on its <${g.focused}>`
   );
+}
+
+/** W0213's clauses for the kinds that take no focus: one for the containers, one for the rest. */
+export function unfocusableClauses(ev: UiEventKind, kinds: Iterable<string>): string[] {
+  const none = unfocusable(kinds);
+  const containers = none.filter((k) => CHILD_RENDERING_BUILTINS.has(k));
+  const leaves = none.filter((k) => !CHILD_RENDERING_BUILTINS.has(k));
+  const inside = `, and the "${ev}" of a tile inside it does not bubble to it`;
+  return [
+    ...(containers.length === 0 ? [] : [`${kindsPhrase(containers)} takes no focus${inside}`]),
+    ...(leaves.length === 0 ? [] : [`${kindsPhrase(leaves)} takes no focus`]),
+  ];
 }
 
 /** W0212's clause for a scroll whose content takes focus, which leaves its `<div>` out of the tab order. */
