@@ -37,6 +37,7 @@ export {
   refuseChoice,
 } from "./choose-check.ts";
 export {
+  ActionNotRun,
   CONTROL_DEMANDS,
   type ControlDemand,
   ControlRefusal,
@@ -45,6 +46,7 @@ export {
   type ControlVerb,
   controlFault,
   judgeRefusal,
+  notRun,
   type RefusalVerdict,
   readControl,
   refusesControl,
@@ -165,6 +167,7 @@ export {
   type PanicStep,
   type SlotDiff,
 } from "./episode.ts";
+export { navigateFault } from "./navigate-check.ts";
 export { RUNTIME_OVERLAY_SELECTORS, TOAST_STACK_SELECTOR } from "./overlays.ts";
 export { routing } from "./router.ts";
 export {

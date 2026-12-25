@@ -164,3 +164,50 @@ test("a dispatch that can run still runs", async ({ page }) => {
   expect(report.steps.flatMap((s) => [...s.errors, ...s.failures])).toEqual([]);
   expect(report.ok).toBe(true);
 });
+
+test("a selector no engine reads fails the step off the error channel", async ({ page }) => {
+  const report = await runOnPage(page, SOURCE, { steps: [{ do: { click: "##bad" } }] });
+  expect(report.ok).toBe(false);
+  expect(report.steps[0]?.actionError).toContain("##bad");
+  expect(report.steps[0]?.errors).toEqual([]);
+});
+
+test("a navigate out of the app fails the step off the error channel", async ({ page }) => {
+  const report = await runOnPage(page, SOURCE, {
+    steps: [{ do: { navigate: "https://example.com/" } }],
+  });
+  expect(report.ok).toBe(false);
+  expect(report.steps[0]?.actionError).toContain("leaves the app");
+  expect(report.steps[0]?.errors).toEqual([]);
+});
+
+test("a throw out of the app under a navigate is the app's error", async ({ page }) => {
+  await page.addInitScript(() => {
+    history.pushState = () => {
+      throw new Error("the history is full");
+    };
+  });
+  const report = await runOnPage(page, SOURCE, { steps: [{ do: { navigate: "/next" } }] });
+  expect(report.ok).toBe(false);
+  expect(report.steps[0]?.actionError).toBeUndefined();
+  expect(report.steps[0]?.errors).toContain("navigate /next threw: the history is full");
+});
+
+test("a page that goes away under the action is the browser's failure", async ({ page }) => {
+  // Stands in for a navigation landing while the page is asked: the runner's first question for a
+  // `{dispatch}` is the one that finds the page gone.
+  const evaluate = page.evaluate.bind(page);
+  page.evaluate = (async () => {
+    page.evaluate = evaluate;
+    throw new Error(
+      "page.evaluate: Execution context was destroyed, most likely because of a navigation",
+    );
+  }) as typeof page.evaluate;
+  const report = await runOnPage(page, DISPATCH_SOURCE, {
+    steps: [{ do: { dispatch: "addTodoItem" } }],
+  });
+  expect(report.ok).toBe(false);
+  expect(report.steps[0]?.driverError).toContain("Execution context was destroyed");
+  expect(report.steps[0]?.actionError).toBeUndefined();
+  expect(report.steps[0]?.errors).toEqual([]);
+});

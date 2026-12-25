@@ -41,9 +41,10 @@ mocked at the capability boundary**, so a run is deterministic and never reaches
    keyed by `T.fresh()` gets a new id every run, so assert on a slot with a fixed key, or on the
    text.
 6. **Diagnose from the trace**, not from guesses. An `action failed:` line means the action
-   never ran: a selector that matches nothing, a control the platform refuses (disabled or
-   read-only), a form that holds its submit back, or a throw during the action. Read which one
-   before touching the app. A refusal the step asks for (`actionErrorIncludes`) shows as
+   never ran, and the app threw nothing: a selector that matches nothing, a control the platform
+   refuses (disabled or read-only), or a form that holds its submit back. Fix the step, unless the
+   app was meant to take the action. An `error:` line is the app's: a panic, or a throw that
+   escaped it while the action ran (`dispatch save threw: …`). A refusal the step asks for (`actionErrorIncludes`) shows as
    `expected refusal:` instead.
 7. **Patch** the one definition at fault (`kumiki replace app.kumiki tile.App …`) and go to 2.
    Stop when the scenario passes.

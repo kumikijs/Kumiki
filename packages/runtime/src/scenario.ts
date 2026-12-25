@@ -1,16 +1,19 @@
 import { chooseOption, refuseChoice } from "./choose-check.ts";
 import {
+  ActionNotRun,
   type ControlVerb,
   controlFault,
   judgeRefusal,
+  notRun,
   readControl,
-  StepRefusal,
+  type StepFault,
 } from "./control-check.ts";
 import { reportPanic, standInValue } from "./core.ts";
 import { dispatchFault } from "./dispatch-check.ts";
 import type { EpisodeLogger } from "./episode.ts";
 import type { AppShape, EffectResult, RuntimeDiagnostic } from "./index.ts";
 import { mount } from "./index.ts";
+import { navigateFault } from "./navigate-check.ts";
 import { RUNTIME_OVERLAY_SELECTORS, TOAST_SELECTOR, TOAST_STACK_SELECTOR } from "./overlays.ts";
 import { stateMismatches, textMismatches } from "./scenario/expect.ts";
 import {
@@ -167,13 +170,13 @@ export async function runScenario(
       emitBuf.length = 0;
       diagBuf.length = 0;
       const actionDesc = step.do ? describeAction(step.do) : undefined;
-      let fault: { message: string; refusal?: StepRefusal } | undefined;
+      let fault: StepFault | undefined;
       if (step.do) {
         try {
           performAction(step.do, root, opened, dispatchable);
         } catch (e) {
-          fault =
-            e instanceof StepRefusal ? { message: e.message, refusal: e } : { message: errStr(e) };
+          if (e instanceof ActionNotRun) fault = notRun(e);
+          else errorBuf.push(`${actionDesc} threw: ${errStr(e)}`);
         }
         await settle(settleMs + ("wait" in step.do ? step.do.wait : 0), opts.signal);
       }
@@ -284,7 +287,7 @@ function requireSeam<K extends keyof typeof WITHOUT_SEAM>(
 ): NonNullable<Dispatchable[K]> {
   const fn = app[seam];
   if (!fn) {
-    throw new Error(
+    throw new ActionNotRun(
       `${action}: this app shape carries no \`${seam}\` seam, so ${WITHOUT_SEAM[seam]}`,
     );
   }
@@ -297,6 +300,15 @@ const WITHOUT_SEAM = {
   _navigate: "there is nothing to drive",
   _submitHeldBy: "nothing can say whether the form held the submit back",
 } as const satisfies Record<"_dispatch" | "_navigate" | "_submitHeldBy", string>;
+
+/** The first element `selector` matches under `root`; one no engine can read fails the step. */
+function find(root: Element, selector: string): HTMLElement | null {
+  try {
+    return root.querySelector<HTMLElement>(selector);
+  } catch (e) {
+    throw new ActionNotRun(errStr(e));
+  }
+}
 
 /** The first element `selector` matches in `overlays`, an overlay itself included. */
 function inOverlays(overlays: Element[], selector: string): HTMLElement | null {
@@ -349,9 +361,9 @@ function performAction(
   // The waiting is the caller's: this step's settle is longer by `wait`.
   if ("wait" in a) return;
   if ("submit" in a) {
-    const el = root.querySelector<HTMLElement>(a.submit);
+    const el = find(root, a.submit);
     const form = el?.closest("form");
-    if (!form) throw new Error(`no form at or above selector ${a.submit}`);
+    if (!form) throw new ActionNotRun(`no form at or above selector ${a.submit}`);
     const heldBy = requireSeam(app, "_submitHeldBy", describeAction(a));
     const submitted = new Event("submit", { bubbles: true, cancelable: true });
     form.dispatchEvent(submitted);
@@ -367,60 +379,62 @@ function performAction(
       payload,
       app.reducers.map((r) => ({ name: r.name, id: r.selector?.id ?? null })),
     );
-    if (fault) throw new Error(fault);
+    if (fault) throw new ActionNotRun(fault);
     dispatch(a.dispatch, payload);
     return;
   }
   if ("navigate" in a) {
+    const fault = navigateFault(a.navigate);
+    if (fault) throw new ActionNotRun(fault);
     requireSeam(app, "_navigate", describeAction(a))(a.navigate);
     return;
   }
   if ("clickText" in a) {
     const els = Array.from(root.querySelectorAll<HTMLElement>("button, a, [role='button']"));
     const target = els.find((e) => (e.textContent ?? "").includes(a.clickText));
-    if (!target) throw new Error(`no clickable element with text "${a.clickText}"`);
+    if (!target) throw new ActionNotRun(`no clickable element with text "${a.clickText}"`);
     refuse("clickText", target);
     target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     return;
   }
   if ("click" in a) {
     // Past the root, only the overlays this run reads: one left by an earlier run is another app's.
-    const el = root.querySelector<HTMLElement>(a.click) ?? inOverlays(overlays(), a.click);
-    if (!el) throw new Error(`no element matching selector ${a.click}`);
+    const el = find(root, a.click) ?? inOverlays(overlays(), a.click);
+    if (!el) throw new ActionNotRun(`no element matching selector ${a.click}`);
     refuse("click", el);
     el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     return;
   }
   if ("focus" in a) {
-    const el = root.querySelector<HTMLElement>(a.focus);
-    if (!el) throw new Error(`no element matching selector ${a.focus}`);
+    const el = find(root, a.focus);
+    if (!el) throw new ActionNotRun(`no element matching selector ${a.focus}`);
     refuse("focus", el);
     focusTarget(el).dispatchEvent(new FocusEvent("focus"));
     return;
   }
   if ("blur" in a) {
-    const el = root.querySelector<HTMLElement>(a.blur);
-    if (!el) throw new Error(`no element matching selector ${a.blur}`);
+    const el = find(root, a.blur);
+    if (!el) throw new ActionNotRun(`no element matching selector ${a.blur}`);
     refuse("blur", el);
     blurTarget(el)?.dispatchEvent(new FocusEvent("blur"));
     return;
   }
   if ("key" in a) {
-    const el = root.querySelector<HTMLElement>(a.key);
-    if (!el) throw new Error(`no element matching selector ${a.key}`);
+    const el = find(root, a.key);
+    if (!el) throw new ActionNotRun(`no element matching selector ${a.key}`);
     refuse("key", el);
     el.dispatchEvent(new KeyboardEvent("keydown", { key: a.value, bubbles: true }));
     return;
   }
   if ("hover" in a) {
-    const el = root.querySelector<HTMLElement>(a.hover);
-    if (!el) throw new Error(`no element matching selector ${a.hover}`);
+    const el = find(root, a.hover);
+    if (!el) throw new ActionNotRun(`no element matching selector ${a.hover}`);
     el.dispatchEvent(new MouseEvent("mouseenter"));
     return;
   }
   if ("fill" in a) {
-    const el = root.querySelector<HTMLElement>(a.fill);
-    if (!el) throw new Error(`no input matching selector ${a.fill}`);
+    const el = find(root, a.fill);
+    if (!el) throw new ActionNotRun(`no input matching selector ${a.fill}`);
     refuse("fill", el);
     if (el.getAttribute("contenteditable") !== null) {
       el.textContent = a.value;
@@ -428,19 +442,24 @@ function performAction(
       return;
     }
     if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) {
-      throw new Error(
+      throw new ActionNotRun(
         `${a.fill} matched <${el.tagName.toLowerCase()}>, which holds no text to fill — ` +
           "fill targets input / textarea / editable",
       );
     }
-    el.value = a.value;
+    try {
+      el.value = a.value;
+    } catch (e) {
+      // A file input takes no text, which only the assignment says.
+      throw new ActionNotRun(`${a.fill} did not take the text: ${errStr(e)}`);
+    }
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
     return;
   }
   if ("choose" in a) {
-    const el = root.querySelector(a.choose);
-    if (!el) throw new Error(`no select matching selector ${a.choose}`);
+    const el = find(root, a.choose);
+    if (!el) throw new ActionNotRun(`no select matching selector ${a.choose}`);
     refuse("choose", el);
     const choice = chooseOption(el, { selector: a.choose, value: a.value });
     refuseChoice(choice, describeAction(a), a.value);
