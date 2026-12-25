@@ -990,6 +990,21 @@ describe("a section name is one the test kind accepts", () => {
     );
   });
 
+  it.each([
+    { given: "{slot: {count: 41}}", nearest: ["slots"] },
+    {
+      given: "{evnt: {type: ui.click, target: B}, slot: {count: 41}}",
+      nearest: ["event", "slots"],
+    },
+    { given: "{initial: {count: 41}}", nearest: [undefined] },
+    { given: "{effects: []}", nearest: [undefined] },
+    { given: "{slot: {count: 41}, slots: {count: 0}}", nearest: [undefined] },
+    { given: "{slot: {count: 41}, slotz: {count: 0}}", nearest: [undefined, undefined] },
+  ])("carries the section each key of $given can be renamed to", ({ given, nearest }) => {
+    const unknown = checkSource(reducerTest(given, EXPECT)).filter((e) => e.code === "E0714");
+    expect(unknown.map((e) => e.nearestSection)).toEqual(nearest);
+  });
+
   it("reports an `expect` section a reducer-test does not have", () => {
     expect(codesOf(reducerTest(GIVEN, `{slots: {count: 1}, effect: []}`))).toEqual(["E0714"]);
     expect(codesOf(reducerTest(GIVEN, `{panics: "boom"}`))).toEqual(["E0714"]);

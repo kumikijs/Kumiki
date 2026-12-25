@@ -23,6 +23,7 @@ import {
   NAMES_NO_EFFECT_MESSAGE,
   nearestSection,
   notARecordMessage,
+  type RecordField,
   type RecordPosition,
   type ReducerRun,
   recordFieldsOf,
@@ -514,31 +515,47 @@ function sectionsOf<K extends TestKind, P extends TestPart>(
   part: P,
   errors: KumikiError[],
 ): WrittenSection<K, P>[] {
-  return testSections(t, kind, part, (f) => {
+  const unknown: RecordField[] = [];
+  const sections = testSections(t, kind, part, (f) => unknown.push(f));
+  const nearest = unknown.map((f) =>
+    isSectionName(kind, otherPart(part), f.name) ? undefined : nearestSection(kind, part, f.name),
+  );
+  const claimed: (string | undefined)[] = [...sections.map((f) => f.section), ...nearest];
+  for (const [i, f] of unknown.entries()) {
+    const near = nearest[i];
+    const alone = claimed.filter((name) => name === near).length === 1;
     errors.push({
       code: "E0714",
       kind: "test-section-unknown",
-      message: unknownSectionMessage(kind, part, f.name),
+      message: unknownSectionMessage(kind, part, f.name, near),
       pos: f.pos,
+      ...(near !== undefined && alone ? { nearestSection: near } : {}),
     });
-  });
+  }
+  return sections;
 }
 
-function unknownSectionMessage(kind: TestKind, part: TestPart, written: string): string {
-  const other: TestPart = part === "given" ? "expect" : "given";
+function otherPart(part: TestPart): TestPart {
+  return part === "given" ? "expect" : "given";
+}
+
+function unknownSectionMessage(
+  kind: TestKind,
+  part: TestPart,
+  written: string,
+  nearest: string | undefined,
+): string {
+  const other = otherPart(part);
   const article = /^[aeiou]/.test(kind) ? "an" : "a";
   const hint = isSectionName(kind, other, written)
     ? ` — "${written}" is ${other === "expect" ? "an" : "a"} \`${other}\` section`
-    : nearestSectionHint(kind, part, written);
+    : nearest === undefined
+      ? ""
+      : ` — did you mean "${nearest}"?`;
   return (
     `Unknown section "${written}" in ${article} ${kind} \`${part}\`${hint}` +
     ` (accepted: ${sectionNames(kind, part).join(", ")})`
   );
-}
-
-function nearestSectionHint(kind: TestKind, part: TestPart, written: string): string {
-  const nearest = nearestSection(kind, part, written);
-  return nearest === undefined ? "" : ` — did you mean "${nearest}"?`;
 }
 
 function requireRecord(

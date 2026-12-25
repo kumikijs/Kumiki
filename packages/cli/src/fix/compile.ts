@@ -394,6 +394,19 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
     },
   ],
   ["E0124", () => ({ reason: "e0124-type-arguments-unknown" })],
+  [
+    "E0714",
+    (err, store) => {
+      const section = err.nearestSection;
+      const written = identifierAt(store, err.pos);
+      if (section === undefined || written === null) return { reason: "e0714-no-single-section" };
+      return {
+        description: `replace "${written}" with "${section}" at ${err.pos.line}:${err.pos.col}`,
+        apply: (text) => replaceAt(text, err.pos, written, section),
+        anchor: { kind: "span", pos: err.pos },
+      };
+    },
+  ],
 ]);
 
 export function planFixesExplained(
