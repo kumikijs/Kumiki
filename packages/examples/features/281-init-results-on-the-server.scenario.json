@@ -13,6 +13,7 @@
   "steps": [
     {
       "label": "each init result reached its reducer: the key as $k, the retried quote, the ping",
+      "do": { "wait": 200 },
       "expect": {
         "noErrors": true,
         "state": { "themeAt": "dark", "quote": "hello", "pinged": "pong" },
