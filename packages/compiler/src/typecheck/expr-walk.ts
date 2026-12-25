@@ -1,4 +1,5 @@
-import { assertNever, type Expr, type Lvalue, type Statement } from "../ast.ts";
+import { assertNever, type Expr, type Lvalue, type Program, type Statement } from "../ast.ts";
+import type { ElReads } from "./context.ts";
 
 export function walkExpr(e: Expr | undefined, visit: (n: Expr) => void): void {
   if (!e) return;
@@ -98,6 +99,28 @@ export function walkStatements(stmts: readonly Statement[], visit: (n: Expr) => 
     }
   }
 }
+
+/** The props the reducers of `program` read off `$el`, as `$el.name` or `$el["name"]`. */
+export function elReads(program: Program): ElReads {
+  const names = new Set<string>();
+  const readByName = new Set<Expr>();
+  let whole = false;
+  const visit = (e: Expr): void => {
+    if (e.kind === "FieldAccess" && isEl(e.base)) {
+      names.add(e.field);
+      readByName.add(e.base);
+    } else if (e.kind === "Index" && isEl(e.base) && e.index.kind === "Str") {
+      names.add(e.index.value);
+      readByName.add(e.base);
+    } else if (isEl(e) && !readByName.has(e)) {
+      whole = true;
+    }
+  };
+  for (const def of program.defs) if (def.kind === "ReducerDef") walkStatements(def.do, visit);
+  return { names, whole };
+}
+
+const isEl = (e: Expr): boolean => e.kind === "Ref" && e.name === "$el";
 
 function walkLvalue(lv: Lvalue, visit: (n: Expr) => void): void {
   if (lv.kind === "LSlot") return;

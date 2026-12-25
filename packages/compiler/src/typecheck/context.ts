@@ -91,6 +91,9 @@ export type EndedScope =
   | { kind: StatementScope | "match-expr"; sibling: boolean }
   | { kind: "let-in" | "for-expr" };
 
+/** Which props of the tile that fired an event some reducer reads; `whole` when one reads `$el` itself. */
+export type ElReads = { readonly names: ReadonlySet<string>; readonly whole: boolean };
+
 export type SymbolTable = {
   types: Map<string, TypeDef>;
   slots: Map<string, SlotDef>;
@@ -107,6 +110,8 @@ export type SymbolTable = {
   themes: Set<string>;
   iconDomain: Set<string>;
   elementIds: Set<string>;
+  /** The props the program's reducers read off `$el`. */
+  elReads: ElReads;
   /** The builtin kinds each tile renders, along the edges each check follows. */
   tileKinds: TileKinds;
   // The program's own tags come first, so a did-you-mean tie goes to one of them.

@@ -1692,6 +1692,30 @@ It is a warning, because the program runs as it is parsed: a statement or tile `
 
 **Fix**: Close the inner `match` off as the message says, so that the arm is the outer `match`'s, or delete the arm if it was meant for the inner one.
 
+### W0222 `unread-prop` (warning)
+
+A prop written on a builtin that nothing reads: the builtin does not take it, and no reducer reads it off `$el`.
+
+> `"<prop>" on <tile>() is read by nothing — it is no prop of <tile>, and no reducer reads $el.<prop> (see docs/spec/stdlib.md)`
+>
+> `"<prop>" on <tile>() is read by nothing — it is no prop of <tile>, and no reducer reads $el.<prop>; did you mean "<near>"? (see docs/spec/stdlib.md)`
+>
+> `"<prop>" on <tile>() is read by nothing — it is no prop of <tile>, and no reducer reads $el.<prop>; it is a prop of <tile> / <tile> (see docs/spec/stdlib.md)`
+
+```kumiki invalid
+tile Save = button(text="Save", disable=true) {calss: "muted"}
+```
+
+renders an enabled button with no class. Every named argument and every entry of the `{…}` block is a prop, so a misspelt one is still a prop: it is carried to the element, where no renderer asks for it.
+
+A builtin takes the props every tile takes ([Standard Library §2.3.10](./stdlib.md#_2-3-10-common-specification-of-props)), the style shorthands, the sizing props and the state styles ([Style §4.3.1](./style.md#_4-3-1-shorthand-properties)), the handlers ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)), and those its own section of the spec gives it. The message names the builtins that take a prop written on the wrong one (`row(…) {cols: 2}` is a `grid`'s `cols`), and otherwise the nearest name, where one is near.
+
+A prop of any name is also data: a reducer the tile's events reach reads it as `$el.<prop>` ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)). So one that some reducer of the program reads there, as `$el.todoId` or `$el["todoId"]`, is not reported on any tile, and once a reducer reads `$el` whole, as `let props = $el` does, none is. A prop at a user tile's call site is not reported either: it is merged onto whatever the tile renders. The warning is at the prop's name.
+
+It is a warning because the program runs as it would without the prop.
+
+**Fix**: Write the name the builtin takes, move the prop to the builtin that takes it, or remove it. A prop meant as data for a reducer is read there as `$el.<prop>`.
+
 ### E0231 `reserved-type-name`
 
 A `type` is declared under a name that already means a type in every program. Reported at the declaration, once per declaration. The reserved names are the checker's own tables, in three groups, and the message names the group:

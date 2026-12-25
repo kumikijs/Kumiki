@@ -28,6 +28,7 @@ import { constructorTags, qualifierCandidates, unionsByTag } from "./symbols.ts"
 import { checkApp } from "./typecheck/app.ts";
 import type { KumikiError, SymbolTable } from "./typecheck/context.ts";
 import { checkEffect } from "./typecheck/effect.ts";
+import { elReads } from "./typecheck/expr-walk.ts";
 import { checkFn } from "./typecheck/fn.ts";
 import { checkUndeclaredIntLiterals } from "./typecheck/int-literal.ts";
 import { checkMotion } from "./typecheck/motion.ts";
@@ -125,6 +126,7 @@ function checkAll(
     themes: new Set(),
     iconDomain,
     elementIds: new Set(),
+    elReads: elReads(program),
     constructorTags: new Set(constructorTags(program)),
     definedNames: new Set(program.defs.flatMap((d) => ("name" in d ? [d.name] : []))),
     qualifiers: new Set(qualifierCandidates(program)),

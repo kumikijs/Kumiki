@@ -1,7 +1,16 @@
+import { nearestName } from "@kumikijs/runtime/text-distance";
 import { assignable, isOpaque, recordFieldType, typeToString, unaliasType } from "../assignable.ts";
 import type { Expr, Pos, TileExpr, TypeExpr } from "../ast.ts";
-import { type BuiltinPropType, builtinPropTypes } from "../builtin-props.ts";
+import {
+  type BuiltinPropType,
+  builtinPropTypes,
+  builtinsTaking,
+  COMMON_PROPS,
+  isBuiltinProp,
+  ownBuiltinProps,
+} from "../builtin-props.ts";
 import { BUILTIN_TILES, contentArg } from "../builtins.ts";
+import { HANDLER_NAMES } from "../ui-lifts.ts";
 import { checkAgainst } from "./against.ts";
 import { bindNamesNoPlace } from "./bind.ts";
 import { type Ctx, type KumikiError, propOf, type SymbolTable } from "./context.ts";
@@ -97,6 +106,42 @@ export function checkA11y(
       });
     }
   }
+}
+
+/**
+ * Warns (W0222) on a prop of a builtin that nothing reads. Every prop is data on `$el` for a
+ * reducer the tile's events reach, so one some reducer reads there is read whatever the builtin
+ * takes, and a reducer that reads `$el` whole may read any.
+ */
+export function checkPropIsRead(
+  tile: string,
+  prop: string,
+  pos: Pos,
+  sym: SymbolTable,
+  errors: KumikiError[],
+): void {
+  if (!BUILTIN_TILES.has(tile) || isBuiltinProp(tile, prop)) return;
+  if (sym.elReads.whole || sym.elReads.names.has(prop)) return;
+  const others = builtinsTaking(prop);
+  const own = ownBuiltinProps(tile);
+  const near = nearestName(
+    prop,
+    [...own, ...COMMON_PROPS, ...HANDLER_NAMES, ...sym.elReads.names],
+    own,
+  );
+  const hint =
+    others.length > 0
+      ? `; it is a prop of ${others.join(" / ")}`
+      : near === null
+        ? ""
+        : `; did you mean "${near}"?`;
+  errors.push({
+    code: "W0222",
+    kind: "unread-prop",
+    severity: "warning",
+    message: `"${prop}" on ${tile}() is read by nothing — it is no prop of ${tile}, and no reducer reads $el.${prop}${hint} (see docs/spec/stdlib.md)`,
+    pos,
+  });
 }
 
 /**
