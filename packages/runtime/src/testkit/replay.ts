@@ -307,7 +307,8 @@ function asLogged(value: unknown): unknown {
  * `debounce` timer or disposing the app cancelled a launch. An outcome goes to the `effect-start`
  * its `answers` names, or else to the earliest of its effect still waiting for one; with none left
  * to take it, it is an emit of its own. The cancel an `http.cancel` emit records names an
- * `EffectId`, not an effect, so no emit of an effect is answered with it.
+ * `EffectId`, not an effect, so no emit of an effect is answered with it; one that released
+ * nothing can name anything, and is passed over.
  */
 function recordedEmits(ep: EpisodeLogEntry): Map<string, RecordedEmit[]> {
   const emits = new Map<string, RecordedEmit[]>();
@@ -341,7 +342,7 @@ function recordedEmits(ep: EpisodeLogEntry): Map<string, RecordedEmit[]> {
       ofName.push(emit);
     } else if (s.kind === "effect-end") {
       answer(s.name, { kind: "result", result: s.result, value: s.value }, at, s.answers);
-    } else if (s.kind === "effect-cancel") {
+    } else if (s.kind === "effect-cancel" && s.released !== false) {
       answer(s.targetId, { kind: "cancelled" }, at, s.answers);
     }
   }

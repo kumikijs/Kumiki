@@ -709,11 +709,14 @@ effect in it (`effect`), and a `reason`:
 |---|---|---|
 | `unknown-effect` | — | `app.effects` declares no effect of that name. |
 | `policy-mismatch` | — | The effect's policy yields ids of another form: a key other than `_` under `latest`, a key under a policy that makes each emit a request of its own, or one emit's id under `latest` or `latest-per-key`. |
-| `key-never-run` | `running` | No `latest-per-key` emit has run under the id's key since the app mounted, while requests under other keys, the ids in `running`, are in flight. |
+| `key-never-run` | `running` | No `latest-per-key` emit has run under the id's key since the app mounted, and no slot held the id as it did, while requests under other keys, the ids in `running`, are in flight. |
 
 `EffectId.none`, the id of a request that has completed or was already cancelled,
 and a key no emit ran under while nothing of its effect is in flight are not
-reported: each can be a cancel that came too late or too early.
+reported: each can be a cancel that came too late or too early. So can the cancel
+of an id a slot held as the app mounted, which an emit yielded before a hot reload
+or on the server, and of an id a reducer kept from an emit still to be dispatched:
+an emit's key counts as run once its reducer's slot writes have committed.
 
 **Relationship to the episode log.** An episode is the author-facing causal
 record of what the app did, and already reports *that* a subtree was

@@ -664,10 +664,13 @@ degrade しない。したがって fallback は 1 件も報告されず、ア�
 |---|---|---|
 | `unknown-effect` | — | `app.effects` にその名前の effect がない。 |
 | `policy-mismatch` | — | effect の policy が返す id の形と違う：`latest` の下で `_` 以外の key、emit ごとに別のリクエストになる policy の下の key、`latest` や `latest-per-key` の下の emit 個別の id。 |
-| `key-never-run` | `running` | マウント以降、その key で走った `latest-per-key` の emit がなく、別の key のリクエスト（`running` の id）が進行中である。 |
+| `key-never-run` | `running` | マウント以降、その key で走った `latest-per-key` の emit がなく、マウントの時点でその id を持つ slot もなく、別の key のリクエスト（`running` の id）が進行中である。 |
 
 `EffectId.none`、完了済みまたは cancel 済みのリクエストの id、そして effect のリクエストが 1 つも
 進行していないときの未実行の key は報告しない：どれも遅すぎた、または早すぎた cancel でありうる。
+マウントの時点で slot が持っていた id（ホットリロードの前やサーバーで emit が返したもの）の cancel と、
+まだ dispatch されていない emit から reducer が得た id の cancel も同じである：emit の key は、その
+reducer の slot への書き込みが commit した時点で走ったものと数える。
 
 **episode log との関係**  episode は「アプリが何をしたか」という作者向けの因果記録で、
 subtree が再レンダされた**こと自体**は既に `signal-update.binds-updated`（[§10.3.11](#_10-3-11-要素同一性を保った-reconciliation-190)）に

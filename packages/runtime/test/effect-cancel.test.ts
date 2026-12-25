@@ -15,7 +15,12 @@ import { emitId, withEnvRecord, withEnvReplay } from "../src/core.ts";
 import { httpError } from "../src/effects-http.ts";
 import { _stdlibCore } from "../src/stdlib.ts";
 import { freshRoot } from "./helpers/dom.ts";
-import { mountLogged } from "./helpers/episode-apps.ts";
+import {
+  mountLogged,
+  recordAwaited,
+  replayableApp,
+  replayRecorded,
+} from "./helpers/episode-apps.ts";
 import { tick } from "./helpers/time.ts";
 
 type AbortLog = { aborted: boolean; signal?: AbortSignal | undefined };
@@ -643,6 +648,59 @@ describe("the effect-cancel step an http.cancel records", () => {
   });
 });
 
+describe("replaying a cancel that released nothing", () => {
+  it("leaves the request of the effect whose bare name it names its own result", async () => {
+    const app = (): AppShape => ({
+      slots: { got: { value: "" } },
+      caps: ["http.get", "http.cancel"],
+      effects: {
+        load: {
+          name: "load",
+          cap: "http.get",
+          invoke: async (q) => ({ kind: "ok", value: `result of ${String(q)}` }),
+        },
+        cancel: {
+          name: "cancel",
+          cap: "http.cancel",
+          invoke: async () => ({ kind: "ok", value: null }),
+        },
+      },
+      init: [],
+      reducers: [
+        {
+          name: "go",
+          event: { kind: "ui", ev: "click" },
+          apply: () => ({
+            slots: {},
+            emits: [
+              { effect: "load", args: ["q"] },
+              { effect: "cancel", args: ["load"] },
+            ],
+          }),
+        },
+        {
+          name: "loaded",
+          event: { kind: "effect", effect: "load", outcome: "ok" },
+          apply: (_s, p) => ({ slots: { got: p.$1 }, emits: [] }),
+        },
+      ],
+    });
+    const log = await recordAwaited(app(), ({ dispatch }) => dispatch("go", {}));
+    expect(log[0]?.steps.map((s) => s.kind)).toEqual([
+      "reducer",
+      "effect-start",
+      "effect-cancel",
+      "effect-end",
+      "reducer",
+      "signal-update",
+    ]);
+    const { report } = replayRecorded(replayableApp(app()), log, {
+      load: { policy: "from-log" },
+    });
+    expect(report.finalSlots).toEqual({ got: "result of q" });
+  });
+});
+
 describe("what a mount given onDiagnostic is told of a cancel that released nothing", () => {
   const get = (name: string, policy?: EffectSpec["policy"]): EffectSpec => ({
     name,
@@ -666,11 +724,11 @@ describe("what a mount given onDiagnostic is told of a cancel that released noth
     },
   };
 
-  /** Emit `load`, then cancel `id`, and hand back what the sink was told. */
+  /** Emit `load`, then cancel `id`, and hand back what the sink was told. `held` is in a slot. */
   async function told(
     load: EmitSpec[],
     id: string,
-    sink: (d: RuntimeDiagnostic) => void = () => {},
+    { sink = () => {}, held }: { sink?: (d: RuntimeDiagnostic) => void; held?: unknown } = {},
   ): Promise<RuntimeDiagnostic[]> {
     const seen: RuntimeDiagnostic[] = [];
     const emitting = (name: string, emits: EmitSpec[]): ReducerSpec => ({
@@ -679,9 +737,20 @@ describe("what a mount given onDiagnostic is told of a cancel that released noth
       apply: () => ({ slots: {}, emits }),
     });
     const app: AppShape = {
-      slots: {},
+      slots: held === undefined ? {} : { held: { value: held } },
       caps: ["http.get", "http.cancel"],
-      effects: EFFECTS,
+      effects: {
+        ...EFFECTS,
+        // Runs `kill` inside its own dispatch, as `navigate` runs a `route.leave` reducer.
+        leaving: {
+          name: "leaving",
+          cap: "http.get",
+          invoke: async () => {
+            (app as MountedApp)._dispatch("kill", {});
+            return { kind: "ok", value: null };
+          },
+        },
+      },
       init: [],
       reducers: [emitting("load", load), emitting("kill", [{ effect: "cancel", args: [id] }])],
     };
@@ -770,13 +839,33 @@ describe("what a mount given onDiagnostic is told of a cancel that released noth
     ["an emit's own id, which may have completed", [], "plain#1"],
     ["EffectId.none", [], ""],
     ["a request it releases", KEYED_B, "keyed:b"],
+    [
+      "a request whose emit its reducer has yet to dispatch",
+      [
+        ...KEYED_B,
+        { effect: "leaving", args: [null] },
+        { effect: "keyed", args: ["a"], id: "keyed:a" },
+      ],
+      "keyed:a",
+    ],
   ])("says nothing of %s", async (_what, load, id) => {
     expect(await told(load, id)).toEqual([]);
   });
 
+  it.each<[string, unknown]>([
+    ["a slot", "keyed:a"],
+    ["a record in a List", [{ title: "x", request: { _tag: "Some", _0: "keyed:a" } }]],
+    ["a Map's key", { "keyed:a": "uploading" }],
+  ])("says nothing of an id %s held as the app mounted, which an earlier mount's emit can have yielded", async (_where, held) => {
+    expect(await told(KEYED_B, "keyed:a", { held })).toEqual([]);
+    expect(await told(KEYED_B, "keyed:c", { held })).toMatchObject([{ reason: "key-never-run" }]);
+  });
+
   it("carries on when the sink throws", async () => {
-    const seen = await told([], "gone:_", () => {
-      throw new Error("the sink failed");
+    const seen = await told([], "gone:_", {
+      sink: () => {
+        throw new Error("the sink failed");
+      },
     });
     expect(seen).toHaveLength(1);
   });

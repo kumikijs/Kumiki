@@ -110,6 +110,16 @@ function unmatchable(
   return running.length > 0 ? { reason: "key-never-run", effect, running } : undefined;
 }
 
+/** Every `Text` in `value`, a Map's keys included. */
+function* textsIn(value: unknown): Generator<string> {
+  if (typeof value === "string") yield value;
+  if (typeof value !== "object" || value === null) return;
+  for (const [key, part] of Object.entries(value)) {
+    yield key;
+    yield* textsIn(part);
+  }
+}
+
 /** `emit` carrying the key its effect's `latest-per-key` policy reads, as a reducer body's emit does. */
 export function withPolicyKey(
   eff: Pick<EffectSpec, "policy"> | undefined,
@@ -121,6 +131,11 @@ export function withPolicyKey(
 }
 
 type Dispatcher = {
+  /**
+   * Hand over a reducer's batch before dispatching the first of its emits: the batch's slot writes
+   * have committed, so a reducer one emit runs can already cancel a later one by the id kept of it.
+   */
+  announce(emits: readonly EmitSpec[]): void;
   dispatch(emit: EmitSpec): void;
   dispose(): void;
 };
@@ -182,6 +197,14 @@ export function makeEffectDispatcher(
   };
   // The ids `latest-per-key` emits ran under, kept only for a sink to be told from.
   const keysRun = new Set<string>();
+  // One a slot already holds as the app mounts can be an emit's of the mount its value came from:
+  // the one before a hot reload, or the server's.
+  if (onDiagnostic) {
+    for (const text of textsIn(app.live)) {
+      const effect = own(app.effects, text.slice(0, Math.max(0, text.indexOf(":"))));
+      if (effect?.policy?.kind === "latest-per-key") keysRun.add(text);
+    }
+  }
   // Set by `dispose`, so an emit that reaches the dispatcher afterwards (a reducer's later emits,
   // when an invoke disposed the app during its dispatch) launches nothing.
   let disposed = false;
@@ -274,7 +297,17 @@ export function makeEffectDispatcher(
     }
   };
 
+  const noteKey = (eff: EffectSpec, id: string): void => {
+    if (onDiagnostic && eff.policy?.kind === "latest-per-key") keysRun.add(id);
+  };
+
   return {
+    announce(emits: readonly EmitSpec[]): void {
+      for (const emit of emits) {
+        const eff = own(app.effects, emit.effect);
+        if (eff && emit.id !== undefined) noteKey(eff, emit.id);
+      }
+    },
     dispatch(emit: EmitSpec): void {
       if (disposed) return;
       const eff = own(app.effects, emit.effect);
@@ -327,7 +360,7 @@ export function makeEffectDispatcher(
       const input = emit.args[0];
       const policy = eff.policy ?? { kind: "default" as const };
       const id = emitId(eff, emit);
-      if (onDiagnostic && policy.kind === "latest-per-key") keysRun.add(id);
+      noteKey(eff, id);
       if (policy.kind === "once") {
         // A list, not a keyed table: no text key holds `==`, under which a File equals only itself
         // and NaN equals nothing.

@@ -691,6 +691,7 @@ export function mountCore(
     );
     const outer = emittingFor;
     emittingFor = move;
+    dispatcher.announce(result.emits);
     try {
       for (const emit of result.emits) {
         step(() => dispatcher.dispatch(emit));
