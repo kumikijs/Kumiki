@@ -5,7 +5,7 @@ import type { TestResult } from "@kumikijs/runtime";
 import { inTurn } from "../load.ts";
 import { touchedLockViolation } from "../mutate/commit.ts";
 import { runTestsThisTurn } from "../smoke.ts";
-import { loadSource, type Store } from "../store.ts";
+import { loadSource } from "../store.ts";
 import { messageOf } from "../text.ts";
 import {
   advisory,
