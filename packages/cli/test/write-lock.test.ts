@@ -190,6 +190,21 @@ describe("a claim held by another thread of this process", () => {
 });
 
 describe("releasing the lock", () => {
+  // The longest name leaves room for the lock and a claim on it, and for nothing more.
+  it.each([189, 209])("leaves nothing beside a file whose name is %i bytes long", (bytes) => {
+    const long = join(dirname(file), `${"a".repeat(bytes - ".kumiki".length)}.kumiki`);
+    expect(withWriteLock(long, () => "done")).toBe("done");
+    expect(fs.readdirSync(dirname(file))).toEqual(["c.kumiki"]);
+  });
+
+  it("removes a lock whose inode is not the one it was filled in under", () => {
+    vi.spyOn(fs, "linkSync").mockImplementation((from, to) => {
+      fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
+    });
+    expect(withWriteLock(file, () => "done")).toBe("done");
+    expect(fs.readdirSync(dirname(file))).toEqual(["c.kumiki"]);
+  });
+
   it("leaves a lock that is no longer the one this call created", () => {
     // Someone deleted the lock by hand mid-write and another writer took it.
     withWriteLock(file, () => {
@@ -340,6 +355,62 @@ describe("acquiring the lock", () => {
       "c.kumiki",
       "c.kumiki.kumiki-write.lock",
     ]);
+  });
+
+  describe("where there are no hard links and a create outlasts the grace period", () => {
+    const SLOW = 2_100;
+
+    /** Each create of a file that `isSlow` picks takes {@link SLOW} of the clock from here on. */
+    function slowCreates(isSlow: (path: string) => boolean): void {
+      let now = Date.now();
+      vi.spyOn(Date, "now").mockImplementation(() => now);
+      vi.spyOn(fs, "linkSync").mockImplementation(() => {
+        throw errno("EPERM");
+      });
+      const open = fs.openSync;
+      vi.spyOn(fs, "openSync").mockImplementation((path, flags, mode) => {
+        if (flags === "wx" && isSlow(String(path))) now += SLOW;
+        return open(path, flags, mode);
+      });
+    }
+
+    it.each<[string, (path: string) => boolean, string, number]>([
+      ["of the lock", (path) => path === lock, "creating LOCK", 0],
+      ["of any file", () => true, "LOCK was left behind, and creating LOCK.takeover-KEY.1", 3],
+    ])("refuses once the wait is over when it is each create %s", (_, isSlow, why, left) => {
+      vi.stubEnv("KUMIKI_WRITE_LOCK_WAIT_MS", "10000");
+      const began = Date.now();
+      slowCreates(isSlow);
+      const ran = vi.fn();
+      let message = "";
+      try {
+        withWriteLock(file, ran);
+      } catch (e) {
+        message = (e as Error).message;
+      }
+      expect(message.replaceAll(lock, "LOCK").replace(/takeover-\w+/, "takeover-KEY")).toBe(
+        `${file} cannot be locked: ${why} took 2 s or longer, so another writer may have taken it for abandoned; nothing was written. Try again.`,
+      );
+      expect(ran).not.toHaveBeenCalled();
+      expect(Date.now() - began).toBeLessThan(10_000 + 2 * SLOW);
+      expect(fs.readdirSync(dirname(file))).toHaveLength(1 + left);
+    });
+
+    it("goes in once creates are fast again, and clears what the slow ones left", () => {
+      vi.stubEnv("KUMIKI_WRITE_LOCK_WAIT_MS", "10000");
+      let creates = 0;
+      slowCreates(() => ++creates <= 4);
+      expect(withWriteLock(file, () => "done")).toBe("done");
+      expect(fs.readdirSync(dirname(file))).toEqual(["c.kumiki"]);
+    });
+  });
+
+  it("takes over an abandoned lock however short the wait is", () => {
+    vi.stubEnv("KUMIKI_WRITE_LOCK_WAIT_MS", "1");
+    let now = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => now++);
+    writeFileSync(lock, JSON.stringify({ pid: 999_999, host: hostname() }));
+    expect(withWriteLock(file, () => "done")).toBe("done");
   });
 
   it.each([

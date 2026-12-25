@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import { hostname } from "node:os";
-import { resolve as resolvePath } from "node:path";
+import { dirname, join, resolve as resolvePath } from "node:path";
 import { threadId } from "node:worker_threads";
 
 export function atomicWriteFileSync(path: string, content: string): void {
@@ -80,38 +80,68 @@ export function withWriteLock<T>(path: string, fn: () => T): T {
 function acquireWriteLock(path: string, lock: string): LockSighting {
   const deadline = Date.now() + writeLockWaitMs();
   const nap = new Int32Array(new SharedArrayBuffer(4));
-  for (;;) {
-    let blocker: string;
+  for (let expired = false; ; ) {
     const created = tryCreateLock(lock);
     if (created.kind === "created") return created.lock;
-    if (created.kind === "transient") {
-      blocker = `${path} cannot be locked: creating ${lock} failed with ${created.code}`;
-    } else {
-      const look = lookAtLock(lock);
-      if (look.kind === "gone") continue;
-      if (look.kind === "unopenable") {
-        blocker = `${path} cannot be locked: ${lock} cannot be read (${look.code})`;
-      } else {
-        const claim = isAbandoned(look.lock) ? claimLock(lock, look.lock) : null;
-        if (claim?.kind === "removed") continue;
-        blocker =
-          claim?.kind === "claimed"
-            ? describeClaim(path, lock, claim.claim, claim.by)
-            : claim?.kind === "failed"
-              ? `${path} cannot be locked: ${lock} was left by a writer that is gone, and taking it over failed on ${claim.file} (${claim.code})`
-              : describeHolder(path, look.lock, lock);
-      }
+    const { why, free } = blockedBy(path, lock, created);
+    // A lock that came free is tried for once more, even past the deadline.
+    if (expired || (!free && Date.now() >= deadline)) {
+      throw new Error(`${why}; nothing was written. Try again.`);
     }
-    if (Date.now() >= deadline) {
-      throw new Error(`${blocker}; nothing was written. Try again.`);
-    }
-    Atomics.wait(nap, 0, 0, 5 + Math.floor(Math.random() * 20));
+    expired = Date.now() >= deadline;
+    if (!free) Atomics.wait(nap, 0, 0, 5 + Math.floor(Math.random() * 20));
   }
+}
+
+/** Why a try for the lock failed, and whether the lock is free by now. Takes over an abandoned one. */
+function blockedBy(
+  path: string,
+  lock: string,
+  created: Exclude<Created, { kind: "created" }>,
+): { why: string; free: boolean } {
+  const cannot = `${path} cannot be locked:`;
+  if (created.kind === "transient") {
+    return { why: `${cannot} creating ${lock} failed with ${created.code}`, free: false };
+  }
+  const look = lookAtLock(lock);
+  if (look.kind === "unopenable") {
+    return { why: `${cannot} ${lock} cannot be read (${look.code})`, free: false };
+  }
+  const claim = look.kind === "seen" && isAbandoned(look.lock) ? claimLock(lock, look.lock) : null;
+  if (look.kind === "gone" || claim?.kind === "removed") {
+    const why =
+      created.kind === "late"
+        ? tookTooLong(lock)
+        : `${lock} came free, and another writer took it first`;
+    return { why: `${cannot} ${why}`, free: true };
+  }
+  switch (claim?.kind) {
+    case "claimed":
+      return { why: describeClaim(path, lock, claim.claim, claim.by), free: false };
+    case "late":
+      return {
+        why: `${cannot} ${lock} was left behind, and ${tookTooLong(claim.claim)}`,
+        free: false,
+      };
+    case "failed":
+      return {
+        why: `${cannot} ${lock} was left by a writer that is gone, and taking it over failed on ${claim.file} (${claim.code})`,
+        free: false,
+      };
+    default:
+      return { why: describeHolder(path, look.lock, lock), free: false };
+  }
+}
+
+function tookTooLong(file: string): string {
+  return `creating ${file} took ${UNREADABLE_LOCK_GRACE_MS / 1000} s or longer, so another writer may have taken it for abandoned`;
 }
 
 type Created =
   | { kind: "created"; lock: LockSighting }
   | { kind: "exists" }
+  /** Created, but empty for so long that another writer may have taken it for abandoned. */
+  | { kind: "late" }
   | { kind: "transient"; code: string };
 
 /**
@@ -122,24 +152,33 @@ type Created =
 function tryCreateLock(lock: string): Created {
   if (fs.existsSync(lock)) return { kind: "exists" };
   const token = randomBytes(8).toString("hex");
-  const draft = `${lock}.${token}.tmp`;
+  // Not the lock's name with more added: that name may have no room left for more.
+  const draft = join(dirname(lock), `.kumiki-write-${token}.tmp`);
   const drafted = createFilled(draft, token);
   if (drafted.kind !== "created") return drafted;
+  let linked = false;
   try {
     fs.linkSync(draft, lock);
-    return drafted;
+    linked = true;
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "EEXIST") return { kind: "exists" };
   } finally {
     unlinkQuietly(draft);
   }
-  // Not every filesystem has hard links. There the lock is empty until it is filled in, so one that
-  // took as long as the grace period may be another writer's by now: this writer finds out as for
-  // any lock that exists.
+  if (!linked) return createInPlace(lock, token);
+  // Not the draft's identity: a network filesystem may give each name of one file its own inode.
+  const look = lookAtLock(lock);
+  return look.kind === "seen" && look.lock.content === drafted.lock.content
+    ? { kind: "created", lock: look.lock }
+    : { kind: "exists" };
+}
+
+/** For a filesystem without hard links, where the lock is empty until it is filled in. */
+function createInPlace(lock: string, token: string): Created {
   const startedAt = Date.now();
   const created = createFilled(lock, token);
   const late = Date.now() - startedAt >= UNREADABLE_LOCK_GRACE_MS;
-  return created.kind === "created" && late ? { kind: "exists" } : created;
+  return created.kind === "created" && late ? { kind: "late" } : created;
 }
 
 function createFilled(file: string, token: string): Created {
@@ -289,6 +328,7 @@ export type ClaimResult =
   | { kind: "removed" }
   | { kind: "changed" }
   | { kind: "claimed"; claim: string; by: LockSighting }
+  | { kind: "late"; claim: string }
   | { kind: "failed"; file: string; code: string };
 
 /**
@@ -306,6 +346,9 @@ export function claimLock(lock: string, seen: LockSighting): ClaimResult {
       file = claim;
       const created = tryCreateLock(claim);
       if (created.kind === "transient") return { kind: "failed", file, code: created.code };
+      // Left where it is: another caller may have passed it over and be at work under the next claim,
+      // and with this one gone a third would start beside that caller.
+      if (created.kind === "late") return { kind: "late", claim };
       if (created.kind === "exists") {
         const look = lookAtLock(claim);
         if (look.kind === "gone") continue;

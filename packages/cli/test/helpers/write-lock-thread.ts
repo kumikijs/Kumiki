@@ -19,8 +19,13 @@ process.emitWarning = ((warning: string | Error) =>
 
 const lock = writeLockPath(file);
 const open = fs.openSync;
-// Set once this writer has met the lock, or holds it: its own release opens the lock too.
+const link = fs.linkSync;
+// Set once this writer has met the lock, or holds it: it opens its own lock too.
 let met = false;
+fs.linkSync = (from, to) => {
+  link(from, to);
+  if (to === lock) met = true;
+};
 fs.openSync = (...args: Parameters<typeof fs.openSync>): number => {
   const fd = open(...args);
   if (!met && args[0] === lock) {
