@@ -9,7 +9,7 @@ import {
   listDefs,
   load,
   type OpLogOptions,
-  removeDef,
+  removeDefs,
   renameDef,
   replaceDef,
   requireSourceFile,
@@ -147,18 +147,25 @@ export function registerDefinitionTools(tool: RegisterTool): void {
   tool(
     "kumiki_remove",
     {
-      title: "Remove a definition",
+      title: "Remove definitions",
       description:
-        `Remove a definition. Set cascade=true to ${CASCADE_HELP}. ` +
-        "Without it, removing a definition that has dependents is refused. " +
-        "Returns the new op-id on a `removed <name>` line, followed by one `cascaded <name>` " +
+        `Remove a definition, or several as one op. Set cascade=true to ${CASCADE_HELP}. ` +
+        "Without it, a reference from a definition that is not named is refused; " +
+        "the named ones may reference each other. " +
+        "Returns the new op-id on a `removed <name>, …` line, followed by one `cascaded <name>` " +
         "line for each further definition the cascade took." +
         SKIPPED_LINE_NOTE,
-      inputSchema: { path: z.string(), name: z.string(), cascade: z.boolean().optional() },
+      inputSchema: {
+        path: z.string(),
+        name: z
+          .union([z.string(), z.array(z.string()).nonempty()])
+          .describe("A qualified name, or a list of them to remove together"),
+        cascade: z.boolean().optional(),
+      },
     },
     async ({ path, name, cascade }) =>
       opLogAnswer(
-        (options) => removeDef(absPath(path), name, cascade ?? false, options),
+        (options) => removeDefs(absPath(path), [name].flat(), cascade ?? false, options),
         describeEdit,
       ),
   );

@@ -22,6 +22,7 @@ export {
   editDef,
   patchApplyFile,
   removeDef,
+  removeDefs,
   renameDef,
   replaceDef,
 } from "./mutate/verbs.ts";

@@ -1,6 +1,6 @@
 import { appendFileSync, copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CASCADE_HELP, lockDef } from "@kumikijs/cli";
+import { CASCADE_HELP, lockDef, readOpLog } from "@kumikijs/cli";
 import { feature } from "@kumikijs/examples";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -93,6 +93,13 @@ describe("what an edit tool reports about the edit it made", () => {
       "tile.App",
     ]);
     expect(out).toMatch(OP_ID);
+  });
+
+  it("takes several definitions as one op", async () => {
+    const name = ["app.Counter", "tile.App", "reducer.dec"];
+    const out = (await callOnce("kumiki_remove", { path: file, name })).body;
+    expect(out).toMatch(/^removed app\.Counter, tile\.App, reducer\.dec {2}\(op_\w+\)$/);
+    expect(readOpLog(file)).toMatchObject([{ op: "remove", removed: name }]);
   });
 
   it("describes the cascade as taking the target's dependents", async () => {

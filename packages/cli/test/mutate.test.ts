@@ -200,15 +200,16 @@ describe("editDef: partial edits", () => {
 });
 
 describe("describeEdit: the report an edit gives of itself", () => {
-  it("puts the requested definition on the headline and the rest under it", () => {
+  it("puts the requested definitions on the headline and the rest under it", () => {
     const out = describeEdit({
       op: "remove",
       qname: "slot.count",
       opId: "op_0001",
-      removed: ["slot.count", "app.Counter", "tile.App"],
+      removed: ["slot.count", "slot.step", "app.Counter", "tile.App"],
+      cascaded: ["app.Counter", "tile.App"],
     });
     expect(out.split("\n")).toEqual([
-      "removed slot.count  (op_0001)",
+      "removed slot.count, slot.step  (op_0001)",
       "  cascaded app.Counter",
       "  cascaded tile.App",
     ]);
@@ -216,7 +217,7 @@ describe("describeEdit: the report an edit gives of itself", () => {
 
   it.each([
     [
-      { op: "remove", qname: "app.Counter", opId: "op_0", removed: ["app.Counter"] },
+      { op: "remove", qname: "app.Counter", opId: "op_0", removed: ["app.Counter"], cascaded: [] },
       "removed app.Counter  (op_0)",
     ],
     [{ op: "add", qname: "slot.step", opId: "op_1" }, "added slot.step  (op_1)"],
@@ -262,7 +263,7 @@ describe("describeEdit: the report an edit gives of itself", () => {
     {
       verb: "removeDef",
       run: (file) => removeDef(file, "app.Counter", false),
-      report: { op: "remove", qname: "app.Counter", removed: ["app.Counter"] },
+      report: { op: "remove", qname: "app.Counter", removed: ["app.Counter"], cascaded: [] },
     },
   ])("$verb returns the report of the op it logged", ({ run, report }) => {
     const file = seedCopy(COUNTER);
