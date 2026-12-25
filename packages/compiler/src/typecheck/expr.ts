@@ -3,6 +3,8 @@ import {
   elementType,
   isKnownTypeName,
   nominallyComparable,
+  REENTRY_LIMIT,
+  relationOf,
   typeToString,
   unaliasType,
 } from "../assignable.ts";
@@ -987,6 +989,30 @@ export function pushMismatch(
   pos: Pos,
 ): void {
   errors.push({ code, kind: MISMATCH_KIND[code], message, pos });
+}
+
+/**
+ * Whether a value of type `actual` fits where `declared` is asked for; where it does not, the
+ * mismatch is the caller's to report. A comparison that stopped before its end fits and is W0220.
+ */
+export function fits(
+  actual: TypeExpr,
+  declared: TypeExpr,
+  pos: Pos,
+  sym: SymbolTable,
+  errors: KumikiError[],
+): boolean {
+  const relation = relationOf(actual, declared, sym);
+  if (relation === "unproven") {
+    errors.push({
+      code: "W0220",
+      kind: "unproven-type-match",
+      severity: "warning",
+      message: `Cannot prove that ${typeToString(actual)} fits ${typeToString(declared)}: they nest their type arguments deeper at every level, and comparing them stopped after ${REENTRY_LIMIT} levels with no mismatch found`,
+      pos,
+    });
+  }
+  return relation !== "fails";
 }
 
 /** The scope a `let … in` body is read in: the enclosing one, with the name bound. */

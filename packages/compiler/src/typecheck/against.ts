@@ -1,6 +1,7 @@
 import {
   assignable,
   isKnownTypeName,
+  provenAssignable,
   recordFieldType,
   typeToString,
   unaliasType,
@@ -14,8 +15,8 @@ import {
   declaresNoInput,
   REDUCER_REF,
 } from "../capabilities.ts";
-import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
-import { letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
+import { type Ctx, type KumikiError, type SymbolTable, severityOf } from "./context.ts";
+import { fits, letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
 import { containerRead, openResult } from "./fragment-result.ts";
 import {
   container,
@@ -162,7 +163,7 @@ export function checkAgainst(
   const actual = inferType(e, sym, ctx);
   if (actual === null || !isKnown(actual, sym)) return;
   const want = omittable ? withoutOmitted(d, actual, sym, omittable) : declared;
-  if (!assignable(actual, want ?? declared, sym)) {
+  if (!fits(actual, want ?? declared, e.pos, sym, errors)) {
     mismatch(e, actual);
     return;
   }
@@ -196,7 +197,7 @@ function readsFragmentThere(
   const there = containerRead(declared, sym);
   const [written] = call.args;
   if (open === null || there === null || written === undefined) return false;
-  if (!assignable(open.type, declared, sym)) return false;
+  if (!provenAssignable(open.type, declared, sym)) return false;
   const body = fragmentBody(written, sym, ctx);
   const { scope } = bindFragment(recv, call, body, sym, ctx);
   if (open.at !== null) {
@@ -206,7 +207,9 @@ function readsFragmentThere(
   // An answer that is no such container is reported where the fragment is checked, and not twice.
   const refused: KumikiError[] = [];
   checkAgainst(body, open.type, sym, refused, scope, code);
-  if (refused.length === 0) checkAgainst(body, declared, sym, errors, scope, code);
+  if (!refused.some((r) => severityOf(r) === "error")) {
+    checkAgainst(body, declared, sym, errors, scope, code);
+  }
   return true;
 }
 

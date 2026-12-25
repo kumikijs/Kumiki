@@ -1652,6 +1652,25 @@ fn f(x: Color, y: Size) -> Int = match x with | Red -> match y with | Small -> 1
 
 **修正**：メッセージのとおりに内側の `match` を閉じて、arm を外側の `match` のものにするか、内側のための arm だったならその arm を削除する。
 
+### W0220 `unproven-type-match` (warning)
+
+型が宣言された場所に値が置かれ、2 つの型の比較は不一致を見つけなかったが、最後まで進まずに打ち切られた。打ち切った先に不一致があるかもしれない。これが起きるのは、一方が型引数を段ごとに深く入れ子にする汎化型を適用している、異なる 2 つの型の間だけである。段ごとにまだ出会っていない型の組になり、比較が数える段数には上限がある（[言語 §1.3.6](./language.md#_1-3-6-invariants)）。
+
+```kumiki
+type G(T) = Leaf(T) | Node(G(List(T)))
+type H(T) = Leaf(T) | Node(H(List(T)))
+
+fn convert(g: G(Int)) -> H(Int) = g
+```
+
+では、`G(Int)` と `H(Int)` は比較したすべての段で一致するが、常に次の段がある。
+
+> `Cannot prove that <actual> fits <declared>: they nest their type arguments deeper at every level, and comparing them stopped after 64 levels with no mismatch found`
+
+誤りは見つかっていないので、これは警告である。値は合うものとして扱われ、プログラムはビルドされる。[E0201](#e0201-type-mismatch) や [E0202](#e0202-emit-arg-type-mismatch) が出る場所ならどこでも、値の位置で報告され、手で見比べるべき 2 つの型を示す。上限より前に出会った不一致は、ほかの 2 つの型の場合と同じく、そのエラーになる。分岐やリストの要素に 1 つの型を与えるとき、打ち切られた比較はそれらを同じ型とはしない。共通の型を持たないので、その値を読む側は何も結論しない。
+
+**修正**：両方の場所を 1 つの汎化型で宣言する。同じ汎化型の 2 つの適用は型引数どうしで比べられ、必ず終わる。2 つを別の型にしておきたい場合は、すべての段で一致することを手で確かめる。
+
 ### E0231 `reserved-type-name`
 
 どのプログラムでもすでに型を意味している名前で `type` を宣言している。宣言の位置で、宣言ごとに 1 件報告する。予約された名前は型検査器自身の表であり、3 つのグループに分かれる。メッセージはグループを名指す：

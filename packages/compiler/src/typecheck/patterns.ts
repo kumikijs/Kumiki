@@ -1,6 +1,6 @@
 import {
-  assignable,
   paramSubstitution,
+  provenAssignable,
   substituteType,
   typeToString,
   unaliasType,
@@ -97,7 +97,7 @@ export function firstUnionHolding(
   const hasEveryTag = (u: TypeExpr | null): boolean =>
     u?.kind === "TypeUnion" && tags.every((tag) => u.variants.some((v) => v.name === tag));
   const unions = sym.unionsByTag.get(writtenTag) ?? [];
-  const found = unions.find((u) => hasEveryTag(unaliasType(u, sym)) && assignable(t, u, sym));
+  const found = unions.find((u) => hasEveryTag(unaliasType(u, sym)) && provenAssignable(t, u, sym));
   if (found?.kind !== "TypeApp") return found;
   return appliedTo(found, writtenVariants(t) ?? [], sym, t.pos) ?? found;
 }
