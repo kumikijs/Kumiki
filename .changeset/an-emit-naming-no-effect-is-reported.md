@@ -45,8 +45,6 @@ step on the bootstrap episode, which makes that episode `status: "panic"`.
 The standard effects listed in stdlib.md are not this case. A live mount
 installs the ones its build ships onto `app.effects` before it dispatches
 anything. The server pass installs none, so an emit of a standard effect finds
-no entry there and is skipped without a report, as before — otherwise every
-server render of a program whose `init` emits one would print a panic and ship
-a `"panic"` bootstrap. Hydration does not run `app.init` again, so in an app
-rendered on the server and then hydrated, none of the seven standard effects
-runs when the `init` chain emits it.
+no entry there and is left to the page that hydrates, without a report —
+otherwise every server render of a program whose `init` emits one would print a
+panic and ship a `"panic"` bootstrap.

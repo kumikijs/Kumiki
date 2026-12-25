@@ -1,4 +1,4 @@
-import type { AppShape, MountedApp, TileNode } from "@kumikijs/runtime";
+import type { AppShape, EpisodeStep, MountedApp, ReducerSpec, TileNode } from "@kumikijs/runtime";
 import {
   createEpisodeLogger,
   hydrate,
@@ -7,7 +7,7 @@ import {
   routing,
 } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { boundaryAround } from "./helpers/app.ts";
+import { boundaryAround, lifecycleReducer } from "./helpers/app.ts";
 import { captureConsole } from "./helpers/console.ts";
 import { freshRoot } from "./helpers/dom.ts";
 import { GUEST, type User, userApp, userProvider } from "./helpers/ssr-user-app.ts";
@@ -57,6 +57,13 @@ describe("renderToString", () => {
     expect(result.snapshot.route).toBe("/");
     expect(typeof result.snapshot.renderedAt).toBe("number");
     expect(result.snapshot.bootstrap).toBe(result.bootstrapEpisode);
+  });
+
+  it("leaves `deferred` out of a bootstrap whose chain emitted no standard effect", async () => {
+    const { snapshot } = await renderToString(makeSsrApp(), {
+      providers: { "http.get": userProvider() },
+    });
+    expect(snapshot.bootstrap).not.toHaveProperty("deferred");
   });
 
   it("excludes volatile slots from snapshot.slots", async () => {
@@ -256,6 +263,9 @@ describe("renderToString", () => {
   });
 });
 
+const messageOfPanic = (step: EpisodeStep): string[] =>
+  step.kind === "panic" ? [step.message] : [];
+
 describe("a boundary fallback served by renderToString", () => {
   /** `makeSsrApp` with a root that panics once `loadUser` has landed, caught the way codegen lowers `error-boundary`. */
   const withBoundary = (): AppShape => {
@@ -269,8 +279,11 @@ describe("a boundary fallback served by renderToString", () => {
     return app;
   };
 
-  /** `withBoundary` rendered on the server, then hydrated over the HTML it served by a client with a logger. */
-  async function hydratedOverServed() {
+  /**
+   * `withBoundary` rendered on the server, then hydrated over the HTML it served by a client with a
+   * logger. `onClient` reducers run on the client alone.
+   */
+  async function hydratedOverServed(onClient: ReducerSpec[] = []) {
     const app = withBoundary();
     let n = 0;
     const rendered = await renderToString(app, {
@@ -279,6 +292,7 @@ describe("a boundary fallback served by renderToString", () => {
     });
     // A fresh client starts from the snapshot, not from what the server pass left behind.
     delete app.live;
+    app.reducers = [...app.reducers, ...onClient];
     const target = freshRoot();
     onTestFinished(() => target.remove());
     target.innerHTML = rendered.html;
@@ -323,6 +337,20 @@ describe("a boundary fallback served by renderToString", () => {
     expect(target.textContent).toBe(served);
     expect(logger.list()[0]?.id).toBe(boot.id);
     expect(logger.list()[0]?.steps.filter((s) => s.kind === "panic")).toHaveLength(1);
+  });
+
+  it("gives way to one naming no episode where `app.start` made the boundary catch another panic", async () => {
+    const renamed = lifecycleReducer("app.start", () => ({
+      slots: { user: { id: "u_2", name: "Ann" } },
+      emits: [],
+    }));
+    const { target, logger } = await hydratedOverServed([renamed]);
+    expect(target.textContent).toBe("fallback episode: (none)");
+    const panics = logger.list().map((ep) => [ep.trigger.kind, ep.steps.flatMap(messageOfPanic)]);
+    expect(panics).toEqual([
+      ["ssr.hydrate", ["no avatar for Yui"]],
+      ["lifecycle", ["no avatar for Ann"]],
+    ]);
   });
 
   it("gives way, after hydration, to a fallback naming the episode open around the render", async () => {

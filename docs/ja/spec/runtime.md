@@ -746,7 +746,7 @@ reducer が完了すると、emit された effect 集合がディスパッチ�
 
 この emit については、どちらのパスでも `effect-start` を記録せず、したがって `effect-cancel` も記録しない。policy（[§10.4.3](#_10-4-3-policy-処理)）は effect の性質であり、effect が無ければ emit を遅らせるものも無い。emit は dispatcher に届いたその場で報告され、それを所有する episode はその時点で開いているもの — 発火元の episode、または effect の結果が `.ok` / `.err` reducer のために開き直したもの — である。`app.init` からの emit は拒否された capability と同じ扱いになる：live パスでは episode が無く（`episode-id: None`）、サーバ側では bootstrap episode に記録される。
 
-標準 effect（[stdlib.md §2.6](./stdlib.md#_2-6-標準-effect)）は、live パスでは `app.effects` のキーである。mount は何かを dispatch する前に、そのビルドが含むものをそこに登録する。サーバパスはどれも登録しないので、そこでの標準 effect の emit は `app.effects` に項目を見つけられず、報告なしに飛ばされる — それはそのパスが実行しない effect を名指しているのであって、欠けた effect を名指しているのではない。クライアントもそれを実行しない。hydration は `app.init` を再実行しないからである（[§10.6.1](#_10-6-1-ssr)）。したがって `renderToString` で描画してから hydrate するアプリでは、`app.init` の連鎖で emit された標準 effect はまったく実行されない。
+標準 effect（[stdlib.md §2.6](./stdlib.md#_2-6-標準-effect)）は、live パスでは `app.effects` のキーである。mount は何かを dispatch する前に、そのビルドが含むものをそこに登録する。標準 effect はどれもページ（そのコンソール、場所、スクロール位置、オーバーレイ）に働くので、サーバパスは 1 つも登録しない。`app.init` の連鎖での標準 effect の emit はそこに項目を見つけられないが、報告されない — それはそのパスが実行しない effect を名指しているのであって、欠けた effect を名指しているのではない。ブートストラップエピソードはそれを `deferred` に持ち（[§10.6.1](#_10-6-1-ssr)）、snapshot を hydrate するページがそれを実行する（[§10.6.2](#_10-6-2-hydration)）。hydrate せずに配信しただけのページは 1 つも実行しない。
 
 コンパイラはどの effect も名指さない emit を拒否する（[E0104](./errors.md#e0104-undef-effect-init-not-effect-call)）ので、そのような emit が dispatcher に届く経路は 4 つである。標準 effect のインストーラを省いた `mountCore` ホスト — `builtins` に `installToast` や `installConfirm` を含めない、あるいは `navigate`・`navigate-replace`・`navigate-back`・`scroll-to` のための `routing` を渡さないもの — は、正しくコンパイルされたプログラムがここに到達する唯一の経路であり、live パスでだけ起こる。残りの 3 つは、ホストが組み立てた `AppShape`、codegen 後に書き換えられた `effects` マップ、そして effect を落としながらその emit を残してしまう codegen やプラグインのバグである。
 
@@ -762,7 +762,7 @@ reducer が完了すると、emit された effect 集合がディスパッチ�
 
 step が付く episode は、いま開いている episode ではなく、その emit を**所有する** episode である。default policy では dispatcher は発火元の episode が開いたまま拒否するので、step はそこに落ちる。遅延 policy（[§10.4.3](#_10-4-3-policy-処理)）では launch はタイマーやキューの末尾から、その episode が閉じたずっと後に発火する。それでも step は `effect-start` を確保した episode に落ちなければならず、`episode-id` もそれを名指さなければならない — 「episode 無し」に落ちると、その episode には `effect-start` と `effect-cancel` だけが残り、置き換えられた `debounce` タイマーと見分けがつかなくなる。拒否が `panic` step と `effect-cancel` の両方を生む場合、`panic` step が**先**に来る。cancel は episode を確定させるので、読み手は結果より先に理由に出会う。
 
-名指せる episode が無い唯一の emit は `app.init` からのものである。最初の episode が開く前に dispatch されるため、コンソールと `app.error` には `episode-id: None` を伴って報告される。
+名指せる episode が無い emit は 2 つある。最初の episode が開く前に dispatch される `app.init` からのものと、hydrate するページが `bootstrap.deferred` から dispatch するもの（[§10.6.2](#_10-6-2-hydration)）で、後者の属する episode はサーバがすでに commit している。どちらもコンソールと `app.error` に `episode-id: None` を伴って報告される。
 
 ### 10.4.3 policy 処理
 
@@ -991,6 +991,7 @@ snapshot エンベロープはバージョンを持ち、自身の形を自身�
 - `kumiki` は snapshot のスキーマバージョン（現行は `1`）。別のバージョンを期待するランタイムのクライアントは、snapshot を破棄してフル CSR ブートにフォールバックしなければならない（MUST）。サーバーとクライアントのデプロイがずれても安全に保つためである。
 - `slots` は、宣言に `volatile` 修飾子を持つ slot をすべて除く（[§1.4.1](./language.md#_1-4-1-構文) の修飾子表）：ランタイムは SSR の snapshot 化を永続化と同じシリアライズ境界として扱うので、`volatile` な slot が通信路に書かれることはない。
 - `bootstrap` は `app.init` の因果連鎖をまとめたブートストラップエピソード（[§10.5.1](#_10-5-1-structure-of-an-episode)）、`route` は描画したパス、`renderedAt` は描画した時刻である。
+- 連鎖が emit した標準 effect は、サーバが実行しない（[§10.4.1](#_10-4-1-acceptance)）ので step を記録しない。代わりに `bootstrap` が `steps` と並ぶ `deferred` に持つ：`{"effect": <名前>, "args": [<入力>]}`（`navigate-back()` のように入力なしで emit した effect では `args` は空）を、`app.init` の entry が emit したか、その結果を受けた reducer が emit したかによらず、連鎖が emit した順に並べたリストである。1 つも emit しなかった連鎖は `deferred` を持たず、ほかのエピソードが持つこともない。
 
 ### 10.6.2 Hydration
 
@@ -998,8 +999,11 @@ snapshot エンベロープはバージョンを持ち、自身の形を自身�
 - 初期 slot snapshot を読み込んで signal graph に反映。反映するのはアプリが宣言した slot と同じ名前の entry だけで、ほかの entry は読み飛ばす：このバージョンのアプリが宣言していない名前（別のバージョンを動かすサーバーが送ったものなど）も、`toString`・`constructor`・`__proto__` のようにどのオブジェクトも継承している名前も同じである。アプリがそうした名前で宣言した slot は、ほかの slot と同じく entry を受け取る。`volatile` な slot は宣言した既定値のままである：サーバーはそれを書かず、このバージョンのアプリが `volatile` と宣言した slot と同じ名前の entry（その slot を `volatile` と宣言しないバージョンを動かすサーバーが送ったものなど）も読み飛ばす
   - snapshot の `kumiki` が `1` でなければ、snapshot を捨ててコールドな CSR 起動を行う。その最初の描画は、hydration を締めくくる描画と同じく配信された DOM を置き換えるので、クライアントの木が配信された木と並ぶことはない。`hydrate` はこれを `served: true` を渡した `mount` として行う。snapshot なしで配信したマークアップの上でコールドに起動するホストも同じようにする。
 - event handler を DOM に attach
+- `app.init` は再実行しない。その結果は snapshot がすでに持っているからである。例外は連鎖が emit した標準 effect で、サーバは 1 つも実行していない：マウントが `app.init` を dispatch する位置、つまり `app.start` の直前に、クライアントは `bootstrap.deferred` の各 entry を、サーバが計算した引数のまま順に dispatch する。それ以外の effect を名指す entry は、その名前を挙げたコンソール警告を出して読み飛ばす。したがって `toast` は開き、`log` は出力され、`navigate` は、マウントしたページを開いたルートから動かすのと同じように、ページをサーバが描画したルートから動かす。それぞれの結果は、その effect 自身の `.ok` / `.err` reducer に届く。パスだけで決まるリダイレクトは静的リダイレクト（[ルーティング §3.10](./routing.md#_3-10-redirects-static)）で書くほうがよい。サーバは描画の前にそれをたどる
 - `app.start` reducer を発火（注意：SSR 中は実行しない、hydration 後のみ）
-- hydration を締めくくる描画が配信された DOM を置き換える。この描画を囲んで開いている episode は無い。それが組み直す `error-boundary` の fallback は、HTML に配信された fallback と同じくブートストラップエピソードの id を `episode-id` として持ち（[§10.6.1](#_10-6-1-ssr)）、step を記録しない：ブートストラップエピソードはすでに commit されており、サーバーが記録した step を持っている。したがって hydration 後のページは、サーバーが配信したのと同じ fallback を表示する。それ以降の描画は、境界が捕捉した panic をマウントと同じように記録する（[§10.5.1](#_10-5-1-structure-of-an-episode)）。
+- 現在のルートがマッチするすべてのパターン（[ルーティング §3.4](./routing.md#_3-4-ルートライフサイクル)）の `route.enter` を、CSR 起動と同じく `app.start` の後に発火する。ただし、deferred の `navigate` か `app.start` の reducer が emit した `navigate` がすでにルートに入っていれば発火しない
+- したがってクライアントで観測される順序は `app.episodes() = [bootstrap, app.start のエピソード, route.enter のエピソード..., ユーザー操作のエピソード...]` である。`route.enter` のエピソードは連鎖が走らせる reducer ごとに 1 つで、親のものが先に来る。deferred の effect が dispatch されるときに走らせる reducer のエピソードは、bootstrap と `app.start` のエピソードの間に開く：`navigate` の `route.leave` と `route.enter` の reducer（このとき初期ルートの `route.enter` のエピソードは後に続かない）と、capability の拒否を知らされた `app.error` の reducer である。hydration の境界でエピソードの連続性は保たれる — `ssr.hydrate` と `app.start` の間に空白は無く、init の effect が重複することもない。deferred の effect の結果で走る reducer は、マウントの後と同じく、結果が届いたときに自分のエピソードを開く
+- hydration を締めくくる描画が配信された DOM を置き換える。この描画を囲んで開いている episode は無い。ブートストラップエピソードが同じ `location` と `message` の step を持つ panic について、それが組み直す `error-boundary` の fallback は、HTML に配信された fallback と同じくブートストラップエピソードの id を `episode-id` として持ち（[§10.6.1](#_10-6-1-ssr)）、step を記録しない：ブートストラップエピソードはすでに commit されており、サーバーが記録した step を持っている。したがって hydration 後のページは、サーバーが配信したのと同じ fallback を表示する。それ以外の panic の fallback（deferred の `navigate` が移った先のルートでのものや、`app.start` の reducer が書き込んだ slot によるものなど）は、マウントを締めくくる描画と同じくエピソードを名指さず、`episode-id` は `None` である。それ以降の描画は、境界が捕捉した panic をマウントと同じように記録する（[§10.5.1](#_10-5-1-structure-of-an-episode)）。
 - 自動マウントするバンドル（`kumiki build` の `app.js`、または `exportApp` なしの `compile`）は、ルータを読むのと同じシームで hydration する：`globalThis.__kumikiMount`（[ルーティング §3.3.4](./routing.md#_3-3-4-ルータソース-history-と-memory)）をマウントオプションに展開する。したがって `renderToString` の `html` を `#root` の中に配信するページは、バンドルを読み込む前に次を設定すれば hydration できる：
 
   ```js
