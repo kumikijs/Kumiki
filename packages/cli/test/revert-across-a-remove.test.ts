@@ -155,6 +155,18 @@ describe("a definition put back by reverting its remove", () => {
     expect(snapshot(file)).toEqual(before);
   });
 
+  it("is another definition when the log line of its remove has no op id", () => {
+    const file = seed(COUNT);
+    const { opId: replace } = replaceDef(file, "slot.count", "Int = 1");
+    const { opId: remove } = removeDef(file, "slot.count", false);
+    addDef(file, "slot", "count", "Int = 99");
+    rewriteLogEntry(file, remove, (e) => {
+      delete e["op-id"];
+    });
+    expect(() => patchRevert(file, replace)).toThrowError(/which is no longer in the file/);
+    expect(view(file, "slot.count")).toBe("slot count : Int = 99");
+  });
+
   it("is each member of a cascade the revert put back", () => {
     const file = seed(`${COUNT}tile Show = text(count.show)\n`);
     const { opId: onTile } = replaceDef(file, "tile.Show", 'text("n " + count.show)');
