@@ -284,14 +284,40 @@ tile App = column(Bump, Boom, text("n: " + n.show))`);
         steps: [
           { do: { dispatch: "bump" }, expect: { errorIncludes: ["the logger broke"] } },
           { do: { dispatch: "bump" }, expect: { actionErrorIncludes: ["the logger broke"] } },
+          { do: { dispatch: "bump" }, expect: { errorIncludes: ["bump"] } },
         ],
       },
       { episodeLogger: broken() },
     );
-    expect(report.steps.map((s) => s.ok)).toEqual([true, false]);
+    expect(report.steps.map((s) => s.ok)).toEqual([true, false, false]);
     expect(report.steps[1]?.failures).toEqual([
       'expected the action to be refused for "the logger broke", but it ran',
     ]);
+    // The step wrote "bump", and the app never said it.
+    expect(report.steps[2]?.failures).toEqual([
+      expect.stringContaining('expected an error including "bump" but got: '),
+    ]);
+  });
+});
+
+describe("a navigate to the page's own origin, written in full", () => {
+  it("is a place in the app, as it is for the router", async () => {
+    const app = await loadSource(`tile Home  = text("the home page")
+tile About = text("the about page")
+app Pages
+    caps   = []
+    routes = {"/" -> Home, "/about" -> About, "/404" -> Home}
+    init   = []
+`);
+    const report = await run(app, {
+      steps: [
+        {
+          do: { navigate: `${location.origin}/about` },
+          expect: { domIncludes: ["the about page"] },
+        },
+      ],
+    });
+    expect(report.ok, failureDetail(report)).toBe(true);
   });
 });
 

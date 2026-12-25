@@ -171,19 +171,24 @@ export async function runScenario(
       diagBuf.length = 0;
       const actionDesc = step.do ? describeAction(step.do) : undefined;
       let fault: StepFault | undefined;
+      let threw: ReportedError | undefined;
       if (step.do) {
         try {
           performAction(step.do, root, opened, dispatchable);
         } catch (e) {
           if (e instanceof ActionNotRun) fault = notRun(e);
-          else errorBuf.push(`${actionDesc} threw: ${errStr(e)}`);
+          else {
+            threw = { said: errStr(e), line: `${actionDesc} threw: ${errStr(e)}` };
+            errorBuf.push(threw.line);
+          }
         }
         await settle(settleMs + ("wait" in step.do ? step.do.wait : 0), opts.signal);
       }
-      const expected = errorBuf.filter((e) =>
-        (step.expect?.errorIncludes ?? []).some((s) => e.includes(s)),
-      );
-      const unexpected = errorBuf.filter((e) => !expected.includes(e));
+      const all = errorBuf.map((line) => (line === threw?.line ? threw : { said: line, line }));
+      const claimed = (e: ReportedError): boolean =>
+        (step.expect?.errorIncludes ?? []).some((s) => e.said.includes(s));
+      const expected = all.filter(claimed).map((e) => e.line);
+      const unexpected = all.filter((e) => !claimed(e)).map((e) => e.line);
       const verdict = judgeRefusal(step.expect?.actionErrorIncludes ?? [], fault);
       // Read once: the assertions match this text, and the trace's `domText` shows it with whitespace collapsed.
       const text = rendered();
@@ -194,10 +199,7 @@ export async function runScenario(
         [...emitBuf],
         app,
         text,
-        [
-          ...verdict.failures,
-          ...evaluateExpect(step.expect, { all: errorBuf, unexpected }, app, text),
-        ],
+        [...verdict.failures, ...evaluateExpect(step.expect, { all, unexpected }, app, text)],
         [...diagBuf],
         expected,
         verdict.claimed === undefined ? fault?.message : undefined,
@@ -384,7 +386,7 @@ function performAction(
     return;
   }
   if ("navigate" in a) {
-    const fault = navigateFault(a.navigate);
+    const fault = navigateFault(a.navigate, location);
     if (fault) throw new ActionNotRun(fault);
     requireSeam(app, "_navigate", describeAction(a))(a.navigate);
     return;
@@ -472,10 +474,15 @@ function performAction(
   unhandledAction(a);
 }
 
+/**
+ * An error of a step: the `line` its trace shows, and what the app `said`, which `errorIncludes`
+ * matches. They differ where the line also names the step's own action.
+ */
+type ReportedError = { said: string; line: string };
+
 function evaluateExpect(
   expect: Expect | undefined,
-  // One object rather than two adjacent `string[]`s: swapping them would still compile and would quietly invert what `noErrors` and `errorIncludes` mean.
-  reported: { all: string[]; unexpected: string[] },
+  reported: { all: ReportedError[]; unexpected: string[] },
   app: AppShape,
   text: string,
 ): string[] {
@@ -485,10 +492,10 @@ function evaluateExpect(
     failures.push(`expected no errors but got: ${reported.unexpected.join("; ")}`);
   }
   for (const s of expect.errorIncludes ?? []) {
-    if (!reported.all.some((e) => e.includes(s))) {
+    if (!reported.all.some((e) => e.said.includes(s))) {
       failures.push(
         `expected an error including "${s}" but got: ${
-          reported.all.length > 0 ? reported.all.join("; ") : "none"
+          reported.all.map((e) => e.line).join("; ") || "none"
         }`,
       );
     }

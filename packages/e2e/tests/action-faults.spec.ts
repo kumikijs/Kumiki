@@ -121,6 +121,14 @@ test("choose fails when the options move between finding one and taking it", asy
   expect(report.steps[0]?.state.pick).toBe("c");
 });
 
+const NAVIGATE_SOURCE = `tile Home  = text("the home page")
+tile About = text("the about page")
+app Pages
+    caps   = []
+    routes = {"/" -> Home, "/about" -> About, "/404" -> Home}
+    init   = []
+`;
+
 const DISPATCH_SOURCE = `slot log : Text = ""
 reducer addTodoItem on=ui.click(AddBtn)       do= log := log + "add;"
 reducer scopedMiss  on=ui.click(AddBtn#other) do= log := log + "miss;"
@@ -193,6 +201,22 @@ test("a throw out of the app under a navigate is the app's error", async ({ page
   expect(report.steps[0]?.errors).toContain("navigate /next threw: the history is full");
 });
 
+test("a navigate to the app's own address, written in full, is a place in the app", async ({
+  page,
+}) => {
+  const report = await runOnPage(page, NAVIGATE_SOURCE, {
+    steps: [
+      {
+        do: { navigate: "http://kumiki.local/about" },
+        expect: { domIncludes: ["the about page"] },
+      },
+    ],
+  });
+  expect(report.steps.map((s) => [s.actionError, s.errors, s.failures])).toEqual([
+    [undefined, [], []],
+  ]);
+});
+
 test("a page that goes away under the action is the browser's failure", async ({ page }) => {
   // Stands in for a navigation landing while the page is asked: the runner's first question for a
   // `{dispatch}` is the one that finds the page gone.
@@ -210,4 +234,44 @@ test("a page that goes away under the action is the browser's failure", async ({
   expect(report.steps[0]?.driverError).toContain("Execution context was destroyed");
   expect(report.steps[0]?.actionError).toBeUndefined();
   expect(report.steps[0]?.errors).toEqual([]);
+});
+
+test("a page that is lost under the action fails that step, and ends the run", async ({ page }) => {
+  await page.exposeFunction("closeThePage", () => page.close());
+  await page.addInitScript(() => {
+    // The dispatch never answers, so the page closes under it.
+    history.pushState = () => {
+      void (window as unknown as { closeThePage(): Promise<void> }).closeThePage();
+      for (const until = Date.now() + 2000; Date.now() < until; );
+    };
+  });
+  const report = await runOnPage(page, NAVIGATE_SOURCE, {
+    steps: [
+      { do: { wait: 0 }, expect: { domIncludes: ["the home page"] } },
+      { label: "leave", do: { navigate: "/about" }, expect: { domIncludes: ["the about page"] } },
+      { do: { navigate: "/" } },
+    ],
+  });
+  expect(report.ok).toBe(false);
+  expect(report.steps.map((s) => s.ok)).toEqual([true, false]);
+  expect(report.steps[1]).toMatchObject({
+    label: "leave",
+    action: "navigate /about",
+    failures: [],
+  });
+  expect(report.steps[1]?.driverError).toContain("has been closed");
+});
+
+test("a page that crashes under the action fails that step", async ({ page }) => {
+  const evaluate = page.evaluate.bind(page);
+  page.evaluate = (async (...args: Parameters<typeof evaluate>) => {
+    page.evaluate = evaluate;
+    await page.goto("chrome://crash").catch(() => {});
+    return evaluate(...args);
+  }) as typeof page.evaluate;
+  const report = await runOnPage(page, NAVIGATE_SOURCE, {
+    steps: [{ do: { navigate: "/about" } }],
+  });
+  expect(report.steps).toHaveLength(1);
+  expect(report.steps[0]?.driverError).toContain("crashed");
 });

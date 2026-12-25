@@ -15,6 +15,7 @@ import {
   navigateFault,
   notRun,
   partialMatch,
+  type RefusalVerdict,
   RUNTIME_OVERLAY_SELECTORS,
   type ScenarioStep as RuntimeScenarioStep,
   readControl,
@@ -252,6 +253,12 @@ async function serveScenario(
       const actionDesc = step.do ? describeAction(step.do) : undefined;
       let fault: StepFault | undefined;
       let driverError: string | undefined;
+      let lost = false;
+      const gone = (e: unknown): void => {
+        if (!driverFailed(e)) throw e;
+        driverError ??= messageOf(e);
+        lost = true;
+      };
       if (step.do) {
         try {
           await performAction(page, step.do);
@@ -261,7 +268,7 @@ async function serveScenario(
           else if (driverFailed(e)) driverError = messageOf(e);
           else fault = { message: messageOf(e) };
         }
-        await page.waitForTimeout(settleMs);
+        await page.waitForTimeout(settleMs).catch(gone);
       }
       const state = (await page.evaluate(stateFn).catch(() => ({}))) as Record<string, unknown>;
       // Each element's text apart, in document order, as at the scenario tier.
@@ -274,11 +281,17 @@ async function serveScenario(
           STEP_TEXT,
         )
         .catch(() => "");
-      const verdict = judgeRefusal(step.expect?.actionErrorIncludes ?? [], fault);
-      const failures = [
-        ...verdict.failures,
-        ...(await evaluateExpect(page, step.expect, errorBuf, state, visibleText)),
-      ];
+      const verdict: RefusalVerdict =
+        driverError === undefined
+          ? judgeRefusal(step.expect?.actionErrorIncludes ?? [], fault)
+          : { failures: [] };
+      const failures = [...verdict.failures];
+      if (!lost) {
+        await evaluateExpect(page, step.expect, errorBuf, state, visibleText).then(
+          (more) => failures.push(...more),
+          gone,
+        );
+      }
       const actionError = verdict.claimed === undefined ? fault?.message : undefined;
       const r: StepResult = {
         ok:
@@ -297,11 +310,14 @@ async function serveScenario(
       if (step.label !== undefined) r.label = step.label;
       if (actionDesc !== undefined) r.action = actionDesc;
       steps.push(r);
+      // With no page there is nothing for the steps after this one to run on.
+      if (lost) break;
     }
   } finally {
     page.off("console", onConsole);
     page.off("pageerror", onPageError);
-    await page.unroute(KUMIKI_ROUTE_GLOB, onRoute);
+    // Rejects once the page is gone, over the report of the step that lost it.
+    await page.unroute(KUMIKI_ROUTE_GLOB, onRoute).catch(() => {});
   }
 
   return { ok: steps.every((s) => s.ok), steps };
@@ -457,7 +473,7 @@ export async function performAction(page: Page, a: Action): Promise<void> {
     return;
   }
   if ("navigate" in a) {
-    const leaves = navigateFault(a.navigate);
+    const leaves = navigateFault(a.navigate, new URL(page.url()));
     if (leaves) throw new ActionNotRun(leaves);
     const navigated = await page.evaluate((path: string) => {
       if (typeof window.__kumikiApp?._navigate !== "function") return { seam: false };
