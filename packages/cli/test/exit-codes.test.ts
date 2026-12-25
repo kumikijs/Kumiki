@@ -170,6 +170,16 @@ describe("a file that does not parse", () => {
     expect(readFileSync(log, "utf8")).toBe(`${setCount}\n`);
   });
 
+  it("is refused by add even when the new definition would close what it left open", SPAWN, () => {
+    const open = 'slot s : Text = "a';
+    const file = seed(open);
+    const { stderr, code } = runCli(["add", file, "slot", "x", 'Int = 1 # "']);
+    expect(stderr).toContain("Lex error at 1:17: Unterminated string");
+    expect(code).toBe(1);
+    expect(readFileSync(file, "utf8")).toBe(open);
+    expect(readdirSync(dirname(file))).toEqual(["app.kumiki"]);
+  });
+
   it("exits 0 from view --history, which reads only the op log", SPAWN, () => {
     const file = write("unparsable-history.kumiki", UNPARSABLE);
     expect(runCli(["view", file, count, "--history"])).toMatchObject({
