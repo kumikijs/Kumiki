@@ -135,6 +135,17 @@ test("a key the keyboard does not have fails the step, naming it", async ({ page
   expect(report.steps[0]?.actionError).toContain('Unknown key: "Entr"');
 });
 
+test("a key pressed with a modifier that fails lets the modifier go", async ({ page }) => {
+  const report = await runOnPage(page, PRESS_SOURCE, {
+    steps: [
+      { do: { key: "#note", value: "Control+Entr" } },
+      { do: { key: "#note", value: "k" }, expect: { state: { note: "k" } } },
+    ],
+  });
+  expect(report.steps[0]?.actionError).toContain('Unknown key: "Entr"');
+  expect(report.steps[1]?.failures).toEqual([]);
+});
+
 test("a hover on an element another one covers fails the step", async ({ page }) => {
   const report = await runOnPage(page, PRESS_SOURCE, {
     steps: [{ do: { hover: "#under" }, expect: { state: { entered: 0 } } }],

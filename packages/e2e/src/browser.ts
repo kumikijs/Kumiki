@@ -465,7 +465,15 @@ export async function performAction(page: Page, a: Action): Promise<void> {
           "reaches another element — key targets an element that takes focus",
       );
     }
-    await target.press(a.value, { timeout: 3000 });
+    try {
+      await target.press(a.value, { timeout: 3000 });
+    } catch (e) {
+      // A press that fails part-way leaves its modifiers down for every step after it.
+      for (const held of a.value.split("+").slice(0, -1)) {
+        await page.keyboard.up(held).catch(() => {});
+      }
+      throw e;
+    }
     return;
   }
   if ("hover" in a) {
