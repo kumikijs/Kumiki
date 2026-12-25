@@ -124,8 +124,11 @@ const RANGE: RequestField = {
   type: appType("Option", appType("IndexRange", unknownType(NO_POS))),
 };
 
-const HTTP_READ = [field("url"), field("headers"), field("query"), DECODE];
-const HTTP_SEND = [field("url"), field("headers"), field("query"), field("body"), DECODE];
+// The type `app.http.headers` has: the handler merges the two, name by name.
+const HEADERS: RequestField = { name: "headers", type: textMap };
+
+const HTTP_READ = [field("url"), HEADERS, field("query"), DECODE];
+const HTTP_SEND = [field("url"), HEADERS, field("query"), field("body"), DECODE];
 
 /** What the built-in `storage.read` / `session.read` handler reads, which codegen hands it. */
 export const STORAGE_READ_FIELDS: readonly RequestField[] = [field("key"), DECODE];
