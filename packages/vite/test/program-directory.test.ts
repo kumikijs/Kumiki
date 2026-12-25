@@ -48,6 +48,15 @@ function project(files: Record<string, string> = FILES): { root: string; program
   return { root, program };
 }
 
+/**
+ * Adds a file to `program`, in a directory of its own that is made anew each time: a watcher reads a
+ * directory before it watches it, and what is made in between it reports only once it is made again.
+ */
+function addFile(program: string): void {
+  rmSync(join(program, "more"), { recursive: true, force: true });
+  write(program, { "more/slots.kumiki": "slot later : Int = 0\n" });
+}
+
 let server: ViteDevServer | undefined;
 afterEach(async () => {
   await server?.close();
@@ -99,7 +108,7 @@ describe("importing a program in several files", () => {
       await vi.waitFor(() => expect(built()).toContain("tiles"), { timeout: 10_000 });
       await vi.waitFor(
         () => {
-          write(program, { "more/slots.kumiki": "slot later : Int = 0\n" });
+          addFile(program);
           expect(built()).toContain("later");
         },
         { timeout: 10_000, interval: 500 },
@@ -320,11 +329,7 @@ describe("a program in several files under the dev server", () => {
       (program) => write(program, { "view/tiles.kumiki": 'tile App = column(text("changed"))\n' }),
       /"changed"/,
     ],
-    [
-      "a file is added to it",
-      (program) => write(program, { "more/slots.kumiki": "slot later : Int = 0\n" }),
-      /later/,
-    ],
+    ["a file is added to it", addFile, /later/],
     [
       "one of its files is gone",
       (program) => rmSync(join(program, "view/tiles.kumiki"), { force: true }),
@@ -371,12 +376,15 @@ describe("a program in several files under the dev server", () => {
     const file = join(program, "view/tiles.kumiki");
     const reloadedBy = (path: string) =>
       expect.objectContaining({ type: "full-reload", triggeredBy: path });
-    writeFileSync(lock, "");
-    await vi.waitFor(() =>
-      expect(vite.watcher.getWatched()[dirname(lock)]).toContain(basename(lock)),
-    );
-    writeFileSync(file, 'tile App = column(text("changed"))\n');
-    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(reloadedBy(file)));
+    const until = (seen: () => void) => vi.waitFor(seen, { timeout: 10_000, interval: 100 });
+    await until(() => {
+      writeFileSync(lock, "");
+      expect(vite.watcher.getWatched()[dirname(lock)]).toContain(basename(lock));
+    });
+    await until(() => {
+      writeFileSync(file, 'tile App = column(text("changed"))\n');
+      expect(send).toHaveBeenCalledWith(reloadedBy(file));
+    });
     expect(send).not.toHaveBeenCalledWith(reloadedBy(lock));
   });
 });
