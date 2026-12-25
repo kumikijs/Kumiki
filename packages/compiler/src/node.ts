@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseCapabilityManifest } from "./capabilities.ts";
-import { joinFiles } from "./program-files.ts";
+import { FILE_MARK, joinFiles } from "./program-files.ts";
 
 export { parseEpisodeLogText } from "./episode-log.ts";
 
@@ -25,10 +25,24 @@ export function isProgramFilePath(path: string): boolean {
   return path.endsWith(".kumiki") && !path.split("/").some((name) => name.startsWith("."));
 }
 
+/**
+ * The program directories, going by their names, that what is at `path` belongs to: as one of their
+ * files, or as a directory of them that is a program too. The nearest is first.
+ */
+export function programsAround(path: string): string[] {
+  const out: string[] = [];
+  for (let dir = dirname(path); dirname(dir) !== dir; dir = dirname(dir)) {
+    if (dir.endsWith(".kumiki") && isProgramFilePath(pathFrom(dir, path))) out.push(dir);
+  }
+  return out;
+}
+
+const pathFrom = (dir: string, path: string): string => relative(dir, path).split(sep).join("/");
+
 /** The files of the program directory `dir`, at any depth, as paths from it. */
 export function programFilePaths(dir: string): string[] {
   return readdirSync(dir, { recursive: true, withFileTypes: true })
-    .map((e) => relative(dir, join(e.parentPath, e.name)).split(sep).join("/"))
+    .map((e) => pathFrom(dir, join(e.parentPath, e.name)))
     .filter(
       (path) =>
         isProgramFilePath(path) &&
@@ -38,7 +52,13 @@ export function programFilePaths(dir: string): string[] {
 
 /** The text of the program at `path`: a file's, or a program directory's files joined. */
 export function readProgram(path: string): string {
-  if (!isProgramDirectory(path)) return readFileSync(path, "utf8");
+  if (!isProgramDirectory(path)) {
+    const text = readFileSync(path, "utf8");
+    if (text.startsWith(FILE_MARK)) {
+      throw new Error(`${path} starts with the control character U+001C, which no program does`);
+    }
+    return text;
+  }
   return joinFiles(
     programFilePaths(path).map((file) => ({
       path: file,

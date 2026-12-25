@@ -121,6 +121,7 @@ export function lex(source: string): Token[] {
     }
     if (several && c === FILE_MARK) {
       const end = source.indexOf("\n", i);
+      if (end === -1) throw new LexError(`Unexpected character "${c}"`, pos());
       const path = source.slice(i + 1, end);
       file = path === "" ? undefined : { path, markLine: line };
       advance(end + 1 - i);

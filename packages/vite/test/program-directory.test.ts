@@ -252,6 +252,34 @@ describe("importing a program in several files", () => {
   });
 });
 
+describe("a program in several files that `server.fs` keeps from the page", () => {
+  const url = (program: string): string => `/@fs/${normalizePath(program).replace(/^\//, "")}`;
+  /** A dev server that allows its own project alone, and a program in another one. */
+  async function fenced() {
+    const { program } = project();
+    const { root } = project();
+    const vite = await serve(root, {}, { hmr: false, fs: { allow: [root] } });
+    return { root, program, vite };
+  }
+
+  it("is not served", async () => {
+    const { program, vite } = await fenced();
+    await expect(vite.transformRequest(url(program))).rejects.toThrow(/Failed to load url/);
+  });
+
+  it("is served once a module of the project imports it", async () => {
+    const { root, program, vite } = await fenced();
+    write(root, { "src/main.ts": `import App from ${JSON.stringify(url(program))};\nApp;\n` });
+    await vite.transformRequest("/src/main.ts");
+    expect((await vite.transformRequest(url(program)))?.code).toContain('"tiles"');
+  });
+
+  it("is loaded on the server, as a file is", async () => {
+    const { program, vite } = await fenced();
+    expect((await vite.transformRequest(url(program), { ssr: true }))?.code).toContain('"tiles"');
+  });
+});
+
 describe("a program in several files under the dev server", () => {
   /**
    * The watcher reports no edit made before it has read the directory, which it says of each file but

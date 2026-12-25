@@ -87,6 +87,16 @@ describe("the text of a program in several files", () => {
   });
 });
 
+describe("a mark that no line break ends", () => {
+  it.each([
+    ["on its own", "\u001C", "1:1"],
+    ["with the start of a path", "\u001Capp.kumiki", "1:1"],
+    ["after a file", `${joinFiles([file("a.kumiki", "")])}\n\u001Cb.kumiki`, "a.kumiki:2:1"],
+  ])("is refused %s", (_what, source, at) => {
+    expect(() => lex(source)).toThrow(`Lex error at ${at}: Unexpected character "\u001C"`);
+  });
+});
+
 describe("a program in several files", () => {
   const SLOTS = file("slots.kumiki", "slot n : Int = 0\n");
   const TILES = file("tiles.kumiki", "\ntile App = column(text(n))\n");

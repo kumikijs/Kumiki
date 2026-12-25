@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   type CompileResult,
@@ -16,13 +16,14 @@ import {
   CapabilityManifestError,
   describeCapabilitySearch,
   isProgramDirectory,
-  isProgramFilePath,
   nodeRuntimeBundleReader,
   programFilePaths,
+  programsAround,
   readProgram,
   resolveBuiltinIcons,
   resolveCapabilityManifest,
 } from "@kumikijs/compiler/node";
+import * as vite from "vite";
 import {
   type Environment,
   normalizePath,
@@ -101,23 +102,42 @@ function kumikiFile(id: string): string | null {
   return VITE_QUERY_RE.test(id.slice(q)) ? null : file;
 }
 
-/** The directories a program can be that `file` is one of the files of. */
-function programsAbove(file: string): string[] {
-  const out: string[] = [];
-  for (let dir = dirname(file); dirname(dir) !== dir; dir = dirname(dir)) {
-    if (KUMIKI_RE.test(dir) && isProgramFilePath(normalizePath(relative(dir, file)))) {
-      out.push(normalizePath(dir));
-    }
-  }
-  return out;
+/** The module ids of the program directories `file` is one of the files of. */
+const programsOf = (file: string): string[] => programsAround(file).map(normalizePath);
+
+/** Whether a module is one that the server runs, which the hook's options say before Vite had environments. */
+function isForServer(
+  environment: Environment | undefined,
+  options: { ssr?: boolean | undefined } | undefined,
+): boolean {
+  return environment === undefined
+    ? options?.ssr === true
+    : environment.config.consumer === "server";
+}
+
+/** Whether the page may be given what is at `path`, which `server.fs` says. */
+function isServed(server: ViteDevServer, path: string): boolean {
+  // Not every release of Vite 5 has the newer of the two, and none takes it a configuration.
+  return server.environments === undefined
+    ? vite.isFileServingAllowed(path, server)
+    : vite.isFileLoadingAllowed(server.config, path);
 }
 
 /**
- * How `config` resolves an import, in `environment`; `undefined` before Vite had environments. Vite
- * writes the condition of its mode as both of the modes, and takes `import` as given.
+ * How `config` resolves an import, in `environment`. Vite writes the condition of its mode as both
+ * of the modes, and takes `import` as given. Before it had environments, it took more as given.
  */
-function importRules(config: ResolvedConfig, environment: Environment | undefined): ImportRules {
-  const { conditions } = (environment?.config ?? config).resolve;
+function importRules(
+  config: ResolvedConfig,
+  environment: Environment | undefined,
+  forServer: boolean,
+): ImportRules {
+  const conditions = environment?.config.resolve.conditions ?? [
+    "development|production",
+    "module",
+    forServer ? "node" : "browser",
+    ...config.resolve.conditions,
+  ];
   const mode = config.isProduction ? "production" : "development";
   return {
     root: config.root,
@@ -211,7 +231,7 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
         const directory = importedDirectory(
           written,
           importer,
-          importRules(config, this.environment),
+          importRules(config, this.environment, isForServer(this.environment, opts)),
         );
         return directory === null ? null : normalizePath(directory);
       }
@@ -219,9 +239,17 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
       const own = await this.resolve(source, importer, { ...opts, skipSelf: true });
       return own ? null : pluginLocalRuntime(this);
     },
-    load(id) {
+    load(id, opts) {
       const directory = kumikiFile(id);
       if (directory === null || !isProgramDirectory(directory)) return null;
+      // Vite asks this of a file it reads itself, for a page and not for code that the server runs.
+      if (
+        server !== undefined &&
+        !isForServer(this.environment, opts) &&
+        !isServed(server, directory)
+      ) {
+        return null;
+      }
       for (const file of programFilePaths(directory)) this.addWatchFile(join(directory, file));
       // A file the program gets later is not one of those. To the dev server a watched file is also
       // an import of the module, and this module would be importing itself.
@@ -232,12 +260,12 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
     // The module of a program directory is the directory's, so Vite finds none for a file of it.
     watchChange(id) {
       if (server === undefined) return;
-      for (const directory of programsAbove(id)) {
+      for (const directory of programsOf(id)) {
         for (const graph of moduleGraphsOf(server)) graph.onFileChange(directory);
       }
     },
     hotUpdate({ file, modules }) {
-      const programs = programsAbove(file).flatMap((dir) => [
+      const programs = programsOf(file).flatMap((dir) => [
         ...(this.environment.moduleGraph.getModulesByFile(dir) ?? []),
       ]);
       return programs.length === 0 ? undefined : [...new Set([...modules, ...programs])];

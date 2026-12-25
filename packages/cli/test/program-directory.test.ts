@@ -16,6 +16,7 @@ import {
   findReferences,
   listDefs,
   load,
+  lockDef,
   patchApplyFile,
   patchRevert,
   readOpLog,
@@ -23,6 +24,7 @@ import {
   renameDef,
   replaceDef,
   runFixFromTest,
+  unlockDef,
   viewDef,
   viewHash,
 } from "@kumikijs/cli";
@@ -263,6 +265,43 @@ describe("editing a program in several files", () => {
     const tmp = `count/tiles.kumiki.kumiki-write-${process.pid}-${threadId}.tmp`;
     mkdirSync(join(dir, tmp));
     expect(refusal(dir, () => renameDef(dir, "slot.n", "count"))).toContain("EISDIR");
+  });
+});
+
+describe("a write to one file of a program in several", () => {
+  const FILE = "count/slots.kumiki";
+  const ops = (): string => seed('{"op":"remove","layer":"slot","name":"step"}\n', "ops.jsonl");
+
+  it.each<[string, (path: string) => unknown]>([
+    ["add", (path) => addDef(path, "slot", "max", "Int = 9")],
+    ["replace", (path) => replaceDef(path, "slot.n", "Int = 1")],
+    ["edit", (path) => editDef(path, "slot.n", { find: "0", replace: "1" })],
+    ["rename", (path) => renameDef(path, "slot.n", "total")],
+    ["remove", (path) => removeDef(path, "slot.n", false)],
+    ["patch apply", (path) => patchApplyFile(path, ops())],
+    ["patch revert", (path) => patchRevert(path, "op-1")],
+    ["lock", (path) => lockDef(path, "agent-1", "slot.n")],
+    ["unlock", (path) => unlockDef(path, "agent-1")],
+  ])("is refused by %s, which names the program", (_verb, write) => {
+    const dir = program();
+    expect(refusal(dir, () => write(join(dir, FILE)))).toBe(
+      `"${join(dir, FILE)}" is one file of the program "${dir}": name that directory in its place, whose locks and op log are the program's`,
+    );
+    expect(readdirSync(join(dir, "count")).sort()).toEqual(["slots.kumiki", "tiles.kumiki"]);
+  });
+
+  it("is refused by fix", () => {
+    const dir = program({ [FILE]: `${FILES[FILE]}\nreducer up on=app.start do= n := n + stepp\n` });
+    const result = applyFixPlan(join(dir, FILE), undefined);
+    expect(result).toMatchObject({ applied: 0, writeError: expect.stringContaining(dir) });
+    expect(readFiles(dir)[FILE]).toContain("stepp");
+  });
+
+  it("is made when the directory is a project, which its package.json says", () => {
+    const dir = program();
+    writeFileSync(join(dir, "package.json"), "{}");
+    renameDef(join(dir, FILE), "slot.step", "stride");
+    expect(readFiles(dir)[FILE]).toContain("slot stride");
   });
 });
 

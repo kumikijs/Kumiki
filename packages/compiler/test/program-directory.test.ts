@@ -5,6 +5,7 @@ import {
   isProgramDirectory,
   nodeEpisodeLogReader,
   programFilePaths,
+  programsAround,
   readProgram,
   resolveCapabilityManifest,
 } from "@kumikijs/compiler/node";
@@ -33,6 +34,25 @@ describe("isProgramDirectory", () => {
   ])("answers for %s", (_what, name, expected) => {
     const dir = directory({ "app.kumiki/a.kumiki": "", "src/a.kumiki": "", "one.kumiki": "" });
     expect(isProgramDirectory(join(dir, name))).toBe(expected);
+  });
+});
+
+describe("programsAround", () => {
+  it.each([
+    ["a file in a program directory", "app.kumiki/a.kumiki", ["app.kumiki"]],
+    ["a file deeper in it", "app.kumiki/view/a.kumiki", ["app.kumiki"]],
+    [
+      "one in a program directory in another",
+      "a.kumiki/b.kumiki/c.kumiki",
+      ["a.kumiki/b.kumiki", "a.kumiki"],
+    ],
+    ["a program directory in another", "a.kumiki/b.kumiki", ["a.kumiki"]],
+    ["a file in another directory", "src/a.kumiki", []],
+    ["a hidden file", "app.kumiki/.a.kumiki", []],
+    ["a file of another kind", "app.kumiki/README.md", []],
+  ])("answers for %s", (_what, path, expected) => {
+    const at = (p: string) => join(TMP, p);
+    expect(programsAround(at(path))).toEqual(expected.map(at));
   });
 });
 
@@ -85,6 +105,14 @@ describe("a program directory on the disk", () => {
   it("reads a program that is one file as that file's text", () => {
     const file = join(directory(FILES), "app.kumiki/tasks.kumiki");
     expect(readProgram(file)).toBe("slot tasks : Int = 0\n");
+  });
+
+  it("does not take a file that starts with the mark of several for a program of them", () => {
+    const file = join(
+      directory({ "one.kumiki": "\u001Cb.kumiki\nslot n : Int = 0\n" }),
+      "one.kumiki",
+    );
+    expect(() => readProgram(file)).toThrow(`${file} starts with the control character U+001C`);
   });
 
   it("reads the episode log a test names from the directory", () => {
