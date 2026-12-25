@@ -772,6 +772,8 @@ A value does not have the type its position requires.
 
 > `Expected <declared> but got <actual>`
 >
+> `Expected <declared> but got <type>: "<name>" in this union is a variant with no payload, not the type <name> — to hold a value of that type, give the variant a payload, as in Of<name>(<name>)[, or use Option(<name>)]`
+>
 > `Expected <declared> but got a tuple of <n> item(s)`
 >
 > `Operator "<op>" expects a number but got <type>`

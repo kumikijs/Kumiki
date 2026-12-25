@@ -14,6 +14,7 @@ import {
   declaresNoInput,
   REDUCER_REF,
 } from "../capabilities.ts";
+import { isPrimTypeName } from "../stdlib-types.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
 import { letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
 import { containerRead, openResult } from "./fragment-result.ts";
@@ -65,7 +66,7 @@ export function checkAgainst(
     pushMismatch(
       errors,
       code,
-      `Expected ${typeToString(declared)} but got ${typeToString(actual)}`,
+      `Expected ${typeToString(declared)} but got ${typeToString(actual)}${variantForType(d, actual, sym)}`,
       at.pos,
     );
   };
@@ -173,6 +174,31 @@ export function checkAgainst(
   }
   const outside = domain?.(e);
   if (outside) pushMismatch(errors, code, outside, e.pos);
+}
+
+/**
+ * Why `d` does not hold a value of type `actual`, where it is a union whose author likely meant it
+ * to: one of its variants has no payload and the name of a type the value has. `""` elsewhere.
+ */
+function variantForType(d: TypeExpr, actual: TypeExpr, sym: SymbolTable): string {
+  if (d.kind !== "TypeUnion") return "";
+  const named = d.variants.filter((v) => {
+    const type = v.payloads.length === 0 ? typeNamed(v.name, v.pos, sym) : null;
+    return type !== null && assignable(actual, type, sym);
+  });
+  const name = (named.find((v) => v.name === typeToString(actual)) ?? named[0])?.name;
+  if (name === undefined) return "";
+  // Beside one more tag alone, a union is most often written for "a value, or none".
+  const [other, ...more] = d.variants.filter((v) => v.name !== name);
+  const maybe =
+    other?.payloads.length === 0 && more.length === 0 && !typeNamed(other.name, other.pos, sym);
+  return `: "${name}" in this union is a variant with no payload, not the type ${name} — to hold a value of that type, give the variant a payload, as in Of${name}(${name})${maybe ? `, or use Option(${name})` : ""}`;
+}
+
+/** The type `name` stands for on its own, a primitive or a declared type with no parameters. */
+function typeNamed(name: string, pos: Pos, sym: SymbolTable): TypeExpr | null {
+  if (isPrimTypeName(name)) return prim(name, pos);
+  return sym.types.get(name)?.params.length === 0 ? { kind: "TypeRef", name, pos } : null;
 }
 
 /**
