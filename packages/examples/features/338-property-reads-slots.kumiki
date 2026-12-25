@@ -18,7 +18,7 @@ tile App = column(Inc, text("count: " + count.show))
 
 app PropertyReadsSlots
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test read-after-the-step =

@@ -36,5 +36,5 @@ tile App = column(LoadBtn, StopBtn, text("quote: " + quote), text("log: " + log)
 
 app RetryBackoffCancel
     caps   = [http.get, http.cancel]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

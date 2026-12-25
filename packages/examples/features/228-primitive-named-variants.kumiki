@@ -52,5 +52,5 @@ test by-size-leaves-the-time-variant =
 
 app PrimitiveNamedVariants
   caps   = []
-  routes = {"/" -> App, "/404" -> App}
+  routes = {"/" -> App}
   init   = []

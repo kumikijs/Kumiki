@@ -32,11 +32,11 @@ tile App    = column(heading("Count: " + count.show), IncBtn)
 ```kumiki fragment
 app Counter
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 ```
 
-`routes` には必ず `/404` を含めます（無いと [E0001](../spec/errors.md#e0001-missing-404-404-is-redirect-404-in-sub-routes) になります）。
+`routes` は、パスごとに表示する tile を決めます。どのルートにもマッチしないパスには組み込みの「Not found」ページが表示されます。自分のページに替えるには `"/404"` を tile に向けます（[ルーティング](../spec/routing.md#_3-1-3-404-is-reserved)）。
 
 ## 5. 検査して動かす
 

@@ -30,7 +30,7 @@ tile App = column(SaveBtn, text("saved: " + count.show)) {pad: "lg", gap: "md"}
 
 app ExpectedEffectEntry
     caps   = [storage.write]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test a-call-then-a-bare-name =

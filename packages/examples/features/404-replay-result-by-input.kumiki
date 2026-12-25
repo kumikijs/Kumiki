@@ -39,7 +39,7 @@ tile App      = column(OpenA, OpenBoth, text(names)) {pad: "md", gap: "sm"}
 
 app ReplayResultByInput
     caps   = [http.get]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test replay-by-input =

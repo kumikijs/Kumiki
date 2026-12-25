@@ -41,7 +41,7 @@ tile App = column(text("name=" + name)) {pad: "md"}
 
 app ReplayEntryResult
     caps   = [http.get]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = [fetchUser()]
 
 test replay-entry-result =

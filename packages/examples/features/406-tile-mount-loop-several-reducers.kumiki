@@ -42,5 +42,5 @@ tile Home = column(Tap, text("taps: " + taps.show)) {pad: "lg", gap: "md"}
 
 app TileMountLoopSeveralReducers
     caps   = []
-    routes = {"/" -> Home, "/flicker" -> FlickerPage, "/404" -> Home}
+    routes = {"/" -> Home, "/flicker" -> FlickerPage}
     init   = []

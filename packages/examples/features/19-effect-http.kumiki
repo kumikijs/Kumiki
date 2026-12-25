@@ -33,5 +33,5 @@ tile App = column(
 
 app EffectHttp
     caps   = [http.get]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

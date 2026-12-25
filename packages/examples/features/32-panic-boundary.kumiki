@@ -34,5 +34,5 @@ reducer doReveal on=ui.click(RevealBtn) do= reveal := true
 
 app PanicBoundaryDemo
     caps   = []
-    routes = {"/" -> App, "/risky" -> Risky, "/404" -> App}
+    routes = {"/" -> App, "/risky" -> Risky}
     init   = []

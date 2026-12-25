@@ -55,7 +55,7 @@ tile App = column(
 
 app ConjoinedRefinements
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 # Both bounds hold in the reducer-test tier too, where a rejected batch leaves

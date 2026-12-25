@@ -19,6 +19,6 @@ tile App = column(
 
 app ResponsiveBreakpoints
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
     theme  = Narrow

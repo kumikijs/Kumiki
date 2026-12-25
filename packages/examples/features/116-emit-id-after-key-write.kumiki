@@ -31,5 +31,5 @@ tile App = column(OpenBtn, CancelBtn, text(status)) {pad: "lg", gap: "md"}
 
 app EmitIdAfterKeyWrite
     caps   = [http.get, http.cancel]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

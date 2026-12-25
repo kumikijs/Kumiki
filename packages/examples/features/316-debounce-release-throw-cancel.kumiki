@@ -52,5 +52,5 @@ tile App = column(
 
 app DebounceReleaseThrowCancel
     caps   = [log.write, http.cancel]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

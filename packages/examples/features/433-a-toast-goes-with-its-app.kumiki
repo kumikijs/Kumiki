@@ -28,5 +28,5 @@ tile Status = column(heading("Status"), text("last: " + lastMessage))
 
 app ToastGoesWithItsApp
     caps   = [notification.show]
-    routes = {"/" -> Status, "/boom" -> Status, "/404" -> Status}
+    routes = {"/" -> Status, "/boom" -> Status}
     init   = []

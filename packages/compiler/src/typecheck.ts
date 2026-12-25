@@ -48,7 +48,6 @@ export {
   severityOf,
   toJsonDiagnostic,
 } from "./typecheck/context.ts";
-export { servesNotFound } from "./typecheck/route-chain.ts";
 export { ROUTE_SLOT_FIELDS } from "./typecheck/slot.ts";
 
 export const A11Y_CODES = new Set(["E0701", "E0702", "E0703", "E0705"]);

@@ -23,9 +23,12 @@ Kumiki is a declarative front-end app language. A program is a set of independen
 ```
 app MyApp
     caps   = [storage.read, storage.write]
-    routes = {"/" -> App, "/404" -> NotFound}
+    routes = {"/" -> App}
     init   = []
 ```
+
+A path no route matches shows a built-in "Not found" page; `"/404" -> NotFound` in `routes` puts a
+tile of the app's own there.
 
 ## Workflow
 

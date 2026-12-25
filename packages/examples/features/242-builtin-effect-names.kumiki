@@ -28,5 +28,5 @@ tile App = column(LoadBtn, text(body), text("logged " + logged.show), text("toas
 
 app BuiltinEffectNames
     caps   = [http.get, log.write, notification.show]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

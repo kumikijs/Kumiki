@@ -38,7 +38,7 @@ tile App = column(SaveBtn, ClearBtn, text("count: " + count.show + ", " + shown)
 
 app ExpectedCapitalisedCall
     caps   = [storage.write]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test clear-takes-no-argument =

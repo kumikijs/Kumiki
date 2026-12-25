@@ -17,5 +17,5 @@ tile App = column(
 
 app FoldFeature
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

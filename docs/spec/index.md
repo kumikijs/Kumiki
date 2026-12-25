@@ -51,7 +51,7 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | Code | Kind | Layer | Feature |
 |---|---|---|---|
 | [E0000](./errors.md#e0000-parse-error) | `parse-error` | all | core |
-| [E0001](./errors.md#e0001-missing-404-404-is-redirect-404-in-sub-routes) | `missing-404` / `404-is-redirect` / `404-in-sub-routes` | app / tile | routing |
+| [E0001](./errors.md#e0001-404-is-redirect-404-in-sub-routes-no-route) | `404-is-redirect` / `404-in-sub-routes` / `no-route` | app / tile | routing |
 | [E0002](./errors.md#e0002-duplicate-timer-name) | `duplicate-timer-name` | app | lifecycle |
 | [E0003](./errors.md#e0003-missing-app) | `missing-app` | app | core |
 | [E0004](./errors.md#e0004-duplicate-app) | `duplicate-app` | app | core |
@@ -564,5 +564,6 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `433-a-toast-goes-with-its-app.kumiki` | slot, reducer, tile, app | lifecycle | [§7.7](./lifecycle.md#_7-7-toasts) |
 | `438-undefined-tag-where-a-type-is-declared.kumiki` | type, slot, reducer, tile | core | [§E0116](./errors.md#e0116-undef-call-undef-variant-undef-qualifier) |
 | `439-status-handler-takes-only-http-errors.kumiki` | type, slot, effect, reducer, tile, app | http | [§6.1.2](./http.md#_6-1-2-standard-effect) [§6.3.2](./http.md#_6-3-2-global-handling-of-401) |
+| `452-built-in-not-found.kumiki` | slot, reducer, tile, app | routing | [§3.1.3](./routing.md#_3-1-3-404-is-reserved) |
 <!-- examples:end -->
 :::

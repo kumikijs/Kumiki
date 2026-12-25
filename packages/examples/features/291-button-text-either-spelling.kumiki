@@ -20,5 +20,5 @@ reducer saveBoth  on=ui.click(Both)  do= both := both + 1
 
 app ButtonTextEitherSpelling
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

@@ -40,7 +40,7 @@ tile App
 
 app ReplayRunsAppError
     caps   = []
-    routes = {"/" -> App, "/past-the-end" -> App, "/404" -> App}
+    routes = {"/" -> App, "/past-the-end" -> App}
     init   = []
 
 test replay-catches =

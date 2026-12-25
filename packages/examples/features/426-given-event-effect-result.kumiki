@@ -32,7 +32,7 @@ tile App    = column(AddBtn, text("status: " + status))
 
 app GivenEventEffectResult
     caps   = [storage.write]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test saved-names-the-note =

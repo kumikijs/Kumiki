@@ -56,15 +56,7 @@ export function checkApp(
   }
   checkRedirects(app.routes, errors);
   const notFound = notFoundEntry(app.routes);
-  if (notFound === undefined) {
-    errors.push({
-      code: "E0001",
-      kind: "missing-404",
-      message: `app.routes must include a "/404" entry`,
-      pos: app.pos,
-    });
-  } else if (notFound.tile.startsWith(">>")) {
-    // Not `missing-404`: that asks for a `/404` entry the map already has, and a second is E0008.
+  if (notFound?.tile.startsWith(">>")) {
     errors.push({
       code: "E0001",
       kind: "404-is-redirect",
@@ -72,6 +64,15 @@ export function checkApp(
         `Route "/404" is a redirect, but "/404" is the fallback for paths no route matches ` +
         `and has to render a tile — write "/404" -> <Tile>`,
       pos: notFound.pathPos,
+    });
+  } else if (app.routes.every((r) => r.tile.startsWith(">>"))) {
+    errors.push({
+      code: "E0001",
+      kind: "no-route",
+      message:
+        `app.routes renders no tile, so every path would show the built-in "Not found" page — ` +
+        `write "/" -> <Tile>`,
+      pos: app.pos,
     });
   }
   const initCtx: Ctx = {

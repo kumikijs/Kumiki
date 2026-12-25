@@ -47,7 +47,7 @@ tile App = column(
 
 app AResultCarriesItsInput
   caps   = [storage.write]
-  routes = {"/" -> App, "/404" -> App}
+  routes = {"/" -> App}
   init   = []
 
 test a-saved-note-is-marked-by-its-id =

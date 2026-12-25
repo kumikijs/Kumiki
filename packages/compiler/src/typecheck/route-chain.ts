@@ -151,8 +151,3 @@ export function notFoundEntry(routes: AppDef["routes"]): RouteEntry | undefined 
   }
   return redirect;
 }
-
-export function servesNotFound(routes: AppDef["routes"]): boolean {
-  const entry = notFoundEntry(routes);
-  return entry !== undefined && !entry.tile.startsWith(">>");
-}

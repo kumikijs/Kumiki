@@ -46,7 +46,7 @@ tile App
 
 app PropsInTheBlock
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test note-closed =

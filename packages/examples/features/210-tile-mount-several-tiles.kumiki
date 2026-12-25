@@ -22,5 +22,5 @@ reducer seeAccount  on=tile.mount(Account)  do= seen := seen + "Account "
 
 app TileMountSeveralTiles
   caps   = []
-  routes = {"/" -> Account, "/404" -> Account}
+  routes = {"/" -> Account}
   init   = []

@@ -169,15 +169,6 @@ describe("typecheck", () => {
     expect(errors.some((e) => e.code === "E0102" && e.message.includes("nope"))).toBe(true);
   });
 
-  it("requires /404 route entry", () => {
-    const src = `
-      tile A = column()
-      app App caps=[] routes={"/" -> A} init=[]
-    `;
-    const errors = checkSource(src);
-    expect(errors.some((e) => e.code === "E0001")).toBe(true);
-  });
-
   it("allows the same slot to be written in both if/else branches", () => {
     const src = `
       slot x : Int = 0

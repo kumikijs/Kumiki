@@ -39,5 +39,5 @@ tile Home = page(heading("Home page"),
 
 app NavigateOffOrigin
     caps   = [nav.push]
-    routes = {"/" -> Home, "/404" -> Home}
+    routes = {"/" -> Home}
     init   = []

@@ -29,7 +29,7 @@ tile App = column(text("session=" + session), Load) {pad: "md"}
 
 app ReducerTestStatusHandler
     caps   = [http.get, nav.push]
-    routes = {"/" -> App, "/login" -> App, "/404" -> App}
+    routes = {"/" -> App, "/login" -> App}
     http   = {on-401: signedOut}
 
 test a-401-signs-out =

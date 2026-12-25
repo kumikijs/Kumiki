@@ -63,7 +63,7 @@ tile App = column(
 
 app ValueEquality
   caps   = []
-  routes = {"/" -> App, "/404" -> App}
+  routes = {"/" -> App}
   init   = []
 
 test add-appends-one =

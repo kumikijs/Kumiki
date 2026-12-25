@@ -21,5 +21,5 @@ tile App = column(heading("sent: " + sent.show), text(status), TrackBtn) {pad: "
 
 app CustomCapFeature
     caps   = [telemetry.track]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

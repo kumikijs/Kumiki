@@ -76,5 +76,5 @@ tile Deep
 
 app NestedForAtTheLimit
     caps   = []
-    routes = {"/" -> Deep, "/404" -> Deep}
+    routes = {"/" -> Deep}
     init   = []

@@ -41,7 +41,7 @@ tile App     = column(text("saves=" + saves.show), text(saved), SaveBtn) {pad: "
 
 app ReplayChecksEachEmit
     caps   = [storage.write, log.write]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test replay-clean =

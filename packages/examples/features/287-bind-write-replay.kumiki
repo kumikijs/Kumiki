@@ -28,7 +28,7 @@ tile App     = column(AddForm, column(for t in items text(t) {key: t})) {pad: "m
 
 app BindWriteReplay
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test replay-bug-report =

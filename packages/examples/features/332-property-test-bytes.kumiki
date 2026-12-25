@@ -26,7 +26,7 @@ tile App = column(
 
 app BytesProperty
   caps   = []
-  routes = {"/" -> App, "/404" -> App}
+  routes = {"/" -> App}
   init   = []
 
 test base64-reads-back =

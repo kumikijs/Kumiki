@@ -35,5 +35,5 @@ tile App = column(
 
 app BindRootIsASlot
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

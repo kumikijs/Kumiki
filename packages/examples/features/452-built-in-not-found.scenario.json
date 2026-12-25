@@ -1,0 +1,27 @@
+{
+  "steps": [
+    {
+      "do": { "clickText": "A book" },
+      "expect": { "noErrors": true, "domIncludes": ["Book 42"] }
+    },
+    {
+      "do": { "clickText": "Back" },
+      "expect": { "noErrors": true, "domIncludes": ["every link led somewhere"] }
+    },
+    {
+      "label": "no route matches the film, so the built-in page answers",
+      "do": { "clickText": "A film" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Not found", "Home"],
+        "domExcludes": ["Shelf"],
+        "state": { "missed": ["/films/7"] }
+      }
+    },
+    {
+      "label": "and its link leads back",
+      "do": { "clickText": "Home" },
+      "expect": { "noErrors": true, "domIncludes": ["Shelf", "no page at /films/7"] }
+    }
+  ]
+}

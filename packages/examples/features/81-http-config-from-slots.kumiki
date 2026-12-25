@@ -41,7 +41,7 @@ tile App = column(
 
 app HttpConfigFromSlots
     caps   = [http.get]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
     http   = {
         base-url:    endpoint,

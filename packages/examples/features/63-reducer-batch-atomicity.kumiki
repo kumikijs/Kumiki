@@ -52,7 +52,7 @@ tile App = column(
 
 app ReducerBatchAtomicity
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 # The reducer-test tier applies the same rule, so a rejection is reproducible

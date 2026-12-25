@@ -34,5 +34,5 @@ tile App = column(
 
 app ProviderResultChecked
     caps   = [telemetry.track]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

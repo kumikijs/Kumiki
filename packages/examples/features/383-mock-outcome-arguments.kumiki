@@ -34,7 +34,7 @@ tile App = column(SaveBtn, WipeBtn, text("shown: " + shown)) {pad: "lg", gap: "m
 
 app MockOutcomeArguments
     caps   = [storage.write]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test a-unit-ok-carries-unit =

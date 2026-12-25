@@ -33,5 +33,5 @@ tile Guide    = page(
 
 app InPageJumpThrowStillScrolls
     caps   = [nav.push]
-    routes = {"/" -> Guide, "/404" -> Guide}
+    routes = {"/" -> Guide}
     init   = []

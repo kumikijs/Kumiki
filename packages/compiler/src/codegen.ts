@@ -26,8 +26,9 @@ import { genReducer } from "./codegen/emit-reducer.ts";
 import { emitSlots } from "./codegen/emit-slot.ts";
 import { coverageJs, genTest } from "./codegen/emit-test.ts";
 import { bindReaderDecls, genRouteTile, genTile } from "./codegen/emit-tile.ts";
-import { analyzeRuntimeUsage, emitImportHeader } from "./codegen/imports.ts";
+import { analyzeRuntimeUsage, emitImportHeader, usesRouter } from "./codegen/imports.ts";
 import { nestedRefinements } from "./codegen/nested-refinements.ts";
+import { builtInNotFoundJs } from "./codegen/not-found.ts";
 import { showShapes } from "./codegen/show-shapes.ts";
 import { keyedByPlace } from "./loop-places.ts";
 import { STDLIB_TYPES } from "./stdlib-types.ts";
@@ -248,6 +249,12 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     lines.push("];");
     // Static coverage for `kumiki test --coverage`.
     lines.push(`App._coverage = ${coverageJs(tests, ctx, app.http)};`);
+  }
+
+  // A build that leaves the router out shows the one route it has at every path.
+  const routes = !opts.runtimeModulesDir || usesRouter(app, reducers, ctx.usedTiles);
+  if (routes && !app.routes.some((r) => r.path === "/404")) {
+    lines.push(`App.routes.push(${builtInNotFoundJs(ctx)});`);
   }
 
   lines.splice(refinementsAt, 0, ...ctx.refinements.decls, ...ctx.decoders.decls);

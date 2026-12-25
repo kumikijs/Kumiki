@@ -16,7 +16,7 @@ tile App    = column(heading("Count: " + count.show), IncBtn) {pad: "md"}
 
 app EpisodeCounter
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 # The fixture records three `inc` clicks (count 0 → 1 → 2 → 3). Replay should

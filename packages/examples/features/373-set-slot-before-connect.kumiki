@@ -35,5 +35,5 @@ tile Widget = column(
 
 app SetSlotBeforeConnect
     caps   = []
-    routes = {"/" -> Widget, "/404" -> Widget}
+    routes = {"/" -> Widget}
     init   = []

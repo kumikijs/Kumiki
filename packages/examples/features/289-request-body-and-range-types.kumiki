@@ -72,7 +72,7 @@ tile App = column(
 
 app RequestBodyAndRangeTypes
     caps   = [http.post, indexed.read]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
     indexed-db = {
         name:    "notes-db",

@@ -41,7 +41,7 @@ tile App = column(
 
 app GenericAliasRefinement
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 # A refused write leaves every slot at its `given` value in this tier.

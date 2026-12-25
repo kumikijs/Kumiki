@@ -68,5 +68,5 @@ tile App = column(
 # the declared capability set would depend on line order.
 app NameUniqueness
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

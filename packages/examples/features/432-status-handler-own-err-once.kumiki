@@ -23,7 +23,7 @@ tile App = column(text("n=" + Int.show(n)), Retry) {pad: "md"}
 
 app StatusHandlerOwnErrOnce
     caps   = [http.get]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = [refresh()]
     http   = {on-5xx: refreshFailed}
 

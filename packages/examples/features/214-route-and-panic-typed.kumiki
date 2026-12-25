@@ -77,7 +77,6 @@ app RouteAndPanicTyped
         "/"          -> Status,
         "/items/:id" -> Status,
         "/boom"      -> Status,
-        "/broken"    -> Broken,
-        "/404"       -> Status
+        "/broken"    -> Broken
     }
     init   = []

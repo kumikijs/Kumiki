@@ -8,7 +8,7 @@ import { type ModelContext, playgroundToolHost } from "./webmcp";
 const defaultExample = examples.find((e) => e.name.startsWith("01"));
 const DEFAULT_SOURCE =
   defaultExample?.source ??
-  'slot count : Int = 0\n\nreducer inc on=ui.click(IncBtn) do= count := count + 1\n\ntile IncBtn = button(text="+1", onClick=inc)\ntile App = column(heading("Count: " + count.show), IncBtn)\n\napp Playground\n    caps   = []\n    routes = {"/" -> App, "/404" -> App}\n    init   = []\n';
+  'slot count : Int = 0\n\nreducer inc on=ui.click(IncBtn) do= count := count + 1\n\ntile IncBtn = button(text="+1", onClick=inc)\ntile App = column(heading("Count: " + count.show), IncBtn)\n\napp Playground\n    caps   = []\n    routes = {"/" -> App}\n    init   = []\n';
 
 const source = ref(DEFAULT_SOURCE);
 const diagnostics = shallowRef<Diagnostic[]>([]);

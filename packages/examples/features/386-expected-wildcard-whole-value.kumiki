@@ -39,7 +39,7 @@ tile App = column(
 
 app ExpectedWildcardWholeValue
     caps   = [storage.write]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test the-wildcard-is-a-whole-value =

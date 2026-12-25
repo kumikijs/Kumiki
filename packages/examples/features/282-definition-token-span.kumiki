@@ -30,5 +30,5 @@ tile App = column(
 
 app TokenSpan
   caps = []
-  routes = {"/" -> App, "/404" -> App}
+  routes = {"/" -> App}
   init = []

@@ -52,5 +52,5 @@ tile App = column(
 
 app InitResultsOnTheServer
     caps   = [http.get, http.post]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = [loadTheme("dark"), loadQuote(), ping()]

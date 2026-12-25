@@ -43,6 +43,6 @@ tile App = column(
 
 app PrefersDark
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
     theme  = themeName

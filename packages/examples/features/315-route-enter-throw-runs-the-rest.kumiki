@@ -28,5 +28,5 @@ tile Next = page(heading("Next page"), Seen)
 
 app RouteEnterThrowRunsTheRest
     caps   = [nav.push]
-    routes = {"/" -> Home, "/next" -> Next, "/404" -> Home}
+    routes = {"/" -> Home, "/next" -> Next}
     init   = []

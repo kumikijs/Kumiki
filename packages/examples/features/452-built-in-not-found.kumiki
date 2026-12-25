@@ -1,0 +1,23 @@
+# A path no route matches, in an app that declares no `/404`: the runtime shows
+# a page of its own, a heading and a link to `/`. It is the route `/404` all
+# the same, so `route.enter("/404")` fires for it, and `route.path` is the path
+# that was asked for.
+
+slot missed : List(Text) = []
+
+reducer note on=route.enter("/404") do= missed := missed.push(route.path)
+
+tile Missed = if missed.is-empty then text("every link led somewhere")
+              else text("no page at " + missed.join(", "))
+
+tile Home  = page(
+                 heading("Shelf"),
+                 link(to="/books/42", text="A book"),
+                 link(to="/films/7", text="A film"),
+                 Missed)
+tile Book  = page(heading("Book " + route.params["id"]), link(to="/", text="Back"))
+
+app Shelf
+    caps   = [nav.push]
+    routes = {"/" -> Home, "/books/:id" -> Book}
+    init   = []

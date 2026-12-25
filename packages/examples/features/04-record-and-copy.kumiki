@@ -15,5 +15,5 @@ tile App = column(
 
 app RecordAndCopy
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
