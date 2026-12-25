@@ -120,6 +120,7 @@ export {
   type TileRenderer,
   type TileRenderers,
   tokenRef,
+  type UnmatchableCancel,
   userPanicInfo,
   withEnvRecord,
   withEnvReplay,

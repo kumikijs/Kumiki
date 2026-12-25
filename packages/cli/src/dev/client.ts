@@ -2,6 +2,7 @@ import InitialApp from "__KUMIKI_TARGET__";
 import {
   type AppShape,
   createEpisodeLogger,
+  describeDiagnostic,
   type Episode,
   mount,
   type RuntimeDiagnostic,
@@ -37,6 +38,8 @@ const mountOptions = {
     switch (d.kind) {
       case "never-equal-prop":
         return console.warn("[kumiki] never-equal prop", d);
+      case "unmatchable-cancel":
+        return console.warn(`[kumiki] ${describeDiagnostic(d)}`, d);
       case "reconcile-fallback":
         return console.warn("[kumiki] reconcile fallback", d);
       default: {

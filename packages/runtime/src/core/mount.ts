@@ -28,7 +28,7 @@ import {
   userPanicInfo,
 } from "./panic.ts";
 import { reconcileTree } from "./reconcile.ts";
-import { makeReconcileDiag } from "./reconcile-diag.ts";
+import { makeReconcileDiag, quietSink } from "./reconcile-diag.ts";
 import {
   computeSlotDiffs,
   reportRejectedBatch,
@@ -185,7 +185,8 @@ export function mountCore(
   );
   if (unbuilt.length > 0) return mountUnstartable(target, unbuilt, options);
   const episode: EpisodeLogger | null = options.episodeLogger ?? null;
-  const diag = options.onDiagnostic ? makeReconcileDiag(options.onDiagnostic, options) : undefined;
+  const onDiagnostic = options.onDiagnostic ? quietSink(options.onDiagnostic) : undefined;
+  const diag = onDiagnostic ? makeReconcileDiag(onDiagnostic, options) : undefined;
   if (!app.live) {
     app.live = {};
     seedSlotDefaults(app.live, app.slots);
@@ -222,8 +223,9 @@ export function mountCore(
     handleRefusedEmit,
     handleLaunchThrow,
     episode ? (effect, input) => episode.recordEffectStart(effect, input) : undefined,
-    episode ? (targetId) => episode.recordEffectCancel(targetId) : undefined,
+    episode ? (targetId, released) => episode.recordEffectCancel(targetId, released) : undefined,
     episode ? (token, name) => episode.cancelPendingEffect(token, name) : undefined,
+    onDiagnostic,
   );
 
   type MountView = {

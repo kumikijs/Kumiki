@@ -650,10 +650,24 @@ degrade しない。したがって fallback は 1 件も報告されず、ア�
 あり、報告は次のレンダで出る。同一インスタンスを二度渡した場合は `===` で等値に
 なるので決して報告されない。
 
-2 つの diagnostic kind が異なるのは severity ではなくコストである。
+この 2 つの kind が異なるのは severity ではなくコストである。
 `reconcile-fallback` はパフォーマンスとブラウザ所有の要素状態を失い、
 `never-equal-prop` は毎レンダ分の diff と patch を払う。どちらもアプリは正しいまま
 なので、`kumiki dev` は両方を `console.warn` に振り分ける。
+
+**何にも一致しえない cancel**  同じ sink は、何も解放せず、しかもプログラムのどの emit も
+返しえない id を名指した `http.cancel`（[http.md §6.4](./http.md#_6-4-cancellation)）も `unmatchable-cancel` として
+知らされる。これは dispatcher の話でありタイルは名指さない。id（`targetId`）、その中の effect の名前
+（`effect`）、そして `reason` を持つ：
+
+| reason | 証拠 | id の何が誤っているか |
+|---|---|---|
+| `unknown-effect` | — | `app.effects` にその名前の effect がない。 |
+| `policy-mismatch` | — | effect の policy が返す id の形と違う：`latest` の下で `_` 以外の key、emit ごとに別のリクエストになる policy の下の key、`latest` や `latest-per-key` の下の emit 個別の id。 |
+| `key-never-run` | `running` | マウント以降、その key で走った `latest-per-key` の emit がなく、別の key のリクエスト（`running` の id）が進行中である。 |
+
+`EffectId.none`、完了済みまたは cancel 済みのリクエストの id、そして effect のリクエストが 1 つも
+進行していないときの未実行の key は報告しない：どれも遅すぎた、または早すぎた cancel でありうる。
 
 **episode log との関係**  episode は「アプリが何をしたか」という作者向けの因果記録で、
 subtree が再レンダされた**こと自体**は既に `signal-update.binds-updated`（[§10.3.11](#_10-3-11-要素同一性を保った-reconciliation-190)）に
@@ -900,9 +914,9 @@ effect 完了時、結果を `<effect-name>.ok($value, $input)` / `<effect-name>
 
 **遅延 policy effect の帰属。** `policy=debounce(d)` と `policy=queue` で emit された effect は、トリガとなった reducer の episode が一旦閉じた *後* に launch する：`debounce` は `setTimeout` が満了したとき、`queue` は先に並ぶエントリが終わったときである。そのため dispatcher は `effect-start` step (とその episode トークン) を *launch 時* ではなく *dispatch 時* に確保し、遅れて届く `effect-end` および `.ok` / `.err` reducer 連鎖が元 episode 上に着地するようにする — 因果連鎖は一本に保たれる。確保された launch が実行前に捨てられると、その episode には `effect-end` の代わりに `effect-cancel` step が残る。いつそうなるかは下の **cancel の帰属** が述べる。`policy=throttle(d)` は先頭呼び出しを同期 `launch` するため (通常の同期パスで `effect-start` が attach される)、window 内の後続 dispatch は黙って抑制される — 元 reducer の `emits` には抑制された effect 名が残るが、続く `effect-start` は出ない。
 
-**cancel の帰属。** `effect-cancel` step は何かが解放されたことを記録するもので、書かれる場所は 2 つある：
+**cancel の帰属。** `effect-cancel` step は、何かが解放されたこと、または `http.cancel` が解放するものを見つけなかったことを記録するもので、書かれる場所は 2 つある：
 
-- `http.cancel` の emit（[http.md §6.4](./http.md#_6-4-cancellation)）がその id の指すものを解放した場合、それを emit した episode に `{"kind": "effect-cancel", "targetId": <EffectId>}` を記録する。解放とは次の 3 つのいずれかである：進行中のリクエストを abort した、まだ待機中の `queue` エントリを取り除いた、まだ保留中の `debounce` タイマーをクリアした。最後のものには、置き換えたリクエストを解放している emit がまだ設定していないタイマーも含まれる（[§10.4.5](#_10-4-5-delivery-of-results)）。リクエストは launch から結果が届くまで進行中であり、`retry` の試行間の待ちもこれに含まれる。その結果が走らせる reducer はその後に来るので、それらがその id に emit する cancel は、もう終わったリクエストに当たる。`targetId` は cancel が名指した id であり、その id が吸収によって別のリクエストに届いた場合も変わらない：policy が捨てた emit の id への cancel はそれを吸収したリクエストを abort し、step は捨てられた emit の id を名指す。abort されたリクエスト自身の id は step のどこにも現れない。何も解放しなかった cancel は step を**記録しない**：どのリクエストも走っていない id、既に完了したリクエストの id、`EffectId.none`、policy が捨てた emit の id（それを吸収したリクエストが既に終わった後）、そしてウィンドウがまだ開いている完了済みの `throttle` リクエストの id — ウィンドウマーカーは保留中の launch ではなく、cancel はそれを残す。cancel effect が emit されたことは reducer step の `emits` が名前で示すが、名指した id はそこに記録されない。そのため何も解放しなかった cancel の後、ログはそれがどの id を名指したかを語らず、誤った id、遅すぎた cancel、一度も捕まえなかった id は同じに見える。`effect-cancel` step は cancel が効いたことの記録であり、何も解放しなかった cancel のログが解放したと主張することはない。abort されたリクエストの `.err`（`message: "aborted"`）は、そのリクエストを開始した episode に着地する。
+- `http.cancel` の emit（[http.md §6.4](./http.md#_6-4-cancellation)）がその id の指すものを解放した場合、それを emit した episode に `{"kind": "effect-cancel", "targetId": <EffectId>}` を記録する。解放とは次の 3 つのいずれかである：進行中のリクエストを abort した、まだ待機中の `queue` エントリを取り除いた、まだ保留中の `debounce` タイマーをクリアした。最後のものには、置き換えたリクエストを解放している emit がまだ設定していないタイマーも含まれる（[§10.4.5](#_10-4-5-delivery-of-results)）。リクエストは launch から結果が届くまで進行中であり、`retry` の試行間の待ちもこれに含まれる。その結果が走らせる reducer はその後に来るので、それらがその id に emit する cancel は、もう終わったリクエストに当たる。`targetId` は cancel が名指した id であり、その id が吸収によって別のリクエストに届いた場合も変わらない：policy が捨てた emit の id への cancel はそれを吸収したリクエストを abort し、step は捨てられた emit の id を名指す。abort されたリクエスト自身の id は step のどこにも現れない。何も解放しなかった cancel は、同じ step に `"released": false` を付けて記録する：`{"kind": "effect-cancel", "targetId": <EffectId>, "released": false}`。名指しているのは、どのリクエストも走っていない id、既に完了したリクエストの id、`EffectId.none`（`targetId` は `""`）、policy が捨てた emit の id（それを吸収したリクエストが既に終わった後）、そしてウィンドウがまだ開いている完了済みの `throttle` リクエストの id — ウィンドウマーカーは保留中の launch ではなく、cancel はそれを残す — のいずれかである。したがってログは、cancel effect の名前だけを持つ reducer step の `emits` と違って、cancel がどの id を名指したかを語る：`""` は一度も捕まえなかった id であり、それ以外は誤った id か、遅すぎた cancel である。`released` のない step は何かを解放している。このフィールドができる前に書かれたログの step も、すべてそうである。abort されたリクエストの `.err`（`message: "aborted"`）は、そのリクエストを開始した episode に着地する。
 - 確保された後、実行前に捨てられた launch は、その `effect-start` を確保した episode に `{"kind": "effect-cancel", "targetId": <effect-name>}` を記録し、その episode を確定させる：後続の emit に置き換えられた、または cancel でクリアされた `debounce` タイマー、cancel が取り除いた `queue` エントリ、アンマウント時にまだ保留中の launch、capability check が拒否した遅延 launch（[§10.4.2](#_10-4-2-capability-check)）がこれにあたる。したがって、すでに設定されたタイマーをクリアする、または `queue` エントリを取り除く cancel は両方の step を書く：launch を確保した episode に 1 つ、cancel を emit した episode に 1 つである（1 つの reducer が両方を行ったときは同じ episode）。置き換えたリクエストをまだ解放している emit への cancel は後者だけを書く。その emit はまだ `effect-start` を確保していないからである。logger が `effect-end` を記録する前に throw したために `effect-end` が記録されなかったリクエスト（[§10.4.5](#_10-4-5-delivery-of-results)）も、`panic` step の後に同じ step を記録し、同じように episode を確定させる。
 
 ### 10.5.2 episode store

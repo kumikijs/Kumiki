@@ -269,7 +269,17 @@ export type ReconcileFallback =
 
 export type NeverEqualCause = "non-plain-object" | "nan" | "function-identity";
 
+/**
+ * Why the id an `http.cancel` named can have named no request, by its effect's name: the app has no
+ * such effect, an emit yields no id of that form under its policy, or no emit ran under its key
+ * while requests under other keys, `running`, are in flight.
+ */
+export type UnmatchableCancel =
+  | { reason: "unknown-effect" | "policy-mismatch"; effect: string }
+  | { reason: "key-never-run"; effect: string; running: string[] };
+
 export type RuntimeDiagnostic =
+  | ({ kind: "unmatchable-cancel"; targetId: string } & UnmatchableCancel)
   | (DiagnosticSite & { kind: "reconcile-fallback" } & ReconcileFallback)
   | (DiagnosticSite & {
       kind: "never-equal-prop";
