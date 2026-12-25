@@ -15,6 +15,7 @@ import {
   type TypeExpr,
 } from "../ast.ts";
 import { isQualifierName, RUN_REDUCER, visitDecodedParts } from "../builtin-calls.ts";
+import { fieldNamesReducer } from "../capabilities.ts";
 import { KNOWN_METHODS } from "../codegen.ts";
 import {
   decoderKeyError,
@@ -633,8 +634,39 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         return;
       }
       checkEmitTarget(e.effect, e.args, sym, errors, ctx, e.pos);
-      for (const a of e.args) checkExpr(a, sym, errors, ctx);
+      checkEffectArgs(e.effect, e.args, sym, errors, ctx);
       return;
+  }
+}
+
+/** Resolves what the arguments of a call to `effect` name, wherever the call is written. */
+export function checkEffectArgs(
+  effect: string,
+  args: readonly Expr[],
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  for (const a of args) {
+    if (a.kind !== "RecordLit") {
+      checkExpr(a, sym, errors, ctx);
+      continue;
+    }
+    for (const f of a.fields) {
+      const names = fieldNamesReducer(effect, f.name);
+      // A capitalised name parses as a tag, which is no `ReducerRef` and is reported as that.
+      if (names && f.value.kind === "Variant" && f.value.payload.length === 0) continue;
+      if (!names || f.value.kind !== "Ref") {
+        checkExpr(f.value, sym, errors, ctx);
+      } else if (!sym.reducers.has(f.value.name)) {
+        errors.push({
+          code: "E0103",
+          kind: "undef-ref",
+          message: `${effect} "${f.name}" refers to undefined reducer "${f.value.name}"`,
+          pos: f.value.pos,
+        });
+      }
+    }
   }
 }
 

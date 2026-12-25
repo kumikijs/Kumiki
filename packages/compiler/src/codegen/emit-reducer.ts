@@ -213,10 +213,6 @@ export function genStatement(s: Statement, ctx: EvalCtx, matchDepth = 0): string
     return `const ${declareBind(ctx, s.name)} = ${rhs};`;
   }
   if (s.kind === "Emit") {
-    if (s.effect === "confirm") {
-      const args = s.args.map((a) => jsOfConfirmArg(a, ctx)).join(", ");
-      return `_emits.push({ effect: "confirm", args: [${args}] });`;
-    }
     const { binds, record } = reducerEmitJs(s.effect, s.args, ctx);
     return `{ ${binds}_emits.push(${record}); }`;
   }
@@ -263,20 +259,4 @@ export function genSlotAssign(lv: Lvalue, rhs: Expr, ctx: EvalCtx): string {
 export function lvalueRootName(lv: Lvalue): string {
   while (lv.kind !== "LSlot") lv = lv.base;
   return lv.name;
-}
-
-export function jsOfConfirmArg(a: Expr, ctx: EvalCtx): string {
-  if (a.kind !== "RecordLit") return jsOfExpr(a, ctx);
-  const parts = a.fields.map((f) => {
-    const v = f.value;
-    if ((f.name === "onYes" || f.name === "onNo") && v.kind === "Ref") {
-      const refName = v.name;
-      const isReducer = ctx.gen.reducers.some((r) => r.name === refName);
-      if (isReducer) {
-        return `${fieldKey(f.name)}: ${JSON.stringify(refName)}`;
-      }
-    }
-    return `${fieldKey(f.name)}: ${jsOfExpr(v, ctx)}`;
-  });
-  return `{ ${parts.join(", ")} }`;
 }

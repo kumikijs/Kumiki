@@ -1,6 +1,7 @@
 import { VARIANT_TAG_FIELD } from "@kumikijs/runtime/variant-tag";
 import type { Expr, FragmentShape, KeyKind, Pattern, Pos } from "../ast.ts";
 import { callsBuiltin, decodedType, RUN_REDUCER } from "../builtin-calls.ts";
+import { fieldNamesReducer } from "../capabilities.ts";
 import { type ParseReading, parseQualifier } from "../parse-reading.ts";
 import { fragmentArgument } from "../stdlib-members.ts";
 import {
@@ -682,18 +683,28 @@ export function slotReadJs(name: string, reducerScope: boolean | undefined): str
     : `_live[${key}]`;
 }
 
+/** One argument of a call to `effect`, with the name of each reducer it names in place of a read. */
+export function effectArgJs(effect: string, arg: Expr, ctx: EvalCtx): string {
+  if (arg.kind !== "RecordLit") return jsOfExpr(arg, ctx);
+  const parts = arg.fields.map(({ name, value }) => {
+    const named = value.kind === "Ref" && fieldNamesReducer(effect, name);
+    return `${propertyKey(name)}: ${named ? JSON.stringify(value.name) : jsOfExpr(value, ctx)}`;
+  });
+  return `{ ${parts.join(", ")} }`;
+}
+
 export function reducerEmitJs(
   effect: string,
   args: Expr[],
   ctx: EvalCtx,
 ): { binds: string; record: string } {
   const effectJson = JSON.stringify(effect);
+  const argsJs = args.map((a) => effectArgJs(effect, a, ctx));
   const policy = ctx.gen.effects.find((d) => d.name === effect)?.policy;
   if (policy?.kind !== "PolLatestKey") {
-    const argsJs = args.map((a) => jsOfExpr(a, ctx)).join(", ");
-    return { binds: "", record: `{ effect: ${effectJson}, args: [${argsJs}] }` };
+    return { binds: "", record: `{ effect: ${effectJson}, args: [${argsJs.join(", ")}] }` };
   }
-  const argBinds = args.map((a, i) => `const __a${i} = ${jsOfExpr(a, ctx)};`).join(" ");
+  const argBinds = argsJs.map((js, i) => `const __a${i} = ${js};`).join(" ");
   const argRefs = args.map((_, i) => `__a${i}`).join(", ");
   const inputRef = args[0] ? "__a0" : "null";
   const keyJs = `${policyKeyOfJs(policy.key, ctx.gen, true)}(${inputRef})`;

@@ -33,7 +33,7 @@ import {
 } from "./context.ts";
 import { collectEmits } from "./emit-reducer.ts";
 import { tileExprJs } from "./emit-tile.ts";
-import { jsOfExpr } from "./expr.ts";
+import { effectArgJs, jsOfExpr } from "./expr.ts";
 
 type MockResult = { outcome: "ok" | "err"; value: Expr | undefined };
 
@@ -334,7 +334,7 @@ function effectListJs(e: Expr, ctx: EvalCtx): string {
     if (named === undefined) throw new Error(`E0713 ${NAMES_NO_EFFECT_MESSAGE}`);
     const effect = JSON.stringify(named.name);
     if (named.args === undefined) return `{ effect: ${effect}, args: [], argsSpecified: false }`;
-    const args = named.args.map((a) => jsOfExpr(a, ctx)).join(", ");
+    const args = named.args.map((a) => effectArgJs(named.name, a, ctx)).join(", ");
     return `{ effect: ${effect}, args: [${args}], argsSpecified: true }`;
   });
   return `[${items.join(", ")}]`;

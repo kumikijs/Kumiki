@@ -25,6 +25,7 @@ import {
   visitDecodedParts,
 } from "./builtin-calls.ts";
 import { BUILTIN_TILES, positionalIsTile, tileNamedAt } from "./builtins.ts";
+import { fieldNamesReducer } from "./capabilities.ts";
 import { isReservedTypeName, STDLIB_TYPES } from "./stdlib-types.ts";
 import {
   eventParts,
@@ -305,7 +306,7 @@ class Walker {
       }
       case "EmitExpr":
         this.add("effect", e.effect, e.effectPos);
-        for (const a of e.args) this.expr(a, locals);
+        this.effectArgs(e.effect, e.args, locals);
         return;
       case "Variant":
         for (const p of e.payload) this.expr(p, locals);
@@ -347,7 +348,7 @@ class Walker {
         return;
       case "Emit":
         this.add("effect", s.effect, s.effectPos);
-        for (const a of s.args) this.confirmAwareExpr(s.effect, a, locals);
+        this.effectArgs(s.effect, s.args, locals);
         return;
       case "ForStmt": {
         this.expr(s.iter, locals);
@@ -374,17 +375,17 @@ class Walker {
     }
   }
 
-  private confirmAwareExpr(effect: string, arg: Expr, locals: ReadonlySet<string>): void {
-    if (effect !== "confirm" || arg.kind !== "RecordLit") {
-      this.expr(arg, locals);
-      return;
-    }
-    for (const f of arg.fields) {
-      if ((f.name === "onYes" || f.name === "onNo") && f.value.kind === "Ref") {
-        this.add("reducer", f.value.name, f.value.pos);
+  private effectArgs(effect: string, args: readonly Expr[], locals: ReadonlySet<string>): void {
+    for (const a of args) {
+      if (a.kind !== "RecordLit") {
+        this.expr(a, locals);
         continue;
       }
-      this.expr(f.value, locals);
+      for (const f of a.fields) {
+        if (f.value.kind === "Ref" && fieldNamesReducer(effect, f.name)) {
+          this.add("reducer", f.value.name, f.value.pos);
+        } else this.expr(f.value, locals);
+      }
     }
   }
 
@@ -560,7 +561,7 @@ class Walker {
       const named = expectedEffect(entry);
       if (!named) continue;
       this.add("effect", named.name, entry.pos);
-      for (const a of named.args ?? []) this.expr(a, locals);
+      this.effectArgs(named.name, named.args ?? [], locals);
     }
   }
 
@@ -602,7 +603,7 @@ class Walker {
     for (const e of a.init) {
       if (e.kind === "Call" && !e.callee.includes(".")) {
         this.add("effect", e.callee, e.pos);
-        for (const a2 of e.args) this.expr(a2, new Set());
+        this.effectArgs(e.callee, e.args, new Set());
         continue;
       }
       this.expr(e, new Set());

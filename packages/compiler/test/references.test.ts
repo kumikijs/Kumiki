@@ -437,6 +437,23 @@ tile B = button(text="b")
       expect(refsOf(src, "reducer.ask")).toEqual(["tile.B@3:25", "reducer.yes@3:79"]);
     });
 
+    it("resolves them in app.init, in an emit whose id is kept and in expect.effects", () => {
+      const call = `confirm({title: "t", onYes: yes, onNo: yes})`;
+      const src = `reducer ask on=ui.click(B) do= asked := emit ${call}
+app A caps=[] routes={} init=[${call}]
+test t =
+  reducer-test ask
+    given  = {slots: {}, event: {type: ui.click, target: B}}
+    expect = {effects: [${call}]}
+reducer yes on=ui.click(B) do= n := 1
+`;
+      const named = (qname: string) =>
+        refsOf(src, qname).filter((r) => r.startsWith("reducer.yes"));
+      expect(named("reducer.ask")).toEqual(["reducer.yes@1:74", "reducer.yes@1:85"]);
+      expect(named("app.A")).toEqual(["reducer.yes@2:59", "reducer.yes@2:70"]);
+      expect(named("test.t")).toEqual(["reducer.yes@6:53", "reducer.yes@6:64"]);
+    });
+
     it("resolves a motion prop, which is a string literal, at the name inside the quotes", () => {
       const src = `motion Spin = {from: {rotate: "0deg"}, to: {rotate: "360deg"}, duration: "1s"}
 tile S = box() {motion: "Spin"}
