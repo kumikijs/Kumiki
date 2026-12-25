@@ -6,7 +6,7 @@ import {
   bindPathStartsWith,
   type PathSegment,
 } from "./path.ts";
-import { slotAccepts } from "./refinement.ts";
+import { slotAccepts } from "./slot-write.ts";
 import type { AppShape, BindReader } from "./types.ts";
 
 type RefusedBind = {

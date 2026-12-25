@@ -16,9 +16,10 @@ import {
   sessionClear as indexSessionClear,
   storageClear as indexStorageClear,
   mount,
+  mountCore as mountWithEveryPart,
 } from "../src/index.ts";
 import { routing } from "../src/router.ts";
-import { _stdlibCore } from "../src/stdlib.ts";
+import * as _stdlibCore from "../src/stdlib.ts";
 import { _stdlibTest } from "../src/testkit.ts";
 import { collectionTiles } from "../src/tiles-collection.ts";
 import { inputTiles } from "../src/tiles-input.ts";
@@ -99,6 +100,42 @@ describe("mountCore with explicit tile registries", () => {
     expect(target.textContent).toContain("hello");
     expect(errors).toHaveBeenCalledWith(expect.stringContaining("no renderer registered"));
     errors.mockRestore();
+    handle.dispose();
+  });
+});
+
+describe("mountCore's parts", () => {
+  const announcing = (): AppShape =>
+    appOf({
+      caps: ["log.write"],
+      slots: { said: { value: false } },
+      reducers: [
+        {
+          name: "say",
+          event: { kind: "ui", ev: "click" },
+          apply: () => ({ slots: { said: true }, emits: [{ effect: "log", args: ["hi"] }] }),
+        },
+      ],
+      root: () => ({ kind: "text", text: "app" }),
+    });
+  const say = (app: AppShape): void =>
+    (app as AppShape & { _dispatch: (n: string, el: unknown) => void })._dispatch("say", {});
+
+  it("names the effect a reducer emitted when the core was handed no effects", () => {
+    const app = announcing();
+    const handle = mountCore(app, target, { tiles: textTiles });
+    expect(() => say(app)).toThrow('"log" was emitted in a build without effects');
+    expect(app.live?.said).toBe(true);
+    handle.dispose();
+  });
+
+  it("are all brought by the package's own mountCore", async () => {
+    const logged = vi.spyOn(console, "log").mockImplementation(() => {});
+    const app = announcing();
+    const handle = mountWithEveryPart(app, target, { tiles: textTiles });
+    say(app);
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledWith("[kumiki]", "hi"));
+    logged.mockRestore();
     handle.dispose();
   });
 });

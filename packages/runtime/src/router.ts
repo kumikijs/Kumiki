@@ -12,6 +12,7 @@ import {
   shownResult,
   someOf,
 } from "./core.ts";
+import { createNavigation } from "./navigation.ts";
 import { BASE_ORIGIN, keptAPath, leavesOrigin, resolveTarget } from "./route-target.ts";
 
 function historyRouter(): Router {
@@ -519,5 +520,6 @@ export const routing: RoutingImpl = {
   findRedirect,
   href,
   jump,
+  createNavigation,
   installNavEffects,
 };

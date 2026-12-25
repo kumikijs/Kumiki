@@ -1,0 +1,136 @@
+import type { SlotDiff } from "../episode.ts";
+import type { PathSegment } from "./path.ts";
+import type { RefinementCheck } from "./types.ts";
+
+export type RefinementPart = {
+  kind: string;
+  args?: (number | string)[];
+  refine: RefinementCheck;
+};
+
+export type SlotMeta = {
+  value: unknown;
+  /**
+   * What computing the initial value threw as the app object was built, in `value`'s place. The
+   * slot has no value to start from, so the app does not start.
+   */
+  thrown?: unknown;
+  refine?: RefinementCheck;
+  /** Declared `transient`: a hot update starts it at its initial value. */
+  transient?: boolean;
+  volatile?: boolean;
+  /**
+   * A key of the slot's type, compiled in for the dev server: a hot update that brings a different
+   * key starts the slot at its initial value.
+   */
+  typeKey?: string;
+  /** Refinement predicate name + args — drives the `error` tile's message. */
+  refineKind?: string;
+  refineArgs?: (number | string)[];
+  refineAll?: RefinementPart[];
+  refineFailure?: (v: unknown, at?: readonly PathSegment[]) => RefinementFailure | undefined;
+};
+
+export type RefinementStep =
+  | string
+  | number
+  | { readonly variant: string; readonly payload?: number }
+  | { readonly key: string | number }
+  | { readonly entry: string | number }
+  | { readonly member: string | number };
+
+export type RefinementFailure = {
+  kind: string;
+  args: (number | string)[];
+  path: readonly RefinementStep[];
+};
+
+export type RefinementNaming = {
+  refineKind?: string;
+  refineArgs?: (number | string)[];
+  refineAll?: RefinementPart[];
+  refineFailure?: (v: unknown, at?: readonly PathSegment[]) => RefinementFailure | undefined;
+};
+
+/** The slot fields that decide whether a value is let in. */
+export type SlotGate = {
+  refine?: RefinementCheck;
+  refineFailure?: RefinementNaming["refineFailure"];
+};
+
+export function slotAccepts(
+  meta: SlotGate | undefined,
+  value: unknown,
+  at?: readonly PathSegment[],
+): boolean {
+  if (meta?.refineFailure) return meta.refineFailure(value, at) === undefined;
+  return meta?.refine ? meta.refine(value) : true;
+}
+
+/**
+ * Whether a write of `value` to the slot `name` is let in: the app declares `name`, or it is
+ * `route`, which every mount carries, and the slot's refinement takes `value`. Own keys only, so a
+ * name the prototype answers (`toString`, `__proto__`) is no slot. A name that is no slot is
+ * reported on the console; a refused value is not, since a bound control refuses that way as the
+ * user types, at each value it reads that the refinement does not take, such as 12 for
+ * `between(0, 11)`.
+ */
+export function slotWriteAccepted(
+  slots: Record<string, SlotGate>,
+  name: string,
+  value: unknown,
+  at?: readonly PathSegment[],
+): boolean {
+  if (name !== "route" && !Object.hasOwn(slots, name)) {
+    const declared = [...Object.keys(slots), "route"].join(", ");
+    console.warn(
+      `kumiki: the app declares no slot named "${name}", so the write to it was refused (its slots: ${declared}).`,
+    );
+    return false;
+  }
+  return slotAccepts(slots[name], value, at);
+}
+
+/** A write a reducer's batch makes that the slot's refinement refuses. */
+export type RefusedWrite = { readonly slot: string; readonly value: unknown };
+
+/** What a reducer's body hands back that decides whether its batch commits. */
+export type ReducerBatch = {
+  slots?: Record<string, unknown>;
+  /** The writes the body made that were refused as it made them, which a later one may have replaced. */
+  rejected?: readonly RefusedWrite[];
+};
+
+/** The first refused write of each slot in `batch`: any one keeps the whole batch from committing. */
+export function refusedWrites(
+  batch: ReducerBatch | null | undefined,
+  slotMetas: Record<string, SlotGate>,
+): RefusedWrite[] {
+  const refused = new Map<string, RefusedWrite>();
+  const add = (write: RefusedWrite): void => {
+    if (!refused.has(write.slot)) refused.set(write.slot, write);
+  };
+  for (const write of batch?.rejected ?? []) add(write);
+  for (const [slot, value] of Object.entries(batch?.slots ?? {})) {
+    if (!slotAccepts(slotMetas[slot], value)) add({ slot, value });
+  }
+  return [...refused.values()];
+}
+
+/** Writes a batch nothing refused into `live`, and says what changed. */
+export function commitSlots(
+  live: Record<string, unknown>,
+  slots: Record<string, unknown>,
+  slotMetas: Record<string, SlotMeta>,
+): { diffs: SlotDiff[]; dirty: string[] } {
+  const diffs: SlotDiff[] = [];
+  const dirty: string[] = [];
+  for (const [name, after] of Object.entries(slots)) {
+    const before = live[name];
+    live[name] = after;
+    if (slotMetas[name]?.volatile) continue;
+    diffs.push({ name, before, after });
+    dirty.push(name);
+  }
+  return { diffs, dirty };
+}

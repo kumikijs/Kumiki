@@ -44,8 +44,8 @@ function modular(src: string) {
 describe("modular runtime emission", () => {
   it("counter imports only core + stdlib + the tiles it renders", () => {
     const r = modular(COUNTER);
-    expect(r.js).toContain('import { mountCore } from "./runtime/core.js"');
-    expect(r.js).toContain('import { _stdlibCore } from "./runtime/stdlib.js"');
+    expect(r.js).toContain('import { mountCore, reportRejectedBatch } from "./runtime/core.js"');
+    expect(r.js).toContain('import * as _s from "./runtime/stdlib.js"');
     expect(r.js).toContain('from "./runtime/tiles-layout.js"');
     expect(r.js).toContain('from "./runtime/tiles-text-heading.js"');
     expect(r.js).toContain('from "./runtime/tiles-input-button.js"');
@@ -66,7 +66,6 @@ describe("modular runtime emission", () => {
       "tiles-text-heading",
       "tiles-input-shared",
     ]);
-    expect(r.js).toContain("const _s = _stdlibCore;");
     expect(r.js).toMatch(/mountCore\(App, document\.getElementById\("root"\), \{ tiles: _tiles/);
   });
 
@@ -83,6 +82,75 @@ describe("modular runtime emission", () => {
       "const _patchers = { ...layoutPatchers, button: buttonPatcher, heading: headingPatcher };",
     );
     expect(r.js).toContain("tilePatchers: _patchers");
+  });
+
+  const N = "slot n : Int = 0\n";
+  const bump = (event: string) => `${N}reducer bump on=${event} do= n := n + 1\n`;
+  const root = "tile App = column(text(n))";
+  const page = 'routes={"/" -> App, "/404" -> App} init=[]';
+
+  it.each([
+    ["nothing to an app that uses no part of it", `${N}${root}\napp A caps=[] ${page}`, [], []],
+    [
+      "the effects to an app that emits one",
+      `${N}reducer say on=app.start do= emit log({level: "info", message: "up", data: {}})\n${root}\napp A caps=[log.write] ${page}`,
+      ["startEffects"],
+      ["effects"],
+    ],
+    [
+      "the effects to an app whose `init` runs one",
+      `${N}${root}\napp A caps=[log.write] routes={"/" -> App, "/404" -> App} init=[log({level: "info", message: "up", data: {}})]`,
+      ["startEffects"],
+      ["effects"],
+    ],
+    [
+      "the motion to an app with a `motion` prop",
+      `${N}motion Spin = {keyframes: {from: {rotate: 0}, to: {rotate: 360}}, duration: "normal", easing: "linear"}\n${root} {motion: "Spin"}\napp A caps=[] ${page}`,
+      ["motion"],
+      ["motion"],
+    ],
+    [
+      "the motion to an app with a `transition` prop",
+      `${N}${root} {transition: "fade"}\napp A caps=[] ${page}`,
+      ["motion"],
+      ["motion"],
+    ],
+    [
+      "the page's events to an app with a reducer on one",
+      `${bump("app.visible")}${root}\napp A caps=[] ${page}`,
+      ["listenPageEvents"],
+      ["page-events"],
+    ],
+    [
+      "no page events to an app with a reducer on the mount's own",
+      `${bump("app.start")}${root}\napp A caps=[] ${page}`,
+      [],
+      [],
+    ],
+    [
+      "the theming to an app with a theme",
+      `${N}theme Light = {colors: {bg: "#fff"}}\n${root}\napp A caps=[] ${page} theme=Light`,
+      ["theming"],
+      [],
+    ],
+    [
+      "the document's metadata to an app with a `meta`",
+      `${N}${root}\napp A caps=[] ${page} meta={title: "T"}`,
+      ["applyAppMeta"],
+      [],
+    ],
+    [
+      "the report of a refused write to an app with a refined slot",
+      `slot n : Int where between(0, 9) = 0\n${root}\napp A caps=[] ${page}`,
+      ["reportRejectedBatch"],
+      [],
+    ],
+  ])("hands the mount %s", (_what, src, parts, modules) => {
+    const r = modular(src);
+    const [, handed] = r.js.match(/tilePatchers: _patchers, (.*)providers: /) ?? [];
+    expect(handed?.split(", ").filter(Boolean)).toEqual(parts);
+    const partModules = ["effects", "motion", "page-events"];
+    expect(r.runtimeModules?.filter((m) => partModules.includes(m))).toEqual(modules);
   });
 
   it("a routing app (link + extra route + nav cap) ships the router module", () => {

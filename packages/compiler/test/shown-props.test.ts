@@ -1,4 +1,4 @@
-import { _stdlibCore } from "@kumikijs/runtime";
+import { _stdlib } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { renderedRoot } from "./helpers/module.ts";
 import { withApp } from "./helpers/programs.ts";
@@ -19,7 +19,7 @@ async function rootProps(defs: string, live?: Record<string, unknown>): Promise<
 }
 
 const HI = 'Bytes.from-text("hi")';
-const HI_SHOWN = _stdlibCore.show(new TextEncoder().encode("hi"));
+const HI_SHOWN = _stdlib.show(new TextEncoder().encode("hi"));
 
 const BOX = 'tile Box = check(value=false) {label: "x"}';
 

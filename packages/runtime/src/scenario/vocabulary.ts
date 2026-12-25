@@ -1,5 +1,5 @@
 import type { ControlVerb } from "../control-check.ts";
-import { shownResult } from "../core/effects.ts";
+import { shownResult } from "../core/shown-result.ts";
 
 /** The actions both tiers perform. Exactly one field names the action. */
 type CommonAction =

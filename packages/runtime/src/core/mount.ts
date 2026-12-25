@@ -1,40 +1,20 @@
 import type { EnvRead, EpisodeLogger } from "../episode.ts";
-import { applyAppMeta } from "./app-meta.ts";
+import type { StartFailure } from "../navigation.ts";
 import { forgetMovedRefusals, forgetRefusedBindsWithin, submitHeldBy } from "./binding.ts";
 import { collectThrows, rethrowCollected } from "./collect-throws.ts";
-import {
-  installLogEffect,
-  makeCapabilityRegistry,
-  makeEffectDispatcher,
-  reducersReached,
-  resultPayload,
-  withAnalyticsDefault,
-  withPolicyKey,
-} from "./effects.ts";
 import { withEnvRecord } from "./env.ts";
 import { restoreFocus, snapshotFocus } from "./focus.ts";
-import { initEmitOf, slotLocation } from "./initial.ts";
-import { collectMountedTiles, installLifecycleListeners } from "./lifecycle.ts";
-import { ensureMotionStyles, setSettling } from "./motion.ts";
-import { createNavigation, type StartFailure } from "./navigation.ts";
+import { slotLocation } from "./initial.ts";
+import { collectMountedTiles } from "./lifecycle.ts";
 import {
-  type EmitRefusal,
   type PanicRecord,
   panicInfo,
   renderPanicFallback,
   reportPanic,
-  reportRefusedEmit,
-  reportUnhandledEffectError,
   userPanicInfo,
 } from "./panic.ts";
 import { reconcileTree } from "./reconcile.ts";
 import { makeReconcileDiag } from "./reconcile-diag.ts";
-import {
-  computeSlotDiffs,
-  reportRejectedBatch,
-  type SlotMeta,
-  slotWriteAccepted,
-} from "./refinement.ts";
 import {
   fromLogger,
   holdsCaughtPanic,
@@ -47,26 +27,23 @@ import {
   withRenderingView,
 } from "./rendering.ts";
 import { emptyRoute, pickRootTile, routeChain } from "./route.ts";
-import { STANDARD_EFFECTS } from "./standard-effects.ts";
+import { commitSlots, refusedWrites, type SlotMeta, slotWriteAccepted } from "./slot-write.ts";
 import { useStyleRoot } from "./style-root.ts";
-import { applyInitialTheme, maybeReapplyTheme, resolvedThemeName } from "./theme.ts";
+import { resolvedThemeName } from "./theme.ts";
 import { makeMappingTileCtx, type TileElementMap } from "./tile-ctx.ts";
 import {
   type AppShape,
   type CloseOnDispose,
-  type EmitSpec,
+  type CoreParts,
   type HoldLeave,
-  type InitEntry,
   type MountedApp,
   type MountHandle,
   type MountOptions,
   type NavContext,
   NONE,
-  own,
   type ParsedRoute,
   putSlot,
   type ReducerSpec,
-  type Router,
   seedSlotDefaults,
   type TileNode,
 } from "./types.ts";
@@ -161,7 +138,7 @@ function mountUnstartable(
 export function mountCore(
   app: AppShape,
   target: HTMLElement,
-  options: MountOptions = {},
+  options: MountOptions & Partial<CoreParts> = {},
 ): MountHandle {
   const running = mountedShapes.get(app);
   if (running) {
@@ -199,32 +176,15 @@ export function mountCore(
     app.live.route = emptyRoute();
   }
   useStyleRoot(options.styleRoot ?? document, options.styleHost ?? null);
-  ensureMotionStyles(app);
+  const { routing, motion, theming } = options;
+  (app as MountedApp)._motion = motion;
+  motion?.ensureStyles(app);
   const slotValues = app.live;
 
   const tiles = options.tiles ?? {};
   const tilePatchers = options.tilePatchers ?? {};
 
-  const routing = options.routing;
-  const router: Router | null = routing
-    ? routing.createRouter(options.router, options.initialPath)
-    : null;
-
-  applyAppMeta(app);
-  const providers = withAnalyticsDefault(app, options.providers);
-  const caps = makeCapabilityRegistry(app.caps, providers);
-  const dispatcher = makeEffectDispatcher(
-    app,
-    caps,
-    (effect, outcome, value, input, token) => {
-      handleEffectResult(effect, outcome, value, input, token);
-    },
-    handleRefusedEmit,
-    handleLaunchThrow,
-    episode ? (effect, input) => episode.recordEffectStart(effect, input) : undefined,
-    episode ? (targetId) => episode.recordEffectCancel(targetId) : undefined,
-    episode ? (token, name) => episode.cancelPendingEffect(token, name) : undefined,
-  );
+  options.applyAppMeta?.(app);
 
   type MountView = {
     target: HTMLElement;
@@ -298,12 +258,12 @@ export function mountCore(
   const renderPass = (view: MountView): PassResult => {
     const target = view.target;
     const focus = snapshotFocus(target);
-    maybeReapplyTheme(app);
+    theming?.reapply(app);
     const theme = resolvedThemeName(app) ?? null;
     const themeChanged = theme !== view.theme;
     const repaint = themeChanged && view.tree !== null;
     view.theme = theme;
-    setSettling(repaint);
+    motion?.setSettling(repaint);
     if (repaint) forgetRefusedBindsWithin(app, target);
     let newMap: TileElementMap = new WeakMap();
     let tileCtx = makeMappingTileCtx(tiles, newMap);
@@ -361,7 +321,7 @@ export function mountCore(
       }
       placeRoot(view, dom);
     }
-    setSettling(false);
+    motion?.setSettling(false);
     view.root = dom;
     view.tree = panicked ? null : renderedTree;
     view.map = newMap;
@@ -565,33 +525,6 @@ export function mountCore(
     }
   }
 
-  function handleRefusedEmit(effect: string, why: EmitRefusal, token?: string): void {
-    const rec = reportRefusedEmit(effect, why);
-    fireAppError(rec, rec.location, {}, token);
-  }
-
-  // `token` routes the panic step to the episode still waiting on this request; once its result's
-  // scope has closed, that episode has committed and the panic names no episode.
-  function handleLaunchThrow(effect: string, e: unknown, token?: string): void {
-    const location = `effect "${effect}"`;
-    reportPanic(location, e);
-    fireAppError(panicInfo(e, "effect"), location, {}, token);
-  }
-
-  // No reducer body emits an `app.init` entry, so the mount reads its key, and reports here what
-  // computing its arguments threw as the app object was built. Either throw is the program's
-  // failure rather than the mount's, so the mount carries on.
-  function dispatchInitEntry(entry: InitEntry): void {
-    let keyed: EmitSpec;
-    try {
-      keyed = withPolicyKey(own(app.effects, entry.effect), initEmitOf(entry));
-    } catch (e) {
-      handleLaunchThrow(entry.effect, e);
-      return;
-    }
-    dispatcher.dispatch(keyed);
-  }
-
   function triggerOfReducer(r: ReducerSpec): { kind: string; target: string } {
     if (r.event.kind === "ui") {
       return { kind: `ui.${r.event.ev}`, target: r.selector?.tile ?? r.name };
@@ -671,12 +604,13 @@ export function mountCore(
       return [];
     }
     const result = outcome.value;
-    const { diffs, dirty, rejected } = computeSlotDiffs(slotValues, result, app.slots);
-    if (rejected.length > 0) {
-      reportRejectedBatch(r.name, rejected);
+    const refused = refusedWrites(result, app.slots);
+    if (refused.length > 0) {
+      options.reportRejectedBatch?.(r.name, refused, app.slots);
       episode?.recordReducer(r.name, [], [], envReads);
       return [];
     }
+    const { diffs, dirty } = commitSlots(slotValues, result.slots, app.slots);
     const failed: unknown[] = [];
     const step = (run: () => void): void => collectThrows(failed, run);
     step(() =>
@@ -691,7 +625,10 @@ export function mountCore(
     emittingFor = move;
     try {
       for (const emit of result.emits) {
-        step(() => dispatcher.dispatch(emit));
+        step(() => {
+          if (!effects) throw new Error(`"${emit.effect}" was emitted in a build without effects`);
+          effects.dispatch(emit);
+        });
       }
     } finally {
       emittingFor = outer;
@@ -710,62 +647,30 @@ export function mountCore(
     return failed;
   }
 
-  function handleEffectResult(
-    effect: string,
-    outcome: "ok" | "err",
-    value: unknown,
-    input: unknown,
-    token = "",
-  ): void {
-    let exitScope: (() => void) | undefined;
-    try {
-      exitScope = episode?.recordEffectEnd(token, effect, outcome, value);
-    } catch (e) {
-      // No reducer runs on a result the log could not take, as after any throw past a launch. The
-      // claim is released only after the report, so the `panic` step lands on the episode that
-      // claimed the request before that episode can commit. What the release throws propagates to
-      // the dispatcher, which reports it as it does a throw while the result's scope closes.
-      try {
-        handleLaunchThrow(effect, e, token);
-      } finally {
-        episode?.cancelPendingEffect(token, effect);
-      }
-      return;
-    }
-    // What throws past a reducer's body here, such as the dispatch of what it emitted or the
-    // episode logger recording its render or closing its episode, is not another result: the
-    // request already has its one. Each such throw is an error of the app, reported as a reducer
-    // panic is. `applyReducer` hands every one of them to `escaped`, which cannot throw, so the
-    // effect's other reducers still run after it.
-    const location = `effect "${effect}"`;
-    const escaped = (e: unknown): void => {
-      reportPanic(location, e);
-      fireAppError(panicInfo(e, "effect"), location);
-    };
-    try {
-      const reached = reducersReached(app, effect, outcome, value);
-      for (const r of reached) applyReducer(r, resultPayload(value, input), escaped);
-      if (outcome === "err" && reached.length === 0) reportUnhandledEffectError(effect, value);
-    } finally {
-      exitScope?.();
-    }
-  }
-
-  installLogEffect(app.effects);
-  const navigation = createNavigation({
+  const effects = options.startEffects?.({
+    app,
+    providers: options.providers,
+    episode,
+    applyReducer,
+    fireAppError,
+  });
+  const navigation = routing?.createNavigation({
     app,
     slots: slotValues,
     routing,
-    router,
+    router: routing.createRouter(options.router, options.initialPath),
     root: target,
     fireRouteEvent,
     render,
   });
-  const nav: NavContext = { navigate: navigation.navigate, back: navigation.back };
+  const nav: NavContext = {
+    navigate: (path, replace) => navigation?.navigate(path, replace),
+    back: () => navigation?.back(),
+  };
   routing?.installNavEffects(app, nav);
   for (const installer of options.builtins ?? []) installer(app, nav);
 
-  applyInitialTheme(app);
+  theming?.applyInitial(app);
 
   const seams = app as MountedApp & { _holdLeave?: HoldLeave; _closeOnDispose?: CloseOnDispose };
   seams._rerender = render;
@@ -804,8 +709,8 @@ export function mountCore(
     }
     return true;
   };
-  seams._navigate = (path, replace) => navigation.navigate(path, !!replace);
-  seams._holdLeave = (close) => navigation.holdLeave(close, emittingFor);
+  seams._navigate = (path, replace) => navigation?.navigate(path, !!replace);
+  seams._holdLeave = (close) => navigation?.holdLeave(close, emittingFor);
   const closeOnDispose = new Set<() => void>();
   seams._closeOnDispose = (close) => {
     closeOnDispose.add(close);
@@ -813,12 +718,12 @@ export function mountCore(
   };
   seams._submitHeldBy = submitHeldBy;
 
-  let lifecycleUnsubs: Array<() => void> = [];
+  let stopPageEvents: Array<() => void> = [];
   // What threw resolving the route the app opens on, until it is reported.
   let unresolved: StartFailure | undefined;
   try {
     registerAppRoot(target, app);
-    unresolved = navigation.start();
+    unresolved = navigation?.start();
     let lastPanics: RenderPanicSink | undefined;
     if (bootstrap) {
       episode?.ingestBootstrap(bootstrap);
@@ -827,19 +732,12 @@ export function mountCore(
       // One for another panic, as on a route the app has moved to since, does not name it.
       lastPanics = (e, site) =>
         holdsCaughtPanic(bootstrap, e, site) ? bootstrap.id : boundaryPanics(e, site);
-      for (const emit of bootstrap.deferred ?? []) {
-        if (STANDARD_EFFECTS.has(emit.effect)) dispatcher.dispatch(emit);
-        else {
-          console.warn(
-            `kumiki: the server left "${emit.effect}" for this page to run, and this runtime has no standard effect of that name, so it was skipped.`,
-          );
-        }
-      }
+      effects?.resume(bootstrap.deferred ?? []);
     } else {
-      for (const emit of app.init) dispatchInitEntry(emit);
+      effects?.init();
     }
     fireLifecycle("app.start");
-    lifecycleUnsubs = installLifecycleListeners(app, fireLifecycle);
+    stopPageEvents = options.listenPageEvents?.(app, fireLifecycle) ?? [];
     for (const r of app.reducers) {
       if (r.event.kind === "timer") {
         const handle = setInterval(() => applyReducer(r, {}), r.event.intervalMs);
@@ -847,7 +745,10 @@ export function mountCore(
         else anonTimers.push(handle);
       }
     }
-    navigation.enterInitial();
+    if (navigation) navigation.enterInitial();
+    else if (app.routes && app.routes.length > 0) {
+      fireRouteEvent("enter", slotValues.route as ParsedRoute, () => true);
+    }
     render(lastPanics);
     // Reported once the app has rendered its `/404` page, outside any dispatch: an `app.error`
     // reducer told about it can move the app on from there.
@@ -894,9 +795,9 @@ export function mountCore(
       // A dialog left open would outlive the app, and answering it would still dispatch; a toast's
       // timer would keep the process alive.
       for (const close of closeOnDispose) step(close);
-      step(() => navigation.dispose());
-      for (const unsub of lifecycleUnsubs) step(unsub);
-      step(() => dispatcher.dispose());
+      step(() => navigation?.dispose());
+      for (const stop of stopPageEvents) step(stop);
+      step(() => effects?.dispose());
     }
     rethrowCollected("throws disposing the app", failed);
   }

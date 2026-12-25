@@ -1,8 +1,6 @@
 import {
   _setPathHelper,
-  emitId,
   entryKey,
-  initEmit,
   isEntryOf,
   isPanic,
   isPlainDataBag,
@@ -10,19 +8,19 @@ import {
   listPosition,
   newId,
   type PathSegment,
-  type RefinementNaming,
-  type RefinementRejection,
+  type RefusedWrite,
   readEnv,
   recordInRenderPass,
-  refinementRejectionOf,
   type SlotGate,
   showReportedValue,
   slotAccepts,
-  slotInitial,
   tokenRef,
   userPanicInfo,
   valueEqual,
 } from "./core.ts";
+
+export { initEmit, slotInitial } from "./core/initial.ts";
+export { emitId, entryKey, isEntryOf as setHas } from "./core.ts";
 
 /**
  * How a Map's keys or a Set's members read back from the object keys they are stored under.
@@ -117,7 +115,7 @@ function instantOf(value: unknown): number {
   if (typeof value !== "string") return Number.NaN;
   // Trimmed here, not in `Time.parse`: the reading refuses padded text, but a
   // `Time` that arrived as padded text still renders as the instant it names.
-  const parsed = _stdlibCore.parseTime(value.trim());
+  const parsed = parseTime(value.trim());
   return parsed._tag === "Some" ? (parsed._0 as number) : Number.NaN;
 }
 
@@ -157,562 +155,644 @@ function readNumber(
   form: RegExp,
   holds: (n: number) => boolean,
 ): { _tag: "Some"; _0: unknown } | { _tag: "None" } {
-  if (typeof text !== "string" || !form.test(text)) return _stdlibCore.None;
+  if (typeof text !== "string" || !form.test(text)) return None;
   const n = Number(text);
-  return holds(n) ? _stdlibCore.Some(n) : _stdlibCore.None;
+  return holds(n) ? Some(n) : None;
 }
 
-export const _stdlibCore = {
-  entryKey: entryKey as typeof entryKey,
-  slotInitial: slotInitial as typeof slotInitial,
-  initEmit: initEmit as typeof initEmit,
-  slotWrite(
-    metas: Record<string, SlotGate & RefinementNaming>,
-    rejected: RefinementRejection[],
-    name: string,
-    value: unknown,
-  ): unknown {
-    const meta = metas[name];
-    if (meta && !slotAccepts(meta, value)) rejected.push(refinementRejectionOf(name, value, meta));
-    return value;
-  },
-  token(group: string, path: string[]): string {
-    return tokenRef(group, path);
-  },
-  parseTime(text: unknown): { _tag: "Some"; _0: unknown } | { _tag: "None" } {
-    const m = ISO_TIME.exec(String(text ?? ""));
-    if (!m) return _stdlibCore.None;
-    const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-    if (!isCalendarDate(y, mo, d)) return _stdlibCore.None;
-    // Milliseconds from the fraction's first three digits; the rest is finer
-    // than a `Time` holds.
-    const [h, mi, s] = [Number(m[4] ?? 0), Number(m[5] ?? 0), Number(m[6] ?? 0)];
-    const ms = Number((m[7] ?? "").padEnd(3, "0").slice(0, 3));
-    // `setFullYear` / `setUTCFullYear` so a year below 100 is not read as 19xx.
-    const at = new Date(2000, 0, 1);
-    if (m[8] === undefined) {
-      at.setFullYear(y, mo - 1, d);
-      at.setHours(h, mi, s, ms);
-      return _stdlibCore.Some(at.getTime());
+/** `value` as slot `name`'s, noting in `refused` that its refinement does not take it when so. */
+export function slotWrite(
+  metas: Record<string, SlotGate>,
+  refused: RefusedWrite[],
+  name: string,
+  value: unknown,
+): unknown {
+  if (!slotAccepts(metas[name], value)) refused.push({ slot: name, value });
+  return value;
+}
+
+export function token(group: string, path: string[]): string {
+  return tokenRef(group, path);
+}
+
+export function parseTime(text: unknown): { _tag: "Some"; _0: unknown } | { _tag: "None" } {
+  const m = ISO_TIME.exec(String(text ?? ""));
+  if (!m) return None;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (!isCalendarDate(y, mo, d)) return None;
+  // Milliseconds from the fraction's first three digits; the rest is finer
+  // than a `Time` holds.
+  const [h, mi, s] = [Number(m[4] ?? 0), Number(m[5] ?? 0), Number(m[6] ?? 0)];
+  const ms = Number((m[7] ?? "").padEnd(3, "0").slice(0, 3));
+  // `setFullYear` / `setUTCFullYear` so a year below 100 is not read as 19xx.
+  const at = new Date(2000, 0, 1);
+  if (m[8] === undefined) {
+    at.setFullYear(y, mo - 1, d);
+    at.setHours(h, mi, s, ms);
+    return Some(at.getTime());
+  }
+  at.setUTCFullYear(y, mo - 1, d);
+  at.setUTCHours(h, mi, s, ms);
+  // `+09:00` is nine hours ahead of UTC, so the instant is nine hours earlier.
+  const sign = m[9] === "-" ? 1 : -1;
+  const offset = m[9] ? sign * (Number(m[10]) * 60 + Number(m[11])) * 60_000 : 0;
+  return Some(at.getTime() + offset);
+}
+
+/** `field` is the bound `input` that shows `ms`, as the program writes it, when one does. */
+export function formatTime(ms: unknown, pattern: unknown, field?: string): string {
+  const d = new Date(instantOf(ms));
+  const p = typeof pattern === "string" ? pattern : String(pattern ?? "");
+  if (Number.isNaN(d.getTime())) reportNoInstant(ms, p, field);
+  const pad = (n: number, width = 2): string => String(n).padStart(width, "0");
+  const fields: Record<string, string> = {
+    yyyy: pad(d.getFullYear(), 4),
+    MM: pad(d.getMonth() + 1),
+    dd: pad(d.getDate()),
+    HH: pad(d.getHours()),
+    mm: pad(d.getMinutes()),
+    ss: pad(d.getSeconds()),
+  };
+  return p.replace(/yyyy|MM|dd|HH|mm|ss/g, (tok) => fields[tok] ?? tok);
+}
+
+export function mapSize(m: unknown): number {
+  if (m instanceof Map) return m.size;
+  // `.size` on a receiver the checker could not type, such as a File read off `$event`.
+  if (isFileValue(m)) return m.size;
+  if (m && typeof m === "object") return Object.keys(m as object).length;
+  return 0;
+}
+
+export function isEmpty(v: unknown): boolean {
+  if (typeof v === "string" || Array.isArray(v)) return v.length === 0;
+  if (v && typeof v === "object") return Object.keys(v).length === 0;
+  return v === undefined || v === null;
+}
+
+export function mapKeys(m: Record<string, unknown> | undefined | null, kind?: KeyKind): unknown[] {
+  return m ? Object.keys(m).map((k) => restoreKey(k, kind)) : [];
+}
+
+export function mapValues(m: Record<string, unknown> | undefined | null): unknown[] {
+  return m ? Object.values(m) : [];
+}
+
+export function mapEntries(
+  m: Record<string, unknown> | undefined | null,
+  kind?: KeyKind,
+): unknown[] {
+  return m ? Object.entries(m).map(([k, v]) => [restoreKey(k, kind), v]) : [];
+}
+
+export function mapGet(m: Record<string, unknown> | undefined | null, k: unknown): unknown {
+  return isEntryOf(m, k) ? (m as Record<string, unknown>)[entryKey(k)] : undefined;
+}
+
+/** Polymorphic `.get-or(default)` for Option-like values. */
+export function getOr(v: unknown, fallback: unknown): unknown {
+  if (v && typeof v === "object" && "_tag" in (v as Record<string, unknown>)) {
+    const tagged = v as { _tag: string; _0?: unknown };
+    if (tagged._tag === "Some" || tagged._tag === "Ok") {
+      return tagged._0;
     }
-    at.setUTCFullYear(y, mo - 1, d);
-    at.setUTCHours(h, mi, s, ms);
-    // `+09:00` is nine hours ahead of UTC, so the instant is nine hours earlier.
-    const sign = m[9] === "-" ? 1 : -1;
-    const offset = m[9] ? sign * (Number(m[10]) * 60 + Number(m[11])) * 60_000 : 0;
-    return _stdlibCore.Some(at.getTime() + offset);
-  },
-  /** `field` is the bound `input` that shows `ms`, as the program writes it, when one does. */
-  formatTime(ms: unknown, pattern: unknown, field?: string): string {
-    const d = new Date(instantOf(ms));
-    const p = typeof pattern === "string" ? pattern : String(pattern ?? "");
-    if (Number.isNaN(d.getTime())) reportNoInstant(ms, p, field);
-    const pad = (n: number, width = 2): string => String(n).padStart(width, "0");
-    const fields: Record<string, string> = {
-      yyyy: pad(d.getFullYear(), 4),
-      MM: pad(d.getMonth() + 1),
-      dd: pad(d.getDate()),
-      HH: pad(d.getHours()),
-      mm: pad(d.getMinutes()),
-      ss: pad(d.getSeconds()),
-    };
-    return p.replace(/yyyy|MM|dd|HH|mm|ss/g, (tok) => fields[tok] ?? tok);
-  },
-  mapSize(m: unknown): number {
-    if (m instanceof Map) return m.size;
-    // `.size` on a receiver the checker could not type, such as a File read off `$event`.
-    if (isFileValue(m)) return m.size;
-    if (m && typeof m === "object") return Object.keys(m as object).length;
-    return 0;
-  },
-  isEmpty(v: unknown): boolean {
-    if (typeof v === "string" || Array.isArray(v)) return v.length === 0;
-    if (v && typeof v === "object") return Object.keys(v).length === 0;
-    return v === undefined || v === null;
-  },
-  mapKeys(m: Record<string, unknown> | undefined | null, kind?: KeyKind): unknown[] {
-    return m ? Object.keys(m).map((k) => restoreKey(k, kind)) : [];
-  },
-  mapValues(m: Record<string, unknown> | undefined | null): unknown[] {
-    return m ? Object.values(m) : [];
-  },
-  mapEntries(m: Record<string, unknown> | undefined | null, kind?: KeyKind): unknown[] {
-    return m ? Object.entries(m).map(([k, v]) => [restoreKey(k, kind), v]) : [];
-  },
-  mapGet(m: Record<string, unknown> | undefined | null, k: unknown): unknown {
-    return isEntryOf(m, k) ? (m as Record<string, unknown>)[entryKey(k)] : undefined;
-  },
-  /** Polymorphic `.get-or(default)` for Option-like values. */
-  getOr(v: unknown, fallback: unknown): unknown {
-    if (v && typeof v === "object" && "_tag" in (v as Record<string, unknown>)) {
-      const tagged = v as { _tag: string; _0?: unknown };
-      if (tagged._tag === "Some" || tagged._tag === "Ok") {
-        return tagged._0;
-      }
-      if (tagged._tag === "None" || tagged._tag === "Err") {
-        return fallback;
-      }
+    if (tagged._tag === "None" || tagged._tag === "Err") {
+      return fallback;
     }
-    return v ?? fallback;
-  },
-  mapGetOr(m: Record<string, unknown> | undefined | null, k: unknown, def: unknown): unknown {
-    return isEntryOf(m, k) ? (m as Record<string, unknown>)[entryKey(k)] : def;
-  },
-  mapInsert(m: Record<string, unknown>, k: unknown, v: unknown): Record<string, unknown> {
-    return { ...m, [entryKey(k)]: v };
-  },
-  // `Map.remove(k)` and `Set.remove(x)`. Copy-and-delete keeps a "__proto__" entry, which
-  // assigning into a fresh object would hand to the inherited __proto__ setter.
-  mapRemove<V>(m: Record<string, V> | undefined | null, k: unknown): Record<string, V> {
-    const out = { ...m };
-    delete out[entryKey(k)];
-    return out;
-  },
-  filter(coll: unknown, pred: (x: unknown) => boolean, kind?: KeyKind): unknown {
-    if (Array.isArray(coll)) return coll.filter((x) => pred(x));
-    if (kind === undefined && _stdlibCore.variantIs(coll, "Some")) {
-      const value = (coll as { _0: unknown })._0;
-      return pred(value) ? coll : _stdlibCore.None;
-    }
-    if (kind === undefined && _stdlibCore.variantIs(coll, "None")) return coll;
-    if (coll && typeof coll === "object") {
-      return Object.fromEntries(
-        Object.entries(coll).filter(([k, v]) => pred([restoreKey(k, kind), v])),
-      );
-    }
-    return [];
-  },
-  listSize(xs: unknown[]): number {
-    return xs?.length ?? 0;
-  },
-  listFilter<T>(xs: T[], pred: (x: T) => boolean): T[] {
-    return (xs ?? []).filter(pred);
-  },
-  listFind<T>(xs: T[], pred: (x: T) => boolean): unknown {
-    const hit = (xs ?? []).find(pred);
-    return hit === undefined ? _stdlibCore.None : _stdlibCore.Some(hit);
-  },
-  contains(recv: unknown, x: unknown): boolean {
-    if (typeof recv === "string") return recv.includes(x as string);
-    return ((recv as unknown[] | null | undefined) ?? []).some((y) => valueEqual(y, x));
-  },
-  listUnique<T>(xs: T[] | undefined | null): T[] {
-    const out: T[] = [];
-    const seenPrimitives = new Set<unknown>();
-    const keptObjects: unknown[] = [];
-    for (const x of xs ?? []) {
-      if (x !== null && typeof x === "object") {
-        if (keptObjects.some((y) => valueEqual(y, x))) continue;
-        keptObjects.push(x);
-      } else if (!(typeof x === "number" && Number.isNaN(x))) {
-        if (seenPrimitives.has(x)) continue;
-        seenPrimitives.add(x);
-      }
-      out.push(x);
-    }
-    return out;
-  },
-  listMap<T, U>(xs: T[], fn: (x: T) => U): U[] {
-    return (xs ?? []).map(fn);
-  },
-  mapOver(coll: unknown, fn: (x: unknown) => unknown, kind?: KeyKind): unknown {
-    if (Array.isArray(coll)) return coll.map(fn);
-    // A Map is handed its key kind; without one (an Option, a Result, or a receiver of undecided
-    // type) the `_tag` decides.
-    if (kind === undefined) {
-      for (const tag of ["Some", "Ok"]) {
-        if (_stdlibCore.variantIs(coll, tag)) {
-          return { _tag: tag, _0: fn((coll as { _0: unknown })._0) };
-        }
-      }
-      if (_stdlibCore.variantIs(coll, "None") || _stdlibCore.variantIs(coll, "Err")) return coll;
-    }
-    if (coll && typeof coll === "object") {
-      return Object.fromEntries(
-        Object.entries(coll).map(([k, v]) => [k, fn([restoreKey(k, kind), v])]),
-      );
-    }
-    return coll == null ? [] : fn(coll);
-  },
-  /** Option(T).flat-map(f): Some(v) -> f(v), None -> None. f returns an Option. */
-  flatMapOption(opt: unknown, fn: (x: unknown) => unknown): unknown {
-    if (opt && typeof opt === "object" && "_tag" in (opt as Record<string, unknown>)) {
-      const tagged = opt as { _tag: string; _0?: unknown };
-      if (tagged._tag === "Some" || tagged._tag === "Ok") return fn(tagged._0);
-      return opt; // None / Err pass through
-    }
-    return _stdlibCore.None;
-  },
-  listSortBy<T>(xs: T[], keyOf: (x: T) => unknown): T[] {
-    // Sorts each element boxed with its key: `Array.prototype.sort` moves an `undefined`
-    // element to the end without asking the comparator, past a later `null` or `NaN`, where an
-    // absent value keeps the order it had among them.
-    return (xs ?? [])
-      .map((x) => ({ x, key: keyOf(x) }))
-      .sort((a, b) => ascending(a.key, b.key))
-      .map((e) => e.x);
-  },
-  listSort(xs: unknown[] | undefined | null): unknown[] {
-    const arr = xs ?? [];
-    // Judged by each present element's runtime type: all numbers or all `Text`, the elements are
-    // ordered as `sort-by` orders the same values as keys. A list mixing the two is ordered by
-    // each element's text instead, since `<` between a number and a `Text` is no order: `10`
-    // and `"a"` compare equal while `10` and `"9"` compare as numbers.
-    const only = (type: "number" | "string") => arr.every((x) => x == null || typeof x === type);
-    if (only("number") || only("string")) return _stdlibCore.listSortBy(arr, (x) => x);
-    return _stdlibCore.listSortBy(arr, (x) => (x == null ? x : String(x)));
-  },
-  /** List(T).fold(init, expr): left fold with $1=acc, $2=elem. */
-  listFold<T, A>(xs: T[], init: A, fn: (acc: A, x: T) => A): A {
-    let acc = init;
-    for (const x of xs ?? []) acc = fn(acc, x);
-    return acc;
-  },
-  setHas: isEntryOf as typeof isEntryOf,
-  setToggle(s: Record<string, true> | undefined, x: unknown): Record<string, true> {
-    return isEntryOf(s, x) ? _stdlibCore.mapRemove(s, x) : _stdlibCore.setAdd(s, x);
-  },
-  add(a: unknown, b: unknown): unknown {
-    if (typeof a === "string" || typeof b === "string") {
-      return _stdlibCore.show(a) + _stdlibCore.show(b);
-    }
-    return (a as number) + (b as number);
-  },
-  // A record, Map or Set adds no shown value, at any depth, so among elements that differ only
-  // there the key is positional: a row edited in place keeps its key, and its element.
-  loopKeys(xs: readonly unknown[], loop: string): string[] {
-    const seen = new Map<string, number>();
-    return xs.map((x) => {
-      const shown = _stdlibCore.show(x, 0, true);
-      const n = (seen.get(shown) ?? 0) + 1;
-      seen.set(shown, n);
-      return `${loop}|${n}|${shown}`;
-    });
-  },
-  show(v: unknown, shape?: ShowShape, keyOnly?: boolean): string {
-    if (v === null || v === undefined) return "";
-    if (v instanceof Uint8Array) {
-      let bin = "";
-      for (const byte of v) bin += String.fromCharCode(byte);
-      return btoa(bin);
-    }
-    if (typeof v !== "object") return String(v);
-    // A descriptor's tag, then its slots; what a slot holds depends on the tag.
-    const d = isDescriptor(shape) ? shape : ([0] as const);
-    const tag = d[0];
-    if (!tag && "_tag" in v) return v._tag as string;
-    const at = (x: unknown, s?: ShowShape): string =>
-      typeof x === "string" ? JSON.stringify(x) : _stdlibCore.show(x, s, keyOnly);
-    const list = Array.isArray(v);
-    if (keyOnly && !list && isPlainDataBag(v)) return "";
-    const o = v as Record<string, unknown>;
-    // A Map's or Set's key kind reads its stored keys back: a Set is the Map of its members to
-    // `true`. A Tuple's slots past its tag are all shapes, which its type cannot say by index.
-    // A record's shape is read for its own entries: an inherited `constructor` is no field's.
-    const items = list
-      ? v.map((x, i) => at(x, tag === "l" ? d[1] : tag === "t" ? (d[i + 1] as ShowShape) : 0))
-      : tag === "m" || tag === "s"
-        ? (_stdlibCore.mapEntries(o, d[1] || undefined) as [unknown, unknown][]).map(
-            ([k, x]) => at(k, d[2]) + (tag === "m" ? `: ${at(x, d[3])}` : ""),
-          )
-        : Object.keys(o).map(
-            (k) =>
-              `${k}: ${at(o[k], shape && !isDescriptor(shape) && Object.hasOwn(shape, k) ? shape[k] : 0)}`,
-          );
-    const [open, close] = tag === "t" ? "()" : list || tag === "s" ? "[]" : "{}";
-    return open + items.join(", ") + close;
-  },
-  // An ARIA value as the text it shows. A nullish one stays nullish: it writes no attribute, and
-  // still replaces the value a user tile's root gives the same name.
-  showAttr(v: unknown, shape?: ShowShape): unknown {
-    return v === null || v === undefined ? v : _stdlibCore.show(v, shape);
-  },
-  // A tile's `aria` value: each of its values as `showAttr` writes it. A value that is no map is
-  // handed back for the renderer to refuse.
-  showEach(m: unknown, shape?: ShowShape): unknown {
-    if (m === null || typeof m !== "object" || Array.isArray(m)) return m;
+  }
+  return v ?? fallback;
+}
+
+export function mapGetOr(
+  m: Record<string, unknown> | undefined | null,
+  k: unknown,
+  def: unknown,
+): unknown {
+  return isEntryOf(m, k) ? (m as Record<string, unknown>)[entryKey(k)] : def;
+}
+
+export function mapInsert(
+  m: Record<string, unknown>,
+  k: unknown,
+  v: unknown,
+): Record<string, unknown> {
+  return { ...m, [entryKey(k)]: v };
+}
+
+// `Map.remove(k)` and `Set.remove(x)`. Copy-and-delete keeps a "__proto__" entry, which
+// assigning into a fresh object would hand to the inherited __proto__ setter.
+export function mapRemove<V>(
+  m: Record<string, V> | undefined | null,
+  k: unknown,
+): Record<string, V> {
+  const out = { ...m };
+  delete out[entryKey(k)];
+  return out;
+}
+
+export function filter(coll: unknown, pred: (x: unknown) => boolean, kind?: KeyKind): unknown {
+  if (Array.isArray(coll)) return coll.filter((x) => pred(x));
+  if (kind === undefined && variantIs(coll, "Some")) {
+    const value = (coll as { _0: unknown })._0;
+    return pred(value) ? coll : None;
+  }
+  if (kind === undefined && variantIs(coll, "None")) return coll;
+  if (coll && typeof coll === "object") {
     return Object.fromEntries(
-      Object.entries(m).map(([key, v]) => [key, _stdlibCore.showAttr(v, entryShape(shape, key))]),
+      Object.entries(coll).filter(([k, v]) => pred([restoreKey(k, kind), v])),
     );
-  },
-  fmt(template: unknown, ...args: unknown[]): string {
-    return _stdlibCore.show(template).replace(/\{(\d+)\}/g, (placeholder, digits: string) => {
-      const i = Number(digits);
-      return i < args.length ? _stdlibCore.show(args[i]) : placeholder;
-    });
-  },
-  eq(a: unknown, b: unknown): boolean {
-    return valueEqual(a, b);
-  },
-  freshId(): string {
-    return readEnv("fresh-id", newId);
-  },
-  emitId: emitId as typeof emitId,
-  now(): number {
-    return readEnv("now", () => Date.now());
-  },
-  random(): number {
-    return readEnv("random", () => Math.random());
-  },
-  recordCopy(
-    rec: Record<string, unknown>,
-    patch: Record<string, unknown>,
-  ): Record<string, unknown> {
-    return { ...rec, ...patch };
-  },
-  unwrap(opt: unknown): unknown {
-    if (opt && typeof opt === "object" && "_tag" in opt) {
-      const o = opt as { _tag: string; _0?: unknown };
-      if (o._tag === "Some" || o._tag === "Ok") return o._0;
-      if (o._tag === "None") throw new KumikiPanic("get called on None");
-      if (o._tag === "Err") throw new KumikiPanic("get called on an Err value");
+  }
+  return [];
+}
+
+export function listSize(xs: unknown[]): number {
+  return xs?.length ?? 0;
+}
+
+export function listFilter<T>(xs: T[], pred: (x: T) => boolean): T[] {
+  return (xs ?? []).filter(pred);
+}
+
+export function listFind<T>(xs: T[], pred: (x: T) => boolean): unknown {
+  const hit = (xs ?? []).find(pred);
+  return hit === undefined ? None : Some(hit);
+}
+
+export function contains(recv: unknown, x: unknown): boolean {
+  if (typeof recv === "string") return recv.includes(x as string);
+  return ((recv as unknown[] | null | undefined) ?? []).some((y) => valueEqual(y, x));
+}
+
+export function listUnique<T>(xs: T[] | undefined | null): T[] {
+  const out: T[] = [];
+  const seenPrimitives = new Set<unknown>();
+  const keptObjects: unknown[] = [];
+  for (const x of xs ?? []) {
+    if (x !== null && typeof x === "object") {
+      if (keptObjects.some((y) => valueEqual(y, x))) continue;
+      keptObjects.push(x);
+    } else if (!(typeof x === "number" && Number.isNaN(x))) {
+      if (seenPrimitives.has(x)) continue;
+      seenPrimitives.add(x);
     }
-    return opt;
-  },
-  setPath(obj: unknown, path: readonly PathSegment[], value: unknown): unknown {
-    return _setPathHelper(obj, path, value);
-  },
-  index(recv: unknown, key: unknown): unknown {
-    if (Array.isArray(recv)) return recv[listPosition(recv, key)];
-    if (isEntryOf(recv, key)) return (recv as Record<string, unknown>)[entryKey(key)];
-    const shown = typeof key === "string" ? JSON.stringify(key) : entryKey(key);
-    const seen = JSON.stringify(recv);
-    // A Map, a record and a variant are all plain objects, and a Map may hold the key "_tag",
-    // so the message names none of them.
-    throw new KumikiPanic(
-      recv && typeof recv === "object"
-        ? `Key ${shown} is not in ${seen}`
-        : `Index ${shown} reaches no List or Map, but ${seen}`,
+    out.push(x);
+  }
+  return out;
+}
+
+export function listMap<T, U>(xs: T[], fn: (x: T) => U): U[] {
+  return (xs ?? []).map(fn);
+}
+
+export function mapOver(coll: unknown, fn: (x: unknown) => unknown, kind?: KeyKind): unknown {
+  if (Array.isArray(coll)) return coll.map(fn);
+  // A Map is handed its key kind; without one (an Option, a Result, or a receiver of undecided
+  // type) the `_tag` decides.
+  if (kind === undefined) {
+    for (const tag of ["Some", "Ok"]) {
+      if (variantIs(coll, tag)) {
+        return { _tag: tag, _0: fn((coll as { _0: unknown })._0) };
+      }
+    }
+    if (variantIs(coll, "None") || variantIs(coll, "Err")) return coll;
+  }
+  if (coll && typeof coll === "object") {
+    return Object.fromEntries(
+      Object.entries(coll).map(([k, v]) => [k, fn([restoreKey(k, kind), v])]),
     );
-  },
-  /** `panic(message)` — raise Kumiki's controlled stop-the-program signal. */
-  panic(message: unknown): never {
-    throw new KumikiPanic(String(message));
-  },
-  boundaryPanic(e: unknown, location: string): Record<string, unknown> {
-    if (!isPanic(e)) throw e;
-    // Recorded at the location the fallback shows, so the step and the fallback agree.
-    const at = e.location || location;
-    const { rec, episodeId } = recordInRenderPass(e, at);
-    return userPanicInfo(rec, at, episodeId);
-  },
-  optionGetOr(opt: unknown, def: unknown): unknown {
-    if (opt && typeof opt === "object" && "_tag" in opt) {
-      const o = opt as { _tag: string; _0?: unknown };
-      if (o._tag === "Some") return o._0;
-      if (o._tag === "None") return def;
-    }
-    return opt ?? def;
-  },
-  Some(v: unknown): { _tag: "Some"; _0: unknown } {
-    return { _tag: "Some", _0: v };
-  },
-  None: { _tag: "None" as const },
-  Ok(v: unknown): { _tag: "Ok"; _0: unknown } {
-    return { _tag: "Ok", _0: v };
-  },
-  Err(v: unknown): { _tag: "Err"; _0: unknown } {
-    return { _tag: "Err", _0: v };
-  },
-  variant(tag: string, ...args: unknown[]): { _tag: string; [k: string]: unknown } {
-    const o: { _tag: string; [k: string]: unknown } = { _tag: tag };
-    args.forEach((a, i) => {
-      o[`_${i}`] = a;
-    });
-    return o;
-  },
-  variantIs(v: unknown, tag: string): boolean {
-    return !!v && typeof v === "object" && "_tag" in v && (v as { _tag: string })._tag === tag;
-  },
+  }
+  return coll == null ? [] : fn(coll);
+}
 
-  /** List(T).chunk(n) → List(List(T)). The last chunk may be shorter. */
-  listChunk(xs: unknown[] | undefined | null, n: number): unknown[] {
-    const arr = xs ?? [];
-    const size = Math.max(1, Math.floor(n));
-    const out: unknown[] = [];
-    for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
-    return out;
-  },
-  /** List(T).zip(other) → List(Tuple(T, U)); truncates to the shorter list. */
-  listZip(a: unknown[] | undefined | null, b: unknown[] | undefined | null): unknown[] {
-    const xs = a ?? [];
-    const ys = b ?? [];
-    const n = Math.min(xs.length, ys.length);
-    const out: unknown[] = [];
-    for (let i = 0; i < n; i++) out.push([xs[i], ys[i]]);
-    return out;
-  },
-  /** Map(K,V).update(k, fn): apply fn to the current value of k, no-op if absent. */
-  mapUpdate(
-    m: Record<string, unknown> | undefined | null,
-    k: unknown,
-    fn: (v: unknown) => unknown,
-  ): Record<string, unknown> {
-    const obj = m ?? {};
-    const key = entryKey(k);
-    if (!isEntryOf(obj, k)) return obj;
-    return { ...obj, [key]: fn(obj[key]) };
-  },
-  setOf(xs: readonly unknown[]): Record<string, true> {
-    let s: Record<string, true> = {};
-    for (const x of xs) s = _stdlibCore.setAdd(s, x);
-    return s;
-  },
-  /** Set(T).add(x). Sets are stored as `{ [entryKey(x)]: true }`. */
-  setAdd(s: Record<string, true> | undefined | null, x: unknown): Record<string, true> {
-    return { ...(s ?? {}), [entryKey(x)]: true };
-  },
-  /** Set(T).union(other). */
-  setUnion(
-    a: Record<string, true> | undefined | null,
-    b: Record<string, true> | undefined | null,
-  ): Record<string, true> {
-    return { ...(a ?? {}), ...(b ?? {}) };
-  },
-  /** Set(T).intersect(other) — keys present in both. */
-  setIntersect(
-    a: Record<string, true> | undefined | null,
-    b: Record<string, true> | undefined | null,
-  ): Record<string, true> {
-    return setKeep(a, b, true);
-  },
-  /** Set(T).diff(other) — keys in a not in b. */
-  setDiff(
-    a: Record<string, true> | undefined | null,
-    b: Record<string, true> | undefined | null,
-  ): Record<string, true> {
-    return setKeep(a, b, false);
-  },
-  /** Option(T).or / Result(T,E).or — receiver when Some/Ok, else `other`. */
-  or(v: unknown, other: unknown): unknown {
-    if (v && typeof v === "object" && "_tag" in (v as Record<string, unknown>)) {
-      const tag = (v as { _tag: string })._tag;
-      if (tag === "Some" || tag === "Ok") return v;
-      if (tag === "None" || tag === "Err") return other;
-    }
-    return v ?? other;
-  },
-  /** Result(T,E).map-err(fn) — maps the Err payload, passes Ok through unchanged. */
-  mapErr(r: unknown, fn: (e: unknown) => unknown): unknown {
-    if (r && typeof r === "object" && "_tag" in (r as Record<string, unknown>)) {
-      const t = r as { _tag: string; _0?: unknown };
-      if (t._tag === "Err") return { _tag: "Err", _0: fn(t._0) };
-    }
-    return r;
-  },
-  /** Polymorphic `.diff`: the receiver minus the argument (Time) or Set difference. */
-  diff(a: unknown, b: unknown): unknown {
-    if (typeof a === "number" || typeof b === "number") {
-      return (a as number) - (b as number);
-    }
-    return _stdlibCore.setDiff(a as Record<string, true>, b as Record<string, true>);
-  },
+/** Option(T).flat-map(f): Some(v) -> f(v), None -> None. f returns an Option. */
+export function flatMapOption(opt: unknown, fn: (x: unknown) => unknown): unknown {
+  if (opt && typeof opt === "object" && "_tag" in (opt as Record<string, unknown>)) {
+    const tagged = opt as { _tag: string; _0?: unknown };
+    if (tagged._tag === "Some" || tagged._tag === "Ok") return fn(tagged._0);
+    return opt; // None / Err pass through
+  }
+  return None;
+}
 
-  /** List(T).head → Option(T). */
-  listHead(xs: unknown[] | undefined | null): unknown {
-    const a = xs ?? [];
-    return a.length > 0 ? _stdlibCore.Some(a[0]) : _stdlibCore.None;
-  },
-  /** List(T).tail → List(T) (all but the first; empty list stays empty). */
-  listTail(xs: unknown[] | undefined | null): unknown[] {
-    return (xs ?? []).slice(1);
-  },
-  /** List(T).last → Option(T). */
-  listLast(xs: unknown[] | undefined | null): unknown {
-    const a = xs ?? [];
-    return a.length > 0 ? _stdlibCore.Some(a[a.length - 1]) : _stdlibCore.None;
-  },
-  /** Set(T).to-list / Option(T).to-list → List(T). */
-  toList(v: unknown, kind?: KeyKind): unknown[] {
-    if (kind === undefined && v && typeof v === "object" && "_tag" in v) {
-      const o = v as { _tag: string; _0?: unknown };
-      return o._tag === "Some" ? [o._0] : [];
-    }
-    // Return a fresh copy so the result never aliases a slot array, matching listHead/listTail/listLast which all produce new values.
-    if (Array.isArray(v)) return [...v];
-    // Set is stored as `{ [entryKey(x)]: true }`, so the element is read back through its recorded kind.
-    if (v && typeof v === "object") {
-      return Object.keys(v as Record<string, unknown>).map((k) => restoreKey(k, kind));
-    }
-    return [];
-  },
-  /** Result(T,E).get-err → E; panics (KumikiPanic) if the value is Ok. */
-  getErr(r: unknown): unknown {
-    if (r && typeof r === "object" && "_tag" in (r as Record<string, unknown>)) {
-      const t = r as { _tag: string; _0?: unknown };
-      if (t._tag === "Err") return t._0;
-    }
-    throw new KumikiPanic("get-err called on a non-Err value");
-  },
-  /** Result(T,E).to-option → Option(T): Ok(v) → Some(v), Err(_) → None. */
-  toOption(r: unknown): unknown {
-    if (r && typeof r === "object" && "_tag" in (r as Record<string, unknown>)) {
-      const t = r as { _tag: string; _0?: unknown };
-      if (t._tag === "Ok") return _stdlibCore.Some(t._0);
-    }
-    return _stdlibCore.None;
-  },
-  // Every text-to-Int / Float reading codegen emits calls these, so no two spellings can read a
-  // text differently. An Int past ±(2^53 - 1) would be another number than the one spelt.
-  parseIntOpt(text: unknown): { _tag: "Some"; _0: unknown } | { _tag: "None" } {
-    return readNumber(text, INT_TEXT, Number.isSafeInteger);
-  },
-  parseFloatOpt(text: unknown): { _tag: "Some"; _0: unknown } | { _tag: "None" } {
-    return readNumber(text, FLOAT_TEXT, Number.isFinite);
-  },
-  fileUrl(file: unknown): string {
-    if (!file || typeof file !== "object") return "";
-    const tagged = file as { _tag?: string; _0?: unknown };
-    const inner = tagged._tag === "Some" ? tagged._0 : file;
-    if (!inner || typeof inner !== "object") return "";
-    const handle = (inner as { _file?: unknown })._file;
-    if (
-      typeof URL === "undefined" ||
-      typeof URL.createObjectURL !== "function" ||
-      !(handle instanceof Blob)
-    ) {
-      return "";
-    }
-    const cached = _fileUrlCache.get(handle);
-    if (cached) return cached;
-    const url = URL.createObjectURL(handle);
-    _fileUrlCache.set(handle, url);
-    _fileUrlRegistry?.register(handle, url);
-    return url;
-  },
+export function listSortBy<T>(xs: T[], keyOf: (x: T) => unknown): T[] {
+  // Sorts each element boxed with its key: `Array.prototype.sort` moves an `undefined`
+  // element to the end without asking the comparator, past a later `null` or `NaN`, where an
+  // absent value keeps the order it had among them.
+  return (xs ?? [])
+    .map((x) => ({ x, key: keyOf(x) }))
+    .sort((a, b) => ascending(a.key, b.key))
+    .map((e) => e.x);
+}
 
-  prefersDark(): boolean {
-    return readEnv("prefers-dark", () => {
-      if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
-      return window.matchMedia("(prefers-color-scheme: dark)").matches;
-    });
-  },
+export function listSort(xs: unknown[] | undefined | null): unknown[] {
+  const arr = xs ?? [];
+  // Judged by each present element's runtime type: all numbers or all `Text`, the elements are
+  // ordered as `sort-by` orders the same values as keys. A list mixing the two is ordered by
+  // each element's text instead, since `<` between a number and a `Text` is no order: `10`
+  // and `"a"` compare equal while `10` and `"9"` compare as numbers.
+  const only = (type: "number" | "string") => arr.every((x) => x == null || typeof x === type);
+  if (only("number") || only("string")) return listSortBy(arr, (x) => x);
+  return listSortBy(arr, (x) => (x == null ? x : String(x)));
+}
 
-  /** `Bytes.from-text(text)` — UTF-8 encode. */
-  bytesFromText(text: unknown): Uint8Array {
-    return new TextEncoder().encode(String(text ?? ""));
-  },
-  bytesFromBase64(b64: unknown): Uint8Array {
-    if (b64 == null) return new Uint8Array();
-    const s = String(b64);
-    let bin: string;
-    try {
-      bin = atob(s);
-    } catch {
-      return new Uint8Array();
-    }
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
-  },
-  /** `Bytes.from-bytes(list)` — from List(Int) of byte values; clamps to low 8 bits. */
-  bytesFromBytes(arr: unknown): Uint8Array {
-    const xs = Array.isArray(arr) ? (arr as number[]) : [];
-    const out = new Uint8Array(xs.length);
-    for (let i = 0; i < xs.length; i++) out[i] = Number(xs[i]) & 0xff;
-    return out;
-  },
-};
+/** List(T).fold(init, expr): left fold with $1=acc, $2=elem. */
+export function listFold<T, A>(xs: T[], init: A, fn: (acc: A, x: T) => A): A {
+  let acc = init;
+  for (const x of xs ?? []) acc = fn(acc, x);
+  return acc;
+}
+
+export function setToggle(s: Record<string, true> | undefined, x: unknown): Record<string, true> {
+  return isEntryOf(s, x) ? mapRemove(s, x) : setAdd(s, x);
+}
+
+export function add(a: unknown, b: unknown): unknown {
+  if (typeof a === "string" || typeof b === "string") {
+    return show(a) + show(b);
+  }
+  return (a as number) + (b as number);
+}
+
+// A record, Map or Set adds no shown value, at any depth, so among elements that differ only
+// there the key is positional: a row edited in place keeps its key, and its element.
+export function loopKeys(xs: readonly unknown[], loop: string): string[] {
+  const seen = new Map<string, number>();
+  return xs.map((x) => {
+    const shown = show(x, 0, true);
+    const n = (seen.get(shown) ?? 0) + 1;
+    seen.set(shown, n);
+    return `${loop}|${n}|${shown}`;
+  });
+}
+
+export function show(v: unknown, shape?: ShowShape, keyOnly?: boolean): string {
+  if (v === null || v === undefined) return "";
+  if (v instanceof Uint8Array) {
+    let bin = "";
+    for (const byte of v) bin += String.fromCharCode(byte);
+    return btoa(bin);
+  }
+  if (typeof v !== "object") return String(v);
+  // A descriptor's tag, then its slots; what a slot holds depends on the tag.
+  const d = isDescriptor(shape) ? shape : ([0] as const);
+  const tag = d[0];
+  if (!tag && "_tag" in v) return v._tag as string;
+  const at = (x: unknown, s?: ShowShape): string =>
+    typeof x === "string" ? JSON.stringify(x) : show(x, s, keyOnly);
+  const list = Array.isArray(v);
+  if (keyOnly && !list && isPlainDataBag(v)) return "";
+  const o = v as Record<string, unknown>;
+  // A Map's or Set's key kind reads its stored keys back: a Set is the Map of its members to
+  // `true`. A Tuple's slots past its tag are all shapes, which its type cannot say by index.
+  // A record's shape is read for its own entries: an inherited `constructor` is no field's.
+  const items = list
+    ? v.map((x, i) => at(x, tag === "l" ? d[1] : tag === "t" ? (d[i + 1] as ShowShape) : 0))
+    : tag === "m" || tag === "s"
+      ? (mapEntries(o, d[1] || undefined) as [unknown, unknown][]).map(
+          ([k, x]) => at(k, d[2]) + (tag === "m" ? `: ${at(x, d[3])}` : ""),
+        )
+      : Object.keys(o).map(
+          (k) =>
+            `${k}: ${at(o[k], shape && !isDescriptor(shape) && Object.hasOwn(shape, k) ? shape[k] : 0)}`,
+        );
+  const [open, close] = tag === "t" ? "()" : list || tag === "s" ? "[]" : "{}";
+  return open + items.join(", ") + close;
+}
+
+// An ARIA value as the text it shows. A nullish one stays nullish: it writes no attribute, and
+// still replaces the value a user tile's root gives the same name.
+export function showAttr(v: unknown, shape?: ShowShape): unknown {
+  return v === null || v === undefined ? v : show(v, shape);
+}
+
+// A tile's `aria` value: each of its values as `showAttr` writes it. A value that is no map is
+// handed back for the renderer to refuse.
+export function showEach(m: unknown, shape?: ShowShape): unknown {
+  if (m === null || typeof m !== "object" || Array.isArray(m)) return m;
+  return Object.fromEntries(
+    Object.entries(m).map(([key, v]) => [key, showAttr(v, entryShape(shape, key))]),
+  );
+}
+
+export function fmt(template: unknown, ...args: unknown[]): string {
+  return show(template).replace(/\{(\d+)\}/g, (placeholder, digits: string) => {
+    const i = Number(digits);
+    return i < args.length ? show(args[i]) : placeholder;
+  });
+}
+
+export function eq(a: unknown, b: unknown): boolean {
+  return valueEqual(a, b);
+}
+
+export function freshId(): string {
+  return readEnv("fresh-id", newId);
+}
+
+export function now(): number {
+  return readEnv("now", () => Date.now());
+}
+
+export function random(): number {
+  return readEnv("random", () => Math.random());
+}
+
+export function recordCopy(
+  rec: Record<string, unknown>,
+  patch: Record<string, unknown>,
+): Record<string, unknown> {
+  return { ...rec, ...patch };
+}
+
+export function unwrap(opt: unknown): unknown {
+  if (opt && typeof opt === "object" && "_tag" in opt) {
+    const o = opt as { _tag: string; _0?: unknown };
+    if (o._tag === "Some" || o._tag === "Ok") return o._0;
+    if (o._tag === "None") throw new KumikiPanic("get called on None");
+    if (o._tag === "Err") throw new KumikiPanic("get called on an Err value");
+  }
+  return opt;
+}
+
+export function setPath(obj: unknown, path: readonly PathSegment[], value: unknown): unknown {
+  return _setPathHelper(obj, path, value);
+}
+
+export function index(recv: unknown, key: unknown): unknown {
+  if (Array.isArray(recv)) return recv[listPosition(recv, key)];
+  if (isEntryOf(recv, key)) return (recv as Record<string, unknown>)[entryKey(key)];
+  const shown = typeof key === "string" ? JSON.stringify(key) : entryKey(key);
+  const seen = JSON.stringify(recv);
+  // A Map, a record and a variant are all plain objects, and a Map may hold the key "_tag",
+  // so the message names none of them.
+  throw new KumikiPanic(
+    recv && typeof recv === "object"
+      ? `Key ${shown} is not in ${seen}`
+      : `Index ${shown} reaches no List or Map, but ${seen}`,
+  );
+}
+
+/** `panic(message)` — raise Kumiki's controlled stop-the-program signal. */
+export function panic(message: unknown): never {
+  throw new KumikiPanic(String(message));
+}
+
+export function boundaryPanic(e: unknown, location: string): Record<string, unknown> {
+  if (!isPanic(e)) throw e;
+  // Recorded at the location the fallback shows, so the step and the fallback agree.
+  const at = e.location || location;
+  const { rec, episodeId } = recordInRenderPass(e, at);
+  return userPanicInfo(rec, at, episodeId);
+}
+
+export function optionGetOr(opt: unknown, def: unknown): unknown {
+  if (opt && typeof opt === "object" && "_tag" in opt) {
+    const o = opt as { _tag: string; _0?: unknown };
+    if (o._tag === "Some") return o._0;
+    if (o._tag === "None") return def;
+  }
+  return opt ?? def;
+}
+
+export function Some(v: unknown): { _tag: "Some"; _0: unknown } {
+  return { _tag: "Some", _0: v };
+}
+
+export const None: { _tag: "None" } = { _tag: "None" };
+
+export function Ok(v: unknown): { _tag: "Ok"; _0: unknown } {
+  return { _tag: "Ok", _0: v };
+}
+
+export function Err(v: unknown): { _tag: "Err"; _0: unknown } {
+  return { _tag: "Err", _0: v };
+}
+
+export function variant(tag: string, ...args: unknown[]): { _tag: string; [k: string]: unknown } {
+  const o: { _tag: string; [k: string]: unknown } = { _tag: tag };
+  args.forEach((a, i) => {
+    o[`_${i}`] = a;
+  });
+  return o;
+}
+
+export function variantIs(v: unknown, tag: string): boolean {
+  return !!v && typeof v === "object" && "_tag" in v && (v as { _tag: string })._tag === tag;
+}
+
+/** List(T).chunk(n) → List(List(T)). The last chunk may be shorter. */
+export function listChunk(xs: unknown[] | undefined | null, n: number): unknown[] {
+  const arr = xs ?? [];
+  const size = Math.max(1, Math.floor(n));
+  const out: unknown[] = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+}
+
+/** List(T).zip(other) → List(Tuple(T, U)); truncates to the shorter list. */
+export function listZip(
+  a: unknown[] | undefined | null,
+  b: unknown[] | undefined | null,
+): unknown[] {
+  const xs = a ?? [];
+  const ys = b ?? [];
+  const n = Math.min(xs.length, ys.length);
+  const out: unknown[] = [];
+  for (let i = 0; i < n; i++) out.push([xs[i], ys[i]]);
+  return out;
+}
+
+/** Map(K,V).update(k, fn): apply fn to the current value of k, no-op if absent. */
+export function mapUpdate(
+  m: Record<string, unknown> | undefined | null,
+  k: unknown,
+  fn: (v: unknown) => unknown,
+): Record<string, unknown> {
+  const obj = m ?? {};
+  const key = entryKey(k);
+  if (!isEntryOf(obj, k)) return obj;
+  return { ...obj, [key]: fn(obj[key]) };
+}
+
+export function setOf(xs: readonly unknown[]): Record<string, true> {
+  let s: Record<string, true> = {};
+  for (const x of xs) s = setAdd(s, x);
+  return s;
+}
+
+/** Set(T).add(x). Sets are stored as `{ [entryKey(x)]: true }`. */
+export function setAdd(
+  s: Record<string, true> | undefined | null,
+  x: unknown,
+): Record<string, true> {
+  return { ...(s ?? {}), [entryKey(x)]: true };
+}
+
+/** Set(T).union(other). */
+export function setUnion(
+  a: Record<string, true> | undefined | null,
+  b: Record<string, true> | undefined | null,
+): Record<string, true> {
+  return { ...(a ?? {}), ...(b ?? {}) };
+}
+
+/** Set(T).intersect(other) — keys present in both. */
+export function setIntersect(
+  a: Record<string, true> | undefined | null,
+  b: Record<string, true> | undefined | null,
+): Record<string, true> {
+  return setKeep(a, b, true);
+}
+
+/** Set(T).diff(other) — keys in a not in b. */
+export function setDiff(
+  a: Record<string, true> | undefined | null,
+  b: Record<string, true> | undefined | null,
+): Record<string, true> {
+  return setKeep(a, b, false);
+}
+
+/** Option(T).or / Result(T,E).or — receiver when Some/Ok, else `other`. */
+export function or(v: unknown, other: unknown): unknown {
+  if (v && typeof v === "object" && "_tag" in (v as Record<string, unknown>)) {
+    const tag = (v as { _tag: string })._tag;
+    if (tag === "Some" || tag === "Ok") return v;
+    if (tag === "None" || tag === "Err") return other;
+  }
+  return v ?? other;
+}
+
+/** Result(T,E).map-err(fn) — maps the Err payload, passes Ok through unchanged. */
+export function mapErr(r: unknown, fn: (e: unknown) => unknown): unknown {
+  if (r && typeof r === "object" && "_tag" in (r as Record<string, unknown>)) {
+    const t = r as { _tag: string; _0?: unknown };
+    if (t._tag === "Err") return { _tag: "Err", _0: fn(t._0) };
+  }
+  return r;
+}
+
+/** Polymorphic `.diff`: the receiver minus the argument (Time) or Set difference. */
+export function diff(a: unknown, b: unknown): unknown {
+  if (typeof a === "number" || typeof b === "number") {
+    return (a as number) - (b as number);
+  }
+  return setDiff(a as Record<string, true>, b as Record<string, true>);
+}
+
+/** List(T).head → Option(T). */
+export function listHead(xs: unknown[] | undefined | null): unknown {
+  const a = xs ?? [];
+  return a.length > 0 ? Some(a[0]) : None;
+}
+
+/** List(T).tail → List(T) (all but the first; empty list stays empty). */
+export function listTail(xs: unknown[] | undefined | null): unknown[] {
+  return (xs ?? []).slice(1);
+}
+
+/** List(T).last → Option(T). */
+export function listLast(xs: unknown[] | undefined | null): unknown {
+  const a = xs ?? [];
+  return a.length > 0 ? Some(a[a.length - 1]) : None;
+}
+
+/** Set(T).to-list / Option(T).to-list → List(T). */
+export function toList(v: unknown, kind?: KeyKind): unknown[] {
+  if (kind === undefined && v && typeof v === "object" && "_tag" in v) {
+    const o = v as { _tag: string; _0?: unknown };
+    return o._tag === "Some" ? [o._0] : [];
+  }
+  // Return a fresh copy so the result never aliases a slot array, matching listHead/listTail/listLast which all produce new values.
+  if (Array.isArray(v)) return [...v];
+  // Set is stored as `{ [entryKey(x)]: true }`, so the element is read back through its recorded kind.
+  if (v && typeof v === "object") {
+    return Object.keys(v as Record<string, unknown>).map((k) => restoreKey(k, kind));
+  }
+  return [];
+}
+
+/** Result(T,E).get-err → E; panics (KumikiPanic) if the value is Ok. */
+export function getErr(r: unknown): unknown {
+  if (r && typeof r === "object" && "_tag" in (r as Record<string, unknown>)) {
+    const t = r as { _tag: string; _0?: unknown };
+    if (t._tag === "Err") return t._0;
+  }
+  throw new KumikiPanic("get-err called on a non-Err value");
+}
+
+/** Result(T,E).to-option → Option(T): Ok(v) → Some(v), Err(_) → None. */
+export function toOption(r: unknown): unknown {
+  if (r && typeof r === "object" && "_tag" in (r as Record<string, unknown>)) {
+    const t = r as { _tag: string; _0?: unknown };
+    if (t._tag === "Ok") return Some(t._0);
+  }
+  return None;
+}
+
+// Every text-to-Int / Float reading codegen emits calls these, so no two spellings can read a
+// text differently. An Int past ±(2^53 - 1) would be another number than the one spelt.
+export function parseIntOpt(text: unknown): { _tag: "Some"; _0: unknown } | { _tag: "None" } {
+  return readNumber(text, INT_TEXT, Number.isSafeInteger);
+}
+
+export function parseFloatOpt(text: unknown): { _tag: "Some"; _0: unknown } | { _tag: "None" } {
+  return readNumber(text, FLOAT_TEXT, Number.isFinite);
+}
+
+export function fileUrl(file: unknown): string {
+  if (!file || typeof file !== "object") return "";
+  const tagged = file as { _tag?: string; _0?: unknown };
+  const inner = tagged._tag === "Some" ? tagged._0 : file;
+  if (!inner || typeof inner !== "object") return "";
+  const handle = (inner as { _file?: unknown })._file;
+  if (
+    typeof URL === "undefined" ||
+    typeof URL.createObjectURL !== "function" ||
+    !(handle instanceof Blob)
+  ) {
+    return "";
+  }
+  const cached = _fileUrlCache.get(handle);
+  if (cached) return cached;
+  const url = URL.createObjectURL(handle);
+  _fileUrlCache.set(handle, url);
+  revokeWith(handle, url);
+  return url;
+}
+
+export function prefersDark(): boolean {
+  return readEnv("prefers-dark", () => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+  });
+}
+
+/** `Bytes.from-text(text)` — UTF-8 encode. */
+export function bytesFromText(text: unknown): Uint8Array {
+  return new TextEncoder().encode(String(text ?? ""));
+}
+
+export function bytesFromBase64(b64: unknown): Uint8Array {
+  if (b64 == null) return new Uint8Array();
+  const s = String(b64);
+  let bin: string;
+  try {
+    bin = atob(s);
+  } catch {
+    return new Uint8Array();
+  }
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** `Bytes.from-bytes(list)` — from List(Int) of byte values; clamps to low 8 bits. */
+export function bytesFromBytes(arr: unknown): Uint8Array {
+  const xs = Array.isArray(arr) ? (arr as number[]) : [];
+  const out = new Uint8Array(xs.length);
+  for (let i = 0; i < xs.length; i++) out[i] = Number(xs[i]) & 0xff;
+  return out;
+}
 
 export function isFileValue(v: unknown): v is { size: number; _file: Blob } {
   return (
@@ -724,13 +804,17 @@ export function isFileValue(v: unknown): v is { size: number; _file: Blob } {
 }
 
 const _fileUrlCache: WeakMap<Blob, string> = new WeakMap();
-const _fileUrlRegistry: FinalizationRegistry<string> | null =
-  typeof FinalizationRegistry !== "undefined" && typeof URL !== "undefined"
-    ? new FinalizationRegistry((url: string) => {
-        try {
-          URL.revokeObjectURL(url);
-        } catch {
-          // Old URLs on a closed document throw; nothing to do.
-        }
-      })
-    : null;
+let _fileUrlRegistry: FinalizationRegistry<string> | undefined;
+
+/** Frees `url` once nothing holds `file` any more. */
+function revokeWith(file: Blob, url: string): void {
+  if (typeof FinalizationRegistry === "undefined") return;
+  _fileUrlRegistry ??= new FinalizationRegistry((stale: string) => {
+    try {
+      URL.revokeObjectURL(stale);
+    } catch {
+      // Old URLs on a closed document throw; nothing to do.
+    }
+  });
+  _fileUrlRegistry.register(file, url);
+}

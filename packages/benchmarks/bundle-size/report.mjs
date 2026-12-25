@@ -1,5 +1,5 @@
 // Pure half of the bundle-size benchmark: byte counting, base-vs-head
-// comparison and the Markdown both the terminal and the PR comment show. No
+// comparison, the budget and the Markdown both the terminal and the PR comment show. No
 // filesystem and no builds here — `measure.mjs` produces the reports this
 // reads, so the comparison is testable on hand-written rows.
 
@@ -90,6 +90,22 @@ export function compareReports(base, head) {
     rows,
     total: { base: sum(both.map((r) => r.base)), head: sum(both.map((r) => r.head)) },
   };
+}
+
+/**
+ * What keeps `report` from its budget, a line per app: `budget` maps an app's name to the most bytes
+ * its gzipped `--bundle` build may take. An app it leaves out has no limit.
+ */
+export function overBudget(report, budget) {
+  const byName = new Map(report.apps.map((a) => [a.name, a.bundle.gzip]));
+  return Object.entries(budget).flatMap(([name, most]) => {
+    const gzip = byName.get(name);
+    if (gzip === undefined) return [`${name}: has a budget, but no app of that name was measured`];
+    if (gzip <= most) return [];
+    return [
+      `${name}: the bundle is ${fmt(gzip)} B gzipped, ${fmt(gzip - most)} B over its budget of ${fmt(most)} B`,
+    ];
+  });
 }
 
 function cell(base, head) {

@@ -1,16 +1,23 @@
-import type { TypeEnv } from "../assignable.ts";
-import type { AppDef, EffectDef, ReducerDef } from "../ast.ts";
+import type { AppDef, ReducerDef } from "../ast.ts";
 import {
-  EFFECT_HANDLERS_SHARED,
+  CORE_PARTS,
+  type CorePart,
   isPerTileFamily,
-  PER_TILE_FAMILY_SHARED,
   TILE_FAMILY,
   type TileFamily,
   tileModule,
+  withImportedModules,
 } from "../builtins.ts";
-import { tileFamilyVar, tilePatcherFamilyVar, tilePatcherVar, tileVar } from "./context.ts";
+import {
+  type GenCtx,
+  tileFamilyVar,
+  tilePatcherFamilyVar,
+  tilePatcherVar,
+  tileVar,
+} from "./context.ts";
 import { type StorageHandler, storageHandlerOf } from "./emit-effect.ts";
 import { collectEmits } from "./emit-reducer.ts";
+import { slotGate } from "./emit-slot.ts";
 
 type IndexedHandler = "indexedRead" | "indexedWrite" | "indexedDelete";
 
@@ -18,6 +25,8 @@ export type RuntimeUsage = {
   /** Tile family modules the app renders whole, in stable order. */
   families: TileFamily[];
   tiles: string[];
+  /** The parts of `mountCore` the app uses, in stable order. */
+  parts: CorePart[];
   /** True when the app actually routes — see the rules below. */
   router: boolean;
   storage: StorageHandler[];
@@ -51,15 +60,18 @@ export const TILE_FAMILY_ORDER: TileFamily[] = [
   "status",
 ];
 
+/** Whether the page raises `on`: an `app.*` event that is neither the mount's nor an error's. */
+function isPageEvent(on: ReducerDef["on"]): boolean {
+  if (on.kind !== "LifecycleEvent" || !on.name.startsWith("app.")) return false;
+  return on.name !== "app.start" && on.name !== "app.error";
+}
+
 export function analyzeRuntimeUsage(
   app: AppDef,
-  reducers: ReducerDef[],
-  effects: EffectDef[],
-  env: TypeEnv,
-  usedTiles: Set<string>,
-  includeTests: boolean,
-  hasTests: boolean,
+  gen: GenCtx,
+  given: { themed: boolean; testkit: boolean },
 ): RuntimeUsage {
+  const { reducers, effects, usedTiles, usedProps } = gen;
   const emits = new Set<string>();
   for (const r of reducers) for (const e of collectEmits(r.do)) emits.add(e);
   for (const e of app.init) if (e.kind === "Call") emits.add(e.callee);
@@ -77,7 +89,7 @@ export function analyzeRuntimeUsage(
     usedTiles.has("link") ||
     usedTiles.has("route-outlet") ||
     app.routes.some((r) => r.tile.startsWith(">>") || (r.path !== "/" && r.path !== "/404"));
-  const handlers = new Set(effects.map((e) => storageHandlerOf(e, env)));
+  const handlers = new Set(effects.map((e) => storageHandlerOf(e, gen)));
   const storage = STORAGE_HANDLER_ORDER.filter((h) => handlers.has(h));
   const indexed: IndexedHandler[] = [];
   if (effects.some((e) => e.cap === "indexed.read")) indexed.push("indexedRead");
@@ -86,27 +98,44 @@ export function analyzeRuntimeUsage(
   const http = effects.some((e) => e.cap.startsWith("http."));
   const toast = app.caps.includes("notification.show") || emits.has("toast");
   const confirm = emits.has("confirm");
-  const testkit = includeTests && hasTests;
+  const { testkit } = given;
+  const uses: Record<CorePart, boolean> = {
+    startEffects: emits.size > 0,
+    motion: usedProps.has("motion") || usedProps.has("transition"),
+    listenPageEvents: reducers.some((r) => isPageEvent(r.on)),
+    theming: given.themed,
+    applyAppMeta: app.meta !== undefined,
+    reportRejectedBatch: gen.slots.some((s) => slotGate(s.type, gen) !== "none"),
+  };
+  const parts = (Object.keys(CORE_PARTS) as CorePart[]).filter((part) => uses[part]);
 
-  const modules = [
+  const modules = withImportedModules([
     "core",
     "stdlib",
+    ...parts.map((part) => CORE_PARTS[part]),
     ...(testkit ? ["testkit"] : []),
     ...(router ? ["router"] : []),
     ...(storage.length > 0 ? ["effects-storage"] : []),
     ...(indexed.length > 0 ? ["effects-indexed"] : []),
     ...(http ? ["effects-http"] : []),
-    ...(storage.length > 0 || indexed.length > 0 || http ? [EFFECT_HANDLERS_SHARED] : []),
     ...(toast ? ["effects-toast"] : []),
     ...(confirm ? ["effects-confirm"] : []),
     ...families.map((f) => `tiles-${f}`),
     ...tiles.map((t) => tileModule(t) as string),
-    // A per-tile family's shared module rides along once, for any of its tiles.
-    ...[...new Set(tiles.map((t) => PER_TILE_FAMILY_SHARED[TILE_FAMILY[t] as TileFamily]))].filter(
-      (m): m is string => m !== undefined,
-    ),
-  ];
-  return { families, tiles, router, storage, indexed, http, toast, confirm, testkit, modules };
+  ]);
+  return {
+    families,
+    tiles,
+    parts,
+    router,
+    storage,
+    indexed,
+    http,
+    toast,
+    confirm,
+    testkit,
+    modules,
+  };
 }
 
 /** A tile kind as an object key: quoted only when it is not an identifier. */
@@ -121,9 +150,14 @@ export function emitImportHeader(
   const header: string[] = [];
   if (opts.runtimeModulesDir) {
     const dir = opts.runtimeModulesDir.replace(/\/+$/, "");
-    header.push(`import { mountCore } from "${dir}/core.js";`);
-    header.push(`import { _stdlibCore } from "${dir}/stdlib.js";`);
+    const fromCore = usage.parts.filter((part) => CORE_PARTS[part] === "core");
+    header.push(`import { ${["mountCore", ...fromCore].join(", ")} } from "${dir}/core.js";`);
+    // Read off the namespace, so a linked build keeps only the functions the module calls.
+    header.push(`import * as ${usage.testkit ? "_stdlibCore" : "_s"} from "${dir}/stdlib.js";`);
     if (usage.testkit) header.push(`import { _stdlibTest } from "${dir}/testkit.js";`);
+    for (const part of usage.parts.filter((part) => !fromCore.includes(part))) {
+      header.push(`import { ${part} } from "${dir}/${CORE_PARTS[part]}.js";`);
+    }
     if (usage.router) header.push(`import { routing } from "${dir}/router.js";`);
     if (usage.storage.length > 0)
       header.push(`import { ${usage.storage.join(", ")} } from "${dir}/effects-storage.js";`);
@@ -143,9 +177,7 @@ export function emitImportHeader(
       );
     }
     header.push("");
-    header.push(
-      usage.testkit ? "const _s = { ..._stdlibCore, ..._stdlibTest };" : "const _s = _stdlibCore;",
-    );
+    if (usage.testkit) header.push("const _s = { ..._stdlibCore, ..._stdlibTest };");
     const tileEntries = [
       ...usage.families.map((f) => `...${tileFamilyVar(f)}`),
       ...usage.tiles.map((t) => `${tileKey(t)}: ${tileVar(t)}`),

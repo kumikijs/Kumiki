@@ -1,6 +1,9 @@
 import type { Episode, EpisodeLogger } from "../episode.ts";
+import type { createNavigation } from "../navigation.ts";
+import type { PanicRecord } from "./panic.ts";
 import type { BindSegment, PathSegment } from "./path.ts";
-import type { RefinementRejection, SlotMeta } from "./refinement.ts";
+import type { reportRejectedBatch } from "./refinement.ts";
+import type { RefusedWrite, SlotMeta } from "./slot-write.ts";
 
 export type SsrSnapshot = Record<string, unknown>;
 
@@ -190,7 +193,7 @@ export type ReducerSpec = {
     slots: Record<string, unknown>;
     emits: EmitSpec[];
     stopTimers?: string[];
-    rejected?: RefinementRejection[];
+    rejected?: RefusedWrite[];
   };
 };
 
@@ -340,8 +343,72 @@ export type RoutingImpl = {
   href(route: ParsedRoute): string;
   /** For an in-page jump, what brings the hash's element into view once the page has rendered; `undefined` for any other move. */
   jump(from: ParsedRoute, to: ParsedRoute, root: Node): (() => void) | undefined;
+  /** Follows the location: where the app opens, each move, and what holds one. */
+  createNavigation: typeof createNavigation;
   /** Register navigate / navigate-replace / navigate-back / scroll-to on `app.effects`. */
   installNavEffects(app: AppShape, nav: NavContext): void;
+};
+
+/** What {@link CoreParts.startEffects} is given of the app it runs effects for. */
+export type EffectHost = {
+  app: AppShape;
+  providers: Record<string, CapabilityProvider> | undefined;
+  episode: EpisodeLogger | null;
+  /** Runs a reducer a result reached; `escaped` takes each throw past its body. */
+  applyReducer: (
+    reducer: ReducerSpec,
+    payload: Record<string, unknown>,
+    escaped: (e: unknown) => void,
+  ) => void;
+  fireAppError: (
+    rec: PanicRecord,
+    location: string,
+    extra?: { name?: string },
+    token?: string,
+  ) => void;
+};
+
+export type EffectRuns = {
+  dispatch(emit: EmitSpec): void;
+  /** Runs the app's `init` entries. */
+  init(): void;
+  /** Runs what the server that rendered the page left for it. */
+  resume(deferred: readonly EmitSpec[]): void;
+  dispose(): void;
+};
+
+export type MotionImpl = {
+  ensureStyles(app: AppShape): void;
+  /** While on, a freshly built animated tile skips its entry animation (a theme repaint rebuilds them all). */
+  setSettling(on: boolean): void;
+  applyMotion(el: HTMLElement, props?: TileProps): void;
+  applyTransition(el: HTMLElement, props?: TileProps): void;
+};
+
+export type ThemingImpl = {
+  applyInitial(app: AppShape): void;
+  /** Applies the theme again when the app has chosen another since. */
+  reapply(app: AppShape): void;
+};
+
+/**
+ * The parts of a mount an app can do without, each in a runtime module of its own. The package's
+ * `mount` and `mountCore` bring them all; a build made of the runtime's modules hands the core only
+ * those the app uses.
+ */
+export type CoreParts = {
+  /** Used once the app emits an effect. */
+  startEffects: (host: EffectHost) => EffectRuns;
+  /** Used once a tile has a `motion` or `transition` prop. */
+  motion: MotionImpl;
+  /** Used once the app declares a theme. */
+  theming: ThemingImpl;
+  /** Used once the app has a `meta`. */
+  applyAppMeta: (app: AppShape) => void;
+  /** Used once a slot is refined. */
+  reportRejectedBatch: typeof reportRejectedBatch;
+  /** Used once a reducer is on an event the page raises, such as `app.visible`. */
+  listenPageEvents: (app: AppShape, fire: (name: string) => void) => Array<() => void>;
 };
 
 /** Options accepted by `mount`. */
@@ -508,6 +575,8 @@ export type MountedApp = AppShape & {
   _navigate: (path: string, replace?: boolean) => void;
   _prefetch: (name: string, args: Record<string, string>, to: string) => void;
   _rerender: () => void;
+  /** The app's {@link CoreParts.motion}, for the tiles it renders. */
+  _motion?: MotionImpl | undefined;
   _submitHeldBy: (e: Event) => readonly string[] | undefined;
   /** Prefetch dedupe set, created on the first link prefetch. */
   _prefetched?: Set<string>;

@@ -4,14 +4,9 @@ import type {
   EpisodeLogEntry,
   EpisodeStep,
 } from "@kumikijs/runtime";
-import {
-  _stdlibCore,
-  KumikiPanic,
-  renderToString,
-  withEnvRecord,
-  withEnvReplay,
-} from "@kumikijs/runtime";
+import { KumikiPanic, renderToString, withEnvRecord, withEnvReplay } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
+import * as _stdlibCore from "../src/stdlib.ts";
 import { bareApp } from "./helpers/app.ts";
 import {
   type ReplayableApp,

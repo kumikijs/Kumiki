@@ -1,4 +1,4 @@
-import { _stdlibCore } from "@kumikijs/runtime";
+import { _stdlib } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { compileOrFail, keyedLoopsIn, renderedRoot } from "./helpers/module.ts";
 import { withApp } from "./helpers/programs.ts";
@@ -25,7 +25,7 @@ function keysOf(tree: Node, tile: string): (string | undefined)[] {
 }
 
 /** The keys the runtime gives the elements of `xs` in the loop named `loop`. */
-const loopKeys = (xs: readonly unknown[], loop: string): string[] => _stdlibCore.loopKeys(xs, loop);
+const loopKeys = (xs: readonly unknown[], loop: string): string[] => _stdlib.loopKeys(xs, loop);
 
 describe("stable tile identity (key)", () => {
   it("lifts an explicit {key: expr} on a builtin tile call to a top-level `key` field", async () => {

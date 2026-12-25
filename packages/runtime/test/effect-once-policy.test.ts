@@ -1,7 +1,7 @@
 import type { AppShape, MountedApp } from "@kumikijs/runtime";
 import { mount } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { _stdlibCore } from "../src/stdlib.ts";
+import * as _stdlibCore from "../src/stdlib.ts";
 import { bareApp } from "./helpers/app.ts";
 import { freshRoot } from "./helpers/dom.ts";
 import { picked } from "./helpers/files.ts";

@@ -1,5 +1,5 @@
 import type { EffectDef, FnDef, ReducerDef, SlotDef, TileDef, TypeDef } from "../ast.ts";
-import { isPerTileFamily, TILE_FAMILY, type TileFamily } from "../builtins.ts";
+import { CORE_PARTS, isPerTileFamily, TILE_FAMILY, type TileFamily } from "../builtins.ts";
 import type { KeyedByPlace } from "../def-graph.ts";
 import type { ParseReading } from "../parse-reading.ts";
 import type { Decoders } from "./decoders.ts";
@@ -15,6 +15,8 @@ export type GenCtx = {
   types: Map<string, TypeDef>;
   /** Built-in tile kinds the generated code emits (filled during generation). */
   usedTiles: Set<string>;
+  /** The names of the tile props the generated code writes (filled during generation). */
+  usedProps: Set<string>;
   usedIcons: Set<string>;
   refinements: NestedRefinements;
   decoders: Decoders;
@@ -130,6 +132,7 @@ export const EMITTED_MODULE_BINDINGS: readonly string[] = [
   "createApp",
   "mountCore",
   "routing",
+  ...Object.keys(CORE_PARTS),
   "httpFetch",
   "installToast",
   "installConfirm",

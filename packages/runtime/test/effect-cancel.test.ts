@@ -9,9 +9,11 @@ import type {
 } from "@kumikijs/runtime";
 import { createEpisodeLogger, mount } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { emitId, withEnvRecord, withEnvReplay } from "../src/core.ts";
+import { withEnvRecord } from "../src/core/env.ts";
+import { emitId } from "../src/core.ts";
 import { httpError } from "../src/effects-http.ts";
-import { _stdlibCore } from "../src/stdlib.ts";
+import { withEnvReplay } from "../src/env-replay.ts";
+import * as _stdlibCore from "../src/stdlib.ts";
 import { freshRoot } from "./helpers/dom.ts";
 import { mountLogged } from "./helpers/episode-apps.ts";
 import { tick } from "./helpers/time.ts";

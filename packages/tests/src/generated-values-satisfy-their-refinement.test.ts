@@ -1,5 +1,5 @@
 import { applyRefine, type GenDescData, refinementToJs } from "@kumikijs/compiler";
-import { _stdlibCore, _stdlibTest, type GenDesc } from "@kumikijs/runtime";
+import { _stdlib, _stdlibTest, type GenDesc } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 
 const NO_POS = { line: 0, col: 0 };
@@ -278,7 +278,7 @@ describe("a fresh id passes the check a uuid refinement applies", () => {
   it("mints ids the uuid predicate accepts", () => {
     const accepts = predicate("uuid");
     for (let i = 0; i < 200; i++) {
-      const id = _stdlibCore.freshId();
+      const id = _stdlib.freshId();
       expect(accepts(id), id).toBe(true);
     }
   });

@@ -194,11 +194,55 @@ export function isPerTileFamily(family: TileFamily | undefined): family is TileF
   return family !== undefined && PER_TILE_FAMILIES.includes(family);
 }
 
-export const PER_TILE_FAMILY_SHARED: Partial<Record<TileFamily, string>> = {
-  input: "tiles-input-shared",
+const importsShared = (tile: string): [string, readonly string[]] => [
+  `tiles-input-${tile}`,
+  ["tiles-input-shared"],
+];
+
+/**
+ * The runtime modules a module imports besides `core` and `stdlib`, which every build has. A build
+ * copies modules by name, so one missing here would ship as a dangling import.
+ */
+export const RUNTIME_MODULE_IMPORTS: Readonly<Record<string, readonly string[]>> = {
+  testkit: ["effects"],
+  "effects-storage": ["effects-decode"],
+  "effects-indexed": ["effects-decode"],
+  "effects-http": ["effects", "effects-decode"],
+  "tiles-text-link": ["router"],
+  ...Object.fromEntries(
+    [
+      "button",
+      "check",
+      "editable",
+      "form",
+      "input",
+      "radio",
+      "select",
+      "slider",
+      "switch",
+      "textarea",
+    ].map(importsShared),
+  ),
 };
 
-export const EFFECT_HANDLERS_SHARED = "effects-decode";
+/** `modules`, and after them every module they import that is not among them. */
+export function withImportedModules(modules: readonly string[]): string[] {
+  const all = new Set(modules);
+  for (const name of all) for (const needed of RUNTIME_MODULE_IMPORTS[name] ?? []) all.add(needed);
+  return [...all];
+}
+
+/** The parts of `mountCore` an app can do without: the export each is handed over as, and its module. */
+export const CORE_PARTS = {
+  startEffects: "effects",
+  motion: "motion",
+  listenPageEvents: "page-events",
+  theming: "core",
+  applyAppMeta: "core",
+  reportRejectedBatch: "core",
+} as const;
+
+export type CorePart = keyof typeof CORE_PARTS;
 
 export function tileModule(kind: string): string | undefined {
   const family = TILE_FAMILY[kind];

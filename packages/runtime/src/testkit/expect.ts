@@ -1,4 +1,4 @@
-import { _stdlibCore } from "../stdlib.ts";
+import { show } from "../stdlib.ts";
 import { shownPattern, wildcardEqual } from "./wildcard.ts";
 
 export type TestResult = {
@@ -36,7 +36,7 @@ export function reportText(v: unknown): string {
 // `undefined` where JSON writes nothing: a field holding it is left out, and an element is `null`.
 function written(v: unknown): string | undefined {
   if (typeof v === "number") return Number.isFinite(v) ? JSON.stringify(v) : String(v);
-  if (v instanceof Uint8Array) return JSON.stringify(_stdlibCore.show(v));
+  if (v instanceof Uint8Array) return JSON.stringify(show(v));
   if (Array.isArray(v)) return `[${Array.from(v, (x) => written(x) ?? "null").join(",")}]`;
   if (v === null || typeof v !== "object") return JSON.stringify(v);
   const fields = Object.entries(v).flatMap(([k, x]) => {

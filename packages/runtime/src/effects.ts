@@ -1,22 +1,136 @@
-import { collectThrows, rethrowCollected } from "./collect-throws.ts";
-import { newId, readEnv } from "./env.ts";
-import type { EmitRefusal } from "./panic.ts";
 import {
   type AppShape,
   type BuiltinEffects,
   type CapabilityProvider,
   type CapabilityRegistry,
+  collectThrows,
+  type EffectHost,
   type EffectResult,
+  type EffectRuns,
   type EffectSpec,
+  type EmitRefusal,
   type EmitSpec,
+  emitId,
   type HttpError,
+  type InitEntry,
+  initEmitOf,
   NONE,
+  overridableInvoke,
   own,
+  panicInfo,
   type ReducerSpec,
-} from "./types.ts";
-import { valueEqual } from "./value-equal.ts";
+  reportPanic,
+  reportRefusedEmit,
+  reportUnhandledEffectError,
+  rethrowCollected,
+  shownResult,
+  valueEqual,
+} from "./core.ts";
+import { STANDARD_EFFECTS } from "./standard-effects.ts";
+/** The effects of a mounted app: what its reducers and its `init` emit, run, and their results handed back. */
+export function startEffects(host: EffectHost): EffectRuns {
+  const { app, episode, applyReducer, fireAppError } = host;
+  installLogEffect(app.effects);
 
-export function makeCapabilityRegistry(
+  function handleRefusedEmit(effect: string, why: EmitRefusal, token?: string): void {
+    const rec = reportRefusedEmit(effect, why);
+    fireAppError(rec, rec.location, {}, token);
+  }
+
+  // `token` routes the panic step to the episode still waiting on this request; once its result's
+  // scope has closed, that episode has committed and the panic names no episode.
+  function handleLaunchThrow(effect: string, e: unknown, token?: string): void {
+    const location = `effect "${effect}"`;
+    reportPanic(location, e);
+    fireAppError(panicInfo(e, "effect"), location, {}, token);
+  }
+
+  function handleEffectResult(
+    effect: string,
+    outcome: "ok" | "err",
+    value: unknown,
+    input: unknown,
+    token = "",
+  ): void {
+    let exitScope: (() => void) | undefined;
+    try {
+      exitScope = episode?.recordEffectEnd(token, effect, outcome, value);
+    } catch (e) {
+      // No reducer runs on a result the log could not take, as after any throw past a launch. The
+      // claim is released only after the report, so the `panic` step lands on the episode that
+      // claimed the request before that episode can commit. What the release throws propagates to
+      // the dispatcher, which reports it as it does a throw while the result's scope closes.
+      try {
+        handleLaunchThrow(effect, e, token);
+      } finally {
+        episode?.cancelPendingEffect(token, effect);
+      }
+      return;
+    }
+    // What throws past a reducer's body here, such as the dispatch of what it emitted or the
+    // episode logger recording its render or closing its episode, is not another result: the
+    // request already has its one. Each such throw is an error of the app, reported as a reducer
+    // panic is. `applyReducer` hands every one of them to `escaped`, which cannot throw, so the
+    // effect's other reducers still run after it.
+    const location = `effect "${effect}"`;
+    const escaped = (e: unknown): void => {
+      reportPanic(location, e);
+      fireAppError(panicInfo(e, "effect"), location);
+    };
+    try {
+      const reached = reducersReached(app, effect, outcome, value);
+      for (const r of reached) applyReducer(r, resultPayload(value, input), escaped);
+      if (outcome === "err" && reached.length === 0) reportUnhandledEffectError(effect, value);
+    } finally {
+      exitScope?.();
+    }
+  }
+
+  const dispatcher = makeEffectDispatcher(
+    app,
+    makeCapabilityRegistry(app.caps, withAnalyticsDefault(app, host.providers)),
+    handleEffectResult,
+    handleRefusedEmit,
+    handleLaunchThrow,
+    episode ? (effect, input) => episode.recordEffectStart(effect, input) : undefined,
+    episode ? (targetId) => episode.recordEffectCancel(targetId) : undefined,
+    episode ? (token, name) => episode.cancelPendingEffect(token, name) : undefined,
+  );
+
+  // No reducer body emits an `app.init` entry, so this reads its key, and reports here what
+  // computing its arguments threw as the app object was built. Either throw is the program's
+  // failure rather than the mount's, so the mount carries on.
+  function dispatchInitEntry(entry: InitEntry): void {
+    let keyed: EmitSpec;
+    try {
+      keyed = withPolicyKey(own(app.effects, entry.effect), initEmitOf(entry));
+    } catch (e) {
+      handleLaunchThrow(entry.effect, e);
+      return;
+    }
+    dispatcher.dispatch(keyed);
+  }
+
+  return {
+    dispatch: dispatcher.dispatch,
+    init() {
+      for (const entry of app.init) dispatchInitEntry(entry);
+    },
+    resume(deferred) {
+      for (const emit of deferred) {
+        if (STANDARD_EFFECTS.has(emit.effect)) dispatcher.dispatch(emit);
+        else {
+          console.warn(
+            `kumiki: the server left "${emit.effect}" for this page to run, and this runtime has no standard effect of that name, so it was skipped.`,
+          );
+        }
+      }
+    },
+    dispose: dispatcher.dispose,
+  };
+}
+
+function makeCapabilityRegistry(
   allowed: string[],
   providers?: Record<string, CapabilityProvider>,
 ): CapabilityRegistry {
@@ -27,7 +141,7 @@ export function makeCapabilityRegistry(
   };
 }
 
-export function withAnalyticsDefault(
+function withAnalyticsDefault(
   app: AppShape,
   hostProviders?: Record<string, CapabilityProvider>,
 ): Record<string, CapabilityProvider> | undefined {
@@ -49,6 +163,17 @@ export function withAnalyticsDefault(
         }
       : () => ({ kind: "ok", value: null });
   return { ...(hostProviders ?? {}), "analytics.send": provider };
+}
+
+function installLogEffect(effects: BuiltinEffects): void {
+  effects.log = {
+    name: "log",
+    cap: "log.write",
+    invoke: overridableInvoke("log.write", async (input) => {
+      console.log("[kumiki]", input);
+      return { kind: "ok", value: null };
+    }),
+  };
 }
 
 type PolicyKind = NonNullable<EffectSpec["policy"]>["kind"];
@@ -76,23 +201,8 @@ export function isGatedCap(cap: string): boolean {
   return cap !== "" && cap !== "http.cancel";
 }
 
-// The id a reducer body keeps and the one the dispatcher runs the request under must agree, so
-// both ask here. `latest` and `latest-per-key` run one request per key, and the id names it.
-// Under every other policy each emit gets an id of its own. Inside a body its new part is recorded
-// as an `effect-id` environment read, so replay yields the same id; a statement `emit` or an
-// `app.init` entry is minted at dispatch, unrecorded, because no program value holds its id.
-export function emitId(eff: Pick<EffectSpec, "policy"> | undefined, emit: EmitSpec): string {
-  const p = eff?.policy;
-  if (p?.kind === "latest") return `${emit.effect}:_`;
-  if (p?.kind === "latest-per-key") return `${emit.effect}:${emit.key ?? p.keyOf(emit.args[0])}`;
-  return emit.id ?? `${emit.effect}#${readEnv("effect-id", newId)}`;
-}
-
 /** `emit` carrying the key its effect's `latest-per-key` policy reads, as a reducer body's emit does. */
-export function withPolicyKey(
-  eff: Pick<EffectSpec, "policy"> | undefined,
-  emit: EmitSpec,
-): EmitSpec {
+function withPolicyKey(eff: Pick<EffectSpec, "policy"> | undefined, emit: EmitSpec): EmitSpec {
   const p = eff?.policy;
   if (p?.kind !== "latest-per-key" || emit.key !== undefined) return emit;
   return { ...emit, key: p.keyOf(emit.args[0]) };
@@ -103,7 +213,7 @@ type Dispatcher = {
   dispose(): void;
 };
 
-export function makeEffectDispatcher(
+function makeEffectDispatcher(
   app: AppShape,
   caps: CapabilityRegistry,
   onResult: (
@@ -425,28 +535,6 @@ export function makeEffectDispatcher(
   };
 }
 
-export function overridableInvoke(
-  cap: string,
-  fn: (input: unknown, signal?: AbortSignal) => Promise<EffectResult>,
-): EffectSpec["invoke"] {
-  return async (input, caps, signal) => {
-    const p = caps.provider(cap);
-    if (p) return p(input, caps, signal);
-    return fn(input, signal);
-  };
-}
-
-export function installLogEffect(effects: BuiltinEffects): void {
-  effects.log = {
-    name: "log",
-    cap: "log.write",
-    invoke: overridableInvoke("log.write", async (input) => {
-      console.log("[kumiki]", input);
-      return { kind: "ok", value: null };
-    }),
-  };
-}
-
 /** Pull `status` off an HttpError-shaped err value; returns null otherwise. */
 export function readStatus(value: unknown): number | null {
   if (!value || typeof value !== "object") return null;
@@ -579,30 +667,6 @@ function resultOf(eff: EffectSpec, got: unknown): EffectResult {
   throw new Error(
     `effect "${eff.name}" (${eff.cap}) resolved to ${shownResult(got)}, not {kind, value}`,
   );
-}
-
-/** The most characters of an answer's text that `shownResult` keeps before cutting it with `…`. */
-const SHOWN_MAX = 200;
-
-// The likeliest such answer is a payload or a function left unwrapped, so its text is cut short:
-// the message reaches the page and the console. It is cut between characters, never inside one.
-export function shownResult(v: unknown): string {
-  if (v instanceof Error) return String(v);
-  const chars = Array.from(writtenOut(v));
-  return chars.length > SHOWN_MAX ? `${chars.slice(0, SHOWN_MAX).join("")}…` : chars.join("");
-}
-
-function writtenOut(v: unknown): string {
-  try {
-    return JSON.stringify(v) ?? String(v);
-  } catch {
-    // `JSON.stringify` throws on a cycle or a BigInt, and `String` on an object with no prototype.
-    try {
-      return String(v);
-    } catch {
-      return Object.prototype.toString.call(v);
-    }
-  }
 }
 
 /**

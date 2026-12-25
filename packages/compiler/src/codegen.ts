@@ -92,6 +92,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     effects,
     types,
     usedTiles: new Set(),
+    usedProps: new Set(),
     usedIcons: new Set(),
     refinements,
     decoders: decoders({ types }, refinements),
@@ -262,15 +263,10 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   // After the refinements splice above, which sits at a larger index.
   lines.splice(readersAt, 0, ...bindReaderDecls(ctx.usedReaders), ...ctx.showShapes.decls);
 
-  const usage = analyzeRuntimeUsage(
-    app,
-    reducers,
-    effects,
-    ctx,
-    ctx.usedTiles,
-    !!opts.includeTests,
-    tests.length > 0,
-  );
+  const usage = analyzeRuntimeUsage(app, ctx, {
+    themed: themes.length > 0 || app.theme !== undefined,
+    testkit: !!opts.includeTests && tests.length > 0,
+  });
 
   const header = emitImportHeader(usage, opts);
 
@@ -281,6 +277,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     const mountOpts = [
       "tiles: _tiles",
       "tilePatchers: _patchers",
+      ...usage.parts,
       ...(usage.router ? ["routing"] : []),
       ...(usage.toast || usage.confirm
         ? [
