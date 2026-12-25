@@ -79,6 +79,26 @@ describe("runEffect", () => {
     expect(await runEffect(eff, null, caps)).toEqual({ kind: "err", value: text });
   });
 
+  it.each([
+    { cap: "http.get", value: { status: 503, message: "busy" }, attempts: 3 },
+    { cap: "http.get", value: { status: 0, message: "offline" }, attempts: 3 },
+    { cap: "http.get", value: { status: 404, message: "gone" }, attempts: 1 },
+    { cap: "storage.write", value: "QuotaExceededError: full", attempts: 3 },
+    { cap: "media.record", value: { message: "denied" }, attempts: 3 },
+    { cap: "media.record", value: { status: "404", message: "gone" }, attempts: 3 },
+    { cap: "media.record", value: { status: 404, message: "gone" }, attempts: 1 },
+    { cap: "media.record", value: { status: 503, message: "busy" }, attempts: 3 },
+  ])("under a retry of 3, makes $attempts attempt(s) of $cap while each fails with $value", async ({
+    cap,
+    value,
+    attempts: made,
+  }) => {
+    const err: EffectResult = { kind: "err", value };
+    const { eff, attempts } = answering([() => err, () => err, () => err], { cap, retry });
+    expect(await runEffect(eff, null, caps)).toEqual(err);
+    expect(attempts()).toBe(made);
+  });
+
   it("delivers the attempt that succeeds after a 503", async () => {
     const { eff, attempts } = answering([() => unavailable, () => loaded], { retry });
     expect(await runEffect(eff, null, caps)).toEqual(loaded);
