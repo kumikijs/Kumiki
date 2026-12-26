@@ -1,25 +1,22 @@
 import { feature } from "@kumikijs/examples";
-import { createEpisodeLogger, type EpisodeLogger } from "@kumikijs/runtime";
+import { createEpisodeLogger, type Episode, type EpisodeLogger } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { click, mountApp, tick, waitUntil } from "./helpers/dom.ts";
+import { firstTime, SINK_DOWN } from "./helpers/episodes.ts";
 import { loadApp } from "./helpers/load.ts";
 import { reports } from "./helpers/reports.ts";
 
 const EXAMPLE = feature("296-effect-launch-throw-reported");
-
-const SINK_DOWN = "episode sink offline";
 
 /**
  * The built-in logger, whose `onEpisode` hook throws once: as it is handed the first episode a
  * click began, which has committed by then.
  */
 function onEpisodeThrowingOnce(): EpisodeLogger {
-  let thrown = false;
+  const firstClick = firstTime((ep: Episode) => ep.trigger.kind === "ui.click");
   return createEpisodeLogger({
     onEpisode(ep) {
-      if (thrown || ep.trigger.kind !== "ui.click") return;
-      thrown = true;
-      throw new Error(SINK_DOWN);
+      if (firstClick(ep)) throw new Error(SINK_DOWN);
     },
   });
 }
