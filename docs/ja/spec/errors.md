@@ -732,6 +732,10 @@ builtin に、決して描画されない引数が書かれている。値 built
 
 > `Expected <declared> but got <actual>`
 >
+> `Expected <declared> but got <type>: "<name>" in this union is a variant with no payload, not the type <name> — to hold a value of that type, give the variant a payload, as in Of<name>(<name>)[, or use Option(<name>)]`
+>
+> `Expected <declared> but got Text: the variant "<tag>" is written without quotes`
+>
 > `Expected <declared> but got a tuple of <n> item(s)`
 >
 > `Operator "<op>" expects a number but got <type>`
@@ -752,7 +756,7 @@ builtin に、決して描画されない引数が書かれている。値 built
 >
 > `Expected <declared> but got variant "<name>"`
 >
-> `Expected <declared> but got {}, an empty Map, Set or record`
+> `Expected <declared> but got {}, an empty Map, Set or record[: "<name>" in this union is a variant with no payload, …]`
 >
 > `Tile "<name>" expects a value of type <type> but got a tile`
 >
@@ -1209,11 +1213,13 @@ record の 2 つの形はどちらも素のオブジェクト spread へ落ち�
 
 variant コンストラクタが、宣言された union 型に無いタグを名指している — `type Status = Idle | Busy` に対する `slot s : Status = Zork`。
 
-> `Variant "<name>" is not a member of type "<type>"`
+> `Variant "<name>" is not a member of type "<type>"[: "<name>" in this union is a variant with no payload, …]`
 
 タグは `{_tag: "Zork"}` へ落ち、どの `match` arm にも一致しない。UI は静かに何も描かず、runtime エラーも出ない。パターン側の同じ誤りが [E0209](#e0209-pat-unknown-variant) である。
 
 どの union も宣言していないタグもここで報告される。宣言された型が、その位置が取るタグを名指すからである。宣言された型が判定しない位置や、宣言された型が union でなくタグを名指さない位置では、同じタグは [E0116](#e0116-undef-call-undef-variant-undef-qualifier) `undef-variant` になる。1 つのタグが両方で報告されることはない。
+
+union の variant の 1 つがペイロードを持たず、書かれた variant を値に持つ型と同じ綴りである場合（`slot s : Status | Nothing = Idle`）、メッセージの末尾には [E0201](#e0201-type-mismatch) がその場合に付ける文が続く。
 
 **修正**：宣言済みのタグを使うか、そのタグを union に加える。`kumiki fix` が最も近いタグを提案する。
 
