@@ -58,6 +58,9 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
     for (const f of [
       "router.js",
       "testkit.js",
+      "effects.js",
+      "motion.js",
+      "page-events.js",
       "effects-storage.js",
       "effects-http.js",
       "effects-toast.js",
@@ -82,7 +85,7 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
     expect(html).toContain('<script type="module" src="/app.js"></script>');
 
     const appJs = readFileSync(join(outDir, "app.js"), "utf8");
-    expect(appJs).toContain('import { mountCore } from "./runtime/core.js"');
+    expect(appJs).toContain('import { mountCore, reportRejectedBatch } from "./runtime/core.js"');
     expect(appJs).toContain('tile: "IncBtn"');
     expect(appJs).toContain('_h("inc")');
 

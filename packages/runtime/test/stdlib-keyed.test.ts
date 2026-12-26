@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { KumikiPanic } from "../src/core.ts";
-import { _stdlibCore } from "../src/stdlib.ts";
+import * as _stdlibCore from "../src/stdlib.ts";
 
 describe("keys read back as the declared key type", () => {
   const set = _stdlibCore.setAdd(_stdlibCore.setAdd({}, 7), 8);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CapabilityRegistry, EffectResult, EffectSpec } from "../src/core.ts";
-import { runEffect } from "../src/core.ts";
+import { runEffect } from "../src/effects.ts";
 
 const caps: CapabilityRegistry = { has: () => true, provider: () => undefined };
 

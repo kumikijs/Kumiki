@@ -21,6 +21,15 @@ export function appendStyleNode(style: HTMLStyleElement): void {
   else (root as ShadowRoot).appendChild(style);
 }
 
+/** Adds `css` under the active root as the style node `id`, unless it is there already. */
+export function ensureStyleNode(id: string, css: string): void {
+  if (findStyleNode(id)) return;
+  const style = document.createElement("style");
+  style.id = id;
+  style.appendChild(document.createTextNode(css));
+  appendStyleNode(style);
+}
+
 /** The element that carries body-level theme styles (background/fg/font). */
 export function styleHostEl(): HTMLElement {
   return currentStyleHost ?? document.body;

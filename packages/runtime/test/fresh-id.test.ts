@@ -17,7 +17,7 @@ const stampOf = (id: string): number => Number.parseInt(id.replace(/-/g, "").sli
  */
 async function freshStdlib() {
   vi.resetModules();
-  return (await import("../src/stdlib.ts"))._stdlibCore;
+  return await import("../src/stdlib.ts");
 }
 
 /** A `getRandomValues` that sets byte `i` of what it is handed to `fill(i)`. */

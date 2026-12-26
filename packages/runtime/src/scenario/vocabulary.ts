@@ -1,5 +1,5 @@
 import type { ControlVerb } from "../control-check.ts";
-import { shownResult } from "../core/effects.ts";
+import { shownResult } from "../core/shown-result.ts";
 
 /** One thing a scenario step does to the app, at either tier. Exactly one field names the action. */
 export type Action =

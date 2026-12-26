@@ -1,9 +1,10 @@
-import { allIdentified, type KeyedPairing, pairKeyedChildren } from "./keyed-pairing.ts";
+import { allIdentified } from "./keyed-pairing.ts";
 import type { ReconcileDiag } from "./reconcile-diag.ts";
 import { patchCommonProps, patchPropStyle } from "./style.ts";
 import type { TileElementMap } from "./tile-ctx.ts";
 import { tileFieldsEqual, tileTouchedId } from "./tile-equality.ts";
 import type {
+  CoreParts,
   ReconcileFallback,
   TileCtx,
   TileNode,
@@ -21,42 +22,37 @@ export class PatchRequiresRebuild extends Error {
   }
 }
 
-export function reconcileTree(args: {
-  oldNode: TileNode;
-  oldEl: HTMLElement;
-  oldMap: TileElementMap;
-  newNode: TileNode;
-  newMap: TileElementMap;
-  ctx: TileCtx;
-  patchers: TilePatchers;
-  diag?: ReconcileDiag | undefined;
-}): { el: HTMLElement; touched: string[] } {
-  const touched: string[] = [];
-  const el = reconcileNode(
-    args.oldNode,
-    args.oldEl,
-    args.oldMap,
-    args.newNode,
-    args.newMap,
-    args.ctx,
-    args.patchers,
-    touched,
-    args.diag,
-  );
-  return { el, touched };
+/** What one pass over the tree works with, the same at every node it reaches. */
+type Pass = {
+  readonly oldMap: TileElementMap;
+  readonly newMap: TileElementMap;
+  readonly ctx: TileCtx;
+  readonly patchers: TilePatchers;
+  readonly reconcileKeyed: CoreParts["reconcileKeyed"] | undefined;
+  readonly diag: ReconcileDiag | undefined;
+  /** The tiles whose elements the pass built or patched. */
+  readonly touched: string[];
+};
+
+export function reconcileTree(
+  args: Omit<Pass, "touched"> & {
+    readonly oldNode: TileNode;
+    readonly oldEl: HTMLElement;
+    readonly newNode: TileNode;
+  },
+): { el: HTMLElement; touched: string[] } {
+  const { oldNode, oldEl, newNode, ...given } = args;
+  const pass: Pass = { ...given, touched: [] };
+  return { el: reconcileNode(oldNode, oldEl, newNode, pass), touched: pass.touched };
 }
 
 function reconcileNode(
   oldNode: TileNode,
   oldEl: HTMLElement,
-  oldMap: TileElementMap,
   newNode: TileNode,
-  newMap: TileElementMap,
-  ctx: TileCtx,
-  patchers: TilePatchers,
-  touched: string[],
-  diag?: ReconcileDiag | undefined,
+  pass: Pass,
 ): HTMLElement {
+  const { oldMap, newMap, ctx, patchers, touched, diag } = pass;
   if (oldNode.kind !== newNode.kind) {
     return replaceWithFreshTile(oldEl, newNode, ctx, touched);
   }
@@ -109,26 +105,26 @@ function reconcileNode(
     return adoptFreshChildren(oldEl, newNode, newChildren, ctx, newMap, touched);
   }
   if (allIdentified(oldChildren) && allIdentified(newChildren)) {
-    const decision = decideKeyedPass(oldEl, newNode, oldChildren, newChildren, oldMap);
-    if (!decision.run) {
-      if (decision.fallback) diag?.fallback(decision.fallback, newNode);
-    } else {
-      reconcileKeyedChildren(
-        oldEl,
-        oldChildren,
-        decision.oldEls,
-        newChildren,
-        decision.pairing,
-        oldMap,
-        newMap,
-        ctx,
-        patchers,
-        touched,
-        diag,
+    if (!pass.reconcileKeyed) {
+      throw new Error(
+        `a "${newNode.kind}" has keyed children in a build without keyed reconciling`,
       );
+    }
+    const outcome = pass.reconcileKeyed({
+      parentEl: oldEl,
+      parentNode: newNode,
+      oldChildren,
+      newChildren,
+      oldMap,
+      touched,
+      ctx,
+      reconcile: (from, el, to) => reconcileNode(from, el, to, pass),
+    });
+    if (outcome.matched) {
       newMap.set(newNode, oldEl);
       return oldEl;
     }
+    if (outcome.fallback) diag?.fallback(outcome.fallback, newNode);
   }
   if (oldChildren.length !== newChildren.length) {
     diag?.fallback(
@@ -146,19 +142,7 @@ function reconcileNode(
     diag?.fallback(resolved.fallback, newNode);
     return replaceWithFreshTile(oldEl, newNode, ctx, touched);
   }
-  for (const pair of resolved.pairs) {
-    reconcileNode(
-      pair.oldNode,
-      pair.oldEl,
-      oldMap,
-      pair.newNode,
-      newMap,
-      ctx,
-      patchers,
-      touched,
-      diag,
-    );
-  }
+  for (const pair of resolved.pairs) reconcileNode(pair.oldNode, pair.oldEl, pair.newNode, pass);
   newMap.set(newNode, oldEl);
   return oldEl;
 }
@@ -180,61 +164,6 @@ function adoptFreshChildren(
     for (const child of newChildren) if (child) touched.push(tileTouchedId(child));
   }
   return oldEl;
-}
-
-export const WRAPPING_TILE_KINDS: readonly string[] = Object.freeze([
-  "overlay",
-  "modal",
-  "drawer",
-  "popover",
-]);
-
-const WRAPPING_TILE_KIND_SET: ReadonlySet<string> = new Set(WRAPPING_TILE_KINDS);
-
-type KeyedPassDecision =
-  | { readonly run: true; readonly oldEls: readonly HTMLElement[]; readonly pairing: KeyedPairing }
-  /** `fallback` is absent where the structural walk that follows is the one to report. */
-  | { readonly run: false; readonly fallback?: ReconcileFallback };
-
-function decideKeyedPass(
-  parentEl: HTMLElement,
-  parentNode: TileNode,
-  oldChildren: TileNode[],
-  newChildren: TileNode[],
-  oldMap: TileElementMap,
-): KeyedPassDecision {
-  const wrapped = firstWrappedChild(parentEl, oldChildren, oldMap);
-  if (wrapped) {
-    return {
-      run: false,
-      fallback: { reason: "wrapped-children", index: wrapped.index, childKind: wrapped.childKind },
-    };
-  }
-  const oldEls: HTMLElement[] = [];
-  for (const oldChild of oldChildren) {
-    const el = oldMap.get(oldChild);
-    if (!el) {
-      const keyed = (child: TileNode) => child.key !== undefined;
-      if (!oldChildren.every(keyed) || !newChildren.every(keyed)) return { run: false };
-      throw new Error(
-        `reconcile: keyed old tile "${oldChild.key}" has no live element mapping — invariant violation in makeMappingTileCtx`,
-      );
-    }
-    oldEls.push(el);
-  }
-  const pairing = pairKeyedChildren(oldChildren, newChildren);
-  const newcomer = WRAPPING_TILE_KIND_SET.has(parentNode.kind)
-    ? pairing.oldIndexOf.indexOf(-1)
-    : -1;
-  if (newcomer < 0) return { run: true, oldEls, pairing };
-  return {
-    run: false,
-    fallback: {
-      reason: "unplaceable-insert",
-      index: newcomer,
-      childKind: (newChildren[newcomer] as TileNode).kind,
-    },
-  };
 }
 
 /** One positional child pair, with the live element the old side is mounted as. */
@@ -276,78 +205,6 @@ function resolvePositionalChildren(
     pairs.push({ oldNode, oldEl, newNode });
   }
   return { paired: true, pairs };
-}
-
-function firstWrappedChild(
-  parentEl: HTMLElement,
-  oldChildren: TileNode[],
-  oldMap: TileElementMap,
-): { index: number; childKind: string } | undefined {
-  for (let i = 0; i < oldChildren.length; i++) {
-    const child = oldChildren[i];
-    if (!child) continue;
-    const el = oldMap.get(child);
-    if (el && el.parentNode !== parentEl) return { index: i, childKind: child.kind };
-  }
-  return undefined;
-}
-
-function reconcileKeyedChildren(
-  parentEl: HTMLElement,
-  oldChildren: TileNode[],
-  oldEls: readonly HTMLElement[],
-  newChildren: TileNode[],
-  pairing: KeyedPairing,
-  oldMap: TileElementMap,
-  newMap: TileElementMap,
-  ctx: TileCtx,
-  patchers: TilePatchers,
-  touched: string[],
-  diag?: ReconcileDiag | undefined,
-): void {
-  const seenNew = new Set<string>();
-  for (const nc of newChildren) {
-    const k = nc.key;
-    if (k === undefined) continue;
-    if (seenNew.has(k)) {
-      throw new Error(
-        `reconcile: duplicate TileNode.key "${k}" among sibling tiles — keys must be unique within a parent's children list`,
-      );
-    }
-    seenNew.add(k);
-  }
-  const tailAnchor = childListEnd(oldEls);
-  const { oldIndexOf, stays } = pairing;
-  const targetEls = newChildren.map((newChild, i) => {
-    const oldIndex = oldIndexOf[i] as number;
-    if (oldIndex < 0) {
-      touched.push(tileTouchedId(newChild));
-      return ctx.render(newChild);
-    }
-    return reconcileNode(
-      oldChildren[oldIndex] as TileNode,
-      oldEls[oldIndex] as HTMLElement,
-      oldMap,
-      newChild,
-      newMap,
-      ctx,
-      patchers,
-      touched,
-      diag,
-    );
-  });
-  const kept = new Set(oldIndexOf);
-  for (let i = 0; i < oldChildren.length; i++) {
-    if (!kept.has(i)) parentEl.removeChild(oldEls[i] as HTMLElement);
-  }
-  for (let i = targetEls.length - 1; i >= 0; i--) {
-    if (stays.has(i)) continue;
-    parentEl.insertBefore(targetEls[i] as HTMLElement, targetEls[i + 1] ?? tailAnchor);
-  }
-}
-
-function childListEnd(oldEls: readonly HTMLElement[]): ChildNode | null {
-  return (oldEls[oldEls.length - 1] as HTMLElement).nextSibling;
 }
 
 function replaceWithFreshTile(

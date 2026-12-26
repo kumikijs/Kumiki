@@ -1,6 +1,5 @@
 import type { AppShape, EpisodeLogEntry, SlotMeta } from "@kumikijs/runtime";
 import {
-  _stdlibCore,
   _stdlibTest,
   hydrate,
   mount,
@@ -9,6 +8,7 @@ import {
   runScenario,
 } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
+import * as _stdlibCore from "../src/stdlib.ts";
 import { bareApp } from "./helpers/app.ts";
 import { freshRoot } from "./helpers/dom.ts";
 

@@ -85,3 +85,7 @@ jobs:
             } else {
               await github.rest.issues.createComment({ owner, repo, issue_number, body });
             }
+
+      # Last, so a PR over budget still gets the table that shows by how much.
+      - name: Check the budget
+        run: node packages/benchmarks/bundle-size/budget.mjs "$RUNNER_TEMP/head.json"

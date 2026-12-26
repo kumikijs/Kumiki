@@ -1,6 +1,6 @@
 import type { AppShape, ReducerSpec } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { reducersReached } from "../src/core/effects.ts";
+import { reducersReached } from "../src/effects.ts";
 
 const reducer = (name: string, event: ReducerSpec["event"]): ReducerSpec => ({
   name,

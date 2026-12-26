@@ -1,5 +1,5 @@
 import { collectThrows, rethrowCollected } from "./core/collect-throws.ts";
-import { slotWriteAccepted } from "./core/refinement.ts";
+import { slotWriteAccepted } from "./core/slot-write.ts";
 import type { AppShape, CapabilityProvider, MountOptions } from "./index.ts";
 import { mount } from "./index.ts";
 

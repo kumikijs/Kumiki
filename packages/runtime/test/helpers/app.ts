@@ -1,5 +1,6 @@
 import type { AppShape, EffectSpec, MountedApp, ReducerSpec, TileNode } from "@kumikijs/runtime";
-import { _stdlibCore, mount } from "@kumikijs/runtime";
+import { mount } from "@kumikijs/runtime";
+import * as _stdlibCore from "../../src/stdlib.ts";
 
 /** An app with no slots, capabilities, effects, init emits or reducers, plus `overrides`. */
 export function bareApp(overrides: Partial<AppShape> = {}): AppShape {

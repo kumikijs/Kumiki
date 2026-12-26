@@ -128,17 +128,21 @@ export function propsFor(
   const entries: string[] = [];
   const aria: AriaParts = { map: null, direct: [] };
   const data: Array<[attr: string, value: Expr]> = [];
+  const push = (name: string, value: Expr): void => {
+    if (isDataAttr(name)) {
+      data.push([name, value]);
+      return;
+    }
+    ctx.gen.usedProps.add(name);
+    entries.push(`${propsKey(name)}: ${propJs(t.name, name, value, ctx)}`);
+  };
 
   const block = blockOf(t, ctx);
   for (const p of block) {
     if (HANDLER_NAMES.has(p.name)) continue;
     if (isNotPropData(t.name, p.name)) continue;
     if (collectAria(p.name, p.value, aria)) continue;
-    if (isDataAttr(p.name)) {
-      data.push([p.name, p.value]);
-      continue;
-    }
-    entries.push(`${propsKey(p.name)}: ${propJs(t.name, p.name, p.value, ctx)}`);
+    push(p.name, p.value);
   }
 
   const emittedHandlers = new Set<string>();
@@ -180,8 +184,7 @@ export function propsFor(
     const written = writtenProp(t, a.name, block);
     if (written === undefined || written.value !== a.value) continue;
     if (collectAria(a.name, written.value, aria)) continue;
-    if (isDataAttr(a.name)) data.push([a.name, written.value]);
-    else entries.push(`${propsKey(a.name)}: ${propJs(t.name, a.name, written.value, ctx)}`);
+    push(a.name, written.value);
     elProps.push(`${propertyKey(a.name)}: ${jsOfExpr(written.value, ctx)}`);
   }
   const ariaJs = mergedAria(aria, ctx, true);

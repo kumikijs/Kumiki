@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { _stdlibCore } from "../src/stdlib.ts";
+import * as _stdlibCore from "../src/stdlib.ts";
 
 /**
  * A `File` as a browser has one: its fields are getters on the prototype, so it has none of its

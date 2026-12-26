@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { _stdlibCore, type ShowShape } from "../src/stdlib.ts";
+import type { ShowShape } from "../src/stdlib.ts";
+import * as _stdlibCore from "../src/stdlib.ts";
 
 describe("Bytes constructors", () => {
   it("bytesFromText UTF-8 encodes the string", () => {

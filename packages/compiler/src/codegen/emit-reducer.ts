@@ -103,8 +103,12 @@ export function collectEmits(stmts: Statement[]): string[] {
         out.push(s.effect);
         for (const a of s.args) visitExpr(a);
       } else if (s.kind === "LetStmt") visitExpr(s.rhs);
-      else if (s.kind === "SlotAssign") visitExpr(s.rhs);
-      else if (s.kind === "ForStmt") {
+      else if (s.kind === "SlotAssign") {
+        for (let to = s.lvalue; to.kind !== "LSlot"; to = to.base) {
+          if (to.kind === "LIndex") visitExpr(to.index);
+        }
+        visitExpr(s.rhs);
+      } else if (s.kind === "ForStmt") {
         visitExpr(s.iter);
         walk(s.body);
       } else if (s.kind === "IfStmt") {

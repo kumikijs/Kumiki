@@ -1,4 +1,4 @@
-import { applyMotion } from "./motion.ts";
+import { getRenderingApp } from "./rendering.ts";
 import { applyCommonProps, pickForViewport, propStyleDecls, setDecls } from "./style.ts";
 import type { TileCtx, TileNode, TileRenderers } from "./types.ts";
 import { applyUiEventHandlers } from "./ui-events.ts";
@@ -15,7 +15,7 @@ export function makeMappingTileCtx(tiles: TileRenderers, map: TileElementMap): T
     render(node: TileNode): HTMLElement {
       const renderer = lookup[node.kind];
       const el = renderer ? renderer(node, ctx) : renderMissingTile(node);
-      applyMotion(el, node.props);
+      getRenderingApp()?._motion?.applyMotion(el, node.props);
       applyUiEventHandlers(el, node.props);
       applyCommonProps(el, node.props);
       setDecls(el, propStyleDecls(node.props, pickForViewport, node.kind));
