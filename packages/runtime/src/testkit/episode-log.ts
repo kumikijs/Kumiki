@@ -39,13 +39,15 @@ type EpisodeEffectEndStep = {
 };
 
 /**
- * Something released: an emit's `effect-start` with no `effect-end` to come, when `targetId` is
- * the effect's name, or what an `http.cancel` emit's `EffectId` named. `answers` is as on
- * {@link EpisodeEffectEndStep}, for the former.
+ * An emit's `effect-start` released with no `effect-end` to come, when `targetId` is the effect's
+ * name, or an `http.cancel` emit, when it is an `EffectId`. `answers` is as on
+ * {@link EpisodeEffectEndStep}, for the former; `released` is `false` for a cancel of the latter
+ * kind that found nothing to release.
  */
 type EpisodeEffectCancelStep = {
   kind: "effect-cancel";
   targetId: string;
+  released?: boolean;
   answers?: number;
   ts?: number;
 };

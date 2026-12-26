@@ -1,6 +1,12 @@
 import { type ControlVerb, readControl, refusesControl } from "./control-check.ts";
 import { reportPanic } from "./core.ts";
-import type { AppShape, NeverEqualCause, ReconcileFallback, RuntimeDiagnostic } from "./index.ts";
+import type {
+  AppShape,
+  NeverEqualCause,
+  ReconcileFallback,
+  RuntimeDiagnostic,
+  UnmatchableCancel,
+} from "./index.ts";
 import { mount } from "./index.ts";
 import { settle } from "./settle.ts";
 
@@ -189,6 +195,9 @@ export async function smoke(
 }
 
 export function describeDiagnostic(d: RuntimeDiagnostic): string {
+  if (d.kind === "unmatchable-cancel") {
+    return `the cancel of ${JSON.stringify(d.targetId)} can match no request: ${describeUnmatchable(d)}`;
+  }
   const where = d.tile ? `${d.tile} (${d.tileKind})` : d.tileKind;
   if (d.kind === "never-equal-prop") {
     return `${where}'s ${d.field} ${describeNeverEqualCause(d.cause)} — this tile re-applies its props on every render`;
@@ -197,6 +206,19 @@ export function describeDiagnostic(d: RuntimeDiagnostic): string {
     return `reconcile could not key-match ${where}'s children: ${describeFallback(d)}`;
   }
   return `reconcile rebuilt ${where} instead of reusing it: ${describeFallback(d)}`;
+}
+
+function describeUnmatchable(c: UnmatchableCancel): string {
+  switch (c.reason) {
+    case "unknown-effect":
+      return `the app has no effect "${c.effect}"`;
+    case "policy-mismatch":
+      return `no emit of "${c.effect}" yields an id of that form under the effect's policy`;
+    case "key-never-run":
+      return `no emit of "${c.effect}" has run under that key since the app mounted, while ${c.running.join(", ")} is in flight`;
+    default:
+      return ((r: never) => String(r))(c);
+  }
 }
 
 function describeNeverEqualCause(cause: NeverEqualCause): string {

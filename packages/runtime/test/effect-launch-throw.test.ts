@@ -953,15 +953,18 @@ describe("under debounce, an emit of the effect that a throw's report makes", ()
     expect([...closes.values()]).toEqual([...closes.keys()].map(() => 1));
   });
 
-  // Each case: what the report emits, and the id whose cancel it records, if any.
-  const CANCEL_STEPS: [string, readonly EmitSpec[], string | undefined][] = [
-    ["its cancel of the replaced emit's id", [stopEmit("r1")], "r1"],
-    ["its cancel of the replacing emit's id", [stopEmit("r2")], "r2"],
-    ["no cancel of an id that names nothing", [stopEmit("r3")], undefined],
+  // Each case: what the report emits, and each id it cancels, with whether that released anything.
+  const CANCEL_STEPS: [string, readonly EmitSpec[], [string, boolean][]][] = [
+    ["its cancel of the replaced emit's id", [stopEmit("r1")], [["r1", true]]],
+    ["its cancel of the replacing emit's id", [stopEmit("r2")], [["r2", true]]],
+    ["that its cancel of an id naming nothing released nothing", [stopEmit("r3")], [["r3", false]]],
     [
-      "only its cancel of the emit it made, which replaced the replacing emit before it cancelled that emit's id",
+      "its cancel of the emit it made, which replaced the replacing emit before it cancelled that emit's id",
       [loadEmit("r3"), stopEmit("r3"), stopEmit("r2")],
-      "r3",
+      [
+        ["r3", true],
+        ["r2", false],
+      ],
     ],
   ];
   it.each(
@@ -983,14 +986,15 @@ describe("under debounce, an emit of the effect that a throw's report makes", ()
       .flatMap((ep) =>
         ep.steps.flatMap((s) =>
           s.kind === "effect-cancel" && !Object.hasOwn(app.effects, s.targetId)
-            ? [{ named: s.targetId, reducers: reducers(ep) }]
+            ? [{ named: [s.targetId, s.released !== false], reducers: reducers(ep) }]
             : [],
         ),
       );
     expect(cancels).toEqual(
-      named === undefined
-        ? []
-        : [{ named, reducers: expect.arrayContaining(["sendSecond", "onError"]) }],
+      named.map((one) => ({
+        named: one,
+        reducers: expect.arrayContaining(["sendSecond", "onError"]),
+      })),
     );
   });
 });

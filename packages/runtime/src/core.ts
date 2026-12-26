@@ -157,6 +157,7 @@ export {
   type TileProps,
   type TileRenderer,
   type TileRenderers,
+  type UnmatchableCancel,
 } from "./core/types.ts";
 export { valueEqual } from "./core/value-equal.ts";
 export type { EnvRead, EnvReadKind, PanicCategory, PanicCauseLink } from "./episode.ts";

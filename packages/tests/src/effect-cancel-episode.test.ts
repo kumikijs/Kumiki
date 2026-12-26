@@ -14,18 +14,19 @@ const SCENARIO = JSON.parse(
 ) as Scenario;
 
 describe("an http.cancel of a request that has completed, in compiled code", () => {
-  it("records no effect-cancel step: the cancel reducer's step is all that says it was emitted", async () => {
+  it("is recorded as releasing nothing, with the id it named", async () => {
     const app = await loadApp(EXAMPLE);
     const logger = createEpisodeLogger({ memoryMax: 10 });
     const report = await withRoot((root) =>
       runScenario(app, root, SCENARIO, { episodeLogger: logger }),
     );
     expect(report.ok, failureDetail(report)).toBe(true);
-    const eps = logger.list();
-    const cancelEmits = eps.flatMap((ep) =>
-      ep.steps.flatMap((s) => (s.kind === "reducer" && s.name === "cancel" ? [s.emits] : [])),
-    );
-    expect(cancelEmits).toEqual([["cancelSearch"]]);
-    expect(eps.flatMap((ep) => ep.steps).filter((s) => s.kind === "effect-cancel")).toEqual([]);
+    const steps = logger.list().flatMap((ep) => ep.steps);
+    const kept = steps.flatMap((s) => (s.kind === "reducer" ? s["slot-diffs"] : []));
+    const handle = kept.find((d) => d.name === "lastSearch")?.after;
+    expect(handle).toEqual(expect.stringMatching(/./));
+    expect(steps.filter((s) => s.kind === "effect-cancel")).toEqual([
+      { kind: "effect-cancel", targetId: handle, released: false, ts: expect.any(Number) },
+    ]);
   });
 });

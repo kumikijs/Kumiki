@@ -484,6 +484,22 @@ reducer doReveal on=ui.click(Go) do= reveal := true`,
     ]);
   });
 
+  it("tells a cancel that released nothing from one that released a request", () => {
+    const logger = createEpisodeLogger();
+    logger.beginTrigger({ kind: "ui.click", target: "Cancel" });
+    logger.recordEffectCancel("search#1");
+    logger.recordEffectCancel("search#1", false);
+    logger.recordEffectCancel("", false);
+    logger.endTrigger();
+    installDevPanel({ logger, getApp: emptyApp });
+    document.querySelector<HTMLElement>(".kdp-episode-head")?.click();
+    expect(Array.from(document.querySelectorAll(".kdp-step"), (li) => li.textContent)).toEqual([
+      "[effect-cancel] search#1",
+      "[effect-cancel] search#1  (released nothing)",
+      "[effect-cancel] EffectId.none  (released nothing)",
+    ]);
+  });
+
   it("clears on an episode whose only panic a boundary caught", async () => {
     const { click, timeline } = await mountWithPanel(`
 slot secret : Option(Text) = None
