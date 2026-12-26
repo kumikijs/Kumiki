@@ -31,6 +31,7 @@ import {
   withoutDefinitions,
   withText,
 } from "./definition-text.ts";
+import type { EditReport, RemovedNames } from "./edit-report.ts";
 import { enforceLock } from "./locks.ts";
 import {
   type DefSpec,
@@ -42,12 +43,6 @@ import {
   type RawOp,
 } from "./op-log.ts";
 
-export type RemovedNames = [requested: string, ...cascaded: string[]];
-
-export type ReplaceResult = { opId: string; dropped: string[] };
-
-export type RemoveResult = { opId: string; removed: RemovedNames };
-
 /** `file` is the one the definition goes to, which only a program directory has a choice of. */
 export function addDef(
   path: string,
@@ -55,16 +50,18 @@ export function addDef(
   name: string,
   body: string,
   { file, ...options }: OpLogOptions & { file?: string } = {},
-): string {
+): EditReport<"add"> {
   requireSourceFile(path);
   if (file !== undefined && !isProgramDirectory(path)) {
     throw new Error(
       `add rejected: ${path} is a program in one file, so it has no "${file}" to add to; nothing was written`,
     );
   }
-  return addDefs(path, [{ layer, name, body, ...(file === undefined ? {} : { file }) }], options);
+  const spec = { layer, name, body, ...(file === undefined ? {} : { file }) };
+  return { op: "add", qname: `${layer}.${name}`, opId: addDefs(path, [spec], options) };
 }
 
+/** Adds `defs` as one op, and returns its id. */
 export function addDefs(
   path: string,
   defs: readonly [DefSpec, ...DefSpec[]],
@@ -130,7 +127,7 @@ export function replaceDef(
   qname: string,
   body: string,
   options: LogOptions = {},
-): ReplaceResult {
+): EditReport<"replace"> {
   requireSourceFile(path);
   enforceLock(path, qname);
   return withWriteLock(path, () => replaceDefLocked(path, qname, body, options));
@@ -141,7 +138,7 @@ function replaceDefLocked(
   qname: string,
   body: string,
   options: LogOptions,
-): ReplaceResult {
+): EditReport<"replace"> {
   enforceLock(path, qname);
   const store = load(path);
   const entry = store.byQName.get(qname);
@@ -162,7 +159,8 @@ function replaceDefLocked(
     qname,
   );
   const now = headerItems(load(path).byQName.get(qname)?.def);
-  return { opId, dropped: headerItems(entry.def).filter((item) => !now.includes(item)) };
+  const dropped = headerItems(entry.def).filter((item) => !now.includes(item));
+  return { op: "replace", qname, opId, dropped };
 }
 
 export const CASCADE_HELP =
@@ -184,7 +182,7 @@ export function removeDef(
   qname: string,
   cascade: boolean,
   options: LogOptions = {},
-): RemoveResult {
+): EditReport<"remove"> {
   requireSourceFile(path);
   enforceLock(path, qname);
   return withWriteLock(path, () => removeDefLocked(path, qname, cascade, options));
@@ -195,7 +193,7 @@ function removeDefLocked(
   qname: string,
   cascade: boolean,
   options: LogOptions,
-): RemoveResult {
+): EditReport<"remove"> {
   enforceLock(path, qname);
   const store = load(path);
   const entry = store.byQName.get(qname);
@@ -237,7 +235,7 @@ export function removeSet(
   set: RemovedNames,
   cascade: boolean,
   options: LogOptions = {},
-): RemoveResult {
+): EditReport<"remove"> {
   enforceLock(path, set[0]);
   return withWriteLock(path, () => removeSetLocked(path, load(path), set, cascade, options));
 }
@@ -248,7 +246,7 @@ function removeSetLocked(
   set: RemovedNames,
   cascade: boolean,
   options: LogOptions,
-): RemoveResult {
+): EditReport<"remove"> {
   enforceLock(path, set[0]);
   const missing = set.filter((q) => !store.byQName.has(q));
   if (missing.length > 0) {
@@ -291,7 +289,7 @@ function removeSetLocked(
       options,
     ),
   );
-  return { opId, removed: set };
+  return { op: "remove", qname: set[0], opId, removed: set };
 }
 
 export function renameDef(
@@ -299,7 +297,7 @@ export function renameDef(
   qname: string,
   newName: string,
   options: LogOptions = {},
-): string {
+): EditReport<"rename"> {
   requireSourceFile(path);
   enforceLock(path, qname);
   return withWriteLock(path, () => renameDefLocked(path, qname, newName, options));
@@ -310,15 +308,15 @@ function renameDefLocked(
   qname: string,
   newName: string,
   options: LogOptions,
-): string {
+): EditReport<"rename"> {
   enforceLock(path, qname);
   const store = load(path);
   const entry = store.byQName.get(qname);
   if (!entry) throw new Error(`Definition "${qname}" not found`);
   const old = entry.name;
-  if (old === newName) {
-    return logOp(path, { op: "rename", layer: entry.layer, name: old, newName }, options);
-  }
+  const log = () => logOp(path, { op: "rename", layer: entry.layer, name: old, newName }, options);
+  const report = (opId: string) => ({ op: "rename", qname, newName, opId }) as const;
+  if (old === newName) return report(log());
   if (store.byQName.has(`${entry.layer}.${newName}`)) {
     throw new Error(`Cannot rename ${qname}: ${entry.layer}.${newName} already exists`);
   }
@@ -342,9 +340,7 @@ function renameDefLocked(
   // a binding in scope), or already be written where it would come to mean this definition.
   const captured = renameCapture(store, entry, refs, [own, ...refs], next, newName);
   if (captured) throw new Error(`Cannot rename ${qname} to ${newName}: ${captured}`);
-  return commit(path, next, "rename", () =>
-    logOp(path, { op: "rename", layer: entry.layer, name: old, newName }, options),
-  );
+  return report(commit(path, next, "rename", log));
 }
 
 export function editDef(
@@ -352,20 +348,25 @@ export function editDef(
   qname: string,
   patch: unknown,
   options: OpLogOptions = {},
-): string {
+): EditReport<"edit"> {
   requireSourceFile(path);
   enforceLock(path, qname);
   return withWriteLock(path, () => editDefLocked(path, qname, patch, options));
 }
 
-function editDefLocked(path: string, qname: string, patch: unknown, options: OpLogOptions): string {
+function editDefLocked(
+  path: string,
+  qname: string,
+  patch: unknown,
+  options: OpLogOptions,
+): EditReport<"edit"> {
   enforceLock(path, qname);
   const store = load(path);
   const entry = store.byQName.get(qname);
   if (!entry) throw new Error(`Definition "${qname}" not found`);
   const prev = definitionText(store, entry);
   const next = withText(store, entry, patchedLines(prev.split("\n"), qname, patch).join("\n"));
-  return commit(
+  const opId = commit(
     path,
     next,
     "edit",
@@ -388,6 +389,7 @@ function editDefLocked(path: string, qname: string, patch: unknown, options: OpL
     },
     qname,
   );
+  return { op: "edit", qname, opId };
 }
 
 export function patchedLines(target: readonly string[], qname: string, patch: unknown): string[] {
@@ -515,10 +517,10 @@ function applyOne(path: string, op: RawOp, options: OpLogOptions): string {
       return replaceDef(path, `${op.layer}.${op.name}`, op.body, options).opId;
     case "edit":
       if (op.patch === undefined) throw new Error("edit op missing patch");
-      return editDef(path, `${op.layer}.${op.name}`, op.patch, options);
+      return editDef(path, `${op.layer}.${op.name}`, op.patch, options).opId;
     case "rename":
       if (!op.newName) throw new Error("rename op missing newName");
-      return renameDef(path, `${op.layer}.${op.name}`, op.newName, options);
+      return renameDef(path, `${op.layer}.${op.name}`, op.newName, options).opId;
     case "remove": {
       const main = `${op.layer}.${op.name}`;
       if (op.removed === undefined) return removeDef(path, main, op.cascade ?? false, options).opId;

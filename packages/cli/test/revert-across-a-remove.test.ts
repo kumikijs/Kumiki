@@ -39,9 +39,9 @@ describe("a definition put back by reverting its remove", () => {
 
   it("is reached by undoing every op, the last one first", () => {
     const file = seed("slot a : Int = 0\n");
-    const add = addDef(file, "slot", "count", "Int = 1");
+    const add = addDef(file, "slot", "count", "Int = 1").opId;
     const { opId: replace } = replaceDef(file, "slot.count", "Int = 2");
-    const rename = renameDef(file, "slot.count", "total");
+    const rename = renameDef(file, "slot.count", "total").opId;
     const { opId: remove } = removeDef(file, "slot.total", false);
 
     patchRevert(file, remove);
@@ -178,8 +178,8 @@ describe("a definition put back by reverting its remove", () => {
 
   it("keeps the history it had before the remove", () => {
     const file = seed("slot a : Int = 0\n");
-    const add = addDef(file, "slot", "count", "Int = 1");
-    const rename = renameDef(file, "slot.count", "total");
+    const add = addDef(file, "slot", "count", "Int = 1").opId;
+    const rename = renameDef(file, "slot.count", "total").opId;
     const { opId: remove } = removeDef(file, "slot.total", false);
     const restore = patchRevert(file, remove);
     expect(viewHistory(file, "slot.total").map((e) => e["op-id"])).toEqual([
@@ -194,9 +194,9 @@ describe("a definition put back by reverting its remove", () => {
 describe("the op a revert logs", () => {
   it("names the op it undoes, whichever kind that was", () => {
     const file = seed(COUNT);
-    const added = addDef(file, "slot", "b", "Int = 1");
+    const added = addDef(file, "slot", "b", "Int = 1").opId;
     const { opId: replaced } = replaceDef(file, "slot.b", "Int = 2");
-    const renamed = renameDef(file, "slot.b", "c");
+    const renamed = renameDef(file, "slot.b", "c").opId;
     const { opId: removed } = removeDef(file, "slot.c", false);
     expect(readOpLog(file).every((e) => e.reverts === undefined)).toBe(true);
 

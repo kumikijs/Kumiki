@@ -36,13 +36,14 @@ export function registerAdd(program: Command): string {
         if (!file || !layer || !name) exitWithUsage(USAGE);
         const body = resolveBody({ positional: rest, bodyFile: options.bodyFile, usage: USAGE });
         const path = sourceFileArg(file);
-        printOrExit(() => {
-          const opId = addDef(path, layer, name, body, {
-            ...WARN_SKIPPED,
-            ...(options.file === undefined ? {} : { file: options.file }),
-          });
-          return describeEdit({ op: "add", qname: `${layer}.${name}`, opId });
-        });
+        printOrExit(() =>
+          describeEdit(
+            addDef(path, layer, name, body, {
+              ...WARN_SKIPPED,
+              ...(options.file === undefined ? {} : { file: options.file }),
+            }),
+          ),
+        );
       },
     );
   return USAGE;
