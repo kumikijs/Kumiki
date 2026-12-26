@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {
+      "label": "nothing is picked",
+      "expect": { "noErrors": true, "domIncludes": ["picked: none", "total: 0"] }
+    },
+    {
+      "label": "the reducer reads the clicked button's own props",
+      "do": { "click": "#apple" },
+      "expect": { "noErrors": true, "domIncludes": ["picked: apple", "total: 120"] }
+    },
+    {
+      "label": "another button hands it other values",
+      "do": { "click": "#pear" },
+      "expect": { "noErrors": true, "state": { "picked": "pear", "total": 270 } }
+    }
+  ]
+}

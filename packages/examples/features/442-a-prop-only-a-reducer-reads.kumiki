@@ -1,0 +1,33 @@
+# Feature (stdlib.md, language.md): a prop a builtin does not take is data for
+# the reducers its events reach, which read it off `$el`.
+#
+# No `button` takes a `fruit` or a `price`. `pick` reads both off the button
+# that was clicked, so neither is reported, and one reducer serves every row.
+#
+# A prop that neither the builtin nor a reducer reads does nothing, and `check`
+# warns of it with W0222. Writing `disable` for the `disabled` below would leave
+# the last button enabled and be reported as `did you mean "disabled"?`.
+
+slot picked : Text = "none"
+slot total  : Int  = 0
+
+reducer pick on=ui.click(Pick)
+    do= picked := $el.fruit
+        total := total + $el.price
+
+tile Pick in={fruit: Text, price: Int, sold-out: Bool} =
+    button(text=$1.fruit, id=$1.fruit, disabled=$1.sold-out, max-w=200)
+        {fruit: $1.fruit, price: $1.price}
+
+tile App = column(
+    Pick({fruit: "apple", price: 120, sold-out: false}),
+    Pick({fruit: "pear", price: 150, sold-out: false}),
+    Pick({fruit: "plum", price: 90, sold-out: true}),
+    text("picked: " + picked),
+    text("total: " + total.show)
+)
+
+app PropsAsData
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

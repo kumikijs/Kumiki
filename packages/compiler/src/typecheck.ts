@@ -31,7 +31,7 @@ import { checkEffect } from "./typecheck/effect.ts";
 import { checkFn } from "./typecheck/fn.ts";
 import { checkUndeclaredIntLiterals } from "./typecheck/int-literal.ts";
 import { checkMotion } from "./typecheck/motion.ts";
-import { checkReducer } from "./typecheck/reducer.ts";
+import { checkReducer, elReads } from "./typecheck/reducer.ts";
 import { routeChainResolver } from "./typecheck/route-chain.ts";
 import { checkSlot } from "./typecheck/slot.ts";
 import { checkTest } from "./typecheck/test.ts";
@@ -136,6 +136,7 @@ function checkAll(
     elementIds: writtenTexts(tiles.values(), "id").literals,
     labelTargets: writtenTexts(tiles.values(), "for"),
     propsFromCallSites: propsFromCallSites(tiles),
+    elReads: elReads(program),
     constructorTags: new Set(constructorTags(program)),
     definedNames: new Set(program.defs.flatMap((d) => ("name" in d ? [d.name] : []))),
     qualifiers: new Set(qualifierCandidates(program)),

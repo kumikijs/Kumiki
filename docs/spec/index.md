@@ -136,6 +136,7 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | [W0219](./errors.md#w0219-unreachable-nested-arm-warning) | `unreachable-nested-arm` | type | core |
 | [W0220](./errors.md#w0220-unproven-type-match-warning) | `unproven-type-match` | all | core |
 | [W0221](./errors.md#w0221-test-verifies-nothing-warning) | `test-verifies-nothing` | effect | testing |
+| [W0222](./errors.md#w0222-unread-prop-warning) | `unread-prop` | tile | stdlib |
 | [W0223](./errors.md#w0223-unfilled-path-param-warning) | `unfilled-path-param` | reducer | routing |
 | [W0224](./errors.md#w0224-unknown-style-token-warning) | `unknown-style-token` | tile | style |
 | [E0301](./errors.md#e0301-missing-capability) | `missing-capability` | effect | stdlib |
@@ -145,6 +146,7 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | [E0305](./errors.md#e0305-fn-impurity) | `fn-impurity` | fn | core |
 | [E0306](./errors.md#e0306-err-type-not-text) | `err-type-not-text` | effect | http |
 | [E0307](./errors.md#e0307-err-type-not-http-error) | `err-type-not-http-error` | effect | http |
+| [E0308](./errors.md#e0308-not-a-storage-write) | `not-a-storage-write` | effect | http |
 | [E0401](./errors.md#e0401-motion-unknown-property) | `motion-unknown-property` | tile | style |
 | [E0402](./errors.md#e0402-motion-invalid-timing) | `motion-invalid-timing` | tile | style |
 | [E0403](./errors.md#e0403-motion-malformed) | `motion-malformed` | tile | style |
@@ -571,6 +573,7 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `439-status-handler-takes-only-http-errors.kumiki` | type, slot, effect, reducer, tile, app | http | [§6.1.2](./http.md#_6-1-2-standard-effect) [§6.3.2](./http.md#_6-3-2-global-handling-of-401) |
 | `440-key-and-hover-steps.kumiki` | slot, reducer, tile | testing | [§8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification) |
 | `441-mock-a-standard-effect.kumiki` | slot, reducer, tile, app | testing | [§8.5](./testing.md#_8-5-effect-mock) [§8.6](./testing.md#_8-6-episode-replay) |
+| `442-a-prop-only-a-reducer-reads.kumiki` | slot, reducer, tile, app | stdlib | [§2.3.10](./stdlib.md#_2-3-10-common-specification-of-props) [§W0222](./errors.md#w0222-unread-prop-warning) |
 | `443-navigate-fills-each-path-name.kumiki` | reducer, tile, app | routing | [§3.3.3](./routing.md#_3-3-3-dynamic-path-construction) [§W0223](./errors.md#w0223-unfilled-path-param-warning) |
 | `444-a-shorthand-takes-a-token-or-css.kumiki` | slot, reducer, tile, app | style | [§4.3.1](./style.md#_4-3-1-shorthand-properties) [§W0224](./errors.md#w0224-unknown-style-token-warning) |
 | `445-every-control-has-a-name.kumiki` | slot, tile, app | lifecycle | [§7.8](./lifecycle.md#_7-8-minimal-accessibility-conventions) [§E0706](./errors.md#e0706-a11y-control) |
