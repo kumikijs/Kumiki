@@ -550,7 +550,7 @@ function refusalOf(app: ReplayApp, name: string): EmitRefusal | undefined {
 }
 
 /** Whether `r` runs on `app.error`. */
-function isAppErrorReducer(r: ReducerSpec): boolean {
+export function isAppErrorReducer(r: ReducerSpec): boolean {
   return r.event.kind === "lifecycle" && r.event.name === "app.error";
 }
 
