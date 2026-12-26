@@ -25,6 +25,26 @@ describe.each(["headless", "browser"] as const)("validating a %s step", (tier) =
   });
 });
 
+describe("validating boundaryFired", () => {
+  it.each([true, false])("accepts %s in a scenario", (fired) => {
+    expect(validateScenario({ steps: [{ expect: { boundaryFired: fired } }] })).toEqual([]);
+  });
+
+  it("refuses the tile's name, which would read as true whatever caught the panic", () => {
+    expect(validateScenario({ steps: [{ expect: { boundaryFired: "Report" } }] })).toEqual([
+      'steps[0]: "boundaryFired" must be true or false, not "Report"',
+    ]);
+  });
+
+  it("is refused in a browser fixture, for a reason of its own", () => {
+    const fixture = { steps: [{ expect: { boundaryFired: true, errorIncludes: ["boom"] } }] };
+    expect(validateScenario(fixture, "browser")).toEqual([
+      'steps[0]: "boundaryFired" is a scenario-tier assertion; this tier reads only what the page shows',
+      'steps[0]: "errorIncludes" is a scenario-tier assertion; this tier treats every reported error as fatal',
+    ]);
+  });
+});
+
 describe("validating a scenario's scripted effect results", () => {
   const scripted = (doc: object): string[] =>
     validateScenario({ steps: [{ expect: { noErrors: true } }], ...doc });
