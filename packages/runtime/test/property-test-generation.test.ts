@@ -216,7 +216,9 @@ describe("a shrunk counterexample is a value of its for-all type", () => {
   });
 
   it("shrinks a one-of value through the literals listed before it", () => {
-    const vars: Record<string, GenDesc> = { size: { t: "Text", oneOf: ["xs", "sm", "md", "lg"] } };
+    const vars: Record<string, GenDesc> = {
+      size: { t: "OneOf", values: ["xs", "sm", "md", "lg"] },
+    };
     const property = (shrink: boolean) =>
       _stdlib.runPropertyTest({
         name: "only-xs",
@@ -458,8 +460,8 @@ describe("a shrunk counterexample is as small as a failing value can be", () => 
 
 describe("a key named __proto__ is a key like any other", () => {
   /** `Text where one-of("__proto__")`, so every key a Map or Set of it holds is that one. */
-  const PROTO_TEXT: GenDesc = { t: "Text", oneOf: ["__proto__"] };
-  const PROTO_OR_A: GenDesc = { t: "Text", oneOf: ["__proto__", "a"] };
+  const PROTO_TEXT: GenDesc = { t: "OneOf", values: ["__proto__"] };
+  const PROTO_OR_A: GenDesc = { t: "OneOf", values: ["__proto__", "a"] };
   const SMALL_INT: GenDesc = { t: "Int", min: 3, max: 9 };
   /** `{__proto__: <desc>, n: Int}` */
   const protoRecord = (desc: GenDesc): GenDesc => ({

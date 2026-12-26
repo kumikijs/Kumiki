@@ -1,6 +1,5 @@
 import type { EventPattern, Expr, Pos, ReducerDef, TestDef } from "../ast.ts";
 import { BUILTIN_TILES } from "../builtins.ts";
-import { BUILTIN_EFFECTS } from "../capabilities.ts";
 import { HEAD_EVENTS } from "../event-names.ts";
 import {
   type EventEffect,
@@ -10,6 +9,7 @@ import {
   testSections,
 } from "../test-sections.ts";
 import type { KumikiError, SymbolTable } from "./context.ts";
+import { isEffect } from "./effect.ts";
 import { wiresReducer } from "./tile-collect.ts";
 
 /**
@@ -158,7 +158,7 @@ function eventOfType(type: Expr, sym: SymbolTable): NamedEvent | undefined {
  * standard, or an outcome other than `ok` / `err`.
  */
 export function eventEffectError(effect: EventEffect, sym: SymbolTable): KumikiError | undefined {
-  if (!sym.effects.has(effect.name) && !BUILTIN_EFFECTS.has(effect.name)) {
+  if (!isEffect(effect.name, sym)) {
     return {
       code: "E0104",
       kind: "undef-effect",

@@ -3,16 +3,17 @@ import { reportText } from "./expect.ts";
 
 /** A type's generation recipe, emitted by codegen from the `for-all` types. */
 export type GenDesc =
-  | { t: "Int"; min?: number; max?: number; oneOf?: (number | string)[] }
-  | { t: "Float"; min?: number; max?: number; oneOf?: (number | string)[] }
+  | { t: "Int"; min?: number; max?: number }
+  | { t: "Float"; min?: number; max?: number }
   | {
       t: "Text";
       minLen?: number;
       maxLen?: number;
       /** A refined shape to build an instance of, rather than free text. */
       form?: "email" | "url" | "uuid";
-      oneOf?: (number | string)[];
     }
+  /** One of the literals a `one-of` lists, whatever the type it refines. */
+  | { t: "OneOf"; values: (number | string)[] }
   | { t: "Bytes" }
   | { t: "Bool" }
   | { t: "Unit" }
@@ -129,11 +130,6 @@ function formShapes(desc: TextDesc): readonly RegExp[] {
   return sized && desc.form !== "uuid" ? SIZED_FORM_SHAPES[desc.form] : FORM_SHAPES[desc.form];
 }
 
-// `one-of` names the whole domain, whatever the base type is, so it is answered ahead of the type it refines.
-function choicesOf(desc: GenDesc): (number | string)[] | undefined {
-  return "oneOf" in desc && desc.oneOf && desc.oneOf.length > 0 ? desc.oneOf : undefined;
-}
-
 type TextDesc = Extract<GenDesc, { t: "Text" }>;
 type ScalarDesc = Extract<GenDesc, { t: "Int" | "Float" | "Text" }>;
 
@@ -192,8 +188,6 @@ type GenScope = { types: ReadonlyMap<string, GenDesc>; depth: number };
 const GEN_TOP: GenScope = { types: new Map(), depth: 0 };
 
 export function genValue(desc: GenDesc, rng: () => number, scope: GenScope = GEN_TOP): unknown {
-  const choices = choicesOf(desc);
-  if (choices) return choices[Math.floor(rng() * choices.length)];
   const gen = (d: GenDesc): unknown => genValue(d, rng, scope);
   const ending = scope.depth >= GEN_DEPTH;
   const size = (): number => {
@@ -219,6 +213,11 @@ export function genValue(desc: GenDesc, rng: () => number, scope: GenScope = GEN
       let s = "";
       for (let i = 0; i < len; i++) s += _GEN_ASCII[Math.floor(rng() * _GEN_ASCII.length)];
       return s;
+    }
+    case "OneOf": {
+      const v = desc.values[Math.floor(rng() * desc.values.length)];
+      if (v === undefined) throw new Error("no generator for a one-of that lists no value");
+      return v;
     }
     case "Bytes": {
       const bytes = new Uint8Array(Math.floor(rng() * (GEN_BYTES_MAX + 1)));
@@ -307,11 +306,6 @@ type ShrinkScope = ReadonlyMap<string, GenDesc>;
  * counterexample reported would be one no generated trial was run on.
  */
 function simplerScalars(v: unknown, desc: GenDesc): unknown[] {
-  const choices = choicesOf(desc);
-  if (choices) {
-    const at = choices.indexOf(v as number | string);
-    return at > 0 ? choices.slice(0, at) : [];
-  }
   switch (desc.t) {
     case "Int":
     case "Float": {
@@ -336,6 +330,10 @@ function simplerScalars(v: unknown, desc: GenDesc): unknown[] {
       // A form keeps the one of its shapes it was generated in.
       const shape = formShapes(desc).find((s) => s.test(v));
       return [...out].filter((c) => admits(desc, c) && (shape === undefined || shape.test(c)));
+    }
+    case "OneOf": {
+      const at = (desc.values as unknown[]).indexOf(v);
+      return at > 0 ? desc.values.slice(0, at) : [];
     }
     // Halving takes a long value down in a few rounds; dropping the last byte then stops it only at
     // a failing prefix that passes without its last byte, which halving alone can step over.
