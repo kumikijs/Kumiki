@@ -12,7 +12,47 @@ export type HttpCfg = {
 };
 
 const DEFAULT_TIMEOUT_MS = 30_000;
+/** `setTimeout` keeps a delay in 32 bits: a longer one fires at once, as 0 does. */
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 const DEFAULT_CREDENTIALS: RequestCredentials = "same-origin";
+
+/**
+ * A field of `app.http` a request takes, `fallback` when it is not set or holds what no request can
+ * take. The latter is logged: passed on, it would end the request as a cancel or a network failure.
+ */
+function usable<T extends number | string>(
+  field: keyof HttpCfg,
+  value: unknown,
+  fallback: T,
+  takes: string,
+  fits: (value: unknown) => value is T,
+): T {
+  if (value === undefined || value === null) return fallback;
+  if (fits(value)) return value;
+  const held = typeof value === "string" ? JSON.stringify(value) : String(value);
+  console.error(
+    `app.http.${field} is ${held}, not ${takes} — the request goes with the default, ${JSON.stringify(fallback)}`,
+  );
+  return fallback;
+}
+
+const timeoutOf = (value: unknown): number =>
+  usable(
+    "timeout",
+    value,
+    DEFAULT_TIMEOUT_MS,
+    `a number of milliseconds from 1 to ${MAX_TIMEOUT_MS}`,
+    (v): v is number => typeof v === "number" && v >= 1 && v <= MAX_TIMEOUT_MS,
+  );
+
+const credentialsOf = (value: unknown): RequestCredentials =>
+  usable(
+    "credentials",
+    value,
+    DEFAULT_CREDENTIALS,
+    "one of omit, same-origin and include",
+    (v): v is RequestCredentials => v === "omit" || v === "same-origin" || v === "include",
+  );
 
 export async function httpFetch(
   method: string,
@@ -63,11 +103,11 @@ export async function httpFetch(
   const init: RequestInit = {
     method,
     headers,
-    credentials: (global ? httpCfg?.credentials : undefined) ?? DEFAULT_CREDENTIALS,
+    credentials: credentialsOf(global ? httpCfg?.credentials : undefined),
   };
   if (encoded.body !== undefined) init.body = encoded.body;
 
-  const timeoutMs = httpCfg?.timeout ?? DEFAULT_TIMEOUT_MS;
+  const timeoutMs = timeoutOf(httpCfg?.timeout);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   init.signal = controller.signal;
