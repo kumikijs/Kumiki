@@ -24,7 +24,7 @@ tile App   = column(Panel, text("shown: " + shown.show), text("status: " + statu
 
 app GivenEventNamesTheTrigger
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test panel-counts-its-mount =

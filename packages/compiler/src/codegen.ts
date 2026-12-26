@@ -26,8 +26,9 @@ import { genReducer } from "./codegen/emit-reducer.ts";
 import { emitSlots } from "./codegen/emit-slot.ts";
 import { coverageJs, genTest } from "./codegen/emit-test.ts";
 import { bindReaderDecls, genRouteTile, genTile } from "./codegen/emit-tile.ts";
-import { analyzeRuntimeUsage, emitImportHeader } from "./codegen/imports.ts";
+import { analyzeRuntimeUsage, emitImportHeader, usesRouter } from "./codegen/imports.ts";
 import { nestedRefinements } from "./codegen/nested-refinements.ts";
+import { builtInNotFoundJs } from "./codegen/not-found.ts";
 import { showShapes } from "./codegen/show-shapes.ts";
 import { holdsKeys, keyedByPlace } from "./loop-places.ts";
 import { STDLIB_TYPES } from "./stdlib-types.ts";
@@ -250,6 +251,15 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     lines.push("];");
     // Static coverage for `kumiki test --coverage`.
     lines.push(`App._coverage = ${coverageJs(tests, ctx, app.http)};`);
+  }
+
+  if (!app.routes.some((r) => r.path === "/404")) {
+    if (usesRouter(app, reducers, ctx.usedTiles)) {
+      lines.push(`App.routes.push(${builtInNotFoundJs(app.routes, ctx)});`);
+    } else {
+      // An app of one page is that page at every path, as its build is, which has no router.
+      lines.push(`App.routes.push({ ...App.routes[0], pattern: "/404" });`);
+    }
   }
 
   lines.splice(refinementsAt, 0, ...ctx.refinements.decls, ...ctx.decoders.decls);

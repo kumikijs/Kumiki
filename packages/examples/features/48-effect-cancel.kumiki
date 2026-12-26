@@ -34,5 +34,5 @@ tile App = column(SearchBox, CancelBtn, text(result)) {pad: "lg", gap: "md"}
 
 app EffectCancel
     caps   = [http.get, http.cancel]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

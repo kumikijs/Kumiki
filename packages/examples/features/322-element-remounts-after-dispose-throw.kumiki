@@ -34,5 +34,5 @@ tile Widget = column(
 
 app ElementRemountsAfterThrow
     caps   = []
-    routes = {"/" -> Widget, "/404" -> Widget}
+    routes = {"/" -> Widget}
     init   = []

@@ -35,7 +35,7 @@ tile Status
 
 app TestRouteReducerRoute
     caps   = []
-    routes = {"/" -> Status, "/items/:id" -> Status, "/404" -> Status}
+    routes = {"/" -> Status, "/items/:id" -> Status}
     init   = []
 
 test enter-reads-the-seeded-route =

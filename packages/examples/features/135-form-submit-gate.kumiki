@@ -22,5 +22,5 @@ tile App = column(Signup, text("sent: " + sent))
 
 app FormSubmitGate
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

@@ -30,7 +30,7 @@ tile App    = column(text("n=" + count.show), IncBtn) {pad: "md"}
 
 app ReplayEmptyLog
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test replay-empty-log =

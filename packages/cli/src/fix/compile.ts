@@ -17,7 +17,7 @@ import {
 } from "@kumikijs/compiler";
 import { readProgram } from "@kumikijs/compiler/node";
 import { touchedLockViolation } from "../mutate/commit.ts";
-import { listDefs, load, loadSource, rewriteHome, type Store } from "../store.ts";
+import { listDefs, load, type Store } from "../store.ts";
 import { messageOf } from "../text.ts";
 import { withWriteLock } from "../write-lock.ts";
 import { writeProgram } from "../write-program.ts";
@@ -29,7 +29,6 @@ import {
   type SkipReason,
 } from "./patch.ts";
 import {
-  append404Route,
   appendAppCap,
   identifierAt,
   removeContentArg,
@@ -336,27 +335,6 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
     },
   ],
   [
-    "E0001",
-    (err, store) => {
-      // Adding an entry repairs `missing-404` alone: a redirect at `/404` has to be replaced by the
-      // author (an entry beside it would be E0008), and a sub-route at `/404` removed.
-      if (err.kind === "404-is-redirect") return { reason: "e0001-404-is-a-redirect" };
-      if (err.kind === "404-in-sub-routes") return { reason: "e0001-404-in-sub-routes" };
-      if (append404Route(store.source) === null) return { reason: "e0001-no-routes-clause" };
-      const defined = store.byQName.has("tile.NotFound");
-      return {
-        description: defined
-          ? `add "/404" -> NotFound to app.routes`
-          : `add "/404" -> NotFound to app.routes, and define tile NotFound`,
-        apply: (text) => {
-          const routed = append404Route(text);
-          return routed === null || defined ? (routed ?? text) : withNotFoundTile(routed);
-        },
-        anchor: { kind: "region" },
-      };
-    },
-  ],
-  [
     "E0218",
     (err, store) => {
       // No suffix alone repairs other targets: what an `Option`'s `None` iterates is the author's call.
@@ -424,14 +402,6 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
     },
   ],
 ]);
-
-/** `text`, a whole program, with a `NotFound` tile at the start of the file its app is in. */
-function withNotFoundTile(text: string): string {
-  const store = loadSource(text);
-  const [app] = listDefs(store, "app");
-  if (app === undefined) return text;
-  return rewriteHome(store, app, (home) => `\ntile NotFound = page(heading("404"))\n${home.text}`);
-}
 
 export function planFixesExplained(
   store: Store,

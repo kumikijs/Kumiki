@@ -91,5 +91,5 @@ reducer onPanic
 
 app PanicInfoFields
     caps   = []
-    routes = {"/" -> App, "/boom" -> App, "/404" -> App}
+    routes = {"/" -> App, "/boom" -> App}
     init   = []

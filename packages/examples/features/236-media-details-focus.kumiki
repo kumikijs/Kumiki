@@ -46,5 +46,5 @@ tile App
 
 app MediaDetailsFocus
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

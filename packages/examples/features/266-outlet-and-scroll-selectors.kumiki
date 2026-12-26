@@ -67,5 +67,5 @@ tile Shell
 
 app OutletScrollSelectors
     caps   = []
-    routes = {"/" -> Panes, "/s/*" -> Shell, "/404" -> Panes}
+    routes = {"/" -> Panes, "/s/*" -> Shell}
     init   = []

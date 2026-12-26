@@ -5,5 +5,5 @@ tile App = column(Shelf, BasketBar)
 
 app Shop
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

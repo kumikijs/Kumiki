@@ -38,7 +38,7 @@ tile App = column(
 
 app HttpExample
     caps   = [http.get]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
     http   = {
         base-url: "https://api.example.com",

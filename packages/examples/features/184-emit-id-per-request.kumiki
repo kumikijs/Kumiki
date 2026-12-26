@@ -36,5 +36,5 @@ tile App = column(
 
 app EmitIdPerRequest
     caps   = [http.get, http.cancel]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

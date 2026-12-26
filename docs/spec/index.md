@@ -51,7 +51,7 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | Code | Kind | Layer | Feature |
 |---|---|---|---|
 | [E0000](./errors.md#e0000-parse-error) | `parse-error` | all | core |
-| [E0001](./errors.md#e0001-missing-404-404-is-redirect-404-in-sub-routes) | `missing-404` / `404-is-redirect` / `404-in-sub-routes` | app / tile | routing |
+| [E0001](./errors.md#e0001-404-is-redirect-404-in-sub-routes-404-spelling-no-route) | `404-is-redirect` / `404-in-sub-routes` / `404-spelling` / `no-route` | app / tile | routing |
 | [E0002](./errors.md#e0002-duplicate-timer-name) | `duplicate-timer-name` | app | lifecycle |
 | [E0003](./errors.md#e0003-missing-app) | `missing-app` | app | core |
 | [E0004](./errors.md#e0004-duplicate-app) | `duplicate-app` | app | core |
@@ -585,6 +585,7 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `449-form-novalidate.kumiki` | slot, reducer, tile | forms | [§5.2.1](./forms.md#_5-2-1-form-props) |
 | `450-state-a-panic-leaves.kumiki` | slot, effect, reducer, tile | testing | [§8.2.4](./testing.md#_8-2-4-expecting-a-panic) [§8.5](./testing.md#_8-5-effect-mock) |
 | `451-existing-dom-contract.kumiki` | type, slot, reducer, tile, fn | stdlib | [§2.3.1](./stdlib.md#_2-3-1-structural-elements) [§2.3.10](./stdlib.md#_2-3-10-common-specification-of-props) |
+| `452-built-in-not-found.kumiki` | slot, reducer, tile, app | routing | [§3.1.3](./routing.md#_3-1-3-404-is-reserved) |
 | `453-program-in-several-files.kumiki` | app | core | [§1.1.2](./language.md#_1-1-2-the-files-of-a-program) |
 <!-- examples:end -->
 :::

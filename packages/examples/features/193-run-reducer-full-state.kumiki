@@ -23,7 +23,7 @@ tile App = column(
 
 app RunReducerFullState
   caps   = []
-  routes = {"/" -> App, "/404" -> App}
+  routes = {"/" -> App}
   init   = []
 
 test label-keeps-its-default =

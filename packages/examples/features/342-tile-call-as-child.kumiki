@@ -27,5 +27,5 @@ tile App = column(heading("A tile's call as a child"), Shelf, Notes, BumpBtn) {p
 
 app TileCallAsChild
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

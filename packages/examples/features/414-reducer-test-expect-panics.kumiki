@@ -26,7 +26,7 @@ tile App = column(TakeBtn, text("shown: " + shown)) {pad: "lg", gap: "md"}
 
 app ReducerTestExpectPanics
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test take-shows-the-item =

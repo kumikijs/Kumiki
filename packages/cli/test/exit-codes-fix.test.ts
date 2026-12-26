@@ -116,21 +116,6 @@ app Demo
     expect(after.code).toBe(0);
   });
 
-  it("exits 0 when the missing-404 patch repairs a routes map with a `}` in a route", SPAWN, () => {
-    const src = `slot count : Int = 0
-tile App = column(heading("Count: " + count.show))
-app Demo
-    caps   = []
-    routes = {"/a}b" -> App}
-    init   = []
-`;
-    const file = write("fix-brace-in-route.kumiki", src);
-    const { stdout, code } = runCli(["fix", file, "--apply"]);
-    expect(stdout).toContain("file now clean");
-    expect(readFileSync(file, "utf8")).toContain('routes = {"/a}b" -> App, "/404" -> NotFound}');
-    expect(code).toBe(0);
-  });
-
   it("holds --auto-patch to the same rule as the diagnostic path", spawns(2), () => {
     const blocked = `slot count : Int = 0
 reducer inc on=ui.click(IncBtn) do= conut := count + 1

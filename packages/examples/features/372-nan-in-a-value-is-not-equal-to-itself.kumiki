@@ -26,5 +26,5 @@ tile App   = column(Arm, Probe, text(found) {id: "found"})
 
 app NanIsNotEqualToItself
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

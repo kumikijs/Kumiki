@@ -37,7 +37,7 @@ tile App = column(heading("Count: " + count.show), row(DecBtn, IncBtn), AddForm)
 
 app TestsFeature
     caps   = [storage.write]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test inc-increments =

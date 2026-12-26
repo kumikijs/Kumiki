@@ -469,14 +469,11 @@ describe("fix in a program in several files", () => {
     expect(readFiles(dir)).toEqual(FILES);
   });
 
-  it("writes what an app lacks in the file the app is in", () => {
-    const app = 'app A\n    caps = []\n    routes = {"/" -> App}\n    init = []\n';
-    const dir = program({ "count/app.kumiki": app, "app.kumiki": "# See count/app.kumiki\n" });
-    expect(applyFixPlan(dir, undefined)).toMatchObject({ applied: 1, remaining: [] });
-    expect(readFiles(dir)).toEqual({
-      ...FILES,
-      "app.kumiki": "# See count/app.kumiki\n",
-      "count/app.kumiki": `\ntile NotFound = page(heading("404"))\n${app.replace("App}", 'App, "/404" -> NotFound}')}`,
+  it("adds a capability another file needs in the file the app is in", () => {
+    const say = 'reducer say on=ui.click(Go) do= emit toast({kind: "info", text: "Saved"})\n';
+    const dir = program({ "count/say.kumiki": say });
+    expect(changedBy(dir, () => applyFixPlan(dir, undefined))).toEqual({
+      "app.kumiki": APP.replace("[]", "[notification.show]"),
     });
   });
 

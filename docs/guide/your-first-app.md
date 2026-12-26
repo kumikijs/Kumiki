@@ -32,11 +32,11 @@ A `tile` is a UI component. `onClick=inc` binds the click to the reducer. `count
 ```kumiki fragment
 app Counter
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 ```
 
-`routes` must always include `/404` (otherwise [E0001](../spec/errors.md#e0001-missing-404-404-is-redirect-404-in-sub-routes)).
+`routes` maps each path to the tile it shows. A path that no route matches shows a built-in "Not found" page; route `"/404"` to a tile of your own to replace it ([Routing](../spec/routing.md#_3-1-3-404-is-reserved)).
 
 ## 5. Check and Run
 

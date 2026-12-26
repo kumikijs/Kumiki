@@ -39,7 +39,7 @@ tile App = page(
 
 app Contract
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 # A tile-test states a `data-*` attribute as any other named argument.

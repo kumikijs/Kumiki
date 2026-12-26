@@ -40,16 +40,26 @@ app TodoApp
 
 ### 3.1.3 `/404` は予約 {#_3-1-3-404-is-reserved}
 
-`/404` は **どのルートにもマッチしなかった場合**のフォールバック。`app.routes` に `/404 -> X` を含めるのは必須（未指定はコンパイルエラー）。
+`/404` は **どのルートにもマッチしなかった場合**のフォールバック。`app.routes` に `"/404" -> X` と書くと、`X` がそのページになる。エントリを書かないアプリは、見出しと `/` へのリンクからなる組み込みのページを表示する：
 
-フォールバックは tile を描画するので、`X` は tile であり、**`/404` をリダイレクトにはできない**。`"/404" ->> "/"` は [E0001](./errors.md#e0001-missing-404-404-is-redirect-404-in-sub-routes)（`404-is-redirect`）で、リダイレクトの位置で報告される：
+```kumiki snippet
+page(heading("Not found"), link(to="/", text="Home"))
+```
+
+リンクが付くのは、`app.routes` のいずれかのエントリ（tile、リダイレクト、ワイルドカード）が `/` を受け持つときである。ルートがすべてほかの場所にあるアプリでは、リンクはこのページ自身に戻ってしまうので、見出しだけになる。
+
+組み込みのページは、これらの tile をほかの場所に書いたときと同じように描画されるので、アプリのテーマが効く。宣言したページが現れる場所にはどこでも現れる：history ルータでも memory ルータでも、サーバーレンダリングでも、ハイドレートしたページでもである。表示中のルートも同じく `/404` であり、`route.path` は要求されたパスなので、エントリを宣言しなくても `route.enter("/404")` は発火する（[§3.4](#_3-4-ルートライフサイクル)）。プログラムの tile ではないので、`ui.*` や `tile.*` の購読がこれを指すことはなく、プログラム自身の `NotFound` という名前の tile とも関係がない。何かを変えたいときは `/404` を宣言する。キーは `"/404"` と書く：`"/404/"` のような別の書き方は E0001（`404-spelling`）である。
+
+`/` の **1 ページだけ**を持ち、そこから移るものが何もない（`link` も、ナビゲーションの effect も、`nav.*` ケイパビリティもない）アプリは、組み込みのページではなく、どのパスでもそのページを表示する。同じ tile を `"/404"` に宣言したのと同じである。パスが指しえたほかのページはなく、他人のサイトのページに埋め込んだウィジェットもこの形のアプリである。`kumiki build` はこのようなアプリにルータを含めない。`route.*("/404")` の reducer は、マッチするルートのないパスを `/` と区別するので、それを持つアプリは組み込みのページを表示し、ルータも含む。
+
+宣言したフォールバックは tile を描画するので、`X` は tile であり、**`/404` をリダイレクトにはできない**。`"/404" ->> "/"` は [E0001](./errors.md#e0001-404-is-redirect-404-in-sub-routes-404-spelling-no-route)（`404-is-redirect`）で、リダイレクトの位置で報告される：
 
 ```kumiki invalid
 tile Home = column(text("h"))
 app M caps=[] routes={"/" -> Home, "/404" ->> "/"} init=[]
 ```
 
-どのルートにもマッチしないパスを別のページへ送るには、代わりにワイルドカードをリダイレクトする：`"/*" ->> "/"` は、より具体的なエントリが持たないすべてのパスを持つ（[§3.1.2](#_3-1-2-マッチ順序)、[§3.10](#_3-10-redirects-static)）。`/404` の tile は引き続き必須である。
+どのルートにもマッチしないパスを別のページへ送るには、代わりにワイルドカードをリダイレクトする：`"/*" ->> "/"` は、より具体的なエントリが持たないすべてのパスを持つ（[§3.1.2](#_3-1-2-マッチ順序)、[§3.10](#_3-10-redirects-static)）。
 
 app がマウントされるルートを解決できないときも、app は `/404` で開く。ルータがロケーションを読む、そのリダイレクト（[§3.10](#_3-10-redirects-static)）をたどる、パスをマッチする、のいずれかの最中に何かが throw したとき — たとえば sandbox された iframe の history ルータでのリダイレクトで、その opaque な origin のためにブラウザが `history.replaceState` をすべて `SecurityError` で拒否するとき（§3.3.4）— である。ルートは、どのルートにもマッチしないパスと同じく、ルータが最後に読んだロケーションにおける `/404` になり、クエリとハッシュもそのまま持つ。ロケーションを読むこと自体が throw したときは、パスは読まれていないので `/` における `/404` になる。マウントはそこから続く：`mount` は throw せず、`app.init`・`app.start`・`/404` ページの `route.enter` はほかのルートと同じように実行され、ルータはその後の移動を追う。このページから移るときは、着いた先のパスがこのページのパスと同じでも、このページの `route.leave` と次のルートの `route.enter` が実行される。throw されたものは panic と同じように報告される。報告先は `console.error`（`[kumiki] error in route "/old": …`）と `app.error`（[ライフサイクル §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）であり、`category: "route"`、`location` は読んだロケーションを名指す（`route "/old"`、何も読まれていなければ `route`）。報告は app が `/404` ページを描画してから行われるので、`app.error` reducer が emit したナビゲーションは、ルータがまだその移動を行えるなら、app をそこから先へ移す。上の sandbox された iframe では行えない：そこでは `history` への書き込みは `replaceState` も `pushState` もすべて throw するので、reducer が emit した `navigate` や `navigate-replace` は `err` を返し、app は `/404` に留まる。そのようなホストは memory ルータでマウントする（§3.3.4）。報告の間はどの dispatch も走っていないので、`app.init` のエントリのキーでの throw と同じく、`panic` step はその時点でホストの episode logger が開いている episode があるときだけそこに記録され、それ以外では `episode-id` は `None` である（[ライフサイクル §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）。app がページを描画する前に `mount` が throw したとき、たとえば `app.start` reducer がその本体の外で throw したときは、app はそのページに着かない：ルートの解決中に throw されたものは `console.error` にだけ報告される。
 
@@ -167,7 +177,7 @@ emit navigate({path: "/todos/{id}", params: {"id": todo.id.show}})
 
 デフォルトでは、ランタイムは**周辺 document** の location/history を読み書きする：`mount(app, el)` は初期ルートを `location.pathname` から解決し、ページのオリジンへの `navigate` / link クリックは `history.pushState` / `replaceState` を呼ぶ。実 origin で配信されるアプリにはこれが正しい。
 
-**埋め込み／サンドボックスホスト**——docs プレイグラウンドの `<iframe srcdoc sandbox="allow-scripts">`、Web Component、Kumiki アプリがトップレベル URL を所有しない任意の埋め込み——では本物のパスが無く（初期マッチが `/404` に落ちる）、origin が opaque（`history.pushState` が `SecurityError` を投げる）。それらでは **memory ルータ**でマウントする：
+**埋め込み／サンドボックスホスト**——docs プレイグラウンドの `<iframe srcdoc sandbox="allow-scripts">`、Web Component、Kumiki アプリがトップレベル URL を所有しない任意の埋め込み——では本物のパスが無く（初期マッチは `/404` になり、2 ページ以上のアプリではそれは最初に開くページではない）、origin が opaque（`history.pushState` が `SecurityError` を投げる）。それらでは **memory ルータ**でマウントする：
 
 ```js
 mount(app, el, { router: "memory", initialPath: "/" }); // initialPath は任意、デフォルト "/"
@@ -459,7 +469,7 @@ app SecureApp
 
 | 判断 | 理由 |
 |---|---|
-| `/404` を必須にした | 404 未指定で本番に出るバグを構造で防ぐ |
+| `/404` を、アプリが置き換えられる組み込みのページにした | 404 のないまま本番に出ることはなく、特別なページが要らないアプリは何も書かなくてよい |
 | マッチ順は具体度→定義順 | 並列開発で hash 順だと挙動が変動する |
 | `link` を要素にした | 「nav.push を emit するボタン」と毎回書かせるのはトークンの無駄 |
 | クエリを path に書かない | パスとクエリの混同を構造で防ぐ |

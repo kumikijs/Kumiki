@@ -24,5 +24,5 @@ tile About = column(text("about page"), link(to="/") {text: "home"})
 
 app ContentInTheBlock
     caps   = []
-    routes = {"/" -> Home, "/about" -> About, "/404" -> Home}
+    routes = {"/" -> Home, "/about" -> About}
     init   = []

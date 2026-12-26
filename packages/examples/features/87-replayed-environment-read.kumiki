@@ -34,7 +34,7 @@ tile App
 
 app ReplayedEnvironmentRead
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 # What a live run can pin about a random number is its range — the same thing

@@ -37,7 +37,7 @@ tile App = column(SaveBtn, WipeBtn, BackBtn, text("shown: " + shown)) {pad: "lg"
 
 app ExpectedEmitArguments
     caps   = [storage.write, nav.back]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test wipe-takes-no-argument =
