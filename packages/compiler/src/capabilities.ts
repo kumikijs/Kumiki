@@ -194,34 +194,51 @@ export function declaresNoInput(inType: TypeExpr | null, env: TypeEnv): boolean 
 
 export const REDUCER_REF: TypeExpr = refType("ReducerRef");
 
-/** A standard effect: the capability it is gated on and the input it takes. */
+/** A standard effect: the capability it is gated on, the input it takes and what it answers. */
 export type BuiltinEffect = {
   /** `null` for the one that needs none. */
   readonly cap: string | null;
   readonly inType: TypeExpr;
+  readonly outType: TypeExpr;
   readonly defaulted?: readonly string[];
 };
 
 const NAVIGATION_DEFAULTED = ["params", "query", "external"];
+const unit = primType("Unit");
 
 // Keyed by the runtime's `BuiltinEffectName`, so a name added to one and not the other is a type
 // error.
 const BUILTIN_EFFECT_TABLE: { readonly [N in BuiltinEffectName]: BuiltinEffect } = {
-  navigate: { cap: "nav.push", inType: navigation, defaulted: NAVIGATION_DEFAULTED },
-  "navigate-replace": { cap: "nav.replace", inType: navigation, defaulted: NAVIGATION_DEFAULTED },
-  "navigate-back": { cap: "nav.back", inType: primType("Unit") },
-  "scroll-to": { cap: null, inType: recordType({ x: primType("Int"), y: primType("Int") }) },
+  navigate: { cap: "nav.push", inType: navigation, outType: unit, defaulted: NAVIGATION_DEFAULTED },
+  "navigate-replace": {
+    cap: "nav.replace",
+    inType: navigation,
+    outType: unit,
+    defaulted: NAVIGATION_DEFAULTED,
+  },
+  "navigate-back": { cap: "nav.back", inType: unit, outType: unit },
+  "scroll-to": {
+    cap: null,
+    inType: recordType({ x: primType("Int"), y: primType("Int") }),
+    outType: unit,
+  },
   toast: {
     cap: "notification.show",
     inType: recordType({ kind: text, text, duration: appType("Option", refType("Duration")) }),
+    outType: unit,
   },
   confirm: {
     cap: "notification.show",
     // Left out, `message` shows the title.
     inType: recordType({ title: text, message: text, onYes: REDUCER_REF, onNo: REDUCER_REF }),
+    outType: unit,
     defaulted: ["message"],
   },
-  log: { cap: "log.write", inType: recordType({ level: text, message: text, data: textMap }) },
+  log: {
+    cap: "log.write",
+    inType: recordType({ level: text, message: text, data: textMap }),
+    outType: unit,
+  },
 };
 
 export const BUILTIN_EFFECTS: ReadonlyMap<string, BuiltinEffect> = new Map(

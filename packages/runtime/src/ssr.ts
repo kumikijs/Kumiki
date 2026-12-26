@@ -30,7 +30,7 @@ import {
 import { resolveTarget } from "./route-target.ts";
 import { followRedirects, normalizeLocation, splitPath } from "./router.ts";
 import { renderTileToString } from "./ssr-render.ts";
-import { STANDARD_EFFECTS } from "./standard-effects.ts";
+import { leftToThePage } from "./standard-effects.ts";
 
 export type RenderToStringOptions = {
   route?: string;
@@ -178,7 +178,7 @@ function deferStandard(
   const kept: EmitSpec[] = [];
   for (const emit of emits) {
     const { effect, args } = emit;
-    if (STANDARD_EFFECTS.has(effect) && !Object.hasOwn(app.effects, effect)) {
+    if (leftToThePage(app.effects, effect)) {
       deferred.push({ effect, args });
     } else kept.push(emit);
   }

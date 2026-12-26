@@ -10,8 +10,7 @@ const DEADLINE_MS = 5000;
 
 // `check` is synchronous, so a test timeout cannot stop one that never returns; `vm`'s timeout
 // interrupts the call, and a comparison that does not end fails its own test.
-function diags(defs: string): string[] {
-  const src = withRoot('text("x")', defs);
+function diagsOf(src: string): string[] {
   try {
     return runInNewContext("run()", { run: () => summariesOf(src) }, { timeout: DEADLINE_MS });
   } catch (e) {
@@ -25,6 +24,8 @@ function diags(defs: string): string[] {
   }
 }
 
+const diags = (defs: string) => diagsOf(withRoot('text("x")', defs));
+
 /** A program whose one reducer performs `write` on a click. */
 const writing = (decls: string, write: string) =>
   `${decls}
@@ -34,6 +35,10 @@ tile B = button(text="b", onClick=w)`;
 /** A record of `n` fields typed `each`, then a field `g` typed `last`. */
 const record = (name: string, n: number, each: string, last: string) =>
   `type ${name} = {${Array.from({ length: n }, (_, i) => `f${i}: ${each}`).join(", ")}, g: ${last}}`;
+
+/** W0220's message: the comparison stopped at its bound with no mismatch found. */
+const unproven = (actual: string, declared: string) =>
+  `W0220 Cannot prove that ${actual} fits ${declared}: they nest their type arguments deeper at every level, and comparing them stopped after ${REENTRY_LIMIT} levels with no mismatch found`;
 
 type Case = [what: string, defs: string, expected: string[]];
 
@@ -191,32 +196,33 @@ fn b(f: Fst(Yen, Int)) -> Fst(Cents, Int) = f`,
 });
 
 // Two different generics are unfolded rather than compared argument by argument, and a pair of heads
-// that applies a growing generic stops after a bounded number of re-entries that grew.
+// that applies a growing generic stops after a bounded number of re-entries that grew. Stopping is
+// no proof, so it is a warning and the program still builds.
 describe("two different generics that both grow", () => {
   const H = "type H(T) = Leaf(T) | Node(H(Option(T)))";
   run([
     [
-      "accepts one where the other is required",
+      "warns of one where the other is required, and refuses it on a mismatch",
       `${G}
 type H(T) = Leaf(T) | Node(H(List(T)))
 fn a(g: G(Int)) -> H(Int) = g
 fn b(g: G(Int)) -> H(Text) = g`,
-      ["E0201 Expected H(Text) but got G(Int)"],
+      [unproven("G(Int)", "H(Int)"), "E0201 Expected H(Text) but got G(Int)"],
     ],
     [
-      "accepts one where the other is required when both grow two ways",
+      "warns of one where the other is required when both grow two ways",
       `type A(T) = L(T) | N(A(List(T)), A(Option(T)))
 type B(T) = L(T) | N(B(List(T)), B(Option(T)))
 fn a(x: A(Int)) -> B(Int) = x`,
-      [],
+      [unproven("A(Int)", "B(Int)")],
     ],
     [
-      "accepts one where the other is required when they name each other",
+      "warns of one where the other is required when they name each other",
       `type MA(T) = Nil | Cons(T, MB(List(T)))
 type MB(T) = Nil | Cons(T, MA(List(T)))
 fn a(m: MA(Int)) -> MB(Int) = m
 fn b(m: MA(Int)) -> MB(Text) = m`,
-      ["E0201 Expected MB(Text) but got MA(Int)"],
+      [unproven("MA(Int)", "MB(Int)"), "E0201 Expected MB(Text) but got MA(Int)"],
     ],
     [
       "finds a mismatch one level down",
@@ -233,12 +239,12 @@ fn f(r: R1) -> R2 = r`,
       ["E0201 Expected R2 but got R1"],
     ],
     [
-      "accepts a growing generic where one that does not grow is required, and back",
+      "warns of a growing generic where one that does not grow is required, and back",
       `type G2(T) = Leaf(Int) | Node(G2(List(T)))
 type J(T)  = Leaf(Int) | Node(J(T))
 fn a(x: G2(Int)) -> J(Int) = x
 fn b(x: J(Int)) -> G2(Int) = x`,
-      [],
+      [unproven("G2(Int)", "J(Int)"), unproven("J(Int)", "G2(Int)")],
     ],
     [
       "counts each pair of heads on its own, so one that spends its count hides nothing in another",
@@ -256,7 +262,7 @@ fn g(r: R3) -> R4 = r`,
     // The bound is per pair of heads and per comparison, so the order of the fields decides here:
     // `a` grows forever and spends the count of G ⇒ H, and b's mismatch is one re-entry down.
     [
-      "answers yes to a mismatch in the same pair of heads once an earlier field spent the count",
+      "warns where an earlier field spent the count of the pair of heads a mismatch is in",
       `type G(T, U) = Leaf(T) | Node(G(List(U), U)) | Grow(G(T, List(U)))
 type H(T, U) = Leaf(T) | Node(H(List(U), U)) | Grow(H(T, List(U)))
 type R1 = {a: G(Int, Int), b: G(Int, Int)}
@@ -265,7 +271,7 @@ type R3 = {b: G(Int, Int), a: G(Int, Int)}
 type R4 = {b: H(Int, Text), a: H(Int, Int)}
 fn f(r: R1) -> R2 = r
 fn g(r: R3) -> R4 = r`,
-      ["E0201 Expected R4 but got R3"],
+      [unproven("R1", "R2"), "E0201 Expected R4 but got R3"],
     ],
   ]);
 });
@@ -295,9 +301,9 @@ describe("the bound on re-entries that grew", () => {
       [`E0201 Expected S(${args(REENTRY_LIMIT)}) but got R(${args()})`],
     ],
     [
-      "answers yes at the re-entry after it",
+      "warns that it stopped at the re-entry after it",
       `${defs}\nfn a(x: R(${args()})) -> S(${args(REENTRY_LIMIT + 1)}) = x`,
-      [],
+      [unproven(`R(${args()})`, `S(${args(REENTRY_LIMIT + 1)})`)],
     ],
     [
       "does not bound two applications of one generic, which are compared by their arguments",
@@ -546,4 +552,133 @@ fn c(b: Box(Yen)) -> Box(Int) = b`,
       ["E0201 Expected Box(Cents) but got Box(Yen)"],
     ],
   ]);
+});
+
+// `G(Int)` and `H(Int)` are alike and compared without end, so each site below meets a comparison
+// that stopped.
+describe("a comparison that stopped, wherever a type is compared", () => {
+  const PAIR = `${G}\ntype H(T) = Leaf(T) | Node(H(List(T)))`;
+  const slots = `${PAIR}\nslot g : G(Int) = Leaf(1)\nslot h : H(Int) = Leaf(1)`;
+  const stopped = [unproven("G(Int)", "H(Int)")];
+  run([
+    ["warns at a write", writing(slots, "h := g"), stopped],
+    [
+      "warns at an emit's argument",
+      writing(
+        `${slots}\neffect send cap=log.write in=H(Int) out=Result(Unit, Text)`,
+        "emit send(g)",
+      ),
+      [
+        'E0301 Effect "send" requires capability "log.write" which is not declared in app.caps',
+        ...stopped,
+      ],
+    ],
+    [
+      "warns at the value each option of a select writes",
+      `${slots}\ntile S = select(bind=h, options=[{label: "a", value: g}])`,
+      stopped,
+    ],
+    [
+      "warns at the answer a map's fragment gives",
+      `${PAIR}\nfn f(gs: List(G(Int))) -> List(H(Int)) = gs.map($1)`,
+      stopped,
+    ],
+    [
+      "warns at a map's receiver, where the part the fragment does not answer is compared",
+      `${PAIR}\nfn f(r: Result(Int, G(Int))) -> Result(Int, H(Int)) = r.map($1 + 1)`,
+      [unproven("Result(?, G(Int))", "Result(Int, H(Int))")],
+    ],
+    [
+      "warns at the one branch that needs it",
+      `${PAIR}\nfn f(c: Bool, g: G(Int), h: H(Int)) -> H(Int) = if c then g else h`,
+      stopped,
+    ],
+  ]);
+
+  // What a stopped comparison decides is still the type, so what is read of the value is checked.
+  const records = `${PAIR}
+type R1 = {m: Map(Int, Int), g: G(Int)}
+type R2 = {m: Map(Int, Int), g: H(Int)}`;
+  run([
+    [
+      "warns at a branch joined with another, and types the value they are",
+      `${PAIR}\nfn need(n: Int) -> Int = n\nfn f(c: Bool, g: G(Int), h: H(Int)) -> Int = let x = if c then g else h in need(x)`,
+      [unproven("H(Int)", "G(Int)"), "E0201 Expected Int but got G(Int)"],
+    ],
+    [
+      "warns at an arm joined with another",
+      `${PAIR}\nfn need(n: Int) -> Int = n\nfn f(o: Option(Int), g: G(Int), h: H(Int)) -> Int = let x = match o with | Some(n) -> g | None -> h in need(x)`,
+      [unproven("H(Int)", "G(Int)"), "E0201 Expected Int but got G(Int)"],
+    ],
+    [
+      "warns at a list item joined with another, and reads the items as one type",
+      `${records}\nfn f(r: R1, s: R2) -> List(Int) = [r, s].map($1.c)`,
+      [unproven("R2", "R1"), 'E0108 Record type has no field or method ".c"'],
+    ],
+    [
+      "warns at a Map's value joined with another",
+      `${PAIR}\nfn f(g: G(Int), h: H(Int)) -> Int = {"a": g, "b": h}.size`,
+      [unproven("H(Int)", "G(Int)")],
+    ],
+    [
+      "does not warn of parts that have no common type anyway",
+      `${PAIR}\nfn f(g: G(Int), h: H(Int)) -> Int = [g, h, 1].length`,
+      [],
+    ],
+    [
+      "warns at each part a declared type is compared with, and of no join",
+      `${PAIR}\nfn f(g: G(Int), h: H(Int)) -> List(H(Int)) = [h, g]`,
+      stopped,
+    ],
+    [
+      "warns at a scrutinee read as the union that has every arm's tag, and refuses none of them",
+      `${PAIR}\ntype B = Some(H(Int)) | Nope\nfn f(g: G(Int)) -> Int = match Some(g) with | Some(x) -> 1 | Nope -> 2`,
+      [unproven("Option(G(Int))", "B")],
+    ],
+    [
+      "refuses a map's fragment beside the part that is not proven",
+      `${PAIR}\nfn f(b: Bool, r: Result(Int, G(Int))) -> Result(Int, H(Int)) = r.map(if b then 1 else "a")`,
+      [unproven("Result(?, G(Int))", "Result(Int, H(Int))"), "E0201 Expected Int but got Text"],
+    ],
+    [
+      "refuses what a fold whose fragment is warned of is given to",
+      `${PAIR}\nfn f(xs: List(Int), g: G(Int), h: H(Int)) -> Int = xs.fold(h, g)`,
+      [...stopped, "E0201 Expected Int but got H(Int)"],
+    ],
+    [
+      "warns at the init of a fold that is widened to its fragment's type",
+      `${PAIR}\nfn f(ts: List(Float), h: H(Int), g: G(Int)) -> Float = ts.fold({a: 0, g: h}, {a: $1.a + $2, g: g}).a`,
+      [unproven("{a: Int, g: H(Int)}", "{a: Float, g: G(Int)}")],
+    ],
+    [
+      "fills a hole of a fold's init, and refuses what is read of it",
+      `${PAIR}\nfn need(xs: List(Int)) -> Int = 1\nfn f(ts: List(Int), h: H(Int), g: G(Int)) -> Int = ts.fold({a: [], n: 0, g: h}, {a: ["s"], n: need($1.a), g: g}).n`,
+      [
+        unproven("{a: List(?), n: Int, g: H(Int)}", "{a: List(Text), n: Int, g: G(Int)}"),
+        "E0201 Expected List(Int) but got List(Text)",
+      ],
+    ],
+    [
+      "refuses the argument count of a call on a receiver that is warned of and has no type",
+      `${PAIR}\nfn k(h: H(Int)) -> Int = 1\nfn f(c: Bool, g: G(Int)) -> Int = (if c then k(g) else "s").get-or(1, 2, 3)`,
+      [
+        'E0213 Method ".get-or" expects 1 argument(s) (default) or 2 (key, default) but got 3 — no receiver has a reading that takes more',
+        ...stopped,
+      ],
+    ],
+  ]);
+
+  it("warns at the status handler that takes another effect's input", () => {
+    const program = `${slots}
+effect load cap=http.get in=G(Int) out=Result(Text, HttpError)
+effect save cap=http.get in=H(Int) out=Result(Text, HttpError)
+reducer failed on=save.err(_, input) do= h := input
+tile Home = text("home")
+app Statuses
+    caps   = [http.get]
+    routes = {"/" -> Home, "/404" -> Home}
+    init   = []
+    http   = {on-401: failed}`;
+    expect(diagsOf(program)).toEqual(stopped);
+  });
 });

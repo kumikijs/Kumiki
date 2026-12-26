@@ -21,6 +21,14 @@ export const STANDARD_EFFECT_CAPS: { readonly [N in BuiltinEffectName]: string }
  */
 export const STANDARD_EFFECTS: ReadonlySet<string> = new Set(Object.keys(STANDARD_EFFECT_CAPS));
 
+/**
+ * Whether the server pass leaves an emit of `name` to the page that hydrates its render: a standard
+ * effect that `effects`, the program's own, does not declare. The pass records no step for one.
+ */
+export function leftToThePage(effects: object, name: string): boolean {
+  return STANDARD_EFFECTS.has(name) && !Object.hasOwn(effects, name);
+}
+
 /** The capability `mount` installs the standard effect `name` under, or `undefined` for any other. */
 export function standardEffectCap(name: string): string | undefined {
   return Object.hasOwn(STANDARD_EFFECT_CAPS, name)

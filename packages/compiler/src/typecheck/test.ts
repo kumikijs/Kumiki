@@ -37,12 +37,12 @@ import { checkAgainst, effectInput, emitArityError } from "./against.ts";
 import {
   bindLocal,
   type Ctx,
+  hasError,
   type KumikiError,
   type SymbolTable,
-  severityOf,
   wildcardText,
 } from "./context.ts";
-import { effectBindTypes, effectOutcomeType } from "./effect.ts";
+import { effectBindTypes, effectOutcomeType, isEffect } from "./effect.ts";
 import { checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
 import { prim } from "./infer.ts";
@@ -159,7 +159,7 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
   if (t.testKind === "episode-test") {
     if (t.mocks?.kind === "RecordLit") {
       for (const m of t.mocks.fields) {
-        if (!sym.effects.has(m.name)) {
+        if (!isEffect(m.name, sym)) {
           errors.push({
             code: "E0104",
             kind: "undef-effect",
@@ -266,7 +266,7 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
     const mocks = isRecordValue(t.given) ? givenSection<"reducer-test">(t, "mocks") : undefined;
     if (mocks?.kind === "RecordLit") {
       for (const m of mocks.fields) {
-        if (!sym.effects.has(m.name)) {
+        if (!isEffect(m.name, sym)) {
           errors.push({
             code: "E0104",
             kind: "undef-effect",
@@ -476,7 +476,7 @@ function checkHolds(
   const reported = errors.length;
   checkExpr(value, sym, errors, ctx);
   checkAgainst(value, prim("Bool", value.pos), sym, errors, ctx);
-  if (errors.slice(reported).some((e) => severityOf(e) === "error")) return;
+  if (hasError(errors, reported)) return;
   if (value.kind === "Bool" && value.value) return;
   expectsNothing(
     `\`${section}\` asserts nothing unless it is \`true\`: write \`${section}: true\`, or leave \`${section}\` out`,
@@ -802,7 +802,7 @@ function checkEventValue(
   for (const read of covering ? [covering.read] : readers) {
     const reported = errors.length;
     checkAgainst(el, read.type, sym, errors, ctx);
-    if (errors.length > reported) return;
+    if (hasError(errors, reported)) return;
   }
 }
 
@@ -902,7 +902,7 @@ function checkTestEffects(list: Expr, sym: SymbolTable, errors: KumikiError[], c
       continue;
     }
     const arg = args[0];
-    if (arg) checkAgainst(arg, input.inType, sym, errors, ctx, "E0201", input.omittable);
+    if (arg) checkAgainst(arg, input.inType, sym, errors, ctx, { omittable: input.omittable });
   }
 }
 

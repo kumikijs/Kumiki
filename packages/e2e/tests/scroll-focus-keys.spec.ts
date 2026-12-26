@@ -1,5 +1,5 @@
-// A browser-tier step has no key action and cannot press Tab, so these drive
-// the real keyboard and tab order.
+// A `{key}` step focuses the element it presses on, so what Tab reaches from
+// where focus already is takes the page's own keyboard.
 
 import { expect, test } from "@playwright/test";
 import { useFeatureLog } from "./helpers/feature-log.ts";
