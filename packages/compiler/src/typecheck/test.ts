@@ -37,12 +37,12 @@ import { checkAgainst, effectInput, emitArityError } from "./against.ts";
 import {
   bindLocal,
   type Ctx,
+  hasError,
   type KumikiError,
   type SymbolTable,
-  severityOf,
   wildcardText,
 } from "./context.ts";
-import { effectBindTypes, effectOutcomeType } from "./effect.ts";
+import { effectBindTypes, effectOutcomeType, isEffect } from "./effect.ts";
 import { checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
 import { prim } from "./infer.ts";
@@ -159,7 +159,7 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
   if (t.testKind === "episode-test") {
     if (t.mocks?.kind === "RecordLit") {
       for (const m of t.mocks.fields) {
-        if (!sym.effects.has(m.name)) {
+        if (!isEffect(m.name, sym)) {
           errors.push({
             code: "E0104",
             kind: "undef-effect",
@@ -266,7 +266,7 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
     const mocks = isRecordValue(t.given) ? givenSection<"reducer-test">(t, "mocks") : undefined;
     if (mocks?.kind === "RecordLit") {
       for (const m of mocks.fields) {
-        if (!sym.effects.has(m.name)) {
+        if (!isEffect(m.name, sym)) {
           errors.push({
             code: "E0104",
             kind: "undef-effect",
@@ -461,8 +461,29 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
           assertNever(f.section);
       }
     }
+    if (t.expect && comparesNothing(t.expect)) {
+      errors.push({
+        code: "W0221",
+        kind: "test-verifies-nothing",
+        severity: "warning",
+        message:
+          "This test verifies nothing: its `expect` compares no slot and asks for neither " +
+          "`no-panics` nor `no-errors`, so it passes whatever the replayed episodes do — write " +
+          "`slots-equal: from-log`, `no-panics: true` or `no-errors: true`",
+        pos: t.expect.pos,
+      });
+    }
   }
   // A tile-test's `expect` is a tile expression, checked by `checkTileExpr`.
+}
+
+/** Whether an episode-test's `expect` is `{}`, or names `slots-equal` alone with no slot in it. */
+function comparesNothing(expect: Expr | TileExpr): boolean {
+  const isEmpty = (e: Expr): boolean => isRecordValue(e) && recordFieldsOf(e).length === 0;
+  return (
+    isRecordValue(expect) &&
+    recordFieldsOf(expect).every((f) => f.name === "slots-equal" && isEmpty(f.value))
+  );
 }
 
 /** `no-panics` and `no-errors` each assert one thing, so the one value either takes is `true`. */
@@ -476,7 +497,7 @@ function checkHolds(
   const reported = errors.length;
   checkExpr(value, sym, errors, ctx);
   checkAgainst(value, prim("Bool", value.pos), sym, errors, ctx);
-  if (errors.slice(reported).some((e) => severityOf(e) === "error")) return;
+  if (hasError(errors, reported)) return;
   if (value.kind === "Bool" && value.value) return;
   expectsNothing(
     `\`${section}\` asserts nothing unless it is \`true\`: write \`${section}: true\`, or leave \`${section}\` out`,
@@ -802,7 +823,7 @@ function checkEventValue(
   for (const read of covering ? [covering.read] : readers) {
     const reported = errors.length;
     checkAgainst(el, read.type, sym, errors, ctx);
-    if (errors.length > reported) return;
+    if (hasError(errors, reported)) return;
   }
 }
 
@@ -902,7 +923,7 @@ function checkTestEffects(list: Expr, sym: SymbolTable, errors: KumikiError[], c
       continue;
     }
     const arg = args[0];
-    if (arg) checkAgainst(arg, input.inType, sym, errors, ctx, "E0201", input.omittable);
+    if (arg) checkAgainst(arg, input.inType, sym, errors, ctx, { omittable: input.omittable });
   }
 }
 

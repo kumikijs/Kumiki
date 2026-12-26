@@ -38,9 +38,9 @@ tile App = column(
   Tick,
   More,
   Drop,
-  input(bind=draft),
+  input(bind=draft, aria-label="Draft"),
   text("n=" + n.show),
-  column(for s in scores row(text("score " + s.show), input(placeholder="note"))) {id: "scores"},
+  column(for s in scores row(text("score " + s.show), input(placeholder="note", aria-label="Note"))) {id: "scores"},
   column(for e in evens text("even " + e.show), for p in primes text("prime " + p.show)),
   column(for t in todos text("todo " + t.title)))
 

@@ -161,7 +161,7 @@ A target no link is followed to is refused with or without `external`: a scheme 
 emit navigate({path: "/todos/{id}", params: {"id": todo.id.show}})
 ```
 
-`{name}` is substituted from params. A `{name}` with no matching entry is left in the path as written — nothing checks the pair today.
+`{name}` is substituted from params. A `{name}` with no matching entry is left in the path as written. Where both are literals, `check` warns of it ([W0223](./errors.md#w0223-unfilled-path-param-warning)).
 
 ### 3.3.4 Router source: `history` vs `memory`
 

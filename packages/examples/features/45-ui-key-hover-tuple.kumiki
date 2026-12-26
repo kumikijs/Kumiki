@@ -19,7 +19,7 @@ reducer onSearchKey on=ui.key(SearchInput)
 reducer onCardHover on=ui.hover(HoverCard)
     do= hoverHits := hoverHits + 1
 
-tile SearchInput = input(placeholder="type to log keys") {id: "search-input"}
+tile SearchInput = input(placeholder="type to log keys", aria-label="Search") {id: "search-input"}
 
 tile HoverCard
     = box(text("hover me"))

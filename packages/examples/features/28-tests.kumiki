@@ -13,6 +13,7 @@ slot status : Text = ""
 effect persist cap=storage.write
                in=Map(ItemId, Item)
                out=Result(Unit, Text)
+               map-request={key: "items", value: $1}
 
 reducer inc on=ui.click(IncBtn) do= count := count + 1
 reducer dec on=ui.click(DecBtn) do= count := count - 1
@@ -30,7 +31,7 @@ reducer persistFailed on=persist.err($e, _) do= status := $e
 
 tile IncBtn = button(text="+1", onClick=inc)
 tile DecBtn = button(text="-1", onClick=dec)
-tile AddForm = form(input(bind=draft))
+tile AddForm = form(input(bind=draft, aria-label="New todo"))
 tile Greeting in=Text = heading("Hi, " + $1)
 tile App = column(heading("Count: " + count.show), row(DecBtn, IncBtn), AddForm) {pad: "lg", gap: "md"}
 

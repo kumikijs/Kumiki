@@ -31,10 +31,13 @@ import { rendersThroughShow } from "../shown-props.ts";
 import { appType, primType } from "../stdlib-types.ts";
 import {
   firesUnheardClauses,
+  focusReach,
   HANDLER_NAMES,
   HANDLER_PROP_TILES,
   handlerReducerName,
   liftForHandler,
+  mayHoldFocus,
+  unfocusableClauses,
   wrappedClause,
   wrapperNeverReceives,
 } from "../ui-lifts.ts";
@@ -78,15 +81,18 @@ import { nestedScopes } from "./nested-scopes.ts";
 import {
   armScope,
   checkArmsAfterNestedMatch,
+  checkMatchedType,
   checkPatternAgainstType,
   checkPatternBinds,
   matchedType,
 } from "./patterns.ts";
+import { checkShorthandTokens } from "./style-token.ts";
 import {
   checkA11y,
   checkBuiltinProp,
   checkButtonType,
   checkIconName,
+  checkPropIsRead,
   checkSelectBind,
 } from "./tile-props.ts";
 import { resolveType } from "./types.ts";
@@ -528,7 +534,7 @@ export function checkTileExpr(
       return;
     case "TileMatch": {
       checkExpr(t.scrutinee, sym, errors, ctx);
-      const scrutType = matchedType(inferType(t.scrutinee, sym, ctx), t.arms, sym);
+      const scrutType = checkMatchedType(t, sym, errors, ctx);
       let patternsFit = true;
       checkArms(t.arms, ctx, (arm, inner) => {
         checkPatternBinds(arm.pattern, errors);
@@ -835,7 +841,7 @@ function checkTileCall(
     // so an undefined one leaves nothing to check it as.
     if (unknown && arg.name === undefined) continue;
     if (arg.name !== undefined && HANDLER_NAMES.has(arg.name)) {
-      checkHandlerBinding(t.name, arg.name, "arg", v, sym, errors);
+      checkHandlerBinding(t, arg.name, "arg", v, sym, errors);
       continue;
     }
     // checkUnrenderedArgs reports this as E0129, tile or value; it is moved or removed whole, so
@@ -878,7 +884,11 @@ function checkTileCall(
     if (arg.name !== undefined && checkNamingProp(t.name, arg.name, v, sym, errors, ctx)) continue;
     checkPropValue(arg.name, v, sym, errors, ctx);
     if (shownWhereWritten(t.name, arg.name)) noteShown(v, sym, ctx);
-    if (arg.name !== undefined) checkBuiltinProp(t.name, arg.name, v, sym, errors, ctx);
+    if (arg.name !== undefined) {
+      checkBuiltinProp(t.name, arg.name, v, sym, errors, ctx);
+      checkPropIsRead(t.name, arg.name, arg.namePos, sym, errors);
+      checkShorthandTokens(t.name, arg.name, v, sym, errors, ctx);
+    }
   }
   for (const prop of t.props) {
     if (boundContent.has(prop)) continue;
@@ -888,11 +898,13 @@ function checkTileCall(
     // checked.
     if (prop.name === "bind" && dropsBind) continue;
     if (HANDLER_NAMES.has(prop.name)) {
-      checkHandlerBinding(t.name, prop.name, "prop", prop.value, sym, errors);
+      checkHandlerBinding(t, prop.name, "prop", prop.value, sym, errors);
     } else if (!checkNamingProp(t.name, prop.name, prop.value, sym, errors, ctx)) {
       checkPropValue(prop.name, prop.value, sym, errors, ctx);
       if (shownWhereWritten(t.name, prop.name)) noteShown(prop.value, sym, ctx);
       checkBuiltinProp(t.name, prop.name, prop.value, sym, errors, ctx);
+      checkPropIsRead(t.name, prop.name, prop.pos, sym, errors);
+      checkShorthandTokens(t.name, prop.name, prop.value, sym, errors, ctx);
     }
   }
   checkErrorField(t, sym, errors, ctx);
@@ -1008,14 +1020,14 @@ function checkNamingProp(
 }
 
 function checkHandlerBinding(
-  tileName: string,
+  call: TileExpr & { kind: "TileCall" },
   handler: string,
   form: "arg" | "prop",
   value: Expr | TileExpr,
   sym: SymbolTable,
   errors: KumikiError[],
 ): void {
-  checkHandlerTarget(tileName, handler, value.pos, sym, errors);
+  checkHandlerTarget(call, handler, value.pos, sym, errors);
   const name = handlerReducerName(value);
   if (name === null) {
     errors.push({
@@ -1037,7 +1049,7 @@ function checkHandlerBinding(
 }
 
 function checkHandlerTarget(
-  tileName: string,
+  call: TileExpr & { kind: "TileCall" },
   handler: string,
   pos: Pos,
   sym: SymbolTable,
@@ -1046,25 +1058,27 @@ function checkHandlerTarget(
   const reach = handlerReach(handler);
   if (reach === null) return;
   if (reach.via === "renderer") {
-    const because = notCalled(tileName, reach, sym);
+    const because = notCalled(call.name, reach, sym);
     if (because === null) return;
     const fix = `Put it on ${tilesPhrase(reach.allowed)}, or subscribe with a reducer's on=ui.<event>(<Tile>)`;
-    errors.push(inertHandler(tileName, handler, because, fix, pos));
+    errors.push(inertHandler(call.name, handler, because, fix, pos));
     return;
   }
-  const because = notReceived(tileName, reach, sym);
+  const because =
+    reach.via === "bubbling" ? notFocusedInside(call, sym) : notReceived(call.name, reach, sym);
   if (because === null) return;
-  // Subscribing on the same tile is W0212: a wrapper hears neither form.
+  // A subscription on the same tile is W0212: the event reaches it no more than the handler.
   const fix =
     `Put it on ${tilesPhrase(reach.tiles)}, or subscribe with a reducer's ` +
     `on=ui.${reach.ev}(<Tile>) on a tile that takes focus itself`;
-  errors.push(inertHandler(tileName, handler, because, fix, pos));
+  errors.push(inertHandler(call.name, handler, because, fix, pos));
 }
 
 /**
- * Where a handler prop runs. A `renderer` one runs only on the kinds whose renderer calls it. A
- * `wrapper` one is attached to whatever element the tile produced, so it misses where that
- * element wraps the one that fires `ev` and `ev` does not bubble to it.
+ * Where a handler prop runs. A `renderer` one runs only on the kinds whose renderer calls it. The
+ * others are attached to whatever element the tile produced, so what decides is whether `ev`
+ * reaches that element: `at-target` where the element itself takes focus, `bubbling` where
+ * anything in it does.
  */
 type HandlerReach =
   | {
@@ -1072,19 +1086,19 @@ type HandlerReach =
       readonly allowed: ReadonlySet<string>;
       readonly ev: UiEventKind | undefined;
     }
-  | { readonly via: "wrapper"; readonly ev: UiEventKind; readonly tiles: ReadonlySet<string> };
+  | {
+      readonly via: "at-target" | "bubbling";
+      readonly ev: UiEventKind;
+      readonly tiles: ReadonlySet<string>;
+    };
 
 function handlerReach(handler: string): HandlerReach | null {
   const allowed = HANDLER_PROP_TILES[handler];
   const lift = liftForHandler(handler);
   if (allowed != null) return { via: "renderer", allowed, ev: lift?.ev };
   if (lift === undefined || lift.tiles === null) return null;
-  // An event every wrapper receives (`key`) runs wherever the handler is attached.
-  if (wrapperNeverReceives(lift.ev, BUILTIN_TILES).length === 0) return null;
-  // A handler attached to whatever element the tile produced is reported only on a
-  // wrapped kind whose wrapper never receives the event; whether any other kind
-  // takes focus is not asked.
-  return { via: "wrapper", ev: lift.ev, tiles: lift.tiles };
+  const via = focusReach(lift.ev);
+  return via === undefined ? null : { via, ev: lift.ev, tiles: lift.tiles };
 }
 
 /** Why `tileName` drops a handler no renderer it renders calls, or `null` where one does. */
@@ -1102,7 +1116,7 @@ function notCalled(
   }
   if (!sym.tiles.has(tileName)) return null;
   const kinds = sym.tileKinds.handled(tileName);
-  if (kinds.size === 0 || [...kinds].some((k) => reach.allowed.has(k))) return null;
+  if (!kinds?.size || [...kinds].some((k) => reach.allowed.has(k))) return null;
   const observed = `(observed in body: ${[...kinds].sort().join(", ")})`;
   const clauses = unheard(kinds);
   return clauses.length === 0
@@ -1116,24 +1130,29 @@ function notCalled(
  */
 function notReceived(
   tileName: string,
-  reach: HandlerReach & { via: "wrapper" },
+  { ev }: HandlerReach & { via: "at-target" | "bubbling" },
   sym: SymbolTable,
 ): string | null {
-  const { ev } = reach;
-  if (BUILTIN_TILES.has(tileName)) {
-    const [missed] = wrapperNeverReceives(ev, [tileName]);
-    return missed === undefined ? null : wrappedClause(ev, missed);
-  }
+  const clauses = (kinds: Iterable<string>): string[] => [
+    ...wrapperNeverReceives(ev, kinds).map((g) => wrappedClause(ev, g)),
+    ...unfocusableClauses(ev, kinds),
+  ];
+  if (BUILTIN_TILES.has(tileName)) return clauses([tileName])[0] ?? null;
   if (!sym.tiles.has(tileName)) return null;
   const kinds = sym.tileKinds.root(tileName);
-  if (kinds.size === 0 || [...kinds].some((k) => wrapperNeverReceives(ev, [k]).length === 0)) {
-    return null;
-  }
-  const clauses = wrapperNeverReceives(ev, kinds).map((g) => wrappedClause(ev, g));
+  if (!kinds?.size || [...kinds].some((k) => clauses([k]).length === 0)) return null;
   return (
-    `${tileName} renders nothing at its root where "${ev}" reaches it: ${clauses.join("; ")} ` +
-    `(observed at its root: ${[...kinds].sort().join(", ")})`
+    `${tileName} renders nothing at its root where "${ev}" reaches it: ` +
+    `${clauses(kinds).join("; ")} (observed at its root: ${[...kinds].sort().join(", ")})`
   );
+}
+
+/** Why no key is pressed in what `call` renders, or `null` where something in it may take focus. */
+function notFocusedInside(call: TileExpr & { kind: "TileCall" }, sym: SymbolTable): string | null {
+  const kinds = sym.tileKinds.inCall(call);
+  if (!kinds?.size || mayHoldFocus(kinds)) return null;
+  const observed = [...kinds].sort().join(", ");
+  return `${call.name} renders nothing that takes focus, so no key is pressed in it (observed in it: ${observed})`;
 }
 
 function tilesPhrase(tiles: ReadonlySet<string>): string {

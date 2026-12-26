@@ -1,0 +1,37 @@
+# Feature: a `{key}` and a `{hover}` step, run at both tiers.
+#
+# The scenario tier dispatches the one event the reducer listens for. The browser tier presses the
+# key and moves the pointer, so only its fixture can say
+#
+#   - which physical key it was: `$el.code` is "KeyK" there and "" at the scenario tier;
+#   - what the press does besides run the reducer: the letter lands in the field;
+#   - whether the pointer arrived: a second hover on a card it never left enters nothing.
+
+slot note     : Text = ""
+slot lastKey  : Text = ""
+slot lastCode : Text = ""
+slot entered  : Int  = 0
+
+reducer pressed on=ui.key(Note)
+    do= lastKey  := $el.key
+        lastCode := $el.code
+reducer enter on=ui.hover(Card) do= entered := entered + 1
+
+tile Note = input(bind=note, aria-label="Note") {id: "note"}
+tile Card = box(text("hover me")) {pad: "md", bg: "surface", id: "card"}
+
+tile App
+    = column(
+        heading("a key pressed and a card entered"),
+        Note,
+        text("note: " + note),
+        text("key: " + lastKey),
+        text("code: " + lastCode),
+        Card,
+        text("entered: " + entered.show))
+      {pad: "lg", gap: "md"}
+
+app KeyAndHoverSteps
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
