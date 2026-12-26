@@ -5,7 +5,7 @@ import { createMarkdownRenderer, defineConfig } from "vitepress";
 import { appTableProblems } from "./app-table";
 import { escapedBacktickProblems } from "./code-spans";
 import { codeTableProblems } from "./code-table";
-import { exampleTableProblems } from "./example-table";
+import { exampleTableProblems, repeatedNumbers } from "./example-table";
 import { runTogetherProblems } from "./line-breaks";
 import { sectionParityProblems } from "./section-parity";
 
@@ -37,6 +37,12 @@ export default defineConfig({
     const examples = readdirSync(join(site.root, "../packages/examples/features")).filter((f) =>
       f.endsWith(".kumiki"),
     );
+    const repeated = repeatedNumbers(examples);
+    if (repeated.length > 0) {
+      throw new Error(
+        `Each example in packages/examples/features takes a number of its own:\n${repeated.join("\n")}`,
+      );
+    }
     const exampleProblems = exampleTableProblems(md, site.site.locales, read, examples);
     if (exampleProblems.length > 0) {
       throw new Error(
