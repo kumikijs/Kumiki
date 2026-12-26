@@ -1,4 +1,5 @@
 import type { BindSegment, EnvRead, PanicCategory, PanicCauseLink } from "../core.ts";
+import type { JoinedWrite } from "../joined-writes.ts";
 
 export type EpisodeReducerStep = {
   kind: "reducer";
@@ -10,12 +11,16 @@ export type EpisodeReducerStep = {
   ts?: number;
 };
 
-/** A write a bound control made: `value` at `path` in `slot`, which replay makes again. */
+/**
+ * What a bound control wrote: `value` at `path` in `slot`, or each of `writes` there in turn, the
+ * last of them `value`. Replay makes them again.
+ */
 export type EpisodeBindStep = {
   kind: "bind";
   slot: string;
   path?: BindSegment[];
   value: unknown;
+  writes?: JoinedWrite[];
   "slot-diffs"?: { name: string; before?: unknown; after: unknown }[];
   ts?: number;
 };

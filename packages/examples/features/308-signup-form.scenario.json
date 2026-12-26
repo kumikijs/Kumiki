@@ -10,11 +10,11 @@
       }
     },
     {
-      "label": "and will not submit while they fail",
+      "label": "and will not submit while they fail, naming each one that does",
       "do": { "submit": "form" },
       "expect": {
         "noErrors": true,
-        "actionErrorIncludes": ["the field bound to form fails its validation"],
+        "actionErrorIncludes": ["the fields bound to form.name, form.email fail their validation"],
         "state": { "welcome": { "_tag": "None" } }
       }
     },
@@ -44,11 +44,11 @@
       }
     },
     {
-      "label": "so the form still holds the submit back",
+      "label": "so the form still holds the submit back, now for the age alone",
       "do": { "submit": "form" },
       "expect": {
         "noErrors": true,
-        "actionErrorIncludes": ["the field bound to form fails its validation"],
+        "actionErrorIncludes": ["the field bound to form.age fails its validation"],
         "state": { "welcome": { "_tag": "None" } }
       }
     },
