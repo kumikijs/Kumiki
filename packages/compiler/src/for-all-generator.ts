@@ -91,7 +91,8 @@ class Walk {
       cur = substituteType(def.body, paramSubstitution(def.params, args));
     }
     let desc = this.end(cur, opened ?? open);
-    if (outermostFirst.length > 0) desc = refined(desc, outermostFirst.reverse(), typeToString(t));
+    if (outermostFirst.length > 0)
+      desc = refineGenerator(desc, outermostFirst.reverse(), typeToString(t));
     for (const id of entered.reverse()) {
       if (stepsInto(desc, id)) desc = { t: "Fix", name: id, body: desc };
     }
@@ -227,6 +228,7 @@ function partsOf(d: GenDesc): GenDesc[] {
     case "Int":
     case "Float":
     case "Text":
+    case "OneOf":
     case "Bytes":
     case "Bool":
     case "Unit":
@@ -266,6 +268,7 @@ function rank(d: GenDesc, ranks: Ranks): number {
     case "Int":
     case "Float":
     case "Text":
+    case "OneOf":
     case "Bytes":
     case "Bool":
     case "Unit":
@@ -329,6 +332,7 @@ function boundRecursion(d: GenDesc, ranks: Ranks): GenDesc {
     case "Int":
     case "Float":
     case "Text":
+    case "OneOf":
     case "Bytes":
     case "Bool":
     case "Unit":
@@ -351,9 +355,13 @@ type Scalar = Extract<GenDesc, { t: "Int" | "Float" | "Text" }>;
 /**
  * `desc` under `base` first refinements, each narrowing what the ones before it left: a bound is
  * the tighter of the two, and a `one-of` keeps only the values every refinement passes. What
- * leaves no value is refused rather than generated outside the type.
+ * leaves no value is refused rather than generated outside the type, as `shown`.
  */
-function refined(desc: GenDesc, baseFirst: readonly Refinement[], shown: string): GenDesc {
+export function refineGenerator(
+  desc: GenDesc,
+  baseFirst: readonly Refinement[],
+  shown: string,
+): GenDesc {
   const empty = (why: string): never => {
     throw new NoGenerator(`the refinements of "${shown}" leave no value: ${why}`);
   };
@@ -366,10 +374,11 @@ function refined(desc: GenDesc, baseFirst: readonly Refinement[], shown: string)
   if (d.t !== "Int" && d.t !== "Float" && d.t !== "Text") return d;
   const problem = emptiness(d);
   if (problem) empty(problem);
-  if (d.oneOf === undefined) return d;
-  const oneOf = d.oneOf.filter((v) => baseFirst.every((r) => refinementHolds(r, v)));
-  if (oneOf.length === 0) empty("no value its `one-of` lists passes the rest");
-  return { ...d, oneOf };
+  const listed = baseFirst.find((r) => r.pred === "one-of");
+  if (listed === undefined) return d;
+  const values = listed.args.filter((v) => baseFirst.every((r) => refinementHolds(r, v)));
+  if (values.length === 0) empty("no value its `one-of` lists passes the rest");
+  return { t: "OneOf", values };
 }
 
 type Form = NonNullable<Extract<GenDesc, { t: "Text" }>["form"]>;
@@ -404,7 +413,7 @@ function emptiness(d: Scalar): string | undefined {
 }
 
 /** `desc` narrowed by one more refinement. A refinement that does not test it is refused. */
-export function applyRefine(desc: GenDesc, r: Refinement): GenDesc {
+function applyRefine(desc: GenDesc, r: Refinement): GenDesc {
   const n = (i: number): number => Number(r.args[i]);
   switch (r.pred) {
     case "between":
@@ -425,12 +434,10 @@ export function applyRefine(desc: GenDesc, r: Refinement): GenDesc {
     case "url":
     case "uuid":
       return { ...textOf(desc, r), form: r.pred };
-    case "one-of": {
-      const choice = scalarOf(desc, r);
-      const oneOf = choice.oneOf?.filter((v) => r.args.includes(v)) ?? [...r.args];
-      return { ...choice, oneOf };
-    }
-    // A pattern has no instance the generator builds; a `one-of` beside it is still filtered by it.
+    // Neither narrows the descriptor: `refineGenerator` takes the values a `one-of` lists in place
+    // of it, and a pattern, which the generator builds no instance of, still filters those.
+    case "one-of":
+      return scalarOf(desc, r);
     case "regex":
       return textOf(desc, r);
     default:

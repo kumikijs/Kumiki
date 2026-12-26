@@ -73,6 +73,10 @@ describe("an effect bind named after a positional binding", () => {
     expect(codesOf(program("$m, _", "seen := $m"))).toEqual([]);
     expect(codesOf(program("$now, _", "seen := $now"))).toEqual([]);
   });
+
+  it("binds no `$now` of its own, so reading one is E0103", () => {
+    expect(codesOf(program("_, _", "seen := $now"))).toEqual(["E0103"]);
+  });
 });
 
 describe("the emitted module for ordinary binds", () => {

@@ -1,7 +1,7 @@
 import type { EffectResult, EpisodeLogger } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { click, mountFeature, settled, shown } from "./helpers/dom.ts";
-import { SINK_DOWN, throwingLogger } from "./helpers/episodes.ts";
+import { firstTime, SINK_DOWN, throwingLogger } from "./helpers/episodes.ts";
 
 /** Where a host's logger throws, once, as it records a request's `effect-end`. */
 type Where = "before the built-in logger records it" | "after the built-in logger records it";
@@ -18,13 +18,7 @@ function endThrowingOnce(where: Where): {
 } {
   const opened: string[] = [];
   const handed: string[] = [];
-  let thrown = false;
-  const once = (): boolean => {
-    if (thrown) return false;
-    thrown = true;
-    return true;
-  };
-  const base = throwingLogger("recordEffectEnd", once, {
+  const base = throwingLogger("recordEffectEnd", firstTime(), {
     before: where === "before the built-in logger records it",
     onEpisode: (ep) => handed.push(ep.id),
   });
