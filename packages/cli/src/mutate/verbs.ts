@@ -147,50 +147,59 @@ export function removeDef(
   cascade: boolean,
   options: LogOptions = {},
 ): EditReport<"remove"> {
-  requireSourceFile(path);
-  enforceLock(path, qname);
-  return withWriteLock(path, () => removeDefLocked(path, qname, cascade, options));
+  return removeDefs(path, [qname], cascade, options);
 }
 
-function removeDefLocked(
+/**
+ * Removes the definitions `qnames` names as one op, plus everything that references them when
+ * `cascade`. Without it, a reference from outside them refuses the op.
+ */
+export function removeDefs(
   path: string,
-  qname: string,
+  qnames: readonly string[],
+  cascade: boolean,
+  options: LogOptions = {},
+): EditReport<"remove"> {
+  requireSourceFile(path);
+  const [first, ...rest] = new Set(qnames);
+  if (first === undefined) throw new Error("remove rejected: no definition is named");
+  const requested: RemovedNames = [first, ...rest];
+  for (const q of requested) enforceLock(path, q);
+  return withWriteLock(path, () => removeDefsLocked(path, requested, cascade, options));
+}
+
+function removeDefsLocked(
+  path: string,
+  requested: RemovedNames,
   cascade: boolean,
   options: LogOptions,
 ): EditReport<"remove"> {
-  enforceLock(path, qname);
+  for (const q of requested) enforceLock(path, q);
   const store = load(path);
-  const entry = store.byQName.get(qname);
-  if (!entry) throw new Error(`Definition "${qname}" not found`);
-  const refs = dependents(store, qname);
-  if (refs.length > 0 && !cascade) {
-    const summary = refs
-      .slice(0, 5)
-      .map((r) => `${r.qname}:${r.line}`)
-      .join(", ");
-    throw new Error(
-      `Cannot remove ${qname}: ${refs.length} references (${summary}). Re-run with --cascade.`,
-    );
-  }
-  const toRemove = new Set<string>([qname]);
-  if (cascade) {
-    let frontier = [qname];
-    while (frontier.length > 0) {
-      const next: string[] = [];
-      for (const q of frontier) {
-        for (const r of dependents(store, q)) {
-          if (!toRemove.has(r.qname)) {
-            toRemove.add(r.qname);
-            next.push(r.qname);
-          }
-        }
-      }
-      frontier = next;
+  const unknown = requested.find((q) => !store.byQName.has(q));
+  if (unknown !== undefined) throw new Error(`Definition "${unknown}" not found`);
+  const taken = new Set<string>(requested);
+  if (!cascade) {
+    const refs = requested
+      .flatMap((q) => dependents(store, q))
+      .filter((r) => !taken.has(r.qname))
+      .sort((a, b) => a.line - b.line);
+    if (refs.length > 0) {
+      const summary = refs
+        .slice(0, 5)
+        .map((r) => `${r.qname}:${r.line}`)
+        .join(", ");
+      throw new Error(
+        `Cannot remove ${requested.join(", ")}: ${refs.length} references (${summary}). Name what refers to it in the same remove, or re-run with --cascade.`,
+      );
     }
+    return removeSetLocked(path, store, requested, cascade, options);
   }
-  toRemove.delete(qname);
-  const set: RemovedNames = [qname, ...[...toRemove].sort(compareQNames)];
-  return removeSetLocked(path, store, set, cascade, options);
+  // A `Set` is walked in insertion order, additions made on the way included.
+  for (const q of taken) for (const r of dependents(store, q)) taken.add(r.qname);
+  const cascaded = [...taken].slice(requested.length).sort(compareQNames);
+  const report = removeSetLocked(path, store, [...requested, ...cascaded], cascade, options);
+  return { ...report, cascaded };
 }
 
 /** Removes exactly `set`, rejecting it when anything outside it references a member. */
@@ -247,13 +256,13 @@ function removeSetLocked(
         layer: main.layer,
         name: main.name,
         cascade,
-        ...(cascade ? { removed: set } : {}),
+        ...(cascade || rest.length > 0 ? { removed: [...set] } : {}),
         bodies: [main, ...rest],
       },
       options,
     ),
   );
-  return { op: "remove", qname: set[0], opId, removed: set };
+  return { op: "remove", qname: set[0], opId, removed: set, cascaded: [] };
 }
 
 export function renameDef(
@@ -474,7 +483,7 @@ function applyOne(path: string, op: RawOp, options: OpLogOptions): string {
       if (op.removed === undefined) return removeDef(path, main, op.cascade ?? false, options).opId;
       // `opShapeProblem` checked that the recorded set starts with `main`.
       const [, ...rest] = op.removed;
-      return removeSet(path, [main, ...rest], true, options).opId;
+      return removeSet(path, [main, ...rest], op.cascade ?? false, options).opId;
     }
     default:
       throw new Error(`unknown op kind "${op.op}"`);
