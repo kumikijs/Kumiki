@@ -115,11 +115,15 @@ function isForServer(
 }
 
 /** Whether the page may be given what is at `path`, which `server.fs` says. */
-function isServed(server: ViteDevServer, path: string): boolean {
+function isServed(
+  server: ViteDevServer,
+  environment: Environment | undefined,
+  path: string,
+): boolean {
   // Not every release of Vite 5 has the newer of the two, and none takes it a configuration.
-  return server.environments === undefined
+  return environment === undefined
     ? vite.isFileServingAllowed(path, server)
-    : vite.isFileLoadingAllowed(server.config, path);
+    : vite.isFileLoadingAllowed(environment.config, path);
 }
 
 /**
@@ -245,7 +249,7 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
       if (
         server !== undefined &&
         !isForServer(this.environment, opts) &&
-        !isServed(server, directory)
+        !isServed(server, this.environment, directory)
       ) {
         return null;
       }
