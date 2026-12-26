@@ -3,7 +3,8 @@ import { StepRefusal } from "./control-check.ts";
 /** A `{submit}` step whose form held the submit back. */
 export class SubmitRefusal extends StepRefusal {
   /**
-   * The slots whose fields held it back, in the order the form binds them.
+   * What the fields that held it back bind, a slot (`email`) or a path into one (`form.age`), in
+   * the order the form binds them.
    */
   readonly fields: readonly [string, ...string[]];
 
