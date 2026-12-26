@@ -1,7 +1,6 @@
 import type { AppShape, EffectSpec, userPanicInfo } from "@kumikijs/runtime";
 import {
   _stdlib,
-  _stdlibCore,
   createEpisodeLogger,
   hydrate,
   isPanic,
@@ -11,6 +10,7 @@ import {
   replayEpisodes,
 } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as _stdlibCore from "../src/stdlib.ts";
 import { bareApp, lifecycleReducer } from "./helpers/app.ts";
 import { captureConsole, firstLine } from "./helpers/console.ts";
 import { freshRoot } from "./helpers/dom.ts";

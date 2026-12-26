@@ -4,10 +4,10 @@ export { calleeCandidates, isBuiltinCallee } from "./builtin-calls.ts";
 export { COMMON_PROPS, ownBuiltinProps } from "./builtin-props.ts";
 export {
   BUILTIN_TILES,
-  EFFECT_HANDLERS_SHARED,
+  CORE_PARTS,
   isPerTileFamily,
   PER_TILE_FAMILIES,
-  PER_TILE_FAMILY_SHARED,
+  RUNTIME_MODULE_IMPORTS,
   TEXT_ARG_BUILTINS,
   TILE_FAMILY,
   type TileFamily,

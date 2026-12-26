@@ -1,30 +1,26 @@
-import { reducersReached, resultPayload } from "./core/effects.ts";
-import { leftToThePage } from "./core/standard-effects.ts";
+import { withEnvRecord } from "./core/env.ts";
+import { seedInitialValues } from "./core/initial.ts";
+import { recordRenderPanic, withRenderingApp } from "./core/rendering.ts";
+import { pickRootTile } from "./core/route.ts";
+import { commitSlots, refusedWrites } from "./core/slot-write.ts";
+import { seedSlotDefaults } from "./core/types.ts";
 import {
   type AppShape,
   type CapabilityProvider,
   type CapabilityRegistry,
-  computeSlotDiffs,
   type EmitSpec,
-  isGatedCap,
   NONE,
   type ParsedRoute,
   panicInfo,
-  pickRootTile,
   type RedirectEntry,
   type RoutingImpl,
-  recordRenderPanic,
   reportPanic,
   reportRefusedEmit,
   reportRejectedBatch,
   reportUnhandledEffectError,
-  runEffect,
   type SsrSnapshot,
-  seedInitialValues,
-  seedSlotDefaults,
-  withEnvRecord,
-  withRenderingApp,
 } from "./core.ts";
+import { isGatedCap, reducersReached, resultPayload, runEffect } from "./effects.ts";
 import {
   createEpisodeLogger,
   type DeferredEmit,
@@ -34,6 +30,7 @@ import {
 import { resolveTarget } from "./route-target.ts";
 import { followRedirects, normalizeLocation, splitPath } from "./router.ts";
 import { renderTileToString } from "./ssr-render.ts";
+import { leftToThePage } from "./standard-effects.ts";
 
 export type RenderToStringOptions = {
   route?: string;
@@ -259,12 +256,13 @@ function applyReducerOnSsr(
     return [];
   }
   const applied = outcome.value;
-  const { diffs, dirty, rejected } = computeSlotDiffs(live, applied, slotMetas);
-  if (rejected.length > 0) {
-    reportRejectedBatch(r.name, rejected);
+  const refused = refusedWrites(applied, slotMetas);
+  if (refused.length > 0) {
+    reportRejectedBatch(r.name, refused, slotMetas);
     logger.recordReducer(r.name, [], [], envReads);
     return [];
   }
+  const { diffs, dirty } = commitSlots(live, applied.slots, slotMetas);
   logger.recordReducer(
     r.name,
     diffs,

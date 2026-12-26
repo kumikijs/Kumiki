@@ -1,10 +1,10 @@
 import type { TilePatcher, TileProps, TileRenderer } from "../../core.ts";
-import { attrValue, ensureAnimationStyles } from "../../core.ts";
+import { attrValue, ensureSpinnerStyles } from "../../core.ts";
 import { INPUT_STATE, inputHandlers, reconcileId, setHandlers, tileId } from "./_shared.ts";
 
 /** The in-button spinner. Same element the `spinner` tile renders, so one rule set styles both. */
 function buttonSpinner(): HTMLElement {
-  ensureAnimationStyles();
+  ensureSpinnerStyles();
   const s = document.createElement("span");
   s.dataset.kumikiTile = "spinner";
   s.setAttribute("aria-hidden", "true");

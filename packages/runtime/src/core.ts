@@ -1,46 +1,24 @@
+export { applyAppMeta } from "./core/app-meta.ts";
 export {
   type BindView,
   judgeShownField,
   noteBindWrite,
   noteHeldSubmit,
-  refusedBindControls,
-  refusedBindShown,
   type ShownField,
-  submitHeldBy,
 } from "./core/binding.ts";
 export { collectThrows, rethrowCollected } from "./core/collect-throws.ts";
-export {
-  abortedHttpError,
-  CLAIMS_START_AT_EMIT,
-  emitId,
-  isGatedCap,
-  overridableInvoke,
-  readStatus,
-  runEffect,
-  shownResult,
-  standInValue,
-} from "./core/effects.ts";
-export {
-  beginEnvRecord,
-  beginEnvReplay,
-  type EnvScopeOutcome,
-  type EnvScopeReport,
-  endEnvScope,
-  newId,
-  readEnv,
-  withEnvRecord,
-  withEnvReplay,
-} from "./core/env.ts";
-export { initEmit, initEmitOf, seedInitialValues, slotInitial } from "./core/initial.ts";
-export { ensureAnimationStyles } from "./core/motion.ts";
+export { emitId } from "./core/emit-id.ts";
+export { type EnvScopeOutcome, type EnvScopeReport, newId, readEnv } from "./core/env.ts";
+export { initEmitOf } from "./core/initial.ts";
+export { reconcileKeyed } from "./core/keyed-children.ts";
 export { mountCore } from "./core/mount.ts";
+export { overridableInvoke } from "./core/overridable-invoke.ts";
 export {
   type EmitRefusal,
   isPanic,
   KumikiPanic,
   type PanicRecord,
   panicInfo,
-  refusedEmitRecord,
   reportPanic,
   reportRefusedEmit,
   reportUnhandledEffectError,
@@ -57,26 +35,12 @@ export {
   type PathGap,
   type PathSegment,
 } from "./core/path.ts";
-export { PatchRequiresRebuild, WRAPPING_TILE_KINDS } from "./core/reconcile.ts";
+export { PatchRequiresRebuild } from "./core/reconcile.ts";
 export {
-  batchRejections,
-  computeSlotDiffs,
   failedRefinement,
-  type RefinementFailure,
-  type RefinementNaming,
-  type RefinementPart,
   type RefinementRejection,
-  type RefinementStep,
-  refinementRejectionOf,
-  refinementRejections,
-  rejectedBatchText,
   reportRejectedBatch,
-  type SlotGate,
-  type SlotMeta,
   showRefinementFailure,
-  showRefinementPath,
-  showReportedValue,
-  slotAccepts,
 } from "./core/refinement.ts";
 export {
   getRenderingApp,
@@ -84,29 +48,35 @@ export {
   type RenderPanic,
   type RenderPanicSink,
   recordInRenderPass,
-  recordRenderPanic,
   resolveApp,
   warnUnresolvedEvent,
-  withRenderingApp,
 } from "./core/rendering.ts";
-export { emptyRoute, pickRootTile } from "./core/route.ts";
+export { shownResult } from "./core/shown-result.ts";
+export { showReportedValue } from "./core/shown-value.ts";
+export {
+  type RefinementFailure,
+  type RefinementNaming,
+  type RefinementPart,
+  type RefinementStep,
+  type RefusedWrite,
+  type SlotGate,
+  type SlotMeta,
+  slotAccepts,
+} from "./core/slot-write.ts";
+export { ensureSpinnerStyles } from "./core/spinner-styles.ts";
 export {
   type AttrDecl,
-  applyCommonProps,
   applyContainerProps,
   applyTextProps,
   attrValue,
-  commonAttrDecls,
   gridTracks,
-  patchCommonProps,
-  patchPropStyle,
-  pickBaseValue,
   pickForViewport,
-  propStyleDecls,
   type ResponsivePick,
   type StyleDecl,
 } from "./core/style.ts";
-export { currentTheme, mapColor, tokenRef } from "./core/theme.ts";
+export { appendStyleNode, ensureStyleNode, findStyleNode } from "./core/style-root.ts";
+export { currentTheme, tokenRef } from "./core/theme.ts";
+export { theming } from "./core/theming.ts";
 export { isPlainDataBag } from "./core/tile-equality.ts";
 export {
   type AppShape,
@@ -118,8 +88,11 @@ export {
   type CapabilityRegistry,
   type CaughtPanic,
   type CloseOnDispose,
+  type CoreParts,
   type DiagnosticSite,
+  type EffectHost,
   type EffectResult,
+  type EffectRuns,
   type EffectSpec,
   type EmitSpec,
   type EventHandler,
@@ -127,6 +100,7 @@ export {
   type HttpError,
   type InitEntry,
   type LocationLike,
+  type MotionImpl,
   type MountedApp,
   type MountHandle,
   type MountOptions,
@@ -135,8 +109,8 @@ export {
   NONE,
   type OptionOf,
   type OutletFill,
+  own,
   type ParsedRoute,
-  putSlot,
   type ReconcileFallback,
   type ReconcileFallbackReason,
   type RedirectEntry,
@@ -147,7 +121,6 @@ export {
   type RoutingImpl,
   type RuntimeDiagnostic,
   type SsrSnapshot,
-  seedSlotDefaults,
   someOf,
   type Theme,
   type ThemeValue,

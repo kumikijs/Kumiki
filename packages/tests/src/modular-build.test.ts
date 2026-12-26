@@ -1,9 +1,11 @@
-import { readdirSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   BUILTIN_TILES,
-  EFFECT_HANDLERS_SHARED,
+  CORE_PARTS,
   isPerTileFamily,
-  PER_TILE_FAMILY_SHARED,
+  RUNTIME_MODULE_IMPORTS,
   TILE_FAMILY,
   type TileFamily,
   tileModule,
@@ -17,7 +19,8 @@ import {
   statusTiles,
   textTiles,
 } from "@kumikijs/runtime";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { TMP_ROOT } from "./helpers/load.ts";
 import { modulesDir, moduleUrl } from "./helpers/modular.ts";
 
 // Each example, compiled in modular mode, is checked in modular-build-examples-<n>.test.ts.
@@ -31,6 +34,11 @@ const RUNTIME_FAMILIES: Record<TileFamily, Record<string, unknown>> = {
   media: mediaTiles,
   status: statusTiles,
 };
+
+const builtModules = (): string[] =>
+  readdirSync(modulesDir)
+    .filter((f) => f.endsWith(".js"))
+    .map((f) => f.slice(0, -".js".length));
 
 describe("compiler TILE_FAMILY ⇄ runtime tile modules", () => {
   it.each([...BUILTIN_TILES])("%s maps to the family whose module renders it", (tile) => {
@@ -59,7 +67,7 @@ describe("the runtime's dist/modules", () => {
       "stdlib",
       "testkit",
       "router",
-      EFFECT_HANDLERS_SHARED,
+      ...Object.values(CORE_PARTS),
       "effects-storage",
       "effects-indexed",
       "effects-http",
@@ -71,12 +79,24 @@ describe("the runtime's dist/modules", () => {
       ...[...BUILTIN_TILES]
         .filter((tile) => isPerTileFamily(TILE_FAMILY[tile]))
         .map((tile) => tileModule(tile) as string),
-      ...Object.values(PER_TILE_FAMILY_SHARED),
+      ...Object.values(RUNTIME_MODULE_IMPORTS).flat(),
     ]);
-    const built = readdirSync(modulesDir)
-      .filter((f) => f.endsWith(".js"))
-      .map((f) => f.slice(0, -".js".length));
-    expect(built.sort()).toEqual([...expected].sort());
+    expect(builtModules().sort()).toEqual([...expected].sort());
+  });
+
+  it.each(
+    builtModules(),
+  )("%s loads from a directory of only the modules a build copies beside it", async (name) => {
+    const dir = mkdtempSync(join(TMP_ROOT, "modules-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module" }));
+    const copied = new Set(["core", "stdlib", name]);
+    for (const from of copied) for (const to of RUNTIME_MODULE_IMPORTS[from] ?? []) copied.add(to);
+    for (const module of copied) {
+      copyFileSync(join(modulesDir, `${module}.js`), join(dir, `${module}.js`));
+    }
+    const url = pathToFileURL(join(dir, `${name}.js`)).href;
+    await expect(import(/* @vite-ignore */ url)).resolves.toBeDefined();
   });
 
   it.each(

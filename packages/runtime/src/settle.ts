@@ -1,4 +1,4 @@
-import { sleep } from "./core/effects.ts";
+import { sleep } from "./effects.ts";
 
 /** Waits `ms`, or throws the reason of `signal` as soon as it is aborted. */
 export async function settle(ms: number, signal: AbortSignal | undefined): Promise<void> {

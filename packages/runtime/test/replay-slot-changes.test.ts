@@ -1,6 +1,6 @@
 import type { EpisodeLogEntry, ReplayEvent } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { _stdlibCore } from "../src/stdlib.ts";
+import * as _stdlibCore from "../src/stdlib.ts";
 import { type ReplayableApp, replayableApp, replayInto } from "./helpers/episode-apps.ts";
 import { picked } from "./helpers/files.ts";
 

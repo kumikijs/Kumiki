@@ -1,17 +1,17 @@
-import { reducersReached, resultPayload } from "./core/effects.ts";
+import { seedInitialValues } from "./core/initial.ts";
+import { namedRejections, rejectedBatchText } from "./core/refinement.ts";
+import { refusedWrites } from "./core/slot-write.ts";
 import {
-  batchRejections,
   type EmitSpec,
   isPanic,
   panicInfo,
   type ReducerSpec,
   type RefinementRejection,
-  rejectedBatchText,
+  type RefusedWrite,
   reportRejectedBatch,
-  seedInitialValues,
-  standInValue,
   userPanicInfo,
 } from "./core.ts";
+import { reducersReached, resultPayload, standInValue } from "./effects.ts";
 import { isPositiveInt } from "./positive-int.ts";
 import type { EpisodeLogEntry, EpisodeMockPolicy } from "./testkit/episode-log.ts";
 import {
@@ -59,9 +59,9 @@ function settleBatch(
   before: Record<string, unknown>,
   result: Partial<ReturnType<ReducerSpec["apply"]>> | null | undefined,
   slotMetas: Record<string, SlotMetaLike>,
-): { rejected: RefinementRejection[] } | { slots: Record<string, unknown>; emits: EmitSpec[] } {
-  const rejected = batchRejections(result, slotMetas);
-  if (rejected.length > 0) return { rejected };
+): { refused: RefusedWrite[] } | { slots: Record<string, unknown>; emits: EmitSpec[] } {
+  const refused = refusedWrites(result, slotMetas);
+  if (refused.length > 0) return { refused };
   return { slots: { ...before, ...(result?.slots ?? {}) }, emits: result?.emits ?? [] };
 }
 
@@ -212,7 +212,9 @@ export const _stdlibTest = {
       const r = app.reducers.find((x) => x.name === name);
       if (!r) throw new Error(`reducer "${name}" not found`);
       const settled = settleBatch(live, r.apply(live, testPayload(r, event, live)), slots);
-      if ("rejected" in settled) throw new RejectedStep(name, settled.rejected);
+      if ("refused" in settled) {
+        throw new RejectedStep(name, namedRejections(settled.refused, slots));
+      }
       return { slots: settled.slots };
     } finally {
       for (const k of Object.keys(live)) delete live[k];
@@ -300,7 +302,7 @@ export const _stdlibTest = {
     result: {
       slots: Record<string, unknown>;
       emits: { effect: string; args: unknown[] }[];
-      rejected?: RefinementRejection[];
+      rejected?: RefusedWrite[];
     } | null;
     panic: string | null;
     expect: EvaluatedExpect;
@@ -308,9 +310,9 @@ export const _stdlibTest = {
     const { name, target, givenSlots, slotMetas, result, panic, expect } = input;
     // No `?? {}` fallback: without `slotMetas`, a batch that writes a slot must throw here. A compiled reducer lists its refused writes in `rejected`, but a result without that list is checked only against `slotMetas`.
     const settled = settleBatch(givenSlots, result, slotMetas);
-    if ("rejected" in settled) reportRejectedBatch(target, settled.rejected);
+    if ("refused" in settled) reportRejectedBatch(target, settled.refused, slotMetas);
     if (expect.kind === "unevaluated") return unevaluatedExpect(name, expect.panic);
-    if (!("rejected" in settled)) {
+    if (!("refused" in settled)) {
       return compareReducerExpect(name, settled.slots, settled.emits, panic, expect);
     }
     return compareReducerExpect(name, { ...givenSlots }, [], panic, expect);
@@ -336,11 +338,11 @@ export const _stdlibTest = {
 
     const writeSlots = (
       reducerName: string,
-      res: { slots?: Record<string, unknown>; rejected?: RefinementRejection[] } | undefined,
+      res: { slots?: Record<string, unknown>; rejected?: RefusedWrite[] } | undefined,
     ): boolean => {
-      const rejected = batchRejections(res, slots);
-      if (rejected.length > 0) {
-        reportRejectedBatch(reducerName, rejected);
+      const refused = refusedWrites(res, slots);
+      if (refused.length > 0) {
+        reportRejectedBatch(reducerName, refused, slots);
         return false;
       }
       for (const [k, v] of Object.entries(res?.slots ?? {})) live[k] = v;

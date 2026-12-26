@@ -1,6 +1,6 @@
 import type { TileNode } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { _stdlibCore } from "../src/stdlib.ts";
+import * as _stdlibCore from "../src/stdlib.ts";
 import { valueKey } from "../src/tiles/input/_shared.ts";
 import { clientElement, serverElement } from "./helpers/ssr-elements.ts";
 

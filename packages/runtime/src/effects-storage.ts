@@ -1,6 +1,6 @@
 import type { EffectResult } from "./core.ts";
 import { decodeOf, decodeRead } from "./effects-decode.ts";
-import { _stdlibCore, isFileValue } from "./stdlib.ts";
+import { bytesFromText, isFileValue, None, Some, show } from "./stdlib.ts";
 
 type Backend = "localStorage" | "sessionStorage";
 
@@ -25,7 +25,7 @@ function isUntagged(v: unknown): boolean {
 
 function tagOf(v: unknown): unknown {
   // `untag` reads back only padded standard base64 (`BASE64`), which is what `Bytes.show` writes.
-  if (v instanceof Uint8Array) return { $bytes: _stdlibCore.show(v) };
+  if (v instanceof Uint8Array) return { $bytes: show(v) };
   if (isUntagged(v)) return { $float: Object.is(v, -0) ? "-0" : String(v) };
   return v;
 }
@@ -83,7 +83,7 @@ function decodeStored(raw: string): unknown {
 // `Decoder.Bytes` reads it back as those bytes. Any other text, tagged or not, is its UTF-8.
 function bytesOf(raw: string): Uint8Array {
   const stored = raw.startsWith(TAGGED) ? decodedOrUndefined(raw) : undefined;
-  return stored instanceof Uint8Array ? stored : _stdlibCore.bytesFromText(raw);
+  return stored instanceof Uint8Array ? stored : bytesFromText(raw);
 }
 
 function decodedOrUndefined(raw: string): unknown {
@@ -100,7 +100,7 @@ async function readFrom(backend: Backend, input: unknown): Promise<EffectResult>
     const decode = decodeOf(req.decode);
     if (typeof decode === "object") return failed(decode.refused);
     const raw = globalThis[backend].getItem(req.key);
-    if (raw === null) return { kind: "ok", value: _stdlibCore.None };
+    if (raw === null) return { kind: "ok", value: None };
     // The tagged form is JSON's, so a JSON decoding reads it, and `Decoder.Text` delivers the
     // stored text as it is.
     const decoded = await decodeRead(decode, {
@@ -111,7 +111,7 @@ async function readFrom(backend: Backend, input: unknown): Promise<EffectResult>
         `the text under ${JSON.stringify(req.key)} in ${backend} is not a stored value (${String(e)})`,
     });
     if (!decoded.ok) return failed(decoded.message);
-    return { kind: "ok", value: _stdlibCore.Some(decoded.value) };
+    return { kind: "ok", value: Some(decoded.value) };
   } catch (e) {
     return { kind: "err", value: String(e) };
   }
