@@ -128,6 +128,7 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [E0240](./errors.md#e0240-reserved-field-name) | `reserved-field-name` | all | コア |
 | [E0242](./errors.md#e0242-parse-skips-refinement) | `parse-skips-refinement` | all | 標準ライブラリ |
 | [E0243](./errors.md#e0243-bind-on-no-control) | `bind-on-no-control` | tile | フォーム |
+| [E0244](./errors.md#e0244-reserved-attribute) | `reserved-attribute` | tile | 標準ライブラリ |
 | [W0213](./errors.md#w0213-handler-on-inert-tile-warning) | `handler-on-inert-tile` | tile | コア |
 | [W0214](./errors.md#w0214-fmt-placeholder-argument-mismatch-warning) | `fmt-placeholder-argument-mismatch` | all | 標準ライブラリ |
 | [W0216](./errors.md#w0216-selection-beside-bind-warning) | `selection-beside-bind` | tile | フォーム |
@@ -581,5 +582,6 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `446-typing-is-one-episode.kumiki` | type, slot, reducer, tile | コア | [§10.5.1](./runtime.md#_10-5-1-structure-of-an-episode) |
 | `447-caught-panic-in-a-replay.kumiki` | slot, reducer, tile, app | テスト | [§8.6](./testing.md#_8-6-episode-replay) [§10.5.3](./runtime.md#_10-5-3-replay) |
 | `448-confirm-in-app-init.kumiki` | slot, reducer, tile, app | 標準ライブラリ | [§2.6.5](./stdlib.md#_2-6-5-confirm) |
+| `451-existing-dom-contract.kumiki` | type, slot, reducer, tile, fn | 標準ライブラリ | [§2.3.1](./stdlib.md#_2-3-1-構造要素) [§2.3.10](./stdlib.md#_2-3-10-props-の共通仕様) |
 <!-- examples:end -->
 :::

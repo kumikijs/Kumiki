@@ -1,4 +1,5 @@
 import { type Expr, type TileExpr, type TileProp, type UiEventKind, writtenProp } from "../ast.ts";
+import { isDataAttr } from "../data-attrs.ts";
 import { rendersThroughShow } from "../shown-props.ts";
 import { HANDLER_NAMES, handlerReducerName, UI_LIFTS } from "../ui-lifts.ts";
 import { type EnclosingTiles, type EvalCtx, handlerRef, propertyKey, propsKey } from "./context.ts";
@@ -70,6 +71,14 @@ function mergedAria(parts: AriaParts, ctx: EvalCtx, shown: boolean): string | nu
   return `{ ${fields.join(", ")} }`;
 }
 
+/** The `data-*` attributes a tile asked for, each with the text it shows. The renderer reads them under `"data-*"`, which no prop of a program can be named. */
+function dataAttrsJs(attrs: ReadonlyArray<[attr: string, value: Expr]>, ctx: EvalCtx): string {
+  const fields = attrs.map(
+    ([attr, e]) => `${JSON.stringify(attr)}: ${showAttrJs(jsOfExpr(e, ctx), e, ctx.gen)}`,
+  );
+  return `{ ${fields.join(", ")} }`;
+}
+
 /** A prop's value as the renderer reads it: as its text where it renders as text. */
 function propJs(tile: string, name: string, e: Expr, ctx: EvalCtx): string {
   const js = jsOfExpr(e, ctx);
@@ -118,12 +127,17 @@ export function propsFor(
 ): string {
   const entries: string[] = [];
   const aria: AriaParts = { map: null, direct: [] };
+  const data: Array<[attr: string, value: Expr]> = [];
 
   const block = blockOf(t, ctx);
   for (const p of block) {
     if (HANDLER_NAMES.has(p.name)) continue;
     if (isNotPropData(t.name, p.name)) continue;
     if (collectAria(p.name, p.value, aria)) continue;
+    if (isDataAttr(p.name)) {
+      data.push([p.name, p.value]);
+      continue;
+    }
     entries.push(`${propsKey(p.name)}: ${propJs(t.name, p.name, p.value, ctx)}`);
   }
 
@@ -166,7 +180,8 @@ export function propsFor(
     const written = writtenProp(t, a.name, block);
     if (written === undefined || written.value !== a.value) continue;
     if (collectAria(a.name, written.value, aria)) continue;
-    entries.push(`${propsKey(a.name)}: ${propJs(t.name, a.name, written.value, ctx)}`);
+    if (isDataAttr(a.name)) data.push([a.name, written.value]);
+    else entries.push(`${propsKey(a.name)}: ${propJs(t.name, a.name, written.value, ctx)}`);
     elProps.push(`${propertyKey(a.name)}: ${jsOfExpr(written.value, ctx)}`);
   }
   const ariaJs = mergedAria(aria, ctx, true);
@@ -174,6 +189,7 @@ export function propsFor(
     entries.push(`aria: ${ariaJs}`);
     elProps.push(`aria: ${mergedAria(aria, ctx, false)}`);
   }
+  if (data.length > 0) entries.push(`"data-*": ${dataAttrsJs(data, ctx)}`);
   if (elProps.length > 0) {
     entries.push(`el: { ${elProps.join(", ")} }`);
   }

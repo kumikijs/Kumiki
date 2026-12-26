@@ -6,10 +6,12 @@ import {
   builtinPropTypes,
   builtinsTaking,
   COMMON_PROPS,
+  CONTAINER_ELEMENTS,
   isBuiltinProp,
   ownBuiltinProps,
 } from "../builtin-props.ts";
 import { BUILTIN_TILES, contentArg } from "../builtins.ts";
+import { isRuntimeAttr } from "../data-attrs.ts";
 import { HANDLER_NAMES } from "../ui-lifts.ts";
 import { checkAgainst } from "./against.ts";
 import { bindNamesNoPlace, refusesStrict } from "./bind.ts";
@@ -271,8 +273,44 @@ function checkPropType(
     case "Style":
       checkStyleBlock(value, sym, errors, ctx);
       return;
+    case "Element":
+      checkElementName(value, sym, errors, ctx);
+      return;
     default:
       checkAgainst(value, prim(want, value.pos), sym, errors, ctx);
+  }
+}
+
+// Any `Text` is taken, and a name written out is held to the list: one the renderer does not know
+// is drawn as the `div` the container is without it.
+function checkElementName(value: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): void {
+  checkAgainst(value, prim("Text", value.pos), sym, errors, ctx);
+  const names: readonly string[] = CONTAINER_ELEMENTS;
+  forEachBranch(value, sym, ctx, (name) => {
+    if (name.kind !== "Str" || names.includes(name.value)) return;
+    pushMismatch(
+      errors,
+      "E0201",
+      `as="${name.value}" is not one of ${names.join(" / ")}; the tile would render a <div>`,
+      name.pos,
+    );
+  });
+}
+
+/** Reports each `data-*` prop named as the runtime names the attributes it writes for itself. */
+export function checkRuntimeAttrs(t: TileExpr & { kind: "TileCall" }, errors: KumikiError[]): void {
+  const written = [
+    ...t.args.flatMap((a) => (a.name === undefined ? [] : [{ name: a.name, pos: a.namePos }])),
+    ...t.props,
+  ];
+  for (const { name, pos } of written) {
+    if (!isRuntimeAttr(name)) continue;
+    errors.push({
+      code: "E0244",
+      kind: "reserved-attribute",
+      message: `"${name}" is named as the attributes the runtime writes and reads back are: name it without "kumiki-" (see docs/spec/stdlib.md)`,
+      pos,
+    });
   }
 }
 

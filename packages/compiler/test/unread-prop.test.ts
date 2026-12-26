@@ -73,6 +73,7 @@ describe("a prop something reads", () => {
     ["a prop held with _ for -", 'box(text("a")) {max_w: 200, pad_x: "md"}'],
     ["a common prop", 'text("a") {class: "a", id: "b", test-id: "c", role: "note", key: 1}'],
     ["an ARIA attribute", 'text("a") {aria-live: "polite", aria: {hidden: true}}'],
+    ["a data attribute", 'text("a") {data-ready: true}'],
     ["a state style", 'box(text("a")) {hover: {bg: "surface"}}'],
     ["a prop of its own", 'grid(text("a")) {cols: 2, rows: 1}'],
   ])("is not reported: %s", (_, tile) => {

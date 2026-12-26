@@ -185,6 +185,26 @@ describe("each aria-* the call site writes is merged on its own", () => {
   });
 });
 
+describe("each data-* the call site writes is merged on its own", () => {
+  it("beside the tile's, over the one it has the name of, and in $el as written", async () => {
+    const { app, root } = await mountSource(
+      program(
+        [
+          'tile Key = button(text="Key", data-key="add", data-on=false)',
+          'reducer hit on=ui.click(Key) do= log := log + $el.data-key + ($el.data-on || false).show + ";"',
+        ],
+        "Key {data-on: one}",
+      ),
+    );
+    for (const page of [root, await served(app)]) {
+      const key = find(page, "button");
+      expect([key.getAttribute("data-key"), key.getAttribute("data-on")]).toEqual(["add", "true"]);
+    }
+    click(root, "Key");
+    expect(app.live?.log).toBe("addtrue;");
+  });
+});
+
 describe("a call-site class replaces the tile's whole", () => {
   // `class` is one prop, so a call site's value replaces the tile's rather than adding to it.
   it("on the client and the served page", async () => {

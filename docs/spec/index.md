@@ -128,6 +128,7 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | [E0240](./errors.md#e0240-reserved-field-name) | `reserved-field-name` | all | core |
 | [E0242](./errors.md#e0242-parse-skips-refinement) | `parse-skips-refinement` | all | stdlib |
 | [E0243](./errors.md#e0243-bind-on-no-control) | `bind-on-no-control` | tile | forms |
+| [E0244](./errors.md#e0244-reserved-attribute) | `reserved-attribute` | tile | stdlib |
 | [W0213](./errors.md#w0213-handler-on-inert-tile-warning) | `handler-on-inert-tile` | tile | core |
 | [W0214](./errors.md#w0214-fmt-placeholder-argument-mismatch-warning) | `fmt-placeholder-argument-mismatch` | all | stdlib |
 | [W0216](./errors.md#w0216-selection-beside-bind-warning) | `selection-beside-bind` | tile | forms |
@@ -581,5 +582,6 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `446-typing-is-one-episode.kumiki` | type, slot, reducer, tile | core | [§10.5.1](./runtime.md#_10-5-1-structure-of-an-episode) |
 | `447-caught-panic-in-a-replay.kumiki` | slot, reducer, tile, app | testing | [§8.6](./testing.md#_8-6-episode-replay) [§10.5.3](./runtime.md#_10-5-3-replay) |
 | `448-confirm-in-app-init.kumiki` | slot, reducer, tile, app | stdlib | [§2.6.5](./stdlib.md#_2-6-5-confirm) |
+| `451-existing-dom-contract.kumiki` | type, slot, reducer, tile, fn | stdlib | [§2.3.1](./stdlib.md#_2-3-1-structural-elements) [§2.3.10](./stdlib.md#_2-3-10-common-specification-of-props) |
 <!-- examples:end -->
 :::

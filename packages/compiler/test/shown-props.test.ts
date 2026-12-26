@@ -5,6 +5,7 @@ import { withApp } from "./helpers/programs.ts";
 
 type Props = Record<string, unknown> & {
   aria?: Record<string, unknown>;
+  "data-*"?: Record<string, unknown>;
   el?: Record<string, unknown>;
 };
 
@@ -53,6 +54,12 @@ describe("a caption or an ARIA value is handed to the renderer as its show", () 
       name: "an aria-* written on its own",
       defs: `tile App = column(text("x")) {aria-description: ${HI}}`,
       read: (p: Props) => p.aria?.["aria-description"],
+      want: HI_SHOWN,
+    },
+    {
+      name: "a data-* attribute",
+      defs: `tile App = column(text("x")) {data-raw: ${HI}}`,
+      read: (p: Props) => p["data-*"]?.["data-raw"],
       want: HI_SHOWN,
     },
     {

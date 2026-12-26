@@ -1,0 +1,49 @@
+# A page drawn to a markup contract it does not own: a stylesheet and a test
+# suite written for the same calculator in other frameworks select by element
+# and by plain `data-*` attribute, `section.calculator > output` and
+# `[data-testid="key-add"][data-active="true"]`. `as` picks the element of a
+# container, and a prop spelled `data-*` is that attribute, its value's `show`.
+
+type Op = Add | Subtract
+
+slot shown   : Int        = 0
+slot pending : Option(Op) = None
+
+fn symbol(op: Op) -> Text = match op with | Add -> "+" | Subtract -> "-"
+fn slug(op: Op)   -> Text = match op with | Add -> "add" | Subtract -> "subtract"
+
+# `$el` carries the attribute's value as it was written, an `Op` here.
+reducer choose on=ui.click(Key) do= pending := Some($el.data-op)
+reducer count  on=ui.click(One) do=
+    shown   := if pending == Some(Subtract) then shown - 1 else shown + 1
+    pending := None
+
+tile Key in=Op = button(text=symbol($1))
+                     {class: "key", data-op: $1, data-testid: "key-" + slug($1),
+                      data-active: pending == Some($1)}
+
+tile One = button(text="1", class="key", data-testid="key-1")
+
+tile Calculator =
+    region(
+        box(text(shown.show)) {as: "output", class: "display", aria-live: "polite"},
+        row(
+            for op in [Add, Subtract] Key(op),
+            One))
+    {as: "section", class: "calculator", aria-label: "Calculator"}
+
+tile App = page(
+               box(heading("Calculator")) {as: "header"},
+               Calculator)
+           {as: "main", data-ready: true}
+
+app Contract
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+# A tile-test states a `data-*` attribute as any other named argument.
+test key-marks-the-pending =
+    tile-test Key
+        given = {in: Add, slots: {pending: Some(Add)}}
+        expect = button(text="+", data-testid="key-add", data-active=true)

@@ -87,6 +87,44 @@ const BOTH_PATHS: Row[] = [
     claim: { attrs: { "aria-label": "Main" } },
   },
   {
+    name: "a data-* prop is an attribute, wherever it is written",
+    tile: 'button(text="x", data-testid="add") {data-row: "7"}',
+    claim: { attrs: { "data-testid": "add", "data-row": "7" } },
+  },
+  {
+    name: "a data-* value is written as its show, a Bool as true or false and a Bytes as its base64",
+    tile: 'text("x") {data-on: true, data-off: 1 > 2, data-raw: Bytes.from-text("hi")}',
+    claim: { attrs: { "data-on": "true", "data-off": "false", "data-raw": "aGk=" } },
+  },
+  {
+    name: "a prop that is not spelled data-* stays off the element",
+    tile: 'text("x") {data: "a", database: "b"}',
+    claim: { attrs: { data: null, database: null, "data-0": null } },
+  },
+  {
+    name: "a map under a name of the runtime's own spelling writes no attribute",
+    tile: 'text("x") {_data: {"onclick": "x()", "data-kumiki-tile": "y", "data-z": "z"}}',
+    claim: { attrs: { onclick: null, "data-kumiki-tile": "text", "data-z": null } },
+  },
+  {
+    name: "a container drawn as an output has no form to reset it",
+    tile: 'form(box(text("x")) {as: "output"})',
+    claim: { at: "output", attrs: { form: "" }, text: "x" },
+  },
+  {
+    name: "a container is the element `as` names",
+    tile: 'region(text("x")) {as: "section", class: "calculator"}',
+    claim: {
+      tag: "section",
+      attrs: { class: "calculator", "data-kumiki-tile": "region", form: null },
+    },
+  },
+  {
+    name: "a container is a div where `as` is data that names no element of the list",
+    tile: 'box(text("x")) {as: "scr" + "ipt"}',
+    claim: { tag: "div", text: "x" },
+  },
+  {
     name: "test-id becomes the attribute the testing spec queries",
     tile: 'column(text("x")) {test-id: "add-btn"}',
     claim: { attrs: { "data-kumiki-test": "add-btn" } },

@@ -1,11 +1,15 @@
+import type { TileRenderer } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { click, find, mountApp, tick } from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
 /** Mount `defs` with `Probe` at every path; `flip` clicks the button reading "flip". */
-async function mountProbe(defs: string): Promise<{ root: HTMLElement; flip: () => Promise<void> }> {
-  const { root } = mountApp(await loadSource(withApp(defs, "Probe")));
+async function mountProbe(
+  defs: string,
+  options: Parameters<typeof mountApp>[1] = {},
+): Promise<{ root: HTMLElement; flip: () => Promise<void> }> {
+  const { root } = mountApp(await loadSource(withApp(defs, "Probe")), options);
   return {
     root,
     flip: async () => {
@@ -120,6 +124,25 @@ tile Probe = column(
     expect(text.getAttribute("aria-label")).toBe(null);
   });
 
+  it("rewrites a data-* attribute in place, and re-creates a container whose `as` changed", async () => {
+    const { root, flip } = await mountProbe(`
+slot lit : Bool = false
+reducer flip on=ui.click(Flip) do= lit := !lit
+tile Flip  = button(text="flip")
+tile Probe = column(
+               Flip,
+               box(text("x") {data-lit: lit}) {as: if lit then "nav" else "aside"})
+`);
+    const shape = () => {
+      const box = find(root, '[data-kumiki-tile="box"]');
+      return [box.tagName, find(box, "[data-lit]").getAttribute("data-lit"), box.textContent];
+    };
+    expect(shape()).toEqual(["ASIDE", "false", "x"]);
+    await flip();
+    expect(shape()).toEqual(["NAV", "true", "x"]);
+    expect(root.querySelector("aside")).toBe(null);
+  });
+
   it("disables a control in place", async () => {
     const { root, flip } = await mountProbe(BOUND);
     const input = find<HTMLInputElement>(root, '[data-kumiki-tile="input"]');
@@ -151,6 +174,28 @@ tile Probe = column(
     await flip();
     expect(save.disabled).toBe(false);
     expect(save.querySelector('[data-kumiki-tile="spinner"]')).toBe(null);
+  });
+
+  it("keeps the element a host's renderer drew a container as, and what was typed in it", async () => {
+    const box: TileRenderer<"box"> = (node, ctx) => {
+      const el = document.createElement("section");
+      for (const child of node.children) el.appendChild(ctx.render(child));
+      return el;
+    };
+    const { root, flip } = await mountProbe(
+      `
+slot wide : Bool = false
+reducer flip on=ui.click(Flip) do= wide := !wide
+tile Flip  = button(text="flip")
+tile Probe = column(Flip, box(input(placeholder="note")) {pad: if wide then 8 else 4})
+`,
+      { tiles: { box } },
+    );
+    const input = find<HTMLInputElement>(root, "section input");
+    input.value = "typed";
+    await flip();
+    expect(find(root, "section input")).toBe(input);
+    expect(input.value).toBe("typed");
   });
 
   it("keeps the same spinner element while the label changes", async () => {
