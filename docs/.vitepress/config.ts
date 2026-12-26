@@ -7,6 +7,7 @@ import { codeTableProblems } from "./code-table";
 import { exampleTableProblems } from "./example-table";
 import { runTogetherProblems } from "./line-breaks";
 import { registeredTools } from "./registered-tools";
+import { sectionParityProblems } from "./section-parity";
 import { toolListProblems, toolTableProblems } from "./tool-table";
 
 // Node's ESM loader evaluates this config and cannot import the .ts entry of @kumikijs/syntax,
@@ -53,6 +54,10 @@ export default defineConfig({
       throw new Error(
         `The tables of MCP tools disagree with what @kumikijs/mcp registers:\n${toolProblems.join("\n")}`,
       );
+    }
+    const parity = sectionParityProblems(md, site.site.locales, site.pages, read);
+    if (parity.length > 0) {
+      throw new Error(`The spec's locales differ in their sections:\n${parity.join("\n")}`);
     }
     const spans = escapedBacktickProblems(md, site.pages, read);
     if (spans.length > 0) {
