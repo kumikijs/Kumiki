@@ -134,6 +134,7 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | [W0217](./errors.md#w0217-name-beside-group-warning) | `name-beside-group` | tile | forms |
 | [W0218](./errors.md#w0218-shadowed-sub-route-warning) | `shadowed-sub-route` | tile | routing |
 | [W0219](./errors.md#w0219-unreachable-nested-arm-warning) | `unreachable-nested-arm` | type | core |
+| [W0220](./errors.md#w0220-unproven-type-match-warning) | `unproven-type-match` | all | core |
 | [W0223](./errors.md#w0223-unfilled-path-param-warning) | `unfilled-path-param` | reducer | routing |
 | [W0224](./errors.md#w0224-unknown-style-token-warning) | `unknown-style-token` | tile | style |
 | [E0301](./errors.md#e0301-missing-capability) | `missing-capability` | effect | stdlib |

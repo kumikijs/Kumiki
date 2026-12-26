@@ -1698,6 +1698,25 @@ It is a warning, because the program runs as it is parsed: a statement or tile `
 
 **Fix**: Close the inner `match` off as the message says, so that the arm is the outer `match`'s, or delete the arm if it was meant for the inner one.
 
+### W0220 `unproven-type-match` (warning)
+
+A value lands where a type is declared, the comparison of the two types found no mismatch, and it stopped before its end, so there may be one past the point it reached. It happens only between two different types of which one applies a generic that nests its parameter deeper at every level: each level is a pair of types not met before, and the comparison counts a bounded number of them ([Language §1.3.6](./language.md#_1-3-6-invariants)). In
+
+```kumiki
+type G(T) = Leaf(T) | Node(G(List(T)))
+type H(T) = Leaf(T) | Node(H(List(T)))
+
+fn convert(g: G(Int)) -> H(Int) = g
+```
+
+`G(Int)` and `H(Int)` match at every level compared, and there is always another level.
+
+> `Cannot prove that <actual> fits <declared>: they nest their type arguments deeper at every level, and comparing them stopped after 64 levels with no mismatch found`
+
+It is a warning, because nothing was found wrong: the value is taken as fitting, and the program builds. It is reported at the value, wherever an [E0201](#e0201-type-mismatch) or an [E0202](#e0202-emit-arg-type-mismatch) would be, and says which two types to compare by hand. A mismatch met before the bound is that error, as for any other two types. Where no type is declared for branches or list items, they are compared with one another, and one whose comparison with the first stopped is given the first one's type and reported in the same words. So is a scrutinee read as the union that has every arm's tag, and the init of a `fold` read as the type its fragment answers.
+
+**Fix**: declare both places with one generic. Two applications of one generic are compared by their arguments, which always ends. Where the two are meant to differ, check by hand that they agree at every level.
+
 ### W0223 `unfilled-path-param` (warning)
 
 `navigate` or `navigate-replace` is given a path with a `{name}` that its `params` does not fill ([Routing §3.3.3](./routing.md#_3-3-3-dynamic-path-construction)). The app goes to the path with the braces still in it, which no route is likely to match.

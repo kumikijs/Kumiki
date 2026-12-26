@@ -5,7 +5,7 @@ import { BUILTIN_TILES, contentArg } from "../builtins.ts";
 import { checkAgainst } from "./against.ts";
 import { bindNamesNoPlace } from "./bind.ts";
 import { type Ctx, type KumikiError, propOf, type SymbolTable } from "./context.ts";
-import { letInScope, pushMismatch } from "./expr.ts";
+import { fits, letInScope, pushMismatch } from "./expr.ts";
 import { inferType, prim } from "./infer.ts";
 import { armScope } from "./patterns.ts";
 
@@ -356,7 +356,7 @@ export function checkSelectBind(
   const checkWrites = (option: TypeExpr | null, pos: Pos): void => {
     const record = unaliasType(option, sym);
     const value = record?.kind === "TypeRecord" ? recordFieldType(record, "value") : null;
-    if (value === null || isOpaque(value, sym) || assignable(value, bound, sym)) return;
+    if (value === null || isOpaque(value, sym) || fits(value, bound, pos, sym, errors)) return;
     pushMismatch(
       errors,
       "E0201",
