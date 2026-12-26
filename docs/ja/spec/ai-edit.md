@@ -213,8 +213,9 @@ kumiki spec language         # 仕様文書 1 つ（ファイル名で指定）
 | `removed` | `remove --cascade` のみ：op が削除したすべての定義。要求された定義が先頭（[§9.4.1](#_9-4-1-pre-check-at-op-issuance)） |
 | `bodies` | `remove` のみ：op が削除したすべての定義を `{layer, name, body, text, after, gap, last}` として記録する。要求された定義が先頭。削除時点の本体、remove が切り取ったとおりのテキスト（定義が占めていた行をコメントも含めて。そのどれかをその時点でまだ他の定義が共有していた場合は、最初のトークンから最後のトークンまで）、ファイル内でその直前にあった定義（`after`。最初の定義には無い）、その定義の終わり（またはファイルの先頭）からこの定義の最初の行までの間にあった行の数（`gap`。その定義が終わる行から始まっていた場合は 0）、そして最後の行が改行の無いままファイルを終えていたときの `last: true`（その行で後に続く別の定義がファイルを終えていた場合も含む。そうでなければ無い）である。`patch revert` はこれを復元する（[§9.4.1](#_9-4-1-pre-check-at-op-issuance)） |
 | `with` | `add` のみ：同じ op で追加される他の定義 `{layer, name, body}`。cascade の revert が依存元を復元する手段 |
+| `reverts` | `patch revert` が記録する op のみ：それが取り消す op の `op-id`。`remove` を取り消す `add` は、同じ名前の別の定義ではなく、その `remove` が取り除いた定義を戻す（[§9.5.3](#_9-5-3-names-at-display-time)）。`patch apply` はこれを引き継がない。記録する op も名指しされた op も、書き込み先のログでは自身の id を持つからである |
 
-`with` と `bodies` は `layer`・`name`・`body` が文字列であるオブジェクトの配列、`removed` は op 自身の定義で始まる修飾名の配列、`prev` は `replace` または `edit` の文字列でなければならない（`prev` を持つのはこの 2 つの op だけである）。`text`・`after`・`gap`・`last` のどれかを持つ `bodies` の要素は `text` と `gap` を持ち、`text` と `after` は文字列、`gap` は 0 以上の整数、`last` は真偽値である。これに反する patch ファイルの op は、何も書き込む前に、そのフィールドを名指しして拒否される。これに反する op ログの行は、そのフィールド、ログ、行を名指しするエラーになる（§9.2.2）。
+`with` と `bodies` は `layer`・`name`・`body` が文字列であるオブジェクトの配列、`removed` は op 自身の定義で始まる修飾名の配列、`prev` は `replace` または `edit` の文字列でなければならない（`prev` を持つのはこの 2 つの op だけである）。op ログでは `reverts` は文字列でなければならない。`text`・`after`・`gap`・`last` のどれかを持つ `bodies` の要素は `text` と `gap` を持ち、`text` と `after` は文字列、`gap` は 0 以上の整数、`last` は真偽値である。これに反する patch ファイルの op は、何も書き込む前に、そのフィールドを名指しして拒否される。これに反する op ログの行は、そのフィールド、ログ、行を名指しするエラーになる（§9.2.2）。
 
 `<layer> <name>` で始まらない `prev` は、以前のバージョンが記録したとおり定義の本体を持っており、`patch revert` はそれを `replace` の body として書き戻す。`prev` 無しで記録された `replace` や `edit` の `patch revert` は、ログがその定義について持つ直近の body を使う。そこにある tile や type の body が節やパラメータを書いていなければ、`replace` と同じく定義が持つものが残る。`<layer> <name>` で始まる、定義全体であるログの body は、その定義を名指しして拒否され、何も書き込まれない。
 
@@ -311,11 +312,11 @@ hash にはどの定義の名前も含まれない。定義自身の名前は除
 
 `kumiki view` で取り出すと hash は人間可読名に戻される（**ラベル**）。
 
-rename が動かすのはラベルであり、定義ではない。remove は定義を終わらせる：その後にその名前で add された定義や、その名前へ rename された定義は、別の定義である。`kumiki rename slot.count total` の後は次のようになる：
+rename が動かすのはラベルであり、定義ではない。remove は定義を終わらせる：その後にその名前で add された定義や、その名前へ rename された定義は、別の定義である。同じ定義を戻すのはその remove の `kumiki patch revert` だけで、それが記録する `add` が `reverts` でそのことを示す（§9.3.2）。したがって remove をまたいで op を逆順に取り消せる。remove を取り消した後は、それより前の op の `patch revert` は、定義が一度も無くならなかったかのように作用し、`view --history` は remove より前の op、remove、復元を列挙する。2 回以上取り消された remove はそのたびに写しを戻すので、その定義は、まだファイルにある写しのうち最後に戻されたものになる。ほかの写しはそのまま残り、定義が終わるのは写しがすべて無くなったときである。`kumiki rename slot.count total` の後は次のようになる：
 
 - `kumiki view --history slot.total` は、定義が `slot.count` だった間の op（定義を add した op まで遡る）、rename、その後の op を順に列挙する。以前に `slot.total` という名前で、remove された定義の op も列挙されたままである。`slot.count` は、その名前の履歴として、その名前で行われた op を引き続き列挙する。以前に `slot.count` という名前で remove された定義の op もそこに含まれるが、`slot.total` はそれらを列挙しない。
 - rename より前の op を `kumiki patch revert` すると、その定義の現在の名前に対して作用する。`slot.count` の `replace` を revert すると、以前の本体が `slot.total` に復元される。その後に別の定義が `slot.count` という名前を取っていても同じである。以前の本体は、op ログがそれを記録した時点で定義が持っていた名前で探される。その本体が定義自身を名指す箇所、すなわち自身の名前と、自身への各参照（再帰する型や fn）は、rename が書き換えるのと同じ位置で、定義の現在の名前で書かれる。したがって復元された本体は、以前の名前を今持っている定義ではなく、自身を参照する。
-- 後の op が remove した定義に対する op を `kumiki patch revert` すると、何も書き込む前に拒否され、定義を終わらせた op が名指しされる：`patch revert: <op> replaced slot.count, which is no longer in the file: <op> removed slot.count; nothing was written`。現在その名前を何が持っていても同じである：その後にその名前で add された定義やその名前へ rename された定義は別の定義であり、remove を revert して戻された定義も、op ログにとっては別の定義である。
+- 後の op が remove した定義に対する op を `kumiki patch revert` すると、何も書き込む前に拒否され、定義を終わらせた op が名指しされる：`patch revert: <op> replaced slot.count, which is no longer in the file: <op> removed slot.count; nothing was written`。その remove が取り消されるまでは、現在その名前を何が持っていても同じであり、その後にその名前で add された定義やその名前へ rename された定義も含む。`reverts` が存在する前に記録された復元は何を取り消したかを示さないので、そこでは remove された定義は終わったままである。
 
 ## 9.6 エラーコードと自動修復
 

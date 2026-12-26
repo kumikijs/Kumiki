@@ -99,9 +99,9 @@ describe("an op log whose last line is torn", () => {
     expect(readOpLog(file, report)).toEqual([]);
     expect(reported).toEqual([at(1)]);
 
-    const id = addDef(file, "slot", "b", "Int = 0", report);
+    const { opId } = addDef(file, "slot", "b", "Int = 0", report);
 
-    expect(logLines().map((e) => e["op-id"])).toEqual([id]);
+    expect(logLines().map((e) => e["op-id"])).toEqual([opId]);
     expect(logLines()[0]?.["parent-ops"]).toEqual([]);
     expect(reported).toEqual([at(1), at(1)]);
   });
