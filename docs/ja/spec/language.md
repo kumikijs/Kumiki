@@ -640,7 +640,8 @@ issue.copy(status=Done, priority=High)
 | `$el` | イベント発火元 tile の `{...}` props |
 | `$event` | イベントペイロード |
 | `$route` | route.enter / route.leave / route.error 時の Route と、link のプリフェッチ対象 — それ以外では束縛されない（[ルーティング §3.4](./routing.md#_3-4-ルートライフサイクル)）。他の reducer は `route` slot を読む |
-| `$now` | 現在時刻 |
+
+これ以外の `$` の名前は束縛されない。現在時刻は `now` である（[stdlib.md §2.4.2](./stdlib.md#_2-4-2-時刻)）ので、`$now` は未定義の参照（**E0103**）になる。
 
 > **`effect-event` のトリガはこれらの名前を束縛できない。** コンパイラは `$el` / `$event` / `$route` をどの reducer の body にも宣言し、種にはトリガのペイロードが持っている値を使う。したがってこの名前を取る束縛は同じ名前の2つ目の宣言になり、`on=load.ok($el, _)` は **E0121** である。番号付きの束縛はこれまでどおり束縛できる — 他に宣言する者がいないからである。
 
