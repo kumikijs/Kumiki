@@ -16,7 +16,7 @@ import { CapabilityManifestError } from "@kumikijs/compiler/node";
 export type Diagnostic = JsonDiagnostic;
 
 export const DIAGNOSTIC_SHAPE =
-  'Each diagnostic is `{code, kind, message, line, col, severity}`, and in a program of several files also `file`, whose line `line` is; `severity` is `"error"` (the file fails `check`, and `build` too unless only a `strict*` toggle surfaced it) or `"warning"` (advisory: reported, but fails neither; docs/spec/errors.md). Some also carry one of the fields naming which repair applies (the one `kumiki_fix` decides by), set only where it applies: `unrendered` on E0129, `accessor` on E0218, `endedScope` or `laterScope` on E0103, and `untaggedType` on E0116; branch on it rather than on the wording of the message.';
+  'Each diagnostic is `{code, kind, message, line, col, severity}`, and in a program of several files also `file`, whose line `line` is; `severity` is `"error"` (the file fails `check`, and `build` too unless only a `strict*` toggle surfaced it) or `"warning"` (advisory: reported, but fails neither; docs/spec/errors.md). Some also carry one of the fields naming which repair applies (the one `kumiki_fix` decides by), set only where it applies: `unrendered` on E0129, `accessor` on E0218, `endedScope` or `laterScope` on E0103, `untaggedType` on E0116, and `nearestSection` on E0714; branch on it rather than on the wording of the message.';
 
 export type ToolText = { content: { type: "text"; text: string }[] };
 
@@ -110,6 +110,8 @@ export function serialiseFixFromTest(o: FixFromTestOutcome): Record<string, unkn
         compileFixes: o.compileFixes,
         ...(o.compileErrors ? { compileErrors: toDiagnostics(o.compileErrors) } : {}),
       };
+    case "test-changed":
+      return { ...base, failingTest: o.failingTest, ...withCompileFixes };
     case "not-found":
       return { ...base, availableTests: o.availableTests, ...withCompileFixes };
     case "already-pass":

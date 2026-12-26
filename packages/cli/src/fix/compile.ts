@@ -395,6 +395,19 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
     },
   ],
   ["E0124", () => ({ reason: "e0124-type-arguments-unknown" })],
+  [
+    "E0714",
+    (err, store) => {
+      const section = err.nearestSection;
+      const written = identifierAt(store, err.pos);
+      if (section === undefined || written === null) return { reason: "e0714-no-single-section" };
+      return {
+        description: `replace "${written}" with "${section}" at ${placeOf(err.pos)}`,
+        apply: (text) => replaceAt(text, err.pos, written, section),
+        anchor: { kind: "span", pos: err.pos },
+      };
+    },
+  ],
 ]);
 
 /** `text`, a whole program, with a `NotFound` tile at the start of the file its app is in. */
@@ -443,7 +456,7 @@ const ANCHOR_TIER: Record<PatchAnchor["kind"], number> = { span: 0, line: 1, reg
  * `region` tier, or two spans at one position) keep the plan's order. A `region` patch must not
  * depend on that order; see `PatchAnchor`.
  */
-function applicationOrder(patches: AutoPatch[]): AutoPatch[] {
+function applicationOrder<P extends AutoPatch>(patches: P[]): P[] {
   return [...patches].sort((a, b) => {
     const tier = ANCHOR_TIER[a.anchor.kind] - ANCHOR_TIER[b.anchor.kind];
     if (tier !== 0) return tier;
@@ -487,6 +500,8 @@ export function planFix(
 export type FixApplyResult = {
   /** Number of patches actually applied. `0` when the file was already clean or nothing was auto-fixable. */
   applied: number;
+  /** Those patches. */
+  written: CompilePatch[];
   approved: number;
   /** Source before writing. Equal to `after` when `applied === 0`. */
   before: string;
@@ -512,6 +527,7 @@ function nothingWritten(
 ): Omit<FixApplyResult, "remaining"> & { applied: 0 } {
   return {
     applied: 0,
+    written: [],
     approved,
     before,
     after: before,
@@ -530,18 +546,12 @@ export function applyFixPlan(
   if (plan.patches.length === 0) {
     return { ...nothingWritten(plan, before), remaining: plan.errors };
   }
-  let after = before;
-  let applied = 0;
-  for (const p of applicationOrder(plan.patches)) {
-    const next = p.apply(after);
-    if (next !== after) applied += 1;
-    after = next;
-  }
-  if (applied === 0) {
+  const planned = compose(before, plan.patches);
+  if (planned.written.length === 0) {
     return { ...nothingWritten(plan, before), remaining: plan.errors };
   }
   // Before the gate: a repair the lock refuses is refused whatever the gate would say, unchecked.
-  const locked = touchedLockViolation(path, before, after);
+  const locked = touchedLockViolation(path, before, planned.after);
   if (locked !== undefined) {
     return {
       ...nothingWritten(plan, before),
@@ -549,7 +559,11 @@ export function applyFixPlan(
       blocked: { reason: "locked", message: locked },
     };
   }
-  const gate = gateComposed(plan.errors, after, capabilities);
+  const full = gateComposed(plan.errors, planned.after, capabilities);
+  const { gate, after, written, setAside } = (full.blocked?.reason === "introduced"
+    ? withoutExposingRenames(plan, before, capabilities)
+    : undefined) ?? { gate: full, ...planned, setAside: [] };
+  const applied = written.length;
   if (gate.blocked !== undefined) {
     return {
       ...nothingWritten(plan, before),
@@ -565,13 +579,54 @@ export function applyFixPlan(
   }
   return {
     applied,
+    written,
     approved: applied,
     before,
     after,
     remaining: gate.remaining,
     warnings: gate.warnings,
-    skipped: plan.skipped,
+    skipped: [...plan.skipped, ...setAside],
   };
+}
+
+/** `before` with `patches` applied, and those of them that changed it. */
+function compose(
+  before: string,
+  patches: CompilePatch[],
+): { after: string; written: CompilePatch[] } {
+  let after = before;
+  const written: CompilePatch[] = [];
+  for (const p of applicationOrder(patches)) {
+    const next = p.apply(after);
+    if (next !== after) written.push(p);
+    after = next;
+  }
+  return { after, written };
+}
+
+/**
+ * The checker reads nothing inside a test section it does not know, so a rename to one it does can
+ * be what shows it an error there. Leaves out each rename that does, so that the rest of the plan is
+ * written; absent when nothing can be.
+ */
+function withoutExposingRenames(plan: FixPlan, before: string, capabilities: string[]) {
+  const attempt = (patches: CompilePatch[]) => {
+    const composed = compose(before, patches);
+    return { ...composed, gate: gateComposed(plan.errors, composed.after, capabilities) };
+  };
+  const kept = plan.patches.filter((p) => p.code !== "E0714");
+  const setAside: SkipReason[] = [];
+  for (const rename of plan.patches.filter((p) => p.code === "E0714")) {
+    if (attempt([...kept, rename]).gate.blocked === undefined) {
+      kept.push(rename);
+    } else {
+      const { code, message, diagnostic } = rename;
+      setAside.push({ code, reason: "e0714-section-has-errors", message, diagnostic });
+    }
+  }
+  if (setAside.length === 0) return undefined;
+  const rest = attempt(kept);
+  return rest.gate.blocked === undefined ? { ...rest, setAside } : undefined;
 }
 
 /** Why a write `fix` made did not land; each member is the field it becomes on the result. */
