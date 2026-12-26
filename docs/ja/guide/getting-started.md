@@ -53,9 +53,9 @@ kumiki build app.kumiki ./out
 #   tiles-input-button, tiles-text-heading, tiles-input-shared)
 ```
 
-`out/index.html` はそのままブラウザで開けます。`runtime/` にはこのアプリが触るものしか入りません。tile ファミリ単位ではなく tile 単位で分かれているので、カウンターが受け取るのは button と heading だけで、残り 15 個の tile は入りません。gzip で約 26KB です。ルーティングもテーブルも effect も使わないアプリには、そのためのコードは含まれません。
+`out/index.html` はそのままブラウザで開けます。`runtime/` にはこのアプリが触るものしか入りません。tile ファミリ単位ではなく tile 単位で分かれているので、カウンターが受け取るのは button と heading だけで、残り 15 個の tile は入りません。gzip で約 25KB です。ルーティングもテーブルも effect も使わないアプリには、そのためのコードは含まれません。
 
-`--bundle` を付けると `app.js` とそれらのモジュールを 1 つの minify 済みファイルに結合します（`runtime/` は出力されません）。カウンターで gzip 約 15KB になりますが、`app.js` の可読性と、再訪者がキャッシュを使い回せる `runtime/` を手放すことになります。
+`--bundle` を付けると `app.js` とそれらのモジュールを 1 つの minify 済みファイルに結合します（`runtime/` は出力されません）。カウンターで gzip 約 14KB になりますが、`app.js` の可読性と、再訪者がキャッシュを使い回せる `runtime/` を手放すことになります。
 
 ## 検査する
 

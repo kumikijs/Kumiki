@@ -129,6 +129,24 @@ describe("mountCore's parts", () => {
     handle.dispose();
   });
 
+  it("renders keyed children again, and says why, when the core was handed no keyed pass", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const app = announcing();
+    app.root = () => ({
+      kind: "column",
+      children: [{ kind: "text", text: app.live?.said ? "after" : "before", key: "only" }],
+    });
+    for (const r of app.reducers) r.apply = () => ({ slots: { said: true }, emits: [] });
+    const handle = mountCore(app, target, { tiles: { ...layoutTiles, ...textTiles } });
+    say(app);
+    expect(target.textContent).toBe("after");
+    expect(errors.mock.calls.flat().map(String).join()).toContain(
+      'a "column" has keyed children in a build without keyed reconciling',
+    );
+    errors.mockRestore();
+    handle.dispose();
+  });
+
   it("are all brought by the package's own mountCore", async () => {
     const logged = vi.spyOn(console, "log").mockImplementation(() => {});
     const app = announcing();

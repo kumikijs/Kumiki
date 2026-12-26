@@ -140,6 +140,24 @@ tile App = column(text("n=" + n), Go)`),
     expect(errors.mock.calls.flat().join("\n")).toContain("between(0, 1)");
   });
 
+  it.each([
+    ["the rows of a `for`", "for x in xs text(x)"],
+    ["tiles written with a key", "text(xs[0]) {key: xs[0]}, text(xs[1]) {key: xs[1]}"],
+  ])("moves %s with their elements", async (_what, rows) => {
+    const root = await open(
+      app(`slot xs : List(Text) = ["a", "b"]
+reducer swap on=ui.click(Go) do= xs := ["b", "a"]
+tile App = column(row(${rows}), Go)`),
+      opts,
+    );
+    const shown = () => [...root.querySelectorAll('[data-kumiki-tile="text"]')];
+    const [a, b] = shown();
+    click();
+    expect(shown()).toEqual([b, a]);
+    expect(root.textContent).toContain("ba");
+    expect(errors).not.toHaveBeenCalled();
+  });
+
   it("enters the route it opens on", async () => {
     const root = await open(
       app(`slot at : Text = ""

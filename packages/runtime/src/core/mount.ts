@@ -299,6 +299,7 @@ export function mountCore(
             newMap,
             ctx: tileCtx,
             patchers: tilePatchers,
+            reconcileKeyed: options.reconcileKeyed,
             diag,
           });
           dom = rec.el;

@@ -241,6 +241,7 @@ export const CORE_PARTS = {
   theming: "core",
   applyAppMeta: "core",
   reportRejectedBatch: "core",
+  reconcileKeyed: "core",
 } as const;
 
 export type CorePart = keyof typeof CORE_PARTS;

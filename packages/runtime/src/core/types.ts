@@ -1,5 +1,6 @@
 import type { Episode, EpisodeLogger } from "../episode.ts";
 import type { createNavigation } from "../navigation.ts";
+import type { reconcileKeyed } from "./keyed-children.ts";
 import type { PanicRecord } from "./panic.ts";
 import type { BindSegment, PathSegment } from "./path.ts";
 import type { reportRejectedBatch } from "./refinement.ts";
@@ -428,6 +429,8 @@ export type CoreParts = {
   applyAppMeta: (app: AppShape) => void;
   /** Used once a slot is refined. */
   reportRejectedBatch: typeof reportRejectedBatch;
+  /** Used once sibling tiles have keys, which a `for` gives them as `{key: …}` does. */
+  reconcileKeyed: typeof reconcileKeyed;
   /** Used once a reducer is on an event the page raises, such as `app.visible`. */
   listenPageEvents: (app: AppShape, fire: (name: string) => void) => Array<() => void>;
 };

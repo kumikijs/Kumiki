@@ -107,6 +107,7 @@ export function analyzeRuntimeUsage(
     theming: given.themed,
     applyAppMeta: app.meta !== undefined,
     reportRejectedBatch: gen.slots.some((s) => slotGate(s.type, gen) !== "none"),
+    reconcileKeyed: usedProps.has("key"),
   };
   const parts = (Object.keys(CORE_PARTS) as CorePart[]).filter((part) => uses[part]);
 

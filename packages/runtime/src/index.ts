@@ -5,6 +5,7 @@ import {
   type MountHandle,
   type MountOptions,
   mountCore as mountParts,
+  reconcileKeyed,
   reportRejectedBatch,
   type TilePatchers,
   type TileRenderers,
@@ -285,6 +286,7 @@ const coreParts: CoreParts = {
   theming,
   applyAppMeta,
   reportRejectedBatch,
+  reconcileKeyed,
   listenPageEvents,
 };
 

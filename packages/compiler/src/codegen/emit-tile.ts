@@ -323,6 +323,7 @@ function tileCallJs(
   const name = t.name;
   const keyJs = keyFor(t, ctx);
   const loopKeyJs = keyJs === null && implicitKey ? readKey(implicitKey) : null;
+  if (keyJs !== null || loopKeyJs !== null) gen.usedProps.add("key");
   const wrap = (lit: string): string => {
     if (keyJs !== null) return `_wk(${lit}, ${keyJs})`;
     return loopKeyJs === null ? lit : `_lk(${lit}, ${loopKeyJs})`;

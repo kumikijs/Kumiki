@@ -10,6 +10,7 @@ export { collectThrows, rethrowCollected } from "./core/collect-throws.ts";
 export { emitId } from "./core/emit-id.ts";
 export { type EnvScopeOutcome, type EnvScopeReport, newId, readEnv } from "./core/env.ts";
 export { initEmitOf } from "./core/initial.ts";
+export { reconcileKeyed } from "./core/keyed-children.ts";
 export { mountCore } from "./core/mount.ts";
 export { overridableInvoke } from "./core/overridable-invoke.ts";
 export {
