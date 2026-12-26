@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { BUILTIN_EFFECTS, rewriteFile, splitFiles } from "@kumikijs/compiler";
-import { isProgramDirectory, readProgram } from "@kumikijs/compiler/node";
+import { isProgramDirectory, programFilePaths } from "@kumikijs/compiler/node";
 import {
   describeSite,
   findReferences,
@@ -12,7 +13,7 @@ import {
 } from "../store.ts";
 import { messageOf } from "../text.ts";
 import { atomicWriteFileSync, withWriteLock } from "../write-lock.ts";
-import { programFile, writeProgram } from "../write-program.ts";
+import { programFile } from "../write-program.ts";
 import { commit, compareQNames } from "./commit.ts";
 import {
   appended,
@@ -85,7 +86,7 @@ function addDefsLocked(
     }
   }
   enforceLock(path, `${defs[0].layer}.${defs[0].name}`);
-  const src = readProgram(path);
+  const { source: src } = load(path);
   const files = splitFiles(src);
   const stated = ({ layer, name, body, file }: DefSpec): DefSpec => ({
     layer,
@@ -444,8 +445,7 @@ export function patchApplyFile(
 }
 
 function patchApplyFileLocked(path: string, opsFile: string, options: OpLogOptions): string[] {
-  const original = readProgram(path);
-  const originalLog = existsSync(opLogPath(path)) ? readFileSync(opLogPath(path), "utf8") : null;
+  const original = new Map(filesOf(path).map((file) => [file, bytesOf(file)]));
   const lines = readFileSync(opsFile, "utf8")
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -461,9 +461,9 @@ function patchApplyFileLocked(path: string, opsFile: string, options: OpLogOptio
   } catch (e) {
     // Put back what was there before, unvalidated: it is the file as it was.
     try {
-      writeProgram(path, readProgram(path), original);
-      if (originalLog === null) rmSync(opLogPath(path), { force: true });
-      else atomicWriteFileSync(opLogPath(path), originalLog);
+      for (const file of new Set([...original.keys(), ...filesOf(path)])) {
+        putBack(file, original.get(file) ?? null);
+      }
     } catch (r) {
       throw new Error(
         `patch apply rejected: ${messageOf(e)}; restoring ${path} and its op log failed too (${messageOf(r)}), so they may hold part of the bundle`,
@@ -472,6 +472,22 @@ function patchApplyFileLocked(path: string, opsFile: string, options: OpLogOptio
     }
     throw new Error(`patch apply rejected: ${messageOf(e)}`, { cause: e });
   }
+}
+
+/** The files a write to the program at `path` can change: its own, and its op log. */
+function filesOf(path: string): string[] {
+  const own = isProgramDirectory(path)
+    ? programFilePaths(path).map((file) => join(path, file))
+    : [path];
+  return [...own, opLogPath(path)];
+}
+
+const bytesOf = (path: string): Buffer | null => (existsSync(path) ? readFileSync(path) : null);
+
+/** Makes `path` hold `bytes` again. One that still does is not rewritten, which would make it another file. */
+function putBack(path: string, bytes: Buffer | null): void {
+  if (bytes === null) rmSync(path, { force: true });
+  else if (!bytesOf(path)?.equals(bytes)) atomicWriteFileSync(path, bytes);
 }
 
 function applyOne(path: string, op: RawOp, options: OpLogOptions): string {

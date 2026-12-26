@@ -1,6 +1,7 @@
 import {
   mkdirSync,
   readdirSync,
+  readFileSync,
   renameSync,
   rmSync,
   statSync,
@@ -403,6 +404,17 @@ describe("patch apply to a program in several files", () => {
     const dir = program();
     const ops = bundle({ ...max, file: "max.kumiki" }, { ...max, name: "min" });
     expect(refusal(dir, () => patchApplyFile(dir, ops))).toContain("name the `file`");
+  });
+
+  it("puts back the bytes of a file that an earlier op was written to", () => {
+    const dir = program();
+    const file = join(dir, "count/slots.kumiki");
+    // An `é` in Latin-1 is no UTF-8, so text decoded and written again holds other bytes.
+    writeFileSync(file, Buffer.from(`# caf\xe9\n${FILES["count/slots.kumiki"]}`, "latin1"));
+    const before = readFileSync(file);
+    const ops = bundle({ ...max, file: "count/slots.kumiki" }, { ...max, name: "min" });
+    expect(refusal(dir, () => patchApplyFile(dir, ops))).toContain("name the `file`");
+    expect(readFileSync(file).equals(before)).toBe(true);
   });
 
   it("takes the log of a program in several files to one in one", () => {
