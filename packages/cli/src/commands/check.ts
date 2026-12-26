@@ -5,7 +5,7 @@ import { formatDiagnostic } from "../diagnostic.ts";
 import { load } from "../store.ts";
 import { plural } from "../text.ts";
 import { capsFor } from "./_shared/caps.ts";
-import { sourceFileArg } from "./_shared/source-file.ts";
+import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { applyStrictFlags } from "./_shared/strict-flags.ts";
 import { exitWithUsage } from "./_shared/usage.ts";
 
@@ -104,9 +104,9 @@ export function registerCheck(program: Command): string {
   const cmd = program
     .command("check")
     .description(
-      "Typecheck / validate a .kumiki file. The narrowing flags below compose (giving two reports both bands) and always also report structure (E00*), opt-in checks (E07*) and runtime hazards (E08*), which no narrowing selects.",
+      "Typecheck / validate a program. The narrowing flags below compose (giving two reports both bands) and always also report structure (E00*), opt-in checks (E07*) and runtime hazards (E08*), which no narrowing selects.",
     )
-    .argument("[input]", "input .kumiki file")
+    .argument("[input]", PROGRAM_ARG)
     .option("--types", "narrow to type errors (E02*/E04*/E06*)")
     .option("--refs", "narrow to reference errors (E01*)")
     .option("--effects", "narrow to effect errors (E03*)")

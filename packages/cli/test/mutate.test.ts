@@ -23,7 +23,7 @@ import { app } from "@kumikijs/examples";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addDefs, removeSet } from "../src/mutate/verbs.ts";
 import { writeLockPath } from "../src/write-lock.ts";
-import { NOT_A_FILE, renamed, seed, seedCopy } from "./helpers/files.ts";
+import { NO_PROGRAM, renamed, seed, seedCopy } from "./helpers/files.ts";
 import { lastOp } from "./helpers/op-log.ts";
 
 const COUNTER = app("01-counter");
@@ -125,7 +125,7 @@ app A caps=[storage.read] routes={"/" -> App, "/404" -> App} init=[${from}("k")]
   });
 });
 
-describe.each(NOT_A_FILE)("every mutator, given a path that %s", (_what, make) => {
+describe.each(NO_PROGRAM)("every mutator, given a path that %s", (_what, no) => {
   /** Each mutator, given the path and an op log beside it. */
   const WRITES: Array<[string, (path: string, ops: string) => unknown]> = [
     ["addDef", (p) => addDef(p, "slot", "x", "N = 1")],
@@ -144,10 +144,10 @@ describe.each(NOT_A_FILE)("every mutator, given a path that %s", (_what, make) =
       ops,
       `${JSON.stringify({ op: "add", layer: "slot", name: "x", body: "N = 1" })}\n`,
     );
-    const path = join(dir, "other.kumiki");
-    make(path);
+    const path = join(dir, no.name);
+    no.make(path);
     const before = readdirSync(dir).sort();
-    expect(() => write(path, ops)).toThrowError(`File "${path}" not found`);
+    expect(() => write(path, ops)).toThrowError(no.refusal(path));
     expect(readdirSync(dir).sort()).toEqual(before);
   });
 });

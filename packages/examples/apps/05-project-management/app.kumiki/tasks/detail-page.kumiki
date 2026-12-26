@@ -1,0 +1,255 @@
+# The page of one task: every field of it, its tags, its subtasks and its comments.
+
+reducer updateTaskStatus
+    on=ui.change(TaskStatusSelect)
+    do= match routeTaskId(route) with
+            | None      -> ()
+            | Some(tid) -> tasks[tid].status := $event.value
+                           tasks[tid].updatedAt := now
+                           emit saveTasks(tasks)
+
+reducer updateTaskPriority
+    on=ui.change(TaskPrioritySelect)
+    do= match routeTaskId(route) with
+            | None      -> ()
+            | Some(tid) -> tasks[tid].priority := $event.value
+                           tasks[tid].updatedAt := now
+                           emit saveTasks(tasks)
+
+reducer updateTaskAssignee
+    on=ui.input(TaskAssigneeInput)
+    do= match routeTaskId(route) with
+            | None      -> ()
+            | Some(tid) -> tasks[tid].assignee := $event.value
+                           tasks[tid].updatedAt := now
+                           emit saveTasks(tasks)
+
+reducer updateTaskDueDate
+    on=ui.change(TaskDueDateInput)
+    do= match routeTaskId(route) with
+            | None      -> ()
+            | Some(tid) -> tasks[tid].dueDate := parseDueDate($event.value)
+                           tasks[tid].updatedAt := now
+                           emit saveTasks(tasks)
+
+reducer updateTaskTitle
+    on=ui.input(TaskTitleInput)
+    do= match routeTaskId(route) with
+            | None      -> ()
+            | Some(tid) -> tasks[tid].title := $event.value
+                           tasks[tid].updatedAt := now
+                           emit saveTasks(tasks)
+
+reducer updateTaskDescription
+    on=ui.input(TaskDescriptionInput)
+    do= match routeTaskId(route) with
+            | None      -> ()
+            | Some(tid) -> tasks[tid].description := $event.value
+                           tasks[tid].updatedAt := now
+                           emit saveTasks(tasks)
+
+slot tagDraft : Text = ""
+
+reducer addTaskTag
+    on=ui.submit(AddTagForm)
+    do= match routeTaskId(route) with
+            | None      -> ()
+            | Some(tid) -> if tagDraft.trim.is-empty
+                           then ()
+                           else { tasks[tid].tags := tasks[tid].tags.push(tagDraft.trim).unique;
+                                  tasks[tid].updatedAt := now;
+                                  tagDraft := "";
+                                  emit saveTasks(tasks) }
+
+reducer removeTaskTag
+    on=ui.click(RemoveTagBtn)
+    do= match routeTaskId(route) with
+            | None      -> ()
+            | Some(tid) -> tasks[tid].tags := tasks[tid].tags.filter($1 != $el.tagName)
+                           tasks[tid].updatedAt := now
+                           emit saveTasks(tasks)
+
+reducer deleteTask
+    on=ui.click(DeleteTaskBtn)
+    do= let tid = $el.taskId
+        tasks := tasks.remove(tid).filter(taskNotChildOf($2, tid))
+        comments := comments.filter($2.taskId != tid)
+        emit saveTasks(tasks)
+        emit saveComments(comments)
+
+fn taskNotChildOf(t: Task, parentId: TaskId) -> Bool
+   = match t.parentTaskId with
+       | None    -> true
+       | Some(p) -> p != parentId
+
+tile DeleteTaskBtn       = button(text="Delete task") {variant: "ghost", color: "danger"}
+tile RemoveTagBtn        = button(text="x") {variant: "ghost"}
+tile TaskTitleInput       = input(value=routeTitleValue(route, tasks), id="t-title", placeholder="Title")
+tile TaskDescriptionInput = textarea(value=routeDescriptionValue(route, tasks), id="t-desc", rows=6, placeholder="Description")
+tile TaskAssigneeInput    = input(value=routeAssigneeValue(route, tasks), id="t-assignee", placeholder="Assignee")
+tile TaskStatusSelect     = select(value=routeStatusValue(route, tasks), options=statusOptions(), placeholder="Status", id="t-status")
+tile TaskPrioritySelect   = select(value=routePriorityValue(route, tasks), options=priorityOptions(), placeholder="Priority", id="t-priority")
+tile TaskDueDateInput     = input(value=routeDueDateValue(route, tasks), type="date", id="t-due")
+
+fn routeTitleValue(r: Route, ts: Map(TaskId, Task)) -> Text
+   = match routeTaskId(r) with
+       | None      -> ""
+       | Some(tid) -> match ts.get(tid) with
+                        | None    -> ""
+                        | Some(t) -> t.title
+
+fn routeDescriptionValue(r: Route, ts: Map(TaskId, Task)) -> Text
+   = match routeTaskId(r) with
+       | None      -> ""
+       | Some(tid) -> match ts.get(tid) with
+                        | None    -> ""
+                        | Some(t) -> t.description
+
+fn routeAssigneeValue(r: Route, ts: Map(TaskId, Task)) -> Text
+   = match routeTaskId(r) with
+       | None      -> ""
+       | Some(tid) -> match ts.get(tid) with
+                        | None    -> ""
+                        | Some(t) -> t.assignee
+
+fn routeStatusValue(r: Route, ts: Map(TaskId, Task)) -> Status
+   = match routeTaskId(r) with
+       | None      -> Backlog
+       | Some(tid) -> match ts.get(tid) with
+                        | None    -> Backlog
+                        | Some(t) -> t.status
+
+fn routePriorityValue(r: Route, ts: Map(TaskId, Task)) -> Priority
+   = match routeTaskId(r) with
+       | None      -> Med
+       | Some(tid) -> match ts.get(tid) with
+                        | None    -> Med
+                        | Some(t) -> t.priority
+
+fn routeDueDateValue(r: Route, ts: Map(TaskId, Task)) -> Text
+   = match routeTaskId(r) with
+       | None      -> ""
+       | Some(tid) -> match ts.get(tid) with
+                        | None    -> ""
+                        | Some(t) -> match t.dueDate with
+                                       | None    -> ""
+                                       | Some(d) -> formatDate(d)
+
+tile TaskTagsList
+    in=TaskId
+    = row(
+        for tag in tasks[$1].tags
+          row(
+            text("#" + tag) {color: "primary", size: "sm"},
+            RemoveTagBtn {tagName: tag, key: tag}
+          ) {gap: "xs", key: tag}
+      ) {gap: "sm", wrap: true}
+
+tile TagDraftInput = input(bind=tagDraft, placeholder="Add tag", id="tag-draft", aria-label="New tag")
+
+tile AddTagForm
+    = form(
+        row(
+          TagDraftInput,
+          button(text="Add", type="submit") {variant: "ghost"}
+        ) {gap: "xs"}
+      )
+
+tile SubtaskRow
+    in=TaskId
+    = card(
+        row(
+          link(to="/projects/" + tasks[$1].projectId.show + "/tasks/" + $1.show) {
+            text: tasks[$1].title
+          },
+          text(statusLabel(tasks[$1].status)) {color: statusColor(tasks[$1].status), size: "sm"},
+          DeleteTaskBtn {taskId: $1}
+        ) {gap: "sm", justify: "between", align: "center"}
+      ) {pad: "sm", bg: "surface"}
+
+tile SubtasksSection
+    in=TaskId
+    = column(
+        heading("Subtasks") {size: "md"},
+        if subtasksFor(tasks, $1).is-empty
+          then text("No subtasks") {color: "muted", size: "sm"}
+          else column(
+                 for stid in subtasksFor(tasks, $1)
+                   SubtaskRow(stid) {key: stid.show}
+               ) {gap: "xs"}
+      ) {gap: "sm"}
+
+tile TaskMetadataSection
+    in=Task
+    = card(
+        column(
+          row(
+            column(
+              label(text="Status") {for: "t-status"},
+              TaskStatusSelect
+            ) {gap: "xs"},
+            column(
+              label(text="Priority") {for: "t-priority"},
+              TaskPrioritySelect
+            ) {gap: "xs"}
+          ) {gap: "md"},
+          row(
+            column(
+              label(text="Assignee") {for: "t-assignee"},
+              TaskAssigneeInput
+            ) {gap: "xs"},
+            column(
+              label(text="Due date") {for: "t-due"},
+              TaskDueDateInput
+            ) {gap: "xs"}
+          ) {gap: "md"},
+          column(
+            text("Tags") {size: "sm", weight: "bold"},
+            TaskTagsList($1.id),
+            AddTagForm
+          ) {gap: "xs"},
+          row(
+            text("Created: " + formatDateTime($1.createdAt)) {color: "muted", size: "sm"},
+            text("Updated: " + formatDateTime($1.updatedAt)) {color: "muted", size: "sm"}
+          ) {gap: "md"}
+        ) {gap: "md"}
+      ) {pad: "md"}
+
+tile TaskDetailContent
+    in=Task
+    = column(
+        row(
+          link(to="/projects/" + $1.projectId.show) {text: "< Back", color: "muted"},
+          DeleteTaskBtn {taskId: $1.id}
+        ) {justify: "between"},
+        column(
+          label(text="Title") {for: "t-title"},
+          TaskTitleInput,
+          label(text="Description") {for: "t-desc"},
+          TaskDescriptionInput
+        ) {gap: "xs"},
+        TaskMetadataSection($1),
+        SubtasksSection($1.id),
+        CommentsSection($1.id)
+      ) {gap: "md"}
+
+tile TaskNotFound
+    = column(
+        heading("Task not found"),
+        link(to="/") {text: "Back to projects"})
+      {gap: "sm"}
+
+fn currentTask(r: Route, ts: Map(TaskId, Task)) -> Option(Task)
+   = match routeTaskId(r) with
+       | None      -> None
+       | Some(tid) -> ts.get(tid)
+
+tile TaskDetailPage
+    = page(
+        TopNav,
+        column(
+          match currentTask(route, tasks) with
+            | None    -> TaskNotFound
+            | Some(t) -> TaskDetailContent(t)
+        ) {pad: "lg", gap: "md", max-w: 900}
+      )

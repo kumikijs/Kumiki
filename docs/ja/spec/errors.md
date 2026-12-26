@@ -11,7 +11,7 @@ type KumikiError = {
   code: string;     // "E0103" のような安定識別子
   kind: string;     // "undef-slot" のような機械可読な分類
   message: string;  // 人間向けメッセージ（対象名を含む）
-  pos: Pos;          // { line, col }
+  pos: Pos;          // { line, col }。複数ファイルのプログラムでは `file` も持つ
   severity?: "error" | "warning"; // 省略時は "error"
   unrendered?: "positional" | "text-prop" | "text-shadowed" | "positional-bound" | "text-bound"; // E0129 のみ
   accessor?: "keys" | "to-list";  // E0218 のみ
@@ -26,7 +26,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 
 `code` は永続的な契約であり、一度割り当てたら意味を変えない。`kind` は同一 `code` 配下の細分類で、診断ロジックの分岐に使う。`severity` は省略時 `"error"`（既存の診断との後方互換のため、未指定 = error 扱い）。`"warning"` は非致命的で、CLI では stderr、Vite では Rollup の `this.warn` に流れるが、終了コードを変えずビルドも止めない。
 
-`kumiki check` は各診断を、重大度で始まる 1 行で出力する：`<severity> <code> <kind> at <line>:<col>: <message>`。たとえば `error E0103 undef-ref at 4:30: Reference to undefined name "totl"` や `warning W0212 ui-event-tile-mismatch at 2:17: …`。この語は `severity` フィールドそのものなので、読み手はコードの先頭文字が何を表すかを知らなくても、助言の診断と失敗とを見分けられる。`build`・`test`・`smoke`・`run`・`replay` も同じ形で診断を出力する。`fix` も、一覧にする診断をすべてこの形で行頭から出力する。パッチを提案する診断（その下に字下げした `fix: …` の行で編集を示す）、パッチのないエラー（後ろに `[<reason>]` が付く）、残ったエラー、警告、そして `--auto-patch` ではコンパイルエラーと、拒否したパッチが持ち込むはずだったエラーである。MCP の `kumiki_fix` のドライランも同じ形で一覧にし、パッチのないエラーの後ろには `(no auto-patch)` が付く。JSON で答える MCP ツールは、代わりに各診断に `severity` を載せる。
+`kumiki check` は各診断を、重大度で始まる 1 行で出力する：`<severity> <code> <kind> at <line>:<col>: <message>`。たとえば `error E0103 undef-ref at 4:30: Reference to undefined name "totl"` や `warning W0212 ui-event-tile-mismatch at 2:17: …`。複数ファイルのプログラム（[言語コア §1.1.2](./language.md#_1-1-2-the-files-of-a-program)）では位置が `at tasks/task.kumiki:4:30` のようにファイルで始まり、行はそのファイルの中での行である。重大度の語は `severity` フィールドそのものなので、読み手はコードの先頭文字が何を表すかを知らなくても、助言の診断と失敗とを見分けられる。`build`・`test`・`smoke`・`run`・`replay` も同じ形で診断を出力する。`fix` も、一覧にする診断をすべてこの形で行頭から出力する。パッチを提案する診断（その下に字下げした `fix: …` の行で編集を示す）、パッチのないエラー（後ろに `[<reason>]` が付く）、残ったエラー、警告、そして `--auto-patch` ではコンパイルエラーと、拒否したパッチが持ち込むはずだったエラーである。MCP の `kumiki_fix` のドライランも同じ形で一覧にし、パッチのないエラーの後ろには `(no auto-patch)` が付く。JSON で答える MCP ツールは、代わりに各診断に `severity` を載せる。
 
 パースエラーは `ParseError`（`message` + `pos`）、字句エラーは `LexError` として `throw` される。どちらも `code` を持たない — その段は最初のエラーで停止するので、コードが指し示すべき診断の集合が存在しない。出力そのものが診断の集合であるツール（`kumiki fix` のロールバック報告、MCP ツールの JSON エンベロープ）は、「診断ゼロ = クリーン」が保たれるように [E0000](#e0000-parse-error) を合成する。MCP ツールの JSON に含まれる診断はすべて `severity` を持ち、省略されない。クライアントは上記の既定値を知らなくてよい。
 
@@ -148,7 +148,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 
 プログラムが `app` 定義を 2 つ以上宣言している。エントリポイントは 1 つであり、コード生成は最初の 1 つを読んで残りを捨てる。つまり 2 つ目の `app` が持つ routes / caps / init / theme は、どこにも現れないまま成果物から消える。2 つ目以降の各定義位置で 1 件ずつ報告する。
 
-> `Program declares more than one app definition ("<name>")`
+> `Program declares more than one app definition ("<name>"), the first at <place>`
 
 `E0003` と違い、構築途中のプログラムでも緩和されない — app が 1 つ足りないのは未完成だが、1 つ多いのは誤りである。
 
@@ -176,7 +176,9 @@ tile が、直接またはほかの tile を経由して自分自身へ展開し
 
 同じ層の定義が 2 つ以上、同じ名前を共有している。シンボル収集は名前ごとに 1 エントリしか保持しないため、後の宣言が先の宣言を置き換え、**実行されたプログラムは書かれたプログラムと別物になっていた**。最初のもの以降の各宣言位置で 1 件ずつ報告する。
 
-> `<layer> "<name>" is declared more than once; only one of the two declarations takes effect`
+> `<layer> "<name>" is declared more than once, first at <place>; only one of the two declarations takes effect`
+
+複数ファイルのプログラム（[言語コア §1.1.2](./language.md#_1-1-2-the-files-of-a-program)）では、2 つの宣言が別々のファイルにあることもある。そのとき `<place>` は、`tasks/task.kumiki:3:1` のように最初の宣言のファイルで始まる。
 
 どちらの宣言が生き残るかは一様ではないため、メッセージはそれを述べない。シンボル収集は**最後**を保持するので型検査が見たのはそれだが、同名の `reducer` は両方とも成果物に到達し、ランタイムは**最初**を dispatch する。つまりツールチェーンの両半分が「どの定義が存在するか」について食い違っていた。
 
@@ -1914,7 +1916,7 @@ effect が要求するケイパビリティが `app.caps` で宣言されてい�
 
 マニフェストの探索はプロジェクトルートで止まるが、プロジェクトに属さないファイルにはルートがないので、ファイルシステムのルートまで続く（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）。そのため、ホームディレクトリに置き忘れたマニフェストは、その下にある単独の `.kumiki` ファイルすべてにケイパビリティを登録する。ファイルはここでは通り、別のマシンでは [E0302](#e0302-unknown-capability) で失敗する。
 
-報告は `app` の位置で 1 度だけ行い、そのマニフェストから受け取っているケイパビリティをすべて挙げる。`app.caps` がどれも受け取っていなければ、マニフェストがなくてもプログラムは同じに読まれるので、何も報告しない。`.kumiki` ファイルの隣やプロジェクトの中にあるマニフェストについても報告しない。
+報告は `app` の位置で 1 度だけ行い、そのマニフェストから受け取っているケイパビリティをすべて挙げる。`app.caps` がどれも受け取っていなければ、マニフェストがなくてもプログラムは同じに読まれるので、何も報告しない。プロジェクトの中にあるマニフェストと、プログラムの隣にあるマニフェスト（`.kumiki` ファイルの隣。複数のファイルに分けたプログラムなら、そのディレクトリの中か隣）についても報告しない。
 
 他の警告と同じく、`check` もビルドも失敗させない。
 

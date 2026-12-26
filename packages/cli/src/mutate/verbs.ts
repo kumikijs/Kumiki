@@ -1,8 +1,10 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { BUILTIN_EFFECTS } from "@kumikijs/compiler";
+import { join } from "node:path";
+import { BUILTIN_EFFECTS, rewriteFile, splitFiles } from "@kumikijs/compiler";
+import { isProgramDirectory, programFilePaths } from "@kumikijs/compiler/node";
 import {
+  describeSite,
   findReferences,
-  joinLines,
   load,
   type RefSite,
   requireSourceFile,
@@ -11,8 +13,10 @@ import {
 } from "../store.ts";
 import { messageOf } from "../text.ts";
 import { atomicWriteFileSync, withWriteLock } from "../write-lock.ts";
+import { programFile } from "../write-program.ts";
 import { commit, compareQNames } from "./commit.ts";
 import {
+  appended,
   assemble,
   bodyOf,
   definitionText,
@@ -39,16 +43,22 @@ import {
   type RawOp,
 } from "./op-log.ts";
 
+/** `file` is the one the definition goes to, which only a program directory has a choice of. */
 export function addDef(
   path: string,
   layer: string,
   name: string,
   body: string,
-  options: OpLogOptions = {},
+  { file, ...options }: OpLogOptions & { file?: string } = {},
 ): EditReport<"add"> {
   requireSourceFile(path);
-  const opId = addDefs(path, [{ layer, name, body }], options);
-  return { op: "add", qname: `${layer}.${name}`, opId };
+  if (file !== undefined && !isProgramDirectory(path)) {
+    throw new Error(
+      `add rejected: ${path} is a program in one file, so it has no "${file}" to add to; nothing was written`,
+    );
+  }
+  const spec = { layer, name, body, ...(file === undefined ? {} : { file }) };
+  return { op: "add", qname: `${layer}.${name}`, opId: addDefs(path, [spec], options) };
 }
 
 /** Adds `defs` as one op, and returns its id. */
@@ -75,14 +85,40 @@ function addDefsLocked(
   }
   enforceLock(path, `${defs[0].layer}.${defs[0].name}`);
   const { source: src } = load(path);
-  const stated = (d: DefSpec): DefSpec => ({ ...d, body: withHeader(d.layer, d.body, () => "= ") });
+  const files = splitFiles(src);
+  const stated = ({ layer, name, body, file }: DefSpec): DefSpec => ({
+    layer,
+    name,
+    body: withHeader(layer, body, () => "= "),
+    ...(files === undefined ? {} : { file: targetFile(path, file, files) }),
+  });
   const [first, ...others] = defs;
   const main = stated(first);
   const rest = others.map(stated);
-  const inserted = [main, ...rest].map((d) => assemble(d.layer, d.name, d.body)).join("\n\n");
-  const next = src + joinLines(src, [src.endsWith("\n") ? `\n${inserted}\n` : `\n\n${inserted}\n`]);
+  const bodiesOf = new Map<string | undefined, string[]>();
+  for (const { layer, name, body, file } of [main, ...rest]) {
+    const bodies = bodiesOf.get(file) ?? [];
+    bodiesOf.set(file, [...bodies, assemble(layer, name, body)]);
+  }
+  let next = src;
+  for (const [file, bodies] of bodiesOf) {
+    next = rewriteFile(next, file, (text) => appended(text, bodies.join("\n\n")));
+  }
   return commit(path, next, "add", () =>
     logOp(path, { op: "add", ...main, ...(rest.length > 0 ? { with: rest } : {}) }, options),
+  );
+}
+
+/** The file of the program directory `path` an `add` that names `file` writes to. */
+function targetFile(
+  path: string,
+  file: string | undefined,
+  files: readonly { path: string }[],
+): string {
+  if (file !== undefined) return programFile(file);
+  const have = files.length === 0 ? "it has none yet" : files.map((f) => f.path).join(", ");
+  throw new Error(
+    `add rejected: ${path} is a program in several files, so name the \`file\` the definition goes to (${have}), or a new one; nothing was written`,
   );
 }
 
@@ -166,7 +202,7 @@ function removeDefLocked(
   if (refs.length > 0 && !cascade) {
     const summary = refs
       .slice(0, 5)
-      .map((r) => `${r.qname}:${r.line}`)
+      .map((r) => `${r.qname}:${describeSite(r)}`)
       .join(", ");
     throw new Error(
       `Cannot remove ${qname}: ${refs.length} references (${summary}). Re-run with --cascade.`,
@@ -215,7 +251,7 @@ function removeSetLocked(
   const missing = set.filter((q) => !store.byQName.has(q));
   if (missing.length > 0) {
     throw new Error(
-      `remove rejected: ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} no longer in the file; nothing was written`,
+      `remove rejected: ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} no longer in the program; nothing was written`,
     );
   }
   const members = new Set<string>(set);
@@ -412,8 +448,7 @@ export function patchApplyFile(
 }
 
 function patchApplyFileLocked(path: string, opsFile: string, options: OpLogOptions): string[] {
-  const original = bytesOf(path);
-  const originalLog = bytesOf(opLogPath(path));
+  const original = new Map(filesOf(path).map((file) => [file, bytesOf(file)]));
   const lines = readFileSync(opsFile, "utf8")
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -429,8 +464,9 @@ function patchApplyFileLocked(path: string, opsFile: string, options: OpLogOptio
   } catch (e) {
     // Put back what was there before, unvalidated: it is the file as it was.
     try {
-      putBack(path, original);
-      putBack(opLogPath(path), originalLog);
+      for (const file of new Set([...original.keys(), ...filesOf(path)])) {
+        putBack(file, original.get(file) ?? null);
+      }
     } catch (r) {
       throw new Error(
         `patch apply rejected: ${messageOf(e)}; restoring ${path} and its op log failed too (${messageOf(r)}), so they may hold part of the bundle`,
@@ -439,6 +475,14 @@ function patchApplyFileLocked(path: string, opsFile: string, options: OpLogOptio
     }
     throw new Error(`patch apply rejected: ${messageOf(e)}`, { cause: e });
   }
+}
+
+/** The files a write to the program at `path` can change: its own, and its op log. */
+function filesOf(path: string): string[] {
+  const own = isProgramDirectory(path)
+    ? programFilePaths(path).map((file) => join(path, file))
+    : [path];
+  return [...own, opLogPath(path)];
 }
 
 const bytesOf = (path: string): Buffer | null => (existsSync(path) ? readFileSync(path) : null);
@@ -457,7 +501,15 @@ function applyOne(path: string, op: RawOp, options: OpLogOptions): string {
       if (op.body === undefined) throw new Error("add op missing body");
       return addDefs(
         path,
-        [{ layer: op.layer, name: op.name, body: op.body }, ...(op.with ?? [])],
+        [
+          {
+            layer: op.layer,
+            name: op.name,
+            body: op.body,
+            ...(op.file === undefined ? {} : { file: op.file }),
+          },
+          ...(op.with ?? []),
+        ],
         options,
       );
     case "replace":

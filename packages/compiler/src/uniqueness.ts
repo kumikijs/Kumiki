@@ -115,21 +115,19 @@ const LAYER_OF_DEF = {
   TestDef: "test",
 } as const satisfies Record<Exclude<Def["kind"], "AppDef">, string>;
 
-/** A definition declared more than once in its layer. */
-export type DuplicateDefinition = { readonly layer: string } & DuplicateName;
+/** A definition declared more than once in its layer, and where it was declared first. */
+export type DuplicateDefinition = { readonly layer: string; readonly first: Pos } & DuplicateName;
 
 export function findDuplicateDefinitions(program: Program): readonly DuplicateDefinition[] {
-  const byLayer = new Map<string, DuplicateName[]>();
+  const declared = new Map<string, Pos>();
+  const out: DuplicateDefinition[] = [];
   for (const def of program.defs) {
     if (def.kind === "AppDef") continue;
+    const { name, pos } = def;
     const layer = LAYER_OF_DEF[def.kind];
-    const declared = byLayer.get(layer);
-    if (declared) declared.push({ name: def.name, pos: def.pos });
-    else byLayer.set(layer, [{ name: def.name, pos: def.pos }]);
-  }
-  const out: DuplicateDefinition[] = [];
-  for (const [layer, declared] of byLayer) {
-    for (const d of duplicatesIn(declared)) out.push({ layer, ...d });
+    const first = declared.get(`${layer}.${name}`);
+    if (first === undefined) declared.set(`${layer}.${name}`, pos);
+    else out.push({ layer, name, pos, first });
   }
   return out;
 }

@@ -2,12 +2,12 @@ import { readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runCli, SPAWN } from "./helpers/cli.ts";
-import { NOT_A_FILE, tempDir } from "./helpers/files.ts";
+import { NO_PROGRAM, tempDir } from "./helpers/files.ts";
 
 // Each case runs in a directory of its own holding only the auxiliary files some verb is given, so
 // a sidecar (a lock file, a write lock, an op log, a build directory, Vite's cache) left beside the
 // path shows up as a name that was not there before.
-describe.each(NOT_A_FILE)("a .kumiki path that %s", (_what, make) => {
+describe.each(NO_PROGRAM)("a path that %s", (_what, { name, make, refusal }) => {
   const SCENARIO = "scenario.json";
   const OPS = "ops.jsonl";
   const LOG = "episodes.jsonl";
@@ -46,16 +46,16 @@ describe.each(NOT_A_FILE)("a .kumiki path that %s", (_what, make) => {
     (f) => ["dev", f, "--port", "0"],
   ];
 
-  it.each(CASES.map((argv) => [argv("app.kumiki", ".").join(" "), argv] as const))(
+  it.each(CASES.map((argv) => [argv(name, ".").join(" "), argv] as const))(
     "kumiki %s exits 1 naming the path, and leaves nothing beside it",
     SPAWN,
     (_label, argv) => {
       const at = tempDir();
-      for (const [name, content] of Object.entries(AUX)) writeFileSync(join(at, name), content);
-      const file = join(at, "app.kumiki");
+      for (const [aux, content] of Object.entries(AUX)) writeFileSync(join(at, aux), content);
+      const file = join(at, name);
       make(file);
       const before = readdirSync(at).sort();
-      const refused = { stdout: "", stderr: `File "${file}" not found\n`, code: 1 };
+      const refused = { stdout: "", stderr: `${refusal(file)}\n`, code: 1 };
       expect(runCli(argv(file, at))).toMatchObject(refused);
       expect(readdirSync(at).sort()).toEqual(before);
     },

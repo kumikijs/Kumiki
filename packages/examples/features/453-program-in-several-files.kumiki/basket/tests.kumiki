@@ -1,0 +1,4 @@
+test empty_leaves_no_fruit =
+    reducer-test empty
+        given  = {slots: {basket: [Apple, Pear]}, event: {type: ui.click, target: EmptyBtn}}
+        expect = {slots: {basket: []}}

@@ -1,4 +1,5 @@
 import type { Pos, Token } from "./ast.ts";
+import { FILE_MARK, placeOf } from "./program-files.ts";
 
 const KEYWORDS = new Set([
   "type",
@@ -68,7 +69,7 @@ export class LexError extends Error {
   pos: Pos;
 
   constructor(message: string, pos: Pos) {
-    super(`Lex error at ${pos.line}:${pos.col}: ${message}`);
+    super(`Lex error at ${placeOf(pos)}: ${message}`);
     this.pos = pos;
   }
 }
@@ -78,6 +79,9 @@ export function lex(source: string): Token[] {
   let i = 0;
   let line = 1;
   let col = 1;
+  const several = source.startsWith(FILE_MARK);
+  /** The file being read, and the line its mark is on. */
+  let file: { path: string; markLine: number } | undefined;
 
   const advance = (n = 1): void => {
     for (let k = 0; k < n; k++) {
@@ -91,7 +95,10 @@ export function lex(source: string): Token[] {
     }
   };
 
-  const pos = (): Pos => ({ line, col });
+  const pos = (): Pos =>
+    file === undefined
+      ? { line, col }
+      : { line, col, file: { path: file.path, line: line - file.markLine } };
 
   const readIdentBody = (): string => {
     let raw = "";
@@ -105,6 +112,21 @@ export function lex(source: string): Token[] {
 
   while (i < source.length) {
     const c = source[i] as string;
+
+    // Each file ends in an `eof` of its own, so no definition runs on into the next one.
+    if (several && c === "\n" && source[i + 1] === FILE_MARK) {
+      tokens.push({ kind: "eof", pos: pos() });
+      advance();
+      continue;
+    }
+    if (several && c === FILE_MARK) {
+      const end = source.indexOf("\n", i);
+      if (end === -1) throw new LexError(`Unexpected character "${c}"`, pos());
+      const path = source.slice(i + 1, end);
+      file = path === "" ? undefined : { path, markLine: line };
+      advance(end + 1 - i);
+      continue;
+    }
 
     if (c === " " || c === "\t" || c === "\n" || c === "\r" || c === "\uFEFF") {
       advance();
@@ -135,6 +157,7 @@ export function lex(source: string): Token[] {
       advance(); // skip opening quote
       while (i < source.length && source[i] !== '"') {
         const ch = source[i] as string;
+        if (several && ch === FILE_MARK) throw new LexError("Unterminated string", startPos);
         if (ch === "\\") {
           advance();
           const esc = source[i] as string | undefined;

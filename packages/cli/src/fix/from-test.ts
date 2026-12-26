@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
 import type { KumikiError, RegisteredCapabilities } from "@kumikijs/compiler";
 import { check, lex, parse } from "@kumikijs/compiler";
+import { readProgram } from "@kumikijs/compiler/node";
 import type { TestResult } from "@kumikijs/runtime";
 import { inTurn } from "../load.ts";
 import { touchedLockViolation } from "../mutate/commit.ts";
@@ -160,7 +160,7 @@ async function fixFromTestThisTurn(
   capabilities: RegisteredCapabilities,
   signal: AbortSignal | undefined,
 ): Promise<FixFromTestOutcome> {
-  let store = loadSource(readFileSync(path, "utf8"));
+  let store = loadSource(readProgram(path));
   const firstPass = check(store.program, { capabilities });
   const compileErrors = repairable(firstPass);
   let warnings = advisory(firstPass);

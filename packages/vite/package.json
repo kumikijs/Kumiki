@@ -56,7 +56,8 @@
   },
   "dependencies": {
     "@kumikijs/compiler": "workspace:*",
-    "@kumikijs/runtime": "workspace:*"
+    "@kumikijs/runtime": "workspace:*",
+    "resolve.exports": "^2.0.4"
   },
   "peerDependencies": {
     "vite": ">=5"

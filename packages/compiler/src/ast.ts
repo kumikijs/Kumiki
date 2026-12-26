@@ -2,7 +2,13 @@ import type { IndexedDbStore, KeyKind, ShowShape } from "@kumikijs/runtime";
 import type { UiEventKind } from "./event-names.ts";
 import type { PrimName } from "./stdlib-types.ts";
 
-export type Pos = { line: number; col: number };
+export type Pos = {
+  /** 1-based, through the whole text of the program. */
+  line: number;
+  col: number;
+  /** In a program of several files, the file and the line in it. */
+  file?: { path: string; line: number };
+};
 
 /**
  * On a value, statement or tile `match`: `outer` is where the `match` starts whose last arm this

@@ -5,11 +5,11 @@
     "build": {
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/examples/features/*.kumiki",
+        "$TURBO_ROOT$/packages/examples/features/**/*.kumiki",
         "$TURBO_ROOT$/packages/examples/features/kumiki.caps.json",
         "$TURBO_ROOT$/packages/examples/README.md",
         "$TURBO_ROOT$/packages/examples/README.ja.md",
-        "$TURBO_ROOT$/packages/examples/apps/*/app.kumiki",
+        "$TURBO_ROOT$/packages/examples/apps/**/*.kumiki",
         "$TURBO_ROOT$/packages/examples/apps/*/app.http.json",
         "$TURBO_ROOT$/packages/examples/apps/*/README.md",
         "$TURBO_ROOT$/packages/examples/apps/*/README.ja.md",

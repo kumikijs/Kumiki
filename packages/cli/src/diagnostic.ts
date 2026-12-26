@@ -1,5 +1,5 @@
-import { type KumikiError, severityOf } from "@kumikijs/compiler";
+import { type KumikiError, placeOf, severityOf } from "@kumikijs/compiler";
 
 export function formatDiagnostic(d: KumikiError): string {
-  return `${severityOf(d)} ${d.code} ${d.kind} at ${d.pos.line}:${d.pos.col}: ${d.message}`;
+  return `${severityOf(d)} ${d.code} ${d.kind} at ${placeOf(d.pos)}: ${d.message}`;
 }

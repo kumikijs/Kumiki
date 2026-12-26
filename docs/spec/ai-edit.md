@@ -46,6 +46,7 @@ A referrer is a definition that names this one at a position where the checker o
 ```bash
 kumiki add <layer> <name> <body>            # add a new definition
 kumiki add ... --body-file <path>           # read body from a file ('-' = stdin) — preserves whitespace
+kumiki add ... --file <path>                # the file it goes to, in a program of several (§9.10)
 kumiki replace <layer>.<name> <body>        # replace a definition
 kumiki replace ... --body-file <path>       # read body from a file ('-' = stdin) — preserves whitespace
 kumiki edit <layer>.<name> <patch>          # partial edit (e.g., inside a reducer's do=)
@@ -125,7 +126,7 @@ Per verb, `1` means:
 
 | verb | exits `1` when |
 |---|---|
-| every verb that takes a `.kumiki` file | there is no file at that path: nothing is there, or a directory is. Once its arguments have the right shape, a verb looks for the file before it reads or writes anything other than the files its arguments name, so nothing is written beside a file that is not there (`lock` and `unlock` write no lock file), and the message names the path, resolved against the working directory: `File "/abs/app.kumiki" not found` |
+| every verb that takes a `.kumiki` file | there is no program at that path: nothing is there, or a directory whose name does not end in `.kumiki` is ([§9.10](#_9-10-filesystem-compatibility-layer)). Once its arguments have the right shape, a verb looks for the file before it reads or writes anything other than the files its arguments name, so nothing is written beside a file that is not there (`lock` and `unlock` write no lock file), and the message names the path, resolved against the working directory: `File "/abs/app.kumiki" not found`, or `"/abs/src" is a directory, and only one whose name ends in ".kumiki" is a program` |
 | `check` | a diagnostic of severity `error` survives the narrowing flags. Warnings do not change the code (`ok (1 warning)` is `0`) |
 | `build` | the program does not compile, or the output cannot be written |
 | `smoke` | the app fails to mount, or an interaction throws |
@@ -211,9 +212,10 @@ The MCP tools of the same names (§9.7) answer from the same copies. `kumiki_ski
 | `removed` | `remove --cascade` only: every definition the op deleted, the requested one first ([§9.4.1](#_9-4-1-pre-check-at-op-issuance)) |
 | `bodies` | `remove` only: every definition the op deleted, the requested one first, as `{layer, name, body, text, after, gap, last}`: the body it had when it was deleted, its text as the remove cut it (the lines it stood on, comments included, or its text from its first token to its last when another definition still shared one of them), the definition it followed in the file (`after`, absent for the first one), how many lines lay between the end of that one, or the start of the file, and its first line (`gap`, 0 when it started on the line that one ended on), and `last: true` when its last line ended the file with no line break after it, also when another definition after it on that line ended the file (absent otherwise). `patch revert` restores these ([§9.4.1](#_9-4-1-pre-check-at-op-issuance)) |
 | `with` | `add` only: further definitions `{layer, name, body}` added in the same op — how the revert of a cascade restores its dependents |
+| `file` | `add` only, and only of a program in several files ([§9.10](#_9-10-filesystem-compatibility-layer)): the file the definition was written to, as a path from the program's directory. Each entry of `with` and of `bodies` has its own |
 | `reverts` | on an op `patch revert` logs only: the `op-id` of the op it undoes. An `add` that undoes a `remove` puts back the definition the `remove` took, not another of its name ([§9.5.3](#_9-5-3-names-at-display-time)). `patch apply` does not carry it over, since the op it logs, and the one named, have ids of their own in the log it writes |
 
-`with` and `bodies` must be arrays of objects whose `layer`, `name` and `body` are strings, `removed` an array of qualified names starting with the op's own definition, and `prev` a string on a `replace` or an `edit`, which are the only ops that have one. In the op log, `reverts` must be a string. A `bodies` entry with any of `text`, `after`, `gap` and `last` has `text` and `gap`: `text` and `after` are strings, `gap` is a whole number, 0 or more, and `last` is a boolean. An op in a patch file that breaks this is rejected, naming the field, before anything is written. A line in the op log that breaks it is an error naming the field, the log and the line (§9.2.2).
+`with` and `bodies` must be arrays of objects whose `layer`, `name` and `body` are strings, `removed` an array of qualified names starting with the op's own definition, `prev` a string on a `replace` or an `edit`, which are the only ops that have one, and `file` a string on an `add` or an entry of `with` or `bodies`. In the op log, `reverts` must be a string. A `bodies` entry with any of `text`, `after`, `gap` and `last` has `text` and `gap`: `text` and `after` are strings, `gap` is a whole number, 0 or more, and `last` is a boolean. An op in a patch file that breaks this is rejected, naming the field, before anything is written. A line in the op log that breaks it is an error naming the field, the log and the line (§9.2.2).
 
 A `prev` that does not start with `<layer> <name>` holds the definition's body, as an earlier version logged it, and `patch revert` writes it back as a `replace` body. `patch revert` of a `replace` or an `edit` logged without `prev` falls back to the last body the log has for the definition. A tile or a type body there that does not state its clauses or parameters keeps the ones the definition has, as in a `replace`. A logged body that is a whole definition, starting with `<layer> <name>`, is refused, naming the definition, and nothing is written.
 
@@ -314,7 +316,7 @@ A rename moves the label, not the definition. A remove ends the definition: one 
 
 - `kumiki view --history slot.total` lists the ops made on the definition while it was `slot.count`, back to the op that added it, then the rename, then the ops made since. Ops on an earlier definition that was called `slot.total` and removed stay listed too. `slot.count` keeps listing the ops made under it, as that name's history, including the ops on an earlier definition that was called `slot.count` and removed; `slot.total` does not list those.
 - `kumiki patch revert` of an op made before the rename acts on the definition under the name it has now. Reverting a `replace` of `slot.count` restores the earlier body on `slot.total`, even if another definition has taken the name `slot.count` since. The earlier body is looked up under whichever name the definition had when the op log recorded it. Where that body names the definition itself, as its own name and in each reference to itself (a recursive type or fn), it is written with the name the definition has now, at the positions a rename rewrites, so it refers to itself rather than to whatever has its earlier name.
-- `kumiki patch revert` of an op on a definition that a later op removed is refused before anything is written, naming the op that ended it: `patch revert: <op> replaced slot.count, which is no longer in the file: <op> removed slot.count; nothing was written`. That holds whatever has the name now, a definition added under it or renamed to it since included, until the remove is undone. A restore logged before `reverts` existed does not say what it undid, so there the removed definition stays ended.
+- `kumiki patch revert` of an op on a definition that a later op removed is refused before anything is written, naming the op that ended it: `patch revert: <op> replaced slot.count, which is no longer in the program: <op> removed slot.count; nothing was written`. That holds whatever has the name now, a definition added under it or renamed to it since included, until the remove is undone. A restore logged before `reverts` existed does not say what it undid, so there the removed definition stays ended.
 
 ## 9.6 Error Codes and Automatic Repair
 
@@ -394,7 +396,7 @@ The tools provided (an argument marked `?` may be left out):
 | `kumiki_list` | `path: string, layer?: string` | list of definition names |
 | `kumiki_view` | `path: string, name: string, withDeps?: bool` | definition text |
 | `kumiki_refs` | `path: string, name: string` | list of referrers |
-| `kumiki_add` | `path: string, layer: string, name: string, body: string` | op-id |
+| `kumiki_add` | `path: string, layer: string, name: string, body: string, file?: string` | op-id |
 | `kumiki_replace` | `path: string, name: string, body: string` | op-id + the clauses and parameters dropped |
 | `kumiki_edit` | `path: string, name: string, patch: object` | op-id |
 | `kumiki_rename` | `path: string, name: string, newName: string` | op-id |
@@ -482,7 +484,19 @@ The runtime episode log is recorded against the build artifact. ops are **the ed
 
 ## 9.10 Filesystem Compatibility Layer
 
-In early implementation, the graph store can also be **projected as a set of files within a directory**:
+A program on the disk is one `.kumiki` file, or a directory whose name ends in `.kumiki` that holds the files of the program ([Language §1.1.2](./language.md#_1-1-2-the-files-of-a-program)). Every verb takes either, and so does the `path` of an MCP tool. A directory differs in this:
+
+- **A place names its file.** `kumiki list` gives `slot     filter  (tasks/filter.kumiki:3-3)`, `kumiki refs` gives the path of the file and the line in it, and a diagnostic is `error E0103 undef-ref at tasks/filter.kumiki:9:14: …`. A diagnostic in JSON has the file as `file`, a path from the directory, and `line` is the line in it.
+- **`add` takes the file the definition goes to**: `kumiki add app.kumiki slot filter 'Text = ""' --file tasks/filter.kumiki`, and `file` in `kumiki_add`. It is a path from the directory, it ends in `.kumiki`, no name in it starts with `.`, and the definition goes to the end of that file. One the program does not have yet is created, and the directories above it. Without it the op is rejected, and the message lists the files there are. A program in one file has no choice of file, so there `--file` is rejected.
+- **Every other write op goes by the definition's name.** `replace`, `edit`, `rename`, `remove` and `fix` write each file that holds something they change, and leave the others alone. What `fix` adds to a program goes to the file of the `app`. A file whose last definition is removed stays, empty.
+- **A write takes the directory, not one of its files.** A write op, `lock` and `unlock` are rejected when they are given a file of a program directory, and the message names the directory: its locks and its op log are the ones that cover the file, and its other files name what the file defines. A directory that holds a `package.json` is a project here, whatever its name is.
+- **The op log says which file**, as `file` (§9.3.2). `patch revert` of a `remove` puts each definition back in the file it was in. When that file is gone, it goes to the file that the definition it followed is in now, and when nothing it followed is left, its own file is created again. A `remove` logged while the program was one file names none; if nothing its definition followed is left either, the revert is refused and nothing is written. So is one that would create a file at a path `add` does not take. `patch apply` to a directory rejects an `add` with no `file`. On a program in one file it leaves out the `file` an op has.
+- **What belongs to the program is beside the directory**: the op log is `app.kumiki.kumiki-ops.jsonl`, and the locks and the episode log are named the same way. One write lock is held for all of the files.
+- **Each file is replaced on its own** (§9.2.2), so while an op that changes several is writing, another reader can find the new text of one and the old text of the next. When one of them cannot be written, those written before it are put back and the op is rejected.
+
+Moving a definition from one file to another is an edit of the text, not an op: its name, its hash and its references stay, and so does its history.
+
+The graph store can also be **projected as such a directory**, with one definition in each file:
 
 ```
 project.kumiki/

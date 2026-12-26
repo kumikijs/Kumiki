@@ -41,9 +41,10 @@ Each recipe links to a corresponding minimal example. The fastest path is to loo
 | Fetch data over HTTP | [19-effect-http](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/19-effect-http.kumiki) |
 | Persist to localStorage | [20-effect-storage](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/20-effect-storage.kumiki) |
 | Periodic execution (timer) | [21-timer](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/21-timer.kumiki) |
+| Split a program across files | [453-program-in-several-files](https://github.com/kumikijs/Kumiki/tree/main/packages/examples/features/453-program-in-several-files.kumiki) |
 | Work on startup or route transition | [23-lifecycle-route-enter](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/23-lifecycle-route-enter.kumiki) |
 
 ## See Combinations in Real Apps
 
 - CRUD + Map + Option: [04-issue-tracker](https://github.com/kumikijs/Kumiki/tree/main/packages/examples/apps/04-issue-tracker)
-- Nested data + Kanban + theme: [05-project-management](https://github.com/kumikijs/Kumiki/tree/main/packages/examples/apps/05-project-management)
+- A program in several files + nested data + Kanban + theme: [05-project-management](https://github.com/kumikijs/Kumiki/tree/main/packages/examples/apps/05-project-management)

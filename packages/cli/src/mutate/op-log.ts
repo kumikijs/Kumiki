@@ -33,6 +33,8 @@ export type OpLogEntry = {
   removed?: string[];
   bodies?: RemovedDef[];
   with?: DefSpec[];
+  /** The file an `add` wrote the definition to, when the program has several. */
+  file?: string;
   prev?: string;
   patch?: unknown;
   author: string;
@@ -54,12 +56,16 @@ export type RawOp = {
   removed?: string[];
   bodies?: RemovedDef[];
   with?: DefSpec[];
+  file?: string;
   prev?: string;
   patch?: unknown;
 };
 
-/** One definition as an `add` writes it: its layer, its name and its body. */
-export type DefSpec = { layer: string; name: string; body: string };
+/**
+ * One definition as an `add` writes it: its layer, its name and its body, and the file it goes to
+ * when the program has several, as a path from the program's directory.
+ */
+export type DefSpec = { layer: string; name: string; body: string; file?: string };
 
 /** One definition as a `remove` deleted it; one logged before `text` existed has only its body. */
 export type RemovedDef = DefSpec & {
@@ -68,7 +74,7 @@ export type RemovedDef = DefSpec & {
    * token to its last when another definition still shared one of them.
    */
   text?: string;
-  /** The definition it followed in the file; none for the first one. */
+  /** The definition it followed in its file; none for the first one. */
   after?: string;
   /**
    * How many lines lay between the end of `after`, or the file's start, and its first line; 0 also
@@ -181,6 +187,11 @@ function readOpLogFile(path: string): OpLogFile {
 
 export function opShapeProblem(op: RawOp): string | undefined {
   const own = `${op.layer}.${op.name}`;
+  if (op.file !== undefined) {
+    if (op.op !== "add") return "`file` is only valid on `add`";
+    const file: unknown = op.file;
+    if (typeof file !== "string") return "`file` must be a string";
+  }
   if (op.with !== undefined) {
     if (op.op !== "add") return "`with` is only valid on `add`";
     const problem = defSpecsProblem(op.with, "with");
@@ -230,6 +241,10 @@ function defSpecsProblem(value: unknown, field: string): string | undefined {
       if (typeof (d as Record<string, unknown>)[key] !== "string") {
         return `\`${field}\`[${i}].${key} must be a string`;
       }
+    }
+    const { file } = d as { file?: unknown };
+    if (file !== undefined && typeof file !== "string") {
+      return `\`${field}\`[${i}].file must be a string`;
     }
   }
   return undefined;
@@ -298,6 +313,7 @@ export function logOp(path: string, op: RawOp, options: LogOptions): string {
     ...(op.removed !== undefined ? { removed: op.removed } : {}),
     ...(op.bodies !== undefined ? { bodies: op.bodies } : {}),
     ...(op.with !== undefined ? { with: op.with } : {}),
+    ...(op.file !== undefined ? { file: op.file } : {}),
     ...(op.prev !== undefined ? { prev: op.prev } : {}),
     ...(op.patch !== undefined ? { patch: op.patch } : {}),
     author: authorOf(),

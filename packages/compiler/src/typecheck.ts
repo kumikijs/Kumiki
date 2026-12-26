@@ -23,6 +23,7 @@ import {
 } from "./def-graph.ts";
 import { keyedByPlace } from "./loop-places.ts";
 import { MAX_NESTING_DEPTH } from "./parser.ts";
+import { placeOf } from "./program-files.ts";
 import { buildDefIndex, type DefIndex, referencesIn } from "./references.ts";
 import { isReservedTypeName, STDLIB_TYPES } from "./stdlib-types.ts";
 import { constructorTags, qualifierCandidates, unionsByTag } from "./symbols.ts";
@@ -85,8 +86,8 @@ export function check(
     }
   }
   const errors = checkAll(program, opts?.capabilities ?? [], iconDomain);
-  const apps = program.defs.filter((d): d is AppDef => d.kind === "AppDef");
-  if (opts?.requireApp !== false && apps.length === 0) {
+  const [first, ...extras] = program.defs.filter((d): d is AppDef => d.kind === "AppDef");
+  if (first === undefined && opts?.requireApp !== false) {
     errors.push({
       code: "E0003",
       kind: "missing-app",
@@ -94,11 +95,12 @@ export function check(
       pos: { line: 1, col: 1 },
     });
   }
-  for (const extra of apps.slice(1)) {
+  for (const extra of extras) {
+    const at = first === undefined ? "" : `, the first at ${placeOf(first.pos)}`;
     errors.push({
       code: "E0004",
       kind: "duplicate-app",
-      message: `Program declares more than one app definition ("${extra.name}")`,
+      message: `Program declares more than one app definition ("${extra.name}")${at}`,
       pos: extra.pos,
     });
   }
@@ -256,7 +258,7 @@ function checkWrittenNames(program: Program, errors: KumikiError[]): void {
     errors.push({
       code: "E0007",
       kind: "duplicate-definition",
-      message: `${d.layer} "${d.name}" is declared more than once; only one of the two declarations takes effect`,
+      message: `${d.layer} "${d.name}" is declared more than once, first at ${placeOf(d.first)}; only one of the two declarations takes effect`,
       pos: d.pos,
     });
   }

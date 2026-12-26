@@ -2,7 +2,7 @@ import type { Command } from "commander";
 import { describeEdit, replaceDef } from "../mutate.ts";
 import { bodyFileOption, resolveBody } from "./_shared/body-input.ts";
 import { WARN_SKIPPED } from "./_shared/op-log.ts";
-import { sourceFileArg } from "./_shared/source-file.ts";
+import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage, printOrExit } from "./_shared/usage.ts";
 
 const USAGE = "Usage: kumiki replace <file> <qname> <body>";
@@ -11,7 +11,7 @@ export function registerReplace(program: Command): string {
   program
     .command("replace")
     .description("Replace an existing definition's body")
-    .argument("[file]", "target .kumiki file")
+    .argument("[file]", PROGRAM_ARG)
     .argument("[qname]", "qualified name (layer.name)")
     .argument(
       "[body...]",

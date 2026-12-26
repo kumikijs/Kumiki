@@ -2,7 +2,7 @@ import type { Command } from "commander";
 import { describeEdit, editDef } from "../mutate.ts";
 import { readInputFile } from "./_shared/body-input.ts";
 import { WARN_SKIPPED } from "./_shared/op-log.ts";
-import { sourceFileArg } from "./_shared/source-file.ts";
+import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage, parseJsonOrExit, printOrExit, requireValue } from "./_shared/usage.ts";
 
 const USAGE = "Usage: kumiki edit <file> <qname> <patch-json>";
@@ -23,7 +23,7 @@ export function registerEdit(program: Command): string {
   program
     .command("edit")
     .description("Apply a structured patch to a definition")
-    .argument("[file]", "target .kumiki file")
+    .argument("[file]", PROGRAM_ARG)
     .argument("[qname]", "qualified name")
     .argument("[patch-json]", "inline JSON patch (prefer --patch-file for large patches)")
     .option(

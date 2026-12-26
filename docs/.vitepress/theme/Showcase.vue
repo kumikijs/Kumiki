@@ -18,8 +18,12 @@ const selected = ref(apps[0]?.name ?? "");
 const app = computed(() => apps.find((a) => a.name === selected.value) ?? apps[0]);
 const preview = computed(() => (app.value ? previewApp(app.value.name, served) : undefined));
 const highlight = shallowRef<Highlight>();
-const sourceHtml = computed(() =>
-  app.value && highlight.value ? highlight.value(app.value.source) : "",
+const files = computed(() =>
+  (app.value?.files ?? []).map(({ path, text }) => ({
+    path,
+    text,
+    html: highlight.value?.(text) ?? "",
+  })),
 );
 const repo = "https://github.com/kumikijs/Kumiki/tree/main/packages/examples/apps/";
 
@@ -105,10 +109,10 @@ onBeforeUnmount(() => window.removeEventListener("hashchange", fromHash));
           </li>
         </ul>
       </template>
-      <details class="ks-source">
-        <summary>{{ t.source }} — app.kumiki</summary>
-        <div v-if="sourceHtml" class="ks-code" v-html="sourceHtml"></div>
-        <pre v-else class="ks-code"><code>{{ app.source }}</code></pre>
+      <details v-for="file in files" :key="`${app.name}/${file.path}`" class="ks-source">
+        <summary>{{ t.source }} — {{ file.path }}</summary>
+        <div v-if="file.html" class="ks-code" v-html="file.html"></div>
+        <pre v-else class="ks-code"><code>{{ file.text }}</code></pre>
       </details>
     </section>
   </div>

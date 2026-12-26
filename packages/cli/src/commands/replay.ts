@@ -4,7 +4,7 @@ import type { Command } from "commander";
 import { parseMockArg, replayCmd } from "../replay.ts";
 import { messageOf } from "../text.ts";
 import { capsFor } from "./_shared/caps.ts";
-import { sourceFileArg } from "./_shared/source-file.ts";
+import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage, requireValue } from "./_shared/usage.ts";
 
 const USAGE =
@@ -27,7 +27,7 @@ export function registerReplay(program: Command): string {
   program
     .command("replay")
     .description("Replay a recorded episode log against the compiled app")
-    .argument("[input]", "input .kumiki file")
+    .argument("[input]", PROGRAM_ARG)
     .argument("[episode-id]", "optional single episode id to replay")
     .option("--from-log <path>", "JSONL episode log to replay from (required)", requireValue(USAGE))
     .option(

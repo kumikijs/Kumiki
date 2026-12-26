@@ -30,7 +30,7 @@ export function parseFailure(e: unknown): KumikiError {
     code: "E0000",
     kind: "parse-error",
     message: e instanceof Error ? e.message : String(e),
-    pos: { line: pos?.line ?? 0, col: pos?.col ?? 0 },
+    pos: pos ?? { line: 0, col: 0 },
   };
 }
 

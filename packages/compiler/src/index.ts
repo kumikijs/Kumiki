@@ -54,6 +54,13 @@ export { type GenDescData, refineGenerator } from "./for-all-generator.ts";
 export { LexError, lex } from "./lexer.ts";
 export { ParseError, parse } from "./parser.ts";
 export {
+  joinFiles,
+  placeOf,
+  rewriteFile,
+  type SourceFile,
+  splitFiles,
+} from "./program-files.ts";
+export {
   buildDefIndex,
   type DefIndex,
   layerOfDef,

@@ -1,9 +1,12 @@
-import { readFileSync } from "node:fs";
 import { check, lex, parse, type RegisteredCapabilities, severityOf } from "@kumikijs/compiler";
-import { CapabilityManifestError, resolveCapabilityManifest } from "@kumikijs/compiler/node";
+import {
+  CapabilityManifestError,
+  readProgram,
+  resolveCapabilityManifest,
+} from "@kumikijs/compiler/node";
 import { definitionText, loadSource, type Store } from "../store.ts";
 import { messageOf } from "../text.ts";
-import { atomicWriteFileSync } from "../write-lock.ts";
+import { writeProgram } from "../write-program.ts";
 import { capturedRead } from "./definition-text.ts";
 import { lockViolation } from "./locks.ts";
 import { OpLogChanged } from "./op-log.ts";
@@ -111,16 +114,16 @@ export function commit(
   log: () => string,
   only?: string,
 ): string {
-  const before = readFileSync(path, "utf8");
+  const before = readProgram(path);
   const v = validate(path, before, next, only);
   if (!v.ok) throw new Error(`${verb} rejected: ${v.message}`);
-  atomicWriteFileSync(path, next);
+  writeProgram(path, before, next);
   try {
     return log();
   } catch (e) {
     const mayHoldOp = e instanceof OpLogChanged && e.mayHoldOp;
     try {
-      atomicWriteFileSync(path, before);
+      writeProgram(path, next, before);
     } catch (r) {
       throw new Error(
         `${verb} failed: the op could not be logged (${messageOf(e)}), and restoring ${path} failed too (${messageOf(r)}); ${mayHoldOp ? "the file holds this op's edit" : "the file holds an edit the op log does not"}`,

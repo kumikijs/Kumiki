@@ -10,7 +10,7 @@ All examples have parsing, type checking, and build verified in CI (→ [package
 
 ### `features/` — per-feature minimal examples
 
-One feature per file. It shows each element of the language with a minimal app focused on just that. A catalog for instantly answering "how do I write this syntax again?".
+One feature per file (or per directory, where the feature is a program in several files). It shows each element of the language with a minimal app focused on just that. A catalog for instantly answering "how do I write this syntax again?".
 
 [`features/README.md`](./features/README.md) is a curated tour grouped by topic. The complete list of what is in the directory lives in the [spec index](../../docs/spec/index.md), which CI keeps in exact step with the files on disk.
 
@@ -26,7 +26,7 @@ From small to large. Shows how features combine in real apps.
 | [02-todomvc](./apps/02-todomvc/) | 168 lines | a `Map` of todos, filters, a form with `bind` and `error(field=…)`, localStorage persistence |
 | [03-blog](./apps/03-blog/) | 423 lines | routing, HTTP fetch, suspense |
 | [04-issue-tracker](./apps/04-issue-tracker/) | 727 lines | CRUD, `Map`, `Option` variants, forms, dates |
-| [05-project-management](./apps/05-project-management/) | 1254 lines | nested data, kanban, comments, tags, theme switching |
+| [05-project-management](./apps/05-project-management/) | 1222 lines in 12 files | a program split by feature, nested data, kanban, comments, tags, theme switching |
 | [06-expenses](./apps/06-expenses/) | 56 lines | aggregation with `Map` + `fold`, `Int.parse`, a filter that leaves the total alone |
 | [07-http](./apps/07-http/) | 49 lines | `app.http` (base URL, a header from a slot, `on-401`, timeout) and `retry=exponential(…)` |
 | [08-ssr-hydration](./apps/08-ssr-hydration/) | 42 lines | the SSR snapshot, `volatile` slots, interaction after hydration |

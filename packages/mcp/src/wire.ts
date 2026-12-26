@@ -5,13 +5,18 @@ import {
   type TestPatchBlock,
   UnreadableLockFileError,
 } from "@kumikijs/cli";
-import { type JsonDiagnostic, type KumikiError, toJsonDiagnostic } from "@kumikijs/compiler";
+import {
+  type JsonDiagnostic,
+  type KumikiError,
+  splitFiles,
+  toJsonDiagnostic,
+} from "@kumikijs/compiler";
 import { CapabilityManifestError } from "@kumikijs/compiler/node";
 
 export type Diagnostic = JsonDiagnostic;
 
 export const DIAGNOSTIC_SHAPE =
-  'Each diagnostic is `{code, kind, message, line, col, severity}`; `severity` is `"error"` (the file fails `check`, and `build` too unless only a `strict*` toggle surfaced it) or `"warning"` (advisory: reported, but fails neither; docs/spec/errors.md). Some also carry one of the fields naming which repair applies (the one `kumiki_fix` decides by), set only where it applies: `unrendered` on E0129, `accessor` on E0218, `endedScope` or `laterScope` on E0103, `untaggedType` on E0116, and `nearestSection` on E0714; branch on it rather than on the wording of the message.';
+  'Each diagnostic is `{code, kind, message, line, col, severity}`, and in a program of several files also `file`, whose line `line` is; `severity` is `"error"` (the file fails `check`, and `build` too unless only a `strict*` toggle surfaced it) or `"warning"` (advisory: reported, but fails neither; docs/spec/errors.md). Some also carry one of the fields naming which repair applies (the one `kumiki_fix` decides by), set only where it applies: `unrendered` on E0129, `accessor` on E0218, `endedScope` or `laterScope` on E0103, `untaggedType` on E0116, and `nearestSection` on E0714; branch on it rather than on the wording of the message.';
 
 export type ToolText = { content: { type: "text"; text: string }[] };
 
@@ -53,6 +58,13 @@ export function json(value: unknown): string {
 
 export function toDiagnostics(errors: KumikiError[]): Diagnostic[] {
   return errors.map(toJsonDiagnostic);
+}
+
+/** A program's text: of several files, each file's under its path rather than the joined text. */
+export function programWire(source: string): string | Record<string, string> {
+  const files = splitFiles(source);
+  if (files === undefined) return source;
+  return Object.fromEntries(files.map(({ path, text }) => [path, text]));
 }
 
 /** Each `reason` keeps its own payload, so reading `reason` alone is never misleading. */

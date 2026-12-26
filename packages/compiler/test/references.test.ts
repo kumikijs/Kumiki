@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { buildDefIndex, lex, parse, type Reference, referencesIn } from "@kumikijs/compiler";
+import { readProgram } from "@kumikijs/compiler/node";
 import { allFiles } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { checkSource, codesOf } from "./helpers/diagnostics.ts";
@@ -1034,7 +1034,7 @@ describe("a reference's position", () => {
   it("is where the source spells the name, in every example", () => {
     const misplaced: string[] = [];
     for (const file of allFiles()) {
-      const source = readFileSync(file, "utf8");
+      const source = readProgram(file);
       const lines = source.split("\n");
       const program = parse(lex(source));
       const index = buildDefIndex(program);

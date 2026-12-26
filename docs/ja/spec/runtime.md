@@ -1214,7 +1214,7 @@ dist/
 └── manifest.json
 ```
 
-### 10.8.1 Vite プラグイン（`@kumikijs/vite`）
+### 10.8.1 Vite プラグイン（`@kumikijs/vite`） {#_10-8-1-vite-plugin-kumikijs-vite}
 
 **ビルド統合のエコシステム接点**：既存の Vite プロジェクト（したがって Next / Astro / SvelteKit なども）に Kumiki を持ち込み、`.kumiki` ファイルを通常のモジュールと同じように `import` する。各ソースは、コンパイル済み `AppShape` を **default export する ESM モジュール**にコンパイルされる（codegen の `exportApp` 経由。自動 mount はしない — mount の責務は import 側にあり、`mount` または `defineKumikiElement` を使う）。
 
@@ -1234,7 +1234,8 @@ mount(App, document.getElementById("root"));
 
 - **ランタイムは共有され、複製されない** — コンパイル済みモジュールは `import "@kumikijs/runtime"` をそのまま保ち、バンドラが 1 つだけ載せる。上の例がまさにそれに依存している（`mount` は同じパッケージから来る）。`bundle: true` は代わりにランタイムをモジュールへインライン展開する — 単体で完結させたいモジュール向け。そうすると、他にランタイムを import するものがあれば 2 つ目のコピーが載り（counter で 82 kB に対し 129 kB、`.kumiki` を 1 つ import するごとにさらに 1 コピー）、コピー同士はランタイムのモジュールレベル状態を共有しない。プラグインは、プロジェクト側で解決できるならそちらを、できなければ自身の依存を解決するので、`@kumikijs/vite` だけを入れたプロジェクトでもビルドは通り、いずれの場合もコピーは 1 つ。
 - **オプション** — `bundle`（デフォルト `false`、上記）。`types`（デフォルト `false`：型付き provider 記述のために `KumikiSlots` / `KumikiProviders` ヘルパを持つ兄弟ファイル `<name>.kumiki.gen.ts` を出力する。内容が変わったときだけ書き込む — プログラム自身の `Slots` / `Providers` 型と衝突しないよう接頭辞を付けている）。`slotTypeKeys`（デフォルト `false`：コンパイルされた各 slot に、ホットアップデートが比べる型のキー `typeKey` を持たせる — [ホットリロード時の状態](./lifecycle.md#_7-9-ホットリロード時の状態)。`kumiki dev` がこれを有効にし、ほかにこのキーを読むものはない）。
-- **capability** — `kumiki.caps.json` は CLI と同じ規則で自動解決される：ソースファイルのディレクトリから、最も近い `package.json` を持つディレクトリまで遡る。Vite の `root` では区切らない — `kumiki dev` は静的な `import App` を解決するために `.kumiki` ファイル自身のディレクトリを root にするため、`kumiki check` が読むマニフェストと dev サーバが読むマニフェストが食い違ってしまう。[カスタム capability の登録](./stdlib.md#_2-5-standard-capabilities) を参照。
+- **複数ファイルのプログラムはディレクトリで import する** — `app.kumiki` が[プログラムのディレクトリ](./language.md#_1-1-2-the-files-of-a-program)なら、`import App from "./app.kumiki"` は、その中のすべての `.kumiki` ファイルからコンパイルした 1 つのモジュールになる。import の書き方はファイルのときと同じで、相対パス、プロジェクトのルートからのパス、エイリアス、パッケージの中のパス（`import App from "pkg/app.kumiki"`）のどれでもよい。パッケージに `exports` があれば、それに従って読む。書いたものは `.kumiki` で終わっていなければならない。同梱のアンビエント型もそれを前提にしている。`exports` がプログラムのディレクトリに別の名前を付けていても、その名前では import できない。dev サーバと `vite build --watch` は、ファイルが変わったとき・増えたとき・消えたときにコンパイルし直す。失敗の位置はそれが起きたファイルを指し、メッセージもそのファイル名を含む。`types` のヘルパはディレクトリの隣に書かれる。
+- **capability** — `kumiki.caps.json` は CLI と同じ規則で自動解決される：ソースファイルのディレクトリ、またはプログラムのディレクトリから、最も近い `package.json` を持つディレクトリまで遡る。Vite の `root` では区切らない — `kumiki dev` は静的な `import App` を解決するために `.kumiki` ファイル自身のディレクトリを root にするため、`kumiki check` が読むマニフェストと dev サーバが読むマニフェストが食い違ってしまう。[カスタム capability の登録](./stdlib.md#_2-5-standard-capabilities) を参照。
 - **Vite 自身のクエリは Vite に任せる** — `import src from "./app.kumiki?raw"` はファイルのテキスト、`"./app.kumiki?url"` はその URL で、プラグインが無いときと同じになる。アプリの隣にそのソースを表示するページも作れる。プラグインは `.kumiki` の id を、クエリに Vite の `raw` / `url` / `worker` / `sharedworker` フラグのいずれかを Vite と同じ形（値を持たないキー）で含まない限りコンパイルする。それ以外のクエリ（dev サーバの `?import`、キャッシュ破棄の `?t=`、worker エントリの `?worker_file`、Vite が意味を与えない `?raw=1` や単独の `?inline`）は引き続きコンパイル済みモジュールを指す。worker のエントリは `worker.plugins` でバンドルされるので、`?worker` を使うならそこにも `kumiki()` を並べる。
 - **デコードできないパスも dev / preview サーバでアプリを読み込む** — シングルページアプリ（Vite の `appType: "spa"`、デフォルト）では、`/items/100%` のように URL としてデコードできないパスを開いたり再読み込みしたりしても、ほかのページ読み込みと同じく `index.html` が返る。したがってルータは、SPA フォールバックを設定した本番ホストが返すのと同じルートを描画する。Vite の HTML フォールバックはそのようなパスをデコードできず、書き換えずに素通しするため Vite は 404 を返す（Vite 7.1.8 より前ではそのようなパスのデコードが例外を投げ、Vite は 500 を返す）。プラグインはそのページ読み込みだけをエントリへ書き換え、それ以外のリクエストと、マルチページ・カスタムのアプリは Vite に任せる。
 - **失敗は位置を持つ** — 型エラーもパースエラーも字句エラーも、ファイル・行・列を持つ診断として Vite のオーバレイに届くので、該当行へ飛べる。
@@ -1244,7 +1245,7 @@ mount(App, document.getElementById("root"));
   /// <reference types="@kumikijs/vite/client" />
   ```
 
-検証：`packages/vite/test/plugin.test.ts`（コンパイル）、`runtime-dedupe.test.ts`（実際の `vite build` でランタイムが 1 つ）、`diagnostics.test.ts`（位置付き失敗・マニフェスト探索）、`query-imports.test.ts`（各 import 形式を `vite build` と dev サーバで）、`spa-fallback.test.ts`（デコードできないパスのページ読み込みを dev / preview サーバで）。型ヘルパ生成器（`generateDts`）は `packages/compiler/test/dts.test.ts` と `dts-compiles.test.ts`。
+検証：`packages/vite/test/plugin.test.ts`（コンパイル）、`runtime-dedupe.test.ts`（実際の `vite build` でランタイムが 1 つ）、`diagnostics.test.ts`（位置付き失敗・マニフェスト探索）、`query-imports.test.ts`（各 import 形式を `vite build` と dev サーバで）、`spa-fallback.test.ts`（デコードできないパスのページ読み込みを dev / preview サーバで）、`program-directory.test.ts`（複数ファイルのプログラム）。型ヘルパ生成器（`generateDts`）は `packages/compiler/test/dts.test.ts` と `dts-compiles.test.ts`。
 
 ---
 

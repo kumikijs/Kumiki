@@ -4,7 +4,7 @@ English · [日本語](./README.ja.md)
 
 Minimal examples, one feature per file. Each file is a self-contained, working Kumiki app, with parsing, type checking, and build verified in CI.
 
-The tables below are a curated tour grouped by topic, not a directory listing. The complete list of the examples here is the examples table in the [spec index](../../../docs/spec/index.md). The docs build, which CI runs, fails when that table does not list exactly the `.kumiki` files in `packages/examples/features/`.
+The tables below are a curated tour grouped by topic, not a directory listing. The complete list of the examples here is the examples table in the [spec index](../../../docs/spec/index.md). The docs build, which CI runs, fails when that table does not list exactly the `.kumiki` files, and program directories, in `packages/examples/features/`.
 
 ## Language core
 
@@ -20,6 +20,7 @@ The tables below are a curated tour grouped by topic, not a directory listing. T
 | [04-record-and-copy](./04-record-and-copy.kumiki) | record types and `.copy(field=value)` immutable update |
 | [05-pure-fn](./05-pure-fn.kumiki) | pure functions `fn` (don't read slots) |
 | [06-if-expression](./06-if-expression.kumiki) | `if ... then ... else` as a value |
+| [453-program-in-several-files](./453-program-in-several-files.kumiki) | a directory whose name ends in `.kumiki` is one program: its files share one namespace, with no imports |
 
 ## Collections and standard library
 

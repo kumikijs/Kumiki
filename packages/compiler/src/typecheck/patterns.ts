@@ -7,6 +7,7 @@ import {
   writtenVariants,
 } from "../assignable.ts";
 import type { EndsOuterArm, Expr, MatchArm, Pattern, Pos, TypeExpr } from "../ast.ts";
+import { placeOf } from "../program-files.ts";
 import { BUILTIN_UNION_TAGS } from "../stdlib-types.ts";
 import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } from "./context.ts";
 import { fits } from "./expr.ts";
@@ -392,8 +393,6 @@ export function checkMatchCovers(
   });
 }
 
-const at = (pos: Pos): string => `${pos.line}:${pos.col}`;
-
 /** True when `e`'s last arm ends in a match that nothing closes off before that. */
 function endsInOpenMatch(e: Expr & { kind: "MatchExpr" }): boolean {
   let end = e.arms[e.arms.length - 1]?.body;
@@ -458,9 +457,9 @@ export function checkArmsAfterNestedMatch(
     severity: "warning",
     message:
       `The arm \`${patternText(arm)}\` can never be reached: it belongs to the match at ` +
-      `${at(m.pos)}, whose arms above it already match every value. That match ends an arm of ` +
-      `the match at ${at(outer)}, so it takes every arm written after it. To give this arm to ` +
-      `the match at ${at(outer)}, ${CLOSE_OFF[form]}`,
+      `${placeOf(m.pos)}, whose arms above it already match every value. That match ends an arm of ` +
+      `the match at ${placeOf(outer)}, so it takes every arm written after it. To give this arm to ` +
+      `the match at ${placeOf(outer)}, ${CLOSE_OFF[form]}`,
     pos: arm.pos,
   });
 }

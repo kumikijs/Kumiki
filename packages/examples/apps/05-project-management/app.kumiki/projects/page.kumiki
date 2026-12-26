@@ -1,0 +1,56 @@
+# The page of one project: its tasks as a list or as a board.
+
+type ViewMode = ListView | BoardView
+
+slot viewMode : ViewMode = ListView
+
+reducer setViewMode
+    on=ui.click(ViewModeToggleBtn)
+    do= viewMode := if viewMode == ListView then BoardView else ListView
+
+reducer onLeaveProject
+    on=route.leave("/projects/:id")
+    do= filter := {status: None, priority: None, assignee: "", search: ""}
+
+tile ViewModeToggleBtn
+    = button(text=if viewMode == ListView then "Board View" else "List View") {variant: "ghost"}
+
+tile ProjectPageHeader
+    in=Project
+    = row(
+        column(
+          link(to="/") {text: "< Back to projects", color: "muted", size: "sm"},
+          heading($1.name) {size: "xl"},
+          text($1.description) {color: "muted"}
+        ) {gap: "xs"},
+        row(
+          link(to="/projects/" + $1.id.show + "/new-task") {text: "+ New task"},
+          ViewModeToggleBtn
+        ) {gap: "sm", align: "center"}
+      ) {justify: "between", align: "center"}
+
+tile ProjectContent
+    in=Project
+    = column(
+        ProjectPageHeader($1),
+        FilterBar,
+        if viewMode == ListView
+          then ProjectTaskListView($1.id)
+          else ProjectBoardView($1.id)
+      ) {gap: "md"}
+
+tile ProjectNotFound
+    = column(
+        heading("Project not found"),
+        link(to="/") {text: "Back to projects"})
+      {gap: "sm"}
+
+tile ProjectPage
+    = page(
+        TopNav,
+        column(
+          match currentProject(route, projects) with
+            | None    -> ProjectNotFound
+            | Some(p) -> ProjectContent(p)
+        ) {pad: "lg", gap: "md", max-w: 1200}
+      )

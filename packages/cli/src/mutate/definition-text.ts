@@ -5,6 +5,7 @@ import {
   LexError,
   lex,
   type Pos,
+  placeOf,
   type Reference,
   type RegisteredCapabilities,
   readsBuiltin,
@@ -15,11 +16,13 @@ import {
 import {
   type DefEntry,
   definitionText,
+  homeFile,
   joinLines,
   lineSpan,
   loadSource,
   posInText,
   referenceSites,
+  rewriteHome,
   type Store,
   spliceLines,
 } from "../store.ts";
@@ -108,9 +111,13 @@ export { definitionText };
 
 /** `store.source` with `text` in place of the definition's, from its first token to its last. */
 export function withText(store: Store, entry: DefEntry, text: string): string {
-  const { source } = store;
   const { start, end } = entry.range;
-  return source.slice(0, start) + joinLines(source, [text]) + source.slice(end);
+  return rewriteHome(
+    store,
+    entry,
+    ({ text: file, charsBefore }) =>
+      file.slice(0, start - charsBefore) + joinLines(file, [text]) + file.slice(end - charsBefore),
+  );
 }
 
 /** The definition that ends on `entry`'s first line, or starts on its last, if any. */
@@ -163,7 +170,9 @@ function withoutDefinition(store: Store, entry: DefEntry): { source: string; tex
       return { source: source.slice(0, start) + source.slice(defs[at + 1]!.range.start), text };
     default:
       return {
-        source: spliceLines(source, startLine, endLine, []),
+        source: rewriteHome(store, entry, ({ text: file, linesBefore }) =>
+          spliceLines(file, startLine - linesBefore, endLine - linesBefore, []),
+        ),
         text: store.lines.slice(startLine - 1, endLine).join("\n"),
       };
   }
@@ -173,15 +182,19 @@ function withoutDefinition(store: Store, entry: DefEntry): { source: string; tex
 export function removedPlace(
   store: Store,
   entry: DefEntry,
-): { after?: string; gap: number; last?: true } {
-  const before = store.defs[store.defs.indexOf(entry) - 1];
+): { file?: string; after?: string; gap: number; last?: true } {
+  const { file } = entry.def.pos;
+  const { text, linesBefore } = homeFile(store, entry);
+  const prior = store.defs[store.defs.indexOf(entry) - 1];
+  const before = prior?.def.pos.file?.path === file?.path ? prior : undefined;
   const { startLine, endLine } = entry.range;
   return {
+    ...(file === undefined ? {} : { file: file.path }),
     ...(before === undefined ? {} : { after: `${before.layer}.${before.name}` }),
     // None when it starts on the line the one before it ends on: it goes back on the next line.
-    gap: Math.max(0, startLine - (before?.range.endLine ?? 0) - 1),
+    gap: Math.max(0, startLine - (before?.range.endLine ?? linesBefore) - 1),
     // A file that ends in a line break splits into one more line, an empty one.
-    ...(endLine === store.lines.length ? { last: true } : {}),
+    ...(endLine - linesBefore === text.split("\n").length ? { last: true } : {}),
   };
 }
 
@@ -282,7 +295,7 @@ function undefinedRead({ ref: { layer, name } }: Read): string | undefined {
 }
 
 const capture = (read: Read, was: string | undefined, would: string): string =>
-  `${read.from} names ${read.ref.name} at ${at(read.pos)}, where it reads ${was ?? "no definition"} and would read ${would} instead`;
+  `${read.from} names ${read.ref.name} at ${placeOf(read.pos)}, where it reads ${was ?? "no definition"} and would read ${would} instead`;
 
 /** The offsets in the source of the errors `check` reports. */
 function errorOffsets(store: Store, capabilities: RegisteredCapabilities): number[] {
@@ -350,11 +363,11 @@ export function renameCapture(
   const earlier = (p: Pos, col: (s: Pos) => number): number =>
     sites.filter((s) => s.line === p.line && col(s) < p.col).length;
   const shifted = (p: Pos): Pos => ({
-    line: p.line,
+    ...p,
     col: p.col + delta * earlier(p, (s) => s.col),
   });
   const unshifted = (p: Pos): Pos => ({
-    line: p.line,
+    ...p,
     col: p.col - delta * earlier(p, (s) => shifted(s).col),
   });
   const renamed = `${entry.layer}.${to}`;
@@ -363,7 +376,7 @@ export function renameCapture(
   for (const p of refs) {
     const read = now.get(at(shifted(p)));
     if (read?.reads === renamed) continue;
-    const where = `${before.get(at(p))?.from} reads it at ${at(p)}, where ${to} would`;
+    const where = `${before.get(at(p))?.from} reads it at ${placeOf(p)}, where ${to} would`;
     return read ? `${where} read ${read.reads} instead` : `${where} not read it`;
   }
   const rewritten = new Set(refs.map((p) => at(shifted(p))));
@@ -384,28 +397,21 @@ export function respell(
   verb: string,
 ): string[] {
   const out = lines.slice();
-  const byLine = new Map<number, number[]>();
-  for (const p of sites) {
-    const cols = byLine.get(p.line) ?? [];
-    cols.push(p.col);
-    byLine.set(p.line, cols);
-  }
-  for (const [line, cols] of byLine) {
-    const text = out[line - 1];
+  // Last first, so a respelling moves no site still to come.
+  const places = new Map(sites.map((p) => [at(p), p]));
+  for (const p of [...places.values()].sort((a, b) => b.line - a.line || b.col - a.col)) {
+    const text = out[p.line - 1];
     if (text === undefined) {
-      throw new Error(`${verb} aborted: reference at line ${line} is past the end of the file`);
+      throw new Error(`${verb} aborted: reference at ${placeOf(p)} is past the end of the file`);
     }
-    let next = text;
-    for (const col of [...new Set(cols)].sort((a, b) => b - a)) {
-      const at = col - 1;
-      if (next.slice(at, at + from.length) !== from) {
-        throw new Error(
-          `${verb} aborted: expected "${from}" at ${line}:${col} but found "${next.slice(at, at + from.length)}"`,
-        );
-      }
-      next = next.slice(0, at) + to + next.slice(at + from.length);
+    const start = p.col - 1;
+    const end = start + from.length;
+    if (text.slice(start, end) !== from) {
+      throw new Error(
+        `${verb} aborted: expected "${from}" at ${placeOf(p)} but found "${text.slice(start, end)}"`,
+      );
     }
-    out[line - 1] = next;
+    out[p.line - 1] = text.slice(0, start) + to + text.slice(end);
   }
   return out;
 }
@@ -418,6 +424,12 @@ export function splitQname(qname: string): [string, string] {
 
 /** What follows the name: nothing before `(` (`fn f(x: Int)`, `type Box(T)`), a space otherwise. */
 const afterName = (rest: string): string => `${rest.startsWith("(") ? "" : " "}${rest}`;
+
+/** `text`, a file's, with `defs` after what it holds, a blank line between the two. */
+export function appended(text: string, defs: string): string {
+  if (text === "") return `${defs}\n`;
+  return text + joinLines(text, [text.endsWith("\n") ? `\n${defs}\n` : `\n\n${defs}\n`]);
+}
 
 export function assemble(layer: string, name: string, body: string): string {
   if (statesHeader(layer, body)) return `${layer} ${name}${afterName(body)}`;

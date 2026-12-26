@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import type { Command, OptionValues } from "commander";
 import type { DevCmdOptions } from "../dev.ts";
-import { sourceFileArg } from "./_shared/source-file.ts";
+import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage, requireValue } from "./_shared/usage.ts";
 
 const USAGE =
@@ -30,7 +30,7 @@ export function registerDev(program: Command): string {
   program
     .command("dev")
     .description("Run a Vite-backed dev server with HMR + episode/dev panel")
-    .argument("[input]", "input .kumiki file")
+    .argument("[input]", PROGRAM_ARG)
     .option("--port <n>", "TCP port to bind", parsePort)
     .option("--episode-log <path>", "append committed episodes here", parseEpisodeLog)
     .option("--strict-a11y", "promote a11y warnings to errors")

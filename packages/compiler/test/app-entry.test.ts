@@ -68,7 +68,7 @@ describe("E0004 duplicate-app", () => {
       {
         code: "E0004",
         kind: "duplicate-app",
-        message: 'Program declares more than one app definition ("Second")',
+        message: 'Program declares more than one app definition ("Second"), the first at 4:1',
         pos: { line: 5, col: 1 },
       },
     ]);

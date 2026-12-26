@@ -48,6 +48,7 @@ kumiki list                         # 全定義名（layer prefix 付き）
 ```bash
 kumiki add <layer> <name> <body>            # 新規定義追加
 kumiki add ... --body-file <path>           # body をファイルから読む（'-' で stdin）— 空白を保持
+kumiki add ... --file <path>                # 複数ファイルのプログラムで、定義を書くファイル（§9.10）
 kumiki replace <layer>.<name> <body>        # 定義差し替え
 kumiki replace ... --body-file <path>       # body をファイルから読む（'-' で stdin）— 空白を保持
 kumiki edit <layer>.<name> <patch>          # 部分編集（reducer の do= 内など）
@@ -127,7 +128,7 @@ verb ごとに、`1` が意味するのは以下である。
 
 | verb | `1` になる条件 |
 |---|---|
-| `.kumiki` ファイルを取るすべての verb | そのパスにファイルが無い：何も無いか、ディレクトリがある。verb は引数の形が正しいと分かった後、引数が名指すファイル以外のものを読み書きする前にファイルを探す。したがって無いファイルの隣には何も書かれず（`lock` と `unlock` はロックファイルを書かない）、メッセージは作業ディレクトリを基準に解決したパスを名指しする：`File "/abs/app.kumiki" not found` |
+| `.kumiki` ファイルを取るすべての verb | そのパスにプログラムが無い：何も無いか、名前が `.kumiki` で終わらないディレクトリがある（[§9.10](#_9-10-filesystem-compatibility-layer)）。verb は引数の形が正しいと分かった後、引数が名指すファイル以外のものを読み書きする前にファイルを探す。したがって無いファイルの隣には何も書かれず（`lock` と `unlock` はロックファイルを書かない）、メッセージは作業ディレクトリを基準に解決したパスを名指しする：`File "/abs/app.kumiki" not found`、または `"/abs/src" is a directory, and only one whose name ends in ".kumiki" is a program` |
 | `check` | 絞り込みフラグを通り抜けた severity `error` の診断がある。警告は終了コードを変えない（`ok (1 warning)` は `0`） |
 | `build` | プログラムがコンパイルできない、または出力を書けない |
 | `smoke` | アプリが mount に失敗する、または操作が例外を投げる |
@@ -213,9 +214,10 @@ kumiki spec language         # 仕様文書 1 つ（ファイル名で指定）
 | `removed` | `remove --cascade` のみ：op が削除したすべての定義。要求された定義が先頭（[§9.4.1](#_9-4-1-pre-check-at-op-issuance)） |
 | `bodies` | `remove` のみ：op が削除したすべての定義を `{layer, name, body, text, after, gap, last}` として記録する。要求された定義が先頭。削除時点の本体、remove が切り取ったとおりのテキスト（定義が占めていた行をコメントも含めて。そのどれかをその時点でまだ他の定義が共有していた場合は、最初のトークンから最後のトークンまで）、ファイル内でその直前にあった定義（`after`。最初の定義には無い）、その定義の終わり（またはファイルの先頭）からこの定義の最初の行までの間にあった行の数（`gap`。その定義が終わる行から始まっていた場合は 0）、そして最後の行が改行の無いままファイルを終えていたときの `last: true`（その行で後に続く別の定義がファイルを終えていた場合も含む。そうでなければ無い）である。`patch revert` はこれを復元する（[§9.4.1](#_9-4-1-pre-check-at-op-issuance)） |
 | `with` | `add` のみ：同じ op で追加される他の定義 `{layer, name, body}`。cascade の revert が依存元を復元する手段 |
+| `file` | `add` のみ、かつ複数ファイルのプログラム（[§9.10](#_9-10-filesystem-compatibility-layer)）のみ：定義を書いたファイル。プログラムのディレクトリからのパスで書く。`with` と `bodies` の各要素も自分の `file` を持つ |
 | `reverts` | `patch revert` が記録する op のみ：それが取り消す op の `op-id`。`remove` を取り消す `add` は、同じ名前の別の定義ではなく、その `remove` が取り除いた定義を戻す（[§9.5.3](#_9-5-3-names-at-display-time)）。`patch apply` はこれを引き継がない。記録する op も名指しされた op も、書き込み先のログでは自身の id を持つからである |
 
-`with` と `bodies` は `layer`・`name`・`body` が文字列であるオブジェクトの配列、`removed` は op 自身の定義で始まる修飾名の配列、`prev` は `replace` または `edit` の文字列でなければならない（`prev` を持つのはこの 2 つの op だけである）。op ログでは `reverts` は文字列でなければならない。`text`・`after`・`gap`・`last` のどれかを持つ `bodies` の要素は `text` と `gap` を持ち、`text` と `after` は文字列、`gap` は 0 以上の整数、`last` は真偽値である。これに反する patch ファイルの op は、何も書き込む前に、そのフィールドを名指しして拒否される。これに反する op ログの行は、そのフィールド、ログ、行を名指しするエラーになる（§9.2.2）。
+`with` と `bodies` は `layer`・`name`・`body` が文字列であるオブジェクトの配列、`removed` は op 自身の定義で始まる修飾名の配列、`prev` は `replace` または `edit` の文字列でなければならない（`prev` を持つのはこの 2 つの op だけである）。`file` は `add` と、`with` や `bodies` の要素が持つ文字列である。op ログでは `reverts` は文字列でなければならない。`text`・`after`・`gap`・`last` のどれかを持つ `bodies` の要素は `text` と `gap` を持ち、`text` と `after` は文字列、`gap` は 0 以上の整数、`last` は真偽値である。これに反する patch ファイルの op は、何も書き込む前に、そのフィールドを名指しして拒否される。これに反する op ログの行は、そのフィールド、ログ、行を名指しするエラーになる（§9.2.2）。
 
 `<layer> <name>` で始まらない `prev` は、以前のバージョンが記録したとおり定義の本体を持っており、`patch revert` はそれを `replace` の body として書き戻す。`prev` 無しで記録された `replace` や `edit` の `patch revert` は、ログがその定義について持つ直近の body を使う。そこにある tile や type の body が節やパラメータを書いていなければ、`replace` と同じく定義が持つものが残る。`<layer> <name>` で始まる、定義全体であるログの body は、その定義を名指しして拒否され、何も書き込まれない。
 
@@ -316,7 +318,7 @@ rename が動かすのはラベルであり、定義ではない。remove は定
 
 - `kumiki view --history slot.total` は、定義が `slot.count` だった間の op（定義を add した op まで遡る）、rename、その後の op を順に列挙する。以前に `slot.total` という名前で、remove された定義の op も列挙されたままである。`slot.count` は、その名前の履歴として、その名前で行われた op を引き続き列挙する。以前に `slot.count` という名前で remove された定義の op もそこに含まれるが、`slot.total` はそれらを列挙しない。
 - rename より前の op を `kumiki patch revert` すると、その定義の現在の名前に対して作用する。`slot.count` の `replace` を revert すると、以前の本体が `slot.total` に復元される。その後に別の定義が `slot.count` という名前を取っていても同じである。以前の本体は、op ログがそれを記録した時点で定義が持っていた名前で探される。その本体が定義自身を名指す箇所、すなわち自身の名前と、自身への各参照（再帰する型や fn）は、rename が書き換えるのと同じ位置で、定義の現在の名前で書かれる。したがって復元された本体は、以前の名前を今持っている定義ではなく、自身を参照する。
-- 後の op が remove した定義に対する op を `kumiki patch revert` すると、何も書き込む前に拒否され、定義を終わらせた op が名指しされる：`patch revert: <op> replaced slot.count, which is no longer in the file: <op> removed slot.count; nothing was written`。その remove が取り消されるまでは、現在その名前を何が持っていても同じであり、その後にその名前で add された定義やその名前へ rename された定義も含む。`reverts` が存在する前に記録された復元は何を取り消したかを示さないので、そこでは remove された定義は終わったままである。
+- 後の op が remove した定義に対する op を `kumiki patch revert` すると、何も書き込む前に拒否され、定義を終わらせた op が名指しされる：`patch revert: <op> replaced slot.count, which is no longer in the program: <op> removed slot.count; nothing was written`。その remove が取り消されるまでは、現在その名前を何が持っていても同じであり、その後にその名前で add された定義やその名前へ rename された定義も含む。`reverts` が存在する前に記録された復元は何を取り消したかを示さないので、そこでは remove された定義は終わったままである。
 
 ## 9.6 エラーコードと自動修復
 
@@ -396,7 +398,7 @@ npx @kumikijs/mcp
 | `kumiki_list` | `path: string, layer?: string` | 定義名リスト |
 | `kumiki_view` | `path: string, name: string, withDeps?: bool` | 定義テキスト |
 | `kumiki_refs` | `path: string, name: string` | 参照元リスト |
-| `kumiki_add` | `path: string, layer: string, name: string, body: string` | op-id |
+| `kumiki_add` | `path: string, layer: string, name: string, body: string, file?: string` | op-id |
 | `kumiki_replace` | `path: string, name: string, body: string` | op-id + 落とされた節と型引数 |
 | `kumiki_edit` | `path: string, name: string, patch: object` | op-id |
 | `kumiki_rename` | `path: string, name: string, newName: string` | op-id |
@@ -482,9 +484,21 @@ kumiki lock app.kumiki agent-1 'slot.todos*,reducer.todo-*'
 
 → episode log は [ランタイム](./runtime.md)。
 
-## 9.10 ファイルシステムとの互換層
+## 9.10 ファイルシステムとの互換層 {#_9-10-filesystem-compatibility-layer}
 
-実装初期は、graph store を **ディレクトリ内のファイル群として projection** することもできる：
+ディスク上のプログラムは、1 つの `.kumiki` ファイルか、プログラムのファイルを収めた、名前が `.kumiki` で終わるディレクトリである（[言語コア §1.1.2](./language.md#_1-1-2-the-files-of-a-program)）。すべての verb と、MCP ツールの `path` は、どちらも受け取る。ディレクトリでは次の点が違う：
+
+- **位置はファイルを含む。** `kumiki list` は `slot     filter  (tasks/filter.kumiki:3-3)` と出力し、`kumiki refs` はファイルのパスとその中の行を出力する。診断は `error E0103 undef-ref at tasks/filter.kumiki:9:14: …` となる。JSON の診断は、ディレクトリからのパスを `file` に持ち、`line` はそのファイルの中での行である。
+- **`add` は定義を書くファイルを受け取る。** `kumiki add app.kumiki slot filter 'Text = ""' --file tasks/filter.kumiki` のように指定し、`kumiki_add` では `file` に渡す。値はディレクトリからのパスで、`.kumiki` で終わり、`.` で始まる名前を含まない。定義はそのファイルの末尾に書かれる。まだ無いファイルは、途中のディレクトリも含めて作られる。指定しなければ op は拒否され、メッセージが今あるファイルを並べる。1 ファイルのプログラムにはファイルの選択肢が無いので、`--file` は拒否される。
+- **ほかの書き込み op は定義の名前で動く。** `replace`・`edit`・`rename`・`remove`・`fix` は、変更する箇所があるファイルをそれぞれ書き換え、ほかのファイルには触れない。`fix` がプログラムに足すものは、`app` のあるファイルに書かれる。最後の定義が削除されたファイルは、空のまま残る。
+- **書き込みはディレクトリに対して行い、その中のファイルに対しては行わない。** プログラムのディレクトリにあるファイルを渡すと、書き込み op・`lock`・`unlock` は拒否され、メッセージがディレクトリの名前を示す。そのファイルを対象にするロックと op ログはディレクトリのものであり、ほかのファイルがそのファイルの定義を名前で参照しているからである。`package.json` のあるディレクトリは、名前にかかわらず、ここではプロジェクトとして扱う。
+- **op ログはファイルを記録する。** 記録先は `file` である（§9.3.2）。`remove` を `patch revert` すると、各定義は元のファイルに戻る。そのファイルがもう無ければ、直前にあった定義が今あるファイルに戻り、直前にあった定義も残っていなければ、元のファイルが作り直される。プログラムが 1 ファイルだったときに記録された `remove` はファイルを記録していない。直前にあった定義も残っていなければ、revert は拒否され、何も書き込まれない。`add` が受け取らないパスにファイルを作ることになる revert も、同じように拒否される。ディレクトリへの `patch apply` は、`file` の無い `add` を拒否する。1 ファイルのプログラムへの `patch apply` は、op の `file` を取り除く。
+- **プログラムに付随するものはディレクトリの隣に置かれる。** op ログは `app.kumiki.kumiki-ops.jsonl` で、ロックと episode ログも同じように名付けられる。書き込みロックは全ファイルに対して 1 つである。
+- **ファイルは 1 つずつ置き換えられる**（§9.2.2）。そのため、複数のファイルを変える op が書き込んでいる間は、ほかの読み手から、あるファイルは新しいテキスト、別のファイルは古いテキストに見えることがある。どれかのファイルを書けなかったときは、先に書いたファイルを元に戻し、op を拒否する。
+
+定義を別のファイルへ移すのはテキストの編集であって、op ではない。名前もハッシュも参照も変わらず、履歴もそのまま続く。
+
+graph store を、定義ごとに 1 ファイルとして**このディレクトリに projection** することもできる：
 
 ```
 project.kumiki/

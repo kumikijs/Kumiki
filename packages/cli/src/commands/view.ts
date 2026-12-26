@@ -2,7 +2,7 @@ import type { Command } from "commander";
 import { viewHash, viewHistory } from "../mutate.ts";
 import { load, viewDef, viewWithDeps } from "../store.ts";
 import { WARN_SKIPPED } from "./_shared/op-log.ts";
-import { sourceFileArg } from "./_shared/source-file.ts";
+import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage } from "./_shared/usage.ts";
 
 const USAGE = "Usage: kumiki view <input.kumiki> <qname> [--with-deps|--hash|--history]";
@@ -43,7 +43,7 @@ export function registerView(program: Command): string {
   program
     .command("view")
     .description("Print a definition (optionally with deps, hash, or history)")
-    .argument("[input]", "input .kumiki file")
+    .argument("[input]", PROGRAM_ARG)
     .argument("[qname]", "qualified name")
     .option("--with-deps", "also print definitions it depends on")
     .option("--hash", "print the content-hash instead of the body")

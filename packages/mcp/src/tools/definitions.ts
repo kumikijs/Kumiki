@@ -6,6 +6,7 @@ import {
   editDef,
   findReferences,
   LAYERS,
+  linesInFile,
   listDefs,
   load,
   type OpLogOptions,
@@ -19,9 +20,12 @@ import {
   viewWithDeps,
 } from "@kumikijs/cli";
 import { z } from "zod";
-import { absPath } from "../input.ts";
+import { absPath, programPath } from "../input.ts";
 import { errText, json, text } from "../wire.ts";
 import type { RegisterTool } from "./registrar.ts";
+
+/** What a place in a program opens with: its file, when the program has several. */
+const inFile = (file: string | undefined): string => (file === undefined ? "" : `${file} `);
 
 function notFound(name: string): Error {
   return new Error(`Definition "${name}" not found`);
@@ -62,16 +66,18 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     "kumiki_list",
     {
       title: "List definitions",
-      description: "List the definitions in a .kumiki file, optionally filtered by layer.",
+      description:
+        "List the definitions in a program, optionally filtered by layer, each with its lines, and its file when the program has several.",
       inputSchema: {
-        path: z.string().describe("Path to a .kumiki file"),
+        path: programPath,
         layer: z.enum(LAYERS).optional(),
       },
     },
     async ({ path, layer }) => {
-      const entries = listDefs(load(requireSourceFile(path)), layer).map(
-        (e) => `${e.layer}.${e.name}  (lines ${e.range.startLine}-${e.range.endLine})`,
-      );
+      const entries = listDefs(load(requireSourceFile(path)), layer).map((e) => {
+        const { file, startLine, endLine } = linesInFile(e);
+        return `${e.layer}.${e.name}  (${inFile(file)}lines ${startLine}-${endLine})`;
+      });
       return text(entries.join("\n") || "(no definitions)");
     },
   );
@@ -83,7 +89,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
       description:
         "Show the source of one definition (`<layer>.<name>`), optionally with its dependencies.",
       inputSchema: {
-        path: z.string(),
+        path: programPath,
         name: z.string().describe("Qualified name, e.g. tile.App or reducer.addTodo"),
         withDeps: z.boolean().optional(),
       },
@@ -101,12 +107,14 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     {
       title: "Find references",
       description: "Find all sites that reference a definition.",
-      inputSchema: { path: z.string(), name: z.string() },
+      inputSchema: { path: programPath, name: z.string() },
     },
     async ({ path, name }) => {
       const store = load(requireSourceFile(path));
       if (!store.byQName.has(name)) throw notFound(name);
-      const refs = findReferences(store, name).map((r) => `${r.qname} @ line ${r.line}`);
+      const refs = findReferences(store, name).map(
+        (r) => `${r.qname} @ ${inFile(r.file)}line ${r.line}`,
+      );
       return text(refs.join("\n") || "(no references)");
     },
   );
@@ -115,11 +123,17 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     "kumiki_add",
     {
       title: "Add a definition",
-      description: `Append a new definition to a .kumiki file. Returns the new op-id.${SKIPPED_LINE_NOTE}`,
+      description: `Append a new definition to a program. Returns the new op-id.${SKIPPED_LINE_NOTE}`,
       inputSchema: {
-        path: z.string(),
+        path: programPath,
         layer: z.enum(LAYERS),
         name: z.string(),
+        file: z
+          .string()
+          .optional()
+          .describe(
+            "For a program in several files only, which needs it: the file the definition goes to, as a path from the program's directory. One the program does not have yet is created.",
+          ),
         body: z
           .string()
           .describe(
@@ -127,8 +141,15 @@ export function registerDefinitionTools(tool: RegisterTool): void {
           ),
       },
     },
-    async ({ path, layer, name, body }) =>
-      opLogAnswer((options) => addDef(absPath(path), layer, name, body, options), describeEdit),
+    async ({ path, layer, name, file, body }) =>
+      opLogAnswer(
+        (options) =>
+          addDef(absPath(path), layer, name, body, {
+            ...options,
+            ...(file === undefined ? {} : { file }),
+          }),
+        describeEdit,
+      ),
   );
 
   tool(
@@ -138,7 +159,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
       description:
         "Replace the body of an existing definition. A body that does not start with a tile's clauses or a type's parameters keeps the ones the definition has; one that starts with `=` drops them. Returns the new op-id, and a `dropped` line for each clause or parameter the definition no longer has." +
         SKIPPED_LINE_NOTE,
-      inputSchema: { path: z.string(), name: z.string(), body: z.string() },
+      inputSchema: { path: programPath, name: z.string(), body: z.string() },
     },
     async ({ path, name, body }) =>
       opLogAnswer((options) => replaceDef(absPath(path), name, body, options), describeEdit),
@@ -154,7 +175,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
         "Returns the new op-id on a `removed <name>` line, followed by one `cascaded <name>` " +
         "line for each further definition the cascade took." +
         SKIPPED_LINE_NOTE,
-      inputSchema: { path: z.string(), name: z.string(), cascade: z.boolean().optional() },
+      inputSchema: { path: programPath, name: z.string(), cascade: z.boolean().optional() },
     },
     async ({ path, name, cascade }) =>
       opLogAnswer(
@@ -168,7 +189,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     {
       title: "Rename a definition",
       description: `Rename a definition and update all references. Returns the new op-id.${SKIPPED_LINE_NOTE}`,
-      inputSchema: { path: z.string(), name: z.string(), newName: z.string() },
+      inputSchema: { path: programPath, name: z.string(), newName: z.string() },
     },
     async ({ path, name, newName }) =>
       opLogAnswer((options) => renameDef(absPath(path), name, newName, options), describeEdit),
@@ -182,7 +203,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
         "Apply a partial patch to a definition body (e.g. inside a reducer's do=). Patch shape: {find,replace} for a single textual swap, or {body:<line>: \"replace 'a' -> 'b'\"} for per-line edits. Returns the new op-id." +
         SKIPPED_LINE_NOTE,
       inputSchema: {
-        path: z.string(),
+        path: programPath,
         name: z.string().describe("Qualified name, e.g. reducer.addTodo"),
         patch: z
           .union([
@@ -203,7 +224,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
       description:
         "Return the op-log entries that touched this definition, in chronological order. Each entry has op-id, op kind, ts, author, parent-ops, depends-on, (for add/replace) the body or patch, and (for a revert) the op it undoes as `reverts`." +
         SKIPPED_LINE_NOTE,
-      inputSchema: { path: z.string(), name: z.string() },
+      inputSchema: { path: programPath, name: z.string() },
     },
     async ({ path, name }) =>
       opLogAnswer(

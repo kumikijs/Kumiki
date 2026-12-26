@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { lockDef, readOpLog, replaceDef, unlockDef } from "@kumikijs/cli";
 import { app } from "@kumikijs/examples";
 import { beforeEach, describe, expect, it } from "vitest";
-import { NOT_A_FILE, seedCopy } from "./helpers/files.ts";
+import { NO_PROGRAM, seedCopy } from "./helpers/files.ts";
 import { asAgent } from "./helpers/op-log.ts";
 
 const COUNTER = app("01-counter");
@@ -199,10 +199,10 @@ describe("lock", () => {
 });
 
 describe("lock and unlock", () => {
-  it.each(NOT_A_FILE)("refuse a path that %s, creating no lock file", (_what, make) => {
-    const path = join(dirname(file), "other.kumiki");
-    make(path);
-    const refusal = `File "${path}" not found`;
+  it.each(NO_PROGRAM)("refuse a path that %s, creating no lock file", (_what, no) => {
+    const path = join(dirname(file), no.name);
+    no.make(path);
+    const refusal = no.refusal(path);
     expect(() => lockDef(path, "agent:a", "slot.*")).toThrowError(refusal);
     expect(() => unlockDef(path, "agent:a")).toThrowError(refusal);
     expect(existsSync(`${path}.kumiki-locks.json`)).toBe(false);

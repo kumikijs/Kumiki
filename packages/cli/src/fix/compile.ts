@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import type { KumikiError, Pos, RegisteredCapabilities } from "@kumikijs/compiler";
 import {
   BUILTIN_EFFECT_CAPS,
@@ -10,15 +9,18 @@ import {
   nearestNames,
   parse,
   parseFailure,
+  placeOf,
   qualifierCandidates,
   severityOf,
   typeCandidates,
   variantTagsOf,
 } from "@kumikijs/compiler";
+import { readProgram } from "@kumikijs/compiler/node";
 import { touchedLockViolation } from "../mutate/commit.ts";
-import { listDefs, load, type Store } from "../store.ts";
+import { listDefs, load, loadSource, rewriteHome, type Store } from "../store.ts";
 import { messageOf } from "../text.ts";
-import { atomicWriteFileSync, withWriteLock } from "../write-lock.ts";
+import { withWriteLock } from "../write-lock.ts";
+import { writeProgram } from "../write-program.ts";
 import {
   type AutoPatch,
   type CompilePatch,
@@ -111,7 +113,7 @@ function nameRepair(r: NameRepair): Planner {
       ? nameAnchor(store, err.pos, missing)
       : { kind: "span", pos: err.pos };
     return {
-      description: `replace "${missing}" with "${suggested}" at ${err.pos.line}:${err.pos.col}`,
+      description: `replace "${missing}" with "${suggested}" at ${placeOf(err.pos)}`,
       apply: applyNameFix(anchor, missing, suggested),
       anchor,
     };
@@ -348,8 +350,7 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
           : `add "/404" -> NotFound to app.routes, and define tile NotFound`,
         apply: (text) => {
           const routed = append404Route(text);
-          if (routed === null) return text;
-          return defined ? routed : `\ntile NotFound = page(heading("404"))\n${routed}`;
+          return routed === null || defined ? (routed ?? text) : withNotFoundTile(routed);
         },
         anchor: { kind: "region" },
       };
@@ -364,7 +365,7 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
       const name = identifierAt(store, err.pos);
       if (!name) return { reason: "e0218-target-not-a-plain-name" };
       return {
-        description: `append "${remedy}" to "${name}" at ${err.pos.line}:${err.pos.col}`,
+        description: `append "${remedy}" to "${name}" at ${placeOf(err.pos)}`,
         apply: (text) => replaceAt(text, err.pos, name, `${name}${remedy}`),
         anchor: { kind: "span", pos: err.pos },
       };
@@ -373,7 +374,7 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
   [
     "E0119",
     (err) => ({
-      description: `read the "route" slot instead of "$route" at ${err.pos.line}:${err.pos.col}`,
+      description: `read the "route" slot instead of "$route" at ${placeOf(err.pos)}`,
       apply: (text) => replaceAt(text, err.pos, "$route", "route"),
       anchor: { kind: "span", pos: err.pos },
     }),
@@ -383,14 +384,14 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
     (err) => {
       if (err.unrendered === "text-prop") {
         return {
-          description: `make the text= value the positional content at ${err.pos.line}:${err.pos.col}`,
+          description: `make the text= value the positional content at ${placeOf(err.pos)}`,
           apply: (text) => replaceAt(text, err.pos, "text=", ""),
           anchor: { kind: "span", pos: err.pos },
         };
       }
       if (err.unrendered === "text-shadowed") {
         return {
-          description: `remove the text= argument the positional one shadows at ${err.pos.line}:${err.pos.col}`,
+          description: `remove the text= argument the positional one shadows at ${placeOf(err.pos)}`,
           apply: (text) => removeContentArg(text, err.pos, "text="),
           anchor: { kind: "span", pos: err.pos },
         };
@@ -398,7 +399,7 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
       if (err.unrendered === "text-bound" || err.unrendered === "positional-bound") {
         const written = err.unrendered === "text-bound" ? "text=" : "positional";
         return {
-          description: `remove the ${written} argument bind= replaces at ${err.pos.line}:${err.pos.col}`,
+          description: `remove the ${written} argument bind= replaces at ${placeOf(err.pos)}`,
           apply: (text) => removeContentArg(text, err.pos, written),
           anchor: { kind: "span", pos: err.pos },
         };
@@ -416,13 +417,21 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
       const written = identifierAt(store, err.pos);
       if (section === undefined || written === null) return { reason: "e0714-no-single-section" };
       return {
-        description: `replace "${written}" with "${section}" at ${err.pos.line}:${err.pos.col}`,
+        description: `replace "${written}" with "${section}" at ${placeOf(err.pos)}`,
         apply: (text) => replaceAt(text, err.pos, written, section),
         anchor: { kind: "span", pos: err.pos },
       };
     },
   ],
 ]);
+
+/** `text`, a whole program, with a `NotFound` tile at the start of the file its app is in. */
+function withNotFoundTile(text: string): string {
+  const store = loadSource(text);
+  const [app] = listDefs(store, "app");
+  if (app === undefined) return text;
+  return rewriteHome(store, app, (home) => `\ntile NotFound = page(heading("404"))\n${home.text}`);
+}
 
 export function planFixesExplained(
   store: Store,
@@ -551,7 +560,7 @@ export function applyFixPlan(
   capabilities: RegisteredCapabilities = [],
 ): FixApplyResult {
   const plan = planFix(path, onlyCode, capabilities);
-  const before = readFileSync(path, "utf8");
+  const before = readProgram(path);
   if (plan.patches.length === 0) {
     return { ...nothingWritten(plan, before), remaining: plan.errors };
   }
@@ -659,14 +668,14 @@ type WriteRefusal =
 export function writeFix(path: string, before: string, after: string): WriteRefusal | undefined {
   try {
     return withWriteLock(path, (): WriteRefusal | undefined => {
-      if (readFileSync(path, "utf8") !== before) {
+      if (readProgram(path) !== before) {
         return {
           writeError: `${path} changed since the repair was planned; nothing was written. Run fix again.`,
         };
       }
       const locked = touchedLockViolation(path, before, after);
       if (locked !== undefined) return { blocked: { reason: "locked", message: locked } };
-      atomicWriteFileSync(path, after);
+      writeProgram(path, before, after);
       return undefined;
     });
   } catch (e) {

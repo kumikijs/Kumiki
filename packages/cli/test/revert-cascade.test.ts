@@ -163,13 +163,13 @@ describe("patch revert of a cascade", () => {
     expect(snapshot(file)).toEqual(before);
   });
 
-  it("refuses to revert the restore when a member is no longer in the file", () => {
+  it("refuses to revert the restore when a member is no longer in the program", () => {
     const { file, restoreId } = restoredFixture();
     const { opId: removedId } = removeDef(file, "tile.Page", false);
     const before = snapshot(file);
 
     expect(() => patchRevert(file, restoreId)).toThrowError(
-      `patch revert: ${restoreId} added tile.Page, which is no longer in the file: ${removedId} removed tile.Page; nothing was written`,
+      `patch revert: ${restoreId} added tile.Page, which is no longer in the program: ${removedId} removed tile.Page; nothing was written`,
     );
 
     expect(snapshot(file)).toEqual(before);

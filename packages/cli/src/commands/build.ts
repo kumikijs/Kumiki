@@ -4,12 +4,13 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { compile } from "@kumikijs/compiler";
+import { readProgram } from "@kumikijs/compiler/node";
 import type { Command } from "commander";
 import type { Rolldown } from "vite";
 import { formatDiagnostic } from "../diagnostic.ts";
 import { builtinIconSubset } from "../icons.ts";
 import { capsFor } from "./_shared/caps.ts";
-import { sourceFileArg } from "./_shared/source-file.ts";
+import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage } from "./_shared/usage.ts";
 
 const require = createRequire(import.meta.url);
@@ -103,7 +104,7 @@ export async function buildCmd(
 ): Promise<void> {
   const inputPath = sourceFileArg(inputArg);
   const outdir = resolve(process.cwd(), outdirArg);
-  const source = readFileSync(inputPath, "utf8");
+  const source = readProgram(inputPath);
   const baseOpts = {
     runtimeSpecifier: "./runtime/core.js",
     runtimeModulesDir: "./runtime",
@@ -159,8 +160,8 @@ export async function buildCmd(
 export function registerBuild(program: Command): string {
   program
     .command("build")
-    .description("Compile a .kumiki file and write app.js + runtime/ + index.html into <outdir>")
-    .argument("[input]", "input .kumiki file")
+    .description("Compile a program and write app.js + runtime/ + index.html into <outdir>")
+    .argument("[input]", PROGRAM_ARG)
     .argument("[outdir]", "output directory")
     .option("--minify", "minify app.js (off by default — the debug loop reads it)")
     .option("--bundle", "link app.js + runtime/ into one minified file (implies --minify)")
