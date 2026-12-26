@@ -3,7 +3,7 @@ import type { Expr, Pos, TypeExpr } from "../ast.ts";
 import { fragmentArgument, mappedParam, TYPE_ARGUMENT_OF } from "../stdlib-members.ts";
 import { BUILTIN_UNION_PAYLOADS } from "../stdlib-types.ts";
 import { checkAgainst } from "./against.ts";
-import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
+import { type Ctx, hasError, type KumikiError, type SymbolTable } from "./context.ts";
 import { fragmentAnswerType } from "./fragment-answer.ts";
 import { commonType, container, inferType, isKnown } from "./infer.ts";
 import { bindFragment, fragmentBody, unionAsTagReceiver } from "./members.ts";
@@ -114,7 +114,7 @@ function foldResult(
   if (!read?.acc || !isKnown(read.acc.result, sym)) return null;
   const refused: KumikiError[] = [];
   checkAgainst(read.body, read.acc.type, sym, refused, read.scope);
-  return refused.length === 0 ? read.acc.type : null;
+  return hasError(refused) ? null : read.acc.type;
 }
 
 function zipResult(app: Application, call: MethodCall, sym: SymbolTable, ctx: Ctx): TypeExpr {
