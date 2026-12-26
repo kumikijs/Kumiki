@@ -1,4 +1,4 @@
-import type { Pos, TypeDef, TypeExpr } from "./ast.ts";
+import type { Pos, RefinementPred, TypeDef, TypeExpr } from "./ast.ts";
 
 const NO_POS: Pos = { line: 0, col: 0 };
 
@@ -47,7 +47,11 @@ const record = (fields: Record<string, TypeExpr>): RecordType => ({
 
 export { app as appType, prim as primType, record as recordType, ref as refType };
 
-const nominal = (inner: TypeExpr, pred?: string, args: (number | string)[] = []): TypeExpr => ({
+const nominal = (
+  inner: TypeExpr,
+  pred?: RefinementPred,
+  args: (number | string)[] = [],
+): TypeExpr => ({
   kind: "TypeNominal",
   inner,
   ...(pred ? { refinement: { kind: "Refinement" as const, pred, args, pos: NO_POS } } : {}),
