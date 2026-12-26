@@ -22,27 +22,27 @@ export function capsForInput(input: {
   path?: string | undefined;
   capabilities?: string[] | undefined;
 }): RegisteredCapabilities {
-  if (input.path) return resolveCapabilityManifest(absPath(input.path));
-  return input.capabilities ?? [];
+  if (input.capabilities !== undefined) return input.capabilities;
+  return input.path ? resolveCapabilityManifest(absPath(input.path)) : [];
 }
 
 type CapabilityList = z.ZodOptional<z.ZodArray<z.ZodString>>;
 
 const capabilityList = z.array(z.string()).optional();
 
-const READ_FROM_PATH =
-  "With `path`, the nearest kumiki.caps.json at or above it is read automatically.";
+const DEFAULT =
+  "Left out, it is what the nearest kumiki.caps.json at or above `path` registers, and nothing with `source`.";
 
 /** For the tools that typecheck `app.caps` against the list. */
 export const sourceCapabilities: CapabilityList = capabilityList.describe(
-  `Project-registered capabilities accepted in app.caps (when passing \`source\`). ${READ_FROM_PATH}`,
+  `Project-registered capabilities accepted in app.caps. ${DEFAULT}`,
 );
 
 /** For the tools that run the app with the list's providers. */
 export const runCapabilities: CapabilityList = capabilityList.describe(
-  `Project-registered capabilities (when passing \`source\`). ${READ_FROM_PATH}`,
+  `Project-registered capabilities. ${DEFAULT}`,
 );
 
 export const pathCapabilities: CapabilityList = capabilityList.describe(
-  "Project-registered capabilities. Defaults to the nearest kumiki.caps.json at or above the path.",
+  "Project-registered capabilities. Left out, it is what the nearest kumiki.caps.json at or above the path registers.",
 );
