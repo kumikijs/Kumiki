@@ -342,34 +342,44 @@ export function writtenVariants(t: TypeExpr | null): readonly WrittenVariant[] |
 
 const widensTo: ReadonlyMap<string, ReadonlySet<string>> = new Map([["Int", new Set(["Float"])]]);
 
-export function assignable(
+/**
+ * What comparing two types answers: `unproven` when it found no mismatch but stopped following a
+ * pair of growing generics at {@link REENTRY_LIMIT}, past which there may be one.
+ */
+export type Relation = "holds" | "fails" | "unproven";
+
+export function relationOf(
   actual: TypeExpr | null,
   declared: TypeExpr | null,
   env: TypeEnv,
-): boolean {
-  return relate(actual, declared, env, {
-    pairs: new Set(),
-    unfolded: new Map(),
-    reentries: new Map(),
-  });
+): Relation {
+  const reentries = new Map<string, number>();
+  const path = { pairs: new Set<string>(), unfolded: new Map<string, number>(), reentries };
+  if (!relate(actual, declared, env, path)) return "fails";
+  return [...reentries.values()].some((n) => n > REENTRY_LIMIT) ? "unproven" : "holds";
 }
+
+/** Whether no mismatch was found. `unproven` is assignable too, and `fits` is what reports it. */
+export const assignable = (
+  actual: TypeExpr | null,
+  declared: TypeExpr | null,
+  env: TypeEnv,
+): boolean => relationOf(actual, declared, env) !== "fails";
 
 // `pairs` is keyed on the types as written, which is finite for a regular recursive type. A generic
 // that nests its argument deeper at each level (`G` against an identically shaped `H`, with
 // `type G(T) = Leaf(T) | Node(G(List(T)))`) writes a new pair at every level, so for a pair of heads
 // that applies such a generic, `unfolded` keeps the size it was last entered at on the way down. A
 // re-entry that grew counts against its pair of heads in `reentries`, which the whole comparison
-// shares, and past `REENTRY_LIMIT` such a re-entry answers yes, as a repeated pair does.
+// shares, and past `REENTRY_LIMIT` such a re-entry answers yes, as a repeated pair does, and leaves
+// the comparison `unproven`.
 type Path = {
   readonly pairs: ReadonlySet<string>;
   readonly unfolded: ReadonlyMap<string, number>;
   readonly reentries: Map<string, number>;
 };
 
-/**
- * How many re-entries that grew one pair of heads may make in one comparison; every re-entry past
- * that answers yes.
- */
+/** How many re-entries that grew one pair of heads may make in one comparison. */
 export const REENTRY_LIMIT = 64;
 
 function relate(

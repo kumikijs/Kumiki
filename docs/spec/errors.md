@@ -335,9 +335,11 @@ The scope is named however close another name in scope is: the read is out of sc
 
 ### E0104 `undef-effect` / `init-not-effect-call`
 
-The target of an `emit`, or the effect a reducer waits on in `on=<effect>.ok(…)` / `.err(…)`, refers to an undefined effect. A misspelled selector leaves the reducer waiting for a result nothing produces, which is indistinguishable from an effect that never completes. An `app.init` entry is validated the same way — the grammar makes it an effect call ([§1.12](./language.md#_1-12-application-entry-app)), so the same capability and argument checks apply, and the built-in effects (`toast`, `navigate`, `log`, …) are equally legal there. A test's `given.event.type` written as an effect's outcome (`type: persist.err`) names the effect as the trigger does, and is held to the same check at the effect's name ([Testing §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)); without it a misspelt or renamed effect there checked `ok`.
+The target of an `emit`, or the effect a reducer waits on in `on=<effect>.ok(…)` / `.err(…)`, refers to an undefined effect. A misspelled selector leaves the reducer waiting for a result nothing produces, which is indistinguishable from an effect that never completes. An `app.init` entry is validated the same way — the grammar makes it an effect call ([§1.12](./language.md#_1-12-application-entry-app)), so the same capability and argument checks apply, and the built-in effects (`toast`, `navigate`, `log`, …) are equally legal there. A test's `given.event.type` written as an effect's outcome (`type: persist.err`) names the effect as the trigger does, and is held to the same check at the effect's name ([Testing §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)); without it a misspelt or renamed effect there checked `ok`. A key of a test's `mocks` names an effect as well, one the program declares or a [standard effect](./stdlib.md#_2-6-standard-effects) ([Testing §8.5](./testing.md#_8-5-effect-mock)), and has a message of its own.
 
 > `Reference to undefined effect "<name>"`
+>
+> `Mock targets undefined effect "<name>"`
 
 An init entry calls an effect whatever the case of its name, so a capitalised name written with parentheses (`Audit(0)`, `Audit()`) is the effect of that name, as after `emit`, and one that names no effect, `Some(1)` included, is `undef-effect` like `nope(1)`. An init entry that is not a call at all, a name written bare (`Audit`, `None`, `load`) included, takes the `init-not-effect-call` kind. Code generation has nothing to lower it to; before the diagnostic existed it emitted `null` into the init array and the dispatcher read `.effect` off it at mount, so the app died with a raw `TypeError` and no position.
 
@@ -1697,6 +1699,25 @@ fn f(x: Color, y: Size) -> Int = match x with | Red -> match y with | Small -> 1
 It is a warning, because the program runs as it is parsed: a statement or tile `match` may leave values out ([Language §1.9](./language.md#_1-9-expression-language)), so a statement or tile `match` with such an arm passes `check` and the app builds. W0219 is reported at the first arm the inner `match` can never reach, written as its pattern, once for each inner `match`. The arm is judged once every arm's pattern fits the scrutinee, as for E0227: an outer-meant variant the inner scrutinee has no variant for, such as `| Green -> …` under a `Size` scrutinee, is [E0209](#e0209-pat-unknown-variant) instead, and W0219 does not run on that `match`. Where `match`es end arms one inside another, the message names the `match` whose arm the inner one ends, the next one out, not the outermost. A value `match` that the inner one leaves without an arm for some of its values is still [E0227](#e0227-non-exhaustive-match), and so does not build. The layout is not read: the arm is reported whether it is written on the inner `match`'s line or indented under the outer one. A `match` closed off in parentheses or braces, and a `match` that ends no other `match`'s arm, are not reported here, whatever arms they hold.
 
 **Fix**: Close the inner `match` off as the message says, so that the arm is the outer `match`'s, or delete the arm if it was meant for the inner one.
+
+### W0220 `unproven-type-match` (warning)
+
+A value lands where a type is declared, the comparison of the two types found no mismatch, and it stopped before its end, so there may be one past the point it reached. It happens only between two different types of which one applies a generic that nests its parameter deeper at every level: each level is a pair of types not met before, and the comparison counts a bounded number of them ([Language §1.3.6](./language.md#_1-3-6-invariants)). In
+
+```kumiki
+type G(T) = Leaf(T) | Node(G(List(T)))
+type H(T) = Leaf(T) | Node(H(List(T)))
+
+fn convert(g: G(Int)) -> H(Int) = g
+```
+
+`G(Int)` and `H(Int)` match at every level compared, and there is always another level.
+
+> `Cannot prove that <actual> fits <declared>: they nest their type arguments deeper at every level, and comparing them stopped after 64 levels with no mismatch found`
+
+It is a warning, because nothing was found wrong: the value is taken as fitting, and the program builds. It is reported at the value, wherever an [E0201](#e0201-type-mismatch) or an [E0202](#e0202-emit-arg-type-mismatch) would be, and says which two types to compare by hand. A mismatch met before the bound is that error, as for any other two types. Where no type is declared for branches or list items, they are compared with one another, and one whose comparison with the first stopped is given the first one's type and reported in the same words. So is a scrutinee read as the union that has every arm's tag, and the init of a `fold` read as the type its fragment answers.
+
+**Fix**: declare both places with one generic. Two applications of one generic are compared by their arguments, which always ends. Where the two are meant to differ, check by hand that they agree at every level.
 
 ### E0231 `reserved-type-name`
 
