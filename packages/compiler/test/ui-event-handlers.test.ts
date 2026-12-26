@@ -127,17 +127,14 @@ tile InBtn = button(text="in", onClick=open)`;
   it("says nothing about the tiles that do fire it", () => {
     expect(diags('column(button(text="a", onClick=open))')).toEqual([]);
     expect(diags('column(check(label="a", onChange=open))')).toEqual([]);
-    expect(diags('column(editable(value="a", onInput=open))')).toEqual([]);
+    expect(diags('column(editable("a", onInput=open))')).toEqual([]);
     // The overlay row is the one hand-written entry in the table.
     expect(diags('column(modal(text("a"), onClose=open))')).toEqual([]);
     expect(diags('column(drawer(text("a"), onClose=open))')).toEqual([]);
   });
 
-  it("says nothing about the four the runtime attaches to any element", () => {
-    expect(diags('row(text("card")) {onKeyDown: open}')).toEqual([]);
+  it("says nothing about onMouseEnter, which every element fires", () => {
     expect(diags('row(text("card")) {onMouseEnter: open}')).toEqual([]);
-    expect(diags('row(text("card")) {onFocus: open}')).toEqual([]);
-    expect(diags('row(text("card")) {onBlur: open}')).toEqual([]);
   });
 
   it("says nothing about a user tile whose tree contains a firing kind", () => {

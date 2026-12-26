@@ -4,7 +4,7 @@ import { locatedSummariesOf, summariesOf } from "./helpers/diagnostics.ts";
 const program = (effects: string) => `slot n : Int = 0
 effect ping cap=http.get in=Unit out=Result(Text, HttpError)
     map-request={url: "/ping", decode: Decoder.Text}
-effect persist cap=storage.write in=Int out=Result(Unit, Text)
+effect persist cap=storage.write in=Int out=Result(Unit, Text) map-request={key: "k", value: $1}
 effect Ping cap=http.get in=Unit out=Result(Text, HttpError)
     map-request={url: "/ping", decode: Decoder.Text}
 reducer go on=ui.click(Go) do=

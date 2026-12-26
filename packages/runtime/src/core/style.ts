@@ -92,9 +92,10 @@ export function propStyleDecls(
   if (!props) return [];
   const owned = kind === undefined ? undefined : KIND_OWNED_PROPS[kind];
   if (owned) {
-    const rest: TileProps = { ...props };
-    for (const name of owned) delete (rest as Record<string, unknown>)[name];
-    props = rest;
+    props = Object.create(
+      props,
+      Object.fromEntries(owned.map((name) => [name, { value: undefined }])),
+    ) as TileProps;
   }
   const out: StyleDecl[] = [];
   const gap = pick(props.gap);

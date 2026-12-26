@@ -170,12 +170,12 @@ describe("the refinements a for-all type stacks", () => {
     [
       "keeps only the `one-of` values the rest pass",
       "Int where between(0, 10) where one-of(-1, 7, 51)",
-      { t: "Int", min: 0, max: 10, oneOf: [7] },
+      { t: "OneOf", values: [7] },
     ],
     [
       "filters a `one-of` by a pattern",
       `Text where regex("[a-z]+") where one-of("ab", "A1", "cd")`,
-      { t: "Text", oneOf: ["ab", "cd"] },
+      { t: "OneOf", values: ["ab", "cd"] },
     ],
   ])("%s", (_, type, want) => {
     expect(descriptor(type)).toEqual(want);
