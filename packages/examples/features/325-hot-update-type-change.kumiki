@@ -29,5 +29,5 @@ tile App  = column(text("filter=" + label(filter)) {id: "shown"}, Pick) {pad: "m
 
 app HotUpdateTypeChange
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

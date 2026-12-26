@@ -18,7 +18,6 @@ export type RuntimeUsage = {
   /** Tile family modules the app renders whole, in stable order. */
   families: TileFamily[];
   tiles: string[];
-  /** True when the app actually routes — see the rules below. */
   router: boolean;
   storage: StorageHandler[];
   /** The IndexedDB effect handlers referenced by generated invokes. */
@@ -51,6 +50,36 @@ export const TILE_FAMILY_ORDER: TileFamily[] = [
   "status",
 ];
 
+function emittedNames(app: AppDef, reducers: ReducerDef[]): Set<string> {
+  const emits = new Set<string>();
+  for (const r of reducers) for (const e of collectEmits(r.do)) emits.add(e);
+  for (const e of app.init) if (e.kind === "Call") emits.add(e.callee);
+  return emits;
+}
+
+/**
+ * Whether the app moves between routes, has one that is not the page at `/`, or tells a path no
+ * route matches from `/`.
+ */
+export function usesRouter(
+  app: AppDef,
+  reducers: ReducerDef[],
+  usedTiles: ReadonlySet<string>,
+): boolean {
+  const emits = emittedNames(app, reducers);
+  return (
+    app.caps.some((c) => c.startsWith("nav.")) ||
+    emits.has("navigate") ||
+    emits.has("navigate-replace") ||
+    emits.has("navigate-back") ||
+    emits.has("scroll-to") ||
+    usedTiles.has("link") ||
+    usedTiles.has("route-outlet") ||
+    reducers.some((r) => r.on.kind === "LifecycleEvent" && r.on.routePattern?.pattern === "/404") ||
+    app.routes.some((r) => r.tile.startsWith(">>") || (r.path !== "/" && r.path !== "/404"))
+  );
+}
+
 export function analyzeRuntimeUsage(
   app: AppDef,
   reducers: ReducerDef[],
@@ -60,23 +89,12 @@ export function analyzeRuntimeUsage(
   includeTests: boolean,
   hasTests: boolean,
 ): RuntimeUsage {
-  const emits = new Set<string>();
-  for (const r of reducers) for (const e of collectEmits(r.do)) emits.add(e);
-  for (const e of app.init) if (e.kind === "Call") emits.add(e.callee);
-
+  const emits = emittedNames(app, reducers);
   const families = TILE_FAMILY_ORDER.filter(
     (f) => !isPerTileFamily(f) && [...usedTiles].some((t) => TILE_FAMILY[t] === f),
   );
   const tiles = [...usedTiles].filter((t) => isPerTileFamily(TILE_FAMILY[t])).sort();
-  const router =
-    app.caps.some((c) => c.startsWith("nav.")) ||
-    emits.has("navigate") ||
-    emits.has("navigate-replace") ||
-    emits.has("navigate-back") ||
-    emits.has("scroll-to") ||
-    usedTiles.has("link") ||
-    usedTiles.has("route-outlet") ||
-    app.routes.some((r) => r.tile.startsWith(">>") || (r.path !== "/" && r.path !== "/404"));
+  const router = usesRouter(app, reducers, usedTiles);
   const handlers = new Set(effects.map((e) => storageHandlerOf(e, env)));
   const storage = STORAGE_HANDLER_ORDER.filter((h) => handlers.has(h));
   const indexed: IndexedHandler[] = [];

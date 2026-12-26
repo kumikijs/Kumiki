@@ -24,7 +24,7 @@ tile App = column(UploadBtn, text("shown: " + shown)) {pad: "lg", gap: "md"}
 
 app MockDelayMilliseconds
     caps   = [storage.write]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test a-slow-upload-still-lands =

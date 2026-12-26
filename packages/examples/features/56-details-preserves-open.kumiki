@@ -24,5 +24,5 @@ tile App
 
 app DetailsPreservesOpen
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

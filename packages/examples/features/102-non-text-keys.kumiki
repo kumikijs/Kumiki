@@ -76,7 +76,7 @@ tile App
 
 app NonTextKeys
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 # The state `run-reducer` answers has the program's slots, so the invariant's

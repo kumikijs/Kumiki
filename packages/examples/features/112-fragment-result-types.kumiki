@@ -59,5 +59,5 @@ tile App = column(
 
 app FragmentResultTypes
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

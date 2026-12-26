@@ -28,7 +28,7 @@ tile App     = column(SaveBtn, text("count: " + count.show), text(if pending the
 
 app StateAPanicLeaves
     caps   = [storage.write]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test a-lost-save-settles =

@@ -37,7 +37,7 @@ tile App    = column(text("n=" + count.show), IncBtn) {pad: "md"}
 
 app EpisodeTestVolatileSlot
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test replay-from-log =

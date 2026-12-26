@@ -38,5 +38,5 @@ tile App = column(
 
 app CapitalisedEffectInInit
     caps   = [storage.read]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = [Audit(bootKey), Ping()]

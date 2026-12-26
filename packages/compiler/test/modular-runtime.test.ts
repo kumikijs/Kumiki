@@ -92,6 +92,29 @@ describe("modular runtime emission", () => {
     expect(r.runtimeModules).toContain("router");
   });
 
+  it("an app of one page ships the router for a reducer on /404 alone", () => {
+    const modules = (pattern: string, routes = '{"/" -> Home}') =>
+      modular(`slot n : Int = 0
+reducer entered on=route.enter("${pattern}") do= n := n + 1
+tile Home = text(n.show)
+app A caps=[] routes=${routes} init=[]`).runtimeModules;
+    expect(modules("/404")).toContain("router");
+    expect(modules("/404", '{"/" -> Home, "/404" -> Home}')).toContain("router");
+    expect(modules("/")).not.toContain("router");
+  });
+
+  it("a routing app with no /404 ships what the built-in page renders", () => {
+    const modules = (routes: string) =>
+      modular(`tile Home = spinner()\napp A caps=[] routes=${routes} init=[]`).runtimeModules;
+    const page = ["tiles-layout", "tiles-text-heading", "tiles-text-link"];
+    expect(modules('{"/" -> Home, "/about" -> Home}')).toEqual(expect.arrayContaining(page));
+    for (const mod of page) {
+      expect(modules('{"/" -> Home, "/about" -> Home, "/404" -> Home}')).not.toContain(mod);
+      // With one page and nothing that moves off it, the build has no router to miss a route.
+      expect(modules('{"/" -> Home}')).not.toContain(mod);
+    }
+  });
+
   it.each([
     ["ships the box a list-bodied route target is placed in", "for x in xs text(x)", true],
     ["ships no box for a route target that is one node", `text("a")`, false],

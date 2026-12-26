@@ -22,7 +22,7 @@ describe('a redirect at "/404" in app.routes', () => {
     '"/nowhere"',
     '"/items/:id"',
     '"/docs/*"',
-  ])("is reported as a redirect, not as a missing /404, whatever it redirects to (%s)", (target) => {
+  ])("is reported, whatever it redirects to (%s)", (target) => {
     expect(checkSource(app(`{"/" -> Home, "/404" ->> ${target}}`))).toMatchObject([
       { code: "E0001", kind: "404-is-redirect", message: APP_REDIRECT },
     ]);
@@ -50,10 +50,53 @@ describe('a redirect at "/404" in app.routes', () => {
     expect(checkSource(src).map((d) => [d.code, d.kind])).toEqual([["E0001", "404-is-redirect"]]);
   });
 
-  it("leaves missing-404 to routes with no /404 entry at all", () => {
-    expect(checkSource(app('{"/" -> Home, "/home" ->> "/"}'))).toMatchObject([
-      { code: "E0001", kind: "missing-404", message: 'app.routes must include a "/404" entry' },
-    ]);
+  it("is no part of routes that leave /404 out", () => {
+    expect(checkSource(app('{"/" -> Home, "/gone" ->> "/404"}'))).toEqual([]);
+  });
+});
+
+describe("a key of app.routes that spells /404 another way", () => {
+  it.each(["/404/", "//404", "404"])("is reported at the key: %s", (key) => {
+    const src = app(`{"/" -> Home, "${key}" -> NotFound}`);
+    const [d, ...rest] = checkSource(src);
+    expect(rest).toEqual([]);
+    expect(d).toMatchObject({
+      code: "E0001",
+      kind: "404-spelling",
+      message:
+        `Route "${key}" is not the page for the paths no route matches, which only an entry ` +
+        'written "/404" is — write "/404"',
+    });
+    expect(d && textAt(src, d.pos)).toMatch(new RegExp(`^"${key}"`));
+  });
+
+  it("is no path that goes on past it or stands under another", () => {
+    expect(codesOf(app('{"/" -> Home, "/404/a" -> Home, "/a/404" -> Home}'))).toEqual([]);
+  });
+});
+
+describe("an app.routes that renders no tile", () => {
+  const NO_ROUTE = {
+    code: "E0001",
+    kind: "no-route",
+    message:
+      'app.routes renders no tile, so every path would show the built-in "Not found" page — ' +
+      'write "/" -> <Tile>',
+  };
+
+  it.each([
+    ["it is empty", "routes={}"],
+    ["the clause is left out", ""],
+    ["it holds redirects alone", 'routes={"/" ->> "/404"}'],
+  ])("is reported at the app when %s", (_when, clause) => {
+    const src = `${TILES}\napp M caps=[] ${clause} init=[]`;
+    const diagnostics = checkSource(src);
+    expect(diagnostics).toMatchObject([NO_ROUTE]);
+    expect(diagnostics[0]?.pos).toMatchObject({ line: 3, col: 1 });
+  });
+
+  it("is not reported when /404 is the one tile it renders", () => {
+    expect(checkSource(app('{"/404" -> NotFound}'))).toEqual([]);
   });
 });
 
@@ -124,14 +167,13 @@ tile Settings sub-routes={"/settings" -> Home, "/404" -> ${target}} = column(rou
     ]);
   });
 
-  it("is reported beside the app's own missing /404, which keeps its kind", () => {
+  it("is reported in an app that leaves its own /404 out", () => {
     const src = app(
       '{"/" -> Home, "/settings/*" -> Settings}',
       LAYOUT('{"/settings" -> Home, "/404" ->> "/"}'),
     );
     expect(checkSource(src).map((d) => [d.code, d.kind, d.pos.line])).toEqual([
       ["E0001", "404-in-sub-routes", 3],
-      ["E0001", "missing-404", 4],
     ]);
   });
 });

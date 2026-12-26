@@ -52,5 +52,5 @@ tile App = column(text("user: " + user), text("booking: " + booking)) {pad: "lg"
 
 app DecodeChecksShape
     caps   = [http.get]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

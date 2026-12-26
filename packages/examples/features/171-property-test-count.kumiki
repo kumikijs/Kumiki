@@ -16,7 +16,7 @@ tile App = column(IncBtn, text("clicks=" + clicks.show)) {pad: "lg", gap: "md"}
 
 app PropertyTestCount
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test once =

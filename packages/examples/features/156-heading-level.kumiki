@@ -18,5 +18,5 @@ tile App = column(
 
 app HeadingLevel
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

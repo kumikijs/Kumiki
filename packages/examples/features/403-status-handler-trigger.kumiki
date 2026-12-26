@@ -36,6 +36,6 @@ tile App = column(
 
 app StatusHandlerTrigger
     caps   = [http.get]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = [fetchMe()]
     http   = {on-401: signedOut, on-403: denied}
