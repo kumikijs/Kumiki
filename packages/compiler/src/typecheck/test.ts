@@ -45,7 +45,7 @@ import {
   wildcardText,
 } from "./context.ts";
 import { effectBindTypes, effectOutcomeType, isEffect } from "./effect.ts";
-import { checkExpr } from "./expr.ts";
+import { checkEffectArgs, checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
 import { prim } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
@@ -937,7 +937,7 @@ function checkTestEffects(list: Expr, sym: SymbolTable, errors: KumikiError[], c
       });
     }
     if (args === undefined) continue;
-    for (const a of args) checkExpr(a, sym, errors, ctx);
+    checkEffectArgs(name, args, sym, errors, ctx);
     if (!input) continue;
     const arity = emitArityError(name, input.inType, args.length, sym, item.pos);
     if (arity) {

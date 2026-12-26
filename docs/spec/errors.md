@@ -1942,9 +1942,27 @@ A capability required by an effect is not declared in `app.caps`. The requiremen
 
 An entry in `app.caps` is neither a standard capability ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)) nor one registered in a `kumiki.caps.json` manifest.
 
-> `Unknown capability "<name>" in app.caps — use a standard capability or register it in kumiki.caps.json`
+> `Unknown capability "<name>" in app.caps — use a standard capability or register it in kumiki.caps.json (registered capabilities come from <manifest>)`
+>
+> `… (no kumiki.caps.json found; searched: <directory>, <directory>)`
 
-**Fix**: Use a standard capability, correct the spelling, or register the custom capability in a `kumiki.caps.json` — beside the `.kumiki` file or anywhere up to the project root. `kumiki check`, `kumiki build` and the Vite plugin name the manifest that was read, or the directories searched when none was found. See [Standard Capabilities](./stdlib.md#_2-5-standard-capabilities).
+The parenthesis names the manifest that was read, or the directories searched when there was none, nearest first. It is part of the message, so every tool that reports the error says it. A source passed as text, to an MCP tool or to the playground, has no directory to search, and the message ends before it.
+
+**Fix**: Use a standard capability, correct the spelling, or register the custom capability in a `kumiki.caps.json` — beside the `.kumiki` file or anywhere up to the project root. See [Standard Capabilities](./stdlib.md#_2-5-standard-capabilities).
+
+### W0225 `manifest-outside-project` (warning)
+
+`app.caps` names a capability that only a `kumiki.caps.json` outside any project registers: the manifest is in a directory above the `.kumiki` file, and neither that directory nor one above it holds a `package.json`.
+
+> `app.caps takes "<name>", "<name>" from <manifest>, which belongs to no project: there is no package.json beside it or above it — add one beside it if the manifest is this program's, or write the program's own manifest beside the .kumiki file`
+
+The search for a manifest stops at the project root, and a file in no project has none, so it goes on to the filesystem root ([Standard Library §2.5](./stdlib.md#_2-5-standard-capabilities)). A manifest left in a home directory then registers its capabilities for every loose `.kumiki` file below it, and the file passes here and fails with [E0302](#e0302-unknown-capability) on another machine.
+
+It is reported once, at the `app`, with every capability taken from the manifest. Nothing is reported when `app.caps` takes none of them, since the program then reads the same without the manifest, and nothing for a manifest beside the `.kumiki` file or inside a project.
+
+Like every warning it fails neither `check` nor the build.
+
+**Fix**: Add a `package.json` beside the manifest when it is this program's, which makes that directory the project root. Otherwise put a `kumiki.caps.json` of the program's own beside the `.kumiki` file.
 
 ### E0303 `invalid-cancel-target`
 
@@ -2400,6 +2418,8 @@ A method call of the form `obj.method(...)` does not exist in the set of methods
 > `Method ".<name>" is not implemented by the runtime`
 
 **Note**: The set of implemented methods is solely authoritative in `@kumikijs/compiler`'s `KNOWN_METHODS` (kept in sync with code generation's `methodCallJs`). A no-argument method may be written with or without `()` — [Standard Library §2.2.3](./stdlib.md#_2-2-3-list-t) calls the bare form a shortcut, and both forms compile. For the list of standard library methods, see [Standard Library](./stdlib.md).
+
+It is not reported when the chain the method ends starts at an undefined name, such as `math.floor2(1)` where no `math` is declared. The [E0103](#e0103-undef-ref-undef-slot), [E0116](#e0116-undef-call-undef-variant-undef-qualifier) or [E0117](#e0117-undef-type) on that name is the mistake to fix, and what the name was meant to be decides which methods there are. It is reported where that diagnostic is not: once the name is repaired, and under a narrowing of `kumiki check` that leaves the name out (`--types`, `--effects`).
 
 **Fix**: Correct it to the right method name, or rewrite the operation using implemented means such as `match` / `fold`. If you need an unimplemented specification method, implement it in `packages/` and add a working example in `examples/`.
 

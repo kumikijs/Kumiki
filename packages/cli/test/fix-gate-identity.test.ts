@@ -150,6 +150,26 @@ describe("a diagnostic a repair merely moved is not an introduced one", () => {
   });
 });
 
+describe("a diagnostic a repair uncovers is not an introduced one", () => {
+  it("when the name a misspelled method was called on is repaired", () => {
+    const file = seedLines([
+      "slot items : List(Int) = [1]",
+      "slot total : Int = 0",
+      "tile App = column(text(itms.fitler(1).show), text(totl.show))",
+      "app A",
+      "    caps   = []",
+      '    routes = {"/" -> App, "/404" -> App}',
+      "    init   = []",
+    ]);
+
+    const result = applyFixPlan(file, undefined);
+
+    expect(result.applied).toBe(2);
+    expect(result.remaining.map(at)).toEqual(["E0801@3:24"]);
+    expect(readFileSync(file, "utf8")).toContain("items.fitler(1).show), text(total.show)");
+  });
+});
+
 describe("a diagnostic the repair introduced is refused, whatever its message names", () => {
   const readBefore = readBeforeIf(SHADOWED);
   const repaired = readBeforeIf(UNSHADOWED);

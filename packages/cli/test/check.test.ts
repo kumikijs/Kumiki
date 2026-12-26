@@ -133,6 +133,19 @@ describe("kumiki check: a program needs exactly one app", () => {
     expect(redirected.stderr).toContain("error E0001 404-is-redirect");
   });
 
+  it("reports a method on an undefined name wherever the name is left out", spawns(4), () => {
+    const file = seed(`tile App = column(text(itms.fitler(1).show))\n${APP_A}`);
+    const codes = (...flags: string[]): string[] => {
+      const { stderr, code } = runCli(["check", file, ...flags]);
+      expect(code).toBe(1);
+      return [...stderr.matchAll(/^error (E\d+)/gm)].map(([, found]) => found ?? "");
+    };
+    expect(codes()).toEqual(["E0103"]);
+    expect(codes("--refs")).toEqual(["E0103"]);
+    expect(codes("--types")).toEqual(["E0801"]);
+    expect(codes("--effects")).toEqual(["E0801"]);
+  });
+
   it("does not block an AI edit that leaves the program incomplete", spawns(2), () => {
     const file = seed("");
     const added = runCli(["add", file, "slot", "count", "Int", "=", "0"]);

@@ -1,7 +1,7 @@
 import type { AppDef, Expr } from "../ast.ts";
 import { cannotThrow } from "./cannot-throw.ts";
 import { type GenCtx, makeEvalCtx } from "./context.ts";
-import { jsOfExpr } from "./expr.ts";
+import { effectArgJs, jsOfExpr } from "./expr.ts";
 
 export function httpConfigJs(http: AppDef["http"], gen: GenCtx): string {
   if (!http) return "const _http = undefined;";
@@ -50,7 +50,7 @@ export function emitFromInitExpr(e: Expr, gen: GenCtx): string {
   }
   const ctx = makeEvalCtx(gen, new Set(), false);
   const effect = JSON.stringify(e.callee);
-  const args = e.args.map((a) => jsOfExpr(a, ctx)).join(", ");
+  const args = e.args.map((a) => effectArgJs(e.callee, a, ctx)).join(", ");
   // Arguments that can throw are computed where their throw is kept for the mount to report.
   return e.args.every(cannotThrow)
     ? `{ effect: ${effect}, args: [${args}] }`

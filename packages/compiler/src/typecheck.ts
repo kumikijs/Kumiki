@@ -7,6 +7,7 @@ import {
   type TileDef,
   type TypeDef,
 } from "./ast.ts";
+import type { RegisteredCapabilities } from "./capabilities.ts";
 import {
   aliasTarget,
   type Expansion,
@@ -68,8 +69,10 @@ export function check(
     strictIcons?: boolean;
     strictSelectorId?: boolean;
     iconNames?: Iterable<string>;
-    capabilities?: string[];
+    capabilities?: RegisteredCapabilities;
     requireApp?: boolean;
+    /** Also reports what only follows from another diagnostic, with `followsFrom` set. */
+    followOns?: boolean;
   },
 ): KumikiError[] {
   const iconDomain = new Set<string>(opts?.iconNames ?? []);
@@ -80,7 +83,7 @@ export function check(
       for (const key of Object.keys(icons)) iconDomain.add(key);
     }
   }
-  const errors = checkAll(program, new Set(opts?.capabilities ?? []), iconDomain);
+  const errors = checkAll(program, opts?.capabilities ?? [], iconDomain);
   const apps = program.defs.filter((d): d is AppDef => d.kind === "AppDef");
   if (opts?.requireApp !== false && apps.length === 0) {
     errors.push({
@@ -102,13 +105,14 @@ export function check(
     if (A11Y_CODES.has(e.code) && !opts?.strictA11y) return false;
     if (STRICT_ICONS_CODES.has(e.code) && !opts?.strictIcons) return false;
     if (STRICT_SELECTOR_ID_CODES.has(e.code) && !opts?.strictSelectorId) return false;
+    if (e.followsFrom !== undefined && !opts?.followOns) return false;
     return true;
   });
 }
 
 function checkAll(
   program: Program,
-  registeredCaps: Set<string>,
+  registeredCaps: RegisteredCapabilities,
   iconDomain: Set<string>,
 ): KumikiError[] {
   const errors: KumikiError[] = [];

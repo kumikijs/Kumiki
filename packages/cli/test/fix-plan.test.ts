@@ -445,6 +445,17 @@ tile App = column(IncBtn)
 ${APP_A}`,
     },
     {
+      from: "resum",
+      to: "resume",
+      where: "a confirm's onYes, whose name a definition is close to (E0103)",
+      source: `slot n : Int = 0
+reducer resume on=ui.click(App) do= n := 1
+reducer onYep  on=ui.click(App) do= n := 2
+tile resumed = text(n.show)
+tile App = column(resumed)
+${APP_A.replace("caps   = []", "caps   = [notification.show]").replace("init   = []", 'init   = [confirm({title: "t", onYes: resum, onNo: resume})]')}`,
+    },
+    {
       from: "navigat",
       to: "navigate",
       where: "a standard effect (E0104)",

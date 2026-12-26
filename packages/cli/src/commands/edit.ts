@@ -42,13 +42,7 @@ export function registerEdit(program: Command): string {
         if (!file || !qname) exitWithUsage(USAGE);
         const patch = loadPatch(patchJson, options.patchFile);
         const path = sourceFileArg(file);
-        printOrExit(() =>
-          describeEdit({
-            op: "edit",
-            qname,
-            opId: editDef(path, qname, patch, WARN_SKIPPED),
-          }),
-        );
+        printOrExit(() => describeEdit(editDef(path, qname, patch, WARN_SKIPPED)));
       },
     );
   return USAGE;
