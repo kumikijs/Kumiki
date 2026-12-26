@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Choice, chooseOption, OptionRefusal, refuseChoice } from "../src/choose-check.ts";
-import { judgeRefusal } from "../src/control-check.ts";
+import { ActionNotRun, judgeRefusal } from "../src/control-check.ts";
 
 /** Renders `html` and answers the element `#target` in it. */
 const target = (html: string): Element => {
@@ -131,7 +131,7 @@ describe("refuseChoice throws what the step fails with, the same at both tiers",
 
   it("throws a fault as the step's error, in its own words", () => {
     const fault = 'no option "Zed" in select #pick';
-    expect(() => refuseChoice({ fault }, "choose #pick", "Zed")).toThrow(new Error(fault));
+    expect(() => refuseChoice({ fault }, "choose #pick", "Zed")).toThrow(new ActionNotRun(fault));
   });
 
   it("refuses a disabled option, so actionErrorIncludes can claim it", () => {

@@ -12,7 +12,7 @@ import {
   shownResult,
   someOf,
 } from "./core.ts";
-import { BASE_ORIGIN, keptAPath, leavesOrigin, resolveTarget } from "./route-target.ts";
+import { BASE_ORIGIN, keptAPath, leavesOrigin, onOriginOf, resolveTarget } from "./route-target.ts";
 
 function historyRouter(): Router {
   return {
@@ -84,14 +84,8 @@ function asHref(to: string): URL | null {
   }
 }
 
-/**
- * Whether `history` can take `target`: a URL on the page's origin, under its scheme. An opaque
- * origin, as a sandboxed frame's is, is no target's own, and a `blob:` URL is not the page's
- * though it carries the page's origin.
- */
 function onPageOrigin(target: URL): boolean {
-  if (target.origin === "null" || typeof location === "undefined") return false;
-  return target.origin === location.origin && target.protocol === location.protocol;
+  return typeof location !== "undefined" && onOriginOf(location, target);
 }
 
 /** A target's disposition, with the URL it names when it names an origin of its own and is one. */
