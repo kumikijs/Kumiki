@@ -66,6 +66,7 @@ export {
   bindLabel,
   type CapabilityProvider,
   type CapabilityRegistry,
+  type CaughtPanic,
   currentTheme,
   type DiagnosticSite,
   type EffectResult,
@@ -122,6 +123,7 @@ export {
   type TileRenderer,
   type TileRenderers,
   tokenRef,
+  type UnmatchableCancel,
   userPanicInfo,
   withEnvRecord,
   withEnvReplay,
@@ -195,6 +197,7 @@ export {
   validateScenario,
 } from "./scenario/vocabulary.ts";
 export {
+  describeCaughtPanic,
   runScenario,
   type Scenario,
   type ScenarioReport,
@@ -232,6 +235,7 @@ export {
   type EpisodeLogEntry,
   type EpisodeMockPolicy,
   type GenDesc,
+  type RecordedRenderPanic,
   type ReplayApp,
   type ReplayEvent,
   type ReplayObserver,
