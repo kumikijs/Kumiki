@@ -1274,7 +1274,7 @@ The **outbound ecosystem seam**: wrap a compiled app as a standard custom elemen
 
 ```ts
 import { defineKumikiElement } from "@kumikijs/runtime";
-import { App } from "./my-compiled-app.js"; // the bundle's exported AppShape
+import App from "./my-compiled-app.js"; // the AppShape the bundle exports by default
 
 defineKumikiElement("my-widget", App, {
   // inbound (host → app): host implementations for custom capabilities
