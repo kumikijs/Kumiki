@@ -23,7 +23,7 @@ reducer guardEdit on=route.leave("/edit")
 reducer discard on=ui.click(_) do= dirty := false
 reducer keep    on=ui.click(_) do= kept := kept + 1
 
-tile EditField = textarea(placeholder="Notes", onInput=edit)
+tile EditField = textarea(placeholder="Notes", onInput=edit, aria-label="Notes")
 tile Home      = page(heading("Home"),
                       text("home visits: " + homes.show),
                       link(to="/edit") {text: "Go edit"})

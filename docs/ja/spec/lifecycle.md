@@ -367,6 +367,7 @@ reducer notifySave
 | `image` には必ず `alt` | [E0702](./errors.md#e0702-a11y-image)、`--strict-a11y` 時 |
 | `link` には必ず内側テキストか `aria-label` | [E0703](./errors.md#e0703-a11y-link)、`--strict-a11y` 時 |
 | `label {for: "x"}` は存在する `id="x"` を指すこと | [E0705](./errors.md#e0705-a11y-label-for)、`--strict-a11y` 時 |
+| `input`・`textarea`・`select`・`slider`・`check`・`radio`・`switch` には必ず名前（`label` か `aria-label`） | [E0706](./errors.md#e0706-a11y-control)、`--strict-a11y` 時 |
 | キーボード操作 (Tab/Enter/Esc) はランタイムが自動 | ランタイム保証 |
 | フォーカス管理: `modal` は trap focus | ランタイム保証 |
 | `aria-live` 領域: `toast`（`role="status"`、polite）と `error`（`role="alert"`、assertive）で自動 — tile も `toast` effect のバナーも、クライアント／サーバとも。バナーでは領域はそのテキストだけで、隣の閉じるボタンは含まない | ランタイム保証 |

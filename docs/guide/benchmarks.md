@@ -13,9 +13,9 @@ Baselines: the same TodoMVC written twice — [`02-todomvc/app.kumiki`](https://
 
 | | chars | LOC (code) | cl100k tokens | o200k tokens |
 |---|---:|---:|---:|---:|
-| Kumiki | 4,975 | 123 | 1,427 | 1,430 |
+| Kumiki | 5,025 | 123 | 1,442 | 1,445 |
 | React | 7,862 | 252 | 1,977 | 2,018 |
-| **React ÷ Kumiki** | **1.58×** | **2.05×** | **1.39×** | **1.41×** |
+| **React ÷ Kumiki** | **1.56×** | **2.05×** | **1.37×** | **1.40×** |
 
 The same app costs an LLM ~1.4× fewer tokens and ~2× fewer lines in Kumiki.
 
@@ -40,7 +40,7 @@ Totals favor Kumiki — 1.76× fewer added lines, 1.24× fewer tokens — but no
 
 ### Edit representation (full file vs patch vs op stream)
 
-Kumiki's AI-editing verbs (`add` / `replace` / `remove`) send whole definitions. Measured across the same four scenarios, the op stream costs **24% of the tokens of rewriting the full file** (1,456 vs 6,142 cl100k) — but a plain unified text patch is smaller still (1,052). The op stream's value is not minimal bytes; it's that each op is independently checkable and never produces a syntactically broken file.
+Kumiki's AI-editing verbs (`add` / `replace` / `remove`) send whole definitions. Measured across the same four scenarios, the op stream costs **23% of the tokens of rewriting the full file** (1,456 vs 6,202 cl100k) — but a plain unified text patch is smaller still (1,052). The op stream's value is not minimal bytes; it's that each op is independently checkable and never produces a syntactically broken file.
 
 ## Learning cost (writing Kumiki from the spec)
 

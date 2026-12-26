@@ -28,6 +28,7 @@ describe("the runtime's published entry points", () => {
         "./positive-int",
         "./route-target",
         "./text-distance",
+        "./theme-tokens",
         "./variant-tag",
       ]),
     );

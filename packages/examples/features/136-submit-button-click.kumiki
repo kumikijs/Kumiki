@@ -20,7 +20,7 @@ reducer plainClick on=ui.click(PlainBtn)   do= clicks := clicks + 10000
 reducer doPlain    on=ui.submit(PlainForm) do= submits := submits + 10000
 
 tile LoginBtn  = button(text="Log in", type="submit")
-tile LoginForm = form(column(input(bind=email, id="em"), LoginBtn, CancelBtn))
+tile LoginForm = form(column(input(bind=email, id="em", aria-label="Email"), LoginBtn, CancelBtn))
 tile CancelBtn = button(text="Cancel", type="button")
 
 tile InnerBtn = button(text="Wrapped", type="submit")

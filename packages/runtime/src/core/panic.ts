@@ -11,14 +11,21 @@ export class KumikiPanic extends Error {
   }
 }
 
-/** True for a KumikiPanic — also matches across realms where `instanceof` fails. */
+/**
+ * True for a KumikiPanic — also matches across realms where `instanceof` fails. False for a value
+ * that throws when it is read, so that a report of what was thrown never throws in its place.
+ */
 export function isPanic(e: unknown): e is KumikiPanic {
-  return (
-    e instanceof KumikiPanic ||
-    (typeof e === "object" &&
-      e !== null &&
-      (e as { isKumikiPanic?: boolean }).isKumikiPanic === true)
-  );
+  try {
+    return (
+      e instanceof KumikiPanic ||
+      (typeof e === "object" &&
+        e !== null &&
+        (e as { isKumikiPanic?: boolean }).isKumikiPanic === true)
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** Why the dispatcher could not run an emit, as the category its report carries. */

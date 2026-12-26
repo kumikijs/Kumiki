@@ -28,7 +28,7 @@ tile HideBtn = button(text="Hide the note") {id: "hide"}
 
 tile Note = modal(text("A note in a modal"), HideBtn) {open: showing, id: "note"}
 
-tile Fruit = select(bind=pick)
+tile Fruit = select(bind=pick, aria-label="Fruit")
                {options: [{label: "Apple", value: "a"}, {label: "Pear", value: "p"}], id: "fruit"}
 
 tile Steps = list(list-item(text("Pick a fruit")), list-item(text("Read the note")))

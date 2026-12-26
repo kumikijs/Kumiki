@@ -1,0 +1,24 @@
+{
+  "steps": [
+    {
+      "label": "the report reads the head of a list that has one",
+      "do": { "navigate": "/reports/daily" },
+      "expect": {
+        "noErrors": true,
+        "boundaryFired": false,
+        "domIncludes": ["newest: first"]
+      }
+    },
+    {
+      "label": "with the list cleared the report panics, and the shell's boundary shows its fallback",
+      "do": { "clickText": "clear" },
+      "expect": {
+        "noErrors": true,
+        "boundaryFired": true,
+        "state": { "rows": [], "cleared": 1 },
+        "domIncludes": ["caught: get called on None at Report"],
+        "domExcludes": ["newest:"]
+      }
+    }
+  ]
+}

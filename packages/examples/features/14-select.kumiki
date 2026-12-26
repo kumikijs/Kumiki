@@ -14,7 +14,7 @@ fn sizeOptions() -> List({label: Text, value: Size})
       {label: "Medium", value: M},
       {label: "Large",  value: L}]
 
-tile SizeSelect = select(bind=size, options=sizeOptions(), placeholder="Pick a size")
+tile SizeSelect = select(bind=size, options=sizeOptions(), placeholder="Pick a size", aria-label="Size")
 tile App = column(
              SizeSelect,
              text("chosen: " + size.show))

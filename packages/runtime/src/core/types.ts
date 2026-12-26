@@ -160,6 +160,12 @@ export type TileNode = (
     }
 ) & {
   readonly key?: string;
+  /** Siblings with one `alike` may take each other's element; their `key`s still tell them apart. */
+  readonly alike?: string;
+  /** Which child of which written container a node without a `key` is. */
+  readonly place?: string;
+  /** For a node a `for` keys: the row of the loop's list it is, and what the loop shows of it. */
+  readonly row?: { readonly at: string; readonly shown: string };
 };
 
 export type TileProps = Record<string, unknown> & {
@@ -269,7 +275,17 @@ export type ReconcileFallback =
 
 export type NeverEqualCause = "non-plain-object" | "nan" | "function-identity";
 
+/**
+ * Why the id an `http.cancel` named can have named no request, by its effect's name: the app has no
+ * such effect, an emit yields no id of that form under its policy, or no emit ran under its key
+ * while requests under other keys, `running`, are in flight.
+ */
+export type UnmatchableCancel =
+  | { reason: "unknown-effect" | "policy-mismatch"; effect: string }
+  | { reason: "key-never-run"; effect: string; running: string[] };
+
 export type RuntimeDiagnostic =
+  | ({ kind: "unmatchable-cancel"; targetId: string } & UnmatchableCancel)
   | (DiagnosticSite & { kind: "reconcile-fallback" } & ReconcileFallback)
   | (DiagnosticSite & {
       kind: "never-equal-prop";
@@ -277,6 +293,9 @@ export type RuntimeDiagnostic =
       field: string;
       cause: NeverEqualCause;
     });
+
+/** A panic an `error-boundary` caught, at the `tile` its fallback's `PanicInfo.location` names. */
+export type CaughtPanic = { message: string; tile: string };
 
 export type DiagnosticSite = {
   /** The tile kind the walker was deciding about. */
@@ -361,6 +380,8 @@ export type MountOptions = {
   builtins?: BuiltinInstaller[];
   episodeLogger?: EpisodeLogger | null;
   onDiagnostic?: (d: RuntimeDiagnostic) => void;
+  /** Told of each panic an `error-boundary` catches, on every render that catches one. */
+  onCaughtPanic?: (panic: CaughtPanic) => void;
   hostTileKinds?: readonly string[];
   ssrSnapshot?: SsrSnapshot;
   bootstrapEpisode?: Episode;

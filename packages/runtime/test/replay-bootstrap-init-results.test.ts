@@ -1,13 +1,17 @@
 import type {
   AppShape,
   CapabilityProvider,
+  Episode,
   EpisodeLogEntry,
   EpisodeMockPolicy,
   ReducerSpec,
   ReplayEvent,
 } from "@kumikijs/runtime";
-import { describe, expect, it } from "vitest";
+import { createEpisodeLogger, hydrate, renderToString } from "@kumikijs/runtime";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { bootstrapOf, httpEffect, httpError } from "./helpers/bootstrap.ts";
+import { captureConsole } from "./helpers/console.ts";
+import { freshRoot } from "./helpers/dom.ts";
 import {
   recordedLabels,
   replayableApp,
@@ -473,6 +477,72 @@ describe("an `ssr.hydrate` bootstrap's `app.init` results", () => {
     const { report } = replayFallback(row);
     expect(report.entryResultsMissing).toEqual([]);
     expect(report.initResultsMissing).toEqual([]);
+  });
+});
+
+describe("a standard effect an `ssr.hydrate` bootstrap's reducer emits", () => {
+  const entry = { level: "info", message: "quoted", data: {} };
+  const logging = (caps: string[]): AppShape =>
+    replayableApp({
+      ...initApp(
+        [{ effect: "quote", args: ["a"] }],
+        [
+          onOk("showQuote", "quote", "quote", ($1) => $1, [{ effect: "log", args: [entry] }]),
+          onOk("wasLogged", "log", "seen", (_$1, _$2, live) => `${String(live.seen)}logged;`),
+        ],
+      ),
+      caps: ["http.get", ...caps],
+    });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  /** The `count` episodes a page hydrating the server's render of `logging(caps)` comes to hold. */
+  async function recordHydrated(caps: string[], count: number): Promise<Episode[]> {
+    const app = logging(caps);
+    const rendered = await renderToString(app, { providers: { "http.get": counting() } });
+    delete app.live;
+    const root = freshRoot();
+    const page = hydrate(app, root, rendered, { episodeLogger: createEpisodeLogger() });
+    onTestFinished(() => {
+      page.dispose();
+      root.remove();
+    });
+    await vi.waitFor(() => expect(page.episodes()).toHaveLength(count));
+    return page.episodes();
+  }
+
+  it.each<{ given: string; mocks: Record<string, EpisodeMockPolicy> }>([
+    { given: "no mock", mocks: {} },
+    { given: "`from-log`", mocks: { log: { policy: "from-log" } } },
+    { given: "`ignore`", mocks: { log: { policy: "ignore" } } },
+    {
+      given: "a fixed result",
+      mocks: { log: { policy: "fixed", outcome: "ok", value: undefined } },
+    },
+  ])("is left to the episode its result opened, under $given", async ({ mocks }) => {
+    const recorded = await recordHydrated(["log.write"], 2);
+    expect(recordedLabels(recorded)).toEqual([
+      ["effect-start quote", "effect-end quote", "reducer showQuote"],
+      ["reducer wasLogged"],
+    ]);
+    const app = replayableApp(logging(["log.write"]));
+    const { report, events } = replayRecorded(app, recorded, mocks);
+    expect(replayedLabels(events)).toEqual([["reducer showQuote"], ["reducer wasLogged"]]);
+    expect(app.live).toMatchObject({ quote: "v:a#1", seen: "logged;" });
+    expect(report.panics).toEqual([]);
+    expect(report.unhandledErrors).toEqual([]);
+  });
+
+  it("is not refused inside the bootstrap when `app.caps` lacks its capability", async () => {
+    const errors = captureConsole();
+    const recorded = await recordHydrated([], 1);
+    expect(errors).toEqual([expect.stringContaining('capability "log.write" is not declared')]);
+    expect(recordedLabels(recorded)).toEqual([
+      ["effect-start quote", "effect-end quote", "reducer showQuote"],
+    ]);
+    const { report, events } = replayRecorded(replayableApp(logging([])), recorded);
+    expect(replayedLabels(events)).toEqual([["reducer showQuote"]]);
+    expect(report.panics).toEqual([]);
   });
 });
 

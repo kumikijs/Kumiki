@@ -21,6 +21,7 @@ describe("httpFetch", () => {
   afterEach(() => {
     globalThis.fetch = originalFetch;
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it("merges headers with precedence auto < global < input", async () => {
@@ -51,6 +52,46 @@ describe("httpFetch", () => {
 
     await httpFetch("GET", { url: "/b" }, { credentials: "include" });
     expect(calls[1]?.init.credentials).toBe("include");
+  });
+
+  const MODES = "one of omit, same-origin and include";
+  const DELAYS = "a number of milliseconds from 1 to 2147483647";
+  it.each<[field: "timeout" | "credentials", value: unknown, says: string]>([
+    ["timeout", Number.NaN, `app.http.timeout is NaN, not ${DELAYS}`],
+    ["timeout", 0, `app.http.timeout is 0, not ${DELAYS}`],
+    ["timeout", -1, `app.http.timeout is -1, not ${DELAYS}`],
+    ["timeout", 2 ** 31, `app.http.timeout is 2147483648, not ${DELAYS}`],
+    ["timeout", Number.POSITIVE_INFINITY, `app.http.timeout is Infinity, not ${DELAYS}`],
+    ["timeout", "5000", `app.http.timeout is "5000", not ${DELAYS}`],
+    ["credentials", "bogus", `app.http.credentials is "bogus", not ${MODES}`],
+    ["credentials", "", `app.http.credentials is "", not ${MODES}`],
+    ["credentials", 1, `app.http.credentials is 1, not ${MODES}`],
+  ])("sends the request with the default %s in place of %o, and says so once", async (field, value, says) => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const delays = vi.spyOn(globalThis, "setTimeout");
+    const { calls } = stubFetch(() => new Response("null"));
+    const res = await httpFetch("GET", { url: "/a" }, { [field]: value });
+    expect(res).toEqual({ kind: "ok", value: null });
+    expect(calls[0]?.init.credentials).toBe("same-origin");
+    expect(delays.mock.calls.map(([, ms]) => ms)).toEqual([30_000]);
+    const used = field === "timeout" ? "30000" : '"same-origin"';
+    expect(error.mock.calls).toEqual([[`${says} — the request goes with the default, ${used}`]]);
+  });
+
+  it.each([
+    { timeout: 1 },
+    { timeout: 2 ** 31 - 1 },
+    { credentials: "omit" as const },
+    { credentials: "include" as const },
+    {},
+  ])("passes %o through, and says nothing", async (cfg) => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const delays = vi.spyOn(globalThis, "setTimeout");
+    const { calls } = stubFetch(() => new Response("null"));
+    await httpFetch("GET", { url: "/a" }, cfg);
+    expect(calls[0]?.init.credentials).toBe(cfg.credentials ?? "same-origin");
+    expect(delays.mock.calls.map(([, ms]) => ms)).toEqual([cfg.timeout ?? 30_000]);
+    expect(error).not.toHaveBeenCalled();
   });
 
   it("returns err with status when the response is 401", async () => {

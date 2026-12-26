@@ -17,7 +17,7 @@ const APP = `slot items : List(Int) = [1, 2]
 slot at    : Int       = 0
 slot shown : Text      = ""
 
-effect save cap=storage.write in=Text out=Result(Unit, Text)
+effect save cap=storage.write in=Text out=Result(Unit, Text) map-request={key: "k", value: $1}
 
 reducer take on=ui.click(TakeBtn) do=
     shown := items[at].show

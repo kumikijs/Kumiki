@@ -15,7 +15,7 @@ tile App
     = column(
         heading("text replace"),
         text("literal=" + "cost: X".replace("X", "$$5")),
-        input(bind=price, id="price"),
+        input(bind=price, id="price", aria-label="Price"),
         text("from-slot=" + "cost: X".replace("X", price)),
         text("match=" + "a-b".replace("-", "$&$&")),
         text("before=" + "one two".replace(" ", "$`")),

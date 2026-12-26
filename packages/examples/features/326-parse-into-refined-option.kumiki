@@ -29,7 +29,7 @@ reducer read on=ui.click(ReadBtn)
 tile ReadBtn = button(text="read") {id: "read"}
 
 tile App = column(
-             input(bind=t, id="t"),
+             input(bind=t, id="t", aria-label="Text to parse"),
              text(match price with
                     | Some(c) -> "price " + c.show
                     | None    -> "price none"),

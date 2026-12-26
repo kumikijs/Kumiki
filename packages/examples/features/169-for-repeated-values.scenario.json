@@ -13,9 +13,14 @@
       "expect": { "noErrors": true, "domIncludes": ["n=1"] }
     },
     {
+      "label": "the first seven leaves; the rows after it re-render without error",
+      "do": { "click": "#drop" },
+      "expect": { "noErrors": true, "state": { "scores": [3, 7] } }
+    },
+    {
       "label": "another equal value joins the list",
       "do": { "click": "#more" },
-      "expect": { "noErrors": true, "state": { "scores": [7, 3, 7, 7] } }
+      "expect": { "noErrors": true, "state": { "scores": [3, 7, 7] } }
     }
   ]
 }

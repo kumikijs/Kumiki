@@ -10,7 +10,7 @@ slot hits  : Int  = 0
 
 reducer typed on=ui.input(NewIn#new) do= hits := hits + 1
 
-tile NewIn = input(id="new", value=draft)
+tile NewIn = input(id="new", value=draft, aria-label="New item")
 
 tile App
     = column(

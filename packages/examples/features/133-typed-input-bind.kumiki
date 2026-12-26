@@ -21,11 +21,11 @@ tile NextDayBtn = button(text="next day") {id: "nextDay"}
 reducer nextDay on=ui.click(NextDayBtn) do= day := day.plus(Duration.h(24))
 
 tile App = column(
-    input(bind=age, type="number", id="age"),
+    input(bind=age, type="number", id="age", aria-label="Age"),
     error(field=age),
-    input(bind=price, type="number", id="price"),
-    input(bind=order.qty, type="number", id="qty"),
-    input(bind=day, type="date", id="day"),
+    input(bind=price, type="number", id="price", aria-label="Price"),
+    input(bind=order.qty, type="number", id="qty", aria-label="Quantity"),
+    input(bind=day, type="date", id="day", aria-label="Day"),
     NextDayBtn,
     text("next=" + (age + 1).show),
     text("double=" + (price * 2.0).show),
