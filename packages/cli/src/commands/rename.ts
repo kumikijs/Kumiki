@@ -17,10 +17,7 @@ export function registerRename(program: Command): string {
     .action((file: string | undefined, qname: string | undefined, newName: string | undefined) => {
       if (!file || !qname || !newName) exitWithUsage(USAGE);
       const path = sourceFileArg(file);
-      printOrExit(() => {
-        const opId = renameDef(path, qname, newName, WARN_SKIPPED);
-        return describeEdit({ op: "rename", qname, newName, opId });
-      });
+      printOrExit(() => describeEdit(renameDef(path, qname, newName, WARN_SKIPPED)));
     });
   return USAGE;
 }
