@@ -1,5 +1,5 @@
-/** What was removed: the definition asked for, then the ones the cascade took. */
-export type RemovedNames = [requested: string, ...cascaded: string[]];
+/** The definitions one remove takes, by qualified name. */
+export type RemovedNames = readonly [string, ...string[]];
 
 type EditDetails = {
   add: unknown;
@@ -9,7 +9,11 @@ type EditDetails = {
   };
   edit: unknown;
   rename: { newName: string };
-  remove: { removed: RemovedNames };
+  remove: {
+    /** Every definition removed: the ones asked for, then the ones the cascade took. */
+    removed: RemovedNames;
+    cascaded: readonly string[];
+  };
 };
 
 /**
@@ -42,10 +46,10 @@ export function describeEdit(report: EditReport): string {
     case "rename":
       return `renamed ${report.qname} -> ${report.newName}${opIdSuffix}`;
     case "remove": {
-      const [, ...cascaded] = report.removed;
+      const requested = report.removed.filter((q) => !report.cascaded.includes(q));
       return [
-        `removed ${report.qname}${opIdSuffix}`,
-        ...cascaded.map((q) => `  cascaded ${q}`),
+        `removed ${requested.join(", ")}${opIdSuffix}`,
+        ...report.cascaded.map((q) => `  cascaded ${q}`),
       ].join("\n");
     }
   }

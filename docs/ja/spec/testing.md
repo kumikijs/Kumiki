@@ -363,7 +363,7 @@ test counter-display =
 
 snapshot は深い構造比較。クラス名やスタイルは比較対象外（明示指定したものだけ）。
 
-比較するのは、期待するノードの `kind`、順序どおりの `children`、そしてそのノードが持つ**すべての内容フィールド**である。内容フィールドとは、ビルトインがノードに載せるフィールド（`text`、`image` の `src`、`link` の `to`、`input` の `value`、`check` のチェック状態、`select` の `options`）と、それ以外にそのノードが書かれた名前付き引数（`image` の `alt`、`button` の `disabled` や `variant`、`aria-*` のラベル、`id` など）である。期待するノードが持たないフィールド（`input(value="x")` は `placeholder` を述べていない）は比較しないので、いくつものフィールドを描くタイルの 1 つだけを snapshot で主張できる。各フィールドは `reducer-test` が値を比較するように比較し（[§8.2.2](#_8-2-2-wildcards)）、`NaN` は `NaN` に一致する。
+比較するのは、期待するノードの `kind`、順序どおりの `children`、そしてそのノードが持つ**すべての内容フィールド**である。内容フィールドとは、ビルトインがノードに載せるフィールド（`text`、`image` の `src`、`link` の `to`、`input` の `value`、`check` のチェック状態、`select` の `options`）と、それ以外にそのノードが書かれた名前付き引数（`image` の `alt`、`button` の `disabled` や `variant`、`aria-*` のラベル、`data-*` 属性、`id` など）である。期待するノードが持たないフィールド（`input(value="x")` は `placeholder` を述べていない）は比較しないので、いくつものフィールドを描くタイルの 1 つだけを snapshot で主張できる。各フィールドは `reducer-test` が値を比較するように比較し（[§8.2.2](#_8-2-2-wildcards)）、`NaN` は `NaN` に一致する。
 
 期待するノードに何が書かれていても、次のものは比較しない：
 
@@ -386,7 +386,7 @@ snapshot は深い構造比較。クラス名やスタイルは比較対象外�
 | `error` | `field: ""` |
 | `modal`、`drawer`、`popover` | `open: true` |
 
-`aria-*` の属性は、どう書かれていても（`aria-label="…"`、`aria` マップ、実際のタイルの `{…}` ブロック）1 つずつ別のフィールドである。`button(text="x", aria-label="Close")` はラベルを主張し、タイルが同時に描く `aria-describedby` については何も述べない。そのパスは `button.aria-label` であり、`check` / `switch` のチェック状態は、それを決める引数の名前 `value` で報告する。
+`aria-*` の属性は、どう書かれていても（`aria-label="…"`、`aria` マップ、実際のタイルの `{…}` ブロック）1 つずつ別のフィールドである。`button(text="x", aria-label="Close")` はラベルを主張し、タイルが同時に描く `aria-describedby` については何も述べない。そのパスは `button.aria-label` である。`data-*` 属性も同じく 1 つずつのフィールドで、どちらも属性が持つテキストとして比較するので、`data-active=true` は `data-active="true"` を述べる。`check` / `switch` のチェック状態は、それを決める引数の名前 `value` で報告する。
 
 不一致はフィールドのパスと値の矢印（`image.src  "/a.png" -> "/b.png"`）で報告する。`expected:` / `actual:` の行は比較したフィールドだけを表示する。実際のノードには同じ位置の期待するノードが述べるフィールドを表示するので、実際のノードだけが持つ `placeholder` や `bind` は表示されない。
 
@@ -788,7 +788,7 @@ form タイルは送信イベントを差し止めた、bind しているフィ�
 
 両シナリオティアは、ゲートの判断を同じ記録——form タイルが書き、form を所有するアプリの mount の `_submitHeldBy` シームを通して読む——に対して同じルール（`submitFault`）で判定する。したがって form タイルが submit イベントを受け取る限り、両者は同じことを同じ言葉で報告する。メッセージが名指しするのはフィールドであって失敗の理由ではない——拒否された値、bind 先の型の値として読めないテキスト、失敗する既定値のいずれでも form は差し止める。どれだったかは、そのフィールドの `error(field=…)` が述べる。
 
-両ティアが異なるのはイベントの届き方であり、したがって form タイルがそれを受け取るかどうかである。scenario ティアは form 自身に submit イベントを dispatch するため、**ブラウザの constraint validation を経由しない**：`required` や input の `type` が課すチェック（`type="email"`、`type="number"` など）は、そこでは何も止めない。browser ティアは `requestSubmit()` を呼び、これは先に constraint validation を走らせる。それに失敗するコントロールがあると、submit イベントが一つも発火しないまま送信が止まる——form タイルはそれを受け取らず、reducer も走らない。このステップも拒否され、各コントロールとそれが失敗した `ValidityState` のフラグを名指しする：`submit #name: the browser's constraint validation stopped the submit before the form saw it — <input type=text id=name> reports valueMissing`。`["<input type=text id=name> reports valueMissing"]` で claim できる。したがって、コントロールが constraint に失敗している form は、scenario ティアでは送信され browser ティアでは拒否されうる。両ティアで共有する fixture は constraint を満たすコントロールで駆動するか、拒否を `.browser.json` の側だけで表明する。
+両ティアが異なるのはイベントの届き方であり、したがって form タイルがそれを受け取るかどうかである。scenario ティアは form 自身に submit イベントを dispatch するため、**ブラウザの constraint validation を経由しない**：`required` や input の `type` が課すチェック（`type="email"`、`type="number"` など）は、そこでは何も止めない。browser ティアは `requestSubmit()` を呼び、これは form が `novalidate=true` でないかぎり先に constraint validation を走らせる。それに失敗するコントロールがあると、submit イベントが一つも発火しないまま送信が止まる——form タイルはそれを受け取らず、reducer も走らない。このステップも拒否され、各コントロールとそれが失敗した `ValidityState` のフラグを名指しする：`submit #name: the browser's constraint validation stopped the submit before the form saw it — <input type=text id=name> reports valueMissing`。`["<input type=text id=name> reports valueMissing"]` で claim できる。したがって、コントロールが constraint に失敗している form は、scenario ティアでは送信され browser ティアでは拒否されうる。両ティアで共有する fixture は constraint を満たすコントロールで駆動するか、拒否を `.browser.json` の側だけで表明する。
 
 このように判定されるのは `{submit}` だけである。submit ボタンへの `{click}` も同じゲートを通るが、そのステップが報告するのはクリックであり、クリックはプラットフォームが届けている。暗黙の送信——フィールドでの Enter——も送信ステップではない：scenario ティアの `{key: "Enter"}` は `keydown` を dispatch するだけで、そこでの DOM はそれを送信に変えない。browser ティアの `{key: "Enter"}` は実際に送信するが、そのステップが報告するのは押したキーである。送信を意図するステップは `{submit}` と書く。
 

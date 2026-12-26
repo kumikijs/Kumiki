@@ -45,6 +45,10 @@ function tileContent(node: unknown): Map<string, unknown> {
       }
       continue;
     }
+    if (k === "data-*") {
+      for (const [attr, d] of Object.entries(v as object)) if (d != null) out.set(attr, d);
+      continue;
+    }
     out.set(k, v);
   }
   return out;

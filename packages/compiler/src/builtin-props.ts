@@ -4,9 +4,40 @@
 // published in stdlib.md.
 
 import { INPUT_ELEMENTS } from "./builtins.ts";
+import { isDataAttr } from "./data-attrs.ts";
 
-/** `Options` is a `select`'s option list: records with a `Text` `label` and a `value`, and maybe more. */
-export type BuiltinPropType = "Bool" | "Text" | "Float" | "Options" | "Style";
+/**
+ * `Options` is a `select`'s option list: records with a `Text` `label` and a `value`, and maybe more.
+ * `Element` is the name of one of `CONTAINER_ELEMENTS`.
+ */
+export type BuiltinPropType = "Bool" | "Text" | "Float" | "Options" | "Style" | "Element";
+
+/** The elements `as` picks from: a container is drawn as a `div` for any other name. */
+export const CONTAINER_ELEMENTS = [
+  "div",
+  "section",
+  "header",
+  "nav",
+  "main",
+  "footer",
+  "aside",
+  "article",
+  "output",
+] as const;
+
+/** The structural tiles that render a `div` around their children. */
+const DIV_CONTAINERS = [
+  "page",
+  "region",
+  "row",
+  "column",
+  "stack",
+  "grid",
+  "box",
+  "card",
+  "panel",
+  "scroll",
+];
 
 type BuiltinPropRow = {
   readonly props: readonly string[];
@@ -40,6 +71,7 @@ export const BUILTIN_PROP_ROWS = [
   { props: ["auto-complete"], type: "Text", tiles: ["form"], readFrom: "props" },
   { props: ["novalidate"], type: "Bool", tiles: ["form"], readFrom: "props" },
   { props: ["level"], type: "Float", tiles: ["heading"], readFrom: "props" },
+  { props: ["as"], type: "Element", tiles: DIV_CONTAINERS, readFrom: "props" },
   { props: ["external"], type: "Bool", tiles: ["link"], readFrom: "props" },
   { props: ["controls", "autoplay"], type: "Bool", tiles: ["video"], readFrom: "call" },
   { props: ["ordered"], type: "Bool", tiles: ["list"], readFrom: "call" },
@@ -122,7 +154,10 @@ const COMMON_PROP_TYPES: ReadonlyMap<string, BuiltinPropType> = new Map([
   ["style", "Style"],
 ]);
 
-/** The props every builtin takes, whatever it renders (stdlib.md, style.md). `aria-*` is one each. */
+/**
+ * The props every builtin takes, whatever it renders (stdlib.md, style.md), bar an `aria-*` or a
+ * `data-*`, which are one each.
+ */
 export const COMMON_PROPS: ReadonlySet<string> = new Set([
   ...COMMON_PROP_TYPES.keys(),
   "aria",
@@ -175,7 +210,7 @@ export function ownBuiltinProps(tile: string, readFrom?: "props" | "call"): stri
  */
 export function isBuiltinProp(tile: string, prop: string): boolean {
   const own = BY_TILE.get(tile);
-  if (prop === "bind" || prop.startsWith("aria-")) return true;
+  if (prop === "bind" || prop.startsWith("aria-") || isDataAttr(prop)) return true;
   if (COMMON_PROPS.has(prop) || own?.has(prop)) return true;
   const kebab = prop.replaceAll("_", "-");
   // Codegen gathers a name into the `aria` map only where it is spelt `aria-`.
