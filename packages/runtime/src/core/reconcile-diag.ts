@@ -13,18 +13,22 @@ export type ReconcileDiag = {
   neverEqual: (oldNode: TileNode, newNode: TileNode) => void;
 };
 
-export function makeReconcileDiag(
-  report: (d: RuntimeDiagnostic) => void,
-  options: MountOptions,
-): ReconcileDiag {
-  const hostKinds = options.hostTileKinds?.length ? new Set(options.hostTileKinds) : undefined;
-  const emit = (d: RuntimeDiagnostic): void => {
+/** `report`, its throws swallowed: a sink must not break the render or the dispatch it observes. */
+export function quietSink(report: (d: RuntimeDiagnostic) => void): (d: RuntimeDiagnostic) => void {
+  return (d) => {
     try {
       report(d);
     } catch {
-      // A throwing sink must not break the render it observes.
+      // The sink's own failure is the host's to notice.
     }
   };
+}
+
+export function makeReconcileDiag(
+  emit: (d: RuntimeDiagnostic) => void,
+  options: MountOptions,
+): ReconcileDiag {
+  const hostKinds = options.hostTileKinds?.length ? new Set(options.hostTileKinds) : undefined;
   const scan = (
     oldNode: TileNode,
     newNode: TileNode,
