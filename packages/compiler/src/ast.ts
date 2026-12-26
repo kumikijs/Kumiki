@@ -281,6 +281,21 @@ export function writtenProp(
   return { value: arg.value, namePos: arg.namePos };
 }
 
+export type LiteralEntry = { readonly name: string; readonly value: Expr };
+
+/**
+ * The entries of a record literal, or of a map literal whose every key is a text literal, and
+ * `null` for any other expression, whose names are known only when it runs.
+ */
+export function literalEntries(e: Expr): readonly LiteralEntry[] | null {
+  if (e.kind === "RecordLit") return e.fields;
+  if (e.kind !== "MapLit") return null;
+  const entries = e.entries.flatMap(({ key, value }) =>
+    key.kind === "Str" ? [{ name: key.value, value }] : [],
+  );
+  return entries.length === e.entries.length ? entries : null;
+}
+
 export function assertNever(node: never): void {
   void node;
 }
@@ -313,9 +328,24 @@ export function numberLiteral(e: Expr): NumberLiteral | null {
 /** A refinement's number argument as written, where it starts, and its place in `args`. */
 export type RefinementNumber = NumberLiteral & { readonly index: number; readonly pos: Pos };
 
+/** A predicate a `where` names. The set is closed (language.md). */
+export type RefinementPred =
+  | "between"
+  | "nonempty"
+  | "len-eq"
+  | "len-lt"
+  | "len-gt"
+  | "positive"
+  | "negative"
+  | "email"
+  | "url"
+  | "uuid"
+  | "regex"
+  | "one-of";
+
 export type Refinement = {
   kind: "Refinement";
-  pred: string;
+  pred: RefinementPred;
   args: (number | string)[];
   /** Each number among `args`, as written. A refinement the compiler builds itself has none. */
   numbers?: readonly RefinementNumber[];

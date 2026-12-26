@@ -4,7 +4,7 @@ slot agreed : Bool = false
 
 reducer toggle on=ui.click(AgreeCheck) do= agreed := not agreed
 
-tile AgreeCheck = check(value=agreed, onClick=toggle)
+tile AgreeCheck = check(value=agreed, onClick=toggle, aria-label="I agree")
 tile App = column(
              row(AgreeCheck, text("I agree to the terms")) {gap: "sm", align: "center"},
              button(text="Continue") {disabled: not agreed})

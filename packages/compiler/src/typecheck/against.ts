@@ -16,8 +16,8 @@ import {
   REDUCER_REF,
 } from "../capabilities.ts";
 import { isPrimTypeName, STDLIB_TYPES } from "../stdlib-types.ts";
-import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
-import { letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
+import { type Ctx, hasError, type KumikiError, type SymbolTable } from "./context.ts";
+import { fits, letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
 import { containerRead, openResult } from "./fragment-result.ts";
 import {
   container,
@@ -37,6 +37,7 @@ import {
   unionAsTagReceiver,
 } from "./members.ts";
 import { parseSkipsRefinement } from "./parse-refinement.ts";
+import { checkPathParams } from "./path-params.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { checkEmittedRequest } from "./request-fields.ts";
 
@@ -83,6 +84,7 @@ export function checkAgainst(
 
   if (d.kind === "TypeApp" && (d.name === "List" || d.name === "Set") && e.kind === "ListLit") {
     if (d.name === "Set") e.asSet = true;
+    sym.judgedJoins.add(e);
     for (const item of e.items) checkAgainst(item, d.args[0] ?? null, sym, errors, ctx, { code });
     return;
   }
@@ -125,6 +127,7 @@ export function checkAgainst(
     return;
   }
   if (d.kind === "TypeApp" && d.name === "Map" && e.kind === "MapLit") {
+    sym.judgedJoins.add(e);
     for (const ent of e.entries) {
       checkAgainst(ent.key, d.args[0] ?? null, sym, errors, ctx, { code });
       checkAgainst(ent.value, d.args[1] ?? null, sym, errors, ctx, { code });
@@ -140,6 +143,7 @@ export function checkAgainst(
     return;
   }
   if (e.kind === "IfExpr") {
+    sym.judgedJoins.add(e);
     checkAgainst(e.consequent, declared, sym, errors, ctx, options);
     checkAgainst(e.alternate, declared, sym, errors, ctx, options);
     return;
@@ -151,6 +155,7 @@ export function checkAgainst(
     return;
   }
   if (e.kind === "MatchExpr") {
+    sym.judgedJoins.add(e);
     const scrutType = matchedType(inferType(e.scrutinee, sym, ctx), e.arms, sym);
     for (const arm of e.arms) {
       const scope = armScope(arm, scrutType, sym, ctx);
@@ -172,7 +177,7 @@ export function checkAgainst(
   const actual = inferType(e, sym, ctx);
   if (actual === null || !isKnown(actual, sym)) return;
   const want = omittable ? withoutOmitted(d, actual, sym, omittable) : declared;
-  if (!assignable(actual, want ?? declared, sym)) {
+  if (!fits(actual, want ?? declared, e.pos, sym, errors)) {
     mismatch(e, actual);
     return;
   }
@@ -258,7 +263,7 @@ function readsFragmentThere(
   const there = containerRead(declared, sym);
   const [written] = call.args;
   if (open === null || there === null || written === undefined) return false;
-  if (!assignable(open.type, declared, sym)) return false;
+  if (!fits(open.type, declared, call.pos, sym, errors)) return false;
   const body = fragmentBody(written, sym, ctx);
   const { scope } = bindFragment(recv, call, body, sym, ctx);
   if (open.at !== null) {
@@ -268,7 +273,9 @@ function readsFragmentThere(
   // An answer that is no such container is reported where the fragment is checked, and not twice.
   const refused: KumikiError[] = [];
   checkAgainst(body, open.type, sym, refused, scope, { code });
-  if (refused.length === 0) checkAgainst(body, declared, sym, errors, scope, { code });
+  if (!hasError(refused)) {
+    checkAgainst(body, declared, sym, errors, scope, { code });
+  }
   return true;
 }
 
@@ -811,6 +818,7 @@ export function checkEmitTarget(
     return;
   }
   checkAgainst(arg, inType, sym, errors, ctx, { code: "E0202", omittable });
+  checkPathParams(effect, arg, errors);
   if (cap !== null && !sym.effects.get(effect)?.mapRequest) {
     checkEmittedRequest(arg, cap, sym, errors, ctx);
   }

@@ -161,7 +161,7 @@ effect navigate-back    cap=nav.back     in=Unit                                
 emit navigate({path: "/todos/{id}", params: {"id": todo.id.show}})
 ```
 
-`{name}` は params で置換される。対応するエントリが無い `{name}` はそのままパスに残る — この対応関係を検査するものは現状ない。
+`{name}` は params で置換される。対応するエントリが無い `{name}` はそのままパスに残る。両方がリテラルなら `check` が警告する（[W0223](./errors.md#w0223-unfilled-path-param-warning)）。
 
 ### 3.3.4 ルータソース：`history` と `memory`
 

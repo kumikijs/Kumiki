@@ -12,8 +12,8 @@ slot pick  : Pick    = Some(1)
 slot score : Outcome = Ok(0.5)
 
 tile App = column(
-    input(bind=pick.get, type="number", id="pick"),
-    input(bind=score.get, type="number", id="score"),
+    input(bind=pick.get, type="number", id="pick", aria-label="Pick"),
+    input(bind=score.get, type="number", id="score", aria-label="Score"),
     text("pick+1=" + (pick.get-or(0) + 1).show),
     text("score*2=" + (score.get-or(0.0) * 2.0).show))
 

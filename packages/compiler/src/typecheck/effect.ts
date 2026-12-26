@@ -11,8 +11,18 @@ import { type UnkeyedPart, unkeyedPart } from "../unkeyed-part.ts";
 import { type Ctx, type KumikiError, pureScope, type SymbolTable } from "./context.ts";
 import { checkExpr } from "./expr.ts";
 import { inferType } from "./infer.ts";
-import { checkDeclaredRequest, checkRequestFields } from "./request-fields.ts";
+import {
+  checkDeclaredRequest,
+  checkRequestFields,
+  checkStorageInput,
+  checkStorageRequest,
+} from "./request-fields.ts";
 import { resolveType } from "./types.ts";
+
+/** Whether `name` is an effect a program can name: one it declares, or a standard one. */
+export function isEffect(name: string, sym: SymbolTable): boolean {
+  return sym.effects.has(name) || BUILTIN_EFFECTS.has(name);
+}
 
 export function effectPayloadType(
   effect: string,
@@ -44,13 +54,16 @@ export function effectBindTypes(
   return [effectPayloadType(effect, outcome, sym), sym.effects.get(effect)?.inType ?? null];
 }
 
+/** The type a stand-in for an effect's outcome is held to; `null` for one the checker leaves open. */
 export function effectOutcomeType(
   effect: string,
   outcome: "ok" | "err",
   sym: SymbolTable,
 ): TypeExpr | null {
+  const eff = sym.effects.get(effect);
+  if (!eff) return outcome === "ok" ? (BUILTIN_EFFECTS.get(effect)?.outType ?? null) : null;
   if (outcome === "ok") return effectPayloadType(effect, "ok", sym);
-  const out = unaliasType(sym.effects.get(effect)?.outType ?? null, sym);
+  const out = unaliasType(eff.outType, sym);
   return out?.kind === "TypeApp" && out.name === "Result" && out.args.length === 2
     ? (out.args[1] ?? null)
     : null;
@@ -113,7 +126,8 @@ export function checkEffect(eff: EffectDef, sym: SymbolTable, errors: KumikiErro
     const scope = effectScope(eff, sym, eff.mapRequest);
     checkExpr(eff.mapRequest, sym, errors, scope);
     checkRequestFields(eff.mapRequest, eff.cap, sym, errors, scope);
-  }
+    checkStorageRequest(eff.mapRequest, eff, sym, errors, scope);
+  } else checkStorageInput(eff, sym, errors);
   // The key runs at dispatch time, so a name unchecked here fails on the first
   // dispatch rather than at check time.
   if (eff.policy?.kind === "PolLatestKey") {
