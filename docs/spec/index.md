@@ -200,6 +200,7 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `26-overlay.kumiki` | tile | stdlib | [§2.3.7](./stdlib.md#_2-3-7-overlays) |
 | `27-custom-capability.kumiki` | app, effect | stdlib | [§2.5](./stdlib.md#_2-5-standard-capabilities) |
 | `28-tests.kumiki` | reducer | testing | [§8.1](./testing.md#_8-1-the-test-definition-layer) |
+| `29-token-refs.kumiki` | tile, app | style | [§4.3](./style.md#_4-3-token-references) |
 | `30-motion.kumiki` | tile | style | [§4.9](./style.md#_4-9-animation) |
 | `31-argless-methods.kumiki` | fn | stdlib | [§2.2](./stdlib.md#_2-2-collection-methods) |
 | `32-panic-boundary.kumiki` | tile, app | lifecycle | [§7.3](./lifecycle.md#_7-3-error-boundaries-per-tile) |
@@ -211,7 +212,6 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `38-confirm-leave-guard.kumiki` | reducer | routing | [§3.5.2](./routing.md#_3-5-2-leave-guard) |
 | `39-effect-session.kumiki` | effect | http | [§6.7.4](./http.md#_6-7-4-sessionstorage-indexeddb) |
 | `40-nested-routes.kumiki` | app, tile | routing | [§3.6](./routing.md#_3-6-nested-routes) |
-| `40-token-refs.kumiki` | tile, app | style | [§4.3](./style.md#_4-3-token-references) |
 | `41-link-prefetch.kumiki` | tile | routing | [§3.8](./routing.md#_3-8-prefetch) |
 | `42-scroll-restoration.kumiki` | app | routing | [§3.9](./routing.md#_3-9-scroll-restoration) |
 | `43-file-upload-preview.kumiki` | tile | forms | [§5.10](./forms.md#_5-10-file-upload) |
@@ -565,6 +565,7 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `433-a-toast-goes-with-its-app.kumiki` | slot, reducer, tile, app | lifecycle | [§7.7](./lifecycle.md#_7-7-toasts) |
 | `438-undefined-tag-where-a-type-is-declared.kumiki` | type, slot, reducer, tile | core | [§E0116](./errors.md#e0116-undef-call-undef-variant-undef-qualifier) |
 | `439-status-handler-takes-only-http-errors.kumiki` | type, slot, effect, reducer, tile, app | http | [§6.1.2](./http.md#_6-1-2-standard-effect) [§6.3.2](./http.md#_6-3-2-global-handling-of-401) |
+| `440-key-and-hover-steps.kumiki` | slot, reducer, tile | testing | [§8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification) |
 | `442-a-prop-only-a-reducer-reads.kumiki` | slot, reducer, tile, app | stdlib | [§2.3.10](./stdlib.md#_2-3-10-common-specification-of-props) [§W0222](./errors.md#w0222-unread-prop-warning) |
 <!-- examples:end -->
 :::
