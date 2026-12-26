@@ -56,9 +56,15 @@ function readsOf(kind: string): string[] {
   return [...names].map((name) => name.replaceAll("_", "-")).filter((name) => !HANDED.has(name));
 }
 
-// What a mount reads beside the props a source writes: the handlers, the data they are handed, and
-// the marker of the tile a node came from.
-const HANDED = new Set([...UI_LIFTS.map((lift) => lift.handler), "onClose", "el", "-tile"]);
+// What a mount reads beside the props a source names: the handlers, the data they are handed, the
+// marker of the tile a node came from, and the map codegen gathers every `data-*` into.
+const HANDED = new Set([
+  ...UI_LIFTS.map((lift) => lift.handler),
+  "onClose",
+  "el",
+  "-tile",
+  "data-*",
+]);
 
 // Codegen lifts a `key` out of the props and writes an `aria-label` into the `aria` map.
 const LIFTED = ["key", "aria-label"];

@@ -433,6 +433,14 @@ Kumiki's built-in tiles. They are **semantic tags** and are not literal translat
 | `divider` | divider | `orientation` |
 | `scroll` | scroll container | `direction`, `max-height` |
 
+Each of them but `divider` renders a `<div>`, and `as` picks another element for it: `section`, `header`, `nav`, `main`, `footer`, `aside`, `article` or `output`, or `div` itself. It is for a page that has to be drawn in elements someone else chose, such as a stylesheet or a test suite written against `section.calculator > output`:
+
+```kumiki fragment
+tile Calculator = region(box(text(shown.show)) {as: "output"}) {as: "section", class: "calculator"}
+```
+
+`as` changes the element and nothing else: the tile is laid out and patched as the same tile, and the element brings what a browser gives it, a landmark role or, for `output`, a live region that flows in the line unless a `class` or a `style` gives it a `display`. An `output` is not a control of the form around it: a form's reset would replace its children with their text, so it carries `form=""`, which leaves it without a form. An `as` that changes between renders re-creates the element with its children, since a tag cannot change in place. An `as` written as a literal that names no element of the list is [E0201](./errors.md#e0201-type-mismatch), and one that arrives as data renders the `<div>`, so data cannot pick an element such as `script`.
+
 ### 2.3.2 Text Elements
 
 | Element | Role | Main props |
@@ -548,8 +556,11 @@ Every tile accepts the following common props (built-in):
 | `id` | `Text` | the element's `id`, and the `#id` half of a reducer's selector ([§1.6.2](./language.md#_1-6-2-selectors)) |
 | `role` | `Text` | the `role` attribute, replacing whatever the tile kind assumes |
 | `aria-*` | `Text` for `aria-label`; any type otherwise | that ARIA attribute, its value's `show`, written on its own instead of through the `aria` map |
+| `data-*` | any type | that attribute, its value's `show`; a name that starts with `data-kumiki-` is the runtime's own ([E0244](./errors.md#e0244-reserved-attribute)) |
 
 An ARIA value is written as its `show` ([§2.2.7](#_2-2-7-int-float)), as a tile's text is, so `aria: {expanded: open}` with a `Bool` `open` is the `aria-expanded="true"` or `"false"` ARIA reads, and a `Bytes` is its base64. Neither prop is checked against a type, except `aria-label`, which is the element's name and takes a `Text` on every tile ([§2.3.11](#_2-3-11-prop-types)): the checker accepts any other value, and an `aria` that is not a map or a record, such as a `Text` or a `List`, writes no attribute. A value that arrives nullish, as a field an HTTP JSON body omits does, writes no attribute in either spelling. At a user tile's call site it still replaces the value its root gives the same `aria` key, so that attribute is not written either.
+
+A `data-*` value is written the same way, so `data-active: pending == op` is `data-active="true"` or `"false"`, a nullish one writes no attribute, and at a user tile's call site each `data-*` is merged on its own. It is a data prop as well: a reducer reads the value as it was written, `$el.data-active` being a `Bool`. Any other prop the tile does not know is data for `$el` alone ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)) and never an attribute, one named `data` included.
 
 `class` / `style` are the escape hatch [Style §4.1](./style.md#_4-1-policy) describes. All of the above apply to **every kind**, and so do the style shorthands ([§4.3.1](./style.md#_4-3-1-shorthand-properties)) and the sizing props ([§4.4.7](./style.md#_4-4-7-sizing)): the runtime writes them outside the per-kind renderers, so a `max-w` on an `image` and a `bg` on a `button` land, and a tile a host registered ([Runtime §10.3.10](./runtime.md#_10-3-10-stable-tile-identity)) gets them too.
 
@@ -576,6 +587,7 @@ Each prop below takes a value of the type the table gives it, and a value that c
 | `auto-complete` | `Text` | `form` |
 | `novalidate` | `Bool` | `form` |
 | `level` | `Float` | `heading` |
+| `as` | `Text`, one of the elements [§2.3.1](#_2-3-1-structural-elements) lists | `page`, `region`, `row`, `column`, `stack`, `grid`, `box`, `card`, `panel`, `scroll` |
 | `external` | `Bool` | `link` |
 | `controls`, `autoplay` | `Bool` | `video` |
 | `ordered` | `Bool` | `list` |
@@ -587,7 +599,7 @@ The first two rows type the common props of [Forms §5.3](./forms.md#_5-3-common
 
 `aria-label` is a `Text` too, on every tile and in either spelling, a user tile's call site included: it is the name of whatever element it lands on, the one a screen reader announces, and `--strict-a11y` reads it on a `button` and a `link` ([E0701](./errors.md#e0701-a11y-button), [E0703](./errors.md#e0703-a11y-link)). `alt` is that name for an `image` ([E0702](./errors.md#e0702-a11y-image)), and no other tile renders it. A number or a variant written there names the element by nothing anyone wrote as a name, and an `image` drops an `alt` that is no `Text`. So `button(aria-label=42)`, and `image(src=u) {alt: size}` with `size` a slot of a union, are each this error at the value. The `aria` map's `label` is shown like every other ARIA value ([§2.3.10](#_2-3-10-common-specification-of-props)) and is not checked here.
 
-A prop written at a user tile's call site is merged onto the element the tile renders at its root, where it replaces the one the root gives ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)): with `tile SaveBtn = button(text="Save")`, `SaveBtn(disabled="true")` would leave the button enabled, and with `tile Pic = image(src=u, alt="Logo")`, `Pic {alt: size}` would leave the image with no name, while E0702 is satisfied by the root's `alt`. So `disabled`, `readonly`, `auto-complete`, `novalidate`, `loading`, `level`, `external` and `alt` are held at the call site to the type the table gives them on the root, and are this error at the value otherwise, in either spelling. The root is whatever the tile may render there: through a `when`, a `for`, a branch of an `if` or a `match`, a tile it calls, or that tile's `error-boundary` fallback, which renders in its place. The tile's own fallback takes none of its call site's props. One branch that renders a `button` is enough for `disabled`. A root may render two kinds that type one prop apart, as `loading` is a `Bool` on a `button` and a `Text` on an `image`: a value of either type is accepted, and the kind of the other type ignores it. On a user tile whose root renders none of the elements the table lists the prop for, the prop is not checked.
+A prop written at a user tile's call site is merged onto the element the tile renders at its root, where it replaces the one the root gives ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)): with `tile SaveBtn = button(text="Save")`, `SaveBtn(disabled="true")` would leave the button enabled, and with `tile Pic = image(src=u, alt="Logo")`, `Pic {alt: size}` would leave the image with no name, while E0702 is satisfied by the root's `alt`. So `disabled`, `readonly`, `auto-complete`, `novalidate`, `loading`, `level`, `as`, `external` and `alt` are held at the call site to the type the table gives them on the root, and are this error at the value otherwise, in either spelling. The root is whatever the tile may render there: through a `when`, a `for`, a branch of an `if` or a `match`, a tile it calls, or that tile's `error-boundary` fallback, which renders in its place. The tile's own fallback takes none of its call site's props. One branch that renders a `button` is enough for `disabled`. A root may render two kinds that type one prop apart, as `loading` is a `Bool` on a `button` and a `Text` on an `image`: a value of either type is accepted, and the kind of the other type ignores it. On a user tile whose root renders none of the elements the table lists the prop for, the prop is not checked.
 
 The table's other props are not read off the element's props: a builtin reads them from its own call, or nothing reads them. Written on a user tile they reach `$el` and nothing that renders ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)), as `Row {value: t.id}` does over a `check`, so there they are data of any type and are not checked.
 

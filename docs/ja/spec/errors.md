@@ -77,6 +77,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 | `E0218` | あり | 反復対象に欠けているリストアクセサを付ける（`Map` なら `.keys`、`Set` なら `.to-list`）。反復する式が裸の名前のときのみ。それ以外の対象には修正を出さない：`Option` の `None` や `Result` の `Err` で何を反復するか、`Text` をどこで区切るかは作者の意図である。 |
 | `E0129` | あり | テキスト系 builtin の `text=` を位置引数の内容にする。または、位置引数に隠れた `text=` と、`editable` の `bind=` に置き換えられる内容を取り除く。それ以外の捨てられる位置引数には一意の修正が無く、`{ … }` ブロックの `text` は書き換えないので、どちらもパッチしない。 |
 | `E0243` | なし | bind を tile の中のコントロールに移すのか、builtin の代わりにコントロールを呼ぶのか、値を内容として渡すのかは作者の意図。 |
+| `E0244` | なし | その属性の名前はページのスタイルシートやテストが選択に使うものなので、別の名前を選べるのは作者だけである。 |
 | `E0220` | なし | フォールバックの `in=` は決まっているが、その body が `PanicInfo` の与える形で panic を読むかは作者の意図である。 |
 | `E0301` | あり | 必要なケイパビリティをアプリの `caps = [...]` 配列の最後の要素の直後へ追記する。その要素の後ろのコメントはコメントのまま残る。 |
 | `E0003` | なし | エントリポイントの合成は root tile・ルートテーブル・ケイパビリティ集合の選択を伴う。静的修復ではなくユーザの意図である。 |
@@ -812,7 +813,7 @@ builtin に、決して描画されない引数が書かれている。値 built
 
 名前付き引数は builtin でもプログラムが定義する tile でも prop なので、値を取る（[言語 §1.7.1](./language.md#_1-7-1-構文)）。`when` と `for` には値の形が無いので、そこに書いたものは tile であり、何もそれを描画しない：`progress(value=1, max=when(busy, text("x")))` は `max` の無いバーを描画し、`box(header=when(c, text("x")))` はヘッダを捨てていた。`when` / `for` の位置で報告し、その中は何も検査しない：それは丸ごと、コンテナの位置引数へ（`box(when(c, text("x")))`）移すか、値に置き換えるものだからである。そこにある値の `if` / `match` は値であり（`button(disabled=if busy then true else false)`）、そこで呼んだ builtin tile は [E0116](#e0116-undef-call-undef-variant-undef-qualifier)、値 builtin の名前付きの内容（`label(text=…)`、`image(src=…)`）にある tile は [E0236](#e0236-tile-as-content)、決して描画されない `text=`（`text(text=…)`、`link("a", text=…)`）にある `when` / `for` は [E0129](#e0129-unrendered-arg)、`error` の `field=` にある `when` / `for` は、`field=` がスロットかその中へのパスを指すとメッセージで示す [E0230](#e0230-error-field-not-path)（`{…}` ブロックにも `field` を書いた場合は、E0230 が判定するのはそちらで、`when` / `for` は E0201 である）であり、イベントハンドラとして書いた `when` / `for` は、ハンドラの `must be a reducer name` として 1 度だけ報告する（下記）。
 
-builtin の共通 prop にも型がある（[stdlib §2.3.10](./stdlib.md#_2-3-10-props-の共通仕様)）：builtin 自身の呼び出しでも user tile の呼び出しでも、どちらの書き方でも `class`・`test-id`・`id`・`role` を `Text` に照らし、`style` を `Text` か数値を値とするレコードまたは `Text` キーの `Map` として検査するので、`text("x") {class: 7}` は `7` でこのエラーになる。`style` のレコードリテラルやマップリテラルは宣言ごとに判定するので、`style: {color: true}` は `true` で、`style: {color: {}}` は `{}` で報告する。
+builtin の共通 prop にも型がある（[stdlib §2.3.10](./stdlib.md#_2-3-10-props-の共通仕様)）：builtin 自身の呼び出しでも user tile の呼び出しでも、どちらの書き方でも `class`・`test-id`・`id`・`role` を `Text` に照らし、`style` を `Text` か数値を値とするレコードまたは `Text` キーの `Map` として検査するので、`text("x") {class: 7}` は `7` でこのエラーになる。コンテナの `as`（[stdlib §2.3.1](./stdlib.md#_2-3-1-構造要素)）は `Text` であり、選べる要素のどれでもない名前を書くと、その名前の位置で、`if` や `match` の分岐ごとに報告する：`as="script" is not one of div / section / header / nav / main / footer / aside / article / output; the tile would render a <div>`。`style` のレコードリテラルやマップリテラルは宣言ごとに判定するので、`style: {color: true}` は `true` で、`style: {color: {}}` は `{}` で報告する。
 
 イベントハンドラが束縛するのは **reducer** であり、これは `f(onX=r)` と `f() {onX: r}` のどちらの形でも変わらない。reducer の名前空間で解決される唯一の引数位置であり、そこに書かれた裸の識別子の意味は形ではなくこの位置が決める。
 
@@ -1883,6 +1884,16 @@ tile Save = button(text="Save") {bg: "primry", style: {border-color: @colors.pri
 名前付き引数でも `{…}` ブロックでも、呼び出しが書いた `bind` のそれぞれの位置で報告する。引数は丸ごと移すか取り除くものなので、その中身は検査しない。
 
 **修正**：`bind=` をコントロールに書く：`tile EmailField = input(bind=email, type="email")`。同じフィールドを複数の場所に対して表示する tile は、キーを入力に取り、それを通して bind する：`tile TitleField in=Text = input(bind=notes[$1].title)` を `TitleField("a")` と呼ぶ。編集せずに値を表示するだけなら、内容として渡す：`text(email)`。
+
+### E0244 `reserved-attribute`
+
+prop が `data-kumiki-…` と綴られている。`data-*` と綴った prop はその要素の属性になり（[stdlib §2.3.10](./stdlib.md#_2-3-10-props-の共通仕様)）、`data-kumiki-` で始まる名前は、ランタイムが書いて読み戻すものである：`data-kumiki-tile` はページの中で tile の種別を見分けるもの、`data-kumiki-test` は `test-id`、`data-kumiki-variant` はボタンの `variant` を持つ。プログラムが書くと、ランタイムのものを置き換えてしまう。
+
+> `"data-kumiki-tile" is named as the attributes the runtime writes and reads back are: name it without "kumiki-" (see docs/spec/stdlib.md)`
+
+builtin の呼び出しでも user tile の呼び出しでも、どちらの書き方でも、名前の位置で報告する。HTML は `data-Kumiki-tile` を同じ名前として読むので、大文字小文字は区別しない。`data-kumiki` そのものは自由に使える。
+
+**修正**：属性に自分の名前を付ける：`data-tile`。テストが選択に使うものなら `test-id` を、ボタンの `data-kumiki-variant` なら `variant` を書く。
 
 ## E03xx — ケイパビリティと純粋性
 

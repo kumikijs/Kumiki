@@ -96,6 +96,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0218` | yes | Append the list accessor the iterated collection is missing (`.keys` for a `Map`, `.to-list` for a `Set`), when the iterated expression is a plain name. No patch for any other target: what an `Option`'s `None` or a `Result`'s `Err` iterates, or where a `Text` is split, is user intent. |
 | `E0129` | yes | Make a text builtin's `text=` its positional content, or remove the `text=` a positional argument shadows and the content the `bind=` of an `editable` replaces. No patch for any other dropped positional argument, which has no single repair, or for a `text` in the `{ … }` block. |
 | `E0243` | no | Whether to move the bind onto a control inside the tile, to call a control instead of the builtin, or to pass the value as content is user intent. |
+| `E0244` | no | The attribute's name is one the page's stylesheet or tests select by, so only the author can choose another. |
 | `E0220` | no | The fallback's `in=` is fixed, but whether its body reads the panic the way `PanicInfo` gives it is user intent. |
 | `E0210` | no | Adding type arguments requires synthesizing user-intent — outside static repair. |
 | `E0003` | no | Synthesizing an entry point means choosing a root tile, a route table and a capability set — user intent, not static repair. |
@@ -854,7 +855,7 @@ A value does not have the type its position requires.
 
 A named argument is a prop on every tile, a builtin or one the program defines, so it takes a value ([Language §1.7.1](./language.md#_1-7-1-syntax)). A `when` or a `for` has no value form, so one written there is a tile, and nothing renders it: `progress(value=1, max=when(busy, text("x")))` rendered a bar with no `max`, and `box(header=when(c, text("x")))` dropped the header. It is reported at the `when` / `for`, and nothing inside it is checked: it is moved whole, to a container's positional argument (`box(when(c, text("x")))`) or out for a value. A value `if` / `match` there is a value (`button(disabled=if busy then true else false)`), a builtin tile called there is [E0116](#e0116-undef-call-undef-variant-undef-qualifier), a tile as a value builtin's named content (`label(text=…)`, `image(src=…)`) is [E0236](#e0236-tile-as-content), a `when` / `for` as a `text=` that is never rendered (`text(text=…)`, `link("a", text=…)`) is [E0129](#e0129-unrendered-arg), a `when` / `for` as an `error`'s `field=` is [E0230](#e0230-error-field-not-path), whose message says `field=` names a slot or a path into one (when the `{…}` block writes a `field` as well, that one is what E0230 judges, and the `when` / `for` is E0201), and a `when` / `for` written as an event handler is reported once, as the handler's `must be a reducer name` (below).
 
-A builtin's common props are typed too ([stdlib §2.3.10](./stdlib.md#_2-3-10-common-specification-of-props)): on the builtin's own call and on a user tile's, in either spelling, `class`, `test-id`, `id` and `role` are checked against `Text`, and `style` as a record or a `Text`-keyed `Map` of `Text` or numbers, so `text("x") {class: 7}` is this error at `7`. A `style` record or map literal is judged declaration by declaration, so `style: {color: true}` is reported at `true`, and so is the `{}` of `style: {color: {}}`.
+A builtin's common props are typed too ([stdlib §2.3.10](./stdlib.md#_2-3-10-common-specification-of-props)): on the builtin's own call and on a user tile's, in either spelling, `class`, `test-id`, `id` and `role` are checked against `Text`, and `style` as a record or a `Text`-keyed `Map` of `Text` or numbers, so `text("x") {class: 7}` is this error at `7`. A container's `as` ([stdlib §2.3.1](./stdlib.md#_2-3-1-structural-elements)) is a `Text`, and one written out as a name that is none of the elements it picks from is reported at the name, each branch of an `if` or a `match` on its own: `as="script" is not one of div / section / header / nav / main / footer / aside / article / output; the tile would render a <div>`. A `style` record or map literal is judged declaration by declaration, so `style: {color: true}` is reported at `true`, and so is the `{}` of `style: {color: {}}`.
 
 An event handler binds a **reducer**, in either form — `f(onX=r)` and `f() {onX: r}`. It is the one argument position resolved in the reducer namespace, so what a bare identifier there means is decided by that and not by its shape.
 
@@ -1925,6 +1926,16 @@ The second form holds whatever the tile renders. A `bind=` is one of the argumen
 It is reported at each `bind` the call writes, as a named argument or in the `{…}` block. The argument is moved or removed whole, so nothing inside it is checked.
 
 **Fix**: Write the `bind=` on the control: `tile EmailField = input(bind=email, type="email")`. A tile that shows the same field for several places takes the key as its input and binds through it: `tile TitleField in=Text = input(bind=notes[$1].title)`, called as `TitleField("a")`. To show a value without editing it, pass it as content: `text(email)`.
+
+### E0244 `reserved-attribute`
+
+A prop is spelled `data-kumiki-…`. A prop spelled `data-*` is that attribute of the element ([stdlib §2.3.10](./stdlib.md#_2-3-10-common-specification-of-props)), and the names under `data-kumiki-` are the ones the runtime writes and reads back: `data-kumiki-tile` is how it tells a tile's kind in the page, `data-kumiki-test` holds a `test-id`, and `data-kumiki-variant` a button's `variant`. One written by the program would replace the runtime's own.
+
+> `"data-kumiki-tile" is named as the attributes the runtime writes and reads back are: name it without "kumiki-" (see docs/spec/stdlib.md)`
+
+It is reported at the name, on a builtin's call and on a user tile's, in either spelling, and in any case, since HTML reads `data-Kumiki-tile` as the same name. `data-kumiki` itself is free.
+
+**Fix**: Give the attribute a name of its own, `data-tile`. For a hook a test selects by write `test-id`, and for a button's `data-kumiki-variant` write `variant`.
 
 ## E03xx — Capabilities and Purity
 
