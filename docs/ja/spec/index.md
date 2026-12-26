@@ -567,6 +567,7 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `433-a-toast-goes-with-its-app.kumiki` | slot, reducer, tile, app | ライフサイクル | [§7.7](./lifecycle.md#_7-7-トースト) |
 | `438-undefined-tag-where-a-type-is-declared.kumiki` | type, slot, reducer, tile | コア | [§E0116](./errors.md#e0116-undef-call-undef-variant-undef-qualifier) |
 | `439-status-handler-takes-only-http-errors.kumiki` | type, slot, effect, reducer, tile, app | HTTP/Storage | [§6.1.2](./http.md#_6-1-2-standard-effect) [§6.3.2](./http.md#_6-3-2-global-handling-of-401) |
+| `440-key-and-hover-steps.kumiki` | slot, reducer, tile | テスト | [§8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification) |
 | `443-navigate-fills-each-path-name.kumiki` | reducer, tile, app | ルーティング | [§3.3.3](./routing.md#_3-3-3-動的パス構築) [§W0223](./errors.md#w0223-unfilled-path-param-warning) |
 | `444-a-shorthand-takes-a-token-or-css.kumiki` | slot, reducer, tile, app | スタイル | [§4.3.1](./style.md#_4-3-1-shorthand-properties) [§W0224](./errors.md#w0224-unknown-style-token-warning) |
 | `445-every-control-has-a-name.kumiki` | slot, tile, app | ライフサイクル | [§7.8](./lifecycle.md#_7-8-minimal-accessibility-conventions) [§E0706](./errors.md#e0706-a11y-control) |
