@@ -18,6 +18,7 @@ type KumikiError = {
   endedScope?: NestedScopeKind;   // E0103 only: the scope that declared the name ended before the read
   laterScope?: NestedScopeKind;   // E0103 only: the scope that declares the name begins after the read
   untaggedType?: string;          // E0116 `undef-variant` only: the type declared where the tag is written, which is no union
+  nearestSection?: string;        // E0714 only: the one section to rename the key to
 };
 
 type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-expr";
@@ -31,7 +32,7 @@ A parse error is `throw`n as a `ParseError` (`message` + `pos`), and a lexical o
 
 The checker's codes come from `packages/compiler/src/typecheck.ts` and the modules under `packages/compiler/src/typecheck/`; `E0000` is built by `parseFailure` in `packages/compiler/src/compile.ts`, which the two tools named above call.
 
-Some diagnostics also carry a field that says which repair applies, or that none does, and `kumiki fix` reads that field, not the message, to choose it: `unrendered` on [E0129](#e0129-unrendered-arg), `accessor` on [E0218](#e0218-for-over-non-list), `endedScope` or `laterScope` on [E0103](#e0103-undef-ref-undef-slot), and `untaggedType` on [E0116](#e0116-undef-call-undef-variant-undef-qualifier)'s `undef-variant`. Each is absent where it does not apply, so a missing field says something too: an E0103 with neither scope field, for example, is read as a plain misspelling. An MCP tool's JSON carries the field on the diagnostic as it is, so a client tells which repair applies from the field instead of matching the message's wording.
+Some diagnostics also carry a field that says which repair applies, or that none does, and `kumiki fix` reads that field, not the message, to choose it: `unrendered` on [E0129](#e0129-unrendered-arg), `accessor` on [E0218](#e0218-for-over-non-list), `endedScope` or `laterScope` on [E0103](#e0103-undef-ref-undef-slot), `untaggedType` on [E0116](#e0116-undef-call-undef-variant-undef-qualifier)'s `undef-variant`, and `nearestSection` on [E0714](#e0714-test-section-unknown). Each is absent where it does not apply, so a missing field says something too: an E0103 with neither scope field, for example, is read as a plain misspelling. An MCP tool's JSON carries the field on the diagnostic as it is, so a client tells which repair applies from the field instead of matching the message's wording.
 
 ## The Code System
 
@@ -107,24 +108,27 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0304` | no | Where the derived value should be computed — a `fn`, or a reducer that runs once on entry — is user intent. |
 | `E0306` | no | Rewriting `E` to `Text` is mechanical, but every `.err` read written to the old `E` (`$e.message`, `$e.code`) then needs rewriting to the message, and what the program wanted from those fields is user intent. |
 | `E0307` | no | Rewriting `out=` to `Result(T, HttpError)` is mechanical, but every test mock written to the old `E` (`err("boom")` for a `Text`) then needs rewriting to an `HttpError`, and what the program meant its own `E` to carry is user intent. |
+| `E0714` | yes | Rename the key to the section the message suggests, from the closed list of the test's kind and clause. The diagnostic carries that section in `nearestSection`, and there is no patch without it: when no section is close or two are equally close, when the key is a longer name that begins with a section's (`slots-not`), when it is a section of the test's other clause, when the clause already writes that section or misspells it twice, and when it would put `panic` beside another section. A rename that shows the checker an error inside the section is left out, with the skip reason `e0714-section-has-errors`, and the rest of the patches are written. |
 | Others | no | Not currently auto-repairable (open an issue if a common shape emerges). |
 
-Every close-name suggestion above is one ranking. The candidates nearest to the
-name written by Levenshtein distance are kept when that distance is at most 2
-or at most a quarter of the name's length, rounded up. Where a namespace has
-built-in names beside the program's own (`E0104`, `E0116`, `E0117`), a name the
-program declares outranks a built-in one at the same distance: `Filtre` is two
-edits from a declared `Filter` and from the built-in `File`, and the patch
-writes `Filter`. A patch is written only when one candidate is left. Two or
-more left are a **tie** — `count` is one edit from both `countA` and `countB` —
-and nothing in the program says which was meant, so `kumiki fix` writes neither
-and reports the diagnostic as skipped with the reason `close-names-tied`,
-naming the tied candidates in sorted order in the skip's `candidates`. When
-that is the first skip, `kumiki_auto_patch`'s `no-patch` outcome carries the
-same `reason` and `candidates`. The verification tiers' unknown-reducer message
-names every tied candidate instead: a `{dispatch}` step naming no reducer
-([Testing §8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification))
-fails with `no reducer named "add" — did you mean "addA" or "addB"?`.
+Every close-name suggestion above is one ranking. (`E0714` picks from a short
+closed list by its own rule, which also takes an abbreviation, and skips a tie
+without naming it.) The candidates nearest to the name written by Levenshtein
+distance are kept when that distance is at most 2 or at most a quarter of the
+name's length, rounded up. Where a namespace has built-in names beside the
+program's own (`E0104`, `E0116`, `E0117`), a name the program declares outranks
+a built-in one at the same distance: `Filtre` is two edits from a declared
+`Filter` and from the built-in `File`, and the patch writes `Filter`. A patch
+is written only when one candidate is left. Two or more left are a **tie** —
+`count` is one edit from both `countA` and `countB` — and nothing in the
+program says which was meant, so `kumiki fix` writes neither and reports the
+diagnostic as skipped with the reason `close-names-tied`, naming the tied
+candidates in sorted order in the skip's `candidates`. When that is the first
+skip, `kumiki_auto_patch`'s `no-patch` outcome carries the same `reason` and
+`candidates`. The verification tiers' unknown-reducer message names every tied
+candidate instead: a `{dispatch}` step naming no reducer ([Testing
+§8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification)) fails with
+`no reducer named "add" — did you mean "addA" or "addB"?`.
 
 Behavioral repair from a failing `test` (`kumiki fix --auto-patch <test-name>`)
 is a separate tier and works whenever the failing leaf can be traced to a
@@ -2246,6 +2250,8 @@ test typo-section =
 > `` Unknown section "<name>" in a|an <kind> `<given>` — "<name>" is an `expect` section (accepted: <the kind's set>) ``
 
 The accepted set is always named, because it is the answer whenever the nearest name is not one: the vocabulary is three words long, so printing it costs less than a guess, and two equally close names offer nothing at all. A name that is a section of the test's *other* clause — `effects` written in a `given` — is reported as that rather than as a misspelling: the name is right and the place is wrong, which no distance rule can say.
+
+The diagnostic carries the suggested section as `nearestSection`, and `kumiki fix` renames the key to it. The field is absent when the message suggests nothing, and when the key is not the section misspelled or cut short but a longer name that may say something else: `{slots-not: {count: 0}}` is suggested `slots`, and a rename would make the test assert the opposite. It is also absent when the rename would write one section twice ([E0008](#e0008-duplicate-clause-duplicate-key-duplicate-field-duplicate-param-duplicate-variant)): the clause already has the suggested section (`{slot: …, slots: …}`), or two of its keys are nearest to it (`{slot: …, slotz: …}`). So is it when the clause would then hold `panic` beside another section ([E0717](#e0717-test-expect-conflict)). The checker reads nothing inside a section it does not know, so a rename can show it an error there: `kumiki fix` then leaves that key as it is and writes its other patches.
 
 No name *inside* the unknown key is resolved: a name belonging to a section that does not exist would be a second diagnostic at a position that stops existing once the first is fixed. What still reports there is what is wrong wherever it is written — a wildcard in a `given` is [E0109](#e0109-test-wildcard-misuse) in any section, and survives fixing the section name.
 
