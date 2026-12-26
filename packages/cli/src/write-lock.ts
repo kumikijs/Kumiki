@@ -4,7 +4,7 @@ import { hostname } from "node:os";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import { threadId } from "node:worker_threads";
 
-export function atomicWriteFileSync(path: string, content: string): void {
+export function atomicWriteFileSync(path: string, content: string | Uint8Array): void {
   // Named for the thread, not just the process: worker threads share a pid.
   const tmp = `${path}.kumiki-write-${process.pid}-${threadId}.tmp`;
   try {

@@ -33,7 +33,7 @@ reducer draft      on=ui.click(DraftBtn) do= saves := saves + 1
 
 tile App = column(
   select(bind=fruit,
-         options=[{label: "Apple", value: "apple"}, {label: "Pear", value: "pear"}]) {id: "fruit"},
+         options=[{label: "Apple", value: "apple"}, {label: "Pear", value: "pear"}], aria-label="Fruit") {id: "fruit"},
   text("fruit=" + fruit),
   OpenBtn,
   modal(text("Keep the pick?"), CloseBtn, open=shown, title="Confirm", onClose=closeModal),

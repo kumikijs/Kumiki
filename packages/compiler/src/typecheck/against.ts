@@ -1,5 +1,6 @@
 import {
   assignable,
+  carriesNominal,
   isKnownTypeName,
   recordFieldType,
   typeToString,
@@ -14,8 +15,9 @@ import {
   declaresNoInput,
   REDUCER_REF,
 } from "../capabilities.ts";
-import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
-import { letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
+import { isPrimTypeName, STDLIB_TYPES } from "../stdlib-types.ts";
+import { type Ctx, hasError, type KumikiError, type SymbolTable } from "./context.ts";
+import { fits, letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
 import { containerRead, openResult } from "./fragment-result.ts";
 import {
   container,
@@ -35,8 +37,18 @@ import {
   unionAsTagReceiver,
 } from "./members.ts";
 import { parseSkipsRefinement } from "./parse-refinement.ts";
+import { checkPathParams } from "./path-params.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { checkEmittedRequest } from "./request-fields.ts";
+
+/** What a site adds to reading a value against its declared type. */
+type AgainstOptions = {
+  /** The code of a mismatch, `E0201` by default. */
+  readonly code?: MismatchCode;
+  /** The fields of the declared record a value may leave out. */
+  readonly omittable?: Omittable | undefined;
+  readonly domain?: LiteralDomain;
+};
 
 export function checkAgainst(
   e: Expr,
@@ -44,10 +56,9 @@ export function checkAgainst(
   sym: SymbolTable,
   errors: KumikiError[],
   ctx: Ctx,
-  code: MismatchCode = "E0201",
-  omittable?: Omittable,
-  domain?: LiteralDomain,
+  options: AgainstOptions = {},
 ): void {
+  const { code = "E0201", omittable, domain } = options;
   if (declared === null) return;
   if (declared === REDUCER_REF) {
     checkReducerRef(e, sym, errors, ctx, code);
@@ -65,7 +76,7 @@ export function checkAgainst(
     pushMismatch(
       errors,
       code,
-      `Expected ${typeToString(declared)} but got ${typeToString(actual)}`,
+      `Expected ${typeToString(declared)} but got ${typeToString(actual)}${unionHint(d, at, actual, sym)}`,
       at.pos,
     );
   };
@@ -73,7 +84,8 @@ export function checkAgainst(
 
   if (d.kind === "TypeApp" && (d.name === "List" || d.name === "Set") && e.kind === "ListLit") {
     if (d.name === "Set") e.asSet = true;
-    for (const item of e.items) checkAgainst(item, d.args[0] ?? null, sym, errors, ctx, code);
+    sym.judgedJoins.add(e);
+    for (const item of e.items) checkAgainst(item, d.args[0] ?? null, sym, errors, ctx, { code });
     return;
   }
   if (d.kind === "TypeApp" && d.name === "Tuple" && e.kind === "TupleLit") {
@@ -94,7 +106,7 @@ export function checkAgainst(
       return;
     }
     for (let i = 0; i < e.items.length; i++) {
-      checkAgainst(e.items[i] as Expr, d.args[i] ?? null, sym, errors, ctx, code);
+      checkAgainst(e.items[i] as Expr, d.args[i] ?? null, sym, errors, ctx, { code });
     }
     return;
   }
@@ -108,16 +120,17 @@ export function checkAgainst(
       pushMismatch(
         errors,
         code,
-        `Expected ${typeToString(declared)} but got {}, an empty Map, Set or record`,
+        `Expected ${typeToString(declared)} but got {}, an empty Map, Set or record${variantForType(d, (t) => !refusesEmptyBraces(unaliasType(t, sym) ?? t), sym)}`,
         e.pos,
       );
     }
     return;
   }
   if (d.kind === "TypeApp" && d.name === "Map" && e.kind === "MapLit") {
+    sym.judgedJoins.add(e);
     for (const ent of e.entries) {
-      checkAgainst(ent.key, d.args[0] ?? null, sym, errors, ctx, code);
-      checkAgainst(ent.value, d.args[1] ?? null, sym, errors, ctx, code);
+      checkAgainst(ent.key, d.args[0] ?? null, sym, errors, ctx, { code });
+      checkAgainst(ent.value, d.args[1] ?? null, sym, errors, ctx, { code });
     }
     return;
   }
@@ -130,21 +143,23 @@ export function checkAgainst(
     return;
   }
   if (e.kind === "IfExpr") {
-    checkAgainst(e.consequent, declared, sym, errors, ctx, code, omittable, domain);
-    checkAgainst(e.alternate, declared, sym, errors, ctx, code, omittable, domain);
+    sym.judgedJoins.add(e);
+    checkAgainst(e.consequent, declared, sym, errors, ctx, options);
+    checkAgainst(e.alternate, declared, sym, errors, ctx, options);
     return;
   }
   if (e.kind === "LetIn") {
     // The body is the value that lands here, read with the name bound.
     const scope = letInScope(e, sym, ctx);
-    checkAgainst(e.body, declared, sym, errors, scope, code, omittable, domain);
+    checkAgainst(e.body, declared, sym, errors, scope, options);
     return;
   }
   if (e.kind === "MatchExpr") {
+    sym.judgedJoins.add(e);
     const scrutType = matchedType(inferType(e.scrutinee, sym, ctx), e.arms, sym);
     for (const arm of e.arms) {
       const scope = armScope(arm, scrutType, sym, ctx);
-      checkAgainst(arm.body, declared, sym, errors, scope, code, omittable, domain);
+      checkAgainst(arm.body, declared, sym, errors, scope, options);
     }
     return;
   }
@@ -162,7 +177,7 @@ export function checkAgainst(
   const actual = inferType(e, sym, ctx);
   if (actual === null || !isKnown(actual, sym)) return;
   const want = omittable ? withoutOmitted(d, actual, sym, omittable) : declared;
-  if (!assignable(actual, want ?? declared, sym)) {
+  if (!fits(actual, want ?? declared, e.pos, sym, errors)) {
     mismatch(e, actual);
     return;
   }
@@ -171,8 +186,60 @@ export function checkAgainst(
     errors.push(skips);
     return;
   }
-  const outside = domain?.(e);
+  const outside = domain && outsideDomain(e, domain);
   if (outside) pushMismatch(errors, code, outside, e.pos);
+}
+
+/** What the author of `e`, a value of type `actual` that the union `d` does not hold, likely meant. */
+function unionHint(d: TypeExpr, e: Expr, actual: TypeExpr, sym: SymbolTable): string {
+  const tag = e.kind === "Str" && d.kind === "TypeUnion" && payloadlessTag(d, e.value);
+  if (tag) return `: the variant "${tag}" is written without quotes`;
+  return variantForType(d, (t) => isValueOf(actual, t, sym), sym, typeToString(actual));
+}
+
+function payloadlessTag(d: TypeExpr & { kind: "TypeUnion" }, name: string): string | undefined {
+  return d.variants.find((v) => v.name === name && v.payloads.length === 0)?.name;
+}
+
+/**
+ * Whether the author of a value of type `actual` may have meant it as a `t`. Any `Text` fits the
+ * library's `Email`, so a value that no declaration makes one is none.
+ */
+function isValueOf(actual: TypeExpr, t: TypeExpr, sym: SymbolTable): boolean {
+  if (!assignable(actual, t, sym)) return false;
+  const def = t.kind === "TypeRef" ? sym.types.get(t.name) : undefined;
+  if (def?.body.kind !== "TypeNominal" || !STDLIB_TYPES.includes(def)) return true;
+  return carriesNominal(actual, def.name, sym);
+}
+
+/**
+ * Why the union `d` does not hold a value its author likely meant it to: one of its variants has no
+ * payload and the name of a type that `holds` it. `spelled` is the value's own type, preferred.
+ */
+function variantForType(
+  d: TypeExpr,
+  holds: (type: TypeExpr) => boolean,
+  sym: SymbolTable,
+  spelled?: string,
+): string {
+  if (d.kind !== "TypeUnion") return "";
+  const named = d.variants.filter((v) => {
+    const type = v.payloads.length === 0 ? typeNamed(v.name, v.pos, sym) : null;
+    return type !== null && holds(type);
+  });
+  const name = (named.find((v) => v.name === spelled) ?? named[0])?.name;
+  if (name === undefined) return "";
+  // Beside one more tag alone, a union is most often written for "a value, or none".
+  const [other, ...more] = d.variants.filter((v) => v.name !== name);
+  const maybe =
+    other?.payloads.length === 0 && more.length === 0 && !typeNamed(other.name, other.pos, sym);
+  return `: "${name}" in this union is a variant with no payload, not the type ${name} — to hold a value of that type, give the variant a payload, as in Of${name}(${name})${maybe ? `, or use Option(${name})` : ""}`;
+}
+
+/** The type `name` stands for on its own, a primitive or a declared type with no parameters. */
+function typeNamed(name: string, pos: Pos, sym: SymbolTable): TypeExpr | null {
+  if (isPrimTypeName(name)) return prim(name, pos);
+  return sym.types.get(name)?.params.length === 0 ? { kind: "TypeRef", name, pos } : null;
 }
 
 /**
@@ -196,17 +263,19 @@ function readsFragmentThere(
   const there = containerRead(declared, sym);
   const [written] = call.args;
   if (open === null || there === null || written === undefined) return false;
-  if (!assignable(open.type, declared, sym)) return false;
+  if (!fits(open.type, declared, call.pos, sym, errors)) return false;
   const body = fragmentBody(written, sym, ctx);
   const { scope } = bindFragment(recv, call, body, sym, ctx);
   if (open.at !== null) {
-    checkAgainst(body, there.args[open.at] ?? null, sym, errors, scope, code);
+    checkAgainst(body, there.args[open.at] ?? null, sym, errors, scope, { code });
     return true;
   }
   // An answer that is no such container is reported where the fragment is checked, and not twice.
   const refused: KumikiError[] = [];
-  checkAgainst(body, open.type, sym, refused, scope, code);
-  if (refused.length === 0) checkAgainst(body, declared, sym, errors, scope, code);
+  checkAgainst(body, open.type, sym, refused, scope, { code });
+  if (!hasError(refused)) {
+    checkAgainst(body, declared, sym, errors, scope, { code });
+  }
   return true;
 }
 
@@ -224,13 +293,21 @@ function judgedLiteral(e: Expr, sym: SymbolTable): { literal: NumberLiteral; pos
 }
 
 /**
- * A value domain a site puts on its literals: the message for a literal it
- * cannot take, or `null`. Asked of each leaf that the value, an `if` branch, a
- * `match` arm or a `let … in` body yields, once its type is found right, so a
- * literal is reported once; never of the items of a list, tuple, map or record.
- * Every such leaf reaches it, so one that is not a literal answers `null`.
+ * A value domain a site puts on its literals: for a number or a `Text` literal, the message for one
+ * it cannot take, or `null`. Asked of each literal that the value, an `if` branch, a `match` arm or
+ * a `let … in` body yields, once its type is found right, so a literal is reported once; never of
+ * the items of a list, tuple, map or record.
  */
-export type LiteralDomain = (e: Expr) => string | null;
+export type LiteralDomain = {
+  readonly number?: (literal: NumberLiteral) => string | null;
+  readonly text?: (value: string) => string | null;
+};
+
+function outsideDomain(e: Expr, domain: LiteralDomain): string | null {
+  if (e.kind === "Str") return domain.text?.(e.value) ?? null;
+  const literal = numberLiteral(e);
+  return literal && (domain.number?.(literal) ?? null);
+}
 
 function withoutOmitted(
   d: TypeExpr,
@@ -331,7 +408,7 @@ function checkRecordLit(
       });
       continue;
     }
-    checkAgainst(f.value, want, sym, errors, ctx, code);
+    checkAgainst(f.value, want, sym, errors, ctx, { code });
   }
 }
 
@@ -382,10 +459,11 @@ function checkVariantAgainst(
     return;
   }
   if (payloads === "unknown-tag") {
+    const own = inferType(e, sym, ctx);
     errors.push({
       code: "E0216",
       kind: "unknown-variant",
-      message: `Variant "${e.name}" is not a member of type "${typeToString(declared)}"`,
+      message: `Variant "${e.name}" is not a member of type "${typeToString(declared)}"${own ? unionHint(d, e, own, sym) : ""}`,
       pos: e.pos,
     });
     return;
@@ -400,7 +478,7 @@ function checkVariantAgainst(
     return;
   }
   e.payload.forEach((p, i) => {
-    checkAgainst(p, payloads[i] ?? null, sym, errors, ctx, code);
+    checkAgainst(p, payloads[i] ?? null, sym, errors, ctx, { code });
   });
 }
 
@@ -739,7 +817,8 @@ export function checkEmitTarget(
     }
     return;
   }
-  checkAgainst(arg, inType, sym, errors, ctx, "E0202", omittable);
+  checkAgainst(arg, inType, sym, errors, ctx, { code: "E0202", omittable });
+  checkPathParams(effect, arg, errors);
   if (cap !== null && !sym.effects.get(effect)?.mapRequest) {
     checkEmittedRequest(arg, cap, sym, errors, ctx);
   }

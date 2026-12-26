@@ -1,11 +1,20 @@
+import { nearestName } from "@kumikijs/runtime/text-distance";
 import { assignable, isOpaque, recordFieldType, typeToString, unaliasType } from "../assignable.ts";
-import type { Expr, Pos, TileExpr, TypeExpr } from "../ast.ts";
-import { type BuiltinPropType, builtinPropTypes } from "../builtin-props.ts";
+import { type Expr, literalEntries, type Pos, type TileExpr, type TypeExpr } from "../ast.ts";
+import {
+  type BuiltinPropType,
+  builtinPropTypes,
+  builtinsTaking,
+  COMMON_PROPS,
+  isBuiltinProp,
+  ownBuiltinProps,
+} from "../builtin-props.ts";
 import { BUILTIN_TILES, contentArg } from "../builtins.ts";
+import { HANDLER_NAMES } from "../ui-lifts.ts";
 import { checkAgainst } from "./against.ts";
-import { bindNamesNoPlace } from "./bind.ts";
+import { bindNamesNoPlace, refusesStrict } from "./bind.ts";
 import { type Ctx, type KumikiError, propOf, type SymbolTable } from "./context.ts";
-import { letInScope, pushMismatch } from "./expr.ts";
+import { fits, letInScope, pushMismatch } from "./expr.ts";
 import { inferType, prim } from "./infer.ts";
 import { armScope } from "./patterns.ts";
 
@@ -97,6 +106,133 @@ export function checkA11y(
       });
     }
   }
+  // A test's expected tree is compared, not rendered.
+  const control = ctx.expectedTree ? undefined : CONTROLS.get(t.name);
+  if (control && !mayBeNamed(t, control, sym, ctx)) {
+    errors.push({
+      code: "E0706",
+      kind: "a11y-control",
+      message: `${t.name} must have ${control.named}`,
+      pos: t.pos,
+    });
+  }
+}
+
+type Control = {
+  /** The ways to name it, as the message lists them. */
+  readonly named: string;
+  /** The props beside the ARIA ones whose value names it. */
+  readonly by: readonly string[];
+  /**
+   * Whether a `label` names it by its `id`. The others render a wrapping `<label>`, which takes
+   * the `id` and which no other label names.
+   */
+  readonly byLabel: boolean;
+};
+
+const FIELD: Control = {
+  named: "an aria-label, or an id that a label {for: …} names",
+  by: [],
+  byLabel: true,
+};
+const BOX: Control = { named: "a label or an aria-label", by: ["label"], byLabel: false };
+
+/** The controls a user finds by an accessible name. */
+const CONTROLS: ReadonlyMap<string, Control> = new Map([
+  ["input", FIELD],
+  ["textarea", FIELD],
+  ["select", FIELD],
+  ["slider", FIELD],
+  ["check", BOX],
+  ["radio", BOX],
+  ["switch", { named: "an aria-label", by: [], byLabel: false }],
+]);
+
+// No label names these: the first is never shown, and the rest are buttons, named by their value.
+const UNLABELLED_INPUTS = new Set(["hidden", "submit", "reset", "button", "image"]);
+
+const ARIA_NAMES = ["aria-label", "aria-labelledby"];
+
+/**
+ * Whether something names the control, or may: a computed `id`, `for`, `aria` or `type`, and a prop a call
+ * site merges onto it, are known only when the app runs.
+ */
+function mayBeNamed(
+  t: TileExpr & { kind: "TileCall" },
+  { by, byLabel }: Control,
+  sym: SymbolTable,
+  ctx: Ctx,
+): boolean {
+  const written = (prop: string) => propOf(t, prop, ctx)?.value;
+  const type = t.name === "input" ? written("type") : undefined;
+  if (type && !takesLabel(type, sym, ctx)) return true;
+  const naming = [...by, ...ARIA_NAMES];
+  if (naming.some((prop) => written(prop) !== undefined)) return true;
+  const fromCallSites = sym.propsFromCallSites.get(t);
+  if ([...naming, "aria", ...(byLabel ? ["id"] : [])].some((prop) => fromCallSites?.has(prop)))
+    return true;
+  const aria = written("aria");
+  if (aria && !namesNone(aria)) return true;
+  const id = byLabel ? written("id") : undefined;
+  if (id === undefined) return false;
+  return id.kind !== "Str" || sym.labelTargets.computed || sym.labelTargets.literals.has(id.value);
+}
+
+/** Whether an `input` whose `type` is `e` is, in some branch, certainly one that a label names. */
+function takesLabel(type: Expr, sym: SymbolTable, ctx: Ctx): boolean {
+  let takes = false;
+  forEachBranch(type, sym, ctx, (v) => {
+    if (v.kind === "Str" && !UNLABELLED_INPUTS.has(v.value)) takes = true;
+  });
+  return takes;
+}
+
+/** Whether an `aria` map is written out in full and has no entry that names the element. */
+function namesNone(aria: Expr): boolean {
+  const entries = literalEntries(aria);
+  return (
+    entries !== null &&
+    !entries.some(({ name }) =>
+      ARIA_NAMES.includes(name.startsWith("aria-") ? name : `aria-${name}`),
+    )
+  );
+}
+
+/**
+ * Warns (W0222) on a prop its builtin does not take and no reducer reads. Every prop is data on
+ * `$el` for a reducer the tile's events reach, so one some reducer reads there is read whatever the
+ * builtin takes, and a reducer that reads `$el` whole may read any.
+ */
+export function checkPropIsRead(
+  tile: string,
+  prop: string,
+  pos: Pos,
+  sym: SymbolTable,
+  errors: KumikiError[],
+): void {
+  if (!BUILTIN_TILES.has(tile) || isBuiltinProp(tile, prop)) return;
+  if (sym.elReads.whole || sym.elReads.names.has(prop)) return;
+  if (prop === "strict" && refusesStrict(tile)) return; // E0219
+  const others = builtinsTaking(prop);
+  const own = ownBuiltinProps(tile);
+  const near = nearestName(
+    prop,
+    [...own, ...COMMON_PROPS, ...HANDLER_NAMES, ...sym.elReads.names],
+    own,
+  );
+  const hint =
+    others.length > 0
+      ? `; it is a prop of ${others.join(" / ")}`
+      : near === null
+        ? ""
+        : `; did you mean "${near}"?`;
+  errors.push({
+    code: "W0222",
+    kind: "unread-prop",
+    severity: "warning",
+    message: `"${prop}" is no prop of ${tile}(), and no reducer reads $el.${prop}${hint} (see docs/spec/stdlib.md)`,
+    pos,
+  });
 }
 
 /**
@@ -266,7 +402,7 @@ export function checkSelectBind(
   const checkWrites = (option: TypeExpr | null, pos: Pos): void => {
     const record = unaliasType(option, sym);
     const value = record?.kind === "TypeRecord" ? recordFieldType(record, "value") : null;
-    if (value === null || isOpaque(value, sym) || assignable(value, bound, sym)) return;
+    if (value === null || isOpaque(value, sym) || fits(value, bound, pos, sym, errors)) return;
     pushMismatch(
       errors,
       "E0201",
@@ -306,7 +442,7 @@ function checkOption(entry: Expr, sym: SymbolTable, errors: KumikiError[], ctx: 
 
 // An `if`, `match` or `let` lands one of its branches, read in that branch's scope, as `checkAgainst`
 // reads them.
-function forEachBranch(
+export function forEachBranch(
   e: Expr,
   sym: SymbolTable,
   ctx: Ctx,

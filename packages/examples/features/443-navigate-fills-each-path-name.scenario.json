@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {
+      "label": "the app starts at the home route",
+      "expect": { "noErrors": true, "domIncludes": ["home"] }
+    },
+    {
+      "label": "a computed path goes where it was built to",
+      "do": { "click": "#first" },
+      "expect": { "noErrors": true, "domIncludes": ["todo 1", "tab notes"] }
+    },
+    {
+      "label": "each {name} is filled from params, encoded as one segment",
+      "do": { "click": "#next" },
+      "expect": { "noErrors": true, "domIncludes": ["todo 2", "tab to do/done"] }
+    }
+  ]
+}
