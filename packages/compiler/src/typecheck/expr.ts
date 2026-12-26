@@ -17,6 +17,7 @@ import {
   type TypeExpr,
 } from "../ast.ts";
 import { isQualifierName, RUN_REDUCER, visitDecodedParts } from "../builtin-calls.ts";
+import { fieldNamesReducer } from "../capabilities.ts";
 import { KNOWN_METHODS } from "../codegen.ts";
 import {
   decoderKeyError,
@@ -483,11 +484,13 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         errors.push(fieldCallError(raw, rt, e.method, e.pos));
         lacksMember = true;
       } else if (!KNOWN_METHODS.has(e.method)) {
+        const followsFrom = undefinedNameAtStartOf(e.receiver, inReceiver)?.code;
         errors.push({
           code: "E0801",
           kind: "unimplemented-method",
           message: `Method ".${e.method}" is not implemented by the runtime`,
           pos: e.pos,
+          ...(followsFrom === undefined ? {} : { followsFrom }),
         });
       } else {
         if (rt && member === "unknown") {
@@ -595,40 +598,11 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         checkJoined(e, partsOf(parts, sym, ctx), sym, errors);
       }
       return;
-    case "MatchExpr": {
-      checkExpr(e.scrutinee, sym, errors, ctx);
-      const scrutType = checkMatchedType(e, sym, errors, ctx);
-      let patternsFit = true;
-      const answers: Part[] = [];
-      checkArms(e.arms, ctx, (arm, inner) => {
-        checkPatternBinds(arm.pattern, errors);
-        const before = errors.length;
-        checkPatternAgainstType(arm.pattern, scrutType, sym, errors, inner);
-        if (errors.length > before) patternsFit = false;
-        checkExpr(arm.body, sym, errors, inner);
-        answers.push(...partsOf([arm.body], sym, inner));
-      });
-      checkJoined(e, answers, sym, errors);
-      if (patternsFit) {
-        checkMatchCovers(e, scrutType, sym, errors);
-        checkArmsAfterNestedMatch(e, "value", scrutType, sym, errors);
-      }
-      return;
-    }
+    case "MatchExpr":
     case "IfExpr":
-      checkExpr(e.cond, sym, errors, ctx);
-      checkCondition(e.cond, inferType(e.cond, sym, ctx), sym, errors, '"if"');
-      checkExpr(e.consequent, sym, errors, ctx);
-      checkExpr(e.alternate, sym, errors, ctx);
-      checkJoined(e, partsOf([e.consequent, e.alternate], sym, ctx), sym, errors);
+    case "LetIn":
+      checkBranches(e, sym, errors, ctx, (branch, inner) => checkExpr(branch, sym, errors, inner));
       return;
-    case "LetIn": {
-      checkExpr(e.value, sym, errors, ctx);
-      const inner = letInScope(e, sym, ctx);
-      checkExpr(e.body, sym, errors, inner);
-      endScope("let-in", inner, ctx);
-      return;
-    }
     case "TokenRef":
       if (!KNOWN_TOKEN_GROUPS.has(e.group)) {
         errors.push({
@@ -652,8 +626,91 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         return;
       }
       checkEmitTarget(e.effect, e.args, sym, errors, ctx, e.pos);
-      for (const a of e.args) checkExpr(a, sym, errors, ctx);
+      checkEffectArgs(e.effect, e.args, sym, errors, ctx);
       return;
+  }
+}
+
+/** Checks a value that takes one of its branches, reading each branch with `checkBranch`. */
+function checkBranches(
+  e: Expr & { kind: "MatchExpr" | "IfExpr" | "LetIn" },
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+  checkBranch: (branch: Expr, inner: Ctx) => void,
+): void {
+  switch (e.kind) {
+    case "MatchExpr": {
+      checkExpr(e.scrutinee, sym, errors, ctx);
+      const scrutType = checkMatchedType(e, sym, errors, ctx);
+      let patternsFit = true;
+      const answers: Part[] = [];
+      checkArms(e.arms, ctx, (arm, inner) => {
+        checkPatternBinds(arm.pattern, errors);
+        const before = errors.length;
+        checkPatternAgainstType(arm.pattern, scrutType, sym, errors, inner);
+        if (errors.length > before) patternsFit = false;
+        checkBranch(arm.body, inner);
+        answers.push(...partsOf([arm.body], sym, inner));
+      });
+      checkJoined(e, answers, sym, errors);
+      if (patternsFit) {
+        checkMatchCovers(e, scrutType, sym, errors);
+        checkArmsAfterNestedMatch(e, "value", scrutType, sym, errors);
+      }
+      return;
+    }
+    case "IfExpr":
+      checkExpr(e.cond, sym, errors, ctx);
+      checkCondition(e.cond, inferType(e.cond, sym, ctx), sym, errors, '"if"');
+      checkBranch(e.consequent, ctx);
+      checkBranch(e.alternate, ctx);
+      checkJoined(e, partsOf([e.consequent, e.alternate], sym, ctx), sym, errors);
+      return;
+    case "LetIn": {
+      checkExpr(e.value, sym, errors, ctx);
+      const inner = letInScope(e, sym, ctx);
+      checkBranch(e.body, inner);
+      endScope("let-in", inner, ctx);
+      return;
+    }
+  }
+}
+
+/** Resolves what the arguments of a call to `effect` name, wherever the call is written. */
+export function checkEffectArgs(
+  effect: string,
+  args: readonly Expr[],
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  for (const a of args) {
+    if (a.kind === "MatchExpr" || a.kind === "IfExpr" || a.kind === "LetIn") {
+      checkBranches(a, sym, errors, ctx, (branch, inner) =>
+        checkEffectArgs(effect, [branch], sym, errors, inner),
+      );
+      continue;
+    }
+    if (a.kind !== "RecordLit") {
+      checkExpr(a, sym, errors, ctx);
+      continue;
+    }
+    for (const f of a.fields) {
+      const names = fieldNamesReducer(effect, f.name);
+      // A capitalised name parses as a tag, which is no `ReducerRef` and is reported as that.
+      if (names && f.value.kind === "Variant" && f.value.payload.length === 0) continue;
+      if (!names || f.value.kind !== "Ref") {
+        checkExpr(f.value, sym, errors, ctx);
+      } else if (!sym.reducers.has(f.value.name)) {
+        errors.push({
+          code: "E0103",
+          kind: "undef-ref",
+          message: `${effect} "${f.name}" refers to undefined reducer "${f.value.name}"`,
+          pos: f.value.pos,
+        });
+      }
+    }
   }
 }
 
@@ -972,6 +1029,44 @@ function checkBinOpOperands(
       return;
     }
     if (!nominallyComparable(lt, rt, sym)) incomparable();
+  }
+}
+
+/** What says that a name is undefined: a value, a function, a tag, what qualifies one, or a type. */
+const UNDEFINED_NAME_KINDS = new Set([
+  "undef-ref",
+  "undef-call",
+  "undef-variant",
+  "undef-qualifier",
+  "undef-type",
+]);
+
+/**
+ * The diagnostic among `reported` that calls the name the chain `receiver` starts at undefined, as
+ * `math` is in `math.pi` where no `math` is. The method called on it is then no second mistake: the
+ * author meant another name or none at all, and either decides which methods there are.
+ */
+function undefinedNameAtStartOf(
+  receiver: Expr,
+  reported: readonly KumikiError[],
+): KumikiError | undefined {
+  switch (receiver.kind) {
+    case "FieldAccess":
+    case "Index":
+      return undefinedNameAtStartOf(receiver.base, reported);
+    case "MethodCall":
+      return undefinedNameAtStartOf(receiver.receiver, reported);
+    case "Ref":
+    case "Call":
+    case "Variant":
+      return reported.find(
+        (d) =>
+          UNDEFINED_NAME_KINDS.has(d.kind) &&
+          d.pos.line === receiver.pos.line &&
+          d.pos.col === receiver.pos.col,
+      );
+    default:
+      return undefined;
   }
 }
 

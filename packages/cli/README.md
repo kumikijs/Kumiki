@@ -19,6 +19,18 @@ kumiki check <input.kumiki>            # type-check and report diagnostics
 
 Run `kumiki` with no arguments to see the full command list (list / view / add / replace / remove / rename / fix / smoke / run).
 
+## Editing from code
+
+The functions behind the editing commands are exported too. Each returns a report of the edit it made:
+
+```ts
+import { addDef, describeEdit } from "@kumikijs/cli";
+
+const report = addDef("app.kumiki", "slot", "step", "Int = 1");
+report.opId; // the id of the op in the op log
+describeEdit(report); // the line `kumiki add` prints: added slot.step  (op_…)
+```
+
 ## License
 
 Apache-2.0

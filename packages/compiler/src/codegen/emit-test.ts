@@ -33,7 +33,7 @@ import {
 } from "./context.ts";
 import { collectEmits } from "./emit-reducer.ts";
 import { tileExprJs } from "./emit-tile.ts";
-import { jsOfExpr } from "./expr.ts";
+import { effectArgJs, jsOfExpr } from "./expr.ts";
 
 type MockResult = { outcome: "ok" | "err"; value: Expr | undefined };
 
@@ -236,16 +236,15 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     const slotsJs = slots ? jsOfExpr(recordValueAt(slots, "given.slots"), ctx) : "({})";
     const elJs = eventPayloadJs(event, ctx);
     const panic = expectSection<"reducer-test">(t, "panic");
-    let builtJs: string;
-    if (panic) {
-      builtJs = `{ kind: "panic", message: ${jsOfExpr(panic, ctx)} }`;
-    } else {
-      const xs = expectSection<"reducer-test">(t, "slots");
-      const xe = expectSection<"reducer-test">(t, "effects");
-      const xsJs = xs ? jsOfExpr(recordValueAt(xs, "expect.slots"), ctx) : "({})";
-      const effectsJs = xe ? effectListJs(xe, ctx) : "[]";
-      builtJs = `{ kind: "state", slots: ${xsJs}, effects: ${effectsJs} }`;
-    }
+    const xs = expectSection<"reducer-test">(t, "slots");
+    const xe = expectSection<"reducer-test">(t, "effects");
+    const xsJs = xs ? jsOfExpr(recordValueAt(xs, "expect.slots"), ctx) : "({})";
+    const effectsJs = xe ? effectListJs(xe, ctx) : "[]";
+    const stateJs = `{ kind: "state", slots: ${xsJs}, effects: ${effectsJs} }`;
+    const leftJs = xs || xe ? `, left: ${stateJs}` : "";
+    const builtJs = panic
+      ? `{ kind: "panic", message: ${jsOfExpr(panic, ctx)}${leftJs} }`
+      : stateJs;
     // A panic in the expectation is the test's failure, which the runner reports as the
     // expectation's and not the reducer's.
     const expectJs = `_s.reducerExpect(() => (${builtJs}))`;
@@ -334,7 +333,7 @@ function effectListJs(e: Expr, ctx: EvalCtx): string {
     if (named === undefined) throw new Error(`E0713 ${NAMES_NO_EFFECT_MESSAGE}`);
     const effect = JSON.stringify(named.name);
     if (named.args === undefined) return `{ effect: ${effect}, args: [], argsSpecified: false }`;
-    const args = named.args.map((a) => jsOfExpr(a, ctx)).join(", ");
+    const args = named.args.map((a) => effectArgJs(named.name, a, ctx)).join(", ");
     return `{ effect: ${effect}, args: [${args}], argsSpecified: true }`;
   });
   return `[${items.join(", ")}]`;

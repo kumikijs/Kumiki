@@ -18,6 +18,7 @@ type KumikiError = {
   endedScope?: NestedScopeKind;   // E0103 only: the scope that declared the name ended before the read
   laterScope?: NestedScopeKind;   // E0103 only: the scope that declares the name begins after the read
   untaggedType?: string;          // E0116 `undef-variant` only: the type declared where the tag is written, which is no union
+  nearestSection?: string;        // E0714 only: the one section to rename the key to
 };
 
 type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-expr";
@@ -31,7 +32,7 @@ A parse error is `throw`n as a `ParseError` (`message` + `pos`), and a lexical o
 
 The checker's codes come from `packages/compiler/src/typecheck.ts` and the modules under `packages/compiler/src/typecheck/`; `E0000` is built by `parseFailure` in `packages/compiler/src/compile.ts`, which the two tools named above call.
 
-Some diagnostics also carry a field that says which repair applies, or that none does, and `kumiki fix` reads that field, not the message, to choose it: `unrendered` on [E0129](#e0129-unrendered-arg), `accessor` on [E0218](#e0218-for-over-non-list), `endedScope` or `laterScope` on [E0103](#e0103-undef-ref-undef-slot), and `untaggedType` on [E0116](#e0116-undef-call-undef-variant-undef-qualifier)'s `undef-variant`. Each is absent where it does not apply, so a missing field says something too: an E0103 with neither scope field, for example, is read as a plain misspelling. An MCP tool's JSON carries the field on the diagnostic as it is, so a client tells which repair applies from the field instead of matching the message's wording.
+Some diagnostics also carry a field that says which repair applies, or that none does, and `kumiki fix` reads that field, not the message, to choose it: `unrendered` on [E0129](#e0129-unrendered-arg), `accessor` on [E0218](#e0218-for-over-non-list), `endedScope` or `laterScope` on [E0103](#e0103-undef-ref-undef-slot), `untaggedType` on [E0116](#e0116-undef-call-undef-variant-undef-qualifier)'s `undef-variant`, and `nearestSection` on [E0714](#e0714-test-section-unknown). Each is absent where it does not apply, so a missing field says something too: an E0103 with neither scope field, for example, is read as a plain misspelling. An MCP tool's JSON carries the field on the diagnostic as it is, so a client tells which repair applies from the field instead of matching the message's wording.
 
 ## The Code System
 
@@ -95,6 +96,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0218` | yes | Append the list accessor the iterated collection is missing (`.keys` for a `Map`, `.to-list` for a `Set`), when the iterated expression is a plain name. No patch for any other target: what an `Option`'s `None` or a `Result`'s `Err` iterates, or where a `Text` is split, is user intent. |
 | `E0129` | yes | Make a text builtin's `text=` its positional content, or remove the `text=` a positional argument shadows and the content the `bind=` of an `editable` replaces. No patch for any other dropped positional argument, which has no single repair, or for a `text` in the `{ … }` block. |
 | `E0243` | no | Whether to move the bind onto a control inside the tile, to call a control instead of the builtin, or to pass the value as content is user intent. |
+| `E0244` | no | The attribute's name is one the page's stylesheet or tests select by, so only the author can choose another. |
 | `E0220` | no | The fallback's `in=` is fixed, but whether its body reads the panic the way `PanicInfo` gives it is user intent. |
 | `E0210` | no | Adding type arguments requires synthesizing user-intent — outside static repair. |
 | `E0003` | no | Synthesizing an entry point means choosing a root tile, a route table and a capability set — user intent, not static repair. |
@@ -107,24 +109,27 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0304` | no | Where the derived value should be computed — a `fn`, or a reducer that runs once on entry — is user intent. |
 | `E0306` | no | Rewriting `E` to `Text` is mechanical, but every `.err` read written to the old `E` (`$e.message`, `$e.code`) then needs rewriting to the message, and what the program wanted from those fields is user intent. |
 | `E0307` | no | Rewriting `out=` to `Result(T, HttpError)` is mechanical, but every test mock written to the old `E` (`err("boom")` for a `Text`) then needs rewriting to an `HttpError`, and what the program meant its own `E` to carry is user intent. |
+| `E0714` | yes | Rename the key to the section the message suggests, from the closed list of the test's kind and clause. The diagnostic carries that section in `nearestSection`, and there is no patch without it: when no section is close or two are equally close, when the key is a longer name that begins with a section's (`slots-not`), when it is a section of the test's other clause, when the clause already writes that section or misspells it twice, and when it would put `panic` beside another section. A rename that shows the checker an error inside the section is left out, with the skip reason `e0714-section-has-errors`, and the rest of the patches are written. |
 | Others | no | Not currently auto-repairable (open an issue if a common shape emerges). |
 
-Every close-name suggestion above is one ranking. The candidates nearest to the
-name written by Levenshtein distance are kept when that distance is at most 2
-or at most a quarter of the name's length, rounded up. Where a namespace has
-built-in names beside the program's own (`E0104`, `E0116`, `E0117`), a name the
-program declares outranks a built-in one at the same distance: `Filtre` is two
-edits from a declared `Filter` and from the built-in `File`, and the patch
-writes `Filter`. A patch is written only when one candidate is left. Two or
-more left are a **tie** — `count` is one edit from both `countA` and `countB` —
-and nothing in the program says which was meant, so `kumiki fix` writes neither
-and reports the diagnostic as skipped with the reason `close-names-tied`,
-naming the tied candidates in sorted order in the skip's `candidates`. When
-that is the first skip, `kumiki_auto_patch`'s `no-patch` outcome carries the
-same `reason` and `candidates`. The verification tiers' unknown-reducer message
-names every tied candidate instead: a `{dispatch}` step naming no reducer
-([Testing §8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification))
-fails with `no reducer named "add" — did you mean "addA" or "addB"?`.
+Every close-name suggestion above is one ranking. (`E0714` picks from a short
+closed list by its own rule, which also takes an abbreviation, and skips a tie
+without naming it.) The candidates nearest to the name written by Levenshtein
+distance are kept when that distance is at most 2 or at most a quarter of the
+name's length, rounded up. Where a namespace has built-in names beside the
+program's own (`E0104`, `E0116`, `E0117`), a name the program declares outranks
+a built-in one at the same distance: `Filtre` is two edits from a declared
+`Filter` and from the built-in `File`, and the patch writes `Filter`. A patch
+is written only when one candidate is left. Two or more left are a **tie** —
+`count` is one edit from both `countA` and `countB` — and nothing in the
+program says which was meant, so `kumiki fix` writes neither and reports the
+diagnostic as skipped with the reason `close-names-tied`, naming the tied
+candidates in sorted order in the skip's `candidates`. When that is the first
+skip, `kumiki_auto_patch`'s `no-patch` outcome carries the same `reason` and
+`candidates`. The verification tiers' unknown-reducer message names every tied
+candidate instead: a `{dispatch}` step naming no reducer ([Testing
+§8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification)) fails with
+`no reducer named "add" — did you mean "addA" or "addB"?`.
 
 Behavioral repair from a failing `test` (`kumiki fix --auto-patch <test-name>`)
 is a separate tier and works whenever the failing leaf can be traced to a
@@ -850,7 +855,7 @@ A value does not have the type its position requires.
 
 A named argument is a prop on every tile, a builtin or one the program defines, so it takes a value ([Language §1.7.1](./language.md#_1-7-1-syntax)). A `when` or a `for` has no value form, so one written there is a tile, and nothing renders it: `progress(value=1, max=when(busy, text("x")))` rendered a bar with no `max`, and `box(header=when(c, text("x")))` dropped the header. It is reported at the `when` / `for`, and nothing inside it is checked: it is moved whole, to a container's positional argument (`box(when(c, text("x")))`) or out for a value. A value `if` / `match` there is a value (`button(disabled=if busy then true else false)`), a builtin tile called there is [E0116](#e0116-undef-call-undef-variant-undef-qualifier), a tile as a value builtin's named content (`label(text=…)`, `image(src=…)`) is [E0236](#e0236-tile-as-content), a `when` / `for` as a `text=` that is never rendered (`text(text=…)`, `link("a", text=…)`) is [E0129](#e0129-unrendered-arg), a `when` / `for` as an `error`'s `field=` is [E0230](#e0230-error-field-not-path), whose message says `field=` names a slot or a path into one (when the `{…}` block writes a `field` as well, that one is what E0230 judges, and the `when` / `for` is E0201), and a `when` / `for` written as an event handler is reported once, as the handler's `must be a reducer name` (below).
 
-A builtin's common props are typed too ([stdlib §2.3.10](./stdlib.md#_2-3-10-common-specification-of-props)): on the builtin's own call and on a user tile's, in either spelling, `class`, `test-id`, `id` and `role` are checked against `Text`, and `style` as a record or a `Text`-keyed `Map` of `Text` or numbers, so `text("x") {class: 7}` is this error at `7`. A `style` record or map literal is judged declaration by declaration, so `style: {color: true}` is reported at `true`, and so is the `{}` of `style: {color: {}}`.
+A builtin's common props are typed too ([stdlib §2.3.10](./stdlib.md#_2-3-10-common-specification-of-props)): on the builtin's own call and on a user tile's, in either spelling, `class`, `test-id`, `id` and `role` are checked against `Text`, and `style` as a record or a `Text`-keyed `Map` of `Text` or numbers, so `text("x") {class: 7}` is this error at `7`. A container's `as` ([stdlib §2.3.1](./stdlib.md#_2-3-1-structural-elements)) is a `Text`, and one written out as a name that is none of the elements it picks from is reported at the name, each branch of an `if` or a `match` on its own: `as="script" is not one of div / section / header / nav / main / footer / aside / article / output; the tile would render a <div>`. A `style` record or map literal is judged declaration by declaration, so `style: {color: true}` is reported at `true`, and so is the `{}` of `style: {color: {}}`.
 
 An event handler binds a **reducer**, in either form — `f(onX=r)` and `f() {onX: r}`. It is the one argument position resolved in the reducer namespace, so what a bare identifier there means is decided by that and not by its shape.
 
@@ -1922,6 +1927,16 @@ It is reported at each `bind` the call writes, as a named argument or in the `{�
 
 **Fix**: Write the `bind=` on the control: `tile EmailField = input(bind=email, type="email")`. A tile that shows the same field for several places takes the key as its input and binds through it: `tile TitleField in=Text = input(bind=notes[$1].title)`, called as `TitleField("a")`. To show a value without editing it, pass it as content: `text(email)`.
 
+### E0244 `reserved-attribute`
+
+A prop is spelled `data-kumiki-…`. A prop spelled `data-*` is that attribute of the element ([stdlib §2.3.10](./stdlib.md#_2-3-10-common-specification-of-props)), and the names under `data-kumiki-` are the ones the runtime writes and reads back: `data-kumiki-tile` is how it tells a tile's kind in the page, `data-kumiki-test` holds a `test-id`, and `data-kumiki-variant` a button's `variant`. One written by the program would replace the runtime's own.
+
+> `"data-kumiki-tile" is named as the attributes the runtime writes and reads back are: name it without "kumiki-" (see docs/spec/stdlib.md)`
+
+It is reported at the name, on a builtin's call and on a user tile's, in either spelling, and in any case, since HTML reads `data-Kumiki-tile` as the same name. `data-kumiki` itself is free.
+
+**Fix**: Give the attribute a name of its own, `data-tile`. For a hook a test selects by write `test-id`, and for a button's `data-kumiki-variant` write `variant`.
+
 ## E03xx — Capabilities and Purity
 
 ### E0301 `missing-capability`
@@ -1936,9 +1951,27 @@ A capability required by an effect is not declared in `app.caps`. The requiremen
 
 An entry in `app.caps` is neither a standard capability ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)) nor one registered in a `kumiki.caps.json` manifest.
 
-> `Unknown capability "<name>" in app.caps — use a standard capability or register it in kumiki.caps.json`
+> `Unknown capability "<name>" in app.caps — use a standard capability or register it in kumiki.caps.json (registered capabilities come from <manifest>)`
+>
+> `… (no kumiki.caps.json found; searched: <directory>, <directory>)`
 
-**Fix**: Use a standard capability, correct the spelling, or register the custom capability in a `kumiki.caps.json` — beside the `.kumiki` file or anywhere up to the project root. `kumiki check`, `kumiki build` and the Vite plugin name the manifest that was read, or the directories searched when none was found. See [Standard Capabilities](./stdlib.md#_2-5-standard-capabilities).
+The parenthesis names the manifest that was read, or the directories searched when there was none, nearest first. It is part of the message, so every tool that reports the error says it. A source passed as text, to an MCP tool or to the playground, has no directory to search, and the message ends before it.
+
+**Fix**: Use a standard capability, correct the spelling, or register the custom capability in a `kumiki.caps.json` — beside the `.kumiki` file or anywhere up to the project root. See [Standard Capabilities](./stdlib.md#_2-5-standard-capabilities).
+
+### W0225 `manifest-outside-project` (warning)
+
+`app.caps` names a capability that only a `kumiki.caps.json` outside any project registers: the manifest is in a directory above the `.kumiki` file, and neither that directory nor one above it holds a `package.json`.
+
+> `app.caps takes "<name>", "<name>" from <manifest>, which belongs to no project: there is no package.json beside it or above it — add one beside it if the manifest is this program's, or write the program's own manifest beside the .kumiki file`
+
+The search for a manifest stops at the project root, and a file in no project has none, so it goes on to the filesystem root ([Standard Library §2.5](./stdlib.md#_2-5-standard-capabilities)). A manifest left in a home directory then registers its capabilities for every loose `.kumiki` file below it, and the file passes here and fails with [E0302](#e0302-unknown-capability) on another machine.
+
+It is reported once, at the `app`, with every capability taken from the manifest. Nothing is reported when `app.caps` takes none of them, since the program then reads the same without the manifest, and nothing for a manifest beside the `.kumiki` file or inside a project.
+
+Like every warning it fails neither `check` nor the build.
+
+**Fix**: Add a `package.json` beside the manifest when it is this program's, which makes that directory the project root. Otherwise put a `kumiki.caps.json` of the program's own beside the `.kumiki` file.
 
 ### E0303 `invalid-cancel-target`
 
@@ -2247,6 +2280,8 @@ test typo-section =
 
 The accepted set is always named, because it is the answer whenever the nearest name is not one: the vocabulary is three words long, so printing it costs less than a guess, and two equally close names offer nothing at all. A name that is a section of the test's *other* clause — `effects` written in a `given` — is reported as that rather than as a misspelling: the name is right and the place is wrong, which no distance rule can say.
 
+The diagnostic carries the suggested section as `nearestSection`, and `kumiki fix` renames the key to it. The field is absent when the message suggests nothing, and when the key is not the section misspelled or cut short but a longer name that may say something else: `{slots-not: {count: 0}}` is suggested `slots`, and a rename would make the test assert the opposite. It is also absent when the rename would write one section twice ([E0008](#e0008-duplicate-clause-duplicate-key-duplicate-field-duplicate-param-duplicate-variant)): the clause already has the suggested section (`{slot: …, slots: …}`), or two of its keys are nearest to it (`{slot: …, slotz: …}`). So is it when the clause would then hold `panic` beside another section ([E0717](#e0717-test-expect-conflict)). The checker reads nothing inside a section it does not know, so a rename can show it an error there: `kumiki fix` then leaves that key as it is and writes its other patches.
+
 No name *inside* the unknown key is resolved: a name belonging to a section that does not exist would be a second diagnostic at a position that stops existing once the first is fixed. What still reports there is what is wrong wherever it is written — a wildcard in a `given` is [E0109](#e0109-test-wildcard-misuse) in any section, and survives fixing the section name.
 
 **Fix**: Spell the section the way its kind writes it. The accepted set is in the message, and it is the same table `codegen/emit-test.ts` reads a section by — so a section the checker rejects is one nothing lowers, and an `episode-test` `expect` it does not recognise throws at codegen rather than lowering to an assertion about nothing.
@@ -2332,7 +2367,7 @@ The event is the same when its head and name are: `ui.click`, `app.error`, `pers
 
 ### E0717 `test-expect-conflict`
 
-A `reducer-test`'s `expect` writes `slots` or `effects` beside `panic`. A test that expects a panic passes on the panic's message alone ([Testing §8.2.4](./testing.md#_8-2-4-expecting-a-panic)), so a state beside it is compared with nothing.
+A `reducer-test` without `given.mocks` writes `slots` or `effects` beside `panic` in its `expect`. Such a test runs one reducer, and one that panics commits no slot and emits no effect ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)), so there is no state to compare.
 
 ```kumiki invalid
 slot count : Int = 0
@@ -2348,15 +2383,15 @@ test boom =
         expect = {panic: "overflow", slots: {count: 99}}
 ```
 
-`inc` writes no 99, and without the check the test passes.
+`inc` writes no 99, and no other reducer runs.
 
-> `` `<section>` is not compared in an `expect` with `panic`, which passes on the panic's message alone: remove `<section>`, or remove `panic` to expect the state of a run that does not panic ``
+> `` `<section>` has nothing to compare beside `panic` without `given.mocks`, since a reducer that panics commits nothing: remove `<section>`, or remove `panic` to expect the state of a run that does not panic ``
 
 It is reported at the key of each such section. What the section holds is still checked as it is without `panic`, since removing `panic` is one of the two fixes.
 
 **Fix**: Remove `slots` and `effects` to expect the panic, or remove `panic` to expect the state of a run in which no reducer panics.
 
-The state a panic leaves behind cannot be asserted. A reducer that panics commits no slot and emits no effect itself ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)), but under `given.mocks` ([Testing §8.5](./testing.md#_8-5-effect-mock)) the reducers that ran before it in the chain have committed theirs, and nothing compares those: a test that expects the panic reads only its message, and one that expects a state fails on the panic. To assert what they leave, write a second test without the mock whose result reaches the reducer that panics: that emit is then listed in `expect.effects`, and the reducer does not run.
+With `given.mocks` ([Testing §8.5](./testing.md#_8-5-effect-mock)) the other reducers of the loop commit theirs, so `slots` and `effects` may stand beside `panic` and hold what they leave ([Testing §8.2.4](./testing.md#the-state-a-panic-leaves)).
 
 ### E0718 `test-expects-nothing`
 
@@ -2392,6 +2427,8 @@ A method call of the form `obj.method(...)` does not exist in the set of methods
 > `Method ".<name>" is not implemented by the runtime`
 
 **Note**: The set of implemented methods is solely authoritative in `@kumikijs/compiler`'s `KNOWN_METHODS` (kept in sync with code generation's `methodCallJs`). A no-argument method may be written with or without `()` — [Standard Library §2.2.3](./stdlib.md#_2-2-3-list-t) calls the bare form a shortcut, and both forms compile. For the list of standard library methods, see [Standard Library](./stdlib.md).
+
+It is not reported when the chain the method ends starts at an undefined name, such as `math.floor2(1)` where no `math` is declared. The [E0103](#e0103-undef-ref-undef-slot), [E0116](#e0116-undef-call-undef-variant-undef-qualifier) or [E0117](#e0117-undef-type) on that name is the mistake to fix, and what the name was meant to be decides which methods there are. It is reported where that diagnostic is not: once the name is repaired, and under a narrowing of `kumiki check` that leaves the name out (`--types`, `--effects`).
 
 **Fix**: Correct it to the right method name, or rewrite the operation using implemented means such as `match` / `fold`. If you need an unimplemented specification method, implement it in `packages/` and add a working example in `examples/`.
 

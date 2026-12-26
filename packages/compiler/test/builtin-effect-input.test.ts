@@ -89,6 +89,83 @@ describe("a built-in effect's argument type", () => {
   });
 });
 
+describe("the reducers a confirm names, wherever the call is written", () => {
+  const written = {
+    "an emit": (call: string) => `reducer ask on=ui.click(B) do= emit ${call}\n${app("")}`,
+    "an emit whose id is kept": (call: string) =>
+      `slot asked : EffectId = EffectId.none\nreducer ask on=ui.click(B) do= asked := emit ${call}\n${app("")}`,
+    "an app.init entry": (call: string) => app(call),
+    "an expect.effects argument": (call: string) => `${app("")}
+reducer ask on=ui.click(B) do= emit confirm({title: "t", onYes: yes, onNo: no})
+test t =
+    reducer-test ask
+        given  = {slots: {}, event: {type: ui.click, target: B}}
+        expect = {effects: [${call}]}
+`,
+  };
+  const app = (init: string) => `slot n : Int = 0
+reducer yes on=ui.click(B) do= n := 1
+reducer no  on=ui.click(B) do= n := 2
+reducer Up  on=ui.click(B) do= n := 3
+tile B = button(text="go")
+tile App = column(B, text(n.show))
+app A
+    caps   = [notification.show]
+    routes = {"/" -> App, "/404" -> App}
+    init   = [${init}]
+`;
+  const report = (source: string) => checkSource(source).map((e) => `${e.code} ${e.message}`);
+  const positions = Object.entries(written);
+
+  it.each(positions)("are found in %s", (_, position) => {
+    expect(report(position(`confirm({title: "t", onYes: yes, onNo: no})`))).toEqual([]);
+  });
+
+  it.each(positions)("are reported in %s where no reducer has the name", (_, position) => {
+    expect(report(position(`confirm({title: "t", onYes: yes, onNo: n})`))).toEqual([
+      `E0103 confirm "onNo" refers to undefined reducer "n"`,
+    ]);
+  });
+
+  const branched = {
+    "an if": (a: string, b: string) => `confirm(if 1 > 0 then ${a} else ${b})`,
+    "a match": (a: string, b: string) =>
+      `confirm(match Some(1) with | Some(_) -> ${a} | None -> ${b})`,
+    "a let": (a: string, b: string) => `confirm(let t = "t" in if 1 > 0 then ${a} else ${b})`,
+  };
+  const inBranches = Object.entries(branched).flatMap(([form, call]) =>
+    positions.map(([position, program]) => ({ form, position, call, program })),
+  );
+
+  it.each(inBranches)("are read in each branch of $form of $position", ({ call, program }) => {
+    const named = `{title: "t", onYes: yes, onNo: no}`;
+    expect(report(program(call(named, named)))).toEqual([]);
+    expect(report(program(call(named, `{title: "t", onYes: n, onNo: no}`)))).toEqual([
+      `E0103 confirm "onYes" refers to undefined reducer "n"`,
+    ]);
+  });
+
+  it.each(positions)("are held to a lower-case name in %s", (_, position) => {
+    expect(report(position(`confirm({title: "t", onYes: Up, onNo: no})`))).toEqual([
+      expect.stringMatching(/^E020[12] Expected ReducerRef but got /),
+    ]);
+  });
+
+  it("may be left open by an <any-id> in an expect.effects argument, and by no slot's value", () => {
+    const expected = written["an expect.effects argument"];
+    expect(report(expected(`confirm({title: "t", onYes: <any-id>, onNo: no})`))).toEqual([]);
+    expect(report(expected(`confirm({title: "t", onYes: <slots.n>, onNo: no})`))).toEqual([
+      "E0201 Expected ReducerRef but got Int",
+    ]);
+  });
+
+  it("leave a second argument to the count alone", () => {
+    expect(report(written["an emit"](`confirm({title: "t", onYes: yes, onNo: no}, 1)`))).toEqual([
+      `E0213 Effect "confirm" expects 1 argument(s) but got 2`,
+    ]);
+  });
+});
+
 describe("a field a built-in does not default is required", () => {
   it.each([
     [`navigate({params: {}, query: {}})`, `"path" of type Text`],

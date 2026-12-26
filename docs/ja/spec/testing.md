@@ -105,10 +105,11 @@ test addTodo-basic =
 ```
 reducer-test ::= 'reducer-test' identifier
                  'given'  '=' '{' (reducer-given (',' reducer-given)*)? '}'
-                 'expect' '=' '{' (reducer-state (',' reducer-state)* | 'panic' ':' expr)? '}'
+                 'expect' '=' '{' (reducer-outcome (',' reducer-outcome)*)? '}'
 
 reducer-given ::= 'slots' ':' record-lit | 'event' ':' event-lit | 'mocks' ':' mock-map
-reducer-state ::= 'slots' ':' record-lit | 'effects' ':' effect-list
+reducer-outcome ::= 'slots' ':' record-lit | 'effects' ':' effect-list
+                  | 'panic' ':' expr                ; 他の 2 つと並べられるのは `mocks` があるときだけ
 
 mock-map     ::= '{' (identifier ':' mock-outcome (',' identifier ':' mock-outcome)*)? '}'
 mock-outcome ::= mock-result | 'delay' '(' expr ',' mock-result ')'
@@ -147,7 +148,7 @@ test addTodo-empty =
         expect = {panic: "draft cannot be empty"}
 ```
 
-panic を期待するテストは、reducer が `expect.panic` を含むメッセージで panic したときに通り、別のメッセージのとき、または panic しなかったときは `diff at: (panic)` で失敗する。`expect.panic` は `Text` であり、リテラルでもその型の任意の式（`at` を `Int` の slot として `"Index " + at.show`）でもよい。別の型の値は **E0201** である（`panic: 5` なら `Expected Text but got Int`）。これを許すと、ランナーは値のテキストをメッセージの中から探すため、`panic: 5` は 5 を含むどのメッセージでも通ってしまう。空のテキストはどのメッセージにも含まれるので、`panic: ""` は [E0718](./errors.md#e0718-test-expects-nothing) であり、評価して空になる式はテストを `(panic)` で失敗させる。panic は単独で期待する：並べて書いた `slots` や `effects` は何とも比較されないので、どちらも [E0717](./errors.md#e0717-test-expect-conflict) である。`given.mocks`（[§8.5](#_8-5-effect-mock)）の下で、panic した reducer より前に走った reducer が状態を残しているときも同じである。テストが状態を期待しているところで reducer が panic すると、そのテストは**予期しない panic** として失敗し、状態があるはずの位置に panic のメッセージを示す——上のテストを `expect = {slots: {todos: {}, draft: ""}}` で書いた場合：
+panic を期待するテストは、reducer が `expect.panic` を含むメッセージで panic したときに通り、別のメッセージのとき、または panic しなかったときは `diff at: (panic)` で失敗する。`expect.panic` は `Text` であり、リテラルでもその型の任意の式（`at` を `Int` の slot として `"Index " + at.show`）でもよい。別の型の値は **E0201** である（`panic: 5` なら `Expected Text but got Int`）。これを許すと、ランナーは値のテキストをメッセージの中から探すため、`panic: 5` は 5 を含むどのメッセージでも通ってしまう。空のテキストはどのメッセージにも含まれるので、`panic: ""` は [E0718](./errors.md#e0718-test-expects-nothing) であり、評価して空になる式はテストを `(panic)` で失敗させる。`given.mocks` がなければ、panic は単独で期待する：テストが走らせる reducer は 1 つで、panic した reducer は何もコミットしないので、並べて書いた `slots` や `effects` は [E0717](./errors.md#e0717-test-expect-conflict) である。`given.mocks`（[§8.5](#_8-5-effect-mock)）があれば、連鎖の他の reducer が状態を残すので、テストはそれも確かめられる（[後述](#the-state-a-panic-leaves)）。テストが状態を期待しているところで reducer が panic すると、そのテストは**予期しない panic** として失敗し、状態があるはずの位置に panic のメッセージを示す——上のテストを `expect = {slots: {todos: {}, draft: ""}}` で書いた場合：
 
 ```
 FAIL  addTodo-empty
@@ -166,6 +167,19 @@ FAIL  addTodo-empty
 ```
 
 `given.mocks` があっても同じように失敗する（[§8.5](#_8-5-effect-mock)）。一方、reducer-test の `given` の panic と、tile-test（[§8.4](#_8-4-tile-snapshot-tests)）や episode-test（[§8.6](#_8-6-episode-replay)）の `expect` の panic は、テスト本体が投げたものとして `error:` 行で報告される（[§8.7.1](#_8-7-1-output)）。
+
+#### panic の後に残る状態 {#the-state-a-panic-leaves}
+
+`given.mocks` の下では、`panic` と並べて `slots` と `effects` を書ける：
+
+```kumiki fragment
+test save-fails =
+    reducer-test save
+        given  = {slots: {pending: false}, event: {type: ui.click, target: SaveBtn}, mocks: {persist: err("the disk is full")}}
+        expect = {panic: "the disk is full", slots: {pending: true}, effects: []}
+```
+
+`save` は `pending` を立てて `persist` を emit し、`persist.err` の reducer が panic する。実行中のアプリと同じく、panic が取り消すのはその reducer 自身がしたことだけである。まず [`app.error`](./lifecycle.md#_7-2-3-the-app-error-reducer) の reducer が panic を知らされ、次にその結果を受ける effect の他の reducer が走り、キューに残った結果も届く。比較するのは連鎖が終わった時点の状態、すなわち slot と、mock のない emit である。両方が成り立たなければならない。複数の reducer が panic したときは、`panic` は最初のメッセージと比較する。先に panic を判定し、それで失敗したテストは `(panic)` と報告する。続いて、`panic` のない `expect` と同じように状態を比較する。書かなかった slot は比較せず、`effects` を書かなければ emit がないことを期待する。`panic` だけの `expect` は、何が残っていてもメッセージだけで通る。`mocks` がなければ、テストが走らせる reducer は 1 つで、`app.error` の reducer には知らせない。
 
 ### 8.2.5 route slot {#_8-2-5-the-route-slot}
 
@@ -349,7 +363,7 @@ test counter-display =
 
 snapshot は深い構造比較。クラス名やスタイルは比較対象外（明示指定したものだけ）。
 
-比較するのは、期待するノードの `kind`、順序どおりの `children`、そしてそのノードが持つ**すべての内容フィールド**である。内容フィールドとは、ビルトインがノードに載せるフィールド（`text`、`image` の `src`、`link` の `to`、`input` の `value`、`check` のチェック状態、`select` の `options`）と、それ以外にそのノードが書かれた名前付き引数（`image` の `alt`、`button` の `disabled` や `variant`、`aria-*` のラベル、`id` など）である。期待するノードが持たないフィールド（`input(value="x")` は `placeholder` を述べていない）は比較しないので、いくつものフィールドを描くタイルの 1 つだけを snapshot で主張できる。各フィールドは `reducer-test` が値を比較するように比較し（[§8.2.2](#_8-2-2-wildcards)）、`NaN` は `NaN` に一致する。
+比較するのは、期待するノードの `kind`、順序どおりの `children`、そしてそのノードが持つ**すべての内容フィールド**である。内容フィールドとは、ビルトインがノードに載せるフィールド（`text`、`image` の `src`、`link` の `to`、`input` の `value`、`check` のチェック状態、`select` の `options`）と、それ以外にそのノードが書かれた名前付き引数（`image` の `alt`、`button` の `disabled` や `variant`、`aria-*` のラベル、`data-*` 属性、`id` など）である。期待するノードが持たないフィールド（`input(value="x")` は `placeholder` を述べていない）は比較しないので、いくつものフィールドを描くタイルの 1 つだけを snapshot で主張できる。各フィールドは `reducer-test` が値を比較するように比較し（[§8.2.2](#_8-2-2-wildcards)）、`NaN` は `NaN` に一致する。
 
 期待するノードに何が書かれていても、次のものは比較しない：
 
@@ -372,7 +386,7 @@ snapshot は深い構造比較。クラス名やスタイルは比較対象外�
 | `error` | `field: ""` |
 | `modal`、`drawer`、`popover` | `open: true` |
 
-`aria-*` の属性は、どう書かれていても（`aria-label="…"`、`aria` マップ、実際のタイルの `{…}` ブロック）1 つずつ別のフィールドである。`button(text="x", aria-label="Close")` はラベルを主張し、タイルが同時に描く `aria-describedby` については何も述べない。そのパスは `button.aria-label` であり、`check` / `switch` のチェック状態は、それを決める引数の名前 `value` で報告する。
+`aria-*` の属性は、どう書かれていても（`aria-label="…"`、`aria` マップ、実際のタイルの `{…}` ブロック）1 つずつ別のフィールドである。`button(text="x", aria-label="Close")` はラベルを主張し、タイルが同時に描く `aria-describedby` については何も述べない。そのパスは `button.aria-label` である。`data-*` 属性も同じく 1 つずつのフィールドで、どちらも属性が持つテキストとして比較するので、`data-active=true` は `data-active="true"` を述べる。`check` / `switch` のチェック状態は、それを決める引数の名前 `value` で報告する。
 
 不一致はフィールドのパスと値の矢印（`image.src  "/a.png" -> "/b.png"`）で報告する。`expected:` / `actual:` の行は比較したフィールドだけを表示する。実際のノードには同じ位置の期待するノードが述べるフィールドを表示するので、実際のノードだけが持つ `placeholder` や `bind` は表示されない。
 
@@ -446,7 +460,7 @@ outcome は payload を 1 つ運ぶので、`ok(...)` と `err(...)` はちょ�
 
 mock のある effect が emit されると、その結果がその effect の `.ok` / `.err` reducer に届く。mock の `value` は reducer の 1 番目の bind に、その結果が答える emit の入力は 2 番目の bind に入る。`HttpError` で失敗すると宣言した effect の、mock された `err` の `status` を `app.http` が振り向けるとき（`on-401` / `on-403` / `on-5xx`、[認証](./http.md#_6-3-認証)）は、その `err` は名指された reducer にも、effect 自身の `.err` reducer の後に同じ bind で 1 回だけ届き（その `.err` reducer の 1 つであれば、もう一度は届かない）、その reducer の emit もループに加わる。マウントでも同じである。どの `.err` reducer にもそうした reducer にも届かない mock の `err` は、黙って通らずにテストを失敗させる（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities) の失敗を黙らせない約束）。
 
-この連鎖は、テスト対象の reducer を含めて最大 10000 個の reducer を走らせる。そこでまだ走らせるものがある連鎖 — 毎回答える mock のもとで自身の effect を再び emit する `.ok` reducer — は静止することがないので、そこで止められ、`expect` が何を挙げていてもテストを**失敗**させる。止まった時点の slot を、連鎖が終わったかのように判定することはしない。`actual` は次に走るはずだった reducer を名指す：
+この連鎖は、テスト対象の reducer と、panic を知らされる `app.error` の reducer を含めて、最大 10000 個の reducer を走らせる。そこでまだ走らせるものがある連鎖 — 毎回答える mock のもとで自身の effect を再び emit する `.ok` reducer — は静止することがないので、そこで止められ、`expect` が何を挙げていてもテストを**失敗**させる。止まった時点の slot を、連鎖が終わったかのように判定することはしない。`actual` は次に走るはずだった reducer を名指す：
 
 ```
 FAIL  save-loop (Nms)
@@ -640,7 +654,7 @@ error E0713 test-shape-invalid at 8:26: `given.slots` must be a record, `{<slot>
 
 `kumiki fix <file> --auto-patch <test-name>` は名前付きテストを実行し、失敗から**修正パッチを提案**する。`--apply` を付けると、テストを通し他のテストを壊さないと確かめたうえで書き込む。決定論的に証明できるものだけを修復する：
 
-- ファイルがコンパイルできなければテストは走れない — [`fix`](./ai-edit.md) の型エラー修復（did-you-mean の名前修正、`/404` 欠落）を再利用してテストを走らせる。**同じ回帰ゲートを通る**：合成後のソースを再パース・再型検査し、報告済みの診断をひとつも解消しないか新たな診断を持ち込む場合は書き込みをロールバックする。そもそもパースできない場合も同様で、そのときは「無意味な修復」ではなくパースできなかったこととして報告される。こうして拒否された修復はファイルをバイト単位で元のまま残し、そのことを述べる — 「パッチが無い」ではないし、そこで報告される診断はファイル自身のものであって、拒否されたパッチが足すはずだったものではない。書き込みについて報告される件数はソースを実際に変えたパッチの数であり、dry run は提案した数を報告する。
+- ファイルがコンパイルできなければテストは走れない — [`fix`](./ai-edit.md) の型エラー修復（did-you-mean の名前修正、`/404` 欠落）を再利用してテストを走らせる。**同じ回帰ゲートを通る**：合成後のソースを再パース・再型検査し、報告済みの診断をひとつも解消しないか新たな診断を持ち込む場合は書き込みをロールバックする。そもそもパースできない場合も同様で、そのときは「無意味な修復」ではなくパースできなかったこととして報告される。こうして拒否された修復はファイルをバイト単位で元のまま残し、そのことを述べる — 「パッチが無い」ではないし、そこで報告される診断はファイル自身のものであって、拒否されたパッチが足すはずだったものではない。書き込みについて報告される件数はソースを実際に変えたパッチの数であり、dry run は提案した数を報告する。その修復が名前付きテストのセクションの名前を書き換えたとき（[E0714](./errors.md#e0714-test-section-unknown)）、テストはそのセクションを伴って初めて走る。それが失敗したら結果だけを報告し、プログラムには手を付けない。テストの期待値はそのセクションの無い実行に合わせて書かれたものかもしれないからである。期待値を確かめてから、もう一度コマンドを実行すれば修復が提案される。
 - tile-test / reducer-test がスカラーのリーフで失敗した場合、実際値の出どころである唯一のソースリテラルをすべての `test` 本体の外から探し — テスト対象の定義を優先し、次にそれが参照するものを見る — 期待値への置換を提案する：
   - 実際値が*一意の*リテラルとして書かれている**文字列・数値・真偽値のリーフ**（[出力](#_8-7-1-output) のスナップショット事例や、`fn step() -> Int = 1` のような定数）。候補は**トークン全体**でなければならない：`Btn1` の中、`10` の中、文字列の中、コメントの中の `1` は候補にならない；
   - 実際値と期待値が中間の一区間だけ異なり、その区間を 1 つの文字列リテラルが含む**文字列リーフ**。そのリテラルをその場で書き換える；
@@ -774,7 +788,7 @@ form タイルは送信イベントを差し止めた、bind しているフィ�
 
 両シナリオティアは、ゲートの判断を同じ記録——form タイルが書き、form を所有するアプリの mount の `_submitHeldBy` シームを通して読む——に対して同じルール（`submitFault`）で判定する。したがって form タイルが submit イベントを受け取る限り、両者は同じことを同じ言葉で報告する。メッセージが名指しするのはフィールドであって失敗の理由ではない——拒否された値、bind 先の型の値として読めないテキスト、失敗する既定値のいずれでも form は差し止める。どれだったかは、そのフィールドの `error(field=…)` が述べる。
 
-両ティアが異なるのはイベントの届き方であり、したがって form タイルがそれを受け取るかどうかである。scenario ティアは form 自身に submit イベントを dispatch するため、**ブラウザの constraint validation を経由しない**：`required` や input の `type` が課すチェック（`type="email"`、`type="number"` など）は、そこでは何も止めない。browser ティアは `requestSubmit()` を呼び、これは先に constraint validation を走らせる。それに失敗するコントロールがあると、submit イベントが一つも発火しないまま送信が止まる——form タイルはそれを受け取らず、reducer も走らない。このステップも拒否され、各コントロールとそれが失敗した `ValidityState` のフラグを名指しする：`submit #name: the browser's constraint validation stopped the submit before the form saw it — <input type=text id=name> reports valueMissing`。`["<input type=text id=name> reports valueMissing"]` で claim できる。したがって、コントロールが constraint に失敗している form は、scenario ティアでは送信され browser ティアでは拒否されうる。両ティアで共有する fixture は constraint を満たすコントロールで駆動するか、拒否を `.browser.json` の側だけで表明する。
+両ティアが異なるのはイベントの届き方であり、したがって form タイルがそれを受け取るかどうかである。scenario ティアは form 自身に submit イベントを dispatch するため、**ブラウザの constraint validation を経由しない**：`required` や input の `type` が課すチェック（`type="email"`、`type="number"` など）は、そこでは何も止めない。browser ティアは `requestSubmit()` を呼び、これは form が `novalidate=true` でないかぎり先に constraint validation を走らせる。それに失敗するコントロールがあると、submit イベントが一つも発火しないまま送信が止まる——form タイルはそれを受け取らず、reducer も走らない。このステップも拒否され、各コントロールとそれが失敗した `ValidityState` のフラグを名指しする：`submit #name: the browser's constraint validation stopped the submit before the form saw it — <input type=text id=name> reports valueMissing`。`["<input type=text id=name> reports valueMissing"]` で claim できる。したがって、コントロールが constraint に失敗している form は、scenario ティアでは送信され browser ティアでは拒否されうる。両ティアで共有する fixture は constraint を満たすコントロールで駆動するか、拒否を `.browser.json` の側だけで表明する。
 
 このように判定されるのは `{submit}` だけである。submit ボタンへの `{click}` も同じゲートを通るが、そのステップが報告するのはクリックであり、クリックはプラットフォームが届けている。暗黙の送信——フィールドでの Enter——も送信ステップではない：scenario ティアの `{key: "Enter"}` は `keydown` を dispatch するだけで、そこでの DOM はそれを送信に変えない。browser ティアの `{key: "Enter"}` は実際に送信するが、そのステップが報告するのは押したキーである。送信を意図するステップは `{submit}` と書く。
 

@@ -298,6 +298,13 @@ export function expectSection<K extends TestKind>(
   return recordFieldsAt(t.expect, "expect").find((f) => f.name === name)?.value;
 }
 
+/** Whether `written` is `name` misspelled or cut short, and not a longer name that says more. */
+export function misspells(written: string, name: string): boolean {
+  const close = Math.min(2, Math.ceil(written.length / 4));
+  return name.startsWith(written) || levenshtein(written, name) <= close;
+}
+
+/** The section a message suggests for `written`. */
 export function nearestSection(
   kind: TestKind,
   part: TestPart,

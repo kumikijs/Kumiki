@@ -19,7 +19,7 @@ export function registerSmoke(program: Command): string {
     .action(async (input: string | undefined, opts: { diagnosticsAsIssues?: boolean }) => {
       if (!input) exitWithUsage(USAGE);
       const inputPath = sourceFileArg(input);
-      await smokeCmd(inputPath, capsFor(inputPath).capabilities, {
+      await smokeCmd(inputPath, capsFor(inputPath), {
         diagnosticsAsIssues: opts.diagnosticsAsIssues ?? false,
       });
     });

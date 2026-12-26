@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { KumikiError } from "@kumikijs/compiler";
+import type { KumikiError, RegisteredCapabilities } from "@kumikijs/compiler";
 import { check, lex, parse } from "@kumikijs/compiler";
 import type { TestResult } from "@kumikijs/runtime";
 import { inTurn } from "../load.ts";
@@ -56,6 +56,16 @@ type FixFromTestStatus =
       status: "not-found";
       availableTests: string[];
       compileFixes?: number;
+    }
+  | {
+      ok: false;
+      /**
+       * A compile repair renamed a section of the test, which so ran for the first time with what
+       * that section holds, and fails. Its `expect` may have been written for a run without it.
+       */
+      status: "test-changed";
+      failingTest: TestResult;
+      compileFixes: number;
     }
   | {
       ok: true;
@@ -128,14 +138,15 @@ function noCompilePatch(
 
 /**
  * Repairs compile errors first (a file that does not compile cannot run its tests), then the named
- * test. The whole repair is one turn on the page and starts from the file as that turn finds it,
+ * test, unless a compile repair changed what that test says: then its first real result is reported,
+ * and a repair to match it is left to another call. The whole repair is one turn on the page and starts from the file as that turn finds it,
  * so what a run before it wrote is what gets repaired. Aborting `signal` keeps it from writing.
  */
 export function runFixFromTest(
   path: string,
   testName: string,
   apply: boolean,
-  capabilities: string[] = [],
+  capabilities: RegisteredCapabilities = [],
   opts: { signal?: AbortSignal | undefined } = {},
 ): Promise<FixFromTestOutcome> {
   const { signal } = opts;
@@ -146,7 +157,7 @@ async function fixFromTestThisTurn(
   path: string,
   testName: string,
   apply: boolean,
-  capabilities: string[],
+  capabilities: RegisteredCapabilities,
   signal: AbortSignal | undefined,
 ): Promise<FixFromTestOutcome> {
   let store = loadSource(readFileSync(path, "utf8"));
@@ -158,6 +169,7 @@ async function fixFromTestThisTurn(
     warnings,
   });
   let compileFixes = 0;
+  let sectionRenamed = false;
   if (compileErrors.length > 0) {
     if (!apply) {
       const { patches, skipped } = planFixesExplained(store, compileErrors);
@@ -192,6 +204,14 @@ async function fixFromTestThisTurn(
       return stamp(noCompilePatch(compileErrors, result.skipped));
     }
     compileFixes = result.applied;
+    const lines = store.defs.find((e) => e.def.kind === "TestDef" && e.name === testName)?.range;
+    sectionRenamed = result.written.some(
+      ({ code, diagnostic: { pos } }) =>
+        code === "E0714" &&
+        lines !== undefined &&
+        pos.line >= lines.startLine &&
+        pos.line <= lines.endLine,
+    );
     if (result.remaining.length > 0) {
       return stamp({
         ok: false,
@@ -227,6 +247,9 @@ async function fixFromTestThisTurn(
   }
   if (target.pass) {
     return stamp({ ok: true, status: "already-pass", pass: true, ...fixedCount });
+  }
+  if (sectionRenamed) {
+    return stamp({ ok: false, status: "test-changed", failingTest: target, compileFixes });
   }
 
   const attempt = planTestPatchExplained(store.source, target, testBodyLineRanges(store), store);
@@ -302,7 +325,7 @@ async function gateTestPatch(
   testName: string,
   before: readonly TestResult[],
   path: string,
-  capabilities: string[],
+  capabilities: RegisteredCapabilities,
 ): Promise<TestGateVerdict> {
   let parsed: ReturnType<typeof parse>;
   try {

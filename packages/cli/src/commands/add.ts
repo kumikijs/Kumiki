@@ -32,10 +32,7 @@ export function registerAdd(program: Command): string {
         if (!file || !layer || !name) exitWithUsage(USAGE);
         const body = resolveBody({ positional: rest, bodyFile: options.bodyFile, usage: USAGE });
         const path = sourceFileArg(file);
-        printOrExit(() => {
-          const opId = addDef(path, layer, name, body, WARN_SKIPPED);
-          return describeEdit({ op: "add", qname: `${layer}.${name}`, opId });
-        });
+        printOrExit(() => describeEdit(addDef(path, layer, name, body, WARN_SKIPPED)));
       },
     );
   return USAGE;

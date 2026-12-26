@@ -2,7 +2,13 @@ import { LexError, lex, type Token } from "@kumikijs/compiler";
 import { loadSource, requireSourceFile } from "../store.ts";
 import { withWriteLock } from "../write-lock.ts";
 import { assemble, bodyOf, nameSites, respell, splitQname } from "./definition-text.ts";
-import { type DefSpec, type OpLogEntry, type OpLogOptions, readOpLog } from "./op-log.ts";
+import {
+  type DefSpec,
+  type LogOptions,
+  type OpLogEntry,
+  type OpLogOptions,
+  readOpLog,
+} from "./op-log.ts";
 import { type Place, type RestoredDef, replaceText, restoreDefs } from "./restore.ts";
 import { addDefs, patchedLines, removeDef, removeSet, renameDef, replaceDef } from "./verbs.ts";
 
@@ -12,12 +18,13 @@ export function patchRevert(path: string, opId: string, options: OpLogOptions = 
 }
 
 // The verbs that log the revert, `replaceText` and `restoreDefs` among them, read the log again
-// under the same write lock, without `options`: a line they skip is the one already handed over here.
+// under the same write lock, without `onSkipped`: a line they skip is the one already handed over here.
 function patchRevertLocked(path: string, opId: string, options: OpLogOptions): string {
   const log = readOpLog(path, options);
   const idx = log.findIndex((e) => e["op-id"] === opId);
   if (idx === -1) throw new Error(`patch revert: op-id "${opId}" not found in log`);
   const target = log[idx]!;
+  const undoing: LogOptions = { reverts: opId };
   const own = `${target.layer}.${target.name}`;
   const namesNow = (did: string, qnames: readonly string[]): string[] => {
     const followed = qnames.map((q) => ({ q, ...nameNow(log, idx, q) }));
@@ -39,19 +46,19 @@ function patchRevertLocked(path: string, opId: string, options: OpLogOptions): s
     case "add": {
       const added = [own, ...(target.with ?? []).map((d) => `${d.layer}.${d.name}`)];
       const [main, ...rest] = namesNow("added", added);
-      if (target.with === undefined) return removeDef(path, main!, false).opId;
-      return removeSet(path, [main!, ...rest], true).opId;
+      if (target.with === undefined) return removeDef(path, main!, false, undoing).opId;
+      return removeSet(path, [main!, ...rest], true, undoing).opId;
     }
     case "remove": {
       const placed = placedDefs(log, idx);
-      if (placed !== undefined) return restoreDefs(path, placed);
-      return addDefs(path, removedDefs(log, idx, opId));
+      if (placed !== undefined) return restoreDefs(path, placed, undoing);
+      return addDefs(path, removedDefs(log, idx, opId), undoing);
     }
     case "replace": {
       const prev = recordedPrev(target) ?? priorBody(log, idx, target.layer, target.name);
       if (prev === undefined) throw new Error(`patch revert: no prior body found for ${own}`);
       const now = nameOf("replaced", own);
-      return writeBack(path, prev, now, target);
+      return writeBack(path, prev, now, target, undoing);
     }
     case "edit": {
       const prev = recordedPrev(target) ?? priorBody(log, idx, target.layer, target.name);
@@ -59,12 +66,12 @@ function patchRevertLocked(path: string, opId: string, options: OpLogOptions): s
         throw new Error(`patch revert: cannot reconstruct prior body for edit of ${own}`);
       }
       const now = nameOf("edited", own);
-      return writeBack(path, prev, now, target);
+      return writeBack(path, prev, now, target, undoing);
     }
     case "rename": {
       if (!target.newName) throw new Error("patch revert: rename op missing newName");
       const now = nameOf(`renamed ${own} to`, `${target.layer}.${target.newName}`);
-      return renameDef(path, now, target.name);
+      return renameDef(path, now, target.name, undoing).opId;
     }
     default:
       throw new Error(`patch revert: unsupported op kind "${target.op}"`);
@@ -254,9 +261,17 @@ function recordedPrev(op: OpLogEntry): DefSpec | DefText | undefined {
 }
 
 /** Writes back what the log recorded `op` replaced, for the definition now named `qname`. */
-function writeBack(path: string, prev: DefSpec | DefText, qname: string, op: OpLogEntry): string {
-  if ("text" in prev) return replaceText(path, qname, textFor(prev, qname), textWritten(op, prev));
-  return replaceDef(path, qname, bodyFor(prev, qname)).opId;
+function writeBack(
+  path: string,
+  prev: DefSpec | DefText,
+  qname: string,
+  op: OpLogEntry,
+  options: LogOptions,
+): string {
+  if ("text" in prev) {
+    return replaceText(path, qname, textFor(prev, qname), textWritten(op, prev), options);
+  }
+  return replaceDef(path, qname, bodyFor(prev, qname), options).opId;
 }
 
 /** The text `op` wrote in place of the definition whose text was `prev`, as far as the log says. */
@@ -308,6 +323,27 @@ function fills(op: OpLogEntry, qname: string): boolean {
   return adds || renamedBy(op)?.to === qname;
 }
 
+/** Where the log undoes its `remove` at `removedAt`, putting `qname` back: each time, latest first. */
+function restoresOf(log: readonly OpLogEntry[], removedAt: number, qname: string): number[] {
+  const id = log[removedAt]!["op-id"];
+  const undoes = (e: OpLogEntry): boolean =>
+    e.reverts !== undefined && e.reverts === id && fills(e, qname);
+  return log.flatMap((e, i) => (i > removedAt && undoes(e) ? [i] : [])).reverse();
+}
+
+/** The `remove` the op at `restoredAt` undoes, when it is one that took `qname`. */
+function undoneRemove(
+  log: readonly OpLogEntry[],
+  restoredAt: number,
+  qname: string,
+): number | undefined {
+  const id = log[restoredAt]!.reverts;
+  if (id === undefined) return undefined;
+  const i = log.findIndex((e) => e["op-id"] === id);
+  if (i < 0 || i >= restoredAt || log[i]!.op !== "remove") return undefined;
+  return vacates(log[i]!, qname) ? i : undefined;
+}
+
 /** Walks the log backwards from `end`, yielding each op with the name `qname` had at that point. */
 function* namesBack(
   log: readonly OpLogEntry[],
@@ -326,25 +362,61 @@ function* namesBack(
       current = renamed.from;
       known = true;
     } else if (fills(e, current)) {
-      return;
+      const removedAt = undoneRemove(log, i, current);
+      if (removedAt === undefined) return;
+      yield [log[removedAt]!, current];
+      known = true;
+      i = removedAt;
     } else if (namesDef(e, current)) {
       known = true;
     }
   }
 }
 
+/**
+ * The name the definition `qname` was after the op at `idx` has now, or the op that ended it. A
+ * `remove` undone more than once put it back more than once: the latest one still there is it.
+ */
 function nameNow(
   log: readonly OpLogEntry[],
   idx: number,
   qname: string,
+  ended = new Map<string, OpLogEntry>(),
 ): { now: string } | { endedBy: OpLogEntry } {
   let current = qname;
-  for (const e of log.slice(idx + 1)) {
+  for (let i = idx + 1; i < log.length; i++) {
+    const e = log[i]!;
     const renamed = renamedBy(e);
-    if (renamed?.from === current) current = renamed.to;
-    else if (vacates(e, current) || fills(e, current)) return { endedBy: e };
+    if (renamed?.from === current) {
+      current = renamed.to;
+    } else if (vacates(e, current)) {
+      return nameAfterRestore(log, i, current, ended);
+    } else if (fills(e, current)) {
+      return { endedBy: e };
+    }
   }
   return { now: current };
+}
+
+/** `nameNow` past the `remove` at `removedAt`. `ended` keeps the answer of each remove that has none. */
+function nameAfterRestore(
+  log: readonly OpLogEntry[],
+  removedAt: number,
+  qname: string,
+  ended: Map<string, OpLogEntry>,
+): { now: string } | { endedBy: OpLogEntry } {
+  const key = `${removedAt} ${qname}`;
+  const known = ended.get(key);
+  if (known) return { endedBy: known };
+  let endedBy: OpLogEntry | undefined;
+  for (const at of restoresOf(log, removedAt, qname)) {
+    const name = nameNow(log, at, qname, ended);
+    if ("now" in name) return name;
+    endedBy ??= name.endedBy;
+  }
+  endedBy ??= log[removedAt]!;
+  ended.set(key, endedBy);
+  return { endedBy };
 }
 
 /** Whether `op` names `qname`: as its own definition, in a cascade's `removed`, or in a restore's `with`. */

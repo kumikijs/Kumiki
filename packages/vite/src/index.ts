@@ -11,7 +11,6 @@ import {
 import {
   type CapabilityLookup,
   CapabilityManifestError,
-  describeCapabilitySearch,
   nodeRuntimeBundleReader,
   resolveBuiltinIcons,
   resolveCapabilityManifest,
@@ -170,7 +169,7 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
         exportApp: true,
         bundle,
         ...(bundle ? { readRuntimeBundle: nodeRuntimeBundleReader } : {}),
-        capabilities: caps.capabilities,
+        capabilities: caps,
         ...(options.strictA11y ? { strictA11y: true as const } : {}),
         ...(options.strictIcons ? { strictIcons: true as const, iconNames } : {}),
         ...(options.strictSelectorId ? { strictSelectorId: true as const } : {}),
@@ -193,11 +192,7 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
       }
       if (first.kind !== "ok") {
         const detail = first.errors.map((e) => `  ${e.code} ${e.message}`).join("\n");
-        // A capability the manifest was supposed to register is the one error whose fix is a file the author cannot see from the message alone.
-        const note = first.errors.some((e) => e.code === "E0302")
-          ? `\n  ${describeCapabilitySearch(caps)}`
-          : "";
-        const message = `Kumiki compile failed (${file}):\n${detail}${note}`;
+        const message = `Kumiki compile failed (${file}):\n${detail}`;
         const head = first.errors[0];
         this.error({ message, id: file, ...(head ? { loc: locOf(file, head.pos) } : {}) });
       }

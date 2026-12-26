@@ -308,10 +308,11 @@ test addTodo-basic =
 ```
 reducer-test ::= 'reducer-test' identifier
                  'given'  '=' '{' (reducer-given (',' reducer-given)*)? '}'
-                 'expect' '=' '{' (reducer-state (',' reducer-state)* | 'panic' ':' expr)? '}'
+                 'expect' '=' '{' (reducer-outcome (',' reducer-outcome)*)? '}'
 
 reducer-given ::= 'slots' ':' record-lit | 'event' ':' event-lit | 'mocks' ':' mock-map
-reducer-state ::= 'slots' ':' record-lit | 'effects' ':' effect-list
+reducer-outcome ::= 'slots' ':' record-lit | 'effects' ':' effect-list
+                  | 'panic' ':' expr                ; beside the other two only under `mocks`
 
 mock-map     ::= '{' (identifier ':' mock-outcome (',' identifier ':' mock-outcome)*)? '}'
 mock-outcome ::= mock-result | 'delay' '(' expr ',' mock-result ')'
@@ -350,7 +351,7 @@ test addTodo-empty =
         expect = {panic: "draft cannot be empty"}
 ```
 
-A test that expects a panic passes when the reducer panics with a message that contains `expect.panic`, and fails at `diff at: (panic)` on another message or on no panic. `expect.panic` is a `Text`, a literal or any expression of that type (`"Index " + at.show`, with `at` an `Int` slot); a value of another type is **E0201** (`panic: 5` is `Expected Text but got Int`), since the runner would look for its text inside the message and `panic: 5` would pass on any message that holds a 5. The empty text is part of every message, so `panic: ""` is [E0718](./errors.md#e0718-test-expects-nothing), and an expression that evaluates to it fails the test at `(panic)`. A panic is expected on its own: `slots` or `effects` beside it would be compared with nothing, so either is [E0717](./errors.md#e0717-test-expect-conflict), under `given.mocks` ([§8.5](#_8-5-effect-mock)) too, where the reducers that ran before the one that panicked have left a state. A reducer that panics where its test expects state fails that test as an **unexpected panic**, with the panic's message where the state would be — here, the test above written with `expect = {slots: {todos: {}, draft: ""}}`:
+A test that expects a panic passes when the reducer panics with a message that contains `expect.panic`, and fails at `diff at: (panic)` on another message or on no panic. `expect.panic` is a `Text`, a literal or any expression of that type (`"Index " + at.show`, with `at` an `Int` slot); a value of another type is **E0201** (`panic: 5` is `Expected Text but got Int`), since the runner would look for its text inside the message and `panic: 5` would pass on any message that holds a 5. The empty text is part of every message, so `panic: ""` is [E0718](./errors.md#e0718-test-expects-nothing), and an expression that evaluates to it fails the test at `(panic)`. Without `given.mocks` a panic is expected on its own: the test runs one reducer, and one that panics commits nothing, so `slots` or `effects` beside it is [E0717](./errors.md#e0717-test-expect-conflict). With `given.mocks` ([§8.5](#_8-5-effect-mock)) the other reducers of the loop leave a state, which the test can hold as well ([below](#the-state-a-panic-leaves)). A reducer that panics where its test expects state fails that test as an **unexpected panic**, with the panic's message where the state would be — here, the test above written with `expect = {slots: {todos: {}, draft: ""}}`:
 
 ```
 FAIL  addTodo-empty
@@ -369,6 +370,19 @@ FAIL  addTodo-empty
 ```
 
 It fails the same way with `given.mocks` ([§8.5](#_8-5-effect-mock)). A panic in a reducer-test's `given`, or in the `expect` of a tile-test ([§8.4](#_8-4-tile-snapshot-tests)) or an episode-test ([§8.6](#_8-6-episode-replay)), is still a throw in the test's body, reported on an `error:` line ([§8.7.1](#_8-7-1-output)).
+
+#### The state a panic leaves {#the-state-a-panic-leaves}
+
+Under `given.mocks`, `slots` and `effects` may stand beside `panic`:
+
+```kumiki fragment
+test save-fails =
+    reducer-test save
+        given  = {slots: {pending: false}, event: {type: ui.click, target: SaveBtn}, mocks: {persist: err("the disk is full")}}
+        expect = {panic: "the disk is full", slots: {pending: true}, effects: []}
+```
+
+`save` sets `pending` and emits `persist`, and the reducer on `persist.err` panics. The panic takes back what its own reducer did and nothing else, as in a running app: the [`app.error`](./lifecycle.md#_7-2-3-the-app-error-reducer) reducers are told about it, then the effect's other reducers on that result run, and results still queued are delivered. What is compared is the state the loop ends at: the slots, and the emits without a mock. Both parts have to hold. When several reducers panic, `panic` is held to the first message. The panic is judged first, and a test that fails on it says so at `(panic)`; the state is then compared as an `expect` without `panic` compares it, so a slot it leaves out is not compared, and an `effects` it leaves out expects no emit. An `expect` with `panic` alone passes on the message, whatever was left. Without `mocks` the test runs the one reducer, and tells no `app.error` reducer.
 
 ### 8.2.5 The route slot
 
@@ -552,7 +566,7 @@ test counter-display =
 
 The snapshot is a deep structural comparison. Class names and styles are out of scope for comparison (only those explicitly specified).
 
-What is compared is the expected node's `kind`, its `children` in order, and **every content field it carries**: the fields its builtin puts on the node — its `text`, an `image`'s `src`, a `link`'s `to`, an `input`'s `value`, a `check`'s checked state, a `select`'s `options` — and every other named argument it is written with, such as an `image`'s `alt`, a `button`'s `disabled` or `variant`, an `aria-*` label or an `id`. A field the expected node does not carry (an `input(value="x")` states no `placeholder`) is not compared, so a snapshot can assert one field of a tile that renders several. Each field compares as a `reducer-test` compares a value ([§8.2.2](#_8-2-2-wildcards)), `NaN` matching `NaN`.
+What is compared is the expected node's `kind`, its `children` in order, and **every content field it carries**: the fields its builtin puts on the node — its `text`, an `image`'s `src`, a `link`'s `to`, an `input`'s `value`, a `check`'s checked state, a `select`'s `options` — and every other named argument it is written with, such as an `image`'s `alt`, a `button`'s `disabled` or `variant`, an `aria-*` label, a `data-*` attribute or an `id`. A field the expected node does not carry (an `input(value="x")` states no `placeholder`) is not compared, so a snapshot can assert one field of a tile that renders several. Each field compares as a `reducer-test` compares a value ([§8.2.2](#_8-2-2-wildcards)), `NaN` matching `NaN`.
 
 Some things are never compared, whatever the expected node says:
 
@@ -575,7 +589,7 @@ A builtin fills in some fields when their argument is left out, and the expected
 | `error` | `field: ""` |
 | `modal`, `drawer`, `popover` | `open: true` |
 
-Each `aria-*` attribute is a field of its own, however it was written (as `aria-label="…"`, in the `aria` map, or in the actual tile's `{…}` block): `button(text="x", aria-label="Close")` asserts the label and says nothing about an `aria-describedby` the tile also renders. Its path is `button.aria-label`, and a `check`'s or `switch`'s checked state is reported as `value`, the argument that sets it.
+Each `aria-*` attribute is a field of its own, however it was written (as `aria-label="…"`, in the `aria` map, or in the actual tile's `{…}` block): `button(text="x", aria-label="Close")` asserts the label and says nothing about an `aria-describedby` the tile also renders. Its path is `button.aria-label`. A `data-*` attribute is a field the same way, and both compare as the text the attribute holds, so `data-active=true` states `data-active="true"`. A `check`'s or `switch`'s checked state is reported as `value`, the argument that sets it.
 
 A mismatch reports the field's path and the value arrow, as `image.src  "/a.png" -> "/b.png"`. The `expected:` and `actual:` lines print only the compared fields: each actual node shows the fields the expected node in its position states, so a placeholder or a `bind` that only the actual node carries is not printed.
 
@@ -649,7 +663,7 @@ An outcome carries one payload, so `ok(...)` and `err(...)` take exactly one arg
 
 The runner dispatches the triggering event, then drives the emit → result → reducer loop headlessly: an emitted effect **with** a `mocks` entry is delivered to its `.ok` / `.err` reducer (the mock's `value` arrives as the reducer's first bind, and the input of the emit that result answers as its second, as on a mount; a mocked `err` whose `status` `app.http` routes — `on-401` / `on-403` / `on-5xx`, [Authentication](./http.md#_6-3-authentication) — also reaches the reducer it names when its effect is declared to fail with an `HttpError`, after the effect's own `.err` reducers and with the same binds, once, so not again when it is one of them, and its emits join the loop), and the loop continues until quiescent. An emitted effect **without** a mock is *residual* — recorded and asserted via `expect.effects`, with no result delivered (so a mocked effect is "consumed" and does not appear in `expect.effects`, which is why `loadUser` above leaves `effects: []`). `delay(ms, …)` resolves immediately — time is virtualized (no real wait), results process in emit order. A mock's key must name an effect, declared or standard (else **E0104**), and a mocked `err` that neither an `.err` reducer nor such a status reducer consumes fails the test (the [Standard Capabilities](./stdlib.md#_2-5-standard-capabilities) no-silent-failure contract), rather than passing silently.
 
-The loop runs at most 10000 reducers, the reducer under test included. A loop that has another to run then — an `.ok` reducer that emits its own effect again, under a mock that answers it every time — would never become quiescent, so it is stopped there and **fails** the test whatever its `expect` names, rather than having the slots it stopped at judged as if it had ended. `actual` names the reducer the loop would have run next:
+The loop runs at most 10000 reducers, the reducer under test and any `app.error` reducers it tells about a panic included. A loop that has another to run then — an `.ok` reducer that emits its own effect again, under a mock that answers it every time — would never become quiescent, so it is stopped there and **fails** the test whatever its `expect` names, rather than having the slots it stopped at judged as if it had ended. `actual` names the reducer the loop would have run next:
 
 ```
 FAIL  save-loop (Nms)
@@ -843,7 +857,7 @@ A file that compiles with warnings runs its tests: each warning is printed to st
 
 `kumiki fix <file> --auto-patch <test-name>` runs the named test and **proposes a patch** from the failure; add `--apply` to write it once it is known to make the test pass without breaking another. It repairs only what it can prove deterministically:
 
-- If the file does not compile, the test can't run — it reuses the [`fix`](./ai-edit.md) typecheck repairs (did-you-mean name fixes, missing `/404`) so the test can run. **Through the same regression gate**: the composed source is re-parsed and re-typechecked, and the write is rolled back unless it resolves a reported diagnostic and introduces none — or does not parse at all, which is reported as what it is rather than as a pointless repair. A repair refused this way leaves the file byte-identical and says so — it is not "no patch available", and the diagnostics it then reports are the file's own, never the ones the refused patch would have added. The count it reports for a write is the number of patches that changed the source; a dry run reports what it proposes.
+- If the file does not compile, the test can't run — it reuses the [`fix`](./ai-edit.md) typecheck repairs (did-you-mean name fixes, missing `/404`) so the test can run. **Through the same regression gate**: the composed source is re-parsed and re-typechecked, and the write is rolled back unless it resolves a reported diagnostic and introduces none — or does not parse at all, which is reported as what it is rather than as a pointless repair. A repair refused this way leaves the file byte-identical and says so — it is not "no patch available", and the diagnostics it then reports are the file's own, never the ones the refused patch would have added. The count it reports for a write is the number of patches that changed the source; a dry run reports what it proposes. When one of those repairs renames a section of the named test ([E0714](./errors.md#e0714-test-section-unknown)), the test then runs with that section for the first time. If it fails, its result is reported and the program is left as it is, since what the test expects may have been written for a run without the section: check it, and run the command again for a repair.
 - If a tile-test or reducer-test fails on a scalar leaf, it looks for the one source literal the actual value came from, outside every `test` body — preferring the tested definition, then what it references — and proposes replacing it with the expected value:
   - a **string, number or boolean leaf** whose actual value is written as a *unique* literal (the [Output](#_8-7-1-output) snapshot case, and a constant such as `fn step() -> Int = 1`). A candidate is a **whole token**: the `1` inside `Btn1`, inside `10`, inside a string or inside a comment is never one;
   - a **string leaf** whose actual and expected values differ in one middle stretch that a single string literal contains, which is rewritten in place;
@@ -983,7 +997,7 @@ The form tile writes down which bound fields held the submit event back, and the
 
 Both scenario tiers judge the gate's decision with the same rule (`submitFault`) on the same record — written by the form tile, read through the mount's `_submitHeldBy` seam of the app that owns the form — so whenever the form tile sees a submit event, the two report the same thing in the same words. The message names the fields, not why they fail — a refused value, text that reads as no value of the bound type, and a failing default all hold the form back, and which one it was is the field's own `error(field=…)` to say.
 
-The tiers differ in how the event arrives, and so in whether the form tile sees it. The scenario tier dispatches the submit event on the form itself, which **skips the browser's constraint validation**: `required`, and the checks an input's `type` brings (`type="email"`, `type="number"`, …), stop nothing there. The browser tier calls `requestSubmit()`, which runs constraint validation first, and a control that fails it stops the submit before any submit event fires — the form tile never sees it, and no reducer runs. That step is refused too, naming each control and the `ValidityState` flags it fails: `submit #name: the browser's constraint validation stopped the submit before the form saw it — <input type=text id=name> reports valueMissing`, claimable as `["<input type=text id=name> reports valueMissing"]`. So a form whose controls fail a constraint can submit at the scenario tier and be refused at the browser tier: a fixture shared by both drives it with controls that meet their constraints, or asserts the refusal in its `.browser.json` alone.
+The tiers differ in how the event arrives, and so in whether the form tile sees it. The scenario tier dispatches the submit event on the form itself, which **skips the browser's constraint validation**: `required`, and the checks an input's `type` brings (`type="email"`, `type="number"`, …), stop nothing there. The browser tier calls `requestSubmit()`, which runs constraint validation first unless the form says `novalidate=true`, and a control that fails it stops the submit before any submit event fires — the form tile never sees it, and no reducer runs. That step is refused too, naming each control and the `ValidityState` flags it fails: `submit #name: the browser's constraint validation stopped the submit before the form saw it — <input type=text id=name> reports valueMissing`, claimable as `["<input type=text id=name> reports valueMissing"]`. So a form whose controls fail a constraint can submit at the scenario tier and be refused at the browser tier: a fixture shared by both drives it with controls that meet their constraints, or asserts the refusal in its `.browser.json` alone.
 
 Only `{submit}` is judged this way. A `{click}` on a submit button runs the same gate, but the step it reports on is the click, which the platform delivered. Implicit submission — Enter in a field — is not a submit step either: the scenario tier's `{key: "Enter"}` dispatches a `keydown`, which the DOM there does not turn into a submit at all, and the browser tier's, which does submit, reports on the key it pressed. A step that means to submit says `{submit}`.
 

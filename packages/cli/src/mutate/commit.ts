@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { check, lex, parse, severityOf } from "@kumikijs/compiler";
+import { check, lex, parse, type RegisteredCapabilities, severityOf } from "@kumikijs/compiler";
+import { CapabilityManifestError, resolveCapabilityManifest } from "@kumikijs/compiler/node";
 import { definitionText, loadSource, type Store } from "../store.ts";
 import { messageOf } from "../text.ts";
 import { atomicWriteFileSync } from "../write-lock.ts";
@@ -16,10 +17,19 @@ function validate(
   src: string,
   only: string | undefined,
 ): { ok: true } | { ok: false; message: string } {
+  let capabilities: RegisteredCapabilities;
+  try {
+    capabilities = resolveCapabilityManifest(path);
+  } catch (e) {
+    if (!(e instanceof CapabilityManifestError)) throw e;
+    return { ok: false, message: `capability manifest error: ${e.message}` };
+  }
   let errors: ReturnType<typeof check>;
   try {
     const program = parse(lex(src));
-    errors = check(program, { requireApp: false }).filter((d) => severityOf(d) === "error");
+    errors = check(program, { requireApp: false, capabilities }).filter(
+      (d) => severityOf(d) === "error",
+    );
   } catch (e) {
     return { ok: false, message: `Parse/lex failed: ${String(e)}` };
   }
@@ -31,7 +41,7 @@ function validate(
   if (others.length > 0) {
     return { ok: false, message: `writing ${only} would change ${others.join(", ")} too` };
   }
-  const captured = a && b && capturedRead(a, b);
+  const captured = a && b && capturedRead(a, b, capabilities);
   if (captured) return { ok: false, message: captured };
   if (errors.length > 0) {
     const summary = errors

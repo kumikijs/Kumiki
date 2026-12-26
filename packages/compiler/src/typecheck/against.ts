@@ -330,6 +330,7 @@ function checkReducerRef(
 ): void {
   if (e.kind === "Ref") return;
   const actual = inferType(e, sym, ctx);
+  if (e.kind === "Wildcard" && actual === null) return;
   pushMismatch(
     errors,
     code,

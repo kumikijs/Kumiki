@@ -194,7 +194,7 @@ describe("what replace reports dropping", () => {
     );
 
     expect(result.dropped).toEqual(["error-boundary"]);
-    expect(describeEdit({ op: "replace", qname: "tile.SettingsLayout", ...result })).toBe(
+    expect(describeEdit(result)).toBe(
       `replaced tile.SettingsLayout  (${result.opId})\n  dropped error-boundary`,
     );
   });
@@ -214,9 +214,7 @@ describe("what replace reports dropping", () => {
       'tile Greeting error-boundary=Oops = heading("Hello")',
     );
     expect(result.dropped).toEqual([]);
-    expect(describeEdit({ op: "replace", qname: "tile.Greeting", ...result })).toBe(
-      `replaced tile.Greeting  (${result.opId})`,
-    );
+    expect(describeEdit(result)).toBe(`replaced tile.Greeting  (${result.opId})`);
   });
 });
 
@@ -383,8 +381,8 @@ describe("patch revert of a replace or an edit", () => {
 
   it("refuses a logged body that is a whole definition, writing nothing", () => {
     const file = seed(INPUT);
-    const first = editDef(file, "tile.Greeting", { find: "Hi, ", replace: "Hello, " });
-    const second = editDef(file, "tile.Greeting", { find: "Hello, ", replace: "Hey, " });
+    const first = editDef(file, "tile.Greeting", { find: "Hi, ", replace: "Hello, " }).opId;
+    const second = editDef(file, "tile.Greeting", { find: "Hello, ", replace: "Hey, " }).opId;
     rewriteLogEntry(file, first, (e) => {
       e.body = 'tile Greeting in=Text = heading("Hello, " + $1)';
     });

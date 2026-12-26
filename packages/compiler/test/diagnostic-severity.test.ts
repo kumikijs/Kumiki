@@ -93,6 +93,7 @@ describe("toJsonDiagnostic", () => {
     { field: "endedScope", value: "let-in" },
     { field: "laterScope", value: "for-expr" },
     { field: "untaggedType", value: "Int" },
+    { field: "nearestSection", value: "slots" },
   ] as const)("keeps `$field`, which `kumiki fix` decides by", ({ field, value }) => {
     expect(toJsonDiagnostic({ ...undef, [field]: value })).toEqual({
       ...flat,

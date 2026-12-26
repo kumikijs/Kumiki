@@ -1,3 +1,4 @@
+import { resolveCapabilityManifest } from "@kumikijs/compiler/node";
 import type { Command } from "commander";
 import { testCmd } from "../smoke.ts";
 import { capsFor } from "./_shared/caps.ts";
@@ -23,9 +24,14 @@ export function registerTest(program: Command): string {
       ) => {
         if (!input) exitWithUsage(USAGE);
         const inputPath = sourceFileArg(input);
-        await testCmd(inputPath, filter, capsFor(inputPath).capabilities, {
+        const watch = Boolean(options.watch);
+        // Under --watch a manifest that cannot be read fails that run, and the watch goes on.
+        const capabilities = watch
+          ? () => resolveCapabilityManifest(inputPath)
+          : capsFor(inputPath);
+        await testCmd(inputPath, filter, capabilities, {
           coverage: Boolean(options.coverage),
-          watch: Boolean(options.watch),
+          watch,
         });
       },
     );

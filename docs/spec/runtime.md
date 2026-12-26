@@ -921,7 +921,7 @@ Under `once` two emits carry the same `in` when their inputs are `==` ([language
 
 ### 10.4.4 retry
 
-When `retry=...` is specified, retry on an `Err` result that is a 5xx/network error, waiting the intervals the policy names ([http.md §6.5](./http.md#_6-5-retry)).
+When `retry=...` is specified, retry on an `Err` result that is a 5xx/network error or has no `status`, waiting the intervals the policy names ([http.md §6.5](./http.md#_6-5-retry)).
 
 A request cancelled during the wait between attempts ends the wait at once and makes no further attempt; its `.err` fires right away. Unmounting the app ends the wait too, as it ends every effect the app launched ([§10.4.7](#_10-4-7-dispose)).
 

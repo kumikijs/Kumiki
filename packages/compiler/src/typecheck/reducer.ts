@@ -31,7 +31,13 @@ import {
   type SymbolTable,
 } from "./context.ts";
 import { effectBindTypes, isEffect } from "./effect.ts";
-import { checkCondition, checkExpr, checkIterationTarget, elementTypeOf } from "./expr.ts";
+import {
+  checkCondition,
+  checkEffectArgs,
+  checkExpr,
+  checkIterationTarget,
+  elementTypeOf,
+} from "./expr.ts";
 import { walkStatements } from "./expr-walk.ts";
 import { inferType, prim } from "./infer.ts";
 import { classifyMember, undefMemberError, unplacedMemberMessage } from "./members.ts";
@@ -356,29 +362,7 @@ function checkStmt(
   }
   if (s.kind === "Emit") {
     checkEmitTarget(s.effect, s.args, sym, errors, ctx, s.pos);
-    const confirmArg = s.effect === "confirm" && s.args.length === 1 ? s.args[0] : undefined;
-    if (confirmArg && confirmArg.kind === "RecordLit") {
-      for (const f of confirmArg.fields) {
-        const names = f.name === "onYes" || f.name === "onNo";
-        if (names && f.value.kind === "Ref") {
-          if (!sym.reducers.has(f.value.name)) {
-            errors.push({
-              code: "E0103",
-              kind: "undef-ref",
-              message: `confirm "${f.name}" refers to undefined reducer "${f.value.name}"`,
-              pos: f.value.pos,
-            });
-          }
-          continue;
-        }
-        // A capitalised reducer name parses as a tag; the `ReducerRef` check
-        // already reports it, and resolving it as a tag would report it twice.
-        if (names && f.value.kind === "Variant" && f.value.payload.length === 0) continue;
-        checkExpr(f.value, sym, errors, ctx);
-      }
-      return;
-    }
-    for (const a of s.args) checkExpr(a, sym, errors, ctx);
+    checkEffectArgs(s.effect, s.args, sym, errors, ctx);
     return;
   }
   if (s.kind === "StopTimer") {

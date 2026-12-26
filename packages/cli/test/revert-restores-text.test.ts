@@ -21,7 +21,7 @@ const ORIGINAL = readFileSync(EXAMPLE, "utf8");
 
 const replaceCount = (file: string): string => replaceDef(file, "slot.count", "N = 5").opId;
 const editReset = (file: string): string =>
-  editDef(file, "reducer.reset", { find: "count := 0", replace: "count := 1" });
+  editDef(file, "reducer.reset", { find: "count := 0", replace: "count := 1" }).opId;
 const removeResetBtn = (file: string): string => removeDef(file, "tile.ResetBtn", true).opId;
 
 /** A remove's entry as a version that recorded only bodies logged it. */
@@ -71,7 +71,7 @@ describe("patch revert of an op on definitions written by hand", () => {
     {
       what: "an edit that ends the definition with a comment line",
       run: (file: string) =>
-        editDef(file, "reducer.reset", { find: "count := 0", replace: "count := 1\n# One." }),
+        editDef(file, "reducer.reset", { find: "count := 0", replace: "count := 1\n# One." }).opId,
     },
   ])("puts the file back after $what, and back again when that revert is reverted", ({ run }) => {
     const file = seedCopy(EXAMPLE);

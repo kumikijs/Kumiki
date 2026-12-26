@@ -55,13 +55,20 @@ export function unexpectedPanic(name: string, expected: string, panic: string): 
   return { name, pass: false, expected, actual: panicLine(panic), diffAt: "(unexpected panic)" };
 }
 
+type StateExpect = {
+  kind: "state";
+  slots: Record<string, unknown>;
+  effects: { effect: string; args: unknown[]; argsSpecified?: boolean }[];
+};
+
 export type ReducerExpect =
-  | { kind: "panic"; message: string }
   | {
-      kind: "state";
-      slots: Record<string, unknown>;
-      effects: { effect: string; args: unknown[]; argsSpecified?: boolean }[];
-    };
+      kind: "panic";
+      message: string;
+      /** What a mocked chain in which a reducer panicked ends at. */
+      left?: StateExpect;
+    }
+  | StateExpect;
 
 /** A reducer-test's `expect` as its test evaluated it: the expectation, or the panic that stopped it. */
 export type EvaluatedExpect = ReducerExpect | { kind: "unevaluated"; panic: string };
@@ -80,6 +87,28 @@ export function unevaluatedExpect(name: string, panic: string): TestResult {
   };
 }
 
+function comparePanic(name: string, expected: string, panic: string | null): TestResult {
+  // Every message contains the empty text. The checker refuses `""` in source, but an expression
+  // that evaluates to it lands here.
+  if (expected === "") {
+    return {
+      name,
+      pass: false,
+      expected: "a part of the panic's message",
+      actual: `expect.panic = ${reportText(expected)}`,
+      diffAt: "(panic)",
+    };
+  }
+  const pass = panic !== null && String(panic).includes(expected);
+  return {
+    name,
+    pass,
+    expected: panicLine(expected),
+    actual: panic === null ? "(no panic)" : panicLine(panic),
+    ...(pass ? {} : { diffAt: "(panic)" }),
+  };
+}
+
 export function compareReducerExpect(
   name: string,
   finalSlots: Record<string, unknown>,
@@ -89,25 +118,9 @@ export function compareReducerExpect(
   unhandledErr: string | null = null,
 ): TestResult {
   if (expect.kind === "panic") {
-    // Every message contains the empty text. The checker refuses `""` in source, but an expression
-    // that evaluates to it lands here.
-    if (expect.message === "") {
-      return {
-        name,
-        pass: false,
-        expected: "a part of the panic's message",
-        actual: `expect.panic = ${reportText(expect.message)}`,
-        diffAt: "(panic)",
-      };
-    }
-    const pass = panic !== null && String(panic).includes(expect.message);
-    return {
-      name,
-      pass,
-      expected: panicLine(expect.message),
-      actual: panic === null ? "(no panic)" : panicLine(panic),
-      ...(pass ? {} : { diffAt: "(panic)" }),
-    };
+    const verdict = comparePanic(name, expect.message, panic);
+    if (!verdict.pass || expect.left === undefined) return verdict;
+    return compareReducerExpect(name, finalSlots, emits, null, expect.left, unhandledErr);
   }
   if (panic !== null) return unexpectedPanic(name, reportText(expect.slots), panic);
   if (unhandledErr !== null) {

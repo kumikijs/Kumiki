@@ -26,9 +26,9 @@ const historyOf = (file: string, qname: string): string[] =>
 /** `slot.count` added, replaced, then renamed to `total`; the op ids in order. */
 const renamedFixture = (): { file: string; add: string; replace: string; rename: string } => {
   const file = seed("slot a : Int = 0\n");
-  const add = addDef(file, "slot", "count", "Int = 1");
+  const add = addDef(file, "slot", "count", "Int = 1").opId;
   const { opId: replace } = replaceDef(file, "slot.count", "Int = 2");
-  const rename = renameDef(file, "slot.count", "total");
+  const rename = renameDef(file, "slot.count", "total").opId;
   return { file, add, replace, rename };
 };
 
@@ -44,11 +44,11 @@ const removedFixture = (): {
   rename: string;
 } => {
   const file = seed("slot a : Int = 0\n");
-  const first = addDef(file, "slot", "count", "Int = 1");
+  const first = addDef(file, "slot", "count", "Int = 1").opId;
   const { opId: replace } = replaceDef(file, "slot.count", "Int = 2");
   const { opId: removed } = removeDef(file, "slot.count", false);
-  const again = addDef(file, "slot", "count", "Int = 99");
-  const rename = renameDef(file, "slot.count", "foo");
+  const again = addDef(file, "slot", "count", "Int = 99").opId;
+  const rename = renameDef(file, "slot.count", "foo").opId;
   return { file, first, replace, removed, again, rename };
 };
 
@@ -64,17 +64,17 @@ describe("history across a rename", () => {
   it("keeps the ops of an earlier definition that was removed from the new name", () => {
     // A removed definition is looked up by the name it had, so a later rename onto that name must not hide its ops.
     const file = seed("slot a : Int = 0\n");
-    const first = addDef(file, "slot", "total", "Int = 5");
+    const first = addDef(file, "slot", "total", "Int = 5").opId;
     const { opId: removed } = removeDef(file, "slot.total", false);
-    const add = addDef(file, "slot", "count", "Int = 1");
-    const rename = renameDef(file, "slot.count", "total");
+    const add = addDef(file, "slot", "count", "Int = 1").opId;
+    const rename = renameDef(file, "slot.count", "total").opId;
 
     expect(historyOf(file, "slot.total")).toEqual([first, removed, add, rename]);
   });
 
   it("follows a chain of renames back to the first name", () => {
     const { file, add, replace, rename } = renamedFixture();
-    const again = renameDef(file, "slot.total", "sum");
+    const again = renameDef(file, "slot.total", "sum").opId;
 
     expect(historyOf(file, "slot.sum")).toEqual([add, replace, rename, again]);
   });
@@ -92,31 +92,36 @@ describe("history across a rename", () => {
     addDef(file, "slot", "count", "Int = 1");
     replaceDef(file, "slot.count", "Int = 2");
     writeFileSync(file, readFileSync(file, "utf8").replace("slot count : Int = 2", ""));
-    const again = addDef(file, "slot", "count", "Int = 99");
-    const rename = renameDef(file, "slot.count", "foo");
+    const again = addDef(file, "slot", "count", "Int = 99").opId;
+    const rename = renameDef(file, "slot.count", "foo").opId;
 
     expect(historyOf(file, "slot.foo")).toEqual([again, rename]);
   });
 
   it("lists a removed definition's ops under its earlier name", () => {
     const file = seed("slot a : Int = 0\n");
-    const add = addDef(file, "slot", "count", "Int = 1");
-    const rename = renameDef(file, "slot.count", "total");
+    const add = addDef(file, "slot", "count", "Int = 1").opId;
+    const rename = renameDef(file, "slot.count", "total").opId;
     const { opId: removed } = removeDef(file, "slot.total", false);
 
     expect(historyOf(file, "slot.total")).toEqual([add, rename, removed]);
   });
 
-  it("follows a definition back to the restore that lists its old name in `with`, and no further", () => {
-    // The cascade lists `tile.Show` in `removed`: it ended the definition the restore's `with` then added under the same name.
+  it("follows a definition back through the restore that lists its old name in `with`", () => {
     const file = seed("slot a : Int = 0\nslot b : Int = 1\ntile Show = text(b.show)\n");
     const { opId: cascade, removed } = removeDef(file, "slot.b", true);
     expect(removed).toEqual(["slot.b", "tile.Show"]);
     const restore = patchRevert(file, cascade);
-    const rename = renameDef(file, "tile.Show", "View");
+    const rename = renameDef(file, "tile.Show", "View").opId;
 
-    expect(historyOf(file, "tile.View")).toEqual([restore, rename]);
+    expect(historyOf(file, "tile.View")).toEqual([cascade, restore, rename]);
     expect(historyOf(file, "tile.Show")).toEqual([cascade, restore, rename]);
+
+    // One logged before a restore said what it undoes adds a definition of its own.
+    rewriteLogEntry(file, restore, (e) => {
+      delete e.reverts;
+    });
+    expect(historyOf(file, "tile.View")).toEqual([restore, rename]);
   });
 });
 
@@ -234,7 +239,7 @@ describe("patch revert across a rename", () => {
     addDef(file, "slot", "count", "Int = 1");
     const { opId: replace } = replaceDef(file, "slot.count", "Int = 2");
     writeFileSync(file, readFileSync(file, "utf8").replace("slot count : Int = 2", ""));
-    const gave =
+    const { opId: gave } =
       how === "add"
         ? addDef(file, "slot", "count", "Int = 99")
         : renameDef(file, "slot.other", "count");
@@ -305,7 +310,7 @@ describe("patch revert across a rename", () => {
 
   it("reverts an edit made before the rename, self-references included", () => {
     const file = seed(TREE);
-    const edit = editDef(file, "type.Tree", { find: "v: Int", replace: "v: Text" });
+    const edit = editDef(file, "type.Tree", { find: "v: Int", replace: "v: Text" }).opId;
     renameDef(file, "type.Tree", "G");
 
     patchRevert(file, edit);
@@ -497,7 +502,7 @@ const CYCLE = "slot z : Int = 0\n\ntype A = { b: List(B) }\n\ntype B = { a: List
 describe("content hash of a reference cycle", () => {
   it("is the one view --hash gives, in a depends-on digest, for every member", () => {
     const file = seed(CYCLE);
-    const add = addDef(file, "type", "C", "{ a: A, b: B }");
+    const add = addDef(file, "type", "C", "{ a: A, b: B }").opId;
 
     expect(readOpLog(file).find((e) => e["op-id"] === add)?.["depends-on"]).toEqual([
       `type:A@h:${hashOf(file, "type.A")}`,
