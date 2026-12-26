@@ -42,7 +42,7 @@ import {
   type SymbolTable,
   wildcardText,
 } from "./context.ts";
-import { effectBindTypes, effectOutcomeType } from "./effect.ts";
+import { effectBindTypes, effectOutcomeType, isEffect } from "./effect.ts";
 import { checkEffectArgs, checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
 import { prim } from "./infer.ts";
@@ -159,7 +159,7 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
   if (t.testKind === "episode-test") {
     if (t.mocks?.kind === "RecordLit") {
       for (const m of t.mocks.fields) {
-        if (!sym.effects.has(m.name)) {
+        if (!isEffect(m.name, sym)) {
           errors.push({
             code: "E0104",
             kind: "undef-effect",
@@ -266,7 +266,7 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
     const mocks = isRecordValue(t.given) ? givenSection<"reducer-test">(t, "mocks") : undefined;
     if (mocks?.kind === "RecordLit") {
       for (const m of mocks.fields) {
-        if (!sym.effects.has(m.name)) {
+        if (!isEffect(m.name, sym)) {
           errors.push({
             code: "E0104",
             kind: "undef-effect",

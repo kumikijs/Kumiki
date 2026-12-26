@@ -8,7 +8,6 @@ import {
   type TypeExpr,
   type UiEventKind,
 } from "../ast.ts";
-import { BUILTIN_EFFECTS } from "../capabilities.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
 import { refType } from "../stdlib-types.ts";
 import {
@@ -27,7 +26,7 @@ import {
   type StatementScope,
   type SymbolTable,
 } from "./context.ts";
-import { effectBindTypes } from "./effect.ts";
+import { effectBindTypes, isEffect } from "./effect.ts";
 import {
   checkCondition,
   checkEffectArgs,
@@ -112,7 +111,7 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
       }
       bindLocal(ctx, b.name, type);
     });
-    if (!sym.effects.has(r.on.effect) && !BUILTIN_EFFECTS.has(r.on.effect)) {
+    if (!isEffect(r.on.effect, sym)) {
       errors.push({
         code: "E0104",
         kind: "undef-effect",
