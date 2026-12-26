@@ -31,7 +31,7 @@ tile More = button(text="more") {id: "more"}
 tile App = column(
   Tick,
   More,
-  input(bind=draft),
+  input(bind=draft, aria-label="Draft"),
   text("n=" + n.show),
   column(for s in scores text("score " + s.show)),
   column(for e in evens text("even " + e.show), for p in primes text("prime " + p.show)),
