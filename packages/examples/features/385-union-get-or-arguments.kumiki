@@ -35,5 +35,5 @@ tile App
 
 app UnionGetOrArguments
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

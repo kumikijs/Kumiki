@@ -51,7 +51,7 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | コード | kind | 層 | 機能 |
 |---|---|---|---|
 | [E0000](./errors.md#e0000-parse-error) | `parse-error` | all | コア |
-| [E0001](./errors.md#e0001-missing-404-404-is-redirect-404-in-sub-routes) | `missing-404` / `404-is-redirect` / `404-in-sub-routes` | app / tile | ルーティング |
+| [E0001](./errors.md#e0001-404-is-redirect-404-in-sub-routes-404-spelling-no-route) | `404-is-redirect` / `404-in-sub-routes` / `404-spelling` / `no-route` | app / tile | ルーティング |
 | [E0002](./errors.md#e0002-duplicate-timer-name) | `duplicate-timer-name` | app | ライフサイクル |
 | [E0003](./errors.md#e0003-missing-app) | `missing-app` | app | コア |
 | [E0004](./errors.md#e0004-duplicate-app) | `duplicate-app` | app | コア |
@@ -585,5 +585,6 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `449-form-novalidate.kumiki` | slot, reducer, tile | フォーム | [§5.2.1](./forms.md#_5-2-1-form-props) |
 | `450-state-a-panic-leaves.kumiki` | slot, effect, reducer, tile | テスト | [§8.2.4](./testing.md#_8-2-4-expecting-a-panic) [§8.5](./testing.md#_8-5-effect-mock) |
 | `451-existing-dom-contract.kumiki` | type, slot, reducer, tile, fn | 標準ライブラリ | [§2.3.1](./stdlib.md#_2-3-1-構造要素) [§2.3.10](./stdlib.md#_2-3-10-props-の共通仕様) |
+| `452-built-in-not-found.kumiki` | slot, reducer, tile, app | ルーティング | [§3.1.3](./routing.md#_3-1-3-404-is-reserved) |
 <!-- examples:end -->
 :::

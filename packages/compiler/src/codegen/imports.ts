@@ -27,7 +27,6 @@ export type RuntimeUsage = {
   tiles: string[];
   /** The parts of `mountCore` the app uses, in stable order. */
   parts: CorePart[];
-  /** True when the app actually routes — see the rules below. */
   router: boolean;
   storage: StorageHandler[];
   /** The IndexedDB effect handlers referenced by generated invokes. */
@@ -66,21 +65,24 @@ function isPageEvent(on: ReducerDef["on"]): boolean {
   return on.name !== "app.start" && on.name !== "app.error";
 }
 
-export function analyzeRuntimeUsage(
-  app: AppDef,
-  gen: GenCtx,
-  given: { themed: boolean; testkit: boolean },
-): RuntimeUsage {
-  const { reducers, effects, usedTiles, usedProps } = gen;
+function emittedNames(app: AppDef, reducers: ReducerDef[]): Set<string> {
   const emits = new Set<string>();
   for (const r of reducers) for (const e of collectEmits(r.do)) emits.add(e);
   for (const e of app.init) if (e.kind === "Call") emits.add(e.callee);
+  return emits;
+}
 
-  const families = TILE_FAMILY_ORDER.filter(
-    (f) => !isPerTileFamily(f) && [...usedTiles].some((t) => TILE_FAMILY[t] === f),
-  );
-  const tiles = [...usedTiles].filter((t) => isPerTileFamily(TILE_FAMILY[t])).sort();
-  const router =
+/**
+ * Whether the app moves between routes, has one that is not the page at `/`, or tells a path no
+ * route matches from `/`.
+ */
+export function usesRouter(
+  app: AppDef,
+  reducers: ReducerDef[],
+  usedTiles: ReadonlySet<string>,
+): boolean {
+  const emits = emittedNames(app, reducers);
+  return (
     app.caps.some((c) => c.startsWith("nav.")) ||
     emits.has("navigate") ||
     emits.has("navigate-replace") ||
@@ -88,7 +90,23 @@ export function analyzeRuntimeUsage(
     emits.has("scroll-to") ||
     usedTiles.has("link") ||
     usedTiles.has("route-outlet") ||
-    app.routes.some((r) => r.tile.startsWith(">>") || (r.path !== "/" && r.path !== "/404"));
+    reducers.some((r) => r.on.kind === "LifecycleEvent" && r.on.routePattern?.pattern === "/404") ||
+    app.routes.some((r) => r.tile.startsWith(">>") || (r.path !== "/" && r.path !== "/404"))
+  );
+}
+
+export function analyzeRuntimeUsage(
+  app: AppDef,
+  gen: GenCtx,
+  given: { themed: boolean; testkit: boolean },
+): RuntimeUsage {
+  const { reducers, effects, usedTiles, usedProps } = gen;
+  const emits = emittedNames(app, reducers);
+  const families = TILE_FAMILY_ORDER.filter(
+    (f) => !isPerTileFamily(f) && [...usedTiles].some((t) => TILE_FAMILY[t] === f),
+  );
+  const tiles = [...usedTiles].filter((t) => isPerTileFamily(TILE_FAMILY[t])).sort();
+  const router = usesRouter(app, reducers, usedTiles);
   const handlers = new Set(effects.map((e) => storageHandlerOf(e, gen)));
   const storage = STORAGE_HANDLER_ORDER.filter((h) => handlers.has(h));
   const indexed: IndexedHandler[] = [];

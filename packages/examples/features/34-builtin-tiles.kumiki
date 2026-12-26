@@ -68,5 +68,5 @@ tile App = column(
 
 app BuiltinTiles
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

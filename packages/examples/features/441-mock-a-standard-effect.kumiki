@@ -20,7 +20,7 @@ tile App = column(ShareBtn, text(told), text("entries " + entries.show)) {pad: "
 
 app MockAStandardEffect
     caps   = [notification.show, log.write]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test each-answer-runs-its-reducer =

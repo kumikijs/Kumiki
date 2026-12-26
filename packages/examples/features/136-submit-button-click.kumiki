@@ -37,5 +37,5 @@ tile App = column(LoginForm, WrapForm, ArgForm, PlainForm, text("clicks=" + clic
 
 app SubmitButtonClick
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

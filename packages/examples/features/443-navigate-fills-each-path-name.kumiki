@@ -25,5 +25,5 @@ tile Todo = column(
 
 app FilledPaths
     caps   = [nav.push]
-    routes = {"/" -> Home, "/todos/:id/:tab" -> Todo, "/404" -> Home}
+    routes = {"/" -> Home, "/todos/:id/:tab" -> Todo}
     init   = []

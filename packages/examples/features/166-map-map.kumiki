@@ -39,5 +39,5 @@ tile App = column(
 
 app MapMap
   caps   = []
-  routes = {"/" -> App, "/404" -> App}
+  routes = {"/" -> App}
   init   = []

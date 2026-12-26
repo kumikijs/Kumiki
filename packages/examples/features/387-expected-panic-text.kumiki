@@ -29,7 +29,7 @@ tile App = column(
 
 app ExpectedPanicText
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test past-the-end-panics =

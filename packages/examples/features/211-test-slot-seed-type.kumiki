@@ -54,7 +54,7 @@ tile App
 
 app TestSlotSeedType
     caps   = [storage.write]
-    routes = {"/" -> App, "/posts/:id" -> App, "/404" -> App}
+    routes = {"/" -> App, "/posts/:id" -> App}
     init   = []
 
 # `count: 5` is an `Int`, as the slot is; `None` and `Some(5)` are values of

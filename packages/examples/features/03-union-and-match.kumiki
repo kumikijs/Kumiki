@@ -24,5 +24,5 @@ tile App = column(heading(label(light)), NextBtn)
 
 app UnionAndMatch
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

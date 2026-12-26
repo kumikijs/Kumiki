@@ -27,7 +27,7 @@ tile App = column(
 
 app SlotWildcardKey
   caps   = []
-  routes = {"/" -> App, "/404" -> App}
+  routes = {"/" -> App}
   init   = []
 
 test a-slot-member = reducer-test addTag

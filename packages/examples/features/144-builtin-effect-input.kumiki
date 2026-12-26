@@ -42,5 +42,5 @@ tile About = page(heading("About page"), HomeBtn)
 
 app BuiltinEffectInput
     caps   = [nav.push, nav.replace, notification.show]
-    routes = {"/" -> Home, "/about" -> About, "/404" -> Home}
+    routes = {"/" -> Home, "/about" -> About}
     init   = []

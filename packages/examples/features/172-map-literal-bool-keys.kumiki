@@ -25,7 +25,7 @@ tile App = column(
 
 app BoolMapKeys
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test rename-writes-bool-keys = reducer-test rename

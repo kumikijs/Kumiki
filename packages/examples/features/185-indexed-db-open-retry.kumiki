@@ -36,7 +36,7 @@ tile App = column(LoadBtn, text("status: " + status)) {pad: "lg", gap: "md"}
 
 app IndexedDbOpenRetry
     caps   = [indexed.read]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
     indexed-db = {
         name:    "notes",

@@ -29,7 +29,7 @@ tile App      = column(AddBtn, ClearBtn, text("count: " + count.show), text("sta
 
 app GivenEventIsTheTrigger
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test add-counts =
