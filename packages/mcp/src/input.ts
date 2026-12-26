@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { requireSourceFile } from "@kumikijs/cli";
-import { readProgram, resolveCapabilities } from "@kumikijs/compiler/node";
+import type { RegisteredCapabilities } from "@kumikijs/compiler";
+import { readProgram, resolveCapabilityManifest } from "@kumikijs/compiler/node";
 import { z } from "zod";
 
 export const PROGRAM_PATH =
@@ -24,9 +25,9 @@ export function readSource(input: {
 export function capsForInput(input: {
   path?: string | undefined;
   capabilities?: string[] | undefined;
-}): string[] {
+}): RegisteredCapabilities {
   if (input.capabilities !== undefined) return input.capabilities;
-  return input.path ? resolveCapabilities(absPath(input.path)) : [];
+  return input.path ? resolveCapabilityManifest(absPath(input.path)) : [];
 }
 
 type CapabilityList = z.ZodOptional<z.ZodArray<z.ZodString>>;

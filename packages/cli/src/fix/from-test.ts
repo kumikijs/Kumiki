@@ -1,4 +1,4 @@
-import type { KumikiError } from "@kumikijs/compiler";
+import type { KumikiError, RegisteredCapabilities } from "@kumikijs/compiler";
 import { check, lex, parse } from "@kumikijs/compiler";
 import { readProgram } from "@kumikijs/compiler/node";
 import type { TestResult } from "@kumikijs/runtime";
@@ -146,7 +146,7 @@ export function runFixFromTest(
   path: string,
   testName: string,
   apply: boolean,
-  capabilities: string[] = [],
+  capabilities: RegisteredCapabilities = [],
   opts: { signal?: AbortSignal | undefined } = {},
 ): Promise<FixFromTestOutcome> {
   const { signal } = opts;
@@ -157,7 +157,7 @@ async function fixFromTestThisTurn(
   path: string,
   testName: string,
   apply: boolean,
-  capabilities: string[],
+  capabilities: RegisteredCapabilities,
   signal: AbortSignal | undefined,
 ): Promise<FixFromTestOutcome> {
   let store = loadSource(readProgram(path));
@@ -325,7 +325,7 @@ async function gateTestPatch(
   testName: string,
   before: readonly TestResult[],
   path: string,
-  capabilities: string[],
+  capabilities: RegisteredCapabilities,
 ): Promise<TestGateVerdict> {
   let parsed: ReturnType<typeof parse>;
   try {

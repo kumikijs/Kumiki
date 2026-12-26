@@ -1942,9 +1942,27 @@ A capability required by an effect is not declared in `app.caps`. The requiremen
 
 An entry in `app.caps` is neither a standard capability ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)) nor one registered in a `kumiki.caps.json` manifest.
 
-> `Unknown capability "<name>" in app.caps — use a standard capability or register it in kumiki.caps.json`
+> `Unknown capability "<name>" in app.caps — use a standard capability or register it in kumiki.caps.json (registered capabilities come from <manifest>)`
+>
+> `… (no kumiki.caps.json found; searched: <directory>, <directory>)`
 
-**Fix**: Use a standard capability, correct the spelling, or register the custom capability in a `kumiki.caps.json` — beside the `.kumiki` file or anywhere up to the project root. `kumiki check`, `kumiki build` and the Vite plugin name the manifest that was read, or the directories searched when none was found. See [Standard Capabilities](./stdlib.md#_2-5-standard-capabilities).
+The parenthesis names the manifest that was read, or the directories searched when there was none, nearest first. It is part of the message, so every tool that reports the error says it. A source passed as text, to an MCP tool or to the playground, has no directory to search, and the message ends before it.
+
+**Fix**: Use a standard capability, correct the spelling, or register the custom capability in a `kumiki.caps.json` — beside the `.kumiki` file or anywhere up to the project root. See [Standard Capabilities](./stdlib.md#_2-5-standard-capabilities).
+
+### W0225 `manifest-outside-project` (warning)
+
+`app.caps` names a capability that only a `kumiki.caps.json` outside any project registers: the manifest is in a directory above the `.kumiki` file, and neither that directory nor one above it holds a `package.json`.
+
+> `app.caps takes "<name>", "<name>" from <manifest>, which belongs to no project: there is no package.json beside it or above it — add one beside it if the manifest is this program's, or write the program's own manifest beside the .kumiki file`
+
+The search for a manifest stops at the project root, and a file in no project has none, so it goes on to the filesystem root ([Standard Library §2.5](./stdlib.md#_2-5-standard-capabilities)). A manifest left in a home directory then registers its capabilities for every loose `.kumiki` file below it, and the file passes here and fails with [E0302](#e0302-unknown-capability) on another machine.
+
+It is reported once, at the `app`, with every capability taken from the manifest. Nothing is reported when `app.caps` takes none of them, since the program then reads the same without the manifest, and nothing for a manifest inside a project or beside the program: next to its `.kumiki` file, or in or next to its directory when it is written in several files.
+
+Like every warning it fails neither `check` nor the build.
+
+**Fix**: Add a `package.json` beside the manifest when it is this program's, which makes that directory the project root. Otherwise put a `kumiki.caps.json` of the program's own beside the `.kumiki` file.
 
 ### E0303 `invalid-cancel-target`
 

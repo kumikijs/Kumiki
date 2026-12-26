@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import type { RegisteredCapabilities } from "@kumikijs/compiler";
 import { parseEpisodeLogText, readProgram } from "@kumikijs/compiler/node";
 import {
   type EnvDrift,
@@ -176,7 +177,7 @@ export function formatEvent(ev: ReplayEvent): string | null {
 
 export async function replayCmd(
   kumikiPath: string,
-  capabilities: string[],
+  capabilities: RegisteredCapabilities,
   opts: ReplayCmdOptions,
 ): Promise<void> {
   await ensureDom();

@@ -26,17 +26,12 @@ export function registerFix(program: Command): string {
         const apply = Boolean(options.apply);
         const fixPath = sourceFileArg(file);
         if (options.autoPatch !== undefined) {
-          const outcome = await fixFromTest(
-            fixPath,
-            options.autoPatch,
-            apply,
-            capsFor(fixPath).capabilities,
-          );
+          const outcome = await fixFromTest(fixPath, options.autoPatch, apply, capsFor(fixPath));
           const repaired = outcome.status === "already-pass" || (apply && outcome.ok);
           if (!repaired) process.exitCode = 1;
           return;
         }
-        process.exitCode = fixCmd(fixPath, apply, code, capsFor(fixPath).capabilities);
+        process.exitCode = fixCmd(fixPath, apply, code, capsFor(fixPath));
       },
     );
   return USAGE;

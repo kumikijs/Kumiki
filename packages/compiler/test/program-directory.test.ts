@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { splitFiles } from "@kumikijs/compiler";
 import {
@@ -9,7 +10,7 @@ import {
   readProgram,
   resolveCapabilityManifest,
 } from "@kumikijs/compiler/node";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { scratchRoot } from "./helpers/scratch.ts";
 
 const TMP = scratchRoot(import.meta.url);
@@ -128,6 +129,24 @@ describe("a program directory on the disk", () => {
     expect(resolveCapabilityManifest(join(dir, "app.kumiki"))).toMatchObject({
       manifestPath: join(dir, path),
       capabilities: ["telemetry.track"],
+    });
+  });
+
+  // Under the OS temp directory, which is in no project; the scratch root is inside this repository.
+  it.each([
+    ["in the directory", "near/app.kumiki", false],
+    ["beside it", "near", false],
+    ["further up", ".", true],
+  ])("says whether a manifest %s is outside any project", (_where, manifestIn, outside) => {
+    const root = mkdtempSync(join(tmpdir(), "dir-"));
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+    const program = join(root, "near/app.kumiki");
+    mkdirSync(program, { recursive: true });
+    const manifestPath = join(root, manifestIn, "kumiki.caps.json");
+    writeFileSync(manifestPath, '{"capabilities": ["telemetry.track"]}');
+    expect(resolveCapabilityManifest(program)).toMatchObject({
+      manifestPath,
+      outsideProject: outside,
     });
   });
 });

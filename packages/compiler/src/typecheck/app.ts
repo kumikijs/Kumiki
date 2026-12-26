@@ -1,6 +1,11 @@
 import { assignable, typeToString } from "../assignable.ts";
 import type { AppDef, Pos, ReducerDef, Statement, TypeExpr } from "../ast.ts";
-import { failsWithHttpError, STANDARD_CAPABILITIES } from "../capabilities.ts";
+import {
+  type CapabilityLookup,
+  failsWithHttpError,
+  type RegisteredCapabilities,
+  STANDARD_CAPABILITIES,
+} from "../capabilities.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
 import { refType } from "../stdlib-types.ts";
 import { checkAgainst, checkEmitTarget, type LiteralDomain } from "./against.ts";
@@ -23,19 +28,10 @@ export function checkApp(
   app: AppDef,
   sym: SymbolTable,
   errors: KumikiError[],
-  registeredCaps: Set<string>,
+  registered: RegisteredCapabilities,
   routeChain: RouteChainResolver,
 ): void {
-  for (const cap of app.caps) {
-    if (!STANDARD_CAPABILITIES.has(cap) && !registeredCaps.has(cap)) {
-      errors.push({
-        code: "E0302",
-        kind: "unknown-capability",
-        message: `Unknown capability "${cap}" in app.caps — use a standard capability or register it in kumiki.caps.json`,
-        pos: app.pos,
-      });
-    }
-  }
+  checkCapabilities(app, registered, errors);
   for (const r of app.routes) {
     if (r.tile.startsWith(">>")) continue; // redirect
     if (!sym.tiles.has(r.tile)) {
@@ -265,4 +261,43 @@ function checkAppTheme(app: AppDef, sym: SymbolTable, errors: KumikiError[]): vo
     message: `Reference to undefined theme "${theme.name}"`,
     pos: theme.pos,
   });
+}
+
+function checkCapabilities(
+  app: AppDef,
+  registered: RegisteredCapabilities,
+  errors: KumikiError[],
+): void {
+  const lookup = "searched" in registered ? registered : undefined;
+  const names = new Set("searched" in registered ? registered.capabilities : registered);
+  const custom = app.caps.filter((cap) => !STANDARD_CAPABILITIES.has(cap));
+  for (const cap of custom) {
+    if (names.has(cap)) continue;
+    errors.push({
+      code: "E0302",
+      kind: "unknown-capability",
+      message:
+        `Unknown capability "${cap}" in app.caps — use a standard capability or register it in kumiki.caps.json` +
+        (lookup === undefined ? "" : ` (${describeSearch(lookup)})`),
+      pos: app.pos,
+    });
+  }
+  const accepted = [...new Set(custom)].filter((cap) => names.has(cap));
+  if (lookup?.manifestPath && lookup.outsideProject && accepted.length > 0) {
+    errors.push({
+      code: "W0225",
+      kind: "manifest-outside-project",
+      message:
+        `app.caps takes ${accepted.map((cap) => `"${cap}"`).join(", ")} from ${lookup.manifestPath}, which belongs to no project: ` +
+        "there is no package.json beside it or above it — add one beside it if the manifest is this program's, or write the program's own manifest beside the .kumiki file",
+      pos: app.pos,
+      severity: "warning",
+    });
+  }
+}
+
+function describeSearch(lookup: CapabilityLookup): string {
+  return lookup.manifestPath === null
+    ? `no kumiki.caps.json found; searched: ${lookup.searched.join(", ")}`
+    : `registered capabilities come from ${lookup.manifestPath}`;
 }

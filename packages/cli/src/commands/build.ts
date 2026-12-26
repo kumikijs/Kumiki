@@ -9,7 +9,7 @@ import type { Command } from "commander";
 import type { Rolldown } from "vite";
 import { formatDiagnostic } from "../diagnostic.ts";
 import { builtinIconSubset } from "../icons.ts";
-import { capsFor, reportCapabilitySearch } from "./_shared/caps.ts";
+import { capsFor } from "./_shared/caps.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage } from "./_shared/usage.ts";
 
@@ -105,11 +105,10 @@ export async function buildCmd(
   const inputPath = sourceFileArg(inputArg);
   const outdir = resolve(process.cwd(), outdirArg);
   const source = readProgram(inputPath);
-  const caps = capsFor(inputPath);
   const baseOpts = {
     runtimeSpecifier: "./runtime/core.js",
     runtimeModulesDir: "./runtime",
-    capabilities: caps.capabilities,
+    capabilities: capsFor(inputPath),
   };
   const first = compile(source, baseOpts);
   if (first.kind === "fail") {
@@ -119,7 +118,6 @@ export async function buildCmd(
     for (const err of first.errors) {
       console.error(formatDiagnostic(err));
     }
-    reportCapabilitySearch(first.errors, caps);
     process.exitCode = 1;
     return;
   }

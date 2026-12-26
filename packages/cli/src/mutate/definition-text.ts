@@ -7,6 +7,7 @@ import {
   type Pos,
   placeOf,
   type Reference,
+  type RegisteredCapabilities,
   readsBuiltin,
   referencesIn,
   severityOf,
@@ -297,8 +298,8 @@ const capture = (read: Read, was: string | undefined, would: string): string =>
   `${read.from} names ${read.ref.name} at ${placeOf(read.pos)}, where it reads ${was ?? "no definition"} and would read ${would} instead`;
 
 /** The offsets in the source of the errors `check` reports. */
-function errorOffsets(store: Store): number[] {
-  return check(store.program, { requireApp: false }).flatMap((d) => {
+function errorOffsets(store: Store, capabilities: RegisteredCapabilities): number[] {
+  return check(store.program, { requireApp: false, capabilities }).flatMap((d) => {
     const line = severityOf(d) === "error" && d.pos ? lineSpan(store.source, d.pos.line) : null;
     return line && d.pos ? [line.start + d.pos.col - 1] : [];
   });
@@ -310,7 +311,11 @@ function errorOffsets(store: Store): number[] {
  * definition with an error, which the write repairs: `1 + random()` in an `Int` slot, once a `fn
  * random` returning one is added.
  */
-export function capturedRead(before: Store, after: Store): string | undefined {
+export function capturedRead(
+  before: Store,
+  after: Store,
+  capabilities: RegisteredCapabilities,
+): string | undefined {
   const had = buildDefIndex(before.program);
   const has = buildDefIndex(after.program);
   let errors: number[] | undefined;
@@ -325,7 +330,7 @@ export function capturedRead(before: Store, after: Store): string | undefined {
       const from = was.get(pos)?.reads ?? undefinedRead(read);
       const to = would.get(pos)?.reads ?? undefinedRead(read);
       if (from === undefined || to === undefined || from === to) continue;
-      errors ??= errorOffsets(before);
+      errors ??= errorOffsets(before, capabilities);
       if (errors.some((o) => old.range.start <= o && o < old.range.end)) break;
       return capture(read, from, to);
     }

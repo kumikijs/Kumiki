@@ -7,6 +7,7 @@ import {
   type TileDef,
   type TypeDef,
 } from "./ast.ts";
+import type { RegisteredCapabilities } from "./capabilities.ts";
 import {
   aliasTarget,
   type Expansion,
@@ -70,7 +71,7 @@ export function check(
     strictIcons?: boolean;
     strictSelectorId?: boolean;
     iconNames?: Iterable<string>;
-    capabilities?: string[];
+    capabilities?: RegisteredCapabilities;
     requireApp?: boolean;
   },
 ): KumikiError[] {
@@ -82,7 +83,7 @@ export function check(
       for (const key of Object.keys(icons)) iconDomain.add(key);
     }
   }
-  const errors = checkAll(program, new Set(opts?.capabilities ?? []), iconDomain);
+  const errors = checkAll(program, opts?.capabilities ?? [], iconDomain);
   const [first, ...extras] = program.defs.filter((d): d is AppDef => d.kind === "AppDef");
   if (first === undefined && opts?.requireApp !== false) {
     errors.push({
@@ -111,7 +112,7 @@ export function check(
 
 function checkAll(
   program: Program,
-  registeredCaps: Set<string>,
+  registeredCaps: RegisteredCapabilities,
   iconDomain: Set<string>,
 ): KumikiError[] {
   const errors: KumikiError[] = [];

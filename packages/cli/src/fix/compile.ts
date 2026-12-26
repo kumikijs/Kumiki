@@ -1,4 +1,4 @@
-import type { KumikiError, Pos } from "@kumikijs/compiler";
+import type { KumikiError, Pos, RegisteredCapabilities } from "@kumikijs/compiler";
 import {
   BUILTIN_EFFECT_CAPS,
   calleeCandidates,
@@ -485,7 +485,7 @@ export type FixPlan = {
 export function planFix(
   path: string,
   onlyCode: string | undefined,
-  capabilities: string[] = [],
+  capabilities: RegisteredCapabilities = [],
 ): FixPlan {
   const store = load(path);
   const diagnostics = check(store.program, { capabilities });
@@ -539,7 +539,7 @@ function nothingWritten(
 export function applyFixPlan(
   path: string,
   onlyCode: string | undefined,
-  capabilities: string[] = [],
+  capabilities: RegisteredCapabilities = [],
 ): FixApplyResult {
   const plan = planFix(path, onlyCode, capabilities);
   const before = readProgram(path);
@@ -609,7 +609,11 @@ function compose(
  * be what shows it an error there. Leaves out each rename that does, so that the rest of the plan is
  * written; absent when nothing can be.
  */
-function withoutExposingRenames(plan: FixPlan, before: string, capabilities: string[]) {
+function withoutExposingRenames(
+  plan: FixPlan,
+  before: string,
+  capabilities: RegisteredCapabilities,
+) {
   const attempt = (patches: CompilePatch[]) => {
     const composed = compose(before, patches);
     return { ...composed, gate: gateComposed(plan.errors, composed.after, capabilities) };
@@ -669,7 +673,7 @@ export type GateVerdict =
 export function gateComposed(
   errors: KumikiError[],
   after: string,
-  capabilities: string[] = [],
+  capabilities: RegisteredCapabilities = [],
 ): GateVerdict {
   let parsed: ReturnType<typeof parse>;
   try {

@@ -2,10 +2,11 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { parseCapabilityManifest } from "./capabilities.ts";
+import { type CapabilityLookup, parseCapabilityManifest } from "./capabilities.ts";
 import { FILE_MARK, joinFiles } from "./program-files.ts";
 
 export { parseEpisodeLogText } from "./episode-log.ts";
+export type { CapabilityLookup };
 
 /** Whether `path` is a program in several files: a directory, whose name ends in `.kumiki`. */
 export function isProgramDirectory(path: string): boolean {
@@ -92,24 +93,31 @@ export function nodeEpisodeLogReader(kumikiFilePath: string): (relPath: string) 
 /** Thrown when a `kumiki.caps.json` exists but is malformed. */
 export class CapabilityManifestError extends Error {}
 
-export type CapabilityLookup = {
-  /** The directories consulted, nearest first — what a diagnostic reports. */
-  searched: string[];
-} & ({ manifestPath: string; capabilities: string[] } | { manifestPath: null; capabilities: [] });
-
 /** Where the search stops: a project root has a `package.json`. */
 function isProjectRoot(dir: string): boolean {
   return existsSync(join(dir, "package.json"));
 }
 
+function isInProject(dir: string): boolean {
+  const parent = dirname(dir);
+  return isProjectRoot(dir) || (parent !== dir && isInProject(parent));
+}
+
 export function resolveCapabilityManifest(kumikiFilePath: string): CapabilityLookup {
   const searched: string[] = [];
-  let dir = directoryOf(resolve(kumikiFilePath));
+  const programPath = resolve(kumikiFilePath);
+  const programDirs = [directoryOf(programPath), dirname(programPath)];
+  let dir = directoryOf(programPath);
   for (;;) {
     searched.push(dir);
     const manifestPath = join(dir, "kumiki.caps.json");
     if (existsSync(manifestPath)) {
-      return { capabilities: readManifest(manifestPath), manifestPath, searched };
+      return {
+        capabilities: readManifest(manifestPath),
+        manifestPath,
+        outsideProject: !programDirs.includes(dir) && !isInProject(dir),
+        searched,
+      };
     }
     const parent = dirname(dir);
     if (isProjectRoot(dir) || parent === dir) {
@@ -135,12 +143,6 @@ function readManifest(manifestPath: string): string[] {
   const result = parseCapabilityManifest(raw);
   if (!result.ok) throw new CapabilityManifestError(`${manifestPath}: ${result.error}`);
   return result.manifest.capabilities;
-}
-
-export function describeCapabilitySearch(lookup: CapabilityLookup): string {
-  return lookup.manifestPath === null
-    ? `no kumiki.caps.json found (searched: ${lookup.searched.join(", ")})`
-    : `registered capabilities come from ${lookup.manifestPath}`;
 }
 
 export function resolveCapabilities(kumikiFilePath: string): string[] {

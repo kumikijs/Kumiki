@@ -141,6 +141,7 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [W0224](./errors.md#w0224-unknown-style-token-warning) | `unknown-style-token` | tile | スタイル |
 | [E0301](./errors.md#e0301-missing-capability) | `missing-capability` | effect | 標準ライブラリ |
 | [E0302](./errors.md#e0302-unknown-capability) | `unknown-capability` | app | 標準ライブラリ |
+| [W0225](./errors.md#w0225-manifest-outside-project-warning) | `manifest-outside-project` | app | 標準ライブラリ |
 | [E0303](./errors.md#e0303-invalid-cancel-target) | `invalid-cancel-target` | effect | HTTP/Storage |
 | [E0304](./errors.md#e0304-derived-slot) | `derived-slot` | slot | コア |
 | [E0305](./errors.md#e0305-fn-impurity) | `fn-impurity` | fn | コア |
