@@ -14,7 +14,7 @@ import {
   userPanicInfo,
 } from "./panic.ts";
 import { reconcileTree } from "./reconcile.ts";
-import { makeReconcileDiag } from "./reconcile-diag.ts";
+import { makeReconcileDiag, quietSink } from "./reconcile-diag.ts";
 import {
   fromLogger,
   holdsCaughtPanic,
@@ -162,7 +162,8 @@ export function mountCore(
   );
   if (unbuilt.length > 0) return mountUnstartable(target, unbuilt, options);
   const episode: EpisodeLogger | null = options.episodeLogger ?? null;
-  const diag = options.onDiagnostic ? makeReconcileDiag(options.onDiagnostic, options) : undefined;
+  const onDiagnostic = options.onDiagnostic ? quietSink(options.onDiagnostic) : undefined;
+  const diag = onDiagnostic ? makeReconcileDiag(onDiagnostic, options) : undefined;
   if (!app.live) {
     app.live = {};
     seedSlotDefaults(app.live, app.slots);
@@ -623,6 +624,7 @@ export function mountCore(
     );
     const outer = emittingFor;
     emittingFor = move;
+    effects?.announce(result.emits);
     try {
       for (const emit of result.emits) {
         step(() => {
@@ -651,6 +653,7 @@ export function mountCore(
     app,
     providers: options.providers,
     episode,
+    onDiagnostic,
     applyReducer,
     fireAppError,
   });

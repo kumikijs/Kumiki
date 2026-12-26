@@ -272,7 +272,17 @@ export type ReconcileFallback =
 
 export type NeverEqualCause = "non-plain-object" | "nan" | "function-identity";
 
+/**
+ * Why the id an `http.cancel` named can have named no request, by its effect's name: the app has no
+ * such effect, an emit yields no id of that form under its policy, or no emit ran under its key
+ * while requests under other keys, `running`, are in flight.
+ */
+export type UnmatchableCancel =
+  | { reason: "unknown-effect" | "policy-mismatch"; effect: string }
+  | { reason: "key-never-run"; effect: string; running: string[] };
+
 export type RuntimeDiagnostic =
+  | ({ kind: "unmatchable-cancel"; targetId: string } & UnmatchableCancel)
   | (DiagnosticSite & { kind: "reconcile-fallback" } & ReconcileFallback)
   | (DiagnosticSite & {
       kind: "never-equal-prop";
@@ -352,6 +362,7 @@ export type EffectHost = {
   app: AppShape;
   providers: Record<string, CapabilityProvider> | undefined;
   episode: EpisodeLogger | null;
+  onDiagnostic: ((d: RuntimeDiagnostic) => void) | undefined;
   /** Runs a reducer a result reached; `escaped` takes each throw past its body. */
   applyReducer: (
     reducer: ReducerSpec,
@@ -367,6 +378,11 @@ export type EffectHost = {
 };
 
 export type EffectRuns = {
+  /**
+   * Takes a reducer's batch before the first of its emits is dispatched: the batch's slot writes
+   * have committed, so a reducer one emit runs can already cancel a later one by the id kept of it.
+   */
+  announce(emits: readonly EmitSpec[]): void;
   dispatch(emit: EmitSpec): void;
   /** Runs the app's `init` entries. */
   init(): void;

@@ -140,7 +140,7 @@ function printDiagnostics(report: SmokeReport, write: (line: string) => void): v
     .sort((a, b) => b[1] - a[1])
     .map(([reason, n]) => `${reason} ×${n}`)
     .join(", ");
-  write(`  reconcile diagnostics: ${summary}`);
+  write(`  runtime diagnostics: ${summary}`);
 }
 
 /** Compile + mount + drive a scenario; return the structured trace. */

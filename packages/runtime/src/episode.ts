@@ -71,6 +71,8 @@ export type EpisodeStep =
   | {
       kind: "effect-cancel";
       targetId: string;
+      /** An `http.cancel` that found nothing to release; absent on a cancel that did release. */
+      released?: false;
       /** As on `effect-end`, for a cancel that releases an emit's `effect-start`. */
       answers?: number;
       ts: number;
@@ -219,7 +221,11 @@ export type EpisodeLogger = {
    * episode is the open one. The call handed back closes the scope and settles the episode.
    */
   recordEffectEnd(token: string, name: string, result: "ok" | "err", value: unknown): () => void;
-  recordEffectCancel(targetId: string): void;
+  /**
+   * Record, on the open episode, what an `http.cancel` emit named and whether anything was
+   * `released`, by default something was.
+   */
+  recordEffectCancel(targetId: string, released?: boolean): void;
   /**
    * Release the request `token` names without a result: record `effect-cancel` (`targetId = name`)
    * on the episode that claimed its `effect-start`, and settle that episode. Called for a claimed
@@ -572,10 +578,15 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
       if (token !== "") ending.set(token, exit);
       return exit;
     },
-    recordEffectCancel(targetId) {
+    recordEffectCancel(targetId, released = true) {
       const ep = topEpisode();
       if (!ep) return;
-      ep.steps.push({ kind: "effect-cancel", targetId, ts: now() });
+      ep.steps.push({
+        kind: "effect-cancel",
+        targetId,
+        ...(released ? {} : { released }),
+        ts: now(),
+      });
     },
     cancelPendingEffect(token, name) {
       const ep = inflight.get(token);

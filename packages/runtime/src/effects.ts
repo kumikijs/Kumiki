@@ -19,14 +19,17 @@ import {
   own,
   panicInfo,
   type ReducerSpec,
+  type RuntimeDiagnostic,
   reportPanic,
   reportRefusedEmit,
   reportUnhandledEffectError,
   rethrowCollected,
   shownResult,
+  type UnmatchableCancel,
   valueEqual,
 } from "./core.ts";
 import { STANDARD_EFFECTS } from "./standard-effects.ts";
+
 /** The effects of a mounted app: what its reducers and its `init` emit, run, and their results handed back. */
 export function startEffects(host: EffectHost): EffectRuns {
   const { app, episode, applyReducer, fireAppError } = host;
@@ -93,8 +96,9 @@ export function startEffects(host: EffectHost): EffectRuns {
     handleRefusedEmit,
     handleLaunchThrow,
     episode ? (effect, input) => episode.recordEffectStart(effect, input) : undefined,
-    episode ? (targetId) => episode.recordEffectCancel(targetId) : undefined,
+    episode ? (targetId, released) => episode.recordEffectCancel(targetId, released) : undefined,
     episode ? (token, name) => episode.cancelPendingEffect(token, name) : undefined,
+    host.onDiagnostic,
   );
 
   // No reducer body emits an `app.init` entry, so this reads its key, and reports here what
@@ -112,6 +116,7 @@ export function startEffects(host: EffectHost): EffectRuns {
   }
 
   return {
+    announce: dispatcher.announce,
     dispatch: dispatcher.dispatch,
     init() {
       for (const entry of app.init) dispatchInitEntry(entry);
@@ -201,6 +206,36 @@ export function isGatedCap(cap: string): boolean {
   return cap !== "" && cap !== "http.cancel";
 }
 
+/** Why no emit can have yielded `id`, or nothing when one may have, `keysRun` being those that ran. */
+function unmatchable(
+  id: string,
+  effects: AppShape["effects"],
+  keysRun: ReadonlySet<string>,
+  inflight: Iterable<string>,
+): UnmatchableCancel | undefined {
+  const at = id.search(/[:#]/);
+  const effect = at < 0 ? id : id.slice(0, at);
+  const eff = own(effects, effect);
+  if (!eff) return { reason: "unknown-effect", effect };
+  const perKey = eff.policy?.kind === "latest-per-key";
+  const yielded =
+    eff.policy?.kind === "latest" ? id === `${effect}:_` : id.charAt(at) === (perKey ? ":" : "#");
+  if (!yielded) return { reason: "policy-mismatch", effect };
+  if (!perKey || keysRun.has(id)) return undefined;
+  const running = [...inflight].filter((other) => other.startsWith(`${effect}:`));
+  return running.length > 0 ? { reason: "key-never-run", effect, running } : undefined;
+}
+
+/** Every `Text` in `value`, a Map's keys included. */
+function* textsIn(value: unknown): Generator<string> {
+  if (typeof value === "string") yield value;
+  if (typeof value !== "object" || value === null) return;
+  for (const [key, part] of Object.entries(value)) {
+    yield key;
+    yield* textsIn(part);
+  }
+}
+
 /** `emit` carrying the key its effect's `latest-per-key` policy reads, as a reducer body's emit does. */
 function withPolicyKey(eff: Pick<EffectSpec, "policy"> | undefined, emit: EmitSpec): EmitSpec {
   const p = eff?.policy;
@@ -209,6 +244,11 @@ function withPolicyKey(eff: Pick<EffectSpec, "policy"> | undefined, emit: EmitSp
 }
 
 type Dispatcher = {
+  /**
+   * Hand over a reducer's batch before dispatching the first of its emits: the batch's slot writes
+   * have committed, so a reducer one emit runs can already cancel a later one by the id kept of it.
+   */
+  announce(emits: readonly EmitSpec[]): void;
   dispatch(emit: EmitSpec): void;
   dispose(): void;
 };
@@ -226,8 +266,9 @@ function makeEffectDispatcher(
   onRefusal: (effect: string, why: EmitRefusal, token?: string) => void,
   onThrow: (effect: string, e: unknown, token?: string) => void,
   onLaunch?: (effect: string, input: unknown) => string,
-  onCancel?: (targetId: string) => void,
+  onCancel?: (targetId: string, released: boolean) => void,
   onPolicyCancel?: (token: string, effectName: string) => void,
+  onDiagnostic?: (d: RuntimeDiagnostic) => void,
 ): Dispatcher {
   type Timer = ReturnType<typeof setTimeout>;
   type TimerEntry =
@@ -267,6 +308,16 @@ function makeEffectDispatcher(
     queues: new Map(),
     releasing: new Map(),
   };
+  // The ids `latest-per-key` emits ran under, kept only for a sink to be told from.
+  const keysRun = new Set<string>();
+  // One a slot already holds as the app mounts can be an emit's of the mount its value came from:
+  // the one before a hot reload, or the server's.
+  if (onDiagnostic) {
+    for (const text of textsIn(app.live)) {
+      const effect = own(app.effects, text.slice(0, Math.max(0, text.indexOf(":"))));
+      if (effect?.policy?.kind === "latest-per-key") keysRun.add(text);
+    }
+  }
   // Set by `dispose`, so an emit that reaches the dispatcher afterwards (a reducer's later emits,
   // when an invoke disposed the app during its dispatch) launches nothing.
   let disposed = false;
@@ -359,7 +410,17 @@ function makeEffectDispatcher(
     }
   };
 
+  const noteKey = (eff: EffectSpec, id: string): void => {
+    if (onDiagnostic && eff.policy?.kind === "latest-per-key") keysRun.add(id);
+  };
+
   return {
+    announce(emits: readonly EmitSpec[]): void {
+      for (const emit of emits) {
+        const eff = own(app.effects, emit.effect);
+        if (eff && emit.id !== undefined) noteKey(eff, emit.id);
+      }
+    },
     dispatch(emit: EmitSpec): void {
       if (disposed) return;
       const eff = own(app.effects, emit.effect);
@@ -371,8 +432,6 @@ function makeEffectDispatcher(
       }
       if (eff.cap === "http.cancel") {
         const named = String(emit.args[0] ?? "");
-        // The episode records a cancel only when it released something; the reducer step's
-        // `emits` already names the cancel effect.
         let released = false;
         if (named.length > 0) {
           const target = state.absorbedBy.get(named) ?? named;
@@ -404,12 +463,17 @@ function makeEffectDispatcher(
           if (state.releasing.delete(target)) released = true;
           settle(target);
         }
-        if (released) onCancel?.(named);
+        onCancel?.(named, released);
+        if (onDiagnostic && !released && named.length > 0) {
+          const why = unmatchable(named, app.effects, keysRun, state.inflight.keys());
+          if (why) onDiagnostic({ kind: "unmatchable-cancel", targetId: named, ...why });
+        }
         return;
       }
       const input = emit.args[0];
       const policy = eff.policy ?? { kind: "default" as const };
       const id = emitId(eff, emit);
+      noteKey(eff, id);
       if (policy.kind === "once") {
         // A list, not a keyed table: no text key holds `==`, under which a File equals only itself
         // and NaN equals nothing.

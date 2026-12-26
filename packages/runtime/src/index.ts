@@ -125,6 +125,7 @@ export {
   type TileRenderer,
   type TileRenderers,
   tokenRef,
+  type UnmatchableCancel,
   userPanicInfo,
 } from "./core.ts";
 export { type DispatchTarget, dispatchFault } from "./dispatch-check.ts";
