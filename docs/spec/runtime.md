@@ -1011,8 +1011,8 @@ While an episode waits on an effect, no episode begun after it reaches `onEpisod
 ```bash
 kumiki replay <input.kumiki> --from-log <log.jsonl>           # replay every episode in the log
 kumiki replay <input.kumiki> --from-log <log> <episode-id>    # replay one episode by id
-kumiki replay <input.kumiki> --from-log <log> \               # repeatable; each entry follows
-  --mock 'loadUser: from-log' --mock 'persist: ignore'        # §8.6's mock grammar
+kumiki replay <input.kumiki> --from-log <log> \
+  --mock 'loadUser: from-log' --mock 'persist: ignore'        # repeatable; each entry follows §8.6's mock grammar
 kumiki replay <input.kumiki> --from-log <log> --until-step 5  # stop after the 5th observed step
 ```
 
