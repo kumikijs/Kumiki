@@ -295,9 +295,11 @@ reducer 名がどの `reducer` 定義も指していない。名指す箇所は 
 
 ### E0104 `undef-effect` / `init-not-effect-call`
 
-`emit` の対象、または reducer が `on=<effect>.ok(…)` / `.err(…)` で待ち受ける effect が、未定義の effect を指している。セレクタの綴りを間違えると、その reducer は誰も生成しない結果を待ち続けることになり、完了しない effect と区別がつかない。`app.init` のエントリも同じ経路で検証される — 文法上これは effect 呼び出しであり（[§1.12](./language.md#_1-12-アプリエントリ-app)）、ケイパビリティ検査も引数型検査も同様に適用され、組み込み effect（`toast` / `navigate` / `log` 等）も同じく使える。テストの `given.event.type` を effect の結果として書いたもの（`type: persist.err`）も、トリガと同じくその effect を名指し、effect の名前の位置で同じ検査を受ける（[テスト §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)）。この検査が無ければ、そこで綴りを間違えた effect や改名された effect も `ok` になっていた。
+`emit` の対象、または reducer が `on=<effect>.ok(…)` / `.err(…)` で待ち受ける effect が、未定義の effect を指している。セレクタの綴りを間違えると、その reducer は誰も生成しない結果を待ち続けることになり、完了しない effect と区別がつかない。`app.init` のエントリも同じ経路で検証される — 文法上これは effect 呼び出しであり（[§1.12](./language.md#_1-12-アプリエントリ-app)）、ケイパビリティ検査も引数型検査も同様に適用され、組み込み effect（`toast` / `navigate` / `log` 等）も同じく使える。テストの `given.event.type` を effect の結果として書いたもの（`type: persist.err`）も、トリガと同じくその effect を名指し、effect の名前の位置で同じ検査を受ける（[テスト §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)）。この検査が無ければ、そこで綴りを間違えた effect や改名された effect も `ok` になっていた。テストの `mocks` のキーも effect を名指す。プログラムが宣言したものでも[標準 effect](./stdlib.md#_2-6-標準-effect) でもよく（[テスト §8.5](./testing.md#_8-5-effect-mock)）、メッセージは専用のものになる。
 
 > `Reference to undefined effect "<name>"`
+>
+> `Mock targets undefined effect "<name>"`
 
 init エントリは名前が大文字で始まるかどうかによらず effect を呼び出すので、大文字始まりの名前を括弧付きで書いたもの（`Audit(0)`、`Audit()`）は `emit` の後と同じくその名前の effect であり、effect を名指さないものは `Some(1)` も含めて `nope(1)` と同じく `undef-effect` になる。そもそも呼び出しですらない init エントリは、裸で書いた名前（`Audit`、`None`、`load`）も含めて kind `init-not-effect-call` になる。コード生成には落とす先が無く、この診断が無かった頃は init 配列に `null` を出力し、dispatcher が mount 時にそこから `.effect` を読んで、位置情報の無い生の `TypeError` でアプリが死んでいた。
 

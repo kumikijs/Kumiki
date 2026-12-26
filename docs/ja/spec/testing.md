@@ -31,7 +31,7 @@ test-expr ::= reducer-test | tile-test | episode-test | property-test
 | `given.event.type`（effect の結果 `<effect>.<outcome>` のとき） | effect（宣言されたもの、または標準 effect）と、その 2 つの結果の一方 | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call)、[E0108](./errors.md#e0108-undef-member) |
 | `given.event.type` と `target` | テストが走らせる reducer のいずれかが実行されるイベントと、その reducer のトリガが対象とするもの：tile、または timer の `name=` | [E0716](./errors.md#e0716-test-event-mismatch) |
 | `expect.effects` の要素 | effect（宣言されたもの、または標準 effect） | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
-| `given.mocks` のキー | effect | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
+| `mocks` のキー（`reducer-test` のものも `episode-test` のものも） | effect（宣言されたもの、または標準 effect） | [E0104](./errors.md#e0104-undef-effect-init-not-effect-call) |
 | すべての式——slot の値、`given.in`、`expect.panic`、`invariant`、モックのペイロード、`episode-test` の `expect` | 式レイヤの規則どおり | E0103 / E0116 など |
 | `expect.panic` | `Text`（テストが求める panic メッセージの一部）。`""` は書けない | [E0201](./errors.md#e0201-type-mismatch)、[E0718](./errors.md#e0718-test-expects-nothing) |
 | `episode-test` の `expect` の `no-panics` / `no-errors` | リテラルの `true` | [E0201](./errors.md#e0201-type-mismatch)、[E0718](./errors.md#e0718-test-expects-nothing) |
@@ -440,7 +440,7 @@ test loadUser-success =
         }
 ```
 
-`mocks: {effect-name: ok(value) | err(error) | delay(ms, ok(value))}` で任意の effect の結果を差し替える。
+`mocks: {effect-name: ok(value) | err(error) | delay(ms, ok(value))}` で任意の effect の結果を差し替える。[標準 effect](./stdlib.md#_2-6-標準-effect)（`toast`、`log`、`navigate` など）の結果も差し替えられる。標準 effect は `Unit` を返すので、`mocks: {toast: ok(())}` が `toast.ok` の reducer を走らせる。mock のキーは、宣言されたものか標準の effect を名指さなければならない（そうでなければ **E0104**）。
 
 outcome は payload を 1 つ運ぶので、`ok(...)` と `err(...)` はちょうど 1 つの引数を取る。`Unit` の側ではそれは `()` であり、`in=Unit` の effect の emit のように `ok()` とは書かず、`ok(())` と書く。`delay(...)` はちょうどミリ秒と outcome 1 つを取る。それ以外の個数はその呼び出しでの [E0213](./errors.md#e0213-call-arity-mismatch)（`Mock "<form>" for "<effect>" expects <n> argument(s) but got <m>`）である。検査がなければ、余分な引数は何も言わずに捨てられ、足りない payload は `null` として `.ok` / `.err` reducer に届く。そのとき `err()` は、`Text` で失敗する `storage.*`・`session.*`・`indexed.*` の effect ではテキスト `"null"` を、それ以外では `null` そのものを届けることになる。`Unit` の側の `()` も `null` なので、そこでの検査は書き方を `ok(())` 1 つに保つ。呼び出しの個数が誤っていても、どの引数の名前も解決され、`delay` の個数を超えた outcome は呼び出しではなく outcome として読まれる。payload を effect の `out=` の片側に照らすのは、その呼び出しの個数が正しいときだけである。`episode-test` の `ok(...)` / `err(...)`（[§8.6](#_8-6-episode-replay)）も同じ規則に従う。`delay` のミリ秒は数なので、その `delay` の呼び出しの個数が正しいときにだけ `Int` に照らす。`delay("2s", ok(()))` は `"2s"` での [E0201](./errors.md#e0201-type-mismatch) であり、そこに `true` や `1.5` を書いても同じである。`delay(ms, …)` は直ちに解決する。テストでは時間が仮想で実際には待たず、結果は emit 順に処理するので、`0` や負の数を含め、どの `Int` も通り、`Duration.s(2)` のような `Duration` もミリ秒の数なので通る（[標準ライブラリ §2.2.9](./stdlib.md#_2-2-9-duration)）。
 
