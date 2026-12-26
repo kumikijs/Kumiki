@@ -18,6 +18,7 @@ type KumikiError = {
   endedScope?: NestedScopeKind;   // E0103 のみ：名前を宣言したスコープが、参照より前に終わっている
   laterScope?: NestedScopeKind;   // E0103 のみ：名前を宣言するスコープが、参照より後に始まる
   untaggedType?: string;          // E0116 の `undef-variant` のみ：タグが書かれた位置で宣言された、union でない型
+  nearestSection?: string;        // E0714 のみ：キーを書き換える先の、ただ 1 つのセクション
 };
 
 type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-expr";
@@ -31,7 +32,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 
 チェッカのコードは `packages/compiler/src/typecheck.ts` と `packages/compiler/src/typecheck/` 配下のモジュールから発行され、`E0000` は `packages/compiler/src/compile.ts` の `parseFailure` が組み立て、上記 2 つのツールがそれを呼ぶ。
 
-診断のなかには、どの修正が当てはまるか、あるいはどれも当てはまらないかを示すフィールドを持つものがあり、`kumiki fix` はメッセージではなくそのフィールドを読んで修正を選ぶ：[E0129](#e0129-unrendered-arg) の `unrendered`、[E0218](#e0218-for-over-non-list) の `accessor`、[E0103](#e0103-undef-ref-undef-slot) の `endedScope` または `laterScope`、[E0116](#e0116-undef-call-undef-variant-undef-qualifier) の `undef-variant` の `untaggedType` である。どれも当てはまらない診断には現れないので、フィールドがないことにも意味がある。たとえばスコープのフィールドをどちらも持たない E0103 は、ただの綴り間違いとして読まれる。MCP ツールの JSON はそのフィールドを診断にそのまま載せるので、クライアントはメッセージの文面を照合せず、フィールドからどの修正が当てはまるかを見分けられる。
+診断のなかには、どの修正が当てはまるか、あるいはどれも当てはまらないかを示すフィールドを持つものがあり、`kumiki fix` はメッセージではなくそのフィールドを読んで修正を選ぶ：[E0129](#e0129-unrendered-arg) の `unrendered`、[E0218](#e0218-for-over-non-list) の `accessor`、[E0103](#e0103-undef-ref-undef-slot) の `endedScope` または `laterScope`、[E0116](#e0116-undef-call-undef-variant-undef-qualifier) の `undef-variant` の `untaggedType`、[E0714](#e0714-test-section-unknown) の `nearestSection` である。どれも当てはまらない診断には現れないので、フィールドがないことにも意味がある。たとえばスコープのフィールドをどちらも持たない E0103 は、ただの綴り間違いとして読まれる。MCP ツールの JSON はそのフィールドを診断にそのまま載せるので、クライアントはメッセージの文面を照合せず、フィールドからどの修正が当てはまるかを見分けられる。
 
 ## コード体系
 
@@ -89,9 +90,10 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 | `E0306` | なし | `E` を `Text` に書き換えること自体は機械的だが、古い `E` に合わせて書かれた `.err` の読み取り（`$e.message`、`$e.code`）もメッセージに合わせて書き直す必要があり、それらのフィールドで何を得たかったかはユーザの意図である。 |
 | `E0307` | なし | `out=` を `Result(T, HttpError)` に書き換えること自体は機械的だが、古い `E` に合わせて書かれたテストの mock（`Text` に対する `err("boom")`）も `HttpError` に書き直す必要があり、プログラムが自身の `E` に何を持たせたかったかはユーザの意図である。 |
 | `E0210` | なし | 型引数の追加はユーザの意図の合成であり、静的修復の外側にある。 |
+| `E0714` | あり | キーを、メッセージが提案するセクションに書き換える。候補はテストの種別と節ごとの閉じた一覧である。診断はそのセクションを `nearestSection` に持ち、これがなければ修正を出さない：近いセクションがないか同じ近さのものが 2 つあるとき、キーがセクションの名前で始まるもっと長い名前（`slots-not`）であるとき、キーがテストのもう一方の節のセクションであるとき、その節がそのセクションをすでに書いているか 2 度綴り間違えているとき、`panic` が別のセクションと並ぶことになるとき。書き換えによってセクションの中のエラーがチェッカーに見えるようになるなら、その書き換えだけをスキップ理由 `e0714-section-has-errors` で外し、残りのパッチを書き込む。 |
 | その他 | なし | 現時点では自動修復の対象外（よくある形が見つかれば issue を立てること）。 |
 
-上の近傍名の提案は、すべて 1 つの順位付けである。書かれた名前から Levenshtein 距離で最も近い候補を、その距離が 2 以下、または名前の長さの 4 分の 1（切り上げ）以下であるときに残す。名前空間がプログラム自身の名前と並べて組み込みの名前を持つ場合（`E0104`・`E0116`・`E0117`）、同じ距離ならプログラムが宣言した名前が組み込みの名前に優先する：`Filtre` は宣言された `Filter` からも組み込みの `File` からも 2 編集であり、パッチは `Filter` を書く。パッチを書くのは候補が 1 つだけ残ったときに限る。2 つ以上残れば**同点**である — `count` は `countA` からも `countB` からも 1 編集 — どちらを意図したかはプログラムのどこにも書かれていないので、`kumiki fix` はどちらも書かず、その診断を理由 `close-names-tied` 付きのスキップとして報告し、同点の候補をソート順でスキップの `candidates` に挙げる。それが最初のスキップなら、`kumiki_auto_patch` の `no-patch` の結果も同じ `reason` と `candidates` を持つ。検証ティアの未知の reducer のメッセージは、代わりに同点の候補をすべて挙げる：どの reducer も指さない `{dispatch}` ステップ（[テスト §8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification)）は `no reducer named "add" — did you mean "addA" or "addB"?` で失敗する。
+上の近傍名の提案は、すべて 1 つの順位付けである（`E0714` は短い閉じた一覧から独自の規則で選ぶ。省略形も受け付け、同点のときは候補を挙げずにスキップする）。書かれた名前から Levenshtein 距離で最も近い候補を、その距離が 2 以下、または名前の長さの 4 分の 1（切り上げ）以下であるときに残す。名前空間がプログラム自身の名前と並べて組み込みの名前を持つ場合（`E0104`・`E0116`・`E0117`）、同じ距離ならプログラムが宣言した名前が組み込みの名前に優先する：`Filtre` は宣言された `Filter` からも組み込みの `File` からも 2 編集であり、パッチは `Filter` を書く。パッチを書くのは候補が 1 つだけ残ったときに限る。2 つ以上残れば**同点**である — `count` は `countA` からも `countB` からも 1 編集 — どちらを意図したかはプログラムのどこにも書かれていないので、`kumiki fix` はどちらも書かず、その診断を理由 `close-names-tied` 付きのスキップとして報告し、同点の候補をソート順でスキップの `candidates` に挙げる。それが最初のスキップなら、`kumiki_auto_patch` の `no-patch` の結果も同じ `reason` と `candidates` を持つ。検証ティアの未知の reducer のメッセージは、代わりに同点の候補をすべて挙げる：どの reducer も指さない `{dispatch}` ステップ（[テスト §8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification)）は `no reducer named "add" — did you mean "addA" or "addB"?` で失敗する。
 
 失敗した `test` からの振る舞い修復（`kumiki fix --auto-patch <test-name>`）は別のティアで、失敗した leaf を一意のソース位置まで辿れる場合に機能する：
 
@@ -2208,6 +2210,8 @@ test typo-section =
 > `` Unknown section "<name>" in a|an <kind> `<given>` — "<name>" is an `expect` section (accepted: <その種別の集合>) ``
 
 受理される集合は常に示す。最も近い名前が答えでない場合の答えがそれだからであり、語彙は 3 語しかないので推測より安い——同じ距離の候補が 2 つあるときは何も提示しない。テストの*もう一方*の節のセクション名（`given` に書かれた `effects` など）は、綴り間違いではなく位置の間違いとして報告する。名前は正しく場所が違うのであって、距離の規則には言えないことである。
+
+診断は提案するセクションを `nearestSection` に持ち、`kumiki fix` はキーをそれに書き換える。メッセージが何も提案しないとき、このフィールドはない。キーがセクションの綴り間違いや省略形ではなく、別のことを述べているかもしれないもっと長い名前であるときもない：`{slots-not: {count: 0}}` には `slots` が提案されるが、書き換えればテストは逆のことを主張してしまう。書き換えると同じセクションを 2 度書くことになる（[E0008](#e0008-duplicate-clause-duplicate-key-duplicate-field-duplicate-param-duplicate-variant)）ときもない：節が提案先のセクションをすでに持つ（`{slot: …, slots: …}`）か、2 つのキーがどちらもそれに最も近い（`{slot: …, slotz: …}`）場合である。その節で `panic` が別のセクションと並ぶことになるとき（[E0717](#e0717-test-expect-conflict)）もない。チェッカーは知らないセクションの中を読まないので、書き換えによってそこのエラーが見えるようになることがある。そのとき `kumiki fix` はそのキーをそのまま残し、ほかのパッチを書き込む。
 
 未知キーの*中*の名前は解決しない：存在しないセクションに属する名前は、最初の間違いを直した瞬間に消える位置に出る 2 つ目の診断になるからである。そこでもなお報告されるのは、どこに書かれていても間違っているもの——`given` の中のワイルドカードはどのセクションでも [E0109](#e0109-test-wildcard-misuse) であり、セクション名を直しても残る。
 

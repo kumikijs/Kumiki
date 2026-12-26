@@ -63,6 +63,16 @@ export function leavesOrigin(target: string): boolean {
 }
 
 /**
+ * Whether `history` can take `target` on `page`: a URL on the page's origin, under its scheme. An
+ * opaque origin, as a sandboxed frame's is, is no target's own, and a `blob:` URL is not the page's
+ * though it carries the page's origin.
+ */
+export function onOriginOf(page: Pick<URL, "origin" | "protocol">, target: URL): boolean {
+  if (target.origin === "null") return false;
+  return target.origin === page.origin && target.protocol === page.protocol;
+}
+
+/**
  * `path`, built from a template that names a path, written so the URL parser still reads a path
  * where an empty parameter has left it naming an origin: `//evil.com` as `/.//evil.com`, as
  * `resolveTarget` writes a path that begins `//`, and `https:x` as `./https:x`.

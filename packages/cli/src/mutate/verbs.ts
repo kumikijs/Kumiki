@@ -30,6 +30,7 @@ import {
 import { enforceLock } from "./locks.ts";
 import {
   type DefSpec,
+  type LogOptions,
   logOp,
   type OpLogOptions,
   opLogPath,
@@ -57,7 +58,7 @@ export function addDef(
 export function addDefs(
   path: string,
   defs: readonly [DefSpec, ...DefSpec[]],
-  options: OpLogOptions = {},
+  options: LogOptions = {},
 ): string {
   enforceLock(path, `${defs[0].layer}.${defs[0].name}`);
   return withWriteLock(path, () => addDefsLocked(path, defs, options));
@@ -66,7 +67,7 @@ export function addDefs(
 function addDefsLocked(
   path: string,
   defs: readonly [DefSpec, ...DefSpec[]],
-  options: OpLogOptions,
+  options: LogOptions,
 ): string {
   for (const d of defs) {
     if (!isDefinitionName(d.name)) {
@@ -92,7 +93,7 @@ export function replaceDef(
   path: string,
   qname: string,
   body: string,
-  options: OpLogOptions = {},
+  options: LogOptions = {},
 ): ReplaceResult {
   requireSourceFile(path);
   enforceLock(path, qname);
@@ -103,7 +104,7 @@ function replaceDefLocked(
   path: string,
   qname: string,
   body: string,
-  options: OpLogOptions,
+  options: LogOptions,
 ): ReplaceResult {
   enforceLock(path, qname);
   const store = load(path);
@@ -146,7 +147,7 @@ export function removeDef(
   path: string,
   qname: string,
   cascade: boolean,
-  options: OpLogOptions = {},
+  options: LogOptions = {},
 ): RemoveResult {
   requireSourceFile(path);
   enforceLock(path, qname);
@@ -157,7 +158,7 @@ function removeDefLocked(
   path: string,
   qname: string,
   cascade: boolean,
-  options: OpLogOptions,
+  options: LogOptions,
 ): RemoveResult {
   enforceLock(path, qname);
   const store = load(path);
@@ -199,7 +200,7 @@ export function removeSet(
   path: string,
   set: RemovedNames,
   cascade: boolean,
-  options: OpLogOptions = {},
+  options: LogOptions = {},
 ): RemoveResult {
   enforceLock(path, set[0]);
   return withWriteLock(path, () => removeSetLocked(path, load(path), set, cascade, options));
@@ -210,7 +211,7 @@ function removeSetLocked(
   store: Store,
   set: RemovedNames,
   cascade: boolean,
-  options: OpLogOptions,
+  options: LogOptions,
 ): RemoveResult {
   enforceLock(path, set[0]);
   const missing = set.filter((q) => !store.byQName.has(q));
@@ -261,7 +262,7 @@ export function renameDef(
   path: string,
   qname: string,
   newName: string,
-  options: OpLogOptions = {},
+  options: LogOptions = {},
 ): string {
   requireSourceFile(path);
   enforceLock(path, qname);
@@ -272,7 +273,7 @@ function renameDefLocked(
   path: string,
   qname: string,
   newName: string,
-  options: OpLogOptions,
+  options: LogOptions,
 ): string {
   enforceLock(path, qname);
   const store = load(path);
