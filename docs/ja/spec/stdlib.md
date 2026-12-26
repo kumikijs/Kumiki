@@ -804,7 +804,7 @@ effect scroll-to   in={x: Int, y: Int}  out=Unit
 effect confirm     cap=notification.show  in={title: Text, message: Text, onYes: ReducerRef, onNo: ReducerRef}  out=Unit
 ```
 
-`ReducerRef` は reducer の名前をそのまま書いたもの（`onYes: doDelete`）で、ランタイムが名前で dispatch する。プログラムが書ける型ではなく、この `in=` にだけ現れる。reducer の名前でない裸の名前は [E0103](./errors.md#e0103-undef-ref-undef-slot)、それ以外の値は [E0202](./errors.md#e0202-emit-arg-type-mismatch) である。
+`ReducerRef` は reducer の名前をそのまま書いたもの（`onYes: doDelete`）で、ランタイムが名前で dispatch する。呼び出しを書く場所が `emit`、`app.init` の要素、`expect.effects` の引数のどれであっても、またレコードが `if`・`match`・`let … in` の分岐に書かれていても、reducer の名前として読むので、同名の slot を指すことはない。プログラムが書ける型ではなく、この `in=` にだけ現れる。reducer の名前でない裸の名前は [E0103](./errors.md#e0103-undef-ref-undef-slot)、それ以外の値は [E0202](./errors.md#e0202-emit-arg-type-mismatch) である。
 
 ネイティブの `confirm` ではなくモーダルダイアログの tile として描画され、答えは戻り値ではなく reducer に届く。ダイアログは常にランタイム自身のものである。`notification.show` のホスト provider が置き換えるのはトーストであり、`confirm` には届かない（[§2.5](#_2-5-standard-capabilities)）。→ [ライフサイクル §7.6](./lifecycle.md#_7-6-confirmation-dialogs)。
 

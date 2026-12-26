@@ -255,6 +255,15 @@ export function builtinFieldOmittable(
   );
 }
 
+/** Whether `field` of the argument `effect` takes names a reducer, so a bare name there is no value. */
+export function fieldNamesReducer(effect: string, field: string): boolean {
+  const inType = BUILTIN_EFFECTS.get(effect)?.inType;
+  return (
+    inType?.kind === "TypeRecord" &&
+    inType.fields.some((f) => f.name === field && f.type === REDUCER_REF)
+  );
+}
+
 /** Each standard effect's capability, read off `BUILTIN_EFFECTS`. */
 export const BUILTIN_EFFECT_CAPS: ReadonlyMap<string, string | null> = new Map(
   [...BUILTIN_EFFECTS].map(([name, e]) => [name, e.cap]),

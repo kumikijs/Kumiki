@@ -11,7 +11,7 @@ import { refType } from "../stdlib-types.ts";
 import { checkAgainst, checkEmitTarget, type LiteralDomain } from "./against.ts";
 import { type Ctx, type KumikiError, pureScope, type SymbolTable } from "./context.ts";
 import { effectBindTypes } from "./effect.ts";
-import { checkExpr, fits, pushMismatch } from "./expr.ts";
+import { checkEffectArgs, checkExpr, fits, pushMismatch } from "./expr.ts";
 import { walkStatements } from "./expr-walk.ts";
 import { container, prim } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
@@ -86,8 +86,8 @@ export function checkApp(
       continue;
     }
     checkEmitTarget(e.callee, e.args, sym, errors, initCtx, e.pos);
+    checkEffectArgs(e.callee, e.args, sym, errors, initCtx);
     for (const a of e.args) {
-      checkExpr(a, sym, errors, initCtx);
       for (const hop of routeReachedThroughCalls(a, sym, routeChain)) {
         errors.push({
           code: "E0120",

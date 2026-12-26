@@ -830,7 +830,7 @@ The dialog the runtime renders carries `data-kumiki-confirm` (the marker a test 
 effect confirm     cap=notification.show  in={title: Text, message: Text, onYes: ReducerRef, onNo: ReducerRef}  out=Unit
 ```
 
-`ReducerRef` is a reducer's name written bare (`onYes: doDelete`), which the runtime dispatches by name. It is not a type a program can write; it exists only in this `in=`. A bare name that is not a reducer's is [E0103](./errors.md#e0103-undef-ref-undef-slot), and any other value there is [E0202](./errors.md#e0202-emit-arg-type-mismatch).
+`ReducerRef` is a reducer's name written bare (`onYes: doDelete`), which the runtime dispatches by name. It is read as one wherever the call is written, in an `emit`, an `app.init` entry and an `expect.effects` argument, and in each branch of an `if`, a `match` or a `let … in` that gives the record, so a slot of the same name is never what it means. It is not a type a program can write; it exists only in this `in=`. A bare name that is not a reducer's is [E0103](./errors.md#e0103-undef-ref-undef-slot), and any other value there is [E0202](./errors.md#e0202-emit-arg-type-mismatch).
 
 Rendered as a modal dialog tile rather than the native `confirm`, and it delivers its answer to a reducer rather than returning one. The dialog is always the runtime's own: a host provider for `notification.show` replaces the toast and does not reach `confirm` ([§2.5](#_2-5-standard-capabilities)). → [Lifecycle §7.6](./lifecycle.md#_7-6-confirmation-dialogs).
 
