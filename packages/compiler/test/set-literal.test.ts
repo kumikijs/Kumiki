@@ -325,7 +325,7 @@ describe("a test's expected effect argument and mocked result", () => {
   it("are checked against the effect's in= type and its out= halves", () => {
     expect(
       diagnostics(
-        `effect save cap=storage.write in=Set(Text) out=Result(Set(Int), Text)
+        `effect save cap=storage.write in=Set(Text) out=Result(Set(Int), Text) map-request={key: "k", value: $1}
 slot w : Set(Text) = []
 reducer go on=ui.click(Btn) do= emit save(w)
 test t = reducer-test go

@@ -23,7 +23,7 @@ tile Shell
     sub-routes     = {"/reports/daily" -> Report}
     = column(ClearBtn, route-outlet()) {pad: "md", gap: "sm"}
 
-tile Home = column(link("daily report", href="/reports/daily"))
+tile Home = column(link("daily report", to="/reports/daily"))
 
 # The list the report reads the head of is empty from here on.
 reducer clear on=ui.click(ClearBtn) do=
