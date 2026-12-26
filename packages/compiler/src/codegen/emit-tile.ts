@@ -79,7 +79,11 @@ export function genRouteTile(tile: TileDef, gen: GenCtx, where: string, fill?: s
   );
   if (placesOneNode(tile, gen)) return tree;
   gen.usedTiles.add("box");
-  return `({ kind: "box", children: _childrenByPlace(${JSON.stringify(tile.name)}, ${tree}), props: {} })`;
+  const placed: TileArg = {
+    kind: "TileArg",
+    value: { kind: "Ref", name: tile.name, pos: tile.pos },
+  };
+  return `({ kind: "box", children: ${childrenJs("box", [placed], tile.name, [tree], gen)}, props: {} })`;
 }
 
 /** Whether `def`, its `error-boundary` fallback in its place included, is one node whatever it reads. */
@@ -336,6 +340,7 @@ function tileCallJs(
   const name = t.name;
   const keyJs = keyFor(t, ctx);
   const loopKeyJs = keyJs === null && implicitKey ? readKey(implicitKey) : null;
+  if (keyJs !== null || loopKeyJs !== null) gen.usedProps.add("key");
   const wrap = (lit: string): string => {
     if (keyJs !== null) return `_wk(${lit}, ${keyJs})`;
     return loopKeyJs === null ? lit : `_lk(${lit}, ${loopKeyJs})`;
@@ -739,7 +744,17 @@ function collectChildren(
     if (named) push(a, userTileCallJs(named.call, named.def, gen, ctx, enclosingTiles));
     else if (v.kind === "Ref") parts.push("null");
   }
-  if (!gen.holdsKeys(container, args)) return `..._children(${parts.join(", ")})`;
-  const scope = JSON.stringify(nameOf(namesIn(gen).calls, t).name);
-  return `..._childrenByPlace(${[scope, ...parts].join(", ")})`;
+  return `...${childrenJs(container, args, nameOf(namesIn(gen).calls, t).name, parts, gen)}`;
+}
+
+/** The list of a container's children, the ones beside a node that has a key known by their place. */
+function childrenJs(
+  container: string,
+  args: readonly TileArg[],
+  scope: string,
+  parts: readonly string[],
+  gen: GenCtx,
+): string {
+  if (!gen.holdsKeys(container, args)) return `_children(${parts.join(", ")})`;
+  return `_childrenByPlace(${[JSON.stringify(scope), ...parts].join(", ")})`;
 }

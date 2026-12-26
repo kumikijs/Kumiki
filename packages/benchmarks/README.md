@@ -11,6 +11,7 @@ benchmarks/
 ├── bundle-size/            # How many bytes does each example app ship?
 │   ├── measure.mjs         #   build every app (--bundle / --minify) → raw / gzip / brotli
 │   ├── compare.mjs         #   base vs head as Markdown (the CI comment)
+│   ├── budget.mjs          #   fails when an app is over its bytes in budget.json (a CI step)
 │   └── report.mjs          #   pure counting + rendering (+ report.test.mjs, measure.test.mjs)
 ├── reactivity/             # How costly is a re-render? (runtime baseline)
 │   ├── reactivity-cost.mjs #   nodes created + render time across app sizes
@@ -64,9 +65,14 @@ pnpm --filter @kumikijs/benchmarks measure:bundle                       # table 
 node packages/benchmarks/bundle-size/measure.mjs --out head.json        # also write the report
 node packages/benchmarks/bundle-size/measure.mjs --root ../other-checkout --out base.json
 node packages/benchmarks/bundle-size/compare.mjs base.json head.json   # base vs head, Markdown
+node packages/benchmarks/bundle-size/budget.mjs head.json               # exits 1 when over budget
 ```
 
-Requires the checkout's runtime built (`pnpm --filter @kumikijs/runtime build`, or a whole `pnpm build`): `kumiki build` copies its prebuilt `dist/modules`, while the CLI and compiler run from `src`. `--root` measures another checkout with that checkout's own CLI and runtime, which is how the `Bundle size` workflow (`.github/workflows/bundle-size.yml`) compares a PR's merge commit against its first parent (the base-branch commit it was merged onto) and posts the table as a PR comment. The workflow is informational, and no test caps the size: a PR's growth is read from this table.
+Requires the checkout's runtime built (`pnpm --filter @kumikijs/runtime build`, or a whole `pnpm build`): `kumiki build` copies its prebuilt `dist/modules`, while the CLI and compiler run from `src`. `--root` measures another checkout with that checkout's own CLI and runtime, which is how the `Bundle size` workflow (`.github/workflows/bundle-size.yml`) compares a PR's merge commit against its first parent (the base-branch commit it was merged onto) and posts the table as a PR comment.
+
+`budget.json` maps an app to the most bytes its gzipped `--bundle` build may take, and the workflow fails a PR that takes one over it. Only the counter has a budget: it uses the least of the runtime, so its size is what every app pays before it uses anything. An app with no budget can grow freely, and its growth is read from the table.
+
+When a PR is over budget, first look at whether the bytes belong in every app. Runtime code that only some apps reach should be one of the parts `mountCore` is handed (`CoreParts` in `packages/runtime/src/core/types.ts`), which the compiler imports only for an app that uses it (`CORE_PARTS` in `packages/compiler/src/builtins.ts`). When every app does need them, raise the number in `budget.json` in the same PR, to the measured size plus a few hundred bytes, and say in the PR description what the bytes buy.
 
 ## Reactivity cost (runtime re-render baseline)
 

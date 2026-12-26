@@ -1,4 +1,4 @@
-import { applyTransition } from "./motion.ts";
+import { getRenderingApp } from "./rendering.ts";
 import { stateStyleSheet } from "./style-root.ts";
 import {
   currentTheme,
@@ -250,7 +250,7 @@ export function applyContainerProps(el: HTMLElement, props?: TileProps, kind?: s
   if (!props) return;
   setDecls(el, propStyleDecls(props, pickForViewport, kind));
   applyStateStyles(el, props);
-  applyTransition(el, props);
+  getRenderingApp()?._motion?.applyTransition(el, props);
 }
 
 let stateStyleSeq = 0;

@@ -1,22 +1,14 @@
-import {
-  handlerForStatus,
-  reducersReached,
-  resultPayload,
-  type StatusHandlers,
-  statusHandler,
-} from "../core/effects.ts";
-import { leftToThePage, standardEffectCap } from "../core/standard-effects.ts";
+import { seedInitialValues } from "../core/initial.ts";
+import { refusedEmitRecord } from "../core/panic.ts";
+import { emptyRoute } from "../core/route.ts";
+import { refusedWrites } from "../core/slot-write.ts";
 import {
   _setPathHelper,
-  batchRejections,
   bindLabel,
-  CLAIMS_START_AT_EMIT,
   type EffectSpec,
   type EmitRefusal,
   type EnvRead,
-  emptyRoute,
   entryKey,
-  isGatedCap,
   KumikiPanic,
   type PanicCategory,
   type PanicCauseLink,
@@ -25,18 +17,26 @@ import {
   panicInfo,
   type ReducerSpec,
   type RefinementNaming,
-  type RefinementRejection,
-  refusedEmitRecord,
+  type RefusedWrite,
   reportRejectedBatch,
-  seedInitialValues,
   slotAccepts,
-  standInValue,
   userPanicInfo,
   valueEqual,
-  withEnvReplay,
 } from "../core.ts";
 import { noReducerNamed, noSlotNamed } from "../dispatch-check.ts";
+import {
+  CLAIMS_START_AT_EMIT,
+  handlerForStatus,
+  isGatedCap,
+  reducersReached,
+  resultPayload,
+  type StatusHandlers,
+  standInValue,
+  statusHandler,
+} from "../effects.ts";
+import { withEnvReplay } from "../env-replay.ts";
 import { writtenValues } from "../joined-writes.ts";
+import { leftToThePage, standardEffectCap } from "../standard-effects.ts";
 import type {
   EpisodeBindStep,
   EpisodeLogEntry,
@@ -615,11 +615,11 @@ export function executeEpisode(
 
   const writeSlots = (
     reducerName: string,
-    res: { slots?: Record<string, unknown>; rejected?: RefinementRejection[] } | undefined,
+    res: { slots?: Record<string, unknown>; rejected?: RefusedWrite[] } | undefined,
   ): { name: string; before: unknown; after: unknown }[] | null => {
-    const rejected = batchRejections(res, app.slots);
-    if (rejected.length > 0) {
-      reportRejectedBatch(reducerName, rejected);
+    const refused = refusedWrites(res, app.slots);
+    if (refused.length > 0) {
+      reportRejectedBatch(reducerName, refused, app.slots);
       return null;
     }
     const diffs: { name: string; before: unknown; after: unknown }[] = [];

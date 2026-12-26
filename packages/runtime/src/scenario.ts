@@ -8,8 +8,9 @@ import {
   readControl,
   type StepFault,
 } from "./control-check.ts";
-import { reportPanic, standInValue } from "./core.ts";
+import { reportPanic } from "./core.ts";
 import { dispatchFault } from "./dispatch-check.ts";
+import { standInValue } from "./effects.ts";
 import type { EpisodeLogger } from "./episode.ts";
 import type { AppShape, CaughtPanic, EffectResult, RuntimeDiagnostic } from "./index.ts";
 import { mount } from "./index.ts";

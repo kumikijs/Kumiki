@@ -1,11 +1,5 @@
-import {
-  attrValue,
-  type BindSegment,
-  bindLabel,
-  commonAttrDecls,
-  type TileNode,
-  type TileProps,
-} from "../core.ts";
+import { commonAttrDecls } from "../core/style.ts";
+import { attrValue, type BindSegment, bindLabel, type TileNode, type TileProps } from "../core.ts";
 import { styleAttr } from "./style.ts";
 
 const VOID_TAGS = new Set(["br", "hr", "img", "input"]);

@@ -45,7 +45,7 @@ describe("spinner builtin", () => {
   let root: HTMLElement;
   beforeEach(() => {
     root = freshRoot();
-    document.getElementById("kumiki-animations")?.remove();
+    document.getElementById("kumiki-spinner")?.remove();
   });
   afterEach(() => {
     root.remove();
@@ -63,7 +63,7 @@ describe("spinner builtin", () => {
 
   it("injects kumiki-spin keyframes, the spinner rule, and reduced-motion handling", () => {
     mount(spinnerApp(), root);
-    const css = document.getElementById("kumiki-animations")?.textContent ?? "";
+    const css = document.getElementById("kumiki-spinner")?.textContent ?? "";
     expect(css).toContain("@keyframes kumiki-spin");
     expect(css).toContain('[data-kumiki-tile="spinner"]');
     expect(css).toMatch(/prefers-reduced-motion[^}]*\{[^}]*spinner/s);

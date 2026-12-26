@@ -1,7 +1,7 @@
 import type { BindReader, PathSegment, TilePatchers, TileRenderers } from "./core.ts";
 import {
   currentTheme,
-  ensureAnimationStyles,
+  ensureSpinnerStyles,
   failedRefinement,
   getRenderingApp,
   getRenderingView,
@@ -77,7 +77,7 @@ function defaultFieldError(pred: string, args: (number | string)[]): string {
 
 export const statusTiles: TileRenderers = {
   spinner(node) {
-    ensureAnimationStyles();
+    ensureSpinnerStyles();
     const span = document.createElement("span");
     span.dataset.kumikiTile = "spinner";
     span.setAttribute("role", "status");

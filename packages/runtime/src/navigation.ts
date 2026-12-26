@@ -1,6 +1,6 @@
-import { collectThrows, rethrowCollected } from "./collect-throws.ts";
 import {
   type AppShape,
+  collectThrows,
   type HoldLeave,
   type LocationLike,
   NONE,
@@ -8,7 +8,8 @@ import {
   type RouteEntry,
   type Router,
   type RoutingImpl,
-} from "./types.ts";
+  rethrowCollected,
+} from "./core.ts";
 
 /** How a move was made: a `navigate`, a `navigate-replace`, or Back or Forward. */
 type NavSource = "push" | "replace" | "pop";
@@ -54,8 +55,8 @@ export type Navigation = {
 export function createNavigation(deps: {
   app: AppShape;
   slots: Record<string, unknown>;
-  routing: RoutingImpl | undefined;
-  router: Router | null;
+  routing: RoutingImpl;
+  router: Router;
   /** Where an in-page jump looks up the element its hash names. */
   root: Node;
   /**
@@ -83,8 +84,7 @@ export function createNavigation(deps: {
   let entered = false;
 
   /** What the throws of one move count as, named by the route it set out for. */
-  const movingTo = (route: ParsedRoute): string =>
-    `throws moving to ${routing ? routing.href(route) : route.path}`;
+  const movingTo = (route: ParsedRoute): string => `throws moving to ${routing.href(route)}`;
 
   /**
    * Whether `route` is still the route shown. A move made while another runs, such as a
@@ -129,14 +129,13 @@ export function createNavigation(deps: {
 
   /** Keep where the window is as where `route`'s URL was left. */
   const leaveScrollAt = (route: ParsedRoute): void => {
-    if (!routing || typeof window === "undefined") return;
+    if (typeof window === "undefined") return;
     const x = typeof window.scrollX === "number" ? window.scrollX : 0;
     const y = typeof window.scrollY === "number" ? window.scrollY : 0;
     scrollSaved.set(routing.href(route), { x, y });
   };
 
   function syncRouteFromLocation(): void {
-    if (!routing || !router) return;
     const gen = ++generation;
     const source = lastNavSource;
     // A navigation while a move is held replaces it. The held move never committed, so this one
@@ -221,7 +220,7 @@ export function createNavigation(deps: {
       return;
     }
     // `replace` notifies no subscriber, so the leave guard does not run again.
-    if (routing) router?.replace(routing.href(p.oldRoute));
+    router.replace(routing.href(p.oldRoute));
     slots.route = p.oldRoute;
     render();
   }
@@ -232,7 +231,7 @@ export function createNavigation(deps: {
    * guard holds has not moved the app, but has still set how the next move is made.
    */
   function scrollInto(route: ParsedRoute, source: NavSource): () => void {
-    const saved = source === "pop" ? scrollSaved.get(routing?.href(route) ?? "") : undefined;
+    const saved = source === "pop" ? scrollSaved.get(routing.href(route)) : undefined;
     return () => {
       if (typeof window === "undefined" || typeof window.scrollTo !== "function") return;
       if (findRouteEntry(route)?.scrollRestoration === false) return;
@@ -248,7 +247,7 @@ export function createNavigation(deps: {
    */
   function restoreScrollFor(route: ParsedRoute): (() => void) | null {
     if (findRouteEntry(route)?.scrollRestoration === false) return () => undefined;
-    const saved = scrollSaved.get(routing?.href(route) ?? "");
+    const saved = scrollSaved.get(routing.href(route));
     if (!saved || typeof window === "undefined" || typeof window.scrollTo !== "function") {
       return null;
     }
@@ -257,14 +256,13 @@ export function createNavigation(deps: {
 
   return {
     navigate(path, replace) {
-      if (!router) return;
       lastNavSource = replace ? "replace" : "push";
       if (replace) router.replace(path);
       else router.push(path);
       syncRouteFromLocation();
     },
     back() {
-      router?.back();
+      router.back();
     },
     // Only a guard's own modal holds the move (`HoldLeave` has the rule), and only until a
     // navigation made while the guards run replaces it: one within the route runs no guards and so
@@ -278,7 +276,7 @@ export function createNavigation(deps: {
       return (outcome) => resolveLeave(move, outcome);
     },
     start() {
-      if (!routing || !router || !app.routes || app.routes.length === 0) return;
+      if (!app.routes || app.routes.length === 0) return;
       if (typeof history !== "undefined" && "scrollRestoration" in history) {
         try {
           history.scrollRestoration = "manual";

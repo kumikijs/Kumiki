@@ -1,4 +1,5 @@
-import { type RefinementFailure, showRefinementFailure } from "./core.ts";
+import type { RefinementFailure } from "./core.ts";
+import { showRefinementFailure } from "./core.ts";
 
 /**
  * What `Decoder.Json(T)` lowers to: given a parsed value, the `T` it read from it, built anew and

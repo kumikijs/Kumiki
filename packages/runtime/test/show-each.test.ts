@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { _stdlibCore, type ShowShape } from "../src/stdlib.ts";
+import type { ShowShape } from "../src/stdlib.ts";
+import * as _stdlibCore from "../src/stdlib.ts";
 
 const HI = new TextEncoder().encode("hi");
 

@@ -1,6 +1,6 @@
 import type { EffectResult } from "./core.ts";
 import { decodeChecked, decodeOf } from "./effects-decode.ts";
-import { _stdlibCore } from "./stdlib.ts";
+import { None, Some } from "./stdlib.ts";
 
 export type IndexedDbStore = { name: string; key: string; indexes?: string[] };
 export type IndexedDbCfg = {
@@ -110,11 +110,11 @@ async function pointRead(
     const db = await openDb(cfg);
     const tx = db.transaction(input.store, "readonly");
     const value = await reqToPromise(tx.objectStore(input.store).get(input.key));
-    if (value === undefined) return { kind: "ok", value: _stdlibCore.None };
-    if (decode === "none") return { kind: "ok", value: _stdlibCore.Some(null) };
+    if (value === undefined) return { kind: "ok", value: None };
+    if (decode === "none") return { kind: "ok", value: Some(null) };
     const checked = decodeChecked(decode, value);
     if (!checked.ok) return { kind: "err", value: checked.message };
-    return { kind: "ok", value: _stdlibCore.Some(checked.value) };
+    return { kind: "ok", value: Some(checked.value) };
   } catch (e) {
     return { kind: "err", value: String(e) };
   }

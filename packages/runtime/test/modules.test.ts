@@ -16,9 +16,10 @@ import {
   sessionClear as indexSessionClear,
   storageClear as indexStorageClear,
   mount,
+  mountCore as mountWithEveryPart,
 } from "../src/index.ts";
-import { routing } from "../src/router.ts";
-import { _stdlibCore } from "../src/stdlib.ts";
+import { createNavigation, routing } from "../src/router.ts";
+import * as _stdlibCore from "../src/stdlib.ts";
 import { _stdlibTest } from "../src/testkit.ts";
 import { collectionTiles } from "../src/tiles-collection.ts";
 import { inputTiles } from "../src/tiles-input.ts";
@@ -103,6 +104,60 @@ describe("mountCore with explicit tile registries", () => {
   });
 });
 
+describe("mountCore's parts", () => {
+  const announcing = (): AppShape =>
+    appOf({
+      caps: ["log.write"],
+      slots: { said: { value: false } },
+      reducers: [
+        {
+          name: "say",
+          event: { kind: "ui", ev: "click" },
+          apply: () => ({ slots: { said: true }, emits: [{ effect: "log", args: ["hi"] }] }),
+        },
+      ],
+      root: () => ({ kind: "text", text: "app" }),
+    });
+  const say = (app: AppShape): void =>
+    (app as AppShape & { _dispatch: (n: string, el: unknown) => void })._dispatch("say", {});
+
+  it("names the effect a reducer emitted when the core was handed no effects", () => {
+    const app = announcing();
+    const handle = mountCore(app, target, { tiles: textTiles });
+    expect(() => say(app)).toThrow('"log" was emitted in a build without effects');
+    expect(app.live?.said).toBe(true);
+    handle.dispose();
+  });
+
+  it("renders keyed children again, and says why, when the core was handed no keyed pass", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const app = announcing();
+    app.root = () => ({
+      kind: "column",
+      children: [{ kind: "text", text: app.live?.said ? "after" : "before", key: "only" }],
+    });
+    for (const r of app.reducers) r.apply = () => ({ slots: { said: true }, emits: [] });
+    const handle = mountCore(app, target, { tiles: { ...layoutTiles, ...textTiles } });
+    say(app);
+    expect(target.textContent).toBe("after");
+    expect(errors.mock.calls.flat().map(String).join()).toContain(
+      'a "column" has keyed children in a build without keyed reconciling',
+    );
+    errors.mockRestore();
+    handle.dispose();
+  });
+
+  it("are all brought by the package's own mountCore", async () => {
+    const logged = vi.spyOn(console, "log").mockImplementation(() => {});
+    const app = announcing();
+    const handle = mountWithEveryPart(app, target, { tiles: textTiles });
+    say(app);
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledWith("[kumiki]", "hi"));
+    logged.mockRestore();
+    handle.dispose();
+  });
+});
+
 describe("mountCore routing seam", () => {
   it("works without the router module for a routeless app (no nav effects registered)", () => {
     const app = appOf({
@@ -135,6 +190,7 @@ describe("mountCore routing seam", () => {
     });
     const handle = mountCore(app, target, {
       tiles: { ...layoutTiles, ...textTiles },
+      createNavigation,
       routing,
       router: "memory",
     });

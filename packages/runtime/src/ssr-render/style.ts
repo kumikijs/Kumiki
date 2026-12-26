@@ -1,11 +1,5 @@
-import {
-  gridTracks,
-  pickBaseValue,
-  propStyleDecls,
-  type StyleDecl,
-  type TileNode,
-  type TileProps,
-} from "../core.ts";
+import { pickBaseValue, propStyleDecls } from "../core/style.ts";
+import { gridTracks, type StyleDecl, type TileNode, type TileProps } from "../core.ts";
 import { FIELDSET_RESET } from "../tiles/input/fieldset.ts";
 
 const COVER_PARENT: StyleDecl[] = [

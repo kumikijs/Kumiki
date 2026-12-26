@@ -14,6 +14,8 @@ import {
 } from "./core.ts";
 import { BASE_ORIGIN, keptAPath, leavesOrigin, onOriginOf, resolveTarget } from "./route-target.ts";
 
+export { createNavigation } from "./navigation.ts";
+
 function historyRouter(): Router {
   return {
     read: () => ({ pathname: location.pathname, search: location.search, hash: location.hash }),

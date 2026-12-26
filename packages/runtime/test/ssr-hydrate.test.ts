@@ -1,13 +1,7 @@
 import type { AppShape, CapabilityProvider, MountedApp, MountOptions } from "@kumikijs/runtime";
-import {
-  _stdlibCore,
-  createEpisodeLogger,
-  hydrate,
-  mount,
-  renderToString,
-  routing,
-} from "@kumikijs/runtime";
+import { createEpisodeLogger, hydrate, mount, renderToString, routing } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import * as _stdlibCore from "../src/stdlib.ts";
 import { bareApp, lifecycleReducer, userTile } from "./helpers/app.ts";
 import { captureConsole } from "./helpers/console.ts";
 import { freshRoot } from "./helpers/dom.ts";

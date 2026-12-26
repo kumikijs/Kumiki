@@ -1,10 +1,17 @@
 import {
   type AppShape,
+  applyAppMeta,
+  type CoreParts,
+  type MountHandle,
   type MountOptions,
-  mountCore,
+  mountCore as mountParts,
+  reconcileKeyed,
+  reportRejectedBatch,
   type TilePatchers,
   type TileRenderers,
+  theming,
 } from "./core.ts";
+import { startEffects } from "./effects.ts";
 import { installConfirm } from "./effects-confirm.ts";
 import { httpFetch } from "./effects-http.ts";
 import { indexedDelete, indexedQuery, indexedRead, indexedWrite } from "./effects-indexed.ts";
@@ -17,9 +24,11 @@ import {
   storageWrite,
 } from "./effects-storage.ts";
 import { installToast } from "./effects-toast.ts";
-import { routing } from "./router.ts";
+import { motion } from "./motion.ts";
+import { listenPageEvents } from "./page-events.ts";
+import { createNavigation, routing } from "./router.ts";
 import type { RenderToStringResult } from "./ssr.ts";
-import { _stdlibCore } from "./stdlib.ts";
+import { _stdlibCore } from "./stdlib-object.ts";
 import { _stdlibTest } from "./testkit.ts";
 import { collectionPatchers, collectionTiles } from "./tiles-collection.ts";
 import { inputPatchers, inputTiles } from "./tiles-input.ts";
@@ -53,6 +62,10 @@ export {
   type StepFault,
   StepRefusal,
 } from "./control-check.ts";
+export { beginEnvRecord, endEnvScope, withEnvRecord } from "./core/env.ts";
+export { showRefinementPath } from "./core/refinement.ts";
+export { emptyRoute } from "./core/route.ts";
+export { putSlot } from "./core/types.ts";
 export {
   _setPathHelper,
   type AppShape,
@@ -61,8 +74,6 @@ export {
   type BindSegment,
   type BuiltinEffectName,
   type BuiltinInstaller,
-  beginEnvRecord,
-  beginEnvReplay,
   bindLabel,
   type CapabilityProvider,
   type CapabilityRegistry,
@@ -77,14 +88,11 @@ export {
   type EnvScopeOutcome,
   type EnvScopeReport,
   type EventHandler,
-  emptyRoute,
-  endEnvScope,
   isPanic,
   KumikiPanic,
   type LocationLike,
   type MountedApp,
   type MountOptions,
-  mountCore,
   type NavContext,
   type NeverEqualCause,
   type OutletFill,
@@ -95,7 +103,6 @@ export {
   type ParsedRoute,
   type PathSegment,
   panicInfo,
-  putSlot,
   type ReconcileFallback,
   type ReconcileFallbackReason,
   type RedirectEntry,
@@ -111,7 +118,6 @@ export {
   resolveApp,
   type SlotMeta,
   type SsrSnapshot,
-  showRefinementPath,
   slotAccepts,
   type Theme,
   type ThemeValue,
@@ -125,8 +131,6 @@ export {
   tokenRef,
   type UnmatchableCancel,
   userPanicInfo,
-  withEnvRecord,
-  withEnvReplay,
 } from "./core.ts";
 export { type DispatchTarget, dispatchFault } from "./dispatch-check.ts";
 export { installConfirm } from "./effects-confirm.ts";
@@ -154,6 +158,7 @@ export {
   defineKumikiElement,
   type KumikiElementOptions,
 } from "./element.ts";
+export { beginEnvReplay, withEnvReplay } from "./env-replay.ts";
 export {
   type BindWrite,
   createEpisodeLogger,
@@ -220,7 +225,7 @@ export {
   renderToString,
 } from "./ssr.ts";
 export { renderTileToString } from "./ssr-render.ts";
-export { _stdlibCore, type KeyKind, type ShowShape } from "./stdlib.ts";
+export type { KeyKind, ShowShape } from "./stdlib.ts";
 export {
   ConstraintRefusal,
   constraintFault,
@@ -274,11 +279,27 @@ const allTilePatchers: TilePatchers = {
   ...statusPatchers,
 };
 
-export function mount(
+const coreParts: CoreParts = {
+  startEffects,
+  createNavigation,
+  motion,
+  theming,
+  applyAppMeta,
+  reportRejectedBatch,
+  reconcileKeyed,
+  listenPageEvents,
+};
+
+/** `mount` for a host that brings its own tiles, routing and effect installers. */
+export function mountCore(
   app: AppShape,
   target: HTMLElement,
   options: MountOptions = {},
-): ReturnType<typeof mountCore> {
+): MountHandle {
+  return mountParts(app, target, { ...options, ...coreParts });
+}
+
+export function mount(app: AppShape, target: HTMLElement, options: MountOptions = {}): MountHandle {
   return mountCore(app, target, {
     ...options,
     hostTileKinds: options.hostTileKinds ?? Object.keys(options.tiles ?? {}),
@@ -296,7 +317,7 @@ export function hydrate(
   target: HTMLElement,
   rendered: Pick<RenderToStringResult, "snapshot" | "bootstrapEpisode">,
   options: MountOptions = {},
-): ReturnType<typeof mountCore> {
+): MountHandle {
   if (rendered?.snapshot?.kumiki !== 1) {
     return mount(app, target, { ...options, served: true });
   }

@@ -1,4 +1,4 @@
-import type { BuiltinEffectName } from "./types.ts";
+import type { BuiltinEffectName } from "./core.ts";
 
 /**
  * The capability `mount` installs each standard effect under, `""` for none. Keyed by

@@ -1,13 +1,16 @@
-import { appendStyleNode, findStyleNode } from "./style-root.ts";
-import type { AppShape, TileProps } from "./types.ts";
+import {
+  type AppShape,
+  appendStyleNode,
+  ensureStyleNode,
+  findStyleNode,
+  type MotionImpl,
+  type TileProps,
+} from "./core.ts";
 
-export function ensureAnimationStyles(): void {
-  if (findStyleNode("kumiki-animations")) return;
-  const css = `
+const TRANSITION_CSS = `
 @keyframes kumiki-fade { from { opacity: 0 } to { opacity: 1 } }
 @keyframes kumiki-slide-up { from { transform: translateY(8px); opacity: 0 } to { transform: translateY(0); opacity: 1 } }
 @keyframes kumiki-slide-down { from { transform: translateY(-8px); opacity: 0 } to { transform: translateY(0); opacity: 1 } }
-@keyframes kumiki-spin { to { transform: rotate(360deg) } }
 .kumiki-anim { animation-fill-mode: both; animation-timing-function: ease; animation-duration: 300ms; }
 .kumiki-anim-fade { animation-name: kumiki-fade; }
 .kumiki-anim-slide-up { animation-name: kumiki-slide-up; }
@@ -15,25 +18,12 @@ export function ensureAnimationStyles(): void {
 .kumiki-anim-fast { animation-duration: 150ms; }
 .kumiki-anim-normal { animation-duration: 300ms; }
 .kumiki-anim-slow { animation-duration: 600ms; }
-[data-kumiki-tile="spinner"] {
-  display: inline-block; box-sizing: border-box;
-  width: 1.25em; height: 1.25em; vertical-align: -0.25em;
-  border: 0.15em solid currentColor; border-right-color: transparent;
-  border-radius: 50%; opacity: 0.8;
-  animation: kumiki-spin 750ms linear infinite;
-}
-@media (prefers-reduced-motion: reduce) { [data-kumiki-tile="spinner"] { animation: none } }
 `;
-  const style = document.createElement("style");
-  style.id = "kumiki-animations";
-  style.appendChild(document.createTextNode(css));
-  appendStyleNode(style);
-}
 
 let settling = false;
 
 /** While on, freshly built animated tiles skip their entry animation (a theme repaint rebuilds them all). */
-export function setSettling(on: boolean): void {
+function setSettling(on: boolean): void {
   settling = on;
 }
 
@@ -41,11 +31,11 @@ function settle(el: HTMLElement): void {
   if (settling) el.setAttribute("data-kumiki-settled", "");
 }
 
-export function applyTransition(el: HTMLElement, props?: TileProps): void {
+function applyTransition(el: HTMLElement, props?: TileProps): void {
   if (!props) return;
   const t = props.transition;
   if (typeof t !== "string") return;
-  ensureAnimationStyles();
+  ensureStyleNode("kumiki-animations", TRANSITION_CSS);
   settle(el);
   el.classList.add("kumiki-anim", `kumiki-anim-${t}`);
   const d = props.transition_duration;
@@ -92,7 +82,7 @@ function motionCss(name: string, spec: unknown): string {
   ].join("\n");
 }
 
-export function ensureMotionStyles(app: AppShape): void {
+function ensureMotionStyles(app: AppShape): void {
   const motions = app.motions ?? {};
   const rules = Object.entries(motions).map(([name, spec]) => motionCss(name, spec));
   rules.push(
@@ -108,10 +98,18 @@ export function ensureMotionStyles(app: AppShape): void {
   style.textContent = rules.join("\n");
 }
 
-export function applyMotion(el: HTMLElement, props?: TileProps): void {
+function applyMotion(el: HTMLElement, props?: TileProps): void {
   if (!props) return;
   const m = props.motion;
   if (typeof m !== "string") return;
   el.classList.add("kumiki-motion", `kumiki-motion-${m}`);
   settle(el);
 }
+
+/** The animations an app's `motion` and `transition` props name. */
+export const motion: MotionImpl = {
+  ensureStyles: ensureMotionStyles,
+  setSettling,
+  applyMotion,
+  applyTransition,
+};

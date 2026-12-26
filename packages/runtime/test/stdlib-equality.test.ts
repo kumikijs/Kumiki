@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { _stdlibCore } from "../src/stdlib.ts";
+import * as _stdlibCore from "../src/stdlib.ts";
 import { picked } from "./helpers/files.ts";
 
 describe("value equality", () => {

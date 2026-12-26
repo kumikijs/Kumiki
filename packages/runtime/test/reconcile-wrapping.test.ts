@@ -11,7 +11,7 @@ import {
   textTiles,
 } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { WRAPPING_TILE_KINDS } from "../src/core.ts";
+import { WRAPPING_TILE_KINDS } from "../src/core/keyed-children.ts";
 import { appOf } from "./helpers/app.ts";
 import { freshRoot } from "./helpers/dom.ts";
 import { childAt, keyedRowsApp, overlayLayers } from "./helpers/reconcile-apps.ts";

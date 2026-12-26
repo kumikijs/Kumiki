@@ -118,13 +118,17 @@ export function propsFor(
 ): string {
   const entries: string[] = [];
   const aria: AriaParts = { map: null, direct: [] };
+  const push = (name: string, value: Expr): void => {
+    ctx.gen.usedProps.add(name);
+    entries.push(`${propsKey(name)}: ${propJs(t.name, name, value, ctx)}`);
+  };
 
   const block = blockOf(t, ctx);
   for (const p of block) {
     if (HANDLER_NAMES.has(p.name)) continue;
     if (isNotPropData(t.name, p.name)) continue;
     if (collectAria(p.name, p.value, aria)) continue;
-    entries.push(`${propsKey(p.name)}: ${propJs(t.name, p.name, p.value, ctx)}`);
+    push(p.name, p.value);
   }
 
   const emittedHandlers = new Set<string>();
@@ -166,7 +170,7 @@ export function propsFor(
     const written = writtenProp(t, a.name, block);
     if (written === undefined || written.value !== a.value) continue;
     if (collectAria(a.name, written.value, aria)) continue;
-    entries.push(`${propsKey(a.name)}: ${propJs(t.name, a.name, written.value, ctx)}`);
+    push(a.name, written.value);
     elProps.push(`${propertyKey(a.name)}: ${jsOfExpr(written.value, ctx)}`);
   }
   const ariaJs = mergedAria(aria, ctx, true);
