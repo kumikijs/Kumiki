@@ -62,8 +62,8 @@ describe("a named argument is a value", () => {
     ['Btn(hint=if busy then "a" else "b")', "hint", "IfExpr"],
     // A capitalised name is a variant tag in a named argument that is not a handler,
     // on a builtin whose positional argument is a tile too.
-    ['button(text="x", value=All)', "value", "Variant All"],
-    ['box(text("x"), header=All)', "header", "Variant All"],
+    ['button(text="x", key=All)', "key", "Variant All"],
+    ['box(text("x"), key=All)', "key", "Variant All"],
     ['radio(group="f", value=All)', "value", "Variant All"],
     ['button(text="x", disabled=All == filter)', "disabled", "BinOp"],
     ["input(bind=s, value=Int.parse(s).get-or(0).show)", "value", "FieldAccess"],
@@ -225,7 +225,7 @@ describe("a builtin tile's name called where a value belongs", () => {
 
   it("is reported as the only diagnostic where nothing else is wrong", () => {
     expect(summaries('Say(text("x"))')).toEqual([misplaced("text")]);
-    expect(summaries('card(text("body"), header=text("a"))')).toEqual([misplaced("text")]);
+    expect(summaries('card(text("body"), key=text("a"))')).toEqual([misplaced("text")]);
   });
 
   it("is a call to the program's fn when one has that name", () => {
