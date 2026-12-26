@@ -36,6 +36,12 @@ export function filterByScope(errors: KumikiError[], scopes: readonly CheckScope
   });
 }
 
+/** Leaves out what says nothing more than a diagnostic that is reported too. */
+function withoutRepeats(reported: KumikiError[]): KumikiError[] {
+  const codes = new Set(reported.map((d) => d.code));
+  return reported.filter((d) => d.followsFrom === undefined || !codes.has(d.followsFrom));
+}
+
 export async function checkCmd(
   inputArg: string,
   strictA11y: boolean,
@@ -62,8 +68,9 @@ export async function checkCmd(
     strictSelectorId,
     iconNames,
     capabilities: capsFor(inputPath),
+    followOns: true,
   });
-  const filtered = filterByScope(all, scopes);
+  const filtered = withoutRepeats(filterByScope(all, scopes));
   const warnings = filtered.filter((d) => severityOf(d) === "warning");
   const errors = filtered.filter((d) => severityOf(d) === "error");
   for (const d of [...warnings, ...errors]) {

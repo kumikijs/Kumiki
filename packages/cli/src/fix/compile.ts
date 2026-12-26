@@ -80,7 +80,7 @@ function namesIn(store: Store, ...layers: string[]): string[] {
 type NameRepair = {
   /** Prefix of every skip reason this repair reports, except a tie's shared `close-names-tied`. */
   prefix: string;
-  /** How many quoted names the message must carry; the misspelled one is the first. */
+  /** How many quoted names the message must carry; the misspelled one is the first unless `pick` says otherwise. */
   quoted: 1 | 2;
   /** The names the misspelling may be close to; null when there are none to pick from. */
   pool: (store: Store, quoted: readonly string[]) => Iterable<string> | null;
@@ -90,7 +90,6 @@ type NameRepair = {
   noSuggestion: string;
   /** Write at the name when it sits at the diagnostic's position, else on its line. */
   anchored: boolean;
-  /** The misspelled name, when it is not the first quoted one. */
   pick?: (quoted: readonly string[]) => string;
 };
 
@@ -128,6 +127,22 @@ const anyDefinition = nameRepair({
   noSuggestion: "no-close-name-suggestion",
   anchored: true,
 });
+
+/** The message names the field first, then the reducer the field misspells. */
+const reducerInField = nameRepair({
+  prefix: "",
+  quoted: 2,
+  pick: (quoted) => quoted[1]!,
+  pool: (store) => namesIn(store, "reducer"),
+  noSuggestion: "no-close-name-suggestion",
+  anchored: true,
+});
+
+const undefinedName: Planner = (err, store) =>
+  (err.message.includes('" refers to undefined reducer "') ? reducerInField : anyDefinition)(
+    err,
+    store,
+  );
 
 function variantTag(prefix: string, anchored: boolean): Planner {
   return nameRepair({
@@ -240,7 +255,7 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
   [
     "E0103", // undef-ref / undef-slot
     (err, store) =>
-      outOfScopeReason(err) ?? positionalReason(err, store) ?? anyDefinition(err, store),
+      outOfScopeReason(err) ?? positionalReason(err, store) ?? undefinedName(err, store),
   ],
   ["E0105", undefinedTile], // undef-tile
   ["E0107", anyDefinition], // undef-motion
@@ -476,6 +491,8 @@ export function advisory(diagnostics: KumikiError[]): KumikiError[] {
 export type FixPlan = {
   /** Typecheck errors on `path`, warnings excluded. Empty when the file is clean. */
   errors: KumikiError[];
+  /** What the checker says only once another error is repaired, and so is not the repair's doing. */
+  followOns: KumikiError[];
   warnings: KumikiError[];
   /** Repairable subset, filtered by `onlyCode` when the caller passed it. */
   patches: CompilePatch[];
@@ -488,13 +505,14 @@ export function planFix(
   capabilities: RegisteredCapabilities = [],
 ): FixPlan {
   const store = load(path);
-  const diagnostics = check(store.program, { capabilities });
-  const errors = repairable(diagnostics);
+  const diagnostics = check(store.program, { capabilities, followOns: true });
+  const followOns = diagnostics.filter((d) => d.followsFrom !== undefined);
+  const errors = repairable(diagnostics).filter((d) => d.followsFrom === undefined);
   const warnings = advisory(diagnostics);
-  if (errors.length === 0) return { errors, warnings, patches: [], skipped: [] };
+  if (errors.length === 0) return { errors, followOns, warnings, patches: [], skipped: [] };
   const { patches: all, skipped } = planFixesExplained(store, errors);
   const patches = onlyCode ? all.filter((p) => p.code === onlyCode) : all;
-  return { errors, warnings, patches, skipped };
+  return { errors, followOns, warnings, patches, skipped };
 }
 
 export type FixApplyResult = {
@@ -559,7 +577,7 @@ export function applyFixPlan(
       blocked: { reason: "locked", message: locked },
     };
   }
-  const full = gateComposed(plan.errors, planned.after, capabilities);
+  const full = gateComposed(plan.errors, planned.after, capabilities, plan.followOns);
   const { gate, after, written, setAside } = (full.blocked?.reason === "introduced"
     ? withoutExposingRenames(plan, before, capabilities)
     : undefined) ?? { gate: full, ...planned, setAside: [] };
@@ -616,7 +634,10 @@ function withoutExposingRenames(
 ) {
   const attempt = (patches: CompilePatch[]) => {
     const composed = compose(before, patches);
-    return { ...composed, gate: gateComposed(plan.errors, composed.after, capabilities) };
+    return {
+      ...composed,
+      gate: gateComposed(plan.errors, composed.after, capabilities, plan.followOns),
+    };
   };
   const kept = plan.patches.filter((p) => p.code !== "E0714");
   const setAside: SkipReason[] = [];
@@ -674,6 +695,7 @@ export function gateComposed(
   errors: KumikiError[],
   after: string,
   capabilities: RegisteredCapabilities = [],
+  followOns: KumikiError[] = [],
 ): GateVerdict {
   let parsed: ReturnType<typeof parse>;
   try {
@@ -687,7 +709,7 @@ export function gateComposed(
   }
   const diagnostics = check(parsed, { capabilities });
   const remaining = repairable(diagnostics);
-  const introduced = surplus(remaining, errors);
+  const introduced = surplus(remaining, [...errors, ...followOns]);
   if (introduced.length > 0)
     return { blocked: { reason: "introduced", introduced }, remaining: errors };
   if (surplus(errors, remaining).length === 0) {

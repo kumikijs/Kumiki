@@ -48,6 +48,11 @@ export type KumikiError = {
    */
   untaggedType?: string;
   /**
+   * E0801 only: the code of the diagnostic that calls the name its chain starts at undefined, so
+   * this one says nothing more. `check` leaves it out unless it is asked for `followOns`.
+   */
+  followsFrom?: string;
+  /**
    * E0714 only: the section to rename the key to. Absent where the key is not one section
    * misspelled or cut short, and where the clause with that section would be refused: another key
    * is it or nearest to it, or one of the two is `panic`; `kumiki fix` reads it.
