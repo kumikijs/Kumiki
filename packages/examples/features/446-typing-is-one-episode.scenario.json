@@ -1,0 +1,39 @@
+{
+  "steps": [
+    {
+      "label": "typing `milk` into the title writes it four times, a keystroke at a time",
+      "do": { "fill": "#title", "value": "m" }
+    },
+    { "do": { "fill": "#title", "value": "mi" } },
+    { "do": { "fill": "#title", "value": "mil" } },
+    {
+      "do": { "fill": "#title", "value": "milk" },
+      "expect": {
+        "noErrors": true,
+        "state": { "rows": [{ "title": "milk", "note": "" }, { "title": "eggs" }] }
+      }
+    },
+    {
+      "label": "typing moves on to the note, another place in the same List",
+      "do": { "fill": "#note", "value": "2" }
+    },
+    { "do": { "fill": "#note", "value": "2l" } },
+    {
+      "label": "a click comes in between",
+      "do": { "clickText": "Save" },
+      "expect": { "noErrors": true, "domIncludes": ["saved: 1"] }
+    },
+    { "label": "and the note is typed on", "do": { "fill": "#note", "value": "2l " } },
+    { "do": { "fill": "#note", "value": "2l o" } },
+    {
+      "do": { "fill": "#note", "value": "2l of it" },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "rows": [{ "title": "milk", "note": "2l of it" }, { "title": "eggs" }],
+          "saved": 1
+        }
+      }
+    }
+  ]
+}

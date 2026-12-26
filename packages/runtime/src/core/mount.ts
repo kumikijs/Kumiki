@@ -800,6 +800,7 @@ export function mountCore(
       step(() => navigation?.dispose());
       for (const stop of stopPageEvents) step(stop);
       step(() => effects?.dispose());
+      step(() => episode?.endBindRun());
     }
     rethrowCollected("throws disposing the app", failed);
   }

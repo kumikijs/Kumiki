@@ -130,9 +130,9 @@ export function judgeShownField(
 
 const heldSubmits = new WeakMap<Event, readonly string[]>();
 
-/** Record that a form's gate held `e` back, and which bound slots did it. */
-export function noteHeldSubmit(e: Event, slots: readonly string[]): void {
-  heldSubmits.set(e, slots);
+/** Record that a form's gate held `e` back, and what the fields that did it bind. */
+export function noteHeldSubmit(e: Event, fields: readonly string[]): void {
+  heldSubmits.set(e, fields);
 }
 
 export function submitHeldBy(e: Event): readonly string[] | undefined {
