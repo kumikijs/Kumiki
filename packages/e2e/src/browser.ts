@@ -443,6 +443,43 @@ export async function performAction(page: Page, a: Action): Promise<void> {
     await target.blur({ timeout: 3000 });
     return;
   }
+  if ("key" in a) {
+    const where = describeAction(a);
+    const target = page.locator(a.key).first();
+    await refuse(target, "key", where);
+    // `press` types at whatever holds focus after it asks its target to take it, so on an element
+    // that takes none the key would go elsewhere and the step would pass.
+    await target.focus({ timeout: 3000 });
+    const unfocused = await target.evaluate(
+      (el: Element) => {
+        const at = document.activeElement;
+        const holds = el.contains(at) || (el instanceof HTMLLabelElement && el.control === at);
+        return holds ? undefined : el.tagName.toLowerCase();
+      },
+      undefined,
+      { timeout: 3000 },
+    );
+    if (unfocused !== undefined) {
+      throw new Error(
+        `${where}: ${a.key} matched <${unfocused}>, which takes no focus, so a key pressed on it ` +
+          "reaches another element — key targets an element that takes focus",
+      );
+    }
+    try {
+      await target.press(a.value, { timeout: 3000 });
+    } catch (e) {
+      // A press that fails part-way leaves its modifiers down for every step after it.
+      for (const held of a.value.split("+").slice(0, -1)) {
+        await page.keyboard.up(held).catch(() => {});
+      }
+      throw e;
+    }
+    return;
+  }
+  if ("hover" in a) {
+    await page.locator(a.hover).first().hover({ timeout: 3000 });
+    return;
+  }
   if ("fill" in a) {
     const target = page.locator(a.fill).first();
     await refuse(target, "fill", describeAction(a));
