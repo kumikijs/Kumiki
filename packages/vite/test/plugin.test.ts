@@ -10,7 +10,6 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, feature } from "@kumikijs/examples";
 import type { AppShape } from "@kumikijs/runtime";
-import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
   APP_A,
@@ -20,6 +19,7 @@ import {
   transformOf,
 } from "./helpers/plugin.ts";
 import { scratchRoot } from "./helpers/scratch.ts";
+import { tscErrors } from "./helpers/tsc.ts";
 
 const COUNTER = app("01-counter");
 const CUSTOM_CAP = feature("27-custom-capability");
@@ -190,18 +190,7 @@ describe("vite-plugin-kumiki", () => {
     expect(gen).toContain("count: number;");
     expect(gen).toContain('"last-error": string;');
     expect(gen).toMatch(/"telemetry\.track"\??: KumikiProvider<\{ name: string \}, null>/);
-    const program = ts.createProgram([genPath], {
-      noEmit: true,
-      strict: true,
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      skipLibCheck: true,
-    });
-    const diagnostics = ts
-      .getPreEmitDiagnostics(program)
-      .map((d) => `TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, " ")}`);
-    expect(diagnostics).toEqual([]);
+    expect(tscErrors(genPath)).toEqual([]);
   });
 
   it("leaves an unchanged .kumiki.gen.ts untouched so the watcher is not retriggered", async () => {
