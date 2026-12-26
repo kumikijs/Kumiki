@@ -260,22 +260,34 @@ compiler↔runtime のタイル木コントラクトが keyed reconcile 用の�
 identity フィールドを持つ（#187 で diff カーネルを、#188 で end-to-end 配線）:
 
 ```ts
-type TileNode = (/* … kind variants … */) & { readonly key?: string };
+type TileNode = (/* … kind variants … */) & {
+  readonly key?: string;
+  readonly alike?: string;
+  readonly place?: string;
+  readonly row?: { readonly at: string; readonly shown: string };
+};
 ```
 
 **コントラクト**
 
-- `key` は **additive で optional**。key を持たないタイルも合法な `TileNode`
+- どのフィールドも **additive で optional**。key を持たないタイルも合法な `TileNode`
   で、key を含まない旧コンパイル出力は新 runtime でそのまま mount し、旧
   runtime はこのフィールドを無視する。これはフィールドについての記述に限られる。
   コンパイラが key を計算するために呼ぶ stdlib ヘルパ（後述の暗黙 key の
-  `_s.loopKeys`）は前方互換ではなく、新コンパイラの出力にはそれ以上に新しい
+  `_s.loopMarks`）は前方互換ではなく、新コンパイラの出力にはそれ以上に新しい
   runtime が要る（**Migration** を参照）。
 - reconciler は **親ごとに all-or-nothing** で keyed matching を判断する: ある
-  レベルの全子が `key` を持つときのみ key で pairing し、reorder/insert/remove
-  を親サブツリー再構築なしで乗り越える。1 つでも key を欠く子があれば、
+  レベルの全子が `key`（key が無い子は `place`）を持つときのみそれで pairing し、
+  reorder/insert/remove を親サブツリー再構築なしで乗り越える。同じ `alike` を
+  持つ子どうしは、key が違っても、動く子が最も少なくなるように pairing し、
+  その場で編集された行は、編集前のその行と pairing する（**コンパイラの emit** の
+  項目 2）。
+  どちらも欠く子が 1 つでもあれば、
   #187 以前と同じ構造 diff（位置 + `kind` + データプロップ等価、length 変化 →
-  再構築）にフォールバックする。
+  再構築）にフォールバックする。key 付きの子を含む container では、コンパイラが
+  残りのすべての子に `place` を書く（**コンパイラの emit** の項目 5）。したがって
+  コンパイルされたプログラムで構造 diff をたどるのは、key を持つ子が 1 つも無い
+  container だけである。
 - **構造 diff も親ごとに all-or-nothing である。** 残る 2 つの離脱条件 —
   子リストの穴と、要素マッピングを持たない旧子 — は、**子を 1 件も適用する前に**
   リスト全体について決着させる。したがって親は「全ての子を reconcile する」か
@@ -294,7 +306,9 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
   実測が問題なしと答えた直後、「宣言」側のチェックより前に上がる — そうしないと
   宣言側が先に降りて、不変条件違反が報告されないまま構造 diff へ流れてしまう。
   その子がこの後どうなる予定だったか — 再利用か削除か — も、報告されるかどうかを
-  左右しない。
+  左右しない。これは新旧すべての子が `key` を持つリストについての規則である。
+  `place` で見分ける子がいるリストでは、keyed pass はどの子にも触れずに辞退し、
+  構造 diff が `child-unmapped` を報告してその親だけを再構築する。
 - **片側だけが空の子リストは、key を見る前に決着する。** 旧側が空なら
   対応付けるものが存在しない（新しい子は全てフレッシュマウント、古い子は
   全て退場）ので、key には照合する相手が無く、上の規則には言うことが無い。
@@ -309,7 +323,7 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
   これが「空状態 → 最初の 1 件」の遷移（空の todo リスト、初回クエリ前の
   結果セット、空のカート）である。ただしこの経路に入るのは、container の子が
   **ループだけ**の場合に限る。静的な兄弟と同居する `for` はその親の子リストを
-  空にしない。
+  空にせず、そこでは keyed pass が最初の行を兄弟の隣にマウントする。
 - keyed matching はさらに、**親のレンダラが子を自分の要素の直下に配置している**
   ことを要求する。key で対応付けるのは半分でしかなく、その後 reconciler は
   生存した子の移動・消えた子の削除・新入りのマウントを親要素に対して行う —
@@ -361,16 +375,13 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
    emit される `TileNode` のトップレベル `key` に置かれる。値は `_s.show(...)`
    で文字列化される。`props.el` には流れない。兄弟の中で一意であること、
    つまり 1 つのループの中でも、1 つの親の下のループどうしや他の key 付きの子
-   との間でも一意であることは作者が約束する。そのレベルの全子が key を持つとき
-   （上述の all-or-nothing 規則）、同じ key を持つ 2 つの兄弟は、どちらを指すかを
-   runtime が判断できないため、次のレンダで `location: "reconcile"` の panic になる。
+   との間でも一意であることは作者が約束する。同じ key を持つ 2 つの兄弟は、
+   どちらを指すかを runtime が判断できないため、次のレンダで `location: "reconcile"` の panic になる。
    このとき `{key: …}` の値が衝突するループ（`for s in [7, 3, 7] text(s.show) {key: s.show}`）
    はプログラムの誤りであり、runtime は位置による対応に退避せず、
    `[kumiki] error in reconcile: reconcile: duplicate TileNode.key "7" among sibling tiles — keys must be unique within a parent's children list`
    を報告してツリー全体を再構築し、ページ上のすべての要素を置き換える
    （[ライフサイクル §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)）。
-   そのレベルに key を持たない兄弟があるときは keyed pass が走らないため、
-   衝突した key は使われず、親は構造 diff をたどる。
 2. **`for` 反復の内側** で `{key: ...}` を書いていないタイル呼び出しには、
    次の 3 つの部分をこの順に持つ暗黙 key を合成する。
    - **ループ**: レンダをまたいで安定し、ソース上のループごとに異なる識別子。
@@ -383,7 +394,7 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
    ループのうちソース順で何番目か（`App_0`、`App_1`、…）で名付ける。したがって
    空行の追加やその定義の外の編集ではどの key も変わらない。各部分は
    `<loop>|<occurrence>|<shown>` と連結され、ループの評価ごとに 1 回呼ばれる
-   `_s.loopKeys(<list>, "<loop>")` の *i* 番目の要素が反復 *i* に渡される。
+   `_s.loopMarks(<list>, "<loop>")` の *i* 番目の要素が反復 *i* に渡される。
    ループ名と出現回数は `|` を含まず、出現回数は数字の並びなので、3 つの部分は
    一意に読み戻せ、どの表示値も別の要素の key を綴れない。本体のすべての
    タイル呼び出しが `{key: …}` を持つループは暗黙 key を読まないため、実装は
@@ -399,22 +410,57 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
    明示的な key を 2 回書いたことになり、1. の重複 key の panic になる。
 
    **表示値が相異なる**要素の並べ替えでは、どの要素もその表示値の最初の出現
-   なので key は変わらず、上述の再利用の保証はそのまま成り立つ。出現回数から
-   次の 2 つの留保が生じる。
-   - 繰り返される値より前への挿入や削除は、その値の後の出現の番号を振り直す
-     ため、等しい値の要素どうしが入れ替わることがあり、そのための移動が隣の
-     行を巻き込むこともある。
-   - 表示値を共有する要素どうしは出現回数だけで区別されるので、すべての要素が
-     同じ表示になるとき、暗黙 key は**位置に退化する**。レコード・Map・Set は
-     深さによらず表示値に何も加えないので、レコードはどれも同じ表示になる。
-     ヴァリアントはタグだけを表示するので `Done(1)` と `Done(2)` も同じ表示に
-     なる。したがってレコードをその場で編集してもその行の key は変わらず、行の
-     DOM 要素も残る。レコードが要素そのものでも、`.entries` のペアのように
-     要素の中にあっても同じであり、後者ではペアのキーが行どうしを区別する。
-     key が位置そのものであるとき、並べ替え・挿入・削除は行を移動せずその場で
-     パッチする。上述の保証（最小の移動、`<input>` のフォーカスとキャレット、
-     開いた `<select>`、IME composition）はそのようなリストには成り立たない。
-     並べ替えるレコードのリストには明示 key `{key: t.id}` を書く。
+   なので key は変わらず、上述の再利用の保証はそのまま成り立つ。要素の**すべて**を
+   表す表示値を共有する要素どうしは等しく、したがって**同類**（alike）である。最初の
+   `7` と 2 つ目の `7` を区別する材料をループは持たないので、どちらがどちらの DOM
+   要素を引き継いでもよく、reconciler は動く行が最も少ない対応を選ぶ。`[7, 3, 7]` の
+   最初の `7` を消しても行は 1 つも動かない。`3` はその場に残り、残った `7` は
+   2 つ目の `7` の要素を保つ。繰り返される値より前への挿入で配置されるのは新入り
+   だけである。動く行の数が同じ対応が複数あれば、key を保つ要素が多いものを選ぶ。
+   したがって `[2, 1, 3, 2]` を安定ソートしても 2 つの `2` はそれぞれ自分の要素を保ち、
+   ネストしたループで 1 つのグループに行を足しても、次のグループの行から要素を
+   奪わない。等しい行のどちらに変更があったかまでは復元できない。`[7, 7]` が `[7]` に
+   なったとき、どちらの `7` を消したかにかかわらず、残る行は最初の要素を保つ。
+
+   表示値が一部を落とす要素はどれとも同類にならず、key だけで対応付ける。
+   レコード・Map・Set は深さによらず表示値に何も加えず、ヴァリアントはタグだけを
+   表示するので、レコードどうしや `Done(1)` と `Done(2)` は出現回数、つまり同じ
+   表示になるリストの要素のうち何番目かで区別される。したがってレコードをその場で
+   編集してもその行の key は変わらず、行の DOM 要素も残る。レコードが要素そのもの
+   でも、`.entries` のペアのように要素の中にあっても同じであり、後者ではペアの
+   キーが行どうしを区別する。`when` で行を隠すときも同じである。出現回数が数えるのは
+   描いた行ではなくリストの要素だからである。一方、並べ替え・挿入・削除は行を移動せず
+   その場でパッチする。上述の保証（最小の移動、`<input>` のフォーカスとキャレット、
+   開いた `<select>`、IME composition）はそのようなリストには成り立たない。
+   並べ替えるレコードのリストには明示 key `{key: t.id}` を書く。
+
+   *参考（非規範）:* key がすべてを表す要素のタイルは、`key` の隣に `alike` を持つ。
+   同じ綴りから出現回数を除いたもの（`<loop>||<shown>`）である。項目 3 が key を付ける
+   リストでは `alike` も `key` と同じように、`alike` を持つ部分はその `alike`、持たない
+   部分はその `key` から組み立てる。したがって 2 つのレコードの下にある等しい項目は
+   同類ではない。key 自体は一意のままなので、項目 1 の重複 key の panic はこれらには
+   起きない。相異なる値が少ない長いリストで、比べる行の組が 2^18 を超えるときは、
+   その場に残す行を key だけで選ぶ。
+
+   **その場で編集された**行は、表示値とともに key が変わっても要素を保つ。
+   `xs[0] := xs[0] + 1` の後も最初の行は最初の行のままで、フォーカスも入力済みの
+   テキストも残る。reconciler は、リストの同じ行（外側のループの同じ反復の中の
+   *i* 番目）の新旧のノードを、値が動いたのでない限り同じ行とみなす。値が動いたと
+   いうのは、その行が表示していた値が別の行に移ってきたとき、またはいま表示する値が
+   別の行から無くなったときである。したがって `[1, 2, 3]` から `1` を消して
+   `4` を足すと、これまでどおり `2` と `3` が移動し、`4` は新しい要素になる。
+   コンテナのリストの行が 1 つも動いていないレンダでは、どの行も以前そこにあった
+   行とみなす。したがって、タグだけを表示するヴァリアントの行は、前の行のタグが
+   変わっても自分の要素を保つ。runtime に見えるのはその場での編集だけである。
+   すべての値が別の値に置き換わったリストは、レコードのリストと同じく行をその場で
+   パッチする。ページ送りする id のリストのように、行がそれ自身の identity を持つ
+   ものを表すなら、明示 key `{key: id.show}` を書く。
+
+   *参考（非規範）:* `row.at` はノードがどの行かを綴り、`row.shown` はループが要素の
+   何を表示するかを `alike` と同じ綴りで、それが要素のすべてでないときも綴る。
+   項目 3 が key を付けるリストではどちらも組み立てる。`at` は各部分の `at` から、
+   `shown` は最後の部分自身の `shown` と、それより前の各部分の `alike`（無ければ
+   `key`）から作る。
 
    明示 key が常に優先。ネストした `for` は内側のループの key で上書きされ、
    `for i in inner` 配下のタイルは外側の `for o in outer` の影響を受けず `i` で
@@ -465,10 +511,24 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
    key をそのまま保つ。
 4. **`TileWhen` / `TileIf` / `TileMatch`** は透過。タイルを emit する分岐に
    暗黙 key を素通しで伝える。
+5. **key を持つ子の隣にある key の無い子** は `place` を持つ。書かれた container と、
+   そこに書かれた子のうち何番目か（0 から数える。項目 3 がリストの key の先頭に置く
+   番号と同じ）である。対象は、`for` が描くものか `{key: …}` を持つタイルを含む container で、
+   それがその場に書かれていても、分岐の中でも、そこで呼ばれるタイルの中でもよい。
+   `column(heading("items"), for x in xs text(x.show))` では見出しを place で、行を
+   key で見分けるので、`xs` の並べ替えは行を動かし、挿入は行を 1 つ足し、見出しは
+   そのまま残る。place は描かれた子ではなく書かれた子を数えるので、何も描かない
+   `when` が後ろの子の番号をずらすことはない。place は container も名指すので、ある
+   分岐の `column` が別の分岐の `column` のあった場所に描かれても、一方の子が他方の子の
+   要素を引き継ぐことはなく、あるタブで開いた `details` が次のタブで開いて現れることも
+   ない。key を持つ子が 1 つも無い container には place を書かない。
+
+   *参考（非規範）:* 実装は container を、それが書かれたタイル定義の名前と、その定義の
+   タイル呼び出しのうちソース順で何番目かで名付け、そこに番号をつなぐ（`App.0.2`）。
 
 **runtime の消費**  `packages/runtime/src/core/reconcile.ts` の reconciler が
-`oldNode.key` と `newNode.key` を子リストレベルで参照する。`key` は
-`TILE_SKIP_TOP` に含まれ、key の変化だけでは親の `replaceWithFreshTile` を
+新旧ノードの `key`・`alike`・`place`・`row` を子リストレベルで参照する。いずれも
+`TILE_SKIP_TOP` に含まれ、その変化だけでは親の `replaceWithFreshTile` を
 起こさない — key は「どの旧子がどの新子と対応するか」を決めるだけで、
 タイル自体が再構築されるかどうかを決めるものではない。
 
@@ -477,9 +537,9 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
 同じリリースで bump する。`@kumikijs/compiler` は `@kumikijs/runtime` に依存し、
 runtime のリリースはコンパイラ側の依存範囲を引き上げるので、レジストリから
 入れたコンパイラはそれ以上に新しい runtime を伴う。旧コンパイラの出力は新
-runtime で動く。新コンパイラの出力にはそれ以上に新しい runtime が要る。出力は
-`_s.loopKeys` を呼ぶが、それより古い runtime はこれを持たず、最初のレンダで
-`_s.loopKeys is not a function` で失敗する。`<select>` value / `<input>` focus と
+runtime で動く。`alike` を書かない出力では、等しい行を出現回数で対応付ける。新コンパイラの出力にはそれ以上に新しい runtime が要る。出力は
+`_s.loopMarks` を呼ぶが、それより古い runtime はこれを持たず、最初のレンダで
+`_s.loopMarks is not a function` で失敗する。`<select>` value / `<input>` focus と
 caret / event listener が insert/remove/reorder をまたいで保持されるという保証は
 両方が揃って初めて成立する。
 
@@ -581,11 +641,11 @@ throw が漏れれば `location: "reconcile"` の panic として記録されツ
 | reason | 証拠 | 失われたもの |
 |---|---|---|
 | `no-patcher` | — | タイルの data prop が変わったが、その kind に patcher が登録されていないため subtree ごと再構築した。その要素の focus / キャレット / `<select>` の open 状態 / `<video>` の再生位置が失われる。 |
-| `child-count-change` | `oldCount`, `newCount` | キーの無い兄弟リストの長さが変わったため親を再構築した。全ての子に `key` を付ける（[§10.3.10](#_10-3-10-安定タイル-identity)）とこの制限は外れ、keyed matcher が insert / remove / reorder を越えて無関係な兄弟に触れずに済む。片側が空になる変化では出ない — その境界は key の有無に関係なく親を保つ（[§10.3.10](#_10-3-10-安定タイル-identity)）。 |
+| `child-count-change` | `oldCount`, `newCount` | key を持つ子が 1 つも無い子リストの長さが変わったため親を再構築した。どれかの子に `key` を付けると、残りの兄弟も place で見分けられる（[§10.3.10](#_10-3-10-安定タイル-identity)）のでこの制限は外れ、keyed matcher が insert / remove / reorder を越えて無関係な兄弟に触れずに済む。片側が空になる変化では出ない — その境界は key の有無に関係なく親を保つ（[§10.3.10](#_10-3-10-安定タイル-identity)）。 |
 | `child-hole` | `index` | children 配列に空スロットがあった。Kumiki の codegen は nil を潰すので、これはホストが組んだタイルツリーからしか到達しない。兄弟を 1 件も適用する前に報告される（[§10.3.10](#_10-3-10-安定タイル-identity)）ので、このレンダがしたことは親の再構築だけである。 |
 | `child-unmapped` | `index`, `childKind` | 旧 child がノード → 要素マップに存在しなかった。つまり親のレンダラが `ctx.render` を通さずに子を組んでいる。見つからないものは再利用できないので、その親は毎レンダ再構築される。`child-hole` と同じく、兄弟を 1 件も適用する前に報告される。 |
-| `wrapped-children` | `index`, `childKind` | 全ての子が `key` を持っていたが、親のレンダラが子を直下に置かず包んでいる（[§10.3.10](#_10-3-10-安定タイル-identity)）ため、keyed matcher が辞退して構造 diff が走った。それ自体は何も再構築せず、失われるのは subtree ではなく「並べ替えを越えた要素同一性」である。 |
-| `unplaceable-insert` | `index`, `childKind` | 全ての子が `key` を持ち、マウント済みの子は全て親の直下に居たが、`index` の新しい子は新入りで、この親のレンダラは全ての子を直下に置かない（[§10.3.10](#_10-3-10-安定タイル-identity)）。keyed matcher が新入りをマウントできるスロットが無い。短いリストは成長するその瞬間まで「配置可能」と実測されるので、これは DOM ではなくレンダラ側から読む。それ自体は何も再構築せず、続く構造 diff が長さの変化を見れば `child-count-change` を出す。 |
+| `wrapped-children` | `index`, `childKind` | 全ての子が `key` か `place` を持っていたが、親のレンダラが子を直下に置かず包んでいる（[§10.3.10](#_10-3-10-安定タイル-identity)）ため、keyed matcher が辞退して構造 diff が走った。それ自体は何も再構築せず、失われるのは subtree ではなく「並べ替えを越えた要素同一性」である。 |
+| `unplaceable-insert` | `index`, `childKind` | 全ての子が `key` か `place` を持ち、マウント済みの子は全て親の直下に居たが、`index` の新しい子は新入りで、この親のレンダラは全ての子を直下に置かない（[§10.3.10](#_10-3-10-安定タイル-identity)）。keyed matcher が新入りをマウントできるスロットが無い。短いリストは成長するその瞬間まで「配置可能」と実測されるので、これは DOM ではなくレンダラ側から読む。それ自体は何も再構築せず、続く構造 diff が長さの変化を見れば `child-count-change` を出す。 |
 
 再構築パスのうち 2 つは**意図的に報告しない**。`kind` の変化はその位置に別のものが
 来たという意味なので、保つべき identity が無い。patcher が `PatchRequiresRebuild`
@@ -650,10 +710,27 @@ degrade しない。したがって fallback は 1 件も報告されず、ア�
 あり、報告は次のレンダで出る。同一インスタンスを二度渡した場合は `===` で等値に
 なるので決して報告されない。
 
-2 つの diagnostic kind が異なるのは severity ではなくコストである。
+この 2 つの kind が異なるのは severity ではなくコストである。
 `reconcile-fallback` はパフォーマンスとブラウザ所有の要素状態を失い、
 `never-equal-prop` は毎レンダ分の diff と patch を払う。どちらもアプリは正しいまま
 なので、`kumiki dev` は両方を `console.warn` に振り分ける。
+
+**何にも一致しえない cancel**  同じ sink は、何も解放せず、しかもプログラムのどの emit も
+返しえない id を名指した `http.cancel`（[http.md §6.4](./http.md#_6-4-cancellation)）も `unmatchable-cancel` として
+知らされる。これは dispatcher の話でありタイルは名指さない。id（`targetId`）、その中の effect の名前
+（`effect`）、そして `reason` を持つ：
+
+| reason | 証拠 | id の何が誤っているか |
+|---|---|---|
+| `unknown-effect` | — | `app.effects` にその名前の effect がない。 |
+| `policy-mismatch` | — | effect の policy が返す id の形と違う：`latest` の下で `_` 以外の key、emit ごとに別のリクエストになる policy の下の key、`latest` や `latest-per-key` の下の emit 個別の id。 |
+| `key-never-run` | `running` | マウント以降、その key で走った `latest-per-key` の emit がなく、マウントの時点でその id を持つ slot もなく、別の key のリクエスト（`running` の id）が進行中である。 |
+
+`EffectId.none`、完了済みまたは cancel 済みのリクエストの id、そして effect のリクエストが 1 つも
+進行していないときの未実行の key は報告しない：どれも遅すぎた、または早すぎた cancel でありうる。
+マウントの時点で slot が持っていた id（ホットリロードの前やサーバーで emit が返したもの）の cancel と、
+まだ dispatch されていない emit から reducer が得た id の cancel も同じである：emit の key は、その
+reducer の slot への書き込みが commit した時点で走ったものと数える。
 
 **episode log との関係**  episode は「アプリが何をしたか」という作者向けの因果記録で、
 subtree が再レンダされた**こと自体**は既に `signal-update.binds-updated`（[§10.3.11](#_10-3-11-要素同一性を保った-reconciliation-190)）に
@@ -865,10 +942,11 @@ effect 完了時、結果を `<effect-name>.ok($value, $input)` / `<effect-name>
 - `cause`: `Error.cause` の連鎖を平らにしたもの。**最も近い cause が先頭、大元が末尾**で、各リンクは `{message, stack?}` である。8 リンクで打ち切り、自己参照の循環は断ち切る。
 - `category`: `reducer` / `effect` / `capability` / `tile-render` / `hydrate` / `route` / `slot` / `unknown` のいずれか —— 失敗がランタイムのどこで捕捉されたか、あるいは、何も throw していないが dispatcher が拒否した emit については、なぜ実行されなかったかである。`effect` は effect の経路を指し、その `location` は effect を名指す：`app.effects` のどの effect も名指さないために dispatcher が実行できなかった emit（[§10.4.1](#_10-4-1-acceptance)）、effect の結果で走った reducer の本体の外での throw、リクエストの起動のうちそれらの reducer の外での throw、そして同じように報告される、`app.init` のエントリの `latest-per-key` のキーでの throw —— mount がそのエントリを dispatch するときに読む —— である（[§10.4.5](#_10-4-5-delivery-of-results)）。`capability` は、存在するが capability のために拒否された effect である（[§10.4.2](#_10-4-2-capability-check)）。`route` は、アプリが mount する場所の route を解決している間の throw であり、その `location` は router が読んだ場所を名指す（[routing.md §3.1.3](./routing.md#_3-1-3-404-is-reserved)）。これはどの dispatch の外でも報告されるので、`app.init` のエントリのキーでの throw と同じく、その step は、そのときホストの episode logger が開いている episode にだけ記録される。`slot` は slot の初期値を計算している間の throw であり、アプリの起動を止める。その `location` は slot を名指す（`slot "n"`）。mount はこれも dispatch の外で報告するので、step の記録のされ方も同じである（[language.md §1.4.1](./language.md#_1-4-1-構文)）。現在は reducer / tile-render / hydrate / effect / capability / route / slot の各箇所が出力する。`unknown` は予約値であり、今後ほかの箇所がつながっても consumer が網羅的に switch できるようにするためのものである。capability provider の throw は `panic` step ではなく、`result: "err"` の `effect-end` として現れる。これは上の 2 つの拒否とも、結果の配送や起動での throw とも別のものである：その effect は実行され、失敗したのである。
 - `handled`: `error-boundary` がその panic を捕捉したとき `true` —— プログラムがそれを処理した（[lifecycle.md §7.3](./lifecycle.md#_7-3-エラー境界-タイル単位)）。境界が捕捉した時点、fallback を組み立てる前に書かれるので、fallback が描画されたことまでは言わない：fallback がさらに throw した panic はもう 1 つの panic であり、それ自身の step として記録され、ほかに囲む境界が無ければ何もそれを処理しない。それ以外の `panic` step には**無く**、これを持たない step は何も処理しなかった panic である。`app.error` reducer は panic を処理済みにせず、`route.error` reducer も同じである：どちらも panic を知らされるだけであり、その panic は検証 tier が監視するコンソールにも報告される。panic が処理済みかどうかは、panic を誰かに報告するツールが問うことである —— 開発サーバの error overlay は未処理の panic で開き、処理済みの panic では開かない（[§10.7](#_10-7-development-server)）—— そして `@kumikijs/runtime` はその規則を `isUnhandledPanic(step)` として export する。それを言うのはこのフィールドであって、step の `location` でも episode の step 列の中での位置でもない：捕捉された panic が episode の最後の step になることもあれば、未処理の panic の後に、dispatch が記録する step が続くこともある。
+- `tile`: `category` が `tile-render` の panic の帰属先の tile。どの `error-boundary` も捕捉しなかったものでは、panic が抜け出した route のターゲット、すなわち `route.error` の `$event.location` が名指す tile であり、境界が捕捉したものでは step の `location` と同じである。どの route の外でも起きる panic のように route のターゲットを組み立てていなかった場合と、それ以外の category の `panic` step には**無い**：reducer の名前は `name` にある。
 
-`category` が `tile-render` の `panic` step の `location` は、どの `error-boundary` も捕捉しなかった panic では `render`、差分処理自身の安全網では `reconcile` である。境界が捕捉したものでは、その fallback の `PanicInfo` が持つ `location` —— panic が境界に捕捉される前に抜け出した route のターゲット、それ以外は境界を宣言した tile（[lifecycle.md §7.3](./lifecycle.md#_7-3-エラー境界-タイル単位)）—— であり、step と fallback は同じ場所を名指す。捕捉された panic も記録される —— 描画を囲んで開いている episode、すなわちその fallback の `episode-id` が名指す episode に、`handled: true` を付けて —— そして他の `panic` step と同じく、その episode を `status: "panic"` にする：status は episode が `panic` step を持つことを言い、`handled` はそれを何かが処理したかを言う。step は捕捉した描画のたびに記録され、重複は除かれない。開いている episode に囲まれていない描画は何も記録しない。
+`category` が `tile-render` の `panic` step の `location` は、どの `error-boundary` も捕捉しなかった panic では `render`、差分処理自身の安全網では `reconcile` である。境界が捕捉したものでは、その fallback の `PanicInfo` が持つ `location` —— panic が境界に捕捉される前に抜け出した route のターゲット、それ以外は境界を宣言した tile（[lifecycle.md §7.3](./lifecycle.md#_7-3-エラー境界-タイル単位)）—— であり、step と fallback は同じ場所を名指す。捕捉された panic も記録される —— 描画を囲んで開いている episode、すなわちその fallback の `episode-id` が名指す episode に、`handled: true` を付けて —— そして他の `panic` step と同じく、その episode を `status: "panic"` にする：status は episode が `panic` step を持つことを言い、`handled` はそれを何かが処理したかを言う。step は捕捉した描画のたびに記録され、重複は除かれない。開いている episode に囲まれていない描画は何も記録しない。最初の描画と、ナビゲーションが始める描画もこれに含まれる。`MountOptions.onCaughtPanic` は、episode が開いているかどうかにかかわらず、境界が捕捉したすべての panic を `{message, tile}` として知らされる。シナリオの `boundaryFired` が読むのはこれである（[testing.md §8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification)）。
 
-`stack`、`cause`、`category`、`handled` は前方互換のため**省略可能**である：古いランタイムが書いた episode ログは `message` / `location` しか持たず、それらは今も変わらず parse でき replay できなければならない（MUST）。フィールドを知らない読み手は、それを無視しなければならない（MUST）。`handled` を持たない step は未処理と読むので、古いランタイムが書いたログでは、境界が捕捉した panic も未処理と読まれる。`stack` と cause の**連鎖**は開発ツールのためのものであり、ここにとどまる：ランタイムが `PanicRecord` をユーザの reducer の `$event` に展開することはない。プログラムに渡されるのは [lifecycle.md §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer) が宣言する `PanicInfo` —— `message`、`location`、`category`、この episode の id である `episode-id`、そして stack を持たない、**最も近い**リンクの message だけの `cause` —— である。
+`stack`、`cause`、`category`、`handled`、`tile` は前方互換のため**省略可能**である：古いランタイムが書いた episode ログは `message` / `location` しか持たず、それらは今も変わらず parse でき replay できなければならない（MUST）。フィールドを知らない読み手は、それを無視しなければならない（MUST）。`handled` を持たない step は未処理と読むので、古いランタイムが書いたログでは、境界が捕捉した panic も未処理と読まれる。`stack` と cause の**連鎖**は開発ツールのためのものであり、ここにとどまる：ランタイムが `PanicRecord` をユーザの reducer の `$event` に展開することはない。プログラムに渡されるのは [lifecycle.md §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer) が宣言する `PanicInfo` —— `message`、`location`、`category`、この episode の id である `episode-id`、そして stack を持たない、**最も近い**リンクの message だけの `cause` —— である。
 
 予約済みの `trigger.kind` の値は、`ui.click`、`ui.submit`、`ui.change`、`ui.input`、`lifecycle`、`route.enter`、`timer`、`effect.ok`、`effect.err`、`init`、そして **`ssr.hydrate`**（SSR の bootstrap。[§10.6.2](#_10-6-2-hydration) を参照）である。`ssr.hydrate` は非対称である：サーバが `renderToString` の間に組み立て、JSON としてクライアントへ送り、クライアントの logger がそれを直接取り込む —— クライアントが通常の `beginTrigger` の経路で自ら `ssr.hydrate` の episode を開いてはならない（MUST NOT）。
 
@@ -876,7 +954,7 @@ effect 完了時、結果を `<effect-name>.ok($value, $input)` / `<effect-name>
 
 - `answers`: それがその episode のその effect のどの emit の結果かを、その emit の `effect-start` が episode にあるその effect の `effect-start` step のうち何番目か — 0 から数える — で示す。それがまだ結果を待っているもののうち最初のものでないときにだけ書かれる。1 つの effect の 2 つの emit が開始と逆の順に終わるときがそうである：`quote("a")` と `quote("b")` が開始した後、`b` の結果は `{"kind": "effect-end", "name": "quote", "result": "ok", "value": "v:b", "answers": 1, "ts": ...}` となり、その後ひとりで待つ `a` の結果は `answers` を持たない。それを持たない step は、まだ待っているもののうち最初のものに答える。replay もそのように対応づける（[§10.5.3](#_10-5-3-replay)）。このフィールドは `env-reads` と同じく前方互換のため省略可能である：古いランタイムが書いたログはこれを持たず、replay はその各結果を、その effect の emit のうちまだ結果を待っている最初のものに対応づける。したがって 1 つの effect の 2 つの emit が開始と逆の順に終わったところでは、各結果はもう一方の emit に対応づけられる。
 
-**bind したコントロールの書き込みは、それ自身の episode になる。** `bind=` のコントロール — `input`、`textarea`、`editable`、`select`、`check`、`switch`、`radio`、`slider`（[フォーム §5.1](./forms.md#_5-1-個別入力の双方向束縛)）— は、背後に reducer のない書き込みで slot を書き、その書き込みはクリックと同じくプログラムへの入力である。そこで slot が受け入れた書き込みはそれぞれ、開いた時点で commit する episode として記録される。これがなければ、後で bind 先の slot を読む reducer — フォームの submit がそうである — は slot の初期値に対して replay されてしまう：
+**bind したコントロールの書き込みは、それ自身の episode になる。** `bind=` のコントロール — `input`、`textarea`、`editable`、`select`、`check`、`switch`、`radio`、`slider`（[フォーム §5.1](./forms.md#_5-1-個別入力の双方向束縛)）— は、背後に reducer のない書き込みで slot を書き、その書き込みはクリックと同じくプログラムへの入力である。そこで slot が受け入れた書き込みは、開いた時点で commit する episode として記録される。これがなければ、後で bind 先の slot を読む reducer — フォームの submit がそうである — は slot の初期値に対して replay されてしまう：
 
 ```json
 {
@@ -892,17 +970,18 @@ effect 完了時、結果を `<effect-name>.ok($value, $input)` / `<effect-name>
 ```
 
 - `trigger.kind` はコントロールが書き込むイベントである：`input`、`textarea`、`editable`、`slider` は `ui.input`、`select`、`check`、`switch`、`radio` は `ui.change`。`trigger.target` は `data-kumiki-bind` が名指す bind path である（[§10.3.5](#_10-3-5-input-textarea-select-の-bind-path)）。trigger は payload を持たない。
-- 1 つだけの `bind` step は、`slot`、path を通して bind したコントロールならその中の `path`（slot そのものに bind したときは無い）、コントロールがそこに書いた `value`、そして書き込みの前後の slot 全体である `slot-diffs` を持つ。`path` の各要素は、フィールド名（`"title"`）、`List` や `Map` へのインデックスなら `{"at": <key>}`（`{"at": 2}`、`{"at": "k"}`）、`Option` や `Result` の中身なら `{"get": true}` であり、`bind=rows[2].title` は `[{"at": 2}, "title"]` になる。replay は `slot`・`path`・`value` から書き込みをやり直し（[§10.5.3](#_10-5-3-replay)）、`slots-equal: from-log` は slot の記録された値を `slot-diffs` から読む（[testing.md §8.6](./testing.md#_8-6-episode-replay)）。
+- 1 つだけの `bind` step は、`slot`、path を通して bind したコントロールならその中の `path`（slot そのものに bind したときは無い）、コントロールがそこに書いた `value`、そして書き込みの前後の slot 全体である `slot-diffs` を持つ。`path` の各要素は、フィールド名（`"title"`）、`List` や `Map` へのインデックスなら `{"at": <key>}`（`{"at": 2}`、`{"at": "k"}`）、`Option` や `Result` の中身なら `{"get": true}` であり、`bind=rows[2].title` は `[{"at": 2}, "title"]` になる。replay は `slot`・`path` と、`value` または下記の `writes` から書き込みをやり直し（[§10.5.3](#_10-5-3-replay)）、`slots-equal: from-log` は slot の記録された値を `slot-diffs` から読む（[testing.md §8.6](./testing.md#_8-6-episode-replay)）。
+- **同じ場所への連続した書き込みは 1 つの episode になる。** 入力は 1 文字ごとに書き込み、その間にプログラムは何も走らせない。そこで、直前の書き込みと `trigger.kind` と `trigger.target` が同じで、その後にほかの episode が始まっておらず、slot がまだ直前の書き込みの残した値を持っているとき、書き込みは直前の書き込みの episode に加わる。加わった先の episode は `id`・`trigger`・slot の `before` を保ち、`value`・`after`・step の `ts` は後の書き込みのものになる。その step は `writes` も持つ。これは step に加わったすべての書き込みを順に並べたもので、最後の書き込みが書いたのが `value` である。その後に編集されたプログラムは、ある書き込みを拒否し別の書き込みを受け入れうるので、replay はそれぞれを順にやり直す（[§10.5.3](#_10-5-3-replay)）。`writes` の書き込みは `{"value": <value>}`、またはテキストに続くテキストなら `at` の位置の `cut` 文字の代わりに `put` を置いたことを表す（取り除く文字がなければ `cut` は無く、置くものがなければ `put` は無い）。したがって空のフィールドに `milk` と入力すると、記録されるのは上の episode であって 4 つではなく、その step には `"writes": [{"value": "m"}, {"at": 1, "put": "i"}, {"at": 2, "put": "l"}, {"at": 3, "put": "k"}]` が付く。ほかの書き込みが加わらなかった step に `writes` は無い。別のフィールドへの書き込み、クリック、書き込み自身が走らせる reducer（そのコントロールの `ui.input` reducer や、描画の中の `tile.mount`）、記録されないものが間に行った slot への書き込みがあれば、次の書き込みは新しい episode を始める。各フックにいつ渡されるかは [§10.5.2](#_10-5-2-episode-store) が述べる。
 - slot が受け入れなかった書き込みは記録されない：refinement が拒否した値と、`Int` / `Float` / `Time` のフィールドが読めないテキスト（[フォーム §5.1.2](./forms.md#_5-1-2-refinement-の扱い)）である。どちらも slot を動かしていない。
 - `volatile` な slot への書き込みも記録されない：その書き込みの `bind` step は書かれず、その slot を載せる `slot-diffs` もない。effect の `args` と UI の trigger の payload は、プログラムが渡したものをそのまま載せる。`emit login(password)` の `password` や、同じコントロールの `ui.input` reducer が `$event.value` として受け取るテキストがそうである。それを読む replay 中の reducer は、replay がそこに残した値 — replay されるどの reducer もそれを書かなければ初期値 — を読み、入力された値は読まない。
-- 書き込みが引き起こす描画は、その episode が commit した後に走る。その描画が走らせる reducer（`tile.mount` など）は bind の episode の後に episode を開き、同じコントロールの `ui.input` / `ui.change` を購読する reducer も、書き込みの後に走るので同じである。
+- episode は開いた時点で commit するので、書き込みが引き起こす描画はその後に走る。その描画が走らせる reducer（`tile.mount` など）は bind の episode の後に episode を開き、同じコントロールの `ui.input` / `ui.change` を購読する reducer も、書き込みの後に走るので同じである。
 - Web Component の `setSlot`（[§10.9.1](#_10-9-1-web-component-embedding-definekumikielement)）でホストが書く slot は、背後にコントロールのない書き込みであり、記録されない。
 
 **遅延 policy effect の帰属。** `policy=debounce(d)` と `policy=queue` で emit された effect は、トリガとなった reducer の episode が一旦閉じた *後* に launch する：`debounce` は `setTimeout` が満了したとき、`queue` は先に並ぶエントリが終わったときである。そのため dispatcher は `effect-start` step (とその episode トークン) を *launch 時* ではなく *dispatch 時* に確保し、遅れて届く `effect-end` および `.ok` / `.err` reducer 連鎖が元 episode 上に着地するようにする — 因果連鎖は一本に保たれる。確保された launch が実行前に捨てられると、その episode には `effect-end` の代わりに `effect-cancel` step が残る。いつそうなるかは下の **cancel の帰属** が述べる。`policy=throttle(d)` は先頭呼び出しを同期 `launch` するため (通常の同期パスで `effect-start` が attach される)、window 内の後続 dispatch は黙って抑制される — 元 reducer の `emits` には抑制された effect 名が残るが、続く `effect-start` は出ない。
 
-**cancel の帰属。** `effect-cancel` step は何かが解放されたことを記録するもので、書かれる場所は 2 つある：
+**cancel の帰属。** `effect-cancel` step は、何かが解放されたこと、または `http.cancel` が解放するものを見つけなかったことを記録するもので、書かれる場所は 2 つある：
 
-- `http.cancel` の emit（[http.md §6.4](./http.md#_6-4-cancellation)）がその id の指すものを解放した場合、それを emit した episode に `{"kind": "effect-cancel", "targetId": <EffectId>}` を記録する。解放とは次の 3 つのいずれかである：進行中のリクエストを abort した、まだ待機中の `queue` エントリを取り除いた、まだ保留中の `debounce` タイマーをクリアした。最後のものには、置き換えたリクエストを解放している emit がまだ設定していないタイマーも含まれる（[§10.4.5](#_10-4-5-delivery-of-results)）。リクエストは launch から結果が届くまで進行中であり、`retry` の試行間の待ちもこれに含まれる。その結果が走らせる reducer はその後に来るので、それらがその id に emit する cancel は、もう終わったリクエストに当たる。`targetId` は cancel が名指した id であり、その id が吸収によって別のリクエストに届いた場合も変わらない：policy が捨てた emit の id への cancel はそれを吸収したリクエストを abort し、step は捨てられた emit の id を名指す。abort されたリクエスト自身の id は step のどこにも現れない。何も解放しなかった cancel は step を**記録しない**：どのリクエストも走っていない id、既に完了したリクエストの id、`EffectId.none`、policy が捨てた emit の id（それを吸収したリクエストが既に終わった後）、そしてウィンドウがまだ開いている完了済みの `throttle` リクエストの id — ウィンドウマーカーは保留中の launch ではなく、cancel はそれを残す。cancel effect が emit されたことは reducer step の `emits` が名前で示すが、名指した id はそこに記録されない。そのため何も解放しなかった cancel の後、ログはそれがどの id を名指したかを語らず、誤った id、遅すぎた cancel、一度も捕まえなかった id は同じに見える。`effect-cancel` step は cancel が効いたことの記録であり、何も解放しなかった cancel のログが解放したと主張することはない。abort されたリクエストの `.err`（`message: "aborted"`）は、そのリクエストを開始した episode に着地する。
+- `http.cancel` の emit（[http.md §6.4](./http.md#_6-4-cancellation)）がその id の指すものを解放した場合、それを emit した episode に `{"kind": "effect-cancel", "targetId": <EffectId>}` を記録する。解放とは次の 3 つのいずれかである：進行中のリクエストを abort した、まだ待機中の `queue` エントリを取り除いた、まだ保留中の `debounce` タイマーをクリアした。最後のものには、置き換えたリクエストを解放している emit がまだ設定していないタイマーも含まれる（[§10.4.5](#_10-4-5-delivery-of-results)）。リクエストは launch から結果が届くまで進行中であり、`retry` の試行間の待ちもこれに含まれる。その結果が走らせる reducer はその後に来るので、それらがその id に emit する cancel は、もう終わったリクエストに当たる。`targetId` は cancel が名指した id であり、その id が吸収によって別のリクエストに届いた場合も変わらない：policy が捨てた emit の id への cancel はそれを吸収したリクエストを abort し、step は捨てられた emit の id を名指す。abort されたリクエスト自身の id は step のどこにも現れない。何も解放しなかった cancel は、同じ step に `"released": false` を付けて記録する：`{"kind": "effect-cancel", "targetId": <EffectId>, "released": false}`。名指しているのは、どのリクエストも走っていない id、既に完了したリクエストの id、`EffectId.none`（`targetId` は `""`）、policy が捨てた emit の id（それを吸収したリクエストが既に終わった後）、そしてウィンドウがまだ開いている完了済みの `throttle` リクエストの id — ウィンドウマーカーは保留中の launch ではなく、cancel はそれを残す — のいずれかである。したがってログは、cancel effect の名前だけを持つ reducer step の `emits` と違って、cancel がどの id を名指したかを語る：`""` は一度も捕まえなかった id であり、それ以外は誤った id か、遅すぎた cancel である。`released` のない step は何かを解放している。このフィールドができる前に書かれたログの step も、すべてそうである。abort されたリクエストの `.err`（`message: "aborted"`）は、そのリクエストを開始した episode に着地する。
 - 確保された後、実行前に捨てられた launch は、その `effect-start` を確保した episode に `{"kind": "effect-cancel", "targetId": <effect-name>}` を記録し、その episode を確定させる：後続の emit に置き換えられた、または cancel でクリアされた `debounce` タイマー、cancel が取り除いた `queue` エントリ、アンマウント時にまだ保留中の launch、capability check が拒否した遅延 launch（[§10.4.2](#_10-4-2-capability-check)）がこれにあたる。したがって、すでに設定されたタイマーをクリアする、または `queue` エントリを取り除く cancel は両方の step を書く：launch を確保した episode に 1 つ、cancel を emit した episode に 1 つである（1 つの reducer が両方を行ったときは同じ episode）。置き換えたリクエストをまだ解放している emit への cancel は後者だけを書く。その emit はまだ `effect-start` を確保していないからである。logger が `effect-end` を記録する前に throw したために `effect-end` が記録されなかったリクエスト（[§10.4.5](#_10-4-5-delivery-of-results)）も、`panic` step の後に同じ step を記録し、同じように episode を確定させる。
 
 #### 10.5.1.1 bootstrap の episode（SSR の hydration） {#_10-5-1-1-bootstrap-episode-ssr-hydration}
@@ -941,9 +1020,9 @@ effect 完了時、結果を `<effect-name>.ok($value, $input)` / `<effect-name>
 
 bootstrap の episode（`trigger.kind = "ssr.hydrate"`）は、ほかの episode と同じ経路で保存される：メモリのリングに加えられ、（localStorage のミラーが有効なら）同じ追い出しの方針で永続化される。特別な固定はしない —— 後の episode が十分にたまれば、bootstrap もほかの FIFO のエントリと同じく末尾から落ちる。hydration は取り込みの一部として `persistLocalStorage()` を実行するので、ミラーはただちに bootstrap を反映する（[§10.6.2](#_10-6-2-hydration) の検証の受け入れ条件である）。
 
-**どの store も、episode を trigger が始まった順に持つ。** これは commit した順と同じとは限らない。episode はその因果の連鎖が終わったときに commit し、実行中の effect の連鎖はその effect が決着して初めて終わる — 遅延された launch はそれを emit した episode に留まる（[§10.5.1](#_10-5-1-structure-of-an-episode)）— ので、trigger が後から始まった episode のほうが先に commit することがある。メモリの store とその localStorage のミラーは、episode を commit した時点で、その trigger の位置に入れる：後から始まった episode より後に commit した episode は、その前に入る。リングがすでにそれより後に始まった episode で埋まっていれば、遅れて commit した episode は入った時点で落とされるので、`list()` もミラーもそれを持つことはない。logger の `onEpisode` フックには、episode はそれ自身とそれより前に始まったすべての episode が commit した時点で渡される：前の episode がまだ effect を待っている間に commit した episode は、それより前に始まったすべての episode が commit するまで保留され、それらの後に渡される。したがって、`kumiki run --episode-log` のファイルのように、フックが episode を渡されるたびに追記するファイルは、行を別の行の前に差し込むことなく同じ順で episode を並べる。dev クライアントは episode をサーバへ 1 リクエストずつ送るので、`kumiki dev --episode-log` のファイルも同じである（[§10.7](#_10-7-development-server)）。replay はこの順で episode を走らせる（[§10.5.3](#_10-5-3-replay)）。bootstrap は取り込まれた時点でこの順に入る。logger の `onCommit` フックには、代わりに各 episode が commit した時点で、commit した順に渡される。dev パネルのように commit のたびに更新されるビューが従うのはこちらである。throw するフックが他の episode の受け渡しを妨げることはない：commit は、渡すべきすべての episode を渡した後に最初の throw を投げ直す。
+**どの store も、episode を trigger が始まった順に持つ。** これは commit した順と同じとは限らない。episode はその因果の連鎖が終わったときに commit し、実行中の effect の連鎖はその effect が決着して初めて終わる — 遅延された launch はそれを emit した episode に留まる（[§10.5.1](#_10-5-1-structure-of-an-episode)）— ので、trigger が後から始まった episode のほうが先に commit することがある。メモリの store とその localStorage のミラーは、episode を commit した時点で、その trigger の位置に入れる：後から始まった episode より後に commit した episode は、その前に入る。リングがすでにそれより後に始まった episode で埋まっていれば、遅れて commit した episode は入った時点で落とされるので、`list()` もミラーもそれを持つことはない。logger の `onEpisode` フックには、episode はそれ自身とそれより前に始まったすべての episode が commit した時点で渡される：前の episode がまだ effect を待っている間に commit した episode は、それより前に始まったすべての episode が commit するまで保留され、それらの後に渡される。したがって、`kumiki run --episode-log` のファイルのように、フックが episode を渡されるたびに追記するファイルは、行を別の行の前に差し込むことなく同じ順で episode を並べる。dev クライアントは episode をサーバへ 1 リクエストずつ送るので、`kumiki dev --episode-log` のファイルも同じである（[§10.7](#_10-7-development-server)）。replay はこの順で episode を走らせる（[§10.5.3](#_10-5-3-replay)）。bootstrap は取り込まれた時点でこの順に入る。logger の `onCommit` フックには、代わりに各 episode が commit した時点で、commit した順に渡される。dev パネルのように commit のたびに更新されるビューが従うのはこちらである。bind したコントロールの episode（[§10.5.1](#_10-5-1-structure-of-an-episode)）は、最初の書き込みの時点からメモリの store とそのミラーにあり、`onCommit` には書き込みが加わるたびに同じ `id` で渡し直される。`onEpisode` に渡されるのは一度だけで、もう書き込みが加わりえなくなった時点、つまり次の episode が始まるとき、アプリが dispose されるとき、またはホストが logger の `endBindRun()` を呼んだときである。`endBindRun()` の後の書き込みは、それ自身の episode を始める。dev クライアントは、入力が 0.5 秒止まったときとページを離れるときにそれを呼ぶので、`kumiki dev --episode-log` のファイルには最後に入力したフィールドも載る。throw するフックが他の episode の受け渡しを妨げることはない：commit は、渡すべきすべての episode を渡した後に最初の throw を投げ直す。episode が始まるときに `onEpisode` がその前の bind の episode を渡されて throw したものは、次の commit が投げ直すので、始まった trigger が自分の episode を失うことはない。
 
-episode が effect を待っている間、それより後に始まった episode は `onEpisode` に届かず、logger はフックのために保留しているすべての episode を、リングがすでに落としたものも含めて保持する。したがって、effect が決着しない episode は、logger が生きている間、それ以降のすべての episode を保留し、メモリに保持し続ける。`onEpisode` を持たない logger は何も保留せず、リングが落とした episode を保持しない。`kumiki run` では、ファイルが閉じる時点で保留されている episode はない：実行は返る前にアプリを dispose し、dispose は上記のとおり、まだ待っているすべての episode を commit する。episode を保留したまま残りうる書き手は、dispose が終わらせないものである：`kumiki dev --episode-log`、ホスト自身の `onEpisode`、そして長く動き続けるページ。
+episode が effect を待っている間、それより後に始まった episode は `onEpisode` に届かず、logger はフックのために保留しているすべての episode を、リングがすでに落としたものも含めて保持する。したがって、effect が決着しない episode は、logger が生きている間、それ以降のすべての episode を保留し、メモリに保持し続ける。`onEpisode` を持たない logger は何も保留せず、リングが落とした episode を保持しない。`kumiki run` では、ファイルが閉じる時点で保留されている episode はない：実行は返る前にアプリを dispose し、dispose は上記のとおり、まだ待っているすべての episode を commit し、bind したコントロールの最後の episode を渡す。episode を保留したまま残りうる書き手は、dispose が終わらせないものである：`kumiki dev --episode-log`、ホスト自身の `onEpisode`、そして長く動き続けるページ。
 
 ### 10.5.3 replay
 
@@ -958,15 +1037,16 @@ kumiki replay <input.kumiki> --from-log <log> --until-step 5  # 観測した 5 �
 - `--from-log` は現在必須である。（ランタイムのメモリの store（[§10.5.2](#_10-5-2-episode-store)）に対する）`kumiki replay <episode-id>` だけの形は、動き続ける開発サーバの文脈を必要とするので、CLI の verb の対象外である。
 - `--mock '<effect>: <spec>'` は繰り返せる。`<spec>` は `episode-test.mocks` の形（[§8.6](./testing.md#_8-6-episode-replay)）を取る：`from-log` | `ignore` | `ok(<json>)` | `err(<json>)`。テストの mock で値が欠けると [E0213](./errors.md#e0213-call-arity-mismatch) であるのと同じく、outcome はちょうど 1 つの値を持つ：`ok()` と `err()` は、ほかの不正な `<spec>` と同じく、`invalid --mock` のメッセージと終了コード 2 で拒否される。`ok(null)` / `err(null)` は `null` そのものを書き、`Text` で失敗する effect への `err` はそれを、下のとおりテキスト `"null"` として読む。payload は JSON として読まれるので、`ok({"id":"u1"})` はコマンドラインでそのまま使える。型検査はされないので、`Text` で失敗する effect への `err` は、provider の err 値と同じように読まれる（[§8.5](./testing.md#_8-5-effect-mock)）：`Text` は書いたとおりに、`Text` の `message` を持つレコードはそのフィールドとして（`err({"message":"blocked"})` は `"blocked"` を届ける）、それ以外はその JSON テキストとして（`err(null)` は `"null"` を届ける）読まれる。`from-log` で replay される記録済みの `effect-end` も、`ssr.hydrate` の bootstrap で入口の reducer が `$1` として受け取るもの（下記）も、同じように読まれる。どちらでも、記録に `value` を持たない `effect-end` は `ok` の reducer に `null` を届ける。
 - `--mock` の指定がない effect は捨てられる（`episode-test` の既定と同じ）。
-- `--until-step N` は観測した step（reducer / bind / effect-start / effect-end / effect-cancel / signal-update / panic）をそれぞれ 1 つと数え、replay するすべての episode を通して 1 から数える。中断した時点の slot が出力され、`N episode(s) replayed` の数は実行が止まった episode で終わる：その後の episode は replay されていない。
+- `--until-step N` は観測した step（reducer / bind / effect-start / effect-end / effect-cancel / signal-update / panic）をそれぞれ 1 つと数え、replay するすべての episode を通して 1 から数える。`bind` step はいくつの書き込みが加わっていても 1 つの step なので、replay が止まるのは一続きの入力の前か後であり、その途中ではない。中断した時点の slot が出力され、`N episode(s) replayed` の数は実行が止まった episode で終わる：その後の episode は replay されていない。
 - replay は episode ごとに、reducer や bind の書き込みが実際に変えた slot から `signal-update` イベントを合成する。書き込みが slot を変えるのは、そこに残した値が slot の持っていた値ではないときであり、値はテストが比較するように比較する（[testing.md §8.2.2](./testing.md#_8-2-2-wildcards)）：`==` と同じく比較するが、`NaN` は `NaN` と同じ値とみなす。したがって `NaN` を持つ `Float` の slot `f` への `f := f` は何も変えず、`NaN` を持つレコードを持っていたものから作り直す書き込みも、`NaN` を持つ部分の隣でフィールドを持っていた値に書く書き込みも同じである。入力ログに記録された `signal-update` はそのまま再生しない（それは入力を駆動するものではなく、参考のための来歴である）。
 - **episode はログに並んだ順に、1 つずつ丸ごと replay される。** ログは episode を trigger が始まった順に並べる（[§10.5.2](#_10-5-2-episode-store)）ので、replay は実行が受け取った順に trigger を適用する。replay は episode の入口の reducer、その reducer が emit した effect、それらの `.ok` / `.err` の連鎖を最後まで走らせてから次の episode を始める：mock された effect は emit された時点で結果を届ける。記録された実行では、effect が後の trigger より後に決着することがある — `debounce` や `queue` の launch、あるいは次のクリックの時点でまだ実行中だったリクエスト — その場合、その連鎖は後の trigger の reducer の後に、それらが書いた slot の上で走った。replay はその連鎖をそれらより先に、自分の episode が残した slot の上で走らせる。したがって、後の trigger が書いた slot を読む連鎖の reducer はその trigger より前の値を読み、後の trigger も書く slot を書く連鎖の reducer は、それを上書きするのではなく、それに上書きされる。この失敗は黙って起こる：replay は何も報告しない。`slots-equal: from-log` の `episode-test` は、ログが episode を並べた順で、各 slot の最後に記録された値を期待する（[testing.md](./testing.md#_8-6-episode-replay)）。ログは連鎖の `slot-diffs` を実行が計算したとおりに記録するので、そのようなテストは連鎖が後の trigger の書いた値から計算した slot で失敗し、レコードはその slot に replay が計算する値を書かなければならない。上書きされた slot は捕まえない：ログでは後の trigger の diff が連鎖の diff より後に来るので、テストは trigger の値を期待し、replay もその値で終わるため、実行が終わったのとは異なる値のままテストは通る。
 - **dispatcher が拒否する emit は、拒否として replay される。** replay は各 emit を、その mock に渡す前に、ライブの dispatcher と同じように引く。プログラムのどの effect も名指さない emit（[§10.4.1](#_10-4-1-acceptance)）と、`cap` を `app.caps` が宣言していない effect の emit（[§10.4.2](#_10-4-2-capability-check)）は何も走らせない：replay は実行が記録したのと同じ `panic` を、同じ `category`（`effect` または `capability`）、`message`、`location`（`effect "<name>"`）で記録し、reducer の panic と同じく報告し数える。replay は各 emit を、それがその effect の唯一の emit であるかのように拒否し、その前後には、ライブの dispatcher がその 1 つの emit に対して書く step を記録する。effect を名指さない emit には `effect-start` がない。拒否された capability にもない。ただし `effect-start` を emit の時点で確保する `debounce` と `queue`（[§10.4.3](#_10-4-3-policy-処理)）では、panic はその emit 自身の `effect-start` の直後に来て、それを解放する `effect-cancel` が続き、後者は `[effect-cancel] <name>` と出力される。`effect-end` は続かず、その effect の mock が何を指定していても `.ok` / `.err` reducer は走らない。プログラムの `app.error` reducer には、実行が伝えたとおりにこの拒否が伝えられる（下記）。伝えるのは panic の直後だが、`debounce` と `queue` ではこの episode の中ではまったく伝えない。これらの policy は episode のバッチが終わってから emit を起動するので、dispatcher が拒否するのはそのときであり、実行は別の episode（`lifecycle app.error`）の中で `app.error` に伝えた。その episode はログに残り、replay はほかの episode と同じようにそれを replay する。
   - replay は、dispatch する emit に対してと同じく、emit から emit へ policy の状態を持ち越さないので、実行の policy が複数の emit にまたがって働いたところでは両者が食い違う。`once`・`throttle`・`debounce` では、実行が launch した emit についてだけ panic を報告したところで、replay は拒否される emit ごとに panic を報告する：`once` は同じ `in` の後の emit を、後の episode のものも含めて捨て、`throttle` はそのウィンドウ内の emit を捨て、`debounce` では次の emit に置き換えられる emit は launch される前に取り消される。`queue` と `debounce` では、実行は保留された launch が走った時点で、reducer が次に emit したものの step の後に panic を記録する。replay はそれを emit 自身の `effect-start` の直後に記録する。`once` と `throttle` では、それらの panic はそれぞれ `app.error` に伝えられる（下記）ので、実行が捨てた emit についてもその reducer が走る。
   - 標準 effect（[stdlib.md §2.6](./stdlib.md#_2-6-標準-effect)）は、`mount` がそれを登録する capability がないときにだけ拒否される：`log` は `log.write`、`navigate`・`navigate-replace`・`navigate-back` はそれぞれ `nav.push`・`nav.replace`・`nav.back`、`toast` と `confirm` は `notification.show` のもとで登録され、`scroll-to` はどの capability のもとでもない。`mount` がそれを `app.effects` に登録するので、コンパイルされたプログラム自身の表はそれを持たず、何も mount しない replay はその capability を代わりに検査する。標準 effect のインストーラを省いた `mountCore` ホストは、ライブでは項目がないことを理由に拒否される（[§10.4.1](#_10-4-1-acceptance)）が、replay はそれを再現しない。`http.cancel` の effect はリクエストを launch するのではなく解放するので、ライブの dispatcher と同じく replay もその capability を検査しない（[http.md §6.4](./http.md#_6-4-cancellation)）。
+- **bootstrap の reducer が emit した標準 effect は、ページに任せる。** サーバーのパスは標準 effect を実行せず、step も記録しない（[§10.4.1](#_10-4-1-acceptance)）。そのレンダーを hydrate するページがそれを dispatch し、その結果は、結果が走らせる reducer で後の episode を開く。そのため `ssr.hydrate` の bootstrap では、プログラムが宣言していない標準 effect の emit を、mock が何であっても、`app.caps` がその capability を宣言していてもいなくても、replay は素通りし、その結果が走らせた reducer は、それを記録した episode で replay される。
 - **失敗は、実行が伝えたとおりに、プログラムの `app.error` reducer に伝えられる。** replay した reducer が panic した後と、開始を emit の時点で確保しない policy のもとで reducer のバッチが出ていくときに replay が emit を拒否した後（上記）には、replay はプログラムが宣言する各 `app.error` reducer を、宣言した順に、その episode でほかの何かが走る前に実行する。各 reducer には、実行が渡したのと同じ `PanicInfo`（[lifecycle.md §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）が渡される。失敗の `message`、`location`、`category`、最も近い `cause`、そして `episode-id` としての episode の id である。`app.error` reducer はほかの reducer と同じく replay される。書き込み、mock の下での emit、自身の step に記録された `env-reads`、そしてそれぞれのトレース行である。したがって、失敗を slot に残すプログラムのログに対する `slots-equal: from-log` の `episode-test` は、実行が捨てた emit について replay が `app.error` に伝えた場合（上記）を除き、実行が終わったときの slot で終わる。episode の中での `app.error` reducer 自身の失敗、つまり本体の panic や、そのバッチが出ていくときに拒否された emit は、報告され数えられるが、ライブと同じく `app.error` に再び伝えられることはない。SSR の bootstrap（`ssr.hydrate`、[§10.5.1.1](#_10-5-1-1-bootstrap-episode-ssr-hydration)）では、replay は誰にも伝えない。それを記録したサーバーのパスには伝える先の `app.error` がなく、クライアントも hydrate のときに伝えないので、そこでの panic や拒否はどの `app.error` reducer も走らせない。replay だけが起こす `bind` の panic（下記）は、どの `app.error` reducer にも伝えられない。ライブの書き込みは何も起こさなかったからである。
-- **bind したコントロールの書き込みは、推測せずにやり直す。** `bind` step の episode（[§10.5.1](#_10-5-1-structure-of-an-episode)）は reducer を走らせない。replay は各 step の `value` を、replay が残した slot の `path` の位置に、コントロールの書き込みと同じく slot の refinement を通して書き、`[bind] <bind path>  <slot>: <before> -> <after>` を出力する。書き込みが何も変えなかったときは差分を省く（`[bind] draft`）。slot の残りの部分はログが記録した値ではなく replay された reducer が作ったものなので、slot の別のフィールドを今は違うように書く reducer は、記録された値に上書きされずに最終 slot に現れる。
-  - プログラムの refinement が今は拒否する書き込みは、ライブと同じく slot をそのままにし、その行の末尾には、無い差分の代わりに `(refused <value>)` が付く：`[bind] draft  (refused "milk")`。それ自体は失敗ではなく、`slots-equal: from-log` の `episode-test` がその slot で失敗する。
+- **bind したコントロールの書き込みは、推測せずにやり直す。** `bind` step の episode（[§10.5.1](#_10-5-1-structure-of-an-episode)）は reducer を走らせない。replay は各 step の `value` を、`writes` があればその書き込みを順に、replay が残した slot の `path` の位置に、コントロールの書き込みと同じく slot の refinement を通して書き、`[bind] <bind path>  <slot>: <before> -> <after>` を出力する。書き込みが何も変えなかったときは差分を省く（`[bind] draft`）。slot の残りの部分はログが記録した値ではなく replay された reducer が作ったものなので、slot の別のフィールドを今は違うように書く reducer は、記録された値に上書きされずに最終 slot に現れる。
+  - プログラムの refinement が今は拒否する書き込みは、ライブと同じく slot をそのままにし、その行の末尾には、無い差分の代わりに `(refused <value>)` が付く：`[bind] draft  (refused "milk")`。いくつもの書き込みが加わった step では、slot は入力したときと同じく、プログラムが受け入れる最後の書き込みの値に留まり、`value` が拒否されたときの行は両方を持つ：`draft : Text where len-lt(4)` なら、`milk` の入力は `[bind] draft  draft: "" -> "mil"  (refused "milk")` と replay される。それ自体は失敗ではなく、`slots-equal: from-log` の `episode-test` がその slot で失敗する。
   - replay された slot がもう持たない `path` には書けない：replay された reducer が短くした `List` の末尾を越えるインデックス、後にまだ path が続く `Map` にないキー、`None` である `Option` や `Err` である `Result` の中身である。それは `bind "<bind path>"` を位置とし、category を `bind` とする panic であり（この category は replay だけが panic に付け、記録された `panic` step が持つことはない）、reducer の panic と同じく報告され数えられ、replay は次の step へ進む。
 - **入口の reducer は、記録時に受け取った payload で走る。** episode の `trigger.payload` はライブの runtime が最初の reducer に渡した payload そのもの — UI イベントなら `{$el, $event}`、effect の結果なら `{$1, $2}` — であり、replay はそれを加工せずに渡す。したがって `$el.idx` や `$event.value` はライブと同じ値を読む。reducer ではなく SSR パスが開く `ssr.hydrate` の bootstrap（[§10.5.1.1](#_10-5-1-1-bootstrap-episode-ssr-hydration)）は payload を持たない：サーバーパスは各 `app.init` の結果を、その effect・結果に宣言されたすべての reducer に、宣言順に、結果を `$1`、emit の入力を `$2` として、その 1 つの episode の中で渡した。replay は bootstrap が記録した結果を同じように、プログラムがいまそれらに宣言している reducer に渡す。その `app.init` の emit とは、`effect-start` が入口の step より前にあるもの、入口の step がない bootstrap ではそのすべての emit である。サーバーパスは、どの結果が届くより前にすべての `app.init` の emit を開始するからである。replay はそれらの結果を `effect-end` の step の順に取り、各結果が答える `effect-start`（[§10.5.1](#_10-5-1-structure-of-an-episode)）が `args` に持つ入力を `$2` とし、それらを消費するので、同じ effect の `from-log` mock はその次から続く。入口の reducer はそれらの結果の 1 つ — それより前に記録された同じ effect・同じ結果の `effect-end` のうち最後のもの — の上で走った。その `effect-end` が `app.init` の emit のものでないログ — 入口の step より前のどの `effect-start` もそれを受け取らない、切り詰められた、あるいは手で書かれたログ — は、`app.init` がどの結果を得たかを示さないので、replay はほかの episode と同じく、bootstrap をその reducer だけから、その結果の上で走らせる。その結果と、それより前の同じ effect の結果を消費するので、その effect の `from-log` mock はその次から続き、`app.init` の結果は `from-log` mock が emit に答えるために残す。
   - ログに reducer の effect・結果の `effect-end` がそれより前にない場合 — 切り詰められた、あるいは手で編集されたログ — reducer は `$1` なしで（bootstrap ではそれだけが）走り、それは**推測せずに報告される**：episode のトレース行に `(no recorded result for <reducer>)` が付き、実行の最後に `entry results missing:` の要約が出るので、その後 reducer が何をしても — panic でも誤った slot でも — reducer のバグには見えない。そのようなログの上の `episode-test` はそこで失敗する（[testing.md §8.6.2](./testing.md#_8-6-2-use-cases)）。
@@ -987,6 +1067,7 @@ kumiki replay <input.kumiki> --from-log <log> --until-step 5  # 観測した 5 �
   - 記録された `panic` step は `reducer` step と同じように replay される：`name` が入口の reducer を指し、`env-reads` が同じ手順で据えられるので、記録されたクラッシュは再びクラッシュする。
   - 記録済み `env-reads` と replay 中の reducer は**名前で**対応付ける：replay はログの step を辿るのではなく reducer を再実行して連鎖を導くため、reducer `foo` の n 回目の実行が、記録された n 個目の `foo` step の読みを取る。これは順序の仮定であって整合の保証ではない — replay は reducer の emit を宣言順に辿るが、記録側は `.ok` / `.err` step を effect の**完了順**に並べるので、宣言順と違う順で完了した 2 つの effect から同じ reducer に 2 回到達すると、記録された 2 つの読みの組は**入れ替わる**。この失敗は静かである：値は欠落ではなく交差するので、`live` の数には現れない。
 - **10000 個の reducer を走らせても続いている effect の連鎖は止められ、それは実行の失敗になる。** mock された effect は emit された時点で結果を届けるので（上記）、`.ok` / `.err` reducer が mock の答える effect を emit し続ける連鎖 — `ok(…)` のもとで自身の effect を再び emit する `.ok` reducer — は終わらない。replay は 1 つの episode で入口の reducer を含めて最大 10000 個の reducer を走らせ、さらに走らせるものがあればそこで連鎖を止める：キューに残った reducer は走らず、slot は連鎖が止まった時点の値のままになる。それは終わった episode として見過ごさずに報告する。その episode のトレースは `(effect chain still running after 10000 reducers — stopped, "<reducer>" not run)` で終わって次に走るはずだった reducer を名指し、その episode は `N episode(s) replayed` に数えられ、終了コードは `1` になる。実行の最後には stderr に `chains cut:` の行が 1 行だけ出て、そのような episode をそれぞれ `<episode-id>: <そのメッセージ>` として挙げ、複数あれば `; ` でつなぐ。連鎖が止められた後、その episode のトレースが終わる前に `--until-step` が実行を止めたときも、この行を出して終了コードは `1` になる。replay はその後の episode へ進む。`mocks` を持つ `reducer-test` も同じ数で連鎖を止める（[testing.md §8.5](./testing.md#_8-5-effect-mock)）。
+- **描画の panic は、replay されるのではなくログから報告される。** replay は reducer を走らせるだけで何も描画しないので、記録された `category` が `tile-render` の `panic` step は、境界が捕捉したかどうかにかかわらず再び起きることはない。その episode の trace は、それぞれについて 1 行、`(recorded render panic at <tile>, not replayed: <message>)`、`handled` の付いたものでは `(recorded render panic at <tile>, caught by an error-boundary, not replayed: <message>)` で終わる。`tile` の無い step は `location` で示す。これは `--until-step` が数える step ではなく、replay の panic でもないので `episode-test` の `no-panics` は成り立ち、終了コードも変えない。
 - `panic` step（[§10.5.1](#_10-5-1-structure-of-an-episode)）は複数行のブロックとして出力される：見出しの `[panic:<category>] <message>  <location>` に、字下げした `.stack` の行が続き、さらに `cause` のリンクごとに `Caused by: <message>` の行と、そのリンク自身の字下げした stack が続く。replay は観測したすべての panic について `category` を導く（このフィールドを持たない古い episode ログでも、replay 中に reducer が再び throw した時点で category が付く）ので、CLI が通常見せるのはこの複数行の形である。整形関数は `{kind, message}` だけの最小の panic イベントも受け取り、1 行の `[panic] <message>` として出力する —— これが現れるのは、呼び出し側が通常の replay の経路の外で手書きしたイベントを `formatEvent` に渡したときだけである。
 - `kumiki test` と同じく（[testing.md 出力](./testing.md#_8-7-1-output)）、`kumiki replay` はコンパイルの警告を自身の出力より先に stderr へ出力する。警告は出力も終了コードも変えない。
 - 終了コードは、問題のない実行では `0`、いずれかの episode が panic した、未処理の effect のエラーを起こした、入口の reducer がないために replay されなかった、または effect の連鎖を 10000 個の reducer の後に止められたときは `1` である。トレースは、どれほど長くても、プロセスが終了する前にすべて書き出される。

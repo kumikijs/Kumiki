@@ -1,12 +1,7 @@
 import { check, lex, parse } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
-import type { Refinement, SlotDef } from "../src/ast.ts";
-import {
-  REFINEMENT_PREDS,
-  refinementHolds,
-  refinementProblem,
-  refinementToJs,
-} from "../src/refinements.ts";
+import type { Refinement, RefinementPred, SlotDef } from "../src/ast.ts";
+import { refinementHolds, refinementProblem, refinementToJs } from "../src/refinements.ts";
 import {
   checkSource,
   codesOf,
@@ -16,7 +11,7 @@ import {
 } from "./helpers/diagnostics.ts";
 
 const NO_POS = { line: 0, col: 0 };
-const refinement = (pred: string, args: (number | string)[] = []): Refinement => ({
+const refinement = (pred: RefinementPred, args: (number | string)[] = []): Refinement => ({
   kind: "Refinement",
   pred,
   args,
@@ -24,7 +19,7 @@ const refinement = (pred: string, args: (number | string)[] = []): Refinement =>
 });
 
 /** The predicate a slot of this refinement would be given, as a callable. */
-function predicate(pred: string, args: (number | string)[] = []): (v: unknown) => boolean {
+function predicate(pred: RefinementPred, args: (number | string)[] = []): (v: unknown) => boolean {
   const js = refinementToJs(refinement(pred, args));
   if (js === undefined) throw new Error(`"${pred}" lowers to nothing`);
   return new Function(`return (${js});`)() as (v: unknown) => boolean;
@@ -43,26 +38,34 @@ const reported = (defs: string) => pointedCodesOf(`${defs}\n${TAIL}`);
 const SAFE = "-9007199254740991 through 9007199254740991";
 
 /** A well-formed argument list per predicate, for the sweeps below. */
-const ARGS_FOR: Record<string, (number | string)[]> = {
+const ARGS_FOR: Record<RefinementPred, (number | string)[]> = {
   between: [0, 3],
+  nonempty: [],
   "len-eq": [3],
   "len-lt": [3],
   "len-gt": [3],
+  positive: [],
+  negative: [],
+  email: [],
+  url: [],
+  uuid: [],
   regex: ["[a-z]+"],
   "one-of": ["sm", "md"],
 };
+const PREDS = Object.keys(ARGS_FOR) as RefinementPred[];
+
+/** What only an AST built by hand holds: a predicate the language does not register. */
+const UNREGISTERED = { ...refinement("positive"), pred: "cube-free" } as unknown as Refinement;
 
 describe("the registered predicates", () => {
   it("lowers every one of them to a check", () => {
-    const unlowered = [...REFINEMENT_PREDS].filter(
-      (p) => refinementToJs(refinement(p, ARGS_FOR[p] ?? [])) === undefined,
-    );
+    const unlowered = PREDS.filter((p) => refinementToJs(refinement(p, ARGS_FOR[p])) === undefined);
     expect(unlowered).toEqual([]);
   });
 });
 
 describe("what each predicate accepts and refuses", () => {
-  const cases: [string, (number | string)[], unknown[], unknown[]][] = [
+  const cases: [RefinementPred, (number | string)[], unknown[], unknown[]][] = [
     ["between", [0, 3], [0, 1.5, 3], [-1, 4, "2", null]],
     ["nonempty", [], ["a", " "], ["", 1, null]],
     ["len-eq", [3], ["abc"], ["ab", "abcd", 3]],
@@ -116,8 +119,8 @@ describe("what each predicate accepts and refuses", () => {
   }
 
   it("refuses a value of the wrong shape rather than throwing", () => {
-    for (const pred of REFINEMENT_PREDS) {
-      const p = predicate(pred, ARGS_FOR[pred] ?? []);
+    for (const pred of PREDS) {
+      const p = predicate(pred, ARGS_FOR[pred]);
       for (const v of [undefined, null, {}, [], Number.NaN]) {
         expect(p(v), `${pred} on ${String(v)}`).toBe(false);
       }
@@ -137,18 +140,18 @@ describe("a count in a refinement the compiler builds itself", () => {
 
 describe("a predicate with no lowering is a diagnostic, not a pass", () => {
   it("lowers an unknown predicate to nothing at all", () => {
-    expect(refinementToJs(refinement("cube-free"))).toBeUndefined();
+    expect(refinementToJs(UNREGISTERED)).toBeUndefined();
   });
 
   it("describes it as unimplemented", () => {
-    expect(refinementProblem(refinement("cube-free"))?.kind).toBe("unimplemented-refinement");
+    expect(refinementProblem(UNREGISTERED)?.kind).toBe("unimplemented-refinement");
   });
 
   it("reports E0803 when the checker meets one", () => {
     const program = parse(lex(`slot n : Int where positive = 1\n${TAIL}`));
     const slot = program.defs.find((d): d is SlotDef => d.kind === "SlotDef");
     if (slot?.type.kind !== "TypeRefinement") throw new Error("expected a refined slot");
-    (slot.type.refinement as { pred: string }).pred = "cube-free";
+    slot.type.refinement = UNREGISTERED;
     expect(check(program).map((e) => [e.code, e.kind])).toContainEqual([
       "E0803",
       "unimplemented-refinement",

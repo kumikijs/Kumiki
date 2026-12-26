@@ -9,7 +9,7 @@
 
 slot avatar : Option(File) = None
 
-tile AvatarPicker = input(type="file", accept="image/*")
+tile AvatarPicker = input(type="file", accept="image/*", aria-label="Avatar")
 
 reducer pickFile
     on=ui.change(AvatarPicker)

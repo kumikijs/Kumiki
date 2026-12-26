@@ -428,7 +428,11 @@ const KINDS: { layer: string; name: string; body: string; logged?: string }[] = 
   { layer: "type", name: "Point", body: "{x: Int, y: Int}", logged: "= {x: Int, y: Int}" },
   { layer: "type", name: "Pair", body: "(A, B) = {first: A, second: B}" },
   { layer: "slot", name: "m", body: "Int = 1" },
-  { layer: "effect", name: "save", body: "cap=storage.write in=Int out=Result(Unit, Text)" },
+  {
+    layer: "effect",
+    name: "save",
+    body: 'cap=storage.write in=Int out=Result(Unit, Text) map-request={key: "n", value: $1}',
+  },
   { layer: "reducer", name: "reset", body: "on=ui.click(ResetBtn) do= n := 0" },
   { layer: "tile", name: "Plain", body: 'text("a")', logged: '= text("a")' },
   { layer: "tile", name: "Greet", body: "in=Text = heading($1)" },

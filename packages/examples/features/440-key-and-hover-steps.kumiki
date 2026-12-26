@@ -17,7 +17,7 @@ reducer pressed on=ui.key(Note)
         lastCode := $el.code
 reducer enter on=ui.hover(Card) do= entered := entered + 1
 
-tile Note = input(bind=note) {id: "note"}
+tile Note = input(bind=note, aria-label="Note") {id: "note"}
 tile Card = box(text("hover me")) {pad: "md", bg: "surface", id: "card"}
 
 tile App

@@ -72,7 +72,19 @@ export function readControl(el: Element, judged?: { element?: Element }): Contro
   };
 }
 
-export abstract class StepRefusal extends Error {
+/**
+ * A step's action that never ran: what it names is not on the page or in the app, or the platform
+ * refuses it. Its message is the step's `actionError`. Anything else an action throws came out of
+ * what it set running.
+ */
+export class ActionNotRun extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ActionNotRun";
+  }
+}
+
+export abstract class StepRefusal extends ActionNotRun {
   /** The part `actionErrorIncludes` matches; prose stays out so `["disabled"]` cannot match a message that only explains it. */
   readonly headline: string;
   /** What the fixture should write to assert this refusal, quoted in `message`. */
@@ -161,6 +173,10 @@ export type StepFault = {
   message: string;
   refusal?: StepRefusal | undefined;
 };
+
+export function notRun(e: ActionNotRun): StepFault {
+  return e instanceof StepRefusal ? { message: e.message, refusal: e } : { message: e.message };
+}
 
 /** What a step's `actionErrorIncludes` did with the fault its action raised. */
 export type RefusalVerdict = {

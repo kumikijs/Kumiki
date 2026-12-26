@@ -21,10 +21,10 @@ reducer nextRow
 
 tile App = column(
     text("[email]"),
-    input(bind=rows[i].email, type="email", id="email"),
+    input(bind=rows[i].email, type="email", id="email", aria-label="Email"),
     error(field=rows[i].email),
     text("[age]"),
-    input(bind=rows[i].age, type="number", id="age"),
+    input(bind=rows[i].age, type="number", id="age", aria-label="Age"),
     error(field=rows[i].age),
     text("[row]"),
     error(field=rows[i]),

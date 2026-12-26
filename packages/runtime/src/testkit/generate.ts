@@ -3,16 +3,17 @@ import { reportText } from "./expect.ts";
 
 /** A type's generation recipe, emitted by codegen from the `for-all` types. */
 export type GenDesc =
-  | { t: "Int"; min?: number; max?: number; oneOf?: (number | string)[] }
-  | { t: "Float"; min?: number; max?: number; oneOf?: (number | string)[] }
+  | { t: "Int"; min?: number; max?: number }
+  | { t: "Float"; min?: number; max?: number }
   | {
       t: "Text";
       minLen?: number;
       maxLen?: number;
       /** A refined shape to build an instance of, rather than free text. */
       form?: "email" | "url" | "uuid";
-      oneOf?: (number | string)[];
     }
+  /** One of the literals a `one-of` lists, whatever the type it refines. */
+  | { t: "OneOf"; values: (number | string)[] }
   | { t: "Bytes" }
   | { t: "Bool" }
   | { t: "Unit" }
@@ -129,11 +130,6 @@ function formShapes(desc: TextDesc): readonly RegExp[] {
   return sized && desc.form !== "uuid" ? SIZED_FORM_SHAPES[desc.form] : FORM_SHAPES[desc.form];
 }
 
-// `one-of` names the whole domain, whatever the base type is, so it is answered ahead of the type it refines.
-function choicesOf(desc: GenDesc): (number | string)[] | undefined {
-  return "oneOf" in desc && desc.oneOf && desc.oneOf.length > 0 ? desc.oneOf : undefined;
-}
-
 type TextDesc = Extract<GenDesc, { t: "Text" }>;
 type ScalarDesc = Extract<GenDesc, { t: "Int" | "Float" | "Text" }>;
 
@@ -192,8 +188,6 @@ type GenScope = { types: ReadonlyMap<string, GenDesc>; depth: number };
 const GEN_TOP: GenScope = { types: new Map(), depth: 0 };
 
 export function genValue(desc: GenDesc, rng: () => number, scope: GenScope = GEN_TOP): unknown {
-  const choices = choicesOf(desc);
-  if (choices) return choices[Math.floor(rng() * choices.length)];
   const gen = (d: GenDesc): unknown => genValue(d, rng, scope);
   const ending = scope.depth >= GEN_DEPTH;
   const size = (): number => {
@@ -219,6 +213,11 @@ export function genValue(desc: GenDesc, rng: () => number, scope: GenScope = GEN
       let s = "";
       for (let i = 0; i < len; i++) s += _GEN_ASCII[Math.floor(rng() * _GEN_ASCII.length)];
       return s;
+    }
+    case "OneOf": {
+      const v = desc.values[Math.floor(rng() * desc.values.length)];
+      if (v === undefined) throw new Error("no generator for a one-of that lists no value");
+      return v;
     }
     case "Bytes": {
       const bytes = new Uint8Array(Math.floor(rng() * (GEN_BYTES_MAX + 1)));
@@ -295,21 +294,18 @@ export function genValue(desc: GenDesc, rng: () => number, scope: GenScope = GEN
   }
 }
 
+/** Whether the trial still fails with a value in the place of the one being shrunk. */
+type Fails = (candidate: unknown) => boolean;
+
+/** The recursive types entered on the way to a descriptor, by name. */
+type ShrinkScope = ReadonlyMap<string, GenDesc>;
+
 /**
- * Values "simpler" than `v` that are still values of `desc`, simplest first. A candidate outside
+ * The scalars simpler than `v` that are still values of `desc`, simplest first. A candidate outside
  * the type would be one the generator never produces, which a slot may refuse, so the
  * counterexample reported would be one no generated trial was run on.
  */
-function shrinkCandidates(
-  v: unknown,
-  desc: GenDesc,
-  types: ReadonlyMap<string, GenDesc>,
-): unknown[] {
-  const choices = choicesOf(desc);
-  if (choices) {
-    const at = choices.indexOf(v as number | string);
-    return at > 0 ? choices.slice(0, at) : [];
-  }
+function simplerScalars(v: unknown, desc: GenDesc): unknown[] {
   switch (desc.t) {
     case "Int":
     case "Float": {
@@ -319,8 +315,9 @@ function shrinkCandidates(
         desc.max ?? Number.POSITIVE_INFINITY,
       );
       if (v === target) return [];
+      // Past 2^53 neighbouring values are more than 1 apart, and the sum can round back to `v`.
       const half = target + Math.trunc((v - target) / 2);
-      return (half === target ? [target] : [target, half]).filter((c) => admits(desc, c));
+      return [...new Set([target, half])].filter((c) => c !== v && admits(desc, c));
     }
     case "Text": {
       if (typeof v !== "string") return [];
@@ -334,6 +331,10 @@ function shrinkCandidates(
       const shape = formShapes(desc).find((s) => s.test(v));
       return [...out].filter((c) => admits(desc, c) && (shape === undefined || shape.test(c)));
     }
+    case "OneOf": {
+      const at = (desc.values as unknown[]).indexOf(v);
+      return at > 0 ? desc.values.slice(0, at) : [];
+    }
     // Halving takes a long value down in a few rounds; dropping the last byte then stops it only at
     // a failing prefix that passes without its last byte, which halving alone can step over.
     case "Bytes": {
@@ -341,47 +342,147 @@ function shrinkCandidates(
       const lengths = new Set([0, Math.floor(v.length / 2), v.length - 1]);
       return [...lengths].map((n) => v.slice(0, n));
     }
+    default:
+      return [];
+  }
+}
+
+/** A part of a value that has a type of its own, and the value with another part in its place. */
+type Part = { value: unknown; desc: GenDesc; put: (part: unknown) => unknown };
+
+/**
+ * The parts `v` is made of. A `Set`'s elements and a `Map`'s keys are not among them: each is held
+ * as the text it is looked up by.
+ */
+function partsOf(v: unknown, desc: GenDesc): Part[] {
+  if (v === null || typeof v !== "object") return [];
+  const o = v as Record<string, unknown>;
+  const at = (k: string, d: GenDesc): Part => ({
+    value: o[k],
+    desc: d,
+    put: (x) => ({ ...o, [k]: x }),
+  });
+  const nth = (vs: unknown[], d: GenDesc, i: number): Part => ({
+    value: vs[i],
+    desc: d,
+    put: (x) => vs.map((y, j) => (j === i ? x : y)),
+  });
+  switch (desc.t) {
     case "List":
-      if (!Array.isArray(v) || v.length === 0) return [];
-      return [[], ...v.map((_, i) => [...v.slice(0, i), ...v.slice(i + 1)])];
-    case "Set":
-    case "Map": {
-      if (!v || typeof v !== "object") return [];
-      const o = v as Record<string, unknown>;
-      const keys = Object.keys(o);
-      if (keys.length === 0) return [];
-      return [
-        {},
-        ...keys.map((k) => {
-          const cp = { ...o };
-          delete cp[k];
-          return cp;
-        }),
-      ];
-    }
-    case "Option":
-      return (v as { _tag?: unknown } | null)?._tag === "Some" ? [{ _tag: "None" }] : [];
-    case "Record": {
-      if (!v || typeof v !== "object") return [];
-      const o = v as Record<string, unknown>;
-      return desc.fields.flatMap((f) =>
-        shrinkCandidates(o[f.name], f.desc, types).map((c) => ({ ...o, [f.name]: c })),
-      );
-    }
+      return Array.isArray(v) ? v.map((_, i) => nth(v, desc.elem, i)) : [];
     case "Tuple":
-      if (!Array.isArray(v)) return [];
-      return desc.items.flatMap((d, i) =>
-        shrinkCandidates(v[i], d, types).map((c) => v.map((x, j) => (j === i ? c : x))),
-      );
-    case "Fix":
-      return shrinkCandidates(v, desc.body, new Map(types).set(desc.name, desc.body));
-    case "Rec": {
-      const body = types.get(desc.name);
-      return body ? shrinkCandidates(v, body, types) : [];
+      return Array.isArray(v) ? desc.items.map((d, i) => nth(v, d, i)) : [];
+    case "Map":
+      return Object.keys(o).map((k) => at(k, desc.val));
+    case "Record":
+      return desc.fields.map((f) => at(f.name, f.desc));
+    case "Option":
+      return o._tag === "Some" ? [at("_0", desc.inner)] : [];
+    case "Result":
+      return [at("_0", o._tag === "Ok" ? desc.ok : desc.err)];
+    case "Union": {
+      const payloads = desc.variants.find((variant) => variant.name === o._tag)?.payloads ?? [];
+      return payloads.map((d, i) => at(`_${i}`, d));
     }
     default:
       return [];
   }
+}
+
+/** The values of the recursive type `name` nearest inside `v`, itself one whose body is `desc`. */
+function* recursions(v: unknown, desc: GenDesc, name: string): Generator<unknown> {
+  if (desc.t === "Rec") {
+    if (desc.name === name) yield v;
+  } else if (desc.t === "Fix") {
+    if (desc.name !== name) yield* recursions(v, desc.body, name);
+  } else {
+    for (const part of partsOf(v, desc)) yield* recursions(part.value, part.desc, name);
+  }
+}
+
+/** `v` moved to the first of its `simpler` values that fails, and on from there until none does. */
+function descend(v: unknown, simpler: (v: unknown) => Iterable<unknown>, fails: Fails): unknown {
+  let cur = v;
+  for (let moved = true; moved; ) {
+    moved = false;
+    for (const candidate of simpler(cur)) {
+      if (!fails(candidate)) continue;
+      cur = candidate;
+      moved = true;
+      break;
+    }
+  }
+  return cur;
+}
+
+/** `v`, a collection, with as few of its members as still fail: none, or without one at a time. */
+function withFewerMembers(v: unknown, desc: GenDesc, fails: Fails): unknown {
+  if (desc.t === "List" && Array.isArray(v)) {
+    if (v.length === 0) return v;
+    if (fails([])) return [];
+    let kept: unknown[] = v;
+    for (let i = 0; i < kept.length; ) {
+      const fewer = kept.filter((_, j) => j !== i);
+      if (fails(fewer)) kept = fewer;
+      else i++;
+    }
+    return kept;
+  }
+  if ((desc.t === "Set" || desc.t === "Map") && v !== null && typeof v === "object") {
+    const keys = Object.keys(v);
+    if (keys.length === 0) return v;
+    if (fails({})) return {};
+    let kept = v as Record<string, unknown>;
+    for (const k of keys) {
+      const fewer = { ...kept };
+      delete fewer[k];
+      if (fails(fewer)) kept = fewer;
+    }
+    return kept;
+  }
+  return v;
+}
+
+/**
+ * One pass at making `v` simpler, whole before part: it drops what it can of the value's own shape,
+ * then shrinks each part that is left by the part's type. `v` itself comes back when nothing
+ * simpler fails.
+ */
+function shrinkValue(v: unknown, desc: GenDesc, types: ShrinkScope, fails: Fails): unknown {
+  if (desc.t === "Rec") {
+    const body = types.get(desc.name);
+    return body ? shrinkValue(v, { t: "Fix", name: desc.name, body }, types, fails) : v;
+  }
+  if (desc.t === "Fix") {
+    const { name, body } = desc;
+    const top = descend(v, (x) => recursions(x, body, name), fails);
+    return shrinkValue(top, body, new Map(types).set(name, body), fails);
+  }
+  let cur = descend(v, (x) => simplerScalars(x, desc), fails);
+  cur = withFewerMembers(cur, desc, fails);
+  if (desc.t === "Option" && (cur as { _tag?: unknown } | null)?._tag === "Some") {
+    const none = { _tag: "None" };
+    if (fails(none)) return none;
+  }
+  cur = ended(cur, desc, fails);
+  for (let i = 0; i < partsOf(cur, desc).length; i++) {
+    const part = partsOf(cur, desc)[i] as Part;
+    const simpler = shrinkValue(part.value, part.desc, types, (c) => fails(part.put(c)));
+    if (simpler !== part.value) cur = part.put(simpler);
+  }
+  return cur;
+}
+
+/** `v`, of a union that recurses, as the first of its payload-less `base` variants that fails. */
+function ended(v: unknown, desc: GenDesc, fails: Fails): unknown {
+  if (desc.t !== "Union" || partsOf(v, desc).length === 0) return v;
+  for (const i of desc.base ?? []) {
+    const variant = desc.variants[i];
+    if (!variant || variant.payloads.length > 0) continue;
+    const end = { _tag: variant.name };
+    if (fails(end)) return end;
+  }
+  return v;
 }
 
 /** Greedily minimize a failing binding set, holding each var's failure. */
@@ -391,19 +492,16 @@ export function shrinkCounterexample(
   binds: Record<string, unknown>,
 ): Record<string, unknown> {
   let cur = { ...binds };
-  let improved = true;
-  let guard = 0;
-  while (improved && guard++ < 1000) {
-    improved = false;
+  for (let moved = true; moved; ) {
+    moved = false;
     for (const k of Object.keys(vars)) {
-      for (const cand of shrinkCandidates(cur[k], vars[k] as GenDesc, new Map())) {
-        const next = { ...cur, [k]: cand };
-        if (fails(next)) {
-          cur = next;
-          improved = true;
-          break;
-        }
-      }
+      const from = cur;
+      const simpler = shrinkValue(from[k], vars[k] as GenDesc, new Map(), (c) =>
+        fails({ ...from, [k]: c }),
+      );
+      if (simpler === from[k]) continue;
+      cur = { ...from, [k]: simpler };
+      moved = true;
     }
   }
   return cur;

@@ -43,3 +43,77 @@ describe("replayEpisodes panic emit", () => {
     expect(report.panics[0]!.category).toBe("reducer");
   });
 });
+
+describe("a render panic the log recorded", () => {
+  const BOOM = { kind: "panic", message: "no secret", category: "tile-render", ts: 3 } as const;
+  const clicked = (...panics: EpisodeLogEntry["steps"]): EpisodeLogEntry => ({
+    id: "ep_1",
+    trigger: { kind: "ui.click", target: "RevealBtn", ts: 1 },
+    steps: [{ kind: "reducer", name: "reveal", "slot-diffs": [], emits: [], ts: 2 }, ...panics],
+    status: "panic",
+  });
+  const revealing = () =>
+    replayableApp({
+      slots: { shown: { value: false } },
+      reducers: [
+        {
+          name: "reveal",
+          event: { kind: "ui", ev: "click" },
+          apply: () => ({ slots: { shown: true }, emits: [] }),
+        },
+      ],
+    });
+  const replayed = (episode: EpisodeLogEntry, untilStep?: number) => {
+    const events: ReplayEvent[] = [];
+    const observe = (ev: ReplayEvent) => {
+      events.push(ev);
+      return "continue" as const;
+    };
+    const report = replayInto(revealing(), [episode], observe, {}, untilStep);
+    return { report, events, end: events.find((e) => e.kind === "episode-end") };
+  };
+
+  it("is reported where the episode ends, since replay renders nothing", () => {
+    const { report, end } = replayed(
+      clicked(
+        { ...BOOM, location: "Report", tile: "Report", handled: true },
+        { ...BOOM, location: "render", tile: "Page" },
+        { ...BOOM, location: "reconcile" },
+      ),
+    );
+    expect(end).toMatchObject({
+      renderPanics: [
+        { message: "no secret", at: "Report", handled: true },
+        { message: "no secret", at: "Page", handled: false },
+        { message: "no secret", at: "reconcile", handled: false },
+      ],
+    });
+    expect(report.panics).toEqual([]);
+  });
+
+  it("is not a step --until-step counts", () => {
+    const { report, events } = replayed(clicked({ ...BOOM, location: "render", tile: "Page" }), 2);
+    expect(events.map((e) => e.kind)).toEqual(["episode-start", "reducer", "signal-update"]);
+    expect(report.stoppedAt).toBe(2);
+  });
+
+  it("is reported for a bound control's write as well", () => {
+    const { end } = replayed({
+      id: "ep_1",
+      trigger: { kind: "ui.input", target: "shown", ts: 1 },
+      steps: [
+        { kind: "bind", slot: "shown", value: true, "slot-diffs": [], ts: 2 },
+        { ...BOOM, location: "render", tile: "Page" },
+      ],
+      status: "panic",
+    });
+    expect(end).toMatchObject({ renderPanics: [{ at: "Page", handled: false }] });
+  });
+
+  it("is not reported for a panic of another category", () => {
+    const { end } = replayed(
+      clicked({ kind: "panic", message: "no such effect", category: "effect", ts: 3 }),
+    );
+    expect(end).not.toHaveProperty("renderPanics");
+  });
+});

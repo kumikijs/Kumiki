@@ -164,8 +164,12 @@ export function formatEvent(ev: ReplayEvent): string | null {
       const notReplayed = ev.initResultsNotReplayed
         ? [`  (app.init results not replayed: ${ev.initResultsNotReplayed.join(", ")})`]
         : [];
+      const unrendered = (ev.renderPanics ?? []).map(
+        (p) =>
+          `  (recorded render panic at ${p.at}${p.handled ? ", caught by an error-boundary" : ""}, not replayed: ${p.message})`,
+      );
       const unrouted = (ev.resultsUnrouted ?? []).map((u) => `  (${noLongerRouted(u)})`);
-      const lines = [...cut, ...notReplayed, ...unrouted];
+      const lines = [...cut, ...unrendered, ...notReplayed, ...unrouted];
       return lines.length > 0 ? lines.join("\n") : null;
     }
   }

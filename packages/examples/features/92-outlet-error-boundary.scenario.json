@@ -5,6 +5,7 @@
       "do": { "navigate": "/section/report" },
       "expect": {
         "noErrors": true,
+        "boundaryFired": false,
         "state": { "reveal": false },
         "domIncludes": ["Section", "report: ready"]
       }
@@ -14,6 +15,7 @@
       "do": { "clickText": "break" },
       "expect": {
         "noErrors": true,
+        "boundaryFired": true,
         "state": { "reveal": true },
         "domIncludes": ["shell caught: get called on None at Report"],
         "domExcludes": ["Section", "report: ready", "at ReportBody"]
@@ -24,6 +26,7 @@
       "do": { "navigate": "/section/guarded" },
       "expect": {
         "noErrors": true,
+        "boundaryFired": true,
         "domIncludes": ["Section", "guarded caught: get called on None at Guarded"],
         "domExcludes": ["shell caught"]
       }

@@ -33,6 +33,10 @@
       "types": "./dist/text-distance.d.ts",
       "default": "./src/text-distance.ts"
     },
+    "./theme-tokens": {
+      "types": "./dist/theme-tokens.d.ts",
+      "default": "./src/theme-tokens.ts"
+    },
     "./positive-int": {
       "types": "./dist/positive-int.d.ts",
       "default": "./src/positive-int.ts"
@@ -63,6 +67,10 @@
       "./text-distance": {
         "types": "./dist/text-distance.d.ts",
         "import": "./dist/text-distance.js"
+      },
+      "./theme-tokens": {
+        "types": "./dist/theme-tokens.d.ts",
+        "import": "./dist/theme-tokens.js"
       },
       "./positive-int": {
         "types": "./dist/positive-int.d.ts",

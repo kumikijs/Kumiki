@@ -23,6 +23,7 @@ test("two apps co-mounted on one page stay isolated", async ({ page }) => {
         const head = `step ${i}${s.label ? ` (${s.label})` : ""}${s.action ? `: ${s.action}` : ""}`;
         const lines = [head];
         if (s.actionError !== undefined) lines.push(`    action failed: ${s.actionError}`);
+        if (s.driverError !== undefined) lines.push(`    browser failed: ${s.driverError}`);
         if (s.expectedActionError !== undefined) {
           lines.push(`    expected refusal: ${s.expectedActionError}`);
         }

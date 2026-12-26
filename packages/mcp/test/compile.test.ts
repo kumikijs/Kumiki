@@ -187,7 +187,7 @@ describe("the diagnostic wire shape", () => {
       code: "E0218",
       field: "accessor",
       value: "keys",
-      slot: "slot names : Map(Text, Text) = {}",
+      def: "slot names : Map(Text, Text) = {}",
       tile: "column(for k in names text(k))",
     },
     {
@@ -206,17 +206,24 @@ describe("the diagnostic wire shape", () => {
       code: "E0116",
       field: "untaggedType",
       value: "Int",
-      slot: "slot n : Int = Nope",
+      def: "slot n : Int = Nope",
       tile: "column(text(n.show))",
+    },
+    {
+      code: "E0714",
+      field: "nearestSection",
+      value: "slots",
+      def: "test empty = tile-test App given={slot: {}} expect=column()",
+      tile: "column()",
     },
   ])("kumiki_check hands on $code's `$field` (`$value`), the field `kumiki fix` reads", async ({
     code,
     field,
     value,
-    slot,
+    def,
     tile,
   }) => {
-    const source = [...(slot ? [slot] : []), `tile App = ${tile}`, ...APP].join("\n");
+    const source = [...(def ? [def] : []), `tile App = ${tile}`, ...APP].join("\n");
     const res = await callOnce("kumiki_check", { source });
     expect(res.isError).toBe(true);
     const listed = JSON.parse(res.body) as Record<string, unknown>[];

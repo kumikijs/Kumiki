@@ -2,14 +2,16 @@ import { unaliasType } from "../assignable.ts";
 import {
   type AppDef,
   assertNever,
+  type Expr,
   type Lvalue,
+  type Program,
   type ReducerDef,
   type Statement,
   type TypeExpr,
   type UiEventKind,
 } from "../ast.ts";
-import { BUILTIN_EFFECTS } from "../capabilities.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
+import { memberArity } from "../stdlib-members.ts";
 import { refType } from "../stdlib-types.ts";
 import {
   firesUnheardClauses,
@@ -22,13 +24,15 @@ import { checkAgainst, checkEmitTarget, checkIndexStep, lvalueType } from "./aga
 import {
   bindLocal,
   type Ctx,
+  type ElReads,
   innerScope,
   type KumikiError,
   type StatementScope,
   type SymbolTable,
 } from "./context.ts";
-import { effectBindTypes } from "./effect.ts";
+import { effectBindTypes, isEffect } from "./effect.ts";
 import { checkCondition, checkExpr, checkIterationTarget, elementTypeOf } from "./expr.ts";
+import { walkStatements } from "./expr-walk.ts";
 import { inferType, prim } from "./infer.ts";
 import { classifyMember, undefMemberError, unplacedMemberMessage } from "./members.ts";
 import { nestedScopes } from "./nested-scopes.ts";
@@ -106,7 +110,7 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
       }
       bindLocal(ctx, b.name, type);
     });
-    if (!sym.effects.has(r.on.effect) && !BUILTIN_EFFECTS.has(r.on.effect)) {
+    if (!isEffect(r.on.effect, sym)) {
       errors.push({
         code: "E0104",
         kind: "undef-effect",
@@ -277,6 +281,34 @@ export function eventPayloadType(on: ReducerDef["on"]): TypeExpr | null {
   if (on.name === "app.error") return refType("PanicInfo");
   if (on.name.startsWith("route.error(")) return refType("RouteErrorInfo");
   return null;
+}
+
+/**
+ * The props the reducers of `program` read off the element that fired their event, as `$el.name` or
+ * `$el["name"]`. The runtime hands that element over as `$event` too, where the trigger types none.
+ */
+export function elReads(program: Program): ElReads {
+  const names = new Set<string>();
+  let whole = false;
+  for (const def of program.defs) {
+    if (def.kind !== "ReducerDef") continue;
+    const handed = new Set(eventPayloadType(def.on) === null ? ["$el", "$event"] : ["$el"]);
+    const isEl = (e: Expr): boolean => e.kind === "Ref" && handed.has(e.name);
+    const readByName = new Set<Expr>();
+    walkStatements(def.do, (e) => {
+      // Neither name is typed, so a member that takes no argument is read of the element itself.
+      if (e.kind === "FieldAccess" && isEl(e.base) && memberArity(e.field)?.min !== 0) {
+        names.add(e.field);
+        readByName.add(e.base);
+      } else if (e.kind === "Index" && isEl(e.base) && e.index.kind === "Str") {
+        names.add(e.index.value);
+        readByName.add(e.base);
+      } else if (isEl(e) && !readByName.has(e)) {
+        whole = true;
+      }
+    });
+  }
+  return { names, whole };
 }
 
 function checkStmt(

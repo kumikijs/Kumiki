@@ -21,9 +21,9 @@ reducer nextRow
     do= i := (i + 1) % rows.length
 
 tile App = column(
-    input(bind=rows[i].title, id="title"),
-    check(bind=rows[i].done) {id: "done"},
-    input(bind=rows[i].qty, type="number", id="qty"),
+    input(bind=rows[i].title, id="title", aria-label="Title"),
+    check(bind=rows[i].done, aria-label="Done") {id: "done"},
+    input(bind=rows[i].qty, type="number", id="qty", aria-label="Quantity"),
     NextRow,
     for k in notes.keys input(bind=notes[k], id="note-" + k) {key: k},
     text("row=" + i.show),

@@ -97,10 +97,11 @@ export function recordRenderPanic(
   handled?: boolean,
 ): RenderPanic {
   const rec = panicInfo(e, "tile-render");
+  const tile = handled ? site : rec.location;
   // A host logger's `recordPanic` may record the step and return no id, so fall back to the
   // open episode as `fireAppError` does.
   const episodeId = fromLogger(
-    () => logger?.recordPanic({ ...rec, location: site, handled }) ?? logger?.currentId(),
+    () => logger?.recordPanic({ ...rec, location: site, tile, handled }) ?? logger?.currentId(),
   );
   return { rec, episodeId };
 }

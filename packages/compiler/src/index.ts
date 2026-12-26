@@ -1,6 +1,7 @@
 export { levenshtein, nearestName, nearestNames } from "@kumikijs/runtime/text-distance";
 export type * from "./ast.ts";
 export { calleeCandidates, isBuiltinCallee } from "./builtin-calls.ts";
+export { COMMON_PROPS, ownBuiltinProps } from "./builtin-props.ts";
 export {
   BUILTIN_TILES,
   EFFECT_HANDLERS_SHARED,
@@ -49,7 +50,7 @@ export {
   parseFailure,
 } from "./compile.ts";
 export { generateDts } from "./dts.ts";
-export { applyRefine, type GenDescData } from "./for-all-generator.ts";
+export { type GenDescData, refineGenerator } from "./for-all-generator.ts";
 export { LexError, lex } from "./lexer.ts";
 export { ParseError, parse } from "./parser.ts";
 export {

@@ -48,6 +48,28 @@ describe("a scenario's state line", () => {
     expect((await stateStep(value, want))?.failures).toEqual([]);
   });
 
+  it.each<[string, unknown, unknown]>([
+    ["an empty Map by {}", {}, {}],
+    ["an empty Set inside a record by {}", { tags: {}, n: 1 }, { tags: {} }],
+    ["a Map by some of its entries", { a: 1, b: 2 }, { a: 1 }],
+  ])("matches %s", async (_case, value, want) => {
+    expect((await stateStep(value, want))?.failures).toEqual([]);
+  });
+
+  it.each<[string, unknown, unknown, string]>([
+    ["a Map with an entry", { a: 1 }, {}, 'state v: expected {}, got {"a":1}'],
+    [
+      "a Map with an entry inside a record",
+      { tags: { x: true }, n: 1 },
+      { tags: {} },
+      'state v: expected {"tags":{}}, got {"tags":{"x":true},"n":1}',
+    ],
+    ["a List with an item", [1], {}, "state v: expected {}, got [1]"],
+    ["a value that is no object", 0, {}, "state v: expected {}, got 0"],
+  ])("fails %s against {}", async (_case, value, want, line) => {
+    expect((await stateStep(value, want))?.failures).toEqual([line]);
+  });
+
   it.each<[string, unknown, unknown, string]>([
     ["the base64 of other bytes", bytes(1, 2), "AQ==", 'state v: expected "AQ==", got "AQI="'],
     ["the text the bytes decode to", bytes(104, 105), "hi", 'state v: expected "hi", got "aGk="'],

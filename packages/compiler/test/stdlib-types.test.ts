@@ -1,4 +1,4 @@
-import { generateDts, lex, parse } from "@kumikijs/compiler";
+import { check, generateDts, lex, parse } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
 import { BUILTIN_TYPE_CONSTRUCTORS, STDLIB_TYPES } from "../src/stdlib-types.ts";
 import { codesOf } from "./helpers/diagnostics.ts";
@@ -17,6 +17,16 @@ describe("every stdlib type resolves in the checker", () => {
 
   it("reports a name that is not one of them", () => {
     expect(codesOf(`slot v : HttpErrror = 1\n${TAIL}`)).toEqual(["E0117"]);
+  });
+});
+
+// The checker judges a refinement where a program writes it, so one a definition here is given is
+// judged only when a program declares the definition itself.
+describe("every stdlib type is one a program could declare", () => {
+  it.each(STDLIB_TYPES)("checks the definition of $name clean", (t) => {
+    const program = parse(lex(TAIL));
+    program.defs.push({ ...t, name: `Own${t.name}` });
+    expect(check(program)).toEqual([]);
   });
 });
 

@@ -1,0 +1,40 @@
+# Feature (runtime.md): a run of typing is one episode, however many keystrokes
+# it took.
+#
+# A bound input writes its slot at every keystroke. Writes to the same place
+# join one `bind` episode, from the slot before the first to the slot after the
+# last, until something else happens: another field, a click, a submit. So the
+# log below holds four episodes for nine writes and a click, and each holds
+# the List it writes into once before and once after.
+#
+# The fixture next to this file was recorded from the scenario with
+# `kumiki run --episode-log`. `replays-the-typing` replays it and expects the
+# slots the log recorded.
+
+type Row = {title: Text, note: Text}
+
+slot rows  : List(Row) = [{title: "", note: ""}, {title: "eggs", note: ""}]
+slot saved : Int       = 0
+
+reducer save on=ui.click(SaveBtn) do= saved := saved + 1
+
+tile SaveBtn = button(text="Save")
+tile App = column(
+    label(text="Title") {for: "title"},
+    input(bind=rows[0].title, id="title"),
+    label(text="Note") {for: "note"},
+    input(bind=rows[0].note, id="note"),
+    SaveBtn,
+    text("saved: " + saved.show))
+  {pad: "md", gap: "sm"}
+
+app TypingIsOneEpisode
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test replays-the-typing =
+    episode-test
+        load   = "446-typing-is-one-episode.fixture.jsonl"
+        mocks  = {}
+        expect = {slots-equal: from-log, no-panics: true}

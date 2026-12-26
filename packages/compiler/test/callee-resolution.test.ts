@@ -206,7 +206,7 @@ type Load(T) = Waiting | Loaded(T)
     ["reducer r on=app.start do= emit save(Zork)", "E0216"],
   ])("reports the tag in %s once, as %s", (defs, code) => {
     const src = `${defs}
-effect save cap=storage.write in=Status out=Result(Unit, Text)
+effect save cap=storage.write in=Status out=Result(Unit, Text) map-request={key: "k", value: $1}
 tile App = column(text("a"))
 app A caps=[storage.write] routes={"/" -> App, "/404" -> App} init=[]
 type Status = Idle | Busy

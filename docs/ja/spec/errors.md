@@ -18,6 +18,7 @@ type KumikiError = {
   endedScope?: NestedScopeKind;   // E0103 のみ：名前を宣言したスコープが、参照より前に終わっている
   laterScope?: NestedScopeKind;   // E0103 のみ：名前を宣言するスコープが、参照より後に始まる
   untaggedType?: string;          // E0116 の `undef-variant` のみ：タグが書かれた位置で宣言された、union でない型
+  nearestSection?: string;        // E0714 のみ：キーを書き換える先の、ただ 1 つのセクション
 };
 
 type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-expr";
@@ -31,7 +32,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 
 チェッカのコードは `packages/compiler/src/typecheck.ts` と `packages/compiler/src/typecheck/` 配下のモジュールから発行され、`E0000` は `packages/compiler/src/compile.ts` の `parseFailure` が組み立て、上記 2 つのツールがそれを呼ぶ。
 
-診断のなかには、どの修正が当てはまるか、あるいはどれも当てはまらないかを示すフィールドを持つものがあり、`kumiki fix` はメッセージではなくそのフィールドを読んで修正を選ぶ：[E0129](#e0129-unrendered-arg) の `unrendered`、[E0218](#e0218-for-over-non-list) の `accessor`、[E0103](#e0103-undef-ref-undef-slot) の `endedScope` または `laterScope`、[E0116](#e0116-undef-call-undef-variant-undef-qualifier) の `undef-variant` の `untaggedType` である。どれも当てはまらない診断には現れないので、フィールドがないことにも意味がある。たとえばスコープのフィールドをどちらも持たない E0103 は、ただの綴り間違いとして読まれる。MCP ツールの JSON はそのフィールドを診断にそのまま載せるので、クライアントはメッセージの文面を照合せず、フィールドからどの修正が当てはまるかを見分けられる。
+診断のなかには、どの修正が当てはまるか、あるいはどれも当てはまらないかを示すフィールドを持つものがあり、`kumiki fix` はメッセージではなくそのフィールドを読んで修正を選ぶ：[E0129](#e0129-unrendered-arg) の `unrendered`、[E0218](#e0218-for-over-non-list) の `accessor`、[E0103](#e0103-undef-ref-undef-slot) の `endedScope` または `laterScope`、[E0116](#e0116-undef-call-undef-variant-undef-qualifier) の `undef-variant` の `untaggedType`、[E0714](#e0714-test-section-unknown) の `nearestSection` である。どれも当てはまらない診断には現れないので、フィールドがないことにも意味がある。たとえばスコープのフィールドをどちらも持たない E0103 は、ただの綴り間違いとして読まれる。MCP ツールの JSON はそのフィールドを診断にそのまま載せるので、クライアントはメッセージの文面を照合せず、フィールドからどの修正が当てはまるかを見分けられる。
 
 ## コード体系
 
@@ -89,9 +90,10 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 | `E0306` | なし | `E` を `Text` に書き換えること自体は機械的だが、古い `E` に合わせて書かれた `.err` の読み取り（`$e.message`、`$e.code`）もメッセージに合わせて書き直す必要があり、それらのフィールドで何を得たかったかはユーザの意図である。 |
 | `E0307` | なし | `out=` を `Result(T, HttpError)` に書き換えること自体は機械的だが、古い `E` に合わせて書かれたテストの mock（`Text` に対する `err("boom")`）も `HttpError` に書き直す必要があり、プログラムが自身の `E` に何を持たせたかったかはユーザの意図である。 |
 | `E0210` | なし | 型引数の追加はユーザの意図の合成であり、静的修復の外側にある。 |
+| `E0714` | あり | キーを、メッセージが提案するセクションに書き換える。候補はテストの種別と節ごとの閉じた一覧である。診断はそのセクションを `nearestSection` に持ち、これがなければ修正を出さない：近いセクションがないか同じ近さのものが 2 つあるとき、キーがセクションの名前で始まるもっと長い名前（`slots-not`）であるとき、キーがテストのもう一方の節のセクションであるとき、その節がそのセクションをすでに書いているか 2 度綴り間違えているとき、`panic` が別のセクションと並ぶことになるとき。書き換えによってセクションの中のエラーがチェッカーに見えるようになるなら、その書き換えだけをスキップ理由 `e0714-section-has-errors` で外し、残りのパッチを書き込む。 |
 | その他 | なし | 現時点では自動修復の対象外（よくある形が見つかれば issue を立てること）。 |
 
-上の近傍名の提案は、すべて 1 つの順位付けである。書かれた名前から Levenshtein 距離で最も近い候補を、その距離が 2 以下、または名前の長さの 4 分の 1（切り上げ）以下であるときに残す。名前空間がプログラム自身の名前と並べて組み込みの名前を持つ場合（`E0104`・`E0116`・`E0117`）、同じ距離ならプログラムが宣言した名前が組み込みの名前に優先する：`Filtre` は宣言された `Filter` からも組み込みの `File` からも 2 編集であり、パッチは `Filter` を書く。パッチを書くのは候補が 1 つだけ残ったときに限る。2 つ以上残れば**同点**である — `count` は `countA` からも `countB` からも 1 編集 — どちらを意図したかはプログラムのどこにも書かれていないので、`kumiki fix` はどちらも書かず、その診断を理由 `close-names-tied` 付きのスキップとして報告し、同点の候補をソート順でスキップの `candidates` に挙げる。それが最初のスキップなら、`kumiki_auto_patch` の `no-patch` の結果も同じ `reason` と `candidates` を持つ。検証ティアの未知の reducer のメッセージは、代わりに同点の候補をすべて挙げる：どの reducer も指さない `{dispatch}` ステップ（[テスト §8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification)）は `no reducer named "add" — did you mean "addA" or "addB"?` で失敗する。
+上の近傍名の提案は、すべて 1 つの順位付けである（`E0714` は短い閉じた一覧から独自の規則で選ぶ。省略形も受け付け、同点のときは候補を挙げずにスキップする）。書かれた名前から Levenshtein 距離で最も近い候補を、その距離が 2 以下、または名前の長さの 4 分の 1（切り上げ）以下であるときに残す。名前空間がプログラム自身の名前と並べて組み込みの名前を持つ場合（`E0104`・`E0116`・`E0117`）、同じ距離ならプログラムが宣言した名前が組み込みの名前に優先する：`Filtre` は宣言された `Filter` からも組み込みの `File` からも 2 編集であり、パッチは `Filter` を書く。パッチを書くのは候補が 1 つだけ残ったときに限る。2 つ以上残れば**同点**である — `count` は `countA` からも `countB` からも 1 編集 — どちらを意図したかはプログラムのどこにも書かれていないので、`kumiki fix` はどちらも書かず、その診断を理由 `close-names-tied` 付きのスキップとして報告し、同点の候補をソート順でスキップの `candidates` に挙げる。それが最初のスキップなら、`kumiki_auto_patch` の `no-patch` の結果も同じ `reason` と `candidates` を持つ。検証ティアの未知の reducer のメッセージは、代わりに同点の候補をすべて挙げる：どの reducer も指さない `{dispatch}` ステップ（[テスト §8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification)）は `no reducer named "add" — did you mean "addA" or "addB"?` で失敗する。
 
 失敗した `test` からの振る舞い修復（`kumiki fix --auto-patch <test-name>`）は別のティアで、失敗した leaf を一意のソース位置まで辿れる場合に機能する：
 
@@ -295,9 +297,11 @@ reducer 名がどの `reducer` 定義も指していない。名指す箇所は 
 
 ### E0104 `undef-effect` / `init-not-effect-call`
 
-`emit` の対象、または reducer が `on=<effect>.ok(…)` / `.err(…)` で待ち受ける effect が、未定義の effect を指している。セレクタの綴りを間違えると、その reducer は誰も生成しない結果を待ち続けることになり、完了しない effect と区別がつかない。`app.init` のエントリも同じ経路で検証される — 文法上これは effect 呼び出しであり（[§1.12](./language.md#_1-12-アプリエントリ-app)）、ケイパビリティ検査も引数型検査も同様に適用され、組み込み effect（`toast` / `navigate` / `log` 等）も同じく使える。テストの `given.event.type` を effect の結果として書いたもの（`type: persist.err`）も、トリガと同じくその effect を名指し、effect の名前の位置で同じ検査を受ける（[テスト §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)）。この検査が無ければ、そこで綴りを間違えた effect や改名された effect も `ok` になっていた。
+`emit` の対象、または reducer が `on=<effect>.ok(…)` / `.err(…)` で待ち受ける effect が、未定義の effect を指している。セレクタの綴りを間違えると、その reducer は誰も生成しない結果を待ち続けることになり、完了しない effect と区別がつかない。`app.init` のエントリも同じ経路で検証される — 文法上これは effect 呼び出しであり（[§1.12](./language.md#_1-12-アプリエントリ-app)）、ケイパビリティ検査も引数型検査も同様に適用され、組み込み effect（`toast` / `navigate` / `log` 等）も同じく使える。テストの `given.event.type` を effect の結果として書いたもの（`type: persist.err`）も、トリガと同じくその effect を名指し、effect の名前の位置で同じ検査を受ける（[テスト §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)）。この検査が無ければ、そこで綴りを間違えた effect や改名された effect も `ok` になっていた。テストの `mocks` のキーも effect を名指す。プログラムが宣言したものでも[標準 effect](./stdlib.md#_2-6-標準-effect) でもよく（[テスト §8.5](./testing.md#_8-5-effect-mock)）、メッセージは専用のものになる。
 
 > `Reference to undefined effect "<name>"`
+>
+> `Mock targets undefined effect "<name>"`
 
 init エントリは名前が大文字で始まるかどうかによらず effect を呼び出すので、大文字始まりの名前を括弧付きで書いたもの（`Audit(0)`、`Audit()`）は `emit` の後と同じくその名前の effect であり、effect を名指さないものは `Some(1)` も含めて `nope(1)` と同じく `undef-effect` になる。そもそも呼び出しですらない init エントリは、裸で書いた名前（`Audit`、`None`、`load`）も含めて kind `init-not-effect-call` になる。コード生成には落とす先が無く、この診断が無かった頃は init 配列に `null` を出力し、dispatcher が mount 時にそこから `.effect` を読んで、位置情報の無い生の `TypeError` でアプリが死んでいた。
 
@@ -1544,6 +1548,16 @@ tile の木が、その中のユーザー tile を展開すると 256 段より�
 >
 > `"onBlur" on details() is dropped — the runtime listens for "blur" on a details's <details>, and the "blur" its <summary> fires does not bubble to the <details>. Put it on button / editable / input / link / scroll / select / slider / textarea / video, or subscribe with a reducer's on=ui.blur(<Tile>) on a tile that takes focus itself`
 
+focus を受けないほかのタイルも、`onFocus` / `onBlur` を同じく捨てる。コンテナの中の control は focus を受けるが、どちらのイベントもコンテナへはバブルしないので、`box(Field, onFocus=r)` が `r` を実行することはない。ここでは `route-outlet` もコンテナである。route が名指すタイルは、outlet 自身の要素の中に描画される:
+
+> `"onFocus" on box() is dropped — a box takes no focus, and the "focus" of a tile inside it does not bubble to it. Put it on button / editable / input / link / scroll / select / slider / textarea / video, or subscribe with a reducer's on=ui.focus(<Tile>) on a tile that takes focus itself`
+>
+> `"onBlur" on text() is dropped — a text takes no focus. Put it on button / editable / input / link / scroll / select / slider / textarea / video, or subscribe with a reducer's on=ui.blur(<Tile>) on a tile that takes focus itself`
+
+`keydown` はバブルするので、`onKeyDown` は、control・`check`・`details`・`scroll` のように focus を受けるものがどの深さにでもあるタイルで実行される。focus を受けるものを何も描画しないタイルに書いたときに報告する:
+
+> `"onKeyDown" on <tile>() is dropped — <tile> renders nothing that takes focus, so no key is pressed in it (observed in it: <kinds>). Put it on button / check / editable / input / link / radio / select / slider / switch / textarea / video, or subscribe with a reducer's on=ui.key(<Tile>) on a tile that takes focus itself`
+
 **user tile** にも同じ問いを立て、2 つ目の形で答える。user tile に書かれたハンドラは、その tile が描画するノードにマージされる（[§1.7.3](./language.md#_1-7-3-event-handler-props)）ので、発火するかどうかは何を描画するかで決まる — `tile Inner = box(text("clickme"))` に対する `Inner(onClick=open)` は、描画はされるが何も配線されない。まさにこの警告が存在する理由の失敗である。ほかに気づける層が無い：この警告は非致命なので `check` は 0 で終了し（`ok (1 warning)`）、`build` も emit を出し、`smoke` から見えるのは「正しく描画され、クリックする対象が無い」タイルでしかない。
 
 > `"<handler>" on <tile>() is dropped — <tile> renders nothing that fires it (observed in body: <kinds>). Put it on <tiles>, or subscribe with a reducer's on=ui.<event>(<Tile>)`
@@ -1552,7 +1566,7 @@ body の kind がイベントを発火するのに、そのレンダラがハン
 
 > `"onClick" on Inner() is dropped — Inner renders nothing that calls it: a box / text fires "click", and its renderer never calls onClick (observed in body: box, text). Put it on button / check / radio / switch, or subscribe with a reducer's on=ui.<event>(<Tile>)`
 
-`onFocus` / `onBlur` で、root のすべての kind が上の包まれた control である場合は、それらについての W0212 の節を 3 つ目の形で述べる:
+`onFocus` / `onBlur` で、root のどの kind も自身では focus を受けない場合は、それらについての上の節を 3 つ目の形で述べる:
 
 > `"<handler>" on <tile>() is dropped — <tile> renders nothing at its root where "<event>" reaches it: <clauses> (observed at its root: <kinds>). Put it on <tiles>, or subscribe with a reducer's on=ui.<event>(<Tile>) on a tile that takes focus itself`
 
@@ -1560,11 +1574,11 @@ body の kind がイベントを発火するのに、そのレンダラがハン
 
 > `"onFocus" on Inner() is dropped — Inner renders nothing at its root where "focus" reaches it: the runtime listens for "focus" on a check's <label>, and the "focus" its <input> fires does not bubble to the <label> (observed at its root: check). Put it on button / editable / input / link / scroll / select / slider / textarea / video, or subscribe with a reducer's on=ui.focus(<Tile>) on a tile that takes focus itself`
 
-`<kinds>` は tile の描画ツリーを辿って集めたもので、これは [W0212](#w0212-ui-event-tile-mismatch-warning) が使うのと同じ走査である。ただし本体内で呼ばれた tile の `error-boundary` フォールバックには入らない: そのフォールバックは、呼び出し側に書いたハンドラなしで描画される。報告するのは、そのツリーのどこにもハンドラを呼ぶ種類が無い場合だけ。これは意図的に控えめである：prop が着地するのはその tile の **root** ノードなので、`tile Card = box(button(...))` もハンドラを捨てるが、この検査は root かその下かを問わずツリーのどこかの種類がハンドラを呼ぶかを問うため報告しない。`onFocus` / `onBlur` は root だけに問う。ランタイムはそれらを root の要素に付け、`focus` と `blur` は内側のどこからもそこへバブルしないので、root より下の種類はそれらを実行できない。root のすべての種類が、包む要素にイベントが届かない包まれた control であるとき報告する：`tile Faq = details(summary="Q", text("a"))` は `Faq(onFocus=r)` で報告し、`tile Row = row(check(value=done))` は報告しない。`row` が focus を受けるかは問わないからである（後述）。逆に、報告するものはすべて確実に捨てられる。
+`<kinds>` は tile の描画ツリーを辿って集めたもので、これは [W0212](#w0212-ui-event-tile-mismatch-warning) が使うのと同じ走査である。ただし本体内で呼ばれた tile の `error-boundary` フォールバックには入らない: そのフォールバックは、呼び出し側に書いたハンドラなしで描画される。報告するのは、そのツリーのどこにもハンドラを呼ぶ種類が無い場合だけ。これは意図的に控えめである：prop が着地するのはその tile の **root** ノードなので、`tile Card = box(button(...))` もハンドラを捨てるが、この検査は root かその下かを問わずツリーのどこかの種類がハンドラを呼ぶかを問うため報告しない。`onFocus` / `onBlur` は root だけに問う。ランタイムはそれらを root の要素に付け、`focus` と `blur` は内側のどこからもそこへバブルしないので、root より下の種類はそれらを実行できない。root のどの種類も自身では focus を受けないとき報告する：`tile Faq = details(summary="Q", text("a"))` は `Faq(onFocus=r)` で、`tile Row = row(input(bind=name))` も `Row(onFocus=r)` で報告する。`onKeyDown` は、中にある tile のフォールバックも含めて、その tile が描画するものすべてに問う。どこで押したキーも root へバブルするからである。逆に、報告するものはすべて確実に捨てられる。
 
-走査が種類を 1 つも見つけられなかった場合は報告しない — その tile の root 自体が、builtin でも宣言済み tile でもない名前である場合（`tile Inner = Nope()`、あるいは循環 `tile Inner = Inner()`）で、走査は何も学べていない。W0212 も同じ空の答えを前にして黙る。これらの形にはそれぞれの符号がある（[E0005](#e0005-tile-cycle)、[E0105](#e0105-undef-tile)）。解決できない名前が解決可能な body の**内側**にある場合（`tile Inner = box(Nope())`）は別の話で、その周囲の種類は root についての正しい答えなので、W0213 は解決できない部分を名指す符号と並んで報告される。
+走査が種類を 1 つも見つけられなかった場合は報告しない — その tile の root 自体が、builtin でも宣言済み tile でもない名前である場合（`tile Inner = Nope()`、あるいは循環 `tile Inner = Inner()`）で、走査は何も学べていない。W0212 も同じ空の答えを前にして黙る。これらの形にはそれぞれの符号がある（[E0005](#e0005-tile-cycle)、[E0105](#e0105-undef-tile)）。そのような名前が root の分岐の 1 つである場合（`tile Inner = if open then box(Field) else Nope()`）も、ハンドラがそこで何に着地するかが分からないので報告しない。`onKeyDown` では、フォールバックも含めて、タイルが描画するもののどこにあっても（`box(Nope(), onKeyDown=r)`）報告しない。キーがその中で押されうるからである。ほかのハンドラでは、解決できない名前が解決可能な body の**内側**にある場合（`tile Inner = box(Nope())`）は別の話で、その周囲の種類は root についての正しい答えなので、W0213 は解決できない部分を名指す符号と並んで報告される。
 
-`onKeyDown` / `onMouseEnter` / `onFocus` / `onBlur` は、それ以外では報告しない。ランタイムはタイルが生成した要素にリスナをそのまま付けるので、決め手はイベントがその要素に届くかどうかであり、答えが記録されている kind は上の包まれた control である。`keydown` は `<label>` にも `<details>` にもバブルするので、`onKeyDown` は 4 つすべてで実行され、`details` ではパネルで押したキーもすべて受け取る。`scroll` でも中で押したキーをすべて受け取る。フォーカス可能でない kind、つまりコンテナ（`row`）や葉（`text`）では `focus` と `blur` は発火せず、`keydown` がコンテナに届くのはフォーカス可能な子孫がある場合だけである。そこまで報告するにはフォーカス可能性の解析が必要で、この検査は行わない。
+`onMouseEnter` はどの要素も発火するので報告しない。focus を受けるかどうかは kind から読む。タイルの要素をフォーカス可能にする prop は無いからである。`onKeyDown` を決して捨てない kind が 2 つある。`route-outlet` は route が名指すタイルを表示し、それは focus を受けうる。`scroll` は、内容があふれていて、その中に focus を受けるものが無いとき、タブ順に入るので、`onFocus` / `onBlur` でも報告しない。ページ自身のスタイルシートがスクロールさせるコンテナもタブ順に入りうるが、それでも報告する。そのようなコンテナは `scroll` で書く。
 
 [W0212](#w0212-ui-event-tile-mismatch-warning) は同じ黙殺を反対側から見たもの — 対象のタイルが `<ev>` をどの reducer にも渡さない `ui.<ev>(Tile)` 購読である。こちらは捕まえられない：コンテナはクリック可能な子孫が 1 つでもあれば通過し、ボタンを含むカードのレイアウトはすべてそれに当たる。
 
@@ -1676,6 +1690,82 @@ fn convert(g: G(Int)) -> H(Int) = g
 誤りは見つかっていないので、これは警告である。値は合うものとして扱われ、プログラムはビルドされる。[E0201](#e0201-type-mismatch) や [E0202](#e0202-emit-arg-type-mismatch) が出る場所ならどこでも、値の位置で報告され、手で見比べるべき 2 つの型を示す。上限より前に出会った不一致は、ほかの 2 つの型の場合と同じく、そのエラーになる。分岐やリストの要素に宣言された型がないときは互いに比べられ、最初のものとの比較が打ち切られた分岐や要素は、最初のものの型を与えられたうえで、同じ文面で報告される。すべての arm のタグを持つ union として読まれた scrutinee と、フラグメントの答える型として読まれた `fold` の初期値も同様である。
 
 **修正**：両方の場所を 1 つの汎化型で宣言する。同じ汎化型の 2 つの適用は型引数どうしで比べられ、必ず終わる。2 つを別の型にしておきたい場合は、すべての段で一致することを手で確かめる。
+
+### W0221 `test-verifies-nothing` (warning)
+
+`episode-test` の `expect` が何も比較していない。`{}` であるか、唯一のキーが slot を 1 つも挙げない `slots-equal` である。replay は走るが、どの slot で終わっても、その中で何が panic しても失敗しても、テストは通る。`expect` の位置で報告する。
+
+```kumiki
+test replay-checkout =
+    episode-test
+        load   = "checkout.jsonl"
+        mocks  = {}
+        expect = {}
+```
+
+> `` This test verifies nothing: its `expect` compares no slot and asks for neither `no-panics` nor `no-errors`, so it passes whatever the replayed episodes do — write `slots-equal: from-log`, `no-panics: true` or `no-errors: true` ``
+
+空のレコードは `expect` も `slots-equal` も受け取る値であり、このテストも、エピソードを 1 つも持たないログや replay が追えないログでは失敗する（[テスト §8.6](./testing.md#_8-6-episode-replay)）ので、これは警告である。`no-panics: false` のように、何も検査しない書き方のキーは [E0718](#e0718-test-expects-nothing) だけになる。
+
+**修正**：replay がどう終わるべきかを書く。`slots-equal: from-log` は、すべての slot をログの記録に照らす。
+
+### W0222 `unread-prop` (warning)
+
+builtin が取らず、どの reducer も `$el` から読まない prop が、その builtin に書かれている。
+
+> `"<prop>" is no prop of <tile>(), and no reducer reads $el.<prop> (see docs/spec/stdlib.md)`
+>
+> `"<prop>" is no prop of <tile>(), and no reducer reads $el.<prop>; did you mean "<near>"? (see docs/spec/stdlib.md)`
+>
+> `"<prop>" is no prop of <tile>(), and no reducer reads $el.<prop>; it is a prop of <tile> / <tile> (see docs/spec/stdlib.md)`
+
+```kumiki invalid
+tile Save = button(text="Save", disable=true) {calss: "muted"}
+```
+
+は、class のない有効なボタンを描画する。名前付き引数も `{…}` ブロックのエントリもすべて prop なので、綴りを誤ったものも prop である。要素まで運ばれるが、そこで読むレンダラーがない。
+
+builtin が取るのは、すべての tile が取る prop（[標準ライブラリ §2.3.10](./stdlib.md#_2-3-10-props-の共通仕様)）、スタイルのショートハンドとサイズの prop と状態スタイル（[スタイル §4.3.1](./style.md#_4-3-1-shorthand-properties)）、ハンドラ（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）、そして仕様の各節がその builtin に与える prop である。別の builtin の prop を書いたとき、メッセージはそれを取る builtin を名指す（`row(…) {cols: 2}` は `grid` の `cols` である）。それ以外で近い名前があれば、最も近い名前を挙げる。
+
+どんな名前の prop もデータである。その tile のイベントが届く reducer は `$el.<prop>` として読む（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。したがって、プログラムのどれかの reducer が `$el.todoId` か `$el["todoId"]` として読む prop はどの tile でも報告せず、`let props = $el` や `$el.show` のように `$el` を丸ごと読む reducer があれば何も報告しない。`ui.*` のように、トリガーが `$event` に型を与えない reducer には、同じ要素が `$event` としても渡されるので、そこから読む prop も同じに扱う。user tile の呼び出し側に書いた prop も報告しない。その tile が描画するものにマージされるからである。警告の位置は prop の名前である。
+
+プログラムはその prop がないときと同じように動くので、これは警告である。ただし、ホストが builtin の代わりに自前のレンダラー（[ランタイム §10.3.12](./runtime.md#_10-3-12-reconcile-の診断)）を置き、それが prop を読む場合は別である。`check` が読むのはソースだけなので、そのようなレンダラーのために書いた prop も報告する。そのときは、警告されても削除する理由にはならない。
+
+**修正**：builtin が取る名前を書くか、その prop を取る builtin に移すか、削除する。reducer のためのデータなら、reducer で `$el.<prop>` として読む。
+
+### W0223 `unfilled-path-param` (warning)
+
+`navigate` か `navigate-replace` に渡したパスに、`params` が埋めない `{name}` がある（[ルーティング §3.3.3](./routing.md#_3-3-3-動的パス構築)）。アプリは波括弧が残ったままのパスへ移動し、そのパスに一致するルートはまずない。
+
+> `<effect> goes to "<path>" with "{<name>}" left in it: params has no "<name>" (see docs/spec/routing.md)`
+
+```kumiki invalid
+emit navigate({path: "/todos/{id}", params: {}})
+```
+
+パスの位置で、名前ごとに 1 件報告する。どちらの側も、書かれたとおりに読めるときだけ読む。つまり、テキストリテラルの `path` と、キーがテキストのマップリテラルか省略された `params` の組である。計算されたパス（`"/todos/" + id`）、計算された `params`、計算されたキーを持つマップは報告しない。[E0704](#e0704-unknown-icon) がアイコン名に適用する、リテラルだけを見る規則と同じである。
+
+**修正**：パスと同じ綴りの名前を `params` に加える：`params: {"id": id}`。
+
+### W0224 `unknown-style-token` (warning)
+
+スタイルの prop が存在しないトークンを名指し、CSS にもそこでその綴りの値がない。ブラウザはその宣言を捨て、タイルはそれなしで描画される。
+
+> `<prop>: "<word>" names no <kind> token and CSS reads no such value there, so the browser drops it[; did you mean "<token>"?] (see docs/spec/style.md)`
+>
+> `@<group>.<name> names no token, so the browser drops what it is written for[; did you mean "<token>"?] (see docs/spec/style.md)`
+
+```kumiki invalid
+tile Save = button(text="Save") {bg: "primry", style: {border-color: @colors.primry}}
+```
+
+1 つ目の形は、トークン名を取る[短縮プロパティ](./style.md#_4-3-1-shorthand-properties)、つまり `bg`・`color`・`pad`・`pad-x`・`pad-y`・`gap`・`gap-x`・`gap-y`・`radius`・`shadow`・`size` である。builtin でも user tile の呼び出し側でも、単独でも、[状態のブロック](./style.md#_4-7-状態スタイル-hover-focus-etc)（`hover: {bg: "primry"}`）の中でも、[レスポンシブな値](./style.md#_4-5-responsive)の各ブレイクポイントでも検査する。短縮プロパティはトークンでない値を CSS としてそのまま渡すので、報告するのは 1 つの単語で、しかも CSS がそこで読まないものだけである。名前付きの色（`"teal"`）、そのプロパティが取るキーワード（`gap: "normal"`）、どのプロパティも取るキーワード（`"inherit"`）、1 つの単語でないもの（`"#fff"`、`"4px 8px"`、`"var(--ink)"`）は報告しない。`icon` と `spinner` の `size` はそれ自身の目盛りなので検査しない。2 つ目の形は [`@` 参照](./style.md#_4-3-トークン参照)で、CSS を意味することはないので、何にも解決されないものはすべて報告する。
+
+トークンが存在するとは、アプリが描画に使うテーマが宣言しているか、組み込みの既定値の 1 つであることをいう。そのテーマは、`app.theme` が名指すテーマ、それがスロットを名指すときはプログラムのどのテーマでも、句を省略したときは最初に宣言されたテーマである。検査するのはリテラルで書かれた名前だけで、`if` や `match` の枝に書かれたものを含む。計算されたもの（`color: tone`）は検査しない。
+
+プログラムは動き、失われるのはその宣言だけなので、これは警告である。
+
+**修正**：名前を直すか、テーマでトークンを宣言するか、CSS の値を書く。
 
 ### E0231 `reserved-type-name`
 
@@ -1892,6 +1982,27 @@ HTTP のリクエストを送る capability — `http.get`・`http.post`・`http
 
 **修正**：エラーを `HttpError` として宣言し（`out=Result(T, HttpError)`）、失敗の `status`・`message`・`body` をそこから読む。テストはこの effect の失敗を `HttpError` として mock する：`err({status: 401, message: "HTTP 401", body: None})`。
 
+### E0308 `not-a-storage-write`
+
+`storage.write` または `session.write` の effect が作るリクエストが、ハンドラの受け取る 3 つの形のどれでもない。書き込みの `{key: Text, value: T}`、削除の `{key: Text}`、そして `map-request` を持たず `in=Unit` と宣言した effect であるクリアの 3 つである（[宣言](./http.md#_6-7-2-宣言-localstorage)）。ハンドラはそれ以外のリクエストではすべて失敗し、何も変更しないので、その effect は役目を一度も果たさない。リクエストは effect の入力か、`map-request` が組み立てたものである。
+
+```kumiki
+effect persist cap=storage.write in=Map(ItemId, Item) out=Result(Unit, Text)
+```
+
+> `effect "<name>" with cap=<cap> is no write, remove or clear: <reason> — a write is {key: Text, value: T}, a remove is {key: Text}, and a clear is in=Unit with no map-request`
+
+`<reason>` は次のどれかである。
+
+- `its input is <type>, which has no field "key"`：`map-request` を持たない effect で、`in=` の位置。
+- `its map-request is <type>, which has no field "key"`：それを与える式の位置。`in=Text` での `$1` や、結果が `key` を持たない `fn` がこれに当たる。
+- `its map-request names no "key"`：レコードリテラルまたはマップリテラルの位置。`{value: $1}` や `{}` がこれに当たる。
+- `its key is <type>, not Text`：キーの値の位置、または型が書かれている位置。`Text` の `nominal` はここでは `Text` である。
+
+`if` や `match` の各分岐と `let` の本体は、それぞれが 1 つのリクエストである。リクエストに無いフィールドは、あるフィールドを列挙する [E0215](#e0215-unknown-record-field) になるので、`{k: $1}` はそのエラーだけになる。キーを計算するマップリテラルのように、ここで型の分からないリクエストはハンドラに任せる。実行時に空になる `key` も同じである。`key` に `Text` を持ちうる `Map` も、実行時にはレコードと同じオブジェクトなのでハンドラに任せる。`Map(Text, Text)` はハンドラに任せ、`Map(ItemId, Item)` は拒否する。
+
+**修正**：値を保存するキーを名指す `map-request` を書く。`map-request={key: "items", value: $1}` のようにする。
+
 ## E04xx — モーション
 
 `motion` 定義の閉じた文法の妥当性（[`motion` 定義](./style.md#_4-9-1-the-motion-definition)）。
@@ -2022,6 +2133,22 @@ a11y 検査は `check(program, { strictA11y: true })` で有効化される。
 
 **修正**：ラベルが指す id をコントロールに与えるか、名前を修正する。id を行ごとに組み立てている場合は、`for` も同じように組み立てる（`label(text="Name") {for: "row-" + t.id}`）——計算される `for` は照合されない。検査時には決定できない組み合わせだからである。[フォーム](./forms.md) を参照。
 
+### E0706 `a11y-control`
+
+> `<tile> must have an aria-label, or an id that a label {for: …} names`
+>
+> `<tile> must have a label or an aria-label`
+>
+> `switch must have an aria-label`
+
+何にも名付けられていないコントロール。スクリーンリーダーはその種類だけを読み上げ（「テキストを編集」）、隣のテキストを名前としては読まない。`placeholder` は名前に数えない。それはヒントであり、ユーザーが入力すると消える。
+
+メッセージの形は、そのコントロールを何が名付けるかで決まる。`input`・`textarea`・`select`・`slider` は、`aria-label` か、`label {for: "<id>"}` が指す `id` を取る。後者のラベルは、クリックするとコントロールにフォーカスも移す。`check` と `radio` は、自身の `label` prop か `aria-label` を取る。`switch` はテキストを表示せず、`aria-label` を取る。この 3 つは、`id` を持つ `<label>` 要素の中にボックスを描画するので、ほかのラベルの `for` では名付けられない。`aria-labelledby` と、`label` か `labelledby` を持つ `aria` マップは、`aria-label` と同じに数える。型が `hidden`・`submit`・`reset`・`button`・`image` の `input` は検査しない。`type` が計算されている `input` も、その分岐のどれかがほかの型のリテラルでないかぎり検査しない。
+
+報告するのは、確実に名前がないコントロールだけである。計算された `id` や `aria` マップの中は見ない。プログラムのどれかの `for` が計算されているあいだは、`id` を持つコントロールを報告しない。その `for` が名付けているかもしれないからである。user tile の呼び出し側に書いた名前は、そのタイル、またはその代わりに描画される `error-boundary` フォールバックの、ルートにあるコントロールにマージされる（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。したがって、どこかの呼び出し側が名前か `id` を書いているコントロールは報告しない。
+
+**修正**：コントロールに名前を付ける：`row(label(text="Email") {for: "email"}, input(bind=email, id="email"))`、`check(bind=done, label="Done")`、ページがそのためのテキストを表示しないなら `aria-label`。
+
 strict-icons 検査は `check(program, { strictIcons: true, iconNames })` で有効化される。
 
 ### E0704 `unknown-icon`
@@ -2099,6 +2226,8 @@ test typo-section =
 > `` Unknown section "<name>" in a|an <kind> `<given>` — "<name>" is an `expect` section (accepted: <その種別の集合>) ``
 
 受理される集合は常に示す。最も近い名前が答えでない場合の答えがそれだからであり、語彙は 3 語しかないので推測より安い——同じ距離の候補が 2 つあるときは何も提示しない。テストの*もう一方*の節のセクション名（`given` に書かれた `effects` など）は、綴り間違いではなく位置の間違いとして報告する。名前は正しく場所が違うのであって、距離の規則には言えないことである。
+
+診断は提案するセクションを `nearestSection` に持ち、`kumiki fix` はキーをそれに書き換える。メッセージが何も提案しないとき、このフィールドはない。キーがセクションの綴り間違いや省略形ではなく、別のことを述べているかもしれないもっと長い名前であるときもない：`{slots-not: {count: 0}}` には `slots` が提案されるが、書き換えればテストは逆のことを主張してしまう。書き換えると同じセクションを 2 度書くことになる（[E0008](#e0008-duplicate-clause-duplicate-key-duplicate-field-duplicate-param-duplicate-variant)）ときもない：節が提案先のセクションをすでに持つ（`{slot: …, slots: …}`）か、2 つのキーがどちらもそれに最も近い（`{slot: …, slotz: …}`）場合である。その節で `panic` が別のセクションと並ぶことになるとき（[E0717](#e0717-test-expect-conflict)）もない。チェッカーは知らないセクションの中を読まないので、書き換えによってそこのエラーが見えるようになることがある。そのとき `kumiki fix` はそのキーをそのまま残し、ほかのパッチを書き込む。
 
 未知キーの*中*の名前は解決しない：存在しないセクションに属する名前は、最初の間違いを直した瞬間に消える位置に出る 2 つ目の診断になるからである。そこでもなお報告されるのは、どこに書かれていても間違っているもの——`given` の中のワイルドカードはどのセクションでも [E0109](#e0109-test-wildcard-misuse) であり、セクション名を直しても残る。
 

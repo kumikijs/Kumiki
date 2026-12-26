@@ -27,13 +27,13 @@ slot tags  : Tags                     = Some(["ada@example.com", "bob"])
 
 tile App = column(
     text("[reply]"),
-    input(bind=reply.get, type="email", id="reply"),
+    input(bind=reply.get, type="email", id="reply", aria-label="Reply to"),
     error(field=reply.get),
     text("[cc]"),
-    input(bind=cc.get, type="email", id="cc"),
+    input(bind=cc.get, type="email", id="cc", aria-label="Copy to"),
     error(field=cc.get),
     text("[title]"),
-    input(bind=draft.get.title, id="title"),
+    input(bind=draft.get.title, id="title", aria-label="Title"),
     error(field=draft.get.title),
     text("[job]"),
     error(field=job.get),

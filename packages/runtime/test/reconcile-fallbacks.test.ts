@@ -243,6 +243,35 @@ describe("a bail behind a sibling reports only the bail", () => {
     dispose();
   });
 
+  it.each<[string, (label: string) => TileNode[]]>([
+    [
+      "with a key beside one with a place",
+      (label) => [
+        { kind: "text", text: label, place: "App.0.0" },
+        { kind: "text", text: "row", key: "row" },
+      ],
+    ],
+    [
+      "with a key that a child with a place joins",
+      (label) => [
+        label === "a"
+          ? { kind: "text", text: label, key: "first" }
+          : { kind: "text", text: label, place: "App.0.0" },
+        { kind: "text", text: "row", key: "row" },
+      ],
+    ],
+  ])("reports an unmapped child %s, and does not panic", (_, children) => {
+    const errors = captureConsole();
+    const seen = rerenderReport(
+      "a",
+      "b",
+      (label) => ({ kind: "column", children: children(label) }),
+      { column: detachedColumn } as TileRenderers,
+    );
+    expect(errors).toEqual([]);
+    expect(fallbackReasons(seen)).toEqual(["child-unmapped"]);
+  });
+
   it("reports the unmapped child when the sibling before it would have reconciled", () => {
     let label = "a";
     const app = appOf(() => ({

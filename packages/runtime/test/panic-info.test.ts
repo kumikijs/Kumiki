@@ -1,5 +1,6 @@
-import { KumikiPanic, panicInfo } from "@kumikijs/runtime";
+import { isPanic, KumikiPanic, panicInfo } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
+import { revokedProxy, unreadableMark } from "./helpers/thrown.ts";
 
 describe("panicInfo", () => {
   it("extracts message + stack from a plain Error and defaults location to undefined", () => {
@@ -107,5 +108,19 @@ describe("panicInfo", () => {
     expect(typeof rec.message).toBe("string");
     expect(rec.stack).toBeUndefined();
     expect(rec.cause).toBeUndefined();
+  });
+});
+
+describe("isPanic", () => {
+  it.each([
+    ["a KumikiPanic", new KumikiPanic("boom"), true],
+    ["one of another realm", { isKumikiPanic: true, message: "boom" }, true],
+    ["an Error", new Error("boom"), false],
+    ["null", null, false],
+    ["a text", "boom", false],
+    ["a value whose mark cannot be read", unreadableMark(), false],
+    ["a revoked Proxy", revokedProxy(), false],
+  ])("answers for %s", (_, thrown, expected) => {
+    expect(isPanic(thrown)).toBe(expected);
   });
 });

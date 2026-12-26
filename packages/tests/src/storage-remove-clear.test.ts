@@ -161,27 +161,22 @@ describe("a storage.write request that is none of the three shapes is an err, no
     localStorage.clear();
   });
 
-  it("a Map lookup that finds nothing leaves the storage alone and fires .err", async () => {
+  it("a Map index that finds nothing leaves the storage alone and fires .err", async () => {
     const app = await loadSource(
       oneEffect(
         `type Ref = {key: Text}
 slot refs : Map(Text, Ref) = {}
-effect e cap=storage.write in=Option(Ref) out=Result(Unit, Text)`,
-        `e(refs.get("nope"))`,
+effect e cap=storage.write in=Unit out=Result(Unit, Text) map-request=refs["nope"]`,
+        `e()`,
       ),
     );
     const [after] = await run(app, localStorage, [["Go", "shown: err"]]);
     expect(after).toEqual({ other: "1", undefined: "kept" });
   });
 
-  // The request is the effect's input: a `map-request` that writes `k` is
-  // E0215, so it never reaches the handler.
-  it("a remove whose key is missing removes nothing and fires .err", async () => {
+  it("a remove whose key is empty removes nothing and fires .err", async () => {
     const app = await loadSource(
-      oneEffect(
-        `effect e cap=storage.write in={k: Text} out=Result(Unit, Text)`,
-        `e({k: "other"})`,
-      ),
+      oneEffect(`effect e cap=storage.write in={key: Text} out=Result(Unit, Text)`, `e({key: ""})`),
     );
     const [after] = await run(app, localStorage, [["Go", "shown: err"]]);
     expect(after).toEqual({ other: "1", undefined: "kept" });

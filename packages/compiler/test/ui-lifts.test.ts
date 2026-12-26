@@ -307,7 +307,8 @@ app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
 
   for (const handler of HANDLER_NAMES) {
     for (const { form, bind } of BINDINGS) {
-      const inert = HANDLER_PROP_TILES[handler] == null ? [] : ["W0213"];
+      // `BINDINGS` writes the handler on a tile with nothing in it that takes focus or a click.
+      const inert = handler === "onMouseEnter" ? [] : ["W0213"];
 
       it(`${handler} (${form}) = <reducer> resolves for all three consumers`, () => {
         expect(codesFor(bind(handler, "bump"))).toEqual(inert);
@@ -471,10 +472,8 @@ app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
     expect(d?.message).toContain("drawer / modal / popover");
   });
 
-  it("says nothing about the handlers the runtime wires universally", () => {
-    for (const handler of ["onKeyDown", "onMouseEnter", "onFocus", "onBlur"]) {
-      expect(codes(INERT, `Inner() {${handler}: bump}`), handler).toEqual([]);
-    }
+  it("says nothing about onMouseEnter, which every element fires", () => {
+    expect(codes(INERT, "Inner() {onMouseEnter: bump}")).toEqual([]);
   });
 
   describe("says nothing when the walk finds no kind at all", () => {
@@ -584,7 +583,7 @@ describe("HANDLER_PROP_TILES", () => {
     }
   });
 
-  it("marks the universally-wired handlers as unconstrained", () => {
+  it("leaves the handlers the runtime attaches to any element to where their event reaches", () => {
     for (const h of ["onKeyDown", "onMouseEnter", "onFocus", "onBlur"]) {
       expect(HANDLER_PROP_TILES[h], h).toBeNull();
     }

@@ -990,6 +990,43 @@ describe("a section name is one the test kind accepts", () => {
     );
   });
 
+  it.each([
+    { given: "{slot: {count: 41}}", nearest: ["slots"] },
+    {
+      given: "{evnt: {type: ui.click, target: B}, slot: {count: 41}}",
+      nearest: ["event", "slots"],
+    },
+    { given: "{initial: {count: 41}}", nearest: [undefined] },
+    { given: "{effects: []}", nearest: [undefined] },
+    { given: "{slot: {count: 41}, slots: {count: 0}}", nearest: [undefined] },
+    { given: "{slot: {count: 41}, slotz: {count: 0}}", nearest: [undefined, undefined] },
+    { given: "{no-event: {type: ui.click, target: B}}", nearest: [undefined] },
+  ])("carries the section each key of $given can be renamed to", ({ given, nearest }) => {
+    const unknown = checkSource(reducerTest(given, EXPECT)).filter((e) => e.code === "E0714");
+    expect(unknown.map((e) => e.nearestSection)).toEqual(nearest);
+  });
+
+  it.each([
+    { expected: '{panics: "boom"}', nearest: ["panic"] },
+    { expected: '{slots: {count: 1}, panics: "boom"}', nearest: [undefined] },
+    { expected: '{panic: "boom", slot: {count: 1}}', nearest: [undefined] },
+    { expected: '{slot: {count: 1}, panics: "boom"}', nearest: [undefined, undefined] },
+    { expected: "{slots-not: {count: 0}, effects: []}", nearest: [undefined] },
+    { expected: "{slots: {count: 1}, no-effects: []}", nearest: [undefined] },
+    { expected: "{slots: {count: 1}, eff: []}", nearest: ["effects"] },
+  ])("carries the section each key of $expected can be renamed to", ({ expected, nearest }) => {
+    const unknown = checkSource(reducerTest(GIVEN, expected)).filter((e) => e.code === "E0714");
+    expect(unknown.map((e) => e.nearestSection)).toEqual(nearest);
+  });
+
+  it("still suggests a section to a key that only begins with its name", () => {
+    const src = reducerTest(GIVEN, "{slots-not: {count: 0}, effects: []}");
+    expect(message(src)).toBe(
+      'Unknown section "slots-not" in a reducer-test `expect` — did you mean "slots"? ' +
+        "(accepted: slots, effects, panic)",
+    );
+  });
+
   it("reports an `expect` section a reducer-test does not have", () => {
     expect(codesOf(reducerTest(GIVEN, `{slots: {count: 1}, effect: []}`))).toEqual(["E0714"]);
     expect(codesOf(reducerTest(GIVEN, `{panics: "boom"}`))).toEqual(["E0714"]);

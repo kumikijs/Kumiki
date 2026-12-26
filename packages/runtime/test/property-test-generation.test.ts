@@ -56,6 +56,29 @@ const ROSE: GenDesc = {
   },
 };
 
+/** `type Next = Done | More(Steps)` in `type Steps = {v: Int, next: Next}` */
+const STEPS: GenDesc = {
+  t: "Fix",
+  name: "Steps",
+  body: {
+    t: "Record",
+    fields: [
+      { name: "v", desc: { t: "Int" } },
+      {
+        name: "next",
+        desc: {
+          t: "Union",
+          variants: [
+            { name: "Done", payloads: [] },
+            { name: "More", payloads: [{ t: "Rec", name: "Steps" }] },
+          ],
+          base: [0],
+        },
+      },
+    ],
+  },
+};
+
 /** How many `Node`s deep a `Tree` goes, or `undefined` for a value that is not one. */
 function treeDepth(v: unknown): number | undefined {
   const node = v as { _tag?: unknown; _0?: unknown; _1?: unknown } | null;
@@ -193,7 +216,9 @@ describe("a shrunk counterexample is a value of its for-all type", () => {
   });
 
   it("shrinks a one-of value through the literals listed before it", () => {
-    const vars: Record<string, GenDesc> = { size: { t: "Text", oneOf: ["xs", "sm", "md", "lg"] } };
+    const vars: Record<string, GenDesc> = {
+      size: { t: "OneOf", values: ["xs", "sm", "md", "lg"] },
+    };
     const property = (shrink: boolean) =>
       _stdlib.runPropertyTest({
         name: "only-xs",
@@ -291,12 +316,152 @@ describe("a shrunk counterexample is a value of its for-all type", () => {
       }),
     ).toEqual({ r: { a: 5, b: "" } });
   });
+
+  it.each<[string, GenDesc, unknown]>([
+    [
+      "a union variant's payloads",
+      { t: "Union", variants: [{ name: "Box", payloads: [{ t: "Int", min: 3 }, { t: "Text" }] }] },
+      { _tag: "Box", _0: 3, _1: "" },
+    ],
+    [
+      "the payload of an Ok",
+      { t: "Result", ok: { t: "Int", min: 3 }, err: { t: "Int", min: 3 } },
+      { _0: 3 },
+    ],
+  ])("shrinks %s by their own types, keeping the variant", (_, desc, expected) => {
+    const generated = minimal({ v: desc }, false) as { v: { _tag: string } };
+    const shrunk = minimal({ v: desc }) as { v: { _tag: string } };
+    expect(shrunk.v).toMatchObject(expected as object);
+    expect(shrunk.v._tag).toBe(generated.v._tag);
+  });
+});
+
+describe("a shrunk counterexample is as small as a failing value can be", () => {
+  /** What failed `holds` first, what it is shrunk to, and how many trials that took. */
+  function shrunkTo(desc: GenDesc, holds: (v: unknown) => boolean, count = 100) {
+    let trials = 0;
+    let last: unknown;
+    let generated: unknown;
+    const r = _stdlib.runPropertyTest({
+      name: "smallest",
+      vars: { v: desc },
+      trial: ({ v }) => {
+        trials++;
+        const held = holds(v);
+        if (!held) {
+          generated ??= v;
+          last = v;
+        }
+        return held;
+      },
+      count,
+      seed: 3,
+    });
+    expect(r.pass).toBe(false);
+    expect(r.actual).toContain(JSON.stringify({ v: last }));
+    return { generated, value: last, trials: trials - (r.cases ?? 0) };
+  }
+
+  const some = (v: unknown) => ({ _tag: "Some", _0: v });
+  const none = { _tag: "None" };
+  const leaf = { _tag: "Leaf" };
+  const node = (n: number, rest: unknown) => ({ _tag: "Node", _0: n, _1: rest });
+  const INT: GenDesc = { t: "Int" };
+
+  it.each<[string, GenDesc, (v: unknown) => boolean, unknown]>([
+    [
+      "a recursive union to one step from where it ends",
+      TREE,
+      (v) => treeDepth(v) === 0,
+      node(0, leaf),
+    ],
+    [
+      "a recursive union to as many steps as it takes to fail",
+      TREE,
+      (v) => (treeDepth(v) ?? 0) < 3,
+      node(0, node(0, node(0, leaf))),
+    ],
+    [
+      "a record that recurses through an Option",
+      CHAIN,
+      (v) => (chainLength(v) ?? 0) < 2,
+      { v: 0, next: some({ v: 0, next: none }) },
+    ],
+    [
+      "a record that recurses through a List",
+      ROSE,
+      (v) => (roseHeight(v) ?? 0) < 3,
+      { v: 0, kids: [{ v: 0, kids: [{ v: 0, kids: [] }] }] },
+    ],
+    [
+      "a List's elements, once it has lost what it can",
+      { t: "List", elem: INT },
+      (v) => (v as number[]).length < 3,
+      [0, 0, 0],
+    ],
+    [
+      "a Some's payload",
+      { t: "Option", inner: INT },
+      (v) => (v as { _tag: string })._tag === "None",
+      some(0),
+    ],
+    [
+      "a union that recurses, inside a record, to where it ends",
+      STEPS,
+      () => false,
+      { v: 0, next: { _tag: "Done" } },
+    ],
+    [
+      "a List of recursive values",
+      { t: "List", elem: TREE },
+      (v) => (v as unknown[]).every((t) => treeDepth(t) === 0),
+      [node(0, leaf)],
+    ],
+  ])("shrinks %s", (_, desc, holds, smallest) => {
+    const { generated, value } = shrunkTo(desc, holds);
+    expect(generated).not.toEqual(smallest);
+    expect(value).toEqual(smallest);
+  });
+
+  it("shrinks a Map's values and leaves the keys that are left as they were", () => {
+    const desc: GenDesc = { t: "Map", key: { t: "Text", minLen: 3, maxLen: 3 }, val: INT };
+    const { value } = shrunkTo(desc, (v) => Object.keys(v as object).length < 2);
+    expect(Object.values(value as object)).toEqual([0, 0]);
+    for (const k of Object.keys(value as object)) expect(k).toHaveLength(3);
+  });
+
+  it("takes only values of the type on the way", () => {
+    const depths: (number | undefined)[] = [];
+    shrunkTo(TREE, (v) => {
+      depths.push(treeDepth(v));
+      return (treeDepth(v) ?? 0) < 2;
+    });
+    expect(depths).not.toContain(undefined);
+  });
+
+  it("ends within a few trials for each part of the largest value generated", () => {
+    /** `type Rose2 = {v: Int, a: List(Rose2), b: List(Rose2)}` */
+    const kids: GenDesc = { t: "List", elem: { t: "Rec", name: "Rose2" } };
+    const fields = [
+      { name: "v", desc: INT },
+      { name: "a", desc: kids },
+      { name: "b", desc: kids },
+    ];
+    const desc: GenDesc = { t: "Fix", name: "Rose2", body: { t: "Record", fields } };
+    const size = (v: unknown): number => {
+      const r = v as { a: unknown[]; b: unknown[] };
+      return 1 + [...r.a, ...r.b].reduce<number>((n, kid) => n + size(kid), 0);
+    };
+    const { value, trials } = shrunkTo(desc, (v) => size(v) < 250, 300);
+    expect(size(value)).toBe(250);
+    expect(trials).toBeLessThan(250 * 20);
+  });
 });
 
 describe("a key named __proto__ is a key like any other", () => {
   /** `Text where one-of("__proto__")`, so every key a Map or Set of it holds is that one. */
-  const PROTO_TEXT: GenDesc = { t: "Text", oneOf: ["__proto__"] };
-  const PROTO_OR_A: GenDesc = { t: "Text", oneOf: ["__proto__", "a"] };
+  const PROTO_TEXT: GenDesc = { t: "OneOf", values: ["__proto__"] };
+  const PROTO_OR_A: GenDesc = { t: "OneOf", values: ["__proto__", "a"] };
   const SMALL_INT: GenDesc = { t: "Int", min: 3, max: 9 };
   /** `{__proto__: <desc>, n: Int}` */
   const protoRecord = (desc: GenDesc): GenDesc => ({
@@ -648,6 +813,17 @@ describe("a trial that throws fails with what it threw", () => {
     expect(n).toBeGreaterThanOrEqual(10);
     expect(n).toBeLessThanOrEqual(generated);
     expect(m?.[2]).toBe(`${kind}: Index ${n} is out of range`);
+  });
+
+  it("stops at the value next to the simplest one, where halving the distance rounds back to it", () => {
+    // Floats are 2 apart here, so there is none between these two.
+    const [simplest, next] = [9007199254740994, 9007199254740996];
+    const r = _stdlib.runPropertyTest({
+      name: "far-out",
+      vars: { n: { t: "Float", min: simplest, max: 9007199254750000 } },
+      trial: (b) => b.n === simplest,
+    });
+    expect(r.actual).toMatch(new RegExp(`: \\{"n":${next}\\}$`));
   });
 
   it("leaves an invariant that is false without a reason", () => {

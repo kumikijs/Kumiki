@@ -42,7 +42,7 @@ reducer enterHome  on=route.enter("/")      do= homes := homes + 1
 reducer enterAbout on=route.enter("/about") do= abouts := abouts + 1
 reducer enterEdit  on=route.enter("/edit")  do= opens := opens + 1
 
-tile Draft    = textarea(placeholder="Draft", onInput=edit)
+tile Draft    = textarea(placeholder="Draft", onInput=edit, aria-label="Draft")
 tile SaveBtn  = button(text="Save", onClick=save)
 tile Home     = page(heading("Home page"), link(to="/edit") {text: "Edit"})
 tile About    = page(heading("About page"), link(to="/edit") {text: "Edit"})

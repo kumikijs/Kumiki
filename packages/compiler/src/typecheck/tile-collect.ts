@@ -29,13 +29,14 @@ export type TileKinds = {
   /**
    * The kinds a handler written at the tile's call site can land on (W0213). A nested tile's
    * `error-boundary` fallback is rendered without that call site's handlers, so it is left out.
+   * `undefined` where a name at the tile's root is no tile, so what the handler lands on is unknown.
    */
-  readonly handled: (tileName: string) => ReadonlySet<string>;
+  readonly handled: (tileName: string) => ReadonlySet<string> | undefined;
   /**
    * Of those, the kinds a handler written at the tile's call site is merged onto: its root's. A
    * tile called at the root lends its own root, and a nested tile's fallback is left out as above.
    */
-  readonly root: (tileName: string) => ReadonlySet<string>;
+  readonly root: (tileName: string) => ReadonlySet<string> | undefined;
   /**
    * The kinds a prop written at the tile's call site is merged onto (E0201): `root`'s, and those
    * at the root of a nested tile's `error-boundary` fallback, which renders in that tile's place.
@@ -43,6 +44,11 @@ export type TileKinds = {
   readonly merged: (tileName: string) => ReadonlySet<string>;
   /** The kinds a subscription on the tile is wired onto (W0212), a nested tile's fallback included. */
   readonly subscribed: (tileName: string) => ReadonlySet<string>;
+  /**
+   * The kinds an event may bubble from to a handler written on `call`: its own, its content's, and
+   * a nested tile's fallback's. `undefined` where a name in there is no tile.
+   */
+  readonly inCall: (call: TileExpr & { kind: "TileCall" }) => ReadonlySet<string> | undefined;
   /**
    * The kinds the tile renders: the tiles codegen inlines into its tree (E0113). A bare name
    * counts only where it names a tile, since codegen reads any other as a value.
@@ -66,17 +72,18 @@ const BUILTIN_NODE = "builtin ";
 export function tileKinds(tiles: ReadonlyMap<string, TileDef>): TileKinds {
   const own = (node: string): readonly string[] =>
     node.startsWith(BUILTIN_NODE) ? [node.slice(BUILTIN_NODE.length)] : [];
-  const expansion = (node: string): readonly TileEdge[] => {
-    const def = node.startsWith(BUILTIN_NODE) ? undefined : tiles.get(node);
-    if (!def) return [];
-    return expansionTargets(def.body).map((edge) =>
+  const edgesOf = (tree: TileExpr): readonly TileEdge[] =>
+    expansionTargets(tree).map((edge) =>
       rendersBuiltin(edge) ? { ...edge, to: BUILTIN_NODE + edge.to } : edge,
     );
+  const expansion = (node: string): readonly TileEdge[] => {
+    const def = node.startsWith(BUILTIN_NODE) ? undefined : tiles.get(node);
+    return def ? edgesOf(def.body) : [];
   };
   // A position that asks about a tile by a builtin's name calls it, so it asks about the builtin.
   const asked =
-    (walk: (node: string) => ReadonlySet<string>) =>
-    (tileName: string): ReadonlySet<string> =>
+    <T>(walk: (node: string) => ReadonlySet<T>) =>
+    (tileName: string): ReadonlySet<T> =>
       walk(BUILTIN_TILES.has(tileName) ? BUILTIN_NODE + tileName : tileName);
   // A handler at a call site lands on what the tile renders, bar the fallbacks of tiles in it.
   const rendered = asked(reachedFrom(expansion, own));
@@ -88,7 +95,16 @@ export function tileKinds(tiles: ReadonlyMap<string, TileDef>): TileKinds {
       return callee ? [edge, ...fallbackChain(callee, tiles)] : [edge];
     });
   const everyPlaced = (node: string) => placed(expansion(node));
+  const everyKind = reachedFrom(everyPlaced, own);
   const atRoot = (node: string) => expansion(node).filter((edge) => edge.root);
+  const noTile = (node: string): readonly true[] =>
+    node.startsWith(BUILTIN_NODE) || tiles.has(node) ? [] : [true];
+  const unresolvedIn = reachedFrom(everyPlaced, noTile);
+  const unresolvedAtRoot = asked(reachedFrom(atRoot, noTile));
+  const whereResolved =
+    (walk: (tileName: string) => ReadonlySet<string>) =>
+    (tileName: string): ReadonlySet<string> | undefined =>
+      unresolvedAtRoot(tileName).size > 0 ? undefined : walk(tileName);
   const held = focusHeld(tiles);
   const scrolls = reachedFrom(everyPlaced, (node): readonly true[] => {
     const def = tiles.get(node);
@@ -99,11 +115,19 @@ export function tileKinds(tiles: ReadonlyMap<string, TileDef>): TileKinds {
     return mayTakeFocus ? [true] : [];
   });
   return {
-    handled: rendered,
+    handled: whereResolved(rendered),
     rendered,
-    root: asked(reachedFrom(atRoot, own)),
+    root: whereResolved(asked(reachedFrom(atRoot, own))),
     merged: asked(reachedFrom((node) => placed(atRoot(node)), own)),
-    subscribed: asked(reachedFrom(everyPlaced, own)),
+    subscribed: asked(everyKind),
+    inCall: (call) => {
+      // A user tile's own fallback replaces it, without the handlers written on the call.
+      const nodes = BUILTIN_TILES.has(call.name)
+        ? placed(edgesOf(call)).map((edge) => edge.to)
+        : [call.name];
+      if (nodes.some((node) => unresolvedIn(node).size > 0)) return undefined;
+      return new Set(nodes.flatMap((node) => [...everyKind(node)]));
+    },
     // A builtin asked by name is a call with no content to read.
     focusableScroll: (tileName) =>
       BUILTIN_TILES.has(tileName) ? tileName === "scroll" : scrolls(tileName).size > 0,
@@ -285,18 +309,20 @@ function bottomUp<T>(
 /**
  * The fallbacks that can render in the tile's place: its `error-boundary`, that fallback's own,
  * and so on, since each is placed with its boundary like any other tile. The chain ends at a
- * tile already on it, which E0005 reports after the selector checks run. It is followed in a
- * loop, since it runs before E0237 refuses a chain of fallbacks too deep to inline.
+ * tile already on it, which E0005 reports after the selector checks run, or at a name that is no
+ * tile, E0105. It is followed in a loop, since it runs before E0237 refuses a chain of fallbacks
+ * too deep to inline.
  */
 function fallbackChain(def: TileDef, tiles: ReadonlyMap<string, TileDef>): GraphEdge[] {
   const chain: GraphEdge[] = [];
   const seen = new Set([def.name]);
   let boundary = boundaryTarget(def);
   while (boundary) {
-    const fallback = tiles.get(boundary.to);
-    if (!fallback || seen.has(fallback.name)) break;
+    if (seen.has(boundary.to)) break;
     chain.push(boundary);
-    seen.add(fallback.name);
+    seen.add(boundary.to);
+    const fallback = tiles.get(boundary.to);
+    if (!fallback) break;
     boundary = boundaryTarget(fallback);
   }
   return chain;
@@ -482,53 +508,92 @@ export function bindsRoute(r: ReducerDef, sym: SymbolTable): boolean {
   return sym.prefetchTargets.has(r.name);
 }
 
-export function collectPrefetchTargets(expr: TileExpr, out: Set<string>): void {
+type Call = TileExpr & { kind: "TileCall" };
+
+/** Visits each call written in `expr`, the ones among another's arguments included. */
+export function visitCalls(expr: TileExpr, visit: (call: Call) => void): void {
   switch (expr.kind) {
     case "TileFor":
     case "TileWhen":
-      collectPrefetchTargets(expr.body, out);
+      visitCalls(expr.body, visit);
       return;
     case "TileIf":
-      collectPrefetchTargets(expr.consequent, out);
-      collectPrefetchTargets(expr.alternate, out);
+      visitCalls(expr.consequent, visit);
+      visitCalls(expr.alternate, visit);
       return;
     case "TileMatch":
-      for (const arm of expr.arms) collectPrefetchTargets(arm.body, out);
+      for (const arm of expr.arms) visitCalls(arm.body, visit);
       return;
-    case "TileCall": {
-      if (expr.name === "link") {
-        const v = writtenProp(expr, "prefetch")?.value;
-        if (v?.kind === "Ref") out.add(v.name);
-        else if (v?.kind === "Str") out.add(v.value);
-      }
-      for (const a of expr.args) if (isTileExpr(a.value)) collectPrefetchTargets(a.value, out);
+    case "TileCall":
+      visit(expr);
+      for (const a of expr.args) if (isTileExpr(a.value)) visitCalls(a.value, visit);
       return;
-    }
     default:
       assertNever(expr);
   }
 }
 
-export function collectElementIds(expr: TileExpr, out: Set<string>): void {
-  switch (expr.kind) {
-    case "TileFor":
-    case "TileWhen":
-      collectElementIds(expr.body, out);
-      return;
-    case "TileIf":
-      collectElementIds(expr.consequent, out);
-      collectElementIds(expr.alternate, out);
-      return;
-    case "TileMatch":
-      for (const arm of expr.arms) collectElementIds(arm.body, out);
-      return;
-    case "TileCall": {
-      const id = writtenProp(expr, "id")?.value;
-      if (id?.kind === "Str") out.add(id.value);
-      for (const a of expr.args) if (isTileExpr(a.value)) collectElementIds(a.value, out);
-      return;
-    }
-    default:
-      assertNever(expr);
+export function collectPrefetchTargets(expr: TileExpr, out: Set<string>): void {
+  visitCalls(expr, (call) => {
+    if (call.name !== "link") return;
+    const v = writtenProp(call, "prefetch")?.value;
+    if (v?.kind === "Ref") out.add(v.name);
+    else if (v?.kind === "Str") out.add(v.value);
+  });
+}
+
+/** What the program's tiles write for one prop: each literal text, and whether any is computed. */
+export type WrittenTexts = { readonly literals: ReadonlySet<string>; readonly computed: boolean };
+
+export function writtenTexts(tiles: Iterable<TileDef>, prop: string): WrittenTexts {
+  const literals = new Set<string>();
+  let computed = false;
+  for (const def of tiles) {
+    visitCalls(def.body, (call) => {
+      const v = writtenProp(call, prop)?.value;
+      if (v?.kind === "Str") literals.add(v.value);
+      else if (v !== undefined) computed = true;
+    });
   }
+  return { literals, computed };
+}
+
+/**
+ * For each builtin call at the root of a tile, the names of the props the call sites of that tile
+ * merge onto it, through every tile that renders the tile, or a tile it is the fallback of, at its
+ * own root.
+ */
+export function propsFromCallSites(
+  tiles: ReadonlyMap<string, TileDef>,
+): ReadonlyMap<TileExpr, ReadonlySet<string>> {
+  const onCall = new Map<TileExpr, Set<string>>();
+  const onTile = new Map<string, Set<string>>();
+  const open: { tile: string; props: readonly string[] }[] = [];
+  for (const def of tiles.values()) {
+    visitCalls(def.body, (call) => {
+      if (BUILTIN_TILES.has(call.name)) return;
+      const args = call.args.flatMap((a) => (a.name === undefined ? [] : [a.name]));
+      open.push({ tile: call.name, props: [...args, ...call.props.map((p) => p.name)] });
+    });
+  }
+  for (let site = open.pop(); site !== undefined; site = open.pop()) {
+    const known = onTile.get(site.tile) ?? new Set();
+    const added = site.props.filter((prop) => !known.has(prop));
+    const def = tiles.get(site.tile);
+    if (added.length === 0 || def === undefined) continue;
+    onTile.set(site.tile, new Set([...known, ...added]));
+    for (const edge of expansionTargets(def.body)) {
+      if (!edge.root) continue;
+      if (rendersBuiltin(edge)) {
+        onCall.set(edge.call, new Set([...(onCall.get(edge.call) ?? []), ...added]));
+      } else {
+        const callee = tiles.get(edge.to);
+        if (callee === undefined) continue;
+        // A fallback renders in the tile's place, inside what these props are merged onto.
+        const placed = [callee.name, ...fallbackChain(callee, tiles).map((fb) => fb.to)];
+        for (const tile of placed) open.push({ tile, props: added });
+      }
+    }
+  }
+  return onCall;
 }
