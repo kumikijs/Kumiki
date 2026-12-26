@@ -1719,6 +1719,24 @@ It is a warning, because nothing was found wrong: the value is taken as fitting,
 
 **Fix**: declare both places with one generic. Two applications of one generic are compared by their arguments, which always ends. Where the two are meant to differ, check by hand that they agree at every level.
 
+### W0221 `test-verifies-nothing` (warning)
+
+An `episode-test`'s `expect` compares nothing: it is `{}`, or its one key is a `slots-equal` that names no slot. The replay runs, and the test passes whatever slots it ends with and whatever panics or fails in it. Reported at the `expect`.
+
+```kumiki
+test replay-checkout =
+    episode-test
+        load   = "checkout.jsonl"
+        mocks  = {}
+        expect = {}
+```
+
+> `` This test verifies nothing: its `expect` compares no slot and asks for neither `no-panics` nor `no-errors`, so it passes whatever the replayed episodes do — write `slots-equal: from-log`, `no-panics: true` or `no-errors: true` ``
+
+It is a warning, because an empty record is a value `expect` and `slots-equal` take, and such a test can still fail: on a log that holds no episode, or that replay cannot follow ([Testing §8.6](./testing.md#_8-6-episode-replay)). A key written so that it checks nothing, as in `no-panics: false`, is [E0718](#e0718-test-expects-nothing) alone.
+
+**Fix**: Write what the replay should end with. `slots-equal: from-log` holds every slot to what the log recorded.
+
 ### W0223 `unfilled-path-param` (warning)
 
 `navigate` or `navigate-replace` is given a path with a `{name}` that its `params` does not fill ([Routing §3.3.3](./routing.md#_3-3-3-dynamic-path-construction)). The app goes to the path with the braces still in it, which no route is likely to match.
