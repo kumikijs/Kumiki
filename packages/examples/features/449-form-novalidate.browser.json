@@ -1,0 +1,36 @@
+{
+  "steps": [
+    {
+      "label": "a click on Send reaches the app, which answers in the page",
+      "do": { "clickText": "Send" },
+      "expect": { "noErrors": true, "domIncludes": ["said: nobody is no address"] }
+    },
+    {
+      "label": "the mounted form follows the slot back to the browser's validation",
+      "do": { "clickText": "Let the browser check" },
+      "expect": { "noErrors": true, "state": { "strict": true } }
+    },
+    {
+      "do": { "fill": "#contact", "value": "still nobody" },
+      "expect": { "noErrors": true, "state": { "contact": "still nobody" } }
+    },
+    {
+      "label": "which stops the same submit before the app sees it",
+      "do": { "submit": "#contact" },
+      "expect": {
+        "noErrors": true,
+        "actionErrorIncludes": ["<input type=email id=contact> reports typeMismatch"],
+        "domIncludes": ["said: nobody is no address"]
+      }
+    },
+    {
+      "label": "and it is off again when the slot says so",
+      "do": { "clickText": "Let the app check" },
+      "expect": { "noErrors": true, "state": { "strict": false } }
+    },
+    {
+      "do": { "submit": "#contact" },
+      "expect": { "noErrors": true, "domIncludes": ["said: still nobody is no address"] }
+    }
+  ]
+}

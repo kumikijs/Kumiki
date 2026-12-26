@@ -74,7 +74,6 @@ const OWN_UNREAD: Record<string, readonly string[]> = {
   text: ["bold", "italic"],
   button: ["auto-complete", "readonly"],
   select: ["readonly"],
-  form: ["auto-complete", "novalidate"],
   skeleton: ["kind"],
 };
 

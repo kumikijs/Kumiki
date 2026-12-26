@@ -151,7 +151,23 @@ const TABLE: Record<TileNode["kind"], KindRow> = {
       "server serves the empty placeholder either way, so the two agree on the " +
       "element and not on what is in it",
   },
-  form: { cases: [["form", { kind: "form", children: [CHILD], props: CONTAINER_PROPS }]] },
+  form: {
+    cases: [
+      ["form", { kind: "form", children: [CHILD], props: CONTAINER_PROPS }],
+      [
+        "form (its own props)",
+        {
+          kind: "form",
+          children: [],
+          props: { id: "signup", novalidate: true, auto_complete: "off" },
+        },
+      ],
+      [
+        "form (validated)",
+        { kind: "form", children: [], props: { novalidate: false, auto_complete: "on" } },
+      ],
+    ],
+  },
   button: {
     cases: [
       ["button", { kind: "button", text: "Send", type: "submit" }],

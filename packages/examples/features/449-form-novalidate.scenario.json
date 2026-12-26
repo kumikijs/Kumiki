@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {
+      "label": "the app answers a submit of a value that is no address",
+      "do": { "submit": "#contact" },
+      "expect": { "noErrors": true, "domIncludes": ["said: nobody is no address"] }
+    },
+    {
+      "label": "and takes one that is",
+      "do": { "fill": "#contact", "value": "ada@example.com" },
+      "expect": { "noErrors": true, "state": { "contact": "ada@example.com" } }
+    },
+    {
+      "do": { "submit": "#contact" },
+      "expect": { "noErrors": true, "domIncludes": ["said: sent to ada@example.com"] }
+    }
+  ]
+}

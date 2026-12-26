@@ -1,0 +1,26 @@
+# Feature (forms.md): `novalidate=true` on a form turns the browser's own
+# validation off, so the submit reaches the app and the page gives the answer.
+#
+# The input says `type="email"`. Under the browser's validation a submit of
+# "nobody" stops at a bubble and `send` never runs; without it `send` runs and
+# says what is wrong. The prop reads a slot, and the mounted form follows it.
+
+slot contact : Text = "nobody"
+slot strict  : Bool = false
+slot said    : Text = "(nothing)"
+
+reducer send   on=ui.submit(Contact)  do= said := if contact.contains("@") then "sent to " + contact else contact + " is no address"
+reducer toggle on=ui.click(StrictBtn) do= strict := !strict
+
+tile StrictBtn = button(text=(if strict then "Let the app check" else "Let the browser check"), onClick=toggle)
+tile Contact   = form(
+    input(bind=contact, type="email", id="contact", aria-label="Email"),
+    button(text="Send", type="submit"),
+    novalidate=!strict, auto-complete="off")
+
+tile App = column(Contact, StrictBtn, text("said: " + said)) {pad: "lg", gap: "md"}
+
+app FormNovalidate
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
