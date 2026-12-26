@@ -591,6 +591,8 @@ A prop written at a user tile's call site is merged onto the element the tile re
 
 The table's other props are not read off the element's props: a builtin reads them from its own call, or nothing reads them. Written on a user tile they reach `$el` and nothing that renders ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)), as `Row {value: t.id}` does over a `check`, so there they are data of any type and are not checked.
 
+A prop a builtin does not take renders nothing. Unless a reducer reads it off `$el`, it is [W0222](./errors.md#w0222-unread-prop-warning), so a misspelt `disable=true` is reported rather than leaving the button enabled without a word.
+
 A prop that neither this table nor another section types is not checked against one: `title`, `text`, `summary`, a `check`'s or `radio`'s `label` and a `fieldset`'s `legend` show any value as `show` does, and an attribute such as `rows` or `colspan` takes its value's text.
 
 ---

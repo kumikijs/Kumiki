@@ -590,6 +590,8 @@ user tile の呼び出し側に書いた prop は、その tile がルートで�
 
 表のそれ以外の prop は、要素の prop からは読まれない：builtin が自身の呼び出しから読むか、何も読まない。user tile に書いたときは `$el` に届くだけで、描画するものには届かない（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。`check` をルートに持つ `Row {value: t.id}` がそうで、そこでは任意の型のデータであり、検査しない。
 
+builtin が取らない prop は何も描画しない。reducer が `$el` から読まないかぎり [W0222](./errors.md#w0222-unread-prop-warning) になるので、綴りを誤った `disable=true` は、黙ってボタンを有効なままにせず報告される。
+
 この表もほかの節も型を与えない prop は、型に照らして検査しない：`title`・`text`・`summary`、`check` や `radio` の `label`、`fieldset` の `legend` はどの値も `show` と同じく表示し、`rows` や `colspan` のような属性はその値のテキストを取る。
 
 ---

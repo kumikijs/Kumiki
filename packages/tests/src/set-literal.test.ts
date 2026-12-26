@@ -165,7 +165,7 @@ test counts-members = reducer-test measure
   it("is built as a Set in an expected effect's argument", async () => {
     expect(
       await runTests(
-        `effect save cap=storage.write in=Set(Text) out=Result(Unit, Text)
+        `effect save cap=storage.write in=Set(Text) out=Result(Unit, Text) map-request={key: "k", value: $1}
 slot w : Set(Text) = []
 reducer emitSave on=ui.click(Go) do= emit save(w)
 test emits-the-set = reducer-test emitSave
@@ -391,7 +391,7 @@ test map-swapped = reducer-test grow
   it("resolves a <slots.X> member in an expected effect's argument", async () => {
     expect(
       await runTests(
-        `effect save cap=storage.write in=Set(Text) out=Result(Unit, Text)
+        `effect save cap=storage.write in=Set(Text) out=Result(Unit, Text) map-request={key: "k", value: $1}
 slot tags : Set(Text) = []
 slot pick : Text      = ""
 reducer emitSave on=ui.click(Go) do= emit save(tags.add(pick))
