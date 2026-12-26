@@ -116,6 +116,7 @@ export {
   type BuiltinInstaller,
   type CapabilityProvider,
   type CapabilityRegistry,
+  type CaughtPanic,
   type CloseOnDispose,
   type DiagnosticSite,
   type EffectResult,
@@ -157,6 +158,7 @@ export {
   type TileProps,
   type TileRenderer,
   type TileRenderers,
+  type UnmatchableCancel,
 } from "./core/types.ts";
 export { valueEqual } from "./core/value-equal.ts";
 export type { EnvRead, EnvReadKind, PanicCategory, PanicCauseLink } from "./episode.ts";

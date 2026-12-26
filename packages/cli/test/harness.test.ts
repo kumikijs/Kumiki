@@ -53,7 +53,51 @@ app Quotes
 
 const OK = { json: { text: "made of wood", author: "kumiki" } };
 
+describe("`app.http` settings that read a slot", () => {
+  const program = (limit: number, mode: string) => `slot limit  : Int  = ${limit}
+slot mode   : Text = "${mode}"
+slot answer : Text = "nothing yet"
+
+effect ask cap=http.get in=Unit out=Result(Text, HttpError)
+           map-request={url: "/answer", decode: Decoder.Text}
+
+reducer answered on=ask.ok($a, _)  do= answer := $a
+reducer failed   on=ask.err($e, _) do= answer := "failed: " + $e.message
+
+tile App = text("answer: " + answer)
+
+app Settings
+    caps   = [http.get]
+    http   = {timeout: limit, credentials: mode}
+    routes = {"/" -> App, "/404" -> App}
+    init   = [ask()]
+`;
+  const issuesOf = async (limit: number, mode: string): Promise<string[]> => {
+    const report = await drive(program(limit, mode), { "GET /answer": { text: "42" } });
+    return report.issues.map((i) => i.message);
+  };
+
+  it("are named when no request can take them", async () => {
+    expect(await issuesOf(0, "everywhere")).toEqual([
+      expect.stringContaining('app.http.credentials is "everywhere"'),
+      expect.stringContaining("app.http.timeout is 0"),
+    ]);
+  });
+
+  it("are used as written when one can", async () => {
+    expect(await issuesOf(5000, "include")).toEqual([]);
+  });
+});
+
 describe("the fetch double answers from the fixture, never from a host", () => {
+  it("refuses a credentials mode a browser refuses", async () => {
+    useHttpFixture({ "GET /quote": OK });
+    const asked = (credentials: string) =>
+      fetch("/quote", { credentials: credentials as RequestCredentials }).then((r) => r.status);
+    await expect(asked("bogus")).rejects.toThrow(TypeError);
+    await expect(asked("include")).resolves.toBe(200);
+  });
+
   it("reports a request no fixture covers, rather than attempting it", async () => {
     const report = await drive(QUOTE, {});
     expect(report.ok).toBe(false);

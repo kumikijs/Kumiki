@@ -4,6 +4,7 @@
       "label": "nothing has panicked yet, so the tile renders its own body",
       "expect": {
         "noErrors": true,
+        "boundaryFired": false,
         "state": { "reveal": false },
         "domIncludes": ["Panic boundary demo", "status: ready"]
       }
@@ -13,6 +14,7 @@
       "do": { "clickText": "reveal" },
       "expect": {
         "noErrors": true,
+        "boundaryFired": true,
         "state": { "reveal": true },
         "domIncludes": ["recovered:", "get called on None"]
       }
@@ -22,6 +24,7 @@
       "do": { "navigate": "/risky" },
       "expect": {
         "noErrors": true,
+        "boundaryFired": true,
         "domIncludes": ["recovered:"],
         "domExcludes": ["Panic boundary demo"]
       }

@@ -360,10 +360,10 @@ tile Go = button(text="go", onClick=doReveal) {id: "go"}
 tile App = column(Risky, Go)
 
 reducer doReveal on=ui.click(Go) do= reveal := true`,
-      location: "render",
+      location: "render in App",
       timeline: [
         "[reducer] doReveal  reveal: false → true",
-        "[panic] get called on None  @ render",
+        "[panic] get called on None  @ render in App",
         "[signal-update] dirty=[reveal]",
       ],
     },
@@ -407,11 +407,11 @@ tile Go = button(text="go", onClick=doReveal) {id: "go"}
 tile App = column(Guarded, Unguarded, Go)
 
 reducer doReveal on=ui.click(Go) do= reveal := true`,
-      location: "render",
+      location: "render in App",
       timeline: [
         "[reducer] doReveal  reveal: false → true",
         "[panic] get called on None  @ Guarded  (handled)",
-        "[panic] get called on None  @ render",
+        "[panic] get called on None  @ render in App",
         "[signal-update] dirty=[reveal]",
       ],
     },
@@ -435,11 +435,11 @@ tile Go = button(text="go", onClick=doReveal) {id: "go"}
 tile App = column(Risky, Go)
 
 reducer doReveal on=ui.click(Go) do= reveal := true`,
-      location: "render",
+      location: "render in App",
       timeline: [
         "[reducer] doReveal  reveal: false → true",
         "[panic] get called on None  @ Risky  (handled)",
-        "[panic] get called on None  @ render",
+        "[panic] get called on None  @ render in App",
         "[signal-update] dirty=[reveal]",
       ],
     },
@@ -481,6 +481,22 @@ reducer doReveal on=ui.click(Go) do= reveal := true`,
     expect(timeline().slice(-2)).toEqual([
       `[panic] capability "storage.write" is not declared in app.caps  @ effect "save"`,
       "[effect-cancel] save",
+    ]);
+  });
+
+  it("tells a cancel that released nothing from one that released a request", () => {
+    const logger = createEpisodeLogger();
+    logger.beginTrigger({ kind: "ui.click", target: "Cancel" });
+    logger.recordEffectCancel("search#1");
+    logger.recordEffectCancel("search#1", false);
+    logger.recordEffectCancel("", false);
+    logger.endTrigger();
+    installDevPanel({ logger, getApp: emptyApp });
+    document.querySelector<HTMLElement>(".kdp-episode-head")?.click();
+    expect(Array.from(document.querySelectorAll(".kdp-step"), (li) => li.textContent)).toEqual([
+      "[effect-cancel] search#1",
+      "[effect-cancel] search#1  (released nothing)",
+      "[effect-cancel] EffectId.none  (released nothing)",
     ]);
   });
 
