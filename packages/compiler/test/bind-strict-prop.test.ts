@@ -21,17 +21,16 @@ describe("strict on a bind control kind is E0219, bound or not", () => {
     ],
     ["on a check", `slot b : Bool = false\ntile App = check(bind=b, strict=false)`],
     ["on a switch", `slot b : Bool = false\ntile App = switch(bind=b, strict=false)`],
-    ["on a radio", `slot s : Text = "a"\ntile App = radio(bind=s, strict=false)`],
+    ["on a radio", `slot s : Text = "a"\ntile App = radio(bind=s, value="a", strict=false)`],
     [
       "on a select",
-      `slot s : Text = "a"\ntile App = select(bind=s, options=["a", "b"], strict=false)`,
+      `slot s : Text = "a"\ntile App = select(bind=s, options=[{value: "a", label: "A"}], strict=false)`,
     ],
     ["on an input with no bind", `slot s : Text = "a"\ntile App = input(value=s, strict=false)`],
   ];
   for (const [label, src] of bad) {
     it(`reports it ${label}`, () => {
-      const e0219 = errorsOf(src).filter((e) => e.code === "E0219");
-      expect(e0219.map((e) => e.kind)).toEqual(["bind-strict-prop"]);
+      expect(errorsOf(src).map((e) => [e.code, e.kind])).toEqual([["E0219", "bind-strict-prop"]]);
     });
   }
 

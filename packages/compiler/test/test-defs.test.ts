@@ -65,7 +65,7 @@ type TodoId = nominal Text where uuid
 type Todo = {id: TodoId, text: Text, done: Bool}
 slot todos : Map(TodoId, Todo) = {}
 slot draft : Text = ""
-effect persist cap=storage.write in=Map(TodoId, Todo) out=Result(Unit, Text)
+effect persist cap=storage.write in=Map(TodoId, Todo) out=Result(Unit, Text) map-request={key: "k", value: $1}
 reducer add on=ui.submit(F) do=
   let id = TodoId.fresh()
   todos[id] := {id, text=draft, done=false}
@@ -281,7 +281,7 @@ test rt = property-test
 describe("episode-test mocks", () => {
   const PREAMBLE = `
     slot count : Int = 0
-    effect persist cap=storage.write in=Int out=Result(Unit, Text)
+    effect persist cap=storage.write in=Int out=Result(Unit, Text) map-request={key: "k", value: $1}
     reducer inc on=ui.click(B) do=
         count := count + 1
         emit persist(count)
