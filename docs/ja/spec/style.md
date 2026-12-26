@@ -144,6 +144,8 @@ tile Card = box(
 
 これにより、AI が書く UI のトークン消費が大幅に減る。
 
+トークンの名前でない値は CSS としてそのまま渡るので、`bg: "#fff"` も `color: "teal"` も色である。`bg: "primry"` のようにどちらでもない単語はブラウザが捨て、`check` が警告する（[W0224](./errors.md#w0224-unknown-style-token-warning)）。
+
 ---
 
 ## 4.4 レイアウト
@@ -316,7 +318,7 @@ reducer initTheme
 button(text="Save") {
     bg: "primary",
     color: "bg",
-    hover: {bg: "primary-dark"},      # 未知のトークンは CSS 値としてそのまま渡る
+    hover: {bg: "primary-dark"},      # どのテーマも宣言していなければ警告する
     focus: {shadow: "md"},
     disabled: {bg: "muted", color: "border"}
 }

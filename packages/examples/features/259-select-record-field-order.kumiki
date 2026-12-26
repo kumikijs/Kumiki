@@ -27,8 +27,8 @@ fn cropOptions() -> List({label: Text, value: Option(Dims)})
 fn shown(d: Dims) -> Text = d.w.show + " x " + d.h.show
 
 tile App = column(
-             select(bind=dims, options=dimsOptions()) {id: "dims"},
-             select(bind=crop, options=cropOptions()) {id: "crop"},
+             select(bind=dims, options=dimsOptions(), aria-label="Dimensions") {id: "dims"},
+             select(bind=crop, options=cropOptions(), aria-label="Crop") {id: "crop"},
              text("dims: " + shown(dims)),
              text("dims is 2 x 3: " + (dims == {w=2, h=3}).show),
              text("crop: " + crop.map(shown($1)).get-or("none")))

@@ -1732,6 +1732,40 @@ builtin が取るのは、すべての tile が取る prop（[標準ライブラ
 
 **修正**：builtin が取る名前を書くか、その prop を取る builtin に移すか、削除する。reducer のためのデータなら、reducer で `$el.<prop>` として読む。
 
+### W0223 `unfilled-path-param` (warning)
+
+`navigate` か `navigate-replace` に渡したパスに、`params` が埋めない `{name}` がある（[ルーティング §3.3.3](./routing.md#_3-3-3-動的パス構築)）。アプリは波括弧が残ったままのパスへ移動し、そのパスに一致するルートはまずない。
+
+> `<effect> goes to "<path>" with "{<name>}" left in it: params has no "<name>" (see docs/spec/routing.md)`
+
+```kumiki invalid
+emit navigate({path: "/todos/{id}", params: {}})
+```
+
+パスの位置で、名前ごとに 1 件報告する。どちらの側も、書かれたとおりに読めるときだけ読む。つまり、テキストリテラルの `path` と、キーがテキストのマップリテラルか省略された `params` の組である。計算されたパス（`"/todos/" + id`）、計算された `params`、計算されたキーを持つマップは報告しない。[E0704](#e0704-unknown-icon) がアイコン名に適用する、リテラルだけを見る規則と同じである。
+
+**修正**：パスと同じ綴りの名前を `params` に加える：`params: {"id": id}`。
+
+### W0224 `unknown-style-token` (warning)
+
+スタイルの prop が存在しないトークンを名指し、CSS にもそこでその綴りの値がない。ブラウザはその宣言を捨て、タイルはそれなしで描画される。
+
+> `<prop>: "<word>" names no <kind> token and CSS reads no such value there, so the browser drops it[; did you mean "<token>"?] (see docs/spec/style.md)`
+>
+> `@<group>.<name> names no token, so the browser drops what it is written for[; did you mean "<token>"?] (see docs/spec/style.md)`
+
+```kumiki invalid
+tile Save = button(text="Save") {bg: "primry", style: {border-color: @colors.primry}}
+```
+
+1 つ目の形は、トークン名を取る[短縮プロパティ](./style.md#_4-3-1-shorthand-properties)、つまり `bg`・`color`・`pad`・`pad-x`・`pad-y`・`gap`・`gap-x`・`gap-y`・`radius`・`shadow`・`size` である。builtin でも user tile の呼び出し側でも、単独でも、[状態のブロック](./style.md#_4-7-状態スタイル-hover-focus-etc)（`hover: {bg: "primry"}`）の中でも、[レスポンシブな値](./style.md#_4-5-responsive)の各ブレイクポイントでも検査する。短縮プロパティはトークンでない値を CSS としてそのまま渡すので、報告するのは 1 つの単語で、しかも CSS がそこで読まないものだけである。名前付きの色（`"teal"`）、そのプロパティが取るキーワード（`gap: "normal"`）、どのプロパティも取るキーワード（`"inherit"`）、1 つの単語でないもの（`"#fff"`、`"4px 8px"`、`"var(--ink)"`）は報告しない。`icon` と `spinner` の `size` はそれ自身の目盛りなので検査しない。2 つ目の形は [`@` 参照](./style.md#_4-3-トークン参照)で、CSS を意味することはないので、何にも解決されないものはすべて報告する。
+
+トークンが存在するとは、アプリが描画に使うテーマが宣言しているか、組み込みの既定値の 1 つであることをいう。そのテーマは、`app.theme` が名指すテーマ、それがスロットを名指すときはプログラムのどのテーマでも、句を省略したときは最初に宣言されたテーマである。検査するのはリテラルで書かれた名前だけで、`if` や `match` の枝に書かれたものを含む。計算されたもの（`color: tone`）は検査しない。
+
+プログラムは動き、失われるのはその宣言だけなので、これは警告である。
+
+**修正**：名前を直すか、テーマでトークンを宣言するか、CSS の値を書く。
+
 ### E0231 `reserved-type-name`
 
 どのプログラムでもすでに型を意味している名前で `type` を宣言している。宣言の位置で、宣言ごとに 1 件報告する。予約された名前は型検査器自身の表であり、3 つのグループに分かれる。メッセージはグループを名指す：
@@ -2089,6 +2123,22 @@ a11y 検査は `check(program, { strictA11y: true })` で有効化される。
 後半には明記すべき帰結がある：**リテラルの** `for` が**計算される** id を指す場合は報告される。これは正しい報告である（一つのリテラル名で行ごとのコントロールを指すことはできない）が、修正は「id を追加する」ではない。
 
 **修正**：ラベルが指す id をコントロールに与えるか、名前を修正する。id を行ごとに組み立てている場合は、`for` も同じように組み立てる（`label(text="Name") {for: "row-" + t.id}`）——計算される `for` は照合されない。検査時には決定できない組み合わせだからである。[フォーム](./forms.md) を参照。
+
+### E0706 `a11y-control`
+
+> `<tile> must have an aria-label, or an id that a label {for: …} names`
+>
+> `<tile> must have a label or an aria-label`
+>
+> `switch must have an aria-label`
+
+何にも名付けられていないコントロール。スクリーンリーダーはその種類だけを読み上げ（「テキストを編集」）、隣のテキストを名前としては読まない。`placeholder` は名前に数えない。それはヒントであり、ユーザーが入力すると消える。
+
+メッセージの形は、そのコントロールを何が名付けるかで決まる。`input`・`textarea`・`select`・`slider` は、`aria-label` か、`label {for: "<id>"}` が指す `id` を取る。後者のラベルは、クリックするとコントロールにフォーカスも移す。`check` と `radio` は、自身の `label` prop か `aria-label` を取る。`switch` はテキストを表示せず、`aria-label` を取る。この 3 つは、`id` を持つ `<label>` 要素の中にボックスを描画するので、ほかのラベルの `for` では名付けられない。`aria-labelledby` と、`label` か `labelledby` を持つ `aria` マップは、`aria-label` と同じに数える。型が `hidden`・`submit`・`reset`・`button`・`image` の `input` は検査しない。`type` が計算されている `input` も、その分岐のどれかがほかの型のリテラルでないかぎり検査しない。
+
+報告するのは、確実に名前がないコントロールだけである。計算された `id` や `aria` マップの中は見ない。プログラムのどれかの `for` が計算されているあいだは、`id` を持つコントロールを報告しない。その `for` が名付けているかもしれないからである。user tile の呼び出し側に書いた名前は、そのタイル、またはその代わりに描画される `error-boundary` フォールバックの、ルートにあるコントロールにマージされる（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。したがって、どこかの呼び出し側が名前か `id` を書いているコントロールは報告しない。
+
+**修正**：コントロールに名前を付ける：`row(label(text="Email") {for: "email"}, input(bind=email, id="email"))`、`check(bind=done, label="Done")`、ページがそのためのテキストを表示しないなら `aria-label`。
 
 strict-icons 検査は `check(program, { strictIcons: true, iconNames })` で有効化される。
 
