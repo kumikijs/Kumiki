@@ -139,6 +139,8 @@ function checkAll(
     tileKinds: tileKinds(tiles),
     judgedMapLiterals: new WeakSet(),
     decoderKeyedLiterals: new Map(),
+    judgedJoins: new WeakSet(),
+    joinReports: new Map(),
   };
 
   for (const def of program.defs) {
@@ -217,6 +219,8 @@ function checkAll(
       if (variant !== undefined && d.code === "E0213" && sym.undefinedCallArgs.has(variant)) {
         return false;
       }
+      const join = sym.joinReports.get(d);
+      if (join !== undefined && sym.judgedJoins.has(join)) return false;
       const literal = sym.decoderKeyedLiterals.get(d);
       return literal === undefined || !sym.judgedMapLiterals.has(literal);
     })

@@ -1,12 +1,12 @@
 import { assignable, typeToString } from "../assignable.ts";
-import type { AppDef, ReducerDef, Statement, TypeExpr } from "../ast.ts";
+import type { AppDef, Pos, ReducerDef, Statement, TypeExpr } from "../ast.ts";
 import { failsWithHttpError, STANDARD_CAPABILITIES } from "../capabilities.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
 import { refType } from "../stdlib-types.ts";
 import { checkAgainst, checkEmitTarget, type LiteralDomain } from "./against.ts";
 import { type Ctx, type KumikiError, pureScope, type SymbolTable } from "./context.ts";
 import { effectBindTypes } from "./effect.ts";
-import { checkExpr, pushMismatch } from "./expr.ts";
+import { checkExpr, fits, pushMismatch } from "./expr.ts";
 import { walkStatements } from "./expr-walk.ts";
 import { container, prim } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
@@ -138,7 +138,7 @@ function checkAppHttp(app: AppDef, sym: SymbolTable, errors: KumikiError[]): voi
       });
       continue;
     }
-    const read = unhandedRead(reducer, sym);
+    const read = unhandedRead(reducer, handler.pos, sym, errors);
     if (read === null) continue;
     const passed = read.input
       ? `the input of the effect that failed, and effect "${read.input.effect}" takes ${typeToString(read.input.type)}`
@@ -189,9 +189,14 @@ type UnhandedRead = {
 // A status handler is called with the HttpError as `$1` and the input of the effect that failed as
 // `$2`, and nothing else. An effect trigger hands its reducer those two only through a named bind,
 // and any reducer reads `$event`, `$el` and `$route` off the call, which fills none of them.
-function unhandedRead(reducer: ReducerDef, sym: SymbolTable): UnhandedRead | null {
+function unhandedRead(
+  reducer: ReducerDef,
+  pos: Pos,
+  sym: SymbolTable,
+  errors: KumikiError[],
+): UnhandedRead | null {
   const on = reducer.on;
-  const bound = on.kind === "EffectEvent" ? boundPayload(on, sym) : null;
+  const bound = on.kind === "EffectEvent" ? boundPayload(on, pos, sym, errors) : null;
   if (bound) return bound;
   const name = firstReservedRead(reducer.do);
   if (name === undefined) return null;
@@ -202,7 +207,9 @@ function unhandedRead(reducer: ReducerDef, sym: SymbolTable): UnhandedRead | nul
 
 function boundPayload(
   on: ReducerDef["on"] & { kind: "EffectEvent" },
+  pos: Pos,
   sym: SymbolTable,
+  errors: KumikiError[],
 ): UnhandedRead | null {
   const trigger = `${on.effect}.${on.outcome}`;
   const types = effectBindTypes(on, sym);
@@ -213,7 +220,8 @@ function boundPayload(
   if (answer && !assignable(refType("HttpError"), answer.typed.type, sym)) return answer;
   if (!input) return null;
   const other = [...sym.effects.values()].find(
-    (eff) => failsWithHttpError(eff.outType, sym) && !assignable(eff.inType, input.typed.type, sym),
+    (eff) =>
+      failsWithHttpError(eff.outType, sym) && !fits(eff.inType, input.typed.type, pos, sym, errors),
   );
   return other ? { ...input, input: { effect: other.name, type: other.inType } } : null;
 }
