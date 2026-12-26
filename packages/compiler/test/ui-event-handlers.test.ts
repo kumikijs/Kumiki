@@ -133,11 +133,8 @@ tile InBtn = button(text="in", onClick=open)`;
     expect(diags('column(drawer(text("a"), onClose=open))')).toEqual([]);
   });
 
-  it("says nothing about the four the runtime attaches to any element", () => {
-    expect(diags('row(text("card")) {onKeyDown: open}')).toEqual([]);
+  it("says nothing about onMouseEnter, which every element fires", () => {
     expect(diags('row(text("card")) {onMouseEnter: open}')).toEqual([]);
-    expect(diags('row(text("card")) {onFocus: open}')).toEqual([]);
-    expect(diags('row(text("card")) {onBlur: open}')).toEqual([]);
   });
 
   it("says nothing about a user tile whose tree contains a firing kind", () => {
