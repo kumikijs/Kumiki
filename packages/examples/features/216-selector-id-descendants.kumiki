@@ -36,7 +36,7 @@ tile Toolbar = row(button(text="Save", id="save"), DiscardBtn) {id: "toolbar"}
 tile Clear = button(text="Clear", id="clear")
 
 tile Search = row(
-    input(bind=query, placeholder="search", id="query"),
+    input(bind=query, placeholder="search", id="query", aria-label="Search"),
     button(text="Go", id="go"))
   {id: "search"}
 

@@ -367,6 +367,7 @@ Every toast the runtime draws can be dismissed, whatever its duration: by its di
 | `image` must always have `alt` | [E0702](./errors.md#e0702-a11y-image), under `--strict-a11y` |
 | `link` must always have inner text or `aria-label` | [E0703](./errors.md#e0703-a11y-link), under `--strict-a11y` |
 | A `label {for: "x"}` must name an `id="x"` that exists | [E0705](./errors.md#e0705-a11y-label-for), under `--strict-a11y` |
+| An `input`, `textarea`, `select`, `slider`, `check`, `radio` or `switch` must have a name: a `label`, or an `aria-label` | [E0706](./errors.md#e0706-a11y-control), under `--strict-a11y` |
 | Keyboard operations (Tab/Enter/Esc) are automatic in the runtime | Runtime guarantee |
 | Focus management: `modal` traps focus | Runtime guarantee |
 | `aria-live` regions: automatic for `toast` (`role="status"`, polite) and `error` (`role="alert"`, assertive) — the tiles and the `toast` effect's banner alike, client and server; in the banner the region is its text alone, not the dismiss button beside it | Runtime guarantee |

@@ -29,7 +29,7 @@ reducer copy on=ui.click(Copy) do= t := s
 
 tile Save = button(text="Save", onClick=save) {id: "save"}
 tile Copy = button(text="Copy", onClick=copy) {id: "copy"}
-tile Pick = radio(group="k", value=s)
+tile Pick = radio(group="k", value=s, aria-label="Score")
 tile App  = column(Save, Copy, Pick, text("t.k=" + t.k.show + " count=" + count.show) {id: "out"})
 
 app TestTakesNanAsTheSameAsNan
