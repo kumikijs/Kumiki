@@ -36,9 +36,9 @@ fn dimsOptions() -> List({label: Text, value: Dims})
       {label: "4 x 4", value: {w=4, h=4}}]
 
 tile App = column(
-             select(bind=size, options=sizeOptions(), placeholder="Pick a size") {id: "size"},
-             select(bind=status, options=statusOptions()) {id: "status"},
-             select(bind=dims, options=dimsOptions()) {id: "dims"},
+             select(bind=size, options=sizeOptions(), placeholder="Pick a size", aria-label="Size") {id: "size"},
+             select(bind=status, options=statusOptions(), aria-label="Status") {id: "status"},
+             select(bind=dims, options=dimsOptions(), aria-label="Dimensions") {id: "dims"},
              text("size: " + size.show),
              text("status: " + status.map($1.show).get-or("any")),
              text("dims: " + dims.w.show + " x " + dims.h.show))

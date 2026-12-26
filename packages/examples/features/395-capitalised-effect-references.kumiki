@@ -33,7 +33,7 @@ reducer clearAll on=ui.click(ClearBtn) do=
     items := []
 
 tile AddForm = form(column(
-    input(bind=draft, id="draft"),
+    input(bind=draft, id="draft", aria-label="Draft"),
     button(text="Add", type="submit")))
 
 tile ClearBtn = button(text="Clear") {id: "clear"}

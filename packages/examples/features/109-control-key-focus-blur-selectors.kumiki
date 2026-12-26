@@ -37,11 +37,11 @@ reducer checkKey    on=ui.key(Done)   do= log := log + "ck "
 reducer switchKey   on=ui.key(Toggle) do= log := log + "wk "
 reducer checked     on=ui.click(Done) do= done := not done
 
-tile Vol    = slider(bind=vol, min=0, max=100, step=5) {id: "vol"}
+tile Vol    = slider(bind=vol, min=0, max=100, step=5, aria-label="Volume") {id: "vol"}
 tile Home   = link(to="/other", text="other page") {id: "home"}
-tile Pick   = select(bind=size, options=sizes()) {id: "pick"}
-tile Done   = check(value=done) {id: "done"}
-tile Toggle = switch(value=done) {id: "toggle"}
+tile Pick   = select(bind=size, options=sizes(), aria-label="Size") {id: "pick"}
+tile Done   = check(value=done, aria-label="Done") {id: "done"}
+tile Toggle = switch(value=done, aria-label="Done, as a switch") {id: "toggle"}
 tile Away   = button(text="elsewhere") {id: "away"}
 
 tile App

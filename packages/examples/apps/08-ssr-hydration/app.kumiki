@@ -26,7 +26,7 @@ reducer typeDraft  on=ui.input(DraftInput) do= draft := $el.value
 
 tile IncBtn    = button(text="+", onClick=inc)
 tile DraftInput
-    = input(bind=draft, placeholder="draft (volatile)")
+    = input(bind=draft, placeholder="draft (volatile)", aria-label="Draft")
 
 tile App
     = column(

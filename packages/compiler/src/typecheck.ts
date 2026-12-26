@@ -35,9 +35,14 @@ import { checkReducer, elReads } from "./typecheck/reducer.ts";
 import { routeChainResolver } from "./typecheck/route-chain.ts";
 import { checkSlot } from "./typecheck/slot.ts";
 import { checkTest } from "./typecheck/test.ts";
-import { checkTheme } from "./typecheck/theme.ts";
+import { checkTheme, shownThemes } from "./typecheck/theme.ts";
 import { checkTile } from "./typecheck/tile.ts";
-import { collectElementIds, collectPrefetchTargets, tileKinds } from "./typecheck/tile-collect.ts";
+import {
+  collectPrefetchTargets,
+  propsFromCallSites,
+  tileKinds,
+  writtenTexts,
+} from "./typecheck/tile-collect.ts";
 import { checkTypeDef, reservedTypeName } from "./typecheck/types.ts";
 import { describeDuplicate, findDuplicateDefinitions, findWrittenNames } from "./uniqueness.ts";
 
@@ -50,7 +55,7 @@ export {
 } from "./typecheck/context.ts";
 export { ROUTE_SLOT_FIELDS } from "./typecheck/slot.ts";
 
-export const A11Y_CODES = new Set(["E0701", "E0702", "E0703", "E0705"]);
+export const A11Y_CODES = new Set(["E0701", "E0702", "E0703", "E0705", "E0706"]);
 
 const STRICT_ICONS_CODES = new Set(["E0704"]);
 
@@ -122,8 +127,14 @@ function checkAll(
     prefetchTargets: new Set(),
     motions: new Set(),
     themes: new Set(),
+    shownThemes: shownThemes(
+      program.defs.filter((d) => d.kind === "ThemeDef"),
+      program.defs.find((d) => d.kind === "AppDef"),
+    ),
     iconDomain,
-    elementIds: new Set(),
+    elementIds: writtenTexts(tiles.values(), "id").literals,
+    labelTargets: writtenTexts(tiles.values(), "for"),
+    propsFromCallSites: propsFromCallSites(tiles),
     elReads: elReads(program),
     constructorTags: new Set(constructorTags(program)),
     definedNames: new Set(program.defs.flatMap((d) => ("name" in d ? [d.name] : []))),
@@ -187,7 +198,6 @@ function checkAll(
 
   for (const def of program.defs) {
     if (def.kind === "TileDef") collectPrefetchTargets(def.body, sym.prefetchTargets);
-    if (def.kind === "TileDef") collectElementIds(def.body, sym.elementIds);
   }
 
   const index = buildDefIndex(program);

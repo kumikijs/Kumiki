@@ -13,10 +13,10 @@ slot form : Contact = {email: "", age: 0}
 
 tile App = column(
     text("[email]"),
-    input(bind=form.email, type="email", id="email"),
+    input(bind=form.email, type="email", id="email", aria-label="Email"),
     error(field=form.email),
     text("[age]"),
-    input(bind=form.age, type="number", id="age"),
+    input(bind=form.age, type="number", id="age", aria-label="Age"),
     error(field=form.age),
     text("[form]"),
     error(field=form),

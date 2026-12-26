@@ -23,7 +23,7 @@ reducer louder on=ui.click(LouderBtn)  do= vol := vol + 10
 tile AgreeCheck = check(value=agreed) {label: "I agree to the terms"}
 tile RadioA     = radio(name="mode", value="a", selected=(mode == "a")) {label: "Option A"}
 tile RadioB     = radio(name="mode", value="b", selected=(mode == "b")) {label: "Option B"}
-tile VolSlider  = slider(value=vol, min=0, max=100)
+tile VolSlider  = slider(value=vol, min=0, max=100, aria-label="Volume")
 tile LouderBtn  = button(text="Louder")
 
 tile App = column(

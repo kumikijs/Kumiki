@@ -17,7 +17,7 @@
 slot typed : Text = "12"
 
 tile App = column(
-             input(bind=typed, id="typed"),
+             input(bind=typed, id="typed", aria-label="Text to parse"),
              text(match Int.parse(typed) with
                     | Some(n) -> "Int.parse " + n.show
                     | None    -> "Int.parse none"),

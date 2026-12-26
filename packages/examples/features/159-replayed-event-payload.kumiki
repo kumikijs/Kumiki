@@ -30,7 +30,7 @@ reducer clicked on=ui.click(Row)            do= n := $el.idx
 reducer loaded  on=fetchQuote.ok($q, _)     do= quote := $q.text
 reducer failed  on=fetchQuote.err($e, _)    do= quote := "failed"
 
-tile Field = input(bind=draft)
+tile Field = input(bind=draft, aria-label="Draft")
 tile Row   = button(text="row")
 
 tile App

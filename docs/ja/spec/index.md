@@ -137,6 +137,8 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [W0220](./errors.md#w0220-unproven-type-match-warning) | `unproven-type-match` | all | コア |
 | [W0221](./errors.md#w0221-test-verifies-nothing-warning) | `test-verifies-nothing` | effect | テスト |
 | [W0222](./errors.md#w0222-unread-prop-warning) | `unread-prop` | tile | 標準ライブラリ |
+| [W0223](./errors.md#w0223-unfilled-path-param-warning) | `unfilled-path-param` | reducer | ルーティング |
+| [W0224](./errors.md#w0224-unknown-style-token-warning) | `unknown-style-token` | tile | スタイル |
 | [E0301](./errors.md#e0301-missing-capability) | `missing-capability` | effect | 標準ライブラリ |
 | [E0302](./errors.md#e0302-unknown-capability) | `unknown-capability` | app | 標準ライブラリ |
 | [E0303](./errors.md#e0303-invalid-cancel-target) | `invalid-cancel-target` | effect | HTTP/Storage |
@@ -155,6 +157,7 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [E0703](./errors.md#e0703-a11y-link) | `a11y-link` | tile | ライフサイクル |
 | [E0704](./errors.md#e0704-unknown-icon) | `unknown-icon` | tile | スタイル |
 | [E0705](./errors.md#e0705-a11y-label-for) | `a11y-label-for` | tile | ライフサイクル |
+| [E0706](./errors.md#e0706-a11y-control) | `a11y-control` | tile | ライフサイクル |
 | [E0712](./errors.md#e0712-episode-mock-invalid) | `episode-mock-invalid` | effect | テスト |
 | [E0713](./errors.md#e0713-test-shape-invalid) | `test-shape-invalid` | effect | テスト |
 | [E0714](./errors.md#e0714-test-section-unknown) | `test-section-unknown` | effect | テスト |
@@ -571,6 +574,9 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `440-key-and-hover-steps.kumiki` | slot, reducer, tile | テスト | [§8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification) |
 | `441-mock-a-standard-effect.kumiki` | slot, reducer, tile, app | テスト | [§8.5](./testing.md#_8-5-effect-mock) [§8.6](./testing.md#_8-6-episode-replay) |
 | `442-a-prop-only-a-reducer-reads.kumiki` | slot, reducer, tile, app | 標準ライブラリ | [§2.3.10](./stdlib.md#_2-3-10-props-の共通仕様) [§W0222](./errors.md#w0222-unread-prop-warning) |
+| `443-navigate-fills-each-path-name.kumiki` | reducer, tile, app | ルーティング | [§3.3.3](./routing.md#_3-3-3-動的パス構築) [§W0223](./errors.md#w0223-unfilled-path-param-warning) |
+| `444-a-shorthand-takes-a-token-or-css.kumiki` | slot, reducer, tile, app | スタイル | [§4.3.1](./style.md#_4-3-1-shorthand-properties) [§W0224](./errors.md#w0224-unknown-style-token-warning) |
+| `445-every-control-has-a-name.kumiki` | slot, tile, app | ライフサイクル | [§7.8](./lifecycle.md#_7-8-minimal-accessibility-conventions) [§E0706](./errors.md#e0706-a11y-control) |
 | `452-built-in-not-found.kumiki` | slot, reducer, tile, app | ルーティング | [§3.1.3](./routing.md#_3-1-3-404-is-reserved) |
 <!-- examples:end -->
 :::

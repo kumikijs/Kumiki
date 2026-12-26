@@ -36,11 +36,11 @@ reducer live_in  on=ui.input(Live)   do= typed  := typed + 1
 # reducer must still run — `readonly` refuses the typing alone.
 reducer key_hit  on=ui.key(Sealed)   do= keys   := keys + 1
 
-tile Locked = input(bind=locked) {id: "locked", disabled: true}
+tile Locked = input(bind=locked, aria-label="Locked") {id: "locked", disabled: true}
 
 # `readonly` refuses the typing and nothing else: a readonly input is focusable
 # and does receive `keydown`, so only `fill` is turned away here.
-tile Sealed = input(bind=sealed) {id: "sealed", readonly: true}
+tile Sealed = input(bind=sealed, aria-label="Sealed") {id: "sealed", readonly: true}
 
 # An `editable` has neither property, so a disabled one renders
 # `contenteditable="false"` — which is also what a readonly one renders.
@@ -54,15 +54,15 @@ tile Off = button(text="off") {id: "off", disabled: true}
 # has to look up as well as down.
 tile Busy = button(text="saving", loading=true) {id: "busy"}
 
-tile Shut = select(bind=picked, options=picks()) {id: "shut", disabled: true}
+tile Shut = select(bind=picked, options=picks(), aria-label="Size") {id: "shut", disabled: true}
 
 # `check` puts the tile's id on a <label> and the disabled state on the <input>
 # inside it, so the rule has to look through the wrapper — a browser does.
-tile Agree = check(value=false) {id: "agree", disabled: true}
+tile Agree = check(value=false, aria-label="Agree") {id: "agree", disabled: true}
 
 # The control that is not refused, so the rule is shown to turn away the
 # disabled ones rather than every step.
-tile Live = input(bind=live) {id: "live", placeholder: "type here"}
+tile Live = input(bind=live, aria-label="Live") {id: "live", placeholder: "type here"}
 
 tile App
     = column(

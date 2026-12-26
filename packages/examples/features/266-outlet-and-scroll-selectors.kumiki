@@ -42,7 +42,7 @@ tile Lines = column(
 
 tile Fits = scroll(text("this fits")) {id: "fits", h: 200}
 tile Pane = scroll(Lines, onKeyDown=paneKey) {id: "pane", h: 48}
-tile List = scroll(column(input(bind=note) {id: "note"}, Lines)) {id: "list", h: 48}
+tile List = scroll(column(input(bind=note, aria-label="Note") {id: "note"}, Lines)) {id: "list", h: 48}
 
 tile Panes
     = page(

@@ -21,7 +21,7 @@ tile SendBtn   = button(text="send", type="submit")
 
 tile Wrapper = column(
                  form(
-                   input(bind=draft, placeholder="say something"),
+                   input(bind=draft, placeholder="say something", aria-label="Message"),
                    row(CancelBtn, SendBtn) {gap: "sm"}))
 
 tile App = column(

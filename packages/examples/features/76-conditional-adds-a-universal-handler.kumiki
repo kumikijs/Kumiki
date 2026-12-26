@@ -40,13 +40,13 @@ tile ArmBtn = button(text="arm", onClick=arm)
 # input-like tiles, so a `text` here would be W0212 "the handler is silently
 # dropped". `ui.hover` is not restricted that way and would be content with
 # any kind.
-tile Field = input(value="")
+tile Field = input(value="", aria-label="Field")
 
 tile App = column(
              ArmBtn,
              if armed then input(value="", onFocus=noted, onBlur=left,
-                                          onKeyDown=typed, onMouseEnter=hovered)
-                      else input(value=""),
+                                          onKeyDown=typed, onMouseEnter=hovered, aria-label="Field")
+                      else input(value="", aria-label="Field"),
              text("log=[" + log + "] armed=" + armed.show))
            {pad: "lg", gap: "sm"}
 

@@ -29,7 +29,7 @@ reducer faqBlur    on=ui.blur(_)  do= log := log + "fb "
 reducer noteFocus  on=ui.focus(_) do= log := log + "nf "
 reducer noteBlur   on=ui.blur(_)  do= log := log + "nb "
 
-tile Agree = check(bind=agreed, onFocus=agreeFocus, onBlur=agreeBlur) {id: "agree"}
+tile Agree = check(bind=agreed, onFocus=agreeFocus, onBlur=agreeBlur, aria-label="Agree") {id: "agree"}
 tile Faq   = details(summary="Question", text("Answer"), onFocus=faqFocus, onBlur=faqBlur) {id: "faq"}
 tile Lbl   = label("Note", for="note") {id: "lbl"}
 tile Note  = input(bind=note, onFocus=noteFocus, onBlur=noteBlur) {id: "note"}

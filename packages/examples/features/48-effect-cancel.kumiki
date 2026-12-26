@@ -28,7 +28,7 @@ reducer onOk     on=search.ok($body, _)        do= result := $body
 reducer onErr    on=search.err($err, _)        do= result := if $err.message == "aborted" then "cancelled" else "err: " + $err.message
                                                   searchEffectId := EffectId.none
 
-tile SearchBox = input(bind=query, placeholder="search…")
+tile SearchBox = input(bind=query, placeholder="search…", aria-label="Search")
 tile CancelBtn = button(text="Cancel", onClick=onCancel)
 tile App = column(SearchBox, CancelBtn, text(result)) {pad: "lg", gap: "md"}
 
