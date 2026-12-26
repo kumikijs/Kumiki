@@ -1,5 +1,5 @@
 import { reducersReached, resultPayload } from "./core/effects.ts";
-import { STANDARD_EFFECTS } from "./core/standard-effects.ts";
+import { leftToThePage } from "./core/standard-effects.ts";
 import {
   type AppShape,
   type CapabilityProvider,
@@ -181,7 +181,7 @@ function deferStandard(
   const kept: EmitSpec[] = [];
   for (const emit of emits) {
     const { effect, args } = emit;
-    if (STANDARD_EFFECTS.has(effect) && !Object.hasOwn(app.effects, effect)) {
+    if (leftToThePage(app.effects, effect)) {
       deferred.push({ effect, args });
     } else kept.push(emit);
   }
