@@ -262,6 +262,19 @@ reducer act on=ui.click(B)
   it.each([
     ["toList", "slot st : Set(Int) = {}", "List(Int)", "st.to-list", "number"],
     ["mapKeys", "slot m : Map(Int, Text) = {}", "List(Int)", "m.keys", "number"],
+    [
+      "mapKeys",
+      `type G(T) = Leaf(T) | Node(G(List(T)))
+type H(T) = Leaf(T) | Node(H(List(T)))
+type A = {m: Map(Int, Int), g: G(Int)}
+type B = {m: Map(Int, Int), g: H(Int)}
+slot a : A = {m: {}, g: Leaf(1)}
+slot b : B = {m: {}, g: Leaf(1)}
+slot which : Bool = true`,
+      "List(Int)",
+      "(if which then a else b).m.keys",
+      "number",
+    ],
     ["mapEntries", "slot m : Map(Int, Text) = {}", "List(Tuple(Int, Text))", "m.entries", "number"],
     ["filter", "slot m : Map(Int, Text) = {}", "Map(Int, Text)", "m.filter($1 == 3)", "number"],
     ["mapOver", "slot m : Map(Int, Int) = {}", "Map(Int, Int)", "m.map($1 * 10)", "number"],

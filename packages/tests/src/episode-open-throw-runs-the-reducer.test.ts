@@ -1,17 +1,15 @@
 import type { MountedApp } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { find, mountFeature } from "./helpers/dom.ts";
-import { SINK_DOWN, throwingLogger } from "./helpers/episodes.ts";
+import { firstTime, SINK_DOWN, throwingLogger } from "./helpers/episodes.ts";
 import { thrownBy } from "./helpers/thrown.ts";
 
 describe("a click the host's logger threw on as it opened the click's episode", () => {
   it("still runs the click's reducer and hands the throw to the click, and the next click's episode commits", async () => {
-    let failed = false;
-    const logger = throwingLogger("beginTrigger", (t) => {
-      if (failed || t.kind !== "ui.click") return false;
-      failed = true;
-      return true;
-    });
+    const logger = throwingLogger(
+      "beginTrigger",
+      firstTime((t) => t.kind === "ui.click"),
+    );
     const { app, root } = await mountFeature("318-episode-open-throw-runs-the-reducer", {
       episodeLogger: logger,
     });
