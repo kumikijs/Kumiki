@@ -63,6 +63,8 @@ export type EpisodeStepLite =
       kind: "panic";
       message: string;
       location?: string;
+      /** The tile a render panic is attributed to. */
+      tile?: string;
       /** The reducer that threw, when the throw came from a reducer body. */
       name?: string;
       /** What that body read from the environment before it threw. */
@@ -71,6 +73,8 @@ export type EpisodeStepLite =
       stack?: string;
       cause?: PanicCauseLink[];
       category?: PanicCategory;
+      /** An `error-boundary` caught it. */
+      handled?: boolean;
       ts?: number;
     };
 

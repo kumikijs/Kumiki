@@ -360,10 +360,10 @@ tile Go = button(text="go", onClick=doReveal) {id: "go"}
 tile App = column(Risky, Go)
 
 reducer doReveal on=ui.click(Go) do= reveal := true`,
-      location: "render",
+      location: "render in App",
       timeline: [
         "[reducer] doReveal  reveal: false → true",
-        "[panic] get called on None  @ render",
+        "[panic] get called on None  @ render in App",
         "[signal-update] dirty=[reveal]",
       ],
     },
@@ -407,11 +407,11 @@ tile Go = button(text="go", onClick=doReveal) {id: "go"}
 tile App = column(Guarded, Unguarded, Go)
 
 reducer doReveal on=ui.click(Go) do= reveal := true`,
-      location: "render",
+      location: "render in App",
       timeline: [
         "[reducer] doReveal  reveal: false → true",
         "[panic] get called on None  @ Guarded  (handled)",
-        "[panic] get called on None  @ render",
+        "[panic] get called on None  @ render in App",
         "[signal-update] dirty=[reveal]",
       ],
     },
@@ -435,11 +435,11 @@ tile Go = button(text="go", onClick=doReveal) {id: "go"}
 tile App = column(Risky, Go)
 
 reducer doReveal on=ui.click(Go) do= reveal := true`,
-      location: "render",
+      location: "render in App",
       timeline: [
         "[reducer] doReveal  reveal: false → true",
         "[panic] get called on None  @ Risky  (handled)",
-        "[panic] get called on None  @ render",
+        "[panic] get called on None  @ render in App",
         "[signal-update] dirty=[reveal]",
       ],
     },
