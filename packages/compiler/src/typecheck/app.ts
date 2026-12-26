@@ -1,11 +1,5 @@
 import { assignable, typeToString } from "../assignable.ts";
-import {
-  type AppDef,
-  numberLiteral,
-  type ReducerDef,
-  type Statement,
-  type TypeExpr,
-} from "../ast.ts";
+import type { AppDef, ReducerDef, Statement, TypeExpr } from "../ast.ts";
 import { failsWithHttpError, STANDARD_CAPABILITIES } from "../capabilities.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
 import { refType } from "../stdlib-types.ts";
@@ -177,11 +171,11 @@ function checkAppHttp(app: AppDef, sym: SymbolTable, errors: KumikiError[]): voi
   }
   if (http.timeout !== undefined) {
     const int = prim("Int", http.timeout.pos);
-    checkAgainst(http.timeout, int, sym, errors, fieldCtx, "E0201", undefined, timerMs);
+    checkAgainst(http.timeout, int, sym, errors, fieldCtx, { domain: timerMs });
   }
   if (http.credentials !== undefined) {
     const text = prim("Text", http.credentials.pos);
-    checkAgainst(http.credentials, text, sym, errors, fieldCtx, "E0201", undefined, fetchMode);
+    checkAgainst(http.credentials, text, sym, errors, fieldCtx, { domain: fetchMode });
   }
 }
 
@@ -249,20 +243,22 @@ function firstReservedRead(body: Statement[]): string | undefined {
 const MAX_TIMER_MS = 2_147_483_647;
 
 /** The runtime arms each request's abort with the timeout, so a delay the timer cannot hold fires it at once. */
-const timerMs: LiteralDomain = (e) => {
-  const literal = numberLiteral(e);
-  return literal === null || (literal.value > 0 && literal.value <= MAX_TIMER_MS)
-    ? null
-    : `timeout ${literal.raw} is not a number of milliseconds from 1 to ${MAX_TIMER_MS}; every request is aborted before it can answer`;
+const timerMs: LiteralDomain = {
+  number: ({ value, raw }) =>
+    value > 0 && value <= MAX_TIMER_MS
+      ? null
+      : `timeout ${raw} is not a number of milliseconds from 1 to ${MAX_TIMER_MS}; every request is aborted before it can answer`,
 };
 
 /** The `RequestCredentials` modes of the Fetch standard. */
 const HTTP_CREDENTIALS = ["omit", "same-origin", "include"];
 
-const fetchMode: LiteralDomain = (e) =>
-  e.kind !== "Str" || HTTP_CREDENTIALS.includes(e.value)
-    ? null
-    : `credentials "${e.value}" is not one of ${HTTP_CREDENTIALS.join(" / ")}; a browser refuses the request`;
+const fetchMode: LiteralDomain = {
+  text: (mode) =>
+    HTTP_CREDENTIALS.includes(mode)
+      ? null
+      : `credentials "${mode}" is not one of ${HTTP_CREDENTIALS.join(" / ")}; a browser refuses the request`,
+};
 
 function checkAppTheme(app: AppDef, sym: SymbolTable, errors: KumikiError[]): void {
   const theme = app.theme;
