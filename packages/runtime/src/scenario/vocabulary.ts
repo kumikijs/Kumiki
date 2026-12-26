@@ -1,13 +1,17 @@
 import type { ControlVerb } from "../control-check.ts";
 import { shownResult } from "../core/effects.ts";
 
-/** The actions both tiers perform. Exactly one field names the action. */
-type CommonAction =
+/** One thing a scenario step does to the app, at either tier. Exactly one field names the action. */
+export type Action =
   | { dispatch: string; payload?: Record<string, unknown> }
   | { clickText: string }
   | { click: string }
   | { focus: string }
   | { blur: string }
+  /** Press a key on the element the selector matches — what a `ui.key` reducer listens for. */
+  | { key: string; value: string }
+  /** Enter the element the selector matches — what a `ui.hover` reducer listens for. */
+  | { hover: string }
   | { fill: string; value: string }
   | { choose: string; value: string }
   | { navigate: string }
@@ -16,18 +20,8 @@ type CommonAction =
   /** Settle this many milliseconds longer than the step's own settle. */
   | { wait: number };
 
-/** One thing a headless scenario step does to the app. */
-export type Action =
-  | CommonAction
-  /** Press a key on the element the selector matches — what a `ui.key` reducer listens for. */
-  | { key: string; value: string }
-  /** Enter the element the selector matches — what a `ui.hover` reducer listens for. */
-  | { hover: string };
-
-/** One thing a browser-tier step does to the page. */
-export type BrowserAction =
-  | CommonAction
-  | { setProperty: string; property: string; value: unknown };
+/** One thing a browser-tier step does to the page: every {@link Action}, and setting a property. */
+export type BrowserAction = Action | { setProperty: string; property: string; value: unknown };
 
 type CommonExpect = {
   /** No runtime errors since the previous step. */
@@ -94,19 +88,10 @@ export const HEADLESS_ACTION_KEYS = [
 ] as const;
 HEADLESS_ACTION_KEYS satisfies readonly Exclude<ActionKind<Action>, Modifier>[];
 
-export const BROWSER_ACTION_KEYS = [
-  "dispatch",
-  "clickText",
-  "click",
-  "focus",
-  "blur",
-  "fill",
-  "choose",
-  "navigate",
-  "submit",
-  "wait",
+export const BROWSER_ACTION_KEYS: readonly [...typeof HEADLESS_ACTION_KEYS, "setProperty"] = [
+  ...HEADLESS_ACTION_KEYS,
   "setProperty",
-] as const;
+];
 BROWSER_ACTION_KEYS satisfies readonly Exclude<ActionKind<BrowserAction>, Modifier>[];
 
 export const HEADLESS_EXPECT_KEYS = [
@@ -153,8 +138,7 @@ type TierRules = {
   refusedDocumentKeys: Readonly<Record<string, string>>;
   actions: readonly string[];
   expects: readonly string[];
-  /** Why a key the other tier owns is refused here: completes `"<key>" is …`. */
-  foreignAction: string;
+  /** Why an assertion the other tier owns is refused here: completes `"<key>" is …`. */
   foreignExpect: (key: string) => string;
 };
 
@@ -167,7 +151,6 @@ const TIERS: Record<ScenarioTier, TierRules> = {
     refusedDocumentKeys: {},
     actions: HEADLESS_ACTION_KEYS,
     expects: HEADLESS_EXPECT_KEYS,
-    foreignAction: TO_E2E,
     foreignExpect: () => TO_E2E,
   },
   browser: {
@@ -178,7 +161,6 @@ const TIERS: Record<ScenarioTier, TierRules> = {
     },
     actions: BROWSER_ACTION_KEYS,
     expects: BROWSER_EXPECT_KEYS,
-    foreignAction: "a scenario-tier action; run this fixture with kumiki run",
     foreignExpect: (key) =>
       key === "errorIncludes"
         ? "a scenario-tier assertion; this tier treats every reported error as fatal"
@@ -302,7 +284,7 @@ function validateAction(
     (k) => !(ACTION_MODIFIERS as readonly string[]).includes(k),
   );
   const foreign = kinds.find(foreignTo(rules, other, "actions"));
-  if (foreign !== undefined) return [`${where}: "${foreign}" is ${rules.foreignAction}`];
+  if (foreign !== undefined) return [`${where}: "${foreign}" is ${TO_E2E}`];
   const all = rules.actions.join(", ");
   const unknown = kinds.find((k) => !rules.actions.includes(k));
   if (unknown !== undefined) return [`${where}: unknown action "${unknown}" (${all})`];
