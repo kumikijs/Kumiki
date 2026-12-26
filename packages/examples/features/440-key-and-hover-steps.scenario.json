@@ -1,0 +1,22 @@
+{
+  "steps": [
+    {
+      "label": "a key runs the reducer with the key it names, and no physical key",
+      "do": { "key": "#note", "value": "k" },
+      "expect": {
+        "noErrors": true,
+        "state": { "lastKey": "k", "lastCode": "", "note": "" },
+        "domIncludes": ["key: k"]
+      }
+    },
+    {
+      "label": "each hover enters the card",
+      "do": { "hover": "#card" },
+      "expect": { "noErrors": true, "state": { "entered": 1 } }
+    },
+    {
+      "do": { "hover": "#card" },
+      "expect": { "noErrors": true, "state": { "entered": 2 }, "domIncludes": ["entered: 2"] }
+    }
+  ]
+}

@@ -188,6 +188,18 @@ tile B = button(text="b")
       expect(refsOf(decl, "fn.shout")).toEqual([]);
     });
 
+    it("for a `$` name, which names no definition even where a slot takes it", () => {
+      const src = `${decl}slot $el : Text = ""
+slot $1 : Text = ""
+effect save cap=storage.write in=Text out=Unit policy=latest-per-key($1) map-request={key: $1, value: $1}
+reducer r on=ui.click(T) do= label := $el
+tile T in=Text = text($1)
+`;
+      expect(refsOf(src, "reducer.r")).toEqual(["tile.T@7:23", "slot.label@7:30"]);
+      expect(refsOf(src, "effect.save")).toEqual([]);
+      expect(refsOf(src, "tile.T")).toEqual([]);
+    });
+
     it("but not for a record key, which is never a binding either way", () => {
       const src = `${decl}fn wrap(x: Text) -> Text = {label: label}.label
 `;
