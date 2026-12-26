@@ -127,7 +127,7 @@ tile InBtn = button(text="in", onClick=open)`;
   it("says nothing about the tiles that do fire it", () => {
     expect(diags('column(button(text="a", onClick=open))')).toEqual([]);
     expect(diags('column(check(label="a", onChange=open))')).toEqual([]);
-    expect(diags('column(editable(value="a", onInput=open))')).toEqual([]);
+    expect(diags('column(editable("a", onInput=open))')).toEqual([]);
     // The overlay row is the one hand-written entry in the table.
     expect(diags('column(modal(text("a"), onClose=open))')).toEqual([]);
     expect(diags('column(drawer(text("a"), onClose=open))')).toEqual([]);

@@ -136,6 +136,7 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [W0219](./errors.md#w0219-unreachable-nested-arm-warning) | `unreachable-nested-arm` | type | コア |
 | [W0220](./errors.md#w0220-unproven-type-match-warning) | `unproven-type-match` | all | コア |
 | [W0221](./errors.md#w0221-test-verifies-nothing-warning) | `test-verifies-nothing` | effect | テスト |
+| [W0222](./errors.md#w0222-unread-prop-warning) | `unread-prop` | tile | 標準ライブラリ |
 | [E0301](./errors.md#e0301-missing-capability) | `missing-capability` | effect | 標準ライブラリ |
 | [E0302](./errors.md#e0302-unknown-capability) | `unknown-capability` | app | 標準ライブラリ |
 | [E0303](./errors.md#e0303-invalid-cancel-target) | `invalid-cancel-target` | effect | HTTP/Storage |
@@ -569,5 +570,6 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `439-status-handler-takes-only-http-errors.kumiki` | type, slot, effect, reducer, tile, app | HTTP/Storage | [§6.1.2](./http.md#_6-1-2-standard-effect) [§6.3.2](./http.md#_6-3-2-global-handling-of-401) |
 | `440-key-and-hover-steps.kumiki` | slot, reducer, tile | テスト | [§8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification) |
 | `441-mock-a-standard-effect.kumiki` | slot, reducer, tile, app | テスト | [§8.5](./testing.md#_8-5-effect-mock) [§8.6](./testing.md#_8-6-episode-replay) |
+| `442-a-prop-only-a-reducer-reads.kumiki` | slot, reducer, tile, app | 標準ライブラリ | [§2.3.10](./stdlib.md#_2-3-10-props-の共通仕様) [§W0222](./errors.md#w0222-unread-prop-warning) |
 <!-- examples:end -->
 :::
