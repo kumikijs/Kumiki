@@ -10,7 +10,7 @@ import { reportPanic } from "./core.ts";
 import { dispatchFault } from "./dispatch-check.ts";
 import { standInValue } from "./effects.ts";
 import type { EpisodeLogger } from "./episode.ts";
-import type { AppShape, EffectResult, RuntimeDiagnostic } from "./index.ts";
+import type { AppShape, CaughtPanic, EffectResult, RuntimeDiagnostic } from "./index.ts";
 import { mount } from "./index.ts";
 import { RUNTIME_OVERLAY_SELECTORS, TOAST_SELECTOR, TOAST_STACK_SELECTOR } from "./overlays.ts";
 import { stateMismatches, textMismatches } from "./scenario/expect.ts";
@@ -40,6 +40,8 @@ export type StepResult = StepOutcome & {
   emits: { effect: string; args: unknown[] }[];
   domText: string;
   diagnostics: RuntimeDiagnostic[];
+  /** What an `error-boundary` caught since the previous step, each panic once. */
+  caughtPanics: CaughtPanic[];
 };
 
 export type ScenarioReport<S = StepResult> = { ok: boolean; steps: S[] };
@@ -118,6 +120,7 @@ export async function runScenario(
   const dispatchable = app as Dispatchable;
 
   const diagBuf: RuntimeDiagnostic[] = [];
+  let caught: CaughtPanic[] = [];
 
   let dispose: (() => void) | undefined;
 
@@ -126,7 +129,14 @@ export async function runScenario(
     initialPath?: string;
     episodeLogger?: EpisodeLogger | null;
     onDiagnostic: (d: RuntimeDiagnostic) => void;
-  } = { onDiagnostic: (d) => diagBuf.push(d) };
+    onCaughtPanic: (p: CaughtPanic) => void;
+  } = {
+    onDiagnostic: (d) => diagBuf.push(d),
+    onCaughtPanic: (p) => {
+      // A render that keeps the fallback up catches the same panic again.
+      if (!caught.some((c) => c.message === p.message && c.tile === p.tile)) caught.push(p);
+    },
+  };
   if (opts.router) mountOpts.router = opts.router;
   if (opts.initialPath !== undefined) mountOpts.initialPath = opts.initialPath;
   if (opts.episodeLogger) mountOpts.episodeLogger = opts.episodeLogger;
@@ -194,13 +204,16 @@ export async function runScenario(
         text,
         [
           ...verdict.failures,
-          ...evaluateExpect(step.expect, { all: errorBuf, unexpected }, app, text),
+          ...evaluateExpect(step.expect, { all: errorBuf, unexpected, caught }, app, text),
         ],
         [...diagBuf],
         expected,
         verdict.claimed === undefined ? fault?.message : undefined,
         verdict.claimed,
       );
+      result.caughtPanics = caught;
+      // Emptied here rather than as a step starts, so the first step has what the mount caught.
+      caught = [];
       steps.push(result);
     }
     return finish();
@@ -248,6 +261,8 @@ export async function runScenario(
   }
 }
 
+export const describeCaughtPanic = (p: CaughtPanic): string => `${p.message} at ${p.tile}`;
+
 function mkStep(
   label: string | undefined,
   action: string | undefined,
@@ -270,6 +285,7 @@ function mkStep(
     domText: text.replace(/\s+/g, " ").trim(),
     failures,
     diagnostics,
+    caughtPanics: [],
   };
   if (label !== undefined) step.label = label;
   if (action !== undefined) step.action = action;
@@ -457,7 +473,7 @@ function performAction(
 function evaluateExpect(
   expect: Expect | undefined,
   // One object rather than two adjacent `string[]`s: swapping them would still compile and would quietly invert what `noErrors` and `errorIncludes` mean.
-  reported: { all: string[]; unexpected: string[] },
+  reported: { all: string[]; unexpected: string[]; caught: CaughtPanic[] },
   app: AppShape,
   text: string,
 ): string[] {
@@ -474,6 +490,14 @@ function evaluateExpect(
         }`,
       );
     }
+  }
+  if (expect.boundaryFired === true && reported.caught.length === 0) {
+    failures.push("expected an error-boundary to catch a panic, but none did");
+  }
+  if (expect.boundaryFired === false && reported.caught.length > 0) {
+    failures.push(
+      `expected no error-boundary to catch a panic, but got: ${reported.caught.map(describeCaughtPanic).join("; ")}`,
+    );
   }
   if (expect.state) failures.push(...stateMismatches(expect.state, snapshotState(app)));
   failures.push(...textMismatches(expect, text, "DOM"));

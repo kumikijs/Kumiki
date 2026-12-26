@@ -2,6 +2,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import type { KumikiError } from "@kumikijs/compiler";
 import {
   createEpisodeLogger,
+  describeCaughtPanic,
   describeDiagnostic,
   type EpisodeLogger,
   isPanic,
@@ -261,6 +262,9 @@ export async function runCmd(
       console.log(`    expected refusal: ${s.expectedActionError}`);
     }
     for (const f of s.failures) console.log(`    assert: ${f}`);
+    for (const p of s.caughtPanics) {
+      console.log(`    caught by an error-boundary: ${describeCaughtPanic(p)}`);
+    }
     for (const d of s.diagnostics) console.log(`    diagnostic: ${describeDiagnostic(d)}`);
   }
   console.log(report.ok ? "\nscenario passed" : "\nscenario FAILED");

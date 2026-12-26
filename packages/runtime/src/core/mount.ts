@@ -73,6 +73,7 @@ const VIEW_IGNORED = [
   "initialPath",
   "episodeLogger",
   "onDiagnostic",
+  "onCaughtPanic",
 ] as const;
 
 function optionGiven(value: unknown): boolean {
@@ -208,8 +209,17 @@ export function mountCore(
   });
   const ownView = newView(target, options.hydrate === true || options.served === true);
   const views: MountView[] = [ownView];
-  const boundaryPanics: RenderPanicSink = (e, site) =>
-    recordRenderPanic(episode, e, site, true).episodeId;
+  const tellCaught = (e: unknown, site: string): void => {
+    try {
+      options.onCaughtPanic?.({ message: panicInfo(e, "tile-render").message, tile: site });
+    } catch {
+      // A throwing listener must not cost the fallback.
+    }
+  };
+  const boundaryPanics: RenderPanicSink = (e, site) => {
+    tellCaught(e, site);
+    return recordRenderPanic(episode, e, site, true).episodeId;
+  };
   const attach = (into: HTMLElement, served: boolean): MountHandle => {
     const view = newView(into, served);
     views.push(view);
@@ -735,8 +745,11 @@ export function mountCore(
       // No episode is open around the render that ends the mount. A fallback it rebuilds over the
       // served one names the bootstrap, which already holds that panic's step, so it records none.
       // One for another panic, as on a route the app has moved to since, does not name it.
-      lastPanics = (e, site) =>
-        holdsCaughtPanic(bootstrap, e, site) ? bootstrap.id : boundaryPanics(e, site);
+      lastPanics = (e, site) => {
+        if (!holdsCaughtPanic(bootstrap, e, site)) return boundaryPanics(e, site);
+        tellCaught(e, site);
+        return bootstrap.id;
+      };
       effects?.resume(bootstrap.deferred ?? []);
     } else {
       effects?.init();

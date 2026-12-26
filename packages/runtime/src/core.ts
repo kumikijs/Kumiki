@@ -85,6 +85,7 @@ export {
   type BuiltinInstaller,
   type CapabilityProvider,
   type CapabilityRegistry,
+  type CaughtPanic,
   type CloseOnDispose,
   type CoreParts,
   type DiagnosticSite,
