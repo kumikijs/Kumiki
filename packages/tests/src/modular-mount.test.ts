@@ -158,6 +158,18 @@ tile App = column(row(${rows}), Go)`),
     expect(errors).not.toHaveBeenCalled();
   });
 
+  it("draws again a page that may come to nothing", async () => {
+    const root = await open(
+      app(`slot n : Int = 1
+reducer inc on=ui.click(Go) do= n := n + 1
+tile App = when(n > 0, column(text("n=" + n), Go))`),
+      opts,
+    );
+    click();
+    expect(root.textContent).toContain("n=2");
+    expect(errors).not.toHaveBeenCalled();
+  });
+
   it("enters the route it opens on", async () => {
     const root = await open(
       app(`slot at : Text = ""

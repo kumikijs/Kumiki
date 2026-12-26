@@ -7,30 +7,55 @@ export type KeyedPairing = {
   readonly stays: ReadonlySet<number>;
 };
 
+/** Whether there are nodes, and each has a key or a place to tell it from the others by. */
+export function allIdentified(nodes: readonly (TileNode | null | undefined)[]): boolean {
+  return (
+    nodes.length > 0 &&
+    nodes.every((n) => typeof n?.key === "string" || typeof n?.place === "string")
+  );
+}
+
 /**
- * Pairs new children with old ones of the same `key`, and nodes a loop marks `alike` with any old
- * one alike, choosing so that the most elements stay where they are and, among those choices, so
+ * Pairs new children with old ones of the same `key`, or of the same `place` where they have none.
+ * A node a loop marks `alike` pairs with any old one alike, and a row edited where it stands with
+ * the row it was. Chosen so that the most elements stay where they are and, among those choices, so
  * that the most go to the child that has their `key`.
  */
 export function pairKeyedChildren(
   oldChildren: readonly TileNode[],
   newChildren: readonly TileNode[],
 ): KeyedPairing {
-  const idOf = identities();
-  const oldIds = oldChildren.map(idOf);
-  const newIds = newChildren.map(idOf);
-  const oldPlaceOf = new Map(oldChildren.map((child, i) => [child.key, i]));
-  /** For each new child, the old one with its key, or -1. */
-  const sameKey = newChildren.map((child) => oldPlaceOf.get(child.key) ?? -1);
+  const inPlace = rowsInPlace(oldChildren, newChildren);
+  const oldNames = oldChildren.map(ownName);
+  const newNames = newChildren.map(ownName);
+  for (const [i, old] of inPlace) {
+    newNames[i] = oldNames[old] = `row ${(newChildren[i] as TileNode).row?.at}`;
+  }
+  const oldOf = new Map(oldNames.map((name, i) => [name, i]));
+  /** For each new child, the old one that is the same as far as its name tells, or -1. */
+  const own = newNames.map((name) => oldOf.get(name) ?? -1);
+  const idOf = numbering();
+  const idsOf = (
+    children: readonly TileNode[],
+    names: readonly string[],
+    edited: Iterable<number>,
+  ) => {
+    const byName = new Set(edited);
+    return children.map(({ alike }, i) =>
+      idOf(alike === undefined || byName.has(i) ? (names[i] as string) : `alike ${alike}`),
+    );
+  };
+  const oldIds = idsOf(oldChildren, oldNames, inPlace.values());
+  const newIds = idsOf(newChildren, newNames, inPlace.keys());
   const oldIndexOf = new Array<number>(newIds.length).fill(-1);
   const stays = new Set<number>();
   const taken = new Set<number>();
-  for (const [oldIndex, newIndex] of longestCommonRun(oldIds, newIds, sameKey)) {
+  for (const [oldIndex, newIndex] of longestCommonRun(oldIds, newIds, own)) {
     oldIndexOf[newIndex] = oldIndex;
     stays.add(newIndex);
     taken.add(oldIndex);
   }
-  for (const [i, old] of sameKey.entries()) {
+  for (const [i, old] of own.entries()) {
     if (stays.has(i) || old < 0 || taken.has(old)) continue;
     oldIndexOf[i] = old;
     taken.add(old);
@@ -45,16 +70,42 @@ export function pairKeyedChildren(
   return { oldIndexOf, stays };
 }
 
-/** Numbers children so that two share a number when either may take the other's element. */
-function identities(): (child: TileNode) => number {
-  const byKey = new Map<string | undefined, number>();
-  const byAlike = new Map<string | undefined, number>();
-  return (child) => {
-    // Apart, so an author's key that spells a loop's `alike` is still its own.
-    const [ids, name] = child.alike === undefined ? [byKey, child.key] : [byAlike, child.alike];
-    const known = ids.get(name);
-    if (known !== undefined) return known;
-    const id = byKey.size + byAlike.size;
+/** What tells a child from its siblings, whichever of the two it has. */
+const ownName = ({ key, place }: TileNode): string =>
+  key === undefined ? `place ${place}` : `key ${key}`;
+
+/**
+ * The rows, new to old, that are where a loop drew them before, though their keys may not say so:
+ * a key changes with the value it shows, and one that shows only a part of it counts the rows
+ * before. A row whose value was, or now is, in another row has moved. While any has, only a row
+ * whose old and new values are in no other is known to be the same one, edited.
+ */
+function rowsInPlace(
+  oldChildren: readonly TileNode[],
+  newChildren: readonly TileNode[],
+): Map<number, number> {
+  const oldRows = new Map(oldChildren.map(({ row }, i) => [row?.at, i]));
+  const pairs = newChildren.flatMap(({ row }, i): [number, number][] => {
+    const old = row && oldRows.get(row.at);
+    return old === undefined ? [] : [[i, old]];
+  });
+  const oldShown = (i: number) => oldChildren[i]?.row?.shown;
+  const newShown = (i: number) => newChildren[i]?.row?.shown;
+  const same = new Map(pairs.filter(([i, old]) => newShown(i) === oldShown(old)));
+  const settled = new Set(same.values());
+  const left = new Set(oldChildren.map((_, i) => (settled.has(i) ? undefined : oldShown(i))));
+  const arrived = new Set(newChildren.map((_, i) => (same.has(i) ? undefined : newShown(i))));
+  const edited = pairs.filter(
+    ([i, old]) => !same.has(i) && !left.has(newShown(i)) && !arrived.has(oldShown(old)),
+  );
+  return new Map(same.size + edited.length === pairs.length ? pairs : edited);
+}
+
+/** Numbers names from 0, one number a name. */
+function numbering(): (name: string) => number {
+  const ids = new Map<string, number>();
+  return (name) => {
+    const id = ids.get(name) ?? ids.size;
     ids.set(name, id);
     return id;
   };
@@ -87,22 +138,22 @@ type Link = {
 
 /**
  * The `[old, new]` index pairs of a longest common subsequence, and of those the one that pairs the
- * most new nodes with their `sameKey` old one.
+ * most new nodes with their own old one.
  */
 function longestCommonRun(
   olds: readonly number[],
   news: readonly number[],
-  sameKey: readonly number[],
+  ownOf: readonly number[],
 ): [number, number][] {
   const run: [number, number][] = [];
   let start = 0;
   let oldEnd = olds.length;
   let newEnd = news.length;
-  while (start < oldEnd && start < newEnd && sameKey[start] === start) {
+  while (start < oldEnd && start < newEnd && ownOf[start] === start) {
     run.push([start, start]);
     start++;
   }
-  while (oldEnd > start && newEnd > start && sameKey[newEnd - 1] === oldEnd - 1) {
+  while (oldEnd > start && newEnd > start && ownOf[newEnd - 1] === oldEnd - 1) {
     run.push([--oldEnd, --newEnd]);
   }
   if (start === oldEnd || start === newEnd) return run;
@@ -118,7 +169,7 @@ function longestCommonRun(
   const longest = bestBefore(oldEnd - start);
   const perPair = newEnd - start + 1;
   for (let n = start; n < newEnd; n++) {
-    const own = sameKey[n] as number;
+    const own = ownOf[n] as number;
     const alike = byKeyAlone ? [] : (places.get(news[n] as number) ?? []);
     // Ended before any is entered, so no two pairs of one new node chain onto each other.
     const links = [...new Set(alike).add(own)]

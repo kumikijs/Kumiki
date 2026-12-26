@@ -220,6 +220,15 @@ describe("loopKeys", () => {
     expect(first?.key).not.toBe(second?.key);
   });
 
+  it("says of each element which row it is, and what is shown of it", () => {
+    const marks = _stdlibCore.loopMarks([7, { id: 1 }, 7], "L");
+    expect(marks.map((mark) => mark.row)).toEqual([
+      { at: "L|0", shown: "L||7" },
+      { at: "L|1", shown: "L||" },
+      { at: "L|2", shown: "L||7" },
+    ]);
+  });
+
   describe("a record, Map or Set inside a List or Tuple element adds nothing to its key", () => {
     const keyOf = (x: unknown) => _stdlibCore.loopKeys([x], "L")[0];
 

@@ -1,3 +1,4 @@
+import { allIdentified } from "./keyed-pairing.ts";
 import type { ReconcileDiag } from "./reconcile-diag.ts";
 import { patchCommonProps, patchPropStyle } from "./style.ts";
 import type { TileElementMap } from "./tile-ctx.ts";
@@ -103,13 +104,13 @@ function reconcileNode(
   if (oldChildren.length === 0 || newChildren.length === 0) {
     return adoptFreshChildren(oldEl, newNode, newChildren, ctx, newMap, touched);
   }
-  if (allChildrenKeyed(oldChildren) && allChildrenKeyed(newChildren)) {
+  if (allIdentified(oldChildren) && allIdentified(newChildren)) {
     if (!pass.reconcileKeyed) {
       throw new Error(
         `a "${newNode.kind}" has keyed children in a build without keyed reconciling`,
       );
     }
-    const declined = pass.reconcileKeyed({
+    const outcome = pass.reconcileKeyed({
       parentEl: oldEl,
       parentNode: newNode,
       oldChildren,
@@ -119,11 +120,11 @@ function reconcileNode(
       ctx,
       reconcile: (from, el, to) => reconcileNode(from, el, to, pass),
     });
-    if (!declined) {
+    if (outcome.matched) {
       newMap.set(newNode, oldEl);
       return oldEl;
     }
-    diag?.fallback(declined, newNode);
+    if (outcome.fallback) diag?.fallback(outcome.fallback, newNode);
   }
   if (oldChildren.length !== newChildren.length) {
     diag?.fallback(
@@ -144,12 +145,6 @@ function reconcileNode(
   for (const pair of resolved.pairs) reconcileNode(pair.oldNode, pair.oldEl, pair.newNode, pass);
   newMap.set(newNode, oldEl);
   return oldEl;
-}
-
-function allChildrenKeyed(nodes: TileNode[]): boolean {
-  if (nodes.length === 0) return false;
-  for (const n of nodes) if (!n || typeof n.key !== "string") return false;
-  return true;
 }
 
 function adoptFreshChildren(
