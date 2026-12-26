@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { requireSourceFile } from "@kumikijs/cli";
-import { resolveCapabilities } from "@kumikijs/compiler/node";
+import type { RegisteredCapabilities } from "@kumikijs/compiler";
+import { resolveCapabilityManifest } from "@kumikijs/compiler/node";
 import { z } from "zod";
 
 export function absPath(path: string): string {
@@ -20,9 +21,9 @@ export function readSource(input: {
 export function capsForInput(input: {
   path?: string | undefined;
   capabilities?: string[] | undefined;
-}): string[] {
+}): RegisteredCapabilities {
   if (input.capabilities !== undefined) return input.capabilities;
-  return input.path ? resolveCapabilities(absPath(input.path)) : [];
+  return input.path ? resolveCapabilityManifest(absPath(input.path)) : [];
 }
 
 type CapabilityList = z.ZodOptional<z.ZodArray<z.ZodString>>;

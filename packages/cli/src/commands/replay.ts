@@ -56,7 +56,7 @@ export function registerReplay(program: Command): string {
           }
         }
         const inputPath = sourceFileArg(input);
-        await replayCmd(inputPath, capsFor(inputPath).capabilities, {
+        await replayCmd(inputPath, capsFor(inputPath), {
           fromLog: resolve(process.cwd(), options.fromLog),
           ...(episodeId !== undefined ? { episodeId } : {}),
           mocks,

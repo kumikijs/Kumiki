@@ -15,6 +15,7 @@ import {
   ParseError,
   parse,
   parseFailure,
+  type RegisteredCapabilities,
 } from "@kumikijs/compiler";
 import { nodeRuntimeBundleReader, resolveBuiltinIcons } from "@kumikijs/compiler/node";
 import { z } from "zod";
@@ -64,7 +65,7 @@ type StrictCheckOpts = {
 
 function validate(
   source: string,
-  capabilities: string[],
+  capabilities: RegisteredCapabilities,
   opts: StrictCheckOpts,
 ): { ok: boolean; failing: boolean; diagnostics: Diagnostic[] } {
   let reported: KumikiError[];

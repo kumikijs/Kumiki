@@ -1,18 +1,19 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, parse } from "node:path";
 import {
   CapabilityManifestError,
   resolveCapabilities,
   resolveCapabilityManifest,
 } from "@kumikijs/compiler/node";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { scratchRoot } from "./helpers/scratch.ts";
 
 const TMP_ROOT = scratchRoot(import.meta.url);
 
 /** A throwaway `<root>/pkg/src/app.kumiki` tree; returns the directories. */
-function project(): { root: string; pkg: string; src: string; file: string } {
-  const root = mkdtempSync(join(TMP_ROOT, "caps-"));
+function project(parent = TMP_ROOT): { root: string; pkg: string; src: string; file: string } {
+  const root = mkdtempSync(join(parent, "caps-"));
   const pkg = join(root, "pkg");
   const src = join(pkg, "src");
   mkdirSync(src, { recursive: true });
@@ -90,6 +91,32 @@ describe("kumiki.caps.json resolution", () => {
     expect(found.manifestPath).toBeNull();
     expect(found.capabilities).toEqual([]);
     expect(found.searched).toEqual([p.src, p.pkg]);
+  });
+
+  // Under the OS temp directory, which is in no project; the scratch root is inside this repository.
+  it.each([
+    { at: "above the source, in no project", manifestIn: "root", packageIn: null, outside: true },
+    { at: "beside the source, in no project", manifestIn: "src", packageIn: null, outside: false },
+    { at: "at the project root", manifestIn: "pkg", packageIn: "pkg", outside: false },
+    {
+      at: "between the source and the project root",
+      manifestIn: "pkg",
+      packageIn: "root",
+      outside: false,
+    },
+  ] as const)("says whether a manifest $at is outside any project: $outside", ({
+    manifestIn,
+    packageIn,
+    outside,
+  }) => {
+    const p = project(tmpdir());
+    onTestFinished(() => rmSync(p.root, { recursive: true, force: true }));
+    manifest(p[manifestIn], "telemetry.track");
+    if (packageIn !== null) packageJson(p[packageIn]);
+    expect(resolveCapabilityManifest(p.file)).toMatchObject({
+      manifestPath: join(p[manifestIn], "kumiki.caps.json"),
+      outsideProject: outside,
+    });
   });
 
   it("names the offending file when a manifest on the path is malformed", () => {

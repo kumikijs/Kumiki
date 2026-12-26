@@ -4,7 +4,7 @@ import type { Command } from "commander";
 import { formatDiagnostic } from "../diagnostic.ts";
 import { load } from "../store.ts";
 import { plural } from "../text.ts";
-import { capsFor, reportCapabilitySearch } from "./_shared/caps.ts";
+import { capsFor } from "./_shared/caps.ts";
 import { sourceFileArg } from "./_shared/source-file.ts";
 import { applyStrictFlags } from "./_shared/strict-flags.ts";
 import { exitWithUsage } from "./_shared/usage.ts";
@@ -62,13 +62,12 @@ export async function checkCmd(
       );
     }
   }
-  const caps = capsFor(inputPath);
   const all = check(store.program, {
     strictA11y,
     strictIcons,
     strictSelectorId,
     iconNames,
-    capabilities: caps.capabilities,
+    capabilities: capsFor(inputPath),
     followOns: true,
   });
   const filtered = withoutRepeats(filterByScope(all, scopes));
@@ -77,7 +76,6 @@ export async function checkCmd(
   for (const d of [...warnings, ...errors]) {
     console.error(formatDiagnostic(d));
   }
-  reportCapabilitySearch(errors, caps);
   if (errors.length > 0) {
     process.exitCode = 1;
     return;

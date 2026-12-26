@@ -9,6 +9,7 @@ import {
   call,
   callOnce,
   callTool,
+  errorMessage,
   FIX_A11Y,
   FIX_COUNTER_TESTS,
   FIX_COUNTER_TYPO,
@@ -147,6 +148,7 @@ describe("the diagnostic wire shape", () => {
   const workdir = useWorkdir();
   type WireDiagnostic = {
     code: string;
+    message?: string;
     severity?: unknown;
     line?: number;
     col?: number;
@@ -247,6 +249,28 @@ describe("the diagnostic wire shape", () => {
         severity: "error",
       },
     ]);
+  });
+
+  const firstMessage = (listed: string): string =>
+    (JSON.parse(listed) as WireDiagnostic[])[0]?.message ?? "";
+
+  // Read out of each tool's JSON, which spells a path's backslashes twice.
+  it.each<[string, (body: string) => string]>([
+    ["kumiki_check", firstMessage],
+    ["kumiki_build", (body) => firstMessage(body.slice(body.indexOf("\n")))],
+    ["kumiki_smoke", errorMessage],
+    ["kumiki_fix", (body) => body],
+  ])("%s names the manifest read for a capability it does not register", async (tool, message) => {
+    const file = join(workdir.path, "caps.kumiki");
+    const manifest = join(workdir.path, "kumiki.caps.json");
+    writeFileSync(manifest, JSON.stringify({ capabilities: ["telemetry.identify"] }));
+    writeFileSync(
+      file,
+      ["tile App = column()", ...APP].join("\n").replace("[]", "[telemetry.track]"),
+    );
+    const res = await callOnce(tool, { path: file });
+    expect(res.isError).toBe(true);
+    expect(message(res.body)).toContain(`(registered capabilities come from ${manifest})`);
   });
 
   it("gives every diagnostic a severity and keeps its repair field, whichever tool reports it", async () => {
