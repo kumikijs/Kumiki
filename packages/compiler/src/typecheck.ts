@@ -72,6 +72,8 @@ export function check(
     iconNames?: Iterable<string>;
     capabilities?: RegisteredCapabilities;
     requireApp?: boolean;
+    /** Also reports what only follows from another diagnostic, with `followsFrom` set. */
+    followOns?: boolean;
   },
 ): KumikiError[] {
   const iconDomain = new Set<string>(opts?.iconNames ?? []);
@@ -104,6 +106,7 @@ export function check(
     if (A11Y_CODES.has(e.code) && !opts?.strictA11y) return false;
     if (STRICT_ICONS_CODES.has(e.code) && !opts?.strictIcons) return false;
     if (STRICT_SELECTOR_ID_CODES.has(e.code) && !opts?.strictSelectorId) return false;
+    if (e.followsFrom !== undefined && !opts?.followOns) return false;
     return true;
   });
 }

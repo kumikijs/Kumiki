@@ -2375,6 +2375,8 @@ test replay-checkout =
 
 **補足**：実装されているメソッド集合は `@kumikijs/compiler` の `KNOWN_METHODS`（コード生成の `methodCallJs` と同期）が唯一の正。引数なしメソッドは `()` 付きでも無しでも書ける — [標準ライブラリ §2.2.3](./stdlib.md#_2-2-3-list-t) が括弧なしをショートカットと呼んでおり、どちらの形もコンパイルできる。標準ライブラリのメソッド一覧は [標準ライブラリ](./stdlib.md)。
 
+メソッドが連なる式の先頭の名前が未定義のときは報告しない。`math` を宣言していないところの `math.floor2(1)` がそうである。直すべき間違いはその名前の [E0103](#e0103-undef-ref-undef-slot)・[E0116](#e0116-undef-call-undef-variant-undef-qualifier)・[E0117](#e0117-undef-type) であり、どのメソッドがあるかは、その名前で何を指すつもりだったかで決まる。その診断が出ないところでは報告する。名前を直した後と、名前の診断を除く `kumiki check` の絞り込み（`--types`・`--effects`）である。
+
 **修正**：正しいメソッド名に直すか、その操作を `match` / `fold` など実装済みの手段で書き換える。未実装の仕様メソッドが必要なら、`packages/` に実装して `examples/` に動く例を足す。
 
 ### E0802 `unimplemented-function`

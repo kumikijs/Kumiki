@@ -2417,6 +2417,8 @@ A method call of the form `obj.method(...)` does not exist in the set of methods
 
 **Note**: The set of implemented methods is solely authoritative in `@kumikijs/compiler`'s `KNOWN_METHODS` (kept in sync with code generation's `methodCallJs`). A no-argument method may be written with or without `()` — [Standard Library §2.2.3](./stdlib.md#_2-2-3-list-t) calls the bare form a shortcut, and both forms compile. For the list of standard library methods, see [Standard Library](./stdlib.md).
 
+It is not reported when the chain the method ends starts at an undefined name, such as `math.floor2(1)` where no `math` is declared. The [E0103](#e0103-undef-ref-undef-slot), [E0116](#e0116-undef-call-undef-variant-undef-qualifier) or [E0117](#e0117-undef-type) on that name is the mistake to fix, and what the name was meant to be decides which methods there are. It is reported where that diagnostic is not: once the name is repaired, and under a narrowing of `kumiki check` that leaves the name out (`--types`, `--effects`).
+
 **Fix**: Correct it to the right method name, or rewrite the operation using implemented means such as `match` / `fold`. If you need an unimplemented specification method, implement it in `packages/` and add a working example in `examples/`.
 
 ### E0802 `unimplemented-function`

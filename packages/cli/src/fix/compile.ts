@@ -467,6 +467,8 @@ export function advisory(diagnostics: KumikiError[]): KumikiError[] {
 export type FixPlan = {
   /** Typecheck errors on `path`, warnings excluded. Empty when the file is clean. */
   errors: KumikiError[];
+  /** What the checker says only once another error is repaired, and so is not the repair's doing. */
+  followOns: KumikiError[];
   warnings: KumikiError[];
   /** Repairable subset, filtered by `onlyCode` when the caller passed it. */
   patches: CompilePatch[];
@@ -479,13 +481,14 @@ export function planFix(
   capabilities: RegisteredCapabilities = [],
 ): FixPlan {
   const store = load(path);
-  const diagnostics = check(store.program, { capabilities });
-  const errors = repairable(diagnostics);
+  const diagnostics = check(store.program, { capabilities, followOns: true });
+  const followOns = diagnostics.filter((d) => d.followsFrom !== undefined);
+  const errors = repairable(diagnostics).filter((d) => d.followsFrom === undefined);
   const warnings = advisory(diagnostics);
-  if (errors.length === 0) return { errors, warnings, patches: [], skipped: [] };
+  if (errors.length === 0) return { errors, followOns, warnings, patches: [], skipped: [] };
   const { patches: all, skipped } = planFixesExplained(store, errors);
   const patches = onlyCode ? all.filter((p) => p.code === onlyCode) : all;
-  return { errors, warnings, patches, skipped };
+  return { errors, followOns, warnings, patches, skipped };
 }
 
 export type FixApplyResult = {
@@ -550,7 +553,7 @@ export function applyFixPlan(
       blocked: { reason: "locked", message: locked },
     };
   }
-  const full = gateComposed(plan.errors, planned.after, capabilities);
+  const full = gateComposed(plan.errors, planned.after, capabilities, plan.followOns);
   const { gate, after, written, setAside } = (full.blocked?.reason === "introduced"
     ? withoutExposingRenames(plan, before, capabilities)
     : undefined) ?? { gate: full, ...planned, setAside: [] };
@@ -607,7 +610,10 @@ function withoutExposingRenames(
 ) {
   const attempt = (patches: CompilePatch[]) => {
     const composed = compose(before, patches);
-    return { ...composed, gate: gateComposed(plan.errors, composed.after, capabilities) };
+    return {
+      ...composed,
+      gate: gateComposed(plan.errors, composed.after, capabilities, plan.followOns),
+    };
   };
   const kept = plan.patches.filter((p) => p.code !== "E0714");
   const setAside: SkipReason[] = [];
@@ -665,6 +671,7 @@ export function gateComposed(
   errors: KumikiError[],
   after: string,
   capabilities: RegisteredCapabilities = [],
+  followOns: KumikiError[] = [],
 ): GateVerdict {
   let parsed: ReturnType<typeof parse>;
   try {
@@ -678,7 +685,7 @@ export function gateComposed(
   }
   const diagnostics = check(parsed, { capabilities });
   const remaining = repairable(diagnostics);
-  const introduced = surplus(remaining, errors);
+  const introduced = surplus(remaining, [...errors, ...followOns]);
   if (introduced.length > 0)
     return { blocked: { reason: "introduced", introduced }, remaining: errors };
   if (surplus(errors, remaining).length === 0) {
