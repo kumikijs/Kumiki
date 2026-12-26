@@ -18,7 +18,8 @@ import {
 } from "../ast.ts";
 import { callsBuiltin } from "../builtin-calls.ts";
 import { type NestedScopes, nestedScopes } from "./nested-scopes.ts";
-import type { TileKinds } from "./tile-collect.ts";
+import type { ShownTheme } from "./theme.ts";
+import type { TileKinds, WrittenTexts } from "./tile-collect.ts";
 
 export type Severity = "error" | "warning";
 
@@ -113,8 +114,14 @@ export type SymbolTable = {
   motions: Set<string>;
   /** Names declared by `theme N = {…}` — the `app.theme` namespace. */
   themes: Set<string>;
+  /** The themes the program may render with. */
+  shownThemes: readonly ShownTheme[];
   iconDomain: Set<string>;
-  elementIds: Set<string>;
+  elementIds: ReadonlySet<string>;
+  /** What each `for` of the program names. */
+  labelTargets: WrittenTexts;
+  /** The props call sites merge onto each builtin call at a tile's root. */
+  propsFromCallSites: ReadonlyMap<TileExpr, ReadonlySet<string>>;
   /** The props the program's reducers read off `$el` or `$event`. */
   elReads: ElReads;
   /** The builtin kinds each tile renders, along the edges each check follows. */

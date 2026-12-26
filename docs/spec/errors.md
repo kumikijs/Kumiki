@@ -1771,6 +1771,40 @@ It is a warning because the program runs as it would without the prop, unless th
 
 **Fix**: Write the name the builtin takes, move the prop to the builtin that takes it, or remove it. A prop meant as data for a reducer is read there as `$el.<prop>`.
 
+### W0223 `unfilled-path-param` (warning)
+
+`navigate` or `navigate-replace` is given a path with a `{name}` that its `params` does not fill ([Routing §3.3.3](./routing.md#_3-3-3-dynamic-path-construction)). The app goes to the path with the braces still in it, which no route is likely to match.
+
+> `<effect> goes to "<path>" with "{<name>}" left in it: params has no "<name>" (see docs/spec/routing.md)`
+
+```kumiki invalid
+emit navigate({path: "/todos/{id}", params: {}})
+```
+
+It is reported at the path, once for each name. Both sides are read only where they are written out: a `path` that is a text literal, beside a `params` that is a literal map with text keys, or left out. A computed path (`"/todos/" + id`), a computed `params` and a map with a computed key are not reported, the same literal-only rule [E0704](#e0704-unknown-icon) applies to icon names.
+
+**Fix**: Add the name to `params`, spelt as the path spells it: `params: {"id": id}`.
+
+### W0224 `unknown-style-token` (warning)
+
+A style prop names a token that does not exist, and CSS has no value of that spelling there either, so the browser drops the declaration and the tile is rendered without it.
+
+> `<prop>: "<word>" names no <kind> token and CSS reads no such value there, so the browser drops it[; did you mean "<token>"?] (see docs/spec/style.md)`
+>
+> `@<group>.<name> names no token, so the browser drops what it is written for[; did you mean "<token>"?] (see docs/spec/style.md)`
+
+```kumiki invalid
+tile Save = button(text="Save") {bg: "primry", style: {border-color: @colors.primry}}
+```
+
+The first form is a [shorthand prop](./style.md#_4-3-1-shorthand-properties) that takes a token name: `bg`, `color`, `pad`, `pad-x`, `pad-y`, `gap`, `gap-x`, `gap-y`, `radius`, `shadow` and `size`. It is checked on a builtin and on a user tile's call site, on its own, in a [state's block](./style.md#_4-7-state-styles-hover-focus-etc) (`hover: {bg: "primry"}`) and at each breakpoint of a [responsive value](./style.md#_4-5-responsive). A shorthand passes a value that is no token on as CSS, so only a word is reported, and only one CSS does not read there: a named color (`"teal"`), a keyword the property takes (`gap: "normal"`), a keyword every property takes (`"inherit"`), and anything that is not a single word (`"#fff"`, `"4px 8px"`, `"var(--ink)"`) are not. An `icon`'s and a `spinner`'s `size` is their own scale and is not checked. The second form is an [`@` reference](./style.md#_4-3-token-references), which never means CSS, so every one that resolves to nothing is reported.
+
+A token exists where the theme the app renders with declares it, or where it is one of the built-in defaults: the theme `app.theme` names, any of the program's themes where it names a slot, and the first one declared where the clause is left out. Only a name written as a literal is checked, a branch of an `if` or a `match` included. A computed one (`color: tone`) is not.
+
+It is a warning, because the program runs and only the declaration is lost.
+
+**Fix**: Correct the name, declare the token in the theme, or write the CSS value.
+
 ### E0231 `reserved-type-name`
 
 A `type` is declared under a name that already means a type in every program. Reported at the declaration, once per declaration. The reserved names are the checker's own tables, in three groups, and the message names the group:
@@ -2118,6 +2152,22 @@ Only literals are resolved, on both sides. A `for` that is itself an expression 
 That second half has a consequence worth stating: a **literal** `for` against a **computed** id is reported. It is the right report — one literal name cannot address a control per row — but the fix is not "add an id".
 
 **Fix**: Give the control the id the label names, or correct the name. Where the id is built per row, build the `for` the same way (`label(text="Name") {for: "row-" + t.id}`) — a computed `for` is not looked up, because the pair is undecidable at check time. See [Forms](./forms.md).
+
+### E0706 `a11y-control`
+
+> `<tile> must have an aria-label, or an id that a label {for: …} names`
+>
+> `<tile> must have a label or an aria-label`
+>
+> `switch must have an aria-label`
+
+A control that nothing names. A screen reader announces it by its kind alone ("edit text"), and a text beside it is not read as its name. A `placeholder` does not count: it is a hint, and it is gone once the user types.
+
+The forms follow what names each control. `input`, `textarea`, `select` and `slider` take an `aria-label`, or an `id` that a `label {for: "<id>"}` names, and that label also focuses the control when it is clicked. A `check` and a `radio` take their own `label` prop or an `aria-label`. A `switch` shows no text and takes an `aria-label`. These last three render their box inside a `<label>` element that carries the `id`, so another label's `for` does not name them. An `aria-labelledby`, and an `aria` map with a `label` or a `labelledby`, count as an `aria-label` does. An `input` of type `hidden`, `submit`, `reset`, `button` or `image` is not checked, nor is one whose `type` is computed, unless a branch of it is a literal of another type.
+
+Only a control that certainly has no name is reported. A computed `id` or `aria` map is not looked into, and while any `for` of the program is computed, a control with an `id` is not reported, since that `for` may be the one that names it. A name written at a user tile's call site is merged onto the control at the root of the tile, or of the `error-boundary` fallback that renders in its place ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)), so where some call site writes one, or an `id`, that control is not reported.
+
+**Fix**: Name the control: `row(label(text="Email") {for: "email"}, input(bind=email, id="email"))`, `check(bind=done, label="Done")`, or an `aria-label` where the page shows no text for it.
 
 Strict-icons checking is enabled via `check(program, { strictIcons: true, iconNames })`.
 

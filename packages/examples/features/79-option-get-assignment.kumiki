@@ -26,7 +26,7 @@ tile StartBtn   = button(text="start")
 tile ClearBtn   = button(text="clear")
 tile TouchBtn   = button(text="touch")
 tile LikeBtn    = button(text="like")
-tile TitleInput = input(bind=draft.get.title, id="title")
+tile TitleInput = input(bind=draft.get.title, id="title", aria-label="Title")
 
 tile Editor
     = column(

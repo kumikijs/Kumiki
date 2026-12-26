@@ -41,8 +41,8 @@ reducer deleted    on=deleteNote.ok(_, _)  do= loaded := None
                                                status := "deleted"
 reducer deleteFail on=deleteNote.err(_, _) do= status := "indexed-db unavailable"
 
-tile IdInput   = input(bind=id, placeholder="note id")
-tile BodyInput = textarea(bind=body, placeholder="note body")
+tile IdInput   = input(bind=id, placeholder="note id", aria-label="Note id")
+tile BodyInput = textarea(bind=body, placeholder="note body", aria-label="Note body")
 tile LoadBtn   = button(text="Load")
 tile SaveBtn   = button(text="Save")
 tile DeleteBtn = button(text="Delete")

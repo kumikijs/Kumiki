@@ -24,8 +24,8 @@ tile NameField = column(
                    error(field=name))
 
 # Feedback + range inputs
-tile VolSlider    = slider(bind=vol, min=0, max=100, step=5)
-tile NotifySwitch = switch(value=notify, onClick=toggle)
+tile VolSlider    = slider(bind=vol, min=0, max=100, step=5, aria-label="Volume")
+tile NotifySwitch = switch(value=notify, onClick=toggle, aria-label="Notifications")
 tile Loaded       = progress(value=vol, max=100)
 
 # Lists

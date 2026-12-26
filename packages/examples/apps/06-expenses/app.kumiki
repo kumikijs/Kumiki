@@ -26,8 +26,8 @@ reducer removeExpense on=ui.click(RemoveBtn)
 reducer toggleBig on=ui.click(BigToggle)
     do= bigOnly := not bigOnly
 
-tile LabelInput  = input(bind=draftLabel, placeholder="Label")
-tile AmountInput = input(bind=draftAmount, placeholder="Amount", type="number")
+tile LabelInput  = input(bind=draftLabel, placeholder="Label", aria-label="Label")
+tile AmountInput = input(bind=draftAmount, placeholder="Amount", type="number", aria-label="Amount")
 tile AddBtn      = button(text="Add", onClick=add)
 tile BigToggle   = button(text=if bigOnly then "Show all" else "Big only", onClick=toggleBig)
 tile RemoveBtn   = button(text="x") {variant: "ghost"}
