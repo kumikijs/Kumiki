@@ -255,12 +255,41 @@ export function builtinFieldOmittable(
   );
 }
 
+/** Whether `field` of the argument `effect` takes names a reducer, so a bare name there is no value. */
+export function fieldNamesReducer(effect: string, field: string): boolean {
+  const inType = BUILTIN_EFFECTS.get(effect)?.inType;
+  return (
+    inType?.kind === "TypeRecord" &&
+    inType.fields.some((f) => f.name === field && f.type === REDUCER_REF)
+  );
+}
+
 /** Each standard effect's capability, read off `BUILTIN_EFFECTS`. */
 export const BUILTIN_EFFECT_CAPS: ReadonlyMap<string, string | null> = new Map(
   [...BUILTIN_EFFECTS].map(([name, e]) => [name, e.cap]),
 );
 
 export type CapabilityManifest = { capabilities: string[] };
+
+/** The capabilities registered for a `.kumiki` file, and where they were looked for. */
+export type CapabilityLookup = {
+  /** The directories consulted, nearest first. */
+  searched: string[];
+} & (
+  | {
+      manifestPath: string;
+      capabilities: string[];
+      /** The manifest is above the source, and no `package.json` is beside it or above it. */
+      outsideProject: boolean;
+    }
+  | { manifestPath: null; capabilities: [] }
+);
+
+/**
+ * The capabilities `app.caps` accepts beside the standard ones. A lookup also lets a diagnostic
+ * about one name the manifest it came from; a list is for a program that has no file.
+ */
+export type RegisteredCapabilities = readonly string[] | CapabilityLookup;
 
 export type ManifestResult =
   | { ok: true; manifest: CapabilityManifest }

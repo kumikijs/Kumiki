@@ -166,7 +166,7 @@ describe("patch revert and patch apply", () => {
 
   it("a revert of a rename puts a CRLF file back byte for byte", () => {
     const file = seed(CRLF);
-    patchRevert(file, renameDef(file, "tile.IncBtn", "PlusBtn"));
+    patchRevert(file, renameDef(file, "tile.IncBtn", "PlusBtn").opId);
     expect(readFileSync(file, "utf8")).toBe(CRLF);
   });
 
