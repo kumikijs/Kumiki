@@ -432,6 +432,14 @@ Kumiki の組み込みタイル。**意味タグ**であり HTML タグの直訳
 | `divider` | 区切り | `orientation` |
 | `scroll` | スクロールコンテナ | `direction`, `max-height` |
 
+`divider` 以外はどれも `<div>` を描画し、`as` で別の要素を選べる：`section`・`header`・`nav`・`main`・`footer`・`aside`・`article`・`output`、あるいは `div` そのものである。`section.calculator > output` に対して書かれたスタイルシートやテストのように、ほかの誰かが決めた要素で描画しなければならないページのためにある：
+
+```kumiki fragment
+tile Calculator = region(box(text(shown.show)) {as: "output"}) {as: "section", class: "calculator"}
+```
+
+`as` が変えるのは要素だけである。レイアウトもパッチも同じ tile のままで、ブラウザがその要素に与えるものが加わる：ランドマークのロールや、`output` ならライブリージョンである。`output` は、`class` か `style` が `display` を与えないかぎり行の中に流れる。`output` はそれを囲むフォームのコントロールにはならない：フォームのリセットは `output` の子をそのテキストに置き換えてしまうので、`form=""` を付けてどのフォームにも属さないようにする。タグはその場で変えられないので、レンダー間で `as` が変わると要素を子ごと作り直す。リテラルで書いた `as` が一覧にない名前なら [E0201](./errors.md#e0201-type-mismatch) であり、データとして届いた一覧にない名前は `<div>` を描画するので、データが `script` のような要素を選ぶことはできない。
+
 ### 2.3.2 テキスト要素
 
 | 要素 | 役割 | 主な props |
@@ -547,8 +555,11 @@ Kumiki の組み込みタイル。**意味タグ**であり HTML タグの直訳
 | `id` | `Text` | 要素の `id`。reducer セレクタの `#id` 部分でもある（[§1.6.2](./language.md#_1-6-2-セレクタ)） |
 | `role` | `Text` | `role` 属性。tile の種別が前提とする値を上書きする |
 | `aria-*` | `aria-label` は `Text`。それ以外は任意の型 | その ARIA 属性で、値はその `show`。`aria` マップを介さず単体で書く形 |
+| `data-*` | 任意の型 | その属性で、値はその `show`。`data-kumiki-` で始まる名前はランタイムのもの（[E0244](./errors.md#e0244-reserved-attribute)） |
 
 ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-2-7-int-float)）として書かれる。したがって `Bool` の `open` に対する `aria: {expanded: open}` は ARIA が読む `aria-expanded="true"` か `"false"` になり、`Bytes` はその base64 になる。どちらの prop も型に照らして検査しない。ただし `aria-label` は要素の名前であり、あらゆる tile で `Text` を取る（[§2.3.11](#_2-3-11-prop-types)）：型検査器はそれ以外のどの値も受け付け、マップでもレコードでもない `aria`（`Text` や `List` など）は属性を書かない。HTTP の JSON 本文が省いたフィールドのように nullish で届いた値は、どちらの書き方でも属性を書かない。ユーザータイルの呼び出し側では、それでもルートが同じ `aria` キーに与える値を置き換えるので、その属性も書かれない。
+
+`data-*` の値も同じように書かれる。したがって `data-active: pending == op` は `data-active="true"` か `"false"` になり、nullish な値は属性を書かず、user tile の呼び出し側では `data-*` を 1 つずつマージする。これはデータ prop でもあり、reducer は書いたとおりの値を読む：`$el.data-active` は `Bool` である。tile が知らないそれ以外の prop は、`data` という名前のものも含めて `$el` のデータでしかなく（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）、属性にはならない。
 
 `class` / `style` は [スタイル §4.1](./style.md#_4-1-方針) が述べる逃げ道である。上記はすべて**どの種別にも**適用され、スタイルの略記（[§4.3.1](./style.md#_4-3-1-shorthand-properties)）とサイズの props（[§4.4.7](./style.md#_4-4-7-sizing)）も同様である——ランタイムはこれらを種別ごとのレンダラの外側で書くため、`image` の `max-w` も `button` の `bg` も届き、ホストが登録した tile（[§10.3.10](./runtime.md#_10-3-10-安定タイル-identity)）にも適用される。
 
@@ -575,6 +586,7 @@ ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-
 | `auto-complete` | `Text` | `form` |
 | `novalidate` | `Bool` | `form` |
 | `level` | `Float` | `heading` |
+| `as` | `Text`。[§2.3.1](#_2-3-1-構造要素) が挙げる要素のいずれか | `page`, `region`, `row`, `column`, `stack`, `grid`, `box`, `card`, `panel`, `scroll` |
 | `external` | `Bool` | `link` |
 | `controls`, `autoplay` | `Bool` | `video` |
 | `ordered` | `Bool` | `list` |
@@ -586,7 +598,7 @@ ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-
 
 `aria-label` も `Text` であり、どの tile でも、どちらの書き方でも、user tile の呼び出し側で書いたものも含めてそうである：それが付く要素の名前、つまりスクリーンリーダーが読み上げる名前であり、`--strict-a11y` は `button` と `link` でそれを読む（[E0701](./errors.md#e0701-a11y-button)、[E0703](./errors.md#e0703-a11y-link)）。`alt` は `image` にとってのその名前であり（[E0702](./errors.md#e0702-a11y-image)）、ほかの tile はこれを描画しない。そこに書いた数値やバリアントは、誰も名前として書いていないもので要素を名付けることになり、`image` は `Text` でない `alt` を捨てる。したがって `button(aria-label=42)` も、`size` が union のスロットである `image(src=u) {alt: size}` も、それぞれ値の位置でこのエラーになる。`aria` マップの `label` はほかの ARIA の値と同じく表示され（[§2.3.10](#_2-3-10-props-の共通仕様)）、ここでは検査しない。
 
-user tile の呼び出し側に書いた prop は、その tile がルートで描画する要素にマージされ、ルートが与えるものを置き換える（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。`tile SaveBtn = button(text="Save")` のとき `SaveBtn(disabled="true")` はボタンを有効のままにし、`tile Pic = image(src=u, alt="Logo")` のとき `Pic {alt: size}` は画像の名前を無くすが、それでも E0702 はルートの `alt` で満たされる。そこで `disabled`・`readonly`・`auto-complete`・`novalidate`・`loading`・`level`・`external`・`alt` は、呼び出し側でも、表がルートの要素に与える型に照らし、そうでなければどちらの書き方でも値の位置でこのエラーになる。ルートとは、`when`・`for`・`if` や `match` の分岐・そこで呼ぶ tile・その代わりに描画される、呼んだ tile の `error-boundary` のフォールバックを通して、その tile がそこに描画しうるもののことである。その tile 自身のフォールバックは、呼び出し側の prop を受け取らない。`disabled` には `button` を描画する分岐が 1 つあれば足りる。ルートは、`button` では `Bool`、`image` では `Text` である `loading` のように、同じ prop に別の型を与える 2 つの種別を描画しうる。そこではどちらの型の値も受け付け、もう一方の型の種別はそれを無視する。ルートが、表がその prop を載せている要素を 1 つも描画しない user tile では、その prop は検査しない。
+user tile の呼び出し側に書いた prop は、その tile がルートで描画する要素にマージされ、ルートが与えるものを置き換える（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。`tile SaveBtn = button(text="Save")` のとき `SaveBtn(disabled="true")` はボタンを有効のままにし、`tile Pic = image(src=u, alt="Logo")` のとき `Pic {alt: size}` は画像の名前を無くすが、それでも E0702 はルートの `alt` で満たされる。そこで `disabled`・`readonly`・`auto-complete`・`novalidate`・`loading`・`level`・`as`・`external`・`alt` は、呼び出し側でも、表がルートの要素に与える型に照らし、そうでなければどちらの書き方でも値の位置でこのエラーになる。ルートとは、`when`・`for`・`if` や `match` の分岐・そこで呼ぶ tile・その代わりに描画される、呼んだ tile の `error-boundary` のフォールバックを通して、その tile がそこに描画しうるもののことである。その tile 自身のフォールバックは、呼び出し側の prop を受け取らない。`disabled` には `button` を描画する分岐が 1 つあれば足りる。ルートは、`button` では `Bool`、`image` では `Text` である `loading` のように、同じ prop に別の型を与える 2 つの種別を描画しうる。そこではどちらの型の値も受け付け、もう一方の型の種別はそれを無視する。ルートが、表がその prop を載せている要素を 1 つも描画しない user tile では、その prop は検査しない。
 
 表のそれ以外の prop は、要素の prop からは読まれない：builtin が自身の呼び出しから読むか、何も読まない。user tile に書いたときは `$el` に届くだけで、描画するものには届かない（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。`check` をルートに持つ `Row {value: t.id}` がそうで、そこでは任意の型のデータであり、検査しない。
 

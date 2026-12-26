@@ -43,7 +43,7 @@ function from(home: string, needle: string): string {
   return home.slice(at);
 }
 
-type PropType = "Bool" | "Text" | "Float" | "Options";
+type PropType = "Bool" | "Text" | "Float" | "Options" | "Element";
 
 const INPUTS = [
   "button",
@@ -55,6 +55,19 @@ const INPUTS = [
   "slider",
   "switch",
   "editable",
+];
+
+const CONTAINERS = [
+  "page",
+  "region",
+  "row",
+  "column",
+  "stack",
+  "grid",
+  "box",
+  "card",
+  "panel",
+  "scroll",
 ];
 
 /** What a value at a user tile's call site is: held to the type its root's kind has, or `$el`'s data. */
@@ -76,6 +89,7 @@ const SPEC: [props: string[], type: PropType, tiles: string[], atCallSite: AtCal
   [["auto-complete"], "Text", ["form"], "held"],
   [["novalidate"], "Bool", ["form"], "held"],
   [["level"], "Float", ["heading"], "held"],
+  [["as"], "Element", CONTAINERS, "held"],
   [["external"], "Bool", ["link"], "held"],
   [["controls", "autoplay"], "Bool", ["video"], "data"],
   [["ordered"], "Bool", ["list"], "data"],
@@ -99,6 +113,7 @@ const WRONG: Record<PropType, [value: string, message: string]> = {
   Text: ["true", "E0201 Expected Text but got Bool"],
   Float: [`"2"`, "E0201 Expected Float but got Text"],
   Options: [`"a"`, "E0201 Expected List({label: Text, value}) but got Text"],
+  Element: ["true", "E0201 Expected Text but got Bool"],
 };
 
 /** Values of the type: an `Int` is one of a `Float`. */
@@ -107,6 +122,7 @@ const RIGHT: Record<PropType, string[]> = {
   Text: [`"x"`, "fruit"],
   Float: ["2", "2.5", "n"],
   Options: [`[{label: "A", value: "a"}]`, "opts"],
+  Element: [`"nav"`, "fruit"],
 };
 
 const cases = SPEC.flatMap(([props, type, tiles, atCallSite]) =>
@@ -521,5 +537,65 @@ describe("what the table does not type is not checked against one", () => {
 
   it("a prop of another builtin, which is reported as one nothing reads", () => {
     expect(diagnostics(`text("x", alt=1)`).map((d) => d.code)).toEqual(["W0222"]);
+  });
+});
+
+describe("the element a container is drawn as", () => {
+  it.each([
+    "div",
+    "section",
+    "header",
+    "nav",
+    "main",
+    "footer",
+    "aside",
+    "article",
+    "output",
+  ])("may be %s", (name) => {
+    expect(diagnostics(`box(text("x"), as="${name}")`)).toEqual([]);
+  });
+
+  const NOT_ONE =
+    "is not one of div / section / header / nav / main / footer / aside / article / output; the tile would render a <div>";
+
+  it.each<[where: string, home: string, tiles?: string]>([
+    ["on the builtin", 'box(text("x")) {as: "script"}'],
+    ["in one branch of an if", 'box(text("x")) {as: if flag then "nav" else "script"}'],
+    ["at a user tile's call site", 'Own {as: "script"}', 'tile Own = box(text("x"))'],
+  ])("is refused at a name off the list, %s", (_where, home, tiles) => {
+    expect(E0201s(home, tiles)).toEqual([[`E0201 as="script" ${NOT_ONE}`, from(home, '"script"')]]);
+  });
+
+  it("is a prop of the containers alone", () => {
+    const [found, ...rest] = diagnostics('text("x") {as: "script"}');
+    expect(rest).toEqual([]);
+    expect(found?.code).toBe("W0222");
+    expect(found?.message).toContain(
+      "it is a prop of page / region / row / column / stack / grid / box / card / panel / scroll",
+    );
+  });
+});
+
+describe("a data-* prop named as the runtime names its own", () => {
+  it.each<[where: string, home: string, tiles?: string]>([
+    ["in the block", 'text("x") {data-kumiki-tile: "box"}'],
+    ["as a named argument", 'button(text="x", data-kumiki-tile="box")'],
+    ["in another case, which HTML reads as the same name", 'text("x") {data-Kumiki-tile: "box"}'],
+    ["at a user tile's call site", 'Own {data-kumiki-tile: "box"}', 'tile Own = text("x")'],
+  ])("is E0244 at the name, %s", (_where, home, tiles) => {
+    const name = /data-kumiki-tile/i.exec(home)?.[0] ?? "";
+    expect(pointedErrorsOf(source(home, tiles)).map((e) => [e.code, e.message, e.text])).toEqual([
+      [
+        "E0244",
+        `"${name}" is named as the attributes the runtime writes and reads back are: name it without "kumiki-" (see docs/spec/stdlib.md)`,
+        from(home, name),
+      ],
+    ]);
+  });
+
+  it("is any other data-* prop's to take, whatever its value's type", () => {
+    expect(diagnostics('text("x") {data-testid: "k", data-on: flag, data-kumiki: size}')).toEqual(
+      [],
+    );
   });
 });

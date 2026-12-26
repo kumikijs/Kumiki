@@ -41,15 +41,25 @@ const INPUTS = [
   "editable()",
 ];
 
+const CONTAINERS = ["page()", "region()", "row()", "column()", "stack()"].concat([
+  "grid()",
+  "box()",
+  "card()",
+  "panel()",
+  "scroll()",
+]);
+
 const inputsBut = (...left: string[]): string[] => INPUTS.filter((tile) => !left.includes(tile));
 
 const MERGED: Case[] = [
   ...each(["disabled"], INPUTS, "true", `"true"`),
   ...each(["readonly"], inputsBut("button()", "select()"), "true", `"true"`),
-  ...each(["auto-complete"], inputsBut("button()"), `"email"`, "true"),
+  ...each(["auto-complete"], [...inputsBut("button()"), "form()"], `"email"`, "true"),
+  ["novalidate", "form()", "true", `"true"`],
   ["loading", "button()", "true", `"true"`],
   ["loading", IMAGE, `"lazy"`, "true"],
   ["level", `heading("h")`, "3", `"3"`],
+  ...each(["as"], CONTAINERS, `"nav"`, "true"),
   ["external", `link("l", to="/x")`, "true", `"true"`],
   ["alt", IMAGE, `"a cat"`, "7"],
 ];
@@ -74,8 +84,7 @@ const UNREAD: Case[] = [
   ...each(["required", "auto-focus"], inputsBut("input()"), "true", `"true"`),
   ...each(["placeholder"], inputsBut("input()", "textarea()", "select()"), `"name"`, "true"),
   ...each(["readonly"], ["button()", "select()"], "true", `"true"`),
-  ...each(["auto-complete"], ["button()", "form()"], `"off"`, "true"),
-  ["novalidate", "form()", "true", `"true"`],
+  ...each(["auto-complete"], ["button()"], `"off"`, "true"),
 ];
 
 /** The builtin's own call with the prop written on it. */

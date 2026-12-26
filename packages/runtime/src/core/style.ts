@@ -196,17 +196,21 @@ export function commonAttrDecls(props?: TileProps): AttrDecl[] {
   if (attrValue(props.id) !== undefined) out.push(["id", String(props.id)]);
   if (attrValue(props.test_id) !== undefined) out.push(["data-kumiki-test", String(props.test_id)]);
   if (attrValue(props.role) !== undefined) out.push(["role", String(props.role)]);
-  // A map, or nothing: a `Text` here would spread into `aria-0` / `aria-1`,
-  // one attribute per character.
-  const aria = props.aria;
-  if (aria !== null && typeof aria === "object" && !Array.isArray(aria)) {
-    for (const [key, value] of Object.entries(aria as Record<string, unknown>)) {
-      if (value === undefined || value === null) continue;
-      if (!/^[a-zA-Z][\w-]*$/.test(key)) continue;
-      out.push([key.startsWith("aria-") ? key : `aria-${key}`, String(value)]);
-    }
+  for (const [key, value] of attrEntries(props.aria)) {
+    out.push([key.startsWith("aria-") ? key : `aria-${key}`, value]);
   }
+  out.push(...attrEntries(props["data-*"]).filter(([name]) => name.startsWith("data-")));
   return out;
+}
+
+// Of a map, or nothing: a `Text` would spread into one attribute per character.
+function attrEntries(map: unknown): AttrDecl[] {
+  if (map === null || typeof map !== "object" || Array.isArray(map)) return [];
+  return Object.entries(map).flatMap(([key, value]): AttrDecl[] =>
+    value === undefined || value === null || !/^[a-zA-Z][\w-]*$/.test(key)
+      ? []
+      : [[key, String(value)]],
+  );
 }
 
 /** A prop that becomes an attribute, or `undefined` when the tile did not say. */

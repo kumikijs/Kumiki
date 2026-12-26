@@ -60,6 +60,21 @@ describe("a tile-test compares the named arguments in props", () => {
     expect(r.diffAt).toBe("icon.aria-label");
   });
 
+  it("compares each stated data-* attribute on its own", () => {
+    const rendered = {
+      kind: "button",
+      text: "x",
+      props: { "data-*": { "data-on": "true", "data-row": "7" } },
+    };
+    const stating = (value: string) =>
+      run({ kind: "button", text: "x", props: { "data-*": { "data-on": value } } }, rendered);
+    expect(stating("true").pass).toBe(true);
+    const r = stating("false");
+    expect(r.diffAt).toBe("button.data-on");
+    expect(r.expected).toBe('button("x", data-on="false")');
+    expect(r.actual).toBe('button("x", data-on="true")');
+  });
+
   it("compares an argument lifted under another name once", () => {
     // `input(auto-focus=…)` lowers to a top-level `autoFocus` and folds into
     // props as `auto_focus`; the two are one argument.

@@ -13,6 +13,7 @@ import { overlayLayerStyle } from "./ssr-render/style.ts";
 import { valueKey } from "./tiles/input/_shared.ts";
 import { boxLabelText } from "./tiles/input/check.ts";
 import { headingTag } from "./tiles/text/heading.ts";
+import { containerAttrs, containerTag } from "./tiles-layout.ts";
 
 /** The spinner a loading button carries, as the renderer builds it. */
 const BUTTON_SPINNER =
@@ -39,13 +40,19 @@ export function renderTileToString(node: TileNode): string {
     case "row":
     case "card":
     case "box":
-      return el(node, "div", { "data-kumiki-tile": node.kind }, renderChildren(node.children));
     case "grid":
     case "stack":
     case "region":
     case "scroll":
-    case "panel":
-      return el(node, "div", { "data-kumiki-tile": node.kind }, renderChildren(node.children));
+    case "panel": {
+      const tag = containerTag(node.props);
+      return el(
+        node,
+        tag,
+        { "data-kumiki-tile": node.kind, ...containerAttrs(tag) },
+        renderChildren(node.children),
+      );
+    }
     case "fieldset": {
       const legend = attrValue(node.props?.legend);
       return el(
@@ -223,7 +230,16 @@ export function renderTileToString(node: TileNode): string {
       );
     }
     case "form":
-      return el(node, "form", { "data-kumiki-tile": "form" }, renderChildren(node.children));
+      return el(
+        node,
+        "form",
+        {
+          "data-kumiki-tile": "form",
+          novalidate: node.props?.novalidate === true,
+          autocomplete: stringAttr(node.props?.auto_complete),
+        },
+        renderChildren(node.children),
+      );
     case "link": {
       const external = node.props?.external === true;
       return el(
