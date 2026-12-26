@@ -32,7 +32,7 @@ reducer clear on=ui.click(ClearBtn)
 reducer dropFirst on=ui.click(DropBtn)
     do= filter := filter.tail
 
-tile QueryInput = input(bind=query, placeholder="search")
+tile QueryInput = input(bind=query, placeholder="search", aria-label="Search")
 tile SearchBtn  = button(text="search", onClick=search)
 tile ClearBtn   = button(text="clear", onClick=clear)
 tile DropBtn    = button(text="drop first", onClick=dropFirst)

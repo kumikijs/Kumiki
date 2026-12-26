@@ -1,0 +1,159 @@
+import { describe, expect, it } from "vitest";
+import { checkSource, pointedDiagnosticsOf } from "./helpers/diagnostics.ts";
+
+/** `tile` as the root of an app; `themes` are its definitions, and `clause` the app's `theme=`. */
+const program = (tile: string, themes = "", clause = "") => `slot lit : Bool = false
+slot picked : Text = "Dark"
+tile Card = box(text("card"))
+tile Mark = icon(name="check")
+tile Root = ${tile}
+${themes}
+app A caps=[] routes={"/" -> Root, "/404" -> Root} init=[] ${clause}
+`;
+
+const LIGHT =
+  'theme Light = {colors: {brand: "#06c", ink: 7}, spacing: {tight: 2}, typography: {weight: {thick: "900"}}}';
+const DARK = 'theme Dark = {colors: {brand: "#9cf", night: "#000"}}';
+const BOTH = `${LIGHT}\n${DARK}`;
+
+const reported = (...of: Parameters<typeof program>) =>
+  pointedDiagnosticsOf(program(...of)).map(({ code, message, text }) => ({
+    code,
+    message,
+    at: text.match(/^(?:"[^"]*"|@[\w.-]+)/)?.[0],
+  }));
+
+const hint = (near?: string) => (near ? `; did you mean "${near}"?` : "");
+const dropped = (prop: string, word: string, token: string, near?: string) => ({
+  code: "W0224",
+  message: `${prop}: "${word}" names no ${token} token and CSS reads no such value there, so the browser drops it${hint(near)} (see docs/spec/style.md)`,
+  at: `"${word}"`,
+});
+const unresolved = (ref: string, near?: string) => ({
+  code: "W0224",
+  message: `${ref} names no token, so the browser drops what it is written for${hint(near)} (see docs/spec/style.md)`,
+  at: ref,
+});
+
+describe("a shorthand prop naming no token", () => {
+  it.each([
+    ["bg", "primry", "color", "primary"],
+    ["color", "dangr", "color", "danger"],
+    ["color", "accentText", "color", undefined],
+    ["pad", "mdd", "spacing", "md"],
+    ["pad-x", "xxxl", "spacing", "xxl"],
+    ["pad_y", "mdd", "spacing", "md"],
+    ["gap", "tiny", "spacing", undefined],
+    ["radius", "pil", "radius", "pill"],
+    ["shadow", "smm", "shadow", "sm"],
+    ["size", "gigantic", "font size", undefined],
+  ])('is reported: %s: "%s"', (prop, word, token, near) => {
+    expect(reported(`box(text("a")) {${prop}: "${word}"}`)).toEqual([
+      dropped(prop, word, token, near),
+    ]);
+  });
+
+  it.each([
+    ["a named argument", 'text("a", color="primry")'],
+    ["a user tile's call site", 'Card {color: "primry"}'],
+    ["a state's block", 'box(text("a")) {hover: {color: "primry"}}'],
+    ["a branch", 'text("a") {color: if lit then "primry" else "danger"}'],
+    ["a state's block in a branch", 'text("a") {focus: if lit then {color: "primry"} else {}}'],
+  ])("is reported in %s", (_, tile) => {
+    expect(reported(tile)).toEqual([dropped("color", "primry", "color", "primary")]);
+  });
+
+  it("is reported at each breakpoint of a prop that takes one", () => {
+    expect(reported('box(text("a")) {pad: {base: "smm", md: "lg", lg: "lgg"}}')).toEqual([
+      dropped("pad", "smm", "spacing", "sm"),
+      dropped("pad", "lgg", "spacing", "lg"),
+    ]);
+  });
+
+  it("is a warning", () => {
+    expect(checkSource(program('text("a") {color: "primry"}'))).toEqual([
+      expect.objectContaining({ kind: "unknown-style-token", severity: "warning" }),
+    ]);
+  });
+});
+
+describe("what a shorthand prop resolves or passes on as CSS", () => {
+  it.each([
+    ["a built-in token", 'box(text("a")) {bg: "surface", pad: "md", radius: "pill", shadow: "lg"}'],
+    ["a named color", 'text("a") {color: "Teal", bg: "transparent"}'],
+    ["a keyword of the property", 'box(text("a")) {gap: "normal", shadow: "none", bg: "none"}'],
+    ["a font size keyword", 'text("a") {size: "larger"}'],
+    ["a keyword every property reads", 'text("a") {color: "inherit", size: "unset"}'],
+    ["CSS that is no word", 'text("a") {color: "#fff", bg: "rgb(1 2 3)", pad: "4px 8px"}'],
+    ["a custom property", 'text("a") {color: "var(--ink)"}'],
+    ["a computed value", 'text("a") {color: picked}'],
+    ["a number", 'box(text("a")) {pad: 4}'],
+    ["a prop that names no token", 'box(text("a")) {w: "auto", align: "middle", weight: "heavy"}'],
+    ["an icon's own size", 'column(icon(name="check") {size: "huge"}, Mark {size: "huge"})'],
+    ["a style block, which is CSS", 'text("a") {style: {color: "primry"}}'],
+  ])("is not reported: %s", (_, tile) => {
+    expect(reported(tile)).toEqual([]);
+  });
+});
+
+describe("the themes a name is looked up in", () => {
+  const brand = 'text("a") {color: "brand"}';
+  const night = 'text("a") {color: "night"}';
+
+  it("are none in a program that declares none", () => {
+    expect(reported(brand)).toEqual([dropped("color", "brand", "color")]);
+  });
+
+  it.each([
+    ["the one the app names", BOTH, "theme=Dark"],
+    ["any the app's slot may pick", BOTH, "theme=picked"],
+    ["the first declared, where the app names none", `${DARK}\n${LIGHT}`, ""],
+  ])("are %s", (_, themes, clause) => {
+    expect(reported(night, themes, clause)).toEqual([]);
+  });
+
+  it.each([
+    ["one the app does not name", BOTH, "theme=Light"],
+    ["a later one, where the app names none", BOTH, ""],
+  ])("leave out %s", (_, themes, clause) => {
+    expect(reported(night, themes, clause)).toEqual([dropped("color", "night", "color")]);
+  });
+
+  it("take a number for a length and not for a color", () => {
+    expect(reported('box(text("a")) {pad: "tight", color: "ink"}', LIGHT)).toEqual([
+      dropped("color", "ink", "color"),
+    ]);
+  });
+
+  it("are all of a program's own where it has no app", () => {
+    const fragment = `tile T = ${night}\n${BOTH}`;
+    expect(checkSource(fragment, { requireApp: false })).toEqual([]);
+  });
+});
+
+describe("an @ reference", () => {
+  const styled = (ref: string) => `box(text("a")) {style: {margin: ${ref}}}`;
+
+  it.each([
+    ["@colors.primry", "primary"],
+    ["@colors.teal", undefined],
+    ["@spacing.mdd", "md"],
+    ["@typography.size.lgg", "lg"],
+    ["@typography.weight.thik", undefined],
+  ])("is reported where no theme and no built-in token has it: %s", (ref, near) => {
+    expect(reported(styled(ref), LIGHT)).toEqual([unresolved(ref, near)]);
+  });
+
+  it.each([
+    "@colors.brand",
+    "@colors.primary",
+    "@typography.size.lg",
+    "@typography.weight.thick",
+  ])("is not reported where one does: %s", (ref) => {
+    expect(reported(styled(ref), LIGHT)).toEqual([]);
+  });
+
+  it("is E0110 alone where its group is none", () => {
+    expect(reported(styled("@colour.brand"), LIGHT).map((d) => d.code)).toEqual(["E0110"]);
+  });
+});

@@ -83,7 +83,7 @@ reducer setFilter
 tile RemoveBtn = button(text="x") {variant: "ghost"}
 tile ClearBtn  = button(text="Clear completed", onClick=clearDone) {variant: "ghost"}
 
-tile TodoCheck in=TodoId = check(value=todos[$1].done) {todoId: $1}
+tile TodoCheck in=TodoId = check(value=todos[$1].done, aria-label=todos[$1].text) {todoId: $1}
 
 tile TodoRow
     in=TodoId
@@ -115,7 +115,7 @@ tile NewTodoForm
     = form(
         column(
           row(
-            input(bind=draft, placeholder="What needs to be done?", auto-focus=true) {w: "full"},
+            input(bind=draft, placeholder="What needs to be done?", auto-focus=true, aria-label="New todo") {w: "full"},
             button(text="Add", type="submit") {bg: "primary", color: "surface"})
             {gap: "sm"},
           error(field=draft) {color: "danger"})

@@ -1,5 +1,6 @@
+import { valueAt } from "../theme-tokens.ts";
 import { appendStyleNode, findStyleNode, styleHostEl } from "./style-root.ts";
-import { currentThemeOf, resolvedThemeName, valueAt } from "./theme.ts";
+import { currentThemeOf, resolvedThemeName } from "./theme.ts";
 import type { AppShape, ThemingImpl } from "./types.ts";
 
 let lastAppliedThemeName: string | null = null;

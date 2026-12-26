@@ -2,6 +2,7 @@ import { indexPlaceType, unaliasType } from "../assignable.ts";
 import type { Expr, TileArg, TileDef, TileExpr, TileProp, TypeExpr } from "../ast.ts";
 import { isTileExpr } from "../ast.ts";
 import { bindTarget, targetAsWritten } from "../bind-target.ts";
+import type { CallProp } from "../builtin-props.ts";
 import { BUILTIN_TILES, contentArg, positionalIsTile, tileNamedAt } from "../builtins.ts";
 import { TIME_INPUT_PATTERNS } from "../input-bind.ts";
 import type { ParseReading } from "../parse-reading.ts";
@@ -335,14 +336,14 @@ function tileCallJs(
   const children = positionalIsTile(name)
     ? `[${collectChildren(name, t.args, gen, ctx, enclosingTiles)}]`
     : "[]";
-  const prop = (propName: string): Expr | undefined => propValue(t, propName, ctx);
-  const propJs = (propName: string): string | undefined => {
+  const prop = (propName: CallProp): Expr | undefined => propValue(t, propName, ctx);
+  const propJs = (propName: CallProp): string | undefined => {
     const v = prop(propName);
     return v === undefined ? undefined : jsOfExpr(v, ctx);
   };
   const field = (
     fields: string[],
-    propName: string,
+    propName: CallProp,
     key: string = propName,
     wrapJs: (js: string, e: Expr) => string = (js) => js,
   ): void => {
@@ -350,7 +351,7 @@ function tileCallJs(
     if (e !== undefined) fields.push(`${key}: ${wrapJs(jsOfExpr(e, ctx), e)}`);
   };
   const show = (js: string, e: Expr): string => showJs(js, e, gen);
-  const shownProp = (propName: string): string | undefined => {
+  const shownProp = (propName: CallProp): string | undefined => {
     const e = prop(propName);
     return e === undefined ? undefined : show(jsOfExpr(e, ctx), e);
   };
@@ -545,7 +546,7 @@ function tileCallJs(
         const fields: string[] = [`kind: ${JSON.stringify(name)}`, `children: ${children}`];
         const openJs = propJs("open");
         fields.push(`open: ${openJs === undefined ? "true" : truthy(openJs)}`);
-        for (const key of ["title", "side", "placement"]) field(fields, key, key, show);
+        for (const key of ["title", "side", "placement"] as const) field(fields, key, key, show);
         fields.push(`props: ${propsObj}`);
         return `({ ${fields.join(", ")} })`;
       }
