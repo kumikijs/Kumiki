@@ -8,7 +8,6 @@ import {
   type TypeExpr,
   type UiEventKind,
 } from "../ast.ts";
-import { BUILTIN_EFFECTS } from "../capabilities.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
 import { refType } from "../stdlib-types.ts";
 import {
@@ -27,7 +26,7 @@ import {
   type StatementScope,
   type SymbolTable,
 } from "./context.ts";
-import { effectBindTypes } from "./effect.ts";
+import { effectBindTypes, isEffect } from "./effect.ts";
 import { checkCondition, checkExpr, checkIterationTarget, elementTypeOf } from "./expr.ts";
 import { inferType, prim } from "./infer.ts";
 import { classifyMember, undefMemberError, unplacedMemberMessage } from "./members.ts";
@@ -35,10 +34,10 @@ import { nestedScopes } from "./nested-scopes.ts";
 import {
   capitalisedBindError,
   checkArmsAfterNestedMatch,
+  checkMatchedType,
   checkPatternAgainstType,
   checkPatternBinds,
   isCapitalised,
-  matchedType,
 } from "./patterns.ts";
 import { bindsRoute, namedByHandler, outletFilled, subscriptionIds } from "./tile-collect.ts";
 
@@ -106,7 +105,7 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
       }
       bindLocal(ctx, b.name, type);
     });
-    if (!sym.effects.has(r.on.effect) && !BUILTIN_EFFECTS.has(r.on.effect)) {
+    if (!isEffect(r.on.effect, sym)) {
       errors.push({
         code: "E0104",
         kind: "undef-effect",
@@ -301,7 +300,7 @@ function checkStmt(
   }
   if (s.kind === "MatchStmt") {
     checkExpr(s.scrutinee, sym, errors, ctx);
-    const scrutType = matchedType(inferType(s.scrutinee, sym, ctx), s.arms, sym);
+    const scrutType = checkMatchedType(s, sym, errors, ctx);
     let patternsFit = true;
     const arms = s.arms.map((arm) => ({
       stmts: arm.body,
