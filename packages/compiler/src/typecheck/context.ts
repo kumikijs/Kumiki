@@ -52,6 +52,11 @@ export function severityOf(d: Pick<KumikiError, "severity">): Severity {
   return d.severity ?? "error";
 }
 
+/** Whether `diagnostics` holds an error at or after index `from`; a warning refuses nothing. */
+export function hasError(diagnostics: readonly KumikiError[], from = 0): boolean {
+  return diagnostics.slice(from).some((d) => severityOf(d) === "error");
+}
+
 /**
  * Every field a JSON diagnostic passes on is a string, a number or a boolean: a field that is not
  * one, such as a node of the AST, would reach a tool's JSON as it is, or break `JSON.stringify`.
@@ -161,6 +166,10 @@ export type SymbolTable = {
   // refused itself or reports the key's mismatch, so the literal's own E0204 is dropped.
   judgedMapLiterals: WeakSet<Expr>;
   decoderKeyedLiterals: Map<KumikiError, Expr>;
+  // The same for a value of several parts whose types are joined: a declared type that judged each
+  // part leaves nothing to join, so the W0220 of a part against the others is dropped.
+  judgedJoins: WeakSet<Expr>;
+  joinReports: Map<KumikiError, Expr>;
 };
 
 export type LocalBinder = "input" | "for";
