@@ -53,7 +53,7 @@ kumiki replace ... --body-file <path>       # body をファイルから読む�
 kumiki edit <layer>.<name> <patch>          # 部分編集（reducer の do= 内など）
 kumiki edit ... --patch-file <path>         # patch JSON をファイルから読む（'-' で stdin）
 kumiki rename <layer>.<old> <new>           # リネーム（hash 不変）
-kumiki remove <layer>.<name>                # 削除（参照があれば失敗）
+kumiki remove <layer>.<name>...             # 削除。複数なら 1 つの op（ほかの定義からの参照があれば失敗）
 kumiki patch apply <file>                   # CRDT op バンドルを適用
 kumiki patch revert <op-id>                 # 特定 op を取り消し
 ```
@@ -210,9 +210,9 @@ kumiki spec language         # 仕様文書 1 つ（ファイル名で指定）
 | `op-id` | op の ULID |
 | `parent-ops` | この op が依拠する直前 op の id（CRDT 順序保証） |
 | `depends-on` | 本体が参照する他定義の hash（参照整合性検証用） |
-| `removed` | `remove --cascade` のみ：op が削除したすべての定義。要求された定義が先頭（[§9.4.1](#_9-4-1-pre-check-at-op-issuance)） |
+| `removed` | cascade したか、複数の定義を名指しした `remove` のみ：op が削除したすべての定義。要求された定義が、与えられた順に先頭に並ぶ（[§9.4.1](#_9-4-1-pre-check-at-op-issuance)） |
 | `bodies` | `remove` のみ：op が削除したすべての定義を `{layer, name, body, text, after, gap, last}` として記録する。要求された定義が先頭。削除時点の本体、remove が切り取ったとおりのテキスト（定義が占めていた行をコメントも含めて。そのどれかをその時点でまだ他の定義が共有していた場合は、最初のトークンから最後のトークンまで）、ファイル内でその直前にあった定義（`after`。最初の定義には無い）、その定義の終わり（またはファイルの先頭）からこの定義の最初の行までの間にあった行の数（`gap`。その定義が終わる行から始まっていた場合は 0）、そして最後の行が改行の無いままファイルを終えていたときの `last: true`（その行で後に続く別の定義がファイルを終えていた場合も含む。そうでなければ無い）である。`patch revert` はこれを復元する（[§9.4.1](#_9-4-1-pre-check-at-op-issuance)） |
-| `with` | `add` のみ：同じ op で追加される他の定義 `{layer, name, body}`。cascade の revert が依存元を復元する手段 |
+| `with` | `add` のみ：同じ op で追加される他の定義 `{layer, name, body}`。複数を取り除いた `remove` の revert が残りの定義を復元する手段 |
 | `reverts` | `patch revert` が記録する op のみ：それが取り消す op の `op-id`。`remove` を取り消す `add` は、同じ名前の別の定義ではなく、その `remove` が取り除いた定義を戻す（[§9.5.3](#_9-5-3-names-at-display-time)）。`patch apply` はこれを引き継がない。記録する op も名指しされた op も、書き込み先のログでは自身の id を持つからである |
 
 `with` と `bodies` は `layer`・`name`・`body` が文字列であるオブジェクトの配列、`removed` は op 自身の定義で始まる修飾名の配列、`prev` は `replace` または `edit` の文字列でなければならない（`prev` を持つのはこの 2 つの op だけである）。op ログでは `reverts` は文字列でなければならない。`text`・`after`・`gap`・`last` のどれかを持つ `bodies` の要素は `text` と `gap` を持ち、`text` と `after` は文字列、`gap` は 0 以上の整数、`last` は真偽値である。これに反する patch ファイルの op は、何も書き込む前に、そのフィールドを名指しして拒否される。これに反する op ログの行は、そのフィールド、ログ、行を名指しするエラーになる（§9.2.2）。
@@ -256,13 +256,22 @@ kumiki remove slot.draft
 
 `--cascade` で依存元も同一 op バンドルに含めて remove する。依存元とは、remove する定義を直接または推移的に参照するすべての定義であり、`app` も含まれうる。remove する定義が参照している定義は、それ自身も依存元でない限り残る。`--force` は dangling 許容（warning 出力）。
 
+複数の名前は 1 つの op として remove され、検査するのはその外からの参照である：
+
+```bash
+kumiki remove app.kumiki reducer.go tile.B
+# removed reducer.go, tile.B  (op_…)
+```
+
+ボタンとそれを処理する reducer は互いを参照するので、どちらも単独では消せず、`--cascade` ではボタンを表示するすべての tile も消える。並べて名指しすれば両方が消える。ほかの定義がそのどれかを参照していれば op は拒否され、その参照を名指しして何も書き込まない。`--cascade` を付けると、名指しした各定義の依存元も消える。同じ名前を 2 度書いても 1 度と数える。
+
 [標準 effect](./stdlib.md#_2-6-標準-effect) の名前で宣言された `effect`（[E0234](./errors.md#e0234-reserved-effect-name)）には依存元が無い。宣言がなくなってもその名前は組み込みのものであり続けるので、それを使う `emit`・`app.init` のエントリ・`on=<name>.ok` / `.err` の reducer は dangling にならない：`kumiki remove effect.navigate` は `--cascade` の有無によらず宣言だけを削除する。残るプログラムは他の編集と同じく検証されるので、組み込みが受け取らない引数を渡す `emit` か `app.init` のエントリがあるとき、または `app.caps` に組み込みの capability が無いとき、remove は拒否される。標準 effect の名前で宣言された 2 つ目の effect の `E0234` のように、プログラムにほかのエラーがある間も拒否される。そのようなプログラムでは、ファイル上で宣言を直接削除する。
 
 その remove の `kumiki patch revert` は、予約された名前で effect を宣言し直すことになるので拒否される。
 
-cascade の `remove` op は、取り除いたすべての定義を `removed` に列挙し（要求された定義が先頭）、それぞれの本体を `bodies` に記録する。その op を `kumiki patch revert` すると、それらすべてを **1 つの** `add` op として復元する：要求された定義がその `layer` / `name` / `body` になり、依存元はその `with` リストになる。本体は remove に記録されたものなので、その時点でファイルにあったものである。rename が依存元を書き換えて新しい本体を記録しなかった場合も同じである。各定義は remove が記録した `text` として、直前にあった定義（`after`。その後の rename が与えた名前で探す）の終わり、またはファイルの先頭から `gap` 行後に書き戻されるので、remove の直後にそれを revert するとファイルは remove の前のとおりに戻る。ただし他の定義と行を共有していた定義は別で、独立した行に戻る。その行を始めていた定義なら共有していた行の前に、そうでなければ後に入る。共有していた行の末尾のコメントは、その行に残った定義とともに残る。remove がその行のすべての定義を取り除くときは、最後に取り除く定義がその時点で行を占めているので、その `text` はコメントも含めた行全体になり、コメントはその定義とともに戻る：`slot step : Int = 2   reducer inc on=ui.click(IncBtn) do= count := count + step  # note` という行で `remove slot.step --cascade` を revert すると、`slot step : Int = 2` が独立した行に、`reducer inc on=ui.click(IncBtn) do= count := count + step  # note` がその次の行に書かれる。直前にあった定義と次の定義の間の行が今はそれより少なければ、次の定義とその上のコメント行のすぐ上に入る。ファイルがその行より前で終わっていれば、そこまでの行は空行として書かれ、定義は `last` を記録していない限り改行で終わる。直前にあった定義がもうファイルに無ければ、それを取り除いた `remove` が記録した、その定義があった位置からさらに `gap` 行後に入る（その位置の定義も無ければ、さらに同じようにたどる）ので、remove を古い順に revert しても新しい順と同じく元の位置に戻る。直前にあった定義が手で消されたか、`text` が存在する前に記録された op で消されたために、それがあった位置をどの `remove` も記録していないときに限り、`add` が書くのと同じくファイルの末尾に入る。`text` が存在する前に記録された `remove` は、各本体を `add` と同じくファイルの末尾に書く。`bodies` が存在する前に記録された `remove` は、remove より前に op ログがその名前について記録した最後の本体にフォールバックする。どれか 1 つでも見つからなければ、revert は何も書き込まずに `1` で終了し、復元できなかった定義を名指しする。`removed` なしで記録された cascade は、何を取り除いたかが不明なので拒否される。revert が部分的な復元を成功として報告することはない。
+cascade の、または複数の名前の `remove` op は、取り除いたすべての定義を `removed` に列挙し（要求された定義が先頭）、それぞれの本体を `bodies` に記録する。その op を `kumiki patch revert` すると、それらすべてを **1 つの** `add` op として復元する：最初に要求された定義がその `layer` / `name` / `body` になり、ほかの定義はその `with` リストになる。本体は remove に記録されたものなので、その時点でファイルにあったものである。rename が依存元を書き換えて新しい本体を記録しなかった場合も同じである。各定義は remove が記録した `text` として、直前にあった定義（`after`。その後の rename が与えた名前で探す）の終わり、またはファイルの先頭から `gap` 行後に書き戻されるので、remove の直後にそれを revert するとファイルは remove の前のとおりに戻る。ただし他の定義と行を共有していた定義は別で、独立した行に戻る。その行を始めていた定義なら共有していた行の前に、そうでなければ後に入る。共有していた行の末尾のコメントは、その行に残った定義とともに残る。remove がその行のすべての定義を取り除くときは、最後に取り除く定義がその時点で行を占めているので、その `text` はコメントも含めた行全体になり、コメントはその定義とともに戻る：`slot step : Int = 2   reducer inc on=ui.click(IncBtn) do= count := count + step  # note` という行で `remove slot.step --cascade` を revert すると、`slot step : Int = 2` が独立した行に、`reducer inc on=ui.click(IncBtn) do= count := count + step  # note` がその次の行に書かれる。直前にあった定義と次の定義の間の行が今はそれより少なければ、次の定義とその上のコメント行のすぐ上に入る。ファイルがその行より前で終わっていれば、そこまでの行は空行として書かれ、定義は `last` を記録していない限り改行で終わる。直前にあった定義がもうファイルに無ければ、それを取り除いた `remove` が記録した、その定義があった位置からさらに `gap` 行後に入る（その位置の定義も無ければ、さらに同じようにたどる）ので、remove を古い順に revert しても新しい順と同じく元の位置に戻る。直前にあった定義が手で消されたか、`text` が存在する前に記録された op で消されたために、それがあった位置をどの `remove` も記録していないときに限り、`add` が書くのと同じくファイルの末尾に入る。`text` が存在する前に記録された `remove` は、各本体を `add` と同じくファイルの末尾に書く。`bodies` が存在する前に記録された `remove` は、remove より前に op ログがその名前について記録した最後の本体にフォールバックする。どれか 1 つでも見つからなければ、revert は何も書き込まずに `1` で終了し、復元できなかった定義を名指しする。`removed` なしで記録された cascade は、何を取り除いたかが不明なので拒否される。revert が部分的な復元を成功として報告することはない。
 
-その `add` を revert すると、それが追加した集合、すなわち名前付きの定義と `with` のすべての要素を、ちょうどそのとおりに取り除く。現在その定義を参照しているものから集合を導き直すことはしないので、もう依存していない要素も取り除かれる。その後に rename された要素は新しい名前で取り除かれる（[§9.5.3](#_9-5-3-names-at-display-time)）。要素がもうファイルにない（その後に remove された）場合、集合の外の定義が要素を参照している場合は、何も書き込む前に拒否される。エラーはそのような参照をそれぞれ `<外の定義> references <要素>` として名指しする。要素が他のエージェントにロックされている場合も、他の op と同じく拒否される（[§9.8.3](#_9-8-3-task-boundaries)）：ファイルはバイト単位で元のままで、op は記録されない。復元する `add` が戻す各定義についても同じである。`removed` を持つ cascade の `remove` を `patch apply` した場合も同じく、記録された集合を同じ拒否条件のもとで取り除く。
+その `add` を revert すると、それが追加した集合、すなわち名前付きの定義と `with` のすべての要素を、ちょうどそのとおりに取り除く。現在その定義を参照しているものから集合を導き直すことはしないので、もう依存していない要素も取り除かれる。その後に rename された要素は新しい名前で取り除かれる（[§9.5.3](#_9-5-3-names-at-display-time)）。要素がもうファイルにない（その後に remove された）場合、集合の外の定義が要素を参照している場合は、何も書き込む前に拒否される。エラーはそのような参照をそれぞれ `<外の定義> references <要素>` として名指しする。要素が他のエージェントにロックされている場合も、他の op と同じく拒否される（[§9.8.3](#_9-8-3-task-boundaries)）：ファイルはバイト単位で元のままで、op は記録されない。復元する `add` が戻す各定義についても同じである。`removed` を持つ `remove` を `patch apply` した場合も同じく、記録された集合を同じ拒否条件のもとで取り除く。
 
 ### 9.4.2 op 適用時の事後検査
 
@@ -400,7 +409,7 @@ npx @kumikijs/mcp
 | `kumiki_replace` | `path: string, name: string, body: string` | op-id + 落とされた節と型引数 |
 | `kumiki_edit` | `path: string, name: string, patch: object` | op-id |
 | `kumiki_rename` | `path: string, name: string, newName: string` | op-id |
-| `kumiki_remove` | `path: string, name: string, cascade?: bool` | op-id + 削除された定義名（[§9.4.1](#_9-4-1-pre-check-at-op-issuance)） |
+| `kumiki_remove` | `path: string, name: string \| string[], cascade?: bool` | op-id + 削除された定義名（[§9.4.1](#_9-4-1-pre-check-at-op-issuance)） |
 | `kumiki_history` | `path: string, name: string` | op 履歴 |
 | `kumiki_episode` | `path: string, episodeId: string` | その id の episode（JSON） |
 | `kumiki_episode_list` | `path: string, limit?: number` | 直近の episode の要約。新しい順（`limit` を省くと 20 件） |

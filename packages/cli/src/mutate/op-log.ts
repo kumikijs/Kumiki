@@ -202,9 +202,7 @@ export function opShapeProblem(op: RawOp): string | undefined {
     if (typeof prev !== "string") return "`prev` must be a string";
   }
   if (op.removed !== undefined) {
-    if (op.op !== "remove" || op.cascade !== true) {
-      return "`removed` is only valid on a cascade `remove`";
-    }
+    if (op.op !== "remove") return "`removed` is only valid on `remove`";
     const removed: unknown = op.removed;
     if (!Array.isArray(removed) || !removed.every((q) => typeof q === "string")) {
       return "`removed` must be an array of qualified names";
