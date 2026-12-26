@@ -582,5 +582,6 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `447-caught-panic-in-a-replay.kumiki` | slot, reducer, tile, app | テスト | [§8.6](./testing.md#_8-6-episode-replay) [§10.5.3](./runtime.md#_10-5-3-replay) |
 | `448-confirm-in-app-init.kumiki` | slot, reducer, tile, app | 標準ライブラリ | [§2.6.5](./stdlib.md#_2-6-5-confirm) |
 | `449-form-novalidate.kumiki` | slot, reducer, tile | フォーム | [§5.2.1](./forms.md#_5-2-1-form-props) |
+| `450-state-a-panic-leaves.kumiki` | slot, effect, reducer, tile | テスト | [§8.2.4](./testing.md#_8-2-4-expecting-a-panic) [§8.5](./testing.md#_8-5-effect-mock) |
 <!-- examples:end -->
 :::

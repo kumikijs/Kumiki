@@ -2356,7 +2356,7 @@ The event is the same when its head and name are: `ui.click`, `app.error`, `pers
 
 ### E0717 `test-expect-conflict`
 
-A `reducer-test`'s `expect` writes `slots` or `effects` beside `panic`. A test that expects a panic passes on the panic's message alone ([Testing §8.2.4](./testing.md#_8-2-4-expecting-a-panic)), so a state beside it is compared with nothing.
+A `reducer-test` without `given.mocks` writes `slots` or `effects` beside `panic` in its `expect`. Such a test runs one reducer, and one that panics commits no slot and emits no effect ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)), so there is no state to compare.
 
 ```kumiki invalid
 slot count : Int = 0
@@ -2372,15 +2372,15 @@ test boom =
         expect = {panic: "overflow", slots: {count: 99}}
 ```
 
-`inc` writes no 99, and without the check the test passes.
+`inc` writes no 99, and no other reducer runs.
 
-> `` `<section>` is not compared in an `expect` with `panic`, which passes on the panic's message alone: remove `<section>`, or remove `panic` to expect the state of a run that does not panic ``
+> `` `<section>` has nothing to compare beside `panic` without `given.mocks`, since a reducer that panics commits nothing: remove `<section>`, or remove `panic` to expect the state of a run that does not panic ``
 
 It is reported at the key of each such section. What the section holds is still checked as it is without `panic`, since removing `panic` is one of the two fixes.
 
 **Fix**: Remove `slots` and `effects` to expect the panic, or remove `panic` to expect the state of a run in which no reducer panics.
 
-The state a panic leaves behind cannot be asserted. A reducer that panics commits no slot and emits no effect itself ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)), but under `given.mocks` ([Testing §8.5](./testing.md#_8-5-effect-mock)) the reducers that ran before it in the chain have committed theirs, and nothing compares those: a test that expects the panic reads only its message, and one that expects a state fails on the panic. To assert what they leave, write a second test without the mock whose result reaches the reducer that panics: that emit is then listed in `expect.effects`, and the reducer does not run.
+With `given.mocks` ([Testing §8.5](./testing.md#_8-5-effect-mock)) the other reducers of the loop commit theirs, so `slots` and `effects` may stand beside `panic` and hold what they leave ([Testing §8.2.4](./testing.md#the-state-a-panic-leaves)).
 
 ### E0718 `test-expects-nothing`
 

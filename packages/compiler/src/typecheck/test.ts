@@ -417,7 +417,7 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
       misplacedWildcard: (w) => misplacedWildcards(t).has(w),
     };
     const sections = sectionsOf(t, "reducer-test", "expect", errors);
-    checkOneOutcome(sections, errors);
+    if (!givenSections.some((f) => f.section === "mocks")) checkOneOutcome(sections, errors);
     for (const f of sections) {
       switch (f.section) {
         case "slots":
@@ -512,7 +512,7 @@ function expectsNothing(message: string, pos: Pos, errors: KumikiError[]): void 
   errors.push({ code: "E0718", kind: "test-expects-nothing", message, pos });
 }
 
-/** The runner compares a test that expects a panic on its message alone, whatever state was left. */
+/** Without mocks a test runs one reducer, and one that panics leaves no state of its own to compare. */
 function checkOneOutcome(
   sections: readonly WrittenSection<"reducer-test", "expect">[],
   errors: KumikiError[],
@@ -524,7 +524,7 @@ function checkOneOutcome(
       code: "E0717",
       kind: "test-expect-conflict",
       message:
-        `\`${f.section}\` is not compared in an \`expect\` with \`panic\`, which passes on the panic's message alone: ` +
+        `\`${f.section}\` has nothing to compare beside \`panic\` without \`given.mocks\`, since a reducer that panics commits nothing: ` +
         `remove \`${f.section}\`, or remove \`panic\` to expect the state of a run that does not panic`,
       pos: f.pos,
     });

@@ -1,4 +1,4 @@
-import { _stdlib, KumikiPanic, type TestResult } from "@kumikijs/runtime";
+import { _stdlib, KumikiPanic, type ReducerSpec, type TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { thrownBy } from "./helpers/thrown.ts";
 
@@ -447,6 +447,126 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
     expect(r.pass).toBe(true);
   });
 
+  describe("a chain that panics after a reducer committed", () => {
+    // `fetchUser` sets `error` and emits `loadUser` and an unmocked `log`; `userLoaded` panics.
+    const panickingApp = (): FlowApp => {
+      const app = makeFlowApp();
+      const [fetchUser, userLoaded] = app.reducers;
+      if (!fetchUser || !userLoaded) throw new Error("makeFlowApp lost a reducer");
+      fetchUser.apply = () => ({
+        slots: { error: "loading" },
+        emits: [
+          { effect: "loadUser", args: [{ id: "u1" }] },
+          { effect: "log", args: ["asked"] },
+        ],
+      });
+      userLoaded.apply = () => _stdlib.panic("too many users");
+      return app;
+    };
+    const LEFT = { slots: { error: "loading" }, effects: [{ effect: "log", args: ["asked"] }] };
+    const outcome = (app: FlowApp, message: string, left?: Partial<typeof LEFT>) => {
+      const { pass, diffAt } = run(app, {
+        mocks: { loadUser: { outcome: "ok", value: { id: "u1" } } },
+        expect: {
+          kind: "panic",
+          message,
+          ...(left ? { left: { kind: "state", ...LEFT, ...left } } : {}),
+        },
+      });
+      return pass ? "pass" : diffAt;
+    };
+
+    it.each<[string, string, Partial<typeof LEFT> | undefined, string]>([
+      ["the message alone", "too many", undefined, "pass"],
+      ["the message and what was left", "too many", {}, "pass"],
+      ["another message", "too few", {}, "(panic)"],
+      ["another slot value", "too many", { slots: { error: "" } }, "slots.error"],
+      ["no emit", "too many", { effects: [] }, "effects.length"],
+    ])("is held to %s", (_, message, left, want) => {
+      expect(outcome(panickingApp(), message, left)).toBe(want);
+    });
+
+    /** A reducer that appends its name to `error`, so the slot reads which ran, in order. */
+    const noting = (name: string, event: ReducerSpec["event"]): ReducerSpec => ({
+      name,
+      event,
+      apply: (live) => ({ slots: { error: `${live.error} ${name}` }, emits: [] }),
+    });
+    const onAppError = { kind: "lifecycle" as const, name: "app.error" };
+    const onLoaded = { kind: "effect" as const, effect: "loadUser", outcome: "ok" as const };
+
+    it("tells app.error, then runs the result's other reducers and the results still queued", () => {
+      const app = panickingApp();
+      app.reducers.push(noting("alsoLoaded", onLoaded), noting("told", onAppError));
+      const fetchUser = app.reducers[0]!;
+      fetchUser.apply = () => ({
+        slots: { error: "loading" },
+        emits: [
+          { effect: "loadUser", args: [{ id: "u1" }] },
+          { effect: "loadUser", args: [{ id: "u2" }] },
+        ],
+      });
+      const once = "told alsoLoaded";
+      expect(
+        outcome(app, "too many", { slots: { error: `loading ${once} ${once}` }, effects: [] }),
+      ).toBe("pass");
+    });
+
+    it("hands app.error the record a mounted app does, and drives what it emits", () => {
+      const app = panickingApp();
+      const told: unknown[] = [];
+      app.reducers.push({
+        name: "told",
+        event: onAppError,
+        apply: (_live, p) => {
+          told.push(p.$event);
+          return { slots: {}, emits: [{ effect: "log", args: ["told"] }] };
+        },
+      });
+      const effects = [...LEFT.effects, { effect: "log", args: ["told"] }];
+      expect(outcome(app, "too many", { effects })).toBe("pass");
+      expect(told).toEqual([
+        {
+          message: "too many users",
+          location: 'reducer "userLoaded"',
+          category: "reducer",
+          "episode-id": { _tag: "None" },
+          cause: { _tag: "None" },
+        },
+      ]);
+    });
+
+    it("is held to the first message, and does not tell app.error of its own panic", () => {
+      const app = panickingApp();
+      let runs = 0;
+      app.reducers.push({
+        name: "told",
+        event: onAppError,
+        apply: () => {
+          runs++;
+          return _stdlib.panic("the log is gone");
+        },
+      });
+      expect(outcome(app, "too many", {})).toBe("pass");
+      expect(outcome(app, "the log is gone", {})).toBe("(panic)");
+      expect(runs).toBe(2);
+    });
+
+    it("is cut where app.error emits what panics again", () => {
+      const app = panickingApp();
+      app.reducers.push({
+        name: "retry",
+        event: onAppError,
+        apply: () => ({ slots: {}, emits: [{ effect: "loadUser", args: [{ id: "u1" }] }] }),
+      });
+      expect(outcome(app, "too many")).toBe("(effect chain cut)");
+    });
+
+    it("fails for want of the panic when the chain ends without one", () => {
+      expect(outcome(makeFlowApp(), "too many", { slots: { error: "" } })).toBe("(panic)");
+    });
+  });
+
   it("fails a mocked `err` that no .err reducer handles", () => {
     const app = makeFlowApp();
     app.reducers = app.reducers.filter((r) => r.name !== "userFailed");
@@ -471,8 +591,6 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
   };
   const okMock: FlowInput["mocks"] = { loadUser: { outcome: "ok", value: { id: "u1" } } };
 
-  // The target and the reducers its mocked results reach share one catch today; a row for each
-  // keeps that true if the loop is restructured.
   describe.each<[string, string, FlowInput["mocks"]]>([
     ["the target", "fetchUser", okMock],
     ["an .ok reducer", "userLoaded", okMock],

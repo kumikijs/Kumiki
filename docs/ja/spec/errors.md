@@ -2314,7 +2314,7 @@ test oops-as-click =
 
 ### E0717 `test-expect-conflict`
 
-`reducer-test` の `expect` が、`panic` と並べて `slots` または `effects` を書いている。panic を期待するテストは panic のメッセージだけで通る（[テスト §8.2.4](./testing.md#_8-2-4-expecting-a-panic)）ので、並べて書いた状態は何とも比較されない。
+`given.mocks` のない `reducer-test` の `expect` が、`panic` と並べて `slots` または `effects` を書いている。そのテストが走らせる reducer は 1 つで、panic した reducer は slot を 1 つもコミットせず、effect も発行しない（[ライフサイクル §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)）ので、比較する状態がない。
 
 ```kumiki invalid
 slot count : Int = 0
@@ -2330,15 +2330,15 @@ test boom =
         expect = {panic: "overflow", slots: {count: 99}}
 ```
 
-`inc` は 99 を書き込まないが、この検査が無ければテストは通る。
+`inc` は 99 を書き込まず、他に走る reducer もない。
 
-> `` `<section>` is not compared in an `expect` with `panic`, which passes on the panic's message alone: remove `<section>`, or remove `panic` to expect the state of a run that does not panic ``
+> `` `<section>` has nothing to compare beside `panic` without `given.mocks`, since a reducer that panics commits nothing: remove `<section>`, or remove `panic` to expect the state of a run that does not panic ``
 
 該当する各セクションのキーの位置で報告する。`panic` を取り除くのも 2 つの直し方の 1 つなので、セクションの中身は `panic` が無いときと同じように検査する。
 
 **修正**：panic を期待するなら `slots` と `effects` を取り除く。どの reducer も panic しない実行の状態を期待するなら `panic` を取り除く。
 
-panic の後に残った状態はアサートできない。panic した reducer 自身は slot を 1 つもコミットせず、effect も発行しない（[ライフサイクル §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)）。しかし `given.mocks`（[テスト §8.5](./testing.md#_8-5-effect-mock)）の下では、連鎖の中でそれより前に走った reducer が自分の分をコミットしており、それは何とも比較されない：panic を期待するテストはメッセージだけを読み、状態を期待するテストは panic で失敗する。それらが残すものをアサートするには、panic する reducer に結果が届く effect の mock を外したテストをもう 1 つ書く。その emit は `expect.effects` に並び、その reducer は走らない。
+`given.mocks`（[テスト §8.5](./testing.md#_8-5-effect-mock)）があれば、連鎖の他の reducer が自分の分をコミットするので、`slots` と `effects` を `panic` と並べて書き、それらが残したものを確かめられる（[テスト §8.2.4](./testing.md#the-state-a-panic-leaves)）。
 
 ### E0718 `test-expects-nothing`
 

@@ -582,5 +582,6 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `447-caught-panic-in-a-replay.kumiki` | slot, reducer, tile, app | testing | [§8.6](./testing.md#_8-6-episode-replay) [§10.5.3](./runtime.md#_10-5-3-replay) |
 | `448-confirm-in-app-init.kumiki` | slot, reducer, tile, app | stdlib | [§2.6.5](./stdlib.md#_2-6-5-confirm) |
 | `449-form-novalidate.kumiki` | slot, reducer, tile | forms | [§5.2.1](./forms.md#_5-2-1-form-props) |
+| `450-state-a-panic-leaves.kumiki` | slot, effect, reducer, tile | testing | [§8.2.4](./testing.md#_8-2-4-expecting-a-panic) [§8.5](./testing.md#_8-5-effect-mock) |
 <!-- examples:end -->
 :::
