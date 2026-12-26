@@ -252,4 +252,29 @@ describe("kumiki build --minify / --bundle", () => {
       expect((globalThis as { __kumikiApp?: unknown }).__kumikiApp).toBeDefined();
     },
   );
+
+  it.each([["--bundle"], ["--minify"]])(
+    "%s keeps an app's text that spells a placeholder of Vite's",
+    SPAWN,
+    async (flag) => {
+      const texts = [
+        "__VITE_PRELOAD__",
+        "__VITE_IS_MODERN__",
+        "__VITE_PUBLIC_ASSET__abcdefgh__",
+        "__VITE_CSS_URL__abc__",
+      ];
+      const input = join(tempDir(), "app.kumiki");
+      writeFileSync(
+        input,
+        `tile App = column(${texts.map((text) => `text("${text}")`).join(", ")})
+app Placeholders
+  caps   = []
+  routes = {"/" -> App, "/404" -> App}
+  init   = []
+`,
+      );
+      const root = await mountBuilt(build(input, flag).outDir);
+      expect([...root.querySelectorAll("span")].map((el) => el.textContent)).toEqual(texts);
+    },
+  );
 });
