@@ -7,6 +7,7 @@ import { escapedBacktickProblems } from "./code-spans";
 import { codeTableProblems } from "./code-table";
 import { exampleTableProblems } from "./example-table";
 import { runTogetherProblems } from "./line-breaks";
+import { sectionParityProblems } from "./section-parity";
 
 // Node's ESM loader evaluates this config and cannot import the .ts entry of @kumikijs/syntax,
 // so the grammar JSON is required directly.
@@ -53,6 +54,10 @@ export default defineConfig({
       throw new Error(
         `The apps table in packages/examples disagrees with its apps:\n${appProblems.join("\n")}`,
       );
+    }
+    const parity = sectionParityProblems(md, site.site.locales, site.pages, read);
+    if (parity.length > 0) {
+      throw new Error(`The spec's locales differ in their sections:\n${parity.join("\n")}`);
     }
     const spans = escapedBacktickProblems(md, site.pages, read);
     if (spans.length > 0) {
