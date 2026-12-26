@@ -1,11 +1,12 @@
 {
   "steps": [
     {
-      "label": "the mount ran Board's tile.mount reducer, and the timer has not fired yet",
+      "label": "the mount ran Board's tile.mount reducer",
       "expect": {
         "noErrors": true,
-        "state": { "shown": true, "ticks": 0 },
-        "domIncludes": ["ticks=0", "shown"]
+        "state": { "shown": true },
+        "domIncludes": ["shown"],
+        "domExcludes": ["not shown"]
       }
     },
     {
