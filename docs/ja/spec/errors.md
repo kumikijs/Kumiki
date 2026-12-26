@@ -1654,7 +1654,7 @@ fn f(x: Color, y: Size) -> Int = match x with | Red -> match y with | Small -> 1
 
 ### W0220 `unproven-type-match` (warning)
 
-型が宣言された場所に値が置かれ、2 つの型の比較は不一致を見つけなかったが、最後まで進まずに打ち切られた。打ち切った先に不一致があるかもしれない。これが起きるのは、一方が型引数を段ごとに深く入れ子にする汎化型を適用している、異なる 2 つの型の間だけである。段ごとにまだ出会っていない型の組になり、比較が数える段数には上限がある（[言語 §1.3.6](./language.md#_1-3-6-invariants)）。
+型が宣言された場所に値が置かれ、2 つの型の比較は不一致を見つけなかったが、最後まで進まずに打ち切られた。打ち切った先に不一致があるかもしれない。これが起きるのは、一方が型引数を段ごとに深く入れ子にする汎化型を適用している、異なる 2 つの型の間だけである。段ごとにまだ出会っていない型の組になり、比較が数える段数には上限がある（[言語 §1.3.6](./language.md#_1-3-6-不変条件)）。
 
 ```kumiki
 type G(T) = Leaf(T) | Node(G(List(T)))
@@ -2088,7 +2088,7 @@ test typo-section =
 
 - `File` または `EffectId`。`File` はプラットフォームから、`EffectId` は `emit` から来るものであり、どちらにも作り出せる値が無い。`FormData` は `FileV` バリアントを通じてそれを含む。
 - 有限の値を持たない再帰型——中に自分自身をもう 1 つ入れなければ作れない型。下の `Inf` がそれである。終わり方を持つ再帰型——再帰ペイロードを持たないバリアント、あるいはそれを包む `Option` やコレクション——は、深さを制限して生成する。
-- 型引数を深く入れ子にするジェネリック（[言語 §1.3.6](./language.md#_1-3-6-invariants)）。`type Grow(T) = Stop | Deeper(Grow(List(T)))` は `T` を `List(T)` として戻すので、`Grow(Int)` は `Grow(List(Int))` を含み、それは `Grow(List(List(Int)))` を含む。1 段ごとに新しい型になり、戻ってくる先の body が 1 つも無い。型引数を入れ替えたり巡回させたりするだけのジェネリック（`type Alt(A, B) = Nil | Cons(A, Alt(B, A))`）が出会う適用は有限個で、それぞれへ戻ってくる。別の引数で再び出会う適用はそれ自体 1 つの型であり、一度だけ入る。body が保持しない型引数にはジェネレータが要らない：`type Tag(T) = {name: Text}` は `Tag(File)` を作る。
+- 型引数を深く入れ子にするジェネリック（[言語 §1.3.6](./language.md#_1-3-6-不変条件)）。`type Grow(T) = Stop | Deeper(Grow(List(T)))` は `T` を `List(T)` として戻すので、`Grow(Int)` は `Grow(List(Int))` を含み、それは `Grow(List(List(Int)))` を含む。1 段ごとに新しい型になり、戻ってくる先の body が 1 つも無い。型引数を入れ替えたり巡回させたりするだけのジェネリック（`type Alt(A, B) = Nil | Cons(A, Alt(B, A))`）が出会う適用は有限個で、それぞれへ戻ってくる。別の引数で再び出会う適用はそれ自体 1 つの型であり、一度だけ入る。body が保持しない型引数にはジェネレータが要らない：`type Tag(T) = {name: Text}` は `Tag(File)` を作る。
 - 値を残さない refinement。重ねた refinement は互いを狭める——境界は 2 つのうち厳しい方、`one-of` は他が通す値だけを残し、`email` / `url` / `uuid` は他が許す長さで作る——ので、全体を通る値が無い重ね方は拒否される：`Int where positive where negative`、`Text where len-gt(5) where len-lt(3)`、`Text where email where url`、`Text where uuid where len-gt(36)`（uuid は 36 文字、email と url は 5 文字以上）、あるいは列挙したどの値も他の refinement が拒否する `one-of`。
 
 ```kumiki invalid
