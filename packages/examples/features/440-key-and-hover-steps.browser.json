@@ -1,0 +1,37 @@
+{
+  "steps": [
+    {
+      "label": "a key pressed in the field names its physical key, and types",
+      "do": { "key": "#note", "value": "k" },
+      "expect": {
+        "state": { "lastKey": "k", "lastCode": "KeyK", "note": "k" },
+        "focused": "#note",
+        "visible": ["key: k", "code: KeyK"]
+      }
+    },
+    {
+      "label": "a modifier held with it reaches the key it changes",
+      "do": { "key": "#note", "value": "Shift+K" },
+      "expect": { "state": { "lastKey": "K", "lastCode": "KeyK" } }
+    },
+    {
+      "label": "the pointer enters the card",
+      "do": { "hover": "#card" },
+      "expect": { "state": { "entered": 1 } }
+    },
+    {
+      "label": "a pointer already on the card does not enter it again",
+      "do": { "hover": "#card" },
+      "expect": { "state": { "entered": 1 } }
+    },
+    {
+      "label": "a pointer that left the card enters it once more",
+      "do": { "hover": "#note" },
+      "expect": { "state": { "entered": 1 } }
+    },
+    {
+      "do": { "hover": "#card" },
+      "expect": { "state": { "entered": 2 }, "visible": ["entered: 2"] }
+    }
+  ]
+}
