@@ -29,7 +29,7 @@ function appOf(program: Program): AppDef {
 /** Everything but the app: a reducer that emits an effect needing `storage.write`. */
 const SAVES = `slot n : Int = 0
 
-effect save cap=storage.write in=Int out=Result(Unit, Text)
+effect save cap=storage.write in=Int out=Result(Unit, Text) map-request={key: "k", value: $1}
 
 reducer bump on=ui.click(Btn) do= emit save(n)
 

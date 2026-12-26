@@ -522,7 +522,7 @@ tile Card = box(heading("Count"))
 describe("kumiki replay of an effect chain that does not end", () => {
   // Every `save.ok` emits `save` again, so under `ok(1)` the chain never ends.
   const ENDLESS = `slot saves : Int = 0
-effect save cap=storage.write in=Int out=Result(Int, Text)
+effect save cap=storage.write in=Int out=Result(Int, Text) map-request={key: "k", value: $1}
 reducer start on=ui.click(Btn) do= emit save(0)
 reducer saved on=save.ok(_, _) do=
     saves := saves + 1
