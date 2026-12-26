@@ -37,9 +37,9 @@ import { checkAgainst, effectInput, emitArityError } from "./against.ts";
 import {
   bindLocal,
   type Ctx,
+  hasError,
   type KumikiError,
   type SymbolTable,
-  severityOf,
   wildcardText,
 } from "./context.ts";
 import { effectBindTypes, effectOutcomeType } from "./effect.ts";
@@ -476,7 +476,7 @@ function checkHolds(
   const reported = errors.length;
   checkExpr(value, sym, errors, ctx);
   checkAgainst(value, prim("Bool", value.pos), sym, errors, ctx);
-  if (errors.slice(reported).some((e) => severityOf(e) === "error")) return;
+  if (hasError(errors, reported)) return;
   if (value.kind === "Bool" && value.value) return;
   expectsNothing(
     `\`${section}\` asserts nothing unless it is \`true\`: write \`${section}: true\`, or leave \`${section}\` out`,
@@ -802,7 +802,7 @@ function checkEventValue(
   for (const read of covering ? [covering.read] : readers) {
     const reported = errors.length;
     checkAgainst(el, read.type, sym, errors, ctx);
-    if (errors.length > reported) return;
+    if (hasError(errors, reported)) return;
   }
 }
 
