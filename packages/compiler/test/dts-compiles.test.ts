@@ -1,8 +1,8 @@
 import { generateDts, lex, parse } from "@kumikijs/compiler";
-import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import { writeTmpFile } from "./helpers/module.ts";
 import { scratchRoot } from "./helpers/scratch.ts";
+import { tscErrors } from "./helpers/tsc.ts";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -11,21 +11,8 @@ const TMP_ROOT = scratchRoot(import.meta.url);
 const dtsOf = (src: string): string => generateDts(parse(lex(src)));
 
 /** Type-check one generated module in isolation; returns formatted diagnostics. */
-function tscDiagnostics(source: string): string[] {
-  const file = writeTmpFile(TMP_ROOT, "dts", "gen.ts", source);
-  const program = ts.createProgram([file], {
-    noEmit: true,
-    strict: true,
-    target: ts.ScriptTarget.ES2022,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    module: ts.ModuleKind.ESNext,
-    skipLibCheck: true,
-  });
-  return ts.getPreEmitDiagnostics(program).map((d) => {
-    const text = ts.flattenDiagnosticMessageText(d.messageText, " ");
-    return `TS${d.code}: ${text}`;
-  });
-}
+const tscDiagnostics = (source: string): string[] =>
+  tscErrors(writeTmpFile(TMP_ROOT, "dts", "gen.ts", source));
 
 const APP_TAIL = `
   tile App = column(text("x"))
