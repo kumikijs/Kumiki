@@ -910,6 +910,7 @@ export function mountCore(
       step(() => navigation.dispose());
       for (const unsub of lifecycleUnsubs) step(unsub);
       step(() => dispatcher.dispose());
+      step(() => episode?.endBindRun());
     }
     rethrowCollected("throws disposing the app", failed);
   }

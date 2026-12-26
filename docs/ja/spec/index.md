@@ -577,6 +577,7 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `443-navigate-fills-each-path-name.kumiki` | reducer, tile, app | ルーティング | [§3.3.3](./routing.md#_3-3-3-動的パス構築) [§W0223](./errors.md#w0223-unfilled-path-param-warning) |
 | `444-a-shorthand-takes-a-token-or-css.kumiki` | slot, reducer, tile, app | スタイル | [§4.3.1](./style.md#_4-3-1-shorthand-properties) [§W0224](./errors.md#w0224-unknown-style-token-warning) |
 | `445-every-control-has-a-name.kumiki` | slot, tile, app | ライフサイクル | [§7.8](./lifecycle.md#_7-8-minimal-accessibility-conventions) [§E0706](./errors.md#e0706-a11y-control) |
+| `446-typing-is-one-episode.kumiki` | type, slot, reducer, tile | コア | [§10.5.1](./runtime.md#_10-5-1-structure-of-an-episode) |
 | `447-caught-panic-in-a-replay.kumiki` | slot, reducer, tile, app | テスト | [§8.6](./testing.md#_8-6-episode-replay) [§10.5.3](./runtime.md#_10-5-3-replay) |
 <!-- examples:end -->
 :::

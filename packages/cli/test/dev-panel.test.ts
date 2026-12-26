@@ -187,6 +187,22 @@ describe("installDevPanel", () => {
     expect(bIdx).toBeLessThan(aIdx);
   });
 
+  it("keeps one line for a run of typing, showing the last value", () => {
+    let panel: ReturnType<typeof installDevPanel> | undefined;
+    const logger = createEpisodeLogger({ onCommit: (ep) => panel?.push(ep) });
+    panel = installDevPanel({ logger, getApp: emptyApp });
+    const control = document.createElement("input");
+    const type = (before: string, after: string) =>
+      logger.recordBind({ control, slot: "draft", written: after, before, after });
+    type("", "m");
+    document.querySelector<HTMLElement>(".kdp-episode-head")?.click();
+    type("m", "mi");
+    expect(document.querySelectorAll(".kdp-episode-head")).toHaveLength(1);
+    expect(document.querySelector(".kdp-steps")?.textContent).toBe(
+      '[bind] draft  draft: "" → "mi"',
+    );
+  });
+
   describe("while an episode begun earlier still waits on its effect", () => {
     /** A panel handed each episode as it commits, as `kumiki dev`'s client wires it. */
     function wired(): EpisodeLogger {
