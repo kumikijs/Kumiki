@@ -586,5 +586,6 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `450-state-a-panic-leaves.kumiki` | slot, effect, reducer, tile | テスト | [§8.2.4](./testing.md#_8-2-4-expecting-a-panic) [§8.5](./testing.md#_8-5-effect-mock) |
 | `451-existing-dom-contract.kumiki` | type, slot, reducer, tile, fn | 標準ライブラリ | [§2.3.1](./stdlib.md#_2-3-1-構造要素) [§2.3.10](./stdlib.md#_2-3-10-props-の共通仕様) |
 | `452-built-in-not-found.kumiki` | slot, reducer, tile, app | ルーティング | [§3.1.3](./routing.md#_3-1-3-404-is-reserved) |
+| `453-program-in-several-files.kumiki` | app | コア | [§1.1.2](./language.md#_1-1-2-the-files-of-a-program) |
 <!-- examples:end -->
 :::

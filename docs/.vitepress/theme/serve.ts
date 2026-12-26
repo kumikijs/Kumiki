@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { compile } from "@kumikijs/compiler";
-import { nodeRuntimeBundlePath, resolveCapabilities } from "@kumikijs/compiler/node";
+import { nodeRuntimeBundlePath, readProgram, resolveCapabilities } from "@kumikijs/compiler/node";
 import type * as Runtime from "@kumikijs/runtime";
 import type { AppShape, EpisodeStep, RenderedSnapshot } from "@kumikijs/runtime";
 import { type FetchLike, type FixtureCursors, fixtureFetch, type HttpFixture } from "./fixture";
@@ -39,7 +39,7 @@ const failed = (step: EpisodeStep): boolean =>
 /** The compiled app and the runtime module it imports, which `renderToString` must come from. */
 async function load(path: string): Promise<{ app: AppShape; runtime: typeof Runtime }> {
   const runtimeUrl = pathToFileURL(nodeRuntimeBundlePath()).href;
-  const result = compile(readFileSync(path, "utf8"), {
+  const result = compile(readProgram(path), {
     runtimeSpecifier: runtimeUrl,
     exportApp: true,
     capabilities: resolveCapabilities(path),

@@ -1,0 +1,154 @@
+# A task, where the tasks are kept, and what is read out of them.
+
+type TaskId    = nominal Text where uuid
+type Status   = Backlog | InProgress | Review | Done
+type Priority = Low | Med | High | Critical
+
+type Task = {
+    id: TaskId,
+    projectId: ProjectId,
+    title: Text,
+    description: Text,
+    status: Status,
+    priority: Priority,
+    assignee: Text,
+    dueDate: Option(Time),
+    tags: List(Text),
+    parentTaskId: Option(TaskId),
+    createdAt: Time,
+    updatedAt: Time
+}
+
+type DueStatus = Overdue | DueToday | DueSoon | DueUpcoming | NoDue
+
+slot tasks : Map(TaskId, Task) = {}
+
+effect loadTasks    cap=storage.read
+                    in=Unit
+                    out=Result(Option(Map(TaskId, Task)), Text)
+                    policy=once
+                    map-request={key: "pm.tasks", decode: Decoder.Json(Map(TaskId, Task))}
+
+effect saveTasks    cap=storage.write
+                    in=Map(TaskId, Task)
+                    out=Result(Unit, Text)
+                    policy=debounce(300ms)
+                    map-request={key: "pm.tasks", value: $1}
+
+fn statusLabel(s: Status) -> Text
+   = match s with
+       | Backlog    -> "Backlog"
+       | InProgress -> "In Progress"
+       | Review     -> "Review"
+       | Done       -> "Done"
+
+fn statusColor(s: Status) -> Text
+   = match s with
+       | Backlog    -> "muted"
+       | InProgress -> "primary"
+       | Review     -> "warning"
+       | Done       -> "success"
+
+fn priorityLabel(p: Priority) -> Text
+   = match p with
+       | Low      -> "Low"
+       | Med      -> "Medium"
+       | High     -> "High"
+       | Critical -> "Critical"
+
+fn priorityColor(p: Priority) -> Text
+   = match p with
+       | Low      -> "muted"
+       | Med      -> "fg"
+       | High     -> "warning"
+       | Critical -> "danger"
+
+fn formatDate(t: Time) -> Text
+   = t.format("yyyy-MM-dd")
+
+fn formatDateTime(t: Time) -> Text
+   = t.format("yyyy-MM-dd HH:mm")
+
+fn dueDateStatus(d: Option(Time)) -> DueStatus
+   = match d with
+       | None     -> NoDue
+       | Some(t)  -> let diffMs = t.diff(now).to-ms
+                     in if diffMs < 0 then Overdue
+                        else if diffMs < 86400000 then DueToday
+                        else if diffMs < 259200000 then DueSoon
+                        else DueUpcoming
+
+fn dueStatusLabel(d: DueStatus) -> Text
+   = match d with
+       | Overdue     -> "Overdue"
+       | DueToday    -> "Today"
+       | DueSoon     -> "Soon"
+       | DueUpcoming -> "Upcoming"
+       | NoDue       -> "No due date"
+
+fn dueStatusColor(d: DueStatus) -> Text
+   = match d with
+       | Overdue     -> "danger"
+       | DueToday    -> "warning"
+       | DueSoon     -> "warning"
+       | DueUpcoming -> "muted"
+       | NoDue       -> "muted"
+
+fn parseTags(text: Text) -> List(Text)
+   = text.split(",").map($1.trim).filter(not $1.is-empty)
+
+fn tagsToText(tags: List(Text)) -> Text
+   = tags.join(", ")
+
+fn parseDueDate(text: Text) -> Option(Time)
+   = if text.is-empty then None else Time.parse(text)
+
+fn tasksForProject(ts: Map(TaskId, Task), pid: ProjectId) -> List(TaskId)
+   = ts.entries
+       .filter($2.projectId == pid)
+       .sort-by(-$2.updatedAt.to-ms)
+       .map($1)
+
+fn subtasksFor(ts: Map(TaskId, Task), parentId: TaskId) -> List(TaskId)
+   = ts.entries
+       .filter(matchesParent($2, parentId))
+       .sort-by($2.createdAt.to-ms)
+       .map($1)
+
+fn matchesParent(t: Task, parentId: TaskId) -> Bool
+   = match t.parentTaskId with
+       | None     -> false
+       | Some(id) -> id == parentId
+
+fn isTopLevel(t: Task) -> Bool
+   = t.parentTaskId.is-none
+
+fn routeTaskId(r: Route) -> Option(TaskId)
+   = TaskId.parse(r.params.get-or("taskId", ""))
+
+fn nextStatus(s: Status) -> Status
+   = match s with
+       | Backlog    -> InProgress
+       | InProgress -> Review
+       | Review     -> Done
+       | Done       -> Done
+
+fn priorityOptions() -> List({label: Text, value: Priority})
+   = [{label: "Low", value: Low},
+      {label: "Medium", value: Med},
+      {label: "High", value: High},
+      {label: "Critical", value: Critical}]
+
+fn statusOptions() -> List({label: Text, value: Status})
+   = [{label: "Backlog", value: Backlog},
+      {label: "In Progress", value: InProgress},
+      {label: "Review", value: Review},
+      {label: "Done", value: Done}]
+
+reducer tasksLoaded
+    on=loadTasks.ok($m, _)
+    do= tasks := $m.get-or({})
+        ready := true
+
+reducer tasksLoadFailed    on=loadTasks.err(_, _)    do= tasks := {}
+                                                         ready := true

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { episodeLogPathFor, requireSourceFile } from "@kumikijs/cli";
 import { z } from "zod";
+import { programPath } from "../input.ts";
 import { json, text } from "../wire.ts";
 import type { RegisterTool } from "./registrar.ts";
 
@@ -57,7 +58,7 @@ export function registerEpisodeTools(tool: RegisterTool): void {
       title: "Fetch a runtime episode",
       description:
         "Read one episode (from `<file>.kumiki-episodes.jsonl`) by id. Episodes are written by `kumiki run --episode-log` and `kumiki dev --episode-log` and capture the per-trigger trace described in docs/spec/runtime.md. Prefer `kumiki_episode_list` / `kumiki_episode_tail` to discover ids first.",
-      inputSchema: { path: z.string(), episodeId: z.string() },
+      inputSchema: { path: programPath, episodeId: z.string() },
     },
     async ({ path, episodeId }) => {
       const log = readEpisodeLog(path);
@@ -75,7 +76,7 @@ export function registerEpisodeTools(tool: RegisterTool): void {
       description:
         "List the most recent episodes in `<file>.kumiki-episodes.jsonl` as compact summaries (`id`, `trigger.kind`, `trigger.target`, `status`, `steps`), newest first. Use this to discover ids for `kumiki_episode` / `kumiki_episode_tail`. When some JSONL lines fail to parse (e.g. runtime logger bug), the response is wrapped as `{ summaries, warnings: [...] }` so the caller sees the drop count.",
       inputSchema: {
-        path: z.string(),
+        path: programPath,
         limit: z
           .number()
           .int()
@@ -108,7 +109,7 @@ export function registerEpisodeTools(tool: RegisterTool): void {
       description:
         "Return the most recent N episodes from `<file>.kumiki-episodes.jsonl` as full JSON entries, newest first. Use `kumiki_episode_list` first if you only need summaries. Malformed JSONL lines are surfaced in a `warnings` field when present.",
       inputSchema: {
-        path: z.string(),
+        path: programPath,
         n: z
           .number()
           .int()

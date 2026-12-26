@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import type { Command } from "commander";
 import { patchApplyFile, patchRevert } from "../mutate.ts";
 import { WARN_SKIPPED } from "./_shared/op-log.ts";
-import { sourceFileArg } from "./_shared/source-file.ts";
+import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage, printOrExit } from "./_shared/usage.ts";
 
 const APPLY_USAGE = "Usage: kumiki patch apply <file> <ops.jsonl>";
@@ -19,7 +19,7 @@ export function registerPatch(program: Command): string {
   patch
     .command("apply")
     .description("Replay an ops.jsonl file against <file>")
-    .argument("[file]", "target .kumiki file")
+    .argument("[file]", PROGRAM_ARG)
     .argument("[ops-file]", "ops JSONL file")
     .allowExcessArguments(false)
     .action((file: string | undefined, opsFile: string | undefined) => {
@@ -34,7 +34,7 @@ export function registerPatch(program: Command): string {
   patch
     .command("revert")
     .description("Revert a previously-applied op by id")
-    .argument("[file]", "target .kumiki file")
+    .argument("[file]", PROGRAM_ARG)
     .argument("[op-id]", "the op id to revert")
     .allowExcessArguments(false)
     .action((file: string | undefined, opId: string | undefined) => {

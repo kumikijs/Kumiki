@@ -81,6 +81,8 @@ type JsonFields<T extends { [K in keyof T]: string | number | boolean }> = T;
  * from the field `kumiki fix` reads rather than from the message's wording.
  */
 export type JsonDiagnostic = JsonFields<Omit<KumikiError, "pos" | "severity">> & {
+  /** The file, from the program's directory, when the program is several; `line` is then its line. */
+  file?: string;
   line: number;
   col: number;
   severity: Severity;
@@ -88,7 +90,13 @@ export type JsonDiagnostic = JsonFields<Omit<KumikiError, "pos" | "severity">> &
 
 export function toJsonDiagnostic(e: KumikiError): JsonDiagnostic {
   const { pos, severity = "error", ...fields } = e;
-  return { ...fields, line: pos.line, col: pos.col, severity };
+  const { file, line } = pos;
+  return {
+    ...fields,
+    ...(file === undefined ? { line } : { file: file.path, line: file.line }),
+    col: pos.col,
+    severity,
+  };
 }
 
 /** The nested statement bodies of a reducer, each a scope of its own. */

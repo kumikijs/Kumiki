@@ -1,7 +1,7 @@
 import type { Command } from "commander";
 import { describeEdit, renameDef } from "../mutate.ts";
 import { WARN_SKIPPED } from "./_shared/op-log.ts";
-import { sourceFileArg } from "./_shared/source-file.ts";
+import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage, printOrExit } from "./_shared/usage.ts";
 
 const USAGE = "Usage: kumiki rename <file> <qname> <new-name>";
@@ -10,7 +10,7 @@ export function registerRename(program: Command): string {
   program
     .command("rename")
     .description("Rename a definition")
-    .argument("[file]", "target .kumiki file")
+    .argument("[file]", PROGRAM_ARG)
     .argument("[qname]", "qualified name")
     .argument("[new-name]", "new bare name")
     .allowExcessArguments(false)

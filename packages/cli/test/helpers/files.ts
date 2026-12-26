@@ -1,7 +1,8 @@
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { load, renameDef, type Store } from "@kumikijs/cli";
+import { programFilePaths } from "@kumikijs/compiler/node";
 import { onTestFinished } from "vitest";
 
 /** The `app` clause block of a fixture whose root tile is `App`. */
@@ -11,13 +12,27 @@ export const APP_A = `app A
     init   = []
 `;
 
-/**
- * The ways a path can hold no source file, each with how to make one: nothing there, or a
- * directory.
- */
-export const NOT_A_FILE: Array<[string, (path: string) => void]> = [
-  ["does not exist", () => undefined],
-  ["is a directory", (path) => mkdirSync(path)],
+/** A way a path can hold no program: its last name, how to make it, and how a verb refuses it. */
+type NoProgram = { name: string; make: (path: string) => void; refusal: (path: string) => string };
+
+export const NO_PROGRAM: Array<[string, NoProgram]> = [
+  [
+    "does not exist",
+    {
+      name: "other.kumiki",
+      make: () => undefined,
+      refusal: (path) => `File "${path}" not found`,
+    },
+  ],
+  [
+    "is a directory whose name does not end in .kumiki",
+    {
+      name: "other",
+      make: (path) => mkdirSync(path),
+      refusal: (path) =>
+        `"${path}" is a directory, and only one whose name ends in ".kumiki" is a program`,
+    },
+  ],
 ];
 
 /**
@@ -43,6 +58,25 @@ export function seed(source: string, name = "app.kumiki"): string {
 /** Write `lines`, newline-terminated, to `name` in a fresh temp directory; return its path. */
 export function seedLines(lines: readonly string[], name = "in.kumiki"): string {
   return seed(`${lines.join("\n")}\n`, name);
+}
+
+/** Write a program of several files, each `files` names by its path, to `name` in a fresh temp directory. */
+export function seedFiles(files: Record<string, string>, name = "app.kumiki"): string {
+  const dir = join(tempDir(), name);
+  for (const [path, source] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), source);
+  }
+  return dir;
+}
+
+/** The text of each file of the program directory `dir`, by its path from there. */
+export function readFiles(dir: string): Record<string, string> {
+  return Object.fromEntries(
+    programFilePaths(dir)
+      .sort()
+      .map((path) => [path, read(join(dir, path))]),
+  );
 }
 
 /** Copy `src` into a fresh temp directory, so a write verb can change the copy. */

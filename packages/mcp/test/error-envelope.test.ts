@@ -22,9 +22,15 @@ describe("failure reporting", () => {
   const workdir = useWorkdir();
 
   it.each([
-    ["does not exist", () => undefined],
-    ["is a directory", (path: string) => mkdirSync(path)],
-  ])("every tool that opens a file reports a path that %s in the JSON error envelope, naming it", async (what, make) => {
+    ["does not exist", "none.kumiki", () => {}, (path: string) => `File "${path}" not found`],
+    [
+      "is a directory named as no program is",
+      "src",
+      (path: string) => mkdirSync(path),
+      (path: string) =>
+        `"${path}" is a directory, and only one whose name ends in ".kumiki" is a program`,
+    ],
+  ])("every tool that opens a file reports a path that %s in the JSON error envelope, naming it", async (what, name, make, message) => {
     await withClient(async (client) => {
       const { tools } = await client.listTools();
       const withPath = tools.filter(
@@ -35,7 +41,7 @@ describe("failure reporting", () => {
         expect.arrayContaining(["kumiki_check", "kumiki_fix", "kumiki_auto_patch"]),
       );
       expect(withPath.length).toBeGreaterThan(14);
-      const target = join(workdir.path, "not-a-file.kumiki");
+      const target = join(workdir.path, name);
       make(target);
       for (const t of withPath) {
         const res = await call(client, t.name, {
@@ -46,7 +52,7 @@ describe("failure reporting", () => {
         const parsed = JSON.parse(res.body) as { error?: { kind: string; message: string } };
         expect(parsed.error, t.name).toEqual({
           kind: "error",
-          message: `File "${target}" not found`,
+          message: message(target),
         });
       }
     });

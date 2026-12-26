@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import { threadId } from "node:worker_threads";
+import { programsAround } from "@kumikijs/compiler/node";
 
 export function atomicWriteFileSync(path: string, content: string | Uint8Array): void {
   // Named for the thread, not just the process: worker threads share a pid.
@@ -51,8 +52,20 @@ type Look =
   | { kind: "unopenable"; code: string }
   | { kind: "seen"; lock: LockSighting };
 
+/**
+ * Holds the write lock of the program at `path` while `fn` runs. A file of a program directory is
+ * refused: its log and its ownership locks are the directory's, and the other files name what it holds.
+ */
 export function withWriteLock<T>(path: string, fn: () => T): T {
   const key = resolvePath(path);
+  const program = programsAround(key)
+    .filter((dir) => !fs.existsSync(join(dir, "package.json")))
+    .at(-1);
+  if (program !== undefined) {
+    throw new Error(
+      `"${key}" is one file of the program "${program}": name that directory in its place, whose locks and op log are the program's`,
+    );
+  }
   const depth = heldWriteLocks.get(key);
   if (depth !== undefined) {
     heldWriteLocks.set(key, depth + 1);

@@ -41,9 +41,10 @@
 | HTTP からデータ取得 | [19-effect-http](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/19-effect-http.kumiki) |
 | localStorage に永続化 | [20-effect-storage](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/20-effect-storage.kumiki) |
 | 定期実行（タイマー） | [21-timer](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/21-timer.kumiki) |
+| プログラムを複数のファイルに分ける | [453-program-in-several-files](https://github.com/kumikijs/Kumiki/tree/main/packages/examples/features/453-program-in-several-files.kumiki) |
 | 起動時・画面遷移時の処理 | [23-lifecycle-route-enter](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/23-lifecycle-route-enter.kumiki) |
 
 ## 実アプリで組み合わせを見る
 
 - CRUD + Map + Option: [04-issue-tracker](https://github.com/kumikijs/Kumiki/tree/main/packages/examples/apps/04-issue-tracker)
-- 入れ子データ + カンバン + テーマ: [05-project-management](https://github.com/kumikijs/Kumiki/tree/main/packages/examples/apps/05-project-management)
+- 複数ファイルのプログラム + 入れ子データ + カンバン + テーマ: [05-project-management](https://github.com/kumikijs/Kumiki/tree/main/packages/examples/apps/05-project-management)

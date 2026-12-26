@@ -177,7 +177,7 @@ class Walker {
   }
 
   private addQuoted(layer: RefLayer, str: { value: string; pos: Pos }): void {
-    this.add(layer, str.value, { line: str.pos.line, col: str.pos.col + 1 });
+    this.add(layer, str.value, { ...str.pos, col: str.pos.col + 1 });
   }
 
   typeExpr(t: TypeExpr | undefined): void {

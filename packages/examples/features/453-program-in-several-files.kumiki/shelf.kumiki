@@ -1,0 +1,15 @@
+type Fruit = Apple | Pear
+
+fn fruitName(f: Fruit) -> Text
+   = match f with
+       | Apple -> "apple"
+       | Pear  -> "pear"
+
+tile TakeBtn
+    in=Fruit
+    = button(text="Take " + fruitName($1))
+
+tile Shelf = row(
+        TakeBtn(Apple) {fruit: Apple},
+        TakeBtn(Pear) {fruit: Pear}
+      )

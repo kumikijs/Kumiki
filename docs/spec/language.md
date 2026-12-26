@@ -4,7 +4,7 @@ The seven kinds of definition a Kumiki program is made of, plus the expressions,
 
 ## 1.1 Overall Program Structure
 
-A Kumiki program is a **set of 7 kinds of definitions**. There are no physical file boundaries; each definition is stored in a content-addressable graph as the following 4-tuple:
+A Kumiki program is a **set of 7 kinds of definitions**. Which file holds a definition means nothing to the program ([§1.1.2](#_1-1-2-the-files-of-a-program)); each definition is stored in a content-addressable graph as the following 4-tuple:
 
 ```
 (layer, name, body, content-hash)
@@ -32,6 +32,37 @@ Definitions are unordered and may be forward-referenced. The compiler performs a
 | `app` | Application entry | Declaration |
 
 These seven are the **logic/data/UI core** — what an author must learn to express behavior. Kumiki also has **auxiliary presentational/meta definitions** that sit alongside the seven without expanding that core: `theme` ([Design Tokens](./style.md#_4-2-design-tokens)), `motion` ([The motion definition](./style.md#_4-9-1-the-motion-definition)), and `test` ([Testing](./testing.md)). They are real top-level definitions but are not counted among the seven layers; the production-grammar EBNF above lists only the core.
+
+### 1.1.2 The Files of a Program
+
+A program is written in one `.kumiki` file, or in several. Several are a **directory whose name ends in `.kumiki`**: the program is every `.kumiki` file in it, at any depth.
+
+A file is left out when its name, or the name of a directory it is in there, starts with `.`: editors and operating systems keep their lock and backup files under such names. A symbolic link stands for the file or the directory it leads to, and one that leads to nothing is left out as well.
+
+```
+app.kumiki/
+├── app.kumiki
+├── theme.kumiki
+└── tasks/
+    ├── task.kumiki
+    └── filter.kumiki
+```
+
+A file is not a module. The files make up one set of definitions, as if they were written in one file:
+
+- **One namespace.** A definition is visible in every file by its name, and nothing imports or exports it. Moving a definition to another file changes no reference to it and no hash.
+- **No file is special.** The `app` can be in any of them, and the names of files and directories say nothing to the compiler. How the definitions are divided is up to the author.
+- **A definition is whole in its file.** A definition, a string or a comment does not go on into the next file.
+- **A name is declared once in all of them.** A second definition of a name in its layer is [E0007](./errors.md#e0007-duplicate-definition) and a second `app` is [E0004](./errors.md#e0004-duplicate-app), each reported at the later one with the place of the first.
+- **The files are read in the order of their paths**, compared by UTF-16 code unit. That is the definition order wherever one is observable, such as two reducers of one trigger ([§1.6.4](#_1-6-4-invariants)).
+
+A diagnostic's position is the file, as a path from the directory, and the line and column in it: `tasks/task.kumiki:3:5`.
+
+Everything that takes a `.kumiki` file takes such a directory in its place: the CLI's verbs, the MCP tools' `path` ([AI Editing §9.10](./ai-edit.md#_9-10-filesystem-compatibility-layer)) and an `import` through the Vite plugin ([Runtime §10.8.1](./runtime.md#_10-8-1-vite-plugin-kumikijs-vite)). A file that belongs to the program goes beside the directory as it would beside the file (`app.scenario.json` beside `app.kumiki`), and a path the program itself writes, such as the `load` of an [`episode-test`](./testing.md#_8-6-episode-replay), is one from the directory.
+
+A directory whose name does not end in `.kumiki` is not a program, so that a mistyped path is refused rather than read as the program of whatever `.kumiki` files are under it.
+
+The compiler takes a program as one text. `joinFiles` of `@kumikijs/compiler` makes the text of several files, and `readProgram` of `@kumikijs/compiler/node` reads a path's; the text of one file is that file's.
 
 ---
 

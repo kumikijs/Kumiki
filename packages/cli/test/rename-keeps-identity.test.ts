@@ -202,7 +202,7 @@ describe("patch revert across a rename", () => {
     const before = snapshot(file);
 
     expect(() => patchRevert(file, replace)).toThrowError(
-      `patch revert: ${replace} replaced slot.count, which is no longer in the file: ${removed} removed slot.count; nothing was written`,
+      `patch revert: ${replace} replaced slot.count, which is no longer in the program: ${removed} removed slot.count; nothing was written`,
     );
     expect(snapshot(file)).toEqual(before);
   });
@@ -212,7 +212,7 @@ describe("patch revert across a rename", () => {
     const before = snapshot(file);
 
     expect(() => patchRevert(file, first)).toThrowError(
-      `patch revert: ${first} added slot.count, which is no longer in the file: ${removed} removed slot.count; nothing was written`,
+      `patch revert: ${first} added slot.count, which is no longer in the program: ${removed} removed slot.count; nothing was written`,
     );
     expect(snapshot(file)).toEqual(before);
   });
@@ -226,7 +226,7 @@ describe("patch revert across a rename", () => {
     const before = snapshot(file);
 
     expect(() => patchRevert(file, replace)).toThrowError(
-      `patch revert: ${replace} replaced slot.count, which is no longer in the file: ${removed} removed slot.count; nothing was written`,
+      `patch revert: ${replace} replaced slot.count, which is no longer in the program: ${removed} removed slot.count; nothing was written`,
     );
     expect(snapshot(file)).toEqual(before);
   });
@@ -246,7 +246,7 @@ describe("patch revert across a rename", () => {
     const before = snapshot(file);
 
     expect(() => patchRevert(file, replace)).toThrowError(
-      `patch revert: ${replace} replaced slot.count, which is no longer in the file: ${gave} gave slot.count to another definition; nothing was written`,
+      `patch revert: ${replace} replaced slot.count, which is no longer in the program: ${gave} gave slot.count to another definition; nothing was written`,
     );
     expect(snapshot(file)).toEqual(before);
   });

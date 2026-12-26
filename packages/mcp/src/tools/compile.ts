@@ -22,6 +22,7 @@ import { z } from "zod";
 import {
   absPath,
   capsForInput,
+  programPath,
   readSource,
   runCapabilities,
   sourceCapabilities,
@@ -92,7 +93,7 @@ export function registerCompileTools(tool: RegisterTool): void {
       description: `Parse and typecheck a Kumiki program. Pass \`source\` (text) or \`path\` (file). Returns ok, or a JSON list of diagnostics (codes: docs/spec/errors.md) that is flagged \`isError\` only when one of them has \`severity\` \`"error"\`. ${DIAGNOSTIC_SHAPE} The \`strict*\` toggles surface diagnostics that are hidden by default: \`strictA11y\` (E0701..E0703, E0705, E0706), \`strictIcons\` (E0704), \`strictSelectorId\` (E0212). With \`path\` + \`strictIcons\`, @kumikijs/icons is resolved to widen the icon-name domain; when the package isn't installed, only theme.icons is used.`,
       inputSchema: {
         source: z.string().optional().describe("Full Kumiki source text"),
-        path: z.string().optional().describe("Path to a .kumiki file (relative to cwd)"),
+        path: programPath.optional(),
         capabilities: sourceCapabilities,
         strictA11y: z
           .boolean()
@@ -134,7 +135,7 @@ export function registerCompileTools(tool: RegisterTool): void {
       description: `Compile a Kumiki program to a self-contained JS module (runtime inlined). Pass \`source\` or \`path\`. On success the first content item is a size summary, or with \`includeJs\` the generated JS and nothing else; when the compile reported warnings, a second content item holds them, \`warnings:\` followed by a JSON list of diagnostics, and the build still succeeds. On failure the result is \`isError\` and its one item is \`build failed:\` followed by a JSON list of every diagnostic: the warnings, then the errors that failed it. ${DIAGNOSTIC_SHAPE}`,
       inputSchema: {
         source: z.string().optional(),
-        path: z.string().optional(),
+        path: programPath.optional(),
         includeJs: z.boolean().optional().describe("Return full JS (default: only a summary)"),
         capabilities: sourceCapabilities,
       },
@@ -170,7 +171,7 @@ export function registerCompileTools(tool: RegisterTool): void {
       description: `Mount a Kumiki program in a headless DOM, exercise its UI, and report runtime failures that check/build cannot catch (throws, empty render, unhandled rejections). Pass \`source\` or \`path\`. Run this after check/build — a program can compile yet error or render nothing when actually used. When the compile succeeds, the first content item is the verdict. ${RUN_WARNINGS} ${DIAGNOSTIC_SHAPE}`,
       inputSchema: {
         source: z.string().optional(),
-        path: z.string().optional(),
+        path: programPath.optional(),
         capabilities: runCapabilities,
       },
     },
@@ -203,7 +204,7 @@ export function registerCompileTools(tool: RegisterTool): void {
       description: `Drive a Kumiki app through a scenario and return a per-step trace (slot state, DOM text, errors, emitted effects) plus assertion results. A step whose action could not run — a selector matching nothing, a \`fill\` aimed at an element that holds no text, a control the platform refuses to drive (\`disabled\` refuses any verb that drives a control; \`readonly\` and an editable's \`contenteditable="false"\` refuse the typing alone, so \`fill\` only; \`hover\` is never refused), or a {submit} the form holds back because a bound field fails its validation — reports \`action failed:\` instead of an error, and fails: the action never ran, so that step's state is not a state the app reached through it, and \`errorIncludes\` cannot claim it. Its fault is the step's, not the app's; what the app throws while an action runs is an \`error:\`. This is the substrate for an autonomous generate→run→observe→**fix** loop: write the user's requirements as scenario steps with \`expect\` assertions on state, run, read the trace, then close the loop without a human operating the app — on a failing test, call \`kumiki_auto_patch { apply: true, testName }\` (test-driven, deterministic literal repair); on a compile diagnostic, call \`kumiki_fix { apply: true }\` (rule-based). When the compile succeeds, the trace is the first content item. ${RUN_WARNINGS} ${DIAGNOSTIC_SHAPE}\n\nScenario shape: { steps: [{ label?, do?, expect? }], effects?: { <name>: [{outcome, value}] } }. An action \`do\` is one of: ${SCENARIO_ACTIONS}. {focus} / {blur} / {key} / {hover} dispatch the real DOM event, so a scenario alone verifies the listener wiring a \`ui.<event>\` reducer depends on. An \`expect\` is { noErrors?, errorIncludes?: [..], actionErrorIncludes?: [..], boundaryFired?: bool, state?: {slot: value}, domIncludes?: [..], domExcludes?: [..] } (state uses partial match; keys may be dotted paths; \`errorIncludes\` asserts an error WAS reported, for contracts whose point is that the runtime surfaces something; \`actionErrorIncludes\` asserts the step was REFUSED, for a control the platform will not drive or a {submit} the form held back because a bound field fails its validation; it matches the refusal alone, so a step that ran, or that failed for another reason such as a selector matching nothing, fails rather than claiming one; \`boundaryFired\` asserts whether an \`error-boundary\` caught a panic since the previous step, which \`noErrors\` passes on).`,
       inputSchema: {
         source: z.string().optional(),
-        path: z.string().optional(),
+        path: programPath.optional(),
         scenario: z
           .object({
             steps: z.array(z.record(z.string(), z.unknown())),

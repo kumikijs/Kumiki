@@ -2,10 +2,11 @@
 
 English · [日本語](./README.ja.md)
 
-The largest reference app (~1255 lines). It covers a full range of elements that real apps need: nested data, kanban, and theme switching.
+The largest reference app: about 1,220 lines in 12 files, which [`app.kumiki/`](./app.kumiki/) makes one program. It covers a full range of elements that real apps need: nested data, kanban, and theme switching.
 
 ## What you'll learn
 
+- A program split by feature: `projects/`, `tasks/`, `comments.kumiki` and `theme.kumiki` each hold their own types, slots, effects, reducers and tiles, and refer to each other by name
 - A nested data model of projects / tasks / comments (multi-level `Map` composition)
 - A kanban board and status transitions (`nextStatus`)
 - Parent-child tasks (`parentTaskId: Option<TaskId>`) and cascading on delete

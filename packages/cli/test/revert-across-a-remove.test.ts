@@ -98,7 +98,7 @@ describe("a definition put back by reverting its remove", () => {
       const undone = patchRevert(file, second);
       removeDef(file, "slot.total", false);
       expect(() => patchRevert(file, replace)).toThrowError(
-        `patch revert: ${replace} replaced slot.count, which is no longer in the file: ${undone} removed slot.count; nothing was written`,
+        `patch revert: ${replace} replaced slot.count, which is no longer in the program: ${undone} removed slot.count; nothing was written`,
       );
     });
 
@@ -124,7 +124,7 @@ describe("a definition put back by reverting its remove", () => {
     const before = snapshot(file);
 
     expect(() => patchRevert(file, onOther)).toThrowError(
-      `patch revert: ${onOther} replaced slot.count, which is no longer in the file: ${removeOther} removed slot.count; nothing was written`,
+      `patch revert: ${onOther} replaced slot.count, which is no longer in the program: ${removeOther} removed slot.count; nothing was written`,
     );
     expect(snapshot(file)).toEqual(before);
     patchRevert(file, replace);
@@ -137,7 +137,7 @@ describe("a definition put back by reverting its remove", () => {
     const before = snapshot(file);
 
     expect(() => patchRevert(file, replace)).toThrowError(
-      `patch revert: ${replace} replaced slot.count, which is no longer in the file: ${again} removed slot.count; nothing was written`,
+      `patch revert: ${replace} replaced slot.count, which is no longer in the program: ${again} removed slot.count; nothing was written`,
     );
     expect(snapshot(file)).toEqual(before);
   });
@@ -150,7 +150,7 @@ describe("a definition put back by reverting its remove", () => {
     const before = snapshot(file);
 
     expect(() => patchRevert(file, replace)).toThrowError(
-      `patch revert: ${replace} replaced slot.count, which is no longer in the file: ${remove} removed slot.count; nothing was written`,
+      `patch revert: ${replace} replaced slot.count, which is no longer in the program: ${remove} removed slot.count; nothing was written`,
     );
     expect(snapshot(file)).toEqual(before);
   });
@@ -163,7 +163,7 @@ describe("a definition put back by reverting its remove", () => {
     rewriteLogEntry(file, remove, (e) => {
       delete e["op-id"];
     });
-    expect(() => patchRevert(file, replace)).toThrowError(/which is no longer in the file/);
+    expect(() => patchRevert(file, replace)).toThrowError(/which is no longer in the program/);
     expect(view(file, "slot.count")).toBe("slot count : Int = 99");
   });
 

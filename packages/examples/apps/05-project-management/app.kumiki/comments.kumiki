@@ -1,0 +1,99 @@
+# Comments on a task.
+
+type CommentId = nominal Text where uuid
+
+type Comment = {
+    id: CommentId,
+    taskId: TaskId,
+    author: Text,
+    body: Text,
+    createdAt: Time
+}
+
+slot comments : Map(CommentId, Comment) = {}
+
+slot commentDraft : Text = ""
+
+effect loadComments cap=storage.read
+                    in=Unit
+                    out=Result(Option(Map(CommentId, Comment)), Text)
+                    policy=once
+                    map-request={key: "pm.comments", decode: Decoder.Json(Map(CommentId, Comment))}
+
+effect saveComments cap=storage.write
+                    in=Map(CommentId, Comment)
+                    out=Result(Unit, Text)
+                    policy=debounce(300ms)
+                    map-request={key: "pm.comments", value: $1}
+
+fn commentsForTask(cs: Map(CommentId, Comment), tid: TaskId) -> List(CommentId)
+   = cs.entries
+       .filter($2.taskId == tid)
+       .sort-by($2.createdAt.to-ms)
+       .map($1)
+
+reducer commentsLoaded
+    on=loadComments.ok($m, _)
+    do= comments := $m.get-or({})
+
+reducer commentsLoadFailed on=loadComments.err(_, _) do= comments := {}
+
+reducer addComment
+    on=ui.submit(AddCommentForm)
+    do= match routeTaskId(route) with
+            | None      -> ()
+            | Some(tid) -> if commentDraft.trim.is-empty
+                           then ()
+                           else { let cid = CommentId.fresh();
+                                  comments[cid] := {
+                                      id: cid,
+                                      taskId: tid,
+                                      author: "Me",
+                                      body: commentDraft.trim,
+                                      createdAt: now
+                                  };
+                                  commentDraft := "";
+                                  emit saveComments(comments) }
+
+reducer deleteComment
+    on=ui.click(DeleteCommentBtn)
+    do= comments := comments.remove($el.commentId)
+        emit saveComments(comments)
+
+tile DeleteCommentBtn    = button(text="Delete") {variant: "ghost", color: "danger"}
+
+tile CommentItem
+    in=CommentId
+    = card(
+        column(
+          row(
+            text(comments[$1].author) {weight: "bold", size: "sm"},
+            text(formatDateTime(comments[$1].createdAt)) {color: "muted", size: "sm"},
+            DeleteCommentBtn {commentId: $1}
+          ) {justify: "between", align: "center"},
+          text(comments[$1].body))
+        {gap: "xs"}
+      ) {pad: "sm", bg: "surface"}
+
+tile CommentDraftInput = textarea(bind=commentDraft, placeholder="Write a comment...", rows=3, id="comment-draft", aria-label="Comment")
+
+tile AddCommentForm
+    = form(
+        column(
+          CommentDraftInput,
+          button(text="Post comment", type="submit") {bg: "primary"}
+        ) {gap: "sm"}
+      )
+
+tile CommentsSection
+    in=TaskId
+    = column(
+        heading("Comments") {size: "md"},
+        if commentsForTask(comments, $1).is-empty
+          then text("No comments yet") {color: "muted", size: "sm"}
+          else column(
+                 for cid in commentsForTask(comments, $1)
+                   CommentItem(cid) {key: cid.show}
+               ) {gap: "xs"},
+        AddCommentForm
+      ) {gap: "sm"}

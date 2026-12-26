@@ -1,4 +1,4 @@
-import type { KumikiError, RegisteredCapabilities } from "@kumikijs/compiler";
+import { type KumikiError, placeOf, type RegisteredCapabilities } from "@kumikijs/compiler";
 import { formatDiagnostic } from "./diagnostic.ts";
 import { applyFixPlan, type FixApplyResult, planFix } from "./fix/compile.ts";
 import { type FixFromTestOutcome, runFixFromTest } from "./fix/from-test.ts";
@@ -50,9 +50,7 @@ export function rollbackLine(r: {
       // The lock's own message goes to stderr (`lockRefusal`), as the write verbs print it.
       return "(auto-patch rolled back — a definition it changes is locked by another agent)";
     case "introduced": {
-      const where = r.blocked.introduced
-        .map((e) => `${e.code}@${e.pos.line}:${e.pos.col}`)
-        .join(", ");
+      const where = r.blocked.introduced.map((e) => `${e.code}@${placeOf(e.pos)}`).join(", ");
       return `(auto-patch rolled back — the re-check reported ${where}, which it did not before)`;
     }
     default:

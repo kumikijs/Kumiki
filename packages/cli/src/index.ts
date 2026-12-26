@@ -93,6 +93,7 @@ export {
   directDeps,
   findReferences,
   LAYERS,
+  linesInFile,
   listDefs,
   load,
   requireSourceFile,

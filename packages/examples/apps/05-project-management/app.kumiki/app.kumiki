@@ -1,0 +1,44 @@
+# The app: its routes, what it loads as it starts, the bar on top of every page, and the page for a path that has none.
+
+slot ready : Bool = false
+
+reducer boot
+    on=app.start
+    do= emit loadProjects()
+        emit loadTasks()
+        emit loadComments()
+        emit loadTheme()
+
+tile TopNav
+    = row(
+        link(to="/") {text: "Projects"},
+        link(to="/settings") {text: "Settings"},
+        ThemeToggleBtn)
+      {gap: "md", justify: "between", pad: "md", bg: "surface"}
+
+tile NotFound
+    = page(
+        TopNav,
+        column(
+          heading("404") {size: "xxl"},
+          text("Page not found") {color: "muted"},
+          link(to="/") {text: "Back to projects"}
+        ) {pad: "lg", gap: "md", align: "center"}
+      )
+
+app ProjectManagement
+    caps   = [storage.read, storage.write, nav.push, nav.replace, notification.show]
+    routes = {
+        "/"                              -> ProjectsPage,
+        "/projects/:id"                  -> ProjectPage,
+        "/projects/:id/new-task"         -> NewTaskPage,
+        "/projects/:id/tasks/:taskId"    -> TaskDetailPage,
+        "/settings"                      -> SettingsPage,
+        "/404"                           -> NotFound
+    }
+    init   = []
+    theme  = themeName
+    meta   = {
+        title: "Kumiki PM",
+        description: "Project management tool built with Kumiki"
+    }

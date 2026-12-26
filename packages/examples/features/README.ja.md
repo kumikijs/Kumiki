@@ -4,7 +4,7 @@
 
 1 ファイル 1 機能の最小例です。各ファイルはそれだけで完結した動く Kumiki アプリで、CI でパース・型検査・ビルドを検証しています。
 
-以下の表はトピック別に選んだ案内で、ディレクトリの一覧ではありません。ここにある example 全体の一覧は [spec インデックス](../../../docs/ja/spec/index.md)の examples 表にあります。その表が `packages/examples/features/` の `.kumiki` ファイルをちょうど並べていないと、CI が実行するドキュメントのビルドが失敗します。
+以下の表はトピック別に選んだ案内で、ディレクトリの一覧ではありません。ここにある example 全体の一覧は [spec インデックス](../../../docs/ja/spec/index.md)の examples 表にあります。その表が `packages/examples/features/` の `.kumiki` ファイルとプログラムのディレクトリをちょうど並べていないと、CI が実行するドキュメントのビルドが失敗します。
 
 ## 言語コア
 
@@ -20,6 +20,7 @@
 | [04-record-and-copy](./04-record-and-copy.kumiki) | レコード型と `.copy(field=value)` 不変更新 |
 | [05-pure-fn](./05-pure-fn.kumiki) | 純粋関数 `fn`（slot を読まない） |
 | [06-if-expression](./06-if-expression.kumiki) | 値としての `if ... then ... else` |
+| [453-program-in-several-files](./453-program-in-several-files.kumiki) | 名前が `.kumiki` で終わるディレクトリは 1 つのプログラム。中のファイルは import なしで 1 つのネームスペースを共有する |
 
 ## コレクション・標準ライブラリ
 

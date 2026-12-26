@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { RegisteredCapabilities } from "@kumikijs/compiler";
-import { parseEpisodeLogText } from "@kumikijs/compiler/node";
+import { parseEpisodeLogText, readProgram } from "@kumikijs/compiler/node";
 import {
   type EnvDrift,
   type EpisodeLogEntry,
@@ -181,7 +181,7 @@ export async function replayCmd(
   opts: ReplayCmdOptions,
 ): Promise<void> {
   await ensureDom();
-  const source = readFileSync(kumikiPath, "utf8");
+  const source = readProgram(kumikiPath);
   const { app, warnings } = await compileForLoad(source, capabilities, { sourcePath: kumikiPath });
   printWarnings(source, warnings);
 

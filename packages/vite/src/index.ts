@@ -1,21 +1,37 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   type CompileResult,
   compile,
   generateDts,
+  type KumikiError,
   LexError,
   ParseError,
   type Pos,
+  placeOf,
 } from "@kumikijs/compiler";
 import {
   type CapabilityLookup,
   CapabilityManifestError,
+  isProgramDirectory,
   nodeRuntimeBundleReader,
+  programFilePaths,
+  programsAround,
+  readProgram,
   resolveBuiltinIcons,
   resolveCapabilityManifest,
 } from "@kumikijs/compiler/node";
-import { normalizePath, type Plugin, type Rollup } from "vite";
+import * as vite from "vite";
+import {
+  type Environment,
+  normalizePath,
+  type Plugin,
+  type ResolvedConfig,
+  type Rollup,
+  type ViteDevServer,
+} from "vite";
+import { type ImportRules, importedDirectory } from "./program-import.ts";
 import { undecodablePathFallback } from "./spa-fallback.ts";
 
 export type KumikiPluginOptions = {
@@ -85,6 +101,59 @@ function kumikiFile(id: string): string | null {
   return VITE_QUERY_RE.test(id.slice(q)) ? null : file;
 }
 
+/** The module ids of the program directories `file` is one of the files of. */
+const programsOf = (file: string): string[] => programsAround(file).map(normalizePath);
+
+/** Whether a module is one that the server runs, which the hook's options say before Vite had environments. */
+function isForServer(
+  environment: Environment | undefined,
+  options: { ssr?: boolean | undefined } | undefined,
+): boolean {
+  return environment === undefined
+    ? options?.ssr === true
+    : environment.config.consumer === "server";
+}
+
+/** Whether the page may be given what is at `path`, which `server.fs` says. */
+function isServed(server: ViteDevServer, path: string): boolean {
+  // Not every release of Vite 5 has the newer of the two, and none takes it a configuration.
+  return server.environments === undefined
+    ? vite.isFileServingAllowed(path, server)
+    : vite.isFileLoadingAllowed(server.config, path);
+}
+
+/**
+ * How `config` resolves an import, in `environment`. Vite writes the condition of its mode as both
+ * of the modes, and takes `import` as given. Before it had environments, it took more as given.
+ */
+function importRules(
+  config: ResolvedConfig,
+  environment: Environment | undefined,
+  forServer: boolean,
+): ImportRules {
+  const conditions = environment?.config.resolve.conditions ?? [
+    "development|production",
+    "module",
+    forServer ? "node" : "browser",
+    ...config.resolve.conditions,
+  ];
+  const mode = config.isProduction ? "production" : "development";
+  return {
+    root: config.root,
+    conditions: [...conditions.map((c) => (c === "development|production" ? mode : c)), "import"],
+    preserveSymlinks: config.resolve.preserveSymlinks,
+  };
+}
+
+/** Every module graph `server` keeps: one an environment, and one in all before Vite had environments. */
+function moduleGraphsOf(
+  server: Pick<ViteDevServer, "moduleGraph"> & Partial<Pick<ViteDevServer, "environments">>,
+): Array<{ onFileChange(file: string): void }> {
+  return server.environments === undefined
+    ? [server.moduleGraph]
+    : Object.values(server.environments).map((environment) => environment.moduleGraph);
+}
+
 /**
  * Where this plugin's own copy of the runtime lives — the fallback for a project that installed `@kumikijs/vite` alone.
  * `@kumikijs/runtime` is a dependency of this package, so it is always on disk; under a strict node_modules layout it is not resolvable *from the project*, and without this the generated `import` would simply fail.
@@ -102,9 +171,20 @@ function pluginLocalRuntime(ctx: Rollup.PluginContext): string | null {
  * Where a diagnostic sits, in the form Rollup and Vite read it.
  * The compiler counts columns from 1, as `kumiki check` prints them; Rollup's `loc.column` counts from 0 (its `line` counts from 1), and Vite's code frame adds it to the offset of the line's start.
  * Every located report goes through here so the overlay's caret lands on the character the compiler named.
+ * In a program of several files it is in the one the compiler names, not in the directory.
  */
 function locOf(file: string, pos: Pos): { file: string; line: number; column: number } {
-  return { file, line: pos.line, column: pos.col - 1 };
+  const column = pos.col - 1;
+  if (pos.file === undefined) return { file, line: pos.line, column };
+  return { file: join(file, pos.file.path), line: pos.file.line, column };
+}
+
+/**
+ * A diagnostic as `kumiki check` words it. The place is in the words too: a build shows `loc` after
+ * the module's id, which for a program in several files is the directory and not the file.
+ */
+function worded(d: KumikiError): string {
+  return `${d.code} ${d.kind} at ${placeOf(d.pos)}: ${d.message}`;
 }
 
 /**
@@ -125,21 +205,69 @@ function reportThrown(ctx: Rollup.PluginContext, e: unknown, file: string): neve
 
 export function kumiki(options: KumikiPluginOptions = {}): Plugin {
   const bundle = options.bundle ?? false;
+  let config: ResolvedConfig | undefined;
+  let server: ViteDevServer | undefined;
   return {
     name: "vite-plugin-kumiki",
     enforce: "pre",
+    configResolved(resolved) {
+      config = resolved;
+    },
     config() {
       // A project with two copies of the runtime on disk (its own install plus a nested one) would otherwise bundle both; the resolution below only guarantees that the compiled module and the app agree.
       return { resolve: { dedupe: [RUNTIME_SPECIFIER] } };
     },
     // A returned function installs after Vite's HTML fallback and before the middleware that serves HTML, so its rewrite is still served.
-    configureServer: undecodablePathFallback,
+    configureServer(devServer) {
+      server = devServer;
+      return undecodablePathFallback(devServer);
+    },
     configurePreviewServer: undecodablePathFallback,
     async resolveId(source, importer, opts) {
-      if (source !== RUNTIME_SPECIFIER) return null;
+      if (source !== RUNTIME_SPECIFIER) {
+        const written = kumikiFile(source);
+        if (written === null || config === undefined) return null;
+        const directory = importedDirectory(
+          written,
+          importer,
+          importRules(config, this.environment, isForServer(this.environment, opts)),
+        );
+        return directory === null ? null : normalizePath(directory);
+      }
       // The project's own resolution wins, so the app and the compiled module share one copy; this only answers when there is nothing to share.
       const own = await this.resolve(source, importer, { ...opts, skipSelf: true });
       return own ? null : pluginLocalRuntime(this);
+    },
+    load(id, opts) {
+      const directory = kumikiFile(id);
+      if (directory === null || !isProgramDirectory(directory)) return null;
+      // Vite asks this of a file it reads itself, for a page and not for code that the server runs.
+      if (
+        server !== undefined &&
+        !isForServer(this.environment, opts) &&
+        !isServed(server, directory)
+      ) {
+        return null;
+      }
+      for (const file of programFilePaths(directory)) this.addWatchFile(join(directory, file));
+      // A file the program gets later is not one of those. To the dev server a watched file is also
+      // an import of the module, and this module would be importing itself.
+      if (server === undefined) this.addWatchFile(directory);
+      else server.watcher.add(directory);
+      return readProgram(directory);
+    },
+    // The module of a program directory is the directory's, so Vite finds none for a file of it.
+    watchChange(id) {
+      if (server === undefined) return;
+      for (const directory of programsOf(id)) {
+        for (const graph of moduleGraphsOf(server)) graph.onFileChange(directory);
+      }
+    },
+    hotUpdate({ file, modules }) {
+      const programs = programsOf(file).flatMap((dir) => [
+        ...(this.environment.moduleGraph.getModulesByFile(dir) ?? []),
+      ]);
+      return programs.length === 0 ? undefined : [...new Set([...modules, ...programs])];
     },
     async transform(code, id) {
       const file = kumikiFile(id);
@@ -186,12 +314,12 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
       // Emitted before the error bail-out: `this.error` throws, and warnings found alongside a fatal error would be lost.
       for (const w of first.warnings) {
         this.warn({
-          message: `${w.code} ${w.kind}: ${w.message}`,
+          message: worded(w),
           loc: locOf(file, w.pos),
         });
       }
       if (first.kind !== "ok") {
-        const detail = first.errors.map((e) => `  ${e.code} ${e.message}`).join("\n");
+        const detail = first.errors.map((e) => `  ${worded(e)}`).join("\n");
         const message = `Kumiki compile failed (${file}):\n${detail}`;
         const head = first.errors[0];
         this.error({ message, id: file, ...(head ? { loc: locOf(file, head.pos) } : {}) });

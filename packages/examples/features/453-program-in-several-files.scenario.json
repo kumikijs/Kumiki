@@ -1,0 +1,33 @@
+{
+  "steps": [
+    {
+      "label": "the app shows the tiles of two other files",
+      "expect": {
+        "noErrors": true,
+        "state": { "basket": [] },
+        "domIncludes": ["Take apple", "Take pear", "basket: ", "Empty"]
+      }
+    },
+    {
+      "label": "a click on one file's button runs the reducer of another",
+      "do": { "clickText": "Take pear" },
+      "expect": {
+        "state": { "basket": [{ "_tag": "Pear" }] },
+        "domIncludes": ["basket: pear"]
+      }
+    },
+    {
+      "label": "and the next one adds to what it left",
+      "do": { "clickText": "Take apple" },
+      "expect": {
+        "state": { "basket": [{ "_tag": "Pear" }, { "_tag": "Apple" }] },
+        "domIncludes": ["basket: pear, apple"]
+      }
+    },
+    {
+      "label": "the basket is emptied",
+      "do": { "clickText": "Empty" },
+      "expect": { "state": { "basket": [] }, "domExcludes": ["pear, apple"] }
+    }
+  ]
+}

@@ -36,7 +36,7 @@ function patchRevertLocked(path: string, opId: string, options: OpLogOptions): s
           : `${by["op-id"]} gave ${q} to another definition`,
       );
       throw new Error(
-        `patch revert: ${opId} ${did} ${gone.map((g) => g.q).join(", ")}, which ${gone.length === 1 ? "is" : "are"} no longer in the file: ${how.join(", ")}; nothing was written`,
+        `patch revert: ${opId} ${did} ${gone.map((g) => g.q).join(", ")}, which ${gone.length === 1 ? "is" : "are"} no longer in the program: ${how.join(", ")}; nothing was written`,
       );
     }
     return followed.map((f) => ("now" in f ? f.now : f.q));
@@ -86,14 +86,22 @@ function placedDefs(log: OpLogEntry[], idx: number): [RestoredDef, ...RestoredDe
   const recorded = log[idx]!.bodies ?? [];
   const members = new Set(recorded.map((d) => `${d.layer}.${d.name}`));
   const placed: RestoredDef[] = [];
-  for (const { layer, name, body, text, after, gap, last } of recorded) {
+  for (const { layer, name, body, file, text, after, gap, last } of recorded) {
     if (text === undefined || gap === undefined) return undefined;
     // A member goes back with it, so the one it followed is in the file by then.
     const places =
       after !== undefined && members.has(after)
         ? [{ after, gap }]
         : placesFrom(log, idx, after, gap);
-    placed.push({ layer, name, body, text, last: last === true, places });
+    placed.push({
+      layer,
+      name,
+      body,
+      ...(file === undefined ? {} : { file }),
+      text,
+      last: last === true,
+      places,
+    });
   }
   const [first, ...rest] = placed;
   return first === undefined ? undefined : [first, ...rest];
@@ -174,7 +182,7 @@ function removedDefs(
     const [layer, name] = splitQname(q);
     const logged = priorBody(log, idx, layer, name);
     if (logged === undefined) missing.push(q);
-    else defs.push({ layer, name, body: bodyFor(logged, q) });
+    else defs.push({ ...logged, layer, name, body: bodyFor(logged, q) });
   }
   const [first, ...rest] = defs;
   if (missing.length > 0 || first === undefined) {

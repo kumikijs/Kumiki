@@ -64,7 +64,7 @@ Private packages:
 
 | Package | Role |
 |---|---|
-| `@kumikijs/examples` | `features/` (one feature per file) and `apps/` (size-ordered apps), each optionally with `.scenario.json` / `.http.json` / `.browser.json` beside it. `src/index.ts` exports their paths (`feature(name)`, `app(name)`, `allFiles()`, `scenarioCases()`, …) — tests import fixtures from here instead of walking relative paths. |
+| `@kumikijs/examples` | `features/` (one feature per file) and `apps/` (size-ordered apps), each a `.kumiki` file or a program directory of that name, optionally with `.scenario.json` / `.http.json` / `.browser.json` beside it. `src/index.ts` exports their paths (`feature(name)`, `app(name)`, `allFiles()`, `scenarioCases()`, …) — tests import fixtures from here instead of walking relative paths. |
 | `@kumikijs/tests` | Integration tests that need compiler + runtime + CLI together, in `src/`. The `examples-<n>.test.ts` shards compile, smoke and mount every example and run its test blocks; the `scenarios-<n>.test.ts` shards run every scenario. |
 | `@kumikijs/e2e` | Real-browser tier (Playwright/Chromium), runs the `.browser.json` fixtures. |
 | `@kumikijs/benchmarks` | Learning-cost, token and bundle-size benchmarks. Baseline sources there are frozen inputs — never reformat them. |
