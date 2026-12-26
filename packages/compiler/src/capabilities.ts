@@ -262,6 +262,26 @@ export const BUILTIN_EFFECT_CAPS: ReadonlyMap<string, string | null> = new Map(
 
 export type CapabilityManifest = { capabilities: string[] };
 
+/** The capabilities registered for a `.kumiki` file, and where they were looked for. */
+export type CapabilityLookup = {
+  /** The directories consulted, nearest first. */
+  searched: string[];
+} & (
+  | {
+      manifestPath: string;
+      capabilities: string[];
+      /** The manifest is above the source, and no `package.json` is beside it or above it. */
+      outsideProject: boolean;
+    }
+  | { manifestPath: null; capabilities: [] }
+);
+
+/**
+ * The capabilities `app.caps` accepts beside the standard ones. A lookup also lets a diagnostic
+ * about one name the manifest it came from; a list is for a program that has no file.
+ */
+export type RegisteredCapabilities = readonly string[] | CapabilityLookup;
+
 export type ManifestResult =
   | { ok: true; manifest: CapabilityManifest }
   | { ok: false; error: string };
