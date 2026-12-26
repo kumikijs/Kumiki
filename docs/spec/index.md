@@ -135,6 +135,7 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | [W0218](./errors.md#w0218-shadowed-sub-route-warning) | `shadowed-sub-route` | tile | routing |
 | [W0219](./errors.md#w0219-unreachable-nested-arm-warning) | `unreachable-nested-arm` | type | core |
 | [W0220](./errors.md#w0220-unproven-type-match-warning) | `unproven-type-match` | all | core |
+| [W0221](./errors.md#w0221-test-verifies-nothing-warning) | `test-verifies-nothing` | effect | testing |
 | [W0222](./errors.md#w0222-unread-prop-warning) | `unread-prop` | tile | stdlib |
 | [E0301](./errors.md#e0301-missing-capability) | `missing-capability` | effect | stdlib |
 | [E0302](./errors.md#e0302-unknown-capability) | `unknown-capability` | app | stdlib |
