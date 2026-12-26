@@ -192,7 +192,7 @@ describe("E0113 reads the tiles the body renders", () => {
 
   it("reports a helper in a named argument as E0113, its name as E0116", () => {
     // Written as a value, a tile's name is a variant tag no union declares.
-    expect(codes(OUTLET, `page(column(x=Outlet))`)).toEqual(["E0116", "E0113"]);
+    expect(codes(OUTLET, `page(column(class=Outlet))`)).toEqual(["E0116", "E0113"]);
   });
 
   it("reports an outlet only in the sub-route target as E0113", () => {

@@ -1,5 +1,5 @@
 import type { NumberLiteral, Pos, Refinement, RefinementNumber, TypeExpr } from "../ast.ts";
-import { REFINEMENT_PREDS } from "../refinements.ts";
+import { isRefinementPred } from "../refinements.ts";
 import { isPrimTypeName } from "../stdlib-types.ts";
 import { ParseError, TokenStream } from "./token-stream.ts";
 
@@ -128,7 +128,7 @@ export class TypeParser extends TokenStream {
   protected parseRefinement(): Refinement {
     const t = this.eat("ident");
     const name = t.value;
-    if (!REFINEMENT_PREDS.has(name)) {
+    if (!isRefinementPred(name)) {
       throw new ParseError(`Unknown refinement predicate "${name}"`, t.pos);
     }
     const args: (number | string)[] = [];

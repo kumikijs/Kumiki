@@ -7,7 +7,7 @@ fn fruitName(f: Fruit) -> Text
 
 tile TakeBtn
     in=Fruit
-    = button(text="Take " + fruitName($1), label="take " + fruitName($1))
+    = button(text="Take " + fruitName($1))
 
 tile Shelf = row(
         TakeBtn(Apple) {fruit: Apple},

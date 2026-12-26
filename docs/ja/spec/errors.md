@@ -1548,6 +1548,16 @@ tile の木が、その中のユーザー tile を展開すると 256 段より�
 >
 > `"onBlur" on details() is dropped — the runtime listens for "blur" on a details's <details>, and the "blur" its <summary> fires does not bubble to the <details>. Put it on button / editable / input / link / scroll / select / slider / textarea / video, or subscribe with a reducer's on=ui.blur(<Tile>) on a tile that takes focus itself`
 
+focus を受けないほかのタイルも、`onFocus` / `onBlur` を同じく捨てる。コンテナの中の control は focus を受けるが、どちらのイベントもコンテナへはバブルしないので、`box(Field, onFocus=r)` が `r` を実行することはない。ここでは `route-outlet` もコンテナである。route が名指すタイルは、outlet 自身の要素の中に描画される:
+
+> `"onFocus" on box() is dropped — a box takes no focus, and the "focus" of a tile inside it does not bubble to it. Put it on button / editable / input / link / scroll / select / slider / textarea / video, or subscribe with a reducer's on=ui.focus(<Tile>) on a tile that takes focus itself`
+>
+> `"onBlur" on text() is dropped — a text takes no focus. Put it on button / editable / input / link / scroll / select / slider / textarea / video, or subscribe with a reducer's on=ui.blur(<Tile>) on a tile that takes focus itself`
+
+`keydown` はバブルするので、`onKeyDown` は、control・`check`・`details`・`scroll` のように focus を受けるものがどの深さにでもあるタイルで実行される。focus を受けるものを何も描画しないタイルに書いたときに報告する:
+
+> `"onKeyDown" on <tile>() is dropped — <tile> renders nothing that takes focus, so no key is pressed in it (observed in it: <kinds>). Put it on button / check / editable / input / link / radio / select / slider / switch / textarea / video, or subscribe with a reducer's on=ui.key(<Tile>) on a tile that takes focus itself`
+
 **user tile** にも同じ問いを立て、2 つ目の形で答える。user tile に書かれたハンドラは、その tile が描画するノードにマージされる（[§1.7.3](./language.md#_1-7-3-event-handler-props)）ので、発火するかどうかは何を描画するかで決まる — `tile Inner = box(text("clickme"))` に対する `Inner(onClick=open)` は、描画はされるが何も配線されない。まさにこの警告が存在する理由の失敗である。ほかに気づける層が無い：この警告は非致命なので `check` は 0 で終了し（`ok (1 warning)`）、`build` も emit を出し、`smoke` から見えるのは「正しく描画され、クリックする対象が無い」タイルでしかない。
 
 > `"<handler>" on <tile>() is dropped — <tile> renders nothing that fires it (observed in body: <kinds>). Put it on <tiles>, or subscribe with a reducer's on=ui.<event>(<Tile>)`
@@ -1556,7 +1566,7 @@ body の kind がイベントを発火するのに、そのレンダラがハン
 
 > `"onClick" on Inner() is dropped — Inner renders nothing that calls it: a box / text fires "click", and its renderer never calls onClick (observed in body: box, text). Put it on button / check / radio / switch, or subscribe with a reducer's on=ui.<event>(<Tile>)`
 
-`onFocus` / `onBlur` で、root のすべての kind が上の包まれた control である場合は、それらについての W0212 の節を 3 つ目の形で述べる:
+`onFocus` / `onBlur` で、root のどの kind も自身では focus を受けない場合は、それらについての上の節を 3 つ目の形で述べる:
 
 > `"<handler>" on <tile>() is dropped — <tile> renders nothing at its root where "<event>" reaches it: <clauses> (observed at its root: <kinds>). Put it on <tiles>, or subscribe with a reducer's on=ui.<event>(<Tile>) on a tile that takes focus itself`
 
@@ -1564,11 +1574,11 @@ body の kind がイベントを発火するのに、そのレンダラがハン
 
 > `"onFocus" on Inner() is dropped — Inner renders nothing at its root where "focus" reaches it: the runtime listens for "focus" on a check's <label>, and the "focus" its <input> fires does not bubble to the <label> (observed at its root: check). Put it on button / editable / input / link / scroll / select / slider / textarea / video, or subscribe with a reducer's on=ui.focus(<Tile>) on a tile that takes focus itself`
 
-`<kinds>` は tile の描画ツリーを辿って集めたもので、これは [W0212](#w0212-ui-event-tile-mismatch-warning) が使うのと同じ走査である。ただし本体内で呼ばれた tile の `error-boundary` フォールバックには入らない: そのフォールバックは、呼び出し側に書いたハンドラなしで描画される。報告するのは、そのツリーのどこにもハンドラを呼ぶ種類が無い場合だけ。これは意図的に控えめである：prop が着地するのはその tile の **root** ノードなので、`tile Card = box(button(...))` もハンドラを捨てるが、この検査は root かその下かを問わずツリーのどこかの種類がハンドラを呼ぶかを問うため報告しない。`onFocus` / `onBlur` は root だけに問う。ランタイムはそれらを root の要素に付け、`focus` と `blur` は内側のどこからもそこへバブルしないので、root より下の種類はそれらを実行できない。root のすべての種類が、包む要素にイベントが届かない包まれた control であるとき報告する：`tile Faq = details(summary="Q", text("a"))` は `Faq(onFocus=r)` で報告し、`tile Row = row(check(value=done))` は報告しない。`row` が focus を受けるかは問わないからである（後述）。逆に、報告するものはすべて確実に捨てられる。
+`<kinds>` は tile の描画ツリーを辿って集めたもので、これは [W0212](#w0212-ui-event-tile-mismatch-warning) が使うのと同じ走査である。ただし本体内で呼ばれた tile の `error-boundary` フォールバックには入らない: そのフォールバックは、呼び出し側に書いたハンドラなしで描画される。報告するのは、そのツリーのどこにもハンドラを呼ぶ種類が無い場合だけ。これは意図的に控えめである：prop が着地するのはその tile の **root** ノードなので、`tile Card = box(button(...))` もハンドラを捨てるが、この検査は root かその下かを問わずツリーのどこかの種類がハンドラを呼ぶかを問うため報告しない。`onFocus` / `onBlur` は root だけに問う。ランタイムはそれらを root の要素に付け、`focus` と `blur` は内側のどこからもそこへバブルしないので、root より下の種類はそれらを実行できない。root のどの種類も自身では focus を受けないとき報告する：`tile Faq = details(summary="Q", text("a"))` は `Faq(onFocus=r)` で、`tile Row = row(input(bind=name))` も `Row(onFocus=r)` で報告する。`onKeyDown` は、中にある tile のフォールバックも含めて、その tile が描画するものすべてに問う。どこで押したキーも root へバブルするからである。逆に、報告するものはすべて確実に捨てられる。
 
-走査が種類を 1 つも見つけられなかった場合は報告しない — その tile の root 自体が、builtin でも宣言済み tile でもない名前である場合（`tile Inner = Nope()`、あるいは循環 `tile Inner = Inner()`）で、走査は何も学べていない。W0212 も同じ空の答えを前にして黙る。これらの形にはそれぞれの符号がある（[E0005](#e0005-tile-cycle)、[E0105](#e0105-undef-tile)）。解決できない名前が解決可能な body の**内側**にある場合（`tile Inner = box(Nope())`）は別の話で、その周囲の種類は root についての正しい答えなので、W0213 は解決できない部分を名指す符号と並んで報告される。
+走査が種類を 1 つも見つけられなかった場合は報告しない — その tile の root 自体が、builtin でも宣言済み tile でもない名前である場合（`tile Inner = Nope()`、あるいは循環 `tile Inner = Inner()`）で、走査は何も学べていない。W0212 も同じ空の答えを前にして黙る。これらの形にはそれぞれの符号がある（[E0005](#e0005-tile-cycle)、[E0105](#e0105-undef-tile)）。そのような名前が root の分岐の 1 つである場合（`tile Inner = if open then box(Field) else Nope()`）も、ハンドラがそこで何に着地するかが分からないので報告しない。`onKeyDown` では、フォールバックも含めて、タイルが描画するもののどこにあっても（`box(Nope(), onKeyDown=r)`）報告しない。キーがその中で押されうるからである。ほかのハンドラでは、解決できない名前が解決可能な body の**内側**にある場合（`tile Inner = box(Nope())`）は別の話で、その周囲の種類は root についての正しい答えなので、W0213 は解決できない部分を名指す符号と並んで報告される。
 
-`onKeyDown` / `onMouseEnter` / `onFocus` / `onBlur` は、それ以外では報告しない。ランタイムはタイルが生成した要素にリスナをそのまま付けるので、決め手はイベントがその要素に届くかどうかであり、答えが記録されている kind は上の包まれた control である。`keydown` は `<label>` にも `<details>` にもバブルするので、`onKeyDown` は 4 つすべてで実行され、`details` ではパネルで押したキーもすべて受け取る。`scroll` でも中で押したキーをすべて受け取る。フォーカス可能でない kind、つまりコンテナ（`row`）や葉（`text`）では `focus` と `blur` は発火せず、`keydown` がコンテナに届くのはフォーカス可能な子孫がある場合だけである。そこまで報告するにはフォーカス可能性の解析が必要で、この検査は行わない。
+`onMouseEnter` はどの要素も発火するので報告しない。focus を受けるかどうかは kind から読む。タイルの要素をフォーカス可能にする prop は無いからである。`onKeyDown` を決して捨てない kind が 2 つある。`route-outlet` は route が名指すタイルを表示し、それは focus を受けうる。`scroll` は、内容があふれていて、その中に focus を受けるものが無いとき、タブ順に入るので、`onFocus` / `onBlur` でも報告しない。ページ自身のスタイルシートがスクロールさせるコンテナもタブ順に入りうるが、それでも報告する。そのようなコンテナは `scroll` で書く。
 
 [W0212](#w0212-ui-event-tile-mismatch-warning) は同じ黙殺を反対側から見たもの — 対象のタイルが `<ev>` をどの reducer にも渡さない `ui.<ev>(Tile)` 購読である。こちらは捕まえられない：コンテナはクリック可能な子孫が 1 つでもあれば通過し、ボタンを含むカードのレイアウトはすべてそれに当たる。
 
@@ -1680,6 +1690,48 @@ fn convert(g: G(Int)) -> H(Int) = g
 誤りは見つかっていないので、これは警告である。値は合うものとして扱われ、プログラムはビルドされる。[E0201](#e0201-type-mismatch) や [E0202](#e0202-emit-arg-type-mismatch) が出る場所ならどこでも、値の位置で報告され、手で見比べるべき 2 つの型を示す。上限より前に出会った不一致は、ほかの 2 つの型の場合と同じく、そのエラーになる。分岐やリストの要素に宣言された型がないときは互いに比べられ、最初のものとの比較が打ち切られた分岐や要素は、最初のものの型を与えられたうえで、同じ文面で報告される。すべての arm のタグを持つ union として読まれた scrutinee と、フラグメントの答える型として読まれた `fold` の初期値も同様である。
 
 **修正**：両方の場所を 1 つの汎化型で宣言する。同じ汎化型の 2 つの適用は型引数どうしで比べられ、必ず終わる。2 つを別の型にしておきたい場合は、すべての段で一致することを手で確かめる。
+
+### W0221 `test-verifies-nothing` (warning)
+
+`episode-test` の `expect` が何も比較していない。`{}` であるか、唯一のキーが slot を 1 つも挙げない `slots-equal` である。replay は走るが、どの slot で終わっても、その中で何が panic しても失敗しても、テストは通る。`expect` の位置で報告する。
+
+```kumiki
+test replay-checkout =
+    episode-test
+        load   = "checkout.jsonl"
+        mocks  = {}
+        expect = {}
+```
+
+> `` This test verifies nothing: its `expect` compares no slot and asks for neither `no-panics` nor `no-errors`, so it passes whatever the replayed episodes do — write `slots-equal: from-log`, `no-panics: true` or `no-errors: true` ``
+
+空のレコードは `expect` も `slots-equal` も受け取る値であり、このテストも、エピソードを 1 つも持たないログや replay が追えないログでは失敗する（[テスト §8.6](./testing.md#_8-6-episode-replay)）ので、これは警告である。`no-panics: false` のように、何も検査しない書き方のキーは [E0718](#e0718-test-expects-nothing) だけになる。
+
+**修正**：replay がどう終わるべきかを書く。`slots-equal: from-log` は、すべての slot をログの記録に照らす。
+
+### W0222 `unread-prop` (warning)
+
+builtin が取らず、どの reducer も `$el` から読まない prop が、その builtin に書かれている。
+
+> `"<prop>" is no prop of <tile>(), and no reducer reads $el.<prop> (see docs/spec/stdlib.md)`
+>
+> `"<prop>" is no prop of <tile>(), and no reducer reads $el.<prop>; did you mean "<near>"? (see docs/spec/stdlib.md)`
+>
+> `"<prop>" is no prop of <tile>(), and no reducer reads $el.<prop>; it is a prop of <tile> / <tile> (see docs/spec/stdlib.md)`
+
+```kumiki invalid
+tile Save = button(text="Save", disable=true) {calss: "muted"}
+```
+
+は、class のない有効なボタンを描画する。名前付き引数も `{…}` ブロックのエントリもすべて prop なので、綴りを誤ったものも prop である。要素まで運ばれるが、そこで読むレンダラーがない。
+
+builtin が取るのは、すべての tile が取る prop（[標準ライブラリ §2.3.10](./stdlib.md#_2-3-10-props-の共通仕様)）、スタイルのショートハンドとサイズの prop と状態スタイル（[スタイル §4.3.1](./style.md#_4-3-1-shorthand-properties)）、ハンドラ（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）、そして仕様の各節がその builtin に与える prop である。別の builtin の prop を書いたとき、メッセージはそれを取る builtin を名指す（`row(…) {cols: 2}` は `grid` の `cols` である）。それ以外で近い名前があれば、最も近い名前を挙げる。
+
+どんな名前の prop もデータである。その tile のイベントが届く reducer は `$el.<prop>` として読む（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。したがって、プログラムのどれかの reducer が `$el.todoId` か `$el["todoId"]` として読む prop はどの tile でも報告せず、`let props = $el` や `$el.show` のように `$el` を丸ごと読む reducer があれば何も報告しない。`ui.*` のように、トリガーが `$event` に型を与えない reducer には、同じ要素が `$event` としても渡されるので、そこから読む prop も同じに扱う。user tile の呼び出し側に書いた prop も報告しない。その tile が描画するものにマージされるからである。警告の位置は prop の名前である。
+
+プログラムはその prop がないときと同じように動くので、これは警告である。ただし、ホストが builtin の代わりに自前のレンダラー（[ランタイム §10.3.12](./runtime.md#_10-3-12-reconcile-の診断)）を置き、それが prop を読む場合は別である。`check` が読むのはソースだけなので、そのようなレンダラーのために書いた prop も報告する。そのときは、警告されても削除する理由にはならない。
+
+**修正**：builtin が取る名前を書くか、その prop を取る builtin に移すか、削除する。reducer のためのデータなら、reducer で `$el.<prop>` として読む。
 
 ### E0231 `reserved-type-name`
 
@@ -1877,6 +1929,27 @@ HTTP のリクエストを送る capability — `http.get`・`http.post`・`http
 > `effect "<name>" with cap=<cap> declares out=<out>, which is no Result, but <cap> fails with an HttpError — declare out=Result(<out>, HttpError)`
 
 **修正**：エラーを `HttpError` として宣言し（`out=Result(T, HttpError)`）、失敗の `status`・`message`・`body` をそこから読む。テストはこの effect の失敗を `HttpError` として mock する：`err({status: 401, message: "HTTP 401", body: None})`。
+
+### E0308 `not-a-storage-write`
+
+`storage.write` または `session.write` の effect が作るリクエストが、ハンドラの受け取る 3 つの形のどれでもない。書き込みの `{key: Text, value: T}`、削除の `{key: Text}`、そして `map-request` を持たず `in=Unit` と宣言した effect であるクリアの 3 つである（[宣言](./http.md#_6-7-2-宣言-localstorage)）。ハンドラはそれ以外のリクエストではすべて失敗し、何も変更しないので、その effect は役目を一度も果たさない。リクエストは effect の入力か、`map-request` が組み立てたものである。
+
+```kumiki
+effect persist cap=storage.write in=Map(ItemId, Item) out=Result(Unit, Text)
+```
+
+> `effect "<name>" with cap=<cap> is no write, remove or clear: <reason> — a write is {key: Text, value: T}, a remove is {key: Text}, and a clear is in=Unit with no map-request`
+
+`<reason>` は次のどれかである。
+
+- `its input is <type>, which has no field "key"`：`map-request` を持たない effect で、`in=` の位置。
+- `its map-request is <type>, which has no field "key"`：それを与える式の位置。`in=Text` での `$1` や、結果が `key` を持たない `fn` がこれに当たる。
+- `its map-request names no "key"`：レコードリテラルまたはマップリテラルの位置。`{value: $1}` や `{}` がこれに当たる。
+- `its key is <type>, not Text`：キーの値の位置、または型が書かれている位置。`Text` の `nominal` はここでは `Text` である。
+
+`if` や `match` の各分岐と `let` の本体は、それぞれが 1 つのリクエストである。リクエストに無いフィールドは、あるフィールドを列挙する [E0215](#e0215-unknown-record-field) になるので、`{k: $1}` はそのエラーだけになる。キーを計算するマップリテラルのように、ここで型の分からないリクエストはハンドラに任せる。実行時に空になる `key` も同じである。`key` に `Text` を持ちうる `Map` も、実行時にはレコードと同じオブジェクトなのでハンドラに任せる。`Map(Text, Text)` はハンドラに任せ、`Map(ItemId, Item)` は拒否する。
+
+**修正**：値を保存するキーを名指す `map-request` を書く。`map-request={key: "items", value: $1}` のようにする。
 
 ## E04xx — モーション
 

@@ -319,9 +319,24 @@ export function numberLiteral(e: Expr): NumberLiteral | null {
 /** A refinement's number argument as written, where it starts, and its place in `args`. */
 export type RefinementNumber = NumberLiteral & { readonly index: number; readonly pos: Pos };
 
+/** A predicate a `where` names. The set is closed (language.md). */
+export type RefinementPred =
+  | "between"
+  | "nonempty"
+  | "len-eq"
+  | "len-lt"
+  | "len-gt"
+  | "positive"
+  | "negative"
+  | "email"
+  | "url"
+  | "uuid"
+  | "regex"
+  | "one-of";
+
 export type Refinement = {
   kind: "Refinement";
-  pred: string;
+  pred: RefinementPred;
   args: (number | string)[];
   /** Each number among `args`, as written. A refinement the compiler builds itself has none. */
   numbers?: readonly RefinementNumber[];
