@@ -581,5 +581,6 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `446-typing-is-one-episode.kumiki` | type, slot, reducer, tile | core | [§10.5.1](./runtime.md#_10-5-1-structure-of-an-episode) |
 | `447-caught-panic-in-a-replay.kumiki` | slot, reducer, tile, app | testing | [§8.6](./testing.md#_8-6-episode-replay) [§10.5.3](./runtime.md#_10-5-3-replay) |
 | `448-confirm-in-app-init.kumiki` | slot, reducer, tile, app | stdlib | [§2.6.5](./stdlib.md#_2-6-5-confirm) |
+| `450-state-a-panic-leaves.kumiki` | slot, effect, reducer, tile | testing | [§8.2.4](./testing.md#_8-2-4-expecting-a-panic) [§8.5](./testing.md#_8-5-effect-mock) |
 <!-- examples:end -->
 :::
