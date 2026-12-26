@@ -160,6 +160,12 @@ export type TileNode = (
     }
 ) & {
   readonly key?: string;
+  /** Siblings with one `alike` may take each other's element; their `key`s still tell them apart. */
+  readonly alike?: string;
+  /** Which child of which written container a node without a `key` is. */
+  readonly place?: string;
+  /** For a node a `for` keys: the row of the loop's list it is, and what the loop shows of it. */
+  readonly row?: { readonly at: string; readonly shown: string };
 };
 
 export type TileProps = Record<string, unknown> & {

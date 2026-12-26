@@ -120,7 +120,7 @@ const WRITES: Write[] = [
   },
   {
     what: "edit slot.step",
-    run: (f) => editDef(f, "slot.step", { find: "2", replace: "3" }),
+    run: (f) => editDef(f, "slot.step", { find: "2", replace: "3" }).opId,
     from: SHARED,
     to: `${DOUBLE}   slot step : Int = 3`,
   },
@@ -132,7 +132,7 @@ const WRITES: Write[] = [
   },
   {
     what: "edit slot.notes",
-    run: (f) => editDef(f, "slot.notes", { find: "## Doubled", replace: "Then doubled." }),
+    run: (f) => editDef(f, "slot.notes", { find: "## Doubled", replace: "Then doubled." }).opId,
     from: NOTES,
     to: 'slot notes : Text = "Counts up by two.\nThen doubled."',
   },
@@ -227,7 +227,7 @@ const C_SECOND = sharing(`${HELPER}   ${C}`);
 
 const replaceC = (body: string) => (file: string) => replaceDef(file, "slot.c", body).opId;
 const editC = (replace: string) => (file: string) =>
-  editDef(file, "slot.c", { find: "2", replace });
+  editDef(file, "slot.c", { find: "2", replace }).opId;
 
 // A comment runs to the end of its line, so a text that ends in one, written where another
 // definition follows on the line, would take that one into the comment.

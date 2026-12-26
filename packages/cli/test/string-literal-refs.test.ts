@@ -66,7 +66,7 @@ describe("a definition named in a string literal", () => {
 
   it("is renamed back between the quotes when the rename is reverted", () => {
     const file = seed(SHARED);
-    patchRevert(file, renameDef(file, "motion.Spin", "Whirl"));
+    patchRevert(file, renameDef(file, "motion.Spin", "Whirl").opId);
     expect(readFileSync(file, "utf8")).toBe(SHARED);
   });
 

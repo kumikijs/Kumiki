@@ -29,7 +29,7 @@ import { bindReaderDecls, genRouteTile, genTile } from "./codegen/emit-tile.ts";
 import { analyzeRuntimeUsage, emitImportHeader } from "./codegen/imports.ts";
 import { nestedRefinements } from "./codegen/nested-refinements.ts";
 import { showShapes } from "./codegen/show-shapes.ts";
-import { keyedByPlace } from "./loop-places.ts";
+import { holdsKeys, keyedByPlace } from "./loop-places.ts";
 import { STDLIB_TYPES } from "./stdlib-types.ts";
 
 export type CodegenOptions = {
@@ -72,6 +72,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   const reducers = program.defs.filter((d): d is ReducerDef => d.kind === "ReducerDef");
   const fns = program.defs.filter((d): d is FnDef => d.kind === "FnDef");
   const tiles = program.defs.filter((d): d is TileDef => d.kind === "TileDef");
+  const tileNamed = (name: string) => tiles.find((t) => t.name === name);
   const apps = program.defs.filter((d): d is AppDef => d.kind === "AppDef");
   const themes = program.defs.filter(
     (d): d is import("./ast.ts").ThemeDef => d.kind === "ThemeDef",
@@ -97,7 +98,8 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     decoders: decoders({ types }, refinements),
     usedReaders: new Set(),
     showShapes: showShapes(),
-    keyedByPlace: keyedByPlace((name) => tiles.find((t) => t.name === name)),
+    keyedByPlace: keyedByPlace(tileNamed),
+    holdsKeys: holdsKeys(tileNamed),
   };
 
   const lines: string[] = [];

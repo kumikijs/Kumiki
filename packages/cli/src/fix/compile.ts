@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { KumikiError, Pos } from "@kumikijs/compiler";
+import type { KumikiError, Pos, RegisteredCapabilities } from "@kumikijs/compiler";
 import {
   BUILTIN_EFFECT_CAPS,
   calleeCandidates,
@@ -78,7 +78,7 @@ function namesIn(store: Store, ...layers: string[]): string[] {
 type NameRepair = {
   /** Prefix of every skip reason this repair reports, except a tie's shared `close-names-tied`. */
   prefix: string;
-  /** How many quoted names the message must carry; the misspelled one is the first. */
+  /** How many quoted names the message must carry; the misspelled one is the first unless `pick` says otherwise. */
   quoted: 1 | 2;
   /** The names the misspelling may be close to; null when there are none to pick from. */
   pool: (store: Store, quoted: readonly string[]) => Iterable<string> | null;
@@ -88,7 +88,6 @@ type NameRepair = {
   noSuggestion: string;
   /** Write at the name when it sits at the diagnostic's position, else on its line. */
   anchored: boolean;
-  /** The misspelled name, when it is not the first quoted one. */
   pick?: (quoted: readonly string[]) => string;
 };
 
@@ -126,6 +125,22 @@ const anyDefinition = nameRepair({
   noSuggestion: "no-close-name-suggestion",
   anchored: true,
 });
+
+/** The message names the field first, then the reducer the field misspells. */
+const reducerInField = nameRepair({
+  prefix: "",
+  quoted: 2,
+  pick: (quoted) => quoted[1]!,
+  pool: (store) => namesIn(store, "reducer"),
+  noSuggestion: "no-close-name-suggestion",
+  anchored: true,
+});
+
+const undefinedName: Planner = (err, store) =>
+  (err.message.includes('" refers to undefined reducer "') ? reducerInField : anyDefinition)(
+    err,
+    store,
+  );
 
 function variantTag(prefix: string, anchored: boolean): Planner {
   return nameRepair({
@@ -238,7 +253,7 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
   [
     "E0103", // undef-ref / undef-slot
     (err, store) =>
-      outOfScopeReason(err) ?? positionalReason(err, store) ?? anyDefinition(err, store),
+      outOfScopeReason(err) ?? positionalReason(err, store) ?? undefinedName(err, store),
   ],
   ["E0105", undefinedTile], // undef-tile
   ["E0107", anyDefinition], // undef-motion
@@ -394,6 +409,19 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
     },
   ],
   ["E0124", () => ({ reason: "e0124-type-arguments-unknown" })],
+  [
+    "E0714",
+    (err, store) => {
+      const section = err.nearestSection;
+      const written = identifierAt(store, err.pos);
+      if (section === undefined || written === null) return { reason: "e0714-no-single-section" };
+      return {
+        description: `replace "${written}" with "${section}" at ${err.pos.line}:${err.pos.col}`,
+        apply: (text) => replaceAt(text, err.pos, written, section),
+        anchor: { kind: "span", pos: err.pos },
+      };
+    },
+  ],
 ]);
 
 export function planFixesExplained(
@@ -434,7 +462,7 @@ const ANCHOR_TIER: Record<PatchAnchor["kind"], number> = { span: 0, line: 1, reg
  * `region` tier, or two spans at one position) keep the plan's order. A `region` patch must not
  * depend on that order; see `PatchAnchor`.
  */
-function applicationOrder(patches: AutoPatch[]): AutoPatch[] {
+function applicationOrder<P extends AutoPatch>(patches: P[]): P[] {
   return [...patches].sort((a, b) => {
     const tier = ANCHOR_TIER[a.anchor.kind] - ANCHOR_TIER[b.anchor.kind];
     if (tier !== 0) return tier;
@@ -454,6 +482,8 @@ export function advisory(diagnostics: KumikiError[]): KumikiError[] {
 export type FixPlan = {
   /** Typecheck errors on `path`, warnings excluded. Empty when the file is clean. */
   errors: KumikiError[];
+  /** What the checker says only once another error is repaired, and so is not the repair's doing. */
+  followOns: KumikiError[];
   warnings: KumikiError[];
   /** Repairable subset, filtered by `onlyCode` when the caller passed it. */
   patches: CompilePatch[];
@@ -463,21 +493,24 @@ export type FixPlan = {
 export function planFix(
   path: string,
   onlyCode: string | undefined,
-  capabilities: string[] = [],
+  capabilities: RegisteredCapabilities = [],
 ): FixPlan {
   const store = load(path);
-  const diagnostics = check(store.program, { capabilities });
-  const errors = repairable(diagnostics);
+  const diagnostics = check(store.program, { capabilities, followOns: true });
+  const followOns = diagnostics.filter((d) => d.followsFrom !== undefined);
+  const errors = repairable(diagnostics).filter((d) => d.followsFrom === undefined);
   const warnings = advisory(diagnostics);
-  if (errors.length === 0) return { errors, warnings, patches: [], skipped: [] };
+  if (errors.length === 0) return { errors, followOns, warnings, patches: [], skipped: [] };
   const { patches: all, skipped } = planFixesExplained(store, errors);
   const patches = onlyCode ? all.filter((p) => p.code === onlyCode) : all;
-  return { errors, warnings, patches, skipped };
+  return { errors, followOns, warnings, patches, skipped };
 }
 
 export type FixApplyResult = {
   /** Number of patches actually applied. `0` when the file was already clean or nothing was auto-fixable. */
   applied: number;
+  /** Those patches. */
+  written: CompilePatch[];
   approved: number;
   /** Source before writing. Equal to `after` when `applied === 0`. */
   before: string;
@@ -503,6 +536,7 @@ function nothingWritten(
 ): Omit<FixApplyResult, "remaining"> & { applied: 0 } {
   return {
     applied: 0,
+    written: [],
     approved,
     before,
     after: before,
@@ -514,25 +548,19 @@ function nothingWritten(
 export function applyFixPlan(
   path: string,
   onlyCode: string | undefined,
-  capabilities: string[] = [],
+  capabilities: RegisteredCapabilities = [],
 ): FixApplyResult {
   const plan = planFix(path, onlyCode, capabilities);
   const before = readFileSync(path, "utf8");
   if (plan.patches.length === 0) {
     return { ...nothingWritten(plan, before), remaining: plan.errors };
   }
-  let after = before;
-  let applied = 0;
-  for (const p of applicationOrder(plan.patches)) {
-    const next = p.apply(after);
-    if (next !== after) applied += 1;
-    after = next;
-  }
-  if (applied === 0) {
+  const planned = compose(before, plan.patches);
+  if (planned.written.length === 0) {
     return { ...nothingWritten(plan, before), remaining: plan.errors };
   }
   // Before the gate: a repair the lock refuses is refused whatever the gate would say, unchecked.
-  const locked = touchedLockViolation(path, before, after);
+  const locked = touchedLockViolation(path, before, planned.after);
   if (locked !== undefined) {
     return {
       ...nothingWritten(plan, before),
@@ -540,7 +568,11 @@ export function applyFixPlan(
       blocked: { reason: "locked", message: locked },
     };
   }
-  const gate = gateComposed(plan.errors, after, capabilities);
+  const full = gateComposed(plan.errors, planned.after, capabilities, plan.followOns);
+  const { gate, after, written, setAside } = (full.blocked?.reason === "introduced"
+    ? withoutExposingRenames(plan, before, capabilities)
+    : undefined) ?? { gate: full, ...planned, setAside: [] };
+  const applied = written.length;
   if (gate.blocked !== undefined) {
     return {
       ...nothingWritten(plan, before),
@@ -556,13 +588,61 @@ export function applyFixPlan(
   }
   return {
     applied,
+    written,
     approved: applied,
     before,
     after,
     remaining: gate.remaining,
     warnings: gate.warnings,
-    skipped: plan.skipped,
+    skipped: [...plan.skipped, ...setAside],
   };
+}
+
+/** `before` with `patches` applied, and those of them that changed it. */
+function compose(
+  before: string,
+  patches: CompilePatch[],
+): { after: string; written: CompilePatch[] } {
+  let after = before;
+  const written: CompilePatch[] = [];
+  for (const p of applicationOrder(patches)) {
+    const next = p.apply(after);
+    if (next !== after) written.push(p);
+    after = next;
+  }
+  return { after, written };
+}
+
+/**
+ * The checker reads nothing inside a test section it does not know, so a rename to one it does can
+ * be what shows it an error there. Leaves out each rename that does, so that the rest of the plan is
+ * written; absent when nothing can be.
+ */
+function withoutExposingRenames(
+  plan: FixPlan,
+  before: string,
+  capabilities: RegisteredCapabilities,
+) {
+  const attempt = (patches: CompilePatch[]) => {
+    const composed = compose(before, patches);
+    return {
+      ...composed,
+      gate: gateComposed(plan.errors, composed.after, capabilities, plan.followOns),
+    };
+  };
+  const kept = plan.patches.filter((p) => p.code !== "E0714");
+  const setAside: SkipReason[] = [];
+  for (const rename of plan.patches.filter((p) => p.code === "E0714")) {
+    if (attempt([...kept, rename]).gate.blocked === undefined) {
+      kept.push(rename);
+    } else {
+      const { code, message, diagnostic } = rename;
+      setAside.push({ code, reason: "e0714-section-has-errors", message, diagnostic });
+    }
+  }
+  if (setAside.length === 0) return undefined;
+  const rest = attempt(kept);
+  return rest.gate.blocked === undefined ? { ...rest, setAside } : undefined;
 }
 
 /** Why a write `fix` made did not land; each member is the field it becomes on the result. */
@@ -605,7 +685,8 @@ export type GateVerdict =
 export function gateComposed(
   errors: KumikiError[],
   after: string,
-  capabilities: string[] = [],
+  capabilities: RegisteredCapabilities = [],
+  followOns: KumikiError[] = [],
 ): GateVerdict {
   let parsed: ReturnType<typeof parse>;
   try {
@@ -619,7 +700,7 @@ export function gateComposed(
   }
   const diagnostics = check(parsed, { capabilities });
   const remaining = repairable(diagnostics);
-  const introduced = surplus(remaining, errors);
+  const introduced = surplus(remaining, [...errors, ...followOns]);
   if (introduced.length > 0)
     return { blocked: { reason: "introduced", introduced }, remaining: errors };
   if (surplus(errors, remaining).length === 0) {

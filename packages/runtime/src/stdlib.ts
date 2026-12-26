@@ -19,6 +19,7 @@ import {
   showReportedValue,
   slotAccepts,
   slotInitial,
+  type TileNode,
   tokenRef,
   userPanicInfo,
   valueEqual,
@@ -36,6 +37,9 @@ export type KeyKind = "text" | "number" | "bool" | "value";
 // What the type says and the value does not: a record and a Map are both plain objects, a Set
 // is an object of its keys, and a Tuple is an array like a List.
 export type ShowShape = 0 | RecordShape | Descriptor;
+
+/** What a loop hands the node it renders for an element: see `TileNode`. */
+type LoopMark = Required<Pick<TileNode, "key" | "row">> & Pick<TileNode, "alike">;
 
 type RecordShape = { readonly [field: string]: ShowShape };
 
@@ -378,18 +382,29 @@ export const _stdlibCore = {
     }
     return (a as number) + (b as number);
   },
-  // A record, Map or Set adds no shown value, at any depth, so among elements that differ only
-  // there the key is positional: a row edited in place keeps its key, and its element.
-  loopKeys(xs: readonly unknown[], loop: string): string[] {
+  // A record, Map or Set adds no shown value, at any depth, and a variant's payload none, so among
+  // elements that differ only there the key is positional: a row edited in place keeps its key, and
+  // its element. Only an element that shows all of itself has `alike`, the key without its
+  // occurrence: another that has the same is its equal, and may take its element.
+  loopMarks(xs: readonly unknown[], loop: string): LoopMark[] {
     const seen = new Map<string, number>();
-    return xs.map((x) => {
-      const shown = _stdlibCore.show(x, 0, true);
+    return xs.map((x, i) => {
+      const element = { partial: false };
+      const shown = _stdlibCore.show(x, 0, element);
       const n = (seen.get(shown) ?? 0) + 1;
       seen.set(shown, n);
-      return `${loop}|${n}|${shown}`;
+      const key = `${loop}|${n}|${shown}`;
+      const row = { at: `${loop}|${i}`, shown: `${loop}||${shown}` };
+      return element.partial ? { key, row } : { key, alike: row.shown, row };
     });
   },
-  show(v: unknown, shape?: ShowShape, keyOnly?: boolean): string {
+  // What an older compiler's output calls, which writes no `alike`.
+  loopKeys(xs: readonly unknown[], loop: string): string[] {
+    return _stdlibCore.loopMarks(xs, loop).map((mark) => mark.key);
+  },
+  // `element`, given for a loop's key, asks for what the key shows, and is told when that leaves a
+  // part of the value out.
+  show(v: unknown, shape?: ShowShape, element?: { partial: boolean }): string {
     if (v === null || v === undefined) return "";
     if (v instanceof Uint8Array) {
       let bin = "";
@@ -400,11 +415,17 @@ export const _stdlibCore = {
     // A descriptor's tag, then its slots; what a slot holds depends on the tag.
     const d = isDescriptor(shape) ? shape : ([0] as const);
     const tag = d[0];
-    if (!tag && "_tag" in v) return v._tag as string;
+    if (!tag && "_tag" in v) {
+      if (element && Object.keys(v).length > 1) element.partial = true;
+      return v._tag as string;
+    }
     const at = (x: unknown, s?: ShowShape): string =>
-      typeof x === "string" ? JSON.stringify(x) : _stdlibCore.show(x, s, keyOnly);
+      typeof x === "string" ? JSON.stringify(x) : _stdlibCore.show(x, s, element);
     const list = Array.isArray(v);
-    if (keyOnly && !list && isPlainDataBag(v)) return "";
+    if (element && !list && isPlainDataBag(v)) {
+      element.partial = true;
+      return "";
+    }
     const o = v as Record<string, unknown>;
     // A Map's or Set's key kind reads its stored keys back: a Set is the Map of its members to
     // `true`. A Tuple's slots past its tag are all shapes, which its type cannot say by index.

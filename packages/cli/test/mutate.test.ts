@@ -24,6 +24,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addDefs, removeSet } from "../src/mutate/verbs.ts";
 import { writeLockPath } from "../src/write-lock.ts";
 import { NOT_A_FILE, renamed, seed, seedCopy } from "./helpers/files.ts";
+import { lastOp } from "./helpers/op-log.ts";
 
 const COUNTER = app("01-counter");
 const TODOMVC = app("02-todomvc");
@@ -159,7 +160,7 @@ describe("editDef: partial edits", () => {
   });
 
   it("applies a find/replace patch and logs an edit op", () => {
-    const id = editDef(path, "slot.counter", { find: "= 0", replace: "= 5" });
+    const id = editDef(path, "slot.counter", { find: "= 0", replace: "= 5" }).opId;
     expect(viewDef(load(path), "slot.counter")).toContain("= 5");
     expect(readOpLog(path).find((e) => e["op-id"] === id)).toMatchObject({
       op: "edit",
@@ -191,7 +192,7 @@ describe("editDef: partial edits", () => {
 
   it("records the post-edit body so depends-on is populated for edit ops", () => {
     addDef(path, "slot", "lastFilter", "Filter = All");
-    const id = editDef(path, "slot.lastFilter", { find: "= All", replace: "= Active" });
+    const id = editDef(path, "slot.lastFilter", { find: "= All", replace: "= Active" }).opId;
     const entry = readOpLog(path).find((e) => e["op-id"] === id);
     expect(entry?.body).toContain("= Active");
     expect(entry?.["depends-on"].some((d) => d.startsWith("type:Filter@h:"))).toBe(true);
@@ -219,7 +220,10 @@ describe("describeEdit: the report an edit gives of itself", () => {
       "removed app.Counter  (op_0)",
     ],
     [{ op: "add", qname: "slot.step", opId: "op_1" }, "added slot.step  (op_1)"],
-    [{ op: "replace", qname: "slot.step", opId: "op_2" }, "replaced slot.step  (op_2)"],
+    [
+      { op: "replace", qname: "slot.step", opId: "op_2", dropped: [] },
+      "replaced slot.step  (op_2)",
+    ],
     [{ op: "edit", qname: "reducer.inc", opId: "op_3" }, "edited reducer.inc  (op_3)"],
     [
       { op: "rename", qname: "slot.step", newName: "stride", opId: "op_4" },
@@ -229,9 +233,45 @@ describe("describeEdit: the report an edit gives of itself", () => {
     expect(describeEdit(report)).toBe(line);
   });
 
+  it.each<{ verb: string; run: (file: string) => EditReport; report: Record<string, unknown> }>([
+    {
+      verb: "addDef",
+      run: (file) => addDef(file, "slot", "step", "Int = 1"),
+      report: { op: "add", qname: "slot.step" },
+    },
+    {
+      verb: "replaceDef",
+      run: (file) => replaceDef(file, "slot.count", "Int = 1"),
+      report: { op: "replace", qname: "slot.count", dropped: [] },
+    },
+    {
+      verb: "editDef",
+      run: (file) => editDef(file, "slot.count", { find: "= 0", replace: "= 1" }),
+      report: { op: "edit", qname: "slot.count" },
+    },
+    {
+      verb: "renameDef",
+      run: (file) => renameDef(file, "slot.count", "total"),
+      report: { op: "rename", qname: "slot.count", newName: "total" },
+    },
+    {
+      verb: "renameDef to the name it has",
+      run: (file) => renameDef(file, "slot.count", "count"),
+      report: { op: "rename", qname: "slot.count", newName: "count" },
+    },
+    {
+      verb: "removeDef",
+      run: (file) => removeDef(file, "app.Counter", false),
+      report: { op: "remove", qname: "app.Counter", removed: ["app.Counter"] },
+    },
+  ])("$verb returns the report of the op it logged", ({ run, report }) => {
+    const file = seedCopy(COUNTER);
+    const returned = run(file);
+    expect(returned).toEqual({ ...report, opId: lastOp(file)["op-id"] });
+  });
+
   it("reports a real cascade off what removeDef returned", () => {
-    const result = removeDef(seedCopy(COUNTER), "slot.count", true);
-    const out = describeEdit({ op: "remove", qname: "slot.count", ...result });
+    const out = describeEdit(removeDef(seedCopy(COUNTER), "slot.count", true));
     expect(out.split("\n").slice(1)).toEqual([
       "  cascaded app.Counter",
       "  cascaded reducer.dec",
