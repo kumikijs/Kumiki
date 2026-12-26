@@ -85,13 +85,14 @@ async function episodeTest(episodes: EpisodeLogEntry[]) {
 
 describe("a replayed entry reducer gets the payload it ran with", () => {
   it("replays `$el`, `$event` and an effect result's `$1` to what the live run wrote", async () => {
+    const typed = { aria: { "aria-label": "Draft" }, value: "hello" };
     const eps = await recordScenario();
     expect(eps.map((ep) => [ep.trigger.kind, ep.trigger.payload])).toEqual([
       ["effect.ok", { $1: { text: "hi", author: "me" }, $2: null }],
       ["ui.click", { $el: { idx: 5 }, $event: { idx: 5 } }],
       // `Field`'s `bind=draft` writes ahead of the reducer, and a bind write has no payload.
       ["ui.input", undefined],
-      ["ui.input", { $el: { value: "hello" }, $event: { value: "hello" } }],
+      ["ui.input", { $el: typed, $event: typed }],
     ]);
     const { report, diffs } = await replay(eps);
     expect(report.panics).toEqual([]);

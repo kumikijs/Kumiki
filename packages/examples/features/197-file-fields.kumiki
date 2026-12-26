@@ -33,7 +33,7 @@ reducer upload   on=ui.click(UploadBtn)     do= match picked with
                                                     | None    -> ()
 reducer uploaded on=uploadFile.ok($r, _)    do= sentTo := $r.url
 
-tile Picker    = input(type="file")
+tile Picker    = input(type="file", aria-label="File")
 tile UploadBtn = button(text="Upload") {id: "upload"}
 
 tile App = column(
