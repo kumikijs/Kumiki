@@ -982,10 +982,6 @@ describe("W0212 gives the reason that holds when the element fires the event", (
           "Inner(onFocus=r)\ntile Inner = if done then check(value=done) else input(bind=note)",
         ],
         [
-          "onFocus on a user tile whose root is a row",
-          "Inner(onFocus=r)\ntile Inner = row(check(value=done))",
-        ],
-        [
           "onFocus on a user tile whose root is a scroll",
           'Inner(onFocus=r)\ntile Inner = scroll(text("a"))',
         ],

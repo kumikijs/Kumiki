@@ -1,4 +1,4 @@
-import { applyRefine, type GenDescData, refinementToJs } from "@kumikijs/compiler";
+import { type GenDescData, refineGenerator, refinementToJs } from "@kumikijs/compiler";
 import { _stdlib, _stdlibTest, type GenDesc } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 
@@ -13,9 +13,19 @@ function predicate(pred: string, args: (number | string)[] = []): (v: unknown) =
   return new Function(`return (${js});`)() as (v: unknown) => boolean;
 }
 
-/** The descriptor codegen emits for that refinement over `base`. */
+type Stack = [string, (number | string)[]][];
+
+/** The descriptor codegen emits for `base` under a stack of refinements. */
+const stacked = (stack: Stack, base: GenDescData = { t: "Text" }): GenDesc =>
+  refineGenerator(
+    base,
+    stack.map(([pred, args]) => refinement(pred, args)),
+    base.t,
+  );
+
+/** The descriptor codegen emits for one refinement over `base`. */
 const descriptor = (base: GenDescData, pred: string, args: (number | string)[] = []): GenDesc =>
-  applyRefine(base, refinement(pred, args));
+  stacked([[pred, args]], base);
 
 /**
  * 200 generated values, each asserted against the predicate.
@@ -85,14 +95,8 @@ function shrinkPath(
   };
 }
 
-/** The descriptor a stack of refinements over `Text` folds to. */
-const stacked = (stack: [string, (number | string)[]][]): GenDesc =>
-  stack.reduce<GenDesc>((d, [pred, args]) => applyRefine(d, refinement(pred, args)), {
-    t: "Text",
-  });
-
 /** Whether every refinement of `stack` accepts a value. */
-const accepting = (stack: [string, (number | string)[]][]) => {
+const accepting = (stack: Stack) => {
   const checks = stack.map(([pred, args]) => predicate(pred, args));
   return (v: unknown): boolean => checks.every((p) => p(v));
 };
@@ -130,7 +134,7 @@ describe("a shrunk value passes the check the generator honoured", () => {
 
 describe("a generated value passes every refinement stacked on its type", () => {
   // Each bound narrows the ones before it, and a shape is built at the length the rest allow.
-  it.each<[GenDescData, [string, (number | string)[]][]]>([
+  it.each<[GenDescData, Stack]>([
     [
       { t: "Int" },
       [
@@ -190,20 +194,23 @@ describe("a generated value passes every refinement stacked on its type", () => 
         ["len-eq", [36]],
       ],
     ],
+    [
+      { t: "Int" },
+      [
+        ["between", [0, 10]],
+        ["one-of", [-1, 7, 51]],
+        ["one-of", [7, 8, -1]],
+      ],
+    ],
   ])("generates %o under %j", (base, stack) => {
-    const desc = stack.reduce<GenDesc>(
-      (d, [pred, args]) => applyRefine(d, refinement(pred, args)),
-      base,
-    );
-    const checks = stack.map(([pred, args]) => predicate(pred, args));
-    expect(generatedValuesPass(desc, (v) => checks.every((p) => p(v)))).toBeUndefined();
+    expect(generatedValuesPass(stacked(stack, base), accepting(stack))).toBeUndefined();
   });
 });
 
 describe("a shrunk value passes every refinement stacked on its type", () => {
   // A shape built at a length shrinks inside the lengths the rest allow, down to the shortest
   // value of the shape it was generated in.
-  it.each<[[string, (number | string)[]][], number, RegExp]>([
+  it.each<[Stack, number, RegExp]>([
     [
       [
         ["email", []],
@@ -259,7 +266,7 @@ describe("a shrunk value passes every refinement stacked on its type", () => {
     ["from 9 to 21 characters", 8, /^https:\/\/[a-z]+$/, 9, 21],
     ["up to 8 characters", 7, /^[a-z]+:\/\/[a-z]$/, 5, 8],
   ])("keeps a url under len-lt(100) generated %s in that shape", (_, seed, shape, min, max) => {
-    const stack: [string, (number | string)[]][] = [
+    const stack: Stack = [
       ["url", []],
       ["len-lt", [100]],
     ];

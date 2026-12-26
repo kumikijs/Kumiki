@@ -135,6 +135,7 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | [W0218](./errors.md#w0218-shadowed-sub-route-warning) | `shadowed-sub-route` | tile | routing |
 | [W0219](./errors.md#w0219-unreachable-nested-arm-warning) | `unreachable-nested-arm` | type | core |
 | [W0220](./errors.md#w0220-unproven-type-match-warning) | `unproven-type-match` | all | core |
+| [W0221](./errors.md#w0221-test-verifies-nothing-warning) | `test-verifies-nothing` | effect | testing |
 | [E0301](./errors.md#e0301-missing-capability) | `missing-capability` | effect | stdlib |
 | [E0302](./errors.md#e0302-unknown-capability) | `unknown-capability` | app | stdlib |
 | [E0303](./errors.md#e0303-invalid-cancel-target) | `invalid-cancel-target` | effect | http |
@@ -142,6 +143,7 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | [E0305](./errors.md#e0305-fn-impurity) | `fn-impurity` | fn | core |
 | [E0306](./errors.md#e0306-err-type-not-text) | `err-type-not-text` | effect | http |
 | [E0307](./errors.md#e0307-err-type-not-http-error) | `err-type-not-http-error` | effect | http |
+| [E0308](./errors.md#e0308-not-a-storage-write) | `not-a-storage-write` | effect | http |
 | [E0401](./errors.md#e0401-motion-unknown-property) | `motion-unknown-property` | tile | style |
 | [E0402](./errors.md#e0402-motion-invalid-timing) | `motion-invalid-timing` | tile | style |
 | [E0403](./errors.md#e0403-motion-malformed) | `motion-malformed` | tile | style |

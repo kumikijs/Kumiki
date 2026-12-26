@@ -306,6 +306,7 @@ describe("an episode-test whose `from-log` mock finds no recorded result left", 
 effect save cap=storage.write
             in=Int
             out=Result(Int, Text)
+            map-request={key: "n", value: $1}
 reducer start on=ui.click(Btn) do= emit save(n)
 reducer saved on=save.ok($v, _) do= n := $v
 tile Btn = button(text="go", onClick=start)
