@@ -1,16 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { RUNTIME_HELPERS } from "../src/codegen/runtime-helpers.ts";
 
-type Node = { kind: string; key?: string; alike?: string; text?: string };
+type Row = { at: string; shown: string };
+type Node = {
+  kind: string;
+  key?: string;
+  alike?: string;
+  row?: Row;
+  place?: string;
+  text?: string;
+};
 type Tree = Node | null | undefined | Tree[];
 
-const { _wk, _lk, _place, _children, _named } = new Function(
-  `${RUNTIME_HELPERS}\nreturn { _wk, _lk, _place, _children, _named };`,
+const { _wk, _lk, _place, _children, _childrenByPlace, _named } = new Function(
+  `${RUNTIME_HELPERS}\nreturn { _wk, _lk, _place, _children, _childrenByPlace, _named };`,
 )() as {
   _wk: (node: Tree, key: unknown) => Tree;
-  _lk: (node: Tree, mark: { key: string; alike?: string }) => Tree;
+  _lk: (node: Tree, mark: { key: string; alike?: string; row?: Row }) => Tree;
   _place: (nodes: Tree, place: number) => Tree;
   _children: (...xs: Tree[]) => Node[];
+  _childrenByPlace: (container: string, ...xs: Tree[]) => Node[];
   _named: (node: Tree, name: string) => Tree;
 };
 
@@ -56,6 +65,14 @@ describe("_children", () => {
     expect(_children(null, [undefined, t("a"), [null]], undefined).map((n) => n.text)).toEqual([
       "a",
     ]);
+  });
+});
+
+describe("_childrenByPlace", () => {
+  it("names each child that is no list by its container and which child there it is", () => {
+    const row = { ...t("x"), key: "x" };
+    const placed = _childrenByPlace("App.2", t("a"), null, [row], t("b"));
+    expect(placed.map((n) => n.place)).toEqual(["App.2.0", undefined, "App.2.3"]);
   });
 });
 
@@ -168,6 +185,22 @@ describe("_lk", () => {
     ]);
     expect(identity(_place([inner[0] as Tree], 4))).toEqual([
       { key: '[4,"App_1|2|5"]', alike: '[4,"App_1||5"]' },
+    ]);
+  });
+
+  it("composes which row a node is, and what is shown of it, through each list", () => {
+    const at = (loop: string, i: number, shown: string) => ({
+      key: `${loop}|1|${shown}`,
+      row: { at: `${loop}|${i}`, shown: `${loop}||${shown}` },
+    });
+    const rows = (tree: Tree): unknown => (tree as Node[]).map((n) => n.row);
+    const inner = [_lk(t("a"), at("App_1", 2, "")), { ...t("b"), key: "own" }];
+    expect(rows(_lk(inner, at("App_0", 3, "x")))).toEqual([
+      { at: '["App_0|3","App_1|2"]', shown: '["App_0|1|x","App_1||"]' },
+      undefined,
+    ]);
+    expect(rows(_place([inner[0] as Tree], 4))).toEqual([
+      { at: '[4,"App_1|2"]', shown: '[4,"App_1||"]' },
     ]);
   });
 

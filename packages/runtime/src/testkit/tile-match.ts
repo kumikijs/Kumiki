@@ -16,6 +16,8 @@ const TILE_NOT_CONTENT: ReadonlySet<string> = new Set([
   "props",
   "key",
   "alike",
+  "place",
+  "row",
   "bind",
   "bindPath",
   "parse",

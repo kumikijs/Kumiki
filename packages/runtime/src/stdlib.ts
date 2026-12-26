@@ -19,6 +19,7 @@ import {
   showReportedValue,
   slotAccepts,
   slotInitial,
+  type TileNode,
   tokenRef,
   userPanicInfo,
   valueEqual,
@@ -36,6 +37,9 @@ export type KeyKind = "text" | "number" | "bool" | "value";
 // What the type says and the value does not: a record and a Map are both plain objects, a Set
 // is an object of its keys, and a Tuple is an array like a List.
 export type ShowShape = 0 | RecordShape | Descriptor;
+
+/** What a loop hands the node it renders for an element: see `TileNode`. */
+type LoopMark = Required<Pick<TileNode, "key" | "row">> & Pick<TileNode, "alike">;
 
 type RecordShape = { readonly [field: string]: ShowShape };
 
@@ -382,15 +386,16 @@ export const _stdlibCore = {
   // elements that differ only there the key is positional: a row edited in place keeps its key, and
   // its element. Only an element that shows all of itself has `alike`, the key without its
   // occurrence: another that has the same is its equal, and may take its element.
-  loopMarks(xs: readonly unknown[], loop: string): { key: string; alike?: string }[] {
+  loopMarks(xs: readonly unknown[], loop: string): LoopMark[] {
     const seen = new Map<string, number>();
-    return xs.map((x) => {
+    return xs.map((x, i) => {
       const element = { partial: false };
       const shown = _stdlibCore.show(x, 0, element);
       const n = (seen.get(shown) ?? 0) + 1;
       seen.set(shown, n);
       const key = `${loop}|${n}|${shown}`;
-      return element.partial ? { key } : { key, alike: `${loop}||${shown}` };
+      const row = { at: `${loop}|${i}`, shown: `${loop}||${shown}` };
+      return element.partial ? { key, row } : { key, alike: row.shown, row };
     });
   },
   // What an older compiler's output calls, which writes no `alike`.
