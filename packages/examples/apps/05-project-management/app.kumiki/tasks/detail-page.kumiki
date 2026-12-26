@@ -145,7 +145,7 @@ tile TaskTagsList
           ) {gap: "xs", key: tag}
       ) {gap: "sm", wrap: true}
 
-tile TagDraftInput = input(bind=tagDraft, placeholder="Add tag", id="tag-draft")
+tile TagDraftInput = input(bind=tagDraft, placeholder="Add tag", id="tag-draft", aria-label="New tag")
 
 tile AddTagForm
     = form(

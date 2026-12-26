@@ -13,8 +13,8 @@ slot sent  : Text             = "(nothing)"
 reducer send on=ui.submit(Signup) do= sent := name + " <" + email + ">"
 
 tile Signup = form(column(
-    input(bind=name, id="name"),
-    input(bind=email, id="email"),
+    input(bind=name, id="name", aria-label="Name"),
+    input(bind=email, id="email", aria-label="Email"),
     error(field=email),
     button(text="Send", type="submit")))
 

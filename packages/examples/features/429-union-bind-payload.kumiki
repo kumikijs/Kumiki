@@ -20,7 +20,7 @@ reducer clear on=ui.click(ClearBtn) do= note := None
 
 tile StartBtn  = button(text="start") {id: "start"}
 tile ClearBtn  = button(text="clear") {id: "clear"}
-tile NoteInput = input(bind=note.get, id="note")
+tile NoteInput = input(bind=note.get, id="note", aria-label="Note")
 
 tile App
     = column(

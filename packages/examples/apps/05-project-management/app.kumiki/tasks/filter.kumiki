@@ -77,19 +77,19 @@ tile FilterStatusSelect
     = select(
         bind=filter.status,
         options=statusFilterOptions(),
-        placeholder="Status")
+        placeholder="Status", aria-label="Filter by status")
 
 tile FilterPrioritySelect
     = select(
         bind=filter.priority,
         options=priorityFilterOptions(),
-        placeholder="Priority")
+        placeholder="Priority", aria-label="Filter by priority")
 
 tile FilterAssigneeInput
-    = input(bind=filter.assignee, placeholder="Assignee", type="text")
+    = input(bind=filter.assignee, placeholder="Assignee", type="text", aria-label="Filter by assignee")
 
 tile FilterSearchInput
-    = input(bind=filter.search, placeholder="Search title or description", type="search")
+    = input(bind=filter.search, placeholder="Search title or description", type="search", aria-label="Search tasks")
 
 tile FilterBar
     = card(

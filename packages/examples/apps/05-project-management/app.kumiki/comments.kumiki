@@ -75,7 +75,7 @@ tile CommentItem
         {gap: "xs"}
       ) {pad: "sm", bg: "surface"}
 
-tile CommentDraftInput = textarea(bind=commentDraft, placeholder="Write a comment...", rows=3, id="comment-draft")
+tile CommentDraftInput = textarea(bind=commentDraft, placeholder="Write a comment...", rows=3, id="comment-draft", aria-label="Comment")
 
 tile AddCommentForm
     = form(
