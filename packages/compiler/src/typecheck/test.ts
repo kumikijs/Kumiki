@@ -902,7 +902,7 @@ function checkTestEffects(list: Expr, sym: SymbolTable, errors: KumikiError[], c
       continue;
     }
     const arg = args[0];
-    if (arg) checkAgainst(arg, input.inType, sym, errors, ctx, "E0201", input.omittable);
+    if (arg) checkAgainst(arg, input.inType, sym, errors, ctx, { omittable: input.omittable });
   }
 }
 

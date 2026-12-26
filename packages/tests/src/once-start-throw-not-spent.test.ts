@@ -1,22 +1,10 @@
-import { createEpisodeLogger, type EpisodeLogger } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { click, mountFeature, settled, shown } from "./helpers/dom.ts";
-import { SINK_DOWN } from "./helpers/episodes.ts";
+import { firstTime, SINK_DOWN, throwingLogger } from "./helpers/episodes.ts";
 import { reports } from "./helpers/reports.ts";
 
-/** The built-in logger, which throws as it records the first request's `effect-start`. */
-function startThrowingOnce(): EpisodeLogger {
-  const base = createEpisodeLogger();
-  let thrown = false;
-  return {
-    ...base,
-    recordEffectStart(name, args) {
-      if (thrown) return base.recordEffectStart(name, args);
-      thrown = true;
-      throw new Error(SINK_DOWN);
-    },
-  };
-}
+/** A logger that throws in place of recording the first request's `effect-start`. */
+const startThrowingOnce = () => throwingLogger("recordEffectStart", firstTime(), { before: true });
 
 describe("a once input whose first request threw as its effect-start was recorded", () => {
   it("is told to app.error once, reaches the console once, and the next click's write arrives", async () => {

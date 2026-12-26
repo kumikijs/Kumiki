@@ -243,6 +243,11 @@ function nominalChain(t: TypeExpr | null, env: TypeEnv): string[] {
   }
 }
 
+/** Whether `t` is declared as the nominal type `name`, itself or over it. */
+export function carriesNominal(t: TypeExpr, name: string, env: TypeEnv): boolean {
+  return nominalChain(t, env).includes(name);
+}
+
 /** How many nominal names `nominalChain` lists before it stops and answers "cannot tell". */
 const NOMINAL_CHAIN_LIMIT = 4096;
 
