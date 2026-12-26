@@ -1679,6 +1679,24 @@ fn convert(g: G(Int)) -> H(Int) = g
 
 **修正**：両方の場所を 1 つの汎化型で宣言する。同じ汎化型の 2 つの適用は型引数どうしで比べられ、必ず終わる。2 つを別の型にしておきたい場合は、すべての段で一致することを手で確かめる。
 
+### W0221 `test-verifies-nothing` (warning)
+
+`episode-test` の `expect` が何も比較していない。`{}` であるか、唯一のキーが slot を 1 つも挙げない `slots-equal` である。replay は走るが、どの slot で終わっても、その中で何が panic しても失敗しても、テストは通る。`expect` の位置で報告する。
+
+```kumiki
+test replay-checkout =
+    episode-test
+        load   = "checkout.jsonl"
+        mocks  = {}
+        expect = {}
+```
+
+> `` This test verifies nothing: its `expect` compares no slot and asks for neither `no-panics` nor `no-errors`, so it passes whatever the replayed episodes do — write `slots-equal: from-log`, `no-panics: true` or `no-errors: true` ``
+
+空のレコードは `expect` も `slots-equal` も受け取る値であり、このテストも、エピソードを 1 つも持たないログや replay が追えないログでは失敗する（[テスト §8.6](./testing.md#_8-6-episode-replay)）ので、これは警告である。`no-panics: false` のように、何も検査しない書き方のキーは [E0718](#e0718-test-expects-nothing) だけになる。
+
+**修正**：replay がどう終わるべきかを書く。`slots-equal: from-log` は、すべての slot をログの記録に照らす。
+
 ### E0231 `reserved-type-name`
 
 どのプログラムでもすでに型を意味している名前で `type` を宣言している。宣言の位置で、宣言ごとに 1 件報告する。予約された名前は型検査器自身の表であり、3 つのグループに分かれる。メッセージはグループを名指す：
