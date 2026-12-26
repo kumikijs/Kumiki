@@ -50,6 +50,7 @@ export {
   _setPathHelper,
   type BindSegment,
   bindLabel,
+  bindPathStartsWith,
   entryKey,
   isEntryOf,
   listPosition,
