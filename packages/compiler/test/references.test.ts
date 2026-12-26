@@ -632,8 +632,8 @@ test inc-increments =
   describe("the names inside a test body", () => {
     const decls = `slot draft : Text = ""
 slot items : List(Text) = []
-effect persist cap=storage.write in=List(Text) out=Result(Int, Text)
-effect shout cap=storage.write in=Text out=Result(Int, Text)
+effect persist cap=storage.write in=List(Text) out=Result(Int, Text) map-request={key: "k", value: $1}
+effect shout cap=storage.write in=Text out=Result(Int, Text) map-request={key: "k", value: $1}
 fn persist(x: List(Text)) -> List(Text) = x
 fn shout(t: Text) -> Text = t + "!"
 reducer add on=ui.submit(F) do= items := items.push(shout(draft))
@@ -720,7 +720,7 @@ ${decls}test t =
     describe("a mock", () => {
       const mockDecls = `slot n : Int = 0
 slot ignore : Int = 0
-effect persist cap=storage.write in=Int out=Result(Int, Text)
+effect persist cap=storage.write in=Int out=Result(Int, Text) map-request={key: "k", value: $1}
 effect load cap=storage.read in=Unit out=Result(Int, Text)
 fn ok(x: Int) -> Int = x
 fn err(x: Int) -> Int = x
@@ -762,7 +762,7 @@ tile B = button(text="b", onClick=inc)
     // slot, or a field of a slot's value, like any other key.
     describe("section by section", () => {
       it("reads a slot named `mocks` as a slot, and the call in its value as a fn", () => {
-        const src = `effect save cap=storage.write in=Int out=Result(Int, Text)
+        const src = `effect save cap=storage.write in=Int out=Result(Int, Text) map-request={key: "k", value: $1}
 slot mocks : {save: Int} = {save: 0}
 fn ok(x: Int) -> Int = x
 reducer r on=ui.click(B) do= mocks := {save: mocks.save + 1}
@@ -785,7 +785,7 @@ test t =
         // `mocks` is a section of a reducer-test's given only. In its expect,
         // and in a property-test's given, it is E0714, and neither its key nor
         // its value is read.
-        const decls = `effect save cap=storage.write in=Int out=Result(Int, Text)
+        const decls = `effect save cap=storage.write in=Int out=Result(Int, Text) map-request={key: "k", value: $1}
 slot n : Int = 0
 fn twice(x: Int) -> Int = x * 2
 reducer r on=ui.click(B) do= n := n + 1
@@ -864,8 +864,8 @@ test timed =
         // variant: the trigger grammar names the effect either way.
         const src = `slot n : Int = 0
 fn persist(x: Int) -> Int = x
-effect persist cap=storage.write in=Int out=Result(Unit, Text)
-effect Audit cap=storage.write in=Int out=Result(Unit, Text)
+effect persist cap=storage.write in=Int out=Result(Unit, Text) map-request={key: "k", value: $1}
+effect Audit cap=storage.write in=Int out=Result(Unit, Text) map-request={key: "k", value: $1}
 reducer saved on=persist.ok(_, _) do= n := 1
 reducer audited on=Audit.err(_, _) do= n := 2
 test ok =
@@ -932,7 +932,7 @@ test t =
     // at once. Rewriting the token rewrites both.
     describe("a key written as its own value", () => {
       const decls = `slot count : Int = 0
-effect ignore cap=storage.write in=Int out=Result(Int, Text)
+effect ignore cap=storage.write in=Int out=Result(Int, Text) map-request={key: "k", value: $1}
 reducer inc on=ui.click(B) do= count := count + 1
 tile B = button(text="b", onClick=inc)
 `;

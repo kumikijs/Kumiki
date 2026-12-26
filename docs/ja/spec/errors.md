@@ -1894,6 +1894,27 @@ HTTP のリクエストを送る capability — `http.get`・`http.post`・`http
 
 **修正**：エラーを `HttpError` として宣言し（`out=Result(T, HttpError)`）、失敗の `status`・`message`・`body` をそこから読む。テストはこの effect の失敗を `HttpError` として mock する：`err({status: 401, message: "HTTP 401", body: None})`。
 
+### E0308 `not-a-storage-write`
+
+`storage.write` または `session.write` の effect が作るリクエストが、ハンドラの受け取る 3 つの形のどれでもない。書き込みの `{key: Text, value: T}`、削除の `{key: Text}`、そして `map-request` を持たず `in=Unit` と宣言した effect であるクリアの 3 つである（[宣言](./http.md#_6-7-2-宣言-localstorage)）。ハンドラはそれ以外のリクエストではすべて失敗し、何も変更しないので、その effect は役目を一度も果たさない。リクエストは effect の入力か、`map-request` が組み立てたものである。
+
+```kumiki
+effect persist cap=storage.write in=Map(ItemId, Item) out=Result(Unit, Text)
+```
+
+> `effect "<name>" with cap=<cap> is no write, remove or clear: <reason> — a write is {key: Text, value: T}, a remove is {key: Text}, and a clear is in=Unit with no map-request`
+
+`<reason>` は次のどれかである。
+
+- `its input is <type>, which has no field "key"`：`map-request` を持たない effect で、`in=` の位置。
+- `its map-request is <type>, which has no field "key"`：それを与える式の位置。`in=Text` での `$1` や、結果が `key` を持たない `fn` がこれに当たる。
+- `its map-request names no "key"`：レコードリテラルまたはマップリテラルの位置。`{value: $1}` や `{}` がこれに当たる。
+- `its key is <type>, not Text`：キーの値の位置、または型が書かれている位置。`Text` の `nominal` はここでは `Text` である。
+
+`if` や `match` の各分岐と `let` の本体は、それぞれが 1 つのリクエストである。リクエストに無いフィールドは、あるフィールドを列挙する [E0215](#e0215-unknown-record-field) になるので、`{k: $1}` はそのエラーだけになる。キーを計算するマップリテラルのように、ここで型の分からないリクエストはハンドラに任せる。実行時に空になる `key` も同じである。`key` に `Text` を持ちうる `Map` も、実行時にはレコードと同じオブジェクトなのでハンドラに任せる。`Map(Text, Text)` はハンドラに任せ、`Map(ItemId, Item)` は拒否する。
+
+**修正**：値を保存するキーを名指す `map-request` を書く。`map-request={key: "items", value: $1}` のようにする。
+
 ## E04xx — モーション
 
 `motion` 定義の閉じた文法の妥当性（[`motion` 定義](./style.md#_4-9-1-the-motion-definition)）。
