@@ -1,0 +1,42 @@
+# Feature: a render panic an `error-boundary` caught, in a recorded log.
+#
+# The log beside this file is a run of the scenario beside it. Its episode is
+# `status: "panic"`, and its `panic` step says `tile: "Report"`, the route
+# target the panic escaped, and `handled: true`, because the shell's boundary
+# showed its fallback. A replay runs the reducers and renders nothing, so that
+# panic does not happen again: the test ends on the recorded slots, and
+# `no-panics` holds.
+
+slot rows    : List(Text) = ["first"]
+slot cleared : Int        = 0
+
+tile Report = column(
+    heading("Report"),
+    text("newest: " + rows.head.get))
+
+tile Broken in=PanicInfo = text("caught: " + $1.message + " at " + $1.location) {color: "danger"}
+
+tile ClearBtn = button(text="clear")
+
+tile Shell
+    error-boundary = Broken
+    sub-routes     = {"/reports/daily" -> Report}
+    = column(ClearBtn, route-outlet()) {pad: "md", gap: "sm"}
+
+tile Home = column(link("daily report", to="/reports/daily"))
+
+# The list the report reads the head of is empty from here on.
+reducer clear on=ui.click(ClearBtn) do=
+    rows := []
+    cleared := cleared + 1
+
+app CaughtPanicInAReplay
+    caps   = []
+    routes = {"/" -> Home, "/reports/*" -> Shell, "/404" -> Home}
+    init   = []
+
+test replay-renders-nothing =
+    episode-test
+        load   = "447-caught-panic-in-a-replay.fixture.jsonl"
+        mocks  = {}
+        expect = {slots-equal: from-log, no-panics: true}

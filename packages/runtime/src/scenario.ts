@@ -1,16 +1,19 @@
 import { chooseOption, refuseChoice } from "./choose-check.ts";
 import {
+  ActionNotRun,
   type ControlVerb,
   controlFault,
   judgeRefusal,
+  notRun,
   readControl,
-  StepRefusal,
+  type StepFault,
 } from "./control-check.ts";
 import { reportPanic, standInValue } from "./core.ts";
 import { dispatchFault } from "./dispatch-check.ts";
 import type { EpisodeLogger } from "./episode.ts";
-import type { AppShape, EffectResult, RuntimeDiagnostic } from "./index.ts";
+import type { AppShape, CaughtPanic, EffectResult, RuntimeDiagnostic } from "./index.ts";
 import { mount } from "./index.ts";
+import { navigateFault } from "./navigate-check.ts";
 import { RUNTIME_OVERLAY_SELECTORS, TOAST_SELECTOR, TOAST_STACK_SELECTOR } from "./overlays.ts";
 import { stateMismatches, textMismatches } from "./scenario/expect.ts";
 import {
@@ -39,6 +42,8 @@ export type StepResult = StepOutcome & {
   emits: { effect: string; args: unknown[] }[];
   domText: string;
   diagnostics: RuntimeDiagnostic[];
+  /** What an `error-boundary` caught since the previous step, each panic once. */
+  caughtPanics: CaughtPanic[];
 };
 
 export type ScenarioReport<S = StepResult> = { ok: boolean; steps: S[] };
@@ -117,6 +122,7 @@ export async function runScenario(
   const dispatchable = app as Dispatchable;
 
   const diagBuf: RuntimeDiagnostic[] = [];
+  let caught: CaughtPanic[] = [];
 
   let dispose: (() => void) | undefined;
 
@@ -125,7 +131,14 @@ export async function runScenario(
     initialPath?: string;
     episodeLogger?: EpisodeLogger | null;
     onDiagnostic: (d: RuntimeDiagnostic) => void;
-  } = { onDiagnostic: (d) => diagBuf.push(d) };
+    onCaughtPanic: (p: CaughtPanic) => void;
+  } = {
+    onDiagnostic: (d) => diagBuf.push(d),
+    onCaughtPanic: (p) => {
+      // A render that keeps the fallback up catches the same panic again.
+      if (!caught.some((c) => c.message === p.message && c.tile === p.tile)) caught.push(p);
+    },
+  };
   if (opts.router) mountOpts.router = opts.router;
   if (opts.initialPath !== undefined) mountOpts.initialPath = opts.initialPath;
   if (opts.episodeLogger) mountOpts.episodeLogger = opts.episodeLogger;
@@ -167,20 +180,25 @@ export async function runScenario(
       emitBuf.length = 0;
       diagBuf.length = 0;
       const actionDesc = step.do ? describeAction(step.do) : undefined;
-      let fault: { message: string; refusal?: StepRefusal } | undefined;
+      let fault: StepFault | undefined;
+      let threw: ReportedError | undefined;
       if (step.do) {
         try {
           performAction(step.do, root, opened, dispatchable);
         } catch (e) {
-          fault =
-            e instanceof StepRefusal ? { message: e.message, refusal: e } : { message: errStr(e) };
+          if (e instanceof ActionNotRun) fault = notRun(e);
+          else {
+            threw = { said: errStr(e), line: `${actionDesc} threw: ${errStr(e)}` };
+            errorBuf.push(threw.line);
+          }
         }
         await settle(settleMs + ("wait" in step.do ? step.do.wait : 0), opts.signal);
       }
-      const expected = errorBuf.filter((e) =>
-        (step.expect?.errorIncludes ?? []).some((s) => e.includes(s)),
-      );
-      const unexpected = errorBuf.filter((e) => !expected.includes(e));
+      const all = errorBuf.map((line) => (line === threw?.line ? threw : { said: line, line }));
+      const claimed = (e: ReportedError): boolean =>
+        (step.expect?.errorIncludes ?? []).some((s) => e.said.includes(s));
+      const expected = all.filter(claimed).map((e) => e.line);
+      const unexpected = all.filter((e) => !claimed(e)).map((e) => e.line);
       const verdict = judgeRefusal(step.expect?.actionErrorIncludes ?? [], fault);
       // Read once: the assertions match this text, and the trace's `domText` shows it with whitespace collapsed.
       const text = rendered();
@@ -193,13 +211,16 @@ export async function runScenario(
         text,
         [
           ...verdict.failures,
-          ...evaluateExpect(step.expect, { all: errorBuf, unexpected }, app, text),
+          ...evaluateExpect(step.expect, { all, unexpected, caught }, app, text),
         ],
         [...diagBuf],
         expected,
         verdict.claimed === undefined ? fault?.message : undefined,
         verdict.claimed,
       );
+      result.caughtPanics = caught;
+      // Emptied here rather than as a step starts, so the first step has what the mount caught.
+      caught = [];
       steps.push(result);
     }
     return finish();
@@ -247,6 +268,8 @@ export async function runScenario(
   }
 }
 
+export const describeCaughtPanic = (p: CaughtPanic): string => `${p.message} at ${p.tile}`;
+
 function mkStep(
   label: string | undefined,
   action: string | undefined,
@@ -269,6 +292,7 @@ function mkStep(
     domText: text.replace(/\s+/g, " ").trim(),
     failures,
     diagnostics,
+    caughtPanics: [],
   };
   if (label !== undefined) step.label = label;
   if (action !== undefined) step.action = action;
@@ -284,7 +308,7 @@ function requireSeam<K extends keyof typeof WITHOUT_SEAM>(
 ): NonNullable<Dispatchable[K]> {
   const fn = app[seam];
   if (!fn) {
-    throw new Error(
+    throw new ActionNotRun(
       `${action}: this app shape carries no \`${seam}\` seam, so ${WITHOUT_SEAM[seam]}`,
     );
   }
@@ -297,6 +321,15 @@ const WITHOUT_SEAM = {
   _navigate: "there is nothing to drive",
   _submitHeldBy: "nothing can say whether the form held the submit back",
 } as const satisfies Record<"_dispatch" | "_navigate" | "_submitHeldBy", string>;
+
+/** The first element `selector` matches under `root`; one no engine can read fails the step. */
+function find(root: Element, selector: string): HTMLElement | null {
+  try {
+    return root.querySelector<HTMLElement>(selector);
+  } catch (e) {
+    throw new ActionNotRun(errStr(e));
+  }
+}
 
 /** The first element `selector` matches in `overlays`, an overlay itself included. */
 function inOverlays(overlays: Element[], selector: string): HTMLElement | null {
@@ -349,9 +382,9 @@ function performAction(
   // The waiting is the caller's: this step's settle is longer by `wait`.
   if ("wait" in a) return;
   if ("submit" in a) {
-    const el = root.querySelector<HTMLElement>(a.submit);
+    const el = find(root, a.submit);
     const form = el?.closest("form");
-    if (!form) throw new Error(`no form at or above selector ${a.submit}`);
+    if (!form) throw new ActionNotRun(`no form at or above selector ${a.submit}`);
     const heldBy = requireSeam(app, "_submitHeldBy", describeAction(a));
     const submitted = new Event("submit", { bubbles: true, cancelable: true });
     form.dispatchEvent(submitted);
@@ -367,60 +400,62 @@ function performAction(
       payload,
       app.reducers.map((r) => ({ name: r.name, id: r.selector?.id ?? null })),
     );
-    if (fault) throw new Error(fault);
+    if (fault) throw new ActionNotRun(fault);
     dispatch(a.dispatch, payload);
     return;
   }
   if ("navigate" in a) {
+    const fault = navigateFault(a.navigate, location);
+    if (fault) throw new ActionNotRun(fault);
     requireSeam(app, "_navigate", describeAction(a))(a.navigate);
     return;
   }
   if ("clickText" in a) {
     const els = Array.from(root.querySelectorAll<HTMLElement>("button, a, [role='button']"));
     const target = els.find((e) => (e.textContent ?? "").includes(a.clickText));
-    if (!target) throw new Error(`no clickable element with text "${a.clickText}"`);
+    if (!target) throw new ActionNotRun(`no clickable element with text "${a.clickText}"`);
     refuse("clickText", target);
     target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     return;
   }
   if ("click" in a) {
     // Past the root, only the overlays this run reads: one left by an earlier run is another app's.
-    const el = root.querySelector<HTMLElement>(a.click) ?? inOverlays(overlays(), a.click);
-    if (!el) throw new Error(`no element matching selector ${a.click}`);
+    const el = find(root, a.click) ?? inOverlays(overlays(), a.click);
+    if (!el) throw new ActionNotRun(`no element matching selector ${a.click}`);
     refuse("click", el);
     el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     return;
   }
   if ("focus" in a) {
-    const el = root.querySelector<HTMLElement>(a.focus);
-    if (!el) throw new Error(`no element matching selector ${a.focus}`);
+    const el = find(root, a.focus);
+    if (!el) throw new ActionNotRun(`no element matching selector ${a.focus}`);
     refuse("focus", el);
     focusTarget(el).dispatchEvent(new FocusEvent("focus"));
     return;
   }
   if ("blur" in a) {
-    const el = root.querySelector<HTMLElement>(a.blur);
-    if (!el) throw new Error(`no element matching selector ${a.blur}`);
+    const el = find(root, a.blur);
+    if (!el) throw new ActionNotRun(`no element matching selector ${a.blur}`);
     refuse("blur", el);
     blurTarget(el)?.dispatchEvent(new FocusEvent("blur"));
     return;
   }
   if ("key" in a) {
-    const el = root.querySelector<HTMLElement>(a.key);
-    if (!el) throw new Error(`no element matching selector ${a.key}`);
+    const el = find(root, a.key);
+    if (!el) throw new ActionNotRun(`no element matching selector ${a.key}`);
     refuse("key", el);
     el.dispatchEvent(new KeyboardEvent("keydown", { key: a.value, bubbles: true }));
     return;
   }
   if ("hover" in a) {
-    const el = root.querySelector<HTMLElement>(a.hover);
-    if (!el) throw new Error(`no element matching selector ${a.hover}`);
+    const el = find(root, a.hover);
+    if (!el) throw new ActionNotRun(`no element matching selector ${a.hover}`);
     el.dispatchEvent(new MouseEvent("mouseenter"));
     return;
   }
   if ("fill" in a) {
-    const el = root.querySelector<HTMLElement>(a.fill);
-    if (!el) throw new Error(`no input matching selector ${a.fill}`);
+    const el = find(root, a.fill);
+    if (!el) throw new ActionNotRun(`no input matching selector ${a.fill}`);
     refuse("fill", el);
     if (el.getAttribute("contenteditable") !== null) {
       el.textContent = a.value;
@@ -428,19 +463,24 @@ function performAction(
       return;
     }
     if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) {
-      throw new Error(
+      throw new ActionNotRun(
         `${a.fill} matched <${el.tagName.toLowerCase()}>, which holds no text to fill — ` +
           "fill targets input / textarea / editable",
       );
     }
-    el.value = a.value;
+    try {
+      el.value = a.value;
+    } catch (e) {
+      // A file input takes no text, which only the assignment says.
+      throw new ActionNotRun(`${a.fill} did not take the text: ${errStr(e)}`);
+    }
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
     return;
   }
   if ("choose" in a) {
-    const el = root.querySelector(a.choose);
-    if (!el) throw new Error(`no select matching selector ${a.choose}`);
+    const el = find(root, a.choose);
+    if (!el) throw new ActionNotRun(`no select matching selector ${a.choose}`);
     refuse("choose", el);
     const choice = chooseOption(el, { selector: a.choose, value: a.value });
     refuseChoice(choice, describeAction(a), a.value);
@@ -453,10 +493,15 @@ function performAction(
   unhandledAction(a);
 }
 
+/**
+ * An error of a step: the `line` its trace shows, and what the app `said`, which `errorIncludes`
+ * matches. They differ where the line also names the step's own action.
+ */
+type ReportedError = { said: string; line: string };
+
 function evaluateExpect(
   expect: Expect | undefined,
-  // One object rather than two adjacent `string[]`s: swapping them would still compile and would quietly invert what `noErrors` and `errorIncludes` mean.
-  reported: { all: string[]; unexpected: string[] },
+  reported: { all: ReportedError[]; unexpected: string[]; caught: CaughtPanic[] },
   app: AppShape,
   text: string,
 ): string[] {
@@ -466,13 +511,21 @@ function evaluateExpect(
     failures.push(`expected no errors but got: ${reported.unexpected.join("; ")}`);
   }
   for (const s of expect.errorIncludes ?? []) {
-    if (!reported.all.some((e) => e.includes(s))) {
+    if (!reported.all.some((e) => e.said.includes(s))) {
       failures.push(
         `expected an error including "${s}" but got: ${
-          reported.all.length > 0 ? reported.all.join("; ") : "none"
+          reported.all.map((e) => e.line).join("; ") || "none"
         }`,
       );
     }
+  }
+  if (expect.boundaryFired === true && reported.caught.length === 0) {
+    failures.push("expected an error-boundary to catch a panic, but none did");
+  }
+  if (expect.boundaryFired === false && reported.caught.length > 0) {
+    failures.push(
+      `expected no error-boundary to catch a panic, but got: ${reported.caught.map(describeCaughtPanic).join("; ")}`,
+    );
   }
   if (expect.state) failures.push(...stateMismatches(expect.state, snapshotState(app)));
   failures.push(...textMismatches(expect, text, "DOM"));

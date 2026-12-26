@@ -28,7 +28,7 @@ import {
   userPanicInfo,
 } from "./panic.ts";
 import { reconcileTree } from "./reconcile.ts";
-import { makeReconcileDiag } from "./reconcile-diag.ts";
+import { makeReconcileDiag, quietSink } from "./reconcile-diag.ts";
 import {
   computeSlotDiffs,
   reportRejectedBatch,
@@ -96,6 +96,7 @@ const VIEW_IGNORED = [
   "initialPath",
   "episodeLogger",
   "onDiagnostic",
+  "onCaughtPanic",
 ] as const;
 
 function optionGiven(value: unknown): boolean {
@@ -185,7 +186,8 @@ export function mountCore(
   );
   if (unbuilt.length > 0) return mountUnstartable(target, unbuilt, options);
   const episode: EpisodeLogger | null = options.episodeLogger ?? null;
-  const diag = options.onDiagnostic ? makeReconcileDiag(options.onDiagnostic, options) : undefined;
+  const onDiagnostic = options.onDiagnostic ? quietSink(options.onDiagnostic) : undefined;
+  const diag = onDiagnostic ? makeReconcileDiag(onDiagnostic, options) : undefined;
   if (!app.live) {
     app.live = {};
     seedSlotDefaults(app.live, app.slots);
@@ -222,8 +224,9 @@ export function mountCore(
     handleRefusedEmit,
     handleLaunchThrow,
     episode ? (effect, input) => episode.recordEffectStart(effect, input) : undefined,
-    episode ? (targetId) => episode.recordEffectCancel(targetId) : undefined,
+    episode ? (targetId, released) => episode.recordEffectCancel(targetId, released) : undefined,
     episode ? (token, name) => episode.cancelPendingEffect(token, name) : undefined,
+    onDiagnostic,
   );
 
   type MountView = {
@@ -247,8 +250,17 @@ export function mountCore(
   });
   const ownView = newView(target, options.hydrate === true || options.served === true);
   const views: MountView[] = [ownView];
-  const boundaryPanics: RenderPanicSink = (e, site) =>
-    recordRenderPanic(episode, e, site, true).episodeId;
+  const tellCaught = (e: unknown, site: string): void => {
+    try {
+      options.onCaughtPanic?.({ message: panicInfo(e, "tile-render").message, tile: site });
+    } catch {
+      // A throwing listener must not cost the fallback.
+    }
+  };
+  const boundaryPanics: RenderPanicSink = (e, site) => {
+    tellCaught(e, site);
+    return recordRenderPanic(episode, e, site, true).episodeId;
+  };
   const attach = (into: HTMLElement, served: boolean): MountHandle => {
     const view = newView(into, served);
     views.push(view);
@@ -689,6 +701,7 @@ export function mountCore(
     );
     const outer = emittingFor;
     emittingFor = move;
+    dispatcher.announce(result.emits);
     try {
       for (const emit of result.emits) {
         step(() => dispatcher.dispatch(emit));
@@ -825,8 +838,11 @@ export function mountCore(
       // No episode is open around the render that ends the mount. A fallback it rebuilds over the
       // served one names the bootstrap, which already holds that panic's step, so it records none.
       // One for another panic, as on a route the app has moved to since, does not name it.
-      lastPanics = (e, site) =>
-        holdsCaughtPanic(bootstrap, e, site) ? bootstrap.id : boundaryPanics(e, site);
+      lastPanics = (e, site) => {
+        if (!holdsCaughtPanic(bootstrap, e, site)) return boundaryPanics(e, site);
+        tellCaught(e, site);
+        return bootstrap.id;
+      };
       for (const emit of bootstrap.deferred ?? []) {
         if (STANDARD_EFFECTS.has(emit.effect)) dispatcher.dispatch(emit);
         else {
@@ -897,6 +913,7 @@ export function mountCore(
       step(() => navigation.dispose());
       for (const unsub of lifecycleUnsubs) step(unsub);
       step(() => dispatcher.dispose());
+      step(() => episode?.endBindRun());
     }
     rethrowCollected("throws disposing the app", failed);
   }

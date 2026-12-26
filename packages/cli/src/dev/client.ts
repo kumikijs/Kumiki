@@ -2,11 +2,12 @@ import InitialApp from "__KUMIKI_TARGET__";
 import {
   type AppShape,
   createEpisodeLogger,
+  describeDiagnostic,
   type Episode,
   mount,
   type RuntimeDiagnostic,
 } from "@kumikijs/runtime";
-import { postInOrder } from "/@kumiki-dev/episode-post.ts";
+import { afterQuiet, postInOrder } from "/@kumiki-dev/episode-post.ts";
 import { hotSwap, type Running, type SwapHost } from "/@kumiki-dev/hot-swap.ts";
 import { installDevPanel } from "/@kumiki-dev/panel.ts";
 
@@ -16,17 +17,35 @@ if (!root) throw new Error("kumiki dev: #app container missing from index.html")
 // Mounted once the panel is up, since mounting can commit an episode, which the panel is handed.
 const running: Running = { app: InitialApp, handle: null };
 
-// The panel follows each episode as it commits; the log takes them in the order their triggers
-// began, one request at a time, so the server appends them in that order.
+/** What a browser lets a request that outlives its page carry. */
+const KEEPALIVE_BYTES = 64 * 1024;
+
+// The log takes the episodes in the order their triggers began, one request at a time, so the
+// server appends them in that order.
+const log = postInOrder((body) =>
+  fetch("/__kumiki/episode", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body,
+    keepalive: new Blob([body]).size <= KEEPALIVE_BYTES,
+  }),
+);
+
+// A run of typing is handed over once something else begins, which may be never: the server can
+// stop, or the page be left, first.
+const typed = afterQuiet(() => logger.endBindRun(), 500);
+addEventListener("pagehide", () => {
+  logger.endBindRun();
+  log.sendAll();
+});
+
+// The panel follows each episode as it commits.
 const logger = createEpisodeLogger({
-  onCommit: (ep: Episode) => panel.push(ep),
-  onEpisode: postInOrder((body) =>
-    fetch("/__kumiki/episode", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body,
-    }),
-  ),
+  onCommit: (ep: Episode) => {
+    typed();
+    panel.push(ep);
+  },
+  onEpisode: log.post,
 });
 
 const panel = installDevPanel({ logger, getApp: () => running.app });
@@ -37,6 +56,8 @@ const mountOptions = {
     switch (d.kind) {
       case "never-equal-prop":
         return console.warn("[kumiki] never-equal prop", d);
+      case "unmatchable-cancel":
+        return console.warn(`[kumiki] ${describeDiagnostic(d)}`, d);
       case "reconcile-fallback":
         return console.warn("[kumiki] reconcile fallback", d);
       default: {

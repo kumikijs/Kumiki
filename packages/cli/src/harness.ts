@@ -71,6 +71,10 @@ function installFetchDouble(): void {
     const method = (init?.method ?? "GET").toUpperCase();
     const target = new URL(url, PAGE_URL);
     requestLog.push(`${method} ${target.pathname}${target.search}`);
+    const mode = init?.credentials;
+    if (mode !== undefined && !["omit", "same-origin", "include"].includes(mode)) {
+      throw new TypeError(`'${mode}' is not a valid value for enumeration RequestCredentials`);
+    }
     const found = lookup(method, target);
     if (!found.found) {
       const key = `${method} ${target.pathname}${target.search}`;

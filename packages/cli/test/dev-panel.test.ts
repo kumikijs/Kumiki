@@ -187,6 +187,22 @@ describe("installDevPanel", () => {
     expect(bIdx).toBeLessThan(aIdx);
   });
 
+  it("keeps one line for a run of typing, showing the last value", () => {
+    let panel: ReturnType<typeof installDevPanel> | undefined;
+    const logger = createEpisodeLogger({ onCommit: (ep) => panel?.push(ep) });
+    panel = installDevPanel({ logger, getApp: emptyApp });
+    const control = document.createElement("input");
+    const type = (before: string, after: string) =>
+      logger.recordBind({ control, slot: "draft", written: after, before, after });
+    type("", "m");
+    document.querySelector<HTMLElement>(".kdp-episode-head")?.click();
+    type("m", "mi");
+    expect(document.querySelectorAll(".kdp-episode-head")).toHaveLength(1);
+    expect(document.querySelector(".kdp-steps")?.textContent).toBe(
+      '[bind] draft  draft: "" → "mi"',
+    );
+  });
+
   describe("while an episode begun earlier still waits on its effect", () => {
     /** A panel handed each episode as it commits, as `kumiki dev`'s client wires it. */
     function wired(): EpisodeLogger {
@@ -344,10 +360,10 @@ tile Go = button(text="go", onClick=doReveal) {id: "go"}
 tile App = column(Risky, Go)
 
 reducer doReveal on=ui.click(Go) do= reveal := true`,
-      location: "render",
+      location: "render in App",
       timeline: [
         "[reducer] doReveal  reveal: false → true",
-        "[panic] get called on None  @ render",
+        "[panic] get called on None  @ render in App",
         "[signal-update] dirty=[reveal]",
       ],
     },
@@ -391,11 +407,11 @@ tile Go = button(text="go", onClick=doReveal) {id: "go"}
 tile App = column(Guarded, Unguarded, Go)
 
 reducer doReveal on=ui.click(Go) do= reveal := true`,
-      location: "render",
+      location: "render in App",
       timeline: [
         "[reducer] doReveal  reveal: false → true",
         "[panic] get called on None  @ Guarded  (handled)",
-        "[panic] get called on None  @ render",
+        "[panic] get called on None  @ render in App",
         "[signal-update] dirty=[reveal]",
       ],
     },
@@ -419,11 +435,11 @@ tile Go = button(text="go", onClick=doReveal) {id: "go"}
 tile App = column(Risky, Go)
 
 reducer doReveal on=ui.click(Go) do= reveal := true`,
-      location: "render",
+      location: "render in App",
       timeline: [
         "[reducer] doReveal  reveal: false → true",
         "[panic] get called on None  @ Risky  (handled)",
-        "[panic] get called on None  @ render",
+        "[panic] get called on None  @ render in App",
         "[signal-update] dirty=[reveal]",
       ],
     },
@@ -465,6 +481,22 @@ reducer doReveal on=ui.click(Go) do= reveal := true`,
     expect(timeline().slice(-2)).toEqual([
       `[panic] capability "storage.write" is not declared in app.caps  @ effect "save"`,
       "[effect-cancel] save",
+    ]);
+  });
+
+  it("tells a cancel that released nothing from one that released a request", () => {
+    const logger = createEpisodeLogger();
+    logger.beginTrigger({ kind: "ui.click", target: "Cancel" });
+    logger.recordEffectCancel("search#1");
+    logger.recordEffectCancel("search#1", false);
+    logger.recordEffectCancel("", false);
+    logger.endTrigger();
+    installDevPanel({ logger, getApp: emptyApp });
+    document.querySelector<HTMLElement>(".kdp-episode-head")?.click();
+    expect(Array.from(document.querySelectorAll(".kdp-step"), (li) => li.textContent)).toEqual([
+      "[effect-cancel] search#1",
+      "[effect-cancel] search#1  (released nothing)",
+      "[effect-cancel] EffectId.none  (released nothing)",
     ]);
   });
 

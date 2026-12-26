@@ -1,4 +1,5 @@
 import { type BindSegment, bindLabel } from "./core/path.ts";
+import { type JoinedWrite, joinedWrite } from "./joined-writes.ts";
 
 export type EpisodeTrigger = {
   kind: string;
@@ -46,8 +47,10 @@ export type EpisodeStep =
       slot: string;
       /** Where in that slot, for a control bound through a path; absent for the slot itself. */
       path?: BindSegment[];
-      /** What the control wrote, at `path`. */
+      /** What the control wrote, at `path`: the last of `writes`, where several joined. */
       value: unknown;
+      /** Every write that joined into the step, in order; absent on a write of its own. */
+      writes?: JoinedWrite[];
       "slot-diffs": SlotDiff[];
       ts: number;
     }
@@ -68,6 +71,8 @@ export type EpisodeStep =
   | {
       kind: "effect-cancel";
       targetId: string;
+      /** An `http.cancel` that found nothing to release; absent on a cancel that did release. */
+      released?: false;
       /** As on `effect-end`, for a cancel that releases an emit's `effect-start`. */
       answers?: number;
       ts: number;
@@ -83,6 +88,8 @@ export type EpisodeStep =
       message: string;
       /** Human-readable source label (`reducer "addTodo"`, `"render"`, ...). */
       location?: string;
+      /** The tile a render panic is attributed to; absent where none is known, and on any other. */
+      tile?: string;
       name?: string;
       "env-reads"?: EnvRead[];
       /** `Error.stack` of the caught throw, when available. */
@@ -143,13 +150,15 @@ export type EpisodeLoggerOptions = {
   idGen?: () => string;
   /**
    * Handed each episode as it commits, in the order episodes commit: at once, even while one begun
-   * before it still waits on an effect.
+   * before it still waits on an effect. A `bind` episode is handed again, under the same `id`, for
+   * each write that joins it ({@link EpisodeLogger.recordBind}).
    */
   onCommit?: (ep: Episode) => void;
   /**
-   * Handed each episode in the order its trigger began, once it and every episode begun before it
-   * have committed. Each episode after one that still waits is held until it commits. A hook that
-   * throws keeps no other episode from being handed over: the commit rethrows its first throw.
+   * Handed each episode once, in the order its trigger began, once it and every episode begun
+   * before it have committed. Each episode after one that still waits is held until it commits, and
+   * a `bind` episode until no write can join it. A hook that throws keeps no other episode from
+   * being handed over: the commit rethrows its first throw.
    */
   onEpisode?: (ep: Episode) => void;
 };
@@ -174,6 +183,18 @@ export type BindWrite = {
 /** An episode the ring holds, and its place among the episodes its logger opened. */
 type Kept = { seq: number; ep: Episode };
 
+/**
+ * The `bind` episode later writes can still join: the slot before its first write and after its
+ * last, what that last one wrote, and every write so far.
+ */
+type BindRun = {
+  readonly kept: Kept;
+  readonly before: unknown;
+  after: unknown;
+  written: unknown;
+  writes: JoinedWrite[];
+};
+
 export type EpisodeLogger = {
   beginTrigger(t: Omit<EpisodeTrigger, "ts"> & { ts?: number }): string;
   endTrigger(): void;
@@ -185,10 +206,16 @@ export type EpisodeLogger = {
   ): void;
   /**
    * Journal a write a bound control made, once the slot has taken it, as an episode of its own
-   * that commits as it opens: `onCommit` and `onEpisode` are handed it before this returns, after
-   * any episode begun earlier. A write to a `volatile` slot is not journalled.
+   * that commits as it opens. A write that follows it to the same place, on the same event and with
+   * no episode begun in between, joins it: the episode keeps the slot's `before` and takes the new
+   * write's `value` and `after`. A write to a `volatile` slot is not journalled.
    */
   recordBind(write: BindWrite): void;
+  /**
+   * Let no further write join the newest `bind` episode, and hand it to `onEpisode`. Beginning
+   * another episode does the same; an app's dispose calls this, since nothing follows it.
+   */
+  endBindRun(): void;
   recordEffectStart(name: string, args: unknown): string;
   /**
    * Record a request's `effect-end` on the episode that claimed its `effect-start`, or on the open
@@ -196,7 +223,11 @@ export type EpisodeLogger = {
    * episode is the open one. The call handed back closes the scope and settles the episode.
    */
   recordEffectEnd(token: string, name: string, result: "ok" | "err", value: unknown): () => void;
-  recordEffectCancel(targetId: string): void;
+  /**
+   * Record, on the open episode, what an `http.cancel` emit named and whether anything was
+   * `released`, by default something was.
+   */
+  recordEffectCancel(targetId: string, released?: boolean): void;
   /**
    * Release the request `token` names without a result: record `effect-cancel` (`targetId = name`)
    * on the episode that claimed its `effect-start`, and settle that episode. Called for a claimed
@@ -211,6 +242,7 @@ export type EpisodeLogger = {
     info: {
       message: string;
       location?: string | undefined;
+      tile?: string | undefined;
       stack?: string | undefined;
       cause?: PanicCauseLink[] | undefined;
       category?: PanicCategory | undefined;
@@ -314,8 +346,8 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
   }
   /** Episodes whose `endTrigger` fired while effects were still in flight. */
   const closedAwaiting = new Set<Episode>();
-  /** How many episodes this logger had opened when each one's trigger began, until it commits. */
-  const openedAt = new Map<Episode, number>();
+  /** Each opened episode's place, until it commits. */
+  const openedAs = new Map<Episode, Kept>();
   let opened = 0;
   /**
    * With `onEpisode` only: the opened episodes it has not been handed yet, in the order their
@@ -324,8 +356,15 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
    * in the order they came without inserting a line. Without the hook nothing waits here, so an
    * effect that never settles keeps no later episode alive once the ring has dropped it.
    */
-  const unsent: Episode[] = [];
-  const held = new Set<Episode>();
+  const unsent: Kept[] = [];
+  const held = new Set<Kept>();
+  /** Always the episode opened last, since opening one ends the run. */
+  let bindRun: BindRun | null = null;
+  /**
+   * What `onEpisode` threw as an episode began and ended the run before it, until the next commit
+   * rethrows it: a throw from the trigger's beginning would cost that trigger its episode.
+   */
+  const owed: unknown[] = [];
 
   function topEpisode(): Episode | null {
     return stack.length > 0 ? (stack[stack.length - 1] as Episode) : null;
@@ -346,37 +385,76 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
     }
   }
 
-  function open(ep: Episode): void {
-    openedAt.set(ep, opened++);
-    if (opts.onEpisode) unsent.push(ep);
+  function open(ep: Episode): Kept {
+    letBindRunGo();
+    const kept: Kept = { seq: opened++, ep };
+    openedAs.set(ep, kept);
+    if (opts.onEpisode) unsent.push(kept);
+    return kept;
+  }
+
+  function hand(hook: (ep: Episode) => void, ep: Episode, thrown: unknown[]): void {
+    try {
+      hook(ep);
+    } catch (error) {
+      thrown.push(error);
+    }
+  }
+
+  /** Hand `onEpisode` each episode that has nothing before it left to wait for. */
+  function release(kept: Kept, thrown: unknown[]): void {
+    const onEpisode = opts.onEpisode;
+    if (!onEpisode) return;
+    held.add(kept);
+    for (let head = unsent[0]; head !== undefined && held.delete(head); head = unsent[0]) {
+      unsent.shift();
+      hand(onEpisode, head.ep, thrown);
+    }
+  }
+
+  /**
+   * The run a write at `trigger` joins. A slot that no longer holds what the run left was written
+   * with nothing journalled, as a host's `setSlot` does, and that write is not the control's.
+   */
+  function joinable(trigger: EpisodeTrigger, before: unknown): BindRun | null {
+    const last = bindRun?.kept.ep.trigger;
+    return last?.kind === trigger.kind &&
+      last.target === trigger.target &&
+      Object.is(bindRun?.after, before)
+      ? bindRun
+      : null;
+  }
+
+  function letBindRunGo(): void {
+    // Again while there is one: the hook a run is handed to can itself cause a bound write.
+    while (bindRun) {
+      const { kept } = bindRun;
+      bindRun = null;
+      release(kept, owed);
+    }
+  }
+
+  function rethrowFirst(thrown: unknown[]): void {
+    if (thrown.length > 0) throw thrown[0];
+  }
+
+  /** Put an opened episode in the ring at its trigger's place, and hand it to `onCommit`. */
+  function keep(ep: Episode, thrown: unknown[]): Kept {
+    const kept = openedAs.get(ep);
+    if (!kept) throw new Error(`episode ${ep.id} committed without being opened`);
+    openedAs.delete(ep);
+    const at = memory.reduce((i, m, k) => (m.seq < kept.seq ? k + 1 : i), 0);
+    memory.splice(at, 0, kept);
+    while (memory.length > memoryMax) memory.shift();
+    persistLocalStorage();
+    if (opts.onCommit) hand(opts.onCommit, ep, thrown);
+    return kept;
   }
 
   function store(ep: Episode): void {
-    const seq = openedAt.get(ep);
-    if (seq === undefined) throw new Error(`episode ${ep.id} committed without being opened`);
-    openedAt.delete(ep);
-    const at = memory.reduce((i, kept, k) => (kept.seq < seq ? k + 1 : i), 0);
-    memory.splice(at, 0, { seq, ep });
-    while (memory.length > memoryMax) memory.shift();
-    persistLocalStorage();
-    const thrown: unknown[] = [];
-    const hand = (hook: (ep: Episode) => void, handed: Episode): void => {
-      try {
-        hook(handed);
-      } catch (error) {
-        thrown.push(error);
-      }
-    };
-    if (opts.onCommit) hand(opts.onCommit, ep);
-    const onEpisode = opts.onEpisode;
-    if (onEpisode) {
-      held.add(ep);
-      for (let head = unsent[0]; head !== undefined && held.delete(head); head = unsent[0]) {
-        unsent.shift();
-        hand(onEpisode, head);
-      }
-    }
-    if (thrown.length > 0) throw thrown[0];
+    const thrown = owed.splice(0);
+    release(keep(ep, thrown), thrown);
+    rethrowFirst(thrown);
   }
 
   function commit(ep: Episode): void {
@@ -401,8 +479,10 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
       if (t.target !== undefined) trigger.target = t.target;
       if (t.payload !== undefined) trigger.payload = t.payload;
       const ep: Episode = { id: idGen(), trigger, steps: [], status: "ongoing" };
-      stack.push(ep);
+      // Opened first: that ends the typing before it, and what the hook then journals is not this
+      // episode's.
       open(ep);
+      stack.push(ep);
       return ep.id;
     },
     endTrigger() {
@@ -430,24 +510,38 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
     recordBind({ control, slot, path = [], written, before, after, volatile }) {
       if (volatile) return;
       const ts = now();
-      // Committed as it opens: a bind runs no reducer and emits nothing, so nothing follows it.
-      const ep: Episode = {
-        id: idGen(),
-        trigger: { kind: bindTrigger(control), target: bindLabel(slot, path), ts },
-        steps: [
-          {
-            kind: "bind",
-            slot,
-            ...(path.length > 0 ? { path: [...path] } : {}),
-            value: written,
-            "slot-diffs": [{ name: slot, before, after }],
-            ts,
-          },
-        ],
-        status: "completed",
+      const trigger = { kind: bindTrigger(control), target: bindLabel(slot, path), ts };
+      const run = joinable(trigger, before);
+      const writes = run ? [...run.writes, joinedWrite(written, run.written)] : [];
+      const step: EpisodeStep = {
+        kind: "bind",
+        slot,
+        ...(path.length > 0 ? { path: [...path] } : {}),
+        value: written,
+        ...(run ? { writes } : {}),
+        "slot-diffs": [{ name: slot, before: run ? run.before : before, after }],
+        ts,
       };
-      open(ep);
-      store(ep);
+      if (run) {
+        Object.assign(run, { after, written, writes });
+        run.kept.ep = { ...run.kept.ep, steps: [step] };
+        persistLocalStorage();
+        const thrown = owed.splice(0);
+        if (opts.onCommit) hand(opts.onCommit, run.kept.ep, thrown);
+        rethrowFirst(thrown);
+        return;
+      }
+      // Committed as it opens: a bind runs no reducer and emits nothing, so nothing of its own
+      // follows it.
+      const ep: Episode = { id: idGen(), trigger, steps: [step], status: "completed" };
+      bindRun = { kept: open(ep), before, after, written, writes: [{ value: written }] };
+      const thrown = owed.splice(0);
+      keep(ep, thrown);
+      rethrowFirst(thrown);
+    },
+    endBindRun() {
+      letBindRunGo();
+      rethrowFirst(owed.splice(0));
     },
     recordEffectStart(name, args) {
       const ep = topEpisode();
@@ -487,10 +581,15 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
       if (token !== "") ending.set(token, exit);
       return exit;
     },
-    recordEffectCancel(targetId) {
+    recordEffectCancel(targetId, released = true) {
       const ep = topEpisode();
       if (!ep) return;
-      ep.steps.push({ kind: "effect-cancel", targetId, ts: now() });
+      ep.steps.push({
+        kind: "effect-cancel",
+        targetId,
+        ...(released ? {} : { released }),
+        ts: now(),
+      });
     },
     cancelPendingEffect(token, name) {
       const ep = inflight.get(token);
@@ -530,6 +629,7 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
       if (!ep) return undefined;
       const step: EpisodeStep = { kind: "panic", message: info.message, ts: now() };
       if (info.location !== undefined) step.location = info.location;
+      if (info.tile !== undefined) step.tile = info.tile;
       if (info.name !== undefined) step.name = info.name;
       if (info.envReads !== undefined && info.envReads.length > 0) {
         step["env-reads"] = info.envReads.slice();

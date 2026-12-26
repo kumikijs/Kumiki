@@ -2,6 +2,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import type { KumikiError } from "@kumikijs/compiler";
 import {
   createEpisodeLogger,
+  describeCaughtPanic,
   describeDiagnostic,
   type EpisodeLogger,
   isPanic,
@@ -140,7 +141,7 @@ function printDiagnostics(report: SmokeReport, write: (line: string) => void): v
     .sort((a, b) => b[1] - a[1])
     .map(([reason, n]) => `${reason} ×${n}`)
     .join(", ");
-  write(`  reconcile diagnostics: ${summary}`);
+  write(`  runtime diagnostics: ${summary}`);
 }
 
 /** Compile + mount + drive a scenario; return the structured trace. */
@@ -261,6 +262,9 @@ export async function runCmd(
       console.log(`    expected refusal: ${s.expectedActionError}`);
     }
     for (const f of s.failures) console.log(`    assert: ${f}`);
+    for (const p of s.caughtPanics) {
+      console.log(`    caught by an error-boundary: ${describeCaughtPanic(p)}`);
+    }
     for (const d of s.diagnostics) console.log(`    diagnostic: ${describeDiagnostic(d)}`);
   }
   console.log(report.ok ? "\nscenario passed" : "\nscenario FAILED");
