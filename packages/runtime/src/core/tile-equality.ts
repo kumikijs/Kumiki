@@ -34,7 +34,14 @@ export function tileTouchedId(node: TileNode): string {
   return node.kind;
 }
 
-const TILE_SKIP_TOP: ReadonlySet<string> = new Set(["kind", "children", "key"]);
+const TILE_SKIP_TOP: ReadonlySet<string> = new Set([
+  "kind",
+  "children",
+  "key",
+  "alike",
+  "place",
+  "row",
+]);
 
 export function tileFieldsEqual(a: TileNode, b: TileNode): boolean {
   const oa = a as unknown as Record<string, unknown>;

@@ -1,5 +1,12 @@
 import { feature } from "@kumikijs/examples";
-import { type Action, type AppShape, runScenario, type Scenario } from "@kumikijs/runtime";
+import {
+  type Action,
+  type AppShape,
+  createEpisodeLogger,
+  type EpisodeLogger,
+  runScenario,
+  type Scenario,
+} from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { freshRoot } from "./helpers/dom.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
@@ -228,5 +235,105 @@ tile App = column(Btn, text("n: " + n.show))`);
     const report = await run(app, { steps: [{ do: action }] });
     expect(report.ok).toBe(false);
     expect(report.steps[0]?.actionError).toContain(seam);
+  });
+});
+
+describe("a throw out of the app while an action runs", () => {
+  const APP = withApp(`slot n : Int = 0
+slot xs : List(Int) = []
+reducer bump on=ui.click(Bump) do= n := n + 1
+reducer boom on=ui.click(Boom) do= n := xs.head.get
+tile Bump = button(text="bump", onClick=bump) {id: "bump"}
+tile Boom = button(text="boom", onClick=boom) {id: "boom"}
+tile App = column(Bump, Boom, text("n: " + n.show))`);
+
+  /** A logger whose `recordReducer` throws, so a reducer's dispatch throws past the runtime. */
+  const broken = (): EpisodeLogger => ({
+    ...createEpisodeLogger(),
+    recordReducer() {
+      throw new Error("the logger broke");
+    },
+  });
+
+  it("is the app's error for a reducer that panics under a click", async () => {
+    const report = await run(await loadSource(APP), { steps: [{ do: { click: "#boom" } }] });
+    const [step] = report.steps;
+    expect(report.ok).toBe(false);
+    expect(step?.actionError).toBeUndefined();
+    expect(step?.errors).toEqual([expect.stringContaining('panic in reducer "boom"')]);
+  });
+
+  it("is the app's error, naming the action, when it escapes a dispatch", async () => {
+    const report = await runScenario(
+      await loadSource(APP),
+      freshRoot(),
+      { steps: [{ do: { dispatch: "bump" } }] },
+      { episodeLogger: broken() },
+    );
+    const [step] = report.steps;
+    expect(report.ok).toBe(false);
+    expect(step?.actionError).toBeUndefined();
+    expect(step?.errors).toContain("dispatch bump threw: the logger broke");
+  });
+
+  it("can be claimed by errorIncludes, and is no refusal actionErrorIncludes can claim", async () => {
+    const report = await runScenario(
+      await loadSource(APP),
+      freshRoot(),
+      {
+        steps: [
+          { do: { dispatch: "bump" }, expect: { errorIncludes: ["the logger broke"] } },
+          { do: { dispatch: "bump" }, expect: { actionErrorIncludes: ["the logger broke"] } },
+          { do: { dispatch: "bump" }, expect: { errorIncludes: ["bump"] } },
+        ],
+      },
+      { episodeLogger: broken() },
+    );
+    expect(report.steps.map((s) => s.ok)).toEqual([true, false, false]);
+    expect(report.steps[1]?.failures).toEqual([
+      'expected the action to be refused for "the logger broke", but it ran',
+    ]);
+    // The step wrote "bump", and the app never said it.
+    expect(report.steps[2]?.failures).toEqual([
+      expect.stringContaining('expected an error including "bump" but got: '),
+    ]);
+  });
+});
+
+describe("a navigate to the page's own origin, written in full", () => {
+  it("is a place in the app, as it is for the router", async () => {
+    const app = await loadSource(`tile Home  = text("the home page")
+tile About = text("the about page")
+app Pages
+    caps   = []
+    routes = {"/" -> Home, "/about" -> About, "/404" -> Home}
+    init   = []
+`);
+    const report = await run(app, {
+      steps: [
+        {
+          do: { navigate: `${location.origin}/about` },
+          expect: { domIncludes: ["the about page"] },
+        },
+      ],
+    });
+    expect(report.ok, failureDetail(report)).toBe(true);
+  });
+});
+
+describe("an action the page or the app has no way to run is the scenario's fault", () => {
+  const FILES = withApp(`tile Pick = input(type="file") {id: "pick"}
+tile App = column(Pick)`);
+
+  it.each<[string, Action, string]>([
+    ["a selector no engine reads", { click: "##bad" }, "##bad"],
+    ["a navigate out of the app", { navigate: "https://example.com/" }, "leaves the app"],
+    ["a navigate to no URL at all", { navigate: "http://[" }, "leaves the app"],
+    ["a fill of a file input", { fill: "#pick", value: "a.txt" }, "#pick"],
+  ])("%s", async (_, action, named) => {
+    const report = await run(await loadSource(FILES), { steps: [{ do: action }] });
+    expect(report.ok).toBe(false);
+    expect(report.steps[0]?.actionError).toContain(named);
+    expect(report.steps[0]?.errors).toEqual([]);
   });
 });

@@ -27,6 +27,7 @@ async function main(argv: string[]): Promise<void> {
     const head = `step ${i}${s.label ? ` (${s.label})` : ""}${s.action ? `: ${s.action}` : ""}`;
     console.log(`[${status}] ${head}`);
     if (s.actionError !== undefined) console.log(`    action failed: ${s.actionError}`);
+    if (s.driverError !== undefined) console.log(`    browser failed: ${s.driverError}`);
     if (s.expectedActionError !== undefined) {
       console.log(`    expected refusal: ${s.expectedActionError}`);
     }

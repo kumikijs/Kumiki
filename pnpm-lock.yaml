@@ -314,9 +314,6 @@ importers:
       commander:
         specifier: ^15.0.0
         version: 15.0.0
-      rolldown:
-        specifier: ~1.2.18
-        version: 1.2.19
       vite:
         specifier: 'catalog:'
         version: 8.3.8(@types/node@25.9.1)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)

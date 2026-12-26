@@ -6,7 +6,7 @@ import { programFile } from "../write-program.ts";
 import { commit } from "./commit.ts";
 import { appended, bodyOf, withText } from "./definition-text.ts";
 import { enforceLock } from "./locks.ts";
-import { type DefSpec, logOp } from "./op-log.ts";
+import { type DefSpec, type LogOptions, logOp } from "./op-log.ts";
 
 /**
  * Where a definition's text goes back: `gap` lines after the end of the definition `after` names,
@@ -33,6 +33,7 @@ export function replaceText(
   qname: string,
   text: string,
   wrote: string | undefined,
+  options: LogOptions,
 ): string {
   enforceLock(path, qname);
   return withWriteLock(path, () => {
@@ -58,7 +59,11 @@ export function replaceText(
         const now = written.byQName.get(qname);
         if (now === undefined) throw new Error(`the text written back does not define ${qname}`);
         const body = bodyOf(written, now, "replace");
-        return logOp(path, { op: "replace", layer: entry.layer, name: entry.name, body, prev }, {});
+        return logOp(
+          path,
+          { op: "replace", layer: entry.layer, name: entry.name, body, prev },
+          options,
+        );
       },
       qname,
     );
@@ -71,7 +76,11 @@ function endsLine(source: string, at: number): boolean {
 }
 
 /** Writes each definition back where it stood, and logs one `add` of the first `with` the rest. */
-export function restoreDefs(path: string, defs: readonly [RestoredDef, ...RestoredDef[]]): string {
+export function restoreDefs(
+  path: string,
+  defs: readonly [RestoredDef, ...RestoredDef[]],
+  options: LogOptions,
+): string {
   const [main, ...rest] = defs;
   const qname = `${main.layer}.${main.name}`;
   enforceLock(path, qname);
@@ -97,7 +106,7 @@ export function restoreDefs(path: string, defs: readonly [RestoredDef, ...Restor
           ...spec(main),
           ...(rest.length > 0 ? { with: rest.map(spec) } : {}),
         },
-        {},
+        options,
       ),
     );
   });

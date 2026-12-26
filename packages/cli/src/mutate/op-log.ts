@@ -42,6 +42,8 @@ export type OpLogEntry = {
   "op-id": string;
   "parent-ops": string[];
   "depends-on": string[];
+  /** The op this one undoes, on what `patch revert` logs. */
+  reverts?: string;
 };
 
 export type RawOp = {
@@ -103,6 +105,9 @@ export type SkippedOpLogLine = { log: string; line: number };
  * nothing of it.
  */
 export type OpLogOptions = { onSkipped?: (skipped: SkippedOpLogLine) => void };
+
+/** How a verb logs its op: as `patch revert` calls it, with the op it undoes. */
+export type LogOptions = OpLogOptions & Pick<OpLogEntry, "reverts">;
 
 export function describeSkipped(skipped: SkippedOpLogLine): string {
   return `${skipped.log}:${skipped.line}: skipped the last line, which is not valid JSON and has no newline after it; the next op logged replaces it`;
@@ -168,7 +173,7 @@ function readOpLogFile(path: string): OpLogFile {
       throw new Error(`${p}:${i + 1}: not an op object`);
     }
     const op = entry as OpLogEntry;
-    const problem = opShapeProblem(op);
+    const problem = opShapeProblem(op) ?? revertsProblem(op);
     if (problem !== undefined) throw new Error(`${p}:${i + 1}: ${problem}`);
     entries.push(op);
   }
@@ -218,6 +223,14 @@ export function opShapeProblem(op: RawOp): string | undefined {
     if (removed[0] !== own) return `\`removed\` must start with the op's own definition ${own}`;
   }
   return undefined;
+}
+
+// Not a problem of a patch file's op, which is logged under an id of its own: `patch apply` reads
+// no `reverts`, whose id is one of the log the file was taken from.
+function revertsProblem(op: OpLogEntry): string | undefined {
+  const reverts: unknown = op.reverts;
+  if (reverts === undefined || typeof reverts === "string") return undefined;
+  return "`reverts` must be an op id";
 }
 
 function defSpecsProblem(value: unknown, field: string): string | undefined {
@@ -285,7 +298,7 @@ function depsFromBody(store: Store, body: string, selfName: string): string[] {
   return [...refs].sort();
 }
 
-export function logOp(path: string, op: RawOp, options: OpLogOptions): string {
+export function logOp(path: string, op: RawOp, options: LogOptions): string {
   const id = newId("op");
   const log = reported(readOpLogFile(path), options);
   const parent = log.entries.at(-1)?.["op-id"];
@@ -308,6 +321,7 @@ export function logOp(path: string, op: RawOp, options: OpLogOptions): string {
     "op-id": id,
     "parent-ops": parent ? [parent] : [],
     "depends-on": dependsOn,
+    ...(options.reverts !== undefined ? { reverts: options.reverts } : {}),
   };
   appendLine(opLogPath(path), JSON.stringify(entry), log);
   return id;

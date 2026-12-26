@@ -231,7 +231,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     {
       title: "Show edit history",
       description:
-        "Return the op-log entries that touched this definition, in chronological order. Each entry has op-id, op kind, ts, author, parent-ops, depends-on, and (for add/replace) the body or patch." +
+        "Return the op-log entries that touched this definition, in chronological order. Each entry has op-id, op kind, ts, author, parent-ops, depends-on, (for add/replace) the body or patch, and (for a revert) the op it undoes as `reverts`." +
         SKIPPED_LINE_NOTE,
       inputSchema: { path: programPath, name: z.string() },
     },

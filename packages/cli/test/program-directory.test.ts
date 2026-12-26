@@ -332,6 +332,14 @@ describe("patch revert in a program in several files", () => {
     });
   });
 
+  it("undoes an op from before a remove that is undone, in the definition's file", () => {
+    const dir = program();
+    const { opId: replaced } = replaceDef(dir, "slot.n", "Int = 5");
+    patchRevert(dir, removeDef(dir, "slot.n", true).opId);
+    patchRevert(dir, replaced);
+    expect(readFiles(dir)).toEqual(FILES);
+  });
+
   it("creates a file that is gone again", () => {
     const { dir, before, opId } = cascaded();
     rmSync(join(dir, "app.kumiki"));
