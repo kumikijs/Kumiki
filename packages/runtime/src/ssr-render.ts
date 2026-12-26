@@ -223,7 +223,16 @@ export function renderTileToString(node: TileNode): string {
       );
     }
     case "form":
-      return el(node, "form", { "data-kumiki-tile": "form" }, renderChildren(node.children));
+      return el(
+        node,
+        "form",
+        {
+          "data-kumiki-tile": "form",
+          novalidate: node.props?.novalidate === true,
+          autocomplete: stringAttr(node.props?.auto_complete),
+        },
+        renderChildren(node.children),
+      );
     case "link": {
       const external = node.props?.external === true;
       return el(
