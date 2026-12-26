@@ -1010,8 +1010,8 @@ While an episode waits on an effect, no episode begun after it reaches `onEpisod
 ```bash
 kumiki replay <input.kumiki> --from-log <log.jsonl>           # replay every episode in the log
 kumiki replay <input.kumiki> --from-log <log> <episode-id>    # replay one episode by id
-kumiki replay <input.kumiki> --from-log <log> \               # repeatable; each entry follows
-  --mock 'loadUser: from-log' --mock 'persist: ignore'        # §8.6's mock grammar
+kumiki replay <input.kumiki> --from-log <log> \
+  --mock 'loadUser: from-log' --mock 'persist: ignore'        # repeatable; each entry follows §8.6's mock grammar
 kumiki replay <input.kumiki> --from-log <log> --until-step 5  # stop after the 5th observed step
 ```
 
@@ -1273,7 +1273,7 @@ The **outbound ecosystem seam**: wrap a compiled app as a standard custom elemen
 
 ```ts
 import { defineKumikiElement } from "@kumikijs/runtime";
-import { App } from "./my-compiled-app.js"; // the bundle's exported AppShape
+import App from "./my-compiled-app.js"; // the AppShape the bundle exports by default
 
 defineKumikiElement("my-widget", App, {
   // inbound (host → app): host implementations for custom capabilities
