@@ -369,34 +369,51 @@ With `kumiki fix --auto-patch <code>`, errors that have an auto-patch are resolv
 
 ## 9.7 MCP Server
 
-Kumiki can run as a Model Context Protocol server, allowing AI agents to call tools directly:
+`@kumikijs/mcp` is a Model Context Protocol server, over stdio, whose tools an AI agent can call directly:
 
 ```bash
-kumiki mcp serve --store ./project.kumiki-store
+npx @kumikijs/mcp
 ```
 
-The tools provided:
+The server is bound to no file. A tool that works on a program takes the `.kumiki` file's `path` on each call, and the tools whose `path` is optional take either it or the program's text as `source`.
+
+The tools provided (an argument marked `?` may be left out):
+
+<!-- tools:start -->
 
 | tool name | Arguments | Return value |
 |---|---|---|
-| `kumiki_view` | `selector: string, with_deps?: bool` | definition text |
-| `kumiki_list` | `layer?: string` | list of definition names |
-| `kumiki_add` | `layer, name, body` | op-id |
-| `kumiki_replace` | `qname, body` | op-id |
-| `kumiki_edit` | `qname, patch` | op-id |
-| `kumiki_rename` | `qname, new_name` | op-id |
-| `kumiki_remove` | `qname, cascade?: bool` | op-id + the names removed ([§9.4.1](#_9-4-1-pre-check-at-op-issuance)) |
-| `kumiki_check` | `scope?: string` | diagnostic list (JSON); each entry's `severity` is `"error"` or `"warning"`, never omitted, and, where one is set, carries the field `kumiki fix` decides its repair by ([Errors](./errors.md#the-form-of-an-error)) |
-| `kumiki_fix` | `error_code, apply?: bool` | patch (JSON) |
-| `kumiki_refs` | `qname` | list of referrers |
-| `kumiki_history` | `qname` | op history |
-| `kumiki_episode` | `episode_id` | episode log |
+| `kumiki_check` | `source?: string, path?: string, capabilities?: string[], strictA11y?: bool, strictIcons?: bool, strictSelectorId?: bool` | diagnostic list (JSON); each entry's `severity` is `"error"` or `"warning"`, never omitted, and, where one is set, carries the field `kumiki fix` decides its repair by ([Errors](./errors.md#the-form-of-an-error)) |
+| `kumiki_build` | `source?: string, path?: string, includeJs?: bool, capabilities?: string[]` | a size summary, or the generated JS with `includeJs`; then the compile's warnings, if any |
+| `kumiki_smoke` | `source?: string, path?: string, capabilities?: string[]` | the verdict of `kumiki smoke` ([Testing](./testing.md)); then the compile's warnings, if any |
+| `kumiki_run_scenario` | `scenario: object, source?: string, path?: string, capabilities?: string[]` | the per-step trace of `kumiki run` ([Testing](./testing.md)); then the compile's warnings, if any |
+| `kumiki_test` | `path: string, filter?: string, capabilities?: string[]` | pass/fail report of the file's `test` definitions (JSON); then the compile's warnings, if any |
+| `kumiki_fix` | `path: string, apply?: bool, only?: string, capabilities?: string[]` | each diagnostic on a line, with the repair of one that has any on an indented `fix: …` line under it; or, with `apply`, what was written and the diagnostics that remain (JSON). `only` limits it to one code |
+| `kumiki_auto_patch` | `path: string, testName: string, apply?: bool, capabilities?: string[]` | the outcome of repairing the file from that failing test (JSON); its `status` says what was proposed, written or refused |
+| `kumiki_list` | `path: string, layer?: string` | list of definition names |
+| `kumiki_view` | `path: string, name: string, withDeps?: bool` | definition text |
+| `kumiki_refs` | `path: string, name: string` | list of referrers |
+| `kumiki_add` | `path: string, layer: string, name: string, body: string` | op-id |
+| `kumiki_replace` | `path: string, name: string, body: string` | op-id + the clauses and parameters dropped |
+| `kumiki_edit` | `path: string, name: string, patch: object` | op-id |
+| `kumiki_rename` | `path: string, name: string, newName: string` | op-id |
+| `kumiki_remove` | `path: string, name: string, cascade?: bool` | op-id + the names removed ([§9.4.1](#_9-4-1-pre-check-at-op-issuance)) |
+| `kumiki_history` | `path: string, name: string` | op history |
+| `kumiki_episode` | `path: string, episodeId: string` | the episode with that id (JSON) |
+| `kumiki_episode_list` | `path: string, limit?: number` | summaries of the latest episodes, newest first (20 unless `limit` says otherwise) |
+| `kumiki_episode_tail` | `path: string, n?: number` | the latest episodes in full, newest first (5 unless `n` says otherwise) |
 | `kumiki_skills_list` | — | the skills, one per line as `name  description` (§9.2.6) |
 | `kumiki_skills_get` | `name: string` | what `kumiki skills get` prints for the skill (§9.2.6) |
 | `kumiki_explain` | `code: string` | what `kumiki explain` prints for the code (§9.2.6) |
 | `kumiki_spec_list` | — | the spec documents, one per line (§9.2.6) |
 | `kumiki_spec_get` | `doc: string` | what `kumiki spec` prints for the document (§9.2.6) |
 | `kumiki_spec_search` | `query: string` | the spec lines containing the query, as `doc:line  text` |
+
+<!-- tools:end -->
+
+The `name` of a definition is its qualified name, `<layer>.<name>` (`slot.count`). `kumiki_add` takes the bare name (`count`), beside `layer`, and so does the `newName` of `kumiki_rename`.
+
+`capabilities` are the project-registered capabilities `app.caps` may name ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)). Left out, they are the ones the nearest `kumiki.caps.json` at or above `path` registers, and none for a `source`.
 
 `kumiki_list`, `kumiki_view`, `kumiki_replace`, `kumiki_edit`, `kumiki_rename` and `kumiki_remove` take a definition from its first token to its last, as the CLI verbs of the same names do (§9.2.1, §9.2.2).
 

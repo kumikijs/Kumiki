@@ -7,7 +7,9 @@ import { escapedBacktickProblems } from "./code-spans";
 import { codeTableProblems } from "./code-table";
 import { exampleTableProblems, repeatedNumbers } from "./example-table";
 import { runTogetherProblems } from "./line-breaks";
+import { registeredTools } from "./registered-tools";
 import { sectionParityProblems } from "./section-parity";
+import { toolListProblems, toolTableProblems } from "./tool-table";
 
 // Node's ESM loader evaluates this config and cannot import the .ts entry of @kumikijs/syntax,
 // so the grammar JSON is required directly.
@@ -59,6 +61,17 @@ export default defineConfig({
     if (appProblems.length > 0) {
       throw new Error(
         `The apps table in packages/examples disagrees with its apps:\n${appProblems.join("\n")}`,
+      );
+    }
+    const tools = await registeredTools();
+    const readmes = ["README.md", "README.ja.md"].flatMap((name) => {
+      const source = readFileSync(join(site.root, "../packages/mcp", name), "utf8");
+      return toolListProblems(md, source, tools).map((p) => `packages/mcp/${name}: ${p}`);
+    });
+    const toolProblems = [...toolTableProblems(md, site.site.locales, read, tools), ...readmes];
+    if (toolProblems.length > 0) {
+      throw new Error(
+        `The tables of MCP tools disagree with what @kumikijs/mcp registers:\n${toolProblems.join("\n")}`,
       );
     }
     const parity = sectionParityProblems(md, site.site.locales, site.pages, read);
