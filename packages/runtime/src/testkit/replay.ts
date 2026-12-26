@@ -5,7 +5,7 @@ import {
   type StatusHandlers,
   statusHandler,
 } from "../core/effects.ts";
-import { standardEffectCap } from "../core/standard-effects.ts";
+import { leftToThePage, standardEffectCap } from "../core/standard-effects.ts";
 import {
   _setPathHelper,
   batchRejections,
@@ -36,6 +36,7 @@ import {
   withEnvReplay,
 } from "../core.ts";
 import { noReducerNamed, noSlotNamed } from "../dispatch-check.ts";
+import { writtenValues } from "../joined-writes.ts";
 import type {
   EpisodeBindStep,
   EpisodeLogEntry,
@@ -142,10 +143,10 @@ export type ReplayEvent =
       stepIndex: number;
       /** The bind path the control wrote to, as `data-kumiki-bind` names it (`rows[0].title`). */
       name: string;
-      /** What the control wrote there. */
+      /** What the control wrote there, by the last write where several joined into the step. */
       value: unknown;
       slotDiffs: { name: string; before: unknown; after: unknown }[];
-      /** The program's refinement refused the write, so the slot kept its value. */
+      /** The program's refinement refused `value`, so the slot kept what it held before it. */
       refused?: true;
     }
   | {
@@ -203,7 +204,12 @@ export type ReplayEvent =
        * replay did.
        */
       resultsUnrouted?: UnroutedResult[];
+      /** The render panics the log recorded, which replay, rendering nothing, cannot make again. */
+      renderPanics?: RecordedRenderPanic[];
     };
+
+/** A recorded render panic, `at` the tile it names or, from an older log, the phase it was in. */
+export type RecordedRenderPanic = { message: string; at: string; handled: boolean };
 
 export type ReplayObserver = (event: ReplayEvent) => "continue" | "stop";
 
@@ -307,7 +313,8 @@ function asLogged(value: unknown): unknown {
  * `debounce` timer or disposing the app cancelled a launch. An outcome goes to the `effect-start`
  * its `answers` names, or else to the earliest of its effect still waiting for one; with none left
  * to take it, it is an emit of its own. The cancel an `http.cancel` emit records names an
- * `EffectId`, not an effect, so no emit of an effect is answered with it.
+ * `EffectId`, not an effect, so no emit of an effect is answered with it; one that released
+ * nothing can name anything, and is passed over.
  */
 function recordedEmits(ep: EpisodeLogEntry): Map<string, RecordedEmit[]> {
   const emits = new Map<string, RecordedEmit[]>();
@@ -341,7 +348,7 @@ function recordedEmits(ep: EpisodeLogEntry): Map<string, RecordedEmit[]> {
       ofName.push(emit);
     } else if (s.kind === "effect-end") {
       answer(s.name, { kind: "result", result: s.result, value: s.value }, at, s.answers);
-    } else if (s.kind === "effect-cancel") {
+    } else if (s.kind === "effect-cancel" && s.released !== false) {
       answer(s.targetId, { kind: "cancelled" }, at, s.answers);
     }
   }
@@ -555,6 +562,26 @@ function namesItsReducer(s: EpisodeStepLite | undefined): s is EntryStep {
   return (s?.kind === "reducer" || s?.kind === "panic") && typeof s.name === "string";
 }
 
+/** The end of `ep`, with what its log holds that replay did not make again. */
+function episodeEnd(
+  ep: EpisodeLogEntry,
+  report: Omit<ReplayEpisodeEnd, "kind" | "episodeId" | "renderPanics"> = {},
+): ReplayEpisodeEnd {
+  const renderPanics = ep.steps.flatMap((s): RecordedRenderPanic[] =>
+    s.kind === "panic" && s.category === "tile-render"
+      ? [{ message: s.message, at: s.tile ?? s.location ?? "render", handled: s.handled === true }]
+      : [],
+  );
+  return {
+    kind: "episode-end",
+    episodeId: ep.id,
+    ...report,
+    ...(renderPanics.length > 0 ? { renderPanics } : {}),
+  };
+}
+
+type ReplayEpisodeEnd = Extract<ReplayEvent, { kind: "episode-end" }>;
+
 export function executeEpisode(
   app: ReplayApp,
   ep: EpisodeLogEntry,
@@ -686,7 +713,7 @@ export function executeEpisode(
   // Nothing to run: an entry reducer the program lacks, one the log does not name, or a bind
   // write replay cannot make, was reported on `started`.
   if (entryReducerMissing !== undefined) {
-    emit({ kind: "episode-end", episodeId: ep.id });
+    emit(episodeEnd(ep));
     return { panics, unhandledErrors, stopped: false };
   }
 
@@ -865,6 +892,8 @@ export function executeEpisode(
     }
     if (written === null) return false;
     for (const eEmit of res.emits ?? []) {
+      // The page dispatched it once it hydrated, so its result opens an episode of its own.
+      if (ep.trigger.kind === "ssr.hydrate" && leftToThePage(app.effects, eEmit.effect)) continue;
       const refusal = refusalOf(app, eEmit.effect);
       if (refusal !== undefined) {
         if (replayRefusal(eEmit, refusal, reducer)) return true;
@@ -1005,13 +1034,13 @@ export function executeEpisode(
     shortOf.set(reducer, short - 1);
     return short > 0;
   });
-  emit({
-    kind: "episode-end",
-    episodeId: ep.id,
-    ...(cut ? { chainCut: cut } : {}),
-    ...(initResultsNotReplayed.length > 0 ? { initResultsNotReplayed } : {}),
-    ...(resultsUnrouted.length > 0 ? { resultsUnrouted } : {}),
-  });
+  emit(
+    episodeEnd(ep, {
+      ...(cut ? { chainCut: cut } : {}),
+      ...(initResultsNotReplayed.length > 0 ? { initResultsNotReplayed } : {}),
+      ...(resultsUnrouted.length > 0 ? { resultsUnrouted } : {}),
+    }),
+  );
   return { panics, unhandledErrors, ...cutOf, stopped: false };
 }
 
@@ -1040,9 +1069,10 @@ function panicAtGap(gap: PathGap): never {
 
 /**
  * Make each recorded bind write again: the value at its path, over the slot as replay has left
- * it, so a reducer that now writes the rest of the slot differently shows. A write the program's
- * refinement now refuses leaves the slot, as it would live, and a path the slot no longer has is
- * a panic. Says whether replay stopped there, at the observer's word or at `untilStep`.
+ * it, so a reducer that now writes the rest of the slot differently shows. Writes that joined into
+ * one step are made in turn, since one the program's refinement now refuses leaves the slot as the
+ * write before it did, as it would live. A path the slot no longer has is a panic. Says whether
+ * replay stopped there, at the observer's word or at `untilStep`.
  */
 function replayBinds(
   app: ReplayApp,
@@ -1055,9 +1085,15 @@ function replayBinds(
   for (const b of binds) {
     const label = bindLabel(b.slot, b.path);
     const before = app.live[b.slot];
-    let after: unknown;
+    let refused = false;
     try {
-      after = b.path?.length ? _setPathHelper(before ?? {}, b.path, b.value, panicAtGap) : b.value;
+      for (const value of b.writes ? writtenValues(b.writes) : [b.value]) {
+        const next = b.path?.length
+          ? _setPathHelper(app.live[b.slot] ?? {}, b.path, value, panicAtGap)
+          : value;
+        refused = !slotAccepts(app.slots[b.slot], next, b.path);
+        if (!refused) app.live[b.slot] = next;
+      }
     } catch (e) {
       // The path names what the replayed slot no longer holds: an index past its end, a key its
       // Map lacks, or the inside of a `None`. Anything else is not the log's doing.
@@ -1071,9 +1107,8 @@ function replayBinds(
       if (emit({ kind: "panic", episodeId: ep.id, stepIndex: 0, ...panic })) return true;
       continue;
     }
-    const refused = !slotAccepts(app.slots[b.slot], after, b.path);
-    if (!refused) app.live[b.slot] = after;
-    const slotDiffs = refused || sameValue(before, after) ? [] : [{ name: b.slot, before, after }];
+    const after = app.live[b.slot];
+    const slotDiffs = sameValue(before, after) ? [] : [{ name: b.slot, before, after }];
     for (const d of slotDiffs) dirty.add(d.name);
     const ev: ReplayEvent = {
       kind: "bind",
@@ -1091,7 +1126,7 @@ function replayBinds(
       return true;
     }
   }
-  emit({ kind: "episode-end", episodeId: ep.id });
+  emit(episodeEnd(ep));
   return false;
 }
 

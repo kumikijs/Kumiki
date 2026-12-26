@@ -32,13 +32,13 @@ reducer reset
         filter := Done
         prefs := {news: false, size: Large}
 
-tile NewsCheck = check(bind=prefs.news, onClick=noteNews) {id: "news"}
+tile NewsCheck = check(bind=prefs.news, onClick=noteNews, aria-label="News") {id: "news"}
 
 reducer noteNews on=ui.click(NewsCheck) do= seen := prefs.news
 
 tile App = column(
-    check(bind=agreed) {id: "agree"},
-    switch(bind=lit) {id: "sw"},
+    check(bind=agreed, aria-label="Agree") {id: "agree"},
+    switch(bind=lit, aria-label="Light") {id: "sw"},
     radio(group="filter", bind=filter, value=All)    {label: "All", id: "rAll"},
     radio(group="filter", bind=filter, value=Active) {label: "Active", id: "rActive"},
     radio(group="filter", bind=filter, value=Done)   {label: "Done", id: "rDone"},

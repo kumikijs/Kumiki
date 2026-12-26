@@ -1,5 +1,5 @@
 import { typeToString } from "./assignable.ts";
-import { isIntLiteral, type Refinement, type TypeExpr } from "./ast.ts";
+import { isIntLiteral, type Refinement, type RefinementPred, type TypeExpr } from "./ast.ts";
 
 /** A literal a refinement can be written with. */
 export type RefinementArg = number | string;
@@ -76,141 +76,110 @@ const isNumber = (v: RefinementArg): v is number => typeof v === "number";
 
 const anchored = (pattern: string): string => `^(?:${pattern})$`;
 
-export const REFINEMENTS: ReadonlyMap<string, RefinementEntry> = new Map<string, RefinementEntry>([
-  [
-    "between",
-    {
-      tests: "number",
-      params: { fixed: ["number", "number"] },
-      combined: (a, shown) =>
-        num(a, 0) > num(a, 1)
-          ? `between(${shown(0)}, ${shown(1)}) has a lower bound above its upper bound, so no value satisfies it`
-          : undefined,
-      body: (a) => `${NUM} && v >= ${num(a, 0)} && v <= ${num(a, 1)}`,
-      holds: (a, v) => isNumber(v) && v >= num(a, 0) && v <= num(a, 1),
+const ENTRIES: Record<RefinementPred, RefinementEntry> = {
+  between: {
+    tests: "number",
+    params: { fixed: ["number", "number"] },
+    combined: (a, shown) =>
+      num(a, 0) > num(a, 1)
+        ? `between(${shown(0)}, ${shown(1)}) has a lower bound above its upper bound, so no value satisfies it`
+        : undefined,
+    body: (a) => `${NUM} && v >= ${num(a, 0)} && v <= ${num(a, 1)}`,
+    holds: (a, v) => isNumber(v) && v >= num(a, 0) && v <= num(a, 1),
+  },
+  nonempty: {
+    tests: "text",
+    params: { fixed: [] },
+    body: () => `${STR} && v.length > 0`,
+    holds: (_, v) => isText(v) && v.length > 0,
+  },
+  "len-eq": {
+    tests: "text",
+    params: { fixed: ["count"] },
+    body: (a) => `${STR} && v.length === ${num(a, 0)}`,
+    holds: (a, v) => isText(v) && v.length === num(a, 0),
+  },
+  "len-lt": {
+    tests: "text",
+    params: { fixed: ["count"] },
+    // A count, so well formed, and still below every length there is.
+    combined: (a) =>
+      num(a, 0) === 0
+        ? "len-lt(0) is shorter than every text, so no value satisfies it"
+        : undefined,
+    body: (a) => `${STR} && v.length < ${num(a, 0)}`,
+    holds: (a, v) => isText(v) && v.length < num(a, 0),
+  },
+  "len-gt": {
+    tests: "text",
+    params: { fixed: ["count"] },
+    body: (a) => `${STR} && v.length > ${num(a, 0)}`,
+    holds: (a, v) => isText(v) && v.length > num(a, 0),
+  },
+  positive: {
+    tests: "number",
+    params: { fixed: [] },
+    body: () => `${NUM} && v > 0`,
+    holds: (_, v) => isNumber(v) && v > 0,
+  },
+  negative: {
+    tests: "number",
+    params: { fixed: [] },
+    body: () => `${NUM} && v < 0`,
+    holds: (_, v) => isNumber(v) && v < 0,
+  },
+  email: {
+    tests: "text",
+    params: { fixed: [] },
+    body: () => `${STR} && ${EMAIL_RE}.test(v)`,
+    holds: (_, v) => isText(v) && pattern(EMAIL_RE).test(v),
+  },
+  url: {
+    tests: "text",
+    params: { fixed: [] },
+    body: () => `${STR} && ${URL_RE}.test(v)`,
+    holds: (_, v) => isText(v) && pattern(URL_RE).test(v),
+  },
+  uuid: {
+    tests: "text",
+    params: { fixed: [] },
+    body: () => `${STR} && ${UUID_RE}.test(v)`,
+    holds: (_, v) => isText(v) && pattern(UUID_RE).test(v),
+  },
+  regex: {
+    tests: "text",
+    params: { fixed: ["text"] },
+    combined: (a) => {
+      try {
+        new RegExp(String(a[0]));
+      } catch (e) {
+        return `regex(${JSON.stringify(a[0])}) is not a pattern: ${(e as Error).message}`;
+      }
+      try {
+        new RegExp(anchored(String(a[0])));
+        return undefined;
+      } catch (e) {
+        return `regex(${JSON.stringify(a[0])}) is not a pattern: ${(e as Error).message}`;
+      }
     },
-  ],
-  [
-    "nonempty",
-    {
-      tests: "text",
-      params: { fixed: [] },
-      body: () => `${STR} && v.length > 0`,
-      holds: (_, v) => isText(v) && v.length > 0,
-    },
-  ],
-  [
-    "len-eq",
-    {
-      tests: "text",
-      params: { fixed: ["count"] },
-      body: (a) => `${STR} && v.length === ${num(a, 0)}`,
-      holds: (a, v) => isText(v) && v.length === num(a, 0),
-    },
-  ],
-  [
-    "len-lt",
-    {
-      tests: "text",
-      params: { fixed: ["count"] },
-      // A count, so well formed, and still below every length there is.
-      combined: (a) =>
-        num(a, 0) === 0
-          ? "len-lt(0) is shorter than every text, so no value satisfies it"
-          : undefined,
-      body: (a) => `${STR} && v.length < ${num(a, 0)}`,
-      holds: (a, v) => isText(v) && v.length < num(a, 0),
-    },
-  ],
-  [
-    "len-gt",
-    {
-      tests: "text",
-      params: { fixed: ["count"] },
-      body: (a) => `${STR} && v.length > ${num(a, 0)}`,
-      holds: (a, v) => isText(v) && v.length > num(a, 0),
-    },
-  ],
-  [
-    "positive",
-    {
-      tests: "number",
-      params: { fixed: [] },
-      body: () => `${NUM} && v > 0`,
-      holds: (_, v) => isNumber(v) && v > 0,
-    },
-  ],
-  [
-    "negative",
-    {
-      tests: "number",
-      params: { fixed: [] },
-      body: () => `${NUM} && v < 0`,
-      holds: (_, v) => isNumber(v) && v < 0,
-    },
-  ],
-  [
-    "email",
-    {
-      tests: "text",
-      params: { fixed: [] },
-      body: () => `${STR} && ${EMAIL_RE}.test(v)`,
-      holds: (_, v) => isText(v) && pattern(EMAIL_RE).test(v),
-    },
-  ],
-  [
-    "url",
-    {
-      tests: "text",
-      params: { fixed: [] },
-      body: () => `${STR} && ${URL_RE}.test(v)`,
-      holds: (_, v) => isText(v) && pattern(URL_RE).test(v),
-    },
-  ],
-  [
-    "uuid",
-    {
-      tests: "text",
-      params: { fixed: [] },
-      body: () => `${STR} && ${UUID_RE}.test(v)`,
-      holds: (_, v) => isText(v) && pattern(UUID_RE).test(v),
-    },
-  ],
-  [
-    "regex",
-    {
-      tests: "text",
-      params: { fixed: ["text"] },
-      combined: (a) => {
-        try {
-          new RegExp(String(a[0]));
-        } catch (e) {
-          return `regex(${JSON.stringify(a[0])}) is not a pattern: ${(e as Error).message}`;
-        }
-        try {
-          new RegExp(anchored(String(a[0])));
-          return undefined;
-        } catch (e) {
-          return `regex(${JSON.stringify(a[0])}) is not a pattern: ${(e as Error).message}`;
-        }
-      },
-      body: (a) => `${STR} && new RegExp(${JSON.stringify(anchored(String(a[0])))}).test(v)`,
-      holds: (a, v) => isText(v) && new RegExp(anchored(String(a[0]))).test(v),
-    },
-  ],
-  [
-    "one-of",
-    {
-      tests: "choice",
-      params: { rest: "literal", min: 1 },
-      body: (a) => `${JSON.stringify(a)}.includes(v)`,
-      holds: (a, v) => a.includes(v),
-    },
-  ],
-]);
+    body: (a) => `${STR} && new RegExp(${JSON.stringify(anchored(String(a[0])))}).test(v)`,
+    holds: (a, v) => isText(v) && new RegExp(anchored(String(a[0]))).test(v),
+  },
+  "one-of": {
+    tests: "choice",
+    params: { rest: "literal", min: 1 },
+    body: (a) => `${JSON.stringify(a)}.includes(v)`,
+    holds: (a, v) => a.includes(v),
+  },
+};
 
-/** The predicate names the parser accepts — the table's own keys. */
-export const REFINEMENT_PREDS: ReadonlySet<string> = new Set(REFINEMENTS.keys());
+// Read by any name: the parser asks it of a name a program wrote, and an AST built by hand can hold
+// one it does not have.
+const REFINEMENTS: ReadonlyMap<string, RefinementEntry> = new Map(Object.entries(ENTRIES));
+
+export function isRefinementPred(name: string): name is RefinementPred {
+  return REFINEMENTS.has(name);
+}
 
 export function refinementBodyJs(r: Refinement): string | undefined {
   return REFINEMENTS.get(r.pred)?.body?.(r.args);

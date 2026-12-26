@@ -1,10 +1,10 @@
 import { codegen, compile, lex, parse } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
-import { checkSource, codesOf } from "./helpers/diagnostics.ts";
+import { checkSource, codesOf, errorCodesOf } from "./helpers/diagnostics.ts";
 import { EXPECT, GIVEN, property, reducerTest, withTest } from "./helpers/test-layer.ts";
 
 const program = (test: string): string => `slot count : Int = 0
-effect persist cap=storage.write in=Int out=Result(Unit, Text)
+effect persist cap=storage.write in=Int out=Result(Unit, Text) map-request={key: "k", value: $1}
 reducer inc on=ui.click(B) do= count := count + 1
 tile B = button(text="+", onClick=inc)
 tile App = column(B, text(count.show))
@@ -215,7 +215,7 @@ describe("a clause read as a record of sections is a record", () => {
         expect = {slots-equal: ${v}}`);
     expect(codesOf(episode("from-log"))).toEqual([]);
     expect(codesOf(episode("{count: 1}"))).toEqual([]);
-    expect(codesOf(episode("{}"))).toEqual([]);
+    expect(errorCodesOf(episode("{}"))).toEqual([]);
     expect(codesOf(reducerTest(`{slots: {}}`, `{slots: {}}`))).toEqual([]);
   });
 
@@ -367,7 +367,7 @@ test t10 =
         for-all   = {n: Int}
         given     = {slots: {}}
         invariant = n == n`);
-      expect(codesOf(src)).toEqual([]);
+      expect(errorCodesOf(src)).toEqual([]);
       expect(lower(src)).not.toThrow();
     });
   });

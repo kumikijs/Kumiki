@@ -260,26 +260,40 @@ It maintains the focus and cursor position of an input/textarea being edited eve
 
 The compiler↔runtime tile-tree contract carries an optional per-tile identity
 field for keyed reconcile (introduced in #187 as the diff kernel, wired end to
-end in #188):
+end in #188), and beside it the mark of the siblings a `for` cannot tell apart,
+the place of a child that has no key, and the row of the list a node is drawn
+for:
 
 ```ts
-type TileNode = (/* … kind variants … */) & { readonly key?: string };
+type TileNode = (/* … kind variants … */) & {
+  readonly key?: string;
+  readonly alike?: string;
+  readonly place?: string;
+  readonly row?: { readonly at: string; readonly shown: string };
+};
 ```
 
 **Contract.**
 
-- The field is **additive and optional**. A tile without `key` is a legal
+- The fields are **additive and optional**. A tile without `key` is a legal
   `TileNode`; old compiled output (no keys anywhere) still mounts on a new
-  runtime, and an old runtime ignores the field. That is a statement about the
-  field only: the stdlib helpers the compiler calls to compute a key (the
-  implicit key's `_s.loopKeys`, below) are not forward-compatible, so a new
+  runtime, and an old runtime ignores the fields. That is a statement about the
+  fields only: the stdlib helpers the compiler calls to compute a key (the
+  implicit key's `_s.loopMarks`, below) are not forward-compatible, so a new
   compiler's output needs a runtime at least as new as it (see **Migration**).
 - The reconciler uses **all-or-nothing keyed matching per parent**: when every
-  child at a given level carries a `key`, the runtime pairs children across
-  renders by key (survives reorder, insert, and remove without rebuilding the
-  parent's subtree). When any child is missing a `key`, the reconciler falls
-  back to the pre-#188 structural walk (position + `kind` + data-prop
-  equality; length change → rebuild).
+  child at a given level carries a `key`, or a `place` where it has no key, the
+  runtime pairs children across renders by it (survives reorder, insert, and
+  remove without rebuilding the parent's subtree). Children that carry the same
+  `alike` pair with one another whatever their keys, so as to move the fewest,
+  and a row edited where it stands pairs with the row it was
+  (**What the compiler emits**, item 2).
+  When any child has neither, the reconciler falls back to the pre-#188
+  structural walk (position + `kind` + data-prop equality; length change →
+  rebuild). The compiler writes a `place` on every other child of a container
+  that holds a keyed one (**What the compiler emits**, item 5), so in a compiled
+  program the structural walk is for containers none of whose children has a
+  key.
 - **The structural walk is all-or-nothing per parent too.** Its two remaining
   give-up conditions — a hole in the child list, and an old child with no
   element mapping — are decided for the whole list *before* any of it is
@@ -300,7 +314,10 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
   that measurement comes back clean, ahead of the declared-placement check that
   could otherwise decline first and carry the invariant, unheard, into the
   structural walk. What a child was about to be — reused or removed — does not
-  decide whether it is heard either.
+  decide whether it is heard either. This is for a list whose children, old and
+  new, all carry a `key`. In one that a `place` completes, the keyed pass stands
+  down before it touches a child, and the structural walk reports
+  `child-unmapped` and rebuilds that parent alone.
 - **A child list that is empty on exactly one side of a render is decided
   before keys are consulted at all.** With nothing on the old side there is no
   pairing to attempt — every new child is a fresh mount, every old child
@@ -317,7 +334,8 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
   This is the "empty state → first item" transition — an empty todo list, a
   result set before the first query, an empty cart — and it only reaches this
   path when the container's children are **only** the loop. A `for` sharing a
-  parent with static siblings never empties that parent's child list.
+  parent with static siblings never empties that parent's child list; there the
+  keyed pass mounts the first row beside them.
 - Keyed matching additionally requires that the parent's renderer **place its
   children directly under its own element**. Matching by key is only half the
   work: the reconciler then moves survivors, drops departures, and mounts
@@ -375,17 +393,14 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
    to the emitted `TileNode`'s top-level `key` field. The value is coerced to
    a string via `_s.show(...)`. It does **not** also flow into `props.el`.
    The author promises it is unique among its siblings: within one loop, and
-   across loops and other keyed children under one parent. When every child at
-   that level carries a key (the all-or-nothing rule above), two siblings with
+   across loops and other keyed children under one parent. Two siblings with
    one key are a `location: "reconcile"` panic on the next render, because the
    runtime cannot tell which of them the key meant. A loop whose `{key: …}`
    values collide (`for s in [7, 3, 7] text(s.show) {key: s.show}`) is then a
    program error: the runtime does not fall back to position, it reports
    `[kumiki] error in reconcile: reconcile: duplicate TileNode.key "7" among sibling tiles — keys must be unique within a parent's children list`
    and rebuilds the whole tree, replacing every element on the page
-   ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)). When a
-   sibling at that level has no key, the keyed pass does not run, so the
-   colliding keys go unused and the parent takes the structural walk.
+   ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)).
 2. **Inside `for` iteration**, tile calls that do not declare their own
    `{key: ...}` receive an implicit key with three parts, in this order:
    - the **loop**: an identifier that is stable across renders and distinct
@@ -399,7 +414,7 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
    written in and its ordinal among that definition's loops in source order
    (`App_0`, `App_1`, …), so a blank line or an edit outside that definition
    leaves every key as it was. It joins the parts as `<loop>|<occurrence>|<shown>`
-   with `_s.loopKeys(<list>, "<loop>")`, called once per evaluation of the
+   with `_s.loopMarks(<list>, "<loop>")`, called once per evaluation of the
    loop, and hands iteration *i* the *i*-th entry. The loop name and the
    occurrence hold no `|` and the occurrence is a run of digits, so the three
    parts read back unambiguously and no shown value can spell another
@@ -418,23 +433,62 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
 
    A reorder of elements with **distinct shown values** keeps every key, since
    each is the first occurrence of its shown value, so the reuse guarantees
-   above hold as before. Two qualifications follow from the occurrence:
-   - An insert or remove before a repeated value renumbers its later
-     occurrences, so the elements of equal values may trade places, and the
-     moves that makes can take a neighbouring row with them.
-   - Elements that share a shown value are told apart by their occurrence
-     alone, so where every element shows alike the implicit key
-     **degenerates to position**. A record, a Map and a Set add nothing to
-     the shown value, at any depth, so every record shows alike; a variant
-     shows only its tag, so `Done(1)` and `Done(2)` show alike too. Editing a
-     record in place therefore keeps its row's key, and the row's DOM
-     elements with it, whether the record is the element or sits inside one,
-     as in an `.entries` pair, whose key still tells its row from the others.
-     Where the key is the position, a reorder, insert or remove patches rows
-     in place instead of moving them: the guarantees above (minimum moves,
-     `<input>` focus and caret, an open `<select>`, IME composition) do not
-     hold for such a list. A reorderable list of records wants an explicit
-     key, `{key: t.id}`.
+   above hold as before. Elements that share a shown value which shows **all**
+   of each are equal, and so **alike**: the loop has nothing to tell the first
+   `7` from the second by, so either may take the other's DOM element, and the
+   reconciler pairs them the way that moves the fewest rows. Removing the first
+   `7` of `[7, 3, 7]` moves none: the `3` stays where it is, and the `7` left
+   keeps the second `7`'s element. An insert before a repeated value places only
+   the newcomer. Of two ways that move as few, it takes the one in which more
+   elements keep their key, so a stable sort of `[2, 1, 3, 2]` leaves each `2`
+   its own element, and in a nested loop a row added to one group takes none
+   from the next. Which of two equal rows a change was made to is not something
+   this can recover: after `[7, 7]` becomes `[7]`, the row left keeps the first
+   element, whichever `7` was removed.
+
+   An element whose shown value leaves a part out is alike to no other, and is
+   paired by its key alone. A record, a Map and a Set add nothing to the shown
+   value, at any depth, and a variant shows only its tag, so records, and
+   `Done(1)` and `Done(2)`, are told apart by their occurrence: their place
+   among the elements of the list that show the same. Editing a record in place
+   therefore keeps its row's key, and the row's DOM elements with it, whether
+   the record is the element or sits inside one, as in an `.entries` pair, whose
+   key still tells its row from the others. So does hiding a row with `when`: the
+   occurrence counts the elements of the list, not the rows drawn. A reorder,
+   insert or remove, though, patches rows in place instead of moving them: the
+   guarantees above (minimum moves, `<input>` focus and caret, an open
+   `<select>`, IME composition) do not hold for such a list. A reorderable list
+   of records wants an explicit key, `{key: t.id}`.
+
+   *Informative:* a tile keyed after an element its key shows all of carries
+   `alike` beside its `key`, the same text with the occurrence left out
+   (`<loop>||<shown>`). In a list item 3 keys, `alike` is composed as `key` is,
+   from the `alike` of each part that has one and the `key` of each that has
+   not, so equal items under two records are not alike. The keys stay unique, so
+   the duplicate-key panic of item 1 never fires for them. A pass over a long
+   list of few distinct values, where more than 2^18 pairs of rows would have to
+   be weighed, chooses the rows that stay by key alone.
+
+   A row **edited where it stands** keeps its element, though its key changes
+   with the value it shows: after `xs[0] := xs[0] + 1` the first row is still the
+   first row, with the focus and the typed text it had. The reconciler takes the
+   old and the new node of one row of the list, its *i*-th in the same iteration
+   of the loops around it, for the same row unless a value moved, which is when
+   what the row showed has come to another row, or what it shows has left one.
+   So removing the `1` of `[1, 2, 3]` and adding a `4` still moves the
+   `2` and the `3`, and the `4` is a new element. While no row of the container's
+   lists has moved, every row is taken for the one that stood there before, so a
+   variant that shows only its tag keeps its element when a row before it changes
+   its own. What the runtime sees is an edit in place and nothing more: a list
+   whose every value is replaced by another patches its rows, as a list of
+   records does. A list whose rows stand for something with an identity of its
+   own, as a page of ids does, wants the explicit key `{key: id.show}`.
+
+   *Informative:* `row.at` spells which row a node is, and `row.shown` what the
+   loop shows of its element, as `alike` spells it, also where that is not all of
+   it. Both are composed in a list item 3 keys: `at` from the `at` of each part,
+   `shown` from the last part's own and the `alike`, or the `key` where it has
+   none, of each part before it.
 
    Explicit keys always win. Nested `for` loops overwrite the enclosing
    implicit key with the inner loop's, so a tile call under `for i in inner` is
@@ -490,10 +544,27 @@ type TileNode = (/* … kind variants … */) & { readonly key?: string };
    else keeps its keys as they are.
 4. **`TileWhen` / `TileIf` / `TileMatch`** are transparent: the implicit key
    flows through the branch that emits the tile.
+5. **A child with no key beside one that has a key** carries its `place`: the
+   container it is written in, and its position among the children written there,
+   counted from 0, the number item 3 leads a list's keys with. This is a
+   container that holds what a `for` renders or a tile with a `{key: …}`, whether
+   written there, in a branch, or by a tile called there. In `column(heading("items"), for x in xs text(x.show))`
+   the heading is known by its place and the rows by their keys, so a reorder of
+   `xs` moves rows, and an insert adds one, with the heading left as it is. The
+   place counts what is written and not what is rendered, so a `when` that
+   renders nothing does not shift the children after it. It names the container
+   too, so when one branch's `column` is drawn where another's was, no child of
+   the one takes an element of the other, and a `details` opened on one tab does
+   not come up open on the next. A container none of whose children has a key
+   writes no places.
+
+   *Informative:* the implementation names a container by the tile definition it
+   is written in and its ordinal among the tile calls there in source order, and
+   joins the position to it: `App.0.2`.
 
 **Runtime consumption.** The reconciler in `packages/runtime/src/core/reconcile.ts`
-reads `oldNode.key` and `newNode.key` at the child-list level. `key` is
-included in `TILE_SKIP_TOP` so a key change alone does not trigger
+reads the `key`, `alike`, `place` and `row` of the old and the new nodes at the
+child-list level. All four are in `TILE_SKIP_TOP` so a change to them alone does not trigger
 `replaceWithFreshTile` on the parent — key drives which old child pairs with
 which new child, not whether the tile itself is rebuilt.
 
@@ -502,9 +573,10 @@ a change to it bumps both packages in one release, at whatever level its
 changeset names. `@kumikijs/compiler` depends on `@kumikijs/runtime`, and a
 runtime release raises the compiler's range on it, so a compiler installed
 from the registry brings a runtime at least as new.
-An old compiler's output runs on a new runtime. A new compiler's output needs
-a runtime at least as new: it calls `_s.loopKeys`, which an older runtime does
-not have, and fails at the first render with `_s.loopKeys is not a function`.
+An old compiler's output runs on a new runtime; one that writes no `alike` has
+its equal rows paired by occurrence. A new compiler's output needs
+a runtime at least as new: it calls `_s.loopMarks`, which an older runtime does
+not have, and fails at the first render with `_s.loopMarks is not a function`.
 The reorder-stable-reuse guarantees (survives `<select>` value, `<input>`
 focus and caret, and event listeners across insert/remove/reorder) require
 both.
@@ -618,11 +690,11 @@ actionable without re-deriving it from the source:
 | reason | evidence | what was lost |
 |---|---|---|
 | `no-patcher` | — | The tile's data props changed and no patcher is registered for its kind, so the subtree was rebuilt — discarding focus, caret, `<select>` open state, `<video>` playback on that element. |
-| `child-count-change` | `oldCount`, `newCount` | An unkeyed sibling list changed length, so the parent was rebuilt. Giving every child a `key` ([§10.3.10](#_10-3-10-stable-tile-identity)) lifts this: the keyed matcher then survives insert / remove / reorder without touching the untouched siblings. Never fires when one side of the change is empty — that boundary keeps the parent regardless of keys ([§10.3.10](#_10-3-10-stable-tile-identity)). |
+| `child-count-change` | `oldCount`, `newCount` | A child list with no key in it changed length, so the parent was rebuilt. Giving a child a `key` lifts this, since its siblings are then told apart by their place ([§10.3.10](#_10-3-10-stable-tile-identity)): the keyed matcher then survives insert / remove / reorder without touching the untouched siblings. Never fires when one side of the change is empty — that boundary keeps the parent regardless of keys ([§10.3.10](#_10-3-10-stable-tile-identity)). |
 | `child-hole` | `index` | A children array had an empty slot. Kumiki codegen flattens nils away, so this only reaches the walker from a host-built tile tree. Reported before any sibling is applied ([§10.3.10](#_10-3-10-stable-tile-identity)), so the parent's rebuild is the only thing this render did. |
 | `child-unmapped` | `index`, `childKind` | An old child had no entry in the node → element map, meaning its parent's renderer built it without going through `ctx.render`. The walker cannot reuse what it cannot find, so that parent rebuilds on every render. Reported before any sibling is applied, same as `child-hole`. |
-| `wrapped-children` | `index`, `childKind` | Every child carried a `key`, but the parent's renderer wraps its children instead of placing them directly ([§10.3.10](#_10-3-10-stable-tile-identity)), so the keyed matcher stood down and the positional walk ran. Rebuilds nothing on its own: what is lost is reorder-stable element identity, not the subtree. |
-| `unplaceable-insert` | `index`, `childKind` | Every child carried a `key` and every mounted one sits directly under the parent — but the new child at `index` is a newcomer under a renderer that does not place every child directly ([§10.3.10](#_10-3-10-stable-tile-identity)), so there is no slot the keyed matcher may mount it into. A short list measures as placeable right up until it grows, which is why this is read from the renderer rather than from the DOM. Rebuilds nothing on its own; the positional walk that follows reports `child-count-change` if the length changed. |
+| `wrapped-children` | `index`, `childKind` | Every child carried a `key` or a `place`, but the parent's renderer wraps its children instead of placing them directly ([§10.3.10](#_10-3-10-stable-tile-identity)), so the keyed matcher stood down and the positional walk ran. Rebuilds nothing on its own: what is lost is reorder-stable element identity, not the subtree. |
+| `unplaceable-insert` | `index`, `childKind` | Every child carried a `key` or a `place` and every mounted one sits directly under the parent — but the new child at `index` is a newcomer under a renderer that does not place every child directly ([§10.3.10](#_10-3-10-stable-tile-identity)), so there is no slot the keyed matcher may mount it into. A short list measures as placeable right up until it grows, which is why this is read from the renderer rather than from the DOM. Rebuilds nothing on its own; the positional walk that follows reports `child-count-change` if the length changed. |
 
 Two rebuild paths are deliberately **not** reported. A `kind` change means a
 different thing occupies that position, so there is no identity to preserve.
@@ -694,10 +766,29 @@ plain bag that becomes a `Date`, or a number that becomes `NaN`, is an ordinary
 change on the render it happens and is reported on the next one. The same
 instance handed over twice compares equal through `===` and is never reported.
 
-The two diagnostic kinds carry different cost, not different correctness. A
+These two kinds carry different cost, not different correctness. A
 `reconcile-fallback` costs performance and browser-owned element state; a
 `never-equal-prop` costs a diff and a patch on every render. `kumiki dev`
 routes both to `console.warn`.
+
+**A cancel that can match nothing.** The same sink is told of an `http.cancel`
+that released nothing and named an id no emit of the program can have yielded
+([http.md §6.4](./http.md#_6-4-cancellation)), as `unmatchable-cancel`. It is about
+the dispatcher and names no tile: it carries the id (`targetId`), the name of the
+effect in it (`effect`), and a `reason`:
+
+| reason | evidence | what is wrong with the id |
+|---|---|---|
+| `unknown-effect` | — | `app.effects` declares no effect of that name. |
+| `policy-mismatch` | — | The effect's policy yields ids of another form: a key other than `_` under `latest`, a key under a policy that makes each emit a request of its own, or one emit's id under `latest` or `latest-per-key`. |
+| `key-never-run` | `running` | No `latest-per-key` emit has run under the id's key since the app mounted, and no slot held the id as it did, while requests under other keys, the ids in `running`, are in flight. |
+
+`EffectId.none`, the id of a request that has completed or was already cancelled,
+and a key no emit ran under while nothing of its effect is in flight are not
+reported: each can be a cancel that came too late or too early. So can the cancel
+of an id a slot held as the app mounted, which an emit yielded before a hot reload
+or on the server, and of an id a reducer kept from an emit still to be dispatched:
+an emit's key counts as run once its reducer's slot writes have committed.
 
 **Relationship to the episode log.** An episode is the author-facing causal
 record of what the app did, and already reports *that* a subtree was
@@ -925,10 +1016,11 @@ A `panic` step additionally carries:
 - `cause`: the flattened `Error.cause` chain, **nearest cause first, root-most last**, each link `{message, stack?}`. Capped at 8 links; self-cycles are broken.
 - `category`: one of `reducer` / `effect` / `capability` / `tile-render` / `hydrate` / `route` / `slot` / `unknown` — where in the runtime the failure was caught, or, for an emit the dispatcher refused, which nothing threw, why it did not run. `effect` names the effect path, and its `location` names the effect: an emit the dispatcher could not run, one naming no effect in `app.effects` ([§10.4.1](#_10-4-1-acceptance)), a throw past a reducer's body while it ran on an effect's result, a throw past a request's launch outside those reducers, and, reported the same way, a throw in the `latest-per-key` key of an `app.init` entry, which the mount reads as it dispatches the entry ([§10.4.5](#_10-4-5-delivery-of-results)). `capability` is a known effect refused for its capability ([§10.4.2](#_10-4-2-capability-check)). `route` is a throw while the route the app mounts at was resolved, and its `location` names the location the router read ([routing.md §3.1.3](./routing.md#_3-1-3-404-is-reserved)). It is reported outside any dispatch, so its step is recorded only on an episode the host's episode logger has open then, as for a throw in an `app.init` entry's key. `slot` is a throw computing a slot's initial value, which keeps the app from starting, and its `location` names the slot (`slot "n"`); the mount reports it outside any dispatch too, so its step is recorded the same way ([language.md §1.4.1](./language.md#_1-4-1-syntax)). Emitted by the reducer / tile-render / hydrate / effect / capability / route / slot sites today; `unknown` is a reserved value so consumers can exhaustive-switch as future callsites are wired in. A capability provider throw surfaces as an `effect-end` with `result: "err"`, NOT as a `panic` step, which is a different thing from the two refusals and from the delivery and launch throws: that effect ran, and failed.
 - `handled`: `true` when an `error-boundary` caught the panic ([lifecycle.md §7.3](./lifecycle.md#_7-3-error-boundaries-per-tile)) — the program handled it. It is written when the boundary catches, before the fallback is built, so it does not say the fallback rendered: a panic the fallback throws in turn is one more panic, recorded as a step of its own, and with no other boundary around it nothing handles that one. **Absent** on every other `panic` step, and a step without it is a panic nothing handled. An `app.error` reducer does not make one handled, and neither does a `route.error` reducer: each is told about the panic, which is still reported to the console the verification tiers watch. Whether a panic was handled is what a tool reporting panics asks — the dev server's error overlay opens for an unhandled one and not for a handled one ([§10.7](#_10-7-development-server)) — and `@kumikijs/runtime` exports the rule as `isUnhandledPanic(step)`. The field says it, not the step's `location` or its place among the episode's steps: a caught panic can be an episode's last step, and an unhandled one can be followed by the steps a dispatch records after it.
+- `tile`: the tile a `tile-render` panic is attributed to. For one no `error-boundary` caught it is the route target the panic escaped, the tile `route.error`'s `$event.location` names; for one a boundary caught it is the step's `location`. **Absent** where no route target was being built, as in a program whose panic is outside every route, and on a `panic` step of any other category: a reducer's name is in `name`.
 
-A `tile-render` step's `location` is `render` for a panic no `error-boundary` caught and `reconcile` for the diff's own safety net. For one a boundary caught it is the `location` the fallback's `PanicInfo` carries — the route target the panic escaped before a boundary caught it, and the tile that declares the boundary otherwise ([lifecycle.md §7.3](./lifecycle.md#_7-3-error-boundaries-per-tile)) — so the step and the fallback name the same place. A caught panic is recorded too — on the episode open around the render, which is the one its fallback's `episode-id` names — with `handled: true`, and makes that episode `status: "panic"` like any other `panic` step: the status says the episode holds a `panic` step, and `handled` says whether anything handled it. A step is recorded on every render that catches; nothing is deduplicated. A render with no episode open around it records nothing.
+A `tile-render` step's `location` is `render` for a panic no `error-boundary` caught and `reconcile` for the diff's own safety net. For one a boundary caught it is the `location` the fallback's `PanicInfo` carries — the route target the panic escaped before a boundary caught it, and the tile that declares the boundary otherwise ([lifecycle.md §7.3](./lifecycle.md#_7-3-error-boundaries-per-tile)) — so the step and the fallback name the same place. A caught panic is recorded too — on the episode open around the render, which is the one its fallback's `episode-id` names — with `handled: true`, and makes that episode `status: "panic"` like any other `panic` step: the status says the episode holds a `panic` step, and `handled` says whether anything handled it. A step is recorded on every render that catches; nothing is deduplicated. A render with no episode open around it records nothing, the first render and one a navigation starts among them. `MountOptions.onCaughtPanic` is told of every panic a boundary catches, with an episode open or without, as `{message, tile}`; it is what a scenario's `boundaryFired` reads ([testing.md §8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification)).
 
-`stack`, `cause`, `category` and `handled` are **optional** for forward compatibility: episode logs written by older runtimes carry only `message` / `location`, and MUST continue to parse and replay unchanged. Readers that don't recognise a field MUST ignore it. A step without `handled` reads as unhandled, so in a log an older runtime wrote, a panic a boundary caught reads as unhandled too. The `stack` and the cause **chain** are dev-tooling and stay here: the runtime never splats the `PanicRecord` into a user reducer `$event`. What a program is handed is the `PanicInfo` [lifecycle.md §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer) declares — `message`, `location`, `category`, the id of this episode as `episode-id`, and `cause` as the **nearest** link's message alone, with no stack on it.
+`stack`, `cause`, `category`, `handled` and `tile` are **optional** for forward compatibility: episode logs written by older runtimes carry only `message` / `location`, and MUST continue to parse and replay unchanged. Readers that don't recognise a field MUST ignore it. A step without `handled` reads as unhandled, so in a log an older runtime wrote, a panic a boundary caught reads as unhandled too. The `stack` and the cause **chain** are dev-tooling and stay here: the runtime never splats the `PanicRecord` into a user reducer `$event`. What a program is handed is the `PanicInfo` [lifecycle.md §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer) declares — `message`, `location`, `category`, the id of this episode as `episode-id`, and `cause` as the **nearest** link's message alone, with no stack on it.
 
 Reserved `trigger.kind` values: `ui.click`, `ui.submit`, `ui.change`, `ui.input`, `lifecycle`, `route.enter`, `timer`, `effect.ok`, `effect.err`, `init`, and **`ssr.hydrate`** (the SSR bootstrap, see [§10.6.2](#_10-6-2-hydration)). `ssr.hydrate` is asymmetric: the server constructs it during `renderToString`, ships it to the client as JSON, and the client logger ingests it directly — the client MUST NOT open an `ssr.hydrate` episode itself via the usual `beginTrigger` path.
 
@@ -936,7 +1028,7 @@ An `effect-end` step, and an `effect-cancel` step naming an effect (**Cancel att
 
 - `answers`: which emit of that effect in the episode it is the outcome of, as the place of that emit's `effect-start` among the episode's `effect-start` steps for the effect, counting from 0. It is written only when that is not the earliest of them still waiting for an outcome, as when two emits of one effect settle in the other order than they started: after `quote("a")` and `quote("b")` start, `b`'s result is `{"kind": "effect-end", "name": "quote", "result": "ok", "value": "v:b", "answers": 1, "ts": ...}`, and `a`'s, which then waits alone, carries no `answers`. A step without it answers the earliest one still waiting, which is how replay pairs it ([§10.5.3](#_10-5-3-replay)). The field is optional for forward compatibility, as `env-reads` is: a log an older runtime wrote carries none, and replay pairs each of its outcomes with the earliest emit of its effect still waiting for one, so where two emits of one effect settled out of start order, each outcome is paired with the other emit.
 
-**A bound control's write is an episode of its own.** A `bind=` control — `input`, `textarea`, `editable`, `select`, `check`, `switch`, `radio`, `slider` ([forms.md §5.1](./forms.md#_5-1-two-way-binding-of-individual-inputs)) — writes its slot with no reducer behind the write, and the write is as much the program's input as a click is. So each write the slot takes is journalled, as an episode that commits as it opens; without it, a reducer that later reads the bound slot, as a form's submit does, would replay against the slot's default:
+**A bound control's write is an episode of its own.** A `bind=` control — `input`, `textarea`, `editable`, `select`, `check`, `switch`, `radio`, `slider` ([forms.md §5.1](./forms.md#_5-1-two-way-binding-of-individual-inputs)) — writes its slot with no reducer behind the write, and the write is as much the program's input as a click is. So the writes the slot takes are journalled, as an episode that commits as it opens; without it, a reducer that later reads the bound slot, as a form's submit does, would replay against the slot's default:
 
 ```json
 {
@@ -952,17 +1044,18 @@ An `effect-end` step, and an `effect-cancel` step naming an effect (**Cancel att
 ```
 
 - `trigger.kind` is the event the control writes on: `ui.input` for `input`, `textarea`, `editable` and `slider`, and `ui.change` for `select`, `check`, `switch` and `radio`. `trigger.target` is the bind path as `data-kumiki-bind` names it ([§10.3.5](#_10-3-5-the-bind-path-of-input-textarea-select)). The trigger carries no payload.
-- The one `bind` step carries the `slot`; the `path` within it, for a control bound through one (absent for the slot itself); the `value` the control wrote there; and `slot-diffs`, the whole slot before and after the write. Each element of `path` is a field name (`"title"`), `{"at": <key>}` for an index into a `List` or a `Map` (`{"at": 2}`, `{"at": "k"}`), or `{"get": true}` for the payload of an `Option` or a `Result`, so `bind=rows[2].title` is `[{"at": 2}, "title"]`. Replay makes the write again from `slot`, `path` and `value` ([§10.5.3](#_10-5-3-replay)), and `slots-equal: from-log` reads the slot's recorded value from `slot-diffs` ([testing.md §8.6](./testing.md#_8-6-episode-replay)).
+- The one `bind` step carries the `slot`; the `path` within it, for a control bound through one (absent for the slot itself); the `value` the control wrote there; and `slot-diffs`, the whole slot before and after the write. Each element of `path` is a field name (`"title"`), `{"at": <key>}` for an index into a `List` or a `Map` (`{"at": 2}`, `{"at": "k"}`), or `{"get": true}` for the payload of an `Option` or a `Result`, so `bind=rows[2].title` is `[{"at": 2}, "title"]`. Replay makes the write again from `slot`, `path` and `value`, or `writes` below ([§10.5.3](#_10-5-3-replay)), and `slots-equal: from-log` reads the slot's recorded value from `slot-diffs` ([testing.md §8.6](./testing.md#_8-6-episode-replay)).
+- **Consecutive writes to one place are one episode.** Typing writes at every keystroke, and the program runs nothing between two of them, so a write joins the episode of the write before it when both have the same `trigger.kind` and `trigger.target`, no other episode has begun since, and the slot still holds what the earlier write left. The joined episode keeps its `id`, its `trigger` and the slot's `before`, and takes the later write's `value`, `after` and step `ts`. Its step also carries `writes`, every write that joined into it in order, the last of which wrote `value`: replay makes each in turn, since a program edited since can refuse one and take another ([§10.5.3](#_10-5-3-replay)). A write there is `{"value": <value>}`, or, where text follows text, what it put in place of the `cut` characters at `at` (`cut` is absent for none and `put` for nothing). So typing `milk` into an empty field logs the episode above, not four, with `"writes": [{"value": "m"}, {"at": 1, "put": "i"}, {"at": 2, "put": "l"}, {"at": 3, "put": "k"}]` in its step. A step that no other write joined carries no `writes`. A write into another field, a click, a reducer the writes themselves run (a `ui.input` reducer on the control, a `tile.mount` in the render), or a slot written in between by something that is not journalled, starts the next one. [§10.5.2](#_10-5-2-episode-store) says when each hook is handed it.
 - A write the slot does not take is not journalled: a value its refinement refuses, and text an `Int` / `Float` / `Time` field cannot read ([forms.md §5.1.2](./forms.md#_5-1-2-handling-of-refinement)). Neither moved the slot.
 - A write to a `volatile` slot is not journalled either: no `bind` step is written for it, and no `slot-diffs` carry the slot. An effect's `args` and a UI trigger's payload still carry whatever the program hands them, such as the `password` of `emit login(password)`, or the text a `ui.input` reducer on the same control receives as `$event.value`. A replayed reducer that reads one reads what the replay left there, which is its default when no replayed reducer writes it, and not what was typed.
-- The render the write causes runs after its episode has committed. A reducer it fires, such as a `tile.mount`, opens an episode after the bind's, and so does a reducer subscribed to the same control's `ui.input` / `ui.change`, which runs after the write.
+- The episode commits as it opens, so the render a write causes runs after it. A reducer it fires, such as a `tile.mount`, opens an episode after the bind's, and so does a reducer subscribed to the same control's `ui.input` / `ui.change`, which runs after the write.
 - A slot a host writes through a Web Component's `setSlot` ([§10.9.1](#_10-9-1-web-component-embedding-definekumikielement)) has no control behind the write, and is not journalled.
 
 **Deferred-policy effect attribution.** Effects emitted under `policy=debounce(d)` or `policy=queue` launch AFTER the triggering reducer's episode has nominally ended: a `debounce` launch when its `setTimeout` fires, a `queue` launch when the entries ahead of it have settled. The dispatcher therefore claims the `effect-start` step (and its episode-token) at *dispatch* time, not at the eventual `launch`, so the deferred `effect-end` and its `.ok` / `.err` reducer chain stay on the originating episode — the causal chain stays whole. A claimed launch that is dropped before it runs records an `effect-cancel` step on that episode in place of an `effect-end`; **Cancel attribution** below says when. `policy=throttle(d)` launches synchronously on the leading edge (so the standard sync path attaches `effect-start`); subsequent dispatches within the window are silently suppressed — the originating reducer's `emits` list shows the suppressed effect name, but no `effect-start` follows.
 
-**Cancel attribution.** An `effect-cancel` step records that something was released, and is written in two places:
+**Cancel attribution.** An `effect-cancel` step records that something was released, or that an `http.cancel` found nothing to release, and is written in two places:
 
-- An `http.cancel` emit ([http.md §6.4](./http.md#_6-4-cancellation)) that released what its id names records `{"kind": "effect-cancel", "targetId": <EffectId>}` on the episode that emitted it. Released is one of three things: a request in flight was aborted, a `queue` entry still waiting was removed, or a `debounce` timer still pending was cleared, one that an emit releasing the request it replaced has yet to set included ([§10.4.5](#_10-4-5-delivery-of-results)). A request is in flight from its launch until its result arrives, the waits between `retry` attempts included; the reducers its result runs come after that, so a cancel they emit for its id finds that request over. `targetId` is the id the cancel named, also when that id reached a request through absorption: a cancel of an emit its policy dropped aborts the request that absorbed it, and the step names the dropped emit's id, while the aborted request's own id appears nowhere in it. A cancel that released nothing records **no** step: an id no request runs under; the id of a request that already completed; `EffectId.none`; the id of an emit its policy dropped, after the request that absorbed it has settled; and the id of a completed `throttle` request whose window is still open — the window marker is not a pending launch, and cancel leaves it. The reducer step's `emits` shows that the cancel effect was emitted, by name; the id it named is not recorded there, so after a cancel that released nothing the log does not say which id it named, and a wrong id, a cancel that came too late and an id that was never captured read alike. The `effect-cancel` step is the record that the cancel took effect, so a log whose cancel released nothing does not claim it did. The aborted request's `.err` (`message: "aborted"`) lands on the episode that started it.
+- An `http.cancel` emit ([http.md §6.4](./http.md#_6-4-cancellation)) that released what its id names records `{"kind": "effect-cancel", "targetId": <EffectId>}` on the episode that emitted it. Released is one of three things: a request in flight was aborted, a `queue` entry still waiting was removed, or a `debounce` timer still pending was cleared, one that an emit releasing the request it replaced has yet to set included ([§10.4.5](#_10-4-5-delivery-of-results)). A request is in flight from its launch until its result arrives, the waits between `retry` attempts included; the reducers its result runs come after that, so a cancel they emit for its id finds that request over. `targetId` is the id the cancel named, also when that id reached a request through absorption: a cancel of an emit its policy dropped aborts the request that absorbed it, and the step names the dropped emit's id, while the aborted request's own id appears nowhere in it. A cancel that released nothing records the same step marked `"released": false`: `{"kind": "effect-cancel", "targetId": <EffectId>, "released": false}`. It names an id no request runs under; the id of a request that already completed; `EffectId.none`, whose `targetId` is `""`; the id of an emit its policy dropped, after the request that absorbed it has settled; or the id of a completed `throttle` request whose window is still open — the window marker is not a pending launch, and cancel leaves it. So the log says which id the cancel named, which the reducer step's `emits`, holding the cancel effect's name alone, does not: `""` is an id that was never captured, and any other is one that was wrong or came too late. A step with no `released` did release something, as every such step of a log written before the field existed did. The aborted request's `.err` (`message: "aborted"`) lands on the episode that started it.
 - A launch that was claimed and then dropped before it ran records `{"kind": "effect-cancel", "targetId": <effect-name>}` on the episode that claimed its `effect-start`, which settles that episode: a `debounce` timer replaced by a newer emit or cleared by a cancel, a `queue` entry a cancel removed, a launch still pending at unmount, and a deferred launch the capability check refused ([§10.4.2](#_10-4-2-capability-check)). A cancel that clears a timer already set or removes a queue entry therefore writes both steps: one on the episode that claimed the launch and one on the episode that emitted the cancel (the same episode when one reducer did both). A cancel of an emit still releasing the request it replaced writes only the second, since that emit has not claimed its `effect-start` yet. A request whose `effect-end` the log did not record, because the logger threw before recording it ([§10.4.5](#_10-4-5-delivery-of-results)), records the same step after its `panic` step, and settles its episode the same way.
 
 #### 10.5.1.1 Bootstrap episode (SSR hydration)
@@ -1001,32 +1094,33 @@ The file `kumiki run` writes is a separate store, not a copy of the in-memory on
 
 The bootstrap episode (`trigger.kind = "ssr.hydrate"`) is stored on the same path as any other episode: appended to the in-memory ring and (when localStorage mirroring is enabled) persisted on the same eviction policy. No special pinning — once enough later episodes accrue, the bootstrap eventually falls off the tail like any FIFO entry. Hydration runs `persistLocalStorage()` as part of the ingest so the mirror reflects the bootstrap immediately (an AC for [§10.6.2](#_10-6-2-hydration) verification).
 
-**Every store holds episodes in the order their triggers began**, which is not always the order they commit. An episode commits when its causal chain is done, and the chain of an effect still in flight ends only when that effect settles — a deferred launch stays on the episode that emitted it ([§10.5.1](#_10-5-1-structure-of-an-episode)) — so an episode whose trigger began later can commit first. The in-memory store and its localStorage mirror take an episode when it commits, at its trigger's place: one that commits after an episode begun later goes in ahead of it. When the ring is already full of episodes begun after it, one that commits late is dropped as soon as it goes in, so neither `list()` nor the mirror ever holds it. The logger's `onEpisode` hook is handed an episode once it and every episode begun before it have committed: one that commits while an earlier episode still waits on an effect is held until every episode begun before it has committed, and then handed over after them. A file the hook appends to as it is handed each episode, as the `kumiki run --episode-log` file is, therefore lists the episodes in the same order without putting a line before another; the dev client sends its episodes to the server one request at a time, so the `kumiki dev --episode-log` file does too ([§10.7](#_10-7-development-server)). Replay runs episodes in this order ([§10.5.3](#_10-5-3-replay)). A bootstrap takes its place when it is ingested. The logger's `onCommit` hook is handed each episode as it commits instead, in the order episodes commit, which is what a view that refreshes on each commit, such as the dev panel, follows. A hook that throws keeps no other episode from being handed over: the commit rethrows the first throw once it has handed over every episode it owes.
+**Every store holds episodes in the order their triggers began**, which is not always the order they commit. An episode commits when its causal chain is done, and the chain of an effect still in flight ends only when that effect settles — a deferred launch stays on the episode that emitted it ([§10.5.1](#_10-5-1-structure-of-an-episode)) — so an episode whose trigger began later can commit first. The in-memory store and its localStorage mirror take an episode when it commits, at its trigger's place: one that commits after an episode begun later goes in ahead of it. When the ring is already full of episodes begun after it, one that commits late is dropped as soon as it goes in, so neither `list()` nor the mirror ever holds it. The logger's `onEpisode` hook is handed an episode once it and every episode begun before it have committed: one that commits while an earlier episode still waits on an effect is held until every episode begun before it has committed, and then handed over after them. A file the hook appends to as it is handed each episode, as the `kumiki run --episode-log` file is, therefore lists the episodes in the same order without putting a line before another; the dev client sends its episodes to the server one request at a time, so the `kumiki dev --episode-log` file does too ([§10.7](#_10-7-development-server)). Replay runs episodes in this order ([§10.5.3](#_10-5-3-replay)). A bootstrap takes its place when it is ingested. The logger's `onCommit` hook is handed each episode as it commits instead, in the order episodes commit, which is what a view that refreshes on each commit, such as the dev panel, follows. A bound control's episode ([§10.5.1](#_10-5-1-structure-of-an-episode)) is in the in-memory store and its mirror from its first write, and `onCommit` is handed it again, under the same `id`, for each write that joins it. `onEpisode` is handed it once, when no write can join it any more: as the next episode begins, as the app is disposed, or as the host calls the logger's `endBindRun()`, after which a write starts an episode of its own. The dev client calls it once typing has rested for half a second and as the page is left, so the `kumiki dev --episode-log` file has the last field typed in too. A hook that throws keeps no other episode from being handed over: the commit rethrows the first throw once it has handed over every episode it owes. What `onEpisode` throws as an episode begins, when it is handed the bound control's episode before it, is rethrown by the next commit, so the trigger that began keeps its episode.
 
-While an episode waits on an effect, no episode begun after it reaches `onEpisode`, and the logger keeps every episode it holds back for the hook, one the ring has already dropped included. So one whose effect never settles holds back, and keeps in memory, every episode after it, for as long as the logger lives. A logger with no `onEpisode` holds nothing back, and keeps no episode the ring has dropped. In `kumiki run` nothing is still held when the file closes: the run disposes the app before it returns, and the dispose commits every episode still waiting, as above. The writers that can be left holding episodes are the ones that no dispose ends: `kumiki dev --episode-log`, a host's own `onEpisode`, and a page that runs for a long time.
+While an episode waits on an effect, no episode begun after it reaches `onEpisode`, and the logger keeps every episode it holds back for the hook, one the ring has already dropped included. So one whose effect never settles holds back, and keeps in memory, every episode after it, for as long as the logger lives. A logger with no `onEpisode` holds nothing back, and keeps no episode the ring has dropped. In `kumiki run` nothing is still held when the file closes: the run disposes the app before it returns, and the dispose commits every episode still waiting, as above, and hands over a bound control's last one. The writers that can be left holding episodes are the ones that no dispose ends: `kumiki dev --episode-log`, a host's own `onEpisode`, and a page that runs for a long time.
 
 ### 10.5.3 replay
 
 ```bash
 kumiki replay <input.kumiki> --from-log <log.jsonl>           # replay every episode in the log
 kumiki replay <input.kumiki> --from-log <log> <episode-id>    # replay one episode by id
-kumiki replay <input.kumiki> --from-log <log> \               # repeatable; each entry follows
-  --mock 'loadUser: from-log' --mock 'persist: ignore'        # §8.6's mock grammar
+kumiki replay <input.kumiki> --from-log <log> \
+  --mock 'loadUser: from-log' --mock 'persist: ignore'        # repeatable; each entry follows §8.6's mock grammar
 kumiki replay <input.kumiki> --from-log <log> --until-step 5  # stop after the 5th observed step
 ```
 
 - `--from-log` is currently required. The bare `kumiki replay <episode-id>` form (against the runtime's in-memory store, [§10.5.2](#_10-5-2-episode-store)) needs a long-lived dev-server context and is out of scope for the CLI verb.
 - `--mock '<effect>: <spec>'` is repeatable. `<spec>` takes the forms of `episode-test.mocks` ([§8.6](./testing.md#_8-6-episode-replay)): `from-log` | `ignore` | `ok(<json>)` | `err(<json>)`. As in a test's mocks, where a missing value is [E0213](./errors.md#e0213-call-arity-mismatch), an outcome carries exactly one value: `ok()` and `err()` are refused as any malformed `<spec>` is, with an `invalid --mock` message and exit code 2. `ok(null)` / `err(null)` write `null` itself, which an `err` on an effect that fails with `Text` reads as the text `"null"`, as below. The payload is parsed as JSON, so `ok({"id":"u1"})` works on the command line as-is. It is never typechecked, so an `err` on an effect that fails with `Text` is read as a provider's err value is ([§8.5](./testing.md#_8-5-effect-mock)): a `Text` as written, a record with a `Text` `message` as that field (`err({"message":"blocked"})` delivers `"blocked"`), and anything else as its JSON text (`err(null)` delivers `"null"`). A recorded `effect-end` replayed by `from-log` is read the same way, and so is the one an `ssr.hydrate` bootstrap's entry reducer takes as its `$1` (below). A recorded `effect-end` that carries no `value`, from either, delivers `null` to an `ok` reducer.
 - An effect with no `--mock` entry is dropped (matches `episode-test`'s default).
-- `--until-step N` counts each observed step (reducer / bind / effect-start / effect-end / effect-cancel / signal-update / panic) as one, globally across all replayed episodes, 1-indexed. The slots at the moment of interruption are printed, and the `N episode(s) replayed` count ends at the episode the run stopped in: the episodes after it were not replayed.
+- `--until-step N` counts each observed step (reducer / bind / effect-start / effect-end / effect-cancel / signal-update / panic) as one, globally across all replayed episodes, 1-indexed. A `bind` step is one step however many writes joined into it, so a replay stops before or after a run of typing and not inside it. The slots at the moment of interruption are printed, and the `N episode(s) replayed` count ends at the episode the run stopped in: the episodes after it were not replayed.
 - Replay synthesises a `signal-update` event per episode from the slots a reducer or a bind write actually changed. A write changes a slot when the value it leaves there is not the one the slot held, compared as a test compares values ([testing.md §8.2.2](./testing.md#_8-2-2-wildcards)): as `==` compares them, except that `NaN` is the same as `NaN`. So `f := f` on a `Float` slot holding `NaN` changes nothing, and neither does a write that builds anew a record holding `NaN` from what it held, nor one that writes a field to what it held beside a part holding `NaN`. Recorded `signal-update` entries in the input log are not re-played verbatim (they're advisory provenance, not driving input).
 - **Episodes replay in the order the log lists them, each whole.** The log lists them in the order their triggers began ([§10.5.2](#_10-5-2-episode-store)), so replay applies the triggers in the order the run received them. It runs an episode's entry reducer, the effects that reducer emits, and their `.ok` / `.err` chains to the end before it starts the next episode: a mocked effect delivers its result as soon as it is emitted. In the recorded run an effect can settle after later triggers — a `debounce` or `queue` launch, or a request still in flight when the next click came — and its chain then ran after their reducers, on the slots they wrote. Replay runs that chain ahead of them, on the slots its own episode left. A chain reducer that reads a slot a later trigger wrote therefore reads the value from before that trigger, and one that writes a slot a later trigger also writes is overwritten by it rather than overwriting it. That failure is silent: replay reports nothing for it. An `episode-test` with `slots-equal: from-log` expects each slot's last recorded value in the order the log lists the episodes ([testing.md](./testing.md#_8-6-episode-replay)). The log records the chain's `slot-diffs` as the run computed them, so such a test fails on a slot the chain computed from what a later trigger wrote, and a record has to give that slot the value the replay computes. It does not catch an overwritten slot: the later trigger's diff comes after the chain's in the log, so the test expects the trigger's value, which the replay also ends on, and it passes on a value the run did not end with.
 - **An emit the dispatcher refuses replays as a refusal.** Replay looks each emit up as the live dispatcher does before it reaches the emit's mock. An emit naming no effect of the program ([§10.4.1](#_10-4-1-acceptance)), and an emit of an effect whose `cap` `app.caps` does not declare ([§10.4.2](#_10-4-2-capability-check)), run nothing: replay records the `panic` the run recorded, with the same `category` (`effect` or `capability`), `message` and `location` (`effect "<name>"`), reported and counted as a reducer's panic is. Replay refuses each emit as if it were the effect's only one, and records around it the steps the live dispatcher writes for that one emit. An emit naming no effect has no `effect-start`. Neither has a refused capability, except under `debounce` and `queue`, which claim the `effect-start` at the emit ([§10.4.3](#_10-4-3-policy-handling)): there the panic comes right after that emit's own `effect-start`, followed by the `effect-cancel` that releases it, printed `[effect-cancel] <name>`. No `effect-end` follows and no `.ok` / `.err` reducer runs, whatever the effect's mock names. The program's `app.error` reducers are told about the refusal as the run told them (below): right after the panic, or, under `debounce` and `queue`, not in this episode at all. Those policies launch the emit once the episode's batch is over, so the dispatcher refuses it then, and the run told `app.error` in an episode of its own, which the log carries and replay replays as it does any other.
   - Replay keeps no policy state from one emit to the next, as it keeps none for the emits it dispatches, so where the run's policy acted across emits the two differ. Under `once`, `throttle` and `debounce`, replay reports a panic for each refused emit where the run reported one only for the emit that launched: `once` discards a later emit of the same `in`, in a later episode too, `throttle` discards one inside its window, and under `debounce` an emit the next one replaces is cancelled before it launches. Under `queue` and `debounce`, the run records the panic when the held-back launch runs, after the steps of what the reducer emitted next; replay records it right after the emit's own `effect-start`. Under `once` and `throttle`, each of those panics is told to `app.error` (below), so its reducers also run for an emit the run discarded.
   - A standard effect ([stdlib.md §2.6](./stdlib.md#_2-6-standard-effects)) is refused only for want of the capability `mount` installs it under: `log.write` for `log`, `nav.push`, `nav.replace` and `nav.back` for `navigate`, `navigate-replace` and `navigate-back`, `notification.show` for `toast` and `confirm`, and none for `scroll-to`. `mount` installs it into `app.effects`, so a compiled program's own table lacks it, and replay, which mounts nothing, checks that capability in its place. A `mountCore` host that leaves out a standard effect's installer gets a live refusal for want of an entry ([§10.4.1](#_10-4-1-acceptance)), which replay does not reproduce. An `http.cancel` effect releases a request rather than launching one, so replay does not check its capability, as the live dispatcher does not check it ([http.md §6.4](./http.md#_6-4-cancellation)).
+- **A standard effect a bootstrap's reducer emitted is left to the page.** The server pass runs none and records no step for one ([§10.5.1.1](#_10-5-1-1-bootstrap-episode-ssr-hydration)): the page that hydrates its render dispatches it, and its result opens a later episode, on the reducer it runs. So in an `ssr.hydrate` bootstrap replay passes over an emit of a standard effect the program does not declare, whatever its mock and whether or not `app.caps` declares its capability, and the reducers its result ran replay in the episode that recorded them.
 - **A failure is told to the program's `app.error` reducers, as the run told them.** After a replayed reducer's panic, and after an emit replay refuses as a reducer's batch goes out under a policy that does not claim its start at the emit (above), replay runs each `app.error` reducer the program declares, in the order it declares them, before anything else in the episode runs. Each is handed the `PanicInfo` the run handed it ([lifecycle.md §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)): the failure's `message`, `location` and `category`, the nearest `cause`, and the episode's id as `episode-id`. They replay as any reducer does, with their writes, their emits under the mocks, the recorded `env-reads` of their own steps, and a trace line each. So an `episode-test` with `slots-equal: from-log` over a log of a program that keeps its failures in a slot ends on the slots the run ended on, unless replay told `app.error` about an emit the run discarded (above). A failure of an `app.error` reducer's own inside the episode, a panic in its body or an emit refused as its batch goes out, is reported and counted, and is not told to `app.error` again, as the run does not tell it again. In an `ssr.hydrate` bootstrap ([§10.5.1.1](#_10-5-1-1-bootstrap-episode-ssr-hydration)) replay tells no one: the server pass that recorded it has no `app.error` to tell, and the client does not tell it on hydrate, so a panic or a refusal there runs no `app.error` reducer. A `bind` panic, which only replay raises (below), is told to no `app.error` reducer: the live write raised nothing.
-- **A bound control's write is made again, not inferred.** An episode of `bind` steps ([§10.5.1](#_10-5-1-structure-of-an-episode)) runs no reducer. Replay writes each step's `value` at its `path` into the slot as the replay has left it, through the slot's refinement as the control's write went, and prints `[bind] <bind path>  <slot>: <before> -> <after>`, leaving the diff out when the write changed nothing (`[bind] draft`). The rest of the slot is what the replayed reducers made it, not what the log recorded, so a reducer that now writes another field of it differently shows in the final slots rather than being written over by the recorded value.
-  - A write the program's refinement now refuses leaves the slot, as it would live, and its line ends `(refused <value>)` in place of the diff it does not have: `[bind] draft  (refused "milk")`. That is not a failure in itself; an `episode-test` with `slots-equal: from-log` fails at the slot.
+- **A bound control's write is made again, not inferred.** An episode of `bind` steps ([§10.5.1](#_10-5-1-structure-of-an-episode)) runs no reducer. Replay writes each step's `value`, or each of its `writes` in turn, at its `path` into the slot as the replay has left it, through the slot's refinement as the control's write went, and prints `[bind] <bind path>  <slot>: <before> -> <after>`, leaving the diff out when the write changed nothing (`[bind] draft`). The rest of the slot is what the replayed reducers made it, not what the log recorded, so a reducer that now writes another field of it differently shows in the final slots rather than being written over by the recorded value.
+  - A write the program's refinement now refuses leaves the slot, as it would live, and its line ends `(refused <value>)` in place of the diff it does not have: `[bind] draft  (refused "milk")`. Where several writes joined into the step, the slot stays at the last of them the program takes, as it would under the typing, and the line carries both when `value` is refused: with `draft : Text where len-lt(4)`, typing `milk` replays as `[bind] draft  draft: "" -> "mil"  (refused "milk")`. That is not a failure in itself; an `episode-test` with `slots-equal: from-log` fails at the slot.
   - A `path` the replayed slot no longer has cannot be written: an index past the end of a `List` the replayed reducers left shorter, a key a `Map` lacks with more path after it, or the payload of an `Option` that is `None` or a `Result` that is `Err`. It is a panic located at `bind "<bind path>"`, with the category `bind`, which only replay gives a panic and no recorded `panic` step carries, reported and counted as a reducer's panic is, and replay goes on to the next step.
 - **The entry reducer runs on the payload it ran on when recorded.** An episode's `trigger.payload` is the payload the live runtime handed its first reducer — `{$el, $event}` for a UI event, `{$1, $2}` for an effect result — and replay hands it over unchanged, so `$el.idx` and `$event.value` read what they read live. An `ssr.hydrate` bootstrap ([§10.5.1.1](#_10-5-1-1-bootstrap-episode-ssr-hydration)), which the SSR pass opens rather than a reducer, has no payload: the server pass handed each `app.init` result to every reducer declared on that effect and outcome, in the order they are declared, with the result as `$1` and the emit's input as `$2`, all inside that one episode. Replay hands over the results the bootstrap recorded the same way, to the reducers the program declares on them now. Its `app.init` emits are the ones whose `effect-start` comes ahead of its entry step, and all of its emits in a bootstrap with none, since the server pass starts every `app.init` emit before any result arrives. Replay takes their results in the order of their `effect-end` steps, with the input in `args` of the `effect-start` each answers ([§10.5.1](#_10-5-1-structure-of-an-episode)) as `$2`, and consumes them, so a `from-log` mock of the same effect continues after them. The entry reducer ran on one of those results: the last `effect-end` of its effect and outcome recorded before it. A log in which that `effect-end` is not one of an `app.init` emit's — no `effect-start` ahead of the entry step takes it, as in a trimmed or hand-written log — does not say which results `app.init` had, so replay runs the bootstrap from that reducer alone, on that result, as it does any other episode. It consumes that result and the earlier results of its effect, so a `from-log` mock of that effect continues after them, and leaves the `app.init` results for `from-log` mocks to answer emits with.
   - If the log carries no `effect-end` of the reducer's effect and outcome ahead of it — a trimmed or hand-edited log — the reducer runs with no `$1`, and, in a bootstrap, alone, and that is **reported rather than inferred**: the episode's trace line carries `(no recorded result for <reducer>)` and the run ends with an `entry results missing:` summary, so whatever the reducer then does, a panic or a wrong slot, does not read as a bug in it. An `episode-test` over such a log fails on it ([testing.md §8.6.2](./testing.md#_8-6-2-use-cases)).
@@ -1047,6 +1141,7 @@ kumiki replay <input.kumiki> --from-log <log> --until-step 5  # stop after the 5
   - A recorded `panic` step replays like a `reducer` step: its `name` names the entry reducer and its `env-reads` are installed the same way, so a recorded crash crashes again.
   - Recorded `env-reads` are matched to the replayed reducer **by name**: replay derives the chain by re-executing reducers rather than walking the log's steps, so the *n*th run of reducer `foo` takes the *n*th recorded `foo` step's reads. That is an ordering assumption, not an alignment guarantee — replay walks a reducer's emits in declaration order while the recording appended `.ok` / `.err` steps in effect-**completion** order, so one reducer reached twice by two effects that completed out of declaration order takes the two recorded read sets **swapped**. That failure is silent: the values are crossed over rather than absent, so it raises no `live` count.
 - **An effect chain still running after 10000 reducers is stopped, and that fails the run.** A mocked effect delivers its result as soon as it is emitted (above), so a chain whose `.ok` / `.err` reducers keep emitting effects a mock answers — an `.ok` reducer that emits its own effect again, under `ok(…)` — would never return. Replay runs at most 10000 reducers in an episode, its entry reducer included, and stops the chain when it has another to run: the reducers still queued do not run, and the slots stay where the chain stopped. That is reported rather than passed over as an episode that ended. The episode's trace ends with `(effect chain still running after 10000 reducers — stopped, "<reducer>" not run)`, naming the reducer it would have run next, the episode still counts in `N episode(s) replayed`, and the exit code is `1`. The run ends with one `chains cut:` line on stderr, naming each such episode as `<episode-id>: <that message>` and joining several with `; `; a run that `--until-step` stops after the cut, before the episode's trace ends, prints it and exits `1` too. Replay goes on to the episodes after it. A `reducer-test` with `mocks` stops its chain at the same count ([testing.md §8.5](./testing.md#_8-5-effect-mock)).
+- **A render panic is reported from the log, not replayed.** Replay runs reducers and renders nothing, so a recorded `panic` step whose category is `tile-render` does not happen again, whether a boundary caught it or not. The episode's trace ends with one line for each, `(recorded render panic at <tile>, not replayed: <message>)`, or `(recorded render panic at <tile>, caught by an error-boundary, not replayed: <message>)` for one marked `handled`. A step with no `tile` is given at its `location`. It is not a step `--until-step` counts, it is not a panic of the replay, so an `episode-test`'s `no-panics` holds, and it leaves the exit code alone.
 - A `panic` step ([§10.5.1](#_10-5-1-structure-of-an-episode)) is rendered as a multi-line block: header `[panic:<category>] <message>  <location>` followed by indented `.stack` lines and, for each `cause` link, a `Caused by: <message>` line with the link's own indented stack. The replay executor derives `category` for every observed panic (an older episode log missing the field still gets a category assigned when its reducer re-throws during replay), so the multi-line form is what the CLI normally shows. The formatter also accepts a minimal `{kind, message}` panic event and prints it as the single-line `[panic] <message>` fallback — this only surfaces if a caller feeds `formatEvent` a hand-authored event outside the normal replay pipeline.
 - Like `kumiki test` ([testing.md Output](./testing.md#_8-7-1-output)), `kumiki replay` prints the warnings of its compile on stderr ahead of its own output; they change neither the output nor the exit code.
 - Exit code is `0` on a clean run, `1` if any episode panicked, surfaced an unhandled effect error, was not replayed for want of its entry reducer, or had its effect chain stopped after 10000 reducers. The trace is written whole before the process exits, however long it is.
@@ -1273,7 +1368,7 @@ The **outbound ecosystem seam**: wrap a compiled app as a standard custom elemen
 
 ```ts
 import { defineKumikiElement } from "@kumikijs/runtime";
-import { App } from "./my-compiled-app.js"; // the bundle's exported AppShape
+import App from "./my-compiled-app.js"; // the AppShape the bundle exports by default
 
 defineKumikiElement("my-widget", App, {
   // inbound (host → app): host implementations for custom capabilities

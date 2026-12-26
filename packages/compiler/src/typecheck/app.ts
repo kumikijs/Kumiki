@@ -1,18 +1,12 @@
 import { assignable, typeToString } from "../assignable.ts";
-import {
-  type AppDef,
-  numberLiteral,
-  type ReducerDef,
-  type Statement,
-  type TypeExpr,
-} from "../ast.ts";
+import type { AppDef, Pos, ReducerDef, Statement, TypeExpr } from "../ast.ts";
 import { failsWithHttpError, STANDARD_CAPABILITIES } from "../capabilities.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
 import { refType } from "../stdlib-types.ts";
 import { checkAgainst, checkEmitTarget, type LiteralDomain } from "./against.ts";
 import { type Ctx, type KumikiError, pureScope, type SymbolTable } from "./context.ts";
 import { effectBindTypes } from "./effect.ts";
-import { checkExpr, pushMismatch } from "./expr.ts";
+import { checkExpr, fits, pushMismatch } from "./expr.ts";
 import { walkStatements } from "./expr-walk.ts";
 import { container, prim } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
@@ -132,7 +126,7 @@ function checkAppHttp(app: AppDef, sym: SymbolTable, errors: KumikiError[]): voi
       });
       continue;
     }
-    const read = unhandedRead(reducer, sym);
+    const read = unhandedRead(reducer, handler.pos, sym, errors);
     if (read === null) continue;
     const passed = read.input
       ? `the input of the effect that failed, and effect "${read.input.effect}" takes ${typeToString(read.input.type)}`
@@ -165,11 +159,11 @@ function checkAppHttp(app: AppDef, sym: SymbolTable, errors: KumikiError[]): voi
   }
   if (http.timeout !== undefined) {
     const int = prim("Int", http.timeout.pos);
-    checkAgainst(http.timeout, int, sym, errors, fieldCtx, "E0201", undefined, timerMs);
+    checkAgainst(http.timeout, int, sym, errors, fieldCtx, { domain: timerMs });
   }
   if (http.credentials !== undefined) {
     const text = prim("Text", http.credentials.pos);
-    checkAgainst(http.credentials, text, sym, errors, fieldCtx, "E0201", undefined, fetchMode);
+    checkAgainst(http.credentials, text, sym, errors, fieldCtx, { domain: fetchMode });
   }
 }
 
@@ -183,9 +177,14 @@ type UnhandedRead = {
 // A status handler is called with the HttpError as `$1` and the input of the effect that failed as
 // `$2`, and nothing else. An effect trigger hands its reducer those two only through a named bind,
 // and any reducer reads `$event`, `$el` and `$route` off the call, which fills none of them.
-function unhandedRead(reducer: ReducerDef, sym: SymbolTable): UnhandedRead | null {
+function unhandedRead(
+  reducer: ReducerDef,
+  pos: Pos,
+  sym: SymbolTable,
+  errors: KumikiError[],
+): UnhandedRead | null {
   const on = reducer.on;
-  const bound = on.kind === "EffectEvent" ? boundPayload(on, sym) : null;
+  const bound = on.kind === "EffectEvent" ? boundPayload(on, pos, sym, errors) : null;
   if (bound) return bound;
   const name = firstReservedRead(reducer.do);
   if (name === undefined) return null;
@@ -196,7 +195,9 @@ function unhandedRead(reducer: ReducerDef, sym: SymbolTable): UnhandedRead | nul
 
 function boundPayload(
   on: ReducerDef["on"] & { kind: "EffectEvent" },
+  pos: Pos,
   sym: SymbolTable,
+  errors: KumikiError[],
 ): UnhandedRead | null {
   const trigger = `${on.effect}.${on.outcome}`;
   const types = effectBindTypes(on, sym);
@@ -207,7 +208,8 @@ function boundPayload(
   if (answer && !assignable(refType("HttpError"), answer.typed.type, sym)) return answer;
   if (!input) return null;
   const other = [...sym.effects.values()].find(
-    (eff) => failsWithHttpError(eff.outType, sym) && !assignable(eff.inType, input.typed.type, sym),
+    (eff) =>
+      failsWithHttpError(eff.outType, sym) && !fits(eff.inType, input.typed.type, pos, sym, errors),
   );
   return other ? { ...input, input: { effect: other.name, type: other.inType } } : null;
 }
@@ -237,20 +239,22 @@ function firstReservedRead(body: Statement[]): string | undefined {
 const MAX_TIMER_MS = 2_147_483_647;
 
 /** The runtime arms each request's abort with the timeout, so a delay the timer cannot hold fires it at once. */
-const timerMs: LiteralDomain = (e) => {
-  const literal = numberLiteral(e);
-  return literal === null || (literal.value > 0 && literal.value <= MAX_TIMER_MS)
-    ? null
-    : `timeout ${literal.raw} is not a number of milliseconds from 1 to ${MAX_TIMER_MS}; every request is aborted before it can answer`;
+const timerMs: LiteralDomain = {
+  number: ({ value, raw }) =>
+    value > 0 && value <= MAX_TIMER_MS
+      ? null
+      : `timeout ${raw} is not a number of milliseconds from 1 to ${MAX_TIMER_MS}; every request is aborted before it can answer`,
 };
 
 /** The `RequestCredentials` modes of the Fetch standard. */
 const HTTP_CREDENTIALS = ["omit", "same-origin", "include"];
 
-const fetchMode: LiteralDomain = (e) =>
-  e.kind !== "Str" || HTTP_CREDENTIALS.includes(e.value)
-    ? null
-    : `credentials "${e.value}" is not one of ${HTTP_CREDENTIALS.join(" / ")}; a browser refuses the request`;
+const fetchMode: LiteralDomain = {
+  text: (mode) =>
+    HTTP_CREDENTIALS.includes(mode)
+      ? null
+      : `credentials "${mode}" is not one of ${HTTP_CREDENTIALS.join(" / ")}; a browser refuses the request`,
+};
 
 function checkAppTheme(app: AppDef, sym: SymbolTable, errors: KumikiError[]): void {
   const theme = app.theme;

@@ -5,15 +5,22 @@ import type {
   EmitSpec,
   EpisodeLogger,
   EpisodeStep,
+  MountedApp,
   ReducerSpec,
+  RuntimeDiagnostic,
 } from "@kumikijs/runtime";
-import { createEpisodeLogger, mount } from "@kumikijs/runtime";
+import { createEpisodeLogger, describeDiagnostic, mount } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { emitId, withEnvRecord, withEnvReplay } from "../src/core.ts";
 import { httpError } from "../src/effects-http.ts";
 import { _stdlibCore } from "../src/stdlib.ts";
 import { freshRoot } from "./helpers/dom.ts";
-import { mountLogged } from "./helpers/episode-apps.ts";
+import {
+  mountLogged,
+  recordAwaited,
+  replayableApp,
+  replayRecorded,
+} from "./helpers/episode-apps.ts";
 import { tick } from "./helpers/time.ts";
 
 type AbortLog = { aborted: boolean; signal?: AbortSignal | undefined };
@@ -366,8 +373,6 @@ describe("the effect-cancel step an http.cancel records", () => {
     }
   }
 
-  // An episode is found by its reducer step, which is there whether or not the cancel matched, so
-  // an empty `cancels` is a real absence, not a missed lookup.
   function episodeOf(
     logger: EpisodeLogger,
     reducer: string,
@@ -396,6 +401,7 @@ describe("the effect-cancel step an http.cancel records", () => {
     targetId,
     ts: expect.any(Number),
   });
+  const missOf = (targetId: string) => ({ ...cancelOf(targetId), released: false });
 
   it.each([
     "req",
@@ -418,15 +424,18 @@ describe("the effect-cancel step an http.cancel records", () => {
     });
   });
 
-  it("a cancel of an id no request runs under records no effect-cancel, and the one in flight runs on", async () => {
+  it("a cancel of an id no request runs under is recorded as releasing nothing, and the one in flight runs on", async () => {
     await withApp(async ({ start, kill, held, logger }) => {
       start("req", "req#1");
       await tick(5);
       kill("req#2");
       await tick(5);
       expect(held.req?.[0]?.signal?.aborted).toBe(false);
-      expect(episodeOf(logger, "kill")).toEqual({ emits: ["cancel"], cancels: [], ends: [] });
-      expect(allCancels(logger)).toEqual([]);
+      expect(episodeOf(logger, "kill")).toEqual({
+        emits: ["cancel"],
+        cancels: [missOf("req#2")],
+        ends: [],
+      });
     });
   });
 
@@ -444,7 +453,7 @@ describe("the effect-cancel step an http.cancel records", () => {
     });
   });
 
-  it("a cancel of a request that already completed records no effect-cancel", async () => {
+  it("a cancel of a request that already completed is recorded as releasing nothing", async () => {
     await withApp(async ({ start, kill, held, logger }) => {
       start("req", "req#1");
       await tick(5);
@@ -452,8 +461,8 @@ describe("the effect-cancel step an http.cancel records", () => {
       await tick(5);
       kill("req#1");
       await tick(5);
-      expect(episodeOf(logger, "kill")).toEqual({ emits: ["cancel"], cancels: [], ends: [] });
-      expect(allCancels(logger)).toEqual([]);
+      expect(allCancels(logger)).toEqual([missOf("req#1")]);
+      expect(episodeOf(logger, "kill").cancels).toEqual([missOf("req#1")]);
     });
   });
 
@@ -463,24 +472,28 @@ describe("the effect-cancel step an http.cancel records", () => {
   ] as [
     string,
     EffectResult,
-  ][])("a cancel the request's own .%s reducer emits for its id records no effect-cancel, and aborts nothing", async (_outcome, result) => {
+  ][])("a cancel the request's own .%s reducer emits for its id is recorded as releasing nothing, and aborts nothing", async (_outcome, result) => {
     await withApp(async ({ start, held, logger }) => {
       start("own", "own#1");
       await tick(5);
       held.own?.[0]?.resolve(result);
       await tick(5);
       expect(held.own?.[0]?.signal?.aborted).toBe(false);
-      expect(allCancels(logger)).toEqual([]);
+      expect(allCancels(logger)).toEqual([missOf("own#1")]);
     });
   });
 
-  it("a cancel of EffectId.none records no effect-cancel", async () => {
+  it("a cancel of EffectId.none is recorded as releasing nothing", async () => {
     await withApp(async ({ start, kill, logger }) => {
       start("req", "req#1");
       await tick(5);
       kill("");
       await tick(5);
-      expect(episodeOf(logger, "kill")).toEqual({ emits: ["cancel"], cancels: [], ends: [] });
+      expect(episodeOf(logger, "kill")).toEqual({
+        emits: ["cancel"],
+        cancels: [missOf("")],
+        ends: [],
+      });
     });
   });
 
@@ -564,7 +577,7 @@ describe("the effect-cancel step an http.cancel records", () => {
         .filter((ep) => ep.steps.some((s) => s.kind === "reducer" && s.name === "kill"));
       expect(killEps.map((ep) => ep.steps.filter((s) => s.kind === "effect-cancel"))).toEqual([
         [cancelOf("deb#1")],
-        [],
+        [missOf("deb#2")],
       ]);
     });
   });
@@ -604,7 +617,7 @@ describe("the effect-cancel step an http.cancel records", () => {
   it.each([
     "thr",
     "once",
-  ])("a cancel of an emit %s dropped, after the request that absorbed it completed, records no effect-cancel", async (effect) => {
+  ])("a cancel of an emit %s dropped, after the request that absorbed it completed, is recorded as releasing nothing", async (effect) => {
     await withApp(async ({ start, kill, held, logger }) => {
       start(effect, `${effect}#1`);
       start(effect, `${effect}#2`);
@@ -613,12 +626,12 @@ describe("the effect-cancel step an http.cancel records", () => {
       await tick(5);
       kill(`${effect}#2`);
       await tick(5);
-      expect(episodeOf(logger, "kill")).toEqual({ emits: ["cancel"], cancels: [], ends: [] });
-      expect(allCancels(logger)).toEqual([]);
+      expect(allCancels(logger)).toEqual([missOf(`${effect}#2`)]);
+      expect(episodeOf(logger, "kill").cancels).toEqual([missOf(`${effect}#2`)]);
     });
   });
 
-  it("a cancel that finds only a throttle window open records no effect-cancel, and the window stays", async () => {
+  it("a cancel that finds only a throttle window open is recorded as releasing nothing, and the window stays", async () => {
     await withApp(async ({ start, kill, held, logger }) => {
       start("thr", "thr#1");
       await tick(5);
@@ -626,12 +639,235 @@ describe("the effect-cancel step an http.cancel records", () => {
       await tick(5);
       kill("thr#1");
       await tick(5);
-      expect(episodeOf(logger, "kill")).toEqual({ emits: ["cancel"], cancels: [], ends: [] });
+      expect(episodeOf(logger, "kill").cancels).toEqual([missOf("thr#1")]);
       // The window is the effect's, not a pending launch: it still holds.
       start("thr", "thr#2");
       await tick(5);
       expect(held.thr).toHaveLength(1);
     });
+  });
+});
+
+describe("replaying a cancel that released nothing", () => {
+  it("leaves the request of the effect whose bare name it names its own result", async () => {
+    const app = (): AppShape => ({
+      slots: { got: { value: "" } },
+      caps: ["http.get", "http.cancel"],
+      effects: {
+        load: {
+          name: "load",
+          cap: "http.get",
+          invoke: async (q) => ({ kind: "ok", value: `result of ${String(q)}` }),
+        },
+        cancel: {
+          name: "cancel",
+          cap: "http.cancel",
+          invoke: async () => ({ kind: "ok", value: null }),
+        },
+      },
+      init: [],
+      reducers: [
+        {
+          name: "go",
+          event: { kind: "ui", ev: "click" },
+          apply: () => ({
+            slots: {},
+            emits: [
+              { effect: "load", args: ["q"] },
+              { effect: "cancel", args: ["load"] },
+            ],
+          }),
+        },
+        {
+          name: "loaded",
+          event: { kind: "effect", effect: "load", outcome: "ok" },
+          apply: (_s, p) => ({ slots: { got: p.$1 }, emits: [] }),
+        },
+      ],
+    });
+    const log = await recordAwaited(app(), ({ dispatch }) => dispatch("go", {}));
+    expect(log[0]?.steps.map((s) => s.kind)).toEqual([
+      "reducer",
+      "effect-start",
+      "effect-cancel",
+      "effect-end",
+      "reducer",
+      "signal-update",
+    ]);
+    const { report } = replayRecorded(replayableApp(app()), log, {
+      load: { policy: "from-log" },
+    });
+    expect(report.finalSlots).toEqual({ got: "result of q" });
+  });
+});
+
+describe("what a mount given onDiagnostic is told of a cancel that released nothing", () => {
+  const get = (name: string, policy?: EffectSpec["policy"]): EffectSpec => ({
+    name,
+    cap: "http.get",
+    ...(policy ? { policy } : {}),
+    // Stays in flight until it is cancelled, but for the input "done".
+    invoke: (input, _caps, signal) =>
+      new Promise<EffectResult>((resolve) => {
+        if (input === "done") resolve({ kind: "ok", value: null });
+        signal?.addEventListener("abort", () => resolve({ kind: "err", value: "aborted" }));
+      }),
+  });
+  const EFFECTS: Record<string, EffectSpec> = {
+    plain: get("plain"),
+    newest: get("newest", { kind: "latest" }),
+    keyed: get("keyed", { kind: "latest-per-key", keyOf: (input) => String(input) }),
+    cancel: {
+      name: "cancel",
+      cap: "http.cancel",
+      invoke: async () => ({ kind: "ok", value: null }),
+    },
+  };
+
+  /** Emit `load`, then cancel `id`, and hand back what the sink was told. `held` is in a slot. */
+  async function told(
+    load: EmitSpec[],
+    id: string,
+    { sink = () => {}, held }: { sink?: (d: RuntimeDiagnostic) => void; held?: unknown } = {},
+  ): Promise<RuntimeDiagnostic[]> {
+    const seen: RuntimeDiagnostic[] = [];
+    const emitting = (name: string, emits: EmitSpec[]): ReducerSpec => ({
+      name,
+      event: { kind: "ui", ev: "click" },
+      apply: () => ({ slots: {}, emits }),
+    });
+    const app: AppShape = {
+      slots: held === undefined ? {} : { held: { value: held } },
+      caps: ["http.get", "http.cancel"],
+      effects: {
+        ...EFFECTS,
+        // Runs `kill` inside its own dispatch, as `navigate` runs a `route.leave` reducer.
+        leaving: {
+          name: "leaving",
+          cap: "http.get",
+          invoke: async () => {
+            (app as MountedApp)._dispatch("kill", {});
+            return { kind: "ok", value: null };
+          },
+        },
+      },
+      init: [],
+      reducers: [emitting("load", load), emitting("kill", [{ effect: "cancel", args: [id] }])],
+    };
+    const root = freshRoot();
+    const { dispose } = mount(app, root, {
+      onDiagnostic: (d) => {
+        seen.push(d);
+        sink(d);
+      },
+    });
+    try {
+      (app as MountedApp)._dispatch("load", {});
+      await tick(5);
+      (app as MountedApp)._dispatch("kill", {});
+      return seen;
+    } finally {
+      dispose();
+      root.remove();
+    }
+  }
+
+  const KEYED_B: EmitSpec[] = [{ effect: "keyed", args: ["b"] }];
+
+  it.each<[string, EmitSpec[], string, object, string]>([
+    [
+      "an effect the app does not have",
+      [],
+      "gone:_",
+      { reason: "unknown-effect", effect: "gone" },
+      'the cancel of "gone:_" can match no request: the app has no effect "gone"',
+    ],
+    [
+      "an id that is no emit's at all",
+      [],
+      "whatever",
+      { reason: "unknown-effect", effect: "whatever" },
+      'the cancel of "whatever" can match no request: the app has no effect "whatever"',
+    ],
+    [
+      "a key, where the effect runs one request for all",
+      [],
+      "newest:a",
+      { reason: "policy-mismatch", effect: "newest" },
+      'the cancel of "newest:a" can match no request: no emit of "newest" yields an id of that form under the effect\'s policy',
+    ],
+    [
+      "a key, where each emit is a request of its own",
+      [],
+      "plain:_",
+      { reason: "policy-mismatch", effect: "plain" },
+      'the cancel of "plain:_" can match no request: no emit of "plain" yields an id of that form under the effect\'s policy',
+    ],
+    [
+      "one emit's request, where the effect runs one for each key",
+      [],
+      "keyed#1",
+      { reason: "policy-mismatch", effect: "keyed" },
+      'the cancel of "keyed#1" can match no request: no emit of "keyed" yields an id of that form under the effect\'s policy',
+    ],
+    [
+      "a key no emit ran under, while a request under another key is in flight",
+      KEYED_B,
+      "keyed:a",
+      { reason: "key-never-run", effect: "keyed", running: ["keyed:b"] },
+      'the cancel of "keyed:a" can match no request: no emit of "keyed" has run under that key since the app mounted, while keyed:b is in flight',
+    ],
+  ])("names the id and why it matches nothing: %s", async (_what, load, id, why, says) => {
+    const seen = await told(load, id);
+    expect(seen).toEqual([{ kind: "unmatchable-cancel", targetId: id, ...why }]);
+    expect(seen.map(describeDiagnostic)).toEqual([says]);
+  });
+
+  it.each<[string, EmitSpec[], string]>([
+    [
+      "a request that has completed, while one under another key is in flight",
+      [{ effect: "keyed", args: ["done"] }, ...KEYED_B],
+      "keyed:done",
+    ],
+    [
+      "a request a cancel already released, while one under another key is in flight",
+      [{ effect: "keyed", args: ["a"] }, { effect: "cancel", args: ["keyed:a"] }, ...KEYED_B],
+      "keyed:a",
+    ],
+    ["a key no emit ran under, with nothing of its effect in flight", [], "keyed:a"],
+    ["the one request of an effect that has run none yet", [], "newest:_"],
+    ["an emit's own id, which may have completed", [], "plain#1"],
+    ["EffectId.none", [], ""],
+    ["a request it releases", KEYED_B, "keyed:b"],
+    [
+      "a request whose emit its reducer has yet to dispatch",
+      [
+        ...KEYED_B,
+        { effect: "leaving", args: [null] },
+        { effect: "keyed", args: ["a"], id: "keyed:a" },
+      ],
+      "keyed:a",
+    ],
+  ])("says nothing of %s", async (_what, load, id) => {
+    expect(await told(load, id)).toEqual([]);
+  });
+
+  it.each<[string, unknown]>([
+    ["a slot", "keyed:a"],
+    ["a record in a List", [{ title: "x", request: { _tag: "Some", _0: "keyed:a" } }]],
+    ["a Map's key", { "keyed:a": "uploading" }],
+  ])("says nothing of an id %s held as the app mounted, which an earlier mount's emit can have yielded", async (_where, held) => {
+    expect(await told(KEYED_B, "keyed:a", { held })).toEqual([]);
+    expect(await told(KEYED_B, "keyed:c", { held })).toMatchObject([{ reason: "key-never-run" }]);
+  });
+
+  it("carries on when the sink throws", async () => {
+    const seen = await told([], "gone:_", {
+      sink: () => {
+        throw new Error("the sink failed");
+      },
+    });
+    expect(seen).toHaveLength(1);
   });
 });
 

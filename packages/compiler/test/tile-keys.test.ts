@@ -5,6 +5,7 @@ import { withApp } from "./helpers/programs.ts";
 
 type Node = {
   key?: string;
+  place?: string;
   props?: { _tile?: string | string[]; el?: { key?: unknown } };
   children?: Node[];
 };
@@ -161,5 +162,64 @@ tile App = column(for x in xs ${body}, for y in xs text(y.show))`),
     );
     // Only the second loop, whose `text` has no key, reads an implicit one.
     expect(keyedLoopsIn(js)).toEqual(["App_1"]);
+  });
+});
+
+describe("the place of a child with no key", () => {
+  const placesIn = async (children: string): Promise<(string | undefined)[]> => {
+    const tree = await rendered(`slot xs : List(Int) = [1, 2]
+slot up : Bool = true
+tile Items = for x in xs Row
+tile Named = text("named") {key: "n"}
+tile Row = text("row")
+tile App = column(${children})`);
+    return (tree.children ?? []).map((child) => child.place ?? (child.key ? "keyed" : undefined));
+  };
+
+  it.each<[string, string, (string | undefined)[]]>([
+    [
+      "beside a for",
+      'text("a"), for x in xs Row, text("b")',
+      ["App.0.0", "keyed", "keyed", "App.0.2"],
+    ],
+    [
+      "beside a call of a tile that renders a for",
+      'text("a"), Items',
+      ["App.0.0", "keyed", "keyed"],
+    ],
+    [
+      "beside a for in a branch not taken",
+      'text("a"), if up then text("b") else Items',
+      ["App.0.0", "App.0.1"],
+    ],
+    [
+      "counting a when that renders nothing",
+      "when(not up, Row), Items, Row",
+      ["keyed", "keyed", "App.0.2"],
+    ],
+  ])("is written %s: column(%s)", async (_, children, places) => {
+    expect(await placesIn(children)).toEqual(places);
+  });
+
+  it("is written beside a key an author wrote, on the call or in the tile it calls", async () => {
+    expect((await placesIn('text("a"), Row {key: "k"}'))[0]).toBe("App.0.0");
+    expect((await placesIn('text("a"), Named'))[0]).toBe("App.0.0");
+  });
+
+  it("tells the children of one container from those of another", async () => {
+    const tree = await rendered(`slot xs : List(Int) = [1, 2]
+tile Items = for x in xs text(x.show)
+tile Page  = column(text("page"), Items)
+tile App   = row(column(text("a"), Items), column(text("b"), Items), Page, Page)`);
+    const firsts = (tree.children ?? []).map((column) => column.children?.[0]?.place);
+    expect(firsts).toEqual(["App.1.0", "App.4.0", "Page.0.0", "Page.0.0"]);
+  });
+
+  it("is not written where no child has a key", async () => {
+    expect(await placesIn('text("a"), row(Items), when(up, Row)')).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
   });
 });

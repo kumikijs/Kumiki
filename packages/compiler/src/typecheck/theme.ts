@@ -1,4 +1,4 @@
-import type { ThemeDef } from "../ast.ts";
+import type { AppDef, ThemeDef, ThemeValue } from "../ast.ts";
 import type { KumikiError } from "./context.ts";
 
 /** A section whose entries are lengths of 0 or more: the keys that lead to it, and the message for a negative one. */
@@ -52,4 +52,24 @@ export function checkTheme(def: ThemeDef, errors: KumikiError[]): void {
       pos,
     });
   }
+}
+
+/** A theme's body, or `null` for no theme at all. */
+export type ShownTheme = { [k: string]: ThemeValue } | null;
+
+/**
+ * The themes a program may render with, as the runtime picks one: the theme `app.theme` names, any
+ * of them where it names a slot, and the first one declared where it is left out. A program with no
+ * app may be rendered with any of its own.
+ */
+export function shownThemes(
+  themes: readonly ThemeDef[],
+  app: AppDef | undefined,
+): readonly ShownTheme[] {
+  const [first] = themes;
+  if (first === undefined) return [null];
+  if (app === undefined) return themes.map((t) => t.body);
+  if (app.theme === undefined) return [first.body];
+  const picked = themes.filter((t) => t.name === app.theme?.name);
+  return (picked.length > 0 ? picked : themes).map((t) => t.body);
 }

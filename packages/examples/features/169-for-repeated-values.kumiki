@@ -6,6 +6,10 @@
 # share a value, and each still gets a key unique among its siblings: which
 # loop rendered it, which occurrence of the value this is, and the value.
 #
+# Rows of equal values may take each other's element, so a removal moves no row:
+# dropping the first of the two sevens leaves the `3` and the other seven where
+# they are, each with the note typed into it.
+#
 # A record adds no shown value to its key, so a list of records is keyed by
 # position: editing a row in place keeps its element. It re-renders in place
 # too; a list of records that is reordered wants an explicit key, like
@@ -24,16 +28,19 @@ slot draft  : Text      = ""
 
 reducer tick on=ui.click(Tick) do= n := n + 1
 reducer more on=ui.click(More) do= scores := scores.push(7)
+reducer drop on=ui.click(Drop) do= scores := scores.tail
 
 tile Tick = button(text="tick") {id: "tick"}
 tile More = button(text="more") {id: "more"}
+tile Drop = button(text="drop the first") {id: "drop"}
 
 tile App = column(
   Tick,
   More,
-  input(bind=draft),
+  Drop,
+  input(bind=draft, aria-label="Draft"),
   text("n=" + n.show),
-  column(for s in scores text("score " + s.show)),
+  column(for s in scores row(text("score " + s.show), input(placeholder="note", aria-label="Note"))) {id: "scores"},
   column(for e in evens text("even " + e.show), for p in primes text("prime " + p.show)),
   column(for t in todos text("todo " + t.title)))
 

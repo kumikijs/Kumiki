@@ -134,6 +134,11 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [W0217](./errors.md#w0217-name-beside-group-warning) | `name-beside-group` | tile | フォーム |
 | [W0218](./errors.md#w0218-shadowed-sub-route-warning) | `shadowed-sub-route` | tile | ルーティング |
 | [W0219](./errors.md#w0219-unreachable-nested-arm-warning) | `unreachable-nested-arm` | type | コア |
+| [W0220](./errors.md#w0220-unproven-type-match-warning) | `unproven-type-match` | all | コア |
+| [W0221](./errors.md#w0221-test-verifies-nothing-warning) | `test-verifies-nothing` | effect | テスト |
+| [W0222](./errors.md#w0222-unread-prop-warning) | `unread-prop` | tile | 標準ライブラリ |
+| [W0223](./errors.md#w0223-unfilled-path-param-warning) | `unfilled-path-param` | reducer | ルーティング |
+| [W0224](./errors.md#w0224-unknown-style-token-warning) | `unknown-style-token` | tile | スタイル |
 | [E0301](./errors.md#e0301-missing-capability) | `missing-capability` | effect | 標準ライブラリ |
 | [E0302](./errors.md#e0302-unknown-capability) | `unknown-capability` | app | 標準ライブラリ |
 | [E0303](./errors.md#e0303-invalid-cancel-target) | `invalid-cancel-target` | effect | HTTP/Storage |
@@ -141,6 +146,7 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [E0305](./errors.md#e0305-fn-impurity) | `fn-impurity` | fn | コア |
 | [E0306](./errors.md#e0306-err-type-not-text) | `err-type-not-text` | effect | HTTP/Storage |
 | [E0307](./errors.md#e0307-err-type-not-http-error) | `err-type-not-http-error` | effect | HTTP |
+| [E0308](./errors.md#e0308-not-a-storage-write) | `not-a-storage-write` | effect | HTTP |
 | [E0401](./errors.md#e0401-motion-unknown-property) | `motion-unknown-property` | tile | スタイル |
 | [E0402](./errors.md#e0402-motion-invalid-timing) | `motion-invalid-timing` | tile | スタイル |
 | [E0403](./errors.md#e0403-motion-malformed) | `motion-malformed` | tile | スタイル |
@@ -151,6 +157,7 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [E0703](./errors.md#e0703-a11y-link) | `a11y-link` | tile | ライフサイクル |
 | [E0704](./errors.md#e0704-unknown-icon) | `unknown-icon` | tile | スタイル |
 | [E0705](./errors.md#e0705-a11y-label-for) | `a11y-label-for` | tile | ライフサイクル |
+| [E0706](./errors.md#e0706-a11y-control) | `a11y-control` | tile | ライフサイクル |
 | [E0712](./errors.md#e0712-episode-mock-invalid) | `episode-mock-invalid` | effect | テスト |
 | [E0713](./errors.md#e0713-test-shape-invalid) | `test-shape-invalid` | effect | テスト |
 | [E0714](./errors.md#e0714-test-section-unknown) | `test-section-unknown` | effect | テスト |
@@ -199,6 +206,7 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `26-overlay.kumiki` | tile | 標準ライブラリ | [§2.3.7](./stdlib.md#_2-3-7-オーバーレイ) |
 | `27-custom-capability.kumiki` | app, effect | 標準ライブラリ | [§2.5](./stdlib.md#_2-5-standard-capabilities) |
 | `28-tests.kumiki` | reducer | テスト | [§8.1](./testing.md#_8-1-テスト定義レイヤ) |
+| `29-token-refs.kumiki` | tile, app | スタイル | [§4.3](./style.md#_4-3-トークン参照) |
 | `30-motion.kumiki` | tile | スタイル | [§4.9](./style.md#_4-9-アニメーション) |
 | `31-argless-methods.kumiki` | fn | 標準ライブラリ | [§2.2](./stdlib.md#_2-2-コレクションメソッド) |
 | `32-panic-boundary.kumiki` | tile, app | ライフサイクル | [§7.3](./lifecycle.md#_7-3-エラー境界-タイル単位) |
@@ -210,7 +218,6 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `38-confirm-leave-guard.kumiki` | reducer | ルーティング | [§3.5.2](./routing.md#_3-5-2-leave-ガード) |
 | `39-effect-session.kumiki` | effect | HTTP/Storage | [§6.7.4](./http.md#_6-7-4-sessionstorage-indexeddb) |
 | `40-nested-routes.kumiki` | app, tile | ルーティング | [§3.6](./routing.md#_3-6-nested-routes) |
-| `40-token-refs.kumiki` | tile, app | スタイル | [§4.3](./style.md#_4-3-トークン参照) |
 | `41-link-prefetch.kumiki` | tile | ルーティング | [§3.8](./routing.md#_3-8-prefetch) |
 | `42-scroll-restoration.kumiki` | app | ルーティング | [§3.9](./routing.md#_3-9-スクロール復元) |
 | `43-file-upload-preview.kumiki` | tile | フォーム | [§5.10](./forms.md#_5-10-file-upload) |
@@ -480,7 +487,7 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `319-dispose-throws-every-commit-throw.kumiki` | type, slot, effect, reducer, tile | コア | [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) [§10.4.7](./runtime.md#_10-4-7-dispose) |
 | `320-overtaken-jump-does-not-scroll.kumiki` | slot, reducer, tile | ルーティング | [§3.9](./routing.md#_3-9-スクロール復元) [§3.4](./routing.md#_3-4-ルートライフサイクル) |
 | `321-hot-update-keeps-slots.kumiki` | slot, reducer, tile | コア | [§10.7](./runtime.md#_10-7-development-server) |
-| `322-element-remounts-after-dispose-throw.kumiki` | slot, reducer, tile | コア | [§10.9](./runtime.md#_10-9-ランタイム-api-埋め込み用) |
+| `322-element-remounts-after-dispose-throw.kumiki` | slot, reducer, tile | コア | [§10.9.1](./runtime.md#_10-9-1-web-component-embedding-definekumikielement) |
 | `323-hot-update-after-dispose-throws.kumiki` | slot, effect, reducer, tile | コア | [§10.7](./runtime.md#_10-7-development-server) |
 | `324-run-reports-dispose-throw.kumiki` | slot, effect, reducer, tile | テスト | [§8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification) |
 | `325-hot-update-type-change.kumiki` | type, slot, reducer, tile, fn | ライフサイクル | [§7.9](./lifecycle.md#_7-9-ホットリロード時の状態) [§10.7](./runtime.md#_10-7-development-server) |
@@ -513,7 +520,7 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `370-slot-named-proto.kumiki` | slot, reducer, tile | コア | [§1.4.2](./language.md#_1-4-2-不変条件) |
 | `371-common-prop-types.kumiki` | slot, reducer, tile | 標準ライブラリ | [§2.3.10](./stdlib.md#_2-3-10-props-の共通仕様) |
 | `372-nan-in-a-value-is-not-equal-to-itself.kumiki` | slot, reducer, tile | コア | [§1.9.4](./language.md#_1-9-4-演算子の型) |
-| `373-set-slot-before-connect.kumiki` | type, slot, reducer, tile | コア | [§10.9](./runtime.md#_10-9-ランタイム-api-埋め込み用) |
+| `373-set-slot-before-connect.kumiki` | type, slot, reducer, tile | コア | [§10.9.1](./runtime.md#_10-9-1-web-component-embedding-definekumikielement) |
 | `374-snapshot-ignores-prototype-names.kumiki` | slot, reducer, tile | コア | [§1.4.1](./language.md#_1-4-1-構文) [§10.6.2](./runtime.md#_10-6-2-hydration) |
 | `376-test-event-omitted-fields.kumiki` | slot, reducer, tile, app | テスト | [§8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes) |
 | `378-union-fragment-payload.kumiki` | type, slot, reducer, tile, fn | 標準ライブラリ | [§2.2.3](./stdlib.md#_2-2-3-list-t) |
@@ -564,5 +571,13 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `433-a-toast-goes-with-its-app.kumiki` | slot, reducer, tile, app | ライフサイクル | [§7.7](./lifecycle.md#_7-7-トースト) |
 | `438-undefined-tag-where-a-type-is-declared.kumiki` | type, slot, reducer, tile | コア | [§E0116](./errors.md#e0116-undef-call-undef-variant-undef-qualifier) |
 | `439-status-handler-takes-only-http-errors.kumiki` | type, slot, effect, reducer, tile, app | HTTP/Storage | [§6.1.2](./http.md#_6-1-2-standard-effect) [§6.3.2](./http.md#_6-3-2-global-handling-of-401) |
+| `440-key-and-hover-steps.kumiki` | slot, reducer, tile | テスト | [§8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification) |
+| `441-mock-a-standard-effect.kumiki` | slot, reducer, tile, app | テスト | [§8.5](./testing.md#_8-5-effect-mock) [§8.6](./testing.md#_8-6-episode-replay) |
+| `442-a-prop-only-a-reducer-reads.kumiki` | slot, reducer, tile, app | 標準ライブラリ | [§2.3.10](./stdlib.md#_2-3-10-props-の共通仕様) [§W0222](./errors.md#w0222-unread-prop-warning) |
+| `443-navigate-fills-each-path-name.kumiki` | reducer, tile, app | ルーティング | [§3.3.3](./routing.md#_3-3-3-動的パス構築) [§W0223](./errors.md#w0223-unfilled-path-param-warning) |
+| `444-a-shorthand-takes-a-token-or-css.kumiki` | slot, reducer, tile, app | スタイル | [§4.3.1](./style.md#_4-3-1-shorthand-properties) [§W0224](./errors.md#w0224-unknown-style-token-warning) |
+| `445-every-control-has-a-name.kumiki` | slot, tile, app | ライフサイクル | [§7.8](./lifecycle.md#_7-8-minimal-accessibility-conventions) [§E0706](./errors.md#e0706-a11y-control) |
+| `446-typing-is-one-episode.kumiki` | type, slot, reducer, tile | コア | [§10.5.1](./runtime.md#_10-5-1-structure-of-an-episode) |
+| `447-caught-panic-in-a-replay.kumiki` | slot, reducer, tile, app | テスト | [§8.6](./testing.md#_8-6-episode-replay) [§10.5.3](./runtime.md#_10-5-3-replay) |
 <!-- examples:end -->
 :::

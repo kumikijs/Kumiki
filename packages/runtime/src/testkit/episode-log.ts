@@ -1,4 +1,5 @@
 import type { BindSegment, EnvRead, PanicCategory, PanicCauseLink } from "../core.ts";
+import type { JoinedWrite } from "../joined-writes.ts";
 
 export type EpisodeReducerStep = {
   kind: "reducer";
@@ -10,12 +11,16 @@ export type EpisodeReducerStep = {
   ts?: number;
 };
 
-/** A write a bound control made: `value` at `path` in `slot`, which replay makes again. */
+/**
+ * What a bound control wrote: `value` at `path` in `slot`, or each of `writes` there in turn, the
+ * last of them `value`. Replay makes them again.
+ */
 export type EpisodeBindStep = {
   kind: "bind";
   slot: string;
   path?: BindSegment[];
   value: unknown;
+  writes?: JoinedWrite[];
   "slot-diffs"?: { name: string; before?: unknown; after: unknown }[];
   ts?: number;
 };
@@ -34,13 +39,15 @@ type EpisodeEffectEndStep = {
 };
 
 /**
- * Something released: an emit's `effect-start` with no `effect-end` to come, when `targetId` is
- * the effect's name, or what an `http.cancel` emit's `EffectId` named. `answers` is as on
- * {@link EpisodeEffectEndStep}, for the former.
+ * An emit's `effect-start` released with no `effect-end` to come, when `targetId` is the effect's
+ * name, or an `http.cancel` emit, when it is an `EffectId`. `answers` is as on
+ * {@link EpisodeEffectEndStep}, for the former; `released` is `false` for a cancel of the latter
+ * kind that found nothing to release.
  */
 type EpisodeEffectCancelStep = {
   kind: "effect-cancel";
   targetId: string;
+  released?: boolean;
   answers?: number;
   ts?: number;
 };
@@ -56,6 +63,8 @@ export type EpisodeStepLite =
       kind: "panic";
       message: string;
       location?: string;
+      /** The tile a render panic is attributed to. */
+      tile?: string;
       /** The reducer that threw, when the throw came from a reducer body. */
       name?: string;
       /** What that body read from the environment before it threw. */
@@ -64,6 +73,8 @@ export type EpisodeStepLite =
       stack?: string;
       cause?: PanicCauseLink[];
       category?: PanicCategory;
+      /** An `error-boundary` caught it. */
+      handled?: boolean;
       ts?: number;
     };
 

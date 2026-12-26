@@ -10,7 +10,8 @@
 # `Note`'s props block writes a prop `__proto__`, which no tile reads, so the
 # note renders as it would with any other prop no tile reads. Written as a
 # plain JavaScript key, the record would have become the props' prototype, and
-# the text would have read its `pad` as a prop of its own.
+# the text would have read its `pad` as a prop of its own. `check` warns of it
+# with W0222, as it does of any prop of a builtin that nothing reads.
 #
 # Padding is not in a headless scenario's view (it reads text, not styles), so
 # `packages/tests/src/block-prop-proto.test.ts` checks the note renders as it

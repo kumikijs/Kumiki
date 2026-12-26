@@ -2,7 +2,7 @@
 
 slot name : Text = ""
 
-tile NameInput = input(bind=name, placeholder="Your name", auto-focus=true)
+tile NameInput = input(bind=name, placeholder="Your name", auto-focus=true, aria-label="Name")
 tile App = column(
              NameInput,
              heading(if name == "" then "Hello, stranger" else "Hello, " + name))

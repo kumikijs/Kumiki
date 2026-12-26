@@ -22,8 +22,8 @@ fn lookups() -> List({label: Text, value: Map(Text, Text)})
       {label: "with a", value: {"_tag": "S", "a": "x"}}]
 
 tile App = column(
-             select(bind=pick, options=picks()) {id: "pick"},
-             select(bind=lookup, options=lookups()) {id: "lookup"},
+             select(bind=pick, options=picks(), aria-label="Pick") {id: "pick"},
+             select(bind=lookup, options=lookups(), aria-label="Lookup") {id: "lookup"},
              text("pick holds " + pick.size.show),
              text("lookup holds " + lookup.size.show))
            {pad: "lg", gap: "md"}

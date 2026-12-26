@@ -144,6 +144,8 @@ tile Card = box(
 
 This dramatically reduces token consumption in the UI an AI writes.
 
+A value that is no token's name is passed on as CSS, so `bg: "#fff"` and `color: "teal"` are colors. A word that is neither, such as `bg: "primry"`, is dropped by the browser, and `check` warns of it ([W0224](./errors.md#w0224-unknown-style-token-warning)).
+
 ---
 
 ## 4.4 Layout
@@ -316,7 +318,7 @@ Tile primitives have per-state props:
 button(text="Save") {
     bg: "primary",
     color: "bg",
-    hover: {bg: "primary-dark"},      # an unknown token is passed through as a CSS value
+    hover: {bg: "primary-dark"},      # warns if no theme declares the token
     focus: {shadow: "md"},
     disabled: {bg: "muted", color: "border"}
 }

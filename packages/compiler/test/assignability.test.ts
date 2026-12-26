@@ -239,7 +239,7 @@ type Wallet = {balance: Cents}
 slot y : Yen = 1
 slot w : Wallet = {balance: 0}
 fn add(a: Cents) -> Cents = a
-effect save cap=storage.write in=Cents out=Result(Unit, Text)
+effect save cap=storage.write in=Cents out=Result(Unit, Text) map-request={key: "k", value: $1}
 tile Amount in=Cents = box(text($1.show))`;
     const app = `tile B = button(text="b")
 tile App = column(B)

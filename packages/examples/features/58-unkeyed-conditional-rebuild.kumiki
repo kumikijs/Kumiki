@@ -24,7 +24,7 @@ tile AddTagBtn = button(text="add tag", onClick=addTag)
 # Unkeyed: the `when` child changes the sibling count, so the reconciler
 # rebuilds this column and the input's caret goes with it.
 tile Notes = column(
-               input(bind=draft),
+               input(bind=draft, aria-label="Draft"),
                when(open, text("Notes are saved as you type.")))
              {gap: "sm"}
 

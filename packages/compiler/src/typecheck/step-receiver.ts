@@ -1,8 +1,8 @@
-import { assignable, typeToString } from "../assignable.ts";
+import { typeToString } from "../assignable.ts";
 import type { Expr } from "../ast.ts";
 import { checkAgainst } from "./against.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
-import { letInScope, pushMismatch } from "./expr.ts";
+import { fits, letInScope, pushMismatch } from "./expr.ts";
 import { inferType, runReducerState } from "./infer.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { checkRouteSeed, RESERVED_SLOT_NAMES } from "./slot.ts";
@@ -68,7 +68,7 @@ export function checkStepReceiver(
     }
     return;
   }
-  if (assignable(actual, runReducerState(sym, receiver.pos), sym)) return;
+  if (fits(actual, runReducerState(sym, receiver.pos), receiver.pos, sym, errors)) return;
   pushMismatch(
     errors,
     "E0201",

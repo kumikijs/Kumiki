@@ -39,6 +39,52 @@ describe("kumiki_check strict options", () => {
   });
 });
 
+describe("the capabilities argument", () => {
+  const dir = useWorkdir();
+  const SOURCE = [
+    "slot sent : Int = 0",
+    "tile App = text(sent.show)",
+    "test shows =",
+    "    tile-test App",
+    "        given  = {slots: {sent: 1}}",
+    '        expect = text("1")',
+    "app A",
+    "    caps   = [telemetry.track]",
+    '    routes = {"/" -> App, "/404" -> App}',
+    "    init   = []",
+  ].join("\n");
+  /** `SOURCE` in a project whose manifest registers `registered`. */
+  const project = (registered: string[]): string => {
+    writeFileSync(join(dir.path, "package.json"), "{}");
+    writeFileSync(join(dir.path, "kumiki.caps.json"), JSON.stringify({ capabilities: registered }));
+    writeFileSync(join(dir.path, "app.kumiki"), SOURCE);
+    return join(dir.path, "app.kumiki");
+  };
+
+  it.each([
+    "kumiki_check",
+    "kumiki_build",
+    "kumiki_smoke",
+    "kumiki_test",
+    "kumiki_fix",
+  ])("of %s stands in place of what the manifest above the path registers", async (tool) => {
+    const without = project([]);
+    expect((await callOnce(tool, { path: without })).body).toContain("E0302");
+    expect(await flag(tool, { path: without, capabilities: ["telemetry.track"] })).toBe(false);
+
+    const registered = project(["telemetry.track"]);
+    expect(await flag(tool, { path: registered })).toBe(false);
+    expect((await callOnce(tool, { path: registered, capabilities: [] })).body).toContain("E0302");
+  });
+
+  it("is what a source is held to, which no manifest covers", async () => {
+    expect((await callOnce("kumiki_check", { source: SOURCE })).body).toContain("E0302");
+    expect(await flag("kumiki_check", { source: SOURCE, capabilities: ["telemetry.track"] })).toBe(
+      false,
+    );
+  });
+});
+
 describe("isError mirrors the CLI's exit code", () => {
   it.each([
     "kumiki_check",

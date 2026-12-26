@@ -23,10 +23,10 @@ reducer editTodo
 
 tile TodoText in=Text = input(value=todos[$1].text, id="todo-" + $1) {todoId: $1}
 
-tile Field in=Text = row(label(text=$1), input(bind=profile.email, id="email"))
+tile Field in=Text = row(label(text=$1, for="email"), input(bind=profile.email, id="email"))
 
 tile App = column(
-    input(bind=title, id="title"),
+    input(bind=title, id="title", aria-label="Title"),
     for k in todos.keys TodoText(k) {key: k},
     Field("Email"),
     text("title=" + title),

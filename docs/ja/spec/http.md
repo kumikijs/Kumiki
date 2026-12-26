@@ -268,7 +268,12 @@ reducer 名の 3 つだけは例外で、そもそも値ではない：コンパ
 照合されるので、`timeout: -5.5` は `Float` として報告される。それ以外の方法で
 計算される値 — slot、`let` で束縛した名前、`1 - 1` のような算術、
 `Duration.ms(0)` のような呼び出し、連結 — は実行時に決まるので、型の合うものは
-何を保持するかにかかわらず受理される。
+何を保持するかにかかわらず受理される。`1` から `2147483647` までにない `timeout` や、
+3 つのモードのどれでもない `credentials` に当たったリクエストは、代わりに
+[§6.9](#_6-9-default-settings) の既定値で送られ、`console.error` がフィールドと値を名指す。
+フィールドはリクエストごとに読み直されるので、その値である間はリクエストのたびに
+（`retry` による試行も含めて）報告され、reducer が slot を直した後の最初のリクエストからは
+その値が使われる。
 
 ### 6.3.2 401 のグローバル処理 {#_6-3-2-global-handling-of-401}
 
@@ -326,7 +331,7 @@ policy が**捨てた** emit はリクエストを開始せず、その id は�
 
 ### 6.4.1 挙動
 
-- 未知 / 既完了 `EffectId` への cancel は silent no-op（キャンセルは契約違反ではなく冪等な意図）であり、episode ログに `effect-cancel` step も記録しない（[runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)）。
+- 未知 / 既完了 `EffectId` への cancel は silent no-op（キャンセルは契約違反ではなく冪等な意図）であり、episode ログには `"released": false` を付けた `effect-cancel` step として記録される（[runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)）。どの emit も返しえない id は遅すぎた cancel ではなく誤りであり、購読しているマウントには知らされる：`kumiki dev` は `console.warn` に書き、`kumiki run` はそのステップの下に出力する（[runtime §10.3.12](./runtime.md#_10-3-12-reconcile-の診断)）。購読していない本番マウントは無音のままである。`EffectId` は `emit` からしか得られないので、プログラムが自分でそのような id を作ることはない。effect の名前や policy を変えたホットリロードをまたいで持ち越した id や、ホストが slot に書いた id がこれに当たる。
 - キャンセルされた effect の `.err` reducer は `{status: 0, message: "aborted", body: None}` で起動する。`HttpError` 形が abort と通信失敗の両方を覆う。`policy=latest` / `policy=latest-per-key` による自動キャンセルにも同じ正規化が適用される。`status: 0` は HTTP レスポンスが届かなかったことを表し（タイムアウトと通信失敗も同じ値を返す）、`HttpStatus` はこの値を許す（[標準ライブラリ §2.1.3](./stdlib.md#_2-1-3-domain-types-provided-by-the-standard-library)）ので、`HttpError` を保持する slot はそれを受け入れる。
 - `HttpError` の `body` は `Option(Text)` である。レスポンスが届き、その本文を読めたときは常に本文テキストの `Some` になる。2xx 以外のステータスと、本文を decode できない 2xx（[6.1.4](#_6-1-4-decoder-型)）がこれにあたる。空の本文は `None` ではなく `Some("")` である。`body` が `None` になるのは、レスポンスが届かなかったとき — 中断、キャンセル、タイムアウト、通信失敗、送れないリクエスト本文で、いずれも `status: 0` — と、レスポンスは届いたがその本文を読めなかったときである。後者のエラーは 2xx を含めレスポンス自身の `status` を保つので、2xx はリトライされない（[6.5](#_6-5-リトライ)）。ただし読み取りを止めたのがそのリクエスト自身のキャンセルかタイムアウトなら、ステータスにかかわらず上の `aborted` エラーになる。
 - cancel が作用するのは、その id が指す 1 つのリクエストだけである。同じ effect の他の進行中リクエストは実行を続け、それぞれの `.ok` / `.err` を届ける。
@@ -401,7 +406,7 @@ effect loadUser cap=http.get
 
 フィールドが検査されるのは、リテラルがそれを名指す位置である：`map-request` のレコードそのもの、または `if` の分岐・`match` の腕・`let` の本体がそこに返すレコード（入れ子の深さは問わない）。テキストをキーに持つ map リテラルも同じオブジェクトになるので、その `Text` のキーも検査される。それ以外の方法で計算されるリクエスト — `fn` が返すもの、slot から読むもの、`$1` そのもの — はフィールドが実行時に決まるので検査されない。
 
-リテラルが `decode` を書く位置では、その値はフィールドの型 [`Decoder`](#_6-1-4-decoder-型) に照らされる：ハンドラはそれによって応答を decode し、どの decoder も組み立てていない値はどの decode も名指さない。別の型の値は [E0201](./errors.md#e0201-type-mismatch) であり、値の位置で報告される — `decode: "TEXT"`、`Text` の slot、`in=Text` での `$1` はいずれも `Expected Decoder but got Text` である。値はそれが書かれたスコープで読まれるので、そこで `let` や `match` の腕が束縛する名前はそこでの型を持つ。フィールドはそれぞれの capability の規則に照らされる：キーで読む `indexed.read` は保存されたレコードを読み、`Decoder.Text` も `Decoder.Bytes` もそれを読めない（[6.7.4](#_6-7-4-sessionstorage-indexeddb)）ので、そのどちらかを `decode` として、またはその分岐として書くと、これも E0201 の `Expected Decoder.Json(T) or Decoder.None but got Decoder.Text` になり、`map-request` の無い effect への `emit` の引数では E0202 になる。名前が保持するものは実行時に委ねられる。`indexed.read` のクエリの `range` は、どの型の `K` についても `Option(IndexRange(K))` に照らされ、メッセージはその `K` を `?` と書く（[6.7.4](#_6-7-4-sessionstorage-indexeddb)）：`in=Text` での `range: Some($1)` は、`$1` の位置で E0201 の `Expected IndexRange(?) but got Text` になる。リクエストの `headers` は、`app.http.headers` と同じく `Map(Text, Text)` に照らされ、報告する位置も同じである（[6.3.1](#_6-3-1-injecting-global-headers)）：map リテラルの `Text` でないキーや値はそれが書かれた位置で、それ以外の `Map(Text, Text)` でない値はその値の位置で E0201 になる。キーを裸で書いたレコードも後者であり、`headers: {Content-Type: "text/csv"}` は `Expected Map(Text, Text) but got {Content-Type: Text}` で、map は `{"Content-Type": "text/csv"}` である。`map-request` の無い effect の入力はリクエストそのものなので、その `in=` のレコードが宣言するこれらのフィールドも同じ型に照らされる：`http.get` での `in={url: Text, headers: Map(Text, Int)}` は、その `Map(Text, Int)` の位置で E0201 になる。ほかのフィールドは型を検査されない。
+リテラルが `decode` を書く位置では、その値はフィールドの型 [`Decoder`](#_6-1-4-decoder-型) に照らされる：ハンドラはそれによって応答を decode し、どの decoder も組み立てていない値はどの decode も名指さない。別の型の値は [E0201](./errors.md#e0201-type-mismatch) であり、値の位置で報告される — `decode: "TEXT"`、`Text` の slot、`in=Text` での `$1` はいずれも `Expected Decoder but got Text` である。値はそれが書かれたスコープで読まれるので、そこで `let` や `match` の腕が束縛する名前はそこでの型を持つ。フィールドはそれぞれの capability の規則に照らされる：キーで読む `indexed.read` は保存されたレコードを読み、`Decoder.Text` も `Decoder.Bytes` もそれを読めない（[6.7.4](#_6-7-4-sessionstorage-indexeddb)）ので、そのどちらかを `decode` として、またはその分岐として書くと、これも E0201 の `Expected Decoder.Json(T) or Decoder.None but got Decoder.Text` になり、`map-request` の無い effect への `emit` の引数では E0202 になる。名前が保持するものは実行時に委ねられる。`indexed.read` のクエリの `range` は、どの型の `K` についても `Option(IndexRange(K))` に照らされ、メッセージはその `K` を `?` と書く（[6.7.4](#_6-7-4-sessionstorage-indexeddb)）：`in=Text` での `range: Some($1)` は、`$1` の位置で E0201 の `Expected IndexRange(?) but got Text` になる。リクエストの `headers` は、`app.http.headers` と同じく `Map(Text, Text)` に照らされ、報告する位置も同じである（[6.3.1](#_6-3-1-injecting-global-headers)）：map リテラルの `Text` でないキーや値はそれが書かれた位置で、それ以外の `Map(Text, Text)` でない値はその値の位置で E0201 になる。キーを裸で書いたレコードも後者であり、`headers: {Content-Type: "text/csv"}` は `Expected Map(Text, Text) but got {Content-Type: Text}` で、map は `{"Content-Type": "text/csv"}` である。`map-request` の無い effect の入力はリクエストそのものなので、その `in=` のレコードが宣言するこれらのフィールドも同じ型に照らされる：`http.get` での `in={url: Text, headers: Map(Text, Int)}` は、その `Map(Text, Int)` の位置で E0201 になる。`storage.write` と `session.write` の `key` は、書かれていて `Text` でなければならず、そうでなければ [E0308](./errors.md#e0308-not-a-storage-write) になる。ほかのフィールドは型を検査されない。
 
 行の無い capability にはリクエストのスキーマが無く、その `map-request` はホスト provider が読むものを何でも組み立ててよい：カスタム capability と、それ以外の標準 capability（`nav.*`・`log.write` など）がこれに当たり、その宣言した effect は provider に届き、組み込みハンドラには届かない。`http.cancel` は `map-request` そのものを取らない（[E0303](./errors.md#e0303-invalid-cancel-target)）。
 
@@ -441,7 +446,7 @@ effect storage-clear  cap=storage.write
 
 クリアは宣言で決まる。`map-request` を持たず `in=Unit`（直接、または別名を通して）と宣言した effect がストレージを空にする。空になるのはこのアプリが書いたキーだけでなく、**オリジン全体**の localStorage である。それ以外の `storage.write` は書き込みか削除で、リクエスト（effect の入力、または `map-request` が組み立てたもの）で区別される。`key` を持ち `value` フィールドを持たないレコードはそのキーを削除し（以後の `storage-read` は `Ok(None)` を返す）、`value` フィールドを持つレコードはそれを書き込む。値そのものは問わない。`None`・`[]`・レコードはいずれも書き込まれる。
 
-このどれにも当たらないリクエストは `err` になり、何も変更しない。レコードでないもの（空のリクエストを含む）、空でない `Text` でない `key`、フィールドはあるが値を持たない `value`（`undefined`）がこれに当たる。Web Storage の呼び出しの失敗（容量超過、`SecurityError`）も `err` で、そのメッセージは呼び出しとキーを示す。`storage.write` のホストプロバイダ（[§2.5](./stdlib.md#_2-5-standard-capabilities)）は、effect の入力または `map-request` が組み立てたとおりのリクエストを受け取り、クリアではリクエストを受け取らない。
+このどれにも当たらないリクエストは `err` になり、何も変更しない。レコードでないもの（空のリクエストを含む）、空でない `Text` でない `key`、フィールドはあるが値を持たない `value`（`undefined`）がこれに当たる。宣言から分かるものは `check` が先に拒否する。`key` の無いリクエストや、型が `Text` でない `key` を持つリクエストは [E0308](./errors.md#e0308-not-a-storage-write) である。Web Storage の呼び出しの失敗（容量超過、`SecurityError`）も `err` で、そのメッセージは呼び出しとキーを示す。`storage.write` のホストプロバイダ（[§2.5](./stdlib.md#_2-5-standard-capabilities)）は、effect の入力または `map-request` が組み立てたとおりのリクエストを受け取り、クリアではリクエストを受け取らない。
 
 どこかに選ばれた `File` を含む `value` も `err` になり、組み込みのハンドラは何も保存しない。ストレージはテキストを保持するが、ファイルのバイト列は書き込みが受け取れるテキストではない（ブラウザはそれを非同期にしか読み出せない）。保存したとすれば、その `File` は名前・サイズ・タイプだけを残してファイルを失い、読み戻したものの `file-url` は `""` になり、それを持つ `FileV` パートはリクエストを失敗させることになる（[6.1.3](#_6-1-3-httpbody-型)）。メッセージはキーと、値の中で最初に見つかった `File` の名前を示す: `storage.write: the value for "f" holds the File "a.txt", and localStorage would keep only its name, size and type, not the file; nothing was stored`。JSON からデコードした `File` のようにファイルを持たない `File` には失うものが無く、その JSON（`_file: {}` を含む）として保存される。
 

@@ -120,43 +120,8 @@ export function jsOfExpr(e: Expr, ctx: EvalCtx): string {
     case "FieldAccess": {
       const baseJs = jsOfExpr(e.base, ctx);
       if (e.accessKind === "field") return `(${baseJs})[${fieldKey(e.field)}]`;
-      if (e.field === "get") return `_s.unwrap(${baseJs})`;
-      if (e.field === "is-some") return `(_s.variantIs(${baseJs}, "Some"))`;
-      if (e.field === "is-none") return `(_s.variantIs(${baseJs}, "None"))`;
-      if (e.field === "is-ok") return `(_s.variantIs(${baseJs}, "Ok"))`;
-      if (e.field === "is-err") return `(_s.variantIs(${baseJs}, "Err"))`;
-      if (e.field === "keys") return `_s.mapKeys(${baseJs}${keyKindArg(e.keyKind)})`;
-      if (e.field === "values") return `_s.mapValues(${baseJs})`;
-      if (e.field === "entries") return `_s.mapEntries(${baseJs}${keyKindArg(e.keyKind)})`;
-      if (e.field === "size") return `_s.mapSize(${baseJs})`;
-      if (e.field === "to-ms" || e.field === "ms") return `(${baseJs})`;
-      if (e.field === "show") return showJs(baseJs, e.base, ctx.gen);
-      if (e.field === "length") return `((${baseJs}) ?? "").length`;
-      if (e.field === "is-empty") return `_s.isEmpty(${baseJs})`;
-      if (e.field === "lower") return `(String((${baseJs}) ?? "")).toLowerCase()`;
-      if (e.field === "upper") return `(String((${baseJs}) ?? "")).toUpperCase()`;
-      if (e.field === "trim") return `(String((${baseJs}) ?? "")).trim()`;
-      if (e.field === "unique") return `_s.listUnique(${baseJs})`;
-      if (e.field === "reverse") return `[...((${baseJs}) ?? [])].reverse()`;
-      if (e.field === "sort") return `_s.listSort(${baseJs})`;
-      if (e.field === "head") return `_s.listHead(${baseJs})`;
-      if (e.field === "tail") return `_s.listTail(${baseJs})`;
-      if (e.field === "last") return `_s.listLast(${baseJs})`;
-      if (e.field === "to-list") return `_s.toList(${baseJs}${keyKindArg(e.keyKind)})`;
-      if (e.field === "get-err") return `_s.getErr(${baseJs})`;
-      if (e.field === "to-option") return `_s.toOption(${baseJs})`;
-      if (e.field === "parse-int") return readingJs("Int", baseJs);
-      if (e.field === "parse-float") return readingJs("Float", baseJs);
-      if (e.field === "abs") return `Math.abs(${baseJs})`;
-      if (e.field === "neg") return `(-(${baseJs}))`;
-      if (e.field === "floor") return `Math.floor(${baseJs})`;
-      if (e.field === "ceil") return `Math.ceil(${baseJs})`;
-      if (e.field === "round") return `Math.round(${baseJs})`;
-      if (e.field === "sqrt") return `Math.sqrt(${baseJs})`;
-      if (e.field === "log") return `Math.log(${baseJs})`;
-      if (e.field === "exp") return `Math.exp(${baseJs})`;
-      if (e.field === "to-float") return `(${baseJs})`;
-      if (e.field === "to-int") return `Math.trunc(${baseJs})`;
+      const read = MEMBER_READS.get(e.field);
+      if (read) return read(baseJs, e, ctx.gen);
       return `(${baseJs})[${fieldKey(e.field)}]`;
     }
     case "Index": {
@@ -361,46 +326,51 @@ export const KNOWN_METHODS: ReadonlySet<string> = new Set([
   "ms", // Time/Duration.ms → Int
 ]);
 
-export const FIELD_ACCESS_SHORTCUTS: ReadonlySet<string> = new Set([
-  "get",
-  "is-some",
-  "is-none",
-  "is-ok",
-  "is-err",
-  "keys",
-  "values",
-  "entries",
-  "size",
-  "to-ms",
-  "ms",
-  "show",
-  "length",
-  "is-empty",
-  "lower",
-  "upper",
-  "trim",
-  "unique",
-  "reverse",
-  "sort",
-  "head",
-  "tail",
-  "last",
-  "to-list",
-  "get-err",
-  "to-option",
-  "parse-int",
-  "parse-float",
-  "abs",
-  "neg",
-  "to-float",
-  "to-int",
-  "floor",
-  "ceil",
-  "round",
-  "sqrt",
-  "log",
-  "exp",
+type MemberRead = (js: string, e: Expr & { kind: "FieldAccess" }, gen: GenCtx) => string;
+
+/** What a member written with no parentheses lowers to, given the JavaScript of what it is read on. */
+const MEMBER_READS: ReadonlyMap<string, MemberRead> = new Map<string, MemberRead>([
+  ["get", (js) => `_s.unwrap(${js})`],
+  ["is-some", (js) => `(_s.variantIs(${js}, "Some"))`],
+  ["is-none", (js) => `(_s.variantIs(${js}, "None"))`],
+  ["is-ok", (js) => `(_s.variantIs(${js}, "Ok"))`],
+  ["is-err", (js) => `(_s.variantIs(${js}, "Err"))`],
+  ["keys", (js, e) => `_s.mapKeys(${js}${keyKindArg(e.keyKind)})`],
+  ["values", (js) => `_s.mapValues(${js})`],
+  ["entries", (js, e) => `_s.mapEntries(${js}${keyKindArg(e.keyKind)})`],
+  ["size", (js) => `_s.mapSize(${js})`],
+  ["to-ms", (js) => `(${js})`],
+  ["ms", (js) => `(${js})`],
+  ["show", (js, e, gen) => showJs(js, e.base, gen)],
+  ["length", (js) => `((${js}) ?? "").length`],
+  ["is-empty", (js) => `_s.isEmpty(${js})`],
+  ["lower", (js) => `(String((${js}) ?? "")).toLowerCase()`],
+  ["upper", (js) => `(String((${js}) ?? "")).toUpperCase()`],
+  ["trim", (js) => `(String((${js}) ?? "")).trim()`],
+  ["unique", (js) => `_s.listUnique(${js})`],
+  ["reverse", (js) => `[...((${js}) ?? [])].reverse()`],
+  ["sort", (js) => `_s.listSort(${js})`],
+  ["head", (js) => `_s.listHead(${js})`],
+  ["tail", (js) => `_s.listTail(${js})`],
+  ["last", (js) => `_s.listLast(${js})`],
+  ["to-list", (js, e) => `_s.toList(${js}${keyKindArg(e.keyKind)})`],
+  ["get-err", (js) => `_s.getErr(${js})`],
+  ["to-option", (js) => `_s.toOption(${js})`],
+  ["parse-int", (js) => readingJs("Int", js)],
+  ["parse-float", (js) => readingJs("Float", js)],
+  ["abs", (js) => `Math.abs(${js})`],
+  ["neg", (js) => `(-(${js}))`],
+  ["floor", (js) => `Math.floor(${js})`],
+  ["ceil", (js) => `Math.ceil(${js})`],
+  ["round", (js) => `Math.round(${js})`],
+  ["sqrt", (js) => `Math.sqrt(${js})`],
+  ["log", (js) => `Math.log(${js})`],
+  ["exp", (js) => `Math.exp(${js})`],
+  ["to-float", (js) => `(${js})`],
+  ["to-int", (js) => `Math.trunc(${js})`],
 ]);
+
+export const FIELD_ACCESS_SHORTCUTS: ReadonlySet<string> = new Set(MEMBER_READS.keys());
 
 export const KNOWN_MEMBERS: ReadonlySet<string> = new Set([
   ...KNOWN_METHODS,

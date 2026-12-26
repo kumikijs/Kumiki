@@ -1,6 +1,7 @@
 import { compile } from "@kumikijs/compiler";
 import { nodeRuntimeBundleReader } from "@kumikijs/compiler/node";
 import {
+  ActionNotRun,
   type BrowserAction,
   type BrowserExpect,
   type ControlVerb,
@@ -11,22 +12,32 @@ import {
   describeAction,
   dispatchFault,
   judgeRefusal,
+  navigateFault,
+  notRun,
   partialMatch,
+  type RefusalVerdict,
   RUNTIME_OVERLAY_SELECTORS,
   type ScenarioStep as RuntimeScenarioStep,
   readControl,
   readInvalidControls,
   refuseChoice,
   type ScenarioReport,
+  type StepFault,
   type StepOutcome,
-  StepRefusal,
   showValue,
   stateMismatches,
   submitFault,
   textMismatches,
   validateScenario as validateScenarioFor,
 } from "@kumikijs/runtime";
-import { type ConsoleMessage, chromium, type Locator, type Page, type Route } from "playwright";
+import {
+  type ConsoleMessage,
+  chromium,
+  errors,
+  type Locator,
+  type Page,
+  type Route,
+} from "playwright";
 
 export type Action = BrowserAction;
 export type Expect = BrowserExpect;
@@ -37,7 +48,11 @@ export function validateScenario(scenario: Scenario): string[] {
   return validateScenarioFor(scenario, "browser");
 }
 
-export type StepResult = StepOutcome & { visibleText: string };
+export type StepResult = StepOutcome & {
+  visibleText: string;
+  /** What the browser or its driver failed with while the action ran. It fails the step. */
+  driverError?: string;
+};
 
 export type BrowserReport = ScenarioReport<StepResult>;
 
@@ -236,15 +251,24 @@ async function serveScenario(
     for (const step of scenario.steps) {
       errorBuf = [];
       const actionDesc = step.do ? describeAction(step.do) : undefined;
-      let fault: { message: string; refusal?: StepRefusal } | undefined;
+      let fault: StepFault | undefined;
+      let driverError: string | undefined;
+      let lost = false;
+      const gone = (e: unknown): void => {
+        if (!driverFailed(e)) throw e;
+        driverError ??= messageOf(e);
+        lost = true;
+      };
       if (step.do) {
         try {
           await performAction(page, step.do);
         } catch (e) {
-          const message = e instanceof Error ? e.message : String(e);
-          fault = e instanceof StepRefusal ? { message, refusal: e } : { message };
+          if (e instanceof ActionNotRun) fault = notRun(e);
+          else if (e instanceof AppThrew) errorBuf.push(`${actionDesc} threw: ${e.message}`);
+          else if (driverFailed(e)) driverError = messageOf(e);
+          else fault = { message: messageOf(e) };
         }
-        await page.waitForTimeout(settleMs);
+        await page.waitForTimeout(settleMs).catch(gone);
       }
       const state = (await page.evaluate(stateFn).catch(() => ({}))) as Record<string, unknown>;
       // Each element's text apart, in document order, as at the scenario tier.
@@ -257,29 +281,43 @@ async function serveScenario(
           STEP_TEXT,
         )
         .catch(() => "");
-      const verdict = judgeRefusal(step.expect?.actionErrorIncludes ?? [], fault);
-      const failures = [
-        ...verdict.failures,
-        ...(await evaluateExpect(page, step.expect, errorBuf, state, visibleText)),
-      ];
+      const verdict: RefusalVerdict =
+        driverError === undefined
+          ? judgeRefusal(step.expect?.actionErrorIncludes ?? [], fault)
+          : { failures: [] };
+      const failures = [...verdict.failures];
+      if (!lost) {
+        await evaluateExpect(page, step.expect, errorBuf, state, visibleText).then(
+          (more) => failures.push(...more),
+          gone,
+        );
+      }
       const actionError = verdict.claimed === undefined ? fault?.message : undefined;
       const r: StepResult = {
-        ok: errorBuf.length === 0 && failures.length === 0 && actionError === undefined,
+        ok:
+          errorBuf.length === 0 &&
+          failures.length === 0 &&
+          actionError === undefined &&
+          driverError === undefined,
         errors: [...errorBuf],
         state,
         visibleText,
         failures,
       };
       if (actionError !== undefined) r.actionError = actionError;
+      if (driverError !== undefined) r.driverError = driverError;
       if (verdict.claimed !== undefined) r.expectedActionError = verdict.claimed;
       if (step.label !== undefined) r.label = step.label;
       if (actionDesc !== undefined) r.action = actionDesc;
       steps.push(r);
+      // With no page there is nothing for the steps after this one to run on.
+      if (lost) break;
     }
   } finally {
     page.off("console", onConsole);
     page.off("pageerror", onPageError);
-    await page.unroute(KUMIKI_ROUTE_GLOB, onRoute);
+    // Rejects once the page is gone, over the report of the step that lost it.
+    await page.unroute(KUMIKI_ROUTE_GLOB, onRoute).catch(() => {});
   }
 
   return { ok: steps.every((s) => s.ok), steps };
@@ -316,6 +354,26 @@ const snapshotMultiStateFn = `(() => {${sanitizeLiveSrc}
   (window.__kumikiApps || []).forEach((app, i) => { out[String(i)] = slotsOf(app); });
   return out;
 })()`;
+
+/** What the app threw out of a seam a step drives, which the page hands back by its message. */
+class AppThrew extends Error {}
+
+/** Playwright's words for a page, frame or browser that went away under an action. */
+const WENT_AWAY =
+  /has been closed|crashed|context was destroyed|frame was detached|Protocol error|Connection closed/i;
+
+/**
+ * Whether the browser or its driver failed, rather than Playwright turning the action down: a
+ * selector that matches nothing or that no engine reads, a control that never becomes actionable
+ * or takes no typing.
+ */
+function driverFailed(e: unknown): boolean {
+  if (e instanceof errors.TimeoutError) return false;
+  // The lines after the first are a log of what Playwright tried.
+  return WENT_AWAY.test(messageOf(e).split("\n")[0] ?? "");
+}
+
+const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 async function refuse(loc: Locator, verb: ControlVerb, where: string): Promise<void> {
   const state = await loc.evaluate(readControl, undefined, { timeout: 3000 });
@@ -365,12 +423,13 @@ export async function performAction(page: Page, a: Action): Promise<void> {
       undefined,
       { timeout: 3000 },
     );
-    if (outcome.kind === "no form") throw new Error(`no form at or above selector ${a.submit}`);
+    if (outcome.kind === "no form")
+      throw new ActionNotRun(`no form at or above selector ${a.submit}`);
     if (outcome.kind === "no owner") {
-      throw new Error(`${where}: the form sits in no app root this page mounted`);
+      throw new ActionNotRun(`${where}: the form sits in no app root this page mounted`);
     }
     if (outcome.kind === "no seam") {
-      throw new Error(
+      throw new ActionNotRun(
         `${where}: the app that owns the form carries no \`_submitHeldBy\` seam, so nothing can say whether the form held the submit back`,
       );
     }
@@ -378,7 +437,7 @@ export async function performAction(page: Page, a: Action): Promise<void> {
       const invalid = await target.evaluate(readInvalidControls, undefined, { timeout: 3000 });
       const stopped = constraintFault(where, invalid);
       if (stopped) throw stopped;
-      throw new Error(
+      throw new ActionNotRun(
         `${where}: requestSubmit() fired no submit event, and no control in the form reports a failed constraint`,
       );
     }
@@ -393,27 +452,41 @@ export async function performAction(page: Page, a: Action): Promise<void> {
         window.__kumikiApp?.reducers?.map((r) => ({ name: r.name, id: r.selector?.id ?? null })) ??
         null,
     );
-    if (targets === null) throw new Error("dispatch: the page exposes no reducers to drive");
+    if (targets === null) throw new ActionNotRun("dispatch: the page exposes no reducers to drive");
     const fault = dispatchFault(a.dispatch, payload, targets as DispatchTarget[]);
-    if (fault) throw new Error(fault);
+    if (fault) throw new ActionNotRun(fault);
     const drove = await page.evaluate(
       (arg: { n: string; p: Record<string, unknown> }) => {
-        if (typeof window.__kumikiApp?._dispatch !== "function") return false;
-        window.__kumikiApp._dispatch(arg.n, arg.p);
-        return true;
+        if (typeof window.__kumikiApp?._dispatch !== "function") return { seam: false };
+        try {
+          window.__kumikiApp._dispatch(arg.n, arg.p);
+        } catch (e) {
+          return { seam: true, threw: e instanceof Error ? e.message : String(e) };
+        }
+        return { seam: true };
       },
       { n: a.dispatch, p: payload },
     );
-    if (!drove) throw new Error("dispatch: the page carries no `_dispatch` seam to drive");
+    if (drove.threw !== undefined) throw new AppThrew(drove.threw);
+    if (!drove.seam)
+      throw new ActionNotRun("dispatch: the page carries no `_dispatch` seam to drive");
     return;
   }
   if ("navigate" in a) {
+    const leaves = navigateFault(a.navigate, new URL(page.url()));
+    if (leaves) throw new ActionNotRun(leaves);
     const navigated = await page.evaluate((path: string) => {
-      if (typeof window.__kumikiApp?._navigate !== "function") return false;
-      window.__kumikiApp._navigate(path);
-      return true;
+      if (typeof window.__kumikiApp?._navigate !== "function") return { seam: false };
+      try {
+        window.__kumikiApp._navigate(path);
+      } catch (e) {
+        return { seam: true, threw: e instanceof Error ? e.message : String(e) };
+      }
+      return { seam: true };
     }, a.navigate);
-    if (!navigated) throw new Error("navigate: the page carries no `_navigate` seam to drive");
+    if (navigated.threw !== undefined) throw new AppThrew(navigated.threw);
+    if (!navigated.seam)
+      throw new ActionNotRun("navigate: the page carries no `_navigate` seam to drive");
     return;
   }
   if ("clickText" in a) {
@@ -443,6 +516,43 @@ export async function performAction(page: Page, a: Action): Promise<void> {
     await target.blur({ timeout: 3000 });
     return;
   }
+  if ("key" in a) {
+    const where = describeAction(a);
+    const target = page.locator(a.key).first();
+    await refuse(target, "key", where);
+    // `press` types at whatever holds focus after it asks its target to take it, so on an element
+    // that takes none the key would go elsewhere and the step would pass.
+    await target.focus({ timeout: 3000 });
+    const unfocused = await target.evaluate(
+      (el: Element) => {
+        const at = document.activeElement;
+        const holds = el.contains(at) || (el instanceof HTMLLabelElement && el.control === at);
+        return holds ? undefined : el.tagName.toLowerCase();
+      },
+      undefined,
+      { timeout: 3000 },
+    );
+    if (unfocused !== undefined) {
+      throw new ActionNotRun(
+        `${where}: ${a.key} matched <${unfocused}>, which takes no focus, so a key pressed on it ` +
+          "reaches another element — key targets an element that takes focus",
+      );
+    }
+    try {
+      await target.press(a.value, { timeout: 3000 });
+    } catch (e) {
+      // A press that fails part-way leaves its modifiers down for every step after it.
+      for (const held of a.value.split("+").slice(0, -1)) {
+        await page.keyboard.up(held).catch(() => {});
+      }
+      throw e;
+    }
+    return;
+  }
+  if ("hover" in a) {
+    await page.locator(a.hover).first().hover({ timeout: 3000 });
+    return;
+  }
   if ("fill" in a) {
     const target = page.locator(a.fill).first();
     await refuse(target, "fill", describeAction(a));
@@ -458,7 +568,7 @@ export async function performAction(page: Page, a: Action): Promise<void> {
       { timeout: 3000 },
     );
     if (!found.fillable) {
-      throw new Error(
+      throw new ActionNotRun(
         `${a.fill} matched <${found.tag}>, which holds no text to fill — ` +
           "fill targets input / textarea / editable",
       );
@@ -503,13 +613,14 @@ export async function performAction(page: Page, a: Action): Promise<void> {
   const [took] = await loc
     .selectOption({ index: choice.index }, { timeout: 3000 })
     .catch((e: unknown) => {
-      const why = (e instanceof Error ? e.message : String(e)).split("\n")[0];
-      throw new Error(`${where}: the select did not take option "${a.value}": ${why}`);
+      if (driverFailed(e)) throw e;
+      const why = messageOf(e).split("\n")[0];
+      throw new ActionNotRun(`${where}: the select did not take option "${a.value}": ${why}`);
     });
   // `.first()` resolves again for `selectOption`, so options re-rendered in between would
   // move the index onto another option.
   if (took !== choice.value) {
-    throw new Error(
+    throw new ActionNotRun(
       `${where}: the options of select ${a.choose} changed under the step — option ` +
         `"${a.value}" had the value ${JSON.stringify(choice.value)}, and the select took ` +
         `${JSON.stringify(took)}`,

@@ -6,20 +6,28 @@ Kumiki コンパイラと AI 編集ツールチェインを **MCP（Model Contex
 
 ## ツール
 
+<!-- tools:start -->
+
 | ツール | 用途 |
 |---|---|
 | `kumiki_check` | `source` または `path` をパース + 型検査し、診断を返す |
 | `kumiki_build` | 自己完結 JS モジュールへコンパイル（runtime インライン） |
 | `kumiki_smoke` | headless DOM に mount して UI を操作し、ランタイム例外・空描画・未処理 rejection を検出（check/build では捕まらない層） |
 | `kumiki_run_scenario` | シナリオ（操作列 + 状態アサーション）でアプリを駆動し、毎ステップの slot 状態・DOM・エラー・emit を trace として返す。人を介さない生成→実行→観測→修正ループの土台 |
+| `kumiki_test` | ファイルの `test` 定義を実行し、合否レポートを返す |
 | `kumiki_list` | ファイル内の定義一覧（layer で絞り込み可） |
 | `kumiki_view` | 定義 1 件の表示（`withDeps` で依存も） |
 | `kumiki_refs` | 定義への参照箇所を検索 |
-| `kumiki_add` / `kumiki_replace` / `kumiki_remove` / `kumiki_rename` | 定義の編集 |
+| `kumiki_add` / `kumiki_replace` / `kumiki_edit` / `kumiki_remove` / `kumiki_rename` | 定義の編集 |
 | `kumiki_fix` | 修復可能な診断の自動パッチ案を提示 |
+| `kumiki_auto_patch` | 失敗している `test` 1 つからファイルを修復する。提案のみ、または `apply` で書き込み |
+| `kumiki_history` | 定義に触れた op ログの項目 |
+| `kumiki_episode_list` / `kumiki_episode_tail` / `kumiki_episode` | ファイルの隣に記録された実行時 episode。要約の一覧、直近の全体、または id を指定した 1 件 |
 | `kumiki_skills_list` / `kumiki_skills_get` | Kumiki を書くためのスキル（`author` / `debug` / `iterate`）。1 行に 1 つの一覧、または `kumiki skills get` が出力する 1 つの全文 |
 | `kumiki_explain` | `kumiki explain` が出力するもの：エラーカタログの診断の項目（`E0201`） |
 | `kumiki_spec_list` / `kumiki_spec_get` / `kumiki_spec_search` | 仕様文書。1 行に 1 つの名前の一覧、または `kumiki spec` が出力する 1 つの全文。それらの検索 |
+
+<!-- tools:end -->
 
 ## 起動
 

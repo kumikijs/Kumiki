@@ -10,7 +10,8 @@ export type BuiltinPropType = "Bool" | "Text" | "Float" | "Options" | "Style";
 
 type BuiltinPropRow = {
   readonly props: readonly string[];
-  readonly type: BuiltinPropType;
+  /** None for a prop that takes a value of any type. */
+  readonly type?: BuiltinPropType;
   readonly tiles: readonly string[];
   /**
    * `props`: it stays among the element's props, which a user tile's call site is merged onto, so
@@ -20,7 +21,11 @@ type BuiltinPropRow = {
   readonly readFrom: "props" | "call";
 };
 
-const BUILTIN_PROP_ROWS: readonly BuiltinPropRow[] = [
+/**
+ * Every prop the spec gives a builtin of its own: the type stdlib.md holds it to, where it does,
+ * and the tiles it is a prop of. The ones every tile takes are {@link COMMON_PROPS}.
+ */
+export const BUILTIN_PROP_ROWS = [
   { props: ["disabled", "readonly"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "props" },
   { props: ["required", "auto-focus"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "call" },
   { props: ["placeholder"], type: "Text", tiles: INPUT_ELEMENTS, readFrom: "call" },
@@ -46,15 +51,56 @@ const BUILTIN_PROP_ROWS: readonly BuiltinPropRow[] = [
   },
   { props: ["value", "max"], type: "Float", tiles: ["progress"], readFrom: "call" },
   { props: ["alt", "loading"], type: "Text", tiles: ["image"], readFrom: "props" },
-];
+  { props: ["width", "height"], tiles: ["image"], readFrom: "props" },
+  { props: ["src"], tiles: ["image", "video"], readFrom: "call" },
+  { props: ["name"], tiles: ["icon", "radio"], readFrom: "call" },
+  { props: ["group"], tiles: ["radio"], readFrom: "call" },
+  { props: ["value"], tiles: ["input", "textarea", "select", "radio"], readFrom: "call" },
+  { props: ["type"], tiles: ["button", "input"], readFrom: "call" },
+  { props: ["accept", "min", "max", "pattern"], tiles: ["input"], readFrom: "call" },
+  { props: ["rows"], tiles: ["textarea"], readFrom: "call" },
+  { props: ["variant"], tiles: ["button"], readFrom: "props" },
+  { props: ["label"], tiles: ["check", "radio"], readFrom: "props" },
+  { props: ["text"], tiles: ["button", "tooltip", "toast"], readFrom: "call" },
+  // A value builtin's content. E0129 reports it where the builtin reads another one.
+  {
+    props: ["text"],
+    tiles: ["text", "heading", "code", "markdown", "link", "label", "editable"],
+    readFrom: "call",
+  },
+  { props: ["to", "prefetch", "prefetch-args"], tiles: ["link"], readFrom: "call" },
+  { props: ["lang"], tiles: ["code"], readFrom: "call" },
+  { props: ["bold", "italic"], tiles: ["text"], readFrom: "props" },
+  { props: ["for"], tiles: ["label"], readFrom: "props" },
+  { props: ["legend"], tiles: ["fieldset"], readFrom: "props" },
+  { props: ["field"], tiles: ["error"], readFrom: "call" },
+  { props: ["colspan", "rowspan"], tiles: ["table-cell"], readFrom: "call" },
+  { props: ["title"], tiles: ["page"], readFrom: "props" },
+  { props: ["title"], tiles: ["modal", "drawer", "popover"], readFrom: "call" },
+  { props: ["side"], tiles: ["drawer"], readFrom: "call" },
+  { props: ["placement"], tiles: ["tooltip", "popover"], readFrom: "call" },
+  { props: ["kind"], tiles: ["toast"], readFrom: "call" },
+  { props: ["duration"], tiles: ["toast"], readFrom: "call" },
+  { props: ["summary"], tiles: ["details"], readFrom: "call" },
+  { props: ["kind"], tiles: ["skeleton"], readFrom: "props" },
+  { props: ["cols", "rows"], tiles: ["grid"], readFrom: "props" },
+  { props: ["orientation"], tiles: ["divider"], readFrom: "props" },
+  { props: ["direction", "max-height"], tiles: ["scroll"], readFrom: "props" },
+] as const satisfies readonly BuiltinPropRow[];
 
-type TypedProp = Pick<BuiltinPropRow, "type" | "readFrom">;
+/** A prop codegen reads off a builtin's own call. A `bind` is read as a place, not as a prop. */
+export type CallProp =
+  | Extract<(typeof BUILTIN_PROP_ROWS)[number], { readFrom: "call" }>["props"][number]
+  | "bind"
+  | "id";
 
-const BY_TILE: ReadonlyMap<string, ReadonlyMap<string, TypedProp>> = (() => {
-  const out = new Map<string, Map<string, TypedProp>>();
+type KnownProp = Pick<BuiltinPropRow, "type" | "readFrom">;
+
+const BY_TILE: ReadonlyMap<string, ReadonlyMap<string, KnownProp>> = (() => {
+  const out = new Map<string, Map<string, KnownProp>>();
   for (const row of BUILTIN_PROP_ROWS) {
     for (const tile of row.tiles) {
-      const props = out.get(tile) ?? new Map<string, TypedProp>();
+      const props = out.get(tile) ?? new Map<string, KnownProp>();
       for (const prop of row.props) props.set(prop, row);
       out.set(tile, props);
     }
@@ -76,6 +122,72 @@ const COMMON_PROP_TYPES: ReadonlyMap<string, BuiltinPropType> = new Map([
   ["style", "Style"],
 ]);
 
+/** The props every builtin takes, whatever it renders (stdlib.md, style.md). `aria-*` is one each. */
+export const COMMON_PROPS: ReadonlySet<string> = new Set([
+  ...COMMON_PROP_TYPES.keys(),
+  "aria",
+  "key",
+  "bg",
+  "color",
+  "pad",
+  "pad-x",
+  "pad-y",
+  "gap",
+  "gap-x",
+  "gap-y",
+  "radius",
+  "shadow",
+  "size",
+  "weight",
+  "strike",
+  "align",
+  "justify",
+  "wrap",
+  "w",
+  "h",
+  "min-w",
+  "min-h",
+  "max-w",
+  "max-h",
+  "aspect",
+  "hover",
+  "focus",
+  "active",
+  "disabled",
+  "selected",
+  "checked",
+  "transition",
+  "transition-duration",
+  "motion",
+]);
+
+/** The props of its own the builtin `tile` takes, or those it reads off its element's props or its call. */
+export function ownBuiltinProps(tile: string, readFrom?: "props" | "call"): string[] {
+  return [...(BY_TILE.get(tile) ?? [])].flatMap(([prop, p]) =>
+    readFrom === undefined || p.readFrom === readFrom ? [prop] : [],
+  );
+}
+
+/**
+ * Whether `prop` is one the builtin `tile` takes. The element's props are held with `_` for `-`, so
+ * one read off them is spelt either way, bar an `aria-*`. A `bind` counts on every tile: E0243 reports it where no
+ * tile takes one.
+ */
+export function isBuiltinProp(tile: string, prop: string): boolean {
+  const own = BY_TILE.get(tile);
+  if (prop === "bind" || prop.startsWith("aria-")) return true;
+  if (COMMON_PROPS.has(prop) || own?.has(prop)) return true;
+  const kebab = prop.replaceAll("_", "-");
+  // Codegen gathers a name into the `aria` map only where it is spelt `aria-`.
+  if (kebab.startsWith("aria-")) return false;
+  return COMMON_PROPS.has(kebab) || own?.get(kebab)?.readFrom === "props";
+}
+
+/** The builtins `prop` is a prop of its own of. */
+export function builtinsTaking(prop: string): string[] {
+  return [...BY_TILE].flatMap(([tile, props]) => (props.has(prop) ? [tile] : []));
+}
+
 /**
  * The types `prop` has where it is written on a builtin's own call, `kinds` holding that builtin,
  * or at the call site of a user tile that is merged onto each of `kinds`. None for a prop left
@@ -90,6 +202,8 @@ export function builtinPropTypes(
   if (common !== undefined) return new Set([common]);
   const typed = [...kinds].flatMap((kind) => BY_TILE.get(kind)?.get(prop) ?? []);
   return new Set(
-    typed.filter((p) => on === "builtin" || p.readFrom === "props").map((p) => p.type),
+    typed.flatMap((p) =>
+      p.type !== undefined && (on === "builtin" || p.readFrom === "props") ? [p.type] : [],
+    ),
   );
 }
