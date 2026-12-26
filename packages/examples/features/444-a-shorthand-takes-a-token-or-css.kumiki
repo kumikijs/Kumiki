@@ -1,0 +1,33 @@
+# Feature (style.md): a shorthand prop resolves a token's name, and passes any
+# other value on as CSS.
+#
+# `brand` is a color of the theme, `primary` a built-in one the theme leaves
+# out, `teal` a color CSS names and `#0a7c2f` one it spells. A word that is none
+# of these, such as `bg: "primry"`, is dropped by the browser, and `check` warns
+# of it with W0224, in a branch of an `if` as well.
+
+slot lit : Bool = false
+
+reducer flip on=ui.click(Flip) do= lit := !lit
+
+tile Flip = button(text="flip") {id: "flip"}
+
+tile App = column(
+    text("theme") {id: "theme", color: "brand"},
+    text("built-in") {id: "built-in", color: "primary"},
+    text("named") {id: "named", color: "teal"},
+    text("spelled") {id: "spelled", color: "#0a7c2f"},
+    text("branch") {id: "branch", color: if lit then "brand" else "gray"},
+    Flip
+) {pad: "tight", gap: "normal"}
+
+theme Light = {
+    colors:  {brand: "#6633cc"},
+    spacing: {tight: 6}
+}
+
+app TokenOrCss
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+    theme  = Light

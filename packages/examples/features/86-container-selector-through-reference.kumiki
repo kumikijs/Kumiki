@@ -31,10 +31,10 @@ reducer inFocused on=ui.focus(InlineBox) do= log := log + "f"
 reducer inLeft    on=ui.blur(InlineBox)  do= log := log + "b"
 reducer inEntered on=ui.hover(InlineBox) do= log := log + "m"
 
-tile Leaf = input(placeholder="ref") {id: "ref-field"}
+tile Leaf = input(placeholder="ref", aria-label="Reference") {id: "ref-field"}
 
 tile RefBox    = box(Leaf) {id: "ref-box"}
-tile InlineBox = box(input(placeholder="inline") {id: "inline-field"}) {id: "inline-box"}
+tile InlineBox = box(input(placeholder="inline", aria-label="Inline") {id: "inline-field"}) {id: "inline-box"}
 
 tile App = column(
              heading("selector on a container, body written two ways"),

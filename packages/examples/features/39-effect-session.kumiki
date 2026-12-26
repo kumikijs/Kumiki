@@ -31,7 +31,7 @@ reducer edit     on=ui.input(DraftInput)
 reducer saved    on=saveDraft.ok(_, _)   do= status := "saved (this tab only)"
 reducer saveFail on=saveDraft.err(_, _)  do= status := "session unavailable"
 
-tile DraftInput = textarea(bind=draft, placeholder="Draft kept until the tab closes...")
+tile DraftInput = textarea(bind=draft, placeholder="Draft kept until the tab closes...", aria-label="Draft")
 tile StatusLine = text(status)
 tile App = column(DraftInput, StatusLine) {pad: "lg", gap: "md"}
 

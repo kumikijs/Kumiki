@@ -39,7 +39,7 @@ reducer showAll on=ui.click(AllBtn) do= filter := All
 tile HotBtn  = button(text="hot only")
 tile AllBtn  = button(text="all")
 
-tile Picker  = select(bind=pick, options=optionsFor(filter)) {id: "picker"}
+tile Picker  = select(bind=pick, options=optionsFor(filter), aria-label="Pick") {id: "picker"}
 tile App     = column(
                  heading("select preserves state"),
                  row(AllBtn, HotBtn) {gap: "sm"},

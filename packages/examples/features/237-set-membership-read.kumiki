@@ -28,7 +28,7 @@ reducer publish on=ui.click(Publish)
 reducer fill on=ui.click(Fill)
     do= maybe := Some({}.add(7))
 
-tile FiveBox = check(value=picked.has(5)) {id: "five"}
+tile FiveBox = check(value=picked.has(5), aria-label="Five") {id: "five"}
 tile Publish = button(text="publish") {id: "publish"}
 tile Fill    = button(text="fill") {id: "fill"}
 

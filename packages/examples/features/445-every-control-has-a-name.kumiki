@@ -1,0 +1,35 @@
+# Feature (lifecycle.md): under `--strict-a11y`, a control passes E0706 by each
+# of the ways it can be named.
+#
+#   label(text="Email") {for: "email"}    a label that names its `id`
+#   input(bind=note, aria-label="Note")   its own `aria-label`
+#   check(bind=agreed, label="I agree")   a `check`'s and a `radio`'s own label
+#   Field {aria-label: "City"}            a name written where the tile is used
+#
+# A `placeholder` names nothing, and neither does a text written beside the
+# control. A label's `for` does not name a `check`, a `radio` or a `switch`: the
+# `id` is on the `<label>` element that wraps the box.
+
+slot email  : Text = ""
+slot note   : Text = ""
+slot city   : Text = ""
+slot agreed : Bool = false
+slot dark   : Bool = false
+
+tile Field = input(bind=city)
+
+tile App = column(
+    label(text="Email") {for: "email"},
+    input(bind=email, id="email"),
+    input(bind=note, aria-label="Note"),
+    Field {aria-label: "City"},
+    check(bind=agreed, label="I agree", id="agree"),
+    switch(bind=dark, aria-label="Dark mode"),
+    text(email + "/" + note + "/" + city),
+    text("agreed: " + agreed.show + ", dark: " + dark.show)
+)
+
+app NamedControls
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

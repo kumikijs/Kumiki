@@ -33,7 +33,7 @@ reducer stayHere      on=ui.click(_) do= ()
 reducer report        on=ui.click(_) do= reports := reports + 1
 reducer ignore        on=ui.click(_) do= ()
 
-tile EditField = textarea(placeholder="Notes", onInput=edit)
+tile EditField = textarea(placeholder="Notes", onInput=edit, aria-label="Notes")
 tile Home      = page(heading("Home"),
                       text("home visits: " + homes.show),
                       text("reports: " + reports.show),
