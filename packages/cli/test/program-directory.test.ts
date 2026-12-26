@@ -22,6 +22,7 @@ import {
   patchRevert,
   readOpLog,
   removeDef,
+  removeDefs,
   renameDef,
   replaceDef,
   runFixFromTest,
@@ -235,7 +236,14 @@ describe("editing a program in several files", () => {
   it("says which files hold what keeps a definition from going", () => {
     const dir = program();
     expect(refusal(dir, () => removeDef(dir, "slot.n", false))).toBe(
-      "Cannot remove slot.n: 2 references (tile.App:count/tiles.kumiki:2, reducer.go:count/tiles.kumiki:4). Re-run with --cascade.",
+      "Cannot remove slot.n: 2 references (tile.App:count/tiles.kumiki:2, reducer.go:count/tiles.kumiki:4). Name what refers to it in the same remove, or re-run with --cascade.",
+    );
+  });
+
+  it("lists what refers to any of several definitions in the order of the files", () => {
+    const dir = program({ "totals.kumiki": "tile Total = text(n)\n" });
+    expect(refusal(dir, () => removeDefs(dir, ["slot.n", "tile.App"], false))).toContain(
+      "3 references (app.A:app.kumiki:3, reducer.go:count/tiles.kumiki:4, tile.Total:totals.kumiki:1)",
     );
   });
 
@@ -330,6 +338,14 @@ describe("patch revert in a program in several files", () => {
         { file: "count/tiles.kumiki" },
       ],
     });
+  });
+
+  it("puts each of several definitions one remove named back in its file", () => {
+    const dir = program();
+    const { opId } = removeDefs(dir, ["reducer.go", "slot.step"], false);
+    expect(listDefs(load(dir)).map((d) => d.name)).toEqual(["A", "n", "Go", "App"]);
+    patchRevert(dir, opId);
+    expect(readFiles(dir)).toEqual(FILES);
   });
 
   it("undoes an op from before a remove that is undone, in the definition's file", () => {

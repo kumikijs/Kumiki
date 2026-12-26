@@ -51,6 +51,7 @@ export {
   type RemovedNames,
   readOpLog,
   removeDef,
+  removeDefs,
   renameDef,
   replaceDef,
   type SkippedOpLogLine,

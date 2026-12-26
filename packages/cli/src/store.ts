@@ -324,10 +324,17 @@ export function describeSite({ file, line }: RefSite): string {
   return file === undefined ? `${line}` : `${file}:${line}`;
 }
 
+/** Orders references as the program is read: its files by their paths, then the lines of each. */
+export function compareSites(a: RefSite, b: RefSite): number {
+  const [fileA, fileB] = [a.file ?? "", b.file ?? ""];
+  if (fileA !== fileB) return fileA < fileB ? -1 : 1;
+  return a.line - b.line;
+}
+
 export function findReferences(store: Store, targetQname: string): RefSite[] {
   const target = store.byQName.get(targetQname);
   if (!target) return [];
-  const out: { site: RefSite; line: number }[] = [];
+  const out: RefSite[] = [];
   const seen = new Set<string>();
   for (const e of store.defs) {
     if (e === target) continue;
@@ -339,17 +346,14 @@ export function findReferences(store: Store, targetQname: string): RefSite[] {
       seen.add(key);
       const { line, file } = r.pos ?? e.def.pos;
       out.push({
-        site: {
-          qname: from,
-          layer: e.layer,
-          name: e.name,
-          ...(file === undefined ? { line } : { file: file.path, line: file.line }),
-        },
-        line,
+        qname: from,
+        layer: e.layer,
+        name: e.name,
+        ...(file === undefined ? { line } : { file: file.path, line: file.line }),
       });
     }
   }
-  return out.sort((a, b) => a.line - b.line).map(({ site }) => site);
+  return out.sort(compareSites);
 }
 
 /** Every reference site inside `qname`'s own body, for a precise rewrite. */

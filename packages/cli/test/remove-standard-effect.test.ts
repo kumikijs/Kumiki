@@ -156,7 +156,7 @@ effect navigate cap=nav.push in=Target out=Unit`,
   it("still counts the uses of an effect under any other name", () => {
     const file = seed(program(RESTATED, GO, "nav.push").replaceAll("navigate", "goTo"));
     expect(() => removeDef(file, "effect.goTo", false)).toThrowError(
-      "Cannot remove effect.goTo: 1 references (reducer.go:2). Re-run with --cascade.",
+      "Cannot remove effect.goTo: 1 references (reducer.go:2). Name what refers to it in the same remove, or re-run with --cascade.",
     );
   });
 
