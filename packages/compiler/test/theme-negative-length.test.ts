@@ -21,7 +21,7 @@ const sizeMessage = (theme: string, key: string, n: number): string =>
 /** `themes`, the first of them `T`, under an app whose tiles read a token from each checked section. */
 const program = (themes: string): string => `${themes}
 
-tile App = column(text("hi") {size: "tiny"}) {pad: "nudge", gap: {base: "sm", md: "lg"}, radius: "soft"}
+tile App = column(text("hi") {size: "md"}) {pad: "md", gap: {base: "sm", md: "lg"}, radius: "md"}
 
 app A
     caps   = []

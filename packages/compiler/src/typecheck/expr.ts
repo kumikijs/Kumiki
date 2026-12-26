@@ -111,6 +111,7 @@ import {
 } from "./patterns.ts";
 import { routeInAppInitMessage } from "./route-chain.ts";
 import { checkStepReceiver } from "./step-receiver.ts";
+import { checkTokenRef } from "./style-token.ts";
 import { resolveType } from "./types.ts";
 
 /** The type one iteration of `for x in iter` binds, given the iterated expression. */
@@ -636,6 +637,8 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
           message: `Unknown theme token group "@${e.group}" (allowed: ${[...KNOWN_TOKEN_GROUPS].join(", ")})`,
           pos: e.pos,
         });
+      } else {
+        checkTokenRef(e, sym, errors);
       }
       return;
     case "EmitExpr":

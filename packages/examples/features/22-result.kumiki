@@ -10,7 +10,7 @@ reducer edit on=ui.input(RawInput)
                     | Some(n) -> Ok(n)
                     | None    -> Err("not a number")
 
-tile RawInput = input(bind=raw, placeholder="Type a number")
+tile RawInput = input(bind=raw, placeholder="Type a number", aria-label="Number")
 tile App = column(
              RawInput,
              match parsed with
