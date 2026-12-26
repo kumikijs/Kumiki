@@ -51,3 +51,15 @@ export function exampleTableProblems(
     ),
   );
 }
+
+/** Each number more than one example's file name starts with, and the files that share it. */
+export function repeatedNumbers(examples: readonly string[]): string[] {
+  const byNumber = new Map<string, string[]>();
+  for (const file of examples) {
+    const number = file.slice(0, file.indexOf("-"));
+    byNumber.set(number, [...(byNumber.get(number) ?? []), file]);
+  }
+  return [...byNumber].flatMap(([number, files]) =>
+    files.length > 1 ? [`${number} is the number of ${files.join(" and ")}`] : [],
+  );
+}

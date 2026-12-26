@@ -27,7 +27,7 @@ describe("the code ⇆ kind pairing of every diagnostic this adds", () => {
   }
 
   it("emits E0202 as emit-arg-type-mismatch", () => {
-    const src = `effect save cap=storage.write in=Text out=Result(Unit, Text)
+    const src = `effect save cap=storage.write in=Text out=Result(Unit, Text) map-request={key: "k", value: $1}
 reducer r on=ui.click(B) do= emit save(1)
 tile B = button(text="b")
 tile App = column(B)
@@ -88,7 +88,7 @@ describe("fn application", () => {
 });
 
 describe("emit", () => {
-  const E = `effect save cap=storage.write in=Text out=Result(Unit, Text)`;
+  const E = `effect save cap=storage.write in=Text out=Result(Unit, Text) map-request={key: "k", value: $1}`;
   const caps = `tile B = button(text="b")
 tile App = column(B)
 app A caps=[storage.write] routes={"/" -> App, "/404" -> App} init=[]
@@ -148,9 +148,11 @@ describe("undefined type names (E0117)", () => {
   });
 
   it("reports an unknown name in an effect signature", () => {
-    expect(appCodes(`effect e cap=storage.write in=Nope out=Result(Unit, Text)`)).toEqual([
-      "E0117",
-    ]);
+    expect(
+      appCodes(
+        `effect e cap=storage.write in=Nope out=Result(Unit, Text) map-request={key: "k", value: $1}`,
+      ),
+    ).toEqual(["E0117"]);
   });
 
   it("keeps a type parameter of the enclosing type definition in scope", () => {

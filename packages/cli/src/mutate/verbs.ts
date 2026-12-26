@@ -30,6 +30,7 @@ import {
 import { enforceLock } from "./locks.ts";
 import {
   type DefSpec,
+  type LogOptions,
   logOp,
   type OpLogOptions,
   opLogPath,
@@ -57,7 +58,7 @@ export function addDef(
 export function addDefs(
   path: string,
   defs: readonly [DefSpec, ...DefSpec[]],
-  options: OpLogOptions = {},
+  options: LogOptions = {},
 ): string {
   enforceLock(path, `${defs[0].layer}.${defs[0].name}`);
   return withWriteLock(path, () => addDefsLocked(path, defs, options));
@@ -66,7 +67,7 @@ export function addDefs(
 function addDefsLocked(
   path: string,
   defs: readonly [DefSpec, ...DefSpec[]],
-  options: OpLogOptions,
+  options: LogOptions,
 ): string {
   for (const d of defs) {
     if (!isDefinitionName(d.name)) {
@@ -76,7 +77,7 @@ function addDefsLocked(
     }
   }
   enforceLock(path, `${defs[0].layer}.${defs[0].name}`);
-  const src = readFileSync(path, "utf8");
+  const { source: src } = load(path);
   const stated = (d: DefSpec): DefSpec => ({ ...d, body: withHeader(d.layer, d.body, () => "= ") });
   const [first, ...others] = defs;
   const main = stated(first);
@@ -92,7 +93,7 @@ export function replaceDef(
   path: string,
   qname: string,
   body: string,
-  options: OpLogOptions = {},
+  options: LogOptions = {},
 ): ReplaceResult {
   requireSourceFile(path);
   enforceLock(path, qname);
@@ -103,7 +104,7 @@ function replaceDefLocked(
   path: string,
   qname: string,
   body: string,
-  options: OpLogOptions,
+  options: LogOptions,
 ): ReplaceResult {
   enforceLock(path, qname);
   const store = load(path);
@@ -146,7 +147,7 @@ export function removeDef(
   path: string,
   qname: string,
   cascade: boolean,
-  options: OpLogOptions = {},
+  options: LogOptions = {},
 ): RemoveResult {
   requireSourceFile(path);
   enforceLock(path, qname);
@@ -157,7 +158,7 @@ function removeDefLocked(
   path: string,
   qname: string,
   cascade: boolean,
-  options: OpLogOptions,
+  options: LogOptions,
 ): RemoveResult {
   enforceLock(path, qname);
   const store = load(path);
@@ -199,7 +200,7 @@ export function removeSet(
   path: string,
   set: RemovedNames,
   cascade: boolean,
-  options: OpLogOptions = {},
+  options: LogOptions = {},
 ): RemoveResult {
   enforceLock(path, set[0]);
   return withWriteLock(path, () => removeSetLocked(path, load(path), set, cascade, options));
@@ -210,7 +211,7 @@ function removeSetLocked(
   store: Store,
   set: RemovedNames,
   cascade: boolean,
-  options: OpLogOptions,
+  options: LogOptions,
 ): RemoveResult {
   enforceLock(path, set[0]);
   const missing = set.filter((q) => !store.byQName.has(q));
@@ -261,7 +262,7 @@ export function renameDef(
   path: string,
   qname: string,
   newName: string,
-  options: OpLogOptions = {},
+  options: LogOptions = {},
 ): string {
   requireSourceFile(path);
   enforceLock(path, qname);
@@ -272,7 +273,7 @@ function renameDefLocked(
   path: string,
   qname: string,
   newName: string,
-  options: OpLogOptions,
+  options: LogOptions,
 ): string {
   enforceLock(path, qname);
   const store = load(path);
@@ -409,8 +410,8 @@ export function patchApplyFile(
 }
 
 function patchApplyFileLocked(path: string, opsFile: string, options: OpLogOptions): string[] {
-  const original = readFileSync(path, "utf8");
-  const originalLog = existsSync(opLogPath(path)) ? readFileSync(opLogPath(path), "utf8") : null;
+  const original = bytesOf(path);
+  const originalLog = bytesOf(opLogPath(path));
   const lines = readFileSync(opsFile, "utf8")
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -426,9 +427,8 @@ function patchApplyFileLocked(path: string, opsFile: string, options: OpLogOptio
   } catch (e) {
     // Put back what was there before, unvalidated: it is the file as it was.
     try {
-      atomicWriteFileSync(path, original);
-      if (originalLog === null) rmSync(opLogPath(path), { force: true });
-      else atomicWriteFileSync(opLogPath(path), originalLog);
+      putBack(path, original);
+      putBack(opLogPath(path), originalLog);
     } catch (r) {
       throw new Error(
         `patch apply rejected: ${messageOf(e)}; restoring ${path} and its op log failed too (${messageOf(r)}), so they may hold part of the bundle`,
@@ -437,6 +437,14 @@ function patchApplyFileLocked(path: string, opsFile: string, options: OpLogOptio
     }
     throw new Error(`patch apply rejected: ${messageOf(e)}`, { cause: e });
   }
+}
+
+const bytesOf = (path: string): Buffer | null => (existsSync(path) ? readFileSync(path) : null);
+
+/** Makes `path` hold `bytes` again. One that still does is not rewritten, which would make it another file. */
+function putBack(path: string, bytes: Buffer | null): void {
+  if (bytes === null) rmSync(path, { force: true });
+  else if (!bytesOf(path)?.equals(bytes)) atomicWriteFileSync(path, bytes);
 }
 
 function applyOne(path: string, op: RawOp, options: OpLogOptions): string {

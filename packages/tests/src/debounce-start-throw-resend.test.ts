@@ -1,25 +1,17 @@
-import type { EpisodeLogger } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { click, mountFeature, settled, shown } from "./helpers/dom.ts";
-import { SINK_DOWN, throwingLogger } from "./helpers/episodes.ts";
+import { firstTime, SINK_DOWN, throwingLogger } from "./helpers/episodes.ts";
 import { reports } from "./helpers/reports.ts";
 
 const EXAMPLE = "313-debounce-start-throw-resend";
 
-/** The built-in logger, which throws once it has recorded the first request's `effect-start`. */
-function startThrowingOnce(): EpisodeLogger {
-  let thrown = false;
-  return throwingLogger("recordEffectStart", () => {
-    if (thrown) return false;
-    thrown = true;
-    return true;
-  });
-}
-
-/** Mount the example under {@link startThrowingOnce}, with every write succeeding. */
+/**
+ * Mount the example under a logger that throws once it has recorded the first request's
+ * `effect-start`, with every write succeeding.
+ */
 const mounted = () =>
   mountFeature(EXAMPLE, {
-    episodeLogger: startThrowingOnce(),
+    episodeLogger: throwingLogger("recordEffectStart", firstTime()),
     providers: { "log.write": () => ({ kind: "ok", value: null }) },
   });
 

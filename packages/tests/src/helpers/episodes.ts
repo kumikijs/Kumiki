@@ -113,6 +113,18 @@ export function withFixture(example: string, log: EpisodeLogEntry[]): string {
 /** What {@link throwingLogger} throws, as a host's episode sink that went offline would. */
 export const SINK_DOWN = "episode sink offline";
 
+/** `when`, holding for the first call it would hold for and for none after it. */
+export function firstTime<Args extends unknown[]>(
+  when: (...args: Args) => boolean = () => true,
+): (...args: Args) => boolean {
+  let held = false;
+  return (...args) => {
+    if (held || !when(...args)) return false;
+    held = true;
+    return true;
+  };
+}
+
 /**
  * The built-in logger, made with `options`, whose `method` does its work and then throws
  * {@link SINK_DOWN}, each time `when` holds for what it was handed. With `before`, it throws in

@@ -43,7 +43,7 @@ reducer loaded  on=load.ok($o, _)    do=
       | None    -> shown := "nothing stored"
 reducer failed  on=load.err($e, _)   do= shown := "not loaded: " + $e
 
-tile Picker  = input(type="file") {id: "pick"}
+tile Picker  = input(type="file", aria-label="File") {id: "pick"}
 tile SaveBtn = button(text="Save") {id: "save"}
 tile LoadBtn = button(text="Load") {id: "load"}
 

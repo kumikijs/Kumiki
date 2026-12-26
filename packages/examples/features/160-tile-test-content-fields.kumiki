@@ -32,9 +32,9 @@ slot people : List(Person) = [{id: 1, name: "Ada"}, {id: 2, name: "Grace"}]
 
 tile Pic   = image(src="/avatar.png", alt="avatar")
 tile Nav   = link(text="Home", to="/home")
-tile Agree = check(value=agreed)
-tile Name  = input(value=name, placeholder="your name")
-tile Size  = select(options=[{label: "S", value: "s"}, {label: "L", value: "l"}], value=size)
+tile Agree = check(value=agreed, aria-label="I agree")
+tile Name  = input(value=name, placeholder="your name", aria-label="Name")
+tile Size  = select(options=[{label: "S", value: "s"}, {label: "L", value: "l"}], value=size, aria-label="Size")
 tile Card  = column(Pic, Nav) {pad: "lg", gap: "md"}
 tile Go    = button(text="Go", disabled=true) {variant: "ghost"}
 tile People = column(for p in people text(p.name) {key: p.id.show})

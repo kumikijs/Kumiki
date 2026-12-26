@@ -31,7 +31,7 @@ reducer edit     on=ui.input(NoteInput)
 reducer saved    on=saveText.ok(_, _)  do= status := "saved"
 reducer saveFail on=saveText.err(_, _) do= status := "storage unavailable"
 
-tile NoteInput  = textarea(bind=text, placeholder="Auto-saved note...")
+tile NoteInput  = textarea(bind=text, placeholder="Auto-saved note...", aria-label="Note")
 tile StatusLine = text(status)
 tile App = column(NoteInput, StatusLine) {pad: "lg", gap: "md"}
 

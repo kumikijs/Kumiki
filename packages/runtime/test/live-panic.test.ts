@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareApp, boundaryAround } from "./helpers/app.ts";
 import { captureConsole } from "./helpers/console.ts";
 import { freshRoot } from "./helpers/dom.ts";
+import { revokedProxy, unreadableMark } from "./helpers/thrown.ts";
 
 function makePanicApp(boom: () => never = () => _stdlib.panic("boom in reducer")): {
   app: AppShape;
@@ -96,6 +97,23 @@ describe("live panic handling", () => {
       stack: expect.stringMatching(/at .+/),
       category: "reducer",
     });
+  });
+
+  it.each([
+    ["whose mark cannot be read", unreadableMark, "[object Object]"],
+    ["that is a revoked Proxy", revokedProxy, "panic (details unavailable)"],
+  ])("reports a thrown value %s as any other", (_, thrown, message) => {
+    const { app, events } = makePanicApp(() => {
+      throw thrown();
+    });
+    const logger = createEpisodeLogger();
+    mount(app, root, { episodeLogger: logger });
+    expect(() => dispatch(app, "boom")).not.toThrow();
+    expect(errors).toEqual([`[kumiki] error in reducer "boom": ${message}`]);
+    expect(events).toEqual([expect.objectContaining({ message, location: 'reducer "boom"' })]);
+    const [boom] = logger.list();
+    expect(boom?.status).toBe("panic");
+    expect(boom?.steps.map((s) => s.kind)).toEqual(["panic", "reducer", "signal-update"]);
   });
 
   it("logs the stack and each cause as indented continuation lines", () => {

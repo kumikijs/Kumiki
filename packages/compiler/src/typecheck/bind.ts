@@ -197,11 +197,16 @@ function bindRootNotASlot(root: Expr, sym: SymbolTable, ctx: Ctx): RootReport | 
   }
 }
 
+/** Whether a `strict` written on `tile` is E0219. */
+export function refusesStrict(tile: string): boolean {
+  return BIND_CONTROLS.has(tile);
+}
+
 export function checkBindStrictProp(
   t: TileExpr & { kind: "TileCall" },
   errors: KumikiError[],
 ): void {
-  if (!BIND_CONTROLS.has(t.name)) return;
+  if (!refusesStrict(t.name)) return;
   const written = [
     ...t.args.flatMap((a) => (a.name === "strict" ? [{ pos: a.namePos }] : [])),
     ...t.props.flatMap((p) => (p.name === "strict" ? [{ pos: p.pos }] : [])),

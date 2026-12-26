@@ -32,7 +32,7 @@ reducer faqKey    on=ui.key(_)        do= log := log + "fk "
 
 tile Toggle = button(text="controls") {id: "toggle"}
 tile Clip   = video(src="/demo.mp4", controls=controls) {id: "clip"}
-tile Answer = input(bind=answer) {id: "answer"}
+tile Answer = input(bind=answer, aria-label="Answer") {id: "answer"}
 tile Faq    = details(summary="Question", open=true, Answer, onKeyDown=faqKey) {id: "faq"}
 
 tile App

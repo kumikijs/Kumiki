@@ -28,16 +28,15 @@ test("names an unknown action", () => {
   expect(problems[0]).toContain("press");
 });
 
-test("names the tier that owns key and hover", () => {
-  for (const [action, kind] of [
-    [{ key: "input", value: "Enter" }, "key"],
-    [{ hover: "#card" }, "hover"],
-  ] as const) {
-    const problems = validateScenario({ steps: [{ do: action as never }] });
-    expect(problems).toHaveLength(1);
-    expect(problems[0]).toContain(kind);
-    expect(problems[0]).toContain("scenario-tier action");
-  }
+test("accepts key and hover, and refuses a key that names none to press", () => {
+  expect(
+    validateScenario({
+      steps: [{ do: { key: "input", value: "Enter" } }, { do: { hover: "#card" } }],
+    }),
+  ).toEqual([]);
+  expect(validateScenario({ steps: [{ do: { key: "input" } as never }] })).toEqual([
+    'steps[0]: "key" needs a non-empty string "value" (the key to press)',
+  ]);
 });
 
 test("refuses a step that names two things to do", () => {

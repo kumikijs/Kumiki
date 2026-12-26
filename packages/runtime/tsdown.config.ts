@@ -17,6 +17,7 @@ export default defineConfig([
   {
     entry: {
       "text-distance": "src/text-distance.ts",
+      "theme-tokens": "src/theme-tokens.ts",
       "positive-int": "src/positive-int.ts",
       "route-target": "src/route-target.ts",
       "variant-tag": "src/variant-tag.ts",

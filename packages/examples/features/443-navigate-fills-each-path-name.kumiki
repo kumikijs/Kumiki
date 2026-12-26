@@ -1,0 +1,29 @@
+# Feature (routing.md): a `{name}` in the path of a `navigate` is filled from the
+# `params` entry of that name, percent-encoded, whatever the entry holds.
+#
+# `openNext` fills both names of its path. With `"tab"` left out of `params` the
+# app would go to `/todos/2/{tab}`, which no route here matches, and `check`
+# warns of it with W0223. A path the reducer computes, as `openFirst` does, is
+# not looked into.
+
+reducer openFirst on=ui.click(FirstBtn)
+    do= emit navigate({path: "/todos/" + 1.show + "/notes", params: {}})
+
+reducer openNext on=ui.click(NextBtn)
+    do= emit navigate({path: "/todos/{id}/{tab}", params: {"id": 2.show, "tab": "to do/done"}})
+
+tile FirstBtn = button(text="First") {id: "first"}
+tile NextBtn  = button(text="Next") {id: "next"}
+
+tile Home = column(text("home"), FirstBtn)
+
+tile Todo = column(
+    text("todo " + route.params.get-or("id", "?")),
+    text("tab " + route.params.get-or("tab", "?")),
+    NextBtn
+)
+
+app FilledPaths
+    caps   = [nav.push]
+    routes = {"/" -> Home, "/todos/:id/:tab" -> Todo, "/404" -> Home}
+    init   = []

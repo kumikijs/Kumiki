@@ -28,10 +28,10 @@ reducer sizeKey     on=ui.key(Big)      do= log := log + "rk "
 reducer noteFocus   on=ui.focus(Note)   do= log := log + "nf "
 reducer noteBlur    on=ui.blur(Note)    do= log := log + "nb "
 
-tile Agree = check(bind=agreed) {id: "agree"}
-tile Lit   = switch(bind=lit) {id: "lit"}
+tile Agree = check(bind=agreed, aria-label="Agree") {id: "agree"}
+tile Lit   = switch(bind=lit, aria-label="Light") {id: "lit"}
 tile Big   = radio(group="size", bind=size, value=Large) {label: "Large", id: "big"}
-tile Note  = input(bind=note) {id: "note"}
+tile Note  = input(bind=note, aria-label="Note") {id: "note"}
 
 tile App
     = column(

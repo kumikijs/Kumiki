@@ -4,7 +4,7 @@ export function withTest(body: string): string {
 slot count : Int = 0
 slot label : Text = ""
 fn double(x: Int) -> Int = x * 2
-effect persist cap=storage.write in=Int out=Result(Unit, Text)
+effect persist cap=storage.write in=Int out=Result(Unit, Text) map-request={key: "k", value: $1}
 reducer inc on=ui.click(B) do= count := count + 1
 reducer save on=ui.click(S) do= emit persist(count)
 reducer tick on=timer(1s, name=countdown) do= count := count + 1

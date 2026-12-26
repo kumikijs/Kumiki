@@ -150,8 +150,12 @@ export function pointedParseErrorOf(src: string): Omit<Pointed, "code"> | undefi
 }
 
 /** As {@link pointedErrorsOf}, warnings included. */
-export const pointedDiagnosticsOf = (src: string): Pointed[] =>
-  checkSource(src).map((e) => ({ code: e.code, message: e.message, text: textAt(src, e.pos) }));
+export const pointedDiagnosticsOf = (src: string, opts?: CheckOptions): Pointed[] =>
+  checkSource(src, opts).map((e) => ({
+    code: e.code,
+    message: e.message,
+    text: textAt(src, e.pos),
+  }));
 
 /** E0227's message, for a value match on `type` that has no arm for `values`. */
 export const nonExhaustiveMessage = (type: string, values: string): string =>

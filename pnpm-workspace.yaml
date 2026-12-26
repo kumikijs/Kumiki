@@ -9,6 +9,7 @@ allowBuilds:
 catalog:
   '@biomejs/biome': ^2.4.16
   '@happy-dom/global-registrator': ^21.0.4
+  '@modelcontextprotocol/sdk': ^1.32.0
   '@playwright/test': ^1.65.1
   '@types/node': ^25.9.1
   esbuild: ^0.28.0

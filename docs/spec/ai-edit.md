@@ -132,10 +132,10 @@ Per verb, `1` means:
 | `run` | the scenario document is unreadable / not a scenario, or a step fails |
 | `test` | a test fails, **or** a filter was given and matched no test. No filter and no tests is `0`; `--watch` runs until interrupted and so reports nothing |
 | `fix` | the file is not in the state that was asked for when the process ends: errors remain, or — with `--auto-patch <test>` — the named test does not pass. A dry run repairs nothing, so it is `1` for any file that is not already in that state |
-| `view` / `refs` | the qualified name is not defined in the file. `view --history` requires only the file: a definition that was removed still has a history, and that is when it is asked for. It also exits `1` when the op log holds a line that is not an op, other than a torn last line (§9.2.2) |
+| `view` / `refs` | the file does not parse, or the qualified name is not defined in it. `view --history` requires only the file, and exits `0` on one that does not parse: a definition that was removed still has a history, and that is when it is asked for. It also exits `1` when the op log holds a line that is not an op, other than a torn last line (§9.2.2) |
 | `list` | only for the file: there is none at that path, or it does not parse. A filter that names no kind of definition is a positional outside its allowed set, so it is `2`; a real one with nothing under it prints nothing and exits `0` |
 | `skills` / `explain` / `spec` | the directory they read has nothing in it (§9.2.6). A skill, code or document they do not have is a positional outside its allowed set, so it is `2` |
-| `add` / `replace` / `remove` / `rename` / `edit` / `patch` | the write was rejected and rolled back |
+| `add` / `replace` / `remove` / `rename` / `edit` / `patch` | the write was rejected and rolled back. A file that does not parse rejects every write, before anything is written to it or to its op log, so it is repaired by hand |
 | `lock` / `unlock` | another agent holds a pattern overlapping one `lock` asks for, the agent `unlock` names holds no lock to release, or the lock file cannot be read in the shape `lock` writes ([§9.8.3](#_9-8-3-task-boundaries)) |
 | `replay` | the log is unreadable, the named episode is not in it, a replayed episode panicked or surfaced an unhandled effect error, or an episode was not replayed because its entry reducer is not in the program, or the log does not name or record it ([§10.5.3](./runtime.md#_10-5-3-replay)) |
 | `dev` | the server could not start. Once it is serving it runs until interrupted, and so reports nothing |
@@ -211,8 +211,9 @@ The MCP tools of the same names (§9.7) answer from the same copies. `kumiki_ski
 | `removed` | `remove --cascade` only: every definition the op deleted, the requested one first ([§9.4.1](#_9-4-1-pre-check-at-op-issuance)) |
 | `bodies` | `remove` only: every definition the op deleted, the requested one first, as `{layer, name, body, text, after, gap, last}`: the body it had when it was deleted, its text as the remove cut it (the lines it stood on, comments included, or its text from its first token to its last when another definition still shared one of them), the definition it followed in the file (`after`, absent for the first one), how many lines lay between the end of that one, or the start of the file, and its first line (`gap`, 0 when it started on the line that one ended on), and `last: true` when its last line ended the file with no line break after it, also when another definition after it on that line ended the file (absent otherwise). `patch revert` restores these ([§9.4.1](#_9-4-1-pre-check-at-op-issuance)) |
 | `with` | `add` only: further definitions `{layer, name, body}` added in the same op — how the revert of a cascade restores its dependents |
+| `reverts` | on an op `patch revert` logs only: the `op-id` of the op it undoes. An `add` that undoes a `remove` puts back the definition the `remove` took, not another of its name ([§9.5.3](#_9-5-3-names-at-display-time)). `patch apply` does not carry it over, since the op it logs, and the one named, have ids of their own in the log it writes |
 
-`with` and `bodies` must be arrays of objects whose `layer`, `name` and `body` are strings, `removed` an array of qualified names starting with the op's own definition, and `prev` a string on a `replace` or an `edit`, which are the only ops that have one. A `bodies` entry with any of `text`, `after`, `gap` and `last` has `text` and `gap`: `text` and `after` are strings, `gap` is a whole number, 0 or more, and `last` is a boolean. An op in a patch file that breaks this is rejected, naming the field, before anything is written. A line in the op log that breaks it is an error naming the field, the log and the line (§9.2.2).
+`with` and `bodies` must be arrays of objects whose `layer`, `name` and `body` are strings, `removed` an array of qualified names starting with the op's own definition, and `prev` a string on a `replace` or an `edit`, which are the only ops that have one. In the op log, `reverts` must be a string. A `bodies` entry with any of `text`, `after`, `gap` and `last` has `text` and `gap`: `text` and `after` are strings, `gap` is a whole number, 0 or more, and `last` is a boolean. An op in a patch file that breaks this is rejected, naming the field, before anything is written. A line in the op log that breaks it is an error naming the field, the log and the line (§9.2.2).
 
 A `prev` that does not start with `<layer> <name>` holds the definition's body, as an earlier version logged it, and `patch revert` writes it back as a `replace` body. `patch revert` of a `replace` or an `edit` logged without `prev` falls back to the last body the log has for the definition. A tile or a type body there that does not state its clauses or parameters keeps the ones the definition has, as in a `replace`. A logged body that is a whole definition, starting with `<layer> <name>`, is refused, naming the definition, and nothing is written.
 
@@ -309,11 +310,11 @@ A name reference like `users` in the source text is recorded within the graph st
 
 When retrieved via `kumiki view`, hashes are turned back into human-readable names (**labels**).
 
-A rename moves the label, not the definition. A remove ends the definition: one added under its name afterwards, or renamed to it, is another definition. After `kumiki rename slot.count total`:
+A rename moves the label, not the definition. A remove ends the definition: one added under its name afterwards, or renamed to it, is another definition. Only `kumiki patch revert` of that remove puts the same one back, as the `add` it logs records in `reverts` (§9.3.2), so ops can be undone in reverse order across a remove: once the remove is undone, `patch revert` of an op made before it acts on the definition as if it had never left, and `view --history` lists the ops made before the remove, the remove and the restore. A remove undone more than once puts back a copy each time, and the definition is then the copy put back last of those still in the file: the others are left as they are, and it is ended only once they all are. After `kumiki rename slot.count total`:
 
 - `kumiki view --history slot.total` lists the ops made on the definition while it was `slot.count`, back to the op that added it, then the rename, then the ops made since. Ops on an earlier definition that was called `slot.total` and removed stay listed too. `slot.count` keeps listing the ops made under it, as that name's history, including the ops on an earlier definition that was called `slot.count` and removed; `slot.total` does not list those.
 - `kumiki patch revert` of an op made before the rename acts on the definition under the name it has now. Reverting a `replace` of `slot.count` restores the earlier body on `slot.total`, even if another definition has taken the name `slot.count` since. The earlier body is looked up under whichever name the definition had when the op log recorded it. Where that body names the definition itself, as its own name and in each reference to itself (a recursive type or fn), it is written with the name the definition has now, at the positions a rename rewrites, so it refers to itself rather than to whatever has its earlier name.
-- `kumiki patch revert` of an op on a definition that a later op removed is refused before anything is written, naming the op that ended it: `patch revert: <op> replaced slot.count, which is no longer in the file: <op> removed slot.count; nothing was written`. That holds whatever has the name now: a definition added under it or renamed to it since is another definition, and so, to the op log, is the removed one put back by reverting the remove.
+- `kumiki patch revert` of an op on a definition that a later op removed is refused before anything is written, naming the op that ended it: `patch revert: <op> replaced slot.count, which is no longer in the file: <op> removed slot.count; nothing was written`. That holds whatever has the name now, a definition added under it or renamed to it since included, until the remove is undone. A restore logged before `reverts` existed does not say what it undid, so there the removed definition stays ended.
 
 ## 9.6 Error Codes and Automatic Repair
 
@@ -369,34 +370,51 @@ With `kumiki fix --auto-patch <code>`, errors that have an auto-patch are resolv
 
 ## 9.7 MCP Server
 
-Kumiki can run as a Model Context Protocol server, allowing AI agents to call tools directly:
+`@kumikijs/mcp` is a Model Context Protocol server, over stdio, whose tools an AI agent can call directly:
 
 ```bash
-kumiki mcp serve --store ./project.kumiki-store
+npx @kumikijs/mcp
 ```
 
-The tools provided:
+The server is bound to no file. A tool that works on a program takes the `.kumiki` file's `path` on each call, and the tools whose `path` is optional take either it or the program's text as `source`.
+
+The tools provided (an argument marked `?` may be left out):
+
+<!-- tools:start -->
 
 | tool name | Arguments | Return value |
 |---|---|---|
-| `kumiki_view` | `selector: string, with_deps?: bool` | definition text |
-| `kumiki_list` | `layer?: string` | list of definition names |
-| `kumiki_add` | `layer, name, body` | op-id |
-| `kumiki_replace` | `qname, body` | op-id |
-| `kumiki_edit` | `qname, patch` | op-id |
-| `kumiki_rename` | `qname, new_name` | op-id |
-| `kumiki_remove` | `qname, cascade?: bool` | op-id + the names removed ([§9.4.1](#_9-4-1-pre-check-at-op-issuance)) |
-| `kumiki_check` | `scope?: string` | diagnostic list (JSON); each entry's `severity` is `"error"` or `"warning"`, never omitted, and, where one is set, carries the field `kumiki fix` decides its repair by ([Errors](./errors.md#the-form-of-an-error)) |
-| `kumiki_fix` | `error_code, apply?: bool` | patch (JSON) |
-| `kumiki_refs` | `qname` | list of referrers |
-| `kumiki_history` | `qname` | op history |
-| `kumiki_episode` | `episode_id` | episode log |
+| `kumiki_check` | `source?: string, path?: string, capabilities?: string[], strictA11y?: bool, strictIcons?: bool, strictSelectorId?: bool` | diagnostic list (JSON); each entry's `severity` is `"error"` or `"warning"`, never omitted, and, where one is set, carries the field `kumiki fix` decides its repair by ([Errors](./errors.md#the-form-of-an-error)) |
+| `kumiki_build` | `source?: string, path?: string, includeJs?: bool, capabilities?: string[]` | a size summary, or the generated JS with `includeJs`; then the compile's warnings, if any |
+| `kumiki_smoke` | `source?: string, path?: string, capabilities?: string[]` | the verdict of `kumiki smoke` ([Testing](./testing.md)); then the compile's warnings, if any |
+| `kumiki_run_scenario` | `scenario: object, source?: string, path?: string, capabilities?: string[]` | the per-step trace of `kumiki run` ([Testing](./testing.md)); then the compile's warnings, if any |
+| `kumiki_test` | `path: string, filter?: string, capabilities?: string[]` | pass/fail report of the file's `test` definitions (JSON); then the compile's warnings, if any |
+| `kumiki_fix` | `path: string, apply?: bool, only?: string, capabilities?: string[]` | each diagnostic on a line, with the repair of one that has any on an indented `fix: …` line under it; or, with `apply`, what was written and the diagnostics that remain (JSON). `only` limits it to one code |
+| `kumiki_auto_patch` | `path: string, testName: string, apply?: bool, capabilities?: string[]` | the outcome of repairing the file from that failing test (JSON); its `status` says what was proposed, written or refused |
+| `kumiki_list` | `path: string, layer?: string` | list of definition names |
+| `kumiki_view` | `path: string, name: string, withDeps?: bool` | definition text |
+| `kumiki_refs` | `path: string, name: string` | list of referrers |
+| `kumiki_add` | `path: string, layer: string, name: string, body: string` | op-id |
+| `kumiki_replace` | `path: string, name: string, body: string` | op-id + the clauses and parameters dropped |
+| `kumiki_edit` | `path: string, name: string, patch: object` | op-id |
+| `kumiki_rename` | `path: string, name: string, newName: string` | op-id |
+| `kumiki_remove` | `path: string, name: string, cascade?: bool` | op-id + the names removed ([§9.4.1](#_9-4-1-pre-check-at-op-issuance)) |
+| `kumiki_history` | `path: string, name: string` | op history |
+| `kumiki_episode` | `path: string, episodeId: string` | the episode with that id (JSON) |
+| `kumiki_episode_list` | `path: string, limit?: number` | summaries of the latest episodes, newest first (20 unless `limit` says otherwise) |
+| `kumiki_episode_tail` | `path: string, n?: number` | the latest episodes in full, newest first (5 unless `n` says otherwise) |
 | `kumiki_skills_list` | — | the skills, one per line as `name  description` (§9.2.6) |
 | `kumiki_skills_get` | `name: string` | what `kumiki skills get` prints for the skill (§9.2.6) |
 | `kumiki_explain` | `code: string` | what `kumiki explain` prints for the code (§9.2.6) |
 | `kumiki_spec_list` | — | the spec documents, one per line (§9.2.6) |
 | `kumiki_spec_get` | `doc: string` | what `kumiki spec` prints for the document (§9.2.6) |
 | `kumiki_spec_search` | `query: string` | the spec lines containing the query, as `doc:line  text` |
+
+<!-- tools:end -->
+
+The `name` of a definition is its qualified name, `<layer>.<name>` (`slot.count`). `kumiki_add` takes the bare name (`count`), beside `layer`, and so does the `newName` of `kumiki_rename`.
+
+`capabilities` are the project-registered capabilities `app.caps` may name ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)). Left out, they are the ones the nearest `kumiki.caps.json` at or above `path` registers, and none for a `source`.
 
 `kumiki_list`, `kumiki_view`, `kumiki_replace`, `kumiki_edit`, `kumiki_rename` and `kumiki_remove` take a definition from its first token to its last, as the CLI verbs of the same names do (§9.2.1, §9.2.2).
 

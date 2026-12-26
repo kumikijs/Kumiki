@@ -134,10 +134,10 @@ verb ごとに、`1` が意味するのは以下である。
 | `run` | シナリオ文書が読めない・シナリオではない、またはステップが失敗する |
 | `test` | テストが失敗した、**または** フィルタが指定されていてどのテストにも一致しなかった。フィルタ無しでテストが 0 件なら `0`。`--watch` は中断されるまで終わらないので何も報告しない |
 | `fix` | プロセス終了時点でファイルが求められた状態になっていない。すなわちエラーが残っている、または `--auto-patch <test>` で指定したテストが通っていない。dry run は何も修復しないので、その状態に既に無いファイルはすべて `1` になる |
-| `view` / `refs` | 完全名がファイルの中で定義されていない。`view --history` が要求するのはファイルだけである — 削除された定義にも履歴はあり、まさにそのときに参照されるからである。op ログが、途切れた最後の行以外に op でない行を含む場合も `1` で終了する（§9.2.2） |
+| `view` / `refs` | ファイルが構文解析できない、または完全名がその中で定義されていない。`view --history` が要求するのはファイルだけであり、構文解析できないファイルでも `0` で終了する — 削除された定義にも履歴はあり、まさにそのときに参照されるからである。op ログが、途切れた最後の行以外に op でない行を含む場合も `1` で終了する（§9.2.2） |
 | `list` | ファイルについてだけ：そのパスにファイルが無い、または構文解析できない。どの種類の定義も指さないフィルタは許可された集合の外にある位置引数なので `2`。実在するがその下に定義が無い場合は何も出力せず `0` |
 | `skills` / `explain` / `spec` | 読むディレクトリが空である（§9.2.6）。存在しないスキル・コード・文書は許された集合の外にある位置引数なので `2` になる |
-| `add` / `replace` / `remove` / `rename` / `edit` / `patch` | 書き込みが拒否されロールバックされた |
+| `add` / `replace` / `remove` / `rename` / `edit` / `patch` | 書き込みが拒否されロールバックされた。構文解析できないファイルへの書き込みは、ファイルにも op ログにも何も書かないうちにすべて拒否されるので、そのファイルは手で直す |
 | `lock` / `unlock` | `lock` が求めたパターンと重なるパターンを他のエージェントが保持している、`unlock` が名指したエージェントが解放すべきロックを保持していない、またはロックファイルを `lock` の書く形として読めない（[§9.8.3](#_9-8-3-task-boundaries)） |
 | `replay` | ログが読めない、指定した episode がログに無い、再生した episode が panic したか未処理の effect エラーを出した、または episode の入口の reducer がプログラムに無い、あるいはログがそれを名指さないか記録していないため再生されなかった（[§10.5.3](./runtime.md#_10-5-3-replay)） |
 | `dev` | サーバを起動できなかった。起動後は中断されるまで動き続けるので何も報告しない |
@@ -213,8 +213,9 @@ kumiki spec language         # 仕様文書 1 つ（ファイル名で指定）
 | `removed` | `remove --cascade` のみ：op が削除したすべての定義。要求された定義が先頭（[§9.4.1](#_9-4-1-pre-check-at-op-issuance)） |
 | `bodies` | `remove` のみ：op が削除したすべての定義を `{layer, name, body, text, after, gap, last}` として記録する。要求された定義が先頭。削除時点の本体、remove が切り取ったとおりのテキスト（定義が占めていた行をコメントも含めて。そのどれかをその時点でまだ他の定義が共有していた場合は、最初のトークンから最後のトークンまで）、ファイル内でその直前にあった定義（`after`。最初の定義には無い）、その定義の終わり（またはファイルの先頭）からこの定義の最初の行までの間にあった行の数（`gap`。その定義が終わる行から始まっていた場合は 0）、そして最後の行が改行の無いままファイルを終えていたときの `last: true`（その行で後に続く別の定義がファイルを終えていた場合も含む。そうでなければ無い）である。`patch revert` はこれを復元する（[§9.4.1](#_9-4-1-pre-check-at-op-issuance)） |
 | `with` | `add` のみ：同じ op で追加される他の定義 `{layer, name, body}`。cascade の revert が依存元を復元する手段 |
+| `reverts` | `patch revert` が記録する op のみ：それが取り消す op の `op-id`。`remove` を取り消す `add` は、同じ名前の別の定義ではなく、その `remove` が取り除いた定義を戻す（[§9.5.3](#_9-5-3-names-at-display-time)）。`patch apply` はこれを引き継がない。記録する op も名指しされた op も、書き込み先のログでは自身の id を持つからである |
 
-`with` と `bodies` は `layer`・`name`・`body` が文字列であるオブジェクトの配列、`removed` は op 自身の定義で始まる修飾名の配列、`prev` は `replace` または `edit` の文字列でなければならない（`prev` を持つのはこの 2 つの op だけである）。`text`・`after`・`gap`・`last` のどれかを持つ `bodies` の要素は `text` と `gap` を持ち、`text` と `after` は文字列、`gap` は 0 以上の整数、`last` は真偽値である。これに反する patch ファイルの op は、何も書き込む前に、そのフィールドを名指しして拒否される。これに反する op ログの行は、そのフィールド、ログ、行を名指しするエラーになる（§9.2.2）。
+`with` と `bodies` は `layer`・`name`・`body` が文字列であるオブジェクトの配列、`removed` は op 自身の定義で始まる修飾名の配列、`prev` は `replace` または `edit` の文字列でなければならない（`prev` を持つのはこの 2 つの op だけである）。op ログでは `reverts` は文字列でなければならない。`text`・`after`・`gap`・`last` のどれかを持つ `bodies` の要素は `text` と `gap` を持ち、`text` と `after` は文字列、`gap` は 0 以上の整数、`last` は真偽値である。これに反する patch ファイルの op は、何も書き込む前に、そのフィールドを名指しして拒否される。これに反する op ログの行は、そのフィールド、ログ、行を名指しするエラーになる（§9.2.2）。
 
 `<layer> <name>` で始まらない `prev` は、以前のバージョンが記録したとおり定義の本体を持っており、`patch revert` はそれを `replace` の body として書き戻す。`prev` 無しで記録された `replace` や `edit` の `patch revert` は、ログがその定義について持つ直近の body を使う。そこにある tile や type の body が節やパラメータを書いていなければ、`replace` と同じく定義が持つものが残る。`<layer> <name>` で始まる、定義全体であるログの body は、その定義を名指しして拒否され、何も書き込まれない。
 
@@ -311,11 +312,11 @@ hash にはどの定義の名前も含まれない。定義自身の名前は除
 
 `kumiki view` で取り出すと hash は人間可読名に戻される（**ラベル**）。
 
-rename が動かすのはラベルであり、定義ではない。remove は定義を終わらせる：その後にその名前で add された定義や、その名前へ rename された定義は、別の定義である。`kumiki rename slot.count total` の後は次のようになる：
+rename が動かすのはラベルであり、定義ではない。remove は定義を終わらせる：その後にその名前で add された定義や、その名前へ rename された定義は、別の定義である。同じ定義を戻すのはその remove の `kumiki patch revert` だけで、それが記録する `add` が `reverts` でそのことを示す（§9.3.2）。したがって remove をまたいで op を逆順に取り消せる。remove を取り消した後は、それより前の op の `patch revert` は、定義が一度も無くならなかったかのように作用し、`view --history` は remove より前の op、remove、復元を列挙する。2 回以上取り消された remove はそのたびに写しを戻すので、その定義は、まだファイルにある写しのうち最後に戻されたものになる。ほかの写しはそのまま残り、定義が終わるのは写しがすべて無くなったときである。`kumiki rename slot.count total` の後は次のようになる：
 
 - `kumiki view --history slot.total` は、定義が `slot.count` だった間の op（定義を add した op まで遡る）、rename、その後の op を順に列挙する。以前に `slot.total` という名前で、remove された定義の op も列挙されたままである。`slot.count` は、その名前の履歴として、その名前で行われた op を引き続き列挙する。以前に `slot.count` という名前で remove された定義の op もそこに含まれるが、`slot.total` はそれらを列挙しない。
 - rename より前の op を `kumiki patch revert` すると、その定義の現在の名前に対して作用する。`slot.count` の `replace` を revert すると、以前の本体が `slot.total` に復元される。その後に別の定義が `slot.count` という名前を取っていても同じである。以前の本体は、op ログがそれを記録した時点で定義が持っていた名前で探される。その本体が定義自身を名指す箇所、すなわち自身の名前と、自身への各参照（再帰する型や fn）は、rename が書き換えるのと同じ位置で、定義の現在の名前で書かれる。したがって復元された本体は、以前の名前を今持っている定義ではなく、自身を参照する。
-- 後の op が remove した定義に対する op を `kumiki patch revert` すると、何も書き込む前に拒否され、定義を終わらせた op が名指しされる：`patch revert: <op> replaced slot.count, which is no longer in the file: <op> removed slot.count; nothing was written`。現在その名前を何が持っていても同じである：その後にその名前で add された定義やその名前へ rename された定義は別の定義であり、remove を revert して戻された定義も、op ログにとっては別の定義である。
+- 後の op が remove した定義に対する op を `kumiki patch revert` すると、何も書き込む前に拒否され、定義を終わらせた op が名指しされる：`patch revert: <op> replaced slot.count, which is no longer in the file: <op> removed slot.count; nothing was written`。その remove が取り消されるまでは、現在その名前を何が持っていても同じであり、その後にその名前で add された定義やその名前へ rename された定義も含む。`reverts` が存在する前に記録された復元は何を取り消したかを示さないので、そこでは remove された定義は終わったままである。
 
 ## 9.6 エラーコードと自動修復
 
@@ -371,34 +372,51 @@ done
 
 ## 9.7 MCP サーバ {#_9-7-mcp-server}
 
-Kumiki は Model Context Protocol サーバとして起動でき、AI エージェントから直接 tool 呼び出しできる：
+`@kumikijs/mcp` は stdio で動く Model Context Protocol サーバで、AI エージェントから直接 tool 呼び出しできる：
 
 ```bash
-kumiki mcp serve --store ./project.kumiki-store
+npx @kumikijs/mcp
 ```
 
-提供される tools：
+サーバは特定のファイルに結び付かない。プログラムを扱う tool は呼び出しごとに `.kumiki` ファイルの `path` を受け取り、`path` を省略できる tool は `path` かプログラムのテキスト `source` のどちらかを受け取る。
+
+提供される tools（`?` の付いた引数は省略できる）：
+
+<!-- tools:start -->
 
 | tool name | 引数 | 戻り値 |
 |---|---|---|
-| `kumiki_view` | `selector: string, with_deps?: bool` | 定義テキスト |
-| `kumiki_list` | `layer?: string` | 定義名リスト |
-| `kumiki_add` | `layer, name, body` | op-id |
-| `kumiki_replace` | `qname, body` | op-id |
-| `kumiki_edit` | `qname, patch` | op-id |
-| `kumiki_rename` | `qname, new_name` | op-id |
-| `kumiki_remove` | `qname, cascade?: bool` | op-id + 削除された定義名（[§9.4.1](#_9-4-1-pre-check-at-op-issuance)） |
-| `kumiki_check` | `scope?: string` | 診断リスト（JSON）。各要素の `severity` は `"error"` か `"warning"` で、省略されない。`kumiki fix` が修正の判断に使うフィールドも、設定されていれば載る（[エラー](./errors.md#エラーの形)） |
-| `kumiki_fix` | `error_code, apply?: bool` | patch (JSON) |
-| `kumiki_refs` | `qname` | 参照元リスト |
-| `kumiki_history` | `qname` | op 履歴 |
-| `kumiki_episode` | `episode_id` | episode log |
+| `kumiki_check` | `source?: string, path?: string, capabilities?: string[], strictA11y?: bool, strictIcons?: bool, strictSelectorId?: bool` | 診断リスト（JSON）。各要素の `severity` は `"error"` か `"warning"` で、省略されない。`kumiki fix` が修正の判断に使うフィールドも、設定されていれば載る（[エラー](./errors.md#エラーの形)） |
+| `kumiki_build` | `source?: string, path?: string, includeJs?: bool, capabilities?: string[]` | サイズの要約。`includeJs` なら生成された JS。コンパイルの警告があれば続けて返す |
+| `kumiki_smoke` | `source?: string, path?: string, capabilities?: string[]` | `kumiki smoke` の判定（[テスト](./testing.md)）。コンパイルの警告があれば続けて返す |
+| `kumiki_run_scenario` | `scenario: object, source?: string, path?: string, capabilities?: string[]` | `kumiki run` のステップごとの trace（[テスト](./testing.md)）。コンパイルの警告があれば続けて返す |
+| `kumiki_test` | `path: string, filter?: string, capabilities?: string[]` | ファイルの `test` 定義の合否レポート（JSON）。コンパイルの警告があれば続けて返す |
+| `kumiki_fix` | `path: string, apply?: bool, only?: string, capabilities?: string[]` | 診断を 1 行に 1 つ。修復がある診断には、字下げした `fix: …` の行でその修復が続く。`apply` なら書き込んだ内容と残った診断（JSON）。`only` は対象を 1 つのコードに絞る |
+| `kumiki_auto_patch` | `path: string, testName: string, apply?: bool, capabilities?: string[]` | 失敗しているそのテストからファイルを修復した結果（JSON）。提案・書き込み・拒否のどれになったかは `status` が示す |
+| `kumiki_list` | `path: string, layer?: string` | 定義名リスト |
+| `kumiki_view` | `path: string, name: string, withDeps?: bool` | 定義テキスト |
+| `kumiki_refs` | `path: string, name: string` | 参照元リスト |
+| `kumiki_add` | `path: string, layer: string, name: string, body: string` | op-id |
+| `kumiki_replace` | `path: string, name: string, body: string` | op-id + 落とされた節と型引数 |
+| `kumiki_edit` | `path: string, name: string, patch: object` | op-id |
+| `kumiki_rename` | `path: string, name: string, newName: string` | op-id |
+| `kumiki_remove` | `path: string, name: string, cascade?: bool` | op-id + 削除された定義名（[§9.4.1](#_9-4-1-pre-check-at-op-issuance)） |
+| `kumiki_history` | `path: string, name: string` | op 履歴 |
+| `kumiki_episode` | `path: string, episodeId: string` | その id の episode（JSON） |
+| `kumiki_episode_list` | `path: string, limit?: number` | 直近の episode の要約。新しい順（`limit` を省くと 20 件） |
+| `kumiki_episode_tail` | `path: string, n?: number` | 直近の episode の全体。新しい順（`n` を省くと 5 件） |
 | `kumiki_skills_list` | — | スキルの一覧。1 行に 1 つ、`name  description` の形（§9.2.6） |
 | `kumiki_skills_get` | `name: string` | そのスキルに対して `kumiki skills get` が出力するもの（§9.2.6） |
 | `kumiki_explain` | `code: string` | そのコードに対して `kumiki explain` が出力するもの（§9.2.6） |
 | `kumiki_spec_list` | — | 仕様文書の一覧。1 行に 1 つ（§9.2.6） |
 | `kumiki_spec_get` | `doc: string` | その文書に対して `kumiki spec` が出力するもの（§9.2.6） |
 | `kumiki_spec_search` | `query: string` | クエリを含む仕様の行。`doc:line  text` の形 |
+
+<!-- tools:end -->
+
+定義の `name` は修飾名 `<layer>.<name>`（`slot.count`）である。`kumiki_add` は `layer` と並べて修飾なしの名前（`count`）を受け取り、`kumiki_rename` の `newName` も修飾なしである。
+
+`capabilities` は、`app.caps` に書けるプロジェクト登録の capability である（[標準 capability](./stdlib.md#_2-5-standard-capabilities)）。省略すると、`path` の位置かその上で最も近い `kumiki.caps.json` が登録するものになり、`source` では空になる。
 
 `kumiki_list`・`kumiki_view`・`kumiki_replace`・`kumiki_edit`・`kumiki_rename`・`kumiki_remove` は、同名の CLI verb と同じく、定義を最初のトークンから最後のトークンまでとして扱う（§9.2.1・§9.2.2）。
 

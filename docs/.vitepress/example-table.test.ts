@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exampleTableProblems } from "./example-table";
+import { exampleTableProblems, repeatedNumbers } from "./example-table";
 import { markedTable, renderer, site, specIndex } from "./test-helpers";
 
 const row = (file: string) => `| \`${file}\` | slot, reducer | core | [§1.4](./language.md) |`;
@@ -103,5 +103,22 @@ describe("the spec index's examples table", () => {
     expect(exampleTableProblems(md(), { root: {}, ja: {} }, read, onDisk)).toEqual([
       "ja/spec/index.md: 01-slot.kumiki is an example and has no row",
     ]);
+  });
+});
+
+describe("the numbers of the examples", () => {
+  it.each([
+    {
+      examples: "each with its own",
+      files: ["04-a.kumiki", "40-b.kumiki", "400-c.kumiki"],
+      problems: [],
+    },
+    {
+      examples: "two under one number",
+      files: ["28-a.kumiki", "40-nested.kumiki", "40-tokens.kumiki"],
+      problems: ["40 is the number of 40-nested.kumiki and 40-tokens.kumiki"],
+    },
+  ])("are checked against each other: $examples", ({ files, problems }) => {
+    expect(repeatedNumbers(files)).toEqual(problems);
   });
 });

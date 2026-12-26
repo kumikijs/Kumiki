@@ -32,7 +32,7 @@ reducer stayHere      on=ui.click(_) do= ()
 reducer enterSettings on=route.enter("/settings/*") do= sEnters := sEnters + 1
 reducer leaveSettings on=route.leave("/settings/*") do= sLeaves := sLeaves + 1
 
-tile EditField = textarea(placeholder="Notes", onInput=edit)
+tile EditField = textarea(placeholder="Notes", onInput=edit, aria-label="Notes")
 tile Edit = page(heading("Edit " + route.params.get-or("id", "?")),
                  text("dirty: " + dirty.show),
                  EditField,

@@ -122,8 +122,8 @@ export function referencesIn(def: Def, index: DefIndex): Reference[] {
       const e = def as EffectDef;
       w.typeExpr(e.inType);
       w.typeExpr(e.outType);
-      if (e.policy?.kind === "PolLatestKey") w.expr(e.policy.key, new Set(["$1"]));
-      if (e.mapRequest) w.expr(e.mapRequest, new Set(["$1"]));
+      if (e.policy?.kind === "PolLatestKey") w.expr(e.policy.key, new Set());
+      if (e.mapRequest) w.expr(e.mapRequest, new Set());
       break;
     }
     case "ReducerDef":
@@ -389,7 +389,7 @@ class Walker {
   }
 
   reducer(r: ReducerDef): void {
-    const locals = new Set<string>(["$el", "$event", "$route", "$now"]);
+    const locals = new Set<string>();
     if (r.on.kind === "UiEvent") {
       this.add("tile", r.on.selector.tile, r.on.selector.tilePos);
     } else if (r.on.kind === "EffectEvent") {
@@ -405,7 +405,7 @@ class Walker {
     this.typeExpr(t.in);
     this.add("tile", t.errorBoundary ?? "", t.errorBoundaryPos);
     for (const sr of t.subRoutes ?? []) this.add("tile", sr.tile, sr.tilePos);
-    this.tileExpr(t.body, t.in ? new Set(["$1"]) : new Set(), true);
+    this.tileExpr(t.body, new Set(), true);
   }
 
   /**

@@ -3,6 +3,8 @@ import {
   elementType,
   isKnownTypeName,
   nominallyComparable,
+  REENTRY_LIMIT,
+  relationOf,
   typeToString,
   unaliasType,
 } from "../assignable.ts";
@@ -59,6 +61,7 @@ import {
   type Ctx,
   checkArms,
   endScope,
+  hasError,
   innerScope,
   isBuiltinCall,
   type KumikiError,
@@ -70,6 +73,7 @@ import { currentFnName } from "./fn.ts";
 import { fragmentAnswerType, withAnyT } from "./fragment-answer.ts";
 import {
   arithmeticResult,
+  commonType,
   inferType,
   isEffectId,
   isKnown,
@@ -101,12 +105,13 @@ import { laterDeclaration } from "./nested-scopes.ts";
 import {
   checkArmsAfterNestedMatch,
   checkMatchCovers,
+  checkMatchedType,
   checkPatternAgainstType,
   checkPatternBinds,
-  matchedType,
 } from "./patterns.ts";
 import { routeInAppInitMessage } from "./route-chain.ts";
 import { checkStepReceiver } from "./step-receiver.ts";
+import { checkTokenRef } from "./style-token.ts";
 import { resolveType } from "./types.ts";
 
 /** The type one iteration of `for x in iter` binds, given the iterated expression. */
@@ -463,7 +468,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         checkExpr(e.receiver, sym, errors, ctx);
         reportRunReducerPosition(ctx, e.pos, errors);
         if (ctx.runReducerScope) {
-          checkStepReceiver(e.receiver, sym, errors, ctx, errors.length > before);
+          checkStepReceiver(e.receiver, sym, errors, ctx, hasError(errors, before));
         }
         return;
       }
@@ -494,7 +499,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       }
       // A receiver that is reported and has no type does not say which member this is, so its count
       // is not a second mistake.
-      const unresolved = rt === null && inReceiver.length > 0;
+      const unresolved = rt === null && hasError(inReceiver);
       if (!lacksMember && !unresolved) {
         if (e.method === "copy") checkCopyArgs(e, errors);
         else if (e.method === "get") checkGetArity(e, sym, errors, ctx);
@@ -536,6 +541,10 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
           }
           const body = fragmentBody(a, sym, ctx);
           const { scope: inner, acc } = bindFragment(recvType, e, body, sym, ctx);
+          const init = acc && e.args[0];
+          const held = init && inferType(init, sym, ctx);
+          // The accumulator may be the fragment's type, which holds the init's.
+          if (held) fits(held, acc.type, init.pos, sym, errors);
           checkExpr(body, sym, errors, inner);
           if (e.method === "sort-by" && i === 0) {
             checkSortKey(inferType(body, sym, inner), a.pos, recvType, sym, errors);
@@ -576,6 +585,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
     case "ListLit":
     case "TupleLit":
       for (const it of e.items) checkExpr(it, sym, errors, ctx);
+      if (e.kind === "ListLit") checkJoined(e, partsOf(e.items, sym, ctx), sym, errors);
       return;
     case "MapLit":
       for (const ent of e.entries) {
@@ -583,18 +593,24 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         checkExpr(ent.value, sym, errors, ctx);
       }
       refuseDecoderKeyedLiteral(e, sym, errors, ctx);
+      for (const parts of [e.entries.map((ent) => ent.key), e.entries.map((ent) => ent.value)]) {
+        checkJoined(e, partsOf(parts, sym, ctx), sym, errors);
+      }
       return;
     case "MatchExpr": {
       checkExpr(e.scrutinee, sym, errors, ctx);
-      const scrutType = matchedType(inferType(e.scrutinee, sym, ctx), e.arms, sym);
+      const scrutType = checkMatchedType(e, sym, errors, ctx);
       let patternsFit = true;
+      const answers: Part[] = [];
       checkArms(e.arms, ctx, (arm, inner) => {
         checkPatternBinds(arm.pattern, errors);
         const before = errors.length;
         checkPatternAgainstType(arm.pattern, scrutType, sym, errors, inner);
         if (errors.length > before) patternsFit = false;
         checkExpr(arm.body, sym, errors, inner);
+        answers.push(...partsOf([arm.body], sym, inner));
       });
+      checkJoined(e, answers, sym, errors);
       if (patternsFit) {
         checkMatchCovers(e, scrutType, sym, errors);
         checkArmsAfterNestedMatch(e, "value", scrutType, sym, errors);
@@ -606,6 +622,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       checkCondition(e.cond, inferType(e.cond, sym, ctx), sym, errors, '"if"');
       checkExpr(e.consequent, sym, errors, ctx);
       checkExpr(e.alternate, sym, errors, ctx);
+      checkJoined(e, partsOf([e.consequent, e.alternate], sym, ctx), sym, errors);
       return;
     case "LetIn": {
       checkExpr(e.value, sym, errors, ctx);
@@ -622,6 +639,8 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
           message: `Unknown theme token group "@${e.group}" (allowed: ${[...KNOWN_TOKEN_GROUPS].join(", ")})`,
           pos: e.pos,
         });
+      } else {
+        checkTokenRef(e, sym, errors);
       }
       return;
     case "EmitExpr":
@@ -1027,6 +1046,62 @@ export function pushMismatch(
   pos: Pos,
 ): void {
   errors.push({ code, kind: MISMATCH_KIND[code], message, pos });
+}
+
+/**
+ * Whether a value of type `actual` fits where `declared` is asked for; where it does not, the
+ * mismatch is the caller's to report. A comparison that stopped before its end fits and is W0220.
+ */
+export function fits(
+  actual: TypeExpr,
+  declared: TypeExpr,
+  pos: Pos,
+  sym: SymbolTable,
+  errors: KumikiError[],
+): boolean {
+  const relation = relationOf(actual, declared, sym);
+  if (relation === "unproven") {
+    errors.push({
+      code: "W0220",
+      kind: "unproven-type-match",
+      severity: "warning",
+      message: `Cannot prove that ${typeToString(actual)} fits ${typeToString(declared)}: they nest their type arguments deeper at every level, and comparing them stopped after ${REENTRY_LIMIT} levels with no mismatch found`,
+      pos,
+    });
+  }
+  return relation !== "fails";
+}
+
+type Part = { type: TypeExpr | null; pos: Pos };
+
+const partsOf = (exprs: readonly Expr[], sym: SymbolTable, ctx: Ctx): Part[] =>
+  exprs.map((e) => ({ type: inferType(e, sym, ctx), pos: e.pos }));
+
+/**
+ * W0220 at each of `parts` whose type is joined with the first one's by a comparison that stopped
+ * before its end. `whole` is the value they are the items or branches of.
+ */
+function checkJoined(
+  whole: Expr,
+  parts: readonly Part[],
+  sym: SymbolTable,
+  errors: KumikiError[],
+): void {
+  const [first, ...others] = parts;
+  if (
+    !first?.type ||
+    commonType(
+      parts.map((p) => p.type),
+      sym,
+    ) === null
+  )
+    return;
+  for (const { type, pos } of others) {
+    if (type === null) continue;
+    const from = errors.length;
+    fits(type, first.type, pos, sym, errors);
+    for (const report of errors.slice(from)) sym.joinReports.set(report, whole);
+  }
 }
 
 /** The scope a `let … in` body is read in: the enclosing one, with the name bound. */

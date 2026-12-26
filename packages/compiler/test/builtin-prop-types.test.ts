@@ -513,11 +513,13 @@ describe("what the table does not type is not checked against one", () => {
     `modal(text("m"), title=1, onClose=close)`,
     // `bind=` names the slot written, not a value read.
     `select(bind=fruit, options=opts)`,
-    // `alt` names an image only; no other tile renders it, so it stays untyped.
-    `text("x", alt=1)`,
     // A name no builtin reads is data for a reducer's `$el`.
     `Card {rowId: 7}`,
   ])("%s", (home) => {
     expect(diagnostics(home)).toEqual([]);
+  });
+
+  it("a prop of another builtin, which is reported as one nothing reads", () => {
+    expect(diagnostics(`text("x", alt=1)`).map((d) => d.code)).toEqual(["W0222"]);
   });
 });

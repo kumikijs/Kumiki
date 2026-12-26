@@ -18,6 +18,7 @@ type KumikiError = {
   endedScope?: NestedScopeKind;   // E0103 only: the scope that declared the name ended before the read
   laterScope?: NestedScopeKind;   // E0103 only: the scope that declares the name begins after the read
   untaggedType?: string;          // E0116 `undef-variant` only: the type declared where the tag is written, which is no union
+  nearestSection?: string;        // E0714 only: the one section to rename the key to
 };
 
 type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-expr";
@@ -31,7 +32,7 @@ A parse error is `throw`n as a `ParseError` (`message` + `pos`), and a lexical o
 
 The checker's codes come from `packages/compiler/src/typecheck.ts` and the modules under `packages/compiler/src/typecheck/`; `E0000` is built by `parseFailure` in `packages/compiler/src/compile.ts`, which the two tools named above call.
 
-Some diagnostics also carry a field that says which repair applies, or that none does, and `kumiki fix` reads that field, not the message, to choose it: `unrendered` on [E0129](#e0129-unrendered-arg), `accessor` on [E0218](#e0218-for-over-non-list), `endedScope` or `laterScope` on [E0103](#e0103-undef-ref-undef-slot), and `untaggedType` on [E0116](#e0116-undef-call-undef-variant-undef-qualifier)'s `undef-variant`. Each is absent where it does not apply, so a missing field says something too: an E0103 with neither scope field, for example, is read as a plain misspelling. An MCP tool's JSON carries the field on the diagnostic as it is, so a client tells which repair applies from the field instead of matching the message's wording.
+Some diagnostics also carry a field that says which repair applies, or that none does, and `kumiki fix` reads that field, not the message, to choose it: `unrendered` on [E0129](#e0129-unrendered-arg), `accessor` on [E0218](#e0218-for-over-non-list), `endedScope` or `laterScope` on [E0103](#e0103-undef-ref-undef-slot), `untaggedType` on [E0116](#e0116-undef-call-undef-variant-undef-qualifier)'s `undef-variant`, and `nearestSection` on [E0714](#e0714-test-section-unknown). Each is absent where it does not apply, so a missing field says something too: an E0103 with neither scope field, for example, is read as a plain misspelling. An MCP tool's JSON carries the field on the diagnostic as it is, so a client tells which repair applies from the field instead of matching the message's wording.
 
 ## The Code System
 
@@ -107,24 +108,27 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0304` | no | Where the derived value should be computed — a `fn`, or a reducer that runs once on entry — is user intent. |
 | `E0306` | no | Rewriting `E` to `Text` is mechanical, but every `.err` read written to the old `E` (`$e.message`, `$e.code`) then needs rewriting to the message, and what the program wanted from those fields is user intent. |
 | `E0307` | no | Rewriting `out=` to `Result(T, HttpError)` is mechanical, but every test mock written to the old `E` (`err("boom")` for a `Text`) then needs rewriting to an `HttpError`, and what the program meant its own `E` to carry is user intent. |
+| `E0714` | yes | Rename the key to the section the message suggests, from the closed list of the test's kind and clause. The diagnostic carries that section in `nearestSection`, and there is no patch without it: when no section is close or two are equally close, when the key is a longer name that begins with a section's (`slots-not`), when it is a section of the test's other clause, when the clause already writes that section or misspells it twice, and when it would put `panic` beside another section. A rename that shows the checker an error inside the section is left out, with the skip reason `e0714-section-has-errors`, and the rest of the patches are written. |
 | Others | no | Not currently auto-repairable (open an issue if a common shape emerges). |
 
-Every close-name suggestion above is one ranking. The candidates nearest to the
-name written by Levenshtein distance are kept when that distance is at most 2
-or at most a quarter of the name's length, rounded up. Where a namespace has
-built-in names beside the program's own (`E0104`, `E0116`, `E0117`), a name the
-program declares outranks a built-in one at the same distance: `Filtre` is two
-edits from a declared `Filter` and from the built-in `File`, and the patch
-writes `Filter`. A patch is written only when one candidate is left. Two or
-more left are a **tie** — `count` is one edit from both `countA` and `countB` —
-and nothing in the program says which was meant, so `kumiki fix` writes neither
-and reports the diagnostic as skipped with the reason `close-names-tied`,
-naming the tied candidates in sorted order in the skip's `candidates`. When
-that is the first skip, `kumiki_auto_patch`'s `no-patch` outcome carries the
-same `reason` and `candidates`. The verification tiers' unknown-reducer message
-names every tied candidate instead: a `{dispatch}` step naming no reducer
-([Testing §8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification))
-fails with `no reducer named "add" — did you mean "addA" or "addB"?`.
+Every close-name suggestion above is one ranking. (`E0714` picks from a short
+closed list by its own rule, which also takes an abbreviation, and skips a tie
+without naming it.) The candidates nearest to the name written by Levenshtein
+distance are kept when that distance is at most 2 or at most a quarter of the
+name's length, rounded up. Where a namespace has built-in names beside the
+program's own (`E0104`, `E0116`, `E0117`), a name the program declares outranks
+a built-in one at the same distance: `Filtre` is two edits from a declared
+`Filter` and from the built-in `File`, and the patch writes `Filter`. A patch
+is written only when one candidate is left. Two or more left are a **tie** —
+`count` is one edit from both `countA` and `countB` — and nothing in the
+program says which was meant, so `kumiki fix` writes neither and reports the
+diagnostic as skipped with the reason `close-names-tied`, naming the tied
+candidates in sorted order in the skip's `candidates`. When that is the first
+skip, `kumiki_auto_patch`'s `no-patch` outcome carries the same `reason` and
+`candidates`. The verification tiers' unknown-reducer message names every tied
+candidate instead: a `{dispatch}` step naming no reducer ([Testing
+§8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification)) fails with
+`no reducer named "add" — did you mean "addA" or "addB"?`.
 
 Behavioral repair from a failing `test` (`kumiki fix --auto-patch <test-name>`)
 is a separate tier and works whenever the failing leaf can be traced to a
@@ -335,9 +339,11 @@ The scope is named however close another name in scope is: the read is out of sc
 
 ### E0104 `undef-effect` / `init-not-effect-call`
 
-The target of an `emit`, or the effect a reducer waits on in `on=<effect>.ok(…)` / `.err(…)`, refers to an undefined effect. A misspelled selector leaves the reducer waiting for a result nothing produces, which is indistinguishable from an effect that never completes. An `app.init` entry is validated the same way — the grammar makes it an effect call ([§1.12](./language.md#_1-12-application-entry-app)), so the same capability and argument checks apply, and the built-in effects (`toast`, `navigate`, `log`, …) are equally legal there. A test's `given.event.type` written as an effect's outcome (`type: persist.err`) names the effect as the trigger does, and is held to the same check at the effect's name ([Testing §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)); without it a misspelt or renamed effect there checked `ok`.
+The target of an `emit`, or the effect a reducer waits on in `on=<effect>.ok(…)` / `.err(…)`, refers to an undefined effect. A misspelled selector leaves the reducer waiting for a result nothing produces, which is indistinguishable from an effect that never completes. An `app.init` entry is validated the same way — the grammar makes it an effect call ([§1.12](./language.md#_1-12-application-entry-app)), so the same capability and argument checks apply, and the built-in effects (`toast`, `navigate`, `log`, …) are equally legal there. A test's `given.event.type` written as an effect's outcome (`type: persist.err`) names the effect as the trigger does, and is held to the same check at the effect's name ([Testing §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)); without it a misspelt or renamed effect there checked `ok`. A key of a test's `mocks` names an effect as well, one the program declares or a [standard effect](./stdlib.md#_2-6-standard-effects) ([Testing §8.5](./testing.md#_8-5-effect-mock)), and has a message of its own.
 
 > `Reference to undefined effect "<name>"`
+>
+> `Mock targets undefined effect "<name>"`
 
 An init entry calls an effect whatever the case of its name, so a capitalised name written with parentheses (`Audit(0)`, `Audit()`) is the effect of that name, as after `emit`, and one that names no effect, `Some(1)` included, is `undef-effect` like `nope(1)`. An init entry that is not a call at all, a name written bare (`Audit`, `None`, `load`) included, takes the `init-not-effect-call` kind. Code generation has nothing to lower it to; before the diagnostic existed it emitted `null` into the init array and the dispatcher read `.effect` off it at mount, so the app died with a raw `TypeError` and no position.
 
@@ -772,6 +778,10 @@ A value does not have the type its position requires.
 
 > `Expected <declared> but got <actual>`
 >
+> `Expected <declared> but got <type>: "<name>" in this union is a variant with no payload, not the type <name> — to hold a value of that type, give the variant a payload, as in Of<name>(<name>)[, or use Option(<name>)]`
+>
+> `Expected <declared> but got Text: the variant "<tag>" is written without quotes`
+>
 > `Expected <declared> but got a tuple of <n> item(s)`
 >
 > `Operator "<op>" expects a number but got <type>`
@@ -792,7 +802,7 @@ A value does not have the type its position requires.
 >
 > `Expected <declared> but got variant "<name>"`
 >
-> `Expected <declared> but got {}, an empty Map, Set or record`
+> `Expected <declared> but got {}, an empty Map, Set or record[: "<name>" in this union is a variant with no payload, …]`
 >
 > `Tile "<name>" expects a value of type <type> but got a tile`
 >
@@ -1249,11 +1259,13 @@ Both record forms lower to a plain object spread, so an undeclared field would b
 
 A variant constructor names a tag its declared union type does not have — `slot s : Status = Zork` where `type Status = Idle | Busy`.
 
-> `Variant "<name>" is not a member of type "<type>"`
+> `Variant "<name>" is not a member of type "<type>"[: "<name>" in this union is a variant with no payload, …]`
 
 The tag lowers to `{_tag: "Zork"}`, which no `match` arm can match; the UI silently renders nothing and no runtime error is raised. [E0209](#e0209-pat-unknown-variant) is the same mistake on the pattern side.
 
 A tag no union declares at all is reported here as well, because the declared type names the tags the position takes. Where no declared type judges the position, or the declared type is not a union and so names no tags, the same tag is [E0116](#e0116-undef-call-undef-variant-undef-qualifier) `undef-variant`; a tag is never reported as both.
+
+Where one of the union's variants has no payload and is spelt like the type the written variant is a value of — `slot s : Status | Nothing = Idle` — the message ends with the sentence [E0201](#e0201-type-mismatch) gives for it.
 
 **Fix**: Use one of the declared tags, or add the tag to the union. `kumiki fix` proposes the closest tag.
 
@@ -1578,6 +1590,16 @@ Where the tile's element does fire the handler's event and its renderer never ca
 >
 > `"onBlur" on details() is dropped — the runtime listens for "blur" on a details's <details>, and the "blur" its <summary> fires does not bubble to the <details>. Put it on button / editable / input / link / scroll / select / slider / textarea / video, or subscribe with a reducer's on=ui.blur(<Tile>) on a tile that takes focus itself`
 
+Any other tile that takes no focus drops `onFocus` and `onBlur` too. A control inside a container does take focus, but neither event bubbles out to the container, so `box(Field, onFocus=r)` never runs `r`. A `route-outlet` is a container here: the tile its route names renders inside the outlet's own element.
+
+> `"onFocus" on box() is dropped — a box takes no focus, and the "focus" of a tile inside it does not bubble to it. Put it on button / editable / input / link / scroll / select / slider / textarea / video, or subscribe with a reducer's on=ui.focus(<Tile>) on a tile that takes focus itself`
+>
+> `"onBlur" on text() is dropped — a text takes no focus. Put it on button / editable / input / link / scroll / select / slider / textarea / video, or subscribe with a reducer's on=ui.blur(<Tile>) on a tile that takes focus itself`
+
+`keydown` does bubble, so `onKeyDown` runs on any tile with something in it that takes focus, at any depth: a control, a `check`, a `details`, a `scroll`. It is reported on a tile that renders nothing that does:
+
+> `"onKeyDown" on <tile>() is dropped — <tile> renders nothing that takes focus, so no key is pressed in it (observed in it: <kinds>). Put it on button / check / editable / input / link / radio / select / slider / switch / textarea / video, or subscribe with a reducer's on=ui.key(<Tile>) on a tile that takes focus itself`
+
 A **user tile** is asked the same question, and answered in a second form. A handler written on one is merged onto the node that tile renders ([§1.7.3](./language.md#_1-7-3-event-handler-props)), so what fires is decided by what it renders — `Inner(onClick=open)` over `tile Inner = box(text("clickme"))` renders, wires nothing, and is the failure this warning exists to name. Nothing else can: this warning is non-fatal, so `check` still exits 0 (`ok (1 warning)`) and `build` still emits, and `smoke` sees a tile that renders fine with nothing to click.
 
 > `"<handler>" on <tile>() is dropped — <tile> renders nothing that fires it (observed in body: <kinds>). Put it on <tiles>, or subscribe with a reducer's on=ui.<event>(<Tile>)`
@@ -1586,7 +1608,7 @@ Where kinds in its body fire the event and their renderers never call the handle
 
 > `"onClick" on Inner() is dropped — Inner renders nothing that calls it: a box / text fires "click", and its renderer never calls onClick (observed in body: box, text). Put it on button / check / radio / switch, or subscribe with a reducer's on=ui.<event>(<Tile>)`
 
-Under `onFocus` / `onBlur`, where every kind at its root is one of the wrapped controls above, it gives W0212's clauses for them, in a third form:
+Under `onFocus` / `onBlur`, where no kind at its root takes focus itself, it gives the clauses above for them, in a third form:
 
 > `"<handler>" on <tile>() is dropped — <tile> renders nothing at its root where "<event>" reaches it: <clauses> (observed at its root: <kinds>). Put it on <tiles>, or subscribe with a reducer's on=ui.<event>(<Tile>) on a tile that takes focus itself`
 
@@ -1594,11 +1616,11 @@ For `Inner(onFocus=r)` over `tile Inner = check(value=done)`:
 
 > `"onFocus" on Inner() is dropped — Inner renders nothing at its root where "focus" reaches it: the runtime listens for "focus" on a check's <label>, and the "focus" its <input> fires does not bubble to the <label> (observed at its root: check). Put it on button / editable / input / link / scroll / select / slider / textarea / video, or subscribe with a reducer's on=ui.focus(<Tile>) on a tile that takes focus itself`
 
-The kinds come from walking the tile's render tree, the same walk [W0212](#w0212-ui-event-tile-mismatch-warning) uses, except that it does not enter the `error-boundary` fallback of a tile called inside the body: that fallback is rendered without the handlers written at the call site. Only a tree with no kind whose renderer calls the handler is reported. That is deliberately less than the whole truth: the prop lands on the tile's **root** node, so `tile Card = box(button(...))` drops the handler too and is *not* reported, because the check asks whether any kind in the tree calls the handler, at its root or below it. `onFocus` / `onBlur` are asked of the root alone. The runtime attaches them to the root element, and `focus` and `blur` do not bubble to it from anything inside, so the kinds below the root cannot run them. A tile is reported when every kind at its root is a wrapped control whose wrapper never receives the event: `tile Faq = details(summary="Q", text("a"))` is reported for `Faq(onFocus=r)`, and `tile Row = row(check(value=done))` is not, since whether a `row` takes focus is not asked (below). Everything it does report is a certain drop.
+The kinds come from walking the tile's render tree, the same walk [W0212](#w0212-ui-event-tile-mismatch-warning) uses, except that it does not enter the `error-boundary` fallback of a tile called inside the body: that fallback is rendered without the handlers written at the call site. Only a tree with no kind whose renderer calls the handler is reported. That is deliberately less than the whole truth: the prop lands on the tile's **root** node, so `tile Card = box(button(...))` drops the handler too and is *not* reported, because the check asks whether any kind in the tree calls the handler, at its root or below it. `onFocus` / `onBlur` are asked of the root alone. The runtime attaches them to the root element, and `focus` and `blur` do not bubble to it from anything inside, so the kinds below the root cannot run them. A tile is reported when no kind at its root takes focus itself: `tile Faq = details(summary="Q", text("a"))` is reported for `Faq(onFocus=r)`, and so is `tile Row = row(input(bind=name))` for `Row(onFocus=r)`. `onKeyDown` is asked of everything the tile renders, the fallbacks of the tiles in it included, since a key pressed in any of it bubbles to the root. Everything it does report is a certain drop.
 
-When the walk finds no kind at all, nothing is reported — the tile's own root is a name that resolves to neither a builtin nor a declared tile (`tile Inner = Nope()`, or a cycle `tile Inner = Inner()`), so the walk learned nothing and W0212 declines the same empty answer. Those shapes have their own codes ([E0005](#e0005-tile-cycle), [E0105](#e0105-undef-tile)). An unresolvable name *nested* inside a resolvable body (`tile Inner = box(Nope())`) is a different case: the kinds around it are a true answer about the root, so W0213 stands beside the code that names the unresolvable part.
+When the walk finds no kind at all, nothing is reported — the tile's own root is a name that resolves to neither a builtin nor a declared tile (`tile Inner = Nope()`, or a cycle `tile Inner = Inner()`), so the walk learned nothing and W0212 declines the same empty answer. Those shapes have their own codes ([E0005](#e0005-tile-cycle), [E0105](#e0105-undef-tile)). Nothing is reported either where such a name is one branch of the root (`tile Inner = if open then box(Field) else Nope()`), since what the handler lands on there is unknown, or, for `onKeyDown`, where it is anywhere in what the tile renders (`box(Nope(), onKeyDown=r)`), a fallback included, since the key may be pressed in it. An unresolvable name *nested* inside a resolvable body (`tile Inner = box(Nope())`) is a different case for every other handler: the kinds around it are a true answer about the root, so W0213 stands beside the code that names the unresolvable part.
 
-`onKeyDown`, `onMouseEnter`, `onFocus` and `onBlur` are otherwise not reported: the runtime attaches those listeners to whatever element the tile produced, so what decides is whether the event reaches that element, and the wrapped controls above are the kinds with a recorded answer. `keydown` does bubble to a `<label>` and to a `<details>`, so `onKeyDown` runs on all four, and on a `details` it hears every key pressed in its panel too, as it does on a `scroll` for every key pressed inside it. A kind that is not focusable, a container (`row`) or a leaf (`text`), never fires `focus` or `blur`, and `keydown` reaches a container only from a focusable descendant; reporting those would take a focusability analysis this check does not do.
+`onMouseEnter` is not reported, since every element fires it. What takes focus is read from the kind, as no prop of a tile makes its element focusable. Two kinds never drop `onKeyDown`. A `route-outlet` shows the tile its route names, which may take focus. A `scroll` is in the tab order where its content overflows and holds nothing that takes focus, so it is not reported for `onFocus` or `onBlur` either. A container that a stylesheet of the page's own makes scroll can be in it too, and is reported all the same: write that container as a `scroll`.
 
 [W0212](#w0212-ui-event-tile-mismatch-warning) is the same silent drop reached from the other side — a `ui.<ev>(Tile)` subscription whose target hands `<ev>` to no reducer. It cannot catch this one: a container passes it as soon as any descendant is clickable, which every card-with-a-button layout is.
 
@@ -1691,6 +1713,101 @@ fn f(x: Color, y: Size) -> Int = match x with | Red -> match y with | Small -> 1
 It is a warning, because the program runs as it is parsed: a statement or tile `match` may leave values out ([Language §1.9](./language.md#_1-9-expression-language)), so a statement or tile `match` with such an arm passes `check` and the app builds. W0219 is reported at the first arm the inner `match` can never reach, written as its pattern, once for each inner `match`. The arm is judged once every arm's pattern fits the scrutinee, as for E0227: an outer-meant variant the inner scrutinee has no variant for, such as `| Green -> …` under a `Size` scrutinee, is [E0209](#e0209-pat-unknown-variant) instead, and W0219 does not run on that `match`. Where `match`es end arms one inside another, the message names the `match` whose arm the inner one ends, the next one out, not the outermost. A value `match` that the inner one leaves without an arm for some of its values is still [E0227](#e0227-non-exhaustive-match), and so does not build. The layout is not read: the arm is reported whether it is written on the inner `match`'s line or indented under the outer one. A `match` closed off in parentheses or braces, and a `match` that ends no other `match`'s arm, are not reported here, whatever arms they hold.
 
 **Fix**: Close the inner `match` off as the message says, so that the arm is the outer `match`'s, or delete the arm if it was meant for the inner one.
+
+### W0220 `unproven-type-match` (warning)
+
+A value lands where a type is declared, the comparison of the two types found no mismatch, and it stopped before its end, so there may be one past the point it reached. It happens only between two different types of which one applies a generic that nests its parameter deeper at every level: each level is a pair of types not met before, and the comparison counts a bounded number of them ([Language §1.3.6](./language.md#_1-3-6-invariants)). In
+
+```kumiki
+type G(T) = Leaf(T) | Node(G(List(T)))
+type H(T) = Leaf(T) | Node(H(List(T)))
+
+fn convert(g: G(Int)) -> H(Int) = g
+```
+
+`G(Int)` and `H(Int)` match at every level compared, and there is always another level.
+
+> `Cannot prove that <actual> fits <declared>: they nest their type arguments deeper at every level, and comparing them stopped after 64 levels with no mismatch found`
+
+It is a warning, because nothing was found wrong: the value is taken as fitting, and the program builds. It is reported at the value, wherever an [E0201](#e0201-type-mismatch) or an [E0202](#e0202-emit-arg-type-mismatch) would be, and says which two types to compare by hand. A mismatch met before the bound is that error, as for any other two types. Where no type is declared for branches or list items, they are compared with one another, and one whose comparison with the first stopped is given the first one's type and reported in the same words. So is a scrutinee read as the union that has every arm's tag, and the init of a `fold` read as the type its fragment answers.
+
+**Fix**: declare both places with one generic. Two applications of one generic are compared by their arguments, which always ends. Where the two are meant to differ, check by hand that they agree at every level.
+
+### W0221 `test-verifies-nothing` (warning)
+
+An `episode-test`'s `expect` compares nothing: it is `{}`, or its one key is a `slots-equal` that names no slot. The replay runs, and the test passes whatever slots it ends with and whatever panics or fails in it. Reported at the `expect`.
+
+```kumiki
+test replay-checkout =
+    episode-test
+        load   = "checkout.jsonl"
+        mocks  = {}
+        expect = {}
+```
+
+> `` This test verifies nothing: its `expect` compares no slot and asks for neither `no-panics` nor `no-errors`, so it passes whatever the replayed episodes do — write `slots-equal: from-log`, `no-panics: true` or `no-errors: true` ``
+
+It is a warning, because an empty record is a value `expect` and `slots-equal` take, and such a test can still fail: on a log that holds no episode, or that replay cannot follow ([Testing §8.6](./testing.md#_8-6-episode-replay)). A key written so that it checks nothing, as in `no-panics: false`, is [E0718](#e0718-test-expects-nothing) alone.
+
+**Fix**: Write what the replay should end with. `slots-equal: from-log` holds every slot to what the log recorded.
+
+### W0222 `unread-prop` (warning)
+
+A prop written on a builtin that does not take it, and that no reducer reads off `$el`.
+
+> `"<prop>" is no prop of <tile>(), and no reducer reads $el.<prop> (see docs/spec/stdlib.md)`
+>
+> `"<prop>" is no prop of <tile>(), and no reducer reads $el.<prop>; did you mean "<near>"? (see docs/spec/stdlib.md)`
+>
+> `"<prop>" is no prop of <tile>(), and no reducer reads $el.<prop>; it is a prop of <tile> / <tile> (see docs/spec/stdlib.md)`
+
+```kumiki invalid
+tile Save = button(text="Save", disable=true) {calss: "muted"}
+```
+
+renders an enabled button with no class. Every named argument and every entry of the `{…}` block is a prop, so a misspelt one is still a prop: it is carried to the element, where no renderer asks for it.
+
+A builtin takes the props every tile takes ([Standard Library §2.3.10](./stdlib.md#_2-3-10-common-specification-of-props)), the style shorthands, the sizing props and the state styles ([Style §4.3.1](./style.md#_4-3-1-shorthand-properties)), the handlers ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)), and those its own section of the spec gives it. The message names the builtins that take a prop written on the wrong one (`row(…) {cols: 2}` is a `grid`'s `cols`), and otherwise the nearest name, where one is near.
+
+A prop of any name is also data: a reducer the tile's events reach reads it as `$el.<prop>` ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)). So one that some reducer of the program reads there, as `$el.todoId` or `$el["todoId"]`, is not reported on any tile, and once a reducer reads `$el` whole, as `let props = $el` and `$el.show` do, none is. A reducer whose trigger gives `$event` no type of its own, a `ui.*` one among them, is handed the same element as `$event`, so what it reads there counts too. A prop at a user tile's call site is not reported either: it is merged onto whatever the tile renders. The warning is at the prop's name.
+
+It is a warning because the program runs as it would without the prop, unless the host puts a renderer of its own in the builtin's place ([Runtime §10.3.12](./runtime.md#_10-3-12-reconcile-diagnostics)) and that one reads it. `check` reads the source alone, so it reports a prop written for such a renderer too, and the warning is then no reason to remove it.
+
+**Fix**: Write the name the builtin takes, move the prop to the builtin that takes it, or remove it. A prop meant as data for a reducer is read there as `$el.<prop>`.
+
+### W0223 `unfilled-path-param` (warning)
+
+`navigate` or `navigate-replace` is given a path with a `{name}` that its `params` does not fill ([Routing §3.3.3](./routing.md#_3-3-3-dynamic-path-construction)). The app goes to the path with the braces still in it, which no route is likely to match.
+
+> `<effect> goes to "<path>" with "{<name>}" left in it: params has no "<name>" (see docs/spec/routing.md)`
+
+```kumiki invalid
+emit navigate({path: "/todos/{id}", params: {}})
+```
+
+It is reported at the path, once for each name. Both sides are read only where they are written out: a `path` that is a text literal, beside a `params` that is a literal map with text keys, or left out. A computed path (`"/todos/" + id`), a computed `params` and a map with a computed key are not reported, the same literal-only rule [E0704](#e0704-unknown-icon) applies to icon names.
+
+**Fix**: Add the name to `params`, spelt as the path spells it: `params: {"id": id}`.
+
+### W0224 `unknown-style-token` (warning)
+
+A style prop names a token that does not exist, and CSS has no value of that spelling there either, so the browser drops the declaration and the tile is rendered without it.
+
+> `<prop>: "<word>" names no <kind> token and CSS reads no such value there, so the browser drops it[; did you mean "<token>"?] (see docs/spec/style.md)`
+>
+> `@<group>.<name> names no token, so the browser drops what it is written for[; did you mean "<token>"?] (see docs/spec/style.md)`
+
+```kumiki invalid
+tile Save = button(text="Save") {bg: "primry", style: {border-color: @colors.primry}}
+```
+
+The first form is a [shorthand prop](./style.md#_4-3-1-shorthand-properties) that takes a token name: `bg`, `color`, `pad`, `pad-x`, `pad-y`, `gap`, `gap-x`, `gap-y`, `radius`, `shadow` and `size`. It is checked on a builtin and on a user tile's call site, on its own, in a [state's block](./style.md#_4-7-state-styles-hover-focus-etc) (`hover: {bg: "primry"}`) and at each breakpoint of a [responsive value](./style.md#_4-5-responsive). A shorthand passes a value that is no token on as CSS, so only a word is reported, and only one CSS does not read there: a named color (`"teal"`), a keyword the property takes (`gap: "normal"`), a keyword every property takes (`"inherit"`), and anything that is not a single word (`"#fff"`, `"4px 8px"`, `"var(--ink)"`) are not. An `icon`'s and a `spinner`'s `size` is their own scale and is not checked. The second form is an [`@` reference](./style.md#_4-3-token-references), which never means CSS, so every one that resolves to nothing is reported.
+
+A token exists where the theme the app renders with declares it, or where it is one of the built-in defaults: the theme `app.theme` names, any of the program's themes where it names a slot, and the first one declared where the clause is left out. Only a name written as a literal is checked, a branch of an `if` or a `match` included. A computed one (`color: tone`) is not.
+
+It is a warning, because the program runs and only the declaration is lost.
+
+**Fix**: Correct the name, declare the token in the theme, or write the CSS value.
 
 ### E0231 `reserved-type-name`
 
@@ -1889,6 +2006,27 @@ An effect on an HTTP request capability — `http.get`, `http.post`, `http.put`,
 
 **Fix**: Declare the error as `HttpError` — `out=Result(T, HttpError)` — and read a failure's `status`, `message` and `body` from it. A test mocks the effect's failure as an `HttpError`: `err({status: 401, message: "HTTP 401", body: None})`.
 
+### E0308 `not-a-storage-write`
+
+An effect on `storage.write` or `session.write` makes a request that is none of the three its handler takes: a write, `{key: Text, value: T}`; a remove, `{key: Text}`; or a clear, which is an effect declared `in=Unit` with no `map-request` ([The declarations](./http.md#_6-7-2-the-declarations-localstorage)). The handler fails on every other request and changes nothing, so the effect never does what it is there for. The request is the effect's input, or what its `map-request` builds.
+
+```kumiki
+effect persist cap=storage.write in=Map(ItemId, Item) out=Result(Unit, Text)
+```
+
+> `effect "<name>" with cap=<cap> is no write, remove or clear: <reason> — a write is {key: Text, value: T}, a remove is {key: Text}, and a clear is in=Unit with no map-request`
+
+`<reason>` is one of:
+
+- `its input is <type>, which has no field "key"`, at the `in=`, for an effect with no `map-request`.
+- `its map-request is <type>, which has no field "key"`, at the expression that gives it: `$1` on `in=Text`, or a `fn` whose result has no `key`.
+- `its map-request names no "key"`, at a record or map literal: `{value: $1}`, `{}`.
+- `its key is <type>, not Text`, at the key's value, or where the type is written. A `nominal` over `Text` is a `Text` here.
+
+Each branch of an `if` or `match` and the body of a `let` is a request of its own. A field the request does not have is [E0215](#e0215-unknown-record-field), which lists the fields it has, so `{k: $1}` is that error alone. A request whose type is not known here, such as a map literal with a computed key, is left to the handler, as is a `key` that turns out empty. So is a `Map` that may hold a `Text` under `key`, since it runs as the object a record does: a `Map(Text, Text)` is left to the handler, and a `Map(ItemId, Item)` is refused.
+
+**Fix**: Write a `map-request` that names the key the value is stored under: `map-request={key: "items", value: $1}`.
+
 ## E04xx — Motion
 
 Validity of a `motion` definition's closed grammar ([The motion definition](./style.md#_4-9-1-the-motion-definition)).
@@ -2019,6 +2157,22 @@ That second half has a consequence worth stating: a **literal** `for` against a 
 
 **Fix**: Give the control the id the label names, or correct the name. Where the id is built per row, build the `for` the same way (`label(text="Name") {for: "row-" + t.id}`) — a computed `for` is not looked up, because the pair is undecidable at check time. See [Forms](./forms.md).
 
+### E0706 `a11y-control`
+
+> `<tile> must have an aria-label, or an id that a label {for: …} names`
+>
+> `<tile> must have a label or an aria-label`
+>
+> `switch must have an aria-label`
+
+A control that nothing names. A screen reader announces it by its kind alone ("edit text"), and a text beside it is not read as its name. A `placeholder` does not count: it is a hint, and it is gone once the user types.
+
+The forms follow what names each control. `input`, `textarea`, `select` and `slider` take an `aria-label`, or an `id` that a `label {for: "<id>"}` names, and that label also focuses the control when it is clicked. A `check` and a `radio` take their own `label` prop or an `aria-label`. A `switch` shows no text and takes an `aria-label`. These last three render their box inside a `<label>` element that carries the `id`, so another label's `for` does not name them. An `aria-labelledby`, and an `aria` map with a `label` or a `labelledby`, count as an `aria-label` does. An `input` of type `hidden`, `submit`, `reset`, `button` or `image` is not checked, nor is one whose `type` is computed, unless a branch of it is a literal of another type.
+
+Only a control that certainly has no name is reported. A computed `id` or `aria` map is not looked into, and while any `for` of the program is computed, a control with an `id` is not reported, since that `for` may be the one that names it. A name written at a user tile's call site is merged onto the control at the root of the tile, or of the `error-boundary` fallback that renders in its place ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)), so where some call site writes one, or an `id`, that control is not reported.
+
+**Fix**: Name the control: `row(label(text="Email") {for: "email"}, input(bind=email, id="email"))`, `check(bind=done, label="Done")`, or an `aria-label` where the page shows no text for it.
+
 Strict-icons checking is enabled via `check(program, { strictIcons: true, iconNames })`.
 
 ### E0704 `unknown-icon`
@@ -2096,6 +2250,8 @@ test typo-section =
 > `` Unknown section "<name>" in a|an <kind> `<given>` — "<name>" is an `expect` section (accepted: <the kind's set>) ``
 
 The accepted set is always named, because it is the answer whenever the nearest name is not one: the vocabulary is three words long, so printing it costs less than a guess, and two equally close names offer nothing at all. A name that is a section of the test's *other* clause — `effects` written in a `given` — is reported as that rather than as a misspelling: the name is right and the place is wrong, which no distance rule can say.
+
+The diagnostic carries the suggested section as `nearestSection`, and `kumiki fix` renames the key to it. The field is absent when the message suggests nothing, and when the key is not the section misspelled or cut short but a longer name that may say something else: `{slots-not: {count: 0}}` is suggested `slots`, and a rename would make the test assert the opposite. It is also absent when the rename would write one section twice ([E0008](#e0008-duplicate-clause-duplicate-key-duplicate-field-duplicate-param-duplicate-variant)): the clause already has the suggested section (`{slot: …, slots: …}`), or two of its keys are nearest to it (`{slot: …, slotz: …}`). So is it when the clause would then hold `panic` beside another section ([E0717](#e0717-test-expect-conflict)). The checker reads nothing inside a section it does not know, so a rename can show it an error there: `kumiki fix` then leaves that key as it is and writes its other patches.
 
 No name *inside* the unknown key is resolved: a name belonging to a section that does not exist would be a second diagnostic at a position that stops existing once the first is fixed. What still reports there is what is wrong wherever it is written — a wildcard in a `given` is [E0109](#e0109-test-wildcard-misuse) in any section, and survives fixing the section name.
 

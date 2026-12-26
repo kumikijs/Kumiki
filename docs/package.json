@@ -20,6 +20,8 @@
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "catalog:",
+    "@kumikijs/mcp": "workspace:*",
+    "@modelcontextprotocol/sdk": "catalog:",
     "@types/node": "catalog:",
     "cf": "^1.1.0",
     "typescript": "catalog:",

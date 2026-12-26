@@ -23,7 +23,7 @@ reducer add on=ui.submit(AddForm)
     do= items := items.push(draft)
         draft := ""
 
-tile AddForm = form(input(bind=draft))
+tile AddForm = form(input(bind=draft, aria-label="New item"))
 tile App     = column(AddForm, column(for t in items text(t) {key: t})) {pad: "md", gap: "sm"}
 
 app BindWriteReplay
