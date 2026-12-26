@@ -8,11 +8,13 @@ import type {
   SlotMeta,
   TileNode,
 } from "@kumikijs/runtime";
-import { _stdlibTest, mount, replayEpisodes } from "@kumikijs/runtime";
+import { _stdlibTest, createEpisodeLogger, mount, replayEpisodes } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { bareApp, lifecycleReducer } from "./helpers/app.ts";
 import { control, fire, freshRoot, tickBox, typeInto } from "./helpers/dom.ts";
 import {
+  memoryStorage,
+  mountLogged,
   recordDriven,
   recordingLogger,
   replayableApp,
@@ -246,7 +248,7 @@ describe("a journalled bind write and the episodes around it", () => {
   }
 
   // The hook `kumiki run --episode-log` and the dev server write the log through.
-  it("reaches onEpisode, after an episode begun before it that commits later", async () => {
+  it("reaches onEpisode at the dispose, after an episode begun before it that commits later", async () => {
     const { app, answer } = savingForm();
     const { logger, handedOver } = recordingLogger();
     const root = freshRoot();
@@ -258,11 +260,13 @@ describe("a journalled bind write and the episodes around it", () => {
       expect(handedOver).toEqual([]);
       answer();
       await tick(0);
-      expect(handedOver.map((ep) => ep.steps[0]?.kind)).toEqual(["reducer", "bind"]);
-      expect(handedOver[1]?.steps).toMatchObject([{ kind: "bind", slot: "draft", value: "milk" }]);
+      // The save is over, and a write could still join the bind.
+      expect(handedOver.map((ep) => ep.steps[0]?.kind)).toEqual(["reducer"]);
     } finally {
       mounted.dispose();
     }
+    expect(handedOver.map((ep) => ep.steps[0]?.kind)).toEqual(["reducer", "bind"]);
+    expect(handedOver[1]?.steps).toMatchObject([{ kind: "bind", slot: "draft", value: "milk" }]);
   });
 
   it("lands and renders even when a hook it is handed to throws", () => {
@@ -274,7 +278,7 @@ describe("a journalled bind write and the episodes around it", () => {
         { kind: "text", text: `shown: ${String(app.live?.v)}` },
       ],
     });
-    const { logger } = recordingLogger(() => {
+    const { logger } = recordingLogger(undefined, () => {
       throw new Error("the hook failed");
     });
     const root = freshRoot();
@@ -313,6 +317,218 @@ describe("a journalled bind write and the episodes around it", () => {
       typeInto(control<HTMLInputElement>(root, "input"), "milk"),
     );
     expect(log.map((ep) => ep.steps[0]?.kind)).toEqual(["bind", "reducer"]);
+  });
+});
+
+describe("writes a bound control makes one after another", () => {
+  /** `form.title` and `form.body`, each bound to an input, and a click that journals an episode. */
+  function twoFields() {
+    const form = { title: "", body: "" };
+    const app: AppShape = bareApp({
+      slots: { form: { value: form } },
+      reducers: [
+        {
+          name: "noop",
+          event: { kind: "ui", ev: "click" },
+          apply: () => ({ slots: {}, emits: [] }),
+        },
+      ],
+      root: () => ({
+        kind: "column",
+        children: [
+          { kind: "input", bind: "form", bindPath: ["title"] },
+          { kind: "input", bind: "form", bindPath: ["body"] },
+        ],
+      }),
+    });
+    return app;
+  }
+
+  const field = (root: HTMLElement, i: 0 | 1): HTMLInputElement =>
+    control<HTMLInputElement>(root, `[data-kumiki-bind="${i === 0 ? "form.title" : "form.body"}"]`);
+
+  function typeKeys(el: HTMLInputElement, text: string): void {
+    for (let n = el.value.length + 1; n <= text.length; n++) typeInto(el, text.slice(0, n));
+  }
+
+  /** What each episode wrote: its bind path and value, or its trigger kind when it is no bind. */
+  const written = (log: readonly EpisodeLogEntry[]): unknown[] =>
+    log.map((ep) => {
+      const step = ep.steps[0];
+      return step?.kind === "bind" ? [ep.trigger.target, step.value] : ep.trigger.kind;
+    });
+
+  it("are one episode, from the slot before the first to the slot after the last", () => {
+    const app = twoFields();
+    const log = recordDriven(app, ({ root }) => typeKeys(field(root, 0), "milk"));
+    expect(log).toHaveLength(1);
+    expect(log[0]?.steps).toMatchObject([
+      {
+        kind: "bind",
+        value: "milk",
+        writes: [{ value: "m" }, { at: 1, put: "i" }, { at: 2, put: "l" }, { at: 3, put: "k" }],
+        "slot-diffs": [
+          { name: "form", before: { title: "", body: "" }, after: { title: "milk", body: "" } },
+        ],
+      },
+    ]);
+    const replayed = replayableApp({ slots: { form: { value: { title: "", body: "" } } } });
+    expect(replayInto(replayed, log).finalSlots.form).toEqual(app.live?.form);
+  });
+
+  it("leave the ring what it held before a long run of typing", () => {
+    const log = recordDriven(twoFields(), ({ root, dispatch }) => {
+      dispatch("noop", {});
+      typeKeys(field(root, 0), "x".repeat(150));
+    });
+    expect(written(log)).toEqual(["ui.click", ["form.title", "x".repeat(150)]]);
+  });
+
+  it("start another episode where the typing moves to another field", () => {
+    const log = recordDriven(twoFields(), ({ root }) => {
+      typeKeys(field(root, 0), "ab");
+      typeKeys(field(root, 1), "cd");
+      typeKeys(field(root, 0), "abc");
+    });
+    expect(written(log)).toEqual([
+      ["form.title", "ab"],
+      ["form.body", "cd"],
+      ["form.title", "abc"],
+    ]);
+  });
+
+  it("start another episode once another one has begun in between", () => {
+    const log = recordDriven(twoFields(), ({ root, dispatch }) => {
+      typeKeys(field(root, 0), "ab");
+      dispatch("noop", {});
+      typeKeys(field(root, 0), "abc");
+    });
+    expect(written(log)).toEqual([["form.title", "ab"], "ui.click", ["form.title", "abc"]]);
+  });
+
+  it("start another episode where a write that is not journalled came in between", () => {
+    const app = twoFields();
+    const log = recordDriven(app, ({ root }) => {
+      typeKeys(field(root, 0), "ab");
+      (app as MountedApp)._setSlot("form", { title: "ab", body: "from the host" });
+      typeKeys(field(root, 0), "abc");
+    });
+    expect(written(log)).toEqual([
+      ["form.title", "ab"],
+      ["form.title", "abc"],
+    ]);
+  });
+
+  it("start another episode where one control writes on `input` and another on `change`", () => {
+    const app = boundTo("", {
+      kind: "column",
+      children: [
+        { kind: "input", bind: "v" },
+        { kind: "radio", group: "g", value: "b", bind: "v" },
+      ],
+    });
+    const log = recordDriven(app, ({ root }) => {
+      typeInto(control<HTMLInputElement>(root, "input:not([type=radio])"), "a");
+      tickBox(control<HTMLInputElement>(root, "input[type=radio]"));
+    });
+    expect(log.map((ep) => ep.trigger.kind)).toEqual(["ui.input", "ui.change"]);
+  });
+
+  it("are shown to onCommit as each lands, under one id, and to onEpisode once", () => {
+    const committed: [string, unknown][] = [];
+    const { logger, handedOver } = recordingLogger(undefined, (ep) => {
+      const step = ep.steps[0];
+      committed.push([ep.id, step?.kind === "bind" ? step.value : step?.kind]);
+    });
+    const { root, dispatch, dispose } = mountLogged(twoFields(), logger);
+    try {
+      typeKeys(field(root, 0), "abc");
+      expect(committed).toEqual([
+        ["ep_0000", "a"],
+        ["ep_0000", "ab"],
+        ["ep_0000", "abc"],
+      ]);
+      expect(handedOver).toEqual([]);
+      dispatch("noop", {});
+      expect(written(handedOver)).toEqual([["form.title", "abc"], "ui.click"]);
+    } finally {
+      dispose();
+    }
+    expect(handedOver).toHaveLength(2);
+  });
+
+  it("are mirrored to localStorage as each lands", () => {
+    const { impl, backing } = memoryStorage();
+    const logger = createEpisodeLogger({ localStorage: true, localStorageImpl: impl });
+    const { root, dispose } = mountLogged(twoFields(), logger);
+    try {
+      typeKeys(field(root, 0), "abc");
+      const mirrored = JSON.parse(backing.get("kumiki.episodes") ?? "[]") as EpisodeLogEntry[];
+      expect(written(mirrored)).toEqual([["form.title", "abc"]]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it("keep an episode each from the reducer the hook handed their episode runs", () => {
+    const driven: { dispatch?: MountedApp["_dispatch"] } = {};
+    const { logger, handedOver } = recordingLogger((ep) => {
+      if (ep.trigger.kind === "ui.input") driven.dispatch?.("noop", { from: "the hook" });
+    });
+    const { root, dispatch, dispose } = mountLogged(twoFields(), logger);
+    driven.dispatch = dispatch;
+    try {
+      typeKeys(field(root, 0), "ab");
+      dispatch("noop", { from: "the click" });
+    } finally {
+      dispose();
+    }
+    expect(handedOver.map((ep) => [ep.trigger.payload, ep.steps.length])).toEqual(
+      logger.list().map((ep) => [ep.trigger.payload, ep.steps.length]),
+    );
+    expect(written(handedOver)).toEqual([["form.title", "ab"], "ui.click", "ui.click"]);
+    for (const ep of handedOver.slice(1)) {
+      expect(ep.steps.filter((s) => s.kind === "reducer")).toHaveLength(1);
+    }
+  });
+
+  it("are all handed over when the hook writes a bound field as another is typed in", () => {
+    const page: { root?: HTMLElement } = {};
+    const { logger, handedOver } = recordingLogger((ep) => {
+      const step = ep.steps[0];
+      if (page.root && step?.kind === "bind" && step.value === "ab") {
+        typeInto(field(page.root, 0), "from the hook");
+      }
+    });
+    const { root, dispose } = mountLogged(twoFields(), logger);
+    page.root = root;
+    try {
+      typeKeys(field(root, 0), "ab");
+      typeKeys(field(root, 1), "x");
+    } finally {
+      dispose();
+    }
+    expect(written(handedOver)).toEqual([
+      ["form.title", "ab"],
+      ["form.title", "from the hook"],
+      ["form.body", "x"],
+    ]);
+    expect(written(logger.list())).toEqual(written(handedOver));
+  });
+
+  it("cost the trigger after them no episode when onEpisode throws on theirs", () => {
+    const { logger, handedOver } = recordingLogger((ep) => {
+      if (ep.trigger.kind === "ui.input") throw new Error("the hook failed");
+    });
+    const { root, dispatch, dispose } = mountLogged(twoFields(), logger);
+    try {
+      typeKeys(field(root, 0), "ab");
+      expect(() => dispatch("noop", {})).toThrow("the hook failed");
+      expect(written(logger.list())).toEqual([["form.title", "ab"], "ui.click"]);
+      expect(handedOver).toHaveLength(2);
+    } finally {
+      dispose();
+    }
   });
 });
 
@@ -411,6 +627,50 @@ describe("replaying a journalled bind write", () => {
         ],
       },
     ]);
+  });
+
+  it("that joined into one step leaves the slot at the last one the program now takes", () => {
+    const app = replayableApp({
+      slots: { v: { value: "", refine: (x) => String(x).length < 4 } },
+    });
+    const recorded = boundTo("", { kind: "input", bind: "v" });
+    const log = recordDriven(recorded, ({ root }) => {
+      const input = control<HTMLInputElement>(root, "input");
+      for (const text of ["m", "mi", "mil", "milk"]) typeInto(input, text);
+    });
+    const { report, binds } = eventsOf(app, log);
+    expect(report.finalSlots).toEqual({ v: "mil" });
+    expect(binds).toMatchObject([
+      {
+        value: "milk",
+        slotDiffs: [{ name: "v", before: "", after: "mil" }],
+        refused: true,
+      },
+    ]);
+  });
+
+  it.each<[string, unknown, TileNode, unknown[]]>([
+    [
+      "text edited at its start, middle and end",
+      "",
+      { kind: "textarea", bind: "v" },
+      ["b", "ab", "abb", "ab", "aXb", "", "aaa", "aa", "aaaa", "👍", "👋", "👋!"],
+    ],
+    ["a slider's numbers", 0, { kind: "slider", min: 0, max: 10, bind: "v" }, [1, 2, 7, 3]],
+  ])("makes each write of %s again", (_, from, node, values) => {
+    const log = recordDriven(boundTo(from, node), ({ root }) => {
+      const el = control<HTMLInputElement>(root, node.kind === "slider" ? "input" : "textarea");
+      for (const value of values) typeInto(el, String(value));
+    });
+    expect(log).toHaveLength(1);
+    const seen: unknown[] = [];
+    const refine = (x: unknown): boolean => seen.push(x) > 0;
+    const { report } = eventsOf(
+      replayableApp({ slots: { v: { value: from, refine } } }),
+      JSON.parse(JSON.stringify(log)),
+    );
+    expect(seen).toEqual(values);
+    expect(report.finalSlots).toEqual({ v: values.at(-1) });
   });
 
   it("that the program now refuses leaves the slot, and says so", () => {
