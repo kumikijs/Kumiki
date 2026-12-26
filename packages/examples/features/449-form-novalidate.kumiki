@@ -14,7 +14,7 @@ reducer toggle on=ui.click(StrictBtn) do= strict := !strict
 
 tile StrictBtn = button(text=(if strict then "Let the app check" else "Let the browser check"), onClick=toggle)
 tile Contact   = form(
-    input(bind=contact, type="email", id="contact"),
+    input(bind=contact, type="email", id="contact", aria-label="Email"),
     button(text="Send", type="submit"),
     novalidate=!strict, auto-complete="off")
 
