@@ -611,6 +611,7 @@ export { reportText, type TestResult } from "./testkit/expect.ts";
 export type { GenDesc } from "./testkit/generate.ts";
 export {
   type EnvDrift,
+  type RecordedRenderPanic,
   type ReplayApp,
   type ReplayEvent,
   type ReplayObserver,

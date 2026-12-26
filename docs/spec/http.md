@@ -275,7 +275,12 @@ it, is a literal. Its type is compared first, so `timeout: -5.5` is reported as
 a `Float`. A value computed any other way — a slot, a name bound by `let`,
 arithmetic such as `1 - 1`, a call such as `Duration.ms(0)`, a concatenation —
 is decided at run time, so one of the right type is accepted whatever it will
-hold.
+hold. A request that finds a `timeout` outside `1` to `2147483647`, or a
+`credentials` that is none of the three modes, is made with the default of
+[§6.9](#_6-9-default-settings) in its place, and `console.error` names the field
+and the value. Each request reads the field again, so each one made while the
+value stands logs it, an attempt `retry` makes included, and the first made after
+a reducer has corrected the slot uses it.
 
 ### 6.3.2 Global Handling of 401
 
@@ -333,7 +338,7 @@ An `effect ... cap=http.cancel` must declare `in=EffectId out=Unit`; any other s
 
 ### 6.4.1 Behavior
 
-- A cancel against an unknown / already-completed `EffectId` is a silent no-op (cancellation is an idempotent intent, not a contract violation), and records no `effect-cancel` step in the episode log ([runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)).
+- A cancel against an unknown / already-completed `EffectId` is a silent no-op (cancellation is an idempotent intent, not a contract violation), and the episode log records it as an `effect-cancel` step marked `"released": false` ([runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)). An id no emit can have yielded is a mistake rather than a late cancel, and a mount that listens is told of it: `kumiki dev` writes it to `console.warn`, and `kumiki run` prints it under the step ([runtime §10.3.12](./runtime.md#_10-3-12-reconcile-diagnostics)). A production mount, which does not listen, stays silent. A program holds no such id of its own making, since an `EffectId` comes only from an `emit`; it can hold one across a hot reload that renamed the effect or changed its policy, or from a host that wrote the slot.
 - The cancelled effect's `.err` reducer fires with `{status: 0, message: "aborted", body: None}` so the same `HttpError`-shaped path covers both abort and network failure. This normalization also applies to the automatic cancellations triggered by `policy=latest` / `policy=latest-per-key`. `status: 0` means no HTTP response arrived — the same value a timeout and a network failure report — and it is a value of `HttpStatus`, which admits it ([stdlib §2.1.3](./stdlib.md#_2-1-3-domain-types-provided-by-the-standard-library)), so a slot holding the `HttpError` accepts it.
 - An `HttpError`'s `body` is an `Option(Text)`. It is `Some` of the response's body text whenever a response arrived and its body was read: a status outside 2xx, and a 2xx whose body does not decode ([6.1.4](#_6-1-4-the-decoder-type)). An empty body is `Some("")`, not `None`. `body` is `None` when no response arrived — an abort, a cancellation, a timeout, a network failure, a request body that cannot be sent, all with `status: 0` — and when a response arrived but its body could not be read. That error keeps the response's own `status`, a 2xx's included, so a 2xx is not retried ([6.5](#_6-5-retry)), unless what stopped the read is the request's own cancellation or timeout: that is the `aborted` error above, whatever the status.
 - A cancel acts on the one request its id names. Any other request of the same effect that is in flight keeps running and delivers its own `.ok` / `.err`.

@@ -5,6 +5,7 @@ import {
   type EpisodeLogger,
   type EpisodeStep,
   isUnhandledPanic,
+  type PanicStep,
 } from "@kumikijs/runtime";
 
 type Options = {
@@ -205,7 +206,7 @@ export function installDevPanel(opts: Options): {
     const panic = committed.steps.find(isUnhandledPanic);
     if (panic) {
       if (overlay) return;
-      showOverlay("Kumiki panic", panic.message, panic.location ?? "", true);
+      showOverlay("Kumiki panic", panic.message, panicPlace(panic), true);
     } else if (overlayFromEpisode) {
       dismissOverlay();
     }
@@ -267,6 +268,11 @@ function safeStringify(v: unknown, indent: number): string {
   }
 }
 
+/** Where a panic step says it happened, with the tile a render panic is attributed to. */
+function panicPlace({ location = "", tile }: PanicStep): string {
+  return tile === undefined || tile === location ? location : `${location} in ${tile}`;
+}
+
 function formatStep(step: EpisodeStep): string {
   switch (step.kind) {
     case "reducer": {
@@ -286,11 +292,12 @@ function formatStep(step: EpisodeStep): string {
     case "effect-end":
       return `[effect-end] ${step.name} ${step.result} = ${safeStringify(step.value, 0)}`;
     case "effect-cancel":
-      return `[effect-cancel] ${step.targetId}`;
+      return `[effect-cancel] ${step.targetId || "EffectId.none"}${step.released === false ? "  (released nothing)" : ""}`;
     case "signal-update":
       return `[signal-update] dirty=[${step["dirty-slots"].join(",")}]`;
     case "panic": {
-      const where = step.location ? `  @ ${step.location}` : "";
+      const at = panicPlace(step);
+      const where = at ? `  @ ${at}` : "";
       return `[panic] ${step.message}${where}${isUnhandledPanic(step) ? "" : "  (handled)"}`;
     }
   }
