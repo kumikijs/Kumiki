@@ -78,6 +78,7 @@ import { nestedScopes } from "./nested-scopes.ts";
 import {
   armScope,
   checkArmsAfterNestedMatch,
+  checkMatchedType,
   checkPatternAgainstType,
   checkPatternBinds,
   matchedType,
@@ -529,7 +530,7 @@ export function checkTileExpr(
       return;
     case "TileMatch": {
       checkExpr(t.scrutinee, sym, errors, ctx);
-      const scrutType = matchedType(inferType(t.scrutinee, sym, ctx), t.arms, sym);
+      const scrutType = checkMatchedType(t, sym, errors, ctx);
       let patternsFit = true;
       checkArms(t.arms, ctx, (arm, inner) => {
         checkPatternBinds(arm.pattern, errors);

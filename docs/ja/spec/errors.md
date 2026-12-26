@@ -296,9 +296,11 @@ reducer 名がどの `reducer` 定義も指していない。名指す箇所は 
 
 ### E0104 `undef-effect` / `init-not-effect-call`
 
-`emit` の対象、または reducer が `on=<effect>.ok(…)` / `.err(…)` で待ち受ける effect が、未定義の effect を指している。セレクタの綴りを間違えると、その reducer は誰も生成しない結果を待ち続けることになり、完了しない effect と区別がつかない。`app.init` のエントリも同じ経路で検証される — 文法上これは effect 呼び出しであり（[§1.12](./language.md#_1-12-アプリエントリ-app)）、ケイパビリティ検査も引数型検査も同様に適用され、組み込み effect（`toast` / `navigate` / `log` 等）も同じく使える。テストの `given.event.type` を effect の結果として書いたもの（`type: persist.err`）も、トリガと同じくその effect を名指し、effect の名前の位置で同じ検査を受ける（[テスト §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)）。この検査が無ければ、そこで綴りを間違えた effect や改名された effect も `ok` になっていた。
+`emit` の対象、または reducer が `on=<effect>.ok(…)` / `.err(…)` で待ち受ける effect が、未定義の effect を指している。セレクタの綴りを間違えると、その reducer は誰も生成しない結果を待ち続けることになり、完了しない effect と区別がつかない。`app.init` のエントリも同じ経路で検証される — 文法上これは effect 呼び出しであり（[§1.12](./language.md#_1-12-アプリエントリ-app)）、ケイパビリティ検査も引数型検査も同様に適用され、組み込み effect（`toast` / `navigate` / `log` 等）も同じく使える。テストの `given.event.type` を effect の結果として書いたもの（`type: persist.err`）も、トリガと同じくその effect を名指し、effect の名前の位置で同じ検査を受ける（[テスト §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)）。この検査が無ければ、そこで綴りを間違えた effect や改名された effect も `ok` になっていた。テストの `mocks` のキーも effect を名指す。プログラムが宣言したものでも[標準 effect](./stdlib.md#_2-6-標準-effect) でもよく（[テスト §8.5](./testing.md#_8-5-effect-mock)）、メッセージは専用のものになる。
 
 > `Reference to undefined effect "<name>"`
+>
+> `Mock targets undefined effect "<name>"`
 
 init エントリは名前が大文字で始まるかどうかによらず effect を呼び出すので、大文字始まりの名前を括弧付きで書いたもの（`Audit(0)`、`Audit()`）は `emit` の後と同じくその名前の effect であり、effect を名指さないものは `Some(1)` も含めて `nope(1)` と同じく `undef-effect` になる。そもそも呼び出しですらない init エントリは、裸で書いた名前（`Audit`、`None`、`load`）も含めて kind `init-not-effect-call` になる。コード生成には落とす先が無く、この診断が無かった頃は init 配列に `null` を出力し、dispatcher が mount 時にそこから `.effect` を読んで、位置情報の無い生の `TypeError` でアプリが死んでいた。
 
@@ -1659,6 +1661,25 @@ fn f(x: Color, y: Size) -> Int = match x with | Red -> match y with | Small -> 1
 
 **修正**：メッセージのとおりに内側の `match` を閉じて、arm を外側の `match` のものにするか、内側のための arm だったならその arm を削除する。
 
+### W0220 `unproven-type-match` (warning)
+
+型が宣言された場所に値が置かれ、2 つの型の比較は不一致を見つけなかったが、最後まで進まずに打ち切られた。打ち切った先に不一致があるかもしれない。これが起きるのは、一方が型引数を段ごとに深く入れ子にする汎化型を適用している、異なる 2 つの型の間だけである。段ごとにまだ出会っていない型の組になり、比較が数える段数には上限がある（[言語 §1.3.6](./language.md#_1-3-6-不変条件)）。
+
+```kumiki
+type G(T) = Leaf(T) | Node(G(List(T)))
+type H(T) = Leaf(T) | Node(H(List(T)))
+
+fn convert(g: G(Int)) -> H(Int) = g
+```
+
+では、`G(Int)` と `H(Int)` は比較したすべての段で一致するが、常に次の段がある。
+
+> `Cannot prove that <actual> fits <declared>: they nest their type arguments deeper at every level, and comparing them stopped after 64 levels with no mismatch found`
+
+誤りは見つかっていないので、これは警告である。値は合うものとして扱われ、プログラムはビルドされる。[E0201](#e0201-type-mismatch) や [E0202](#e0202-emit-arg-type-mismatch) が出る場所ならどこでも、値の位置で報告され、手で見比べるべき 2 つの型を示す。上限より前に出会った不一致は、ほかの 2 つの型の場合と同じく、そのエラーになる。分岐やリストの要素に宣言された型がないときは互いに比べられ、最初のものとの比較が打ち切られた分岐や要素は、最初のものの型を与えられたうえで、同じ文面で報告される。すべての arm のタグを持つ union として読まれた scrutinee と、フラグメントの答える型として読まれた `fold` の初期値も同様である。
+
+**修正**：両方の場所を 1 つの汎化型で宣言する。同じ汎化型の 2 つの適用は型引数どうしで比べられ、必ず終わる。2 つを別の型にしておきたい場合は、すべての段で一致することを手で確かめる。
+
 ### E0231 `reserved-type-name`
 
 どのプログラムでもすでに型を意味している名前で `type` を宣言している。宣言の位置で、宣言ごとに 1 件報告する。予約された名前は型検査器自身の表であり、3 つのグループに分かれる。メッセージはグループを名指す：
@@ -2086,7 +2107,7 @@ test typo-section =
 
 - `File` または `EffectId`。`File` はプラットフォームから、`EffectId` は `emit` から来るものであり、どちらにも作り出せる値が無い。`FormData` は `FileV` バリアントを通じてそれを含む。
 - 有限の値を持たない再帰型——中に自分自身をもう 1 つ入れなければ作れない型。下の `Inf` がそれである。終わり方を持つ再帰型——再帰ペイロードを持たないバリアント、あるいはそれを包む `Option` やコレクション——は、深さを制限して生成する。
-- 型引数を深く入れ子にするジェネリック（[言語 §1.3.6](./language.md#_1-3-6-invariants)）。`type Grow(T) = Stop | Deeper(Grow(List(T)))` は `T` を `List(T)` として戻すので、`Grow(Int)` は `Grow(List(Int))` を含み、それは `Grow(List(List(Int)))` を含む。1 段ごとに新しい型になり、戻ってくる先の body が 1 つも無い。型引数を入れ替えたり巡回させたりするだけのジェネリック（`type Alt(A, B) = Nil | Cons(A, Alt(B, A))`）が出会う適用は有限個で、それぞれへ戻ってくる。別の引数で再び出会う適用はそれ自体 1 つの型であり、一度だけ入る。body が保持しない型引数にはジェネレータが要らない：`type Tag(T) = {name: Text}` は `Tag(File)` を作る。
+- 型引数を深く入れ子にするジェネリック（[言語 §1.3.6](./language.md#_1-3-6-不変条件)）。`type Grow(T) = Stop | Deeper(Grow(List(T)))` は `T` を `List(T)` として戻すので、`Grow(Int)` は `Grow(List(Int))` を含み、それは `Grow(List(List(Int)))` を含む。1 段ごとに新しい型になり、戻ってくる先の body が 1 つも無い。型引数を入れ替えたり巡回させたりするだけのジェネリック（`type Alt(A, B) = Nil | Cons(A, Alt(B, A))`）が出会う適用は有限個で、それぞれへ戻ってくる。別の引数で再び出会う適用はそれ自体 1 つの型であり、一度だけ入る。body が保持しない型引数にはジェネレータが要らない：`type Tag(T) = {name: Text}` は `Tag(File)` を作る。
 - 値を残さない refinement。重ねた refinement は互いを狭める——境界は 2 つのうち厳しい方、`one-of` は他が通す値だけを残し、`email` / `url` / `uuid` は他が許す長さで作る——ので、全体を通る値が無い重ね方は拒否される：`Int where positive where negative`、`Text where len-gt(5) where len-lt(3)`、`Text where email where url`、`Text where uuid where len-gt(36)`（uuid は 36 文字、email と url は 5 文字以上）、あるいは列挙したどの値も他の refinement が拒否する `one-of`。
 
 ```kumiki invalid
