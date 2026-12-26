@@ -163,6 +163,8 @@ export type TileNode = (
     }
 ) & {
   readonly key?: string;
+  /** Siblings with one `alike` may take each other's element; their `key`s still tell them apart. */
+  readonly alike?: string;
 };
 
 export type TileProps = Record<string, unknown> & {

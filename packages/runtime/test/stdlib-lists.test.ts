@@ -206,6 +206,20 @@ describe("loopKeys", () => {
     expect(_stdlibCore.loopKeys([{ _tag: "x", b: "y" }], "App_0")).toEqual(["App_0|1|x"]);
   });
 
+  it.each<[string, unknown, string | undefined]>([
+    ["a scalar", 7, "L||7"],
+    ["a variant with no payload", { _tag: "Open" }, "L||Open"],
+    ["a List of scalars", [1, [2]], "L||[1, [2]]"],
+    ["a record", { id: 1 }, undefined],
+    ["a variant with a payload", { _tag: "Open", _0: 1 }, undefined],
+    ["a Tuple holding a record", [1, { id: 1 }], undefined],
+    ["a List holding a variant with a payload", [{ _tag: "Some", _0: 1 }], undefined],
+  ])("marks %s alike to its equals only when its key shows all of it", (_, x, alike) => {
+    const [first, second] = _stdlibCore.loopMarks([x, x], "L");
+    expect([first?.alike, second?.alike]).toEqual([alike, alike]);
+    expect(first?.key).not.toBe(second?.key);
+  });
+
   describe("a record, Map or Set inside a List or Tuple element adds nothing to its key", () => {
     const keyOf = (x: unknown) => _stdlibCore.loopKeys([x], "L")[0];
 

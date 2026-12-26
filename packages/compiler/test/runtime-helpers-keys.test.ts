@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { RUNTIME_HELPERS } from "../src/codegen/runtime-helpers.ts";
 
-type Node = { kind: string; key?: string; text?: string };
+type Node = { kind: string; key?: string; alike?: string; text?: string };
 type Tree = Node | null | undefined | Tree[];
 
-const { _wk, _children, _named } = new Function(
-  `${RUNTIME_HELPERS}\nreturn { _wk, _children, _named };`,
+const { _wk, _lk, _place, _children, _named } = new Function(
+  `${RUNTIME_HELPERS}\nreturn { _wk, _lk, _place, _children, _named };`,
 )() as {
   _wk: (node: Tree, key: unknown) => Tree;
+  _lk: (node: Tree, mark: { key: string; alike?: string }) => Tree;
+  _place: (nodes: Tree, place: number) => Tree;
   _children: (...xs: Tree[]) => Node[];
   _named: (node: Tree, name: string) => Tree;
 };
@@ -124,6 +126,57 @@ describe("_wk", () => {
 
   it("drops a null entry of a list rather than keying it", () => {
     expect(keys(_wk([null, { ...t("a"), key: "a" }], "k"))).toEqual(['["k","a"]']);
+  });
+});
+
+describe("_lk", () => {
+  const identity = (tree: Tree): unknown =>
+    (tree as Node[]).map(({ key, alike }) => ({ key, alike }));
+
+  /** The mark of the `n`th element showing `shown` in `loop`, and of one that shows only a part. */
+  const mark = (loop: string, n: number, shown: unknown) => ({
+    key: `${loop}|${n}|${shown}`,
+    alike: `${loop}||${shown}`,
+  });
+  const partial = (loop: string, n: number) => ({ key: `${loop}|${n}|` });
+
+  it("gives a node the key and the `alike` of its element", () => {
+    expect([_lk(t("a"), mark("App_0", 2, 7)), _lk(t("b"), partial("App_0", 2))]).toEqual([
+      { kind: "text", text: "a", key: "App_0|2|7", alike: "App_0||7" },
+      { kind: "text", text: "b", key: "App_0|2|", alike: undefined },
+    ]);
+  });
+
+  it("keeps the key of an element that shows only a part when it composes `alike`", () => {
+    const inner = [_lk(t("a"), mark("App_1", 1, "milk"))];
+    expect(identity(_lk(inner, partial("App_0", 2)))).toEqual([
+      { key: '["App_0|2|","App_1|1|milk"]', alike: '["App_0|2|","App_1||milk"]' },
+    ]);
+  });
+
+  it("composes `alike` as it composes the key, through each list", () => {
+    const inner = [_lk(t("a"), mark("App_1", 2, 5)), { ...t("b"), key: "own" }, t("c")];
+    expect(identity(_lk(inner, mark("App_0", 3, 7)))).toEqual([
+      { key: '["App_0|3|7","App_1|2|5"]', alike: '["App_0||7","App_1||5"]' },
+      { key: '["App_0|3|7","own"]', alike: '["App_0||7","own"]' },
+      { key: '["App_0|3|7",2]', alike: '["App_0||7",2]' },
+    ]);
+    expect(identity(_wk(inner, "k"))).toEqual([
+      { key: '["k","App_1|2|5"]', alike: '["k","App_1||5"]' },
+      { key: '["k","own"]', alike: undefined },
+      { key: '["k",2]', alike: undefined },
+    ]);
+    expect(identity(_place([inner[0] as Tree], 4))).toEqual([
+      { key: '[4,"App_1|2|5"]', alike: '[4,"App_1||5"]' },
+    ]);
+  });
+
+  it("drops the mark of a node an author's key names", () => {
+    expect(_wk(_lk(t("a"), mark("App_0", 1, 7)), "k")).toEqual({
+      kind: "text",
+      text: "a",
+      key: "k",
+    });
   });
 });
 

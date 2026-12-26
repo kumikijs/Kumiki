@@ -1,4 +1,4 @@
-import { StepRefusal } from "./control-check.ts";
+import { ActionNotRun, StepRefusal } from "./control-check.ts";
 
 // `chooseOption` closes over nothing, so the browser tier can hand it to `Locator.evaluate`: both
 // tiers then find the option a `{choose}` step takes by this one rule.
@@ -58,6 +58,6 @@ export function refuseChoice(
   where: string,
   value: string,
 ): asserts choice is ChosenOption {
-  if ("fault" in choice) throw new Error(choice.fault);
+  if ("fault" in choice) throw new ActionNotRun(choice.fault);
   if (choice.disabled) throw new OptionRefusal(where, value);
 }

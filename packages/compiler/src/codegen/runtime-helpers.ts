@@ -33,10 +33,15 @@ function _named(node, name) {
 // A \`for\` whose nodes read its key renders through this, so a nest of them adds one
 // call and one function to the module a level, as deep as the parser lets them nest.
 function _loop(loop, xs, render) {
-  const keys = _s.loopKeys(xs, loop);
-  return xs.map((x, i) => render(x, keys[i]));
+  const marks = _s.loopMarks(xs, loop);
+  return xs.map((x, i) => render(x, marks[i]));
 }
-function _wk(node, key) {
+// \`alike\` is what equal elements share where their keys tell them apart, so whichever of their
+// nodes the reconciler moves the least for may take another's element.
+function _lk(node, mark) {
+  return _wk(node, mark.key, mark.alike);
+}
+function _wk(node, key, alike) {
   if (node === null || node === undefined) return node;
   if (key === undefined || key === null || key === "") {
     throw new Error(
@@ -46,11 +51,14 @@ function _wk(node, key) {
     );
   }
   if (Array.isArray(node)) {
-    return _children(node).map((n, i) =>
-      _wk(n, JSON.stringify([key, ...(typeof n.key === "string" ? _keySegments(n.key) : [i])])),
-    );
+    return _children(node).map((n, i) => {
+      const under = (list, own) =>
+        JSON.stringify([list, ...(typeof own === "string" ? _keySegments(own) : [i])]);
+      const loose = alike !== undefined || n.alike !== undefined;
+      return _wk(n, under(key, n.key), loose ? under(alike ?? key, n.alike ?? n.key) : undefined);
+    });
   }
-  return { ...node, key: key };
+  return { ...node, key, alike };
 }
 // The place is a number, so no explicit key, which is always a string, can equal it.
 function _place(nodes, place) {
