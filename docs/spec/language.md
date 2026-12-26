@@ -677,7 +677,8 @@ issue.copy(status=Done, priority=High)
 | `$el` | the `{...}` props of the tile that fired the event |
 | `$event` | the event payload |
 | `$route` | the Route at route.enter / route.leave / route.error, and in a link's prefetch target — nowhere else ([Routing §3.4](./routing.md#_3-4-route-lifecycle)). Any other reducer reads the `route` slot |
-| `$now` | the current time |
+
+No other `$` name is bound. The current time is `now` ([stdlib.md §2.4.2](./stdlib.md#_2-4-2-time)), so `$now` is an undefined reference (**E0103**).
 
 > **An `effect-event` trigger cannot bind these names.** The compiler declares `$el`, `$event` and `$route` in every reducer body, seeded from whatever the trigger's payload carries — so a bind that takes one of them is a second declaration of the same name, and `on=load.ok($el, _)` is **E0121**. The numbered binds stay bindable; nothing else declares one.
 

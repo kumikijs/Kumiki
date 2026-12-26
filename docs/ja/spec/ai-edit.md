@@ -373,34 +373,51 @@ done
 
 ## 9.7 MCP サーバ {#_9-7-mcp-server}
 
-Kumiki は Model Context Protocol サーバとして起動でき、AI エージェントから直接 tool 呼び出しできる：
+`@kumikijs/mcp` は stdio で動く Model Context Protocol サーバで、AI エージェントから直接 tool 呼び出しできる：
 
 ```bash
-kumiki mcp serve --store ./project.kumiki-store
+npx @kumikijs/mcp
 ```
 
-提供される tools：
+サーバは特定のファイルに結び付かない。プログラムを扱う tool は呼び出しごとに `.kumiki` ファイルの `path` を受け取り、`path` を省略できる tool は `path` かプログラムのテキスト `source` のどちらかを受け取る。
+
+提供される tools（`?` の付いた引数は省略できる）：
+
+<!-- tools:start -->
 
 | tool name | 引数 | 戻り値 |
 |---|---|---|
-| `kumiki_view` | `selector: string, with_deps?: bool` | 定義テキスト |
-| `kumiki_list` | `layer?: string` | 定義名リスト |
-| `kumiki_add` | `layer, name, body, file?: string` | op-id |
-| `kumiki_replace` | `qname, body` | op-id |
-| `kumiki_edit` | `qname, patch` | op-id |
-| `kumiki_rename` | `qname, new_name` | op-id |
-| `kumiki_remove` | `qname, cascade?: bool` | op-id + 削除された定義名（[§9.4.1](#_9-4-1-pre-check-at-op-issuance)） |
-| `kumiki_check` | `scope?: string` | 診断リスト（JSON）。各要素の `severity` は `"error"` か `"warning"` で、省略されない。`kumiki fix` が修正の判断に使うフィールドも、設定されていれば載る（[エラー](./errors.md#エラーの形)） |
-| `kumiki_fix` | `error_code, apply?: bool` | patch (JSON) |
-| `kumiki_refs` | `qname` | 参照元リスト |
-| `kumiki_history` | `qname` | op 履歴 |
-| `kumiki_episode` | `episode_id` | episode log |
+| `kumiki_check` | `source?: string, path?: string, capabilities?: string[], strictA11y?: bool, strictIcons?: bool, strictSelectorId?: bool` | 診断リスト（JSON）。各要素の `severity` は `"error"` か `"warning"` で、省略されない。`kumiki fix` が修正の判断に使うフィールドも、設定されていれば載る（[エラー](./errors.md#エラーの形)） |
+| `kumiki_build` | `source?: string, path?: string, includeJs?: bool, capabilities?: string[]` | サイズの要約。`includeJs` なら生成された JS。コンパイルの警告があれば続けて返す |
+| `kumiki_smoke` | `source?: string, path?: string, capabilities?: string[]` | `kumiki smoke` の判定（[テスト](./testing.md)）。コンパイルの警告があれば続けて返す |
+| `kumiki_run_scenario` | `scenario: object, source?: string, path?: string, capabilities?: string[]` | `kumiki run` のステップごとの trace（[テスト](./testing.md)）。コンパイルの警告があれば続けて返す |
+| `kumiki_test` | `path: string, filter?: string, capabilities?: string[]` | ファイルの `test` 定義の合否レポート（JSON）。コンパイルの警告があれば続けて返す |
+| `kumiki_fix` | `path: string, apply?: bool, only?: string, capabilities?: string[]` | 診断を 1 行に 1 つ。修復がある診断には、字下げした `fix: …` の行でその修復が続く。`apply` なら書き込んだ内容と残った診断（JSON）。`only` は対象を 1 つのコードに絞る |
+| `kumiki_auto_patch` | `path: string, testName: string, apply?: bool, capabilities?: string[]` | 失敗しているそのテストからファイルを修復した結果（JSON）。提案・書き込み・拒否のどれになったかは `status` が示す |
+| `kumiki_list` | `path: string, layer?: string` | 定義名リスト |
+| `kumiki_view` | `path: string, name: string, withDeps?: bool` | 定義テキスト |
+| `kumiki_refs` | `path: string, name: string` | 参照元リスト |
+| `kumiki_add` | `path: string, layer: string, name: string, body: string, file?: string` | op-id |
+| `kumiki_replace` | `path: string, name: string, body: string` | op-id + 落とされた節と型引数 |
+| `kumiki_edit` | `path: string, name: string, patch: object` | op-id |
+| `kumiki_rename` | `path: string, name: string, newName: string` | op-id |
+| `kumiki_remove` | `path: string, name: string, cascade?: bool` | op-id + 削除された定義名（[§9.4.1](#_9-4-1-pre-check-at-op-issuance)） |
+| `kumiki_history` | `path: string, name: string` | op 履歴 |
+| `kumiki_episode` | `path: string, episodeId: string` | その id の episode（JSON） |
+| `kumiki_episode_list` | `path: string, limit?: number` | 直近の episode の要約。新しい順（`limit` を省くと 20 件） |
+| `kumiki_episode_tail` | `path: string, n?: number` | 直近の episode の全体。新しい順（`n` を省くと 5 件） |
 | `kumiki_skills_list` | — | スキルの一覧。1 行に 1 つ、`name  description` の形（§9.2.6） |
 | `kumiki_skills_get` | `name: string` | そのスキルに対して `kumiki skills get` が出力するもの（§9.2.6） |
 | `kumiki_explain` | `code: string` | そのコードに対して `kumiki explain` が出力するもの（§9.2.6） |
 | `kumiki_spec_list` | — | 仕様文書の一覧。1 行に 1 つ（§9.2.6） |
 | `kumiki_spec_get` | `doc: string` | その文書に対して `kumiki spec` が出力するもの（§9.2.6） |
 | `kumiki_spec_search` | `query: string` | クエリを含む仕様の行。`doc:line  text` の形 |
+
+<!-- tools:end -->
+
+定義の `name` は修飾名 `<layer>.<name>`（`slot.count`）である。`kumiki_add` は `layer` と並べて修飾なしの名前（`count`）を受け取り、`kumiki_rename` の `newName` も修飾なしである。
+
+`capabilities` は、`app.caps` に書けるプロジェクト登録の capability である（[標準 capability](./stdlib.md#_2-5-standard-capabilities)）。省略すると、`path` の位置かその上で最も近い `kumiki.caps.json` が登録するものになり、`source` では空になる。
 
 `kumiki_list`・`kumiki_view`・`kumiki_replace`・`kumiki_edit`・`kumiki_rename`・`kumiki_remove` は、同名の CLI verb と同じく、定義を最初のトークンから最後のトークンまでとして扱う（§9.2.1・§9.2.2）。
 
