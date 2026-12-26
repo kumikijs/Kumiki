@@ -37,5 +37,5 @@ tile App   = column(text("note=" + note), text("saved=" + saved), Write) {pad: "
 
 app HotUpdateAfterDisposeThrows
     caps   = [storage.write]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

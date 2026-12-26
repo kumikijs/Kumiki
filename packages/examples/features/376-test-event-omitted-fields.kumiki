@@ -47,7 +47,7 @@ tile Broken = column(when(armed, text("secret: " + secret.get)), Status)
 
 app TestEventOmittedFields
     caps   = []
-    routes = {"/" -> Status, "/boom" -> Status, "/broken" -> Broken, "/404" -> Status}
+    routes = {"/" -> Status, "/boom" -> Status, "/broken" -> Broken}
     init   = []
 
 test panic-with-no-event =

@@ -7,19 +7,25 @@ import { seedLines } from "./helpers/files.ts";
 const at = (e: { code: string; pos: { line: number; col: number } }): string =>
   `${e.code}@${e.pos.line}:${e.pos.col}`;
 
-/** A reducer that reads `v` a line before the `if` branch that declares it (E0103 names where). */
-const READ_BEFORE_IF = [
+/** A `link` whose `text=` the positional content shadows: the repair takes the line it is on out. */
+const SHADOWED = ['tile App = column(B, link(to="/", "home",', '    text="hidden"))'] as const;
+const UNSHADOWED = ['tile App = column(B, link(to="/", "home"))'] as const;
+
+/** Under `app`, a reducer that reads `v` a line before the `if` branch that declares it (E0103 names where). */
+const readBeforeIf = (app: readonly string[]): string[] => [
   'slot seen  : Text = ""',
   'slot other : Text = ""',
   "slot flag  : Bool = true",
   'tile B = button(text="x")',
-  "tile App = column(B)",
+  ...app,
   "reducer r on=ui.click(B)",
   "    do= seen := v",
   '        if flag then { let v = "a"  other := v }',
   "app A",
   "    caps   = []",
-] as const;
+  '    routes = {"/" -> App}',
+  "    init   = []",
+];
 
 describe("a diagnostic a repair merely moved is not an introduced one", () => {
   it("along its line — the repair is shorter than what it replaced", () => {
@@ -43,12 +49,11 @@ describe("a diagnostic a repair merely moved is not an introduced one", () => {
     expect(result.remaining.map(at)).toEqual(["E0103@2:57"]);
   });
 
-  it("down the file — the repair inserts lines above it", () => {
+  it("up the file — the repair takes a line out above it", () => {
     const file = seedLines([
-      'slot seen : Text = ""',
-      'reducer clicked on=ui.click(B) do= seen := "x"',
       'tile B = button(text="go")',
-      "tile App = column(B, text(nowhere))",
+      ...SHADOWED,
+      "tile Below = text(nowhere)",
       "app A",
       "    caps   = []",
       '    routes = {"/" -> App}',
@@ -59,17 +64,17 @@ describe("a diagnostic a repair merely moved is not an introduced one", () => {
 
     expect(result.applied).toBe(1);
     expect(result.regressionBlocked).toBeUndefined();
-    expect(readFileSync(file, "utf8")).toContain('"/404" -> NotFound');
-    expect(result.remaining.map(at)).toEqual(["E0103@6:27"]);
+    expect(readFileSync(file, "utf8")).toContain(UNSHADOWED[0]);
+    expect(result.remaining.map(at)).toEqual(["E0103@3:19"]);
   });
 
-  it("down the file — an E0227 that says a nested match takes the arms after it", () => {
+  it("up the file — an E0227 that says a nested match takes the arms after it", () => {
     const file = seedLines([
+      'tile B = button(text="go")',
+      ...SHADOWED,
       "type Color = Red | Green | Blue",
       "type Size = Small | Large",
       "fn f(x: Color, y: Size) -> Int = match x with | Red -> match y with | Small -> 1 | other -> 3",
-      'tile B = button(text="go")',
-      "tile App = column(B)",
       "app A",
       "    caps   = []",
       '    routes = {"/" -> App}',
@@ -80,7 +85,7 @@ describe("a diagnostic a repair merely moved is not an introduced one", () => {
 
     expect(result.applied).toBe(1);
     expect(result.regressionBlocked).toBeUndefined();
-    expect(readFileSync(file, "utf8")).toContain('"/404" -> NotFound');
+    expect(readFileSync(file, "utf8")).toContain(UNSHADOWED[0]);
     expect(result.remaining.map(at)).toEqual(["E0227@5:34"]);
   });
 
@@ -107,11 +112,11 @@ describe("a diagnostic a repair merely moved is not an introduced one", () => {
 
   it.each([
     {
-      move: "down the file",
-      lines: [...READ_BEFORE_IF, '    routes = {"/" -> App}', "    init   = []"],
-      repaired: '"/404" -> NotFound',
-      remaining: ["E0103@9:17"],
-      declared: "declared later, at 10:28,",
+      move: "up the file",
+      lines: readBeforeIf(SHADOWED),
+      repaired: UNSHADOWED[0],
+      remaining: ["E0103@7:17"],
+      declared: "declared later, at 8:28,",
     },
     {
       move: "along its line",
@@ -166,12 +171,8 @@ describe("a diagnostic a repair uncovers is not an introduced one", () => {
 });
 
 describe("a diagnostic the repair introduced is refused, whatever its message names", () => {
-  const readBefore = [...READ_BEFORE_IF, '    routes = {"/" -> App}', "    init   = []"];
-  const repaired = [
-    ...READ_BEFORE_IF,
-    '    routes = {"/" -> App, "/404" -> App}',
-    "    init   = []",
-  ];
+  const readBefore = readBeforeIf(SHADOWED);
+  const repaired = readBeforeIf(UNSHADOWED);
   /** Two E0213s whose messages differ only in the count each call got. */
   const miscounted = [
     "slot n : Int = 0",
@@ -190,7 +191,7 @@ describe("a diagnostic the repair introduced is refused, whatever its message na
     {
       name: "a second one, the same but for the position it names",
       before: readBefore,
-      reported: ["E0103@7:17", "E0001@9:1"],
+      reported: ["E0129@6:5", "E0103@8:17"],
       after: [
         ...repaired,
         "reducer r2 on=ui.click(B)",
@@ -202,7 +203,7 @@ describe("a diagnostic the repair introduced is refused, whatever its message na
     {
       name: "one whose words changed along with its position",
       before: readBefore,
-      reported: ["E0103@7:17", "E0001@9:1"],
+      reported: ["E0129@6:5", "E0103@8:17"],
       after: repaired.map((line) => line.replace("if flag then {", "for item in [1] {")),
       introduced: ["E0103@7:17"],
     },

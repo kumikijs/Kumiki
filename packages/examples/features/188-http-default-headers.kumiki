@@ -60,5 +60,5 @@ tile App = column(LoadBtn, RenameBtn, FeedBtn, ReadmeBtn, text("status: " + stat
 
 app HttpDefaultHeaders
     caps   = [http.get, http.patch]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

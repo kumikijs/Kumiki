@@ -37,7 +37,7 @@ tile App = column(
 
 app TupleProperty
   caps   = []
-  routes = {"/" -> App, "/404" -> App}
+  routes = {"/" -> App}
   init   = []
 
 test put-keeps-the-pair =

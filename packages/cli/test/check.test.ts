@@ -125,12 +125,12 @@ describe("kumiki check: a program needs exactly one app", () => {
     const missingApp = runCli(["check", seed(NO_APP), "--refs"]);
     expect(missingApp.code).toBe(1);
     expect(missingApp.stderr).toContain("error E0003 missing-app");
-    const no404 = seed(
-      'tile App = column(heading("v"))\napp A caps=[] routes={"/" -> App} init=[]\n',
+    const redirect404 = seed(
+      'tile App = column(heading("v"))\napp A caps=[] routes={"/" -> App, "/404" ->> "/"} init=[]\n',
     );
-    const missing404 = runCli(["check", no404, "--types"]);
-    expect(missing404.code).toBe(1);
-    expect(missing404.stderr).toContain("error E0001 missing-404");
+    const redirected = runCli(["check", redirect404, "--types"]);
+    expect(redirected.code).toBe(1);
+    expect(redirected.stderr).toContain("error E0001 404-is-redirect");
   });
 
   it("reports a method on an undefined name wherever the name is left out", spawns(4), () => {

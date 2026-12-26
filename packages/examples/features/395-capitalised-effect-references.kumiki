@@ -42,7 +42,7 @@ tile App = column(AddForm, ClearBtn, text("items: " + items.join(", ")))
 
 app CapitalisedEffectReferences
     caps   = [storage.write]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test adding-persists-the-list =

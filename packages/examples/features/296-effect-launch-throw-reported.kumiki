@@ -43,5 +43,5 @@ tile App = column(
 
 app LaunchThrowReported
     caps   = [log.write]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

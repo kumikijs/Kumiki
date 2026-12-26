@@ -23,7 +23,7 @@ tile App    = column(heading("Draft"), text("answer: " + answer), text("edits: "
 
 app ConfirmInAppInit
     caps   = [notification.show]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = [confirm({title: "Resume the draft?", onYes: resume, onNo: startOver})]
 
 test ask-names-both-reducers =

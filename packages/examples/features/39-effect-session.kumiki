@@ -37,5 +37,5 @@ tile App = column(DraftInput, StatusLine) {pad: "lg", gap: "md"}
 
 app EffectSession
     caps   = [session.read, session.write]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

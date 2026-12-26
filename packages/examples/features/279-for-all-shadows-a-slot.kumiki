@@ -31,7 +31,7 @@ tile App = column(heading("Count: " + count.show + " / " + n.show), row(DecBtn, 
 
 app ForAllShadowsASlot
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test inc-dec-roundtrips =

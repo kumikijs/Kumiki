@@ -64,5 +64,5 @@ tile App
 
 app StringFormatting
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

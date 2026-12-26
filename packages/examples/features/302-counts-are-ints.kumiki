@@ -45,7 +45,7 @@ tile App = column(
 
 app CountsAreInts
     caps   = [http.get]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test once =

@@ -90,7 +90,7 @@ tile App = column(
 
 app OneKeyPerValue
   caps   = []
-  routes = {"/" -> App, "/404" -> App}
+  routes = {"/" -> App}
   init   = []
 
 # The expected state is a Map literal with record keys, compared with the Map

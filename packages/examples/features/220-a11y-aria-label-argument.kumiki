@@ -31,5 +31,5 @@ tile About = column(text("About this app"), BackProp) {pad: "lg", gap: "md"}
 
 app A11yAriaLabelArgument
   caps   = []
-  routes = {"/" -> Home, "/about" -> About, "/404" -> Home}
+  routes = {"/" -> Home, "/about" -> About}
   init   = []

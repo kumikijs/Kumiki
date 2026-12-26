@@ -32,7 +32,7 @@ reducer clear on=ui.click(ClearBtn) do=
 
 app CaughtPanicInAReplay
     caps   = []
-    routes = {"/" -> Home, "/reports/*" -> Shell, "/404" -> Home}
+    routes = {"/" -> Home, "/reports/*" -> Shell}
     init   = []
 
 test replay-renders-nothing =

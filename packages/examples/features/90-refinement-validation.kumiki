@@ -86,7 +86,7 @@ tile App = column(
 
 app RefinementValidation
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 # The reducer-test tier applies the same rule with no DOM in sight: a refused

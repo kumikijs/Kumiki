@@ -44,8 +44,6 @@ kumiki fix app.kumiki --apply  # apply them
 - **names**: the closest existing name for an undefined effect, reducer, tile, type, variant,
   slot, fn, timer, theme, motion or qualifier;
 - **a missing capability** (`E0301`): adds it to `app.caps`;
-- **a missing `/404` route** (`E0001`): adds `"/404" -> NotFound`, and defines the tile when
-  there is none;
 - **a section of a test's `given` / `expect`** (`E0714`): renames the key to the one close section;
 - **a `for` over a `Map` / `Set`** (`E0218`): appends `.keys` / `.to-list`;
 - **`$route` in a reducer whose trigger binds none** (`E0119`): reads `route` instead;

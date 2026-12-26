@@ -53,5 +53,5 @@ tile App = column(
 
 app OverlayKeyedLayers
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

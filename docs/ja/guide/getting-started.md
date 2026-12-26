@@ -30,7 +30,7 @@ tile App    = column(heading("Count: " + count.show), IncBtn)
 
 app Counter
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 ```
 

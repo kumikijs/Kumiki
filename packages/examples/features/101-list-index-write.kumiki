@@ -77,7 +77,6 @@ app ListIndexWrite
         "/"             -> App,
         "/outside"      -> App,
         "/negative"     -> App,
-        "/read-outside" -> App,
-        "/404"          -> App
+        "/read-outside" -> App
     }
     init   = []

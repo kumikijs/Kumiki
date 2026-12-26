@@ -332,7 +332,7 @@ ${APP_A}`,
     expect(readFileSync(file, "utf8")).toBe(source.replace("$route.path", "route.path"));
   });
 
-  it("suggests did-you-mean for an undef slot plus the missing /404, and --apply leaves it clean", () => {
+  it("suggests did-you-mean for an undef slot, and --apply leaves it clean", () => {
     const file = seed(`type N = nominal Int where between(0, 999)
 slot count : N = 0
 reducer inc on=ui.click(IncBtn) do= conut := conut + 1
@@ -345,7 +345,6 @@ app Counter
 `);
     const descs = descriptionsOf(file);
     expect(descs.some((d) => d.includes(`replace "conut" with "count"`))).toBe(true);
-    expect(descs.some((d) => d.includes(`"/404" -> NotFound`))).toBe(true);
     fixCmd(file, true);
     expect(check(load(file).program)).toEqual([]);
   });
@@ -1412,10 +1411,10 @@ ${APP_A}`;
 describe("applyFixPlan: regression gate", () => {
   it("clean patch: writes through and reports not-blocked", () => {
     const file = seed(
-      'tile App = heading("hi")\napp A\n    caps   = []\n    routes = {"/" -> App}\n    init   = []\n',
+      'tile App = heading("hi")\napp A\n    caps   = []\n    routes = {"/" -> Ap}\n    init   = []\n',
     );
     const before = readFileSync(file, "utf8");
-    const result = applyFixPlan(file, "E0001");
+    const result = applyFixPlan(file, "E0105");
     expect(result.regressionBlocked).toBeFalsy();
     expect(result.applied).toBeGreaterThan(0);
     expect(readFileSync(file, "utf8")).not.toBe(before);

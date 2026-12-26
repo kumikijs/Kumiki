@@ -27,7 +27,6 @@ import {
   type SkipReason,
 } from "./patch.ts";
 import {
-  append404Route,
   appendAppCap,
   identifierAt,
   removeContentArg,
@@ -329,28 +328,6 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
       return {
         description: `add capability "${cap}" to app.caps`,
         apply: (text) => appendAppCap(text, cap) ?? text,
-        anchor: { kind: "region" },
-      };
-    },
-  ],
-  [
-    "E0001",
-    (err, store) => {
-      // Adding an entry repairs `missing-404` alone: a redirect at `/404` has to be replaced by the
-      // author (an entry beside it would be E0008), and a sub-route at `/404` removed.
-      if (err.kind === "404-is-redirect") return { reason: "e0001-404-is-a-redirect" };
-      if (err.kind === "404-in-sub-routes") return { reason: "e0001-404-in-sub-routes" };
-      if (append404Route(store.source) === null) return { reason: "e0001-no-routes-clause" };
-      const defined = store.byQName.has("tile.NotFound");
-      return {
-        description: defined
-          ? `add "/404" -> NotFound to app.routes`
-          : `add "/404" -> NotFound to app.routes, and define tile NotFound`,
-        apply: (text) => {
-          const routed = append404Route(text);
-          if (routed === null) return text;
-          return defined ? routed : `\ntile NotFound = page(heading("404"))\n${routed}`;
-        },
         anchor: { kind: "region" },
       };
     },

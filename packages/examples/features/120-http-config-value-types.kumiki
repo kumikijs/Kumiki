@@ -30,7 +30,7 @@ tile App = column(LoadBtn, text("quote: " + quote)) {pad: "lg", gap: "md"}
 
 app HttpConfigValueTypes
     caps   = [http.get]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
     http   = {
         base-url:    endpoint,

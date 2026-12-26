@@ -38,5 +38,5 @@ tile Todo = page(heading("Todo"))
 
 app StringLiteralRefs
     caps   = []
-    routes = {"/" -> Home, "/todos/:id" -> Todo, "/404" -> Home}
+    routes = {"/" -> Home, "/todos/:id" -> Todo}
     init   = []

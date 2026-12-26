@@ -44,6 +44,6 @@ tile App = column(
 
 app ErrReducerPanicsOnTheServer
     caps   = [http.get]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = [loadNote(), loadQuote()]
     http   = {on-5xx: serverDown}

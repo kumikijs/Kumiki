@@ -55,5 +55,5 @@ tile App = column(
 
 app InitSlotArgument
     caps   = [storage.read]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = [loadNote(noteKey), loadTheme(themeKey)]

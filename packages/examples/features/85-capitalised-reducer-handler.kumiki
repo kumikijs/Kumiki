@@ -27,5 +27,5 @@ tile App = column(
 
 app CapitalisedReducerHandler
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

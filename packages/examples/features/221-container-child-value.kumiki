@@ -29,5 +29,5 @@ tile Summary = column(
 
 app ContainerChildValue
   caps   = []
-  routes = {"/" -> Summary, "/404" -> Summary}
+  routes = {"/" -> Summary}
   init   = []

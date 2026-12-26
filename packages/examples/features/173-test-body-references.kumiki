@@ -43,7 +43,7 @@ tile App = column(AddForm, text("items: " + items.join(", ")))
 
 app TestBodyReferences
     caps   = [storage.write]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test add-shouts-and-persists =

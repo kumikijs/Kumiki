@@ -164,12 +164,12 @@ describe("kumiki_auto_patch", { timeout: 30000 }, () => {
       'tile App = column(heading("hi"))',
       "app A",
       "    caps   = []",
-      '    routes = {"/" -> App}',
+      '    routes = {"/" -> App, "/404" ->> "/"}',
       "    init   = []",
       "",
     ].join("\n");
     const errors = check(parse(lex(source))).filter((e) => severityOf(e) === "error");
-    const broken = source.replace('{"/" -> App}', '{"/" -> App, "/404" -> NotFound');
+    const broken = source.replace('"/404" ->> "/"}', '"/404" -> App');
     let message = "";
     try {
       parse(lex(broken));
@@ -192,10 +192,12 @@ describe("kumiki_auto_patch", { timeout: 30000 }, () => {
       compileErrors: [
         {
           code: "E0001",
-          kind: "missing-404",
-          message: 'app.routes must include a "/404" entry',
-          line: 2,
-          col: 1,
+          kind: "404-is-redirect",
+          message:
+            'Route "/404" is a redirect, but "/404" is the fallback for paths no route matches ' +
+            'and has to render a tile — write "/404" -> <Tile>',
+          line: 4,
+          col: 27,
           severity: "error",
         },
       ],

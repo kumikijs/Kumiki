@@ -51,7 +51,7 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | Code | Kind | Layer | Feature |
 |---|---|---|---|
 | [E0000](./errors.md#e0000-parse-error) | `parse-error` | all | core |
-| [E0001](./errors.md#e0001-missing-404-404-is-redirect-404-in-sub-routes) | `missing-404` / `404-is-redirect` / `404-in-sub-routes` | app / tile | routing |
+| [E0001](./errors.md#e0001-404-is-redirect-404-in-sub-routes-404-spelling-no-route) | `404-is-redirect` / `404-in-sub-routes` / `404-spelling` / `no-route` | app / tile | routing |
 | [E0002](./errors.md#e0002-duplicate-timer-name) | `duplicate-timer-name` | app | lifecycle |
 | [E0003](./errors.md#e0003-missing-app) | `missing-app` | app | core |
 | [E0004](./errors.md#e0004-duplicate-app) | `duplicate-app` | app | core |
@@ -581,5 +581,6 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `446-typing-is-one-episode.kumiki` | type, slot, reducer, tile | core | [§10.5.1](./runtime.md#_10-5-1-structure-of-an-episode) |
 | `447-caught-panic-in-a-replay.kumiki` | slot, reducer, tile, app | testing | [§8.6](./testing.md#_8-6-episode-replay) [§10.5.3](./runtime.md#_10-5-3-replay) |
 | `448-confirm-in-app-init.kumiki` | slot, reducer, tile, app | stdlib | [§2.6.5](./stdlib.md#_2-6-5-confirm) |
+| `452-built-in-not-found.kumiki` | slot, reducer, tile, app | routing | [§3.1.3](./routing.md#_3-1-3-404-is-reserved) |
 <!-- examples:end -->
 :::

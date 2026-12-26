@@ -28,7 +28,7 @@ function compareSpecificity(a: string, b: string): number {
  * nothing is left, and a parameter any one segment. Two static segments are one only when spelled
  * alike, so a pair the URL parser would write alike is read as two, and nothing is reported for it.
  */
-function matchesEveryPathOf(outer: string, inner: string): boolean {
+export function matchesEveryPathOf(outer: string, inner: string): boolean {
   const os = outer.split("/").filter(Boolean);
   const is = inner.split("/").filter(Boolean);
   for (let i = 0; ; i++) {

@@ -61,7 +61,6 @@ app OutletErrorBoundary
     caps   = []
     routes = {
         "/"          -> NotFound,
-        "/section/*" -> Section,
-        "/404"       -> NotFound
+        "/section/*" -> Section
     }
     init   = []

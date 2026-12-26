@@ -36,7 +36,7 @@ function fixtureRoots(root = tempDir()): DocRoots {
       "",
       "## E00xx — Structure",
       "",
-      "### E0001 `missing-404`",
+      "### E0001 `404-is-redirect`",
       "",
       "The first entry.",
       "",
@@ -116,7 +116,11 @@ describe("explain", () => {
   });
 
   it.each([
-    ["E0001", "stops at the next band heading", "### E0001 `missing-404`\n\nThe first entry.\n"],
+    [
+      "E0001",
+      "stops at the next band heading",
+      "### E0001 `404-is-redirect`\n\nThe first entry.\n",
+    ],
     ["w0212", "finds a warning", "### W0212 `handler-never-fires`\n\nA warning's entry.\n"],
     [
       "E0202",

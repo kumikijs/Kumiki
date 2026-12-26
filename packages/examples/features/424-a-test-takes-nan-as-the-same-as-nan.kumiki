@@ -34,7 +34,7 @@ tile App  = column(Save, Copy, Pick, text("t.k=" + t.k.show + " count=" + count.
 
 app TestTakesNanAsTheSameAsNan
     caps   = [storage.write]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test save-emits-the-slot =

@@ -27,7 +27,7 @@ tile App = column(Put, text("m: " + m.show), text("size: " + m.size.show))
 
 app EpisodeLogProtoKey
   caps   = []
-  routes = {"/" -> App, "/404" -> App}
+  routes = {"/" -> App}
   init   = []
 
 test replay-put =

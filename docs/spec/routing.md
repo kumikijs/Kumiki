@@ -40,16 +40,26 @@ Specificity is compared segment by segment from the left: at the first segment w
 
 ### 3.1.3 `/404` Is Reserved
 
-`/404` is the fallback used **when no route matches**. Including `/404 -> X` in `app.routes` is mandatory (omitting it is a compile error).
+`/404` is the fallback used **when no route matches**. `"/404" -> X` in `app.routes` makes `X` that page. An app that leaves the entry out shows a built-in page there, a heading and a link to `/`:
 
-The fallback renders a tile, so `X` is a tile and **`/404` may not be a redirect**. `"/404" ->> "/"` is [E0001](./errors.md#e0001-missing-404-404-is-redirect-404-in-sub-routes) (`404-is-redirect`), reported at the redirect:
+```kumiki snippet
+page(heading("Not found"), link(to="/", text="Home"))
+```
+
+The link is there when some entry of `app.routes` takes `/`: a tile, a redirect or a wildcard. In an app whose routes all sit elsewhere it would lead back to this page, so the page is the heading alone.
+
+The built-in page is drawn as these tiles are anywhere else, so the app's theme styles it, and it is the page in every place a declared one would be: under the history and the memory router, in server rendering, and under a hydrated page. The route it shows is `/404` as well, with `route.path` the path that was asked for, so `route.enter("/404")` fires with no entry declared ([§3.4](#_3-4-route-lifecycle)). It is no tile of the program: no `ui.*` or `tile.*` subscription names it, a program's own tile called `NotFound` included. To change anything about it, declare `/404`. The key is written `"/404"`: one that spells it another way, such as `"/404/"`, is E0001 (`404-spelling`).
+
+An app that has **one page**, at `/`, and nothing that moves off it (no `link`, no navigation effect, no `nav.*` capability) shows that page at every path instead, as if it declared `"/404"` with the same tile. It has no other page a path could have meant, and it is what a widget embedded in a page of someone else's site is. `kumiki build` leaves the router out of such an app. A `route.*("/404")` reducer tells the paths no route matches from `/`, so an app that has one shows the built-in page and ships the router.
+
+A declared fallback renders a tile, so `X` is a tile and **`/404` may not be a redirect**. `"/404" ->> "/"` is [E0001](./errors.md#e0001-404-is-redirect-404-in-sub-routes-404-spelling-no-route) (`404-is-redirect`), reported at the redirect:
 
 ```kumiki invalid
 tile Home = column(text("h"))
 app M caps=[] routes={"/" -> Home, "/404" ->> "/"} init=[]
 ```
 
-To send paths no route matches to another page, redirect a wildcard instead: `"/*" ->> "/"` owns every path that no more specific entry owns ([§3.1.2](#_3-1-2-match-order), [§3.10](#_3-10-redirects-static)). The `/404` tile is still required.
+To send paths no route matches to another page, redirect a wildcard instead: `"/*" ->> "/"` owns every path that no more specific entry owns ([§3.1.2](#_3-1-2-match-order), [§3.10](#_3-10-redirects-static)).
 
 `/404` is also where the app opens when the route it mounts at cannot be resolved: when something throws while the router reads the location, follows its redirects ([§3.10](#_3-10-redirects-static)) or matches the path — such as a redirect under the history router in a sandboxed frame, whose opaque origin makes the browser refuse every `history.replaceState` with a `SecurityError` (§3.3.4). The route is `/404` at the location the router read last, its query and hash included, as for a path no route matches; when reading the location is what threw, no path was read, and it is `/404` at `/`. The mount goes on from there: `mount` does not throw, `app.init`, `app.start` and the `/404` page's `route.enter` run as on any other route, and the router follows the moves after it. A move off the page runs its `route.leave` and the next route's `route.enter`, even when the path it lands on is the one the page is at. What threw is reported as a panic is, to `console.error` (`[kumiki] error in route "/old": …`) and to `app.error` ([Lifecycle §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)), under `category: "route"` and with a `location` naming the location read (`route "/old"`, or `route` when none was). It is reported once the app has rendered the `/404` page, so a navigation an `app.error` reducer emits moves the app on from there, where the router can still make it. In the sandboxed frame above it cannot: every write to `history` throws there, `pushState` as well as `replaceState`, so the `navigate` or `navigate-replace` the reducer emits answers `err` and the app stays on `/404`. Such a host mounts with the memory router (§3.3.4). No dispatch is under way while the report is made, so a `panic` step is recorded only on an episode the host's episode logger has open then, and `episode-id` is otherwise `None`, as for a throw in an `app.init` entry's key ([Lifecycle §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)). A `mount` that throws before the app has rendered the page, as one does for an `app.start` reducer that throws past its body, never puts it there: what threw resolving the route is then reported to `console.error` alone.
 
@@ -167,7 +177,7 @@ emit navigate({path: "/todos/{id}", params: {"id": todo.id.show}})
 
 By default the runtime reads and writes the **ambient document** location/history: `mount(app, el)` resolves the initial route from `location.pathname` and `navigate` / link clicks to a target on the page's origin call `history.pushState` / `replaceState`. This is correct for an app served at a real origin.
 
-In an **embedded or sandboxed host** — the docs playground `<iframe srcdoc sandbox="allow-scripts">`, a Web Component, any embed where the Kumiki app does not own the top-level URL — there is no real path (initial matching would fall to `/404`) and the origin is opaque (`history.pushState` throws `SecurityError`). For those, mount with the **memory router**:
+In an **embedded or sandboxed host** — the docs playground `<iframe srcdoc sandbox="allow-scripts">`, a Web Component, any embed where the Kumiki app does not own the top-level URL — there is no real path (the initial match would be `/404`, which in an app of more than one page is not the page it opens on) and the origin is opaque (`history.pushState` throws `SecurityError`). For those, mount with the **memory router**:
 
 ```js
 mount(app, el, { router: "memory", initialPath: "/" }); // initialPath optional, defaults to "/"
@@ -459,7 +469,7 @@ app SecureApp
 
 | Decision | Rationale |
 |---|---|
-| Made `/404` mandatory | Structurally prevents the bug of shipping to production without a 404 |
+| Made `/404` a built-in page an app may replace | An app cannot ship without a 404, and one that needs nothing special does not have to say so |
 | Match order is specificity → definition order | With hash order, behavior would vary under parallel development |
 | Made `link` an element | Forcing "a button that emits nav.push" every time wastes tokens |
 | Do not write queries in the path | Structurally prevents confusion between path and query |

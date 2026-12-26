@@ -11,9 +11,9 @@ const benchmarksDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", 
 
 // An output that does not check clean is listed here with how it fails.
 const KNOWN_BAD: Record<string, "parse" | readonly string[]> = {
-  // Codex, writing from the spec alone, routed no `/404`. It and the three below read the
-  // second bind of an effect's result as the request's key, where it is the effect's input.
-  "learning-cost/v5-synced-notes/results/Codex/output.kumiki": ["E0001", "E0201"],
+  // Each reads the second bind of an effect's result as the request's key, where it is the
+  // effect's input.
+  "learning-cost/v5-synced-notes/results/Codex/output.kumiki": ["E0201"],
   "learning-cost/v5-synced-notes/results/Claude/output.kumiki": ["E0201"],
   "learning-cost/v5-synced-notes/results/Claude-toolchain/output.kumiki": ["E0201"],
   "learning-cost/v5-synced-notes/results/Gemini/output.kumiki": ["E0201", "W0224"],

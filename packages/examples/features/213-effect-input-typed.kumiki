@@ -38,5 +38,5 @@ tile App
 
 app EffectInputTyped
     caps   = [http.get]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

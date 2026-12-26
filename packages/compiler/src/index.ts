@@ -77,7 +77,6 @@ export {
   type KumikiError,
   ROUTE_SLOT_FIELDS,
   type Severity,
-  servesNotFound,
   severityOf,
   toJsonDiagnostic,
 } from "./typecheck.ts";

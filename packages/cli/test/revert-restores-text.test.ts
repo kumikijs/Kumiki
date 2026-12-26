@@ -260,7 +260,7 @@ describe("what a write op records so that it can be reverted", () => {
       },
       {
         name: "Counter",
-        text: 'app    Counter\n    caps   = []\n    routes = {"/" -> App, "/404" -> App}\n    init   = []',
+        text: 'app    Counter\n    caps   = []\n    routes = {"/" -> App}\n    init   = []',
         after: "tile.App",
         gap: 1,
       },

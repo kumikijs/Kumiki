@@ -60,7 +60,7 @@ describe("parser", () => {
     const app = byKind("AppDef")[0] as AppDef;
     expect(app.name).toBe("Counter");
     expect(app.caps).toEqual([]);
-    expect(app.routes.map((r) => r.path)).toEqual(["/", "/404"]);
+    expect(app.routes.map((r) => r.path)).toEqual(["/"]);
     expect(app.init).toEqual([]);
 
     const appTile = defined(

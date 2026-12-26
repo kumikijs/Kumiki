@@ -60,5 +60,5 @@ tile Other = column(heading("the other page"), text("log: " + log)) {pad: "lg"}
 
 app ControlKeyFocusBlurSelectors
     caps   = []
-    routes = {"/" -> App, "/other" -> Other, "/404" -> App}
+    routes = {"/" -> App, "/other" -> Other}
     init   = []

@@ -28,5 +28,5 @@ tile Shell
 
 app RouteTargetList
     caps   = []
-    routes = {"/list" -> Shopping, "/shell/*" -> Shell, "/" -> Home, "/404" -> Home}
+    routes = {"/list" -> Shopping, "/shell/*" -> Shell, "/" -> Home}
     init   = []

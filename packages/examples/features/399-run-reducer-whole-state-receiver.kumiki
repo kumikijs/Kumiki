@@ -33,7 +33,7 @@ tile App
 
 app RunReducerWholeStateReceiver
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 # Each step starts from the state the step before it answers.

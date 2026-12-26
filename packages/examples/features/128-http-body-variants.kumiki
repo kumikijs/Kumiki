@@ -61,5 +61,5 @@ tile App = column(LoginBtn, RenameBtn, NoteBtn, PingBtn, OrderBtn, text("status:
 
 app HttpBodyVariants
     caps   = [http.post, http.put]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

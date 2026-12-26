@@ -43,5 +43,5 @@ tile App = column(
 
 app UnkeyedConditionalRebuild
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

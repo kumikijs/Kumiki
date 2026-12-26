@@ -257,7 +257,8 @@ function checkRoutePattern(r: ReducerDef, sym: SymbolTable, errors: KumikiError[
   const target = r.on.kind === "LifecycleEvent" ? r.on.routePattern : undefined;
   if (!target || !sym.app) return;
   const { renders, redirects } = declaredRoutePatterns(sym.app, sym);
-  if (renders.includes(target.pattern)) return;
+  // The router shows `/404` whether the app declares one or leaves it to the built-in page.
+  if (target.pattern === "/404" || renders.includes(target.pattern)) return;
   const quoted = JSON.stringify(target.pattern);
   const why = redirects.has(target.pattern)
     ? `${quoted} is a redirect (->>), which the router follows before any route is shown, so the subscription never fires`

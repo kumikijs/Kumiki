@@ -31,7 +31,7 @@ tile App = column(Bump, Note, text("rec: " + rec.show))
 
 app ProtoAsAName
   caps   = []
-  routes = {"/" -> App, "/404" -> App}
+  routes = {"/" -> App}
   init   = []
 
 test bump-from-a-record =

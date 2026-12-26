@@ -35,7 +35,7 @@ tile App    = column(AddBtn, text("status: " + status))
 
 app GivenEventEffectOutcome
     caps   = [storage.write]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test saved-says-so =

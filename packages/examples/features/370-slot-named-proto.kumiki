@@ -24,7 +24,7 @@ tile App = column(Bump, text("n: " + __proto__.show))
 
 app SlotNamedProto
   caps   = []
-  routes = {"/" -> App, "/404" -> App}
+  routes = {"/" -> App}
   init   = []
 
 test bump-from-five =

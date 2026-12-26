@@ -29,6 +29,6 @@ tile App = column(Flush, Nudged) {gap: {base: "sm", md: "lg"}, pad: "nudge", id:
 
 app ThemeLengthsFromZero
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
     theme  = Compact

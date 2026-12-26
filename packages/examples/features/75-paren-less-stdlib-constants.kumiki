@@ -62,5 +62,5 @@ tile App = column(
 
 app ParenLessStdlibConstants
     caps   = [http.get, http.post, http.cancel]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

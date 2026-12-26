@@ -44,7 +44,7 @@ tile App  = column(text("x=" + x), text("saved=" + saved), ABtn, BBtn) {pad: "md
 
 app EpisodeLogTriggerOrder
     caps   = [storage.write]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test replay-order =

@@ -40,5 +40,5 @@ tile App
 
 app KeyHoverTuple
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

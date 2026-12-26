@@ -37,7 +37,7 @@ tile App
 
 app RouteInTests
     caps   = [log.write]
-    routes = {"/" -> App, "/posts/:id" -> App, "/404" -> App}
+    routes = {"/" -> App, "/posts/:id" -> App}
     init   = []
 
 # Naming no route at all: the reducer runs against the empty route rather than

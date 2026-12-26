@@ -1,12 +1,5 @@
-import type { AppDef, Pos, Program, Token } from "@kumikijs/compiler";
-import {
-  LexError,
-  lex,
-  ParseError,
-  parse,
-  servesNotFound,
-  TEXT_ARG_BUILTINS,
-} from "@kumikijs/compiler";
+import type { Pos, Program, Token } from "@kumikijs/compiler";
+import { LexError, lex, ParseError, parse, TEXT_ARG_BUILTINS } from "@kumikijs/compiler";
 import { lineSpan, type Store } from "../store.ts";
 import { escapeRegExp } from "../text.ts";
 
@@ -113,13 +106,8 @@ export function removeContentArg(text: string, pos: Pos, written: "text=" | "pos
   return text.slice(0, offset(isOp(left, COMMA) ? left : first)) + text.slice(valueEnd);
 }
 
-/** Appends `entry` to the app's `caps` or `routes` list; null when it cannot or need not. */
-function appendToAppClause(
-  text: string,
-  field: "caps" | "routes",
-  entry: string,
-  present: (app: AppDef) => boolean,
-): string | null {
+/** Appends `cap` to the app's `caps` list; null when it cannot or need not. */
+export function appendAppCap(text: string, cap: string): string | null {
   let tokens: Token[];
   let program: Program;
   try {
@@ -131,7 +119,7 @@ function appendToAppClause(
   }
   const index = program.defs.findIndex((d) => d.kind === "AppDef");
   const app = program.defs[index];
-  if (app?.kind !== "AppDef" || present(app)) return null;
+  if (app?.kind !== "AppDef" || app.caps.includes(cap)) return null;
   const tokenAt = (p: Pos): number =>
     tokens.findIndex((t) => t.pos.line === p.line && t.pos.col === p.col);
   const next = program.defs[index + 1];
@@ -144,7 +132,7 @@ function appendToAppClause(
     const t = tokens[i]!;
     if (t.kind === "op" && OPENING.has(t.value)) depth += 1;
     else if (t.kind === "op" && CLOSING.has(t.value)) depth -= 1;
-    else if (depth === 0 && t.kind === "ident" && t.value === field) {
+    else if (depth === 0 && t.kind === "ident" && t.value === "caps") {
       const eq = tokens[i + 1];
       if (eq?.kind === "op" && eq.value === "=") open = i + 2;
     }
@@ -167,17 +155,7 @@ function appendToAppClause(
   const start = line.start + last.pos.col - 1;
   const empty = close - 1 === open;
   const at = start + (empty ? 1 : tokenLength(text, last, start));
-  return `${text.slice(0, at)}${empty ? entry : `, ${entry}`}${text.slice(at)}`;
-}
-
-export function appendAppCap(text: string, cap: string): string | null {
-  return appendToAppClause(text, "caps", cap, (app) => app.caps.includes(cap));
-}
-
-export function append404Route(text: string): string | null {
-  return appendToAppClause(text, "routes", `"/404" -> NotFound`, (app) =>
-    servesNotFound(app.routes),
-  );
+  return `${text.slice(0, at)}${empty ? cap : `, ${cap}`}${text.slice(at)}`;
 }
 
 /** The source length of one token: a string's is read back from its quotes. */

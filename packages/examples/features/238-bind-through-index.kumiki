@@ -32,5 +32,5 @@ tile App = column(
 
 app BindThroughIndex
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

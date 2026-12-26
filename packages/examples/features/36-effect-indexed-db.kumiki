@@ -55,7 +55,7 @@ tile App = column(
 
 app EffectIndexedDb
     caps   = [indexed.read, indexed.write, indexed.delete]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
     indexed-db = {
         name:    "notes-db",

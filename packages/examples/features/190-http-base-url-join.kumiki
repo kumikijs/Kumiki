@@ -50,6 +50,6 @@ tile App = column(UserBtn, StatsBtn, LogoBtn, text("status: " + status)) {pad: "
 
 app HttpBaseUrlJoin
     caps   = [http.get]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
     http   = {base-url: "https://api.example.com/v1/"}

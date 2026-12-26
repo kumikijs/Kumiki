@@ -285,7 +285,7 @@ Network code is almost always written with `match`. This is the canonical patter
 
 ### 7.5.1 404
 
-Reaching `/404` is the same as a normal route. When route matching fails, the runtime sends you to `/404` via `nav.replace`.
+A path no route matches shows the page at `/404`, which is a route like any other: its `route.enter` runs, and `route.path` stays the path that was asked for, as the URL does. An app that declares no `/404` shows a built-in page ([Routing §3.1.3](./routing.md#_3-1-3-404-is-reserved)); a page of its own is a tile routed there:
 
 ```kumiki fragment
 tile NotFound = page(

@@ -34,5 +34,5 @@ tile Guide     = page(
 
 app OvertakenJumpDoesNotScroll
     caps   = [nav.push]
-    routes = {"/" -> Guide, "/404" -> Guide}
+    routes = {"/" -> Guide}
     init   = []

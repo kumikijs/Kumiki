@@ -22,7 +22,7 @@ tile App  = column(
 
 app MetaAnalyticsDemo
     caps   = [analytics.send]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
     meta   = {
         title: "Kumiki meta demo",

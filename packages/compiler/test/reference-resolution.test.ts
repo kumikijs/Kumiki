@@ -107,6 +107,15 @@ app A
     expect(err?.message).toContain("redirect");
   });
 
+  it.each([
+    "enter",
+    "leave",
+    "error",
+  ])("accepts route.%s(/404) in an app that declares none", (ev) => {
+    const src = ROUTED(`route.${ev}("/404")`).replace(', "/404" -> Home', "");
+    expect(codesOf(src)).toEqual([]);
+  });
+
   it("leaves the question to E0003 when there is no app to declare routes", () => {
     const src = `slot n : Int = 0\nreducer r on=route.enter("/x") do= n := 1\n`;
     const codes = codesOf(src);

@@ -151,7 +151,7 @@ command before `npx kumiki`.
     temporary ids in a queue instead of reading them from the bind.
   - Codex's spec-track program reads the binds the same way
     (`createNote.ok($created, $temp)`, `updateNote.ok($saved, $id)`), but
-    never runs: it routes no `/404`, which the spec requires of every app
+    never runs: it routes no `/404`, which the spec then required of every app
     (E0001). The v5 task spec has no routes, and the rule is the kind a
     compiler run catches at once.
 - **The CLI helps the agents that run the app.** Claude reads a guide and runs

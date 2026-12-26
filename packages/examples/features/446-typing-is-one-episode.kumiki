@@ -30,7 +30,7 @@ tile App = column(
 
 app TypingIsOneEpisode
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test replays-the-typing =

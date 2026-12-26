@@ -44,8 +44,7 @@ app MisspeltTileTargets
     routes = {
         "/"           -> Home,
         "/about"      -> About,
-        "/settings/*" -> Settings,
-        "/404"        -> Home
+        "/settings/*" -> Settings
     }
     init   = []
 
