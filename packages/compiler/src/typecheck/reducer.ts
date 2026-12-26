@@ -40,10 +40,10 @@ import { nestedScopes } from "./nested-scopes.ts";
 import {
   capitalisedBindError,
   checkArmsAfterNestedMatch,
+  checkMatchedType,
   checkPatternAgainstType,
   checkPatternBinds,
   isCapitalised,
-  matchedType,
 } from "./patterns.ts";
 import { bindsRoute, namedByHandler, outletFilled, subscriptionIds } from "./tile-collect.ts";
 
@@ -334,7 +334,7 @@ function checkStmt(
   }
   if (s.kind === "MatchStmt") {
     checkExpr(s.scrutinee, sym, errors, ctx);
-    const scrutType = matchedType(inferType(s.scrutinee, sym, ctx), s.arms, sym);
+    const scrutType = checkMatchedType(s, sym, errors, ctx);
     let patternsFit = true;
     const arms = s.arms.map((arm) => ({
       stmts: arm.body,
