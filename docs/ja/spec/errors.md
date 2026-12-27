@@ -799,6 +799,8 @@ builtin に、決して描画されない引数が書かれている。値 built
 >
 > `Expected <declared> but got <type>: with no map-request, effect "<name>"'s input is the <cap> request`
 >
+> `Expected <declared> but got <type>: it is the "<field>" of the <cap> request effect "<name>"'s map-request builds`
+>
 > `Expected {slots: {…}} but got <type | {} | a value whose type cannot be decided>: a chained ".run-reducer" starts from its receiver, which has to be a whole state as "run-reducer" answers it`
 >
 > `Expected {slots: {…}} with exactly the declared slots and "route" but got a table that <leaves out "<slot>", … | also names "<name>", … | leaves out "<slot>", … and also names "<name>", …>: a chained ".run-reducer" starts from its receiver, which has to be a whole state as "run-reducer" answers it`
@@ -867,7 +869,7 @@ property-test の invariant では、連鎖して書く `.run-reducer(name)` の
 
 `Decoder` にも、`Decoder` を持つ値にも、もう一方の辺が何であれ `==` と `!=` は定義されていない（[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）：`d == Decoder.Text` は `Operator "==" cannot compare Decoder with Decoder: a Decoder has no equality` を報告し、`{d: Decoder}` に対する `r == {d: Decoder.Text}` はそれを持つ型を `{d: Decoder} holds a Decoder, which has no equality` と名指す。`List.contains` と `List.unique` も同じように要素を比較するため、要素の型が `Decoder` である、または `Decoder` を持つ `List` ではどちらも呼び出しの位置で報告され、`<member>` はその名前である：`List(Decoder)` に対する `ds.contains(d)` は `".contains" cannot compare elements of type Decoder: a Decoder has no equality` を報告する。
 
-リクエストのフィールドはその capability の規則に照らされる（[HTTP §6.6.1](./http.md#_6-6-1-request-fields)）。キーで読む `indexed.read` は保存されたレコードを読み、そこに読むテキストは無いので、その `decode` として、またはその分岐として書かれた `Decoder.Text` / `Decoder.Bytes` は、`Decoder` ではあってもこのエラーになる（`emit` の引数では E0202）。名前が保持するものは実行時に委ねられる。http のリクエストの `headers` は `Map(Text, Text)` に照らされる：`headers: 42` は `Expected Map(Text, Text) but got Int` である。`map-request` の無い effect は入力をそのままリクエストとしてハンドラに渡すので、その `in=` のレコードが宣言する `decode` は `Decoder` に照らされる：`effect r cap=storage.read in={key: Text, decode: Text} …` はその `Text` の位置で、`in=` がエイリアスを名指すときはその名前の位置で、`Expected Decoder but got Text: with no map-request, effect "r"'s input is the storage.read request` を報告する。クエリが宣言する `range` も同じように `Option(IndexRange(?))` に照らされ、`?` はどの型のキーでもよいことを表す：`indexed.read` での `in={store: Text, index: Option(Text), range: Option(Text)}` は `Option(Text)` の位置で `Expected Option(IndexRange(?)) but got Option(Text): …` を報告する。宣言された `headers` も同様で、`http.get` での `in={url: Text, headers: Map(Text, Int)}` は `Map(Text, Int)` の位置で `Expected Map(Text, Text) but got Map(Text, Int): …` を報告する。
+リクエストのフィールドはその capability の規則に照らされる（[HTTP §6.6.1](./http.md#_6-6-1-request-fields)）。キーで読む `indexed.read` は保存されたレコードを読み、そこに読むテキストは無いので、その `decode` として、またはその分岐として書かれた `Decoder.Text` / `Decoder.Bytes` は、`Decoder` ではあってもこのエラーになる（`emit` の引数では E0202）。名前が保持するものは実行時に委ねられる。http のリクエストの `headers` と `query` は `Map(Text, Text)` に、`url` は `Text` に照らされる：`headers: 42` は `Expected Map(Text, Text) but got Int`、`query: "a=b"` は `Expected Map(Text, Text) but got Text`、`url: 5` は `Expected Text but got Int` である。`storage.read` と `session.read` の `key` と、`indexed.*` のリクエストの `store` は `Text` に照らされる。`fn` の呼び出しのように、型だけでリクエストを与える `map-request` は、その式の位置で同じ型に照らされる：`fn page(u: Text) -> {url: Text, query: Map(Text, Int)}` があるとき、`map-request=page($1)` は `Expected Map(Text, Text) but got Map(Text, Int): it is the "query" of the http.get request effect "r"'s map-request builds` を報告する。`map-request` の無い effect は入力をそのままリクエストとしてハンドラに渡すので、その `in=` のレコードが宣言する `decode` は `Decoder` に照らされる：`effect r cap=storage.read in={key: Text, decode: Text} …` はその `Text` の位置で、`in=` がエイリアスを名指すときはその名前の位置で、`Expected Decoder but got Text: with no map-request, effect "r"'s input is the storage.read request` を報告する。クエリが宣言する `range` も同じように `Option(IndexRange(?))` に照らされ、`?` はどの型のキーでもよいことを表す：`indexed.read` での `in={store: Text, index: Option(Text), range: Option(Text)}` は `Option(Text)` の位置で `Expected Option(IndexRange(?)) but got Option(Text): …` を報告する。宣言された `headers` も同様で、`http.get` での `in={url: Text, headers: Map(Text, Int)}` は `Map(Text, Int)` の位置で `Expected Map(Text, Text) but got Map(Text, Int): …` を報告する。
 
 **この検査は片側だけを主張する。** 確実に誤っているものだけを報告し、解決できないものについては黙る — 未知の型名、結果型を何も解決できないメソッド（[§2.2](./stdlib.md#_2-2-コレクションメソッド) のメンバーはレシーバから答えを決める — `List(T)` の `xs.head` は `Option(T)`、`Map(K, V)` の `m.keys` は `List(K)`、`.get` と `.get-or` は `Option(T)` / `Result(T, E)` を `T` に、`Map` の索きを `Option(V)` またはフォールバック付きで `V` にアンラップする。`.copy` はレシーバをそのまま返し、`show` / `to-int` / `floor` などの固定表はプリミティブを返す。`.map` や `.fold` のように式断片が決めるメンバーは、その結果から作られる型を返す（[言語 §1.8.6](./language.md#_1-8-6-部分適用と高階関数)）。`{}` からの `fold` と、レシーバ自身の型が決まらない場合は動的なまま）、解決できない式の `let` 束縛など。誤った診断は動くプログラムを拒否するが、報告漏れは元から存在しなかった診断が増えないだけである。したがって check が緑であることは型の正しさの証明ではなく、名前の存在そのものは引き続き [E0801](#e0801-unimplemented-method) / [E0116](#e0116-undef-call-undef-variant-undef-qualifier) が担保する。
 
@@ -2017,6 +2019,26 @@ effect persist cap=storage.write in=Map(ItemId, Item) out=Result(Unit, Text)
 `if` や `match` の各分岐と `let` の本体は、それぞれが 1 つのリクエストである。リクエストに無いフィールドは、あるフィールドを列挙する [E0215](#e0215-unknown-record-field) になるので、`{k: $1}` はそのエラーだけになる。キーを計算するマップリテラルのように、ここで型の分からないリクエストはハンドラに任せる。実行時に空になる `key` も同じである。`key` に `Text` を持ちうる `Map` も、実行時にはレコードと同じオブジェクトなのでハンドラに任せる。`Map(Text, Text)` はハンドラに任せ、`Map(ItemId, Item)` は拒否する。
 
 **修正**：値を保存するキーを名指す `map-request` を書く。`map-request={key: "items", value: $1}` のようにする。
+
+### E0309 `incomplete-request`
+
+`storage.read`・`session.read`・`indexed.read`・`indexed.write`・`indexed.delete`、またはリクエストを送る `http.*` の capability の effect が、ハンドラに必要なフィールドを欠くリクエストを作っている（[リクエストのフィールド](./http.md#_6-6-1-request-fields)）。`app.http` に `base-url` の無いアプリの HTTP のリクエストなら `url`、読み取りなら `key`、IndexedDB を使うものなら `store` がこれに当たる。ハンドラがそのすべてで失敗するわけではない。キーの無い読み取りは、一度も書かれていないキーの読み取りと同じ `Ok(None)` を返し、`base-url` も `url` も無いリクエストはページ自身を取得する。リクエストは effect の入力か、`map-request` が組み立てたものである。
+
+```kumiki
+effect load cap=storage.read in=Text out=Result(Option(Int), Text)
+```
+
+> `effect "<name>" with cap=<cap> makes an incomplete request: <reason> — the <request> needs {<field>: <type>, …}`
+
+`<reason>` は次のどれかで、欠けているフィールドをすべて `or` でつないで挙げる。
+
+- `its input is <type>, which has no field "<field>"`：`map-request` を持たない effect で、`in=` の位置。`in=Unit` と宣言した effect もこれに当たる。
+- `its map-request is <type>, which has no field "<field>"`：それを与える式の位置。`in=Text` での `$1` や、結果がそのフィールドを持たない `fn` がこれに当たる。
+- `its map-request names no "<field>"`：レコードリテラルまたはマップリテラルの位置。`{decode: Decoder.Text}` や `{}` がこれに当たる。
+
+`if` や `match` の各分岐と `let` の本体は、それぞれが 1 つのリクエストである。リクエストに無いフィールドは、あるフィールドを列挙する [E0215](#e0215-unknown-record-field) になるので、`{urll: $1}` はそのエラーだけになる。フィールドはあるが型が違うものは [E0201](#e0201-type-mismatch) である。キーを計算するマップリテラルのように、ここで型の分からないリクエストはハンドラに任せる。そのフィールドを持ちうる `Map` も、実行時にはレコードと同じオブジェクトなのでハンドラに任せる。`key` の無い `storage.write` と `session.write` は [E0308](#e0308-not-a-storage-write) である。
+
+**修正**：そのフィールドを名指す `map-request` を書く。`map-request={key: $1, decode: Decoder.Json(Int)}` や `map-request={url: "/api/notes/" + $1, decode: Decoder.Json(Note)}` のようにする。入力がリクエストそのものである effect は、`in=` でそのフィールドを宣言する：`in={key: Text, decode: Decoder}`。
 
 ## E04xx — モーション
 
