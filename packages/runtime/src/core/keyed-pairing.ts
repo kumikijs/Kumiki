@@ -70,9 +70,12 @@ export function pairKeyedChildren(
   return { oldIndexOf, stays };
 }
 
-/** What tells a child from its siblings, whichever of the two it has. */
-const ownName = ({ key, place }: TileNode): string =>
-  key === undefined ? `place ${place}` : `key ${key}`;
+/**
+ * What tells a child from its siblings, whichever of the two it has. Those that take turns in one
+ * place are told apart by `_at`, which codegen gives one that plays a transition.
+ */
+export const ownName = ({ key, place, props }: TileNode): string =>
+  key === undefined ? `place ${place} ${props?._at}` : `key ${key}`;
 
 /**
  * The rows, new to old, that are where a loop drew them before, though their keys may not say so:

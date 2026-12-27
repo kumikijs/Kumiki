@@ -386,16 +386,28 @@ theme MyTheme = {
 
 | prop | 効果 |
 |---|---|
-| `transition: "fade"` | フェードイン/アウト |
-| `transition: "slide-up"` | 下からスライド |
-| `transition: "slide-down"` | 上からスライド |
-| `transition-duration: "fast"` / `"normal"` / `"slow"` | 速度 |
+| `transition: "fade"` | フェードインし、フェードアウトする |
+| `transition: "slide-up"` | 下からスライドして現れ、逆向きに消える |
+| `transition: "slide-down"` | 上からスライドして現れ、逆向きに消える |
+| `transition-duration: "fast"` / `"normal"` / `"slow"` | 片道の長さ。150ms、300ms（既定）、600ms |
 
-`when` で表示切替したタイルに自動適用される：
+`transition` はどのタイルにも書ける。タイルがページに現れるときに再生され、消えるときに逆向きに再生される:
 
 ```kumiki snippet
-when(modalOpen, Modal() {transition: "slide-up", transition-duration: "normal"})
+when(dialogOpen, Dialog() {transition: "slide-up", transition-duration: "normal"})
 ```
+
+`transition` を持つタイルは、`when`・`if`・`match`・`for` が描かなくなったときに退場する。再生が終わるまではページに残る:
+
+- **プログラムからはもう消えている。** `tile.unmount` は発火済みで、reducer にイベントは届かず、入力もフォーカスも受けない。支援技術は読み飛ばし、属していたフォームはそのフィールドを持たない。
+- **代わりに現れるものはすぐに配置され**、退場するタイルは元の位置で、その上に重なって再生される。代わりが無ければ、消えるまで自分の場所を占め続ける。表の行とセルは、代わりがあっても場所を占め続ける。
+- **退場の途中で戻ったタイルは 1 つだけ表示され**、そのとき見えていた状態から続きを再生する。
+- **`if` と `match` の分岐は**、どれかが `transition` を持つと、同じ組み込みタイルどうしでも別々のタイルになる。`Panel` の中に `transition` があれば、`if editing then Panel("Edit") else Panel("View")` では一方が退場し、もう一方が現れる。無ければ、文字だけが変わる 1 つのパネルである。
+- **ルートのページも同じように退場し**、別のルートのページが現れる。
+
+退場を再生するのは、消えるタイル自身だけである。その中のタイルは一緒に消える。`open=` で閉じた `modal`・`drawer`・`popover` は木に残ったままその場で隠れる。退場を再生するには `when` に入れる。
+
+`prefers-reduced-motion: reduce` のとき、および `kumiki run` や `kumiki smoke` が使うようなアニメーションの無い DOM では、何も再生せずにすぐ消える。
 
 ### 4.9.1 `motion` 定義 {#_4-9-1-the-motion-definition}
 

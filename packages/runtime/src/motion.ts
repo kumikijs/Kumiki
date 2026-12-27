@@ -6,6 +6,7 @@ import {
   type MotionImpl,
   type TileProps,
 } from "./core.ts";
+import { exitOf, leave, SETTLED } from "./leaving.ts";
 
 const TRANSITION_CSS = `
 @keyframes kumiki-fade { from { opacity: 0 } to { opacity: 1 } }
@@ -28,18 +29,40 @@ function setSettling(on: boolean): void {
 }
 
 function settle(el: HTMLElement): void {
-  if (settling) el.setAttribute("data-kumiki-settled", "");
+  if (settling) el.setAttribute(SETTLED, "");
+}
+
+function transitionClasses(props?: TileProps): string[] {
+  const t = props?.transition;
+  if (typeof t !== "string") return [];
+  const d = props?.transition_duration;
+  return [
+    "kumiki-anim",
+    `kumiki-anim-${t}`,
+    ...(typeof d === "string" ? [`kumiki-anim-${d}`] : []),
+  ];
 }
 
 function applyTransition(el: HTMLElement, props?: TileProps): void {
-  if (!props) return;
-  const t = props.transition;
-  if (typeof t !== "string") return;
+  const classes = transitionClasses(props);
+  if (classes.length === 0) return;
   ensureStyleNode("kumiki-animations", TRANSITION_CSS);
   settle(el);
-  el.classList.add("kumiki-anim", `kumiki-anim-${t}`);
-  const d = props.transition_duration;
-  if (typeof d === "string") el.classList.add(`kumiki-anim-${d}`);
+  el.classList.add(...classes);
+}
+
+function patchTransition(
+  el: HTMLElement,
+  before: TileProps | undefined,
+  after: TileProps | undefined,
+): void {
+  const was = transitionClasses(before);
+  const now = transitionClasses(after);
+  if (was.join() === now.join()) return;
+  el.classList.remove(...was);
+  applyTransition(el, after);
+  // It is on the page already, so another way in is not one to play.
+  if (now.length > 0) el.setAttribute(SETTLED, "");
 }
 
 function motionDuration(d: unknown): string {
@@ -87,7 +110,7 @@ function ensureMotionStyles(app: AppShape): void {
   const rules = Object.entries(motions).map(([name, spec]) => motionCss(name, spec));
   rules.push(
     `@media (prefers-reduced-motion: reduce) { .kumiki-motion, .kumiki-anim { animation: none !important } }`,
-    "[data-kumiki-settled] { animation-delay: -99999s !important }",
+    `[${SETTLED}] { animation-delay: -99999s !important }`,
   );
   let style = findStyleNode("kumiki-motions");
   if (!style) {
@@ -112,4 +135,7 @@ export const motion: MotionImpl = {
   setSettling,
   applyMotion,
   applyTransition,
+  patchTransition,
+  playsOut: (el) => exitOf(el) !== undefined,
+  leave,
 };

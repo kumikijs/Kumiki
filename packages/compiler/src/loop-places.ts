@@ -14,32 +14,41 @@ type Placed = {
   readonly loops: readonly Loop[];
   /** The calls that may bring the loops of another tile, which one with a `{key: …}` leads. */
   readonly calls: readonly GraphEdge[];
-  /** Whether some of it has a key of its own: what a `for` renders, or a call with a `{key: …}`. */
-  readonly keyed: boolean;
+  readonly traits: ReadonlySet<Trait>;
 };
+
+/**
+ * `keyed`: some of it has a key of its own, being what a `for` renders or a call with a `{key: …}`.
+ * `optional`: some of it is there in one render and not in another. `animated`: some of it has a
+ * `transition`.
+ */
+type Trait = "keyed" | "optional" | "animated";
 
 function placedBy(t: TileExpr): Placed {
   switch (t.kind) {
     case "TileFor":
-      return { loops: [t], calls: [], keyed: true };
+      return { loops: [t], calls: [], traits: new Set(["keyed"]) };
     case "TileWhen":
-      return placedBy(t.body);
+      return anyOf([placedBy(t.body)]);
     case "TileIf":
-      return merged([placedBy(t.consequent), placedBy(t.alternate)]);
+      return anyOf([placedBy(t.consequent), placedBy(t.alternate)]);
     case "TileMatch":
-      return merged(t.arms.map((arm) => placedBy(arm.body)));
+      return anyOf(t.arms.map((arm) => placedBy(arm.body)));
     case "TileCall": {
-      if (writtenProp(t, "key")) return { loops: [], calls: [], keyed: true };
-      const calls = BUILTIN_TILES.has(t.name) ? [] : [{ to: t.name, pos: t.pos }];
-      return { loops: [], calls, keyed: false };
+      const keyed = writtenProp(t, "key") !== undefined;
+      const traits = new Set<Trait>(keyed ? ["keyed"] : []);
+      if (writtenProp(t, "transition")) traits.add("animated");
+      const calls = keyed || BUILTIN_TILES.has(t.name) ? [] : [{ to: t.name, pos: t.pos }];
+      return { loops: [], calls, traits };
     }
   }
 }
 
-const merged = (parts: readonly Placed[]): Placed => ({
+/** What a condition chooses between, one or none of which is there. */
+const anyOf = (parts: readonly Placed[]): Placed => ({
   loops: parts.flatMap((p) => p.loops),
   calls: parts.flatMap((p) => p.calls),
-  keyed: parts.some((p) => p.keyed),
+  traits: new Set<Trait>(["optional", ...parts.flatMap((p) => [...p.traits])]),
 });
 
 type TileNamed = (name: string) => TileDef | undefined;
@@ -91,13 +100,29 @@ export function keyedByPlace(tileNamed: TileNamed): KeyedByPlace {
 }
 
 /**
- * Whether a container holds a node with a key of its own. Codegen then says of its other children
- * which written child each is, so that the reconciler can tell every node in it from the rest.
+ * Whether a container holds a node with a key of its own, or one that plays a transition as it comes
+ * and goes. Codegen then says of its other children which written child each is, so that the
+ * reconciler can tell every node in it from the rest.
  */
 export function holdsKeys(tileNamed: TileNamed): HoldsKeys {
-  const keysOfTile = reachedInPlace(tileNamed, (placed) => (placed.keyed ? [true] : []));
-  return (container, args) =>
-    [...placedIn(container, args, tileNamed).values()].some(
-      ({ keyed, calls }) => keyed || calls.some((c) => keysOfTile(c.to).size > 0),
-    );
+  const traitsOfTile = reachedInPlace(tileNamed, (placed) => [...placed.traits]);
+  return (container, args) => {
+    const held = new Set<Trait>();
+    for (const { traits, calls } of placedIn(container, args, tileNamed).values()) {
+      for (const trait of traits) held.add(trait);
+      for (const call of calls) for (const trait of traitsOfTile(call.to)) held.add(trait);
+    }
+    return held.has("keyed") || (held.has("optional") && held.has("animated"));
+  };
+}
+
+export type IsAnimated = (call: TileExpr & { kind: "TileCall" }) => boolean;
+
+/** Whether what a call renders in its place has a `transition`, its own or one its tile writes. */
+export function isAnimated(tileNamed: TileNamed): IsAnimated {
+  const traitsOfTile = reachedInPlace(tileNamed, (placed) => [...placed.traits]);
+  return (call) => {
+    const { traits, calls } = placedBy(call);
+    return traits.has("animated") || calls.some((c) => traitsOfTile(c.to).has("animated"));
+  };
 }

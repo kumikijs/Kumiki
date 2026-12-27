@@ -124,8 +124,9 @@ export function propsFor(
   ctx: EvalCtx,
   enclosingTiles?: EnclosingTiles,
   explicitByHandler: HandlerWiring = explicitHandlers(t),
+  at?: string,
 ): string {
-  const entries: string[] = [];
+  const entries: string[] = at === undefined ? [] : [`_at: ${JSON.stringify(at)}`];
   const aria: AriaParts = { map: null, direct: [] };
   const data: Array<[attr: string, value: Expr]> = [];
   const push = (name: string, value: Expr): void => {

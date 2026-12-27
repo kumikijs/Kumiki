@@ -274,8 +274,7 @@ export type ReconcileFallback =
   | { reason: "child-count-change"; oldCount: number; newCount: number }
   | { reason: "child-hole"; index: number }
   | { reason: "child-unmapped"; index: number; childKind: string }
-  | { reason: "wrapped-children"; index: number; childKind: string }
-  | { reason: "unplaceable-insert"; index: number; childKind: string };
+  | { reason: "wrapped-children"; index: number; childKind: string };
 
 export type NeverEqualCause = "non-plain-object" | "nan" | "function-identity";
 
@@ -407,6 +406,34 @@ export type MotionImpl = {
   setSettling(on: boolean): void;
   applyMotion(el: HTMLElement, props?: TileProps): void;
   applyTransition(el: HTMLElement, props?: TileProps): void;
+  /** Applies another `transition` or `transition-duration` to a tile already on the page. */
+  patchTransition(
+    el: HTMLElement,
+    before: TileProps | undefined,
+    after: TileProps | undefined,
+  ): void;
+  /** Whether `el` has a transition to play out before it goes. */
+  playsOut(el: HTMLElement): boolean;
+  /**
+   * Called before a render changes `host`: which of the tiles in it that are `gone` stay until
+   * their transition has played out. `entering` is whether others come in the same render.
+   */
+  leave(host: Element, gone: readonly SeatedTile[], entering: boolean): LeavingTiles;
+};
+
+/** A tile's element, and what stands in the parent for it: the same one, or a wrapper. */
+export type SeatedTile = {
+  /** What tells it from the parent's other children, before and after a render. */
+  readonly name: string;
+  readonly el: HTMLElement;
+  readonly seat: HTMLElement;
+};
+
+export type LeavingTiles = {
+  /** Whether `seat` is one that stays. */
+  holds(seat: HTMLElement): boolean;
+  /** Plays them out, once the tiles that `entered` are in place. */
+  play(entered: readonly SeatedTile[]): void;
 };
 
 export type ThemingImpl = {

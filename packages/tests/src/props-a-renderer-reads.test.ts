@@ -71,7 +71,6 @@ const LIFTED = ["key", "aria-label"];
 
 const LAYOUT = "page region row column stack overlay grid box card panel scroll fieldset list";
 const STATE_STYLED = new Set(`${LAYOUT} text heading icon`.split(" "));
-const TRANSITIONED = new Set(LAYOUT.split(" "));
 
 /** The props the spec gives one kind that its renderer does not read. One it starts to read leaves. */
 const OWN_UNREAD: Record<string, readonly string[]> = {
@@ -87,7 +86,6 @@ const OWN_UNREAD: Record<string, readonly string[]> = {
 const unread = (kind: string): string[] => [
   "checked",
   ...(STATE_STYLED.has(kind) ? [] : ["hover", "focus", "active", "disabled", "selected"]),
-  ...(TRANSITIONED.has(kind) ? [] : ["transition", "transition-duration"]),
   ...(OWN_UNREAD[kind] ?? []),
 ];
 

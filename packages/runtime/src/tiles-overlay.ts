@@ -1,6 +1,8 @@
 import {
   applyContainerProps,
+  type ChildSeats,
   type EventHandler,
+  seatChildren,
   type TileCtx,
   type TileNode,
   type TilePatchers,
@@ -28,6 +30,24 @@ function applyOverlayAlign(layer: HTMLElement, align: string): void {
   layer.style.justifyContent = has("left") ? "flex-start" : has("right") ? "flex-end" : "center";
 }
 
+const overlayAlign = (node: { props?: TileProps }): string =>
+  typeof node.props?.align === "string" ? node.props.align : "center";
+
+function wrapLayer(child: HTMLElement, overlay: { props?: TileProps }): HTMLElement {
+  const layer = document.createElement("div");
+  layer.dataset.kumikiTile = "overlay-layer";
+  layer.style.position = "absolute";
+  coverParent(layer);
+  layer.style.display = "flex";
+  applyOverlayAlign(layer, overlayAlign(overlay));
+  layer.appendChild(child);
+  return layer;
+}
+
+const OVERLAY_SEATS: ChildSeats = { wrapsFrom: 1, wrap: wrapLayer };
+
+const SURFACE_SEATS: ChildSeats = { host: (el) => el.firstElementChild };
+
 type SurfaceHandlers = { onClose?: EventHandler; el?: Record<string, unknown> };
 const SURFACE_STATE = new WeakMap<HTMLElement, SurfaceHandlers>();
 function surfaceHandlers(node: { props?: TileProps }): SurfaceHandlers {
@@ -43,22 +63,12 @@ export const overlayTiles: TileRenderers = {
     div.dataset.kumikiTile = "overlay";
     div.style.position = "relative";
     applyContainerProps(div, node.props);
-    const align = typeof node.props?.align === "string" ? (node.props.align as string) : "center";
+    seatChildren(div, OVERLAY_SEATS);
     const kids = node.children.filter((c): c is TileNode => c != null);
-    kids.forEach((child, i) => {
-      if (i === 0) {
-        div.appendChild(ctx.render(child));
-        return;
-      }
-      const layer = document.createElement("div");
-      layer.dataset.kumikiTile = "overlay-layer";
-      layer.style.position = "absolute";
-      coverParent(layer);
-      layer.style.display = "flex";
-      applyOverlayAlign(layer, align);
-      layer.appendChild(ctx.render(child));
-      div.appendChild(layer);
-    });
+    for (const [i, child] of kids.entries()) {
+      const el = ctx.render(child);
+      div.appendChild(i === 0 ? el : wrapLayer(el, node));
+    }
     return div;
   },
   modal: renderSurface,
@@ -108,6 +118,7 @@ function renderSurface(
     wrap.style[node.side === "right" ? "right" : "left"] = "0";
   }
   SURFACE_STATE.set(wrap, surfaceHandlers(node));
+  seatChildren(wrap, SURFACE_SEATS);
   wrap.addEventListener("click", (e) => {
     if (e.target !== wrap) return;
     const state = SURFACE_STATE.get(wrap);
@@ -183,6 +194,11 @@ function patchSurface(
 export const overlayPatchers: TilePatchers = {
   overlay(el, _oldNode, newNode) {
     applyContainerProps(el, newNode.props);
+    for (const layer of el.querySelectorAll<HTMLElement>(
+      ":scope > [data-kumiki-tile=overlay-layer]",
+    )) {
+      applyOverlayAlign(layer, overlayAlign(newNode));
+    }
   },
   modal: patchSurface,
   drawer: patchSurface,

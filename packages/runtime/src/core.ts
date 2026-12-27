@@ -1,6 +1,7 @@
 export { applyAppMeta } from "./core/app-meta.ts";
 export {
   type BindView,
+  forgetRefusedBindsWithin,
   judgeShownField,
   noteBindWrite,
   noteHeldSubmit,
@@ -10,7 +11,7 @@ export { collectThrows, rethrowCollected } from "./core/collect-throws.ts";
 export { emitId } from "./core/emit-id.ts";
 export { type EnvScopeOutcome, type EnvScopeReport, newId, readEnv } from "./core/env.ts";
 export { initEmitOf } from "./core/initial.ts";
-export { reconcileKeyed } from "./core/keyed-children.ts";
+export { type ChildSeats, reconcileKeyed, seatChildren } from "./core/keyed-children.ts";
 export { mountCore } from "./core/mount.ts";
 export { overridableInvoke } from "./core/overridable-invoke.ts";
 export {
@@ -99,6 +100,7 @@ export {
   type HoldLeave,
   type HttpError,
   type InitEntry,
+  type LeavingTiles,
   type LocationLike,
   type MotionImpl,
   type MountedApp,
@@ -120,6 +122,7 @@ export {
   type Router,
   type RoutingImpl,
   type RuntimeDiagnostic,
+  type SeatedTile,
   type SsrSnapshot,
   someOf,
   type Theme,

@@ -1,10 +1,11 @@
-import { allIdentified } from "./keyed-pairing.ts";
+import { allIdentified, ownName } from "./keyed-pairing.ts";
 import type { ReconcileDiag } from "./reconcile-diag.ts";
 import { patchCommonProps, patchPropStyle } from "./style.ts";
 import type { TileElementMap } from "./tile-ctx.ts";
 import { tileFieldsEqual, tileTouchedId } from "./tile-equality.ts";
 import type {
   CoreParts,
+  MotionImpl,
   ReconcileFallback,
   TileCtx,
   TileNode,
@@ -29,6 +30,7 @@ type Pass = {
   readonly ctx: TileCtx;
   readonly patchers: TilePatchers;
   readonly reconcileKeyed: CoreParts["reconcileKeyed"] | undefined;
+  readonly motion: MotionImpl | undefined;
   readonly diag: ReconcileDiag | undefined;
   /** The tiles whose elements the pass built or patched. */
   readonly touched: string[];
@@ -52,9 +54,9 @@ function reconcileNode(
   newNode: TileNode,
   pass: Pass,
 ): HTMLElement {
-  const { oldMap, newMap, ctx, patchers, touched, diag } = pass;
-  if (oldNode.kind !== newNode.kind) {
-    return replaceWithFreshTile(oldEl, newNode, ctx, touched);
+  const { oldMap, newMap, ctx, patchers, motion, touched, diag } = pass;
+  if (oldNode.kind !== newNode.kind || takeTurns(oldNode, newNode)) {
+    return replaceByAnother(oldNode, oldEl, newNode, pass);
   }
   if (!tileFieldsEqual(oldNode, newNode)) {
     diag?.neverEqual(oldNode, newNode);
@@ -80,6 +82,7 @@ function reconcileNode(
         (newNode as { props?: TileProps }).props,
         newNode.kind,
       );
+      motion?.patchTransition(oldEl, oldNode.props, newNode.props);
       touched.push(tileTouchedId(newNode));
     } else {
       diag?.fallback({ reason: "no-patcher" }, newNode);
@@ -101,10 +104,16 @@ function reconcileNode(
     newMap.set(newNode, oldEl);
     return oldEl;
   }
-  if (oldChildren.length === 0 || newChildren.length === 0) {
+  const emptiedByPlayingOut =
+    newChildren.length === 0 &&
+    oldChildren.some((child) => {
+      const el = oldMap.get(child);
+      return el !== undefined && motion?.playsOut(el);
+    });
+  if ((oldChildren.length === 0 || newChildren.length === 0) && !emptiedByPlayingOut) {
     return adoptFreshChildren(oldEl, newNode, newChildren, ctx, newMap, touched);
   }
-  if (allIdentified(oldChildren) && allIdentified(newChildren)) {
+  if (allIdentified(oldChildren) && (emptiedByPlayingOut || allIdentified(newChildren))) {
     if (!pass.reconcileKeyed) {
       throw new Error(
         `a "${newNode.kind}" has keyed children in a build without keyed reconciling`,
@@ -118,6 +127,7 @@ function reconcileNode(
       oldMap,
       touched,
       ctx,
+      motion,
       reconcile: (from, el, to) => reconcileNode(from, el, to, pass),
     });
     if (outcome.matched) {
@@ -145,6 +155,28 @@ function reconcileNode(
   for (const pair of resolved.pairs) reconcileNode(pair.oldNode, pair.oldEl, pair.newNode, pass);
   newMap.set(newNode, oldEl);
   return oldEl;
+}
+
+/** Whether two tiles in one place are different calls, a call with a transition being its own. */
+function takeTurns(oldNode: TileNode, newNode: TileNode): boolean {
+  const keyed = oldNode.key !== undefined || newNode.key !== undefined;
+  return !keyed && oldNode.props?._at !== newNode.props?._at;
+}
+
+function replaceByAnother(
+  oldNode: TileNode,
+  oldEl: HTMLElement,
+  newNode: TileNode,
+  { ctx, motion, touched }: Pass,
+): HTMLElement {
+  const gone = { name: ownName(oldNode), el: oldEl, seat: oldEl };
+  const leaving = oldEl.parentElement && motion?.leave(oldEl.parentElement, [gone], true);
+  if (!leaving?.holds(oldEl)) return replaceWithFreshTile(oldEl, newNode, ctx, touched);
+  touched.push(tileTouchedId(newNode));
+  const el = ctx.render(newNode);
+  oldEl.after(el);
+  leaving.play([{ name: ownName(newNode), el, seat: el }]);
+  return el;
 }
 
 function adoptFreshChildren(

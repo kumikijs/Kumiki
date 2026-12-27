@@ -291,9 +291,9 @@ type TileNode = (/* … kind variants … */) & {
   When any child has neither, the reconciler falls back to the pre-#188
   structural walk (position + `kind` + data-prop equality; length change →
   rebuild). The compiler writes a `place` on every other child of a container
-  that holds a keyed one (**What the compiler emits**, item 5), so in a compiled
-  program the structural walk is for containers none of whose children has a
-  key.
+  that holds a keyed one, or one that plays a transition as it comes and goes
+  (**What the compiler emits**, item 5), so in a compiled program the structural
+  walk is for the containers with neither.
 - **The structural walk is all-or-nothing per parent too.** Its two remaining
   give-up conditions — a hole in the child list, and an old child with no
   element mapping — are decided for the whole list *before* any of it is
@@ -310,10 +310,8 @@ type TileNode = (/* … kind variants … */) & {
   audible to a host that never opted into `onDiagnostic`. The measured placement
   check below deliberately steps over an unmapped child rather than declining on
   it (an unmapped child is a broken invariant, not a placement style), so this
-  panic is the only thing that reports it — which is why it is raised the moment
-  that measurement comes back clean, ahead of the declared-placement check that
-  could otherwise decline first and carry the invariant, unheard, into the
-  structural walk. What a child was about to be — reused or removed — does not
+  panic is the only thing that reports it, and it is raised once that measurement
+  comes back clean. What a child was about to be — reused or removed — does not
   decide whether it is heard either. This is for a list whose children, old and
   new, all carry a `key`. In one that a `place` completes, the keyed pass stands
   down before it touches a child, and the structural walk reports
@@ -331,43 +329,33 @@ type TileNode = (/* … kind variants … */) & {
   the renderer itself did the placing; and the renderer's non-child interior
   (a `details`' `<summary>`, a surface's content wrapper and title) is rebuilt
   along with the children.
+  A list whose last children play a transition out is the exception: they have to
+  stay in the parent meanwhile, so the keyed pass takes them out of it.
   This is the "empty state → first item" transition — an empty todo list, a
   result set before the first query, an empty cart — and it only reaches this
   path when the container's children are **only** the loop. A `for` sharing a
   parent with static siblings never empties that parent's child list; there the
   keyed pass mounts the first row beside them.
-- Keyed matching additionally requires that the parent's renderer **place its
-  children directly under its own element**. Matching by key is only half the
-  work: the reconciler then moves survivors, drops departures, and mounts
-  newcomers by addressing the parent element, which it can only do for slots
-  the parent element holds. Two independent checks answer that, because they
-  answer different questions:
-  - **Where the mounted children are** is measured from the DOM. A child
-    mounted below a renderer-owned wrapper puts the pass out of reach; the
-    reconciler declines and reports `wrapped-children` ([§10.3.12](#_10-3-12-reconcile-diagnostics)).
-  - **Where a newcomer would go** is read from the renderer's declared
-    placement, because nothing can measure a slot that does not exist yet.
-    `overlay` places its first child directly and wraps the rest, so a
-    one-layer overlay measures as fully placeable right up until it grows —
-    and the keyed pass would then append the second layer bare. When a keyed
-    list under such a parent gains a member the reconciler declines and
-    reports `unplaceable-insert` ([§10.3.12](#_10-3-12-reconcile-diagnostics)). A same-membership render has
-    nothing to place and still takes the keyed path.
+- Keyed matching additionally requires that the reconciler knows **where the
+  parent's renderer puts its children**. Matching by key is only half the work:
+  the reconciler then moves survivors, drops departures, and mounts newcomers.
+  A built-in container puts them directly under its own element, bar two kinds
+  that say so where they do not: `overlay` puts every child after the first in a
+  positioning layer of its own, and `modal` / `drawer` / `popover` put all of
+  theirs in a content div. A layer moves, joins and leaves with the child in it,
+  and a child that comes to be the first of an `overlay` leaves its layer, as the
+  first that comes to be another is given one.
 
-  Of the current built-ins, `overlay` wraps every child after the first in a
-  positioning layer, and `modal` / `drawer` / `popover` wrap all of theirs in a
-  content div. A host renderer opts out the same way by appending children to
-  anything other than the element it returns; the declared set covers built-ins
-  only, so a host renderer is taken at its word and must place its children
-  directly. Put a reorderable or growing keyed list under a plain container
-  (`column` / `row` / `list`), and keep host renderers' children directly under
-  their root element.
+  A host renderer is taken to put its children directly under the element it
+  returns, and where they are is measured from the DOM: a child mounted below an
+  element of the renderer's own puts the pass out of reach, so the reconciler
+  declines and reports `wrapped-children` ([§10.3.12](#_10-3-12-reconcile-diagnostics)).
+  Keep a host renderer's children directly under its root element.
 - The diagnostics can both fire for one parent in the same render: a wrapping
-  parent whose keyed child list also changed length reports the placement
-  decline (`wrapped-children` or `unplaceable-insert` — the keys went unused)
-  and then `child-count-change` (the structural walk rebuilt it anyway). They
-  name different facts, and fixing the first is what makes the second stop
-  mattering.
+  parent whose keyed child list also changed length reports the decline
+  (`wrapped-children` — the keys went unused) and then `child-count-change` (the
+  structural walk rebuilt it anyway). They name different facts, and fixing the
+  first is what makes the second stop mattering.
 - **A keyed reorder moves the minimum.** Matching by key says which old element
   belongs to which new child; it does not by itself say how many of them have to
   be touched to produce the new sequence. The reconciler leaves the survivors
@@ -547,24 +535,30 @@ type TileNode = (/* … kind variants … */) & {
 5. **A child with no key beside one that has a key** carries its `place`: the
    container it is written in, and its position among the children written there,
    counted from 0, the number item 3 leads a list's keys with. This is a
-   container that holds what a `for` renders or a tile with a `{key: …}`, whether
-   written there, in a branch, or by a tile called there. In `column(heading("items"), for x in xs text(x.show))`
+   container that holds what a `for` renders, a tile with a `{key: …}`, or a tile
+   with a `transition` beside a child that a condition brings and takes away,
+   whether written there, in a branch, or by a tile called there. In `column(heading("items"), for x in xs text(x.show))`
    the heading is known by its place and the rows by their keys, so a reorder of
    `xs` moves rows, and an insert adds one, with the heading left as it is. The
    place counts what is written and not what is rendered, so a `when` that
    renders nothing does not shift the children after it. It names the container
    too, so when one branch's `column` is drawn where another's was, no child of
    the one takes an element of the other, and a `details` opened on one tab does
-   not come up open on the next. A container none of whose children has a key
-   writes no places.
+   not come up open on the next. Any other container writes no places.
 
    *Informative:* the implementation names a container by the tile definition it
    is written in and its ordinal among the tile calls there in source order, and
    joins the position to it: `App.0.2`.
+6. **A call with a `transition`**, its own or one the tile it calls writes on its
+   root, carries which written call it is, as `_at` in its props. The branches of
+   an `if` or a `match` have one place between them, and `_at` tells the tile of
+   one from that of another, so the one leaves as the other comes in
+   ([Style §4.9](./style.md#_4-9-animation)). Where a call and the tile it calls
+   each have one, `_at` names both.
 
 **Runtime consumption.** The reconciler in `packages/runtime/src/core/reconcile.ts`
-reads the `key`, `alike`, `place` and `row` of the old and the new nodes at the
-child-list level. All four are in `TILE_SKIP_TOP` so a change to them alone does not trigger
+reads the `key`, `alike`, `place`, `row` and `_at` of the old and the new nodes at
+the child-list level, and `_at` at the root too. The first four are in `TILE_SKIP_TOP` so a change to them alone does not trigger
 `replaceWithFreshTile` on the parent — key drives which old child pairs with
 which new child, not whether the tile itself is rebuilt.
 
@@ -693,8 +687,7 @@ actionable without re-deriving it from the source:
 | `child-count-change` | `oldCount`, `newCount` | A child list with no key in it changed length, so the parent was rebuilt. Giving a child a `key` lifts this, since its siblings are then told apart by their place ([§10.3.10](#_10-3-10-stable-tile-identity)): the keyed matcher then survives insert / remove / reorder without touching the untouched siblings. Never fires when one side of the change is empty — that boundary keeps the parent regardless of keys ([§10.3.10](#_10-3-10-stable-tile-identity)). |
 | `child-hole` | `index` | A children array had an empty slot. Kumiki codegen flattens nils away, so this only reaches the walker from a host-built tile tree. Reported before any sibling is applied ([§10.3.10](#_10-3-10-stable-tile-identity)), so the parent's rebuild is the only thing this render did. |
 | `child-unmapped` | `index`, `childKind` | An old child had no entry in the node → element map, meaning its parent's renderer built it without going through `ctx.render`. The walker cannot reuse what it cannot find, so that parent rebuilds on every render. Reported before any sibling is applied, same as `child-hole`. |
-| `wrapped-children` | `index`, `childKind` | Every child carried a `key` or a `place`, but the parent's renderer wraps its children instead of placing them directly ([§10.3.10](#_10-3-10-stable-tile-identity)), so the keyed matcher stood down and the positional walk ran. Rebuilds nothing on its own: what is lost is reorder-stable element identity, not the subtree. |
-| `unplaceable-insert` | `index`, `childKind` | Every child carried a `key` or a `place` and every mounted one sits directly under the parent — but the new child at `index` is a newcomer under a renderer that does not place every child directly ([§10.3.10](#_10-3-10-stable-tile-identity)), so there is no slot the keyed matcher may mount it into. A short list measures as placeable right up until it grows, which is why this is read from the renderer rather than from the DOM. Rebuilds nothing on its own; the positional walk that follows reports `child-count-change` if the length changed. |
+| `wrapped-children` | `index`, `childKind` | Every child carried a `key` or a `place`, but the parent's renderer wraps its children instead of placing them directly ([§10.3.10](#_10-3-10-stable-tile-identity)), so the keyed matcher stood down and the positional walk ran. Only a host renderer comes to this. Rebuilds nothing on its own: what is lost is reorder-stable element identity, not the subtree. |
 
 Two rebuild paths are deliberately **not** reported. A `kind` change means a
 different thing occupies that position, so there is no identity to preserve.
@@ -707,9 +700,8 @@ are all decided before any of its children are reconciled ([§10.3.10](#_10-3-10
 nothing below it is examined and nothing below it is reported: no
 `reconcile-fallback` and no `never-equal-prop` from that subtree, on that
 render. Same rule `binds-updated` follows ([§10.3.11](#_10-3-11-identity-preserving-reconciliation-190)) —
-what the render discarded is not described. (`wrapped-children` and
-`unplaceable-insert` rebuild nothing, so the walk that follows them reports
-normally.)
+what the render discarded is not described. (`wrapped-children`
+rebuilds nothing, so the walk that follows it reports normally.)
 
 Know the cost. A `no-patcher` is a *configuration* fact — that kind has no
 patcher registered, and will not on the next render either — so a child sitting

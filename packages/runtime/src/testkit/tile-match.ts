@@ -25,7 +25,13 @@ const TILE_NOT_CONTENT: ReadonlySet<string> = new Set([
   "prefetchArgs",
 ]);
 
-const TILE_PROPS_NOT_CONTENT: ReadonlySet<string> = new Set(["el", "_tile", "class", "style"]);
+const TILE_PROPS_NOT_CONTENT: ReadonlySet<string> = new Set([
+  "el",
+  "_tile",
+  "_at",
+  "class",
+  "style",
+]);
 
 function tileContent(node: unknown): Map<string, unknown> {
   const out = new Map<string, unknown>();

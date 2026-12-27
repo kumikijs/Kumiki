@@ -26,6 +26,8 @@ function _mergeProps(own, call, inEl) {
   const out = { ...own, ...call };
   if (own.aria && call.aria) out.aria = { ...own.aria, ...call.aria };
   if (own["data-*"] && call["data-*"]) out["data-*"] = { ...own["data-*"], ...call["data-*"] };
+  // Which tile it is, where its place may hold another, is both what was called and what that renders.
+  if (own._at && call._at) out._at = call._at + " " + own._at;
   if (!inEl && own.el && call.el) out.el = _mergeProps(own.el, call.el, true);
   return out;
 }
