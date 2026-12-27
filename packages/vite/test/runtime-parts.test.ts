@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -141,9 +142,27 @@ describe("what the plugin adds to the project's configuration", () => {
   it.each([
     ["links to", () => TMP],
     ["does not have", () => mkdtempSync(join(tmpdir(), "kumiki-"))],
-  ])("leaves a runtime the project %s to be served as it is", (_how, rootOf) => {
+  ])("keeps a runtime the project %s from being pre-bundled in part", (_how, rootOf) => {
     const root = rootOf();
     if (root !== TMP) onTestFinished(() => removeScratch(root));
-    expect(configured({ root }).optimizeDeps).toBeUndefined();
+    expect(configured({ root }).optimizeDeps).toEqual({ exclude: ["@kumikijs/runtime"] });
+  });
+
+  // pnpm runs a project's `vite` with a `NODE_PATH` that has all its packages depend on.
+  it("takes a runtime that only `NODE_PATH` leads to for one the project does not have", () => {
+    const root = mkdtempSync(join(tmpdir(), "kumiki-"));
+    onTestFinished(() => removeScratch(root));
+    const store = join(root, "node_modules", ".pnpm", "node_modules");
+    const installed = join(store, "@kumikijs", "runtime");
+    mkdirSync(installed, { recursive: true });
+    writeFileSync(join(installed, "package.json"), "{}");
+    const plugin = new URL("../src/index.ts", import.meta.url).href;
+    const script = `import { kumiki } from ${JSON.stringify(plugin)};
+console.log(JSON.stringify(kumiki().config({ root: ${JSON.stringify(root)} }).optimizeDeps));`;
+    const said = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+      env: { ...process.env, NODE_PATH: store },
+      encoding: "utf8",
+    });
+    expect(JSON.parse(said)).toEqual({ exclude: ["@kumikijs/runtime"] });
   });
 });

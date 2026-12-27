@@ -169,6 +169,7 @@ describe("importing a program in several files", () => {
     it.each<[string, Manifest]>([
       ["with no `exports`", { name: "pkg" }],
       ["of a scope", { name: "@acme/pkg" }],
+      ["named as a module of Node's is", { name: "events" }],
       ["that exports it", { name: "pkg", exports: { "./app.kumiki": "./src/app.kumiki" } }],
       ["that exports all of a directory", { name: "pkg", exports: { "./*": "./src/*" } }],
       [

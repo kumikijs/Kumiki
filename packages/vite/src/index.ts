@@ -188,7 +188,7 @@ function pluginLocalRuntime(ctx: Rollup.PluginContext, entry: string): string | 
 }
 
 /**
- * Whether Vite pre-bundles the runtime that a project at `root` imports. It does for one installed
+ * Whether Vite can pre-bundle the runtime that a project at `root` imports. It can for one installed
  * there, and not for one that the project links to or has only as a dependency of this package.
  */
 function preBundlesRuntime(root: string): boolean {
@@ -254,10 +254,10 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
         ...shared,
         // Every app compiled here carries the parts of the runtime it is mounted with.
         define: { [FULL_RUNTIME_FLAG]: user.define?.[FULL_RUNTIME_FLAG] ?? "false" },
-        // A cold dev server reads no `.kumiki` file when it looks for what to pre-bundle, so it would find these late and reload the page.
-        ...(preBundlesRuntime(resolve(user.root ?? "."))
-          ? { optimizeDeps: { include: [...RUNTIME_ENTRIES] } }
-          : {}),
+        // A cold dev server reads no `.kumiki` file when it looks for what to pre-bundle: it would find the entry points an app imports late and reload the page, or serve them beside a pre-bundle of the one the page imports, as a second copy.
+        optimizeDeps: preBundlesRuntime(resolve(user.root ?? "."))
+          ? { include: [...RUNTIME_ENTRIES] }
+          : { exclude: [RUNTIME_SPECIFIER] },
       };
     },
     // A returned function installs after Vite's HTML fallback and before the middleware that serves HTML, so its rewrite is still served.

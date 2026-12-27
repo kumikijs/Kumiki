@@ -1,5 +1,4 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { isProgramDirectory } from "@kumikijs/compiler/node";
 import { type Package, exports as targetsOf } from "resolve.exports";
@@ -41,11 +40,15 @@ export function importedDirectory(
   return isProgramDirectory(real) ? real : found;
 }
 
-/** Where the package `name` that a module in `from` imports is installed, if it is. */
+/**
+ * Where the package `name` that a module in `from` imports is installed, if it is. It looks where
+ * Vite does: Node looks in `NODE_PATH` too, and takes the name of a module of its own for that one.
+ */
 export function installedPackage(name: string, from: string): string | undefined {
-  return (createRequire(join(from, "importer.js")).resolve.paths(name) ?? [])
-    .map((modules) => join(modules, name))
-    .find((at) => existsSync(join(at, "package.json")));
+  const at = join(from, "node_modules", name);
+  if (existsSync(join(at, "package.json"))) return at;
+  const parent = dirname(from);
+  return parent === from ? undefined : installedPackage(name, parent);
 }
 
 /** Where `source` leads when a package's name starts it: by the `exports` of the package, if any. */
