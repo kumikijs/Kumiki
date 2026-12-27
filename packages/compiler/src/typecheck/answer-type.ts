@@ -35,20 +35,28 @@ function answerOf(cap: string, names: readonly string[]): Answer | undefined {
 
 const namesOf = (named: readonly Named[]): string[] => named.map((n) => n.name);
 
+/** A request `eff` is known to make: the fields it names, and what its `decode` delivers. */
+type Shape = { readonly names: readonly string[]; readonly decoded?: TypeExpr | undefined };
+
 /**
- * The fields each request `eff` is known to make has: those its input or its `map-request` names.
- * Only `indexed.read` answers by them, so one computed any other way is none of its answers.
+ * The requests `eff` is known to make: its input, or each literal its `map-request` writes. Only
+ * `indexed.read` answers by what a request names, so one that may name a `key` this cannot see is
+ * none of its answers, and any other capability answers one it knows nothing of.
  */
-function requestShapes(eff: EffectDef, sym: SymbolTable, scope: Ctx | undefined): string[][] {
-  if (eff.cap !== "indexed.read") return [[]];
-  const shapes: string[][] = [];
+function requestShapes(eff: EffectDef, sym: SymbolTable, scope: Ctx | undefined): Shape[] {
+  const byKey = eff.cap === "indexed.read";
+  const shapes: Shape[] = [];
   if (eff.mapRequest && scope) {
-    forEachLiteral(eff.mapRequest, sym, scope, (named) => shapes.push(namesOf(named)));
+    forEachLiteral(eff.mapRequest, sym, scope, (named, _ctx, whole) => {
+      const names = namesOf(named);
+      if (byKey && !whole && !names.includes("key")) return;
+      shapes.push({ names, decoded: deliveries(eff.cap, named, sym)[0]?.decoded });
+    });
   } else {
     const input = unaliasType(eff.inType, sym);
-    if (input?.kind === "TypeRecord") shapes.push(input.fields.map((f) => f.name));
+    if (input?.kind === "TypeRecord") shapes.push({ names: input.fields.map((f) => f.name) });
   }
-  return shapes;
+  return byKey || shapes.length > 0 ? shapes : [{ names: [] }];
 }
 
 /** What `out=` gives `.ok`; `undefined` for a `Result` that does not say. */
@@ -61,7 +69,8 @@ function declaredOk(eff: EffectDef, sym: SymbolTable): TypeExpr | undefined {
 /** Whether `t` is reported for what it is, so that no other type is held to it. */
 function refusedAsWritten(t: TypeExpr, sym: SymbolTable): boolean {
   const errors = undecodableErrors(t, sym);
-  resolveType(t, sym, errors);
+  // This look reports nothing, so a refinement it judges is left for the real check to report.
+  resolveType(t, { ...sym, appliedIntArgs: new WeakSet() }, errors);
   return errors.length > 0;
 }
 
@@ -82,16 +91,24 @@ function refuse(
   });
 }
 
-/** The answer `eff` is known to give that its `out=` cannot take, whatever the request decodes by. */
+type Refused = { readonly answer: Answer; readonly decoded?: TypeExpr | undefined };
+
+/**
+ * The answer `eff` is known to give that its `out=` cannot take, whatever the request decodes by,
+ * and what the request does decode by where that is written.
+ */
 function refusedAnswer(
   eff: EffectDef,
   ok: TypeExpr,
   sym: SymbolTable,
   scope: Ctx | undefined,
-): Answer | undefined {
-  return requestShapes(eff, sym, scope)
-    .flatMap((names) => answerOf(eff.cap, names) ?? [])
-    .find((answer) => !assignable(answer.around(unknownType(eff.pos)), ok, sym));
+): Refused | undefined {
+  const refused = requestShapes(eff, sym, scope).flatMap(({ names, decoded }): Refused[] => {
+    const answer = answerOf(eff.cap, names);
+    if (!answer || assignable(answer.around(unknownType(eff.pos)), ok, sym)) return [];
+    return [{ answer, decoded }];
+  });
+  return refused.find((r) => r.decoded) ?? refused[0];
 }
 
 /**
@@ -112,8 +129,9 @@ export function checkAnswerType(
   if (refused) {
     // An `out=` written for a read by key names the record inside its `Option`.
     const record = ok.kind === "TypeApp" && ok.name === "Option" ? ok.args[0] : undefined;
-    const takes = refused.around((refused === QUERY && record) || ok);
-    refuse(eff, ok, `${eff.cap} answers ${refused.is}`, takes, eff.outType.pos, errors);
+    const { answer, decoded } = refused;
+    const takes = answer.around(decoded ?? ((answer === QUERY && record) || ok));
+    refuse(eff, ok, `${eff.cap} answers ${answer.is}`, takes, eff.outType.pos, errors);
   } else if (eff.mapRequest && scope) checkDecodes(eff.mapRequest, eff, ok, sym, errors, scope);
 }
 
@@ -141,19 +159,27 @@ function checkDecodes(
   ctx: Ctx,
 ): void {
   forEachLiteral(request, sym, ctx, (named) => {
-    const names = namesOf(named);
-    const decode = named.find((n) => n.name === "decode");
-    const field = requestSchema(eff.cap, names)?.fields.find((f) => f.name === "decode");
-    const answer = answerOf(eff.cap, names);
-    if (!decode || !field || !answer) return;
-    for (const call of writtenCalls(decode.value)) {
-      const decoded = field.refused?.calls.includes(call.callee) ? undefined : deliveredBy(call);
-      if (!decoded || refusedAsWritten(decoded, sym)) continue;
+    const answer = answerOf(eff.cap, namesOf(named));
+    if (!answer) return;
+    for (const { call, decoded } of deliveries(eff.cap, named, sym)) {
       const takes = answer.around(decoded);
       if (assignable(takes, ok, sym)) continue;
       const answers = `${eff.cap} with ${call.callee} answers ${typeToString(takes)}`;
       refuse(eff, ok, answers, takes, call.pos, errors);
     }
+  });
+}
+
+type Delivery = { readonly call: Expr & { kind: "Call" }; readonly decoded: TypeExpr };
+
+/** Each decoder a literal request on `cap` writes, with the type it delivers where it says one. */
+function deliveries(cap: string, named: readonly Named[], sym: SymbolTable): Delivery[] {
+  const decode = named.find((n) => n.name === "decode");
+  const field = requestSchema(cap, namesOf(named))?.fields.find((f) => f.name === "decode");
+  if (!decode || !field) return [];
+  return writtenCalls(decode.value).flatMap((call) => {
+    const decoded = field.refused?.calls.includes(call.callee) ? undefined : deliveredBy(call);
+    return decoded && !refusedAsWritten(decoded, sym) ? [{ call, decoded }] : [];
   });
 }
 

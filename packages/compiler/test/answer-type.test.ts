@@ -104,6 +104,23 @@ describe("a type reported for what it is", () => {
     expect(reportsOf({ cap, out: "Result(Option(Text), Text)", request })).toEqual([reported]);
   });
 
+  it("keeps the report of a bound that does not fit where it is applied", () => {
+    const low = "type Low(T) = T where between(0.5, 9)";
+    const go = `reducer go on=ui.click(B) do= emit load({key: "a", decode: Decoder.Json(Int)})`;
+    const point =
+      'E0201 Expected Int but got Float: argument 1 of refinement "between" is 0.5, written with a point, but Low(Int) applies it over Int';
+    const request = "{key: $1, decode: Decoder.Json(Low(Int))}";
+    const written = { cap, out: "Result(Option(Int), Text)", request, more: low };
+    expect(reportsOf(written)).toEqual([point]);
+    const input = "{key: Text, decode: Decoder}";
+    const declared = { cap, input, out: "Result(Option(Low(Int)), Text)" };
+    const source = program({ ...declared, more: "" }).replace(
+      "effect load",
+      `${low}\n${go}\neffect load`,
+    );
+    expect(checkSource(source).map((e) => `${e.code} ${e.message}`)).toEqual([point]);
+  });
+
   it("in the out= is not held to the request too", () => {
     const request = "{key: $1, decode: Decoder.Json(Note)}";
     expect(reportsOf({ cap, out: "Result(List(Notte), Text)", request })).toEqual([
@@ -138,6 +155,33 @@ describe("a read by key answers an Option", () => {
     const input = store ? "{store: Text, key: Text}" : "{key: Text}";
     expect(reportsOf({ cap, input, out: "Result(Note, Text)" })).toEqual(refused);
     expect(reportsOf({ cap, input, out: "Result(Option(Note), Text)" })).toEqual([]);
+  });
+
+  it.each(READS)("%s, naming the out= its decode is taken by", (cap, store) => {
+    const request = (decode: string) => `{${store}key: $1, decode: ${decode}}`;
+    const refused = (takes: string) =>
+      wrong(
+        "Text",
+        `${cap} answers an Option, None when nothing is stored under the key`,
+        takes,
+        "Text",
+      );
+    for (const decode of [
+      "Decoder.Json(Note)",
+      `if $1 == "" then Decoder.Json(Note) else Decoder.None`,
+    ]) {
+      expect(reportsOf({ cap, out: "Result(Text, Text)", request: request(decode) })).toEqual([
+        refused("Option(Note)"),
+      ]);
+    }
+    const branches = `if $1 == "" then {${store}key: "a"} else ${request("Decoder.Json(Note)")}`;
+    expect(reportsOf({ cap, out: "Result(Text, Text)", request: branches })).toEqual([
+      refused("Option(Note)"),
+    ]);
+    const held = `let d = Decoder.Json(Note) in ${request("d")}`;
+    expect(reportsOf({ cap, out: "Result(Text, Text)", request: held })).toEqual([
+      refused("Option(Text)"),
+    ]);
   });
 
   it("is reported at the declaration alone, not at each emit", () => {
@@ -179,6 +223,24 @@ describe("what the other built-in handlers answer", () => {
     expect(reportsOf({ cap: "indexed.read", out: "Result(List(Note), Text)", request })).toEqual(
       [],
     );
+  });
+
+  it("an indexed.read that may name its key at run time is held to neither answer", () => {
+    const more = 'slot field : Text = "key"';
+    const cap = "indexed.read";
+    for (const out of ["Result(Option(Note), Text)", "Result(List(Note), Text)"]) {
+      const request = `{"store": "s", field: $1}`;
+      expect(reportsOf({ cap, out, request, more })).toEqual([]);
+    }
+    const request = `{"store": "s", "key": $1, field: $1}`;
+    expect(reportsOf({ cap, out: "Result(List(Note), Text)", request, more })).toEqual([
+      wrong(
+        "List(Note)",
+        "indexed.read answers an Option, None when nothing is stored under the key",
+        "Option(List(Note))",
+        "Text",
+      ),
+    ]);
   });
 
   it.each([

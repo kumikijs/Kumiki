@@ -60,11 +60,11 @@ export function forEachLiteral(
   e: Expr,
   sym: SymbolTable,
   ctx: Ctx,
-  visit: (named: readonly Named[], ctx: Ctx) => void,
+  visit: (named: readonly Named[], ctx: Ctx, whole: boolean) => void,
 ): void {
   forEachEnd(e, sym, ctx, (end, scope) => {
     const literal = namedFields(end);
-    if (literal) visit(literal.named, scope);
+    if (literal) visit(literal.named, scope, literal.whole);
   });
 }
 
