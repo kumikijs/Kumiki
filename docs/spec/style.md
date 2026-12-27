@@ -451,3 +451,5 @@ app TodoApp
         favicon: "/favicon.ico"
     }
 ```
+
+A `page` with a `title` of its own names the document while it is shown ([Standard Library §2.3.1](./stdlib.md#_2-3-1-structural-elements)).

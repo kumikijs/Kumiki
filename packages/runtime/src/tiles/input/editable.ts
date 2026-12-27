@@ -1,4 +1,4 @@
-import type { TilePatcher, TileProps, TileRenderer } from "../../core.ts";
+import type { TilePatcher, TileRenderer } from "../../core.ts";
 import {
   applyControlState,
   bindDataset,
@@ -18,7 +18,7 @@ export const editableTile: TileRenderer<"editable"> = (node) => {
   const div = document.createElement("div");
   div.dataset.kumikiTile = "editable";
   div.contentEditable = "true";
-  applyControlState(div, node.props);
+  applyControlState(div, node);
   const id = tileId(node);
   if (id) div.id = id;
   if (node.bind) bindDataset(div, node.bind, node.bindPath);
@@ -39,7 +39,7 @@ export const editableTile: TileRenderer<"editable"> = (node) => {
 
 export const editablePatcher: TilePatcher<"editable"> = (el, _oldNode, newNode) => {
   const div = el as HTMLDivElement;
-  applyControlState(div, (newNode as { props?: TileProps }).props);
+  applyControlState(div, newNode);
   reconcileId(div, newNode);
   if (newNode.bind) bindDataset(div, newNode.bind, newNode.bindPath);
   else clearBindDataset(div);

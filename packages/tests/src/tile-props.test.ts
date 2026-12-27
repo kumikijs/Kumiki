@@ -159,6 +159,46 @@ const BOTH_PATHS: Row[] = [
     claim: { style: { "aspect-ratio": "16 / 9" } },
   },
   {
+    name: "a scroll goes both ways unless it is told one",
+    tile: 'scroll(text("x"))',
+    claim: { style: { overflow: "auto" } },
+  },
+  {
+    name: "a vertical scroll does not go sideways",
+    tile: 'scroll(text("x"), direction="vertical", max-height=120)',
+    claim: { style: { overflow: "hidden auto", "max-height": "120px" } },
+  },
+  {
+    name: "a horizontal scroll goes sideways alone",
+    tile: 'scroll(text("x"), direction="horizontal", max-height="50vh")',
+    claim: { style: { overflow: "auto hidden", "max-height": "50vh" } },
+  },
+  {
+    name: "a skeleton is a box of its own least height, or of the height it is given",
+    tile: "column(skeleton(), skeleton(h=20))",
+    claim: { at: ":nth-child(2)", style: { height: "20px", "min-height": "" } },
+  },
+  {
+    name: "a skeleton of text is a line high",
+    tile: 'skeleton(kind="text", w=120)',
+    claim: { style: { height: "1em", width: "120px", "border-radius": "4px" } },
+  },
+  {
+    name: "a skeleton circle is as wide as it is high",
+    tile: 'skeleton(kind="circle", h=32)',
+    claim: { style: { height: "32px", width: "32px", "border-radius": "50%" } },
+  },
+  {
+    name: "a popover carries its placement",
+    tile: 'popover(text("x"), placement="top")',
+    claim: { attrs: { "data-placement": "top" } },
+  },
+  {
+    name: "an input holds what is typed to its limits",
+    tile: 'input(type="number", min=0, max=120, pattern="[0-9]+", required=true)',
+    claim: { attrs: { min: "0", max: "120", pattern: "[0-9]+", required: "" } },
+  },
+  {
     name: "wrap is a boolean, not a token",
     tile: 'row(text("x")) {wrap: true}',
     claim: { style: { "flex-wrap": "wrap" } },

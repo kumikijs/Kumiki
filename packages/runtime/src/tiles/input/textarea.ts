@@ -1,4 +1,4 @@
-import type { TilePatcher, TileProps, TileRenderer } from "../../core.ts";
+import type { TilePatcher, TileRenderer } from "../../core.ts";
 import {
   applyControlState,
   bindDataset,
@@ -38,13 +38,13 @@ export const textareaTile: TileRenderer<"textarea"> = (node) => {
     const state = INPUT_STATE.get(ta);
     if (state?.onChange) state.onChange({ ...(state.el ?? {}), value: ta.value });
   });
-  applyControlState(ta, node.props);
+  applyControlState(ta, node);
   return ta;
 };
 
 export const textareaPatcher: TilePatcher<"textarea"> = (el, _oldNode, newNode) => {
   const ta = el as HTMLTextAreaElement;
-  if (typeof newNode.rows === "number" && ta.rows !== newNode.rows) ta.rows = newNode.rows;
+  setStringAttr(ta, "rows", newNode.rows ? String(newNode.rows) : undefined);
   setStringAttr(ta, "placeholder", newNode.placeholder);
   reconcileId(ta, newNode);
   if (newNode.bind) bindDataset(ta, newNode.bind, newNode.bindPath);
@@ -52,5 +52,5 @@ export const textareaPatcher: TilePatcher<"textarea"> = (el, _oldNode, newNode) 
   const nextValue = newNode.value ?? "";
   if (ta.value !== nextValue && !IME_COMPOSING.has(ta)) ta.value = nextValue;
   setHandlers(ta, inputHandlers(newNode));
-  applyControlState(el, (newNode as { props?: TileProps }).props);
+  applyControlState(el, newNode);
 };

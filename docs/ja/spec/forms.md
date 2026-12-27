@@ -152,13 +152,15 @@ form 自体には `onSubmit` を書かない。submit ハンドラは **その f
 | `value` | expr | 単方向値（`bind` の代わりに、reducer で更新） |
 | `onChange` | reducer name | 値変更時に呼ばれる reducer |
 | `onInput` | reducer name | input イベントで呼ばれる（onChange より高頻度） |
-| `placeholder` | `Text` | プレースホルダ |
+| `placeholder` | `Text` | `input`・`textarea`・`select` のプレースホルダ |
 | `disabled` | `Bool` | 無効化 |
-| `readonly` | `Bool` | 読み取り専用（`select` のように読み取り専用状態を持たないコントロールは無視する） |
-| `required` | `Bool` | 必須 |
+| `readonly` | `Bool` | 読み取り専用。`button` と `select` にその状態はなく、`check`・`radio`・`switch`・`slider` ではブラウザが無視する |
+| `required` | `Bool` | 必須。空のままにできるコントロールが取り、`button`・`slider`・`editable` は取らない |
 | `auto-focus` | `Bool` | マウント時にフォーカス |
 | `auto-complete` | `Text` | `email` / `current-password` / `new-password` / `off` 等 |
 | `id` | `Text` | HTML id（label の `for` で参照） |
+
+それぞれを取るコントロールは [標準ライブラリ §2.3.11](./stdlib.md#_2-3-11-prop-types) が挙げる。ほかのコントロールに書くと [W0222](./errors.md#w0222-unread-prop-warning) になる。
 
 ### 5.3.1 input type 別
 

@@ -1,4 +1,4 @@
-import type { TilePatcher, TileProps, TileRenderer } from "../../core.ts";
+import type { TilePatcher, TileRenderer } from "../../core.ts";
 import {
   applyControlState,
   bindDataset,
@@ -101,7 +101,7 @@ export const selectTile: TileRenderer<"select"> = (node) => {
     }
     if (state?.onChange) state.onChange({ ...(state.el ?? {}), value: matched.value });
   });
-  applyControlState(sel, node.props);
+  applyControlState(sel, node);
   return sel;
 };
 
@@ -113,5 +113,5 @@ export const selectPatcher: TilePatcher<"select"> = (el, _oldNode, newNode) => {
   const options = (newNode.options ?? []) as Array<{ label: unknown; value: unknown }>;
   reconcileSelectOptions(sel, newNode.placeholder, options, newNode.value);
   setHandlers(sel, { ...inputHandlers(newNode), selectOptions: options });
-  applyControlState(el, (newNode as { props?: TileProps }).props);
+  applyControlState(el, newNode);
 };

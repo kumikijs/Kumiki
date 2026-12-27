@@ -191,7 +191,19 @@ export function setStringAttr(inp: HTMLElement, name: string, value: string | un
   else inp.setAttribute(name, next);
 }
 
-export function applyControlState(el: HTMLElement, props?: TileProps): void {
+export function setBooleanAttr(el: HTMLElement, name: string, on: boolean): void {
+  if (on) {
+    if (!el.hasAttribute(name)) el.setAttribute(name, "");
+  } else el.removeAttribute(name);
+}
+
+/** What a control is written with beside its value. */
+type ControlNode = { props?: TileProps; required?: boolean; autoFocus?: boolean };
+
+export function applyControlState(el: HTMLElement, node: ControlNode): void {
+  const { props } = node;
+  setBooleanAttr(el, "required", node.required === true);
+  setBooleanAttr(el, "autofocus", node.autoFocus === true);
   if (el.isContentEditable || el.getAttribute("contenteditable") !== null) {
     el.setAttribute(
       "contenteditable",
@@ -204,6 +216,7 @@ export function applyControlState(el: HTMLElement, props?: TileProps): void {
   if ("readOnly" in el) {
     (el as HTMLElement & { readOnly: boolean }).readOnly = props?.readonly === true;
   }
+  if (el.hasAttribute("contenteditable")) return;
   const auto = attrValue(props?.auto_complete);
   if (auto !== undefined) el.setAttribute("autocomplete", String(auto));
   else el.removeAttribute("autocomplete");
@@ -234,7 +247,7 @@ export function toggleTile<K extends ToggleKind>(kind: K, role?: string): TileRe
       if (state?.onChange) state.onChange({ ...(state.el ?? {}), checked: inp.checked });
     });
     wrap.appendChild(inp);
-    applyControlState(inp, node.props);
+    applyControlState(inp, node);
     return wrap;
   };
 }
@@ -248,5 +261,5 @@ export const patchToggle: TilePatcher<ToggleKind> = (el, _oldNode, newNode) => {
     else clearBindDataset(inp);
     setHandlers(inp, inputHandlers(newNode));
   }
-  applyControlState(el.querySelector("input") ?? el, newNode.props);
+  applyControlState(el.querySelector("input") ?? el, newNode);
 };

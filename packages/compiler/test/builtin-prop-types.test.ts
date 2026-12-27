@@ -57,6 +57,8 @@ const INPUTS = [
   "editable",
 ];
 
+const inputsBut = (...left: string[]): string[] => INPUTS.filter((tile) => !left.includes(tile));
+
 const CONTAINERS = [
   "page",
   "region",
@@ -75,10 +77,12 @@ type AtCallSite = "held" | "data";
 
 // Transcribed from stdlib.md's prop-type table, row by row, and the props it holds at a call site.
 const SPEC: [props: string[], type: PropType, tiles: string[], atCallSite: AtCallSite][] = [
-  [["disabled", "readonly"], "Bool", INPUTS, "held"],
-  [["required", "auto-focus"], "Bool", INPUTS, "data"],
-  [["placeholder"], "Text", INPUTS, "data"],
-  [["auto-complete"], "Text", INPUTS, "held"],
+  [["disabled"], "Bool", INPUTS, "held"],
+  [["readonly"], "Bool", inputsBut("button", "select"), "held"],
+  [["auto-focus"], "Bool", INPUTS, "data"],
+  [["required"], "Bool", inputsBut("button", "slider", "editable"), "data"],
+  [["placeholder"], "Text", ["input", "textarea", "select"], "data"],
+  [["auto-complete"], "Text", inputsBut("button", "editable"), "held"],
   [["loading"], "Bool", ["button"], "held"],
   [["loading"], "Text", ["image"], "held"],
   [["multiple"], "Bool", ["input"], "data"],

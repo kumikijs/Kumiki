@@ -273,6 +273,13 @@ function toggleJs(
     const value = propValue(t, "value", ctx);
     fields.push(`checked: !!(${value ? jsOfExpr(value, ctx) : "false"})`);
   }
+  for (const [prop, key] of [
+    ["required", "required"],
+    ["auto-focus", "autoFocus"],
+  ] as const) {
+    const value = propValue(t, prop, ctx);
+    if (value) fields.push(`${key}: ${jsOfExpr(value, ctx)}`);
+  }
   fields.push(`props: ${propsObj}`);
   return `({ ${fields.join(", ")} })`;
 }
@@ -412,6 +419,7 @@ function tileCallJs(
         const textJs = shownProp("text") ?? showJs('""', undefined, gen);
         const fields = [`kind: "button"`, `text: ${textJs}`];
         field(fields, "type");
+        field(fields, "auto-focus", "autoFocus");
         fields.push(`props: ${propsObj}`);
         return `({ ${fields.join(", ")} })`;
       }
@@ -426,6 +434,7 @@ function tileCallJs(
         field(fields, "required");
         field(fields, "accept");
         field(fields, "multiple");
+        for (const key of ["min", "max", "pattern"] as const) field(fields, key, key, show);
         if (bindInfo && bindExpr) {
           fields.push(...bindFields(bindInfo));
           const reading = boundReading(bindInfo, gen);
@@ -447,6 +456,8 @@ function tileCallJs(
         field(fields, "placeholder");
         field(fields, "id");
         field(fields, "rows");
+        field(fields, "required");
+        field(fields, "auto-focus", "autoFocus");
         if (bindInfo) {
           fields.push(...bindFields(bindInfo), `value: ${showJs(bindInfo.read, undefined, gen)}`);
         } else {
@@ -469,6 +480,8 @@ function tileCallJs(
         }
         fields.push(`options: ${propJs("options") ?? "[]"}`);
         field(fields, "placeholder");
+        field(fields, "required");
+        field(fields, "auto-focus", "autoFocus");
         fields.push(`props: ${propsObj}`);
         return `({ ${fields.join(", ")} })`;
       }
@@ -479,6 +492,8 @@ function tileCallJs(
         const group = propJs("group") ?? propJs("name");
         if (group !== undefined) fields.push(`group: ${group}`);
         if (!bindInfo) field(fields, "selected", "selected", truthy);
+        field(fields, "required");
+        field(fields, "auto-focus", "autoFocus");
         const valueJs = propJs("value");
         if (valueJs !== undefined) {
           fields.push(`value: ${valueJs}`);
@@ -599,6 +614,7 @@ function tileCallJs(
         field(fields, "min");
         field(fields, "max");
         field(fields, "step");
+        field(fields, "auto-focus", "autoFocus");
         if (bindInfo) fields.push(...bindFields(bindInfo), `value: ${bindInfo.read}`);
         else field(fields, "value");
         fields.push(`props: ${propsObj}`);
@@ -637,6 +653,7 @@ function tileCallJs(
           fields.push(`text: ${contentJs(t, ctx)}`);
         }
         field(fields, "id");
+        field(fields, "auto-focus", "autoFocus");
         fields.push(`props: ${propsObj}`);
         return `({ ${fields.join(", ")} })`;
       }

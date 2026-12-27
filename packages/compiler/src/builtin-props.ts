@@ -57,10 +57,32 @@ type BuiltinPropRow = {
  * and the tiles it is a prop of. The ones every tile takes are {@link COMMON_PROPS}.
  */
 export const BUILTIN_PROP_ROWS = [
-  { props: ["disabled", "readonly"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "props" },
-  { props: ["required", "auto-focus"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "call" },
-  { props: ["placeholder"], type: "Text", tiles: INPUT_ELEMENTS, readFrom: "call" },
-  { props: ["auto-complete"], type: "Text", tiles: INPUT_ELEMENTS, readFrom: "props" },
+  { props: ["disabled"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "props" },
+  {
+    props: ["readonly"],
+    type: "Bool",
+    tiles: ["input", "textarea", "check", "radio", "slider", "switch", "editable"],
+    readFrom: "props",
+  },
+  { props: ["auto-focus"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "call" },
+  {
+    props: ["required"],
+    type: "Bool",
+    tiles: ["input", "textarea", "check", "radio", "select", "switch"],
+    readFrom: "call",
+  },
+  {
+    props: ["placeholder"],
+    type: "Text",
+    tiles: ["input", "textarea", "select"],
+    readFrom: "call",
+  },
+  {
+    props: ["auto-complete"],
+    type: "Text",
+    tiles: ["input", "textarea", "check", "radio", "select", "slider", "switch"],
+    readFrom: "props",
+  },
   { props: ["loading"], type: "Bool", tiles: ["button"], readFrom: "props" },
   { props: ["multiple"], type: "Bool", tiles: ["input"], readFrom: "call" },
   // The one-way counterparts of `bind=`, read as the selection when no `bind=` is written.
@@ -112,7 +134,6 @@ export const BUILTIN_PROP_ROWS = [
   { props: ["side"], tiles: ["drawer"], readFrom: "call" },
   { props: ["placement"], tiles: ["tooltip", "popover"], readFrom: "call" },
   { props: ["kind"], tiles: ["toast"], readFrom: "call" },
-  { props: ["duration"], tiles: ["toast"], readFrom: "call" },
   { props: ["summary"], tiles: ["details"], readFrom: "call" },
   { props: ["kind"], tiles: ["skeleton"], readFrom: "props" },
   { props: ["cols", "rows"], tiles: ["grid"], readFrom: "props" },

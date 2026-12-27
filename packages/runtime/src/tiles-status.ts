@@ -1,4 +1,11 @@
-import type { BindReader, PathSegment, TilePatchers, TileRenderers } from "./core.ts";
+import type {
+  BindReader,
+  PathSegment,
+  StyleDecl,
+  TilePatchers,
+  TileProps,
+  TileRenderers,
+} from "./core.ts";
 import {
   currentTheme,
   ensureSpinnerStyles,
@@ -6,6 +13,8 @@ import {
   getRenderingApp,
   getRenderingView,
   judgeShownField,
+  patchDecls,
+  setDecls,
 } from "./core.ts";
 
 /**
@@ -75,6 +84,27 @@ function defaultFieldError(pred: string, args: (number | string)[]): string {
   }
 }
 
+export function skeletonDecls(props: TileProps | undefined): StyleDecl[] {
+  const h = typeof props?.h === "number" ? `${props.h}px` : undefined;
+  const background: StyleDecl = ["background", "#eee"];
+  if (props?.kind === "text") return [background, ["border-radius", "4px"], ["height", h ?? "1em"]];
+  if (props?.kind === "circle") {
+    const across = h ?? "40px";
+    return [
+      background,
+      ["border-radius", "50%"],
+      ["width", across],
+      ["height", across],
+      ["flex", "none"],
+    ];
+  }
+  return [
+    background,
+    ["border-radius", "8px"],
+    h === undefined ? ["min-height", "60px"] : ["height", h],
+  ];
+}
+
 export const statusTiles: TileRenderers = {
   spinner(node) {
     ensureSpinnerStyles();
@@ -96,11 +126,7 @@ export const statusTiles: TileRenderers = {
     const div = document.createElement("div");
     div.dataset.kumikiTile = "skeleton";
     div.setAttribute("aria-busy", "true");
-    div.style.background = "#eee";
-    div.style.borderRadius = "8px";
-    div.style.minHeight = "60px";
-    const h = node.props?.h;
-    if (typeof h === "number") div.style.height = `${h}px`;
+    setDecls(div, skeletonDecls(node.props));
     return div;
   },
   progress(node) {
@@ -146,11 +172,8 @@ export const statusPatchers: TilePatchers = {
     if (typeof size === "string" && tokens[size]) span.style.fontSize = tokens[size];
     else span.style.fontSize = "";
   },
-  skeleton(el, _oldNode, newNode) {
-    const div = el as HTMLDivElement;
-    const h = newNode.props?.h;
-    if (typeof h === "number") div.style.height = `${h}px`;
-    else div.style.height = "";
+  skeleton(el, oldNode, newNode) {
+    patchDecls(el, skeletonDecls(oldNode.props), skeletonDecls(newNode.props));
   },
   progress(el, _oldNode, newNode) {
     const p = el as HTMLProgressElement;
@@ -161,7 +184,7 @@ export const statusPatchers: TilePatchers = {
     }
     if (typeof newNode.max === "number") {
       if (p.max !== newNode.max) p.max = newNode.max;
-    }
+    } else p.removeAttribute("max");
   },
   toast(el, _oldNode, newNode) {
     const div = el as HTMLDivElement;

@@ -187,6 +187,7 @@ export function mountCore(
   const tilePatchers = options.tilePatchers ?? {};
 
   options.applyAppMeta?.(app);
+  const titlePage = options.titlePages?.(app);
 
   type MountView = {
     target: HTMLElement;
@@ -256,6 +257,7 @@ export function mountCore(
         touched.push(...pass.touched);
       }
       lastRenderTouched = touched;
+      titlePage?.(tree);
       syncMountedTiles(tree);
     });
     // Once more without them, so no message still names a value no control shows.
@@ -818,6 +820,7 @@ export function mountCore(
       for (const stop of stopPageEvents) step(stop);
       step(() => effects?.dispose());
       step(() => episode?.endBindRun());
+      step(() => titlePage?.(null));
     }
     rethrowCollected("throws disposing the app", failed);
   }

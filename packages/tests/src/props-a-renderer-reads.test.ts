@@ -75,12 +75,7 @@ const TRANSITIONED = new Set(LAYOUT.split(" "));
 
 /** The props the spec gives one kind that its renderer does not read. One it starts to read leaves. */
 const OWN_UNREAD: Record<string, readonly string[]> = {
-  page: ["title"],
-  scroll: ["direction", "max-height"],
   text: ["bold", "italic"],
-  button: ["auto-complete", "readonly"],
-  select: ["readonly"],
-  skeleton: ["kind"],
 };
 
 /** As {@link OWN_UNREAD}, with the common props every kind takes. */

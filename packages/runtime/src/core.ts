@@ -13,6 +13,7 @@ export { initEmitOf } from "./core/initial.ts";
 export { reconcileKeyed } from "./core/keyed-children.ts";
 export { mountCore } from "./core/mount.ts";
 export { overridableInvoke } from "./core/overridable-invoke.ts";
+export { pageTitle, titlePages } from "./core/page-title.ts";
 export {
   type EmitRefusal,
   isPanic,
@@ -70,9 +71,11 @@ export {
   applyTextProps,
   attrValue,
   gridTracks,
+  patchDecls,
   pickForViewport,
   type ResponsivePick,
   type StyleDecl,
+  setDecls,
 } from "./core/style.ts";
 export { appendStyleNode, ensureStyleNode, findStyleNode } from "./core/style-root.ts";
 export { currentTheme, tokenRef } from "./core/theme.ts";

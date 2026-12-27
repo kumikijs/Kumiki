@@ -9,6 +9,7 @@ import {
   liveApp,
   reconcileId,
   setHandlers,
+  setStringAttr,
   tileId,
   valueKey,
   writeBind,
@@ -70,7 +71,7 @@ export const radioTile: TileRenderer<"radio"> = (node) => {
     if (state?.onClick) state.onClick(state.el ?? {});
     if (state?.onChange) state.onChange({ ...(state.el ?? {}), checked: inp.checked });
   });
-  applyControlState(inp, node.props);
+  applyControlState(inp, node);
   return wrap;
 };
 
@@ -79,8 +80,7 @@ export const radioPatcher: TilePatcher<"radio"> = (el, _oldNode, newNode) => {
   reconcileId(wrap, newNode);
   const inp = wrap.firstElementChild as HTMLInputElement | null;
   if (inp) {
-    const nextName = newNode.group ? String(newNode.group) : "";
-    if (inp.name !== nextName) inp.name = nextName;
+    setStringAttr(inp, "name", newNode.group ? String(newNode.group) : undefined);
     const nextChecked = !!newNode.selected;
     if (inp.checked !== nextChecked) inp.checked = nextChecked;
     if (newNode.bind) bindDataset(inp, newNode.bind, newNode.bindPath);
@@ -89,5 +89,5 @@ export const radioPatcher: TilePatcher<"radio"> = (el, _oldNode, newNode) => {
     setRadioValue(inp, newNode.value);
   }
   syncLabel(wrap, newNode.props);
-  applyControlState(el.querySelector("input") ?? el, (newNode as { props?: TileProps }).props);
+  applyControlState(el.querySelector("input") ?? el, newNode);
 };

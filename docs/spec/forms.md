@@ -152,13 +152,15 @@ Do not write `onSubmit` on the form itself. For the submit handler, write `ui.su
 | `value` | expr | One-way value (instead of `bind`; updated in a reducer) |
 | `onChange` | reducer name | Reducer called when the value changes |
 | `onInput` | reducer name | Called on the input event (more frequent than onChange) |
-| `placeholder` | `Text` | Placeholder |
+| `placeholder` | `Text` | Placeholder of an `input`, a `textarea` or a `select` |
 | `disabled` | `Bool` | Disable |
-| `readonly` | `Bool` | Read-only (a control that has no read-only state, such as a `select`, ignores it) |
-| `required` | `Bool` | Required |
+| `readonly` | `Bool` | Read-only. A `button` and a `select` have no such state, and a browser ignores it on a `check`, `radio`, `switch` and `slider` |
+| `required` | `Bool` | Required, on a control that can be left empty: not on a `button`, a `slider` or an `editable` |
 | `auto-focus` | `Bool` | Focus on mount |
 | `auto-complete` | `Text` | `email` / `current-password` / `new-password` / `off`, etc. |
 | `id` | `Text` | HTML id (referenced by a label's `for`) |
+
+[Standard Library §2.3.11](./stdlib.md#_2-3-11-prop-types) lists the controls that take each, and one written on another control is [W0222](./errors.md#w0222-unread-prop-warning).
 
 ### 5.3.1 By input type
 
@@ -170,6 +172,8 @@ input(bind=birthday, type="date", min="1900-01-01")
 input(bind=search, type="search")
 input(bind=phone, type="tel", pattern="[0-9-]+")
 ```
+
+`min`, `max` and `pattern` are the browser's own checks: it holds a submit back with its message while a field fails one, as it does for `required` ([§5.2.1](#_5-2-1-form-props)). They refuse no write to the slot. A refinement on its type does ([§5.1.2](#_5-1-2-handling-of-refinement)).
 
 ---
 

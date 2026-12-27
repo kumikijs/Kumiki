@@ -74,6 +74,17 @@ function track(v: string | number | undefined): string | undefined {
   return typeof v === "number" ? `repeat(${v}, 1fr)` : v;
 }
 
+function scrollDecls(props: TileProps, pick: ResponsivePick): StyleDecl[] {
+  const { direction } = props;
+  const overflow =
+    direction === "vertical" ? "hidden auto" : direction === "horizontal" ? "auto hidden" : "auto";
+  const maxHeight = pick(props.max_height);
+  return [
+    ["overflow", overflow],
+    ...(maxHeight === undefined ? [] : [["max-height", mapLength(maxHeight)] as StyleDecl]),
+  ];
+}
+
 function styleBlockDecls(raw: unknown): StyleDecl[] {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
   const out: StyleDecl[] = [];
@@ -122,6 +133,7 @@ export function propStyleDecls(
     const v = pick(props[prop]);
     if (v !== undefined) out.push([css, mapLength(v)]);
   }
+  if (kind === "scroll") out.push(...scrollDecls(props, pick));
   // `aspect` is a ratio, not a length: `1` means 1/1, and `1px` means nothing.
   const aspect = pick(props.aspect);
   if (aspect !== undefined) out.push(["aspect-ratio", String(aspect)]);
@@ -176,8 +188,14 @@ export function patchPropStyle(
   after: TileProps | undefined,
   kind?: string,
 ): void {
-  const was = propStyleDecls(before, pickForViewport, kind);
-  const now = propStyleDecls(after, pickForViewport, kind);
+  patchDecls(
+    el,
+    propStyleDecls(before, pickForViewport, kind),
+    propStyleDecls(after, pickForViewport, kind),
+  );
+}
+
+export function patchDecls(el: HTMLElement, was: StyleDecl[], now: StyleDecl[]): void {
   for (const [prop] of was) {
     if (!now.some(([p]) => p === prop)) el.style.removeProperty(prop);
   }

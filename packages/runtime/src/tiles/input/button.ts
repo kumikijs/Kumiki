@@ -1,6 +1,13 @@
 import type { TilePatcher, TileProps, TileRenderer } from "../../core.ts";
 import { attrValue, ensureSpinnerStyles } from "../../core.ts";
-import { INPUT_STATE, inputHandlers, reconcileId, setHandlers, tileId } from "./_shared.ts";
+import {
+  INPUT_STATE,
+  inputHandlers,
+  reconcileId,
+  setBooleanAttr,
+  setHandlers,
+  tileId,
+} from "./_shared.ts";
 
 /** The in-button spinner. Same element the `spinner` tile renders, so one rule set styles both. */
 function buttonSpinner(): HTMLElement {
@@ -40,6 +47,7 @@ export const buttonTile: TileRenderer<"button"> = (node) => {
   b.appendChild(document.createTextNode(node.text));
   if (node.type) b.setAttribute("type", node.type);
   applyButtonState(b, node.props);
+  setBooleanAttr(b, "autofocus", node.autoFocus === true);
   const id = tileId(node);
   if (id) b.id = id;
   setHandlers(b, inputHandlers(node));
@@ -59,6 +67,7 @@ export const buttonPatcher: TilePatcher<"button"> = (el, _oldNode, newNode) => {
     else b.setAttribute("type", nextType);
   }
   applyButtonState(b, newNode.props);
+  setBooleanAttr(b, "autofocus", newNode.autoFocus === true);
   reconcileId(b, newNode);
   setHandlers(b, inputHandlers(newNode));
 };
