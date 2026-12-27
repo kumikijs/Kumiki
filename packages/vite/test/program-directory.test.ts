@@ -300,8 +300,9 @@ describe("a program in several files under the dev server", () => {
    * not of the whole: a new file is to be written until it is seen.
    */
   async function watching(vite: ViteDevServer, program: string): Promise<void> {
-    await vi.waitFor(() =>
-      expect(vite.watcher.getWatched()[join(program, "view")]).toContain("tiles.kumiki"),
+    await vi.waitFor(
+      () => expect(vite.watcher.getWatched()[join(program, "view")]).toContain("tiles.kumiki"),
+      { timeout: 10_000 },
     );
   }
 

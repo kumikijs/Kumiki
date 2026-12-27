@@ -23,7 +23,7 @@ const KEEPALIVE_BYTES = 64 * 1024;
 // The log takes the episodes in the order their triggers began, one request at a time, so the
 // server appends them in that order.
 const log = postInOrder((body) =>
-  fetch("/__kumiki/episode", {
+  fetch(`${import.meta.env.BASE_URL}__kumiki/episode`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body,

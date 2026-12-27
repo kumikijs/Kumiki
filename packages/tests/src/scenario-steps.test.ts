@@ -10,7 +10,7 @@ describe("the first paint is a step like any other", () => {
   const BOOT = `slot n : Int = 0
 effect boot cap=storage.read
             in=Unit
-            out=Result(Text, Text)
+            out=Result(Option(Text), Text)
             policy=once
             map-request={key: "nope", decode: Decoder.Text()}
 reducer start on=app.start do= emit boot()
@@ -21,7 +21,7 @@ app Boot
     init   = []
 `;
 
-  const runBoot = async (outcome: "ok" | "err", value: string) =>
+  const runBoot = async (outcome: "ok" | "err", value: unknown) =>
     runScenario(await loadSource(BOOT, ["storage.read"]), freshRoot(), {
       effects: { boot: [{ outcome, value }] },
       steps: [{ label: "after", expect: { noErrors: true } }],
@@ -35,7 +35,7 @@ app Boot
   });
 
   it("adds nothing when the mount window is clean", async () => {
-    const report = await runBoot("ok", "fine");
+    const report = await runBoot("ok", { _tag: "Some", _0: "fine" });
     expect(report.ok).toBe(true);
     expect(report.steps.map((st) => st.label)).toEqual(["after"]);
   });

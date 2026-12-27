@@ -15,10 +15,13 @@ export function makeMappingTileCtx(tiles: TileRenderers, map: TileElementMap): T
     render(node: TileNode): HTMLElement {
       const renderer = lookup[node.kind];
       const el = renderer ? renderer(node, ctx) : renderMissingTile(node);
-      getRenderingApp()?._motion?.applyMotion(el, node.props);
+      const motion = getRenderingApp()?._motion;
+      motion?.applyTransition(el, node.props);
+      motion?.applyMotion(el, node.props);
       applyUiEventHandlers(el, node.props);
       applyCommonProps(el, node.props);
       setDecls(el, propStyleDecls(node.props, pickForViewport, node.kind));
+      getRenderingApp()?._applyStateStyles?.(el, node.props, node.kind);
       map.set(node, el);
       return el;
     },

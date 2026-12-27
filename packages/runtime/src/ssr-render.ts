@@ -1,4 +1,5 @@
-import { attrValue, type TileNode, type TileProps } from "./core.ts";
+import { attrValue, getRenderingApp, type TileNode, type TileProps } from "./core.ts";
+import { basePath, underBase } from "./route-target.ts";
 import {
   bindAttr,
   controlAttrs,
@@ -123,11 +124,14 @@ export function renderTileToString(node: TileNode): string {
           type: node.type ?? "text",
           value: node.value ?? "",
           placeholder: stringAttr(node.placeholder),
-          required: node.required,
           id: tileIdOf(node),
           accept: stringAttr(node.accept),
           multiple: node.multiple,
-          ...controlAttrs(node.props, true),
+          min: stringAttr(node.min),
+          max: stringAttr(node.max),
+          step: stringAttr(node.step),
+          pattern: stringAttr(node.pattern),
+          ...controlAttrs(node.props, { readonly: true, required: true }),
           "data-kumiki-tile": "input",
           "data-kumiki-bind": bind,
         },
@@ -143,7 +147,7 @@ export function renderTileToString(node: TileNode): string {
           rows: node.rows ? node.rows : undefined,
           placeholder: stringAttr(node.placeholder),
           id: tileIdOf(node),
-          ...controlAttrs(node.props, true),
+          ...controlAttrs(node.props, { readonly: true, required: true }),
           "data-kumiki-tile": "textarea",
           "data-kumiki-bind": bind,
         },
@@ -155,7 +159,7 @@ export function renderTileToString(node: TileNode): string {
       const inner = serializeAttrs({
         type: "checkbox",
         checked: node.checked,
-        ...controlAttrs(node.props, true),
+        ...controlAttrs(node.props, { readonly: true, required: true }),
         "data-kumiki-bind": bindAttr(node),
       });
       return el(
@@ -174,7 +178,7 @@ export function renderTileToString(node: TileNode): string {
         // The key the mounted radio writes, as an `<option>` carries its value's key.
         value: node.value === undefined ? undefined : valueKey(node.value),
         checked: node.selected,
-        ...controlAttrs(node.props, true),
+        ...controlAttrs(node.props, { readonly: true, required: true }),
         "data-kumiki-bind": bindAttr(node),
       });
       return el(
@@ -189,9 +193,11 @@ export function renderTileToString(node: TileNode): string {
       // A variant or record option is never the very object the slot holds, so
       // only the structural key the mounted `<select>` uses can match them.
       const currentKey = valueKey(node.value);
+      let matched = false;
       const opts = (node.options ?? [])
         .map((o) => {
           const k = valueKey(o.value);
+          matched ||= k === currentKey;
           return `<option value="${escapeAttr(k)}"${k === currentKey ? " selected" : ""}>${escapeText(String(o.label))}</option>`;
         })
         .join("");
@@ -202,11 +208,11 @@ export function renderTileToString(node: TileNode): string {
           "data-kumiki-tile": "select",
           "data-kumiki-bind": bind,
           id: tileIdOf(node),
-          ...controlAttrs(node.props),
+          ...controlAttrs(node.props, { required: true }),
         },
-        // The placeholder is selected by the client's rule too: when the select has no value.
+        // The placeholder is selected by the client's rule too: when no option is.
         node.placeholder !== undefined
-          ? `<option value="" disabled${node.value == null ? " selected" : ""}>${escapeText(node.placeholder)}</option>${opts}`
+          ? `<option value="" disabled${matched ? "" : " selected"}>${escapeText(node.placeholder)}</option>${opts}`
           : opts,
       );
     }
@@ -221,7 +227,7 @@ export function renderTileToString(node: TileNode): string {
           min: node.min,
           max: node.max,
           step: node.step,
-          ...controlAttrs(node.props, true),
+          ...controlAttrs(node.props, { readonly: true }),
           "data-kumiki-tile": "slider",
           "data-kumiki-bind": bind,
           id: tileIdOf(node),
@@ -246,7 +252,7 @@ export function renderTileToString(node: TileNode): string {
         node,
         "a",
         {
-          href: node.to,
+          href: underBase(basePath(getRenderingApp()?._base), node.to),
           "data-kumiki-tile": "link",
           target: external ? "_blank" : undefined,
           rel: external ? "noopener noreferrer" : undefined,
@@ -362,6 +368,7 @@ export function renderTileToString(node: TileNode): string {
           "data-kumiki-tile": node.kind,
           role: node.kind === "modal" ? "dialog" : undefined,
           "aria-label": title,
+          "data-placement": node.kind === "popover" ? stringAttr(node.placement) : undefined,
         },
         inner,
       );

@@ -19,6 +19,8 @@ export type KumikiElementOptions = {
   router?: "history" | "memory";
   /** Initial path for the memory router (default `"/"`). */
   initialPath?: string;
+  /** The path the app is served under, forwarded to mount. */
+  base?: string;
 };
 
 type AppWithSetSlot = AppShape & {
@@ -75,6 +77,7 @@ export function defineKumikiElement(
       const mountOpts: MountOptions = { providers: buildProviders(this) };
       if (options.router) mountOpts.router = options.router;
       if (options.initialPath !== undefined) mountOpts.initialPath = options.initialPath;
+      if (options.base !== undefined) mountOpts.base = options.base;
       if (options.shadow) {
         const root = this.shadowRoot ?? this.attachShadow({ mode: "open" });
         root.replaceChildren();

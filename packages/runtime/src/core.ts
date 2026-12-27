@@ -1,6 +1,7 @@
 export { applyAppMeta } from "./core/app-meta.ts";
 export {
   type BindView,
+  forgetRefusedBindsWithin,
   judgeShownField,
   noteBindWrite,
   noteHeldSubmit,
@@ -9,10 +10,13 @@ export {
 export { collectThrows, rethrowCollected } from "./core/collect-throws.ts";
 export { emitId } from "./core/emit-id.ts";
 export { type EnvScopeOutcome, type EnvScopeReport, newId, readEnv } from "./core/env.ts";
+export { activeIn, domPath, elementAtPath } from "./core/focus.ts";
 export { initEmitOf } from "./core/initial.ts";
 export { reconcileKeyed } from "./core/keyed-children.ts";
+export { ownName } from "./core/keyed-pairing.ts";
 export { mountCore } from "./core/mount.ts";
 export { overridableInvoke } from "./core/overridable-invoke.ts";
+export { pageTitle, titlePages } from "./core/page-title.ts";
 export {
   type EmitRefusal,
   isPanic,
@@ -51,6 +55,15 @@ export {
   resolveApp,
   warnUnresolvedEvent,
 } from "./core/rendering.ts";
+export { unmatchedPattern } from "./core/route.ts";
+export {
+  type ChildSeats,
+  hostIn,
+  LEAVING,
+  seatChildren,
+  seatOf,
+  seatsIn,
+} from "./core/seats.ts";
 export { shownResult } from "./core/shown-result.ts";
 export { showReportedValue } from "./core/shown-value.ts";
 export {
@@ -71,15 +84,19 @@ export {
   attrValue,
   gridTracks,
   pickForViewport,
+  propStyleDecls,
   type ResponsivePick,
   type StyleDecl,
 } from "./core/style.ts";
 export { appendStyleNode, ensureStyleNode, findStyleNode } from "./core/style-root.ts";
-export { currentTheme, tokenRef } from "./core/theme.ts";
+export { currentTheme, mapWeight, tokenRef } from "./core/theme.ts";
 export { theming } from "./core/theming.ts";
 export { isPlainDataBag } from "./core/tile-equality.ts";
+export { MAX_TIMER_MS } from "./core/timer-limit.ts";
 export {
   type AppShape,
+  type AutoFocusControl,
+  type AutoFocusRuns,
   type BindReader,
   type BuiltinEffectName,
   type BuiltinEffects,
@@ -90,6 +107,7 @@ export {
   type CloseOnDispose,
   type CoreParts,
   type DiagnosticSite,
+  type DrawnTile,
   type EffectHost,
   type EffectResult,
   type EffectRuns,
@@ -99,6 +117,7 @@ export {
   type HoldLeave,
   type HttpError,
   type InitEntry,
+  type LeavingTiles,
   type LocationLike,
   type MotionImpl,
   type MountedApp,
@@ -111,6 +130,7 @@ export {
   type OutletFill,
   own,
   type ParsedRoute,
+  type PassFocus,
   type ReconcileFallback,
   type ReconcileFallbackReason,
   type RedirectEntry,
@@ -120,6 +140,7 @@ export {
   type Router,
   type RoutingImpl,
   type RuntimeDiagnostic,
+  type SeatedTile,
   type SsrSnapshot,
   someOf,
   type Theme,

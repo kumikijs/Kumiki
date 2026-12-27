@@ -15,9 +15,9 @@ describe("a ui.* subscription emits the handler its tile fires", () => {
   it.each([
     ["hover", `box(text("hi"))`, "onMouseEnter"],
     ["click", `radio(group="color")`, "onClick"],
-    ["change", "check(checked=false)", "onChange"],
+    ["change", "check(value=false)", "onChange"],
     ["change", `radio(group="g")`, "onChange"],
-    ["change", "switch(checked=false)", "onChange"],
+    ["change", "switch(value=false)", "onChange"],
     ["change", "slider(min=0, max=10)", "onChange"],
   ])("ui.%s on %s emits %s", (event, tile, handler) => {
     expect(compileOrFail(subscribed(event, tile))).toContain(`${handler}: _h("r")`);

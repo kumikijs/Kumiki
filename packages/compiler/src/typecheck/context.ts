@@ -17,6 +17,7 @@ import {
   writtenProp,
 } from "../ast.ts";
 import { callsBuiltin } from "../builtin-calls.ts";
+import type { PlaysWithoutKey } from "../loop-places.ts";
 import { type NestedScopes, nestedScopes } from "./nested-scopes.ts";
 import type { ShownTheme } from "./theme.ts";
 import type { TileKinds, WrittenTexts } from "./tile-collect.ts";
@@ -145,6 +146,7 @@ export type SymbolTable = {
   elReads: ElReads;
   /** The builtin kinds each tile renders, along the edges each check follows. */
   tileKinds: TileKinds;
+  playsWithoutKey: PlaysWithoutKey;
   // The program's own tags come first, so a did-you-mean tie goes to one of them.
   constructorTags: ReadonlySet<string>;
   /** The name of every definition the program declares, a tag close to which is no likelier meant. */

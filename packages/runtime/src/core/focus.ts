@@ -1,3 +1,5 @@
+import { LEAVING } from "./seats.ts";
+
 /** Where focus and the caret were inside a view before a pass that may rebuild its controls. */
 export type FocusSnapshot = {
   el: Element;
@@ -9,6 +11,12 @@ export type FocusSnapshot = {
   hasSelection: boolean;
 };
 
+/** The element with the focus in the document or shadow root that holds `node`. */
+export function activeIn(node: Node): Element | null {
+  const root = node.getRootNode();
+  return "activeElement" in root ? (root as Document | ShadowRoot).activeElement : null;
+}
+
 const holdsFocusState = (el: Element): boolean =>
   el.tagName === "INPUT" ||
   el.tagName === "TEXTAREA" ||
@@ -16,7 +24,7 @@ const holdsFocusState = (el: Element): boolean =>
   (el as HTMLElement).isContentEditable === true;
 
 export function snapshotFocus(view: HTMLElement): FocusSnapshot | null {
-  const active = document.activeElement;
+  const active = activeIn(view);
   if (!active || !holdsFocusState(active) || !view.contains(active)) return null;
   const el = active as HTMLInputElement;
   const hasSelection = el.tagName === "INPUT" || el.tagName === "TEXTAREA";
@@ -49,7 +57,8 @@ export function restoreFocus(snap: FocusSnapshot, view: HTMLElement): void {
       : snap.id
         ? view.querySelector(`#${CSS.escape(snap.id)}`)
         : null;
-  found ??= view.contains(snap.el) ? snap.el : elementAtPath(snap.path, view);
+  const kept = view.contains(snap.el) && !snap.el.closest(`[${LEAVING}]`);
+  found ??= kept ? snap.el : elementAtPath(snap.path, view);
   if (!found || !holdsFocusState(found)) return;
   const el = found as HTMLElement;
   el.focus();
@@ -61,23 +70,27 @@ export function restoreFocus(snap: FocusSnapshot, view: HTMLElement): void {
   }
 }
 
-function domPath(el: Element, root: Element): number[] {
+/** The elements in `parent` but for those of tiles on their way out. */
+const standingIn = (parent: Element): Element[] =>
+  [...parent.children].filter((child) => !child.hasAttribute(LEAVING));
+
+export function domPath(el: Element, root: Element): number[] {
   const path: number[] = [];
   let cur: Element | null = el;
   while (cur && cur !== root) {
     const parent: Element | null = cur.parentElement;
     if (!parent) break;
-    path.unshift(Array.prototype.indexOf.call(parent.children, cur));
+    path.unshift(standingIn(parent).indexOf(cur));
     cur = parent;
   }
   return path;
 }
 
-function elementAtPath(path: number[], root: Element): Element | null {
+export function elementAtPath(path: number[], root: Element): Element | null {
   let cur: Element | null = root;
   for (const idx of path) {
     if (!cur) return null;
-    cur = cur.children[idx] ?? null;
+    cur = standingIn(cur)[idx] ?? null;
   }
   return cur;
 }

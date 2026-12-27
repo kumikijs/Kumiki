@@ -92,15 +92,10 @@ export const statusTiles: TileRenderers = {
     if (typeof size === "string" && tokens[size]) span.style.fontSize = tokens[size];
     return span;
   },
-  skeleton(node) {
+  skeleton() {
     const div = document.createElement("div");
     div.dataset.kumikiTile = "skeleton";
     div.setAttribute("aria-busy", "true");
-    div.style.background = "#eee";
-    div.style.borderRadius = "8px";
-    div.style.minHeight = "60px";
-    const h = node.props?.h;
-    if (typeof h === "number") div.style.height = `${h}px`;
     return div;
   },
   progress(node) {
@@ -146,12 +141,7 @@ export const statusPatchers: TilePatchers = {
     if (typeof size === "string" && tokens[size]) span.style.fontSize = tokens[size];
     else span.style.fontSize = "";
   },
-  skeleton(el, _oldNode, newNode) {
-    const div = el as HTMLDivElement;
-    const h = newNode.props?.h;
-    if (typeof h === "number") div.style.height = `${h}px`;
-    else div.style.height = "";
-  },
+  skeleton() {},
   progress(el, _oldNode, newNode) {
     const p = el as HTMLProgressElement;
     if (typeof newNode.value === "number") {
@@ -161,7 +151,7 @@ export const statusPatchers: TilePatchers = {
     }
     if (typeof newNode.max === "number") {
       if (p.max !== newNode.max) p.max = newNode.max;
-    }
+    } else p.removeAttribute("max");
   },
   toast(el, _oldNode, newNode) {
     const div = el as HTMLDivElement;

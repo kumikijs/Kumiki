@@ -1,12 +1,30 @@
 import {
   applyContainerProps,
+  type ChildSeats,
   type EventHandler,
+  ensureStyleNode,
+  seatChildren,
   type TileCtx,
   type TileNode,
   type TilePatchers,
   type TileProps,
   type TileRenderers,
 } from "./core.ts";
+
+// In `:where`, so that a class of the author's own wins over each.
+const POPOVER_CSS = `
+:where([data-kumiki-tile]:has(> [data-kumiki-tile="popover"][data-placement])) { position: relative }
+:where([data-kumiki-tile="popover"][data-placement]) { position: absolute; z-index: 1; width: max-content }
+:where([data-kumiki-tile="popover"][data-placement="top"]) { bottom: 100%; left: 0 }
+:where([data-kumiki-tile="popover"][data-placement="bottom"]) { top: 100%; left: 0 }
+:where([data-kumiki-tile="popover"][data-placement="left"]) { right: 100%; top: 0 }
+:where([data-kumiki-tile="popover"][data-placement="right"]) { left: 100%; top: 0 }
+`;
+
+function applyPlacement(el: HTMLElement, placement: string | undefined): void {
+  if (placement) el.dataset.placement = placement;
+  else delete el.dataset.placement;
+}
 
 function appendChildren(el: HTMLElement, children: TileNode[], ctx: TileCtx): void {
   for (const child of children) {
@@ -28,6 +46,24 @@ function applyOverlayAlign(layer: HTMLElement, align: string): void {
   layer.style.justifyContent = has("left") ? "flex-start" : has("right") ? "flex-end" : "center";
 }
 
+const overlayAlign = (node: { props?: TileProps }): string =>
+  typeof node.props?.align === "string" ? node.props.align : "center";
+
+function wrapLayer(child: HTMLElement, overlay: { props?: TileProps }): HTMLElement {
+  const layer = document.createElement("div");
+  layer.dataset.kumikiTile = "overlay-layer";
+  layer.style.position = "absolute";
+  coverParent(layer);
+  layer.style.display = "flex";
+  applyOverlayAlign(layer, overlayAlign(overlay));
+  layer.appendChild(child);
+  return layer;
+}
+
+const OVERLAY_SEATS: ChildSeats = { wrapsFrom: 1, wrap: wrapLayer };
+
+const SURFACE_SEATS: ChildSeats = { host: (el) => el.firstElementChild };
+
 type SurfaceHandlers = { onClose?: EventHandler; el?: Record<string, unknown> };
 const SURFACE_STATE = new WeakMap<HTMLElement, SurfaceHandlers>();
 function surfaceHandlers(node: { props?: TileProps }): SurfaceHandlers {
@@ -43,22 +79,12 @@ export const overlayTiles: TileRenderers = {
     div.dataset.kumikiTile = "overlay";
     div.style.position = "relative";
     applyContainerProps(div, node.props);
-    const align = typeof node.props?.align === "string" ? (node.props.align as string) : "center";
+    seatChildren(div, OVERLAY_SEATS);
     const kids = node.children.filter((c): c is TileNode => c != null);
-    kids.forEach((child, i) => {
-      if (i === 0) {
-        div.appendChild(ctx.render(child));
-        return;
-      }
-      const layer = document.createElement("div");
-      layer.dataset.kumikiTile = "overlay-layer";
-      layer.style.position = "absolute";
-      coverParent(layer);
-      layer.style.display = "flex";
-      applyOverlayAlign(layer, align);
-      layer.appendChild(ctx.render(child));
-      div.appendChild(layer);
-    });
+    for (const [i, child] of kids.entries()) {
+      const el = ctx.render(child);
+      div.appendChild(i === 0 ? el : wrapLayer(el, node));
+    }
     return div;
   },
   modal: renderSurface,
@@ -68,7 +94,7 @@ export const overlayTiles: TileRenderers = {
     const span = document.createElement("span");
     span.dataset.kumikiTile = "tooltip";
     if (node.text) span.title = node.text;
-    if (node.placement) span.dataset.placement = node.placement;
+    applyPlacement(span, node.placement);
     appendChildren(span, node.children, ctx);
     return span;
   },
@@ -106,8 +132,12 @@ function renderSurface(
     wrap.style.top = "0";
     wrap.style.bottom = "0";
     wrap.style[node.side === "right" ? "right" : "left"] = "0";
+  } else {
+    ensureStyleNode("kumiki-popover", POPOVER_CSS);
+    applyPlacement(wrap, node.placement);
   }
   SURFACE_STATE.set(wrap, surfaceHandlers(node));
+  seatChildren(wrap, SURFACE_SEATS);
   wrap.addEventListener("click", (e) => {
     if (e.target !== wrap) return;
     const state = SURFACE_STATE.get(wrap);
@@ -174,6 +204,7 @@ function patchSurface(
     wrap.style.right = "";
     wrap.style[newNode.side === "right" ? "right" : "left"] = "0";
   }
+  if (newNode.kind === "popover") applyPlacement(wrap, newNode.placement);
   applySurfaceLabel(wrap, newNode.title);
   const inner = wrap.firstElementChild as HTMLElement | null;
   if (inner) reconcileSurfaceTitle(inner, newNode.title);
@@ -183,6 +214,11 @@ function patchSurface(
 export const overlayPatchers: TilePatchers = {
   overlay(el, _oldNode, newNode) {
     applyContainerProps(el, newNode.props);
+    for (const layer of el.querySelectorAll<HTMLElement>(
+      ":scope > [data-kumiki-tile=overlay-layer]",
+    )) {
+      applyOverlayAlign(layer, overlayAlign(newNode));
+    }
   },
   modal: patchSurface,
   drawer: patchSurface,
@@ -194,11 +230,7 @@ export const overlayPatchers: TilePatchers = {
     } else if (span.title) {
       span.removeAttribute("title");
     }
-    if (newNode.placement != null) {
-      if (span.dataset.placement !== newNode.placement) span.dataset.placement = newNode.placement;
-    } else if (span.dataset.placement !== undefined) {
-      delete span.dataset.placement;
-    }
+    applyPlacement(span, newNode.placement);
   },
   details(el, oldNode, newNode) {
     const det = el as HTMLDetailsElement;

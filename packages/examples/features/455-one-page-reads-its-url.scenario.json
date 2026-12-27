@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {
+      "label": "opened with no query",
+      "expect": {
+        "noErrors": true,
+        "state": { "opened": 1, "asked": "nothing" },
+        "domIncludes": ["at /", "section none"]
+      }
+    },
+    {
+      "label": "a query at another path is the same page",
+      "do": { "navigate": "/search?q=tea#top" },
+      "expect": {
+        "noErrors": true,
+        "state": { "opened": 2, "asked": "tea" },
+        "domIncludes": ["asked for tea", "at /search", "section top"]
+      }
+    }
+  ]
+}

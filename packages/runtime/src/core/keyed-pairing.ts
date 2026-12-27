@@ -29,7 +29,9 @@ export function pairKeyedChildren(
   const oldNames = oldChildren.map(ownName);
   const newNames = newChildren.map(ownName);
   for (const [i, old] of inPlace) {
-    newNames[i] = oldNames[old] = `row ${(newChildren[i] as TileNode).row?.at}`;
+    const { row } = newChildren[i] as TileNode;
+    newNames[i] = `row ${row?.at} ${whatIs(newChildren[i] as TileNode)}`;
+    oldNames[old] = `row ${row?.at} ${whatIs(oldChildren[old] as TileNode)}`;
   }
   const oldOf = new Map(oldNames.map((name, i) => [name, i]));
   /** For each new child, the old one that is the same as far as its name tells, or -1. */
@@ -41,8 +43,12 @@ export function pairKeyedChildren(
     edited: Iterable<number>,
   ) => {
     const byName = new Set(edited);
-    return children.map(({ alike }, i) =>
-      idOf(alike === undefined || byName.has(i) ? (names[i] as string) : `alike ${alike}`),
+    return children.map((child, i) =>
+      idOf(
+        child.alike === undefined || byName.has(i)
+          ? (names[i] as string)
+          : `alike ${child.alike} ${whatIs(child)}`,
+      ),
     );
   };
   const oldIds = idsOf(oldChildren, oldNames, inPlace.values());
@@ -70,9 +76,15 @@ export function pairKeyedChildren(
   return { oldIndexOf, stays };
 }
 
-/** What tells a child from its siblings, whichever of the two it has. */
-const ownName = ({ key, place }: TileNode): string =>
-  key === undefined ? `place ${place}` : `key ${key}`;
+/** Which tile a node is, where others take turns with it: codegen gives one with a transition an `_at`. */
+const whatIs = ({ kind, props }: TileNode): string => `${kind} ${props?._at}`;
+
+/** Whether two nodes in one place are one tile, before and after. */
+export const isSameTile = (a: TileNode, b: TileNode): boolean => whatIs(a) === whatIs(b);
+
+/** What tells a child from its siblings, and from another tile that stood in its place. */
+export const ownName = (node: TileNode): string =>
+  `${node.key === undefined ? `place ${node.place}` : `key ${node.key}`} ${whatIs(node)}`;
 
 /**
  * The rows, new to old, that are where a loop drew them before, though their keys may not say so:

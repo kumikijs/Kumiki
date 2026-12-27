@@ -257,7 +257,7 @@ describe("how long checking a chain of definitions takes", () => {
   // Linear in a chain's length is the two taking about the same time.
   it("checks one chain of 1,500 in about the time six chains of 250 take", () => {
     const slot = (prefix: string, aliases: number) =>
-      `slot ${prefix}x : ${top(prefix, aliases)} = 7`;
+      `slot ${prefix.toLowerCase()}x : ${top(prefix, aliases)} = 7`;
     const long = parse(lex(withButtonApp(`${chain("L", 1500, 1)}\n${slot("L", 1500)}`)));
     const short = parse(
       lex(

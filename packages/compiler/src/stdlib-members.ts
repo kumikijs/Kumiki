@@ -116,6 +116,8 @@ export const RECEIVER_MEMBERS = {
   File: [],
   EffectId: [],
   Decoder: [],
+  Tuple: [],
+  Unit: [],
 } as const satisfies Record<string, readonly string[]>;
 
 /** Every value has these, whatever its type. `show` on an opaque handle is E0204, refused where the value is shown rather than by this set. */
@@ -277,6 +279,8 @@ export const RECEIVER_PARAMS = {
   File: {},
   EffectId: {},
   Decoder: {},
+  Tuple: {},
+  Unit: {},
 } as const satisfies {
   Map: ParamRow<"Map", MapParam>;
   Set: ParamRow<"Set", SetParam>;

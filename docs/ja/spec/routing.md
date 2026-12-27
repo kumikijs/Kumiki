@@ -50,7 +50,9 @@ page(heading("Not found"), link(to="/", text="Home"))
 
 組み込みのページは、これらの tile をほかの場所に書いたときと同じように描画されるので、アプリのテーマが効く。宣言したページが現れる場所にはどこでも現れる：history ルータでも memory ルータでも、サーバーレンダリングでも、ハイドレートしたページでもである。表示中のルートも同じく `/404` であり、`route.path` は要求されたパスなので、エントリを宣言しなくても `route.enter("/404")` は発火する（[§3.4](#_3-4-ルートライフサイクル)）。プログラムの tile ではないので、`ui.*` や `tile.*` の購読がこれを指すことはなく、プログラム自身の `NotFound` という名前の tile とも関係がない。何かを変えたいときは `/404` を宣言する。キーは `"/404"` と書く：`"/404/"` のような別の書き方は E0001（`404-spelling`）である。
 
-`/` の **1 ページだけ**を持ち、そこから移るものが何もない（`link` も、ナビゲーションの effect も、`nav.*` ケイパビリティもない）アプリは、組み込みのページではなく、どのパスでもそのページを表示する。同じ tile を `"/404"` に宣言したのと同じである。パスが指しえたほかのページはなく、他人のサイトのページに埋め込んだウィジェットもこの形のアプリである。`kumiki build` はこのようなアプリにルータを含めない。`route.*("/404")` の reducer は、マッチするルートのないパスを `/` と区別するので、それを持つアプリは組み込みのページを表示し、ルータも含む。
+`/` の **1 ページだけ**を持ち、そこから移るものが何もない（`link` も、ナビゲーションの effect も、`nav.*` ケイパビリティもない）アプリは、組み込みのページではなく、どのパスでもそのページを表示する。パスが指しえたほかのページはなく、他人のサイトのページに埋め込んだウィジェットもこの形のアプリである。このとき、どのパスも `/` のルートがマッチする：`route.pattern` は `"/"`、`route.path` は要求されたパスになる。したがって `route.enter("/")` はアプリがどこで開いても発火し、`/search?q=tea` は `route.query` に `q` を持つそのページである。`route.*("/404")` の reducer は、マッチするルートのないパスを `/` と区別するので、それを持つアプリは組み込みのページを表示する。動く例：[455-one-page-reads-its-url](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/455-one-page-reads-its-url.kumiki)。
+
+どのパスでも同じ 1 つの tile を表示するアプリには、自分がどこにいるかを尋ねるものがないかぎり、`kumiki build` はルータを含めない。ページが 1 つだけのアプリも、`"/404"` に `"/"` と同じ tile を宣言したアプリもこれにあたる。ページ・reducer・`fn` で `route` slot（[§3.2](#_3-2-current-route-state)）を読むアプリと、`route.*` の reducer を持つアプリは、URL を読むルータを含む。
 
 宣言したフォールバックは tile を描画するので、`X` は tile であり、**`/404` をリダイレクトにはできない**。`"/404" ->> "/"` は [E0001](./errors.md#e0001-404-is-redirect-404-in-sub-routes-404-spelling-no-route)（`404-is-redirect`）で、リダイレクトの位置で報告される：
 
@@ -137,7 +139,7 @@ tile Nav = row(
 
 パスでない `to`——`?page=2`、`#faq`、`install`、`../guide`、`""`——は相対である。`<base>` の無いページでブラウザが `href` を解決するのと同じく、URL 標準に従って現在の location に対して解決される：`/docs/intro` 上では `?page=2` は `/docs/intro?page=2` へ、`#faq` は `/docs/intro#faq` へ、`install` は `/docs/install` へ、`../guide` は `/guide` へ、`""` は表示中のパスとクエリへ（ハッシュは付けずに）行く。`navigate` / `navigate-replace`（§3.3.2）に渡す `path` も同じように解決される。`//` で始まるパスに解決されるものは、このアプリのそのパスへ行く：`/docs/intro` 上で `.//x` はホスト `x` ではなくパス `//x` へ行く。パス（`/docs`）は何かに対して解決されることはないが、どの宛先とも同じく URL パーサが書く形で保持される（§3.1.1）。表示中のページでの `#faq` はページ内ジャンプであり、ルートを切り替えずに、それが指す要素へスクロールする（[§3.9](#_3-9-スクロール復元)）。
 
-ルータが解決に使うのは現在の location であり、document のベース URL ではない。`kumiki build` が書くページには `<base href="/">` があるので、相対リンク自身の `href`——ホバー時にブラウザが表示し、修飾キー付きのクリックや「新しいタブで開く」でたどるもの——は代わりに `/` に対して解決される：`/docs/intro` 上の `install` は、普通のクリックでは `/docs/install` へ行き、`href` は `/install` を指す。memory ルータでは `href` はホストページの URL に対して解決される。両者が一致しなければならない所ではパスを書くこと。
+ルータが解決に使うのは現在の location であり、document のベース URL ではない。`kumiki build` が書くページには `<base href="/">`、または `--base` のパスの `<base>`（[§3.3.5](#_3-3-5-base-path)）があるので、相対リンク自身の `href`——ホバー時にブラウザが表示し、修飾キー付きのクリックや「新しいタブで開く」でたどるもの——は代わりにそれに対して解決される：`/docs/intro` 上の `install` は、普通のクリックでは `/docs/install` へ行き、`href` は `/install` を指す。memory ルータでは `href` はホストページの URL に対して解決される。両者が一致しなければならない所ではパスを書くこと。
 
 ### 3.3.2 effect として書く
 
@@ -184,6 +186,38 @@ mount(app, el, { router: "memory", initialPath: "/" }); // initialPath は任意
 ```
 
 memory ルータは現在のパスをメモリに保持する：初期ルートは（`location` ではなく）`initialPath` から解決され、`navigate` / `navigate-replace` / `navigate-back` / link クリックはそのメモリ内パスを更新して再描画し、`history.*` には触れない。別オリジンへのリンクと、`external: true` を付けた別オリジンへの `navigate` は、このルータでもページを離れる（§3.3.2）。パスパラメータ・query・リダイレクト（`->>`）・`/404` フォールバック・相対の宛先（[§3.3.1](#_3-3-1-link-要素-推奨)。メモリ内の location に対して解決される）はすべて同一に振る舞う——変わるのは location の*ソース*だけ。空白や ASCII 以外の文字を含むパスは、URL 標準が解決するとおり、どちらのルータでもパーセントエンコードした形で保持される。ブラウザが `location.pathname` を URL パーサに通すのと同じく、`initialPath` と push されるすべての宛先も URL パーサを通る（§3.1.1）。`router: "history"` がデフォルトのままなので、実 origin で配信されるアプリは影響を受けない。埋め込みシームが公開する：自動マウントするバンドルはマウント前に `globalThis.__kumikiMount`（例 `{ router: "memory" }`）を読み、`defineKumikiElement(tag, app, { router: "memory" })` は Web Component へ転送する。
+
+### 3.3.5 ベースパス {#_3-3-5-base-path}
+
+アプリは、オリジンのルートではなく、その下のパスで配信できる：`https://name.example/my-app/` のプロジェクトサイトや、1 つのホストに並ぶ複数のアプリの 1 つなどである。そのパスをアプリの**ベースパス**と呼ぶ。プログラムには書かない：ルートもリンクも `navigate` もその下のパスなので、同じソースがどのベースの下でも動く。
+
+ベースは、アプリをビルドする所か mount する所で渡す：
+
+| 場所 | 渡し方 |
+|---|---|
+| `kumiki build`、`kumiki dev` | `--base /my-app/`（[ランタイム §10.8](./runtime.md#_10-8-build)） |
+| Vite プラグイン | Vite 自身の `base`。プラグインの `base` オプションがあればそちら（[ランタイム §10.8.1](./runtime.md#_10-8-1-vite-plugin-kumikijs-vite)） |
+| `compile(source, options)` | `base: "/my-app/"` |
+| `mount`、`hydrate`、`defineKumikiElement`、`renderToString`、`globalThis.__kumikiMount` | `base: "/my-app/"`。アプリがビルドされたときのベースより優先される |
+
+両端のスラッシュは省いてよい。Vite が CDN 用に受け取る完全な URL はページではなくアセットの場所を言うものであり、相対のベース（`""`、`"./"`）はパスを名指さない。どちらの場合も、ベースを渡さないときと同じく、アプリはルートにある。
+
+ベースが `/my-app/` のとき：
+
+- `/my-app/todos/7` のページはルート `/todos/:id` にマッチし、`route.path` は `/todos/7` である。`/my-app` と `/my-app/` はどちらも `/` である。
+- `link(to="/about")` の `href` は `/my-app/about` で、クリックも、新しいタブも、コピーしたアドレスもそこへ行く。`/about` への `navigate` とリダイレクトは、アドレスバーに `/my-app/about` を入れる。`external` を付けても変わらない：`link(to="/manual.pdf") {external: true}` は `/my-app/manual.pdf` へ行く。
+- プログラムが書くパスがベースの外へ出ることはない：`/../x` は、オリジンのルートにあるときと同じく、アプリの `/x` である。
+- ベースは大文字と小文字も含めて書かれたとおりに比べる。`/my-apple` は `/my-app/` の下ではない。
+
+**ベースの外のパスはアプリのものではない。** それを名指せるのは完全な URL だけである。そこへのリンク（`https://name.example/other/`）は、別オリジンへのリンクと同じくブラウザに任され、そこへの `navigate` には `external: true` が要る（[§3.3.2](#_3-3-2-effect-として書く)）。その `err` の `message` はオリジンとパスを名指す。ベースの外のページで開いたアプリは `/404` ページを表示し、`route.path` は `/` になる。ランタイムは `"/other/x" is outside "/my-app/", the base path of this app` を、カテゴリ `route` の panic として報告する。Back や Forward でそのようなページへ移っても、アプリは表示中のルートのままであり、そこからたどる相対の宛先はそのルートに対して解決される。
+
+どのパスでも 1 つのページを表示するアプリ（[§3.1.3](#_3-1-3-404-is-reserved)）には、ベースの外のページがない。よそのサイトのページに置かれたウィジェットのように、ベースの外のページに埋め込まれたとき、アプリは `/` にあり、何も報告しない。
+
+memory ルータでは、`initialPath` もメモリに保持するパスも、`route.path` と同じくベースの下のパスである。ベースが現れるのはリンクの `href` だけである。
+
+ベースが関わるのはルートである。画像・スタイルシート・HTTP リクエストの URL は、ブラウザが書かれたとおりに読むので、`image(src="/logo.png")` はオリジンの `/logo.png` を求める。アプリの隣に置いたファイルには `image(src="logo.png")` と書く：`kumiki build --base` と `kumiki dev --base` のページには `<base href="/my-app/">` があり、ブラウザはどのルートでもそれに対して解決する。
+
+サーバーは、ルートにあるアプリと同じく、ベースの下のすべてのパスにアプリのページを返す。ファイルのないパスに `404.html` を返すホストなら、`index.html` をその名前でコピーしておけばよい。
 
 ---
 
@@ -359,7 +393,7 @@ link(to="/todos/abc-123") {
 
 ## 3.9 スクロール復元
 
-戻る・進むは、着いた URL（パス・クエリ・ハッシュ）を離れたときのスクロール位置へ戻り、それ以外でルートに入る移動はトップへスクロールする。デフォルトで有効。
+戻る・進むは、着いた URL（パス・クエリ・ハッシュ）を離れたときのスクロール位置へ戻り、それ以外でルートに入る移動はトップへスクロールする。デフォルトで有効。1 ページだけのアプリ（[§3.1.3](#_3-1-3-404-is-reserved)）は自分では移動しないので、履歴のエントリは置かれたページのものであり、それぞれのスクロール位置はブラウザに任せる。
 
 無効化したい tile：
 
@@ -428,7 +462,11 @@ type SessionId = nominal Text
 slot session : Option(SessionId) = None
 slot loginRedirect : Option(Text) = None
 
-effect loadSession cap=storage.read in=Unit out=Option(SessionId) policy=once
+effect loadSession cap=storage.read
+                   in=Unit
+                   out=Result(Option(SessionId), Text)
+                   policy=once
+                   map-request={key: "session", decode: Decoder.Json(SessionId)}
 
 reducer boot
     on=app.start

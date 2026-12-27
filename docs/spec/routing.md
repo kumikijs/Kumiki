@@ -50,7 +50,9 @@ The link is there when some entry of `app.routes` takes `/`: a tile, a redirect 
 
 The built-in page is drawn as these tiles are anywhere else, so the app's theme styles it, and it is the page in every place a declared one would be: under the history and the memory router, in server rendering, and under a hydrated page. The route it shows is `/404` as well, with `route.path` the path that was asked for, so `route.enter("/404")` fires with no entry declared ([§3.4](#_3-4-route-lifecycle)). It is no tile of the program: no `ui.*` or `tile.*` subscription names it, a program's own tile called `NotFound` included. To change anything about it, declare `/404`. The key is written `"/404"`: one that spells it another way, such as `"/404/"`, is E0001 (`404-spelling`).
 
-An app that has **one page**, at `/`, and nothing that moves off it (no `link`, no navigation effect, no `nav.*` capability) shows that page at every path instead, as if it declared `"/404"` with the same tile. It has no other page a path could have meant, and it is what a widget embedded in a page of someone else's site is. `kumiki build` leaves the router out of such an app. A `route.*("/404")` reducer tells the paths no route matches from `/`, so an app that has one shows the built-in page and ships the router.
+An app that has **one page**, at `/`, and nothing that moves off it (no `link`, no navigation effect, no `nav.*` capability) shows that page at every path instead. It has no other page a path could have meant, and it is what a widget embedded in a page of someone else's site is. Every path is then matched by the route at `/`: `route.pattern` is `"/"` and `route.path` is the path that was asked for, so `route.enter("/")` fires wherever the app opens, and `/search?q=tea` is that page with `q` in its `route.query`. A `route.*("/404")` reducer tells the paths no route matches from `/`, so an app that has one shows the built-in page. Working example: [455-one-page-reads-its-url](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/455-one-page-reads-its-url.kumiki).
+
+`kumiki build` leaves the router out of an app that shows one tile at every path, whether it has one page or declares `"/404"` with the tile of `"/"`, as long as nothing in it asks where it is. An app that reads the `route` slot ([§3.2](#_3-2-current-route-state)) in a page, a reducer or a `fn`, or has a `route.*` reducer, ships the router, which is what reads the URL.
 
 A declared fallback renders a tile, so `X` is a tile and **`/404` may not be a redirect**. `"/404" ->> "/"` is [E0001](./errors.md#e0001-404-is-redirect-404-in-sub-routes-404-spelling-no-route) (`404-is-redirect`), reported at the redirect:
 
@@ -137,7 +139,7 @@ tile Nav = row(
 
 A `to` that is not a path — `?page=2`, `#faq`, `install`, `../guide`, or `""` — is relative. It resolves against the current location by the URL standard, as a browser resolves an `href` on a page with no `<base>`: on `/docs/intro`, `?page=2` goes to `/docs/intro?page=2`, `#faq` to `/docs/intro#faq`, `install` to `/docs/install`, `../guide` to `/guide`, and `""` to the path and query already shown, without the hash. A `path` given to `navigate` / `navigate-replace` (§3.3.2) resolves the same way. One that resolves to a path beginning `//` goes to that path of this app: on `/docs/intro`, `.//x` goes to the path `//x`, not to a host `x`. A path (`/docs`) is not resolved against anything, but it is held as the URL parser writes it, as every target is (§3.1.1). `#faq` on the page already shown is an in-page jump, which scrolls to the element it names rather than switching routes ([§3.9](#_3-9-scroll-restoration)).
 
-The router resolves against the current location, never the document's base URL. The page `kumiki build` writes has `<base href="/">`, so a relative link's own `href`, which the browser shows on hover and follows for a modified click or "open in new tab", resolves against `/` instead: on `/docs/intro`, a plain click on `install` goes to `/docs/install`, and the `href` names `/install`. Under the memory router the `href` resolves against the host page's URL. Write a path where the two must agree.
+The router resolves against the current location, never the document's base URL. The page `kumiki build` writes has `<base href="/">`, or the path of `--base` ([§3.3.5](#_3-3-5-base-path)), so a relative link's own `href`, which the browser shows on hover and follows for a modified click or "open in new tab", resolves against that instead: on `/docs/intro`, a plain click on `install` goes to `/docs/install`, and the `href` names `/install`. Under the memory router the `href` resolves against the host page's URL. Write a path where the two must agree.
 
 ### 3.3.2 Writing It as an effect
 
@@ -184,6 +186,38 @@ mount(app, el, { router: "memory", initialPath: "/" }); // initialPath optional,
 ```
 
 The memory router holds the current path in memory: the initial route resolves from `initialPath` (not `location`), and `navigate` / `navigate-replace` / `navigate-back` / link clicks update that in-memory path and re-render without touching `history.*`. A link to another origin, or a `navigate` to one with `external: true`, leaves the page under this router too (§3.3.2). Path params, query, redirects (`->>`), the `/404` fallback, and a relative target ([§3.3.1](#_3-3-1-the-link-element-recommended)), which resolves against the in-memory location, all behave identically — only the *source* of the location changes. A path with a space or a non-ASCII character is held percent-encoded under both routers, as the URL standard resolves it: `initialPath` and every pushed target go through the URL parser, as the browser puts `location.pathname` through it (§3.1.1). `router: "history"` remains the default, so apps served at a real origin are unaffected. The embedding seams expose it: the auto-mounting bundle reads `globalThis.__kumikiMount` (e.g. `{ router: "memory" }`) before mounting, and `defineKumikiElement(tag, app, { router: "memory" })` forwards it to the Web Component.
+
+### 3.3.5 Base path
+
+An app can be served under a path of its origin rather than at the root: a project site at `https://name.example/my-app/`, or one app among several on a host. That path is the app's **base path**. A program does not write it: its routes, its links and its `navigate`s are paths below it, so the same source runs under any base.
+
+The base is given where the app is built or mounted:
+
+| Where | How |
+|---|---|
+| `kumiki build`, `kumiki dev` | `--base /my-app/` ([Runtime §10.8](./runtime.md#_10-8-build)) |
+| The Vite plugin | Vite's own `base`, or the plugin's `base` option over it ([Runtime §10.8.1](./runtime.md#_10-8-1-vite-plugin-kumikijs-vite)) |
+| `compile(source, options)` | `base: "/my-app/"` |
+| `mount`, `hydrate`, `defineKumikiElement`, `renderToString`, `globalThis.__kumikiMount` | `base: "/my-app/"`, over the one the app was built with |
+
+The slashes at its ends may be left out. A full URL, as Vite takes for a CDN, says where the assets are and not where the page is, and a relative base (`""`, `"./"`) names no path, so with either the app is at the root, as it is with no base.
+
+With the base `/my-app/`:
+
+- A page at `/my-app/todos/7` matches the route `/todos/:id`, and `route.path` is `/todos/7`. `/my-app` and `/my-app/` are both `/`.
+- `link(to="/about")` has the `href` `/my-app/about`, which is where a click, a new tab and a copied address lead. A `navigate` to `/about`, and a redirect to it, put `/my-app/about` in the address bar. `external` does not change this: `link(to="/manual.pdf") {external: true}` leads to `/my-app/manual.pdf`.
+- No path a program writes leads out of the base: `/../x` is `/x` of the app, as it is at the root of an origin.
+- The base is compared as written, letter case included. `/my-apple` is not below `/my-app/`.
+
+**A path outside the base is not the app's.** Only a full URL names one. A link to one (`https://name.example/other/`) is left to the browser as a link to another origin is, and a `navigate` to one needs `external: true` ([§3.3.2](#_3-3-2-writing-it-as-an-effect)); the `message` of its `err` names the origin and the path. An app that opens on a page outside its base shows its `/404` page, with `route.path` at `/`, and the runtime reports `"/other/x" is outside "/my-app/", the base path of this app` as a panic of the category `route`. Back or Forward to such a page leaves the app at the route it shows, and a relative target followed from there resolves against that route.
+
+An app that shows one page at every path ([§3.1.3](#_3-1-3-404-is-reserved)) has no page outside its base. Embedded in one, as a widget is in a page of someone else's site, it is at `/`, and nothing is reported.
+
+Under the memory router, `initialPath` and the path held in memory are below the base, as `route.path` is; the base is only in the `href` of a link.
+
+The base is about routes. The URL of an image, a stylesheet or an HTTP request is read by the browser as it is written, so `image(src="/logo.png")` asks for `/logo.png` of the origin. Write `image(src="logo.png")` for a file beside the app: the page of `kumiki build --base` and of `kumiki dev --base` has `<base href="/my-app/">`, against which the browser resolves it on every route.
+
+The server answers every path below the base with the app's page, as it does for an app at the root; on a host that serves a `404.html` for a path it has no file for, a copy of `index.html` under that name does it.
 
 ---
 
@@ -359,7 +393,7 @@ link(to="/todos/abc-123") {
 
 ## 3.9 Scroll Restoration
 
-Back and Forward return to the scroll position the URL they land on (its path, query and hash) was left at, and any other move into a route scrolls to the top. Enabled by default.
+Back and Forward return to the scroll position the URL they land on (its path, query and hash) was left at, and any other move into a route scrolls to the top. Enabled by default. An app of one page ([§3.1.3](#_3-1-3-404-is-reserved)) makes no move of its own, so the entries in the history are those of the page it is on, and it leaves the scroll position of each to the browser.
 
 A tile where you want to disable it:
 
@@ -428,7 +462,11 @@ type SessionId = nominal Text
 slot session : Option(SessionId) = None
 slot loginRedirect : Option(Text) = None
 
-effect loadSession cap=storage.read in=Unit out=Option(SessionId) policy=once
+effect loadSession cap=storage.read
+                   in=Unit
+                   out=Result(Option(SessionId), Text)
+                   policy=once
+                   map-request={key: "session", decode: Decoder.Json(SessionId)}
 
 reducer boot
     on=app.start

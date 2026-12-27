@@ -10,7 +10,7 @@ import {
   routing,
   textTiles,
 } from "@kumikijs/runtime";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { bareApp } from "./helpers/app.ts";
 import { freshRoot } from "./helpers/dom.ts";
 
@@ -71,5 +71,37 @@ describe("routing a host brings", () => {
 
     (app as MountedApp)._navigate("/b");
     expect(root.textContent).toBe("page b");
+  });
+
+  it("that cannot resolve the location opens an app of one page on its page", () => {
+    class Lost extends HostRouting {
+      override parseLocation(): ParsedRoute {
+        throw new Error("lost");
+      }
+    }
+    const app = bareApp({
+      routes: [
+        {
+          pattern: "/",
+          everyPath: true,
+          tile: () => ({ kind: "text", text: `at ${(app.live?.route as ParsedRoute).pattern}` }),
+        },
+      ],
+    });
+    const root = freshRoot();
+    const reported = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const handle = mount(app, root, {
+      routing: new Lost(),
+      router: "memory",
+      initialPath: "/a",
+      tiles: textTiles,
+    });
+    onTestFinished(() => {
+      handle.dispose();
+      root.remove();
+      reported.mockRestore();
+    });
+    expect(root.textContent).toBe("at /");
+    expect(reported.mock.calls.flat().join(" ")).toContain("lost");
   });
 });

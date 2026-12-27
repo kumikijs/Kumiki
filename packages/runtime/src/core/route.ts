@@ -12,6 +12,11 @@ export function emptyRoute(): ParsedRoute {
   return { path: "/", pattern: "/", params: {}, query: {}, hash: NONE };
 }
 
+/** The pattern of the entry that owns the paths no other matches. */
+export function unmatchedPattern(routes: AppShape["routes"]): string {
+  return routes?.find((r) => "everyPath" in r)?.pattern ?? "/404";
+}
+
 /** The patterns a route lifecycle reducer can name while `route` is shown, outermost first. */
 export function routeChain(route: ParsedRoute): string[] {
   const child = route.childPattern;
@@ -58,8 +63,9 @@ export function pickRootTile(app: AppShape, slotValues: Record<string, unknown>)
         return r.tile.length === 0 ? fill(root) : root;
       }
     }
+    const fallback = unmatchedPattern(app.routes);
     for (const r of app.routes) {
-      if (r.pattern === "/404" && "tile" in r) return routeTree(r, keepTree);
+      if (r.pattern === fallback && "tile" in r) return routeTree(r, keepTree);
     }
   }
   return app.root ? app.root() : { kind: "text", text: "(no root)" };

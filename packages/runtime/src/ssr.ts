@@ -1,7 +1,7 @@
 import { withEnvRecord } from "./core/env.ts";
 import { seedInitialValues } from "./core/initial.ts";
 import { recordRenderPanic, withRenderingApp } from "./core/rendering.ts";
-import { pickRootTile } from "./core/route.ts";
+import { pickRootTile, unmatchedPattern } from "./core/route.ts";
 import { commitSlots, refusedWrites } from "./core/slot-write.ts";
 import { seedSlotDefaults } from "./core/types.ts";
 import {
@@ -9,8 +9,10 @@ import {
   type CapabilityProvider,
   type CapabilityRegistry,
   type EmitSpec,
+  type MountedApp,
   NONE,
   type ParsedRoute,
+  pageTitle,
   panicInfo,
   type RedirectEntry,
   type RoutingImpl,
@@ -27,13 +29,16 @@ import {
   type Episode,
   type EpisodeLogger,
 } from "./episode.ts";
-import { resolveTarget } from "./route-target.ts";
+import { basePath, isOnePage, outsideBase, pathBelow, resolveTarget } from "./route-target.ts";
 import { followRedirects, normalizeLocation, splitPath } from "./router.ts";
 import { renderTileToString } from "./ssr-render.ts";
 import { leftToThePage } from "./standard-effects.ts";
 
 export type RenderToStringOptions = {
+  /** The path the request asks for, with the base path it is below. Default: the app's first page. */
   route?: string;
+  /** The path the app is served under, as the mount that hydrates the page is given it. */
+  base?: string;
   routing?: RoutingImpl;
   /** Host capability providers — same shape as `MountOptions.providers`. */
   providers?: Record<string, CapabilityProvider>;
@@ -53,6 +58,11 @@ export type RenderedSnapshot = {
 
 export type RenderToStringResult = {
   html: string;
+  /**
+   * What the page is called: the `title` of the `page` served, or else of `app.meta`. It is the
+   * text as it reads, which the host escapes for the `<title>` it writes it into.
+   */
+  title: string | undefined;
   snapshot: RenderedSnapshot;
   bootstrapEpisode: Episode;
 };
@@ -66,6 +76,33 @@ function reportInitThrow(effect: string, e: unknown, logger: EpisodeLogger): voi
 }
 
 /**
+ * The app's path that a request for `route` names, held as the client's router holds the URL it is
+ * at, so the server lands where the client would.
+ */
+function requestedPath(app: AppShape, base: string, route: string | undefined): string {
+  if (route === undefined) return "/";
+  const { pathname, search, hash } = splitPath(normalizeLocation(route));
+  const path = pathBelow(base, pathname);
+  if (path === null) {
+    if (isOnePage(app.routes)) return "/";
+    throw outsideBase(base, pathname);
+  }
+  return path + search + hash;
+}
+
+/** Runs `render` with the links of `app` under `base`, whatever a mount of the same app is under. */
+function underItsBase<T>(app: AppShape, base: string | undefined, render: () => T): T {
+  const rendered = app as MountedApp;
+  const mounted = rendered._base;
+  rendered._base = base;
+  try {
+    return render();
+  } finally {
+    rendered._base = mounted;
+  }
+}
+
+/**
  * Renders into the app's shared `app.live`, so concurrent renders of one app mix slot values:
  * await each before the next, and read state from the result, not from `app.live`.
  */
@@ -73,8 +110,8 @@ export async function renderToString(
   app: AppShape,
   options: RenderToStringOptions = {},
 ): Promise<RenderToStringResult> {
-  // Held as the client's router holds the URL it is at, so the server lands where the client would.
-  const routePath = normalizeLocation(options.route ?? "/");
+  const base = options.base ?? app.base;
+  const routePath = requestedPath(app, basePath(base), options.route);
 
   if (!app.live) app.live = {};
   const live = app.live;
@@ -99,7 +136,9 @@ export async function renderToString(
       ? options.routing.parseLocation(app.routes, splitPath(servedPath))
       : {
           path: servedPath,
-          pattern: declared(servedPath)[0]?.pattern ?? servedPath,
+          pattern:
+            declared(servedPath)[0]?.pattern ??
+            (app.routes?.length ? unmatchedPattern(app.routes) : servedPath),
           params: {},
           query: {},
           hash: NONE,
@@ -130,10 +169,14 @@ export async function renderToString(
     );
     // Before `endTrigger`: the render is the bootstrap chain's last step, so a
     // panic an `error-boundary` catches in it lands on that episode.
-    const html = withRenderingApp(
+    const { html, title } = withRenderingApp(
       app,
       (e, site) => recordRenderPanic(logger, e, site, true).episodeId,
-      () => renderTileToString(pickRootTile(app, live)),
+      () =>
+        underItsBase(app, base, () => {
+          const tree = pickRootTile(app, live);
+          return { html: renderTileToString(tree), title: pageTitle(app, tree) };
+        }),
     );
     logger.endTrigger();
 
@@ -158,7 +201,7 @@ export async function renderToString(
       bootstrap,
       renderedAt: now(),
     };
-    return { html, snapshot, bootstrapEpisode: bootstrap };
+    return { html, title, snapshot, bootstrapEpisode: bootstrap };
   } finally {
     seedSlotDefaults(live, app.slots);
   }

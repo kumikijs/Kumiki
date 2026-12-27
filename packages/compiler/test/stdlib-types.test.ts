@@ -1,7 +1,7 @@
 import { check, generateDts, lex, parse } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
 import { BUILTIN_TYPE_CONSTRUCTORS, STDLIB_TYPES } from "../src/stdlib-types.ts";
-import { codesOf } from "./helpers/diagnostics.ts";
+import { codesOf, messagesOf } from "./helpers/diagnostics.ts";
 import { appliedName } from "./helpers/programs.ts";
 
 const TAIL = `tile App = column(text("x"))
@@ -97,14 +97,22 @@ describe("the built-in type constructors", () => {
     });
   }
 
-  it("accepts Tuple at any arity", () => {
-    for (const args of ["Int", "Int, Text", "Int, Text, Bool"]) {
-      expect(codesOf(`slot v : Tuple(${args}) = 1\n${TAIL}`)).not.toContain("E0210");
-    }
+  it.each(["Int, Int", "Int, Text, Bool", "Int, Int, Int, Int"])("accepts Tuple(%s)", (args) => {
+    expect(codesOf(`slot v : Tuple(${args}) = 1\n${TAIL}`)).not.toContain("E0210");
   });
 
-  it("reports Tuple written without arguments, which names no type", () => {
-    expect(codesOf(`slot v : Tuple = 1\n${TAIL}`)).toContain("E0210");
+  it.each([
+    ["Tuple", 0],
+    ["Tuple(Int)", 1],
+    ["Tuple(List(Int))", 1],
+  ])("reports %s, a tuple no literal writes and no pattern reads", (type, given) => {
+    const source = `effect load cap=storage.read in=Text out=Result(Option(Int), Text) map-request={key: $1, decode: Decoder.Json(${type})}\n${TAIL}`;
+    expect(messagesOf(source)).toEqual([
+      `Type "Tuple" expects at least 2 type arguments but got ${given}`,
+    ]);
+    expect(messagesOf(`fn f(v: ${type}) -> Int = 1\n${TAIL}`)).toEqual([
+      `Type "Tuple" expects at least 2 type arguments but got ${given}`,
+    ]);
   });
 
   it("reports a constructor that is not one of them", () => {

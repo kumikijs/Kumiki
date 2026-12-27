@@ -42,6 +42,7 @@ import {
   type NavContext,
   NONE,
   type ParsedRoute,
+  type PassFocus,
   putSlot,
   type ReducerSpec,
   seedSlotDefaults,
@@ -177,9 +178,15 @@ export function mountCore(
   if (!("route" in app.live)) {
     app.live.route = emptyRoute();
   }
-  useStyleRoot(options.styleRoot ?? document, options.styleHost ?? null);
+  // Which root is written to is the page's, and another app may be mounted under another one.
+  const writeOwnStyles = (): void =>
+    useStyleRoot(options.styleRoot ?? document, options.styleHost ?? null);
+  writeOwnStyles();
   const { routing, motion, theming } = options;
   (app as MountedApp)._motion = motion;
+  const base = options.base ?? app.base;
+  (app as MountedApp)._base = base;
+  (app as MountedApp)._applyStateStyles = options.applyStateStyles;
   motion?.ensureStyles(app);
   const slotValues = app.live;
 
@@ -187,6 +194,8 @@ export function mountCore(
   const tilePatchers = options.tilePatchers ?? {};
 
   options.applyAppMeta?.(app);
+  const served = options.hydrate === true || options.served === true;
+  const titlePage = options.titlePages?.(app, served);
 
   type MountView = {
     target: HTMLElement;
@@ -198,7 +207,11 @@ export function mountCore(
     theme: string | null;
   };
   /** What one pass produced: the tree it painted, and what it freshly built. */
-  type PassResult = { tree: TileNode | null; touched: string[] };
+  type PassResult = {
+    tree: TileNode | null;
+    touched: string[];
+    focus: PassFocus | undefined;
+  };
   const newView = (into: HTMLElement, served: boolean): MountView => ({
     target: into,
     served,
@@ -207,7 +220,7 @@ export function mountCore(
     map: new WeakMap(),
     theme: null,
   });
-  const ownView = newView(target, options.hydrate === true || options.served === true);
+  const ownView = newView(target, served);
   const views: MountView[] = [ownView];
   const tellCaught = (e: unknown, site: string): void => {
     try {
@@ -220,13 +233,18 @@ export function mountCore(
     tellCaught(e, site);
     return recordRenderPanic(episode, e, site, true).episodeId;
   };
+  const autoFocus = options.startAutoFocus?.(() => disposed);
+  const oweFocus = (passes: readonly PassResult[]): void =>
+    autoFocus?.owe(passes.flatMap(({ focus }) => focus ?? []));
+  const asRun = autoFocus?.asRun ?? ((body: () => void): void => body());
   const attach = (into: HTMLElement, served: boolean): MountHandle => {
     const view = newView(into, served);
     views.push(view);
     registerAppRoot(into, app);
     withRenderingApp(app, boundaryPanics, () => {
-      withRenderingView(view.target, () => renderPass(view));
+      oweFocus([withRenderingView(view.target, () => renderPass(view))]);
     });
+    autoFocus?.settle();
     return { dispose: () => disposeView(view), episodes: () => episode?.list() ?? [] };
   };
   let lastRenderTouched: string[] = [];
@@ -247,19 +265,20 @@ export function mountCore(
   const render = (panics = boundaryPanics): void => {
     if (disposed || inRouteErrorHandlers) return;
     withRenderingApp(app, panics, () => {
-      const touched: string[] = [];
-      let tree: TileNode | null = null;
+      const passes: PassResult[] = [];
       for (let i = 0; i < views.length; i++) {
         const view = views[i]!;
-        const pass = withRenderingView(view.target, () => renderPass(view));
-        if (i === 0) tree = pass.tree;
-        touched.push(...pass.touched);
+        passes.push(withRenderingView(view.target, () => renderPass(view)));
       }
-      lastRenderTouched = touched;
+      const tree = passes[0]?.tree ?? null;
+      lastRenderTouched = passes.flatMap((pass) => pass.touched);
+      oweFocus(passes);
+      titlePage?.(tree);
       syncMountedTiles(tree);
     });
     // Once more without them, so no message still names a value no control shows.
     if (forgetMovedRefusals(app)) render(panics);
+    autoFocus?.settle();
   };
   const placeRoot = (view: MountView, dom: HTMLElement): void => {
     if (view.root) view.target.replaceChild(dom, view.root);
@@ -268,6 +287,8 @@ export function mountCore(
   };
   const renderPass = (view: MountView): PassResult => {
     const target = view.target;
+    writeOwnStyles();
+    const endPass = autoFocus?.beginPass(view, view.served && !view.root);
     const focus = snapshotFocus(target);
     theming?.reapply(app);
     const theme = resolvedThemeName(app) ?? null;
@@ -300,6 +321,7 @@ export function mountCore(
             ctx: tileCtx,
             patchers: tilePatchers,
             reconcileKeyed: options.reconcileKeyed,
+            motion,
             diag,
           });
           dom = rec.el;
@@ -338,7 +360,8 @@ export function mountCore(
     view.tree = panicked ? null : renderedTree;
     view.map = newMap;
     if (focus) restoreFocus(focus, target);
-    return { tree: renderedTree, touched };
+    const { path } = slotValues.route as ParsedRoute;
+    return { tree: renderedTree, touched, focus: endPass?.(path) };
   };
 
   /**
@@ -565,6 +588,15 @@ export function mountCore(
     move?: object,
   ): void {
     if (disposed) return;
+    asRun(() => runReducer(r, payload, escaped, move));
+  }
+
+  function runReducer(
+    r: ReducerSpec,
+    payload: Record<string, unknown>,
+    escaped: ((e: unknown) => void) | undefined,
+    move: object | undefined,
+  ): void {
     const thrown: unknown[] = [];
     let opened = false;
     if (episode && !episode.hasOpenEpisode()) {
@@ -666,6 +698,7 @@ export function mountCore(
     episode,
     onDiagnostic,
     applyReducer,
+    asRun,
     fireAppError,
   });
   const navigation =
@@ -674,7 +707,7 @@ export function mountCore(
       app,
       slots: slotValues,
       routing,
-      router: routing.createRouter(options.router, options.initialPath),
+      router: routing.createRouter(options.router, options.initialPath, base, app.routes),
       root: target,
       fireRouteEvent,
       render,
@@ -768,6 +801,7 @@ export function mountCore(
     else if (app.routes && app.routes.length > 0) {
       fireRouteEvent("enter", slotValues.route as ParsedRoute, () => true);
     }
+    autoFocus?.endMount();
     render(lastPanics);
     // Reported once the app has rendered its `/404` page, outside any dispatch: an `app.error`
     // reducer told about it can move the app on from there.
@@ -818,6 +852,7 @@ export function mountCore(
       for (const stop of stopPageEvents) step(stop);
       step(() => effects?.dispose());
       step(() => episode?.endBindRun());
+      step(() => titlePage?.(null));
     }
     rethrowCollected("throws disposing the app", failed);
   }

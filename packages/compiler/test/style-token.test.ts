@@ -47,6 +47,8 @@ describe("a shorthand prop naming no token", () => {
     ["radius", "pil", "radius", "pill"],
     ["shadow", "smm", "shadow", "sm"],
     ["size", "gigantic", "font size", undefined],
+    ["weight", "heavy", "font weight", undefined],
+    ["weight", "mediun", "font weight", "medium"],
   ])('is reported: %s: "%s"', (prop, word, token, near) => {
     expect(reported(`box(text("a")) {${prop}: "${word}"}`)).toEqual([
       dropped(prop, word, token, near),
@@ -58,7 +60,7 @@ describe("a shorthand prop naming no token", () => {
     ["a user tile's call site", 'Card {color: "primry"}'],
     ["a state's block", 'box(text("a")) {hover: {color: "primry"}}'],
     ["a branch", 'text("a") {color: if lit then "primry" else "danger"}'],
-    ["a state's block in a branch", 'text("a") {focus: if lit then {color: "primry"} else {}}'],
+    ["a state's block in a branch", 'text("a") {active: if lit then {color: "primry"} else {}}'],
   ])("is reported in %s", (_, tile) => {
     expect(reported(tile)).toEqual([dropped("color", "primry", "color", "primary")]);
   });
@@ -83,12 +85,16 @@ describe("what a shorthand prop resolves or passes on as CSS", () => {
     ["a named color", 'text("a") {color: "Teal", bg: "transparent"}'],
     ["a keyword of the property", 'box(text("a")) {gap: "normal", shadow: "none", bg: "none"}'],
     ["a font size keyword", 'text("a") {size: "larger"}'],
+    ["the smallest font size", 'text("a") {size: "xs"}'],
+    ["a font weight token", 'text("a") {weight: "medium"}'],
+    ["a font weight keyword", 'text("a") {weight: "bolder"}'],
+    ["a font weight in figures", 'column(text("a") {weight: "650"}, text("b") {weight: 650})'],
     ["a keyword every property reads", 'text("a") {color: "inherit", size: "unset"}'],
     ["CSS that is no word", 'text("a") {color: "#fff", bg: "rgb(1 2 3)", pad: "4px 8px"}'],
     ["a custom property", 'text("a") {color: "var(--ink)"}'],
     ["a computed value", 'text("a") {color: picked}'],
     ["a number", 'box(text("a")) {pad: 4}'],
-    ["a prop that names no token", 'box(text("a")) {w: "auto", align: "middle", weight: "heavy"}'],
+    ["a prop that names no token", 'box(text("a")) {w: "auto", align: "middle"}'],
     ["an icon's own size", 'column(icon(name="check") {size: "huge"}, Mark {size: "huge"})'],
     ["a style block, which is CSS", 'text("a") {style: {color: "primry"}}'],
   ])("is not reported: %s", (_, tile) => {
@@ -139,7 +145,7 @@ describe("an @ reference", () => {
     ["@colors.teal", undefined],
     ["@spacing.mdd", "md"],
     ["@typography.size.lgg", "lg"],
-    ["@typography.weight.thik", undefined],
+    ["@typography.weight.thik", "thick"],
   ])("is reported where no theme and no built-in token has it: %s", (ref, near) => {
     expect(reported(styled(ref), LIGHT)).toEqual([unresolved(ref, near)]);
   });

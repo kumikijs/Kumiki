@@ -21,31 +21,19 @@ app A caps=[] routes={"/" -> Probe, "/404" -> Probe} init=[]
   const head = `({ kind: "${tile}"`;
   const start = js.indexOf(head);
   if (start < 0) throw new Error(`${tile} lowers to no node of its kind`);
+  const node = js.slice(start + head.length, js.indexOf("\n", start));
+  // The style of a state is kept under a name of its own, which every renderer reads alike.
+  const styled = `":${prop}": `;
   return (
-    js
-      .slice(start + head.length, js.indexOf("\n", start))
+    node
       .replaceAll(`"${prop}": `, "MARK: ")
-      .replaceAll(`${prop.replaceAll("-", "_")}: `, "MARK: ")
+      .replaceAll(node.includes(styled) ? styled : `${prop.replaceAll("-", "_")}: `, "MARK: ")
       // A prop its renderer shows is data all the same.
       .replaceAll('MARK: _s.show(_live["s"])', 'MARK: _live["s"]')
   );
 }
 
 const NAMES = [...new Set(BUILTIN_PROP_ROWS.flatMap((row) => row.props as readonly string[]))];
-
-/** What the spec gives a builtin's call and codegen does not read. A prop it starts to read leaves. */
-const UNREAD: Record<string, readonly string[]> = {
-  button: ["auto-focus", "placeholder", "required"],
-  input: ["max", "min", "pattern"],
-  textarea: ["auto-focus", "required"],
-  check: ["auto-focus", "placeholder", "required"],
-  radio: ["auto-focus", "placeholder", "required"],
-  select: ["auto-focus", "required"],
-  slider: ["auto-focus", "placeholder", "required"],
-  switch: ["auto-focus", "placeholder", "required"],
-  editable: ["auto-focus", "placeholder", "required"],
-  toast: ["duration"],
-};
 
 /** What each overlay's node carries for a host renderer put in its place, its own reading none of it. */
 const CARRIED: Record<string, readonly string[]> = {
@@ -60,7 +48,6 @@ describe("the props a builtin reads off its call", () => {
     const read = NAMES.filter(
       (prop) => lowered(tile, prop) !== data && !CARRIED[tile]?.includes(prop),
     );
-    const listed = ownBuiltinProps(tile, "call").filter((prop) => !UNREAD[tile]?.includes(prop));
-    expect(read.sort()).toEqual(listed.sort());
+    expect(read.sort()).toEqual([...ownBuiltinProps(tile, "call")].sort());
   });
 });

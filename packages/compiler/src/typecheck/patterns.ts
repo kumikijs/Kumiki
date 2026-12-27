@@ -9,6 +9,7 @@ import {
 import type { EndsOuterArm, Expr, MatchArm, Pattern, Pos, TypeExpr } from "../ast.ts";
 import { placeOf } from "../program-files.ts";
 import { BUILTIN_UNION_TAGS } from "../stdlib-types.ts";
+import { capitalisedBindError, isCapitalised } from "./capitalised-names.ts";
 import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } from "./context.ts";
 import { fits } from "./expr.ts";
 import { appliedTo, inferType } from "./infer.ts";
@@ -117,34 +118,6 @@ export function firstUnionHolding(
   const found = unions.find((u) => hasEveryTag(unaliasType(u, sym)) && assignable(t, u, sym));
   if (found?.kind !== "TypeApp") return found;
   return appliedTo(found, writtenVariants(t) ?? [], sym, t.pos) ?? found;
-}
-
-export const isCapitalised = (name: string): boolean => /^[A-Z]/.test(name);
-
-/**
- * E0130 for a payload bind spelled like a variant: the position only binds, so it takes any
- * payload, and a read of the name gives the variant. `binds` are all the binds of `head`, the
- * variant or the effect's outcome. The hint writes its other capitalised ones as `_`, since
- * nothing can read them.
- */
-export function capitalisedBindError(
-  name: string,
-  head: string,
-  binds: readonly string[],
-  pos: Pos,
-): KumikiError {
-  const lowercase = binds.includes("c") ? "payload" : "c";
-  const at = binds.indexOf(name);
-  const renamed = binds.map((b, i) => (i === at ? lowercase : isCapitalised(b) ? "_" : b));
-  return {
-    code: "E0130",
-    kind: "capitalised-bind",
-    message:
-      `"${name}" is a bind here, not a variant: it takes any payload, and a read of "${name}" ` +
-      `is the variant, not what it took. Bind a lowercase name, and match that name to tell its ` +
-      `variants apart: \`${head}(${renamed.join(", ")})\`, then \`match ${lowercase} with | … -> …\``,
-    pos,
-  };
 }
 
 export function checkPatternBinds(pat: Pattern, errors: KumikiError[]): void {

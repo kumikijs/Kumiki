@@ -56,11 +56,11 @@ reducer editTodo
 | `textarea` | `Text` |
 | `editable` | `Text`（フィールドのプレーンテキストの `textContent` として書き戻す） |
 | `select` | 任意（`options` の各 `value` を代入できる型） |
-| `slider` | `Int` / `Float` |
+| `slider` | `Int` / `Float`（`Int` では `min` と `step` も整数） |
 | `check` / `switch` | `Bool` |
 | `radio` | union 型のいずれか |
 
-これ以外の builtin は `bind=` を取らず、プログラムが定義する tile の呼び出しは、それを描画するコントロールへ渡さない：どちらも [E0243](./errors.md#e0243-bind-on-no-control) である。tile に包んだコントロールはその tile の body で bind し、tile を複数の場所に使うならその入力を通して bind する：`tile TitleField in=Text = input(bind=notes[$1].title)`。
+この表に無い bind はエラーである：`input`・`textarea`・`editable`・`slider` では [E0226](./errors.md#e0226-input-bind-type)、ほかのコントロールでは下の段落が述べるとおりである。これ以外の builtin は `bind=` を取らず、プログラムが定義する tile の呼び出しは、それを描画するコントロールへ渡さない：どちらも [E0243](./errors.md#e0243-bind-on-no-control) である。tile に包んだコントロールはその tile の body で bind し、tile を複数の場所に使うならその入力を通して bind する：`tile TitleField in=Text = input(bind=notes[$1].title)`。
 
 `Int` / `Float` / `Time` に bind した `input` は、テキストを `Int.parse` / `Float.parse` / `Time.parse` と同じように読み（[標準ライブラリ §2.4.3](./stdlib.md#_2-4-3-型変換)）、読んだ値を書き込む。型は bind した位置の基底型である：slot の型をレコードのフィールド、`List` / `Map` へのインデックス、または `.get` による `Option` / `Result` のペイロードを辿り、エイリアスを解いた型なので、`type Qty = Int where positive` や `nominal Int` は `Int` として読まれる。`Option` か `Result` として読まれるプログラム自身の union（[標準ライブラリ §2.2.3 の dispatch 規則](./stdlib.md#_2-2-3-list-t)）は、その型と同じに `.get` で辿られるので、`type Pick = Some(Int) | None` では `bind=pick.get` はテキストを `Int` として読む。読み方は `T.parse` と完全に同じである — number フィールドが保持しうる `".5"` は `Float` ではなく、`"1e3"` は `Float` だが `Int` ではない。基底型の値を表さないテキスト（`""`、`Int` に対する `"1.5"` など）は refinement 違反と同じく拒否される（[§5.1.2](#_5-1-2-refinement-の扱い)）：slot は最後に受け入れた値を保ち、フィールドは入力されたテキストを保ち、`error(field=…)` は失敗した読み方を示す（[§5.7.2](#_5-7-2-standard-messages)）。`Time` は `type="date"` のフィールドには `yyyy-MM-dd`、`type="datetime-local"` のフィールドには `yyyy-MM-ddTHH:mm` として、`Time.parse` がゾーンなし文字列を読むのと同じローカル時刻で表示されるので、フィールドの表示は同じ日（または同じ分）として読み戻される。`Text` は入力されたとおりに書き込まれるので、値が入力されたテキストそのものであるどのフィールドとも組み合わせられる。`Int` / `Float` / `Time` は表にあるフィールド種別、つまりテキストが往復できるものとだけ組み合わせられる。それ以外の組み合わせ — `type="time"` のフィールドの `Time`、text フィールドの `Int`、`Bool`、`.get` を通さずに丸ごと bind した `Option` など — は `kumiki check` が報告する（[E0226](./errors.md#e0226-input-bind-type)）。（`type="datetime"` は HTML では廃止されており、text フィールドとして描画される。）
 
@@ -152,12 +152,12 @@ form 自体には `onSubmit` を書かない。submit ハンドラは **その f
 | `value` | expr | 単方向値（`bind` の代わりに、reducer で更新） |
 | `onChange` | reducer name | 値変更時に呼ばれる reducer |
 | `onInput` | reducer name | input イベントで呼ばれる（onChange より高頻度） |
-| `placeholder` | `Text` | プレースホルダ |
+| `placeholder` | `Text` | プレースホルダ（`input` / `textarea` / `select`） |
 | `disabled` | `Bool` | 無効化 |
-| `readonly` | `Bool` | 読み取り専用（`select` のように読み取り専用状態を持たないコントロールは無視する） |
-| `required` | `Bool` | 必須 |
-| `auto-focus` | `Bool` | マウント時にフォーカス |
-| `auto-complete` | `Text` | `email` / `current-password` / `new-password` / `off` 等 |
+| `readonly` | `Bool` | 読み取り専用。`button` と `select` にはこの状態がなく（[W0222](./errors.md#w0222-unread-prop-warning)）、`check`・`radio`・`switch`・`slider` ではブラウザが無視する |
+| `required` | `Bool` | 必須（[§5.3.2](#_5-3-2-required)） |
+| `auto-focus` | `Bool` | コントロールが現れたときにフォーカス（[§5.3.3](#_5-3-3-auto-focus)） |
+| `auto-complete` | `Text` | `email` / `current-password` / `new-password` / `off` 等（`button` と `editable` 以外のコントロール） |
 | `id` | `Text` | HTML id（label の `for` で参照） |
 
 ### 5.3.1 input type 別
@@ -168,8 +168,49 @@ input(bind=password, type="password", auto-complete="current-password")
 input(bind=age, type="number", min=0, max=120)
 input(bind=birthday, type="date", min="1900-01-01")
 input(bind=search, type="search")
-input(bind=phone, type="tel", pattern="[0-9-]+")
+input(bind=phone, type="tel", pattern="[0-9\\-]+")
 ```
+
+`min`・`max`・`step`・`pattern` は HTML の同名の属性である。ブラウザは `min`・`max`・`step` を `number`・`range`・`date`・`time`・`datetime-local` のフィールドの値と、`pattern` を `text`・`search`・`url`・`tel`・`email`・`password` のフィールドのテキストと比べる。コントロールのうち、これらを持つのは `input` だけである。（`slider` の `min`・`max`・`step` はつまみが動く範囲と刻みを決めるもので、数値である。）
+
+- どれも値の `show` で書き出すので、`min=0` と `min="0"` は同じ制限である。空のテキストは制限なしになる。
+- `min` や `max` の `Time` は、そのフィールド自身のテキストと同じ形で書き出す。`type="date"` なら `yyyy-MM-dd`、`type="datetime-local"` なら `yyyy-MM-ddTHH:mm` である。ほかのフィールドは `Time` と比べられないので、そこに書いた `Time` の制限は [E0201](./errors.md#e0201-type-mismatch) になる。
+- HTML はフィールドの刻みを `min` から数え、`step` がなければ刻みを 1 とし、刻みの間にある値を拒否する。`min=0.5` だけなら 0.5、1.5、2.5 … しか許さない。そのため、`Float` に束縛され `step` のないフィールドには `step="any"` を書き出し、どの数値も許す。
+- ブラウザは `pattern` を最も厳しいモード（`v` フラグ）の正規表現として読み、読めないものは無視する。文字クラスの中で文字そのものを表す `-` は、上の例のようにエスケープする。
+
+これらはブラウザの検証であり、フォームの送信時に行われる（[§5.2.1](#_5-2-1-form-props)）。制限を外れた値も、入力した時点でスロットには届く。スロット自身に守らせる規則は refinement で書く（[§5.1.2](#_5-1-2-refinement-の扱い)）。
+
+### 5.3.2 `required`
+
+`novalidate=true` のないフォームは、中にある `required` のコントロールが空である間は送信されない（[§5.2.1](#_5-2-1-form-props)）。何を空とみなすかは、その要素についての HTML の規則に従う：
+
+| コントロール | 空である状態 |
+|---|---|
+| `input`、`textarea` | テキストがない。`type="file"` ではファイルがない |
+| `check`、`switch` | オフである |
+| `radio` | 同じ `group` の radio がどれも選ばれていない。`required` はグループの 1 つに書けば足りる。グループに入っていない radio は確かめられない（[W0226](./errors.md#w0226-required-radio-without-group-warning)） |
+| `select` | `placeholder` を表示している。値を持つ option がないときは常にそうなる |
+
+`placeholder` なしで書いた `select` は必ずいずれかの option を表示するので、空にはならない。残りのコントロールには、ブラウザが見つけられる空の状態がない。`slider` は常に数値を持ち、`button` と `editable` は HTML の検証の対象ではない。それらに書いた `required` は、何にも読まれない prop として報告される（[W0222](./errors.md#w0222-unread-prop-warning)）。
+
+動く例：[456-required-controls](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/456-required-controls.kumiki)。
+
+### 5.3.3 `auto-focus`
+
+`auto-focus=true` のコントロールは、現れたときにフォーカスを取る：
+
+- アプリがそれをマウントしたとき。最初の描画、ルートのパスの変更、`when`・`if`・`match` がそれを表示するようになったときのいずれも含む
+- それを含む `modal`・`drawer`・`popover` が開いたとき。開くたびに取る
+- `auto-focus` が `true` に変わったとき
+- `id` の異なるコントロールや、別のスロットに束縛されたコントロールと入れ替わったとき。ウィザードの次のステップのフィールドがそうである
+
+フォーカスを取るのはそのたびに 1 回である。コントロールを更新する描画も、隣のものが現れたり消えたりしたために同じ場所へ作り直す描画も、ユーザーが置いたフォーカスを動かさない。テーマの変更も同じである。
+
+いくつかが同時に現れたときは、文書順で最初の、フォーカスを取れるものが取る。無効なものや、閉じたオーバーレイの中にあるものは飛ばす。`tile.mount` の reducer が表示したコントロール（その reducer が開いた `modal` の中のものなど）は、その tile がマウントされた描画のコントロールより優先する。アプリを複数の場所にマウントしているときは、フォーカスのある場所のコントロールを優先する。
+
+フォーカスが動くのは、コントロールを表示した reducer が、それが実行したものも含めてすべて終わったあとである。このフォーカスはほかのフォーカスと変わらない。そのコントロールへの `ui.focus` は reducer を実行し、それは独立した episode になる。
+
+配信されるページ（[ランタイム §10.6.1](./runtime.md#_10-6-1-ssr)）は `auto-focus` を持たない。クライアントがマウントしたときにフォーカスする。ただし、ユーザーが入力を始めたフィールドのように、ページ上の何かがすでにフォーカスを持っていれば動かさない。
 
 ---
 
@@ -349,7 +390,7 @@ error(field=form.age)
 
 インデックスのキーはインデックスの型の任意の式（`List` なら `Int`、`Map` ならキーの型）で、`bind=rows[i].title` と同じく描画のたびに読み直される（[§5.1](#_5-1-個別入力の双方向束縛)）。slot `i` が変われば、`error(field=rows[i].email)` はそのとき `i` が指す要素の失敗を描画する。`Map` のキーを回る `for` の中では、`error(field=book[k].email)` が各エントリのメッセージをその横に置く。どの要素も指さないキーは、リテラルのキーと同じく何も描画しない。キーはほかの読み出しと同じ読み出しである：それを読むことが panic する — `sel` が `None` を持つときの `rows[sel.get].email`、`order` が空のときの `rows[order[i]].email` — なら、`bind=` と同じく描画が panic する。何も描画しないのは、値に届かないパスだけである。
 
-パスは slot の型に照らして検査される：フィールドのステップや `Text` のリテラルのキーが指す、レコードにないフィールドや、ユニオンへのフィールドのステップは [E0108](./errors.md#e0108-undef-member)、`Int` でない `List` のインデックスや型の違う `Map` のキーは [E0201](./errors.md#e0201-type-mismatch)、`Set` へのインデックスは [E0232](./errors.md#e0232-index-into-set)、スカラー・`Option`・`Result`・`Tuple`・union へのインデックスや、`Text` でないキーによるレコードへのインデックスは [E0238](./errors.md#e0238-unindexable-read) である。それ以外は slot の中のどの場所も指さず、tile が描画しうる失敗がないので [E0230](./errors.md#e0230-error-field-not-path) になる：リテラル（`field="email"`）、`for` の変数や tile の `$1` のようなローカルな名前、`route` slot、値を導出するメンバー（`.length`）、`Tuple` へのステップ、union へのメンバーのステップ（`Option` / `Result` として読まれる union への `.get` を除く）、呼び出し、そのほかの式、キーがフィールドの 1 つを名指すか計算された `Text` であるレコードへのインデックス。`field=` を持たない `error()` も同じである。`{…}` ブロックに書かれた `field` は同じ prop であり、`field=` と同じように読まれ、判定される。ただし tile-test の `expect` ではブロックは比較されないので、そこに書いた `field` は読まれず、E0230 になる。
+パスは slot の型に照らして検査される：フィールドのステップや `Text` のリテラルのキーが指す、レコードにないフィールドや、ユニオンか `Tuple` へのフィールドのステップは [E0108](./errors.md#e0108-undef-member)、`Int` でない `List` のインデックスや型の違う `Map` のキーは [E0201](./errors.md#e0201-type-mismatch)、`Set` へのインデックスは [E0232](./errors.md#e0232-index-into-set)、スカラー・`Option`・`Result`・`Tuple`・union へのインデックスや、`Text` でないキーによるレコードへのインデックスは [E0238](./errors.md#e0238-unindexable-read) である。それ以外は slot の中のどの場所も指さず、tile が描画しうる失敗がないので [E0230](./errors.md#e0230-error-field-not-path) になる：リテラル（`field="email"`）、`for` の変数や tile の `$1` のようなローカルな名前、`route` slot、値を導出するメンバー（`.length`）、union へのメンバーのステップ（`Option` / `Result` として読まれる union への `.get` を除く）、呼び出し、そのほかの式、キーがフィールドの 1 つを名指すか計算された `Text` であるレコードへのインデックス。`field=` を持たない `error()` も同じである。`{…}` ブロックに書かれた `field` は同じ prop であり、`field=` と同じように読まれ、判定される。ただし tile-test の `expect` ではブロックは比較されないので、そこに書いた `field` は読まれず、E0230 になる。
 
 ### 5.7.2 標準メッセージ {#_5-7-2-standard-messages}
 

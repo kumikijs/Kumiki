@@ -27,14 +27,8 @@ describe("reconcile diagnostics reach the smoke report", () => {
   it.each([
     "60-empty-state-keyed-list",
     "53-keyed-list-identity",
+    "59-overlay-keyed-layers",
   ])("reports nothing for the keyed list in %s", async (name) => {
     expect(fallbacks(await smokeExample(name)).map((d) => d.reason)).toEqual([]);
-  });
-
-  it("reports the newcomer a one-layer overlay cannot place", async () => {
-    const solo = fallbacks(await smokeExample("59-overlay-keyed-layers")).filter(
-      (d) => d.tile === "Solo",
-    );
-    expect(solo.map((d) => d.reason)).toEqual(["unplaceable-insert", "child-count-change"]);
   });
 });

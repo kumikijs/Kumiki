@@ -5,9 +5,12 @@ import {
   declaresNoInput,
   failsWithHttpError,
   failsWithText,
+  REDUCER_REF,
   sendsHttpRequest,
 } from "../capabilities.ts";
+import { primType } from "../stdlib-types.ts";
 import { type UnkeyedPart, unkeyedPart } from "../unkeyed-part.ts";
+import { checkAnswerType } from "./answer-type.ts";
 import { type Ctx, type KumikiError, pureScope, type SymbolTable } from "./context.ts";
 import { checkExpr } from "./expr.ts";
 import { inferType } from "./infer.ts";
@@ -24,14 +27,30 @@ export function isEffect(name: string, sym: SymbolTable): boolean {
   return sym.effects.has(name) || BUILTIN_EFFECTS.has(name);
 }
 
+function builtinPayloadType(effect: string, outcome: "ok" | "err"): TypeExpr | null {
+  const builtin = BUILTIN_EFFECTS.get(effect);
+  return (outcome === "ok" ? builtin?.okType : builtin?.errType) ?? null;
+}
+
+/** The input of a standard effect as a bind reads it: a field that names a reducer holds its name. */
+function builtinInputRead(effect: string): TypeExpr | null {
+  const inType = BUILTIN_EFFECTS.get(effect)?.inType;
+  if (inType?.kind !== "TypeRecord") return inType ?? null;
+  const fields = inType.fields.map((f) =>
+    f.type === REDUCER_REF ? { ...f, type: primType("Text") } : f,
+  );
+  return { ...inType, fields };
+}
+
 export function effectPayloadType(
   effect: string,
   outcome: "ok" | "err",
   sym: SymbolTable,
 ): TypeExpr | null {
   const eff = sym.effects.get(effect);
-  const out = eff?.outType;
-  if (!eff || !out) return null;
+  if (!eff) return builtinPayloadType(effect, outcome);
+  const out = eff.outType;
+  if (!out) return null;
   const u = unaliasType(out, sym);
   const result = u?.kind === "TypeApp" && u.name === "Result" ? u : null;
   if (outcome === "err") {
@@ -45,13 +64,14 @@ export function effectPayloadType(
 /**
  * The type of each bind of an effect's outcome trigger, in order: what the effect answered, and the
  * input it was emitted with. `null` for one the checker leaves untyped: an `.err` off a capability
- * that does not fail with `Text`, and any bind of an effect the program does not declare.
+ * that does not fail with `Text`, and any bind of a name that is no effect.
  */
 export function effectBindTypes(
   { effect, outcome }: { effect: string; outcome: "ok" | "err" },
   sym: SymbolTable,
 ): [answer: TypeExpr | null, input: TypeExpr | null] {
-  return [effectPayloadType(effect, outcome, sym), sym.effects.get(effect)?.inType ?? null];
+  const input = sym.effects.get(effect)?.inType ?? builtinInputRead(effect);
+  return [effectPayloadType(effect, outcome, sym), input];
 }
 
 /** The type a stand-in for an effect's outcome is held to; `null` for one the checker leaves open. */
@@ -61,7 +81,7 @@ export function effectOutcomeType(
   sym: SymbolTable,
 ): TypeExpr | null {
   const eff = sym.effects.get(effect);
-  if (!eff) return outcome === "ok" ? (BUILTIN_EFFECTS.get(effect)?.outType ?? null) : null;
+  if (!eff) return builtinPayloadType(effect, outcome);
   if (outcome === "ok") return effectPayloadType(effect, "ok", sym);
   const out = unaliasType(eff.outType, sym);
   return out?.kind === "TypeApp" && out.name === "Result" && out.args.length === 2
@@ -83,7 +103,10 @@ export function checkEffect(eff: EffectDef, sym: SymbolTable, errors: KumikiErro
   resolveType(eff.inType, sym, errors);
   const unresolved = errors.length;
   resolveType(eff.outType, sym, errors);
-  if (errors.length === unresolved) checkHttpFailure(eff, sym, errors);
+  if (errors.length === unresolved) {
+    checkHttpFailure(eff, sym, errors);
+    checkAnswerType(eff, sym, errors, eff.mapRequest && effectScope(eff, sym, eff.mapRequest));
+  }
   if (eff.cap === "http.cancel") {
     const inOk = eff.inType.kind === "TypePrim" && eff.inType.name === "EffectId";
     const outOk = eff.outType.kind === "TypePrim" && eff.outType.name === "Unit";
@@ -125,7 +148,7 @@ export function checkEffect(eff: EffectDef, sym: SymbolTable, errors: KumikiErro
   if (eff.mapRequest) {
     const scope = effectScope(eff, sym, eff.mapRequest);
     checkExpr(eff.mapRequest, sym, errors, scope);
-    checkRequestFields(eff.mapRequest, eff.cap, sym, errors, scope);
+    checkRequestFields(eff.mapRequest, eff, sym, errors, scope);
     checkStorageRequest(eff.mapRequest, eff, sym, errors, scope);
   } else checkStorageInput(eff, sym, errors);
   // The key runs at dispatch time, so a name unchecked here fails on the first
