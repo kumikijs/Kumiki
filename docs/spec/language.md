@@ -494,6 +494,7 @@ effect loadUser  cap=http.get
                  out=Result(User, HttpError)
                  policy=latest-per-key($1)
                  retry=exponential(3, 200ms, 2.0)
+                 map-request={url: "/api/users/" + $1.show, decode: Decoder.Json(User)}
 
 effect persist   cap=storage.write
                  in=Map(TodoId, Todo)

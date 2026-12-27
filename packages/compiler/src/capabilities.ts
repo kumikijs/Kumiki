@@ -92,6 +92,8 @@ export type RequestField = {
   readonly name: string;
   /** The type its value must have; with none, the handler reads the value as it finds it. */
   readonly type?: TypeExpr;
+  /** The handler does nothing the effect is there for without it. */
+  readonly needed?: true;
   /** The calls building a value of `type` that the handler still fails on here, and why. */
   readonly refused?: {
     readonly calls: readonly string[];
@@ -100,7 +102,11 @@ export type RequestField = {
   };
 };
 
-const field = (name: string): RequestField => ({ name });
+const field = (name: string, type?: TypeExpr): RequestField => ({ name, ...(type && { type }) });
+const needed = (name: string, type?: TypeExpr): RequestField => ({
+  ...field(name, type),
+  needed: true,
+});
 
 // The handler decodes the answer by `decode`, so a value no decoder built names no decoding.
 const DECODE: RequestField = { name: "decode", type: refType("Decoder") };
@@ -125,13 +131,18 @@ const RANGE: RequestField = {
 };
 
 // The type `app.http.headers` has: the handler merges the two, name by name.
-const HEADERS: RequestField = { name: "headers", type: textMap };
+const HEADERS = field("headers", textMap);
 
-const HTTP_READ = [field("url"), HEADERS, field("query"), DECODE];
-const HTTP_SEND = [field("url"), HEADERS, field("query"), field("body"), DECODE];
+const HTTP_URL = needed("url", text);
+const QUERY = field("query", textMap);
+const HTTP_READ = [HTTP_URL, HEADERS, QUERY, DECODE];
+const HTTP_SEND = [HTTP_URL, HEADERS, QUERY, field("body"), DECODE];
+
+const KEY = needed("key", text);
+const STORE = needed("store", text);
 
 /** What the built-in `storage.read` / `session.read` handler reads, which codegen hands it. */
-export const STORAGE_READ_FIELDS: readonly RequestField[] = [field("key"), DECODE];
+export const STORAGE_READ_FIELDS: readonly RequestField[] = [KEY, DECODE];
 
 const STORAGE_WRITE = [field("key"), field("value")];
 
@@ -165,12 +176,12 @@ const REQUEST_FIELDS: ReadonlyMap<string, readonly RequestField[] | ByKey> = new
   [
     "indexed.read",
     {
-      withKey: [field("store"), field("key"), RECORD_DECODE],
-      withoutKey: [field("store"), field("index"), RANGE],
+      withKey: [STORE, KEY, RECORD_DECODE],
+      withoutKey: [STORE, field("index", appType("Option", text)), RANGE],
     },
   ],
-  ["indexed.write", [field("store"), field("key"), field("value")]],
-  ["indexed.delete", [field("store"), field("key")]],
+  ["indexed.write", [STORE, KEY, needed("value")]],
+  ["indexed.delete", [STORE, KEY]],
 ]);
 
 /** The request a literal names, as a message calls it, and the fields it may have. */

@@ -139,6 +139,7 @@ effect loadUser cap=http.get
                 out=Result(User, HttpError)
                 policy=latest-per-key($1)
                 retry=exponential(3, 200ms, 2.0)
+                map-request={url: apiBase + "/users/" + $1.show, decode: Decoder.Json(User)}
 
 reducer fetchUser
     on=ui.click(LoadBtn)
@@ -146,18 +147,7 @@ reducer fetchUser
         emit loadUser($el.userId)
 ```
 
-At implementation time, the Kumiki compiler expands `loadUser` into the following:
-
-```kumiki snippet
-emit http-get({
-    url:     apiBase + "/users/" + $1.show,
-    headers: {},
-    query:   {},
-    decode:  Decoder.Json(User)
-})
-```
-
-→ A high-level effect name (`loadUser`) **cannot** embed a URL template. For the templating mechanism, see [6.6 High-Level Wrappers](#_6-6-high-level-wrappers) separately.
+`emit loadUser(id)` sends the request its `map-request` builds from `id`. The effect's name carries no URL, so an effect whose input is not the request itself always writes a `map-request` ([6.6 High-Level Wrappers](#_6-6-high-level-wrappers)); without one, `in=UserId` is [E0309](./errors.md#e0309-incomplete-request).
 
 ### 6.2.2 POST
 
@@ -166,6 +156,7 @@ effect createTodo cap=http.post
                   in={text: Text}
                   out=Result(Todo, HttpError)
                   policy=queue
+                  map-request={url: "/api/todos", body: Json($1), decode: Decoder.Json(Todo)}
 
 tile NewTodoForm = form(input(bind=draft))
 
@@ -355,6 +346,7 @@ effect loadCritical cap=http.get
                     in=Text
                     out=Result(Text, HttpError)
                     retry=exponential(5, 500ms, 2.0)
+                    map-request={url: $1, decode: Decoder.Text}
 ```
 
 | retry | Behavior |
@@ -398,24 +390,26 @@ effect loadUser cap=http.get
 
 What `map-request` builds is the request its capability's built-in handler reads, and the handler reads the fields below and nothing else. They are the records [6.1.2](#_6-1-2-standard-effect), [6.7.2](#_6-7-2-the-declarations-localstorage) and [6.7.4](#_6-7-4-sessionstorage-indexeddb) declare:
 
-| capability | request fields |
-|---|---|
-| `http.get` | `url`, `headers`, `query`, `decode` |
-| `http.post`, `http.put`, `http.patch`, `http.delete` | `url`, `headers`, `query`, `body`, `decode` |
-| `storage.read`, `session.read` | `key`, `decode` |
-| `storage.write`, `session.write` | `key`, `value` |
-| `indexed.read` with a `key` (`indexed-read`) | `store`, `key`, `decode` |
-| `indexed.read` with no `key` (`indexed-query`) | `store`, `index`, `range` |
-| `indexed.write` | `store`, `key`, `value` |
-| `indexed.delete` | `store`, `key` |
+| capability | request fields | needed |
+|---|---|---|
+| `http.get` | `url`, `headers`, `query`, `decode` | `url` |
+| `http.post`, `http.put`, `http.patch`, `http.delete` | `url`, `headers`, `query`, `body`, `decode` | `url` |
+| `storage.read`, `session.read` | `key`, `decode` | `key` |
+| `storage.write`, `session.write` | `key`, `value` | `key` |
+| `indexed.read` with a `key` (`indexed-read`) | `store`, `key`, `decode` | `store`, `key` |
+| `indexed.read` with no `key` (`indexed-query`) | `store`, `index`, `range` | `store` |
+| `indexed.write` | `store`, `key`, `value` | all |
+| `indexed.delete` | `store`, `key` | all |
 
 An `indexed.read` request that names `key` reads one record by it, and one that does not runs a query over `index` and `range` ([6.7.4](#_6-7-4-sessionstorage-indexeddb)), so its fields are the row for whichever it is: `index` beside a `key` is never read, and nor is `decode` without one.
 
 A field a `map-request` writes that its capability's row does not list is [E0215](./errors.md#e0215-unknown-record-field), reported at the field, naming the nearest field the row has when one is close, and listing the fields the row accepts: `headrs: {"X": "1"}` on `http.get` is a header that would never be sent. The method is the capability's, and `timeout` and `credentials` are `app.http`'s ([6.3.1](#_6-3-1-injecting-global-headers)), so none of the three is a request field. A host provider registered for one of these capabilities ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)) is handed the same request, so it is held to the same fields.
 
-A field is checked where a literal names it: the `map-request` record itself, or the record a branch of an `if`, an arm of a `match` or the body of a `let` yields there, at any depth. A map literal's `Text` keys count too, since it lowers to the same object. A request computed any other way — returned by a `fn`, read from a slot, or `$1` itself — has its fields decided at run time and is not checked.
+A request that leaves out a field its row needs is [E0309](./errors.md#e0309-incomplete-request): the handler would read the key `undefined`, which answers `Ok(None)` as a key never written does, or request the page's own address. The rest of a row may be left out. `storage.write` and `session.write` have an error of their own for theirs, [E0308](./errors.md#e0308-not-a-storage-write).
 
-Where a literal writes `decode`, its value is held to the field's type, [`Decoder`](#_6-1-4-the-decoder-type): the handler decodes the answer by it, and a value no decoder built names no decoding. One of another type is [E0201](./errors.md#e0201-type-mismatch), reported at the value — `decode: "TEXT"`, a `Text` slot and `$1` on `in=Text` are each `Expected Decoder but got Text`. The value is read in the scope it is written in, so a name a `let` or a `match` arm binds there has the type it has there. A field is held to its own capability's rule: an `indexed.read` by key reads a stored record, which neither `Decoder.Text` nor `Decoder.Bytes` can read ([6.7.4](#_6-7-4-sessionstorage-indexeddb)), so either written as its `decode`, or as a branch of it, is E0201 too, `Expected Decoder.Json(T) or Decoder.None but got Decoder.Text`, and E0202 in an `emit`'s argument to an effect with no `map-request`; one a name holds is left to run time. An `indexed.read` query's `range` is held to `Option(IndexRange(K))` for a `K` of any type, which a message writes `?` ([6.7.4](#_6-7-4-sessionstorage-indexeddb)): `range: Some($1)` on `in=Text` is E0201, `Expected IndexRange(?) but got Text`, at the `$1`. A request's `headers` is held to `Map(Text, Text)`, as `app.http.headers` is and with the same positions ([6.3.1](#_6-3-1-injecting-global-headers)): a key or value of a map literal that is not a `Text` is E0201 where it is written, and any other value that is not a `Map(Text, Text)` is E0201 at the value, a record with bare keys included — `headers: {Content-Type: "text/csv"}` is `Expected Map(Text, Text) but got {Content-Type: Text}`, and `{"Content-Type": "text/csv"}` is the map. The input of an effect with no `map-request` is the request, so each of these fields its `in=` record declares is held to the same type: `in={url: Text, headers: Map(Text, Int)}` on `http.get` is E0201 at its `Map(Text, Int)`. The `key` of a `storage.write` or `session.write` has to be there, and be a `Text`: anything else is [E0308](./errors.md#e0308-not-a-storage-write). The other fields are not checked for their type.
+A field is checked where a literal names it: the `map-request` record itself, or the record a branch of an `if`, an arm of a `match` or the body of a `let` yields there, at any depth. A map literal's `Text` keys count too, since it lowers to the same object. A request computed any other way — returned by a `fn`, read from a slot, or `$1` itself — is held by its type, as the input of an effect with no `map-request` is: a needed field the type lacks is E0309, and one it declares with another type is [E0201](./errors.md#e0201-type-mismatch), both at the expression that gives the request. A field its row does not list may stand in that type, since the type can serve other uses. A request whose type is not known is left to the handler, and so is a `Map` that may hold the needed fields.
+
+Where a literal writes `decode`, its value is held to the field's type, [`Decoder`](#_6-1-4-the-decoder-type): the handler decodes the answer by it, and a value no decoder built names no decoding. One of another type is [E0201](./errors.md#e0201-type-mismatch), reported at the value — `decode: "TEXT"`, a `Text` slot and `$1` on `in=Text` are each `Expected Decoder but got Text`. The value is read in the scope it is written in, so a name a `let` or a `match` arm binds there has the type it has there. A field is held to its own capability's rule: an `indexed.read` by key reads a stored record, which neither `Decoder.Text` nor `Decoder.Bytes` can read ([6.7.4](#_6-7-4-sessionstorage-indexeddb)), so either written as its `decode`, or as a branch of it, is E0201 too, `Expected Decoder.Json(T) or Decoder.None but got Decoder.Text`, and E0202 in an `emit`'s argument to an effect with no `map-request`; one a name holds is left to run time. An `indexed.read` query's `range` is held to `Option(IndexRange(K))` for a `K` of any type, which a message writes `?` ([6.7.4](#_6-7-4-sessionstorage-indexeddb)): `range: Some($1)` on `in=Text` is E0201, `Expected IndexRange(?) but got Text`, at the `$1`. A request's `headers` is held to `Map(Text, Text)`, as `app.http.headers` is and with the same positions ([6.3.1](#_6-3-1-injecting-global-headers)): a key or value of a map literal that is not a `Text` is E0201 where it is written, and any other value that is not a `Map(Text, Text)` is E0201 at the value, a record with bare keys included — `headers: {Content-Type: "text/csv"}` is `Expected Map(Text, Text) but got {Content-Type: Text}`, and `{"Content-Type": "text/csv"}` is the map. Its `query` is held to `Map(Text, Text)` the same way, so a number is written as its text (`{"page": $1.show}`), and a query string already written out belongs in the `url`: `query: "a=b"` is E0201. Its `url` is held to `Text`, which a `Url` or any other type built on `Text` is. The `key` of a read or a delete and the `store` of an `indexed.*` request are held to `Text` too, and a query's `index` to `Option(Text)`. The input of an effect with no `map-request` is the request, so each of these fields its `in=` record declares is held to the same type: `in={url: Text, headers: Map(Text, Int)}` on `http.get` is E0201 at its `Map(Text, Int)`. The `key` of a `storage.write` or `session.write` has to be there, and be a `Text`: anything else is [E0308](./errors.md#e0308-not-a-storage-write). A `body` and a `value` are not checked for their type.
 
 A capability with no row has no request schema, and its `map-request` builds whatever its host provider reads: a custom capability, and every other standard capability (`nav.*`, `log.write`, …), whose declared effects reach a provider and no built-in handler. `http.cancel` takes no `map-request` at all ([E0303](./errors.md#e0303-invalid-cancel-target)).
 
