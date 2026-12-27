@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { app } from "@kumikijs/examples";
+import type { Plugin, Rollup } from "vite";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { type KumikiPluginOptions, kumiki } from "../src/index.ts";
 import { buildInto, configOf, project, resolveIdOf, transformCode } from "./helpers/plugin.ts";
@@ -25,6 +26,8 @@ function buildProject(
   const root = project({ where, source: readFileSync(COUNTER, "utf8"), main });
   return buildInto(root, join(root, "dist"), [kumiki(opts)]);
 }
+
+type External = NonNullable<Rollup.ExternalOption>;
 
 const marks = (code: string): number => code.split(RUNTIME_MARK).length - 1;
 
@@ -63,6 +66,28 @@ describe("the built app carries one runtime", () => {
     const out = await buildProject(MOUNTS_THE_APP, undefined, where);
     expect(out).toContain(RUNTIME_MARK);
   }, 60_000);
+
+  // A library leaves the runtime to the page that uses it, by the name the page imports it by.
+  it.each<[string, External]>([
+    ["by its name", ["@kumikijs/runtime"]],
+    ["by a pattern for its name", /^@kumikijs\/runtime$/],
+    ["by a function", (id) => id === "@kumikijs/runtime"],
+  ])("has none where the build leaves the runtime out %s", async (_how, external) => {
+    const main =
+      'export { default } from "./app.kumiki";\nexport { mount } from "@kumikijs/runtime";';
+    const root = project({ where: TMP, source: readFileSync(COUNTER, "utf8"), main });
+    const leavesOut: Plugin = {
+      name: "leaves-the-runtime-out",
+      config: () => ({ build: { rolldownOptions: { external } } }),
+    };
+    const out = await buildInto(root, join(root, "dist"), [kumiki(), leavesOut]);
+    expect(marks(out)).toBe(0);
+    expect(Array.from(out.matchAll(/ from "([^"]+)"/g), ([, from]) => from).sort()).toEqual([
+      "@kumikijs/runtime",
+      "@kumikijs/runtime/parts",
+      "@kumikijs/runtime/stdlib",
+    ]);
+  });
 
   it("compiles to a module that imports the runtime by default", async () => {
     const code = await transformCode(readFileSync(COUNTER, "utf8"), COUNTER);

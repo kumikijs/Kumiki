@@ -277,9 +277,12 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
         );
         return directory === null ? null : normalizePath(directory);
       }
+      const resolveOwn = (entry: string) =>
+        this.resolve(entry, importer, { ...opts, skipSelf: true });
+      // A build that leaves the runtime out says so of the name its own modules import. The rest of the runtime is left out with it, or the build would have a second copy.
+      if ((await resolveOwn(RUNTIME_SPECIFIER))?.external) return { id: source, external: true };
       // The project's own resolution wins, so the app and the compiled module share one copy; this only answers when there is nothing to share.
-      const own = await this.resolve(source, importer, { ...opts, skipSelf: true });
-      return own ? null : pluginLocalRuntime(this, source);
+      return (await resolveOwn(source)) ? null : pluginLocalRuntime(this, source);
     },
     load(id, opts) {
       const directory = kumikiFile(id);
