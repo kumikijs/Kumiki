@@ -1371,11 +1371,17 @@ An error, not a warning: a radio with nothing to write asserts nothing when it i
 
 ### E0226 `input-bind-type`
 
-An `input` binds a type its field kind does not go with ([Forms §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)).
+An `input`, a `textarea`, an `editable` or a `slider` binds a type it cannot write, or an `input` one its field kind does not go with ([Forms §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)).
 
 > `input(bind=…) with type="<kind>" cannot bind a value of type <T>: a <base> binds with type="…" / … (see docs/spec/forms.md)`
 >
 > `input(bind=…) cannot bind a value of type <T>: an input binds a Text, Int, Float or Time[ — bind its payload with ".get"] (see docs/spec/forms.md)`
+>
+> `<textarea|editable>(bind=…) cannot bind a value of type <T>: <a textarea|an editable> binds a Text[ — bind its payload with ".get"] (see docs/spec/forms.md)`
+>
+> `slider(bind=…) cannot bind a value of type <T>: a slider binds an Int or Float[ — bind its payload with ".get"] (see docs/spec/forms.md)`
+>
+> `slider(bind=…) writes its <min|step>= into an Int, and <min|step>= is a Float: give it a whole number, or bind a Float (see docs/spec/forms.md)`
 
 A bound `input` reads its text as the bound position's base and shows that base's value back, so an `Int`, `Float` or `Time` goes only with the field kinds its text round-trips through: `type="number"` for an `Int` or a `Float`, `type="date"` or `type="datetime-local"` for a `Time`. Any other field kind breaks the round trip without a word. A `Time` in a `type="time"` field (or `month`, `week`, or no `type` at all) is shown its millisecond count, which `Time.parse` then refuses on every edit, so the field can never write. An `Int` in a date field shows a number the date picker cannot hold. A `Text` is written as typed, so it goes with every field whose value is the text typed — a `Text` in a date field holds `"2026-03-04"` and shows it back — and is reported only in a field that has no such text (`type="checkbox"`, …).
 
@@ -1383,7 +1389,9 @@ The second form is a bound type with no row in the table at all: a `Bool` (bind 
 
 The bound type is unaliased first, so `type Qty = Int where positive` and a `nominal Int` are an `Int` here. Only a literal `type=` is judged against it; a `type=` written as an expression is not known here, and only the second form applies beside one. A bind whose type cannot be read is not reported (its own code, such as [E0103](#e0103-undef-ref-undef-slot), names it), and `type="file"` with a bind is [E0205](#e0205-bind-on-file-input).
 
-**Fix**: Give the field the kind its type goes with — `input(bind=age, type="number")`, `input(bind=due, type="date")` — or bind a slot of the type the field holds. For a time of day, keep it as `Text` in a `type="time"` field, or use a `Time` in a `type="datetime-local"` one. For an `Option` or a `Result`, or a union that reads as one, bind its payload with `.get`.
+A `textarea` and an `editable` write the text typed and a `slider` the number it is moved to, whatever the slot holds: `editable(bind=n)` on an `Int` put `"41"` in it, and `n + 1` rendered `411`. So the first two bind a `Text`, and a `slider` an `Int` or a `Float`. A slider stops at its `min` and at each `step` from it, so one that binds an `Int` takes an `Int` for both; `max` only bounds them, and may be a `Float`.
+
+**Fix**: Bind a slot of the type the control writes, or use the control that writes the slot's type: `input(bind=age, type="number")` for a number that is typed. Give an `input` the kind its type goes with — `input(bind=age, type="number")`, `input(bind=due, type="date")` — or bind a slot of the type the field holds. For a time of day, keep it as `Text` in a `type="time"` field, or use a `Time` in a `type="datetime-local"` one. For an `Option` or a `Result`, or a union that reads as one, bind its payload with `.get`.
 
 ### E0227 `non-exhaustive-match`
 

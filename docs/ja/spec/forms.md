@@ -56,11 +56,11 @@ reducer editTodo
 | `textarea` | `Text` |
 | `editable` | `Text`（フィールドのプレーンテキストの `textContent` として書き戻す） |
 | `select` | 任意（`options` の各 `value` を代入できる型） |
-| `slider` | `Int` / `Float` |
+| `slider` | `Int` / `Float`（`Int` では `min` と `step` も整数） |
 | `check` / `switch` | `Bool` |
 | `radio` | union 型のいずれか |
 
-これ以外の builtin は `bind=` を取らず、プログラムが定義する tile の呼び出しは、それを描画するコントロールへ渡さない：どちらも [E0243](./errors.md#e0243-bind-on-no-control) である。tile に包んだコントロールはその tile の body で bind し、tile を複数の場所に使うならその入力を通して bind する：`tile TitleField in=Text = input(bind=notes[$1].title)`。
+この表に無い bind はエラーである：`input`・`textarea`・`editable`・`slider` では [E0226](./errors.md#e0226-input-bind-type)、ほかのコントロールでは下の段落が述べるとおりである。これ以外の builtin は `bind=` を取らず、プログラムが定義する tile の呼び出しは、それを描画するコントロールへ渡さない：どちらも [E0243](./errors.md#e0243-bind-on-no-control) である。tile に包んだコントロールはその tile の body で bind し、tile を複数の場所に使うならその入力を通して bind する：`tile TitleField in=Text = input(bind=notes[$1].title)`。
 
 `Int` / `Float` / `Time` に bind した `input` は、テキストを `Int.parse` / `Float.parse` / `Time.parse` と同じように読み（[標準ライブラリ §2.4.3](./stdlib.md#_2-4-3-型変換)）、読んだ値を書き込む。型は bind した位置の基底型である：slot の型をレコードのフィールド、`List` / `Map` へのインデックス、または `.get` による `Option` / `Result` のペイロードを辿り、エイリアスを解いた型なので、`type Qty = Int where positive` や `nominal Int` は `Int` として読まれる。`Option` か `Result` として読まれるプログラム自身の union（[標準ライブラリ §2.2.3 の dispatch 規則](./stdlib.md#_2-2-3-list-t)）は、その型と同じに `.get` で辿られるので、`type Pick = Some(Int) | None` では `bind=pick.get` はテキストを `Int` として読む。読み方は `T.parse` と完全に同じである — number フィールドが保持しうる `".5"` は `Float` ではなく、`"1e3"` は `Float` だが `Int` ではない。基底型の値を表さないテキスト（`""`、`Int` に対する `"1.5"` など）は refinement 違反と同じく拒否される（[§5.1.2](#_5-1-2-refinement-の扱い)）：slot は最後に受け入れた値を保ち、フィールドは入力されたテキストを保ち、`error(field=…)` は失敗した読み方を示す（[§5.7.2](#_5-7-2-standard-messages)）。`Time` は `type="date"` のフィールドには `yyyy-MM-dd`、`type="datetime-local"` のフィールドには `yyyy-MM-ddTHH:mm` として、`Time.parse` がゾーンなし文字列を読むのと同じローカル時刻で表示されるので、フィールドの表示は同じ日（または同じ分）として読み戻される。`Text` は入力されたとおりに書き込まれるので、値が入力されたテキストそのものであるどのフィールドとも組み合わせられる。`Int` / `Float` / `Time` は表にあるフィールド種別、つまりテキストが往復できるものとだけ組み合わせられる。それ以外の組み合わせ — `type="time"` のフィールドの `Time`、text フィールドの `Int`、`Bool`、`.get` を通さずに丸ごと bind した `Option` など — は `kumiki check` が報告する（[E0226](./errors.md#e0226-input-bind-type)）。（`type="datetime"` は HTML では廃止されており、text フィールドとして描画される。）
 
