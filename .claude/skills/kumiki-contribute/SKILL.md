@@ -14,9 +14,10 @@ metadata:
 Run the skills from source, so they match the branch you are on:
 
 ```sh
-pnpm kumiki skills get author   # also: debug, iterate
-pnpm kumiki explain E0201       # a diagnostic's entry
-pnpm kumiki spec language       # a spec document
+pnpm kumiki skills               # the skills, each with when to read it
+pnpm kumiki skills get author    # one of them
+pnpm kumiki explain E0201        # a diagnostic's entry
+pnpm kumiki spec language        # a spec document
 ```
 
 ## A bug
@@ -37,6 +38,20 @@ pnpm kumiki spec language       # a spec document
 4. If the change alters something a skill states — a diagnostic's fix, a CLI verb, a scenario
    field — update `packages/cli/src/skills/`. Diagnostic entries need no copy: `kumiki explain`
    reads them from `docs/spec/errors.md`.
+
+## The skills users install
+
+What an agent is told about writing Kumiki lives in two places that ship at different times:
+
+- `packages/cli/src/skills/*.md` ships with the CLI, at a release. This is where instructions go.
+  A program or a scenario shown there in a fenced block is run by the CLI's tests, so a sample
+  cannot drift from the compiler; a new skill is one more file, listed by `kumiki skills`.
+- `skills/kumiki/SKILL.md` is what `npx skills add kumikijs/Kumiki` and the Claude Code plugin
+  (`.claude-plugin/marketplace.json`) install, from the default branch — so an edit reaches users
+  when it merges, before the release that carries the code beside it. Keep it to what holds for
+  every released CLI: when Kumiki's skills apply, how to run the CLI, and that the list comes from
+  `kumiki skills`. Anything that names a verb, a flag or a skill of one version belongs in the
+  CLI's skills instead.
 
 ## Before the PR
 

@@ -44,6 +44,22 @@ kumiki build app.kumiki ./out
 
 [Getting Started](./docs/guide/getting-started.md) walks through that first file, and [Your First App](./docs/guide/your-first-app.md) builds it one layer at a time.
 
+### With an AI agent
+
+What an agent needs in order to write Kumiki ships with the CLI: `kumiki skills` lists it, and it matches the version installed. Install the skill that points an agent there:
+
+```sh
+npx skills add kumikijs/Kumiki
+```
+
+In Claude Code, the same skill is a plugin:
+
+```text
+/plugin install kumiki --marketplace kumikijs/Kumiki
+```
+
+[Using Kumiki with an AI Agent](./docs/guide/ai-agents.md) has the rest: a line for `AGENTS.md`, and the MCP server.
+
 Working on Kumiki itself, from a clone:
 
 ```sh

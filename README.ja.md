@@ -44,6 +44,22 @@ kumiki build app.kumiki ./out
 
 最初の 1 ファイルを書くところは [はじめに](./docs/guide/getting-started.md)、1 レイヤずつ組み立てるのは [最初のアプリ](./docs/guide/your-first-app.md) にある。
 
+### AI エージェントと使う
+
+エージェントが Kumiki を書くのに必要なものは CLI に同梱されている。`kumiki skills` がそれを一覧し、内容はインストールされたバージョンに一致する。エージェントをそこへ導く skill を入れる:
+
+```sh
+npx skills add kumikijs/Kumiki
+```
+
+Claude Code では、同じ skill がプラグインになっている:
+
+```text
+/plugin install kumiki --marketplace kumikijs/Kumiki
+```
+
+`AGENTS.md` に書く 1 節と MCP サーバーは [AI エージェントと使う](./docs/ja/guide/ai-agents.md) にある。
+
 Kumiki 自体を開発する場合は、クローンして:
 
 ```sh
