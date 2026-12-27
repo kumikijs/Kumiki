@@ -50,7 +50,9 @@ The link is there when some entry of `app.routes` takes `/`: a tile, a redirect 
 
 The built-in page is drawn as these tiles are anywhere else, so the app's theme styles it, and it is the page in every place a declared one would be: under the history and the memory router, in server rendering, and under a hydrated page. The route it shows is `/404` as well, with `route.path` the path that was asked for, so `route.enter("/404")` fires with no entry declared ([§3.4](#_3-4-route-lifecycle)). It is no tile of the program: no `ui.*` or `tile.*` subscription names it, a program's own tile called `NotFound` included. To change anything about it, declare `/404`. The key is written `"/404"`: one that spells it another way, such as `"/404/"`, is E0001 (`404-spelling`).
 
-An app that has **one page**, at `/`, and nothing that moves off it (no `link`, no navigation effect, no `nav.*` capability) shows that page at every path instead, as if it declared `"/404"` with the same tile. It has no other page a path could have meant, and it is what a widget embedded in a page of someone else's site is. `kumiki build` leaves the router out of such an app. A `route.*("/404")` reducer tells the paths no route matches from `/`, so an app that has one shows the built-in page and ships the router.
+An app that has **one page**, at `/`, and nothing that moves off it (no `link`, no navigation effect, no `nav.*` capability) shows that page at every path instead. It has no other page a path could have meant, and it is what a widget embedded in a page of someone else's site is. Every path is then matched by the route at `/`: `route.pattern` is `"/"` and `route.path` is the path that was asked for, so `route.enter("/")` fires wherever the app opens, and `/search?q=tea` is that page with `q` in its `route.query`. A `route.*("/404")` reducer tells the paths no route matches from `/`, so an app that has one shows the built-in page. Working example: [455-one-page-reads-its-url](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/455-one-page-reads-its-url.kumiki).
+
+`kumiki build` leaves the router out of an app that shows one tile at every path, whether it has one page or declares `"/404"` with the tile of `"/"`, as long as nothing in it asks where it is. An app that reads the `route` slot ([§3.2](#_3-2-current-route-state)) in a page, a reducer or a `fn`, or has a `route.*` reducer, ships the router, which is what reads the URL.
 
 A declared fallback renders a tile, so `X` is a tile and **`/404` may not be a redirect**. `"/404" ->> "/"` is [E0001](./errors.md#e0001-404-is-redirect-404-in-sub-routes-404-spelling-no-route) (`404-is-redirect`), reported at the redirect:
 
@@ -359,7 +361,7 @@ link(to="/todos/abc-123") {
 
 ## 3.9 Scroll Restoration
 
-Back and Forward return to the scroll position the URL they land on (its path, query and hash) was left at, and any other move into a route scrolls to the top. Enabled by default.
+Back and Forward return to the scroll position the URL they land on (its path, query and hash) was left at, and any other move into a route scrolls to the top. Enabled by default. An app of one page ([§3.1.3](#_3-1-3-404-is-reserved)) makes no move of its own, so the entries in the history are those of the page it is on, and it leaves the scroll position of each to the browser.
 
 A tile where you want to disable it:
 

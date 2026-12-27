@@ -421,7 +421,7 @@ policy-expr     ::= 'latest' | 'latest-per-key' '(' expr ')' | 'queue'
                   | 'once'
 retry-expr      ::= 'none' | 'linear' '(' int ',' duration ')'
                   | 'exponential' '(' int ',' duration ',' float ')'
-duration        ::= int 'ms' | int 's' | int 'm'
+duration        ::= int 'ms' | int 's' | int 'm'   ; at most 2147483647ms
 map-expr        ::= record-literal       ; conversion from high-level effect → low-level form
 ```
 
@@ -482,6 +482,10 @@ map-expr        ::= record-literal       ; conversion from high-level effect →
   and page. A `Map`'s own keys are stored the same way, so a `Map(Float, V)`
   is a key when its values are. A `Float` is keyed through `.show`, and a
   `File` through `{name: $1.name, size: $1.size}`
+- A `duration` is at most `2147483647ms`, about 24.8 days, and a `timer`'s
+  interval is held to it too: a browser cannot keep a longer wait and fires it
+  at once, so a literal past it (`timer(3000000s)`) is a parse error where it is
+  written. An `exponential` wait that grows past it is that long
 - An effect may not take the name of a [standard effect](./stdlib.md#_2-6-standard-effects)
   (`navigate`, `navigate-replace`, `navigate-back`, `scroll-to`, `toast`,
   `confirm`, `log`): the runtime registers each of those under its own name at
@@ -689,9 +693,9 @@ No other `$` name is bound. The current time is `now` ([stdlib.md §2.4.2](./std
 
 > **A bind starts with a lowercase letter.** A bind names whatever its position holds and tests nothing, so a variant written there, `on=load.ok(None, _)`, would run on every `ok`: it is **E0130**. Bind the payload and `match` it in the body.
 
-> **The first bind has the type the effect's `out=` declares.** On `out=Result(T, E)`, `load.ok($v, _)` binds `$v : T`; any other `out=` is the whole value on `.ok`. So `session := $v` into a slot of another type is **E0201**, and a member call on `$v` answers from `T` as it would on a slot of that type. On `.err`, an effect on a storage / session / indexed capability binds `$e : Text`: those effects deliver the failure's message, also when the `map-request` or a host provider throws ([Storage Effects](./http.md#_6-7-storage-effects)), so `problem := $e` stores it and `$e.message` is **E0108**. Their `out=` must say so — `Result(T, Text)`; any other `E` is **E0306**. `.err` on any other capability is not typed from `out=`: an HTTP handler delivers its `{status, message, body}` record, which an HTTP request effect's `out=` declares as `Result(T, E)` with an `E` assignable to `HttpError` (**E0307** otherwise), and a custom capability's value is its provider's ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)), so reads of `$e` there are not checked. A built-in effect's binds have no declared type either.
+> **The first bind has the type the effect's `out=` declares.** On `out=Result(T, E)`, `load.ok($v, _)` binds `$v : T`; any other `out=` is the whole value on `.ok`. So `session := $v` into a slot of another type is **E0201**, and a member call on `$v` answers from `T` as it would on a slot of that type. On `.err`, an effect on a storage / session / indexed capability binds `$e : Text`: those effects deliver the failure's message, also when the `map-request` or a host provider throws ([Storage Effects](./http.md#_6-7-storage-effects)), so `problem := $e` stores it and `$e.message` is **E0108**. Their `out=` must say so — `Result(T, Text)`; any other `E` is **E0306**. `.err` on any other capability is not typed from `out=`: an HTTP handler delivers its `{status, message, body}` record, which an HTTP request effect's `out=` declares as `Result(T, E)` with an `E` assignable to `HttpError` (**E0307** otherwise), and a custom capability's value is its provider's ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)), so reads of `$e` there are not checked. A standard effect answers `Unit` and fails with `{message: Text}`, and its binds have those types ([Standard Library §2.6](./stdlib.md#_2-6-standard-effects)).
 
-> **The second bind is the input the effect was emitted with, and has the type its `in=` declares.** It is the whole input, not the key a `latest-per-key` policy reads off it. With `effect updateNote … in=Note … policy=latest-per-key($1.id)`, `updateNote.ok(_, $note)` binds `$note : Note`, and the note's id is `$note.id`: `notes.has($note)` on a `Map(NoteId, Note)` is **E0201**, and `$note.idd` is **E0108**. Only an effect whose input is the id itself, `in=NoteId`, binds the id. An emit that passes nothing, of an effect with `in=Unit`, has the input `()`.
+> **The second bind is the input the effect was emitted with, and has the type its `in=` declares.** A standard effect's is the `in=` [Standard Library §2.6](./stdlib.md#_2-6-standard-effects) gives it. It is the whole input, not the key a `latest-per-key` policy reads off it. With `effect updateNote … in=Note … policy=latest-per-key($1.id)`, `updateNote.ok(_, $note)` binds `$note : Note`, and the note's id is `$note.id`: `notes.has($note)` on a `Map(NoteId, Note)` is **E0201**, and `$note.idd` is **E0108**. Only an effect whose input is the id itself, `in=NoteId`, binds the id. An emit that passes nothing, of an effect with `in=Unit`, has the input `()`.
 
 > **`$route` is a `Route`, and a panic's `$event` is typed.** In a `route.enter` / `route.leave` / `route.error` reducer, `$route` has the standard `Route` type, as the `route` slot does everywhere ([Routing §3.2](./routing.md#_3-2-current-route-state)). A [prefetch](./routing.md#_3-8-prefetch) target on any other trigger reads it with no declared type, because on its own trigger it is empty. An `app.error` reducer's `$event` is the standard `PanicInfo`, and a `route.error(<pattern>)` reducer's is a `RouteErrorInfo`, the same fields with the `pattern` the reducer names on top ([Lifecycle §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)). So `n := $route.path` into an `Int` slot is **E0201**, and `$event.mesage` is **E0108**. Every other trigger's `$event` has no declared type.
 

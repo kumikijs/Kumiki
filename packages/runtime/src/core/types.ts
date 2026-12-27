@@ -357,7 +357,7 @@ export type CloseOnDispose = (close: () => void) => () => void;
 export type RoutingImpl = {
   createRouter(mode: "history" | "memory" | undefined, initialPath?: string): Router;
   parseLocation(routes: AppShape["routes"], loc: LocationLike): ParsedRoute;
-  /** The route `parseLocation` reads for a location no entry matches: `/404` at that location. */
+  /** The `/404` route at a location, which `parseLocation` reads for one no entry takes. */
   notFound(loc: LocationLike): ParsedRoute;
   matchPattern(pattern: string, path: string): Record<string, string> | null;
   findRedirect(routes: AppShape["routes"], loc: LocationLike): string | null;
@@ -481,6 +481,8 @@ export type RouteEntry = {
   tile: (fill?: OutletFill) => TileNode;
   subRoutes?: Array<RouteEntry | RedirectEntry>;
   scrollRestoration?: false;
+  /** Set on the page of an app that has no other: a path that no entry matches is this one's. */
+  everyPath?: true;
 };
 
 export type RedirectEntry = { pattern: string; redirectTo: string };

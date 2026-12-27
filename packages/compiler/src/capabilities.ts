@@ -212,61 +212,56 @@ export type BuiltinEffect = {
   /** `null` for the one that needs none. */
   readonly cap: string | null;
   readonly inType: TypeExpr;
-  readonly outType: TypeExpr;
-  readonly defaulted?: readonly string[];
+  readonly okType: TypeExpr;
+  readonly errType: TypeExpr;
+  /** What each field a call may leave out holds then, as the JavaScript a build writes. */
+  readonly defaults: Readonly<Record<string, string>>;
 };
 
-const NAVIGATION_DEFAULTED = ["params", "query", "external"];
+const NAVIGATION_DEFAULTS = { params: "{}", query: "{}", external: "false" };
 const unit = primType("Unit");
+const result = { okType: unit, errType: recordType({ message: text }) };
 
 // Keyed by the runtime's `BuiltinEffectName`, so a name added to one and not the other is a type
 // error.
 const BUILTIN_EFFECT_TABLE: { readonly [N in BuiltinEffectName]: BuiltinEffect } = {
-  navigate: { cap: "nav.push", inType: navigation, outType: unit, defaulted: NAVIGATION_DEFAULTED },
+  navigate: { cap: "nav.push", inType: navigation, ...result, defaults: NAVIGATION_DEFAULTS },
   "navigate-replace": {
     cap: "nav.replace",
     inType: navigation,
-    outType: unit,
-    defaulted: NAVIGATION_DEFAULTED,
+    ...result,
+    defaults: NAVIGATION_DEFAULTS,
   },
-  "navigate-back": { cap: "nav.back", inType: unit, outType: unit },
+  "navigate-back": { cap: "nav.back", inType: unit, ...result, defaults: {} },
   "scroll-to": {
     cap: null,
     inType: recordType({ x: primType("Int"), y: primType("Int") }),
-    outType: unit,
+    ...result,
+    defaults: {},
   },
   toast: {
     cap: "notification.show",
     inType: recordType({ kind: text, text, duration: appType("Option", refType("Duration")) }),
-    outType: unit,
+    ...result,
+    defaults: { duration: "_s.None" },
   },
   confirm: {
     cap: "notification.show",
-    // Left out, `message` shows the title.
     inType: recordType({ title: text, message: text, onYes: REDUCER_REF, onNo: REDUCER_REF }),
-    outType: unit,
-    defaulted: ["message"],
+    ...result,
+    defaults: { message: '""' },
   },
   log: {
     cap: "log.write",
     inType: recordType({ level: text, message: text, data: textMap }),
-    outType: unit,
+    ...result,
+    defaults: {},
   },
 };
 
 export const BUILTIN_EFFECTS: ReadonlyMap<string, BuiltinEffect> = new Map(
   Object.entries(BUILTIN_EFFECT_TABLE),
 );
-
-export function builtinFieldOmittable(
-  builtin: BuiltinEffect,
-  field: { readonly name: string; readonly type: TypeExpr },
-): boolean {
-  return (
-    (builtin.defaulted ?? []).includes(field.name) ||
-    (field.type.kind === "TypeApp" && field.type.name === "Option")
-  );
-}
 
 /** Whether `field` of the argument `effect` takes names a reducer, so a bare name there is no value. */
 export function fieldNamesReducer(effect: string, field: string): boolean {

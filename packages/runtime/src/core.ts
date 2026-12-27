@@ -52,6 +52,7 @@ export {
   resolveApp,
   warnUnresolvedEvent,
 } from "./core/rendering.ts";
+export { unmatchedPattern } from "./core/route.ts";
 export { shownResult } from "./core/shown-result.ts";
 export { showReportedValue } from "./core/shown-value.ts";
 export {
@@ -79,6 +80,7 @@ export { appendStyleNode, ensureStyleNode, findStyleNode } from "./core/style-ro
 export { currentTheme, tokenRef } from "./core/theme.ts";
 export { theming } from "./core/theming.ts";
 export { isPlainDataBag } from "./core/tile-equality.ts";
+export { MAX_TIMER_MS } from "./core/timer-limit.ts";
 export {
   type AppShape,
   type BindReader,

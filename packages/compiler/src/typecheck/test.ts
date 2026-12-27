@@ -35,7 +35,7 @@ import {
   testSections,
   type WrittenSection,
 } from "../test-sections.ts";
-import { checkAgainst, effectInput, emitArityError } from "./against.ts";
+import { checkAgainst, effectInput, emitArityError, type Omittable } from "./against.ts";
 import { checkValueName } from "./capitalised-names.ts";
 import {
   bindLocal,
@@ -793,10 +793,10 @@ function checkEventPayload(
   const written = el === undefined ? payload : recordFieldsOf(el);
   for (const f of written) {
     // `PanicInfo` and `RouteErrorInfo` share a field's type, so it is checked once.
-    const types = new Map<string, TypeExpr>();
+    const types = new Map<string, { type: TypeExpr; omittable?: Omittable | undefined }>();
     for (const { fields } of records) {
       const field = fields.find((d) => d.name === f.name);
-      if (field) types.set(typeToString(field.type), field.type);
+      if (field) types.set(typeToString(field.type), { type: field.type });
     }
     let named = types.size > 0;
     for (const o of outcomes) {
@@ -804,9 +804,18 @@ function checkEventPayload(
       if (position === -1) continue;
       named = true;
       const type = o.types[position];
-      if (type && readsPosition(o, position)) types.set(typeToString(type), type);
+      if (!type || !readsPosition(o, position)) continue;
+      const omittable = position === 1 ? effectInput(o.on.effect, sym)?.omittable : undefined;
+      const shown = typeToString(type);
+      const other = types.get(shown);
+      types.set(shown, {
+        type,
+        omittable: other ? bothOmit(other.omittable, omittable) : omittable,
+      });
     }
-    for (const type of types.values()) checkAgainst(f.value, type, sym, errors, ctx);
+    for (const { type, omittable } of types.values()) {
+      checkAgainst(f.value, type, sym, errors, ctx, { omittable });
+    }
     if (!named && !(anyField && f.name !== "el")) {
       errors.push({
         code: "E0108",
@@ -826,6 +835,10 @@ function checkEventPayload(
     errors,
   );
 }
+
+/** The fields two readers of one value each take it without. */
+const bothOmit = (a: Omittable | undefined, b: Omittable | undefined): Omittable | undefined =>
+  a && b && ((field) => a(field) && b(field));
 
 /**
  * Every reader reads the one `el` value, so it is held to the type that holds each other reader's

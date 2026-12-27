@@ -4,7 +4,7 @@
 # `share` emits `toast` and `log`, which no program declares, and three reducers
 # run on what they answer. A test reaches those reducers by mocking the effects
 # under their own names. A standard effect answers `Unit`, so its ok is written
-# `ok(())`. An effect left out of `mocks` stays in `expect.effects`.
+# `ok(())`, and fails with a record of its message. An effect left out of `mocks` stays in `expect.effects`.
 
 slot told    : Text = "nothing yet"
 slot entries : Int  = 0
@@ -34,7 +34,7 @@ test a-failed-toast-runs-its-reducer =
     reducer-test share
         given  = {slots: {told: "nothing yet", entries: 0},
                   event: {type: ui.click, target: ShareBtn},
-                  mocks: {toast: err("no banner here")}}
+                  mocks: {toast: err({message: "no banner here"})}}
         expect = {slots: {told: "could not tell", entries: 0},
                   effects: [log({level: "info", message: "shared", data: {}})]}
 
