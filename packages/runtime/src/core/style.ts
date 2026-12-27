@@ -1,4 +1,3 @@
-import { getRenderingApp } from "./rendering.ts";
 import {
   currentTheme,
   mapAlign,
@@ -252,7 +251,6 @@ export function patchCommonProps(
 export function applyContainerProps(el: HTMLElement, props?: TileProps, kind?: string): void {
   if (!props) return;
   setDecls(el, propStyleDecls(props, pickForViewport, kind));
-  getRenderingApp()?._motion?.applyTransition(el, props);
 }
 
 export function applyTextProps(el: HTMLElement, props?: TileProps, kind?: string): void {

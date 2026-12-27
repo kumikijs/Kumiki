@@ -315,6 +315,7 @@ export function mountCore(
             ctx: tileCtx,
             patchers: tilePatchers,
             reconcileKeyed: options.reconcileKeyed,
+            motion,
             diag,
           });
           dom = rec.el;

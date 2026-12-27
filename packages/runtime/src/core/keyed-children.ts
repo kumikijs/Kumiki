@@ -1,7 +1,8 @@
-import { type KeyedPairing, pairKeyedChildren } from "./keyed-pairing.ts";
+import { type KeyedPairing, ownName, pairKeyedChildren } from "./keyed-pairing.ts";
+import { type ChildSeats, hostIn, seatOf, seatsIn } from "./seats.ts";
 import type { TileElementMap } from "./tile-ctx.ts";
 import { tileTouchedId } from "./tile-equality.ts";
-import type { ReconcileFallback, TileCtx, TileNode } from "./types.ts";
+import type { MotionImpl, ReconcileFallback, SeatedTile, TileCtx, TileNode } from "./types.ts";
 
 /** A parent whose children all have a `key` or a `place`, before and after, and its pass. */
 export type KeyedParent = {
@@ -12,6 +13,7 @@ export type KeyedParent = {
   readonly oldMap: TileElementMap;
   readonly touched: string[];
   readonly ctx: TileCtx;
+  readonly motion: MotionImpl | undefined;
   readonly reconcile: (oldNode: TileNode, oldEl: HTMLElement, newNode: TileNode) => HTMLElement;
 };
 
@@ -22,60 +24,46 @@ export type KeyedOutcome =
 
 /** Reconciles the children by what tells them apart, or leaves them all as they were. */
 export function reconcileKeyed(parent: KeyedParent): KeyedOutcome {
-  const { oldChildren, newChildren } = parent;
-  const wrapped = firstWrappedChild(parent);
-  if (wrapped) return { matched: false, fallback: { reason: "wrapped-children", ...wrapped } };
-  const oldEls: HTMLElement[] = [];
-  for (const oldChild of oldChildren) {
-    const el = parent.oldMap.get(oldChild);
+  const { parentEl, oldChildren, newChildren } = parent;
+  const seats = seatsIn(parentEl);
+  const host = hostIn(parentEl);
+  const oldSeats: SeatedTile[] = [];
+  let unmapped: TileNode | undefined;
+  for (const [index, child] of oldChildren.entries()) {
+    const el = parent.oldMap.get(child);
     if (!el) {
-      const keyed = (child: TileNode) => child.key !== undefined;
-      if (!oldChildren.every(keyed) || !newChildren.every(keyed)) return { matched: false };
-      throw new Error(
-        `reconcile: keyed old tile "${oldChild.key}" has no live element mapping — invariant violation in makeMappingTileCtx`,
-      );
+      unmapped ??= child;
+      continue;
     }
-    oldEls.push(el);
+    const seat = host && seatOf(el, host, seats);
+    if (!seat) {
+      const fallback = { reason: "wrapped-children", index, childKind: child.kind } as const;
+      return { matched: false, fallback };
+    }
+    oldSeats.push({ name: ownName(child), el, seat });
   }
-  const pairing = pairKeyedChildren(oldChildren, newChildren);
-  const newcomer = WRAPPING_TILE_KIND_SET.has(parent.parentNode.kind)
-    ? pairing.oldIndexOf.indexOf(-1)
-    : -1;
-  if (newcomer >= 0) {
-    const { kind } = newChildren[newcomer] as TileNode;
-    return {
-      matched: false,
-      fallback: { reason: "unplaceable-insert", index: newcomer, childKind: kind },
-    };
+  if (unmapped) {
+    const keyed = (child: TileNode) => child.key !== undefined;
+    if (!oldChildren.every(keyed) || !newChildren.every(keyed)) return { matched: false };
+    throw new Error(
+      `reconcile: keyed old tile "${unmapped.key}" has no live element mapping — invariant violation in makeMappingTileCtx`,
+    );
   }
-  placeChildren(parent, oldEls, pairing);
+  placeChildren(
+    parent,
+    host as Element,
+    seats,
+    oldSeats,
+    pairKeyedChildren(oldChildren, newChildren),
+  );
   return { matched: true };
 }
 
-export const WRAPPING_TILE_KINDS: readonly string[] = Object.freeze([
-  "overlay",
-  "modal",
-  "drawer",
-  "popover",
-]);
-
-const WRAPPING_TILE_KIND_SET: ReadonlySet<string> = new Set(WRAPPING_TILE_KINDS);
-
-function firstWrappedChild({
-  parentEl,
-  oldChildren,
-  oldMap,
-}: KeyedParent): { index: number; childKind: string } | undefined {
-  for (const [index, child] of oldChildren.entries()) {
-    const el = oldMap.get(child);
-    if (el && el.parentNode !== parentEl) return { index, childKind: child.kind };
-  }
-  return undefined;
-}
-
 function placeChildren(
-  { parentEl, oldChildren, newChildren, ctx, touched, reconcile }: KeyedParent,
-  oldEls: readonly HTMLElement[],
+  { parentNode, oldChildren, newChildren, ctx, touched, motion, reconcile }: KeyedParent,
+  host: Element,
+  { wrapsFrom = 0, wrap }: ChildSeats,
+  oldSeats: readonly SeatedTile[],
   { oldIndexOf, stays }: KeyedPairing,
 ): void {
   const seenNew = new Set<string>();
@@ -89,23 +77,42 @@ function placeChildren(
     }
     seenNew.add(k);
   }
-  const tailAnchor = childListEnd(oldEls);
-  const targetEls = newChildren.map((newChild, i) => {
-    const oldIndex = oldIndexOf[i] as number;
-    if (oldIndex < 0) {
-      touched.push(tileTouchedId(newChild));
-      return ctx.render(newChild);
-    }
-    return reconcile(oldChildren[oldIndex] as TileNode, oldEls[oldIndex] as HTMLElement, newChild);
-  });
+  const tailAnchor = (oldSeats[oldSeats.length - 1] as SeatedTile).seat.nextSibling;
   const kept = new Set(oldIndexOf);
-  for (const [i, el] of oldEls.entries()) if (!kept.has(i)) parentEl.removeChild(el);
-  for (let i = targetEls.length - 1; i >= 0; i--) {
-    if (stays.has(i)) continue;
-    parentEl.insertBefore(targetEls[i] as HTMLElement, targetEls[i + 1] ?? tailAnchor);
+  const wraps = (i: number): boolean => wrap !== undefined && i >= wrapsFrom;
+  // One that moves into a wrapper or out of one takes a place as a newcomer does.
+  const takesPlace = oldIndexOf.map((oldIndex, i) => {
+    const old = oldSeats[oldIndex];
+    return !old || (old.seat !== old.el) !== wraps(i);
+  });
+  const leaving = motion?.leave(
+    host,
+    oldSeats.filter((_, i) => !kept.has(i)),
+    takesPlace.includes(true),
+  );
+  const seats = newChildren.map((newChild, i): SeatedTile => {
+    const oldIndex = oldIndexOf[i] as number;
+    const old = oldSeats[oldIndex];
+    if (!old) touched.push(tileTouchedId(newChild));
+    const el = old
+      ? reconcile(oldChildren[oldIndex] as TileNode, old.el, newChild)
+      : ctx.render(newChild);
+    let seat = el;
+    if (wrap && wraps(i)) seat = takesPlace[i] || !old ? wrap(el, parentNode) : old.seat;
+    return { name: ownName(newChild), el, seat };
+  });
+  const taken = new Set(seats.map(({ seat }) => seat));
+  for (const { seat } of oldSeats) {
+    if (!taken.has(seat) && !leaving?.holds(seat) && seat.parentNode === host) seat.remove();
   }
-}
-
-function childListEnd(oldEls: readonly HTMLElement[]): ChildNode | null {
-  return (oldEls[oldEls.length - 1] as HTMLElement).nextSibling;
+  for (let i = seats.length - 1; i >= 0; i--) {
+    const { seat } = seats[i] as SeatedTile;
+    if (stays.has(i) && seat.parentNode === host) continue;
+    if (oldIndexOf[i] !== -1) motion?.settle(seat);
+    host.insertBefore(seat, seats[i + 1]?.seat ?? tailAnchor);
+  }
+  leaving?.play(
+    seats.filter((_, i) => oldIndexOf[i] === -1),
+    seats.flatMap(({ seat }, i) => (takesPlace[i] ? [seat] : [])),
+  );
 }

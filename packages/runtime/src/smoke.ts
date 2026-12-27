@@ -202,7 +202,7 @@ export function describeDiagnostic(d: RuntimeDiagnostic): string {
   if (d.kind === "never-equal-prop") {
     return `${where}'s ${d.field} ${describeNeverEqualCause(d.cause)} — this tile re-applies its props on every render`;
   }
-  if (d.reason === "wrapped-children" || d.reason === "unplaceable-insert") {
+  if (d.reason === "wrapped-children") {
     return `reconcile could not key-match ${where}'s children: ${describeFallback(d)}`;
   }
   return `reconcile rebuilt ${where} instead of reusing it: ${describeFallback(d)}`;
@@ -246,8 +246,6 @@ function describeFallback(f: ReconcileFallback): string {
       return `child-unmapped (children[${f.index}], a ${f.childKind}, was built outside ctx.render)`;
     case "wrapped-children":
       return `wrapped-children (children[${f.index}], a ${f.childKind}, is wrapped by its parent's renderer instead of sitting directly under it, so reorder fell back to positional matching)`;
-    case "unplaceable-insert":
-      return `unplaceable-insert (children[${f.index}], a ${f.childKind}, is new, and this parent's renderer does not place every child directly under its own element, so the keyed matcher could not mount it into the slot the renderer would have given it)`;
     default:
       return ((r: never) => String(r))(f);
   }

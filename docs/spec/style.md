@@ -412,16 +412,31 @@ The fail-soft `[name]` placeholder is the right default for AI-first authoring, 
 
 | prop | Effect |
 |---|---|
-| `transition: "fade"` | Fade in/out |
-| `transition: "slide-up"` | Slide from the bottom |
-| `transition: "slide-down"` | Slide from the top |
-| `transition-duration: "fast"` / `"normal"` / `"slow"` | Speed |
+| `transition: "fade"` | Fades in, and out |
+| `transition: "slide-up"` | Slides in from the bottom, and back out |
+| `transition: "slide-down"` | Slides in from the top, and back out |
+| `transition-duration: "fast"` / `"normal"` / `"slow"` | How long each way takes: 150ms, 300ms (the default) or 600ms |
 
-Applied automatically to tiles whose visibility is toggled with `when`:
+Any tile takes a `transition`. It plays as the tile comes onto the page, and backwards as the tile leaves:
 
 ```kumiki snippet
-when(modalOpen, Modal() {transition: "slide-up", transition-duration: "normal"})
+when(dialogOpen, Dialog() {transition: "slide-up", transition-duration: "normal"})
 ```
+
+A tile with a `transition` leaves where a `when`, an `if`, a `match` or a `for` no longer renders it. It stays on the page until it has played out:
+
+- **It is gone to the program.** `tile.unmount` has fired, no reducer hears from it, it takes no input and no focus, assistive technology passes over it, and a form it stood in no longer has its fields.
+- **What takes its place is laid out at once**, and the leaving tile plays out over it, where it was. Where nothing takes its place it keeps its room until it is gone, and so does a row or a cell of a table either way.
+- **One that comes back meanwhile is there once**, and goes on from what it still showed.
+- **A row of a `for` leaves as the row its key names** ([Runtime §10.3.10](./runtime.md#_10-3-10-stable-tile-identity)). Records show nothing that tells them apart, so without a key of their own the rows are known by their order, and the last one plays out whichever is removed. Give them one: `for r in rows Row(r) {key: r.id.show, transition: "fade"}`. A row with a `transition` and no such key is [W0227](./errors.md#w0227-transition-without-key-warning).
+- **The branches of an `if` or a `match` are tiles of their own** once one of them has a `transition`, also where they are the same builtin. In `if editing then Panel("Edit") else Panel("View")`, with a `transition` in `Panel`, one panel leaves and the other comes in. Without one, they are a single panel whose text changes.
+- **The page of a route leaves the same way**, as the page of another route comes in.
+
+A `transition` starts from, and ends at, the look the tile's own style gives it: a tile with `opacity: 0.5` fades in to `0.5`. Beside a [`motion`](#_4-9-1-the-motion-definition), or on a `spinner`, both animations run.
+
+Only the tile that leaves plays out: a tile inside it goes with it. A `modal`, `drawer` or `popover` that its `open=` closes stays in the tree and is hidden at once, so put it in a `when` to have it play out.
+
+With `prefers-reduced-motion: reduce`, and in a DOM without animations such as the one `kumiki run` and `kumiki smoke` use, nothing plays and the tile leaves at once.
 
 ### 4.9.1 The `motion` definition
 

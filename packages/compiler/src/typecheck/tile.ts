@@ -43,6 +43,7 @@ import {
 } from "../ui-lifts.ts";
 import { duplicateSubRoutes } from "../uniqueness.ts";
 import { checkAgainst } from "./against.ts";
+import { checkAnimatedRows } from "./animated-rows.ts";
 import {
   bindNamesNoPlace,
   checkBindStrictProp,
@@ -521,7 +522,9 @@ export function checkTileExpr(
       checkValueName(t.bind, "`for` variable", t.bindPos, errors);
       checkIterationTarget(t.iter, sym, errors, ctx);
       const inner = innerScope(ctx);
-      bindLocal(inner, t.bind, elementTypeOf(t.iter, sym, ctx), "for");
+      const element = elementTypeOf(t.iter, sym, ctx);
+      checkAnimatedRows(t, element, sym, errors, ctx);
+      bindLocal(inner, t.bind, element, "for");
       checkTileExpr(t.body, sym, errors, inner, { kind: "arm", of: "for" });
       endScope("for-expr", inner, ctx);
       return;

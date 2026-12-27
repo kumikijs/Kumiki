@@ -66,11 +66,8 @@ const HANDED = new Set([...HANDLERS, "onClose", "el", "-tile", "data-*"]);
 // Codegen lifts a `key` out of the props and writes an `aria-label` into the `aria` map.
 const LIFTED = ["key", "aria-label"];
 
-const LAYOUT = "page region row column stack overlay grid box card panel scroll fieldset list";
-const TRANSITIONED = new Set(LAYOUT.split(" "));
-
 /** The props the spec gives one kind that its renderer does not read. One it starts to read leaves. */
-const OWN_UNREAD: Record<string, readonly string[]> = {
+const UNREAD: Record<string, readonly string[]> = {
   page: ["title"],
   scroll: ["direction", "max-height"],
   text: ["bold", "italic"],
@@ -79,12 +76,6 @@ const OWN_UNREAD: Record<string, readonly string[]> = {
   skeleton: ["kind"],
 };
 
-/** As {@link OWN_UNREAD}, with the common props every kind takes. */
-const unread = (kind: string): string[] => [
-  ...(TRANSITIONED.has(kind) ? [] : ["transition", "transition-duration"]),
-  ...(OWN_UNREAD[kind] ?? []),
-];
-
 /** The states that are no more than a style, which codegen names with a `:`. */
 const STATES = ["hover", "focus", "active", "checked"];
 /** The states a control has a prop of its own for as well. */
@@ -92,7 +83,7 @@ const BOOL_STATES = ["disabled", "selected"];
 
 describe("the props a renderer reads off its element's props", () => {
   it.each([...BUILTIN_TILES])("are the ones the compiler takes on a %s", (kind) => {
-    const gaps = new Set([...LIFTED, ...STATES, ...unread(kind)]);
+    const gaps = new Set([...LIFTED, ...STATES, ...(UNREAD[kind] ?? [])]);
     const taken = new Set([...COMMON_PROPS, ...ownBuiltinProps(kind, "props")]);
     const read = readsOf(kind);
     expect(read.filter((name) => !name.startsWith(":")).sort()).toEqual(

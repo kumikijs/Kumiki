@@ -1,6 +1,7 @@
 export { applyAppMeta } from "./core/app-meta.ts";
 export {
   type BindView,
+  forgetRefusedBindsWithin,
   judgeShownField,
   noteBindWrite,
   noteHeldSubmit,
@@ -12,6 +13,7 @@ export { type EnvScopeOutcome, type EnvScopeReport, newId, readEnv } from "./cor
 export { activeIn, domPath, elementAtPath } from "./core/focus.ts";
 export { initEmitOf } from "./core/initial.ts";
 export { reconcileKeyed } from "./core/keyed-children.ts";
+export { ownName } from "./core/keyed-pairing.ts";
 export { mountCore } from "./core/mount.ts";
 export { overridableInvoke } from "./core/overridable-invoke.ts";
 export {
@@ -53,6 +55,14 @@ export {
   warnUnresolvedEvent,
 } from "./core/rendering.ts";
 export { unmatchedPattern } from "./core/route.ts";
+export {
+  type ChildSeats,
+  hostIn,
+  LEAVING,
+  seatChildren,
+  seatOf,
+  seatsIn,
+} from "./core/seats.ts";
 export { shownResult } from "./core/shown-result.ts";
 export { showReportedValue } from "./core/shown-value.ts";
 export {
@@ -96,6 +106,7 @@ export {
   type CloseOnDispose,
   type CoreParts,
   type DiagnosticSite,
+  type DrawnTile,
   type EffectHost,
   type EffectResult,
   type EffectRuns,
@@ -105,6 +116,7 @@ export {
   type HoldLeave,
   type HttpError,
   type InitEntry,
+  type LeavingTiles,
   type LocationLike,
   type MotionImpl,
   type MountedApp,
@@ -127,6 +139,7 @@ export {
   type Router,
   type RoutingImpl,
   type RuntimeDiagnostic,
+  type SeatedTile,
   type SsrSnapshot,
   someOf,
   type Theme,

@@ -25,7 +25,13 @@ const TILE_NOT_CONTENT: ReadonlySet<string> = new Set([
   "prefetchArgs",
 ]);
 
-const TILE_PROPS_NOT_CONTENT: ReadonlySet<string> = new Set(["el", "_tile", "class", "style"]);
+const TILE_PROPS_NOT_CONTENT: ReadonlySet<string> = new Set([
+  "el",
+  "_tile",
+  "_at",
+  "class",
+  "style",
+]);
 
 /** What a report calls the style of a state, which `disabled` and `selected` have beside a `Bool`. */
 const STATE_STYLE_NAMES: ReadonlyMap<string, string> = new Map([

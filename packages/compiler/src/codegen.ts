@@ -30,7 +30,7 @@ import { analyzeRuntimeUsage, emitImportHeader, isOnePage, usesRouter } from "./
 import { nestedRefinements } from "./codegen/nested-refinements.ts";
 import { builtInNotFoundJs } from "./codegen/not-found.ts";
 import { showShapes } from "./codegen/show-shapes.ts";
-import { holdsKeys, keyedByPlace } from "./loop-places.ts";
+import { holdsKeys, isAnimated, keyedByPlace } from "./loop-places.ts";
 import { STDLIB_TYPES } from "./stdlib-types.ts";
 
 export type CodegenOptions = {
@@ -103,6 +103,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     showShapes: showShapes(),
     keyedByPlace: keyedByPlace(tileNamed),
     holdsKeys: holdsKeys(tileNamed),
+    isAnimated: isAnimated(tileNamed),
   };
 
   const lines: string[] = [];

@@ -155,6 +155,7 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [E0401](./errors.md#e0401-motion-unknown-property) | `motion-unknown-property` | tile | スタイル |
 | [E0402](./errors.md#e0402-motion-invalid-timing) | `motion-invalid-timing` | tile | スタイル |
 | [E0403](./errors.md#e0403-motion-malformed) | `motion-malformed` | tile | スタイル |
+| [W0227](./errors.md#w0227-transition-without-key-warning) | `transition-without-key` | tile | スタイル |
 | [E0601](./errors.md#e0601-duplicate-write) | `duplicate-write` | reducer | コア |
 | [E0602](./errors.md#e0602-unassignable-member) | `unassignable-member` | reducer / tile | コア |
 | [E0701](./errors.md#e0701-a11y-button) | `a11y-button` | tile | ライフサイクル |
@@ -594,5 +595,6 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `455-one-page-reads-its-url.kumiki` | slot, reducer, tile, app | ルーティング | [§3.1.3](./routing.md#_3-1-3-404-is-reserved) [§3.2](./routing.md#_3-2-current-route-state) |
 | `456-required-controls.kumiki` | slot, reducer, tile | フォーム | [§5.3](./forms.md#_5-3-入力要素の共通-props) |
 | `457-state-styles.kumiki` | slot, reducer, tile, theme | スタイル | [§4.7](./style.md#_4-7-状態スタイル-hover-focus-etc) |
+| `458-transition-in-and-out.kumiki` | type, slot, reducer, tile | スタイル | [§4.9](./style.md#_4-9-アニメーション) |
 <!-- examples:end -->
 :::

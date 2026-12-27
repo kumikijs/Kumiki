@@ -14,32 +14,41 @@ type Placed = {
   readonly loops: readonly Loop[];
   /** The calls that may bring the loops of another tile, which one with a `{key: …}` leads. */
   readonly calls: readonly GraphEdge[];
-  /** Whether some of it has a key of its own: what a `for` renders, or a call with a `{key: …}`. */
-  readonly keyed: boolean;
+  readonly traits: ReadonlySet<Trait>;
 };
+
+/**
+ * `keyed`: some of it has a key of its own, being what a `for` renders or a call with a `{key: …}`.
+ * `optional`: some of it is there in one render and not in another. `animated`: some of it has a
+ * `transition`.
+ */
+type Trait = "keyed" | "optional" | "animated";
 
 function placedBy(t: TileExpr): Placed {
   switch (t.kind) {
     case "TileFor":
-      return { loops: [t], calls: [], keyed: true };
+      return { loops: [t], calls: [], traits: new Set(["keyed"]) };
     case "TileWhen":
-      return placedBy(t.body);
+      return anyOf([placedBy(t.body)]);
     case "TileIf":
-      return merged([placedBy(t.consequent), placedBy(t.alternate)]);
+      return anyOf([placedBy(t.consequent), placedBy(t.alternate)]);
     case "TileMatch":
-      return merged(t.arms.map((arm) => placedBy(arm.body)));
+      return anyOf(t.arms.map((arm) => placedBy(arm.body)));
     case "TileCall": {
-      if (writtenProp(t, "key")) return { loops: [], calls: [], keyed: true };
-      const calls = BUILTIN_TILES.has(t.name) ? [] : [{ to: t.name, pos: t.pos }];
-      return { loops: [], calls, keyed: false };
+      const keyed = writtenProp(t, "key") !== undefined;
+      const traits = new Set<Trait>(keyed ? ["keyed"] : []);
+      if (writtenProp(t, "transition")) traits.add("animated");
+      const calls = keyed || BUILTIN_TILES.has(t.name) ? [] : [{ to: t.name, pos: t.pos }];
+      return { loops: [], calls, traits };
     }
   }
 }
 
-const merged = (parts: readonly Placed[]): Placed => ({
+/** What a condition chooses between, one or none of which is there. */
+const anyOf = (parts: readonly Placed[]): Placed => ({
   loops: parts.flatMap((p) => p.loops),
   calls: parts.flatMap((p) => p.calls),
-  keyed: parts.some((p) => p.keyed),
+  traits: new Set<Trait>(["optional", ...parts.flatMap((p) => [...p.traits])]),
 });
 
 type TileNamed = (name: string) => TileDef | undefined;
@@ -90,14 +99,43 @@ export function keyedByPlace(tileNamed: TileNamed): KeyedByPlace {
   };
 }
 
+/** The traits of what is placed, those of the tiles it calls included. */
+function traitsHeld(tileNamed: TileNamed): (placed: Placed) => ReadonlySet<Trait> {
+  const traitsOfTile = reachedInPlace(tileNamed, (placed) => [...placed.traits]);
+  return ({ traits, calls }) =>
+    new Set([...traits, ...calls.flatMap((c) => [...traitsOfTile(c.to)])]);
+}
+
 /**
- * Whether a container holds a node with a key of its own. Codegen then says of its other children
- * which written child each is, so that the reconciler can tell every node in it from the rest.
+ * Whether a container holds a node with a key of its own, or one that plays a transition as it comes
+ * and goes. Codegen then says of its other children which written child each is, so that the
+ * reconciler can tell every node in it from the rest.
  */
 export function holdsKeys(tileNamed: TileNamed): HoldsKeys {
-  const keysOfTile = reachedInPlace(tileNamed, (placed) => (placed.keyed ? [true] : []));
-  return (container, args) =>
-    [...placedIn(container, args, tileNamed).values()].some(
-      ({ keyed, calls }) => keyed || calls.some((c) => keysOfTile(c.to).size > 0),
-    );
+  const traitsOf = traitsHeld(tileNamed);
+  return (container, args) => {
+    const placed = [...placedIn(container, args, tileNamed).values()];
+    const held = new Set(placed.flatMap((p) => [...traitsOf(p)]));
+    return held.has("keyed") || (held.has("optional") && held.has("animated"));
+  };
+}
+
+export type IsAnimated = (call: TileExpr & { kind: "TileCall" }) => boolean;
+
+/** Whether what a call renders in its place has a `transition`, its own or one its tile writes. */
+export function isAnimated(tileNamed: TileNamed): IsAnimated {
+  const traitsOfTile = reachedInPlace(tileNamed, (placed) => [...placed.traits]);
+  return (call) =>
+    writtenProp(call, "transition") !== undefined || traitsOfTile(call.name).has("animated");
+}
+
+export type PlaysWithoutKey = (row: TileExpr) => boolean;
+
+/** Whether what a `for` renders plays a transition and has no key but the one the loop gives it. */
+export function playsWithoutKey(tileNamed: TileNamed): PlaysWithoutKey {
+  const traitsOf = traitsHeld(tileNamed);
+  return (row) => {
+    const held = traitsOf(placedBy(row));
+    return held.has("animated") && !held.has("keyed");
+  };
 }

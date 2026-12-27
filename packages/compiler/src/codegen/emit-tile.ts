@@ -140,7 +140,7 @@ function namesIn(gen: GenCtx): SourceNames {
   return names;
 }
 
-/** The name `t` has in `names`, or the next free one for a tree written in a test. */
+/** The name `t` has in `names`, or the next free one: a test writes `t`, or a value that calls a tile. */
 function nameOf(names: Map<TileExpr, SourceName>, t: TileExpr): SourceName {
   const known = names.get(t);
   if (known) return known;
@@ -148,6 +148,10 @@ function nameOf(names: Map<TileExpr, SourceName>, t: TileExpr): SourceName {
   names.set(t, named);
   return named;
 }
+
+/** What tells a call with a transition from the others that may stand in its place, or undefined. */
+const turnOf = (t: TileExpr & { kind: "TileCall" }, gen: GenCtx): string | undefined =>
+  gen.isAnimated(t) ? nameOf(namesIn(gen).calls, t).name : undefined;
 
 /** The key a `for` hands each node in its body, and whether the code for one of them reads it. */
 type ImplicitKey = { readonly js: string; read: boolean };
@@ -353,7 +357,13 @@ function tileCallJs(
   }
 
   gen.usedTiles.add(name);
-  const propsObj = propsFor(t, ctx, enclosingTiles, explicitHandlers(t, rootHandlers));
+  const propsObj = propsFor(
+    t,
+    ctx,
+    enclosingTiles,
+    explicitHandlers(t, rootHandlers),
+    turnOf(t, gen),
+  );
   // Read off the set the checker reads, so what `check` accepts as a child is what renders.
   const children = positionalIsTile(name)
     ? `[${collectChildren(t, gen, ctx, enclosingTiles)}]`
@@ -665,7 +675,7 @@ function userTileCallJs(
   const inner = makeEvalCtx(gen, new Set<string>());
   const arg1 = firstPositional(t);
   const handlers = explicitHandlers(t, rootHandlers);
-  const callSiteProps = (): string => propsFor(t, ctx, undefined, new Map());
+  const callSiteProps = (): string => propsFor(t, ctx, undefined, new Map(), turnOf(t, gen));
   const bodyHandlers = handlers.size > 0 ? handlers : undefined;
   if (arg1) {
     const v = arg1.value;
@@ -763,5 +773,6 @@ function childrenJs(
   gen: GenCtx,
 ): string {
   if (!gen.holdsKeys(container, args)) return `_children(${parts.join(", ")})`;
+  gen.usedProps.add("key");
   return `_childrenByPlace(${[JSON.stringify(scope), ...parts].join(", ")})`;
 }

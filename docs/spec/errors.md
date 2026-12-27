@@ -2183,6 +2183,24 @@ A `motion` is missing its `keyframes` record, or the keyframes lack a `from` / `
 
 **Fix**: Provide `keyframes: {from: {…}, to: {…}}`.
 
+### W0227 `transition-without-key` (warning)
+
+The rows of a `for` have a `transition`, and only their order tells them apart.
+
+> `The rows of this "for" have a transition and no key, so they are told apart by their order: whichever is removed, the last one plays out. Give the row a key of its own, such as {key: <bind>.id.show} (see docs/spec/style.md)`
+
+```kumiki
+tile Todos = column(for t in todos card(text(t.title)) {transition: "fade"})
+```
+
+A loop gives each row a key made of what its element shows ([Runtime §10.3.10](./runtime.md#_10-3-10-stable-tile-identity)). A record, a `Map`, a `Set` and a variant's payload show nothing, so rows that differ only there are the first, the second and the third one. Remove the first of three and the two that are left take the first two elements: the text moves up, and the third element fades out ([Style §4.9](./style.md#_4-9-animation)).
+
+It is reported at the `for`, where the `transition` is on the row itself: on the call the `for` renders, on a branch of a `when`, an `if` or a `match` there, or on the root of the user tile that is called. An element that shows all of itself, such as a `Text`, an `Int` or a variant with no payload, needs no key. A list written out in the `for` is not reported, since no row of it is ever removed.
+
+It is a warning, because the rows are right once the transition has ended.
+
+**Fix**: Give the row a key that stays with its element: `{key: t.id.show, transition: "fade"}`.
+
 ## E06xx — reducer Write Rules
 
 ### E0601 `duplicate-write`

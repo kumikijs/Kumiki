@@ -21,7 +21,7 @@ import {
   tileExpansion,
   treeExpansion,
 } from "./def-graph.ts";
-import { keyedByPlace } from "./loop-places.ts";
+import { keyedByPlace, playsWithoutKey } from "./loop-places.ts";
 import { MAX_NESTING_DEPTH } from "./parser.ts";
 import { placeOf } from "./program-files.ts";
 import { buildDefIndex, type DefIndex, referencesIn } from "./references.ts";
@@ -155,6 +155,7 @@ function checkAll(
     unionsByTag: unionsByTag([...program.defs, ...STDLIB_TYPES]),
     numberLiterals: { met: new Set(), judged: new Set() },
     tileKinds: tileKinds(tiles),
+    playsWithoutKey: playsWithoutKey((name) => tiles.get(name)),
     judgedMapLiterals: new WeakSet(),
     decoderKeyedLiterals: new Map(),
     judgedJoins: new WeakSet(),

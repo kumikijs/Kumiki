@@ -1,0 +1,38 @@
+{
+  "steps": [
+    {
+      "label": "everything is drawn, and nothing has left",
+      "expect": { "domIncludes": ["Saved", "Overview", "alpha"], "domExcludes": ["Rename"] }
+    },
+    {
+      "label": "a DOM without animations takes the notice out at once",
+      "do": { "clickText": "Notice" },
+      "expect": { "state": { "noticeOpen": false }, "domExcludes": ["Saved"] }
+    },
+    {
+      "label": "it comes back once",
+      "do": { "clickText": "Notice" },
+      "expect": { "domIncludes": ["Saved"] }
+    },
+    {
+      "label": "one arm of the match goes as the other comes",
+      "do": { "clickText": "Other tab" },
+      "expect": { "domIncludes": ["History"], "domExcludes": ["Overview"] }
+    },
+    {
+      "label": "a row leaves and the others stay",
+      "do": { "clickText": "Drop first" },
+      "expect": { "domIncludes": ["beta", "gamma"], "domExcludes": ["alpha"] }
+    },
+    {
+      "label": "a dialog opens over the page",
+      "do": { "clickText": "Open dialog" },
+      "expect": { "domIncludes": ["Rename", "beta"] }
+    },
+    {
+      "label": "and closes",
+      "do": { "clickText": "Close dialog" },
+      "expect": { "domExcludes": ["Rename"], "noErrors": true }
+    }
+  ]
+}
