@@ -198,7 +198,11 @@ type Lookup =
 function lookup(method: string, target: URL): Lookup {
   const from = currentFile ?? "the fixture the run was given";
   const miss = { found: false as const, why: (request: string) => `add "${request}" to ${from}` };
-  if (!currentFixture) return miss;
+  if (!currentFixture) {
+    if (currentFile !== undefined) return miss;
+    const none = "the run has none: a program run from its file reads the .http.json beside it";
+    return { found: false, why: () => none };
+  }
   const withQuery = `${method} ${target.pathname}${target.search}`;
   const withoutQuery = `${method} ${target.pathname}`;
   const key = currentFixture[withQuery] !== undefined ? withQuery : withoutQuery;

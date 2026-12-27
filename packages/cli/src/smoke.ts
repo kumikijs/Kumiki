@@ -51,6 +51,11 @@ export async function smokeSource(
     diagnosticsAsIssues?: boolean;
     /** Overrides the fixture read from `sourcePath`; for a source with no file. */
     httpFixture?: HttpFixture | null;
+    /**
+     * The program whose fixture file answers the run, for a caller that gives no `sourcePath`
+     * because the fixture is all it wants read from beside the program.
+     */
+    httpFixtureOf?: string;
     /** Milliseconds to settle after each step. Default 20, as the CLI drives it. */
     settleMs?: number;
   } = {},
@@ -58,7 +63,7 @@ export async function smokeSource(
   const fixture =
     opts.httpFixture !== undefined
       ? { responses: opts.httpFixture }
-      : fixtureBeside(opts.sourcePath);
+      : fixtureBeside(opts.httpFixtureOf ?? opts.sourcePath);
   return onFreshPage(fixture, opts.signal, async (root) => {
     const { app, warnings } = await compileForLoad(source, capabilities, opts);
     const report = await smoke(app, root, {

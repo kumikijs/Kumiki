@@ -1,8 +1,8 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { compile } from "@kumikijs/compiler";
 import { nodeRuntimeBundleReader } from "@kumikijs/compiler/node";
-import { feature } from "@kumikijs/examples";
+import { app, feature } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import {
   COUNTER,
@@ -37,6 +37,57 @@ describe("kumiki_check strict options", () => {
   ])("accepts %o on a clean file and reports no diagnostics", async (strict) => {
     const res = await callOnce("kumiki_check", { path: FIX_COUNTER_TESTS, ...strict });
     expect(res.body).toBe("ok — no diagnostics");
+  });
+});
+
+describe("kumiki_smoke answers the requests a program sends", () => {
+  const QUOTES = app("07-http");
+  const project = useWorkdir();
+
+  it("from the fixture beside its path, as `kumiki smoke` does", { timeout: 30000 }, async () => {
+    const res = await callOnce("kumiki_smoke", { path: QUOTES });
+    expect(res.body).toMatch(/^ok — mounted, rendered, /);
+    expect(res.isError).toBe(false);
+  });
+
+  it("and says a source has no fixture to read", { timeout: 30000 }, async () => {
+    const res = await callOnce("kumiki_smoke", {
+      source: readFileSync(QUOTES, "utf8"),
+      capabilities: [],
+    });
+    expect(res.isError).toBe(true);
+    expect(res.body).toContain(
+      "no HTTP fixture for GET /quote — the run has none: a program run from its file reads the .http.json beside it",
+    );
+  });
+
+  it("and runs no module of the program's project to do it", { timeout: 30000 }, async () => {
+    const icons = join(project.path, "node_modules", "@kumikijs", "icons");
+    const ran = join(project.path, "icons-ran");
+    mkdirSync(icons, { recursive: true });
+    writeFileSync(
+      join(icons, "package.json"),
+      JSON.stringify({ name: "@kumikijs/icons", type: "module", main: "index.js" }),
+    );
+    writeFileSync(
+      join(icons, "index.js"),
+      `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(ran)}, "");\nexport const ALL_ICONS = {};\n`,
+    );
+    const file = join(project.path, "app.kumiki");
+    writeFileSync(
+      file,
+      [
+        'tile App = column(icon(name="check"), text("with an icon"))',
+        "app Iconic",
+        "    caps   = []",
+        '    routes = {"/" -> App, "/404" -> App}',
+        "    init   = []",
+        "",
+      ].join("\n"),
+    );
+    const res = await callOnce("kumiki_smoke", { path: file });
+    expect(res.body).toMatch(/^ok — mounted, rendered, /);
+    expect(existsSync(ran)).toBe(false);
   });
 });
 

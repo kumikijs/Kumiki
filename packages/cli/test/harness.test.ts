@@ -202,6 +202,13 @@ describe("a request the fixture does not answer says where its response goes", (
       'no HTTP fixture for GET /quote — add "GET /quote" to the fixture the run was given',
     );
   });
+
+  it("says a run of a source alone has no fixture, and where one is read from", async () => {
+    const report = await smokeSource(QUOTE, ["http.get"]);
+    expect(report.issues.map((i) => i.message).join("\n")).toContain(
+      "no HTTP fixture for GET /quote — the run has none: a program run from its file reads the .http.json beside it",
+    );
+  });
 });
 
 describe("a fixture file that is not one is refused, with every problem in it", () => {
