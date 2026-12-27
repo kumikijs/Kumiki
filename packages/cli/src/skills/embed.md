@@ -111,12 +111,24 @@ defineKumikiElement("cart-counter", createApp, {
 ## The app and the host talking
 
 - **Host to app**: `attributeSlots` and `setSlot`, above.
-- **App to host**: an effect on a capability the host implements. `providers: {"payments.charge":
-  async (input) => …}` answers the effect, in `mount`'s options as in `defineKumikiElement`'s;
-  `events: ["telemetry.track"]` makes the element dispatch a DOM `CustomEvent` of that name instead,
-  with the effect's input as its `detail`. The capability is registered in `kumiki.caps.json` first:
-  `kumiki spec stdlib` under "Registering custom capabilities", and `kumiki spec runtime` under
-  "Web Component embedding".
+- **App to host**: an effect on a capability the host implements, given as `providers` in
+  `mount`'s options or in `defineKumikiElement`'s:
+
+  ```ts
+  providers: {
+    "payments.charge": async (input) => {
+      const receipt = await charge(input);
+      return { kind: "ok", value: { id: receipt.id } };
+    },
+  }
+  ```
+
+  A provider answers `{ kind: "ok", value }` or `{ kind: "err", value }`, and the effect resolves
+  as that; anything else it returns, or throws, is an err. On an element,
+  `events: ["telemetry.track"]` dispatches a DOM `CustomEvent` of that name instead, with the
+  effect's input as its `detail`, and the effect is ok. The capability is registered in
+  `kumiki.caps.json` first: `kumiki spec stdlib` under "Registering custom capabilities" and
+  "Supplying the implementation", and `kumiki spec runtime` under "Web Component embedding".
 
 ## A host Vite does not build
 

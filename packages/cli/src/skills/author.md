@@ -29,6 +29,7 @@ another language. `text` and `heading` show their first argument, a container (`
 (`ui.click(Check)`), and an effect answers through its `.ok` / `.err` reducers.
 
 ```kumiki
+# A comment runs from `#` to the end of its line. Conditions combine with `&&`, `||` and `not`.
 type TodoId = nominal Text
 type Todo   = {id: TodoId, title: Text, done: Bool}
 type Load   = Loading | Ready | Failed(Text)
