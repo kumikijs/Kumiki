@@ -20,20 +20,21 @@ function reconcileSelectOptions(
   currentValue: unknown,
 ): void {
   const currentKey = valueKey(currentValue);
+  const unmatched = !options.some((o) => valueKey(o?.value) === currentKey);
   const existing: HTMLOptionElement[] = Array.from(sel.options);
   const firstOption = existing[0];
   const hasPlaceholder = firstOption?.disabled === true && firstOption.value === "";
   if (placeholder != null) {
     if (hasPlaceholder && firstOption !== undefined) {
       firstOption.textContent = String(placeholder);
-      firstOption.selected = currentValue == null;
+      firstOption.selected = unmatched;
     } else {
       const ph = document.createElement("option");
       ph.value = "";
       ph.textContent = String(placeholder);
       ph.disabled = true;
       sel.insertBefore(ph, sel.firstChild);
-      ph.selected = currentValue == null;
+      ph.selected = unmatched;
     }
   } else if (hasPlaceholder && firstOption !== undefined) {
     sel.removeChild(firstOption);

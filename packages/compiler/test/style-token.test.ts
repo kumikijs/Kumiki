@@ -60,7 +60,7 @@ describe("a shorthand prop naming no token", () => {
     ["a user tile's call site", 'Card {color: "primry"}'],
     ["a state's block", 'box(text("a")) {hover: {color: "primry"}}'],
     ["a branch", 'text("a") {color: if lit then "primry" else "danger"}'],
-    ["a state's block in a branch", 'text("a") {focus: if lit then {color: "primry"} else {}}'],
+    ["a state's block in a branch", 'text("a") {active: if lit then {color: "primry"} else {}}'],
   ])("is reported in %s", (_, tile) => {
     expect(reported(tile)).toEqual([dropped("color", "primry", "color", "primary")]);
   });

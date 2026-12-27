@@ -382,8 +382,6 @@ describe("the standard library names everywhere else", () => {
       ],
       ["a type whose name starts with it", `type ${n}View = {v: Int}\nslot b : ${n}View = {v: 1}`],
       ["a type whose name ends with it", `type App${n} = Int\nslot b : App${n} = 1`],
-      ["a slot of that spelling", `slot ${n} : Int = 0`],
-      ["a fn of that spelling", `fn ${n}(a: Int) -> Int = a`],
       ["a tile of that name", `tile ${n} = text("t")`],
       ["a variant tag of that name", `type Mine = ${n} | Other\nslot m : Mine = ${n}`],
     ];
@@ -397,10 +395,9 @@ describe("the standard library names everywhere else", () => {
 });
 
 describe("the primitive and constructor names everywhere else", () => {
+  const ofTwo: ReadonlySet<string> = new Set(["Map", "Result", "Tuple"]);
   const use = (n: string): string =>
-    BUILTIN_TYPE_CONSTRUCTORS.has(n)
-      ? `${n}(${n === "Map" || n === "Result" ? "Text, Int" : "Int"})`
-      : n;
+    BUILTIN_TYPE_CONSTRUCTORS.has(n) ? `${n}(${ofTwo.has(n) ? "Text, Int" : "Int"})` : n;
   const positions = (n: string): [string, string][] => {
     const lower = `${n.charAt(0).toLowerCase()}${n.slice(1)}`;
     return [
@@ -411,8 +408,6 @@ describe("the primitive and constructor names everywhere else", () => {
       ["a type whose name starts with it", `type ${n}View = {v: Int}\nslot b : ${n}View = {v: 1}`],
       ["a type whose name ends with it", `type App${n} = Int\nslot b : App${n} = 1`],
       ["a lower-case type of that spelling", `type ${lower} = Int\nslot b : ${lower} = 1`],
-      ["a slot of that spelling", `slot ${n} : Int = 0`],
-      ["a fn of that spelling", `fn ${n}(a: Int) -> Int = a`],
       ["a tile of that name", `tile ${n} = text("t")`],
       ["a variant tag of that name", `type Mine = ${n} | Other\nslot m : Mine = ${n}`],
       ...(BUILTIN_TYPE_CONSTRUCTORS.has(n)

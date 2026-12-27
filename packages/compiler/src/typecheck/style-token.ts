@@ -5,7 +5,7 @@ import {
   tokenRefValue,
   tokenValue,
 } from "@kumikijs/runtime/theme-tokens";
-import { type Expr, literalEntries, type Pos } from "../ast.ts";
+import { type Expr, isStateStyle, literalEntries, type Pos } from "../ast.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
 import { forEachBranch } from "./tile-props.ts";
 
@@ -72,9 +72,6 @@ const SHORTHANDS: ReadonlyMap<string, Shorthand> = new Map<string, Shorthand>([
   ["weight", { section: "typography.weight", token: "font weight", keywords: FONT_WEIGHTS }],
 ]);
 
-/** The blocks of shorthands applied while the element is in a state. */
-const STATE_BLOCKS = words("hover focus active disabled selected checked");
-
 // A builtin that maps `size` itself, to the size of the thing it draws.
 const OWN_SIZE = ["icon", "spinner"];
 
@@ -95,7 +92,7 @@ export function checkShorthandTokens(
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
-  if (STATE_BLOCKS.has(prop)) {
+  if (isStateStyle(prop, value)) {
     forEachBranch(value, sym, ctx, (block, scope) => {
       for (const entry of literalEntries(block) ?? []) {
         checkShorthand(entry.name, entry.value, sym, errors, scope);

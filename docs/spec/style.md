@@ -316,7 +316,7 @@ reducer initTheme
 
 ## 4.7 State Styles (hover, focus, etc.)
 
-Tile primitives have per-state props:
+A block of style props under the name of a state styles the tile while it is in that state:
 
 ```kumiki snippet
 button(text="Save") {
@@ -328,7 +328,33 @@ button(text="Save") {
 }
 ```
 
-Supported state keys: `hover` / `focus` / `active` / `disabled` / `selected` / `checked`.
+The block takes the shorthands ([§4.3.1](#_4-3-1-shorthand-properties)), `strike`, the layout and sizing props ([§4.4](#_4-4-layout)) and a `style` block. Each is read as it is on the tile itself, by the active theme and the viewport, and one the tile also has gives way while the state holds, a `style` entry of the tile's included. `strike: false` and `weight: "normal"` undo the tile's `strike` and `weight` that way. A prop that is no style, such as `transition`, is reported ([W0222](./errors.md#w0222-unread-prop-warning)). So is the prop a tile reads as the size of what it draws: `size` on an `icon` or a `spinner`, `h` on a `skeleton`.
+
+| State | Holds while | Tiles |
+|---|---|---|
+| `hover` | the pointer is over the tile | every tile |
+| `active` | the tile is pressed | every tile |
+| `focus` | the tile has the focus, or the control it draws does | `button`, `input`, `textarea`, `check`, `radio`, `select`, `slider`, `switch`, `editable`, `link`, `video`, `scroll`, `details` (its summary) |
+| `disabled` | the control is disabled, as a `loading` button is | `button`, `input`, `textarea`, `check`, `radio`, `select`, `slider`, `switch`, `editable` |
+| `checked` | the box is ticked, or the radio chosen | `check`, `switch`, `radio` |
+| `selected` | the radio is chosen: the state `checked` is, under the name of the radio's own prop | `radio` |
+
+Where several hold at once, the later one wins for a property they share: `selected`, `checked`, `hover`, `focus`, `active`, `disabled`. So a disabled button does not take its `hover` style back under the pointer.
+
+A block for a state the tile cannot be in, such as `focus` on a `box`, is [W0222](./errors.md#w0222-unread-prop-warning). At a user tile's call site it is judged by what the tile renders at its root.
+
+**`disabled` and `selected` are a control's own `Bool` as well** ([Forms §5.3](./forms.md#_5-3-common-props-for-input-elements)). A `{…}` written out, or an `if`, `match` or `let` whose every branch is one, is the state's style, and any other value is the `Bool`. They are two props, so one control takes both. A `{…}` block has one entry of a name ([E0008](./errors.md#e0008-duplicate-clause-duplicate-key-duplicate-field-duplicate-param-duplicate-variant)), so write the `Bool` as a named argument:
+
+```kumiki snippet
+button(text="Save", disabled=saving) {
+    bg: "primary",
+    disabled: {bg: "muted"}
+}
+```
+
+The other four are the state's style whatever expression gives the block, such as a call of a `fn` that returns a record. A value that is no block styles nothing. On a builtin it is [E0201](./errors.md#e0201-type-mismatch), unless a reducer reads the prop as `$el.<prop>`: `row(…) {active: t.id == current}` is then data. `checked` on a `check`, `switch` or `radio` is E0201 either way, since a reducer reads there whether the box is ticked, not the prop. At a user tile's call site such a value is data too, and the style its root has for the state stays.
+
+Working example: [457-state-styles](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/457-state-styles.kumiki).
 
 ---
 
@@ -390,16 +416,31 @@ The fail-soft `[name]` placeholder is the right default for AI-first authoring, 
 
 | prop | Effect |
 |---|---|
-| `transition: "fade"` | Fade in/out |
-| `transition: "slide-up"` | Slide from the bottom |
-| `transition: "slide-down"` | Slide from the top |
-| `transition-duration: "fast"` / `"normal"` / `"slow"` | Speed |
+| `transition: "fade"` | Fades in, and out |
+| `transition: "slide-up"` | Slides in from the bottom, and back out |
+| `transition: "slide-down"` | Slides in from the top, and back out |
+| `transition-duration: "fast"` / `"normal"` / `"slow"` | How long each way takes: 150ms, 300ms (the default) or 600ms |
 
-Applied automatically to tiles whose visibility is toggled with `when`:
+Any tile takes a `transition`. It plays as the tile comes onto the page, and backwards as the tile leaves:
 
 ```kumiki snippet
-when(modalOpen, Modal() {transition: "slide-up", transition-duration: "normal"})
+when(dialogOpen, Dialog() {transition: "slide-up", transition-duration: "normal"})
 ```
+
+A tile with a `transition` leaves where a `when`, an `if`, a `match` or a `for` no longer renders it. It stays on the page until it has played out:
+
+- **It is gone to the program.** `tile.unmount` has fired, no reducer hears from it, it takes no input and no focus, assistive technology passes over it, and a form it stood in no longer has its fields.
+- **What takes its place is laid out at once**, and the leaving tile plays out over it, where it was. Where nothing takes its place it keeps its room until it is gone, and so does a row or a cell of a table either way.
+- **One that comes back meanwhile is there once**, and goes on from what it still showed.
+- **A row of a `for` leaves as the row its key names** ([Runtime §10.3.10](./runtime.md#_10-3-10-stable-tile-identity)). Records show nothing that tells them apart, so without a key of their own the rows are known by their order, and the last one plays out whichever is removed. Give them one: `for r in rows Row(r) {key: r.id.show, transition: "fade"}`. A row with a `transition` and no such key is [W0227](./errors.md#w0227-transition-without-key-warning).
+- **The branches of an `if` or a `match` are tiles of their own** once one of them has a `transition`, also where they are the same builtin. In `if editing then Panel("Edit") else Panel("View")`, with a `transition` in `Panel`, one panel leaves and the other comes in. Without one, they are a single panel whose text changes.
+- **The page of a route leaves the same way**, as the page of another route comes in.
+
+A `transition` starts from, and ends at, the look the tile's own style gives it: a tile with `opacity: 0.5` fades in to `0.5`. Beside a [`motion`](#_4-9-1-the-motion-definition), or on a `spinner`, both animations run.
+
+Only the tile that leaves plays out: a tile inside it goes with it. A `modal`, `drawer` or `popover` that its `open=` closes stays in the tree and is hidden at once, so put it in a `when` to have it play out.
+
+With `prefers-reduced-motion: reduce`, and in a DOM without animations such as the one `kumiki run` and `kumiki smoke` use, nothing plays and the tile leaves at once.
 
 ### 4.9.1 The `motion` definition
 

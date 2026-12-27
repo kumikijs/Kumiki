@@ -220,7 +220,7 @@ describe("a value as the content is not reported", () => {
 
   it.each([
     ["HttpBody", "Empty"],
-    ["Option", "Some"],
+    ["Option", "None"],
   ])("is %s's tag where a tile has the tag's name", (_, tag) => {
     expect(codes(`text(${tag})`, `tile ${tag} = text("t")\n`)).toEqual([]);
   });

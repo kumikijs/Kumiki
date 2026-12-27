@@ -44,9 +44,7 @@ describe("motion layer", () => {
     for (const rule of [
       "@keyframes kumiki-motion-Spin",
       "rotate(360deg)",
-      "animation-duration: 600ms",
-      "animation-iteration-count: infinite",
-      "animation-timing-function: linear",
+      "kumiki-motion-Spin 600ms linear infinite",
       "@keyframes kumiki-motion-Fade",
       "opacity: 0",
       "translateY(16px)",

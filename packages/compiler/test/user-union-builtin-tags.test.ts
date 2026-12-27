@@ -168,8 +168,16 @@ describe("a union is read wherever the program writes it", () => {
     ["a tile's in=", 'tile Badge in=Ok | Down = text("x")', []],
     ["a fn's parameter", 'fn f(h: Ok | Down) -> Text = "x"', []],
     ["a fn's result", "fn f() -> Ok | Down = Down", []],
-    ["an effect's in=", "effect send cap=http.post in=Ok | Down out=Result(Unit, HttpError)", []],
-    ["an effect's out=", "effect load cap=http.get in=Text out=Result(Ok | Down, HttpError)", []],
+    [
+      "an effect's in=",
+      'effect send cap=http.post in=Ok | Down out=Result(Unit, HttpError) map-request={url: "/x"}',
+      [],
+    ],
+    [
+      "an effect's out=",
+      "effect load cap=http.get in=Text out=Result(Ok | Down, HttpError) map-request={url: $1}",
+      [],
+    ],
     [
       "a property test's for-all",
       `test t =
@@ -254,5 +262,55 @@ describe("a value no variant of the program's own could hold is an Option or a R
   ])("%s: %s is %s, and an Int slot refuses it", (decls, binding, inferred) => {
     const source = program(`${decls}\nslot n : Int = 0`, `${binding}\nn := o`);
     expect(errors(source)).toEqual([`E0201 Expected Int but got ${inferred}`]);
+  });
+});
+
+describe("a built-in tag with a payload count no union gives it, where no type is declared", () => {
+  const slots = 'slot n : Int = 0\nslot t : Text = ""\nslot b : Bool = true';
+  const count = (tag: string, declared: string, got: number): string =>
+    `E0213 Variant "${tag}" carries ${declared} payload(s) but got ${got}`;
+
+  it.each([
+    ["a match's subject", "n := match Some with | Some(x) -> x | None -> 0", "Some", "1", 0],
+    ["a let", "let v = Ok\nb := v.is-ok", "Ok", "1", 0],
+    ["a let expression", "b := let v = Some in v.is-some", "Some", "1", 0],
+    ["an operand", 'b := Err == Err("x")', "Err", "1", 0],
+    ["a method's receiver", "b := Some.is-some", "Some", "1", 0],
+    ["a list's item", "n := [Some].length", "Some", "1", 0],
+    ["a payload of its own", "b := Some(Ok).is-some", "Ok", "1", 0],
+    ["a let with a payload too many", "let v = Some(1, 2)\nb := v.is-some", "Some", "1", 2],
+    ["a None with a payload", "let v = None(1)\nb := v.is-none", "None", "0", 1],
+    ["a let written to a slot", "let v = Some\nn := v", "Some", "1", 0],
+    ["an arithmetic operand", "n := Some + 1", "Some", "1", 0],
+    [
+      "a subject an arm of as many binds takes",
+      "n := match Some(1, 2) with | Some(x, y) -> x + y | _ -> 0",
+      "Some",
+      "1",
+      2,
+    ],
+  ])("is E0213 in %s", (_where, body, tag, declared, got) => {
+    expect(errors(program(slots, body))).toEqual([count(tag, declared, got)]);
+  });
+
+  it("counts the payloads the program's own union gives the tag too", () => {
+    const source = program(
+      `type Health = Ok | Down\n${slots}`,
+      "let v = Ok\nlet w = Ok(1)\nlet x = Ok(1, 2)\nb := w.is-ok",
+    );
+    expect(errors(source)).toEqual([count("Ok", "0 or 1", 2)]);
+  });
+
+  it.each([
+    ["None", "", "b := None.is-none"],
+    ["a program's own Some", "type Pick = Some | Other", "let v = Some\nb := v == v"],
+    ["a program's own Err", "slot s : Err | Fine = Fine", "let v = Err\ns := v"],
+  ])("accepts %s, which carries none", (_what, decls, body) => {
+    expect(errors(program(`${decls}\n${slots}`, body))).toEqual([]);
+  });
+
+  it("is reported once where a type is declared", () => {
+    const source = program("slot o : Option(Int) = None", "o := Some");
+    expect(errors(source)).toEqual([count("Some", "1", 0)]);
   });
 });

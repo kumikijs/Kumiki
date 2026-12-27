@@ -1,5 +1,3 @@
-import { getRenderingApp } from "./rendering.ts";
-import { stateStyleSheet } from "./style-root.ts";
 import {
   currentTheme,
   mapAlign,
@@ -258,49 +256,9 @@ export function patchCommonProps(
 export function applyContainerProps(el: HTMLElement, props?: TileProps, kind?: string): void {
   if (!props) return;
   setDecls(el, propStyleDecls(props, pickForViewport, kind));
-  applyStateStyles(el, props);
-  getRenderingApp()?._motion?.applyTransition(el, props);
-}
-
-let stateStyleSeq = 0;
-
-const STATE_STYLE_SIG = new WeakMap<HTMLElement, string>();
-
-const STATE_SELECTORS = {
-  hover: ":hover",
-  focus: ":focus",
-  active: ":active",
-  disabled: ":disabled",
-  selected: "[data-kumiki-selected]",
-} as const;
-
-function applyStateStyles(el: HTMLElement, props: TileProps): void {
-  const states = Object.keys(STATE_SELECTORS) as (keyof typeof STATE_SELECTORS)[];
-  const sig = JSON.stringify(states.map((state) => props[state]));
-  if (STATE_STYLE_SIG.get(el) === sig) return;
-  if (STATE_STYLE_SIG.has(el)) delete el.dataset.kumikiState;
-  STATE_STYLE_SIG.set(el, sig);
-  for (const state of states) {
-    const sub = props[state];
-    if (!sub || typeof sub !== "object" || Array.isArray(sub)) continue;
-    const id = `s${++stateStyleSeq}`;
-    el.dataset.kumikiState = el.dataset.kumikiState ? `${el.dataset.kumikiState} ${id}` : id;
-    const decls = stateStyleDecls(sub as Record<string, unknown>);
-    const rule = `[data-kumiki-state~="${id}"]${STATE_SELECTORS[state]} { ${decls} }\n`;
-    stateStyleSheet().appendChild(document.createTextNode(rule));
-  }
-}
-
-function stateStyleDecls(sub: Record<string, unknown>): string {
-  const decls: string[] = [];
-  if (typeof sub.bg === "string") decls.push(`background: ${mapColor(sub.bg as string)}`);
-  if (typeof sub.color === "string") decls.push(`color: ${mapColor(sub.color as string)}`);
-  if (typeof sub.shadow === "string") decls.push(`box-shadow: ${sub.shadow}`);
-  return decls.join("; ");
 }
 
 export function applyTextProps(el: HTMLElement, props?: TileProps, kind?: string): void {
   if (!props) return;
   setDecls(el, propStyleDecls(props, pickForViewport, kind));
-  applyStateStyles(el, props);
 }

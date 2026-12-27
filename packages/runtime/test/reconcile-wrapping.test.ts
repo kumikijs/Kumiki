@@ -1,17 +1,6 @@
-import type { TileNode, TileRenderers } from "@kumikijs/runtime";
-import {
-  collectionTiles,
-  inputTiles,
-  layoutTiles,
-  mediaTiles,
-  mount,
-  mountCore,
-  overlayTiles,
-  statusTiles,
-  textTiles,
-} from "@kumikijs/runtime";
+import type { TileNode } from "@kumikijs/runtime";
+import { mount } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { WRAPPING_TILE_KINDS } from "../src/core/keyed-children.ts";
 import { appOf } from "./helpers/app.ts";
 import { freshRoot } from "./helpers/dom.ts";
 import { childAt, keyedRowsApp, overlayLayers } from "./helpers/reconcile-apps.ts";
@@ -60,25 +49,44 @@ describe("an overlay's keyed children stay inside their layers", () => {
   });
 
   it("splices a rebuilt wrapped child into its wrapper, not onto the parent", () => {
-    let secondKind: "text" | "heading" = "text";
+    let level = 2;
     const app = appOf(() => ({
       kind: "overlay",
       children: [
         { kind: "text", text: "base", key: "a" },
-        { kind: secondKind, text: "wrapped", key: "b" },
+        { kind: "heading", text: "wrapped", key: "b", props: { level } },
       ],
     }));
     const { dispose } = mount(app, root);
     const overlay = root.firstElementChild as HTMLElement;
     const layer = overlayLayers(overlay)[0] as HTMLElement;
 
-    secondKind = "heading";
+    level = 1;
     app._rerender?.();
 
     expect(overlayLayers(overlay)[0]).toBe(layer);
     expect(layer.children.length).toBe(1);
     expect(childAt(layer, 0).tagName).toBe("H1");
     expect(overlay.children.length).toBe(2);
+    dispose();
+  });
+
+  it("gives a wrapped child of another kind one wrapper, in the place of the one before", () => {
+    let secondKind: "text" | "heading" = "text";
+    const app = appOf(() => ({
+      kind: "overlay",
+      children: [
+        { kind: "text", text: "base", key: "a" },
+        { kind: secondKind, text: "second", key: "b" },
+        { kind: "text", text: "third", key: "c" },
+      ],
+    }));
+    const { dispose } = mount(app, root);
+    const overlay = root.firstElementChild as HTMLElement;
+    secondKind = "heading";
+    app._rerender?.();
+    expectIntactLayers(overlay, 2);
+    expect(overlayLayers(overlay).map((l) => childAt(l, 0).tagName)).toEqual(["H1", "SPAN"]);
     dispose();
   });
 
@@ -114,82 +122,88 @@ describe("an overlay's keyed children stay inside their layers", () => {
   });
 });
 
-describe("WRAPPING_TILE_KINDS", () => {
-  it("agrees with what the built-in renderers actually do with their children", () => {
-    const containers: Array<TileNode["kind"]> = [
-      "page",
-      "column",
-      "row",
-      "card",
-      "box",
-      "form",
-      "grid",
-      "stack",
-      "region",
-      "scroll",
-      "panel",
-      "fieldset",
-      "overlay",
-      "list",
-      "list-item",
-      "table",
-      "table-head",
-      "table-body",
-      "table-row",
-      "table-cell",
-      "modal",
-      "drawer",
-      "popover",
-      "tooltip",
-      "route-outlet",
-      "details",
-    ];
-    const allTiles: TileRenderers = {
-      ...layoutTiles,
-      ...textTiles,
-      ...inputTiles,
-      ...collectionTiles,
-      ...overlayTiles,
-      ...mediaTiles,
-      ...statusTiles,
-    };
-    const mismatches: string[] = [];
-    for (const kind of containers) {
-      const host = freshRoot();
-      const app = appOf(
-        () =>
-          ({
-            kind,
-            summary: "s",
-            open: true,
-            children: [
-              { kind: "text", text: "one", key: "a" },
-              { kind: "text", text: "two", key: "b" },
-            ],
-          }) as TileNode,
-      );
-      const { dispose } = mountCore(app, host, { tiles: allTiles });
-      const parent = host.firstElementChild as HTMLElement;
-      const kids = Array.from(parent.querySelectorAll('[data-kumiki-tile="text"]'));
-      if (kids.length !== 2) {
-        mismatches.push(`${kind}: rendered ${kids.length} of its 2 children — update the list`);
-      } else {
-        const direct = new Set(Array.from(parent.children));
-        const allDirect = kids.every((k) => direct.has(k));
-        if (allDirect === WRAPPING_TILE_KINDS.includes(kind)) {
-          mismatches.push(
-            allDirect
-              ? `${kind}: places its children directly but is listed as wrapping`
-              : `${kind}: wraps its children but is missing from WRAPPING_TILE_KINDS`,
-          );
-        }
-      }
-      dispose();
-      host.remove();
-    }
-    expect(mismatches).toEqual([]);
-    expect(
-      [...WRAPPING_TILE_KINDS].filter((k) => !containers.includes(k as TileNode["kind"])),
-    ).toEqual([]);
+describe("a keyed list in each built-in container", () => {
+  const CONTAINERS: ReadonlyArray<TileNode["kind"]> = [
+    "page",
+    "column",
+    "row",
+    "card",
+    "box",
+    "form",
+    "grid",
+    "stack",
+    "region",
+    "scroll",
+    "panel",
+    "fieldset",
+    "overlay",
+    "list",
+    "list-item",
+    "table",
+    "table-head",
+    "table-body",
+    "table-row",
+    "table-cell",
+    "modal",
+    "drawer",
+    "popover",
+    "tooltip",
+    "route-outlet",
+    "details",
+  ];
+
+  const rowsOf = (parent: Element) =>
+    new Map(
+      [...parent.querySelectorAll('[data-kumiki-tile="text"]')].map((el) => [el.textContent, el]),
+    );
+
+  it.each(CONTAINERS)("keeps each row's element in a %s, whichever come, go and move", (kind) => {
+    let order = ["a", "b", "c"];
+    const app = keyedRowsApp(() => order, kind);
+    const { dispose } = mount(app, root);
+    const parent = root.firstElementChild as HTMLElement;
+    const before = rowsOf(parent);
+    expect([...before.keys()]).toEqual(["row a", "row b", "row c"]);
+
+    order = ["d", "c", "a"];
+    app._rerender?.();
+
+    const after = rowsOf(parent);
+    expect(root.firstElementChild).toBe(parent);
+    expect([...after.keys()]).toEqual(["row d", "row c", "row a"]);
+    expect(after.get("row c")).toBe(before.get("row c"));
+    expect(after.get("row a")).toBe(before.get("row a"));
+
+    order = ["a", "b", "c", "d"];
+    app._rerender?.();
+    expect([...rowsOf(parent).keys()]).toEqual(["row a", "row b", "row c", "row d"]);
+    expect(rowsOf(parent).get("row a")).toBe(before.get("row a"));
+    dispose();
+  });
+});
+
+describe("an overlay's align", () => {
+  it("lays out the layers it already has, and those that join it", () => {
+    let align = "top-left";
+    let order = ["base", "b"];
+    const app = appOf(() => ({
+      kind: "overlay",
+      props: { align },
+      children: order.map((id) => ({ kind: "text" as const, text: id, key: id })),
+    }));
+    const { dispose } = mount(app, root);
+    const overlay = root.firstElementChild as HTMLElement;
+    const sides = () =>
+      overlayLayers(overlay).map((l) => [l.style.alignItems, l.style.justifyContent]);
+    expect(sides()).toEqual([["flex-start", "flex-start"]]);
+
+    align = "bottom-right";
+    order = ["base", "b", "c"];
+    app._rerender?.();
+    expect(sides()).toEqual([
+      ["flex-end", "flex-end"],
+      ["flex-end", "flex-end"],
+    ]);
+    dispose();
   });
 });

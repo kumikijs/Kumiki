@@ -1,0 +1,30 @@
+{
+  "steps": [
+    {
+      "label": "a toast left to its default says so",
+      "do": { "click": "#quick" },
+      "expect": {
+        "noErrors": true,
+        "state": { "last": "Saved", "stay": "the usual time" }
+      }
+    },
+    {
+      "label": "a toast with a duration of its own hands it back",
+      "do": { "click": "#slow" },
+      "expect": {
+        "noErrors": true,
+        "state": { "last": "Read me", "stay": "9000" }
+      }
+    },
+    {
+      "label": "a refused navigation tells where it was going, and why it did not",
+      "do": { "click": "#leave" },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "note": "https://example.com/ Error: \"https://example.com\" is outside this app; add external: true to follow it"
+        }
+      }
+    }
+  ]
+}

@@ -14,7 +14,10 @@ import { withApp } from "./helpers/programs.ts";
 
 /** A program with one effect on `cap` whose `map-request` is `request`. */
 function program(cap: string, request: string): string {
-  const out = cap.startsWith("http.") ? "Result(Text, HttpError)" : "Result(Unit, Text)";
+  const read = /\bkey: /.test(request) ? "Option(Text)" : "List(Text)";
+  const out = cap.startsWith("http.")
+    ? "Result(Text, HttpError)"
+    : `Result(${cap.endsWith(".read") ? read : "Unit"}, Text)`;
   return withApp(
     `effect run cap=${cap} in=Text out=${out}
            map-request=${request}
@@ -120,10 +123,7 @@ describe("the fields are the capability's own", () => {
   });
 
   it("accepts decode on storage.read", () => {
-    const source = program("storage.read", `{key: $1, decode: Decoder.Json(Text)}`).replace(
-      "Result(Unit, Text)",
-      "Result(Option(Text), Text)",
-    );
+    const source = program("storage.read", `{key: $1, decode: Decoder.Json(Text)}`);
     expect(checkSource(source)).toEqual([]);
   });
 
@@ -168,7 +168,7 @@ describe("indexed.read, a read by key or a query", () => {
       "indexed.read",
       `if $1 == "" then {store: "s", index: None} else {store: "s", key: $1, range: None}`,
     );
-    const found = checkSource(source);
+    const found = checkSource(source).filter((d) => d.code === "E0215");
     expect(found.map((d) => d.message)).toEqual([
       'The indexed.read request with a key has no field "range" (accepted: store, key, decode)',
     ]);

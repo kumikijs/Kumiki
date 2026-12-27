@@ -316,7 +316,7 @@ reducer initTheme
 
 ## 4.7 状態スタイル（hover, focus, etc.）
 
-タイルプリミティブは状態別 props を持つ：
+状態の名前の下に書いたスタイル prop のブロックは、タイルがその状態にある間のスタイルになる：
 
 ```kumiki snippet
 button(text="Save") {
@@ -328,7 +328,33 @@ button(text="Save") {
 }
 ```
 
-サポートされる状態キー：`hover` / `focus` / `active` / `disabled` / `selected` / `checked`。
+ブロックが取るのは、短縮プロパティ（[§4.3.1](#_4-3-1-shorthand-properties)）、`strike`、レイアウトとサイズの prop（[§4.4](#_4-4-レイアウト)）、`style` ブロックである。どれもタイル自身に書いたときと同じく、アクティブなテーマとビューポートで解決する。タイルが同じ prop を持つときは、状態が続く間はブロックの側が勝つ。タイルの `style` のエントリに対しても同じである。`strike: false` と `weight: "normal"` は、同じようにタイルの `strike` と `weight` を打ち消す。`transition` のようにスタイルでない prop は報告する（[W0222](./errors.md#w0222-unread-prop-warning)）。タイルが描くものの大きさとして読む prop、つまり `icon` と `spinner` の `size` と `skeleton` の `h` も同じである。
+
+| 状態 | 成り立つ間 | タイル |
+|---|---|---|
+| `hover` | ポインターがタイルの上にある | すべて |
+| `active` | タイルが押されている | すべて |
+| `focus` | タイル、またはタイルが描くコントロールにフォーカスがある | `button`・`input`・`textarea`・`check`・`radio`・`select`・`slider`・`switch`・`editable`・`link`・`video`・`scroll`・`details`（その summary） |
+| `disabled` | コントロールが無効である。`loading` のボタンも含む | `button`・`input`・`textarea`・`check`・`radio`・`select`・`slider`・`switch`・`editable` |
+| `checked` | チェックが入っている。radio なら選ばれている | `check`・`switch`・`radio` |
+| `selected` | radio が選ばれている。`checked` と同じ状態を radio 自身の prop の名前で書いたもの | `radio` |
+
+いくつかが同時に成り立つとき、同じプロパティについては `selected`・`checked`・`hover`・`focus`・`active`・`disabled` の順で後のものが勝つ。したがって、無効なボタンがポインターの下で `hover` のスタイルに戻ることはない。
+
+`box` の `focus` のように、タイルがなりえない状態のブロックは [W0222](./errors.md#w0222-unread-prop-warning) である。user tile の呼び出し側では、その tile がルートで描画するものによって判定する。
+
+**`disabled` と `selected` は、コントロール自身の `Bool` でもある**（[フォーム §5.3](./forms.md#_5-3-入力要素の共通-props)）。書き下した `{…}`、またはすべての分岐がそれである `if`・`match`・`let` は状態のスタイルであり、それ以外の値は `Bool` である。両者は 2 つの prop なので、1 つのコントロールが両方を持てる。`{…}` ブロックは 1 つの名前のエントリを 1 つしか持てないので（[E0008](./errors.md#e0008-duplicate-clause-duplicate-key-duplicate-field-duplicate-param-duplicate-variant)）、`Bool` は名前付き引数で書く：
+
+```kumiki snippet
+button(text="Save", disabled=saving) {
+    bg: "primary",
+    disabled: {bg: "muted"}
+}
+```
+
+残りの 4 つは、レコードを返す `fn` の呼び出しのように、どんな式でブロックを与えても状態のスタイルになる。ブロックでない値は何のスタイルにもならない。builtin に書けば [E0201](./errors.md#e0201-type-mismatch) である。ただし reducer がその prop を `$el.<prop>` として読むなら、`row(…) {active: t.id == current}` のようにデータである。`check`・`switch`・`radio` の `checked` はその場合も E0201 である。そこで reducer が読むのは prop ではなく、チェックされているかどうかだからである。user tile の呼び出し側に書いたそのような値もデータであり、その tile のルートが同じ状態に持つスタイルは残る。
+
+動く例：[457-state-styles](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/457-state-styles.kumiki)。
 
 ---
 
@@ -390,16 +416,31 @@ theme MyTheme = {
 
 | prop | 効果 |
 |---|---|
-| `transition: "fade"` | フェードイン/アウト |
-| `transition: "slide-up"` | 下からスライド |
-| `transition: "slide-down"` | 上からスライド |
-| `transition-duration: "fast"` / `"normal"` / `"slow"` | 速度 |
+| `transition: "fade"` | フェードインし、フェードアウトする |
+| `transition: "slide-up"` | 下からスライドして現れ、逆向きに消える |
+| `transition: "slide-down"` | 上からスライドして現れ、逆向きに消える |
+| `transition-duration: "fast"` / `"normal"` / `"slow"` | 片道の長さ。150ms、300ms（既定）、600ms |
 
-`when` で表示切替したタイルに自動適用される：
+`transition` はどのタイルにも書ける。タイルがページに現れるときに再生され、消えるときに逆向きに再生される:
 
 ```kumiki snippet
-when(modalOpen, Modal() {transition: "slide-up", transition-duration: "normal"})
+when(dialogOpen, Dialog() {transition: "slide-up", transition-duration: "normal"})
 ```
+
+`transition` を持つタイルは、`when`・`if`・`match`・`for` が描かなくなったときに退場する。再生が終わるまではページに残る:
+
+- **プログラムからはもう消えている。** `tile.unmount` は発火済みで、reducer にイベントは届かず、入力もフォーカスも受けない。支援技術は読み飛ばし、属していたフォームはそのフィールドを持たない。
+- **代わりに現れるものはすぐに配置され**、退場するタイルは元の位置で、その上に重なって再生される。代わりが無ければ、消えるまで自分の場所を占め続ける。表の行とセルは、代わりがあっても場所を占め続ける。
+- **退場の途中で戻ったタイルは 1 つだけ表示され**、そのとき見えていた状態から続きを再生する。
+- **`for` の行は、key が指す行として退場する**（[ランタイム §10.3.10](./runtime.md#_10-3-10-安定タイル-identity)）。レコードは見分けの付く文字を何も示さないので、行に自分の key が無ければ並び順で見分けられ、どの行を消しても最後の行が退場を再生する。key を与える: `for r in rows Row(r) {key: r.id.show, transition: "fade"}`。`transition` を持つのに key の無い行は [W0227](./errors.md#w0227-transition-without-key-warning) になる。
+- **`if` と `match` の分岐は**、どれかが `transition` を持つと、同じ組み込みタイルどうしでも別々のタイルになる。`Panel` の中に `transition` があれば、`if editing then Panel("Edit") else Panel("View")` では一方が退場し、もう一方が現れる。無ければ、文字だけが変わる 1 つのパネルである。
+- **ルートのページも同じように退場し**、別のルートのページが現れる。
+
+`transition` は、タイル自身のスタイルが決める見た目へ向かって現れ、その見た目から消える。`opacity: 0.5` のタイルは `0.5` までフェードインする。[`motion`](#_4-9-1-the-motion-definition) を併せ持つタイルと `spinner` では、両方のアニメーションが動く。
+
+退場を再生するのは、消えるタイル自身だけである。その中のタイルは一緒に消える。`open=` で閉じた `modal`・`drawer`・`popover` は木に残ったままその場で隠れる。退場を再生するには `when` に入れる。
+
+`prefers-reduced-motion: reduce` のとき、および `kumiki run` や `kumiki smoke` が使うようなアニメーションの無い DOM では、何も再生せずにすぐ消える。
 
 ### 4.9.1 `motion` 定義 {#_4-9-1-the-motion-definition}
 

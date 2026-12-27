@@ -50,7 +50,9 @@ page(heading("Not found"), link(to="/", text="Home"))
 
 組み込みのページは、これらの tile をほかの場所に書いたときと同じように描画されるので、アプリのテーマが効く。宣言したページが現れる場所にはどこでも現れる：history ルータでも memory ルータでも、サーバーレンダリングでも、ハイドレートしたページでもである。表示中のルートも同じく `/404` であり、`route.path` は要求されたパスなので、エントリを宣言しなくても `route.enter("/404")` は発火する（[§3.4](#_3-4-ルートライフサイクル)）。プログラムの tile ではないので、`ui.*` や `tile.*` の購読がこれを指すことはなく、プログラム自身の `NotFound` という名前の tile とも関係がない。何かを変えたいときは `/404` を宣言する。キーは `"/404"` と書く：`"/404/"` のような別の書き方は E0001（`404-spelling`）である。
 
-`/` の **1 ページだけ**を持ち、そこから移るものが何もない（`link` も、ナビゲーションの effect も、`nav.*` ケイパビリティもない）アプリは、組み込みのページではなく、どのパスでもそのページを表示する。同じ tile を `"/404"` に宣言したのと同じである。パスが指しえたほかのページはなく、他人のサイトのページに埋め込んだウィジェットもこの形のアプリである。`kumiki build` はこのようなアプリにルータを含めない。`route.*("/404")` の reducer は、マッチするルートのないパスを `/` と区別するので、それを持つアプリは組み込みのページを表示し、ルータも含む。
+`/` の **1 ページだけ**を持ち、そこから移るものが何もない（`link` も、ナビゲーションの effect も、`nav.*` ケイパビリティもない）アプリは、組み込みのページではなく、どのパスでもそのページを表示する。パスが指しえたほかのページはなく、他人のサイトのページに埋め込んだウィジェットもこの形のアプリである。このとき、どのパスも `/` のルートがマッチする：`route.pattern` は `"/"`、`route.path` は要求されたパスになる。したがって `route.enter("/")` はアプリがどこで開いても発火し、`/search?q=tea` は `route.query` に `q` を持つそのページである。`route.*("/404")` の reducer は、マッチするルートのないパスを `/` と区別するので、それを持つアプリは組み込みのページを表示する。動く例：[455-one-page-reads-its-url](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/455-one-page-reads-its-url.kumiki)。
+
+どのパスでも同じ 1 つの tile を表示するアプリには、自分がどこにいるかを尋ねるものがないかぎり、`kumiki build` はルータを含めない。ページが 1 つだけのアプリも、`"/404"` に `"/"` と同じ tile を宣言したアプリもこれにあたる。ページ・reducer・`fn` で `route` slot（[§3.2](#_3-2-current-route-state)）を読むアプリと、`route.*` の reducer を持つアプリは、URL を読むルータを含む。
 
 宣言したフォールバックは tile を描画するので、`X` は tile であり、**`/404` をリダイレクトにはできない**。`"/404" ->> "/"` は [E0001](./errors.md#e0001-404-is-redirect-404-in-sub-routes-404-spelling-no-route)（`404-is-redirect`）で、リダイレクトの位置で報告される：
 
@@ -359,7 +361,7 @@ link(to="/todos/abc-123") {
 
 ## 3.9 スクロール復元
 
-戻る・進むは、着いた URL（パス・クエリ・ハッシュ）を離れたときのスクロール位置へ戻り、それ以外でルートに入る移動はトップへスクロールする。デフォルトで有効。
+戻る・進むは、着いた URL（パス・クエリ・ハッシュ）を離れたときのスクロール位置へ戻り、それ以外でルートに入る移動はトップへスクロールする。デフォルトで有効。1 ページだけのアプリ（[§3.1.3](#_3-1-3-404-is-reserved)）は自分では移動しないので、履歴のエントリは置かれたページのものであり、それぞれのスクロール位置はブラウザに任せる。
 
 無効化したい tile：
 
@@ -428,7 +430,11 @@ type SessionId = nominal Text
 slot session : Option(SessionId) = None
 slot loginRedirect : Option(Text) = None
 
-effect loadSession cap=storage.read in=Unit out=Option(SessionId) policy=once
+effect loadSession cap=storage.read
+                   in=Unit
+                   out=Result(Option(SessionId), Text)
+                   policy=once
+                   map-request={key: "session", decode: Decoder.Json(SessionId)}
 
 reducer boot
     on=app.start
