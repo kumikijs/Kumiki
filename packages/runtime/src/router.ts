@@ -441,7 +441,10 @@ function buildPath(x: NavInput): string {
   return p;
 }
 
-/** What tells `target` from this app: its scheme where it has no origin (`mailto:`), and its path where it has the page's. */
+/**
+ * What tells `target` from this app: its scheme where it has no origin (`mailto:`), and its path
+ * too where it has the page's.
+ */
 function placeOf(target: URL): string {
   if (target.origin === "null") return target.protocol;
   return onPageOrigin(target) ? target.origin + target.pathname : target.origin;
@@ -449,9 +452,10 @@ function placeOf(target: URL): string {
 
 /**
  * The router serves a target on the page's origin, below the app's base path. Another is left to
- * the browser only where `external` says so, since a reducer may have computed it from what a visitor sent:
- * the document navigates there, `navigate` as `location.assign` and `navigate-replace` as
- * `location.replace` do. A scheme no link is followed to either is refused with or without it.
+ * the browser only where `external` says so, since a reducer may have computed it from what a
+ * visitor sent: the document navigates there, `navigate` as `location.assign` and
+ * `navigate-replace` as `location.replace` do. A scheme no link is followed to either is refused
+ * with or without it.
  * A refusal is the effect's `err`.
  */
 function go(app: AppShape, nav: NavContext, x: NavInput, replace: boolean): void {
