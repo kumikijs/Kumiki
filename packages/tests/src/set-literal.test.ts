@@ -179,7 +179,7 @@ test emits-the-set = reducer-test emitSave
   it("is built as a Set in a mocked result", async () => {
     expect(
       await runTests(
-        `effect load cap=storage.read in=Unit out=Result(Set(Text), Text)
+        `effect load cap=storage.read in=Unit out=Result(Set(Text), Text) map-request={key: "k"}
 slot seen : Int = 0
 reducer ask on=ui.click(Go) do= emit load()
 reducer loaded on=load.ok($s) do= seen := $s.size

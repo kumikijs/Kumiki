@@ -21,9 +21,12 @@ function refusalsOf(src: string): Pointed[] {
 }
 
 const retry = (policy: string): string =>
-  withButtonApp(`effect e cap=http.get in=Unit out=Result(Text, HttpError) retry=${policy}`, {
-    caps: "http.get",
-  });
+  withButtonApp(
+    `effect e cap=http.get in=Unit out=Result(Text, HttpError) map-request={url: "/x"} retry=${policy}`,
+    {
+      caps: "http.get",
+    },
+  );
 
 const propertyTest = (count: string): string =>
   withTest(`    property-test
@@ -39,9 +42,12 @@ tile App = box(text("hi")) {motion: "Fade"}`);
 const MOTION_AT = "motion Fade = {keyframes: {from: {opacity: 0}, to: {opacity: 1}}, ";
 
 const policy = (window: string): string =>
-  withButtonApp(`effect e cap=http.get in=Unit out=Result(Text, HttpError) policy=${window}`, {
-    caps: "http.get",
-  });
+  withButtonApp(
+    `effect e cap=http.get in=Unit out=Result(Text, HttpError) map-request={url: "/x"} policy=${window}`,
+    {
+      caps: "http.get",
+    },
+  );
 
 const timer = (interval: string): string =>
   withButtonApp(`slot c : Int = 0\nreducer tick on=timer(${interval}) do= c := c + 1`);

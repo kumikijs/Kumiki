@@ -1000,15 +1000,17 @@ tile App = column(text("x"))`);
     "Mood.show",
     "Point.show",
     "None.is-none",
-    "Some.show",
-    "Ok.show",
-    "Err.show",
   ])("%s reads the value of the tag", (read) => {
     expect(codesOf(program(read))).toEqual([]);
   });
 
-  it("holds a tag to the payload its member is read from", () => {
-    expect(messagesOf("Green.show")).toEqual(['Variant "Green" carries 1 payload(s) but got 0']);
+  it.each([
+    "Green",
+    "Some",
+    "Ok",
+    "Err",
+  ])("holds %s to the payload its member is read from", (tag) => {
+    expect(messagesOf(`${tag}.show`)).toEqual([`Variant "${tag}" carries 1 payload(s) but got 0`]);
   });
 
   it("reads Stamp() as a value, as it is without a member", () => {
