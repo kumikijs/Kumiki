@@ -9,12 +9,7 @@ import {
 } from "../assignable.ts";
 import type { Expr, Lvalue, NumberLiteral, Pos, TypeExpr } from "../ast.ts";
 import { numberLiteral } from "../ast.ts";
-import {
-  BUILTIN_EFFECTS,
-  builtinFieldOmittable,
-  declaresNoInput,
-  REDUCER_REF,
-} from "../capabilities.ts";
+import { BUILTIN_EFFECTS, declaresNoInput, REDUCER_REF } from "../capabilities.ts";
 import { isPrimTypeName, STDLIB_TYPES } from "../stdlib-types.ts";
 import { type Ctx, hasError, type KumikiError, type SymbolTable } from "./context.ts";
 import { fits, letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
@@ -843,7 +838,7 @@ export function emitArityError(
   };
 }
 
-type Omittable = (field: { readonly name: string; readonly type: TypeExpr }) => boolean;
+export type Omittable = (field: { readonly name: string; readonly type: TypeExpr }) => boolean;
 
 export function effectInput(
   name: string,
@@ -856,7 +851,7 @@ export function effectInput(
   return {
     cap: builtin.cap,
     inType: builtin.inType,
-    omittable: (f) => builtinFieldOmittable(builtin, f),
+    omittable: (f) => Object.hasOwn(builtin.defaults, f.name),
   };
 }
 

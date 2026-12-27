@@ -35,7 +35,7 @@ import {
   testSections,
   type WrittenSection,
 } from "../test-sections.ts";
-import { checkAgainst, effectInput, emitArityError } from "./against.ts";
+import { checkAgainst, effectInput, emitArityError, type Omittable } from "./against.ts";
 import {
   bindLocal,
   type Ctx,
@@ -791,10 +791,10 @@ function checkEventPayload(
   const written = el === undefined ? payload : recordFieldsOf(el);
   for (const f of written) {
     // `PanicInfo` and `RouteErrorInfo` share a field's type, so it is checked once.
-    const types = new Map<string, TypeExpr>();
+    const types = new Map<string, { type: TypeExpr; omittable?: Omittable | undefined }>();
     for (const { fields } of records) {
       const field = fields.find((d) => d.name === f.name);
-      if (field) types.set(typeToString(field.type), field.type);
+      if (field) types.set(typeToString(field.type), { type: field.type });
     }
     let named = types.size > 0;
     for (const o of outcomes) {
@@ -802,9 +802,13 @@ function checkEventPayload(
       if (position === -1) continue;
       named = true;
       const type = o.types[position];
-      if (type && readsPosition(o, position)) types.set(typeToString(type), type);
+      if (!type || !readsPosition(o, position)) continue;
+      const omittable = position === 1 ? effectInput(o.on.effect, sym)?.omittable : undefined;
+      types.set(typeToString(type), { type, omittable });
     }
-    for (const type of types.values()) checkAgainst(f.value, type, sym, errors, ctx);
+    for (const { type, omittable } of types.values()) {
+      checkAgainst(f.value, type, sym, errors, ctx, { omittable });
+    }
     if (!named && !(anyField && f.name !== "el")) {
       errors.push({
         code: "E0108",
