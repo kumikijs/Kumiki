@@ -397,10 +397,9 @@ describe("the standard library names everywhere else", () => {
 });
 
 describe("the primitive and constructor names everywhere else", () => {
+  const ofTwo: ReadonlySet<string> = new Set(["Map", "Result", "Tuple"]);
   const use = (n: string): string =>
-    BUILTIN_TYPE_CONSTRUCTORS.has(n)
-      ? `${n}(${n === "Map" || n === "Result" ? "Text, Int" : "Int"})`
-      : n;
+    BUILTIN_TYPE_CONSTRUCTORS.has(n) ? `${n}(${ofTwo.has(n) ? "Text, Int" : "Int"})` : n;
   const positions = (n: string): [string, string][] => {
     const lower = `${n.charAt(0).toLowerCase()}${n.slice(1)}`;
     return [
