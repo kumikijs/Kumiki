@@ -10,6 +10,7 @@ import {
 } from "../capabilities.ts";
 import { primType } from "../stdlib-types.ts";
 import { type UnkeyedPart, unkeyedPart } from "../unkeyed-part.ts";
+import { checkAnswerType } from "./answer-type.ts";
 import { type Ctx, type KumikiError, pureScope, type SymbolTable } from "./context.ts";
 import { checkExpr } from "./expr.ts";
 import { inferType } from "./infer.ts";
@@ -102,7 +103,10 @@ export function checkEffect(eff: EffectDef, sym: SymbolTable, errors: KumikiErro
   resolveType(eff.inType, sym, errors);
   const unresolved = errors.length;
   resolveType(eff.outType, sym, errors);
-  if (errors.length === unresolved) checkHttpFailure(eff, sym, errors);
+  if (errors.length === unresolved) {
+    checkHttpFailure(eff, sym, errors);
+    checkAnswerType(eff, sym, errors, eff.mapRequest && effectScope(eff, sym, eff.mapRequest));
+  }
   if (eff.cap === "http.cancel") {
     const inOk = eff.inType.kind === "TypePrim" && eff.inType.name === "EffectId";
     const outOk = eff.outType.kind === "TypePrim" && eff.outType.name === "Unit";

@@ -109,6 +109,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0304` | no | Where the derived value should be computed — a `fn`, or a reducer that runs once on entry — is user intent. |
 | `E0306` | no | Rewriting `E` to `Text` is mechanical, but every `.err` read written to the old `E` (`$e.message`, `$e.code`) then needs rewriting to the message, and what the program wanted from those fields is user intent. |
 | `E0307` | no | Rewriting `out=` to `Result(T, HttpError)` is mechanical, but every test mock written to the old `E` (`err("boom")` for a `Text`) then needs rewriting to an `HttpError`, and what the program meant its own `E` to carry is user intent. |
+| `E0310` | no | The message gives the `out=` that takes the answer, but whether the `out=` or the `decode` is the mistake is user intent, and every `.ok` read of the old type then needs rewriting. |
 | `E0714` | yes | Rename the key to the section the message suggests, from the closed list of the test's kind and clause. The diagnostic carries that section in `nearestSection`, and there is no patch without it: when no section is close or two are equally close, when the key is a longer name that begins with a section's (`slots-not`), when it is a section of the test's other clause, when the clause already writes that section or misspells it twice, and when it would put `panic` beside another section. A rename that shows the checker an error inside the section is left out, with the skip reason `e0714-section-has-errors`, and the rest of the patches are written. |
 | Others | no | Not currently auto-repairable (open an issue if a common shape emerges). |
 
@@ -972,7 +973,7 @@ A `Decoder` is the other handle ([Standard Library §2.1.3](./stdlib.md#_2-1-3-d
 
 A `Map` key or a `Set` element whose type is or holds a `Decoder` is this error too, where the type is written: a key keeps none of the check a `Decoder.Json(T)` is, so the one read back from `keys` or `to-list` is not the one put in, and handed on as a `decode` it decodes by none ([Standard Library §2.2.2](./stdlib.md#_2-2-2-set-t)). `Set(Decoder)` is reported at its `Decoder`, `Map({d: Decoder}, Int)` at its key type, and a generic applied to one at the application when its body keys by the parameter — `Bag(Decoder)` for a `type Bag(T) = Set(T)`. A body that keys by a `Decoder` itself is reported in the definition, once. A Map literal keyed by a `Decoder`, as `{Decoder.Text: 1}`, is reported at its first such key where no declared type judges the literal. Where one does, that type's own report stands alone: a `Map(Decoder, Int)` is refused where it is written, and a `Map(Text, Int)` gives the key `Expected Text but got Decoder`.
 
-A handle, an `EffectId` or a `Decoder`, anywhere in the type a `Decoder.Json(T)` decodes is this error too: a JSON body holds data, and a handle is what only the runtime makes — an `EffectId` names one dispatched effect, and a `Decoder` is a check the compiler builds — so no body decodes into one ([HTTP §6.1.4](./http.md#_6-1-4-the-decoder-type)). Each one `T` writes is reported once, where it is written: `Decoder.Json(Decoder)`, `Decoder.Json(EffectId)` and `Decoder.Json({d: Decoder})` at the handle, the same inside a `List`, an `Option`, a `Map`'s value, a `Tuple` or a `Result`, and an alias or a generic that holds one at its name — `Holder` for a `type Holder = {d: Decoder}`, `Box(EffectId)` for a `type Box(T) = {v: T}`. A `Map` key or a `Set` element holding a `Decoder` there gets the key's report above, alone; one that is or holds an `EffectId`, which a key may be elsewhere, is reported here, as `Map(EffectId, Int)` at its `EffectId`.
+A handle, an `EffectId` or a `Decoder`, anywhere in the type a `Decoder.Json(T)` decodes is this error too: a JSON body holds data, and a handle is what only the runtime makes — an `EffectId` names one dispatched effect, and a `Decoder` is a check the compiler builds — so no body decodes into one ([HTTP §6.1.4](./http.md#_6-1-4-the-decoder-type)). Each one `T` writes is reported once, where it is written: `Decoder.Json(Decoder)`, `Decoder.Json(EffectId)` and `Decoder.Json({d: Decoder})` at the handle, the same inside a `List`, an `Option`, a `Map`'s value, a `Tuple` or a `Result`, and an alias or a generic that holds one at its name — `Holder` for a `type Holder = {d: Decoder}`, `Box(EffectId)` for a `type Box(T) = {v: T}`. A `Map` key or a `Set` element holding a `Decoder` there gets the key's report above, alone; one that is or holds an `EffectId`, which a key may be elsewhere, is reported here, as `Map(EffectId, Int)` at its `EffectId`. The `.ok` type an `out=` declares on a capability whose built-in handler reads or sends data is held to the same rule: `out=Result(Option(EffectId), Text)` on `storage.read` is reported at its `EffectId`.
 
 > `Operator "<op>" cannot be applied to EffectId — only "==" / "!=" are defined`
 >
@@ -2101,6 +2102,34 @@ effect load cap=storage.read in=Text out=Result(Option(Int), Text)
 Each branch of an `if` or `match` and the body of a `let` is a request of its own. A field the request does not have is [E0215](#e0215-unknown-record-field), which lists the fields it has, so `{urll: $1}` is that error alone, and a field that is there with the wrong type is [E0201](#e0201-type-mismatch). A request whose type is not known here, such as a map literal with a computed key, is left to the handler, and so is a `Map` that may hold the field, since it runs as the object a record does. A `storage.write` or `session.write` with no `key` is [E0308](#e0308-not-a-storage-write).
 
 **Fix**: Write a `map-request` that names the field: `map-request={key: $1, decode: Decoder.Json(Int)}`, or `map-request={url: "/api/notes/" + $1, decode: Decoder.Json(Note)}`. An effect whose input is the request itself declares the field in its `in=`: `in={key: Text, decode: Decoder}`.
+
+### E0310 `wrong-answer-type`
+
+An effect's `out=` declares an `.ok` that the built-in handler of its capability does not give. `.ok($v, _)` binds `$v` as the type `out=` declares ([Positional Binding](./language.md#_1-6-5-positional-binding)), so an `Int` declared over `Decoder.Text` type-checks everywhere it is read, and `n + 1` on a body of `7` shows `71`. What each handler gives:
+
+| capability | `.ok` |
+|---|---|
+| `http.get`, `http.post`, `http.put`, `http.patch`, `http.delete` | what the `decode` delivers |
+| `storage.read`, `session.read`, `indexed.read` with a `key` | an `Option` of what the `decode` delivers, `None` when nothing is stored under the key |
+| `indexed.read` with no `key` | a `List` of the records it reads |
+| `storage.write`, `session.write`, `indexed.write`, `indexed.delete` | `Unit` |
+
+`Decoder.Json(T)` delivers a `T`, `Decoder.Text` a `Text`, `Decoder.Bytes` a `Bytes` and `Decoder.None` a `Unit` ([The Decoder Type](./http.md#_6-1-4-the-decoder-type)).
+
+```kumiki
+effect avatar cap=http.get in=Url out=Result(Text, HttpError)
+              map-request={url: $1, decode: Decoder.Bytes}
+effect draft  cap=storage.read in=Text out=Result(Draft, Text)
+              map-request={key: $1, decode: Decoder.Json(Draft)}
+```
+
+> `effect "avatar" declares its answer as Text, but http.get with Decoder.Bytes answers Bytes — declare out=Result(Bytes, HttpError)`
+>
+> `effect "draft" declares its answer as Draft, but storage.read answers an Option, None when nothing is stored under the key — declare out=Result(Option(Draft), Text)`
+
+An answer that is no `Option`, `List` or `Unit` where the handler gives one is reported at the `out=`, with or without a `decode`. Otherwise each decoder a literal request writes is held to the `out=`, and reported where it is written: in each branch of an `if` or `match` that yields the request or its `decode`, and in the argument of an `emit` of an effect with no `map-request`. A decoder a name holds or a `fn` answers is not read, nor is a request a `fn` builds. A type that is reported for what it is, such as one naming a type nothing declares, is not held to the other.
+
+**Fix**: Declare the `out=` the message gives, and read the `Option` a read by key answers with `match` or `.get-or(…)`; or write the decoder that delivers the type declared.
 
 ## E04xx — Motion
 

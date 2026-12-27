@@ -150,6 +150,7 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | [E0307](./errors.md#e0307-err-type-not-http-error) | `err-type-not-http-error` | effect | http |
 | [E0308](./errors.md#e0308-not-a-storage-write) | `not-a-storage-write` | effect | http |
 | [E0309](./errors.md#e0309-incomplete-request) | `incomplete-request` | effect | http |
+| [E0310](./errors.md#e0310-wrong-answer-type) | `wrong-answer-type` | effect | http |
 | [E0401](./errors.md#e0401-motion-unknown-property) | `motion-unknown-property` | tile | style |
 | [E0402](./errors.md#e0402-motion-invalid-timing) | `motion-invalid-timing` | tile | style |
 | [E0403](./errors.md#e0403-motion-malformed) | `motion-malformed` | tile | style |

@@ -11,6 +11,7 @@ import type { Expr, Lvalue, NumberLiteral, Pos, TypeExpr } from "../ast.ts";
 import { numberLiteral } from "../ast.ts";
 import { BUILTIN_EFFECTS, declaresNoInput, REDUCER_REF } from "../capabilities.ts";
 import { isPrimTypeName, STDLIB_TYPES } from "../stdlib-types.ts";
+import { checkEmittedDecodes } from "./answer-type.ts";
 import { readsCapitalisedName } from "./capitalised-names.ts";
 import { type Ctx, hasError, type KumikiError, type SymbolTable } from "./context.ts";
 import { fits, letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
@@ -819,6 +820,8 @@ export function checkEmitTarget(
   checkPathParams(effect, arg, errors);
   if (cap !== null && !sym.effects.get(effect)?.mapRequest) {
     checkEmittedRequest(arg, cap, sym, errors, ctx);
+    const declared = sym.effects.get(effect);
+    if (declared) checkEmittedDecodes(arg, declared, sym, errors, ctx);
   }
 }
 

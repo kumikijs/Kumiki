@@ -90,6 +90,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 | `E0304` | なし | 導出値をどこで計算するか（`fn` か、入場時に 1 度だけ走る reducer か）はユーザの意図である。 |
 | `E0306` | なし | `E` を `Text` に書き換えること自体は機械的だが、古い `E` に合わせて書かれた `.err` の読み取り（`$e.message`、`$e.code`）もメッセージに合わせて書き直す必要があり、それらのフィールドで何を得たかったかはユーザの意図である。 |
 | `E0307` | なし | `out=` を `Result(T, HttpError)` に書き換えること自体は機械的だが、古い `E` に合わせて書かれたテストの mock（`Text` に対する `err("boom")`）も `HttpError` に書き直す必要があり、プログラムが自身の `E` に何を持たせたかったかはユーザの意図である。 |
+| `E0310` | なし | メッセージは答えを受け取れる `out=` を示すが、間違っているのが `out=` と `decode` のどちらかはユーザの意図であり、古い型に合わせて書かれた `.ok` の読み取りも書き直す必要がある。 |
 | `E0210` | なし | 型引数の追加はユーザの意図の合成であり、静的修復の外側にある。 |
 | `E0714` | あり | キーを、メッセージが提案するセクションに書き換える。候補はテストの種別と節ごとの閉じた一覧である。診断はそのセクションを `nearestSection` に持ち、これがなければ修正を出さない：近いセクションがないか同じ近さのものが 2 つあるとき、キーがセクションの名前で始まるもっと長い名前（`slots-not`）であるとき、キーがテストのもう一方の節のセクションであるとき、その節がそのセクションをすでに書いているか 2 度綴り間違えているとき、`panic` が別のセクションと並ぶことになるとき。書き換えによってセクションの中のエラーがチェッカーに見えるようになるなら、その書き換えだけをスキップ理由 `e0714-section-has-errors` で外し、残りのパッチを書き込む。 |
 | その他 | なし | 現時点では自動修復の対象外（よくある形が見つかれば issue を立てること）。 |
@@ -930,7 +931,7 @@ property-test の invariant では、連鎖して書く `.run-reducer(name)` の
 
 型が `Decoder` である、または `Decoder` を持つ `Map` のキーや `Set` の要素も、その型が書かれた位置でこのエラーになる：キーは `Decoder.Json(T)` であるチェックを何も保たないので、`keys` や `to-list` から読み戻したものは入れたものではなく、`decode` として渡すとどの decode も行わない（[標準ライブラリ §2.2.2](./stdlib.md#_2-2-2-set-t)）。`Set(Decoder)` はその `Decoder` の位置で、`Map({d: Decoder}, Int)` はキーの型の位置で報告され、`Decoder` に適用されたジェネリックは、その本体がパラメータでキーを作るとき適用の位置で報告される — `type Bag(T) = Set(T)` に対する `Bag(Decoder)`。本体そのものが `Decoder` でキーを作るものは定義の中で 1 回報告される。`{Decoder.Text: 1}` のように `Decoder` をキーとする Map リテラルは、宣言された型がそのリテラルを判定しない位置では、そのような最初のキーの位置で報告される。判定する位置では、その型自身の報告だけが残る：`Map(Decoder, Int)` は書かれた位置で拒否され、`Map(Text, Int)` はキーに `Expected Text but got Decoder` を与える。
 
-`Decoder.Json(T)` が decode する型の中のどこにあるハンドル（`EffectId` か `Decoder`）もこのエラーになる：JSON の本文はデータを持ち、ハンドルはランタイムだけが作るもの —— `EffectId` は 1 つの dispatch された effect を指し、`Decoder` はコンパイラが組み立てるチェックである —— なので、どの本文もそれには decode されない（[HTTP §6.1.4](./http.md#_6-1-4-decoder-型)）。`T` が書く 1 つ 1 つが、書かれた位置で 1 回ずつ報告される：`Decoder.Json(Decoder)`・`Decoder.Json(EffectId)`・`Decoder.Json({d: Decoder})` はそのハンドルの位置で、`List`・`Option`・`Map` の値・`Tuple`・`Result` の中でも同じであり、ハンドルを持つエイリアスやジェネリックはその名前の位置で報告される — `type Holder = {d: Decoder}` に対する `Holder`、`type Box(T) = {v: T}` に対する `Box(EffectId)`。そこで `Decoder` を持つ `Map` のキーや `Set` の要素には、上記のキーの報告だけが残る。`EffectId` である、または `EffectId` を持つキーは、ほかの位置ではキーになれるので、ここで報告される：`Map(EffectId, Int)` はその `EffectId` の位置で報告される。
+`Decoder.Json(T)` が decode する型の中のどこにあるハンドル（`EffectId` か `Decoder`）もこのエラーになる：JSON の本文はデータを持ち、ハンドルはランタイムだけが作るもの —— `EffectId` は 1 つの dispatch された effect を指し、`Decoder` はコンパイラが組み立てるチェックである —— なので、どの本文もそれには decode されない（[HTTP §6.1.4](./http.md#_6-1-4-decoder-型)）。`T` が書く 1 つ 1 つが、書かれた位置で 1 回ずつ報告される：`Decoder.Json(Decoder)`・`Decoder.Json(EffectId)`・`Decoder.Json({d: Decoder})` はそのハンドルの位置で、`List`・`Option`・`Map` の値・`Tuple`・`Result` の中でも同じであり、ハンドルを持つエイリアスやジェネリックはその名前の位置で報告される — `type Holder = {d: Decoder}` に対する `Holder`、`type Box(T) = {v: T}` に対する `Box(EffectId)`。そこで `Decoder` を持つ `Map` のキーや `Set` の要素には、上記のキーの報告だけが残る。`EffectId` である、または `EffectId` を持つキーは、ほかの位置ではキーになれるので、ここで報告される：`Map(EffectId, Int)` はその `EffectId` の位置で報告される。データを読む、または送る組み込みハンドラを持つ capability で `out=` が宣言する `.ok` の型にも同じ規則が当てはまる：`storage.read` の `out=Result(Option(EffectId), Text)` はその `EffectId` の位置で報告される。
 
 > `Operator "<op>" cannot be applied to EffectId — only "==" / "!=" are defined`
 >
@@ -2059,6 +2060,34 @@ effect load cap=storage.read in=Text out=Result(Option(Int), Text)
 `if` や `match` の各分岐と `let` の本体は、それぞれが 1 つのリクエストである。リクエストに無いフィールドは、あるフィールドを列挙する [E0215](#e0215-unknown-record-field) になるので、`{urll: $1}` はそのエラーだけになる。フィールドはあるが型が違うものは [E0201](#e0201-type-mismatch) である。キーを計算するマップリテラルのように、ここで型の分からないリクエストはハンドラに任せる。そのフィールドを持ちうる `Map` も、実行時にはレコードと同じオブジェクトなのでハンドラに任せる。`key` の無い `storage.write` と `session.write` は [E0308](#e0308-not-a-storage-write) である。
 
 **修正**：そのフィールドを名指す `map-request` を書く。`map-request={key: $1, decode: Decoder.Json(Int)}` や `map-request={url: "/api/notes/" + $1, decode: Decoder.Json(Note)}` のようにする。入力がリクエストそのものである effect は、`in=` でそのフィールドを宣言する：`in={key: Text, decode: Decoder}`。
+
+### E0310 `wrong-answer-type`
+
+effect の `out=` が、その capability の組み込みハンドラが渡さない `.ok` を宣言している。`.ok($v, _)` は `$v` を `out=` が宣言する型で束縛する（[位置束縛](./language.md#_1-6-5-positional-binding)）ので、`Decoder.Text` に対して `Int` を宣言すると、それを読むどの位置でも型検査を通り、本文が `7` のとき `n + 1` は `71` と表示される。各ハンドラが渡すものは次のとおり：
+
+| capability | `.ok` |
+|---|---|
+| `http.get`・`http.post`・`http.put`・`http.patch`・`http.delete` | `decode` が渡すもの |
+| `storage.read`・`session.read`・`key` を持つ `indexed.read` | `decode` が渡すものの `Option`。そのキーに何も保存されていなければ `None` |
+| `key` を持たない `indexed.read` | 読んだレコードの `List` |
+| `storage.write`・`session.write`・`indexed.write`・`indexed.delete` | `Unit` |
+
+`Decoder.Json(T)` は `T`、`Decoder.Text` は `Text`、`Decoder.Bytes` は `Bytes`、`Decoder.None` は `Unit` を渡す（[Decoder 型](./http.md#_6-1-4-decoder-型)）。
+
+```kumiki
+effect avatar cap=http.get in=Url out=Result(Text, HttpError)
+              map-request={url: $1, decode: Decoder.Bytes}
+effect draft  cap=storage.read in=Text out=Result(Draft, Text)
+              map-request={key: $1, decode: Decoder.Json(Draft)}
+```
+
+> `effect "avatar" declares its answer as Text, but http.get with Decoder.Bytes answers Bytes — declare out=Result(Bytes, HttpError)`
+>
+> `effect "draft" declares its answer as Draft, but storage.read answers an Option, None when nothing is stored under the key — declare out=Result(Option(Draft), Text)`
+
+ハンドラが `Option`・`List`・`Unit` を渡すところでそうでない型を宣言すると、`decode` の有無にかかわらず `out=` の位置で報告される。それ以外では、リテラルのリクエストが書く decoder の 1 つ 1 つを `out=` と照合し、decoder が書かれた位置で報告する。リクエストやその `decode` を生む `if` や `match` の各分岐と、`map-request` を持たない effect への `emit` の引数も対象になる。名前が持つ decoder、`fn` が返す decoder、`fn` が組み立てるリクエストは読まない。どこにも宣言されていない型を名指すものなど、それ自体が報告される型は、もう一方とは照合しない。
+
+**修正**：メッセージが示す `out=` を宣言し、キー指定の read が返す `Option` を `match` か `.get-or(…)` で読む。または、宣言した型を渡す decoder を書く。
 
 ## E04xx — モーション
 

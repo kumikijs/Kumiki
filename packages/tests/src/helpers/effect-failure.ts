@@ -6,7 +6,7 @@ import { mountApp, waitUntil } from "./dom.ts";
  */
 export const failingAtBoot = (cap: string, mapRequest: string, clauses = ""): string => `
 slot problem : Text = ""
-effect run cap=${cap} in=Unit out=Result(Unit, Text)
+effect run cap=${cap} in=Unit out=Result(${cap.endsWith(".read") ? "Option(Text)" : "Unit"}, Text)
     map-request=${mapRequest} ${clauses}
 reducer boot   on=app.start      do= emit run()
 reducer failed on=run.err($e, _) do= problem := $e
