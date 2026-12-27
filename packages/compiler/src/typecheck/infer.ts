@@ -484,6 +484,8 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
       return container("Map", [k ?? unknownType(e.pos), v ?? unknownType(e.pos)], e.pos);
     }
     case "Variant": {
+      // A payload count no declaring union gives leaves the type undecided; `checkExpr` reports it.
+      if (!payloadCounts(e.name, sym).includes(e.payload.length)) return null;
       const payloads = e.payload.map((p) => inferType(p, sym, ctx) ?? unknownType(e.pos));
       const builtin = builtinTagType(e.name, payloads[0] ?? unknownType(e.pos), e.pos);
       if (builtin === null) return ownTagType(e.name, payloads, sym, e.pos);
@@ -549,15 +551,13 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
 
 // A tag one union declares, the program's or the standard library's, is a value of that union. A
 // tag two or more unions declare is a value of the union of that variant alone, carrying the
-// payloads written, which lands in each union whose variant holds it (language.md, Syntax). A
-// payload count no declaring union gives leaves the type undecided; `checkExpr` reports it.
+// payloads written, which lands in each union whose variant holds it (language.md, Syntax).
 function ownTagType(
   tag: string,
   payloads: readonly TypeExpr[],
   sym: SymbolTable,
   pos: Pos,
 ): TypeExpr | null {
-  if (!payloadCounts(tag, sym).includes(payloads.length)) return null;
   const unions = sym.unionsByTag.get(tag) ?? [];
   const [union] = unions;
   if (union === undefined) return null;

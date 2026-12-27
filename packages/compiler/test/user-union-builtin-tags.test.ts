@@ -272,6 +272,15 @@ describe("a built-in tag with a payload count no union gives it, where no type i
     ["a payload of its own", "b := Some(Ok).is-some", "Ok", "1", 0],
     ["a let with a payload too many", "let v = Some(1, 2)\nb := v.is-some", "Some", "1", 2],
     ["a None with a payload", "let v = None(1)\nb := v.is-none", "None", "0", 1],
+    ["a let written to a slot", "let v = Some\nn := v", "Some", "1", 0],
+    ["an arithmetic operand", "n := Some + 1", "Some", "1", 0],
+    [
+      "a subject an arm of as many binds takes",
+      "n := match Some(1, 2) with | Some(x, y) -> x + y | _ -> 0",
+      "Some",
+      "1",
+      2,
+    ],
   ])("is E0213 in %s", (_where, body, tag, declared, got) => {
     expect(errors(program(slots, body))).toEqual([count(tag, declared, got)]);
   });
