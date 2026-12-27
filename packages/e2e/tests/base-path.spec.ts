@@ -74,6 +74,10 @@ for (const [how, serve] of [
 
       await page.reload();
       await expect(page.getByRole("heading", { name: "Item 42" })).toBeVisible();
+      // What an `image(src="logo.png")` on this page asks for.
+      expect(await page.evaluate(() => new URL("logo.png", document.baseURI).href)).toBe(
+        `${url}/my-app/logo.png`,
+      );
 
       await page.goBack();
       await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();

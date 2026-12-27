@@ -353,8 +353,16 @@ export type HoldLeave = (close: () => void) => ((outcome: "yes" | "no") => void)
 export type CloseOnDispose = (close: () => void) => () => void;
 
 export type RoutingImpl = {
-  /** Every path the router takes and answers is below `base`, the path the app is served under. */
-  createRouter(mode: "history" | "memory" | undefined, initialPath?: string, base?: string): Router;
+  /**
+   * Every path the router takes and answers is below `base`, the path the app is served under.
+   * `routes` say whether a page outside it is one the app is not at.
+   */
+  createRouter(
+    mode: "history" | "memory" | undefined,
+    initialPath?: string,
+    base?: string,
+    routes?: AppShape["routes"],
+  ): Router;
   parseLocation(routes: AppShape["routes"], loc: LocationLike): ParsedRoute;
   /** The route `parseLocation` reads for a location no entry matches: `/404` at that location. */
   notFound(loc: LocationLike): ParsedRoute;

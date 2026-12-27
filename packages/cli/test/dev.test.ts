@@ -257,11 +257,12 @@ app A caps=[telemetry.track] routes={"/" -> App, "/404" -> App} init=[]
     await start({ base: "/my-app/", episodeLog: logFile });
     const under = new URL("/my-app/", baseUrl);
     const html = await (await fetch(under)).text();
-    const client = new DOMParser()
-      .parseFromString(html, "text/html")
+    const page = new DOMParser().parseFromString(html, "text/html");
+    const client = page
       .querySelector<HTMLScriptElement>('script[src*="kumiki-dev"]')
       ?.getAttribute("src");
     expect(client).toBe("/my-app/@kumiki-dev/client.ts");
+    expect(page.querySelector("base")?.getAttribute("href")).toBe("/my-app/");
     const code = await (await fetch(new URL(client ?? "", baseUrl))).text();
     const appUrl = /from "([^"]*app\.kumiki[^"]*)"/.exec(code)?.[1] ?? "";
     expect(appUrl.startsWith("/my-app/")).toBe(true);

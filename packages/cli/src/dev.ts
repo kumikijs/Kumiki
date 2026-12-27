@@ -196,6 +196,7 @@ function kumikiDevPlugin(opts: InternalOptions): Plugin {
     transformIndexHtml(_html, { server }) {
       const base = server?.config.base ?? "/";
       return [
+        { tag: "base", attrs: { href: base }, injectTo: "head-prepend" },
         {
           tag: "script",
           attrs: { type: "module", src: `${base}${VIRTUAL_CLIENT_ID.slice(1)}` },

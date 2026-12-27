@@ -2,6 +2,8 @@
 // target the same way. A subpath of its own, so the compiler does not evaluate the whole runtime
 // to reach it.
 
+import type { AppShape } from "./core.ts";
+
 /** A router location has no origin of its own, and `.invalid` (RFC 2606) is one no real target can name. */
 export const BASE_ORIGIN = "http://router.invalid";
 
@@ -85,11 +87,11 @@ export function keptAPath(path: string): string {
 
 /**
  * The base path `base` names, as `location` spells it and without the slash at its end, so a path of
- * the app follows it: `""` for the root of the origin. Of a URL, as a CDN's, it is the path, and a
- * relative base (`./`) names none, so it is the root.
+ * the app follows it: `""` for the root of the origin. A relative base (`./`) names no path, and a
+ * URL naming an origin says where a CDN has the assets and not where the page is, so both are the root.
  */
 export function basePath(base = "/"): string {
-  if (base === "/") return "";
+  if (base === "/" || leavesOrigin(base)) return "";
   return new URL(base, BASE_ORIGIN).pathname.replace(/\/+$/, "");
 }
 
@@ -99,6 +101,15 @@ export function pathBelow(base: string, pathname: string): string | null {
   if (base === "") return pathname;
   if (pathname === base) return "/";
   return pathname.startsWith(`${base}/`) ? pathname.slice(base.length) : null;
+}
+
+/**
+ * Whether `routes` are one page at every path, its `/404` page included, as the compiler writes them
+ * for an app with nothing that moves between pages. No path is outside the base of such an app: a
+ * page of someone else's embeds it.
+ */
+export function isOnePage(routes: AppShape["routes"]): boolean {
+  return new Set(routes?.map((r) => ("tile" in r ? r.tile : r))).size === 1;
 }
 
 /** What is wrong with `pathname` being where an app served under `base` is. */

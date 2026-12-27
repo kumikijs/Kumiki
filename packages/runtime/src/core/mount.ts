@@ -676,7 +676,7 @@ export function mountCore(
       app,
       slots: slotValues,
       routing,
-      router: routing.createRouter(options.router, options.initialPath, base),
+      router: routing.createRouter(options.router, options.initialPath, base, app.routes),
       root: target,
       fireRouteEvent,
       render,

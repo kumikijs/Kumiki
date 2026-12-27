@@ -23,6 +23,7 @@ tile Links  = row(
     link(to="/ja/概要", text="overview"),
     link(to="/../about", text="above"),
     link(to="?tab=2", text="tab"),
+    link(to="#team", text="team"),
     link(to="${INSIDE}", text="spelled out"),
     link(to="${OUTSIDE}", text="elsewhere"),
     link(to="https://example.com/about", text="another site"),
@@ -80,16 +81,17 @@ describe("an app served under a base path", () => {
     expect(urlNow()).toBe(at);
   });
 
-  it.each([
-    [BASE],
-    ["/my-app"],
-    ["my-app"],
-    ["https://cdn.example.com/my-app/"],
-  ])("takes the base written %j", async (base) => {
+  it.each([[BASE], ["/my-app"], ["my-app"]])("takes the base written %j", async (base) => {
     expect((await open("/my-app/about", { base })).textContent).toContain("about page");
   });
 
-  it.each([["/"], [""], ["./"]])("is at the root of its origin for %j", async (base) => {
+  it.each([
+    ["/"],
+    [""],
+    ["./"],
+    ["https://cdn.example.com/my-app/"],
+    ["//cdn.example.com/my-app/"],
+  ])("is at the root of its origin for %j", async (base) => {
     const root = await open("/about", { base });
     expect(root.textContent).toContain("about page");
     expect(hrefOf(root, "home")).toBe("/");
@@ -213,6 +215,20 @@ describe("a path outside the base is not the app's", () => {
     window.dispatchEvent(new PopStateEvent("popstate"));
     expect(root.textContent).toContain("about page");
   });
+
+  it.each([
+    ["tab", "/my-app/about?tab=2"],
+    ["team", "/my-app/about#team"],
+  ])("resolves the link %j, followed after that, against the page shown", async (text, url) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const root = await open("/other/about");
+    followLink(root, "about");
+    window.history.replaceState(null, "", "/other/about");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    followLink(root, text);
+    expect(urlNow()).toBe(url);
+    expect(root.textContent).toContain("about page");
+  });
 });
 
 describe("a page rendered on the server under a base path", () => {
@@ -261,6 +277,42 @@ describe("a page rendered on the server under a base path", () => {
     await expect(
       renderToString(await loadSource(SITE), { route: "/about", base: BASE, ...options }),
     ).rejects.toThrow('"/about" is outside "/my-app/", the base path of this app');
+  });
+});
+
+describe("an app of one page, embedded in a page outside its base", () => {
+  const WIDGET = `
+slot entered : Int = 0
+slot failed : Text = "nothing"
+tile App = text("at " + route.path + ", entered " + entered.show + ", failed " + failed)
+reducer enter on=route.enter("/") do= entered := entered + 1
+reducer fail  on=app.error         do= failed := $event.message
+app Widget
+    caps   = []
+    routes = {"/" -> App}
+    init   = []
+`;
+
+  it("is at its page as anywhere below the base, and reports nothing", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    window.history.replaceState(null, "", "/pricing?plan=pro");
+    const { root, handle } = mountApp(await loadSource(WIDGET), { base: BASE });
+    onTestFinished(() => {
+      handle.dispose();
+      root.remove();
+    });
+    expect(root.textContent).toBe("at /, entered 1, failed nothing");
+    expect(errors).not.toHaveBeenCalled();
+    expect(urlNow()).toBe("/pricing?plan=pro");
+  });
+
+  it.each([
+    ["with the routing module", { routing }],
+    ["without it", {}],
+  ])("is rendered for that page on the server, %s", async (_, options) => {
+    const app = await loadSource(WIDGET);
+    const { html } = await renderToString(app, { route: "/pricing", base: BASE, ...options });
+    expect(html).toContain("at /, entered 0, failed nothing");
   });
 });
 

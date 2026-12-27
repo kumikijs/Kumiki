@@ -194,11 +194,11 @@ The base is given where the app is built or mounted:
 | Where | How |
 |---|---|
 | `kumiki build`, `kumiki dev` | `--base /my-app/` ([Runtime §10.8](./runtime.md#_10-8-build)) |
-| The Vite plugin | Vite's own `base` ([Runtime §10.8.1](./runtime.md#_10-8-1-vite-plugin-kumikijs-vite)) |
+| The Vite plugin | Vite's own `base`, or the plugin's `base` option over it ([Runtime §10.8.1](./runtime.md#_10-8-1-vite-plugin-kumikijs-vite)) |
 | `compile(source, options)` | `base: "/my-app/"` |
 | `mount`, `hydrate`, `defineKumikiElement`, `renderToString`, `globalThis.__kumikiMount` | `base: "/my-app/"`, over the one the app was built with |
 
-The slashes at its ends may be left out. Of a full URL, as Vite takes for a CDN, the base is the path, and a relative one (`""`, `"./"`) names no path, so the app is at the root. With no base the app is at the root.
+The slashes at its ends may be left out. A full URL, as Vite takes for a CDN, says where the assets are and not where the page is, and a relative base (`""`, `"./"`) names no path, so with either the app is at the root, as it is with no base.
 
 With the base `/my-app/`:
 
@@ -207,11 +207,13 @@ With the base `/my-app/`:
 - No path a program writes leads out of the base: `/../x` is `/x` of the app, as it is at the root of an origin.
 - The base is compared as written, letter case included. `/my-apple` is not below `/my-app/`.
 
-**A path outside the base is not the app's.** Only a full URL names one. A link to one (`https://name.example/other/`) is left to the browser as a link to another origin is, and a `navigate` to one needs `external: true` ([§3.3.2](#_3-3-2-writing-it-as-an-effect)); the `message` of its `err` names the origin and the path. An app that opens on a page outside its base shows its `/404` page, with `route.path` at `/`, and the runtime reports `"/other/x" is outside "/my-app/", the base path of this app` as a panic of the category `route`. Back or Forward to such a page leaves the app at the route it shows.
+**A path outside the base is not the app's.** Only a full URL names one. A link to one (`https://name.example/other/`) is left to the browser as a link to another origin is, and a `navigate` to one needs `external: true` ([§3.3.2](#_3-3-2-writing-it-as-an-effect)); the `message` of its `err` names the origin and the path. An app that opens on a page outside its base shows its `/404` page, with `route.path` at `/`, and the runtime reports `"/other/x" is outside "/my-app/", the base path of this app` as a panic of the category `route`. Back or Forward to such a page leaves the app at the route it shows, and a relative target followed from there resolves against that route.
+
+An app that shows one page at every path ([§3.1.3](#_3-1-3-404-is-reserved)) has no page outside its base. Embedded in one, as a widget is in a page of someone else's site, it is at `/`, and nothing is reported.
 
 Under the memory router, `initialPath` and the path held in memory are below the base, as `route.path` is; the base is only in the `href` of a link.
 
-The base is about routes. The URL of an image, a stylesheet or an HTTP request is read by the browser as it is written, so `image(src="/logo.png")` asks for `/logo.png` of the origin. Write `image(src="logo.png")` for a file beside the app: the page `kumiki build --base` writes has `<base href="/my-app/">`, against which the browser resolves it on every route.
+The base is about routes. The URL of an image, a stylesheet or an HTTP request is read by the browser as it is written, so `image(src="/logo.png")` asks for `/logo.png` of the origin. Write `image(src="logo.png")` for a file beside the app: the page of `kumiki build --base` and of `kumiki dev --base` has `<base href="/my-app/">`, against which the browser resolves it on every route.
 
 The server answers every path below the base with the app's page, as it does for an app at the root; on a host that serves a `404.html` for a path it has no file for, a copy of `index.html` under that name does it.
 

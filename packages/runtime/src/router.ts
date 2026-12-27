@@ -16,6 +16,7 @@ import {
 import {
   BASE_ORIGIN,
   basePath,
+  isOnePage,
   keptAPath,
   leavesOrigin,
   onOriginOf,
@@ -534,22 +535,24 @@ function jump(from: ParsedRoute, to: ParsedRoute, root: Node): (() => void) | un
 
 /** The routing module surface consumed by `mountCore` (see core `RoutingImpl`). */
 export const routing: RoutingImpl = {
-  createRouter(mode, initialPath, baseWritten) {
+  createRouter(mode, initialPath, baseWritten, routes) {
     const base = basePath(baseWritten);
     const source = mode === "memory" ? memorySource(initialPath) : historySource(base);
+    // Where the page shown is: outside the base the app has no location, and stays on that page.
+    let shown = splitPath("/");
     const resolving =
       (go: (path: string) => void) =>
       (path: string): void => {
-        // Outside the base the app has no location, and shows its `/404` page as at its first path.
-        const { pathname, search, hash } = source.at() ?? splitPath("/");
+        const { pathname, search, hash } = source.at() ?? shown;
         const at = pathname + search + hash;
         go(resolveTarget(ownOriginPath(path, at, base), at));
       };
     return {
       read: () => {
         const at = source.at();
-        if (at === null) throw outsideBase(base, location.pathname);
-        return at;
+        if (at === null && !isOnePage(routes)) throw outsideBase(base, location.pathname);
+        shown = at ?? splitPath("/");
+        return shown;
       },
       push: resolving(source.push),
       replace: resolving(source.replace),

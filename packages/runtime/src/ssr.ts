@@ -28,7 +28,7 @@ import {
   type Episode,
   type EpisodeLogger,
 } from "./episode.ts";
-import { basePath, outsideBase, pathBelow, resolveTarget } from "./route-target.ts";
+import { basePath, isOnePage, outsideBase, pathBelow, resolveTarget } from "./route-target.ts";
 import { followRedirects, normalizeLocation, splitPath } from "./router.ts";
 import { renderTileToString } from "./ssr-render.ts";
 import { leftToThePage } from "./standard-effects.ts";
@@ -73,11 +73,14 @@ function reportInitThrow(effect: string, e: unknown, logger: EpisodeLogger): voi
  * The app's path that a request for `route` names, held as the client's router holds the URL it is
  * at, so the server lands where the client would.
  */
-function requestedPath(base: string, route: string | undefined): string {
+function requestedPath(app: AppShape, base: string, route: string | undefined): string {
   if (route === undefined) return "/";
   const { pathname, search, hash } = splitPath(normalizeLocation(route));
   const path = pathBelow(base, pathname);
-  if (path === null) throw outsideBase(base, pathname);
+  if (path === null) {
+    if (isOnePage(app.routes)) return "/";
+    throw outsideBase(base, pathname);
+  }
   return path + search + hash;
 }
 
@@ -102,7 +105,7 @@ export async function renderToString(
   options: RenderToStringOptions = {},
 ): Promise<RenderToStringResult> {
   const base = options.base ?? app.base;
-  const routePath = requestedPath(basePath(base), options.route);
+  const routePath = requestedPath(app, basePath(base), options.route);
 
   if (!app.live) app.live = {};
   const live = app.live;
