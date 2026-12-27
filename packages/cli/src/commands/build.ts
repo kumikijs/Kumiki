@@ -9,20 +9,23 @@ import type { Command } from "commander";
 import type { Rolldown } from "vite";
 import { formatDiagnostic } from "../diagnostic.ts";
 import { builtinIconSubset } from "../icons.ts";
+import { BASE_OPTION, parseBase } from "./_shared/base.ts";
 import { capsFor } from "./_shared/caps.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage } from "./_shared/usage.ts";
 
 const require = createRequire(import.meta.url);
 
-const USAGE = "Usage: kumiki build <input.kumiki> <outdir> [--minify] [--bundle]";
+const USAGE = "Usage: kumiki build <input.kumiki> <outdir> [--minify] [--bundle] [--base <path>]";
 
 function readRuntimeModule(name: string): string {
   const modulePath = require.resolve(`@kumikijs/runtime/modules/${name}.js`);
   return readFileSync(modulePath, "utf8");
 }
 
-function buildHtml(): string {
+/** `base` is a path the URL parser wrote, so `&` is the one character of it an attribute escapes. */
+function buildHtml(base: string): string {
+  const root = base.replaceAll("&", "&amp;");
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -36,9 +39,9 @@ function buildHtml(): string {
   </style>
 </head>
 <body>
-  <base href="/">
+  <base href="${root}">
   <div id="root"></div>
-  <script type="module" src="/app.js"></script>
+  <script type="module" src="${root}app.js"></script>
 </body>
 </html>
 `;
@@ -47,6 +50,8 @@ function buildHtml(): string {
 export type BuildOptions = {
   minify?: boolean;
   bundle?: boolean;
+  /** The path the app is served under, with a slash at both ends. Default: the root of its origin. */
+  base?: string;
 };
 
 /** The files a build writes, as content — assembled before anything lands on disk. */
@@ -123,7 +128,9 @@ export async function buildFile(
   options: BuildOptions = {},
 ): Promise<BuildReport> {
   const source = readProgram(inputPath);
+  const base = options.base ?? "/";
   const baseOpts = {
+    base,
     runtimeSpecifier: "./runtime/core.js",
     runtimeModulesDir: "./runtime",
     capabilities: capsFor(inputPath),
@@ -139,7 +146,7 @@ export async function buildFile(
   let artifacts: Artifacts = {
     appJs: result.js,
     modules: new Map(result.runtimeModules.map((m) => [m, readRuntimeModule(m)])),
-    html: buildHtml(),
+    html: buildHtml(base),
   };
   if (options.minify || options.bundle) {
     artifacts = await link(artifacts, options.bundle === true);
@@ -200,17 +207,19 @@ export function registerBuild(program: Command): string {
       "minify app.js and cut runtime/ down to what the app uses (off by default — the debug loop reads app.js)",
     )
     .option("--bundle", "link app.js + runtime/ into one minified file (implies --minify)")
+    .option(...BASE_OPTION, parseBase)
     .allowExcessArguments(false)
     .action(
       async (
         input: string | undefined,
         outdir: string | undefined,
-        options: { minify?: boolean; bundle?: boolean },
+        options: { minify?: boolean; bundle?: boolean; base?: string },
       ) => {
         if (!input || !outdir) exitWithUsage(USAGE);
         await buildCmd(input, outdir, {
           minify: options.minify === true,
           bundle: options.bundle === true,
+          ...(options.base !== undefined ? { base: options.base } : {}),
         });
       },
     );

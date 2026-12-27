@@ -75,6 +75,13 @@ export type KumikiPluginOptions = {
    * Default: false.
    */
   slotTypeKeys?: boolean;
+  /**
+   * The path the app is served under, such as `/my-app/`, where that is not Vite's own `base`: a
+   * `base` that only says where the project's assets are served leaves its pages where they were.
+   * `"/"` is the root.
+   * Default: Vite's `base`, or the root where that names an origin.
+   */
+  base?: string;
 };
 
 /** Rewriting unchanged contents would retrigger the watcher. */
@@ -211,6 +218,10 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
   const bundle = options.bundle ?? false;
   let config: ResolvedConfig | undefined;
   let server: ViteDevServer | undefined;
+  const appBase = (): { base?: string } => {
+    const base = options.base ?? config?.base;
+    return base === undefined ? {} : { base };
+  };
   return {
     name: "vite-plugin-kumiki",
     enforce: "pre",
@@ -300,6 +311,7 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
         runtimeSpecifier: RUNTIME_SPECIFIER,
         exportApp: true,
         bundle,
+        ...appBase(),
         ...(bundle ? { readRuntimeBundle: nodeRuntimeBundleReader } : {}),
         capabilities: caps,
         ...(options.strictA11y ? { strictA11y: true as const } : {}),

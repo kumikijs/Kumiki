@@ -7,6 +7,8 @@ import { messageOf } from "./text.ts";
 export type DevCmdOptions = {
   /** TCP port to bind; defaults to Vite's 5173. `0` picks an ephemeral port. */
   port?: number;
+  /** The path to serve the app under, with a slash at both ends. Default: the root of the origin. */
+  base?: string;
   /**
    * Absolute path to append every Episode to, one JSON per line, in the order their triggers began,
    * as `kumiki run` does; an episode begun after one that still waits is appended once that one is.
@@ -20,7 +22,7 @@ const VIRTUAL_CLIENT_ID = "/@kumiki-dev/client.ts";
 const VIRTUAL_PANEL_ID = "/@kumiki-dev/panel.ts";
 const VIRTUAL_POST_ID = "/@kumiki-dev/episode-post.ts";
 const VIRTUAL_SWAP_ID = "/@kumiki-dev/hot-swap.ts";
-const EPISODE_ENDPOINT = "/__kumiki/episode";
+const EPISODE_ENDPOINT = "__kumiki/episode";
 
 export async function startDevServer(
   kumikiPath: string,
@@ -29,6 +31,7 @@ export async function startDevServer(
   const targetAbs = resolvePath(process.cwd(), kumikiPath);
   const root = dirname(targetAbs);
   const port = opts.port ?? 5173;
+  const base = opts.base ?? "/";
 
   // Loaded here, so what imports the CLI's index for anything but a dev server never loads Vite.
   const [{ createServer }, { kumiki: kumikiVitePlugin }] = await Promise.all([
@@ -37,6 +40,7 @@ export async function startDevServer(
   ]);
   const server = await createServer({
     root,
+    base,
     appType: "custom",
     server: {
       port,
@@ -64,7 +68,7 @@ export async function startDevServer(
 
   const address = server.httpServer?.address();
   const boundPort = address && typeof address === "object" ? address.port : port;
-  const url = `http://localhost:${boundPort}/`;
+  const url = `http://localhost:${boundPort}${base}`;
   return { server, url };
 }
 
@@ -108,7 +112,8 @@ function kumikiDevPlugin(opts: InternalOptions): Plugin {
     enforce: "post",
 
     configureServer(server) {
-      server.middlewares.use(EPISODE_ENDPOINT, (req, res) => {
+      // Ahead of the middleware by which Vite takes the base off a request.
+      server.middlewares.use(`${server.config.base}${EPISODE_ENDPOINT}`, (req, res) => {
         if (req.method !== "POST") {
           res.statusCode = 405;
           res.end();
@@ -153,9 +158,15 @@ function kumikiDevPlugin(opts: InternalOptions): Plugin {
         server.middlewares.use(async (req, res, next) => {
           if (req.method !== "GET") return next();
           const url = req.url ?? "/";
-          if (url !== "/" && url !== "/index.html") return next();
+          // A page load at any other path is one of the app's routes, or its `/404` page.
+          const isPageLoad = req.headers.accept?.includes("text/html") ?? false;
+          if (url !== "/" && url !== "/index.html" && !isPageLoad) return next();
           try {
-            const html = await server.transformIndexHtml(url, INDEX_HTML, req.originalUrl ?? url);
+            const html = await server.transformIndexHtml(
+              "/index.html",
+              INDEX_HTML,
+              req.originalUrl ?? url,
+            );
             res.setHeader("Content-Type", "text/html");
             res.statusCode = 200;
             res.end(html);
@@ -182,11 +193,13 @@ function kumikiDevPlugin(opts: InternalOptions): Plugin {
       return null;
     },
 
-    transformIndexHtml() {
+    transformIndexHtml(_html, { server }) {
+      const base = server?.config.base ?? "/";
       return [
+        { tag: "base", attrs: { href: base }, injectTo: "head-prepend" },
         {
           tag: "script",
-          attrs: { type: "module", src: VIRTUAL_CLIENT_ID },
+          attrs: { type: "module", src: `${base}${VIRTUAL_CLIENT_ID.slice(1)}` },
           injectTo: "body",
         },
       ];
