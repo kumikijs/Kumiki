@@ -355,7 +355,8 @@ export function checkRuntimeAttrs(t: TileExpr & { kind: "TileCall" }, errors: Ku
 
 /**
  * Checks the style a tile is written with for a state. A value that is no block styles nothing, and
- * is taken only as data: at a user tile's call site, or where a reducer reads it off `$el`.
+ * is taken only as data: at a user tile's call site, or where a reducer reads it off `$el`. A box's
+ * own `checked` is no data there, since what a reducer reads under that name is whether it is ticked.
  */
 function checkStateStyle(
   tile: string,
@@ -366,7 +367,9 @@ function checkStateStyle(
   ctx: Ctx,
 ): void {
   const kinds = [...sym.tileKinds.merged(tile)];
-  const isData = !BUILTIN_TILES.has(tile) || sym.elReads.whole || sym.elReads.names.has(state);
+  const isRead = sym.elReads.whole || sym.elReads.names.has(state);
+  const isTicked = state === "checked" && isBuiltinProp(tile, state);
+  const isData = !BUILTIN_TILES.has(tile) || (isRead && !isTicked);
   forEachBranch(value, sym, ctx, (block, scope) => {
     const entries = literalEntries(block);
     if (entries === null) {

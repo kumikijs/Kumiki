@@ -301,7 +301,8 @@ export function applyStateStyles(
     const block = props?.[`:${state}`];
     if (props === undefined || !block || typeof block !== "object") continue;
     const selector = stateSelector(kind, state, props);
-    const decls = propStyleDecls(blockProps(block), pickForViewport, kind);
+    const styled = blockProps(block);
+    const decls = [...undoneDecls(styled), ...propStyleDecls(styled, pickForViewport, kind)];
     if (selector !== null && decls.length > 0) blocks.push([selector, decls]);
   }
   if (blocks.length > 0) el.dataset.kumikiState = ruleSetOf(blocks);
@@ -313,6 +314,12 @@ const blockProps = (block: object): TileProps =>
   Object.fromEntries(
     Object.entries(block).map(([name, value]) => [name.replaceAll("-", "_"), value]),
   );
+
+/** What a block writes to undo a prop of its tile, where the tile itself would write nothing. */
+const undoneDecls = (block: TileProps): StyleDecl[] => [
+  ...(block.strike === false ? ([["text-decoration", "none"]] as StyleDecl[]) : []),
+  ...(block.weight === "normal" ? ([["font-weight", "400"]] as StyleDecl[]) : []),
+];
 
 // One node to a set of blocks, so that the order of the states holds inside it, whichever other
 // tile is styled by some of the same blocks.
@@ -334,11 +341,18 @@ function ruleSetOf(blocks: [selector: string, decls: StyleDecl[]][]): string {
   return name;
 }
 
-/** `decls` as CSS text. Written by the browser, so that no value reaches past its declaration. */
+/**
+ * `decls` as CSS text. Written by the browser, so that no value reaches past its declaration, and
+ * each on its own, since a shorthand that holds a `var()` has no text once a longhand is beside it.
+ */
 function importantCss(decls: StyleDecl[]): string {
   const { style } = document.createElement("i");
-  for (const [property, value] of decls) style.setProperty(property, value, "important");
-  return style.cssText;
+  const texts = decls.map(([property, value]) => {
+    style.cssText = "";
+    style.setProperty(property, value, "important");
+    return style.cssText;
+  });
+  return texts.filter((text) => text !== "").join(" ");
 }
 
 export function applyTextProps(el: HTMLElement, props?: TileProps, kind?: string): void {

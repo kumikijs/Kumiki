@@ -186,6 +186,19 @@ describe("the declarations of a state", () => {
     expect(rulesOf(box)).toEqual([]);
   });
 
+  it("undo what the tile has", () => {
+    const { root } = mounted(() =>
+      withProps("text", {
+        strike: true,
+        weight: "bold",
+        ":hover": { strike: false, weight: "normal" },
+      }),
+    );
+    expect(rulesOf(root.firstElementChild)).toEqual([
+      ":where(:hover) { text-decoration: none !important; font-weight: 400 !important; }",
+    ]);
+  });
+
   it("cannot reach past their rule", () => {
     const { root } = mounted(() =>
       withProps("box", { ":hover": { bg: "red } body { display: none", color: "red" } }),
@@ -203,4 +216,33 @@ it("tiles with the same blocks share one set of rules", () => {
   expect(new Set(names).size).toBe(2);
   expect(names[0]).toBe(names[2]);
   expect(document.getElementById("kumiki-state-styles")?.childNodes).toHaveLength(2);
+});
+
+it("an app keeps to the rules of its own style root while another is mounted under its own", () => {
+  const under = (bg: string) => {
+    const host = freshRoot();
+    const shadow = host.attachShadow({ mode: "open" });
+    const root = document.createElement("div");
+    shadow.appendChild(root);
+    const app = bareApp({
+      root: () => withProps("button", { ":hover": { bg } }),
+    });
+    const { dispose } = mount(app, root, { styleRoot: shadow, styleHost: root });
+    onTestFinished(() => {
+      dispose();
+      host.remove();
+    });
+    const shown = (): string | undefined => {
+      const name = root.querySelector("button")?.dataset.kumikiState;
+      const css = shadow.getElementById("kumiki-state-styles")?.textContent ?? "";
+      return css.split("\n").find((rule) => rule.startsWith(`[data-kumiki-state="${name}"]`));
+    };
+    return { rerender: () => (app as MountedApp)._rerender(), shown };
+  };
+  const [red, blue] = [under("red"), under("blue")];
+  for (const { rerender } of [red, blue, red]) {
+    rerender();
+    expect(red.shown()).toContain("background: red");
+    expect(blue.shown()).toContain("background: blue");
+  }
 });

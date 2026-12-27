@@ -111,6 +111,23 @@ describe("the style of a state", () => {
     ]);
   });
 
+  it.each([
+    "check",
+    "switch",
+    "radio",
+  ])("is refused as no block on a %s whose own `checked` a reducer reads", (tile) => {
+    const written = `${tile}(checked=on-it, aria-label="a")`;
+    for (const body of ["on-it := $event.checked", "on-it := $el.checked"]) {
+      expect(reported(written, body)).toEqual([
+        {
+          code: "E0201",
+          message: 'Expected a block of style props for the state "checked" but got Bool',
+          at: "on-it",
+        },
+      ]);
+    }
+  });
+
   it("is held to its values in a style block", () => {
     expect(reported('button(text="a") {hover: {style: {opacity: on-it}}}')).toMatchObject([
       { code: "E0201", at: "on-it" },
@@ -153,6 +170,24 @@ describe("what a control is handed", () => {
       aria: { "aria-label": "a" },
       el: { disabled: false, aria: { "aria-label": "a" } },
     });
+  });
+
+  it.each([
+    ["a Bool", "lit", { ":active": { bg: "muted" }, el: { active: true } }],
+    ["an Option", "picked", { ":active": { bg: "muted" }, el: { active: { _tag: "None" } } }],
+    ["a List", "all", { ":active": { bg: "muted" }, el: { active: [] } }],
+    ["a block", '{bg: "danger"}', { ":active": { bg: "danger" } }],
+  ])("keeps the root's style under a call site's data of the name, %s", async (_, value, want) => {
+    const { props } = await renderedRoot<Node>(
+      `slot lit : Bool = true
+slot picked : Option(Text) = None
+slot all : List(Text) = []
+tile Row = button(text="a") {active: {bg: "muted"}}
+tile Root = Row {active: ${value}}
+app A caps=[] routes={"/" -> Root, "/404" -> Root} init=[]
+`,
+    );
+    expect(props).toMatchObject(want);
   });
 
   it("keeps the root's `Bool` under a call site's style", async () => {

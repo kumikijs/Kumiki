@@ -12,12 +12,14 @@ const SURFACE = "rgb(250, 250, 250)";
 const SHADOW = "rgb(0, 0, 0) 0px 2px 4px 0px";
 const CLEAR = "rgba(0, 0, 0, 0)";
 
-test.beforeEach(async ({ page }) => {
-  const report = await runOnPage(page, source, {
+const open = async (page: Page, app: string) => {
+  const report = await runOnPage(page, app, {
     steps: [{ label: "mounted", expect: { noErrors: true } }],
   });
   expect(report.ok, JSON.stringify(report.steps)).toBe(true);
-});
+};
+
+test.beforeEach(({ page }) => open(page, source));
 
 const press = (page: Page, name: string) => page.getByRole("button", { name }).click();
 
@@ -89,4 +91,21 @@ test("a theme switch restyles each state", async ({ page }) => {
   await expect(page.locator("#save")).toHaveCSS("background-color", "rgb(180, 180, 255)");
   await page.locator("#terms").click();
   await expect(page.locator("#terms")).toHaveCSS("background-color", "rgb(180, 180, 255)");
+});
+
+test("a shorthand keeps its `var()` beside a longhand of it", async ({ page }) => {
+  await open(
+    page,
+    `tile App = box(text("a")) {
+  id: "own",
+  style: {"--p": "20px", "--c": "rgb(0, 0, 200)"},
+  hover: {pad: "var(--p)", pad-x: "4px", bg: "var(--c)", style: {background-size: "cover"}}
+}
+app A caps=[] routes={"/" -> App, "/404" -> App}`,
+  );
+  const own = page.locator("#own");
+  await own.hover();
+  await expect(own).toHaveCSS("padding", "20px 4px");
+  await expect(own).toHaveCSS("background-color", PRIMARY);
+  await expect(own).toHaveCSS("background-size", "cover");
 });

@@ -324,7 +324,7 @@ button(text="Save") {
 }
 ```
 
-The block takes the shorthands ([§4.3.1](#_4-3-1-shorthand-properties)), `strike`, the layout and sizing props ([§4.4](#_4-4-layout)) and a `style` block. Each is read as it is on the tile itself, by the active theme and the viewport, and one the tile also has gives way while the state holds, a `style` entry of the tile's included. A prop that is no style, such as `transition`, is reported ([W0222](./errors.md#w0222-unread-prop-warning)). So is the prop a tile reads as the size of what it draws: `size` on an `icon` or a `spinner`, `h` on a `skeleton`.
+The block takes the shorthands ([§4.3.1](#_4-3-1-shorthand-properties)), `strike`, the layout and sizing props ([§4.4](#_4-4-layout)) and a `style` block. Each is read as it is on the tile itself, by the active theme and the viewport, and one the tile also has gives way while the state holds, a `style` entry of the tile's included. `strike: false` and `weight: "normal"` undo the tile's `strike` and `weight` that way. A prop that is no style, such as `transition`, is reported ([W0222](./errors.md#w0222-unread-prop-warning)). So is the prop a tile reads as the size of what it draws: `size` on an `icon` or a `spinner`, `h` on a `skeleton`.
 
 | State | Holds while | Tiles |
 |---|---|---|
@@ -348,7 +348,7 @@ button(text="Save", disabled=saving) {
 }
 ```
 
-The other four are the state's style whatever expression gives the block, such as a call of a `fn` that returns a record. A value that is no block styles nothing. On a builtin it is [E0201](./errors.md#e0201-type-mismatch), unless a reducer reads the prop as `$el.<prop>`: `row(…) {active: t.id == current}` is then data.
+The other four are the state's style whatever expression gives the block, such as a call of a `fn` that returns a record. A value that is no block styles nothing. On a builtin it is [E0201](./errors.md#e0201-type-mismatch), unless a reducer reads the prop as `$el.<prop>`: `row(…) {active: t.id == current}` is then data. `checked` on a `check`, `switch` or `radio` is E0201 either way, since a reducer reads there whether the box is ticked, not the prop. At a user tile's call site such a value is data too, and the style its root has for the state stays.
 
 Working example: [457-state-styles](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/457-state-styles.kumiki).
 
