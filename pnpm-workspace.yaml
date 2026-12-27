@@ -6,6 +6,10 @@ allowBuilds:
   esbuild: true
   workerd: false
 
+overrides:
+  # vitepress 1 asks for vite 5, which gets no security fixes; 6 is the oldest line that does.
+  vitepress>vite: ^6.4.6
+
 catalog:
   '@biomejs/biome': ^2.4.16
   '@happy-dom/global-registrator': ^21.0.4
