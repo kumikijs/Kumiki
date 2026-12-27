@@ -7,6 +7,7 @@ import {
   mapShadow,
   mapSize,
   mapToken,
+  mapWeight,
 } from "./theme.ts";
 import type { ThemeValue, TileProps } from "./types.ts";
 
@@ -135,7 +136,10 @@ export function propStyleDecls(
   if (color !== undefined) out.push(["color", mapColor(color)]);
   const size = token(props.size);
   if (size !== undefined) out.push(["font-size", mapSize(size)]);
-  if (props.weight === "bold") out.push(["font-weight", "700"]);
+  const emphasis = kind === "text" ? props : undefined;
+  const weight = asScalar(props.weight) ?? (emphasis?.bold === true ? "bold" : undefined);
+  if (weight !== undefined) out.push(["font-weight", mapWeight(String(weight))]);
+  if (emphasis?.italic === true) out.push(["font-style", "italic"]);
   out.push(...styleBlockDecls(props.style));
   return out;
 }
@@ -176,8 +180,9 @@ export function patchPropStyle(
 ): void {
   const was = propStyleDecls(before, pickForViewport, kind);
   const now = propStyleDecls(after, pickForViewport, kind);
-  for (const [prop] of was) {
-    if (!now.some(([p]) => p === prop)) el.style.removeProperty(prop);
+  // CSS ignores a value it cannot read, which would leave the one before it on the element.
+  for (const [prop, value] of was) {
+    if (!now.some(([p, v]) => p === prop && v === value)) el.style.removeProperty(prop);
   }
   setDecls(el, now);
 }

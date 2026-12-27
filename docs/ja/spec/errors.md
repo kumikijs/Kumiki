@@ -1793,7 +1793,7 @@ emit navigate({path: "/todos/{id}", params: {}})
 tile Save = button(text="Save") {bg: "primry", style: {border-color: @colors.primry}}
 ```
 
-1 つ目の形は、トークン名を取る[短縮プロパティ](./style.md#_4-3-1-shorthand-properties)、つまり `bg`・`color`・`pad`・`pad-x`・`pad-y`・`gap`・`gap-x`・`gap-y`・`radius`・`shadow`・`size` である。builtin でも user tile の呼び出し側でも、単独でも、[状態のブロック](./style.md#_4-7-状態スタイル-hover-focus-etc)（`hover: {bg: "primry"}`）の中でも、[レスポンシブな値](./style.md#_4-5-responsive)の各ブレイクポイントでも検査する。短縮プロパティはトークンでない値を CSS としてそのまま渡すので、報告するのは 1 つの単語で、しかも CSS がそこで読まないものだけである。名前付きの色（`"teal"`）、そのプロパティが取るキーワード（`gap: "normal"`）、どのプロパティも取るキーワード（`"inherit"`）、1 つの単語でないもの（`"#fff"`、`"4px 8px"`、`"var(--ink)"`）は報告しない。`icon` と `spinner` の `size` はそれ自身の目盛りなので検査しない。2 つ目の形は [`@` 参照](./style.md#_4-3-トークン参照)で、CSS を意味することはないので、何にも解決されないものはすべて報告する。
+1 つ目の形は、トークン名を取る[短縮プロパティ](./style.md#_4-3-1-shorthand-properties)、つまり `bg`・`color`・`pad`・`pad-x`・`pad-y`・`gap`・`gap-x`・`gap-y`・`radius`・`shadow`・`size`・`weight` である。builtin でも user tile の呼び出し側でも、単独でも、[状態のブロック](./style.md#_4-7-状態スタイル-hover-focus-etc)（`hover: {bg: "primry"}`）の中でも、[レスポンシブな値](./style.md#_4-5-responsive)の各ブレイクポイントでも検査する。短縮プロパティはトークンでない値を CSS としてそのまま渡すので、報告するのは 1 つの単語で、しかも CSS がそこで読まないものだけである。名前付きの色（`"teal"`）、そのプロパティが取るキーワード（`gap: "normal"`）、どのプロパティも取るキーワード（`"inherit"`）、1 つの単語でないもの（`"#fff"`、`"4px 8px"`、`"var(--ink)"`）は報告しない。`icon` と `spinner` の `size` はそれ自身の目盛りなので検査しない。2 つ目の形は [`@` 参照](./style.md#_4-3-トークン参照)で、CSS を意味することはないので、何にも解決されないものはすべて報告する。
 
 トークンが存在するとは、アプリが描画に使うテーマが宣言しているか、組み込みの既定値の 1 つであることをいう。そのテーマは、`app.theme` が名指すテーマ、それがスロットを名指すときはプログラムのどのテーマでも、句を省略したときは最初に宣言されたテーマである。検査するのはリテラルで書かれた名前だけで、`if` や `match` の枝に書かれたものを含む。計算されたもの（`color: tone`）は検査しない。
 

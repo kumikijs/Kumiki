@@ -112,7 +112,7 @@ export const BUILTIN_PROP_ROWS = [
   },
   { props: ["to", "prefetch", "prefetch-args"], tiles: ["link"], readFrom: "call" },
   { props: ["lang"], tiles: ["code"], readFrom: "call" },
-  { props: ["bold", "italic"], tiles: ["text"], readFrom: "props" },
+  { props: ["bold", "italic"], type: "Bool", tiles: ["text"], readFrom: "props" },
   { props: ["for"], tiles: ["label"], readFrom: "props" },
   { props: ["legend"], tiles: ["fieldset"], readFrom: "props" },
   { props: ["field"], tiles: ["error"], readFrom: "call" },
@@ -243,6 +243,7 @@ const DRAWN_SIZE: ReadonlyMap<string, string> = new Map([
 /** Whether a state's block on the builtin `tile` reads `prop`, spelt with a `-` or a `_`. */
 export function isStateStyleProp(tile: string, prop: string): boolean {
   const kebab = prop.replaceAll("_", "-");
+  if (kebab === "bold" || kebab === "italic") return tile === "text";
   return STYLE_PROPS.has(kebab) && DRAWN_SIZE.get(tile) !== kebab;
 }
 

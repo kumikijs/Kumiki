@@ -596,5 +596,6 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `456-required-controls.kumiki` | slot, reducer, tile | forms | [§5.3](./forms.md#_5-3-common-props-for-input-elements) |
 | `457-state-styles.kumiki` | slot, reducer, tile, theme | style | [§4.7](./style.md#_4-7-state-styles-hover-focus-etc) |
 | `458-transition-in-and-out.kumiki` | type, slot, reducer, tile | style | [§4.9](./style.md#_4-9-animation) |
+| `459-font-weights.kumiki` | slot, reducer, tile, app | style | [§4.2](./style.md#_4-2-design-tokens) [§4.3.1](./style.md#_4-3-1-shorthand-properties) |
 <!-- examples:end -->
 :::

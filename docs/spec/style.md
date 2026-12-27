@@ -69,6 +69,8 @@ A `breakpoints` width is a minimum viewport width in `px`, `rem` or `em` (`"640p
 
 A `spacing` token is a length, a `radius` token a corner radius and a `typography.size` token a font size, and a number is px when a prop or an `@` reference names it (`nudge: 4`, `soft: 4`, `fine: 11`). `pad`, `pad-x`, `pad-y`, `gap`, `gap-x` and `gap-y` resolve a spacing token's name, `radius` a radius token's and `size` a font size token's ([§4.3.1](#_4-3-1-shorthand-properties)), and a `style` block reads any of them as `@spacing.<key>`, `@radius.<key>` or `@typography.size.<key>` ([§4.3](#_4-3-token-references)). A number in those three sections and a bare breakpoint number are 0 or more: `flush: 0` is no padding, `square: 0` rounds nothing, and `md: 0` matches at every width. A negative length belongs in the tile's own `style` block (`style: {margin-top: -4}`), not in a token: a browser drops `padding: -4px`, `border-radius: -4px` and `font-size: -4px`, so `pad`, `gap`, `radius` and `size` would drop it. A negative width is not a breakpoint, though it still takes the default's place under its key: `md: -500` leaves the theme with no `md` at all. Each is [E0239](./errors.md#e0239-negative-theme-length), reported at the number.
 
+A `typography.weight` token is a font weight, which `weight` resolves by name, and a number there is the weight itself, not a length (`heavy: 900`).
+
 ### 4.2.1 Syntax
 
 ```
@@ -111,7 +113,7 @@ tile Card = box(
             }
 ```
 
-`@colors.surface` is resolved from the theme. It is automatically re-rendered when the theme is switched. A key the active theme leaves out takes the same built-in default as the matching shorthand prop ([§4.3.1](#_4-3-1-shorthand-properties)): `@radius.md` resolves as `radius: "md"` does and `@shadow.sm` as `shadow: "sm"` does, and likewise `@spacing` as `pad`, `@colors` as `bg` and `@typography.size` as `size`.
+`@colors.surface` is resolved from the theme. It is automatically re-rendered when the theme is switched. A key the active theme leaves out takes the same built-in default as the matching shorthand prop ([§4.3.1](#_4-3-1-shorthand-properties)): `@radius.md` resolves as `radius: "md"` does and `@shadow.sm` as `shadow: "sm"` does, and likewise `@spacing` as `pad`, `@colors` as `bg`, `@typography.size` as `size` and `@typography.weight` as `weight`.
 
 ### 4.3.1 Shorthand Properties
 
@@ -144,7 +146,9 @@ tile Card = box(
 
 This dramatically reduces token consumption in the UI an AI writes.
 
-A value that is no token's name is passed on as CSS, so `bg: "#fff"` and `color: "teal"` are colors. A word that is neither, such as `bg: "primry"`, is dropped by the browser, and `check` warns of it ([W0224](./errors.md#w0224-unknown-style-token-warning)).
+`weight` has a built-in `normal`, `medium` and `bold`. On a `text`, `bold: true` is `weight: "bold"`, the theme's own where it sets one, unless a `weight` is written beside it, and `italic: true` slants it.
+
+A value that is no token's name is passed on as CSS, so `bg: "#fff"` and `color: "teal"` are colors, and `weight: "650"` or `weight: 650` is a font weight. A word that is neither, such as `bg: "primry"`, is dropped by the browser, and `check` warns of it ([W0224](./errors.md#w0224-unknown-style-token-warning)). The property is then as if the prop were not written, also where a readable value stood in the render before. A served page leaves out a value that would not stay the value of its one property, such as a computed `"400; position: fixed"`, as a browser refuses it when the page is mounted.
 
 ---
 
@@ -324,7 +328,7 @@ button(text="Save") {
 }
 ```
 
-The block takes the shorthands ([§4.3.1](#_4-3-1-shorthand-properties)), `strike`, the layout and sizing props ([§4.4](#_4-4-layout)) and a `style` block. Each is read as it is on the tile itself, by the active theme and the viewport, and one the tile also has gives way while the state holds, a `style` entry of the tile's included. `strike: false` and `weight: "normal"` undo the tile's `strike` and `weight` that way. A prop that is no style, such as `transition`, is reported ([W0222](./errors.md#w0222-unread-prop-warning)). So is the prop a tile reads as the size of what it draws: `size` on an `icon` or a `spinner`, `h` on a `skeleton`.
+The block takes the shorthands ([§4.3.1](#_4-3-1-shorthand-properties)), `strike`, the layout and sizing props ([§4.4](#_4-4-layout)) and a `style` block, and on a `text` its `bold` and `italic`. Each is read as it is on the tile itself, by the active theme and the viewport, and one the tile also has gives way while the state holds, a `style` entry of the tile's included. `strike: false`, `weight: "normal"`, `bold: false` and `italic: false` undo what the tile has that way. A prop that is no style, such as `transition`, is reported ([W0222](./errors.md#w0222-unread-prop-warning)). So is the prop a tile reads as the size of what it draws: `size` on an `icon` or a `spinner`, `h` on a `skeleton`.
 
 | State | Holds while | Tiles |
 |---|---|---|

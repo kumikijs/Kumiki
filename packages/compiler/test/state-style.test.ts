@@ -61,6 +61,7 @@ describe("the style of a state", () => {
     ],
     ["a computed block", 'button(text="a") {hover: look(on-it)}'],
     ["a style block in it", 'button(text="a") {hover: {style: {opacity: 0.5}}}'],
+    ["the emphasis of a text", 'text("a") {hover: {bold: true, italic: false}}'],
     ["either spelling of a prop in it", 'button(text="a") {hover: {pad-x: "md", pad_y: "md"}}'],
     ["a call site one of whose roots can be in it", 'Either {focus: {bg: "muted"}}'],
   ])("is taken: %s", (_, tile) => {
@@ -87,6 +88,7 @@ describe("the style of a state", () => {
     ["shaddow", '; did you mean "shadow"?', 'button(text="a") {hover: {shaddow: "md"}}'],
     ["transition", "", 'button(text="a") {hover: {transition: "fade"}}'],
     ["size", "", 'icon(name="check") {hover: {size: "lg"}}'],
+    ["bold", "", 'heading("a") {hover: {bold: true}}'],
     ["h", "", "skeleton() {hover: {h: 4}}"],
   ])("reports a prop it does not read: %s", (prop, hint, tile) => {
     expect(reported(tile)).toMatchObject([

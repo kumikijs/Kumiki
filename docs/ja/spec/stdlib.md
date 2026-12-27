@@ -444,7 +444,7 @@ tile Calculator = region(box(text(shown.show)) {as: "output"}) {as: "section", c
 
 | 要素 | 役割 | 主な props |
 |---|---|---|
-| `text` | テキスト表示 | `strike`, `bold`, `italic`, `size`, `color` |
+| `text` | テキスト表示 | `strike`, `bold`（Bool）, `italic`（Bool）, `weight`, `size`, `color` |
 | `heading` | 見出し | `level` (1-6) |
 | `link` | リンク | `to`, `external` |
 | `code` | コード | `lang` |

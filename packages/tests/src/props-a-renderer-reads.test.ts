@@ -70,7 +70,6 @@ const LIFTED = ["key", "aria-label"];
 const UNREAD: Record<string, readonly string[]> = {
   page: ["title"],
   scroll: ["direction", "max-height"],
-  text: ["bold", "italic"],
   button: ["readonly"],
   select: ["readonly"],
   skeleton: ["kind"],

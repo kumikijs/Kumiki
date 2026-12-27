@@ -596,5 +596,6 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `456-required-controls.kumiki` | slot, reducer, tile | フォーム | [§5.3](./forms.md#_5-3-入力要素の共通-props) |
 | `457-state-styles.kumiki` | slot, reducer, tile, theme | スタイル | [§4.7](./style.md#_4-7-状態スタイル-hover-focus-etc) |
 | `458-transition-in-and-out.kumiki` | type, slot, reducer, tile | スタイル | [§4.9](./style.md#_4-9-アニメーション) |
+| `459-font-weights.kumiki` | slot, reducer, tile, app | スタイル | [§4.2](./style.md#_4-2-design-tokens) [§4.3.1](./style.md#_4-3-1-shorthand-properties) |
 <!-- examples:end -->
 :::

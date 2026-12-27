@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {
+      "label": "each text is drawn, and `check` has nothing to say of its weight",
+      "expect": { "domIncludes": ["Medium", "Heavy", "Due today"], "noErrors": true }
+    },
+    {
+      "label": "bold follows a slot",
+      "do": { "clickText": "Urgent" },
+      "expect": { "state": { "urgent": true } }
+    },
+    {
+      "label": "a theme switch gives the names the other theme's weights",
+      "do": { "clickText": "Other theme" },
+      "expect": { "state": { "themeName": "Dark" }, "noErrors": true }
+    }
+  ]
+}

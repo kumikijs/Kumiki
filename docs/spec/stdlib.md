@@ -445,7 +445,7 @@ tile Calculator = region(box(text(shown.show)) {as: "output"}) {as: "section", c
 
 | Element | Role | Main props |
 |---|---|---|
-| `text` | text display | `strike`, `bold`, `italic`, `size`, `color` |
+| `text` | text display | `strike`, `bold` (Bool), `italic` (Bool), `weight`, `size`, `color` |
 | `heading` | heading | `level` (1-6) |
 | `link` | link | `to`, `external` |
 | `code` | code | `lang` |
