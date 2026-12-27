@@ -144,7 +144,7 @@ export function checkEffect(eff: EffectDef, sym: SymbolTable, errors: KumikiErro
   if (eff.mapRequest) {
     const scope = effectScope(eff, sym, eff.mapRequest);
     checkExpr(eff.mapRequest, sym, errors, scope);
-    checkRequestFields(eff.mapRequest, eff.cap, sym, errors, scope);
+    checkRequestFields(eff.mapRequest, eff, sym, errors, scope);
     checkStorageRequest(eff.mapRequest, eff, sym, errors, scope);
   } else checkStorageInput(eff, sym, errors);
   // The key runs at dispatch time, so a name unchecked here fails on the first

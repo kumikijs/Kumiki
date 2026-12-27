@@ -73,7 +73,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 | `E0121` | なし | 代わりの名前を選び、body 内のすべての読みを書き換えるのは作者の意図であり、静的修復の外。 |
 | `E0122` | なし | 2つの束縛のどちらが誤りで、もう一方を何と呼ぶべきかは作者の意図。 |
 | `E0123` | なし | 2つの束縛のどちらが誤りで、もう一方を何と呼ぶべきかは作者の意図 — E0122 と同じであり、その規則をトリガに適用したものだからである。 |
-| `E0130` | なし | ペイロードに一致させたかったのか、名前を付けたかっただけなのかは作者の意図。 |
+| `E0130` | なし | 束縛をペイロードに一致させたかったのか名前を付けたかっただけなのか、また宣言した名前をどう付け直すかは作者の意図。 |
 | `E0218` | あり | 反復対象に欠けているリストアクセサを付ける（`Map` なら `.keys`、`Set` なら `.to-list`）。反復する式が裸の名前のときのみ。それ以外の対象には修正を出さない：`Option` の `None` や `Result` の `Err` で何を反復するか、`Text` をどこで区切るかは作者の意図である。 |
 | `E0129` | あり | テキスト系 builtin の `text=` を位置引数の内容にする。または、位置引数に隠れた `text=` と、`editable` の `bind=` に置き換えられる内容を取り除く。それ以外の捨てられる位置引数には一意の修正が無く、`{ … }` ブロックの `text` は書き換えないので、どちらもパッチしない。 |
 | `E0243` | なし | bind を tile の中のコントロールに移すのか、builtin の代わりにコントロールを呼ぶのか、値を内容として渡すのかは作者の意図。 |
@@ -671,7 +671,7 @@ tile が期待される位置に値が書かれている。tile を期待する�
 - 位置引数を子として描画する builtin —— コンテナ：`column`・`row`・`card` など（[言語 §1.7.1](./language.md#_1-7-1-構文) が列挙する）—— の位置引数。そうした builtin は位置引数を tile のときにだけ描画する：`tile-expr` か、プログラムが定義する tile の名前（名前だけでも呼び出しでもよい：`leaf`、`leaf()`）。値 builtin は位置引数を値として読み、それ以外の builtin（`button`・`progress` など）は位置引数を tile でも値でも描画しない：そこに書いたものは [E0129](#e0129-unrendered-arg) になる。
 - `tile-expr` 全体：`when` / `if` / `for` / `match` の腕、tile 本体、tile-test の `expect`。パーサはそこに書かれた名前を tile 呼び出しとして読むので、そこで名指した値 —— slot、`fn` 呼び出し、ループ変数、`match` の束縛、変種のコンストラクタ —— は存在しない tile の呼び出しになる。
 
-どちらの位置でも、tile でも値でもない名前は代わりに [E0105](#e0105-undef-tile) になる。変種のコンストラクタは、名前だけでも適用しても、そこでは値である —— `None`、`Some(1)`、`Ok(x)`、またはほかの union のタグ（標準ライブラリの `HttpBody` の `Empty`、プログラムの `type` のもの、`slot mode : Light | Dark` のようにインラインで書いたもの）—— ので、`column(text("a"), None)` も `when(c, Circle)` も E0128 になる。ただし同じ名前の tile をプログラムが定義していれば、それはその tile である。宣言したスコープが終わった後に読んだ名前 —— ループの後の `for` ループ変数、兄弟の腕での `match` の腕の束縛 —— は、ほかの場所と同じく、そのスコープを持つ [E0103](#e0103-undef-ref-undef-slot) になる。腕の中の組み込み tile の名前は例外で、スコープ内にその名前の値は無いので、名前だけで書けば、何もその名前を持たないときと同じく builtin の呼び出しである（`match pick with | Some(spinner) -> Header | None -> spinner` は `None` のとき spinner を描画する）。変種のタグの名前も例外で、腕でもコンテナでもそれはコンストラクタなので、`column(for Circle in xs text("a"), Circle)` も E0128 になる。
+どちらの位置でも、tile でも値でもない名前は代わりに [E0105](#e0105-undef-tile) になる。変種のコンストラクタは、名前だけでも適用しても、そこでは値である —— `None`、`Some(1)`、`Ok(x)`、またはほかの union のタグ（標準ライブラリの `HttpBody` の `Empty`、プログラムの `type` のもの、`slot mode : Light | Dark` のようにインラインで書いたもの）—— ので、`column(text("a"), None)` も `when(c, Circle)` も E0128 になる。ただし同じ名前の tile をプログラムが定義していれば、それはその tile である。宣言したスコープが終わった後に読んだ名前 —— ループの後の `for` ループ変数、兄弟の腕での `match` の腕の束縛 —— は、ほかの場所と同じく、そのスコープを持つ [E0103](#e0103-undef-ref-undef-slot) になる。腕の中の組み込み tile の名前は例外で、スコープ内にその名前の値は無いので、名前だけで書けば、何もその名前を持たないときと同じく builtin の呼び出しである（`match pick with | Some(spinner) -> Header | None -> spinner` は `None` のとき spinner を描画する）。
 
 > ``A value is not a tile: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — `text(…)` ``
 >
@@ -731,7 +731,15 @@ builtin に、決して描画されない引数が書かれている。値 built
 
 パターン全体として、または tuple の項目として書かれた大文字の名前は、ペイロードの無い variant であり、束縛ではない。
 
-**修正**：小文字の名前に束縛し、それに match する：`| Wrap(c) -> (match c with | Red -> … | _ -> …)`。アームが読まないペイロードには `_` を書く。
+**式が値を読むときに使うほかの名前もすべて**、宣言した位置で同じ規則に従う：`slot`、`fn`、`fn` の引数、`let`、`for` の変数、`for-all` の名前である（[言語 §1.2](./language.md#_1-2-字句)）。
+
+> `"<name>" starts with a capital letter, so a read of it is the variant "<name>" and not the <slot, parameter, …>. Start the name with a lowercase letter, here and where it is read`
+>
+> `"<name>" starts with a capital letter, so a call to it is the variant "<name>" and not the fn. Start the name with a lowercase letter, here and where it is called`
+
+union がそのタグを持つとき、ほかに報告するものは無い：`type S = A | B` のもとで `fn f(A: Int) -> S = A` は、どの引数にも variant `A` を返す。どの union も持たないときは、綴りの正しい名前なのに、読む箇所ごとに [E0116](#e0116-undef-call-undef-variant-undef-qualifier) になってしまう。報告は E0130 の 1 件であり、その名前を読んだ式は型を持たない。
+
+**修正**：小文字の名前に束縛し、それに match する：`| Wrap(c) -> (match c with | Red -> … | _ -> …)`。アームが読まないペイロードには `_` を書く。ほかの名前は、宣言した位置と読む位置の両方で小文字で始める。
 
 ## E02xx — 型
 
@@ -798,6 +806,8 @@ builtin に、決して描画されない引数が書かれている。値 built
 > `".join" joins Text elements, but these are <handle>`
 >
 > `Expected <declared> but got <type>: with no map-request, effect "<name>"'s input is the <cap> request`
+>
+> `Expected <declared> but got <type>: it is the "<field>" of the <cap> request effect "<name>"'s map-request builds`
 >
 > `Expected {slots: {…}} but got <type | {} | a value whose type cannot be decided>: a chained ".run-reducer" starts from its receiver, which has to be a whole state as "run-reducer" answers it`
 >
@@ -867,7 +877,7 @@ property-test の invariant では、連鎖して書く `.run-reducer(name)` の
 
 `Decoder` にも、`Decoder` を持つ値にも、もう一方の辺が何であれ `==` と `!=` は定義されていない（[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）：`d == Decoder.Text` は `Operator "==" cannot compare Decoder with Decoder: a Decoder has no equality` を報告し、`{d: Decoder}` に対する `r == {d: Decoder.Text}` はそれを持つ型を `{d: Decoder} holds a Decoder, which has no equality` と名指す。`List.contains` と `List.unique` も同じように要素を比較するため、要素の型が `Decoder` である、または `Decoder` を持つ `List` ではどちらも呼び出しの位置で報告され、`<member>` はその名前である：`List(Decoder)` に対する `ds.contains(d)` は `".contains" cannot compare elements of type Decoder: a Decoder has no equality` を報告する。
 
-リクエストのフィールドはその capability の規則に照らされる（[HTTP §6.6.1](./http.md#_6-6-1-request-fields)）。キーで読む `indexed.read` は保存されたレコードを読み、そこに読むテキストは無いので、その `decode` として、またはその分岐として書かれた `Decoder.Text` / `Decoder.Bytes` は、`Decoder` ではあってもこのエラーになる（`emit` の引数では E0202）。名前が保持するものは実行時に委ねられる。http のリクエストの `headers` は `Map(Text, Text)` に照らされる：`headers: 42` は `Expected Map(Text, Text) but got Int` である。`map-request` の無い effect は入力をそのままリクエストとしてハンドラに渡すので、その `in=` のレコードが宣言する `decode` は `Decoder` に照らされる：`effect r cap=storage.read in={key: Text, decode: Text} …` はその `Text` の位置で、`in=` がエイリアスを名指すときはその名前の位置で、`Expected Decoder but got Text: with no map-request, effect "r"'s input is the storage.read request` を報告する。クエリが宣言する `range` も同じように `Option(IndexRange(?))` に照らされ、`?` はどの型のキーでもよいことを表す：`indexed.read` での `in={store: Text, index: Option(Text), range: Option(Text)}` は `Option(Text)` の位置で `Expected Option(IndexRange(?)) but got Option(Text): …` を報告する。宣言された `headers` も同様で、`http.get` での `in={url: Text, headers: Map(Text, Int)}` は `Map(Text, Int)` の位置で `Expected Map(Text, Text) but got Map(Text, Int): …` を報告する。
+リクエストのフィールドはその capability の規則に照らされる（[HTTP §6.6.1](./http.md#_6-6-1-request-fields)）。キーで読む `indexed.read` は保存されたレコードを読み、そこに読むテキストは無いので、その `decode` として、またはその分岐として書かれた `Decoder.Text` / `Decoder.Bytes` は、`Decoder` ではあってもこのエラーになる（`emit` の引数では E0202）。名前が保持するものは実行時に委ねられる。http のリクエストの `headers` と `query` は `Map(Text, Text)` に、`url` は `Text` に照らされる：`headers: 42` は `Expected Map(Text, Text) but got Int`、`query: "a=b"` は `Expected Map(Text, Text) but got Text`、`url: 5` は `Expected Text but got Int` である。`storage.read` と `session.read` の `key` と、`indexed.*` のリクエストの `store` は `Text` に照らされる。`fn` の呼び出しのように、型だけでリクエストを与える `map-request` は、その式の位置で同じ型に照らされる：`fn page(u: Text) -> {url: Text, query: Map(Text, Int)}` があるとき、`map-request=page($1)` は `Expected Map(Text, Text) but got Map(Text, Int): it is the "query" of the http.get request effect "r"'s map-request builds` を報告する。`map-request` の無い effect は入力をそのままリクエストとしてハンドラに渡すので、その `in=` のレコードが宣言する `decode` は `Decoder` に照らされる：`effect r cap=storage.read in={key: Text, decode: Text} …` はその `Text` の位置で、`in=` がエイリアスを名指すときはその名前の位置で、`Expected Decoder but got Text: with no map-request, effect "r"'s input is the storage.read request` を報告する。クエリが宣言する `range` も同じように `Option(IndexRange(?))` に照らされ、`?` はどの型のキーでもよいことを表す：`indexed.read` での `in={store: Text, index: Option(Text), range: Option(Text)}` は `Option(Text)` の位置で `Expected Option(IndexRange(?)) but got Option(Text): …` を報告する。宣言された `headers` も同様で、`http.get` での `in={url: Text, headers: Map(Text, Int)}` は `Map(Text, Int)` の位置で `Expected Map(Text, Text) but got Map(Text, Int): …` を報告する。
 
 **この検査は片側だけを主張する。** 確実に誤っているものだけを報告し、解決できないものについては黙る — 未知の型名、結果型を何も解決できないメソッド（[§2.2](./stdlib.md#_2-2-コレクションメソッド) のメンバーはレシーバから答えを決める — `List(T)` の `xs.head` は `Option(T)`、`Map(K, V)` の `m.keys` は `List(K)`、`.get` と `.get-or` は `Option(T)` / `Result(T, E)` を `T` に、`Map` の索きを `Option(V)` またはフォールバック付きで `V` にアンラップする。`.copy` はレシーバをそのまま返し、`show` / `to-int` / `floor` などの固定表はプリミティブを返す。`.map` や `.fold` のように式断片が決めるメンバーは、その結果から作られる型を返す（[言語 §1.8.6](./language.md#_1-8-6-部分適用と高階関数)）。`{}` からの `fold` と、レシーバ自身の型が決まらない場合は動的なまま）、解決できない式の `let` 束縛など。誤った診断は動くプログラムを拒否するが、報告漏れは元から存在しなかった診断が増えないだけである。したがって check が緑であることは型の正しさの証明ではなく、名前の存在そのものは引き続き [E0801](#e0801-unimplemented-method) / [E0116](#e0116-undef-call-undef-variant-undef-qualifier) が担保する。
 
@@ -1148,7 +1158,7 @@ Chromium では、`controls` があれば Tab は `<video>` に止まり、`focu
 | テストのモックの `ok(...)` / `err(...)` / `delay(...)`（[テスト §8.5](./testing.md#_8-5-effect-mock)） | `ok` / `err` は payload 1 つ（`Unit` の側では `()`）、`delay` はミリ秒と outcome 1 つ | `Mock "<form>" for "<effect>" expects <n> argument(s) but got <m>` |
 | user tile への `T(...)` | `in=` を宣言していれば 1 つ、無ければ 0 | `Tile "<name>" expects <n> argument(s) but got <m>` |
 | 子として書いた user tile の名前（`column(t)`、[言語 §1.7.1](./language.md#_1-7-1-構文)） | 同上。子は何も渡さない | `Tile "<name>" expects 1 argument(s) but got 0` |
-| union variant の `V(...)` | その variant の payload 列。型が宣言されていない場所では、そのタグを宣言する各 union のその variant の payload 列（[言語 §1.3.1](./language.md#_1-3-1-構文)） | `Variant "<name>" carries <n> payload(s) but got <m>`。union が与える数が複数あれば `or` でつなぐ（`carries 0 or 1 payload(s)`） |
+| union variant の `V(...)` | その variant の payload 列。型が宣言されていない場所では、そのタグを宣言する各 union（`Option` と `Result` も含む）のその variant の payload 列。単独で書いた `Some`・`Ok`・`Err` は、slot に書いたときと同じく `match` の対象や `let` やオペランドでも報告される（[言語 §1.3.1](./language.md#_1-3-1-構文)） | `Variant "<name>" carries <n> payload(s) but got <m>`。union が与える数が複数あれば `or` でつなぐ（`carries 0 or 1 payload(s)`） |
 | 標準ライブラリのメソッドへの `x.m(...)` | そのシグネチャが挙げる引数の数 | `Method ".<m>" expects <n>[ or <k>] argument(s) but got <m>` |
 | record への `r.copy(...)` | 置き換えるフィールド `name=value`（[言語 §1.6.3](./language.md#_1-6-3-lvalue-の意味論)） | `Method ".copy" takes the fields it replaces, as in .copy(done=true), but got <none, or <m> positional argument(s)>` |
 | 式断片に `fn` 名を渡す `x.m(f)`（[E0127](#e0127-fn-as-value)） | 式断片が束縛する positional の数、ただし 1 つ以上 | `Function "<name>" expects <n> argument(s) but .<m> supplies at most <k>`（または `needs at least 1`、`.fold` では `supplies exactly 2 — the accumulator and the element`、キーと値の対ではないレシーバの上では `on "<T>" supplies 1 — …`） |
@@ -2017,6 +2027,26 @@ effect persist cap=storage.write in=Map(ItemId, Item) out=Result(Unit, Text)
 `if` や `match` の各分岐と `let` の本体は、それぞれが 1 つのリクエストである。リクエストに無いフィールドは、あるフィールドを列挙する [E0215](#e0215-unknown-record-field) になるので、`{k: $1}` はそのエラーだけになる。キーを計算するマップリテラルのように、ここで型の分からないリクエストはハンドラに任せる。実行時に空になる `key` も同じである。`key` に `Text` を持ちうる `Map` も、実行時にはレコードと同じオブジェクトなのでハンドラに任せる。`Map(Text, Text)` はハンドラに任せ、`Map(ItemId, Item)` は拒否する。
 
 **修正**：値を保存するキーを名指す `map-request` を書く。`map-request={key: "items", value: $1}` のようにする。
+
+### E0309 `incomplete-request`
+
+`storage.read`・`session.read`・`indexed.read`・`indexed.write`・`indexed.delete`、またはリクエストを送る `http.*` の capability の effect が、ハンドラに必要なフィールドを欠くリクエストを作っている（[リクエストのフィールド](./http.md#_6-6-1-request-fields)）。`app.http` に `base-url` の無いアプリの HTTP のリクエストなら `url`、読み取りなら `key`、IndexedDB を使うものなら `store` がこれに当たる。ハンドラがそのすべてで失敗するわけではない。キーの無い読み取りは、一度も書かれていないキーの読み取りと同じ `Ok(None)` を返し、`base-url` も `url` も無いリクエストはページ自身を取得する。リクエストは effect の入力か、`map-request` が組み立てたものである。
+
+```kumiki
+effect load cap=storage.read in=Text out=Result(Option(Int), Text)
+```
+
+> `effect "<name>" with cap=<cap> makes an incomplete request: <reason> — the <request> needs {<field>: <type>, …}`
+
+`<reason>` は次のどれかで、欠けているフィールドをすべて `or` でつないで挙げる。
+
+- `its input is <type>, which has no field "<field>"`：`map-request` を持たない effect で、`in=` の位置。`in=Unit` と宣言した effect もこれに当たる。
+- `its map-request is <type>, which has no field "<field>"`：それを与える式の位置。`in=Text` での `$1` や、結果がそのフィールドを持たない `fn` がこれに当たる。
+- `its map-request names no "<field>"`：レコードリテラルまたはマップリテラルの位置。`{decode: Decoder.Text}` や `{}` がこれに当たる。
+
+`if` や `match` の各分岐と `let` の本体は、それぞれが 1 つのリクエストである。リクエストに無いフィールドは、あるフィールドを列挙する [E0215](#e0215-unknown-record-field) になるので、`{urll: $1}` はそのエラーだけになる。フィールドはあるが型が違うものは [E0201](#e0201-type-mismatch) である。キーを計算するマップリテラルのように、ここで型の分からないリクエストはハンドラに任せる。そのフィールドを持ちうる `Map` も、実行時にはレコードと同じオブジェクトなのでハンドラに任せる。`key` の無い `storage.write` と `session.write` は [E0308](#e0308-not-a-storage-write) である。
+
+**修正**：そのフィールドを名指す `map-request` を書く。`map-request={key: $1, decode: Decoder.Json(Int)}` や `map-request={url: "/api/notes/" + $1, decode: Decoder.Json(Note)}` のようにする。入力がリクエストそのものである effect は、`in=` でそのフィールドを宣言する：`in={key: Text, decode: Decoder}`。
 
 ## E04xx — モーション
 

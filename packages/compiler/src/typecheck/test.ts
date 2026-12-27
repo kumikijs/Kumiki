@@ -36,6 +36,7 @@ import {
   type WrittenSection,
 } from "../test-sections.ts";
 import { checkAgainst, effectInput, emitArityError, type Omittable } from "./against.ts";
+import { checkValueName } from "./capitalised-names.ts";
 import {
   bindLocal,
   type Ctx,
@@ -187,6 +188,7 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
   }
   if (t.testKind === "property-test") {
     for (const f of t.forAll ?? []) {
+      checkValueName(f.name, "`for-all` name", f.pos, errors);
       const before = errors.length;
       resolveType(f.type, sym, errors);
       // An error in the type, or in a definition it reaches, is reported by its own code alone:

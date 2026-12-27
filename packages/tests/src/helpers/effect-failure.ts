@@ -2,12 +2,12 @@ import type { AppShape, CapabilityProvider } from "@kumikijs/runtime";
 import { mountApp, waitUntil } from "./dom.ts";
 
 /**
- * A program whose one effect fails at boot and whose `.err` stores `$e` as it is in `problem`. `mapRequest: null` declares none, so the invoke receives no request.
+ * A program whose one effect fails at boot and whose `.err` stores `$e` as it is in `problem`.
  */
-export const failingAtBoot = (cap: string, mapRequest: string | null, clauses = ""): string => `
+export const failingAtBoot = (cap: string, mapRequest: string, clauses = ""): string => `
 slot problem : Text = ""
 effect run cap=${cap} in=Unit out=Result(Unit, Text)
-    ${mapRequest === null ? "" : `map-request=${mapRequest}`} ${clauses}
+    map-request=${mapRequest} ${clauses}
 reducer boot   on=app.start      do= emit run()
 reducer failed on=run.err($e, _) do= problem := $e
 tile App = column(text("problem: " + problem))

@@ -167,14 +167,14 @@ reducer b on=viaOut.err($e, _) do= n := $e`),
   });
 
   it.each([
-    "storage.write",
-    "session.read",
-    "session.write",
-    "indexed.read",
-    "indexed.write",
-    "indexed.delete",
-  ])("holds for cap=%s", (cap) => {
-    const src = `effect run cap=${cap} in=Unit out=Result(Unit, Int)
+    ["storage.write", `{key: "k", value: "v"}`],
+    ["session.read", `{key: "k"}`],
+    ["session.write", `{key: "k", value: "v"}`],
+    ["indexed.read", `{store: "s", key: "k"}`],
+    ["indexed.write", `{store: "s", key: "k", value: "v"}`],
+    ["indexed.delete", `{store: "s", key: "k"}`],
+  ])("holds for cap=%s", (cap, request) => {
+    const src = `effect run cap=${cap} in=Unit out=Result(Unit, Int) map-request=${request}
 reducer boot on=app.start do= emit run()
 tile App = column(text("x"))
 app A

@@ -5,7 +5,7 @@ describe("codegen: effect retry", () => {
   it("emits a linear retry policy on EffectSpec", () => {
     const src = `
       slot tag : Text = ""
-      effect loadX cap=http.get in=Text out=Result(Text, HttpError) retry=linear(3, 500ms)
+      effect loadX cap=http.get in=Text out=Result(Text, HttpError) map-request={url: $1} retry=linear(3, 500ms)
       tile B = button(text="b")
       tile Home = column(B)
       app App caps=[http.get] routes={"/" -> Home, "/404" -> Home} init=[]
@@ -16,7 +16,7 @@ describe("codegen: effect retry", () => {
 
   it("emits an exponential retry policy on EffectSpec", () => {
     const src = `
-      effect loadX cap=http.get in=Text out=Result(Text, HttpError) retry=exponential(5, 200ms, 2.0)
+      effect loadX cap=http.get in=Text out=Result(Text, HttpError) map-request={url: $1} retry=exponential(5, 200ms, 2.0)
       tile B = button(text="b")
       tile Home = column(B)
       app App caps=[http.get] routes={"/" -> Home, "/404" -> Home} init=[]
@@ -27,7 +27,7 @@ describe("codegen: effect retry", () => {
 
   it("emits retry: undefined when no retry clause is given", () => {
     const src = `
-      effect loadX cap=http.get in=Text out=Result(Text, HttpError)
+      effect loadX cap=http.get in=Text out=Result(Text, HttpError) map-request={url: $1}
       tile B = button(text="b")
       tile Home = column(B)
       app App caps=[http.get] routes={"/" -> Home, "/404" -> Home} init=[]
@@ -38,7 +38,7 @@ describe("codegen: effect retry", () => {
 
   it("emits retry: undefined when retry=none", () => {
     const src = `
-      effect loadX cap=http.get in=Text out=Result(Text, HttpError) retry=none
+      effect loadX cap=http.get in=Text out=Result(Text, HttpError) map-request={url: $1} retry=none
       tile B = button(text="b")
       tile Home = column(B)
       app App caps=[http.get] routes={"/" -> Home, "/404" -> Home} init=[]
