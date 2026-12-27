@@ -670,8 +670,8 @@ type R2 = {m: Map(Int, Int), g: H(Int)}`;
 
   it("warns at the status handler that takes another effect's input", () => {
     const program = `${slots}
-effect load cap=http.get in=G(Int) out=Result(Text, HttpError)
-effect save cap=http.get in=H(Int) out=Result(Text, HttpError)
+effect load cap=http.get in=G(Int) out=Result(Text, HttpError) map-request={url: "/x"}
+effect save cap=http.get in=H(Int) out=Result(Text, HttpError) map-request={url: "/x"}
 reducer failed on=save.err(_, input) do= h := input
 tile Home = text("home")
 app Statuses

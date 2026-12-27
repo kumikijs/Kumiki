@@ -247,6 +247,7 @@ describe("an episode-test whose log lacks the result its entry reducer ran on", 
 effect load cap=storage.read
             in=Text
             out=Result(Option(Int), Text)
+            map-request={key: $1}
 reducer loaded on=load.ok($v, _) do= n := $v.get-or(0)
 tile App = column(heading("n = " + n.show))
 app EntryResultGap

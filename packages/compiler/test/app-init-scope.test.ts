@@ -8,8 +8,8 @@ import { compileOrFail } from "./helpers/module.ts";
 
 const appWith = (defs: string, init: string) => `slot n : Int = 0
 slot key : Text = "k"
-effect load  cap=storage.read in=Text     out=Result(Option(Text), Text)
-effect probe cap=storage.read in=Route    out=Result(Option(Text), Text)
+effect load  cap=storage.read in=Text     out=Result(Option(Text), Text) map-request={key: $1}
+effect probe cap=storage.read in=Route    out=Result(Option(Text), Text) map-request={key: $1.path}
 effect note  cap=log.write    in=EffectId out=Unit
 reducer got on=load.ok(_, _) do= n := 1
 ${defs}
@@ -97,7 +97,7 @@ describe("an emit expression in an app.init argument", () => {
 
   it("still accepts an emit expression inside a reducer", () => {
     const src = `slot n : Int = 0
-effect load cap=storage.read in=Text out=Result(Option(Text), Text)
+effect load cap=storage.read in=Text out=Result(Option(Text), Text) map-request={key: $1}
 effect note cap=log.write in=EffectId out=Unit
 reducer go  on=app.start do= emit note(emit load("k"))
 reducer got on=load.ok(_, _) do= n := 1
@@ -225,7 +225,7 @@ fn two() -> Text = route.pattern`,
     const head = `slot n : Int = 0
 type Box = {get: Text}
 slot b : Box = {get: "x"}
-effect load cap=storage.read in=Text out=Result(Option(Text), Text)`;
+effect load cap=storage.read in=Text out=Result(Option(Text), Text) map-request={key: $1}`;
     const fnDef = "fn unwrap(x: Box) -> Text = x.get";
     const tail = `reducer got on=load.ok(_, _) do= n := 1
 tile App = column(text(n.show))`;
@@ -245,7 +245,7 @@ tile App = column(text(n.show))`;
 
   it("leaves the same fn alone everywhere the route does exist", () => {
     const src = `slot n : Int = 0
-effect load cap=storage.read in=Text out=Result(Option(Text), Text)
+effect load cap=storage.read in=Text out=Result(Option(Text), Text) map-request={key: $1}
 fn here() -> Text = route.path
 reducer go  on=ui.click(B) do= emit load(here())
 reducer got on=load.ok(_, _) do= n := 1

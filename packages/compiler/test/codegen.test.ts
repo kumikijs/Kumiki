@@ -361,6 +361,7 @@ describe("codegen", () => {
       effect search cap=http.get
                     in=Text
                     out=Result(Text, HttpError)
+                    map-request={url: $1}
       reducer go on=ui.click(Btn) do= let h = emit search("q")
                                      stored := h
       tile Btn = button(text="go", onClick=go)
@@ -381,6 +382,7 @@ describe("codegen", () => {
                     in=Time
                     out=Result(Text, HttpError)
                     policy=latest-per-key($1)
+                    map-request={url: $1.show}
       reducer go on=ui.click(Btn) do= let h = emit search(now)
                                      stored := h
       tile Btn = button(text="go", onClick=go)
@@ -446,6 +448,7 @@ describe("expressions outside a reducer body still see the slot table", () => {
                     in=Text
                     out=Result(Text, HttpError)
                     policy=latest-per-key(noteKey)
+                    map-request={url: $1}
     reducer onOk on=loadNote.ok($v, _) do= got := $v
     tile App = column(text(got))
     app A caps=[http.get] routes={"/" -> App, "/404" -> App} init=[loadNote(noteKey)]
@@ -474,7 +477,7 @@ describe("expressions outside a reducer body still see the slot table", () => {
     const js = compileOrFail(
       `
       slot got : Text = "none"
-      effect load cap=http.get in=Text out=Result(Text, HttpError) policy=latest-per-key($1)
+      effect load cap=http.get in=Text out=Result(Text, HttpError) policy=latest-per-key($1) map-request={url: $1}
       reducer onOk on=load.ok($v, _) do= got := $v
       tile App = column(text(got))
       app A caps=[http.get] routes={"/" -> App, "/404" -> App} init=[]
