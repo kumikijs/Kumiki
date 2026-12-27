@@ -1262,15 +1262,16 @@ and writes each as a file of its own under the name the default build gives
 it: `app.js` minified, and each `runtime/` module minified and cut down to
 what the app uses of it. On the example apps that is 5–37% off the compressed
 payload of the same files copied whole, the most for the apps that use the
-least. What a `runtime/` file holds depends only on what the app uses of that
-module, so an edit that reaches for nothing new leaves every one of them
-byte for byte the same and a returning visitor re-downloads only `app.js`. An
-edit that does reach for something new, such as a stdlib member the app had
-not called, changes the files that hold it. The files keep their names either
-way, so serve `runtime/` as `app.js` is served, revalidated on each visit and
-never as immutable: a visitor who kept a `runtime/` file from an earlier
-deploy would otherwise load it beside an `app.js` that imports a name it
-lacks.
+least. What a `runtime/` file holds depends only on what the app reaches in
+it, directly or through another module, so an edit that reaches for nothing
+new leaves every one of them byte for byte the same and a returning visitor
+re-downloads only `app.js`. An edit that does reach for something new, such
+as a stdlib member the app had not called, changes the files that hold what
+it reaches: `stdlib.js` for the member, and `core.js` too when the member
+calls into it. The files keep their names either way, so serve `runtime/` as
+`app.js` is served, revalidated on each visit and never as immutable: a
+visitor who kept a `runtime/` file from an earlier deploy would otherwise
+load it beside an `app.js` that imports a name it lacks.
 
 `--bundle` links the same modules into a single minified `app.js`, and emits
 no `runtime/`. It is worth its own flag rather than being implied by
