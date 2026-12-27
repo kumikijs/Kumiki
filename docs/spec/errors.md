@@ -1060,7 +1060,7 @@ A `match` arm names a variant tag that is not declared by the scrutinee's union 
 
 ### E0210 `type-arity-mismatch`
 
-A type-level application `T(...)` of a user-declared generic type passes a different number of type arguments than the declaration's parameters, or a built-in constructor (`List`, `Option`, `Map`, …) is given a different number than it takes ([Standard Library §2.1.2](./stdlib.md#_2-1-2-generic-types); `Tuple` takes any). Without this check, downstream type-param substitution would silently produce a short map and leave unresolved `TypeRef`s in payloads, which would then turn pattern checking into a no-op — exactly the silent-failure shape this error band is meant to catch.
+A type-level application `T(...)` of a user-declared generic type passes a different number of type arguments than the declaration's parameters, or a built-in constructor (`List`, `Option`, `Map`, …) is given a different number than it takes ([Standard Library §2.1.2](./stdlib.md#_2-1-2-generic-types); `Tuple` takes any from two). Without this check, downstream type-param substitution would silently produce a short map and leave unresolved `TypeRef`s in payloads, which would then turn pattern checking into a no-op — exactly the silent-failure shape this error band is meant to catch.
 
 > `Type "<name>" expects <m> type argument(s) but got <n>`
 >
@@ -1068,9 +1068,9 @@ A type-level application `T(...)` of a user-declared generic type passes a diffe
 
 A type parameter takes none. It names a type — the one its generic is applied to — not a type constructor, so inside `type H(T) = …` it is written bare: `T(Int)`, `T(Int, Text)` and `T()` are each reported here, at the application, wherever in the body it is written — a record field, a `List(…)`, a variant payload, a `nominal`, a `where`. The parameter shadows a top-level type of the same name ([Language §1.3.6](./language.md#_1-3-6-invariants), inv. 5), so `List(Int)` in the body of `type H(List) = …` is this too. This is the one report: past it the application is opaque, as an application of an undefined name is under [E0117](#e0117-undef-type), and a value written against `H(Text)` is not an [E0201](#e0201-type-mismatch) for it.
 
-`Tuple` takes any number of arguments, but at least one: a bare `Tuple` names no type.
+`Tuple` takes any number of arguments, but at least two: a bare `Tuple` names no type, and a tuple of one item has neither a literal that writes it nor a pattern that reads its item. For one value, write its own type: `Decoder.Json(Int)`, or `Decoder.Json(List(Int))` for a JSON array of one.
 
-> `Type "Tuple" expects type arguments but got none`
+> `Type "Tuple" expects at least 2 type arguments but got <n>`
 
 **Fix**: Adjust the call site to pass the declared number of type arguments, or change the declaration's parameter list. Write a type parameter bare (`T`), or apply a generic to it (`List(T)`) where a container of it was meant.
 

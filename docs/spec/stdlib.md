@@ -41,7 +41,7 @@ The only operations defined on `EffectId` are equality (`==`, `!=`), storage in 
 | `List(T)` | ordered, index-accessible |
 | `Option(T)` | `None` or `Some(T)` |
 | `Result(T, E)` | `Ok(T)` or `Err(E)` |
-| `Tuple(T1, ..., Tn)` | fixed length |
+| `Tuple(T1, ..., Tn)` | fixed length, at least 2 |
 
 These names and the primitives of [§2.1.1](#_2-1-1-primitives) mean the same type in every program: a `type` declared under one of them is [E0231](./errors.md#e0231-reserved-type-name), and every use of the name keeps the meaning given here ([Language §1.3.6](./language.md#_1-3-6-invariants), inv. 6).
 
