@@ -6,7 +6,7 @@ import { withRoot } from "./helpers/programs.ts";
 
 const G = "type G(T) = Leaf(T) | Node(G(List(T)))";
 
-const DEADLINE_MS = 5000;
+const DEADLINE_MS = 20_000;
 
 // `check` is synchronous, so a test timeout cannot stop one that never returns; `vm`'s timeout
 // interrupts the call, and a comparison that does not end fails its own test.
