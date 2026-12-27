@@ -58,6 +58,11 @@ import {
   reportRunReducerPosition,
 } from "./callee.ts";
 import {
+  checkValueName,
+  memberOfCapitalisedName,
+  readsCapitalisedName,
+} from "./capitalised-names.ts";
+import {
   bindLocal,
   type Ctx,
   checkArms,
@@ -375,9 +380,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       // Codegen builds a variant from any spelling and any number of payloads, so a tag no type
       // declares is a record that equals nothing and reads `undefined` off every field, and a
       // payload count no union declaring the tag gives is a record no value of those unions equals.
-      const report = sym.constructorTags.has(e.name)
-        ? payloadCountError(e, sym)
-        : undefinedVariant(e, sym);
+      const report = variantError(e, sym, ctx);
       if (report !== null) {
         errors.push(report);
         sym.variantReports.set(report, e);
@@ -428,7 +431,11 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       return;
     }
     case "FieldAccess":
-      if (isNameAlone(e.base) && !readsTag(e.base.name, sym)) {
+      if (
+        isNameAlone(e.base) &&
+        !readsCapitalisedName(e.base, sym, ctx) &&
+        !readsTag(e.base.name, sym)
+      ) {
         checkQualifiedMember(e.base, e.field, sym, errors, ctx);
         return;
       }
@@ -450,6 +457,11 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
     case "Call": {
       if (ctx.kind === "test" && e.callee === RUN_REDUCER && isBuiltinCall(e.callee, sym)) {
         reportRunReducerPosition(ctx, e.pos, errors);
+        return;
+      }
+      const member = memberOfCapitalisedName(e, sym, ctx);
+      if (member) {
+        checkExpr(member, sym, errors, ctx);
         return;
       }
       if (e.callee === "Decoder.Json") checkDecodedArgs(e.args, sym, errors, ctx);
@@ -668,6 +680,7 @@ function checkBranches(
       checkJoined(e, partsOf([e.consequent, e.alternate], sym, ctx), sym, errors);
       return;
     case "LetIn": {
+      checkValueName(e.name, "`let`", e.namePos, errors);
       checkExpr(e.value, sym, errors, ctx);
       const inner = letInScope(e, sym, ctx);
       checkBranch(e.body, inner);
@@ -1223,6 +1236,15 @@ function checkQualifiedMember(
     message: `Reference to undefined qualifier "${name}" in "${name}.${member}"${didYouMean(name, sym.qualifiers)}`,
     pos,
   });
+}
+
+function variantError(
+  e: Expr & { kind: "Variant" },
+  sym: SymbolTable,
+  ctx: Ctx,
+): KumikiError | null {
+  if (readsCapitalisedName(e, sym, ctx)) return null;
+  return sym.constructorTags.has(e.name) ? payloadCountError(e, sym) : undefinedVariant(e, sym);
 }
 
 // A definition's name is spelled right, so no tag is suggested for it.

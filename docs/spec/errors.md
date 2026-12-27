@@ -92,7 +92,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0121` | no | Choosing a replacement name, and rewriting every read of it in the body, is user intent. |
 | `E0122` | no | Which of the two binds is the mistaken one, and what the other should be called, is user intent. |
 | `E0123` | no | Which of the two binds is the mistaken one, and what the other should be called, is user intent — as for E0122, whose rule this is at the trigger. |
-| `E0130` | no | Whether the bind meant to match the payload or only to name it is user intent. |
+| `E0130` | no | Whether a bind meant to match the payload or only to name it, and what else a declared name should be called, is user intent. |
 | `E0218` | yes | Append the list accessor the iterated collection is missing (`.keys` for a `Map`, `.to-list` for a `Set`), when the iterated expression is a plain name. No patch for any other target: what an `Option`'s `None` or a `Result`'s `Err` iterates, or where a `Text` is split, is user intent. |
 | `E0129` | yes | Make a text builtin's `text=` its positional content, or remove the `text=` a positional argument shadows and the content the `bind=` of an `editable` replaces. No patch for any other dropped positional argument, which has no single repair, or for a `text` in the `{ … }` block. |
 | `E0243` | no | Whether to move the bind onto a control inside the tile, to call a control instead of the builtin, or to pass the value as content is user intent. |
@@ -713,7 +713,7 @@ A value is written where a tile is expected. Two kinds of place expect one ([Lan
 - A positional argument of a builtin that renders its positional arguments as children: a container — `column`, `row`, `card`, … ([Language §1.7.1](./language.md#_1-7-1-syntax) lists them). Such a builtin renders a positional argument only when it is a tile: a `tile-expr`, or the name of a tile the program defines, written alone or called (`leaf`, `leaf()`). A value builtin reads its positional argument as a value, and every other builtin (`button`, `progress`, …) renders no positional argument, tile or value: one written there is [E0129](#e0129-unrendered-arg).
 - A whole `tile-expr`: a `when` / `if` / `for` / `match` arm, a tile's body, and a tile-test's `expect`. The parser reads a name written there as a tile call, so a value named there — a slot, a `fn` call, a loop variable, a `match` binding, a variant constructor — is a call of a tile that does not exist.
 
-In either place, a name that is neither a tile nor a value is [E0105](#e0105-undef-tile) instead. A variant constructor is a value there, bare or applied — `None`, `Some(1)`, `Ok(x)`, or a tag of any other union: the standard library's (`HttpBody`'s `Empty`), a program `type`'s, or one written inline (`slot mode : Light | Dark`) — so `column(text("a"), None)` and `when(c, Circle)` are E0128, unless the program defines a tile of the same name, which is then that tile. A name read after the scope that declared it ended — a `for` loop's variable after the loop, a `match` arm's binding in a sibling arm — is [E0103](#e0103-undef-ref-undef-slot), carrying that scope, as it is anywhere else. In an arm a builtin tile's name is the exception: no value in scope has it, so written alone it is the builtin's call, as it is when nothing has the name (`match pick with | Some(spinner) -> Header | None -> spinner` renders a spinner for `None`). A variant tag's name is one too, in a container as well: it is the constructor, so `column(for Circle in xs text("a"), Circle)` is E0128.
+In either place, a name that is neither a tile nor a value is [E0105](#e0105-undef-tile) instead. A variant constructor is a value there, bare or applied — `None`, `Some(1)`, `Ok(x)`, or a tag of any other union: the standard library's (`HttpBody`'s `Empty`), a program `type`'s, or one written inline (`slot mode : Light | Dark`) — so `column(text("a"), None)` and `when(c, Circle)` are E0128, unless the program defines a tile of the same name, which is then that tile. A name read after the scope that declared it ended — a `for` loop's variable after the loop, a `match` arm's binding in a sibling arm — is [E0103](#e0103-undef-ref-undef-slot), carrying that scope, as it is anywhere else. In an arm a builtin tile's name is the exception: no value in scope has it, so written alone it is the builtin's call, as it is when nothing has the name (`match pick with | Some(spinner) -> Header | None -> spinner` renders a spinner for `None`).
 
 > ``A value is not a tile: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — `text(…)` ``
 >
@@ -773,7 +773,15 @@ Without this check the arm, which reads as "a `Wrap` holding `Red`", matches eve
 
 A capitalised name that is a whole pattern, or an item of a tuple, is a variant with no payload, and is not a bind.
 
-**Fix**: Bind a lowercase name and match it: `| Wrap(c) -> (match c with | Red -> … | _ -> …)`. Write `_` for a payload the arm does not read.
+**Every other name an expression reads a value by** is held to the same rule where it is declared: a `slot`, a `fn`, a `fn`'s parameter, a `let`, a `for` variable and a `for-all` name ([Language §1.2](./language.md#_1-2-lexical)).
+
+> `"<name>" starts with a capital letter, so a read of it is the variant "<name>" and not the <slot, parameter, …>. Start the name with a lowercase letter, here and where it is read`
+>
+> `"<name>" starts with a capital letter, so a call to it is the variant "<name>" and not the fn. Start the name with a lowercase letter, here and where it is called`
+
+Where a union has the tag, nothing else would report it: with `type S = A | B`, `fn f(A: Int) -> S = A` answers the variant `A` for every argument. Where none has, each read would be [E0116](#e0116-undef-call-undef-variant-undef-qualifier) at the read, for a name that is spelled right. E0130 is the one report, and a read of the name has no type.
+
+**Fix**: Bind a lowercase name and match it: `| Wrap(c) -> (match c with | Red -> … | _ -> …)`. Write `_` for a payload the arm does not read. For any other name, start it with a lowercase letter, there and where it is read.
 
 ## E02xx — Types
 

@@ -1,6 +1,7 @@
 import type { FnDef, TypeExpr } from "../ast.ts";
 import { fnScope } from "../fn-scope.ts";
 import { checkAgainst } from "./against.ts";
+import { checkValueName } from "./capitalised-names.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
 import { checkExpr } from "./expr.ts";
 import { inferType } from "./infer.ts";
@@ -30,7 +31,11 @@ function fnBodyScope(fn: FnDef): Ctx {
 
 export function checkFn(fn: FnDef, sym: SymbolTable, errors: KumikiError[]): void {
   const ctx = fnBodyScope(fn);
-  for (const p of fn.params) resolveType(p.type, sym, errors);
+  checkValueName(fn.name, "fn", fn.pos, errors);
+  for (const p of fn.params) {
+    checkValueName(p.name, "parameter", p.pos, errors);
+    resolveType(p.type, sym, errors);
+  }
   if (fn.ret) resolveType(fn.ret, sym, errors);
   checkExpr(fn.body, sym, errors, ctx);
   checkAgainst(fn.body, fn.ret ?? null, sym, errors, ctx);
