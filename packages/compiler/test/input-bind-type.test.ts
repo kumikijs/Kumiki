@@ -238,13 +238,23 @@ ${TAIL}`;
     ["slider(bind=n, min=0, max=1, step=0.5)", "step"],
     ["slider(bind=o.qty, min=0.5, max=10)", "min"],
     ["slider(bind=n) {step: f}", "step"],
-  ])("refuses %s, which would write a fraction into an Int", (tile, prop) => {
+    ["slider(bind=n, step=1.0)", "step"],
+  ])("refuses %s, which would write a Float into an Int", (tile, prop) => {
     expect(diagsOf(tile).map((d) => [d.code, d.message])).toEqual([
       [
         "E0226",
-        `slider(bind=…) writes its ${prop}= into an Int, and ${prop}= is a Float: give it a whole number, or bind a Float (see docs/spec/forms.md)`,
+        `slider(bind=…) writes its ${prop}= into an Int, and ${prop}= is a Float: give it an Int, or bind a Float (see docs/spec/forms.md)`,
       ],
     ]);
+  });
+
+  it.each([
+    "editable(bind=3)",
+    "textarea(bind=route)",
+    "slider(bind=route.path)",
+    `column(for x in ["a"] slider(bind=x))`,
+  ])("leaves a target that is no slot to its own code: %s", (tile) => {
+    expect(diagsOf(tile).map((d) => d.code)).toEqual(["E0229"]);
   });
 
   it("leaves a target that names no place to its own code", () => {
