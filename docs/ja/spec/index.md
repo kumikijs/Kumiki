@@ -588,6 +588,6 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `452-built-in-not-found.kumiki` | slot, reducer, tile, app | ルーティング | [§3.1.3](./routing.md#_3-1-3-404-is-reserved) |
 | `453-program-in-several-files.kumiki` | app | コア | [§1.1.2](./language.md#_1-1-2-the-files-of-a-program) |
 | `460-page-titles.kumiki` | slot, reducer, tile, app | 標準ライブラリ | [§2.3.1](./stdlib.md#_2-3-1-構造要素) |
-| `461-loading-list-and-menu.kumiki` | type, slot, reducer, tile, app | 標準ライブラリ | [§2.3.1](./stdlib.md#_2-3-1-構造要素) [§2.3.7](./stdlib.md#_2-3-7-オーバーレイ) [§2.3.8](./stdlib.md#_2-3-8-フィードバック) |
+| `461-loading-list-and-menu.kumiki` | type, slot, reducer, tile, app | 標準ライブラリ | [§2.3.1](./stdlib.md#_2-3-1-構造要素) [§2.3.7](./stdlib.md#_2-3-7-オーバーレイ) [§2.3.8](./stdlib.md#_2-3-8-フィードバック) |
 <!-- examples:end -->
 :::

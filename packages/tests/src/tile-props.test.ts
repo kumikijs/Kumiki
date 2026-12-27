@@ -65,6 +65,11 @@ function check(el: HTMLElement, claim: Claim): void {
 
 /** Rows whose claim holds on the client and on the server alike. */
 const BOTH_PATHS: Row[] = [
+  {
+    name: "justify names every way the free space is shared out",
+    tile: 'row(text("x")) {justify: "evenly"}',
+    claim: { style: { "justify-content": "space-evenly" } },
+  },
   // --- common props ---
   {
     name: "class lands on the element",
