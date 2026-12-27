@@ -56,7 +56,7 @@ describe("a bind target that steps through an index", () => {
     expect(js).toContain(`_s.index(_live["rows"], _live["i"])`);
     const write = lowered(`reducer r on=ui.click(B) do= rows[i].title := "x"
 tile App = column(B)`);
-    expect(write).toMatch(/_s\.setPath\([^\n]*\[\{ at: [^\n]*_live\["i"\]\) \}, "title"\]/);
+    expect(write).toMatch(/_s\.setPath\([^\n]*\[\{ at: _live\["i"\] \}, "title"\]/);
   });
 
   it("is lowered and checked from the {…} block as from bind=", () => {

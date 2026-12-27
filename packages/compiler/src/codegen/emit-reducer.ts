@@ -2,6 +2,7 @@ import type { Expr, Lvalue, ReducerDef, Statement } from "../ast.ts";
 import { assertNever } from "../ast.ts";
 import { BUILTIN_EFFECTS } from "../capabilities.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
+import { walkStatements } from "../typecheck/expr-walk.ts";
 import {
   bindRef,
   childCtx,
@@ -134,7 +135,7 @@ export function genReducer(r: ReducerDef, gen: GenCtx): string {
   const locals = new Set<string>(RESERVED_BIND_NAMES.keys());
   if (r.on.kind === "EffectEvent")
     for (const b of r.on.binds) if (b.name !== "_") locals.add(b.name);
-  const ctx = makeEvalCtx(gen, locals, true);
+  const ctx = makeEvalCtx(gen, locals, writtenSlots(r.do));
 
   let eventJs: string;
   let selectorJs = "undefined";
@@ -165,8 +166,9 @@ export function genReducer(r: ReducerDef, gen: GenCtx): string {
       stmtLines.push(`const ${bindRef(ctx, name)} = ${value};`);
     }
   }
+  const read = reservedReads(r.do);
   for (const [name, seed] of RESERVED_BIND_NAMES) {
-    stmtLines.push(`const ${bindRef(ctx, name)} = ${seed};`);
+    if (read.has(name)) stmtLines.push(`const ${bindRef(ctx, name)} = ${seed};`);
   }
 
   for (const st of r.do) stmtLines.push(genStatement(st, ctx));
@@ -183,6 +185,45 @@ export function genReducer(r: ReducerDef, gen: GenCtx): string {
       ${stmtLines.join("\n      ")}
     },
   },`;
+}
+
+/** The slots `body` writes, whole or through a path into one, at any depth. */
+function writtenSlots(body: readonly Statement[], written = new Set<string>()): Set<string> {
+  for (const s of body) {
+    switch (s.kind) {
+      case "SlotAssign":
+        written.add(lvalueRootName(s.lvalue));
+        break;
+      case "ForStmt":
+        writtenSlots(s.body, written);
+        break;
+      case "IfStmt":
+        writtenSlots(s.consequent, written);
+        writtenSlots(s.alternate, written);
+        break;
+      case "MatchStmt":
+        for (const arm of s.arms) writtenSlots(arm.body, written);
+        break;
+      case "LetStmt":
+      case "Emit":
+      case "StopTimer":
+      case "PanicStmt":
+      case "NoopStmt":
+        break;
+      default:
+        assertNever(s);
+    }
+  }
+  return written;
+}
+
+/** The reserved names `body` names, each of which its reducer takes off the payload it is run with. */
+function reservedReads(body: readonly Statement[]): Set<string> {
+  const read = new Set<string>();
+  walkStatements(body, (e) => {
+    if (e.kind === "Ref" && RESERVED_BIND_NAMES.has(e.name)) read.add(e.name);
+  });
+  return read;
 }
 
 /** The input `effect` was emitted with, with its default for each field the emit left out. */
@@ -265,7 +306,7 @@ export function genSlotAssign(lv: Lvalue, rhs: Expr, ctx: EvalCtx): string {
     } else path.unshift({ at: cur.index });
     cur = cur.base;
   }
-  const baseJs = `(${slotReadJs(root, ctx.reducerScope)} ?? {})`;
+  const baseJs = `(${slotReadJs(root, ctx.pendingWrites)} ?? {})`;
   const pathExpr = path.map((step) => segmentJs(step, (key) => jsOfExpr(key, ctx))).join(", ");
   // The runtime's setter, which `bind=` write-back also calls.
   const updated = `_s.setPath(${baseJs}, [${pathExpr}], ${rhsJs})`;

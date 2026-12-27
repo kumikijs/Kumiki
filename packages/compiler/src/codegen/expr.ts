@@ -17,6 +17,7 @@ import {
   jsBinding,
   jsProperty,
   makeEvalCtx,
+  type PendingWrites,
   propertyKey,
 } from "./context.ts";
 import { refinementJs } from "./emit-type.ts";
@@ -101,7 +102,7 @@ export function jsOfExpr(e: Expr, ctx: EvalCtx): string {
       if (e.name === "now") return `_s.now()`;
       // `route` is an auto-managed slot maintained by the runtime.
       if (e.name === "route" || ctx.gen.slots.some((s) => s.name === e.name)) {
-        return slotReadJs(e.name, ctx.reducerScope);
+        return slotReadJs(e.name, ctx.pendingWrites);
       }
       return jsBinding(e.name);
     }
@@ -379,8 +380,12 @@ function keyKindArg(kind: KeyKind | undefined): string {
   return kind ? `, ${JSON.stringify(kind)}` : "";
 }
 
-/** `js` as the text it shows, by the shape the checker recorded where `e` is shown. */
+/**
+ * `js` as the text it shows, by the shape the checker recorded where `e` is shown. A text literal
+ * shows as itself.
+ */
 export function showJs(js: string, e: Expr | undefined, gen: GenCtx): string {
+  if (e?.kind === "Str") return js;
   const shape = e?.showShape;
   return shape ? `_s.show(${js}, ${gen.showShapes.nameOf(shape)})` : `_s.show(${js})`;
 }
@@ -392,6 +397,7 @@ export function showEachJs(js: string, e: Expr, gen: GenCtx): string {
 
 /** The ARIA value `js` as the text it shows, by the shape recorded at `e`, or nullish as it is. */
 export function showAttrJs(js: string, e: Expr, gen: GenCtx): string {
+  if (e.kind === "Str") return js;
   return shapedCallJs("showAttr", js, e, gen);
 }
 
@@ -643,9 +649,9 @@ export function emitExprJs(e: Expr & { kind: "EmitExpr" }, ctx: EvalCtx): string
   return `((() => { ${binds}const __e = ${record}; _emits.push(__e); return (__e.id = _s.emitId(${spec}, __e)); })())`;
 }
 
-export function slotReadJs(name: string, reducerScope: boolean | undefined): string {
+export function slotReadJs(name: string, pendingWrites: PendingWrites): string {
   const key = JSON.stringify(name);
-  return reducerScope
+  return pendingWrites?.has(name)
     ? `(Object.hasOwn(_next, ${key}) ? _next[${key}] : _live[${key}])`
     : `_live[${key}]`;
 }
@@ -683,15 +689,15 @@ export function reducerEmitJs(
   const argBinds = argsJs.map((js, i) => `const __a${i} = ${js};`).join(" ");
   const argRefs = args.map((_, i) => `__a${i}`).join(", ");
   const inputRef = args[0] ? "__a0" : "null";
-  const keyJs = `${policyKeyOfJs(policy.key, ctx.gen, true)}(${inputRef})`;
+  const keyJs = `${policyKeyOfJs(policy.key, ctx.gen, ctx.pendingWrites)}(${inputRef})`;
   return {
     binds: `${argBinds} const __k = ${keyJs}; `,
     record: `{ effect: ${effectJson}, args: [${argRefs}], key: __k }`,
   };
 }
 
-export function policyKeyOfJs(key: Expr, gen: GenCtx, reducerScope: boolean): string {
-  const keyCtx = makeEvalCtx(gen, ["$1"], reducerScope);
+export function policyKeyOfJs(key: Expr, gen: GenCtx, pendingWrites?: PendingWrites): string {
+  const keyCtx = makeEvalCtx(gen, ["$1"], pendingWrites);
   return `((${bindRef(keyCtx, "$1")}) => _s.entryKey(${jsOfExpr(key, keyCtx)}))`;
 }
 

@@ -80,7 +80,7 @@ describe("an effect bind named after a positional binding", () => {
 });
 
 describe("the emitted module for ordinary binds", () => {
-  it("declares every reserved binding exactly once and still loads", {
+  it("declares no reserved binding twice and still loads", {
     timeout: 30_000,
   }, async () => {
     expect(compile(program("$el, _", 'seen := "x"'), LOADABLE).kind).toBe("fail");
@@ -90,7 +90,7 @@ describe("the emitted module for ordinary binds", () => {
 
     for (const name of RESERVED_BIND_NAMES.keys()) {
       const decl = `const ${jsBinding(name)} =`;
-      expect(result.js.split(decl).length - 1).toBe(1);
+      expect(result.js.split(decl).length - 1).toBeLessThanOrEqual(1);
     }
 
     // A name declared twice makes this import throw at parse time.

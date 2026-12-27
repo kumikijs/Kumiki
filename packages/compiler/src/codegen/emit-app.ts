@@ -5,7 +5,7 @@ import { effectArgJs, jsOfExpr } from "./expr.ts";
 
 export function httpConfigJs(http: AppDef["http"], gen: GenCtx): string {
   if (!http) return "const _http = undefined;";
-  const ctx = makeEvalCtx(gen, new Set(), false);
+  const ctx = makeEvalCtx(gen, new Set());
   const fields: string[] = [];
   if (http.baseUrl) fields.push(`get baseUrl() { return ${jsOfExpr(http.baseUrl, ctx)}; }`);
   if (http.headers) fields.push(`headers: () => (${jsOfExpr(http.headers, ctx)})`);
@@ -48,7 +48,7 @@ export function emitFromInitExpr(e: Expr, gen: GenCtx): string {
   if (e.kind !== "Call") {
     throw new Error(`app.init entry is not an effect call (${e.kind})`);
   }
-  const ctx = makeEvalCtx(gen, new Set(), false);
+  const ctx = makeEvalCtx(gen, new Set());
   const effect = JSON.stringify(e.callee);
   const args = e.args.map((a) => effectArgJs(e.callee, a, ctx)).join(", ");
   // Arguments that can throw are computed where their throw is kept for the mount to report.

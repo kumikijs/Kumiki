@@ -58,14 +58,14 @@ describe("a top-level `let` over a positional binding", () => {
     });
   }
 
-  it("leaves one declaration of each reserved name in the emitted module", LOADS, async () => {
+  it("leaves no reserved name declared twice in the emitted module", LOADS, async () => {
     const result = compile(
       program("app.start", 'let $route = "x"\n        seen := $route'),
       LOADABLE,
     );
     if (result.kind !== "ok") expect.fail(result.errors.map((e) => e.code).join("\n"));
     for (const name of RESERVED_BIND_NAMES.keys()) {
-      expect(result.js.split(`const ${jsBinding(name)} =`).length - 1).toBe(1);
+      expect(result.js.split(`const ${jsBinding(name)} =`).length - 1).toBeLessThanOrEqual(1);
     }
   });
 });

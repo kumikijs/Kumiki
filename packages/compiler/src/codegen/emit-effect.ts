@@ -93,7 +93,7 @@ export function policyJs(gen: GenCtx, p?: PolicyExpr): string {
     case "PolLatest":
       return `{ kind: "latest" }`;
     case "PolLatestKey":
-      return `{ kind: "latest-per-key", keyOf: ${policyKeyOfJs(p.key, gen, false)} }`;
+      return `{ kind: "latest-per-key", keyOf: ${policyKeyOfJs(p.key, gen)} }`;
     case "PolQueue":
       return `{ kind: "queue" }`;
     case "PolDebounce":

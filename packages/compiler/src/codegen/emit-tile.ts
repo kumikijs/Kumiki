@@ -433,7 +433,7 @@ function tileCallJs(
         return `({ kind: "text", text: ${text}, props: ${propsObj} })`;
       }
       case "button": {
-        const textJs = shownProp("text") ?? showJs('""', undefined, gen);
+        const textJs = shownProp("text") ?? '""';
         const fields = [`kind: "button"`, `text: ${textJs}`];
         field(fields, "type");
         fields.push(`props: ${propsObj}`);
@@ -522,11 +522,8 @@ function tileCallJs(
         return `({ kind: "label", text: ${text}, props: ${propsObj} })`;
       }
       case "link": {
-        const to = shownProp("to") ?? showJs('""', undefined, gen);
-        const textArg = contentArg(t);
-        const textExpr = textArg ? asExpr(textArg.value) : undefined;
-        const text = textExpr ? jsOfExpr(textExpr, ctx) : '""';
-        const fields = [`kind: "link"`, `text: ${showJs(text, textExpr, gen)}`, `to: ${to}`];
+        const to = shownProp("to") ?? '""';
+        const fields = [`kind: "link"`, `text: ${contentJs(t, ctx)}`, `to: ${to}`];
         const prefetch = prop("prefetch");
         if (prefetch?.kind === "Ref") {
           fields.push(`prefetch: ${JSON.stringify(prefetch.name)}`);
@@ -547,9 +544,7 @@ function tileCallJs(
       case "skeleton":
         return `({ kind: "skeleton", props: ${propsObj} })`;
       case "image": {
-        const src = contentArg(t);
-        const srcJs = src ? jsOfExpr(asExpr(src.value), ctx) : '""';
-        return `({ kind: "image", src: ${showJs(srcJs, src ? asExpr(src.value) : undefined, gen)}, props: ${propsObj} })`;
+        return `({ kind: "image", src: ${contentJs(t, ctx)}, props: ${propsObj} })`;
       }
       case "icon": {
         const name = contentArg(t);
@@ -558,8 +553,7 @@ function tileCallJs(
           const literal = (nameExpr as Expr & { value: string }).value;
           if (literal) ctx.gen.usedIcons.add(literal);
         }
-        const nameJs = nameExpr ? jsOfExpr(nameExpr, ctx) : '""';
-        return `({ kind: "icon", name: ${showJs(nameJs, nameExpr ?? undefined, gen)}, props: ${propsObj} })`;
+        return `({ kind: "icon", name: ${contentJs(t, ctx)}, props: ${propsObj} })`;
       }
       case "code": {
         const text = contentJs(t, ctx);
@@ -642,7 +636,7 @@ function tileCallJs(
       case "route-outlet":
         return `({ kind: "route-outlet", children: [], props: ${propsObj} })`;
       case "details": {
-        const summary = shownProp("summary") ?? showJs('""', undefined, gen);
+        const summary = shownProp("summary") ?? '""';
         const fields: string[] = [
           `kind: "details"`,
           `summary: ${summary}`,
@@ -733,7 +727,7 @@ function firstPositional(t: TileExpr & { kind: "TileCall" }): TileArg | undefine
 
 function contentJs(t: TileExpr & { kind: "TileCall" }, ctx: EvalCtx): string {
   const arg = contentArg(t);
-  return arg ? argShownJs(arg, ctx) : showJs('""', undefined, ctx.gen);
+  return arg ? argShownJs(arg, ctx) : '""';
 }
 
 /** A tile argument, or a `{…}` entry, as the text it renders (`showJs`). */

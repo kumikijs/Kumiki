@@ -1,11 +1,11 @@
 import { check, codegen, compile, lex, parse } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
 import { checkSource, codesOf, soleMessageOf } from "./helpers/diagnostics.ts";
-import { loweredOf } from "./helpers/module.ts";
+import { loweredOf, renderedRoot } from "./helpers/module.ts";
 import { withRoot } from "./helpers/programs.ts";
 
-function emit(tile: string, extra = ""): string {
-  const source = `${extra}
+/** A program whose page at `/` is the tile expression `tile`, after the definitions in `extra`. */
+const probe = (tile: string, extra = ""): string => `${extra}
 tile Probe = ${tile}
 
 app P
@@ -13,7 +13,9 @@ app P
     routes = {"/" -> Probe, "/404" -> Probe}
     init   = []
 `;
-  const program = parse(lex(source));
+
+function emit(tile: string, extra = ""): string {
+  const program = parse(lex(probe(tile, extra)));
   const errors = check(program).filter((e) => e.severity !== "warning");
   if (errors.length > 0) throw new Error(errors.map((e) => `${e.code} ${e.message}`).join(", "));
   return codegen(program, { runtimeSpecifier: "@kumikijs/runtime" }).js;
@@ -29,15 +31,7 @@ tile Wrap in=Text = column(Row($1))`;
 
 /** The diagnostics of a program `emit` would refuse to compile. */
 function codesFor(tile: string, extra = ""): string[] {
-  const source = `${extra}
-tile Probe = ${tile}
-
-app P
-    caps   = []
-    routes = {"/" -> Probe, "/404" -> Probe}
-    init   = []
-`;
-  return checkSource(source)
+  return checkSource(probe(tile, extra))
     .filter((e) => e.severity !== "warning")
     .map((e) => e.code);
 }
@@ -78,9 +72,7 @@ describe("a named argument reaches props", () => {
 
   it("folds a bare aria-* into the aria map rather than a prop of its own", () => {
     const js = propsOf(emit('region(text("x")) {aria: {hidden: "true"}, aria-label: "Main"}'));
-    expect(js).toContain(
-      'aria: { ..._s.showEach({ "hidden": "true" }), "aria-label": _s.showAttr("Main") }',
-    );
+    expect(js).toContain('aria: { ..._s.showEach({ "hidden": "true" }), "aria-label": "Main" }');
     expect(js).not.toContain("aria_label");
   });
 });
@@ -298,7 +290,7 @@ describe("which argument a user tile takes as its input", () => {
 
   it("still delivers that handler to the tile's root", () => {
     const js = emit("column(Btn(onClick=bump), text(n.show))", HOST);
-    expect(js).toContain('({ kind: "button", text: _s.show("go"), props: { onClick: _h("bump")');
+    expect(js).toContain('({ kind: "button", text: "go", props: { onClick: _h("bump")');
   });
 
   it("takes the positional argument even when a named one is written first", () => {
@@ -352,12 +344,15 @@ app P
 });
 
 describe("which argument a builtin takes as its content", () => {
-  it("shows the positional argument and keeps the named one a prop", () => {
-    const js = emit('heading(level=2, "Title")');
-    // What is shown, without depending on the order of the node's fields.
-    expect(js).toContain('_s.show("Title")');
-    expect(js).not.toContain("_s.show(2)");
-    expect(propsOf(js)).toContain("level: 2");
+  /** The node the tile expression `tile` renders as the page at `/`. */
+  const rendered = (tile: string): Promise<Record<string, unknown>> =>
+    renderedRoot(probe(tile), { prefix: "tile-arg" });
+
+  it("shows the positional argument and keeps the named one a prop", async () => {
+    expect(await rendered('heading(level=2, "Title")')).toMatchObject({
+      text: "Title",
+      props: { level: 2 },
+    });
   });
 
   it.each([
@@ -371,15 +366,13 @@ describe("which argument a builtin takes as its content", () => {
   });
 
   it.each([
-    ['label(text="Named") {text: "Block"}', '"Named"', '"Block"'],
-    ['link(to="/x", text="Named") {text: "Block"}', '"Named"', '"Block"'],
-    ['editable(text="Named") {text: "Block"}', '"Named"', '"Block"'],
-    ['image(alt="a", src="named.png") {src: "block.png"}', '"named.png"', '"block.png"'],
-    ['icon(name="home") {name: "plus"}', '"home"', '"plus"'],
-  ])("shows the block's content when %s writes both spellings", (tile, named, block) => {
-    const js = emit(tile);
-    expect(js).toContain(`_s.show(${block})`);
-    expect(js).not.toContain(`_s.show(${named})`);
+    ['label(text="Named") {text: "Block"}', { text: "Block" }],
+    ['link(to="/x", text="Named") {text: "Block"}', { text: "Block" }],
+    ['editable(text="Named") {text: "Block"}', { text: "Block" }],
+    ['image(alt="a", src="named.png") {src: "block.png"}', { src: "block.png" }],
+    ['icon(name="home") {name: "plus"}', { name: "plus" }],
+  ])("shows the block's content when %s writes both spellings", async (tile, content) => {
+    expect(await rendered(tile)).toMatchObject(content);
   });
 });
 
