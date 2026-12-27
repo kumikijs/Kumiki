@@ -61,6 +61,26 @@ describe("kumiki_smoke answers the requests a program sends", () => {
     );
   });
 
+  it("and refuses a fixture that is not one, naming its file", { timeout: 30000 }, async () => {
+    const file = join(project.path, "app.kumiki");
+    const fixture = join(project.path, "app.http.json");
+    writeFileSync(file, readFileSync(QUOTES, "utf8"));
+    writeFileSync(fixture, JSON.stringify({ "GET /quote": { body: { text: "Make it work." } } }));
+    const res = await callOnce("kumiki_smoke", { path: file });
+    expect(res.isError).toBe(true);
+    expect(errorMessage(res.body)).toBe(
+      `${fixture} is not an HTTP fixture:\n  "GET /quote": unknown key "body" (status, json, text, headers)`,
+    );
+  });
+
+  it("and runs a file under another name, which has no fixture", { timeout: 30000 }, async () => {
+    const file = join(project.path, "counter.txt");
+    writeFileSync(file, readFileSync(app("01-counter"), "utf8"));
+    const res = await callOnce("kumiki_smoke", { path: file });
+    expect(res.body).toMatch(/^ok — mounted, rendered, /);
+    expect(res.isError).toBe(false);
+  });
+
   it("and runs no module of the program's project to do it", { timeout: 30000 }, async () => {
     const icons = join(project.path, "node_modules", "@kumikijs", "icons");
     const ran = join(project.path, "icons-ran");
