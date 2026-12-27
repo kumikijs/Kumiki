@@ -1,7 +1,6 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { compile, type KumikiError } from "@kumikijs/compiler";
 import { readProgram } from "@kumikijs/compiler/node";
@@ -68,48 +67,61 @@ async function vitesRolldown(): Promise<typeof Rolldown> {
 }
 
 /**
+ * Where the linker finds a build's files. It names each file it writes from its module's path and
+ * reads a `#` or a `?` in one as the end of the name, so the path is none of the machine's.
+ */
+const LINK_ROOT = "/kumiki";
+
+/** Serves `files` to the linker by path, and nothing from the disk. */
+function served(files: ReadonlyMap<string, string>): Rolldown.Plugin {
+  return {
+    name: "kumiki-build",
+    resolveId: (source, importer) =>
+      importer === undefined ? source : posix.join(posix.dirname(importer), source),
+    load(id) {
+      const code = files.get(id);
+      if (code === undefined) throw new Error(`kumiki build: no module at ${id} to link`);
+      return code;
+    },
+  };
+}
+
+/**
  * Links the app with the runtime modules it imports, minified, and so cut down to what the app
  * uses. `bundle` puts all of it in `app.js`; otherwise each module stays a file of its own, under
  * the name it had.
  */
 async function link(artifacts: Artifacts, bundle: boolean): Promise<Artifacts> {
   const { rolldown } = await vitesRolldown();
-  const stage = mkdtempSync(join(tmpdir(), "kumiki-link-"));
+  const entry = `${LINK_ROOT}/app.js`;
+  const files = new Map([[entry, artifacts.appJs]]);
+  for (const [name, code] of artifacts.modules) files.set(`${LINK_ROOT}/runtime/${name}.js`, code);
+  const build = await rolldown({ input: entry, platform: "browser", plugins: [served(files)] });
   try {
-    writeFileSync(join(stage, "app.js"), artifacts.appJs);
-    mkdirSync(join(stage, "runtime"), { recursive: true });
-    for (const [name, code] of artifacts.modules) {
-      writeFileSync(join(stage, "runtime", `${name}.js`), code);
-    }
-    const build = await rolldown({ input: join(stage, "app.js"), platform: "browser" });
-    try {
-      const { output } = await build.generate({
-        format: "esm",
-        minify: true,
-        ...(bundle ? {} : { preserveModules: true, preserveModulesRoot: stage }),
-      });
-      const written = new Map(
-        output.flatMap((o) => (o.type === "chunk" ? [[o.fileName, o.code] as const] : [])),
+    const { output } = await build.generate({
+      format: "esm",
+      minify: true,
+      ...(bundle ? {} : { preserveModules: true, preserveModulesRoot: LINK_ROOT }),
+    });
+    const written = new Map(
+      output.flatMap((o) => (o.type === "chunk" ? [[o.fileName, o.code] as const] : [])),
+    );
+    const appJs = written.get("app.js");
+    const modules = new Map(
+      [...artifacts.modules.keys()].flatMap((name) => {
+        const code = written.get(`runtime/${name}.js`);
+        return code === undefined ? [] : [[name, code] as const];
+      }),
+    );
+    if (appJs === undefined || written.size !== modules.size + 1) {
+      const expected = bundle ? "app.js" : "app.js and the runtime modules it imports";
+      throw new Error(
+        `kumiki build: expected ${expected}, got ${[...written.keys()].join(", ") || "nothing"}`,
       );
-      const appJs = written.get("app.js");
-      const modules = new Map(
-        [...artifacts.modules.keys()].flatMap((name) => {
-          const code = written.get(`runtime/${name}.js`);
-          return code === undefined ? [] : [[name, code] as const];
-        }),
-      );
-      if (appJs === undefined || written.size !== modules.size + 1) {
-        const expected = bundle ? "app.js" : "app.js and the runtime modules it imports";
-        throw new Error(
-          `kumiki build: expected ${expected}, got ${[...written.keys()].join(", ") || "nothing"}`,
-        );
-      }
-      return { appJs, modules, html: artifacts.html };
-    } finally {
-      await build.close();
     }
+    return { appJs, modules, html: artifacts.html };
   } finally {
-    rmSync(stage, { recursive: true, force: true });
+    await build.close();
   }
 }
 

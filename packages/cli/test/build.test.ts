@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -8,7 +8,7 @@ import { app, feature } from "@kumikijs/examples";
 import { renderToString } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { loadApp } from "../src/load.ts";
-import { runCli, SPAWN } from "./helpers/cli.ts";
+import { type ChildEnv, runCli, SPAWN, spawns } from "./helpers/cli.ts";
 import { tempDir } from "./helpers/files.ts";
 
 const COUNTER = app("01-counter");
@@ -19,8 +19,17 @@ afterEach(() => {
 
 /** `kumiki build <input>` into a fresh directory; that directory and what the build printed. */
 function build(input: string, ...flags: string[]): { outDir: string; stdout: string } {
+  return buildIn({}, input, ...flags);
+}
+
+/** `build`, by a CLI whose environment has `env` over this process's own. */
+function buildIn(
+  env: ChildEnv,
+  input: string,
+  ...flags: string[]
+): { outDir: string; stdout: string } {
   const outDir = tempDir();
-  const { stdout, stderr, code } = runCli(["build", input, outDir, ...flags]);
+  const { stdout, stderr, code } = runCli(["build", input, outDir, ...flags], { env });
   if (code !== 0) throw new Error(`kumiki build exited ${code}:\n${stderr}`);
   return { outDir, stdout };
 }
@@ -349,6 +358,20 @@ describe("kumiki build --minify / --bundle", () => {
       readFileSync(join(bundled, "app.js"), "utf8"),
     );
   });
+
+  it.each([["--bundle"], ["--minify"]])(
+    "%s writes the same files where the temp directory's path holds a `#`",
+    spawns(2),
+    (flag) => {
+      const temp = join(tempDir(), "ha#sh");
+      mkdirSync(temp);
+      // Which of them names the temp directory depends on the platform.
+      const there = buildIn({ TEMP: temp, TMP: temp, TMPDIR: temp }, COUNTER, flag).outDir;
+      const usual = build(COUNTER, flag).outDir;
+      expect(files(there)).toEqual(files(usual));
+      for (const f of files(usual)) expect(read(there, f), f).toBe(read(usual, f));
+    },
+  );
 
   it.each([["--bundle"], ["--minify"]])(
     "the %s counter still mounts and survives a click",
