@@ -7,7 +7,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, posix } from "node:path";
 import {
   build,
   createServer,
@@ -47,6 +47,12 @@ function project(files: Record<string, string> = FILES): { root: string; program
   write(program, files);
   return { root, program };
 }
+
+/**
+ * The dev server's URL of the file at `path`, which is outside its root. A path starts with a slash
+ * on POSIX and with a drive on Windows: the join leaves one slash between either and the prefix.
+ */
+const fsUrl = (path: string): string => posix.join("/@fs/", normalizePath(path));
 
 /**
  * Adds a file to `program`, in a directory of its own that is made anew each time: a watcher reads a
@@ -123,7 +129,7 @@ describe("importing a program in several files", () => {
     ["from the project's root", () => "/src/app.kumiki"],
     ["under an alias", () => "@/app.kumiki"],
     ["as its path on the disk", (program: string) => program],
-    ["as the URL of a file outside the root", (program: string) => join("/@fs/", program)],
+    ["as the URL of a file outside the root", fsUrl],
     ["with the query of a dev-server import", () => "./app.kumiki?import"],
   ])("resolves it %s", async (_how, source) => {
     const { root, program } = project();
@@ -262,7 +268,6 @@ describe("importing a program in several files", () => {
 });
 
 describe("a program in several files that `server.fs` keeps from the page", () => {
-  const url = (program: string): string => `/@fs/${normalizePath(program).replace(/^\//, "")}`;
   /** A dev server that allows its own project alone, and a program in another one. */
   async function fenced() {
     const { program } = project();
@@ -273,19 +278,19 @@ describe("a program in several files that `server.fs` keeps from the page", () =
 
   it("is not served", async () => {
     const { program, vite } = await fenced();
-    await expect(vite.transformRequest(url(program))).rejects.toThrow(/Failed to load url/);
+    await expect(vite.transformRequest(fsUrl(program))).rejects.toThrow(/Failed to load url/);
   });
 
   it("is served once a module of the project imports it", async () => {
     const { root, program, vite } = await fenced();
-    write(root, { "src/main.ts": `import App from ${JSON.stringify(url(program))};\nApp;\n` });
+    write(root, { "src/main.ts": `import App from ${JSON.stringify(fsUrl(program))};\nApp;\n` });
     await vite.transformRequest("/src/main.ts");
-    expect((await vite.transformRequest(url(program)))?.code).toContain('"tiles"');
+    expect((await vite.transformRequest(fsUrl(program)))?.code).toContain('"tiles"');
   });
 
   it("is loaded on the server, as a file is", async () => {
     const { program, vite } = await fenced();
-    expect((await vite.transformRequest(url(program), { ssr: true }))?.code).toContain('"tiles"');
+    expect((await vite.transformRequest(fsUrl(program), { ssr: true }))?.code).toContain('"tiles"');
   });
 });
 
@@ -345,7 +350,7 @@ describe("a program in several files under the dev server", () => {
   it.each(EDITS)("is compiled again outside the root once %s", async (_what, edit, shown) => {
     const { program } = project();
     const { root } = project();
-    await recompiled(root, `/@fs${normalizePath(program)}`, program, edit, shown);
+    await recompiled(root, fsUrl(program), program, edit, shown);
   });
 
   it.each(EDITS)("reloads the page that shows it once %s", async (_what, edit) => {
