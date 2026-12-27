@@ -1,7 +1,7 @@
 import { feature } from "@kumikijs/examples";
-import { renderToString, routing } from "@kumikijs/runtime";
-import { describe, expect, it } from "vitest";
-import { click, followLink, mountApp, mountFeature } from "./helpers/dom.ts";
+import { hydrate, renderToString, routing } from "@kumikijs/runtime";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { click, followLink, freshRoot, mountApp, mountFeature } from "./helpers/dom.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
@@ -48,6 +48,58 @@ describe("the title of a page", () => {
     expect(document.title).toBe("Mine");
     handle.dispose();
     expect(document.title).toBe("Host");
+  });
+
+  it("leaves a title the host has written since once the app is gone", async () => {
+    document.title = "Host";
+    const { handle } = mountApp(
+      await loadSource(withApp('tile App = page(text("a"), title="Mine")')),
+    );
+    document.title = "Settings";
+    handle.dispose();
+    expect(document.title).toBe("Settings");
+  });
+
+  const TWO_PAGES = `tile Inbox = page(link("Plain", to="/plain"), title="Inbox")
+tile Plain = page(link("Inbox", to="/"))
+app A
+    caps   = []
+    routes = {"/" -> Inbox, "/plain" -> Plain, "/404" -> Plain}
+    init   = []
+`;
+
+  /** The titles a page served at `route`, in a document of the title `named`, takes along `links`. */
+  async function hydratedTitles(route: string, named: string, links: string[]): Promise<string[]> {
+    const rendered = await renderToString(await loadSource(TWO_PAGES), { route, routing });
+    document.title = named;
+    const root = freshRoot();
+    root.innerHTML = rendered.html;
+    const handle = hydrate(await loadSource(TWO_PAGES), root, rendered, {
+      router: "memory",
+      initialPath: route,
+    });
+    onTestFinished(() => {
+      handle.dispose();
+      root.remove();
+    });
+    return [
+      document.title,
+      ...links.map((link) => {
+        followLink(root, link);
+        return document.title;
+      }),
+    ];
+  }
+
+  it("does not stay for a page with none when the server wrote it", async () => {
+    expect(await hydratedTitles("/", "Inbox", ["Plain", "Inbox"])).toEqual(["Inbox", "", "Inbox"]);
+  });
+
+  it.each([
+    ["/", ["Inbox", "Host"], ["Plain"]],
+    ["/plain", ["Host", "Inbox", "Host"], ["Inbox", "Plain"]],
+  ])("gives way to the host's own on a page served at %s", async (route, titles, links) => {
+    expect(await hydratedTitles(route, "Host", links)).toEqual(titles);
   });
 
   it("is a user tile's to give at its call site, shown as its text", async () => {

@@ -1,7 +1,6 @@
 import { pickBaseValue, propStyleDecls } from "../core/style.ts";
 import { gridTracks, type StyleDecl, type TileNode, type TileProps } from "../core.ts";
 import { FIELDSET_RESET } from "../tiles/input/fieldset.ts";
-import { skeletonDecls } from "../tiles-status.ts";
 
 const COVER_PARENT: StyleDecl[] = [
   ["top", "0"],
@@ -44,8 +43,6 @@ function baseDecls(node: TileNode): StyleDecl[] {
       return [["overflow", "auto"]];
     case "fieldset":
       return [...FIELDSET_RESET];
-    case "skeleton":
-      return skeletonDecls(node.props);
     case "spinner": {
       const size = node.props?.size;
       const token =

@@ -71,7 +71,7 @@ export const radioTile: TileRenderer<"radio"> = (node) => {
     if (state?.onClick) state.onClick(state.el ?? {});
     if (state?.onChange) state.onChange({ ...(state.el ?? {}), checked: inp.checked });
   });
-  applyControlState(inp, node);
+  applyControlState(inp, node.props);
   return wrap;
 };
 
@@ -89,5 +89,5 @@ export const radioPatcher: TilePatcher<"radio"> = (el, _oldNode, newNode) => {
     setRadioValue(inp, newNode.value);
   }
   syncLabel(wrap, newNode.props);
-  applyControlState(el.querySelector("input") ?? el, newNode);
+  applyControlState(el.querySelector("input") ?? el, (newNode as { props?: TileProps }).props);
 };

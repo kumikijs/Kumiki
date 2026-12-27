@@ -71,11 +71,9 @@ export {
   applyTextProps,
   attrValue,
   gridTracks,
-  patchDecls,
   pickForViewport,
   type ResponsivePick,
   type StyleDecl,
-  setDecls,
 } from "./core/style.ts";
 export { appendStyleNode, ensureStyleNode, findStyleNode } from "./core/style-root.ts";
 export { currentTheme, tokenRef } from "./core/theme.ts";

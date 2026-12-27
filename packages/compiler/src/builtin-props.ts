@@ -64,25 +64,9 @@ export const BUILTIN_PROP_ROWS = [
     tiles: ["input", "textarea", "check", "radio", "slider", "switch", "editable"],
     readFrom: "props",
   },
-  { props: ["auto-focus"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "call" },
-  {
-    props: ["required"],
-    type: "Bool",
-    tiles: ["input", "textarea", "check", "radio", "select", "switch"],
-    readFrom: "call",
-  },
-  {
-    props: ["placeholder"],
-    type: "Text",
-    tiles: ["input", "textarea", "select"],
-    readFrom: "call",
-  },
-  {
-    props: ["auto-complete"],
-    type: "Text",
-    tiles: ["input", "textarea", "check", "radio", "select", "slider", "switch"],
-    readFrom: "props",
-  },
+  { props: ["required", "auto-focus"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "call" },
+  { props: ["placeholder"], type: "Text", tiles: INPUT_ELEMENTS, readFrom: "call" },
+  { props: ["auto-complete"], type: "Text", tiles: INPUT_ELEMENTS, readFrom: "props" },
   { props: ["loading"], type: "Bool", tiles: ["button"], readFrom: "props" },
   { props: ["multiple"], type: "Bool", tiles: ["input"], readFrom: "call" },
   // The one-way counterparts of `bind=`, read as the selection when no `bind=` is written.

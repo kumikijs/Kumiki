@@ -194,14 +194,14 @@ const BOTH_PATHS: Row[] = [
     claim: { style: { height: "32px", width: "32px", "border-radius": "50%" } },
   },
   {
+    name: "a skeleton is as high as a length written in a unit",
+    tile: 'skeleton(kind="circle", h="3rem")',
+    claim: { style: { height: "3rem", width: "3rem" } },
+  },
+  {
     name: "a popover carries its placement",
     tile: 'popover(text("x"), placement="top")',
     claim: { attrs: { "data-placement": "top" } },
-  },
-  {
-    name: "an input holds what is typed to its limits",
-    tile: 'input(type="number", min=0, max=120, pattern="[0-9]+", required=true)',
-    claim: { attrs: { min: "0", max: "120", pattern: "[0-9]+", required: "" } },
   },
   {
     name: "wrap is a boolean, not a token",

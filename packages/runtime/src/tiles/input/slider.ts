@@ -1,4 +1,4 @@
-import type { TilePatcher, TileRenderer } from "../../core.ts";
+import type { TilePatcher, TileProps, TileRenderer } from "../../core.ts";
 import {
   applyControlState,
   bindDataset,
@@ -41,7 +41,7 @@ export const sliderTile: TileRenderer<"slider"> = (node) => {
     const state = INPUT_STATE.get(inp);
     if (state?.onChange) state.onChange({ ...(state.el ?? {}), value: Number(inp.value) });
   });
-  applyControlState(inp, node);
+  applyControlState(inp, node.props);
   return inp;
 };
 
@@ -58,5 +58,5 @@ export const sliderPatcher: TilePatcher<"slider"> = (el, _oldNode, newNode) => {
     if (inp.value !== nextValue && !dragged) inp.value = nextValue;
   }
   setHandlers(inp, inputHandlers(newNode));
-  applyControlState(el, newNode);
+  applyControlState(el, (newNode as { props?: TileProps }).props);
 };

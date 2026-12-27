@@ -65,11 +65,36 @@ const BY_TYPE: Record<BuiltinPropType, string> = {
   Element: '"section"',
 };
 
-/** The props that change nothing that is drawn: a prefetch runs a reducer as the link is seen. */
-const NOT_DRAWN = new Set(["link.prefetch", "link.prefetch-args", "text.bold", "text.italic"]);
+const CONTROLS = ["button", "textarea", "check", "radio", "select", "slider", "switch", "editable"];
 
-/** Where the content is positional alone, so that `text=` is an error. */
-const POSITIONAL = new Set(["text.text", "heading.text", "code.text", "markdown.text"]);
+/** The props that change nothing that is drawn: a prefetch runs a reducer as the link is seen. */
+const NOT_DRAWN = new Set([
+  "link.prefetch",
+  "link.prefetch-args",
+  "text.bold",
+  "text.italic",
+  ...CONTROLS.flatMap((tile) => [`${tile}.required`, `${tile}.auto-focus`]),
+  ...["button", "check", "radio", "slider", "switch", "editable"].map(
+    (tile) => `${tile}.placeholder`,
+  ),
+  "button.auto-complete",
+  "input.auto-focus",
+  "input.min",
+  "input.max",
+  "input.pattern",
+]);
+
+/**
+ * What is not written as a prop: the content where it is positional alone, so that `text=` is an
+ * error, and an attribute that says nothing on the element it lands on and is not served.
+ */
+const LEFT_OUT = new Set([
+  "text.text",
+  "heading.text",
+  "code.text",
+  "markdown.text",
+  "editable.auto-complete",
+]);
 
 type Row = { props: readonly string[]; type?: BuiltinPropType; tiles: readonly string[] };
 const ROWS: readonly Row[] = BUILTIN_PROP_ROWS;
@@ -77,7 +102,7 @@ const ROWS: readonly Row[] = BUILTIN_PROP_ROWS;
 const PROPS = ROWS.flatMap(({ props, type, tiles }) =>
   tiles.flatMap((tile) =>
     props
-      .filter((prop) => !POSITIONAL.has(`${tile}.${prop}`))
+      .filter((prop) => !LEFT_OUT.has(`${tile}.${prop}`))
       .map((prop) => {
         const value = VALUES[`${tile}.${prop}`] ?? VALUES[prop] ?? BY_TYPE[type ?? "Text"];
         return [tile, prop, value] as const;

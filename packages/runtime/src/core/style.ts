@@ -85,6 +85,31 @@ function scrollDecls(props: TileProps, pick: ResponsivePick): StyleDecl[] {
   ];
 }
 
+/** What a `skeleton` paints before the props a tile writes over it. */
+function skeletonDecls(props: TileProps, pick: ResponsivePick): StyleDecl[] {
+  const h = pick(props.h);
+  const height = h === undefined ? undefined : mapLength(h);
+  const background: StyleDecl = ["background", "#eee"];
+  if (props.kind === "text") {
+    return [background, ["border-radius", "4px"], ["height", height ?? "1em"]];
+  }
+  if (props.kind === "circle") {
+    const across = height ?? "40px";
+    return [
+      background,
+      ["border-radius", "50%"],
+      ["width", across],
+      ["height", across],
+      ["flex", "none"],
+    ];
+  }
+  return [
+    background,
+    ["border-radius", "8px"],
+    height === undefined ? ["min-height", "60px"] : ["height", height],
+  ];
+}
+
 function styleBlockDecls(raw: unknown): StyleDecl[] {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
   const out: StyleDecl[] = [];
@@ -100,7 +125,7 @@ export function propStyleDecls(
   pick: ResponsivePick,
   kind?: string,
 ): StyleDecl[] {
-  if (!props) return [];
+  if (!props) return kind === "skeleton" ? skeletonDecls({}, pick) : [];
   const owned = kind === undefined ? undefined : KIND_OWNED_PROPS[kind];
   if (owned) {
     props = Object.create(
@@ -108,7 +133,7 @@ export function propStyleDecls(
       Object.fromEntries(owned.map((name) => [name, { value: undefined }])),
     ) as TileProps;
   }
-  const out: StyleDecl[] = [];
+  const out: StyleDecl[] = kind === "skeleton" ? skeletonDecls(props, pick) : [];
   const gap = pick(props.gap);
   if (gap !== undefined) out.push(["gap", mapToken(String(gap))]);
   const gapX = pick(props.gap_x);
@@ -157,7 +182,6 @@ export function propStyleDecls(
 const KIND_OWNED_PROPS: Record<string, readonly string[] | undefined> = {
   spinner: ["size"],
   icon: ["size"],
-  skeleton: ["h"],
 };
 
 /** A token name a tile wrote, or `undefined` when it wrote none. */
@@ -188,14 +212,8 @@ export function patchPropStyle(
   after: TileProps | undefined,
   kind?: string,
 ): void {
-  patchDecls(
-    el,
-    propStyleDecls(before, pickForViewport, kind),
-    propStyleDecls(after, pickForViewport, kind),
-  );
-}
-
-export function patchDecls(el: HTMLElement, was: StyleDecl[], now: StyleDecl[]): void {
+  const was = propStyleDecls(before, pickForViewport, kind);
+  const now = propStyleDecls(after, pickForViewport, kind);
   for (const [prop] of was) {
     if (!now.some(([p]) => p === prop)) el.style.removeProperty(prop);
   }

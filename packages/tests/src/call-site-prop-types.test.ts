@@ -54,7 +54,7 @@ const inputsBut = (...left: string[]): string[] => INPUTS.filter((tile) => !left
 const MERGED: Case[] = [
   ...each(["disabled"], INPUTS, "true", `"true"`),
   ...each(["readonly"], inputsBut("button()", "select()"), "true", `"true"`),
-  ...each(["auto-complete"], [...inputsBut("button()", "editable()"), "form()"], `"email"`, "true"),
+  ...each(["auto-complete"], [...inputsBut("button()"), "form()"], `"email"`, "true"),
   ["novalidate", "form()", "true", `"true"`],
   ["loading", "button()", "true", `"true"`],
   ["loading", IMAGE, `"lazy"`, "true"],
@@ -65,8 +65,7 @@ const MERGED: Case[] = [
 ];
 
 const OWN_ARGUMENT: Case[] = [
-  ...each(["auto-focus"], INPUTS, "true", `"true"`),
-  ...each(["required"], inputsBut("button()", "slider()", "editable()"), "true", `"true"`),
+  ...each(["required", "auto-focus"], ["input()"], "true", `"true"`),
   ...each(["placeholder"], ["input()", "textarea()", "select()"], `"name"`, "true"),
   ["multiple", `input(type="file")`, "true", `"true"`],
   ...each(["value"], ["check()", "switch()"], "true", `"true"`),
@@ -80,12 +79,12 @@ const OWN_ARGUMENT: Case[] = [
   ...each(["value", "max"], ["progress()"], "0.5", `"half"`),
 ];
 
-/** What another control takes and this one has no use for: it renders nothing, wherever it is written. */
+/** The rest of the table: the kind renders nothing for the prop, wherever it is written. */
 const UNREAD: Case[] = [
-  ...each(["required"], ["button()", "slider()", "editable()"], "true", `"true"`),
+  ...each(["required", "auto-focus"], inputsBut("input()"), "true", `"true"`),
   ...each(["placeholder"], inputsBut("input()", "textarea()", "select()"), `"name"`, "true"),
   ...each(["readonly"], ["button()", "select()"], "true", `"true"`),
-  ...each(["auto-complete"], ["button()", "editable()"], `"off"`, "true"),
+  ...each(["auto-complete"], ["button()"], `"off"`, "true"),
 ];
 
 /** The builtin's own call with the prop written on it. */

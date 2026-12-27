@@ -1,4 +1,4 @@
-import type { TilePatcher, TileRenderer } from "../../core.ts";
+import type { TilePatcher, TileProps, TileRenderer } from "../../core.ts";
 import {
   applyControlState,
   bindDataset,
@@ -10,19 +10,21 @@ import {
   installCompositionGuard,
   liveApp,
   reconcileId,
-  setBooleanAttr,
   setHandlers,
   setStringAttr,
   tileId,
   writeBind,
 } from "./_shared.ts";
 
-type InputNode = Parameters<TileRenderer<"input">>[0];
-
-/** What the browser holds a value typed into the field to. */
-function applyLimits(inp: HTMLInputElement, node: InputNode): void {
-  for (const name of ["min", "max", "pattern"] as const) setStringAttr(inp, name, node[name]);
+function setBooleanAttr(inp: HTMLElement, name: string, on: boolean): void {
+  if (on) {
+    if (!inp.hasAttribute(name)) inp.setAttribute(name, "");
+  } else if (inp.hasAttribute(name)) {
+    inp.removeAttribute(name);
+  }
 }
+
+type InputNode = Parameters<TileRenderer<"input">>[0];
 
 /** The handler slot for an input, with the reader its bound slot's type needs. */
 function withParse(h: InputHandlers, node: InputNode): InputHandlers {
@@ -42,7 +44,8 @@ export const inputTile: TileRenderer<"input"> = (node) => {
   inp.dataset.kumikiTile = "input";
   inp.type = node.type ?? "text";
   if (node.placeholder) inp.placeholder = node.placeholder;
-  applyLimits(inp, node);
+  if (node.required) inp.required = true;
+  if (node.autoFocus) inp.autofocus = true;
   const id = tileId(node);
   if (id) inp.id = id;
   if (node.accept) inp.accept = String(node.accept);
@@ -79,7 +82,7 @@ export const inputTile: TileRenderer<"input"> = (node) => {
       state.onChange({ ...(state.el ?? {}), value: inp.value });
     }
   });
-  applyControlState(inp, node);
+  applyControlState(inp, node.props);
   return inp;
 };
 
@@ -88,7 +91,7 @@ export const inputPatcher: TilePatcher<"input"> = (el, _oldNode, newNode) => {
   const nextType = newNode.type ?? "text";
   if (inp.type !== nextType) inp.type = nextType;
   setStringAttr(inp, "placeholder", newNode.placeholder);
-  applyLimits(inp, newNode);
+  setBooleanAttr(inp, "required", !!newNode.required);
   reconcileId(inp, newNode);
   setStringAttr(inp, "accept", newNode.accept == null ? undefined : String(newNode.accept));
   setBooleanAttr(inp, "multiple", !!newNode.multiple);
@@ -102,5 +105,5 @@ export const inputPatcher: TilePatcher<"input"> = (el, _oldNode, newNode) => {
     }
   }
   setHandlers(inp, withParse(inputHandlers(newNode), newNode));
-  applyControlState(el, newNode);
+  applyControlState(el, (newNode as { props?: TileProps }).props);
 };

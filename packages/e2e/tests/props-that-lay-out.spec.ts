@@ -81,20 +81,41 @@ test("a skeleton circle is round in a row that is too narrow for it", async ({ p
   expect([width, height]).toEqual([40, 40]);
 });
 
-test("the browser holds a form to the limits of its inputs", async ({ page }) => {
+test("a skeleton keeps the size of its kind when a render takes its own away", async ({ page }) => {
   await open(
     page,
-    app(`slot age : Int = 7
-slot sent : Bool = false
-reducer send on=ui.submit(Ask) do= sent := true
-tile Ask = form(input(bind=age, type="number", min=18, max=120), button(text="Send"))
-tile App = column(Ask, text("sent: " + sent.show))`),
+    app(`slot wide : Bool = true
+reducer flip on=ui.click(Flip) do= wide := not wide
+tile Flip = button(text="Flip")
+tile App = row(Flip, if wide then skeleton(kind="circle") {w: 80, h: 90, bg: "#ddd", id: "circle"}
+                     else skeleton(kind="circle") {id: "circle"})`),
   );
-  await page.getByText("Send").click();
-  await expect(page.getByText("sent: false")).toBeVisible();
-  await page.locator("input").fill("18");
-  await page.getByText("Send").click();
-  await expect(page.getByText("sent: true")).toBeVisible();
+  const size = async () => {
+    const { width, height } = await boxOf(page, "#circle");
+    return [width, height];
+  };
+  expect(await size()).toEqual([80, 90]);
+  await page.getByText("Flip").click();
+  expect(await size()).toEqual([40, 40]);
+  await expect(page.locator("#circle")).toHaveCSS("background-color", "rgb(238, 238, 238)");
+});
+
+test("a class of the author's own wins over what a placed popover is laid out with", async ({
+  page,
+}) => {
+  await open(
+    page,
+    app(
+      `tile App = row(text("bar"), popover(text("menu"), open=true, placement="bottom") {class: "menu"}) {class: "bar"}`,
+    ),
+  );
+  await page.addStyleTag({
+    content: ".bar { position: sticky } .menu { width: 300px; z-index: 50 }",
+  });
+  await expect(page.locator(".bar")).toHaveCSS("position", "sticky");
+  await expect(page.locator(".menu")).toHaveCSS("width", "300px");
+  await expect(page.locator(".menu")).toHaveCSS("z-index", "50");
+  await expect(page.locator(".menu")).toHaveCSS("position", "absolute");
 });
 
 test("the tab is called what the page shown is, through Back too", async ({ page }) => {

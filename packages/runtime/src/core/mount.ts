@@ -187,7 +187,8 @@ export function mountCore(
   const tilePatchers = options.tilePatchers ?? {};
 
   options.applyAppMeta?.(app);
-  const titlePage = options.titlePages?.(app);
+  const served = options.hydrate === true || options.served === true;
+  const titlePage = options.titlePages?.(app, served);
 
   type MountView = {
     target: HTMLElement;
@@ -208,7 +209,7 @@ export function mountCore(
     map: new WeakMap(),
     theme: null,
   });
-  const ownView = newView(target, options.hydrate === true || options.served === true);
+  const ownView = newView(target, served);
   const views: MountView[] = [ownView];
   const tellCaught = (e: unknown, site: string): void => {
     try {

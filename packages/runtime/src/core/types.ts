@@ -21,7 +21,6 @@ export type TileNode = (
       /** `loading`, `disabled` and `variant` live here — see `applyButtonState`. */
       props?: TileProps;
       type?: string;
-      autoFocus?: boolean;
     }
   | {
       kind: "input";
@@ -37,9 +36,6 @@ export type TileNode = (
       id?: string;
       accept?: string;
       multiple?: boolean;
-      min?: string;
-      max?: string;
-      pattern?: string;
     }
   | {
       kind: "textarea";
@@ -49,15 +45,11 @@ export type TileNode = (
       value?: string;
       rows?: number;
       placeholder?: string;
-      required?: boolean;
-      autoFocus?: boolean;
       id?: string;
     }
   | {
       kind: "check";
       checked: boolean;
-      required?: boolean;
-      autoFocus?: boolean;
       props?: TileProps;
       bind?: string;
       bindPath?: BindSegment[];
@@ -65,8 +57,6 @@ export type TileNode = (
   | {
       kind: "switch";
       checked: boolean;
-      required?: boolean;
-      autoFocus?: boolean;
       props?: TileProps;
       bind?: string;
       bindPath?: BindSegment[];
@@ -96,8 +86,6 @@ export type TileNode = (
       value?: unknown;
       options?: Array<{ label: unknown; value: unknown }>;
       placeholder?: string;
-      required?: boolean;
-      autoFocus?: boolean;
     }
   | {
       kind: "radio";
@@ -105,8 +93,6 @@ export type TileNode = (
       group?: string;
       value?: unknown;
       selected?: boolean;
-      required?: boolean;
-      autoFocus?: boolean;
       bind?: string;
       bindPath?: BindSegment[];
     }
@@ -145,7 +131,6 @@ export type TileNode = (
   | { kind: "progress"; value?: number; max?: number; props?: TileProps }
   | {
       kind: "slider";
-      autoFocus?: boolean;
       props?: TileProps;
       bind?: string;
       bindPath?: BindSegment[];
@@ -171,7 +156,6 @@ export type TileNode = (
     }
   | {
       kind: "editable";
-      autoFocus?: boolean;
       text: string;
       props?: TileProps;
       bind?: string;
@@ -448,7 +432,7 @@ export type CoreParts = {
   /** Used once the app has a `meta`. */
   applyAppMeta: (app: AppShape) => void;
   /** Used once a `page` has a `title`. */
-  titlePages: (app: AppShape) => (tree: TileNode | null) => void;
+  titlePages: (app: AppShape, served: boolean) => (tree: TileNode | null) => void;
   /** Used once a slot is refined. */
   reportRejectedBatch: typeof reportRejectedBatch;
   /** Used once sibling tiles have keys, which a `for` gives them as `{key: …}` does. */

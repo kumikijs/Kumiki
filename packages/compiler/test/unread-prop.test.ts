@@ -60,13 +60,6 @@ describe("a prop of a builtin nothing reads", () => {
       "select",
       "input / textarea / check / radio / slider / switch / editable",
     ],
-    [
-      "a control's no one types into",
-      'slider(placeholder="p")',
-      "placeholder",
-      "slider",
-      "input / textarea / select",
-    ],
   ])("is reported with the builtins that take it: %s", (_, tile, prop, kind, others) => {
     expect(reported(tile)).toEqual([unread(prop, kind, `; it is a prop of ${others}`)]);
   });

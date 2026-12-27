@@ -10,13 +10,10 @@ export function stringAttr(v: unknown): string | undefined {
 }
 
 export function controlAttrs(
-  node: { props?: TileProps; required?: boolean; autoFocus?: boolean },
+  props: TileProps | undefined,
   takesReadonly = false,
 ): Record<string, string | boolean | undefined> {
-  const { props } = node;
   return {
-    required: node.required === true,
-    autofocus: node.autoFocus === true,
     disabled: props?.disabled === true ? true : undefined,
     // Only where the element has the state to be in: a `<select>` and a checkbox have no `readOnly`, and the mount path skips them by asking the element.
     // Serialising it anyway would put an attribute on the served page that hydration then takes away.
