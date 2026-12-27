@@ -55,7 +55,7 @@ kumiki build app.kumiki ./out
 
 `out/index.html` opens straight from disk. `runtime/` carries only what this app touches — not just the tile families but the individual tiles, so the counter gets the button and the heading and none of the other fifteen. It ships about 25KB gzipped; an app that never routes, renders a table or runs an effect ships no code for them.
 
-Add `--bundle` to link `app.js` and those modules into one minified file (no `runtime/`): about 14KB gzipped for the counter, at the cost of a readable `app.js` and of a `runtime/` a returning visitor could have kept cached.
+Add `--minify` to minify `app.js` and cut each of those modules down to what the app uses of it: about 16KB gzipped for the counter, at the cost of a readable `app.js`. Add `--bundle` to link `app.js` and those modules into one minified file (no `runtime/`): about 14KB gzipped for the counter, at the cost of a readable `app.js` and of a `runtime/` a returning visitor could have kept cached.
 
 ## Verify it
 

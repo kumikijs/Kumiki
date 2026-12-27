@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import { compile } from "@kumikijs/compiler";
@@ -221,20 +221,63 @@ describe("kumiki build --minify / --bundle", () => {
     expect(js.split("\n").length).toBeGreaterThan(100);
   });
 
-  it("--minify writes a much smaller app.js and changes nothing else", SPAWN, () => {
+  const read = (dir: string, file: string): string => readFileSync(join(dir, file), "utf8");
+  const runtimeFiles = (dir: string): string[] =>
+    files(dir).filter((f) => dirname(f) === "runtime");
+
+  /** The counter with `edit` made to its source, in a directory of its own. */
+  function counterWith(edit: (source: string) => string): string {
+    const input = join(tempDir(), "app.kumiki");
+    writeFileSync(input, edit(readFileSync(COUNTER, "utf8")));
+    return input;
+  }
+
+  it("--minify writes the default build's files, with a smaller app.js and runtime/", SPAWN, () => {
     const plain = build(COUNTER).outDir;
     const min = build(COUNTER, "--minify");
     expect(min.stdout).toContain("(minified)");
-    expect(statSync(join(min.outDir, "app.js")).size).toBeLessThan(
-      statSync(join(plain, "app.js")).size * 0.75,
-    );
     expect(files(min.outDir)).toEqual(files(plain));
-    for (const f of files(plain).filter((f) => f !== "app.js")) {
-      expect(readFileSync(join(min.outDir, f), "utf8"), `${f} differs`).toBe(
-        readFileSync(join(plain, f), "utf8"),
-      );
-    }
+    expect(read(min.outDir, "index.html")).toBe(read(plain, "index.html"));
+
+    const size = (dir: string, file: string): number => statSync(join(dir, file)).size;
+    expect(size(min.outDir, "app.js")).toBeLessThan(size(plain, "app.js") * 0.75);
+    const modules = runtimeFiles(plain);
+    for (const f of modules) expect(size(min.outDir, f), f).toBeLessThanOrEqual(size(plain, f));
+    const whole = (dir: string): number => modules.reduce((n, f) => n + size(dir, f), 0);
+    expect(whole(min.outDir)).toBeLessThan(whole(plain) * 0.7);
   });
+
+  it("--minify gives two apps that use the same of the runtime the same runtime/", SPAWN, () => {
+    const counter = build(COUNTER, "--minify").outDir;
+    const relabelled = build(
+      counterWith((source) => source.replace('"Count: "', '"So far: "')),
+      "--minify",
+    ).outDir;
+    expect(read(relabelled, "app.js")).not.toBe(read(counter, "app.js"));
+    expect(runtimeFiles(relabelled)).toEqual(runtimeFiles(counter));
+    for (const f of runtimeFiles(counter)) expect(read(relabelled, f), f).toBe(read(counter, f));
+  });
+
+  it(
+    "--minify changes the runtime/ file an app's new use reaches into, not the others",
+    SPAWN,
+    async () => {
+      const counter = build(COUNTER, "--minify").outDir;
+      const searching = build(
+        counterWith((source) =>
+          source.replace("+ count)", '+ count + " " + [count, 1].contains(1))'),
+        ),
+        "--minify",
+      ).outDir;
+      const stdlib = async (dir: string): Promise<string[]> =>
+        Object.keys(await import(pathToFileURL(join(dir, "runtime", "stdlib.js")).href));
+      expect(await stdlib(searching)).toContain("contains");
+      expect(await stdlib(counter)).not.toContain("contains");
+      const tiles = runtimeFiles(counter).filter((f) => f.includes("tiles-"));
+      expect(tiles.length).toBeGreaterThan(0);
+      for (const f of tiles) expect(read(searching, f), f).toBe(read(counter, f));
+    },
+  );
 
   it("--bundle writes one app.js, smaller raw and compressed than the modular build", SPAWN, () => {
     const modular = build(COUNTER).outDir;

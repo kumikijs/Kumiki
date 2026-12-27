@@ -1253,20 +1253,34 @@ kumiki build --target=ssr           # Node.js SSR
 kumiki build --target=edge          # Edge runtime
 kumiki build --target=static        # static site
 kumiki build --analyze              # bundle analysis
-kumiki build --minify               # minify the generated app module
+kumiki build --minify               # minify app.js, cut runtime/ to what the app uses
 kumiki build --bundle               # link app + runtime into one file
 ```
 
-`--bundle` links the generated module and the runtime modules it imports
-into a single minified `app.js`, and emits no `runtime/`. It is worth its own
-flag rather than being implied by `--minify` because the two optimise opposite
-things. The modular layout gives `runtime/core.js` a URL that does not change
-when the app does, so a returning visitor re-downloads only `app.js`. Bundling
+`--minify` links the generated module with the runtime modules it imports,
+and writes each as a file of its own under the name the default build gives
+it: `app.js` minified, and each `runtime/` module minified and cut down to
+what the app uses of it. On the example apps that is 5–37% off the compressed
+payload of the same files copied whole, the most for the apps that use the
+least. What a `runtime/` file holds depends only on what the app uses of that
+module, so an edit that reaches for nothing new leaves every one of them
+byte for byte the same and a returning visitor re-downloads only `app.js`. An
+edit that does reach for something new, such as a stdlib member the app had
+not called, changes the files that hold it. The files keep their names either
+way, so serve `runtime/` as `app.js` is served, revalidated on each visit and
+never as immutable: a visitor who kept a `runtime/` file from an earlier
+deploy would otherwise load it beside an `app.js` that imports a name it
+lacks.
+
+`--bundle` links the same modules into a single minified `app.js`, and emits
+no `runtime/`. It is worth its own flag rather than being implied by
+`--minify` because the two optimise opposite things. The modular layout gives
+`runtime/core.js` a URL whose content outlives most edits to the app. Bundling
 gives a first visitor one request and one compression stream over the whole
 payload — gzip and brotli build their dictionary per response, so twenty small
-modules compress markedly worse than the same bytes linked together — and it
-tree-shakes across the seam a module boundary hides. On the example apps it is
-22–45% off the compressed payload.
+modules compress markedly worse than the same bytes linked together — and
+shortens the names a module boundary keeps. On the example apps it is 13–20%
+off the compressed payload of `--minify`.
 
 Both layouts ship the runtime by use. Beside the tiles an app renders, it
 carries the router only when the app routes, the effect dispatcher only when a
@@ -1284,8 +1298,9 @@ stack trace out of. The `runtime/` layout it removes is a caching concern only
 `--minify` is opt-in, and the readable default is the deliberate one: the
 generated module is what a stack trace points into, so a build that minified
 it unasked would cost the debug loop (§10.5) its most direct evidence. The
-runtime modules the build copies alongside it are minified either way — they
-ship that way from the runtime's own build.
+runtime modules the default build copies alongside it are minified either way
+— they ship that way from the runtime's own build — and whole: the same files
+for every app that imports them.
 
 Output composition:
 
