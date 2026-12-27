@@ -8,6 +8,7 @@ import {
 } from "../capabilities.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
 import { refType } from "../stdlib-types.ts";
+import { MAX_TIMER_MS } from "../timer-limit.ts";
 import { checkAgainst, checkEmitTarget, type LiteralDomain } from "./against.ts";
 import { type Ctx, type KumikiError, pureScope, type SymbolTable } from "./context.ts";
 import { effectBindTypes } from "./effect.ts";
@@ -242,9 +243,6 @@ function firstReservedRead(body: Statement[]): string | undefined {
   });
   return first;
 }
-
-/** The longest delay `setTimeout` holds: a browser wraps a longer one below 0, and Node shortens it to 1. */
-const MAX_TIMER_MS = 2_147_483_647;
 
 /** The runtime arms each request's abort with the timeout, so a delay the timer cannot hold fires it at once. */
 const timerMs: LiteralDomain = {

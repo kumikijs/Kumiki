@@ -14,6 +14,7 @@ import {
   type HttpError,
   type InitEntry,
   initEmitOf,
+  MAX_TIMER_MS,
   NONE,
   overridableInvoke,
   own,
@@ -32,7 +33,7 @@ import { STANDARD_EFFECTS } from "./standard-effects.ts";
 
 /** The effects of a mounted app: what its reducers and its `init` emit, run, and their results handed back. */
 export function startEffects(host: EffectHost): EffectRuns {
-  const { app, episode, applyReducer, fireAppError } = host;
+  const { app, episode, applyReducer, asRun, fireAppError } = host;
   installLogEffect(app.effects);
 
   function handleRefusedEmit(effect: string, why: EmitRefusal, token?: string): void {
@@ -54,6 +55,16 @@ export function startEffects(host: EffectHost): EffectRuns {
     value: unknown,
     input: unknown,
     token = "",
+  ): void {
+    asRun(() => deliverResult(effect, outcome, value, input, token));
+  }
+
+  function deliverResult(
+    effect: string,
+    outcome: "ok" | "err",
+    value: unknown,
+    input: unknown,
+    token: string,
   ): void {
     let exitScope: (() => void) | undefined;
     try {
@@ -743,15 +754,21 @@ function abortedErr(eff: EffectSpec): unknown {
   return standInValue(eff, "err", { message: "aborted" });
 }
 
-/** `true` when the wait ran its course, `false` when `signal` aborted it first. */
+/**
+ * `true` when the wait ran its course, `false` when `signal` aborted it first. A wait a timer cannot
+ * hold, as an exponential backoff grows to, is the longest it can.
+ */
 export function sleep(ms: number, signal?: AbortSignal): Promise<boolean> {
   // An abort that already happened fires no `abort` event.
   if (signal?.aborted) return Promise.resolve(false);
   return new Promise((resolve) => {
-    const h = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve(true);
-    }, ms);
+    const h = setTimeout(
+      () => {
+        signal?.removeEventListener("abort", onAbort);
+        resolve(true);
+      },
+      Math.min(ms, MAX_TIMER_MS),
+    );
     const onAbort = (): void => {
       clearTimeout(h);
       resolve(false);

@@ -3,6 +3,7 @@ import {
   type BuiltinEffects,
   type BuiltinInstaller,
   type CloseOnDispose,
+  MAX_TIMER_MS,
   overridableInvoke,
 } from "./core.ts";
 
@@ -132,7 +133,7 @@ function show(app: AppWithHooks, t: ToastInput): void {
     leave();
   });
   const ms = durationMs(t.duration, t.kind);
-  if (ms > 0) timer = setTimeout(leave, ms);
+  if (ms > 0) timer = setTimeout(leave, Math.min(ms, MAX_TIMER_MS));
   // Goes with the app: its timer would otherwise keep a process that ran the app alive.
   release = app._closeOnDispose?.(leave);
 }

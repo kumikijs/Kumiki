@@ -18,14 +18,14 @@ type Empty   = {}
 type Proto   = {__proto__: Int}
 `;
 
-/** A program whose one storage read decodes with `decoder`. */
-const program = (decoder: string): string => `
+/** A program whose one storage read decodes with `Decoder.Json(t)`. */
+const program = (t: string): string => `
 ${TYPES}
 
 effect load cap=storage.read
             in=Unit
-            out=Result(Option(Text), Text)
-            map-request={key: "k", decode: ${decoder}}
+            out=Result(Option(${t}), Text)
+            map-request={key: "k", decode: Decoder.Json(${t})}
 
 tile App = text("x")
 
@@ -36,7 +36,7 @@ app D
 `;
 
 async function checkOf(t: string): Promise<DecodeCheck> {
-  const decode = await decodeHandedBy(program(`Decoder.Json(${t})`));
+  const decode = await decodeHandedBy(program(t));
   if (typeof decode !== "function") expect.fail(`Decoder.Json(${t}) lowered to ${String(decode)}`);
   return decode as DecodeCheck;
 }

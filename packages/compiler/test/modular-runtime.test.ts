@@ -34,8 +34,12 @@ tile App = column(B)
 app A caps=[session.write] routes={"/" -> App, "/404" -> App} init=[]
 `;
 
-function modular(src: string) {
-  const result = compile(src, { runtimeSpecifier: "unused", runtimeModulesDir: "./runtime" });
+function modular(src: string, options: { includeTests?: boolean } = {}) {
+  const result = compile(src, {
+    runtimeSpecifier: "unused",
+    runtimeModulesDir: "./runtime",
+    ...options,
+  });
   expect(result.kind).toBe("ok");
   if (result.kind !== "ok") throw new Error("compile failed");
   return result;
@@ -110,6 +114,18 @@ describe("modular runtime emission", () => {
       ["effects"],
     ],
     [
+      "the focus to an app with an `auto-focus` control",
+      `${N}tile App = column(input(value="a", auto-focus=true))\napp A caps=[] ${page}`,
+      ["startAutoFocus"],
+      ["auto-focus"],
+    ],
+    [
+      "the focus to an app whose one `auto_focus` is where it calls a tile",
+      `${N}tile Field = input(value="a")\ntile App = column(Field() {auto_focus: true})\napp A caps=[] ${page}`,
+      ["startAutoFocus"],
+      ["auto-focus"],
+    ],
+    [
       "the motion to an app with a `motion` prop",
       `${N}motion Spin = {keyframes: {from: {rotate: 0}, to: {rotate: 360}}, duration: "normal", easing: "linear"}\n${root} {motion: "Spin"}\napp A caps=[] ${page}`,
       ["motion"],
@@ -155,7 +171,7 @@ describe("modular runtime emission", () => {
     const r = modular(src);
     const [, handed] = r.js.match(/tilePatchers: _patchers, (.*)providers: /) ?? [];
     expect(handed?.split(", ").filter(Boolean)).toEqual(parts);
-    const partModules = ["effects", "motion", "page-events"];
+    const partModules = ["effects", "auto-focus", "motion", "page-events"];
     expect(r.runtimeModules?.filter((m) => partModules.includes(m))).toEqual(modules);
   });
 
@@ -176,7 +192,64 @@ tile Home = text(n.show)
 app A caps=[] routes=${routes} init=[]`).runtimeModules;
     expect(modules("/404")).toContain("router");
     expect(modules("/404", '{"/" -> Home, "/404" -> Home}')).toContain("router");
-    expect(modules("/")).not.toContain("router");
+  });
+
+  describe("an app of one page", () => {
+    const ships = (defs: string) =>
+      modular(`${defs}
+app A caps=[] routes={"/" -> Home} init=[]`).runtimeModules?.includes("router");
+
+    it.each([
+      ["a tile", `tile Home = text(route.path)`],
+      ["a tile's prop", `tile Home = text("h") {title: route.path}`],
+      ["a fn", `fn at() -> Text = route.path\ntile Home = text(at())`],
+      [
+        "a reducer",
+        `slot s : Text = ""
+reducer go on=app.start do= s := route.path
+tile Home = text(s)`,
+      ],
+      [
+        "a route.enter reducer",
+        `slot n : Int = 0
+reducer go on=route.enter("/") do= n := n + 1
+tile Home = text(n.show)`,
+      ],
+    ])("ships the router where %s reads the route", (_reader, defs) => {
+      expect(ships(defs)).toBe(true);
+    });
+
+    it.each([
+      ["nothing reads it", `tile Home = text("h")`],
+      ["only a tile no page holds does", `tile Home = text("h")\ntile Spare = text(route.path)`],
+      ["a bind of that name hides it", `tile Home = for route in ["a"] text(route)`],
+    ])("ships none where %s", (_why, defs) => {
+      expect(ships(defs)).toBe(false);
+    });
+
+    it("ships none for a test that reads it", () => {
+      const src = `slot n : Int = 0
+reducer go on=app.start do= n := n + 1
+tile Home = text(n.show)
+app A caps=[] routes={"/" -> Home} init=[]
+
+test t =
+    reducer-test go
+        given  = {slots: {n: 0, route: {path: "/x", pattern: "/", params: {}, query: {}, hash: None}},
+                  event: {type: app.start}}
+        expect = {slots: {n: if route.path == "/x" then 1 else 2}, effects: []}
+`;
+      expect(modular(src, { includeTests: true }).runtimeModules).not.toContain("router");
+    });
+  });
+
+  it("an app whose /404 is another tile ships the router that tells the two apart", () => {
+    const modules = (notFound: string) =>
+      modular(`tile Home = text("h")
+tile Lost = text("l")
+app A caps=[] routes={"/" -> Home, "/404" -> ${notFound}} init=[]`).runtimeModules;
+    expect(modules("Lost")).toContain("router");
+    expect(modules("Home")).not.toContain("router");
   });
 
   it("a routing app with no /404 ships what the built-in page renders", () => {

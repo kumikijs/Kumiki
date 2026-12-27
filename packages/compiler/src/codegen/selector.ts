@@ -12,7 +12,14 @@ import {
 import { isDataAttr } from "../data-attrs.ts";
 import { rendersThroughShow } from "../shown-props.ts";
 import { HANDLER_NAMES, handlerReducerName, UI_LIFTS } from "../ui-lifts.ts";
-import { type EnclosingTiles, type EvalCtx, handlerRef, propertyKey, propsKey } from "./context.ts";
+import {
+  type EnclosingTiles,
+  type EvalCtx,
+  handlerRef,
+  jsProperty,
+  propertyKey,
+  propsKey,
+} from "./context.ts";
 import { jsOfExpr, showAttrJs, showEachJs, showJs } from "./expr.ts";
 
 export function keyFor(t: TileExpr & { kind: "TileCall" }, ctx: EvalCtx): string | null {
@@ -143,8 +150,8 @@ export function propsFor(
       data.push([name, value]);
       return;
     }
-    ctx.gen.usedProps.add(name);
     const id = propId(name, value);
+    ctx.gen.usedProps.add(jsProperty(id));
     const key = id === name ? propsKey(name) : JSON.stringify(id);
     entries.push(`${key}: ${propJs(t.name, name, value, ctx)}`);
   };

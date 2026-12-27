@@ -1,8 +1,8 @@
 type AppOptions = { caps?: string | undefined; init?: string | undefined };
 
-/** An effect `load` on `storage.read` that takes a key and answers its `Text`. */
+/** An effect `load` on `storage.read` that takes a key and answers the `Text` under it. */
 export const LOAD_EFFECT =
-  "effect load cap=storage.read in=Text out=Result(Text, Text) map-request={key: $1, decode: Decoder.Json(Text)}";
+  "effect load cap=storage.read in=Text out=Result(Option(Text), Text) map-request={key: $1, decode: Decoder.Json(Text)}";
 
 /**
  * An app whose one effect `name` takes `input` and answers a `Text` that a reducer on its `.ok`
@@ -13,8 +13,8 @@ export const initCalling = (
   init: string,
   { name = "load", input = "Text", caps = "storage.read" } = {},
 ): string => `slot got : Text = ""
-effect ${name} cap=storage.read in=${input} out=Result(Text, Text)
-reducer stored on=${name}.ok($v, _) do= got := $v
+effect ${name} cap=storage.read in=${input} out=Result(Option(Text), Text) map-request={key: "k"}
+reducer stored on=${name}.ok($v, _) do= got := $v.get-or("")
 tile App = column(text(got))
 app A caps=[${caps}] routes={"/" -> App, "/404" -> App} init=[${init}]
 `;

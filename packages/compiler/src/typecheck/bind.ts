@@ -11,9 +11,10 @@ import {
 } from "../ast.ts";
 import { bindTarget, callStepAsWritten } from "../bind-target.ts";
 import { BUILTIN_TILES } from "../builtins.ts";
-import { INPUT_BIND_TYPES, inputBindBase } from "../input-bind.ts";
+import { INPUT_BIND_TYPES, inputBindBase, TIME_INPUT_PATTERNS } from "../input-bind.ts";
 import { textLiteral } from "../text-literal.ts";
 import { checkAgainst, checkIndexIsPlace, indexStep, unwrappedType } from "./against.ts";
+import { readsCapitalisedName } from "./capitalised-names.ts";
 import {
   type Ctx,
   type KumikiError,
@@ -97,8 +98,12 @@ export function checkBindTargetSteps(
  * the target's start, so a check of what the control reads or writes there leaves it the one report.
  */
 export function bindNamesNoPlace(bind: Expr, errors: readonly KumikiError[]): boolean {
+  return isReportedAs("E0602", bind, errors);
+}
+
+function isReportedAs(code: string, at: Expr, errors: readonly KumikiError[]): boolean {
   return errors.some(
-    (e) => e.code === "E0602" && e.pos.line === bind.pos.line && e.pos.col === bind.pos.col,
+    (e) => e.code === code && e.pos.line === at.pos.line && e.pos.col === at.pos.col,
   );
 }
 
@@ -193,6 +198,9 @@ function bindRootNotASlot(root: Expr, sym: SymbolTable, ctx: Ctx): RootReport | 
     case "Null":
       // E0235 is its one report.
       return null;
+    case "Variant":
+      if (readsCapitalisedName(root, sym, ctx)) return null;
+      return notASlot("this expression", "it computes a value", fix);
     default:
       return notASlot("this expression", "it computes a value", fix);
   }
@@ -299,6 +307,31 @@ export function checkSecondSpelling(
   }
 }
 
+/**
+ * Warns (W0226) on `required` on a radio in no group. A browser asks a group for its choice, and
+ * a radio with no `name` is in none, whatever it binds.
+ */
+export function checkRequiredRadio(
+  t: TileExpr & { kind: "TileCall" },
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  // An expected tile names only the props it checks, so a group it leaves out may still be there.
+  if (t.name !== "radio" || ctx.expectedTree) return;
+  const required = propOf(t, "required", ctx)?.value;
+  if (required === undefined || (required.kind === "Bool" && !required.value)) return;
+  if (propOf(t, "group", ctx) !== undefined || propOf(t, "name", ctx) !== undefined) return;
+  for (const pos of writtenAt(t, "required", propBlock(t, ctx))) {
+    errors.push({
+      code: "W0226",
+      kind: "required-radio-without-group",
+      severity: "warning",
+      message: `"required" on radio() is not enforced without group= — the browser asks a group for its choice, and this radio is in none. Give every radio of the set the same group= (see docs/spec/forms.md)`,
+      pos,
+    });
+  }
+}
+
 const TOGGLE_BIND_CONTROLS = new Set(["check", "switch", "radio"]);
 
 /** The prop each toggle reads for its selection when it has no `bind`. */
@@ -352,27 +385,37 @@ export function checkToggleBind(
   );
 }
 
-export function checkInputBindType(
+/** The base types each control that writes what is typed or dragged can bind, and how E0226 says them. */
+const FIELD_BINDS: ReadonlyMap<string, { bases: ReadonlySet<string>; takes: string }> = new Map([
+  [
+    "input",
+    {
+      bases: new Set(Object.keys(INPUT_BIND_TYPES)),
+      takes: "an input binds a Text, Int, Float or Time",
+    },
+  ],
+  ["textarea", { bases: new Set(["Text"]), takes: "a textarea binds a Text" }],
+  ["editable", { bases: new Set(["Text"]), takes: "an editable binds a Text" }],
+  ["slider", { bases: new Set(["Int", "Float"]), takes: "a slider binds an Int or Float" }],
+]);
+
+export function checkFieldBindType(
   t: TileExpr & { kind: "TileCall" },
   sym: SymbolTable,
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
-  if (t.name !== "input") return;
+  const binds = FIELD_BINDS.get(t.name);
+  if (binds === undefined) return;
   const bind = propOf(t, "bind", ctx)?.value;
-  if (!bind) return;
-  const typeExpr = propOf(t, "type", ctx)?.value;
-  const literal = typeExpr === undefined ? "text" : typeExpr.kind === "Str" ? typeExpr.value : null;
-  if (literal === "file") return;
-  if (bindNamesNoPlace(bind, errors)) return;
+  // A file input takes no bind at all, and E0205 says so.
+  if (!bind || isFileInput(t, ctx) || bindNamesNoPlace(bind, errors)) return;
+  // An editable renders what it binds, so a handle there is refused as rendered text.
+  if (isReportedAs("E0204", bind, errors)) return;
   const bound = inferType(bind, sym, ctx);
   const u = unaliasType(bound, sym);
-  if (!u || u.kind === "TypeRef") return;
-  const base = u.kind === "TypePrim" ? inputBindBase(u.name) : null;
-  if (base !== null && (literal === null || INPUT_BIND_TYPES[base].includes(literal))) return;
-  const typeName = bound ? typeToString(bound) : "?";
-  const see = "(see docs/spec/forms.md)";
-  if (base === null) {
+  if (!bound || !u || u.kind === "TypeRef") return;
+  if (u.kind !== "TypePrim" || !binds.bases.has(u.name)) {
     const read = unionAsTagReceiver(u, sym) ?? u;
     const payload =
       read.kind === "TypeApp" && (read.name === "Option" || read.name === "Result")
@@ -381,19 +424,86 @@ export function checkInputBindType(
     errors.push({
       code: "E0226",
       kind: "input-bind-type",
-      message: `input(bind=…) cannot bind a value of type ${typeName}: an input binds a Text, Int, Float or Time${payload} ${see}`,
+      message: `${t.name}(bind=…) cannot bind a value of type ${typeToString(bound)}: ${binds.takes}${payload} (see docs/spec/forms.md)`,
       pos: bind.pos,
     });
     return;
   }
+  if (t.name === "input") checkInputFieldKind(t, bind, bound, u.name, errors, ctx);
+  if (t.name === "slider" && u.name === "Int") checkIntSliderSteps(t, sym, errors, ctx);
+}
+
+/** An `input`'s `type=` has to be a field kind that shows and reads the bound base. */
+function checkInputFieldKind(
+  t: TileExpr & { kind: "TileCall" },
+  bind: Expr,
+  bound: TypeExpr,
+  baseName: string,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  const base = inputBindBase(baseName);
+  const typeExpr = propOf(t, "type", ctx)?.value;
+  const literal = typeExpr === undefined ? "text" : typeExpr.kind === "Str" ? typeExpr.value : null;
+  if (base === null || literal === null || INPUT_BIND_TYPES[base].includes(literal)) return;
   const field = typeExpr === undefined ? `no type= (a "text" field)` : `type="${literal}"`;
   const kinds = INPUT_BIND_TYPES[base].map((v) => `type="${v}"`).join(" / ");
   errors.push({
     code: "E0226",
     kind: "input-bind-type",
-    message: `input(bind=…) with ${field} cannot bind a value of type ${typeName}: ${base === "Int" ? "an" : "a"} ${base} binds with ${kinds} ${see}`,
+    message: `input(bind=…) with ${field} cannot bind a value of type ${typeToString(bound)}: ${base === "Int" ? "an" : "a"} ${base} binds with ${kinds} (see docs/spec/forms.md)`,
     pos: typeExpr !== undefined ? typeExpr.pos : bind.pos,
   });
+}
+
+/** Checks that a `Time` an `input` takes as a limit is on a field whose text is a date. */
+export function checkInputLimits(
+  t: TileExpr & { kind: "TileCall" },
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  if (t.name !== "input") return;
+  const type = propOf(t, "type", ctx)?.value;
+  if (type !== undefined && type.kind !== "Str") return;
+  const pattern = TIME_INPUT_PATTERNS.get(type?.value ?? "text");
+  for (const name of ["min", "max"]) {
+    const limit = propOf(t, name, ctx)?.value;
+    if (!limit) continue;
+    const u = unaliasType(inferType(limit, sym, ctx), sym);
+    if (u?.kind !== "TypePrim" || u.name !== "Time") continue;
+    if (pattern !== undefined) {
+      limit.timePattern = pattern;
+      continue;
+    }
+    const kinds = [...TIME_INPUT_PATTERNS.keys()].map((v) => `type="${v}"`).join(" / ");
+    pushMismatch(
+      errors,
+      "E0201",
+      `input(${name}=…) is a Time, which limits a field with ${kinds} (see docs/spec/forms.md)`,
+      limit.pos,
+    );
+  }
+}
+
+/** A slider writes its `min` and the steps from it, so what it writes is an `Int` only where both are. */
+function checkIntSliderSteps(
+  t: TileExpr & { kind: "TileCall" },
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  for (const name of ["min", "step"]) {
+    const value = propOf(t, name, ctx)?.value;
+    const type = value ? unaliasType(inferType(value, sym, ctx), sym) : null;
+    if (!value || type?.kind !== "TypePrim" || type.name !== "Float") continue;
+    errors.push({
+      code: "E0226",
+      kind: "input-bind-type",
+      message: `slider(bind=…) writes its ${name}= into an Int, and ${name}= is a Float: give it a whole number, or bind a Float (see docs/spec/forms.md)`,
+      pos: value.pos,
+    });
+  }
 }
 
 /**
@@ -540,6 +650,7 @@ function errorFieldRootProblem(
     case "Bool":
       return { named: `the literal ${root.value}`, is: literal };
     default:
+      if (root.kind === "Variant" && readsCapitalisedName(root, sym, ctx)) return null;
       return { named: "this expression", is: "it computes a value, not a slot" };
   }
 }

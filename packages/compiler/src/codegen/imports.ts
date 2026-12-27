@@ -72,33 +72,46 @@ function emittedNames(app: AppDef, reducers: ReducerDef[]): Set<string> {
   return emits;
 }
 
+const MOVES = ["navigate", "navigate-replace", "navigate-back", "scroll-to"];
+
+const routePatternOf = (r: ReducerDef): string | undefined =>
+  r.on.kind === "LifecycleEvent" ? r.on.routePattern?.pattern : undefined;
+
 /**
- * Whether the app moves between routes, has one that is not the page at `/`, or tells a path no
- * route matches from `/`.
+ * Whether the app shows one tile wherever it is mounted: it routes to no other, has nothing that
+ * moves off that one, and tells no path from another.
  */
-export function usesRouter(
-  app: AppDef,
-  reducers: ReducerDef[],
-  usedTiles: ReadonlySet<string>,
-): boolean {
+function showsOneTile(app: AppDef, { reducers, usedTiles }: GenCtx): boolean {
   const emits = emittedNames(app, reducers);
   return (
-    app.caps.some((c) => c.startsWith("nav.")) ||
-    emits.has("navigate") ||
-    emits.has("navigate-replace") ||
-    emits.has("navigate-back") ||
-    emits.has("scroll-to") ||
-    usedTiles.has("link") ||
-    usedTiles.has("route-outlet") ||
-    reducers.some((r) => r.on.kind === "LifecycleEvent" && r.on.routePattern?.pattern === "/404") ||
-    app.routes.some((r) => r.tile.startsWith(">>") || (r.path !== "/" && r.path !== "/404"))
+    app.routes.every((r) => r.tile === app.routes[0]?.tile && !r.tile.startsWith(">>")) &&
+    app.routes.every((r) => r.path === "/" || r.path === "/404") &&
+    !app.caps.some((c) => c.startsWith("nav.")) &&
+    !MOVES.some((name) => emits.has(name)) &&
+    !usedTiles.has("link") &&
+    !usedTiles.has("route-outlet") &&
+    !reducers.some((r) => routePatternOf(r) === "/404")
+  );
+}
+
+/** Whether the page at `/` is the app's page at every path, with no `/404` for the others. */
+export function isOnePage(app: AppDef, gen: GenCtx): boolean {
+  return app.routes.length === 1 && app.routes[0]?.path === "/" && showsOneTile(app, gen);
+}
+
+/** Whether a build ships the router: the app has more than one page, or tells where it is mounted. */
+export function usesRouter(app: AppDef, gen: GenCtx): boolean {
+  return (
+    !showsOneTile(app, gen) ||
+    gen.readsRoute ||
+    gen.reducers.some((r) => routePatternOf(r) !== undefined)
   );
 }
 
 export function analyzeRuntimeUsage(
   app: AppDef,
   gen: GenCtx,
-  given: { themed: boolean; testkit: boolean },
+  given: { themed: boolean; testkit: boolean; router: boolean },
 ): RuntimeUsage {
   const { reducers, effects, usedTiles, usedProps } = gen;
   const emits = emittedNames(app, reducers);
@@ -106,7 +119,6 @@ export function analyzeRuntimeUsage(
     (f) => !isPerTileFamily(f) && [...usedTiles].some((t) => TILE_FAMILY[t] === f),
   );
   const tiles = [...usedTiles].filter((t) => isPerTileFamily(TILE_FAMILY[t])).sort();
-  const router = usesRouter(app, reducers, usedTiles);
   const handlers = new Set(effects.map((e) => storageHandlerOf(e, gen)));
   const storage = STORAGE_HANDLER_ORDER.filter((h) => handlers.has(h));
   const indexed: IndexedHandler[] = [];
@@ -116,10 +128,11 @@ export function analyzeRuntimeUsage(
   const http = effects.some((e) => e.cap.startsWith("http."));
   const toast = app.caps.includes("notification.show") || emits.has("toast");
   const confirm = emits.has("confirm");
-  const { testkit } = given;
+  const { testkit, router } = given;
   const uses: Record<CorePart, boolean> = {
     startEffects: emits.size > 0,
     createNavigation: router,
+    startAutoFocus: usedProps.has("auto_focus"),
     motion: usedProps.has("motion") || usedProps.has("transition"),
     listenPageEvents: reducers.some((r) => isPageEvent(r.on)),
     theming: given.themed,

@@ -11,6 +11,7 @@ import {
   type RoutingImpl,
   shownResult,
   someOf,
+  unmatchedPattern,
 } from "./core.ts";
 import { BASE_ORIGIN, keptAPath, leavesOrigin, onOriginOf, resolveTarget } from "./route-target.ts";
 
@@ -178,10 +179,15 @@ function located(loc: LocationLike): Pick<ParsedRoute, "path" | "query" | "hash"
   return { path, query, hash };
 }
 
-/** The route of a location no entry matches: the `/404` page, at that location. */
+/** The `/404` route at a location. */
 function notFound(loc: LocationLike): ParsedRoute {
   const { path, query, hash } = located(loc);
   return { path, pattern: "/404", params: {}, query, hash };
+}
+
+/** The route of a location no entry matches, at that location. */
+function unmatched(routes: AppShape["routes"], loc: LocationLike): ParsedRoute {
+  return { ...notFound(loc), pattern: unmatchedPattern(routes) };
 }
 
 function parseLocation(routes: AppShape["routes"], loc: LocationLike): ParsedRoute {
@@ -223,12 +229,12 @@ function parseLocation(routes: AppShape["routes"], loc: LocationLike): ParsedRou
             }
           }
         }
-        return notFound(loc);
+        return unmatched(routes, loc);
       }
       return { path, pattern: r.pattern, params: m, query, hash };
     }
   }
-  return notFound(loc);
+  return unmatched(routes, loc);
 }
 
 /** Strip the trailing `/*` from a wildcard pattern; returns null if absent. */

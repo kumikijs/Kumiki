@@ -18,7 +18,6 @@ tile Home = ${home}
 tile lower = text("lower")
 slot n : Int = 0
 fn three() -> Int = 3
-fn Three() -> Int = 3
 fn cardInput() -> {label: Text} = {label: "a"}
 type Shape = Circle | Sized(Int)
 slot mode : Light | Dark = Light
@@ -62,7 +61,6 @@ describe("a value written as a child", () => {
 
   it.each([
     ["a fn call", `column(text("a"), three())`, "three()"],
-    ["a capitalised fn's call", `column(text("a"), Three())`, "Three()"],
     ["a builtin fn's call", `column(text("a"), fmt("{0}", n))`, "fmt("],
   ])("is E0128 at the value, saying where a call is written instead: %s", (_, home, value) => {
     expect(diagnostics(home)).toEqual([E0128CallOrLet(home, value)]);
@@ -372,6 +370,7 @@ describe("a name read after the scope that declared it ended", () => {
   });
 
   // No value in scope has the name, so it is the variant's constructor, in a container as in an arm.
+  // The loop's name is E0130 whatever reads it.
   it.each([
     [
       "after the loop, in a container",
@@ -392,7 +391,9 @@ describe("a name read after the scope that declared it ended", () => {
       valueInPlaceMessage("a `when` arm"),
     ],
   ])("is the constructor when a variant tag has the name: %s", (_, home, text, message) => {
-    expect(armErrors(home)).toEqual([{ code: "E0128", message, text }]);
+    expect(armErrors(home).filter((e) => e.code !== "E0130")).toEqual([
+      { code: "E0128", message, text },
+    ]);
   });
 });
 
@@ -414,11 +415,6 @@ describe("a tile's name written where a tile belongs", () => {
     ["with no other definition of the name", "column(leaf)", LEAF],
     ["beside a slot of the same name", "column(leaf)", `${LEAF}slot leaf : Text = "s"\n`],
     ["under a loop variable of the same name", "column(for leaf in xs column(leaf))", LEAF],
-    [
-      "capitalised, as an arm under a loop variable of the same name",
-      "column(for Item in xs Item)",
-      "",
-    ],
   ])("is the tile %s", (_, home, extra) => {
     expect(found(home, extra)).toEqual([]);
   });
@@ -524,9 +520,9 @@ describe("a tile's name written where a tile belongs", () => {
   });
 
   it("is a value when only a slot has the name", () => {
-    const src = `${armProgram("column(Big)")}slot Big : Int = 1\n`;
+    const src = `${armProgram("column(big)")}slot big : Int = 1\n`;
     expect(pointedErrorsOf(src)).toEqual([
-      { code: "E0128", message: valueAsChildMessage("column"), text: "Big)" },
+      { code: "E0128", message: valueAsChildMessage("column"), text: "big)" },
     ]);
   });
 });

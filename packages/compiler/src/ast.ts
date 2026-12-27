@@ -482,6 +482,8 @@ export type Expr = ExprForm & {
    * no shape or could not be inferred, so the value is read as itself.
    */
   showShape?: ShowShape;
+  /** Set by the checker on a `Time` a date field is limited by: the pattern the field's text has. */
+  timePattern?: string;
 };
 
 type ExprForm =

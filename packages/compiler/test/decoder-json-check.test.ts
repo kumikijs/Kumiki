@@ -25,70 +25,76 @@ app D
     init   = []
 `;
 
-/** A storage read whose `map-request` is `request`. */
-const storageRead = (request: string, extra = ""): string =>
+/** A storage read whose `map-request` is `request`, for a `delivers`. */
+const storageRead = (request: string, delivers = "Text", extra = ""): string =>
   granted(
     "storage.read",
     `${extra}
 
 effect load cap=storage.read
             in=Unit
-            out=Result(Option(Text), Text)
+            out=Result(Option(${delivers}), Text)
             map-request=${request}`,
   );
 
-/** A program whose one storage read decodes with `decoder`, plus `extra` definitions. */
-const program = (decoder: string, extra = ""): string =>
-  storageRead(`{key: "k", decode: ${decoder}}`, extra);
+/** A program whose one storage read decodes a `delivers` with `decoder`, plus `extra` definitions. */
+const program = (decoder: string, delivers?: string, extra?: string): string =>
+  storageRead(`{key: "k", decode: ${decoder}}`, delivers, extra);
 
 /** Each place a decoder can be written, with the program that writes `decoder` there. */
-const PLACES: { place: string; src: (decoder: string) => string }[] = [
-  { place: "a storage read's map-request", src: (decoder) => program(decoder) },
+const PLACES: { place: string; src: (decoder: string, delivers?: string) => string }[] = [
+  { place: "a storage read's map-request", src: program },
   {
     place: "an http request's map-request",
-    src: (decoder) =>
+    src: (decoder, delivers = "Text") =>
       granted(
         "http.get",
         `effect load cap=http.get
           in=Unit
-          out=Result(Note, HttpError)
+          out=Result(${delivers}, HttpError)
           map-request={url: "/note", decode: ${decoder}}`,
       ),
   },
   {
     place: "a fn that builds the request",
-    src: (decoder) =>
-      storageRead(`request("k")`, `fn request(key: Text) = {key: key, decode: ${decoder}}`),
+    src: (decoder, delivers) =>
+      storageRead(
+        `request("k")`,
+        delivers,
+        `fn request(key: Text) = {key: key, decode: ${decoder}}`,
+      ),
   },
   {
     place: "a let inside a map-request",
-    src: (decoder) => storageRead(`let d = ${decoder} in {key: "k", decode: d}`),
+    src: (decoder, delivers) =>
+      storageRead(`let d = ${decoder} in {key: "k", decode: d}`, delivers),
   },
 ];
 
-/** The `decode` the compiled `load` effect hands its capability. */
-const decodeOf = (decoder: string): Promise<unknown> => decodeHandedBy(program(decoder));
+/** The `decode` the compiled `load` effect hands its capability for `Decoder.Json(t)`. */
+const decodeOf = (t: string): Promise<unknown> => decodeHandedBy(program(`Decoder.Json(${t})`, t));
 
 const UUID = "0b8f2c1e-3d4a-4f5b-8c6d-7e8f9a0b1c2d";
 
 describe("Decoder.Json(T) carries T's check to the handler", () => {
   it("a T with no predicate is still a check, of its shape", async () => {
-    const check = (await decodeOf("Decoder.Json(Map(Text, List(Plain)))")) as DecodeCheck;
+    const check = (await decodeOf("Map(Text, List(Plain))")) as DecodeCheck;
     expect(typeof check).toBe("function");
     expect(check({ a: [{ n: 1, s: "x" }] }).kind).toBe("ok");
   });
 
   it("keeps the json sentinel only for an argument that names no type", async () => {
-    expect(await decodeOf('Decoder.Json("Plain")')).toBe("json");
+    expect(await decodeHandedBy(program('Decoder.Json("Plain")'))).toBe("json");
   });
 
   it("an argument with a value inside it spells no T, so it keeps the json sentinel", async () => {
-    expect(await decodeOf("Decoder.Json({note: Note, n: 1})")).toBe("json");
-    expect(await decodeOf("Decoder.Json((Note, 1))")).toBe("json");
+    for (const arg of ["{note: Note, n: 1}", "(Note, 1)"]) {
+      expect(await decodeHandedBy(program(`Decoder.Json(${arg})`))).toBe("json");
+    }
   });
 
   it("a container of a refined record answers the first predicate refused, and where", async () => {
-    const check = (await decodeOf("Decoder.Json(Map(NoteId, Note))")) as DecodeCheck;
+    const check = (await decodeOf("Map(NoteId, Note)")) as DecodeCheck;
     expect(typeof check).toBe("function");
     expect(check({ [UUID]: { id: UUID, text: "a" } }).kind).toBe("ok");
     expect(check({ k3j9x: { id: UUID, text: "a" } })).toEqual({
@@ -110,13 +116,13 @@ describe("Decoder.Json(T) carries T's check to the handler", () => {
   });
 
   it("a T refined only on its own chain answers at the value itself", async () => {
-    const check = (await decodeOf("Decoder.Json(NoteId)")) as DecodeCheck;
+    const check = (await decodeOf("NoteId")) as DecodeCheck;
     expect(check(UUID).kind).toBe("ok");
     expect(check("k3j9x")).toEqual({ kind: "err", value: { kind: "uuid", args: [], path: [] } });
   });
 
   it("answers the value it read, holding only what the type declares, its predicates held", async () => {
-    const check = (await decodeOf("Decoder.Json(Note)")) as DecodeCheck;
+    const check = (await decodeOf("Note")) as DecodeCheck;
     expect(check({ id: UUID, text: "a", title: "x" })).toStrictEqual({
       kind: "ok",
       value: { id: UUID, text: "a" },
@@ -128,7 +134,7 @@ describe("Decoder.Json(T) carries T's check to the handler", () => {
   });
 
   it("holds each member of a Tuple type to its own type, at its index", async () => {
-    const check = (await decodeOf("Decoder.Json(Tuple(Note, Int))")) as DecodeCheck;
+    const check = (await decodeOf("Tuple(Note, Int)")) as DecodeCheck;
     expect(check([{ id: UUID, text: "a" }, 1]).kind).toBe("ok");
     expect(check([{ id: "legacy-1", text: "a" }, 1])).toEqual({
       kind: "err",
@@ -141,7 +147,7 @@ describe("Decoder.Json(T) carries T's check to the handler", () => {
   });
 
   it("reads a record type written in place", async () => {
-    const check = (await decodeOf("Decoder.Json({note: Note, n: Int})")) as DecodeCheck;
+    const check = (await decodeOf("{note: Note, n: Int}")) as DecodeCheck;
     expect(check({ note: { id: "x", text: "a" }, n: 1 })).toEqual({
       kind: "err",
       value: {
@@ -178,7 +184,7 @@ describe("Decoder.Json(T) carries T's check to the handler", () => {
       "uuid",
     ],
   ])("reads a standard-library generic, %s, with its argument in place", async (t, ok, refused, path, kind) => {
-    const check = (await decodeOf(`Decoder.Json(${t})`)) as DecodeCheck;
+    const check = (await decodeOf(t)) as DecodeCheck;
     expect(typeof check).toBe("function");
     expect(check(ok).kind).toBe("ok");
     expect(check(refused)).toEqual({ kind: "err", value: { kind, args: [], path } });
@@ -189,7 +195,8 @@ describe("Decoder.Json(T) carries T's check to the handler", () => {
     { what: "an entry's field", value: { [UUID]: { id: UUID, text: "" } } },
     { what: "a nominal field", value: { [UUID]: { id: "x", text: "a" } } },
   ])("refuses a predicate on $what as a slot of the same type does", async ({ value }) => {
-    const src = program("Decoder.Json(Map(NoteId, Note))", "slot notes : Map(NoteId, Note) = {}");
+    const type = "Map(NoteId, Note)";
+    const src = program(`Decoder.Json(${type})`, type, `slot notes : ${type} = {}`);
     const decode = (await decodeHandedBy(src)) as DecodeCheck;
     const { slots } = await loadApp<AppShape>(src, "decoder-slot");
     const slot = defined(slots.notes?.refineFailure, "the slot's failure reader");
@@ -199,7 +206,7 @@ describe("Decoder.Json(T) carries T's check to the handler", () => {
   // A shape is checked before the predicates, so a field that is absent is `missing`, not refused
   // by the predicate its type carries.
   it("answers a missing field before any predicate", async () => {
-    const check = (await decodeOf("Decoder.Json(Map(NoteId, Note))")) as DecodeCheck;
+    const check = (await decodeOf("Map(NoteId, Note)")) as DecodeCheck;
     expect(check({ [UUID]: { id: UUID } })).toEqual({
       kind: "err",
       value: {
@@ -226,7 +233,7 @@ describe("Decoder.Json(T) resolves T as a type", () => {
   });
 
   it.each(PLACES)("keeps $place clean when every name is a type", ({ src }) => {
-    expect(locatedOf(src("Decoder.Json(Map(NoteId, Note))"))).toEqual([]);
+    expect(locatedOf(src("Decoder.Json(Map(NoteId, Note))", "Map(NoteId, Note)"))).toEqual([]);
   });
 
   it.each([
@@ -244,20 +251,20 @@ describe("Decoder.Json(T) resolves T as a type", () => {
   });
 
   it.each([
-    "Decoder.Json(Text)",
-    "Decoder.Json(Note)",
-    "Decoder.Json(NoteId)",
-    "Decoder.Json(List(Plain))",
-    "Decoder.Json(Option(Note))",
-    "Decoder.Json({note: Note, n: Int})",
-    "Decoder.Json(Map(Text, List(Option(Plain))))",
-    "Decoder.Json(Page(Note))",
-    "Decoder.Json(Notes)",
-    "Decoder.Json(Result(Note, Text))",
-    "Decoder.Json(HttpError)",
-    "Decoder.Json(Tuple(Note, Int))",
-  ])("reports nothing for %s", (decoder) => {
-    expect(locatedOf(program(decoder))).toEqual([]);
+    "Text",
+    "Note",
+    "NoteId",
+    "List(Plain)",
+    "Option(Note)",
+    "{note: Note, n: Int}",
+    "Map(Text, List(Option(Plain)))",
+    "Page(Note)",
+    "Notes",
+    "Result(Note, Text)",
+    "HttpError",
+    "Tuple(Note, Int)",
+  ])("reports nothing for Decoder.Json(%s)", (t) => {
+    expect(locatedOf(program(`Decoder.Json(${t})`, t))).toEqual([]);
   });
 
   it.each([
@@ -282,7 +289,7 @@ describe("Decoder.Json(T) resolves T as a type", () => {
   });
 
   it("leaves an argument after the first to the count, unresolved", () => {
-    expect(codesOf(program("Decoder.Json(Note, Notte)"))).toEqual(["E0213"]);
+    expect(codesOf(program("Decoder.Json(Note, Notte)", "Note"))).toEqual(["E0213"]);
   });
 
   it("checks the argument as any type is checked, its arity included", () => {
@@ -410,7 +417,7 @@ describe("Decoder.Json(T) and a tuple, which is a value", () => {
   });
 
   it("leaves a tuple in an argument after the first to the count", () => {
-    expect(codesOf(program("Decoder.Json(Note, (Note, Int))"))).toEqual(["E0213"]);
+    expect(codesOf(program("Decoder.Json(Note, (Note, Int))", "Note"))).toEqual(["E0213"]);
   });
 
   it("refuses the build rather than lowering the decoder with no check", () => {

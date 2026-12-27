@@ -1,5 +1,6 @@
 import type { Expr, Lvalue, ReducerDef, Statement } from "../ast.ts";
 import { assertNever } from "../ast.ts";
+import { BUILTIN_EFFECTS } from "../capabilities.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
 import {
   bindRef,
@@ -159,7 +160,9 @@ export function genReducer(r: ReducerDef, gen: GenCtx): string {
     for (let i = 0; i < r.on.binds.length; i++) {
       const name = r.on.binds[i]!.name;
       if (name === "_") continue;
-      stmtLines.push(`const ${bindRef(ctx, name)} = _payload[${JSON.stringify(`$${i + 1}`)}];`);
+      const read = `_payload[${JSON.stringify(`$${i + 1}`)}]`;
+      const value = i === 1 ? wholeInputJs(r.on.effect, read) : read;
+      stmtLines.push(`const ${bindRef(ctx, name)} = ${value};`);
     }
   }
   for (const [name, seed] of RESERVED_BIND_NAMES) {
@@ -180,6 +183,15 @@ export function genReducer(r: ReducerDef, gen: GenCtx): string {
       ${stmtLines.join("\n      ")}
     },
   },`;
+}
+
+/** The input `effect` was emitted with, with its default for each field the emit left out. */
+function wholeInputJs(effect: string, input: string): string {
+  const defaults = Object.entries(BUILTIN_EFFECTS.get(effect)?.defaults ?? {});
+  if (defaults.length === 0) return input;
+  const fields = defaults.map(([name, js]) => `${name}: ${js}`).join(", ");
+  // A reducer called by its name has no input, and a read of one it lacks is still its error.
+  return `((_in) => _in && { ${fields}, ..._in })(${input})`;
 }
 
 export function genStatement(s: Statement, ctx: EvalCtx, matchDepth = 0): string {

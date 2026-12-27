@@ -1,3 +1,4 @@
+import { startAutoFocus } from "./auto-focus.ts";
 import {
   type AppShape,
   applyAppMeta,
@@ -282,6 +283,7 @@ const allTilePatchers: TilePatchers = {
 const coreParts: CoreParts = {
   startEffects,
   createNavigation,
+  startAutoFocus,
   motion,
   theming,
   applyAppMeta,

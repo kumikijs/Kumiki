@@ -21,9 +21,12 @@ function refusalsOf(src: string): Pointed[] {
 }
 
 const retry = (policy: string): string =>
-  withButtonApp(`effect e cap=http.get in=Unit out=Result(Text, HttpError) retry=${policy}`, {
-    caps: "http.get",
-  });
+  withButtonApp(
+    `effect e cap=http.get in=Unit out=Result(Text, HttpError) map-request={url: "/x"} retry=${policy}`,
+    {
+      caps: "http.get",
+    },
+  );
 
 const propertyTest = (count: string): string =>
   withTest(`    property-test
@@ -39,9 +42,12 @@ tile App = box(text("hi")) {motion: "Fade"}`);
 const MOTION_AT = "motion Fade = {keyframes: {from: {opacity: 0}, to: {opacity: 1}}, ";
 
 const policy = (window: string): string =>
-  withButtonApp(`effect e cap=http.get in=Unit out=Result(Text, HttpError) policy=${window}`, {
-    caps: "http.get",
-  });
+  withButtonApp(
+    `effect e cap=http.get in=Unit out=Result(Text, HttpError) map-request={url: "/x"} policy=${window}`,
+    {
+      caps: "http.get",
+    },
+  );
 
 const timer = (interval: string): string =>
   withButtonApp(`slot c : Int = 0\nreducer tick on=timer(${interval}) do= c := c + 1`);
@@ -214,5 +220,34 @@ tile App = box(text("hi")) {motion: "Fade"}`);
       { code: "E0402", message: SITES["a motion duration"]?.refusal("").message },
       { code: "E0008", message: `motion key "duration" is written more than once` },
     ]);
+  });
+});
+
+describe("the longest wait a duration takes", () => {
+  const PLACES: [string, (duration: string) => string][] = [
+    ["a debounce window", (d) => policy(`debounce(${d})`)],
+    ["a throttle window", (d) => policy(`throttle(${d})`)],
+    ["a linear retry delay", (d) => retry(`linear(2, ${d})`)],
+    ["an exponential retry's first delay", (d) => retry(`exponential(2, ${d}, 2.0)`)],
+    ["a timer interval", timer],
+  ];
+  const at = (durations: readonly string[]) =>
+    PLACES.flatMap(([where, src]) => durations.map((d) => ({ where, src, d })));
+
+  it.each(at(["2147483647ms", "2147483s", "35791m"]))("$d is taken by $where", ({ src, d }) => {
+    expect(refusalsOf(src(d))).toEqual([]);
+  });
+
+  it.each(at(["2147483648ms", "2147484s", "35792m"]))("$d is refused in $where, at its number", ({
+    src,
+    d,
+  }) => {
+    const [refusal, ...others] = refusalsOf(src(d));
+    expect(others).toEqual([]);
+    expect(refusal?.code).toBe("parse");
+    expect(refusal?.message).toBe(
+      `Duration must be at most 2147483647ms, about 24.8 days (got ${d})`,
+    );
+    expect(refusal?.text.startsWith(d)).toBe(true);
   });
 });
