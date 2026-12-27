@@ -63,7 +63,7 @@ describe("W0212 ui-event-tile-mismatch", () => {
     const src = `
       slot x : Int = 0
       reducer rc on=ui.click(Outer) do= x := x + 1
-      tile Outer = row(text("hi"), check(checked=false))
+      tile Outer = row(text("hi"), check(value=false))
       tile App = column(Outer)
       app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
     `;

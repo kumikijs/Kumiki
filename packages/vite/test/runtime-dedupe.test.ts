@@ -11,7 +11,7 @@ const COUNTER = app("01-counter");
 const TMP = scratchRoot(import.meta.url);
 
 /** A literal the runtime carries and nothing else does — one hit set per copy. */
-const RUNTIME_MARK = "kumiki-state-styles";
+const RUNTIME_MARK = "__kumikiRenderPanic__";
 
 /**
  * `where` defaults to the file's scratch root, inside the workspace, where the project itself

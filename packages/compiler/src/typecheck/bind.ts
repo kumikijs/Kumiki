@@ -4,13 +4,14 @@ import {
   isTileExpr,
   numberLiteral,
   type Pos,
+  propId,
   type TileExpr,
   type TileProp,
   type TypeExpr,
 } from "../ast.ts";
 import { bindTarget, callStepAsWritten } from "../bind-target.ts";
 import { BUILTIN_TILES } from "../builtins.ts";
-import { INPUT_BIND_TYPES, inputBindBase } from "../input-bind.ts";
+import { INPUT_BIND_TYPES, inputBindBase, TIME_INPUT_PATTERNS } from "../input-bind.ts";
 import { textLiteral } from "../text-literal.ts";
 import { checkAgainst, checkIndexIsPlace, indexStep, unwrappedType } from "./against.ts";
 import { readsCapitalisedName } from "./capitalised-names.ts";
@@ -229,15 +230,17 @@ export function checkBindStrictProp(
   }
 }
 
-/** Where `t` writes `name`, as a named argument or in the props `block`. */
+/** Where `t` writes the prop `name`, as a named argument or in the props `block`. */
 function writtenAt(
   t: TileExpr & { kind: "TileCall" },
   name: string,
   block: readonly TileProp[],
 ): Pos[] {
+  const isIt = (written: string, value: Expr | TileExpr): boolean =>
+    (isTileExpr(value) ? written : propId(written, value)) === name;
   return [
-    ...t.args.flatMap((a) => (a.name === name ? [a.namePos] : [])),
-    ...block.flatMap((p) => (p.name === name ? [p.pos] : [])),
+    ...t.args.flatMap((a) => (a.name !== undefined && isIt(a.name, a.value) ? [a.namePos] : [])),
+    ...block.flatMap((p) => (isIt(p.name, p.value) ? [p.pos] : [])),
   ];
 }
 
@@ -301,6 +304,31 @@ export function checkSecondSpelling(
         pos,
       });
     }
+  }
+}
+
+/**
+ * Warns (W0226) on `required` on a radio in no group. A browser asks a group for its choice, and
+ * a radio with no `name` is in none, whatever it binds.
+ */
+export function checkRequiredRadio(
+  t: TileExpr & { kind: "TileCall" },
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  // An expected tile names only the props it checks, so a group it leaves out may still be there.
+  if (t.name !== "radio" || ctx.expectedTree) return;
+  const required = propOf(t, "required", ctx)?.value;
+  if (required === undefined || (required.kind === "Bool" && !required.value)) return;
+  if (propOf(t, "group", ctx) !== undefined || propOf(t, "name", ctx) !== undefined) return;
+  for (const pos of writtenAt(t, "required", propBlock(t, ctx))) {
+    errors.push({
+      code: "W0226",
+      kind: "required-radio-without-group",
+      severity: "warning",
+      message: `"required" on radio() is not enforced without group= — the browser asks a group for its choice, and this radio is in none. Give every radio of the set the same group= (see docs/spec/forms.md)`,
+      pos,
+    });
   }
 }
 
@@ -426,6 +454,36 @@ function checkInputFieldKind(
     message: `input(bind=…) with ${field} cannot bind a value of type ${typeToString(bound)}: ${base === "Int" ? "an" : "a"} ${base} binds with ${kinds} (see docs/spec/forms.md)`,
     pos: typeExpr !== undefined ? typeExpr.pos : bind.pos,
   });
+}
+
+/** Checks that a `Time` an `input` takes as a limit is on a field whose text is a date. */
+export function checkInputLimits(
+  t: TileExpr & { kind: "TileCall" },
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  if (t.name !== "input") return;
+  const type = propOf(t, "type", ctx)?.value;
+  if (type !== undefined && type.kind !== "Str") return;
+  const pattern = TIME_INPUT_PATTERNS.get(type?.value ?? "text");
+  for (const name of ["min", "max"]) {
+    const limit = propOf(t, name, ctx)?.value;
+    if (!limit) continue;
+    const u = unaliasType(inferType(limit, sym, ctx), sym);
+    if (u?.kind !== "TypePrim" || u.name !== "Time") continue;
+    if (pattern !== undefined) {
+      limit.timePattern = pattern;
+      continue;
+    }
+    const kinds = [...TIME_INPUT_PATTERNS.keys()].map((v) => `type="${v}"`).join(" / ");
+    pushMismatch(
+      errors,
+      "E0201",
+      `input(${name}=…) is a Time, which limits a field with ${kinds} (see docs/spec/forms.md)`,
+      limit.pos,
+    );
+  }
 }
 
 /** A slider writes its `min` and the steps from it, so what it writes is an `Int` only where both are. */

@@ -440,11 +440,19 @@ tile Calculator = region(box(text(shown.show)) {as: "output"}) {as: "section", c
 
 `as` が変えるのは要素だけである。レイアウトもパッチも同じ tile のままで、ブラウザがその要素に与えるものが加わる：ランドマークのロールや、`output` ならライブリージョンである。`output` は、`class` か `style` が `display` を与えないかぎり行の中に流れる。`output` はそれを囲むフォームのコントロールにはならない：フォームのリセットは `output` の子をそのテキストに置き換えてしまうので、`form=""` を付けてどのフォームにも属さないようにする。タグはその場で変えられないので、レンダー間で `as` が変わると要素を子ごと作り直す。リテラルで書いた `as` が一覧にない名前なら [E0201](./errors.md#e0201-type-mismatch) であり、データとして届いた一覧にない名前は `<div>` を描画するので、データが `script` のような要素を選ぶことはできない。
 
+`page` の `title` は、そのページが表示されている間の文書の名前であり、`app.meta` の `title` より優先される（[スタイル §4.10](./style.md#_4-10-global-css-reset)）：ブラウザはそれをタブ・履歴・ブックマークに表示する。ルートにも、計算に使った状態にも追従する。サブルートのページのように別の `page` の中にある `page` では内側の `title` が使われ、内側になければ外側の `page` の `title` が使われる。`page` にも `app.meta` にも `title` がない間は、アプリが名前を付ける前の文書のタイトルに戻る。サーバーがページ自身の `title` を書き込んでいた文書では空になり、ホストがその後に別のタイトルを書いていれば、それを残す。
+
+```kumiki snippet
+page(heading("Inbox"), title="Inbox (" + unread.show + ")")
+```
+
+`scroll` は縦横どちらにもスクロールし、`direction` を書くとその向きだけになる：`"vertical"` か `"horizontal"` である。`max-height` は `max-h` と同じ長さを取り、その高さを超えるとスクロールする。
+
 ### 2.3.2 テキスト要素
 
 | 要素 | 役割 | 主な props |
 |---|---|---|
-| `text` | テキスト表示 | `strike`, `bold`, `italic`, `size`, `color` |
+| `text` | テキスト表示 | `strike`, `bold`（Bool）, `italic`（Bool）, `weight`, `size`, `color` |
 | `heading` | 見出し | `level` (1-6) |
 | `link` | リンク | `to`, `external` |
 | `code` | コード | `lang` |
@@ -473,7 +481,7 @@ tile Calculator = region(box(text(shown.show)) {as: "output"}) {as: "section", c
 | 要素 | 役割 | 主な props |
 |---|---|---|
 | `button` | ボタン | `text`, `onClick`, `variant`, `disabled`, `loading` |
-| `input` | テキスト入力 | `bind`, `placeholder`, `type` (text/email/password/...), `disabled` |
+| `input` | テキスト入力 | `bind`, `placeholder`, `type` (text/email/password/...), `min`, `max`, `step`, `pattern`, `disabled` |
 | `textarea` | 複数行入力 | `bind`, `rows`, `placeholder` |
 | `check` | チェックボックス | `value`, `onClick`, `onChange`, `label` |
 | `radio` | ラジオボタン | `group`, `value`, `selected`, `onClick`, `onChange`, `label` |
@@ -517,9 +525,17 @@ tile Calculator = region(box(text(shown.show)) {as: "output"}) {as: "section", c
 | `modal` | モーダル | `open`, `onClose`, `title` |
 | `drawer` | ドロワー | `open`, `onClose`, `side` |
 | `tooltip` | ツールチップ | `text`, `placement` |
-| `popover` | ポップオーバー | `open`, `onClose`, `placement` |
-| `toast` | トースト通知 | `kind`（info/success/warn/error — `data-level` として載るだけで、組み込みの見た目は持たない）、`text`、`duration`（kind 別のデフォルトは [ライフサイクル §7.7](./lifecycle.md#_7-7-トースト) 参照） |
+| `popover` | ポップオーバー | `open`, `onClose`, `title`, `placement` (top/bottom/left/right) |
+| `toast` | トースト通知 | `kind`（info/success/warn/error — `data-level` として載るだけで、組み込みの見た目は持たない）、`text` |
 | `details` | ネイティブの `<details>` 開閉（#190） — `summary` がヘッダのラベル、子要素が折りたたまれるパネルになる | `summary`, `open` |
+
+`placement` を書いた `popover` は、それが書かれた tile のその側に、場所を取らずそこにあるものの上に重なって表示される。上下では tile の左端に、左右では tile の上端に揃う。`placement` がなければ兄弟の間に配置される。自分の `class` や `style` はこの配置より優先される。
+
+```kumiki snippet
+box(button(text="More"), popover(Menu(), open=menuOpen, placement="bottom"))
+```
+
+`toast` tile はレンダーされている間ずっと表示される。`duration` が過ぎると自分で消えるのは [`toast` effect](./lifecycle.md#_7-7-トースト) である。
 
 ### 2.3.8 フィードバック
 
@@ -527,9 +543,11 @@ tile Calculator = region(box(text(shown.show)) {as: "output"}) {as: "section", c
 |---|---|---|
 | `spinner` | スピナー | `size` |
 | `progress` | プログレスバー | `value`, `max` |
-| `skeleton` | スケルトン | `kind` (text/box/circle) |
+| `skeleton` | スケルトン | `kind` (text/box/circle), `h` |
 
 `spinner` はアニメーションするローディングインジケータをレンダーする（`role="status"` を持つアクセシブルな要素。アニメーションは `prefers-reduced-motion` 下で無効化される）。`size` はトークン `sm` / `md` / `lg` / `xl` のいずれかを取り、指定がなければ周囲のテキストサイズに追従する。
+
+`skeleton` は読み込み中のものの代わりに置く。`kind` は、既定の `"box"`（高さは 60px 以上）、1 行分の `"text"`（高さ 1em）、`"circle"`（直径 40px）のいずれかである。`h` を書くとそれが高さになり、`circle` では幅にもなる。
 
 ### 2.3.9 制御要素
 
@@ -567,7 +585,7 @@ ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-
 
 その prop を自分で写像する種別はそちらが優先する：`spinner` と `icon` の `size` はタイポグラフィトークンではなくそのものの大きさを選び、`skeleton` の `h` はプレースホルダの高さである。
 
-両方のレンダリング経路がこれらを書く——マウントされた要素が持つものは、配信されたページも持つ。例外は class を介す層（`transition`、`hover:` / `focus:` / `active:` ブロック、`motion`）で、これらは注入 CSS でありハイドレーション後にのみ存在する。
+両方のレンダリング経路がこれらを書く——マウントされた要素が持つものは、配信されたページも持つ。例外は class を介す層（`transition`、状態のブロック（[スタイル §4.7](./style.md#_4-7-状態スタイル-hover-focus-etc)）、`motion`）で、これらは注入 CSS でありハイドレーション後にのみ存在する。
 
 ### 2.3.11 props の型 {#_2-3-11-prop-types}
 
@@ -575,8 +593,11 @@ ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-
 
 | prop | 型 | 要素 |
 |---|---|---|
-| `disabled`, `readonly`, `required`, `auto-focus` | `Bool` | `button`, `input`, `textarea`, `check`, `radio`, `select`, `slider`, `switch`, `editable` |
-| `placeholder`, `auto-complete` | `Text` | `button`, `input`, `textarea`, `check`, `radio`, `select`, `slider`, `switch`, `editable` |
+| `disabled`, `auto-focus` | `Bool` | `button`, `input`, `textarea`, `check`, `radio`, `select`, `slider`, `switch`, `editable` |
+| `readonly` | `Bool` | `input`, `textarea`, `check`, `radio`, `slider`, `switch`, `editable` |
+| `required` | `Bool` | `input`, `textarea`, `check`, `radio`, `select`, `switch` |
+| `placeholder` | `Text` | `input`, `textarea`, `select` |
+| `auto-complete` | `Text` | `input`, `textarea`, `check`, `radio`, `select`, `slider`, `switch` |
 | `loading` | `Bool` | `button` |
 | `multiple` | `Bool` | `input` |
 | `value` | `Bool` | `check`, `switch` |
@@ -594,11 +615,11 @@ ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-
 | `value`, `max` | `Float` | `progress` |
 | `alt`, `loading` | `Text` | `image` |
 
-最初の 2 行は [フォーム §5.3](./forms.md#_5-3-入力要素の共通-props) の共通 props を、その行が挙げる各要素について型付けするものであり、`form` の 2 行は [フォーム §5.2.1](./forms.md#_5-2-1-form-props) である。`check` / `switch` の `value` と `radio` の `selected` は、`bind=` なしで書かれたコントロールの選択状態である（[フォーム §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）。`Float` の prop は、あらゆる `Float` の位置と同じく `Int` も取る（[E0201](./errors.md#e0201-type-mismatch)）。`List({label: Text, value})` は、選択肢が表示する `Text` である `label` と、選んだときに書き込まれる `value` をそれぞれ持つレコードの `List` である。レコードはほかのフィールドを持ってもよく、それらは読まれない。したがって `options=["apple", "pear"]` は各要素で拒否され、`label` か `value` の無い要素や、`label` が `Text` でない要素（`{label: 7, value: "a"}`。数値は `.show` で表示する）も同様に拒否される。`if`・`match`・`let` で書いた値は分岐ごとに、リテラルは要素ごとに判定するので、報告は誤っている分岐や要素の位置に出る。
+最初の 5 行は [フォーム §5.3](./forms.md#_5-3-入力要素の共通-props) の共通 props を、その行が挙げる各要素について型付けするものであり、`form` の 2 行は [フォーム §5.2.1](./forms.md#_5-2-1-form-props) である。`check` / `switch` の `value` と `radio` の `selected` は、`bind=` なしで書かれたコントロールの選択状態である（[フォーム §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）。`Float` の prop は、あらゆる `Float` の位置と同じく `Int` も取る（[E0201](./errors.md#e0201-type-mismatch)）。`List({label: Text, value})` は、選択肢が表示する `Text` である `label` と、選んだときに書き込まれる `value` をそれぞれ持つレコードの `List` である。レコードはほかのフィールドを持ってもよく、それらは読まれない。したがって `options=["apple", "pear"]` は各要素で拒否され、`label` か `value` の無い要素や、`label` が `Text` でない要素（`{label: 7, value: "a"}`。数値は `.show` で表示する）も同様に拒否される。`if`・`match`・`let` で書いた値は分岐ごとに、リテラルは要素ごとに判定するので、報告は誤っている分岐や要素の位置に出る。
 
 `aria-label` も `Text` であり、どの tile でも、どちらの書き方でも、user tile の呼び出し側で書いたものも含めてそうである：それが付く要素の名前、つまりスクリーンリーダーが読み上げる名前であり、`--strict-a11y` は `button` と `link` でそれを読む（[E0701](./errors.md#e0701-a11y-button)、[E0703](./errors.md#e0703-a11y-link)）。`alt` は `image` にとってのその名前であり（[E0702](./errors.md#e0702-a11y-image)）、ほかの tile はこれを描画しない。そこに書いた数値やバリアントは、誰も名前として書いていないもので要素を名付けることになり、`image` は `Text` でない `alt` を捨てる。したがって `button(aria-label=42)` も、`size` が union のスロットである `image(src=u) {alt: size}` も、それぞれ値の位置でこのエラーになる。`aria` マップの `label` はほかの ARIA の値と同じく表示され（[§2.3.10](#_2-3-10-props-の共通仕様)）、ここでは検査しない。
 
-user tile の呼び出し側に書いた prop は、その tile がルートで描画する要素にマージされ、ルートが与えるものを置き換える（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。`tile SaveBtn = button(text="Save")` のとき `SaveBtn(disabled="true")` はボタンを有効のままにし、`tile Pic = image(src=u, alt="Logo")` のとき `Pic {alt: size}` は画像の名前を無くすが、それでも E0702 はルートの `alt` で満たされる。そこで `disabled`・`readonly`・`auto-complete`・`novalidate`・`loading`・`level`・`as`・`external`・`alt` は、呼び出し側でも、表がルートの要素に与える型に照らし、そうでなければどちらの書き方でも値の位置でこのエラーになる。ルートとは、`when`・`for`・`if` や `match` の分岐・そこで呼ぶ tile・その代わりに描画される、呼んだ tile の `error-boundary` のフォールバックを通して、その tile がそこに描画しうるもののことである。その tile 自身のフォールバックは、呼び出し側の prop を受け取らない。`disabled` には `button` を描画する分岐が 1 つあれば足りる。ルートは、`button` では `Bool`、`image` では `Text` である `loading` のように、同じ prop に別の型を与える 2 つの種別を描画しうる。そこではどちらの型の値も受け付け、もう一方の型の種別はそれを無視する。ルートが、表がその prop を載せている要素を 1 つも描画しない user tile では、その prop は検査しない。
+user tile の呼び出し側に書いた prop は、その tile がルートで描画する要素にマージされ、ルートが与えるものを置き換える（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。`tile SaveBtn = button(text="Save")` のとき `SaveBtn(disabled="true")` はボタンを有効のままにし、`tile Pic = image(src=u, alt="Logo")` のとき `Pic {alt: size}` は画像の名前を無くすが、それでも E0702 はルートの `alt` で満たされる。そこで `disabled`・`readonly`・`auto-focus`・`required`・`auto-complete`・`novalidate`・`loading`・`level`・`as`・`external`・`alt` は、呼び出し側でも、表がルートの要素に与える型に照らし、そうでなければどちらの書き方でも値の位置でこのエラーになる。ルートとは、`when`・`for`・`if` や `match` の分岐・そこで呼ぶ tile・その代わりに描画される、呼んだ tile の `error-boundary` のフォールバックを通して、その tile がそこに描画しうるもののことである。その tile 自身のフォールバックは、呼び出し側の prop を受け取らない。`disabled` には `button` を描画する分岐が 1 つあれば足りる。ルートは、`button` では `Bool`、`image` では `Text` である `loading` のように、同じ prop に別の型を与える 2 つの種別を描画しうる。そこではどちらの型の値も受け付け、もう一方の型の種別はそれを無視する。ルートが、表がその prop を載せている要素を 1 つも描画しない user tile では、その prop は検査しない。
 
 表のそれ以外の prop は、要素の prop からは読まれない：builtin が自身の呼び出しから読むか、何も読まない。user tile に書いたときは `$el` に届くだけで、描画するものには届かない（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。`check` をルートに持つ `Row {value: t.id}` がそうで、そこでは任意の型のデータであり、検査しない。
 

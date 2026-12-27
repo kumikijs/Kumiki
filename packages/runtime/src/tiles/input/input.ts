@@ -39,17 +39,23 @@ function readsSame(node: InputNode, text: string): boolean {
   return shown._tag === "Some" && held._tag === "Some" && shown._0 === held._0;
 }
 
+function applyLimits(inp: HTMLInputElement, node: InputNode): void {
+  setStringAttr(inp, "min", node.min || undefined);
+  setStringAttr(inp, "max", node.max || undefined);
+  setStringAttr(inp, "step", node.step || undefined);
+  setStringAttr(inp, "pattern", node.pattern || undefined);
+}
+
 export const inputTile: TileRenderer<"input"> = (node) => {
   const inp = document.createElement("input");
   inp.dataset.kumikiTile = "input";
   inp.type = node.type ?? "text";
   if (node.placeholder) inp.placeholder = node.placeholder;
-  if (node.required) inp.required = true;
-  if (node.autoFocus) inp.autofocus = true;
   const id = tileId(node);
   if (id) inp.id = id;
   if (node.accept) inp.accept = String(node.accept);
   if (node.multiple) inp.multiple = true;
+  applyLimits(inp, node);
   const isFile = inp.type === "file";
   if (!isFile) {
     if (node.bind) bindDataset(inp, node.bind, node.bindPath);
@@ -91,10 +97,10 @@ export const inputPatcher: TilePatcher<"input"> = (el, _oldNode, newNode) => {
   const nextType = newNode.type ?? "text";
   if (inp.type !== nextType) inp.type = nextType;
   setStringAttr(inp, "placeholder", newNode.placeholder);
-  setBooleanAttr(inp, "required", !!newNode.required);
   reconcileId(inp, newNode);
   setStringAttr(inp, "accept", newNode.accept == null ? undefined : String(newNode.accept));
   setBooleanAttr(inp, "multiple", !!newNode.multiple);
+  applyLimits(inp, newNode);
   const isFile = inp.type === "file";
   if (!isFile) {
     if (newNode.bind) bindDataset(inp, newNode.bind, newNode.bindPath);

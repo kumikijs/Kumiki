@@ -26,11 +26,11 @@ import { genReducer } from "./codegen/emit-reducer.ts";
 import { emitSlots } from "./codegen/emit-slot.ts";
 import { coverageJs, genTest } from "./codegen/emit-test.ts";
 import { bindReaderDecls, genRouteTile, genTile } from "./codegen/emit-tile.ts";
-import { analyzeRuntimeUsage, emitImportHeader, usesRouter } from "./codegen/imports.ts";
+import { analyzeRuntimeUsage, emitImportHeader, isOnePage, usesRouter } from "./codegen/imports.ts";
 import { nestedRefinements } from "./codegen/nested-refinements.ts";
 import { builtInNotFoundJs } from "./codegen/not-found.ts";
 import { showShapes } from "./codegen/show-shapes.ts";
-import { holdsKeys, keyedByPlace } from "./loop-places.ts";
+import { holdsKeys, isAnimated, keyedByPlace } from "./loop-places.ts";
 import { STDLIB_TYPES } from "./stdlib-types.ts";
 
 export type CodegenOptions = {
@@ -96,12 +96,14 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     usedTiles: new Set(),
     usedProps: new Set(),
     usedIcons: new Set(),
+    readsRoute: false,
     refinements,
     decoders: decoders({ types }, refinements),
     usedReaders: new Set(),
     showShapes: showShapes(),
     keyedByPlace: keyedByPlace(tileNamed),
     holdsKeys: holdsKeys(tileNamed),
+    isAnimated: isAnimated(tileNamed),
   };
 
   const lines: string[] = [];
@@ -236,6 +238,9 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     }
   }
 
+  // Before the tests, which may read `route` where the app does not.
+  const router = usesRouter(app, ctx);
+
   if (opts.includeTests) {
     if (tests.length > 0) {
       lines.push("const _tilesById = {");
@@ -254,13 +259,9 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     lines.push(`App._coverage = ${coverageJs(tests, ctx, app.http)};`);
   }
 
-  if (!app.routes.some((r) => r.path === "/404")) {
-    if (usesRouter(app, reducers, ctx.usedTiles)) {
-      lines.push(`App.routes.push(${builtInNotFoundJs(app.routes, ctx)});`);
-    } else {
-      // An app of one page is that page at every path, as its build is, which has no router.
-      lines.push(`App.routes.push({ ...App.routes[0], pattern: "/404" });`);
-    }
+  if (isOnePage(app, ctx)) lines.push("App.routes[0].everyPath = true;");
+  else if (!app.routes.some((r) => r.path === "/404")) {
+    lines.push(`App.routes.push(${builtInNotFoundJs(app.routes, ctx)});`);
   }
 
   lines.splice(refinementsAt, 0, ...ctx.refinements.decls, ...ctx.decoders.decls);
@@ -278,6 +279,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   const usage = analyzeRuntimeUsage(app, ctx, {
     themed: themes.length > 0 || app.theme !== undefined,
     testkit: !!opts.includeTests && tests.length > 0,
+    router,
   });
 
   const header = emitImportHeader(usage, opts);

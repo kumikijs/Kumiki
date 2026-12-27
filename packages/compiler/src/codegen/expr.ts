@@ -101,6 +101,7 @@ export function jsOfExpr(e: Expr, ctx: EvalCtx): string {
       if (ctx.localBinds.has(e.name)) return bindRef(ctx, e.name);
       if (e.name === "now") return `_s.now()`;
       // `route` is an auto-managed slot maintained by the runtime.
+      if (e.name === "route") ctx.gen.readsRoute = true;
       if (e.name === "route" || ctx.gen.slots.some((s) => s.name === e.name)) {
         return slotReadJs(e.name, ctx.pendingWrites);
       }

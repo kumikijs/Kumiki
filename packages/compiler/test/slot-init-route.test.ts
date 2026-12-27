@@ -165,7 +165,7 @@ fn pong() -> Text = if true then ping() else route.path`);
 describe("one fn called from both pre-mount positions", () => {
   const defs = `slot at : Text = here()
 fn here() -> Text = route.path
-effect load cap=storage.read in=Text out=Result(Text, Text) map-request={key: $1}`;
+effect load cap=storage.read in=Text out=Result(Option(Text), Text) map-request={key: $1}`;
   const app = `tile App = column(text("x"))
 app A caps=[storage.read] routes={"/" -> App, "/404" -> App} init=[load(here())]`;
   const layouts: [string, string][] = [

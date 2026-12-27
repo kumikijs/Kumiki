@@ -140,6 +140,7 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [W0222](./errors.md#w0222-unread-prop-warning) | `unread-prop` | tile | 標準ライブラリ |
 | [W0223](./errors.md#w0223-unfilled-path-param-warning) | `unfilled-path-param` | reducer | ルーティング |
 | [W0224](./errors.md#w0224-unknown-style-token-warning) | `unknown-style-token` | tile | スタイル |
+| [W0226](./errors.md#w0226-required-radio-without-group-warning) | `required-radio-without-group` | tile | フォーム |
 | [E0301](./errors.md#e0301-missing-capability) | `missing-capability` | effect | 標準ライブラリ |
 | [E0302](./errors.md#e0302-unknown-capability) | `unknown-capability` | app | 標準ライブラリ |
 | [W0225](./errors.md#w0225-manifest-outside-project-warning) | `manifest-outside-project` | app | 標準ライブラリ |
@@ -150,9 +151,11 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [E0307](./errors.md#e0307-err-type-not-http-error) | `err-type-not-http-error` | effect | HTTP |
 | [E0308](./errors.md#e0308-not-a-storage-write) | `not-a-storage-write` | effect | HTTP |
 | [E0309](./errors.md#e0309-incomplete-request) | `incomplete-request` | effect | HTTP |
+| [E0310](./errors.md#e0310-wrong-answer-type) | `wrong-answer-type` | effect | HTTP/Storage |
 | [E0401](./errors.md#e0401-motion-unknown-property) | `motion-unknown-property` | tile | スタイル |
 | [E0402](./errors.md#e0402-motion-invalid-timing) | `motion-invalid-timing` | tile | スタイル |
 | [E0403](./errors.md#e0403-motion-malformed) | `motion-malformed` | tile | スタイル |
+| [W0227](./errors.md#w0227-transition-without-key-warning) | `transition-without-key` | tile | スタイル |
 | [E0601](./errors.md#e0601-duplicate-write) | `duplicate-write` | reducer | コア |
 | [E0602](./errors.md#e0602-unassignable-member) | `unassignable-member` | reducer / tile | コア |
 | [E0701](./errors.md#e0701-a11y-button) | `a11y-button` | tile | ライフサイクル |
@@ -589,5 +592,12 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `452-built-in-not-found.kumiki` | slot, reducer, tile, app | ルーティング | [§3.1.3](./routing.md#_3-1-3-404-is-reserved) |
 | `453-program-in-several-files.kumiki` | app | コア | [§1.1.2](./language.md#_1-1-2-the-files-of-a-program) |
 | `454-standard-effect-binds.kumiki` | slot, reducer, tile, app | 標準ライブラリ | [§2.6](./stdlib.md#_2-6-標準-effect) [§1.6.5](./language.md#_1-6-5-positional-binding) |
+| `455-one-page-reads-its-url.kumiki` | slot, reducer, tile, app | ルーティング | [§3.1.3](./routing.md#_3-1-3-404-is-reserved) [§3.2](./routing.md#_3-2-current-route-state) |
+| `456-required-controls.kumiki` | slot, reducer, tile | フォーム | [§5.3](./forms.md#_5-3-入力要素の共通-props) |
+| `457-state-styles.kumiki` | slot, reducer, tile, theme | スタイル | [§4.7](./style.md#_4-7-状態スタイル-hover-focus-etc) |
+| `458-transition-in-and-out.kumiki` | type, slot, reducer, tile | スタイル | [§4.9](./style.md#_4-9-アニメーション) |
+| `459-font-weights.kumiki` | slot, reducer, tile, app | スタイル | [§4.2](./style.md#_4-2-design-tokens) [§4.3.1](./style.md#_4-3-1-shorthand-properties) |
+| `460-page-titles.kumiki` | slot, reducer, tile, app | 標準ライブラリ | [§2.3.1](./stdlib.md#_2-3-1-構造要素) |
+| `461-loading-list-and-menu.kumiki` | type, slot, reducer, tile, app | 標準ライブラリ | [§2.3.1](./stdlib.md#_2-3-1-構造要素) [§2.3.7](./stdlib.md#_2-3-7-オーバーレイ) [§2.3.8](./stdlib.md#_2-3-8-フィードバック) |
 <!-- examples:end -->
 :::

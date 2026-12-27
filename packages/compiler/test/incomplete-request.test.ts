@@ -15,13 +15,17 @@ fn counts(n: Text) -> Map(Text, Int) = {"url": 1}
 
 const HTTP = ["http.get", "http.post", "http.put", "http.patch", "http.delete"];
 
+const answerOf = (cap: string, clauses: string) => {
+  if (!cap.endsWith(".read")) return "Unit";
+  return cap === "indexed.read" && !clauses.includes("key:") ? "List(Text)" : "Option(Text)";
+};
+
 const diagnosticsOf = (cap: string, clauses: string) => {
-  const err = cap.startsWith("http.") ? "HttpError" : "Text";
+  const out = `Result(${answerOf(cap, clauses)}, ${cap.startsWith("http.") ? "HttpError" : "Text"})`;
   return pointedDiagnosticsOf(
-    withApp(
-      `${DEFS}effect run cap=${cap} out=Result(Unit, ${err}) ${clauses}\ntile App = text("x")`,
-      { caps: cap },
-    ),
+    withApp(`${DEFS}effect run cap=${cap} out=${out} ${clauses}\ntile App = text("x")`, {
+      caps: cap,
+    }),
   );
 };
 

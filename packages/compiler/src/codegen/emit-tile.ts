@@ -164,7 +164,7 @@ function namesIn(gen: GenCtx): SourceNames {
   return names;
 }
 
-/** The name `t` has in `names`, or the next free one for a tree written in a test. */
+/** The name `t` has in `names`, or the next free one: a test writes `t`, or a value that calls a tile. */
 function nameOf(names: Map<TileExpr, SourceName>, t: TileExpr): SourceName {
   const known = names.get(t);
   if (known) return known;
@@ -172,6 +172,10 @@ function nameOf(names: Map<TileExpr, SourceName>, t: TileExpr): SourceName {
   names.set(t, named);
   return named;
 }
+
+/** What tells a call with a transition from the others that may stand in its place, or undefined. */
+const turnOf = (t: TileExpr & { kind: "TileCall" }, gen: GenCtx): string | undefined =>
+  gen.isAnimated(t) ? nameOf(namesIn(gen).calls, t).name : undefined;
 
 /** The key a `for` hands each node in its body, and whether the code for one of them reads it. */
 type ImplicitKey = { readonly js: string; read: boolean };
@@ -377,7 +381,13 @@ function tileCallJs(
   }
 
   gen.usedTiles.add(name);
-  const props = propsFor(t, ctx, enclosingTiles, explicitHandlers(t, root?.handlers));
+  const props = propsFor(
+    t,
+    ctx,
+    enclosingTiles,
+    explicitHandlers(t, root?.handlers),
+    turnOf(t, gen),
+  );
   if (root && props.wired) root.wired = true;
   const propsObj = props.js;
   // Read off the set the checker reads, so what `check` accepts as a child is what renders.
@@ -446,9 +456,14 @@ function tileCallJs(
         field(fields, "placeholder");
         field(fields, "type");
         field(fields, "id");
-        field(fields, "auto-focus", "autoFocus");
-        field(fields, "required");
         field(fields, "accept");
+        const limitJs = (js: string, e: Expr): string =>
+          e.timePattern === undefined
+            ? show(js, e)
+            : `_s.formatTime(${js}, ${JSON.stringify(e.timePattern)})`;
+        for (const limit of ["min", "max", "step", "pattern"] as const) {
+          field(fields, limit, limit, limitJs);
+        }
         field(fields, "multiple");
         if (bindInfo && bindExpr) {
           fields.push(...bindFields(bindInfo));
@@ -457,6 +472,8 @@ function tileCallJs(
             gen.usedReaders.add(reading);
             fields.push(`parse: ${readerName(reading)}`);
           }
+          // HTML counts the steps of 1 a field has by default from its `min`, which few Floats are on.
+          if (reading === "Float" && !prop("step")) fields.push(`step: "any"`);
           const value = boundInputValueJs(reading, bindExpr, prop("type"), bindInfo.read, gen);
           fields.push(`value: ${value}`);
         } else {
@@ -689,7 +706,7 @@ function userTileCallJs(
       throw new Error(`Tile "${t.name}" called with a tile as its positional argument`);
     }
     const oneJs = jsOfExpr(v as Expr, ctx);
-    const written = callSiteProps(t, ctx);
+    const written = callSiteProps(t, ctx, turnOf(t, gen));
     const bodyCtx = addBind(inner, "$1");
     const bodyJs = lowerBody(bodyCtx);
     const propsJs = written(root.wired);
@@ -714,7 +731,7 @@ function userTileCallJs(
           outer,
         );
   }
-  const written = callSiteProps(t, ctx);
+  const written = callSiteProps(t, ctx, turnOf(t, gen));
   const bodyJs = lowerBody(inner);
   const propsJs = written(root.wired);
   const tree = propsJs === null ? bodyJs : `_attachProps(${bodyJs}, ${propsJs})`;
@@ -780,5 +797,6 @@ function childrenJs(
   gen: GenCtx,
 ): string {
   if (!gen.holdsKeys(container, args)) return `_children(${parts.join(", ")})`;
+  gen.usedProps.add("key");
   return `_childrenByPlace(${[JSON.stringify(scope), ...parts].join(", ")})`;
 }

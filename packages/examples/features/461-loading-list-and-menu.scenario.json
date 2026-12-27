@@ -1,0 +1,23 @@
+{
+  "steps": [
+    {
+      "label": "the placeholders are drawn while the list loads",
+      "expect": { "state": { "loading": true }, "noErrors": true }
+    },
+    {
+      "label": "the list takes their place",
+      "do": { "clickText": "Load" },
+      "expect": { "domIncludes": ["Intro 1:02", "Coda 4:40"] }
+    },
+    {
+      "label": "the menu opens",
+      "do": { "clickText": "More" },
+      "expect": { "state": { "menuOpen": true } }
+    },
+    {
+      "label": "and what is in it works",
+      "do": { "clickText": "Clear" },
+      "expect": { "state": { "menuOpen": false, "tracks": [] }, "noErrors": true }
+    }
+  ]
+}

@@ -90,6 +90,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 | `E0304` | なし | 導出値をどこで計算するか（`fn` か、入場時に 1 度だけ走る reducer か）はユーザの意図である。 |
 | `E0306` | なし | `E` を `Text` に書き換えること自体は機械的だが、古い `E` に合わせて書かれた `.err` の読み取り（`$e.message`、`$e.code`）もメッセージに合わせて書き直す必要があり、それらのフィールドで何を得たかったかはユーザの意図である。 |
 | `E0307` | なし | `out=` を `Result(T, HttpError)` に書き換えること自体は機械的だが、古い `E` に合わせて書かれたテストの mock（`Text` に対する `err("boom")`）も `HttpError` に書き直す必要があり、プログラムが自身の `E` に何を持たせたかったかはユーザの意図である。 |
+| `E0310` | なし | メッセージは答えを受け取れる `out=` を示すが、間違っているのが `out=` と `decode` のどちらかはユーザの意図であり、古い型に合わせて書かれた `.ok` の読み取りも書き直す必要がある。 |
 | `E0210` | なし | 型引数の追加はユーザの意図の合成であり、静的修復の外側にある。 |
 | `E0714` | あり | キーを、メッセージが提案するセクションに書き換える。候補はテストの種別と節ごとの閉じた一覧である。診断はそのセクションを `nearestSection` に持ち、これがなければ修正を出さない：近いセクションがないか同じ近さのものが 2 つあるとき、キーがセクションの名前で始まるもっと長い名前（`slots-not`）であるとき、キーがテストのもう一方の節のセクションであるとき、その節がそのセクションをすでに書いているか 2 度綴り間違えているとき、`panic` が別のセクションと並ぶことになるとき。書き換えによってセクションの中のエラーがチェッカーに見えるようになるなら、その書き換えだけをスキップ理由 `e0714-section-has-errors` で外し、残りのパッチを書き込む。 |
 | その他 | なし | 現時点では自動修復の対象外（よくある形が見つかれば issue を立てること）。 |
@@ -797,6 +798,8 @@ union がそのタグを持つとき、ほかに報告するものは無い：`t
 >
 > `select(bind=…) writes the chosen option's value, which is <type>, but the bound value is <type> (see docs/spec/forms.md)`
 >
+> `input(<min|max>=…) is a Time, which limits a field with type="date" / type="datetime-local" (see docs/spec/forms.md)`
+>
 > `".sort-by" orders by its key as "<" does, which needs a number, Text or Time, but the key is <type>`
 >
 > `".sort" orders its elements as "<" does, which needs a number, Text or Time, but these are <type> — sort-by orders them by a key`
@@ -930,7 +933,7 @@ property-test の invariant では、連鎖して書く `.run-reducer(name)` の
 
 型が `Decoder` である、または `Decoder` を持つ `Map` のキーや `Set` の要素も、その型が書かれた位置でこのエラーになる：キーは `Decoder.Json(T)` であるチェックを何も保たないので、`keys` や `to-list` から読み戻したものは入れたものではなく、`decode` として渡すとどの decode も行わない（[標準ライブラリ §2.2.2](./stdlib.md#_2-2-2-set-t)）。`Set(Decoder)` はその `Decoder` の位置で、`Map({d: Decoder}, Int)` はキーの型の位置で報告され、`Decoder` に適用されたジェネリックは、その本体がパラメータでキーを作るとき適用の位置で報告される — `type Bag(T) = Set(T)` に対する `Bag(Decoder)`。本体そのものが `Decoder` でキーを作るものは定義の中で 1 回報告される。`{Decoder.Text: 1}` のように `Decoder` をキーとする Map リテラルは、宣言された型がそのリテラルを判定しない位置では、そのような最初のキーの位置で報告される。判定する位置では、その型自身の報告だけが残る：`Map(Decoder, Int)` は書かれた位置で拒否され、`Map(Text, Int)` はキーに `Expected Text but got Decoder` を与える。
 
-`Decoder.Json(T)` が decode する型の中のどこにあるハンドル（`EffectId` か `Decoder`）もこのエラーになる：JSON の本文はデータを持ち、ハンドルはランタイムだけが作るもの —— `EffectId` は 1 つの dispatch された effect を指し、`Decoder` はコンパイラが組み立てるチェックである —— なので、どの本文もそれには decode されない（[HTTP §6.1.4](./http.md#_6-1-4-decoder-型)）。`T` が書く 1 つ 1 つが、書かれた位置で 1 回ずつ報告される：`Decoder.Json(Decoder)`・`Decoder.Json(EffectId)`・`Decoder.Json({d: Decoder})` はそのハンドルの位置で、`List`・`Option`・`Map` の値・`Tuple`・`Result` の中でも同じであり、ハンドルを持つエイリアスやジェネリックはその名前の位置で報告される — `type Holder = {d: Decoder}` に対する `Holder`、`type Box(T) = {v: T}` に対する `Box(EffectId)`。そこで `Decoder` を持つ `Map` のキーや `Set` の要素には、上記のキーの報告だけが残る。`EffectId` である、または `EffectId` を持つキーは、ほかの位置ではキーになれるので、ここで報告される：`Map(EffectId, Int)` はその `EffectId` の位置で報告される。
+`Decoder.Json(T)` が decode する型の中のどこにあるハンドル（`EffectId` か `Decoder`）もこのエラーになる：JSON の本文はデータを持ち、ハンドルはランタイムだけが作るもの —— `EffectId` は 1 つの dispatch された effect を指し、`Decoder` はコンパイラが組み立てるチェックである —— なので、どの本文もそれには decode されない（[HTTP §6.1.4](./http.md#_6-1-4-decoder-型)）。`T` が書く 1 つ 1 つが、書かれた位置で 1 回ずつ報告される：`Decoder.Json(Decoder)`・`Decoder.Json(EffectId)`・`Decoder.Json({d: Decoder})` はそのハンドルの位置で、`List`・`Option`・`Map` の値・`Tuple`・`Result` の中でも同じであり、ハンドルを持つエイリアスやジェネリックはその名前の位置で報告される — `type Holder = {d: Decoder}` に対する `Holder`、`type Box(T) = {v: T}` に対する `Box(EffectId)`。そこで `Decoder` を持つ `Map` のキーや `Set` の要素には、上記のキーの報告だけが残る。`EffectId` である、または `EffectId` を持つキーは、ほかの位置ではキーになれるので、ここで報告される：`Map(EffectId, Int)` はその `EffectId` の位置で報告される。データを読む、または送る組み込みハンドラを持つ capability で `out=` が宣言する `.ok` の型にも同じ規則が当てはまる：`storage.read` の `out=Result(Option(EffectId), Text)` はその `EffectId` の位置で報告される。
 
 > `Operator "<op>" cannot be applied to EffectId — only "==" / "!=" are defined`
 >
@@ -1745,6 +1748,10 @@ builtin が取らず、どの reducer も `$el` から読まない prop が、�
 > `"<prop>" is no prop of <tile>(), and no reducer reads $el.<prop>; did you mean "<near>"? (see docs/spec/stdlib.md)`
 >
 > `"<prop>" is no prop of <tile>(), and no reducer reads $el.<prop>; it is a prop of <tile> / <tile> (see docs/spec/stdlib.md)`
+>
+> `<tile> is never in the state "<state>", so its style is never used; it is a state of <tile> / <tile> (see docs/spec/style.md)`
+>
+> `a "<state>" style takes no "<prop>"[; did you mean "<near>"?] (see docs/spec/style.md)`
 
 ```kumiki invalid
 tile Save = button(text="Save", disable=true) {calss: "muted"}
@@ -1754,7 +1761,7 @@ tile Save = button(text="Save", disable=true) {calss: "muted"}
 
 builtin が取るのは、すべての tile が取る prop（[標準ライブラリ §2.3.10](./stdlib.md#_2-3-10-props-の共通仕様)）、スタイルのショートハンドとサイズの prop と状態スタイル（[スタイル §4.3.1](./style.md#_4-3-1-shorthand-properties)）、ハンドラ（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）、そして仕様の各節がその builtin に与える prop である。別の builtin の prop を書いたとき、メッセージはそれを取る builtin を名指す（`row(…) {cols: 2}` は `grid` の `cols` である）。それ以外で近い名前があれば、最も近い名前を挙げる。
 
-どんな名前の prop もデータである。その tile のイベントが届く reducer は `$el.<prop>` として読む（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。したがって、プログラムのどれかの reducer が `$el.todoId` か `$el["todoId"]` として読む prop はどの tile でも報告せず、`let props = $el` や `$el.show` のように `$el` を丸ごと読む reducer があれば何も報告しない。`ui.*` のように、トリガーが `$event` に型を与えない reducer には、同じ要素が `$event` としても渡されるので、そこから読む prop も同じに扱う。user tile の呼び出し側に書いた prop も報告しない。その tile が描画するものにマージされるからである。警告の位置は prop の名前である。
+どんな名前の prop もデータである。その tile のイベントが届く reducer は `$el.<prop>` として読む（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。したがって、プログラムのどれかの reducer が `$el.todoId` か `$el["todoId"]` として読む prop はどの tile でも報告せず、`let props = $el` や `$el.show` のように `$el` を丸ごと読む reducer があれば何も報告しない。`ui.*` のように、トリガーが `$event` に型を与えない reducer には、同じ要素が `$event` としても渡されるので、そこから読む prop も同じに扱う。user tile の呼び出し側に書いた prop も報告しない。その tile が描画するものにマージされるからである。[状態のスタイル](./style.md#_4-7-状態スタイル-hover-focus-etc)は `$el` のデータではないので、どちらの例外にも当たらない。`Card` のルートがどれもフォーカスを持たない `box` なら、`Card {focus: {shadow: "md"}}` は報告する。そのブロックの中では、スタイルの prop でないエントリをそれぞれ報告する。警告の位置は prop の名前である。
 
 プログラムはその prop がないときと同じように動くので、これは警告である。ただし、ホストが builtin の代わりに自前のレンダラー（[ランタイム §10.3.12](./runtime.md#_10-3-12-reconcile-の診断)）を置き、それが prop を読む場合は別である。`check` が読むのはソースだけなので、そのようなレンダラーのために書いた prop も報告する。そのときは、警告されても削除する理由にはならない。
 
@@ -1786,13 +1793,31 @@ emit navigate({path: "/todos/{id}", params: {}})
 tile Save = button(text="Save") {bg: "primry", style: {border-color: @colors.primry}}
 ```
 
-1 つ目の形は、トークン名を取る[短縮プロパティ](./style.md#_4-3-1-shorthand-properties)、つまり `bg`・`color`・`pad`・`pad-x`・`pad-y`・`gap`・`gap-x`・`gap-y`・`radius`・`shadow`・`size` である。builtin でも user tile の呼び出し側でも、単独でも、[状態のブロック](./style.md#_4-7-状態スタイル-hover-focus-etc)（`hover: {bg: "primry"}`）の中でも、[レスポンシブな値](./style.md#_4-5-responsive)の各ブレイクポイントでも検査する。短縮プロパティはトークンでない値を CSS としてそのまま渡すので、報告するのは 1 つの単語で、しかも CSS がそこで読まないものだけである。名前付きの色（`"teal"`）、そのプロパティが取るキーワード（`gap: "normal"`）、どのプロパティも取るキーワード（`"inherit"`）、1 つの単語でないもの（`"#fff"`、`"4px 8px"`、`"var(--ink)"`）は報告しない。`icon` と `spinner` の `size` はそれ自身の目盛りなので検査しない。2 つ目の形は [`@` 参照](./style.md#_4-3-トークン参照)で、CSS を意味することはないので、何にも解決されないものはすべて報告する。
+1 つ目の形は、トークン名を取る[短縮プロパティ](./style.md#_4-3-1-shorthand-properties)、つまり `bg`・`color`・`pad`・`pad-x`・`pad-y`・`gap`・`gap-x`・`gap-y`・`radius`・`shadow`・`size`・`weight` である。builtin でも user tile の呼び出し側でも、単独でも、[状態のブロック](./style.md#_4-7-状態スタイル-hover-focus-etc)（`hover: {bg: "primry"}`）の中でも、[レスポンシブな値](./style.md#_4-5-responsive)の各ブレイクポイントでも検査する。短縮プロパティはトークンでない値を CSS としてそのまま渡すので、報告するのは 1 つの単語で、しかも CSS がそこで読まないものだけである。名前付きの色（`"teal"`）、そのプロパティが取るキーワード（`gap: "normal"`）、どのプロパティも取るキーワード（`"inherit"`）、1 つの単語でないもの（`"#fff"`、`"4px 8px"`、`"var(--ink)"`）は報告しない。`icon` と `spinner` の `size` はそれ自身の目盛りなので検査しない。2 つ目の形は [`@` 参照](./style.md#_4-3-トークン参照)で、CSS を意味することはないので、何にも解決されないものはすべて報告する。
 
 トークンが存在するとは、アプリが描画に使うテーマが宣言しているか、組み込みの既定値の 1 つであることをいう。そのテーマは、`app.theme` が名指すテーマ、それがスロットを名指すときはプログラムのどのテーマでも、句を省略したときは最初に宣言されたテーマである。検査するのはリテラルで書かれた名前だけで、`if` や `match` の枝に書かれたものを含む。計算されたもの（`color: tone`）は検査しない。
 
 プログラムは動き、失われるのはその宣言だけなので、これは警告である。
 
 **修正**：名前を直すか、テーマでトークンを宣言するか、CSS の値を書く。
+
+### W0226 `required-radio-without-group` (warning)
+
+`required` の `radio` に、`group` も、その別の書き方である `name` もない。
+
+> `"required" on radio() is not enforced without group= — the browser asks a group for its choice, and this radio is in none. Give every radio of the set the same group= (see docs/spec/forms.md)`
+
+```kumiki fragment
+column(
+    radio(bind=plan, value="free", required=true) {label: "Free"},
+    radio(bind=plan, value="pro") {label: "Pro"})
+```
+
+は、どちらも `plan` に bind しているので 1 つの選択として描画されるが、どちらも選ばれていなくても送信される。ブラウザが送信を止めるのは radio のグループ、つまり同じ `name` を持つ組に対してであり（[フォーム §5.5.2](./forms.md#_5-5-2-radio)）、グループに入っていない radio は確かめられない。`bind` はグループを作らない。1 つのスロットをページ上の 2 組の radio が表示することもあり、1 つのグループの中で選ばれる radio は 1 つだけだからである。
+
+`required=false` は報告しない。`tile-test` の `expect` に書いた radio も、確かめる prop だけを書くものなので報告しない。
+
+**修正**：組のすべての radio に同じ `group` を書く。
 
 ### E0231 `reserved-type-name`
 
@@ -2060,6 +2085,34 @@ effect load cap=storage.read in=Text out=Result(Option(Int), Text)
 
 **修正**：そのフィールドを名指す `map-request` を書く。`map-request={key: $1, decode: Decoder.Json(Int)}` や `map-request={url: "/api/notes/" + $1, decode: Decoder.Json(Note)}` のようにする。入力がリクエストそのものである effect は、`in=` でそのフィールドを宣言する：`in={key: Text, decode: Decoder}`。
 
+### E0310 `wrong-answer-type`
+
+effect の `out=` が、その capability の組み込みハンドラが渡さない `.ok` を宣言している。`.ok($v, _)` は `$v` を `out=` が宣言する型で束縛する（[位置束縛](./language.md#_1-6-5-positional-binding)）ので、`Decoder.Text` に対して `Int` を宣言すると、それを読むどの位置でも型検査を通り、本文が `7` のとき `n + 1` は `71` と表示される。各ハンドラが渡すものは次のとおり：
+
+| capability | `.ok` |
+|---|---|
+| `http.get`・`http.post`・`http.put`・`http.patch`・`http.delete` | `decode` が渡すもの |
+| `storage.read`・`session.read`・`key` を持つ `indexed.read` | `decode` が渡すものの `Option`。そのキーに何も保存されていなければ `None` |
+| `key` を持たない `indexed.read` | 読んだレコードの `List` |
+| `storage.write`・`session.write`・`indexed.write`・`indexed.delete` | `Unit` |
+
+`Decoder.Json(T)` は `T`、`Decoder.Text` は `Text`、`Decoder.Bytes` は `Bytes`、`Decoder.None` は `Unit` を渡す（[Decoder 型](./http.md#_6-1-4-decoder-型)）。
+
+```kumiki
+effect avatar cap=http.get in=Url out=Result(Text, HttpError)
+              map-request={url: $1, decode: Decoder.Bytes}
+effect draft  cap=storage.read in=Text out=Result(Draft, Text)
+              map-request={key: $1, decode: Decoder.Json(Draft)}
+```
+
+> `effect "avatar" declares its answer as Text, but http.get with Decoder.Bytes answers Bytes — declare out=Result(Bytes, HttpError)`
+>
+> `effect "draft" declares its answer as Draft, but storage.read answers an Option, None when nothing is stored under the key — declare out=Result(Option(Draft), Text)`
+
+ハンドラが `Option`・`List`・`Unit` を渡すところでそうでない型を宣言すると、`decode` の有無にかかわらず `out=` の位置で報告される。それ以外では、リテラルのリクエストが書く decoder の 1 つ 1 つを `out=` と照合し、decoder が書かれた位置で報告する。リクエストやその `decode` を生む `if` や `match` の各分岐と、`map-request` を持たない effect への `emit` の引数も対象になる。名前が持つ decoder、`fn` が返す decoder、`fn` が組み立てるリクエストは読まない。どこにも宣言されていない型を名指すものなど、それ自体が報告される型は、もう一方とは照合しない。
+
+**修正**：メッセージが示す `out=` を宣言し、キー指定の read が返す `Option` を `match` か `.get-or(…)` で読む。または、宣言した型を渡す decoder を書く。
+
 ## E04xx — モーション
 
 `motion` 定義の閉じた文法の妥当性（[`motion` 定義](./style.md#_4-9-1-the-motion-definition)）。
@@ -2087,6 +2140,24 @@ keyframe ストップが閉じたアニメ可能集合（`opacity`, `translate-x
 > `motion "<name>" keyframes must include a "to" record`
 
 **修正**：`keyframes: {from: {…}, to: {…}}` を与える。
+
+### W0227 `transition-without-key` (warning)
+
+`for` の行が `transition` を持ち、並び順でしか見分けられない。
+
+> `The rows of this "for" have a transition and no key, so they are told apart by their order: whichever is removed, the last one plays out. Give the row a key of its own, such as {key: <bind>.id.show} (see docs/spec/style.md)`
+
+```kumiki
+tile Todos = column(for t in todos card(text(t.title)) {transition: "fade"})
+```
+
+ループは、要素が示す文字から各行の key を作る（[ランタイム §10.3.10](./runtime.md#_10-3-10-安定タイル-identity)）。レコード・`Map`・`Set`・variant のペイロードは何も示さないので、そこだけが違う行は「1 番目」「2 番目」「3 番目」としか見分けられない。3 行のうち先頭を消すと、残る 2 行が前から 2 つの要素を使う。文字は上に詰まり、フェードアウトするのは 3 番目の要素になる（[Style §4.9](./style.md#_4-9-アニメーション)）。
+
+報告は `for` の位置で行う。対象は行そのものが `transition` を持つ場合で、`for` が描く呼び出し、そこに書いた `when`・`if`・`match` の分岐、呼び出したユーザータイルのルートのいずれかである。`Text`・`Int`・ペイロードの無い variant のように、自分のすべてを示す要素に key は要らない。`for` に直接書いたリストは、行が消えることがないので報告しない。
+
+警告なのは、transition が終われば行は正しく表示されるからである。
+
+**修正**：要素と一緒に動く key を行に与える：`{key: t.id.show, transition: "fade"}`。
 
 ## E06xx — reducer の書き込み規則
 

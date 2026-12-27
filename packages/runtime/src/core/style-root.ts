@@ -1,12 +1,10 @@
 let currentStyleRoot: Document | ShadowRoot | null = null;
 let currentStyleHost: HTMLElement | null = null;
-let stateStylesEl: HTMLStyleElement | null = null;
 
 /** Point every style write at `root` (document head, or a shadow root) and theme writes at `host`. */
 export function useStyleRoot(root: Document | ShadowRoot, host: HTMLElement | null): void {
   currentStyleRoot = root;
   currentStyleHost = host;
-  stateStylesEl = null;
 }
 
 export function findStyleNode(id: string): HTMLStyleElement | null {
@@ -33,16 +31,4 @@ export function ensureStyleNode(id: string, css: string): void {
 /** The element that carries body-level theme styles (background/fg/font). */
 export function styleHostEl(): HTMLElement {
   return currentStyleHost ?? document.body;
-}
-
-/** The style node that collects per-element `hover`/`focus`/… rules under the active root. */
-export function stateStyleSheet(): HTMLStyleElement {
-  if (stateStylesEl) return stateStylesEl;
-  stateStylesEl = findStyleNode("kumiki-state-styles");
-  if (!stateStylesEl) {
-    stateStylesEl = document.createElement("style");
-    stateStylesEl.id = "kumiki-state-styles";
-    appendStyleNode(stateStylesEl);
-  }
-  return stateStylesEl;
 }

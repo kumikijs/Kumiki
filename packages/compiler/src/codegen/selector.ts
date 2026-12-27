@@ -1,8 +1,25 @@
-import { type Expr, type TileExpr, type TileProp, type UiEventKind, writtenProp } from "../ast.ts";
+import {
+  type Expr,
+  isBlock,
+  isStateStyle,
+  isTileExpr,
+  propId,
+  type TileExpr,
+  type TileProp,
+  type UiEventKind,
+  writtenProp,
+} from "../ast.ts";
 import { isDataAttr } from "../data-attrs.ts";
 import { rendersThroughShow } from "../shown-props.ts";
 import { HANDLER_NAMES, handlerReducerName, UI_LIFTS } from "../ui-lifts.ts";
-import { type EnclosingTiles, type EvalCtx, handlerRef, propertyKey, propsKey } from "./context.ts";
+import {
+  type EnclosingTiles,
+  type EvalCtx,
+  handlerRef,
+  jsProperty,
+  propertyKey,
+  propsKey,
+} from "./context.ts";
 import { jsOfExpr, showAttrJs, showEachJs, showJs } from "./expr.ts";
 
 export function keyFor(t: TileExpr & { kind: "TileCall" }, ctx: EvalCtx): string | null {
@@ -131,8 +148,9 @@ export function propsFor(
   ctx: EvalCtx,
   enclosingTiles?: EnclosingTiles,
   explicitByHandler: HandlerWiring = explicitHandlers(t),
+  at?: string,
 ): NodeProps {
-  const { entries, payload, wired } = writtenProps(t, ctx, enclosingTiles, explicitByHandler);
+  const { entries, payload, wired } = writtenProps(t, ctx, enclosingTiles, explicitByHandler, at);
   return { js: propsJs(entries, wired ? payload : []), wired };
 }
 
@@ -143,8 +161,12 @@ export function propsFor(
 export type CallSiteProps = (readByHandler: boolean) => string | null;
 
 /** A call's handlers are wired on the tile's root as that node's own, so its props name none. */
-export function callSiteProps(t: TileExpr & { kind: "TileCall" }, ctx: EvalCtx): CallSiteProps {
-  const { entries, payload } = writtenProps(t, ctx, undefined, new Map());
+export function callSiteProps(
+  t: TileExpr & { kind: "TileCall" },
+  ctx: EvalCtx,
+  at?: string,
+): CallSiteProps {
+  const { entries, payload } = writtenProps(t, ctx, undefined, new Map(), at);
   return (readByHandler) =>
     entries.length === 0 ? null : propsJs(entries, readByHandler ? payload : []);
 }
@@ -159,8 +181,9 @@ function writtenProps(
   ctx: EvalCtx,
   enclosingTiles: EnclosingTiles | undefined,
   explicitByHandler: HandlerWiring,
+  at: string | undefined,
 ): { entries: string[]; payload: string[]; wired: boolean } {
-  const entries: string[] = [];
+  const entries: string[] = at === undefined ? [] : [`_at: ${JSON.stringify(at)}`];
   const aria: AriaParts = { map: null, direct: [] };
   const data: Array<[attr: string, value: Expr]> = [];
   const push = (name: string, value: Expr): void => {
@@ -168,8 +191,10 @@ function writtenProps(
       data.push([name, value]);
       return;
     }
-    ctx.gen.usedProps.add(name);
-    entries.push(`${propsKey(name)}: ${propJs(t.name, name, value, ctx)}`);
+    const id = propId(name, value);
+    ctx.gen.usedProps.add(jsProperty(id));
+    const key = id === name ? propsKey(name) : JSON.stringify(id);
+    entries.push(`${key}: ${propJs(t.name, name, value, ctx)}`);
   };
 
   const block = blockOf(t, ctx);
@@ -209,19 +234,23 @@ function writtenProps(
     emittedHandlers.add(handlerName);
   }
   const payload: string[] = [];
+  // Style, as the `style` block is, and no data for a reducer.
+  const isStyle = (name: string, value: Expr): boolean =>
+    isStateStyle(name, value) && isBlock(value);
   for (const p of block) {
-    if (isNotPropData(t.name, p.name, true)) continue;
+    if (isNotPropData(t.name, p.name, true) || isStyle(p.name, p.value)) continue;
     if (p.name === "aria" || p.name.startsWith("aria-")) continue;
     payload.push(`${propertyKey(p.name)}: ${jsOfExpr(p.value, ctx)}`);
   }
   for (const a of t.args) {
-    if (a.name === undefined || isNotPropData(t.name, a.name, true)) continue;
-    // Not when the block writes the same prop (it wins), nor for a child written as an argument.
-    const written = writtenProp(t, a.name, block);
-    if (written === undefined || written.value !== a.value) continue;
-    if (collectAria(a.name, written.value, aria)) continue;
-    push(a.name, written.value);
-    payload.push(`${propertyKey(a.name)}: ${jsOfExpr(written.value, ctx)}`);
+    if (a.name === undefined || isTileExpr(a.value) || isNotPropData(t.name, a.name, true))
+      continue;
+    // Not when the block writes the same prop: it wins.
+    if (writtenProp(t, propId(a.name, a.value), block)?.value !== a.value) continue;
+    if (collectAria(a.name, a.value, aria)) continue;
+    push(a.name, a.value);
+    if (isStyle(a.name, a.value)) continue;
+    payload.push(`${propertyKey(a.name)}: ${jsOfExpr(a.value, ctx)}`);
   }
   const ariaJs = mergedAria(aria, ctx, true);
   if (ariaJs) {

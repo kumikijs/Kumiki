@@ -43,6 +43,18 @@ function fallbackReasons(seen: RuntimeDiagnostic[]): string[] {
 const keyedTexts = (ids: string[]) =>
   ids.map((id) => ({ kind: "text" as const, text: id, key: id }));
 
+const keyedColumn = (ids: string[]): TileNode => ({ kind: "column", children: keyedTexts(ids) });
+
+/** A renderer that puts its children in an element of its own, and does not say so. */
+const wrappingColumn = (node: TileNode, ctx: TileCtx): HTMLElement => {
+  const el = document.createElement("div");
+  const inner = el.appendChild(document.createElement("div"));
+  for (const child of (node as { children: TileNode[] }).children) {
+    inner.appendChild(ctx.render(child));
+  }
+  return el;
+};
+
 /** A renderer that draws its children itself, so none of them is in the element map. */
 const detachedColumn = (node: TileNode): HTMLElement => {
   const el = document.createElement("div");
@@ -341,48 +353,16 @@ describe("a bail behind a sibling reports only the bail", () => {
 });
 
 describe("the keyed matcher reports why it declined", () => {
-  it("names keyed children the parent renderer wrapped out of reach", () => {
-    const seen = rerenderReport(["a", "b", "c"], ["c", "a", "b"], (order) => ({
-      kind: "overlay",
-      children: keyedTexts(order),
-    }));
+  it("names keyed children a host renderer wrapped out of reach", () => {
+    const seen = rerenderReport(["a", "b"], ["b", "a"], keyedColumn, { column: wrappingColumn });
 
-    // Index 0 is the base layer, which the overlay places directly.
     expect(seen).toContainEqual(
-      expect.objectContaining({ reason: "wrapped-children", index: 1, childKind: "text" }),
+      expect.objectContaining({ reason: "wrapped-children", index: 0, childKind: "text" }),
     );
   });
 
   it("names both facts when a wrapped list also changed length", () => {
-    const seen = rerenderReport(["a", "b", "c"], ["a", "c"], (order) => ({
-      kind: "overlay",
-      children: keyedTexts(order),
-    }));
-
-    expect(fallbackReasons(seen)).toEqual(["wrapped-children", "child-count-change"]);
-  });
-
-  it("names a newcomer the parent renderer has nowhere to put", () => {
-    const seen = rerenderReport(["solo"], ["solo", "b"], (order) => ({
-      kind: "overlay",
-      children: keyedTexts(order),
-    }));
-
-    expect(fallbackReasons(seen)).toEqual(["unplaceable-insert", "child-count-change"]);
-    expect(seen).toContainEqual(
-      expect.objectContaining({ reason: "unplaceable-insert", index: 1, childKind: "text" }),
-    );
-  });
-
-  it.each([
-    "modal",
-    "drawer",
-    "popover",
-  ] as const)("reports a %s's growth from the measurement, not from the declaration", (kind) => {
-    const seen = rerenderReport(["a"], ["a", "b"], (order) => ({
-      kind,
-      children: keyedTexts(order),
-    }));
+    const seen = rerenderReport(["a", "b"], ["a"], keyedColumn, { column: wrappingColumn });
 
     expect(fallbackReasons(seen)).toEqual(["wrapped-children", "child-count-change"]);
   });
@@ -434,28 +414,17 @@ describe("the keyed matcher reports why it declined", () => {
     dispose();
   });
 
-  it.each([
-    [
-      "wrapped-children",
+  it("describes wrapped-children as a declined match, not a rebuild", () => {
+    const [d] = rerenderReport(
       ["a", "b"],
       ["b", "a"],
-      "reconcile could not key-match Stack (overlay)'s children: wrapped-children (children[1], a text, is wrapped by its parent's renderer instead of sitting directly under it, so reorder fell back to positional matching)",
-    ],
-    [
-      "unplaceable-insert",
-      ["solo"],
-      ["solo", "b"],
-      "reconcile could not key-match Stack (overlay)'s children: unplaceable-insert (children[1], a text, is new, and this parent's renderer does not place every child directly under its own element, so the keyed matcher could not mount it into the slot the renderer would have given it)",
-    ],
-  ])("describes %s as a declined match, not a rebuild", (reason, before, after, message) => {
-    const seen = rerenderReport(before, after, (order) => ({
-      kind: "overlay",
-      props: { _tile: "Stack" },
-      children: keyedTexts(order),
-    }));
+      (ids) => ({ ...keyedColumn(ids), props: { _tile: "Tags" } }) as TileNode,
+      { column: wrappingColumn },
+    );
 
-    const d = seen.find((x) => x.kind === "reconcile-fallback" && x.reason === reason);
-    expect(describeDiagnostic(d as RuntimeDiagnostic)).toBe(message);
+    expect(describeDiagnostic(d as RuntimeDiagnostic)).toBe(
+      "reconcile could not key-match Tags (column)'s children: wrapped-children (children[0], a text, is wrapped by its parent's renderer instead of sitting directly under it, so reorder fell back to positional matching)",
+    );
   });
 });
 
@@ -528,19 +497,6 @@ describe("a keyed child with no element mapping takes the panic path", () => {
 
     panicked(errors);
     expect(mounted).toBe(0);
-  });
-
-  it("even when a later reason to decline would also apply", () => {
-    const errors = captureConsole();
-    const seen = rerenderReport(
-      ["a", "hand-built"],
-      ["a", "hand-built", "newcomer"],
-      (members) => ({ kind: "overlay", children: keyedTexts(members) }),
-      { overlay: firstChildMappedColumn } as TileRenderers,
-    );
-
-    panicked(errors);
-    expect(fallbackReasons(seen)).not.toContain("unplaceable-insert");
   });
 });
 

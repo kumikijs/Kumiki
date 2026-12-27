@@ -40,6 +40,7 @@ const FLEX_JUSTIFY: Record<string, string> = {
   center: "center",
   between: "space-between",
   around: "space-around",
+  evenly: "space-evenly",
 };
 
 /** The CSS value of a token name, or what is no token's name as it is written. */
@@ -52,6 +53,7 @@ const named =
 
 export const mapToken: TokenMapper = named("spacing");
 export const mapSize: TokenMapper = named("typography.size");
+export const mapWeight: TokenMapper = named("typography.weight");
 export const mapRadius: TokenMapper = named("radius");
 export const mapShadow: TokenMapper = named("shadow");
 export const mapColor: TokenMapper = named("colors");

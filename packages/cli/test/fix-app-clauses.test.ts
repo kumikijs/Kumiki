@@ -137,7 +137,7 @@ app A
 });
 
 describe("two capabilities missing in one --apply", () => {
-  const TWO = `effect load cap=storage.read in=Text out=Result(Text, Text) map-request={key: $1}
+  const TWO = `effect load cap=storage.read in=Text out=Result(Option(Text), Text) map-request={key: $1}
 
 reducer start on=ui.click(App) do= emit load("k")
 

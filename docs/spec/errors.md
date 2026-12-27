@@ -109,6 +109,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0304` | no | Where the derived value should be computed — a `fn`, or a reducer that runs once on entry — is user intent. |
 | `E0306` | no | Rewriting `E` to `Text` is mechanical, but every `.err` read written to the old `E` (`$e.message`, `$e.code`) then needs rewriting to the message, and what the program wanted from those fields is user intent. |
 | `E0307` | no | Rewriting `out=` to `Result(T, HttpError)` is mechanical, but every test mock written to the old `E` (`err("boom")` for a `Text`) then needs rewriting to an `HttpError`, and what the program meant its own `E` to carry is user intent. |
+| `E0310` | no | The message gives the `out=` that takes the answer, but whether the `out=` or the `decode` is the mistake is user intent, and every `.ok` read of the old type then needs rewriting. |
 | `E0714` | yes | Rename the key to the section the message suggests, from the closed list of the test's kind and clause. The diagnostic carries that section in `nearestSection`, and there is no patch without it: when no section is close or two are equally close, when the key is a longer name that begins with a section's (`slots-not`), when it is a section of the test's other clause, when the clause already writes that section or misspells it twice, and when it would put `panic` beside another section. A rename that shows the checker an error inside the section is left out, with the skip reason `e0714-section-has-errors`, and the rest of the patches are written. |
 | Others | no | Not currently auto-repairable (open an issue if a common shape emerges). |
 
@@ -839,6 +840,8 @@ A value does not have the type its position requires.
 >
 > `select(bind=…) writes the chosen option's value, which is <type>, but the bound value is <type> (see docs/spec/forms.md)`
 >
+> `input(<min|max>=…) is a Time, which limits a field with type="date" / type="datetime-local" (see docs/spec/forms.md)`
+>
 > `".sort-by" orders by its key as "<" does, which needs a number, Text or Time, but the key is <type>`
 >
 > `".sort" orders its elements as "<" does, which needs a number, Text or Time, but these are <type> — sort-by orders them by a key`
@@ -972,7 +975,7 @@ A `Decoder` is the other handle ([Standard Library §2.1.3](./stdlib.md#_2-1-3-d
 
 A `Map` key or a `Set` element whose type is or holds a `Decoder` is this error too, where the type is written: a key keeps none of the check a `Decoder.Json(T)` is, so the one read back from `keys` or `to-list` is not the one put in, and handed on as a `decode` it decodes by none ([Standard Library §2.2.2](./stdlib.md#_2-2-2-set-t)). `Set(Decoder)` is reported at its `Decoder`, `Map({d: Decoder}, Int)` at its key type, and a generic applied to one at the application when its body keys by the parameter — `Bag(Decoder)` for a `type Bag(T) = Set(T)`. A body that keys by a `Decoder` itself is reported in the definition, once. A Map literal keyed by a `Decoder`, as `{Decoder.Text: 1}`, is reported at its first such key where no declared type judges the literal. Where one does, that type's own report stands alone: a `Map(Decoder, Int)` is refused where it is written, and a `Map(Text, Int)` gives the key `Expected Text but got Decoder`.
 
-A handle, an `EffectId` or a `Decoder`, anywhere in the type a `Decoder.Json(T)` decodes is this error too: a JSON body holds data, and a handle is what only the runtime makes — an `EffectId` names one dispatched effect, and a `Decoder` is a check the compiler builds — so no body decodes into one ([HTTP §6.1.4](./http.md#_6-1-4-the-decoder-type)). Each one `T` writes is reported once, where it is written: `Decoder.Json(Decoder)`, `Decoder.Json(EffectId)` and `Decoder.Json({d: Decoder})` at the handle, the same inside a `List`, an `Option`, a `Map`'s value, a `Tuple` or a `Result`, and an alias or a generic that holds one at its name — `Holder` for a `type Holder = {d: Decoder}`, `Box(EffectId)` for a `type Box(T) = {v: T}`. A `Map` key or a `Set` element holding a `Decoder` there gets the key's report above, alone; one that is or holds an `EffectId`, which a key may be elsewhere, is reported here, as `Map(EffectId, Int)` at its `EffectId`.
+A handle, an `EffectId` or a `Decoder`, anywhere in the type a `Decoder.Json(T)` decodes is this error too: a JSON body holds data, and a handle is what only the runtime makes — an `EffectId` names one dispatched effect, and a `Decoder` is a check the compiler builds — so no body decodes into one ([HTTP §6.1.4](./http.md#_6-1-4-the-decoder-type)). Each one `T` writes is reported once, where it is written: `Decoder.Json(Decoder)`, `Decoder.Json(EffectId)` and `Decoder.Json({d: Decoder})` at the handle, the same inside a `List`, an `Option`, a `Map`'s value, a `Tuple` or a `Result`, and an alias or a generic that holds one at its name — `Holder` for a `type Holder = {d: Decoder}`, `Box(EffectId)` for a `type Box(T) = {v: T}`. A `Map` key or a `Set` element holding a `Decoder` there gets the key's report above, alone; one that is or holds an `EffectId`, which a key may be elsewhere, is reported here, as `Map(EffectId, Int)` at its `EffectId`. The `.ok` type an `out=` declares on a capability whose built-in handler reads or sends data is held to the same rule: `out=Result(Option(EffectId), Text)` on `storage.read` is reported at its `EffectId`.
 
 > `Operator "<op>" cannot be applied to EffectId — only "==" / "!=" are defined`
 >
@@ -1787,6 +1790,10 @@ A prop written on a builtin that does not take it, and that no reducer reads off
 > `"<prop>" is no prop of <tile>(), and no reducer reads $el.<prop>; did you mean "<near>"? (see docs/spec/stdlib.md)`
 >
 > `"<prop>" is no prop of <tile>(), and no reducer reads $el.<prop>; it is a prop of <tile> / <tile> (see docs/spec/stdlib.md)`
+>
+> `<tile> is never in the state "<state>", so its style is never used; it is a state of <tile> / <tile> (see docs/spec/style.md)`
+>
+> `a "<state>" style takes no "<prop>"[; did you mean "<near>"?] (see docs/spec/style.md)`
 
 ```kumiki invalid
 tile Save = button(text="Save", disable=true) {calss: "muted"}
@@ -1796,7 +1803,7 @@ renders an enabled button with no class. Every named argument and every entry of
 
 A builtin takes the props every tile takes ([Standard Library §2.3.10](./stdlib.md#_2-3-10-common-specification-of-props)), the style shorthands, the sizing props and the state styles ([Style §4.3.1](./style.md#_4-3-1-shorthand-properties)), the handlers ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)), and those its own section of the spec gives it. The message names the builtins that take a prop written on the wrong one (`row(…) {cols: 2}` is a `grid`'s `cols`), and otherwise the nearest name, where one is near.
 
-A prop of any name is also data: a reducer the tile's events reach reads it as `$el.<prop>` ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)). So one that some reducer of the program reads there, as `$el.todoId` or `$el["todoId"]`, is not reported on any tile, and once a reducer reads `$el` whole, as `let props = $el` and `$el.show` do, none is. A reducer whose trigger gives `$event` no type of its own, a `ui.*` one among them, is handed the same element as `$event`, so what it reads there counts too. A prop at a user tile's call site is not reported either: it is merged onto whatever the tile renders. The warning is at the prop's name.
+A prop of any name is also data: a reducer the tile's events reach reads it as `$el.<prop>` ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)). So one that some reducer of the program reads there, as `$el.todoId` or `$el["todoId"]`, is not reported on any tile, and once a reducer reads `$el` whole, as `let props = $el` and `$el.show` do, none is. A reducer whose trigger gives `$event` no type of its own, a `ui.*` one among them, is handed the same element as `$event`, so what it reads there counts too. A prop at a user tile's call site is not reported either: it is merged onto whatever the tile renders. The [style of a state](./style.md#_4-7-state-styles-hover-focus-etc) is no data on `$el`, so neither exempts it: `Card {focus: {shadow: "md"}}` is reported where every root of `Card` is a `box`, which never has the focus. Inside its block, each entry that is no style prop is reported. The warning is at the prop's name.
 
 It is a warning because the program runs as it would without the prop, unless the host puts a renderer of its own in the builtin's place ([Runtime §10.3.12](./runtime.md#_10-3-12-reconcile-diagnostics)) and that one reads it. `check` reads the source alone, so it reports a prop written for such a renderer too, and the warning is then no reason to remove it.
 
@@ -1828,13 +1835,31 @@ A style prop names a token that does not exist, and CSS has no value of that spe
 tile Save = button(text="Save") {bg: "primry", style: {border-color: @colors.primry}}
 ```
 
-The first form is a [shorthand prop](./style.md#_4-3-1-shorthand-properties) that takes a token name: `bg`, `color`, `pad`, `pad-x`, `pad-y`, `gap`, `gap-x`, `gap-y`, `radius`, `shadow` and `size`. It is checked on a builtin and on a user tile's call site, on its own, in a [state's block](./style.md#_4-7-state-styles-hover-focus-etc) (`hover: {bg: "primry"}`) and at each breakpoint of a [responsive value](./style.md#_4-5-responsive). A shorthand passes a value that is no token on as CSS, so only a word is reported, and only one CSS does not read there: a named color (`"teal"`), a keyword the property takes (`gap: "normal"`), a keyword every property takes (`"inherit"`), and anything that is not a single word (`"#fff"`, `"4px 8px"`, `"var(--ink)"`) are not. An `icon`'s and a `spinner`'s `size` is their own scale and is not checked. The second form is an [`@` reference](./style.md#_4-3-token-references), which never means CSS, so every one that resolves to nothing is reported.
+The first form is a [shorthand prop](./style.md#_4-3-1-shorthand-properties) that takes a token name: `bg`, `color`, `pad`, `pad-x`, `pad-y`, `gap`, `gap-x`, `gap-y`, `radius`, `shadow`, `size` and `weight`. It is checked on a builtin and on a user tile's call site, on its own, in a [state's block](./style.md#_4-7-state-styles-hover-focus-etc) (`hover: {bg: "primry"}`) and at each breakpoint of a [responsive value](./style.md#_4-5-responsive). A shorthand passes a value that is no token on as CSS, so only a word is reported, and only one CSS does not read there: a named color (`"teal"`), a keyword the property takes (`gap: "normal"`), a keyword every property takes (`"inherit"`), and anything that is not a single word (`"#fff"`, `"4px 8px"`, `"var(--ink)"`) are not. An `icon`'s and a `spinner`'s `size` is their own scale and is not checked. The second form is an [`@` reference](./style.md#_4-3-token-references), which never means CSS, so every one that resolves to nothing is reported.
 
 A token exists where the theme the app renders with declares it, or where it is one of the built-in defaults: the theme `app.theme` names, any of the program's themes where it names a slot, and the first one declared where the clause is left out. Only a name written as a literal is checked, a branch of an `if` or a `match` included. A computed one (`color: tone`) is not.
 
 It is a warning, because the program runs and only the declaration is lost.
 
 **Fix**: Correct the name, declare the token in the theme, or write the CSS value.
+
+### W0226 `required-radio-without-group` (warning)
+
+A `radio` is `required` and has neither a `group` nor the `name` that spells one.
+
+> `"required" on radio() is not enforced without group= — the browser asks a group for its choice, and this radio is in none. Give every radio of the set the same group= (see docs/spec/forms.md)`
+
+```kumiki fragment
+column(
+    radio(bind=plan, value="free", required=true) {label: "Free"},
+    radio(bind=plan, value="pro") {label: "Pro"})
+```
+
+draws the two as one choice, because both bind `plan`, and submits with neither chosen. A browser holds a form back for a group of radios, which is the set that shares a `name` ([Forms §5.5.2](./forms.md#_5-5-2-radio)), and a radio in no group is not asked about. The `bind` does not make one: one slot may be shown by two sets of radios on a page, and within one group only one radio is checked.
+
+`required=false` is not reported, and neither is a radio in the `expect` of a `tile-test`, which names only the props it checks.
+
+**Fix**: Write the same `group` on every radio of the set.
 
 ### E0231 `reserved-type-name`
 
@@ -2102,6 +2127,34 @@ Each branch of an `if` or `match` and the body of a `let` is a request of its ow
 
 **Fix**: Write a `map-request` that names the field: `map-request={key: $1, decode: Decoder.Json(Int)}`, or `map-request={url: "/api/notes/" + $1, decode: Decoder.Json(Note)}`. An effect whose input is the request itself declares the field in its `in=`: `in={key: Text, decode: Decoder}`.
 
+### E0310 `wrong-answer-type`
+
+An effect's `out=` declares an `.ok` that the built-in handler of its capability does not give. `.ok($v, _)` binds `$v` as the type `out=` declares ([Positional Binding](./language.md#_1-6-5-positional-binding)), so an `Int` declared over `Decoder.Text` type-checks everywhere it is read, and `n + 1` on a body of `7` shows `71`. What each handler gives:
+
+| capability | `.ok` |
+|---|---|
+| `http.get`, `http.post`, `http.put`, `http.patch`, `http.delete` | what the `decode` delivers |
+| `storage.read`, `session.read`, `indexed.read` with a `key` | an `Option` of what the `decode` delivers, `None` when nothing is stored under the key |
+| `indexed.read` with no `key` | a `List` of the records it reads |
+| `storage.write`, `session.write`, `indexed.write`, `indexed.delete` | `Unit` |
+
+`Decoder.Json(T)` delivers a `T`, `Decoder.Text` a `Text`, `Decoder.Bytes` a `Bytes` and `Decoder.None` a `Unit` ([The Decoder Type](./http.md#_6-1-4-the-decoder-type)).
+
+```kumiki
+effect avatar cap=http.get in=Url out=Result(Text, HttpError)
+              map-request={url: $1, decode: Decoder.Bytes}
+effect draft  cap=storage.read in=Text out=Result(Draft, Text)
+              map-request={key: $1, decode: Decoder.Json(Draft)}
+```
+
+> `effect "avatar" declares its answer as Text, but http.get with Decoder.Bytes answers Bytes — declare out=Result(Bytes, HttpError)`
+>
+> `effect "draft" declares its answer as Draft, but storage.read answers an Option, None when nothing is stored under the key — declare out=Result(Option(Draft), Text)`
+
+An answer that is no `Option`, `List` or `Unit` where the handler gives one is reported at the `out=`, with or without a `decode`. Otherwise each decoder a literal request writes is held to the `out=`, and reported where it is written: in each branch of an `if` or `match` that yields the request or its `decode`, and in the argument of an `emit` of an effect with no `map-request`. A decoder a name holds or a `fn` answers is not read, nor is a request a `fn` builds. A type that is reported for what it is, such as one naming a type nothing declares, is not held to the other.
+
+**Fix**: Declare the `out=` the message gives, and read the `Option` a read by key answers with `match` or `.get-or(…)`; or write the decoder that delivers the type declared.
+
 ## E04xx — Motion
 
 Validity of a `motion` definition's closed grammar ([The motion definition](./style.md#_4-9-1-the-motion-definition)).
@@ -2129,6 +2182,24 @@ A `motion` is missing its `keyframes` record, or the keyframes lack a `from` / `
 > `motion "<name>" keyframes must include a "to" record`
 
 **Fix**: Provide `keyframes: {from: {…}, to: {…}}`.
+
+### W0227 `transition-without-key` (warning)
+
+The rows of a `for` have a `transition`, and only their order tells them apart.
+
+> `The rows of this "for" have a transition and no key, so they are told apart by their order: whichever is removed, the last one plays out. Give the row a key of its own, such as {key: <bind>.id.show} (see docs/spec/style.md)`
+
+```kumiki
+tile Todos = column(for t in todos card(text(t.title)) {transition: "fade"})
+```
+
+A loop gives each row a key made of what its element shows ([Runtime §10.3.10](./runtime.md#_10-3-10-stable-tile-identity)). A record, a `Map`, a `Set` and a variant's payload show nothing, so rows that differ only there are the first, the second and the third one. Remove the first of three and the two that are left take the first two elements: the text moves up, and the third element fades out ([Style §4.9](./style.md#_4-9-animation)).
+
+It is reported at the `for`, where the `transition` is on the row itself: on the call the `for` renders, on a branch of a `when`, an `if` or a `match` there, or on the root of the user tile that is called. An element that shows all of itself, such as a `Text`, an `Int` or a variant with no payload, needs no key. A list written out in the `for` is not reported, since no row of it is ever removed.
+
+It is a warning, because the rows are right once the transition has ended.
+
+**Fix**: Give the row a key that stays with its element: `{key: t.id.show, transition: "fade"}`.
 
 ## E06xx — reducer Write Rules
 

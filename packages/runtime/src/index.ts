@@ -1,3 +1,4 @@
+import { startAutoFocus } from "./auto-focus.ts";
 import {
   type AppShape,
   applyAppMeta,
@@ -10,6 +11,7 @@ import {
   type TilePatchers,
   type TileRenderers,
   theming,
+  titlePages,
 } from "./core.ts";
 import { startEffects } from "./effects.ts";
 import { installConfirm } from "./effects-confirm.ts";
@@ -29,6 +31,7 @@ import { listenPageEvents } from "./page-events.ts";
 import { routeEvents } from "./route-events.ts";
 import { createNavigation, routing } from "./router.ts";
 import type { RenderToStringResult } from "./ssr.ts";
+import { applyStateStyles } from "./state-styles.ts";
 import { _stdlibCore } from "./stdlib-object.ts";
 import { _stdlibTest } from "./testkit.ts";
 import { trackTileEvents } from "./tile-events.ts";
@@ -284,9 +287,12 @@ const allTilePatchers: TilePatchers = {
 const coreParts: CoreParts = {
   startEffects,
   createNavigation,
+  startAutoFocus,
   motion,
+  applyStateStyles,
   theming,
   applyAppMeta,
+  titlePages,
   reportRejectedBatch,
   reconcileKeyed,
   listenPageEvents,

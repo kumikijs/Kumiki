@@ -1,5 +1,3 @@
-import { getRenderingApp } from "./rendering.ts";
-import { stateStyleSheet } from "./style-root.ts";
 import {
   currentTheme,
   mapAlign,
@@ -9,6 +7,7 @@ import {
   mapShadow,
   mapSize,
   mapToken,
+  mapWeight,
 } from "./theme.ts";
 import type { ThemeValue, TileProps } from "./types.ts";
 
@@ -74,6 +73,42 @@ function track(v: string | number | undefined): string | undefined {
   return typeof v === "number" ? `repeat(${v}, 1fr)` : v;
 }
 
+function scrollDecls(props: TileProps, pick: ResponsivePick): StyleDecl[] {
+  const { direction } = props;
+  const overflow =
+    direction === "vertical" ? "hidden auto" : direction === "horizontal" ? "auto hidden" : "auto";
+  const maxHeight = pick(props.max_height);
+  return [
+    ["overflow", overflow],
+    ...(maxHeight === undefined ? [] : [["max-height", mapLength(maxHeight)] as StyleDecl]),
+  ];
+}
+
+/** What a `skeleton` paints before the props a tile writes over it. */
+function skeletonDecls(props: TileProps, pick: ResponsivePick): StyleDecl[] {
+  const h = pick(props.h);
+  const height = h === undefined ? undefined : mapLength(h);
+  const background: StyleDecl = ["background", "#eee"];
+  if (props.kind === "text") {
+    return [background, ["border-radius", "4px"], ["height", height ?? "1em"]];
+  }
+  if (props.kind === "circle") {
+    const across = height ?? "40px";
+    return [
+      background,
+      ["border-radius", "50%"],
+      ["width", across],
+      ["height", across],
+      ["flex", "none"],
+    ];
+  }
+  return [
+    background,
+    ["border-radius", "8px"],
+    height === undefined ? ["min-height", "60px"] : ["height", height],
+  ];
+}
+
 function styleBlockDecls(raw: unknown): StyleDecl[] {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
   const out: StyleDecl[] = [];
@@ -89,7 +124,7 @@ export function propStyleDecls(
   pick: ResponsivePick,
   kind?: string,
 ): StyleDecl[] {
-  if (!props) return [];
+  if (!props) return kind === "skeleton" ? skeletonDecls({}, pick) : [];
   const owned = kind === undefined ? undefined : KIND_OWNED_PROPS[kind];
   if (owned) {
     props = Object.create(
@@ -97,7 +132,7 @@ export function propStyleDecls(
       Object.fromEntries(owned.map((name) => [name, { value: undefined }])),
     ) as TileProps;
   }
-  const out: StyleDecl[] = [];
+  const out: StyleDecl[] = kind === "skeleton" ? skeletonDecls(props, pick) : [];
   const gap = pick(props.gap);
   if (gap !== undefined) out.push(["gap", mapToken(String(gap))]);
   const gapX = pick(props.gap_x);
@@ -122,6 +157,7 @@ export function propStyleDecls(
     const v = pick(props[prop]);
     if (v !== undefined) out.push([css, mapLength(v)]);
   }
+  if (kind === "scroll") out.push(...scrollDecls(props, pick));
   // `aspect` is a ratio, not a length: `1` means 1/1, and `1px` means nothing.
   const aspect = pick(props.aspect);
   if (aspect !== undefined) out.push(["aspect-ratio", String(aspect)]);
@@ -137,7 +173,10 @@ export function propStyleDecls(
   if (color !== undefined) out.push(["color", mapColor(color)]);
   const size = token(props.size);
   if (size !== undefined) out.push(["font-size", mapSize(size)]);
-  if (props.weight === "bold") out.push(["font-weight", "700"]);
+  const emphasis = kind === "text" ? props : undefined;
+  const weight = asScalar(props.weight) ?? (emphasis?.bold === true ? "bold" : undefined);
+  if (weight !== undefined) out.push(["font-weight", mapWeight(String(weight))]);
+  if (emphasis?.italic === true) out.push(["font-style", "italic"]);
   out.push(...styleBlockDecls(props.style));
   return out;
 }
@@ -145,7 +184,6 @@ export function propStyleDecls(
 const KIND_OWNED_PROPS: Record<string, readonly string[] | undefined> = {
   spinner: ["size"],
   icon: ["size"],
-  skeleton: ["h"],
 };
 
 /** A token name a tile wrote, or `undefined` when it wrote none. */
@@ -178,8 +216,9 @@ export function patchPropStyle(
 ): void {
   const was = propStyleDecls(before, pickForViewport, kind);
   const now = propStyleDecls(after, pickForViewport, kind);
-  for (const [prop] of was) {
-    if (!now.some(([p]) => p === prop)) el.style.removeProperty(prop);
+  // CSS ignores a value it cannot read, which would leave the one before it on the element.
+  for (const [prop, value] of was) {
+    if (!now.some(([p, v]) => p === prop && v === value)) el.style.removeProperty(prop);
   }
   setDecls(el, now);
 }
@@ -253,49 +292,9 @@ export function patchCommonProps(
 export function applyContainerProps(el: HTMLElement, props?: TileProps, kind?: string): void {
   if (!props) return;
   setDecls(el, propStyleDecls(props, pickForViewport, kind));
-  applyStateStyles(el, props);
-  getRenderingApp()?._motion?.applyTransition(el, props);
-}
-
-let stateStyleSeq = 0;
-
-const STATE_STYLE_SIG = new WeakMap<HTMLElement, string>();
-
-const STATE_SELECTORS = {
-  hover: ":hover",
-  focus: ":focus",
-  active: ":active",
-  disabled: ":disabled",
-  selected: "[data-kumiki-selected]",
-} as const;
-
-function applyStateStyles(el: HTMLElement, props: TileProps): void {
-  const states = Object.keys(STATE_SELECTORS) as (keyof typeof STATE_SELECTORS)[];
-  const sig = JSON.stringify(states.map((state) => props[state]));
-  if (STATE_STYLE_SIG.get(el) === sig) return;
-  if (STATE_STYLE_SIG.has(el)) delete el.dataset.kumikiState;
-  STATE_STYLE_SIG.set(el, sig);
-  for (const state of states) {
-    const sub = props[state];
-    if (!sub || typeof sub !== "object" || Array.isArray(sub)) continue;
-    const id = `s${++stateStyleSeq}`;
-    el.dataset.kumikiState = el.dataset.kumikiState ? `${el.dataset.kumikiState} ${id}` : id;
-    const decls = stateStyleDecls(sub as Record<string, unknown>);
-    const rule = `[data-kumiki-state~="${id}"]${STATE_SELECTORS[state]} { ${decls} }\n`;
-    stateStyleSheet().appendChild(document.createTextNode(rule));
-  }
-}
-
-function stateStyleDecls(sub: Record<string, unknown>): string {
-  const decls: string[] = [];
-  if (typeof sub.bg === "string") decls.push(`background: ${mapColor(sub.bg as string)}`);
-  if (typeof sub.color === "string") decls.push(`color: ${mapColor(sub.color as string)}`);
-  if (typeof sub.shadow === "string") decls.push(`box-shadow: ${sub.shadow}`);
-  return decls.join("; ");
 }
 
 export function applyTextProps(el: HTMLElement, props?: TileProps, kind?: string): void {
   if (!props) return;
   setDecls(el, propStyleDecls(props, pickForViewport, kind));
-  applyStateStyles(el, props);
 }
