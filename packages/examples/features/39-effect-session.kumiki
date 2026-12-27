@@ -1,7 +1,7 @@
 # Feature: sessionStorage persistence — survives reload within the same tab,
-# wiped when the tab closes. Same effect shape as `storage-*` (spec §6.7.4);
+# wiped when the tab closes. Same effect shape as `storage-*`;
 # the `.err` branch keeps an unavailable backend (opaque-origin sandbox /
-# private mode) visible instead of silently failing (#37, #84).
+# private mode) visible instead of silently failing.
 
 slot draft  : Text = ""
 slot ready  : Bool = false
@@ -31,11 +31,11 @@ reducer edit     on=ui.input(DraftInput)
 reducer saved    on=saveDraft.ok(_, _)   do= status := "saved (this tab only)"
 reducer saveFail on=saveDraft.err(_, _)  do= status := "session unavailable"
 
-tile DraftInput = textarea(bind=draft, placeholder="Draft kept until the tab closes...")
+tile DraftInput = textarea(bind=draft, placeholder="Draft kept until the tab closes...", aria-label="Draft")
 tile StatusLine = text(status)
 tile App = column(DraftInput, StatusLine) {pad: "lg", gap: "md"}
 
 app EffectSession
     caps   = [session.read, session.write]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

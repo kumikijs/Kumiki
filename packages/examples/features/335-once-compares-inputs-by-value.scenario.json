@@ -1,0 +1,53 @@
+{
+  "steps": [
+    {
+      "label": "nothing is sent at mount",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["record requests=0", "mark requests=0"]
+      }
+    },
+    {
+      "label": "a record written with its fields in another order is the same input, so one request runs",
+      "do": {
+        "click": "#pair"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "recorded": 1,
+          "marked": 0
+        },
+        "domIncludes": ["record requests=1"]
+      }
+    },
+    {
+      "label": "Infinity and -Infinity are two inputs, so both requests run",
+      "do": {
+        "click": "#edges"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "recorded": 1,
+          "marked": 2
+        },
+        "domIncludes": ["mark requests=2"]
+      }
+    },
+    {
+      "label": "a later click's emits are all of inputs already seen, so nothing runs",
+      "do": {
+        "click": "#pair"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "recorded": 1,
+          "marked": 2
+        },
+        "domIncludes": ["record requests=1", "mark requests=2"]
+      }
+    }
+  ]
+}

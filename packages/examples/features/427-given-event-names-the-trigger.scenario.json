@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {
+      "label": "mounting App mounts Panel, which runs the tile.mount reducer the first test runs",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["shown: 1", "status: fine"],
+        "state": { "shown": 1, "status": "fine" }
+      }
+    }
+  ]
+}

@@ -56,12 +56,14 @@
   },
   "dependencies": {
     "@kumikijs/compiler": "workspace:*",
-    "@kumikijs/runtime": "workspace:*"
+    "@kumikijs/runtime": "workspace:*",
+    "resolve.exports": "^2.0.4"
   },
   "peerDependencies": {
     "vite": ">=5"
   },
   "devDependencies": {
+    "@kumikijs/examples": "workspace:*",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

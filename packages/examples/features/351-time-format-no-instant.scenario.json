@@ -1,0 +1,39 @@
+{
+  "effects": {
+    "fetchEvents": [
+      {
+        "outcome": "ok",
+        "value": [
+          { "title": "launch", "at": "2026-03-07" },
+          { "title": "review", "at": "2026-03-09T10:00" }
+        ]
+      },
+      {
+        "outcome": "ok",
+        "value": [
+          { "title": "launch", "at": "2026-03-07" },
+          { "title": "moved", "at": "next tuesday" }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "label": "real instants format and report nothing",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["launch: 2026-03-07", "review: 2026-03-09"]
+      }
+    },
+    {
+      "label": "text that names no instant renders NaN fields and is reported",
+      "do": { "click": "#reload" },
+      "expect": {
+        "errorIncludes": [
+          "[kumiki] Time.format(\"yyyy-MM-dd\") was given \"next tuesday\", which names no instant"
+        ],
+        "domIncludes": ["launch: 2026-03-07", "moved: 0NaN-NaN-NaN"]
+      }
+    }
+  ]
+}

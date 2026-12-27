@@ -1,15 +1,6 @@
-// indexed.* built-in capability handlers (#79): shipped only when an app
-// declares an indexed-* effect. The DB is opened lazily on the first call so
-// apps that never actually run an effect don't trigger an upgrade transaction.
-// A failure is an `err` whose value is its message as a plain string: the
-// `Text` these effects declare as `E` in `out=Result(T, Text)` (http.md
-// §6.7). The request is read inside each handler's `try`, so one that is
-// missing (an `in=Unit` effect with no `map-request`) is that err too rather
-// than a rejection.
-
 import type { EffectResult } from "./core.ts";
-import { type Decode, decodeRefusal } from "./effects-decode.ts";
-import { _stdlibCore } from "./stdlib.ts";
+import { decodeChecked, decodeOf } from "./effects-decode.ts";
+import { None, Some } from "./stdlib.ts";
 
 export type IndexedDbStore = { name: string; key: string; indexes?: string[] };
 export type IndexedDbCfg = {
@@ -27,6 +18,9 @@ export type IndexRange = {
 
 const handles = new WeakMap<IndexedDbCfg, Promise<IDBDatabase>>();
 
+// `blocked` is only a notice: the same request still ends in `success` or `error` once every
+// other connection closes, so the open keeps waiting for that end instead of failing. Nothing
+// times the wait out, so the notice is reported.
 function openDb(cfg: IndexedDbCfg): Promise<IDBDatabase> {
   const cached = handles.get(cfg);
   if (cached) return cached;
@@ -36,6 +30,10 @@ function openDb(cfg: IndexedDbCfg): Promise<IDBDatabase> {
       return;
     }
     const req = indexedDB.open(cfg.name, cfg.version);
+    req.onblocked = (ev) =>
+      console.warn(
+        `kumiki: app.indexed-db "${cfg.name}" upgrade ${ev.oldVersion} -> ${ev.newVersion} is blocked by other open connections; indexed-* effects wait until they close`,
+      );
     req.onupgradeneeded = () => {
       const db = req.result;
       for (const s of cfg.stores) {
@@ -49,11 +47,25 @@ function openDb(cfg: IndexedDbCfg): Promise<IDBDatabase> {
         }
       }
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => {
+        db.close();
+        forget();
+      };
+      // `close` fires only when the browser closes the connection (site data cleared, eviction),
+      // never for `db.close()`, which is why `onversionchange` forgets the connection itself.
+      db.onclose = forget;
+      resolve(db);
+    };
     req.onerror = () => reject(req.error ?? new Error("IndexedDB open failed"));
-    req.onblocked = () => reject(new Error("IndexedDB open blocked"));
   });
+  // Forgets this open only while it is still the one kept for `cfg`.
+  const forget = (): void => {
+    if (handles.get(cfg) === p) handles.delete(cfg);
+  };
   handles.set(cfg, p);
+  p.catch(forget);
   return p;
 }
 
@@ -69,37 +81,40 @@ function ensureCfg(cfg: IndexedDbCfg | undefined): cfg is IndexedDbCfg {
 }
 
 export async function indexedRead(input: unknown, cfg?: IndexedDbCfg): Promise<EffectResult> {
-  // `indexed.read` cap covers two spec-§6.7.4 effects that share the cap:
-  // `indexed-read` (point lookup, returns Option) and `indexed-query` (range,
-  // returns List). Dispatch by input shape — a `key` means point lookup.
-  // `?.`: an `in=Unit` effect with no `map-request` has no request at all,
-  // which falls through to the query and fails there as its `Text` err.
   const x = input as { store: string; key?: unknown } | undefined;
   if (x?.key !== undefined)
-    return pointRead(x as { store: string; key: string; decode?: Decode }, cfg);
+    return pointRead(x as { store: string; key: IDBValidKey; decode?: unknown }, cfg);
   return indexedQuery(input, cfg);
 }
 
-/**
- * A stored record is a structured clone, not JSON, so nothing is parsed; a
- * `Decoder.Json(T)` whose `T` refuses the record makes the read an `err`, as a
- * refused `storage.read` is (http.md §6.7.4).
- */
+// A stored record is a structured clone, not a text, so `Decoder.Text` and `Decoder.Bytes` have
+// nothing to read, and `Decoder.Json(T)` parses nothing: it reads the `T` the record holds, each
+// `Time` it reads from text an instant and each key its type does not declare left out, and the
+// point read delivers what it read.
+const CANNOT_READ = { text: "Decoder.Text", bytes: "Decoder.Bytes" } as const;
+
 async function pointRead(
-  input: { store: string; key: string; decode?: Decode },
+  input: { store: string; key: IDBValidKey; decode?: unknown },
   cfg?: IndexedDbCfg,
 ): Promise<EffectResult> {
   if (!ensureCfg(cfg)) {
     return { kind: "err", value: "app.indexed-db is not declared" };
   }
   try {
+    const decode = decodeOf(input.decode);
+    if (typeof decode === "object") return { kind: "err", value: decode.refused };
+    if (decode === "text" || decode === "bytes") {
+      const value = `decode failed: indexed.read holds records, which ${CANNOT_READ[decode]} cannot read`;
+      return { kind: "err", value };
+    }
     const db = await openDb(cfg);
     const tx = db.transaction(input.store, "readonly");
     const value = await reqToPromise(tx.objectStore(input.store).get(input.key));
-    if (value === undefined) return { kind: "ok", value: _stdlibCore.None };
-    const refused = decodeRefusal(input.decode, value);
-    if (refused) return { kind: "err", value: refused };
-    return { kind: "ok", value: _stdlibCore.Some(value) };
+    if (value === undefined) return { kind: "ok", value: None };
+    if (decode === "none") return { kind: "ok", value: Some(null) };
+    const checked = decodeChecked(decode, value);
+    if (!checked.ok) return { kind: "err", value: checked.message };
+    return { kind: "ok", value: Some(checked.value) };
   } catch (e) {
     return { kind: "err", value: String(e) };
   }
@@ -110,12 +125,14 @@ export async function indexedWrite(input: unknown, cfg?: IndexedDbCfg): Promise<
     return { kind: "err", value: "app.indexed-db is not declared" };
   }
   try {
-    const { store, key, value } = input as { store: string; key: string; value: unknown };
+    const { store, key, value } = input as {
+      store: string;
+      key: IDBValidKey;
+      value: unknown;
+    };
     const db = await openDb(cfg);
     const tx = db.transaction(store, "readwrite");
     const os = tx.objectStore(store);
-    // Honor the store's declared keyPath: stamp it into the record so callers
-    // don't need to repeat the id field in `value`.
     const record =
       value && typeof value === "object"
         ? { ...(value as Record<string, unknown>), [os.keyPath as string]: key }
@@ -132,7 +149,7 @@ export async function indexedDelete(input: unknown, cfg?: IndexedDbCfg): Promise
     return { kind: "err", value: "app.indexed-db is not declared" };
   }
   try {
-    const { store, key } = input as { store: string; key: string };
+    const { store, key } = input as { store: string; key: IDBValidKey };
     const db = await openDb(cfg);
     const tx = db.transaction(store, "readwrite");
     await reqToPromise(tx.objectStore(store).delete(key));
@@ -161,8 +178,6 @@ export async function indexedQuery(input: unknown, cfg?: IndexedDbCfg): Promise<
 }
 
 function unwrapOption(v: unknown): unknown {
-  // Kumiki's `Option(T)` lowers to `{ _tag: "Some", _0: T } | { _tag: "None" }`;
-  // raw values pass through unchanged so plain JS callers still work.
   if (v && typeof v === "object" && "_tag" in v) {
     const tag = (v as { _tag: string })._tag;
     if (tag === "None") return undefined;

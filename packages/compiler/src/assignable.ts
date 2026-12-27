@@ -1,144 +1,125 @@
-// The assignability relation, and the type-level helpers it needs.
-//
-// `inferType` had existed since the receiver-inference work, but nothing ever
-// compared its answer against a declared type — there was no `assignable` at
-// all — so every promise in forms.md §5.6 was empty. The relation lives here,
-// separate from `typecheck.ts`, because it is a pure question about two types:
-// no symbol table beyond the type definitions, no expressions, no diagnostics.
-// `typecheck.ts` owns the expression-directed half (`checkAgainst`), which is
-// what produces positions and messages.
-//
-// Every rule is one-sided: it answers "is this definitely wrong?", never "is
-// this definitely right?". An unresolvable name, an uninferable expression and
-// an unsubstituted type parameter all read as `unknown`, and `unknown` is
-// assignable in both directions. A false positive rejects a program that runs;
-// a false negative only loses a diagnostic that never existed before.
-//
-// `nominal` is the deliberate exception: the only rule here that rejects when
-// every value of the actual type is a valid value of the declared one. `1.5` is
-// not an `Int` and `{a, b}` is not an `{a: Int}`, but every `Yen` is a perfectly
-// good `Cents` — so what this reports is a mistake against the declaration
-// rather than a value that would fail, which is the whole purpose of writing
-// `nominal` (language.md §1.3.5). Every other rule keeps the reading above.
-
-import type { Pos, TypeDef, TypeExpr } from "./ast.ts";
+import type { Pos, Refinement, TypeDef, TypeExpr } from "./ast.ts";
 import { forwardedParams, type NominalReading } from "./def-graph.ts";
 import { BUILTIN_TYPE_CONSTRUCTORS } from "./stdlib-types.ts";
 
 /** The slice of the checker's symbol table the type relation needs. */
 export type TypeEnv = { types: ReadonlyMap<string, TypeDef> };
 
-/**
- * The type of an expression whose type could not be worked out. Spelled as a
- * `TypeRef` to a name the grammar cannot produce, so it takes the same
- * "unresolved name is opaque" path as a type parameter with no substitution —
- * one rule instead of a separate case in every comparison.
- *
- * `?` is also what a reader sees: nested inside a container it survives into
- * `typeToString`, and `Expected Int but got List(?)` is the honest rendering —
- * the value is a list, and its element type could not be decided. It cannot
- * appear on the declared side, which is the half `symbols.ts#variantTagsOf`
- * and `fix.ts` parse back out of a message.
- */
 export const unknownType = (pos: Pos): TypeExpr => ({ kind: "TypeRef", name: "?", pos });
 
-/** True when nothing can be concluded about `t` — an unresolved name, or absent. */
+/**
+ * True when nothing can be concluded about `t`: it is absent, a bare name that is no type, or a
+ * name that is no type constructor applied to arguments.
+ */
 export function isOpaque(t: TypeExpr | null, env: TypeEnv): boolean {
   const u = unaliasType(t, env);
   return u === null || u.kind === "TypeRef";
 }
 
-/**
- * Reduce a type to the form comparisons are written against: aliases followed,
- * generic definitions instantiated, `nominal` / `where` wrappers stripped.
- *
- * A `TypeRef` that names nothing is returned as-is, which is how a type
- * parameter and a misspelling both become opaque. An alias that resolves to
- * itself returns `null` rather than looping: reporting the cycle is a separate
- * check, and normalisation has to terminate whether or not one exists.
- */
 export function unaliasType(t: TypeExpr | null, env: TypeEnv): TypeExpr | null {
-  return unaliasFrom(t, new Set(), newWalk(env));
+  return followChain(t, newWalk(env), null);
 }
 
 /**
- * Where each argument substituted into a generic's body was written, as the
- * names already entered at that point.
- *
- * An argument is a sub-expression of the caller's syntax, not of the body it
- * is substituted into, so it is read with the caller's guard: in
- * `NonEmpty(NonEmpty(Short))` the inner application is the outer one's
- * argument and enters `NonEmpty` afresh. A parameter the body forwards into
- * another application (`type Outer(T) = NonEmpty(T)`) is substituted there
- * again, and keeps the guard it was first written under rather than taking
- * the body's — so `Outer(Outer(Text))` enters `Outer` afresh as well.
- *
- * The walk still ends — every argument is a strict part of the syntax it was
- * written in, and a name reached through a body rather than an argument
- * (`type Loop(T) = Loop(T)`) meets the body's guard. This is the reading
- * `refinementsOf` takes in codegen.
- *
- * Keyed on a fresh copy of each argument made at the application, so an
- * argument node shared by two applications carries the guard of each.
+ * The refinements on a type's own chain (not its positions), base outward: the order a failed
+ * predicate is named in.
  */
+export function refinementsOf(t: TypeExpr, env: TypeEnv): Refinement[] {
+  const outermostFirst: Refinement[] = [];
+  followChain(t, newWalk(env), outermostFirst);
+  return outermostFirst.reverse();
+}
+
 type ArgOrigins = WeakMap<TypeExpr, ReadonlySet<string>>;
 
-/**
- * One normalisation, or one nominal chain: the type definitions, where each
- * substituted argument was written, and which generics hand a parameter
- * straight back (`def-graph.ts#forwardedParams`) under each reading of
- * `nominal`.
- */
 type Walk = {
   readonly env: TypeEnv;
   readonly origins: ArgOrigins;
-  readonly forwarded: Forwarded;
+  readonly facts: TableFacts;
 };
 
 type Forwarded = Readonly<Record<NominalReading, (def: TypeDef) => number | null>>;
 
-/**
- * The forwarding classifiers, one pair per table of definitions. `TypeEnv`
- * hands this module the table read-only, so an answer read from it holds for
- * as long as the table does — and the checker asks the same few generics
- * again for every type it compares.
- */
-const forwardedByTable = new WeakMap<TypeEnv["types"], Forwarded>();
+type TableFacts = {
+  readonly forwarded: Forwarded;
+  // Each name's normal form: a chain is followed once, not once per `where` judged over it.
+  readonly normal: Map<string, TypeExpr | null>;
+};
 
-function newWalk(env: TypeEnv): Walk {
-  let forwarded = forwardedByTable.get(env.types);
-  if (!forwarded) {
-    const lookup = (name: string) => env.types.get(name);
-    forwarded = {
+const factsOf = perTable((env): TableFacts => {
+  const lookup = (name: string) => env.types.get(name);
+  return {
+    forwarded: {
       through: forwardedParams(lookup, "through"),
       stop: forwardedParams(lookup, "stop"),
-    };
-    forwardedByTable.set(env.types, forwarded);
-  }
-  return { env, origins: new WeakMap(), forwarded };
+    },
+    normal: new Map(),
+  };
+});
+
+function newWalk(env: TypeEnv): Walk {
+  return { env, origins: new WeakMap(), facts: factsOf(env) };
 }
 
-/**
- * The body of `def` as applied by `t`, with each argument recorded under the
- * guard in force where it was written.
- *
- * Substituted rather than read through a parameter map: a type parameter may
- * be spelled the same as a top-level definition, and an unsubstituted `TypeRef`
- * would resolve against that global instead — so `type Alias(Cents) = Cents`
- * would answer `Cents` for every argument.
- *
- * The record survives substitution only because `substituteType` hands back
- * the very node it was given for a parameter (`sub.get(name)`), not a copy of
- * it. A copy there would drop the guard without any error, and every argument
- * would be read under the body's guard again.
- */
+// Copied only once shared, so a walk down a chain of aliases stays linear in its length.
+class Guard {
+  private names: ReadonlySet<string>;
+  private own: Set<string> | null = null;
+
+  constructor(names: ReadonlySet<string>) {
+    this.names = names;
+  }
+
+  has(name: string): boolean {
+    return this.names.has(name);
+  }
+
+  /** The names in force, handed to the caller to keep: the next entry copies them first. */
+  share(): ReadonlySet<string> {
+    this.own = null;
+    return this.names;
+  }
+
+  readAs(t: TypeExpr, origins: ArgOrigins): void {
+    const recorded = origins.get(t);
+    if (recorded === undefined) return;
+    this.names = recorded;
+    this.own = null;
+  }
+
+  enter(name: string): void {
+    if (this.own === null) {
+      this.own = new Set(this.names);
+      this.names = this.own;
+    }
+    this.own.add(name);
+  }
+}
+
+export function forwardedHead(t: TypeExpr, env: TypeEnv): TypeExpr {
+  // Asked of every argument a walk substitutes: one that is no application
+  // is answered before the table is looked up.
+  if (t.kind !== "TypeApp") return t;
+  const { forwarded } = factsOf(env);
+  let cur: TypeExpr = t;
+  for (;;) {
+    if (cur.kind !== "TypeApp") return cur;
+    const def = env.types.get(cur.name);
+    if (!def) return cur;
+    const arg = forwardedArg(cur, def, forwarded.through);
+    if (!arg) return cur;
+    cur = arg;
+  }
+}
+
 function applyDef(
   t: TypeExpr & { kind: "TypeRef" | "TypeApp" },
   def: TypeDef,
-  seen: ReadonlySet<string>,
+  guard: Guard,
   origins: ArgOrigins,
 ): TypeExpr {
   if (t.kind === "TypeRef") return def.body;
+  const seen = guard.share();
   const sub = new Map<string, TypeExpr>();
   def.params.forEach((p, i) => {
     const arg = t.args[i];
@@ -150,164 +131,129 @@ function applyDef(
   return substituteType(def.body, sub);
 }
 
-/**
- * The argument `t` hands straight back, when its generic is one that does,
- * or `null` when the body has to be expanded.
- *
- * Taking it in one step is what keeps normalisation linear: expanding
- * `type D1(T) = D0(D0(T))` walks `D0` twice, and a chain where each level
- * applies the one below twice or three times doubles or triples the walk at
- * every level. The argument is read where it was written, exactly as the
- * expansion would have reached it.
- */
 function forwardedArg(
   t: TypeExpr & { kind: "TypeRef" | "TypeApp" },
   def: TypeDef,
-  walk: Walk,
-  nominal: NominalReading,
+  forwarded: (def: TypeDef) => number | null,
 ): TypeExpr | null {
   if (t.kind !== "TypeApp") return null;
-  const i = walk.forwarded[nominal](def);
+  const i = forwarded(def);
   return i === null ? null : (t.args[i] ?? null);
 }
 
-function unaliasFrom(t: TypeExpr | null, outer: ReadonlySet<string>, walk: Walk): TypeExpr | null {
-  if (!t) return null;
-  const seen = walk.origins.get(t) ?? outer;
-  if (t.kind === "TypeRef" || t.kind === "TypeApp") {
-    const def = walk.env.types.get(t.name);
-    // A `TypeRef` naming nothing is opaque; a stdlib constructor (`List`,
-    // `Option`, …) has no definition to expand into and is already in its
-    // comparison form.
-    if (!def) return t;
-    // Re-entry answers `null` for both: the chain has closed on itself, so
-    // there is no normal form to compare against. Returning the application
-    // instead handed comparisons a type that looks usable and is not —
-    // `type A = Alias(B)` / `type B = Alias(A)` reported `Expected A but got
-    // Int` on the literal, blaming the value for a type with no body. E0009 is
-    // what names that.
-    if (seen.has(t.name)) return null;
-    const arg = forwardedArg(t, def, walk, "through");
-    if (arg) return unaliasFrom(arg, seen, walk);
-    return unaliasFrom(applyDef(t, def, seen, walk.origins), new Set([...seen, t.name]), walk);
+// A loop rather than a recursion: nothing bounds how many definitions a chain passes through, so
+// recursing once per step would overflow the stack on a chain the parser accepts.
+function followChain(
+  t: TypeExpr | null,
+  walk: Walk,
+  predicates: Refinement[] | null,
+): TypeExpr | null {
+  const { normal } = walk.facts;
+  const named: string[] = [];
+  const settle = (form: TypeExpr | null): TypeExpr | null => {
+    for (const name of named) normal.set(name, form);
+    return form;
+  };
+  const guard = new Guard(new Set());
+  let cur = t;
+  for (;;) {
+    if (!cur) return settle(null);
+    guard.readAs(cur, walk.origins);
+    if (cur.kind === "TypeNominal" || cur.kind === "TypeRefinement") {
+      if (predicates && cur.refinement) predicates.push(cur.refinement);
+      cur = cur.inner;
+      continue;
+    }
+    if (cur.kind !== "TypeRef" && cur.kind !== "TypeApp") return settle(cur);
+    const def = walk.env.types.get(cur.name);
+    // Arguments to a name that is no type constructor describe nothing to compare against.
+    if (!def) {
+      return settle(
+        cur.kind === "TypeApp" && !isKnownTypeName(cur.name, walk.env)
+          ? { kind: "TypeRef", name: cur.name, pos: cur.pos }
+          : cur,
+      );
+    }
+    if (guard.has(cur.name)) return settle(null);
+    if (!predicates) {
+      if (cur.kind === "TypeRef") {
+        if (normal.has(cur.name)) return settle(normal.get(cur.name) ?? null);
+        named.push(cur.name);
+      }
+      const arg = forwardedArg(cur, def, walk.facts.forwarded.through);
+      if (arg) {
+        cur = arg;
+        continue;
+      }
+    }
+    const name = cur.name;
+    cur = applyDef(cur, def, guard, walk.origins);
+    guard.enter(name);
   }
-  if (t.kind === "TypeNominal" || t.kind === "TypeRefinement")
-    return unaliasFrom(t.inner, seen, walk);
-  return t;
 }
 
-/**
- * Strip the `where` wrappers off a type expression. The first refinement on a
- * `nominal` is folded into the node as a property; a second one wraps it, so a
- * question about a body's shape has to look past however many are there.
- */
 function bareType(t: TypeExpr): TypeExpr {
   let cur = t;
   while (cur.kind === "TypeRefinement") cur = cur.inner;
   return cur;
 }
 
-/**
- * The declaration that makes `t` nominal — its name, and the type it was
- * declared over — or `null` when nothing does.
- *
- * Nominality belongs to the definition, not to the type expression: two
- * definitions with byte-identical bodies are still two types, and an alias to
- * one of them is the same type. So the answer is the definition whose body *is*
- * a `nominal`, reached by following aliases and refinements — `type Money =
- * Cents` answers `Cents`, and `type P = Int where positive` answers nothing,
- * because a refinement on its own confers no identity.
- *
- * A `nominal` written inline at a use site (`slot x : nominal Int = 0`) has no
- * definition to name and so no identity; it is compared structurally.
- *
- * Deliberately independent of `unaliasType`, which strips `nominal` and must
- * keep doing so: method resolution, `elementType` and the arithmetic checks all
- * need to see the base.
- */
 function nominalDecl(
   t: TypeExpr | null,
   outer: ReadonlySet<string>,
   walk: Walk,
 ): { readonly name: string; readonly over: TypeExpr } | null {
-  if (!t) return null;
-  const seen = walk.origins.get(t) ?? outer;
-  if (t.kind === "TypeRefinement") return nominalDecl(t.inner, seen, walk);
-  if (t.kind !== "TypeRef" && t.kind !== "TypeApp") return null;
-  if (seen.has(t.name)) return null;
-  const def = walk.env.types.get(t.name);
-  if (!def) return null;
-  // A generic that hands its argument back without passing a `nominal` on
-  // the way declares nothing itself, so the answer is the argument's.
-  const arg = forwardedArg(t, def, walk, "stop");
-  if (arg) return nominalDecl(arg, seen, walk);
-  const body = applyDef(t, def, seen, walk.origins);
-  const bare = bareType(body);
-  if (bare.kind === "TypeNominal") return { name: t.name, over: bare.inner };
-  return nominalDecl(body, new Set([...seen, t.name]), walk);
+  // A loop: nothing bounds how many definitions a chain passes through.
+  const guard = new Guard(outer);
+  let cur = t;
+  for (;;) {
+    if (!cur) return null;
+    guard.readAs(cur, walk.origins);
+    if (cur.kind === "TypeRefinement") {
+      cur = cur.inner;
+      continue;
+    }
+    if (cur.kind !== "TypeRef" && cur.kind !== "TypeApp") return null;
+    if (guard.has(cur.name)) return null;
+    const def = walk.env.types.get(cur.name);
+    if (!def) return null;
+    const arg = forwardedArg(cur, def, walk.facts.forwarded.stop);
+    if (arg) {
+      cur = arg;
+      continue;
+    }
+    const body = applyDef(cur, def, guard, walk.origins);
+    const bare = bareType(body);
+    if (bare.kind === "TypeNominal") return { name: cur.name, over: bare.inner };
+    guard.enter(cur.name);
+    cur = body;
+  }
 }
 
-/**
- * Every nominal name `t` is declared under, outermost first, ending where the
- * declarations reach a type that is not itself nominal.
- *
- * `type Deep = nominal Cents` over `type Cents = nominal Int` answers
- * `["Deep", "Cents"]`, which is what lets a `Deep` be accepted where a `Cents`
- * is required — it was declared as one — while a `Cents` is still refused
- * where a `Deep` is required.
- */
 function nominalChain(t: TypeExpr | null, env: TypeEnv): string[] {
   const chain: string[] = [];
-  // One walk for the whole chain: the `over` of a generic nominal is its
-  // substituted argument, and only this walk's record knows where that
-  // argument was written. A fresh record per step read `Tag(Tag(Cents))`'s
-  // inner `Tag` under the chain's guard, met `Tag` again, and stopped at
-  // `["Tag"]`.
   const walk = newWalk(env);
   let cur = t;
   for (;;) {
-    // Re-entering a name means the declarations loop; the chain so far is the
-    // whole finite answer, and reporting the loop belongs elsewhere. The
-    // chain's names are the guard only for an `over` written in a definition's
-    // own body: an `over` that is a substituted argument is read under the
-    // guard it was written under, which `nominalDecl` looks up in the record
-    // before falling back to this one.
     const decl = nominalDecl(cur, new Set(chain), walk);
     if (decl === null) return chain;
     chain.push(decl.name);
-    // A chain this long is a generic nominal applied inside itself at every
-    // level of a chain of definitions, which multiplies the names at each
-    // level. Past the limit it answers "cannot tell", the one-sided reading,
-    // rather than walk every one of them.
     if (chain.length > NOMINAL_CHAIN_LIMIT) return [];
     cur = decl.over;
   }
 }
 
+/** Whether `t` is declared as the nominal type `name`, itself or over it. */
+export function carriesNominal(t: TypeExpr, name: string, env: TypeEnv): boolean {
+  return nominalChain(t, env).includes(name);
+}
+
 /** How many nominal names `nominalChain` lists before it stops and answers "cannot tell". */
 const NOMINAL_CHAIN_LIMIT = 4096;
 
-/**
- * May two types be compared — `==`, `!=`, `<`, … — as far as nominal identity
- * goes?
- *
- * `relate`'s nominal rule read symmetrically. A comparison has no destination,
- * so there is no side to call the actual one: either type standing in for the
- * other is enough. So a type carrying no nominal name of its own compares with
- * any nominal over it (`cents == 0`, `postId == ""`, exactly as they assign),
- * a `Deep` declared `nominal Cents` compares with a `Cents` in both
- * directions, and two declarations over one base are what this refuses.
- *
- * This is the whole of what nominality says about an operator. Whether the
- * operator is defined on the base the two share is a separate question, asked
- * by the ordering families in `typecheck.ts`, and `==` stays total over every
- * shape that carries no nominal name.
- */
 export function nominallyComparable(a: TypeExpr | null, b: TypeExpr | null, env: TypeEnv): boolean {
   const [an, bn] = [nominalChain(a, env), nominalChain(b, env)];
   const [aName, bName] = [an[0], bn[0]];
-  // One side with no identity of its own meets the other's, as in an
-  // assignment — which is also how an undecidable type stays silent here.
   if (aName === undefined || bName === undefined) return true;
   return an.includes(bName) || bn.includes(aName);
 }
@@ -326,6 +272,9 @@ export function substituteType(t: TypeExpr, sub: ReadonlyMap<string, TypeExpr>):
     case "TypeRef":
       return sub.get(t.name) ?? t;
     case "TypeApp":
+      // A parameter takes no arguments (E0210 where written); left in place, the head
+      // would resolve against a top-level type that shares the parameter's name.
+      if (sub.has(t.name)) return unknownType(t.pos);
       return { ...t, args: t.args.map((a) => substituteType(a, sub)) };
     case "TypeRecord":
       return {
@@ -355,12 +304,14 @@ export function recordFieldType(
   return rec.fields.find((f) => f.name === name)?.type ?? null;
 }
 
-/**
- * What one iteration of `for x in <t>` binds, or `null` when the container's
- * element type is not decidable. `Map` is deliberately absent: what iterating a
- * Map yields is not settled anywhere in the spec, and a wrong answer here binds
- * the loop variable to a type it does not have.
- */
+/** The place an index into the unaliased `base` names — a List's element, a Map's value — or `null` (a Set has members, not places). */
+export function indexPlaceType(base: TypeExpr | null): TypeExpr | null {
+  if (base?.kind !== "TypeApp") return null;
+  if (base.name === "List") return base.args[0] ?? null;
+  if (base.name === "Map") return base.args[1] ?? null;
+  return null;
+}
+
 export function elementType(t: TypeExpr | null, env: TypeEnv): TypeExpr | null {
   const u = unaliasType(t, env);
   if (u?.kind !== "TypeApp") return null;
@@ -369,78 +320,105 @@ export function elementType(t: TypeExpr | null, env: TypeEnv): TypeExpr | null {
 }
 
 /**
- * Numeric widening is the one implicit conversion in the language: an `Int`
- * flows into a `Float` position, never the reverse. Without it every `Float`
- * slot would have to be initialised `0.0`, and `slider(min=0)` on a `Float`
- * slot would be an error.
+ * A tag a value was written as, with the types of its payloads: `Ok`, `Some([1, 2])`. Kept on the
+ * `Option` / `Result` the checker reads such a value as when a union of the program's own
+ * declares the same tag, since then the value is that union's too (language.md, Built-in Generic
+ * Types).
  */
+export type WrittenVariant = { readonly tag: string; readonly payloads: readonly TypeExpr[] };
+
+const writtenAs = new WeakMap<TypeExpr, readonly WrittenVariant[]>();
+
+/** `t`, read also as the variants it may have been written as. */
+export function asWritten(t: TypeExpr, variants: readonly WrittenVariant[]): TypeExpr {
+  writtenAs.set(t, variants);
+  return t;
+}
+
+/** The variants a value of type `t` may have been written as, when it lands in a union. */
+export function writtenVariants(t: TypeExpr | null): readonly WrittenVariant[] | undefined {
+  return t === null ? undefined : writtenAs.get(t);
+}
+
 const widensTo: ReadonlyMap<string, ReadonlySet<string>> = new Map([["Int", new Set(["Float"])]]);
 
 /**
- * Is a value of type `actual` accepted where `declared` is required?
- *
- * `true` also means "cannot tell". Callers must not read a `true` as proof the
- * program is well typed.
+ * What comparing two types answers: `unproven` when it found no mismatch but stopped following a
+ * pair of growing generics at {@link REENTRY_LIMIT}, past which there may be one.
  */
-export function assignable(
+export type Relation = "holds" | "fails" | "unproven";
+
+export function relationOf(
   actual: TypeExpr | null,
   declared: TypeExpr | null,
   env: TypeEnv,
-): boolean {
-  return relate(actual, declared, env, new Set());
+): Relation {
+  const reentries = new Map<string, number>();
+  const path = { pairs: new Set<string>(), unfolded: new Map<string, number>(), reentries };
+  if (!relate(actual, declared, env, path)) return "fails";
+  return [...reentries.values()].some((n) => n > REENTRY_LIMIT) ? "unproven" : "holds";
 }
 
-/**
- * Comparisons already in progress, keyed by the pair being compared as written.
- *
- * `unaliasType`'s own guard covers one normalisation and nothing more: the
- * moment `relate` descends into a field or a payload it starts a fresh one, so
- * `type Node = {value: Int, next: Node}` recurses until the stack gives out.
- * A comment tree, a file tree and a nested todo are all this shape.
- *
- * Re-entering a pair means the answer depends on itself, and the only
- * terminating answer that keeps the relation one-sided is "yes" — refusing
- * would reject every recursive type. That is the standard co-inductive reading
- * of structural equality on regular trees, and it is sound here because the
- * finite part of the comparison has already been checked on the way down.
- */
+/** Whether no mismatch was found. `unproven` is assignable too, and `fits` is what reports it. */
+export const assignable = (
+  actual: TypeExpr | null,
+  declared: TypeExpr | null,
+  env: TypeEnv,
+): boolean => relationOf(actual, declared, env) !== "fails";
+
+// `pairs` is keyed on the types as written, which is finite for a regular recursive type. A generic
+// that nests its argument deeper at each level (`G` against an identically shaped `H`, with
+// `type G(T) = Leaf(T) | Node(G(List(T)))`) writes a new pair at every level, so for a pair of heads
+// that applies such a generic, `unfolded` keeps the size it was last entered at on the way down. A
+// re-entry that grew counts against its pair of heads in `reentries`, which the whole comparison
+// shares, and past `REENTRY_LIMIT` such a re-entry answers yes, as a repeated pair does, and leaves
+// the comparison `unproven`.
+type Path = {
+  readonly pairs: ReadonlySet<string>;
+  readonly unfolded: ReadonlyMap<string, number>;
+  readonly reentries: Map<string, number>;
+};
+
+/** How many re-entries that grew one pair of heads may make in one comparison. */
+export const REENTRY_LIMIT = 64;
+
 function relate(
   actual: TypeExpr | null,
   declared: TypeExpr | null,
   env: TypeEnv,
-  seen: ReadonlySet<string>,
+  path: Path,
 ): boolean {
   if (actual !== null && declared !== null) {
-    // Keyed on the types *as written*, not on the unaliased forms: a recursive
-    // type is finite as written (the cycle is a `TypeRef` back to its own
-    // name), so the key set is finite and this terminates. Keying on the
-    // expansion would not.
     const key = `${typeToString(actual)} ⇒ ${typeToString(declared)}`;
-    if (seen.has(key)) return true;
-    seen = new Set([...seen, key]);
+    if (path.pairs.has(key)) return true;
+    path = { ...path, pairs: new Set([...path.pairs, key]) };
   }
-  // Asked before the wrappers come off, because taking them off is exactly what
-  // loses the answer.
-  //
-  // A value is refused only when it carries a nominal declaration of its own
-  // and the required name is nowhere in that declaration's chain. So a type
-  // with no nominal name meets any nominal over it — which is what lets
-  // `slot c : Cents = 1` and `c := c + 1` stand — and a `Deep` declared
-  // `nominal Cents` is accepted where a `Cents` is required, while a `Cents` is
-  // still refused where a `Deep` is.
-  //
-  // A name that does match falls through rather than returning early, so
-  // `Box(Int)` and `Box(Text)` are still told apart by their arguments.
   const required = nominalDecl(declared, new Set(), newWalk(env))?.name;
   if (required !== undefined) {
     const declaredAs = nominalChain(actual, env);
     if (declaredAs.length > 0 && !declaredAs.includes(required)) return false;
   }
+  if (actual?.kind === "TypeApp" && declared?.kind === "TypeApp") {
+    const uses = sharedGeneric(actual, declared, env);
+    if (uses) {
+      const [as, ds] = [actual.args, declared.args];
+      return uses.every((use, i) => relateArgument(use, as[i] ?? null, ds[i] ?? null, env, path));
+    }
+  }
+  const heads = nestingHeads(actual, declared, env);
+  if (heads !== null) {
+    const size = typeSize(actual) + typeSize(declared);
+    const last = path.unfolded.get(heads);
+    if (last !== undefined && size > last) {
+      const spent = (path.reentries.get(heads) ?? 0) + 1;
+      path.reentries.set(heads, spent);
+      if (spent > REENTRY_LIMIT) return true;
+    }
+    path = { ...path, unfolded: new Map(path.unfolded).set(heads, size) };
+  }
   const a = unaliasType(actual, env);
   const d = unaliasType(declared, env);
   if (a === null || d === null) return true;
-  // An unresolved name on either side (misspelling, type parameter) tells us
-  // nothing, so it accepts and is accepted.
   if (a.kind === "TypeRef" || d.kind === "TypeRef") return true;
 
   switch (d.kind) {
@@ -451,11 +429,12 @@ function relate(
 
     case "TypeApp": {
       if (a.kind !== "TypeApp" || a.name !== d.name) return false;
-      // A constructor applied to the wrong number of arguments is E0210's
-      // business; comparing the pairs we have keeps this from piling on.
+      // A short `List` / `Map` / generic is already E0210, so a missing argument agrees below;
+      // `Tuple` takes any number of arguments, and a different number is a different type.
+      if (d.name === "Tuple" && a.args.length !== d.args.length) return false;
       return d.args.every((darg, i) => {
         const aarg = a.args[i];
-        return aarg === undefined || relate(aarg, darg, env, seen);
+        return aarg === undefined || relate(aarg, darg, env, path);
       });
     }
 
@@ -464,17 +443,19 @@ function relate(
       for (const f of d.fields) {
         const got = recordFieldType(a, f.name);
         if (got === null) return false;
-        if (!relate(got, f.type, env, seen)) return false;
+        if (!relate(got, f.type, env, path)) return false;
       }
       return a.fields.every((f) => recordFieldType(d, f.name) !== null);
     }
 
     case "TypeUnion": {
+      const written = writtenAs.get(a);
+      if (written) return written.every((w) => unionHolds(d, w, env, path));
       if (a.kind !== "TypeUnion") return false;
       return a.variants.every((av) => {
         const dv = d.variants.find((v) => v.name === av.name);
         if (!dv || dv.payloads.length !== av.payloads.length) return false;
-        return av.payloads.every((p, i) => relate(p, dv.payloads[i] ?? null, env, seen));
+        return av.payloads.every((p, i) => relate(p, dv.payloads[i] ?? null, env, path));
       });
     }
 
@@ -483,13 +464,283 @@ function relate(
   }
 }
 
+// A variant holds a value written as its tag when it has as many payloads and each one written fits.
+// A payload left to a generic's parameter fits anything while the parameter is undecided (`?`); an
+// applied type such as `Box(Int)` has substituted it before the value is checked.
+function unionHolds(
+  union: TypeExpr & { kind: "TypeUnion" },
+  written: WrittenVariant,
+  env: TypeEnv,
+  path: Path,
+): boolean {
+  const v = union.variants.find((x) => x.name === written.tag);
+  if (!v || v.payloads.length !== written.payloads.length) return false;
+  return written.payloads.every((p, i) => relate(p, v.payloads[i] ?? null, env, path));
+}
+
 /**
- * Best-effort textual rendering of a type for diagnostic messages.
- *
- * The output is not only read by humans: `symbols.ts#variantTagsOf` parses the
- * type name back out of the E0209 message to offer variant suggestions, so
- * these shapes are a contract, not a formatting preference.
+ * How comparing two applications of one generic reads an argument, as unfolding both bodies would:
+ * `unread` when no comparison reaches the parameter (it is not named, or only as an argument the
+ * applied generic, its own recursion included, leaves `unread`); `normal` where the parameter is
+ * itself a `nominal`'s inner type, compared past every nominal the argument has; `written`, nominal
+ * identity included, everywhere else. The strictest reading wins.
  */
+type ArgumentUse = "unread" | "normal" | "written";
+
+const STRICTNESS: Readonly<Record<ArgumentUse, number>> = { unread: 0, normal: 1, written: 2 };
+
+/** The strictest of `reads`, or `unread` when there are none. */
+const strictest = (reads: readonly ArgumentUse[]): ArgumentUse =>
+  reads.reduce<ArgumentUse>((a, b) => (STRICTNESS[b] > STRICTNESS[a] ? b : a), "unread");
+
+function relateArgument(
+  use: ArgumentUse,
+  actual: TypeExpr | null,
+  declared: TypeExpr | null,
+  env: TypeEnv,
+  path: Path,
+): boolean {
+  switch (use) {
+    case "unread":
+      return true;
+    case "normal":
+      return relate(unaliasType(actual, env), unaliasType(declared, env), env, path);
+    case "written":
+      return relate(actual, declared, env, path);
+  }
+}
+
+// A generic applied to the wrong number of arguments is E0210's, and is unfolded like any other.
+function sharedGeneric(
+  actual: TypeExpr & { kind: "TypeApp" },
+  declared: TypeExpr & { kind: "TypeApp" },
+  env: TypeEnv,
+): readonly ArgumentUse[] | null {
+  if (actual.name !== declared.name || !isGenericApplication(actual, env)) return null;
+  const uses = argumentUsesIn(env).get(actual.name);
+  if (!uses || actual.args.length !== uses.length || declared.args.length !== uses.length) {
+    return null;
+  }
+  return uses;
+}
+
+function isGenericApplication(t: TypeExpr | null, env: TypeEnv): boolean {
+  return t?.kind === "TypeApp" && (env.types.get(t.name)?.params.length ?? 0) > 0;
+}
+
+/** The key of the two heads, when either side applies a generic that nests its argument deeper. */
+function nestingHeads(
+  actual: TypeExpr | null,
+  declared: TypeExpr | null,
+  env: TypeEnv,
+): string | null {
+  const nesting = nestingGenericsIn(env);
+  const nests = (t: TypeExpr | null) => t?.kind === "TypeApp" && nesting.has(t.name);
+  return nests(actual) || nests(declared) ? `${headName(actual)} ⇒ ${headName(declared)}` : null;
+}
+
+// A structural type is keyed on its kind, after a `#` that no type name can start with.
+function headName(t: TypeExpr | null): string {
+  if (t === null) return "";
+  return t.kind === "TypeRef" || t.kind === "TypeApp" ? t.name : `#${t.kind}`;
+}
+
+export function typeSize(t: TypeExpr | null): number {
+  if (t === null) return 0;
+  switch (t.kind) {
+    case "TypePrim":
+    case "TypeRef":
+      return 1;
+    case "TypeApp":
+      return t.args.reduce((n, a) => n + typeSize(a), 1);
+    case "TypeRecord":
+      return t.fields.reduce((n, f) => n + typeSize(f.type), 1);
+    case "TypeUnion":
+      return t.variants.reduce((n, v) => v.payloads.reduce((m, p) => m + typeSize(p), n), 1);
+    case "TypeNominal":
+    case "TypeRefinement":
+      return 1 + typeSize(t.inner);
+  }
+}
+
+/** `build`, run once for each symbol table and kept for as long as the table lives. */
+export function perTable<T>(build: (env: TypeEnv) => T): (env: TypeEnv) => T {
+  const built = new WeakMap<TypeEnv["types"], T>();
+  return (env) => {
+    const kept = built.get(env.types);
+    if (kept !== undefined) return kept;
+    const value = build(env);
+    built.set(env.types, value);
+    return value;
+  };
+}
+
+// The least fixed point, passing over every generic until nothing changes: every answer starts
+// `unread` and is only ever joined with a stricter one, which keeps a parameter that is only handed
+// back into the recursion `unread`, as the co-inductive guard answers when bodies unfold.
+const argumentUsesIn = perTable((env): ReadonlyMap<string, readonly ArgumentUse[]> => {
+  const { stop, through } = factsOf(env).forwarded;
+  const generics = [...env.types.values()].filter((d) => d.params.length > 0);
+  const uses = new Map<string, readonly ArgumentUse[]>(
+    generics.map((d) => [d.name, d.params.map((): ArgumentUse => "unread")]),
+  );
+
+  const readOf = (t: TypeExpr, p: string, as: ArgumentUse): ArgumentUse => {
+    switch (t.kind) {
+      case "TypeRef":
+        return t.name === p ? as : "unread";
+      case "TypePrim":
+        return "unread";
+      case "TypeRecord":
+        return strictest(t.fields.map((f) => readOf(f.type, p, "written")));
+      case "TypeUnion":
+        return strictest(t.variants.flatMap((v) => v.payloads.map((x) => readOf(x, p, "written"))));
+      // An inline `nominal` declares no name, so no nominal check reads it.
+      case "TypeNominal":
+        return readOf(t.inner, p, "normal");
+      case "TypeRefinement":
+        return readOf(t.inner, p, as);
+      case "TypeApp": {
+        const def = env.types.get(t.name);
+        if (!def) return strictest(t.args.map((a) => readOf(a, p, "written")));
+        const own = uses.get(def.name);
+        if (!own) return "unread";
+        const handed = as === "normal" ? through(def) : null;
+        if (handed !== null) {
+          const arg = t.args[handed];
+          return arg ? readOf(arg, p, "normal") : "unread";
+        }
+        return strictest(
+          t.args.map((a, i) => {
+            const use = own[i] ?? "unread";
+            return use === "unread" ? "unread" : readOf(a, p, use);
+          }),
+        );
+      }
+    }
+  };
+
+  // The nominal check reads an argument a generic hands straight back with no `nominal` on the way.
+  const classify = (d: TypeDef): readonly ArgumentUse[] => {
+    const handed = stop(d);
+    if (handed !== null) return d.params.map((_, i) => (i === handed ? "written" : "unread"));
+    return d.params.map((p) => readOf(d.body, p, "normal"));
+  };
+
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const d of generics) {
+      const prev = uses.get(d.name) ?? [];
+      const next = classify(d).map((u, i) => strictest([u, prev[i] ?? "unread"]));
+      if (next.every((u, i) => u === prev[i])) continue;
+      uses.set(d.name, next);
+      changed = true;
+    }
+  }
+  return uses;
+});
+
+/**
+ * The generics that nest an argument deeper at each level: following where each parameter is
+ * handed, through the generics its body applies, leads back to a parameter it started from, at
+ * least once inside a larger argument (`Node(G(List(T)))`). Comparing any other generics reaches
+ * finitely many pairs as written, which `pairs` ends.
+ */
+export const nestingGenericsIn = perTable((env): ReadonlySet<string> => {
+  const generics = [...env.types.values()].filter((d) => d.params.length > 0);
+  // One node for each parameter of each generic, numbered on from the generic's first.
+  const first = new Map<string, number>();
+  const owner: string[] = [];
+  for (const d of generics) {
+    first.set(d.name, owner.length);
+    owner.push(...d.params.map(() => d.name));
+  }
+  const ahead: number[][] = owner.map(() => []);
+  const behind: number[][] = owner.map(() => []);
+  const deeper: [from: number, to: number][] = [];
+  for (const d of generics) {
+    const base = first.get(d.name) ?? 0;
+    eachPart(d.body, (t) => {
+      if (t.kind !== "TypeApp" || d.params.includes(t.name)) return;
+      const callee = env.types.get(t.name);
+      const to = first.get(t.name);
+      if (!callee || to === undefined) return;
+      t.args.slice(0, callee.params.length).forEach((arg, j) => {
+        const named = new Set<string>();
+        eachPart(arg, (x) => {
+          if (x.kind === "TypeRef") named.add(x.name);
+        });
+        d.params.forEach((p, i) => {
+          if (!named.has(p)) return;
+          ahead[base + i]?.push(to + j);
+          behind[to + j]?.push(base + i);
+          if (arg.kind !== "TypeRef") deeper.push([base + i, to + j]);
+        });
+      });
+    });
+  }
+
+  // Kosaraju: the order the nodes finish in along `ahead`, then one component per tree along
+  // `behind`, latest finished first. An edge that nests deeper inside one component is on a cycle.
+  const finished: number[] = [];
+  const seen = new Set<number>();
+  for (let root = 0; root < owner.length; root++) {
+    if (seen.has(root)) continue;
+    seen.add(root);
+    const stack = [{ node: root, edge: 0 }];
+    for (let top = stack.at(-1); top !== undefined; top = stack.at(-1)) {
+      const next = ahead[top.node]?.[top.edge++];
+      if (next === undefined) {
+        finished.push(top.node);
+        stack.pop();
+      } else if (!seen.has(next)) {
+        seen.add(next);
+        stack.push({ node: next, edge: 0 });
+      }
+    }
+  }
+  const component = new Map<number, number>();
+  for (const root of finished.reverse()) {
+    if (component.has(root)) continue;
+    component.set(root, root);
+    const todo = [root];
+    for (let n = todo.pop(); n !== undefined; n = todo.pop()) {
+      for (const m of behind[n] ?? []) {
+        if (component.has(m)) continue;
+        component.set(m, root);
+        todo.push(m);
+      }
+    }
+  }
+  const cyclic = new Set(
+    deeper.filter(([u, v]) => component.get(u) === component.get(v)).map(([u]) => component.get(u)),
+  );
+  return new Set(owner.filter((_, n) => cyclic.has(component.get(n))));
+});
+
+/** Calls `visit` on `t` and on every type written inside it. */
+function eachPart(t: TypeExpr, visit: (part: TypeExpr) => void): void {
+  visit(t);
+  switch (t.kind) {
+    case "TypeApp":
+      for (const a of t.args) eachPart(a, visit);
+      break;
+    case "TypeRecord":
+      for (const f of t.fields) eachPart(f.type, visit);
+      break;
+    case "TypeUnion":
+      for (const v of t.variants) for (const x of v.payloads) eachPart(x, visit);
+      break;
+    case "TypeNominal":
+    case "TypeRefinement":
+      eachPart(t.inner, visit);
+      break;
+    default:
+      break;
+  }
+}
+
 export function typeToString(t: TypeExpr): string {
   switch (t.kind) {
     case "TypePrim":
@@ -520,12 +771,6 @@ export function isKnownTypeName(name: string, env: TypeEnv): boolean {
   return env.types.has(name) || BUILTIN_TYPE_CONSTRUCTORS.has(name);
 }
 
-/**
- * How many type arguments `name` takes, or `null` when the question does not
- * apply — `Tuple` is variadic, and a name that is not a type has no arity.
- * Callers resolve the name with `isKnownTypeName` first, so by the time this
- * answers `null` the only reading left is "variadic".
- */
 export function constructorArity(name: string, env: TypeEnv): number | null {
   const def = env.types.get(name);
   if (def) return def.params.length;

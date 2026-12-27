@@ -1,15 +1,17 @@
-import { resolve } from "node:path";
+import { resolveCapabilityManifest } from "@kumikijs/compiler/node";
 import type { Command } from "commander";
 import { testCmd } from "../smoke.ts";
 import { capsFor } from "./_shared/caps.ts";
+import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
+import { exitWithUsage } from "./_shared/usage.ts";
 
 const USAGE = "Usage: kumiki test <input.kumiki> [name|prefix*]";
 
-export function registerTest(program: Command): void {
+export function registerTest(program: Command): string {
   program
     .command("test")
     .description("Run in-language reducer-test / tile-test / property-test definitions")
-    .argument("[input]", "input .kumiki file")
+    .argument("[input]", PROGRAM_ARG)
     .argument("[filter]", "test name or name prefix (with trailing *)")
     .option("--coverage", "print per-reducer / effect / tile coverage")
     .option("--watch", "re-run tests on file change")
@@ -20,15 +22,18 @@ export function registerTest(program: Command): void {
         filter: string | undefined,
         options: { coverage?: boolean; watch?: boolean },
       ) => {
-        if (!input) {
-          console.error(USAGE);
-          process.exit(2);
-        }
-        const inputPath = resolve(process.cwd(), input);
-        await testCmd(inputPath, filter, capsFor(inputPath).capabilities, {
+        if (!input) exitWithUsage(USAGE);
+        const inputPath = sourceFileArg(input);
+        const watch = Boolean(options.watch);
+        // Under --watch a manifest that cannot be read fails that run, and the watch goes on.
+        const capabilities = watch
+          ? () => resolveCapabilityManifest(inputPath)
+          : capsFor(inputPath);
+        await testCmd(inputPath, filter, capabilities, {
           coverage: Boolean(options.coverage),
-          watch: Boolean(options.watch),
+          watch,
         });
       },
     );
+  return USAGE;
 }

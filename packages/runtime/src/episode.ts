@@ -1,23 +1,7 @@
-// Kumiki runtime episode logger (docs/spec/runtime.md §10.5). One episode = the
-// causal chain derived from one trigger (a DOM event, a lifecycle fire, a timer
-// tick, a route change, an async effect result, ...). The synchronous variant
-// implemented here groups every reducer / effect-start / effect-end /
-// signal-update / panic that happens between `beginTrigger` and `endTrigger`
-// into a single Episode. An async effect that resolves AFTER `endTrigger` lands
-// its `effect-end` on the same episode if the originating handle (`token` from
-// `recordEffectStart`) is still in flight; otherwise a fresh episode is the
-// caller's job to open. We keep this minimal: an in-memory ring buffer (§10.5.2,
-// default 100), and — when the caller opts in — a localStorage mirror (default
-// max 20, 5 MB byte cap).
+import { type BindSegment, bindLabel } from "./core/path.ts";
+import { type JoinedWrite, joinedWrite } from "./joined-writes.ts";
 
 export type EpisodeTrigger = {
-  /**
-   * "ui.click" / "ui.submit" / "lifecycle" / "route.enter" / "timer" /
-   * "effect.end" / "init" / "ssr.hydrate" (server-generated bootstrap, see
-   * docs/spec/runtime.md §10.5.1 + §10.6.2 — the client side never opens
-   * episodes with this kind via `beginTrigger`; only `ingestBootstrap`
-   * injects them).
-   */
   kind: string;
   /** Tile name, lifecycle name, route pattern — interpretation depends on `kind`. */
   target?: string;
@@ -27,43 +11,25 @@ export type EpisodeTrigger = {
 
 export type SlotDiff = { name: string; before: unknown; after: unknown };
 
-/**
- * The builtins whose answer comes from outside the program: the clock
- * (`now`, stdlib.md §2.4.2), the random source (`random()`, §2.4.4), the id
- * generator (`<T>.fresh()`, §2.4.1) and the OS colour-scheme preference
- * (`prefers-dark()`, style.md §4.6.1). Nothing a slot holds can derive one,
- * which is why they are the reads an episode has to carry for a replay to be
- * the same run.
- */
-export type EnvReadKind = "now" | "random" | "fresh-id" | "prefers-dark";
+export type EnvReadKind = "now" | "random" | "fresh-id" | "effect-id" | "prefers-dark";
 
-/** One environment read and what it answered (runtime.md §10.5.1). */
+/** One environment read and what it answered. */
 export type EnvRead = { kind: EnvReadKind; value: unknown };
 
-/**
- * What the runtime was doing when a panic was reported (docs/spec/runtime.md
- * §10.5.1). Emitted callsites today are `reducer`, `tile-render`, `hydrate`
- * and `capability`; `effect` and `unknown` stay reserved values so consumers
- * can exhaustive-switch without a fallthrough case as future callsites are
- * wired in.
- *
- * `capability` is the one category for something nothing threw: a refused
- * effect (§10.4.2) is a program that cannot work rather than a caught error,
- * so its record carries no `stack` and no `cause`.
- */
 export type PanicCategory =
   | "reducer"
   | "effect"
   | "capability"
   | "tile-render"
   | "hydrate"
+  /** A throw while the route the app mounts at was resolved. */
+  | "route"
+  /** A throw computing a slot's initial value, which the mount reports. */
+  | "slot"
+  /** Replay's own: a bound control's write it cannot make again. No recorded step carries it. */
+  | "bind"
   | "unknown";
 
-/**
- * One link in a flattened `Error.cause` chain. Only shape sufficient to trace
- * root cause across a devtools / `kumiki replay` session — no runtime object
- * references, so it round-trips through JSON without loss.
- */
 export type PanicCauseLink = { message: string; stack?: string };
 
 export type EpisodeStep =
@@ -72,13 +38,20 @@ export type EpisodeStep =
       name: string;
       "slot-diffs": SlotDiff[];
       emits: string[];
-      /**
-       * What the reducer body read from the environment while it ran, in the
-       * order it asked. Omitted when the body read nothing — which is most
-       * reducers, and keeps a log written before this field existed identical
-       * to one written now.
-       */
       "env-reads"?: EnvRead[];
+      ts: number;
+    }
+  | {
+      kind: "bind";
+      /** The slot a bound control wrote. */
+      slot: string;
+      /** Where in that slot, for a control bound through a path; absent for the slot itself. */
+      path?: BindSegment[];
+      /** What the control wrote, at `path`: the last of `writes`, where several joined. */
+      value: unknown;
+      /** Every write that joined into the step, in order; absent on a write of its own. */
+      writes?: JoinedWrite[];
+      "slot-diffs": SlotDiff[];
       ts: number;
     }
   | { kind: "effect-start"; name: string; args: unknown; ts: number }
@@ -87,9 +60,23 @@ export type EpisodeStep =
       name: string;
       result: "ok" | "err";
       value: unknown;
+      /**
+       * Which of the episode's `effect-start` steps of `name` this answers, counting from 0, when
+       * an earlier one still waits for its outcome: two emits of one effect can settle in either
+       * order, and the step names neither.
+       */
+      answers?: number;
       ts: number;
     }
-  | { kind: "effect-cancel"; targetId: string; ts: number }
+  | {
+      kind: "effect-cancel";
+      targetId: string;
+      /** An `http.cancel` that found nothing to release; absent on a cancel that did release. */
+      released?: false;
+      /** As on `effect-end`, for a cancel that releases an emit's `effect-start`. */
+      answers?: number;
+      ts: number;
+    }
   | {
       kind: "signal-update";
       "dirty-slots": string[];
@@ -101,32 +88,29 @@ export type EpisodeStep =
       message: string;
       /** Human-readable source label (`reducer "addTodo"`, `"render"`, ...). */
       location?: string;
-      /**
-       * The reducer whose body threw, when the throw came from one. Present so
-       * a replay can key the step's `env-reads` the same way it keys a
-       * completed `reducer` step's — a panic step's `location` is prose.
-       */
+      /** The tile a render panic is attributed to; absent where none is known, and on any other. */
+      tile?: string;
       name?: string;
-      /**
-       * What that body read from the environment before it threw. Without it,
-       * the episode a user attaches to a bug report — the one that crashed —
-       * is the one a replay re-rolls its way past (§10.5.1).
-       */
       "env-reads"?: EnvRead[];
       /** `Error.stack` of the caught throw, when available. */
       stack?: string;
-      /** Flattened `Error.cause` chain, root-most first. Omitted when empty. */
+      /** Flattened `Error.cause` chain, nearest cause first. Omitted when empty. */
       cause?: PanicCauseLink[];
-      /**
-       * What the runtime was doing when the panic was reported. For
-       * `capability` that is a refusal rather than a caught throw, so the step
-       * carries no `stack` and no `cause`. Omitted in episode logs written
-       * before this field existed; readers should treat absence as
-       * {@link PanicCategory} `"unknown"`.
-       */
       category?: PanicCategory;
+      /** An `error-boundary` caught it; absent on every other panic step. */
+      handled?: boolean;
       ts: number;
     };
+
+export type PanicStep = Extract<EpisodeStep, { kind: "panic" }>;
+
+/**
+ * A panic step nothing handled. A step without `handled` counts as unhandled, so a log written
+ * before the field existed still reports every panic.
+ */
+export function isUnhandledPanic(step: EpisodeStep): step is PanicStep & { handled?: false } {
+  return step.kind === "panic" && step.handled !== true;
+}
 
 export type EpisodeStatus = "completed" | "panic" | "cancelled" | "ongoing";
 
@@ -135,13 +119,15 @@ export type Episode = {
   trigger: EpisodeTrigger;
   steps: EpisodeStep[];
   status: EpisodeStatus;
+  /**
+   * On an `ssr.hydrate` bootstrap only: the standard effects its chain emitted, in order. The server
+   * pass runs none of them, so the page that hydrates it does.
+   */
+  deferred?: DeferredEmit[];
 };
 
-/**
- * Minimal localStorage shape — `globalThis.localStorage` satisfies it. Spelt out
- * as an interface so tests can inject a Map-backed double without touching the
- * real browser storage.
- */
+export type DeferredEmit = { effect: string; args: unknown[] };
+
 export type EpisodeLocalStorage = {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -149,13 +135,8 @@ export type EpisodeLocalStorage = {
 };
 
 export type EpisodeLoggerOptions = {
-  /** In-memory ring buffer cap (§10.5.2, default 100). */
+  /** In-memory ring buffer cap, default 100. */
   memoryMax?: number;
-  /**
-   * Off by default. happy-dom / SSR / Web-Component shadow contexts often have
-   * no usable `localStorage`, so the runtime stays passive unless the host
-   * mount opts in explicitly.
-   */
   localStorage?: boolean;
   localStorageMax?: number;
   localStorageKey?: string;
@@ -167,27 +148,56 @@ export type EpisodeLoggerOptions = {
   now?: () => number;
   /** Test seam — ULID-shape default. */
   idGen?: () => string;
+  /**
+   * Handed each episode as it commits, in the order episodes commit: at once, even while one begun
+   * before it still waits on an effect. A `bind` episode is handed again, under the same `id`, for
+   * each write that joins it ({@link EpisodeLogger.recordBind}).
+   */
+  onCommit?: (ep: Episode) => void;
+  /**
+   * Handed each episode once, in the order its trigger began, once it and every episode begun
+   * before it have committed. Each episode after one that still waits is held until it commits, and
+   * a `bind` episode until no write can join it. A hook that throws keeps no other episode from
+   * being handed over: the commit rethrows its first throw.
+   */
   onEpisode?: (ep: Episode) => void;
 };
 
+/** A write a bound control made, as {@link EpisodeLogger.recordBind} journals it. */
+export type BindWrite = {
+  /** The control that wrote: the event a choice writes on is `change`, the rest `input`. */
+  control: Element;
+  slot: string;
+  /** Where in the slot, for a control bound through a path; absent or empty for the slot itself. */
+  path?: readonly BindSegment[] | undefined;
+  /** What the control wrote, at `path`. */
+  written: unknown;
+  /** The whole slot before the write. */
+  before: unknown;
+  /** The whole slot after it. */
+  after: unknown;
+  /** The slot is `volatile`: the write is not journalled. */
+  volatile?: boolean | undefined;
+};
+
+/** An episode the ring holds, and its place among the episodes its logger opened. */
+type Kept = { seq: number; ep: Episode };
+
+/**
+ * The `bind` episode later writes can still join: the slot before its first write and after its
+ * last, what that last one wrote, and every write so far.
+ */
+type BindRun = {
+  readonly kept: Kept;
+  readonly before: unknown;
+  after: unknown;
+  written: unknown;
+  writes: JoinedWrite[];
+};
+
 export type EpisodeLogger = {
-  /**
-   * Open a new episode for `trigger` and make it the current target of every
-   * `record*` call. Returns the episode id (`ep_<ULID>`) so callers can stash
-   * it across async boundaries if needed.
-   */
   beginTrigger(t: Omit<EpisodeTrigger, "ts"> & { ts?: number }): string;
-  /**
-   * Close the currently open episode. If at least one effect dispatched during
-   * the episode is still in flight, the episode stays `ongoing` and commits
-   * when its last `recordEffectEnd` fires.
-   */
   endTrigger(): void;
-  /**
-   * Append a `{kind: "reducer", ...}` step to the open episode. `envReads` is
-   * what the body read from the environment (§10.5.1); an empty or absent list
-   * writes no `env-reads` field.
-   */
   recordReducer(
     name: string,
     slotDiffs: SlotDiff[],
@@ -195,115 +205,71 @@ export type EpisodeLogger = {
     envReads?: readonly EnvRead[],
   ): void;
   /**
-   * Append a `{kind: "effect-start", ...}` step. The returned token lets the
-   * caller hand the matching `effect-end` back to the SAME episode, even after
-   * the synchronous handler has already returned.
+   * Journal a write a bound control made, once the slot has taken it, as an episode of its own
+   * that commits as it opens. A write that follows it to the same place, on the same event and with
+   * no episode begun in between, joins it: the episode keeps the slot's `before` and takes the new
+   * write's `value` and `after`. A write to a `volatile` slot is not journalled.
    */
+  recordBind(write: BindWrite): void;
+  /**
+   * Let no further write join the newest `bind` episode, and hand it to `onEpisode`. Beginning
+   * another episode does the same; an app's dispose calls this, since nothing follows it.
+   */
+  endBindRun(): void;
   recordEffectStart(name: string, args: unknown): string;
   /**
-   * Append a `{kind: "effect-end", ...}` step to the episode identified by
-   * `token` (or, as a fallback, the currently open episode), and push that
-   * episode back into focus so the `.ok` / `.err` reducer chain that runs
-   * next records its steps on the SAME episode (spec §10.5.1 keeps the whole
-   * causal chain from one trigger together). The returned function must be
-   * called once the chain is done — it pops the episode and commits if it
-   * was the last outstanding effect.
+   * Record a request's `effect-end` on the episode that claimed its `effect-start`, or on the open
+   * one when no request in flight has `token`, and open the scope its result runs in, where that
+   * episode is the open one. The call handed back closes the scope and settles the episode.
    */
   recordEffectEnd(token: string, name: string, result: "ok" | "err", value: unknown): () => void;
   /**
-   * Append a `{kind: "effect-cancel", ...}` step to the open episode. Used by
-   * the dispatcher's `http.cancel` branch (spec http.md §6.4) so the trace
-   * carries both the cancel intent AND the cancelled effect's `.err`
-   * (`message: "aborted"`) — without the cancel step the `.err` looks like a
-   * generic network failure. For a deferred-policy launch (debounce) that
-   * was claimed at dispatch time but never actually fired, see the sibling
-   * `cancelPendingEffect` — that one resolves the originating episode by
-   * `token` and settles its `pending` counter, which `recordEffectCancel`
-   * deliberately does not do.
+   * Record, on the open episode, what an `http.cancel` emit named and whether anything was
+   * `released`, by default something was.
    */
-  recordEffectCancel(targetId: string): void;
+  recordEffectCancel(targetId: string, released?: boolean): void;
   /**
-   * Cancel a pending effect-start that was claimed (token + step) at dispatch
-   * time but whose `launch` never actually fired. Used by the dispatcher
-   * (spec §10.5.1) for debounce timers that were replaced before firing, by
-   * `dispose()` draining still-pending debounces at unmount, by the
-   * `http.cancel` branch when it clears a pending debounce timer, and by
-   * `launch`'s capability early-return so a missing `cap` doesn't strand the
-   * originating episode. We resolve the token to its originating episode,
-   * append an `effect-cancel` step there, decrement that episode's `pending`
-   * counter, and `settle` it so a `closedAwaiting` episode commits. Unknown
-   * tokens are a silent no-op. Distinct from `recordEffectCancel` (which
-   * annotates the CURRENT top episode, leaves `inflight` intact, and relies
-   * on the subsequent AbortError to commit the cancelled episode).
+   * Release the request `token` names without a result: record `effect-cancel` (`targetId = name`)
+   * on the episode that claimed its `effect-start`, and settle that episode. Called for a claimed
+   * launch dropped before it ran, and after `recordEffectEnd` threw for `token`; when that
+   * `effect-end` was recorded before the throw, close the scope it returned instead. Any other
+   * token is ignored. What committing the episode throws goes on to the caller.
    */
   cancelPendingEffect(token: string, name: string): void;
   /** Append a `{kind: "signal-update", ...}` step to the open episode. */
   recordSignalUpdate(dirtySlots: string[], bindsUpdated?: string[]): void;
-  /**
-   * Record a panic; the episode commits with `status = "panic"`. The `info`
-   * object is written as-is to the `panic` step (except for the `ts`, which the
-   * logger stamps). `stack` / `cause` / `category` are optional so callers on
-   * older paths (or ad-hoc tests) can keep passing only `{message, location?}`.
-   *
-   * `token` names the episode that claimed an `effect-start`, resolved the
-   * same way `recordEffectEnd` resolves it and falling back to the episode in
-   * focus. A deferred-policy launch (debounce, queue) fires from a timer or a
-   * promise tail, long after `endTrigger` balanced out, so the stack is empty
-   * and only the token can say which episode the panic belongs to (§10.5.1).
-   *
-   * Returns the id of the episode the step landed on, or `undefined` when
-   * there was none — which is the id `PanicInfo.episode-id` must carry, by
-   * construction rather than by a second lookup that could name a different
-   * episode.
-   */
   recordPanic(
     info: {
       message: string;
       location?: string | undefined;
+      tile?: string | undefined;
       stack?: string | undefined;
       cause?: PanicCauseLink[] | undefined;
       category?: PanicCategory | undefined;
       /** The reducer that threw, when the throw came from a reducer body. */
       name?: string | undefined;
-      /** What that body read from the environment before it threw (§10.5.1). */
+      /** What that body read from the environment before it threw. */
       envReads?: readonly EnvRead[] | undefined;
+      /** An `error-boundary` caught it; the step carries `handled: true` only when this is `true`. */
+      handled?: boolean | undefined;
     },
     token?: string,
   ): string | undefined;
-  /**
-   * Inject an already-completed episode at the tail of the memory ring (and
-   * the localStorage mirror, when enabled). Used by SSR hydration to seat
-   * the server-side bootstrap episode (`trigger.kind = "ssr.hydrate"`) on
-   * the client logger BEFORE any client-opened episode runs, so
-   * `list()[0]` reflects the SSR causal chain (§10.5.1 + §10.6.2). Does not
-   * touch the trigger stack — bootstrap episodes are externally finalised.
-   */
   ingestBootstrap(ep: Episode): void;
-  /** Snapshot of currently retained episodes (oldest first). */
+  /** Snapshot of currently retained episodes, in the order their triggers began. */
   list(): Episode[];
-  /**
-   * True when at least one episode is in focus (`beginTrigger` not yet matched
-   * by `endTrigger`, or `recordEffectEnd`'s scope is open). The runtime uses
-   * this to decide whether the next `applyReducer` should auto-open a new
-   * episode or join the existing one.
-   */
   hasOpenEpisode(): boolean;
-  /**
-   * The id of the episode currently in focus, or `undefined` when none is —
-   * the same question `hasOpenEpisode` answers, with the answer a caller can
-   * name. `PanicInfo.episode-id` (lifecycle.md §7.2.3) is what needs it: a
-   * panic is the one event a program is handed while the episode that produced
-   * it is still open, and the id is its join to what `kumiki replay` reads.
-   */
   currentId(): string | undefined;
 };
 
-/**
- * Cryptographically-uninteresting ULID-ish ids (`ep_<26-char-Crockford>`). We
- * only need lexicographically-sortable, collision-resistant-enough strings; the
- * MCP `kumiki_episode` reader matches by exact string so format stability is
- * what matters, not entropy.
- */
+/** The event a bound control writes on: `change` for a choice (a select, a box, a radio), `input` for the rest. */
+function bindTrigger(control: Element): "ui.input" | "ui.change" {
+  const type = (control as HTMLInputElement).type;
+  return control.tagName === "SELECT" || type === "checkbox" || type === "radio"
+    ? "ui.change"
+    : "ui.input";
+}
+
 function defaultIdGen(): () => string {
   const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
   let lastTs = 0;
@@ -345,14 +311,60 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
   const now = opts.now ?? (() => Date.now());
   const idGen = opts.idGen ?? defaultIdGen();
 
-  const memory: Episode[] = [];
+  const memory: Kept[] = [];
   const stack: Episode[] = [];
   /** Effect-end attribution by token — survives across async boundaries. */
   const inflight = new Map<string, Episode>();
+  /**
+   * The scope each recorded `effect-end` opened, by token, until it closes. `cancelPendingEffect`
+   * closes one whose caller never got it back, as when a logger wrapping this one throws after it.
+   */
+  const ending = new Map<string, () => void>();
   /** Per-episode count of effect-starts whose effect-end has not landed yet. */
   const pending = new Map<Episode, number>();
+  /**
+   * Per episode and effect, how many `effect-start`s it has recorded, and the tokens of those still
+   * waiting for an outcome, in the order they started.
+   */
+  const starts = new WeakMap<Episode, Map<string, { count: number; waiting: string[] }>>();
+  /** Each waiting token's effect, and the place of its `effect-start` among that effect's. */
+  const startOf = new Map<string, { name: string; place: number }>();
+
+  /**
+   * What an outcome for `token` carries to say which `effect-start` it answers: nothing when that
+   * is the earliest of its effect still waiting, as a reader pairs an outcome by default. The start
+   * no longer waits.
+   */
+  function answering(ep: Episode, token: string): { answers?: number } {
+    const start = startOf.get(token);
+    startOf.delete(token);
+    const waiting = start && starts.get(ep)?.get(start.name)?.waiting;
+    const at = waiting?.indexOf(token) ?? -1;
+    if (!start || !waiting || at < 0) return {};
+    waiting.splice(at, 1);
+    return at === 0 ? {} : { answers: start.place };
+  }
   /** Episodes whose `endTrigger` fired while effects were still in flight. */
   const closedAwaiting = new Set<Episode>();
+  /** Each opened episode's place, until it commits. */
+  const openedAs = new Map<Episode, Kept>();
+  let opened = 0;
+  /**
+   * With `onEpisode` only: the opened episodes it has not been handed yet, in the order their
+   * triggers began, and those of them that have committed. One that commits while an earlier one
+   * still waits on an effect waits behind it, so a file appended from the hook lists the triggers
+   * in the order they came without inserting a line. Without the hook nothing waits here, so an
+   * effect that never settles keeps no later episode alive once the ring has dropped it.
+   */
+  const unsent: Kept[] = [];
+  const held = new Set<Kept>();
+  /** Always the episode opened last, since opening one ends the run. */
+  let bindRun: BindRun | null = null;
+  /**
+   * What `onEpisode` threw as an episode began and ended the run before it, until the next commit
+   * rethrows it: a throw from the trigger's beginning would cost that trigger its episode.
+   */
+  const owed: unknown[] = [];
 
   function topEpisode(): Episode | null {
     return stack.length > 0 ? (stack[stack.length - 1] as Episode) : null;
@@ -360,7 +372,7 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
 
   function persistLocalStorage(): void {
     if (!useLs || !lsImpl) return;
-    let slice = memory.slice(Math.max(0, memory.length - lsMax));
+    let slice = memory.slice(Math.max(0, memory.length - lsMax)).map((kept) => kept.ep);
     let raw = JSON.stringify(slice);
     while (raw.length > lsBytes && slice.length > 1) {
       slice = slice.slice(1);
@@ -373,12 +385,81 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
     }
   }
 
-  function commit(ep: Episode): void {
-    if (ep.status === "ongoing") ep.status = "completed";
-    memory.push(ep);
+  function open(ep: Episode): Kept {
+    letBindRunGo();
+    const kept: Kept = { seq: opened++, ep };
+    openedAs.set(ep, kept);
+    if (opts.onEpisode) unsent.push(kept);
+    return kept;
+  }
+
+  function hand(hook: (ep: Episode) => void, ep: Episode, thrown: unknown[]): void {
+    try {
+      hook(ep);
+    } catch (error) {
+      thrown.push(error);
+    }
+  }
+
+  /** Hand `onEpisode` each episode that has nothing before it left to wait for. */
+  function release(kept: Kept, thrown: unknown[]): void {
+    const onEpisode = opts.onEpisode;
+    if (!onEpisode) return;
+    held.add(kept);
+    for (let head = unsent[0]; head !== undefined && held.delete(head); head = unsent[0]) {
+      unsent.shift();
+      hand(onEpisode, head.ep, thrown);
+    }
+  }
+
+  /**
+   * The run a write at `trigger` joins. A slot that no longer holds what the run left was written
+   * with nothing journalled, as a host's `setSlot` does, and that write is not the control's.
+   */
+  function joinable(trigger: EpisodeTrigger, before: unknown): BindRun | null {
+    const last = bindRun?.kept.ep.trigger;
+    return last?.kind === trigger.kind &&
+      last.target === trigger.target &&
+      Object.is(bindRun?.after, before)
+      ? bindRun
+      : null;
+  }
+
+  function letBindRunGo(): void {
+    // Again while there is one: the hook a run is handed to can itself cause a bound write.
+    while (bindRun) {
+      const { kept } = bindRun;
+      bindRun = null;
+      release(kept, owed);
+    }
+  }
+
+  function rethrowFirst(thrown: unknown[]): void {
+    if (thrown.length > 0) throw thrown[0];
+  }
+
+  /** Put an opened episode in the ring at its trigger's place, and hand it to `onCommit`. */
+  function keep(ep: Episode, thrown: unknown[]): Kept {
+    const kept = openedAs.get(ep);
+    if (!kept) throw new Error(`episode ${ep.id} committed without being opened`);
+    openedAs.delete(ep);
+    const at = memory.reduce((i, m, k) => (m.seq < kept.seq ? k + 1 : i), 0);
+    memory.splice(at, 0, kept);
     while (memory.length > memoryMax) memory.shift();
     persistLocalStorage();
-    opts.onEpisode?.(ep);
+    if (opts.onCommit) hand(opts.onCommit, ep, thrown);
+    return kept;
+  }
+
+  function store(ep: Episode): void {
+    const thrown = owed.splice(0);
+    release(keep(ep, thrown), thrown);
+    rethrowFirst(thrown);
+  }
+
+  function commit(ep: Episode): void {
+    if (ep.status === "ongoing") ep.status = "completed";
+    store(ep);
   }
 
   function settle(ep: Episode): void {
@@ -398,6 +479,9 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
       if (t.target !== undefined) trigger.target = t.target;
       if (t.payload !== undefined) trigger.payload = t.payload;
       const ep: Episode = { id: idGen(), trigger, steps: [], status: "ongoing" };
+      // Opened first: that ends the typing before it, and what the hook then journals is not this
+      // episode's.
+      open(ep);
       stack.push(ep);
       return ep.id;
     },
@@ -423,19 +507,53 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
         ts: now(),
       });
     },
+    recordBind({ control, slot, path = [], written, before, after, volatile }) {
+      if (volatile) return;
+      const ts = now();
+      const trigger = { kind: bindTrigger(control), target: bindLabel(slot, path), ts };
+      const run = joinable(trigger, before);
+      const writes = run ? [...run.writes, joinedWrite(written, run.written)] : [];
+      const step: EpisodeStep = {
+        kind: "bind",
+        slot,
+        ...(path.length > 0 ? { path: [...path] } : {}),
+        value: written,
+        ...(run ? { writes } : {}),
+        "slot-diffs": [{ name: slot, before: run ? run.before : before, after }],
+        ts,
+      };
+      if (run) {
+        Object.assign(run, { after, written, writes });
+        run.kept.ep = { ...run.kept.ep, steps: [step] };
+        persistLocalStorage();
+        const thrown = owed.splice(0);
+        if (opts.onCommit) hand(opts.onCommit, run.kept.ep, thrown);
+        rethrowFirst(thrown);
+        return;
+      }
+      // Committed as it opens: a bind runs no reducer and emits nothing, so nothing of its own
+      // follows it.
+      const ep: Episode = { id: idGen(), trigger, steps: [step], status: "completed" };
+      bindRun = { kept: open(ep), before, after, written, writes: [{ value: written }] };
+      const thrown = owed.splice(0);
+      keep(ep, thrown);
+      rethrowFirst(thrown);
+    },
+    endBindRun() {
+      letBindRunGo();
+      rethrowFirst(owed.splice(0));
+    },
     recordEffectStart(name, args) {
       const ep = topEpisode();
-      // No open episode = no causal home for this start. Returning a fresh
-      // `idGen()` here would hand the caller a phantom token that is never
-      // resolvable via `inflight`, so the matching `recordEffectEnd` /
-      // `cancelPendingEffect` would silently no-op and the invariant
-      // violation (dispatcher fired a `recordEffectStart` from outside any
-      // open episode) would be unobservable. Empty string makes that case
-      // explicit at the dispatcher seam, which treats `""` as "no episode
-      // attribution".
       if (!ep) return "";
       const token = idGen();
       ep.steps.push({ kind: "effect-start", name, args, ts: now() });
+      const byName = starts.get(ep) ?? new Map<string, { count: number; waiting: string[] }>();
+      starts.set(ep, byName);
+      const started = byName.get(name) ?? { count: 0, waiting: [] };
+      byName.set(name, started);
+      startOf.set(token, { name, place: started.count++ });
+      started.waiting.push(token);
       inflight.set(token, ep);
       pending.set(ep, (pending.get(ep) ?? 0) + 1);
       return token;
@@ -443,33 +561,54 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
     recordEffectEnd(token, name, result, value) {
       const ep = inflight.get(token) ?? topEpisode();
       if (!ep) return () => {};
+      // Read before anything changes, so a clock that throws leaves the request in flight, where
+      // `cancelPendingEffect` can still release it.
+      const ts = now();
       inflight.delete(token);
-      ep.steps.push({ kind: "effect-end", name, result, value, ts: now() });
+      ep.steps.push({ kind: "effect-end", name, result, value, ...answering(ep, token), ts });
       stack.push(ep);
       let exited = false;
-      return () => {
+      const exit = (): void => {
         if (exited) return;
         exited = true;
+        ending.delete(token);
         const idx = stack.lastIndexOf(ep);
         if (idx >= 0) stack.splice(idx, 1);
         const count = pending.get(ep) ?? 0;
         if (count > 0) pending.set(ep, count - 1);
         settle(ep);
       };
+      if (token !== "") ending.set(token, exit);
+      return exit;
     },
-    recordEffectCancel(targetId) {
+    recordEffectCancel(targetId, released = true) {
       const ep = topEpisode();
       if (!ep) return;
-      ep.steps.push({ kind: "effect-cancel", targetId, ts: now() });
+      ep.steps.push({
+        kind: "effect-cancel",
+        targetId,
+        ...(released ? {} : { released }),
+        ts: now(),
+      });
     },
     cancelPendingEffect(token, name) {
       const ep = inflight.get(token);
-      if (!ep) return;
+      if (!ep) {
+        // Not in flight: its `effect-end` was recorded, or it was released already. Close the scope
+        // that end opened, if it is still open.
+        ending.get(token)?.();
+        return;
+      }
       inflight.delete(token);
-      ep.steps.push({ kind: "effect-cancel", targetId: name, ts: now() });
-      const count = pending.get(ep) ?? 0;
-      if (count > 0) pending.set(ep, count - 1);
-      settle(ep);
+      // Settled even when the clock throws: nothing would release the request again.
+      try {
+        const pairing = answering(ep, token);
+        ep.steps.push({ kind: "effect-cancel", targetId: name, ...pairing, ts: now() });
+      } finally {
+        const count = pending.get(ep) ?? 0;
+        if (count > 0) pending.set(ep, count - 1);
+        settle(ep);
+      }
     },
     recordSignalUpdate(dirtySlots, bindsUpdated) {
       const ep = topEpisode();
@@ -482,16 +621,15 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
       });
     },
     ingestBootstrap(ep) {
-      memory.push(ep);
-      while (memory.length > memoryMax) memory.shift();
-      persistLocalStorage();
-      opts.onEpisode?.(ep);
+      open(ep);
+      store(ep);
     },
     recordPanic(info, token) {
       const ep = (token !== undefined ? inflight.get(token) : undefined) ?? topEpisode();
       if (!ep) return undefined;
       const step: EpisodeStep = { kind: "panic", message: info.message, ts: now() };
       if (info.location !== undefined) step.location = info.location;
+      if (info.tile !== undefined) step.tile = info.tile;
       if (info.name !== undefined) step.name = info.name;
       if (info.envReads !== undefined && info.envReads.length > 0) {
         step["env-reads"] = info.envReads.slice();
@@ -499,12 +637,13 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
       if (info.stack !== undefined) step.stack = info.stack;
       if (info.cause !== undefined && info.cause.length > 0) step.cause = info.cause;
       if (info.category !== undefined) step.category = info.category;
+      if (info.handled === true) step.handled = true;
       ep.steps.push(step);
       ep.status = "panic";
       return ep.id;
     },
     list() {
-      return memory.slice();
+      return memory.map((kept) => kept.ep);
     },
     hasOpenEpisode() {
       return stack.length > 0;

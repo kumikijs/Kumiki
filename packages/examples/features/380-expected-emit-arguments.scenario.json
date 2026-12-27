@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {
+      "label": "nothing is written before a click",
+      "expect": { "noErrors": true, "state": { "shown": "idle" }, "domIncludes": ["shown: idle"] }
+    },
+    {
+      "label": "Save emits save with its one argument, and its ok reducer runs",
+      "do": { "click": "#save" },
+      "expect": { "noErrors": true, "state": { "shown": "saved" }, "domIncludes": ["shown: saved"] }
+    },
+    {
+      "label": "Wipe emits wipe with no argument, and its ok reducer runs",
+      "do": { "click": "#wipe" },
+      "expect": { "noErrors": true, "state": { "shown": "wiped" }, "domIncludes": ["shown: wiped"] }
+    }
+  ]
+}

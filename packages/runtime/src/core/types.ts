@@ -1,0 +1,771 @@
+import type { Episode, EpisodeLogger } from "../episode.ts";
+import type { createNavigation } from "../navigation.ts";
+import type { reconcileKeyed } from "./keyed-children.ts";
+import type { PanicRecord } from "./panic.ts";
+import type { BindSegment, PathSegment } from "./path.ts";
+import type { reportRejectedBatch } from "./refinement.ts";
+import type { RenderPanic } from "./rendering.ts";
+import type { RefusedWrite, SlotMeta } from "./slot-write.ts";
+import type { TileElementMap } from "./tile-ctx.ts";
+
+export type SsrSnapshot = Record<string, unknown>;
+
+export type RefinementCheck = (v: unknown) => boolean;
+
+export type EventHandler = (el: Record<string, unknown>) => void;
+
+export type TileNode = (
+  | { kind: "page" | "column" | "row" | "card" | "box"; children: TileNode[]; props?: TileProps }
+  | { kind: "heading" | "text"; text: string; props?: TileProps }
+  | {
+      kind: "button";
+      text: string;
+      /** `loading`, `disabled` and `variant` live here — see `applyButtonState`. */
+      props?: TileProps;
+      type?: string;
+    }
+  | {
+      kind: "input";
+      props?: TileProps;
+      bind?: string;
+      bindPath?: BindSegment[];
+      parse?: BindReader;
+      value?: string;
+      type?: string;
+      placeholder?: string;
+      id?: string;
+      accept?: string;
+      multiple?: boolean;
+      min?: string;
+      max?: string;
+      step?: string;
+      pattern?: string;
+    }
+  | {
+      kind: "textarea";
+      props?: TileProps;
+      bind?: string;
+      bindPath?: BindSegment[];
+      value?: string;
+      rows?: number;
+      placeholder?: string;
+      id?: string;
+    }
+  | {
+      kind: "check";
+      checked: boolean;
+      props?: TileProps;
+      bind?: string;
+      bindPath?: BindSegment[];
+    }
+  | {
+      kind: "switch";
+      checked: boolean;
+      props?: TileProps;
+      bind?: string;
+      bindPath?: BindSegment[];
+    }
+  | { kind: "spinner"; props?: TileProps }
+  | { kind: "skeleton"; props?: TileProps }
+  | { kind: "form"; children: TileNode[]; props?: TileProps }
+  | { kind: "label"; text: string; props?: TileProps }
+  | {
+      kind: "link";
+      text: string;
+      to: string;
+      /** The reducer to dispatch when the link enters the viewport. */
+      prefetch?: string;
+      /** The payload that reducer's `$el` / `$event` binding receives. */
+      prefetchArgs?: Record<string, unknown>;
+      props?: TileProps;
+    }
+  | { kind: "markdown"; text: string; props?: TileProps }
+  | { kind: "image"; src: string; props?: TileProps }
+  | { kind: "icon"; name: string; props?: TileProps }
+  | {
+      kind: "select";
+      props?: TileProps;
+      bind?: string;
+      bindPath?: BindSegment[];
+      value?: unknown;
+      options?: Array<{ label: unknown; value: unknown }>;
+      placeholder?: string;
+    }
+  | {
+      kind: "radio";
+      props?: TileProps;
+      group?: string;
+      value?: unknown;
+      selected?: boolean;
+      bind?: string;
+      bindPath?: BindSegment[];
+    }
+  | {
+      kind: "grid" | "stack" | "region" | "scroll" | "panel" | "fieldset" | "overlay";
+      children: TileNode[];
+      props?: TileProps;
+    }
+  | { kind: "divider"; props?: TileProps }
+  | { kind: "code"; text: string; lang?: string; props?: TileProps }
+  | { kind: "video"; src?: string; controls?: boolean; autoplay?: boolean; props?: TileProps }
+  | { kind: "list"; ordered?: boolean; children: TileNode[]; props?: TileProps }
+  | {
+      kind: "list-item" | "table" | "table-head" | "table-body" | "table-row";
+      children: TileNode[];
+      props?: TileProps;
+    }
+  | {
+      kind: "table-cell";
+      children: TileNode[];
+      colspan?: number;
+      rowspan?: number;
+      props?: TileProps;
+    }
+  | {
+      kind: "modal" | "drawer" | "popover";
+      children: TileNode[];
+      open?: boolean;
+      title?: string;
+      side?: string;
+      placement?: string;
+      props?: TileProps;
+    }
+  | { kind: "tooltip"; children: TileNode[]; text?: string; placement?: string; props?: TileProps }
+  | { kind: "toast"; level?: string; text?: string; props?: TileProps }
+  | { kind: "progress"; value?: number; max?: number; props?: TileProps }
+  | {
+      kind: "slider";
+      props?: TileProps;
+      bind?: string;
+      bindPath?: BindSegment[];
+      value?: number;
+      min?: number;
+      max?: number;
+      step?: number;
+    }
+  | {
+      kind: "error";
+      field: string;
+      /** Empty, or absent, for the whole slot. */
+      path?: PathSegment[];
+      props?: TileProps;
+    }
+  | { kind: "route-outlet"; children: TileNode[]; props?: TileProps }
+  | {
+      kind: "details";
+      summary: string;
+      children: TileNode[];
+      open?: boolean;
+      props?: TileProps;
+    }
+  | {
+      kind: "editable";
+      text: string;
+      props?: TileProps;
+      bind?: string;
+      bindPath?: BindSegment[];
+      id?: string;
+    }
+) & {
+  readonly key?: string;
+  /** Siblings with one `alike` may take each other's element; their `key`s still tell them apart. */
+  readonly alike?: string;
+  /** Which child of which written container a node without a `key` is. */
+  readonly place?: string;
+  /** For a node a `for` keys: the row of the loop's list it is, and what the loop shows of it. */
+  readonly row?: { readonly at: string; readonly shown: string };
+};
+
+export type TileProps = Record<string, unknown> & {
+  onClick?: EventHandler;
+  onSubmit?: EventHandler;
+  onChange?: EventHandler;
+  onInput?: EventHandler;
+  onClose?: EventHandler;
+  onKeyDown?: EventHandler;
+  onMouseEnter?: EventHandler;
+  onFocus?: EventHandler;
+  onBlur?: EventHandler;
+  el?: Record<string, unknown>;
+};
+
+export type ReducerSpec = {
+  name: string;
+  selector?: { tile: string; id?: string };
+  event:
+    | { kind: "ui"; ev: "click" | "submit" | "change" | "input" }
+    | { kind: "effect"; effect: string; outcome: "ok" | "err" }
+    | { kind: "timer"; intervalMs: number; name?: string }
+    | { kind: "lifecycle"; name: string };
+  apply: (
+    slots: Record<string, unknown>,
+    payload: Record<string, unknown>,
+  ) => {
+    slots: Record<string, unknown>;
+    emits: EmitSpec[];
+    stopTimers?: string[];
+    rejected?: RefusedWrite[];
+  };
+};
+
+export type EmitSpec = { effect: string; args: unknown[]; key?: string; id?: string };
+
+/**
+ * An `app.init` entry: the emit it makes, or what computing its arguments threw as the app object
+ * was built. The mount reports that throw where it would dispatch the entry.
+ */
+export type InitEntry = EmitSpec | { effect: string; thrown: unknown };
+
+export type EffectSpec = {
+  name: string;
+  cap: string;
+  policy?:
+    | { kind: "latest" }
+    | { kind: "latest-per-key"; keyOf: (input: unknown) => string }
+    | { kind: "queue" }
+    | { kind: "debounce"; ms: number }
+    | { kind: "throttle"; ms: number }
+    | { kind: "once" };
+  retry?:
+    | { kind: "linear"; n: number; ms: number }
+    | { kind: "exponential"; n: number; ms: number; factor: number };
+  invoke: (input: unknown, caps: CapabilityRegistry, signal?: AbortSignal) => Promise<EffectResult>;
+  errText?: (value: unknown) => string;
+  /** Set on an effect declared to fail with an `HttpError`, the only failures a status handler takes. */
+  httpError?: boolean;
+};
+
+export type EffectResult =
+  | { kind: "ok"; value: unknown }
+  | { kind: "err"; value: unknown; final?: boolean };
+
+export type CapabilityProvider = (
+  input: unknown,
+  caps: CapabilityRegistry,
+  signal?: AbortSignal,
+) => Promise<EffectResult> | EffectResult;
+
+export type CapabilityRegistry = {
+  has(cap: string): boolean;
+  /** The host provider registered for `cap` at mount, or undefined. */
+  provider(cap: string): CapabilityProvider | undefined;
+};
+
+export type TileCtx = { render(node: TileNode): HTMLElement };
+
+export type TileRenderer<K extends TileNode["kind"] = TileNode["kind"]> = (
+  node: TileNode & { kind: K },
+  ctx: TileCtx,
+) => HTMLElement;
+
+/** A registry of tile renderers, keyed by `TileNode["kind"]`. */
+export type TileRenderers = { [K in TileNode["kind"]]?: TileRenderer<K> };
+
+export type TilePatcher<K extends TileNode["kind"] = TileNode["kind"]> = (
+  el: HTMLElement,
+  oldNode: TileNode & { kind: K },
+  newNode: TileNode & { kind: K },
+  ctx: TileCtx,
+) => void;
+
+/** A registry of tile patchers, keyed by `TileNode["kind"]`. */
+export type TilePatchers = { [K in TileNode["kind"]]?: TilePatcher<K> };
+
+export type ReconcileFallbackReason = ReconcileFallback["reason"];
+
+export type ReconcileFallback =
+  | { reason: "no-patcher" }
+  | { reason: "child-count-change"; oldCount: number; newCount: number }
+  | { reason: "child-hole"; index: number }
+  | { reason: "child-unmapped"; index: number; childKind: string }
+  | { reason: "wrapped-children"; index: number; childKind: string };
+
+export type NeverEqualCause = "non-plain-object" | "nan" | "function-identity";
+
+/**
+ * Why the id an `http.cancel` named can have named no request, by its effect's name: the app has no
+ * such effect, an emit yields no id of that form under its policy, or no emit ran under its key
+ * while requests under other keys, `running`, are in flight.
+ */
+export type UnmatchableCancel =
+  | { reason: "unknown-effect" | "policy-mismatch"; effect: string }
+  | { reason: "key-never-run"; effect: string; running: string[] };
+
+export type RuntimeDiagnostic =
+  | ({ kind: "unmatchable-cancel"; targetId: string } & UnmatchableCancel)
+  | (DiagnosticSite & { kind: "reconcile-fallback" } & ReconcileFallback)
+  | (DiagnosticSite & {
+      kind: "never-equal-prop";
+      /** Dotted path of the offending field, e.g. `props.at` or a bare `at`. */
+      field: string;
+      cause: NeverEqualCause;
+    });
+
+/** A panic an `error-boundary` caught, at the `tile` its fallback's `PanicInfo.location` names. */
+export type CaughtPanic = { message: string; tile: string };
+
+export type DiagnosticSite = {
+  /** The tile kind the walker was deciding about. */
+  tileKind: string;
+  /** Same identifier the episode log uses: bind path, else key, else kind. */
+  id: string;
+  /** The authored tile this node came from, the outermost when it is the whole tree of several. */
+  tile?: string | undefined;
+};
+
+/**
+ * The standard effects' names. The compiler keys its table of standard effects by this union and
+ * refuses an `effect` declared under one: the installer writes over it at mount.
+ */
+export type BuiltinEffectName =
+  | "navigate"
+  | "navigate-replace"
+  | "navigate-back"
+  | "scroll-to"
+  | "toast"
+  | "confirm"
+  | "log";
+
+/**
+ * What an installer writes `app.effects` through, so it can register a standard effect only under
+ * its own name.
+ */
+export type BuiltinEffects = { [N in BuiltinEffectName]?: EffectSpec & { name: N } };
+
+/** Mount-internal navigation handles handed to builtin-effect installers. */
+export type NavContext = {
+  navigate: (path: string, replace: boolean) => void;
+  back: () => void;
+};
+
+export type BuiltinInstaller = (app: AppShape, nav: NavContext) => void;
+
+/**
+ * A `confirm` modal hands over how to close it unanswered and gets back how to settle by its
+ * answer the move it holds. It calls this as it opens, inside the dispatch of its `confirm`, which
+ * is how the seam tells whose `confirm` it is: one a leave guard of a move emitted holds that move
+ * until it is answered or a navigation replaces the move; any other, even one another reducer
+ * opens while the guards run, gets nothing, so its answer settles no move.
+ */
+export type HoldLeave = (close: () => void) => ((outcome: "yes" | "no") => void) | undefined;
+
+/**
+ * A `confirm` modal hands over how to close it unanswered, and a toast how to take it away, so
+ * disposing the app closes it; each gets back what to call once it has closed.
+ */
+export type CloseOnDispose = (close: () => void) => () => void;
+
+export type RoutingImpl = {
+  /**
+   * Every path the router takes and answers is below `base`, the path the app is served under.
+   * `routes` say whether a page outside it is one the app is not at.
+   */
+  createRouter(
+    mode: "history" | "memory" | undefined,
+    initialPath?: string,
+    base?: string,
+    routes?: AppShape["routes"],
+  ): Router;
+  parseLocation(routes: AppShape["routes"], loc: LocationLike): ParsedRoute;
+  /** The `/404` route at a location, which `parseLocation` reads for one no entry takes. */
+  notFound(loc: LocationLike): ParsedRoute;
+  matchPattern(pattern: string, path: string): Record<string, string> | null;
+  findRedirect(routes: AppShape["routes"], loc: LocationLike): string | null;
+  /** The URL a parsed route was read from: its path, query and hash. */
+  href(route: ParsedRoute): string;
+  /** For an in-page jump, what brings the hash's element into view once the page has rendered; `undefined` for any other move. */
+  jump(from: ParsedRoute, to: ParsedRoute, root: Node): (() => void) | undefined;
+  /** Register navigate / navigate-replace / navigate-back / scroll-to on `app.effects`. */
+  installNavEffects(app: AppShape, nav: NavContext): void;
+};
+
+/** What {@link CoreParts.routeEvents} is given of the app whose route reducers it runs. */
+export type RouteEventHost = {
+  app: AppShape;
+  /** The app's slot values, whose `route` is where the app is. */
+  slots: Record<string, unknown>;
+  /**
+   * Runs a reducer. `escaped` takes each throw past its body, which is thrown on without one, and
+   * what the reducer emits is dispatched for `move`.
+   */
+  applyReducer: (
+    reducer: ReducerSpec,
+    payload: Record<string, unknown>,
+    escaped?: (e: unknown) => void,
+    move?: object,
+  ) => void;
+  /** Reports what `reducer` threw past its body as a panic in its body is. */
+  reportFailure: (reducer: ReducerSpec, e: unknown) => void;
+};
+
+export type RouteEvents = {
+  /**
+   * Runs the event's reducers for `route`'s chain while `current()` holds, dispatching what they
+   * emit for `move`, the move leaving `route`, so a dialog one of them opens can hold it.
+   */
+  fire(kind: "enter" | "leave", route: ParsedRoute, current: () => boolean, move?: object): void;
+  /** Hands a render's panic to the `route.error` reducers of where the app is; false when it has none. */
+  fireError(panic: RenderPanic): boolean;
+  /** Whether `route.error` reducers are running: a render waits until they have. */
+  handlingError(): boolean;
+};
+
+/** What {@link CoreParts.startEffects} is given of the app it runs effects for. */
+export type EffectHost = {
+  app: AppShape;
+  providers: Record<string, CapabilityProvider> | undefined;
+  episode: EpisodeLogger | null;
+  onDiagnostic: ((d: RuntimeDiagnostic) => void) | undefined;
+  /** Runs a reducer a result reached; `escaped` takes each throw past its body. */
+  applyReducer: (
+    reducer: ReducerSpec,
+    payload: Record<string, unknown>,
+    escaped: (e: unknown) => void,
+  ) => void;
+  /** Runs `body` as one run of the app: what waits for a run to end waits for all of it. */
+  asRun: (body: () => void) => void;
+  fireAppError: (
+    rec: PanicRecord,
+    location: string,
+    extra?: { name?: string },
+    token?: string,
+  ) => void;
+};
+
+export type EffectRuns = {
+  /**
+   * Takes a reducer's batch before the first of its emits is dispatched: the batch's slot writes
+   * have committed, so a reducer one emit runs can already cancel a later one by the id kept of it.
+   */
+  announce(emits: readonly EmitSpec[]): void;
+  dispatch(emit: EmitSpec): void;
+  /** Runs the app's `init` entries. */
+  init(): void;
+  /** Runs what the server that rendered the page left for it. */
+  resume(deferred: readonly EmitSpec[]): void;
+  dispose(): void;
+};
+
+/** A control with `auto-focus` in a view. It is the same one while a pass patches its element, or rebuilds it where it stood. */
+export type AutoFocusControl = {
+  el: HTMLElement;
+  /** Its tile, its `id` and what it is bound to, whichever row of a list it is in. */
+  what: string;
+  displayed: boolean;
+  /** The elements from the view's root down to `el`, and each one's place in the one before. */
+  chain: readonly Element[];
+  path: readonly number[];
+};
+
+export type PassFocus = {
+  /** The controls with `auto-focus` the pass brought on screen. */
+  shown: readonly AutoFocusControl[];
+  /** The view had the focus as the pass began. */
+  held: boolean;
+};
+
+export type AutoFocusRuns = {
+  /** Call it as a pass over `view` begins, and what it answers once the pass has painted `path`. */
+  beginPass(view: { target: HTMLElement }, hydrating: boolean): (path: string) => PassFocus;
+  /** Takes the passes of one render. */
+  owe(passes: readonly PassFocus[]): void;
+  /** Gives the focus out once no run is under way, so the reducer it runs opens its own episode. */
+  settle(): void;
+  /** Runs `body` as one run of the app, inside any that is under way. */
+  asRun(body: () => void): void;
+  /** Ends the run the mount is. */
+  endMount(): void;
+};
+
+export type MotionImpl = {
+  ensureStyles(app: AppShape): void;
+  /** While on, a freshly built animated tile skips its entry animation (a theme repaint rebuilds them all). */
+  setSettling(on: boolean): void;
+  applyMotion(el: HTMLElement, props?: TileProps): void;
+  applyTransition(el: HTMLElement, props?: TileProps): void;
+  /** Applies another `transition` or `transition-duration` to a tile already on the page. */
+  patchTransition(
+    el: HTMLElement,
+    before: TileProps | undefined,
+    after: TileProps | undefined,
+  ): void;
+  /** Keeps what is animated in `seat` from playing again, as moving it in the page would have it. */
+  settle(seat: HTMLElement): void;
+  /**
+   * Called before a render changes `host`: the tiles in it that are `gone` stay until their
+   * transition has played out. `replaced` is whether something takes a place in the same render.
+   */
+  leave(host: Element, gone: readonly SeatedTile[], replaced: boolean): LeavingTiles;
+  /** Draws in `from.el` what `to.el` holds, where the children of one of the two are none. */
+  swapChildren(from: DrawnTile, to: DrawnTile): void;
+};
+
+/** The element of a tile, its child nodes, and the elements a pass drew nodes as. */
+export type DrawnTile = {
+  readonly el: HTMLElement;
+  readonly children: readonly TileNode[];
+  readonly map: TileElementMap;
+};
+
+/** A tile's element, and what stands in the parent for it: the same one, or a wrapper. */
+export type SeatedTile = {
+  /** What tells it from the parent's other children, before and after a render. */
+  readonly name: string;
+  readonly el: HTMLElement;
+  readonly seat: HTMLElement;
+};
+
+export type LeavingTiles = {
+  /** Whether `node` stands for a tile that plays out, since this render or an earlier one. */
+  holds(node: Node): boolean;
+  /**
+   * Plays them out, once the tiles that `entered` are in place. One that stood where a node `taking`
+   * a place now does is drawn over it.
+   */
+  play(entered: readonly SeatedTile[], taking: readonly Node[]): void;
+};
+
+export type ThemingImpl = {
+  applyInitial(app: AppShape): void;
+  /** Applies the theme again when the app has chosen another since. */
+  reapply(app: AppShape): void;
+};
+
+/**
+ * The parts of a mount an app can do without, each in a runtime module of its own. The package's
+ * `mount` and `mountCore` bring them all; a build made of the runtime's modules hands the core only
+ * those the app uses.
+ */
+export type CoreParts = {
+  /** Used once the app emits an effect. */
+  startEffects: (host: EffectHost) => EffectRuns;
+  /** Used once the app routes: follows the location through the mount's `routing`. */
+  createNavigation: typeof createNavigation;
+  /** Used once a control has an `auto-focus` prop. */
+  startAutoFocus: (isDisposed: () => boolean) => AutoFocusRuns;
+  /** Used once a tile has a `motion` or `transition` prop. */
+  motion: MotionImpl;
+  /** Used once a tile has a style for one of its states. */
+  applyStateStyles: (el: HTMLElement, props: TileProps | undefined, kind: string) => void;
+  /** Used once the app declares a theme. */
+  theming: ThemingImpl;
+  /** Used once the app has a `meta`. */
+  applyAppMeta: (app: AppShape) => void;
+  /** Used once a `page` has a `title`. */
+  titlePages: (app: AppShape, served: boolean) => (tree: TileNode | null) => void;
+  /** Used once a slot is refined. */
+  reportRejectedBatch: typeof reportRejectedBatch;
+  /** Used once sibling tiles have keys, which a `for` gives them as `{key: …}` does. */
+  reconcileKeyed: typeof reconcileKeyed;
+  /** Used once a reducer is on an event the page raises, such as `app.visible`. */
+  listenPageEvents: (app: AppShape, fire: (name: string) => void) => Array<() => void>;
+  /**
+   * Used once a reducer is on a `tile.mount` or a `tile.unmount`: answers what each render hands
+   * its tree, to fire those the render owes. A mount without it runs no reducer on either.
+   */
+  trackTileEvents: (app: AppShape, fire: (name: string) => void) => (tree: TileNode | null) => void;
+  /**
+   * Used once a reducer is on a `route.enter`, a `route.leave` or a `route.error`. A mount without
+   * it runs no reducer on any of them, and shows a render's panic as an app with no `route.error`
+   * does.
+   */
+  routeEvents: (host: RouteEventHost) => RouteEvents;
+};
+
+/** Options accepted by `mount`. */
+export type MountOptions = {
+  /** Host implementations for custom capabilities, keyed by capability name. */
+  providers?: Record<string, CapabilityProvider>;
+  styleRoot?: Document | ShadowRoot;
+  styleHost?: HTMLElement;
+  router?: "history" | "memory";
+  /** Initial path for the memory router (default `"/"`). Ignored in history mode. */
+  initialPath?: string;
+  /**
+   * The path the app is served under, such as `/my-app/`: its routes, links and `navigate`s are
+   * paths below it. Default: {@link AppShape.base}.
+   */
+  base?: string;
+  tiles?: TileRenderers;
+  tilePatchers?: TilePatchers;
+  /** The routing feature module (`routing` from `router.ts`), when the app routes. */
+  routing?: RoutingImpl;
+  /** Built-in effect installers (e.g. `installToast`) this app can emit. */
+  builtins?: BuiltinInstaller[];
+  episodeLogger?: EpisodeLogger | null;
+  onDiagnostic?: (d: RuntimeDiagnostic) => void;
+  /** Told of each panic an `error-boundary` catches, on every render that catches one. */
+  onCaughtPanic?: (panic: CaughtPanic) => void;
+  hostTileKinds?: readonly string[];
+  ssrSnapshot?: SsrSnapshot;
+  bootstrapEpisode?: Episode;
+  hydrate?: boolean;
+  /**
+   * The target holds markup served for this app, such as `renderToString`'s `html`: the first
+   * render replaces it instead of adding the client's tree after it. `hydrate` implies it.
+   */
+  served?: boolean;
+};
+
+export type OutletFill = <T extends TileNode | TileNode[] | null>(tree: T) => T;
+
+export type RouteEntry = {
+  pattern: string;
+  name?: string;
+  tile: (fill?: OutletFill) => TileNode;
+  subRoutes?: Array<RouteEntry | RedirectEntry>;
+  scrollRestoration?: false;
+  /** Set on the page of an app that has no other: a path that no entry matches is this one's. */
+  everyPath?: true;
+};
+
+export type RedirectEntry = { pattern: string; redirectTo: string };
+
+export type ThemeValue = string | number | { [k: string]: ThemeValue };
+
+export type Theme = { [k: string]: ThemeValue };
+
+export type AppShape = {
+  slots: Record<string, SlotMeta>;
+  caps: string[];
+  /** The path the app was built to be served under, where that is not the root of its origin. */
+  base?: string;
+  reducers: ReducerSpec[];
+  effects: Record<string, EffectSpec>;
+  init: InitEntry[];
+  routes?: Array<RouteEntry | RedirectEntry>;
+  http?: {
+    baseUrl?: string;
+    headers?: () => Record<string, string>;
+    on401?: string;
+    on403?: string;
+    on5xx?: string;
+    timeout?: number;
+    credentials?: RequestCredentials;
+  };
+  /** Declared IndexedDB stores, opened on the first indexed-* effect. */
+  indexedDb?: {
+    name: string;
+    version: number;
+    stores: { name: string; key: string; indexes?: string[] }[];
+  };
+  themes?: Record<string, Theme>;
+  /** selected theme name. */
+  themeName?: string | null;
+  icons?: Record<string, string>;
+  /** reusable scoped animations by name (closed-grammar keyframes + timing). */
+  motions?: Record<string, unknown>;
+  /** Document-level metadata applied to <head> at mount. */
+  meta?: {
+    title?: string;
+    description?: string;
+    ogImage?: string;
+    favicon?: string;
+  };
+  analytics?: {
+    provider: "console" | "noop";
+    appId?: string;
+  };
+  root?: () => TileNode;
+  live?: Record<string, unknown>;
+  _rerender?: () => void;
+};
+
+export type OptionOf<T> = { _tag: "Some"; _0: T } | { _tag: "None" };
+
+export const someOf = <T>(value: T): OptionOf<T> => ({ _tag: "Some", _0: value });
+
+export const NONE: OptionOf<never> = { _tag: "None" };
+
+/** Own keys only: a name every object inherits (`toString`, `__proto__`) finds nothing. */
+export const own = <T>(table: Readonly<Record<string, T>>, key: string): T | undefined =>
+  Object.hasOwn(table, key) ? table[key] : undefined;
+
+/**
+ * Sets slot `name` in `live` to `value` as an own entry. Assigning `live["__proto__"]` would reach
+ * the inherited setter instead, which keeps no entry.
+ */
+export function putSlot(live: Record<string, unknown>, name: string, value: unknown): void {
+  Object.defineProperty(live, name, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+}
+
+/**
+ * Sets each of `slots` in `live` to its initial value with `putSlot`. It does not check for an
+ * initial value that threw, which holds `undefined`; `seedInitialValues` throws that instead.
+ */
+export function seedSlotDefaults(
+  live: Record<string, unknown>,
+  slots: Readonly<Record<string, { value: unknown }>>,
+): void {
+  for (const [k, meta] of Object.entries(slots)) putSlot(live, k, meta.value);
+}
+
+/** `HttpError` as `.err` receives it. */
+export type HttpError = { status: number; message: string; body: OptionOf<string> };
+
+export type ParsedRoute = {
+  path: string;
+  pattern: string;
+  params: Record<string, string>;
+  query: Record<string, string>;
+  /** `Option(Text)`: what a `match route.hash` expects. */
+  hash: OptionOf<string>;
+  /** Matched sub-route pattern when the parent route delegates to `route-outlet`. */
+  childPattern?: string;
+};
+
+/** The slice of `Location` the routing path actually reads. */
+export type LocationLike = { pathname: string; search: string; hash: string };
+
+export interface Router {
+  read(): LocationLike;
+  push(path: string): void;
+  replace(path: string): void;
+  back(): void;
+  /** Subscribe to out-of-band location changes (browser back/forward). */
+  subscribe(cb: () => void): () => void;
+}
+
+export type MountedApp = AppShape & {
+  _dispatch: (name: string, el: Record<string, unknown>) => void;
+  /**
+   * Write `value`, the whole slot, to slot `name` when its refinement takes it, and say whether it
+   * did. A bound control passes `from`: itself, and what it wrote at `at`, which journals the write
+   * ({@link EpisodeLogger.recordBind}).
+   */
+  _setSlot: (
+    name: string,
+    value: unknown,
+    at?: readonly BindSegment[],
+    from?: { control: HTMLElement; written: unknown },
+  ) => boolean;
+  _navigate: (path: string, replace?: boolean) => void;
+  _prefetch: (name: string, args: Record<string, string>, to: string) => void;
+  _rerender: () => void;
+  /** The base path the app is mounted or rendered under, for the links and the router. */
+  _base?: string | undefined;
+  /** The app's {@link CoreParts.motion}, for the tiles it renders. */
+  _motion?: MotionImpl | undefined;
+  /** The app's {@link CoreParts.applyStateStyles}, likewise. */
+  _applyStateStyles?: CoreParts["applyStateStyles"] | undefined;
+  _submitHeldBy: (e: Event) => readonly string[] | undefined;
+  /** Prefetch dedupe set, created on the first link prefetch. */
+  _prefetched?: Set<string>;
+  live: Record<string, unknown>;
+};
+
+export type BindReader = {
+  as: "Int" | "Float" | "Time";
+  read: (text: string) => { _tag: string; _0?: unknown };
+};
+
+/** What a mount (or an additional view of one) gives its caller back. */
+export type MountHandle = {
+  dispose: () => void;
+  episodes: () => ReturnType<EpisodeLogger["list"]>;
+};

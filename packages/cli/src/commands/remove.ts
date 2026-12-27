@@ -1,30 +1,28 @@
-import { resolve } from "node:path";
 import type { Command } from "commander";
-import { describeEdit, removeDef } from "../mutate.ts";
+import { CASCADE_HELP, describeEdit, removeDefs } from "../mutate.ts";
+import { WARN_SKIPPED } from "./_shared/op-log.ts";
+import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
+import { exitWithUsage, printOrExit } from "./_shared/usage.ts";
 
-const USAGE = "Usage: kumiki remove <file> <qname> [--cascade]";
+const USAGE = "Usage: kumiki remove <file> <qname>... [--cascade]";
 
-export function registerRemove(program: Command): void {
+export function registerRemove(program: Command): string {
   program
     .command("remove")
-    .description("Remove a definition")
-    .argument("[file]", "target .kumiki file")
-    .argument("[qname]", "qualified name")
-    .option("--cascade", "also remove definitions that reference <qname>")
+    .description("Remove one or more definitions as one op")
+    .argument("[file]", PROGRAM_ARG)
+    .argument(
+      "[qname...]",
+      "qualified names; references between the named definitions do not refuse the op",
+    )
+    .option("--cascade", CASCADE_HELP)
     .allowExcessArguments(false)
-    .action(
-      (file: string | undefined, qname: string | undefined, options: { cascade?: boolean }) => {
-        if (!file || !qname) {
-          console.error(USAGE);
-          process.exit(2);
-        }
-        try {
-          const result = removeDef(resolve(process.cwd(), file), qname, Boolean(options.cascade));
-          console.log(describeEdit({ op: "remove", qname, ...result }));
-        } catch (e) {
-          console.error(String(e));
-          process.exit(1);
-        }
-      },
-    );
+    .action((file: string | undefined, qnames: string[], options: { cascade?: boolean }) => {
+      if (!file || qnames.length === 0 || qnames.includes("")) exitWithUsage(USAGE);
+      const path = sourceFileArg(file);
+      printOrExit(() =>
+        describeEdit(removeDefs(path, qnames, Boolean(options.cascade), WARN_SKIPPED)),
+      );
+    });
+  return USAGE;
 }

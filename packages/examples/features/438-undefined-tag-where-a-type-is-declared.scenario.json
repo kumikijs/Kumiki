@@ -1,0 +1,30 @@
+{
+  "steps": [
+    {
+      "label": "the slots hold their initial values",
+      "expect": {
+        "noErrors": true,
+        "state": { "status": { "_tag": "Idle" }, "count": 0 },
+        "domIncludes": ["status: Idle", "count: 0", "last: 0"]
+      }
+    },
+    {
+      "label": "work sets a tag Status declares, and an Option's Some",
+      "do": { "click": "#work" },
+      "expect": {
+        "noErrors": true,
+        "state": { "status": { "_tag": "Busy" }, "count": 1 },
+        "domIncludes": ["status: Busy", "count: 1", "last: 1"]
+      }
+    },
+    {
+      "label": "rest reads the Status into an Int, and sets the Option's None",
+      "do": { "click": "#rest" },
+      "expect": {
+        "noErrors": true,
+        "state": { "status": { "_tag": "Idle" }, "count": 1 },
+        "domIncludes": ["status: Idle", "count: 1", "last: -1"]
+      }
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "effects": {
+    "loadStamps": [
+      {
+        "outcome": "err",
+        "value": {
+          "status": 200,
+          "message": "decode failed: expected Time at [0].at",
+          "body": {
+            "_tag": "Some",
+            "_0": "[{\"label\":\"digit\",\"at\":\"1\"},{\"label\":\"iso\",\"at\":\"2026-03-07T10:00\"}]"
+          }
+        }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "label": "text outside Time.parse's grammar is no instant and text in it is the instant it names; `.err` shows the first position that does not fit",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "digit": { "_tag": "None" },
+          "words": { "_tag": "None" },
+          "month": { "_tag": "None" },
+          "weekday": { "_tag": "None" },
+          "utc": { "_tag": "Some", "_0": 1772877600000 },
+          "offset": { "_tag": "Some", "_0": 1772877600000 },
+          "local": "2026-03-07 10:00",
+          "day": "2026-03-07 00:00",
+          "stamps": [],
+          "problem": "decode failed: expected Time at [0].at"
+        },
+        "domIncludes": [
+          "1: none",
+          "local: 2026-03-07 10:00",
+          "problem: decode failed: expected Time at [0].at"
+        ]
+      }
+    }
+  ]
+}

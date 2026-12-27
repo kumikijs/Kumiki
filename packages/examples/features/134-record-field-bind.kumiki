@@ -1,4 +1,4 @@
-# Feature (forms.md §5.6): a `bind` into one field of a record slot is judged
+# Feature: a `bind` into one field of a record slot is judged
 # at that field. A sibling that fails its own refinement — here the pristine
 # `email: ""`, which a declared default is allowed to hold — does not refuse
 # the write, so the form fills in any order. A value the bound field's own
@@ -10,9 +10,9 @@ type Signup = {email: Text where email, name: Text where nonempty, nick: Option(
 slot signup : Signup = {email: "", name: "", nick: Some("")}
 
 tile App = column(
-    input(bind=signup.name, id="name"),
-    input(bind=signup.nick.get, id="nick"),
-    input(bind=signup.email, id="email"),
+    input(bind=signup.name, id="name", aria-label="Name"),
+    input(bind=signup.nick.get, id="nick", aria-label="Nickname"),
+    input(bind=signup.email, id="email", aria-label="Email"),
     error(field=signup),
     text("name=" + signup.name),
     text("nick=" + signup.nick.get-or("-")),
@@ -20,5 +20,5 @@ tile App = column(
 
 app RecordFieldBind
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

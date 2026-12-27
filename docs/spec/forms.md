@@ -21,20 +21,52 @@ tile Compose = column(
 - User input updates the slot → the tile re-renders
 - Type and refinement are **checked on each input**
 
+A `bind=` target names the place the control writes back to: a slot, or a path into one whose steps are the ones an assignment writes through ([Language §1.6.3](./language.md#_1-6-3-lvalue-semantics)) — a field (`bind=form.email`), `.get` through the payload of an `Option` or a `Result` (`bind=draft.get.title`), and an index (`bind=rows[i].title`). No other member is a step of one: `bind=count.show` names no place in the `Int` `count`, so it is [E0602](./errors.md#e0602-unassignable-member), as `count.show := v` is. Its root has to be a slot where the target is written, and not `route`, which only navigation moves ([Routing §3.3](./routing.md#_3-3-route-transitions)). A name a `for` binds, a name a `match` arm binds and a tile's input `$1` are values, not places — a local named like a slot hides the slot, as it does for any read — and a literal or any other expression names no place at all. Each is reported by `kumiki check` ([E0229](./errors.md#e0229-bind-target-not-slot)).
+
+An index step names what it names on the left of `:=`: the element of a `List` at an `Int` position, the entry of a `Map` at a key. The control shows what the read `rows[i].title` reads and writes what `rows[i].title := v` writes, through the same setter, so the element is replaced in a new `List` of the same length and the other elements are left as they are. The key is any expression of the index's type — an `Int` for a `List`, the key type for a `Map`, or it is [E0201](./errors.md#e0201-type-mismatch) — read again on every render as a read of it is: when the slot `i` changes, the control shows and writes the element `i` then names. An index that names no element — a position outside the `List`, a key the `Map` does not hold — panics the render, as the read does ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)). Nothing but a `Map` and a `List` has places to index (a `Set` has members, a record has fields), so `bind=form["email"]` on a record is [E0602](./errors.md#e0602-unassignable-member), as `form["email"] := v` is; so is a step written as a call, such as `bind=rows.get(0)`. On a `Set`, `bind=tags[x]` is the read's [E0232](./errors.md#e0232-index-into-set), since the control shows its target before it writes one. On a scalar, an `Option`, a `Result`, a `Tuple` or a union, `bind=n[0]` is the read's [E0238](./errors.md#e0238-unindexable-read) for the same reason. So is a key a record's read refuses: `bind=form["nope"]`, which names no field, is [E0108](./errors.md#e0108-undef-member), and `bind=form[0]`, which is no `Text`, E0238.
+
+So a row is bound through the slot, not its loop variable: a `List` element by an index the page holds, such as a slot (`bind=rows[i].title`), and a `Map` entry by its key. A `for` over a Map's keys binds each entry where it shows it:
+
+```kumiki fragment
+type Todo = {text: Text}
+slot todos : Map(Text, Todo) = {"a": {text: "milk"}}
+
+tile Todos = column(for k in todos.keys input(bind=todos[k].text) {key: k})
+```
+
+A row can also show its value with `value=`, carry its key in its props, and leave the write to a reducer on the row's event, which writes the list at that key:
+
+```kumiki fragment
+type Todo = {text: Text}
+slot todos : Map(Text, Todo) = {"a": {text: "milk"}}
+
+tile TodoText in=Text = input(value=todos[$1].text) {todoId: $1}
+tile Todos = column(for k in todos.keys TodoText(k) {key: k})
+
+reducer editTodo
+    on=ui.input(TodoText)
+    do= todos[$el.todoId].text := $event.value
+```
+
 ### 5.1.1 Elements That Support `bind`
 
 | Element | Acceptable types |
 |---|---|
 | `input` | `Text` (`type=text/email/password/url/search/tel`, or any other field whose value is the text typed: `number/date/datetime-local/time/month/week/color`), `Int`/`Float` (`type=number`), `Time` (`type=date/datetime-local`) |
 | `textarea` | `Text` |
-| `select` | Any (same type as the `value` of `options`) |
-| `slider` | `Int` / `Float` |
+| `editable` | `Text` (written back as the field's plain-text `textContent`) |
+| `select` | Any (a type the `value` of each of `options` is assignable to) |
+| `slider` | `Int` / `Float` (an `Int` with a whole `min` and `step`) |
 | `check` / `switch` | `Bool` |
 | `radio` | One of a union type |
 
-An `input` bound to an `Int`, `Float` or `Time` reads its text the way `Int.parse` / `Float.parse` / `Time.parse` do ([Standard Library §2.4.3](./stdlib.md#_2-4-3-type-conversion)) and writes the value it reads. The type is the bound position's base: the slot's type followed through a record field, or through an `Option`'s or a `Result`'s payload with `.get`, and unaliased, so `type Qty = Int where positive` and a `nominal Int` read as an `Int`. The reading is `T.parse`'s exactly — `".5"`, which a number field can hold, is no `Float`, and `"1e3"` is a `Float` and no `Int`. Text that spells no value of the base (`""`, or `"1.5"` for an `Int`) is refused as a refinement violation is ([§5.1.2](#_5-1-2-handling-of-refinement)): the slot keeps the last value it accepted, the field keeps what was typed, and `error(field=…)` names the reading it failed ([§5.7.2](#_5-7-2-standard-messages)). A `Time` is shown to a `type="date"` field as `yyyy-MM-dd`, and to a `type="datetime-local"` one as `yyyy-MM-ddTHH:mm`, on the local clock `Time.parse` reads a zone-less string on, so what the field shows reads back as the same day, or the same minute. A `Text` is written as typed, so it goes with any field whose value is the text typed; an `Int`, `Float` or `Time` goes only with the field kinds in the table, whose text it round-trips through. Any other pairing — a `Time` in a `type="time"` field, an `Int` in a text field, a `Bool`, or an `Option` bound whole rather than through `.get` — is reported by `kumiki check` ([E0226](./errors.md#e0226-input-bind-type)). (`type="datetime"` is obsolete in HTML and renders as a text field.)
+A bind outside this table is an error: [E0226](./errors.md#e0226-input-bind-type) on an `input`, a `textarea`, an `editable` and a `slider`, and on the others as the paragraphs below say. No other builtin takes a `bind=`, and a call to a tile the program defines does not pass one on to the control it renders: either is [E0243](./errors.md#e0243-bind-on-no-control). A control wrapped in a tile binds in that tile's body, through the tile's input where the tile is used for several places: `tile TitleField in=Text = input(bind=notes[$1].title)`.
+
+An `input` bound to an `Int`, `Float` or `Time` reads its text the way `Int.parse` / `Float.parse` / `Time.parse` do ([Standard Library §2.4.3](./stdlib.md#_2-4-3-type-conversion)) and writes the value it reads. The type is the bound position's base: the slot's type followed through a record field, an index into a `List` or a `Map`, or an `Option`'s or a `Result`'s payload with `.get`, and unaliased, so `type Qty = Int where positive` and a `nominal Int` read as an `Int`. A program's own union that reads as an `Option` or a `Result` ([Standard Library §2.2.3's dispatch rule](./stdlib.md#_2-2-3-list-t)) is followed through `.get` as that type, so with `type Pick = Some(Int) | None`, `bind=pick.get` reads its text as an `Int`. The reading is `T.parse`'s exactly — `".5"`, which a number field can hold, is no `Float`, and `"1e3"` is a `Float` and no `Int`. Text that spells no value of the base (`""`, or `"1.5"` for an `Int`) is refused as a refinement violation is ([§5.1.2](#_5-1-2-handling-of-refinement)): the slot keeps the last value it accepted, the field keeps what was typed, and `error(field=…)` names the reading it failed ([§5.7.2](#_5-7-2-standard-messages)). A `Time` is shown to a `type="date"` field as `yyyy-MM-dd`, and to a `type="datetime-local"` one as `yyyy-MM-ddTHH:mm`, on the local clock `Time.parse` reads a zone-less string on, so what the field shows reads back as the same day, or the same minute. A `Text` is written as typed, so it goes with any field whose value is the text typed; an `Int`, `Float` or `Time` goes only with the field kinds in the table, whose text it round-trips through. Any other pairing — a `Time` in a `type="time"` field, an `Int` in a text field, a `Bool`, or an `Option` bound whole rather than through `.get` — is reported by `kumiki check` ([E0226](./errors.md#e0226-input-bind-type)). (`type="datetime"` is obsolete in HTML and renders as a text field.)
 
 `check` / `switch` show the bound `Bool` and write the box's new state back when it is ticked; `radio(group=…, bind=b, value=V)` is selected exactly when `b == V` and writes `V` when it is chosen. All three go through the same write-back as `input` — the refinement refusal of [§5.1.2](#_5-1-2-handling-of-refinement) included — and it runs before the control's own `onClick` / `onChange`, so a handler reads the slot already written: moving `check(value=b, onClick=toggle)` to `check(bind=b, onClick=toggle)` inverts `b` twice, and the `onClick` has to go. With a `bind=`, the argument that decides the selection of an unbound control — `value=` on `check` / `switch`, `selected=` on `radio` — is not read ([W0216](./errors.md#w0216-selection-beside-bind-warning)); a radio's own `value=` is still what it writes. A `bind` of another type on `check` / `switch`, or a radio `value` that is not a value of the bound type, is reported by `kumiki check` ([E0201](./errors.md#e0201-type-mismatch), or [E0216](./errors.md#e0216-unknown-variant) for a variant of another union), and so is a bound radio with no `value=` to write ([E0225](./errors.md#e0225-radio-bind-without-value)).
+
+A `select` shows the option whose `value` equals the bound value and writes the `value` of the option chosen, unchanged, so each option's `value` has to be a value the bound position takes, as the right-hand side of an assignment to it has to be: `select(bind=n, options=[{label: "One", value: "1"}])` on `slot n : Int` would put the text `"1"` in the slot. `kumiki check` reports it ([E0201](./errors.md#e0201-type-mismatch), or [E0216](./errors.md#e0216-unknown-variant) for a variant of another union written in a literal option), at the `value` of an option written as a literal, and at the option or the list where it is any other expression. An `Int` value goes into a `Float`.
 
 ### 5.1.2 Handling of refinement
 
@@ -92,8 +124,10 @@ effect login    cap=http.post
 
 | prop | Type | Meaning |
 |---|---|---|
-| `auto-complete` | `Bool` | Browser autocomplete |
+| `auto-complete` | `Text` | Browser autocomplete: `on` / `off` |
 | `novalidate` | `Bool` | Suppress HTML5 standard validation |
+
+Without `novalidate=true` the browser validates first: a control that fails `required`, or the check its `type` brings (`type="email"`, `type="number"`, …), stops the submit with the browser's own message, and the form's reducer does not run. With it, the submit reaches the app. The form's own judgement of the slots bound inside it ([5.2.2](#_5-2-2-submit-behavior)) is made either way.
 
 Do not write `onSubmit` on the form itself. For the submit handler, write `ui.submit(WrapperTile)` in the reducer's `on=`, using **the name of the tile that wraps the form**.
 
@@ -114,16 +148,16 @@ Do not write `onSubmit` on the form itself. For the submit handler, write `ui.su
 
 | prop | Type | Meaning |
 |---|---|---|
-| `bind` | slot name | Two-way binding |
+| `bind` | slot, or a path into one ([§5.1](#_5-1-two-way-binding-of-individual-inputs)) | Two-way binding |
 | `value` | expr | One-way value (instead of `bind`; updated in a reducer) |
 | `onChange` | reducer name | Reducer called when the value changes |
 | `onInput` | reducer name | Called on the input event (more frequent than onChange) |
-| `placeholder` | `Text` | Placeholder |
+| `placeholder` | `Text` | Placeholder (`input` / `textarea` / `select`) |
 | `disabled` | `Bool` | Disable |
-| `readonly` | `Bool` | Read-only (a control that has no read-only state, such as a `select`, ignores it) |
-| `required` | `Bool` | Required |
-| `auto-focus` | `Bool` | Focus on mount |
-| `auto-complete` | `Text` | `email` / `current-password` / `new-password` / `off`, etc. |
+| `readonly` | `Bool` | Read-only. A `button` and a `select` have no such state ([W0222](./errors.md#w0222-unread-prop-warning)), and a browser ignores it on a `check`, `radio`, `switch` and `slider` |
+| `required` | `Bool` | Required ([§5.3.2](#_5-3-2-required)) |
+| `auto-focus` | `Bool` | Focus when the control appears ([§5.3.3](#_5-3-3-auto-focus)) |
+| `auto-complete` | `Text` | `email` / `current-password` / `new-password` / `off`, etc. (every control but `button` and `editable`) |
 | `id` | `Text` | HTML id (referenced by a label's `for`) |
 
 ### 5.3.1 By input type
@@ -134,8 +168,49 @@ input(bind=password, type="password", auto-complete="current-password")
 input(bind=age, type="number", min=0, max=120)
 input(bind=birthday, type="date", min="1900-01-01")
 input(bind=search, type="search")
-input(bind=phone, type="tel", pattern="[0-9-]+")
+input(bind=phone, type="tel", pattern="[0-9\\-]+")
 ```
+
+`min`, `max`, `step` and `pattern` are HTML's attributes of the same names. The browser compares `min`, `max` and `step` with the value of a `number`, `range`, `date`, `time` or `datetime-local` field, and `pattern` with the text of a `text`, `search`, `url`, `tel`, `email` or `password` one. Among the controls, only `input` has them. (A `slider`'s `min`, `max` and `step` lay out its track, and are numbers.)
+
+- Each is written as its value's `show`, so `min=0` and `min="0"` are the same limit. An empty text is no limit.
+- A `Time` in `min` or `max` is written as the field's own text is: `yyyy-MM-dd` for `type="date"` and `yyyy-MM-ddTHH:mm` for `type="datetime-local"`. No other field compares one, so a `Time` limit on it is [E0201](./errors.md#e0201-type-mismatch).
+- HTML counts a field's steps from its `min`, each of 1 unless `step` says otherwise, and refuses a value between two of them: `min=0.5` alone allows 0.5, 1.5, 2.5 and so on. A field bound to a `Float` with no `step` is therefore written with `step="any"`, which allows every number.
+- The browser reads `pattern` as a regular expression in its strictest mode (the `v` flag) and ignores one it cannot read, so a `-` that stands for itself in a character class is escaped, as above.
+
+They are the browser's validation, made as the form is submitted ([§5.2.1](#_5-2-1-form-props)). A value past a limit still reaches the slot as it is typed; a rule the slot itself has to hold is a refinement ([§5.1.2](#_5-1-2-handling-of-refinement)).
+
+### 5.3.2 `required`
+
+A form with no `novalidate=true` does not submit while a `required` control in it is empty ([§5.2.1](#_5-2-1-form-props)). What counts as empty is HTML's rule for the element:
+
+| Control | Empty while |
+|---|---|
+| `input`, `textarea` | it holds no text, or no file for `type="file"` |
+| `check`, `switch` | it is off |
+| `radio` | no radio of its `group` is chosen; one `required` radio is enough for the group, and one in no group is never asked about ([W0226](./errors.md#w0226-required-radio-without-group-warning)) |
+| `select` | it shows its `placeholder`, which it does whenever no option has its value |
+
+A `select` written without a `placeholder` always shows one of its options, so it is never empty. The other controls have no empty state for the browser to find: `slider` always has a number, and HTML validates neither a `button` nor an `editable`. A `required` written on one of those is reported as a prop nothing reads ([W0222](./errors.md#w0222-unread-prop-warning)).
+
+Working example: [456-required-controls](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/456-required-controls.kumiki).
+
+### 5.3.3 `auto-focus`
+
+A control with `auto-focus=true` takes the focus when it appears:
+
+- when the app mounts it, on the first render, when the route's path changes, or as a `when`, an `if` or a `match` comes to show it;
+- when the `modal`, `drawer` or `popover` it is in opens, each time;
+- when its `auto-focus` turns `true`;
+- when it takes the place of a control with another `id`, or bound to another slot, as the field of a wizard's next step does.
+
+It takes the focus once each time. A render that updates the control, or that makes it anew where it stood because something beside it came or went, leaves the focus where the user has put it, and so does a change of theme.
+
+Of several that appear together, the first in the document that can take the focus has it: one that is disabled, or inside a closed overlay, is passed over. A control that a `tile.mount` reducer brings on screen, such as one in a `modal` it opens, comes before those of the render the tile mounted in. When the app is mounted in several places, the controls in the one that has the focus come first.
+
+The focus moves once the reducer that brought the control on screen has ended, with everything it ran, and it is a focus like any other: `ui.focus` on the control runs its reducer, and that is an episode of its own.
+
+A served page ([Runtime §10.6.1](./runtime.md#_10-6-1-ssr)) does not carry `auto-focus`. The control is focused as the client mounts, unless something on the page already has the focus, such as a field the user has started to fill in.
 
 ---
 
@@ -183,7 +258,7 @@ tile FilterSelect = select(
 | Form | Example | Purpose |
 |---|---|---|
 | `bind=<slot>` | `bind=filter` | Directly tied to a single slot. Updates the slot automatically on change |
-| `bind=<slot.field>` | `bind=draft.priority` | Bind to a record's field path. Immutable update via `_setPath` |
+| `bind=<path>` | `bind=draft.priority`, `bind=issues[id].status` | Bind to a path into a slot: a field, `.get` or an index. Immutable update via `_setPath` |
 | `value=<expr>` | `value=issues[id].status` | **Read-only display**. Handle change yourself in a `ui.change(SelectTile)` reducer |
 
 In the `value=` form, on a change event the reducer subscribing to `ui.change(<SelectTile>)` is called, and you can receive the selected variant value via `$event.value`:
@@ -207,7 +282,7 @@ In addition to updating a slot via `bind=`, input/textarea can also fire via the
 
 ### 5.5.2 radio
 
-radio has a `group` prop for grouping (corresponding to CSS's `name` attribute):
+radio has a `group` prop for grouping. It is the HTML `name` attribute of the radio's `<input>`, so the radios that share a `group` are one set, of which at most one is checked at a time:
 
 ```kumiki fragment
 tile FilterRadioAll    = radio(group="filter", value=All,    selected=(filter == All))    {label: "All"}
@@ -231,6 +306,8 @@ tile FilterRadioGroup = column(
 ```
 
 This is the recommended approach.
+
+A radio written with `name` instead of `group`, as an argument or in its props block, is grouped by it the same way. With both, `group` is the one read, and `kumiki check` warns about the `name` ([W0217](./errors.md#w0217-name-beside-group-warning)).
 
 ---
 
@@ -299,6 +376,21 @@ error(field=email)
 `error(field=...)` is a built-in tile that renders the target field's current validation error: it reads the predicate off the slot and renders the message for it whenever the value the field **shows** fails, and nothing otherwise. That is the slot's current value, except while a bound control shows a value the refinement refused ([§5.1.2](#_5-1-2-handling-of-refinement)), which is judged instead. A slot whose type carries no refinement therefore has no message for any value — which is a statement about the slot, not about the value in it. What it can still show is the one message that is not about a value: while a bound `input` shows text that does not read as the slot's `Int`, `Float` or `Time` at all ([§5.1.1](#_5-1-1-elements-that-support-bind)), the message is that reading's (`int` / `float` / `time` below), on any slot and before any refinement — `"1.5"` into an `Int where between(0, 120)` is not a whole number, not a number out of range.
 
 A type carrying several predicates ([§1.3.1](./language.md#_1-3-1-syntax)) renders the message of the **first one the current value fails**, in the order §1.3.1 gives them. On `slot draft : Text where nonempty where len-lt(7) = ""` a pristine field reads "Required", not a bound the empty value is well inside.
+
+`field=` names a slot, or a **path** into one: the slot's name followed by steps, each a record field (`form.email`), `.get` into an `Option`'s or a `Result`'s payload (`draft.get.title`), or an index into a `List` (`rows[0]`, `rows[i]`) or a `Map` (`book["b"]`, `book[k]`). A program's own union that reads as an `Option` or a `Result` ([Standard Library §2.2.3's dispatch rule](./stdlib.md#_2-2-3-list-t)) is stepped through with `.get` as that type: with `type Seats = Some(Int) | None`, `error(field=seats.get)` names the `Some`'s payload.
+
+```kumiki snippet
+input(bind=form.email, type="email")
+error(field=form.email)
+input(bind=form.age, type="number")
+error(field=form.age)
+```
+
+With a path, the tile renders only a failure at or below it. The slot is judged at the path the way a `bind` to that path is ([§5.6](#_5-6-validation-strategy)) — the predicates along it and every one below where it ends — so a sibling's failure is not the tile's. On a record whose `email` and `age` both fail, `error(field=form.email)` renders the email's message and `error(field=form.age)` the age's, wherever each field sits in the record. Text a bound `input` cannot read is a failure at the path the input binds: `"1.5"` in the age field is "Must be a whole number" under `error(field=form.age)`, and is not the message under `error(field=form.email)`. A bare slot keeps the whole of it: `error(field=form)` renders the first failure anywhere in `form`. A path that reaches no value — `.get` on a `None` or an `Err`, an index past the end of the `List`, a key the `Map` lacks — has nothing there to fail, and renders nothing.
+
+An index's key is any expression of the index's type — an `Int` for a `List`, the key type for a `Map` — read again on every render, as it is in `bind=rows[i].title` ([§5.1](#_5-1-two-way-binding-of-individual-inputs)). When the slot `i` changes, `error(field=rows[i].email)` renders the failure of the element `i` then names, and inside a `for` over a `Map`'s keys, `error(field=book[k].email)` puts each entry's message beside it. A key that names no element renders nothing, as a literal one does. The key is a read like any other: if reading it panics — `rows[sel.get].email` with `sel` holding `None`, `rows[order[i]].email` with `order` empty — the render panics, as it does for `bind=`. Only a path that reaches no value renders nothing.
+
+The path is checked against the slot's type: a field the record lacks, by a field step or a `Text` literal key, or a field step into a union or a `Tuple`, is [E0108](./errors.md#e0108-undef-member), a `List` index that is no `Int`, or a `Map` key of another type, is [E0201](./errors.md#e0201-type-mismatch), an index into a `Set` is [E0232](./errors.md#e0232-index-into-set), and an index into a scalar, an `Option`, a `Result`, a `Tuple` or a union, or into a record by a key that is no `Text`, is [E0238](./errors.md#e0238-unindexable-read). Anything else names no place in a slot, so there is no failure the tile could render, and is [E0230](./errors.md#e0230-error-field-not-path): a literal (`field="email"`), a local name such as a `for` variable or a tile's `$1`, the `route` slot, a member that derives a value (`.length`), or a member step into a union other than `.get` on one read as an `Option` or a `Result`, a call, any other expression, or an index into a record whose key names one of its fields or is a computed `Text`. So is an `error()` with no `field=`. A `field` written in the `{…}` block is the same prop, read and judged as `field=` is, except in a tile-test's `expect`, whose block is not compared: a `field` there is not read, and is E0230.
 
 ### 5.7.2 Standard Messages
 
@@ -421,7 +513,7 @@ effect uploadFile  cap=http.post
                    map-request={url: "/api/upload", body: Multipart({file: FileV($1.file)}), decode: Decoder.Json({url: Url})}
 ```
 
-`file-url(file)` is a built-in equivalent to `URL.createObjectURL` (with automatic release).
+`file-url(file)` is a built-in equivalent to `URL.createObjectURL` (with automatic release). It takes a `File` and answers a `Text`; anything else is [E0201](./errors.md#e0201-type-mismatch) at the argument. The slot that `$event.files.head` is stored in is an `Option(File)`, which is not a `File`: take the file out with `.get` where the slot is known to hold one, as above, or with a `match`. A URL already held in a `Text` goes to `image(src=…)` as it is.
 
 `accept` and `multiple` are only valid when `type="file"`. Used on any other `type` — or with `type` omitted (which defaults to `"text"`) — the typecheck rejects them with [E0206](./errors.md#e0206-file-only-prop).
 

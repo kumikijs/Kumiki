@@ -1,24 +1,19 @@
-// Where a `kumiki.caps.json` is allowed to live. The manifest registers a
-// project's custom capabilities, so the project root is the natural place to
-// put it — and a lookup that only checked the `.kumiki` file's own directory
-// ignored it there in silence: the app failed E0302 with nothing to say about
-// where the toolchain had looked.
-
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { join, parse, resolve } from "node:path";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, parse } from "node:path";
 import {
   CapabilityManifestError,
   resolveCapabilities,
   resolveCapabilityManifest,
 } from "@kumikijs/compiler/node";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { scratchRoot } from "./helpers/scratch.ts";
 
-const TMP_ROOT = resolve(__dirname, "test-tmp");
-mkdirSync(TMP_ROOT, { recursive: true });
+const TMP_ROOT = scratchRoot(import.meta.url);
 
 /** A throwaway `<root>/pkg/src/app.kumiki` tree; returns the directories. */
-function project(): { root: string; pkg: string; src: string; file: string } {
-  const root = mkdtempSync(join(TMP_ROOT, "caps-"));
+function project(parent = TMP_ROOT): { root: string; pkg: string; src: string; file: string } {
+  const root = mkdtempSync(join(parent, "caps-"));
   const pkg = join(root, "pkg");
   const src = join(pkg, "src");
   mkdirSync(src, { recursive: true });
@@ -70,16 +65,12 @@ describe("kumiki.caps.json resolution", () => {
   });
 
   it("terminates at the filesystem root when nothing on the path is a project", () => {
-    // A `.kumiki` opened outside any project: the walk has to end somewhere,
-    // and `dirname` of the root is the root itself.
     const fsRoot = parse(process.cwd()).root;
     const found = resolveCapabilityManifest(join(fsRoot, "loose.kumiki"));
     expect(found.searched.at(-1)).toBe(fsRoot);
   });
 
   it("reads the nearest manifest even when it is the broken one", () => {
-    // Falling through to the valid one further up would compile the file
-    // against capabilities its own directory does not register.
     const p = project();
     writeFileSync(join(p.src, "kumiki.caps.json"), "{ not json");
     manifest(p.pkg, "telemetry.track");
@@ -100,6 +91,32 @@ describe("kumiki.caps.json resolution", () => {
     expect(found.manifestPath).toBeNull();
     expect(found.capabilities).toEqual([]);
     expect(found.searched).toEqual([p.src, p.pkg]);
+  });
+
+  // Under the OS temp directory, which is in no project; the scratch root is inside this repository.
+  it.each([
+    { at: "above the source, in no project", manifestIn: "root", packageIn: null, outside: true },
+    { at: "beside the source, in no project", manifestIn: "src", packageIn: null, outside: false },
+    { at: "at the project root", manifestIn: "pkg", packageIn: "pkg", outside: false },
+    {
+      at: "between the source and the project root",
+      manifestIn: "pkg",
+      packageIn: "root",
+      outside: false,
+    },
+  ] as const)("says whether a manifest $at is outside any project: $outside", ({
+    manifestIn,
+    packageIn,
+    outside,
+  }) => {
+    const p = project(tmpdir());
+    onTestFinished(() => rmSync(p.root, { recursive: true, force: true }));
+    manifest(p[manifestIn], "telemetry.track");
+    if (packageIn !== null) packageJson(p[packageIn]);
+    expect(resolveCapabilityManifest(p.file)).toMatchObject({
+      manifestPath: join(p[manifestIn], "kumiki.caps.json"),
+      outsideProject: outside,
+    });
   });
 
   it("names the offending file when a manifest on the path is malformed", () => {

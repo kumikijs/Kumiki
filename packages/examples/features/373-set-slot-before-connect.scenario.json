@@ -1,0 +1,30 @@
+{
+  "steps": [
+    {
+      "label": "the widget mounts at its declared volume",
+      "expect": {
+        "noErrors": true,
+        "state": { "volume": 3, "label": "Speaker" },
+        "domIncludes": ["Speaker", "volume=3"]
+      }
+    },
+    {
+      "label": "louder steps the volume up",
+      "do": { "click": "#up" },
+      "expect": {
+        "noErrors": true,
+        "state": { "volume": 4 },
+        "domIncludes": ["volume=4"]
+      }
+    },
+    {
+      "label": "quieter steps it back down",
+      "do": { "click": "#down" },
+      "expect": {
+        "noErrors": true,
+        "state": { "volume": 3 },
+        "domIncludes": ["volume=3"]
+      }
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "steps": [
+    {
+      "label": "a click on the styled button runs its reducer",
+      "do": { "click": "#save" },
+      "expect": { "state": { "saves": 1 } }
+    },
+    {
+      "label": "the style for `disabled` leaves the button's own `disabled` to hold",
+      "do": { "clickText": "Hold" },
+      "expect": { "state": { "busy": true } }
+    },
+    {
+      "label": "so a disabled button is not clicked",
+      "do": { "hover": "#save:disabled" },
+      "expect": { "state": { "saves": 1 } }
+    },
+    {
+      "label": "a control styled while it is on still writes its slot",
+      "do": { "click": "#terms" },
+      "expect": { "state": { "agreed": true }, "noErrors": true }
+    }
+  ]
+}

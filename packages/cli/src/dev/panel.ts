@@ -1,26 +1,12 @@
-// Dev panel — timeline + inspector + error overlay (spec §10.7). Vanilla TS,
-// no external deps. Mounted into #kumiki-dev-panel by the dev client.
-//
-// Layout:
-//   - fixed bottom-right card with two tabs ("timeline" / "inspector")
-//   - full-screen modal overlay when the most recent episode ended in `panic`
-//
-// Public API: `installDevPanel({ logger, getApp })` returns:
-//   - `push()`: called by the client's `onEpisode` to refresh the timeline and
-//     possibly raise the panic overlay. The episode itself is read from the
-//     logger, not the call site.
-//   - `onRemount()`: called after an HMR re-mount to refresh the inspector
-//     (it pulls the new AppShape via `getApp`).
-//   - `showError(message, location?)`: surface a non-Episode error (e.g. an
-//     HMR-time mount() throw) through the same overlay.
-//
-// XSS posture: every piece of data that originates outside this file
-// (episode fields, slot values, tile names, panic messages, hand-off error
-// strings) is inserted via `.textContent` or `document.createElement`. No
-// `innerHTML` writes happen anywhere in this module — see the helper
-// functions below.
-
-import type { AppShape, EpisodeLogger, EpisodeStep } from "@kumikijs/runtime";
+import {
+  type AppShape,
+  bindLabel,
+  type Episode,
+  type EpisodeLogger,
+  type EpisodeStep,
+  isUnhandledPanic,
+  type PanicStep,
+} from "@kumikijs/runtime";
 
 type Options = {
   logger: EpisodeLogger;
@@ -66,7 +52,8 @@ const STYLE = `
 `;
 
 export function installDevPanel(opts: Options): {
-  push(): void;
+  /** Refresh for `committed`, the episode that just committed; the overlay follows it. */
+  push(committed: Episode): void;
   onRemount(): void;
   showError(message: string, location?: string): void;
 } {
@@ -165,6 +152,9 @@ export function installDevPanel(opts: Options): {
 
   let overlay: HTMLElement | null = null;
   let overlayKeyHandler: ((e: KeyboardEvent) => void) | null = null;
+  // A panic's overlay is settled by the next episode that commits. What a hot update threw is not
+  // an episode's, so the new app's episodes leave it up until it is dismissed or an update mounts.
+  let overlayFromEpisode = false;
 
   function dismissOverlay(): void {
     if (overlay) {
@@ -172,15 +162,19 @@ export function installDevPanel(opts: Options): {
       overlay = null;
     }
     if (overlayKeyHandler) {
-      // Without this the listener leaks every time the overlay opens — Esc
-      // works once and then dangles for the life of the page.
       window.removeEventListener("keydown", overlayKeyHandler);
       overlayKeyHandler = null;
     }
   }
 
-  function showOverlay(title: string, message: string, location: string): void {
+  function showOverlay(
+    title: string,
+    message: string,
+    location: string,
+    fromEpisode: boolean,
+  ): void {
     dismissOverlay();
+    overlayFromEpisode = fromEpisode;
     overlay = el("div", "kdp-overlay");
     const card = el("div", "kdp-overlay-card");
     const titleEl = el("h3", "kdp-overlay-title");
@@ -190,7 +184,9 @@ export function installDevPanel(opts: Options): {
     const msg = el("pre", "kdp-json");
     msg.textContent = message;
     const hint = el("p", "kdp-overlay-hint");
-    hint.textContent = "press Esc to dismiss (a successful next episode also clears this)";
+    hint.textContent = fromEpisode
+      ? "press Esc to dismiss (a successful next episode also clears this)"
+      : "press Esc to dismiss (the next hot update that mounts also clears this)";
     card.append(titleEl, loc, msg, hint);
     overlay.appendChild(card);
     overlay.addEventListener("click", dismissOverlay);
@@ -201,14 +197,17 @@ export function installDevPanel(opts: Options): {
     document.body.appendChild(overlay);
   }
 
-  function maybeShowOverlay(): void {
-    const all = opts.logger.list();
-    const latest = all.length > 0 ? all[all.length - 1] : undefined;
-    const lastStep = latest?.steps[latest.steps.length - 1];
-    if (latest && latest.status === "panic" && lastStep && lastStep.kind === "panic") {
+  // The episode that committed last, not the last one `list()` holds: that one is the episode
+  // whose trigger began last, and an earlier episode that waited on an effect commits after it.
+  function maybeShowOverlay(committed: Episode): void {
+    // By `handled`, not by status or the last step: an episode whose only panic a boundary caught
+    // is `status: "panic"`, a dispatch records steps after an unhandled panic, and a caught one
+    // can land last.
+    const panic = committed.steps.find(isUnhandledPanic);
+    if (panic) {
       if (overlay) return;
-      showOverlay("Kumiki panic", lastStep.message, lastStep.location ?? "");
-    } else if (overlay && latest && latest.status === "completed") {
+      showOverlay("Kumiki panic", panic.message, panicPlace(panic), true);
+    } else if (overlayFromEpisode) {
       dismissOverlay();
     }
   }
@@ -217,22 +216,20 @@ export function installDevPanel(opts: Options): {
   renderInspector();
 
   return {
-    push() {
+    push(committed) {
       renderTimeline();
       if (!inspectorBody.hidden) renderInspector();
-      maybeShowOverlay();
+      maybeShowOverlay(committed);
     },
     onRemount() {
       renderInspector();
       dismissOverlay();
     },
     showError(message, location) {
-      showOverlay("Kumiki error", message, location ?? "");
+      showOverlay("Kumiki error", message, location ?? "", false);
     },
   };
 }
-
-// --- helpers ----------------------------------------------------------------
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -260,8 +257,6 @@ function section(title: string): HTMLElement {
 }
 
 function cssToken(s: string): string {
-  // Restrict status class names to the known-safe set for CSS targeting; an
-  // unexpected value still falls back to the base `.kdp-status` style.
   return /^[a-z][a-z0-9-]*$/i.test(s) ? s : "";
 }
 
@@ -273,6 +268,11 @@ function safeStringify(v: unknown, indent: number): string {
   }
 }
 
+/** Where a panic step says it happened, with the tile a render panic is attributed to. */
+function panicPlace({ location = "", tile }: PanicStep): string {
+  return tile === undefined || tile === location ? location : `${location} in ${tile}`;
+}
+
 function formatStep(step: EpisodeStep): string {
   switch (step.kind) {
     case "reducer": {
@@ -281,16 +281,25 @@ function formatStep(step: EpisodeStep): string {
         .join(", ");
       return `[reducer] ${step.name}${diffs ? `  ${diffs}` : ""}`;
     }
+    case "bind": {
+      const diffs = step["slot-diffs"]
+        .map((d) => `${d.name}: ${safeStringify(d.before, 0)} → ${safeStringify(d.after, 0)}`)
+        .join(", ");
+      return `[bind] ${bindLabel(step.slot, step.path)}${diffs ? `  ${diffs}` : ""}`;
+    }
     case "effect-start":
       return `[effect-start] ${step.name}(${safeStringify(step.args, 0)})`;
     case "effect-end":
       return `[effect-end] ${step.name} ${step.result} = ${safeStringify(step.value, 0)}`;
     case "effect-cancel":
-      return `[effect-cancel] ${step.targetId}`;
+      return `[effect-cancel] ${step.targetId || "EffectId.none"}${step.released === false ? "  (released nothing)" : ""}`;
     case "signal-update":
       return `[signal-update] dirty=[${step["dirty-slots"].join(",")}]`;
-    case "panic":
-      return `[panic] ${step.message}${step.location ? `  @ ${step.location}` : ""}`;
+    case "panic": {
+      const at = panicPlace(step);
+      const where = at ? `  @ ${at}` : "";
+      return `[panic] ${step.message}${where}${isUnhandledPanic(step) ? "" : "  (handled)"}`;
+    }
   }
 }
 

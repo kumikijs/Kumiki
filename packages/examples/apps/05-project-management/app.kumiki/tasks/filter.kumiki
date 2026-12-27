@@ -1,0 +1,103 @@
+# The filter of a project's tasks, and the bar that sets it.
+
+type FilterState = {
+    status: Option(Status),
+    priority: Option(Priority),
+    assignee: Text,
+    search: Text
+}
+
+slot filter : FilterState = {status: None, priority: None, assignee: "", search: ""}
+
+fn taskMatchesFilter(t: Task, f: FilterState) -> Bool
+   = let statusOk = match f.status with
+                       | None    -> true
+                       | Some(s) -> t.status == s
+     in let priorityOk = match f.priority with
+                            | None    -> true
+                            | Some(p) -> t.priority == p
+        in let assigneeOk = f.assignee.is-empty || t.assignee.lower.contains(f.assignee.lower)
+           in let searchOk = f.search.is-empty || t.title.lower.contains(f.search.lower) || t.description.lower.contains(f.search.lower)
+              in statusOk && priorityOk && assigneeOk && searchOk
+
+fn filteredTasks(ts: Map(TaskId, Task), pid: ProjectId, f: FilterState) -> List(TaskId)
+   = ts.entries
+       .filter($2.projectId == pid)
+       .filter(isTopLevel($2))
+       .filter(taskMatchesFilter($2, f))
+       .sort-by(-$2.updatedAt.to-ms)
+       .map($1)
+
+fn tasksByStatus(ts: Map(TaskId, Task), pid: ProjectId, f: FilterState, st: Status) -> List(TaskId)
+   = ts.entries
+       .filter($2.projectId == pid)
+       .filter(isTopLevel($2))
+       .filter(taskMatchesFilter($2, f))
+       .filter($2.status == st)
+       .sort-by(-$2.updatedAt.to-ms)
+       .map($1)
+
+fn statusFilterOptions() -> List({label: Text, value: Option(Status)})
+   = [{label: "All status", value: None},
+      {label: "Backlog", value: Some(Backlog)},
+      {label: "In Progress", value: Some(InProgress)},
+      {label: "Review", value: Some(Review)},
+      {label: "Done", value: Some(Done)}]
+
+fn priorityFilterOptions() -> List({label: Text, value: Option(Priority)})
+   = [{label: "All priorities", value: None},
+      {label: "Low", value: Some(Low)},
+      {label: "Medium", value: Some(Med)},
+      {label: "High", value: Some(High)},
+      {label: "Critical", value: Some(Critical)}]
+
+reducer setFilterStatus
+    on=ui.change(FilterStatusSelect)
+    do= filter.status := $event.value
+
+reducer setFilterPriority
+    on=ui.change(FilterPrioritySelect)
+    do= filter.priority := $event.value
+
+reducer setFilterAssignee
+    on=ui.input(FilterAssigneeInput)
+    do= filter.assignee := $event.value
+
+reducer setSearch
+    on=ui.input(FilterSearchInput)
+    do= filter.search := $event.value
+
+reducer clearFilter
+    on=ui.click(ClearFilterBtn)
+    do= filter := {status: None, priority: None, assignee: "", search: ""}
+
+tile ClearFilterBtn = button(text="Clear filters") {variant: "ghost"}
+
+tile FilterStatusSelect
+    = select(
+        bind=filter.status,
+        options=statusFilterOptions(),
+        placeholder="Status", aria-label="Filter by status")
+
+tile FilterPrioritySelect
+    = select(
+        bind=filter.priority,
+        options=priorityFilterOptions(),
+        placeholder="Priority", aria-label="Filter by priority")
+
+tile FilterAssigneeInput
+    = input(bind=filter.assignee, placeholder="Assignee", type="text", aria-label="Filter by assignee")
+
+tile FilterSearchInput
+    = input(bind=filter.search, placeholder="Search title or description", type="search", aria-label="Search tasks")
+
+tile FilterBar
+    = card(
+        row(
+          FilterSearchInput,
+          FilterStatusSelect,
+          FilterPrioritySelect,
+          FilterAssigneeInput,
+          ClearFilterBtn
+        ) {gap: "sm", wrap: true, align: "center"}
+      ) {pad: "sm", bg: "surface"}

@@ -1,0 +1,22 @@
+{
+  "steps": [
+    {
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["tag atag btag ctag atag btag c", "row arow brow crow z"]
+      }
+    },
+    { "do": { "click": "#tick" }, "expect": { "noErrors": true, "domIncludes": ["n=1"] } },
+    {
+      "do": { "click": "#flip" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["tag ctag btag atag ctag btag a", "row crow brow arow z"]
+      }
+    },
+    {
+      "do": { "click": "#trim" },
+      "expect": { "noErrors": true, "domIncludes": ["row crow arow z"], "domExcludes": ["row b"] }
+    }
+  ]
+}

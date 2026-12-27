@@ -12,22 +12,27 @@ pnpm --filter @kumikijs/docs preview
 
 Playground は `@kumikijs/runtime/bundle?raw` を取り込むため、サイトのビルド前に runtime バンドルが必要。`pnpm exec turbo run build --filter=@kumikijs/docs` を使えば Turborepo の `dependsOn: ^build` によって runtime / compiler が自動で先にビルドされる。
 
-## デプロイ（Cloudflare Pages）
+## デプロイ（Cloudflare Workers）
 
-`main` への push で **Cloudflare Pages の Git Integration** が自動デプロイする。GitHub Actions ワークフローも、リポ側の Cloudflare secret も不要（CF が GitHub App 経由で認証を扱う）。
+サイトは `cloudflare.config.ts` で設定した静的アセットのみの Worker で、<https://kumikijs.dev> で配信する。**Workers Builds** が `main` への push で自動デプロイし、それ以外のブランチには Preview を作る。GitHub Actions ワークフローも、リポ側の Cloudflare secret も不要（Cloudflare が GitHub App 経由で認証を扱う）。
 
-Pages プロジェクトのダッシュボード設定は `wrangler.jsonc` と一致させる:
+ビルド設定は `cloudflare.config.ts` には書けず、ダッシュボード（Worker `kumiki` → Settings → Builds）に置く:
 
 | フィールド | 値 |
 |---|---|
-| Project name | `kumiki` |
-| Root directory | `/docs` |
+| Production branch | `main` |
+| Root directory | `docs` |
 | Build command | `pnpm exec turbo run build --filter=@kumikijs/docs` |
-| Build output directory | `.vitepress/dist` |
+| Deploy command | `pnpm exec cf deploy .vitepress/dist` |
+| Preview command | `pnpm exec cf previews deploy .vitepress/dist` |
 
-手動デプロイ（ローカルで `wrangler login` 済みの場合）:
+`public/_headers` は、Workers が静的アセットに自動では付けないレスポンスヘッダーを設定する。
+
+本番への手動デプロイ（`pnpm exec cf auth login` 済みの場合）:
 
 ```sh
+cd docs
 pnpm exec turbo run build --filter=@kumikijs/docs
-cd docs && wrangler pages deploy
+pnpm exec cf deploy .vitepress/dist --dry-run
+pnpm exec cf deploy .vitepress/dist
 ```

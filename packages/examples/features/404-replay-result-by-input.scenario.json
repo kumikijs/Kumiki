@@ -1,0 +1,20 @@
+{
+  "effects": {
+    "loadUser": [
+      { "outcome": "ok", "value": { "name": "Ann" } },
+      { "outcome": "ok", "value": { "name": "Bob" } }
+    ]
+  },
+  "steps": [
+    {
+      "label": "a loads",
+      "do": { "click": "#a" },
+      "expect": { "noErrors": true, "state": { "names": "a=Ann;" } }
+    },
+    {
+      "label": "once drops a, which it has had, and b loads",
+      "do": { "click": "#both" },
+      "expect": { "noErrors": true, "state": { "names": "a=Ann;b=Bob;" } }
+    }
+  ]
+}

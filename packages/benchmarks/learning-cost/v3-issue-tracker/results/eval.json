@@ -1,48 +1,80 @@
 [
   {
-    "path": "packages/benchmarks/learning-cost/v3-issue-tracker/results/Claude/output.kumiki",
-    "chars": 23915,
-    "loc": 629,
-    "cl100k": 5325,
+    "path": "packages/benchmarks/learning-cost/v3-issue-tracker/results/Claude-toolchain/output.kumiki",
+    "chars": 18046,
+    "loc": 540,
+    "cl100k": 4596,
     "parse": true,
     "typecheck": true,
     "build": true,
+    "smoke": true,
+    "errorCount": 0,
+    "errorCategories": {},
+    "firstError": null
+  },
+  {
+    "path": "packages/benchmarks/learning-cost/v3-issue-tracker/results/Claude/output.kumiki",
+    "chars": 21477,
+    "loc": 604,
+    "cl100k": 5508,
+    "parse": true,
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "errorCount": 0,
+    "errorCategories": {},
+    "firstError": null
+  },
+  {
+    "path": "packages/benchmarks/learning-cost/v3-issue-tracker/results/Codex-toolchain/output.kumiki",
+    "chars": 13615,
+    "loc": 215,
+    "cl100k": 3844,
+    "parse": true,
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
     "errorCount": 0,
     "errorCategories": {},
     "firstError": null
   },
   {
     "path": "packages/benchmarks/learning-cost/v3-issue-tracker/results/Codex/output.kumiki",
-    "chars": 23210,
-    "loc": 674,
-    "cl100k": 6417,
+    "chars": 14126,
+    "loc": 364,
+    "cl100k": 4201,
     "parse": true,
-    "typecheck": false,
-    "build": false,
-    "errorCount": 1,
-    "errorCategories": { "other(E0128)": 1 },
-    "firstError": {
-      "stage": "typecheck",
-      "code": "E0128",
-      "message": "A value is not a tile: column renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — `text(…)` — or, for a `let`, write the value where it is used or compute it in a `fn`",
-      "pos": { "line": 354, "col": 13 }
-    }
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "errorCount": 0,
+    "errorCategories": {},
+    "firstError": null
+  },
+  {
+    "path": "packages/benchmarks/learning-cost/v3-issue-tracker/results/Gemini-toolchain/output.kumiki",
+    "chars": 27935,
+    "loc": 915,
+    "cl100k": 7213,
+    "parse": true,
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "errorCount": 0,
+    "errorCategories": {},
+    "firstError": null
   },
   {
     "path": "packages/benchmarks/learning-cost/v3-issue-tracker/results/Gemini/output.kumiki",
-    "chars": 20270,
-    "loc": 440,
-    "cl100k": 4995,
+    "chars": 30035,
+    "loc": 979,
+    "cl100k": 7766,
     "parse": true,
-    "typecheck": false,
-    "build": false,
-    "errorCount": 23,
-    "errorCategories": { "unknown-name": 23 },
-    "firstError": {
-      "stage": "typecheck",
-      "code": "E0103",
-      "message": "\"$1\" is undefined here — a tile can only use \"$1\" if it declares an \"in=\" argument (e.g. `tile X in=SomeType = …`)",
-      "pos": { "line": 236, "col": 39 }
-    }
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "errorCount": 0,
+    "errorCategories": {},
+    "firstError": null
   }
 ]

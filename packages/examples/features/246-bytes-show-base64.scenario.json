@@ -1,0 +1,36 @@
+{
+  "steps": [
+    {
+      "label": "a text tile renders a Bytes as its base64, and a state line expects a Bytes slot as that text",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "hi": "aGk=",
+          "raw": "/wCA",
+          "none": ""
+        },
+        "domIncludes": ["aGk=", "raw=/wCA"]
+      }
+    },
+    {
+      "label": "show, + and fmt agree, from-base64 reads show back, and parse reads the base64 text",
+      "do": {
+        "click": "#show"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "shown": "/wCA",
+          "joined": "hi=aGk=",
+          "formatted": "raw=/wCA",
+          "round": true,
+          "empty": "",
+          "empty-round": true,
+          "parsed": false,
+          "parsed-as-text": true
+        },
+        "domIncludes": ["shown=/wCA"]
+      }
+    }
+  ]
+}

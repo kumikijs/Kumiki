@@ -33,5 +33,5 @@ tile App = overlay(Content, when(open, Modal())) {align: "center"}
 
 app MotionDemo
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

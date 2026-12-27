@@ -1,73 +1,25 @@
 import type { Expr, TileExpr, UiEventKind } from "./ast.ts";
+import { CHILD_RENDERING_BUILTINS } from "./builtins.ts";
 
-/**
- * Source of truth for the ui-event ⇄ DOM-handler mapping.
- *
- * `ev`: kumiki-side ui-kind (from `ui.<ev>(...)` reducer selectors).
- * `handler`: the JSX-style prop name codegen emits on the tile.
- * `tiles`: root-builtin tile kinds a `ui.<ev>(Tile)` SELECTOR lifts a handler
- *   onto. `null` = any tile (currently only `hover`, which the runtime wires
- *   uniformly via `applyUiEventHandlers`).
- *
- *   For `key` / `focus` / `blur` the runtime attaches the listener to
- *   whatever element a renderer returned, so which kinds a selector reaches
- *   is decided by where those events arrive at that element — see
- *   `FOCUSABLE_ROOT` and `LABEL_WRAPPED_CONTROL`, which the three rows are
- *   built from. For `click` / `submit` / `change` / `input` each kind's
- *   renderer decides whether it calls the handler, and an absence there
- *   records that decision. Some are facts about the element (`editable` fires
- *   no `change`); some are runtime policy (`link` reserves `click` for
- *   navigation, and `slider` listens for `input` only to write its bind,
- *   never calling `onInput`). The comment on each row says which.
- *
- * Consumers:
- *  - `codegen/selector.ts#propsFor` — emits one chained handler per row when
- *    an enclosing tile of an allowed kind has matching reducers, and captures
- *    explicit `onX=r` wirings so they are not re-emitted as data props.
- *  - `typecheck.ts#checkReducer` — emits W0212 when a reducer's selector
- *    targets a tile not listed in `tiles`; `checkTile` resolves an explicit
- *    handler's value as a reducer name rather than an expression.
- *  - `references.ts` — the same resolution for the AI-editing verbs, so
- *    `refs` / `rename` / `remove --cascade` see the handler → reducer edge.
- *  - `docs/spec/errors.md` §W0212 — published version of this table.
- *
- * Adding a new ui-kind takes one row here (plus the `UiEventKind` enum
- * entry in `ast.ts` and the grammar in `docs/spec/language.md`).
- *
- * Runtime-event ≠ emit-prop: for `check / radio / switch` the runtime
- * listens to the DOM `change` event but invokes `onClick` (see
- * `packages/runtime/src/tiles/input/`). The compile-time table only
- * encodes (ev → emit-prop) + (ev → allowed tile-kinds); the runtime
- * renderers own the (tile, handler) → DOM-event resolution.
- */
 export type UiLift = {
   readonly ev: UiEventKind;
   readonly handler: string;
   readonly tiles: ReadonlySet<string> | null;
+  /**
+   * Kinds left out of `tiles` whose element fires `ev` but whose renderer never calls `handler`,
+   * each mapped to the verb phrase W0212 and W0213 print after "its renderer". A kind named
+   * neither here nor in `WRAPPED_KIND` gets no clause of its own unless the row sets
+   * `everyElementFires`, bar a `route-outlet` a route fills, of which W0212 says what the outlet
+   * shows. Where no kind gets a clause, W0212 says no descendant fires `ev`.
+   */
+  readonly firesUnheard?: Readonly<Record<string, string>>;
+  /**
+   * Every element fires `ev`, so a kind left out of `tiles` is left out only because its renderer
+   * never calls `handler`.
+   */
+  readonly everyElementFires?: true;
 };
 
-/**
- * Kinds whose rendered element is itself focusable, so `focus`, `blur` and
- * `keydown` all arrive at the element the runtime attaches its listeners to
- * (`applyUiEventHandlers`). The `key` / `focus` / `blur` rows are built from
- * this list and `LABEL_WRAPPED_CONTROL`, so the three rows cannot drift apart.
- *
- * - `input` / `textarea` / `button` / `select` / `slider`: form controls (a
- *   `slider` is a bare `<input type="range">`, operated with arrow keys).
- * - `editable`: a `<div contenteditable="true">` is an editing host, so it is
- *   focusable without a `tabindex` (its `tabIndex` IDL attribute reads -1,
- *   the reflection default, which says nothing about the tab order).
- * - `link`: an `<a>` whose `href` is always assigned, so it is focusable and in
- *   the tab order. A keydown on it runs `ui.key(Link)` BEFORE the browser acts
- *   on the key: on Enter the browser then activates the link, and the link's
- *   own click listener navigates as always. The reducer sees the key and
- *   cannot stop the navigation. This is unlike `click`, which the link reserves
- *   for navigation and which is therefore absent from the `click` row.
- *
- * What this list cannot answer is whether one *instance* can take focus: a
- * `disabled` control, or an `editable` rendered `contenteditable="false"`,
- * fires none of the three. That is a runtime property of the element.
- */
 const FOCUSABLE_ROOT = [
   "input",
   "textarea",
@@ -76,88 +28,254 @@ const FOCUSABLE_ROOT = [
   "slider",
   "editable",
   "link",
+  "video",
 ] as const;
 
+// The runtime's listeners sit on `wrapper`, which is the `focused` element itself only for a
+// `scroll`: Chromium puts an overflowing `<div style="overflow: auto">` that holds nothing
+// focusable in the tab order. A wrapper that holds children also hears every bubbling event from
+// the tiles inside it, and a control there already carries the lifted listener, so one on the
+// wrapper as well would run the reducer twice for a key pressed in it.
+const WRAPPED_KIND = {
+  check: { wrapper: "label", focused: "input" },
+  radio: { wrapper: "label", focused: "input" },
+  switch: { wrapper: "label", focused: "input" },
+  details: { wrapper: "details", focused: "summary" },
+  scroll: { wrapper: "div", focused: "div" },
+} as const satisfies Record<string, { wrapper: string; focused: string }>;
+
+type WrappedKind = keyof typeof WRAPPED_KIND;
+
 /**
- * Kinds rendered as a `<label>` wrapping their focusable `<input>`, so the
- * runtime's listeners sit on the label and not on the control that takes
- * focus. The two kinds of event reach the label differently: `keydown`
- * BUBBLES from the inner `<input>` to the label, so a `ui.key` selector lands;
- * `focus` and `blur` do NOT bubble, so no `ui.focus` / `ui.blur` listener on
- * the label ever runs, and W0212 is correct to emit for them. (Its message
- * says no descendant fires the event, which overstates it: the `<input>` does
- * fire, the event just never reaches the listener.) These three look like one case with
- * the focusable controls and are two.
+ * The kinds whose element wraps another that takes focus. A scroll holding one is out of the tab
+ * order, and nothing in the app focuses its `<div>`. A focusable root (an `input`) keeps it out
+ * too, but takes a `focus` or `blur` subscription itself, so W0212 need not ask the scroll.
  */
-const LABEL_WRAPPED_CONTROL = ["check", "radio", "switch"] as const;
+export const WRAPS_FOCUSED: ReadonlySet<string> = new Set(
+  Object.entries(WRAPPED_KIND).flatMap(([kind, at]) => (at.wrapper === at.focused ? [] : [kind])),
+);
+
+function isWrapped(kind: string): kind is WrappedKind {
+  return Object.hasOwn(WRAPPED_KIND, kind);
+}
+
+// The focus-dependent events the runtime listens for on the element a renderer returned, and
+// whether each bubbles from a wrapped kind's focused element to its wrapper.
+const ROOT_LISTENED_BUBBLES = { key: true, focus: false, blur: false } as const;
+
+type RootListened = keyof typeof ROOT_LISTENED_BUBBLES;
+
+function isRootListened(ev: UiEventKind): ev is RootListened {
+  return Object.hasOwn(ROOT_LISTENED_BUBBLES, ev);
+}
+
+function wrapperHears(ev: RootListened, kind: WrappedKind): boolean {
+  if (ROOT_LISTENED_BUBBLES[ev]) return !CHILD_RENDERING_BUILTINS.has(kind);
+  const { wrapper, focused } = WRAPPED_KIND[kind];
+  return wrapper === focused;
+}
+
+function rootListenedTiles(ev: RootListened): ReadonlySet<string> {
+  const wrapped = Object.keys(WRAPPED_KIND).filter((k) => isWrapped(k) && wrapperHears(ev, k));
+  return new Set([...FOCUSABLE_ROOT, ...wrapped]);
+}
+
+/** The kinds that take focus or put an element of their own that does inside theirs. */
+export const TAKES_FOCUS: ReadonlySet<string> = new Set([
+  ...FOCUSABLE_ROOT,
+  ...Object.keys(WRAPPED_KIND),
+]);
+
+// An outlet's element holds the tile its route names, which is not one of its written children.
+const OUTLET = "route-outlet";
+
+/**
+ * How `ev` reaches a handler attached to the element a tile produced: `bubbling` from whatever
+ * takes focus inside it, or `at-target`, on that element alone. `undefined` for an event that
+ * does not depend on focus.
+ */
+export function focusReach(ev: UiEventKind): "bubbling" | "at-target" | undefined {
+  if (!isRootListened(ev)) return undefined;
+  return ROOT_LISTENED_BUBBLES[ev] ? "bubbling" : "at-target";
+}
+
+/** Of `kinds`, those that take no focus themselves, sorted. */
+function unfocusable(kinds: Iterable<string>): string[] {
+  return [...kinds].filter((k) => !TAKES_FOCUS.has(k)).sort();
+}
+
+/** Whether something in a tree of `kinds` may take focus: one of them, or the tile an outlet shows. */
+export function mayHoldFocus(kinds: ReadonlySet<string>): boolean {
+  return kinds.has(OUTLET) || unfocusable(kinds).length < kinds.size;
+}
+
+export type WrappedUnreached = {
+  readonly kinds: string[];
+  readonly wrapper: string;
+  readonly focused: string;
+  readonly bubbles: boolean;
+  readonly handler: string;
+};
+
+export function wrappedUnreached(ev: UiEventKind, kinds: Iterable<string>): WrappedUnreached[] {
+  const handler = UI_LIFTS.find((l) => l.ev === ev)?.handler;
+  if (!isRootListened(ev) || handler === undefined) return [];
+  const groups = new Map<string, WrappedUnreached>();
+  for (const kind of [...kinds].sort()) {
+    if (!isWrapped(kind) || wrapperHears(ev, kind)) continue;
+    const { wrapper, focused } = WRAPPED_KIND[kind];
+    const at = `${wrapper} ${focused}`;
+    const group = groups.get(at) ?? {
+      kinds: [],
+      wrapper,
+      focused,
+      bubbles: ROOT_LISTENED_BUBBLES[ev],
+      handler,
+    };
+    group.kinds.push(kind);
+    groups.set(at, group);
+  }
+  return [...groups.values()];
+}
+
+// A group whose `ev` bubbles is left out: its wrapper does receive the event,
+// so a handler written there runs (`details(onKeyDown=r)`), although no
+// selector lifts a listener onto it.
+export function wrapperNeverReceives(ev: UiEventKind, kinds: Iterable<string>): WrappedUnreached[] {
+  return wrappedUnreached(ev, kinds).filter((g) => !g.bubbles);
+}
+
+// Grouped by this exact text into one clause, so the four kinds share the constant.
+const LISTENS_FOR_CHANGE = 'listens for "change" instead';
 
 export const UI_LIFTS: ReadonlyArray<UiLift> = [
   {
     ev: "click",
     handler: "onClick",
-    // `link` is intentionally omitted even though `<a>` fires click natively:
-    // the runtime's link renderer reserves the click event for navigation
-    // interception and does not invoke user `onClick` reducers
-    // (`packages/runtime/src/tiles/text/`). Lifting that requires a separate
-    // runtime change.
     tiles: new Set(["button", "check", "switch", "radio"]),
+    firesUnheard: { link: "listens for it only to navigate" },
+    everyElementFires: true,
   },
   { ev: "submit", handler: "onSubmit", tiles: new Set(["form"]) },
   {
     ev: "change",
     handler: "onChange",
-    // `editable` is absent because a `<div contenteditable>` fires no `change`
-    // event at all — the omission is the rule here, not a gap.
     tiles: new Set(["select", "input", "textarea", "check", "radio", "switch", "slider"]),
   },
-  // An `editable` does fire `input`, and its renderer calls the tile's
-  // `onInput` from that listener, so a selector lands on it like any other
-  // text control. `slider` is absent by its renderer's choice, not the DOM's:
-  // an `<input type="range">` fires `input`, and the renderer listens to it
-  // to write the bind but never calls `onInput`.
-  { ev: "input", handler: "onInput", tiles: new Set(["input", "textarea", "editable"]) },
   {
-    ev: "key",
-    handler: "onKeyDown",
-    tiles: new Set([...FOCUSABLE_ROOT, ...LABEL_WRAPPED_CONTROL]),
+    ev: "input",
+    handler: "onInput",
+    tiles: new Set(["input", "textarea", "editable"]),
+    firesUnheard: {
+      slider: "listens for it only to write the bind",
+      check: LISTENS_FOR_CHANGE,
+      radio: LISTENS_FOR_CHANGE,
+      switch: LISTENS_FOR_CHANGE,
+      select: LISTENS_FOR_CHANGE,
+    },
   },
+  { ev: "key", handler: "onKeyDown", tiles: rootListenedTiles("key") },
   { ev: "hover", handler: "onMouseEnter", tiles: null },
-  { ev: "focus", handler: "onFocus", tiles: new Set(FOCUSABLE_ROOT) },
-  { ev: "blur", handler: "onBlur", tiles: new Set(FOCUSABLE_ROOT) },
+  { ev: "focus", handler: "onFocus", tiles: rootListenedTiles("focus") },
+  { ev: "blur", handler: "onBlur", tiles: rootListenedTiles("blur") },
 ];
+
+function unheardReason(lift: UiLift, kind: string): string | null {
+  if (lift.tiles === null || lift.tiles.has(kind)) return null;
+  const record = lift.firesUnheard ?? {};
+  const instead = Object.hasOwn(record, kind) ? record[kind] : undefined;
+  if (instead !== undefined) return `${instead}, never calling ${lift.handler}`;
+  return lift.everyElementFires ? `never calls ${lift.handler}` : null;
+}
+
+export function firesUnheardIn(
+  ev: UiEventKind,
+  kinds: Iterable<string>,
+): Array<{ readonly kinds: string[]; readonly reason: string }> {
+  const lift = UI_LIFTS.find((l) => l.ev === ev);
+  if (lift === undefined) return [];
+  const byReason = new Map<string, string[]>();
+  for (const kind of [...kinds].sort()) {
+    const reason = unheardReason(lift, kind);
+    if (reason === null) continue;
+    byReason.set(reason, [...(byReason.get(reason) ?? []), kind]);
+  }
+  return [...byReason].map(([reason, grouped]) => ({ kinds: grouped, reason }));
+}
+
+// W0212 and W0213 both give these as their reason, each passing every kind it found, so the two
+// say the same of a kind.
+export function firesUnheardClauses(ev: UiEventKind, kinds: Iterable<string>): string[] {
+  return firesUnheardIn(ev, kinds).map(
+    (g) => `${kindsPhrase(g.kinds)} fires "${ev}", and its renderer ${g.reason}`,
+  );
+}
+
+export function kindsPhrase(kinds: readonly string[]): string {
+  const named = kinds.join(" / ");
+  return `${/^[aeiou]/.test(named) ? "an" : "a"} ${named}`;
+}
+
+export function wrappedClause(ev: UiEventKind, g: WrappedUnreached): string {
+  const kinds = kindsPhrase(g.kinds);
+  if (!g.bubbles) {
+    return (
+      `the runtime listens for "${ev}" on ${kinds}'s <${g.wrapper}>, ` +
+      `and the "${ev}" its <${g.focused}> fires does not bubble to the <${g.wrapper}>`
+    );
+  }
+  const self = g.wrapper === g.focused;
+  const on = self ? `its <${g.wrapper}>` : `the <${g.wrapper}> around its <${g.focused}>`;
+  const holding = self ? "inside it" : "in its panel";
+  return (
+    `${kinds} takes no "${ev}" listener on ${on}, ` +
+    `since a control ${holding} takes the subscription instead — ` +
+    `write ${g.handler}= on the ${g.kinds.join(" / ")} to hear a "${ev}" on its <${g.focused}>`
+  );
+}
+
+/** W0213's clauses for the kinds that take no focus: one for the containers, one for the rest. */
+export function unfocusableClauses(ev: UiEventKind, kinds: Iterable<string>): string[] {
+  const none = unfocusable(kinds);
+  const holdsTiles = (k: string) => CHILD_RENDERING_BUILTINS.has(k) || k === OUTLET;
+  const containers = none.filter(holdsTiles);
+  const leaves = none.filter((k) => !holdsTiles(k));
+  const inside = `, and the "${ev}" of a tile inside it does not bubble to it`;
+  return [
+    ...(containers.length === 0 ? [] : [`${kindsPhrase(containers)} takes no focus${inside}`]),
+    ...(leaves.length === 0 ? [] : [`${kindsPhrase(leaves)} takes no focus`]),
+  ];
+}
+
+/** W0212's clause for a scroll whose content takes focus, which leaves its `<div>` out of the tab order. */
+export function unfocusedScrollClause(ev: UiEventKind): string {
+  const { wrapper } = WRAPPED_KIND.scroll;
+  return (
+    `the runtime listens for "${ev}" on a scroll's <${wrapper}>, which is out of the tab order ` +
+    `while it holds an element that takes focus, and the "${ev}" fired inside it does not bubble ` +
+    `to the <${wrapper}>`
+  );
+}
 
 /** Derived view for the W0212 typecheck — keyed by ui-kind. */
 export const UI_EVENT_TILE_KINDS: Record<string, ReadonlySet<string> | null> = Object.fromEntries(
   UI_LIFTS.map((l) => [l.ev, l.tiles]),
 );
 
-/** The tile set a `ui.<ev>(Tile)` selector lifts to, looked up by handler name. */
-function liftTilesFor(handler: string): ReadonlySet<string> | null {
-  return UI_LIFTS.find((l) => l.handler === handler)?.tiles ?? null;
+export function liftForHandler(handler: string): UiLift | undefined {
+  return UI_LIFTS.find((l) => l.handler === handler);
 }
 
-/**
- * Which tile kinds honour a handler prop that is written on them directly —
- * `button(text="x", onClick=r)`, `row(...) {onKeyDown: r}`. `null` means the
- * runtime attaches the listener whatever the tile is.
- *
- * Not the same question as `UI_EVENT_TILE_KINDS`, which answers where a
- * `ui.<ev>(Tile)` *selector* lands, so the sets are related but not equal:
- * `onClose` is honoured by the overlay tiles and no ui-event lifts to it at
- * all. Every entry below is therefore derived from the lift table except
- * `onClose`, which the lift table cannot supply.
- *
- * The four `null`s are the handlers `applyUiEventHandlers` installs on
- * whatever element the tile produced. That is about the LISTENER, not about
- * the event reaching it: `focus` and `blur` do not bubble, so a plain `div` —
- * one that is neither `contenteditable` nor given a `tabindex` — never fires
- * them, and `keydown` reaches a container only from a focusable descendant.
- * (`editable` is the `contenteditable` case, which is why it sits in those
- * rows of the lift table.) Reporting them would need a focusability answer
- * for the tile's root. `FOCUSABLE_ROOT` above is one, but this table does not
- * consult it, and whether it should is an open question rather than a
- * settled "different check".
- */
+/** The handler a tile writes for the ui event `ev`: `onClick` for `click`. */
+export function handlerForEvent(ev: string): string | undefined {
+  return UI_LIFTS.find((l) => l.ev === ev)?.handler;
+}
+
+/** The tile set a `ui.<ev>(Tile)` selector lifts to, looked up by handler name. */
+function liftTilesFor(handler: string): ReadonlySet<string> | null {
+  return liftForHandler(handler)?.tiles ?? null;
+}
+
 export const HANDLER_PROP_TILES: Record<string, ReadonlySet<string> | null> = {
   onClick: liftTilesFor("onClick"),
   onChange: liftTilesFor("onChange"),
@@ -170,59 +288,11 @@ export const HANDLER_PROP_TILES: Record<string, ReadonlySet<string> | null> = {
   onClose: new Set(["modal", "drawer", "popover"]),
 };
 
-/**
- * All handler-prop names that bind a reducer rather than a value, in both the
- * `f(onX=r)` and `f() {onX: r}` forms. Read by codegen (capture the explicit
- * wiring, and skip it when building the `el` payload), by the typechecker
- * (resolve the name as a reducer), and by the reference walker (record the
- * edge). Includes `onClose` even though no ui-event lifts to it — it is an
- * explicit-only handler the overlay tiles (`modal`, `drawer`, `popover`)
- * accept via the late-flush path.
- */
 export const HANDLER_NAMES: ReadonlySet<string> = new Set<string>([
   ...UI_LIFTS.map((l) => l.handler),
   "onClose",
 ]);
 
-/**
- * The reducer a handler binding names, or `null` when the value is not a name.
- *
- * A handler position is resolved in the reducer namespace (§1.7.3), so what
- * decides the value is the name written there — not the shape the parser gave
- * it. Which shape arrives is decided by capitalisation and by the tile the
- * argument sits on (`parseArgValue` branches on `VALUE_ARG_BUILTINS`), neither
- * of which the author is saying anything with in this position:
- *
- *  - `Ref` — a lowercase name, in either form.
- *  - `TileCall` with no arguments and no props — a named argument of a builtin
- *    that takes tiles (`box(text("x"), onClick=Bump)`). Capitalisation is not
- *    what routes here: a lowercase builtin's name lands in this branch too,
- *    and `onClick=divider()` answers `divider`, which resolves to no reducer.
- *  - `Variant` with an empty payload — a capitalised name everywhere else: a
- *    props block, a named argument of a value-arg builtin such as `link`, and
- *    a named argument of a user tile.
- *
- * The call and brace forms are the same node as the bare name: the parser
- * gives `onClick=Bump`, `onClick=Bump()` and `onClick=Bump {}` one identical
- * `TileCall`, and `Bump` / `Bump()` one identical `Variant`. Nothing here can
- * tell them apart, so all of them name the reducer — which is what
- * `docs/spec/language.md` §1.7.3 says.
- *
- * Anything else is not a name and answers `null`: `1`, a variant tag carrying
- * a payload (`Some(1)`), and a tile call carrying arguments (`box(text("z"))`)
- * or props (`Card {x: 1}`). Those emptiness tests are load-bearing in three
- * files at once, and relaxing them fails silently in all three: the checker
- * (`checkHandlerBinding`) would stop reporting a nested tile, codegen
- * (`propsFor`'s `recordExplicit`) would swallow the value, and the reference
- * walker (`tileArg`) would stop walking the subtree. Only the checker half is
- * pinned by a test. Concretely: `onClick=Some(1)` would be read as a reducer
- * called `Some`, and a listener wired for a reducer nobody named.
- *
- * One function rather than one shape test per consumer: the checker, codegen
- * and the reference walker have to agree about what a handler names, and each
- * deciding for itself is what left a capitalised reducer name accepted by one
- * and invisible to the others.
- */
 export function handlerReducerName(value: Expr | TileExpr): string | null {
   switch (value.kind) {
     case "Ref":

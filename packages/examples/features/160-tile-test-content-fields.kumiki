@@ -1,7 +1,7 @@
-# Feature (testing.md §8.4): a tile-test compares every content field its
-# expected node states — the fields a builtin lifts (`src`, `to`, `value`,
-# a toggle's checked state, `options`) and the named arguments it keeps in
-# props (`alt`, `disabled`, each `aria-*` attribute) — not only `text`.
+# Feature: a tile-test compares every content field its expected node states —
+# the fields a builtin lifts (`src`, `to`, `value`, a toggle's checked state,
+# `options`) and the named arguments it keeps in props (`alt`, `disabled`, each
+# `aria-*` attribute) — not only `text`.
 #
 # A snapshot that compared only `kind`, `text` and `children` passed every
 # test below with its subject written wrong: an image with the wrong `src` or
@@ -16,7 +16,11 @@
 # renders (as arguments in `Close`, in the `{…}` block in `CloseBlock`): each
 # attribute is a field of its own.
 #
-# `packages/tests/tile-test-content-fields.test.ts` runs these tests, then
+# A value builtin's named content is the block's exception, since it is one
+# argument with the block entry of its name: `label-block` states in the block
+# the text `LabelBlock` writes there, and a wrong one fails.
+#
+# `packages/tests/src/tile-test-content-fields.test.ts` runs these tests, then
 # writes each stated field wrong and asserts the test fails naming it.
 
 type Person = {id: Int, name: Text}
@@ -28,14 +32,15 @@ slot people : List(Person) = [{id: 1, name: "Ada"}, {id: 2, name: "Grace"}]
 
 tile Pic   = image(src="/avatar.png", alt="avatar")
 tile Nav   = link(text="Home", to="/home")
-tile Agree = check(value=agreed)
-tile Name  = input(value=name, placeholder="your name")
-tile Size  = select(options=[{label: "S", value: "s"}, {label: "L", value: "l"}], value=size)
+tile Agree = check(value=agreed, aria-label="I agree")
+tile Name  = input(value=name, placeholder="your name", aria-label="Name")
+tile Size  = select(options=[{label: "S", value: "s"}, {label: "L", value: "l"}], value=size, aria-label="Size")
 tile Card  = column(Pic, Nav) {pad: "lg", gap: "md"}
 tile Go    = button(text="Go", disabled=true) {variant: "ghost"}
 tile People = column(for p in people text(p.name) {key: p.id.show})
 tile Close = button(text="x", aria-label="Close", aria-describedby="hint")
 tile CloseBlock = button(text="x") {aria-label: "Close", aria-describedby: "hint"}
+tile LabelBlock = label() {text: "Name"}
 
 tile App
     = column(
@@ -48,12 +53,13 @@ tile App
         People,
         Close,
         CloseBlock,
+        LabelBlock,
         text("agreed=" + agreed.show + " name=" + name + " size=" + size))
       {pad: "lg", gap: "md"}
 
 app TileTestContentFields
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 
 test pic-src =
@@ -105,3 +111,8 @@ test close-block-aria =
     tile-test CloseBlock
         given  = {slots: {}}
         expect = button(text="x", aria-label="Close")
+
+test label-block =
+    tile-test LabelBlock
+        given  = {slots: {}}
+        expect = label() {text: "Name"}

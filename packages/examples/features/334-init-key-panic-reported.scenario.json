@@ -1,0 +1,26 @@
+{
+  "effects": { "load": [{ "outcome": "ok", "value": "ada's notes" }] },
+  "steps": [
+    {
+      "label": "with an account, the mount reads the key and the request runs",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "account": { "_tag": "Some", "_0": "ada" },
+          "notes": "ada's notes",
+          "crash": "-"
+        },
+        "domIncludes": ["notes: ada's notes", "crash: -"]
+      }
+    },
+    {
+      "label": "signing out empties the account, which only the next mount's key reads",
+      "do": { "click": "#sign-out" },
+      "expect": {
+        "noErrors": true,
+        "state": { "account": { "_tag": "None" }, "notes": "ada's notes", "crash": "-" },
+        "domIncludes": ["notes: ada's notes", "crash: -"]
+      }
+    }
+  ]
+}

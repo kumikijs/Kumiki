@@ -14,5 +14,5 @@ tile App = column(
 
 app IfExpression
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

@@ -31,6 +31,8 @@
     "playwright": "catalog:"
   },
   "devDependencies": {
+    "@kumikijs/cli": "workspace:*",
+    "@kumikijs/examples": "workspace:*",
     "@playwright/test": "catalog:",
     "@types/node": "catalog:",
     "tsx": "catalog:",

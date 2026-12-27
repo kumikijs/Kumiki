@@ -1,0 +1,6 @@
+{
+  "steps": [
+    { "expect": { "noErrors": true, "domIncludes": ["count: 0"] } },
+    { "do": { "click": "#inc" }, "expect": { "noErrors": true, "domIncludes": ["count: 1"] } }
+  ]
+}

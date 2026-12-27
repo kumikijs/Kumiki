@@ -1,0 +1,29 @@
+{
+  "steps": [
+    {
+      "label": "the control a label names is reached by its id",
+      "do": { "fill": "#email", "value": "a@example.com" },
+      "expect": { "noErrors": true, "domIncludes": ["a@example.com//"] }
+    },
+    {
+      "label": "an aria-label written on the control is on its element",
+      "do": { "fill": "[aria-label='Note']", "value": "hi" },
+      "expect": { "noErrors": true, "domIncludes": ["a@example.com/hi/"] }
+    },
+    {
+      "label": "an aria-label written where the tile is used is on the same element",
+      "do": { "fill": "input[aria-label='City']", "value": "Kyoto" },
+      "expect": { "noErrors": true, "domIncludes": ["a@example.com/hi/Kyoto"] }
+    },
+    {
+      "label": "a check shows its label and toggles",
+      "do": { "click": "#agree input" },
+      "expect": { "noErrors": true, "domIncludes": ["I agree", "agreed: true, dark: false"] }
+    },
+    {
+      "label": "a switch is reached by its name",
+      "do": { "click": "[aria-label='Dark mode'] input" },
+      "expect": { "noErrors": true, "domIncludes": ["agreed: true, dark: true"] }
+    }
+  ]
+}

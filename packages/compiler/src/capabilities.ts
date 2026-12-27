@@ -1,10 +1,6 @@
-// Capability model: the standard set (docs/spec/stdlib.md §2.5), the standard
-// effects gated on it (§2.6), and parsing for the `kumiki.caps.json` manifest
-// that registers project-specific capabilities.
-// Pure (no I/O) so it stays browser-safe; the file-resolving wrapper lives in
-// the node-only submodule (`@kumikijs/compiler/node`).
-
-import type { TypeExpr } from "./ast.ts";
+import type { BuiltinEffectName } from "@kumikijs/runtime";
+import { assignable, type TypeEnv, unaliasType, unknownType } from "./assignable.ts";
+import type { Pos, TypeExpr } from "./ast.ts";
 import { appType, primType, recordType, refType } from "./stdlib-types.ts";
 
 /** Capabilities that may appear in `app.caps` without any manifest. */
@@ -41,18 +37,13 @@ export const STANDARD_CAPABILITIES: ReadonlySet<string> = new Set([
 
 const text = primType("Text");
 const textMap = appType("Map", text, text);
-const navigation: TypeExpr = recordType({ path: text, params: textMap, query: textMap });
+const navigation: TypeExpr = recordType({
+  path: text,
+  params: textMap,
+  query: textMap,
+  external: primType("Bool"),
+});
 
-/**
- * The capabilities whose effects declare their failure as `Text`
- * (`out=Result(T, Text)`, docs/spec/http.md §6.7) — localStorage,
- * sessionStorage and IndexedDB. Their built-in handlers deliver that `Text` to
- * `.err`, so the checker binds `$e : Text` on one of them and reports an `out=`
- * that declares another `E` (E0306), and codegen reads every err value inside
- * one of their invokes — returned or thrown, from the `map-request`, a host
- * provider or the handler — as that `Text`, rather than leaving a throw to the
- * dispatcher, which cannot know the effect's `E`.
- */
 const TEXT_FAILURE_CAPABILITIES: ReadonlySet<string> = new Set([
   "storage.read",
   "storage.write",
@@ -68,71 +59,216 @@ export function failsWithText(cap: string): boolean {
   return TEXT_FAILURE_CAPABILITIES.has(cap);
 }
 
+const HTTP_REQUEST_CAPABILITIES: ReadonlySet<string> = new Set([
+  "http.get",
+  "http.post",
+  "http.put",
+  "http.patch",
+  "http.delete",
+]);
+
+/** Whether an effect on `cap` sends an HTTP request, which fails with an `HttpError`. */
+export function sendsHttpRequest(cap: string): boolean {
+  return HTTP_REQUEST_CAPABILITIES.has(cap);
+}
+
+const HTTP_ERROR = refType("HttpError");
+
 /**
- * `confirm`'s `onYes` / `onNo` (stdlib.md §2.6.5, lifecycle.md §7.6): a
- * reducer's name, written bare, which the runtime dispatches by name. It is not
- * a type a program can write, so the checker matches this node itself rather
- * than the name, and a program's own `type ReducerRef` cannot stand in for it.
+ * Whether an effect whose `out=` is `out` fails with an `HttpError`, the only failures the reducer
+ * `app.http` names for a status takes: through any alias, `out` is a `Result` whose error type is
+ * assignable to `HttpError`.
  */
+export function failsWithHttpError(out: TypeExpr | null, env: TypeEnv): boolean {
+  const result = unaliasType(out, env);
+  if (result?.kind !== "TypeApp" || result.name !== "Result" || result.args.length !== 2) {
+    return false;
+  }
+  return assignable(result.args[1] ?? null, HTTP_ERROR, env);
+}
+
+/** A field of a request, and what the checker holds the value a literal writes for it to. */
+export type RequestField = {
+  readonly name: string;
+  /** The type its value must have; with none, the handler reads the value as it finds it. */
+  readonly type?: TypeExpr;
+  /** The handler does nothing the effect is there for without it. */
+  readonly needed?: true;
+  /** The calls building a value of `type` that the handler still fails on here, and why. */
+  readonly refused?: {
+    readonly calls: readonly string[];
+    readonly takes: string;
+    readonly why: string;
+  };
+};
+
+const field = (name: string, type?: TypeExpr): RequestField => ({ name, ...(type && { type }) });
+const needed = (name: string, type?: TypeExpr): RequestField => ({
+  ...field(name, type),
+  needed: true,
+});
+
+// The handler decodes the answer by `decode`, so a value no decoder built names no decoding.
+const DECODE: RequestField = { name: "decode", type: refType("Decoder") };
+
+// IndexedDB holds structured values, not text, so a read by key has nothing these two read.
+const RECORD_DECODE: RequestField = {
+  ...DECODE,
+  refused: {
+    calls: ["Decoder.Text", "Decoder.Bytes"],
+    takes: "Decoder.Json(T) or Decoder.None",
+    why: "an indexed.read by key reads a stored record, which has no text to read",
+  },
+};
+
+const NO_POS: Pos = { line: 0, col: 0 };
+
+// Nothing declares the type of an index's keys, so a range over keys of any type is one: `?` is
+// a key type that no type a program names can be mistaken for.
+const RANGE: RequestField = {
+  name: "range",
+  type: appType("Option", appType("IndexRange", unknownType(NO_POS))),
+};
+
+// The type `app.http.headers` has: the handler merges the two, name by name.
+const HEADERS = field("headers", textMap);
+
+const HTTP_URL = needed("url", text);
+const QUERY = field("query", textMap);
+const HTTP_READ = [HTTP_URL, HEADERS, QUERY, DECODE];
+const HTTP_SEND = [HTTP_URL, HEADERS, QUERY, field("body"), DECODE];
+
+const KEY = needed("key", text);
+const STORE = needed("store", text);
+// IndexedDB takes numbers and texts as keys, and `check` does not know which a store holds.
+const RECORD_KEY = needed("key");
+
+/** What the built-in `storage.read` / `session.read` handler reads, which codegen hands it. */
+export const STORAGE_READ_FIELDS: readonly RequestField[] = [KEY, DECODE];
+
+const STORAGE_WRITE = [field("key"), field("value")];
+
+/**
+ * A request whose fields depend on whether it names `key`: the built-in `indexed.read` handler
+ * reads one record by key when it does, and runs a query when it does not.
+ */
+type ByKey = { withKey: readonly RequestField[]; withoutKey: readonly RequestField[] };
+
+/**
+ * The fields each capability's built-in handler reads, as http.md publishes them. A field outside
+ * them is one the built-in handler never reads; a host provider registered for the capability is
+ * handed the same request and held to the same fields, and one that reads others belongs on a
+ * custom capability. A capability not listed has no request schema: a custom one, a standard one
+ * whose effects reach only a host provider, and `http.cancel`, which takes no `map-request` at all.
+ * A field's rule is its row's, since one name can be held to different values under two capabilities.
+ */
+const REQUEST_FIELDS: ReadonlyMap<string, readonly RequestField[] | ByKey> = new Map<
+  string,
+  readonly RequestField[] | ByKey
+>([
+  ["http.get", HTTP_READ],
+  ["http.post", HTTP_SEND],
+  ["http.put", HTTP_SEND],
+  ["http.patch", HTTP_SEND],
+  ["http.delete", HTTP_SEND],
+  ["storage.read", STORAGE_READ_FIELDS],
+  ["storage.write", STORAGE_WRITE],
+  ["session.read", STORAGE_READ_FIELDS],
+  ["session.write", STORAGE_WRITE],
+  [
+    "indexed.read",
+    {
+      withKey: [STORE, RECORD_KEY, RECORD_DECODE],
+      withoutKey: [STORE, field("index", appType("Option", text)), RANGE],
+    },
+  ],
+  ["indexed.write", [STORE, RECORD_KEY, needed("value")]],
+  ["indexed.delete", [STORE, RECORD_KEY]],
+]);
+
+/** The request a literal names, as a message calls it, and the fields it may have. */
+export type RequestSchema = { request: string; fields: readonly RequestField[] };
+
+/** The schema of a request on `cap` whose literal names `names`; `undefined` when `cap` has none. */
+export function requestSchema(cap: string, names: readonly string[]): RequestSchema | undefined {
+  const row = REQUEST_FIELDS.get(cap);
+  if (row === undefined) return undefined;
+  if (!("withKey" in row)) return { request: `${cap} request`, fields: row };
+  return names.includes("key")
+    ? { request: `${cap} request with a key`, fields: row.withKey }
+    : { request: `${cap} request with no key`, fields: row.withoutKey };
+}
+
+/** An effect declared `in=Unit`, through any alias or nominal over it, is emitted with no argument. */
+export function declaresNoInput(inType: TypeExpr | null, env: TypeEnv): boolean {
+  const u = unaliasType(inType, env);
+  return u?.kind === "TypePrim" && u.name === "Unit";
+}
+
 export const REDUCER_REF: TypeExpr = refType("ReducerRef");
 
-/** A standard effect: the capability it is gated on and the input it takes. */
+/** A standard effect: the capability it is gated on, the input it takes and what it answers. */
 export type BuiltinEffect = {
   /** `null` for the one that needs none. */
   readonly cap: string | null;
-  /** Its `in=`, as stdlib.md §2.6 declares it. */
   readonly inType: TypeExpr;
-  /**
-   * Record fields a call may leave out beside the `Option(T)` ones, which may
-   * always be: `navigate`'s `params` and `query` default to `{}` (routing.md
-   * §3.7), and `confirm`'s `message` to none.
-   */
-  readonly defaulted?: readonly string[];
+  readonly okType: TypeExpr;
+  readonly errType: TypeExpr;
+  /** What each field a call may leave out holds then, as the JavaScript a build writes. */
+  readonly defaults: Readonly<Record<string, string>>;
 };
 
-/**
- * The effects the runtime registers itself (docs/spec/stdlib.md §2.6): what
- * each is gated on and what it takes, in one table. They are not `effect`
- * declarations, so nothing in a program says either. An entry cannot have one
- * without the other.
- */
-export const BUILTIN_EFFECTS: ReadonlyMap<string, BuiltinEffect> = new Map<string, BuiltinEffect>([
-  // `query` is routing.md §3.7's extension of the §2.6.1 `in=`.
-  ["navigate", { cap: "nav.push", inType: navigation, defaulted: ["params", "query"] }],
-  ["navigate-replace", { cap: "nav.replace", inType: navigation, defaulted: ["params", "query"] }],
-  ["navigate-back", { cap: "nav.back", inType: primType("Unit") }],
-  ["scroll-to", { cap: null, inType: recordType({ x: primType("Int"), y: primType("Int") }) }],
-  [
-    "toast",
-    {
-      cap: "notification.show",
-      inType: recordType({ kind: text, text, duration: appType("Option", refType("Duration")) }),
-    },
-  ],
-  [
-    "confirm",
-    {
-      cap: "notification.show",
-      // `message` is lifecycle.md §7.6's; left out, the dialog shows the title.
-      inType: recordType({ title: text, message: text, onYes: REDUCER_REF, onNo: REDUCER_REF }),
-      defaulted: ["message"],
-    },
-  ],
-  ["log", { cap: "log.write", inType: recordType({ level: text, message: text, data: textMap }) }],
-]);
+const NAVIGATION_DEFAULTS = { params: "{}", query: "{}", external: "false" };
+const unit = primType("Unit");
+const result = { okType: unit, errType: recordType({ message: text }) };
 
-/**
- * Whether a call to the standard effect `builtin` may leave `field` out of its
- * record argument: an `Option(T)` field always may, and so may the entry's
- * `defaulted` ones (stdlib.md §2.6).
- */
-export function builtinFieldOmittable(
-  builtin: BuiltinEffect,
-  field: { readonly name: string; readonly type: TypeExpr },
-): boolean {
+// Keyed by the runtime's `BuiltinEffectName`, so a name added to one and not the other is a type
+// error.
+const BUILTIN_EFFECT_TABLE: { readonly [N in BuiltinEffectName]: BuiltinEffect } = {
+  navigate: { cap: "nav.push", inType: navigation, ...result, defaults: NAVIGATION_DEFAULTS },
+  "navigate-replace": {
+    cap: "nav.replace",
+    inType: navigation,
+    ...result,
+    defaults: NAVIGATION_DEFAULTS,
+  },
+  "navigate-back": { cap: "nav.back", inType: unit, ...result, defaults: {} },
+  "scroll-to": {
+    cap: null,
+    inType: recordType({ x: primType("Int"), y: primType("Int") }),
+    ...result,
+    defaults: {},
+  },
+  toast: {
+    cap: "notification.show",
+    inType: recordType({ kind: text, text, duration: appType("Option", refType("Duration")) }),
+    ...result,
+    defaults: { duration: "_s.None" },
+  },
+  confirm: {
+    cap: "notification.show",
+    inType: recordType({ title: text, message: text, onYes: REDUCER_REF, onNo: REDUCER_REF }),
+    ...result,
+    defaults: { message: '""' },
+  },
+  log: {
+    cap: "log.write",
+    inType: recordType({ level: text, message: text, data: textMap }),
+    ...result,
+    defaults: {},
+  },
+};
+
+export const BUILTIN_EFFECTS: ReadonlyMap<string, BuiltinEffect> = new Map(
+  Object.entries(BUILTIN_EFFECT_TABLE),
+);
+
+/** Whether `field` of the argument `effect` takes names a reducer, so a bare name there is no value. */
+export function fieldNamesReducer(effect: string, field: string): boolean {
+  const inType = BUILTIN_EFFECTS.get(effect)?.inType;
   return (
-    (builtin.defaulted ?? []).includes(field.name) ||
-    (field.type.kind === "TypeApp" && field.type.name === "Option")
+    inType?.kind === "TypeRecord" &&
+    inType.fields.some((f) => f.name === field && f.type === REDUCER_REF)
   );
 }
 
@@ -143,6 +279,26 @@ export const BUILTIN_EFFECT_CAPS: ReadonlyMap<string, string | null> = new Map(
 
 export type CapabilityManifest = { capabilities: string[] };
 
+/** The capabilities registered for a `.kumiki` file, and where they were looked for. */
+export type CapabilityLookup = {
+  /** The directories consulted, nearest first. */
+  searched: string[];
+} & (
+  | {
+      manifestPath: string;
+      capabilities: string[];
+      /** The manifest is above the source, and no `package.json` is beside it or above it. */
+      outsideProject: boolean;
+    }
+  | { manifestPath: null; capabilities: [] }
+);
+
+/**
+ * The capabilities `app.caps` accepts beside the standard ones. A lookup also lets a diagnostic
+ * about one name the manifest it came from; a list is for a program that has no file.
+ */
+export type RegisteredCapabilities = readonly string[] | CapabilityLookup;
+
 export type ManifestResult =
   | { ok: true; manifest: CapabilityManifest }
   | { ok: false; error: string };
@@ -150,11 +306,6 @@ export type ManifestResult =
 /** A capability name must look like `group.action` (lowercase, dot-separated). */
 const CAP_NAME = /^[a-z][a-z0-9]*\.[a-z][a-z0-9-]*$/;
 
-/**
- * Validate a parsed `kumiki.caps.json` value. Accepts either bare strings or
- * `{ name, description? }` objects in the `capabilities` array. Pure — the
- * caller does the file read + JSON parse and reports the location.
- */
 export function parseCapabilityManifest(raw: unknown): ManifestResult {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return { ok: false, error: "manifest must be a JSON object" };

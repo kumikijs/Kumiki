@@ -1,0 +1,26 @@
+{
+  "steps": [
+    {
+      "label": "initial state",
+      "expect": {
+        "noErrors": true,
+        "state": { "pick": { "_tag": "Some", "_0": 1 }, "use": true, "got": -1 }
+      }
+    },
+    {
+      "label": "read gives the payload of pick's Some",
+      "do": { "click": "#read" },
+      "expect": { "noErrors": true, "state": { "got": 1 }, "domIncludes": ["got: 1"] }
+    },
+    {
+      "label": "skip turns the if to its None",
+      "do": { "click": "#skip" },
+      "expect": { "noErrors": true, "state": { "use": false } }
+    },
+    {
+      "label": "read gives the default",
+      "do": { "click": "#read" },
+      "expect": { "noErrors": true, "state": { "got": 7 }, "domIncludes": ["got: 7"] }
+    }
+  ]
+}

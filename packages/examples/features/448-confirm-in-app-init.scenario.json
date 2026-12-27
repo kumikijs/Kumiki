@@ -1,0 +1,30 @@
+{
+  "steps": [
+    {
+      "label": "the page opens with the dialog",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Resume the draft?", "answer: none", "edits: 3"]
+      }
+    },
+    {
+      "label": "No dispatches the reducer onNo names",
+      "do": { "click": "[data-kumiki-confirm] button[data-kumiki-confirm-action='no']" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["answer: started over", "edits: 0"],
+        "domExcludes": ["Resume the draft?"]
+      }
+    },
+    {
+      "label": "the button opens the dialog the else branch describes",
+      "do": { "clickText": "Ask again" },
+      "expect": { "noErrors": true, "domIncludes": ["Resume an empty draft?"] }
+    },
+    {
+      "label": "Yes dispatches the reducer onYes names",
+      "do": { "click": "[data-kumiki-confirm] button[data-kumiki-confirm-action='yes']" },
+      "expect": { "noErrors": true, "domIncludes": ["answer: resumed"], "state": { "edits": 0 } }
+    }
+  ]
+}

@@ -1,37 +1,35 @@
-// What the regression gate reads a diagnostic as.
-//
-// It compared `code@line:col`, so a repair that changed a fragment's length
-// moved every diagnostic to its right — and `E0001`'s repair, which prepends a
-// tile, moved every diagnostic below it. A moved diagnostic is not in the
-// before-set, so the gate called it introduced and rolled the whole plan back
-// over a diagnostic no patch had touched.
-
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { applyFixPlan } from "@kumikijs/cli";
-import { afterEach, describe, expect, it } from "vitest";
-
-let dir = "";
-const fixture = (prefix: string, lines: string[]): string => {
-  dir = mkdtempSync(join(tmpdir(), prefix));
-  const file = join(dir, "in.kumiki");
-  writeFileSync(file, `${lines.join("\n")}\n`);
-  return file;
-};
-afterEach(() => {
-  if (dir) rmSync(dir, { recursive: true, force: true });
-  dir = "";
-});
+import { readFileSync } from "node:fs";
+import { applyFixPlan, gateComposed } from "@kumikijs/cli";
+import { describe, expect, it } from "vitest";
+import { errorDiagnosticsOf } from "./helpers/diagnostics.ts";
+import { seedLines } from "./helpers/files.ts";
 
 const at = (e: { code: string; pos: { line: number; col: number } }): string =>
   `${e.code}@${e.pos.line}:${e.pos.col}`;
 
+/** A `link` whose `text=` the positional content shadows: the repair takes the line it is on out. */
+const SHADOWED = ['tile App = column(B, link(to="/", "home",', '    text="hidden"))'] as const;
+const UNSHADOWED = ['tile App = column(B, link(to="/", "home"))'] as const;
+
+/** Under `app`, a reducer that reads `v` a line before the `if` branch that declares it (E0103 names where). */
+const readBeforeIf = (app: readonly string[]): string[] => [
+  'slot seen  : Text = ""',
+  'slot other : Text = ""',
+  "slot flag  : Bool = true",
+  'tile B = button(text="x")',
+  ...app,
+  "reducer r on=ui.click(B)",
+  "    do= seen := v",
+  '        if flag then { let v = "a"  other := v }',
+  "app A",
+  "    caps   = []",
+  '    routes = {"/" -> App}',
+  "    init   = []",
+];
+
 describe("a diagnostic a repair merely moved is not an introduced one", () => {
   it("along its line — the repair is shorter than what it replaced", () => {
-    // `$route` → `route` is repairable and one character shorter, so the
-    // unrepairable `qqqqqqqqqq` beside it lands one column to the left.
-    const file = fixture("kumiki-gate-column-", [
+    const file = seedLines([
       'slot seen : Text = ""',
       "reducer clicked on=ui.click(B) do= seen := $route.path + qqqqqqqqqq",
       'tile B = button(text="go")',
@@ -51,15 +49,11 @@ describe("a diagnostic a repair merely moved is not an introduced one", () => {
     expect(result.remaining.map(at)).toEqual(["E0103@2:57"]);
   });
 
-  it("down the file — the repair inserts lines above it", () => {
-    // `E0001` prepends a `tile NotFound` block, so every diagnostic below it
-    // moves two lines down. This is the commonest repair in the catalogue, and
-    // one unrepairable name anywhere under it used to block the whole plan.
-    const file = fixture("kumiki-gate-row-", [
-      'slot seen : Text = ""',
-      'reducer clicked on=ui.click(B) do= seen := "x"',
+  it("up the file — the repair takes a line out above it", () => {
+    const file = seedLines([
       'tile B = button(text="go")',
-      "tile App = column(B, text(nowhere))",
+      ...SHADOWED,
+      "tile Below = text(nowhere)",
       "app A",
       "    caps   = []",
       '    routes = {"/" -> App}',
@@ -70,14 +64,33 @@ describe("a diagnostic a repair merely moved is not an introduced one", () => {
 
     expect(result.applied).toBe(1);
     expect(result.regressionBlocked).toBeUndefined();
-    expect(readFileSync(file, "utf8")).toContain('"/404" -> NotFound');
-    expect(result.remaining.map(at)).toEqual(["E0103@6:27"]);
+    expect(readFileSync(file, "utf8")).toContain(UNSHADOWED[0]);
+    expect(result.remaining.map(at)).toEqual(["E0103@3:19"]);
+  });
+
+  it("up the file — an E0227 that says a nested match takes the arms after it", () => {
+    const file = seedLines([
+      'tile B = button(text="go")',
+      ...SHADOWED,
+      "type Color = Red | Green | Blue",
+      "type Size = Small | Large",
+      "fn f(x: Color, y: Size) -> Int = match x with | Red -> match y with | Small -> 1 | other -> 3",
+      "app A",
+      "    caps   = []",
+      '    routes = {"/" -> App}',
+      "    init   = []",
+    ]);
+
+    const result = applyFixPlan(file, undefined);
+
+    expect(result.applied).toBe(1);
+    expect(result.regressionBlocked).toBeUndefined();
+    expect(readFileSync(file, "utf8")).toContain(UNSHADOWED[0]);
+    expect(result.remaining.map(at)).toEqual(["E0227@5:34"]);
   });
 
   it("when two diagnostics share a code and only one is repairable", () => {
-    // Both are E0103, so a comparison keyed on the code alone cannot tell
-    // "repaired counter" from "repaired counter, broke something else".
-    const file = fixture("kumiki-gate-samecode-", [
+    const file = seedLines([
       "slot counter : Int = 0",
       "slot n : Int = 0",
       "reducer r on=ui.click(B) do= n := countr + qqqqqqqqqq",
@@ -96,18 +109,129 @@ describe("a diagnostic a repair merely moved is not an introduced one", () => {
     expect(result.remaining.map((e) => e.code)).toEqual(["E0103"]);
     expect(result.remaining[0]?.message).toContain("qqqqqqqqqq");
   });
+
+  it.each([
+    {
+      move: "up the file",
+      lines: readBeforeIf(SHADOWED),
+      repaired: UNSHADOWED[0],
+      remaining: ["E0103@7:17"],
+      declared: "declared later, at 8:28,",
+    },
+    {
+      move: "along its line",
+      lines: [
+        'slot seen  : Text = ""',
+        'slot other : Text = ""',
+        "slot flag  : Bool = true",
+        'tile B = button(text="x")',
+        "tile App = column(B)",
+        'reducer r on=ui.click(B) do= seen := $route.path + v  if flag then { let v = "a"  other := v }',
+        "app A",
+        "    caps   = []",
+        '    routes = {"/" -> App, "/404" -> App}',
+        "    init   = []",
+      ],
+      repaired: "seen := route.path + v",
+      remaining: ["E0103@6:51"],
+      declared: "declared later, at 6:73,",
+    },
+  ])("$move — an E0103 whose message names where the name is declared", (row) => {
+    const file = seedLines(row.lines);
+
+    const result = applyFixPlan(file, undefined);
+
+    expect(result.applied).toBe(1);
+    expect(result.regressionBlocked).toBeUndefined();
+    expect(readFileSync(file, "utf8")).toContain(row.repaired);
+    expect(result.remaining.map(at)).toEqual(row.remaining);
+    // The message names the declaration where the repair moved it.
+    expect(result.remaining[0]?.message).toContain(row.declared);
+  });
+});
+
+describe("a diagnostic a repair uncovers is not an introduced one", () => {
+  it("when the name a misspelled method was called on is repaired", () => {
+    const file = seedLines([
+      "slot items : List(Int) = [1]",
+      "slot total : Int = 0",
+      "tile App = column(text(itms.fitler(1).show), text(totl.show))",
+      "app A",
+      "    caps   = []",
+      '    routes = {"/" -> App, "/404" -> App}',
+      "    init   = []",
+    ]);
+
+    const result = applyFixPlan(file, undefined);
+
+    expect(result.applied).toBe(2);
+    expect(result.remaining.map(at)).toEqual(["E0801@3:24"]);
+    expect(readFileSync(file, "utf8")).toContain("items.fitler(1).show), text(total.show)");
+  });
+});
+
+describe("a diagnostic the repair introduced is refused, whatever its message names", () => {
+  const readBefore = readBeforeIf(SHADOWED);
+  const repaired = readBeforeIf(UNSHADOWED);
+  /** Two E0213s whose messages differ only in the count each call got. */
+  const miscounted = [
+    "slot n : Int = 0",
+    "fn add(a: Int, b: Int) -> Int = a + b",
+    "reducer r on=ui.click(B) do= n := add(1)",
+    "reducer s on=ui.click(B) do= n := add(1, 2, 3)",
+    'tile B = button(text="go")',
+    "tile App = column(B, text(n))",
+    "app A",
+    "    caps   = []",
+    '    routes = {"/" -> App, "/404" -> App}',
+    "    init   = []",
+  ];
+
+  it.each([
+    {
+      name: "a second one, the same but for the position it names",
+      before: readBefore,
+      reported: ["E0129@6:5", "E0103@8:17"],
+      after: [
+        ...repaired,
+        "reducer r2 on=ui.click(B)",
+        "    do= seen := v",
+        '        if flag then { let v = "b"  other := v }',
+      ],
+      introduced: ["E0103@14:17"],
+    },
+    {
+      name: "one whose words changed along with its position",
+      before: readBefore,
+      reported: ["E0129@6:5", "E0103@8:17"],
+      after: repaired.map((line) => line.replace("if flag then {", "for item in [1] {")),
+      introduced: ["E0103@7:17"],
+    },
+    {
+      name: "one that differs from the other of its code only in a number that is no position",
+      before: miscounted,
+      reported: ["E0213@3:35", "E0213@4:35"],
+      after: miscounted
+        .map((line) => line.replace("add(1)", "add(1, 2)"))
+        .map((line) => line.replace("add(1, 2, 3)", "add(1, 2, 3, 4)")),
+      introduced: ["E0213@4:35"],
+    },
+  ])("$name", ({ before, reported, after, introduced }) => {
+    const errors = errorDiagnosticsOf(`${before.join("\n")}\n`);
+    expect(errors.map(at)).toEqual(reported);
+
+    const verdict = gateComposed(errors, `${after.join("\n")}\n`);
+
+    expect(verdict.blocked?.reason).toBe("introduced");
+    if (verdict.blocked?.reason === "introduced") {
+      expect(verdict.blocked.introduced.map(at)).toEqual(introduced);
+    }
+  });
 });
 
 describe("a repair that leaves the file no cleaner still rolls back", () => {
   it("when it rewords a diagnostic while another repair resolves one", () => {
-    // `E0211` rewrites the first match on the reducer's line, which here is the
-    // reducer's own name — so the selector stays undeclared and the diagnostic
-    // comes back saying `Reducer "Button"` instead of `Reducer "Bttn"`. The
-    // `$route` repair beside it is real, so the *counts* balance: one E0211
-    // before and after, one E0119 gone. A comparison keyed on the code alone
-    // reads that as a clean repair and writes a file whose reducer was renamed
-    // for nothing.
-    const file = fixture("kumiki-gate-reworded-", [
+    const file = seedLines([
       'slot seen : Text = ""',
       'tile Button = button(text="go")',
       "reducer Bttn on=ui.click(Bttn) do= seen := $route.path",
@@ -131,10 +255,7 @@ describe("a repair that leaves the file no cleaner still rolls back", () => {
   });
 
   it("when it swaps one diagnostic for another", () => {
-    // `cap=lgo` is E0301; adding `lgo` to app.caps clears it and immediately
-    // raises E0302 unknown-capability. The count is 1 either way — the thing
-    // the comparison exists to catch, and dropping position must not lose it.
-    const file = fixture("kumiki-gate-swap-", [
+    const file = seedLines([
       "effect logHello cap=lgo",
       "                in=Text",
       "                out=Unit",
@@ -160,9 +281,7 @@ describe("a repair that leaves the file no cleaner still rolls back", () => {
   });
 
   it("when the repair creates a type error where a name error was", () => {
-    // `cnt` resolves to the nearest declared name `cn`, which is a `Text` in
-    // an `Int` sum. Same position, different code and message.
-    const file = fixture("kumiki-gate-introduced-", [
+    const file = seedLines([
       "slot n  : Int  = 0",
       'slot cn : Text = ""',
       "reducer bump on=ui.click(Btn) do= n := cnt + 1",

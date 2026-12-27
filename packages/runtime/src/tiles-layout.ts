@@ -1,10 +1,7 @@
-// Layout tile renderers (#71): flow containers, grid, divider, and the
-// route-outlet placeholder. Children recurse through `ctx.render`, so this
-// module never needs to know which other tile families are loaded.
-
 import {
   applyContainerProps,
   gridTracks,
+  PatchRequiresRebuild,
   pickForViewport,
   type TileCtx,
   type TileNode,
@@ -14,6 +11,50 @@ import {
 } from "./core.ts";
 
 type Node<K extends TileNode["kind"]> = TileNode & { kind: K };
+
+type ContainerKind =
+  | "page"
+  | "region"
+  | "row"
+  | "column"
+  | "stack"
+  | "grid"
+  | "box"
+  | "card"
+  | "panel"
+  | "scroll";
+
+const CONTAINER_TAGS: ReadonlySet<unknown> = new Set([
+  "section",
+  "header",
+  "nav",
+  "main",
+  "footer",
+  "aside",
+  "article",
+  "output",
+]);
+
+/** The element a container renders. `as` may come from data, so no name off the list is one. */
+export function containerTag(props?: TileProps): string {
+  return CONTAINER_TAGS.has(props?.as) ? String(props?.as) : "div";
+}
+
+/**
+ * What the element of a container needs beside its tag. A form's reset replaces the children of each
+ * `<output>` it owns with their text, and a `form` naming no form leaves the element without one.
+ */
+export function containerAttrs(tag: string): Record<string, string> {
+  return tag === "output" ? { form: "" } : {};
+}
+
+function containerElement(node: Node<ContainerKind>): HTMLElement {
+  const tag = containerTag(node.props);
+  const el = document.createElement(tag);
+  el.dataset.kumikiTile = node.kind;
+  for (const [name, value] of Object.entries(containerAttrs(tag))) el.setAttribute(name, value);
+  return el;
+}
 
 function appendChildren(el: HTMLElement, children: TileNode[], ctx: TileCtx): void {
   for (const child of children) {
@@ -28,11 +69,6 @@ function applyGridTracks(div: HTMLElement, props?: TileProps): void {
   else div.style.removeProperty("grid-template-rows");
 }
 
-/**
- * `orientation` on a divider (style.md §4.4.5). A vertical rule separates
- * columns rather than rows: it takes its height from the row it sits in and
- * draws on its left edge, since an `<hr>`'s own border is the horizontal one.
- */
 function applyDividerOrientation(hr: HTMLElement, props?: TileProps): void {
   if (props?.orientation !== "vertical") {
     hr.removeAttribute("aria-orientation");
@@ -50,8 +86,7 @@ function applyDividerOrientation(hr: HTMLElement, props?: TileProps): void {
 }
 
 function renderFlexColumn(node: Node<"page" | "column">, ctx: TileCtx): HTMLElement {
-  const div = document.createElement("div");
-  div.dataset.kumikiTile = node.kind;
+  const div = containerElement(node);
   div.style.display = "flex";
   div.style.flexDirection = "column";
   applyContainerProps(div, node.props);
@@ -60,13 +95,11 @@ function renderFlexColumn(node: Node<"page" | "column">, ctx: TileCtx): HTMLElem
 }
 
 function renderBox(
-  node: Node<"card" | "box" | "panel" | "fieldset" | "stack" | "region" | "scroll">,
+  node: Node<"card" | "box" | "panel" | "stack" | "region" | "scroll">,
   ctx: TileCtx,
 ): HTMLElement {
-  const div = document.createElement("div");
-  div.dataset.kumikiTile = node.kind;
+  const div = containerElement(node);
   if (node.kind === "card") {
-    // Default padding only if the prop didn't override it.
     if (!node.props || node.props.pad === undefined) div.style.padding = "16px";
     div.style.marginBottom = "12px";
     div.style.borderRadius = "8px";
@@ -87,8 +120,7 @@ export const layoutTiles: TileRenderers = {
   page: renderFlexColumn,
   column: renderFlexColumn,
   row(node, ctx) {
-    const div = document.createElement("div");
-    div.dataset.kumikiTile = "row";
+    const div = containerElement(node);
     div.style.display = "flex";
     div.style.flexDirection = "row";
     applyContainerProps(div, node.props);
@@ -98,13 +130,11 @@ export const layoutTiles: TileRenderers = {
   card: renderBox,
   box: renderBox,
   panel: renderBox,
-  fieldset: renderBox,
   stack: renderBox,
   region: renderBox,
   scroll: renderBox,
   grid(node, ctx) {
-    const div = document.createElement("div");
-    div.dataset.kumikiTile = "grid";
+    const div = containerElement(node);
     div.style.display = "grid";
     applyGridTracks(div, node.props);
     applyContainerProps(div, node.props);
@@ -118,9 +148,6 @@ export const layoutTiles: TileRenderers = {
     return hr;
   },
   "route-outlet"(node, ctx) {
-    // §3.6: `pickRootTile` injects the matched child tile into `node.children`
-    // before render. Without a sub-route match, children stay empty and the
-    // outlet renders as an empty placeholder.
     const div = document.createElement("div");
     div.dataset.kumikiTile = "route-outlet";
     appendChildren(div, node.children, ctx);
@@ -128,16 +155,17 @@ export const layoutTiles: TileRenderers = {
   },
 };
 
-/**
- * Re-apply container-shaped props to an already-mounted element. `apply-
- * ContainerProps` is idempotent for the properties it sets (each is a plain
- * `el.style.X = value` or `setAttribute`), so calling it again on the same
- * element with new props overwrites the previously-set values and returns
- * the element to a coherent state. Children are walked by the outer
- * reconcile.
- */
-function patchContainer(el: HTMLElement, _oldNode: TileNode, newNode: TileNode): void {
-  applyContainerProps(el, (newNode as { props?: import("./core.ts").TileProps }).props);
+function patchContainer(
+  el: HTMLElement,
+  oldNode: Node<ContainerKind>,
+  newNode: Node<ContainerKind>,
+): void {
+  // Another `as` is a different element, which cannot be retagged in place. The nodes say so and
+  // `el` does not: a host's renderer may draw the container as an element of its own choice.
+  const was = containerTag(oldNode.props);
+  const want = containerTag(newNode.props);
+  if (was !== want) throw new PatchRequiresRebuild(`"as" changed (${was} → ${want})`);
+  applyContainerProps(el, newNode.props);
 }
 
 export const layoutPatchers: TilePatchers = {
@@ -147,19 +175,15 @@ export const layoutPatchers: TilePatchers = {
   card: patchContainer,
   box: patchContainer,
   panel: patchContainer,
-  fieldset: patchContainer,
   stack: patchContainer,
   region: patchContainer,
   scroll: patchContainer,
-  grid(el, _oldNode, newNode) {
-    const div = el as HTMLDivElement;
-    applyGridTracks(div, newNode.props);
-    applyContainerProps(div, newNode.props);
+  grid(el, oldNode, newNode) {
+    applyGridTracks(el, newNode.props);
+    patchContainer(el, oldNode, newNode);
   },
   divider(el, _oldNode, newNode) {
     applyDividerOrientation(el as HTMLElement, newNode.props);
   },
-  "route-outlet"() {
-    // No own data — subtree children reconcile handles the inner routing.
-  },
+  "route-outlet"() {},
 };

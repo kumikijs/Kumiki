@@ -1,9 +1,8 @@
-#!/usr/bin/env tsx
-// kumiki-e2e <input.kumiki> <scenario.json> [--headed]
-// Runs a scenario in a real Chromium and prints the trace.
+#!/usr/bin/env node
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { readProgram } from "@kumikijs/compiler/node";
 import { runScenarioInBrowser, type Scenario } from "./index.ts";
 
 async function main(argv: string[]): Promise<void> {
@@ -13,7 +12,7 @@ async function main(argv: string[]): Promise<void> {
     console.error("Usage: kumiki-e2e <input.kumiki> <scenario.json> [--headed]");
     process.exit(2);
   }
-  const source = readFileSync(resolve(process.cwd(), file), "utf8");
+  const source = readProgram(resolve(process.cwd(), file));
   const scenario = JSON.parse(
     readFileSync(resolve(process.cwd(), scenarioPath), "utf8"),
   ) as Scenario;
@@ -28,6 +27,7 @@ async function main(argv: string[]): Promise<void> {
     const head = `step ${i}${s.label ? ` (${s.label})` : ""}${s.action ? `: ${s.action}` : ""}`;
     console.log(`[${status}] ${head}`);
     if (s.actionError !== undefined) console.log(`    action failed: ${s.actionError}`);
+    if (s.driverError !== undefined) console.log(`    browser failed: ${s.driverError}`);
     if (s.expectedActionError !== undefined) {
       console.log(`    expected refusal: ${s.expectedActionError}`);
     }

@@ -1,23 +1,33 @@
-// The type names the standard library provides, in one table.
-//
-// Two consumers used to carry their own list and had already drifted: the
-// typechecker had none at all (so `HttpError` was an unresolvable name that
-// silently accepted every value), and `dts.ts` had a private `KNOWN_SCALAR`
-// holding only the scalar nominals — no records, no unions, so `HttpError` and
-// `Route` generated `unknown`. Both read this now, and `stdlib-types.test.ts`
-// drives every entry through both.
+import type { Pos, RefinementPred, TypeDef, TypeExpr } from "./ast.ts";
 
-import type { Pos, TypeDef, TypeExpr } from "./ast.ts";
-
-/**
- * Synthesised definitions have no source position. Nothing reports at one —
- * `resolveType` only walks types written in the program, and a mismatch is
- * always reported at the offending *expression* — but `TypeExpr` requires the
- * field, so this is the value it gets.
- */
 const NO_POS: Pos = { line: 0, col: 0 };
 
-export type PrimName = Extract<TypeExpr, { kind: "TypePrim" }>["name"];
+// The primitives a type spells by name. `Decoder` is one too, but no spelling makes it: the parser
+// leaves that name to its standard-library entry below, so a type parameter named `Decoder` is
+// still the parameter, and a program's own `type Decoder` is reserved rather than a primitive's.
+export const PRIM_TYPE_NAMES = [
+  "Text",
+  "Int",
+  "Float",
+  "Bool",
+  "Unit",
+  "Bytes",
+  "Time",
+  "File",
+  "EffectId",
+] as const;
+
+export type SpelledPrimName = (typeof PRIM_TYPE_NAMES)[number];
+
+/** A primitive only the standard library's own entries produce. */
+export type UnspelledPrimName = "Decoder";
+
+export type PrimName = SpelledPrimName | UnspelledPrimName;
+
+// Their values are whatever the runtime represents them as, so a page that rendered one, or a key
+// that stored one, would change when that does. `Decoder` is unspelled and opaque, `EffectId`
+// spelled and opaque, so neither set is the other.
+export const OPAQUE_HANDLES: ReadonlySet<PrimName> = new Set<PrimName>(["EffectId", "Decoder"]);
 
 const prim = (name: PrimName): TypeExpr => ({ kind: "TypePrim", name, pos: NO_POS });
 const ref = (name: string): TypeExpr => ({ kind: "TypeRef", name, pos: NO_POS });
@@ -27,22 +37,29 @@ const app = (name: string, ...args: TypeExpr[]): TypeExpr => ({
   args,
   pos: NO_POS,
 });
-const record = (fields: Record<string, TypeExpr>): TypeExpr => ({
+type RecordType = Extract<TypeExpr, { kind: "TypeRecord" }>;
+
+const record = (fields: Record<string, TypeExpr>): RecordType => ({
   kind: "TypeRecord",
   fields: Object.entries(fields).map(([name, type]) => ({ name, type, pos: NO_POS })),
   pos: NO_POS,
 });
 
-/**
- * The constructors for a type the standard library writes rather than parses,
- * for the other tables that hold one (the built-in effects' `in=` types).
- */
 export { app as appType, prim as primType, record as recordType, ref as refType };
 
-const nominal = (inner: TypeExpr, pred?: string, args: (number | string)[] = []): TypeExpr => ({
+const nominal = (
+  inner: TypeExpr,
+  pred?: RefinementPred,
+  args: (number | string)[] = [],
+): TypeExpr => ({
   kind: "TypeNominal",
   inner,
   ...(pred ? { refinement: { kind: "Refinement" as const, pred, args, pos: NO_POS } } : {}),
+  pos: NO_POS,
+});
+const union = (variants: Record<string, TypeExpr[]>): TypeExpr => ({
+  kind: "TypeUnion",
+  variants: Object.entries(variants).map(([name, payloads]) => ({ name, payloads, pos: NO_POS })),
   pos: NO_POS,
 });
 const def = (name: string, body: TypeExpr, params: string[] = []): TypeDef => ({
@@ -54,15 +71,37 @@ const def = (name: string, body: TypeExpr, params: string[] = []): TypeDef => ({
 });
 
 /**
- * Domain types provided by the standard library (docs/spec/stdlib.md §2.1.3).
- *
- * `File` is absent on purpose: the grammar makes it a primitive type name, so a
- * program can never reach a definition under that name. Its fields live in the
- * checker's `PRIM_FIELDS` instead.
- *
- * A program that declares its own `type Route = …` shadows the entry here —
- * these are seeded before the program's definitions, not after.
+ * The record the runtime keeps in the `route` slot; its field names must be `emptyRoute()`'s keys,
+ * or a test's `route` seed is refused or left partly undefined. The runtime's `ParsedRoute` also
+ * carries an optional `childPattern`, which picks the tile `route-outlet` renders and the sub-route
+ * a route event fires for; that is runtime bookkeeping, not part of the type.
  */
+export const ROUTE_TYPE: RecordType = record({
+  path: prim("Text"),
+  pattern: prim("Text"),
+  params: app("Map", prim("Text"), prim("Text")),
+  query: app("Map", prim("Text"), prim("Text")),
+  hash: app("Option", prim("Text")),
+});
+
+const PANIC_INFO_FIELDS = {
+  message: prim("Text"),
+  location: prim("Text"),
+  "episode-id": app("Option", prim("Text")),
+  cause: app("Option", prim("Text")),
+  category: prim("Text"),
+};
+
+export const PANIC_INFO_TYPE: RecordType = record(PANIC_INFO_FIELDS);
+
+// What a `route.error(<pattern>)` reducer is handed as `$event`: a `PanicInfo`'s fields and the
+// `pattern` the reducer names. It is not a `PanicInfo`, because a record type matches only its own field set.
+export const ROUTE_ERROR_INFO_TYPE: RecordType = record({
+  ...PANIC_INFO_FIELDS,
+  pattern: prim("Text"),
+});
+
+// `route`, `$route` and a panic reducer's `$event` are typed from the exports above.
 export const STDLIB_TYPES: readonly TypeDef[] = [
   def("HttpStatus", nominal(prim("Int"), "between", [0, 599])),
   def(
@@ -77,58 +116,77 @@ export const STDLIB_TYPES: readonly TypeDef[] = [
   def("Email", nominal(prim("Text"), "email")),
   def("Uuid", nominal(prim("Text"), "uuid")),
   def("Duration", nominal(prim("Int"))),
-  // The five fields routing.md §3.2 documents, which is what a program reads.
-  // (`parseLocation` also carries `childPattern` for `route-outlet`; that one
-  // is runtime bookkeeping and is deliberately not part of the type.)
-  // `pattern` and `hash` were missing here, so a provider signature generated
-  // for a `Route` typed them as `unknown`.
-  def(
-    "Route",
-    record({
-      path: prim("Text"),
-      pattern: prim("Text"),
-      params: app("Map", prim("Text"), prim("Text")),
-      query: app("Map", prim("Text"), prim("Text")),
-      hash: app("Option", prim("Text")),
-    }),
-  ),
+  // A decoder runs as a sentinel or a check, which no literal spells, so its body is a primitive
+  // only `Decoder.*` produces. The parser leaves the name to this entry, so a type parameter of
+  // that name is still the parameter.
+  def("Decoder", prim("Decoder")),
+  def("Route", ROUTE_TYPE),
   def("FormData", app("Map", prim("Text"), ref("FormValue"))),
-  // The payload of `app.error` and of an `error-boundary` tile's `in=`
-  // (docs/spec/lifecycle.md §7.2.3). Filed with the domain types rather than
-  // with lifecycle because a program names it exactly the way it names `Route`.
-  //
-  // `episode-id` is `Option(Text)` because an episode is not always open: a
-  // host that attached no episode logger has none to name. It was declared
-  // `Text` and supplied by nothing, which made §7.2.3's own instruction —
-  // treat it as `None`-equivalent — inexpressible, since a `Text` has no
-  // `None` and what arrived was `undefined` (#364).
+  def("PanicInfo", PANIC_INFO_TYPE),
+  def("RouteErrorInfo", ROUTE_ERROR_INFO_TYPE),
   def(
-    "PanicInfo",
-    record({
-      message: prim("Text"),
-      location: prim("Text"),
-      "episode-id": app("Option", prim("Text")),
-      cause: app("Option", prim("Text")),
-      category: prim("Text"),
+    "FormValue",
+    union({
+      TextV: [prim("Text")],
+      NumberV: [prim("Float")],
+      BoolV: [prim("Bool")],
+      FileV: [prim("File")],
     }),
   ),
-  def("FormValue", {
-    kind: "TypeUnion",
-    variants: [
-      { name: "TextV", payloads: [prim("Text")], pos: NO_POS },
-      { name: "NumberV", payloads: [prim("Float")], pos: NO_POS },
-      { name: "BoolV", payloads: [prim("Bool")], pos: NO_POS },
-      { name: "FileV", payloads: [prim("File")], pos: NO_POS },
-    ],
-    pos: NO_POS,
-  }),
+  // The HTTP handler sends a body by its tag, and a body that has none of these tags as JSON.
+  def(
+    "HttpBody",
+    union({
+      Json: [ref("T")],
+      Form: [app("Map", prim("Text"), prim("Text"))],
+      Multipart: [app("Map", prim("Text"), ref("FormValue"))],
+      Text: [prim("Text")],
+      Bytes: [prim("Bytes")],
+      Empty: [],
+    }),
+    ["T"],
+  ),
+  // The fields are `IDBKeyRange`'s, which the IndexedDB handler builds from them.
+  def(
+    "IndexRange",
+    record({
+      lower: app("Option", ref("K")),
+      upper: app("Option", ref("K")),
+      lowerOpen: prim("Bool"),
+      upperOpen: prim("Bool"),
+    }),
+    ["K"],
+  ),
 ];
 
-/**
- * Generic type constructors with no definition to look up (stdlib §2.1.2), and
- * the number of arguments each takes. `Tuple` is variadic — `null` means the
- * arity check does not apply.
- */
+// The runtime or the standard library builds or reads values of these, so a
+// program's own definition would be what the checker reasoned about while the
+// runtime kept to the entry above. The other entries name types only a program
+// builds values of, and a program may declare its own.
+export const RUNTIME_SUPPLIED_TYPE_NAMES: ReadonlySet<string> = new Set([
+  "PanicInfo",
+  "RouteErrorInfo",
+  "Route",
+  "HttpError",
+  "HttpStatus",
+  "Duration",
+  "FormValue",
+  "Decoder",
+  "HttpBody",
+  "IndexRange",
+]);
+
+// A browser reads a file's bytes only asynchronously, so the record a `change` event
+// delivers cannot hold them; they are not a field. `File` stays a `TypePrim` with this
+// side table, not a record in `STDLIB_TYPES` like `Route`: a record type would accept any
+// `{name, size, type}` literal as a `File`, and that value has no `_file` for a `FileV`
+// part or `file-url()` to read. As a prim, a `File` is only ever one the runtime made.
+export const FILE_FIELDS: RecordType = record({
+  name: prim("Text"),
+  size: prim("Int"),
+  type: prim("Text"),
+});
+
 export const BUILTIN_TYPE_CONSTRUCTORS: ReadonlyMap<string, number | null> = new Map([
   ["List", 1],
   ["Set", 1],
@@ -138,48 +196,83 @@ export const BUILTIN_TYPE_CONSTRUCTORS: ReadonlyMap<string, number | null> = new
   ["Tuple", null],
 ]);
 
+// `Option` and `Result` have no body to read tags from, so each of their tags is listed with the
+// type argument its one payload holds, or null for a tag with none: `Option(T) ; Some(T) | None`
+// and `Result(T, E) ; Ok(T) | Err(E)`. Every other standard-library union's tags come from its
+// definition above.
+export const BUILTIN_UNION_PAYLOADS: ReadonlyMap<
+  "Option" | "Result",
+  ReadonlyMap<string, number | null>
+> = new Map([
+  [
+    "Option",
+    new Map<string, number | null>([
+      ["Some", 0],
+      ["None", null],
+    ]),
+  ],
+  [
+    "Result",
+    new Map<string, number | null>([
+      ["Ok", 0],
+      ["Err", 1],
+    ]),
+  ],
+]);
+
 /**
- * The primitive type names (stdlib §2.1.1). The grammar turns these into
- * `TypePrim` rather than a name lookup, so they never reach the symbol table —
- * but a *misspelling* of one does, as an unresolvable `TypeRef`, which is
- * exactly when a repair needs them as candidates.
+ * The `Option` or `Result` a union's variants read as: each variant is one of its tags, carrying
+ * the payloads that tag does there, and each type argument is the payload of the variant that
+ * holds it (`undefined` where none does). `null` where a variant is no such tag.
  */
-const PRIM_TYPE_NAMES: readonly PrimName[] = [
-  "Text",
-  "Int",
-  "Float",
-  "Bool",
-  "Unit",
-  "Bytes",
-  "Time",
-  "File",
-  "EffectId",
-];
+export function unionTagReading(
+  variants: readonly { readonly name: string; readonly payloads: readonly TypeExpr[] }[],
+): { readonly name: "Option" | "Result"; readonly args: readonly (TypeExpr | undefined)[] } | null {
+  for (const [name, payloadAt] of BUILTIN_UNION_PAYLOADS) {
+    const length = BUILTIN_TYPE_CONSTRUCTORS.get(name) ?? 0;
+    const args = Array.from({ length }, (): TypeExpr | undefined => undefined);
+    const reads = variants.every((v) => {
+      const at = payloadAt.get(v.name);
+      if (at === undefined) return false;
+      if (at === null) return v.payloads.length === 0;
+      const [payload] = v.payloads;
+      if (payload === undefined || v.payloads.length !== 1) return false;
+      args[at] = payload;
+      return true;
+    });
+    if (reads) return { name, args };
+  }
+  return null;
+}
+
+export const BUILTIN_UNION_TAGS: ReadonlyMap<string, readonly string[]> = new Map(
+  [...BUILTIN_UNION_PAYLOADS].map(([name, tags]) => [name, [...tags.keys()]]),
+);
 
 const PRIM_TYPE_NAME_SET: ReadonlySet<string> = new Set(PRIM_TYPE_NAMES);
 
-/**
- * Whether `name` is a primitive type name. Separate from the symbol table
- * because the grammar resolves these itself: a primitive is a `TypePrim`, so
- * asking `sym.types` about `Int` answers no.
- *
- * Narrows, because a caller that resolves a name to a type has to build the
- * `TypePrim` afterwards and the `Set` is the only thing that knows the answer.
- */
-export function isPrimTypeName(name: string): name is PrimName {
+export function isPrimTypeName(name: string): name is SpelledPrimName {
   return PRIM_TYPE_NAME_SET.has(name);
 }
 
-/**
- * Every type name a program may write, given its own `type` definitions. The
- * candidate set `kumiki fix` suggests from for E0117 — a name from another
- * namespace would be E0117 again at the same position, so only type names
- * belong here.
- */
+export type ReservedTypeReason = "primitive" | "constructor" | "runtime-supplied";
+
+// The primitives and the constructors are read from the tables the parser and
+// the checker resolve those names by, so a name added to either is reserved with
+// no second list to update; the runtime-supplied names are a list of their own.
+// A program's definition under any of them could only be half-applied.
+export function reservedTypeReason(name: string): ReservedTypeReason | undefined {
+  if (isPrimTypeName(name)) return "primitive";
+  if (BUILTIN_TYPE_CONSTRUCTORS.has(name)) return "constructor";
+  if (RUNTIME_SUPPLIED_TYPE_NAMES.has(name)) return "runtime-supplied";
+  return undefined;
+}
+
+export function isReservedTypeName(name: string): boolean {
+  return reservedTypeReason(name) !== undefined;
+}
+
 export function typeCandidates(userTypeNames: Iterable<string>): string[] {
-  // The program's own names come first so an equidistant tie resolves to one
-  // of them: `Filtre` is two edits from both the declared `Filter` and the
-  // built-in `File`, and the declared type is the one the author meant.
   return [
     ...userTypeNames,
     ...STDLIB_TYPES.map((t) => t.name),

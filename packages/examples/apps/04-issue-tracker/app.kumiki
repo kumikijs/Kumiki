@@ -331,16 +331,16 @@ tile FilterStatusSelect
     = select(
         bind=filter.status,
         options=statusFilterOptions(),
-        placeholder="Status")
+        placeholder="Status", aria-label="Filter by status")
 
 tile FilterPrioritySelect
     = select(
         bind=filter.priority,
         options=priorityFilterOptions(),
-        placeholder="Priority")
+        placeholder="Priority", aria-label="Filter by priority")
 
 tile SearchInput
-    = input(bind=filter.search, type="search", placeholder="Search title or body...")
+    = input(bind=filter.search, type="search", placeholder="Search title or body...", aria-label="Search issues")
 
 tile ClearFilterBtn
     = button(text="Clear", onClick=clearFilter) {variant: "ghost"}
@@ -409,18 +409,18 @@ tile StatusSelect
     = select(
         value=issues[routeIssueId(route).get-or(IssueId.fresh())].status,
         options=statusOptions(),
-        placeholder="Status")
+        placeholder="Status", aria-label="Status")
 
 tile PrioritySelect
     = select(
         value=issues[routeIssueId(route).get-or(IssueId.fresh())].priority,
         options=priorityOptions(),
-        placeholder="Priority")
+        placeholder="Priority", aria-label="Priority")
 
 tile AssigneeInput
     = input(
         value=issues[routeIssueId(route).get-or(IssueId.fresh())].assignee,
-        placeholder="Assignee")
+        placeholder="Assignee", aria-label="Assignee")
 
 tile TagChipRemove
     in=Text
@@ -434,7 +434,7 @@ tile TagChip
       {gap: "xs", align: "center", pad-x: "sm", radius: "pill", bg: "surface"}
 
 tile AddTagInput
-    = input(bind=tagDraft, placeholder="Add tag...")
+    = input(bind=tagDraft, placeholder="Add tag...", aria-label="New tag")
 
 tile AddTagForm
     = form(
@@ -467,7 +467,7 @@ tile DeleteCommentBtn
     = button(text="Delete", onClick=deleteComment) {variant: "ghost", size: "sm"}
 
 tile CommentDraftInput
-    = textarea(bind=commentDraft, placeholder="Write a comment...", rows=3)
+    = textarea(bind=commentDraft, placeholder="Write a comment...", rows=3, aria-label="Comment")
 
 tile NewCommentForm
     = form(

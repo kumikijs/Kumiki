@@ -1,0 +1,24 @@
+{
+  "effects": {
+    "persist": [{ "outcome": "err", "value": "disk full" }]
+  },
+  "steps": [
+    {
+      "label": "the app starts at zero",
+      "expect": {
+        "noErrors": true,
+        "state": { "count": 0, "status": "" },
+        "domIncludes": ["count=0"]
+      }
+    },
+    {
+      "label": "a click counts, and persist's failure reaches persistFailed",
+      "do": { "clickText": "+1" },
+      "expect": {
+        "noErrors": true,
+        "state": { "count": 1, "status": "disk full" },
+        "domIncludes": ["count=1", "status=disk full"]
+      }
+    }
+  ]
+}

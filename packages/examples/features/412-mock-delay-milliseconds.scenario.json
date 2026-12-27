@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {
+      "label": "nothing is uploaded before a click",
+      "expect": { "noErrors": true, "state": { "shown": "idle" }, "domIncludes": ["shown: idle"] }
+    },
+    {
+      "label": "Upload writes the report, and its ok reducer runs",
+      "do": { "click": "#upload" },
+      "expect": {
+        "noErrors": true,
+        "state": { "shown": "uploaded" },
+        "domIncludes": ["shown: uploaded"]
+      }
+    }
+  ]
+}

@@ -19,11 +19,15 @@
     "shiki": "^4.2.0"
   },
   "devDependencies": {
+    "@happy-dom/global-registrator": "catalog:",
+    "@kumikijs/mcp": "workspace:*",
+    "@modelcontextprotocol/sdk": "catalog:",
     "@types/node": "catalog:",
+    "cf": "^1.1.0",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitepress": "catalog:",
     "vitest": "catalog:",
-    "vue": "^3.5.35"
+    "vue": "^3.5.48"
   }
 }

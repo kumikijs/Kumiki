@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {
+      "label": "The Guide opens on the Overview, and Details has not mounted yet",
+      "expect": {
+        "noErrors": true,
+        "state": { "seen": "" },
+        "domIncludes": ["Overview section", "seen="]
+      }
+    },
+    {
+      "label": "The Details link jumps within the page, which mounts the Details section",
+      "do": { "clickText": "Details" },
+      "expect": {
+        "noErrors": true,
+        "state": { "seen": "Details " },
+        "domIncludes": ["Details section", "seen=Details "]
+      }
+    }
+  ]
+}

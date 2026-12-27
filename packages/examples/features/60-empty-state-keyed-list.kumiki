@@ -1,4 +1,4 @@
-# Feature: the empty boundary of a child list (spec/runtime.md §10.3.10).
+# Feature: the empty boundary of a child list.
 #
 # `Results` is a column whose only children come from a `for` over a list that
 # STARTS EMPTY — the shape every list-flavoured app opens on: no todos yet, no
@@ -32,7 +32,7 @@ reducer clear on=ui.click(ClearBtn)
 reducer dropFirst on=ui.click(DropBtn)
     do= filter := filter.tail
 
-tile QueryInput = input(bind=query, placeholder="search")
+tile QueryInput = input(bind=query, placeholder="search", aria-label="Search")
 tile SearchBtn  = button(text="search", onClick=search)
 tile ClearBtn   = button(text="clear", onClick=clear)
 tile DropBtn    = button(text="drop first", onClick=dropFirst)
@@ -58,5 +58,5 @@ tile App = column(
 
 app EmptyStateKeyedList
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

@@ -1,19 +1,3 @@
-// Which top-level definitions does a definition reference, and exactly where?
-//
-// This is what the AI-editing verbs (`refs`, `view --with-deps`, `rename`,
-// `remove --cascade`) need and could not get before: they matched names as text
-// over the source, so a record field, a word in a comment, a string literal and
-// a loop variable all counted as references to a definition that happened to
-// share their spelling — and `rename` rewrote every one of them.
-//
-// The question here is deliberately narrower than the typechecker's. `typecheck`
-// asks "is this name legal in this position"; this asks "which definition does
-// this name denote, and at which source position". Sharing an implementation
-// would mean answering both at once, so the two walks stay separate — but the
-// resolution ORDER below (locals shadow definitions; a bare name in a handler
-// prop is a reducer) is the same order `typecheck` applies, and a divergence
-// would show up as `refs` disagreeing with a compile error.
-
 import type {
   AppDef,
   Def,
@@ -32,7 +16,25 @@ import type {
   TypeDef,
   TypeExpr,
 } from "./ast.ts";
-import { isTileExpr } from "./ast.ts";
+import { assertNever, isNameAlone, isTileExpr } from "./ast.ts";
+import {
+  callsBuiltin,
+  QUALIFIED_CALL_NAMESPACES,
+  RUN_REDUCER,
+  typeMemberQualifier,
+  UNQUALIFIED_BUILTIN_CALLS,
+  visitDecodedParts,
+} from "./builtin-calls.ts";
+import { BUILTIN_TILES, positionalIsTile, tileNamedAt } from "./builtins.ts";
+import { fieldNamesReducer } from "./capabilities.ts";
+import { isReservedTypeName, STDLIB_TYPES } from "./stdlib-types.ts";
+import {
+  eventParts,
+  expectedEffect,
+  type RecordField,
+  recordFieldsOf,
+  testSections,
+} from "./test-sections.ts";
 import { HANDLER_NAMES, handlerReducerName } from "./ui-lifts.ts";
 
 /** The layers a name can denote. `app` and `test` are never referenced by name. */
@@ -42,22 +44,32 @@ export type Reference = {
   layer: RefLayer;
   name: string;
   /**
-   * Position of the identifier token itself, so a rewrite can be exact.
-   *
-   * Absent when the reference has no identifier of its own to point at — a
-   * test's `{slots: {count: 0}}` key, for instance, where the slot name is the
-   * key of a record. The edge is real (`refs` and `remove --cascade` must see
-   * it), but `rename` has nothing to rewrite and skips it rather than guessing.
+   * Where the name's text starts, so the source at `pos` spells `name`: one column past the
+   * opening quote of a string literal. Absent when the name has no spelling of its own to rewrite.
+   * A string literal that spells the name with an escape is the exception, and `rename` refuses it.
    */
   pos?: Pos;
+  /**
+   * Set on a builtin tile's call where the program defines a tile of the same name: the build
+   * renders the builtin there, not the program's tile.
+   */
+  builtin?: true;
 };
+
+/**
+ * Whether `name` reads something built in where the program defines no `layer` of that name, and
+ * the program's own where it does: a builtin function, or a standard type a program may declare.
+ */
+export function readsBuiltin(layer: RefLayer, name: string): boolean {
+  if (layer === "fn") return UNQUALIFIED_BUILTIN_CALLS.has(name);
+  if (layer === "type")
+    return !isReservedTypeName(name) && STDLIB_TYPES.some((t) => t.name === name);
+  return false;
+}
 
 /** Definition names by layer, for resolving a bare name to a definition. */
 export type DefIndex = Record<RefLayer, Set<string>>;
 
-// Exhaustive on purpose. With `Partial<…>`, a new `Def` kind would compile and
-// then vanish from the reference graph: `refs` would report it as unreferenced,
-// `remove` would delete it without warning, and `rename` would miss every use.
 const LAYER_OF_DEF: Record<Def["kind"], RefLayer | null> = {
   TypeDef: "type",
   SlotDef: "slot",
@@ -95,18 +107,9 @@ export function buildDefIndex(program: Program): DefIndex {
   return index;
 }
 
-/**
- * Every reference `def` makes to a top-level definition, in no particular
- * order and with duplicates preserved — `rename` needs one entry per
- * occurrence, and `refs` deduplicates for itself.
- *
- * Names that resolve to nothing (builtin tiles, stdlib functions, capability
- * names, variant constructors, local binds) are simply absent. That is the
- * point: over-inclusion is what made `remove --cascade` delete most of a file.
- */
 export function referencesIn(def: Def, index: DefIndex): Reference[] {
   const out: Reference[] = [];
-  const w = new Walker(index, out);
+  const w = new Walker(index, out, def.kind === "TestDef");
   switch (def.kind) {
     case "TypeDef":
       w.typeExpr((def as TypeDef).body);
@@ -121,8 +124,8 @@ export function referencesIn(def: Def, index: DefIndex): Reference[] {
       const e = def as EffectDef;
       w.typeExpr(e.inType);
       w.typeExpr(e.outType);
-      if (e.policy?.kind === "PolLatestKey") w.expr(e.policy.key, new Set(["$1"]));
-      if (e.mapRequest) w.expr(e.mapRequest, new Set(["$1"]));
+      if (e.policy?.kind === "PolLatestKey") w.expr(e.policy.key, new Set());
+      if (e.mapRequest) w.expr(e.mapRequest, new Set());
       break;
     }
     case "ReducerDef":
@@ -156,15 +159,26 @@ export function referencesIn(def: Def, index: DefIndex): Reference[] {
 }
 
 class Walker {
-  constructor(
-    private readonly index: DefIndex,
-    private readonly out: Reference[],
-  ) {}
+  private readonly index: DefIndex;
+  private readonly out: Reference[];
+  // Outside a test body a `<slots.X>` is E0109 and reads nothing, so an edge there would be a
+  // read that does not happen, which E0304 would report a second time.
+  private readonly wildcardsNameSlots: boolean;
 
-  private add(layer: RefLayer, name: string, pos: Pos | undefined): void {
+  constructor(index: DefIndex, out: Reference[], wildcardsNameSlots: boolean) {
+    this.index = index;
+    this.out = out;
+    this.wildcardsNameSlots = wildcardsNameSlots;
+  }
+
+  private add(layer: RefLayer, name: string, pos: Pos | undefined, builtin = false): void {
     if (!pos) return;
     if (!this.index[layer].has(name)) return;
-    this.out.push({ layer, name, pos });
+    this.out.push(builtin ? { layer, name, pos, builtin } : { layer, name, pos });
+  }
+
+  private addQuoted(layer: RefLayer, str: { value: string; pos: Pos }): void {
+    this.add(layer, str.value, { ...str.pos, col: str.pos.col + 1 });
   }
 
   typeExpr(t: TypeExpr | undefined): void {
@@ -174,15 +188,10 @@ class Walker {
         this.add("type", t.name, t.pos);
         return;
       case "TypeApp":
-        // `Map(K, V)` and friends are builtin generics; a user type used as a
-        // constructor lands here too, and `add` drops the ones that are not
-        // definitions.
         this.add("type", t.name, t.pos);
         for (const a of t.args) this.typeExpr(a);
         return;
       case "TypeRecord":
-        // Field NAMES are not references — this is the case that made `rename`
-        // rewrite a record schema. Only their types are walked.
         for (const f of t.fields) this.typeExpr(f.type);
         return;
       case "TypeUnion":
@@ -197,17 +206,16 @@ class Walker {
     }
   }
 
-  /**
-   * A bare identifier. Locals win over definitions — a `for x in …` binding
-   * that shares a slot's name is not a reference to that slot. Then slot, then
-   * fn: a name cannot occupy both without the typechecker rejecting it.
-   */
-  private bareName(name: string, pos: Pos, locals: ReadonlySet<string>): void {
+  private bareName(
+    name: string,
+    pos: Pos,
+    locals: ReadonlySet<string>,
+    layers: readonly RefLayer[] = ["slot", "fn", "theme"],
+  ): void {
     if (locals.has(name)) return;
     if (name === "route" || name === "now" || name.startsWith("$")) return;
-    if (this.index.slot.has(name)) this.add("slot", name, pos);
-    else if (this.index.fn.has(name)) this.add("fn", name, pos);
-    else if (this.index.theme.has(name)) this.add("theme", name, pos);
+    const layer = layers.find((l) => this.index[l].has(name));
+    if (layer) this.add(layer, name, pos);
   }
 
   expr(e: Expr | undefined, locals: ReadonlySet<string>): void {
@@ -230,21 +238,31 @@ class Walker {
         this.expr(e.base, locals);
         this.expr(e.index, locals);
         return;
-      case "Call":
-        // `run-reducer(name)` (§8.3) takes a reducer NAME, not a value.
-        if (e.callee === "run-reducer") {
+      case "Call": {
+        // `run-reducer(name)` takes a reducer NAME, not a value, unless a declared fn has the name.
+        if (e.callee === RUN_REDUCER && callsBuiltin(e.callee, (n) => this.index.fn.has(n))) {
           this.runReducerArg(e.args[0]);
           return;
         }
-        // `TodoId.fresh()` is qualified — only an unqualified callee can name a
-        // `fn` definition. (A lowercase `a.b(x)` never reaches here: the parser
-        // requires a capitalised qualifier, so it is a `MethodCall`.)
-        if (!e.callee.includes(".")) this.add("fn", e.callee, e.pos);
+        // Codegen decodes by this argument, so its names are types, though it parses as a value.
+        if (e.callee === "Decoder.Json") {
+          const [first, ...rest] = e.args;
+          visitDecodedParts(
+            first,
+            (t) => this.typeExpr(t),
+            (v) => this.expr(v, locals),
+          );
+          for (const a of rest) this.expr(a, locals);
+          return;
+        }
+        if (e.callee.includes(".")) this.qualifier(e, locals);
+        else this.add("fn", e.callee, e.pos);
         for (const a of e.args) this.expr(a, locals);
         return;
+      }
       case "MethodCall":
         this.expr(e.receiver, locals);
-        if (e.method === "run-reducer") {
+        if (e.method === RUN_REDUCER && callsBuiltin(e.method, (n) => this.index.fn.has(n))) {
           this.runReducerArg(e.args[0]);
           return;
         }
@@ -264,35 +282,65 @@ class Walker {
           this.expr(en.value, locals);
         }
         return;
-      case "MatchExpr": {
-        this.expr(e.scrutinee, locals);
-        for (const arm of e.arms) {
-          const inner = withPatternBinds(locals, arm.pattern);
-          this.expr(arm.body, inner);
-        }
-        return;
-      }
+      case "MatchExpr":
       case "IfExpr":
-        this.expr(e.cond, locals);
-        this.expr(e.consequent, locals);
-        this.expr(e.alternate, locals);
+      case "LetIn":
+        this.branches(e, locals, (branch, inner) => this.expr(branch, inner));
         return;
-      case "LetIn": {
-        this.expr(e.value, locals);
-        const inner = new Set(locals);
-        inner.add(e.name);
-        this.expr(e.body, inner);
-        return;
-      }
       case "EmitExpr":
         this.add("effect", e.effect, e.effectPos);
-        for (const a of e.args) this.expr(a, locals);
+        this.effectArgs(e.effect, e.args, locals);
         return;
-      case "Variant":
+      case "Variant": {
+        const { name, pos } = e;
+        // The checker takes a capitalised name for the value declared under it, so a rename that
+        // gives the declaration the lowercase name E0130 asks for has to reach its reads.
+        if (isNameAlone(e)) this.bareName(name, pos, locals, ["slot", "fn"]);
+        else this.add("fn", name, pos);
         for (const p of e.payload) this.expr(p, locals);
+        return;
+      }
+      case "Wildcard":
+        // The name is spelled as a slot's, never a bare one, so no local can
+        // shadow it.
+        if (e.wild === "slot" && this.wildcardsNameSlots) this.add("slot", e.slot, e.slotPos);
         return;
       default:
         return;
+    }
+  }
+
+  private branches(
+    e: Expr & { kind: "MatchExpr" | "IfExpr" | "LetIn" },
+    locals: ReadonlySet<string>,
+    branch: (e: Expr, locals: ReadonlySet<string>) => void,
+  ): void {
+    switch (e.kind) {
+      case "MatchExpr":
+        this.expr(e.scrutinee, locals);
+        for (const arm of e.arms) branch(arm.body, withPatternBinds(locals, arm.pattern));
+        return;
+      case "IfExpr":
+        this.expr(e.cond, locals);
+        branch(e.consequent, locals);
+        branch(e.alternate, locals);
+        return;
+      case "LetIn":
+        this.expr(e.value, locals);
+        branch(e.body, new Set([...locals, e.name]));
+        return;
+    }
+  }
+
+  /** The `Name` of a call to `Name.member`: a type's, or the value a capitalised name declares. */
+  private qualifier(e: Expr & { kind: "Call" }, locals: ReadonlySet<string>): void {
+    const name = e.callee.slice(0, e.callee.indexOf("."));
+    // A reserved name's member is the built-in type's, whatever the program declares under it.
+    if (isReservedTypeName(name) || QUALIFIED_CALL_NAMESPACES.has(name)) return;
+    if (!this.index.type.has(name) && !readsBuiltin("type", name)) {
+      this.bareName(name, e.pos, locals, ["slot", "fn"]);
+    } else if (typeMemberQualifier(e.callee, e.args.length) !== undefined) {
+      this.add("type", name, e.pos);
     }
   }
 
@@ -323,7 +371,7 @@ class Walker {
         return;
       case "Emit":
         this.add("effect", s.effect, s.effectPos);
-        for (const a of s.args) this.confirmAwareExpr(s.effect, a, locals);
+        this.effectArgs(s.effect, s.args, locals);
         return;
       case "ForStmt": {
         this.expr(s.iter, locals);
@@ -350,37 +398,32 @@ class Walker {
     }
   }
 
-  /**
-   * `emit confirm({onYes: r, onNo: r})` (lifecycle §7.6): those two fields name
-   * reducers, not values. Every other field, and every other effect, takes the
-   * ordinary path.
-   */
-  private confirmAwareExpr(effect: string, arg: Expr, locals: ReadonlySet<string>): void {
-    if (effect !== "confirm" || arg.kind !== "RecordLit") {
-      this.expr(arg, locals);
-      return;
-    }
-    for (const f of arg.fields) {
-      if ((f.name === "onYes" || f.name === "onNo") && f.value.kind === "Ref") {
-        this.add("reducer", f.value.name, f.value.pos);
+  private effectArgs(effect: string, args: readonly Expr[], locals: ReadonlySet<string>): void {
+    for (const a of args) {
+      if (a.kind === "MatchExpr" || a.kind === "IfExpr" || a.kind === "LetIn") {
+        this.branches(a, locals, (branch, inner) => this.effectArgs(effect, [branch], inner));
         continue;
       }
-      this.expr(f.value, locals);
+      if (a.kind !== "RecordLit") {
+        this.expr(a, locals);
+        continue;
+      }
+      for (const f of a.fields) {
+        if (f.value.kind === "Ref" && fieldNamesReducer(effect, f.name)) {
+          this.add("reducer", f.value.name, f.value.pos);
+        } else this.expr(f.value, locals);
+      }
     }
   }
 
   reducer(r: ReducerDef): void {
-    const locals = new Set<string>(["$el", "$event", "$route", "$now"]);
+    const locals = new Set<string>();
     if (r.on.kind === "UiEvent") {
       this.add("tile", r.on.selector.tile, r.on.selector.tilePos);
     } else if (r.on.kind === "EffectEvent") {
       this.add("effect", r.on.effect, r.on.effectPos);
       for (const b of r.on.binds) if (b.name !== "_") locals.add(b.name);
     } else if (r.on.kind === "LifecycleEvent" && r.on.tileTarget) {
-      // `tile.mount(X)` folds the tile name into the event name, so the parser
-      // keeps the name and where `X` sat alongside it. Reporting the pattern's
-      // own position instead would break the contract on `Reference.pos` and
-      // make `rename` abort.
       this.add("tile", r.on.tileTarget.name, r.on.tileTarget.pos);
     }
     for (const s of r.do) this.statement(s, locals);
@@ -390,41 +433,29 @@ class Walker {
     this.typeExpr(t.in);
     this.add("tile", t.errorBoundary ?? "", t.errorBoundaryPos);
     for (const sr of t.subRoutes ?? []) this.add("tile", sr.tile, sr.tilePos);
-    this.tileExpr(t.body, t.in ? new Set(["$1"]) : new Set());
+    this.tileExpr(t.body, new Set(), true);
   }
 
-  tileExpr(t: TileExpr | undefined, locals: ReadonlySet<string>): void {
+  /**
+   * `tilePlace`: the checker requires a tile at `t` (an arm, a body, an `expect`, a container's
+   * child).
+   */
+  tileExpr(t: TileExpr | undefined, locals: ReadonlySet<string>, tilePlace: boolean): void {
     if (!t) return;
     switch (t.kind) {
       case "TileCall":
-        this.add("tile", t.name, t.pos);
-        for (const a of t.args) this.tileArg(a, locals);
+        // So `rename` and `remove --cascade` reach the read the checker reports as E0128: there it
+        // takes such a name as a local, a slot's or a fn's (a theme's is no value), and otherwise
+        // as the builtin, as a variant's constructor (E0128 too, naming no definition), or as E0105.
+        if (tilePlace && !this.index.tile.has(t.name) && (t.bare || !BUILTIN_TILES.has(t.name))) {
+          this.bareName(t.name, t.pos, locals, ["slot", "fn"]);
+        } else this.add("tile", t.name, t.pos, BUILTIN_TILES.has(t.name));
+        for (const a of t.args) {
+          if (a.name !== undefined && this.namingProp(t.name, a.name, a.value)) continue;
+          this.tileArg(t.name, a, locals);
+        }
         for (const p of t.props) {
-          // Three props hold a definition NAME rather than a value expression.
-          // Each mirrors a `typecheck` site that resolves the same way — see
-          // `undef-reducer` for the first two and `undef-motion` for the third.
-          if (HANDLER_NAMES.has(p.name)) {
-            // A capitalised name here is a variant tag; `handlerReducerName`
-            // reads it as the reducer the checker resolved, so `rename` sees
-            // the same edge whichever way the name was spelled. A value that
-            // is no name at all (`{onClick: 1}`) is a diagnostic, and falls
-            // through to be walked as the expression it is.
-            const reducer = handlerReducerName(p.value);
-            if (reducer !== null) {
-              this.add("reducer", reducer, p.value.pos);
-              continue;
-            }
-          }
-          if (t.name === "link" && p.name === "prefetch") {
-            // §3.8: a bare ident or a string literal, both naming a reducer.
-            if (p.value.kind === "Ref") this.add("reducer", p.value.name, p.value.pos);
-            else if (p.value.kind === "Str") this.add("reducer", p.value.value, p.value.pos);
-            continue;
-          }
-          if (p.name === "motion" && p.value.kind === "Str") {
-            this.add("motion", p.value.value, p.value.pos);
-            continue;
-          }
+          if (this.namingProp(t.name, p.name, p.value)) continue;
           this.expr(p.value, locals);
         }
         return;
@@ -432,21 +463,23 @@ class Walker {
         this.expr(t.iter, locals);
         const inner = new Set(locals);
         inner.add(t.bind);
-        this.tileExpr(t.body, inner);
+        this.tileExpr(t.body, inner, true);
         return;
       }
       case "TileWhen":
         this.expr(t.cond, locals);
-        this.tileExpr(t.body, locals);
+        this.tileExpr(t.body, locals, true);
         return;
       case "TileIf":
         this.expr(t.cond, locals);
-        this.tileExpr(t.consequent, locals);
-        this.tileExpr(t.alternate, locals);
+        this.tileExpr(t.consequent, locals, true);
+        this.tileExpr(t.alternate, locals, true);
         return;
       case "TileMatch": {
         this.expr(t.scrutinee, locals);
-        for (const arm of t.arms) this.tileExpr(arm.body, withPatternBinds(locals, arm.pattern));
+        for (const arm of t.arms) {
+          this.tileExpr(arm.body, withPatternBinds(locals, arm.pattern), true);
+        }
         return;
       }
       default:
@@ -455,132 +488,153 @@ class Walker {
   }
 
   /**
-   * A tile argument is either a nested tile or a value expression, discriminated
-   * only by its `kind` — the field is the same either way.
-   *
-   * The handler name is asked about before the shape, matching the order
-   * `typecheck` uses, so this walk records the edge the checker resolved. It
-   * used to be the other way round, on the reasoning that the two could only
-   * ever disagree about a program that does not compile; a capitalised name in
-   * a handler argument parses as an argument-less tile call, so that walked
-   * `onClick=Bump` as a **tile** — `refs` reported a tile `Bump` that no
-   * definition declares, and `rename` on the reducer left the wiring behind.
-   * Since the checker resolves such a name to its reducer, the premise is gone
-   * as well as the conclusion: the shape-first order now disagrees about
-   * programs that compile.
-   *
-   * What survives from that reasoning is why being right here matters at all:
-   * `rename` and `remove --cascade` validate before they write, so they never
-   * act on the answer for a program that does not compile; `refs` has no such
-   * gate, and a site it did not list would be a site a reader thinks is free.
+   * A prop, in either spelling, whose value names a reducer or a motion rather than reading one:
+   * a handler, a link's prefetch target, a motion. False for any other prop.
    */
-  private tileArg(a: TileArg, locals: ReadonlySet<string>): void {
-    const v = a.value;
-    if (a.name !== undefined && HANDLER_NAMES.has(a.name)) {
-      const reducer = handlerReducerName(v);
-      if (reducer !== null) {
-        this.add("reducer", reducer, v.pos);
-        return;
-      }
+  private namingProp(tile: string, name: string, value: Expr | TileExpr): boolean {
+    if (HANDLER_NAMES.has(name)) {
+      const reducer = handlerReducerName(value);
+      if (reducer === null) return false;
+      this.add("reducer", reducer, value.pos);
+      return true;
     }
+    if (isTileExpr(value)) return false;
+    if (tile === "link" && name === "prefetch") {
+      // A bare ident or a string literal, both naming a reducer.
+      if (value.kind === "Ref") this.add("reducer", value.name, value.pos);
+      else if (value.kind === "Str") this.addQuoted("reducer", value);
+      return true;
+    }
+    if (name !== "motion" || value.kind !== "Str") return false;
+    this.addQuoted("motion", value);
+    return true;
+  }
+
+  private tileArg(callee: string, a: TileArg, locals: ReadonlySet<string>): void {
+    const v = a.value;
     if (isTileExpr(v)) {
-      this.tileExpr(v, locals);
+      this.tileExpr(v, locals, a.name === undefined && positionalIsTile(callee));
+      return;
+    }
+    const tile = tileNamedAt(callee, a, (name) => (this.index.tile.has(name) ? name : undefined));
+    if (tile) {
+      this.add("tile", tile.def, tile.call.pos);
+      for (const input of tile.call.args) this.tileArg(tile.def, input, locals);
       return;
     }
     this.expr(v, locals);
   }
 
-  /**
-   * A `test` names the reducer or tile it drives, and its `given` / `expect`
-   * blocks name slots, effects and tiles. None of that is type-checked, so a
-   * rename that misses it leaves a test that still compiles and still passes
-   * while asserting about a definition that no longer exists.
-   */
   test(t: TestDef): void {
     if (t.testKind === "reducer-test") this.add("reducer", t.target ?? "", t.targetPos);
     if (t.testKind === "tile-test") this.add("tile", t.target ?? "", t.targetPos);
-    this.testRecord(t.given);
-    if (t.expect) {
-      if (isTileExpr(t.expect)) this.tileExpr(t.expect, new Set());
-      else this.testRecord(t.expect);
-    }
     for (const v of t.forAll ?? []) this.typeExpr(v.type);
     const generated = new Set((t.forAll ?? []).map((v: { name: string }) => v.name));
-    if (t.invariant) this.expr(t.invariant, generated);
-    if (t.mocks) this.testRecord(t.mocks);
-  }
-
-  /**
-   * A test's `given` / `expect` / `mocks` records are keyed BY definition name —
-   * `{slots: {count: 0}}`, `{effects: [persist(…)]}`, `{event: {target: Btn}}` —
-   * which is the opposite of an ordinary record literal, where the keys are
-   * field names and only the values are expressions. Keys have no position of
-   * their own in the AST, so they are reported as edges (which `refs` and
-   * `remove --cascade` need) without a position (so `rename` leaves them alone
-   * rather than rewriting the wrong span).
-   */
-  private testRecord(e: Expr | undefined): void {
-    if (!e) return;
-    if (e.kind === "RecordLit") {
-      for (const f of e.fields) {
-        if (f.name === "slots" && f.value.kind === "RecordLit") {
-          for (const slot of f.value.fields) this.addUnpositioned("slot", slot.name);
+    for (const { section, value } of testSections(t, t.testKind, "given")) {
+      switch (section) {
+        case "slots":
+          this.slotValues(value, generated);
+          break;
+        case "event": {
+          const { tile, effect, payload } = eventParts(value);
+          if (tile) this.add("tile", tile.name, tile.pos);
+          if (effect) this.add("effect", effect.name, effect.pos);
+          for (const f of payload) this.expr(f.value, generated);
+          break;
         }
-        if (f.name === "mocks" && f.value.kind === "RecordLit") {
-          for (const eff of f.value.fields) this.addUnpositioned("effect", eff.name);
-        }
-        if (f.name === "target") {
-          // A tile name is capitalised, so it parses as a `Variant`, not a `Ref`.
-          if (f.value.kind === "Variant") this.add("tile", f.value.name, f.value.pos);
-          else if (f.value.kind === "Ref") this.add("tile", f.value.name, f.value.pos);
-        }
-        this.testRecord(f.value);
+        case "mocks":
+          this.mocks(value, generated);
+          break;
+        case "in":
+          this.expr(value, generated);
+          break;
+        default:
+          assertNever(section);
       }
-      return;
     }
-    if (e.kind === "ListLit" || e.kind === "TupleLit") {
-      for (const i of e.items) this.testRecord(i);
-      return;
+    // A tile-test's `expect` is a tile expression, with no sections.
+    if (t.expect && isTileExpr(t.expect)) this.tileExpr(t.expect, new Set(), true);
+    for (const { section, value } of testSections(t, t.testKind, "expect")) {
+      switch (section) {
+        case "slots":
+        case "slots-equal":
+          this.slotValues(value, generated);
+          break;
+        case "effects":
+          this.expectedEffects(value, generated);
+          break;
+        case "panic":
+        case "no-panics":
+        case "no-errors":
+          this.expr(value, generated);
+          break;
+        default:
+          assertNever(section);
+      }
     }
-    if (e.kind === "Call" && !e.callee.includes(".")) {
-      this.addUnpositioned("effect", e.callee);
-      for (const a of e.args) this.testRecord(a);
-      return;
-    }
-    this.expr(e, new Set());
+    if (t.invariant) this.expr(t.invariant, generated);
+    if (t.mocks) this.mocks(t.mocks, generated);
   }
 
-  /**
-   * An edge with no source position: `refs` and `remove --cascade` see it,
-   * `rename` cannot act on it. Better than dropping the edge (which is what
-   * made a renamed slot leave a passing test asserting about a slot that no
-   * longer exists) and better than inventing a position.
-   */
-  private addUnpositioned(layer: RefLayer, name: string): void {
-    if (!this.index[layer].has(name)) return;
-    this.out.push({ layer, name });
+  private slotValues(rec: Expr, locals: ReadonlySet<string>): void {
+    for (const f of recordFieldsOf(rec)) {
+      this.recordKey("slot", f, () => this.expr(f.value, locals));
+    }
+  }
+
+  private expectedEffects(list: Expr, locals: ReadonlySet<string>): void {
+    if (list.kind !== "ListLit") return;
+    for (const entry of list.items) {
+      const named = expectedEffect(entry);
+      if (!named) continue;
+      this.add("effect", named.name, entry.pos);
+      this.effectArgs(named.name, named.args ?? [], locals);
+    }
+  }
+
+  private mocks(rec: Expr, locals: ReadonlySet<string>): void {
+    for (const m of recordFieldsOf(rec)) {
+      this.recordKey("effect", m, () => this.mockScript(m.value, locals));
+    }
+  }
+
+  // `ok` / `err` / `delay` are the mock's own vocabulary, never a fn of the same name.
+  private mockScript(v: Expr, locals: ReadonlySet<string>): void {
+    if (v.kind !== "Call") return;
+    if (v.callee === "ok" || v.callee === "err") {
+      for (const a of v.args) this.expr(a, locals);
+    } else if (v.callee === "delay") {
+      const [ms, outcome] = v.args;
+      this.expr(ms, locals);
+      if (outcome) this.mockScript(outcome, locals);
+    }
+  }
+
+  // `{count}` is one token for the key and its value. When the value names something else
+  // (a `for-all` name, a mock's script), a rewrite for the key would change it too, so the key
+  // gets no position and `rename` refuses the name.
+  private recordKey(layer: RefLayer, f: RecordField, walkValue: () => void): void {
+    if (!isWrittenAsItsValue(f)) {
+      this.add(layer, f.name, f.pos);
+      walkValue();
+      return;
+    }
+    const from = this.out.length;
+    walkValue();
+    if (this.out.slice(from).some((r) => r.layer === layer && r.name === f.name)) return;
+    if (this.index[layer].has(f.name)) this.out.push({ layer, name: f.name });
   }
 
   app(a: AppDef): void {
     for (const r of a.routes) this.add("tile", r.tile, r.tilePos);
     for (const e of a.init) {
-      // An init entry's callee names an EFFECT, never a fn — so it must not go
-      // through the generic expression walk, which would resolve it as a fn as
-      // well. With a `fn` and an `effect` sharing a name, that produced two
-      // references at one position, and renaming the fn silently repointed
-      // `init` at an effect that no longer exists.
       if (e.kind === "Call" && !e.callee.includes(".")) {
         this.add("effect", e.callee, e.pos);
-        for (const a2 of e.args) this.expr(a2, new Set());
+        this.effectArgs(e.callee, e.args, new Set());
         continue;
       }
       this.expr(e, new Set());
     }
-    // `app.theme` names either a `theme` definition or the slot whose value
-    // selects one (spec §4.6) — the same two namespaces, resolved in the same
-    // order, that the typechecker accepts. Recording it as a theme
-    // unconditionally dropped the slot form from the graph entirely, so
-    // `rename` left the clause pointing at the old name.
     if (a.theme) {
       const layer = this.index.theme.has(a.theme.name) ? "theme" : "slot";
       this.add(layer, a.theme.name, a.theme.pos);
@@ -595,6 +649,11 @@ class Walker {
       }
     }
   }
+}
+
+/** `{name}`: the parser reads it as `{name: name}`, its value a `Ref` at the key's own token. */
+function isWrittenAsItsValue(f: RecordField): boolean {
+  return f.value.kind === "Ref" && f.value.pos.line === f.pos.line && f.value.pos.col === f.pos.col;
 }
 
 function withPatternBinds(

@@ -1,0 +1,30 @@
+{
+  "steps": [
+    {
+      "label": "the widget mounts online with no clicks",
+      "expect": {
+        "noErrors": true,
+        "state": { "clicks": 0, "online": true },
+        "domIncludes": ["clicks=0", "online"]
+      }
+    },
+    {
+      "label": "each click on +1 counts",
+      "do": { "click": "#bump" },
+      "expect": {
+        "noErrors": true,
+        "state": { "clicks": 1 },
+        "domIncludes": ["clicks=1"]
+      }
+    },
+    {
+      "label": "a second click counts on",
+      "do": { "click": "#bump" },
+      "expect": {
+        "noErrors": true,
+        "state": { "clicks": 2 },
+        "domIncludes": ["clicks=2"]
+      }
+    }
+  ]
+}

@@ -1,9 +1,12 @@
-import { unaliasType } from "../assignable.ts";
-import type { Expr, TileArg, TileDef, TileExpr, TypeExpr } from "../ast.ts";
+import { indexPlaceType, unaliasType } from "../assignable.ts";
+import type { Expr, TileArg, TileDef, TileExpr, TileProp, TypeExpr } from "../ast.ts";
 import { isTileExpr } from "../ast.ts";
-import { BUILTIN_TILES, contentArg } from "../builtins.ts";
+import { bindTarget, targetAsWritten } from "../bind-target.ts";
+import type { CallProp } from "../builtin-props.ts";
+import { BUILTIN_TILES, contentArg, positionalIsTile, tileNamedAt } from "../builtins.ts";
 import { TIME_INPUT_PATTERNS } from "../input-bind.ts";
 import type { ParseReading } from "../parse-reading.ts";
+import { unionAsTagReceiver } from "../typecheck/members.ts";
 import {
   addBind,
   bindRef,
@@ -14,132 +17,155 @@ import {
   type GenCtx,
   makeEvalCtx,
 } from "./context.ts";
-import { jsOfExpr, readingJs, tupleArm } from "./expr.ts";
-import { type BindSegment, isUnwrapStep, UNWRAP_SEGMENT } from "./path-segment.ts";
-import { explicitHandlers, type HandlerWiring, keyFor, propsFor } from "./selector.ts";
+import { jsOfExpr, matchValueJs, readingJs, showJs } from "./expr.ts";
+import { type PathStep, segmentJs } from "./path-segment.ts";
+import {
+  callSiteProps,
+  explicitHandlers,
+  type HandlerWiring,
+  keyFor,
+  propsFor,
+  propValue,
+} from "./selector.ts";
 
 export function genTile(tile: TileDef, gen: GenCtx): string {
   const ctx = makeEvalCtx(gen, new Set(tile.in ? ["$1"] : []));
   return tileExprJs(tile.body, gen, ctx, [tile.name]);
 }
 
-/**
- * The chain `name`'s body renders under. A name already in the chain is not
- * appended again — a tile reached twice on one path (a self-referencing body,
- * which `E0005` reports separately) would otherwise grow it without bound, and
- * a repeated name answers no selector the first occurrence does not.
- */
 function under(chain: EnclosingTiles | undefined, name: string): EnclosingTiles {
   const outer = chain ?? [];
   return outer.includes(name) ? outer : [...outer, name];
 }
 
-/**
- * The `try` / `catch` a tile's `error-boundary` lowers to — a panic while
- * rendering under `def` produces the named fallback instead, with `PanicInfo`
- * as its `$1` (lifecycle.md §7.3). What counts as a panic, and what is re-thrown
- * rather than caught, is `_s.boundaryPanic`'s decision.
- *
- * Two things about the shape, both consequences rather than choices:
- *
- * - It wraps `body` from the outside, so the *panicking* tile's marker is
- *   discarded along with the tree it was on. What the runtime diffs
- *   mount / unmount against is the tree that actually rendered.
- * - The fallback is lowered here, not through a call site, so it carries no
- *   marker of its own either: `tile.mount(<the fallback>)` never fires.
- *
- * `enclosingTiles` is the chain the PANICKING tile's call site sits in, and
- * `def` is deliberately not on it. The fallback renders where `def`'s tree
- * would have been, so a selector on anything `def` was rendered under still
- * reaches it — that is the §1.6.2 rule that the reach is decided by the path.
- * `def` itself is the one name that does not carry over: its tree, and the
- * `_named(…, def)` marker with it, is what was discarded.
- */
+/** What a user tile's call shares with the nodes its body may come to, the tile's root. */
+type RootSite = {
+  /** The handlers the call names, which each of those nodes wires as its own. */
+  readonly handlers: HandlerWiring | undefined;
+  /** Set once one of those nodes wires a handler, which reads the call's props as its `$el`. */
+  wired: boolean;
+};
+
+// Every position a user tile renders in (a call site, a bare child, a route target, another tile's
+// fallback) goes through here, so each gets the `tile.mount` marker and, around it, the tile's own
+// boundary.
+// `around` is what the position puts between the two, inside the boundary. An outer `_named`
+// prepends its name to any the node already carries, so every tile of a whole-body chain fires
+// `tile.mount` / `tile.unmount`, outermost first.
+// `outer` is the call the position is the root of, when it is one.
+function placedTileJs(
+  def: TileDef,
+  tree: string,
+  gen: GenCtx,
+  enclosingTiles?: EnclosingTiles,
+  around: (marked: string) => string = (marked) => marked,
+  outer?: RootSite,
+): string {
+  return boundaryJs(
+    def,
+    around(`_named(${tree}, ${JSON.stringify(def.name)})`),
+    gen,
+    enclosingTiles,
+    outer,
+  );
+}
+
 function boundaryJs(
   def: TileDef,
   body: string,
   gen: GenCtx,
   enclosingTiles?: EnclosingTiles,
+  outer?: RootSite,
 ): string {
   if (!def.errorBoundary) return body;
   const fb = gen.tiles.find((x) => x.name === def.errorBoundary);
-  // Unreachable: E0105 refuses a boundary that names no tile. It used to
-  // return `body`, which compiled a program with no boundary and no
-  // diagnostic — the failure only surfaced the day something panicked.
   if (!fb)
     throw new Error(
       `Tile "${def.name}" declares error-boundary=${def.errorBoundary}, which is not a tile`,
     );
   const fbCtx = makeEvalCtx(gen, ["$1"]);
-  const fbBody = tileExprJs(fb.body, gen, fbCtx, under(enclosingTiles, fb.name));
-  return `((() => { try { return ${body}; } catch (_err) { const ${bindRef(fbCtx, "$1")} = _s.boundaryPanic(_err, ${JSON.stringify(def.name)}); return ${fbBody}; } })())`;
+  // The fallback takes the place of the tile's root, so a call around the tile merges its props
+  // into the fallback as well, while the handlers that call names stay the tile's own.
+  const root: RootSite | undefined = outer && { handlers: undefined, wired: false };
+  const fbBody = tileExprJs(fb.body, gen, fbCtx, under(enclosingTiles, fb.name), undefined, root);
+  const placed = placedTileJs(fb, fbBody, gen, enclosingTiles, undefined, root);
+  if (outer && root?.wired) outer.wired = true;
+  return `((() => { try { return ${body}; } catch (_err) { const ${bindRef(fbCtx, "$1")} = _s.boundaryPanic(_err, ${JSON.stringify(def.name)}); return ${placed}; } })())`;
 }
 
-/**
- * A tile lowered for the position a route names it in.
- *
- * A route target is a call site of that tile, so it gets what every other call
- * site gets: the `_named(…)` marker the runtime diffs `tile.mount` /
- * `tile.unmount` against (lifecycle.md §7.1.6), and its `error-boundary`
- * (§7.3, which scopes the boundary to renders *under that tile* — a statement
- * about the tile, not about where it was written).
- *
- * Separate from `genTile` because that has another caller: the `_tilesById`
- * table a `tile-test` compares against, which wants the bare tree — the
- * boundary would make a test on a panicking tile compare the fallback.
- *
- * It is the one application that cannot pass anything, so the target may
- * declare no `in=`: the entry lowers to `tile: () => …` — a `sub-routes`
- * parent to `tile: (_fill) => …`, whose one parameter is the outlet fill
- * described below, not an argument the target can read — and there is nothing
- * to bind `$1` to.
- *
- * `where` is the entry being lowered — `Route /x`, `Sub-route /x in tile "Y"`
- * — so the refusal names it, as the undefined-target throws beside the call
- * sites do. One `in=` tile can be named by several entries, and the throw is
- * reported without its stack.
- *
- * `fill` is the JS name of the outlet fill the runtime hands the factory
- * (`OutletFill` in the runtime). A tile that declares `sub-routes` calls it
- * around its own tree, *inside* its boundary, so the child the runtime injects
- * into the `route-outlet` is built under the parent's `try` / `catch` — the
- * §7.3 reading that a boundary covers what renders under the tile, the outlet
- * child included (#363). The child's own boundary, being inner, still wins.
- * A tile with no `sub-routes` has nothing to fill and takes no `fill`.
- */
+// A route position holds one node: the page's root, or the child an outlet is filled with. A target
+// that may come to a list, or to nothing (its body or its `error-boundary` fallback), is placed
+// there in a `box`, as `box(T)` would place it.
 export function genRouteTile(tile: TileDef, gen: GenCtx, where: string, fill?: string): string {
-  // Unreachable: E0213 refuses the entry. It used to lower anyway, and the
-  // mount died with `_d_1 is not defined` after `check` and `build` said ok.
   if (tile.in) throw new Error(`${where} targets tile "${tile.name}", which declares in=`);
-  const named = `_named(${genTile(tile, gen)}, ${JSON.stringify(tile.name)})`;
-  return boundaryJs(tile, fill ? `${fill}(${named})` : named, gen);
+  const tree = placedTileJs(tile, genTile(tile, gen), gen, undefined, (marked) =>
+    fill ? `${fill}(${marked})` : marked,
+  );
+  if (placesOneNode(tile, gen)) return tree;
+  gen.usedTiles.add("box");
+  const placed: TileArg = {
+    kind: "TileArg",
+    value: { kind: "Ref", name: tile.name, pos: tile.pos },
+  };
+  return `({ kind: "box", children: ${childrenJs("box", [placed], tile.name, [tree], gen)}, props: {} })`;
 }
 
-/**
- * What names a `for` in its implicit keys (runtime.md §10.3.10): the tile
- * definition it is written in and its ordinal among that definition's loops,
- * in source order (`App_0`, `App_1`, …). It is stable across renders, distinct
- * per loop in the source, and unchanged by an edit outside that definition or
- * a blank line above the loop, which a source position is not. `id` is the
- * loop's ordinal in the whole program, a JS-safe suffix for the names the
- * lowering declares (a tile name may hold a `-`).
- *
- * A loop no tile definition holds is in a tile-test's `expect` tree; it is
- * named in the order it is first lowered, under a name no tile can have.
- */
-function loopName(t: TileExpr & { kind: "TileFor" }, gen: GenCtx): LoopName {
-  let names = loopNames.get(gen.tiles);
-  if (!names) {
-    const table = new Map<TileExpr, LoopName>();
-    for (const def of gen.tiles) {
-      let n = 0;
-      forEachLoop(def.body, (loop) => {
-        table.set(loop, { name: `${def.name}_${n++}`, id: table.size });
-      });
+/** Whether `def`, its `error-boundary` fallback in its place included, is one node whatever it reads. */
+function placesOneNode(def: TileDef, gen: GenCtx, known = new Map<string, boolean>()): boolean {
+  const placed = (name: string | undefined): boolean => {
+    const target = gen.tiles.find((x) => x.name === name);
+    return target === undefined || placesOneNode(target, gen, known);
+  };
+  const isOne = (t: TileExpr): boolean => {
+    switch (t.kind) {
+      case "TileFor":
+      case "TileWhen":
+        return false;
+      case "TileIf":
+        return isOne(t.consequent) && isOne(t.alternate);
+      case "TileMatch":
+        return t.arms.every((arm) => isOne(arm.body));
+      case "TileCall":
+        return BUILTIN_TILES.has(t.name) || placed(t.name);
     }
-    names = table;
-    loopNames.set(gen.tiles, names);
+  };
+  const answer = known.get(def.name) ?? (isOne(def.body) && placed(def.errorBoundary));
+  known.set(def.name, answer);
+  return answer;
+}
+
+/** What a loop or a call is known by at run time: its tile, and which one there it is. */
+type SourceName = { readonly name: string; readonly id: number };
+
+type SourceNames = {
+  readonly loops: Map<TileExpr, SourceName>;
+  readonly calls: Map<TileExpr, SourceName>;
+};
+
+const sourceNames = new WeakMap<readonly TileDef[], SourceNames>();
+
+function namesIn(gen: GenCtx): SourceNames {
+  const known = sourceNames.get(gen.tiles);
+  if (known) return known;
+  const names: SourceNames = { loops: new Map(), calls: new Map() };
+  for (const def of gen.tiles) {
+    let loops = 0;
+    let calls = 0;
+    forEachTile(def.body, (t) => {
+      if (t.kind === "TileFor") {
+        names.loops.set(t, { name: `${def.name}_${loops++}`, id: names.loops.size });
+      } else if (t.kind === "TileCall") {
+        // No tile's name holds a dot, so a call's never spells a tile's.
+        names.calls.set(t, { name: `${def.name}.${calls++}`, id: names.calls.size });
+      }
+    });
   }
+  sourceNames.set(gen.tiles, names);
+  return names;
+}
+
+/** The name `t` has in `names`, or the next free one: a test writes `t`, or a value that calls a tile. */
+function nameOf(names: Map<TileExpr, SourceName>, t: TileExpr): SourceName {
   const known = names.get(t);
   if (known) return known;
   const named = { name: `expect_${names.size}`, id: names.size };
@@ -147,33 +173,39 @@ function loopName(t: TileExpr & { kind: "TileFor" }, gen: GenCtx): LoopName {
   return named;
 }
 
-type LoopName = { readonly name: string; readonly id: number };
+/** What tells a call with a transition from the others that may stand in its place, or undefined. */
+const turnOf = (t: TileExpr & { kind: "TileCall" }, gen: GenCtx): string | undefined =>
+  gen.isAnimated(t) ? nameOf(namesIn(gen).calls, t).name : undefined;
 
-const loopNames = new WeakMap<readonly TileDef[], Map<TileExpr, LoopName>>();
+/** The key a `for` hands each node in its body, and whether the code for one of them reads it. */
+type ImplicitKey = { readonly js: string; read: boolean };
 
-/** Every `for` under `t`, outer before inner and in source order. */
-function forEachLoop(t: TileExpr, f: (loop: TileExpr & { kind: "TileFor" }) => void): void {
+function readKey(key: ImplicitKey): string {
+  key.read = true;
+  return key.js;
+}
+
+/** `t` and every tile expression under it, outer before inner and in source order. */
+function forEachTile(t: TileExpr, f: (tile: TileExpr) => void): void {
+  f(t);
   switch (t.kind) {
     case "TileFor":
-      f(t);
-      forEachLoop(t.body, f);
-      return;
     case "TileWhen":
-      forEachLoop(t.body, f);
+      forEachTile(t.body, f);
       return;
     case "TileIf":
-      forEachLoop(t.consequent, f);
-      forEachLoop(t.alternate, f);
+      forEachTile(t.consequent, f);
+      forEachTile(t.alternate, f);
       return;
     case "TileMatch":
-      for (const arm of t.arms) forEachLoop(arm.body, f);
+      for (const arm of t.arms) forEachTile(arm.body, f);
       return;
     case "TileCall":
-      for (const a of t.args) if (isTileExpr(a.value)) forEachLoop(a.value, f);
+      for (const a of t.args) if (isTileExpr(a.value)) forEachTile(a.value, f);
       return;
     default: {
       const unhandled: never = t;
-      throw new Error(`forEachLoop: unhandled tile kind ${(unhandled as TileExpr).kind}`);
+      throw new Error(`forEachTile: unhandled tile kind ${(unhandled as TileExpr).kind}`);
     }
   }
 }
@@ -183,183 +215,98 @@ export function tileExprJs(
   gen: GenCtx,
   ctx: EvalCtx,
   enclosingTiles?: EnclosingTiles,
-  // When the enclosing scope is a `TileFor`, this carries the implicit key
-  // expression (the iteration's entry of `_s.loopKeys`) that any tile call in the body should
-  // stamp on itself unless it declared an explicit `{key: …}`. Propagates
-  // transparently through TileWhen / TileIf / TileMatch arms; resets at
-  // user-tile boundaries (see `tileCallJs`).
-  implicitKeyExpr?: string,
-  // Explicit handlers written on the user-tile call sites whose tree `t` is the
-  // root of, for every node `t` renders at its root to join (see
-  // `explicitHandlers`). It follows the arms of a branch and each iteration of
-  // a `for`, and continues through a nested call site; a child is not the
-  // root, so it goes no further than that.
-  rootHandlers?: HandlerWiring,
+  implicitKey?: ImplicitKey,
+  root?: RootSite,
 ): string {
   switch (t.kind) {
     case "TileFor": {
       const iter = jsOfExpr(t.iter, ctx);
       const inner = childCtx(ctx);
       const bind = declareBind(inner, t.bind);
-      // The implicit key of each iteration (runtime.md §10.3.10): `_s.loopKeys`
-      // answers, per element, the loop, the occurrence of this value, and the
-      // value's `show`. So a list that repeats a value, or two loops under one
-      // parent that share one, still keys every child apart. The one exception
-      // is a single loop in the source whose tile is expanded twice into one
-      // parent's children: both expansions are the same loop.
-      const { name, id } = loopName(t, gen);
-      const keys = `__fk${id}`;
-      const index = `__fi${id}`;
-      const impl = `${keys}[${index}]`;
-      const body = tileExprJs(t.body, gen, inner, enclosingTiles, impl, rootHandlers);
-      // Returns Array<Node|Node[]>. Caller (collectChildren / _children) flattens.
-      // A body whose every tile call carries its own `{key: …}` never reads the
-      // implicit key, so the keys are not computed on each render.
-      const list = body.includes(impl)
-        ? `((__xs) => { const ${keys} = _s.loopKeys(__xs, ${JSON.stringify(name)}); return __xs.map((${bind}, ${index}) => (${body})); })((${iter}) || [])`
+      const { name, id } = nameOf(namesIn(gen).loops, t);
+      const key: ImplicitKey = { js: `__fk${id}`, read: false };
+      const body = tileExprJs(t.body, gen, inner, enclosingTiles, key, root);
+      const list = key.read
+        ? `_loop(${JSON.stringify(name)}, (${iter}) || [], (${bind}, ${key.js}) => (${body}))`
         : `((${iter}) || []).map((${bind}) => (${body}))`;
-      // A `for` reached by an enclosing `for`'s implicit key — its body, or an
-      // arm of a branch there — renders a list per outer iteration, each node
-      // keyed by this loop alone, so siblings from different outer iterations
-      // would collide once flattened. `_wk` pairs each node's key with the
-      // outer iteration's.
-      return implicitKeyExpr ? `_wk(${list}, ${implicitKeyExpr})` : list;
+      return implicitKey ? `_lk(${list}, ${readKey(implicitKey)})` : list;
     }
     case "TileWhen":
       // Returns a Node or null. Caller flattens nulls away.
-      return `((${jsOfExpr(t.cond, ctx)}) ? (${tileExprJs(t.body, gen, ctx, enclosingTiles, implicitKeyExpr, rootHandlers)}) : null)`;
+      return `((${jsOfExpr(t.cond, ctx)}) ? (${tileExprJs(t.body, gen, ctx, enclosingTiles, implicitKey, root)}) : null)`;
     case "TileIf":
-      return `((${jsOfExpr(t.cond, ctx)}) ? (${tileExprJs(t.consequent, gen, ctx, enclosingTiles, implicitKeyExpr, rootHandlers)}) : (${tileExprJs(t.alternate, gen, ctx, enclosingTiles, implicitKeyExpr, rootHandlers)}))`;
-    case "TileMatch": {
-      const sc = jsOfExpr(t.scrutinee, ctx);
-      const arms = t.arms
-        .map((arm) => {
-          if (arm.pattern.kind === "PVariant") {
-            const inner = childCtx(ctx);
-            const binds = arm.pattern.binds
-              .map((b, i) =>
-                b !== "_" ? `const ${declareBind(inner, b)} = _v[${JSON.stringify(`_${i}`)}];` : "",
-              )
-              .join(" ");
-            return `if (_s.variantIs(_v, ${JSON.stringify(arm.pattern.name)})) { ${binds} return ${tileExprJs(arm.body, gen, inner, enclosingTiles, implicitKeyExpr, rootHandlers)}; }`;
-          }
-          if (arm.pattern.kind === "PBind") {
-            const inner = childCtx(ctx);
-            const bind = declareBind(inner, arm.pattern.name);
-            return `if (true) { const ${bind} = _v; return ${tileExprJs(arm.body, gen, inner, enclosingTiles, implicitKeyExpr, rootHandlers)}; }`;
-          }
-          if (arm.pattern.kind === "PWildcard") {
-            return `if (true) { return ${tileExprJs(arm.body, gen, ctx, enclosingTiles, implicitKeyExpr, rootHandlers)}; }`;
-          }
-          // PTuple — TileMatch reuses the shared `tupleArm` helper. `ctx` carries
-          // no reducerScope here (tile-match runs in pure render context), so the
-          // arm reads `_live` like the rest of the tile.
-          {
-            const { guard, binds, inner } = tupleArm(arm.pattern, ctx, "_v");
-            return `if (${guard}) { ${binds} return ${tileExprJs(arm.body, gen, inner, enclosingTiles, implicitKeyExpr, rootHandlers)}; }`;
-          }
-        })
-        .join(" else ");
-      // The no-match fallback renders an empty `text` tile, so the text family
-      // must ship whenever a tile-match exists (#71).
+      return `((${jsOfExpr(t.cond, ctx)}) ? (${tileExprJs(t.consequent, gen, ctx, enclosingTiles, implicitKey, root)}) : (${tileExprJs(t.alternate, gen, ctx, enclosingTiles, implicitKey, root)}))`;
+    case "TileMatch":
       gen.usedTiles.add("text");
-      return `((_v) => { ${arms} else { return { kind: "text", text: "" }; } })(${sc})`;
-    }
+      return matchValueJs(
+        jsOfExpr(t.scrutinee, ctx),
+        t.arms,
+        ctx,
+        (arm, inner) => tileExprJs(arm.body, gen, inner, enclosingTiles, implicitKey, root),
+        `{ kind: "text", text: "" }`,
+      );
     case "TileCall":
       return tileCallJs(
         t as TileExpr & { kind: "TileCall" },
         gen,
         ctx,
         enclosingTiles,
-        implicitKeyExpr,
-        rootHandlers,
+        implicitKey,
+        root,
       );
   }
 }
 
-/**
- * A `bind=` target lowered: the root slot, the static path below it, and a JS
- * expression reading the value there. Each control decides how it shows that
- * value — `_s.show(…)` for the text controls, as-is for the others.
- */
-export type BindInfo = { root: string; path: BindSegment[]; read: string };
+export type BindInfo = { root: string; path: PathStep[]; pathJs: string; read: string };
 
-/**
- * For `bind=draft` or `bind=draft.get.title`, extract the root slot name, the
- * static path, and a JS expression to read the value.
- * Only static field-access paths are supported (no Index, no dynamic lookups).
- * Returns null if no `bind=` arg exists or the path isn't statically resolvable.
- */
-export function extractBindPath(args: { name?: string; value: unknown }[]): BindInfo | null {
-  const bindArg = args.find((a) => a.name === "bind");
-  if (!bindArg) return null;
-  let cur = bindArg.value as Expr;
-  const reverseSegments: BindSegment[] = [];
-  while (cur.kind === "FieldAccess") {
-    const fa = cur as Expr & { field: string; accessKind?: "field" | "shortcut" };
-    reverseSegments.push(isUnwrapStep(fa.field, fa.accessKind) ? UNWRAP_SEGMENT : fa.field);
-    cur = (cur as Expr & { base: Expr }).base;
-  }
-  if (cur.kind !== "Ref") return null;
-  const root = (cur as Expr & { name: string }).name;
-  const path = reverseSegments.reverse();
-  // Build a safe reader: `((_live["root"] ?? {})["a"] ?? {})["b"] ...`.
+export function extractBindPath(bind: Expr | undefined, ctx: EvalCtx): BindInfo | null {
+  if (!bind) return null;
+  const target = bindTarget(bind);
+  if (target.root.kind !== "Ref" || target.path === null) return null;
+  const root = target.root.name;
+  const path = target.path;
+  const keyJs = (key: Expr): string => jsOfExpr(key, ctx);
+  // `.get` and an index read as they do in `rows[i].title`, so an empty Option
+  // or an index that names no element panics here as it does there.
   let readRaw = `_live[${JSON.stringify(root)}]`;
   for (const seg of path) {
-    readRaw =
-      typeof seg === "string"
-        ? `((${readRaw}) ?? {})[${JSON.stringify(seg)}]`
-        : `_s.unwrap(${readRaw})`;
+    if (typeof seg === "string") readRaw = `((${readRaw}) ?? {})[${JSON.stringify(seg)}]`;
+    else if ("at" in seg) readRaw = `_s.index(${readRaw}, ${keyJs(seg.at)})`;
+    else readRaw = `_s.unwrap(${readRaw})`;
   }
-  return { root, path, read: readRaw };
+  return { root, path, pathJs: pathJs(path, ctx), read: readRaw };
 }
 
-/**
- * The `bind` / `bindPath` fields of a bound control's node — every bound kind
- * goes through here, so `bindPath` is omitted for a bare slot in one place.
- */
-function bindFields(bindInfo: Pick<BindInfo, "root" | "path">): string[] {
+function pathJs(path: readonly PathStep[], ctx: EvalCtx): string {
+  return `[${path.map((seg) => segmentJs(seg, (key) => jsOfExpr(key, ctx))).join(",")}]`;
+}
+
+function bindFields(bindInfo: Pick<BindInfo, "root" | "path" | "pathJs">): string[] {
   const fields = [`bind: ${JSON.stringify(bindInfo.root)}`];
-  if (bindInfo.path.length > 0) fields.push(`bindPath: ${JSON.stringify(bindInfo.path)}`);
+  if (bindInfo.path.length > 0) fields.push(`bindPath: ${bindInfo.pathJs}`);
   return fields;
 }
 
-/**
- * `check` / `switch`: a box that is ticked from `bind=` when it has one — the
- * `Bool` it writes back on change (forms.md §5.1.1) — and from `value=` when it
- * does not.
- */
 function toggleJs(
   kind: "check" | "switch",
   t: TileExpr & { kind: "TileCall" },
   ctx: EvalCtx,
   propsObj: string,
 ): string {
-  const bindInfo = extractBindPath(t.args);
+  const bindInfo = extractBindPath(propValue(t, "bind", ctx), ctx);
   const fields = [`kind: ${JSON.stringify(kind)}`];
   if (bindInfo) {
     fields.push(...bindFields(bindInfo), `checked: !!(${bindInfo.read})`);
   } else {
-    const valArg = t.args.find((a) => a.name === "value");
-    fields.push(`checked: !!(${valArg ? jsOfExpr(asExpr(valArg.value), ctx) : "false"})`);
+    const value = propValue(t, "value", ctx);
+    fields.push(`checked: !!(${value ? jsOfExpr(value, ctx) : "false"})`);
   }
   fields.push(`props: ${propsObj}`);
   return `({ ${fields.join(", ")} })`;
 }
 
-/**
- * The reading an `input`'s text is parsed by before it is written to the slot
- * it binds (forms.md §5.1.1), decided by the bound position's type alone. That
- * type is followed from the slot through the path — a record field, an
- * `Option`'s or a `Result`'s payload — to the base it unaliases to, as
- * `T.parse` resolves its qualifier, so a `type Qty = Int where positive` or a
- * `nominal Int` reads as an `Int`. Which `type=` a base goes with is not asked
- * here: a field kind the base does not go with is E0226 at check time.
- * `null` for `Text`, which is written as typed, and for a position whose type
- * cannot be read.
- */
 function boundReading(
-  bindInfo: { root: string; path: BindSegment[] },
+  bindInfo: { root: string; path: PathStep[] },
   gen: GenCtx,
 ): "Int" | "Float" | "Time" | null {
   let t: TypeExpr | null = gen.slots.find((s) => s.name === bindInfo.root)?.type ?? null;
@@ -367,10 +314,13 @@ function boundReading(
     const u = unaliasType(t, gen);
     if (typeof seg === "string") {
       t = u?.kind === "TypeRecord" ? (u.fields.find((f) => f.name === seg)?.type ?? null) : null;
+    } else if ("at" in seg) {
+      t = indexPlaceType(u);
     } else {
+      const read = unionAsTagReceiver(u, gen) ?? u;
       t =
-        u?.kind === "TypeApp" && (u.name === "Option" || u.name === "Result")
-          ? (u.args[0] ?? null)
+        read?.kind === "TypeApp" && (read.name === "Option" || read.name === "Result")
+          ? (read.args[0] ?? null)
           : null;
     }
   }
@@ -381,13 +331,6 @@ function boundReading(
 
 const readerName = (reading: ParseReading): string => `_read${reading}`;
 
-/**
- * One reader per reading an app's bound inputs use, declared once inside
- * `createApp()`: its `read` is `(text) => Option(T)`, the same reading `T.parse`
- * lowers to — the base's reading only; a refinement the slot's type carries is
- * applied by the slot gate after it. `as` names the base, so a refused text
- * can say which reading it failed (forms.md §5.7.2).
- */
 export function bindReaderDecls(readings: ReadonlySet<ParseReading>): string[] {
   return [...readings]
     .sort()
@@ -397,25 +340,21 @@ export function bindReaderDecls(readings: ReadonlySet<ParseReading>): string[] {
     );
 }
 
-/**
- * What a bound `input` shows. A `Time` is a millisecond number, and a date
- * field takes `yyyy-MM-dd` (a `datetime-local` one `yyyy-MM-ddTHH:mm`) on the
- * local clock `Time.parse` reads a zone-less string on — so the text the field
- * shows reads back as the same day (date) or the same minute (datetime-local)
- * as the instant it came from, not the same millisecond. Everything else shows
- * as `show` does.
- */
 function boundInputValueJs(
   reading: ParseReading | null,
-  t: TileExpr & { kind: "TileCall" },
+  bind: Expr,
+  type: Expr | undefined,
   readJs: string,
+  gen: GenCtx,
 ): string {
-  if (reading === "Time") {
-    const typeArg = t.args.find((a) => a.name === "type")?.value as Expr | undefined;
-    const pattern = typeArg?.kind === "Str" ? TIME_INPUT_PATTERNS.get(typeArg.value) : undefined;
-    if (pattern) return `_s.formatTime(${readJs}, ${JSON.stringify(pattern)})`;
+  if (reading === "Time" && type?.kind === "Str") {
+    const pattern = TIME_INPUT_PATTERNS.get(type.value);
+    if (pattern) {
+      const field = `input(bind=${targetAsWritten(bind)}, type=${JSON.stringify(type.value)})`;
+      return `_s.formatTime(${readJs}, ${JSON.stringify(pattern)}, ${JSON.stringify(field)})`;
+    }
   }
-  return `_s.show(${readJs})`;
+  return showJs(readJs, undefined, gen);
 }
 
 function tileCallJs(
@@ -423,89 +362,56 @@ function tileCallJs(
   gen: GenCtx,
   ctx: EvalCtx,
   enclosingTiles?: EnclosingTiles,
-  implicitKeyExpr?: string,
-  rootHandlers?: HandlerWiring,
+  implicitKey?: ImplicitKey,
+  root?: RootSite,
 ): string {
   const name = t.name;
-  // Explicit `{key: <expr>}` on the tile call wins over the enclosing
-  // TileFor's implicit key. `null` means no wrap.
-  const keyJs = keyFor(t, ctx) ?? implicitKeyExpr ?? null;
-  const wrap = (lit: string): string => (keyJs ? `_wk(${lit}, ${keyJs})` : lit);
+  const keyJs = keyFor(t, ctx);
+  const loopKeyJs = keyJs === null && implicitKey ? readKey(implicitKey) : null;
+  if (keyJs !== null || loopKeyJs !== null) gen.usedProps.add("key");
+  const wrap = (lit: string): string => {
+    if (keyJs !== null) return `_wk(${lit}, ${keyJs})`;
+    return loopKeyJs === null ? lit : `_lk(${lit}, ${loopKeyJs})`;
+  };
 
   if (!BUILTIN_TILES.has(name)) {
     const def = gen.tiles.find((x) => x.name === name);
     if (!def) throw new Error(`Tile "${name}" not found`);
-    // The callee's body is lowered in a scope of its own. A tile is a pure
-    // function of the slots and its `in` argument (language.md §1.7.2
-    // Invariant 1), so none of the caller's `for` / `match` bindings are
-    // visible in it: a name the body reads as a slot stays the slot wherever
-    // the tile is called from.
-    const inner = makeEvalCtx(gen, new Set<string>());
-    // The first positional argument, which is the set `checkTileInput` counts:
-    // the two have to read the same one, or a call the checker approved lowers
-    // to something else. A named argument is a prop and goes to `propsFor`.
-    const arg1 = firstPositional(t);
-    const wrapBoundary = (body: string): string => boundaryJs(def, body, gen, enclosingTiles);
-    // Each user-tile call site wraps its rendered output with `_named(…, "X")`
-    // so the runtime can diff `tile.mount(X)` / `tile.unmount(X)` against the
-    // rendered tree (lifecycle.md §7.1.6). Builtin tiles are NOT named — only
-    // user-defined tile boundaries fire mount/unmount.
-    const nameLit = JSON.stringify(def.name);
-    // The handlers written here — plus any handed down from call sites this one
-    // is the root of — belong to the nodes the body renders at its root, so
-    // they go down to each one's `propsFor` and join what is wired there. The
-    // props left for `_attachProps` to merge are data only: a handler spread
-    // over the finished node would replace the ones it already has.
-    const handlers = explicitHandlers(t, rootHandlers);
-    const callSiteProps = (): string => propsFor(t, ctx, undefined, new Map());
-    const bodyHandlers = handlers.size > 0 ? handlers : undefined;
-    if (arg1) {
-      const v = arg1.value;
-      // `checkTileInput` rejects a tile expression as the positional argument
-      // (E0213 without `in=`, E0201 with it), so a checked program never
-      // passes one here.
-      if (isTileExpr(v)) {
-        throw new Error(`Tile "${name}" called with a tile as its positional argument`);
-      }
-      // Evaluate the positional arg and props in the OUTER context (where
-      // `_d_1` still refers to the enclosing tile's `$1`), then pass them in
-      // as arguments so the inner IIFE can rebind `_d_1` without colliding
-      // with the outer scope.
-      const oneJs = jsOfExpr(v as Expr, ctx);
-      const propsJs = callSiteProps();
-      const bodyCtx = addBind(inner, "$1");
-      const bodyJs = tileExprJs(
-        def.body,
-        gen,
-        bodyCtx,
-        under(enclosingTiles, def.name),
-        undefined,
-        bodyHandlers,
-      );
-      return wrap(
-        wrapBoundary(
-          `((_arg, _propsOuter) => { const ${bindRef(bodyCtx, "$1")} = _arg; return _named(_attachProps(${bodyJs}, _propsOuter), ${nameLit}); })(${oneJs}, ${propsJs})`,
-        ),
-      );
-    }
-    const propsJs = callSiteProps();
-    const bodyJs = tileExprJs(
-      def.body,
-      gen,
-      inner,
-      under(enclosingTiles, def.name),
-      undefined,
-      bodyHandlers,
-    );
-    return wrap(wrapBoundary(`_named(_attachProps(${bodyJs}, ${propsJs}), ${nameLit})`));
+    return wrap(userTileCallJs(t, def, gen, ctx, enclosingTiles, root));
   }
 
-  // Builtin tiles. Each case returns the object-literal JS for one node.
-  // Wrapping is centralised at the tail (`return wrap(lit)`) so every builtin
-  // uniformly picks up `_wk(..., key)` when the call site has an explicit or
-  // implicit key, without touching each individual case.
   gen.usedTiles.add(name);
-  const propsObj = propsFor(t, ctx, enclosingTiles, explicitHandlers(t, rootHandlers));
+  const props = propsFor(
+    t,
+    ctx,
+    enclosingTiles,
+    explicitHandlers(t, root?.handlers),
+    turnOf(t, gen),
+  );
+  if (root && props.wired) root.wired = true;
+  const propsObj = props.js;
+  // Read off the set the checker reads, so what `check` accepts as a child is what renders.
+  const children = positionalIsTile(name) ? collectChildren(t, gen, ctx, enclosingTiles) : "[]";
+  const prop = (propName: CallProp): Expr | undefined => propValue(t, propName, ctx);
+  const propJs = (propName: CallProp): string | undefined => {
+    const v = prop(propName);
+    return v === undefined ? undefined : jsOfExpr(v, ctx);
+  };
+  const field = (
+    fields: string[],
+    propName: CallProp,
+    key: string = propName,
+    wrapJs: (js: string, e: Expr) => string = (js) => js,
+  ): void => {
+    const e = prop(propName);
+    if (e !== undefined) fields.push(`${key}: ${wrapJs(jsOfExpr(e, ctx), e)}`);
+  };
+  const show = (js: string, e: Expr): string => showJs(js, e, gen);
+  const shownProp = (propName: CallProp): string | undefined => {
+    const e = prop(propName);
+    return e === undefined ? undefined : show(jsOfExpr(e, ctx), e);
+  };
+  const truthy = (js: string): string => `!!(${js})`;
   const emitBuiltin = (): string => {
     switch (name) {
       case "page":
@@ -518,74 +424,75 @@ function tileCallJs(
       case "overlay":
       case "region":
       case "scroll":
-      case "divider":
       case "fieldset":
       case "list-item":
       case "table":
       case "table-head":
       case "table-body":
       case "table-row":
-      case "panel": {
-        const children = collectChildren(t.args, gen, ctx, enclosingTiles);
-        return `({ kind: ${JSON.stringify(name)}, children: [${children}], props: ${propsObj} })`;
-      }
+      case "panel":
+        return `({ kind: ${JSON.stringify(name)}, children: ${children}, props: ${propsObj} })`;
+      case "divider":
+        return `({ kind: "divider", props: ${propsObj} })`;
       case "heading": {
         const text = contentJs(t, ctx);
-        return `({ kind: "heading", text: _s.show(${text}), props: ${propsObj} })`;
+        return `({ kind: "heading", text: ${text}, props: ${propsObj} })`;
       }
       case "text": {
         const text = contentJs(t, ctx);
-        return `({ kind: "text", text: _s.show(${text}), props: ${propsObj} })`;
+        return `({ kind: "text", text: ${text}, props: ${propsObj} })`;
       }
       case "button": {
-        const textArg = t.args.find((a) => a.name === "text");
-        const textJs = textArg ? jsOfExpr(asExpr(textArg.value), ctx) : '""';
-        // `type=` decides whether this button submits the form it is inside
-        // (forms.md §5.2.2). Emitted only when written, so a button that says
-        // nothing keeps the HTML default rather than being given one here.
-        const typeArg = t.args.find((a) => a.name === "type");
-        const typeField = typeArg ? `type: ${jsOfExpr(asExpr(typeArg.value), ctx)}, ` : "";
-        return `({ kind: "button", text: _s.show(${textJs}), ${typeField}props: ${propsObj} })`;
+        const textJs = shownProp("text") ?? '""';
+        const fields = [`kind: "button"`, `text: ${textJs}`];
+        field(fields, "type");
+        fields.push(`props: ${propsObj}`);
+        return `({ ${fields.join(", ")} })`;
       }
       case "input": {
         const fields: string[] = [`kind: "input"`];
-        const bindInfo = extractBindPath(t.args);
-        for (const arg of t.args) {
-          if (!arg.name || arg.name === "bind") continue;
-          const valJs = jsOfExpr(asExpr(arg.value), ctx);
-          if (arg.name === "value") fields.push(`value: _s.show(${valJs})`);
-          else if (arg.name === "placeholder") fields.push(`placeholder: ${valJs}`);
-          else if (arg.name === "type") fields.push(`type: ${valJs}`);
-          else if (arg.name === "id") fields.push(`id: ${valJs}`);
-          else if (arg.name === "auto-focus") fields.push(`autoFocus: ${valJs}`);
-          else if (arg.name === "required") fields.push(`required: ${valJs}`);
-          else if (arg.name === "accept") fields.push(`accept: ${valJs}`);
-          else if (arg.name === "multiple") fields.push(`multiple: ${valJs}`);
+        const bindExpr = prop("bind");
+        const bindInfo = extractBindPath(bindExpr, ctx);
+        field(fields, "placeholder");
+        field(fields, "type");
+        field(fields, "id");
+        field(fields, "accept");
+        const limitJs = (js: string, e: Expr): string =>
+          e.timePattern === undefined
+            ? show(js, e)
+            : `_s.formatTime(${js}, ${JSON.stringify(e.timePattern)})`;
+        for (const limit of ["min", "max", "step", "pattern"] as const) {
+          field(fields, limit, limit, limitJs);
         }
-        if (bindInfo) {
+        field(fields, "multiple");
+        if (bindInfo && bindExpr) {
           fields.push(...bindFields(bindInfo));
           const reading = boundReading(bindInfo, gen);
           if (reading) {
             gen.usedReaders.add(reading);
             fields.push(`parse: ${readerName(reading)}`);
           }
-          fields.push(`value: ${boundInputValueJs(reading, t, bindInfo.read)}`);
+          // HTML counts the steps of 1 a field has by default from its `min`, which few Floats are on.
+          if (reading === "Float" && !prop("step")) fields.push(`step: "any"`);
+          const value = boundInputValueJs(reading, bindExpr, prop("type"), bindInfo.read, gen);
+          fields.push(`value: ${value}`);
+        } else {
+          field(fields, "value", "value", show);
         }
         fields.push(`props: ${propsObj}`);
         return `({ ${fields.join(", ")} })`;
       }
       case "textarea": {
         const fields: string[] = [`kind: "textarea"`];
-        const bindInfo = extractBindPath(t.args);
-        for (const arg of t.args) {
-          if (!arg.name || arg.name === "bind") continue;
-          const valJs = jsOfExpr(asExpr(arg.value), ctx);
-          if (arg.name === "value") fields.push(`value: _s.show(${valJs})`);
-          else if (arg.name === "placeholder") fields.push(`placeholder: ${valJs}`);
-          else if (arg.name === "id") fields.push(`id: ${valJs}`);
-          else if (arg.name === "rows") fields.push(`rows: ${valJs}`);
+        const bindInfo = extractBindPath(prop("bind"), ctx);
+        field(fields, "placeholder");
+        field(fields, "id");
+        field(fields, "rows");
+        if (bindInfo) {
+          fields.push(...bindFields(bindInfo), `value: ${showJs(bindInfo.read, undefined, gen)}`);
+        } else {
+          field(fields, "value", "value", show);
         }
-        if (bindInfo) fields.push(...bindFields(bindInfo), `value: _s.show(${bindInfo.read})`);
         fields.push(`props: ${propsObj}`);
         return `({ ${fields.join(", ")} })`;
       }
@@ -594,48 +501,29 @@ function tileCallJs(
         return toggleJs(name, t, ctx, propsObj);
       case "select": {
         const fields: string[] = [`kind: "select"`];
-        const bindInfo = extractBindPath(t.args);
+        const bindInfo = extractBindPath(prop("bind"), ctx);
         if (bindInfo) {
           fields.push(...bindFields(bindInfo), `value: ${bindInfo.read}`);
         } else {
-          // No bind=; allow `value=<expr>` for read-only / dispatch-via-reducer selects.
-          const valArg = t.args.find((a) => a.name === "value");
-          if (valArg) fields.push(`value: ${jsOfExpr(asExpr(valArg.value), ctx)}`);
+          // No bind; allow a `value` for read-only / dispatch-via-reducer selects.
+          field(fields, "value");
         }
-        const optionsArg = t.args.find((a) => a.name === "options");
-        if (optionsArg) {
-          fields.push(`options: ${jsOfExpr(asExpr(optionsArg.value), ctx)}`);
-        } else {
-          fields.push(`options: []`);
-        }
-        const placeholderArg = t.args.find((a) => a.name === "placeholder");
-        if (placeholderArg) {
-          fields.push(`placeholder: ${jsOfExpr(asExpr(placeholderArg.value), ctx)}`);
-        }
+        fields.push(`options: ${propJs("options") ?? "[]"}`);
+        field(fields, "placeholder");
         fields.push(`props: ${propsObj}`);
         return `({ ${fields.join(", ")} })`;
       }
       case "radio": {
         const fields: string[] = [`kind: "radio"`];
-        const bindInfo = extractBindPath(t.args);
-        let valueJs: string | undefined;
-        for (const arg of t.args) {
-          if (!arg.name || arg.name === "bind") continue;
-          const valJs = jsOfExpr(asExpr(arg.value), ctx);
-          if (arg.name === "group") fields.push(`group: ${valJs}`);
-          else if (arg.name === "value") valueJs = valJs;
-          // A bind decides the selection itself, below; `selected=` beside
-          // one is a second answer to the same question, and is not read
-          // (W0216 says so at `kumiki check` time).
-          else if (arg.name === "selected" && !bindInfo) fields.push(`selected: !!(${valJs})`);
-        }
+        const bindInfo = extractBindPath(prop("bind"), ctx);
+        // The group is the `<input>`'s `name`, so `name` spells it too; `group` wins when both are written (W0217).
+        const group = propJs("group") ?? propJs("name");
+        if (group !== undefined) fields.push(`group: ${group}`);
+        if (!bindInfo) field(fields, "selected", "selected", truthy);
+        const valueJs = propJs("value");
         if (valueJs !== undefined) {
           fields.push(`value: ${valueJs}`);
-          // A bound radio with no `value=` has nothing to write when chosen
-          // and is E0225, so a bind is lowered only beside the value it writes.
           if (bindInfo) {
-            // Chosen exactly when the bound slot holds this radio's value
-            // (forms.md §5.5.2), compared as `==` compares.
             fields.push(...bindFields(bindInfo), `selected: _s.eq(${bindInfo.read}, ${valueJs})`);
           }
         }
@@ -644,201 +532,146 @@ function tileCallJs(
       }
       case "spinner":
         return `({ kind: "spinner", props: ${propsObj} })`;
-      case "form": {
-        const children = collectChildren(t.args, gen, ctx, enclosingTiles);
-        return `({ kind: "form", children: [${children}], props: ${propsObj} })`;
-      }
+      case "form":
+        return `({ kind: "form", children: ${children}, props: ${propsObj} })`;
       case "label": {
         const text = contentJs(t, ctx);
-        return `({ kind: "label", text: _s.show(${text}), props: ${propsObj} })`;
+        return `({ kind: "label", text: ${text}, props: ${propsObj} })`;
       }
       case "link": {
-        const toArg = t.args.find((a) => a.name === "to");
-        const to = toArg ? jsOfExpr(asExpr(toArg.value), ctx) : '""';
-        // The label is the content argument (the first positional one, else
-        // `text=`); the `{text: …}` prop form is also accepted for back-compat
-        // (§1.7.1).
-        const textArg = contentArg(t);
-        const textProp = t.props.find((p) => p.name === "text");
-        const textExpr = textArg ? asExpr(textArg.value) : textProp ? textProp.value : undefined;
-        const text = textExpr ? jsOfExpr(textExpr, ctx) : '""';
-        // §3.8 prefetch — the prop value is a bare reducer ident (Ref) or a
-        // string literal. We surface it as a literal string so the runtime can
-        // route it through `_dispatch` without re-resolving identifiers.
-        const fields = [`kind: "link"`, `text: _s.show(${text})`, `to: _s.show(${to})`];
-        const prefetchProp = t.props.find((p) => p.name === "prefetch");
-        if (prefetchProp) {
-          const v = prefetchProp.value as Expr;
-          if (v.kind === "Ref") {
-            fields.push(`prefetch: ${JSON.stringify((v as Expr & { name: string }).name)}`);
-          } else if (v.kind === "Str") {
-            fields.push(`prefetch: ${JSON.stringify((v as Expr & { value: string }).value)}`);
-          } else {
-            fields.push(`prefetch: ${jsOfExpr(v, ctx)}`);
-          }
+        const to = shownProp("to") ?? '""';
+        const fields = [`kind: "link"`, `text: ${contentJs(t, ctx)}`, `to: ${to}`];
+        const prefetch = prop("prefetch");
+        if (prefetch?.kind === "Ref") {
+          fields.push(`prefetch: ${JSON.stringify(prefetch.name)}`);
+        } else if (prefetch?.kind === "Str") {
+          fields.push(`prefetch: ${JSON.stringify(prefetch.value)}`);
+        } else if (prefetch) {
+          fields.push(`prefetch: ${jsOfExpr(prefetch, ctx)}`);
         }
-        const prefetchArgsProp = t.props.find((p) => p.name === "prefetch-args");
-        if (prefetchArgsProp) {
-          fields.push(`prefetchArgs: ${jsOfExpr(prefetchArgsProp.value, ctx)}`);
-        }
+        const prefetchArgs = prop("prefetch-args");
+        if (prefetchArgs) fields.push(`prefetchArgs: ${jsOfExpr(prefetchArgs, ctx)}`);
         fields.push(`props: ${propsObj}`);
         return `({ ${fields.join(", ")} })`;
       }
       case "markdown": {
         const text = contentJs(t, ctx);
-        return `({ kind: "markdown", text: _s.show(${text}), props: ${propsObj} })`;
+        return `({ kind: "markdown", text: ${text}, props: ${propsObj} })`;
       }
       case "skeleton":
         return `({ kind: "skeleton", props: ${propsObj} })`;
       case "image": {
-        const src = contentArg(t);
-        const srcJs = src ? jsOfExpr(asExpr(src.value), ctx) : '""';
-        return `({ kind: "image", src: _s.show(${srcJs}), props: ${propsObj} })`;
+        return `({ kind: "image", src: ${contentJs(t, ctx)}, props: ${propsObj} })`;
       }
       case "icon": {
         const name = contentArg(t);
         const nameExpr = name ? asExpr(name.value) : null;
-        // String-literal names get captured so the toolchain can bake matching
-        // entries from the project's icon registry into `App.icons` (#101). Other
-        // forms (Ref, expression) resolve dynamically through `theme.icons` at
-        // runtime — no compile-time bundling.
         if (nameExpr && nameExpr.kind === "Str") {
           const literal = (nameExpr as Expr & { value: string }).value;
           if (literal) ctx.gen.usedIcons.add(literal);
         }
-        const nameJs = nameExpr ? jsOfExpr(nameExpr, ctx) : '""';
-        return `({ kind: "icon", name: _s.show(${nameJs}), props: ${propsObj} })`;
+        return `({ kind: "icon", name: ${contentJs(t, ctx)}, props: ${propsObj} })`;
       }
       case "code": {
         const text = contentJs(t, ctx);
-        const langArg = t.args.find((a) => a.name === "lang");
-        const lang = langArg ? `_s.show(${jsOfExpr(asExpr(langArg.value), ctx)})` : "undefined";
-        return `({ kind: "code", text: _s.show(${text}), lang: ${lang}, props: ${propsObj} })`;
+        const lang = shownProp("lang") ?? "undefined";
+        return `({ kind: "code", text: ${text}, lang: ${lang}, props: ${propsObj} })`;
       }
       case "video": {
         const fields: string[] = [`kind: "video"`];
-        const src = t.args.find((a) => a.name === "src");
-        if (src) fields.push(`src: _s.show(${jsOfExpr(asExpr(src.value), ctx)})`);
-        const controls = t.args.find((a) => a.name === "controls");
-        if (controls) fields.push(`controls: !!(${jsOfExpr(asExpr(controls.value), ctx)})`);
-        const autoplay = t.args.find((a) => a.name === "autoplay");
-        if (autoplay) fields.push(`autoplay: !!(${jsOfExpr(asExpr(autoplay.value), ctx)})`);
+        field(fields, "src", "src", show);
+        field(fields, "controls", "controls", truthy);
+        field(fields, "autoplay", "autoplay", truthy);
         fields.push(`props: ${propsObj}`);
         return `({ ${fields.join(", ")} })`;
       }
       case "list": {
-        const children = collectChildren(t.args, gen, ctx, enclosingTiles);
-        const ordered = t.args.find((a) => a.name === "ordered");
-        const ord = ordered ? `!!(${jsOfExpr(asExpr(ordered.value), ctx)})` : "false";
-        return `({ kind: "list", ordered: ${ord}, children: [${children}], props: ${propsObj} })`;
+        const orderedJs = propJs("ordered");
+        const ord = orderedJs === undefined ? "false" : truthy(orderedJs);
+        return `({ kind: "list", ordered: ${ord}, children: ${children}, props: ${propsObj} })`;
       }
       case "table-cell": {
-        const children = collectChildren(t.args, gen, ctx, enclosingTiles);
-        const fields: string[] = [`kind: "table-cell"`, `children: [${children}]`];
-        const colspan = t.args.find((a) => a.name === "colspan");
-        if (colspan) fields.push(`colspan: ${jsOfExpr(asExpr(colspan.value), ctx)}`);
-        const rowspan = t.args.find((a) => a.name === "rowspan");
-        if (rowspan) fields.push(`rowspan: ${jsOfExpr(asExpr(rowspan.value), ctx)}`);
+        const fields: string[] = [`kind: "table-cell"`, `children: ${children}`];
+        field(fields, "colspan");
+        field(fields, "rowspan");
         fields.push(`props: ${propsObj}`);
         return `({ ${fields.join(", ")} })`;
       }
       case "modal":
       case "drawer":
       case "popover": {
-        const children = collectChildren(t.args, gen, ctx, enclosingTiles);
-        const fields: string[] = [`kind: ${JSON.stringify(name)}`, `children: [${children}]`];
-        const open = t.args.find((a) => a.name === "open");
-        fields.push(`open: ${open ? `!!(${jsOfExpr(asExpr(open.value), ctx)})` : "true"}`);
-        for (const key of ["title", "side", "placement"]) {
-          const a = t.args.find((x) => x.name === key);
-          if (a) fields.push(`${key}: _s.show(${jsOfExpr(asExpr(a.value), ctx)})`);
-        }
+        const fields: string[] = [`kind: ${JSON.stringify(name)}`, `children: ${children}`];
+        const openJs = propJs("open");
+        fields.push(`open: ${openJs === undefined ? "true" : truthy(openJs)}`);
+        for (const key of ["title", "side", "placement"] as const) field(fields, key, key, show);
         fields.push(`props: ${propsObj}`);
         return `({ ${fields.join(", ")} })`;
       }
       case "tooltip": {
-        const children = collectChildren(t.args, gen, ctx, enclosingTiles);
-        const fields: string[] = [`kind: "tooltip"`, `children: [${children}]`];
-        const text = t.args.find((a) => a.name === "text");
-        if (text) fields.push(`text: _s.show(${jsOfExpr(asExpr(text.value), ctx)})`);
-        const placement = t.args.find((a) => a.name === "placement");
-        if (placement) fields.push(`placement: _s.show(${jsOfExpr(asExpr(placement.value), ctx)})`);
+        const fields: string[] = [`kind: "tooltip"`, `children: ${children}`];
+        field(fields, "text", "text", show);
+        field(fields, "placement", "placement", show);
         fields.push(`props: ${propsObj}`);
         return `({ ${fields.join(", ")} })`;
       }
       case "toast": {
         const fields: string[] = [`kind: "toast"`];
-        const level = t.args.find((a) => a.name === "kind");
-        if (level) fields.push(`level: _s.show(${jsOfExpr(asExpr(level.value), ctx)})`);
-        const text = t.args.find((a) => a.name === "text");
-        if (text) fields.push(`text: _s.show(${jsOfExpr(asExpr(text.value), ctx)})`);
+        field(fields, "kind", "level", show);
+        field(fields, "text", "text", show);
         fields.push(`props: ${propsObj}`);
         return `({ ${fields.join(", ")} })`;
       }
       case "progress": {
         const fields: string[] = [`kind: "progress"`];
-        const value = t.args.find((a) => a.name === "value");
-        if (value) fields.push(`value: ${jsOfExpr(asExpr(value.value), ctx)}`);
-        const max = t.args.find((a) => a.name === "max");
-        if (max) fields.push(`max: ${jsOfExpr(asExpr(max.value), ctx)}`);
+        field(fields, "value");
+        field(fields, "max");
         fields.push(`props: ${propsObj}`);
         return `({ ${fields.join(", ")} })`;
       }
       case "slider": {
         const fields: string[] = [`kind: "slider"`];
-        const bindInfo = extractBindPath(t.args);
-        for (const arg of t.args) {
-          if (!arg.name || arg.name === "bind") continue;
-          const valJs = jsOfExpr(asExpr(arg.value), ctx);
-          if (arg.name === "min") fields.push(`min: ${valJs}`);
-          else if (arg.name === "max") fields.push(`max: ${valJs}`);
-          else if (arg.name === "step") fields.push(`step: ${valJs}`);
-        }
+        const bindInfo = extractBindPath(prop("bind"), ctx);
+        field(fields, "min");
+        field(fields, "max");
+        field(fields, "step");
         if (bindInfo) fields.push(...bindFields(bindInfo), `value: ${bindInfo.read}`);
+        else field(fields, "value");
         fields.push(`props: ${propsObj}`);
         return `({ ${fields.join(", ")} })`;
       }
       case "error": {
-        const fieldArg = t.args.find((a) => a.name === "field");
-        const fieldName =
-          fieldArg && (fieldArg.value as Expr).kind === "Ref"
-            ? (fieldArg.value as Expr & { name: string }).name
-            : "";
-        return `({ kind: "error", field: ${JSON.stringify(fieldName)}, props: ${propsObj} })`;
+        const fieldExpr = prop("field");
+        const field = fieldExpr ? bindTarget(fieldExpr) : null;
+        // Only a program lowered without `check` gets here with no path, since E0230 refuses it;
+        // a field that names no slot renders nothing.
+        const [slot, path] =
+          field?.root.kind === "Ref" && field.path
+            ? [field.root.name, pathJs(field.path, ctx)]
+            : ["", "[]"];
+        return `({ kind: "error", field: ${JSON.stringify(slot)}, path: ${path}, props: ${propsObj} })`;
       }
       case "route-outlet":
         return `({ kind: "route-outlet", children: [], props: ${propsObj} })`;
       case "details": {
-        // <details>: `summary=` supplies the disclosure label; unnamed args
-        // are the collapsed children. `open` is optional and defaults to
-        // false so the panel starts collapsed (native browser default).
-        const children = collectChildren(t.args, gen, ctx, enclosingTiles);
-        const summaryArg = t.args.find((a) => a.name === "summary");
-        const summary = summaryArg ? jsOfExpr(asExpr(summaryArg.value), ctx) : '""';
+        const summary = shownProp("summary") ?? '""';
         const fields: string[] = [
           `kind: "details"`,
-          `summary: _s.show(${summary})`,
-          `children: [${children}]`,
+          `summary: ${summary}`,
+          `children: ${children}`,
         ];
-        const openArg = t.args.find((a) => a.name === "open");
-        if (openArg) fields.push(`open: !!(${jsOfExpr(asExpr(openArg.value), ctx)})`);
+        field(fields, "open", "open", truthy);
         fields.push(`props: ${propsObj}`);
         return `({ ${fields.join(", ")} })`;
       }
       case "editable": {
-        // contenteditable: the content argument supplies initial content;
-        // `bind=` optionally writes back user edits. Mirrors the input /
-        // textarea shape so codegen for text-in-bind is uniform.
         const fields: string[] = [`kind: "editable"`];
-        const bindInfo = extractBindPath(t.args);
-        const textJs = contentJs(t, ctx);
+        const bindInfo = extractBindPath(prop("bind"), ctx);
         if (bindInfo) {
-          fields.push(...bindFields(bindInfo), `text: _s.show(${bindInfo.read})`);
+          fields.push(...bindFields(bindInfo), `text: ${showJs(bindInfo.read, undefined, gen)}`);
         } else {
-          fields.push(`text: _s.show(${textJs})`);
+          fields.push(`text: ${contentJs(t, ctx)}`);
         }
-        const idArg = t.args.find((a) => a.name === "id");
-        if (idArg) fields.push(`id: ${jsOfExpr(asExpr(idArg.value), ctx)}`);
+        field(fields, "id");
         fields.push(`props: ${propsObj}`);
         return `({ ${fields.join(", ")} })`;
       }
@@ -848,50 +681,122 @@ function tileCallJs(
   return wrap(emitBuiltin());
 }
 
-/**
- * The first positional argument of a user tile call: its input. A named
- * argument is a prop wherever it is written. A builtin's content is read by
- * the same rule, through `contentArg`.
- */
+/** The call `t` of the user tile `def`, lowered where it is written; the caller applies its key. */
+function userTileCallJs(
+  t: TileExpr & { kind: "TileCall" },
+  def: TileDef,
+  gen: GenCtx,
+  ctx: EvalCtx,
+  enclosingTiles?: EnclosingTiles,
+  outer?: RootSite,
+): string {
+  const inner = makeEvalCtx(gen, new Set<string>());
+  const arg1 = firstPositional(t);
+  const handlers = explicitHandlers(t, outer?.handlers);
+  const root: RootSite = { handlers: handlers.size > 0 ? handlers : undefined, wired: false };
+  /** The body, lowered in `bodyCtx`; after it, `root` knows whether a handler reads the call's props. */
+  const lowerBody = (bodyCtx: EvalCtx): string => {
+    const js = tileExprJs(def.body, gen, bodyCtx, under(enclosingTiles, def.name), undefined, root);
+    if (root.wired && outer) outer.wired = true;
+    return js;
+  };
+  if (arg1) {
+    const v = arg1.value;
+    if (isTileExpr(v)) {
+      throw new Error(`Tile "${t.name}" called with a tile as its positional argument`);
+    }
+    const oneJs = jsOfExpr(v as Expr, ctx);
+    const written = callSiteProps(t, ctx, turnOf(t, gen));
+    const bodyCtx = addBind(inner, "$1");
+    const bodyJs = lowerBody(bodyCtx);
+    const propsJs = written(root.wired);
+    const bind = `const ${bindRef(bodyCtx, "$1")} = _arg;`;
+    // The props are read out here, where the body's own `$1` does not hide the caller's.
+    return propsJs === null
+      ? placedTileJs(
+          def,
+          bodyJs,
+          gen,
+          enclosingTiles,
+          (marked) => `((_arg) => { ${bind} return ${marked}; })(${oneJs})`,
+          outer,
+        )
+      : placedTileJs(
+          def,
+          `_attachProps(${bodyJs}, _propsOuter)`,
+          gen,
+          enclosingTiles,
+          (marked) =>
+            `((_arg, _propsOuter) => { ${bind} return ${marked}; })(${oneJs}, ${propsJs})`,
+          outer,
+        );
+  }
+  const written = callSiteProps(t, ctx, turnOf(t, gen));
+  const bodyJs = lowerBody(inner);
+  const propsJs = written(root.wired);
+  const tree = propsJs === null ? bodyJs : `_attachProps(${bodyJs}, ${propsJs})`;
+  return placedTileJs(def, tree, gen, enclosingTiles, undefined, outer);
+}
+
 function firstPositional(t: TileExpr & { kind: "TileCall" }): TileArg | undefined {
   return t.args.find((a) => a.name === undefined);
 }
 
-/**
- * A value builtin's content as JS — the argument `contentArg` names from the
- * shared table — and `""` when the call writes none.
- */
 function contentJs(t: TileExpr & { kind: "TileCall" }, ctx: EvalCtx): string {
   const arg = contentArg(t);
-  return arg ? jsOfExpr(asExpr(arg.value), ctx) : '""';
+  return arg ? argShownJs(arg, ctx) : '""';
+}
+
+/** A tile argument, or a `{…}` entry, as the text it renders (`showJs`). */
+function argShownJs(arg: TileArg | TileProp, ctx: EvalCtx): string {
+  const e = asExpr(arg.value);
+  return showJs(jsOfExpr(e, ctx), e, ctx.gen);
 }
 
 function asExpr(v: Expr | TileExpr): Expr {
   return v as Expr;
 }
 
+// The parser reads a lower-cased name as a name, since a slot may share it, so `column(leaf)` arrives
+// as a `Ref` and `column(leaf())` as a `fn` call where `column(Leaf)` arrives as a tile call; a
+// program's tile of that name is lowered as that tile call, so it is marked, bounded and scoped as
+// the call is.
 function collectChildren(
-  args: { kind: "TileArg"; name?: string; value: Expr | TileExpr }[],
+  t: TileExpr & { kind: "TileCall" },
   gen: GenCtx,
   ctx: EvalCtx,
   enclosingTiles?: EnclosingTiles,
 ): string {
+  const { name: container, args } = t;
   const parts: string[] = [];
+  const placed = gen.keyedByPlace(container, args);
+  const push = (a: TileArg, js: string): void => {
+    parts.push(placed.has(a) ? `_place(${js}, ${parts.length})` : js);
+  };
   for (const a of args) {
     if (a.name) continue; // skip named args at container level
     const v = a.value;
     if (isTileExpr(v)) {
-      parts.push(tileExprJs(v, gen, ctx, enclosingTiles));
-    } else if ((v as Expr).kind === "Ref") {
-      const refName = (v as Expr & { name: string }).name;
-      const def = gen.tiles.find((x) => x.name === refName);
-      if (def) {
-        parts.push(tileExprJs(def.body, gen, ctx, under(enclosingTiles, def.name)));
-      } else {
-        parts.push("null");
-      }
+      push(a, tileExprJs(v, gen, ctx, enclosingTiles));
+      continue;
     }
+    // The program's tile, never a builtin of its name, as the checker reads it.
+    const named = tileNamedAt(container, a, (name) => gen.tiles.find((x) => x.name === name));
+    if (named) push(a, userTileCallJs(named.call, named.def, gen, ctx, enclosingTiles));
+    else if (v.kind === "Ref") parts.push("null");
   }
-  // Wrap in _children(...) so the runtime can flatten arrays and drop nulls.
-  return `..._children(${parts.join(", ")})`;
+  return childrenJs(container, args, nameOf(namesIn(gen).calls, t).name, parts, gen);
+}
+
+/** The list of a container's children, the ones beside a node that has a key known by their place. */
+function childrenJs(
+  container: string,
+  args: readonly TileArg[],
+  scope: string,
+  parts: readonly string[],
+  gen: GenCtx,
+): string {
+  if (!gen.holdsKeys(container, args)) return `_children(${parts.join(", ")})`;
+  gen.usedProps.add("key");
+  return `_childrenByPlace(${[JSON.stringify(scope), ...parts].join(", ")})`;
 }

@@ -1,22 +1,13 @@
-import type { AppShape, CapabilityProvider } from "@kumikijs/runtime";
+import type { AppShape, CapabilityProvider, MountedApp } from "@kumikijs/runtime";
 import { defineKumikiElement } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-// Outbound ecosystem seam: a compiled Kumiki app embedded into any host page as
-// a custom element. These tests use hand-crafted AppShapes (the runtime contract
-// codegen targets) so the element wiring is verified independently of the
-// compiler. A compiled app is single-instance (render closures bind to the
-// module's live state), so each test defines a fresh tag bound to a fresh app.
+import { bareApp, lifecycleReducer, mountApp } from "./helpers/app.ts";
+import { captureConsole } from "./helpers/console.ts";
+import { freshRoot, freshTag, type SlotElement } from "./helpers/dom.ts";
+import { tick } from "./helpers/time.ts";
 
 const CAP = "telemetry.track";
 
-type AppLive = AppShape & {
-  _dispatch?: (name: string, el: Record<string, unknown>) => void;
-};
-
-// Counter app + a custom-cap effect (`track`) whose invoke mirrors exactly what
-// codegen emits for a custom capability (resolve the host provider at the
-// boundary). `fire` emits it; `inc` bumps a refined counter (0..999).
 function makeApp(): AppShape {
   const app: AppShape = {
     slots: {
@@ -62,11 +53,8 @@ function makeApp(): AppShape {
 }
 
 function makeTimerApp(): AppShape {
-  const app: AppShape = {
+  return bareApp({
     slots: { count: { value: 0 } },
-    caps: [],
-    effects: {},
-    init: [],
     reducers: [
       {
         name: "tick",
@@ -75,26 +63,53 @@ function makeTimerApp(): AppShape {
       },
     ],
     root: () => ({ kind: "column", children: [{ kind: "heading", text: "timer" }] }),
-  };
+  });
+}
+
+const fire = (app: AppShape, name: string): void => (app as MountedApp)._dispatch(name, {});
+
+/** An app that counts `app.online`, so mounting it puts a window listener on and disposing takes it off. */
+function makeOnlineApp(): AppShape {
+  const app = bareApp({
+    slots: { count: { value: 0 } },
+    reducers: [
+      lifecycleReducer("app.online", (live) => ({
+        slots: { count: (live.count as number) + 1 },
+        emits: [],
+      })),
+    ],
+    root: () => ({
+      kind: "heading",
+      text: `Count: ${(app.live as Record<string, unknown>)?.count ?? 0}`,
+    }),
+  });
   return app;
 }
 
-let tagCounter = 0;
-const freshTag = (): string => `kumiki-test-${++tagCounter}`;
-const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
-const fire = (app: AppShape, name: string): void => (app as AppLive)._dispatch?.(name, {});
+/** Runs `act` while taking the `online` listener off the window throws `thrown`. */
+function whileOnlineStaysOn(thrown: Error, act: () => void): void {
+  const off = window.removeEventListener.bind(window);
+  const spy = vi.spyOn(window, "removeEventListener").mockImplementation((type, listener, opts) => {
+    if (type === "online") throw thrown;
+    off(type, listener, opts);
+  });
+  try {
+    act();
+  } finally {
+    spy.mockRestore();
+  }
+}
 
 describe("defineKumikiElement (outbound web-component seam)", () => {
   let host: HTMLElement;
   beforeEach(() => {
-    host = document.createElement("div");
-    document.body.appendChild(host);
+    host = freshRoot();
   });
   afterEach(() => {
     host.remove();
   });
 
-  it("mounts the app into the element on connect and renders (AC1)", () => {
+  it("mounts the app into the element on connect and renders", () => {
     const tag = freshTag();
     defineKumikiElement(tag, makeApp());
     const el = document.createElement(tag);
@@ -102,7 +117,28 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     expect(el.textContent ?? "").toContain("Count: 0");
   });
 
-  it("disposes the mount on disconnect — timers stop (AC2)", () => {
+  it("lays a popover opened later out by rules in its own shadow root, whichever app came last", () => {
+    const opened = () => {
+      const tag = freshTag();
+      const app: AppShape = bareApp({
+        slots: { open: { value: false } },
+        root: () => ({
+          kind: "box",
+          children: app.live?.open ? [{ kind: "popover", placement: "bottom", children: [] }] : [],
+        }),
+      });
+      defineKumikiElement(tag, app, { shadow: true });
+      const el = document.createElement(tag);
+      host.appendChild(el);
+      return { app: app as MountedApp, root: el.shadowRoot };
+    };
+    const [first, last] = [opened(), opened()];
+    first.app._setSlot("open", true);
+    expect(first.root?.getElementById("kumiki-popover")).toBeTruthy();
+    expect(last.root?.getElementById("kumiki-popover")).toBeNull();
+  });
+
+  it("disposes the mount on disconnect — timers stop", () => {
     vi.useFakeTimers();
     try {
       const tag = freshTag();
@@ -110,9 +146,9 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
       defineKumikiElement(tag, app);
       const el = document.createElement(tag);
       host.appendChild(el);
-      vi.advanceTimersByTime(250); // 2 ticks
+      vi.advanceTimersByTime(250);
       expect((app.live as Record<string, unknown>).count).toBe(2);
-      el.remove(); // disconnect → dispose
+      el.remove();
       const frozen = (app.live as Record<string, unknown>).count;
       vi.advanceTimersByTime(500);
       expect((app.live as Record<string, unknown>).count).toBe(frozen);
@@ -121,7 +157,7 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     }
   });
 
-  it("forwards host providers to the embedded mount (AC3)", async () => {
+  it("forwards host providers to the embedded mount", async () => {
     const tag = freshTag();
     const app = makeApp();
     const seen: unknown[] = [];
@@ -133,11 +169,11 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     const el = document.createElement(tag);
     host.appendChild(el);
     fire(app, "fire");
-    await tick();
+    await tick(0);
     expect(seen).toEqual([{ n: 0 }]);
   });
 
-  it("surfaces a custom-cap effect as a DOM CustomEvent when listed in events (AC4)", async () => {
+  it("surfaces a custom-cap effect as a DOM CustomEvent when listed in events", async () => {
     const tag = freshTag();
     const app = makeApp();
     defineKumikiElement(tag, app, { events: [CAP] });
@@ -146,11 +182,11 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     const details: unknown[] = [];
     el.addEventListener(CAP, (e) => details.push((e as CustomEvent).detail));
     fire(app, "fire");
-    await tick();
+    await tick(0);
     expect(details).toEqual([{ n: 0 }]);
   });
 
-  it("lets a host provider override the events passthrough for the same cap (AC5)", async () => {
+  it("lets a host provider override the events passthrough for the same cap", async () => {
     const tag = freshTag();
     const app = makeApp();
     let providerCalls = 0;
@@ -166,21 +202,16 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
       eventFired = true;
     });
     fire(app, "fire");
-    await tick();
+    await tick(0);
     expect(providerCalls).toBe(1);
     expect(eventFired).toBe(false);
   });
 
-  it("setSlot/setSlots update live state and re-render; refine rejects (AC6)", () => {
+  it("setSlot/setSlots update live state and re-render; refine rejects", () => {
     const tag = freshTag();
     const app = makeApp();
     defineKumikiElement(tag, app);
-    const el = document.createElement(tag) as HTMLElement & {
-      setSlot(n: string, v: unknown): void;
-      setSlots(o: Record<string, unknown>): void;
-      getSlot(n: string): unknown;
-      slots: Record<string, unknown>;
-    };
+    const el = document.createElement(tag) as SlotElement;
     host.appendChild(el);
     el.setSlot("count", 5);
     expect(el.getSlot("count")).toBe(5);
@@ -188,11 +219,11 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     el.setSlots({ name: "ada" });
     expect(el.slots.name).toBe("ada");
     expect(el.textContent ?? "").toContain("Name: ada");
-    el.setSlot("count", -1); // violates refine (>= 0) → rejected
+    el.setSlot("count", -1);
     expect(el.getSlot("count")).toBe(5);
   });
 
-  it("binds an observed attribute to a slot via attributeSlots (AC7)", () => {
+  it("binds an observed attribute to a slot via attributeSlots", () => {
     const tag = freshTag();
     const app = makeApp();
     defineKumikiElement(tag, app, {
@@ -207,33 +238,32 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     expect((app.live as Record<string, unknown>).count).toBe(9);
   });
 
-  it("is idempotent — re-defining the same tag does not throw (AC8)", () => {
+  it("is idempotent — re-defining the same tag does not throw", () => {
     const tag = freshTag();
     defineKumikiElement(tag, makeApp());
     expect(() => defineKumikiElement(tag, makeApp())).not.toThrow();
   });
 
-  it("renders into an open shadow root when shadow is enabled (AC-shadow-1)", () => {
+  it("renders into an open shadow root when shadow is enabled", () => {
     const tag = freshTag();
     defineKumikiElement(tag, makeApp(), { shadow: true });
     const el = document.createElement(tag);
     host.appendChild(el);
     expect(el.shadowRoot).toBeTruthy();
-    // content lives in the shadow root, not the element's light DOM
     expect(el.shadowRoot?.textContent ?? "").toContain("Count: 0");
     expect(el.textContent ?? "").not.toContain("Count: 0");
   });
 
-  it("injects the runtime style nodes into the shadow root, not the document head (AC-shadow-2)", () => {
+  it("injects the runtime style nodes into the shadow root, not the document head", () => {
     const tag = freshTag();
     defineKumikiElement(tag, makeApp(), { shadow: true });
     const el = document.createElement(tag);
     host.appendChild(el);
-    // motion styles always inject (they carry the prefers-reduced-motion guard)
+    // Motion styles always inject: they carry the prefers-reduced-motion guard.
     expect(el.shadowRoot?.getElementById("kumiki-motions")).toBeTruthy();
   });
 
-  it("scopes theme background to the shadow container, leaving document.body untouched (AC-shadow-3)", () => {
+  it("scopes theme background to the shadow container, leaving document.body untouched", () => {
     const tag = freshTag();
     const app = makeApp();
     app.themes = {
@@ -247,34 +277,27 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     const el = document.createElement(tag);
     host.appendChild(el);
     const container = el.shadowRoot?.firstElementChild as HTMLElement;
-    // happy-dom preserves the authored hex (jsdom used to normalize it to rgb()).
     expect(container.style.background).toBe("#101010");
     expect(el.shadowRoot?.getElementById("kumiki-theme-base")).toBeTruthy();
-    // isolation: the page <body> was not themed
     expect(document.body.style.background).toBe(bodyBefore);
   });
 
   it("gives each element independent state when passed a createApp factory (multi-instance)", () => {
     const tag = freshTag();
-    // `makeApp` itself is a factory (fresh app per call) — like the compiled
-    // module's `createApp`. Each element instance gets its own state.
+    // `makeApp` returns a fresh app per call, like the compiled module's `createApp`.
     defineKumikiElement(tag, makeApp);
-    type SlotEl = HTMLElement & {
-      setSlot(n: string, v: unknown): void;
-      getSlot(n: string): unknown;
-    };
-    const el1 = document.createElement(tag) as SlotEl;
-    const el2 = document.createElement(tag) as SlotEl;
+    const el1 = document.createElement(tag) as SlotElement;
+    const el2 = document.createElement(tag) as SlotElement;
     host.appendChild(el1);
     host.appendChild(el2);
     el1.setSlot("count", 7);
     expect(el1.getSlot("count")).toBe(7);
-    expect(el2.getSlot("count")).toBe(0); // independent — no shared live
+    expect(el2.getSlot("count")).toBe(0);
     expect(el1.textContent ?? "").toContain("Count: 7");
     expect(el2.textContent ?? "").toContain("Count: 0");
   });
 
-  it("disposes the shadow mount on disconnect (AC-shadow-4)", () => {
+  it("disposes the shadow mount on disconnect", () => {
     vi.useFakeTimers();
     try {
       const tag = freshTag();
@@ -291,5 +314,380 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it.each([
+    ["one shared app", (): AppShape | (() => AppShape) => makeOnlineApp()],
+    ["a createApp factory", (): AppShape | (() => AppShape) => makeOnlineApp],
+  ])("lets a throw from disposing %s out of disconnectedCallback, and mounts it again on reconnect", (_, appFor) => {
+    const tag = freshTag();
+    defineKumikiElement(tag, appFor());
+    const el = document.createElement(tag) as SlotElement & {
+      connectedCallback(): void;
+      disconnectedCallback(): void;
+    };
+    host.appendChild(el);
+    const stuck = new Error("listener stuck");
+    // Called as a browser calls them when the element is taken out and put back, not through
+    // `remove()`: happy-dom rethrows the throw where a browser reports it, and the removal would
+    // run `disconnectedCallback` a second time, which lets go of the mount on its own.
+    whileOnlineStaysOn(stuck, () => {
+      expect(() => el.disconnectedCallback()).toThrow(stuck);
+    });
+    el.connectedCallback();
+    expect(el.textContent).toBe("Count: 0");
+    // The old mount's `online` listener never came off; the disposed app ignores it.
+    window.dispatchEvent(new Event("online"));
+    expect(el.textContent).toBe("Count: 1");
+    el.setSlot("count", 4);
+    expect(el.textContent).toBe("Count: 4");
+  });
+});
+
+describe("a write to a name the app declares no slot for", () => {
+  let host: HTMLElement;
+  beforeEach(() => {
+    host = freshRoot();
+  });
+  afterEach(() => {
+    host.remove();
+    vi.restoreAllMocks();
+  });
+
+  const written = { count: 7 };
+  type Entry = {
+    options: (name: string) => Parameters<typeof defineKumikiElement>[2];
+    write: (el: SlotElement, name: string) => void;
+  };
+  const entries: [string, Entry][] = [
+    ["el.setSlot", { options: () => ({}), write: (el, name) => el.setSlot(name, written) }],
+    ["el.setSlots", { options: () => ({}), write: (el, name) => el.setSlots({ [name]: written }) }],
+    [
+      "an attribute attributeSlots maps to it",
+      {
+        options: (name) => ({ attributeSlots: { "data-x": { slot: name, parse: () => written } } }),
+        write: (el) => el.setAttribute("data-x", "7"),
+      },
+    ],
+  ];
+  const names = ["conut", "toString", "__proto__"];
+
+  it.each(
+    entries.flatMap(([entry, how]) => names.map((name) => [entry, name, how] as const)),
+  )("%s refuses %j, leaves the table as it was, and warns with the name", (_, name, how) => {
+    const tag = freshTag();
+    const app = makeApp();
+    defineKumikiElement(tag, app, how.options(name));
+    const el = document.createElement(tag) as SlotElement;
+    host.appendChild(el);
+    const live = app.live as Record<string, unknown>;
+    const before = { ...live };
+    const warnings = captureConsole("warn");
+    how.write(el, name);
+    expect(Object.getPrototypeOf(live)).toBe(Object.prototype);
+    expect(Object.getOwnPropertyNames(live)).toEqual(Object.keys(before));
+    expect(live).toEqual(before);
+    expect(warnings).toEqual([expect.stringContaining(`no slot named "${name}"`)]);
+  });
+
+  it("names every slot the write could have meant, `route` included", () => {
+    const app = mountApp(makeApp());
+    const warnings = captureConsole("warn");
+    app._setSlot("conut", 3);
+    expect(warnings).toEqual([expect.stringContaining("(its slots: count, name, route)")]);
+  });
+
+  // A refinement's refusal is silent: a bound control refuses that way on every bad keystroke.
+  it.each([
+    { name: "conut", value: 3, accepted: false, warned: 1 },
+    { name: "toString", value: 3, accepted: false, warned: 1 },
+    { name: "__proto__", value: 3, accepted: false, warned: 1 },
+    { name: "count", value: -1, accepted: false, warned: 0 },
+    { name: "count", value: 3, accepted: true, warned: 0 },
+    { name: "route", value: "a copy of the route", accepted: true, warned: 0 },
+  ])("the setSlot seam answers $name = $value with $accepted and warns $warned time(s)", ({
+    name,
+    value,
+    accepted,
+    warned,
+  }) => {
+    const app = mountApp(makeApp());
+    const written = name === "route" ? { ...(app.live.route as object) } : value;
+    const before = { ...app.live };
+    const warnings = captureConsole("warn");
+    expect(app._setSlot(name, written)).toBe(accepted);
+    expect(app.live).toEqual(accepted ? { ...before, [name]: written } : before);
+    if (accepted) expect(app.live[name]).toBe(written);
+    expect(Object.getPrototypeOf(app.live)).toBe(Object.prototype);
+    expect(warnings).toHaveLength(warned);
+  });
+
+  it.each([
+    { write: "setSlot count = 5", run: (el: SlotElement) => el.setSlot("count", 5), taken: true },
+    {
+      write: "setSlot count = -1",
+      run: (el: SlotElement) => el.setSlot("count", -1),
+      taken: false,
+    },
+    { write: "setSlot conut = 5", run: (el: SlotElement) => el.setSlot("conut", 5), taken: false },
+    {
+      write: "setSlots of count and name",
+      run: (el: SlotElement) => el.setSlots({ count: 5, name: "ada" }),
+      taken: true,
+    },
+    {
+      write: "setSlots of count and conut",
+      run: (el: SlotElement) => el.setSlots({ conut: 1, count: 5 }),
+      taken: false,
+    },
+    {
+      write: "setSlots of count = -1 and name",
+      run: (el: SlotElement) => el.setSlots({ count: -1, name: "ada" }),
+      taken: false,
+    },
+  ])("the element's $write answers $taken", ({ run, taken }) => {
+    const tag = freshTag();
+    defineKumikiElement(tag, makeApp());
+    const el = document.createElement(tag) as SlotElement;
+    host.appendChild(el);
+    captureConsole("warn");
+    expect(run(el)).toBe(taken);
+  });
+
+  it("setSlots makes every write it is handed, past one that is refused", () => {
+    const tag = freshTag();
+    defineKumikiElement(tag, makeApp());
+    const el = document.createElement(tag) as SlotElement;
+    host.appendChild(el);
+    captureConsole("warn");
+    el.setSlots({ conut: 1, count: -1, name: "ada" });
+    expect(el.getSlot("name")).toBe("ada");
+  });
+});
+
+describe("a write made before the element first connects", () => {
+  let host: HTMLElement;
+  beforeEach(() => {
+    host = freshRoot();
+  });
+  afterEach(() => {
+    host.remove();
+    vi.restoreAllMocks();
+  });
+
+  /** The element's app as one shared `AppShape`, and as a `createApp` factory of `make`. */
+  const apps = (make: () => AppShape = makeApp): [string, () => AppShape | (() => AppShape)][] => [
+    ["one shared app", () => make()],
+    ["a createApp factory", () => make],
+  ];
+
+  /** `makeApp`, whose start emits the `telemetry.track` capability. */
+  function makeStartingApp(): AppShape {
+    const app = makeApp();
+    app.reducers.push(
+      lifecycleReducer("app.start", (live) => ({
+        slots: {},
+        emits: [{ effect: "track", args: [{ n: live.count }] }],
+      })),
+    );
+    return app;
+  }
+
+  /** `makeApp`, whose `name` slot threw computing its initial value, so the app cannot start. */
+  function makeUnstartableApp(): AppShape {
+    const app = makeApp();
+    app.slots.name = { value: undefined, thrown: new Error("no name to start from") };
+    return app;
+  }
+
+  it.each(apps())("%s: a setSlot is made when the element connects", (_, appFor) => {
+    const tag = freshTag();
+    defineKumikiElement(tag, appFor());
+    const el = document.createElement(tag) as SlotElement;
+    expect(el.setSlot("count", 5)).toBe(true);
+    expect(el.getSlot("count")).toBeUndefined();
+    expect(el.slots).toEqual({});
+    host.appendChild(el);
+    expect(el.getSlot("count")).toBe(5);
+    expect(el.textContent).toContain("Count: 5");
+  });
+
+  it.each(apps())("%s: setSlots holds each write it takes, past one it refuses", (_, appFor) => {
+    const tag = freshTag();
+    defineKumikiElement(tag, appFor());
+    const el = document.createElement(tag) as SlotElement;
+    captureConsole("warn");
+    expect(el.setSlots({ count: 5, name: "ada" })).toBe(true);
+    expect(el.setSlots({ conut: 1, count: -1, name: "grace" })).toBe(false);
+    host.appendChild(el);
+    expect(el.getSlot("count")).toBe(5);
+    expect(el.getSlot("name")).toBe("grace");
+  });
+
+  it("makes the held writes in the order they were made", () => {
+    const tag = freshTag();
+    defineKumikiElement(tag, makeApp());
+    const el = document.createElement(tag) as SlotElement;
+    el.setSlot("count", 1);
+    el.setSlot("count", 2);
+    host.appendChild(el);
+    expect(el.getSlot("count")).toBe(2);
+  });
+
+  it("makes them after the attributes, so a held write wins over an attribute for its slot", () => {
+    const tag = freshTag();
+    defineKumikiElement(tag, makeApp(), {
+      attributeSlots: {
+        "data-count": { slot: "count", parse: (raw) => Number(raw) },
+        "data-name": { slot: "name" },
+      },
+    });
+    const el = document.createElement(tag) as SlotElement;
+    el.setSlot("count", 5);
+    el.setAttribute("data-count", "7");
+    el.setAttribute("data-name", "ada");
+    host.appendChild(el);
+    expect(el.getSlot("count")).toBe(5);
+    expect(el.getSlot("name")).toBe("ada");
+  });
+
+  it.each(
+    apps(),
+  )("%s: a held write wins over an attribute on the first connect only", (_, appFor) => {
+    const tag = freshTag();
+    defineKumikiElement(tag, appFor(), {
+      attributeSlots: { "data-count": { slot: "count", parse: (raw) => Number(raw) } },
+    });
+    const el = document.createElement(tag) as SlotElement;
+    el.setAttribute("data-count", "7");
+    el.setSlot("count", 5);
+    host.appendChild(el);
+    expect(el.getSlot("count")).toBe(5);
+    el.remove();
+    host.appendChild(el);
+    expect(el.getSlot("count")).toBe(7);
+  });
+
+  it.each<[string, number, () => AppShape | (() => AppShape)]>([
+    // One shared app keeps its state into the next mount; a factory builds a new app each connect.
+    ["one shared app", 6, () => makeApp()],
+    ["a createApp factory", 0, () => makeApp],
+  ])("%s: makes the held writes on the first connect only, so after a write, a remove and an append it shows %i", (_, reconnected, appFor) => {
+    const tag = freshTag();
+    defineKumikiElement(tag, appFor());
+    const el = document.createElement(tag) as SlotElement;
+    el.setSlot("count", 5);
+    host.appendChild(el);
+    expect(el.setSlot("count", 6)).toBe(true);
+    el.remove();
+    host.appendChild(el);
+    expect(el.getSlot("count")).toBe(reconnected);
+  });
+
+  it.each(
+    apps(),
+  )("%s: makes the held writes when applying an attribute throws, then lets the throw out", (_, appFor) => {
+    const tag = freshTag();
+    defineKumikiElement(tag, appFor(), {
+      attributeSlots: { "data-name": { slot: "name", parse: (raw) => JSON.parse(raw ?? "") } },
+    });
+    const el = document.createElement(tag) as SlotElement;
+    el.setAttribute("data-name", "{bad");
+    expect(el.setSlot("count", 5)).toBe(true);
+    expect(() => host.appendChild(el)).toThrow(SyntaxError);
+    expect(el.getSlot("count")).toBe(5);
+  });
+
+  it("keeps the held writes when mounting throws, and holds the writes made after it, for the next connect", () => {
+    const tag = freshTag();
+    // A second view of one shared app cannot be given its own style root, so mounting it throws.
+    defineKumikiElement(tag, makeApp(), { shadow: true });
+    const a = document.createElement(tag) as SlotElement;
+    const b = document.createElement(tag) as SlotElement;
+    host.appendChild(a);
+    expect(b.setSlot("count", 5)).toBe(true);
+    expect(() => host.appendChild(b)).toThrow(/already mounted/);
+    expect(b.setSlot("name", "ada")).toBe(true);
+    expect(b.getSlot("name")).toBeUndefined();
+    expect(a.getSlot("name")).toBe("");
+    a.remove();
+    b.remove();
+    host.appendChild(b);
+    expect(b.getSlot("count")).toBe(5);
+    expect(b.getSlot("name")).toBe("ada");
+  });
+
+  it.each(
+    apps(makeStartingApp),
+  )("%s: a write the host makes while the element connects drops the held writes to its slot", (_, appFor) => {
+    const tag = freshTag();
+    defineKumikiElement(tag, appFor(), { events: [CAP] });
+    const el = document.createElement(tag) as SlotElement;
+    expect(el.setSlot("count", 5)).toBe(true);
+    expect(el.setSlot("name", "ada")).toBe(true);
+    const answers: boolean[] = [];
+    el.addEventListener(CAP, () => answers.push(el.setSlot("count", 9)));
+    host.appendChild(el);
+    expect(answers).toEqual([true]);
+    expect(el.getSlot("count")).toBe(9);
+    expect(el.getSlot("name")).toBe("ada");
+  });
+
+  it.each(
+    apps(makeUnstartableApp),
+  )("%s: refuses a write when the app cannot start, before connecting as after", (_, appFor) => {
+    const tag = freshTag();
+    defineKumikiElement(tag, appFor());
+    const el = document.createElement(tag) as SlotElement;
+    captureConsole("error");
+    expect(el.setSlot("count", 5)).toBe(false);
+    host.appendChild(el);
+    expect(el.setSlot("count", 5)).toBe(false);
+  });
+
+  it.each([
+    { name: "count", value: 5, taken: true, warned: 0 },
+    { name: "count", value: -1, taken: false, warned: 0 },
+    { name: "conut", value: 5, taken: false, warned: 1 },
+    { name: "toString", value: 5, taken: false, warned: 1 },
+  ])("answers $name = $value with $taken at the write, warns $warned time(s) then, and holds only a write it takes", ({
+    name,
+    value,
+    taken,
+    warned,
+  }) => {
+    const tag = freshTag();
+    const app = makeApp();
+    defineKumikiElement(tag, app);
+    const el = document.createElement(tag) as SlotElement;
+    const warnings = captureConsole("warn");
+    expect(el.setSlot(name, value)).toBe(taken);
+    expect(warnings).toHaveLength(warned);
+    host.appendChild(el);
+    expect(warnings).toHaveLength(warned);
+    const live = app.live as Record<string, unknown>;
+    expect(Object.getPrototypeOf(live)).toBe(Object.prototype);
+    expect(Object.keys(live).sort()).toEqual(["count", "name", "route"]);
+    expect(live.count).toBe(taken ? value : 0);
+  });
+
+  it("with a createApp factory, builds the app at the first write, taken or refused, and holds the writes in that app and no other", () => {
+    const tag = freshTag();
+    let built = 0;
+    defineKumikiElement(tag, () => {
+      built += 1;
+      return makeApp();
+    });
+    const a = document.createElement(tag) as SlotElement;
+    const b = document.createElement(tag) as SlotElement;
+    expect(built).toBe(0);
+    expect(a.setSlot("count", -1)).toBe(false);
+    expect(built).toBe(1);
+    expect(a.setSlot("count", 5)).toBe(true);
+    expect(built).toBe(1);
+    host.append(a, b);
+    expect(a.getSlot("count")).toBe(5);
+    expect(b.getSlot("count")).toBe(0);
+    expect(built).toBe(2);
   });
 });

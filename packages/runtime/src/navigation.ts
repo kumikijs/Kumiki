@@ -1,0 +1,328 @@
+import {
+  type AppShape,
+  collectThrows,
+  type HoldLeave,
+  type LocationLike,
+  NONE,
+  type ParsedRoute,
+  type RouteEntry,
+  type RouteEvents,
+  type Router,
+  type RoutingImpl,
+  rethrowCollected,
+  unmatchedPattern,
+} from "./core.ts";
+
+/** How a move was made: a `navigate`, a `navigate-replace`, or Back or Forward. */
+type NavSource = "push" | "replace" | "pop";
+
+/**
+ * A move a leave guard's `confirm` holds, how it was made, and how to close every dialog its
+ * guards opened.
+ */
+type HeldMove = {
+  /** The `generation` of the sync that set out on it. */
+  gen: number;
+  oldRoute: ParsedRoute;
+  newRoute: ParsedRoute;
+  source: NavSource;
+  closes: (() => void)[];
+};
+
+/** What threw while the route the app mounts at was resolved, and the location it was read at. */
+export type StartFailure = { location: string; thrown: unknown };
+
+export type Navigation = {
+  navigate(path: string, replace: boolean): void;
+  back(): void;
+  /**
+   * Backs the `_holdLeave` seam every `confirm` modal calls as it opens. `emittedFor` is the move
+   * whose leave guard is dispatching that `confirm`, if one is; see `HoldLeave`.
+   */
+  holdLeave(close: () => void, emittedFor: object | undefined): ReturnType<HoldLeave>;
+  /**
+   * Read the initial location and follow out-of-band changes (browser back/forward). A location
+   * that cannot be resolved puts the app on its `/404` page, and what threw is handed back for the
+   * mount to report once the app is on that page.
+   */
+  start(): StartFailure | undefined;
+  /**
+   * Run `route.enter` for the route the app opened on. A move made since `start` that entered a
+   * route has left that one and run its own `route.enter`, so nothing more is owed.
+   */
+  enterInitial(): void;
+  dispose(): void;
+};
+
+export function createNavigation(deps: {
+  app: AppShape;
+  slots: Record<string, unknown>;
+  routing: RoutingImpl;
+  router: Router;
+  /** Where an in-page jump looks up the element its hash names. */
+  root: Node;
+  /**
+   * Runs the event's reducers for `route`'s chain while `current()` holds, dispatching what they
+   * emit for `move`, the move leaving `route`. Left out for an app with no reducer on one.
+   */
+  fireRouteEvent: RouteEvents["fire"] | undefined;
+  render: () => void;
+}): Navigation {
+  const { app, slots, routing, router, root, fireRouteEvent, render } = deps;
+  let pendingLeave: HeldMove | null = null;
+  let leaving: HeldMove | null = null;
+  // Bumped by every sync, so one that a leave guard's own navigation overtook stops there.
+  let generation = 0;
+  const scrollSaved = new Map<string, { x: number; y: number }>();
+  /** How the move the next sync makes was made. */
+  let lastNavSource: NavSource = "push";
+  let unsubscribe: (() => void) | undefined;
+  /** Whether a move has entered a route. A move within the page shown enters none. */
+  let entered = false;
+
+  /** What the throws of one move count as, named by the route it set out for. */
+  const movingTo = (route: ParsedRoute): string => `throws moving to ${routing.href(route)}`;
+
+  /**
+   * Whether `route` is still the route shown. A move made while another runs, such as a
+   * `navigate` its reducers or its render emitted, replaces it, and has scrolled for itself.
+   */
+  const shown = (route: ParsedRoute): boolean => slots.route === route;
+
+  /**
+   * Whether `a` and `b` are one route at one path. They differ at one path only when `a` is the
+   * `/404` page a location that could not be resolved opened on, and `b` is what it resolves to.
+   */
+  const sameRoute = (a: ParsedRoute, b: ParsedRoute): boolean =>
+    a.path === b.path && a.pattern === b.pattern && a.childPattern === b.childPattern;
+
+  // A `route.enter` reducer that throws past its body has still entered the route, so the move
+  // scrolls and renders before what threw is handed on, and a scroll that throws still renders.
+  const enter = (route: ParsedRoute, source: NavSource): void => {
+    entered = true;
+    const scroll = scrollInto(route, source);
+    slots.route = route;
+    const failed: unknown[] = [];
+    collectThrows(failed, () => fireRouteEvent?.("enter", route, () => shown(route)));
+    if (shown(route)) collectThrows(failed, scroll);
+    collectThrows(failed, render);
+    rethrowCollected(movingTo(route), failed);
+  };
+
+  /** A move within the page shown runs no `route.enter` and no scroll to the top; `scroll` runs once the page has rendered. */
+  const stay = (route: ParsedRoute, scroll: () => void): void => {
+    slots.route = route;
+    // A render whose `tile.mount` or `tile.unmount` reducers threw has still shown the page, so
+    // the move scrolls before what threw is handed on.
+    const failed: unknown[] = [];
+    collectThrows(failed, render);
+    if (shown(route)) collectThrows(failed, scroll);
+    rethrowCollected(movingTo(route), failed);
+  };
+
+  const closeAll = (move: HeldMove | null): void => {
+    for (const close of move?.closes ?? []) close();
+  };
+
+  /** Keep where the window is as where `route`'s URL was left. */
+  const leaveScrollAt = (route: ParsedRoute): void => {
+    if (typeof window === "undefined") return;
+    const x = typeof window.scrollX === "number" ? window.scrollX : 0;
+    const y = typeof window.scrollY === "number" ? window.scrollY : 0;
+    scrollSaved.set(routing.href(route), { x, y });
+  };
+
+  function syncRouteFromLocation(): void {
+    const gen = ++generation;
+    const source = lastNavSource;
+    // A navigation while a move is held replaces it. The held move never committed, so this one
+    // starts from the route still shown.
+    const dropped = pendingLeave;
+    pendingLeave = null;
+    closeAll(dropped);
+    const redirectTo = routing.findRedirect(app.routes, router.read());
+    if (redirectTo !== null) router.replace(redirectTo);
+    const oldRoute = slots.route as ParsedRoute;
+    const newRoute = routing.parseLocation(app.routes, router.read());
+    // Back to the location still shown only withdraws the held move: nothing was left, so
+    // nothing is entered, and the route shown is still the one a move under way scrolls for.
+    if (dropped && oldRoute && routing.href(newRoute) === routing.href(oldRoute)) {
+      render();
+      return;
+    }
+    if (oldRoute) leaveScrollAt(oldRoute);
+    // A `route.leave` reducer that throws past its body decides nothing: the move is held or made
+    // as it would have been, and what it threw is handed on after that.
+    const failed: unknown[] = [];
+    const handOn = (): void => rethrowCollected(movingTo(newRoute), failed);
+    if (oldRoute && !sameRoute(oldRoute, newRoute)) {
+      const move: HeldMove = { gen, oldRoute, newRoute, source, closes: [] };
+      leaving = move;
+      collectThrows(failed, () =>
+        fireRouteEvent?.("leave", oldRoute, () => gen === generation, move),
+      );
+      leaving = null;
+      // A guard's own navigation ran its sync inside the one above, and that one has the last word.
+      if (gen !== generation) {
+        handOn();
+        return;
+      }
+      if (pendingLeave === move) {
+        collectThrows(failed, render);
+        handOn();
+        return;
+      }
+    }
+    collectThrows(failed, () => {
+      // A move to another route enters it, even at the URL shown.
+      const within = oldRoute !== undefined && sameRoute(oldRoute, newRoute);
+      const jump = within ? routing.jump(oldRoute, newRoute, root) : undefined;
+      const page = (r: ParsedRoute): string => routing.href({ ...r, hash: NONE });
+      if (source === "pop" && within && page(oldRoute) === page(newRoute)) {
+        // Back or Forward between two entries of one page moves within it, as a browser does
+        // between a document's fragments: to where that entry was left, else to its element.
+        const restore = restoreScrollFor(newRoute);
+        stay(newRoute, () => (restore ? restore() : jump?.()));
+      } else if (jump) {
+        stay(newRoute, jump);
+      } else {
+        enter(newRoute, source);
+      }
+    });
+    handOn();
+  }
+
+  function findRouteEntry(route: ParsedRoute): RouteEntry | undefined {
+    for (const r of app.routes ?? []) {
+      if ("redirectTo" in r || r.pattern !== route.pattern) continue;
+      if (route.childPattern && r.subRoutes) {
+        for (const sr of r.subRoutes) {
+          if (!("redirectTo" in sr) && sr.pattern === route.childPattern) return sr;
+        }
+      }
+      return r;
+    }
+    return undefined;
+  }
+
+  // An app of one page makes no move, so every entry in the history is its host's, and the browser
+  // keeps the scroll of each.
+  const hostScrolls = app.routes?.some((r) => "everyPath" in r) ?? false;
+
+  const keepsScroll = (route: ParsedRoute): boolean =>
+    hostScrolls || findRouteEntry(route)?.scrollRestoration === false;
+
+  function resolveLeave(p: HeldMove, outcome: "yes" | "no"): void {
+    if (pendingLeave !== p) return;
+    pendingLeave = null;
+    // One answer settles the move, so the other dialogs holding it close unanswered.
+    closeAll(p);
+    if (outcome === "yes") {
+      // The page is left now, wherever the window was when the move was held.
+      leaveScrollAt(p.oldRoute);
+      enter(p.newRoute, p.source);
+      return;
+    }
+    // `replace` notifies no subscriber, so the leave guard does not run again.
+    router.replace(routing.href(p.oldRoute));
+    slots.route = p.oldRoute;
+    render();
+  }
+
+  /**
+   * The scroll of a move into `route`: back to where its URL was left for Back or Forward, else to
+   * the top. Settled before the move's reducers run, since a navigation they emit that a leave
+   * guard holds has not moved the app, but has still set how the next move is made.
+   */
+  function scrollInto(route: ParsedRoute, source: NavSource): () => void {
+    const saved = source === "pop" ? scrollSaved.get(routing.href(route)) : undefined;
+    return () => {
+      if (typeof window === "undefined" || typeof window.scrollTo !== "function") return;
+      if (keepsScroll(route)) return;
+      window.scrollTo(saved?.x ?? 0, saved?.y ?? 0);
+    };
+  }
+
+  /**
+   * The return to the position `route`'s URL was left at, settled before the move renders, since a
+   * navigation its render emits that a leave guard holds keeps a place for the page shown. Null
+   * when none is kept for it, so the caller scrolls instead; a route that keeps the window's scroll
+   * stays where it is.
+   */
+  function restoreScrollFor(route: ParsedRoute): (() => void) | null {
+    if (keepsScroll(route)) return () => undefined;
+    const saved = scrollSaved.get(routing.href(route));
+    if (!saved || typeof window === "undefined" || typeof window.scrollTo !== "function") {
+      return null;
+    }
+    return () => window.scrollTo(saved.x, saved.y);
+  }
+
+  return {
+    navigate(path, replace) {
+      lastNavSource = replace ? "replace" : "push";
+      if (replace) router.replace(path);
+      else router.push(path);
+      syncRouteFromLocation();
+    },
+    back() {
+      router.back();
+    },
+    // Only a guard's own modal holds the move (`HoldLeave` has the rule), and only until a
+    // navigation made while the guards run replaces it: one within the route runs no guards and so
+    // leaves `leaving` as it was, hence `gen`. Comparing with `leaving` is belt and braces, since
+    // `emittedFor` is a move only inside `leaving = move`; it gives the opaque token a typed handle.
+    holdLeave(close, emittedFor) {
+      const move = leaving;
+      if (!move || emittedFor !== move || move.gen !== generation) return undefined;
+      pendingLeave = move;
+      move.closes.push(close);
+      return (outcome) => resolveLeave(move, outcome);
+    },
+    start() {
+      if (!app.routes || app.routes.length === 0) return;
+      if (!hostScrolls && typeof history !== "undefined" && "scrollRestoration" in history) {
+        try {
+          history.scrollRestoration = "manual";
+        } catch {
+          // Some embedded contexts (sandboxed iframes) forbid the write.
+        }
+      }
+      // A route that cannot be resolved is one no route matches, so the app opens on its `/404`
+      // page, at the location last read. With none read, there is no path either.
+      let at: LocationLike | undefined;
+      const read = (): LocationLike => {
+        at = router.read();
+        return at;
+      };
+      let failed: StartFailure | undefined;
+      try {
+        const redirectTo = routing.findRedirect(app.routes, read());
+        if (redirectTo !== null) router.replace(redirectTo);
+        slots.route = routing.parseLocation(app.routes, read());
+      } catch (thrown) {
+        const route = routing.notFound(at ?? { pathname: "/", search: "", hash: "" });
+        slots.route = { ...route, pattern: unmatchedPattern(app.routes) };
+        const location = at ? `route "${at.pathname}${at.search}${at.hash}"` : "route";
+        failed = { location, thrown };
+      }
+      unsubscribe = router.subscribe(() => {
+        lastNavSource = "pop";
+        syncRouteFromLocation();
+      });
+      return failed;
+    },
+    enterInitial() {
+      if (entered || !app.routes || app.routes.length === 0) return;
+      const initial = slots.route as ParsedRoute;
+      fireRouteEvent?.("enter", initial, () => shown(initial));
+    },
+    dispose() {
+      unsubscribe?.();
+      // A dialog left open would outlive the app, and its answer would still move the router.
+      const held = pendingLeave;
+      pendingLeave = null;
+      closeAll(held);
+    },
+  };
+}

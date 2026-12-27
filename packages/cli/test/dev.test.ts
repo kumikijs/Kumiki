@@ -1,17 +1,5 @@
-// Integration tests for `kumiki dev` (issue #118, spec §10.7).
-//
-// Starts the dev server on an ephemeral port via the programmatic
-// `startDevServer` API, then probes:
-//   - GET / returns the synthesized HTML with the dev panel container and
-//     the injected dev client script tag.
-//   - GET /@kumiki-dev/client.ts returns the substituted client source so
-//     the static `__KUMIKI_TARGET__` placeholder has been replaced with the
-//     absolute target path BEFORE serving (required for Vite's HMR matcher).
-//   - POST /__kumiki/episode with --episode-log appends one JSONL line per
-//     posted body, matching the `kumiki run --episode-log` format.
-
-import { execFileSync, spawn } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -19,36 +7,43 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { createRequire } from "node:module";
+import { type AddressInfo, connect } from "node:net";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { app } from "@kumikijs/examples";
+import type { AppShape } from "@kumikijs/runtime";
+import { normalizePath, type ViteDevServer } from "vite";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { startDevServer } from "../src/dev.ts";
-import { CLI_ARGV } from "./helpers/cli.ts";
+import { runCli, SPAWN, spawnCli, waitFor } from "./helpers/cli.ts";
+import { seedFiles, tempDir } from "./helpers/files.ts";
 
-function runCli(args: string[]): { out: string; code: number } {
-  try {
-    const out = execFileSync(process.execPath, [...CLI_ARGV, ...args], {
-      stdio: "pipe",
-      encoding: "utf8",
-    });
-    return { out, code: 0 };
-  } catch (e) {
-    const err = e as { stdout?: string; stderr?: string; status?: number };
-    return { out: `${err.stdout ?? ""}${err.stderr ?? ""}`, code: err.status ?? 1 };
+const COUNTER = app("01-counter");
+
+/**
+ * Starts a dev server and names it by the address it bound. `localhost` names two addresses and the
+ * server binds one: on a loaded machine the first can take longer than the 250ms Node gives it, and
+ * the other refuses the connection.
+ */
+async function startBound(file: string, opts: Parameters<typeof startDevServer>[1] = {}) {
+  const { server } = await startDevServer(file, { port: 0, ...opts });
+  const address = server.httpServer?.address();
+  if (!address || typeof address !== "object") {
+    await server.close();
+    throw new Error("the dev server bound no address");
   }
+  const host = address.family === "IPv6" ? `[${address.address}]` : address.address;
+  return { server, url: `http://${host}:${address.port}/`, address };
 }
-
-const here = dirname(fileURLToPath(import.meta.url));
-const COUNTER = resolve(here, "../../examples/apps/01-counter/app.kumiki");
 
 describe("kumiki dev", () => {
   let close: () => Promise<void>;
   let baseUrl: string;
+  let bound: AddressInfo;
   let tmpRoot: string;
 
   beforeEach(() => {
-    tmpRoot = mkdtempSync(join(tmpdir(), "kumiki-dev-"));
+    tmpRoot = tempDir();
   });
 
   afterEach(async () => {
@@ -56,8 +51,9 @@ describe("kumiki dev", () => {
   });
 
   async function start(opts: Parameters<typeof startDevServer>[1] = {}) {
-    const { server, url } = await startDevServer(COUNTER, { port: 0, ...opts });
+    const { server, url, address } = await startBound(COUNTER, opts);
     baseUrl = url;
+    bound = address;
     close = () => server.close();
     return server;
   }
@@ -73,29 +69,61 @@ describe("kumiki dev", () => {
     expect(html).toContain("/@kumiki-dev/client.ts");
   });
 
+  it.each([
+    ["/items/42", "text/html,*/*;q=0.8", 200],
+    ["/items/100%", "text/html,*/*;q=0.8", 200],
+    ["/logo.png", "image/*", 404],
+  ])("answers %s, asked for as %s, with %i", async (path, accept, status) => {
+    await start();
+    const res = await fetch(baseUrl.slice(0, -1) + path, { headers: { accept } });
+    expect(res.status).toBe(status);
+    expect((await res.text()).includes('<div id="app">')).toBe(status === 200);
+  });
+
   it("substitutes __KUMIKI_TARGET__ with the absolute path in the dev client", async () => {
     await start();
     const res = await fetch(new URL("/@kumiki-dev/client.ts", baseUrl));
     expect(res.status).toBe(200);
     const code = await res.text();
     expect(code).not.toContain("__KUMIKI_TARGET__");
-    // After Vite's transform the static specifier becomes a /@fs/... or
-    // relative URL — the path's tail still matches the .kumiki basename.
     expect(code).toMatch(/app\.kumiki/);
-    // Substitution happens BEFORE Vite transforms — both the import and the
-    // hot.accept boundary share the same specifier shape; rely on the basename
-    // to confirm without coupling to Vite's URL-rewriting choices.
   });
 
-  // Spawns `kumiki check` through tsx *and* starts a dev server — well past
-  // Vitest's 5 s default whenever the machine is busy.
+  it("serves every dev module the dev client imports", async () => {
+    await start();
+    const client = await (await fetch(new URL("/@kumiki-dev/client.ts", baseUrl))).text();
+    const imports = Array.from(client.matchAll(/from\s*"(\/@kumiki-dev\/[^"]+)"/g), (m) => m[1]);
+    expect(imports).toEqual(
+      expect.arrayContaining([
+        "/@kumiki-dev/episode-post.ts",
+        "/@kumiki-dev/hot-swap.ts",
+        "/@kumiki-dev/panel.ts",
+      ]),
+    );
+    for (const path of imports) {
+      expect((await fetch(new URL(path ?? "", baseUrl))).status, path).toBe(200);
+    }
+  });
+
+  it("puts a project path holding `$$` or `$&` into the dev client as written", async () => {
+    const dir = join(tempDir(), "a$$b$&c");
+    mkdirSync(dir);
+    const file = join(dir, "app.kumiki");
+    copyFileSync(COUNTER, file);
+    const { server, url } = await startBound(file);
+    close = () => server.close();
+    const res = await fetch(new URL("/@kumiki-dev/client.ts", url));
+    // Read as a pattern, the path names a directory that does not exist and the import fails.
+    expect(res.status).toBe(200);
+    const code = await res.text();
+    expect(code).not.toContain("__KUMIKI_TARGET__");
+    expect(code).toContain('import InitialApp from "/app.kumiki?import"');
+  });
+
   it("reads a capability manifest at the project root, as check does", {
     timeout: 60_000,
   }, async () => {
-    // The dev server makes the .kumiki file's own directory Vite's root so the
-    // static `import App` resolves. The manifest search must not inherit that
-    // root: a file that `kumiki check` accepts has to compile here too.
-    const projectRoot = mkdtempSync(join(tmpdir(), "kumiki-dev-caps-"));
+    const projectRoot = tempDir();
     mkdirSync(join(projectRoot, "src"), { recursive: true });
     writeFileSync(join(projectRoot, "package.json"), JSON.stringify({ name: "p" }));
     writeFileSync(
@@ -115,7 +143,7 @@ app A caps=[telemetry.track] routes={"/" -> App, "/404" -> App} init=[]
     );
     expect(runCli(["check", file]).code).toBe(0);
 
-    const { server, url } = await startDevServer(file, { port: 0 });
+    const { server, url } = await startBound(file);
     close = () => server.close();
     const res = await fetch(new URL("/app.kumiki?import", url));
     expect(res.status).toBe(200);
@@ -183,16 +211,36 @@ app A caps=[telemetry.track] routes={"/" -> App, "/404" -> App} init=[]
     expect(res.status).toBe(400);
     const payload = (await res.json()) as { error: string };
     expect(payload.error).toMatch(/invalid episode JSON/);
-    // The corrupted body must NOT have polluted the JSONL — `kumiki replay`
-    // would choke on it. Either no file, or an empty one is acceptable.
     if (existsSync(logFile)) {
       expect(readFileSync(logFile, "utf8")).toBe("");
     }
   });
 
+  it("logs a client abort mid-body on /__kumiki/episode, writes nothing for it, and keeps serving", async () => {
+    const logFile = join(tmpRoot, "episodes.jsonl");
+    const server = await start({ episodeLog: logFile });
+    const logged = vi.spyOn(server.config.logger, "error");
+    // A URL writes an IPv6 host in brackets, which connect would look up as a name.
+    const socket = connect(bound.port, bound.address);
+    await new Promise<void>((resolve) => socket.once("connect", resolve));
+    socket.write(
+      `POST /__kumiki/episode HTTP/1.1\r\nHost: ${new URL(baseUrl).host}\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{"id":"ep_cut`,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    socket.destroy();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(logged).toHaveBeenCalledWith("[kumiki dev] request stream error: aborted");
+
+    const res = await fetch(new URL("/__kumiki/episode", baseUrl), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: "ep_after" }),
+    });
+    expect(res.status).toBe(204);
+    expect(readFileSync(logFile, "utf8").trim().split("\n")).toEqual(['{"id":"ep_after"}']);
+  });
+
   it("returns 500 when --episode-log points at a path that cannot be written", async () => {
-    // Point at the tmp directory itself — appendFileSync to a directory
-    // errors with EISDIR on every platform we ship for.
     await start({ episodeLog: tmpRoot });
     const res = await fetch(new URL("/__kumiki/episode", baseUrl), {
       method: "POST",
@@ -204,10 +252,53 @@ app A caps=[telemetry.track] routes={"/" -> App, "/404" -> App} init=[]
     expect(payload.error).toMatch(/failed to append episode log/);
   });
 
+  it("serves the app under --base, with its client, its app and its episode log below it", async () => {
+    const logFile = join(tmpRoot, "episodes.jsonl");
+    await start({ base: "/my-app/", episodeLog: logFile });
+    const under = new URL("/my-app/", baseUrl);
+    const html = await (await fetch(under)).text();
+    const page = new DOMParser().parseFromString(html, "text/html");
+    const client = page
+      .querySelector<HTMLScriptElement>('script[src*="kumiki-dev"]')
+      ?.getAttribute("src");
+    expect(client).toBe("/my-app/@kumiki-dev/client.ts");
+    expect(page.querySelector("base")?.getAttribute("href")).toBe("/my-app/");
+    const code = await (await fetch(new URL(client ?? "", baseUrl))).text();
+    const appUrl = /from "([^"]*app\.kumiki[^"]*)"/.exec(code)?.[1] ?? "";
+    expect(appUrl.startsWith("/my-app/")).toBe(true);
+    expect(await (await fetch(new URL(appUrl, baseUrl))).text()).toContain('base: "/my-app/"');
+
+    const posted = await fetch(new URL("__kumiki/episode", under), {
+      method: "POST",
+      body: '{"id":"ep_1"}',
+    });
+    expect(posted.status).toBe(204);
+    expect(readFileSync(logFile, "utf8")).toBe('{"id":"ep_1"}\n');
+  });
+
+  it("compiles the app with a key of each slot's type, which a hot update compares", async () => {
+    const server = await start();
+    const { default: served } = (await server.ssrLoadModule(COUNTER)) as { default: AppShape };
+    expect(served.slots.count?.typeKey).toBeTypeOf("string");
+  });
+
+  it("serves a program in several files, and what the client imports is its one app", async () => {
+    const program = seedFiles({
+      "app.kumiki": 'app A caps=[] routes={"/" -> App, "/404" -> App} init=[]\n',
+      "count/slots.kumiki": "slot count : Int = 0\n",
+      "count/tiles.kumiki": "tile App = text(count)\n",
+    });
+    const { server, url } = await startBound(program);
+    close = () => server.close();
+    const client = await (await fetch(new URL("/@kumiki-dev/client.ts", url))).text();
+    const imported = /import\s+\w+\s+from\s*"([^"]+\.kumiki[^"]*)"/.exec(client)?.[1];
+    if (imported === undefined) throw new Error(`the dev client imports no program:\n${client}`);
+    expect((await fetch(new URL(imported, url))).status).toBe(200);
+    const { default: served } = (await server.ssrLoadModule(imported)) as { default: AppShape };
+    expect(Object.keys(served.slots)).toEqual(["count"]);
+  });
+
   it("propagates --strict-a11y to the kumiki vite plugin so a11y violations fail compile", async () => {
-    // Write a throwaway .kumiki with an unlabeled button, point the dev server
-    // at it with --strict-a11y, request the file's URL, and expect a 500 with
-    // the E0701 code in the body.
     const dir = mkdtempSync(join(tmpRoot, "a11y-"));
     const file = join(dir, "bad.kumiki");
     writeFileSync(
@@ -217,15 +308,9 @@ app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
 `,
     );
     try {
-      const { server, url } = await startDevServer(file, {
-        port: 0,
-        strictA11y: true,
-      });
+      const { server, url } = await startBound(file, { strictA11y: true });
       baseUrl = url;
       close = () => server.close();
-      // Use Vite's `transformRequest` directly — fetching the file URL is
-      // brittle across Vite versions, but transformRequest deterministically
-      // exercises the plugin chain.
       await expect(server.transformRequest(file)).rejects.toThrow(/E0701/);
     } finally {
       try {
@@ -237,10 +322,155 @@ app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
   });
 });
 
-// CLI dispatch tests spawn `node --import tsx kumiki.ts ...` so the first run
-// pays the tsx cold-start cost. CI cold start once pushed the first
-// invocation past vitest's 5s default. Give the whole suite a 30s per-test
-// budget so cold-start drift doesn't flake builds.
+// The runtime keeps module-level state, so the page works only if the dev
+// client and the app import it through one URL.
+describe("the runtime kumiki dev serves", () => {
+  const RUNTIME = "@kumikijs/runtime";
+  const requireHere = createRequire(import.meta.url);
+  // Resolved per describe, not at collection, so a runtime that stops resolving fails these
+  // cases alone rather than the whole file.
+  let pluginRuntime: string;
+  beforeAll(() => {
+    pluginRuntime = normalizePath(
+      createRequire(requireHere.resolve("@kumikijs/vite")).resolve(RUNTIME),
+    );
+  });
+  /** The workspace links the runtime into this package, so a project here resolves the link. */
+  const WORKSPACE_TMP = resolve(import.meta.dirname, "../test-tmp");
+
+  const APP = `slot n : Int = 0
+reducer inc on=ui.click(B) do= n := n + 1
+tile B = button(text="+")
+tile App = column(B, text(n.show))
+app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
+`;
+
+  const cleanups: (() => Promise<void> | void)[] = [];
+  afterEach(async () => {
+    for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+  });
+
+  function workspaceDir(): string {
+    mkdirSync(WORKSPACE_TMP, { recursive: true });
+    return tempDir(WORKSPACE_TMP);
+  }
+
+  function project(where: "tmp" | "workspace" = "tmp"): string {
+    const dir = where === "tmp" ? tempDir() : workspaceDir();
+    writeFileSync(join(dir, "app.kumiki"), APP);
+    return dir;
+  }
+
+  function runtimeFrom(dir: string): string {
+    return normalizePath(createRequire(join(dir, "package.json")).resolve(RUNTIME));
+  }
+
+  /** Asked of the directories, not of `require`: the runner's `NODE_PATH` is not read by Vite. */
+  function runtimeAbove(dir: string): boolean {
+    for (let d = dir; ; d = dirname(d)) {
+      if (existsSync(join(d, "node_modules", RUNTIME))) return true;
+      if (dirname(d) === d) return false;
+    }
+  }
+
+  async function serve(dir: string) {
+    const warnings: string[] = [];
+    const warn = vi.spyOn(console, "warn").mockImplementation((...args: unknown[]) => {
+      warnings.push(args.join(" "));
+    });
+    let started: Awaited<ReturnType<typeof startBound>>;
+    try {
+      started = await startBound(join(dir, "app.kumiki"));
+    } finally {
+      warn.mockRestore();
+    }
+    cleanups.push(() => started.server.close());
+    return { ...started, warned: warnings.join("\n") };
+  }
+
+  function mountImport(code: string): string {
+    const m = /import\s*\{[^}]*\bmount\b[^}]*\}\s*from\s*"([^"]+)"/.exec(code);
+    if (!m?.[1]) throw new Error(`no import of mount in:\n${code}`);
+    return m[1];
+  }
+
+  /**
+   * Requests the client, its app and the app's runtime as a browser would, then asks the server
+   * which file and pre-bundle served the runtime.
+   */
+  async function loadPage(server: ViteDevServer, url: string) {
+    const get = async (path: string) => {
+      const res = await fetch(new URL(path, url));
+      expect(res.status, path).toBe(200);
+      return res.text();
+    };
+    const client = await get("/@kumiki-dev/client.ts");
+    const appUrl = /import\s+\w+\s+from\s*"([^"]+\.kumiki[^"]*)"/.exec(client)?.[1];
+    if (!appUrl) throw new Error(`the dev client imports no .kumiki module:\n${client}`);
+    const appCode = await get(appUrl);
+    const clientRuntime = mountImport(client);
+    const appRuntime = mountImport(appCode);
+    await get(appRuntime);
+    const env = server.environments.client;
+    const served = (await env.moduleGraph.getModuleByUrl(appRuntime))?.file;
+    const meta = env.depsOptimizer?.metadata;
+    expect(meta, "the client environment has a deps optimizer").toBeDefined();
+    const prebundle = meta?.optimized[RUNTIME] ?? meta?.discovered[RUNTIME];
+    return { clientRuntime, appRuntime, served, prebundle };
+  }
+
+  it("serves the plugin's runtime, without a warning, where the root cannot resolve one", async () => {
+    const dir = project();
+    expect(runtimeAbove(dir), "a directory above the OS temp dir holds @kumikijs/runtime").toBe(
+      false,
+    );
+
+    const { server, url, warned } = await serve(dir);
+    expect(warned).not.toContain("Failed to resolve dependency");
+
+    const page = await loadPage(server, url);
+    expect(page.appRuntime).toBe(page.clientRuntime);
+    expect(page.served).toBe(pluginRuntime);
+    expect(page.prebundle).toBeUndefined();
+  });
+
+  it("pre-bundles the runtime the project installed, once, for the client and the app", async () => {
+    const dir = project();
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "p", private: true }));
+    const installed = join(dir, "node_modules", "@kumikijs", "runtime");
+    mkdirSync(installed, { recursive: true });
+    writeFileSync(
+      join(installed, "package.json"),
+      JSON.stringify({ name: RUNTIME, type: "module", exports: { ".": "./index.js" } }),
+    );
+    // `./bundle` is the published `.` entry: one file that imports nothing.
+    copyFileSync(requireHere.resolve(`${RUNTIME}/bundle`), join(installed, "index.js"));
+    const own = runtimeFrom(dir);
+    expect(own).not.toBe(pluginRuntime);
+
+    const { server, url } = await serve(dir);
+    const page = await loadPage(server, url);
+    expect(page.appRuntime).toBe(page.clientRuntime);
+    expect(page.prebundle?.src).toBe(own);
+    expect(page.served).toBe(page.prebundle?.file);
+  });
+
+  it("does not pre-bundle a runtime linked from the workspace, and serves its source once, for the client and the app", async () => {
+    // Vite serves a linked package from its source.
+    const dir = project("workspace");
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "p", private: true }));
+    const linked = runtimeFrom(dir);
+    // So this case cannot tell the link's answer from the plugin's: what it pins is the pre-bundle.
+    expect(linked, "the workspace link is the plugin's own copy").toBe(pluginRuntime);
+
+    const { server, url } = await serve(dir);
+    const page = await loadPage(server, url);
+    expect(page.appRuntime).toBe(page.clientRuntime);
+    expect(page.served).toBe(linked);
+    expect(page.prebundle).toBeUndefined();
+  });
+});
+
 const DISPATCH_TIMEOUT_MS = 30_000;
 
 describe("kumiki dev — CLI dispatch argument parsing", () => {
@@ -294,38 +524,21 @@ describe("kumiki dev — CLI dispatch argument parsing", () => {
     DISPATCH_TIMEOUT_MS,
   );
 
-  // Every case above exits 2 in argument validation, before the action runs.
-  // This one reaches it: the action loads the server module with a dynamic
-  // `import()`, which in the published build resolves to a separate chunk, so
-  // only a start that gets as far as listening shows the specifier resolves.
   it(
     "starts the server when the arguments are valid",
     async () => {
       // `--port 0` takes any free port; only a non-zero port is strict.
-      const child = spawn(process.execPath, [...CLI_ARGV, "dev", COUNTER, "--port", "0"], {
-        stdio: ["ignore", "pipe", "pipe"],
-      });
+      const dev = spawnCli(["dev", COUNTER, "--port", "0"]);
       try {
-        const banner = await new Promise<string>((resolveBanner, reject) => {
-          let out = "";
-          let err = "";
-          child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
-            out += chunk;
-            const line = /kumiki dev — http:\/\/\S+/.exec(out);
-            if (line) resolveBanner(line[0]);
-          });
-          child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
-            err += chunk;
-          });
-          child.on("exit", (code) => {
-            reject(new Error(`kumiki dev exited ${code} before listening:\n${out}${err}`));
-          });
-        });
-        expect(banner).toMatch(/^kumiki dev — http:\/\//);
+        await waitFor(
+          dev,
+          () => /kumiki dev — http:\/\/\S+/.test(dev.stdout),
+          "the listening banner",
+        );
       } finally {
-        child.kill();
+        await dev.stop();
       }
     },
-    DISPATCH_TIMEOUT_MS,
+    SPAWN.timeout,
   );
 });

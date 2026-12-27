@@ -33,6 +33,22 @@
       "types": "./dist/text-distance.d.ts",
       "default": "./src/text-distance.ts"
     },
+    "./theme-tokens": {
+      "types": "./dist/theme-tokens.d.ts",
+      "default": "./src/theme-tokens.ts"
+    },
+    "./positive-int": {
+      "types": "./dist/positive-int.d.ts",
+      "default": "./src/positive-int.ts"
+    },
+    "./route-target": {
+      "types": "./dist/route-target.d.ts",
+      "default": "./src/route-target.ts"
+    },
+    "./variant-tag": {
+      "types": "./dist/variant-tag.d.ts",
+      "default": "./src/variant-tag.ts"
+    },
     "./bundle": "./dist/index.js",
     "./bundle.min": "./dist/bundle.min.js",
     "./modules/*": "./dist/modules/*"
@@ -51,6 +67,22 @@
       "./text-distance": {
         "types": "./dist/text-distance.d.ts",
         "import": "./dist/text-distance.js"
+      },
+      "./theme-tokens": {
+        "types": "./dist/theme-tokens.d.ts",
+        "import": "./dist/theme-tokens.js"
+      },
+      "./positive-int": {
+        "types": "./dist/positive-int.d.ts",
+        "import": "./dist/positive-int.js"
+      },
+      "./route-target": {
+        "types": "./dist/route-target.d.ts",
+        "import": "./dist/route-target.js"
+      },
+      "./variant-tag": {
+        "types": "./dist/variant-tag.d.ts",
+        "import": "./dist/variant-tag.js"
       },
       "./bundle": "./dist/index.js",
       "./bundle.min": "./dist/bundle.min.js",

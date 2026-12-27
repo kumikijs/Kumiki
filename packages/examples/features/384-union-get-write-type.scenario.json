@@ -1,0 +1,45 @@
+{
+  "steps": [
+    {
+      "label": "initial state",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "job": { "_tag": "Ok", "_0": { "done": 0, "note": "new" } },
+          "pick": { "_tag": "Some", "_0": 1 }
+        },
+        "domIncludes": ["job: done 0, new", "pick 1"]
+      }
+    },
+    {
+      "label": "step edits a field of the Ok payload and the whole Some payload",
+      "do": { "click": "#step" },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "job": { "_tag": "Ok", "_0": { "done": 1, "note": "new" } },
+          "pick": { "_tag": "Some", "_0": 11 }
+        },
+        "domIncludes": ["job: done 1, new", "pick 11"]
+      }
+    },
+    {
+      "label": "rename writes the note and keeps the done count",
+      "do": { "click": "#rename" },
+      "expect": {
+        "noErrors": true,
+        "state": { "job": { "_tag": "Ok", "_0": { "done": 1, "note": "renamed" } } },
+        "domIncludes": ["job: done 1, renamed"]
+      }
+    },
+    {
+      "label": "reset writes the whole Ok payload and keeps the tag",
+      "do": { "click": "#reset" },
+      "expect": {
+        "noErrors": true,
+        "state": { "job": { "_tag": "Ok", "_0": { "done": 0, "note": "reset" } } },
+        "domIncludes": ["job: done 0, reset"]
+      }
+    }
+  ]
+}

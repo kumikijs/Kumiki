@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {
+      "label": "a blue payload is not the red one",
+      "expect": { "domIncludes": ["cell: another color", "pair: not both red"] }
+    },
+    {
+      "label": "a red payload is",
+      "do": { "click": "#paint" },
+      "expect": { "domIncludes": ["cell: red", "pair: both red"] }
+    }
+  ]
+}

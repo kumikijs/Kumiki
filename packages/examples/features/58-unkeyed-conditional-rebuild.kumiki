@@ -1,4 +1,4 @@
-# Feature: what an unkeyed sibling list costs on re-render (spec/runtime.md §10.3.12).
+# Feature: what an unkeyed sibling list costs on re-render.
 #
 # `Notes` is a column whose second child appears and disappears with `open`.
 # None of its children carry a `key`, so the reconciler cannot tell "the hint
@@ -24,7 +24,7 @@ tile AddTagBtn = button(text="add tag", onClick=addTag)
 # Unkeyed: the `when` child changes the sibling count, so the reconciler
 # rebuilds this column and the input's caret goes with it.
 tile Notes = column(
-               input(bind=draft),
+               input(bind=draft, aria-label="Draft"),
                when(open, text("Notes are saved as you type.")))
              {gap: "sm"}
 
@@ -43,5 +43,5 @@ tile App = column(
 
 app UnkeyedConditionalRebuild
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

@@ -1,0 +1,723 @@
+import type { EnvRead, EpisodeLogger } from "../episode.ts";
+import type { StartFailure } from "../navigation.ts";
+import { forgetMovedRefusals, forgetRefusedBindsWithin, submitHeldBy } from "./binding.ts";
+import { collectThrows, rethrowCollected } from "./collect-throws.ts";
+import { withEnvRecord } from "./env.ts";
+import { restoreFocus, snapshotFocus } from "./focus.ts";
+import { slotLocation } from "./initial.ts";
+import {
+  type PanicRecord,
+  panicInfo,
+  renderPanicFallback,
+  reportPanic,
+  userPanicInfo,
+} from "./panic.ts";
+import { reconcileTree } from "./reconcile.ts";
+import { makeReconcileDiag, quietSink } from "./reconcile-diag.ts";
+import {
+  fromLogger,
+  holdsCaughtPanic,
+  type RenderPanicSink,
+  recordRenderPanic,
+  registerAppRoot,
+  unregisterAppRoot,
+  withRenderingApp,
+  withRenderingView,
+} from "./rendering.ts";
+import { emptyRoute, pickRootTile } from "./route.ts";
+import { commitSlots, refusedWrites, type SlotMeta, slotWriteAccepted } from "./slot-write.ts";
+import { useStyleRoot } from "./style-root.ts";
+import { resolvedThemeName } from "./theme.ts";
+import { makeMappingTileCtx, type TileElementMap } from "./tile-ctx.ts";
+import {
+  type AppShape,
+  type CloseOnDispose,
+  type CoreParts,
+  type HoldLeave,
+  type MountedApp,
+  type MountHandle,
+  type MountOptions,
+  type NavContext,
+  NONE,
+  type ParsedRoute,
+  type PassFocus,
+  putSlot,
+  type ReducerSpec,
+  seedSlotDefaults,
+  type TileNode,
+} from "./types.ts";
+
+const mountedShapes = new WeakMap<
+  AppShape,
+  { attach: (target: HTMLElement, served: boolean) => MountHandle }
+>();
+
+const VIEW_REFUSED = [
+  "hydrate",
+  "ssrSnapshot",
+  "bootstrapEpisode",
+  "styleRoot",
+  "styleHost",
+] as const;
+
+const VIEW_IGNORED = [
+  "providers",
+  "router",
+  "initialPath",
+  "episodeLogger",
+  "onDiagnostic",
+  "onCaughtPanic",
+] as const;
+
+function optionGiven(value: unknown): boolean {
+  if (value === undefined || value === false) return false;
+  if (Array.isArray(value)) return value.length > 0;
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    Object.getPrototypeOf(value) === Object.prototype
+  ) {
+    return Object.keys(value).length > 0;
+  }
+  return true;
+}
+
+function rejectViewOptions(options: MountOptions): void {
+  const record = options as unknown as Record<string, unknown>;
+  const refused = VIEW_REFUSED.filter((k) => optionGiven(record[k]));
+  if (refused.length > 0) {
+    throw new Error(
+      `mount: this AppShape is already mounted, so a second mount is another view of the same app. ${refused.join(", ")} cannot be given per view — it configures the app itself, which is already running. Mount a \`createApp()\` instance for an independent one.`,
+    );
+  }
+  const ignored = VIEW_IGNORED.filter((k) => optionGiven(record[k]));
+  if (ignored.length > 0) {
+    console.warn(
+      `kumiki: this AppShape is already mounted, so ${ignored.join(", ")} was ignored — the mount that started the app owns it. Mount a \`createApp()\` instance to give this host its own.`,
+    );
+  }
+}
+
+/**
+ * The mount of an app with a slot whose initial value threw: each throw is reported at its slot,
+ * as a first paint's render panic is, and the built-in panic display for the first takes the app's
+ * place. Nothing else runs.
+ */
+function mountUnstartable(
+  target: HTMLElement,
+  unbuilt: readonly [string, SlotMeta][],
+  options: MountOptions,
+): MountHandle {
+  const logger = options.episodeLogger;
+  for (const [name, meta] of unbuilt) {
+    const location = slotLocation(name);
+    reportPanic(location, meta.thrown);
+    fromLogger(() => logger?.recordPanic({ ...panicInfo(meta.thrown, "slot"), location }));
+  }
+  const [first] = unbuilt;
+  const display = renderPanicFallback(first?.[1].thrown, first && slotLocation(first[0]));
+  if (options.hydrate || options.served) target.replaceChildren(display);
+  else target.appendChild(display);
+  let disposed = false;
+  return {
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      target.replaceChildren();
+    },
+    episodes: () => logger?.list() ?? [],
+  };
+}
+
+export function mountCore(
+  app: AppShape,
+  target: HTMLElement,
+  options: MountOptions & Partial<CoreParts> = {},
+): MountHandle {
+  const running = mountedShapes.get(app);
+  if (running) {
+    rejectViewOptions(options);
+    return running.attach(target, options.served === true);
+  }
+  // Checked before anything starts, so a mount refused here leaves nothing to stop.
+  const bootstrap = options.hydrate ? options.bootstrapEpisode : undefined;
+  if (options.hydrate && !bootstrap) {
+    throw new Error(
+      "mountCore: `hydrate: true` requires `bootstrapEpisode`. Fall back to a `mount` given `served: true` if the snapshot is missing or version-mismatched.",
+    );
+  }
+  // A slot whose initial value threw has no value to start from, so the app does not start, unless
+  // the server's snapshot holds one to start it from instead. A volatile slot takes no entry: a
+  // server whose version does not declare it volatile may still have written one.
+  const snapshot = options.ssrSnapshot;
+  const unbuilt = Object.entries(app.slots).filter(
+    ([name, meta]) =>
+      "thrown" in meta && !(snapshot && !meta.volatile && Object.hasOwn(snapshot, name)),
+  );
+  if (unbuilt.length > 0) return mountUnstartable(target, unbuilt, options);
+  const episode: EpisodeLogger | null = options.episodeLogger ?? null;
+  const onDiagnostic = options.onDiagnostic ? quietSink(options.onDiagnostic) : undefined;
+  const diag = onDiagnostic ? makeReconcileDiag(onDiagnostic, options) : undefined;
+  if (!app.live) {
+    app.live = {};
+    seedSlotDefaults(app.live, app.slots);
+  }
+  if (snapshot) {
+    for (const [k, v] of Object.entries(snapshot)) {
+      if (Object.hasOwn(app.slots, k) && !app.slots[k]?.volatile) putSlot(app.live, k, v);
+    }
+  }
+  if (!("route" in app.live)) {
+    app.live.route = emptyRoute();
+  }
+  // Which root is written to is the page's, and another app may be mounted under another one.
+  const writeOwnStyles = (): void =>
+    useStyleRoot(options.styleRoot ?? document, options.styleHost ?? null);
+  writeOwnStyles();
+  const { routing, motion, theming } = options;
+  (app as MountedApp)._motion = motion;
+  const base = options.base ?? app.base;
+  (app as MountedApp)._base = base;
+  (app as MountedApp)._applyStateStyles = options.applyStateStyles;
+  motion?.ensureStyles(app);
+  const slotValues = app.live;
+
+  const tiles = options.tiles ?? {};
+  const tilePatchers = options.tilePatchers ?? {};
+
+  options.applyAppMeta?.(app);
+  const served = options.hydrate === true || options.served === true;
+  const titlePage = options.titlePages?.(app, served);
+
+  type MountView = {
+    target: HTMLElement;
+    /** The target holds served markup, which the first render replaces. */
+    served: boolean;
+    root: HTMLElement | null;
+    tree: TileNode | null;
+    map: TileElementMap;
+    theme: string | null;
+  };
+  /** What one pass produced: the tree it painted, and what it freshly built. */
+  type PassResult = {
+    tree: TileNode | null;
+    touched: string[];
+    focus: PassFocus | undefined;
+  };
+  const newView = (into: HTMLElement, served: boolean): MountView => ({
+    target: into,
+    served,
+    root: null,
+    tree: null,
+    map: new WeakMap(),
+    theme: null,
+  });
+  const ownView = newView(target, served);
+  const views: MountView[] = [ownView];
+  const tellCaught = (e: unknown, site: string): void => {
+    try {
+      options.onCaughtPanic?.({ message: panicInfo(e, "tile-render").message, tile: site });
+    } catch {
+      // A throwing listener must not cost the fallback.
+    }
+  };
+  const boundaryPanics: RenderPanicSink = (e, site) => {
+    tellCaught(e, site);
+    return recordRenderPanic(episode, e, site, true).episodeId;
+  };
+  const autoFocus = options.startAutoFocus?.(() => disposed);
+  const oweFocus = (passes: readonly PassResult[]): void =>
+    autoFocus?.owe(passes.flatMap(({ focus }) => focus ?? []));
+  const asRun = autoFocus?.asRun ?? ((body: () => void): void => body());
+  const attach = (into: HTMLElement, served: boolean): MountHandle => {
+    const view = newView(into, served);
+    views.push(view);
+    registerAppRoot(into, app);
+    withRenderingApp(app, boundaryPanics, () => {
+      oweFocus([withRenderingView(view.target, () => renderPass(view))]);
+    });
+    autoFocus?.settle();
+    return { dispose: () => disposeView(view), episodes: () => episode?.list() ?? [] };
+  };
+  let lastRenderTouched: string[] = [];
+  let disposed = false;
+  const namedTimers = new Map<string, ReturnType<typeof setInterval>>();
+  const anonTimers: ReturnType<typeof setInterval>[] = [];
+  const syncTileEvents = options.trackTileEvents?.(app, fireLifecycle);
+  const routeEvents = options.routeEvents?.({
+    app,
+    slots: slotValues,
+    applyReducer,
+    reportFailure: reducerFailed,
+  });
+  const render = (panics = boundaryPanics): void => {
+    if (disposed || routeEvents?.handlingError()) return;
+    withRenderingApp(app, panics, () => {
+      const passes: PassResult[] = [];
+      for (let i = 0; i < views.length; i++) {
+        const view = views[i]!;
+        passes.push(withRenderingView(view.target, () => renderPass(view)));
+      }
+      const tree = passes[0]?.tree ?? null;
+      lastRenderTouched = passes.flatMap((pass) => pass.touched);
+      oweFocus(passes);
+      titlePage?.(tree);
+      syncTileEvents?.(tree);
+    });
+    // Once more without them, so no message still names a value no control shows.
+    if (forgetMovedRefusals(app)) render(panics);
+    autoFocus?.settle();
+  };
+  const placeRoot = (view: MountView, dom: HTMLElement): void => {
+    if (view.root) view.target.replaceChild(dom, view.root);
+    else if (view.served && view.target.firstChild) view.target.replaceChildren(dom);
+    else view.target.appendChild(dom);
+  };
+  const renderPass = (view: MountView): PassResult => {
+    const target = view.target;
+    writeOwnStyles();
+    const endPass = autoFocus?.beginPass(view, view.served && !view.root);
+    const focus = snapshotFocus(target);
+    theming?.reapply(app);
+    const theme = resolvedThemeName(app) ?? null;
+    const themeChanged = theme !== view.theme;
+    const repaint = themeChanged && view.tree !== null;
+    view.theme = theme;
+    motion?.setSettling(repaint);
+    if (repaint) forgetRefusedBindsWithin(app, target);
+    let newMap: TileElementMap = new WeakMap();
+    let tileCtx = makeMappingTileCtx(tiles, newMap);
+    let dom: HTMLElement | null = null;
+    let renderedTree: TileNode | null = null;
+    let touched: string[] = [];
+    let panicked = false;
+    const fullRender = (tree: TileNode): HTMLElement => {
+      newMap = new WeakMap();
+      tileCtx = makeMappingTileCtx(tiles, newMap);
+      return tileCtx.render(tree);
+    };
+    try {
+      renderedTree = pickRootTile(app, slotValues);
+      if (view.tree && view.root && !themeChanged) {
+        try {
+          const rec = reconcileTree({
+            oldNode: view.tree,
+            oldEl: view.root,
+            oldMap: view.map,
+            newNode: renderedTree,
+            newMap,
+            ctx: tileCtx,
+            patchers: tilePatchers,
+            reconcileKeyed: options.reconcileKeyed,
+            motion,
+            diag,
+          });
+          dom = rec.el;
+          touched = rec.touched;
+        } catch (reconcileErr) {
+          reportPanic("reconcile", reconcileErr);
+          recordRenderPanic(episode, reconcileErr, "reconcile");
+          dom = fullRender(renderedTree);
+          target.replaceChild(dom, view.root);
+        }
+      } else {
+        dom = tileCtx.render(renderedTree);
+        placeRoot(view, dom);
+      }
+    } catch (e) {
+      reportPanic("render", e);
+      const panic = recordRenderPanic(episode, e, "render");
+      if (!routeEvents?.fireError(panic)) {
+        dom = renderPanicFallback(e);
+        panicked = true;
+      } else {
+        try {
+          renderedTree = pickRootTile(app, slotValues);
+          dom = fullRender(renderedTree);
+        } catch (e2) {
+          reportPanic("render", e2);
+          recordRenderPanic(episode, e2, "render");
+          renderedTree = null;
+          dom = renderPanicFallback(e2);
+          panicked = true;
+        }
+      }
+      placeRoot(view, dom);
+    }
+    motion?.setSettling(false);
+    view.root = dom;
+    view.tree = panicked ? null : renderedTree;
+    view.map = newMap;
+    if (focus) restoreFocus(focus, target);
+    const { path } = slotValues.route as ParsedRoute;
+    return { tree: renderedTree, touched, focus: endPass?.(path) };
+  };
+
+  function fireLifecycle(name: string, payload: Record<string, unknown> = {}): void {
+    const reducers = app.reducers.filter(
+      (r) => r.event.kind === "lifecycle" && r.event.name === name,
+    );
+    const failed: unknown[] = [];
+    for (const r of reducers) collectThrows(failed, () => applyReducer(r, payload));
+    rethrowCollected(`${name} reducers threw`, failed);
+  }
+
+  /** Reports what `r` threw past its body, such as in the dispatch of what it emitted. */
+  function reducerFailed(r: ReducerSpec, e: unknown): void {
+    handleLivePanic(`reducer "${r.name}"`, e, r.name);
+  }
+
+  let inPanicHandler = false;
+
+  // The move whose leave guard is dispatching what it emitted, while one is. A reducer a dispatch
+  // sets off dispatches its own emits for no move, so a `confirm` modal, which opens inside the
+  // dispatch of its emit, can hold a move only when one of that move's guards emitted it.
+  let emittingFor: object | undefined;
+
+  function handleLivePanic(
+    location: string,
+    e: unknown,
+    reducer?: string,
+    envReads?: readonly EnvRead[],
+  ): void {
+    reportPanic(location, e);
+    fireAppError(panicInfo(e, "reducer"), location, {
+      ...(reducer !== undefined ? { name: reducer } : {}),
+      ...(envReads !== undefined && envReads.length > 0 ? { envReads } : {}),
+    });
+  }
+
+  function fireAppError(
+    rec: PanicRecord,
+    location: string,
+    extra: { name?: string; envReads?: readonly EnvRead[] } = {},
+    token?: string,
+  ): void {
+    // Read through `fromLogger`, as a boundary records, so a logger that throws costs the
+    // episode id and not the report.
+    const episodeId = fromLogger(() => episode?.recordPanic({ ...rec, location, ...extra }, token));
+    if (inPanicHandler) return;
+    const handlers = app.reducers.filter(
+      (h) => h.event.kind === "lifecycle" && h.event.name === "app.error",
+    );
+    if (handlers.length === 0) return;
+    const info = userPanicInfo(rec, location, episodeId ?? fromLogger(() => episode?.currentId()));
+    inPanicHandler = true;
+    try {
+      for (const h of handlers) {
+        // A throw past an `app.error` reducer's body, such as the dispatch of what it emitted,
+        // is reported as a panic in its body is: not to `app.error` again, and the other
+        // handlers and whatever reported this failure carry on.
+        const ownFailure = (e: unknown): void => reducerFailed(h, e);
+        try {
+          applyReducer(h, { $event: info }, ownFailure);
+        } catch (e) {
+          ownFailure(e);
+        }
+      }
+    } finally {
+      inPanicHandler = false;
+    }
+  }
+
+  function triggerOfReducer(r: ReducerSpec): { kind: string; target: string } {
+    if (r.event.kind === "ui") {
+      return { kind: `ui.${r.event.ev}`, target: r.selector?.tile ?? r.name };
+    }
+    if (r.event.kind === "effect") {
+      return { kind: `effect.${r.event.outcome}`, target: r.event.effect };
+    }
+    if (r.event.kind === "timer") {
+      return { kind: "timer", target: r.event.name ?? "anonymous" };
+    }
+    return { kind: "lifecycle", target: r.event.name };
+  }
+
+  /**
+   * Run `r` on `payload` inside an episode, opening one when none is open. A panic inside the
+   * body is reported by {@link applyReducerBody}. `escaped`, when given, takes each throw past
+   * the body in turn, while that episode is still open, and then what closing it threw. Without
+   * it they go on to the caller: the one throw, or an `AggregateError` holding each when several
+   * did (see `rethrowCollected`). What the logger threw opening the episode comes first, and the
+   * body runs regardless.
+   */
+  function applyReducer(
+    r: ReducerSpec,
+    payload: Record<string, unknown>,
+    escaped?: (e: unknown) => void,
+    move?: object,
+  ): void {
+    if (disposed) return;
+    asRun(() => runReducer(r, payload, escaped, move));
+  }
+
+  function runReducer(
+    r: ReducerSpec,
+    payload: Record<string, unknown>,
+    escaped: ((e: unknown) => void) | undefined,
+    move: object | undefined,
+  ): void {
+    const thrown: unknown[] = [];
+    let opened = false;
+    if (episode && !episode.hasOpenEpisode()) {
+      const t = triggerOfReducer(r);
+      collectThrows(thrown, () => {
+        episode.beginTrigger({ kind: t.kind, target: t.target, payload });
+      });
+      // A logger can throw after it opened the episode, which this run then still closes.
+      opened = episode.hasOpenEpisode();
+    }
+    const failed: unknown[] = [];
+    const handOn = (e: unknown): void => {
+      if (escaped) escaped(e);
+      else failed.push(e);
+    };
+    try {
+      try {
+        thrown.push(...applyReducerBody(r, payload, move));
+      } catch (e) {
+        thrown.push(e);
+      }
+      for (const e of thrown) handOn(e);
+    } finally {
+      if (opened) {
+        try {
+          episode?.endTrigger();
+        } catch (e) {
+          handOn(e);
+        }
+      }
+    }
+    rethrowCollected(`throws after reducer "${r.name}"`, failed);
+  }
+
+  /**
+   * {@link applyReducer}'s body, minus the episode bracket it runs inside. Once the batch has
+   * committed, each step after it runs whatever the ones before it threw, so a batch is never left
+   * half-applied. What the steps threw is handed back, in order.
+   */
+  function applyReducerBody(
+    r: ReducerSpec,
+    payload: Record<string, unknown>,
+    move?: object,
+  ): unknown[] {
+    const outcome = withEnvRecord(() => r.apply(slotValues, payload));
+    const envReads = outcome.env.reads;
+    if (!outcome.ok) {
+      handleLivePanic(`reducer "${r.name}"`, outcome.error, r.name, envReads);
+      return [];
+    }
+    const result = outcome.value;
+    const refused = refusedWrites(result, app.slots);
+    if (refused.length > 0) {
+      options.reportRejectedBatch?.(r.name, refused, app.slots);
+      episode?.recordReducer(r.name, [], [], envReads);
+      return [];
+    }
+    const { diffs, dirty } = commitSlots(slotValues, result.slots, app.slots);
+    const failed: unknown[] = [];
+    const step = (run: () => void): void => collectThrows(failed, run);
+    step(() =>
+      episode?.recordReducer(
+        r.name,
+        diffs,
+        result.emits.map((e) => e.effect),
+        envReads,
+      ),
+    );
+    const outer = emittingFor;
+    emittingFor = move;
+    effects?.announce(result.emits);
+    try {
+      for (const emit of result.emits) {
+        step(() => {
+          if (!effects) throw new Error(`"${emit.effect}" was emitted in a build without effects`);
+          effects.dispatch(emit);
+        });
+      }
+    } finally {
+      emittingFor = outer;
+    }
+    for (const name of result.stopTimers ?? []) {
+      const h = namedTimers.get(name);
+      if (h !== undefined) {
+        clearInterval(h);
+        namedTimers.delete(name);
+      }
+    }
+    step(() => render());
+    if (dirty.length > 0) {
+      step(() => episode?.recordSignalUpdate(dirty, Array.from(new Set(lastRenderTouched))));
+    }
+    return failed;
+  }
+
+  const effects = options.startEffects?.({
+    app,
+    providers: options.providers,
+    episode,
+    onDiagnostic,
+    applyReducer,
+    asRun,
+    fireAppError,
+  });
+  const navigation =
+    routing &&
+    options.createNavigation?.({
+      app,
+      slots: slotValues,
+      routing,
+      router: routing.createRouter(options.router, options.initialPath, base, app.routes),
+      root: target,
+      fireRouteEvent: routeEvents?.fire,
+      render,
+    });
+  const nav: NavContext = {
+    navigate: (path, replace) => navigation?.navigate(path, replace),
+    back: () => navigation?.back(),
+  };
+  routing?.installNavEffects(app, nav);
+  for (const installer of options.builtins ?? []) installer(app, nav);
+
+  theming?.applyInitial(app);
+
+  const seams = app as MountedApp & { _holdLeave?: HoldLeave; _closeOnDispose?: CloseOnDispose };
+  seams._rerender = render;
+  seams._dispatch = (reducerName, el) => {
+    const r = app.reducers.find((x) => x.name === reducerName);
+    if (!r) return;
+    const wantId = r.selector?.id;
+    if (wantId != null && el.id !== wantId) return;
+    applyReducer(r, { $el: el, $event: el });
+  };
+  seams._prefetch = (reducerName, args, to) => {
+    const r = app.reducers.find((x) => x.name === reducerName);
+    if (!r) return;
+    const syntheticRoute: ParsedRoute = {
+      path: to,
+      pattern: to,
+      params: args,
+      query: {},
+      hash: NONE,
+    };
+    applyReducer(r, { $route: syntheticRoute });
+  };
+  seams._setSlot = (name, value, at, from) => {
+    if (!slotWriteAccepted(app.slots, name, value, at)) return false;
+    const meta = app.slots[name];
+    const before = slotValues[name];
+    slotValues[name] = value;
+    // The write lands and renders even when a hook the journal hands the episode to throws.
+    try {
+      if (from) {
+        const { volatile } = meta ?? {};
+        episode?.recordBind({ ...from, slot: name, path: at, before, after: value, volatile });
+      }
+    } finally {
+      render();
+    }
+    return true;
+  };
+  seams._navigate = (path, replace) => navigation?.navigate(path, !!replace);
+  seams._holdLeave = (close) => navigation?.holdLeave(close, emittingFor);
+  const closeOnDispose = new Set<() => void>();
+  seams._closeOnDispose = (close) => {
+    closeOnDispose.add(close);
+    return () => closeOnDispose.delete(close);
+  };
+  seams._submitHeldBy = submitHeldBy;
+
+  let stopPageEvents: Array<() => void> = [];
+  // What threw resolving the route the app opens on, until it is reported.
+  let unresolved: StartFailure | undefined;
+  try {
+    registerAppRoot(target, app);
+    unresolved = navigation?.start();
+    let lastPanics: RenderPanicSink | undefined;
+    if (bootstrap) {
+      episode?.ingestBootstrap(bootstrap);
+      // No episode is open around the render that ends the mount. A fallback it rebuilds over the
+      // served one names the bootstrap, which already holds that panic's step, so it records none.
+      // One for another panic, as on a route the app has moved to since, does not name it.
+      lastPanics = (e, site) => {
+        if (!holdsCaughtPanic(bootstrap, e, site)) return boundaryPanics(e, site);
+        tellCaught(e, site);
+        return bootstrap.id;
+      };
+      effects?.resume(bootstrap.deferred ?? []);
+    } else {
+      effects?.init();
+    }
+    fireLifecycle("app.start");
+    stopPageEvents = options.listenPageEvents?.(app, fireLifecycle) ?? [];
+    for (const r of app.reducers) {
+      if (r.event.kind === "timer") {
+        const handle = setInterval(() => applyReducer(r, {}), r.event.intervalMs);
+        if (r.event.name !== undefined) namedTimers.set(r.event.name, handle);
+        else anonTimers.push(handle);
+      }
+    }
+    if (navigation) navigation.enterInitial();
+    else if (app.routes && app.routes.length > 0) {
+      routeEvents?.fire("enter", slotValues.route as ParsedRoute, () => true);
+    }
+    autoFocus?.endMount();
+    render(lastPanics);
+    // Reported once the app has rendered its `/404` page, outside any dispatch: an `app.error`
+    // reducer told about it can move the app on from there.
+    if (unresolved) {
+      const { location, thrown } = unresolved;
+      unresolved = undefined;
+      reportPanic(location, thrown);
+      fireAppError(panicInfo(thrown, "route"), location);
+    }
+  } catch (e) {
+    // A mount that throws before then never reaches the page, and no reducer runs on an app it
+    // disposes, so what threw resolving the route is only logged.
+    if (unresolved) {
+      const { location, thrown } = unresolved;
+      collectThrows([], () => reportPanic(location, thrown));
+    }
+    // No handle reaches the caller, so the app must not outlive this throw. A throw stopping it is
+    // only reported, so what reaches the caller is still the mount's own.
+    const stopping: unknown[] = [];
+    collectThrows(stopping, () => disposeView(ownView));
+    for (const thrown of stopping) {
+      collectThrows([], () => reportPanic("disposing the app its mount threw on", thrown));
+    }
+    throw e;
+  }
+  mountedShapes.set(app, { attach });
+  function disposeView(view: MountView): void {
+    const at = views.indexOf(view);
+    if (at === -1) return;
+    views.splice(at, 1);
+    // Each step runs whatever an earlier one threw, so one throw leaves nothing else running.
+    const failed: unknown[] = [];
+    const step = (run: () => void): void => collectThrows(failed, run);
+    step(() => view.target.replaceChildren());
+    step(() => unregisterAppRoot(view.target, app));
+    if (views.length === 0) {
+      disposed = true;
+      mountedShapes.delete(app);
+      step(() => {
+        for (const h of anonTimers) clearInterval(h);
+        for (const h of namedTimers.values()) clearInterval(h);
+        namedTimers.clear();
+      });
+      // A dialog left open would outlive the app, and answering it would still dispatch; a toast's
+      // timer would keep the process alive.
+      for (const close of closeOnDispose) step(close);
+      step(() => navigation?.dispose());
+      for (const stop of stopPageEvents) step(stop);
+      step(() => effects?.dispose());
+      step(() => episode?.endBindRun());
+      step(() => titlePage?.(null));
+    }
+    rethrowCollected("throws disposing the app", failed);
+  }
+  return {
+    dispose: () => disposeView(ownView),
+    episodes: () => episode?.list() ?? [],
+  };
+}

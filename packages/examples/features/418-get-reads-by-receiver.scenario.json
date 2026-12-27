@@ -1,0 +1,50 @@
+{
+  "steps": [
+    {
+      "label": "initial state",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "byKey": { "_tag": "None" },
+          "byIndex": { "_tag": "None" },
+          "total": 0
+        },
+        "domIncludes": ["byKey: None", "byIndex: None", "total: 0"]
+      }
+    },
+    {
+      "label": "look reads key a of the Map and index 1 of the List",
+      "do": { "click": "#look" },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "byKey": { "_tag": "Some", "_0": 3 },
+          "byIndex": { "_tag": "Some", "_0": 20 }
+        },
+        "domIncludes": ["byKey: Some 3", "byIndex: Some 20"]
+      }
+    },
+    {
+      "label": "sum unwraps both Options with a bare .get",
+      "do": { "click": "#sum" },
+      "expect": {
+        "noErrors": true,
+        "state": { "total": 23 },
+        "domIncludes": ["total: 23"]
+      }
+    },
+    {
+      "label": "miss reads a key the Map lacks, which is None",
+      "do": { "click": "#miss" },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "byKey": { "_tag": "None" },
+          "byIndex": { "_tag": "Some", "_0": 20 },
+          "total": 23
+        },
+        "domIncludes": ["byKey: None", "byIndex: Some 20", "total: 23"]
+      }
+    }
+  ]
+}

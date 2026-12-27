@@ -1,8 +1,9 @@
-# Feature (http.md §6.3.1): each value field of app.http has a type, and check
+# Feature: each value field of app.http has a type, and check
 # holds the field to it.
 #
 #   base-url     assignable to Text — a type built on Text (`Url`) included
-#   timeout      assignable to Int, read as milliseconds — a Duration is one
+#   timeout      assignable to Int, read as milliseconds — a Duration is one —
+#                and a literal is from 1 to 2147483647, what a timer holds
 #   credentials  assignable to Text, and a literal is one of omit /
 #                same-origin / include
 #
@@ -29,7 +30,7 @@ tile App = column(LoadBtn, text("quote: " + quote)) {pad: "lg", gap: "md"}
 
 app HttpConfigValueTypes
     caps   = [http.get]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
     http   = {
         base-url:    endpoint,

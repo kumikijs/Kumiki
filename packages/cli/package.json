@@ -51,7 +51,7 @@
     "typecheck": "tsc -p tsconfig.typecheck.json",
     "test": "vitest run",
     "lint": "biome check src test",
-    "kumiki": "tsx src/kumiki.ts"
+    "kumiki": "node src/kumiki.ts"
   },
   "dependencies": {
     "@happy-dom/global-registrator": "catalog:",
@@ -59,13 +59,12 @@
     "@kumikijs/runtime": "workspace:*",
     "@kumikijs/vite": "workspace:*",
     "commander": "^15.0.0",
-    "rolldown": "1.0.3",
     "vite": "catalog:"
   },
   "devDependencies": {
+    "@kumikijs/examples": "workspace:*",
     "@types/node": "catalog:",
     "happy-dom": "catalog:",
-    "tsx": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

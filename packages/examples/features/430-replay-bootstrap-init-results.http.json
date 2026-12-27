@@ -1,0 +1,4 @@
+{
+  "GET /quote/today": { "text": "Stay curious" },
+  "GET /user/me": { "text": "Yui" }
+}

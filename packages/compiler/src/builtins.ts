@@ -1,23 +1,25 @@
-// Single source of truth for the built-in tile registry.
-//
-// The lexer/parser, the typechecker, and codegen each used to keep their own
-// copy of this set. They drifted: the parser/typechecker accepted the full
-// documented set (stdlib §2.3) while codegen implemented only a subset, so a
-// documented tile could pass `check` yet throw `Tile "<name>" not found` at
-// `build` (issue #61). Deriving all three layers from this one module makes
-// that class of drift structurally impossible — a tile listed here must be
-// handled by codegen, or the build fails loudly in CI via the registry test.
-
-import type { TileArg, TileExpr } from "./ast.ts";
+import type { Expr, TileArg, TileExpr, TileProp } from "./ast.ts";
+import { isTileExpr } from "./ast.ts";
 
 /**
- * Every tile the spec documents as built-in (stdlib §2.3). The parser uses this
- * to distinguish built-in tile calls from user-tile references; the typechecker
- * uses it to accept a tile name without a user definition; codegen uses it to
- * route a call to its built-in renderer rather than looking up a user tile.
+ * The input elements of stdlib.md's prop-type table, on which forms.md's common props are typed
+ * (`builtin-props.ts`).
+ * `BUILTIN_TILES` and `TILE_FAMILY` read them from here, so a new input tile cannot leave one out.
  */
+export const INPUT_ELEMENTS = [
+  "button",
+  "input",
+  "textarea",
+  "check",
+  "radio",
+  "select",
+  "slider",
+  "switch",
+  "editable",
+] as const;
+
 export const BUILTIN_TILES = new Set<string>([
-  // §2.3.1 Structural
+  // Structural
   "page",
   "region",
   "row",
@@ -30,32 +32,24 @@ export const BUILTIN_TILES = new Set<string>([
   "panel",
   "divider",
   "scroll",
-  // §2.3.2 Text
+  // Text
   "text",
   "heading",
   "link",
   "code",
   "markdown",
-  // §2.3.3 Media
+  // Media
   "image",
   "icon",
   "video",
-  // §2.3.4 Input
-  "button",
-  "input",
-  "textarea",
-  "check",
-  "radio",
-  "select",
-  "slider",
-  "switch",
-  "editable",
-  // §2.3.5 Forms
+  // Input
+  ...INPUT_ELEMENTS,
+  // Forms
   "form",
   "label",
   "fieldset",
   "error",
-  // §2.3.6 Lists / Tables
+  // Lists / Tables
   "list",
   "list-item",
   "table",
@@ -63,39 +57,132 @@ export const BUILTIN_TILES = new Set<string>([
   "table-body",
   "table-row",
   "table-cell",
-  // §2.3.7 Overlays
+  // Overlays
   "modal",
   "drawer",
   "tooltip",
   "popover",
   "toast",
   "details",
-  // §2.3.8 Feedback
+  // Feedback
   "spinner",
   "progress",
   "skeleton",
-  // §2.3.9 Control
+  // Control
   "route-outlet",
 ]);
 
 /**
- * Whether `name` renders a positional argument only when it is a tile: a
- * builtin that is not a value builtin. Codegen lowers a positional argument of
- * one as a child (`column`, `row`, `card`, …) or not at all (`button`,
- * `progress`, …), and in either case a value there renders nothing — the
- * checker reports it (E0128). A user tile's positional argument is its input,
- * a value.
+ * The builtins codegen renders a positional tile argument of, as a child. Every builtin is one of
+ * three kinds by what it does with a positional argument: a container (here); a value builtin that
+ * reads it as its content (`VALUE_BUILTIN_CONTENT`); or one that renders none, which is either
+ * listed in `SHOWN_IN_PLACE_OF_POSITIONAL` or a value builtin that reads its content from a named
+ * argument (`image` / `icon`, also from `VALUE_BUILTIN_CONTENT`).
  */
+export const CHILD_RENDERING_BUILTINS: ReadonlySet<string> = new Set([
+  "page",
+  "region",
+  "row",
+  "column",
+  "stack",
+  "overlay",
+  "grid",
+  "box",
+  "card",
+  "panel",
+  "scroll",
+  "form",
+  "fieldset",
+  "list",
+  "list-item",
+  "table",
+  "table-head",
+  "table-body",
+  "table-row",
+  "table-cell",
+  "modal",
+  "drawer",
+  "tooltip",
+  "popover",
+  "details",
+]);
+
+// Codegen lowers a builtin's positional arguments into its children exactly when this holds, so
+// what the checker accepts there as a child is what renders.
 export function positionalIsTile(name: string): boolean {
-  return BUILTIN_TILES.has(name) && !VALUE_ARG_BUILTINS.has(name);
+  return CHILD_RENDERING_BUILTINS.has(name);
 }
 
-/**
- * Which runtime feature module (`@kumikijs/runtime/modules/tiles-*.js`)
- * renders each built-in tile (#71). Codegen uses this to import only the
- * families a compiled app touches; the mapping MUST match the runtime's
- * `tiles-*.ts` module contents (a cross-package test pins the two together).
- */
+// A tile's name at a child position is that tile, whatever else shares the name, and so is its
+// call, which the parser reads as an expression unless the name is capitalised or a builtin tile's,
+// whose call is the builtin's: both are the call of the tile with what is written. The checker, the reference graph, the expansion edges and
+// codegen read it through here so they agree.
+export function tileNamedAt<D>(
+  callee: string,
+  arg: TileArg,
+  tileNamed: (name: string) => D | undefined,
+): { readonly call: TileExpr & { kind: "TileCall" }; readonly def: D } | undefined {
+  const v = arg.value;
+  if (arg.name !== undefined || !positionalIsTile(callee)) return undefined;
+  if (isTileExpr(v)) return undefined;
+  const call = callsWritten.get(v) ?? asTileCall(v);
+  if (call) callsWritten.set(v, call);
+  const def = call && tileNamed(call.name);
+  return call && def !== undefined ? { call, def } : undefined;
+}
+
+/** One call to one expression, so that what is said of the call holds wherever it is read again. */
+const callsWritten = new WeakMap<Expr, TileExpr & { kind: "TileCall" }>();
+
+function asTileCall(v: Expr): (TileExpr & { kind: "TileCall" }) | undefined {
+  const call = (name: string, args: readonly Expr[]): TileExpr & { kind: "TileCall" } => ({
+    kind: "TileCall",
+    name,
+    args: args.map((value) => ({ kind: "TileArg", value })),
+    props: [],
+    pos: v.pos,
+  });
+  if (v.kind === "Ref") return call(v.name, []);
+  if (v.kind === "Call") return call(v.callee, v.args);
+  return undefined;
+}
+
+// The parser reads a positional argument as a tile, and a capitalised handler as a tile call, on
+// every builtin that does not read that argument as its value content: a container renders it, and
+// the checker refuses it whole on the rest (E0129), so it has to parse whatever tile it holds.
+export function parsesPositionalAsTile(name: string): boolean {
+  return positionalIsTile(name) || shownInPlaceOfPositional(name) !== undefined;
+}
+
+// The named arguments that render in place of a positional argument, on each builtin that renders
+// none.
+const SHOWN_IN_PLACE_OF_POSITIONAL = {
+  divider: [],
+  video: ["src"],
+  button: ["text"],
+  input: ["bind", "value", "placeholder"],
+  textarea: ["bind", "value", "placeholder"],
+  check: ["label", "bind", "value"],
+  radio: ["label", "bind", "selected"],
+  select: ["options", "bind", "value", "placeholder"],
+  slider: ["bind", "value"],
+  switch: ["bind", "value"],
+  error: ["field"],
+  toast: ["text"],
+  spinner: [],
+  progress: ["value", "max"],
+  skeleton: [],
+  "route-outlet": [],
+} as const satisfies Record<string, readonly string[]>;
+
+export function shownInPlaceOfPositional(name: string): readonly string[] | undefined {
+  const content = contentReading(name);
+  if (content) return content.positional ? undefined : content.named ? [content.named] : [];
+  return Object.hasOwn(SHOWN_IN_PLACE_OF_POSITIONAL, name)
+    ? SHOWN_IN_PLACE_OF_POSITIONAL[name as keyof typeof SHOWN_IN_PLACE_OF_POSITIONAL]
+    : undefined;
+}
+
 export type TileFamily =
   | "layout"
   | "text"
@@ -105,59 +192,69 @@ export type TileFamily =
   | "media"
   | "status";
 
-/**
- * Families whose tiles ship one runtime module EACH, rather than one module
- * for the family (#71).
- *
- * A family is on this list when its tiles are genuinely separate code. `text`
- * is: `link` carries a URL-disposition check, an allowlist and a
- * once-per-target diagnostic, `icon` a theme-override lookup and a size scale,
- * and `heading` is six lines — an app with a heading used to download all of
- * it. `layout` is not, and must not be: of the thirteen kinds mapped to it,
- * twelve are rendered by five functions (`page` and `column` are both
- * `renderFlexColumn`; seven more — `card`, `box`, `panel`, `fieldset`,
- * `stack`, `region`, `scroll` — are all `renderBox`), and the thirteenth,
- * `route-outlet`, has no renderer of its own at all. Splitting it would ship
- * the same bytes under more names.
- *
- * Every kind of a listed family must have its own module, because the module
- * name is derived from the kind (`tiles-text-link`); a cross-package test pins
- * that against what the runtime build emits.
- */
 export const PER_TILE_FAMILIES: readonly TileFamily[] = ["text", "input"];
 
-/**
- * Whether `family` — which may be `undefined`, because `TILE_FAMILY` does not
- * know a user-defined tile — ships one module per tile. A predicate rather
- * than an `includes` call at each site, so the narrowing is written once
- * instead of as a cast at every caller.
- */
 export function isPerTileFamily(family: TileFamily | undefined): family is TileFamily {
   return family !== undefined && PER_TILE_FAMILIES.includes(family);
 }
 
+const importsShared = (tile: string): [string, readonly string[]] => [
+  `tiles-input-${tile}`,
+  ["tiles-input-shared"],
+];
+
 /**
- * The module a per-tile family's tiles import in common, when it has one.
- * Not imported by the generated header — the tile modules reference it
- * relatively — but it has to be COPIED next to them, so it belongs in the
- * module list `kumiki build` ships.
+ * The runtime modules a module imports besides `core` and `stdlib`, which every build has. A build
+ * copies modules by name, so one missing here would ship as a dangling import.
  */
-export const PER_TILE_FAMILY_SHARED: Partial<Record<TileFamily, string>> = {
-  input: "tiles-input-shared",
+export const RUNTIME_MODULE_IMPORTS: Readonly<Record<string, readonly string[]>> = {
+  testkit: ["effects"],
+  "effects-storage": ["effects-decode"],
+  "effects-indexed": ["effects-decode"],
+  "effects-http": ["effects", "effects-decode"],
+  "tiles-text-link": ["router"],
+  ...Object.fromEntries(
+    [
+      "button",
+      "check",
+      "editable",
+      "form",
+      "input",
+      "radio",
+      "select",
+      "slider",
+      "switch",
+      "textarea",
+    ].map(importsShared),
+  ),
 };
 
-/**
- * The module the decoding effect handlers — `effects-storage`,
- * `effects-indexed`, `effects-http` — import in common: the `Decoder.Json(T)`
- * check (http.md §6.1.4). Like {@link PER_TILE_FAMILY_SHARED}, the handlers
- * reference it relatively, so it ships with them without a header import.
- */
-export const EFFECT_HANDLERS_SHARED = "effects-decode";
+/** `modules`, and after them every module they import that is not among them. */
+export function withImportedModules(modules: readonly string[]): string[] {
+  const all = new Set(modules);
+  for (const name of all) for (const needed of RUNTIME_MODULE_IMPORTS[name] ?? []) all.add(needed);
+  return [...all];
+}
 
-/**
- * The runtime module that renders `kind` — `tiles-text-link` for a tile that
- * ships alone, `tiles-layout` for one that ships with its family.
- */
+/** The parts of `mountCore` an app can do without: the export each is handed over as, and its module. */
+export const CORE_PARTS = {
+  startEffects: "effects",
+  createNavigation: "router",
+  startAutoFocus: "auto-focus",
+  motion: "motion",
+  applyStateStyles: "state-styles",
+  listenPageEvents: "page-events",
+  trackTileEvents: "tile-events",
+  routeEvents: "route-events",
+  theming: "core",
+  applyAppMeta: "core",
+  titlePages: "core",
+  reportRejectedBatch: "core",
+  reconcileKeyed: "core",
+} as const;
+
+export type CorePart = keyof typeof CORE_PARTS;
+
 export function tileModule(kind: string): string | undefined {
   const family = TILE_FAMILY[kind];
   if (!family) return undefined;
@@ -177,7 +274,6 @@ export const TILE_FAMILY: Record<string, TileFamily> = {
   panel: "layout",
   divider: "layout",
   scroll: "layout",
-  fieldset: "layout",
   "route-outlet": "layout",
   // tiles-text
   text: "text",
@@ -188,16 +284,9 @@ export const TILE_FAMILY: Record<string, TileFamily> = {
   label: "text",
   icon: "text",
   // tiles-input
-  button: "input",
-  input: "input",
-  textarea: "input",
-  check: "input",
-  radio: "input",
-  select: "input",
-  slider: "input",
-  switch: "input",
+  ...Object.fromEntries(INPUT_ELEMENTS.map((tile) => [tile, "input"] as const)),
   form: "input",
-  editable: "input",
+  fieldset: "input",
   // tiles-collection
   list: "collection",
   "list-item": "collection",
@@ -227,23 +316,6 @@ export const TILE_FAMILY: Record<string, TileFamily> = {
 /** One row of `VALUE_BUILTIN_CONTENT`: where a value builtin reads its content. */
 export type ContentReading = { readonly positional: boolean; readonly named?: string };
 
-/**
- * Where each value builtin reads its content (language.md §1.7.1, stdlib.md
- * §2.3), and so which of the arguments written as content it renders.
- *
- * - `positional`: the first positional argument is the content. A second one
- *   is never rendered.
- * - `named`: the named argument read as the content when no positional one is
- *   written, and never read when one is — `label` / `link` / `editable` take
- *   their label as `text=`, and `image` / `icon`, which read no positional
- *   argument at all, take theirs as `src=` / `name=`.
- *
- * The lowering reads the content through `contentArg`, and the checker reports
- * every argument this table says is dropped (E0129), so what `check` accepts
- * is what renders. A builtin in this table is a value builtin: its positional
- * argument parses as a value, never as a child tile — `heading("Hi")`,
- * `code("const x = 1", lang="ts")`.
- */
 export const VALUE_BUILTIN_CONTENT = {
   text: { positional: true },
   heading: { positional: true },
@@ -263,20 +335,26 @@ export function contentReading(name: string): ContentReading | undefined {
     : undefined;
 }
 
-/**
- * Built-in tiles whose positional argument is a *value* expression rather than
- * a child tile. Everything else treats positional args as child tiles.
- */
 export const VALUE_ARG_BUILTINS: ReadonlySet<string> = new Set(Object.keys(VALUE_BUILTIN_CONTENT));
 
+/** The builtins that read their content from a positional argument, or from `text=` with none. */
+export const TEXT_ARG_BUILTINS: ReadonlySet<string> = new Set(
+  [...VALUE_ARG_BUILTINS].filter((name) => {
+    const reading = contentReading(name);
+    return reading?.positional && reading.named === "text";
+  }),
+);
+
 /**
- * The argument a value builtin renders as its content: its first positional
- * argument when it reads one, else its named content argument; `undefined`
- * when neither is written or `t` is not a value builtin.
+ * Where `t` writes the content it renders: its positional argument where it reads one, else its
+ * named content argument, which is one argument with the `{…}` entry of its name, the entry read
+ * when a call writes both, as for every prop.
  */
-export function contentArg(t: TileExpr & { kind: "TileCall" }): TileArg | undefined {
+export function contentArg(t: TileExpr & { kind: "TileCall" }): TileArg | TileProp | undefined {
   const reading = contentReading(t.name);
   if (!reading) return undefined;
   const positional = reading.positional ? t.args.find((a) => a.name === undefined) : undefined;
-  return positional ?? (reading.named ? t.args.find((a) => a.name === reading.named) : undefined);
+  if (positional || !reading.named) return positional;
+  const named = reading.named;
+  return t.props.find((p) => p.name === named) ?? t.args.find((a) => a.name === named);
 }

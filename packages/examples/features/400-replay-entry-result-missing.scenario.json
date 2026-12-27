@@ -1,0 +1,11 @@
+{
+  "effects": {
+    "fetchUser": [{ "outcome": "ok", "value": { "name": "ada" } }]
+  },
+  "steps": [
+    {
+      "label": "the init effect's result reaches loaded as $1",
+      "expect": { "noErrors": true, "state": { "name": "ada" }, "domIncludes": ["name=ada"] }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "effects": {
+    "loadItem": [{ "outcome": "ok", "value": { "n": 1 } }]
+  },
+  "steps": [
+    {
+      "label": "`.ok` given `{n: 1}` shows it as `{n: 1}`, equal to `{n=1}`",
+      "expect": {
+        "noErrors": true,
+        "state": { "item": "{n: 1}, equal to {n=1}: true" },
+        "domIncludes": ["item: {n: 1}, equal to {n=1}: true"]
+      }
+    }
+  ]
+}

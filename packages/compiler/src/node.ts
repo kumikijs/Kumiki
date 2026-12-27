@@ -1,117 +1,125 @@
-// Node-only helpers for @kumikijs/compiler. Kept out of the main entrypoint so
-// the compiler core stays browser-safe (no node: imports in the barrel).
-
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { parseCapabilityManifest } from "./capabilities.ts";
+import { type CapabilityLookup, parseCapabilityManifest } from "./capabilities.ts";
+import { FILE_MARK, joinFiles } from "./program-files.ts";
 
-/**
- * Reads the prebuilt @kumikijs/runtime bundle from disk. Pass as
- * `compile(source, { bundle: true, readRuntimeBundle: nodeRuntimeBundleReader })`.
- */
-export function nodeRuntimeBundleReader(): string {
-  const require = createRequire(import.meta.url);
-  const runtimeBundlePath = require.resolve("@kumikijs/runtime/bundle");
-  return readFileSync(runtimeBundlePath, "utf8");
+export { parseEpisodeLogText } from "./episode-log.ts";
+export type { CapabilityLookup };
+
+/** Whether `path` is a program in several files: a directory, whose name ends in `.kumiki`. */
+export function isProgramDirectory(path: string): boolean {
+  return (
+    path.endsWith(".kumiki") &&
+    // A bundler's id for a module that is on no disk, which `statSync` throws on.
+    !path.includes("\0") &&
+    statSync(path, { throwIfNoEntry: false })?.isDirectory() === true
+  );
 }
 
 /**
- * Build an `episode-test` reader rooted at the directory containing the
- * source `.kumiki` file. Each `load = "<path>"` is resolved relative to that
- * directory so fixtures live next to the test that uses them, matching how
- * `load` is intuitively read.
+ * Whether a program directory's file at `path`, from the directory, is one of the program: a
+ * `.kumiki` file that is not hidden, as the lock and backup files of editors are.
  */
-export function nodeEpisodeLogReader(kumikiFilePath: string): (relPath: string) => string {
-  const baseDir = dirname(kumikiFilePath);
-  return (relPath: string) => readFileSync(join(baseDir, relPath), "utf8");
+export function isProgramFilePath(path: string): boolean {
+  return path.endsWith(".kumiki") && !path.split("/").some((name) => name.startsWith("."));
 }
 
 /**
- * Parse an episode log file's contents — either a JSON array `[...]` or
- * newline-delimited JSON (one Episode per line, the format `kumiki run
- * --episode-log` writes). Surfaces malformed input as a thrown error so
- * a corrupted fixture can't silently truncate replay.
- *
- * Mirrors the compile-time `parseEpisodeLog` helper in codegen so `kumiki
- * replay` (§10.5.3) and `episode-test` (§8.6) consume logs identically.
+ * The program directories, going by their names, that what is at `path` belongs to: as one of their
+ * files, or as a directory of them that is a program too. The nearest is first.
  */
-export function parseEpisodeLogText(raw: string): unknown[] {
-  const trimmed = raw.trim();
-  if (!trimmed) return [];
-  if (trimmed.startsWith("[")) {
-    const arr = JSON.parse(trimmed);
-    if (!Array.isArray(arr)) throw new Error("episode log: JSON root must be an array");
-    return arr;
-  }
-  const out: unknown[] = [];
-  // Walk the original (non-trimmed) text so the line number we report tracks
-  // the position in the file the user actually opened — leading blank lines
-  // would otherwise shift the count.
-  const lines = raw.split(/\r?\n/);
-  for (let i = 0; i < lines.length; i++) {
-    const s = lines[i]?.trim() ?? "";
-    if (!s) continue;
-    try {
-      out.push(JSON.parse(s));
-    } catch (e) {
-      throw new Error(`episode log: invalid JSON at line ${i + 1}: ${(e as Error).message}`);
-    }
+export function programsAround(path: string): string[] {
+  const out: string[] = [];
+  for (let dir = dirname(path); dirname(dir) !== dir; dir = dirname(dir)) {
+    if (dir.endsWith(".kumiki") && isProgramFilePath(pathFrom(dir, path))) out.push(dir);
   }
   return out;
 }
 
-/** Thrown when a `kumiki.caps.json` exists but is malformed. */
-export class CapabilityManifestError extends Error {}
+const pathFrom = (dir: string, path: string): string => relative(dir, path).split(sep).join("/");
+
+/** The files of the program directory `dir`, at any depth, as paths from it. */
+export function programFilePaths(dir: string): string[] {
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .map((e) => pathFrom(dir, join(e.parentPath, e.name)))
+    .filter(
+      (path) =>
+        isProgramFilePath(path) &&
+        statSync(join(dir, path), { throwIfNoEntry: false })?.isFile() === true,
+    );
+}
+
+/** The text of the program at `path`: a file's, or a program directory's files joined. */
+export function readProgram(path: string): string {
+  if (!isProgramDirectory(path)) {
+    const text = readFileSync(path, "utf8");
+    if (text.startsWith(FILE_MARK)) {
+      throw new Error(`${path} starts with the control character U+001C, which no program does`);
+    }
+    return text;
+  }
+  return joinFiles(
+    programFilePaths(path).map((file) => ({
+      path: file,
+      text: readFileSync(join(path, file), "utf8"),
+    })),
+  );
+}
 
 /**
- * The outcome of one manifest search. A union rather than a record with a
- * nullable field, so "no manifest, but here are some capabilities" is not a
- * value anything can construct or has to consider.
+ * The directory what a program names is found from, such as an episode log or the nearest
+ * `kumiki.caps.json`: the one its files are in.
  */
-export type CapabilityLookup = {
-  /** The directories consulted, nearest first — what a diagnostic reports. */
-  searched: string[];
-} & ({ manifestPath: string; capabilities: string[] } | { manifestPath: null; capabilities: [] });
+function directoryOf(programPath: string): string {
+  return isProgramDirectory(programPath) ? programPath : dirname(programPath);
+}
+
+/** The runtime bundle's file: what `nodeRuntimeBundleReader` reads, and what a module can import. */
+export function nodeRuntimeBundlePath(): string {
+  return createRequire(import.meta.url).resolve("@kumikijs/runtime/bundle");
+}
+
+export function nodeRuntimeBundleReader(): string {
+  return readFileSync(nodeRuntimeBundlePath(), "utf8");
+}
+
+export function nodeEpisodeLogReader(kumikiFilePath: string): (relPath: string) => string {
+  const baseDir = directoryOf(kumikiFilePath);
+  return (relPath: string) => readFileSync(join(baseDir, relPath), "utf8");
+}
+
+/** Thrown when a `kumiki.caps.json` exists but is malformed. */
+export class CapabilityManifestError extends Error {}
 
 /** Where the search stops: a project root has a `package.json`. */
 function isProjectRoot(dir: string): boolean {
   return existsSync(join(dir, "package.json"));
 }
 
-/**
- * Resolve project-registered capabilities for a `.kumiki` file, searching its
- * own directory and then each parent up to (and including) the project root —
- * the nearest directory holding a `package.json`, or the filesystem root when
- * there is none. The nearest manifest wins; the rest are not read.
- *
- * There is deliberately no way to pass a different root. Every tool has to
- * agree about one file: `kumiki dev` serves from the `.kumiki` file's own
- * directory, so a root taken from the host's configuration would have made the
- * dev server read a different manifest than `kumiki check` reads.
- *
- * The walk exists because the manifest registers capabilities for a *project*:
- * a Vite app keeps its sources in `src/` and its config at the root, and a
- * manifest put where the rest of the project's configuration lives was
- * previously ignored without a word.
- *
- * Throws `CapabilityManifestError` (naming the path) when a manifest on the
- * path exists but is malformed — a broken manifest is never silently skipped
- * in favour of one further up.
- */
+function isInProject(dir: string): boolean {
+  const parent = dirname(dir);
+  return isProjectRoot(dir) || (parent !== dir && isInProject(parent));
+}
+
 export function resolveCapabilityManifest(kumikiFilePath: string): CapabilityLookup {
   const searched: string[] = [];
-  let dir = dirname(resolve(kumikiFilePath));
+  const programPath = resolve(kumikiFilePath);
+  const programDirs = [directoryOf(programPath), dirname(programPath)];
+  let dir = directoryOf(programPath);
   for (;;) {
     searched.push(dir);
     const manifestPath = join(dir, "kumiki.caps.json");
     if (existsSync(manifestPath)) {
-      return { capabilities: readManifest(manifestPath), manifestPath, searched };
+      return {
+        capabilities: readManifest(manifestPath),
+        manifestPath,
+        outsideProject: !programDirs.includes(dir) && !isInProject(dir),
+        searched,
+      };
     }
     const parent = dirname(dir);
-    // `parent === dir` is the filesystem root: a `.kumiki` outside any project
-    // still terminates.
     if (isProjectRoot(dir) || parent === dir) {
       return { capabilities: [], manifestPath: null, searched };
     }
@@ -120,9 +128,6 @@ export function resolveCapabilityManifest(kumikiFilePath: string): CapabilityLoo
 }
 
 function readManifest(manifestPath: string): string[] {
-  // Read and parse are separate so an unreadable file (a directory of that
-  // name, a permission error, a delete between the check and the read) is not
-  // reported as invalid JSON.
   let text: string;
   try {
     text = readFileSync(manifestPath, "utf8");
@@ -140,55 +145,21 @@ function readManifest(manifestPath: string): string[] {
   return result.manifest.capabilities;
 }
 
-/**
- * One line saying where a capability lookup got its names, or where it looked
- * and found nothing. What `E0302 unknown-capability` is missing on its own:
- * the fix is a file, and the author cannot see from the code which file the
- * toolchain would read.
- */
-export function describeCapabilitySearch(lookup: CapabilityLookup): string {
-  return lookup.manifestPath === null
-    ? `no kumiki.caps.json found (searched: ${lookup.searched.join(", ")})`
-    : `registered capabilities come from ${lookup.manifestPath}`;
-}
-
-/**
- * The registered capability names for a `.kumiki` file — {@link
- * resolveCapabilityManifest} without the provenance. Pass the result as
- * `compile(src, { capabilities })` / `check(program, { capabilities })`.
- */
 export function resolveCapabilities(kumikiFilePath: string): string[] {
   return resolveCapabilityManifest(kumikiFilePath).capabilities;
 }
 
-/**
- * Resolve `@kumikijs/icons` from the project containing `kumikiFilePath` and
- * return its full `ALL_ICONS` registry (#101). When the package is not
- * installed (or its shape is unexpected) returns `null` — callers fall back
- * to whatever was set via `theme.icons`. Resolution is cached per project root
- * so repeated compiles in a long-lived process (Vite dev server, MCP) don't
- * pay the dynamic-import cost on every transform.
- *
- * Cache lifetime: process. Installing / removing `@kumikijs/icons` while a
- * Vite dev server (or MCP) is running won't be picked up until restart — the
- * trade-off for amortizing the dynamic import across every `.kumiki` save.
- */
 const ICON_REGISTRY_CACHE = new Map<string, Record<string, string> | null>();
 export async function resolveBuiltinIcons(
   kumikiFilePath: string,
 ): Promise<Record<string, string> | null> {
-  const baseDir = dirname(kumikiFilePath);
+  const baseDir = directoryOf(kumikiFilePath);
   if (ICON_REGISTRY_CACHE.has(baseDir)) return ICON_REGISTRY_CACHE.get(baseDir) ?? null;
   let resolved: string;
   try {
     const require = createRequire(join(baseDir, "_"));
     resolved = require.resolve("@kumikijs/icons");
   } catch (e) {
-    // MODULE_NOT_FOUND is the only signal we treat as "genuinely not installed"
-    // — that path is the documented standalone mode (style.md §4.8.3). Any
-    // other resolve failure (broken install, permission, mid-install) gets
-    // reported so a strict-icons run can't masquerade a broken package as a
-    // theme.icons-only domain.
     const code = (e as NodeJS.ErrnoException).code;
     if (code !== "MODULE_NOT_FOUND") {
       console.error(`@kumikijs/icons resolution failed: ${(e as Error).message}`);
@@ -213,9 +184,6 @@ export async function resolveBuiltinIcons(
     ICON_REGISTRY_CACHE.set(baseDir, filtered);
     return filtered;
   } catch (e) {
-    // The package resolved but importing it threw (SyntaxError, missing
-    // transitive dep, ESM/CJS mismatch). Surface to stderr; caching null
-    // prevents repeat retries within the same process.
     console.error(`@kumikijs/icons import failed: ${(e as Error).message}`);
     ICON_REGISTRY_CACHE.set(baseDir, null);
     return null;

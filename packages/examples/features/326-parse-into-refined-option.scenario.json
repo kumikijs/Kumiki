@@ -1,0 +1,45 @@
+{
+  "steps": [
+    {
+      "label": "nothing read yet",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "price": { "_tag": "Some", "_0": 1 },
+          "whole": { "_tag": "None" },
+          "note": "untouched"
+        },
+        "domIncludes": ["price 1", "whole none", "note untouched"]
+      }
+    },
+    {
+      "label": "text Cents refuses reads as None, and the rest of the batch is written",
+      "do": { "click": "#read" },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "price": { "_tag": "None" },
+          "whole": { "_tag": "Some", "_0": -5 },
+          "note": "written"
+        },
+        "domIncludes": ["price none", "whole -5", "note written"]
+      }
+    },
+    {
+      "label": "text Cents takes reads as Some in both",
+      "do": { "fill": "#t", "value": "12" },
+      "expect": { "noErrors": true, "state": { "t": "12" } }
+    },
+    {
+      "do": { "click": "#read" },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "price": { "_tag": "Some", "_0": 12 },
+          "whole": { "_tag": "Some", "_0": 12 }
+        },
+        "domIncludes": ["price 12", "whole 12"]
+      }
+    }
+  ]
+}

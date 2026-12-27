@@ -1,0 +1,20 @@
+{
+  "effects": {
+    "fetchMe": [
+      {
+        "outcome": "err",
+        "value": { "status": 401, "message": "HTTP 401", "body": { "_tag": "None" } }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "label": "the init request's 401 reaches signedOut through app.http's on-401",
+      "expect": {
+        "noErrors": true,
+        "state": { "session": "signed out: HTTP 401" },
+        "domIncludes": ["session=signed out: HTTP 401"]
+      }
+    }
+  ]
+}

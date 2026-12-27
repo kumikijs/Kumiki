@@ -1,12 +1,22 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import type { AppDef, ReducerDef, SlotDef, Statement, TileDef, TypeDef } from "@kumikijs/compiler";
+import type {
+  AppDef,
+  Def,
+  ReducerDef,
+  SlotDef,
+  Statement,
+  TileDef,
+  TypeDef,
+  TypeExpr,
+} from "@kumikijs/compiler";
 import { lex, parse } from "@kumikijs/compiler";
+import { app } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
+import { PRIM_TYPE_NAMES } from "../src/stdlib-types.ts";
 import { tileCall, uiEvent } from "./helpers/ast.ts";
 import { defined } from "./helpers/defined.ts";
 
-const COUNTER_PATH = resolve(__dirname, "../../examples/apps/01-counter/app.kumiki");
+const COUNTER_PATH = app("01-counter");
 
 describe("parser", () => {
   it("parses the counter example end-to-end", () => {
@@ -36,9 +46,6 @@ describe("parser", () => {
     const incOn = uiEvent(incReducer.on);
     expect(incOn.ev).toBe("click");
     expect(incOn.selector.tile).toBe("IncBtn");
-    // `inc` guards its own ceiling, so the body is one `if` whose consequent is
-    // the assignment (the count type is bounded, and a refused write discards
-    // the whole batch — spec/runtime.md §10.3.3).
     expect(incReducer.do).toHaveLength(1);
     const incGuard = incReducer.do[0] as Extract<Statement, { kind: "IfStmt" }>;
     expect(incGuard).toMatchObject({ kind: "IfStmt", cond: { kind: "BinOp", op: "<" } });
@@ -53,7 +60,7 @@ describe("parser", () => {
     const app = byKind("AppDef")[0] as AppDef;
     expect(app.name).toBe("Counter");
     expect(app.caps).toEqual([]);
-    expect(app.routes.map((r) => r.path)).toEqual(["/", "/404"]);
+    expect(app.routes.map((r) => r.path)).toEqual(["/"]);
     expect(app.init).toEqual([]);
 
     const appTile = defined(
@@ -94,9 +101,6 @@ describe("parser", () => {
     const src = `reducer r on=ui.submit(LoginForm#new) do= x := 1`;
     const program = parse(lex(src));
     const r = program.defs[0] as ReducerDef;
-    // `tilePos` points at `LoginForm` itself, not at the `ui.submit(` before
-    // it — `rename` rewrites that span verbatim, so an off-by-one here is a
-    // corrupted file.
     expect(uiEvent(r.on).selector).toEqual({
       tile: "LoginForm",
       id: "new",
@@ -156,10 +160,6 @@ reducer stop on=ui.click(B) do= stop-timer(t)`;
     expect(stmt.name).toBe("t");
   });
 
-  // Closed-set lifecycle events (docs/spec/language.md §1.6.1, lifecycle.md
-  // §7.1). The parser must accept every legal name, encode `tile.mount(X)` /
-  // `route.error("/p")` with their argument so the runtime can match by
-  // identity, and reject unknown variants.
   it("parses the full app.* lifecycle event set", () => {
     const src = `slot s : Bool = false
 reducer aStop    on=app.stop     do= s := true
@@ -208,8 +208,6 @@ reducer onErr on=route.error("/p") do= s := true`;
     expect(r.on.name).toBe('route.error("/p")');
   });
 
-  // Issue #85: nested routes — `sub-routes = {...}` on a tile must be parsed
-  // into TileDef.subRoutes (previously the parser swallowed and discarded it).
   it("stores tile sub-routes on TileDef.subRoutes", () => {
     const src = `tile Layout
   sub-routes = {
@@ -234,15 +232,11 @@ reducer onErr on=route.error("/p") do= s := true`;
         tilePos: { line: 4, col: 28 },
         pathPos: { line: 4, col: 5 },
       },
-      // A `->>` redirect targets a path, not a tile, so there is nothing to
-      // point at and nothing for `rename` to rewrite — the pattern's own
-      // position is still carried, because a duplicate pattern is reported
-      // whether or not its target is a tile.
       { path: "/legacy", tile: ">>/settings", pathPos: { line: 5, col: 5 } },
     ]);
   });
 
-  it("parses `@colors.surface` inside a style block as a TokenRef expression (§4.3)", () => {
+  it("parses `@colors.surface` inside a style block as a TokenRef expression", () => {
     const src = `tile Card = box() {style: {background: @colors.surface}}`;
     const program = parse(lex(src));
     const tile = program.defs[0] as TileDef;
@@ -258,7 +252,7 @@ reducer onErr on=route.error("/p") do= s := true`;
     });
   });
 
-  it("parses nested token paths like `@typography.size.lg` (§4.3)", () => {
+  it("parses nested token paths like `@typography.size.lg`", () => {
     const src = `tile Card = box() {style: {font-size: @typography.size.lg}}`;
     const program = parse(lex(src));
     const tile = program.defs[0] as TileDef;
@@ -303,9 +297,7 @@ reducer bad on=route.bogus("/p") do= s := 1`),
     ).toThrow(/Unknown route lifecycle event/);
   });
 
-  // issue #91 — language.md §1.6.1 lists eight ui-kinds, but ui.key / ui.hover
-  // were never wired into the parser. These two cases lock the parser-side.
-  it("parses ui.key(Tile) event pattern (§1.6.1)", () => {
+  it("parses ui.key(Tile) event pattern", () => {
     const src = `slot k : Text = ""
 reducer onKey on=ui.key(Box) do= k := "hit"
 tile Box = input(bind=k)`;
@@ -316,7 +308,7 @@ tile Box = input(bind=k)`;
     expect(r.on.selector.tile).toBe("Box");
   });
 
-  it("parses ui.hover(Tile) event pattern (§1.6.1)", () => {
+  it("parses ui.hover(Tile) event pattern", () => {
     const src = `slot h : Bool = false
 reducer onHover on=ui.hover(Card) do= h := true
 tile Card = box() {}`;
@@ -327,10 +319,7 @@ tile Card = box() {}`;
     expect(r.on.selector.tile).toBe("Card");
   });
 
-  // issue #122 — §1.6.1 ui.focus / ui.blur were accepted by the parser
-  // alongside ui.key / ui.hover, but never lifted by codegen / runtime.
-  // These cases lock the parser-side so a regression on either kind fails fast.
-  it("parses ui.focus(Tile) event pattern (§1.6.1)", () => {
+  it("parses ui.focus(Tile) event pattern", () => {
     const src = `slot f : Text = ""
 reducer onFocus on=ui.focus(InputX) do= f := "focused"
 tile InputX = input(bind=f)`;
@@ -341,7 +330,7 @@ tile InputX = input(bind=f)`;
     expect(r.on.selector.tile).toBe("InputX");
   });
 
-  it("parses ui.blur(Tile) event pattern (§1.6.1)", () => {
+  it("parses ui.blur(Tile) event pattern", () => {
     const src = `slot b : Int = 0
 reducer onBlur on=ui.blur(InputX) do= b := b + 1
 tile InputX = input(bind=b)`;
@@ -352,10 +341,7 @@ tile InputX = input(bind=b)`;
     expect(r.on.selector.tile).toBe("InputX");
   });
 
-  // issue #91 — language.md §1.9 lists tuple patterns in the grammar.
-  // Tuple values are introduced by `List(T).zip(U)`, so a tuple pattern matches
-  // over a `Tuple(T, U)`-typed value (here, a fn parameter).
-  it("parses a tuple pattern `(x, y)` in a match arm (§1.9)", () => {
+  it("parses a tuple pattern `(x, y)` in a match arm", () => {
     const src = `type Light = Red | Green
 fn f(p: Tuple(Light, Light)) -> Text = match p with
   | (Red, Green) -> "rg"
@@ -375,8 +361,7 @@ fn f(p: Tuple(Light, Light)) -> Text = match p with
     expect(() => parse(lex(src))).toThrow(/Tuple pattern requires at least 2 items/);
   });
 
-  // issue #102 — http.cancel + EffectId.
-  it("parses `let id = emit X(...)` as a LetStmt with an EmitExpr rhs (#102)", () => {
+  it("parses `let id = emit X(...)` as a LetStmt with an EmitExpr rhs", () => {
     const src = `slot id : EffectId = EffectId.none
 effect fetchQuote cap=http.get in=Unit out=Result(Text, HttpError)
 reducer load on=ui.click(Btn) do= let h = emit fetchQuote()
@@ -398,7 +383,7 @@ app A caps=[http.get] routes={"/" -> App, "/404" -> App} init=[]`;
     });
   });
 
-  it("parses `EffectId` as a primitive type and `EffectId.none` as a Call (#102)", () => {
+  it("parses `EffectId` as a primitive type and `EffectId.none` as a Call", () => {
     const src = `slot id : EffectId = EffectId.none
 tile App = text("x")
 app A caps=[] routes={"/" -> App, "/404" -> App} init=[]`;
@@ -406,5 +391,120 @@ app A caps=[] routes={"/" -> App, "/404" -> App} init=[]`;
     const slot = program.defs.find((d) => d.kind === "SlotDef") as SlotDef;
     expect(slot.type).toMatchObject({ kind: "TypePrim", name: "EffectId" });
     expect(slot.init).toMatchObject({ kind: "Call", callee: "EffectId.none" });
+  });
+});
+
+describe("a union alternative", () => {
+  const defOf = (src: string): Def => defined(parse(lex(src)).defs[0], "a def");
+  const typeBody = (src: string) => (defOf(src) as TypeDef).body;
+  const PRIMITIVES = [...PRIM_TYPE_NAMES];
+
+  it.each(PRIMITIVES)("named %s is a nullary variant, first or after another", (p) => {
+    expect(typeBody(`type V = ${p} | Name | Size`)).toEqual({
+      kind: "TypeUnion",
+      variants: [
+        { name: p, payloads: [], pos: { line: 1, col: 10 } },
+        { name: "Name", payloads: [], pos: { line: 1, col: 13 + p.length } },
+        { name: "Size", payloads: [], pos: { line: 1, col: 20 + p.length } },
+      ],
+      pos: { line: 1, col: 10 },
+    });
+    expect(typeBody(`type V = Name | ${p} | Size`)).toMatchObject({
+      kind: "TypeUnion",
+      variants: [
+        { name: "Name", payloads: [] },
+        { name: p, payloads: [] },
+        { name: "Size", payloads: [] },
+      ],
+    });
+    expect(typeBody(`type V = Name | Size | ${p}`)).toMatchObject({
+      kind: "TypeUnion",
+      variants: [{ name: "Name" }, { name: "Size" }, { name: p, payloads: [] }],
+    });
+  });
+
+  it("is a variant in a union whose every alternative is a primitive's name", () => {
+    expect(typeBody(`type P = Int | Text`)).toMatchObject({
+      kind: "TypeUnion",
+      variants: [
+        { name: "Int", payloads: [] },
+        { name: "Text", payloads: [] },
+      ],
+    });
+  });
+
+  it("a primitive's name read as a type stays the primitive", () => {
+    expect(typeBody(`type T = Time`)).toMatchObject({ kind: "TypePrim", name: "Time" });
+    expect(typeBody(`type V = Blank | Text(Text)`)).toMatchObject({
+      kind: "TypeUnion",
+      variants: [
+        { name: "Blank", payloads: [] },
+        { name: "Text", payloads: [{ kind: "TypePrim", name: "Text" }] },
+      ],
+    });
+    expect(typeBody(`type R = {t: Time, xs: List(Text)}`)).toMatchObject({
+      kind: "TypeRecord",
+      fields: [
+        { name: "t", type: { kind: "TypePrim", name: "Time" } },
+        { name: "xs", type: { kind: "TypeApp", name: "List", args: [{ kind: "TypePrim" }] } },
+      ],
+    });
+  });
+
+  const pick = <K extends Def["kind"]>(d: Def, kind: K): Extract<Def, { kind: K }> => {
+    expect(d.kind).toBe(kind);
+    return d as Extract<Def, { kind: K }>;
+  };
+  const arg = (t: TypeExpr): TypeExpr =>
+    t.kind === "TypeApp" ? defined(t.args[0], "a type argument") : t;
+  const field = (t: TypeExpr): TypeExpr =>
+    t.kind === "TypeRecord" ? defined(t.fields[0], "a field").type : t;
+  const POSITIONS: [string, (t: string) => string, (d: Def) => TypeExpr][] = [
+    ["a slot's type", (t) => `slot s : ${t} = Other`, (d) => pick(d, "SlotDef").type],
+    [
+      "a fn parameter",
+      (t) => `fn f(x: ${t}) -> Int = 1`,
+      (d) => defined(pick(d, "FnDef").params[0], "a parameter").type,
+    ],
+    [
+      "a fn result",
+      (t) => `fn f(x: Int) -> ${t} = Other`,
+      (d) => defined(pick(d, "FnDef").ret, "a result"),
+    ],
+    ["a record field", (t) => `type R = {t: ${t}}`, (d) => field(pick(d, "TypeDef").body)],
+    ["a type argument", (t) => `slot s : Option(${t}) = None`, (d) => arg(pick(d, "SlotDef").type)],
+    [
+      "an effect's in=",
+      (t) =>
+        `effect e cap=log.write in=${t} out=Result(Unit, Text) map-request={level: "info", message: "m"}`,
+      (d) => pick(d, "EffectDef").inType,
+    ],
+  ];
+
+  it.each(POSITIONS)("is a variant in a union written as %s", (_, write, typeAt) => {
+    expect(typeAt(defOf(write("Time | Other")))).toMatchObject({
+      kind: "TypeUnion",
+      variants: [
+        { name: "Time", payloads: [] },
+        { name: "Other", payloads: [] },
+      ],
+    });
+  });
+
+  it.each(POSITIONS)("stays the primitive written alone as %s", (_, write, typeAt) => {
+    expect(typeAt(defOf(write("Time")))).toMatchObject({ kind: "TypePrim", name: "Time" });
+  });
+
+  it.each([
+    ["a record", `type V = A | {x: Int}`, 14, /not a record/],
+    ["a record, first", `type V = {x: Int} | A`, 10, /not a record/],
+    ["a nominal type", `type V = A | nominal Int`, 14, /not a `nominal` type/],
+    ["a refinement", `type V = A | B where nonempty`, 14, /not a refinement/],
+  ])("is refused as %s, saying what the alternative is", (_label, src, col, why) => {
+    expect(() => parse(lex(src))).toThrow(
+      /Unsupported variant form: a variant is a name, optionally with a payload/,
+    );
+    expect(() => parse(lex(src))).toThrow(why);
+    expect(() => parse(lex(src))).toThrow(new RegExp(`at 1:${col}:`));
   });
 });

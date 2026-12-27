@@ -1,12 +1,12 @@
-# Feature (forms.md §5.1.1, §5.5.2): `check` / `switch` bind a `Bool`, and
-# `radio(group=…, bind=…, value=V)` binds one variant of a union — the box
-# shows the slot, and ticking it writes the slot back. The radios start on
-# `Done`, not the first variant, so the selection is read from the slot.
-# Before this, all three passed `kumiki check` and dropped the bind: every box
-# rendered unticked and clicking one wrote nothing.
+# Feature: `check` / `switch` bind a `Bool`, and
+# `radio(group=…, bind=…, value=V)` binds one variant of a union — the box shows
+# the slot, and ticking it writes the slot back. The radios start on `Done`, not
+# the first variant, so the selection is read from the slot. Before this, all
+# three passed `kumiki check` and dropped the bind: every box rendered unticked
+# and clicking one wrote nothing.
 #
-# `prefs` binds the same two kinds through a path into a record (`bind=
-# prefs.news`), which writes the one field and leaves the other alone.
+# `prefs` binds the same two kinds through a path into a record
+# (`bind=prefs.news`), which writes the one field and leaves the other alone.
 #
 # The write-back runs before the control's own `onClick` / `onChange`, so a
 # handler reads the slot already written: `check(bind=agreed, onClick=r)`
@@ -32,13 +32,13 @@ reducer reset
         filter := Done
         prefs := {news: false, size: Large}
 
-tile NewsCheck = check(bind=prefs.news, onClick=noteNews) {id: "news"}
+tile NewsCheck = check(bind=prefs.news, onClick=noteNews, aria-label="News") {id: "news"}
 
 reducer noteNews on=ui.click(NewsCheck) do= seen := prefs.news
 
 tile App = column(
-    check(bind=agreed) {id: "agree"},
-    switch(bind=lit) {id: "sw"},
+    check(bind=agreed, aria-label="Agree") {id: "agree"},
+    switch(bind=lit, aria-label="Light") {id: "sw"},
     radio(group="filter", bind=filter, value=All)    {label: "All", id: "rAll"},
     radio(group="filter", bind=filter, value=Active) {label: "Active", id: "rActive"},
     radio(group="filter", bind=filter, value=Done)   {label: "Done", id: "rDone"},
@@ -54,5 +54,5 @@ tile App = column(
 
 app ToggleBind
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

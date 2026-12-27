@@ -1,10 +1,6 @@
-// `kumiki replay` — replay a recorded episode log against a compiled .kumiki
-// app and print the per-step trace (spec/runtime.md §10.5.3). The runtime's
-// `replayEpisodes` (testkit.ts) does the actual reducer/effect mechanics; this
-// module is the CLI surface: argv parsing, log loading, formatter, exit codes.
-
 import { readFileSync } from "node:fs";
-import { parseEpisodeLogText } from "@kumikijs/compiler/node";
+import type { RegisteredCapabilities } from "@kumikijs/compiler";
+import { parseEpisodeLogText, readProgram } from "@kumikijs/compiler/node";
 import {
   type EnvDrift,
   type EpisodeLogEntry,
@@ -12,7 +8,8 @@ import {
   type ReplayEvent,
   replayEpisodes,
 } from "@kumikijs/runtime";
-import { ensureDom, loadApp } from "./smoke.ts";
+import { compileForLoad, ensureDom, printWarnings } from "./load.ts";
+import { messageOf } from "./text.ts";
 
 export type ReplayCmdOptions = {
   fromLog: string;
@@ -23,16 +20,6 @@ export type ReplayCmdOptions = {
   untilStep?: number;
 };
 
-/**
- * Parse one `--mock 'name: spec'` argument into a policy entry.
- *
- * Grammar:
- *   <effect-name> ':' ('from-log' | 'ignore' | 'ok(' <json>? ')' | 'err(' <json>? ')')
- *
- * `ok(...)` / `err(...)` values are parsed as JSON — spec §8.5's literal
- * mock values (`ok({id: "u1"})` etc.) are JSON-compatible when written with
- * double-quoted keys, which is the format CLI users naturally type.
- */
 export function parseMockArg(arg: string): { effect: string; policy: EpisodeMockPolicy } {
   const sep = arg.indexOf(":");
   if (sep === -1) {
@@ -53,22 +40,21 @@ export function parseMockArg(arg: string): { effect: string; policy: EpisodeMock
   }
   const outcome = call[1] as "ok" | "err";
   const payload = call[2]?.trim() ?? "";
-  let value: unknown = null;
-  if (payload !== "") {
-    try {
-      value = JSON.parse(payload);
-    } catch (e) {
-      throw new Error(`invalid --mock '${arg}': value is not valid JSON — ${(e as Error).message}`);
-    }
+  // A test's mock refuses this too (E0213): the reducer would get a value nobody wrote.
+  if (payload === "") {
+    throw new Error(
+      `invalid --mock '${arg}': an outcome takes exactly one JSON value; write ${outcome}(null) for null`,
+    );
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(payload);
+  } catch (e) {
+    throw new Error(`invalid --mock '${arg}': value is not valid JSON — ${messageOf(e)}`);
   }
   return { effect: name, policy: { policy: "fixed", outcome, value } };
 }
 
-/**
- * The non-zero halves of one step's environment-read drift, as a trailing
- * `(env: ...)` note. Every count is a way the replayed body and the recorded
- * one disagreed about what the environment said.
- */
 function formatEnvDrift(env: EnvDrift): string {
   const parts: string[] = [];
   if (env.live > 0) parts.push(`${env.live} read live`);
@@ -85,11 +71,6 @@ function jsonOrNull(v: unknown): string {
   }
 }
 
-/**
- * Split an `Error.stack` string into indented continuation lines for the
- * `[panic]` block. V8-style stacks include the message on the first line
- * ("Error: boom\n    at ..."); strip it so the header is not duplicated.
- */
 function formatStackForReplay(stack: string, message: string, indent: string): string[] {
   const raw = stack.split("\n");
   const trimmed =
@@ -103,27 +84,44 @@ function formatStackForReplay(stack: string, message: string, indent: string): s
   return out;
 }
 
+/** How the trace says a recorded failure no longer reaches the status handler it ran. */
+function noLongerRouted({ effect, reducer }: { effect: string; reducer: string }): string {
+  return `recorded result of ${effect} is no longer routed to ${reducer}`;
+}
+
 export function formatEvent(ev: ReplayEvent): string | null {
   switch (ev.kind) {
     case "episode-start": {
       const target = ev.trigger.target ? ` on ${ev.trigger.target}` : "";
-      // The log lost the entry reducer's value (§10.5.3); said here so the
-      // panic that follows does not read as a bug in the reducer.
       const missing = ev.entryResultMissing
         ? `  (no recorded result for ${ev.entryResultMissing})`
         : "";
-      return `episode ${ev.episodeId} — ${ev.trigger.kind}${target}${missing}`;
+      const unrouted = ev.entryResultUnrouted
+        ? `  (${noLongerRouted(ev.entryResultUnrouted)})`
+        : "";
+      const initMissing = ev.initResultsMissing
+        ? `  (no recorded result for app.init ${ev.initResultsMissing.join(", ")})`
+        : "";
+      // Nothing follows this line, so it says why rather than reading as an episode that did nothing.
+      const skipped = ev.entryReducerMissing
+        ? `  (not replayed: ${ev.entryReducerMissing.message})`
+        : "";
+      return `episode ${ev.episodeId} — ${ev.trigger.kind}${target}${missing}${unrouted}${initMissing}${skipped}`;
     }
     case "reducer": {
       const diffs = ev.slotDiffs
         .map((d) => `${d.name}: ${jsonOrNull(d.before)} -> ${jsonOrNull(d.after)}`)
         .join(", ");
-      // Provenance for the environment reads, on the steps that had any drift
-      // (§10.5.3). Without it the trace shows a value and says nothing about
-      // whether it came from the log or from this machine's clock — and a
-      // reducer that read live is exactly the one the replay did not reproduce.
       const env = ev.env ? `  (env: ${formatEnvDrift(ev.env)})` : "";
       return `  [reducer] ${ev.name}${diffs ? `  ${diffs}` : ""}${env}`;
+    }
+    case "bind": {
+      const diffs = ev.slotDiffs
+        .map((d) => `${d.name}: ${jsonOrNull(d.before)} -> ${jsonOrNull(d.after)}`)
+        .join(", ");
+      const refused = ev.refused ? `(refused ${jsonOrNull(ev.value)})` : "";
+      const said = [diffs, refused].filter((part) => part !== "").join("  ");
+      return `  [bind] ${ev.name}${said ? `  ${said}` : ""}`;
     }
     case "effect-start":
       return `  [effect-start] ${ev.name}(${jsonOrNull(ev.args)})`;
@@ -131,15 +129,17 @@ export function formatEvent(ev: ReplayEvent): string | null {
       if (ev.source === "ignored") {
         return `  [effect-end] ${ev.name} (ignored)`;
       }
+      if (ev.source === "missing") {
+        return `  [effect-end] ${ev.name} (no recorded result left)`;
+      }
       const tag = ev.source === "from-log" ? "" : ` (mock:${ev.source})`;
       return `  [effect-end] ${ev.name} ${ev.outcome} = ${jsonOrNull(ev.value)}${tag}`;
     }
+    case "effect-cancel":
+      return `  [effect-cancel] ${ev.name}`;
     case "signal-update":
       return `  [signal-update] dirty=[${ev.dirty.join(",")}]`;
     case "panic": {
-      // Expose stack + Error.cause chain so the operator can trace the root
-      // cause without opening devtools. Fields are optional — an older log
-      // with only `message` prints unchanged.
       const cat = ev.category ? `:${ev.category}` : "";
       const loc = ev.location ? `  ${ev.location}` : "";
       const lines: string[] = [`  [panic${cat}] ${ev.message}${loc}`];
@@ -158,31 +158,39 @@ export function formatEvent(ev: ReplayEvent): string | null {
       }
       return lines.join("\n");
     }
-    case "episode-end":
-      return null;
+    case "episode-end": {
+      // A cut chain's slots are not where it would have ended, so the trace says where it stopped.
+      const cut = ev.chainCut ? [`  (${ev.chainCut.message})`] : [];
+      const notReplayed = ev.initResultsNotReplayed
+        ? [`  (app.init results not replayed: ${ev.initResultsNotReplayed.join(", ")})`]
+        : [];
+      const unrendered = (ev.renderPanics ?? []).map(
+        (p) =>
+          `  (recorded render panic at ${p.at}${p.handled ? ", caught by an error-boundary" : ""}, not replayed: ${p.message})`,
+      );
+      const unrouted = (ev.resultsUnrouted ?? []).map((u) => `  (${noLongerRouted(u)})`);
+      const lines = [...cut, ...unrendered, ...notReplayed, ...unrouted];
+      return lines.length > 0 ? lines.join("\n") : null;
+    }
   }
 }
 
-/**
- * CLI entry: load the .kumiki app, load the episode log, optionally filter to
- * one `<episode-id>`, replay through `replayEpisodes`, and stream the per-step
- * trace. Exits 1 if any panic / unhandled effect error surfaced during replay.
- */
 export async function replayCmd(
   kumikiPath: string,
-  capabilities: string[],
+  capabilities: RegisteredCapabilities,
   opts: ReplayCmdOptions,
 ): Promise<void> {
   await ensureDom();
-  const source = readFileSync(kumikiPath, "utf8");
-  const app = await loadApp(source, capabilities, { sourcePath: kumikiPath });
+  const source = readProgram(kumikiPath);
+  const { app, warnings } = await compileForLoad(source, capabilities, { sourcePath: kumikiPath });
+  printWarnings(source, warnings);
 
   const raw = readFileSync(opts.fromLog, "utf8");
   let parsed: EpisodeLogEntry[];
   try {
     parsed = parseEpisodeLogText(raw) as EpisodeLogEntry[];
   } catch (e) {
-    console.error(`invalid episode log '${opts.fromLog}': ${(e as Error).message}`);
+    console.error(`invalid episode log '${opts.fromLog}': ${messageOf(e)}`);
     process.exit(1);
   }
 
@@ -195,10 +203,15 @@ export async function replayCmd(
     }
   }
 
-  // Stream each step as the executor emits it — keeps `--until-step` output
-  // useful as a live trace and matches spec §10.5.3's "streams" wording.
   const report = replayEpisodes({
-    app: { live: app.live, slots: app.slots, reducers: app.reducers },
+    app: {
+      live: app.live,
+      slots: app.slots,
+      reducers: app.reducers,
+      effects: app.effects,
+      caps: app.caps,
+      http: app.http,
+    },
     episodes,
     mocks: opts.mocks,
     ...(opts.untilStep !== undefined ? { untilStep: opts.untilStep } : {}),
@@ -212,8 +225,6 @@ export async function replayCmd(
   console.log(`final slots: ${jsonOrNull(report.finalSlots)}`);
   const drift = report.envDrift;
   if (drift.live > 0 || drift.unused > 0 || drift.malformed > 0) {
-    // Named at the end as well as per-step, because the summary is what says
-    // whether this run reproduced the recorded one at all.
     console.log(`environment reads: ${formatEnvDrift(drift)}`);
   }
   if (report.entryResultsMissing.length > 0) {
@@ -222,10 +233,39 @@ export async function replayCmd(
       .join(", ");
     console.log(`entry results missing: ${formatted}`);
   }
+  if (report.initResultsMissing.length > 0) {
+    const formatted = report.initResultsMissing
+      .map((m) => `${m.episodeId}: ${m.effect}`)
+      .join(", ");
+    console.log(`app.init results missing: ${formatted}`);
+  }
+  if (report.initResultsNotReplayed.length > 0) {
+    const formatted = report.initResultsNotReplayed
+      .map((m) => `${m.episodeId}: ${m.result}`)
+      .join(", ");
+    console.log(`app.init results not replayed: ${formatted}`);
+  }
+  if (report.resultsUnrouted.length > 0) {
+    const formatted = report.resultsUnrouted
+      .map((u) => `${u.episodeId}: ${u.effect} to ${u.reducer}`)
+      .join(", ");
+    console.log(`results no longer routed: ${formatted}`);
+  }
+  if (report.fromLogResultsMissing.length > 0) {
+    const formatted = report.fromLogResultsMissing
+      .map((m) => `${m.episodeId}: ${m.effect}`)
+      .join(", ");
+    console.log(`from-log results missing: ${formatted}`);
+  }
   if (report.stoppedAt !== null) {
     console.log(`(stopped at step ${report.stoppedAt})`);
   }
-  console.log(`\n${episodes.length} episode(s) replayed`);
+  const notReplayed = report.entryReducersMissing;
+  console.log(`\n${report.replayed} episode(s) replayed`);
+  if (notReplayed.length > 0) {
+    const formatted = notReplayed.map((m) => `${m.episodeId}: ${m.message}`).join("; ");
+    console.error(`not replayed: ${formatted}`);
+  }
   if (report.panics.length > 0) {
     console.error(`panics: ${report.panics.map((p) => `${p.episodeId}: ${p.message}`).join("; ")}`);
   }
@@ -233,5 +273,18 @@ export async function replayCmd(
     const formatted = report.unhandledErrors.map((u) => `${u.episodeId}: ${u.effect}`).join(", ");
     console.error(`unhandled effect errors: ${formatted}`);
   }
-  if (report.panics.length > 0 || report.unhandledErrors.length > 0) process.exit(1);
+  if (report.chainsCut.length > 0) {
+    const formatted = report.chainsCut.map((c) => `${c.episodeId}: ${c.message}`).join("; ");
+    console.error(`chains cut: ${formatted}`);
+  }
+  if (
+    report.panics.length > 0 ||
+    report.unhandledErrors.length > 0 ||
+    notReplayed.length > 0 ||
+    report.chainsCut.length > 0
+  ) {
+    // Not `process.exit`: that drops what a pipe has not yet taken of a long trace, its last
+    // lines and the final slots among it.
+    process.exitCode = 1;
+  }
 }

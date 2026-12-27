@@ -1,0 +1,82 @@
+{
+  "effects": {
+    "loadIssues": [
+      {
+        "outcome": "ok",
+        "value": {
+          "_tag": "None"
+        }
+      }
+    ],
+    "loadComments": [
+      {
+        "outcome": "ok",
+        "value": {
+          "_tag": "None"
+        }
+      }
+    ]
+  },
+  "defaultEffect": {
+    "outcome": "ok",
+    "value": {
+      "_tag": "None"
+    }
+  },
+  "steps": [
+    {
+      "do": {
+        "navigate": "/new"
+      }
+    },
+    {
+      "do": {
+        "fill": "#new-title",
+        "value": "Login fails"
+      }
+    },
+    {
+      "do": {
+        "fill": "#new-tags",
+        "value": "bug, auth"
+      }
+    },
+    {
+      "do": {
+        "clickText": "Create issue"
+      }
+    },
+    {
+      "do": {
+        "clickText": "Back"
+      }
+    },
+    {
+      "label": "the issue has both tags",
+      "do": {
+        "clickText": "Login fails"
+      },
+      "expect": {
+        "domIncludes": ["bug", "auth"]
+      }
+    },
+    {
+      "label": "removing one tag leaves the other",
+      "do": {
+        "clickText": "Remove tag"
+      },
+      "expect": {
+        "domIncludes": ["Remove tag"]
+      }
+    },
+    {
+      "label": "and removing that leaves none",
+      "do": {
+        "clickText": "Remove tag"
+      },
+      "expect": {
+        "domExcludes": ["Remove tag"]
+      }
+    }
+  ]
+}

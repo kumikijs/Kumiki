@@ -1,0 +1,82 @@
+# The page that creates a task.
+
+type DraftTask = {
+    title: Text,
+    description: Text,
+    priority: Priority,
+    assignee: Text,
+    tags: Text,
+    dueDate: Text
+}
+
+slot draftTask : DraftTask = {title: "", description: "", priority: Med, assignee: "", tags: "", dueDate: ""}
+
+reducer createTask
+    on=ui.submit(NewTaskForm)
+    do= match routeProjectId(route) with
+            | None      -> ()
+            | Some(pid) -> let tid = TaskId.fresh()
+                           tasks[tid] := {
+                               id: tid,
+                               projectId: pid,
+                               title: draftTask.title,
+                               description: draftTask.description,
+                               status: Backlog,
+                               priority: draftTask.priority,
+                               assignee: draftTask.assignee,
+                               dueDate: parseDueDate(draftTask.dueDate),
+                               tags: parseTags(draftTask.tags),
+                               parentTaskId: None,
+                               createdAt: now,
+                               updatedAt: now
+                           }
+                           draftTask := {title: "", description: "", priority: Med, assignee: "", tags: "", dueDate: ""}
+                           emit saveTasks(tasks)
+                           emit navigate({path: "/projects/" + pid.show + "/tasks/" + tid.show, params: {}, query: {}})
+
+reducer onEnterNewTask
+    on=route.enter("/projects/:id/new-task")
+    do= draftTask := {title: "", description: "", priority: Med, assignee: "", tags: "", dueDate: ""}
+
+tile NewTaskTitleInput       = input(bind=draftTask.title, placeholder="Task title", id="task-title", required=true)
+tile NewTaskDescriptionInput = textarea(bind=draftTask.description, placeholder="Description", rows=4, id="task-desc")
+tile NewTaskPrioritySelect   = select(bind=draftTask.priority, options=priorityOptions(), placeholder="Priority", id="task-priority")
+tile NewTaskAssigneeInput    = input(bind=draftTask.assignee, placeholder="Assignee", id="task-assignee")
+tile NewTaskTagsInput        = input(bind=draftTask.tags, placeholder="Comma-separated tags", id="task-tags")
+tile NewTaskDueDateInput     = input(bind=draftTask.dueDate, type="date", id="task-due")
+
+tile NewTaskForm
+    = form(
+        column(
+          label(text="Title") {for: "task-title"},
+          NewTaskTitleInput,
+          label(text="Description") {for: "task-desc"},
+          NewTaskDescriptionInput,
+          label(text="Priority") {for: "task-priority"},
+          NewTaskPrioritySelect,
+          label(text="Assignee") {for: "task-assignee"},
+          NewTaskAssigneeInput,
+          label(text="Tags") {for: "task-tags"},
+          NewTaskTagsInput,
+          label(text="Due date") {for: "task-due"},
+          NewTaskDueDateInput,
+          row(
+            button(text="Create task", type="submit") {bg: "primary"},
+            link(to="/projects/" + route.params.get-or("id", "")) {text: "Cancel"}
+          ) {gap: "sm"}
+        ) {gap: "sm"}
+      ) {pad: "md", bg: "surface", radius: "md"}
+
+tile NewTaskPage
+    = page(
+        TopNav,
+        column(
+          match currentProject(route, projects) with
+            | None    -> ProjectNotFound
+            | Some(p) -> column(
+                          link(to="/projects/" + p.id.show) {text: "< Back to " + p.name, color: "muted", size: "sm"},
+                          heading("New task in " + p.name) {size: "xl"},
+                          NewTaskForm
+                        ) {gap: "md"}
+        ) {pad: "lg", gap: "md", max-w: 720}
+      )

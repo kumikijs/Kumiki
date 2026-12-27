@@ -1,0 +1,91 @@
+{
+  "steps": [
+    {
+      "label": "initial state",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "level": {
+            "_tag": "Some",
+            "_0": 2
+          },
+          "shade": {
+            "_tag": "None"
+          },
+          "fallback": {
+            "_tag": "None"
+          },
+          "ratio": {
+            "_tag": "None"
+          }
+        },
+        "domIncludes": ["shade: None", "fallback: None"]
+      }
+    },
+    {
+      "label": "paint maps the union's payload into a union and into an Option, and the literal into a Float",
+      "do": {
+        "click": "#paint"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "shade": {
+            "_tag": "Some",
+            "_0": {
+              "_tag": "Blue",
+              "_0": 2
+            }
+          },
+          "fallback": {
+            "_tag": "Some",
+            "_0": {
+              "_tag": "Blue",
+              "_0": 2
+            }
+          },
+          "ratio": {
+            "_tag": "Some",
+            "_0": 9007199254740992
+          }
+        },
+        "domIncludes": ["shade: Some Blue 2", "fallback: Some Blue 2"]
+      }
+    },
+    {
+      "label": "clear sets level to None",
+      "do": {
+        "click": "#clear"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "level": {
+            "_tag": "None"
+          }
+        }
+      }
+    },
+    {
+      "label": "on None, paint sets shade, fallback and ratio to None",
+      "do": {
+        "click": "#paint"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "shade": {
+            "_tag": "None"
+          },
+          "fallback": {
+            "_tag": "None"
+          },
+          "ratio": {
+            "_tag": "None"
+          }
+        },
+        "domIncludes": ["shade: None", "fallback: None"]
+      }
+    }
+  ]
+}

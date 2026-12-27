@@ -1,19 +1,5 @@
-// Outbound ecosystem seam: wrap a compiled Kumiki app as a custom element so it
-// drops into any host page or framework (React/Vue/Svelte/plain HTML) as a
-// standard Web Component. The element owns the mount lifecycle and bridges the
-// host both ways:
-//   - inbound  (host → app): set slot values via attributes or imperative methods
-//   - outbound (app → host): custom-capability effects surface as host providers
-//                            (callbacks) and/or DOM CustomEvents
-//
-// It renders into the element's light DOM (not a shadow root) because the runtime
-// injects theme + motion styles into the document; a shadow root would not see
-// them. Style isolation via shadow DOM is a deliberate follow-on.
-//
-// A compiled app module is single-instance — its render closures bind to that
-// module's live state — so define one tag per imported app module. Multiple
-// independent instances require importing the app module more than once.
-
+import { collectThrows, rethrowCollected } from "./core/collect-throws.ts";
+import { slotWriteAccepted } from "./core/slot-write.ts";
 import type { AppShape, CapabilityProvider, MountOptions } from "./index.ts";
 import { mount } from "./index.ts";
 
@@ -26,44 +12,25 @@ export type AttributeSlotBinding = {
 export type KumikiElementOptions = {
   /** Host implementations for custom capabilities (the inbound seam), forwarded to mount. */
   providers?: Record<string, CapabilityProvider>;
-  /**
-   * Custom-capability names to surface as DOM CustomEvents on the element. For
-   * each, emitting the effect dispatches `CustomEvent(cap, { detail: input })`
-   * (bubbling, composed) and resolves ok — so a host can bind via
-   * `addEventListener(cap, …)` / framework `@cap`. A `providers[cap]` entry
-   * takes precedence over the passthrough for the same capability.
-   */
   events?: string[];
   /** Observed attributes mapped to slots; updates flow in on connect and on change. */
   attributeSlots?: Record<string, AttributeSlotBinding>;
-  /**
-   * Render into an open shadow root for full style isolation: the app's
-   * theme/motion/state `<style>` nodes are injected into the shadow root (not the
-   * document head), so host-page CSS does not bleed in and Kumiki's CSS does not
-   * leak out. Default: false (light DOM — the runtime's document-level styles
-   * apply, matching a standalone Kumiki page).
-   */
   shadow?: boolean;
-  /**
-   * Routing source forwarded to mount (#36). An embedded element rarely owns the
-   * top-level URL, so a routed Kumiki app inside it should usually use
-   * `"memory"` (an in-memory path) rather than the default `"history"`, which
-   * reads/writes the host page's location/history.
-   */
   router?: "history" | "memory";
   /** Initial path for the memory router (default `"/"`). */
   initialPath?: string;
+  /** The path the app is served under, forwarded to mount. */
+  base?: string;
 };
 
 type AppWithSetSlot = AppShape & {
-  _setSlot?: (name: string, value: unknown) => void;
+  _setSlot?: (name: string, value: unknown) => boolean;
 };
 
-/**
- * Register `app` as the custom element `tagName`. Idempotent: if the tag is
- * already defined this is a no-op (so re-imports / HMR don't throw). Requires a
- * DOM environment.
- */
+/** A slot whose initial value threw keeps the app from starting, so its mount takes no write. */
+const cannotStart = (app: AppShape): boolean =>
+  Object.values(app.slots).some((meta) => "thrown" in meta);
+
 export function defineKumikiElement(
   tagName: string,
   app: AppShape | (() => AppShape),
@@ -76,18 +43,11 @@ export function defineKumikiElement(
   }
   if (customElements.get(tagName)) return;
 
-  // Pass the compiled module's `createApp` factory to give each element instance
-  // its own independent state; pass a single `AppShape` and every element of
-  // this tag is a view of ONE app — same slots, all of them live, initialized
-  // once (runtime.md §10.9.1). (A factory's closures bind to each call's own
-  // `live`.)
   const makeApp: () => AppShape = typeof app === "function" ? app : () => app;
 
   const attributeSlots = options.attributeSlots ?? {};
   const observed = Object.keys(attributeSlots);
 
-  // Event-passthrough providers fill in for any `events` capability; explicit
-  // host providers override them (host wins on conflict).
   const buildProviders = (el: HTMLElement): Record<string, CapabilityProvider> => {
     const merged: Record<string, CapabilityProvider> = {};
     for (const cap of options.events ?? []) {
@@ -99,8 +59,6 @@ export function defineKumikiElement(
     return Object.assign(merged, options.providers ?? {});
   };
 
-  // Defined lazily (inside the function) so merely importing this module never
-  // references `HTMLElement` — keeping non-DOM imports of the runtime safe.
   class KumikiAppElement extends HTMLElement {
     static get observedAttributes(): string[] {
       return observed;
@@ -109,14 +67,17 @@ export function defineKumikiElement(
     private handle: { dispose: () => void } | null = null;
     // This element's own app instance (independent when a factory was given).
     private app: AppShape | null = null;
+    // Until the first connect makes them: the app it will mount, and the writes taken for it.
+    private early: { app: AppShape; writes: [string, unknown][] } | null = null;
 
     connectedCallback(): void {
       if (this.handle) return;
-      this.app = makeApp();
+      const app = this.early?.app ?? makeApp();
       let target: HTMLElement = this;
       const mountOpts: MountOptions = { providers: buildProviders(this) };
       if (options.router) mountOpts.router = options.router;
       if (options.initialPath !== undefined) mountOpts.initialPath = options.initialPath;
+      if (options.base !== undefined) mountOpts.base = options.base;
       if (options.shadow) {
         const root = this.shadowRoot ?? this.attachShadow({ mode: "open" });
         root.replaceChildren();
@@ -126,35 +87,77 @@ export function defineKumikiElement(
         mountOpts.styleRoot = root;
         mountOpts.styleHost = container;
       }
-      this.handle = mount(this.app, target, mountOpts);
-      for (const attr of observed) {
-        if (this.hasAttribute(attr)) this.applyAttr(attr, this.getAttribute(attr));
+      this.app = app;
+      try {
+        this.handle = mount(app, target, mountOpts);
+      } catch (e) {
+        // Not mounted, so a write made before the next connect is held for it.
+        this.app = null;
+        throw e;
       }
+      const failed: unknown[] = [];
+      for (const attr of observed) {
+        if (!this.hasAttribute(attr)) continue;
+        collectThrows(failed, () => this.applyAttr(attr, this.getAttribute(attr)));
+      }
+      const held = this.early?.writes ?? [];
+      this.early = null;
+      for (const [name, value] of held) this.write(name, value);
+      rethrowCollected("throws connecting the element", failed);
     }
 
     disconnectedCallback(): void {
-      this.handle?.dispose();
+      // Let go before disposing: a dispose that throws must not leave a handle that keeps the
+      // next connect from mounting. The throw leaves this callback, and the platform reports it.
+      const handle = this.handle;
       this.handle = null;
+      handle?.dispose();
     }
 
     attributeChangedCallback(name: string, _old: string | null, value: string | null): void {
       if (this.handle) this.applyAttr(name, value);
     }
 
+    // Not through `setSlot`: an attribute is no host write that drops the held writes to its slot.
     private applyAttr(name: string, raw: string | null): void {
       const binding = attributeSlots[name];
       if (!binding) return;
-      this.setSlot(binding.slot, binding.parse ? binding.parse(raw) : raw);
+      this.write(binding.slot, binding.parse ? binding.parse(raw) : raw);
     }
 
-    /** Write a live slot (respects its refinement) and re-render. */
-    setSlot(name: string, value: unknown): void {
-      (this.app as AppWithSetSlot | null)?._setSlot?.(name, value);
+    private write(name: string, value: unknown): boolean {
+      return (this.app as AppWithSetSlot | null)?._setSlot?.(name, value) ?? false;
     }
 
-    /** Write several live slots at once. */
-    setSlots(values: Record<string, unknown>): void {
-      for (const [name, value] of Object.entries(values)) this.setSlot(name, value);
+    /**
+     * Write a live slot and re-render, and say whether the write was taken: `false` for a name the
+     * app declares no slot for, a value the slot's refinement refuses, or any write to an app that
+     * cannot start. Before the element first connects, a write it takes is held and made once the
+     * app has mounted.
+     */
+    setSlot(name: string, value: unknown): boolean {
+      if (this.app) {
+        const taken = this.write(name, value);
+        // While connecting, this write is newer than the held ones to its slot.
+        if (taken && this.early) {
+          this.early.writes = this.early.writes.filter(([held]) => held !== name);
+        }
+        return taken;
+      }
+      this.early ??= { app: makeApp(), writes: [] };
+      if (cannotStart(this.early.app)) return false;
+      if (!slotWriteAccepted(this.early.app.slots, name, value)) return false;
+      this.early.writes.push([name, value]);
+      return true;
+    }
+
+    /** Write several live slots, each on its own, and say whether every write was taken. */
+    setSlots(values: Record<string, unknown>): boolean {
+      let taken = true;
+      for (const [name, value] of Object.entries(values)) {
+        if (!this.setSlot(name, value)) taken = false;
+      }
+      return taken;
     }
 
     /** Read a single live slot value. */

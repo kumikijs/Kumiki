@@ -1,35 +1,13 @@
-// Writing a `.kumiki` file (or one of its sidecars) so that no reader sees it
-// half-written, and serializing the write verbs on one file across processes.
-
 import { createHash, randomBytes } from "node:crypto";
-// Every `fs` call goes through the namespace so tests can intercept it: a named
-// import is resolved as a snapshot binding by Vitest's mock spread, defeating
-// `vi.spyOn(fs, "writeFileSync")`, while property access on the namespace goes
-// through the live slot on every call.
 import * as fs from "node:fs";
 import { hostname } from "node:os";
-import { resolve as resolvePath } from "node:path";
+import { dirname, join, resolve as resolvePath } from "node:path";
+import { threadId } from "node:worker_threads";
+import { programsAround } from "@kumikijs/compiler/node";
 
-/**
- * Replace `path` with `content` through a sibling temp file and a rename, so a
- * reader sees the old file or the new one and never a partial one, and a
- * throw at any step leaves `path` as it was. (`writeFileSync` on `path` itself
- * opens with `O_TRUNC`, so an ENOSPC partway leaves it truncated.) Every write
- * verb and `kumiki fix` write through it.
- *
- * The rename replaces the directory entry: on Windows libuv renames with
- * `MoveFileEx(MOVEFILE_REPLACE_EXISTING)`, and a reader holding the file open
- * does not block it, because libuv opens files with `FILE_SHARE_DELETE`. It
- * also means `path` is replaced, not written through — a symlink at `path` is
- * replaced by a regular file, and the file gets the temp file's default mode
- * rather than keeping its own.
- *
- * It writes what it is given and checks nothing; callers that need the content
- * to parse validate it first. `patch apply` restoring its pre-image on failure
- * is the one caller that does not, since that content was on disk before.
- */
-export function atomicWriteFileSync(path: string, content: string): void {
-  const tmp = `${path}.kumiki-write-${process.pid}.tmp`;
+export function atomicWriteFileSync(path: string, content: string | Uint8Array): void {
+  // Named for the thread, not just the process: worker threads share a pid.
+  const tmp = `${path}.kumiki-write-${process.pid}-${threadId}.tmp`;
   try {
     fs.writeFileSync(tmp, content);
     fs.renameSync(tmp, path);
@@ -37,8 +15,7 @@ export function atomicWriteFileSync(path: string, content: string): void {
     try {
       fs.unlinkSync(tmp);
     } catch {
-      // Not created (the first write threw), or already renamed away. Either
-      // way the failure worth reporting is `e`, not this one.
+      // Not created (the first write threw), or already renamed away. Either way the failure worth reporting is `e`, not this one.
     }
     throw e;
   }
@@ -48,42 +25,20 @@ export function writeLockPath(path: string): string {
   return `${path}.kumiki-write.lock`;
 }
 
-/**
- * How long a write waits for other writers before it is rejected.
- *
- * A write op holds the lock across a few parses and typechecks of the file —
- * `patch apply` across every op in its bundle — and a waiter queues behind
- * every writer ahead of it, so K contenders wait about K holds. The default is
- * many times one op's hold. `KUMIKI_WRITE_LOCK_WAIT_MS` overrides it, read on
- * each call so a caller can change it after this module is loaded.
- */
 function writeLockWaitMs(): number {
   const raw = Number(process.env.KUMIKI_WRITE_LOCK_WAIT_MS);
   return Number.isFinite(raw) && raw > 0 ? raw : 30_000;
 }
 
-/**
- * How old a lock file that names no writer must be before it is taken over.
- * A writer creates the lock empty and fills it in with its next call, so an
- * empty or malformed lock younger than this may still be being written; one
- * older than this was left by a writer that died or failed in between.
- */
 const UNREADABLE_LOCK_GRACE_MS = 2_000;
 
 /** Errors from creating the lock that another attempt may not meet. */
 const TRANSIENT = new Set(["EPERM", "EACCES", "EBUSY", "EMFILE", "ENFILE"]);
 
-/** The files this process holds the write lock on, with how deeply it is re-entered. */
 const heldWriteLocks = new Map<string, number>();
 
-type LockHolder = { pid: number; host: string };
+type LockHolder = { pid: number; host: string; threadId: number };
 
-/**
- * One lock file as it was seen: which file (device and inode), when it was
- * last written, and what it said. Two sightings are of the same lock only if
- * they are of the same file, unmodified, with the same content, so a lock removed and
- * created again in between is a different lock even if it names the same pid.
- */
 export type LockSighting = {
   dev: bigint;
   ino: bigint;
@@ -98,28 +53,19 @@ type Look =
   | { kind: "seen"; lock: LockSighting };
 
 /**
- * Run `fn` holding the write lock on `path`.
- *
- * Every write verb reads the file, composes a new one and appends to the op
- * log; two of them interleaving lose one's edit while both report success and
- * both log an op. The lock is a sibling file created with `wx`, so while it
- * exists no other writer can create it; the others wait for it, and give up
- * with an error — nothing written, nothing logged — if it is not released in
- * time. It is re-entrant within a process, because `patch apply` and
- * `patch revert` are made of the other verbs.
- *
- * A lock is taken over, not waited on, when its holder is known to be gone:
- * it names a process on this host that has exited, it names this process
- * (which holds nothing, so a release of its own failed), or it names no valid
- * writer and is older than a writer takes to fill it in. A holder on another
- * host is never presumed gone: its pid cannot be asked about from here.
- *
- * Releasing removes the lock only if it is still the one this call created, so
- * a lock deleted by hand and taken by another writer meanwhile is left alone.
- * A failure to remove it does not replace `fn`'s result or error.
+ * Holds the write lock of the program at `path` while `fn` runs. A file of a program directory is
+ * refused: its log and its ownership locks are the directory's, and the other files name what it holds.
  */
 export function withWriteLock<T>(path: string, fn: () => T): T {
   const key = resolvePath(path);
+  const program = programsAround(key)
+    .filter((dir) => !fs.existsSync(join(dir, "package.json")))
+    .at(-1);
+  if (program !== undefined) {
+    throw new Error(
+      `"${key}" is one file of the program "${program}": name that directory in its place, whose locks and op log are the program's`,
+    );
+  }
   const depth = heldWriteLocks.get(key);
   if (depth !== undefined) {
     heldWriteLocks.set(key, depth + 1);
@@ -147,57 +93,119 @@ export function withWriteLock<T>(path: string, fn: () => T): T {
 function acquireWriteLock(path: string, lock: string): LockSighting {
   const deadline = Date.now() + writeLockWaitMs();
   const nap = new Int32Array(new SharedArrayBuffer(4));
-  for (;;) {
-    let blocker: string;
+  for (let expired = false; ; ) {
     const created = tryCreateLock(lock);
     if (created.kind === "created") return created.lock;
-    if (created.kind === "transient") {
-      blocker = `${path} cannot be locked: creating ${lock} failed with ${created.code}`;
-    } else {
-      const look = lookAtLock(lock);
-      if (look.kind === "gone") continue;
-      if (look.kind === "unopenable") {
-        blocker = `${path} cannot be locked: ${lock} cannot be read (${look.code})`;
-      } else {
-        const claim = isAbandoned(look.lock) ? claimLock(lock, look.lock) : null;
-        if (claim?.kind === "removed") continue;
-        blocker =
-          claim?.kind === "claimed"
-            ? describeClaim(path, lock, claim.claim, claim.by)
-            : claim?.kind === "failed"
-              ? `${path} cannot be locked: ${lock} was left by a writer that is gone, and taking it over failed on ${claim.file} (${claim.code})`
-              : describeHolder(path, look.lock, lock);
-      }
+    const { why, free } = blockedBy(path, lock, created);
+    // A lock that came free is tried for once more, even past the deadline.
+    if (expired || (!free && Date.now() >= deadline)) {
+      throw new Error(`${why}; nothing was written. Try again.`);
     }
-    if (Date.now() >= deadline) {
-      throw new Error(`${blocker}; nothing was written. Try again.`);
-    }
-    Atomics.wait(nap, 0, 0, 5 + Math.floor(Math.random() * 20));
+    expired = Date.now() >= deadline;
+    if (!free) Atomics.wait(nap, 0, 0, 5 + Math.floor(Math.random() * 20));
   }
+}
+
+/** Why a try for the lock failed, and whether the lock is free by now. Takes over an abandoned one. */
+function blockedBy(
+  path: string,
+  lock: string,
+  created: Exclude<Created, { kind: "created" }>,
+): { why: string; free: boolean } {
+  const cannot = `${path} cannot be locked:`;
+  if (created.kind === "transient") {
+    return { why: `${cannot} creating ${lock} failed with ${created.code}`, free: false };
+  }
+  const look = lookAtLock(lock);
+  if (look.kind === "unopenable") {
+    return { why: `${cannot} ${lock} cannot be read (${look.code})`, free: false };
+  }
+  const claim = look.kind === "seen" && isAbandoned(look.lock) ? claimLock(lock, look.lock) : null;
+  if (look.kind === "gone" || claim?.kind === "removed") {
+    const why =
+      created.kind === "late"
+        ? tookTooLong(lock)
+        : `${lock} came free, and another writer took it first`;
+    return { why: `${cannot} ${why}`, free: true };
+  }
+  switch (claim?.kind) {
+    case "claimed":
+      return { why: describeClaim(path, lock, claim.claim, claim.by), free: false };
+    case "late":
+      return {
+        why: `${cannot} ${lock} was left behind, and ${tookTooLong(claim.claim)}`,
+        free: false,
+      };
+    case "failed":
+      return {
+        why: `${cannot} ${lock} was left by a writer that is gone, and taking it over failed on ${claim.file} (${claim.code})`,
+        free: false,
+      };
+    default:
+      return { why: describeHolder(path, look.lock, lock), free: false };
+  }
+}
+
+function tookTooLong(file: string): string {
+  return `creating ${file} took ${UNREADABLE_LOCK_GRACE_MS / 1000} s or longer, so another writer may have taken it for abandoned`;
 }
 
 type Created =
   | { kind: "created"; lock: LockSighting }
   | { kind: "exists" }
+  /** Created, but empty for so long that another writer may have taken it for abandoned. */
+  | { kind: "late" }
   | { kind: "transient"; code: string };
 
 /**
- * Create the lock and fill it in. If filling it in fails, the file just
- * created is removed before the error propagates: an empty lock left behind
- * would hold every writer off until it aged past the grace period.
+ * Creates `lock`, naming this writer, unless it exists. The file is filled in under a name of its own
+ * and linked into place, so no other writer ever finds it empty, however long this one stalls on the way:
+ * an empty lock is taken over as abandoned.
  */
 function tryCreateLock(lock: string): Created {
+  if (fs.existsSync(lock)) return { kind: "exists" };
+  const token = randomBytes(8).toString("hex");
+  // Not the lock's name with more added: that name may have no room left for more.
+  const draft = join(dirname(lock), `.kumiki-write-${token}.tmp`);
+  const drafted = createFilled(draft, token);
+  if (drafted.kind !== "created") return drafted;
+  let linked = false;
+  try {
+    fs.linkSync(draft, lock);
+    linked = true;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") return { kind: "exists" };
+  } finally {
+    unlinkQuietly(draft);
+  }
+  if (!linked) return createInPlace(lock, token);
+  // Not the draft's identity: a network filesystem may give each name of one file its own inode.
+  const look = lookAtLock(lock);
+  return look.kind === "seen" && look.lock.content === drafted.lock.content
+    ? { kind: "created", lock: look.lock }
+    : { kind: "exists" };
+}
+
+/** For a filesystem without hard links, where the lock is empty until it is filled in. */
+function createInPlace(lock: string, token: string): Created {
+  const startedAt = Date.now();
+  const created = createFilled(lock, token);
+  const late = Date.now() - startedAt >= UNREADABLE_LOCK_GRACE_MS;
+  return created.kind === "created" && late ? { kind: "late" } : created;
+}
+
+function createFilled(file: string, token: string): Created {
   let fd: number;
   try {
-    fd = fs.openSync(lock, "wx");
+    fd = fs.openSync(file, "wx");
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code ?? "";
     if (code === "EEXIST") return { kind: "exists" };
     if (TRANSIENT.has(code)) return { kind: "transient", code };
     throw e;
   }
-  const holder: LockHolder = { pid: process.pid, host: hostname() };
-  const content = JSON.stringify({ ...holder, token: randomBytes(8).toString("hex") });
+  const holder: LockHolder = { pid: process.pid, host: hostname(), threadId };
+  const content = JSON.stringify({ ...holder, token });
   let open = true;
   try {
     fs.writeSync(fd, content);
@@ -217,7 +225,7 @@ function tryCreateLock(lock: string): Created {
       }
     }
     try {
-      fs.unlinkSync(lock);
+      fs.unlinkSync(file);
     } catch {
       // Already gone; nothing to clean up.
     }
@@ -254,19 +262,17 @@ function lookAtLock(lock: string): Look {
   }
 }
 
-/**
- * The writer a lock names, or `null` when it names none: empty, not JSON, or a
- * pid that is not a process id (`0` and negative pids address process groups,
- * so asking whether they are alive answers about other processes).
- */
 function parseHolder(content: string): LockHolder | null {
   try {
     const parsed = JSON.parse(content) as Partial<LockHolder>;
+    const thread = parsed.threadId === undefined ? 0 : parsed.threadId;
     return Number.isInteger(parsed.pid) &&
       (parsed.pid as number) > 0 &&
       typeof parsed.host === "string" &&
-      parsed.host !== ""
-      ? { pid: parsed.pid as number, host: parsed.host }
+      parsed.host !== "" &&
+      Number.isInteger(thread) &&
+      thread >= 0
+      ? { pid: parsed.pid as number, host: parsed.host, threadId: thread }
       : null;
   } catch {
     return null;
@@ -280,9 +286,7 @@ function isAbandoned(seen: LockSighting): boolean {
     return ageMs > UNREADABLE_LOCK_GRACE_MS;
   }
   if (holder.host !== hostname()) return false;
-  // This process holds no lock on this file (`withWriteLock` checked), so a
-  // lock naming it was left by one of its own releases that failed.
-  if (holder.pid === process.pid) return true;
+  if (holder.pid === process.pid) return holder.threadId === threadId;
   try {
     process.kill(holder.pid, 0);
     return false;
@@ -297,19 +301,26 @@ function describeHolder(path: string, seen: LockSighting, lock: string): string 
   if (holder === null) {
     return `${path} is locked by ${lock}, which names no writer; it is taken over once it is ${UNREADABLE_LOCK_GRACE_MS / 1000} s old`;
   }
-  const here = holder.host === hostname();
   return (
-    `${path} is being written by kumiki process ${holder.pid} on ${holder.host} (${lock})` +
-    (here
-      ? ""
-      : `; whether it is still running cannot be checked from ${hostname()}, so if it is not, delete the lock file`)
+    `${path} is being written by ${describeWriter(holder)} (${lock})` +
+    (holder.host !== hostname()
+      ? `; whether it is still running cannot be checked from ${hostname()}, so if it is not, delete the lock file`
+      : isOtherThread(holder)
+        ? "; it is waited on until this process exits, so if that thread is not writing this file, delete the lock file"
+        : "")
   );
 }
 
-/**
- * Why a lock that is gone is still in the way: another caller holds the claim
- * to take it over. The claim, not the lock, is the file to act on.
- */
+function isOtherThread(holder: LockHolder): boolean {
+  return holder.host === hostname() && holder.pid === process.pid && holder.threadId !== threadId;
+}
+
+/** `kumiki process <pid> on <host>`, and which thread when it is not the main one. */
+function describeWriter(holder: LockHolder): string {
+  const thread = holder.threadId === 0 ? "" : ` (thread ${holder.threadId})`;
+  return `kumiki process ${holder.pid}${thread} on ${holder.host}`;
+}
+
 function describeClaim(path: string, lock: string, claim: string, by: LockSighting): string {
   const why = `${path} cannot be locked: ${lock} was left by a writer that is gone, and ${claim}, a claim to take it over,`;
   const { holder } = by;
@@ -317,53 +328,27 @@ function describeClaim(path: string, lock: string, claim: string, by: LockSighti
     return `${why} names no writer; it is passed over once it is ${UNREADABLE_LOCK_GRACE_MS / 1000} s old`;
   }
   return (
-    `${why} is held by kumiki process ${holder.pid} on ${holder.host}` +
-    (holder.host === hostname()
-      ? "; it is passed over once that process exits, so if that process is not writing this file, stop it or delete the claim file"
-      : `; whether it is still running cannot be checked from ${hostname()}, so if it is not, delete the claim file`)
+    `${why} is held by ${describeWriter(holder)}` +
+    (holder.host !== hostname()
+      ? `; whether it is still running cannot be checked from ${hostname()}, so if it is not, delete the claim file`
+      : isOtherThread(holder)
+        ? "; it is passed over once this process exits, so if that thread is not writing this file, delete the claim file"
+        : "; it is passed over once that process exits, so if that process is not writing this file, stop it or delete the claim file")
   );
 }
 
-/**
- * What `claimLock` did: removed the lock; found it no longer the one seen (or
- * gone); backed off because another caller holds the claim on that sighting
- * (`claim` is that file, `by` what it said); or failed on a filesystem call,
- * leaving the lock as it was.
- */
 export type ClaimResult =
   | { kind: "removed" }
   | { kind: "changed" }
   | { kind: "claimed"; claim: string; by: LockSighting }
+  | { kind: "late"; claim: string }
   | { kind: "failed"; file: string; code: string };
 
 /**
- * Remove the lock at `lock` if it is still the one `seen` describes, and say
- * what happened.
- *
- * Deleting by path would remove whatever lock is there by then: two waiters
- * that both saw a dead holder would each delete, and the second would delete
- * the lock the first had just created. Moving the lock aside to inspect it
- * does not help either: while a live lock is aside, a third writer can create
- * the lock, and the live one can then neither return nor be kept.
- *
- * So the lock itself is never touched until it is known to be the one seen.
- * A claim on that one sighting is a sibling file named after it and created
- * the way the lock is, so only one caller at a time can hold it. Holding it,
- * the caller looks at the lock again and deletes it only if it is still the
- * one seen. Nothing else can remove that lock meanwhile — its holder is gone,
- * or it is this caller releasing its own, and every other remover would need the
- * same claim — and nothing can be created while it exists, so the lock looked
- * at is the lock deleted.
- *
- * A claim is held for a look and an unlink, and is then removed. One left by a
- * caller that stopped in between is judged like a lock (`isAbandoned`); a
- * caller that finds an abandoned claim moves on to the next claim name for
- * the same sighting rather than deleting it, so two callers never both
- * remove one and both proceed. A claim held by a live caller makes this call
- * back off (`claimed`, naming that claim), and a waiter looks again later.
- *
- * It never throws: a filesystem failure is reported as `failed`, the lock left
- * as it was.
+ * Removes `lock` only while holding a claim on the sighting `seen`, and only if it is still that lock:
+ * deleting by path lets a second waiter delete the lock the first just created, and moving it aside lets a
+ * third writer create one meanwhile. An abandoned claim is passed over to the next generation rather than
+ * deleted by whoever finds it, so two callers cannot both remove it and both proceed.
  */
 export function claimLock(lock: string, seen: LockSighting): ClaimResult {
   const base = `${lock}.takeover-${sightingKey(seen)}`;
@@ -374,6 +359,9 @@ export function claimLock(lock: string, seen: LockSighting): ClaimResult {
       file = claim;
       const created = tryCreateLock(claim);
       if (created.kind === "transient") return { kind: "failed", file, code: created.code };
+      // Left where it is: another caller may have passed it over and be at work under the next claim,
+      // and with this one gone a third would start beside that caller.
+      if (created.kind === "late") return { kind: "late", claim };
       if (created.kind === "exists") {
         const look = lookAtLock(claim);
         if (look.kind === "gone") continue;
@@ -413,11 +401,7 @@ function unlinkQuietly(path: string): void {
   try {
     fs.unlinkSync(path);
   } catch {
-    // Already gone, or not removable now. A claim left over is judged like a
-    // lock: only once the process that left it has exited is it abandoned and
-    // its name passed over. Until then — a long-running process such as the
-    // MCP server — it holds off every other process's takeover of that lock,
-    // until its own process claims again and passes over it.
+    // Already gone, or not removable now. A claim left over is judged like a lock: only once the process that left it has exited is it abandoned and its name passed over.
   }
 }
 

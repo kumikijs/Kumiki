@@ -1,0 +1,30 @@
+{
+  "steps": [
+    {
+      "label": "the first that holds a value answers",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["size: 14", "unread: 3", "pick: 0"]
+      }
+    },
+    {
+      "label": "a receiver that holds one keeps its own",
+      "do": { "click": "#choose" },
+      "expect": { "noErrors": true, "domIncludes": ["size: 20"] }
+    },
+    {
+      "label": "with neither, get-or's default",
+      "do": { "click": "#clear" },
+      "expect": { "noErrors": true, "domIncludes": ["size: 16"] }
+    },
+    {
+      "label": "a union read as an Option takes a value of the union",
+      "do": { "click": "#suggest" },
+      "expect": {
+        "noErrors": true,
+        "state": { "pick": { "_tag": "Some", "_0": 7 } },
+        "domIncludes": ["pick: 7"]
+      }
+    }
+  ]
+}

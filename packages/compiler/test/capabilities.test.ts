@@ -1,8 +1,16 @@
-import { check, lex, parse, parseCapabilityManifest } from "@kumikijs/compiler";
+import {
+  type CapabilityLookup,
+  check,
+  lex,
+  parse,
+  parseCapabilityManifest,
+  type RegisteredCapabilities,
+} from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
+import { checkSource } from "./helpers/diagnostics.ts";
 
-const checkSrc = (src: string, capabilities?: string[]) =>
-  check(parse(lex(src)), capabilities ? { capabilities } : {});
+const checkSrc = (src: string, capabilities?: RegisteredCapabilities) =>
+  checkSource(src, capabilities ? { capabilities } : {});
 
 const appWith = (caps: string): string => `
   slot x : Int = 0
@@ -49,9 +57,6 @@ describe("capability manifest parsing", () => {
   });
 });
 
-// The effects the runtime registers itself, with the argument shape
-// `docs/spec/stdlib.md §2.6` gives each and the capability it is gated on.
-// `scroll-to` is the one that needs none.
 const BUILTIN: [effect: string, cap: string | null, emit: string][] = [
   ["navigate", "nav.push", `emit navigate({path: "/x", params: {}})`],
   ["navigate-replace", "nav.replace", `emit navigate-replace({path: "/x", params: {}})`],
@@ -74,8 +79,6 @@ describe("built-in effect capabilities (E0301)", () => {
   for (const [effect, cap, emit] of BUILTIN) {
     if (cap === null) {
       it(`asks for no capability for ${effect}`, () => {
-        // Nothing at all, not merely no E0301: dropping the table entry makes
-        // this an undefined effect, which `not.toContain("E0301")` accepts.
         expect(checkSrc(emitting("[]", emit))).toEqual([]);
       });
       continue;
@@ -92,8 +95,6 @@ describe("built-in effect capabilities (E0301)", () => {
     });
   }
 
-  // All three ways to reach an effect share one validation path; a check
-  // wired into only the statement form would leave the other two open.
   it("checks an effect emitted for its handle", () => {
     const src = emitting("[]", `let h = emit navigate({path: "/x", params: {}})\n x := 1`);
     expect(checkSrc(src).map((e) => e.code)).toContain("E0301");
@@ -108,11 +109,6 @@ describe("built-in effect capabilities (E0301)", () => {
   });
 
   it("holds a declared effect with an empty cap to that empty capability", () => {
-    // The parser rejects `cap=` with nothing after it, so this shape reaches
-    // `check` only from a `Program` built programmatically — which `check`
-    // accepts, being exported over the AST rather than over source. Empty is
-    // not the same as "asks for nothing": only the built-in table says that,
-    // and only for `scroll-to`.
     const program = parse(
       lex(`
         slot x : Int = 0
@@ -162,5 +158,66 @@ describe("capability checking (E0302)", () => {
         (e) => e.code === "E0302",
       ),
     ).toBe(true);
+  });
+
+  it.each<{ given: string; lookup: RegisteredCapabilities; says: string }>([
+    {
+      given: "no manifest was found",
+      lookup: { searched: ["/p/src", "/p"], manifestPath: null, capabilities: [] },
+      says: " (no kumiki.caps.json found; searched: /p/src, /p)",
+    },
+    {
+      given: "the manifest read does not register it",
+      lookup: {
+        searched: ["/p"],
+        manifestPath: "/p/kumiki.caps.json",
+        capabilities: ["telemetry.identify"],
+        outsideProject: false,
+      },
+      says: " (registered capabilities come from /p/kumiki.caps.json)",
+    },
+    { given: "the caller passed a list", lookup: ["telemetry.identify"], says: "" },
+  ])("says where it looked when $given", ({ lookup, says }) => {
+    expect(checkSrc(appWith("[telemetry.track]"), lookup).map((e) => e.message)).toEqual([
+      `Unknown capability "telemetry.track" in app.caps — use a standard capability or register it in kumiki.caps.json${says}`,
+    ]);
+  });
+});
+
+describe("a manifest outside any project (W0225)", () => {
+  const read = (outsideProject: boolean): CapabilityLookup => ({
+    searched: ["/home/u/notes", "/home/u"],
+    manifestPath: "/home/u/kumiki.caps.json",
+    capabilities: ["telemetry.track", "payments.charge"],
+    outsideProject,
+  });
+
+  it("names the capabilities the app takes from it, once", () => {
+    const [warning, ...rest] = checkSrc(
+      appWith("[telemetry.track, log.write, payments.charge]"),
+      read(true),
+    );
+    expect(rest).toEqual([]);
+    expect(warning).toMatchObject({
+      code: "W0225",
+      kind: "manifest-outside-project",
+      severity: "warning",
+    });
+    expect(warning?.message).toContain(
+      'app.caps takes "telemetry.track", "payments.charge" from /home/u/kumiki.caps.json',
+    );
+  });
+
+  it.each([
+    { given: "a manifest of the project", caps: "[telemetry.track]", outside: false },
+    { given: "an app that takes nothing from it", caps: "[log.write]", outside: true },
+  ])("says nothing about $given", ({ caps, outside }) => {
+    expect(checkSrc(appWith(caps), read(outside))).toEqual([]);
+  });
+
+  it("reports it beside a capability the manifest does not register", () => {
+    expect(
+      checkSrc(appWith("[telemetry.track, bogus.thing]"), read(true)).map((e) => e.code),
+    ).toEqual(["E0302", "W0225"]);
   });
 });

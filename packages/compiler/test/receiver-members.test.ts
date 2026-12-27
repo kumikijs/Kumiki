@@ -1,17 +1,13 @@
-// Which members a receiver has (docs/spec/stdlib.md §2.2), decided per receiver.
-//
-// The checker used to ask one flat question — "does the runtime know this name
-// on some receiver?" — so a member of one container was a member of all of
-// them. `res.filter(…)` on a `Result` passed `check` and the runtime read the
-// `Result` as a `Map`, answering `{}`; `opt.keys` handed back the object's own
-// `_tag` / `_0` as data. §2.2.3's dispatch rule makes a name that is neither a
-// field nor a member of a *known* receiver E0108, and these pin that rule.
-
-import { readFileSync } from "node:fs";
-import { check, lex, parse } from "@kumikijs/compiler";
+import { compile } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
-import { KNOWN_MEMBERS, METHOD_MIN_ARGS } from "../src/codegen/expr.ts";
-import { RECEIVER_MEMBERS, type Receiver, UNIVERSAL_MEMBERS } from "../src/stdlib-members.ts";
+import { KNOWN_MEMBERS } from "../src/codegen/expr.ts";
+import {
+  memberArity,
+  RECEIVER_MEMBERS,
+  type Receiver,
+  UNIVERSAL_MEMBERS,
+} from "../src/stdlib-members.ts";
+import { checkSource } from "./helpers/diagnostics.ts";
 
 const APP = `tile App = column(text("x"))
 app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
@@ -32,13 +28,12 @@ const PARAMS: Record<Receiver, string> = {
   Duration: "d: Duration",
   Bytes: "by: Bytes",
   File: "fl: File",
+  EffectId: "h: EffectId",
+  Decoder: "dc: Decoder",
+  Tuple: "tp: Tuple(Int, Text)",
+  Unit: "un: Unit",
 };
 
-/**
- * Receivers wrapped in something that keeps them what they are (§2.2.2) — an
- * alias, a `where`, a `nominal` — each reading the row of the receiver it
- * wraps. The types they need are declared in `WRAPPED_DECLS`.
- */
 const WRAPPED: [param: string, reads: Receiver][] = [
   ["rd: RefinedDuration", "Duration"],
   ["nd: NominalDuration", "Duration"],
@@ -58,7 +53,7 @@ const nameOf = (param: string): string => param.split(":")[0] as string;
 
 /** `recv.member` written with as many arguments as the member needs. */
 function use(recv: string, member: string, parens: boolean): string {
-  const n = METHOD_MIN_ARGS.get(member) ?? 0;
+  const n = memberArity(member)?.min ?? 0;
   const args = Array.from({ length: n }, () => "1").join(", ");
   return parens || n > 0 ? `${recv}.${member}(${args})` : `${recv}.${member}`;
 }
@@ -67,7 +62,7 @@ function use(recv: string, member: string, parens: boolean): string {
 function probe(expr: string) {
   const params = [...Object.values(PARAMS), ...WRAPPED.map(([p]) => p), ...EXTRA_PARAMS];
   const src = `${WRAPPED_DECLS}fn probe(${params.join(", ")}) -> Text = (${expr}).show\n${APP}`;
-  return check(parse(lex(src)));
+  return checkSource(src);
 }
 
 /** The codes for a `fn` whose body reads `expr`. */
@@ -75,20 +70,17 @@ function codes(expr: string): string[] {
   return probe(expr).map((e) => e.code);
 }
 
-/** Every `check` error for `slot`s declared by `decls`, read by `body`. */
-function reducerErrors(decls: string, body: string) {
-  const src = `${decls}
+/** A program whose `slot`s are declared by `decls` and read by `body`. */
+const reducerProgram = (decls: string, body: string): string => `${decls}
 reducer run on=ui.click(Run) do= ${body}
 tile Run = button(text="run")
 tile App = column(Run)
 app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
 `;
-  return check(parse(lex(src)));
-}
+
+const reducerErrors = (decls: string, body: string) => checkSource(reducerProgram(decls, body));
 
 describe("a member of one container on another", () => {
-  // Each row is its own program declaring only what it reads, so an E0108
-  // cannot come from a neighbour.
   const rows: [string, string, string][] = [
     [
       'slot res : Result(Int, Text) = Ok(3)\nslot sink : Result(Int, Text) = Err("x")',
@@ -101,13 +93,13 @@ describe("a member of one container on another", () => {
     ["slot opt : Option(Int) = Some(3)\nslot n : Int = 0", "n := opt.entries.length", "Option"],
     ["slot st : Set(Int) = [1, 2, 3]\nslot n : Int = 0", "n := st.map($1 * 2).length", "Set"],
   ];
-  for (const [decls, body, type] of rows) {
-    it(`${body} is E0108 naming ${type}`, () => {
-      const errs = reducerErrors(decls, body).filter((e) => e.code === "E0108");
-      expect(errs).toHaveLength(1);
-      expect(errs[0]?.message).toContain(`Type "${type}" has no member`);
-    });
-  }
+  it.each(rows)("%s / %s is E0108 naming %s, and the build refuses it", (decls, body, type) => {
+    const errs = reducerErrors(decls, body);
+    expect(errs.map((e) => e.code)).toEqual(["E0108"]);
+    expect(errs[0]?.message).toContain(`Type "${type}" has no member`);
+    const r = compile(reducerProgram(decls, body), { runtimeSpecifier: "./runtime.js" });
+    expect(r.kind === "fail" && r.errors.map((e) => e.code)).toEqual(["E0108"]);
+  });
 
   it("names the receivers that do have the member", () => {
     const [err] = reducerErrors(
@@ -125,34 +117,26 @@ describe("a member of one container on another", () => {
   });
 
   it("reports .copy on a receiver that is not a record, and not on one that is", () => {
-    // `n.copy(z=1)` lowered to a record spread over a number and put `{z: 1}`
-    // in an `Int` slot. On a record it is the update form (language.md §1.6.3).
     const n = reducerErrors("slot n : Int = 0", "n := n.copy(z=1)");
     expect(n.map((e) => e.code)).toEqual(["E0108"]);
     const rec = reducerErrors("slot rec : {z: Int} = {z: 0}", "rec := rec.copy(z=1)");
     expect(rec.map((e) => e.code)).toEqual([]);
   });
 
-  it("reports .ms, which §2.2.9 has only as a constructor, on a Duration", () => {
+  it("reports .ms, which is only a constructor, on a Duration", () => {
     const errs = reducerErrors("slot d : Duration = Duration.s(1)\nslot n : Int = 0", "n := d.ms");
     expect(errs.map((e) => e.code)).toEqual(["E0108"]);
   });
 
   it("stays silent on a receiver whose type it cannot decide", () => {
-    // A `fold`'s result has no type (§2.2.2), so the `$1` a `map` over it
-    // binds is not resolved and the name-based dispatch §2.2.3 keeps for it
-    // still applies.
     const errs = reducerErrors(
       "slot xs : List(Int) = []\nslot n : Int = 0",
-      "n := xs.fold([], $1.push($2)).map($1.size).length",
+      "n := xs.map($1.pow(2)).map($1.size).length",
     );
     expect(errs.map((e) => e.code)).not.toContain("E0108");
   });
 });
 
-// Every receiver against every name any receiver has, every name codegen
-// lowers, and `show`: the member is accepted exactly where its own row lists
-// it, in both spellings.
 describe("the per-receiver table, enumerated", () => {
   const every = new Set<string>([
     ...(Object.values(RECEIVER_MEMBERS).flat() as string[]),
@@ -160,12 +144,12 @@ describe("the per-receiver table, enumerated", () => {
     ...UNIVERSAL_MEMBERS,
   ]);
   // A `Duration` is a `nominal Int`, so it is a number with one member more.
-  const own = (r: Receiver): Set<string> =>
+  const own = (r: Receiver, parens: boolean): Set<string> =>
     new Set<string>([
       ...RECEIVER_MEMBERS[r],
       ...(r === "Duration" ? RECEIVER_MEMBERS.Int : []),
-      // A `File`'s metadata is a field, not a member (§2.1).
-      ...(r === "File" ? ["name", "size", "type"] : []),
+      // A `File`'s metadata is a field, which is read and never called.
+      ...(r === "File" && !parens ? ["name", "size", "type"] : []),
       ...UNIVERSAL_MEMBERS,
     ]);
 
@@ -180,7 +164,8 @@ describe("the per-receiver table, enumerated", () => {
         for (const parens of [false, true]) {
           const expr = use(nameOf(param), m, parens);
           const reported = codes(expr).includes("E0108");
-          if (reported === own(r).has(m)) wrong.push(`${expr} ${reported ? "E0108" : "ok"}`);
+          if (reported === own(r, parens).has(m))
+            wrong.push(`${expr} ${reported ? "E0108" : "ok"}`);
         }
       }
       expect(wrong).toEqual([]);
@@ -188,8 +173,6 @@ describe("the per-receiver table, enumerated", () => {
   }
 });
 
-// `Duration` is the one receiver that is a `nominal` over another, so it is
-// the one whose row has to be found under whatever wraps it (§2.2.2).
 describe("a Duration under an alias, a refinement or a nominal", () => {
   const rows: [string, string, string][] = [
     [
@@ -219,14 +202,19 @@ describe("a Duration under an alias, a refinement or a nominal", () => {
     });
   }
 
-  it("is a program's own `type Duration` when one is declared, which may lack .to-ms", () => {
-    const errs = reducerErrors(
-      "type Duration = Int\nslot d : Duration = 0\nslot n : Int = 0",
-      "n := d.to-ms",
-    );
+  it("is not a plain `Int`, which has no .to-ms", () => {
+    const errs = reducerErrors("slot d : Int = 0\nslot n : Int = 0", "n := d.to-ms");
     expect(errs.map((e) => e.message)).toEqual([
       'Type "Int" has no member ".to-ms" — it is a member of Time / Duration',
     ]);
+  });
+
+  it("is the standard library's under a program's own `type Duration`, which is E0231", () => {
+    const errs = reducerErrors(
+      "type Duration = Int\nslot d : Duration = Duration.ms(5)\nslot n : Int = 0",
+      "n := d.to-ms",
+    );
+    expect(errs.map((e) => e.code)).toEqual(["E0231"]);
   });
 });
 
@@ -267,9 +255,40 @@ describe("the receiver an E0108 names", () => {
   });
 });
 
-// A `$1` / `$2` the checker binds to the wrong type becomes a false E0108 — or
-// a missed one — so each binding is pinned both ways: a member of the bound
-// type is accepted, and a member of another receiver is not.
+describe("a member of a Tuple, which has none but show", () => {
+  const noMember = (member: string): string =>
+    `Type "Tuple" has no member ".${member}" — a Tuple has no fields; read its items with a match`;
+
+  it.each([
+    ["a slot", "slot p : Tuple(Int, Int) = (1, 2)\nslot n : Int = 0", "n := p.frist", "frist"],
+    ["an operand", "slot p : Tuple(Int, Int) = (1, 2)\nslot n : Int = 0", "n := p.x + 1", "x"],
+    ["a literal", "slot n : Int = 0", "n := (1, 2).frist", "frist"],
+    [
+      "a fn's answer",
+      "fn both(n: Int) -> Tuple(Int, Int) = (n, n)\nslot n : Int = 0",
+      "n := both(1).frist",
+      "frist",
+    ],
+    [
+      "an alias",
+      'type Pair = nominal Tuple(Int, Text)\nslot p : Pair = (1, "a")\nslot n : Int = 0',
+      "n := p.key",
+      "key",
+    ],
+    ["a let", "slot n : Int = 0", "let p = (1, 2)\n        n := p.frist", "frist"],
+    ["a write", "slot p : Tuple(Int, Int) = (1, 2)", "p.frist := 1", "frist"],
+  ])("is E0108 on %s", (_what, decls, body, member) => {
+    expect(reducerErrors(decls, body).map((e) => [e.code, e.message])).toEqual([
+      ["E0108", noMember(member)],
+    ]);
+  });
+
+  it("names the receivers that do have the member", () => {
+    const [err] = reducerErrors("slot n : Int = 0", "n := (1, 2).length");
+    expect(err?.message).toBe(`${noMember("length")} — it is a member of List / Text`);
+  });
+});
+
 describe("members on a fragment's $1 / $2", () => {
   const pairs: [ok: string, bad: string][] = [
     ["xs.filter($1.abs > 0)", "xs.filter($1.size > 0)"],
@@ -297,8 +316,6 @@ describe("members on a fragment's $1 / $2", () => {
   }
 });
 
-// A receiver that is itself a member's result: `receiverMemberResult` has to
-// answer its type, or the next member goes through unchecked.
 describe("a member of another receiver on a member's result", () => {
   const rows: [string, string][] = [
     ["xs.head.size", 'Type "Option" has no member ".size"'],
@@ -317,68 +334,7 @@ describe("a member of another receiver on a member's result", () => {
   }
 });
 
-/** `line` split at the commas that are not inside parentheses. */
-function topLevelPieces(line: string): string[] {
-  const pieces = [""];
-  let depth = 0;
-  for (const ch of line) {
-    if (ch === "(") depth++;
-    if (ch === ")") depth--;
-    if (ch === "," && depth === 0) pieces.push("");
-    else pieces[pieces.length - 1] += ch;
-  }
-  return pieces;
-}
-
-/**
- * The members §2.2.N lists for each receiver, read out of the section's
- * signature block. A qualified name (`Time.now`, `Duration.ms(n)`) is a
- * constructor, not a member; `show` is the member every value has and is read
- * from the Int / Float block like the rest, then set aside.
- */
-function specMembers(path: string): Map<Receiver, Set<string>> {
-  const md = readFileSync(new URL(path, import.meta.url), "utf8");
-  const out = new Map<Receiver, Set<string>>();
-  const sections = md.split(/^### 2\.2\.\d+ /m).slice(1);
-  for (const section of sections) {
-    const heading = section.slice(0, section.indexOf("\n"));
-    const receivers = heading.split("/").map((h) => h.trim().replace(/\(.*$/, "")) as Receiver[];
-    for (const r of receivers) out.set(r, new Set());
-    const block = /^```\n([\s\S]*?)^```/m.exec(section)?.[1] ?? "";
-    for (const raw of block.split("\n")) {
-      const line = raw.replace(/;.*$/, "");
-      const names = line.includes(" : ")
-        ? [line.slice(0, line.indexOf(" : "))]
-        : topLevelPieces(line);
-      for (const piece of names) {
-        const m = /^\s*([a-z][a-z0-9-]*)(?:\([^)]*\))?\s*(?:\((Int|Float)\b.*)?$/.exec(piece);
-        if (!m?.[1]) continue;
-        for (const r of m[2] ? [m[2] as Receiver] : receivers) out.get(r)?.add(m[1]);
-      }
-    }
-    if (section.startsWith("Int / Float")) {
-      for (const r of receivers) out.get(r)?.delete("show");
-    }
-  }
-  return out;
-}
-
-describe("the table is the one §2.2 lists", () => {
-  for (const [track, path] of [
-    ["en", "../../../docs/spec/stdlib.md"],
-    ["ja", "../../../docs/ja/spec/stdlib.md"],
-  ] as const) {
-    it(`matches the ${track} spec, receiver by receiver`, () => {
-      const spec = specMembers(path);
-      const table = new Map(
-        (Object.keys(RECEIVER_MEMBERS) as Receiver[])
-          .filter((r) => r !== "Bool" && r !== "File")
-          .map((r) => [r, new Set<string>(RECEIVER_MEMBERS[r])]),
-      );
-      expect(spec).toEqual(table);
-    });
-  }
-
+describe("the universal members", () => {
   it("lists `show` as the member every value has", () => {
     expect([...UNIVERSAL_MEMBERS]).toEqual(["show"]);
   });

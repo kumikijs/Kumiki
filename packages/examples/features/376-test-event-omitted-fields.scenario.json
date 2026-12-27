@@ -1,0 +1,29 @@
+{
+  "steps": [
+    {
+      "label": "nothing has panicked yet",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["last: none / none", "caught: none"]
+      }
+    },
+    {
+      "label": "a live reducer panic hands app.error every PanicInfo field",
+      "do": { "navigate": "/boom" },
+      "expect": {
+        "domIncludes": ["last: get called on None / reducer"],
+        "domExcludes": ["undefined"],
+        "errorIncludes": ["panic in reducer \"breakOnEnter\""]
+      }
+    },
+    {
+      "label": "a live render panic hands route.error the pattern it names",
+      "do": { "navigate": "/broken" },
+      "expect": {
+        "domIncludes": ["caught: /broken (tile-render)"],
+        "domExcludes": ["undefined", "secret:"],
+        "errorIncludes": ["panic in render"]
+      }
+    }
+  ]
+}

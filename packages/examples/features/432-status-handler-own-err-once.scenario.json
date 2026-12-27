@@ -1,0 +1,33 @@
+{
+  "effects": {
+    "refresh": [
+      {
+        "outcome": "err",
+        "value": { "status": 503, "message": "HTTP 503", "body": { "_tag": "None" } }
+      },
+      {
+        "outcome": "err",
+        "value": { "status": 503, "message": "HTTP 503", "body": { "_tag": "None" } }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "label": "the init request's 503 runs refreshFailed once",
+      "expect": {
+        "noErrors": true,
+        "state": { "n": 1 },
+        "domIncludes": ["n=1"]
+      }
+    },
+    {
+      "label": "Retry's 503 runs it once more",
+      "do": { "click": "#retry" },
+      "expect": {
+        "noErrors": true,
+        "state": { "n": 2 },
+        "domIncludes": ["n=2"]
+      }
+    }
+  ]
+}

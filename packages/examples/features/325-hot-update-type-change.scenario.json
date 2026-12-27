@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {
+      "label": "the filter starts at All",
+      "expect": {
+        "noErrors": true,
+        "state": { "filter": { "_tag": "All" } },
+        "domIncludes": ["filter=All"]
+      }
+    },
+    {
+      "label": "Active sets the filter to Active",
+      "do": { "clickText": "Active" },
+      "expect": {
+        "noErrors": true,
+        "state": { "filter": { "_tag": "Active" } },
+        "domIncludes": ["filter=Active"]
+      }
+    }
+  ]
+}

@@ -1,51 +1,127 @@
-// storage.* / session.* built-in capability handlers (#71, #84):
-// shipped only when an app declares a matching storage-backed effect.
-// `storage-*` uses localStorage; `session-*` is the same shape over
-// sessionStorage (http.md §6.7.4). Both treat backend unavailability
-// (opaque-origin sandbox, private mode, SecurityError) as a clean
-// `err` result so reducers can opt into a `.err` branch (#37). The err value
-// is the failure's message as a plain string: the `Text` these effects
-// declare as `E` in `out=Result(T, Text)` (http.md §6.7).
-
 import type { EffectResult } from "./core.ts";
-import { type Decode, decodeRefusal } from "./effects-decode.ts";
-import { _stdlibCore } from "./stdlib.ts";
+import { decodeOf, decodeRead } from "./effects-decode.ts";
+import { bytesFromText, isFileValue, None, Some, show } from "./stdlib.ts";
 
 type Backend = "localStorage" | "sessionStorage";
 
-/**
- * The read of http.md §6.7.2. Everything that can throw is inside the `try`:
- * the backend's getter (it throws `SecurityError` in an opaque-origin
- * sandbox) and the request itself (an `in=Unit` read with no `map-request` has
- * none), so a failure is always the `Text` err and never a rejection. A stored
- * value is JSON, so it is always parsed; a `Decoder.Json(T)` whose `T` refuses
- * what it parsed to makes the read an `err`, the same way a value that does not
- * parse does.
- */
+// No JSON text starts with it, so a text stored as plain JSON, whichever build
+// wrote it, never reads as tagged.
+const TAGGED = "~";
+
+// The numbers JSON has no form for, each by the one spelling its `$float` tag takes.
+const FLOATS = new Map([
+  ["NaN", Number.NaN],
+  ["Infinity", Number.POSITIVE_INFINITY],
+  ["-Infinity", Number.NEGATIVE_INFINITY],
+  ["-0", -0],
+]);
+
+// Standard base64, padded, as `btoa` writes it.
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+function isUntagged(v: unknown): boolean {
+  return typeof v === "number" && (!Number.isFinite(v) || Object.is(v, -0));
+}
+
+function tagOf(v: unknown): unknown {
+  // `untag` reads back only padded standard base64 (`BASE64`), which is what `Bytes.show` writes.
+  if (v instanceof Uint8Array) return { $bytes: show(v) };
+  if (isUntagged(v)) return { $float: Object.is(v, -0) ? "-0" : String(v) };
+  return v;
+}
+
+/** Whether `v` holds, anywhere in it, a value JSON has no form for. */
+function needsTags(v: unknown): boolean {
+  if (v instanceof Uint8Array || isUntagged(v)) return true;
+  if (v === null || typeof v !== "object") return false;
+  return (Array.isArray(v) ? v : Object.values(v)).some(needsTags);
+}
+
+// An object key may start with `$` (a Map or Set of Text); one more `$` in front keeps it from
+// reading as a tag.
+function shiftKeys(v: unknown, shift: 1 | -1): unknown {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return v;
+  const entries = Object.entries(v);
+  if (!entries.some(([k]) => k.startsWith("$"))) return v;
+  const shifted = (k: string) => (shift === 1 ? `$${k}` : k.slice(1));
+  return Object.fromEntries(entries.map(([k, x]) => [k.startsWith("$") ? shifted(k) : k, x]));
+}
+
+function encodeStored(value: unknown): string | undefined {
+  if (!needsTags(value)) return JSON.stringify(value);
+  return (
+    TAGGED +
+    JSON.stringify(value, (_key, v: unknown) => {
+      const tag = tagOf(v);
+      return tag !== v ? tag : shiftKeys(v, 1);
+    })
+  );
+}
+
+// In the tagged form a key that starts with one `$` belongs to a tag, and a tag is exactly
+// `{"$bytes": <base64>}` or `{"$float": <one of FLOATS>}`; anything else is not a stored value.
+function untag(_key: string, v: unknown): unknown {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return v;
+  const keys = Object.keys(v);
+  const tag = keys.find((k) => k.startsWith("$") && !k.startsWith("$$"));
+  if (tag === undefined) return shiftKeys(v, -1);
+  const x = (v as Record<string, unknown>)[tag];
+  if (keys.length === 1 && tag === "$bytes" && typeof x === "string" && BASE64.test(x)) {
+    return Uint8Array.from(atob(x), (c) => c.charCodeAt(0));
+  }
+  if (keys.length === 1 && tag === "$float" && typeof x === "string" && FLOATS.has(x)) {
+    return FLOATS.get(x);
+  }
+  throw new Error(`${JSON.stringify(v)} is not a tag`);
+}
+
+function decodeStored(raw: string): unknown {
+  return raw.startsWith(TAGGED) ? JSON.parse(raw.slice(TAGGED.length), untag) : JSON.parse(raw);
+}
+
+// What `storage-write` stores for a `Bytes` is that one value in the tagged form, so
+// `Decoder.Bytes` reads it back as those bytes. Any other text, tagged or not, is its UTF-8.
+function bytesOf(raw: string): Uint8Array {
+  const stored = raw.startsWith(TAGGED) ? decodedOrUndefined(raw) : undefined;
+  return stored instanceof Uint8Array ? stored : bytesFromText(raw);
+}
+
+function decodedOrUndefined(raw: string): unknown {
+  try {
+    return decodeStored(raw);
+  } catch {
+    return undefined;
+  }
+}
+
 async function readFrom(backend: Backend, input: unknown): Promise<EffectResult> {
   try {
-    const { key, decode } = input as { key: string; decode?: Decode };
-    const raw = globalThis[backend].getItem(key);
-    if (raw === null) return { kind: "ok", value: _stdlibCore.None };
-    const value = JSON.parse(raw);
-    const refused = decodeRefusal(decode, value);
-    if (refused) return { kind: "err", value: refused };
-    return { kind: "ok", value: _stdlibCore.Some(value) };
+    const req = input as { key: string; decode?: unknown };
+    const decode = decodeOf(req.decode);
+    if (typeof decode === "object") return failed(decode.refused);
+    const raw = globalThis[backend].getItem(req.key);
+    if (raw === null) return { kind: "ok", value: None };
+    // The tagged form is JSON's, so a JSON decoding reads it, and `Decoder.Text` delivers the
+    // stored text as it is.
+    const decoded = await decodeRead(decode, {
+      text: async () => raw,
+      bytes: async () => bytesOf(raw),
+      parse: decodeStored,
+      unparsed: (e) =>
+        `the text under ${JSON.stringify(req.key)} in ${backend} is not a stored value (${String(e)})`,
+    });
+    if (!decoded.ok) return failed(decoded.message);
+    return { kind: "ok", value: Some(decoded.value) };
   } catch (e) {
     return { kind: "err", value: String(e) };
   }
 }
 
-/** An `err` whose value is the message itself, the declared `Text` (http.md §6.7). */
+/** An `err` whose value is the message itself, the declared `Text`. */
 function failed(message: string): EffectResult {
   return { kind: "err", value: message };
 }
 
-/**
- * Run one Web Storage call, answering a failure as an `err` that names the call
- * and its key: a quota error on one key must read differently from a program
- * that built the wrong request.
- */
 function attempt(backend: Backend, call: string, run: (s: Storage) => void): EffectResult {
   try {
     run(globalThis[backend]);
@@ -55,15 +131,19 @@ function attempt(backend: Backend, call: string, run: (s: Storage) => void): Eff
   }
 }
 
-/**
- * The write and the remove of http.md §6.7.2, told apart by the request: a
- * record with a `value` field writes it — whatever it is, so a `None` or an
- * empty list is still a write — and one without removes the key. The clear is
- * not decided here: codegen calls `storageClear` / `sessionClear` for an effect
- * declared `in=Unit` with no `map-request`. A request that is not a record (an
- * empty one included), a key that is not a non-empty text, and a value JSON
- * cannot encode are each an `err` that touches nothing.
- */
+// A `File` is its fields beside `_file`, the picked file, which JSON writes as `{}`. One with no
+// file in `_file` (decoded from JSON) has nothing to lose and is stored as its JSON, `_file: {}`
+// included.
+function heldFile(v: unknown): { _file: Blob; name?: unknown } | undefined {
+  if (v === null || typeof v !== "object" || v instanceof Uint8Array) return undefined;
+  if (isFileValue(v)) return v;
+  for (const x of Array.isArray(v) ? v : Object.values(v)) {
+    const file = heldFile(x);
+    if (file) return file;
+  }
+  return undefined;
+}
+
 function writeTo(backend: Backend, cap: string, input: unknown): EffectResult {
   if (typeof input !== "object" || input === null) {
     return failed(`${cap}: the request is not a record (got ${String(input)})`);
@@ -75,13 +155,16 @@ function writeTo(backend: Backend, cap: string, input: unknown): EffectResult {
   }
   const at = JSON.stringify(key);
   if (!("value" in req)) return attempt(backend, `removeItem(${at})`, (s) => s.removeItem(key));
-  // `JSON.stringify` answers `undefined` (not a string) for `undefined`, a
-  // function or a symbol; stored, that would read back as something else.
-  const raw: string | undefined = JSON.stringify(req.value);
-  if (raw === undefined) {
+  const file = heldFile(req.value);
+  if (file) {
+    const name = JSON.stringify(String(file.name));
     return failed(
-      `${cap}: the value for ${at} cannot be stored as JSON (got ${String(req.value)})`,
+      `${cap}: the value for ${at} holds the File ${name}, and ${backend} would keep only its name, size and type, not the file; nothing was stored`,
     );
+  }
+  const raw = encodeStored(req.value);
+  if (raw === undefined) {
+    return failed(`${cap}: the value for ${at} cannot be stored (got ${String(req.value)})`);
   }
   return attempt(backend, `setItem(${at})`, (s) => s.setItem(key, raw));
 }

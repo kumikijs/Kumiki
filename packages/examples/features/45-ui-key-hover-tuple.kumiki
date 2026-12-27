@@ -1,8 +1,8 @@
-# Feature: §1.6.1 ui.key / ui.hover events + §1.9 tuple patterns.
-# A search input echoes the last key pressed; a hover counter ticks each time
-# the card is entered. A small helper destructures a `Tuple(Text, Int)` —
-# tuples appear in the language via `List(T).zip(U)` (which returns
-# `List(Tuple(T, U))`), so the example pairs two lists and labels each entry.
+# Feature: ui.key / ui.hover events + tuple patterns. A search input echoes the
+# last key pressed; a hover counter ticks each time the card is entered. A small
+# helper destructures a `Tuple(Text, Int)` — tuples appear in the language via
+# `List(T).zip(U)` (which returns `List(Tuple(T, U))`), so the example pairs two
+# lists and labels each entry.
 
 slot lastKey   : Text       = ""
 slot hoverHits : Int        = 0
@@ -19,7 +19,7 @@ reducer onSearchKey on=ui.key(SearchInput)
 reducer onCardHover on=ui.hover(HoverCard)
     do= hoverHits := hoverHits + 1
 
-tile SearchInput = input(placeholder="type to log keys") {id: "search-input"}
+tile SearchInput = input(placeholder="type to log keys", aria-label="Search") {id: "search-input"}
 
 tile HoverCard
     = box(text("hover me"))
@@ -40,5 +40,5 @@ tile App
 
 app KeyHoverTuple
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

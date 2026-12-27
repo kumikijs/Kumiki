@@ -1,0 +1,35 @@
+{
+  "steps": [
+    {
+      "label": "the root route renders its tile, with the guarded tile ready",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Targets", "guarded: ready"],
+        "domExcludes": ["recovered by the boundary"]
+      }
+    },
+    {
+      "label": "a render panic under the guarded tile shows its error-boundary",
+      "do": { "click": "#break" },
+      "expect": {
+        "domIncludes": ["Targets", "recovered by the boundary"],
+        "domExcludes": ["guarded: ready"]
+      }
+    },
+    {
+      "label": "a route renders the tile it names",
+      "do": { "navigate": "/about" },
+      "expect": { "domIncludes": ["about page"] }
+    },
+    {
+      "label": "a sub-route renders the tile it names in its parent's outlet",
+      "do": { "navigate": "/settings/billing" },
+      "expect": { "domIncludes": ["settings", "billing page"], "domExcludes": ["settings home"] }
+    },
+    {
+      "label": "the parent's own sub-route renders its tile instead",
+      "do": { "navigate": "/settings" },
+      "expect": { "domIncludes": ["settings home"], "domExcludes": ["billing page"] }
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "steps": [
+    {
+      "label": "nothing is saved yet",
+      "expect": { "noErrors": true, "domIncludes": ["status: idle"], "state": { "notes": [] } }
+    },
+    {
+      "label": "a save that succeeds runs the persist.ok reducer the first test runs",
+      "do": { "click": "#add" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["status: saved"],
+        "state": { "notes": ["note"], "status": "saved" }
+      }
+    },
+    {
+      "label": "a save that fails runs the persist.err reducer the second test runs",
+      "do": { "click": "#add" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["status: failed"],
+        "state": { "notes": ["note", "note"], "status": "failed" }
+      }
+    }
+  ],
+  "effects": {
+    "persist": [{ "outcome": "ok", "value": null }, { "outcome": "err", "value": "disk full" }]
+  }
+}

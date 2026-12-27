@@ -1,0 +1,27 @@
+{
+  "steps": [
+    {
+      "label": "nothing is shown before a click",
+      "expect": {
+        "noErrors": true,
+        "state": { "at": 0, "shown": "" },
+        "domIncludes": ["at: 0"]
+      }
+    },
+    {
+      "label": "Take shows the item at 0",
+      "do": { "click": "#take" },
+      "expect": { "noErrors": true, "state": { "shown": "1" }, "domIncludes": ["shown: 1"] }
+    },
+    {
+      "label": "Next moves at on",
+      "do": { "click": "#next" },
+      "expect": { "noErrors": true, "state": { "at": 1 }, "domIncludes": ["at: 1"] }
+    },
+    {
+      "label": "Take shows the item there",
+      "do": { "click": "#take" },
+      "expect": { "noErrors": true, "state": { "shown": "2" }, "domIncludes": ["shown: 2"] }
+    }
+  ]
+}

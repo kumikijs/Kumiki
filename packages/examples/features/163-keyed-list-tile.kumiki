@@ -1,5 +1,5 @@
-# Feature (runtime.md §10.3.10): a key on a call to a user tile whose body is
-# a `for` keys each node that list renders.
+# Feature: a key on a call to a user tile whose body is a `for` keys each node
+# that list renders.
 #
 # `Tags` renders a list — one `text` per tag. The key written at a call site
 # (`Tags {key: "k"}`), or the one a surrounding `for` stamps on the call
@@ -9,8 +9,8 @@
 # they stay distinct, and reordering `groups` moves each group's elements
 # instead of rebuilding them, as reordering `tags` moves each tag's. A group
 # is named by a `Text`, so the key the `for` stamps follows it on a reorder; a
-# record shows alike whatever its fields, and its implicit key would fall back
-# to its position.
+# record adds no shown value to its implicit key, which would fall back to its
+# position.
 #
 # The same holds however deeply the `for`s nest: `AllPairs` is a for-bodied
 # tile whose iterations call another for-bodied tile (`Pair`), the next column
@@ -18,8 +18,7 @@
 # through a `when`. Every tag renders a "1" and a "2", so a node keyed by its
 # inner loop variable alone would collide with its sibling from the other tag;
 # each takes the outer key paired with its own, and reordering `tags` moves
-# them too. (The reconciler matches by key when every
-# sibling is keyed, so each list sits in a column of its own.)
+# them too.
 
 slot tags   : List(Text) = ["a", "b"]
 slot groups : List(Text) = ["x", "y"]
@@ -48,5 +47,5 @@ tile App
 
 app KeyedListTile
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

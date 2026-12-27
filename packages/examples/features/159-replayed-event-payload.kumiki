@@ -1,5 +1,5 @@
-# Feature (runtime.md §10.5.3): replaying an episode hands its entry reducer
-# the payload the live run handed it.
+# Feature: replaying an episode hands its entry reducer the payload the live run
+# handed it.
 #
 # The live runtime records `trigger.payload` as the reducer payload itself:
 # `{$el: …, $event: …}` for a UI event, `{$1: value}` for an effect result.
@@ -9,7 +9,7 @@
 # `ssr.hydrate` bootstrap episode, which has no trigger payload: its value is
 # the `effect-end` step recorded before the reducer.
 #
-# `packages/tests/replayed-event-payload.test.ts` records this app's episodes
+# `packages/tests/src/replayed-event-payload.test.ts` records this app's episodes
 # through the live runtime and SSR, replays them, and asserts the slots land
 # where they landed live.
 
@@ -30,7 +30,7 @@ reducer clicked on=ui.click(Row)            do= n := $el.idx
 reducer loaded  on=fetchQuote.ok($q, _)     do= quote := $q.text
 reducer failed  on=fetchQuote.err($e, _)    do= quote := "failed"
 
-tile Field = input(bind=draft)
+tile Field = input(bind=draft, aria-label="Draft")
 tile Row   = button(text="row")
 
 tile App
@@ -44,5 +44,5 @@ tile App
 
 app ReplayedEventPayload
     caps   = [http.get]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = [fetchQuote()]

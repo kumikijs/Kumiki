@@ -1,26 +1,115 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { defineConfig } from "vitepress";
+import { join } from "node:path";
+import { createMarkdownRenderer, defineConfig } from "vitepress";
+import { appTableProblems } from "./app-table";
+import { escapedBacktickProblems } from "./code-spans";
+import { codeTableProblems } from "./code-table";
+import { exampleTableProblems, repeatedNumbers } from "./example-table";
+import { runTogetherProblems } from "./line-breaks";
+import { registeredTools } from "./registered-tools";
+import { sectionParityProblems } from "./section-parity";
+import { toolListProblems, toolTableProblems } from "./tool-table";
 
-// Load the Kumiki TextMate grammar as raw JSON rather than via the package's
-// TypeScript entry (`@kumikijs/syntax`). VitePress evaluates this config with
-// Node's ESM loader, which externalizes the workspace package and would try to
-// load its `.ts` source directly — failing on CI Node with
-// ERR_UNKNOWN_FILE_EXTENSION. The published `grammar.json` sidesteps that.
+// Node's ESM loader evaluates this config and cannot import the .ts entry of @kumikijs/syntax,
+// so the grammar JSON is required directly.
 const nodeRequire = createRequire(import.meta.url);
 const kumikiGrammar = nodeRequire("@kumikijs/syntax/grammar.json");
 
-// Docs live directly under this VitePress root and are served as-is (no sync
-// step). English pages are `spec/`, `guide/`; their Japanese counterparts sit
-// under `ja/` and are served as the `ja` locale. Example sources live in
-// `packages/examples` and are loaded by the Playground.
 export default defineConfig({
   title: "Kumiki",
   head: [["link", { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }]],
   cleanUrls: true,
   ignoreDeadLinks: false,
+  // A dead link fails the build, and so does each check below.
+  async buildEnd(site) {
+    const md = await createMarkdownRenderer(
+      site.srcDir,
+      site.markdown,
+      site.site.base,
+      site.logger,
+    );
+    const read = (page: string) => readFileSync(join(site.srcDir, page), "utf8");
+    const problems = codeTableProblems(md, site.site.locales, read);
+    if (problems.length > 0) {
+      throw new Error(
+        `The spec index's code table disagrees with Error Codes:\n${problems.join("\n")}`,
+      );
+    }
+    const examples = readdirSync(join(site.root, "../packages/examples/features")).filter((f) =>
+      f.endsWith(".kumiki"),
+    );
+    const repeated = repeatedNumbers(examples);
+    if (repeated.length > 0) {
+      throw new Error(
+        `Each example in packages/examples/features takes a number of its own:\n${repeated.join("\n")}`,
+      );
+    }
+    const exampleProblems = exampleTableProblems(md, site.site.locales, read, examples);
+    if (exampleProblems.length > 0) {
+      throw new Error(
+        `The spec index's examples table disagrees with packages/examples/features:\n${exampleProblems.join("\n")}`,
+      );
+    }
+    const examplesRoot = join(site.root, "../packages/examples");
+    const apps = readdirSync(join(examplesRoot, "apps"), { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name);
+    const appProblems = ["README.md", "README.ja.md"].flatMap((page) =>
+      appTableProblems(md, page, readFileSync(join(examplesRoot, page), "utf8"), apps),
+    );
+    if (appProblems.length > 0) {
+      throw new Error(
+        `The apps table in packages/examples disagrees with its apps:\n${appProblems.join("\n")}`,
+      );
+    }
+    const tools = await registeredTools();
+    const readmes = ["README.md", "README.ja.md"].flatMap((name) => {
+      const source = readFileSync(join(site.root, "../packages/mcp", name), "utf8");
+      return toolListProblems(md, source, tools).map((p) => `packages/mcp/${name}: ${p}`);
+    });
+    const toolProblems = [...toolTableProblems(md, site.site.locales, read, tools), ...readmes];
+    if (toolProblems.length > 0) {
+      throw new Error(
+        `The tables of MCP tools disagree with what @kumikijs/mcp registers:\n${toolProblems.join("\n")}`,
+      );
+    }
+    const parity = sectionParityProblems(md, site.site.locales, site.pages, read);
+    if (parity.length > 0) {
+      throw new Error(`The spec's locales differ in their sections:\n${parity.join("\n")}`);
+    }
+    const spans = escapedBacktickProblems(md, site.pages, read);
+    if (spans.length > 0) {
+      throw new Error(
+        "A backslash escapes nothing inside a code span. To show a backtick, drop the " +
+          "backslashes and delimit the span with a longer run of backticks than any inside it, " +
+          "with a space inside each delimiter when the content starts or ends with a backtick:\n" +
+          spans.join("\n"),
+      );
+    }
+    const runTogether = runTogetherProblems(md, site.pages, read);
+    if (runTogether.length > 0) {
+      throw new Error(
+        "A soft line break between two inline elements renders as nothing, so they run together; " +
+          'put them on one line, end the first with "\\", or put a blank line (">" in a quote) or ' +
+          `text between them:\n${runTogether.join("\n")}`,
+      );
+    }
+  },
   markdown: {
     // Real Shiki grammar for Kumiki, shipped by @kumikijs/syntax.
     languages: [kumikiGrammar],
+  },
+  vite: {
+    plugins: [
+      {
+        // vitepress 1 pushes a data loader onto `modules` and returns nothing, and vite 6 takes only
+        // what a hook returns. After a restart it pushes `undefined` for a loader not yet loaded.
+        name: "kumiki:data-loader-update",
+        enforce: "post",
+        handleHotUpdate: ({ modules }) => modules.filter(Boolean),
+      },
+    ],
   },
   themeConfig: {
     logo: { light: "/kumiki-mark.svg", dark: "/kumiki-mark-dark.svg" },
@@ -37,6 +126,7 @@ export default defineConfig({
         nav: [
           { text: "Guide", link: "/guide/getting-started" },
           { text: "Spec", link: "/spec/" },
+          { text: "Showcase", link: "/showcase" },
           { text: "Playground", link: "/guide/playground" },
         ],
         sidebar: {
@@ -84,6 +174,7 @@ export default defineConfig({
         nav: [
           { text: "ガイド", link: "/ja/guide/getting-started" },
           { text: "仕様", link: "/ja/spec/" },
+          { text: "ショーケース", link: "/ja/showcase" },
           { text: "Playground", link: "/ja/guide/playground" },
         ],
         sidebar: {

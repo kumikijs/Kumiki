@@ -1,7 +1,5 @@
-// The `radio` tile (#71): its own shipping unit, so an app that renders one
-// does not download the nine other input controls.
-
 import type { TilePatcher, TileProps, TileRenderer } from "../../core.ts";
+import { attrValue } from "../../core.ts";
 import {
   applyControlState,
   bindDataset,
@@ -11,21 +9,43 @@ import {
   liveApp,
   reconcileId,
   setHandlers,
+  setStringAttr,
   tileId,
+  valueKey,
   writeBind,
 } from "./_shared.ts";
 
-/**
- * The value a bound radio writes when it is chosen — its node's `value`, held
- * beside the element rather than in the shared handler slot because no other
- * kind has one. A radio whose node carries none has no entry, so it writes
- * nothing (a bound radio with no `value=` is E0225 at `kumiki check` time).
- */
 const RADIO_VALUE = new WeakMap<HTMLElement, unknown>();
 
+/** The text after the box as a trailing `<span>`, by check.ts's `boxLabelText` rule; spelled out here because each tile module ships on its own. */
+function syncLabel(wrap: HTMLElement, props: TileProps | undefined): void {
+  const label = attrValue(props?.label);
+  const text = label === undefined ? "" : String(label);
+  const span = wrap.querySelector("span");
+  if (!text) {
+    span?.remove();
+    return;
+  }
+  if (!span) {
+    const s = document.createElement("span");
+    s.textContent = text;
+    wrap.appendChild(s);
+  } else if (span.textContent !== text) {
+    span.textContent = text;
+  }
+}
+
+// The bind writes the value itself; the attribute carries only its key, the one the served
+// radio carries, so both render paths mark up the same `value`.
 function setRadioValue(inp: HTMLInputElement, value: unknown): void {
-  if (value === undefined) RADIO_VALUE.delete(inp);
-  else RADIO_VALUE.set(inp, value);
+  if (value === undefined) {
+    RADIO_VALUE.delete(inp);
+    inp.removeAttribute("value");
+    return;
+  }
+  RADIO_VALUE.set(inp, value);
+  const key = valueKey(value);
+  if (inp.getAttribute("value") !== key) inp.setAttribute("value", key);
 }
 
 export const radioTile: TileRenderer<"radio"> = (node) => {
@@ -37,21 +57,13 @@ export const radioTile: TileRenderer<"radio"> = (node) => {
   inp.type = "radio";
   if (node.group) inp.name = String(node.group);
   inp.checked = !!node.selected;
-  const labelText = (node.props?.label as string | undefined) ?? "";
   wrap.appendChild(inp);
-  if (labelText) {
-    const span = document.createElement("span");
-    span.textContent = labelText;
-    wrap.appendChild(span);
-  }
+  syncLabel(wrap, node.props);
   if (node.bind) bindDataset(inp, node.bind, node.bindPath);
   setHandlers(inp, inputHandlers(node));
   setRadioValue(inp, node.value);
   inp.addEventListener("change", () => {
     const state = INPUT_STATE.get(inp);
-    // The `inp.checked` guard is what keeps the radio losing the selection
-    // from writing its own value over the chosen one; a browser does not fire
-    // `change` on it anyway.
     if (state?.bind && inp.checked && RADIO_VALUE.has(inp)) {
       const app = liveApp(inp);
       if (app) writeBind(app, inp, state.bind, state.bindPath, RADIO_VALUE.get(inp));
@@ -66,15 +78,9 @@ export const radioTile: TileRenderer<"radio"> = (node) => {
 export const radioPatcher: TilePatcher<"radio"> = (el, _oldNode, newNode) => {
   const wrap = el as HTMLLabelElement;
   reconcileId(wrap, newNode);
-  // check / radio / switch: create wraps a single `<input>` as the first
-  // child (radio also appends a trailing `<span>` label; check / switch do
-  // not). Use the direct child instead of `querySelector("input")` to avoid
-  // matching a nested input if a future container tile ever wraps another
-  // input beneath the same label.
   const inp = wrap.firstElementChild as HTMLInputElement | null;
   if (inp) {
-    const nextName = newNode.group ? String(newNode.group) : "";
-    if (inp.name !== nextName) inp.name = nextName;
+    setStringAttr(inp, "name", newNode.group ? String(newNode.group) : undefined);
     const nextChecked = !!newNode.selected;
     if (inp.checked !== nextChecked) inp.checked = nextChecked;
     if (newNode.bind) bindDataset(inp, newNode.bind, newNode.bindPath);
@@ -82,19 +88,6 @@ export const radioPatcher: TilePatcher<"radio"> = (el, _oldNode, newNode) => {
     setHandlers(inp, inputHandlers(newNode));
     setRadioValue(inp, newNode.value);
   }
-  // Reconcile the trailing label span if the label text changed.
-  const nextLabel = (newNode.props?.label as string | undefined) ?? "";
-  const span = wrap.querySelector("span");
-  if (nextLabel) {
-    if (span) {
-      if (span.textContent !== nextLabel) span.textContent = nextLabel;
-    } else {
-      const s = document.createElement("span");
-      s.textContent = nextLabel;
-      wrap.appendChild(s);
-    }
-  } else if (span) {
-    wrap.removeChild(span);
-  }
+  syncLabel(wrap, newNode.props);
   applyControlState(el.querySelector("input") ?? el, (newNode as { props?: TileProps }).props);
 };

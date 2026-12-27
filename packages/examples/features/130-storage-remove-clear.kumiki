@@ -1,8 +1,7 @@
-# Feature (http.md §6.7.2): `storage.write` answers all three of its
-# declarations. A write and a remove are told apart by the request; a clear by
-# the declaration.
+# Feature: `storage.write` answers all three of its declarations. A write and a
+# remove are told apart by the request; a clear by the declaration.
 #
-#   request {key: Text, value: JsonValue}     write the value under the key
+#   request {key: Text, value: T}             write the value under the key
 #   request {key: Text}                       remove the key
 #   in=Unit, no map-request                   clear the origin's localStorage
 #
@@ -54,5 +53,5 @@ tile App = column(SaveBtn, ForgetBtn, LoadBtn, WipeBtn, text("shown: " + shown))
 
 app StorageRemoveClear
     caps   = [storage.read, storage.write]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

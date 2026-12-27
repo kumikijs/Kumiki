@@ -4,6 +4,7 @@ import {
   compareReports,
   formatDelta,
   MARKER,
+  overBudget,
   renderComparison,
   renderReport,
   sizes,
@@ -95,6 +96,31 @@ describe("compareReports", () => {
     const { total } = compareReports(base, head);
     expect(total.base.bundle.gzip).toBe(100);
     expect(total.head.bundle.gzip).toBe(110);
+  });
+});
+
+describe("overBudget", () => {
+  const bundle = (gzip) => ({ bundle: { raw: 9 * gzip, gzip, brotli: gzip } });
+
+  it("passes an app at its budget, and one that has none", () => {
+    const report = { apps: [app("a", 1, bundle(100)), app("b", 1, bundle(5_000))] };
+    expect(overBudget(report, { a: 100 })).toEqual([]);
+  });
+
+  it("says by how much each app's gzipped bundle is over", () => {
+    const report = {
+      apps: [app("a", 1, bundle(1_101)), app("b", 1, bundle(99)), app("c", 1, bundle(2_000))],
+    };
+    expect(overBudget(report, { a: 1_000, b: 100, c: 1_999 })).toEqual([
+      "a: the bundle is 1,101 B gzipped, 101 B over its budget of 1,000 B",
+      "c: the bundle is 2,000 B gzipped, 1 B over its budget of 1,999 B",
+    ]);
+  });
+
+  it("refuses a budget for an app the report does not have, which would hold nothing", () => {
+    expect(overBudget({ apps: [app("a", 1)] }, { gone: 100 })).toEqual([
+      "gone: has a budget, but no app of that name was measured",
+    ]);
   });
 });
 

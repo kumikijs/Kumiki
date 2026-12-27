@@ -1,3 +1,4 @@
+import { VARIANT_TAG_FIELD } from "@kumikijs/runtime/variant-tag";
 import type { TypeEnv } from "../assignable.ts";
 import { assertNever, type Refinement, type TypeExpr } from "../ast.ts";
 import { keyRepresentation } from "../key-representation.ts";
@@ -10,65 +11,15 @@ import {
   typeKey,
 } from "../refinement-positions.ts";
 import { refinementBodyJs } from "../refinements.ts";
+import { unionTagReading } from "../stdlib-types.ts";
 import { fieldKey } from "./context.ts";
 
-/**
- * The refinements a type carries at every position a value of it has, not only
- * on the type itself (spec/language.md §1.3.3: every predicate is a check the
- * value passes on its way into the slot).
- *
- * `refinementsOf` answers for the type's own chain and stops at a structural
- * type, because nothing written inside a record is a refinement *of the
- * record*. It is still a refinement of the value the record holds, and a write
- * that puts `"nope"` in `form.email` on `{email: Text where email}` is a write
- * of a value the slot's type refuses. This module lowers that: one function
- * per type that answers, for a value, the first predicate it fails — with the
- * path to where it failed — or `undefined`.
- *
- * Which parts of a value are positions, and whether a type carries anything at
- * them, is `refinement-positions.ts`'s to say; whether a *slot* is walked at
- * all is `slotGate` in emit-slot.ts, which reads `carriesNestedRefinement` there.
- *
- * Each walk checks the value's shape first: a record and a map are objects, a
- * `List` and a `Tuple` arrays, a union / `Option` / `Result` value carries one
- * of its tags. A value of the wrong shape answers the position's predicates
- * `false` rather than passing untested or throwing (§1.3.3), and is reported
- * against the first predicate the position carries.
- *
- * A named type (or an applied generic) is lowered once into a module-level
- * helper and referenced from everywhere it occurs, which is what makes a
- * recursive type (`type Tree = {label: Text where nonempty, kids: List(Tree)}`)
- * a function that calls itself rather than a walk that never ends. The value
- * is finite, and a position it does not have fails the shape check instead of
- * recursing (`type Loop = {next: Loop, …}` on a value with no `next`), so the
- * check is too.
- */
-
-/** A failure as the runtime reads it back: see `RefinementFailure` in core.ts. */
+/** A failure as the runtime reads it back: see `RefinementFailure` in runtime `core/refinement.ts`. */
 const FAIL = (r: Refinement): string =>
   `{ kind: ${JSON.stringify(r.pred)}, args: ${JSON.stringify(r.args)}, path: [] }`;
 
 export type NestedRefinements = {
-  /**
-   * The module-level helper declarations the explainers handed out so far
-   * refer to. The slot table names them by bare identifier (`refineFailure:
-   * _rq0`), and a `const` is in its temporal dead zone for a plain reference as
-   * much as for a call — so these have to precede the slot table (codegen puts
-   * them ahead of everything that names one). Each is a
-   * `const` arrow, including the one a name aliasing another helper gets
-   * (`(v) => _rq3(v)`, never an eager `= _rq3`, whose target may not be
-   * declared yet), so they refer to one another only when they run and their
-   * order among themselves does not matter.
-   */
   readonly decls: string[];
-  /**
-   * The name of a module-level function answering the first predicate a value
-   * of `t` fails, with its path, or `undefined` when `t` carries none at all.
-   * Given a bind path as its second argument, it answers the first failure on
-   * that path — along it or below its end — and passes over the rest.
-   * Defined whenever `carriesNestedRefinement(t)` holds, and the same name for
-   * every `t` that spells the same type.
-   */
   explainerOf(t: TypeExpr): string | undefined;
 };
 
@@ -79,25 +30,40 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
 
   const carries = (t: TypeExpr): boolean => scanPositions(t, env).carries;
 
-  /**
-   * One step into a position: `f` is the failure found there. The check is
-   * called by name — an inline arrow would be a closure built on every call.
-   *
-   * `o` is the focus a `bind` write is judged by (forms.md §5.6): the bind
-   * path still to walk, or absent for a whole-value check. While it has steps
-   * left, only the position it names is entered — `onPath` says whether this
-   * step is that one — so a sibling's failure cannot refuse a write to a field
-   * beside it. Once it is used up, everything below is checked.
-   *
-   * A position no bind step can name — a container's element, key or entry, a
-   * union's payload — has no `onPath`, and is checked whole whatever the focus
-   * holds: a step it cannot read must not pass over what is below it.
-   */
   const at = (stepJs: string, check: string, valueJs: string, onPath?: string): string => {
     const found = `return { ...f, path: [${stepJs}, ...f.path] };`;
     return onPath === undefined
       ? `if ((f = ${named$(check)}(${valueJs}))) ${found}`
       : `if ((!o?.length || ${onPath}) && (f = ${named$(check)}(${valueJs}, o?.slice(1)))) ${found}`;
+  };
+
+  /** Whether the focus names `tag`'s payload: `.get` enters `Some`'s and `Ok`'s, not `Err`'s. */
+  const getNames = (tag: string): string => (tag === "Err" ? "false" : "o[0]?.get === true");
+
+  let indexDeclared = false;
+
+  /**
+   * A focus whose next step is not an index names nothing here, so the position
+   * is checked whole, as `at` checks one no step can name. `named` says whether
+   * the index `o[0].at` names this position; a Map key (`named` `null`) is named
+   * by no index, so a focus that names an entry skips the key's predicates.
+   */
+  const atIndex = (
+    stepJs: string,
+    check: string,
+    valueJs: string,
+    named: string | null,
+  ): string => {
+    if (!indexDeclared) {
+      indexDeclared = true;
+      decls.push(
+        `const _rqAt = (o) => typeof o?.[0] === "object" && o[0] !== null && "at" in o[0];`,
+      );
+    }
+    const found = `return { ...f, path: [${stepJs}, ...f.path] };`;
+    return named === null
+      ? `if (!_rqAt(o) && (f = ${named$(check)}(${valueJs}))) ${found}`
+      : `if ((!_rqAt(o) || ${named}) && (f = ${named$(check)}(${valueJs}, _rqAt(o) ? o.slice(1) : undefined))) ${found}`;
   };
 
   /** `check` as a helper's name, declaring it first when it is an arrow. */
@@ -110,11 +76,6 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
     return fnOf(r ? [`if (!(${shape})) return ${FAIL(r)};`, ...steps] : steps);
   };
 
-  /**
-   * `generics` is the program generics being expanded, outermost first. The
-   * checker reports a type that nests one inside itself past the limit
-   * (E0803), so reaching the limit here means that report was skipped.
-   */
   const explain = (t: TypeExpr, generics: readonly string[]): string | undefined => {
     if (!carries(t)) return undefined;
     switch (t.kind) {
@@ -125,17 +86,8 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
       case "TypeApp":
         return expandNamed(t, env) ? named(t, generics) : containerJs(t, generics);
       case "TypeNominal":
-      case "TypeRefinement": {
-        // Base outward (§1.3.1): whatever the inner type refuses is named
-        // before the predicate written on top of it.
-        const steps: string[] = [];
-        const inner = explain(t.inner, generics);
-        if (inner) steps.push(`if ((f = ${named$(inner)}(v, o))) return f;`);
-        const r = t.refinement;
-        const body = r ? refinementBodyJs(r) : undefined;
-        if (r && body) steps.push(`if (!(${body})) return ${FAIL(r)};`);
-        return fnOf(steps);
-      }
+      case "TypeRefinement":
+        return chainJs(t, generics);
       case "TypeRecord":
         return walk(
           t,
@@ -146,10 +98,15 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
             return check ? [at(name, check, `v[${fieldKey(field.name)}]`, `o[0] === ${name}`)] : [];
           }),
         );
-      case "TypeUnion":
+      case "TypeUnion": {
+        // `.get` steps into a union that reads as an Option or a Result as it does into that type.
+        // No step enters any other union, so a focus with steps left names none of its payloads.
+        const read = unionTagReading(t.variants) !== null;
         return walk(
           t,
-          t.variants.map((variant) => `v?._tag === ${JSON.stringify(variant.name)}`).join(" || "),
+          t.variants
+            .map((variant) => `v?.${VARIANT_TAG_FIELD} === ${JSON.stringify(variant.name)}`)
+            .join(" || "),
           t.variants.flatMap((variant) =>
             variant.payloads.flatMap((p, i) => {
               const check = explain(p, generics);
@@ -159,19 +116,25 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
                 variant.payloads.length === 1
                   ? `{ variant: ${tag} }`
                   : `{ variant: ${tag}, payload: ${i} }`;
+              const onPath = read ? getNames(variant.name) : "false";
               return [
-                `if (v._tag === ${tag}) { ${at(step, check, `v[${JSON.stringify(`_${i}`)}]`)} }`,
+                `if (v.${VARIANT_TAG_FIELD} === ${tag}) { ${at(step, check, `v[${JSON.stringify(`_${i}`)}]`, onPath)} }`,
               ];
             }),
           ),
         );
+      }
       default:
         assertNever(t);
         return undefined;
     }
   };
 
-  /** A named type or applied program generic: one helper per key, shared by every occurrence. */
+  /**
+   * A named type or applied program generic reached as a position: one helper per key, shared by
+   * every occurrence, that walks the links of its chain. A name a chain passed through already has
+   * its link, so its helper adds none.
+   */
   const named = (
     t: TypeExpr & { kind: "TypeRef" | "TypeApp" },
     generics: readonly string[],
@@ -181,18 +144,11 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
     const key = typeKey(t);
     const known = helpers.get(key);
     if (known) return known;
-    const inner = t.kind === "TypeApp" ? [...generics, t.name] : generics;
-    if (inner.filter((n) => n === t.name).length > GENERIC_SELF_NESTING_LIMIT) {
-      throw new Error(
-        `nested refinement lowering: "${t.name}" nests inside itself past the limit, which the checker reports as E0803 before codegen runs`,
-      );
-    }
-    // Registered before the body is lowered, so a recursive occurrence inside
-    // it becomes a call to this helper. What the body lowers to depends on the
-    // key alone, so the helper is the same wherever the type occurs.
+    const inner = entering(t, generics);
     const name = `_rq${next++}`;
     helpers.set(key, name);
-    const fn = explain(body, inner);
+    const link = links.get(key);
+    const fn = link === undefined ? chainJs(body, inner, key) : checkOf(link);
     if (fn === undefined) {
       throw new Error(`nested refinement lowering: "${t.name}" carries a refinement with no walk`);
     }
@@ -200,11 +156,107 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
     return name;
   };
 
-  /**
-   * `js`, a stored key, as the key type reads it (`keyRepresentation`): a
-   * number for a type over one, a boolean for `Bool`, the value its JSON
-   * encodes for a structured key, the string itself otherwise.
-   */
+  const entering = (
+    t: TypeExpr & { kind: "TypeRef" | "TypeApp" },
+    generics: readonly string[],
+  ): readonly string[] => {
+    const inner = t.kind === "TypeApp" ? [...generics, t.name] : generics;
+    if (inner.filter((n) => n === t.name).length > GENERIC_SELF_NESTING_LIMIT) {
+      throw new Error(
+        `nested refinement lowering: "${t.name}" nests inside itself past the limit, which the checker reports as E0803 before codegen runs`,
+      );
+    }
+    return inner;
+  };
+
+  /** One level of a chain's checks: the type the chain ends at first, then predicates base outward. */
+  const ownSteps = (outermostFirst: readonly Refinement[], end: string | undefined): string[] => {
+    const steps: string[] = [];
+    if (end) steps.push(`if ((f = ${named$(end)}(v, o))) return f;`);
+    for (const r of [...outermostFirst].reverse()) {
+      const body = refinementBodyJs(r);
+      if (body) steps.push(`if (!(${body})) return ${FAIL(r)};`);
+    }
+    return steps;
+  };
+
+  // A link per level of a chain with checks of its own, `[own, below]`: chains that share a tail
+  // share its links, and one loop walks a chain however long it is, where a call per name would be
+  // a frame per name at runtime.
+  type Link = { readonly name: string; readonly chained: boolean };
+  const links = new Map<string, Link>();
+  let walkerDeclared = false;
+
+  const checkOf = (link: Link): string => {
+    if (!link.chained) return `${link.name}[0]`;
+    if (!walkerDeclared) {
+      walkerDeclared = true;
+      decls.push(WALK_LINKS);
+    }
+    return `(v, o) => _rqLinks(${link.name}, v, o)`;
+  };
+
+  type Level = { readonly key: string | null; readonly outermostFirst: Refinement[] };
+
+  /** `t`'s chain, followed from `key` when `t` is the body of that name. */
+  const chainJs = (
+    t: TypeExpr,
+    generics: readonly string[],
+    key: string | null = null,
+  ): string | undefined => {
+    let level: Level = { key, outermostFirst: [] };
+    const levels = [level];
+    const entered = new Set<string>(key === null ? [] : [key]);
+    let inner = generics;
+    let below: Link | undefined;
+    let endsAtName = false;
+    let cur = t;
+    for (;;) {
+      if (cur.kind === "TypeNominal" || cur.kind === "TypeRefinement") {
+        if (cur.refinement) level.outermostFirst.push(cur.refinement);
+        cur = cur.inner;
+        continue;
+      }
+      if (cur.kind !== "TypeRef" && cur.kind !== "TypeApp") break;
+      const body = expandNamed(cur, env);
+      if (!body) break;
+      const at = typeKey(cur);
+      below = links.get(at);
+      endsAtName = below !== undefined || helpers.has(at) || entered.has(at);
+      if (endsAtName) break;
+      entered.add(at);
+      inner = entering(cur, inner);
+      level = { key: at, outermostFirst: [] };
+      levels.push(level);
+      cur = body;
+    }
+    const end = below === undefined ? explain(cur, inner) : undefined;
+    // A single level needs no link when nothing can stack calls on it: a position's own type is
+    // reached by no other chain, and a name whose chain ends at a type of its own calls no other
+    // chain's check.
+    if (levels.length === 1 && below === undefined && (key === null || !endsAtName)) {
+      return level.outermostFirst.length === 0 ? end : fnOf(ownSteps(level.outermostFirst, end));
+    }
+    const owns = levels.map((l, i) =>
+      ownSteps(l.outermostFirst, i === levels.length - 1 ? end : undefined),
+    );
+    // Emitted from the base outward, so the link below is declared before the one that names it.
+    let link = below;
+    for (let i = levels.length - 1; i >= 0; i -= 1) {
+      const own = owns[i] ?? [];
+      if (own.length > 0) {
+        const name = `_rq${next++}`;
+        // Falling off the end answers `undefined`, which a link says by returning nothing.
+        const fn = `(v, o) => { ${localOf(own)}${own.join(" ")} }`;
+        decls.push(`const ${name} = [${fn}${link ? `, ${link.name}` : ""}];`);
+        link = { name, chained: link !== undefined };
+      }
+      const at = levels[i]?.key ?? null;
+      if (at !== null && link !== undefined) links.set(at, link);
+    }
+    return link === undefined ? undefined : checkOf(link);
+  };
+
   const keyJs = (k: TypeExpr | undefined, js: string): string => {
     switch (keyRepresentation(k ?? null, env)) {
       case "number":
@@ -229,11 +281,10 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
     const tagged = (tag: string, x: TypeExpr | undefined): string[] => {
       const check = sub(x);
       const name = JSON.stringify(tag);
-      // A bind reaches a payload through `.get`, which unwraps `Some` / `Ok`;
-      // an `Err` payload is beside that path, as a sibling field is.
-      const onPath = tag === "Err" ? "false" : "o[0]?.get === true";
       return check
-        ? [`if (v._tag === ${name}) { ${at(`{ variant: ${name} }`, check, "v._0", onPath)} }`]
+        ? [
+            `if (v.${VARIANT_TAG_FIELD} === ${name}) { ${at(`{ variant: ${name} }`, check, "v._0", getNames(tag))} }`,
+          ]
         : [];
     };
     const object = 'v !== null && typeof v === "object"';
@@ -243,16 +294,11 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
         return walk(
           t,
           "Array.isArray(v)",
-          check ? [`for (const [i, e] of v.entries()) { ${at("i", check, "e")} }`] : [],
+          check
+            ? [`for (const [i, e] of v.entries()) { ${atIndex("i", check, "e", "o[0].at === i")} }`]
+            : [],
         );
       }
-      // A set's members are an object's keys at runtime (`setAdd`,
-      // `setToggle`, and `setOf` for a literal), so they are strings, read back
-      // as the member type reads them (`keyJs`). A Set may still be an array —
-      // one that arrived as JSON (a decoder, a storage read), or a literal in a
-      // position where the checker could not tell it is a Set — or the mix
-      // `add` makes of one (its entries plus keys): an entry whose value is
-      // not the `true` a key maps to is a member held as itself.
       case "Set": {
         const check = sub(a0);
         const members = `Array.isArray(v) ? v : Object.entries(v).map(([k, e]) => (e === true ? ${keyJs(a0, "k")} : e))`;
@@ -264,25 +310,33 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
       }
       case "Map": {
         const steps: string[] = [];
+        const read = keyJs(a0, "k");
+        const bind = read === "k" ? "" : `const kk = ${read}; `;
+        const kk = read === "k" ? "k" : "kk";
         const key = sub(a0);
         if (key) {
-          const read = keyJs(a0, "k");
-          const bind = read === "k" ? "" : `const kk = ${read}; `;
-          const kk = read === "k" ? "k" : "kk";
-          steps.push(`for (const k of Object.keys(v)) { ${bind}${at(`{ key: ${kk} }`, key, kk)} }`);
+          steps.push(
+            `for (const k of Object.keys(v)) { ${bind}${atIndex(`{ key: ${kk} }`, key, kk, null)} }`,
+          );
         }
         const val = sub(a1);
         if (val) {
+          // By the stored key: an index that is a record or a tag is a fresh object, never `===` the entry's.
+          const named = "_s.entryKey(o[0].at) === k";
           steps.push(
-            `for (const [k, e] of Object.entries(v)) { ${at(`{ entry: ${keyJs(a0, "k")} }`, val, "e")} }`,
+            `for (const [k, e] of Object.entries(v)) { ${bind}${atIndex(`{ entry: ${kk} }`, val, "e", named)} }`,
           );
         }
         return walk(t, `${object} && !Array.isArray(v)`, steps);
       }
       case "Option":
-        return walk(t, 'v?._tag === "Some" || v?._tag === "None"', tagged("Some", a0));
+        return walk(
+          t,
+          `v?.${VARIANT_TAG_FIELD} === "Some" || v?.${VARIANT_TAG_FIELD} === "None"`,
+          tagged("Some", a0),
+        );
       case "Result":
-        return walk(t, 'v?._tag === "Ok" || v?._tag === "Err"', [
+        return walk(t, `v?.${VARIANT_TAG_FIELD} === "Ok" || v?.${VARIANT_TAG_FIELD} === "Err"`, [
           ...tagged("Ok", a0),
           ...tagged("Err", a1),
         ]);
@@ -306,8 +360,6 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
     return name;
   };
 
-  // What each type asked about so far answered, so a `Map(TodoId, Todo)` that
-  // is both a slot's type and a decoder's is one helper rather than two copies.
   const answered = new Map<string, string | undefined>();
 
   return {
@@ -323,12 +375,25 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
   };
 }
 
+/** Walks a chain's links from the base outward, each link's own checks in turn. */
+const WALK_LINKS = [
+  "const _rqLinks = (l, v, o) => {",
+  "const own = [];",
+  "for (let at = l; at !== undefined; at = at[1]) own.push(at[0]);",
+  "let f;",
+  "for (let i = own.length - 1; i >= 0; i -= 1) if ((f = own[i](v, o))) return f;",
+  "return undefined;",
+  "};",
+].join(" ");
+
 /** A statement-bodied explain function, or `undefined` when it has no steps. */
 function fnOf(steps: string[]): string | undefined {
   if (steps.length === 0) return undefined;
-  const body = steps.join(" ");
-  const local = body.includes("(f = ") ? "let f; " : "";
-  return `(v, o) => { ${local}${body} return undefined; }`;
+  return `(v, o) => { ${localOf(steps)}${steps.join(" ")} return undefined; }`;
 }
+
+/** The `f` a check's steps assign a nested failure to, declared when one does. */
+const localOf = (steps: readonly string[]): string =>
+  steps.some((step) => step.includes("(f = ")) ? "let f; " : "";
 
 const isHelper = (fn: string): boolean => /^_rq\d+$/.test(fn);

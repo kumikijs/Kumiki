@@ -1,0 +1,51 @@
+{
+  "steps": [
+    {
+      "label": "nothing is sent at mount",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["log=", "app.error x0: "]
+      }
+    },
+    {
+      "label": "a click waits 50ms before its write launches",
+      "do": {
+        "click": "#send"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": "",
+          "crashes": 0
+        }
+      }
+    },
+    {
+      "label": "a second click within 50ms replaces the first, so one write arrives",
+      "do": {
+        "click": "#send"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "crashes": 0
+        }
+      }
+    },
+    {
+      "label": "past the wait, only the last click's write has arrived, with nothing for app.error",
+      "do": {
+        "wait": 100
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": "a",
+          "crashes": 0,
+          "crash": ""
+        },
+        "domIncludes": ["log=a", "app.error x0: "]
+      }
+    }
+  ]
+}

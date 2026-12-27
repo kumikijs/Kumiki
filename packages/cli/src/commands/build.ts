@@ -1,27 +1,38 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { compile } from "@kumikijs/compiler";
-import { resolveBuiltinIcons } from "@kumikijs/compiler/node";
+import { posix, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import {
+  type CompileResult,
+  compile,
+  type KumikiError,
+  LexError,
+  ParseError,
+  parseFailure,
+  type RegisteredCapabilities,
+} from "@kumikijs/compiler";
+import { readProgram, resolveCapabilityManifest } from "@kumikijs/compiler/node";
 import type { Command } from "commander";
-import { capsFor, reportCapabilitySearch } from "./_shared/caps.ts";
+import type { Rolldown } from "vite";
+import { formatDiagnostic } from "../diagnostic.ts";
+import { builtinIconSubset } from "../icons.ts";
+import { BASE_OPTION, parseBase } from "./_shared/base.ts";
+import { capsFor } from "./_shared/caps.ts";
+import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
+import { exitWithUsage } from "./_shared/usage.ts";
 
 const require = createRequire(import.meta.url);
 
-const USAGE = "Usage: kumiki build <input.kumiki> <outdir> [--minify] [--bundle]";
+const USAGE = "Usage: kumiki build <input.kumiki> <outdir> [--minify] [--bundle] [--base <path>]";
 
-/**
- * Read one prebuilt (minified) runtime feature module. The modules are plain
- * browser ESM whose cross-imports are relative (`./core.js`, `./stdlib.js`),
- * so copying them side by side under `<outdir>/runtime/` keeps them resolvable.
- */
 function readRuntimeModule(name: string): string {
   const modulePath = require.resolve(`@kumikijs/runtime/modules/${name}.js`);
   return readFileSync(modulePath, "utf8");
 }
 
-function buildHtml(): string {
+/** `base` is a path the URL parser wrote, so `&` is the one character of it an attribute escapes. */
+function buildHtml(base: string): string {
+  const root = base.replaceAll("&", "&amp;");
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -35,155 +46,137 @@ function buildHtml(): string {
   </style>
 </head>
 <body>
-  <base href="/">
+  <base href="${root}">
   <div id="root"></div>
-  <script type="module" src="/app.js"></script>
+  <script type="module" src="${root}app.js"></script>
 </body>
 </html>
 `;
 }
 
 export type BuildOptions = {
-  /**
-   * Minify the generated `app.js`, keeping `runtime/` as separate modules.
-   *
-   * Off by default, and that default is the load-bearing one: the AI debug
-   * loop reads `app.js` stack traces, and the harnesses patch two of its
-   * emitted lines by verbatim string replace (see codegen's note on
-   * `const App = createApp();`). Minifying renames every top-level binding, so
-   * a build that did it unasked would take both away. `runtime/` is untouched
-   * either way — those modules ship minified already.
-   */
   minify?: boolean;
-  /**
-   * Link `app.js` and the runtime modules it imports into one minified file,
-   * and drop `runtime/`. Implies `minify`.
-   *
-   * Worth its own flag rather than being implied by `--minify` because the two
-   * optimise opposite things. The modular layout gives `runtime/core.js` a URL
-   * that does not change when the app does, so a returning visitor re-downloads
-   * only `app.js`. Bundling gives a first visitor one request and one
-   * compression stream over the whole payload, which is worth 20–30% on the
-   * examples — gzip and brotli build their dictionary per response, so twenty
-   * small modules compress markedly worse than the same bytes linked together.
-   *
-   * It also tree-shakes across the seam the module boundary hides: a tile
-   * module's renderer that the app's `_tiles` never names, a stdlib helper it
-   * never calls.
-   */
   bundle?: boolean;
+  /** The path the app is served under, with a slash at both ends. Default: the root of its origin. */
+  base?: string;
 };
 
 /** The files a build writes, as content — assembled before anything lands on disk. */
 type Artifacts = { appJs: string; modules: Map<string, string>; html: string };
 
 /**
- * Minify `app.js`, and with `bundle` also link the runtime modules into it.
- *
- * Both flags go through rolldown — the same linker `@kumikijs/vite` already
- * depends on, pinned to the same version so one native toolchain ships rather
- * than two. `external` is what separates them: keeping `./runtime/*` external
- * minifies the app module alone and leaves the imports (and therefore the
- * modular layout) intact; dropping it pulls them in.
- *
- * It runs over a staging copy on disk rather than in memory, so what is linked
- * is exactly what the modular build produces — one code path, and the
- * optimised output cannot drift from the layout the other tiers test. Nothing
- * reaches `outdir` until this returns, so a linker error leaves no partial
- * build behind for a deploy step to ship by mistake.
- *
- * rolldown is imported here rather than at module scope because it is a native
- * addon and both flags are opt-in: `kumiki check` / `list` / `view` / `fix`,
- * and `@kumikijs/mcp` at startup, would otherwise pay to load it.
+ * The `rolldown` that Vite links with. Vite exposes no `rolldown()`, and its `build` would run its
+ * own plugins, which rewrite text of the app that spells one of their placeholders. A `rolldown`
+ * dependency of the CLI would be a second native copy wherever the two ranges part.
+ */
+async function vitesRolldown(): Promise<typeof Rolldown> {
+  const fromVite = createRequire(require.resolve("vite/package.json"));
+  return import(pathToFileURL(fromVite.resolve("rolldown")).href);
+}
+
+/**
+ * Where the linker finds a build's files. It names each file it writes from its module's path and
+ * reads a `#` or a `?` in one as the end of the name, so the path is none of the machine's.
+ */
+const LINK_ROOT = "/kumiki";
+
+/** Serves `files` to the linker by path, and nothing from the disk. */
+function served(files: ReadonlyMap<string, string>): Rolldown.Plugin {
+  return {
+    name: "kumiki-build",
+    resolveId: (source, importer) =>
+      importer === undefined ? source : posix.join(posix.dirname(importer), source),
+    load(id) {
+      const code = files.get(id);
+      if (code === undefined) throw new Error(`kumiki build: no module at ${id} to link`);
+      return code;
+    },
+  };
+}
+
+/**
+ * Links the app with the runtime modules it imports, minified, and so cut down to what the app
+ * uses. `bundle` puts all of it in `app.js`; otherwise each module stays a file of its own, under
+ * the name it had.
  */
 async function link(artifacts: Artifacts, bundle: boolean): Promise<Artifacts> {
-  const { rolldown } = await import("rolldown");
-  const stage = mkdtempSync(join(tmpdir(), "kumiki-link-"));
+  const { rolldown } = await vitesRolldown();
+  const entry = `${LINK_ROOT}/app.js`;
+  const files = new Map([[entry, artifacts.appJs]]);
+  for (const [name, code] of artifacts.modules) files.set(`${LINK_ROOT}/runtime/${name}.js`, code);
+  const build = await rolldown({ input: entry, platform: "browser", plugins: [served(files)] });
   try {
-    writeFileSync(join(stage, "app.js"), artifacts.appJs);
-    mkdirSync(join(stage, "runtime"), { recursive: true });
-    for (const [name, code] of artifacts.modules) {
-      writeFileSync(join(stage, "runtime", `${name}.js`), code);
-    }
-    const build = await rolldown({
-      input: join(stage, "app.js"),
-      platform: "browser",
-      ...(bundle ? {} : { external: (id: string) => id.startsWith("./runtime/") }),
+    const { output } = await build.generate({
+      format: "esm",
+      minify: true,
+      ...(bundle ? {} : { preserveModules: true, preserveModulesRoot: LINK_ROOT }),
     });
-    try {
-      const { output } = await build.generate({ format: "esm", minify: true });
-      const chunks = output.filter((o) => o.type === "chunk");
-      if (chunks.length !== 1) {
-        // Every import the generated header emits is static and relative, so
-        // the graph has no split point. More than one chunk means something
-        // changed upstream, and silently writing the first would ship a
-        // broken app.
-        const names = chunks.map((c) => c.fileName).join(", ");
-        throw new Error(`kumiki build: expected one chunk, got ${chunks.length} (${names})`);
-      }
-      const [chunk] = chunks;
-      if (!chunk) throw new Error("kumiki build: linker produced no chunk");
-      return {
-        appJs: chunk.code,
-        modules: bundle ? new Map() : artifacts.modules,
-        html: artifacts.html,
-      };
-    } finally {
-      await build.close();
+    const written = new Map(
+      output.flatMap((o) => (o.type === "chunk" ? [[o.fileName, o.code] as const] : [])),
+    );
+    const appJs = written.get("app.js");
+    const modules = new Map(
+      [...artifacts.modules.keys()].flatMap((name) => {
+        const code = written.get(`runtime/${name}.js`);
+        return code === undefined ? [] : [[name, code] as const];
+      }),
+    );
+    if (appJs === undefined || written.size !== modules.size + 1) {
+      const expected = bundle ? "app.js" : "app.js and the runtime modules it imports";
+      throw new Error(
+        `kumiki build: expected ${expected}, got ${[...written.keys()].join(", ") || "nothing"}`,
+      );
     }
+    return { appJs, modules, html: artifacts.html };
   } finally {
-    rmSync(stage, { recursive: true, force: true });
+    await build.close();
   }
 }
 
-export async function buildCmd(
-  inputArg: string,
-  outdirArg: string,
+/** What a build wrote: the runtime modules beside `app.js`, or how many it linked into it. */
+export type BuildReport =
+  | { kind: "fail"; warnings: KumikiError[]; errors: KumikiError[] }
+  | { kind: "ok"; warnings: KumikiError[]; modules: string[]; linked: number };
+
+/**
+ * Builds the program at `inputPath` into `outdir`, against `capabilities`: by default those of the
+ * `kumiki.caps.json` the program is under. A program that does not lex, parse or check writes
+ * nothing, and the report holds its diagnostics. A program or a manifest that cannot be read
+ * rejects.
+ */
+export async function buildFile(
+  inputPath: string,
+  outdir: string,
   options: BuildOptions = {},
-): Promise<void> {
-  const inputPath = resolve(process.cwd(), inputArg);
-  const outdir = resolve(process.cwd(), outdirArg);
-  const source = readFileSync(inputPath, "utf8");
-  const caps = capsFor(inputPath);
+  capabilities: RegisteredCapabilities = resolveCapabilityManifest(inputPath),
+): Promise<BuildReport> {
+  const source = readProgram(inputPath);
+  const base = options.base ?? "/";
   const baseOpts = {
+    base,
     runtimeSpecifier: "./runtime/core.js",
     runtimeModulesDir: "./runtime",
-    capabilities: caps.capabilities,
+    capabilities,
   };
-  const first = compile(source, baseOpts);
-  if (first.kind === "fail") {
-    for (const w of first.warnings) {
-      console.error(`${w.code} ${w.kind} at ${w.pos.line}:${w.pos.col}: ${w.message}`);
-    }
-    for (const err of first.errors) {
-      console.error(`${err.code} ${err.kind} at ${err.pos.line}:${err.pos.col}: ${err.message}`);
-    }
-    reportCapabilitySearch(first.errors, caps);
-    process.exit(1);
+  let first: CompileResult;
+  try {
+    first = compile(source, baseOpts);
+  } catch (e) {
+    // The lexer and the parser throw where the checker reports.
+    if (!(e instanceof LexError || e instanceof ParseError)) throw e;
+    return { kind: "fail", warnings: [], errors: [parseFailure(e)] };
   }
-  for (const w of first.warnings) {
-    console.error(`${w.code} ${w.kind} at ${w.pos.line}:${w.pos.col}: ${w.message}`);
-  }
+  if (first.kind === "fail") return first;
   let result = first;
-  if (first.usedIcons.length > 0) {
-    const registry = await resolveBuiltinIcons(inputPath);
-    if (registry) {
-      const subset: Record<string, string> = {};
-      for (const name of first.usedIcons) {
-        const path = registry[name];
-        if (typeof path === "string") subset[name] = path;
-      }
-      if (Object.keys(subset).length > 0) {
-        const second = compile(source, { ...baseOpts, icons: subset });
-        if (second.kind === "ok") result = second;
-      }
-    }
+  const icons = await builtinIconSubset(inputPath, first.usedIcons);
+  if (icons) {
+    const second = compile(source, { ...baseOpts, icons });
+    if (second.kind === "ok") result = second;
   }
-  const linked = result.runtimeModules.length;
   let artifacts: Artifacts = {
     appJs: result.js,
     modules: new Map(result.runtimeModules.map((m) => [m, readRuntimeModule(m)])),
-    html: buildHtml(),
+    html: buildHtml(base),
   };
   if (options.minify || options.bundle) {
     artifacts = await link(artifacts, options.bundle === true);
@@ -196,39 +189,70 @@ export async function buildCmd(
     for (const [name, code] of artifacts.modules) {
       writeFileSync(resolve(outdir, "runtime", `${name}.js`), code);
     }
+  }
+  return {
+    kind: "ok",
+    warnings: first.warnings,
+    modules: [...artifacts.modules.keys()],
+    linked: result.runtimeModules.length,
+  };
+}
+
+export async function buildCmd(
+  inputArg: string,
+  outdirArg: string,
+  options: BuildOptions = {},
+): Promise<void> {
+  const inputPath = sourceFileArg(inputArg);
+  const outdir = resolve(process.cwd(), outdirArg);
+  const report = await buildFile(inputPath, outdir, options, capsFor(inputPath));
+  for (const w of report.warnings) {
+    console.error(formatDiagnostic(w));
+  }
+  if (report.kind === "fail") {
+    for (const err of report.errors) {
+      console.error(formatDiagnostic(err));
+    }
+    process.exitCode = 1;
+    return;
+  }
+  if (report.modules.length > 0) {
     console.log(
-      `Wrote ${outdir}/index.html, app.js${options.minify ? " (minified)" : ""}, runtime/ (${[...artifacts.modules.keys()].join(", ")})`,
+      `Wrote ${outdir}/index.html, app.js${options.minify ? " (minified)" : ""}, runtime/ (${report.modules.join(", ")})`,
     );
     return;
   }
   console.log(
-    `Wrote ${outdir}/index.html, app.js (bundled, minified — ${linked} runtime modules linked in)`,
+    `Wrote ${outdir}/index.html, app.js (bundled, minified — ${report.linked} runtime modules linked in)`,
   );
 }
 
-export function registerBuild(program: Command): void {
+export function registerBuild(program: Command): string {
   program
     .command("build")
-    .description("Compile a .kumiki file and write app.js + runtime/ + index.html into <outdir>")
-    .argument("[input]", "input .kumiki file")
+    .description("Compile a program and write app.js + runtime/ + index.html into <outdir>")
+    .argument("[input]", PROGRAM_ARG)
     .argument("[outdir]", "output directory")
-    .option("--minify", "minify app.js (off by default — the debug loop reads it)")
+    .option(
+      "--minify",
+      "minify app.js and cut runtime/ down to what the app uses (off by default — the debug loop reads app.js)",
+    )
     .option("--bundle", "link app.js + runtime/ into one minified file (implies --minify)")
+    .option(...BASE_OPTION, parseBase)
     .allowExcessArguments(false)
     .action(
       async (
         input: string | undefined,
         outdir: string | undefined,
-        options: { minify?: boolean; bundle?: boolean },
+        options: { minify?: boolean; bundle?: boolean; base?: string },
       ) => {
-        if (!input || !outdir) {
-          console.error(USAGE);
-          process.exit(2);
-        }
+        if (!input || !outdir) exitWithUsage(USAGE);
         await buildCmd(input, outdir, {
           minify: options.minify === true,
           bundle: options.bundle === true,
+          ...(options.base !== undefined ? { base: options.base } : {}),
         });
       },
     );
+  return USAGE;
 }

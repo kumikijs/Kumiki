@@ -1,8 +1,8 @@
-# Feature: the remaining documented built-in tiles (stdlib §2.3) that codegen
-# previously accepted at `check` but crashed on at `build` (issue #61):
-# code / video / list / table / modal / drawer / tooltip / popover / toast /
-# progress / slider / switch / error. This example pins all of them as
-# check + build + smoke covered so the registry can't silently re-drift.
+# Feature: the remaining documented built-in tiles that codegen once
+# accepted at `check` but crashed on at `build`: code / video / list / table /
+# modal / drawer / tooltip / popover / toast / progress / slider / switch /
+# error. This example pins all of them as check + build + smoke covered so the
+# registry can't silently re-drift.
 
 slot name   : Text where nonempty = ""
 slot vol    : Int  = 50
@@ -24,8 +24,8 @@ tile NameField = column(
                    error(field=name))
 
 # Feedback + range inputs
-tile VolSlider    = slider(bind=vol, min=0, max=100, step=5)
-tile NotifySwitch = switch(value=notify, onClick=toggle)
+tile VolSlider    = slider(bind=vol, min=0, max=100, step=5, aria-label="Volume")
+tile NotifySwitch = switch(value=notify, onClick=toggle, aria-label="Notifications")
 tile Loaded       = progress(value=vol, max=100)
 
 # Lists
@@ -68,5 +68,5 @@ tile App = column(
 
 app BuiltinTiles
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

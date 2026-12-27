@@ -1,23 +1,14 @@
-// A refinement written inside a type — a record field, a union payload, a
-// container element — is a check on the value on its way into the slot, the
-// same as one written on the type itself (spec/language.md §1.3.3).
-// Codegen used to gate a slot on its own chain only, so on
-//
-//     slot form : {email: Text where email} = {email: "ada@example.com"}
-//
-// the slot was emitted with no `refine`, and `form.email := "nope"` committed
-// with `check`, `build` and `smoke` all silent (#444).
-
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { compile } from "@kumikijs/compiler";
-import { type AppShape, type BindSegment, type SlotMeta, slotAccepts } from "@kumikijs/runtime";
+import {
+  type AppShape,
+  type BindSegment,
+  type PathSegment,
+  type SlotMeta,
+  slotAccepts,
+} from "@kumikijs/runtime";
 import { beforeAll, describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
-
-const TMP_ROOT = resolve(__dirname, "test-tmp");
-mkdirSync(TMP_ROOT, { recursive: true });
+import { compileOrFail, importModule, LOADABLE } from "./helpers/module.ts";
 
 const SRC = `
 type Contact = {email: Text where email, age: Int where between(0, 120)}
@@ -57,12 +48,7 @@ app Nested
 
 /** Compile `src`, import the module, and hand back its slot table. */
 async function load(src: string): Promise<Record<string, SlotMeta>> {
-  const result = compile(src, { runtimeSpecifier: "@kumikijs/runtime", exportApp: true });
-  if (result.kind !== "ok") throw new Error(JSON.stringify(result.errors));
-  const dir = mkdtempSync(join(TMP_ROOT, "nested-"));
-  const file = join(dir, "app.mjs");
-  writeFileSync(file, result.js);
-  const mod: { default: AppShape } = await import(`${pathToFileURL(file).href}?t=${Date.now()}`);
+  const mod = await importModule<{ default: AppShape }>(compileOrFail(src, LOADABLE), "nested");
   return mod.default.slots;
 }
 
@@ -188,8 +174,6 @@ describe("a refinement on a container element", () => {
   });
 
   it("checks a Map's values, and its keys as the type they were declared", () => {
-    // A map is an object at runtime, so its keys arrive as strings; an `Int`
-    // key's predicate still has to see a number.
     expect(refineOf("byId")({ 1: "abc", 2: "de" })).toBe(true);
     expect(failureOf("byId", { 1: "abcd" })).toEqual({
       kind: "len-lt",
@@ -250,9 +234,6 @@ describe("positions nest, and a type may be recursive", () => {
 });
 
 describe("a Set's members, in either runtime form", () => {
-  // A Set is an object keyed by `entryKey(member)` once `add` / `toggle`
-  // built it, and still an array when it came from a literal; a literal a member was
-  // added to is both at once (the array's entries plus a key).
   it("reads a numeric member back as a number from a key", () => {
     expect(refineOf("nums")({ 1: true, 2: true })).toBe(true);
     expect(failureOf("nums", { 1: true, 0: true })).toEqual({
@@ -302,8 +283,6 @@ describe("a slot the walk does not gate", () => {
 });
 
 describe("a value of the wrong shape", () => {
-  // §1.3.3: a predicate answers a value of the wrong shape with `false`
-  // rather than raising — the position's first predicate refuses it.
   it("is refused at the position whose shape it lacks, not passed or thrown", () => {
     expect(failureOf("tags", {})).toEqual({ kind: "len-lt", args: [4], path: [] });
     expect(failureOf("tags", "abcdefg")).toEqual({ kind: "len-lt", args: [4], path: [] });
@@ -321,8 +300,6 @@ describe("a value of the wrong shape", () => {
 
 describe("the helpers a walk is made of", () => {
   it("stop at a directly recursive record's missing field instead of recursing", async () => {
-    // No finite value has the type, so none is well typed — but a decoded
-    // payload can still arrive holding one, and the walk has to end on it.
     const loop = await load(
       program(`type Loop = {next: Loop, name: Text where nonempty}
 slot l : Option(Loop) = None`),
@@ -337,8 +314,6 @@ slot l : Option(Loop) = None`),
   });
 
   it("are declared so that a name aliasing one still being lowered loads", async () => {
-    // Lowering B reaches A, whose body is B again: A's helper stands for B's,
-    // which is not declared yet when A's is.
     const aliased = await load(
       program(`type B = {x: Option(A), n: Text where nonempty}
 type A = B
@@ -390,12 +365,6 @@ slot t : T(${arg}) = {v: ${arg === "Int" ? "1" : '"a"'}, next: None}`);
   });
 });
 
-// A `bind` into part of a slot is judged at the path it writes (forms.md
-// §5.6): the gate takes that path as a focus, enters only the position each
-// step names, and checks everything below where it ends. The focus has to
-// survive every helper between the slot and the field — an alias of a named
-// type is a wrapper around that type's helper, and a nominal or refined type
-// calls its inner type's — or a sibling's failure refuses the write again.
 describe("a gate asked about one bind path", () => {
   const FOCUS = program(`type Short   = Text where len-lt(12)
 type City    = nominal Short where nonempty
@@ -499,10 +468,6 @@ slot draft  : Option(Entry) = None`);
     expect(res({ _tag: "Err", _0: "nope" })?.path).toEqual([{ variant: "Err" }]);
   });
 
-  // No bind step names a List element, a Set member, a Map key or entry, a
-  // Tuple member or a user union's payload, so a focus that reaches one with
-  // steps left has nothing there to follow: everything below is checked, and
-  // a step the gate cannot read is never a reason to pass over a failure.
   const unnamed: [string, string, unknown, BindSegment[], unknown[]][] = [
     [
       "a List element",
@@ -514,7 +479,6 @@ slot draft  : Option(Entry) = None`);
     ["a Set member", "nums", [-1], ["x"], [{ member: -1 }]],
     ["a Map key", "byId", { "-1": "a" }, ["x"], [{ key: -1 }]],
     ["a Tuple member", "pair", ["a", 1], ["x"], [1]],
-    ["a union payload", "look", { _tag: "Found", _0: "" }, [GET], [{ variant: "Found" }]],
   ];
   for (const [position, slot, v, focus, path] of unnamed) {
     it(`checks ${position} whole, whatever steps the focus has left`, () => {
@@ -522,4 +486,113 @@ slot draft  : Option(Entry) = None`);
       expect(f?.path).toEqual(path);
     });
   }
+});
+
+describe("a gate asked about a path into a program's own union", () => {
+  const UNIONS = program(`type Post     = {title: Text where nonempty, body: Text where nonempty}
+type Draft    = Some(Post) | None
+type Maybe(a) = Some(a) | None
+type Job      = Ok(Text where email) | Err(Text where nonempty)
+type Tags     = Some(List(Text where email)) | None
+
+slot draft : Draft       = None
+slot mb    : Maybe(Post) = None
+slot job   : Job         = Err("")
+slot tags  : Tags        = None`);
+
+  let unions: Record<string, SlotMeta>;
+  beforeAll(async () => {
+    unions = await load(UNIONS);
+  }, 30_000);
+
+  const at = (slot: string, v: unknown, focus?: PathSegment[]) =>
+    defined(unions[slot]?.refineFailure, `slot "${slot}"'s failure reader`)(v, focus);
+  const GET = { get: true } as const;
+  const some = (v: unknown) => ({ _tag: "Some", _0: v });
+
+  it.each([
+    "draft",
+    "mb",
+  ])("enters %s's Some through .get as an Option's, passing over the payload's other fields", (slot) => {
+    const post = some({ title: "a", body: "" });
+    expect(at(slot, post)?.path).toEqual([{ variant: "Some" }, "body"]);
+    expect(at(slot, post, [GET, "title"])).toBeUndefined();
+    expect(at(slot, some({ title: "", body: "" }), [GET, "title"])).toEqual({
+      kind: "nonempty",
+      args: [],
+      path: [{ variant: "Some" }, "title"],
+    });
+  });
+
+  it("enters Ok through .get as a Result's, and passes over Err, which is beside that path", () => {
+    expect(at("job", { _tag: "Err", _0: "" })?.path).toEqual([{ variant: "Err" }]);
+    expect(at("job", { _tag: "Err", _0: "" }, [GET])).toBeUndefined();
+    expect(at("job", { _tag: "Ok", _0: "nope" }, [GET])).toEqual({
+      kind: "email",
+      args: [],
+      path: [{ variant: "Ok" }],
+    });
+  });
+
+  it("enters only the List element an index after .get names", () => {
+    const tags = some(["ada@example.com", "bob"]);
+    expect(at("tags", tags)?.path).toEqual([{ variant: "Some" }, 1]);
+    expect(at("tags", tags, [GET, { at: 0 }])).toBeUndefined();
+    expect(at("tags", tags, [GET, { at: 1 }])?.path).toEqual([{ variant: "Some" }, 1]);
+  });
+
+  it("passes over the payloads of a union that reads as neither, which no step enters", () => {
+    // `look : Lookup` in the first fixture.
+    const found = { _tag: "Found", _0: "" };
+    expect(failureOf("look", found)?.path).toEqual([{ variant: "Found" }]);
+    expect(
+      defined(meta("look").refineFailure, "look's failure reader")(found, [GET]),
+    ).toBeUndefined();
+  });
+});
+
+describe("a gate asked about a path with an index step", () => {
+  const at = (slot: string, v: unknown, focus?: PathSegment[]) =>
+    defined(meta(slot).refineFailure, `slot "${slot}"'s failure reader`)(v, focus);
+  const contact = (email: string, age: number) => ({ email, age });
+
+  it("enters the List element the index names, and that one only", () => {
+    const sheet = { rows: [contact("nope", 36), contact("ada@example.com", 999)] };
+    expect(at("sheet", sheet)?.path).toEqual(["rows", 0, "email"]);
+    expect(at("sheet", sheet, ["rows", { at: 1 }])).toEqual({
+      kind: "between",
+      args: [0, 120],
+      path: ["rows", 1, "age"],
+    });
+    expect(at("sheet", sheet, ["rows", { at: 1 }, "email"])).toBeUndefined();
+    expect(at("sheet", sheet, ["rows", { at: 5 }])).toBeUndefined();
+  });
+
+  it("enters the Map entry the key names, passing over the keys", () => {
+    // `byId : Map(Int where positive, Short)` in the fixture above.
+    const byId = { "-1": "abcdef", "2": "ghijkl", "3": "ok" };
+    expect(at("byId", byId)?.path).toEqual([{ key: -1 }]);
+    expect(at("byId", byId, [{ at: 2 }])).toEqual({
+      kind: "len-lt",
+      args: [4],
+      path: [{ entry: 2 }],
+    });
+    expect(at("byId", byId, [{ at: 3 }])).toBeUndefined();
+    expect(at("byId", byId, [{ at: 7 }])).toBeUndefined();
+  });
+
+  it("enters the Map entry a record key names, matching the key by value", () => {
+    // `cellAt : Map({x: Int, y: Int}, Short)` in the fixture above.
+    const cellAt = { '{"x":0,"y":1}': "abcd", '{"x":1,"y":0}': "ok" };
+    expect(at("cellAt", cellAt, [{ at: { y: 1, x: 0 } }])).toEqual({
+      kind: "len-lt",
+      args: [4],
+      path: [{ entry: { x: 0, y: 1 } }],
+    });
+    expect(at("cellAt", cellAt, [{ at: { x: 1, y: 0 } }])).toBeUndefined();
+  });
+
+  it("checks a Set member whole whatever the index, as no index names one", () => {
+    expect(at("nums", [-1], [{ at: 0 }])?.path).toEqual([{ member: -1 }]);
+  });
 });

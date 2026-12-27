@@ -1,17 +1,17 @@
-// Helpers every input control shares (#71).
-//
-// Each `input` tile ships as its own module, so what several of them need has
-// to live somewhere both can import: the per-element handler slot the native
-// listeners dispatch through (`INPUT_STATE`, registered once at create so a
-// patch can swap handlers without listener churn), the `bind=` write-back
-// path, and the small attribute reconcilers. A single-use helper stays with
-// its tile instead — `reconcileSelectOptions` is 70 lines only `select` runs.
-
-import type { BindReader, BindSegment, EventHandler, MountedApp, TileProps } from "../../core.ts";
+import type {
+  BindReader,
+  BindSegment,
+  EventHandler,
+  MountedApp,
+  TilePatcher,
+  TileProps,
+  TileRenderer,
+} from "../../core.ts";
 import {
   _setPathHelper,
   attrValue,
   bindLabel,
+  entryKey,
   noteBindWrite,
   resolveApp,
   warnUnresolvedEvent,
@@ -24,19 +24,6 @@ export function liveApp(el: Element): MountedApp | undefined {
   return app;
 }
 
-/**
- * Write what control `el` now holds back to its slot (forms.md §5.1). A value
- * the slot's refinement refuses is refused for this field alone and reported
- * nowhere — a half-typed value is expected — but it is not forgotten: the
- * control keeps showing it, so `error(field=…)` has to speak for it, and the
- * pass that re-renders is what lets it.
- *
- * Except mid-composition: every intermediate value of an IME composition
- * comes through here, and a strict refinement refuses most of them, so
- * settling each one would flash the message while the user is still
- * composing. The refusal is held until `compositionend` settles it (see
- * {@link installCompositionGuard}); an accepted write in between drops it.
- */
 export function writeBind(
   app: MountedApp,
   el: HTMLElement,
@@ -45,11 +32,6 @@ export function writeBind(
   value: unknown,
   parse?: BindReader,
 ): void {
-  // Text that spells no value of the bound position's base (`Int`, `Float`,
-  // `Time`) is refused the way a value its refinement refuses is: the slot
-  // keeps what it had, the field what was typed. The refusal remembers which
-  // base the text failed to read as, and `error(field=…)` names that reading
-  // before any refinement (forms.md §5.7.2).
   const read = parse?.read(String(value));
   const unread = read !== undefined && read._tag !== "Some" ? parse?.as : undefined;
   const written = read?._tag === "Some" ? read._0 : value;
@@ -57,9 +39,8 @@ export function writeBind(
     bindPath && bindPath.length > 0
       ? _setPathHelper(app.live[slotName] ?? {}, bindPath, written)
       : written;
-  // Judged at the bound field: a sibling that fails its own refinement is not
-  // this field's to refuse (forms.md §5.6).
-  const accepted = unread === undefined && app._setSlot(slotName, next, bindPath);
+  const accepted =
+    unread === undefined && app._setSlot(slotName, next, bindPath, { control: el, written });
   if (!accepted && IME_COMPOSING.has(el)) {
     PENDING_REFUSAL.set(el, () => settleRefusal(app, el, slotName, written, bindPath, unread));
     return;
@@ -98,37 +79,51 @@ export function clearBindDataset(el: HTMLElement): void {
   if (el.dataset.kumikiBind !== undefined) delete el.dataset.kumikiBind;
 }
 
-// §1.6.2 — `{id: "..."}` on any tile maps to the element's native HTML `id`.
-// Read from both `node.id` (top-level field; populated for tiles that lift
-// `id` from positional args, e.g. `input(id="..")`) and `node.props.id`
-// (block-style `{id: "..."}` for any tile kind). Used only by tile rendering;
-// the `el.id` payload that feeds selector matching is built separately in
-// codegen's `propsFor` so the two paths stay decoupled.
 export function tileId(node: { id?: unknown; props?: unknown }): string | undefined {
   const fromProps = (node.props as { id?: unknown } | undefined)?.id;
   const raw = node.id ?? fromProps;
   return raw == null ? undefined : String(raw);
 }
 
-// Serialize a value to a stable option key for `<select>`. Recurses into
-// variant `_tag` payloads so `Some(A)` vs. `Some(B)` don't collapse to the
-// same key. Shared by both `create` and `patch` so option-slot lookups stay
-// consistent across renders.
-export function valueKey(v: unknown): string {
-  if (v && typeof v === "object" && "_tag" in (v as Record<string, unknown>)) {
-    const t = v as Record<string, unknown>;
-    const parts: string[] = [String(t._tag)];
-    for (let i = 0; `_${i}` in t; i++) parts.push(valueKey(t[`_${i}`]));
-    return parts.join("|");
-  }
-  return JSON.stringify(v);
+// A variant's name is an identifier, so its key never reads as JSON text; a Map's text under
+// "_tag" can be any text.
+const VARIANT_NAME = /^[A-Za-z_][A-Za-z0-9_-]*$/;
+
+/**
+ * A value shaped as a variant: a `_tag` that is an identifier, and no field beside its payload
+ * `_0`, `_1`, …. A Set or a Map of that shape is keyed the same way, which still tells apart
+ * two of one type.
+ */
+function isVariant(v: unknown): v is { _tag: string } & Record<string, unknown> {
+  if (v === null || typeof v !== "object") return false;
+  const t = v as Record<string, unknown>;
+  if (typeof t._tag !== "string" || !VARIANT_NAME.test(t._tag)) return false;
+  let payloads = 0;
+  while (`_${payloads}` in t) payloads++;
+  return Object.keys(t).length === payloads + 1;
 }
 
-// Per-element handler slot (#190). `create` registers native listeners ONCE;
-// they dispatch through the current slot value. `patch` overwrites the slot
-// so the new node's `bind` / `onChange` / `el` reach subsequent events
-// without add/remove-listener churn (which would either multiply-register or
-// require holding a listener reference on the element).
+/**
+ * The key a `select` matches an option by, and the `value` its `<option>` carries on
+ * both render paths. Two values `==` calls equal have one key, and two it tells apart
+ * have two, except a non-finite `Float`, whose JSON text is `null`, and a `File`: two
+ * Files with the same name, size and type are one key, while `==` holds only of a File
+ * and itself.
+ */
+export function valueKey(v: unknown): string {
+  if (isVariant(v)) {
+    const parts: string[] = [v._tag];
+    for (let i = 0; `_${i}` in v; i++) parts.push(valueKey(v[`_${i}`]));
+    return parts.join("|");
+  }
+  // A record, a List, Bytes or a value holding one: JSON text lists a record's fields in
+  // the order they were written, which `==` ignores, and the text a Map key is stored under
+  // sorts them, at every depth.
+  if (v !== null && typeof v === "object") return entryKey(v);
+  // `JSON.stringify` has no text for `undefined`, an option written with no `value`.
+  return JSON.stringify(v) ?? String(v);
+}
+
 export type InputHandlers = {
   bind?: string;
   bindPath?: BindSegment[];
@@ -140,29 +135,13 @@ export type InputHandlers = {
   el?: Record<string, unknown>;
   // Select-specific — decoded via valueKey lookup on `change`.
   selectOptions?: Array<{ label: unknown; value: unknown }>;
-  // Input-specific — how the text reads as the bound position's base, when that
-  // is an `Int`, a `Float` or a `Time`.
   parse?: BindReader;
 };
 
-export const INPUT_STATE = new WeakMap<HTMLElement, InputHandlers>();
+export const INPUT_STATE: WeakMap<HTMLElement, InputHandlers> = new WeakMap();
 
-/**
- * Per-element IME composition flag (#190). Set between `compositionstart` and
- * `compositionend` so patchers on `input` / `textarea` / `editable` can skip
- * `.value` / `.textContent` overwrites that would otherwise destroy an in-
- * flight IME candidate window (JP/CN/KR users typing kana → kanji, pinyin →
- * hanzi, jamo → hangul). Divergence is REMEMBERED via a pending flag on the
- * slot: the next `compositionend` triggers a bind writeback so state stays in
- * sync with what the user actually committed.
- */
-export const IME_COMPOSING = new WeakSet<HTMLElement>();
+export const IME_COMPOSING: WeakSet<HTMLElement> = new WeakSet();
 
-/**
- * Attach `compositionstart` / `compositionend` listeners once at create time.
- * `compositionend` also settles a refused bind {@link writeBind} held back
- * while the composition was in progress.
- */
 export function installCompositionGuard(el: HTMLElement): void {
   el.addEventListener("compositionstart", () => {
     IME_COMPOSING.add(el);
@@ -184,9 +163,6 @@ export function inputHandlers(node: {
   bindPath?: BindSegment[];
   props?: TileProps;
 }): InputHandlers {
-  // Build only with defined fields — `exactOptionalPropertyTypes: true` in
-  // the repo tsconfig would otherwise widen every optional to `T | undefined`
-  // at the assignment site.
   const h: InputHandlers = {};
   if (node.bind !== undefined) h.bind = node.bind;
   if (node.bindPath !== undefined) h.bindPath = node.bindPath;
@@ -197,12 +173,6 @@ export function inputHandlers(node: {
   return h;
 }
 
-/**
- * Update an element's `id` attribute to match `node`'s current id (or clear
- * it if the id was removed). Kept as a helper so every patcher handles the
- * `id` field consistently — otherwise a tile that dropped its `id` would
- * still carry the previous render's DOM `id`, breaking `#foo` selectors.
- */
 export function reconcileId(el: HTMLElement, node: { id?: unknown; props?: unknown }): void {
   const id = tileId(node);
   if (id) {
@@ -221,25 +191,15 @@ export function setStringAttr(inp: HTMLElement, name: string, value: string | un
   else inp.setAttribute(name, next);
 }
 
-/**
- * `disabled`, `readonly` and `auto-complete` on a control (forms.md §5.3, the
- * common props for input elements). All three were documented and read by
- * nothing.
- *
- * Which of them an element takes is decided by the element: a `<select>` has no
- * `readOnly`, a `<div contenteditable>` has no `disabled`. Asking it is what
- * keeps this one function instead of a per-kind list that would fall behind the
- * next kind. Shared by create and patch, so a `disabled` bound to a slot
- * follows it.
- */
 export function applyControlState(el: HTMLElement, props?: TileProps): void {
-  // A contenteditable div has neither property, and the way to take input away
-  // from one is to stop it being editable.
-  if (el.isContentEditable || el.getAttribute("contenteditable") !== null) {
+  el.toggleAttribute("autofocus", props?.auto_focus === true);
+  // Not `isContentEditable`, which an element inherits from the page around the app.
+  if (el.dataset.kumikiTile === "editable") {
     el.setAttribute(
       "contenteditable",
       props?.disabled === true || props?.readonly === true ? "false" : "true",
     );
+    return;
   }
   if ("disabled" in el) {
     (el as HTMLElement & { disabled: boolean }).disabled = props?.disabled === true;
@@ -247,7 +207,53 @@ export function applyControlState(el: HTMLElement, props?: TileProps): void {
   if ("readOnly" in el) {
     (el as HTMLElement & { readOnly: boolean }).readOnly = props?.readonly === true;
   }
+  // HTML gives a slider's range input the property and no meaning for it.
+  if ("required" in el && (el as HTMLInputElement).type !== "range") {
+    (el as HTMLElement & { required: boolean }).required = props?.required === true;
+  }
   const auto = attrValue(props?.auto_complete);
   if (auto !== undefined) el.setAttribute("autocomplete", String(auto));
   else el.removeAttribute("autocomplete");
 }
+
+type ToggleKind = "check" | "switch";
+
+/** A checkbox wrapped in a label, shared by `check` and `switch`; `check` adds its label `<span>` on top. */
+export function toggleTile<K extends ToggleKind>(kind: K, role?: string): TileRenderer<K> {
+  return (node) => {
+    const wrap = document.createElement("label");
+    wrap.dataset.kumikiTile = kind;
+    if (role) wrap.setAttribute("role", role);
+    const id = tileId(node);
+    if (id) wrap.id = id;
+    const inp = document.createElement("input");
+    inp.type = "checkbox";
+    inp.checked = node.checked;
+    if (node.bind) bindDataset(inp, node.bind, node.bindPath);
+    setHandlers(inp, inputHandlers(node));
+    inp.addEventListener("change", () => {
+      const state = INPUT_STATE.get(inp);
+      if (state?.bind) {
+        const app = liveApp(inp);
+        if (app) writeBind(app, inp, state.bind, state.bindPath, inp.checked);
+      }
+      if (state?.onClick) state.onClick(state.el ?? {});
+      if (state?.onChange) state.onChange({ ...(state.el ?? {}), checked: inp.checked });
+    });
+    wrap.appendChild(inp);
+    applyControlState(inp, node.props);
+    return wrap;
+  };
+}
+
+export const patchToggle: TilePatcher<ToggleKind> = (el, _oldNode, newNode) => {
+  reconcileId(el, newNode);
+  const inp = el.firstElementChild as HTMLInputElement | null;
+  if (inp) {
+    if (inp.checked !== newNode.checked) inp.checked = newNode.checked;
+    if (newNode.bind) bindDataset(inp, newNode.bind, newNode.bindPath);
+    else clearBindDataset(inp);
+    setHandlers(inp, inputHandlers(newNode));
+  }
+  applyControlState(el.querySelector("input") ?? el, newNode.props);
+};

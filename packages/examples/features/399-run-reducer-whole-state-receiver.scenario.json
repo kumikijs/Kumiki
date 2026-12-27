@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {
+      "label": "both slots start at their declared values",
+      "expect": { "noErrors": true, "domIncludes": ["count: 0", "tags: 0"] }
+    },
+    {
+      "label": "add counts up and adds the count it read to the tags",
+      "do": { "click": "#add" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["count: 1", "tags: 1"],
+        "state": { "count": 1 }
+      }
+    }
+  ]
+}

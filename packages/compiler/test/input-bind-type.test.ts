@@ -1,13 +1,6 @@
-// An `input` reads its text as the bound position's type and shows that type's
-// value back (forms.md §5.1.1), so an `Int` / `Float` / `Time` goes only with
-// the field kinds its text round-trips through. A `Time` bound to a
-// `type="time"` field was shown its millisecond count, which `Time.parse`
-// refused on every edit: the field could never write and never said why. A
-// type with no row in the table at all (a `Bool`, an `Option` bound without
-// `.get`) was written the field's string.
-
-import { check, lex, parse } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
+import { checkSource } from "./helpers/diagnostics.ts";
+import { UNIONS } from "./helpers/union-readings.ts";
 
 const TAIL = `app A caps=[] routes={"/" -> App, "/404" -> App} init=[]`;
 const SLOTS = `
@@ -27,7 +20,7 @@ slot c : Cents = 0
 slot o : Order = {qty: 1, note: ""}
 slot k : Text = "number"
 `;
-const diagsOf = (input: string) => check(parse(lex(`${SLOTS}\ntile App = ${input}\n${TAIL}`)));
+const diagsOf = (input: string) => checkSource(`${SLOTS}\ntile App = ${input}\n${TAIL}`);
 const e0226 = (input: string) => diagsOf(input).filter((d) => d.code === "E0226");
 
 describe("an input's field kind has to go with the bound type (E0226)", () => {
@@ -64,21 +57,21 @@ describe("an input's field kind has to go with the bound type (E0226)", () => {
   it("names the field kinds the bound base goes with, at the type= it disagrees with", () => {
     const [d] = e0226(`input(bind=t, type="time")`);
     expect(d?.message).toBe(
-      `input(bind=…) with type="time" cannot bind a value of type Time: a Time binds with type="date" / type="datetime-local" (see docs/spec/forms.md §5.1.1)`,
+      `input(bind=…) with type="time" cannot bind a value of type Time: a Time binds with type="date" / type="datetime-local" (see docs/spec/forms.md)`,
     );
     expect(d?.pos.col).toBe(`tile App = input(bind=t, type=`.length + 1);
     const [none] = e0226(`input(bind=n)`);
     expect(none?.message).toBe(
-      `input(bind=…) with no type= (a "text" field) cannot bind a value of type Int: an Int binds with type="number" (see docs/spec/forms.md §5.1.1)`,
+      `input(bind=…) with no type= (a "text" field) cannot bind a value of type Int: an Int binds with type="number" (see docs/spec/forms.md)`,
     );
   });
 
   it("points an Option or Result bound whole at its payload", () => {
     expect(e0226(`input(bind=oi, type="number")`)[0]?.message).toBe(
-      `input(bind=…) cannot bind a value of type Option(Int): an input binds a Text, Int, Float or Time — bind its payload with ".get" (see docs/spec/forms.md §5.1.1)`,
+      `input(bind=…) cannot bind a value of type Option(Int): an input binds a Text, Int, Float or Time — bind its payload with ".get" (see docs/spec/forms.md)`,
     );
     expect(e0226(`input(bind=b)`)[0]?.message).toBe(
-      `input(bind=…) cannot bind a value of type Bool: an input binds a Text, Int, Float or Time (see docs/spec/forms.md §5.1.1)`,
+      `input(bind=…) cannot bind a value of type Bool: an input binds a Text, Int, Float or Time (see docs/spec/forms.md)`,
     );
   });
 
@@ -89,8 +82,6 @@ describe("an input's field kind has to go with the bound type (E0226)", () => {
     ["a Time in a datetime-local field", `input(bind=t, type="datetime-local")`],
     ["a Text with no type", `input(bind=s)`],
     ["a Text in an email field", `input(bind=s, type="email")`],
-    // A Text is written as typed, so every field whose value is the edited
-    // text round-trips it: a date field's Text holds "2026-03-04".
     ["a Text in a date field", `input(bind=s, type="date")`],
     ["a Text in a number field", `input(bind=s, type="number")`],
     ["an aliased Int in a number field", `input(bind=q, type="number")`],
@@ -117,5 +108,157 @@ describe("an input's field kind has to go with the bound type (E0226)", () => {
 
   it("still judges a bound type that no field kind goes with beside a type= expression", () => {
     expect(e0226(`input(bind=b, type=k)`)).toHaveLength(1);
+  });
+
+  // The check is of the field the lowering renders, which is the block's when both are written.
+  it.each([
+    [`input(bind=n) {type: "number"}`, 0],
+    [`input(type="number") {bind: n}`, 0],
+    [`input(bind=t) {type: "time"}`, 1],
+    [`input() {bind: n}`, 1],
+    [`input(bind=n, type="text") {type: "number"}`, 0],
+    [`input(bind=n, type="number") {type: "text"}`, 1],
+  ])("reads the bind and the field kind of %s from the {…} block as from the arguments", (input, n) => {
+    expect(e0226(input)).toHaveLength(n);
+  });
+});
+
+describe("an Option or Result bound whole is pointed at its payload, however it is written", () => {
+  const HINT = ` — bind its payload with ".get"`;
+  const hintOf = (decl: string, type: string, held: string) => {
+    const [d] = checkSource(
+      `${decl}\nslot v : ${type} = ${held}\ntile App = input(bind=v, type="number")\n${TAIL}`,
+    ).filter((x) => x.code === "E0226");
+    return d?.message.includes(HINT);
+  };
+
+  it.each(UNIONS)("points $type, a union read as $as.name, at its payload", ({
+    decl,
+    type,
+    held,
+  }) => {
+    expect(hintOf(decl, type, held)).toBe(true);
+  });
+
+  it.each(UNIONS)("binds $type through .get, as the hint says", ({ decl, type, held }) => {
+    expect(
+      checkSource(
+        `${decl}\nslot v : ${type} = ${held}\ntile App = input(bind=v.get, type="number")\n${TAIL}`,
+      ),
+    ).toEqual([]);
+  });
+
+  it("gives a union the message an Option gets, under its own name", () => {
+    const [d] = checkSource(
+      `type Pick = Some(Int) | None\nslot v : Pick = None\ntile App = input(bind=v)\n${TAIL}`,
+    ).filter((x) => x.code === "E0226");
+    expect(d?.message).toBe(
+      `input(bind=…) cannot bind a value of type Pick: an input binds a Text, Int, Float or Time${HINT} (see docs/spec/forms.md)`,
+    );
+  });
+
+  it.each([
+    ["an alias of an Option", "type Held = Option(Int)", "Held", "None", true],
+    ["an alias of a Result", "type Got = Result(Int, Text)", "Got", "Ok(1)", true],
+    ["a union of other tags", "type Mood = Happy | Sad", "Mood", "Happy", false],
+    [
+      "a union with a tag beside Some and None",
+      "type Seen = Some(Int) | None | Gone",
+      "Seen",
+      "None",
+      false,
+    ],
+    [
+      "a union whose Some carries two payloads",
+      "type Two = Some(Int, Int) | None",
+      "Two",
+      "None",
+      false,
+    ],
+  ])("gives %s the hint only if it reads as an Option or a Result", (_name, decl, type, held, hinted) => {
+    expect(hintOf(decl, type, held)).toBe(hinted);
+  });
+});
+
+describe("a textarea, an editable and a slider bind what they write (E0226)", () => {
+  const cannot = (control: string, type: string, takes: string, hint = ""): string =>
+    `${control}(bind=…) cannot bind a value of type ${type}: ${takes}${hint} (see docs/spec/forms.md)`;
+  const TEXTAREA = "a textarea binds a Text";
+  const EDITABLE = "an editable binds a Text";
+  const SLIDER = "a slider binds an Int or Float";
+  const PAYLOAD = ` — bind its payload with ".get"`;
+
+  it.each([
+    ["textarea(bind=b)", cannot("textarea", "Bool", TEXTAREA)],
+    ["textarea(bind=n)", cannot("textarea", "Int", TEXTAREA)],
+    ["textarea(bind=o.qty)", cannot("textarea", "Int", TEXTAREA)],
+    ["textarea(bind=o)", cannot("textarea", "Order", TEXTAREA)],
+    ["editable(bind=n)", cannot("editable", "Int", EDITABLE)],
+    ["editable(bind=c)", cannot("editable", "Cents", EDITABLE)],
+    ["editable(bind=o.qty)", cannot("editable", "Int", EDITABLE)],
+    ["editable(bind=t)", cannot("editable", "Time", EDITABLE)],
+    ["slider(bind=s, min=0, max=10)", cannot("slider", "Text", SLIDER)],
+    ["slider(bind=o.note, min=0, max=10)", cannot("slider", "Text", SLIDER)],
+    ["slider(bind=b)", cannot("slider", "Bool", SLIDER)],
+    ["slider(bind=oi)", cannot("slider", "Option(Int)", SLIDER, PAYLOAD)],
+    ["textarea(bind=r)", cannot("textarea", "Result(Int, Text)", TEXTAREA, PAYLOAD)],
+    ["editable() {bind: n}", cannot("editable", "Int", EDITABLE)],
+  ])("refuses %s, once", (tile, message) => {
+    expect(diagsOf(tile).map((d) => [d.code, d.message])).toEqual([["E0226", message]]);
+  });
+
+  it.each([
+    "textarea(bind=s)",
+    "textarea(bind=title)",
+    "textarea(bind=o.note)",
+    "editable(bind=s)",
+    "editable(bind=slug)",
+    "editable(bind=ot-note.get)",
+    "slider(bind=n)",
+    "slider(bind=n, min=0, max=10, step=5)",
+    "slider(bind=n, min=n, max=10.5)",
+    "slider(bind=q)",
+    "slider(bind=c)",
+    "slider(bind=f, min=0.5, step=0.1)",
+    "slider(bind=o.qty)",
+    "slider(bind=oi.get)",
+  ])("accepts %s", (tile) => {
+    const src = `${SLOTS}
+type Title = Text where len-lt(10)
+type Slug = nominal Text
+slot title : Title = ""
+slot slug : Slug = ""
+slot ot-note : Option(Text) = None
+tile App = ${tile}
+${TAIL}`;
+    expect(checkSource(src).map((d) => d.code)).toEqual([]);
+  });
+
+  it.each([
+    ["slider(bind=n, min=0, max=1, step=0.5)", "step"],
+    ["slider(bind=o.qty, min=0.5, max=10)", "min"],
+    ["slider(bind=n) {step: f}", "step"],
+    ["slider(bind=n, step=1.0)", "step"],
+  ])("refuses %s, which would write a Float into an Int", (tile, prop) => {
+    expect(diagsOf(tile).map((d) => [d.code, d.message])).toEqual([
+      [
+        "E0226",
+        `slider(bind=…) writes its ${prop}= into an Int, and ${prop}= is a Float: give it an Int, or bind a Float (see docs/spec/forms.md)`,
+      ],
+    ]);
+  });
+
+  it.each([
+    "editable(bind=3)",
+    "textarea(bind=route)",
+    "slider(bind=route.path)",
+    `column(for x in ["a"] slider(bind=x))`,
+  ])("leaves a target that is no slot to its own code: %s", (tile) => {
+    expect(diagsOf(tile).map((d) => d.code)).toEqual(["E0229"]);
+  });
+
+  it("leaves a target that names no place to its own code", () => {
+    expect(diagsOf("editable(bind=n.show)").map((d) => d.code)).toEqual(["E0602"]);
+    expect(diagsOf("slider(bind=nope)").map((d) => d.code)).toEqual(["E0103"]);
   });
 });

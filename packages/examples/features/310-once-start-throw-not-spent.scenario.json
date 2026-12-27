@@ -1,0 +1,41 @@
+{
+  "steps": [
+    {
+      "label": "nothing is sent at mount",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["log=", "app.error x0: "]
+      }
+    },
+    {
+      "label": "the first click's write arrives, with nothing for app.error",
+      "do": {
+        "click": "#send"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": "a",
+          "crashes": 0,
+          "crash": ""
+        },
+        "domIncludes": ["log=a", "app.error x0: "]
+      }
+    },
+    {
+      "label": "a later click's emit of the same input is discarded, since the first one spent it",
+      "do": {
+        "click": "#send"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "log": "a",
+          "crashes": 0,
+          "crash": ""
+        },
+        "domIncludes": ["log=a", "app.error x0: "]
+      }
+    }
+  ]
+}

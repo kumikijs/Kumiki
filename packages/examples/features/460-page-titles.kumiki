@@ -1,0 +1,43 @@
+# Feature: a `page` names the document, which is what the browser's tab, its history and a bookmark show.
+#
+# The document has the `title` of the page shown, and follows it: from route to route, and as a slot
+# in it changes. Of a page inside another, as a sub-route's is, the inner one's `title` counts, and a
+# page without one leaves it to the page around it. Where no page says, `app.meta`'s stands.
+
+slot unread : Int = 2
+
+reducer readOne on=ui.click(ReadBtn) do= unread := if unread > 0 then unread - 1 else 0
+
+tile ReadBtn = button(text="Read one")
+
+tile Home = page(heading("Welcome"), link("Mail", to="/mail/inbox"))
+
+tile Mail
+    sub-routes = {
+        "/mail/inbox"  -> Inbox,
+        "/mail/drafts" -> Drafts
+    }
+    = page(
+          row(
+              link("Inbox", to="/mail/inbox"),
+              link("Drafts", to="/mail/drafts"),
+              link("Home", to="/")) {gap: "sm"},
+          route-outlet(),
+          title="Mail")
+
+tile Inbox = page(
+                 heading("Unread: " + unread.show),
+                 ReadBtn,
+                 title=if unread > 0 then "Inbox (" + unread.show + ")" else "Inbox")
+
+tile Drafts = page(heading("No drafts"))
+
+app PageTitles
+    caps   = [nav.push]
+    meta   = {title: "Post"}
+    routes = {
+        "/" -> Home,
+        "/mail/*" -> Mail,
+        "/404" -> Home
+    }
+    init   = []

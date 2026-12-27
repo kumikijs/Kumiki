@@ -1,0 +1,24 @@
+{
+  "steps": [
+    {
+      "label": "copy puts the record holding NaN in t",
+      "do": {
+        "click": "#copy"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["t.k=NaN count=0"]
+      }
+    },
+    {
+      "label": "save counts the save and stores s",
+      "do": {
+        "click": "#save"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["t.k=NaN count=1"]
+      }
+    }
+  ]
+}

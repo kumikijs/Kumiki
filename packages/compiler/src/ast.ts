@@ -1,17 +1,25 @@
-// AST types for Kumiki.
+import type { IndexedDbStore, KeyKind, ShowShape } from "@kumikijs/runtime";
+import type { UiEventKind } from "./event-names.ts";
+import type { PrimName } from "./stdlib-types.ts";
 
-import type { KeyKind } from "@kumikijs/runtime";
+export type Pos = {
+  /** 1-based, through the whole text of the program. */
+  line: number;
+  col: number;
+  /** In a program of several files, the file and the line in it. */
+  file?: { path: string; line: number };
+};
 
-export type Pos = { line: number; col: number };
+/**
+ * On a value, statement or tile `match`: `outer` is where the `match` starts whose last arm this
+ * one ends with nothing closing it off, so every arm written after it is its own (language.md).
+ * Absent once parentheses or braces close it.
+ */
+export type EndsOuterArm = { outer?: Pos };
 
 export type Token =
   | { kind: "ident"; value: string; pos: Pos }
   | { kind: "kw"; value: string; pos: Pos }
-  /**
-   * `raw` is the literal as written. `value` is already the rounded double, so
-   * without it a precision diagnostic can only report the rounded number twice
-   * and read as self-contradicting.
-   */
   | { kind: "num"; value: number; raw: string; pos: Pos }
   | { kind: "str"; value: string; pos: Pos }
   | { kind: "op"; value: string; pos: Pos }
@@ -48,11 +56,13 @@ export type TestDef = {
   given: Expr;
   /** `expect = { slots, effects }` / `{ panic }` (record) for reducer-test; a tile expression for tile-test; `episode-test` uses a record (`{slots-equal, no-panics, ...}`). */
   expect?: Expr | TileExpr;
+  /** `tile-test` only: how many levels the expected tree nests, counted as `TileDef.depth` is. */
+  expectDepth?: number;
   /** `property-test` only: the `for-all = { name: Type }` generators. */
   forAll?: { name: string; type: TypeExpr; pos: Pos }[];
   /** `property-test` only: the boolean `invariant` expression checked per case. */
   invariant?: Expr;
-  /** `property-test` only: trial count (default 100). */
+  /** `property-test` only: trial count, a whole number, 1 or more (default 100). */
   count?: number;
   /** `property-test` only: shrink on failure (default true). */
   shrink?: boolean;
@@ -66,32 +76,38 @@ export type TestDef = {
 export type ThemeValue = string | number | { [k: string]: ThemeValue };
 
 /**
- * A name the parser saw a second time in a construct that keeps only one.
- *
- * `app`, `effect` and the theme-record grammar all assemble their fields into
- * a record, so the later of two same-named clauses overwrites the earlier and
- * the duplicate leaves no trace in the tree. Recording it here is what lets
- * the checker report `E0008` — the alternative, throwing from the parser,
- * would stop at the first one and take the whole file's editing verbs with it.
+ * A string or number a `theme` body holds: the keys that lead to it, and the position of its first
+ * token, a negative number's `-`.
  */
-export type DuplicateName = { name: string; pos: Pos };
+export type ThemeLeaf = { path: readonly string[]; value: string | number; pos: Pos };
 
 export type ThemeDef = {
   kind: "ThemeDef";
   name: string;
   body: { [k: string]: ThemeValue };
+  /**
+   * Every string and number the body is written with, in source order, a duplicate key's included.
+   * In `body` a duplicate key's later entry replaces the earlier one, so a leaf's path can lead to
+   * nothing there.
+   */
+  leaves: ThemeLeaf[];
   /** Keys seen more than once in the body, at any nesting depth. */
   duplicateKeys?: DuplicateName[];
   pos: Pos;
 };
 
 // ----- motion layer (reusable, scoped animations) -----
-// A purely-presentational definition modeled on `theme`: the body is a record
-// literal (so it cannot reference slots/effects — purity is structural).
 export type MotionDef = {
   kind: "MotionDef";
   name: string;
   body: { [k: string]: ThemeValue };
+  /**
+   * Each top-level key of `body` that holds a number, with that number as written: `duration` and
+   * `iteration` take an `Int`, and the number in the body cannot tell `300.0` from `300`. A key has
+   * an entry exactly when its value in `body` is a number, so a repeated key's entry is its last
+   * value's, as in `body`, and a key inside a nested record has none.
+   */
+  numbers: Readonly<Record<string, NumberLiteral>>;
   /** Keys seen more than once in the body, at any nesting depth. */
   duplicateKeys?: DuplicateName[];
   pos: Pos;
@@ -129,11 +145,16 @@ export type TileDef = {
   errorBoundary?: string;
   errorBoundaryPos?: Pos;
   subRoutes?: { path: string; tile: string; tilePos?: Pos; pathPos: Pos }[];
-  /** §3.9 scroll-restoration. Absent ≡ default (true). `false` opts the tile out of automatic restore. */
+  /** Absent ≡ default (true). `false` opts the tile out of automatic restore. */
   scrollRestoration?: boolean;
   /** Clauses written more than once — the later one won silently. */
   duplicateClauses?: DuplicateName[];
   body: TileExpr;
+  /**
+   * How many levels the body nests on its own, as the parser counts one definition: its
+   * expressions included, the body's root at level 1 (E0237).
+   */
+  depth: number;
   pos: Pos;
 };
 
@@ -161,9 +182,6 @@ export type EffectDef = {
 };
 
 export type AppHttpConfig = {
-  // `headers` stays as an Expr because it may reference live slot state
-  // (e.g. session tokens) and must be re-evaluated on every request, not frozen
-  // at mount.
   baseUrl?: Expr;
   headers?: Expr;
   on401?: NamedRef;
@@ -174,11 +192,7 @@ export type AppHttpConfig = {
   pos: Pos;
 };
 
-export type AppIndexedDbStore = {
-  name: string;
-  key: string;
-  indexes?: string[];
-};
+export type AppIndexedDbStore = IndexedDbStore;
 
 export type AppIndexedDbConfig = {
   name: string;
@@ -187,11 +201,6 @@ export type AppIndexedDbConfig = {
   pos: Pos;
 };
 
-// app.meta — document-level metadata reflected into <head> at mount.
-// All fields are static string literals (no slot refs): the head is set once
-// at startup and the AI should be able to read these values without running
-// the app. Keys are the spec's closed set (style.md §4): title, description,
-// og-image, favicon. Unknown keys are rejected by the parser.
 export type AppMetaConfig = {
   title?: string;
   description?: string;
@@ -200,27 +209,15 @@ export type AppMetaConfig = {
   pos: Pos;
 };
 
-// app.analytics — opts the app into a default `analytics.send` provider so an
-// app can emit measurement events without a host registering one (runtime.md
-// §10.4.6). `provider: "console"` logs each event; `"noop"` silently absorbs
-// them — useful in tests / preview environments where you want the capability
-// declared but no actual sink. A host-supplied provider for `analytics.send`
-// still takes precedence over this default (the inbound ecosystem seam).
 export type AppAnalyticsConfig = {
   provider: "console" | "noop";
   appId?: string;
   pos: Pos;
 };
 
-/**
- * A name written in the source, with where it was written.
- *
- * The pair exists so the two cannot drift apart: a name recorded without its
- * position leaves a diagnostic pointing at the enclosing definition and leaves
- * `rename` with nothing to rewrite, and every optional-position field so far
- * has had a fallback that the parser made unreachable.
- */
 export type NamedRef = { readonly name: string; readonly pos: Pos };
+
+export type DuplicateName = NamedRef;
 
 export type AppDef = {
   kind: "AppDef";
@@ -235,16 +232,6 @@ export type AppDef = {
   analytics?: AppAnalyticsConfig;
   /** Clauses written more than once — the later one won silently. */
   duplicateClauses?: DuplicateName[];
-  /**
-   * The record literals `meta` / `http` / `indexed-db` / `analytics` were
-   * folded from, kept so checks that walk expressions can still reach them.
-   *
-   * Each config above is a narrowed shape with only the fields it recognises,
-   * which is right for everything that reads it — and which is why the source
-   * has to be kept too: a duplicate key is a property of what was *written*,
-   * and folding a record into a config object is exactly where that evidence
-   * would otherwise be lost.
-   */
   configSources?: Expr[];
   pos: Pos;
 };
@@ -254,7 +241,7 @@ export type AppDef = {
 export type TypeExpr =
   | {
       kind: "TypePrim";
-      name: "Int" | "Text" | "Bool" | "Unit" | "Float" | "Time" | "Bytes" | "File" | "EffectId";
+      name: PrimName;
       pos: Pos;
     }
   | { kind: "TypeRef"; name: string; pos: Pos }
@@ -264,11 +251,6 @@ export type TypeExpr =
   | { kind: "TypeNominal"; inner: TypeExpr; refinement?: Refinement; pos: Pos }
   | { kind: "TypeRefinement"; inner: TypeExpr; refinement: Refinement; pos: Pos };
 
-/**
- * Node kinds of `TileExpr`. A tile argument's `value` is typed `Expr | TileExpr`
- * and every consumer has to tell them apart, so the set lives with the types it
- * describes rather than being re-listed at each site.
- */
 const TILE_EXPR_KINDS: ReadonlySet<string> = new Set([
   "TileCall",
   "TileFor",
@@ -281,23 +263,140 @@ export function isTileExpr(v: Expr | TileExpr): v is TileExpr {
   return TILE_EXPR_KINDS.has((v as TileExpr).kind);
 }
 
+/** A capitalised name written alone. It parses as a variant with no payload, whatever it names. */
+export function isNameAlone(e: Expr): e is Expr & { kind: "Variant" } {
+  return e.kind === "Variant" && e.payload.length === 0 && !e.emptyParens;
+}
+
+export type WrittenProp = { value: Expr; namePos: Pos };
+
+/** The states a prop of the same name styles a tile in, by a block of style props (style.md). */
+const TILE_STATES = new Set(["hover", "focus", "active", "disabled", "selected", "checked"]);
+
+/** The ones a control also has a `Bool` of the same name for. */
+const BOOL_STATES = new Set(["disabled", "selected"]);
+
 /**
- * The end of an exhaustive `switch` over a node union.
- *
- * A walker whose `switch` ends in a bare `return` compiles unchanged when a
- * node kind is added, and then silently skips it — which for a walker that
- * collects (emits, `run-reducer` targets, references) means a subtree that
- * stops existing. Ending with `assertNever` makes `tsc` the thing that finds
- * the next one.
+ * Whether the prop `name` written with `value` is the style of a state. Where a control has a
+ * `Bool` of the name as well, only a block written out as `{…}` is.
  */
+export function isStateStyle(name: string, value: Expr): boolean {
+  return TILE_STATES.has(name) && (!BOOL_STATES.has(name) || isBlock(value));
+}
+
+/** Whether `e` is a `{…}` written out, in every branch it has. */
+export function isBlock(e: Expr): boolean {
+  switch (e.kind) {
+    case "IfExpr":
+      return isBlock(e.consequent) && isBlock(e.alternate);
+    case "LetIn":
+      return isBlock(e.body);
+    case "MatchExpr":
+      return e.arms.every((arm) => isBlock(arm.body));
+    default:
+      return literalEntries(e) !== null;
+  }
+}
+
+/**
+ * The name a prop is read by. A state's style has one that no source can write, so that it and a
+ * control's `Bool` of the same name are two props.
+ */
+export function propId(name: string, value: Expr): string {
+  return isStateStyle(name, value) ? `:${name}` : name;
+}
+
+/** Whether `id` is the {@link propId} of a state's style. */
+export const isStateStyleId = (id: string): boolean => id.startsWith(":");
+
+// A named argument and a `{…}` entry of the same name are one prop, and every prop reader asks here
+// so none reads one spelling only. The block wins when a call writes both; a tile-test's expected
+// tree passes no block because a snapshot does not compare it. A tile written as an argument is a
+// child. A value builtin's named content is read by `contentArg` instead: it is content, which an
+// expected tree compares in either spelling, and a tile written there is E0236, not a child. `name`
+// is a `propId`.
+export function writtenProp(
+  t: TileExpr & { kind: "TileCall" },
+  name: string,
+  block: readonly TileProp[] = t.props,
+): WrittenProp | undefined {
+  const prop = block.find((p) => propId(p.name, p.value) === name);
+  if (prop) return { value: prop.value, namePos: prop.pos };
+  for (const arg of t.args) {
+    if (arg.name === undefined || isTileExpr(arg.value)) continue;
+    if (propId(arg.name, arg.value) === name) return { value: arg.value, namePos: arg.namePos };
+  }
+  return undefined;
+}
+
+export type LiteralEntry = { readonly name: string; readonly value: Expr };
+
+/**
+ * The entries of a record literal, or of a map literal whose every key is a text literal, and
+ * `null` for any other expression, whose names are known only when it runs.
+ */
+export function literalEntries(e: Expr): readonly LiteralEntry[] | null {
+  if (e.kind === "RecordLit") return e.fields;
+  if (e.kind !== "MapLit") return null;
+  const entries = e.entries.flatMap(({ key, value }) =>
+    key.kind === "Str" ? [{ name: key.value, value }] : [],
+  );
+  return entries.length === e.entries.length ? entries : null;
+}
+
 export function assertNever(node: never): void {
   void node;
 }
 
+/** A number literal: the text it is written as, its sign included, and the number it was read as. */
+export type NumberLiteral = { readonly value: number; readonly raw: string };
+
+/**
+ * Whether a number literal is an `Int`: language.md's `int`, written with no point. The number it
+ * is read as cannot tell, since `0.99999999999999999` is read as 1.
+ */
+export function isIntLiteral(literal: NumberLiteral): boolean {
+  return !literal.raw.includes(".");
+}
+
+/**
+ * The sign is part of a number literal (language.md), but the lexer emits it as
+ * its own operator, so `-1` reaches the AST as a negation of `1`. One leading `-`
+ * is folded in: `- -1` is the negation of the literal `-1`, so it is `null` here.
+ * Parentheses leave no node, so `-(1)` is the literal `-1`.
+ */
+export function numberLiteral(e: Expr): NumberLiteral | null {
+  if (e.kind === "Num") return { value: e.value, raw: e.raw };
+  if (e.kind === "UnaryOp" && e.op === "-" && e.rhs.kind === "Num") {
+    return { value: -e.rhs.value, raw: `-${e.rhs.raw}` };
+  }
+  return null;
+}
+
+/** A refinement's number argument as written, where it starts, and its place in `args`. */
+export type RefinementNumber = NumberLiteral & { readonly index: number; readonly pos: Pos };
+
+/** A predicate a `where` names. The set is closed (language.md). */
+export type RefinementPred =
+  | "between"
+  | "nonempty"
+  | "len-eq"
+  | "len-lt"
+  | "len-gt"
+  | "positive"
+  | "negative"
+  | "email"
+  | "url"
+  | "uuid"
+  | "regex"
+  | "one-of";
+
 export type Refinement = {
   kind: "Refinement";
-  pred: string;
+  pred: RefinementPred;
   args: (number | string)[];
+  /** Each number among `args`, as written. A refinement the compiler builds itself has none. */
+  numbers?: readonly RefinementNumber[];
   pos: Pos;
 };
 
@@ -314,19 +413,7 @@ export type EventPattern =
       kind: "EffectEvent";
       effect: string;
       outcome: "ok" | "err";
-      /**
-       * The payload positionals this trigger binds, in order. `_` is carried
-       * as a name, the way `PVariant.binds` carries it. The position is what
-       * lets a bind that cannot be honoured be reported where the author wrote
-       * the name rather than at the effect it follows.
-       */
       binds: NamedRef[];
-      /**
-       * Where the effect name sits. Always the same token as `pos` here — the
-       * pattern starts at the name — and named separately because that is a
-       * property of this one pattern rather than of a position field, and
-       * because `refs` and the typechecker both want the name, not the pattern.
-       */
       effectPos: Pos;
       pos: Pos;
     }
@@ -334,49 +421,32 @@ export type EventPattern =
   | {
       kind: "LifecycleEvent";
       name: string;
-      /**
-       * The tile `tile.mount(X)` / `tile.unmount(X)` names, and where `X` sits.
-       *
-       * `name` folds the tile in as `tile.mount("X")` because that string is
-       * the key the runtime dispatches on, and reading the tile back out of it
-       * is a decode every caller would have to get right. Absent for the
-       * `app.*` and `route.*` patterns, which name no tile.
-       */
       tileTarget?: { readonly event: "tile.mount" | "tile.unmount" } & NamedRef;
+      routePattern?: {
+        readonly event: "route.enter" | "route.leave" | "route.error";
+        readonly pattern: string;
+        readonly pos: Pos;
+      };
       pos: Pos;
     };
 
-export type UiEventKind =
-  | "click"
-  | "submit"
-  | "change"
-  | "input"
-  | "focus"
-  | "blur"
-  | "key"
-  | "hover";
+export type { UiEventKind };
 
 // ----- Statements (reducer body) -----
 
 export type Statement =
   | { kind: "SlotAssign"; lvalue: Lvalue; rhs: Expr; pos: Pos }
-  | { kind: "LetStmt"; name: string; rhs: Expr; pos: Pos }
+  | { kind: "LetStmt"; name: string; namePos: Pos; rhs: Expr; pos: Pos }
   | { kind: "Emit"; effect: string; args: Expr[]; effectPos?: Pos; pos: Pos }
   | { kind: "StopTimer"; name: string; pos: Pos }
-  | { kind: "ForStmt"; bind: string; iter: Expr; body: Statement[]; pos: Pos }
+  | { kind: "ForStmt"; bind: string; bindPos: Pos; iter: Expr; body: Statement[]; pos: Pos }
   | { kind: "IfStmt"; cond: Expr; consequent: Statement[]; alternate: Statement[]; pos: Pos }
-  | {
+  | ({
       kind: "MatchStmt";
       scrutinee: Expr;
       arms: { pattern: Pattern; body: Statement[] }[];
       pos: Pos;
-    }
-  /**
-   * `panic("...")` written as a statement. Stdlib §2.4 places it inside a
-   * reducer, and a reducer body holds statements, not expressions — as an
-   * expression the only way to write it was to assign its result somewhere,
-   * which is the one thing it never produces.
-   */
+    } & EndsOuterArm)
   | { kind: "PanicStmt"; message: Expr; pos: Pos }
   | { kind: "NoopStmt"; pos: Pos };
 
@@ -388,53 +458,44 @@ export type Lvalue =
       base: Lvalue;
       field: string;
       pos: Pos;
-      /**
-       * The same dispatch decision `FieldAccess` carries, for the write side:
-       * `"field"` means the base is a record that has this field, so the
-       * segment is a plain key. Absent means the base type is unknown — also
-       * the case when codegen runs without `check()` — and keeps the
-       * name-based reading, under which `.get` is the unwrap.
-       */
       accessKind?: "field" | "shortcut";
     };
 
 // ----- Expressions -----
 
-/**
- * How a `Set` element or a `Map` key reads back at runtime. Both are stored
- * under JavaScript object keys, which are strings, so a member that hands keys
- * back — `Set(T).to-list`, `Map(K, V).keys`, `Map(K, V).entries`, and the `$1`
- * of `Map(K, V).filter` — is told what its declared key type is represented
- * as. Recorded by the type checker on those members when the key type is a
- * number (`"number"`) or a `Bool` (`"bool"`); absent for a `Text` key, and
- * wherever the receiver's type is not known — also the case when codegen runs
- * without `check()` — so the string stands.
- *
- * Defined once, by the runtime that restores the keys (`restoreKey` in
- * `@kumikijs/runtime`'s `stdlib.ts`), and imported here as a type only, so
- * the compiler core stays free of runtime code.
- */
 export type { KeyKind };
 
 /**
- * How a list method's fragment binds its positionals, one value per bullet of
- * stdlib.md §2.2.3: `"pair"` takes each `Tuple(A, B)` apart into `$1` / `$2`;
- * `"key-value"` is a `Map`'s filter or map, handed the key and the value; `"value"`
- * binds the value whole as `$1` and nothing as `$2`; `"undecided"` leaves the
- * binding to the value's shape at run time, taking apart any 2-element array.
+ * How `$1` / `$2` are bound from what a `filter` / `map` / `find` / `sort-by` fragment is handed,
+ * which the checker reads to type them and the lowering to bind them:
+ * - `pair`: a `Tuple(A, B)` element, taken apart into `$1` and `$2`;
+ * - `key-value`: a Map's entry, its key as `$1` and its value as `$2`;
+ * - `key`: an entry whose key alone is `$1`, as a Set's `filter` is handed `[member, true]`;
+ * - `value`: one value, `$1`, with no `$2`;
+ * - `undecided`: a value whose type the checker cannot decide, taken apart when it is a two-item
+ *   array.
  */
-export type FragmentShape = "pair" | "key-value" | "value" | "undecided";
+export type FragmentShape = "pair" | "key-value" | "key" | "value" | "undecided";
 
-export type Expr =
-  | { kind: "Num"; value: number; raw?: string; pos: Pos }
+export type { ShowShape };
+
+export type Expr = ExprForm & {
+  /**
+   * Set by the checker where the value is shown; absent without `check()`, and where the type has
+   * no shape or could not be inferred, so the value is read as itself.
+   */
+  showShape?: ShowShape;
+  /** Set by the checker on a `Time` a date field is limited by: the pattern the field's text has. */
+  timePattern?: string;
+};
+
+type ExprForm =
+  | { kind: "Num"; value: number; raw: string; pos: Pos }
   | { kind: "Str"; value: string; pos: Pos }
   | { kind: "Bool"; value: boolean; pos: Pos }
   | { kind: "Unit"; pos: Pos }
-  /**
-   * `(a, b, …)` — the value a `Tuple(T1, …, Tn)` types and a tuple pattern
-   * destructures. Two items minimum; one parenthesised expression is that
-   * expression, which is the older and more common reading of `( … )`.
-   */
+  // Kumiki has no null: parsed only so the checker can report E0235 where it is written.
+  | { kind: "Null"; pos: Pos }
   | { kind: "TupleLit"; items: [Expr, Expr, ...Expr[]]; pos: Pos }
   | { kind: "Ref"; name: string; pos: Pos }
   | { kind: "BinOp"; op: BinOp; lhs: Expr; rhs: Expr; pos: Pos }
@@ -444,13 +505,6 @@ export type Expr =
       base: Expr;
       field: string;
       pos: Pos;
-      /**
-       * Dispatch decision filled in by the type checker (ADR-002): `"field"`
-       * means the receiver is a record with this field, so codegen lowers a
-       * field read instead of a method shortcut (kills the #23 shadow). Absent /
-       * `"shortcut"` keeps the name-based shortcut dispatch (back-compat — also
-       * the case when codegen runs without `check()`).
-       */
       accessKind?: "field" | "shortcut";
       /** See {@link KeyKind}. Filled in by the type checker. */
       keyKind?: KeyKind;
@@ -465,15 +519,6 @@ export type Expr =
       pos: Pos;
       /** See {@link KeyKind}. Filled in by the type checker. */
       keyKind?: KeyKind;
-      /**
-       * How a `filter` / `map` / `find` / `sort-by` fragment binds `$1` / `$2`,
-       * decided by the type checker from the receiver's type (see
-       * {@link FragmentShape}). `"undecided"` when the checker could not
-       * decide the receiver's type, or the type is known but §2.2.3 gives the
-       * method no binding on it (a `Set`, `Map.find`, `Option.find`, …).
-       * Absent only when codegen runs without `check()`, which lowers it as
-       * `"undecided"`.
-       */
       fragmentShape?: FragmentShape;
     }
   | { kind: "RecordLit"; fields: { name: string; value: Expr; pos: Pos }[]; pos: Pos }
@@ -481,40 +526,23 @@ export type Expr =
       kind: "ListLit";
       items: Expr[];
       pos: Pos;
-      /**
-       * The literal is checked against a `Set` type, so codegen builds the Set
-       * a program's `add` would (`_s.setOf`) rather than an array. Filled in
-       * by the type checker (`checkAgainst`).
-       *
-       * Unlike `accessKind` and `keyKind`, a missing mark is not a safe
-       * default: a literal with no mark lowers to an array, which every Set
-       * member misreads — so codegen that runs without `check()` builds a
-       * wrong Set. And the mark is never cleared once set, so `checkAgainst`
-       * must only be called with a type the literal really is: a speculative
-       * probe (trying a variant arm, an overload) would leave it behind.
-       */
       asSet?: true;
     }
-  // `{}` is both the empty Map and the empty Set, and the declared type
-  // decides which; every entry is a key and a value, so a non-empty one is a Map.
   | { kind: "MapLit"; entries: { key: Expr; value: Expr }[]; pos: Pos }
-  // Test `expect` wildcards (spec/testing.md §8.2.2). Legal only inside a
-  // reducer-test `expect`; rejected elsewhere (E0109). `<any-id>` matches any
-  // generated id; `<slots.X>` matches slot X's post-execution value.
   | { kind: "Wildcard"; wild: "any-id"; pos: Pos }
-  | { kind: "Wildcard"; wild: "slot"; slot: string; pos: Pos }
-  | { kind: "MatchExpr"; scrutinee: Expr; arms: MatchArm[]; pos: Pos }
+  | { kind: "Wildcard"; wild: "slot"; slot: string; slotPos: Pos; pos: Pos }
+  | ({ kind: "MatchExpr"; scrutinee: Expr; arms: MatchArm[]; pos: Pos } & EndsOuterArm)
   | { kind: "IfExpr"; cond: Expr; consequent: Expr; alternate: Expr; pos: Pos }
-  | { kind: "LetIn"; name: string; value: Expr; body: Expr; pos: Pos }
-  // `emit X(args)` used as an expression — yields the dispatched effect's
-  // `EffectId` (spec §2.1.1.1, http.md §6.4). Statement-form `emit` keeps the
-  // separate `Statement.Emit` so existing reducers without a capture stay
-  // unchanged.
+  | { kind: "LetIn"; name: string; namePos: Pos; value: Expr; body: Expr; pos: Pos }
   | { kind: "EmitExpr"; effect: string; args: Expr[]; effectPos?: Pos; pos: Pos }
-  | { kind: "Variant"; name: string; payload: Expr[]; pos: Pos } // e.g., All, Some(x), Loaded(t)
-  // Theme-token reference (spec/style.md §4.3): `@colors.surface`,
-  // `@spacing.md`, `@typography.size.lg`. `group` is the top-level theme
-  // namespace; `path` is the dotted path beneath it (always ≥ 1 segment).
+  | {
+      kind: "Variant";
+      name: string;
+      payload: Expr[];
+      pos: Pos;
+      /** Set on `Name()`, which only an `expect.effects` entry reads apart from `Name`. */
+      emptyParens?: true;
+    } // e.g., All, Some(x), Loaded(t)
   | { kind: "TokenRef"; group: string; path: string[]; pos: Pos };
 
 export type MatchArm = {
@@ -548,21 +576,26 @@ export type RetryExpr =
 // ----- Tile expressions -----
 
 export type TileExpr =
-  | { kind: "TileCall"; name: string; args: TileArg[]; props: TileProp[]; pos: Pos }
-  | { kind: "TileFor"; bind: string; iter: Expr; body: TileExpr; pos: Pos }
+  | {
+      kind: "TileCall";
+      name: string;
+      args: TileArg[];
+      props: TileProp[];
+      pos: Pos;
+      // Written with neither `(…)` nor `{…}`: a builtin's name written so is the builtin only when no
+      // value in scope has the name.
+      bare?: true;
+    }
+  | { kind: "TileFor"; bind: string; bindPos: Pos; iter: Expr; body: TileExpr; pos: Pos }
   | { kind: "TileWhen"; cond: Expr; body: TileExpr; pos: Pos }
   | { kind: "TileIf"; cond: Expr; consequent: TileExpr; alternate: TileExpr; pos: Pos }
-  | { kind: "TileMatch"; scrutinee: Expr; arms: TileMatchArm[]; pos: Pos };
+  | ({ kind: "TileMatch"; scrutinee: Expr; arms: TileMatchArm[]; pos: Pos } & EndsOuterArm);
 
 export type TileMatchArm = {
   pattern: Pattern;
   body: TileExpr;
 };
 
-/**
- * A tile call's argument: named (`level=2`), which always carries the position
- * of its name, or positional (`"Hi"`), which has neither.
- */
 export type TileArg =
   | { kind: "TileArg"; name: string; namePos: Pos; value: Expr | TileExpr }
   | { kind: "TileArg"; name?: never; namePos?: never; value: Expr | TileExpr };

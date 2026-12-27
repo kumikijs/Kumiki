@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["a is [a]", "b is [b]", "[fixed]", "picked [p]", "twice [[t]]", "made -"]
+      }
+    },
+    {
+      "do": { "click": "#make" },
+      "expect": { "noErrors": true, "domIncludes": ["made [new]"] }
+    }
+  ]
+}

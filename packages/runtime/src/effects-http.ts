@@ -1,25 +1,57 @@
-// http.* built-in capability handler (#71): shipped only when an app declares
-// an HTTP-backed effect.
-
-import type { EffectResult } from "./core.ts";
-import { type Decode, decodeRefusal, decodesJson } from "./effects-decode.ts";
+import { type EffectResult, type HttpError, MAX_TIMER_MS, NONE, someOf } from "./core.ts";
+import { abortedHttpError } from "./effects.ts";
+import { type Decode, decodeOf, decodeRead, decodesJson } from "./effects-decode.ts";
 
 export type HttpCfg = {
   baseUrl?: string;
-  // `headers` is a thunk so slot references (e.g. an auth token) are
-  // re-evaluated on every request rather than frozen at mount (spec #78).
   headers?: () => Record<string, string>;
   on401?: string;
   on403?: string;
   on5xx?: string;
-  // Timeout in milliseconds; spec http.md §6.9 default is 30s.
   timeout?: number;
-  // fetch credentials mode; spec http.md §6.9 default is "same-origin".
   credentials?: RequestCredentials;
 };
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_CREDENTIALS: RequestCredentials = "same-origin";
+
+/**
+ * A field of `app.http` a request takes, `fallback` when it is not set or holds what no request can
+ * take. The latter is logged: passed on, it would end the request as a cancel or a network failure.
+ */
+function usable<T extends number | string>(
+  field: keyof HttpCfg,
+  value: unknown,
+  fallback: T,
+  takes: string,
+  fits: (value: unknown) => value is T,
+): T {
+  if (value === undefined || value === null) return fallback;
+  if (fits(value)) return value;
+  const held = typeof value === "string" ? JSON.stringify(value) : String(value);
+  console.error(
+    `app.http.${field} is ${held}, not ${takes} — the request goes with the default, ${JSON.stringify(fallback)}`,
+  );
+  return fallback;
+}
+
+const timeoutOf = (value: unknown): number =>
+  usable(
+    "timeout",
+    value,
+    DEFAULT_TIMEOUT_MS,
+    `a number of milliseconds from 1 to ${MAX_TIMER_MS}`,
+    (v): v is number => typeof v === "number" && v >= 1 && v <= MAX_TIMER_MS,
+  );
+
+const credentialsOf = (value: unknown): RequestCredentials =>
+  usable(
+    "credentials",
+    value,
+    DEFAULT_CREDENTIALS,
+    "one of omit, same-origin and include",
+    (v): v is RequestCredentials => v === "omit" || v === "same-origin" || v === "include",
+  );
 
 export async function httpFetch(
   method: string,
@@ -32,47 +64,49 @@ export async function httpFetch(
     headers?: Record<string, string>;
     query?: Record<string, string>;
     body?: unknown;
-    decode?: Decode;
-    key?: string;
-    value?: unknown;
+    decode?: unknown;
   };
-  const baseUrl = httpCfg?.baseUrl ?? "";
-  const url = withQuery(baseUrl + (x.url ?? ""), x.query);
-  // Header precedence (spec http.md §6.1.5): auto < global < input, with
-  // names compared case-insensitively so a global `Content-Type` and an input
-  // `content-type` do not both reach fetch.
-  const headers: Record<string, string> = {};
-  const globalHeaders = httpCfg?.headers ? safeCallHeaders(httpCfg.headers) : {};
-  for (const [k, v] of Object.entries(globalHeaders)) setHeader(headers, k, v);
-  for (const [k, v] of Object.entries(x.headers ?? {})) setHeader(headers, k, v);
-  const init: RequestInit = {
-    method,
-    headers,
-    credentials: httpCfg?.credentials ?? DEFAULT_CREDENTIALS,
-  };
+  const base = httpCfg?.baseUrl ?? "";
+  // A request whose type the checker does not know can hold any value here.
+  const url = withQuery(joinBase(base, String(x.url ?? "")), x.query);
+  // Under a base, the program's own headers and credentials stay on the base's origin.
+  const global = base === "" || sameOrigin(url, base);
+  // Each failure before the request is `final`: nothing was sent, so a retry would fail the same
+  // way.
+  const decode = decodeOf(x.decode);
+  if (typeof decode === "object") {
+    return { kind: "err", value: httpError(0, decode.refused), final: true };
+  }
+  let encoded: Encoded = {};
   if (x.body !== undefined && method !== "GET" && method !== "HEAD") {
-    let encoded: Encoded;
     try {
       encoded = encodeBody(x.body);
     } catch (e) {
       // A body that cannot be sent as written fails the effect, before any request.
-      return { kind: "err", value: { status: 0, message: errorText(e), body: "" } };
-    }
-    const { body, contentType } = encoded;
-    if (body !== undefined) init.body = body;
-    // A `FormData` body's Content-Type must carry the boundary only fetch
-    // knows, so one the program set is dropped (§6.1.5).
-    if (body instanceof FormData) setHeader(headers, "Content-Type");
-    else if (contentType && headerKey(headers, "Content-Type") === undefined) {
-      headers["Content-Type"] = contentType;
+      return { kind: "err", value: httpError(0, errorText(e)), final: true };
     }
   }
+  const headers: Record<string, string> = {};
+  const layers = [
+    defaultHeaders(decode, encoded.contentType),
+    global && httpCfg?.headers ? safeCallHeaders(httpCfg.headers) : {},
+    x.headers ?? {},
+  ];
+  // A value the types rule out but a lax decoder let through as `undefined` sets nothing, so it
+  // never removes a lower layer's header.
+  for (const layer of layers) {
+    for (const [k, v] of Object.entries(layer)) if (v !== undefined) setHeader(headers, k, v);
+  }
+  // A `FormData` body's Content-Type must carry the boundary only fetch knows.
+  if (encoded.body instanceof FormData) setHeader(headers, "Content-Type");
+  const init: RequestInit = {
+    method,
+    headers,
+    credentials: credentialsOf(global ? httpCfg?.credentials : undefined),
+  };
+  if (encoded.body !== undefined) init.body = encoded.body;
 
-  // Internal controller drives the timeout; an external `signal` (from the
-  // dispatcher / `http.cancel`) also aborts the in-flight fetch via the
-  // listener below. `AbortSignal.any` would be ideal but is not in every
-  // happy-dom / older browser target — manual fan-in is portable.
-  const timeoutMs = httpCfg?.timeout ?? DEFAULT_TIMEOUT_MS;
+  const timeoutMs = timeoutOf(httpCfg?.timeout);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   init.signal = controller.signal;
@@ -86,75 +120,54 @@ export async function httpFetch(
     else externalSignal.addEventListener("abort", onExternalAbort);
   }
 
+  let res: Response | undefined;
   try {
-    const res = await fetch(url, init);
-    if (res.status === 401 || res.status === 403 || res.status >= 500) {
-      return {
-        kind: "err",
-        value: {
-          status: res.status,
-          message: res.statusText,
-          body: await res.text().catch(() => ""),
-        },
-      };
-    }
+    res = await fetch(url, init);
+    // 401 / 403 / 5xx too: the dispatcher routes them to `app.http`'s handlers by status.
     if (!res.ok) {
-      return {
-        kind: "err",
-        value: {
-          status: res.status,
-          message: res.statusText,
-          body: await res.text().catch(() => ""),
-        },
-      };
+      const body = await res.text().catch(() => undefined);
+      // The dispatcher delivers what this returns, so a cancel or timeout during the read must
+      // not reach `.err` as the status, which would fire `app.http`'s handler for it.
+      if (body === undefined && controller.signal.aborted) {
+        return { kind: "err", value: abortedHttpError() };
+      }
+      return { kind: "err", value: httpError(res.status, res.statusText, body) };
     }
-    const decode = x.decode ?? "json";
-    if (decode === "none") return { kind: "ok", value: null };
-    // Reading the body can still fail like a connection (it stays in the outer
-    // catch, status 0). Decoding it cannot: a response arrived, so a body that
-    // does not parse, or parses to a value `Decoder.Json(T)`'s `T` refuses,
-    // keeps its status and text (§6.1.4) and is not retried (§6.5).
-    const text = await res.text();
-    if (!decodesJson(decode)) return { kind: "ok", value: text };
-    let value: unknown;
-    try {
-      value = JSON.parse(text);
-    } catch (e) {
-      return {
-        kind: "err",
-        value: { status: res.status, message: `decode failed: ${String(e)}`, body: text },
-      };
-    }
-    const refused = decodeRefusal(decode, value);
-    if (refused)
-      return { kind: "err", value: { status: res.status, message: refused, body: text } };
-    return { kind: "ok", value };
+    const response = res;
+    const decoded = await decodeRead(decode, {
+      text: () => response.text(),
+      bytes: async () => new Uint8Array(await response.arrayBuffer()),
+    });
+    if (decoded.ok) return { kind: "ok", value: decoded.value };
+    return { kind: "err", value: httpError(res.status, decoded.message, decoded.text) };
   } catch (e) {
-    // spec http.md §6.4.1: cancelled / aborted requests normalize to
-    // `{status:0, message:"aborted"}` so reducers see the same HttpError
-    // shape for manual cancel, `policy=latest` auto-cancel, and timeout.
     const aborted = externallyAborted || isAbortError(e);
-    if (aborted) {
-      return { kind: "err", value: { status: 0, message: "aborted", body: "" } };
-    }
-    return { kind: "err", value: { status: 0, message: String(e), body: "" } };
+    if (aborted) return { kind: "err", value: abortedHttpError() };
+    // A response that arrived keeps its status, so a 2xx whose body read failed is not retried:
+    // the server already took the request.
+    return { kind: "err", value: httpError(res?.status ?? 0, String(e)) };
   } finally {
     clearTimeout(timer);
     if (externalSignal) externalSignal.removeEventListener("abort", onExternalAbort);
   }
 }
 
+/** An omitted `body` is `None`. */
+export function httpError(status: number, message: string, body?: string): HttpError {
+  return { status, message, body: body === undefined ? NONE : someOf(body) };
+}
+
 type Tagged = { _tag: string; _0?: unknown };
 type Encoded = { body?: BodyInit; contentType?: string };
 
-/**
- * What a request body is sent as, and the Content-Type it implies when the
- * program set none (http.md §6.1.3 / §6.1.5). An `HttpBody` variant is sent as
- * what it names; a `Multipart` / `Bytes` / `Text` body gets no Content-Type
- * here, so fetch writes its own (the multipart boundary in particular). Any
- * other value — a record, a list, a bare `Text` — is sent as JSON. Throws when
- * the body cannot be sent as written (a `FileV` that holds no file).
- */
+// No `User-Agent`: a browser does not reliably let a script set it.
+function defaultHeaders(decode: Decode, contentType?: string): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (decodesJson(decode)) headers.Accept = "application/json";
+  if (contentType) headers["Content-Type"] = contentType;
+  return headers;
+}
+
 function encodeBody(body: unknown): Encoded {
   const t = body as Tagged | null;
   switch (t !== null && typeof t === "object" ? t._tag : undefined) {
@@ -187,9 +200,6 @@ function formDataOf(entries: Record<string, unknown>): FormData {
     const tagged = v !== null && typeof v === "object" && "_tag" in v ? (v as Tagged) : undefined;
     const inner = tagged ? tagged._0 : v;
     if (tagged?._tag === "FileV") {
-      // `FileV` carries the file record a file input produced; its DOM `File`
-      // is `_file`. A record that lost it (`{}` after a JSON round trip
-      // through persistence) has nothing to upload.
       const file = (inner as { _file?: unknown } | null)?._file ?? inner;
       if (!(file instanceof Blob)) throw new Error(`Multipart field "${name}" holds no file`);
       fd.append(name, file);
@@ -215,11 +225,31 @@ function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/**
- * Append the request's `query` (http.md §6.1.2) to `url`: each entry
- * URL-encoded, after any query string the url already carries and before a
- * fragment. An empty or absent query leaves the url as written.
- */
+const ABSOLUTE_URL = /^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|\/\/)/;
+
+// The base is a prefix, not a URL to resolve against: `new URL("/users", base)`
+// would drop the base's own path.
+function joinBase(base: string, url: string): string {
+  if (/[?#]/.test(base) || url === "" || url.startsWith("?") || url.startsWith("#")) {
+    return base + url;
+  }
+  if (!base || ABSOLUTE_URL.test(url)) return url;
+  const trimmed = base.replace(/\/+$/, "");
+  return url.startsWith("/") ? trimmed + url : `${trimmed}/${url}`;
+}
+
+// A relative url and a path-only base both resolve against the page; with no http(s) page, as on
+// a server, against one placeholder origin, so they still agree with each other.
+function sameOrigin(url: string, base: string): boolean {
+  const href = (globalThis as { location?: { href?: string } }).location?.href;
+  const page = href && /^https?:/i.test(href) ? href : "http://localhost/";
+  try {
+    return new URL(url, page).origin === new URL(base, page).origin;
+  } catch {
+    return false;
+  }
+}
+
 function withQuery(url: string, query: Record<string, string> | undefined): string {
   const qs = new URLSearchParams(query ?? {}).toString();
   if (!qs) return url;
@@ -238,19 +268,6 @@ function isAbortError(e: unknown): boolean {
   return false;
 }
 
-/**
- * `app.http.headers` is an expression, evaluated per request. A throw from it
- * cannot take the request down — one bad header would otherwise mean no HTTP
- * at all — so the request goes out with no global headers.
- *
- * Reported, not swallowed. Dropping every global header silently is worse than
- * the throw: an app whose `Authorization` vanished gets a 401 and runs its
- * `on-401` reducer, so the visible symptom is a logout with no stated cause,
- * and the headless tiers (which decide failure from `console.error`) see a run
- * that passed. A `panic()` or a `.get` on a `None` in a header expression is
- * the same signal lifecycle.md §7.2 sends everywhere else, and it reaches the
- * console here too.
- */
 function safeCallHeaders(thunk: () => Record<string, string>): Record<string, string> {
   try {
     return thunk() ?? {};

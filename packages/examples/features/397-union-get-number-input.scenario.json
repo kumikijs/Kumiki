@@ -1,0 +1,31 @@
+{
+  "steps": [
+    {
+      "label": "a number field bound through a union's .get stores the Int its Some holds",
+      "do": { "fill": "#pick", "value": "4" },
+      "expect": {
+        "noErrors": true,
+        "state": { "pick": { "_tag": "Some", "_0": 4 } },
+        "domIncludes": ["pick+1=5"]
+      }
+    },
+    {
+      "label": "text that spells no Int is refused, and the slot keeps its last value",
+      "do": { "fill": "#pick", "value": "1.5" },
+      "expect": {
+        "noErrors": true,
+        "state": { "pick": { "_tag": "Some", "_0": 4 } },
+        "domIncludes": ["pick+1=5"]
+      }
+    },
+    {
+      "label": "a number field bound through a union's .get stores the Float its Ok holds",
+      "do": { "fill": "#score", "value": "2.5" },
+      "expect": {
+        "noErrors": true,
+        "state": { "score": { "_tag": "Ok", "_0": 2.5 } },
+        "domIncludes": ["score*2=5"]
+      }
+    }
+  ]
+}

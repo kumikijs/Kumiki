@@ -1,33 +1,10 @@
-// `runFixFromTest`'s tier-1 pass repairs compile errors so the named test can
-// run. It composed the same plan `applyFixPlan` does and wrote it straight to
-// disk, so the one contract that path guarantees — "apply ⇒ the file is either
-// strictly cleaner or unchanged" — did not hold here: a repair that introduced
-// an error landed, and the error it created was reported to the author as
-// their own.
-
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { fixCmd, fixFromTest, runFixFromTest } from "@kumikijs/cli";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import { printed } from "./helpers/console.ts";
+import { seed, seedLines } from "./helpers/files.ts";
+import { tiedCounts } from "./helpers/tie.ts";
 
-let dir = "";
-const fixture = (prefix: string, lines: string[]): string => {
-  dir = mkdtempSync(join(tmpdir(), prefix));
-  const file = join(dir, "in.kumiki");
-  writeFileSync(file, `${lines.join("\n")}\n`);
-  return file;
-};
-afterEach(() => {
-  if (dir) rmSync(dir, { recursive: true, force: true });
-  dir = "";
-});
-
-/**
- * A close-name suggestion that repairs the error it was offered for and
- * introduces a type error in its place: `cnt` is undefined, `cn` is the
- * nearest declared name, and `cn` is a `Text` in an `Int` sum.
- */
 const REPAIR_INTRODUCES_AN_ERROR = [
   "slot n  : Int  = 0",
   'slot cn : Text = ""',
@@ -46,7 +23,7 @@ const REPAIR_INTRODUCES_AN_ERROR = [
 
 describe("tier-1 repair is gated the way every other write is", () => {
   it("rolls back a repair that introduces an error, and leaves the file alone", async () => {
-    const file = fixture("kumiki-tier1-gate-", REPAIR_INTRODUCES_AN_ERROR);
+    const file = seedLines(REPAIR_INTRODUCES_AN_ERROR);
     const before = readFileSync(file, "utf8");
 
     const outcome = await runFixFromTest(file, "bumps", true);
@@ -62,42 +39,41 @@ describe("tier-1 repair is gated the way every other write is", () => {
       // The errors reported are the author's own, not the ones the repair made.
       expect(outcome.compileErrors.map((e) => e.code)).toEqual(["E0103"]);
     }
-    // A refusal wrote nothing, so it reports no count at all — a planned count
-    // here would say a repair happened.
     expect(outcome).not.toHaveProperty("compileFixes");
   });
 
   it("prints the refusal in the same words `fix --apply` prints", async () => {
-    // Sharing `rollbackLine` is the point: a repair one verb declines and the
-    // other accepts is the disagreement this file exists to prevent. Compared
-    // between the two verbs rather than against a literal, so the assertion
-    // holds whatever the sentence is reworded to.
-    const file = fixture("kumiki-tier1-print-", REPAIR_INTRODUCES_AN_ERROR);
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
-    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    try {
-      const rolled = /^\(auto-patch rolled back/;
-      fixCmd(file, true);
-      const fromFix = logSpy.mock.calls.map((c) => String(c[0])).filter((l) => rolled.test(l));
-      logSpy.mockClear();
+    const file = seedLines(REPAIR_INTRODUCES_AN_ERROR);
+    const rolled = /^\(auto-patch rolled back/;
+    const fromFix = (await printed(() => fixCmd(file, true))).out
+      .split("\n")
+      .filter((l) => rolled.test(l));
 
-      await fixFromTest(file, "bumps", true);
-      const said = logSpy.mock.calls.map((c) => String(c[0]));
+    const said = await printed(() => fixFromTest(file, "bumps", true));
 
-      expect(said.filter((l) => rolled.test(l))).toEqual(fromFix);
-      expect(fromFix).toHaveLength(1);
-      expect(fromFix[0]).toContain("E0201@");
-      // Never the header that says a repair landed.
-      expect(said.some((l) => l.startsWith("applied "))).toBe(false);
-      expect(errSpy.mock.calls.map((c) => String(c[0])).join("\n")).toContain("E0103");
-    } finally {
-      logSpy.mockRestore();
-      errSpy.mockRestore();
-    }
+    expect(said.out.split("\n").filter((l) => rolled.test(l))).toEqual(fromFix);
+    expect(fromFix).toHaveLength(1);
+    expect(fromFix[0]).toContain("E0201@");
+    // Never the header that says a repair landed.
+    expect(said.out.split("\n").some((l) => l.startsWith("applied "))).toBe(false);
+    expect(said.err).toBe('error E0103 undef-ref at 3:40: Reference to undefined name "cnt"');
+  });
+
+  it("prints a proposal the way `fix` prints one: the diagnostic, and the edit under it", async () => {
+    const file = seedLines(REPAIR_INTRODUCES_AN_ERROR);
+
+    const said = await printed(() => fixFromTest(file, "bumps", false));
+
+    expect(said.result.status).toBe("compile-proposed");
+    expect(said.out.split("\n")).toEqual([
+      'test "bumps" is blocked by compile errors; proposed fixes (dry-run):',
+      'error E0103 undef-ref at 3:40: Reference to undefined name "cnt"',
+      '  fix: replace "cnt" with "cn" at 3:40',
+    ]);
   });
 
   it("still reports the planned count in a dry run, which is what it proposes", async () => {
-    const file = fixture("kumiki-tier1-dry-", REPAIR_INTRODUCES_AN_ERROR);
+    const file = seedLines(REPAIR_INTRODUCES_AN_ERROR);
     const before = readFileSync(file, "utf8");
 
     const outcome = await runFixFromTest(file, "bumps", false);
@@ -108,11 +84,7 @@ describe("tier-1 repair is gated the way every other write is", () => {
   });
 
   it("still reaches compile-remaining when the gate passes and errors are left", async () => {
-    // Two errors, one repairable: the `$route` read has a deterministic
-    // rewrite, the undeclared name in the second reducer resolves to nothing
-    // close enough to suggest. The write is a real repair, so it lands — and
-    // the file still cannot run its test.
-    const file = fixture("kumiki-tier1-remaining-", [
+    const file = seedLines([
       'slot seen : Text = ""',
       "reducer clicked on=ui.click(B) do= seen := $route.path",
       "reducer other   on=ui.click(B) do= seen := nowhere",
@@ -136,5 +108,25 @@ describe("tier-1 repair is gated the way every other write is", () => {
       expect(outcome.compileErrors?.map((e) => e.code)).toEqual(["E0103"]);
     }
     expect(readFileSync(file, "utf8")).toContain("seen := route.path");
+  });
+});
+
+describe("a tie between close names at the compile tier", () => {
+  // The compile tier answers before the named test is looked up, so the file needs no test.
+  it.each([
+    false,
+    true,
+  ])("is no-patch with the tied names, and writes nothing (apply: %s)", async (apply) => {
+    const source = tiedCounts("countA", "countB");
+    const file = seed(source);
+
+    const outcome = await runFixFromTest(file, "any", apply);
+
+    expect(outcome).toMatchObject({
+      status: "no-patch",
+      reason: "close-names-tied",
+      candidates: ["countA", "countB"],
+    });
+    expect(readFileSync(file, "utf8")).toBe(source);
   });
 });

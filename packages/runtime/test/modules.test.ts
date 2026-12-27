@@ -1,8 +1,3 @@
-// Issue #71: per-app DCE — the runtime is split into feature modules so
-// `kumiki build` can ship only what an app uses. These tests pin the granular
-// module API (mountCore + explicit registries) and the back-compat contract of
-// the assembled `index.ts` entry (full mount / merged _stdlib / builtinEffects).
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AppShape, mountCore } from "../src/core.ts";
 import { httpFetch } from "../src/effects-http.ts";
@@ -21,34 +16,26 @@ import {
   sessionClear as indexSessionClear,
   storageClear as indexStorageClear,
   mount,
+  mountCore as mountWithEveryPart,
 } from "../src/index.ts";
-import { routing } from "../src/router.ts";
-import { _stdlibCore } from "../src/stdlib.ts";
+import { routeEvents } from "../src/route-events.ts";
+import { createNavigation, routing } from "../src/router.ts";
+import * as _stdlibCore from "../src/stdlib.ts";
 import { _stdlibTest } from "../src/testkit.ts";
+import { trackTileEvents } from "../src/tile-events.ts";
 import { collectionTiles } from "../src/tiles-collection.ts";
 import { inputTiles } from "../src/tiles-input.ts";
 import { layoutTiles } from "../src/tiles-layout.ts";
 import { textTiles } from "../src/tiles-text.ts";
+import { bareApp, lifecycleReducer, userTile } from "./helpers/app.ts";
+import { freshRoot } from "./helpers/dom.ts";
 
-function appOf(partial: Partial<AppShape>): AppShape {
-  return {
-    slots: {},
-    caps: [],
-    reducers: [],
-    effects: {},
-    init: [],
-    routes: [],
-    themes: {},
-    themeName: null,
-    motions: {},
-    ...partial,
-  };
-}
+const appOf = (partial: Partial<AppShape>): AppShape =>
+  bareApp({ routes: [], themes: {}, themeName: null, motions: {}, ...partial });
 
 let target: HTMLElement;
 beforeEach(() => {
-  target = document.createElement("div");
-  document.body.appendChild(target);
+  target = freshRoot();
 });
 afterEach(() => {
   target.remove();
@@ -111,12 +98,164 @@ describe("mountCore with explicit tile registries", () => {
     const app = appOf({
       root: () => ({ kind: "column", children: [{ kind: "text", text: "hello" }] }),
     });
-    // text tiles deliberately NOT registered
     const handle = mountCore(app, target, { tiles: { ...layoutTiles } });
-    expect(target.textContent).toContain("hello"); // graceful: text content still shows
+    expect(target.textContent).toContain("hello");
     expect(errors).toHaveBeenCalledWith(expect.stringContaining("no renderer registered"));
     errors.mockRestore();
     handle.dispose();
+  });
+});
+
+describe("mountCore's parts", () => {
+  const announcing = (): AppShape =>
+    appOf({
+      caps: ["log.write"],
+      slots: { said: { value: false } },
+      reducers: [
+        {
+          name: "say",
+          event: { kind: "ui", ev: "click" },
+          apply: () => ({ slots: { said: true }, emits: [{ effect: "log", args: ["hi"] }] }),
+        },
+      ],
+      root: () => ({ kind: "text", text: "app" }),
+    });
+  const say = (app: AppShape): void =>
+    (app as AppShape & { _dispatch: (n: string, el: unknown) => void })._dispatch("say", {});
+
+  it("names the effect a reducer emitted when the core was handed no effects", () => {
+    const app = announcing();
+    const handle = mountCore(app, target, { tiles: textTiles });
+    expect(() => say(app)).toThrow('"log" was emitted in a build without effects');
+    expect(app.live?.said).toBe(true);
+    handle.dispose();
+  });
+
+  it("renders keyed children again, and says why, when the core was handed no keyed pass", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const app = announcing();
+    app.root = () => ({
+      kind: "column",
+      children: [{ kind: "text", text: app.live?.said ? "after" : "before", key: "only" }],
+    });
+    for (const r of app.reducers) r.apply = () => ({ slots: { said: true }, emits: [] });
+    const handle = mountCore(app, target, { tiles: { ...layoutTiles, ...textTiles } });
+    say(app);
+    expect(target.textContent).toBe("after");
+    expect(errors.mock.calls.flat().map(String).join()).toContain(
+      'a "column" has keyed children in a build without keyed reconciling',
+    );
+    errors.mockRestore();
+    handle.dispose();
+  });
+
+  /** An app whose one user tile `Panel` is on screen, counting the runs of its `tile.mount` reducer. */
+  const panelled = (): AppShape =>
+    appOf({
+      slots: { mounts: { value: 0 } },
+      reducers: [
+        lifecycleReducer('tile.mount("Panel")', (slots) => ({
+          slots: { mounts: (slots.mounts as number) + 1 },
+          emits: [],
+        })),
+      ],
+      root: () => userTile("Panel"),
+    });
+  const panelTiles = { ...layoutTiles, ...textTiles };
+
+  it("runs a `tile.mount` reducer when the core was handed the tile events", () => {
+    const app = panelled();
+    const handle = mountCore(app, target, { tiles: panelTiles, trackTileEvents });
+    expect(app.live?.mounts).toBe(1);
+    handle.dispose();
+  });
+
+  it("renders the app, and runs no `tile.mount` reducer, when it was handed none", () => {
+    const app = panelled();
+    const handle = mountCore(app, target, { tiles: panelTiles });
+    expect(target.textContent).toBe("Panel");
+    expect(app.live?.mounts).toBe(0);
+    handle.dispose();
+  });
+
+  /** An app of one page at `/`, whose render throws until its `route.error` reducer has run. */
+  const paged = (): AppShape => {
+    const app = appOf({
+      slots: { entered: { value: 0 }, recovered: { value: false } },
+      reducers: [
+        lifecycleReducer('route.enter("/")', (slots) => ({
+          slots: { entered: (slots.entered as number) + 1 },
+          emits: [],
+        })),
+        lifecycleReducer('route.error("/")', () => ({ slots: { recovered: true }, emits: [] })),
+      ],
+    });
+    app.routes = [
+      {
+        pattern: "/",
+        tile: () => {
+          if (app.live?.broken && !app.live.recovered) throw new Error("page broke");
+          return { kind: "text", text: app.live?.recovered ? "recovered" : "page" };
+        },
+      },
+    ];
+    return app;
+  };
+
+  it("runs a `route.enter` reducer when the core was handed the route events", () => {
+    const app = paged();
+    const handle = mountCore(app, target, { tiles: textTiles, routeEvents });
+    expect(app.live?.entered).toBe(1);
+    handle.dispose();
+  });
+
+  it("renders the page, and runs no `route.enter` reducer, when it was handed none", () => {
+    const app = paged();
+    const handle = mountCore(app, target, { tiles: textTiles });
+    expect(target.textContent).toBe("page");
+    expect(app.live?.entered).toBe(0);
+    handle.dispose();
+  });
+
+  it("hands a render's panic to the page's `route.error` reducer only with the route events", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const broken = (): AppShape => {
+      const app = paged();
+      app.slots.broken = { value: true };
+      return app;
+    };
+    const withEvents = broken();
+    const handled = mountCore(withEvents, target, { tiles: textTiles, routeEvents });
+    expect(withEvents.live?.recovered).toBe(true);
+    expect(target.textContent).toBe("recovered");
+    handled.dispose();
+
+    const without = broken();
+    const unhandled = mountCore(without, target, { tiles: textTiles });
+    expect(without.live?.recovered).toBe(false);
+    expect(target.textContent).toContain("page broke");
+    unhandled.dispose();
+    errors.mockRestore();
+  });
+
+  it("are all brought by the package's own mountCore", async () => {
+    const logged = vi.spyOn(console, "log").mockImplementation(() => {});
+    const app = announcing();
+    const handle = mountWithEveryPart(app, target, { tiles: textTiles });
+    say(app);
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledWith("[kumiki]", "hi"));
+    logged.mockRestore();
+    handle.dispose();
+
+    const tiled = panelled();
+    const tiledHandle = mountWithEveryPart(tiled, target, { tiles: panelTiles });
+    expect(tiled.live?.mounts).toBe(1);
+    tiledHandle.dispose();
+
+    const routed = paged();
+    const routedHandle = mountWithEveryPart(routed, target, { tiles: textTiles });
+    expect(routed.live?.entered).toBe(1);
+    routedHandle.dispose();
   });
 });
 
@@ -152,6 +291,7 @@ describe("mountCore routing seam", () => {
     });
     const handle = mountCore(app, target, {
       tiles: { ...layoutTiles, ...textTiles },
+      createNavigation,
       routing,
       router: "memory",
     });
@@ -188,7 +328,7 @@ describe("builtin effect modules", () => {
     expect(miss).toEqual({ kind: "ok", value: { _tag: "None" } });
   });
 
-  it("session effects round-trip through sessionStorage as Option values (#84)", async () => {
+  it("session effects round-trip through sessionStorage as Option values", async () => {
     const w = await sessionWrite({ key: "k84", value: { b: 2 } });
     expect(w.kind).toBe("ok");
     const r = await sessionRead({ key: "k84" });
@@ -210,12 +350,12 @@ describe("builtin effect modules", () => {
     });
   });
 
-  it("a read whose Decoder.Json check refuses the value is an err naming where (§6.7.2)", async () => {
+  it("a read whose Decoder.Json check refuses the value is an err naming where", async () => {
     // What codegen passes for `Decoder.Json(T)` when `T` carries a predicate.
     const check = (v: unknown) =>
       (v as { id?: unknown }).id === "ok"
-        ? undefined
-        : { kind: "len-lt", args: [3], path: ["id"] as const };
+        ? { kind: "ok", value: v }
+        : { kind: "err", value: { kind: "len-lt", args: [3], path: ["id"] as const } };
     await storageWrite({ key: "dec", value: { id: "nope" } });
     await sessionWrite({ key: "dec", value: { id: "ok" } });
     expect(await storageRead({ key: "dec", decode: check })).toEqual({
@@ -226,6 +366,23 @@ describe("builtin effect modules", () => {
       kind: "ok",
       value: { _tag: "Some", _0: { id: "ok" } },
     });
+  });
+
+  it.each([
+    ["storage", storageWrite, storageRead],
+    ["session", sessionWrite, sessionRead],
+  ])("a %s read hands its Decoder.Json check the stored value, and delivers what it read", async (_, write, read) => {
+    await write({ key: "dec-read", value: { id: "ok", note: "x" } });
+    const id = { id: "ok" };
+    const given: unknown[] = [];
+    const keepId = (v: unknown) => {
+      given.push(v);
+      return { kind: "ok", value: id };
+    };
+    const got = await read({ key: "dec-read", decode: keepId });
+    expect(given).toStrictEqual([{ id: "ok", note: "x" }]);
+    expect(got).toStrictEqual({ kind: "ok", value: { _tag: "Some", _0: id } });
+    expect((got.value as { _0: unknown })._0).toBe(id);
   });
 
   it("builtinEffects (index) aliases the granular effect exports", () => {
@@ -274,7 +431,7 @@ describe("index.ts back-compat assembly", () => {
     expect(target.querySelector("table")).not.toBeNull();
     expect(target.textContent).toContain("cell");
     expect(target.textContent).toContain("in-modal");
-    expect(app.effects.navigate).toBeDefined(); // full mount wires routing by default
+    expect(app.effects.navigate).toBeDefined();
     expect(app.effects.toast).toBeDefined();
     handle.dispose();
   });
@@ -284,7 +441,6 @@ describe("index.ts back-compat assembly", () => {
     expect(_stdlib.runReducerTest).toBe(_stdlibTest.runReducerTest);
     expect(typeof _stdlib.runReducerTestFlow).toBe("function");
     expect(typeof _stdlib.wild).toBe("function");
-    // prod stdlib stays free of the test harness
     expect((_stdlibCore as Record<string, unknown>).runReducerTest).toBeUndefined();
   });
 

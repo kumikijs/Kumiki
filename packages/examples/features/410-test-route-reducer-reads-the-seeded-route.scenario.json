@@ -1,0 +1,27 @@
+{
+  "steps": [
+    {
+      "label": "no route reducer has run yet",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["opened: none", "left: none", "failed: none"]
+      }
+    },
+    {
+      "label": "entering an item hands route.enter the route it enters",
+      "do": { "navigate": "/items/7" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["opened: /items/7 #7", "left: none"]
+      }
+    },
+    {
+      "label": "leaving it hands route.leave the route it leaves",
+      "do": { "navigate": "/" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["opened: /items/7 #7", "left: /items/7", "failed: none"]
+      }
+    }
+  ]
+}

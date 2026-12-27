@@ -1,0 +1,39 @@
+{
+  "effects": {
+    "loadPinned": [
+      { "outcome": "err", "value": "decode failed: uuid at [0].id" },
+      {
+        "outcome": "ok",
+        "value": {
+          "_tag": "Some",
+          "_0": [{ "id": "0b8f2c1e-3d4a-4f5b-8c6d-7e8f9a0b1c2d", "text": "new note" }, 1]
+        }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "label": "with the boot read answered .err, the app starts refused, with nothing pinned",
+      "expect": {
+        "noErrors": true,
+        "state": { "status": "refused", "pinned": { "_tag": "None" } },
+        "domIncludes": ["status: refused", "nothing pinned"]
+      }
+    },
+    {
+      "label": "with the read after a pin answered .ok, the pair it holds is pinned",
+      "do": { "click": "#pin" },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "status": "restored",
+          "pinned": {
+            "_tag": "Some",
+            "_0": [{ "id": "0b8f2c1e-3d4a-4f5b-8c6d-7e8f9a0b1c2d", "text": "new note" }, 1]
+          }
+        },
+        "domIncludes": ["status: restored", "a note is pinned"]
+      }
+    }
+  ]
+}

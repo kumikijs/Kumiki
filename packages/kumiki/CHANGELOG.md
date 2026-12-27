@@ -48,28 +48,6 @@
   `dist/modules/*`, which were already minified. An app built with
   `bundle: true` inlines 83 kB less.
 
-- Updated dependencies [13eacc9]
-- Updated dependencies [d63d50d]
-- Updated dependencies [3e8d1ba]
-- Updated dependencies [18f2e91]
-- Updated dependencies [8d3595f]
-- Updated dependencies [13a5cbb]
-- Updated dependencies [6b861ce]
-- Updated dependencies [d8ff739]
-- Updated dependencies [730690b]
-- Updated dependencies [8bcc1c2]
-- Updated dependencies [d5d1d6b]
-- Updated dependencies [fe8e6a4]
-- Updated dependencies [10ad414]
-- Updated dependencies [87292c5]
-- Updated dependencies [d78498d]
-- Updated dependencies [fe8e6a4]
-- Updated dependencies [23abe23]
-- Updated dependencies [7de26d4]
-- Updated dependencies [fe8e6a4]
-- Updated dependencies [739cd7a]
-  - @kumikijs/cli@0.9.0
-
 ## 0.4.0
 
 ### Minor Changes
@@ -87,74 +65,17 @@
   version the toolchain is actually tested on, rather than one that no longer
   receives security fixes.
 
-### Patch Changes
-
-- Updated dependencies [bf37539]
-- Updated dependencies [f48fd58]
-- Updated dependencies [301b09a]
-- Updated dependencies [7a754ad]
-- Updated dependencies [d398cbc]
-- Updated dependencies [732cb16]
-- Updated dependencies [4de2473]
-- Updated dependencies [db8e843]
-  - @kumikijs/cli@0.8.0
-
-## 0.3.10
-
-### Patch Changes
-
-- Updated dependencies [35df48f]
-- Updated dependencies [46bee64]
-- Updated dependencies [46bee64]
-- Updated dependencies [75a809b]
-- Updated dependencies [46bee64]
-- Updated dependencies [46bee64]
-- Updated dependencies [88bd531]
-- Updated dependencies [fb02913]
-- Updated dependencies [cad3f0c]
-- Updated dependencies [46bee64]
-- Updated dependencies [687ae40]
-  - @kumikijs/cli@0.7.0
-
-## 0.3.9
-
-### Patch Changes
-
-- Updated dependencies [07e9c6b]
-- Updated dependencies [07e9c6b]
-- Updated dependencies [07e9c6b]
-- Updated dependencies [07e9c6b]
-- Updated dependencies [07e9c6b]
-- Updated dependencies [07e9c6b]
-  - @kumikijs/cli@0.6.0
-
 ## 0.3.8
 
 ### Patch Changes
 
 - @kumikijs/cli@0.5.1
 
-## 0.3.7
-
-### Patch Changes
-
-- Updated dependencies [c40b121]
-- Updated dependencies [7e589bc]
-- Updated dependencies [a27e63c]
-  - @kumikijs/cli@0.5.0
-
 ## 0.3.6
 
 ### Patch Changes
 
 - @kumikijs/cli@0.4.1
-
-## 0.3.5
-
-### Patch Changes
-
-- Updated dependencies [33fc749]
-  - @kumikijs/cli@0.4.0
 
 ## 0.3.4
 
@@ -208,11 +129,6 @@
   E0108 is a deliberate tightening (pre-1.0): a program that previously compiled
   `recv.bogus` to `undefined` now fails to compile.
 
-### Patch Changes
-
-- Updated dependencies [be38e20]
-  - @kumikijs/cli@0.3.0
-
 ## 0.2.1
 
 ### Patch Changes
@@ -232,8 +148,3 @@
   - **M5 `motion` layer** — reusable, closed-grammar, scoped animations referenced from a tile's `motion` prop; honors `prefers-reduced-motion`; errors E0107, E0401–E0403.
 
   See CHANGELOG.md for the full detail.
-
-### Patch Changes
-
-- Updated dependencies [77938ee]
-  - @kumikijs/cli@0.2.0

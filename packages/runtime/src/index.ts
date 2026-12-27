@@ -1,19 +1,19 @@
-// Kumiki runtime — assembled entry. The implementation lives in feature
-// modules (#71): `core.ts` (mount/dispatch/theme), `tiles-*.ts` (renderers),
-// `router.ts`, `effects-*.ts`, `stdlib.ts` + `testkit.ts`. This entry wires
-// the FULL set back together and re-exports the classic API (`mount` with
-// every built-in available, the merged `_stdlib`, `builtinEffects`), so the
-// single-file `./bundle` / `./bundle.min` artifacts and package consumers are
-// unchanged. `kumiki build` instead imports the feature modules directly
-// (dist/modules/*) and ships only what the compiled app uses.
-
+import { startAutoFocus } from "./auto-focus.ts";
 import {
   type AppShape,
+  applyAppMeta,
+  type CoreParts,
+  type MountHandle,
   type MountOptions,
-  mountCore,
+  mountCore as mountParts,
+  reconcileKeyed,
+  reportRejectedBatch,
   type TilePatchers,
   type TileRenderers,
+  theming,
+  titlePages,
 } from "./core.ts";
+import { startEffects } from "./effects.ts";
 import { installConfirm } from "./effects-confirm.ts";
 import { httpFetch } from "./effects-http.ts";
 import { indexedDelete, indexedQuery, indexedRead, indexedWrite } from "./effects-indexed.ts";
@@ -26,10 +26,15 @@ import {
   storageWrite,
 } from "./effects-storage.ts";
 import { installToast } from "./effects-toast.ts";
-import { routing } from "./router.ts";
+import { motion } from "./motion.ts";
+import { listenPageEvents } from "./page-events.ts";
+import { routeEvents } from "./route-events.ts";
+import { createNavigation, routing } from "./router.ts";
 import type { RenderToStringResult } from "./ssr.ts";
-import { _stdlibCore } from "./stdlib.ts";
+import { applyStateStyles } from "./state-styles.ts";
+import { _stdlibCore } from "./stdlib-object.ts";
 import { _stdlibTest } from "./testkit.ts";
+import { trackTileEvents } from "./tile-events.ts";
 import { collectionPatchers, collectionTiles } from "./tiles-collection.ts";
 import { inputPatchers, inputTiles } from "./tiles-input.ts";
 import { layoutPatchers, layoutTiles } from "./tiles-layout.ts";
@@ -38,12 +43,15 @@ import { overlayPatchers, overlayTiles } from "./tiles-overlay.ts";
 import { statusPatchers, statusTiles } from "./tiles-status.ts";
 import { textPatchers, textTiles } from "./tiles-text.ts";
 
-// The preconditions a driver asks before a step runs, so §8.10's promise that
-// the tiers agree is structural rather than hand-maintained. This one: a verb
-// that drives a control must not drive one the platform refuses — asked by both
-// scenario tiers and, as `refusesControl`, by `kumiki smoke`. The other is
-// `dispatchFault` below, kept apart here only by the export order.
 export {
+  type Choice,
+  type ChosenOption,
+  chooseOption,
+  OptionRefusal,
+  refuseChoice,
+} from "./choose-check.ts";
+export {
+  ActionNotRun,
   CONTROL_DEMANDS,
   type ControlDemand,
   ControlRefusal,
@@ -52,23 +60,29 @@ export {
   type ControlVerb,
   controlFault,
   judgeRefusal,
+  notRun,
   type RefusalVerdict,
   readControl,
   refusesControl,
   type StepFault,
+  StepRefusal,
 } from "./control-check.ts";
+export { beginEnvRecord, endEnvScope, withEnvRecord } from "./core/env.ts";
+export { showRefinementPath } from "./core/refinement.ts";
+export { emptyRoute } from "./core/route.ts";
+export { putSlot } from "./core/types.ts";
 export {
   _setPathHelper,
   type AppShape,
   applyContainerProps,
   applyTextProps,
   type BindSegment,
+  type BuiltinEffectName,
   type BuiltinInstaller,
-  beginEnvRecord,
-  beginEnvReplay,
   bindLabel,
   type CapabilityProvider,
   type CapabilityRegistry,
+  type CaughtPanic,
   currentTheme,
   type DiagnosticSite,
   type EffectResult,
@@ -79,13 +93,11 @@ export {
   type EnvScopeOutcome,
   type EnvScopeReport,
   type EventHandler,
-  emptyRoute,
-  endEnvScope,
+  isPanic,
   KumikiPanic,
   type LocationLike,
   type MountedApp,
   type MountOptions,
-  mountCore,
   type NavContext,
   type NeverEqualCause,
   type OutletFill,
@@ -111,7 +123,6 @@ export {
   resolveApp,
   type SlotMeta,
   type SsrSnapshot,
-  showRefinementPath,
   slotAccepts,
   type Theme,
   type ThemeValue,
@@ -123,11 +134,9 @@ export {
   type TileRenderer,
   type TileRenderers,
   tokenRef,
+  type UnmatchableCancel,
   userPanicInfo,
-  withEnvRecord,
-  withEnvReplay,
 } from "./core.ts";
-// The second of them: a `{dispatch}` must name a reducer it can reach.
 export { type DispatchTarget, dispatchFault } from "./dispatch-check.ts";
 export { installConfirm } from "./effects-confirm.ts";
 export { httpFetch } from "./effects-http.ts";
@@ -154,8 +163,11 @@ export {
   defineKumikiElement,
   type KumikiElementOptions,
 } from "./element.ts";
+export { beginEnvReplay, withEnvReplay } from "./env-replay.ts";
 export {
+  type BindWrite,
   createEpisodeLogger,
+  type DeferredEmit,
   type Episode,
   type EpisodeLocalStorage,
   type EpisodeLogger,
@@ -163,19 +175,42 @@ export {
   type EpisodeStatus,
   type EpisodeStep,
   type EpisodeTrigger,
+  isUnhandledPanic,
+  type PanicStep,
   type SlotDiff,
 } from "./episode.ts";
+export type { JoinedWrite } from "./joined-writes.ts";
+export { navigateFault } from "./navigate-check.ts";
+export { RUNTIME_OVERLAY_SELECTORS, TOAST_STACK_SELECTOR } from "./overlays.ts";
 export { routing } from "./router.ts";
 export {
+  partialMatch,
+  readDottedPath,
+  showValue,
+  stateMismatches,
+  textMismatches,
+} from "./scenario/expect.ts";
+export {
   type Action,
+  BROWSER_ACTION_KEYS,
+  BROWSER_EXPECT_KEYS,
+  type BrowserAction,
+  type BrowserExpect,
+  describeAction,
   type EffectScript,
   type Expect,
   HEADLESS_ACTION_KEYS,
   HEADLESS_EXPECT_KEYS,
+  type ScenarioStep,
+  type ScenarioTier,
+  type StepOutcome,
+  validateScenario,
+} from "./scenario/vocabulary.ts";
+export {
+  describeCaughtPanic,
   runScenario,
   type Scenario,
   type ScenarioReport,
-  type ScenarioStep,
   type StepResult,
 } from "./scenario.ts";
 export {
@@ -195,27 +230,31 @@ export {
   renderToString,
 } from "./ssr.ts";
 export { renderTileToString } from "./ssr-render.ts";
-export { _stdlibCore, type KeyKind } from "./stdlib.ts";
+export type { KeyKind, ShowShape } from "./stdlib.ts";
+export {
+  ConstraintRefusal,
+  constraintFault,
+  type InvalidControl,
+  readInvalidControls,
+  SubmitRefusal,
+  submitFault,
+} from "./submit-check.ts";
 export {
   _stdlibTest,
   type EnvDrift,
   type EpisodeLogEntry,
   type EpisodeMockPolicy,
   type GenDesc,
+  type RecordedRenderPanic,
   type ReplayApp,
   type ReplayEvent,
   type ReplayObserver,
   type ReplayReport,
   replayEpisodes,
+  reportText,
   type TestResult,
 } from "./testkit.ts";
-// The did-you-mean metric and the ranking built on it. They live in this
-// package because this is the one below all the others: `@kumikijs/compiler`
-// re-exports them for `kumiki fix`, and the verification tiers here rank
-// reducer names with them without the runtime depending on the compiler. The
-// `@kumikijs/runtime/text-distance` subpath is the cheap door for a consumer
-// that wants only these — this barrel evaluates the whole runtime.
-export { levenshtein, nearestName } from "./text-distance.ts";
+export { levenshtein, nearestName, nearestNames } from "./text-distance.ts";
 export { collectionPatchers, collectionTiles } from "./tiles-collection.ts";
 export { inputPatchers, inputTiles } from "./tiles-input.ts";
 export { layoutPatchers, layoutTiles } from "./tiles-layout.ts";
@@ -235,14 +274,6 @@ const allTiles: TileRenderers = {
   ...statusTiles,
 };
 
-/**
- * Every built-in tile patcher (#190), keyed by `TileNode["kind"]`. When a kind
- * appears here, the reconcile diff mutates the mounted element in place on a
- * data-prop change (preserving `<select>` open / focus / caret / `<video>`
- * playback / `<details>` open / `contenteditable`). A kind absent from this
- * map continues to fall back to a full subtree rebuild — patching remains
- * incrementally adoptable rather than an all-or-nothing runtime rewrite.
- */
 const allTilePatchers: TilePatchers = {
   ...layoutPatchers,
   ...textPatchers,
@@ -253,27 +284,34 @@ const allTilePatchers: TilePatchers = {
   ...statusPatchers,
 };
 
-/**
- * Mount a compiled Kumiki app with the FULL built-in set: every tile renderer,
- * the router, and all built-in effects. This is the classic entry used by the
- * inlined bundle (smoke/run/test, playground), `defineKumikiElement`, and the
- * Vite plugin path. `kumiki build` output calls `mountCore` instead, passing
- * only the modules the app imports (#71). Options can still override/extend the
- * defaults (extra tiles win over built-ins; extra installers run after toast).
- */
-export function mount(
+const coreParts: CoreParts = {
+  startEffects,
+  createNavigation,
+  startAutoFocus,
+  motion,
+  applyStateStyles,
+  theming,
+  applyAppMeta,
+  titlePages,
+  reportRejectedBatch,
+  reconcileKeyed,
+  listenPageEvents,
+  trackTileEvents,
+  routeEvents,
+};
+
+/** `mount` for a host that brings its own tiles, routing and effect installers. */
+export function mountCore(
   app: AppShape,
   target: HTMLElement,
   options: MountOptions = {},
-): ReturnType<typeof mountCore> {
+): MountHandle {
+  return mountParts(app, target, { ...options, ...coreParts });
+}
+
+export function mount(app: AppShape, target: HTMLElement, options: MountOptions = {}): MountHandle {
   return mountCore(app, target, {
     ...options,
-    // Whatever the host put in `tiles` here is by definition its own renderer
-    // for that kind — this entry supplies the built-ins itself. Note this
-    // includes OVERRIDES of built-in kinds, which is intended: a host that
-    // replaces the `card` renderer loses the per-element handler slots that
-    // make closure reuse safe, exactly like a brand-new kind would. Scopes the
-    // per-field host-tile scans; see `MountOptions`.
     hostTileKinds: options.hostTileKinds ?? Object.keys(options.tiles ?? {}),
     tiles: options.tiles ? { ...allTiles, ...options.tiles } : allTiles,
     tilePatchers: options.tilePatchers
@@ -284,28 +322,14 @@ export function mount(
   });
 }
 
-/**
- * Hydrate an SSR-rendered DOM root (docs/spec/runtime.md §10.6.2). Same shape
- * as `mount`, but expects a `renderToString` result so the client can pick up
- * the snapshot + bootstrap episode in a single call. Internally a `mount`
- * with `hydrate: true`: the runtime overlays the snapshot on `app.live`,
- * ingests the bootstrap episode into the logger BEFORE `app.start`, and
- * skips `app.init` (whose effects already ran on the server).
- *
- * §10.6.2 step 1 contract: if the snapshot envelope's `kumiki` version does
- * not match what this runtime expects, drop the snapshot and run a cold CSR
- * boot. This protects deploy-time skew (server emits v2, client cache still
- * on v1) — a mismatched overlay would otherwise feed type-incoherent slots
- * to the live reducers.
- */
 export function hydrate(
   app: AppShape,
   target: HTMLElement,
   rendered: Pick<RenderToStringResult, "snapshot" | "bootstrapEpisode">,
   options: MountOptions = {},
-): ReturnType<typeof mountCore> {
+): MountHandle {
   if (rendered?.snapshot?.kumiki !== 1) {
-    return mount(app, target, options);
+    return mount(app, target, { ...options, served: true });
   }
   return mount(app, target, {
     ...options,
@@ -315,16 +339,26 @@ export function hydrate(
   });
 }
 
-/**
- * The classic `_stdlib` — production helpers merged with the test harness.
- * Generated monolith code (`bundle: true` paths, the Vite plugin) references
- * this; `kumiki build` output imports `_stdlibCore` (and `_stdlibTest` only
- * when tests are compiled in) so production payloads skip the runners.
- */
-export const _stdlib = { ..._stdlibCore, ..._stdlibTest };
+const stdlib = { ..._stdlibCore, ..._stdlibTest };
+export const _stdlib: Omit<typeof _stdlibCore, keyof typeof _stdlibTest> & typeof _stdlibTest =
+  stdlib;
+// Spread members get no excess-property check: a third spread in `stdlib` fails here instead of
+// leaving the declared type behind the value.
+_stdlib satisfies typeof stdlib;
 
-/** Built-in capability handlers, grouped — kept for back-compat (#70 contract). */
-export const builtinEffects = {
+export const builtinEffects: {
+  storageRead: typeof storageRead;
+  storageWrite: typeof storageWrite;
+  storageClear: typeof storageClear;
+  sessionRead: typeof sessionRead;
+  sessionWrite: typeof sessionWrite;
+  sessionClear: typeof sessionClear;
+  httpFetch: typeof httpFetch;
+  indexedRead: typeof indexedRead;
+  indexedWrite: typeof indexedWrite;
+  indexedDelete: typeof indexedDelete;
+  indexedQuery: typeof indexedQuery;
+} = {
   storageRead,
   storageWrite,
   storageClear,

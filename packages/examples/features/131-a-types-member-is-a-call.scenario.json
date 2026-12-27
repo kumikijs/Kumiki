@@ -1,0 +1,19 @@
+{
+  "steps": [
+    {
+      "label": "the bare member minted an id, and the tag showed its own text",
+      "expect": {
+        "state": { "kept": "none", "mood": "Mood" },
+        "domIncludes": ["latest has 36 characters", "mood: Mood"]
+      }
+    },
+    {
+      "label": "read again, it mints another id",
+      "do": { "click": "#mint" },
+      "expect": {
+        "state": { "mood": "Mood" },
+        "domIncludes": ["latest has 36 characters", "kept has 36, another id: true"]
+      }
+    }
+  ]
+}

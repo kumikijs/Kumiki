@@ -1,17 +1,11 @@
-// Issue #71: per-app DCE. With `runtimeModulesDir`, codegen must import only
-// the runtime feature modules the app actually uses (tile families, router,
-// effect handlers) and mount through `mountCore`; without it, the classic
-// single-import monolith shape must survive byte-for-byte semantics (the
-// inlining path strips exactly one import line).
-
 import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { compile } from "@kumikijs/compiler";
+import { app } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
+import { compileOrFail } from "./helpers/module.ts";
+import { withApp } from "./helpers/programs.ts";
 
-const here = dirname(fileURLToPath(import.meta.url));
-const COUNTER_PATH = resolve(here, "../../examples/apps/01-counter/app.kumiki");
+const COUNTER_PATH = app("01-counter");
 
 const COUNTER = readFileSync(COUNTER_PATH, "utf8");
 
@@ -40,26 +34,25 @@ tile App = column(B)
 app A caps=[session.write] routes={"/" -> App, "/404" -> App} init=[]
 `;
 
-function modular(src: string) {
-  const result = compile(src, { runtimeSpecifier: "unused", runtimeModulesDir: "./runtime" });
+function modular(src: string, options: { includeTests?: boolean } = {}) {
+  const result = compile(src, {
+    runtimeSpecifier: "unused",
+    runtimeModulesDir: "./runtime",
+    ...options,
+  });
   expect(result.kind).toBe("ok");
   if (result.kind !== "ok") throw new Error("compile failed");
   return result;
 }
 
-describe("modular runtime emission (#71)", () => {
+describe("modular runtime emission", () => {
   it("counter imports only core + stdlib + the tiles it renders", () => {
     const r = modular(COUNTER);
-    expect(r.js).toContain('import { mountCore } from "./runtime/core.js"');
-    expect(r.js).toContain('import { _stdlibCore } from "./runtime/stdlib.js"');
-    // `layout` ships whole — its thirteen kinds share five renderers, so there
-    // is nothing to split. `text` and `input` ship per tile.
+    expect(r.js).toContain('import { mountCore, reportRejectedBatch } from "./runtime/core.js"');
+    expect(r.js).toContain('import * as _s from "./runtime/stdlib.js"');
     expect(r.js).toContain('from "./runtime/tiles-layout.js"');
     expect(r.js).toContain('from "./runtime/tiles-text-heading.js"');
     expect(r.js).toContain('from "./runtime/tiles-input-button.js"');
-    // The rest of those two families stays home: the counter renders neither a
-    // link (a URL-disposition check and an allowlist) nor a select (a 70-line
-    // option reconciler), and used to download both.
     for (const unused of ["tiles-text-link", "tiles-text-icon", "tiles-input-select"]) {
       expect(r.js, `${unused} should not ship`).not.toContain(unused);
     }
@@ -75,24 +68,12 @@ describe("modular runtime emission (#71)", () => {
       "tiles-layout",
       "tiles-input-button",
       "tiles-text-heading",
-      // The input tiles' shared module is copied, not imported by the header —
-      // `tiles-input-button.js` reaches it relatively.
       "tiles-input-shared",
     ]);
-    // mounts through the granular core with the assembled registry
-    expect(r.js).toContain("const _s = _stdlibCore;");
     expect(r.js).toMatch(/mountCore\(App, document\.getElementById\("root"\), \{ tiles: _tiles/);
   });
 
   it("assembles the patcher registry alongside the renderers", () => {
-    // Each tiles-* module exports a `create` renderer map AND a companion
-    // `patch` map; the reconcile mutates a mounted element in place only when
-    // it finds a patcher for the tile's kind. Dropping `tilePatchers` from the
-    // mount options makes `mountCore` default to `{}`, silently reverting the
-    // granular build to full subtree rebuilds — losing focus, caret, <select>
-    // open state and <video> playback on every data-prop change, while the
-    // monolith `mount()` path (which merges the patchers itself) stays correct
-    // and hides the regression from every test that goes through it.
     const r = modular(COUNTER);
     expect(r.js).toContain(
       'import { layoutTiles, layoutPatchers } from "./runtime/tiles-layout.js"',
@@ -107,11 +88,226 @@ describe("modular runtime emission (#71)", () => {
     expect(r.js).toContain("tilePatchers: _patchers");
   });
 
+  const N = "slot n : Int = 0\n";
+  const bump = (event: string) => `${N}reducer bump on=${event} do= n := n + 1\n`;
+  const root = "tile App = column(text(n))";
+  const page = 'routes={"/" -> App, "/404" -> App} init=[]';
+
+  it.each([
+    ["nothing to an app that uses no part of it", `${N}${root}\napp A caps=[] ${page}`, [], []],
+    [
+      "the effects to an app that emits one",
+      `${N}reducer say on=app.start do= emit log({level: "info", message: "up", data: {}})\n${root}\napp A caps=[log.write] ${page}`,
+      ["startEffects"],
+      ["effects"],
+    ],
+    [
+      "the effects to an app whose `init` runs one",
+      `${N}${root}\napp A caps=[log.write] routes={"/" -> App, "/404" -> App} init=[log({level: "info", message: "up", data: {}})]`,
+      ["startEffects"],
+      ["effects"],
+    ],
+    [
+      "the effects to an app whose one emit is a key it writes at",
+      `slot sent : Map(EffectId, Bool) = {}\nreducer say on=app.start do= sent[emit log({level: "info", message: "up", data: {}})] := true\ntile App = column(text(sent.size))\napp A caps=[log.write] ${page}`,
+      ["startEffects"],
+      ["effects"],
+    ],
+    [
+      "the focus to an app with an `auto-focus` control",
+      `${N}tile App = column(input(value="a", auto-focus=true))\napp A caps=[] ${page}`,
+      ["startAutoFocus"],
+      ["auto-focus"],
+    ],
+    [
+      "the focus to an app whose one `auto_focus` is where it calls a tile",
+      `${N}tile Field = input(value="a")\ntile App = column(Field() {auto_focus: true})\napp A caps=[] ${page}`,
+      ["startAutoFocus"],
+      ["auto-focus"],
+    ],
+    [
+      "the motion to an app with a `motion` prop",
+      `${N}motion Spin = {keyframes: {from: {rotate: 0}, to: {rotate: 360}}, duration: "normal", easing: "linear"}\n${root} {motion: "Spin"}\napp A caps=[] ${page}`,
+      ["motion"],
+      ["motion"],
+    ],
+    [
+      "the motion to an app with a `transition` prop",
+      `${N}${root} {transition: "fade"}\napp A caps=[] ${page}`,
+      ["motion"],
+      ["motion"],
+    ],
+    [
+      "the styles of the states to an app that styles one",
+      `${N}tile App = column(input(value="a") {disabled: {color: "gray"}})\napp A caps=[] ${page}`,
+      ["applyStateStyles"],
+      ["state-styles"],
+    ],
+    [
+      "no styles of the states to an app that only sets one",
+      `${N}tile App = column(input(value="a") {disabled: true})\napp A caps=[] ${page}`,
+      [],
+      [],
+    ],
+    [
+      "the page's events to an app with a reducer on one",
+      `${bump("app.visible")}${root}\napp A caps=[] ${page}`,
+      ["listenPageEvents"],
+      ["page-events"],
+    ],
+    [
+      "no page events to an app with a reducer on the mount's own",
+      `${bump("app.start")}${root}\napp A caps=[] ${page}`,
+      [],
+      [],
+    ],
+    [
+      "the tile events to an app with a reducer on a tile's mount",
+      `${bump("tile.mount(App)")}${root}\napp A caps=[] ${page}`,
+      ["trackTileEvents"],
+      ["tile-events"],
+    ],
+    [
+      "the tile events to an app with a reducer on a tile's unmount",
+      `${bump("tile.unmount(App)")}${root}\napp A caps=[] ${page}`,
+      ["trackTileEvents"],
+      ["tile-events"],
+    ],
+    ...["enter", "leave", "error"].map((event): [string, string, string[], string[]] => [
+      `the route events, and the router that tells them, to an app with a reducer on a route's ${event}`,
+      `${bump(`route.${event}("/")`)}${root}\napp A caps=[] ${page}`,
+      ["createNavigation", "routeEvents", "routing"],
+      ["route-events"],
+    ]),
+    [
+      "the theming to an app with a theme",
+      `${N}theme Light = {colors: {bg: "#fff"}}\n${root}\napp A caps=[] ${page} theme=Light`,
+      ["theming"],
+      [],
+    ],
+    [
+      "the document's metadata to an app with a `meta`",
+      `${N}${root}\napp A caps=[] ${page} meta={title: "T"}`,
+      ["applyAppMeta"],
+      [],
+    ],
+    [
+      "the report of a refused write to an app with a refined slot",
+      `slot n : Int where between(0, 9) = 0\n${root}\napp A caps=[] ${page}`,
+      ["reportRejectedBatch"],
+      [],
+    ],
+  ])("hands the mount %s", (_what, src, parts, modules) => {
+    const r = modular(src);
+    const [, handed] = r.js.match(/tilePatchers: _patchers, (.*)providers: /) ?? [];
+    expect(handed?.split(", ").filter(Boolean)).toEqual(parts);
+    const partModules = [
+      "effects",
+      "auto-focus",
+      "motion",
+      "state-styles",
+      "page-events",
+      "tile-events",
+      "route-events",
+    ];
+    expect(r.runtimeModules?.filter((m) => partModules.includes(m))).toEqual(modules);
+  });
+
   it("a routing app (link + extra route + nav cap) ships the router module", () => {
     const r = modular(ROUTED);
-    expect(r.js).toContain('import { routing } from "./runtime/router.js"');
-    expect(r.js).toMatch(/mountCore\([\s\S]*\{ tiles: _tiles, tilePatchers: _patchers, routing,/);
+    expect(r.js).toContain('import { createNavigation, routing } from "./runtime/router.js"');
+    expect(r.js).toMatch(
+      /mountCore\([\s\S]*\{ tiles: _tiles, tilePatchers: _patchers, createNavigation, routing,/,
+    );
     expect(r.runtimeModules).toContain("router");
+  });
+
+  it("an app of one page ships the router for a reducer on /404 alone", () => {
+    const modules = (pattern: string, routes = '{"/" -> Home}') =>
+      modular(`slot n : Int = 0
+reducer entered on=route.enter("${pattern}") do= n := n + 1
+tile Home = text(n.show)
+app A caps=[] routes=${routes} init=[]`).runtimeModules;
+    expect(modules("/404")).toContain("router");
+    expect(modules("/404", '{"/" -> Home, "/404" -> Home}')).toContain("router");
+  });
+
+  describe("an app of one page", () => {
+    const ships = (defs: string) =>
+      modular(`${defs}
+app A caps=[] routes={"/" -> Home} init=[]`).runtimeModules?.includes("router");
+
+    it.each([
+      ["a tile", `tile Home = text(route.path)`],
+      ["a tile's prop", `tile Home = text("h") {title: route.path}`],
+      ["a fn", `fn at() -> Text = route.path\ntile Home = text(at())`],
+      [
+        "a reducer",
+        `slot s : Text = ""
+reducer go on=app.start do= s := route.path
+tile Home = text(s)`,
+      ],
+      [
+        "a route.enter reducer",
+        `slot n : Int = 0
+reducer go on=route.enter("/") do= n := n + 1
+tile Home = text(n.show)`,
+      ],
+    ])("ships the router where %s reads the route", (_reader, defs) => {
+      expect(ships(defs)).toBe(true);
+    });
+
+    it.each([
+      ["nothing reads it", `tile Home = text("h")`],
+      ["only a tile no page holds does", `tile Home = text("h")\ntile Spare = text(route.path)`],
+      ["a bind of that name hides it", `tile Home = for route in ["a"] text(route)`],
+    ])("ships none where %s", (_why, defs) => {
+      expect(ships(defs)).toBe(false);
+    });
+
+    it("ships none for a test that reads it", () => {
+      const src = `slot n : Int = 0
+reducer go on=app.start do= n := n + 1
+tile Home = text(n.show)
+app A caps=[] routes={"/" -> Home} init=[]
+
+test t =
+    reducer-test go
+        given  = {slots: {n: 0, route: {path: "/x", pattern: "/", params: {}, query: {}, hash: None}},
+                  event: {type: app.start}}
+        expect = {slots: {n: if route.path == "/x" then 1 else 2}, effects: []}
+`;
+      expect(modular(src, { includeTests: true }).runtimeModules).not.toContain("router");
+    });
+  });
+
+  it("an app whose /404 is another tile ships the router that tells the two apart", () => {
+    const modules = (notFound: string) =>
+      modular(`tile Home = text("h")
+tile Lost = text("l")
+app A caps=[] routes={"/" -> Home, "/404" -> ${notFound}} init=[]`).runtimeModules;
+    expect(modules("Lost")).toContain("router");
+    expect(modules("Home")).not.toContain("router");
+  });
+
+  it("a routing app with no /404 ships what the built-in page renders", () => {
+    const modules = (routes: string) =>
+      modular(`tile Home = spinner()\napp A caps=[] routes=${routes} init=[]`).runtimeModules;
+    const page = ["tiles-layout", "tiles-text-heading", "tiles-text-link"];
+    expect(modules('{"/" -> Home, "/about" -> Home}')).toEqual(expect.arrayContaining(page));
+    for (const mod of page) {
+      expect(modules('{"/" -> Home, "/about" -> Home, "/404" -> Home}')).not.toContain(mod);
+      // With one page and nothing that moves off it, the build has no router to miss a route.
+      expect(modules('{"/" -> Home}')).not.toContain(mod);
+    }
+  });
+
+  it.each([
+    ["ships the box a list-bodied route target is placed in", "for x in xs text(x)", true],
+    ["ships no box for a route target that is one node", `text("a")`, false],
+  ])("%s", (_what, body, ships) => {
+    const r = modular(withApp(`slot xs : List(Text) = ["a"]\ntile App = ${body}`));
+    expect(r.runtimeModules?.includes("tiles-layout")).toBe(ships);
   });
 
   it("a storage app ships effects-storage (and only the handlers it uses)", () => {
@@ -124,7 +320,7 @@ describe("modular runtime emission (#71)", () => {
     expect(r.runtimeModules).toContain("effects-storage");
   });
 
-  it("a session app ships sessionWrite from the same effects-storage module (#84)", () => {
+  it("a session app ships sessionWrite from the same effects-storage module", () => {
     const r = modular(SESSIONED);
     expect(r.js).toContain('import { sessionWrite } from "./runtime/effects-storage.js"');
     expect(r.js).not.toContain("sessionRead");
@@ -133,9 +329,6 @@ describe("modular runtime emission (#71)", () => {
     expect(r.runtimeModules).toContain("effects-storage");
   });
 
-  // A clear is decided here, from the declaration, rather than from a request
-  // that turned out empty at runtime: an `undefined` request is what a failed
-  // Map index produces too, and it must not wipe the origin.
   const clearing = (cap: string, decl: string) => `
 type Nothing = Unit
 effect wipe cap=${cap} ${decl} out=Result(Unit, Text)
@@ -166,29 +359,23 @@ app A caps=[${cap}] routes={"/" -> App, "/404" -> App} init=[]
   }
 
   it("monolith mode pulls storageClear through the one import", () => {
-    const result = compile(clearing("storage.write", "in=Unit"), {
+    const js = compileOrFail(clearing("storage.write", "in=Unit"), {
       runtimeSpecifier: "./runtime.js",
     });
-    expect(result.kind).toBe("ok");
-    if (result.kind !== "ok") return;
-    const importLines = result.js.split("\n").filter((l) => l.startsWith("import "));
+    const importLines = js.split("\n").filter((l) => l.startsWith("import "));
     expect(importLines).toEqual(['import { mount, _stdlib, storageClear } from "./runtime.js";']);
   });
 
   it("monolith mode keeps the single-import shape for the inlining path", () => {
-    const result = compile(COUNTER, { runtimeSpecifier: "./runtime.js" });
-    expect(result.kind).toBe("ok");
-    if (result.kind !== "ok") return;
-    const importLines = result.js.split("\n").filter((l) => l.startsWith("import "));
+    const js = compileOrFail(COUNTER);
+    const importLines = js.split("\n").filter((l) => l.startsWith("import "));
     expect(importLines).toHaveLength(1);
     expect(importLines[0]).toBe('import { mount, _stdlib } from "./runtime.js";');
   });
 
   it("monolith mode pulls the bare effect handler names through the one import", () => {
-    const result = compile(STORED, { runtimeSpecifier: "./runtime.js" });
-    expect(result.kind).toBe("ok");
-    if (result.kind !== "ok") return;
-    const importLines = result.js.split("\n").filter((l) => l.startsWith("import "));
+    const js = compileOrFail(STORED);
+    const importLines = js.split("\n").filter((l) => l.startsWith("import "));
     expect(importLines).toHaveLength(1);
     expect(importLines[0]).toBe('import { mount, _stdlib, storageWrite } from "./runtime.js";');
   });

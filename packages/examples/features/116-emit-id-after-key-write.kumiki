@@ -1,5 +1,5 @@
 # Feature: a `latest-per-key` key is evaluated where the `emit` runs, so it sees
-# a write the same reducer made to the slot it reads (http.md §6.4).
+# a write the same reducer made to the slot it reads.
 #
 # `load` is keyed by `noteKey`. `open` writes `noteKey := "b"` and then emits,
 # so the id it keeps is `"load:b"`, not `"load:a"`. `Cancel` hands that id to
@@ -27,9 +27,9 @@ reducer onErr    on=load.err($err, _)   do= status := if $err.message == "aborte
 
 tile OpenBtn   = button(text="Open b", onClick=open)       {id: "open"}
 tile CancelBtn = button(text="Cancel", onClick=onCancel) {id: "cancel"}
-tile App = column(OpenBtn, CancelBtn, text(lastId.show), text(status)) {pad: "lg", gap: "md"}
+tile App = column(OpenBtn, CancelBtn, text(status)) {pad: "lg", gap: "md"}
 
 app EmitIdAfterKeyWrite
     caps   = [http.get, http.cancel]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

@@ -1,0 +1,72 @@
+{
+  "effects": {
+    "loadQuote": [
+      {
+        "outcome": "err",
+        "value": {
+          "status": 503,
+          "message": "Service Unavailable",
+          "body": { "_tag": "Some", "_0": "" }
+        }
+      },
+      {
+        "outcome": "err",
+        "value": {
+          "status": 503,
+          "message": "Service Unavailable",
+          "body": { "_tag": "Some", "_0": "" }
+        }
+      },
+      {
+        "outcome": "ok",
+        "value": { "text": "Make it work, make it right, make it fast.", "author": "Kent Beck" }
+      },
+      {
+        "outcome": "err",
+        "value": { "status": 401, "message": "Unauthorized", "body": { "_tag": "Some", "_0": "" } }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "label": "nothing is loaded, and the session slot the app-level header is built from starts as anon",
+      "expect": {
+        "noErrors": true,
+        "state": { "state": { "_tag": "Idle" }, "session": "anon" },
+        "domIncludes": ["X-Session: anon", "Click to load."]
+      }
+    },
+    {
+      "label": "signing in writes the slot the app-level header is built from",
+      "do": { "clickText": "Sign in" },
+      "expect": {
+        "noErrors": true,
+        "state": { "session": "user-1" },
+        "domIncludes": ["X-Session: user-1"]
+      }
+    },
+    {
+      "label": "the first two attempts fail with 5xx, so the app is still loading rather than failed",
+      "do": { "clickText": "Load quote" },
+      "expect": { "noErrors": true, "domExcludes": ["request failed", "Kent Beck"] }
+    },
+    {
+      "label": "after the exponential backoff (200ms, then 400ms) the third attempt succeeds — one wait, not one step per tick; the window is generous because what is asserted is the ladder, not the machine's timing",
+      "do": { "wait": 1500 },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Make it work, make it right, make it fast.", "Kent Beck"],
+        "domExcludes": ["request failed"]
+      }
+    },
+    {
+      "label": "a 401 is not retried: it lands in .err at once, and on-401 signs the session out",
+      "do": { "clickText": "Load quote" },
+      "expect": {
+        "noErrors": true,
+        "state": { "session": "anon" },
+        "domIncludes": ["request failed", "X-Session: anon"]
+      }
+    }
+  ]
+}

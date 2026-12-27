@@ -1,0 +1,26 @@
+{
+  "steps": [
+    {
+      "label": "both slots start at zero",
+      "expect": {
+        "noErrors": true,
+        "state": { "version": 0, "audited": 0 },
+        "domIncludes": ["version: 0", "audited: 0"]
+      }
+    },
+    {
+      "label": "one click runs both reducers, save first: audit reads the version save wrote",
+      "do": { "clickText": "Save" },
+      "expect": {
+        "noErrors": true,
+        "state": { "version": 1, "audited": 1 },
+        "domIncludes": ["version: 1", "audited: 1"]
+      }
+    },
+    {
+      "label": "and they stay in step",
+      "do": { "clickText": "Save" },
+      "expect": { "noErrors": true, "state": { "version": 2, "audited": 2 } }
+    }
+  ]
+}

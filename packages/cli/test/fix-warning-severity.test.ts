@@ -1,25 +1,9 @@
-// A warning is advisory: `check` reports one and exits 0, and no repair branch
-// emits a patch for a warning code. `fix` decided what to do about a file
-// without asking about severity, so a file whose only diagnostic was `W0212`
-// looked to it exactly like a file full of errors.
-//
-// The fix-from-test path gates its behavioural tier on "does this file
-// compile", so an unrelated warning anywhere in the file stopped
-// `kumiki fix --auto-patch` repairing a failing test at all — and its second
-// gate did the same one step later, reporting a warning a successful repair
-// had revealed as what remained.
-//
-// The counterpart is that a warning must stay visible. `fix` reporting a bare
-// "no errors" for a file `check` calls "ok (1 warning)" trades one wrong answer
-// for another, so every verdict this file's subject reaches carries the
-// advisory diagnostics it decided not to act on.
-
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import type { KumikiError } from "@kumikijs/compiler";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyFixPlan, fixCmd, planFix, runFixFromTest } from "../src/fix.ts";
+import { describe, expect, it } from "vitest";
+import { applyFixPlan, fixCmd, fixFromTest, planFix, runFixFromTest } from "../src/fix.ts";
+import { printed } from "./helpers/console.ts";
+import { seedLines } from "./helpers/files.ts";
 
 /** A `box` cannot fire `focus`, so subscribing to one is W0212 and nothing else. */
 const WARNING = [
@@ -45,25 +29,15 @@ const APP = [
 
 const REPAIRED_TILE = 'tile Title = heading("Hello")';
 
-let dir: string;
 let file: string;
 
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "kumiki-fix-warn-"));
-  file = join(dir, "in.kumiki");
-});
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
-
 const write = (lines: string[]): string => {
-  writeFileSync(file, `${lines.join("\n")}\n`);
+  file = seedLines(lines);
   return file;
 };
 
 describe("the fix-from-test tiers on a file that only has warnings", () => {
   it("runs the behavioural tier instead of stopping at the compile tier", async () => {
-    // Tier 1 is gated on "the file has diagnostics", which counted the warning.
-    // The test tier was therefore unreachable on any file carrying one, and the
-    // outcome said `no-patch` without ever having run a test.
     write([
       ...WARNING,
       'tile Title = heading("Helo")',
@@ -77,10 +51,6 @@ describe("the fix-from-test tiers on a file that only has warnings", () => {
   });
 
   it("runs it after a compile repair, rather than reporting the warning as what remains", async () => {
-    // The second gate: after tier 1 writes, the file is re-checked and any
-    // diagnostic means "still broken". Here the repair itself reveals the
-    // warning — `Crd` resolves to `Card`, and a `box` cannot fire `focus` — so
-    // a successful repair reported `compile-remaining` and stopped.
     write([
       'slot f : Text = ""',
       'reducer recordFocus on=ui.focus(Crd) do= f := "focused"',
@@ -109,15 +79,10 @@ describe("the fix-from-test tiers on a file that only has warnings", () => {
     const outcome = await runFixFromTest(file, "t", false);
     expect(outcome.status).toBe("no-patch");
     if (outcome.status !== "no-patch") return;
-    // Exactly the errors: `toContain("E0105")` would pass just as well on the
-    // unfiltered list, so it would not notice the filter going away.
     expect((outcome.compileErrors ?? []).map((e: KumikiError) => e.code)).toEqual(["E0105"]);
   });
 
   it("reports what is left after a repair, without the warning among it", async () => {
-    // The second gate's own test. One repairable error, one that is not, and a
-    // warning: tier 1 lands the repair it has, and what remains has to be the
-    // error it could not fix — not the advisory diagnostic beside it.
     write([
       'slot f : Text = ""',
       'reducer recordFocus on=ui.focus(Crd) do= f := "focused"',
@@ -138,9 +103,6 @@ describe("the fix-from-test tiers on a file that only has warnings", () => {
 
 describe("what the results say about the warnings they filtered out", () => {
   it("carries them beside the errors", () => {
-    // Beside the errors, literally: a file that has both. The clean-file case
-    // below only reaches the early return, so on its own it would leave the
-    // error branch free to drop them.
     write([...WARNING, "tile App = column(Card, Missing)", ...APP]);
     const plan = planFix(file, undefined, []);
     expect(plan.errors.map((e) => e.code)).toEqual(["E0105"]);
@@ -148,9 +110,6 @@ describe("what the results say about the warnings they filtered out", () => {
   });
 
   it("carries them out of the apply path, from the state it left the file in", () => {
-    // The repair resolves `Crd` to `Card`, and a `box` cannot fire `focus`, so
-    // the warning is one the repair *revealed*. Reporting the pre-patch set
-    // here would name the wrong diagnostics for the file now on disk.
     write([
       'slot f : Text = ""',
       'reducer recordFocus on=ui.focus(Crd) do= f := "focused"',
@@ -163,43 +122,49 @@ describe("what the results say about the warnings they filtered out", () => {
     expect(result.remaining).toEqual([]);
     expect(result.warnings.map((w) => w.code)).toEqual(["W0212"]);
   });
+
+  // The patch that fixes the test takes the `{0}` out of the template, and with it the W0214.
+  it.each([
+    { apply: true, status: "applied", file: 'heading(fmt("Hello"))', warnings: [] },
+    { apply: false, status: "proposed", file: 'heading(fmt("Hello{0}"))', warnings: ["W0214"] },
+  ])("carries out of a test patch the warnings of the file as it is left, when $status", async ({
+    apply,
+    status,
+    file: tile,
+    warnings,
+  }) => {
+    write([
+      'tile Title = heading(fmt("Hello{0}"))',
+      "tile App = column(Title)",
+      ...APP,
+      ...FAILING_TEST,
+    ]);
+    const outcome = await runFixFromTest(file, "t", apply);
+    expect(outcome.status).toBe(status);
+    expect(readFileSync(file, "utf8")).toContain(`tile Title = ${tile}`);
+    expect(outcome.warnings.map((w) => w.code)).toEqual(warnings);
+  });
 });
 
 /** Everything `fix` prints when it decides a file needs nothing from it. */
 describe("the verdicts fix prints", () => {
-  const printed = (run: () => number): { code: number; out: string; err: string } => {
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    try {
-      const code = run();
-      const join = (spy: typeof log) => spy.mock.calls.map((c) => String(c[0])).join("\n");
-      return { code, out: join(log), err: join(err) };
-    } finally {
-      log.mockRestore();
-      err.mockRestore();
-    }
-  };
-
-  it("says the file is clean and still says what is in it", () => {
-    // `check` calls this file "ok (1 warning)". `fix` saying "no errors" and
-    // nothing else is the same lie as the one this suite removes, told the
-    // other way round.
+  it("says the file is clean and still says what is in it", async () => {
     write([...WARNING, "tile App = column(Card)", ...APP]);
-    const dry = printed(() => fixCmd(file, false));
-    expect(dry.code).toBe(0);
+    const dry = await printed(() => fixCmd(file, false));
+    expect(dry.result).toBe(0);
     expect(dry.out).toContain("no errors (1 warning)");
     expect(dry.err).toContain("W0212");
   });
 
-  it("says it the same way with --apply, which changes the file just as little", () => {
+  it("says it the same way with --apply, which changes the file just as little", async () => {
     write([...WARNING, "tile App = column(Card)", ...APP]);
-    const applied = printed(() => fixCmd(file, true));
-    expect(applied.code).toBe(0);
+    const applied = await printed(() => fixCmd(file, true));
+    expect(applied.result).toBe(0);
     expect(applied.out).toContain("no errors (1 warning)");
     expect(applied.err).toContain("W0212");
   });
 
-  it("counts more than one", () => {
+  it("counts more than one", async () => {
     write([
       'slot f : Text = ""',
       'slot g : Text = ""',
@@ -210,23 +175,61 @@ describe("the verdicts fix prints", () => {
       "tile App = column(Card, Other)",
       ...APP,
     ]);
-    expect(printed(() => fixCmd(file, false)).out).toContain("no errors (2 warnings)");
+    expect((await printed(() => fixCmd(file, false))).out).toContain("no errors (2 warnings)");
   });
 
-  it("lists them under the errors when the file has both", () => {
-    // `check` reports both. `fix` reporting only the error is the same two
-    // answers about one file, in the branch nobody was looking at.
+  it("lists them under the errors when the file has both", async () => {
     write([...WARNING, "tile App = column(Card, Missing)", ...APP]);
-    const dry = printed(() => fixCmd(file, false));
-    expect(dry.code).toBe(1);
-    expect(dry.err).toContain("E0105");
-    expect(dry.err).toContain("W0212");
+    const dry = await printed(() => fixCmd(file, false));
+    expect(dry.result).toBe(1);
+    expect(dry.err.split("\n")).toEqual([
+      'error E0105 undef-tile at 4:25: Reference to undefined tile "Missing"',
+      expect.stringMatching(/^warning W0212 ui-event-tile-mismatch at 2:24: /),
+    ]);
   });
 
-  it("says plain `no errors` when there is nothing at all", () => {
+  it("names the severity of a proposal's diagnostic, and of one it has no patch for", async () => {
+    write([
+      ...WARNING,
+      "slot count : Int = 0",
+      "reducer bump on=ui.click(Go) do= count := conut + 1",
+      'tile Go = button(text="go")',
+      "tile App = column(Card, Go, Missing)",
+      ...APP,
+    ]);
+    const dry = await printed(() => fixCmd(file, false));
+    expect(dry.result).toBe(1);
+    expect(dry.out.split("\n")).toEqual([
+      'error E0103 undef-ref at 5:43: Reference to undefined name "conut"',
+      '  fix: replace "conut" with "count" at 5:43',
+      "(no auto-patch for 1 of 2)",
+    ]);
+    expect(dry.err.split("\n")).toEqual([
+      'error E0105 undef-tile at 7:29: Reference to undefined tile "Missing" [no-close-name-suggestion]',
+      expect.stringMatching(/^warning W0212 ui-event-tile-mismatch at 2:24: /),
+    ]);
+  });
+
+  it("names the severity of what blocks --auto-patch and of the warnings beside it", async () => {
+    write([
+      ...WARNING,
+      'tile Title = heading("Helo")',
+      "tile App = column(Card, Title, Missing)",
+      ...APP,
+      ...FAILING_TEST,
+    ]);
+    const auto = await printed(() => fixFromTest(file, "t", false));
+    expect(auto.result.status).toBe("no-patch");
+    expect(auto.err.split("\n")).toEqual([
+      'error E0105 undef-tile at 5:32: Reference to undefined tile "Missing"',
+      expect.stringMatching(/^warning W0212 ui-event-tile-mismatch at 2:24: /),
+    ]);
+  });
+
+  it("says plain `no errors` when there is nothing at all", async () => {
     write(['tile App = column(text("hi"))', ...APP]);
-    const dry = printed(() => fixCmd(file, false));
-    expect(dry.code).toBe(0);
+    const dry = await printed(() => fixCmd(file, false));
+    expect(dry.result).toBe(0);
     expect(dry.out).toBe("no errors");
     expect(dry.err).toBe("");
   });

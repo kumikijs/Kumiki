@@ -10,7 +10,7 @@ npm i -g kumiki
 npx kumiki --help
 ```
 
-Node.js 24 or newer, which is what the packages declare.
+Requires Node.js 24 or newer.
 
 ::: tip No install at all
 The [Playground](./playground.md) runs the compiler and the runtime inside your browser. Pick an example, edit on the left, watch it render on the right.
@@ -30,7 +30,7 @@ tile App    = column(heading("Count: " + count.show), IncBtn)
 
 app Counter
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 ```
 
@@ -53,9 +53,11 @@ kumiki build app.kumiki ./out
 #   tiles-input-button, tiles-text-heading, tiles-input-shared)
 ```
 
-`out/index.html` opens straight from disk. `runtime/` carries only what this app touches — not just the tile families but the individual tiles, so the counter gets the button and the heading and none of the other fifteen. It ships about 22KB gzipped; an app that never routes or renders a table ships no router and no table code.
+`out/` is a set of static files that any web server serves at the root of a host. `runtime/` carries only what this app touches — not just the tile families but the individual tiles, so the counter gets the button and the heading and none of the other fifteen. It ships about 28KB gzipped; an app that never routes, renders a table or runs an effect ships no code for them.
 
-Add `--bundle` to link `app.js` and those modules into one minified file (no `runtime/`): about 18KB gzipped for the counter, at the cost of a readable `app.js` and of a `runtime/` a returning visitor could have kept cached.
+Add `--minify` to minify `app.js` and cut each of those modules down to what the app uses of it: about 17KB gzipped for the counter, at the cost of a readable `app.js`. Add `--bundle` to link `app.js` and those modules into one minified file (no `runtime/`): about 14KB gzipped for the counter, at the cost of a readable `app.js` and of a `runtime/` a returning visitor could have kept cached.
+
+Add `--base /my-app/` when the app is served under a path rather than at the root of its host, as a project site is. The program stays as it is: its routes and links are paths [below the base](../spec/routing.md#_3-3-5-base-path).
 
 ## Verify it
 
@@ -77,13 +79,13 @@ Both are worth running before you ship. `kumiki` with no arguments lists the res
 
 ## When check fails
 
-Every diagnostic carries a code and a position:
+Every diagnostic carries a severity, a code and a position:
 
 ```
-E0103 undef-ref at 3:39: Reference to undefined name "total"
+error E0103 undef-ref at 3:39: Reference to undefined name "total"
 ```
 
-The code names the category. Look it up in the [error catalog](../spec/errors.md) — `E0103` there tells you the name resolves to nothing, which is a typo or a missing definition nine times out of ten. `kumiki fix app.kumiki E0103` proposes a patch for the codes that have one.
+An `error` fails the check. A `warning` line is advisory: `check` prints it and still ends with `ok (1 warning)`. The code names the category. Look it up in the [error catalog](../spec/errors.md) — `E0103` there tells you the name resolves to nothing, which is a typo or a missing definition nine times out of ten. `kumiki fix app.kumiki E0103` proposes a patch for the codes that have one.
 
 ## Next
 
@@ -103,5 +105,7 @@ pnpm kumiki check packages/examples/apps/01-counter/app.kumiki
 :::
 
 ::: details Driving Kumiki from an AI agent
-`@kumikijs/mcp` exposes check, build, per-definition editing, and spec search as MCP tools. See its [README](https://github.com/kumikijs/Kumiki/blob/main/packages/mcp/README.md) for a client configuration.
+Point the agent at `kumiki skills`: `kumiki skills get author` is how to write a program, `debug` and `iterate` follow, `kumiki explain E0201` explains one diagnostic and `kumiki spec` lists the spec documents — all from the CLI you installed. To have an agent find them on its own, install the skill: `npx skills add kumikijs/Kumiki`.
+
+`@kumikijs/mcp` exposes check, build, per-definition editing, the skills, diagnostic entries and the spec as MCP tools. See its [README](https://github.com/kumikijs/Kumiki/blob/main/packages/mcp/README.md) for a client configuration.
 :::

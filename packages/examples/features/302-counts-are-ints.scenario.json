@@ -1,0 +1,65 @@
+{
+  "effects": {
+    "loadQuote": [
+      {
+        "outcome": "err",
+        "value": {
+          "status": 503,
+          "message": "Service Unavailable",
+          "body": { "_tag": "Some", "_0": "busy" }
+        }
+      },
+      {
+        "outcome": "err",
+        "value": {
+          "status": 503,
+          "message": "Service Unavailable",
+          "body": { "_tag": "Some", "_0": "busy" }
+        }
+      },
+      { "outcome": "ok", "value": { "text": "Counted" } }
+    ]
+  },
+  "steps": [
+    {
+      "label": "nothing clicked yet",
+      "expect": {
+        "noErrors": true,
+        "state": { "clicks": 0, "quote": "none" },
+        "domIncludes": ["clicks: 0", "name: ada"]
+      }
+    },
+    {
+      "label": "a click counts, and the quote's first attempt answers 503, so it waits 300ms",
+      "do": { "click": "#inc" },
+      "expect": {
+        "noErrors": true,
+        "state": { "clicks": 1, "quote": "none" },
+        "domIncludes": ["clicks: 1", "quote: none"]
+      }
+    },
+    {
+      "label": "the second attempt answers 503 too, and a count of 2 allows no third, so the request fails",
+      "do": { "wait": 350 },
+      "expect": {
+        "noErrors": true,
+        "state": { "clicks": 1, "quote": "failed" },
+        "domIncludes": ["quote: failed"]
+      }
+    },
+    {
+      "label": "past another interval, no third attempt has taken the ok",
+      "do": { "wait": 350 },
+      "expect": { "noErrors": true, "state": { "clicks": 1, "quote": "failed" } }
+    },
+    {
+      "label": "the next click's request is the one that takes it",
+      "do": { "click": "#inc" },
+      "expect": {
+        "noErrors": true,
+        "state": { "clicks": 2, "quote": "Counted" },
+        "domIncludes": ["clicks: 2", "quote: Counted"]
+      }
+    }
+  ]
+}

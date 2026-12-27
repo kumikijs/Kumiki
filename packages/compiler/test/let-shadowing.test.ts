@@ -1,41 +1,11 @@
-// A reducer's top-level `let` lands in the same JS block as the trigger's binds
-// and the positional-binding declarations codegen seeds, so a `let` that took a
-// name already declared there emitted a second `const` for it and the whole
-// module threw `SyntaxError: Identifier '…' has already been declared` at load
-// — with `check` and `build` clean. The language's answer to a name written
-// twice is that the inner binding shadows the outer one (errors.md E0119: "a
-// name an enclosing `let` or pattern binds is that binding, not the payload"),
-// and the nested forms implemented it already; only the top level did not.
-//
-// These assert on the emitted module actually loading and its reducer computing
-// the right next state, because that is the half `check` and `build` never saw.
-
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
-import { check, compile, lex, parse } from "@kumikijs/compiler";
+import { compile } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
 import { jsBinding } from "../src/codegen/context.ts";
 import { RESERVED_BIND_NAMES } from "../src/reserved-binds.ts";
+import { checkSource, codesOf, posOf, summariesOf } from "./helpers/diagnostics.ts";
+import { LOADABLE, loadReducer } from "./helpers/module.ts";
+import { withButtonApp, withRoot } from "./helpers/programs.ts";
 
-const RUNTIME = { runtimeSpecifier: "@kumikijs/runtime", exportApp: true } as const;
-
-const TMP_ROOT = resolve(__dirname, "test-tmp");
-mkdirSync(TMP_ROOT, { recursive: true });
-
-type ReducerShape = {
-  name: string;
-  apply: (
-    live: Record<string, unknown>,
-    payload: Record<string, unknown>,
-  ) => { slots: Record<string, unknown> };
-};
-
-/**
- * A program whose one reducer is `subject`. `on` is the whole trigger and
- * `body` the whole `do=` clause; an `on` naming `ping` gets the effect that
- * declares it.
- */
 function program(on: string, body: string): string {
   const usesEffect = on.startsWith("ping.");
   const effect = usesEffect
@@ -64,26 +34,11 @@ app A
 `;
 }
 
-/**
- * Compile, write the module to disk and `import()` it, then apply `subject`.
- * The import is what a duplicate declaration fails: it throws at parse time,
- * before a line of the module runs.
- */
 async function apply(
   source: string,
   payload: Record<string, unknown> = {},
 ): Promise<Record<string, unknown>> {
-  const result = compile(source, RUNTIME);
-  if (result.kind !== "ok")
-    expect.fail(result.errors.map((e) => `${e.code} ${e.message}`).join("\n"));
-  const dir = mkdtempSync(join(TMP_ROOT, "let-shadow-"));
-  const file = join(dir, "app.mjs");
-  writeFileSync(file, result.js);
-  const mod: { createApp: () => { reducers: ReducerShape[] } } = await import(
-    `${pathToFileURL(file).href}?t=${Date.now()}`
-  );
-  const reducer = mod.createApp().reducers.find((r) => r.name === "subject");
-  if (!reducer) expect.fail("the compiled module has no reducer named subject");
+  const reducer = await loadReducer(source, "subject");
   return reducer.apply({ seen: "", after: "" }, payload).slots;
 }
 
@@ -92,8 +47,6 @@ async function seenAfter(source: string, payload: Record<string, unknown> = {}):
   return (await apply(source, payload)).seen;
 }
 
-// Writing a module to disk and importing it costs a real module load, which
-// overruns the 5s default on a cold cache.
 const LOADS = { timeout: 30_000 } as const;
 
 describe("a top-level `let` over a positional binding", () => {
@@ -105,14 +58,12 @@ describe("a top-level `let` over a positional binding", () => {
     });
   }
 
-  it("leaves one declaration of each reserved name in the emitted module", LOADS, async () => {
+  it("leaves one declaration of each reserved name its body names", LOADS, async () => {
     const result = compile(
-      program("app.start", 'let $route = "x"\n        seen := $route'),
-      RUNTIME,
+      program("app.start", 'let $route = "x"\n        seen := $route + $el.a + $event.b'),
+      LOADABLE,
     );
     if (result.kind !== "ok") expect.fail(result.errors.map((e) => e.code).join("\n"));
-    // The shadow takes an identifier of its own, so the seeded declaration is
-    // still the only one under the name the seed uses.
     for (const name of RESERVED_BIND_NAMES.keys()) {
       expect(result.js.split(`const ${jsBinding(name)} =`).length - 1).toBe(1);
     }
@@ -134,8 +85,6 @@ describe("a top-level `let` over a trigger's bind", () => {
   });
 
   it("evaluates its own right-hand side against the binding it shadows", LOADS, async () => {
-    // `let $m = $m + "!"` reads the outer binding: the new one is not in scope
-    // until the statement that declares it has run.
     const src = program("ping.ok($m, _)", 'let $m = $m + "!"\n        seen := $m');
     expect(await seenAfter(src, { $1: "payload" })).toBe("payload!");
   });
@@ -213,9 +162,6 @@ describe("a shadow ends with the scope that declared it", () => {
 });
 
 describe("a binding declared inside a branch stays inside it", () => {
-  // Both branches of an `if`, and a match's catch-all arm, are blocks of their
-  // own in the emitted module. A shadow declared in one is out of scope on the
-  // statement after it, so the name has to mean the outer binding again there.
   it("gives the name back after an `if`", LOADS, async () => {
     const src = program(
       "app.start",
@@ -233,10 +179,6 @@ describe("a binding declared inside a branch stays inside it", () => {
   });
 });
 
-/**
- * A program whose one reducer's `do=` clause is `body`, with a union and a
- * tuple in scope so a pattern's binds can be written out in full.
- */
 function matching(body: string): string {
   return `type Pair = Both(Text, Text) | Neither
 
@@ -256,18 +198,10 @@ app A
 `;
 }
 
-const codes = (source: string): string[] => check(parse(lex(source))).map((e) => e.code);
-
 describe("a pattern's binds are peers, not a shadowing pair", () => {
-  // Nothing nests two binds of one pattern, so there is no scope between them
-  // for the second to shadow the first — the same reason a bind list cannot
-  // take a positional binding's name (E0121). Left to `declareBind` the repeat
-  // would take an identifier of its own and the arm would silently read the
-  // second positional, with `check` and `smoke` both clean; before the
-  // shadowing rule reached patterns it was a module that did not load.
   it("reports a name bound twice in one variant pattern", () => {
     expect(
-      codes(
+      codesOf(
         matching(`match p with
           | Both(a, a) -> { note := a }
           | Neither    -> { note := "none" }`),
@@ -277,7 +211,7 @@ describe("a pattern's binds are peers, not a shadowing pair", () => {
 
   it("reports one bound twice across a tuple pattern's items", () => {
     expect(
-      codes(
+      codesOf(
         matching(`match pair with
           | (dup, dup) -> { note := dup }`),
       ),
@@ -286,7 +220,7 @@ describe("a pattern's binds are peers, not a shadowing pair", () => {
 
   it("leaves `_` alone, however many times it is written", () => {
     expect(
-      codes(
+      codesOf(
         matching(`match p with
           | Both(_, _) -> { note := "both" }
           | Neither    -> { note := "none" }`),
@@ -296,7 +230,7 @@ describe("a pattern's binds are peers, not a shadowing pair", () => {
 
   it("leaves a bind that shadows a name outside the pattern alone", () => {
     expect(
-      codes(
+      codesOf(
         matching(`let outer = "x"
         match p with
           | Both(outer, b) -> { note := outer + b }
@@ -307,7 +241,7 @@ describe("a pattern's binds are peers, not a shadowing pair", () => {
 
   it("leaves two arms that bind the same name alone", () => {
     expect(
-      codes(
+      codesOf(
         matching(`match p with
           | Both(a, _) -> { note := a }
           | Neither    -> { note := "none" }`),
@@ -316,13 +250,9 @@ describe("a pattern's binds are peers, not a shadowing pair", () => {
   });
 });
 
-/**
- * Every diagnostic `check` reports: its code, the name its message quotes, and
- * the source from its position to the end of that line.
- */
 function diagnostics(source: string): { code: string; name: string; at: string }[] {
   const lines = source.split("\n");
-  return check(parse(lex(source))).map((e) => ({
+  return checkSource(source).map((e) => ({
     code: e.code,
     name: /"([^"]+)"/.exec(e.message)?.[1] ?? "",
     at: e.pos ? (lines[e.pos.line - 1]?.slice(e.pos.col - 1) ?? "") : "",
@@ -330,10 +260,6 @@ function diagnostics(source: string): { code: string; name: string; at: string }
 }
 
 describe("the checker scopes each `if` branch as codegen does", () => {
-  // language.md §1.6.7: "each branch of an `if`" is a scope, and a binding
-  // declared in one ends with it. Codegen emits each branch as a block of its
-  // own, so a read `check` let through would resolve to nothing and throw
-  // `n is not defined` the first time the reducer ran.
   it("reports a branch-local `let` read after the `if` as E0103 at the read", () => {
     const src = program(
       "app.start",
@@ -354,27 +280,849 @@ describe("the checker scopes each `if` branch as codegen does", () => {
     const src = program("app.start", 'if flag then { let n = "inner" } else { seen := n }');
     expect(diagnostics(src)).toEqual([{ code: "E0103", name: "n", at: "n }" }]);
   });
+});
 
-  it("still counts a slot written in both branches as written after the `if` (E0601)", () => {
-    const src = program(
-      "app.start",
+describe("a nested body's writes count as the reducer's (E0601)", () => {
+  const BOTH_ARMS =
+    "match Some(1) with\n          | Some(v) -> { total := v }\n          | None    -> { total := 0 }";
+
+  it.each([
+    [
+      "both branches of an `if`",
       'if flag then { seen := "a" } else { seen := "b" }\n        seen := "c"',
-    );
-    expect(codes(src)).toEqual(["E0601"]);
+    ],
+    ["a `for` body", "for x in [1] { total := x }\n        total := 2"],
+    ["both arms of a match", `${BOTH_ARMS}\n        total := 2`],
+  ])("counts a slot written in %s as written after it", (_where, body) => {
+    expect(codesOf(program("app.start", body))).toEqual(["E0601"]);
   });
 
-  it("still lets each branch write the slot the other one writes", () => {
-    const src = program("app.start", 'if flag then { seen := "a" } else { seen := "b" }');
-    expect(codes(src)).toEqual([]);
+  it.each([
+    ["each branch of an `if`", 'if flag then { seen := "a" } else { seen := "b" }'],
+    ["each arm of a match", BOTH_ARMS],
+  ])("lets %s write the slot another one writes", (_where, body) => {
+    expect(codesOf(program("app.start", body))).toEqual([]);
+  });
+});
+
+describe("an E0103 for a name read outside its scope names the scope", () => {
+  // A rename to a close name can type-check and read another value, so the diagnostic says which
+  // scope holds the name: in `endedScope` (a read after it) or `laterScope` (a read before it) for
+  // `kumiki fix`, in the message for the author.
+  const undefinedNames = (source: string) =>
+    checkSource(source)
+      .filter((e) => e.code === "E0103")
+      .map((e) => ({
+        name: /"([^"]+)"/.exec(e.message)?.[1],
+        endedScope: e.endedScope,
+        laterScope: e.laterScope,
+        declaredAt: /declared later, at (\d+:\d+)/.exec(e.message)?.[1],
+        message: e.message,
+      }));
+  // Where each hint says the name was declared and the repair it gives, enough to tell every hint
+  // from the others: a statement's from its expression twin, and a sibling's from an ended scope's.
+  const LET_IN = 'by a "let … in", whose body ended before this read: move the read into that body';
+  const REPAIR = {
+    for: 'in a "for" loop, and a name carries no value out of a loop: move the read into the loop\'s body, or write the value to a slot there',
+    if: 'in an "if" branch, which ended before this read: declare it once before the "if"',
+    match: 'in a match arm, which ended before this read: declare it once before the "match"',
+    "if sibling": 'in the other branch of this "if": declare it once before the "if"',
+    "match sibling": 'in another arm of this match: declare it once before the "match"',
+    "let-in": `${LET_IN}, or bind it with a "let" statement where both reads see it`,
+    "let-in around both reads": `${LET_IN}, or bind it with one "let … in" around both reads`,
+    "let-in in a tile": `${LET_IN}, or move both reads into a tile that declares "in=" and pass it the value`,
+    "let-in alone": `${LET_IN} (see`,
+    "for-expr":
+      "in a tile's \"for\", and a name carries no value out of a loop: move the read into the loop's body (see",
+    "match-expr":
+      'in an arm of a "match" expression, which ended before this read: move the read into that arm',
+    "match-expr sibling":
+      'in another arm of this "match" expression: move the read into the arm that declares it',
+    "for later": 'in a "for" loop: move the read into the loop\'s body, after the declaration',
+    "if later": 'in an "if" branch: move the read into that branch, after the declaration',
+    "match later": "in a match arm: move the read into that arm, after the declaration",
+    "let-in later":
+      'by a "let … in": move the read into its body, or bind it with a "let" statement where both reads see it',
+    "let-in later around both reads":
+      'by a "let … in": move the read into its body, or bind it with one "let … in" around both reads',
+    "let-in later in a tile":
+      'by a "let … in": move the read into its body, or move both reads into a tile that declares "in=" and pass it the value',
+    "let-in later alone": 'by a "let … in": move the read into its body (see',
+    "for-expr later": "in a tile's \"for\": move the read into the loop's body (see",
+    "match-expr later": 'in an arm of a "match" expression: move the read into that arm (see',
+  } as const;
+  type Hint = keyof typeof REPAIR;
+  const hinted = (name: string, hint: Hint) => ({
+    name,
+    endedScope: hint.split(" ")[0],
+    message: expect.stringContaining(REPAIR[hint]),
+  });
+  const pingLike = (name: string) =>
+    `effect ${name} cap=log.write in=Unit out=Result(Text, Text) map-request={level: "info", message: "m"}`;
+  /** The program with `tile` as its page's body, beside a reducer that reads nothing. */
+  const page = (tile: string) => program("app.start", "()").replace("column(text(seen))", tile);
+  /** The program with `fn` declared beside its reducer. */
+  const withFn = (fn: string) =>
+    program("app.start", "()").replace("tile Page", `${fn}\n\ntile Page`);
+  /** The program with `after` initialized to `init`. */
+  const afterIs = (init: string) =>
+    program("app.start", "()").replace('slot after : Text = ""', `slot after : Text = ${init}`);
+  /** The program with `init` as its `app.init`, beside an effect `say` that takes a `Text`. */
+  const initIs = (init: string) =>
+    program("app.start", "()")
+      .replace(
+        "reducer subject",
+        'effect say cap=log.write\n    in=Text\n    out=Result(Text, Text)\n    map-request={level: "info", message: $1}\n\nreducer subject',
+      )
+      .replace("caps   = []", "caps   = [log.write]")
+      .replace("init   = []", `init   = ${init}`);
+  /** The program with an `http` block of `fields`. */
+  const httpIs = (fields: string) => `${program("app.start", "()")}    http   = {${fields}}\n`;
+  /** The program with `effect` declared beside its reducer, granted the cap it uses. */
+  const withEffect = (effect: string) =>
+    program("app.start", "()")
+      .replace("reducer subject", `${effect}\n\nreducer subject`)
+      .replace("caps   = []", "caps   = [log.write]");
+  /** The program with `test`, of the effects `ping` and `pong`, declared after it. */
+  const withTest = (test: string) =>
+    `${withEffect(`${pingLike("ping")}\n${pingLike("pong")}`)}\ntest probe =\n    ${test}\n`;
+
+  it.each<{ reads: string; body: string; name: string; hint: Hint }>([
+    {
+      reads: "a loop variable after the loop",
+      body: "for idx in [1] { () }\n        total := idx",
+      name: "idx",
+      hint: "for",
+    },
+    {
+      reads: "a `let` a `for` body declared",
+      body: "for x in [1] { let n = x }\n        total := n",
+      name: "n",
+      hint: "for",
+    },
+    {
+      reads: "a loop variable read as a receiver",
+      body: "for idx in [1] { () }\n        seen := idx.show",
+      name: "idx",
+      hint: "for",
+    },
+    {
+      reads: "a `let` after the `if`",
+      body: "if flag then { let n = 1 } else { () }\n        total := n",
+      name: "n",
+      hint: "if",
+    },
+    {
+      reads: "a `let` the `else` branch declared",
+      body: "if flag then { () } else { let n = 1 }\n        total := n",
+      name: "n",
+      hint: "if",
+    },
+    {
+      reads: "a `let` the `then` branch declared, in the `else` branch",
+      body: "if flag then { let n = 1 } else { total := n }",
+      name: "n",
+      hint: "if sibling",
+    },
+    {
+      reads: "a pattern variable after the match",
+      body: "match Some(1) with\n          | Some(v) -> { () }\n          | None    -> { () }\n        total := v",
+      name: "v",
+      hint: "match",
+    },
+    {
+      reads: "a `let` a catch-all arm declared",
+      body: "match Some(1) with\n          | Some(v) -> { () }\n          | _       -> { let n = 2 }\n        total := n",
+      name: "n",
+      hint: "match",
+    },
+    {
+      reads: "a pattern variable in a later arm",
+      body: "match Some(1) with\n          | Some(v) -> { () }\n          | None    -> { total := v }",
+      name: "v",
+      hint: "match sibling",
+    },
+    {
+      reads: "a `let` of an `if` in a `for` body, after the `for`",
+      body: "for x in [1] {\n          if flag then { let n = x } else { () }\n        }\n        total := n",
+      name: "n",
+      hint: "for",
+    },
+    {
+      reads: "a `let` of an `if` in a `for` body, after the `if` in that body",
+      body: "for x in [1] {\n          if flag then { let n = x } else { () }\n          total := n\n        }",
+      name: "n",
+      hint: "if",
+    },
+    {
+      reads: "a pattern variable of a match in an `if` branch, after the `if`",
+      body: "if flag then {\n          match Some(1) with\n            | Some(v) -> { () }\n            | None    -> { () }\n        } else { () }\n        total := v",
+      name: "v",
+      hint: "if",
+    },
+    {
+      reads: "a name a body nested in a branch declared, later in that branch",
+      body: "if flag then {\n          for i in [1] { () }\n          total := i\n        } else { () }",
+      name: "i",
+      hint: "for",
+    },
+    {
+      reads: "a name two bodies declared, by the later one",
+      body: "for idx in [1] { () }\n        if flag then { let idx = 2 } else { total := idx }",
+      name: "idx",
+      hint: "if sibling",
+    },
+    {
+      // `seed` is one edit from the slot `seen`: a close name in scope silences the arithmetic
+      // hint, not this one.
+      reads: "a name one edit from a name in scope",
+      body: 'for seed in ["a"] { () }\n        seen := seed',
+      name: "seed",
+      hint: "for",
+    },
+    {
+      // The `else` branch's `n` shadows the loop variable and hands it back.
+      reads: "a name two scopes that end together declare, naming the outer one",
+      body: "for n in [1] { if flag then { () } else { let n = 2 } }\n        total := n",
+      name: "n",
+      hint: "for",
+    },
+  ])("names the body for $reads", ({ body, name, hint }) => {
+    expect(undefinedNames(program("app.start", body))).toEqual([hinted(name, hint)]);
+  });
+
+  it.each<{ reads: string; source: string; name: string; hint: Hint }>([
+    {
+      reads: "a `let … in` name in a later statement",
+      source: program("app.start", 'seen := let n = "a" in n\n        after := n'),
+      name: "n",
+      hint: "let-in",
+    },
+    {
+      reads: "a `let … in` name, not a statement body around it",
+      source: program("app.start", 'for x in [1] { seen := let n = "a" in n }\n        after := n'),
+      name: "n",
+      hint: "let-in",
+    },
+    {
+      reads: "a `let … in` name after it in a `fn`",
+      source: withFn("fn twice(x: Int) -> Int = (let n = x in n) + n"),
+      name: "n",
+      hint: "let-in around both reads",
+    },
+    {
+      reads: "a `let … in` name in a slot initializer",
+      source: afterIs('(let n = "a" in n) + n'),
+      name: "n",
+      hint: "let-in around both reads",
+    },
+    {
+      reads: "a `let … in` name in a sibling argument of a tile",
+      source: page('column(text(let n = "a" in n), text(n))'),
+      name: "n",
+      hint: "let-in in a tile",
+    },
+    {
+      reads: "a `let … in` name in a later entry of `app.init`",
+      source: initIs('[say(let n = "a" in n), say(n)]'),
+      name: "n",
+      hint: "let-in alone",
+    },
+    {
+      reads: "a `let … in` name in a later field of the app's `http` block",
+      source: httpIs('base-url: let host = "a" in host, credentials: host'),
+      name: "host",
+      hint: "let-in alone",
+    },
+    {
+      reads: "a `let … in` name of a test's `given`, in its `expect`",
+      source: withTest(
+        "reducer-test subject\n        given  = {slots: {total: let k = 1 in k}}\n        expect = {slots: {total: k}}",
+      ),
+      name: "k",
+      hint: "let-in alone",
+    },
+    {
+      reads: "a `let … in` name of an episode-test's `mocks`, in its `expect`",
+      source: withTest(
+        'episode-test\n        load   = "probe.fixture.jsonl"\n        mocks  = {ping: ok(let m = "a" in m)}\n        expect = {slots-equal: {seen: m}, no-panics: true}',
+      ),
+      name: "m",
+      hint: "let-in alone",
+    },
+    {
+      // Following a statement's hint would move the read after the `let … in` still.
+      reads: "a `let … in` name a statement before it in the body ended too",
+      source: program(
+        "app.start",
+        'for x in [1] {\n          if flag then { let n = "b" } else { () }\n          seen := let n = "a" in n\n        }\n        after := n',
+      ),
+      name: "n",
+      hint: "let-in",
+    },
+    {
+      reads: "a `match` expression's arm variable in a later statement",
+      source: program(
+        "app.start",
+        'seen := match Some("a") with | Some(v) -> v | None -> ""\n        after := v',
+      ),
+      name: "v",
+      hint: "match-expr",
+    },
+    {
+      reads: "a `match` expression's arm variable in a later arm",
+      source: program("app.start", 'seen := match Some("a") with | Some(v) -> v | None -> v'),
+      name: "v",
+      hint: "match-expr sibling",
+    },
+    {
+      reads: "a `match` expression's arm variable after it in a `fn`",
+      source: withFn(
+        "fn pick(o: Option(Int)) -> Int = (match o with | Some(v) -> v | None -> 0) + v",
+      ),
+      name: "v",
+      hint: "match-expr",
+    },
+    {
+      reads: "a `match` expression's arm variable in a later arm, in a slot initializer",
+      source: afterIs('match Some("a") with | Some(v) -> v | None -> v'),
+      name: "v",
+      hint: "match-expr sibling",
+    },
+    {
+      reads: "a `match` expression's arm variable after it in a slot initializer",
+      source: afterIs('(match Some("a") with | Some(v) -> v | None -> "") + v'),
+      name: "v",
+      hint: "match-expr",
+    },
+    {
+      reads: "a value `match`'s arm variable in a sibling argument of a tile",
+      source: page('column(text(match Some("a") with | Some(v) -> v | None -> ""), text(v))'),
+      name: "v",
+      hint: "match-expr",
+    },
+    {
+      reads: "a tile `for` variable in a sibling",
+      source: page("column(for idx in [1] text(idx.show), text(idx.show))"),
+      name: "idx",
+      hint: "for-expr",
+    },
+    {
+      reads: "a tile `match` arm's variable in a sibling",
+      source: page(
+        'column(match Some(1) with | Some(v) -> text(v.show) | None -> text("none"), text(v.show))',
+      ),
+      name: "v",
+      hint: "match-expr",
+    },
+    {
+      reads: "a tile `match` arm's variable in a later arm",
+      source: page("column(match Some(1) with | Some(v) -> text(v.show) | None -> text(v.show))"),
+      name: "v",
+      hint: "match-expr sibling",
+    },
+  ])("names the expression for $reads", ({ source, name, hint }) => {
+    expect(undefinedNames(source)).toEqual([hinted(name, hint)]);
+  });
+
+  it("keeps the message of a misspelling beside a sibling's read", () => {
+    const src = page("column(for idx in [1] text(idx.show), text(idx.show), text(sen))");
+    expect(undefinedNames(src)).toEqual([
+      hinted("idx", "for-expr"),
+      { name: "sen", endedScope: undefined, message: 'Reference to undefined name "sen"' },
+    ]);
+  });
+
+  it.each([
+    {
+      case: "a misspelling no body declared",
+      source: program("app.start", "for x in [1] { () }\n        total := totl"),
+      name: "totl",
+    },
+    {
+      case: "a body's name read in another reducer",
+      source: program("app.start", "for idx in [1] { () }").replace(
+        "tile Page",
+        "reducer other on=app.stop do= total := idx\n\ntile Page",
+      ),
+      name: "idx",
+    },
+    {
+      case: "an expression's name read in another tile",
+      source: page("column(for idx in [1] text(idx.show))").replace(
+        "app A",
+        "tile Other = text(idx.show)\n\napp A",
+      ),
+      name: "idx",
+    },
+    {
+      case: "a later definition's name read in an earlier one",
+      source: page("column(for idx in [1] text(idx.show))").replace(
+        "tile Page",
+        "tile Other = text(idx.show)\n\ntile Page",
+      ),
+      name: "idx",
+    },
+  ])("keeps the plain message for $case", ({ source, name }) => {
+    expect(undefinedNames(source)).toEqual([
+      { name, endedScope: undefined, message: `Reference to undefined name "${name}"` },
+    ]);
+  });
+
+  it("names no scope for a binding the expression's own scope took from around it", () => {
+    // The fragment binds `$1`, and the `let … in` inside it sees that `$1` as well as its `n`.
+    const src = program(
+      "app.start",
+      'seen := ["a"].map(let n = $1 in n).head.get-or("")\n        after := $1',
+    );
+    expect(checkSource(src).map((e) => e.endedScope)).toEqual([undefined]);
+  });
+
+  it.each([
+    [
+      "an outer `let` a `let … in` shadowed",
+      program("app.start", 'let n = 1\n        seen := let n = "a" in n\n        total := n'),
+    ],
+    [
+      "a `fn` parameter a `let … in` shadowed",
+      withFn("fn twice(n: Int) -> Int = (let n = 2 in n) + n"),
+    ],
+    [
+      "a tile `for` variable a nested `for` over the same name shadowed",
+      page("column(for idx in [1] column(for idx in [2] text(idx.show), text(idx.show)))"),
+    ],
+    [
+      "a slot named like a tile `for` variable",
+      page("column(for total in [1] text(total.show), text(total.show))"),
+    ],
+    [
+      "a slot named like a `let … in` name",
+      program("app.start", 'seen := let total = "a" in total\n        after := total.show'),
+    ],
+    [
+      "a slot named like a `match` expression's arm variable",
+      program(
+        "app.start",
+        'seen := match Some("a") with | Some(total) -> total | None -> ""\n        after := total.show',
+      ),
+    ],
+  ])("still reads %s after the expression", (_case, src) => {
+    expect(summariesOf(src)).toEqual([]);
+  });
+
+  it("accepts the hinted repair: a `let` statement both reads see binds the value", () => {
+    const src = program(
+      "app.start",
+      'let n = "a"\n        for x in [1] {\n          if flag then { let n = "b" } else { () }\n          seen := n\n        }\n        after := n',
+    );
+    expect(summariesOf(src)).toEqual([]);
+  });
+
+  it("reads the slot a branch's `let` shadowed once the branch ends", () => {
+    const src = program(
+      "app.start",
+      "if flag then { let total = 5\n                       seen := total.show } else { () }\n        total := total + 1",
+    );
+    expect(codesOf(src)).toEqual([]);
+  });
+
+  describe("before the scope that declares it", () => {
+    /** A read ahead of the scope `declaration` opens in `source`, whose message says where. */
+    const ahead = (source: string, name: string, hint: Hint, declaration: string) => {
+      const at = posOf(source, declaration);
+      return {
+        name,
+        laterScope: hint.split(" ")[0],
+        declaredAt: `${at.line}:${at.col}`,
+        message: expect.stringContaining(REPAIR[hint]),
+      };
+    };
+    const plain = (name: string) => ({
+      name,
+      endedScope: undefined,
+      laterScope: undefined,
+      message: `Reference to undefined name "${name}"`,
+    });
+
+    type Ahead = { reads: string; source: string; name: string; hint: Hint; declaration: string };
+    // `declaration` starts where the message says the name is declared: at the name, or at the
+    // variant pattern that binds it.
+    it.each<Ahead>([
+      {
+        reads: "a loop variable before the loop",
+        source: program("app.start", "total := idx\n        for idx in [1] { () }"),
+        name: "idx",
+        hint: "for later",
+        declaration: "idx in [1]",
+      },
+      {
+        reads: "a `let` a `for` body declares",
+        source: program("app.start", "total := n\n        for x in [1] { let n = x }"),
+        name: "n",
+        hint: "for later",
+        declaration: "n = x }",
+      },
+      {
+        reads: "a `let` before the `if`",
+        source: program("app.start", "total := n\n        if flag then { let n = 1 } else { () }"),
+        name: "n",
+        hint: "if later",
+        declaration: "n = 1 }",
+      },
+      {
+        reads: "a `let` in the branch before it",
+        source: program("app.start", "if flag then { total := n } else { let n = 1 }"),
+        name: "n",
+        hint: "if later",
+        declaration: "n = 1 }",
+      },
+      {
+        reads: "a `let` in a branch, in the `if`'s condition",
+        source: program("app.start", "if n then { let n = true } else { () }"),
+        name: "n",
+        hint: "if later",
+        declaration: "n = true }",
+      },
+      {
+        reads: "a pattern variable before the match",
+        source: program(
+          "app.start",
+          "total := v\n        match Some(1) with\n          | Some(v) -> { () }\n          | None    -> { () }",
+        ),
+        name: "v",
+        hint: "match later",
+        declaration: "Some(v)",
+      },
+      {
+        reads: "a pattern variable in an earlier arm",
+        source: program(
+          "app.start",
+          "match Some(1) with\n          | None    -> { total := v }\n          | Some(v) -> { () }",
+        ),
+        name: "v",
+        hint: "match later",
+        declaration: "Some(v)",
+      },
+      {
+        reads: "a `let` a match arm's body declares",
+        source: program(
+          "app.start",
+          "total := n\n        match Some(1) with\n          | Some(v) -> { let n = v }\n          | None    -> { () }",
+        ),
+        name: "n",
+        hint: "match later",
+        declaration: "n = v }",
+      },
+      {
+        reads: "a `let` in an arm, in the `match`'s scrutinee",
+        source: program(
+          "app.start",
+          "match n with\n          | Some(v) -> { let n = Some(1) }\n          | None    -> { () }",
+        ),
+        name: "n",
+        hint: "match later",
+        declaration: "n = Some(1) }",
+      },
+      {
+        reads: "a `let … in` name in an earlier statement",
+        source: program("app.start", 'after := n\n        seen := let n = "a" in n'),
+        name: "n",
+        hint: "let-in later",
+        declaration: 'n = "a"',
+      },
+      {
+        reads: "a `match` expression's arm variable in an earlier statement",
+        source: program(
+          "app.start",
+          'after := v\n        seen := match Some("a") with | Some(v) -> v | None -> ""',
+        ),
+        name: "v",
+        hint: "match-expr later",
+        declaration: "Some(v)",
+      },
+      {
+        reads: "a `match` expression's arm variable in an earlier arm",
+        source: program("app.start", 'seen := match Some("a") with | None -> v | Some(v) -> v'),
+        name: "v",
+        hint: "match-expr later",
+        declaration: "Some(v)",
+      },
+      {
+        reads: "a tile `for` variable in an earlier sibling",
+        source: page("column(text(idx.show), for idx in [1] text(idx.show))"),
+        name: "idx",
+        hint: "for-expr later",
+        declaration: "idx in [1]",
+      },
+      {
+        // A bare name in tile position is read as a tile call, and `Iten` is one edit from it.
+        reads: "a tile `for` variable named alone in tile position, in an earlier sibling",
+        source: page('column(when(flag, item), for item in ["a"] text(item))').replace(
+          "tile Page",
+          'tile Iten = text("x")\n\ntile Page',
+        ),
+        name: "item",
+        hint: "for-expr later",
+        declaration: 'item in ["a"]',
+      },
+      {
+        reads: "a tile `for` variable of a `when`, in an earlier sibling",
+        source: page("column(text(idx.show), when(flag, for idx in [1] text(idx.show)))"),
+        name: "idx",
+        hint: "for-expr later",
+        declaration: "idx in [1]",
+      },
+      {
+        reads: "a tile `for` variable of a tile `if`'s `then`, in an earlier sibling",
+        source: page(
+          'column(text(idx.show), if flag then for idx in [1] text(idx.show) else text("none"))',
+        ),
+        name: "idx",
+        hint: "for-expr later",
+        declaration: "idx in [1]",
+      },
+      {
+        reads: "a tile `for` variable of a tile `if`'s `else`, in an earlier sibling",
+        source: page(
+          'column(text(idx.show), if flag then text("none") else for idx in [1] text(idx.show))',
+        ),
+        name: "idx",
+        hint: "for-expr later",
+        declaration: "idx in [1]",
+      },
+      {
+        reads: "a tile `match` arm's variable in an earlier sibling",
+        source: page(
+          'column(text(v.show), match Some(1) with | Some(v) -> text(v.show) | None -> text("none"))',
+        ),
+        name: "v",
+        hint: "match-expr later",
+        declaration: "Some(v)",
+      },
+      {
+        reads: "a `let` of the innermost scope, nested in a later one",
+        source: program(
+          "app.start",
+          "total := n\n        for x in [1] {\n          if flag then { let n = x } else { () }\n        }",
+        ),
+        name: "n",
+        hint: "if later",
+        declaration: "n = x }",
+      },
+      {
+        // A read moved into the loop's body sees the loop's `k`.
+        reads:
+          "a name a `for` and a `let` in its body declare, naming the `for`, which begins first",
+        source: program(
+          "app.start",
+          "total := k\n        for k in [1] {\n          if flag then { let k = 2 } else { () }\n        }",
+        ),
+        name: "k",
+        hint: "for later",
+        declaration: "k in [1]",
+      },
+      {
+        reads: "a name two `let`s of one body declare, naming the earlier",
+        source: program(
+          "app.start",
+          "total := n\n        if flag then { let n = 1\n                       let n = 2 } else { () }",
+        ),
+        name: "n",
+        hint: "if later",
+        declaration: "n = 1",
+      },
+    ])("names the scope for $reads", ({ source, name, hint, declaration }) => {
+      expect(undefinedNames(source)).toEqual([ahead(source, name, hint, declaration)]);
+    });
+
+    const EFFECT = "cap=log.write out=Result(Text, Text)";
+    const EPISODE = 'episode-test\n        load   = "probe.fixture.jsonl"';
+    // Each definition builds the table its check reads from its own expressions.
+    it.each<Omit<Ahead, "reads"> & { place: string }>([
+      {
+        place: "a `fn`",
+        source: withFn("fn twice(x: Int) -> Int = n + (let n = x in n)"),
+        name: "n",
+        hint: "let-in later around both reads",
+        declaration: "n = x in",
+      },
+      {
+        place: "a slot initializer",
+        source: afterIs('n + (let n = "a" in n)'),
+        name: "n",
+        hint: "let-in later around both reads",
+        declaration: 'n = "a"',
+      },
+      {
+        place: "`app.init`",
+        source: initIs('[say(n), say(let n = "a" in n)]'),
+        name: "n",
+        hint: "let-in later alone",
+        declaration: 'n = "a"',
+      },
+      {
+        place: "the app's `http` block",
+        source: httpIs('base-url: host, credentials: let host = "same-origin" in host'),
+        name: "host",
+        hint: "let-in later alone",
+        declaration: 'host = "same',
+      },
+      {
+        place: "the `map-request` of an effect that declares `in=Unit`",
+        source: withEffect(
+          `effect probe ${EFFECT} in=Unit map-request={level: n, message: let n = "info" in n}`,
+        ),
+        name: "n",
+        hint: "let-in later around both reads",
+        declaration: 'n = "info"',
+      },
+      {
+        place: "the `map-request` of an effect that declares `in=Text`",
+        source: withEffect(
+          `effect probe ${EFFECT} in=Text map-request={level: n, message: let n = $1 in n}`,
+        ),
+        name: "n",
+        hint: "let-in later around both reads",
+        declaration: "n = $1",
+      },
+      {
+        place: "an effect's policy key",
+        source: withEffect(
+          `effect probe ${EFFECT} in=Text map-request={level: "info", message: $1} policy=latest-per-key(k + (let k = $1 in k))`,
+        ),
+        name: "k",
+        hint: "let-in later around both reads",
+        declaration: "k = $1",
+      },
+      {
+        place: "a tile-test's expected tree",
+        source: withTest(
+          'tile-test Page\n        given  = {slots: {}}\n        expect = column(text(v), text(let v = "a" in v))',
+        ),
+        name: "v",
+        hint: "let-in later in a tile",
+        declaration: 'v = "a"',
+      },
+      {
+        place: "a test's `given`",
+        source: withTest(
+          'reducer-test subject\n        given  = {slots: {after: g, seen: let g = "a" in g}}\n        expect = {slots: {total: 1}}',
+        ),
+        name: "g",
+        hint: "let-in later alone",
+        declaration: 'g = "a"',
+      },
+      {
+        place: "a test's `expect`, read in its `given`",
+        source: withTest(
+          "reducer-test subject\n        given  = {slots: {total: k}}\n        expect = {slots: {total: let k = 1 in k}}",
+        ),
+        name: "k",
+        hint: "let-in later alone",
+        declaration: "k = 1 in",
+      },
+      {
+        place: "a property-test's `invariant`",
+        source: withTest(
+          "property-test\n        for-all   = {k: Int}\n        given     = {slots: {total: k}}\n        invariant = m == (let m = k in m)",
+        ),
+        name: "m",
+        hint: "let-in later alone",
+        declaration: "m = k in",
+      },
+      {
+        place: "an episode-test's `mocks`",
+        source: withTest(
+          `${EPISODE}\n        mocks  = {ping: ok(m), pong: ok(let m = "a" in m)}\n        expect = {no-panics: true}`,
+        ),
+        name: "m",
+        hint: "let-in later alone",
+        declaration: 'm = "a"',
+      },
+      {
+        place: "an episode-test's `expect`, read in its `mocks`",
+        source: withTest(
+          `${EPISODE}\n        mocks  = {ping: ok(m)}\n        expect = {slots-equal: {seen: let m = "a" in m}, no-panics: true}`,
+        ),
+        name: "m",
+        hint: "let-in later alone",
+        declaration: 'm = "a"',
+      },
+    ])("names the scope for a read before it in $place", ({ source, name, hint, declaration }) => {
+      expect(undefinedNames(source)).toEqual([ahead(source, name, hint, declaration)]);
+    });
+
+    // Each read is in the declaration's own right-hand side, or in the body that declares the
+    // name ahead of its `let`: the name is not in scope there yet, and is not declared later.
+    it.each([
+      [
+        "ahead of its `let` in the same body",
+        program("app.start", "for x in [1] { total := n\n                       let n = 1 }"),
+        "n",
+      ],
+      [
+        "in the index of a write ahead of its `let` in the same body",
+        program(
+          "app.start",
+          "for x in [1] { rows[n].f := 1\n                       let n = 2 }",
+        ).replace(
+          "slot total : Int  = 0",
+          "slot total : Int  = 0\nslot rows  : List({f: Int}) = []",
+        ),
+        "n",
+      ],
+      ["in a `for`'s own list", program("app.start", "for idx in [idx] { () }"), "idx"],
+      ["in a tile `for`'s own list", page("column(for idx in [idx] text(idx.show))"), "idx"],
+      ["in a `let … in`'s own value", program("app.start", "seen := let n = n in n"), "n"],
+      [
+        "in the scrutinee its arms' patterns bind from",
+        program(
+          "app.start",
+          "match v with\n          | Some(v) -> { total := v }\n          | None    -> { () }",
+        ),
+        "v",
+      ],
+      [
+        "in a `match` expression's scrutinee its arms' patterns bind from",
+        program("app.start", 'seen := match v with | Some(v) -> v | None -> ""'),
+        "v",
+      ],
+      [
+        "in a tile `match`'s scrutinee its arms' patterns bind from",
+        page('column(match v with | Some(v) -> text(v) | None -> text("none"))'),
+        "v",
+      ],
+    ])("names no scope for a read %s", (_where, source, name) => {
+      expect(undefinedNames(source)).toEqual([plain(name)]);
+    });
+
+    it("names the scope that ended when another declares the name later", () => {
+      const src = program(
+        "app.start",
+        "for idx in [1] { () }\n        total := idx\n        for idx in [2] { () }",
+      );
+      expect(undefinedNames(src)).toEqual([hinted("idx", "for")]);
+    });
+
+    it("keeps the message of a misspelling beside it", () => {
+      const src = program(
+        "app.start",
+        "total := idx\n        seen := sen\n        for idx in [1] { () }",
+      );
+      expect(undefinedNames(src)).toEqual([
+        ahead(src, "idx", "for later", "idx in [1]"),
+        plain("sen"),
+      ]);
+    });
+
+    it("reads the slot of the same name before a scope that shadows it", () => {
+      const src = page('column(text(seen), for seen in ["a"] text(seen))');
+      expect(codesOf(src)).toEqual([]);
+    });
   });
 });
 
 describe("a branch's `let` leaves the type of the name after the `if` alone", () => {
-  // A scope carries the names it binds and the types it gives them, and both
-  // end with the branch. The outer `n` is an Int and the branch's is Text, so a
-  // branch whose types leaked would hand Text to the statements after the
-  // `if`: the valid write to an Int slot would be rejected, and the outer Int
-  // written into a Text slot would pass.
   const shadowed = (write: string): string =>
     program(
       "app.start",
@@ -383,7 +1131,7 @@ describe("a branch's `let` leaves the type of the name after the `if` alone", ()
 
   it("accepts the outer Int written to an Int slot after the `if`", LOADS, async () => {
     const src = shadowed("total := n");
-    expect(codes(src)).toEqual([]);
+    expect(codesOf(src)).toEqual([]);
     expect(await apply(src)).toMatchObject({ seen: "s", total: 5 });
   });
 
@@ -392,12 +1140,109 @@ describe("a branch's `let` leaves the type of the name after the `if` alone", ()
   });
 
   it("ends a branch's `$route` shadow with the branch (E0119)", () => {
-    // `$route` resolves through the positional-bind gate rather than the
-    // undefined-name one, so it is a separate way out of the branch.
     const src = program(
       "app.start",
       'if flag then { let $route = "x"\n                       seen := $route }\n                else { () }\n        after := $route',
     );
-    expect(codes(src)).toEqual(["E0119"]);
+    expect(codesOf(src)).toEqual(["E0119"]);
+  });
+});
+
+describe("a bind with no type of its own, over a slot of its name", () => {
+  // A `.fold` that starts from `{}` answers no type, and a `log.write` effect's failure is not
+  // typed from its `out=`, so each `name` / `key` below is a bind with no type, over the slot
+  // `name : Text` / `key : Text`. Each row reads it into an `Int` slot and a `Text` one: a bind
+  // that took the slot's `Text` is reported at the first, and one that has a type of its own at
+  // the second.
+  const SLOTS = `slot n    : Int       = 0
+slot t    : Text      = ""
+slot name : Text      = ""
+slot key  : Text      = ""
+slot xs   : List(Int) = []
+effect e cap=log.write in=Unit out=Result(Unit, Text) map-request={level: "info", message: "m"}`;
+  const summaries = (defs: string) =>
+    summariesOf(withButtonApp(`${SLOTS}\n${defs}`, { caps: "log.write" }));
+  const onClick = (body: string) => `reducer r on=ui.click(B) do= ${body}`;
+
+  it.each([
+    [
+      "a `let … in`",
+      onClick(`n := let name = xs.fold({}, $1) in name
+    t := let name = xs.fold({}, $1) in name`),
+    ],
+    [
+      "a `let` statement",
+      onClick(`let name = xs.fold({}, $1)
+    n := name
+    t := name`),
+    ],
+    [
+      "a `for`",
+      onClick(`for name in xs.fold({}, $1) {
+      n := name
+      t := name
+    }`),
+    ],
+    [
+      "a match arm",
+      onClick(`n := match xs.fold({}, $1).head with | Some(name) -> name | None -> n
+    t := match xs.fold({}, $1).head with | Some(name) -> name | None -> t`),
+    ],
+    [
+      "an effect trigger's failure",
+      `reducer r on=e.err(key, _) do= n := key
+    t := key`,
+    ],
+    ["a `for` in a tile", "tile T = column(for name in xs.fold({}, $1) text(name.size.show))"],
+  ])("reports nothing when %s binds it", (_, defs) => {
+    expect(summaries(defs)).toEqual([]);
+  });
+
+  it("is no receiver of the slot's type, so a member `Text` lacks is not E0108", () => {
+    expect(summaries(onClick("t := (let name = $event in name).size.show"))).toEqual([]);
+  });
+
+  it.each([
+    [
+      "a `let … in`",
+      onClick(`t := let name = xs.fold({}, $1) in name
+    n := name`),
+      "E0201 Expected Int but got Text",
+    ],
+    [
+      "a `for`",
+      onClick(`for name in xs.fold({}, $1) {
+      t := name
+    }
+    n := name`),
+      "E0201 Expected Int but got Text",
+    ],
+    [
+      "a tile's `for`",
+      `tile T = column(for name in xs.fold({}, $1) text("x"), text(name.size.show))`,
+      'E0108 Type "Text" has no member ".size" — it is a member of Map / Set',
+    ],
+  ])("reads the slot again once %s ends", (_, defs, expected) => {
+    expect(summaries(defs)).toEqual([expected]);
+  });
+});
+
+describe("a `bind=` root that a local shadows", () => {
+  // The lowering writes a bind's root slot whatever shadows it, so the checker refuses a local
+  // root whether or not the local has a type; its type is never what the bind is checked by.
+  it.each([
+    ["input", "no type", "slot draft : List(Int) = []", "draft", "xs.fold({}, $1)"],
+    ["input", "a type", "slot draft : List(Int) = []", "draft", "ys"],
+    ["check", "no type", 'slot flag : Text = ""', "flag", "xs.fold({}, $1)"],
+    ["check", "a type", 'slot flag : Text = ""', "flag", "bs"],
+    ["editable", "no type", "slot id : EffectId = EffectId.none", "id", "xs.fold({}, $1)"],
+    ["editable", "a type", "slot id : EffectId = EffectId.none", "id", "ys"],
+  ])("is E0229 on %s, for a `for` variable with %s", (control, _, slot, name, list) => {
+    const defs = `${slot}
+slot xs : List(Int)  = [1]
+slot ys : List(Text) = ["a"]
+slot bs : List(Bool) = [true]
+tile R = column(for ${name} in ${list} ${control}(bind=${name}))`;
+    expect(codesOf(withRoot("R", defs))).toEqual(["E0229"]);
   });
 });

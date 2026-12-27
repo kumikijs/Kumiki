@@ -1,13 +1,12 @@
-// The `toast` built-in effect (#71): shipped only when an app can emit it
-// (declares the notification.show capability or emits `toast`).
+import {
+  type AppShape,
+  type BuiltinEffects,
+  type BuiltinInstaller,
+  type CloseOnDispose,
+  MAX_TIMER_MS,
+  overridableInvoke,
+} from "./core.ts";
 
-import { type BuiltinInstaller, overridableInvoke } from "./core.ts";
-
-/**
- * How long a toast of each kind stays when the emitter does not say
- * (lifecycle.md §7.7). `error` stays until it is dismissed, which is what a
- * duration of 0 means everywhere here.
- */
 const DEFAULT_MS: Record<string, number> = {
   info: 3000,
   success: 3000,
@@ -16,13 +15,6 @@ const DEFAULT_MS: Record<string, number> = {
 };
 const FALLBACK_MS = 3000;
 
-/**
- * `duration` is `Option(Duration)`, and a `Duration` is milliseconds at runtime
- * (codegen lowers `Duration.s(3)` to `3000`). `Some(0)` is the spec's "manual
- * close", so zero is obeyed rather than treated as unset; a negative or
- * non-finite number is not a duration at all and falls back to the kind's
- * default.
- */
 function durationMs(raw: unknown, kind: string | undefined): number {
   const some = raw as { _tag?: string; _0?: unknown } | undefined;
   const asked = some?._tag === "Some" ? some._0 : undefined;
@@ -30,27 +22,129 @@ function durationMs(raw: unknown, kind: string | undefined): number {
   return DEFAULT_MS[kind ?? ""] ?? FALLBACK_MS;
 }
 
+// The stack is what is fixed to the corner, and its flow places the banners, so two never land on
+// one spot and one that leaves frees its place. Only the banners take the pointer: the gaps
+// between them belong to the page underneath.
+const STACK_STYLE =
+  "position:fixed;bottom:24px;right:24px;z-index:9999;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none;";
+const BANNER_STYLE =
+  "display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;background:#1a1a1a;color:#fff;border-radius:8px;pointer-events:auto;";
+const DISMISS_STYLE =
+  "display:flex;padding:4px;border:0;border-radius:4px;background:none;color:inherit;cursor:pointer;";
+
+/**
+ * The stack, holding where focus was before it last came in from the page. Kept on the element, so
+ * every runtime copy on the page that shares the stack reads the same one.
+ */
+type Stack = HTMLElement & { kumikiFocusCameFrom?: HTMLElement | null };
+
+/** The document's one stack, opened by the first toast that needs it. Looked up rather than kept:
+ * the page may have taken it away, as a test that empties `<body>` does. */
+function stack(): Stack {
+  const open = document.querySelector<Stack>("[data-kumiki-toast-stack]");
+  if (open) return open;
+  const el: Stack = document.createElement("div");
+  el.dataset.kumikiToastStack = "";
+  el.style.cssText = STACK_STYLE;
+  el.addEventListener("focusin", (e) => {
+    const from = e.relatedTarget;
+    if (!(from instanceof Node && el.contains(from))) {
+      el.kumikiFocusCameFrom = from instanceof HTMLElement ? from : null;
+    }
+  });
+  document.body.appendChild(el);
+  return el;
+}
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function svgElement(tag: string, attrs: Record<string, string>): SVGElement {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+}
+
+/** Drawn rather than written, so the banner's text is the toast's alone. */
+function cross(): SVGElement {
+  const svg = svgElement("svg", {
+    width: "12",
+    height: "12",
+    viewBox: "0 0 12 12",
+    "aria-hidden": "true",
+  });
+  svg.appendChild(
+    svgElement("path", {
+      d: "M2 2l8 8M10 2l-8 8",
+      stroke: "currentColor",
+      "stroke-width": "1.5",
+      "stroke-linecap": "round",
+    }),
+  );
+  return svg;
+}
+
+type ToastInput = { kind?: string; text?: string; duration?: unknown };
+
+type AppWithHooks = AppShape & { _closeOnDispose?: CloseOnDispose };
+
+function show(app: AppWithHooks, t: ToastInput): void {
+  const banner = document.createElement("div");
+  banner.style.cssText = BANNER_STYLE;
+  banner.dataset.kumikiToast = "";
+  if (t.kind) banner.dataset.level = t.kind;
+  // The live region holds the text alone: `status` is atomic, and would read the button's name out
+  // with it.
+  const said = document.createElement("span");
+  said.setAttribute("role", "status");
+  said.setAttribute("aria-live", "polite");
+  said.textContent = t.text ?? "";
+  const dismiss = document.createElement("button");
+  dismiss.type = "button";
+  dismiss.dataset.kumikiToastDismiss = "";
+  dismiss.setAttribute("aria-label", "Dismiss");
+  dismiss.style.cssText = DISMISS_STYLE;
+  dismiss.appendChild(cross());
+  banner.append(said, dismiss);
+  const home = stack();
+  home.appendChild(banner);
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let release: (() => void) | undefined;
+  const leave = (): void => {
+    clearTimeout(timer);
+    release?.();
+    // Focus that would fall to <body> goes to the toast taking this one's place, or back where it
+    // came from when none does. It moves before the banner goes, so it never passes through <body>.
+    if (banner.contains(document.activeElement)) {
+      const heir = banner.nextElementSibling ?? banner.previousElementSibling;
+      const back = home.kumikiFocusCameFrom;
+      const next = heir ? heir.querySelector<HTMLElement>("[data-kumiki-toast-dismiss]") : back;
+      if (next?.isConnected) next.focus();
+    }
+    banner.remove();
+    if (!home.firstElementChild) home.remove();
+  };
+  dismiss.addEventListener("click", leave);
+  // On the banner, not the document: Escape pressed anywhere else stays the page's, and the press
+  // that dismissed a toast goes no further, so a dialog listening on the document stays open.
+  banner.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    e.stopPropagation();
+    leave();
+  });
+  const ms = durationMs(t.duration, t.kind);
+  if (ms > 0) timer = setTimeout(leave, Math.min(ms, MAX_TIMER_MS));
+  // Goes with the app: its timer would otherwise keep a process that ran the app alive.
+  release = app._closeOnDispose?.(leave);
+}
+
 export const installToast: BuiltinInstaller = (app) => {
-  app.effects.toast = {
+  const effects: BuiltinEffects = app.effects;
+  effects.toast = {
     name: "toast",
     cap: "notification.show",
     invoke: overridableInvoke("notification.show", async (input) => {
-      const t = input as { kind?: string; text?: string; duration?: unknown };
-      const banner = document.createElement("div");
-      banner.style.cssText =
-        "position:fixed;bottom:24px;right:24px;padding:8px 16px;background:#1a1a1a;color:#fff;border-radius:8px;z-index:9999;";
-      // The kind is carried, not interpreted: what a "success" toast looks
-      // like is a design decision, the same call `variant` makes on a button.
-      // `data-level` is the attribute the toast *tile* already writes.
-      banner.dataset.kumikiToast = "";
-      if (t.kind) banner.dataset.level = t.kind;
-      // lifecycle.md §7.8 lists an announced toast as a runtime guarantee.
-      banner.setAttribute("role", "status");
-      banner.setAttribute("aria-live", "polite");
-      banner.textContent = t.text ?? "";
-      document.body.appendChild(banner);
-      const ms = durationMs(t.duration, t.kind);
-      if (ms > 0) setTimeout(() => banner.remove(), ms);
+      show(app, input as ToastInput);
       return { kind: "ok", value: null };
     }),
   };

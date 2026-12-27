@@ -1,31 +1,9 @@
 import { levenshtein } from "@kumikijs/runtime/text-distance";
-import { type Expr, isTileExpr, type TestDef, type TileExpr } from "./ast.ts";
+import { type Expr, isTileExpr, type Pos, type TestDef, type TileExpr } from "./ast.ts";
+import { callsBuiltin, RUN_REDUCER } from "./builtin-calls.ts";
+import { HEAD_EVENTS } from "./event-names.ts";
+import { walkExpr } from "./typecheck/expr-walk.ts";
 
-/**
- * The section vocabulary of a test body, per test kind (spec §8.1.1).
- *
- * A test body is a schema, and its sections are read by name: the lowering asks
- * a `given` for `slots`, for `event`, for `mocks`, and an `expect` for what that
- * kind asserts. A name outside the set was dropped — nothing read it, and
- * nothing reported it — so the section the author wrote simply did not happen:
- *
- *     given  = {slot: {count: 41}, event: {type: ui.click, target: B}}
- *     expect = {slots: {count: 1}, effects: []}
- *
- * passes, because `count` starts at its declared default and the 41 is never
- * set. The test asserts the reducer against a state nobody chose.
- *
- * An empty part is one with no sections at all: a `tile-test`'s `expect` is a
- * tile expression, a `property-test` asserts through its `invariant` clause,
- * and an `episode-test`'s given is the log it loads. The type of a section name
- * is derived from this table (see `SectionName`), so neither
- * `codegen/emit-test.ts` nor the checker can name a section it does not list —
- * which is what keeps the two of them reading one vocabulary.
- *
- * The `satisfies` binds the keys to the AST's own kind union, so a kind here
- * that the parser cannot produce, and a kind the parser produces that is
- * missing here, are both compile errors.
- */
 export const TEST_SECTIONS = {
   "reducer-test": {
     given: ["slots", "event", "mocks"],
@@ -50,12 +28,6 @@ export type TestPart = "given" | "expect";
 
 export type TestKind = keyof typeof TEST_SECTIONS;
 
-/**
- * The sections `part` accepts, across every kind in `K` — `never` for a part
- * that has none. Distributed over `K` rather than indexed by it, so a caller
- * holding a union of kinds (the checker, walking a `given` for whatever kind
- * the test is) gets the union of their sections rather than `never`.
- */
 export type SectionName<K extends TestKind, P extends TestPart> = {
   [KK in K]: (typeof TEST_SECTIONS)[KK][P][number];
 }[K];
@@ -66,44 +38,36 @@ export type GivenSection<K extends TestKind> = SectionName<K, "given">;
 /** The sections a kind's `expect` accepts. */
 export type ExpectSection<K extends TestKind> = SectionName<K, "expect">;
 
-/**
- * The positions of a test body whose value is read as a record of named parts,
- * the shape each one takes, and the one bare name a position accepts in its
- * place, if any. Every reader asks such a position for its fields, and a value
- * that is not a record literal has none — so a `given` written as `setup` or
- * `41` was read as empty and the setup never happened, an `expect` asserted
- * nothing, and a `mocks` scripted nothing, each without a word. A `slots`
- * section is read as slot → value pairs the same way, one level down: a
- * `given.slots` that is not a record seeded no slot, and an `expect.slots`
- * asserted none. The checker reports E0713 at any of them that is neither a
- * record nor its bare name, and the lowering throws the same sentence for a
- * caller that skipped `check`.
- */
+// `keys` is "names" where a key names a section, a slot or an effect, and "fields" where the
+// record is a value the test builds.
 const RECORD_POSITIONS = {
-  given: { shape: "{<section>: …}" },
-  expect: { shape: "{<section>: …}" },
-  mocks: { shape: "{<effect>: <policy>}" },
-  "given.mocks": { shape: "{<effect>: <outcome>}" },
-  "given.event": { shape: "{type: …, target: …}" },
-  "given.slots": { shape: "{<slot>: …}" },
-  "expect.slots": { shape: "{<slot>: …}" },
+  given: { shape: "{<section>: …}", keys: "names" },
+  expect: { shape: "{<section>: …}", keys: "names" },
+  mocks: { shape: "{<effect>: <policy>}", keys: "names" },
+  "given.mocks": { shape: "{<effect>: <outcome>}", keys: "names" },
+  "given.event": { shape: "{type: …, target: …}", keys: "fields" },
+  "given.slots": { shape: "{<slot>: …}", keys: "names" },
+  "expect.slots": { shape: "{<slot>: …}", keys: "names" },
   // `from-log` takes the log's own final values as the expectation.
-  "expect.slots-equal": { shape: "{<slot>: …}", or: "from-log" },
-} as const satisfies Record<string, { shape: string; or?: string }>;
+  "expect.slots-equal": { shape: "{<slot>: …}", or: "from-log", keys: "names" },
+} as const satisfies Record<string, { shape: string; or?: string; keys: "names" | "fields" }>;
 
 export type RecordPosition = keyof typeof RECORD_POSITIONS;
 
 /** The bare names the table accepts in place of a record. */
 export type BareName = Extract<(typeof RECORD_POSITIONS)[RecordPosition], { or: string }>["or"];
 
-/**
- * What the table says about `position`, with its literal types: only
- * `positionSpec("expect.slots-equal")` has an `or`, and it is `"from-log"`. A
- * caller asks `"or" in spec` rather than widening the entry to an optional
- * `or: string`, which would let any position grow a bare name unnoticed.
- */
 export function positionSpec<P extends RecordPosition>(position: P): (typeof RECORD_POSITIONS)[P] {
   return RECORD_POSITIONS[position];
+}
+
+export function isRecordPosition(path: string): path is RecordPosition {
+  return Object.hasOwn(RECORD_POSITIONS, path);
+}
+
+/** Whether `position`'s keys name sections, slots or effects rather than a record's fields. */
+export function keysNames(position: RecordPosition): boolean {
+  return positionSpec(position).keys === "names";
 }
 
 /** What E0713 says about a record position holding something else. */
@@ -113,21 +77,11 @@ export function notARecordMessage(position: RecordPosition): string {
   return `\`${position}\` must be a record, \`${spec.shape}\`${or}`;
 }
 
-/**
- * Whether `e` holds a value a record position can be read from. `{}` parses as
- * an empty map — nothing in it tells the two apart — and is the empty record
- * as written, so it counts as one.
- */
 export function isRecordValue(e: Expr | TileExpr): boolean {
   if (isTileExpr(e)) return false;
   return e.kind === "RecordLit" || (e.kind === "MapLit" && e.entries.length === 0);
 }
 
-/**
- * The bare name `e` is when it is the one `position` accepts in place of a
- * record, and `undefined` otherwise — including at a position with no such
- * name. A reader that walks fields asks this first: a bare name has none.
- */
 export function bareNameAt(e: Expr | TileExpr, position: RecordPosition): BareName | undefined {
   const spec = positionSpec(position);
   if (!("or" in spec) || isTileExpr(e) || e.kind !== "Ref" || e.name !== spec.or) return undefined;
@@ -139,24 +93,11 @@ export function fitsRecordPosition(e: Expr | TileExpr, position: RecordPosition)
   return isRecordValue(e) || bareNameAt(e, position) !== undefined;
 }
 
-/**
- * The value written at `position`, for a lowering that reads it whole; a throw
- * when it is not what the position accepts. A position with a bare-name
- * alternative returns that name unchanged — the caller still has to recognise
- * it (`bareNameAt`), since it is not a value to lower.
- */
 export function recordValueAt(e: Expr, position: RecordPosition): Expr {
   if (!fitsRecordPosition(e, position)) throw new Error(`E0713 ${notARecordMessage(position)}`);
   return e;
 }
 
-/**
- * The fields of the record written at `position`, none when nothing is written
- * there, and a throw when something the position does not accept is. It gates
- * on `fitsRecordPosition`, as `recordValueAt` does, so the bare name a position
- * accepts is not thrown on — and has no fields: a caller at such a position
- * recognises it with `bareNameAt` before asking for fields.
- */
 export function recordFieldsAt(
   e: Expr | TileExpr | undefined,
   position: RecordPosition,
@@ -174,12 +115,6 @@ export function sectionNames<K extends TestKind, P extends TestPart>(
   return TEST_SECTIONS[kind][part];
 }
 
-/**
- * Whether `written` names a section of `kind`'s `part`. A type predicate rather
- * than a lookup returning the name, because the answer is the narrowing: a
- * caller that has asked this question can then dispatch on the name with the
- * compiler checking the arms, which is the whole point of the table.
- */
 export function isSectionName<K extends TestKind, P extends TestPart>(
   kind: K,
   part: P,
@@ -189,55 +124,187 @@ export function isSectionName<K extends TestKind, P extends TestPart>(
   return names.includes(written);
 }
 
+export type RecordField = (Expr & { kind: "RecordLit" })["fields"][number];
+
+export function recordFieldsOf(e: Expr | TileExpr | undefined): RecordField[] {
+  if (e === undefined || isTileExpr(e) || e.kind !== "RecordLit") return [];
+  return e.fields;
+}
+
+/** A section a test body writes, and where its key is. */
+export type WrittenSection<K extends TestKind, P extends TestPart> = {
+  section: SectionName<K, P>;
+  value: Expr;
+  pos: Pos;
+};
+
 /**
- * The value of one section of a test's `given`, or `undefined` when the test
- * does not write it. `kind` is passed rather than read off `t` because
- * `TestDef` is not discriminated by it: passing the literal is what ties the
- * `name` argument to the table, so a section this file does not list is a type
- * error at the call site rather than a silent `undefined` at run time.
- *
- * A `given` that is written but is not a record throws (E0713) rather than
- * answering `undefined`, which is the silent empty record this replaced. The
- * lowering runs only on checked programs, so the throw is for a caller that
- * skipped `check`; a checker-side caller, which does see such a program, must
- * guard with `isRecordValue` first.
+ * The sections of a test's `given` / `expect` that `kind` has, at the top of the part only. The
+ * checker and the reference walk both read a test body through this, so they read the same names.
  */
-export function givenSection<K extends TestKind>(
+export function testSections<K extends TestKind, P extends TestPart>(
   t: TestDef,
   kind: K,
+  part: P,
+  unknown?: (field: RecordField) => void,
+): WrittenSection<K, P>[] {
+  const out: WrittenSection<K, P>[] = [];
+  for (const f of recordFieldsOf(part === "given" ? t.given : t.expect)) {
+    if (isSectionName(kind, part, f.name))
+      out.push({ section: f.name, value: f.value, pos: f.pos });
+    else unknown?.(f);
+  }
+  return out;
+}
+
+/**
+ * The tile a `given.event` names, and the tile event that names it when `type` does, as
+ * `tile.mount(Card)` does; a ui event's `target` names it under no event.
+ */
+export type EventTile = { name: string; pos: Pos; event?: string };
+
+/**
+ * A `given.event`'s tile, effect and payload. `type` is an event the trigger grammar names, read by
+ * the parser as `on=` reads it. The tile is a ui event's `target`, since a timer or effect-driven
+ * reducer is aimed at none, or the one `tile.mount(…)` / `tile.unmount(…)` is about; an effect's
+ * outcome, `<effect>.<outcome>`, names the effect, as `on=<effect>.ok(…)` does.
+ */
+export function eventParts(event: Expr): {
+  tile: EventTile | undefined;
+  effect: EventEffect | undefined;
+  payload: RecordField[];
+} {
+  const fields = recordFieldsOf(event);
+  const type = fields.find((f) => f.name === "type")?.value;
+  const target = isUiEventType(type) ? fields.find((f) => f.name === "target")?.value : undefined;
+  return {
+    tile: tileOfEventType(type) ?? targetNamed(target),
+    effect: effectOfEventType(type),
+    payload: fields.filter((f) => f.name !== "type" && f.name !== "target"),
+  };
+}
+
+/** What E0713 says about an `expect.effects` entry that names no effect. */
+export const NAMES_NO_EFFECT_MESSAGE =
+  "An `expect.effects` entry must name an effect, `<effect>` or `<effect>(…)`";
+
+/**
+ * The effect an `expect.effects` entry names and, when it is called, the arguments it pins;
+ * `undefined` for an entry that names none. A capitalised name parses as a `Variant` with or
+ * without its parentheses; `Audit()` is a call with no arguments, as `persist()` is.
+ */
+export function expectedEffect(
+  entry: Expr,
+): { name: string; args: readonly Expr[] | undefined } | undefined {
+  switch (entry.kind) {
+    case "Ref":
+      return { name: entry.name, args: undefined };
+    case "Call":
+      return { name: entry.callee, args: entry.args };
+    case "Variant":
+      return {
+        name: entry.name,
+        args: entry.payload.length > 0 || entry.emptyParens ? entry.payload : undefined,
+      };
+    default:
+      return undefined;
+  }
+}
+
+function isUiEventType(type: Expr | undefined): boolean {
+  if (type === undefined) return false;
+  // `ui.click` parses as a field read on the name `ui`.
+  if (type.kind === "FieldAccess") return type.base.kind === "Ref" && type.base.name === "ui";
+  return false;
+}
+
+/**
+ * The effect an event `type` names and the outcome it reads; `pos` is the effect's name, where E0104
+ * and E0108 both point.
+ */
+export type EventEffect = { name: string; outcome: string; pos: Pos };
+
+function effectOfEventType(type: Expr | undefined): EventEffect | undefined {
+  const head = eventHead(type);
+  if (type?.kind !== "FieldAccess" || head === undefined || HEAD_EVENTS.has(head.name)) {
+    return undefined;
+  }
+  return { name: head.name, outcome: type.field, pos: head.pos };
+}
+
+/** The head an event `type` is written under, at its own position: `ui` in `ui.click`. */
+function eventHead(type: Expr | undefined): { name: string; pos: Pos } | undefined {
+  const head =
+    type?.kind === "FieldAccess"
+      ? type.base
+      : type?.kind === "MethodCall"
+        ? type.receiver
+        : undefined;
+  return head?.kind === "Ref" ? head : undefined;
+}
+
+/** The name a `target` writes: a capitalised one parses as a `Variant`, a lowercase one as a `Ref`. */
+export function targetNamed(target: Expr | undefined): { name: string; pos: Pos } | undefined {
+  return target?.kind === "Variant" || target?.kind === "Ref"
+    ? { name: target.name, pos: target.pos }
+    : undefined;
+}
+
+function tileOfEventType(type: Expr | undefined): EventTile | undefined {
+  if (type?.kind !== "MethodCall" || eventHead(type)?.name !== "tile") return undefined;
+  const tile = type.args[0];
+  return tile?.kind === "Ref"
+    ? { name: tile.name, pos: tile.pos, event: `tile.${type.method}` }
+    : undefined;
+}
+
+/** A `run-reducer` call, and the reducer its one argument names where it names one. */
+export type ReducerRun = { reducer: string | undefined; args: Expr[]; pos: Pos };
+
+/**
+ * The reducers a property-test's invariant runs: its `run-reducer` calls, in either spelling. None
+ * where the program declares a `fn run-reducer`, which both spellings then call.
+ */
+export function reducersRunBy(
+  invariant: Expr | undefined,
+  declaresFn: (name: string) => boolean,
+): ReducerRun[] {
+  if (!callsBuiltin(RUN_REDUCER, declaresFn)) return [];
+  const runs: ReducerRun[] = [];
+  walkExpr(invariant, (n) => {
+    if (
+      (n.kind === "Call" && n.callee === RUN_REDUCER) ||
+      (n.kind === "MethodCall" && n.method === RUN_REDUCER)
+    ) {
+      const [arg] = n.args;
+      const named = n.args.length === 1 && (arg?.kind === "Ref" || arg?.kind === "Variant");
+      runs.push({ reducer: named ? arg.name : undefined, args: n.args, pos: n.pos });
+    }
+  });
+  return runs;
+}
+
+export function givenSection<K extends TestKind>(
+  t: TestDef,
   name: GivenSection<K>,
 ): Expr | undefined {
   return recordFieldsAt(t.given, "given").find((f) => f.name === name)?.value;
 }
 
-/**
- * The value of one section of a test's `expect`. See `givenSection`, including
- * the throw on an `expect` that is written but is not a record.
- */
 export function expectSection<K extends TestKind>(
   t: TestDef,
-  kind: K,
   name: ExpectSection<K>,
 ): Expr | undefined {
   return recordFieldsAt(t.expect, "expect").find((f) => f.name === name)?.value;
 }
 
-/**
- * The accepted name `written` most likely meant, or `undefined` when it is
- * close to none of them — a suggestion that is not the word the author meant
- * sends the repair at the wrong name.
- *
- * A candidate qualifies at 2 edits or fewer, or at no more than
- * `ceil(written.length / 4)`, or on being an abbreviation of one at least three
- * characters long: `slots-eq` is three edits from `slots-equal`, which no
- * distance rule this tight reaches. The length floor is what keeps the
- * two-character `in` from claiming every `tile-test` key that happens to start
- * with it — `initial` means `slots`, and a rule without the floor answers `in`.
- *
- * A tie answers nothing. `no` is equidistant from `no-panics` and `no-errors`,
- * and picking whichever the table lists first is a coin flip dressed as an
- * answer; the diagnostic prints the accepted set either way.
- */
+/** Whether `written` is `name` misspelled or cut short, and not a longer name that says more. */
+export function misspells(written: string, name: string): boolean {
+  const close = Math.min(2, Math.ceil(written.length / 4));
+  return name.startsWith(written) || levenshtein(written, name) <= close;
+}
+
+/** The section a message suggests for `written`. */
 export function nearestSection(
   kind: TestKind,
   part: TestPart,

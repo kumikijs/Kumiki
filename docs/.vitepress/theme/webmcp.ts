@@ -1,11 +1,3 @@
-// WebMCP playground tools — registration lifecycle kept OUT of the Vue
-// component. `navigator.modelContext` is page-global and current Chrome does
-// not unregister tools when the AbortSignal passed to registerTool aborts, so
-// registering from onMounted made any SPA revisit of the playground page throw
-// InvalidStateError "Duplicate tool name". The host registers the tools at
-// most once per page load and routes execute() to whichever playground
-// instance is currently mounted.
-
 export interface PlaygroundApi {
   compileSource(source: string): unknown;
   listExamples(): string[];
@@ -31,6 +23,9 @@ export interface PlaygroundToolHost {
   release(api: PlaygroundApi): void;
 }
 
+const DIAGNOSTIC_SHAPE =
+  'Each diagnostic is {code, kind, message, line, col, severity}, as the @kumikijs/mcp server returns it; severity is "error" (the program does not compile) or "warning" (reported, but it still compiles and previews); codes per spec/errors.md. Some also carry one of the fields naming which repair applies (the one kumiki fix decides by), set only where it applies: unrendered on E0129, accessor on E0218, endedScope or laterScope on E0103, untaggedType on E0116, and nearestSection on E0714; branch on it rather than on the wording of the message. A program that does not compile lists its warnings, then its errors. When the compiler itself throws, the one diagnostic is an "internal-error" at 1:1.';
+
 export function createPlaygroundToolHost(): PlaygroundToolHost {
   let active: PlaygroundApi | null = null;
   let registered = false;
@@ -44,8 +39,7 @@ export function createPlaygroundToolHost(): PlaygroundToolHost {
   const tools: WebMcpTool[] = [
     {
       name: "kumiki_compile",
-      description:
-        "Compile the given Kumiki source. Returns ok plus generated JS size, or a list of diagnostics (codes per spec/errors.md).",
+      description: `Compile the given Kumiki source. Returns {ok: true, jsBytes, diagnostics} when it compiles (warnings do not stop it), or {ok: false, diagnostics} when it does not. ${DIAGNOSTIC_SHAPE}`,
       annotations: { readOnlyHint: true },
       inputSchema: {
         type: "object",
@@ -80,8 +74,7 @@ export function createPlaygroundToolHost(): PlaygroundToolHost {
     },
     {
       name: "kumiki_set_source",
-      description:
-        "Replace the playground editor's source with the given Kumiki code and preview it.",
+      description: `Replace the playground editor's source with the given Kumiki code and preview it. Answers "ok" when it previews with no diagnostics; "ok (<n> warnings)" and, on the next line, the warnings as a JSON list when it previews with warnings; or the diagnostics as a JSON list when it does not compile. ${DIAGNOSTIC_SHAPE}`,
       inputSchema: {
         type: "object",
         properties: { source: { type: "string" } },
@@ -100,13 +93,8 @@ export function createPlaygroundToolHost(): PlaygroundToolHost {
       for (const tool of tools) mc.registerTool(tool);
     },
     release(api) {
-      // A stale instance must never detach the active one — during an SPA page
-      // swap the new playground can bind before the old one's teardown runs.
       if (active !== api) return;
       active = null;
-      // Spec-compliant contexts let us unregister; there the tools disappear
-      // with the page and the next bind re-registers. Without it the tools
-      // stay registered (harmless: execute reports "not mounted").
       if (registered && context?.unregisterTool) {
         for (const tool of tools) context.unregisterTool(tool.name);
         registered = false;

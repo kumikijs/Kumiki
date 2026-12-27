@@ -35,13 +35,12 @@
   "scripts": {
     "build": "tsdown",
     "lint": "biome check src",
-    "kumiki": "tsx src/kumiki.ts"
+    "kumiki": "node src/kumiki.ts"
   },
   "dependencies": {
     "@kumikijs/cli": "workspace:*"
   },
   "devDependencies": {
-    "tsx": "catalog:",
     "typescript": "catalog:"
   }
 }

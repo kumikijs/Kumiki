@@ -1,0 +1,34 @@
+{
+  "steps": [
+    {
+      "label": "a note typed into each row, text the app never stores, so only the element itself can carry it",
+      "do": { "fill": "#scores > :nth-child(1) input", "value": "the first seven" }
+    },
+    { "do": { "fill": "#scores > :nth-child(3) input", "value": "the second seven" } },
+    { "do": { "fill": "#scores > :nth-child(2) input", "value": "the three" } },
+    {
+      "label": "dropping the first seven leaves the other rows their elements and notes, and the focused one its focus. Fired directly rather than by clicking the button, which would take the focus",
+      "do": { "dispatch": "drop" },
+      "expect": {
+        "noErrors": true,
+        "state": { "scores": [3, 7] },
+        "focused": "#scores > :nth-child(1) input",
+        "elementState": {
+          "#scores > :nth-child(1) input": { "value": "the three" },
+          "#scores > :nth-child(2) input": { "value": "the second seven" }
+        }
+      }
+    },
+    {
+      "label": "another equal value takes a new row, with no note in it",
+      "do": { "dispatch": "more" },
+      "expect": {
+        "noErrors": true,
+        "elementState": {
+          "#scores > :nth-child(2) input": { "value": "the second seven" },
+          "#scores > :nth-child(3) input": { "value": "" }
+        }
+      }
+    }
+  ]
+}

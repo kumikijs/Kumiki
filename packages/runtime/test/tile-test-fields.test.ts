@@ -1,15 +1,8 @@
-// What a tile-test compares (testing.md §8.4), on hand-built nodes shaped the
-// way codegen lowers them: content fields at the top level, every named
-// argument folded into `props` beside the `{…}` block's styles and the
-// handlers, plus `el` (the element attribute bag) and `_tile` (the user-tile
-// marker). The compile-and-run cases are in
-// `packages/tests/tile-test-content-fields.test.ts`.
-
 import { _stdlib } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 
 const run = (expected: unknown, actual: unknown) =>
-  _stdlib.runTileTest({ name: "t", expected, actual });
+  _stdlib.runTileTest({ name: "t", expected, actual, panic: null });
 
 describe("a tile-test compares the named arguments in props", () => {
   it("fails a disabled expectation against an enabled button", () => {
@@ -20,6 +13,9 @@ describe("a tile-test compares the named arguments in props", () => {
     expect(r.pass).toBe(false);
     expect(r.diffAt).toBe("button.disabled");
     expect(r.leaf).toEqual({ expected: true, actual: undefined });
+    // A field the actual node lacks prints as missing, not as a value.
+    expect(r.expected).toBe('button("Go", disabled=true)');
+    expect(r.actual).toBe('button("Go")');
   });
 
   it("fails a wrong alt", () => {
@@ -30,6 +26,17 @@ describe("a tile-test compares the named arguments in props", () => {
     expect(r.pass).toBe(false);
     expect(r.diffAt).toBe("image.alt");
     expect(r.leaf).toEqual({ expected: "WRONG", actual: "avatar" });
+  });
+
+  it.each([
+    [":hover", "hover", { bg: "red" }],
+    [":active", "active", true],
+    [":disabled", "disabled style", { bg: "red" }],
+  ])("compares %s under the name %s", (key, name, value) => {
+    const button = (props: object) => ({ kind: "button", text: "x", props });
+    const r = run(button({ [key]: value }), button({ disabled: true }));
+    expect(r.diffAt).toBe(`button.${name}`);
+    expect(run(button({ [key]: value }), button({ disabled: true, [key]: value })).pass).toBe(true);
   });
 
   it("compares each stated aria attribute on its own", () => {
@@ -64,16 +71,28 @@ describe("a tile-test compares the named arguments in props", () => {
     expect(r.diffAt).toBe("icon.aria-label");
   });
 
-  it("compares an argument lifted under another name once", () => {
-    // `input(auto-focus=…)` lowers to a top-level `autoFocus` and folds into
-    // props as `auto_focus`; the two are one argument.
-    const r = run(
-      { kind: "input", autoFocus: false, props: { auto_focus: false } },
-      { kind: "input", autoFocus: true, props: { auto_focus: true } },
-    );
-    expect(r.diffAt).toBe("input.autoFocus");
-    expect(r.expected).toBe("input(autoFocus=false)");
-    expect(r.actual).toBe("input(autoFocus=true)");
+  it("compares each stated data-* attribute on its own", () => {
+    const rendered = {
+      kind: "button",
+      text: "x",
+      props: { "data-*": { "data-on": "true", "data-row": "7" } },
+    };
+    const stating = (value: string) =>
+      run({ kind: "button", text: "x", props: { "data-*": { "data-on": value } } }, rendered);
+    expect(stating("true").pass).toBe(true);
+    const r = stating("false");
+    expect(r.diffAt).toBe("button.data-on");
+    expect(r.expected).toBe('button("x", data-on="false")');
+    expect(r.actual).toBe('button("x", data-on="true")');
+  });
+
+  it("compares an argument the node also carries beside its props once", () => {
+    // `input(min=…)` lowers to a top-level `min`, as the text it writes, and folds into props.
+    const from = (min: number) => ({ kind: "input" as const, min: String(min), props: { min } });
+    const r = run(from(0), from(1));
+    expect(r.diffAt).toBe("input.min");
+    expect(r.expected).toBe('input(min="0")');
+    expect(r.actual).toBe('input(min="1")');
   });
 
   it("reaches a differing argument past el, _tile, class, style and handlers", () => {
@@ -108,10 +127,6 @@ describe("a tile-test compares the named arguments in props", () => {
   });
 
   it("compares a toggle's value argument once, as its checked state", () => {
-    // `check(value=true)` lowers to `checked: true` with `value: true` folded
-    // into props; a `check(bind=agreed)` carries the same state as `checked`
-    // alone. The argument is the checked state, not a second field, so the
-    // first difference is the one argument that does differ.
     const r = run(
       { kind: "check", checked: true, props: { value: true, disabled: true } },
       { kind: "check", checked: true, bind: "agreed", props: { disabled: false } },
@@ -194,8 +209,6 @@ describe("a builtin's default is compared", () => {
 
 describe("the expected / actual lines", () => {
   it("print only the fields the expected node states, on both sides", () => {
-    // A bound input carries placeholder, bind, bindPath, parse and (in a
-    // `for`) key; `input(value="Grace")` states none of them.
     const r = run(
       { kind: "input", value: "Grace", props: { value: "Grace" } },
       {
@@ -221,14 +234,5 @@ describe("the expected / actual lines", () => {
       children: [{ kind: "icon", name: "plus", props: {} }],
     };
     expect(run(node, node).expected).toBe('button("Add", icon(name="plus"))');
-  });
-
-  it("print a field the actual node lacks as missing, not as a value", () => {
-    const r = run(
-      { kind: "button", text: "Go", props: { disabled: true } },
-      { kind: "button", text: "Go", props: {} },
-    );
-    expect(r.expected).toBe('button("Go", disabled=true)');
-    expect(r.actual).toBe('button("Go")');
   });
 });

@@ -1,33 +1,18 @@
-import { check, lex, parse } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
+import { checkSource } from "./helpers/diagnostics.ts";
 
-// An `effect-event` trigger binds the effect's result — `load.ok($v, $key)` /
-// `load.err($e, $key)` (language.md §1.6.5) — and the effect's `out=` says what
-// a success is. Nothing carried the type to the bind, so every read of one was
-// undecidable and every assignment out of one was accepted: the shape the
-// `.get-or` defect actually shipped in, `session := $s.get-or(None)`, passed
-// `check` although the same call on a slot receiver is a pair of E0201s.
-//
-// `$1` on `.ok` now has the type `out=` declares: the Ok payload of a
-// `Result(T, E)`, or the whole value of any other `out=`. `$1` on `.err` is
-// `Text` for a storage / session / indexed effect, whose handlers deliver the
-// failure's message, and declaring any other `E` there is E0306. `.err` on any
-// other capability, the request key (`$2`) and a result no declaration types
-// stay undecided.
-//
-// Each case that pins something staying *quiet* shares its program with one
-// that must report, and the expectation is the whole list — so the quiet half
-// cannot pass merely because payload binds are untyped altogether.
-
-const app = (defs: string): string =>
+const app = (defs: string, caps = "storage.read"): string =>
   `type Session = {email: Text}
 ${defs}
 tile B = button(text="x")
 tile App = column(B)
 app A
-    caps   = [storage.read]
+    caps   = [${caps}]
     routes = {"/" -> App, "/404" -> App}
     init   = []`;
+
+/** A type the built-in handler of `cap` answers. */
+const answerOf = (cap: string): string => (cap.endsWith(".read") ? "Option(Text)" : "Unit");
 
 const effect = (name: string, out: string): string =>
   `effect ${name} cap=storage.read in=Unit out=${out}
@@ -37,7 +22,7 @@ reducer boot-${name} on=app.start do= emit ${name}()`;
 const LOAD = effect("loadSession", "Result(Option(Session), Text)");
 
 const diagnostics = (src: string) =>
-  check(parse(lex(src))).map((e) => `${e.code} ${e.pos.line} ${e.message}`);
+  checkSource(src).map((e) => `${e.code} ${e.pos.line} ${e.message}`);
 
 describe("the Ok payload of a Result out=", () => {
   it("is the Ok type: a slot of another type is a mismatch, a slot of that type is not", () => {
@@ -90,8 +75,6 @@ reducer keep on=loadSession.ok($s, _) do= session := $s`),
 });
 
 describe("the Err payload of a storage-family effect", () => {
-  // The storage / session / indexed handlers deliver the `Text` their effects
-  // declare as `E` (http.md §6.7), so `$e` on `.err` is that `Text`.
   it("is Text: reading it as Text passes, reading a member Text lacks does not", () => {
     expect(
       diagnostics(
@@ -115,16 +98,16 @@ reducer failed on=loadSession.err($e, _) do= n := $e`),
   });
 
   it.each([
-    ["session.read", `map-request={key: "k", decode: Decoder.Json(Session)}`],
-    ["indexed.read", `map-request={store: "s", key: "k", decode: Decoder.Json(Session)}`],
-    ["indexed.write", `map-request={store: "s", key: "k", value: $1}`],
+    ["session.read", `map-request={key: "k"}`],
+    ["indexed.read", `map-request={store: "s", key: "k"}`],
+    ["indexed.write", `map-request={store: "s", key: "k", value: "v"}`],
     ["indexed.delete", `map-request={store: "s", key: "k"}`],
-    ["storage.write", `map-request={key: "k", value: $1}`],
-    ["session.write", `map-request={key: "k", value: $1}`],
+    ["storage.write", `map-request={key: "k", value: "v"}`],
+    ["session.write", `map-request={key: "k", value: "v"}`],
   ])("holds for cap=%s", (cap, mapRequest) => {
     const src = `type Session = {email: Text}
 slot n : Int = 0
-effect run cap=${cap} in=Unit out=Result(Unit, Text)
+effect run cap=${cap} in=Unit out=Result(${answerOf(cap)}, Text)
     ${mapRequest}
 reducer boot   on=app.start        do= emit run()
 reducer failed on=run.err($e, _)   do= n := $e
@@ -138,11 +121,6 @@ app A
 });
 
 describe("a storage-family effect that declares an E other than Text", () => {
-  // The runtime delivers the failure's message whatever `E` says, so an `E`
-  // that is not `Text` promises a value that never arrives: `$e.message` reads
-  // `undefined`, `n := $e` puts a string into an Int slot. The declaration is
-  // reported, and `$e` is still the `Text` that arrives — so a read written to
-  // the wrong `E` is reported too, and one written to `Text` is not.
   it("is E0306, and $e is the Text that arrives rather than the declared record", () => {
     expect(
       diagnostics(
@@ -172,8 +150,6 @@ reducer failed on=loadSession.err($e, _) do= n := $e`),
   });
 
   it("an E or a whole out= that names Text through an alias is Text, and an E that does not is reported", () => {
-    // Both halves in one program: the quiet aliases cannot pass merely because
-    // E0306 never fires.
     expect(
       diagnostics(
         app(`type Message = Text
@@ -194,14 +170,14 @@ reducer b on=viaOut.err($e, _) do= n := $e`),
   });
 
   it.each([
-    "storage.write",
-    "session.read",
-    "session.write",
-    "indexed.read",
-    "indexed.write",
-    "indexed.delete",
-  ])("holds for cap=%s", (cap) => {
-    const src = `effect run cap=${cap} in=Unit out=Result(Unit, Int)
+    ["storage.write", `{key: "k", value: "v"}`],
+    ["session.read", `{key: "k"}`],
+    ["session.write", `{key: "k", value: "v"}`],
+    ["indexed.read", `{store: "s", key: "k"}`],
+    ["indexed.write", `{store: "s", key: "k", value: "v"}`],
+    ["indexed.delete", `{store: "s", key: "k"}`],
+  ])("holds for cap=%s", (cap, request) => {
+    const src = `effect run cap=${cap} in=Unit out=Result(${answerOf(cap)}, Int) map-request=${request}
 reducer boot on=app.start do= emit run()
 tile App = column(text("x"))
 app A
@@ -209,15 +185,11 @@ app A
     routes = {"/" -> App, "/404" -> App}
     init   = []`;
     expect(diagnostics(src)).toEqual([
-      `E0306 1 effect "run" with cap=${cap} declares its error as Int, but ${cap} delivers a failure as its message, a Text — declare out=Result(Unit, Text)`,
+      `E0306 1 effect "run" with cap=${cap} declares its error as Int, but ${cap} delivers a failure as its message, a Text — declare out=Result(${answerOf(cap)}, Text)`,
     ]);
   });
 
   it("an HTTP effect's E and a storage effect whose out= is not a Result are not this check's", () => {
-    // HTTP delivers the `HttpError` record its `out=` declares; an `out=` that
-    // is not a `Result` makes no claim about the failure. One storage effect
-    // with a non-Text E reports, so the two quiet ones are not quiet because
-    // the check is off.
     const src = `effect load cap=http.get in=Unit out=Result(Text, HttpError)
     map-request={url: "/x", decode: Decoder.Text}
 effect peek cap=storage.read in=Unit out=Option(Text)
@@ -236,8 +208,6 @@ app A
 
 describe("the Err payload of an effect whose failure value the runtime does not fix", () => {
   it("an HTTP effect's $e reads as the HttpError record it is", () => {
-    // `effects-http.ts` delivers `{status, message, body}`; the read of
-    // `.message` is the one that matches it.
     const src = `slot problem : Text = ""
 effect load cap=http.get in=Unit out=Result(Text, HttpError)
     map-request={url: "/x", decode: Decoder.Text}
@@ -252,23 +222,167 @@ app A
   });
 });
 
-describe("what stays undecided", () => {
-  it("the second bind, the request key", () => {
+describe("the second bind is the input the effect was emitted with", () => {
+  const noteApp = (reducers: string): string =>
+    app(
+      `type NoteId = nominal Text
+type Note   = {id: NoteId, size: Int}
+type Stored = Note
+slot notes : Map(NoteId, Note) = {}
+slot n     : Int  = 0
+slot label : Text = ""
+effect save   cap=storage.write in=Stored out=Result(Unit, Text) policy=latest-per-key($1.id) map-request={key: "n", value: $1}
+effect remove cap=storage.write in=NoteId out=Result(Unit, Text) map-request={key: $1.show, value: 0}
+reducer go on=ui.click(B) do= emit save({id: "a", size: 20}); emit remove("a")
+${reducers}`,
+      "storage.write",
+    );
+
+  it.each([
+    ["save.ok(_, $k)", "n := $k.size", []],
+    ["save.err($e, $k)", "n := $k.size", []],
+    ["save.ok(_, $k)", "if notes.has($k.id) then n := 1", []],
+    ["remove.ok(_, $id)", "if notes.has($id) then n := 1", []],
+    ["save.ok(_, $k)", "label := $k.idd", ['E0108 Record type has no field or method ".idd"']],
+    ["save.ok(_, $k)", "n := $k", ["E0201 Expected Int but got Stored"]],
+    ["save.err(_, $k)", "if notes.has($k) then n := 1", ["E0201 Expected NoteId but got Stored"]],
+  ])("on=%s do= %s", (trigger, body, reports) => {
     expect(
-      diagnostics(
-        app(`slot label : Text = ""
-slot n : Int = 0
-${LOAD}
-reducer keyed on=loadSession.ok($s, $k)
-    do= label := $s
-        n := $k`),
+      checkSource(noteApp(`reducer done on=${trigger} do= ${body}`)).map(
+        (e) => `${e.code} ${e.message}`,
       ),
-    ).toEqual(["E0201 8 Expected Text but got Option(Session)"]);
+    ).toEqual(reports);
+  });
+});
+
+describe("the binds of a standard effect", () => {
+  const CAPS = "nav.push, nav.replace, nav.back, notification.show, log.write";
+
+  const typeReports = (trigger: string, body: string): string[] =>
+    checkSource(
+      app(
+        `slot n : Int = 0
+slot s : Text = ""
+slot late : Option(Duration) = None
+reducer yes on=ui.click(B) do= n := 1
+reducer done on=${trigger} do= ${body}`,
+        CAPS,
+      ),
+    ).map((e) => `${e.code} ${e.message}`);
+
+  it.each([
+    "navigate",
+    "navigate-replace",
+    "navigate-back",
+    "scroll-to",
+    "toast",
+    "confirm",
+    "log",
+  ])("%s answers Unit, and fails with a record of its message", (name) => {
+    expect(typeReports(`${name}.ok($r, _)`, "s := $r")).toEqual([
+      "E0201 Expected Text but got Unit",
+    ]);
+    expect(typeReports(`${name}.err($e, _)`, "s := $e.message")).toEqual([]);
+    expect(typeReports(`${name}.err($e, _)`, "s := $e")).toEqual([
+      "E0201 Expected Text but got {message: Text}",
+    ]);
+    expect(typeReports(`${name}.err($e, _)`, "s := $e.status.show")).toEqual([
+      'E0108 Record type has no field or method ".status"',
+    ]);
   });
 
+  it("an operand its answer cannot be is refused", () => {
+    expect(typeReports("log.ok($r)", "n := $r + 1")).toEqual([
+      'E0201 Operator "+" expects a number but got Unit',
+    ]);
+  });
+
+  it.each([
+    ["navigate.ok(_, $in)", "s := $in.path"],
+    ["navigate.ok(_, $in)", 's := $in.params.get-or("id", "")'],
+    ["navigate-replace.err(_, $in)", "if $in.external then n := 1"],
+    ["scroll-to.ok(_, $in)", "n := $in.x + $in.y"],
+    ["toast.err(_, $in)", "s := $in.kind + $in.text"],
+    ["toast.ok(_, $in)", "late := $in.duration"],
+    ["confirm.ok(_, $in)", "s := $in.title + $in.message + $in.onYes"],
+    ["log.ok(_, $in)", 's := $in.data.get-or("id", "")'],
+  ])("on=%s do= %s reads the input its in= declares", (trigger, body) => {
+    expect(typeReports(trigger, body)).toEqual([]);
+  });
+
+  it.each([
+    ["navigate.ok(_, $in)", "n := $in.path", "E0201 Expected Int but got Text"],
+    ["scroll-to.ok(_, $in)", "s := $in.x", "E0201 Expected Text but got Int"],
+    ["toast.ok(_, $in)", "s := $in.txet", 'E0108 Record type has no field or method ".txet"'],
+    ["navigate-back.ok(_, $in)", "s := $in", "E0201 Expected Text but got Unit"],
+    ["confirm.ok(_, $in)", "n := $in.onYes", "E0201 Expected Int but got Text"],
+  ])("on=%s do= %s is refused", (trigger, body, report) => {
+    expect(typeReports(trigger, body)).toEqual([report]);
+  });
+
+  it("a test's key may leave out the fields an emit may", () => {
+    const src = `${app(
+      `slot s : Text = ""
+reducer done on=toast.ok(_, $in) do= s := $in.text`,
+      "notification.show",
+    )}
+
+test t =
+    reducer-test done
+        given  = {slots: {s: ""}, event: {type: toast.ok, value: (), key: KEY}}
+        expect = {slots: {s: "x"}, effects: []}
+`;
+    const reports = (key: string) => checkSource(src.replace("KEY", key)).map((e) => e.code);
+    expect(reports('{kind: "info", text: "x"}')).toEqual([]);
+    expect(reports('{kind: "info"}')).toEqual(["E0214"]);
+  });
+
+  it("a property test's key leaves out only what every reader it runs may go without", () => {
+    const src = `${app(
+      `slot s : Text = ""
+slot u : Text = ""
+effect ping cap=notification.show in={kind: Text, text: Text, duration: Option(Duration)} out=Result(Unit, Text)
+reducer a on=ping.ok(_, $in)  do= match $in.duration with | Some(_) -> s := "some" | None -> s := "none"
+reducer b on=toast.ok(_, $in) do= u := $in.text`,
+      "notification.show",
+    )}
+
+test t =
+    property-test
+        for-all   = {k: Int}
+        given     = {slots: {u: k.show}, event: {value: (), key: {kind: "a", text: "b"}}}
+        invariant = INVARIANT
+`;
+    const reports = (invariant: string) =>
+      checkSource(src.replace("INVARIANT", invariant)).map((e) => e.code);
+    const [ofPing, ofToast] = ['run-reducer(a).slots.s == "none"', 'run-reducer(b).slots.u == "b"'];
+    expect(reports(`${ofPing} && ${ofToast}`)).toEqual(["E0214"]);
+    expect(reports(`${ofToast} && ${ofPing}`)).toEqual(["E0214"]);
+    expect(reports(ofToast)).toEqual([]);
+  });
+
+  it.each([
+    ["toast: ok(1)", "E0201 Expected Unit but got Int"],
+    ['toast: err("no banner")', "E0201 Expected {message: Text} but got Text"],
+  ])("a mock of one, {%s}, is held to them", (mock, report) => {
+    const src = `${app(
+      `slot s : Text = ""
+reducer go   on=ui.click(B)       do= emit toast({kind: "info", text: "x"})
+reducer done on=toast.err($e, _)  do= s := $e.message`,
+      "notification.show",
+    )}
+
+test t =
+    reducer-test go
+        given  = {slots: {s: ""}, event: {type: ui.click, target: B}, mocks: {${mock}}}
+        expect = {effects: []}
+`;
+    expect(checkSource(src).map((e) => `${e.code} ${e.message}`)).toEqual([report]);
+  });
+});
+
+describe("what stays undecided", () => {
   it("an out= whose type is undecidable leaves its bind undecided", () => {
-    // `Missing` is reported where it is written; the bind adds no second
-    // report by guessing a type for it.
     const errs = diagnostics(
       app(`slot label : Text = ""
 ${effect("loadMissing", "Missing")}
@@ -279,9 +393,26 @@ reducer b on=loadSession.ok($s, _) do= label := $s`),
     expect(errs).toEqual(["E0201 10 Expected Text but got Option(Session)"]);
   });
 
+  it.each([
+    ["a field of it", "n := $k.x", ""],
+    ["the whole of it", "n := $k", ""],
+    ["what a test writes for it", "n := 1", 'event: {type: load.ok, value: "x", key: 5}'],
+  ])("an in= whose type is undefined is reported alone, not at %s", (_, body, event) => {
+    const src = `slot n : Int = 0
+effect load cap=storage.read in=Missing out=Result(Option(Text), Text) map-request={key: "k", decode: Decoder.Json(Text)}
+reducer done on=load.ok(_, $k) do= ${body}`;
+    const test = `
+test t =
+    reducer-test done
+        given  = {${event}}
+        expect = {slots: {n: 1}, effects: []}
+`;
+    expect(checkSource(app(src) + (event === "" ? "" : test)).map((e) => e.code)).toEqual([
+      "E0117",
+    ]);
+  });
+
   it("a Result out= of the wrong arity is reported once, and its bind stays undecided", () => {
-    // E0210 already says the `Result` is malformed; the bind must not then be
-    // typed as that malformed `Result` and add an E0201 of its own.
     expect(
       diagnostics(
         app(`slot session : Option(Session) = None

@@ -1,7 +1,7 @@
-# Feature: §1.6.1 ui.focus / ui.blur events.
-# A single text input drives two reducers: focusing it records the field name,
-# blurring it bumps a counter. Both events are wired by codegen onto the
-# focusable tile (input) and dispatched by the runtime universal render hook.
+# Feature: ui.focus / ui.blur events. A single text input drives two reducers:
+# focusing it records the field name, blurring it bumps a counter. Both events
+# are wired by codegen onto the focusable tile (input) and dispatched by the
+# runtime universal render hook.
 
 slot focusedField : Text = ""
 slot blurCount    : Int  = 0
@@ -13,7 +13,7 @@ reducer onFocus on=ui.focus(NameInput)
 reducer onBlur on=ui.blur(NameInput)
     do= blurCount := blurCount + 1
 
-tile NameInput = input(bind=draft, placeholder="type your name") {id: "name-input"}
+tile NameInput = input(bind=draft, placeholder="type your name", aria-label="Name") {id: "name-input"}
 
 tile App
     = column(
@@ -25,5 +25,5 @@ tile App
 
 app FocusBlur
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

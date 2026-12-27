@@ -1,67 +1,66 @@
-// Browser entry served by `kumiki dev` (spec §10.7). Loaded as a virtual
-// module via /@kumiki-dev/client.ts. The dev plugin substitutes the
-// target-path placeholder (see InitialApp import below) with the absolute
-// path of the target .kumiki file BEFORE serving this file, so the static
-// `import App` line and the `import.meta.hot.accept` boundary share the
-// same specifier (a requirement for Vite's HMR matcher).
-//
-// Lifecycle:
-//   1. Create an EpisodeLogger that mirrors every committed Episode into the
-//      panel UI AND POSTs it to /__kumiki/episode so `--episode-log` can
-//      append a JSONL line matching `kumiki run`'s format.
-//   2. Mount the initial AppShape with that logger as MountOptions.episodeLogger.
-//   3. On HMR for the target .kumiki: dispose the current mount, copy
-//      `currentApp.live` onto the freshly compiled module's default export,
-//      and remount — so slot values and route survive the reload.
-
 import InitialApp from "__KUMIKI_TARGET__";
 import {
   type AppShape,
   createEpisodeLogger,
+  describeDiagnostic,
   type Episode,
   mount,
   type RuntimeDiagnostic,
 } from "@kumikijs/runtime";
+import { afterQuiet, postInOrder } from "/@kumiki-dev/episode-post.ts";
+import { hotSwap, type Running, type SwapHost } from "/@kumiki-dev/hot-swap.ts";
 import { installDevPanel } from "/@kumiki-dev/panel.ts";
 
 const root = document.getElementById("app");
 if (!root) throw new Error("kumiki dev: #app container missing from index.html");
 
-let currentApp: AppShape = InitialApp;
+// Mounted once the panel is up, since mounting can commit an episode, which the panel is handed.
+const running: Running = { app: InitialApp, handle: null };
 
-const logger = createEpisodeLogger({
-  onEpisode(ep: Episode) {
-    panel.push();
-    void fetch("/__kumiki/episode", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(ep),
-    }).catch(() => {
-      // best-effort: dev only; a failed POST shouldn't break the page.
-    });
-  },
+/** What a browser lets a request that outlives its page carry. */
+const KEEPALIVE_BYTES = 64 * 1024;
+
+// The log takes the episodes in the order their triggers began, one request at a time, so the
+// server appends them in that order.
+const log = postInOrder((body) =>
+  fetch(`${import.meta.env.BASE_URL}__kumiki/episode`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body,
+    keepalive: new Blob([body]).size <= KEEPALIVE_BYTES,
+  }),
+);
+
+// A run of typing is handed over once something else begins, which may be never: the server can
+// stop, or the page be left, first.
+const typed = afterQuiet(() => logger.endBindRun(), 500);
+addEventListener("pagehide", () => {
+  logger.endBindRun();
+  log.sendAll();
 });
 
-const panel = installDevPanel({ logger, getApp: () => currentApp });
+// The panel follows each episode as it commits.
+const logger = createEpisodeLogger({
+  onCommit: (ep: Episode) => {
+    typed();
+    panel.push(ep);
+  },
+  onEpisode: log.post,
+});
 
-// The dev server is where a Kumiki app is developed, so it is where the
-// reconcile's identity-losing decisions should be visible. Both kinds warn: a
-// fallback costs performance and browser-owned element state, a never-equal
-// prop costs a diff and a patch on every render, and neither leaves the app
-// wrong. They stay separate branches so the labels differ and a third kind
-// cannot inherit one of theirs by accident.
+const panel = installDevPanel({ logger, getApp: () => running.app });
+
 const mountOptions = {
   episodeLogger: logger,
   onDiagnostic: (d: RuntimeDiagnostic) => {
     switch (d.kind) {
       case "never-equal-prop":
         return console.warn("[kumiki] never-equal prop", d);
+      case "unmatchable-cancel":
+        return console.warn(`[kumiki] ${describeDiagnostic(d)}`, d);
       case "reconcile-fallback":
         return console.warn("[kumiki] reconcile fallback", d);
       default: {
-        // Exhaustiveness: a new kind must be given its own level and label
-        // here. An `else` would inherit whichever branch came last and label
-        // it as a different problem — silently, since narrowing hides it.
         const unlabelled: never = d;
         return console.warn("[kumiki] diagnostic", unlabelled);
       }
@@ -69,28 +68,15 @@ const mountOptions = {
   },
 };
 
-let handle = mount(currentApp, root, mountOptions);
+running.handle = mount(running.app, root, mountOptions);
 
 if (import.meta.hot) {
+  const host: SwapHost = {
+    mount: (app) => mount(app, root, mountOptions),
+    onRemount: () => panel.onRemount(),
+    showError: (message, location) => panel.showError(message, location),
+  };
   import.meta.hot.accept("__KUMIKI_TARGET__", (mod) => {
-    if (!mod) return;
-    const next = (mod as { default: AppShape }).default;
-    // Preserve runtime slot values (and route) across the reload so editing
-    // a tile body doesn't reset state — §10.7 "slots are retained".
-    const savedLive = currentApp.live;
-    try {
-      handle.dispose();
-      currentApp = next;
-      if (savedLive) currentApp.live = savedLive;
-      handle = mount(currentApp, root, mountOptions);
-      panel.onRemount();
-    } catch (e) {
-      // mount() can throw on programs whose top tile blows up at construction
-      // time. Without this catch the page goes blank because the runtime's
-      // render-time panic boundary never gets installed — and the panel's
-      // Episode-driven overlay never sees it. Surface it directly.
-      const err = e as Error;
-      panel.showError(err.message ?? String(e), err.stack ?? "");
-    }
+    if (mod) hotSwap(running, (mod as { default: AppShape }).default, host);
   });
 }

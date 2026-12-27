@@ -1,0 +1,30 @@
+{
+  "steps": [
+    {
+      "label": "nothing is written before a click",
+      "expect": {
+        "noErrors": true,
+        "state": { "count": 0, "shown": "idle" },
+        "domIncludes": ["count: 0, idle"]
+      }
+    },
+    {
+      "label": "Save emits Audit with its one argument, and its ok reducer runs",
+      "do": { "click": "#save" },
+      "expect": {
+        "noErrors": true,
+        "state": { "count": 1, "shown": "audited" },
+        "domIncludes": ["count: 1, audited"]
+      }
+    },
+    {
+      "label": "Clear emits Clear with no argument, and its ok reducer runs",
+      "do": { "click": "#clear" },
+      "expect": {
+        "noErrors": true,
+        "state": { "count": 0, "shown": "cleared" },
+        "domIncludes": ["count: 0, cleared"]
+      }
+    }
+  ]
+}

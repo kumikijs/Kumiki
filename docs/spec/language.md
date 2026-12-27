@@ -4,7 +4,7 @@ The seven kinds of definition a Kumiki program is made of, plus the expressions,
 
 ## 1.1 Overall Program Structure
 
-A Kumiki program is a **set of 7 kinds of definitions**. There are no physical file boundaries; each definition is stored in a content-addressable graph as the following 4-tuple:
+A Kumiki program is a **set of 7 kinds of definitions**. Which file holds a definition means nothing to the program ([§1.1.2](#_1-1-2-the-files-of-a-program)); each definition is stored in a content-addressable graph as the following 4-tuple:
 
 ```
 (layer, name, body, content-hash)
@@ -33,6 +33,37 @@ Definitions are unordered and may be forward-referenced. The compiler performs a
 
 These seven are the **logic/data/UI core** — what an author must learn to express behavior. Kumiki also has **auxiliary presentational/meta definitions** that sit alongside the seven without expanding that core: `theme` ([Design Tokens](./style.md#_4-2-design-tokens)), `motion` ([The motion definition](./style.md#_4-9-1-the-motion-definition)), and `test` ([Testing](./testing.md)). They are real top-level definitions but are not counted among the seven layers; the production-grammar EBNF above lists only the core.
 
+### 1.1.2 The Files of a Program
+
+A program is written in one `.kumiki` file, or in several. Several are a **directory whose name ends in `.kumiki`**: the program is every `.kumiki` file in it, at any depth.
+
+A file is left out when its name, or the name of a directory it is in there, starts with `.`: editors and operating systems keep their lock and backup files under such names. A symbolic link stands for the file or the directory it leads to, and one that leads to nothing is left out as well.
+
+```
+app.kumiki/
+├── app.kumiki
+├── theme.kumiki
+└── tasks/
+    ├── task.kumiki
+    └── filter.kumiki
+```
+
+A file is not a module. The files make up one set of definitions, as if they were written in one file:
+
+- **One namespace.** A definition is visible in every file by its name, and nothing imports or exports it. Moving a definition to another file changes no reference to it and no hash.
+- **No file is special.** The `app` can be in any of them, and the names of files and directories say nothing to the compiler. How the definitions are divided is up to the author.
+- **A definition is whole in its file.** A definition, a string or a comment does not go on into the next file.
+- **A name is declared once in all of them.** A second definition of a name in its layer is [E0007](./errors.md#e0007-duplicate-definition) and a second `app` is [E0004](./errors.md#e0004-duplicate-app), each reported at the later one with the place of the first.
+- **The files are read in the order of their paths**, compared by UTF-16 code unit. That is the definition order wherever one is observable, such as two reducers of one trigger ([§1.6.4](#_1-6-4-invariants)).
+
+A diagnostic's position is the file, as a path from the directory, and the line and column in it: `tasks/task.kumiki:3:5`.
+
+Everything that takes a `.kumiki` file takes such a directory in its place: the CLI's verbs, the MCP tools' `path` ([AI Editing §9.10](./ai-edit.md#_9-10-filesystem-compatibility-layer)) and an `import` through the Vite plugin ([Runtime §10.8.1](./runtime.md#_10-8-1-vite-plugin-kumikijs-vite)). A file that belongs to the program goes beside the directory as it would beside the file (`app.scenario.json` beside `app.kumiki`), and a path the program itself writes, such as the `load` of an [`episode-test`](./testing.md#_8-6-episode-replay), is one from the directory.
+
+A directory whose name does not end in `.kumiki` is not a program, so that a mistyped path is refused rather than read as the program of whatever `.kumiki` files are under it.
+
+The compiler takes a program as one text. `joinFiles` of `@kumikijs/compiler` makes the text of several files, and `readProgram` of `@kumikijs/compiler/node` reads a path's; the text of one file is that file's.
+
 ---
 
 ## 1.2 Lexical
@@ -54,11 +85,17 @@ tuple       ::= '(' expr ',' expr (',' expr)* ')'  ; the value a Tuple types
 comment     ::= '#' until-eol                    ; single-line comment only
 ```
 
+**A number literal is an `Int` or a `Float` by how it is written.** An `int` is an `Int` and a `float` is a `Float`, whatever number JavaScript reads it as: `1.0` is a `Float`, and so is `0.99999999999999999`, which is read as `1`. That holds outside expressions too, where a definition takes a whole number: an effect's `retry=` count, the number of a `duration` such as `300ms` (a `retry=` delay, a `debounce` or `throttle` window, a `timer` interval), a `property-test`'s `count`, a `motion`'s `duration` and `iteration`, and the length a refinement such as `len-lt` takes are each an `int`, so `1.0` is refused in each with the error `0.5` gets there.
+
 **`-` is both an identifier character and subtraction, and longest munch decides.** `page-size`, `base-url`, `on-401` and `count-1` are one name each, which is why subtraction between a name and a literal is written `count - 1`.
 
 ::: details Every spacing of `count-1`, and what an unresolved one reports
 A `-` continues the identifier when an identifier character follows it, and ends it otherwise. `count- 1` is also subtraction, because there the `-` has nothing to continue into; `count -1` is subtraction because the space ended the name before the `-` was reached at all. A name written `count-1` that resolves to nothing is [E0103](./errors.md#e0103-undef-ref-undef-slot), and its message says so.
 :::
+
+**An expression reads a capitalised name as a variant, so a value's name starts lowercase.** That is every name an expression reads a value by: a `slot`, a `fn`, its parameters, a `let`, a `for` variable, a `for-all` name, and a bind of a pattern or an effect trigger. With `fn f(A: Int) -> S = A`, the body is the variant `A` and never the argument, so the parameter is [E0130](./errors.md#e0130-capitalised-bind) where it is written. A tile, a reducer, an effect and a type are named where only they can be, in either case.
+
+**A negative literal's `-` touches its digits.** `-1` and `-40.0` are literals. Where the grammar takes only a literal — a refinement argument, a duration, a retry count or factor, a `theme` or `motion` value, a property-test `count` — `- 1` is a parse error at the `-`, whose message gives the literal to write. In an expression, `- 1` is unary `-` applied to `1`, which is `-1`.
 
 **A `#` with whitespace on either side of it always starts a comment.** It is the selector operator ([§1.6.1](#_1-6-1-syntax)) only in the tight form `SaveBtn#new`.
 
@@ -84,31 +121,45 @@ A line is terminated by `\n` or `\r\n`; a lone `\r` is whitespace inside a line.
 **Notes on bool operators**:
 - Short-circuit AND: `&&` (recommended) or `&` (alias, internally identical)
 - Short-circuit OR : `||` (recommended) or `|` (alias, but with a heuristic to avoid collision with match arms)
-- When writing `|` as bool OR, if the following token is the combination "**`Variant`/`_` + `->`**" (i.e. the start of a match arm), the parser prefers to treat it as an arm separator. If any other expression follows, it is interpreted as bool OR. As a safe measure, use `||` when in doubt.
+- When writing `|` as bool OR, if what follows it is "**pattern + `->`**" — `_`, a variant or binding name, `Variant(binds)`, or a tuple, then `->` (i.e. the start of a match arm) — the parser treats it as an arm separator: no expression continues with `->`, so only an arm can begin there. If any other expression follows, it is interpreted as bool OR, so `a | b`, `a | b.c` and `a | f(x)` are bool ORs. As a safe measure, use `||` when in doubt.
 
 ### 1.2.2 Reserved Words
 
 ```
-type  slot  effect  reducer  tile  fn  app
+type  slot  effect  reducer  tile  fn  app  test
 nominal  where  when  for  in  let  if  then  else  match  with
 on  do  emit  cap  out  policy  retry
 true  false
 fresh  self  now  null
 ```
 
-`null` is reserved but **prohibited in programs** (type error).
+`null` is reserved but **prohibited in programs**: written where an expression goes it is [E0235](./errors.md#e0235-null-value), and it names no record field ([§1.9](#_1-9-expression-language)). A value that may be absent is an `Option`, and `None` is its absence.
+
+`true`, `false` and `now` are each a whole value, and take no parentheses. Wherever one may be written, in an expression or as the `true` or `false` that a clause such as `scroll-restoration` reads, writing it with parentheses (`now()`, `now(1)`, `true()`) is a parse error at the `(`, whose message names the keyword and says to write it bare. `Time.now()` is the call written with its type's name ([Standard Library §2.4.2](./stdlib.md#_2-4-2-time)). `null()` is the same parse error, and its message says `null` is not a value either.
 
 ### 1.2.3 Design Decisions
 
 - **Indentation-independent**: leading whitespace is ignored
 - **Newline is the statement separator**: only inside `do=` can `;` join multiple statements
 - **Identifiers are at most 32 characters**
-- **An expression, type, pattern or tile tree is at most 256 levels deep**: past that the parser reports a positioned error. No program in the examples or benchmarks comes near it.
+- **An expression, type, pattern or tile tree is at most 256 levels deep**: past that the parser reports a positioned error. One feature example nests `for`s that deep; no other program in the examples or benchmarks comes near it.
+- **A tile tree stays within 256 levels once its user tiles are inlined**: code generation inlines every call to a user tile, so tiles that call each other add their depths up. Past the limit the checker reports [E0237](./errors.md#e0237-tile-depth) at the call where the tree goes over.
 - **Multi-line comments prohibited**
 - **Macros prohibited**
 
 ::: details What the 256-level limit is measured against
-A construct that contains itself — a parenthesised expression, a list, a record, an `if`, a statement body, a tile call, a tuple pattern, a type application, a theme record — may not nest further, and neither may a left-associative chain build more than that many nodes (`1 + 1 + 1 + …`, `x.trim().trim()…`, a run of `not` or `-`). The limit is on the resulting tree, not on how the parser reached it: every stage after the parse walks that tree by recursion, so a chain parsed by a loop still exhausts the stack downstream.
+A construct that contains itself — a parenthesised expression, a list, a record, an `if`, a statement body, a tile call, a `for`, `when` or `match` in a tile, a tuple pattern, a type application, a theme record — may not nest further, and neither may a left-associative chain build more than that many nodes (`1 + 1 + 1 + …`, `x.trim().trim()…`, a run of `not` or `-`, the `where`s written on one type expression, the `.field` / `[index]` steps of an assignment target). The two count together. Each step of a chain is a node over everything the chain has read before it, so whatever an earlier operand holds — a parenthesised chain, an index that is an index chain of its own, a type application whose argument carries `where`s — sits one level further down for every later step: the steps of the two chains in `1 + (1 + … + 1) + 1 + …` add up rather than each counting alone. A binary operator's right operand sits a level under its operator, and a run's first `where` is a node over the type it follows, as each later one is. Parentheses build no node, so a parenthesised operand counts only for what it holds. The limit is on the resulting tree, not on how the parser reached it: every stage after the parse walks that tree by recursion, so a chain parsed by a loop still exhausts the stack downstream. The module the compiler emits nests along with the tree. A `for` in a tile is one call and one function there, so a definition that nests `for`s as deep as the limit allows still loads on a stack as small as the one V8 has on Windows.
+:::
+
+::: details How the inlined tile tree is counted
+The parser sees one definition at a time. The module code generation emits nests as deep as the tile tree with every user tile's body inlined at its call, and nothing else bounds how deep that goes: a chain of definitions, none of them deep, adds up to a module a JavaScript engine refuses to load. So the same bound holds for that tree, counted in tile levels:
+
+- a tile's own body counts as the parser counts it against the limit on one definition, above: its calls and its `for`, `when`, `if` and `match`, and the expressions written in it too;
+- a tile named by a bare identifier (`column(sidebar)`) counts as a call to it;
+- a user tile's body hangs one level below its call, and one more for each wrapper code generation puts around it: one when the call passes an argument, and one when it is keyed, by a `{key: …}` it writes or by the `for` that renders it (through any `when` / `if` / `match` between them, though not from inside a builtin's children). A child of a container that is keyed by its place there ([§10.3.10](./runtime.md#_10-3-10-stable-tile-identity)) is wrapped too, which puts every user tile in that child one level further down;
+- an `error-boundary` is a level of its own: it wraps every call of the tile that declares it, with that tile's body and the fallback's body both beneath it.
+
+Siblings do not add up — a tree is as deep as its deepest path. A chain `tile T0 = column(T1)`, `tile T1 = column(T2)`, … is two levels a link, so with `text("leaf")` at its end 127 links fit; a chain of keyed calls passing an argument is three levels a link, and one a `for` renders, passing an argument, four. A `tile-test`'s expected tree is inlined where the test is compiled, so it is held to the same bound. A `sub-routes` child is not inlined (the router renders it through `route-outlet`), so it does not count toward its parent's tree.
 :::
 
 ---
@@ -129,7 +180,7 @@ type-expr   ::= primitive
               | identifier
               | type-app
 
-primitive   ::= 'Text' | 'Int' | 'Float' | 'Bool' | 'Unit' | 'Bytes' | 'Time'
+primitive   ::= 'Text' | 'Int' | 'Float' | 'Bool' | 'Unit' | 'Bytes' | 'Time' | 'File' | 'EffectId'
 nominal-type ::= 'nominal' type-expr
 record-type ::= '{' field (',' field)* '}'
 field       ::= identifier ':' type-expr
@@ -141,6 +192,10 @@ refinement-type ::= type-expr 'where' pred-expr
 pred-expr   ::= identifier ('(' literal (',' literal)* ')')?
 ```
 
+A `variant` is an identifier, and a primitive's name is one: in `type SortBy = Name | Time | Size`, `Time` is a variant of `SortBy` with no payload, written as a value, a pattern and an operand of `==` the way `Name` is. Read as a type on its own, a primitive's name means the primitive, in that program too: `type Stamp = Time` is an alias of the primitive, and `Time` as a slot's type, a payload (`At(Time)`), a record field's type or a type argument (`Option(Time)`) is the primitive itself. `Time.parse(t)` is the conversion of [stdlib §2.4.3](./stdlib.md#_2-4-3-type-conversion) beside a variant named `Time`. An alternative is a variant wherever the union is written, so `Int | Text` is two variants without a payload, not "an Int or a Text"; to carry a value, give each one a payload: `I(Int) | T(Text)`. A value of the type a payload-less variant is spelt like (`slot t : Time | Unset = now`) is [E0201](./errors.md#e0201-type-mismatch), or [E0216](./errors.md#e0216-unknown-variant) where the value is a variant of that type, and the message says the name is a variant there.
+
+Where no type is declared — a `let`, an operand, a `latest-per-key` key — a variant whose tag is not `Some`, `None`, `Ok` or `Err` is a value of the one union that declares its tag: with `type Pt = Pt(Float) | Origin`, `Pt(1.5)` and `Origin` are both `Pt`s. A generic union is applied to what the payloads written make its parameters, and a parameter they leave open, or give types that do not meet, is undecided: with `type Tagged(A) = Tag(A) | Untagged`, `Tag(1.5)` is a `Tagged(Float)` and `Untagged` a `Tagged(?)`. A tag only a standard-library union declares is a value of that union the same way: `Json(1.5)` is an `HttpBody(Float)`. A tag that two or more unions declare, the standard library's counted, is a value of the union of that variant alone, carrying the payloads written: beside `type Mark = Hit(Float) | Miss` and `type Shot = Hit(Float) | Wide`, `Hit(1.5)` is the union `Hit(Float)`, and with `type Cell = Empty | Full(Int)`, which shares `Empty` with `HttpBody`, `Empty` is the union `Empty`. It has the members a union has, so `.value` on it is [E0108](./errors.md#e0108-undef-member). It lands in each union whose variant of that tag has as many payloads, each one's type admitting the payload written: `Hit(1.5)` lands in a `Mark` slot and a `Shot` slot alike, while an `Int` slot, or a union whose `Hit` carries a `Text`, is [E0201](./errors.md#e0201-type-mismatch). A `match` on it reads it as that union while every arm's tag is the variant's; once an arm names another tag, it reads it as the first union that declares every arm's tag and holds the value, the program's in the order it writes them and then the standard library's, a generic one applied to what the payloads written make its parameters, and the arms have to cover that union; when no union does, it stays the union of that variant, and an arm naming another tag is [E0209](./errors.md#e0209-pat-unknown-variant). A member's argument that goes where such a value is — the item of a `push` or `contains`, the value of an `insert`, the items of a `concat`, a `get-or`'s default — reads it the same way when the argument names another tag: the List, Set, Map, `Option` or `Result` holds the first union that declares the argument's tags too and holds the value, so the argument is checked against that union and the result is typed by it; when no union does, it holds an undecided type. With `Cell`, `[Empty].push(Full(1))` is a `List(Cell)`. A variant written with a number of payloads that no union declaring its tag gives it is [E0213](./errors.md#e0213-call-arity-mismatch) there, as it is where a type is declared, and has no type. A primitive's name written alone, such as `Text`, is not reported, since it is as much the primitive's name as `HttpBody`'s tag, and has no type either. Nor is the payload count of a variant passed to a function that is not defined ([E0116](./errors.md#e0116-undef-call-undef-variant-undef-qualifier)), since the call may have meant a type there, as `Decoder.Json(Pt)` does. Where a type is declared, that type decides which union a variant is; [§1.3.2](#_1-3-2-built-in-generic-types) says how `Some`, `None`, `Ok` and `Err` are read.
+
 `refinement-type` is recursive, so a type may carry **more than one** `where`, and the predicates **conjoin**: a value is accepted only when every one of them holds.
 
 ```kumiki fragment
@@ -151,6 +206,8 @@ A `Handle` is longer than 3 characters **and** shorter than 7. The predicates ar
 
 A value that fails is reported against the **first predicate it fails**, taking them **in the order the chain is read, from the base outward**. Inside one type expression that is the order they are written; across names it is the order the declarations lead through — `Short`'s `len-lt(7)` comes before `Handle`'s own `len-gt(3)` because `Short` is what `Handle` is declared over, wherever in the file either definition sits. That is the predicate the rejection names when a write discards a reducer's batch ([batching](./runtime.md#a-batch-commits-all-or-nothing)) and the one whose message the `error` tile renders ([Error Display](./forms.md#_5-7-1-refinement-violation-of-an-individual-field)).
 
+A `type-param` names a type, not a type constructor, so it takes no type arguments: `T(Int)` in the body of `type H(T) = …` is [E0210](./errors.md#e0210-type-arity-mismatch). A parameter shadows a top-level name of the same spelling ([§1.3.6](#_1-3-6-invariants), inv. 5), so `List(Int)` in the body of `type H(List) = …` is the same mistake.
+
 ### 1.3.2 Built-in Generic Types
 
 ```
@@ -159,8 +216,10 @@ Set(T)
 List(T)
 Option(T)         ; None | Some(T)
 Result(T, E)      ; Ok(T) | Err(E)
-Tuple(T1, ..., Tn)
+Tuple(T1, ..., Tn) ; n >= 2
 ```
+
+A program's own union may name a variant `Some`, `None`, `Ok` or `Err`. Variant names are identifiers ([§1.3.1](#_1-3-1-syntax)) and none of the four is reserved ([§1.2.2](#_1-2-2-reserved-words)), so `type Health = Ok | Degraded | Down` is a union like any other. Where a type is declared — a slot, a parameter, a `fn`'s result, and each field or item of a literal written there — that type decides which tag a value is. Where nothing declares one — a `let`, and any literal it binds — one of these four is an `Option` or a `Result`, whose members, operators and fragments it has. It is also a value of each union the program writes, in a `type` or inline in any type, with a variant of the same name and as many payloads, each one's type admitting the payload written. `Some`, `Ok` and `Err` carry one payload and `None` carries none, so where no union of the program's gives the tag another count, a bare `Some` there is [E0213](./errors.md#e0213-call-arity-mismatch). A generic's parameter admits any payload, and the applied type, such as `Box(Int)`, checks it where the value lands. The value fits where it lands if either reading does: `let next = Ok` followed by `health := next` writes `Health`'s `Ok`, exactly as `health := Ok` does, and the same `next` written into an `Int` slot is E0201. `Health`'s `Ok` carries nothing, so `let r = Ok(1)` lands only where a `Result` does; beside `type Outcome = Ok(Int) | Fail` it lands in an `Outcome` slot and a `Result(Int, Text)` slot alike. An `if` or a `match` lands in such a union only when each of its branches is a tag that union holds or a value of that union. A `match` on such a value reads it as its `Option` or `Result` unless an arm names a tag that type lacks. Then it reads the value as the first union the program writes that declares every arm's tag and holds the value, and the arms have to cover that union.
 
 ### 1.3.3 Registered Refinement Predicates
 
@@ -228,8 +287,8 @@ type Email     = nominal Text where email
 type Url       = nominal Text where url
 type Percent   = nominal Float where between(0.0, 100.0)
 type User      = {id: UserId, name: Text where nonempty, email: Email}
-type HttpError = {status: Int where between(400, 599), message: Text}
-type LoadResult(T) = Idle | Loading | Loaded(T) | Failed(HttpError)
+type ApiError  = {status: Int where between(400, 599), message: Text}
+type LoadResult(T) = Idle | Loading | Loaded(T) | Failed(ApiError)
 ```
 
 ### 1.3.5 Type Canonicalization
@@ -284,7 +343,19 @@ type Shape = Leaf | Branch(Shape, Shape)
 
 Each reaches a structural type before it reaches itself, by invariant 3. Comparing two of them terminates because the relation is read **co-inductively** over the types *as written*: re-entering a pair already being compared answers yes, which is sound because the finite part of the comparison has been checked on the way down. Termination does not depend on the values being finite — `Node` above has none, its `next` being neither optional nor a container — and it is still a legal type.
 
-5. **A type parameter is scoped to its definition** and shadows a top-level definition of the same name: in `type Alias(Cents) = Cents` the body is the parameter, whatever `Cents` is declared elsewhere.
+A generic may apply itself to something other than its own parameters:
+
+```kumiki fragment
+type Nest(T) = Flat(T) | Deeper(Nest(List(T)))
+```
+
+It reaches a union before it reaches itself, so it is as legal as the three above. Written out it is not finite — each level is a type of its own, `Nest(List(Int))`, then `Nest(List(List(Int)))` — so unfolding two of them never re-enters a pair. Two applications of **one generic** are compared by their arguments instead, each read the way unfolding the body would read that parameter: not at all when no comparison reaches it (the body never names it, or names it only as an argument that the applied generic, itself included, leaves unread); by its normal form, every alias and nominal at its head stripped, where the parameter is itself the inner type of a `nominal` (`type Tagged(T) = nominal T` compares `Tagged(Yen)` with `Tagged(Cents)` as `Int` with `Int`, while `type Tag(T) = nominal {v: T}` compares `T` as written); and as written otherwise. A parameter read in more than one way is read the strictest way. So `Nest(Int)` is accepted where `Nest(Int)` or `Nest(Float)` is required and refused where `Nest(Text)` is — the answers unfolding gives for a regular generic such as `type Box(T) = Empty | Full(T)`.
+
+Every other comparison that unfolds an application of a generic — two different generics, or a generic against a type that is not one — unfolds both sides. A generic **nests a parameter deeper** when following where its parameters are handed, through the generics its body applies, leads back to one of them inside a larger argument, as `Nest` hands `T` back as `List(T)`. Unless a side applies such a generic, the comparison reaches finitely many pairs as written and ends at a repeated pair, however its generics swap or rotate their parameters. Where a side does, re-entering that pair of heads (the names applied on the two sides) on the way down, with a larger combined size than when it was last entered, counts once against the pair. One comparison, every field and payload included, counts at most 64 such re-entries for each pair of heads, and follows none past the 64th; a re-entry that did not grow never counts. A mismatch met by then is a mismatch as anywhere else. With none met, the answer is **unproven**: the value is taken as fitting and [W0220](./errors.md#w0220-unproven-type-match-warning) says so at the value. The branches of an `if` or a `match` and the items of a literal that such an answer joins have the first one's type, and it is said at the others. The order of the fields can decide which it is: a field whose comparison never ends spends its pair's count, and a mismatch that a later field reaches only by re-entering that pair is then not met.
+
+5. **A type parameter is scoped to its definition** and shadows a top-level definition of the same name: in `type Alias(Cents) = Cents` the body is the parameter, whatever `Cents` is declared elsewhere. A primitive's name is the exception: it is read as the primitive wherever a type is written, so in `type Box(Int) = {v: Int}` the field is an `Int`.
+6. **A type name that already means a type in every program is not the program's to declare.** Three groups of names do: the primitives (the `primitive` names of [§1.3.1](#_1-3-1-syntax)), the built-in generic types ([stdlib §2.1.2](./stdlib.md#_2-1-2-generic-types)), and the ten domain types whose values the runtime or the standard library supplies — `PanicInfo`, `RouteErrorInfo`, `Route`, `HttpError`, `HttpStatus`, `Duration`, `FormValue`, `Decoder`, `HttpBody` and `IndexRange` ([stdlib §2.1.3](./stdlib.md#_2-1-3-domain-types-provided-by-the-standard-library)). `type Int = …`, `type Option = …` and `type PanicInfo = …` are [E0231](./errors.md#e0231-reserved-type-name), every use of the name keeps its built-in meaning, and a program's own type takes a name of its own (`type AppPanic = …`, `type Box(T) = …`). The groups are the checker's own tables, so a primitive or a constructor added to the language is reserved with it. The other domain types the standard library declares — `Url`, `Email`, `Uuid`, `FormData` — name types only a program builds values of (`File`, also in that table, is a primitive, and is reserved with the primitives). A program may declare its own under one of those names, and its uses then mean the program's type.
+7. **No record field is named `_tag`.** At run time a variant is a record whose `_tag` field holds its name (`Some(1)` is `{_tag: "Some", _0: 1}`), and that field is how the runtime tells a variant from a record, so a record that had one would be read as a variant. A field so named, in a record type or a record literal, is [E0240](./errors.md#e0240-reserved-field-name). Any other name is the program's, `tag`, `_tags`, `_Tag`, `_0` and `__proto__` included: a field named `__proto__` is held, read, shown and compared as any other field is.
 
 ---
 
@@ -308,12 +379,15 @@ At most one modifier: `volatile` already does everything `transient` does, so wr
 
 The initial value is required. A slot with no `=` would have to hold something before the program first writes to it, and the language has no value for that — no null, and no per-type zero.
 
+Initial values are evaluated once, while the app object is built, before it is mounted — as `app.init` arguments are ([§1.12.1](#_1-12-1-when-init-arguments-are-evaluated)). One that panics ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)), such as `slot n : Int = [1, 2][5]`, leaves its slot with no value to start from, so the app does not start. The app object is still built. Mounting it reports the panic to `console.error` with its stack, located at the slot (`[kumiki] panic in slot "n": Index 5 is out of range for a List of length 2`), and shows the built-in panic display in the app's place ([Lifecycle §7.3](./lifecycle.md#_7-3-error-boundaries-per-tile)), and nothing else runs: no `app.init` entry, no `app.start`, no reducer, and no `app.error`, whose reducers would start from the missing value. No `error-boundary` sees it either, since no tile renders. The panic is raised outside any dispatch, so it is recorded as a `panic` step, under `category: "slot"`, only on an episode the host's episode logger has open as the mount runs ([Runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)). `kumiki smoke` reports it as a failure of the mount. `renderToString` rejects with the panic, and a `test` or a replay, which starts from the initial values, throws it; a throw that is not a panic, and so names no location, is the `cause` of a panic located at the slot there. A mount that hydrates a server-rendered page starts each slot the page's snapshot holds from the snapshot, not from its initial value ([Runtime §10.6.2](./runtime.md#_10-6-2-hydration)), so a panic in such a slot's initial value keeps nothing from starting and is not reported. A `volatile` slot does not start from the snapshot, which does not hold it, and a hydrate skips an entry for it that a server running a version that does not declare it `volatile` wrote: a panic in its initial value keeps the app from starting as above, and the panic display replaces the server-rendered page.
+
 ### 1.4.2 Invariants
 
 1. **All slots are global**
 2. Mutation is **only from a reducer's `do=`**
 3. The initial value is **a pure expression only** (effects cannot be executed)
 4. **Derived slots are prohibited** (use the `fn` layer for derived computation). This includes the runtime's `route` slot, read directly or through a `fn` call — it is installed by the mount, after every initial value has been evaluated ([E0304](./errors.md#e0304-derived-slot))
+5. **A slot named `__proto__` is a slot like any other**: it is held, read, written, seeded and expected by a test, recorded and replayed as any other slot is, just as a record field of that name is a field like any other ([§1.3.6](#_1-3-6-invariants), inv. 7)
 
 ### 1.4.3 Examples
 
@@ -347,7 +421,7 @@ policy-expr     ::= 'latest' | 'latest-per-key' '(' expr ')' | 'queue'
                   | 'once'
 retry-expr      ::= 'none' | 'linear' '(' int ',' duration ')'
                   | 'exponential' '(' int ',' duration ',' float ')'
-duration        ::= int 'ms' | int 's' | int 'm'
+duration        ::= int 'ms' | int 's' | int 'm'   ; at most 2147483647ms
 map-expr        ::= record-literal       ; conversion from high-level effect → low-level form
 ```
 
@@ -357,15 +431,66 @@ map-expr        ::= record-literal       ; conversion from high-level effect →
 - A reducer emits it with `emit name(args)`
 - Execution is performed by the **runtime's effect dispatcher**
 - A **capability check** is performed before execution (if undeclared, **compile-time error**)
-- The result is delivered to a reducer as `effect-name.ok($value, $key)` or `effect-name.err($error, $key)`
+- The result is delivered to a reducer as `effect-name.ok($value, $input)` or `effect-name.err($error, $input)`,
+  where `$input` is the whole input the effect was emitted with ([§1.6.5](#_1-6-5-positional-binding))
 - `policy=latest-per-key(<expr>)` and `map-request` are the effect's own
   expressions: both are applied to the effect's input, so `$1` is the only bind,
   a slot and a `fn` are readable, and `$route` is not a name here
+- `$1` there has the type the effect's `in=` declares, as a tile's `$1` has the
+  type of the tile's `in=`: on `in=UserQuery` with `type UserQuery = {id: Text}`,
+  `$1.id` reads the field and `$1.idd` is
+  [E0108](./errors.md#e0108-undef-member). An effect declared `in=Unit` is emitted
+  with no argument, so `$1` is not bound there and reading it is
+  [E0103](./errors.md#e0103-undef-ref-undef-slot)
 - Both are checked like any other expression — an undefined name in the key is
   [E0103](./errors.md#e0103-undef-ref-undef-slot), not a runtime failure at dispatch
+- A field a `map-request` record or map literal writes is held to the request
+  of the effect's capability when that capability has a row in
+  [http.md §6.6.1](./http.md#_6-6-1-request-fields): one the request does not have
+  is [E0215](./errors.md#e0215-unknown-record-field), and one whose value is not of
+  the type that section gives it is [E0201](./errors.md#e0201-type-mismatch): a
+  `decode`, an http request's `headers` or an `indexed.read` query's `range`. So is
+  a `Decoder.Text` / `Decoder.Bytes` written in an `indexed.read` by key. An effect
+  with no `map-request` hands its input to the handler as the request, so those
+  fields are held to the same types in its `in=` record:
+  `in={key: Text, decode: Text}` on `storage.read` is E0201 at that `Text`
 - A `latest-per-key` key is evaluated where the `emit` runs, so a slot it reads
   sees the reducer body's writes up to that statement and none after it
   ([http.md §6.4](./http.md#_6-4-cancellation))
+- A `latest-per-key` key names the request it runs: an emit whose key is `==`
+  ([§1.9.4](#_1-9-4-operator-types)) to an in-flight request's aborts that
+  request, and one whose key is not leaves it running. The key is written the
+  way a Map key is stored ([stdlib §2.2.2](./stdlib.md#_2-2-2-set-t)), which
+  tells values apart by `==` for every type but two — and, whatever its
+  declared type, not for a non-finite number. A key of one of them, or of a
+  type holding one in a field, a payload, an element or a `Map`'s value, is
+  [E0233](./errors.md#e0233-policy-key-type) at the key:
+  - a `Float`: `NaN` is one key and is not `==` to itself, and inside a
+    record, tuple, `List`, `Map` value or variant `NaN`, `Infinity` and
+    `-Infinity` are one key
+  - a `File`: two Files with the same name, size and type are one key, while
+    `==` holds only of a File and itself
+- A `Set`'s key is its `==`, which itself depends on how the Set was built, so
+  a key that is or holds a `Set` is E0233 too
+- A `Decoder` has no `==` ([§1.9.4](#_1-9-4-operator-types)), and a key keeps
+  none of the check a `Decoder.Json(T)` is, so a key that is or holds a
+  `Decoder` is E0233 too
+- Every other type is a key: a `Text`, `Int`, `Bool`, `Time`, `Bytes`,
+  `EffectId` or `Unit`, a `nominal` or refinement over one, and a record,
+  tuple, `List`, `Map`, `Option`, `Result` or union built from them —
+  `latest-per-key({user: $1.user, page: $1.page})` runs one request per user
+  and page. A `Map`'s own keys are stored the same way, so a `Map(Float, V)`
+  is a key when its values are. A `Float` is keyed through `.show`, and a
+  `File` through `{name: $1.name, size: $1.size}`
+- A `duration` is at most `2147483647ms`, about 24.8 days, and a `timer`'s
+  interval is held to it too: a browser cannot keep a longer wait and fires it
+  at once, so a literal past it (`timer(3000000s)`) is a parse error where it is
+  written. An `exponential` wait that grows past it is that long
+- An effect may not take the name of a [standard effect](./stdlib.md#_2-6-standard-effects)
+  (`navigate`, `navigate-replace`, `navigate-back`, `scroll-to`, `toast`,
+  `confirm`, `log`): the runtime registers each of those under its own name at
+  mount, so a declaration under one would never run
+  ([E0234](./errors.md#e0234-reserved-effect-name))
 
 ### 1.5.3 Examples
 
@@ -375,6 +500,7 @@ effect loadUser  cap=http.get
                  out=Result(User, HttpError)
                  policy=latest-per-key($1)
                  retry=exponential(3, 200ms, 2.0)
+                 map-request={url: "/api/users/" + $1.show, decode: Decoder.Json(User)}
 
 effect persist   cap=storage.write
                  in=Map(TodoId, Todo)
@@ -409,7 +535,7 @@ lifecycle-event ::= 'app.start' | 'app.stop' | 'app.error'
 route-event   ::= 'route.enter' '(' string ')'
                 | 'route.leave' '(' string ')'
                 | 'route.error' '(' string ')'
-bind          ::= '$' identifier
+bind          ::= '$'? identifier | '_'       ; the identifier starts lowercase
 
 do-block      ::= statement-list
 statement-list ::= statement ((';' | newline) statement)*
@@ -471,7 +597,9 @@ reducer save on=ui.submit(EditForm#edit) do= ...   # only the "edit" form
 
 The `{id}` prop is also rendered as the element's native HTML `id` attribute. Multi-reducer rules from [§1.6.4](#_1-6-4-invariants) Invariant 3 apply unchanged: a bare-`TileName` reducer and an `#id`-scoped reducer that both match the same event still run in definition order.
 
-**A selector on a container reaches the descendants that fire the event.** Most container kinds fire nothing themselves — a `box` has no `keydown`, no `focus` and no `submit` of its own — so `ui.<ev>(<Container>)` is wired onto every descendant whose kind is in the allowed set for `<ev>` ([§W0212](./errors.md#w0212-ui-event-tile-mismatch-warning) lists them). `ui.hover` is the unrestricted case: it is wired onto the container *and* onto each descendant, because `mouseenter` does not bubble.
+**A selector on a container reaches the descendants that hand the event to a reducer.** Most container kinds hand nothing to a reducer themselves — a `box` has no `keydown`, no `focus` and no `submit` of its own, and its renderer never calls `onClick` for the `click` it fires — so `ui.<ev>(<Container>)` is wired onto every descendant whose kind is in the allowed set for `<ev>` ([§W0212](./errors.md#w0212-ui-event-tile-mismatch-warning) lists them). `ui.hover` is the unrestricted case: it is wired onto the container *and* onto each descendant, because `mouseenter` does not bubble.
+
+**`#id` on a container names the descendant that dispatches.** The id is compared with the element that dispatched, so it is a descendant's id — written either way, `id="save"` or `{id: "save"}` — and the container's own id only for an event wired onto the container itself. With `tile Toolbar = row(button(text="Save", id="save")) {id: "toolbar"}`, `ui.click(Toolbar#save)` fires for the Save button, and `ui.click(Toolbar#toolbar)` never fires: a click on the row fires `click` there, but the row's renderer never calls `onClick`, so nothing dispatches it; under `--strict-selector-id` that selector is [E0212](./errors.md#e0212-selector-id-mismatch-opt-in-via-strict-selector-id).
 
 **How the descendant is written makes no difference.** A body that names a child tile is walked exactly as an inline one, to any depth, so these two are one program:
 
@@ -485,13 +613,13 @@ reducer typed on=ui.key(RefBox) do= ...          # wired onto the input, both wa
 
 The tiles a subscription reaches are decided by the path a descendant is rendered under, not by the descendant alone: a `Leaf` rendered *beside* `RefBox` is not inside it and receives no handler from it. When several enclosing tiles subscribe to one event on one descendant, [§1.6.4](#_1-6-4-invariants) Invariant 3 applies as usual — every match fires, in definition order.
 
-A handler written for that same event on a *call site* of the descendant tile (`Btn {onClick: r}`) **joins** the lifted subscriptions rather than replacing them: `r` and every enclosing tile's reducer all fire, in definition order ([§1.7.3](#_1-7-3-event-handler-props)). So a subscription on a container reaches *every* descendant that fires the event, a button with its own handler included: `ui.click(TodoRow)` on a row holding a checkbox and a delete button runs on both. Subscribe to the narrowest tile the event means — `ui.click(TodoCheck)` with `tile TodoCheck = check(...)` — rather than to the row around it.
+A handler written for that same event on a *call site* of the descendant tile (`Btn {onClick: r}`) **joins** the lifted subscriptions rather than replacing them: `r` and every enclosing tile's reducer all fire, in definition order ([§1.7.3](#_1-7-3-event-handler-props)). So a subscription on a container reaches *every* descendant that hands the event to a reducer, a button with its own handler included: `ui.click(TodoRow)` on a row holding a checkbox and a delete button runs on both. Subscribe to the narrowest tile the event means — `ui.click(TodoCheck)` with `tile TodoCheck = check(...)` — rather than to the row around it.
 
 ### 1.6.3 lvalue Semantics
 
 An lvalue is a **path**, and you can directly mutate nested fields or the contents of an Option. The compiler expands this into an immutable update.
 
-The steps a path may take are a **closed set**: a field (`.name`), an index (`[key]`), and `.get` on an `Option` / `Result`. Nothing else is an lvalue — in particular a stdlib member is not one, and `name.length := 9` is [E0602](./errors.md#e0602-unassignable-member) rather than a write. There is nothing for such a write to mean: a member derives a value from the receiver, so there is no place in the receiver for the assignment to land.
+The steps a path may take are a **closed set**: a field (`.name`), an index (`[key]`), and `.get` on an `Option` / `Result`, or on a union whose every variant is one of their tags, which reads as one ([E0108](./errors.md#e0108-undef-member)). Nothing else is an lvalue — in particular a stdlib member is not one, and `name.length := 9` is [E0602](./errors.md#e0602-unassignable-member) rather than a write. There is nothing for such a write to mean: a member derives a value from the receiver, so there is no place in the receiver for the assignment to land. A union has no fields either, since a variant carries its payloads by position. So a field step into a union names nothing: with `type U = A(Int) | Z`, `u.a := v` is [E0108](./errors.md#e0108-undef-member), as the read `u.a` is, a step through one of its members is E0602 there as on any receiver (`u.show := 1`), and a name that is no member of it, such as `u.length`, is E0108 as well. That holds for a name a variant's payload declares as a field too: the step reads the variant, never its payload, so `p.x` on `type P = A({x: Int}) | Z` is E0108, read or written. A payload is read with a `match`, and the union is written whole (`u := A(n)`).
 
 ```kumiki snippet
 # These reducer statements:
@@ -509,15 +637,18 @@ editor := editor.map($1.copy(body="Body"))
 
 **An index step names a place in its receiver**, and what it names depends on the receiver:
 
-- **`Map(K, V)`** — the entry at the key. `m[k] := v` inserts or replaces it; `m[k].f := v` writes a field of the entry, and on an absent `k` writes nothing, as the `update` it expands to does. A read `m[k]` at an absent `k` is a **panic** ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)), as a List index past the end is: there is no `V` for it to answer. `m.get(k)` is the read that answers `None` there instead. In a tile the read runs during render, so an absent key panics that render, the first one included: the nearest `error-boundary` shows its fallback, and with none the built-in panic display replaces the page ([Lifecycle §7.3](./lifecycle.md#_7-3-error-boundaries-per-tile)). A tile reads a key that may be absent through `m.get(k)` or `m.get-or(k, d)`.
+- **`Map(K, V)`** — the entry at the key, and the index is a `K`, in a read as in a write (anything else is [E0201](./errors.md#e0201-type-mismatch)). A key is accepted the way a value of `K` is ([§1.3.5](#_1-3-5-type-canonicalization)): with `TodoId` and `PostId` both declared `nominal Text`, a `PostId` is no key of a `Map(TodoId, V)`, while a `TodoId`, a `Text` and the literal `"t1"` are. `m[k] := v` inserts or replaces the entry; `m[k].f := v` writes a field of the entry, and on an absent `k` writes nothing, as the `update` it expands to does. A read `m[k]` at an absent `k` is a **panic** ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)), as a List index past the end is: there is no `V` for it to answer. `m.get(k)` is the read that answers `None` there instead. In a tile the read runs during render, so an absent key panics that render, the first one included: the nearest `error-boundary` shows its fallback, and with none the built-in panic display replaces the page ([Lifecycle §7.3](./lifecycle.md#_7-3-error-boundaries-per-tile)). A tile reads a key that may be absent through `m.get(k)` or `m.get-or(k, d)`.
 - **`List(T)`** — the element at the position, and the index is an `Int` (anything else is [E0201](./errors.md#e0201-type-mismatch)). `xs[i] := v` replaces the element at `i` in a new `List` of the same length, and `xs[i].f := v` writes through it; every level keeps its shape. An index that names no element — `i` past the end, or negative — is a **panic** ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)): the reducer's writes roll back and `app.error` runs. A read `xs[i]` panics at the same indices, so the two sides of `:=` agree; `xs.get(i)` is the read that answers `None` there instead. To grow a list, write `xs := xs.push(v)`.
-- **`Set(T)`** — nothing. A Set has membership and no places, so `s[x] := v` is [E0602](./errors.md#e0602-unassignable-member); membership changes through `.add` / `.remove` / `.toggle` ([Standard Library §2.2.2](./stdlib.md#_2-2-2-set-t)).
+- **`Set(T)`** — nothing. A Set has membership and no places, so `s[x] := v` is [E0602](./errors.md#e0602-unassignable-member) and the read `s[x]` is [E0232](./errors.md#e0232-index-into-set); membership is read with `.has` and changes through `.add` / `.remove` / `.toggle` ([Standard Library §2.2.2](./stdlib.md#_2-2-2-set-t)).
+- **Any other type** — nothing. A record, a scalar (`Int`, `Text`, …), an `Option`, a `Result`, a `Tuple` and a union have no place an index names, so an index step into one is [E0602](./errors.md#e0602-unassignable-member) as well, reported at the step: `r["a"] := v` on a record, `n[0] := v` on an `Int`, and `xs[0][0] := v` on a `List(Int)`, whose element is an `Int`. A record's field is written with a field step (`r.a := v`), the payload of an `Option` / `Result` through `.get`, and anything else is replaced whole (`n := v`). Read through a `Text` literal key, a record or a `File` is the field the key names, judged as the field step is: `cfg["label"]` has the type `cfg.label` has, `file["name"]` is a `Text`, and `cfg["nope"]` is [E0108](./errors.md#e0108-undef-member) at the key, as `cfg.nope` is. A key reads a field and never a member, so `cfg["show"]` is E0108 too. Any other key into a record names no one field: a computed `Text` key reads a value of no type, and a key that is no `Text` — `cfg[0]`, `cfg[true]`, `cfg[n]` on an `Int` `n` — is [E0238](./errors.md#e0238-unindexable-read); a key whose type cannot be decided is not reported. None of the others has a value for a read to answer either: `n[0]` on an `Int`, `t[0]` on a `Text`, `o[0]` on an `Option` and `file[k]` by a computed key are [E0238](./errors.md#e0238-unindexable-read).
 
 The name is dispatched, not reserved: on a record that declares a field named `get`, `rec.get.title := v` writes that field. Both sides resolve `.get` by the same rule — a record's own field wins, otherwise it is the unwrap.
 
-A `bind=` target reaching through `.get` is a **read** as well as a write, so it panics while the value is empty: `input(bind=draft.get.title)` with `draft = None` fails during the first render and the app does not mount. Reach such a control through a `match` on the Option, the way any other `.get` read is reached.
+A program's own union that reads as an `Option` or a `Result` ([Standard Library §2.2.3's dispatch rule](./stdlib.md#_2-2-3-list-t)) is written through `.get` as that type: the write is held to the `Some` / `Ok` payload's type, and each step after `.get` to that payload's own. With `type Job = Ok({done: Int, note: Text}) | Err(Text)`, `job.get.note := 5` is [E0201](./errors.md#e0201-type-mismatch) `Expected Text but got Int`, and `job.get := {done: "no", note: "x"}` is E0201 at `"no"`. A payload that declares a field named `get` is written as that field, by the rule above. A union that reads as neither has no `.get` to write through ([E0108](./errors.md#e0108-undef-member)).
 
-**`.copy(field=value, ...)`**: a shortcut for an immutable update of a record. It looks like a method call, but internally the named args are collected and expanded into `recordCopy(rec, {field: value, ...})`. You can update multiple fields at once:
+A `bind=` target reaching through `.get` is a **read** as well as a write, so it panics while the value is empty: `input(bind=draft.get.title)` with `draft = None` fails during the first render and the app does not mount. Reach such a control through a `match` on the Option, the way any other `.get` read is reached, and keep binding the slot's path inside the arm: `| Some(_) -> input(bind=draft.get.title)`. The name an arm binds is a value, not a place, so `| Some(d) -> input(bind=d.title)` is [E0229](./errors.md#e0229-bind-target-not-slot). A step through an index is a read in the same way: `input(bind=rows[i].title)` panics the render while `i` names no element of `rows`, as the read `rows[i].title` does ([Forms §5.1](./forms.md#_5-1-two-way-binding-of-individual-inputs)).
+
+**`.copy(field=value, ...)`**: a shortcut for an immutable update of a record. It looks like a method call, but internally the named args are collected and expanded into `recordCopy(rec, {field: value, ...})`. It takes nothing but fields, so `p.copy(q)` and `p.copy()` are [E0213](./errors.md#e0213-call-arity-mismatch). You can update multiple fields at once:
 
 ```kumiki snippet
 editor := editor.copy(title="New", body="Body", updatedAt=now)
@@ -549,17 +680,24 @@ issue.copy(status=Done, priority=High)
 
 | Syntax | Meaning |
 |---|---|
-| `$1`, `$2`, ... | the bind order of an `effect-event`; within a `fn`, the argument order; **within a tile, the tile's `in=` argument** (`$1` only — a tile takes a single positional argument) |
+| `$1`, `$2`, ... | the bind order of an `effect-event`; within a `fn`, the argument order; **within a tile, the tile's `in=` argument** (`$1` only — a tile takes a single positional argument); within an effect's `map-request` and `latest-per-key` key, the effect's `in=` input (`$1` only, [§1.5.2](#_1-5-2-semantics)) |
 | `$el` | the `{...}` props of the tile that fired the event |
 | `$event` | the event payload |
 | `$route` | the Route at route.enter / route.leave / route.error, and in a link's prefetch target — nowhere else ([Routing §3.4](./routing.md#_3-4-route-lifecycle)). Any other reducer reads the `route` slot |
-| `$now` | the current time |
 
-> **An `effect-event` trigger cannot bind these names.** The compiler declares `$el`, `$event` and `$route` in every reducer body, seeded from whatever the trigger's payload carries — so a bind that takes one of them is a second declaration of the same name, and `on=load.ok($el, _)` is **E0121**. The numbered binds stay bindable; nothing else declares one.
+No other `$` name is bound. The current time is `now` ([stdlib.md §2.4.2](./stdlib.md#_2-4-2-time)), so `$now` is an undefined reference (**E0103**).
+
+> **An `effect-event` trigger cannot bind these names.** The compiler reserves `$el`, `$event` and `$route` in every reducer body, and seeds each one the body names from whatever the trigger's payload carries — so a bind that takes one of them is a second declaration of the same name, and `on=load.ok($el, _)` is **E0121**. The numbered binds stay bindable; nothing else declares one.
 
 > **A bind list's names must be distinct.** A bind list names the payload's positionals in order, so two binds naming one thing leaves the other positional with no name to read it by — `on=load.ok(dup, dup)` is **E0123**. `_` is exempt however often it is written, and occupies a position rather than skipping one: it is the spelling for a positional the reducer does not read.
 
-> **The first bind has the type the effect's `out=` declares.** On `out=Result(T, E)`, `load.ok($v, _)` binds `$v : T`; any other `out=` is the whole value on `.ok`. So `session := $v` into a slot of another type is **E0201**, and a member call on `$v` answers from `T` as it would on a slot of that type. On `.err`, an effect on a storage / session / indexed capability binds `$e : Text`: those effects deliver the failure's message, also when the `map-request` or a host provider throws ([Storage Effects](./http.md#_6-7-storage-effects)), so `problem := $e` stores it and `$e.message` is **E0108**. Their `out=` must say so — `Result(T, Text)`; any other `E` is **E0306**. `.err` on any other capability is not typed from `out=`: an HTTP handler delivers its `{status, message, body}` record and a custom capability's value is its provider's ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)), so reads of `$e` there are not checked. The second bind (the request key) and a built-in effect's result have no declared type either.
+> **A bind starts with a lowercase letter.** A bind names whatever its position holds and tests nothing, so a variant written there, `on=load.ok(None, _)`, would run on every `ok`: it is **E0130**. Bind the payload and `match` it in the body.
+
+> **The first bind has the type the effect's `out=` declares.** On `out=Result(T, E)`, `load.ok($v, _)` binds `$v : T`; any other `out=` is the whole value on `.ok`. So `session := $v` into a slot of another type is **E0201**, and a member call on `$v` answers from `T` as it would on a slot of that type. A `T` the capability's built-in handler does not deliver, such as a `Text` where the request's `decode` is `Decoder.Bytes`, is **E0310**. On `.err`, an effect on a storage / session / indexed capability binds `$e : Text`: those effects deliver the failure's message, also when the `map-request` or a host provider throws ([Storage Effects](./http.md#_6-7-storage-effects)), so `problem := $e` stores it and `$e.message` is **E0108**. Their `out=` must say so — `Result(T, Text)`; any other `E` is **E0306**. `.err` on any other capability is not typed from `out=`: an HTTP handler delivers its `{status, message, body}` record, which an HTTP request effect's `out=` declares as `Result(T, E)` with an `E` assignable to `HttpError` (**E0307** otherwise), and a custom capability's value is its provider's ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)), so reads of `$e` there are not checked. A standard effect answers `Unit` and fails with `{message: Text}`, and its binds have those types ([Standard Library §2.6](./stdlib.md#_2-6-standard-effects)).
+
+> **The second bind is the input the effect was emitted with, and has the type its `in=` declares.** A standard effect's is the `in=` [Standard Library §2.6](./stdlib.md#_2-6-standard-effects) gives it. It is the whole input, not the key a `latest-per-key` policy reads off it. With `effect updateNote … in=Note … policy=latest-per-key($1.id)`, `updateNote.ok(_, $note)` binds `$note : Note`, and the note's id is `$note.id`: `notes.has($note)` on a `Map(NoteId, Note)` is **E0201**, and `$note.idd` is **E0108**. Only an effect whose input is the id itself, `in=NoteId`, binds the id. An emit that passes nothing, of an effect with `in=Unit`, has the input `()`.
+
+> **`$route` is a `Route`, and a panic's `$event` is typed.** In a `route.enter` / `route.leave` / `route.error` reducer, `$route` has the standard `Route` type, as the `route` slot does everywhere ([Routing §3.2](./routing.md#_3-2-current-route-state)). A [prefetch](./routing.md#_3-8-prefetch) target on any other trigger reads it with no declared type, because on its own trigger it is empty. An `app.error` reducer's `$event` is the standard `PanicInfo`, and a `route.error(<pattern>)` reducer's is a `RouteErrorInfo`, the same fields with the `pattern` the reducer names on top ([Lifecycle §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)). So `n := $route.path` into an `Int` slot is **E0201**, and `$event.mesage` is **E0108**. Every other trigger's `$event` has no declared type.
 
 > **In a `fn`, a positional is a parameter.** `$1` is the first parameter and `$2` the second — the same value, with the type the parameter declares — so `fn plus(a: Int, b: Int) -> Int = $1 + $2` is `a + b`. There is one positional per parameter: `$1` in a `fn` with none, or `$2` in a one-parameter `fn`, is an undefined reference (**E0103**). A fragment inside the body binds its own `$1` / `$2`, which shadow the `fn`'s: in `fn dbl(xs: List(Int)) -> List(Int) = $1.map($1 * 2)` the receiver is `xs` and the fragment's `$1` is each element.
 
@@ -591,9 +729,11 @@ reducer editTitle
 
 ### 1.6.7 Scoping and Shadowing
 
-A name declared over one already in scope **shadows** it: every read below the declaration is the inner binding, and the outer one is back once the scope that declared the inner one ends. Every declaring form binds this way — a `let` statement, a `for` bind, a match-arm pattern, and the `let … in` expression ([§1.9](#_1-9-expression-language)).
+A name declared over one already in scope **shadows** it: every read below the declaration is the inner binding, and the outer one is back once the scope that declared the inner one ends. Every declaring form binds this way — a `let` statement, a `for` bind, a match-arm pattern, and the `let … in` expression ([§1.9](#_1-9-expression-language)). A shadowing bind takes its type from its own value only: when that type cannot be decided, a read of it is undecidable, never the type of the slot or binding it shadows.
 
 The scopes are the reducer body and every nested statement body inside it: a `for` body, each branch of an `if`, and each match arm including a catch-all `_`. A binding declared in one of those ends with it.
+
+An expression that binds a name is a scope of its own, wherever it is written: the body of a `let … in`, each arm of a `match` expression — a value's or a tile's — and the body of a tile's `for`. The binding ends with the expression, so a read after it — in a later statement or operand, or in a sibling argument of a tile — is [E0103](./errors.md#e0103-undef-ref-undef-slot). Move the read into the expression. The value a `let … in` binds can instead be bound where both reads see it: with a `let` statement in a reducer; with one `let … in` around both reads in a `fn` or a slot initializer; in a tile, by moving both reads into a tile that declares `in=` and passing it the value. The entries of `app.init` share no expression, so there the read can only move into the `let … in`.
 
 A declaration's own right-hand side is evaluated **before** the name it declares is in scope, so `let n = n + 1` reads the binding it shadows rather than the one being declared.
 
@@ -648,8 +788,9 @@ pattern      ::= identifier
 **`( … )` vs `{ … }` — arguments/children vs props**:
 - `( … )` is the **argument & children list**: positional child tiles (`column(A, B)`), value arguments (`heading("Hi")`), and named arguments (`button(text="Save", onClick=r)`, `input(bind=draft)`). A child tile or another tile call goes **here**.
 - `{ … }` is the **props block**: `key: value` pairs only — style/layout/ARIA props and event-handler bindings (`{pad: "lg", gap: "md"}`, `{todoId: $1}`, `{onClick: r}`). It contains **no tile calls and no children**. Writing a tile call inside `{ … }` (e.g. `link(to="/x") {text("Home")}`) is a parse error.
-- A tile's **label/content** is passed in `( … )`: it is the first **positional** value-arg for the text builtins (`text("Home")`, `heading("Hi")`, `code("…")`) — a named argument is a prop wherever it is written, so `heading(level=2, title)` says `title` and `level` stays a prop — and a **named** arg for `button` (`button(text="Save")`). `link` and `label` take either: their first positional argument (`link("Home", to="/x")`, `label("Name")`), or `text=` when none is written (`link(to="/x", text="Home")`) — so, as for `editable`, `text=` beside a positional argument is never read. (`link` additionally accepts the older `{text: "…"}` prop form, which most existing examples use; all compile to the same node.) An argument written as content that the builtin never reads — a second positional argument, `text=` on a text builtin with no positional one, or `text=` beside a positional one on `link` / `label` / `editable` — is [E0129](./errors.md#e0129-unrendered-arg): `text=` is the label argument of `button` / `link` / `label` / `editable`, and a prop on the text builtins.
-- A positional argument of a builtin other than the value builtins (`text`, `heading`, `markdown`, `code`, `editable`, `label`, `link`, `image`, `icon`) renders only when it is a tile — a `tile-expr` or the name of a defined tile. A value there — `column(text("a"), 42)`, a slot, `column(let x = 42 in Card(x))` — renders nothing and is [E0128](./errors.md#e0128-value-as-child): show it with a tile (`text(n.show)`), write it where it is used, or compute it in a `fn`. Where a value belongs (a value builtin's content, a user tile's input, a named argument) a `let` is a value, and is checked like one. A tile body and a `when` / `if` / `for` / `match` arm are a `tile-expr` themselves, so a `let` there is a parse error.
+- A named argument and a `{ … }` entry of the same name are **one prop**, however it is written: `modal(text("x"), open=false)` and `modal(text("x")) {open: false}` render alike. That holds on every builtin and for every prop it reads — the ones a kind takes for itself (a `modal`'s `open`, a `select`'s `options` and `bind`, a `list`'s `ordered`, a `button`'s `text` and `type`, a `link`'s `prefetch`, …) as much as the common props of [Standard Library §2.3.10](./stdlib.md#_2-3-10-common-specification-of-props) — and `kumiki check` reads the prop the way it renders. When a call writes both, the block's value is the one read. A builtin's content is not a prop: a positional one is read from `( … )` only, and the named argument a value builtin otherwise takes it as is read as a prop is, as the next item says. A `button`'s label is read the same way: on the `button` call itself, its `text` is one prop in either spelling, so `button() {text: "Save"}` shows `Save` as `button(text="Save")` does. A user tile's call site still does not relabel the button the tile renders: with `tile Ghost = button(text="Ghost")`, `Ghost {text: "Other"}` and `Ghost(text="Other")` both show `Ghost` ([§1.7.3](#_1-7-3-event-handler-props)). In a tile-test's `expect` tree the block is not compared, so `kumiki check` reads that tree's props from its named arguments alone ([Testing §8.4](./testing.md#_8-4-tile-snapshot-tests)). A value builtin's named content is the exception, since it is content and not a prop: `label() {text: "A"}` there asserts `text: "A"`, and a block `text` the builtin never reads is E0129 there as `text=` is.
+- A tile's **label/content** is passed in `( … )`: it is the first **positional** value-arg for the text builtins (`text("Home")`, `heading("Hi")`, `code("…")`) — a named argument is a prop wherever it is written, so `heading(level=2, title)` says `title` and `level` stays a prop — and a **named** arg for `button` (`button(text="Save")`). (`button` also accepts `{text: "Save"}` in its props block; both compile to the same node.) `link` and `label` take either: their first positional argument (`link("Home", to="/x")`, `label("Name")`), or `text=` when none is written (`link(to="/x", text="Home")`) — so, as for `editable`, `text=` beside a positional argument is never read. That `text=`, like `image`'s `src=` and `icon`'s `name=`, is one argument with the `{ … }` entry of its name: `label() {text: "Name"}`, `link(to="/x") {text: "Home"}`, `image(alt="Logo") {src: "logo.png"}` and `icon() {name: "plus"}` render as `text=`, `src=` and `name=` do, and when a call writes both, the block's value is the content. An argument written as content that the builtin never reads — a second positional argument, `text=` on a text builtin with no positional one, `text=` beside a positional one on `link` / `label` / `editable`, or any content on an `editable` that has a `bind=`, which shows the slot — is [E0129](./errors.md#e0129-unrendered-arg), whether a `text` among them is written as `text=` or in the block: `text=` is the label argument of `button` / `link` / `label` / `editable`, and a prop on the text builtins.
+- The builtins that render their positional arguments as children are the containers: `page`, `region`, `row`, `column`, `stack`, `overlay`, `grid`, `box`, `card`, `panel`, `scroll`, `form`, `fieldset`, `list`, `list-item`, `table`, `table-head`, `table-body`, `table-row`, `table-cell`, `modal`, `drawer`, `tooltip`, `popover` and `details`. Every other builtin that is not a value builtin (`text`, `heading`, `markdown`, `code`, `editable`, `label`, `link`, `image`, `icon`) renders no positional argument, tile or value — `button`, `input`, `progress`, `divider`, … — so one written there is [E0129](./errors.md#e0129-unrendered-arg), which names what the builtin shows instead (`button(text="Go")`, `progress(value=…)`); a tile goes beside it, in a container. A container's positional argument renders only when it is a tile — a `tile-expr`, or the name of a defined tile, written alone or called (`leaf`, `leaf()`). The name of a tile the program defines is that tile there, whatever its case and whatever else has the name: a slot or a `fn` of the same name, which [E0007](./errors.md#e0007-duplicate-definition) allows since it counts definitions per layer, or a `let` / `for` / `match` binding in scope. So `column(leaf)` beside a `slot leaf` renders the tile, as `column(Leaf)` renders `Leaf`. It is the one place a binding does not shadow a definition ([§1.6.7](#_1-6-7-scoping-and-shadowing)): a value there renders nothing and is E0128 whatever it is, so the tile is the only reading of the name that can hold. The name is the tile called with nothing passed, so a tile that declares `in=` is [E0213](./errors.md#e0213-call-arity-mismatch) there, and its body reads its own scope, as a call's does, not the bindings around the child. Where a value belongs (`text(leaf)`, `Card(leaf)`, a named argument) the name is the value. A value there — `column(text("a"), 42)`, a slot, `column(let x = 42 in Card(x))` — renders nothing and is [E0128](./errors.md#e0128-value-as-child): show it with a tile (`text(n.show)`) or write it where it is used. A `fn` that computes it is called in those same places, since the call is a value too: `column(greeting())` is E0128, where `column(text(greeting()))` and `column(Card(f()))` render. Where a value belongs (a value builtin's content, a user tile's input, a named argument) a `let` is a value, and is checked like one. A tile body and a `when` / `if` / `for` / `match` arm are a `tile-expr` themselves, so a `let` there is a parse error, and a name there is read as a tile call: a value named there — `when(c, total)`, `if c then greeting() else Header`, `for x in xs x` — is E0128 as well. The name of a builtin tile is a value in a container, so `column(divider)` renders nothing and is E0128 (write `divider()`), while in an arm or a body it is read as the call (`when(c, divider)`). A value in scope of the same name is that value in both places ([§1.6.7](#_1-6-7-scoping-and-shadowing)): `for spinner in xs when(c, spinner)` is E0128 too, and `spinner()` is the builtin.
 
 **Semantics of `when(cond, tile)`**:
 - `cond` is true → render `tile`
@@ -657,11 +798,15 @@ pattern      ::= identifier
 - If the parent tile is `column(A, when(c, B), C)`, then with `c=false`, `[A, C]` is rendered
 - Because the runtime skips null/undefined children, `when` is a safe way to produce a "blank"
 
-**Value context vs tile context for `match`**:
-- A `match` **within the positional arguments** of the `text/heading/markdown/label/link/image/icon` builtins is treated as a value expression (`MatchExpr`). Each arm returns a value (Text, Int, etc.)
-- A `match` within any other tile argument (`column`, `row`, `card`, etc.) is treated as a tile expression (`TileMatch`). Each arm returns a tile
+**Value context vs tile context for `if` and `match`**:
+- A tile argument is a tile only as a **positional argument of a builtin that does not read it as content** — every builtin but `text`, `heading`, `markdown`, `code`, `editable`, `label` and `link`. Only a container (`column`, `row`, `card`, `box`, …) renders it; on the others (`button`, `progress`, `image`, …) it is [E0129](./errors.md#e0129-unrendered-arg), tile or value, but it is read as a tile so that any tile parses there. There, `if` and `match` are tile expressions (`TileIf` / `TileMatch`) whose arms return tiles, a builtin's name followed by `(` or `{` is a call to that builtin, and a capitalised name is a user tile — or, where no tile has it, the variant constructor of that name, as the item on constructors below says. Any other lower-cased name followed by `(` parses as an expression there, and in a container it is still the call of the tile the program defines under that name, as the name written alone is, whatever value or `fn` has it too: `column(leaf())` renders `leaf` as `column(Leaf())` renders `Leaf`, `column(needs(n))` passes `n` as the tile's input, and a `fn` of the same name is called only where a value belongs (`text(leaf())`). Only that call form is: a props block or a named argument on it (`leaf() {pad: "lg"}`, `leaf(onClick=r)`) is a parse error, so a tile given those is defined under a capitalised name. A builtin tile's name called there is that builtin's call even where the program defines a tile of the name: with `tile divider` defined, `column(divider)` renders the program's tile and `column(divider())` the builtin. A lower-cased call that names no tile is a value, and in a container is [E0128](./errors.md#e0128-value-as-child).
+- Every other tile argument is a value: the content a value builtin reads from a positional argument, a user tile's input, and **every named argument**, whatever it is called. There, `if` and `match` are value expressions (`IfExpr` / `MatchExpr`) whose arms return values (Text, Int, a variant, …), a call is a call (`Say(label("x"))` passes what the `fn` `label` returns, and a builtin tile's name called where no `fn` has that name is [E0116](./errors.md#e0116-undef-call-undef-variant-undef-qualifier), or [E0236](./errors.md#e0236-tile-as-content) as a value builtin's content), and an expression that starts with a capitalised name is an expression (`selected=All == filter`). The one other shape is [§1.7.3](#_1-7-3-event-handler-props)'s: a capitalised name written as an event handler of a builtin that does not read its positional argument as content is a tile call, and on any tile a handler written in the brace form carrying arguments or props (`Bump {x: 1}`, `Bump(1) {}`) is one too, which is [E0201](./errors.md#e0201-type-mismatch).
+- `when` and `for` have no value form, so they are tiles wherever they are written. Where a value belongs nothing renders one: as a value builtin's content it is [E0236](./errors.md#e0236-tile-as-content), and as a user tile's input or another named argument [E0201](./errors.md#e0201-type-mismatch) (`progress(max=when(c, …))`, `box(header=when(c, …))`), save the exceptions listed there.
+- A capitalised name that no tile has but a variant constructor does — `None`, `Some`, `Ok`, `Err`, or a tag of any other union: the standard library's (`HttpBody`'s `Empty`, `Text`, …), a program `type`'s, or one written inline (`slot mode : Light | Dark`) — is that constructor in a tile position too, a value, bare or applied. So `column(text("a"), None)`, `when(c, Some(1))` and `column(Empty)` render nothing and are [E0128](./errors.md#e0128-value-as-child), as `column(42)` is; show the value with a tile (`text(…)`). In a tile position, a tile the program defines under a tag's name is that tile, and a capitalised name that is neither a tile nor a constructor is [E0105](./errors.md#e0105-undef-tile). A value builtin's content is the other way round: a name there is first the value it names, so a tag wins over a tile of the same name, and is not [E0236](./errors.md#e0236-tile-as-content).
 - Example: `text(match m with | A -> "a" | B -> "b")` ← value match
+- Example: `button(text="Save", disabled=if busy then true else false)`, `Row(if wide then 2 else 1)` ← value if
 - Example: `column(match xs with | Loaded(ys) -> ... | None -> spinner())` ← tile match
+- A value builtin's content is a value, and a tile written there is never rendered: a `when` / `for`, a tile's call, or the name of a tile the program defines (`text(column(…))`, `text(Header)`), as the content, in an arm of a value `if` / `match` (`text(if c then Header else "b")`) or as the body of a `let … in`, is [E0236](./errors.md#e0236-tile-as-content). Write the tile as a child of a container — `column(when(c, …))` — or show a value — `text(x.show)`.
 
 ### 1.7.2 Invariants
 
@@ -683,9 +828,11 @@ button(text="Save", onClick=saveTodo) {todoId: $1}
 
 With `onClick=saveTodo`, the reducer `saveTodo` is called on click. `{todoId: $1}` is delivered to the reducer as `$el.todoId`.
 
-The name is resolved in the reducer namespace and only there, whatever its capitalisation: `onClick=Bump` binds the reducer `Bump`, and a name that names no reducer is [E0102](./errors.md#e0102-undef-reducer) — a tile written there included. What capitalisation decides is the shape the parser gives the name, and nothing else; it is not a way to say which layer is meant. A capitalised name is a *tile call* when it is a named argument of a builtin that takes tiles (`box`, `button`, `input`, `modal`, `form`), and a variant tag everywhere else: in a props block, as a named argument of a value-arg builtin such as `link`, and as a named argument of a user tile.
+A data prop written on a user-tile call site is merged onto the nodes that tile renders at its root, one prop at a time: it replaces the node's prop of the same name, and every prop the call site does not write — each `aria-*` and `data-*` attribute counted on its own — stays as the tile wrote it, in the rendered element and in `$el` alike. So with `tile Ghost = button(text="Ghost", id="three")`, `Ghost {variant: "ghost"}` keeps the id `three` and `ui.click(Ghost#three)` ([§1.6.2](#_1-6-2-selectors)) fires for it, while `Ghost {id: "x"}` and `Ghost(id="x")` replace that id with `x`. The element takes its `id` from the props, so a control that also keeps `id=` on its node follows the call site too: with `tile Field = input(id="name", bind=q)`, `Field {id: "other"}` renders the input as `#other`. What a builtin renders from its own arguments is not a prop and is not merged: `Ghost(text="Other")` and `Ghost {text: "Other"}` still show `Ghost`, and the call site's `text` reaches `$el` alone. The same goes for an input's `value` and `placeholder`. A `bind=` is such an argument too, and a call site has no use for it as data, so one written there is [E0243](./errors.md#e0243-bind-on-no-control).
 
-Because those shapes carry no arguments, the bare name and the argument-less call are one and the same after parsing — `onClick=Bump`, `onClick=Bump()` and `onClick=Bump {}` are the same node, and all three bind the reducer. A value that carries arguments is not a name and is [E0201](./errors.md#e0201-type-mismatch).
+The name is resolved in the reducer namespace and only there, whatever its capitalisation: `onClick=Bump` binds the reducer `Bump`, and a name that names no reducer is [E0102](./errors.md#e0102-undef-reducer) — a tile written there included. What capitalisation decides is the shape the parser gives the name, and nothing else; it is not a way to say which layer is meant. A capitalised name written as an event handler (`onClick=`, `onChange=`, …) is a *tile call* on a builtin that does not read its positional argument as content (`box`, `button`, `check`, `radio`, `column`, `image`, …), and a variant tag everywhere else: in a props block, on a value builtin that reads its content from a positional argument such as `link`, and on a user tile.
+
+Because those shapes carry no arguments, the bare name and the argument-less call are one and the same after parsing — `onClick=Bump`, `onClick=Bump()` and `onClick=Bump {}` are the same node, and all three bind the reducer. That holds on every tile a handler is written on as a named argument: on a value builtin that reads its content from a positional argument and on a user tile, the call form `Bump()` / `Bump {}` (or `Bump() {}`) carrying nothing is the variant tag `Bump` is there. A value that carries arguments or props (`onClick=Some(1)`, `onClick=Bump {x: 1}`) is not a name and is [E0201](./errors.md#e0201-type-mismatch).
 
 ### 1.7.4 Examples
 
@@ -733,6 +880,8 @@ fn-def      ::= 'fn' identifier
 
 fn-param    ::= identifier ':' type-expr
 ```
+
+**A `fn` that leaves out `->` returns the type of its body**, read with each parameter at its declared type. A call to it is checked wherever it lands, as a call to a `fn` declaring that type is: with `fn greeting() = "hello"`, `slot n : Int = greeting()` is [E0201](./errors.md#e0201-type-mismatch), and a member read off the call answers from that type. Two kinds of `fn` without `->` have no result type, and nothing is checked against what a call to them returns, though the call's arguments are still checked against the parameters: one whose body's own type the checker cannot decide — an empty `{}`, or a `fold` from one — and one on a loop of calls, which reaches itself again directly or through other `fn`s ([E0006](./errors.md#e0006-fn-cycle)). Every `fn` on such a loop is without a type unless it declares `->`, whichever of them a call reaches first. A `fn` that calls into a loop from outside it is read from its body like any other, with the loop's `fn`s answering no type.
 
 ### 1.8.3 Invariants
 
@@ -784,6 +933,14 @@ fn normalizeAll(ts: Map(TodoId, Todo)) -> Map(TodoId, Todo)
    = ts.map($2.copy(text=$2.text.trim))
 ```
 
+**A declared `fn` wins over a built-in function of the same name.** A call `name(…)` is to the program's own `fn` when it declares one under that name, and to the [built-in function](./stdlib.md#_2-4-built-in-functions) otherwise. That holds for every built-in a call names without a qualifier: `random`, `fmt`, `panic`, `file-url`, `prefers-dark`, `trace`, and `run-reducer` in a [property-test invariant](./testing.md#_8-3-property-tests). `now` is a reserved word, so no `fn` can be named it. With the `fn` declared, every call of the name is checked against the `fn`'s signature and runs its body: in a tile, a reducer, another `fn`, a test body, and a fragment position that names the `fn` ([§1.8.6](#_1-8-6-partial-application-and-higher-order-functions)). The chained spelling `….run-reducer(r)` stops being the built-in too, and is a method nothing has ([E0801](./errors.md#e0801-unimplemented-method)). Apart from the reducer statement below, the built-in is then out of that program's reach, so a program that needs both gives its `fn` another name.
+
+An effect or a type is different. The runtime supplies the values of a standard effect or type itself, so a program's declaration under that name cannot take effect the way a `fn`'s does. A built-in function is the compiler's to check and to lower, so it can honour the declaration, and a built-in added later cannot break a program that already has a `fn` of that name.
+
+**A binding of the same name does not hide a `fn` either.** Inside `for tag in names`, a match arm's `Some(tag)`, a `let tag`, or a parameter `tag`, a call `tag(…)` is still to the `fn` `tag`, since a binding holds a value and no value can be called. The name without parentheses is the binding, in a fragment position too: there `xs.map(tag)` maps each element to the binding's value.
+
+`panic(message)` written on its own as a reducer statement is the statement form rather than a call, since a `fn`'s value would have nowhere to go there. It stops the reducer whatever the program declares.
+
 ### 1.8.6 Partial Application and Higher-Order Functions
 
 Since there are no lambdas, passing higher-order functions uses either a "fn name" or an "expression fragment":
@@ -802,6 +959,37 @@ items.filter(isActiveOnly)
 ```
 
 A fn name in a fragment position is the call the method makes with the fragment's positionals: `items.map(double)` is `items.map(double($1))`, and `xs.fold(0, add)` is `xs.fold(0, add($1, $2))`. It is the **only** position a bare fn name is right — a fn is not a value, so `label` written where a value goes is [E0127](./errors.md#e0127-fn-as-value), and the call is `label()`. The positions, and how many positionals each binds, are listed under E0127.
+
+**The type of each positional** is what the method hands the fragment, read off the receiver's type, or, for `fold`'s accumulator, off the init's type and the fragment's result type:
+
+| Method | Receiver | `$1` | `$2` |
+|---|---|---|---|
+| `filter`, `map`, `find`, `sort-by` | `List(T)` | the element, `T` | — |
+| `filter`, `map` | `Option(T)` | the value, `T` | — |
+| `map` | `Result(T, E)` | the `Ok` value, `T` | — |
+| `filter`, `map` | `Map(K, V)` | the key, `K` | the value, `V` |
+| `filter` | `Set(T)` | the member, `T` | — |
+| `fold(init, f)` | `List(T)` | the accumulator, the wider of the init's type and `f`'s result | the element, `T` |
+| `flat-map` | `Option(T)`, `Result(T, E)` | the value, `T` | — |
+| `update(k, f)` | `Map(K, V)` | the current value, `V` | — |
+| `map-err` | `Result(T, E)` | the error, `E` | — |
+
+Under `filter`, `map`, `find` and `sort-by`, a `T` that is a `Tuple(A, B)` — what `.entries` produces — is taken apart: `$1` is `A` and `$2` is `B` ([Stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)). A `Set`'s member is not: it is `$1` whole, as a `Map`'s key is. A positional is checked like any value of its type, and a fn name is checked as the call it stands for: with `fn loud(t: Text)`, `xs.map(loud($1))` over a `List(Int)` is [E0201](./errors.md#e0201-type-mismatch), and so is `xs.map(loud)`. `xs.fold(0, f)` checks `f`'s first parameter against the accumulator and its second against the element. The accumulator's type is the wider of the init's type and the fragment's result type — the one the other is assignable to, and the init's when each is assignable to the other, unless the result fills a `?` the init's type leaves (`[]` is a `List(?)`, `None` an `Option(?)`), where it is the result's — and `$1` has it at every step: over a `List(Float)`, `ps.fold(0, $1 + $2)` has a `Float` accumulator, an `Int` widening to a `Float`; [Stdlib §2.2.3](./stdlib.md#_2-2-3-list-t) says how far a widening goes. Where neither fits the other, the accumulator has the init's type and the fragment is [E0201](./errors.md#e0201-type-mismatch), reported at the fragment, or at the `fn`'s name when it is named bare: from an `Int` init, both `xs.fold(0, $1.show)` and `xs.fold(0, f)` with `fn f(acc: Int, x: Int) -> Text` are E0201. A fragment whose result type the checker cannot decide is checked against nothing, so a later step can still be handed another type: `xs.fold(0, [$1].fold({}, $2.show))` passes, since a `fold` from `{}` has no type.
+
+A positional whose type the checker cannot decide has none, and nothing is checked against it: over a receiver whose type is not decided (a type parameter, the result of a `fn` with no `->` whose body's type is not decided), for a `Map` key or a `Set` member that does not read back as its type — a `Bytes` one, or one whose type is a type parameter, is handed over as the string it is stored under — and for the accumulator of a `fold` whose init has no type of its own — `{}`, which is both the empty Map and the empty Set.
+
+**The type of the call** is built from the receiver's type and the fragment's result. `map` answers the receiver's container with the result where the value the fragment replaces was. Each answers:
+
+| Call | Receiver | Its type |
+|---|---|---|
+| `map(f)` | `List(T)`, `Option(T)` | `List(R)`, `Option(R)`, for `f`'s result `R` |
+| `map(f)` | `Result(T, E)`, `Map(K, V)` | `Result(R, E)`, `Map(K, R)` |
+| `map-err(f)` | `Result(T, E)` | `Result(T, R)` |
+| `flat-map(f)` | `Option(T)`, `Result(T, E)` | the container `f` answers, `Option(R)` or `Result(R, E)` |
+| `fold(init, f)` | `List(T)` | the accumulator's type |
+| `zip(other)` | `List(T)` | `List(Tuple(T, U))`, for an `other` that is a `List(U)` |
+
+So the call is held to the place it lands in, and a member chained after it to the type it has. Into a `List(Int)` slot, `xs.map($1.show)` is [E0201](./errors.md#e0201-type-mismatch) at `$1.show`, where the answer is written, and `xs.zip(ts)` is E0201 at the call; `xs.map($1 * 2).push("w")` is E0201 at `"w"`. A fragment of `map`, `map-err` or `flat-map` whose result type the checker cannot decide leaves a `?` in its place: the call is still a `List`, an `Option`, a `Result` or a `Map`. So does an `other` of `zip` whose type it cannot decide; one it knows to be no `List` is E0201 at the argument, as in `xs.zip(5)`. A `fold` has the accumulator's type only where its fragment is known to answer it: a `fold` from `{}`, one whose fragment's result type the checker cannot decide, and one whose fragment is itself reported have no type, so `xs.fold(0, [$1].fold({}, $2.show))` lands in a `Text` as in an `Int`. Over a program's own union that reads as an `Option` or a `Result` ([Stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)), `flat-map` answers the union, and `map` and `map-err` answer the `Option` or `Result` it reads as. What `map` and `map-err` build is a `Some`, a `None`, an `Ok` or an `Err`, so it is a value of each union with those variants too, as the variant written out is: over `type Pick = Some(Int) | None`, `pick.map($1 + 1)` lands in an `Option(Int)` and in a `Pick`. What a `fold` answers is its init or an answer of its fragment, so it is a value of each union that holds every variant either is written as: `xs.fold(None, Some($2))` lands in a `Pick`, and is E0201 into a `type Slot = Some(Int) | Nope`, which has no `None`. What a call answers on a receiver that leaves a type open ([Stdlib §2.2](./stdlib.md#_2-2-collection-methods)) is the receiver's value or one the call places beside it, and lands the same way: where `o` is a `None`, `o.or(Some(1))` lands in a `Pick`, and is E0201 into a `Slot`.
 
 ---
 
@@ -826,14 +1014,15 @@ expr        ::= literal
 
 call        ::= qname '(' (expr (',' expr)*)? ')'
 record-lit  ::= '{' (field-init (',' field-init)*)? '}'
-field-init  ::= identifier '=' expr | identifier
+field-init  ::= field-name ('=' | ':') expr | field-name
+field-name  ::= identifier | reserved-word     ; §1.2.2, except true / false / now / null
 collection-lit ::= '[' (expr (',' expr)*)? ']'
                  | '{' (entry (',' entry)*)? '}'
 entry       ::= expr ':' expr
 
 match-arm   ::= '|' pattern '->' expr
 pattern     ::= identifier                            ; a union variant, or a binding name
-              | identifier '(' bind (',' bind)* ')'   ; variant with payload binds
+              | identifier '(' bind (',' bind)* ')'   ; variant; each bind takes any payload
               | '(' pattern (',' pattern)* ')'        ; tuple
               | '_'                                   ; wildcard
 
@@ -843,16 +1032,38 @@ binop       ::= '+' | '-' | '*' | '/' | '%'
 unop        ::= '-' | '!'
 ```
 
-An `if` and a `match` evaluate to one of their branches, so **every branch has to fit where the expression lands**. `p := match ou with | Some(id) -> id | None -> p` is [E0201](./errors.md#e0201-type-mismatch) at the `Some` arm when `ou` is an `Option(UserId)` and `p` a `PostId` — each arm is read with the types its pattern binds, exactly as `p := ou.get-or(p)` is. Where nothing declares a type (a `let`, an operand), the expression has its branches' common type. When the branches disagree, that is the base they share, with the nominal dropped: a `UserId` branch beside a `PostId` branch gives `Text`. The expression has no type, and nothing is reported against it, only when the branches share no base or one branch's type cannot be decided.
+**A `{ … }` literal is a record when its first key is a field name, and a Map otherwise.** A field name is an identifier or any reserved word except the four that are an expression on their own — the values `true`, `false` and `now`, and `null`, which is no value at all — so `{type: ui.click, target: Go}` and `{for: "name"}` are records. Those four are keys. `{true: "on", false: "off"}` is a `Map(Bool, Text)`, the same Map `{(true): "on", false: "off"}` writes, and `{now: "start"}` is a `Map(Time, Text)`. `{null: 1}` is a Map too, and its key is [E0235](./errors.md#e0235-null-value). Any other first key — a string, a number, `Some(1)`, a name in parentheses `(k)` — makes the literal a Map as well. The first key decides for the whole literal: `{a: 1, true: 2}` is a parse error at `true`, which is a value, not a record field name. `{true}` and `{true = 1}` are the same parse error: a Map key is followed by `:`, so a `true` followed by `,`, `=` or `}` stands where a field name goes. A `null` in any of these places is a parse error too, and its message says `null` is not a value either.
+
+An `if` and a `match` evaluate to one of their branches, so **every branch has to fit where the expression lands**. `p := match ou with | Some(id) -> id | None -> p` is [E0201](./errors.md#e0201-type-mismatch) at the `Some` arm when `ou` is an `Option(UserId)` and `p` a `PostId` — each arm is read with the types its pattern binds, exactly as `p := ou.get-or(p)` is. Where nothing declares a type (a `let`, an operand), the expression has its branches' common type. When the branches disagree, that is the base they share, with the nominal dropped: a `UserId` branch beside a `PostId` branch gives `Text`. An `Int` branch beside a `Float` one gives `Float`, the type an `Int` widens to, as `1 + 1.5` is a `Float`. A `List` literal's elements, and a `Map` literal's keys and its values, meet the same way: `[1, 1.5]` is a `List(Float)`. A branch that leaves a `?` open meets one that decides it as the decided type, whichever is written first: `if b then None else Some(1.5)` and `if b then Some(1.5) else None` are both `Option(Float)`, and `[None, Some(1.5)]` is a `List(Option(Float))`. A branch written as a tag that a union of the program's own holds is that union's value too ([§1.3.2](#_1-3-2-built-in-generic-types)), so beside branches holding that union's values it meets them as that union: with `pick` a `Pick` (`type Pick = Some(Int) | None`), `if b then pick else None` and `if b then None else pick` are both `Pick`, and `[None, pick]` is a `List(Pick)`. Where every branch is written as a tag, there or inside a record or a container, the value is each union's that holds all of those tags: `if b then {at: Some(1)} else {at: None}` is a value of `{at: Pick}`, and not of a record whose union has no `None`. The `if` then has `Pick`'s members, so `(if b then pick else None).get-or(7, 9)` is [E0213](./errors.md#e0213-call-arity-mismatch) as `pick.get-or(7, 9)` is. A branch holding an `Option(Int)` written as no tag, such as an `Option(Int)` slot, shares no base with `pick`. A generic union's parameter that its values leave open is what the tags written beside them make it: with `type Tri(T) = Some(T) | None | Other`, `if b then Other else Some(1)` is a `Tri(Int)`, and `[Other, Some(1), Some("x")]` and `[Other, None]`, whose tags make the parameter two types that do not join or nothing, have no element type. The expression has no type, and nothing is reported against it, only when the branches share no base or one branch's type cannot be decided.
+
+A `let x = v in body` evaluates to its body, read with `x` bound to `v`'s type, so the body is what lands where the expression is written: `fn label(n: Int) -> Text = let m = n + 1 in m` is [E0201](./errors.md#e0201-type-mismatch) at `m`, and `… in m.show` checks. Where nothing declares a type, the expression has its body's type, and a member read off it is that type's member: `(let b = box in b).size` on a record with a `size` field reads the field.
+
+Since a `match` evaluates to one of its arms, it needs **an arm for every value of the scrutinee's type**: each variant of a union (`None` and `Some` of an `Option`, `Ok` and `Err` of a `Result`) and each combination of a tuple's items. A variant pattern's binds take any payload, so `Some(v)` covers every `Some`; `_` and a name cover everything. `Bool`, `Int`, `Text`, records and lists have no variants to name and there are no literal patterns ([§1.9.1](#_1-9-1-prohibitions)), so `_` or a name is what covers them. A `match` whose arms leave a value out is [E0227](./errors.md#e0227-non-exhaustive-match), which names each value as the pattern that would match it (`Blue`, `None`, `(Some(_), Green)`). Where the scrutinee's type cannot be decided, for example `$el`, whose props the checker does not type, or the result of a `fold` from `{}`, a value no arm matches is a **panic** ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)). In a reducer, its writes roll back and `app.error` runs. During a render, the nearest `error-boundary` takes it; with none, the app shows the panic in place of the page, and `app.error` does not run. A value `match` never evaluates to anything but one of its arms.
+
+**A payload position only binds.** `Wrap(c)` matches every `Wrap` and names its payload `c`; a variant written there, `Wrap(Red)`, would be one more name and match every `Wrap` too, so a bind that starts with a capital letter is [E0130](./errors.md#e0130-capitalised-bind). Tell a payload's variants apart with a `match` on the bind, in parentheses where another arm follows it. The items of a tuple are patterns of their own, so a tuple tells several payloads apart at once:
+
+```kumiki snippet
+match w with
+  | Wrap(c) -> (match c with | Red -> "red" | _ -> "another color")
+  | Empty   -> "empty"
+
+match p with
+  | Both(a, b) -> (match (a, b) with | (Red, Red) -> "both red" | _ -> "not both red")
+  | Neither    -> "neither"
+```
+
+A `match` statement in a reducer body ([§1.6.1](#_1-6-1-syntax)) and a `match` in tile position ([§1.7.1](#_1-7-1-syntax)) are not values, and are not held to this: a statement `match` that no arm matches runs none of its arms, as an `if` statement without `else` runs nothing on a false condition, and a tile `match` that no arm matches renders an empty `text`.
+
+**A `match` that ends an arm takes every arm written after it.** Its arms go on for as long as a `|` follows, and the layout does not end them: line breaks and indentation are not read. In `match x with | Red -> match y with | Small -> 1 | Large -> 2 | _ -> 3`, `| _ -> 3` is the third arm of `match y`, and `match x` has the one arm `Red`. The same holds wherever the inner `match` is the last thing written in the arm, for example the right operand of an operator, the operand of a prefix `-` or `!`, an `else` branch, the `then` of an `if` statement without `else`, a `let … in` body, the body of a `for` written without braces, the right-hand side of a statement (`n := match …`, `let v = match …`), or the last statement of an arm. To give the arms after it to the outer `match`, close the inner one off before them. As a value, put it in parentheses: `| Red -> (match y with | Small -> 1 | Large -> 2) | _ -> 3`. As a statement, put the arm's statements in braces, ending with the inner `match`: `| Red -> { m := 0  match s with | Small -> n := 1 | Large -> n := 2 } | _ -> n := 3`. Braces open a block only at the start of an arm's body, so they go around all of its statements, not the inner `match` alone. A tile has no parentheses, so move the inner `match` into a tile of its own and name that tile in the arm. An arm the inner `match` takes after its arms above already match every value can never be reached, and `check` warns at the first such arm ([W0219](./errors.md#w0219-unreachable-nested-arm-warning) says when). A value `match` that this leaves without an arm for some of its values is [E0227](./errors.md#e0227-non-exhaustive-match), and its message then says that the `match` ending its last arm takes the arms written after it.
 
 ### 1.9.1 Prohibitions
 
 - **Lambda expressions prohibited**
 - **`try/catch` prohibited**
-- **`null` / `undefined` prohibited**
+- **`null` / `undefined` prohibited** — `null` is [E0235](./errors.md#e0235-null-value); a value that may be absent is an `Option`
 - **`while` loops prohibited**
 - **Assignment expressions prohibited** (`:=` is a statement and cannot be used within an expression)
-- **Literal patterns prohibited.** A `match` pattern is a union variant, `Variant(binds)`, a tuple, or `_` — **only**. Patterns matching against a literal value (`match s with | "Overdue" -> … | "Today" -> …`, or numeric/bool literals) are **not supported** and fail to parse. `match` is for destructuring a *union/variant*, not for branching on a `Text`/`Int`/`Bool` value. To branch on a value, use `if/else` (or chained `if`), or model the cases as a union type and match on that:
+- **Literal patterns prohibited.** A `match` pattern is a union variant, `Variant(binds)`, a tuple, a binding name, or `_` — **only**. Patterns matching against a literal value (`match s with | "Overdue" -> … | "Today" -> …`, or numeric/bool literals) are **not supported** and fail to parse. `match` is for destructuring a *union/variant*, not for branching on a `Text`/`Int`/`Bool` value. To branch on a value, use `if/else` (or chained `if`), or model the cases as a union type and match on that:
 
 ```kumiki snippet
 # ❌ literal patterns — not supported
@@ -907,9 +1118,15 @@ identity it could mean to compare: two Lists, tuples, records, Maps or variants
 are equal when what they hold is equal, all the way down — `xs == []` on an empty
 list, `(0, 0) == (0, 0)` and `Some({x: 1}) == Some({x: 1})` are `true`,
 `[1, 2] == [2, 1]` is `false`. A record's fields and a Map's entries compare
-regardless of the order they were written in. `!=` is the negation. `List.contains`
-and `List.unique` ask the same question ([stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)),
-and so do the test layer's comparisons. A `Set` compares as the keys it is stored
+regardless of the order they were written in. `NaN` is `==` to nothing, itself
+included, and so is a value that holds one, however deep, in a field, an
+element, a payload or a `Map`'s value: on a slot `s` holding `{k: 0.0 / 0.0}`,
+`s == s` is `false`, as `s.k == s.k` is. A `NaN` in a `Map`'s key compares as
+the key it is stored under, so a `Map` keyed by `0.0 / 0.0` is `==` to itself.
+`!=` is the negation. `List.contains` and `List.unique` ask the same question
+([stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)). The test layer's comparisons ask
+it too, except that a test takes `NaN` as the same as `NaN`
+([testing.md §8.2.2](./testing.md#_8-2-2-wildcards)). A `Set` compares as the keys it is stored
 under ([stdlib §2.2.2](./stdlib.md#_2-2-2-set-t)), which depends on how the Set was
 built, so equality over Sets is not a rule a program may rely on.
 
@@ -938,6 +1155,24 @@ the reading every rule in the check keeps.
 `EffectId` is outside this table: only `==` and `!=` apply to it
 ([E0204](./errors.md#e0204-effect-id-misuse)).
 
+`Decoder` is outside it too: no operator applies to a `Decoder`, nor `==` and
+`!=` to a value that holds one. A `Decoder.Json(T)` is its `T`'s check, the same
+function for the same `T`, and the `"json"` sentinel for every argument that
+names no type, so `Decoder.Json("a") == Decoder.Json("b")` would be `true` and
+`Decoder.Json(Int) == Decoder.Json(Text)` `false`. Each
+is [E0201](./errors.md#e0201-type-mismatch): `d == Decoder.Text` is
+`Operator "==" cannot compare Decoder with Decoder: a Decoder has no equality`,
+and on a `{d: Decoder}` the message names the type that holds it. Ask an
+`Option(Decoder)` `.is-some` or `.is-none`, and a `List(Decoder)` `.is-empty`.
+`List.contains` and `List.unique` compare elements as `==` does, so on a
+`List` whose element type is or holds a `Decoder` each is E0201 too:
+`ds.contains(d)` is
+`".contains" cannot compare elements of type Decoder: a Decoder has no equality`.
+A `Set`'s and a `Map`'s members compare keys, and no key type holds a
+`Decoder`: one written is [E0204](./errors.md#e0204-effect-id-misuse), and so
+is a Map literal keyed by one, such as `{Decoder.Text: 1}`
+([stdlib §2.2.2](./stdlib.md#_2-2-2-set-t)).
+
 ---
 
 ## 1.10 Namespaces and Reference Resolution
@@ -945,7 +1180,7 @@ the reading every rule in the check keeps.
 - **A flat global namespace**
 - A separate namespace per layer
 - References are **written by name** and resolved to a content-hash when stored in the CRDT graph
-- Rename = a CRDT op that creates a different hash under the new name and updates references
+- Rename = a CRDT op that gives a definition a new name and updates the references to it. The hash of the definition, and of every definition referencing it, stays the same
 
 → [AI Editing](./ai-edit.md)
 
@@ -980,7 +1215,8 @@ app-def    ::= 'app' identifier
 route-map  ::= '{' route-entry (',' route-entry)* '}'
 route-entry ::= string '->' identifier        ; to a tile name
               | string '->>' string           ; static redirect
-emit-list  ::= effect-call (',' effect-call)*
+emit-list  ::= (effect-call (',' effect-call)*)?
+effect-call ::= identifier '(' (expr (',' expr)*)? ')'   ; as after `emit`, whatever the case of the name
 ```
 
 → [Routing](./routing.md), [HTTP / Storage](./http.md)
@@ -993,6 +1229,8 @@ app TodoApp
     theme  = DefaultTheme
 ```
 
+An `init` entry calls an effect whatever the case of its name: `init = [Audit(n)]` calls the effect `Audit`, as `emit Audit(n)` does, rather than building a variant, and `Audit()` calls one whose `in=` is `Unit`. A name written bare, `Audit` or `loadTodos`, is no call ([E0104](./errors.md#e0104-undef-effect-init-not-effect-call)).
+
 ### 1.12.1 When `init` arguments are evaluated
 
 An `init` entry is an effect call, and its arguments are ordinary expressions — a slot reference included. They are evaluated **once**, when the app object is constructed, and the resulting values are never re-read: a later change to a slot is not reflected in an argument already captured.
@@ -1004,6 +1242,8 @@ The restriction is on what an argument **reaches**, not on how it is written: `i
 `now` is available and is captured the same way: it evaluates to the moment the app object was built, not to the moment the effect runs. An entry that needs the time of its own dispatch should take it in the reducer that handles the result.
 
 There is no reducer around these arguments either, so an `emit` expression is not available in one ([E0305](./errors.md#e0305-fn-impurity)): the entry itself is the dispatch.
+
+An argument that panics does not stop the app object from being built: the entry holds the panic in its arguments' place, and the mount reports it where it would dispatch the entry, as it reports a panic in the entry's `latest-per-key` key ([HTTP §6.4](./http.md#_6-4-cancellation)) — to `console.error` and to `app.error` under `category: "effect"` with `location` `effect "<name>"`, and with an `episode-id` that is `None` unless the host's episode logger has an episode open as the mount runs ([Lifecycle §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)). That entry's request does not run; the other entries are still dispatched, and the app mounts. `renderToString` reports it the same way and records it as a `panic` step in the bootstrap episode, and the mount that hydrates the page, which runs no `app.init`, does not report it again.
 
 ---
 
@@ -1032,7 +1272,10 @@ fn current() = todos                          # receive it via a fn argument
 reducer r on=ui.change(input[type=file]) do= ...   # write it by tile name
 
 # ❌ literal match pattern
-match status with | "open" -> ... | "closed" -> ...   # patterns are variant/_ only; use if/else or a union (Prohibitions)
+match status with | "open" -> ... | "closed" -> ...   # a pattern is a variant, Variant(binds), a tuple, a binding name or _; use if/else or a union (Prohibitions)
+
+# ❌ a match with no arms
+tile Width = match size with                          # every match takes one `| pattern -> …` arm or more, in every position: a parse error at the `match`
 
 # ❌ $1 in a tile with no in=
 tile Row = card(text(issues[$1].title))               # E0103: declare `tile Row in=IssueId = …` (Positional Binding / Examples)

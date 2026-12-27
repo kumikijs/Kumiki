@@ -4,13 +4,14 @@ English · [日本語](./README.ja.md)
 
 Minimal examples, one feature per file. Each file is a self-contained, working Kumiki app, with parsing, type checking, and build verified in CI.
 
-The tables below are a curated tour grouped by topic, not a directory listing. The complete list of what ships here is the examples table in the [spec index](../../../docs/spec/index.md), which CI keeps in exact step with the files on disk.
+The tables below are a curated tour grouped by topic, not a directory listing. The complete list of the examples here is the examples table in the [spec index](../../../docs/spec/index.md). The docs build, which CI runs, fails when that table does not list exactly the `.kumiki` files, and program directories, in `packages/examples/features/`.
 
 ## Language core
 
 | Example | Contents |
 |---|---|
 | [01-slot-and-reducer](./01-slot-and-reducer.kumiki) | The basic cycle of slot (state) + reducer (update) + tile (render) |
+| [307-multi-subscribe](./307-multi-subscribe.kumiki) | two reducers on one event both fire, in definition order: the second reads what the first wrote |
 | [02-nominal-type](./02-nominal-type.kumiki) | nominal types and `between` refinement |
 | [91-conjoined-refinements](./91-conjoined-refinements.kumiki) | several `where` predicates on one type, and which one a rejection names |
 | [103-generic-alias-refinement](./103-generic-alias-refinement.kumiki) | a `where` on a generic alias (`type NonEmpty(T) = T where nonempty`) gates the slot, with its argument's predicates first |
@@ -19,6 +20,7 @@ The tables below are a curated tour grouped by topic, not a directory listing. T
 | [04-record-and-copy](./04-record-and-copy.kumiki) | record types and `.copy(field=value)` immutable update |
 | [05-pure-fn](./05-pure-fn.kumiki) | pure functions `fn` (don't read slots) |
 | [06-if-expression](./06-if-expression.kumiki) | `if ... then ... else` as a value |
+| [453-program-in-several-files](./453-program-in-several-files.kumiki) | a directory whose name ends in `.kumiki` is one program: its files share one namespace, with no imports |
 
 ## Collections and standard library
 
@@ -55,6 +57,7 @@ The tables below are a curated tour grouped by topic, not a directory listing. T
 | [23-lifecycle-route-enter](./23-lifecycle-route-enter.kumiki) | `app.start` / `route.enter` |
 | [92-outlet-error-boundary](./92-outlet-error-boundary.kumiki) | an `error-boundary` on a `sub-routes` shell covering the child in its `route-outlet`, and a child's own boundary winning |
 | [93-panic-info](./93-panic-info.kumiki) | every field of `PanicInfo` read from an `error-boundary` fallback and from an `app.error` reducer, side by side |
+| [306-app-meta-analytics](./306-app-meta-analytics.kumiki) | `app.meta` head metadata applied at mount, and `app.analytics` as the default sink for `analytics.send` |
 | [46-stdlib-paren-methods](./46-stdlib-paren-methods.kumiki) | paren-form stdlib methods (`is-ok()` / `values()` / `lower()` / `sort()` etc.) + `Bytes.from-text/base64/bytes` constructors |
 | [61-reserved-identifier-names](./61-reserved-identifier-names.kumiki) | names that are JS reserved words (`new` / `class` / `var`) or look like runtime internals (`_live` / `_s`) |
 | [62-conditional-inline-tile-handlers](./62-conditional-inline-tile-handlers.kumiki) | a conditional swapping two inline tiles that differ only in their handler |
@@ -67,6 +70,7 @@ The tables below are a curated tour grouped by topic, not a directory listing. T
 | [133-typed-input-bind](./133-typed-input-bind.kumiki) | an `input` bound to an `Int` / `Float` / `Time` slot reads its text as that type, and refuses text that is none |
 | [134-record-field-bind](./134-record-field-bind.kumiki) | a `bind` into one field of a record slot is judged at that field, so a failing sibling does not refuse it |
 | [135-form-submit-gate](./135-form-submit-gate.kumiki) | a form submits only while every field bound inside it shows a valid value — a failing default or a refused edit holds it back |
+| [308-signup-form](./308-signup-form.kumiki) | a signup form validated by its record type: refinements on the fields, `error(field=…)` per field, and a reducer that only ever reads a valid record |
 | [136-submit-button-click](./136-submit-button-click.kumiki) | a submit button with a click reducer runs it and still submits its form; `type="button"` is what keeps a button from submitting |
 | [64-init-slot-argument](./64-init-slot-argument.kumiki) | `app.init` firing an effect with a slot reference as its argument |
 | [65-prefers-dark](./65-prefers-dark.kumiki) | following the OS colour scheme with `prefers-dark()` |

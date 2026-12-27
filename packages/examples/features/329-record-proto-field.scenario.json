@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {
+      "label": "the initial value holds __proto__ as a field",
+      "expect": {
+        "noErrors": true,
+        "state": { "r": { "__proto__": 7, "n": 1 } },
+        "domIncludes": ["proto: 7", "r: {__proto__: 7, n: 1}", "same: false"]
+      }
+    },
+    {
+      "label": "Write's literal holds it too, and == compares it",
+      "do": { "clickText": "Write" },
+      "expect": {
+        "noErrors": true,
+        "state": { "r": { "__proto__": 8, "n": 1 } },
+        "domIncludes": ["proto: 8", "r: {__proto__: 8, n: 1}", "same: true"]
+      }
+    }
+  ]
+}

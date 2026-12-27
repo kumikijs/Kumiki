@@ -1,4 +1,9 @@
 # Feature: select dropdown bound to a slot, with typed options.
+#
+# Choosing an option writes its `value` to the slot unchanged, so each option's
+# `value` is held to the slot's type. With `size : Size`, this is E0201 at "S":
+#
+#   select(bind=size, options=[{label: "Small", value: "S"}])   # Expected Size but got Text
 
 type Size = S | M | L
 
@@ -9,7 +14,7 @@ fn sizeOptions() -> List({label: Text, value: Size})
       {label: "Medium", value: M},
       {label: "Large",  value: L}]
 
-tile SizeSelect = select(bind=size, options=sizeOptions(), placeholder="Pick a size")
+tile SizeSelect = select(bind=size, options=sizeOptions(), placeholder="Pick a size", aria-label="Size")
 tile App = column(
              SizeSelect,
              text("chosen: " + size.show))
@@ -17,5 +22,5 @@ tile App = column(
 
 app SelectFeature
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

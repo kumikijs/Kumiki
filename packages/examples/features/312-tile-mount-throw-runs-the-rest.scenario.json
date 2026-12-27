@@ -1,0 +1,29 @@
+{
+  "steps": [
+    {
+      "label": "nothing has mounted or left but Closed at mount",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "open": false,
+          "seen": ""
+        },
+        "domIncludes": ["closed", "seen="]
+      }
+    },
+    {
+      "label": "Open runs the render's three reducers in tree order, mounts before the unmount",
+      "do": {
+        "click": "#open"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "open": true,
+          "seen": "First Second -Closed "
+        },
+        "domIncludes": ["first", "second", "seen=First Second -Closed "]
+      }
+    }
+  ]
+}

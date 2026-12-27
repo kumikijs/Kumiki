@@ -1,22 +1,6 @@
-// A `Set` is stored as `{ [key]: true }` and a `Map` as a plain object, so at
-// runtime their keys are JavaScript object keys — strings. The members that
-// hand keys back (`Set(T).to-list`, `Map(K, V).keys`, `Map(K, V).entries`, and
-// `Map(K, V).filter`, whose predicate is given each key as `$1`; stdlib.md
-// §2.2.1 / §2.2.2) are told by the checker how the declared key type is
-// represented, and codegen passes that along. Without it a `Set(Int)` read
-// back `["7", "8"]` under a `List(Int)` type.
-//
-// What is pinned here is the decision — the `keyKind` the checker records on
-// the reader for each declared key type and for each place a receiver's type
-// can come from — plus one lowering per helper, to show the decision reaches
-// the emitted call. The runtime's side is in `packages/runtime/test/stdlib.test.ts`,
-// and example 102 runs the two together.
-
 import { check, compile, type Expr, lex, parse } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
-
-const app = (defs: string): string =>
-  `${defs}\ntile Btn = button(text="go")\ntile App = column(Btn)\napp A\n    caps   = []\n    routes = {"/" -> App, "/404" -> App}\n    init   = []`;
+import { withButtonApp } from "./helpers/programs.ts";
 
 /** An initial value a slot of `type` accepts, so the case checks clean. */
 const emptyOf = (type: string): string =>
@@ -27,7 +11,7 @@ type Reader = Extract<Expr, { kind: "FieldAccess" } | { kind: "MethodCall" }>;
 
 /** Every reader node in the checked program, a receiver before a fragment argument. */
 function readersOf(defs: string): Reader[] {
-  const program = parse(lex(app(defs)));
+  const program = parse(lex(withButtonApp(defs)));
   const errors = check(program).filter((e) => e.severity !== "warning");
   if (errors.length > 0) throw new Error(errors.map((e) => `${e.code} ${e.message}`).join("\n"));
   const found: Reader[] = [];
@@ -46,15 +30,10 @@ function readersOf(defs: string): Reader[] {
   return found;
 }
 
-/**
- * The kind recorded on the last reader of a reducer that writes `rhs` into
- * `res` — the one inside the fragment when the receiver is a reader too, as in
- * `m.entries.map($2.to-list)`.
- */
 function kindOf(decls: string, resType: string, rhs: string): string | undefined {
   const last = readersOf(`${decls}
 slot res : ${resType} = ${emptyOf(resType)}
-reducer act on=ui.click(Btn)
+reducer act on=ui.click(B)
     do= res := ${rhs}`).at(-1);
   if (!last) throw new Error(`no reader in ${rhs}`);
   return last.keyKind;
@@ -78,8 +57,14 @@ describe("a reader of a numeric key records number", () => {
     expect(kindOf(`slot m : Map(Int, Text) = {}`, resType, rhs)).toBe("number");
   });
 
-  // The kind is the key type's *representation*, so a name over a number
-  // reads a number back — followed through the nominal and the refinement.
+  // A Set's `filter` hands its predicate each element as an `[element, true]` entry.
+  it.each([
+    ["Set(Int)", "st.filter($1 > 1)"],
+    ["Set(Time)", 'st.filter($1.format("yyyy") == "2026")'],
+  ])("%s / %s", (setType, rhs) => {
+    expect(kindOf(`slot st : ${setType} = {}`, setType, rhs)).toBe("number");
+  });
+
   it("follows a nominal over Int", () => {
     const decls = `type TaskId = nominal Int\nslot st : Set(TaskId) = {}`;
     expect(kindOf(decls, "List(TaskId)", "st.to-list")).toBe("number");
@@ -103,8 +88,6 @@ describe("a reader of a Bool key records bool", () => {
 });
 
 describe("a reader of a structured key records value", () => {
-  // A record, a union value or a tuple is stored under its JSON, and read back
-  // by parsing it.
   it.each([
     ["type Color = Red | Green", "Set(Color)", "st.to-list", "List(Color)"],
     ["type Pt = {x: Int, y: Int}", "Set(Pt)", "st.to-list", "List(Pt)"],
@@ -117,25 +100,40 @@ describe("a reader of a structured key records value", () => {
   });
 });
 
-describe("a Text key records nothing", () => {
-  it("Map(Text, Int) / m.keys", () => {
-    expect(kindOf(`slot m : Map(Text, Int) = {}`, "List(Text)", "m.keys")).toBeUndefined();
+// A Map's or Set's key reader always carries a kind, so filter / map / to-list, which an Option
+// has too, read it as keyed whatever keys it holds.
+describe("a reader of a Text key records text", () => {
+  it.each([
+    ["Map(Text, Int)", "m.keys", "List(Text)"],
+    ["Map(Text, Int)", "m.entries", "List(Tuple(Text, Int))"],
+    ["Map(Text, Text)", 'm.filter($2 == "a")', "Map(Text, Text)"],
+    ["Map(Text, Text)", 'm.map($2 + "!")', "Map(Text, Text)"],
+    ["Set(Text)", "m.to-list", "List(Text)"],
+    ["Set(Text)", "m.to-list()", "List(Text)"],
+    ["Set(Text)", 'm.filter($1 != "")', "Set(Text)"],
+  ])("%s / %s", (containerType, rhs, resType) => {
+    expect(kindOf(`slot m : ${containerType} = {}`, resType, rhs)).toBe("text");
   });
 
-  it("Set(Text) / st.to-list", () => {
-    expect(kindOf(`slot st : Set(Text) = {}`, "List(Text)", "st.to-list")).toBeUndefined();
-  });
-
-  // The usual shape of an id. A nominal is followed to its base, so this is the
-  // case that would tip to "number" if the base were misread.
   it("Set(TodoId) with TodoId = nominal Text", () => {
     const decls = `type TodoId = nominal Text\nslot st : Set(TodoId) = {}`;
-    expect(kindOf(decls, "List(TodoId)", "st.to-list")).toBeUndefined();
+    expect(kindOf(decls, "List(TodoId)", "st.to-list")).toBe("text");
   });
 
-  // An Option's `to-list` shares the name and the helper, and has no key.
-  it("Option(Int) / o.to-list", () => {
-    expect(kindOf(`slot o : Option(Int) = None`, "List(Int)", "o.to-list")).toBeUndefined();
+  // Read back as the string it is stored under, as a Text key is.
+  it("Set(Bytes) / st.to-list", () => {
+    expect(kindOf(`slot st : Set(Bytes) = {}`, "List(Bytes)", "st.to-list")).toBe("text");
+  });
+});
+
+// An Option's `filter`, `map` and `to-list` share their names and helpers, and it has no key.
+describe("an Option records nothing", () => {
+  it.each([
+    ["o.to-list", "List(Int)"],
+    ["o.filter($1 > 1)", "Option(Int)"],
+    ["o.map($1 + 1)", "Option(Int)"],
+  ])("Option(Int) / %s", (rhs, resType) => {
+    expect(kindOf(`slot o : Option(Int) = None`, resType, rhs)).toBeUndefined();
   });
 });
 
@@ -155,9 +153,6 @@ describe("the receiver's type is followed wherever it comes from", () => {
     expect(readers.map((r) => r.keyKind)).toEqual(["number"]);
   });
 
-  // `$1` / `$2` are bound to what the receiver hands the fragment, so a key
-  // reader on them is decided like any other. They used to be bound with no
-  // type, and `rs.map($1.ids.to-list)` read strings back.
   it("the element $1 of a List", () => {
     const decls = `type R = {ids: Set(Int)}\nslot rs : List(R) = []`;
     expect(kindOf(decls, "List(List(Int))", "rs.map($1.ids.to-list)")).toBe("number");
@@ -173,37 +168,45 @@ describe("the receiver's type is followed wherever it comes from", () => {
     expect(kindOf(decls, "Option(List(Int))", "o.map($1.ids.to-list)")).toBe("number");
   });
 
-  // A property-test invariant reads the state `run-reducer` answers. Its
-  // slots are the program's, so `slots.st` has the slot's declared type.
+  it.each([
+    ["a fold", "xs.fold(st, $1.add($2)).to-list"],
+    ["a filter of a fold", "xs.fold(st, $1.add($2)).filter($1 > 2).to-list"],
+    ["a fold whose fragment writes a Set literal", "xs.fold(st, $1.union([$2])).to-list"],
+    ["a Map's map", "m.map($2.show).keys"],
+    ["a fn with no `->`", "grow(st, 1).to-list"],
+  ])("the result of %s", (_, rhs) => {
+    const decls = `slot xs : List(Int) = [1]
+slot st : Set(Int) = {}
+slot m : Map(Int, Int) = {}
+fn grow(s: Set(Int), x: Int) = s.add(x)`;
+    expect(kindOf(decls, "List(Int)", rhs)).toBe("number");
+  });
+
   it("the slots a property-test invariant reads through run-reducer", () => {
     const readers = readersOf(`slot st : Set(Int) = {}
-reducer add on=ui.click(Btn)
+reducer add on=ui.click(B)
     do= st := st.add(7)
 test adds-seven =
     property-test
         for-all   = {n: Int}
-        given     = {slots: {st: {}}, event: {type: ui.click, target: Btn}}
+        given     = {slots: {st: {}}, event: {type: ui.click, target: B}}
         invariant = run-reducer(add).slots.st.to-list.contains(7)`);
     expect(readers.map((r) => r.keyKind)).toEqual(["number"]);
   });
 });
 
-// Typing the state is what lets the key reader above be decided, and it
-// decides the rest of the read too: a slot name the program does not declare
-// is the E0108 it is anywhere else, where it used to read `undefined` at run
-// time and fail the property as a counterexample.
 describe("the state run-reducer answers", () => {
   const withInvariant = (invariant: string) =>
     check(
       parse(
         lex(
-          app(`slot st : Set(Int) = {}
-reducer add on=ui.click(Btn)
+          withButtonApp(`slot st : Set(Int) = {}
+reducer add on=ui.click(B)
     do= st := st.add(7)
 test t =
     property-test
         for-all   = {n: Int}
-        given     = {slots: {st: {}}, event: {type: ui.click, target: Btn}}
+        given     = {slots: {st: {}}, event: {type: ui.click, target: B}}
         invariant = ${invariant}`),
         ),
       ),
@@ -215,8 +218,6 @@ test t =
     ]);
   });
 
-  // `route` is the runtime's slot: no program declares it, and it is in the
-  // state all the same.
   it("carries the runtime's route slot", () => {
     expect(withInvariant('run-reducer(add).slots.route.path == ""')).toEqual([]);
   });
@@ -249,9 +250,9 @@ describe("Map.map is a key reader too", () => {
 describe("the recorded kind reaches the emitted call", () => {
   /** The emitted module for one reducer that writes `rhs` into `res`. */
   function jsFor(decls: string, resType: string, rhs: string): string {
-    const src = app(`${decls}
+    const src = withButtonApp(`${decls}
 slot res : ${resType} = ${emptyOf(resType)}
-reducer act on=ui.click(Btn)
+reducer act on=ui.click(B)
     do= res := ${rhs}`);
     const r = compile(src, { runtimeSpecifier: "./runtime.js" });
     if (r.kind !== "ok") throw new Error(r.errors.map((e) => `${e.code} ${e.message}`).join("\n"));
@@ -259,13 +260,30 @@ reducer act on=ui.click(Btn)
   }
 
   it.each([
-    ["toList", "slot st : Set(Int) = {}", "List(Int)", "st.to-list"],
-    ["mapKeys", "slot m : Map(Int, Text) = {}", "List(Int)", "m.keys"],
-    ["mapEntries", "slot m : Map(Int, Text) = {}", "List(Tuple(Int, Text))", "m.entries"],
-    ["filter", "slot m : Map(Int, Text) = {}", "Map(Int, Text)", "m.filter($1 == 3)"],
-    ["mapOver", "slot m : Map(Int, Int) = {}", "Map(Int, Int)", "m.map($1 * 10)"],
-  ])("_s.%s", (helper, decls, resType, rhs) => {
+    ["toList", "slot st : Set(Int) = {}", "List(Int)", "st.to-list", "number"],
+    ["mapKeys", "slot m : Map(Int, Text) = {}", "List(Int)", "m.keys", "number"],
+    [
+      "mapKeys",
+      `type G(T) = Leaf(T) | Node(G(List(T)))
+type H(T) = Leaf(T) | Node(H(List(T)))
+type A = {m: Map(Int, Int), g: G(Int)}
+type B = {m: Map(Int, Int), g: H(Int)}
+slot a : A = {m: {}, g: Leaf(1)}
+slot b : B = {m: {}, g: Leaf(1)}
+slot which : Bool = true`,
+      "List(Int)",
+      "(if which then a else b).m.keys",
+      "number",
+    ],
+    ["mapEntries", "slot m : Map(Int, Text) = {}", "List(Tuple(Int, Text))", "m.entries", "number"],
+    ["filter", "slot m : Map(Int, Text) = {}", "Map(Int, Text)", "m.filter($1 == 3)", "number"],
+    ["mapOver", "slot m : Map(Int, Int) = {}", "Map(Int, Int)", "m.map($1 * 10)", "number"],
+    ["toList", "slot st : Set(Text) = {}", "List(Text)", "st.to-list", "text"],
+    ["filter", "slot st : Set(Text) = {}", "Set(Text)", 'st.filter($1 != "")', "text"],
+    ["filter", "slot m : Map(Text, Text) = {}", "Map(Text, Text)", 'm.filter($2 == "a")', "text"],
+    ["mapOver", "slot m : Map(Text, Text) = {}", "Map(Text, Text)", 'm.map($2 + "!")', "text"],
+  ])("_s.%s / %s", (helper, decls, resType, rhs, kind) => {
     // The helper's last argument, however the receiver and the fragment lower.
-    expect(jsFor(decls, resType, rhs)).toMatch(new RegExp(`_s\\.${helper}\\(.*, "number"\\)`));
+    expect(jsFor(decls, resType, rhs)).toMatch(new RegExp(`_s\\.${helper}\\(.*, "${kind}"\\)`));
   });
 });

@@ -2,10 +2,14 @@
 # The change event on a file input carries `files: List(File)`; head gives back
 # Option(File). file-url() is the URL.createObjectURL equivalent, used here to
 # preview the picked image without first uploading it.
+#
+# file-url takes a File: `file-url(avatar)` is E0201, as the slot holds an
+# Option(File), and so is file-url on a URL held in a Text — give that Text to
+# `image(src=…)` as it is.
 
 slot avatar : Option(File) = None
 
-tile AvatarPicker = input(type="file", accept="image/*")
+tile AvatarPicker = input(type="file", accept="image/*", aria-label="Avatar")
 
 reducer pickFile
     on=ui.change(AvatarPicker)
@@ -19,5 +23,5 @@ tile App = column(AvatarPicker, Preview) {pad: "lg", gap: "md"}
 
 app FileUploadPreview
     caps   = []
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []

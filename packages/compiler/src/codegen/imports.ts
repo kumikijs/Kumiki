@@ -1,32 +1,33 @@
-import type { TypeEnv } from "../assignable.ts";
-import type { AppDef, EffectDef, ReducerDef } from "../ast.ts";
+import { type AppDef, isStateStyleId, type ReducerDef } from "../ast.ts";
 import {
-  EFFECT_HANDLERS_SHARED,
+  CORE_PARTS,
+  type CorePart,
   isPerTileFamily,
-  PER_TILE_FAMILY_SHARED,
   TILE_FAMILY,
   type TileFamily,
   tileModule,
+  withImportedModules,
 } from "../builtins.ts";
-import { tileFamilyVar, tilePatcherFamilyVar, tilePatcherVar, tileVar } from "./context.ts";
+import {
+  type GenCtx,
+  tileFamilyVar,
+  tilePatcherFamilyVar,
+  tilePatcherVar,
+  tileVar,
+} from "./context.ts";
 import { type StorageHandler, storageHandlerOf } from "./emit-effect.ts";
 import { collectEmits } from "./emit-reducer.ts";
+import { slotGate } from "./emit-slot.ts";
 
 type IndexedHandler = "indexedRead" | "indexedWrite" | "indexedDelete";
 
 export type RuntimeUsage = {
   /** Tile family modules the app renders whole, in stable order. */
   families: TileFamily[];
-  /**
-   * Tile kinds the app renders that ship one module each (#71), in stable
-   * order. Disjoint from `families`: a kind is in exactly one of the two,
-   * according to `PER_TILE_FAMILIES`.
-   */
   tiles: string[];
-  /** True when the app actually routes — see the rules below. */
+  /** The parts of `mountCore` the app uses, in stable order. */
+  parts: CorePart[];
   router: boolean;
-  /** The storage effect handlers referenced by generated invokes
-   * (localStorage + sessionStorage share the `effects-storage` module). */
   storage: StorageHandler[];
   /** The IndexedDB effect handlers referenced by generated invokes. */
   indexed: IndexedHandler[];
@@ -58,83 +59,124 @@ export const TILE_FAMILY_ORDER: TileFamily[] = [
   "status",
 ];
 
-/**
- * Decide which runtime feature modules a compiled app needs (#71).
- *
- * The router is included only when the app can actually navigate: nav.* caps,
- * `navigate*` emits, a `link` / `route-outlet` tile, a redirect route, or any
- * route pattern beyond the `"/"` + `"/404"` boilerplate every app declares.
- * A counter-class app (static single route, no navigation) therefore renders
- * its `"/"` tile without any router code; the URL is never read, so a deep
- * link to an unknown path shows the root tile instead of the 404 tile — an
- * accepted trade-off recorded in the #71 acceptance.
- */
-export function analyzeRuntimeUsage(
-  app: AppDef,
-  reducers: ReducerDef[],
-  effects: EffectDef[],
-  env: TypeEnv,
-  usedTiles: Set<string>,
-  includeTests: boolean,
-  hasTests: boolean,
-): RuntimeUsage {
+/** Whether the page raises `on`: an `app.*` event that is neither the mount's nor an error's. */
+function isPageEvent(on: ReducerDef["on"]): boolean {
+  if (on.kind !== "LifecycleEvent" || !on.name.startsWith("app.")) return false;
+  return on.name !== "app.start" && on.name !== "app.error";
+}
+
+function emittedNames(app: AppDef, reducers: ReducerDef[]): Set<string> {
   const emits = new Set<string>();
   for (const r of reducers) for (const e of collectEmits(r.do)) emits.add(e);
   for (const e of app.init) if (e.kind === "Call") emits.add(e.callee);
+  return emits;
+}
 
-  // A family is shipped whole only when it is not one of the per-tile ones;
-  // its tiles are listed individually otherwise. `usedTiles` can name a tile
-  // the table does not know — a user-defined tile reaches codegen by name — and
-  // what keeps those out of the module list is the `TILE_FAMILY[t]` lookup
-  // returning `undefined`, which no family and no per-tile family matches.
-  // Neither filter may be dropped for being "obviously" total.
+const MOVES = ["navigate", "navigate-replace", "navigate-back", "scroll-to"];
+
+const routePatternOf = (r: ReducerDef): string | undefined =>
+  r.on.kind === "LifecycleEvent" ? r.on.routePattern?.pattern : undefined;
+
+/**
+ * Whether the app shows one tile wherever it is mounted: it routes to no other, has nothing that
+ * moves off that one, and tells no path from another.
+ */
+function showsOneTile(app: AppDef, { reducers, usedTiles }: GenCtx): boolean {
+  const emits = emittedNames(app, reducers);
+  return (
+    app.routes.every((r) => r.tile === app.routes[0]?.tile && !r.tile.startsWith(">>")) &&
+    app.routes.every((r) => r.path === "/" || r.path === "/404") &&
+    !app.caps.some((c) => c.startsWith("nav.")) &&
+    !MOVES.some((name) => emits.has(name)) &&
+    !usedTiles.has("link") &&
+    !usedTiles.has("route-outlet") &&
+    !reducers.some((r) => routePatternOf(r) === "/404")
+  );
+}
+
+/** Whether the page at `/` is the app's page at every path, with no `/404` for the others. */
+export function isOnePage(app: AppDef, gen: GenCtx): boolean {
+  return app.routes.length === 1 && app.routes[0]?.path === "/" && showsOneTile(app, gen);
+}
+
+/** Whether a build ships the router: the app has more than one page, or tells where it is mounted. */
+export function usesRouter(app: AppDef, gen: GenCtx): boolean {
+  return (
+    !showsOneTile(app, gen) ||
+    gen.readsRoute ||
+    gen.reducers.some((r) => routePatternOf(r) !== undefined)
+  );
+}
+
+export function analyzeRuntimeUsage(
+  app: AppDef,
+  gen: GenCtx,
+  given: { themed: boolean; testkit: boolean; router: boolean },
+): RuntimeUsage {
+  const { reducers, effects, usedTiles, usedProps } = gen;
+  const emits = emittedNames(app, reducers);
   const families = TILE_FAMILY_ORDER.filter(
     (f) => !isPerTileFamily(f) && [...usedTiles].some((t) => TILE_FAMILY[t] === f),
   );
   const tiles = [...usedTiles].filter((t) => isPerTileFamily(TILE_FAMILY[t])).sort();
-  const router =
-    app.caps.some((c) => c.startsWith("nav.")) ||
-    emits.has("navigate") ||
-    emits.has("navigate-replace") ||
-    emits.has("navigate-back") ||
-    emits.has("scroll-to") ||
-    usedTiles.has("link") ||
-    usedTiles.has("route-outlet") ||
-    app.routes.some((r) => r.tile.startsWith(">>") || (r.path !== "/" && r.path !== "/404"));
-  const handlers = new Set(effects.map((e) => storageHandlerOf(e, env)));
+  const handlers = new Set(effects.map((e) => storageHandlerOf(e, gen)));
   const storage = STORAGE_HANDLER_ORDER.filter((h) => handlers.has(h));
   const indexed: IndexedHandler[] = [];
-  // `indexed.read` is dispatched at runtime by input shape (point vs range
-  // query), so cap → one handler is enough. Spec §6.7.4.
   if (effects.some((e) => e.cap === "indexed.read")) indexed.push("indexedRead");
   if (effects.some((e) => e.cap === "indexed.write")) indexed.push("indexedWrite");
   if (effects.some((e) => e.cap === "indexed.delete")) indexed.push("indexedDelete");
   const http = effects.some((e) => e.cap.startsWith("http."));
   const toast = app.caps.includes("notification.show") || emits.has("toast");
-  // confirm is gated on actual usage (not the cap alone): a `notification.show`
-  // app that only emits toast shouldn't ship the modal renderer.
   const confirm = emits.has("confirm");
-  const testkit = includeTests && hasTests;
+  const { testkit, router } = given;
+  const uses: Record<CorePart, boolean> = {
+    startEffects: emits.size > 0,
+    createNavigation: router,
+    startAutoFocus: usedProps.has("auto_focus"),
+    motion: usedProps.has("motion") || usedProps.has("transition"),
+    applyStateStyles: [...usedProps].some(isStateStyleId),
+    listenPageEvents: reducers.some((r) => isPageEvent(r.on)),
+    trackTileEvents: reducers.some(
+      (r) => r.on.kind === "LifecycleEvent" && r.on.tileTarget !== undefined,
+    ),
+    routeEvents: reducers.some(
+      (r) => r.on.kind === "LifecycleEvent" && r.on.routePattern !== undefined,
+    ),
+    theming: given.themed,
+    applyAppMeta: app.meta !== undefined,
+    titlePages: usedTiles.has("page") && usedProps.has("title"),
+    reportRejectedBatch: gen.slots.some((s) => slotGate(s.type, gen) !== "none"),
+    reconcileKeyed: usedProps.has("key"),
+  };
+  const parts = (Object.keys(CORE_PARTS) as CorePart[]).filter((part) => uses[part]);
 
-  const modules = [
+  const modules = withImportedModules([
     "core",
     "stdlib",
+    ...parts.map((part) => CORE_PARTS[part]),
     ...(testkit ? ["testkit"] : []),
     ...(router ? ["router"] : []),
     ...(storage.length > 0 ? ["effects-storage"] : []),
     ...(indexed.length > 0 ? ["effects-indexed"] : []),
     ...(http ? ["effects-http"] : []),
-    ...(storage.length > 0 || indexed.length > 0 || http ? [EFFECT_HANDLERS_SHARED] : []),
     ...(toast ? ["effects-toast"] : []),
     ...(confirm ? ["effects-confirm"] : []),
     ...families.map((f) => `tiles-${f}`),
     ...tiles.map((t) => tileModule(t) as string),
-    // A per-tile family's shared module rides along once, for any of its tiles.
-    ...[...new Set(tiles.map((t) => PER_TILE_FAMILY_SHARED[TILE_FAMILY[t] as TileFamily]))].filter(
-      (m): m is string => m !== undefined,
-    ),
-  ];
-  return { families, tiles, router, storage, indexed, http, toast, confirm, testkit, modules };
+  ]);
+  return {
+    families,
+    tiles,
+    parts,
+    router,
+    storage,
+    indexed,
+    http,
+    toast,
+    confirm,
+    testkit,
+    modules,
+  };
 }
 
 /** A tile kind as an object key: quoted only when it is not an identifier. */
@@ -142,15 +184,6 @@ function tileKey(kind: string): string {
   return /^[A-Za-z_$][\w$]*$/.test(kind) ? kind : JSON.stringify(kind);
 }
 
-/**
- * Build the import header for the compiled module together with the `_s`
- * stdlib binding (and, in the granular path only, the `_tiles` renderer map).
- * `runtimeModulesDir` picks the per-feature granular path — one import per
- * runtime module that `analyzeRuntimeUsage` decided is needed. Otherwise a
- * single monolithic import from `runtimeSpecifier` covers everything;
- * `inlineRuntime` (`bundle: true`) then relies on that one-statement shape
- * to strip and inline the runtime bundle in place.
- */
 export function emitImportHeader(
   usage: RuntimeUsage,
   opts: { runtimeModulesDir?: string; runtimeSpecifier: string },
@@ -158,10 +191,22 @@ export function emitImportHeader(
   const header: string[] = [];
   if (opts.runtimeModulesDir) {
     const dir = opts.runtimeModulesDir.replace(/\/+$/, "");
-    header.push(`import { mountCore } from "${dir}/core.js";`);
-    header.push(`import { _stdlibCore } from "${dir}/stdlib.js";`);
+    const partsOf = (module: string) => usage.parts.filter((part) => CORE_PARTS[part] === module);
+    header.push(
+      `import { ${["mountCore", ...partsOf("core")].join(", ")} } from "${dir}/core.js";`,
+    );
+    // Read off the namespace, so a linked build keeps only the functions the module calls.
+    header.push(`import * as ${usage.testkit ? "_stdlibCore" : "_s"} from "${dir}/stdlib.js";`);
     if (usage.testkit) header.push(`import { _stdlibTest } from "${dir}/testkit.js";`);
-    if (usage.router) header.push(`import { routing } from "${dir}/router.js";`);
+    for (const part of usage.parts) {
+      const module = CORE_PARTS[part];
+      if (module === "core" || module === "router") continue;
+      header.push(`import { ${part} } from "${dir}/${module}.js";`);
+    }
+    if (usage.router)
+      header.push(
+        `import { ${[...partsOf("router"), "routing"].join(", ")} } from "${dir}/router.js";`,
+      );
     if (usage.storage.length > 0)
       header.push(`import { ${usage.storage.join(", ")} } from "${dir}/effects-storage.js";`);
     if (usage.indexed.length > 0)
@@ -180,9 +225,7 @@ export function emitImportHeader(
       );
     }
     header.push("");
-    header.push(
-      usage.testkit ? "const _s = { ..._stdlibCore, ..._stdlibTest };" : "const _s = _stdlibCore;",
-    );
+    if (usage.testkit) header.push("const _s = { ..._stdlibCore, ..._stdlibTest };");
     const tileEntries = [
       ...usage.families.map((f) => `...${tileFamilyVar(f)}`),
       ...usage.tiles.map((t) => `${tileKey(t)}: ${tileVar(t)}`),
@@ -195,9 +238,6 @@ export function emitImportHeader(
     header.push(`const _patchers = { ${patcherEntries.join(", ")} };`);
     header.push("");
   } else {
-    // Monolith mode: ONE import line — `inlineRuntime` (bundle: true) strips
-    // exactly this line and resolves the names against the inlined bundle's
-    // top-level bindings, so everything must ride on a single statement.
     const names = [
       "mount",
       "_stdlib",
