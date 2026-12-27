@@ -53,6 +53,15 @@ describe("kumiki skills and spec from the built CLI", () => {
     expect(run.stdout).toBe(readFileSync(join(cliDir, "src", "skills", "author.md"), "utf8"));
   });
 
+  it("lists the spec with the directory of the copy beside it", { timeout: 60_000 }, () => {
+    const run = spawnSync(process.execPath, [BUILT_CLI, "spec"], {
+      encoding: "utf8",
+      env: { ...process.env, KUMIKI_SPEC_DIR: "" },
+    });
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stdout).toContain(`\n  ${join(cliDir, "dist", "spec")}\n`);
+  });
+
   it("reads the spec copied beside it, not the repository's", async () => {
     const built: typeof import("@kumikijs/cli") = await import(
       pathToFileURL(join(cliDir, "dist", "index.js")).href
@@ -65,6 +74,22 @@ describe("kumiki skills and spec from the built CLI", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+});
+
+// The version is the manifest's, which the build does not copy: the built CLI reads it from the
+// package it sits in.
+describe("kumiki --version from the built CLI", () => {
+  it("prints the version of its package", { timeout: 60_000 }, () => {
+    const manifest: { version: string } = JSON.parse(
+      readFileSync(join(cliDir, "package.json"), "utf8"),
+    );
+    const run = spawnSync(process.execPath, [BUILT_CLI, "--version"], { encoding: "utf8" });
+    expect({ code: run.status, stdout: run.stdout, stderr: run.stderr }).toEqual({
+      code: 0,
+      stdout: `${manifest.version}\n`,
+      stderr: "",
+    });
   });
 });
 
