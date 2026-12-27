@@ -9,6 +9,7 @@ import {
   type Router,
   type RoutingImpl,
   rethrowCollected,
+  unmatchedPattern,
 } from "./core.ts";
 
 /** How a move was made: a `navigate`, a `navigate-replace`, or Back or Forward. */
@@ -297,7 +298,8 @@ export function createNavigation(deps: {
         if (redirectTo !== null) router.replace(redirectTo);
         slots.route = routing.parseLocation(app.routes, read());
       } catch (thrown) {
-        slots.route = routing.unmatched(app.routes, at ?? { pathname: "/", search: "", hash: "" });
+        const route = routing.notFound(at ?? { pathname: "/", search: "", hash: "" });
+        slots.route = { ...route, pattern: unmatchedPattern(app.routes) };
         const location = at ? `route "${at.pathname}${at.search}${at.hash}"` : "route";
         failed = { location, thrown };
       }

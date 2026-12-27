@@ -179,10 +179,15 @@ function located(loc: LocationLike): Pick<ParsedRoute, "path" | "query" | "hash"
   return { path, query, hash };
 }
 
+/** The `/404` route at a location. */
+function notFound(loc: LocationLike): ParsedRoute {
+  const { path, query, hash } = located(loc);
+  return { path, pattern: "/404", params: {}, query, hash };
+}
+
 /** The route of a location no entry matches, at that location. */
 function unmatched(routes: AppShape["routes"], loc: LocationLike): ParsedRoute {
-  const { path, query, hash } = located(loc);
-  return { path, pattern: unmatchedPattern(routes), params: {}, query, hash };
+  return { ...notFound(loc), pattern: unmatchedPattern(routes) };
 }
 
 function parseLocation(routes: AppShape["routes"], loc: LocationLike): ParsedRoute {
@@ -511,7 +516,7 @@ export const routing: RoutingImpl = {
     return { ...router, push: resolving(router.push), replace: resolving(router.replace) };
   },
   parseLocation,
-  unmatched,
+  notFound,
   matchPattern,
   findRedirect,
   href,
