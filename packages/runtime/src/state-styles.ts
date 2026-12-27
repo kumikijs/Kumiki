@@ -1,6 +1,7 @@
 import {
   appendStyleNode,
   findStyleNode,
+  mapWeight,
   pickForViewport,
   propStyleDecls,
   type StyleDecl,
@@ -65,7 +66,7 @@ export function applyStateStyles(
     if (props === undefined || !block || typeof block !== "object") continue;
     const selector = stateSelector(kind, state, props);
     const styled = blockProps(block);
-    const decls = [...undoneDecls(styled), ...propStyleDecls(styled, pickForViewport, kind)];
+    const decls = [...undoneDecls(styled, kind), ...propStyleDecls(styled, pickForViewport, kind)];
     if (selector !== null && decls.length > 0) blocks.push([selector, decls]);
   }
   if (blocks.length > 0) el.dataset.kumikiState = ruleSetOf(blocks);
@@ -79,10 +80,14 @@ const blockProps = (block: object): TileProps =>
   );
 
 /** What a block writes to undo a prop of its tile, where the tile itself would write nothing. */
-const undoneDecls = (block: TileProps): StyleDecl[] => [
-  ...(block.strike === false ? ([["text-decoration", "none"]] as StyleDecl[]) : []),
-  ...(block.weight === "normal" ? ([["font-weight", "400"]] as StyleDecl[]) : []),
-];
+function undoneDecls(block: TileProps, kind: string): StyleDecl[] {
+  const out: StyleDecl[] = [];
+  if (block.strike === false) out.push(["text-decoration", "none"]);
+  if (kind !== "text") return out;
+  if (block.bold === false) out.push(["font-weight", mapWeight("normal")]);
+  if (block.italic === false) out.push(["font-style", "normal"]);
+  return out;
+}
 
 // One node to a set of blocks, so that the order of the states holds inside it, whichever other
 // tile is styled by some of the same blocks.

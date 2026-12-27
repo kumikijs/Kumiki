@@ -328,7 +328,7 @@ button(text="Save") {
 }
 ```
 
-ブロックが取るのは、短縮プロパティ（[§4.3.1](#_4-3-1-shorthand-properties)）、`strike`、レイアウトとサイズの prop（[§4.4](#_4-4-レイアウト)）、`style` ブロックである。どれもタイル自身に書いたときと同じく、アクティブなテーマとビューポートで解決する。タイルが同じ prop を持つときは、状態が続く間はブロックの側が勝つ。タイルの `style` のエントリに対しても同じである。`strike: false` と `weight: "normal"` は、同じようにタイルの `strike` と `weight` を打ち消す。`transition` のようにスタイルでない prop は報告する（[W0222](./errors.md#w0222-unread-prop-warning)）。タイルが描くものの大きさとして読む prop、つまり `icon` と `spinner` の `size` と `skeleton` の `h` も同じである。
+ブロックが取るのは、短縮プロパティ（[§4.3.1](#_4-3-1-shorthand-properties)）、`strike`、レイアウトとサイズの prop（[§4.4](#_4-4-レイアウト)）、`style` ブロック、`text` ではさらに `bold` と `italic` である。どれもタイル自身に書いたときと同じく、アクティブなテーマとビューポートで解決する。タイルが同じ prop を持つときは、状態が続く間はブロックの側が勝つ。タイルの `style` のエントリに対しても同じである。`strike: false`、`weight: "normal"`、`bold: false`、`italic: false` は、同じようにタイルのものを打ち消す。`transition` のようにスタイルでない prop は報告する（[W0222](./errors.md#w0222-unread-prop-warning)）。タイルが描くものの大きさとして読む prop、つまり `icon` と `spinner` の `size` と `skeleton` の `h` も同じである。
 
 | 状態 | 成り立つ間 | タイル |
 |---|---|---|

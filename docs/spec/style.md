@@ -328,7 +328,7 @@ button(text="Save") {
 }
 ```
 
-The block takes the shorthands ([§4.3.1](#_4-3-1-shorthand-properties)), `strike`, the layout and sizing props ([§4.4](#_4-4-layout)) and a `style` block. Each is read as it is on the tile itself, by the active theme and the viewport, and one the tile also has gives way while the state holds, a `style` entry of the tile's included. `strike: false` and `weight: "normal"` undo the tile's `strike` and `weight` that way. A prop that is no style, such as `transition`, is reported ([W0222](./errors.md#w0222-unread-prop-warning)). So is the prop a tile reads as the size of what it draws: `size` on an `icon` or a `spinner`, `h` on a `skeleton`.
+The block takes the shorthands ([§4.3.1](#_4-3-1-shorthand-properties)), `strike`, the layout and sizing props ([§4.4](#_4-4-layout)) and a `style` block, and on a `text` its `bold` and `italic`. Each is read as it is on the tile itself, by the active theme and the viewport, and one the tile also has gives way while the state holds, a `style` entry of the tile's included. `strike: false`, `weight: "normal"`, `bold: false` and `italic: false` undo what the tile has that way. A prop that is no style, such as `transition`, is reported ([W0222](./errors.md#w0222-unread-prop-warning)). So is the prop a tile reads as the size of what it draws: `size` on an `icon` or a `spinner`, `h` on a `skeleton`.
 
 | State | Holds while | Tiles |
 |---|---|---|

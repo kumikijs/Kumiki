@@ -199,6 +199,21 @@ describe("the declarations of a state", () => {
     ]);
   });
 
+  it("undo the emphasis of a text", () => {
+    const { root } = mounted(() =>
+      withProps("text", {
+        bold: true,
+        italic: true,
+        ":hover": { bold: false, italic: false },
+        ":active": { bold: false, weight: "medium" },
+      }),
+    );
+    expect(rulesOf(root.firstElementChild)).toEqual([
+      ":where(:hover) { font-weight: 400 !important; font-style: normal !important; }",
+      ":where(:active) { font-weight: 400 !important; font-weight: 500 !important; }",
+    ]);
+  });
+
   it("cannot reach past their rule", () => {
     const { root } = mounted(() =>
       withProps("box", { ":hover": { bg: "red } body { display: none", color: "red" } }),

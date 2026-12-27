@@ -88,7 +88,7 @@ export {
   type StyleDecl,
 } from "./core/style.ts";
 export { appendStyleNode, ensureStyleNode, findStyleNode } from "./core/style-root.ts";
-export { currentTheme, tokenRef } from "./core/theme.ts";
+export { currentTheme, mapWeight, tokenRef } from "./core/theme.ts";
 export { theming } from "./core/theming.ts";
 export { isPlainDataBag } from "./core/tile-equality.ts";
 export { MAX_TIMER_MS } from "./core/timer-limit.ts";

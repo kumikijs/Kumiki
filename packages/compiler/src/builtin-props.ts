@@ -243,6 +243,7 @@ const DRAWN_SIZE: ReadonlyMap<string, string> = new Map([
 /** Whether a state's block on the builtin `tile` reads `prop`, spelt with a `-` or a `_`. */
 export function isStateStyleProp(tile: string, prop: string): boolean {
   const kebab = prop.replaceAll("_", "-");
+  if (kebab === "bold" || kebab === "italic") return tile === "text";
   return STYLE_PROPS.has(kebab) && DRAWN_SIZE.get(tile) !== kebab;
 }
 
