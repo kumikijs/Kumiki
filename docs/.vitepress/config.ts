@@ -100,6 +100,17 @@ export default defineConfig({
     // Real Shiki grammar for Kumiki, shipped by @kumikijs/syntax.
     languages: [kumikiGrammar],
   },
+  vite: {
+    plugins: [
+      {
+        // vitepress 1 pushes a data loader onto `modules` and returns nothing, and vite 6 takes only
+        // what a hook returns. After a restart it pushes `undefined` for a loader not yet loaded.
+        name: "kumiki:data-loader-update",
+        enforce: "post",
+        handleHotUpdate: ({ modules }) => modules.filter(Boolean),
+      },
+    ],
+  },
   themeConfig: {
     logo: { light: "/kumiki-mark.svg", dark: "/kumiki-mark-dark.svg" },
     socialLinks: [{ icon: "github", link: "https://github.com/kumikijs/Kumiki" }],
