@@ -50,6 +50,9 @@ pnpm exec turbo run typecheck test build && pnpm lint
 
 - 機能・修正 → `dev` への PR。
 - リリース → `dev` → `main` の PR を出し、自動生成された "Version Packages" PR をマージする。
+- 公開後 → `main` → `dev` の PR（`dev` から切ったブランチで `git merge origin/main`）。これで `dev` にバージョン更新が入り、次のリリース PR は今回のリリースからの差分になる。
+
+PR はすべて merge commit でマージする（squash と rebase は無効にしてある）。リリースの流れは `dev` と `main` が履歴を共有していることを前提にしており、squash はマージしたブランチを履歴から落とす。
 
 ## ディレクトリ別の置き場所
 

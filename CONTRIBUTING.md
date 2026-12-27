@@ -53,6 +53,12 @@ release, merge `dev` → `main` (one PR): the `release` workflow then opens a si
 
 - Feature / fix work → PR into `dev`.
 - Release → PR `dev` → `main`, then merge the auto-generated "Version Packages" PR.
+- After the publish → PR `main` → `dev` (a branch off `dev` with `git merge origin/main`),
+  so `dev` carries the version bumps and the next release PR diffs from this one.
+
+Every PR merges with a merge commit; squash and rebase merges are disabled. The release
+train depends on `dev` and `main` sharing history, and a squash drops the merged branch
+from it.
 
 ## Where things go, by directory
 
