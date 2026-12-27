@@ -1,7 +1,7 @@
 import { withEnvRecord } from "./core/env.ts";
 import { seedInitialValues } from "./core/initial.ts";
 import { recordRenderPanic, withRenderingApp } from "./core/rendering.ts";
-import { pickRootTile } from "./core/route.ts";
+import { pickRootTile, unmatchedPattern } from "./core/route.ts";
 import { commitSlots, refusedWrites } from "./core/slot-write.ts";
 import { seedSlotDefaults } from "./core/types.ts";
 import {
@@ -99,7 +99,7 @@ export async function renderToString(
       ? options.routing.parseLocation(app.routes, splitPath(servedPath))
       : {
           path: servedPath,
-          pattern: declared(servedPath)[0]?.pattern ?? servedPath,
+          pattern: declared(servedPath)[0]?.pattern ?? unmatchedPattern(app.routes),
           params: {},
           query: {},
           hash: NONE,

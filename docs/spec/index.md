@@ -587,5 +587,6 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `451-existing-dom-contract.kumiki` | type, slot, reducer, tile, fn | stdlib | [§2.3.1](./stdlib.md#_2-3-1-structural-elements) [§2.3.10](./stdlib.md#_2-3-10-common-specification-of-props) |
 | `452-built-in-not-found.kumiki` | slot, reducer, tile, app | routing | [§3.1.3](./routing.md#_3-1-3-404-is-reserved) |
 | `453-program-in-several-files.kumiki` | app | core | [§1.1.2](./language.md#_1-1-2-the-files-of-a-program) |
+| `455-one-page-reads-its-url.kumiki` | slot, reducer, tile, app | routing | [§3.1.3](./routing.md#_3-1-3-404-is-reserved) [§3.2](./routing.md#_3-2-current-route-state) |
 <!-- examples:end -->
 :::

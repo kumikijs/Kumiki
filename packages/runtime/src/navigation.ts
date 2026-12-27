@@ -297,7 +297,7 @@ export function createNavigation(deps: {
         if (redirectTo !== null) router.replace(redirectTo);
         slots.route = routing.parseLocation(app.routes, read());
       } catch (thrown) {
-        slots.route = routing.notFound(at ?? { pathname: "/", search: "", hash: "" });
+        slots.route = routing.unmatched(app.routes, at ?? { pathname: "/", search: "", hash: "" });
         const location = at ? `route "${at.pathname}${at.search}${at.hash}"` : "route";
         failed = { location, thrown };
       }
