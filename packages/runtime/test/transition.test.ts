@@ -1,6 +1,6 @@
 import type { MountedApp, TileNode } from "@kumikijs/runtime";
 import { mount } from "@kumikijs/runtime";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { appOf } from "./helpers/app.ts";
 import { freshRoot } from "./helpers/dom.ts";
 
@@ -9,6 +9,7 @@ class FakeAnimation {
   readonly animationName: string;
   readonly effect: { readonly target: Element };
   currentTime: number | null = 300;
+  playState: AnimationPlayState = "running";
   reversed = false;
   readonly finished: Promise<void>;
   end!: () => void;
@@ -91,6 +92,31 @@ describe("a tile with a transition that is no longer rendered", () => {
     await vi.waitFor(() => expect([...el.children]).not.toContain(box));
   });
 
+  it("leaves the focus to the control that comes back in its place", () => {
+    let shown = true;
+    const { app, el } = column(() => [
+      { kind: "input", key: "a" },
+      ...(shown
+        ? [
+            {
+              kind: "box",
+              key: "b",
+              props: FADE,
+              children: [{ kind: "button", text: "go", props: { auto_focus: true } }],
+            } as TileNode,
+          ]
+        : []),
+    ]);
+    el.querySelector("input")?.focus();
+
+    shown = false;
+    app._rerender();
+    expect(document.activeElement?.tagName).toBe("INPUT");
+    shown = true;
+    app._rerender();
+    expect(document.activeElement).toBe(el.querySelector("button"));
+  });
+
   it("goes when its animation is canceled, as where it is hidden meanwhile", async () => {
     let shown = true;
     const { app, el } = column(() =>
@@ -102,6 +128,24 @@ describe("a tile with a transition that is no longer rendered", () => {
     expect(el.firstElementChild).toBe(text);
     animationOf(text).cancel();
     await vi.waitFor(() => expect(el.childElementCount).toBe(0));
+  });
+
+  it("goes when its time is up, though the browser draws no frame to tell of the end", () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    let shown = true;
+    const { app, el } = column(() =>
+      shown ? [{ kind: "text", text: "a", key: "a", props: FADE }] : [],
+    );
+    const text = el.firstElementChild as HTMLElement;
+    shown = false;
+    app._rerender();
+    vi.advanceTimersByTime(1000);
+    expect(el.childElementCount).toBe(1);
+
+    animationOf(text).playState = "finished";
+    vi.advanceTimersByTime(1000);
+    expect(el.childElementCount).toBe(0);
   });
 
   it("goes at once where nothing of it has shown", () => {

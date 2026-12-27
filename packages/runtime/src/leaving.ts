@@ -216,7 +216,16 @@ function playOut(exits: readonly Exit[], playing: Set<Exit>): void {
     exit.animation.reverse();
     const out = (): void => remove(exit, playing);
     exit.animation.finished.then(out, out);
+    whenUp(exit.animation, out);
   }
+}
+
+/** Tells of the end by a timer too, since a busy browser may draw no frame that would tell of it. */
+function whenUp(animation: Animation, out: () => void): void {
+  setTimeout(() => {
+    if (animation.playState === "finished") out();
+    else if (animation.playState === "running") whenUp(animation, out);
+  }, Number(animation.currentTime) + 100);
 }
 
 function remove(exit: Exit, playing: Set<Exit>): void {
