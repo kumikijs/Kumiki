@@ -334,6 +334,30 @@ test t =
     expect(reports('{kind: "info"}')).toEqual(["E0214"]);
   });
 
+  it("a property test's key leaves out only what every reader it runs may go without", () => {
+    const src = `${app(
+      `slot s : Text = ""
+slot u : Text = ""
+effect ping cap=notification.show in={kind: Text, text: Text, duration: Option(Duration)} out=Result(Unit, Text)
+reducer a on=ping.ok(_, $in)  do= match $in.duration with | Some(_) -> s := "some" | None -> s := "none"
+reducer b on=toast.ok(_, $in) do= u := $in.text`,
+      "notification.show",
+    )}
+
+test t =
+    property-test
+        for-all   = {k: Int}
+        given     = {slots: {u: k.show}, event: {value: (), key: {kind: "a", text: "b"}}}
+        invariant = INVARIANT
+`;
+    const reports = (invariant: string) =>
+      checkSource(src.replace("INVARIANT", invariant)).map((e) => e.code);
+    const [ofPing, ofToast] = ['run-reducer(a).slots.s == "none"', 'run-reducer(b).slots.u == "b"'];
+    expect(reports(`${ofPing} && ${ofToast}`)).toEqual(["E0214"]);
+    expect(reports(`${ofToast} && ${ofPing}`)).toEqual(["E0214"]);
+    expect(reports(ofToast)).toEqual([]);
+  });
+
   it.each([
     ["toast: ok(1)", "E0201 Expected Unit but got Int"],
     ['toast: err("no banner")', "E0201 Expected {message: Text} but got Text"],

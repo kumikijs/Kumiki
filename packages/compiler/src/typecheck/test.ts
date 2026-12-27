@@ -804,7 +804,12 @@ function checkEventPayload(
       const type = o.types[position];
       if (!type || !readsPosition(o, position)) continue;
       const omittable = position === 1 ? effectInput(o.on.effect, sym)?.omittable : undefined;
-      types.set(typeToString(type), { type, omittable });
+      const shown = typeToString(type);
+      const other = types.get(shown);
+      types.set(shown, {
+        type,
+        omittable: other ? bothOmit(other.omittable, omittable) : omittable,
+      });
     }
     for (const { type, omittable } of types.values()) {
       checkAgainst(f.value, type, sym, errors, ctx, { omittable });
@@ -828,6 +833,10 @@ function checkEventPayload(
     errors,
   );
 }
+
+/** The fields two readers of one value each take it without. */
+const bothOmit = (a: Omittable | undefined, b: Omittable | undefined): Omittable | undefined =>
+  a && b && ((field) => a(field) && b(field));
 
 /**
  * Every reader reads the one `el` value, so it is held to the type that holds each other reader's

@@ -189,7 +189,9 @@ export function genReducer(r: ReducerDef, gen: GenCtx): string {
 function wholeInputJs(effect: string, input: string): string {
   const defaults = Object.entries(BUILTIN_EFFECTS.get(effect)?.defaults ?? {});
   if (defaults.length === 0) return input;
-  return `{ ${defaults.map(([name, js]) => `${name}: ${js}`).join(", ")}, ...${input} }`;
+  const fields = defaults.map(([name, js]) => `${name}: ${js}`).join(", ");
+  // A reducer called by its name has no input, and a read of one it lacks is still its error.
+  return `((_in) => _in && { ${fields}, ..._in })(${input})`;
 }
 
 export function genStatement(s: Statement, ctx: EvalCtx, matchDepth = 0): string {
