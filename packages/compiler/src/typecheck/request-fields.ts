@@ -8,7 +8,7 @@ import { letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
 import { inferType, isPrimNamed } from "./infer.ts";
 import { armScope, matchedType } from "./patterns.ts";
 
-type Named = { readonly name: string; readonly pos: Pos; readonly value: Expr };
+export type Named = { readonly name: string; readonly pos: Pos; readonly value: Expr };
 
 /**
  * Each expression `e` may end in, through the branches of an `if` or `match` and the body of a
@@ -56,7 +56,7 @@ function namedFields(e: Expr): { named: readonly Named[]; whole: boolean } | und
  * Each record or map literal that lands in the request `e` builds. A request computed any other way
  * (a `fn` call, a slot, `$1`) has its fields decided at run time.
  */
-function forEachLiteral(
+export function forEachLiteral(
   e: Expr,
   sym: SymbolTable,
   ctx: Ctx,
@@ -69,7 +69,7 @@ function forEachLiteral(
 }
 
 /** The calls a value is, as written or as a branch it ends in; one a name holds is run time's. */
-function writtenCalls(value: Expr): readonly (Expr & { kind: "Call" })[] {
+export function writtenCalls(value: Expr): readonly (Expr & { kind: "Call" })[] {
   switch (value.kind) {
     case "Call":
       return [value];

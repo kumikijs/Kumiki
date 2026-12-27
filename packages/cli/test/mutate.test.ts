@@ -90,8 +90,8 @@ app A caps=[http.get] routes={"/" -> B, "/404" -> B} init=[log("x")]
     ["Audit", "AuditLog"],
   ])("renames effect.%s to %s together with the app.init entry that calls it", (from, to) => {
     const file = seed(`slot got : Text = ""
-effect ${from} cap=storage.read in=Text out=Result(Text, Text)
-reducer stored on=${from}.ok($v, _) do= got := $v
+effect ${from} cap=storage.read in=Text out=Result(Option(Text), Text)
+reducer stored on=${from}.ok($v, _) do= got := $v.get-or("")
 tile App = column(text(got))
 app A caps=[storage.read] routes={"/" -> App, "/404" -> App} init=[${from}("k")]
 `);

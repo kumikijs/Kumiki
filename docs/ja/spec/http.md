@@ -410,6 +410,8 @@ effect loadUser cap=http.get
 
 リテラルが `decode` を書く位置では、その値はフィールドの型 [`Decoder`](#_6-1-4-decoder-型) に照らされる：ハンドラはそれによって応答を decode し、どの decoder も組み立てていない値はどの decode も名指さない。別の型の値は [E0201](./errors.md#e0201-type-mismatch) であり、値の位置で報告される — `decode: "TEXT"`、`Text` の slot、`in=Text` での `$1` はいずれも `Expected Decoder but got Text` である。値はそれが書かれたスコープで読まれるので、そこで `let` や `match` の腕が束縛する名前はそこでの型を持つ。フィールドはそれぞれの capability の規則に照らされる：キーで読む `indexed.read` は保存されたレコードを読み、`Decoder.Text` も `Decoder.Bytes` もそれを読めない（[6.7.4](#_6-7-4-sessionstorage-indexeddb)）ので、そのどちらかを `decode` として、またはその分岐として書くと、これも E0201 の `Expected Decoder.Json(T) or Decoder.None but got Decoder.Text` になり、`map-request` の無い effect への `emit` の引数では E0202 になる。名前が保持するものは実行時に委ねられる。`indexed.read` のクエリの `range` は、どの型の `K` についても `Option(IndexRange(K))` に照らされ、メッセージはその `K` を `?` と書く（[6.7.4](#_6-7-4-sessionstorage-indexeddb)）：`in=Text` での `range: Some($1)` は、`$1` の位置で E0201 の `Expected IndexRange(?) but got Text` になる。リクエストの `headers` は、`app.http.headers` と同じく `Map(Text, Text)` に照らされ、報告する位置も同じである（[6.3.1](#_6-3-1-injecting-global-headers)）：map リテラルの `Text` でないキーや値はそれが書かれた位置で、それ以外の `Map(Text, Text)` でない値はその値の位置で E0201 になる。キーを裸で書いたレコードも後者であり、`headers: {Content-Type: "text/csv"}` は `Expected Map(Text, Text) but got {Content-Type: Text}` で、map は `{"Content-Type": "text/csv"}` である。`map-request` の無い effect の入力はリクエストそのものなので、その `in=` のレコードが宣言するこれらのフィールドも同じ型に照らされる：`http.get` での `in={url: Text, headers: Map(Text, Int)}` は、その `Map(Text, Int)` の位置で E0201 になる。`storage.write` と `session.write` の `key` は、書かれていて `Text` でなければならず、そうでなければ [E0308](./errors.md#e0308-not-a-storage-write) になる。ほかのフィールドは型を検査されない。
 
+`.ok` は decoder が渡すものを `out=` の宣言する型で束縛するので、リテラルが書く decoder は effect の `out=` とも照合される。`decode: Decoder.Bytes` に対する `out=Result(Text, HttpError)` は、decoder の位置で [E0310](./errors.md#e0310-wrong-answer-type) になる。リクエストを生むどの分岐の decoder も、`map-request` を持たない effect への `emit` の引数に書いた decoder も同じである。名前が持つ decoder と、`fn` が組み立てるリクエストは照合しない。
+
 行の無い capability にはリクエストのスキーマが無く、その `map-request` はホスト provider が読むものを何でも組み立ててよい：カスタム capability と、それ以外の標準 capability（`nav.*`・`log.write` など）がこれに当たり、その宣言した effect は provider に届き、組み込みハンドラには届かない。`http.cancel` は `map-request` そのものを取らない（[E0303](./errors.md#e0303-invalid-cancel-target)）。
 
 ---
@@ -417,6 +419,8 @@ effect loadUser cap=http.get
 ## 6.7 Storage Effects
 
 **err 値は宣言どおりの `Text`。** 以下の capability の effect はすべて `out=Result(T, Text)` を宣言する。別の `E` を宣言すると **E0306** になる。失敗した effect は失敗のメッセージをそのまま `Text` として渡す — 読み取りがバックエンドのブロックに当たれば `"SecurityError: …"`、書き込みなら呼び出しとキーを示すメッセージ（§6.7.2）、`app.indexed-db` の無いアプリで `indexed-*` effect が動けば `"app.indexed-db is not declared"` — それを包むレコードではない。effect の `map-request`、その capability に登録されたホストの provider、または組み込みハンドラが例外を投げた場合も同じ `Text` が渡り、渡るのは1度である：`retry=`（[6.5](#_6-5-リトライ)）はそれを再試行しない。したがって `.err($e, _)` は `$e : Text` を束縛し（[位置束縛](./language.md#_1-6-5-positional-binding)）、`problem := $e` はメッセージを格納し、`$e.message` は E0108 になる。ホストの provider の err 値が何になるかは [標準 capability](./stdlib.md#_2-5-standard-capabilities) にある。
+
+**ok 値はハンドラが渡すもの。** キー指定の read は `Option` を返し、そのキーに何も保存されていなければ `None` である。`indexed.read` のクエリは `List` を、書き込みと削除は `Unit` を返す。`storage.read` の `Result(Draft, Text)` のように、それを受け取れない `.ok` を宣言する `out=` は、read が `decode` を名指すかどうかにかかわらず [E0310](./errors.md#e0310-wrong-answer-type) になる。`decode` を名指す read は、その decoder とも照合する（[6.6.1](#_6-6-1-request-fields)）。
 
 ### 6.7.1 capability
 

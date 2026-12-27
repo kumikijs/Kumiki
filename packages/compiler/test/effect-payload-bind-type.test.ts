@@ -11,6 +11,9 @@ app A
     routes = {"/" -> App, "/404" -> App}
     init   = []`;
 
+/** A type the built-in handler of `cap` answers. */
+const answerOf = (cap: string): string => (cap.endsWith(".read") ? "Option(Text)" : "Unit");
+
 const effect = (name: string, out: string): string =>
   `effect ${name} cap=storage.read in=Unit out=${out}
     map-request={key: "session", decode: Decoder.Json(Session)}
@@ -95,8 +98,8 @@ reducer failed on=loadSession.err($e, _) do= n := $e`),
   });
 
   it.each([
-    ["session.read", `map-request={key: "k", decode: Decoder.Json(Session)}`],
-    ["indexed.read", `map-request={store: "s", key: "k", decode: Decoder.Json(Session)}`],
+    ["session.read", `map-request={key: "k"}`],
+    ["indexed.read", `map-request={store: "s", key: "k"}`],
     ["indexed.write", `map-request={store: "s", key: "k", value: "v"}`],
     ["indexed.delete", `map-request={store: "s", key: "k"}`],
     ["storage.write", `map-request={key: "k", value: "v"}`],
@@ -104,7 +107,7 @@ reducer failed on=loadSession.err($e, _) do= n := $e`),
   ])("holds for cap=%s", (cap, mapRequest) => {
     const src = `type Session = {email: Text}
 slot n : Int = 0
-effect run cap=${cap} in=Unit out=Result(Unit, Text)
+effect run cap=${cap} in=Unit out=Result(${answerOf(cap)}, Text)
     ${mapRequest}
 reducer boot   on=app.start        do= emit run()
 reducer failed on=run.err($e, _)   do= n := $e
@@ -174,7 +177,7 @@ reducer b on=viaOut.err($e, _) do= n := $e`),
     "indexed.write",
     "indexed.delete",
   ])("holds for cap=%s", (cap) => {
-    const src = `effect run cap=${cap} in=Unit out=Result(Unit, Int)
+    const src = `effect run cap=${cap} in=Unit out=Result(${answerOf(cap)}, Int)
 reducer boot on=app.start do= emit run()
 tile App = column(text("x"))
 app A
@@ -182,7 +185,7 @@ app A
     routes = {"/" -> App, "/404" -> App}
     init   = []`;
     expect(diagnostics(src)).toEqual([
-      `E0306 1 effect "run" with cap=${cap} declares its error as Int, but ${cap} delivers a failure as its message, a Text — declare out=Result(Unit, Text)`,
+      `E0306 1 effect "run" with cap=${cap} declares its error as Int, but ${cap} delivers a failure as its message, a Text — declare out=Result(${answerOf(cap)}, Text)`,
     ]);
   });
 
@@ -284,7 +287,7 @@ reducer b on=loadSession.ok($s, _) do= label := $s`),
     ["what a test writes for it", "n := 1", 'event: {type: load.ok, value: "x", key: 5}'],
   ])("an in= whose type is undefined is reported alone, not at %s", (_, body, event) => {
     const src = `slot n : Int = 0
-effect load cap=storage.read in=Missing out=Result(Text, Text) map-request={key: "k", decode: Decoder.Json(Text)}
+effect load cap=storage.read in=Missing out=Result(Option(Text), Text) map-request={key: "k", decode: Decoder.Json(Text)}
 reducer done on=load.ok(_, $k) do= ${body}`;
     const test = `
 test t =
