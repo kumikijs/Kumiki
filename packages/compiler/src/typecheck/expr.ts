@@ -38,7 +38,7 @@ import {
   TYPE_ARGUMENT_OF,
   UNIVERSAL_MEMBERS,
 } from "../stdlib-members.ts";
-import { BUILTIN_UNION_TAGS, isPrimTypeName } from "../stdlib-types.ts";
+import { isPrimTypeName } from "../stdlib-types.ts";
 import {
   checkAgainst,
   checkBareGetArity,
@@ -1236,15 +1236,12 @@ function undefinedVariant(e: Expr & { kind: "Variant" }, sym: SymbolTable): Kumi
   };
 }
 
-const BUILTIN_TAGS: ReadonlySet<string> = new Set([...BUILTIN_UNION_TAGS.values()].flat());
-
 /**
  * E0213 for a variant written with a number of payloads that no union declaring its tag gives it,
- * which no value of any of them can be. `Some`, `None`, `Ok` and `Err` are read as `Option` and
- * `Result`, and a primitive's name written alone (`Text`) is as much the primitive's name as the tag.
+ * which no value of any of them can be. A primitive's name written alone (`Text`) is as much the
+ * primitive's name as the tag.
  */
 function payloadCountError(e: Expr & { kind: "Variant" }, sym: SymbolTable): KumikiError | null {
-  if (BUILTIN_TAGS.has(e.name)) return null;
   if (e.payload.length === 0 && isPrimTypeName(e.name)) return null;
   const counts = payloadCounts(e.name, sym);
   if (counts.length === 0 || counts.includes(e.payload.length)) return null;

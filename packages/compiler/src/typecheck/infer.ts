@@ -15,7 +15,13 @@ import { type Expr, isIntLiteral, type Pos, type TypeExpr } from "../ast.ts";
 import { isQualifierName, QUALIFIED_BUILTIN_CALLS, RUN_REDUCER } from "../builtin-calls.ts";
 import { qualifierType } from "../parse-reading.ts";
 import { hasMember, isOwnMember } from "../stdlib-members.ts";
-import { FILE_FIELDS, OPAQUE_HANDLES, type PrimName, refType } from "../stdlib-types.ts";
+import {
+  BUILTIN_UNION_PAYLOADS,
+  FILE_FIELDS,
+  OPAQUE_HANDLES,
+  type PrimName,
+  refType,
+} from "../stdlib-types.ts";
 import { fieldAtKey, getOrResultType, indexStep, unwrappedType } from "./against.ts";
 import { type Ctx, isBuiltinCall, type SymbolTable } from "./context.ts";
 import { binOpResult, letInScope } from "./expr.ts";
@@ -591,9 +597,16 @@ export function appliedTo(
   );
 }
 
-/** How many payloads the unions that declare `tag` give its variant, each count once, fewest first. */
+/**
+ * How many payloads the unions that declare `tag` give its variant, `Option` and `Result` among
+ * them, each count once, fewest first.
+ */
 export function payloadCounts(tag: string, sym: SymbolTable): number[] {
   const counts = new Set<number>();
+  for (const payloadAt of BUILTIN_UNION_PAYLOADS.values()) {
+    const at = payloadAt.get(tag);
+    if (at !== undefined) counts.add(at === null ? 0 : 1);
+  }
   for (const union of sym.unionsByTag.get(tag) ?? []) {
     const u = unaliasType(union, sym);
     const variant = u?.kind === "TypeUnion" ? u.variants.find((v) => v.name === tag) : undefined;
