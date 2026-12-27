@@ -57,6 +57,8 @@ kumiki build app.kumiki ./out
 
 Add `--bundle` to link `app.js` and those modules into one minified file (no `runtime/`): about 14KB gzipped for the counter, at the cost of a readable `app.js` and of a `runtime/` a returning visitor could have kept cached.
 
+Add `--base /my-app/` when the app is served under a path rather than at the root of its host, as a project site is. The program stays as it is: its routes and links are paths [below the base](../spec/routing.md#_3-3-5-base-path).
+
 ## Verify it
 
 `check` reads the file without running it:

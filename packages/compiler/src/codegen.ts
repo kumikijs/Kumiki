@@ -1,3 +1,4 @@
+import { basePath } from "@kumikijs/runtime/route-target";
 import type {
   AppDef,
   EffectDef,
@@ -55,6 +56,11 @@ export type CodegenOptions = {
    * whose key is of its definitions as written, names included. Off for production builds.
    */
   slotTypeKeys?: boolean;
+  /**
+   * The path the app is served under, such as `/my-app/`. A mount or a server render of the app
+   * takes it as its own `base`, unless it is given another.
+   */
+  base?: string;
 };
 
 export type CodegenResult = {
@@ -209,6 +215,8 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   lines.push("const App = {");
   lines.push("  slots: _slots,");
   lines.push(`  caps: ${JSON.stringify(app.caps)},`);
+  const base = basePath(opts.base);
+  if (base !== "") lines.push(`  base: ${JSON.stringify(`${base}/`)},`);
   lines.push("  reducers: _reducers,");
   lines.push("  effects: _effects,");
   lines.push(`  init: [${app.init.map((e) => emitFromInitExpr(e, ctx)).join(", ")}],`);
