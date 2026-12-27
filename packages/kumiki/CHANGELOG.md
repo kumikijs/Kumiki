@@ -1,5 +1,11 @@
 # kumiki
 
+## 0.15.0
+
+### Patch Changes
+
+- `kumiki` turns on Node's compile cache, so a run reads back the code an earlier run compiled instead of compiling it again. ([7221fbf](https://github.com/kumikijs/Kumiki/commit/7221fbfbbb0ae68622b5ddce8708825189970a5c))
+
 ## 0.4.1
 
 ### Patch Changes
