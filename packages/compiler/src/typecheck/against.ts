@@ -16,6 +16,7 @@ import {
   REDUCER_REF,
 } from "../capabilities.ts";
 import { isPrimTypeName, STDLIB_TYPES } from "../stdlib-types.ts";
+import { readsCapitalisedName } from "./capitalised-names.ts";
 import { type Ctx, hasError, type KumikiError, type SymbolTable } from "./context.ts";
 import { fits, letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
 import { containerRead, openResult } from "./fragment-result.ts";
@@ -139,6 +140,7 @@ export function checkAgainst(
     return;
   }
   if (e.kind === "Variant") {
+    if (readsCapitalisedName(e, sym, ctx)) return;
     checkVariantAgainst(e, d, declared, sym, errors, ctx, code);
     return;
   }

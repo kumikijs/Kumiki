@@ -13,6 +13,7 @@ import { BUILTIN_TILES } from "../builtins.ts";
 import { INPUT_BIND_TYPES, inputBindBase } from "../input-bind.ts";
 import { textLiteral } from "../text-literal.ts";
 import { checkAgainst, checkIndexIsPlace, indexStep, unwrappedType } from "./against.ts";
+import { readsCapitalisedName } from "./capitalised-names.ts";
 import {
   type Ctx,
   type KumikiError,
@@ -192,6 +193,9 @@ function bindRootNotASlot(root: Expr, sym: SymbolTable, ctx: Ctx): RootReport | 
     case "Null":
       // E0235 is its one report.
       return null;
+    case "Variant":
+      if (readsCapitalisedName(root, sym, ctx)) return null;
+      return notASlot("this expression", "it computes a value", fix);
     default:
       return notASlot("this expression", "it computes a value", fix);
   }

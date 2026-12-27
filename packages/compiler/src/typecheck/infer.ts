@@ -17,6 +17,7 @@ import { qualifierType } from "../parse-reading.ts";
 import { hasMember, isOwnMember } from "../stdlib-members.ts";
 import { FILE_FIELDS, OPAQUE_HANDLES, type PrimName, refType } from "../stdlib-types.ts";
 import { fieldAtKey, getOrResultType, indexStep, unwrappedType } from "./against.ts";
+import { readsCapitalisedName } from "./capitalised-names.ts";
 import { type Ctx, isBuiltinCall, type SymbolTable } from "./context.ts";
 import { binOpResult, letInScope } from "./expr.ts";
 import { fnResultType } from "./fn.ts";
@@ -478,6 +479,7 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
       return container("Map", [k ?? unknownType(e.pos), v ?? unknownType(e.pos)], e.pos);
     }
     case "Variant": {
+      if (readsCapitalisedName(e, sym, ctx)) return null;
       const payloads = e.payload.map((p) => inferType(p, sym, ctx) ?? unknownType(e.pos));
       const builtin = builtinTagType(e.name, payloads[0] ?? unknownType(e.pos), e.pos);
       if (builtin === null) return ownTagType(e.name, payloads, sym, e.pos);
