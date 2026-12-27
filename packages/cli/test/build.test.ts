@@ -138,6 +138,49 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
   });
 });
 
+describe("kumiki build --base", () => {
+  const written = (outDir: string): Document =>
+    new DOMParser().parseFromString(readFileSync(join(outDir, "index.html"), "utf8"), "text/html");
+
+  it.each([
+    ["/my-app/", "/my-app/"],
+    ["my-app", "/my-app/"],
+    ["/team & co/site", "/team%20&%20co/site/"],
+  ])("given %j, writes a page that loads its files from %s", SPAWN, (base, at) => {
+    const page = written(build(COUNTER, "--base", base).outDir);
+    expect(page.querySelector("script")?.getAttribute("src")).toBe(`${at}app.js`);
+    expect(page.querySelector("base")?.getAttribute("href")).toBe(at);
+  });
+
+  it("builds for the root of an origin without it", SPAWN, () => {
+    const page = written(build(COUNTER).outDir);
+    expect(page.querySelector("script")?.getAttribute("src")).toBe("/app.js");
+    expect(page.querySelector("base")?.getAttribute("href")).toBe("/");
+  });
+
+  it("builds an app whose routes and links are below it", SPAWN, async () => {
+    const { outDir } = build(feature("18-routing"), "--base", "/my-app/");
+    window.history.replaceState(null, "", "/my-app/");
+    onTestFinished(() => window.history.replaceState(null, "", "/"));
+    const root = await mountBuilt(outDir);
+    expect(root.textContent).toContain("Home");
+    root.querySelector<HTMLAnchorElement>('[data-kumiki-tile="link"]')?.click();
+    expect(root.textContent).toContain("Item 42");
+    expect(location.pathname).toBe("/my-app/items/42");
+  });
+
+  it.each([
+    ["https://example.com/my-app/"],
+    ["C:/Program Files/Git/my-app/"],
+    ["./"],
+    ["/my-app/?v=1"],
+  ])("refuses %j, which is no path of the origin", SPAWN, (base) => {
+    const { code, stderr } = runCli(["build", COUNTER, tempDir(), "--base", base]);
+    expect(code).toBe(2);
+    expect(stderr).toContain(`invalid --base '${base}': expected a path such as /my-app/`);
+  });
+});
+
 /** `compile({ bundle: true })` of `path` into a fresh directory: the module the docs preview runs. */
 function bundle(path: string): string {
   const result = compile(readFileSync(path, "utf8"), {

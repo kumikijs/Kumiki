@@ -82,3 +82,38 @@ export function keptAPath(path: string): string {
   const t = asParsed(path);
   return (t[0] === "/" || t[0] === "\\" ? "/." : "./") + t;
 }
+
+/**
+ * The base path `base` names, as `location` spells it and without the slash at its end, so a path of
+ * the app follows it: `""` for the root of the origin. Of a URL, as a CDN's, it is the path, and a
+ * relative base (`./`) names none, so it is the root.
+ */
+export function basePath(base = "/"): string {
+  if (base === "/") return "";
+  return new URL(base, BASE_ORIGIN).pathname.replace(/\/+$/, "");
+}
+
+/** The app's own path at `pathname`, a path of the origin, or `null` for one outside `base`. */
+export function pathBelow(base: string, pathname: string): string | null {
+  // At the root nothing is outside, not even the `srcdoc` that an `about:srcdoc` page is at.
+  if (base === "") return pathname;
+  if (pathname === base) return "/";
+  return pathname.startsWith(`${base}/`) ? pathname.slice(base.length) : null;
+}
+
+/** What is wrong with `pathname` being where an app served under `base` is. */
+export function outsideBase(base: string, pathname: string): Error {
+  return new Error(
+    `${JSON.stringify(pathname)} is outside ${JSON.stringify(`${base}/`)}, the base path of this app`,
+  );
+}
+
+/**
+ * `to` as the browser is to read it on a page of an app served under `base`. Only a path is below
+ * the base: a target that names an origin says where it leads, and the browser resolves a relative
+ * one against the page, which is below it already.
+ */
+export function underBase(base: string, to: string): string {
+  if (base === "" || leavesOrigin(to) || !/^[/\\]/.test(asParsed(to))) return to;
+  return base + resolveTarget(to, "/");
+}

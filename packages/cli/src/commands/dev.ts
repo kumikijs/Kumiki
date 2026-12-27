@@ -1,11 +1,12 @@
 import { resolve } from "node:path";
 import type { Command, OptionValues } from "commander";
 import type { DevCmdOptions } from "../dev.ts";
+import { BASE_OPTION, parseBase } from "./_shared/base.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage, requireValue } from "./_shared/usage.ts";
 
 const USAGE =
-  "Usage: kumiki dev <input.kumiki> [--port <n>] [--episode-log <file>] [--strict-a11y]";
+  "Usage: kumiki dev <input.kumiki> [--port <n>] [--base <path>] [--episode-log <file>] [--strict-a11y]";
 
 function parsePort(raw: string): number {
   const n = Number(raw);
@@ -22,6 +23,7 @@ function parseEpisodeLog(raw: string): string {
 
 type DevOptions = OptionValues & {
   port?: number;
+  base?: string;
   episodeLog?: string;
   strictA11y?: boolean;
 };
@@ -32,6 +34,7 @@ export function registerDev(program: Command): string {
     .description("Run a Vite-backed dev server with HMR + episode/dev panel")
     .argument("[input]", PROGRAM_ARG)
     .option("--port <n>", "TCP port to bind", parsePort)
+    .option(...BASE_OPTION, parseBase)
     .option("--episode-log <path>", "append committed episodes here", parseEpisodeLog)
     .option("--strict-a11y", "promote a11y warnings to errors")
     .allowExcessArguments(false)
@@ -40,6 +43,7 @@ export function registerDev(program: Command): string {
       const inputPath = sourceFileArg(input);
       const devOpts: DevCmdOptions = {
         ...(options.port !== undefined ? { port: options.port } : {}),
+        ...(options.base !== undefined ? { base: options.base } : {}),
         ...(options.episodeLog !== undefined ? { episodeLog: options.episodeLog } : {}),
         ...(options.strictA11y ? { strictA11y: true } : {}),
       };

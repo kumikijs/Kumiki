@@ -1,8 +1,11 @@
-import type { TilePatcher, TileProps, TileRenderer } from "../../core.ts";
+import type { TileNode, TilePatcher, TileProps, TileRenderer } from "../../core.ts";
 import { getRenderingApp, resolveApp, warnUnresolvedEvent } from "../../core.ts";
+import { basePath, underBase } from "../../route-target.ts";
 import { refusal, type TargetDisposition, targetDisposition } from "../../router.ts";
 
-const LINK_STATE = new WeakMap<HTMLElement, { to: string; external: boolean }>();
+type LinkState = { to: string; external: boolean; base: string | undefined };
+
+const LINK_STATE = new WeakMap<HTMLElement, LinkState>();
 
 function isExternal(props?: TileProps): boolean {
   return props?.external === true;
@@ -15,7 +18,7 @@ function warnLink(a: HTMLAnchorElement, to: string, disposition: TargetDispositi
   warnedLink.set(a, to);
   const what =
     disposition === "browser"
-      ? "is off-origin; the router cannot serve it, so the browser navigates it " +
+      ? "is outside this app; the router cannot serve it, so the browser navigates it " +
         "(add `{external: true}`)"
       : `was ignored: ${refusal(to)}`;
   console.warn(
@@ -33,18 +36,25 @@ function applyExternal(a: HTMLAnchorElement, props?: TileProps): void {
   }
 }
 
+/** Points `a` where `node` leads, which the click reads back from its state. */
+function applyTarget(a: HTMLAnchorElement, node: Extract<TileNode, { kind: "link" }>): void {
+  const base = getRenderingApp()?._base;
+  const was = LINK_STATE.get(a);
+  if (was?.to !== node.to || was.base !== base) a.href = underBase(basePath(base), node.to);
+  LINK_STATE.set(a, { to: node.to, external: isExternal(node.props), base });
+  applyExternal(a, node.props);
+}
+
 export const linkTile: TileRenderer<"link"> = (node) => {
   const a = document.createElement("a");
   a.dataset.kumikiTile = "link";
-  a.href = node.to;
   a.textContent = node.text;
-  LINK_STATE.set(a, { to: node.to, external: isExternal(node.props) });
-  applyExternal(a, node.props);
+  applyTarget(a, node);
   a.addEventListener("click", (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     const state = LINK_STATE.get(a);
     const to = state?.to ?? node.to;
-    const disposition = targetDisposition(to);
+    const disposition = targetDisposition(to, state?.base);
     if (disposition === "unsafe") {
       e.preventDefault();
       warnLink(a, to, disposition);
@@ -103,8 +113,6 @@ export const linkTile: TileRenderer<"link"> = (node) => {
 
 export const linkPatcher: TilePatcher<"link"> = (el, _oldNode, newNode) => {
   const a = el as HTMLAnchorElement;
-  if (a.getAttribute("href") !== newNode.to) a.href = newNode.to;
   if (a.textContent !== newNode.text) a.textContent = newNode.text;
-  LINK_STATE.set(a, { to: newNode.to, external: isExternal(newNode.props) });
-  applyExternal(a, newNode.props);
+  applyTarget(a, newNode);
 };

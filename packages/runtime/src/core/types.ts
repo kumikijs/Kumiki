@@ -353,7 +353,8 @@ export type HoldLeave = (close: () => void) => ((outcome: "yes" | "no") => void)
 export type CloseOnDispose = (close: () => void) => () => void;
 
 export type RoutingImpl = {
-  createRouter(mode: "history" | "memory" | undefined, initialPath?: string): Router;
+  /** Every path the router takes and answers is below `base`, the path the app is served under. */
+  createRouter(mode: "history" | "memory" | undefined, initialPath?: string, base?: string): Router;
   parseLocation(routes: AppShape["routes"], loc: LocationLike): ParsedRoute;
   /** The route `parseLocation` reads for a location no entry matches: `/404` at that location. */
   notFound(loc: LocationLike): ParsedRoute;
@@ -448,6 +449,11 @@ export type MountOptions = {
   router?: "history" | "memory";
   /** Initial path for the memory router (default `"/"`). Ignored in history mode. */
   initialPath?: string;
+  /**
+   * The path the app is served under, such as `/my-app/`: its routes, links and `navigate`s are
+   * paths below it. Default: {@link AppShape.base}.
+   */
+  base?: string;
   tiles?: TileRenderers;
   tilePatchers?: TilePatchers;
   /** The routing feature module (`routing` from `router.ts`), when the app routes. */
@@ -488,6 +494,8 @@ export type Theme = { [k: string]: ThemeValue };
 export type AppShape = {
   slots: Record<string, SlotMeta>;
   caps: string[];
+  /** The path the app was built to be served under, where that is not the root of its origin. */
+  base?: string;
   reducers: ReducerSpec[];
   effects: Record<string, EffectSpec>;
   init: InitEntry[];
@@ -605,6 +613,8 @@ export type MountedApp = AppShape & {
   _navigate: (path: string, replace?: boolean) => void;
   _prefetch: (name: string, args: Record<string, string>, to: string) => void;
   _rerender: () => void;
+  /** The base path the app is mounted or rendered under, for the links and the router. */
+  _base?: string | undefined;
   /** The app's {@link CoreParts.motion}, for the tiles it renders. */
   _motion?: MotionImpl | undefined;
   _submitHeldBy: (e: Event) => readonly string[] | undefined;

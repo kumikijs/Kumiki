@@ -300,6 +300,7 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
         runtimeSpecifier: RUNTIME_SPECIFIER,
         exportApp: true,
         bundle,
+        ...(config ? { base: config.base } : {}),
         ...(bundle ? { readRuntimeBundle: nodeRuntimeBundleReader } : {}),
         capabilities: caps,
         ...(options.strictA11y ? { strictA11y: true as const } : {}),

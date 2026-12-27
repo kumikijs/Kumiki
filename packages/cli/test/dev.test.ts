@@ -69,6 +69,17 @@ describe("kumiki dev", () => {
     expect(html).toContain("/@kumiki-dev/client.ts");
   });
 
+  it.each([
+    ["/items/42", "text/html,*/*;q=0.8", 200],
+    ["/items/100%", "text/html,*/*;q=0.8", 200],
+    ["/logo.png", "image/*", 404],
+  ])("answers %s, asked for as %s, with %i", async (path, accept, status) => {
+    await start();
+    const res = await fetch(baseUrl.slice(0, -1) + path, { headers: { accept } });
+    expect(res.status).toBe(status);
+    expect((await res.text()).includes('<div id="app">')).toBe(status === 200);
+  });
+
   it("substitutes __KUMIKI_TARGET__ with the absolute path in the dev client", async () => {
     await start();
     const res = await fetch(new URL("/@kumiki-dev/client.ts", baseUrl));
@@ -239,6 +250,29 @@ app A caps=[telemetry.track] routes={"/" -> App, "/404" -> App} init=[]
     expect(res.status).toBe(500);
     const payload = (await res.json()) as { error: string };
     expect(payload.error).toMatch(/failed to append episode log/);
+  });
+
+  it("serves the app under --base, with its client, its app and its episode log below it", async () => {
+    const logFile = join(tmpRoot, "episodes.jsonl");
+    await start({ base: "/my-app/", episodeLog: logFile });
+    const under = new URL("/my-app/", baseUrl);
+    const html = await (await fetch(under)).text();
+    const client = new DOMParser()
+      .parseFromString(html, "text/html")
+      .querySelector<HTMLScriptElement>('script[src*="kumiki-dev"]')
+      ?.getAttribute("src");
+    expect(client).toBe("/my-app/@kumiki-dev/client.ts");
+    const code = await (await fetch(new URL(client ?? "", baseUrl))).text();
+    const appUrl = /from "([^"]*app\.kumiki[^"]*)"/.exec(code)?.[1] ?? "";
+    expect(appUrl.startsWith("/my-app/")).toBe(true);
+    expect(await (await fetch(new URL(appUrl, baseUrl))).text()).toContain('base: "/my-app/"');
+
+    const posted = await fetch(new URL("__kumiki/episode", under), {
+      method: "POST",
+      body: '{"id":"ep_1"}',
+    });
+    expect(posted.status).toBe(204);
+    expect(readFileSync(logFile, "utf8")).toBe('{"id":"ep_1"}\n');
   });
 
   it("compiles the app with a key of each slot's type, which a hot update compares", async () => {

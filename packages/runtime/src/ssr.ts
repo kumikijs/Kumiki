@@ -9,6 +9,7 @@ import {
   type CapabilityProvider,
   type CapabilityRegistry,
   type EmitSpec,
+  type MountedApp,
   NONE,
   type ParsedRoute,
   panicInfo,
@@ -27,13 +28,16 @@ import {
   type Episode,
   type EpisodeLogger,
 } from "./episode.ts";
-import { resolveTarget } from "./route-target.ts";
+import { basePath, outsideBase, pathBelow, resolveTarget } from "./route-target.ts";
 import { followRedirects, normalizeLocation, splitPath } from "./router.ts";
 import { renderTileToString } from "./ssr-render.ts";
 import { leftToThePage } from "./standard-effects.ts";
 
 export type RenderToStringOptions = {
+  /** The path the request asks for, with the base path it is below. Default: the app's first page. */
   route?: string;
+  /** The path the app is served under, as the mount that hydrates the page is given it. */
+  base?: string;
   routing?: RoutingImpl;
   /** Host capability providers — same shape as `MountOptions.providers`. */
   providers?: Record<string, CapabilityProvider>;
@@ -66,6 +70,30 @@ function reportInitThrow(effect: string, e: unknown, logger: EpisodeLogger): voi
 }
 
 /**
+ * The app's path that a request for `route` names, held as the client's router holds the URL it is
+ * at, so the server lands where the client would.
+ */
+function requestedPath(base: string, route: string | undefined): string {
+  if (route === undefined) return "/";
+  const { pathname, search, hash } = splitPath(normalizeLocation(route));
+  const path = pathBelow(base, pathname);
+  if (path === null) throw outsideBase(base, pathname);
+  return path + search + hash;
+}
+
+/** Runs `render` with the links of `app` under `base`, whatever a mount of the same app is under. */
+function underItsBase<T>(app: AppShape, base: string | undefined, render: () => T): T {
+  const rendered = app as MountedApp;
+  const mounted = rendered._base;
+  rendered._base = base;
+  try {
+    return render();
+  } finally {
+    rendered._base = mounted;
+  }
+}
+
+/**
  * Renders into the app's shared `app.live`, so concurrent renders of one app mix slot values:
  * await each before the next, and read state from the result, not from `app.live`.
  */
@@ -73,8 +101,8 @@ export async function renderToString(
   app: AppShape,
   options: RenderToStringOptions = {},
 ): Promise<RenderToStringResult> {
-  // Held as the client's router holds the URL it is at, so the server lands where the client would.
-  const routePath = normalizeLocation(options.route ?? "/");
+  const base = options.base ?? app.base;
+  const routePath = requestedPath(basePath(base), options.route);
 
   if (!app.live) app.live = {};
   const live = app.live;
@@ -133,7 +161,7 @@ export async function renderToString(
     const html = withRenderingApp(
       app,
       (e, site) => recordRenderPanic(logger, e, site, true).episodeId,
-      () => renderTileToString(pickRootTile(app, live)),
+      () => underItsBase(app, base, () => renderTileToString(pickRootTile(app, live))),
     );
     logger.endTrigger();
 

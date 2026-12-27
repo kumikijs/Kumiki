@@ -180,6 +180,8 @@ export function mountCore(
   useStyleRoot(options.styleRoot ?? document, options.styleHost ?? null);
   const { routing, motion, theming } = options;
   (app as MountedApp)._motion = motion;
+  const base = options.base ?? app.base;
+  (app as MountedApp)._base = base;
   motion?.ensureStyles(app);
   const slotValues = app.live;
 
@@ -674,7 +676,7 @@ export function mountCore(
       app,
       slots: slotValues,
       routing,
-      router: routing.createRouter(options.router, options.initialPath),
+      router: routing.createRouter(options.router, options.initialPath, base),
       root: target,
       fireRouteEvent,
       render,

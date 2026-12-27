@@ -2,6 +2,7 @@ import {
   type AppShape,
   type BuiltinEffects,
   type LocationLike,
+  type MountedApp,
   type NavContext,
   NONE,
   overridableInvoke,
@@ -12,15 +13,34 @@ import {
   shownResult,
   someOf,
 } from "./core.ts";
-import { BASE_ORIGIN, keptAPath, leavesOrigin, onOriginOf, resolveTarget } from "./route-target.ts";
+import {
+  BASE_ORIGIN,
+  basePath,
+  keptAPath,
+  leavesOrigin,
+  onOriginOf,
+  outsideBase,
+  pathBelow,
+  resolveTarget,
+  underBase,
+} from "./route-target.ts";
 
 export { createNavigation } from "./navigation.ts";
 
-function historyRouter(): Router {
+/** Where a router keeps the app's location. */
+type LocationSource = Omit<Router, "read"> & {
+  /** The location, or `null` on a page outside the base path, where the app has none. */
+  at(): LocationLike | null;
+};
+
+function historySource(base: string): LocationSource {
   return {
-    read: () => ({ pathname: location.pathname, search: location.search, hash: location.hash }),
-    push: (p) => history.pushState(null, "", p),
-    replace: (p) => history.replaceState(null, "", p),
+    at: () => {
+      const pathname = pathBelow(base, location.pathname);
+      return pathname === null ? null : { pathname, search: location.search, hash: location.hash };
+    },
+    push: (p) => history.pushState(null, "", underBase(base, p)),
+    replace: (p) => history.replaceState(null, "", underBase(base, p)),
     back: () => history.back(),
     subscribe: (cb) => {
       const h = (): void => cb();
@@ -66,7 +86,7 @@ export function normalizeLocation(path: string): string {
 export type TargetDisposition =
   /** This app's router can serve it. */
   | "route"
-  /** Off-origin but an ordinary navigation: the browser can take it. */
+  /** Outside the app but an ordinary navigation: the browser can take it. */
   | "browser"
   /** Neither — a scheme this runtime does not hand out, or no URL at all. Refused. */
   | "unsafe";
@@ -93,6 +113,7 @@ function onPageOrigin(target: URL): boolean {
 /** A target's disposition, with the URL it names when it names an origin of its own and is one. */
 function judged(
   to: string,
+  base: string,
 ):
   | { disposition: "route"; target: URL | null }
   | { disposition: "unsafe"; target: URL | null }
@@ -100,15 +121,21 @@ function judged(
   if (!leavesOrigin(to)) return { disposition: "route", target: null };
   const target = asHref(to);
   if (target === null) return { disposition: "unsafe", target };
-  if (onPageOrigin(target)) return { disposition: "route", target };
+  if (onPageOrigin(target)) {
+    const inside = pathBelow(base, target.pathname) !== null;
+    return { disposition: inside ? "route" : "browser", target };
+  }
   return BROWSER_SCHEMES.has(target.protocol)
     ? { disposition: "browser", target }
     : { disposition: "unsafe", target };
 }
 
-/** Judged as the browser judges an `href` in the page, under either router. */
-export function targetDisposition(to: string): TargetDisposition {
-  return judged(to).disposition;
+/**
+ * Judged as the browser judges an `href` in the page, under either router. `base` is the app's
+ * base path: a URL of the page's origin outside it is another app's.
+ */
+export function targetDisposition(to: string, base?: string): TargetDisposition {
+  return judged(to, basePath(base)).disposition;
 }
 
 /**
@@ -123,17 +150,17 @@ export function refusal(to: string): string {
 }
 
 /**
- * A target naming the page's own origin (`http://localhost:3000/b?x=1`) as the path, query and hash
- * it names, as `location` reads them after the history router's write: the memory router holds a
- * path, and the whole URL matches no route. Read against `at`, where the router is, since the
+ * A target naming the page's own origin (`http://localhost:3000/b?x=1`) as the path below `base`,
+ * query and hash it names, as the history router reads them after its write: the memory router holds
+ * a path, and the whole URL matches no route. Read against `at`, where the router is, since the
  * memory router's host page is elsewhere and the URL parser reads `http:b` as a relative `b`. Any
  * other target is kept as written.
  */
-function ownOriginPath(to: string, at: string): string {
-  const judgement = judged(to);
+function ownOriginPath(to: string, at: string, base: string): string {
+  const judgement = judged(to, base);
   if (judgement.disposition !== "route" || judgement.target === null) return to;
-  const { pathname, search, hash } = new URL(to, location.origin + at);
-  return writtenPath(pathname) + search + hash;
+  const { pathname, search, hash } = new URL(to, location.origin + base + at);
+  return writtenPath(pathBelow(base, pathname) ?? pathname) + search + hash;
 }
 
 /** A path that begins `//` written `/.//…`, as `resolveTarget` writes one, so it is not read as a host. */
@@ -141,11 +168,11 @@ function writtenPath(path: string): string {
   return (path.startsWith("//") ? "/." : "") + path;
 }
 
-function memoryRouter(initialPath = "/"): Router {
+function memorySource(initialPath = "/"): LocationSource {
   const stack: string[] = [normalizeLocation(initialPath)];
   const listeners = new Set<() => void>();
   return {
-    read: () => splitPath(stack[stack.length - 1] ?? "/"),
+    at: () => splitPath(stack[stack.length - 1] ?? "/"),
     // Held as `location` holds the URL a target leads to, so `/.//a` is the path `//a`.
     push: (p) => {
       stack.push(normalizeLocation(p));
@@ -414,25 +441,30 @@ function buildPath(x: NavInput): string {
   return p;
 }
 
+/** What tells `target` from this app: its scheme where it has no origin (`mailto:`), and its path where it has the page's. */
+function placeOf(target: URL): string {
+  if (target.origin === "null") return target.protocol;
+  return onPageOrigin(target) ? target.origin + target.pathname : target.origin;
+}
+
 /**
- * The router serves a target on the page's origin. One on another origin is left to the browser
- * only where `external` says so, since a reducer may have computed it from what a visitor sent:
+ * The router serves a target on the page's origin, below the app's base path. Another is left to
+ * the browser only where `external` says so, since a reducer may have computed it from what a visitor sent:
  * the document navigates there, `navigate` as `location.assign` and `navigate-replace` as
  * `location.replace` do. A scheme no link is followed to either is refused with or without it.
  * A refusal is the effect's `err`.
  */
-function go(nav: NavContext, x: NavInput, replace: boolean): void {
+function go(app: AppShape, nav: NavContext, x: NavInput, replace: boolean): void {
   const built = buildPath(x);
   // A template written as one of this app's paths names one whatever its params hold.
   const path = leavesOrigin(x.path) ? built : keptAPath(built);
-  const judgement = judged(path);
+  const judgement = judged(path, basePath((app as MountedApp)._base));
   if (judgement.disposition === "route") nav.navigate(path, replace);
   else if (judgement.disposition === "unsafe") throw new Error(refusal(path));
   else if (x.external !== true) {
-    const { origin, protocol } = judgement.target;
-    // Named by its origin, or by its scheme where it has none (`mailto:`).
-    const where = origin !== "null" ? origin : protocol;
-    throw new Error(`${shownResult(where)} is outside this app; add external: true to follow it`);
+    throw new Error(
+      `${shownResult(placeOf(judgement.target))} is outside this app; add external: true to follow it`,
+    );
   } else if (replace) location.replace(path);
   else location.assign(path);
 }
@@ -443,7 +475,7 @@ function installNavEffects(app: AppShape, nav: NavContext): void {
     name: "navigate",
     cap: "nav.push",
     invoke: overridableInvoke("nav.push", async (input) => {
-      go(nav, input as NavInput, false);
+      go(app, nav, input as NavInput, false);
       return { kind: "ok", value: null };
     }),
   };
@@ -451,7 +483,7 @@ function installNavEffects(app: AppShape, nav: NavContext): void {
     name: "navigate-replace",
     cap: "nav.replace",
     invoke: overridableInvoke("nav.replace", async (input) => {
-      go(nav, input as NavInput, true);
+      go(app, nav, input as NavInput, true);
       return { kind: "ok", value: null };
     }),
   };
@@ -498,16 +530,32 @@ function jump(from: ParsedRoute, to: ParsedRoute, root: Node): (() => void) | un
 
 /** The routing module surface consumed by `mountCore` (see core `RoutingImpl`). */
 export const routing: RoutingImpl = {
-  createRouter(mode, initialPath) {
-    const router = mode === "memory" ? memoryRouter(initialPath) : historyRouter();
+  createRouter(mode, initialPath, baseWritten) {
+    const base = basePath(baseWritten);
+    const source = mode === "memory" ? memorySource(initialPath) : historySource(base);
     const resolving =
       (go: (path: string) => void) =>
       (path: string): void => {
-        const read = router.read();
-        const at = read.pathname + read.search + read.hash;
-        go(resolveTarget(ownOriginPath(path, at), at));
+        // Outside the base the app has no location, and shows its `/404` page as at its first path.
+        const { pathname, search, hash } = source.at() ?? splitPath("/");
+        const at = pathname + search + hash;
+        go(resolveTarget(ownOriginPath(path, at, base), at));
       };
-    return { ...router, push: resolving(router.push), replace: resolving(router.replace) };
+    return {
+      read: () => {
+        const at = source.at();
+        if (at === null) throw outsideBase(base, location.pathname);
+        return at;
+      },
+      push: resolving(source.push),
+      replace: resolving(source.replace),
+      back: source.back,
+      // A page outside the base is not the app's to show: what put the browser there shows it.
+      subscribe: (cb) =>
+        source.subscribe(() => {
+          if (source.at() !== null) cb();
+        }),
+    };
   },
   parseLocation,
   notFound,
