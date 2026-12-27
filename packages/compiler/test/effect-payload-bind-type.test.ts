@@ -252,21 +252,133 @@ ${reducers}`,
   });
 });
 
-describe("what stays undecided", () => {
-  it("a built-in effect's binds", () => {
-    expect(
-      diagnostics(
-        app(
-          `slot n : Int = 0
-reducer leave   on=ui.click(B) do= emit navigate-back()
-reducer arrived on=navigate-back.ok($v, _) do= n := $v
-reducer left    on=navigate-back.ok(_, $k) do= n := $k`,
-          "nav.back",
-        ),
+describe("the binds of a standard effect", () => {
+  const CAPS = "nav.push, nav.replace, nav.back, notification.show, log.write";
+
+  const typeReports = (trigger: string, body: string): string[] =>
+    checkSource(
+      app(
+        `slot n : Int = 0
+slot s : Text = ""
+slot late : Option(Duration) = None
+reducer yes on=ui.click(B) do= n := 1
+reducer done on=${trigger} do= ${body}`,
+        CAPS,
       ),
-    ).toEqual([]);
+    ).map((e) => `${e.code} ${e.message}`);
+
+  it.each([
+    "navigate",
+    "navigate-replace",
+    "navigate-back",
+    "scroll-to",
+    "toast",
+    "confirm",
+    "log",
+  ])("%s answers Unit, and fails with a record of its message", (name) => {
+    expect(typeReports(`${name}.ok($r, _)`, "s := $r")).toEqual([
+      "E0201 Expected Text but got Unit",
+    ]);
+    expect(typeReports(`${name}.err($e, _)`, "s := $e.message")).toEqual([]);
+    expect(typeReports(`${name}.err($e, _)`, "s := $e")).toEqual([
+      "E0201 Expected Text but got {message: Text}",
+    ]);
+    expect(typeReports(`${name}.err($e, _)`, "s := $e.status.show")).toEqual([
+      'E0108 Record type has no field or method ".status"',
+    ]);
   });
 
+  it("an operand its answer cannot be is refused", () => {
+    expect(typeReports("log.ok($r)", "n := $r + 1")).toEqual([
+      'E0201 Operator "+" expects a number but got Unit',
+    ]);
+  });
+
+  it.each([
+    ["navigate.ok(_, $in)", "s := $in.path"],
+    ["navigate.ok(_, $in)", 's := $in.params.get-or("id", "")'],
+    ["navigate-replace.err(_, $in)", "if $in.external then n := 1"],
+    ["scroll-to.ok(_, $in)", "n := $in.x + $in.y"],
+    ["toast.err(_, $in)", "s := $in.kind + $in.text"],
+    ["toast.ok(_, $in)", "late := $in.duration"],
+    ["confirm.ok(_, $in)", "s := $in.title + $in.message + $in.onYes"],
+    ["log.ok(_, $in)", 's := $in.data.get-or("id", "")'],
+  ])("on=%s do= %s reads the input its in= declares", (trigger, body) => {
+    expect(typeReports(trigger, body)).toEqual([]);
+  });
+
+  it.each([
+    ["navigate.ok(_, $in)", "n := $in.path", "E0201 Expected Int but got Text"],
+    ["scroll-to.ok(_, $in)", "s := $in.x", "E0201 Expected Text but got Int"],
+    ["toast.ok(_, $in)", "s := $in.txet", 'E0108 Record type has no field or method ".txet"'],
+    ["navigate-back.ok(_, $in)", "s := $in", "E0201 Expected Text but got Unit"],
+    ["confirm.ok(_, $in)", "n := $in.onYes", "E0201 Expected Int but got Text"],
+  ])("on=%s do= %s is refused", (trigger, body, report) => {
+    expect(typeReports(trigger, body)).toEqual([report]);
+  });
+
+  it("a test's key may leave out the fields an emit may", () => {
+    const src = `${app(
+      `slot s : Text = ""
+reducer done on=toast.ok(_, $in) do= s := $in.text`,
+      "notification.show",
+    )}
+
+test t =
+    reducer-test done
+        given  = {slots: {s: ""}, event: {type: toast.ok, value: (), key: KEY}}
+        expect = {slots: {s: "x"}, effects: []}
+`;
+    const reports = (key: string) => checkSource(src.replace("KEY", key)).map((e) => e.code);
+    expect(reports('{kind: "info", text: "x"}')).toEqual([]);
+    expect(reports('{kind: "info"}')).toEqual(["E0214"]);
+  });
+
+  it("a property test's key leaves out only what every reader it runs may go without", () => {
+    const src = `${app(
+      `slot s : Text = ""
+slot u : Text = ""
+effect ping cap=notification.show in={kind: Text, text: Text, duration: Option(Duration)} out=Result(Unit, Text)
+reducer a on=ping.ok(_, $in)  do= match $in.duration with | Some(_) -> s := "some" | None -> s := "none"
+reducer b on=toast.ok(_, $in) do= u := $in.text`,
+      "notification.show",
+    )}
+
+test t =
+    property-test
+        for-all   = {k: Int}
+        given     = {slots: {u: k.show}, event: {value: (), key: {kind: "a", text: "b"}}}
+        invariant = INVARIANT
+`;
+    const reports = (invariant: string) =>
+      checkSource(src.replace("INVARIANT", invariant)).map((e) => e.code);
+    const [ofPing, ofToast] = ['run-reducer(a).slots.s == "none"', 'run-reducer(b).slots.u == "b"'];
+    expect(reports(`${ofPing} && ${ofToast}`)).toEqual(["E0214"]);
+    expect(reports(`${ofToast} && ${ofPing}`)).toEqual(["E0214"]);
+    expect(reports(ofToast)).toEqual([]);
+  });
+
+  it.each([
+    ["toast: ok(1)", "E0201 Expected Unit but got Int"],
+    ['toast: err("no banner")', "E0201 Expected {message: Text} but got Text"],
+  ])("a mock of one, {%s}, is held to them", (mock, report) => {
+    const src = `${app(
+      `slot s : Text = ""
+reducer go   on=ui.click(B)       do= emit toast({kind: "info", text: "x"})
+reducer done on=toast.err($e, _)  do= s := $e.message`,
+      "notification.show",
+    )}
+
+test t =
+    reducer-test go
+        given  = {slots: {s: ""}, event: {type: ui.click, target: B}, mocks: {${mock}}}
+        expect = {effects: []}
+`;
+    expect(checkSource(src).map((e) => `${e.code} ${e.message}`)).toEqual([report]);
+  });
+});
+
+describe("what stays undecided", () => {
   it("an out= whose type is undecidable leaves its bind undecided", () => {
     const errs = diagnostics(
       app(`slot label : Text = ""
