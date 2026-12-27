@@ -572,6 +572,17 @@ export type CoreParts = {
   routeEvents: (host: RouteEventHost) => RouteEvents;
 };
 
+/** The runtime an app is mounted with: the core, and the parts it is given. */
+export type AppRuntime = Partial<CoreParts> &
+  Pick<MountOptions, "routing" | "builtins"> &
+  Required<Pick<MountOptions, "tiles" | "tilePatchers">> & {
+    mountCore: (
+      app: AppShape,
+      target: HTMLElement,
+      options?: MountOptions & Partial<CoreParts>,
+    ) => MountHandle;
+  };
+
 /** Options accepted by `mount`. */
 export type MountOptions = {
   /** Host implementations for custom capabilities, keyed by capability name. */
@@ -667,6 +678,11 @@ export type AppShape = {
     appId?: string;
   };
   root?: () => TileNode;
+  /**
+   * What `mount` mounts the app with: the parts of the runtime it uses, as the compiler tells them.
+   * An app without one is mounted with every part.
+   */
+  runtime?: AppRuntime;
   live?: Record<string, unknown>;
   _rerender?: () => void;
 };

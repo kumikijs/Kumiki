@@ -95,6 +95,7 @@ export { theming } from "./core/theming.ts";
 export { isPlainDataBag } from "./core/tile-equality.ts";
 export { MAX_TIMER_MS } from "./core/timer-limit.ts";
 export {
+  type AppRuntime,
   type AppShape,
   type AutoFocusControl,
   type AutoFocusRuns,

@@ -1,8 +1,13 @@
 {
   "extends": "./tsconfig.json",
+  "//paths": "The tests import the package by name. Its types are read from src, since a build that runs beside the typecheck is replacing the ones in dist.",
   "compilerOptions": {
     "rootDir": ".",
-    "noEmit": true
+    "noEmit": true,
+    "paths": {
+      "@kumikijs/runtime": ["./src/index.ts"],
+      "@kumikijs/runtime/*": ["./src/*.ts"]
+    }
   },
   "include": ["src/**/*", "test/**/*"],
   "//exclude": "A test run writes fixtures under test-tmp/ and git ignores them; typechecking them would make the result depend on whether the suite had run first. Every typecheck config carries this, so a suite that starts generating cannot poison one.",

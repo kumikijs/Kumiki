@@ -27,7 +27,14 @@ import { genReducer } from "./codegen/emit-reducer.ts";
 import { emitSlots } from "./codegen/emit-slot.ts";
 import { coverageJs, genTest } from "./codegen/emit-test.ts";
 import { bindReaderDecls, genRouteTile, genTile } from "./codegen/emit-tile.ts";
-import { analyzeRuntimeUsage, emitImportHeader, isOnePage, usesRouter } from "./codegen/imports.ts";
+import {
+  analyzeRuntimeUsage,
+  emitImportHeader,
+  importsUsedParts,
+  isOnePage,
+  mountParts,
+  usesRouter,
+} from "./codegen/imports.ts";
 import { nestedRefinements } from "./codegen/nested-refinements.ts";
 import { builtInNotFoundJs } from "./codegen/not-found.ts";
 import { showShapes } from "./codegen/show-shapes.ts";
@@ -44,6 +51,11 @@ export type CodegenOptions = {
   includeTests?: boolean;
   exportApp?: boolean;
   runtimeModulesDir?: string;
+  /**
+   * Import only what the app uses, from `<runtimeSpecifier>/parts` and `<runtimeSpecifier>/stdlib`,
+   * so that a bundler leaves the rest of the runtime out.
+   */
+  runtimeParts?: boolean;
   /** Reads an `episode-test`'s `load` file; without it, such a test fails instead of replaying nothing. */
   readEpisodeLog?: (relativePath: string) => string;
   icons?: Record<string, string>;
@@ -229,6 +241,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   lines.push("  indexedDb: _idb,");
   if (app.meta) lines.push(`  meta: ${JSON.stringify(appMetaJson(app.meta))},`);
   if (app.analytics) lines.push(`  analytics: ${JSON.stringify(appAnalyticsJson(app.analytics))},`);
+  if (opts.exportApp && importsUsedParts(opts)) lines.push("  runtime: _runtime,");
   lines.push("};");
 
   if (opts.icons && ctx.usedIcons.size > 0) {
@@ -293,22 +306,14 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   const header = emitImportHeader(usage, opts);
 
   if (opts.exportApp) {
+    if (importsUsedParts(opts)) {
+      header.push(`const _runtime = { mountCore, ${mountParts(usage).join(", ")} };`, "");
+    }
     lines.push("export default App;");
     lines.push("export { createApp };");
-  } else if (opts.runtimeModulesDir) {
+  } else if (importsUsedParts(opts)) {
     const mountOpts = [
-      "tiles: _tiles",
-      "tilePatchers: _patchers",
-      ...usage.parts,
-      ...(usage.router ? ["routing"] : []),
-      ...(usage.toast || usage.confirm
-        ? [
-            `builtins: [${[
-              ...(usage.toast ? ["installToast"] : []),
-              ...(usage.confirm ? ["installConfirm"] : []),
-            ].join(", ")}]`,
-          ]
-        : []),
+      ...mountParts(usage),
       "providers: globalThis.__kumikiProviders",
       "...globalThis.__kumikiMount",
     ];

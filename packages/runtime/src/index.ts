@@ -1,20 +1,10 @@
-import { startAutoFocus } from "./auto-focus.ts";
 import {
+  type AppRuntime,
   type AppShape,
-  applyAppMeta,
-  type CoreParts,
   type MountHandle,
   type MountOptions,
   mountCore as mountParts,
-  reconcileKeyed,
-  reportRejectedBatch,
-  type TilePatchers,
-  type TileRenderers,
-  theming,
-  titlePages,
 } from "./core.ts";
-import { startEffects } from "./effects.ts";
-import { installConfirm } from "./effects-confirm.ts";
 import { httpFetch } from "./effects-http.ts";
 import { indexedDelete, indexedQuery, indexedRead, indexedWrite } from "./effects-indexed.ts";
 import {
@@ -25,23 +15,8 @@ import {
   storageRead,
   storageWrite,
 } from "./effects-storage.ts";
-import { installToast } from "./effects-toast.ts";
-import { motion } from "./motion.ts";
-import { listenPageEvents } from "./page-events.ts";
-import { routeEvents } from "./route-events.ts";
-import { createNavigation, routing } from "./router.ts";
+import { coreParts, fullRuntime } from "./full-runtime.ts";
 import type { RenderToStringResult } from "./ssr.ts";
-import { applyStateStyles } from "./state-styles.ts";
-import { _stdlibCore } from "./stdlib-object.ts";
-import { _stdlibTest } from "./testkit.ts";
-import { trackTileEvents } from "./tile-events.ts";
-import { collectionPatchers, collectionTiles } from "./tiles-collection.ts";
-import { inputPatchers, inputTiles } from "./tiles-input.ts";
-import { layoutPatchers, layoutTiles } from "./tiles-layout.ts";
-import { mediaPatchers, mediaTiles } from "./tiles-media.ts";
-import { overlayPatchers, overlayTiles } from "./tiles-overlay.ts";
-import { statusPatchers, statusTiles } from "./tiles-status.ts";
-import { textPatchers, textTiles } from "./tiles-text.ts";
 
 export {
   type Choice,
@@ -73,6 +48,7 @@ export { emptyRoute } from "./core/route.ts";
 export { putSlot } from "./core/types.ts";
 export {
   _setPathHelper,
+  type AppRuntime,
   type AppShape,
   applyContainerProps,
   applyTextProps,
@@ -231,6 +207,7 @@ export {
 } from "./ssr.ts";
 export { renderTileToString } from "./ssr-render.ts";
 export type { KeyKind, ShowShape } from "./stdlib.ts";
+export { _stdlib } from "./stdlib-full.ts";
 export {
   ConstraintRefusal,
   constraintFault,
@@ -263,43 +240,6 @@ export { overlayPatchers, overlayTiles } from "./tiles-overlay.ts";
 export { statusPatchers, statusTiles } from "./tiles-status.ts";
 export { textPatchers, textTiles } from "./tiles-text.ts";
 
-/** Every built-in tile renderer, keyed by `TileNode["kind"]`. */
-const allTiles: TileRenderers = {
-  ...layoutTiles,
-  ...textTiles,
-  ...inputTiles,
-  ...collectionTiles,
-  ...overlayTiles,
-  ...mediaTiles,
-  ...statusTiles,
-};
-
-const allTilePatchers: TilePatchers = {
-  ...layoutPatchers,
-  ...textPatchers,
-  ...inputPatchers,
-  ...collectionPatchers,
-  ...overlayPatchers,
-  ...mediaPatchers,
-  ...statusPatchers,
-};
-
-const coreParts: CoreParts = {
-  startEffects,
-  createNavigation,
-  startAutoFocus,
-  motion,
-  applyStateStyles,
-  theming,
-  applyAppMeta,
-  titlePages,
-  reportRejectedBatch,
-  reconcileKeyed,
-  listenPageEvents,
-  trackTileEvents,
-  routeEvents,
-};
-
 /** `mount` for a host that brings its own tiles, routing and effect installers. */
 export function mountCore(
   app: AppShape,
@@ -309,16 +249,32 @@ export function mountCore(
   return mountParts(app, target, { ...options, ...coreParts });
 }
 
+/**
+ * `false` in the build of a page whose apps all carry their runtime, as the ones the Vite plugin
+ * compiles do, which leaves the full one out of it. Anywhere else nothing defines it.
+ */
+declare const __KUMIKI_FULL_RUNTIME__: boolean;
+
+function runtimeOf(app: AppShape): AppRuntime {
+  if (app.runtime) return app.runtime;
+  if (typeof __KUMIKI_FULL_RUNTIME__ === "undefined" || __KUMIKI_FULL_RUNTIME__) return fullRuntime;
+  throw new Error(
+    "mount: this app carries no `runtime`, and this build has only the parts its compiled apps carry. Define `__KUMIKI_FULL_RUNTIME__` as `true` in the bundler's configuration to mount it with every part.",
+  );
+}
+
 export function mount(app: AppShape, target: HTMLElement, options: MountOptions = {}): MountHandle {
+  const { mountCore, tiles, tilePatchers, builtins = [], ...parts } = runtimeOf(app);
   return mountCore(app, target, {
     ...options,
+    ...parts,
     hostTileKinds: options.hostTileKinds ?? Object.keys(options.tiles ?? {}),
-    tiles: options.tiles ? { ...allTiles, ...options.tiles } : allTiles,
+    tiles: options.tiles ? { ...tiles, ...options.tiles } : tiles,
     tilePatchers: options.tilePatchers
-      ? { ...allTilePatchers, ...options.tilePatchers }
-      : allTilePatchers,
-    routing: options.routing ?? routing,
-    builtins: [installToast, installConfirm, ...(options.builtins ?? [])],
+      ? { ...tilePatchers, ...options.tilePatchers }
+      : tilePatchers,
+    ...(options.routing ? { routing: options.routing } : {}),
+    builtins: [...builtins, ...(options.builtins ?? [])],
   });
 }
 
@@ -338,13 +294,6 @@ export function hydrate(
     hydrate: true,
   });
 }
-
-const stdlib = { ..._stdlibCore, ..._stdlibTest };
-export const _stdlib: Omit<typeof _stdlibCore, keyof typeof _stdlibTest> & typeof _stdlibTest =
-  stdlib;
-// Spread members get no excess-property check: a third spread in `stdlib` fails here instead of
-// leaving the declared type behind the value.
-_stdlib satisfies typeof stdlib;
 
 export const builtinEffects: {
   storageRead: typeof storageRead;

@@ -41,13 +41,18 @@ export function importedDirectory(
   return isProgramDirectory(real) ? real : found;
 }
 
+/** Where the package `name` that a module in `from` imports is installed, if it is. */
+export function installedPackage(name: string, from: string): string | undefined {
+  return (createRequire(join(from, "importer.js")).resolve.paths(name) ?? [])
+    .map((modules) => join(modules, name))
+    .find((at) => existsSync(join(at, "package.json")));
+}
+
 /** Where `source` leads when a package's name starts it: by the `exports` of the package, if any. */
 function inPackage(source: string, from: string, conditions: readonly string[]): string[] {
   const [, name, path] = PACKAGE_PATH.exec(source) ?? [];
   if (name === undefined || path === undefined) return [];
-  const dir = (createRequire(join(from, "importer.js")).resolve.paths(source) ?? [])
-    .map((modules) => join(modules, name))
-    .find((at) => existsSync(join(at, "package.json")));
+  const dir = installedPackage(name, from);
   if (dir === undefined) return [];
   const manifest: Package = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
   if (!manifest.exports) return [join(dir, path)];

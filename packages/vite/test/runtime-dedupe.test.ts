@@ -35,18 +35,26 @@ mount(App, document.body);
 `;
 
 describe("the built app carries one runtime", () => {
-  // Three `vite build`s: the baseline, then the two modes measured against it.
-  it("ships exactly the runtime the importer already imports", async () => {
-    const baseline = marks(
-      await buildProject(`import { mount } from "@kumikijs/runtime";\nconsole.log(mount);\n`),
+  // Four `vite build`s: the runtime alone, and the pages measured against it.
+  it("shares it with whatever else of the page imports the runtime", async () => {
+    const one = marks(
+      await buildProject(
+        `import { mountCore } from "@kumikijs/runtime";\nconsole.log(mountCore);\n`,
+      ),
     );
-    expect(baseline).toBeGreaterThan(0);
+    expect(one).toBeGreaterThan(0);
 
-    const dflt = marks(await buildProject(MOUNTS_THE_APP));
-    expect(dflt).toBe(baseline);
+    expect(marks(await buildProject(MOUNTS_THE_APP))).toBe(one);
+    expect(
+      marks(
+        await buildProject(
+          `import { mountCore } from "@kumikijs/runtime";\nconsole.log(mountCore);\n${MOUNTS_THE_APP}`,
+        ),
+      ),
+    ).toBe(one);
 
     const bundled = marks(await buildProject(MOUNTS_THE_APP, { bundle: true }));
-    expect(bundled).toBe(baseline * 2);
+    expect(bundled).toBe(one * 2);
   }, 60_000);
 
   it("builds where the project cannot resolve the runtime at all", async () => {
@@ -58,7 +66,7 @@ describe("the built app carries one runtime", () => {
 
   it("compiles to a module that imports the runtime by default", async () => {
     const code = await transformCode(readFileSync(COUNTER, "utf8"), COUNTER);
-    expect(code).toMatch(/from "@kumikijs\/runtime"/);
+    expect(code).toMatch(/from "@kumikijs\/runtime\/parts"/);
     expect(code).not.toContain(RUNTIME_MARK);
   });
 });
@@ -80,15 +88,17 @@ describe("resolving the runtime", () => {
     };
   }
 
-  it("says nothing when the project resolves the runtime itself", async () => {
+  const ENTRIES = ["@kumikijs/runtime", "@kumikijs/runtime/parts", "@kumikijs/runtime/stdlib"];
+
+  it.each(ENTRIES)("says nothing when the project resolves %s itself", async (entry) => {
     const { run, calls } = resolverWith({ id: "/proj/node_modules/@kumikijs/runtime/index.js" });
-    await expect(run("@kumikijs/runtime")).resolves.toBeNull();
+    await expect(run(entry)).resolves.toBeNull();
     expect(calls[0]?.[2]).toMatchObject({ skipSelf: true });
   });
 
-  it("resolves the runtime from the plugin when the project cannot", async () => {
+  it.each(ENTRIES)("resolves %s from the plugin when the project cannot", async (entry) => {
     const { run } = resolverWith(null);
-    const id = (await run("@kumikijs/runtime")) as string;
+    const id = (await run(entry)) as string;
     expect(typeof id).toBe("string");
     expect(id).not.toContain("\\");
     expect(readFileSync(id, "utf8").length).toBeGreaterThan(0);

@@ -3,19 +3,13 @@ import { defineConfig } from "tsdown";
 import { publishedOutputOptions } from "../../tsdown.shared.ts";
 
 export default defineConfig([
-  // One unminified file: inlineRuntime strips its trailing export line and relies on the
-  // top-level names matching the export names.
-  {
-    entry: { index: "src/index.ts" },
-    format: "esm",
-    dts: true,
-    fixedExtension: false,
-    outputOptions: publishedOutputOptions,
-  },
-  // Its own build, so index.js inlines the code it shares with these subpaths instead of
-  // importing it from a shared chunk.
+  // One file per source module, so that an import takes the modules it reaches, and the entries
+  // share one copy of what they have in common.
   {
     entry: {
+      index: "src/index.ts",
+      parts: "src/parts.ts",
+      stdlib: "src/stdlib.ts",
       "text-distance": "src/text-distance.ts",
       "theme-tokens": "src/theme-tokens.ts",
       "positive-int": "src/positive-int.ts",
@@ -24,6 +18,16 @@ export default defineConfig([
     },
     format: "esm",
     dts: true,
+    unbundle: true,
+    fixedExtension: false,
+    outputOptions: publishedOutputOptions,
+  },
+  // One unminified file: inlineRuntime strips its trailing export line and relies on the
+  // top-level names matching the export names.
+  {
+    entry: { bundle: "src/index.ts" },
+    format: "esm",
+    dts: false,
     fixedExtension: false,
     clean: false,
     outputOptions: publishedOutputOptions,
