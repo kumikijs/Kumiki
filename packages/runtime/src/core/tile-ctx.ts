@@ -19,6 +19,7 @@ export function makeMappingTileCtx(tiles: TileRenderers, map: TileElementMap): T
       applyUiEventHandlers(el, node.props);
       applyCommonProps(el, node.props);
       setDecls(el, propStyleDecls(node.props, pickForViewport, node.kind));
+      getRenderingApp()?._applyStateStyles?.(el, node.props, node.kind);
       map.set(node, el);
       return el;
     },

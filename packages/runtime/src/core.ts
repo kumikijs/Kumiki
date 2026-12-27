@@ -73,6 +73,7 @@ export {
   attrValue,
   gridTracks,
   pickForViewport,
+  propStyleDecls,
   type ResponsivePick,
   type StyleDecl,
 } from "./core/style.ts";

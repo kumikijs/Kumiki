@@ -138,6 +138,18 @@ describe("modular runtime emission", () => {
       ["motion"],
     ],
     [
+      "the styles of the states to an app that styles one",
+      `${N}tile App = column(input(value="a") {disabled: {color: "gray"}})\napp A caps=[] ${page}`,
+      ["applyStateStyles"],
+      ["state-styles"],
+    ],
+    [
+      "no styles of the states to an app that only sets one",
+      `${N}tile App = column(input(value="a") {disabled: true})\napp A caps=[] ${page}`,
+      [],
+      [],
+    ],
+    [
       "the page's events to an app with a reducer on one",
       `${bump("app.visible")}${root}\napp A caps=[] ${page}`,
       ["listenPageEvents"],
@@ -171,7 +183,7 @@ describe("modular runtime emission", () => {
     const r = modular(src);
     const [, handed] = r.js.match(/tilePatchers: _patchers, (.*)providers: /) ?? [];
     expect(handed?.split(", ").filter(Boolean)).toEqual(parts);
-    const partModules = ["effects", "auto-focus", "motion", "page-events"];
+    const partModules = ["effects", "auto-focus", "motion", "state-styles", "page-events"];
     expect(r.runtimeModules?.filter((m) => partModules.includes(m))).toEqual(modules);
   });
 

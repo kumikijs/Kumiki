@@ -28,6 +28,17 @@ describe("a tile-test compares the named arguments in props", () => {
     expect(r.leaf).toEqual({ expected: "WRONG", actual: "avatar" });
   });
 
+  it.each([
+    [":hover", "hover", { bg: "red" }],
+    [":active", "active", true],
+    [":disabled", "disabled style", { bg: "red" }],
+  ])("compares %s under the name %s", (key, name, value) => {
+    const button = (props: object) => ({ kind: "button", text: "x", props });
+    const r = run(button({ [key]: value }), button({ disabled: true }));
+    expect(r.diffAt).toBe(`button.${name}`);
+    expect(run(button({ [key]: value }), button({ disabled: true, [key]: value })).pass).toBe(true);
+  });
+
   it("compares each stated aria attribute on its own", () => {
     // Codegen merges every `aria-*` argument into one `aria` map. Stating one
     // attribute of a tile that renders two asserts that one.

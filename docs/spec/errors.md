@@ -1790,6 +1790,10 @@ A prop written on a builtin that does not take it, and that no reducer reads off
 > `"<prop>" is no prop of <tile>(), and no reducer reads $el.<prop>; did you mean "<near>"? (see docs/spec/stdlib.md)`
 >
 > `"<prop>" is no prop of <tile>(), and no reducer reads $el.<prop>; it is a prop of <tile> / <tile> (see docs/spec/stdlib.md)`
+>
+> `<tile> is never in the state "<state>", so its style is never used; it is a state of <tile> / <tile> (see docs/spec/style.md)`
+>
+> `a "<state>" style takes no "<prop>"[; did you mean "<near>"?] (see docs/spec/style.md)`
 
 ```kumiki invalid
 tile Save = button(text="Save", disable=true) {calss: "muted"}
@@ -1799,7 +1803,7 @@ renders an enabled button with no class. Every named argument and every entry of
 
 A builtin takes the props every tile takes ([Standard Library §2.3.10](./stdlib.md#_2-3-10-common-specification-of-props)), the style shorthands, the sizing props and the state styles ([Style §4.3.1](./style.md#_4-3-1-shorthand-properties)), the handlers ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)), and those its own section of the spec gives it. The message names the builtins that take a prop written on the wrong one (`row(…) {cols: 2}` is a `grid`'s `cols`), and otherwise the nearest name, where one is near.
 
-A prop of any name is also data: a reducer the tile's events reach reads it as `$el.<prop>` ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)). So one that some reducer of the program reads there, as `$el.todoId` or `$el["todoId"]`, is not reported on any tile, and once a reducer reads `$el` whole, as `let props = $el` and `$el.show` do, none is. A reducer whose trigger gives `$event` no type of its own, a `ui.*` one among them, is handed the same element as `$event`, so what it reads there counts too. A prop at a user tile's call site is not reported either: it is merged onto whatever the tile renders. The warning is at the prop's name.
+A prop of any name is also data: a reducer the tile's events reach reads it as `$el.<prop>` ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)). So one that some reducer of the program reads there, as `$el.todoId` or `$el["todoId"]`, is not reported on any tile, and once a reducer reads `$el` whole, as `let props = $el` and `$el.show` do, none is. A reducer whose trigger gives `$event` no type of its own, a `ui.*` one among them, is handed the same element as `$event`, so what it reads there counts too. A prop at a user tile's call site is not reported either: it is merged onto whatever the tile renders. The [style of a state](./style.md#_4-7-state-styles-hover-focus-etc) is no data on `$el`, so neither exempts it: `Card {focus: {shadow: "md"}}` is reported where every root of `Card` is a `box`, which never has the focus. Inside its block, each entry that is no style prop is reported. The warning is at the prop's name.
 
 It is a warning because the program runs as it would without the prop, unless the host puts a renderer of its own in the builtin's place ([Runtime §10.3.12](./runtime.md#_10-3-12-reconcile-diagnostics)) and that one reads it. `check` reads the source alone, so it reports a prop written for such a renderer too, and the warning is then no reason to remove it.
 

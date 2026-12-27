@@ -593,5 +593,6 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `454-standard-effect-binds.kumiki` | slot, reducer, tile, app | stdlib | [§2.6](./stdlib.md#_2-6-standard-effects) [§1.6.5](./language.md#_1-6-5-positional-binding) |
 | `455-one-page-reads-its-url.kumiki` | slot, reducer, tile, app | routing | [§3.1.3](./routing.md#_3-1-3-404-is-reserved) [§3.2](./routing.md#_3-2-current-route-state) |
 | `456-required-controls.kumiki` | slot, reducer, tile | forms | [§5.3](./forms.md#_5-3-common-props-for-input-elements) |
+| `457-state-styles.kumiki` | slot, reducer, tile, theme | style | [§4.7](./style.md#_4-7-state-styles-hover-focus-etc) |
 <!-- examples:end -->
 :::

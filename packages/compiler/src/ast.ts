@@ -270,21 +270,63 @@ export function isNameAlone(e: Expr): e is Expr & { kind: "Variant" } {
 
 export type WrittenProp = { value: Expr; namePos: Pos };
 
+/** The states a prop of the same name styles a tile in, by a block of style props (style.md). */
+const TILE_STATES = new Set(["hover", "focus", "active", "disabled", "selected", "checked"]);
+
+/** The ones a control also has a `Bool` of the same name for. */
+const BOOL_STATES = new Set(["disabled", "selected"]);
+
+/**
+ * Whether the prop `name` written with `value` is the style of a state. Where a control has a
+ * `Bool` of the name as well, only a block written out as `{…}` is.
+ */
+export function isStateStyle(name: string, value: Expr): boolean {
+  return TILE_STATES.has(name) && (!BOOL_STATES.has(name) || isBlock(value));
+}
+
+/** Whether `e` is a `{…}` written out, in every branch it has. */
+export function isBlock(e: Expr): boolean {
+  switch (e.kind) {
+    case "IfExpr":
+      return isBlock(e.consequent) && isBlock(e.alternate);
+    case "LetIn":
+      return isBlock(e.body);
+    case "MatchExpr":
+      return e.arms.every((arm) => isBlock(arm.body));
+    default:
+      return literalEntries(e) !== null;
+  }
+}
+
+/**
+ * The name a prop is read by. A state's style has one that no source can write, so that it and a
+ * control's `Bool` of the same name are two props.
+ */
+export function propId(name: string, value: Expr): string {
+  return isStateStyle(name, value) ? `:${name}` : name;
+}
+
+/** Whether `id` is the {@link propId} of a state's style. */
+export const isStateStyleId = (id: string): boolean => id.startsWith(":");
+
 // A named argument and a `{…}` entry of the same name are one prop, and every prop reader asks here
 // so none reads one spelling only. The block wins when a call writes both; a tile-test's expected
 // tree passes no block because a snapshot does not compare it. A tile written as an argument is a
 // child. A value builtin's named content is read by `contentArg` instead: it is content, which an
-// expected tree compares in either spelling, and a tile written there is E0236, not a child.
+// expected tree compares in either spelling, and a tile written there is E0236, not a child. `name`
+// is a `propId`.
 export function writtenProp(
   t: TileExpr & { kind: "TileCall" },
   name: string,
   block: readonly TileProp[] = t.props,
 ): WrittenProp | undefined {
-  const prop = block.find((p) => p.name === name);
+  const prop = block.find((p) => propId(p.name, p.value) === name);
   if (prop) return { value: prop.value, namePos: prop.pos };
-  const arg = t.args.find((a) => a.name === name);
-  if (arg?.name === undefined || isTileExpr(arg.value)) return undefined;
-  return { value: arg.value, namePos: arg.namePos };
+  for (const arg of t.args) {
+    if (arg.name === undefined || isTileExpr(arg.value)) continue;
+    if (propId(arg.name, arg.value) === name) return { value: arg.value, namePos: arg.namePos };
+  }
+  return undefined;
 }
 
 export type LiteralEntry = { readonly name: string; readonly value: Expr };

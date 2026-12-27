@@ -1,4 +1,4 @@
-import type { AppDef, ReducerDef } from "../ast.ts";
+import { type AppDef, isStateStyleId, type ReducerDef } from "../ast.ts";
 import {
   CORE_PARTS,
   type CorePart,
@@ -134,6 +134,7 @@ export function analyzeRuntimeUsage(
     createNavigation: router,
     startAutoFocus: usedProps.has("auto_focus"),
     motion: usedProps.has("motion") || usedProps.has("transition"),
+    applyStateStyles: [...usedProps].some(isStateStyleId),
     listenPageEvents: reducers.some((r) => isPageEvent(r.on)),
     theming: given.themed,
     applyAppMeta: app.meta !== undefined,

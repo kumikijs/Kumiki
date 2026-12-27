@@ -568,7 +568,7 @@ A `data-*` value is written the same way, so `data-active: pending == op` is `da
 
 A kind that maps a prop itself keeps it: a `spinner`'s and an `icon`'s `size` picks the size of the thing rather than a typography token, and a `skeleton`'s `h` is its placeholder height.
 
-Both rendering paths write them: what a mounted element carries, a served page carries. The exception is the class-backed layers (`transition`, the `hover:` / `focus:` / `active:` blocks, `motion`), which are injected CSS and exist only after hydration.
+Both rendering paths write them: what a mounted element carries, a served page carries. The exception is the class-backed layers (`transition`, the blocks of a state ([Style §4.7](./style.md#_4-7-state-styles-hover-focus-etc)), `motion`), which are injected CSS and exist only after hydration.
 
 ### 2.3.11 Prop Types
 

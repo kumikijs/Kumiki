@@ -593,5 +593,6 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `454-standard-effect-binds.kumiki` | slot, reducer, tile, app | 標準ライブラリ | [§2.6](./stdlib.md#_2-6-標準-effect) [§1.6.5](./language.md#_1-6-5-positional-binding) |
 | `455-one-page-reads-its-url.kumiki` | slot, reducer, tile, app | ルーティング | [§3.1.3](./routing.md#_3-1-3-404-is-reserved) [§3.2](./routing.md#_3-2-current-route-state) |
 | `456-required-controls.kumiki` | slot, reducer, tile | フォーム | [§5.3](./forms.md#_5-3-入力要素の共通-props) |
+| `457-state-styles.kumiki` | slot, reducer, tile, theme | スタイル | [§4.7](./style.md#_4-7-状態スタイル-hover-focus-etc) |
 <!-- examples:end -->
 :::

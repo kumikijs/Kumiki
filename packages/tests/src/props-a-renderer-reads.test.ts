@@ -67,7 +67,6 @@ const HANDED = new Set([...HANDLERS, "onClose", "el", "-tile", "data-*"]);
 const LIFTED = ["key", "aria-label"];
 
 const LAYOUT = "page region row column stack overlay grid box card panel scroll fieldset list";
-const STATE_STYLED = new Set(`${LAYOUT} text heading icon`.split(" "));
 const TRANSITIONED = new Set(LAYOUT.split(" "));
 
 /** The props the spec gives one kind that its renderer does not read. One it starts to read leaves. */
@@ -82,19 +81,26 @@ const OWN_UNREAD: Record<string, readonly string[]> = {
 
 /** As {@link OWN_UNREAD}, with the common props every kind takes. */
 const unread = (kind: string): string[] => [
-  "checked",
-  ...(STATE_STYLED.has(kind) ? [] : ["hover", "focus", "active", "disabled", "selected"]),
   ...(TRANSITIONED.has(kind) ? [] : ["transition", "transition-duration"]),
   ...(OWN_UNREAD[kind] ?? []),
 ];
 
+/** The states that are no more than a style, which codegen names with a `:`. */
+const STATES = ["hover", "focus", "active", "checked"];
+/** The states a control has a prop of its own for as well. */
+const BOOL_STATES = ["disabled", "selected"];
+
 describe("the props a renderer reads off its element's props", () => {
   it.each([...BUILTIN_TILES])("are the ones the compiler takes on a %s", (kind) => {
-    const own = ownBuiltinProps(kind, "props");
-    // A control reads `disabled` for itself rather than as a state's style.
-    const gaps = new Set(unread(kind).filter((prop) => prop !== "disabled" || !own.includes(prop)));
-    const taken = new Set([...COMMON_PROPS, ...own].filter((prop) => !LIFTED.includes(prop)));
-    expect(readsOf(kind).sort()).toEqual([...taken].filter((prop) => !gaps.has(prop)).sort());
+    const gaps = new Set([...LIFTED, ...STATES, ...unread(kind)]);
+    const taken = new Set([...COMMON_PROPS, ...ownBuiltinProps(kind, "props")]);
+    const read = readsOf(kind);
+    expect(read.filter((name) => !name.startsWith(":")).sort()).toEqual(
+      [...taken].filter((prop) => !gaps.has(prop)).sort(),
+    );
+    expect(read.filter((name) => name.startsWith(":")).sort()).toEqual(
+      [...STATES, ...BOOL_STATES].map((state) => `:${state}`).sort(),
+    );
   });
 });
 
