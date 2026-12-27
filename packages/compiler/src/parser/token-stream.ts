@@ -1,5 +1,6 @@
 import { isIntLiteral, type Pos, type Token } from "../ast.ts";
 import { placeOf } from "../program-files.ts";
+import { MAX_TIMER_MS } from "../timer-limit.ts";
 
 export class ParseError extends Error {
   pos: Pos;
@@ -12,6 +13,13 @@ export class ParseError extends Error {
 
 // The typechecker holds a tile tree to this bound too, once its user tiles are inlined (E0237).
 export const MAX_NESTING_DEPTH = 256;
+
+/** Each unit of a `duration`, in milliseconds. */
+const DURATION_UNITS: ReadonlyMap<string, number> = new Map([
+  ["ms", 1],
+  ["s", 1000],
+  ["m", 60_000],
+]);
 
 /** A chain the parser is reading with a loop; see `TokenStream.startChain`. */
 export interface Chain {
@@ -224,7 +232,10 @@ export class TokenStream {
     return this.eatSignedNumberLit().value;
   }
 
-  /** language.md's `duration`: an `int` and its unit, so a number written with a point is none. */
+  /**
+   * language.md's `duration`: an `int` and its unit, so a number written with a point is none. Each
+   * is a wait the runtime hands a timer, so one the timer cannot hold is none either.
+   */
   protected parseDuration(): number {
     const numTok = this.peek();
     const n = this.eatSignedNumberLit();
@@ -233,11 +244,19 @@ export class TokenStream {
     if (!isIntLiteral(n) || n.value < 0) {
       throw new ParseError(`Duration must be a whole number, 0 or more (got ${n.raw})`, numTok.pos);
     }
-    if (unit === "ms") return n.value;
-    if (unit === "s") return n.value * 1000;
-    if (unit === "m") return n.value * 60 * 1000;
+    const unitMs = DURATION_UNITS.get(unit);
     // At the unit, not at whatever follows it: the unit is what has to change.
-    throw new ParseError(`Unknown duration unit "${unit}"`, unitTok.pos);
+    if (unitMs === undefined) {
+      throw new ParseError(`Unknown duration unit "${unit}"`, unitTok.pos);
+    }
+    const ms = n.value * unitMs;
+    if (ms > MAX_TIMER_MS) {
+      throw new ParseError(
+        `Duration must be at most ${MAX_TIMER_MS}ms, about 24.8 days (got ${n.raw}${unit})`,
+        numTok.pos,
+      );
+    }
+    return ms;
   }
 
   /** An identifier, or a keyword used where only a name can appear. */

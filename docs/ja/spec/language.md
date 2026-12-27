@@ -421,7 +421,7 @@ policy-expr     ::= 'latest' | 'latest-per-key' '(' expr ')' | 'queue'
                   | 'once'
 retry-expr      ::= 'none' | 'linear' '(' int ',' duration ')'
                   | 'exponential' '(' int ',' duration ',' float ')'
-duration        ::= int 'ms' | int 's' | int 'm'
+duration        ::= int 'ms' | int 's' | int 'm'   ; 2147483647ms まで
 map-expr        ::= record-literal       ; 高レベル effect → 低レベル形式への変換
 ```
 
@@ -481,6 +481,10 @@ map-expr        ::= record-literal       ; 高レベル effect → 低レベル�
   リクエストを走らせる。`Map` 自身の key も同じ書き方で格納されるので、`Map(Float, V)`
   はその値が key になるなら key になる。`Float` は `.show` を、`File` は
   `{name: $1.name, size: $1.size}` を通して key にする
+- `duration` は `2147483647ms`、約 24.8 日までである。`timer` の間隔も同じ：ブラウザは
+  それより長い待ち時間を保持できず、待たずに発火させる。そのため、超えるリテラル
+  （`timer(3000000s)`）は書かれた位置でパースエラーになる。`exponential` の待ち時間が
+  この上限を超えて伸びたときは、上限の長さだけ待つ
 - effect は[標準 effect](./stdlib.md#_2-6-標準-effect)の名前（`navigate`・`navigate-replace`・
   `navigate-back`・`scroll-to`・`toast`・`confirm`・`log`）を名乗れない：ランタイムはマウント時に
   それぞれをそれ自身の名前で登録するため、その名前の宣言は決して実行されない
