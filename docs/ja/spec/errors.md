@@ -1197,7 +1197,7 @@ tile と effect とルートの形は、これまで報告されていなかっ�
 
 範囲を持つ組み込みは `fmt` だけである。シグネチャが `fmt(template, ...args)`（[標準ライブラリ §2.4.5](./stdlib.md#_2-4-5-文字列フォーマット)）なので要求できるのはテンプレートだけで、メッセージは最小個数を名指す — `expects at least 1 argument(s) but got 0`。`now` は 0 個ちょうどに縛られているが、それを破る呼び出しは書けない：名前ではなくキーワードであり、0 引数の呼び出しを parser 自身が組み立てるため、`now(1)` はここに届く前に、その `(` の位置で `now` が括弧を取らないことを告げる parse error になる（[言語 §1.2.2](./language.md#_1-2-2-予約語)）。
 
-**メソッド**は、[標準ライブラリ §2.2](./stdlib.md#_2-2-コレクションメソッド) のシグネチャが挙げる引数を過不足なく取る：`t.format()`・`xs.push(1, "a")`・`xs.reverse(1)` は、いずれも呼び出しの位置で報告される。lowering はシグネチャにある引数だけを読むので、余分な引数は何も言われずに捨てられ、足りない引数は位置情報を持たない素の `TypeError` で `build` を殺していた。範囲を持つメソッドは `slice` だけで、`slice(start)` は末尾までを返す。そのメッセージは両方の個数を示す：`Method ".slice" expects 1 or 2 argument(s) but got 0`。引数を取るメソッドを括弧なしで書いたものは引数 0 個の呼び出しなので、`xs.push` も同じエラーになる。型を決定できないレシーバでは、呼び出しの個数が、そのメソッドを持つレシーバの取る最小と最大の外にあるときに報告される。括弧なしの名前はそこではフィールドかもしれないので、何も報告しない。それ自身が報告され型を持たないレシーバでは、そのエラーのほかに個数を報告しない：`math` という名前が無いところでの `math.abs(x)` は [E0103](#e0103-undef-ref-undef-slot) だけになる。`.copy` が取るのは置き換えるフィールドだけである：`p.copy(q)` のように値を渡したとき、またはフィールドを 1 つも渡さないとき、lowering はフィールドを何も読まず、元のままのレコードを返す。
+**メソッド**は、[標準ライブラリ §2.2](./stdlib.md#_2-2-コレクションメソッド) のシグネチャが挙げる引数を過不足なく取る：`t.format()`・`xs.push(1, "a")`・`xs.reverse(1)` は、いずれも呼び出しの位置で報告される。lowering はシグネチャにある引数だけを読むので、余分な引数は何も言われずに捨てられ、足りない引数は位置情報を持たない素の `TypeError` で `build` を殺していた。範囲を持つメソッドは `slice` だけで、`slice(start)` は末尾までを返す。そのメッセージは両方の個数を示す：`Method ".slice" expects 1 or 2 argument(s) but got 0`。引数を取るメソッドを括弧なしで書いたものは引数 0 個の呼び出しなので、`xs.push` も同じエラーになる。型を決定できないレシーバでは、呼び出しの個数が、そのメソッドを持つレシーバの取る最小と最大の外にあるときに報告される。括弧なしの名前はそこではフィールドかもしれないので、何も報告しない。それ自身が報告され型を持たないレシーバでは、そのエラーのほかに個数を報告しない：`math` という名前が無いところでの `math.abs(x)` は [E0103](#e0103-undef-ref-undef-slot) だけになる。`.copy` が取るのは置き換えるフィールドだけである：`p.copy(q)` のように値を渡したとき、またはフィールドを 1 つも渡さないとき、lowering はフィールドを何も読まず、元のままのレコードを返す。
 
 `.get` は名前ごとに 1 つの個数で検査することができない。2つの読みが個数について食い違うからである：1 個という数は `Map` / `List` の読みのものなので、名前に対する個数で検査すれば、引数を取らないレシーバに対する `o.get()` に "expects 1 argument(s)" と告げ、`o.get(1)` を通してしまう。結果型も助けにならない — レシーバが取らない個数は何にも解決せず、したがって照合相手を持たないからである。
 
@@ -1356,13 +1356,13 @@ bind した radio が選ばれたときに書き込むものは 1 つ — 自分
 >
 > `slider(bind=…) cannot bind a value of type <T>: a slider binds an Int or Float[ — bind its payload with ".get"] (see docs/spec/forms.md)`
 >
-> `slider(bind=…) writes its <min|step>= into an Int, and <min|step>= is a Float: give it a whole number, or bind a Float (see docs/spec/forms.md)`
+> `slider(bind=…) writes its <min|step>= into an Int, and <min|step>= is a Float: give it an Int, or bind a Float (see docs/spec/forms.md)`
 
 bind した `input` はテキストを bind 位置の基底型として読み、その基底型の値を表示し返すので、`Int` / `Float` / `Time` はテキストが往復できるフィールド種別とだけ組み合わせられる：`Int` / `Float` は `type="number"`、`Time` は `type="date"` か `type="datetime-local"`。それ以外のフィールド種別では、往復が何も言わずに壊れる。`type="time"`（あるいは `month`、`week`、`type` なし）のフィールドの `Time` にはミリ秒の数値が表示され、編集のたびに `Time.parse` がそれを拒否するので、フィールドは決して書き込めない。date フィールドの `Int` は、日付ピッカーが保持できない数値を表示する。`Text` は入力されたとおりに書き込まれるので、値が入力されたテキストそのものであるどのフィールドとも組み合わせられる — date フィールドの `Text` は `"2026-03-04"` を保持してそのまま表示する — ので、そのようなテキストを持たないフィールド（`type="checkbox"` など）でだけ報告される。
 
 2 つ目の形は、bind した型が表にまったく現れない場合である：`Bool`（`check` に bind する）、レコード、あるいは丸ごと bind した `Option` / `Result`。以前はフィールドの文字列がそこに書き込まれていた — `Option(Int)` の slot が `"5"` を保持し、それに対するどの `match` もそれを読めなかった。ペイロードを通して bind する位置、`bind=limit.get` は `Int` であり、`Int` として読まれる。そのため、丸ごと bind した `Option` / `Result` と、そのどちらかとして読まれるプログラム自身の union（[標準ライブラリ §2.2.3 の dispatch 規則](./stdlib.md#_2-2-3-list-t)）には、メッセージに ` — bind its payload with ".get"` が付く：`type Pick = Some(Int) | None` を丸ごと bind したときも、`bind=pick.get` が同じように `Int` を bind するので付く。
 
-bind した型は先にエイリアスを解くので、`type Qty = Int where positive` や `nominal Int` はここでは `Int` である。それと照合されるのはリテラルの `type=` だけである。式で書かれた `type=` はここでは分からないので、その隣では 2 つ目の形だけが適用される。型が読めない bind は報告しない（[E0103](#e0103-undef-ref-undef-slot) など、それ自身のコードが示す）。bind 付きの `type="file"` は [E0205](#e0205-bind-on-file-input) である。
+bind した型は先にエイリアスを解くので、`type Qty = Int where positive` や `nominal Int` はここでは `Int` である。それと照合されるのはリテラルの `type=` だけである。式で書かれた `type=` はここでは分からないので、その隣では 2 つ目の形だけが適用される。型が読めない bind は報告しない（[E0103](#e0103-undef-ref-undef-slot) など、それ自身のコードが示す）。根がスロットでない bind も報告しない（[E0229](#e0229-bind-target-not-slot)）。bind 付きの `type="file"` は [E0205](#e0205-bind-on-file-input) である。
 
 `textarea` と `editable` は入力されたテキストを、`slider` は動かした先の数を、slot が何を持つかによらず書き込む：`Int` に対する `editable(bind=n)` は `"41"` を入れてしまい、`n + 1` は `411` と表示されていた。したがって前の 2 つが bind するのは `Text`、`slider` が bind するのは `Int` か `Float` である。`slider` は `min` と、そこから `step` ごとの位置で止まるので、`Int` を bind した `slider` はその両方に `Int` を取る。`max` は範囲を決めるだけなので `Float` でもよい。
 
@@ -1769,7 +1769,7 @@ builtin が取るのは、すべての tile が取る prop（[標準ライブラ
 
 ### W0223 `unfilled-path-param` (warning)
 
-`navigate` か `navigate-replace` に渡したパスに、`params` が埋めない `{name}` がある（[ルーティング §3.3.3](./routing.md#_3-3-3-動的パス構築)）。アプリは波括弧が残ったままのパスへ移動し、そのパスに一致するルートはまずない。
+`navigate` か `navigate-replace` に渡したパスに、`params` が埋めない `{name}` がある（[ルーティング §3.3.3](./routing.md#_3-3-3-動的パス構築)）。アプリは波括弧が残ったままのパスへ移動し、そのパスに一致するルートはまずない。
 
 > `<effect> goes to "<path>" with "{<name>}" left in it: params has no "<name>" (see docs/spec/routing.md)`
 
