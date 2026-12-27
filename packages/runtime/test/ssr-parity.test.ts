@@ -188,7 +188,15 @@ const TABLE: Record<TileNode["kind"], KindRow> = {
       ],
       [
         "input (limits)",
-        { kind: "input", value: "", type: "number", min: "0", max: "120", pattern: "[0-9]+" },
+        {
+          kind: "input",
+          value: "",
+          type: "number",
+          min: "0",
+          max: "120",
+          step: "any",
+          pattern: "[0-9]+",
+        },
       ],
       ["input (id in props)", { kind: "input", value: "", props: { id: "from-props" } }],
       [
@@ -205,6 +213,7 @@ const TABLE: Record<TileNode["kind"], KindRow> = {
           accept: "",
           min: "",
           max: "",
+          step: "",
           pattern: "",
           bind: "",
           props: { id: "" },

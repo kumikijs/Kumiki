@@ -827,6 +827,8 @@ A value does not have the type its position requires.
 >
 > `select(bind=…) writes the chosen option's value, which is <type>, but the bound value is <type> (see docs/spec/forms.md)`
 >
+> `input(<min|max>=…) is a Time, which limits a field with type="date" / type="datetime-local" (see docs/spec/forms.md)`
+>
 > `".sort-by" orders by its key as "<" does, which needs a number, Text or Time, but the key is <type>`
 >
 > `".sort" orders its elements as "<" does, which needs a number, Text or Time, but these are <type> — sort-by orders them by a key`

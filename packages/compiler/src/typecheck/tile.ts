@@ -51,6 +51,7 @@ import {
   checkDroppedBind,
   checkErrorField,
   checkInputBindType,
+  checkInputLimits,
   checkSecondSpelling,
   checkToggleBind,
   tileAsErrorField,
@@ -805,6 +806,7 @@ function checkTileCall(
   checkSelectBind(t, sym, errors, ctx);
   checkSecondSpelling(t, errors, ctx);
   checkInputBindType(t, sym, errors, ctx);
+  checkInputLimits(t, sym, errors, ctx);
   if (t.name === "input") {
     const bindVal = propOf(t, "bind", ctx)?.value;
     const typeVal = propOf(t, "type", ctx)?.value;

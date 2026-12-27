@@ -474,7 +474,7 @@ A `to` on another origin is left to the browser with or without it: the router c
 | Element | Role | Main props |
 |---|---|---|
 | `button` | button | `text`, `onClick`, `variant`, `disabled`, `loading` |
-| `input` | text input | `bind`, `placeholder`, `type` (text/email/password/...), `min`, `max`, `pattern`, `disabled` |
+| `input` | text input | `bind`, `placeholder`, `type` (text/email/password/...), `min`, `max`, `step`, `pattern`, `disabled` |
 | `textarea` | multi-line input | `bind`, `rows`, `placeholder` |
 | `check` | checkbox | `value`, `onClick`, `onChange`, `label` |
 | `radio` | radio button | `group`, `value`, `selected`, `onClick`, `onChange`, `label` |

@@ -9,6 +9,9 @@ type Plan = Team | Company
 slot name    : Text         = ""
 slot seats   : Text         = "0"
 slot code    : Text         = "abc"
+slot fee     : Float        = 5.0
+slot opens   : Time         = Time.parse("2026-04-01").get-or(now)
+slot start   : Time         = Time.parse("2026-03-31").get-or(now)
 slot plan    : Option(Plan) = None
 slot billing : Text         = ""
 slot terms   : Bool         = false
@@ -31,6 +34,8 @@ tile Booking = form(column(
     NameBox,
     input(bind=seats, type="number", min=1, max=20, id="seats", aria-label="Seats"),
     input(bind=code, pattern="[0-9]+", id="code", aria-label="Code"),
+    input(bind=fee, type="number", min=0.01, id="fee", aria-label="Fee"),
+    input(bind=start, type="date", min=opens, id="start", aria-label="Start"),
     select(bind=plan,
            options=[{label: "Team", value: Some(Team)}, {label: "Company", value: Some(Company)}],
            placeholder="Pick a plan", required=true, id="plan", aria-label="Plan"),

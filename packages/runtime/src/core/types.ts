@@ -36,6 +36,7 @@ export type TileNode = (
       multiple?: boolean;
       min?: string;
       max?: string;
+      step?: string;
       pattern?: string;
     }
   | {
@@ -380,6 +381,8 @@ export type EffectHost = {
     payload: Record<string, unknown>,
     escaped: (e: unknown) => void,
   ) => void;
+  /** Runs `body` as one run of the app: what waits for a run to end waits for all of it. */
+  asRun: (body: () => void) => void;
   fireAppError: (
     rec: PanicRecord,
     location: string,

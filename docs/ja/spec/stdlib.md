@@ -473,7 +473,7 @@ tile Calculator = region(box(text(shown.show)) {as: "output"}) {as: "section", c
 | 要素 | 役割 | 主な props |
 |---|---|---|
 | `button` | ボタン | `text`, `onClick`, `variant`, `disabled`, `loading` |
-| `input` | テキスト入力 | `bind`, `placeholder`, `type` (text/email/password/...), `min`, `max`, `pattern`, `disabled` |
+| `input` | テキスト入力 | `bind`, `placeholder`, `type` (text/email/password/...), `min`, `max`, `step`, `pattern`, `disabled` |
 | `textarea` | 複数行入力 | `bind`, `rows`, `placeholder` |
 | `check` | チェックボックス | `value`, `onClick`, `onChange`, `label` |
 | `radio` | ラジオボタン | `group`, `value`, `selected`, `onClick`, `onChange`, `label` |

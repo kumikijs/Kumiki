@@ -10,7 +10,7 @@ import {
 } from "../ast.ts";
 import { bindTarget, callStepAsWritten } from "../bind-target.ts";
 import { BUILTIN_TILES } from "../builtins.ts";
-import { INPUT_BIND_TYPES, inputBindBase } from "../input-bind.ts";
+import { INPUT_BIND_TYPES, inputBindBase, TIME_INPUT_PATTERNS } from "../input-bind.ts";
 import { textLiteral } from "../text-literal.ts";
 import { checkAgainst, checkIndexIsPlace, indexStep, unwrappedType } from "./against.ts";
 import {
@@ -391,6 +391,36 @@ export function checkInputBindType(
     message: `input(bind=…) with ${field} cannot bind a value of type ${typeName}: ${base === "Int" ? "an" : "a"} ${base} binds with ${kinds} ${see}`,
     pos: typeExpr !== undefined ? typeExpr.pos : bind.pos,
   });
+}
+
+/** Checks that a `Time` an `input` takes as a limit is on a field whose text is a date. */
+export function checkInputLimits(
+  t: TileExpr & { kind: "TileCall" },
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  if (t.name !== "input") return;
+  const type = propOf(t, "type", ctx)?.value;
+  if (type !== undefined && type.kind !== "Str") return;
+  const pattern = TIME_INPUT_PATTERNS.get(type?.value ?? "text");
+  for (const name of ["min", "max"]) {
+    const limit = propOf(t, name, ctx)?.value;
+    if (!limit) continue;
+    const u = unaliasType(inferType(limit, sym, ctx), sym);
+    if (u?.kind !== "TypePrim" || u.name !== "Time") continue;
+    if (pattern !== undefined) {
+      limit.timePattern = pattern;
+      continue;
+    }
+    const kinds = [...TIME_INPUT_PATTERNS.keys()].map((v) => `type="${v}"`).join(" / ");
+    pushMismatch(
+      errors,
+      "E0201",
+      `input(${name}=…) is a Time, which limits a field with ${kinds} (see docs/spec/forms.md)`,
+      limit.pos,
+    );
+  }
 }
 
 /**

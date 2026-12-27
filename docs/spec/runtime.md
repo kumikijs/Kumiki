@@ -256,7 +256,7 @@ It maintains the focus and cursor position of an input/textarea being edited eve
 - Neither (e.g. a search box with only `value=`): the focused element itself while the pass kept it in the view, and only an element the pass rebuilt is re-identified positionally by a **DOM child-index path**. So an element that is not a tile coming or going in front of the control, such as a `fieldset`'s `<legend>`, does not hand focus to a sibling
 - `<select>` is included in the snapshot set so the reorder / bailout paths can restore focus on the picker (its native open-dropdown state is unrecoverable here — that guarantee comes from the patch path in [§10.3.11](#_10-3-11-identity-preserving-reconciliation-190))
 
-After every pass the runtime focuses the controls with `auto-focus` that the pass showed ([Forms §5.3.3](./forms.md#_5-3-3-auto-focus)), over the focus it restored.
+A control with `auto-focus` that a pass brings on screen takes the focus over the one it restored, once no reducer is running ([Forms §5.3.3](./forms.md#_5-3-3-auto-focus)). Whether a control the pass made anew was on screen before is decided by its tile, its `id`, what it is bound to and where it stands.
 
 ### 10.3.10 Stable tile identity
 

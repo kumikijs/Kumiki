@@ -9,34 +9,117 @@ export type FocusSnapshot = {
   hasSelection: boolean;
 };
 
-let shown: HTMLElement[] = [];
-
-/** Marks `el`, a control with `auto-focus`, as one the running pass has shown. */
-export function focusWhenShown(el: HTMLElement): void {
-  shown.push(el);
+/** The element with the focus in the document or shadow root that holds `node`. */
+function activeIn(node: Node): Element | null {
+  const root = node.getRootNode();
+  return "activeElement" in root ? (root as Document | ShadowRoot).activeElement : null;
 }
 
-/** The controls {@link focusWhenShown} marked since the last call. */
-export function takeShown(): readonly HTMLElement[] {
-  const taken = shown;
-  shown = [];
-  return taken;
+export const holdsFocus = (view: HTMLElement): boolean => view.contains(activeIn(view));
+
+/** Whether anything in the page has the focus. */
+export function pageHoldsFocus(): boolean {
+  const active = document.activeElement;
+  return active !== null && active !== document.body;
 }
 
-const isDisplayed = (el: HTMLElement): boolean => {
-  for (let at: HTMLElement | null = el; at; at = at.parentElement) {
-    if (at.style.display === "none") return false;
-  }
-  return true;
+/** A control with `auto-focus` in a view. It is the same one while a pass patches its element, or rebuilds it where it stood. */
+export type AutoFocusControl = {
+  el: HTMLElement;
+  /** Its tile, its `id` and what it is bound to, whichever row of a list it is in. */
+  what: string;
+  displayed: boolean;
+  /** The elements from the view's root down to `el`, and each one's place in the one before. */
+  chain: readonly Element[];
+  path: readonly number[];
 };
 
-/** Focuses the first of `controls` that takes focus: one that is disabled or not displayed does not. */
-export function focusFirst(controls: readonly HTMLElement[]): void {
-  for (const el of controls) {
-    if (!isDisplayed(el)) continue;
-    el.focus();
-    if (document.activeElement === el) return;
+let marked = false;
+
+/** Marks `el` as a control with `auto-focus`, or as one without. */
+export function markAutoFocus(el: HTMLElement, on: boolean): void {
+  marked ||= on;
+  el.toggleAttribute("autofocus", on);
+}
+
+function chainOf(el: Element, view: Element): Element[] {
+  const chain: Element[] = [];
+  for (let at: Element | null = el; at && at !== view; at = at.parentElement) chain.unshift(at);
+  return chain;
+}
+
+function whatIs(el: HTMLElement): string {
+  const tile = el.closest<HTMLElement>("[data-kumiki-tile]") ?? el;
+  const bind = el.dataset.kumikiBind?.replace(/\[\d+\]/g, "[]");
+  return JSON.stringify([tile.dataset.kumikiTile, tile.id, bind]);
+}
+
+function autoFocusControls(view: HTMLElement): AutoFocusControl[] {
+  if (!marked) return [];
+  return Array.from(view.querySelectorAll<HTMLElement>("[autofocus]"), (el) => {
+    const chain = chainOf(el, view);
+    const displayed = chain.every((at) => (at as HTMLElement).style.display !== "none");
+    return { el, what: whatIs(el), displayed, chain, path: domPath(el, view) };
+  });
+}
+
+/** The element that stands where the outermost one a pass replaced around `control` stood. */
+function rebuiltAround(control: AutoFocusControl, view: HTMLElement): Element | null {
+  const replaced = control.chain.findIndex((el) => !view.contains(el));
+  return replaced === -1 ? null : elementAtPath(control.path.slice(0, replaced + 1), view);
+}
+
+/**
+ * The controls with `auto-focus` a pass left in `view`, which held `before` ahead of it, and those
+ * of them it brought on screen. Both are in document order.
+ */
+export function trackAutoFocus(
+  view: HTMLElement,
+  before: readonly AutoFocusControl[],
+): { controls: AutoFocusControl[]; shown: AutoFocusControl[] } {
+  const now = autoFocusControls(view);
+  const gone = new Map(before.map((c) => [c.el, c]));
+  const same = new Map<AutoFocusControl, AutoFocusControl>();
+  for (const c of now) {
+    const was = gone.get(c.el);
+    if (was?.what !== c.what) continue;
+    same.set(c, was);
+    gone.delete(c.el);
   }
+  for (const was of gone.values()) {
+    const around = rebuiltAround(was, view);
+    const c = now.find((c) => c.what === was.what && !same.has(c) && around?.contains(c.el));
+    if (c) same.set(c, was);
+  }
+  const shown: AutoFocusControl[] = [];
+  const controls = now.map((c) => {
+    const was = same.get(c);
+    const control = was ?? c;
+    if (c.displayed && !was?.displayed) shown.push(control);
+    return Object.assign(control, c);
+  });
+  return { controls, shown };
+}
+
+function takesFocus(control: AutoFocusControl): boolean {
+  const { el, displayed } = control;
+  if (!displayed) return false;
+  // Heard ahead of the reducer its focus runs, which can rebuild it at once.
+  let took = false;
+  const noteFocus = (): void => {
+    took = el.isConnected;
+  };
+  el.addEventListener("focus", noteFocus, { capture: true });
+  el.focus();
+  el.removeEventListener("focus", noteFocus, { capture: true });
+  if (took || activeIn(el) === el) return true;
+  // A reducer the blur of another control ran has rebuilt it before the focus came.
+  return control.el !== el && takesFocus(control);
+}
+
+/** Focuses the first of `controls` that takes focus: one that is disabled or not displayed does not. */
+export function focusFirst(controls: readonly AutoFocusControl[]): void {
+  controls.some(takesFocus);
 }
 
 const holdsFocusState = (el: Element): boolean =>
@@ -46,7 +129,7 @@ const holdsFocusState = (el: Element): boolean =>
   (el as HTMLElement).isContentEditable === true;
 
 export function snapshotFocus(view: HTMLElement): FocusSnapshot | null {
-  const active = document.activeElement;
+  const active = activeIn(view);
   if (!active || !holdsFocusState(active) || !view.contains(active)) return null;
   const el = active as HTMLInputElement;
   const hasSelection = el.tagName === "INPUT" || el.tagName === "TEXTAREA";

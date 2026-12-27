@@ -168,10 +168,15 @@ input(bind=password, type="password", auto-complete="current-password")
 input(bind=age, type="number", min=0, max=120)
 input(bind=birthday, type="date", min="1900-01-01")
 input(bind=search, type="search")
-input(bind=phone, type="tel", pattern="[0-9-]+")
+input(bind=phone, type="tel", pattern="[0-9\\-]+")
 ```
 
-`min`, `max` and `pattern` are HTML's attributes of the same names, and only `input` has them: the browser compares `min` and `max` with the value of a `number`, `range`, `date`, `time` or `datetime-local` field, and `pattern` with the text of a `text`, `search`, `url`, `tel`, `email` or `password` one. Each is written as its value's `show`, so `min=0` and `min="0"` are the same limit. An empty text is no limit. (A `slider`'s `min` and `max` are the ends of its track, and are numbers.)
+`min`, `max`, `step` and `pattern` are HTML's attributes of the same names. The browser compares `min`, `max` and `step` with the value of a `number`, `range`, `date`, `time` or `datetime-local` field, and `pattern` with the text of a `text`, `search`, `url`, `tel`, `email` or `password` one. Among the controls, only `input` has them. (A `slider`'s `min`, `max` and `step` lay out its track, and are numbers.)
+
+- Each is written as its value's `show`, so `min=0` and `min="0"` are the same limit. An empty text is no limit.
+- A `Time` in `min` or `max` is written as the field's own text is: `yyyy-MM-dd` for `type="date"` and `yyyy-MM-ddTHH:mm` for `type="datetime-local"`. No other field compares one, so a `Time` limit on it is [E0201](./errors.md#e0201-type-mismatch).
+- HTML counts a field's steps from its `min`, each of 1 unless `step` says otherwise, and refuses a value between two of them: `min=0.5` alone allows 0.5, 1.5, 2.5 and so on. A field bound to a `Float` with no `step` is therefore written with `step="any"`, which allows every number.
+- The browser reads `pattern` as a regular expression in its strictest mode (the `v` flag) and ignores one it cannot read, so a `-` that stands for itself in a character class is escaped, as above.
 
 They are the browser's validation, made as the form is submitted ([§5.2.1](#_5-2-1-form-props)). A value past a limit still reaches the slot as it is typed; a rule the slot itself has to hold is a refinement ([§5.1.2](#_5-1-2-handling-of-refinement)).
 
@@ -194,14 +199,18 @@ Working example: [456-required-controls](https://github.com/kumikijs/Kumiki/blob
 
 A control with `auto-focus=true` takes the focus when it appears:
 
-- when the app mounts it, on the first render, on a route change, or as a `when`, an `if` or a `match` comes to show it;
+- when the app mounts it, on the first render, when the route's path changes, or as a `when`, an `if` or a `match` comes to show it;
 - when the `modal`, `drawer` or `popover` it is in opens, each time;
 - when its `auto-focus` turns `true`;
-- when it takes the place of a control bound to another slot, as the field of a wizard's next step does.
+- when it takes the place of a control with another `id`, or bound to another slot, as the field of a wizard's next step does.
 
-It takes the focus once each time. A render that only updates the control leaves the focus where the user has put it, and so does a change of theme. Of several that appear together, the first in the document that can take the focus has it: one that is disabled, or inside a closed overlay, is passed over. A focus taken this way is a focus like any other, so `ui.focus` on the control runs its reducer.
+It takes the focus once each time. A render that updates the control, or that makes it anew where it stood because something beside it came or went, leaves the focus where the user has put it, and so does a change of theme.
 
-A served page ([Runtime §10.6.1](./runtime.md#_10-6-1-ssr)) does not carry it. The control is focused as the client mounts.
+Of several that appear together, the first in the document that can take the focus has it: one that is disabled, or inside a closed overlay, is passed over. A control that a `tile.mount` reducer brings on screen, such as one in a `modal` it opens, comes before those of the render the tile mounted in. When the app is mounted in several places, the controls in the one that has the focus come first.
+
+The focus moves once the reducer that brought the control on screen has ended, with everything it ran, and it is a focus like any other: `ui.focus` on the control runs its reducer, and that is an episode of its own.
+
+A served page ([Runtime §10.6.1](./runtime.md#_10-6-1-ssr)) does not carry `auto-focus`. The control is focused as the client mounts, unless something on the page already has the focus, such as a field the user has started to fill in.
 
 ---
 

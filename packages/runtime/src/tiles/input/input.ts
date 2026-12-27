@@ -42,6 +42,7 @@ function readsSame(node: InputNode, text: string): boolean {
 function applyLimits(inp: HTMLInputElement, node: InputNode): void {
   setStringAttr(inp, "min", node.min || undefined);
   setStringAttr(inp, "max", node.max || undefined);
+  setStringAttr(inp, "step", node.step || undefined);
   setStringAttr(inp, "pattern", node.pattern || undefined);
 }
 

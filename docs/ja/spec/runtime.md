@@ -254,7 +254,7 @@ pass は動かす必要のある子だけを配置するので（[§10.3.10](#_1
 - どちらもない（`value=` のみの検索ボックス等）: pass がその要素を view に残していればその要素自体。pass が作り直した要素だけを **DOM child-index path** で位置ベースに再特定する。そのため、タイルでない要素（`fieldset` の `<legend>` など）がコントロールの前に現れたり消えたりしても、focus が兄弟に移らない
 - `<select>` も snapshot 対象に含まれるので、reorder / bailout パスでもピッカーへの focus は復元される（open dropdown の状態は復元不能で、それは [§10.3.11](#_10-3-11-要素同一性を保った-reconciliation-190) の patch パス側の保証）
 
-各 pass の最後に、runtime はその pass が表示した `auto-focus` のコントロールへフォーカスを移す（[フォーム §5.3.3](./forms.md#_5-3-3-auto-focus)）。復元したフォーカスより優先する。
+pass が新しく表示した `auto-focus` のコントロールは、実行中の reducer がなくなったところでフォーカスを取り、復元したフォーカスより優先する（[フォーム §5.3.3](./forms.md#_5-3-3-auto-focus)）。pass が作り直したコントロールがそれまで表示されていたかどうかは、その tile、`id`、束縛先、置かれた場所で決める。
 
 ### 10.3.10 安定タイル identity
 

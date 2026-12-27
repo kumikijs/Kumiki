@@ -128,6 +128,7 @@ export function renderTileToString(node: TileNode): string {
           multiple: node.multiple,
           min: stringAttr(node.min),
           max: stringAttr(node.max),
+          step: stringAttr(node.step),
           pattern: stringAttr(node.pattern),
           ...controlAttrs(node.props, { readonly: true, required: true }),
           "data-kumiki-tile": "input",

@@ -1,13 +1,6 @@
 import type { TilePatcher, TileProps, TileRenderer } from "../../core.ts";
-import { attrValue, ensureSpinnerStyles } from "../../core.ts";
-import {
-  applyAutoFocus,
-  INPUT_STATE,
-  inputHandlers,
-  reconcileId,
-  setHandlers,
-  tileId,
-} from "./_shared.ts";
+import { attrValue, ensureSpinnerStyles, markAutoFocus } from "../../core.ts";
+import { INPUT_STATE, inputHandlers, reconcileId, setHandlers, tileId } from "./_shared.ts";
 
 /** The in-button spinner. Same element the `spinner` tile renders, so one rule set styles both. */
 function buttonSpinner(): HTMLElement {
@@ -20,7 +13,7 @@ function buttonSpinner(): HTMLElement {
 }
 
 function applyButtonState(b: HTMLButtonElement, props?: TileProps): void {
-  applyAutoFocus(b, props);
+  markAutoFocus(b, props?.auto_focus === true);
   const loading = props?.loading === true;
   b.disabled = loading || props?.disabled === true;
   if (loading) b.setAttribute("aria-busy", "true");

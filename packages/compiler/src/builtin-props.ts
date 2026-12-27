@@ -98,7 +98,7 @@ export const BUILTIN_PROP_ROWS = [
   { props: ["group"], tiles: ["radio"], readFrom: "call" },
   { props: ["value"], tiles: ["input", "textarea", "select", "radio"], readFrom: "call" },
   { props: ["type"], tiles: ["button", "input"], readFrom: "call" },
-  { props: ["accept", "min", "max", "pattern"], tiles: ["input"], readFrom: "call" },
+  { props: ["accept", "min", "max", "step", "pattern"], tiles: ["input"], readFrom: "call" },
   { props: ["rows"], tiles: ["textarea"], readFrom: "call" },
   { props: ["variant"], tiles: ["button"], readFrom: "props" },
   { props: ["label"], tiles: ["check", "radio"], readFrom: "props" },

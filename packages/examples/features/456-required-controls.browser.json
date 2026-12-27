@@ -13,6 +13,7 @@
           "<textarea id=name> reports valueMissing",
           "<input type=number id=seats> reports rangeUnderflow",
           "<input type=text id=code> reports patternMismatch",
+          "<input type=date id=start> reports rangeUnderflow",
           "<select id=plan> reports valueMissing",
           "<input type=radio name=billing> reports valueMissing",
           "<input type=checkbox> reports valueMissing"
@@ -26,6 +27,7 @@
     },
     { "do": { "fill": "#seats", "value": "3" } },
     { "do": { "fill": "#code", "value": "42" } },
+    { "do": { "fill": "#start", "value": "2026-04-01" } },
     { "do": { "choose": "#plan", "value": "Company" } },
     { "do": { "click": "#yearly" } },
     { "do": { "click": "#terms" } },
