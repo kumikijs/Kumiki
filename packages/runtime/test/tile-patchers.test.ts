@@ -1,9 +1,10 @@
 import type { AppShape, MountedApp, TileCtx, TileNode, TileProps } from "@kumikijs/runtime";
 import { inputPatchers, inputTiles, mount, textPatchers, textTiles } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
-import { appOf, bareApp, mountApp } from "./helpers/app.ts";
+import { bareApp, mountApp } from "./helpers/app.ts";
 import { defined } from "./helpers/defined.ts";
 import { freshRoot } from "./helpers/dom.ts";
+import { tick } from "./helpers/time.ts";
 
 const ctx: TileCtx = { render: () => document.createElement("div") };
 
@@ -55,6 +56,64 @@ describe("form", () => {
     for (const before of [form(), form({ novalidate: true, auto_complete: "on" })]) {
       const el = render(before, ctx);
       defined(inputPatchers.form, "form patcher")(el, before, form(props), ctx);
+      expect(attrs(el)).toEqual(expected);
+    }
+  });
+});
+
+describe("input", () => {
+  type Constraints = Pick<Of<"input">, "min" | "max" | "step" | "pattern" | "props">;
+  const input = (constraints: Constraints): Of<"input"> => ({
+    kind: "input",
+    value: "",
+    ...constraints,
+  });
+  const attrs = (el: HTMLElement): Record<string, string> =>
+    Object.fromEntries(
+      Array.from(el.attributes, (a) => [a.name, a.value] as const).filter(([name]) =>
+        ["min", "max", "step", "pattern", "required"].includes(name),
+      ),
+    );
+  it("follows its props in a region of the page that is editable itself", () => {
+    const region = freshRoot();
+    region.contentEditable = "true";
+    const before = input({});
+    const el = defined(inputTiles.input, "input")(before, ctx) as HTMLInputElement;
+    region.append(el);
+    // happy-dom reads `isContentEditable` off the element alone.
+    Object.defineProperty(el, "isContentEditable", { value: true });
+    const after = input({ props: { disabled: true, readonly: true, required: true } });
+    defined(inputPatchers.input, "input patcher")(el, before, after, ctx);
+    expect([el.disabled, el.readOnly, el.required]).toEqual([true, true, true]);
+    expect(el.hasAttribute("contenteditable")).toBe(false);
+  });
+
+  const NONE = input({});
+  const ALL = input({
+    min: "0",
+    max: "9",
+    step: "3",
+    pattern: "[a-z]",
+    props: { required: true },
+  });
+
+  it.each<[string, Constraints, Record<string, string>]>([
+    ["none", {}, {}],
+    [
+      "a number's limits",
+      { min: "1", max: "20", props: { required: true } },
+      { min: "1", max: "20", required: "" },
+    ],
+    ["a pattern", { pattern: "[0-9]+" }, { pattern: "[0-9]+" }],
+    ["a step", { min: "0.01", step: "any" }, { min: "0.01", step: "any" }],
+    ["an empty limit", { min: "", step: "", pattern: "", props: { required: false } }, {}],
+  ])("given %s, holds the same constraints mounted and patched to", (_, given, expected) => {
+    const render = defined(inputTiles.input, "input");
+    expect(attrs(render(input(given), ctx))).toEqual(expected);
+
+    for (const before of [NONE, ALL]) {
+      const el = render(before, ctx);
+      defined(inputPatchers.input, "input patcher")(el, before, input(given), ctx);
       expect(attrs(el)).toEqual(expected);
     }
   });
@@ -180,19 +239,65 @@ describe("radio", () => {
 });
 
 describe("slider", () => {
-  it("moves an unbound slider to the value a pass gives it, though the slider has focus", () => {
+  /** A slider whose value a pass reads off `vol`, which the page moves on its own. */
+  function sliding(bind?: string) {
     let vol = 10;
-    const app = mountApp(appOf(() => ({ kind: "slider", value: vol, min: 0, max: 100 })));
+    const app = mountApp(
+      bareApp({
+        slots: { vol: { value: vol } },
+        root: () => ({ kind: "slider", value: vol, min: 0, max: 100, ...(bind && { bind }) }),
+      }),
+    );
     const slider = defined(
       document.body.querySelector<HTMLInputElement>("input[type='range']"),
       "the slider",
     );
-    // The user let go at 80 and a reducer clamped the slot to 50; a slider keeps focus after a drag.
-    slider.focus();
-    slider.value = "80";
-    vol = 50;
-    app._rerender?.();
-    expect(slider.value).toBe("50");
+    return {
+      slider,
+      show(value: number) {
+        vol = value;
+        app._rerender?.();
+      },
+    };
+  }
+
+  describe.each([
+    ["without a bind", undefined],
+    ["bound", "vol"],
+  ])("%s", (_, bind) => {
+    it("moves to the value a pass gives it, though it has the focus", () => {
+      const { slider, show } = sliding(bind);
+      slider.focus();
+      slider.value = "80";
+      show(50);
+      expect(slider.value).toBe("50");
+    });
+
+    it.each([
+      "pointerup",
+      "pointercancel",
+    ])("is left to the pointer while it is dragged, and moves on the %s", async (end) => {
+      const { slider, show } = sliding(bind);
+      slider.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      slider.value = "80";
+      show(30);
+      show(50);
+      expect(slider.value).toBe("80");
+      document.dispatchEvent(new Event(end, { bubbles: true }));
+      await tick(0);
+      expect(slider.value).toBe("50");
+      show(20);
+      expect(slider.value).toBe("20");
+    });
+
+    it("stays where the pointer left it when no pass moved it meanwhile", async () => {
+      const { slider } = sliding(bind);
+      slider.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      slider.value = "80";
+      document.dispatchEvent(new Event("pointerup", { bubbles: true }));
+      await tick(0);
+      expect(slider.value).toBe("80");
+    });
   });
 });
 

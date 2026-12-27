@@ -1,6 +1,7 @@
 import { typeToString } from "../assignable.ts";
 import type { Expr } from "../ast.ts";
 import { checkAgainst } from "./against.ts";
+import { readsCapitalisedName } from "./capitalised-names.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
 import { fits, letInScope, pushMismatch } from "./expr.ts";
 import { inferType, runReducerState } from "./infer.ts";
@@ -53,6 +54,9 @@ export function checkStepReceiver(
       if (receiver.entries.length > 0) break;
       pushMismatch(errors, "E0201", `Expected {slots: {…}} but got {}: ${WHY}`, receiver.pos);
       return;
+    case "Variant":
+      if (readsCapitalisedName(receiver, sym, ctx)) return;
+      break;
     default:
       break;
   }

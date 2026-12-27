@@ -31,11 +31,13 @@ export type TileNode = (
       value?: string;
       type?: string;
       placeholder?: string;
-      required?: boolean;
-      autoFocus?: boolean;
       id?: string;
       accept?: string;
       multiple?: boolean;
+      min?: string;
+      max?: string;
+      step?: string;
+      pattern?: string;
     }
   | {
       kind: "textarea";
@@ -354,7 +356,7 @@ export type CloseOnDispose = (close: () => void) => () => void;
 export type RoutingImpl = {
   createRouter(mode: "history" | "memory" | undefined, initialPath?: string): Router;
   parseLocation(routes: AppShape["routes"], loc: LocationLike): ParsedRoute;
-  /** The route `parseLocation` reads for a location no entry matches: `/404` at that location. */
+  /** The `/404` route at a location, which `parseLocation` reads for one no entry takes. */
   notFound(loc: LocationLike): ParsedRoute;
   matchPattern(pattern: string, path: string): Record<string, string> | null;
   findRedirect(routes: AppShape["routes"], loc: LocationLike): string | null;
@@ -378,6 +380,8 @@ export type EffectHost = {
     payload: Record<string, unknown>,
     escaped: (e: unknown) => void,
   ) => void;
+  /** Runs `body` as one run of the app: what waits for a run to end waits for all of it. */
+  asRun: (body: () => void) => void;
   fireAppError: (
     rec: PanicRecord,
     location: string,
@@ -398,6 +402,37 @@ export type EffectRuns = {
   /** Runs what the server that rendered the page left for it. */
   resume(deferred: readonly EmitSpec[]): void;
   dispose(): void;
+};
+
+/** A control with `auto-focus` in a view. It is the same one while a pass patches its element, or rebuilds it where it stood. */
+export type AutoFocusControl = {
+  el: HTMLElement;
+  /** Its tile, its `id` and what it is bound to, whichever row of a list it is in. */
+  what: string;
+  displayed: boolean;
+  /** The elements from the view's root down to `el`, and each one's place in the one before. */
+  chain: readonly Element[];
+  path: readonly number[];
+};
+
+export type PassFocus = {
+  /** The controls with `auto-focus` the pass brought on screen. */
+  shown: readonly AutoFocusControl[];
+  /** The view had the focus as the pass began. */
+  held: boolean;
+};
+
+export type AutoFocusRuns = {
+  /** Call it as a pass over `view` begins, and what it answers once the pass has painted `path`. */
+  beginPass(view: { target: HTMLElement }, hydrating: boolean): (path: string) => PassFocus;
+  /** Takes the passes of one render. */
+  owe(passes: readonly PassFocus[]): void;
+  /** Gives the focus out once no run is under way, so the reducer it runs opens its own episode. */
+  settle(): void;
+  /** Runs `body` as one run of the app, inside any that is under way. */
+  asRun(body: () => void): void;
+  /** Ends the run the mount is. */
+  endMount(): void;
 };
 
 export type MotionImpl = {
@@ -455,8 +490,12 @@ export type CoreParts = {
   startEffects: (host: EffectHost) => EffectRuns;
   /** Used once the app routes: follows the location through the mount's `routing`. */
   createNavigation: typeof createNavigation;
+  /** Used once a control has an `auto-focus` prop. */
+  startAutoFocus: (isDisposed: () => boolean) => AutoFocusRuns;
   /** Used once a tile has a `motion` or `transition` prop. */
   motion: MotionImpl;
+  /** Used once a tile has a style for one of its states. */
+  applyStateStyles: (el: HTMLElement, props: TileProps | undefined, kind: string) => void;
   /** Used once the app declares a theme. */
   theming: ThemingImpl;
   /** Used once the app has a `meta`. */
@@ -507,6 +546,8 @@ export type RouteEntry = {
   tile: (fill?: OutletFill) => TileNode;
   subRoutes?: Array<RouteEntry | RedirectEntry>;
   scrollRestoration?: false;
+  /** Set on the page of an app that has no other: a path that no entry matches is this one's. */
+  everyPath?: true;
 };
 
 export type RedirectEntry = { pattern: string; redirectTo: string };
@@ -637,6 +678,8 @@ export type MountedApp = AppShape & {
   _rerender: () => void;
   /** The app's {@link CoreParts.motion}, for the tiles it renders. */
   _motion?: MotionImpl | undefined;
+  /** The app's {@link CoreParts.applyStateStyles}, likewise. */
+  _applyStateStyles?: CoreParts["applyStateStyles"] | undefined;
   _submitHeldBy: (e: Event) => readonly string[] | undefined;
   /** Prefetch dedupe set, created on the first link prefetch. */
   _prefetched?: Set<string>;

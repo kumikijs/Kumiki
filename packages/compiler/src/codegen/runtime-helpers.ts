@@ -29,7 +29,12 @@ function _mergeProps(own, call, inEl) {
   // Which tile it is, where its place may hold another, is both what was called and what that renders.
   if (own._at && call._at) out._at = call._at + " " + own._at;
   if (!inEl && own.el && call.el) out.el = _mergeProps(own.el, call.el, true);
+  // A state's style is under a name with a ":". A call site's data of that name is no style.
+  for (const k in own) if (k[0] === ":" && _isBlock(own[k]) && !_isBlock(call[k])) out[k] = own[k];
   return out;
+}
+function _isBlock(v) {
+  return v !== null && typeof v === "object" && !Array.isArray(v) && !("_tag" in v);
 }
 function _named(node, name) {
   if (node === null || node === undefined) return node;

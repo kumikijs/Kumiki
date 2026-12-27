@@ -240,7 +240,9 @@ export function withImportedModules(modules: readonly string[]): string[] {
 export const CORE_PARTS = {
   startEffects: "effects",
   createNavigation: "router",
+  startAutoFocus: "auto-focus",
   motion: "motion",
+  applyStateStyles: "state-styles",
   listenPageEvents: "page-events",
   theming: "core",
   applyAppMeta: "core",

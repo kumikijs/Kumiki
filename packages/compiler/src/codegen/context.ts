@@ -16,9 +16,11 @@ export type GenCtx = {
   types: Map<string, TypeDef>;
   /** Built-in tile kinds the generated code emits (filled during generation). */
   usedTiles: Set<string>;
-  /** The names of the tile props the generated code writes (filled during generation). */
+  /** The tile props the generated code writes, by {@link jsProperty} (filled during generation). */
   usedProps: Set<string>;
   usedIcons: Set<string>;
+  /** Whether the generated code reads the `route` slot (set during generation). */
+  readsRoute: boolean;
   refinements: NestedRefinements;
   decoders: Decoders;
   usedReaders: Set<ParseReading>;

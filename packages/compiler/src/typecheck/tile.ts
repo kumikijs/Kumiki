@@ -51,12 +51,15 @@ import {
   checkBindTargetSteps,
   checkDroppedBind,
   checkErrorField,
-  checkInputBindType,
+  checkFieldBindType,
+  checkInputLimits,
+  checkRequiredRadio,
   checkSecondSpelling,
   checkToggleBind,
   tileAsErrorField,
 } from "./bind.ts";
 import { checkCallee } from "./callee.ts";
+import { checkValueName } from "./capitalised-names.ts";
 import {
   bindLocal,
   type Ctx,
@@ -516,6 +519,7 @@ export function checkTileExpr(
 ): void {
   switch (t.kind) {
     case "TileFor": {
+      checkValueName(t.bind, "`for` variable", t.bindPos, errors);
       checkIterationTarget(t.iter, sym, errors, ctx);
       const inner = innerScope(ctx);
       const element = elementTypeOf(t.iter, sym, ctx);
@@ -807,7 +811,9 @@ function checkTileCall(
   checkToggleBind(t, sym, errors, ctx);
   checkSelectBind(t, sym, errors, ctx);
   checkSecondSpelling(t, errors, ctx);
-  checkInputBindType(t, sym, errors, ctx);
+  checkRequiredRadio(t, errors, ctx);
+  checkFieldBindType(t, sym, errors, ctx);
+  checkInputLimits(t, sym, errors, ctx);
   if (t.name === "input") {
     const bindVal = propOf(t, "bind", ctx)?.value;
     const typeVal = propOf(t, "type", ctx)?.value;
@@ -891,7 +897,7 @@ function checkTileCall(
     if (shownWhereWritten(t.name, arg.name)) noteShown(v, sym, ctx);
     if (arg.name !== undefined) {
       checkBuiltinProp(t.name, arg.name, v, sym, errors, ctx);
-      checkPropIsRead(t.name, arg.name, arg.namePos, sym, errors);
+      checkPropIsRead(t.name, arg.name, v, arg.namePos, sym, errors);
       checkShorthandTokens(t.name, arg.name, v, sym, errors, ctx);
     }
   }
@@ -908,7 +914,7 @@ function checkTileCall(
       checkPropValue(prop.name, prop.value, sym, errors, ctx);
       if (shownWhereWritten(t.name, prop.name)) noteShown(prop.value, sym, ctx);
       checkBuiltinProp(t.name, prop.name, prop.value, sym, errors, ctx);
-      checkPropIsRead(t.name, prop.name, prop.pos, sym, errors);
+      checkPropIsRead(t.name, prop.name, prop.value, prop.pos, sym, errors);
       checkShorthandTokens(t.name, prop.name, prop.value, sym, errors, ctx);
     }
   }

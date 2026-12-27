@@ -83,7 +83,7 @@ function ensureCfg(cfg: IndexedDbCfg | undefined): cfg is IndexedDbCfg {
 export async function indexedRead(input: unknown, cfg?: IndexedDbCfg): Promise<EffectResult> {
   const x = input as { store: string; key?: unknown } | undefined;
   if (x?.key !== undefined)
-    return pointRead(x as { store: string; key: string; decode?: unknown }, cfg);
+    return pointRead(x as { store: string; key: IDBValidKey; decode?: unknown }, cfg);
   return indexedQuery(input, cfg);
 }
 
@@ -94,7 +94,7 @@ export async function indexedRead(input: unknown, cfg?: IndexedDbCfg): Promise<E
 const CANNOT_READ = { text: "Decoder.Text", bytes: "Decoder.Bytes" } as const;
 
 async function pointRead(
-  input: { store: string; key: string; decode?: unknown },
+  input: { store: string; key: IDBValidKey; decode?: unknown },
   cfg?: IndexedDbCfg,
 ): Promise<EffectResult> {
   if (!ensureCfg(cfg)) {
@@ -125,7 +125,11 @@ export async function indexedWrite(input: unknown, cfg?: IndexedDbCfg): Promise<
     return { kind: "err", value: "app.indexed-db is not declared" };
   }
   try {
-    const { store, key, value } = input as { store: string; key: string; value: unknown };
+    const { store, key, value } = input as {
+      store: string;
+      key: IDBValidKey;
+      value: unknown;
+    };
     const db = await openDb(cfg);
     const tx = db.transaction(store, "readwrite");
     const os = tx.objectStore(store);
@@ -145,7 +149,7 @@ export async function indexedDelete(input: unknown, cfg?: IndexedDbCfg): Promise
     return { kind: "err", value: "app.indexed-db is not declared" };
   }
   try {
-    const { store, key } = input as { store: string; key: string };
+    const { store, key } = input as { store: string; key: IDBValidKey };
     const db = await openDb(cfg);
     const tx = db.transaction(store, "readwrite");
     await reqToPromise(tx.objectStore(store).delete(key));

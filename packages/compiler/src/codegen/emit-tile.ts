@@ -432,9 +432,14 @@ function tileCallJs(
         field(fields, "placeholder");
         field(fields, "type");
         field(fields, "id");
-        field(fields, "auto-focus", "autoFocus");
-        field(fields, "required");
         field(fields, "accept");
+        const limitJs = (js: string, e: Expr): string =>
+          e.timePattern === undefined
+            ? show(js, e)
+            : `_s.formatTime(${js}, ${JSON.stringify(e.timePattern)})`;
+        for (const limit of ["min", "max", "step", "pattern"] as const) {
+          field(fields, limit, limit, limitJs);
+        }
         field(fields, "multiple");
         if (bindInfo && bindExpr) {
           fields.push(...bindFields(bindInfo));
@@ -443,6 +448,8 @@ function tileCallJs(
             gen.usedReaders.add(reading);
             fields.push(`parse: ${readerName(reading)}`);
           }
+          // HTML counts the steps of 1 a field has by default from its `min`, which few Floats are on.
+          if (reading === "Float" && !prop("step")) fields.push(`step: "any"`);
           const value = boundInputValueJs(reading, bindExpr, prop("type"), bindInfo.read, gen);
           fields.push(`value: ${value}`);
         } else {

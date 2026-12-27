@@ -1,6 +1,14 @@
 import { nearestName } from "@kumikijs/runtime/text-distance";
 import { assignable, isOpaque, recordFieldType, typeToString, unaliasType } from "../assignable.ts";
-import { type Expr, literalEntries, type Pos, type TileExpr, type TypeExpr } from "../ast.ts";
+import {
+  type Expr,
+  isBlock,
+  isStateStyle,
+  literalEntries,
+  type Pos,
+  type TileExpr,
+  type TypeExpr,
+} from "../ast.ts";
 import {
   type BuiltinPropType,
   builtinPropTypes,
@@ -8,7 +16,9 @@ import {
   COMMON_PROPS,
   CONTAINER_ELEMENTS,
   isBuiltinProp,
+  isStateStyleProp,
   ownBuiltinProps,
+  STYLE_PROPS,
 } from "../builtin-props.ts";
 import { BUILTIN_TILES, contentArg } from "../builtins.ts";
 import { isRuntimeAttr } from "../data-attrs.ts";
@@ -203,15 +213,21 @@ function namesNone(aria: Expr): boolean {
 /**
  * Warns (W0222) on a prop its builtin does not take and no reducer reads. Every prop is data on
  * `$el` for a reducer the tile's events reach, so one some reducer reads there is read whatever the
- * builtin takes, and a reducer that reads `$el` whole may read any.
+ * builtin takes, and a reducer that reads `$el` whole may read any. The block of a state is style and
+ * no data, so it is read where what renders can be in the state, at a user tile's call site as well.
  */
 export function checkPropIsRead(
   tile: string,
   prop: string,
+  value: Expr,
   pos: Pos,
   sym: SymbolTable,
   errors: KumikiError[],
 ): void {
+  if (isStateStyle(prop, value) && isBlock(value)) {
+    checkStateIsReached(tile, prop, pos, sym, errors);
+    return;
+  }
   if (!BUILTIN_TILES.has(tile) || isBuiltinProp(tile, prop)) return;
   if (sym.elReads.whole || sym.elReads.names.has(prop)) return;
   if (prop === "strict" && refusesStrict(tile)) return; // E0219
@@ -237,6 +253,25 @@ export function checkPropIsRead(
   });
 }
 
+function checkStateIsReached(
+  tile: string,
+  state: string,
+  pos: Pos,
+  sym: SymbolTable,
+  errors: KumikiError[],
+): void {
+  const kinds = [...sym.tileKinds.merged(tile)].sort();
+  if (kinds.length === 0 || kinds.some((kind) => isBuiltinProp(kind, state))) return;
+  const what = BUILTIN_TILES.has(tile) ? `${tile}()` : `${tile}, a ${kinds.join(" / ")},`;
+  errors.push({
+    code: "W0222",
+    kind: "unread-prop",
+    severity: "warning",
+    message: `${what} is never in the state "${state}", so its style is never used; it is a state of ${builtinsTaking(state).join(" / ")} (see docs/spec/style.md)`,
+    pos,
+  });
+}
+
 /**
  * Checks a named argument or a `{…}` entry, which the checker reads as one prop. The kinds a user
  * tile's call site is merged onto may read one name under two types, as `loading` is a `button`'s
@@ -251,6 +286,10 @@ export function checkBuiltinProp(
   ctx: Ctx,
 ): void {
   const on = BUILTIN_TILES.has(tile) ? "builtin" : "user-tile";
+  if (isStateStyle(prop, value)) {
+    checkStateStyle(tile, prop, value, sym, errors, ctx);
+    return;
+  }
   const reports = [...builtinPropTypes(prop, sym.tileKinds.merged(tile), on)].map((want) => {
     const report: KumikiError[] = [];
     checkPropType(want, value, sym, report, ctx);
@@ -312,6 +351,68 @@ export function checkRuntimeAttrs(t: TileExpr & { kind: "TileCall" }, errors: Ku
       pos,
     });
   }
+}
+
+/**
+ * Checks the style a tile is written with for a state. A value that is no block styles nothing, and
+ * is taken only as data: at a user tile's call site, or where a reducer reads it off `$el`. A box's
+ * own `checked` is no data there, since what a reducer reads under that name is whether it is ticked.
+ */
+function checkStateStyle(
+  tile: string,
+  state: string,
+  value: Expr,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  const kinds = [...sym.tileKinds.merged(tile)];
+  const isRead = sym.elReads.whole || sym.elReads.names.has(state);
+  const isTicked = state === "checked" && isBuiltinProp(tile, state);
+  const isData = !BUILTIN_TILES.has(tile) || (isRead && !isTicked);
+  forEachBranch(value, sym, ctx, (block, scope) => {
+    const entries = literalEntries(block);
+    if (entries === null) {
+      if (!isData) checkStateStyleType(state, block, sym, errors, scope);
+      return;
+    }
+    for (const { name, value: of } of entries) {
+      if (name === "style") checkStyleBlock(of, sym, errors, scope);
+      else if (kinds.length > 0 && !kinds.some((kind) => isStateStyleProp(kind, name))) {
+        errors.push(noStyleProp(state, name, of.pos));
+      }
+    }
+  });
+}
+
+function noStyleProp(state: string, name: string, pos: Pos): KumikiError {
+  const near = STYLE_PROPS.has(name) ? null : nearestName(name, STYLE_PROPS);
+  return {
+    code: "W0222",
+    kind: "unread-prop",
+    severity: "warning",
+    message: `a "${state}" style takes no "${name}"${near === null ? "" : `; did you mean "${near}"?`} (see docs/spec/style.md)`,
+    pos,
+  };
+}
+
+function checkStateStyleType(
+  state: string,
+  value: Expr,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  const t = inferType(value, sym, ctx);
+  if (t === null || isOpaque(t, sym)) return;
+  const u = unaliasType(t, sym);
+  if (u?.kind === "TypeRecord" || (u?.kind === "TypeApp" && u.name === "Map")) return;
+  pushMismatch(
+    errors,
+    "E0201",
+    `Expected a block of style props for the state "${state}" but got ${typeToString(t)}`,
+    value.pos,
+  );
 }
 
 const STYLE_BLOCK_SPELLING = "a style block (a record, or a Map keyed by Text)";

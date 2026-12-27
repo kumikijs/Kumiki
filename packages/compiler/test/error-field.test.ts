@@ -106,11 +106,6 @@ describe("a field= that is not a slot or a path into one is E0230", () => {
       `error(field=…) cannot step through ".keys": it is a member of "Map", not a field. ${STEPS}`,
     ],
     [
-      "a step into a Tuple",
-      `tile App = error(field=r.pair._1)`,
-      `error(field=…) cannot step through "._1": "Tuple(Text, Int)" has no fields. ${STEPS}`,
-    ],
-    [
       "a member as a step into a union",
       `tile App = error(field=d.shape.show)`,
       `error(field=…) cannot step through ".show": "Shape" has no fields. ${STEPS}`,
@@ -226,6 +221,7 @@ describe("a path another code reports is not E0230 as well", () => {
     ["a Map key of another type", `m[3]`, "E0201"],
     ["an index into a Set", `tags[0]`, "E0232"],
     ["an index into a Tuple", `r.pair[0]`, "E0238"],
+    ["a field step into a Tuple", `r.pair._1`, "E0108"],
     ["an index into an Int", `i[0]`, "E0238"],
     ["a call to a name no fn defines, such as a tile written as a value", `text("form")`, "E0116"],
   ])("leaves %s to %s", (_label, field, code) => {

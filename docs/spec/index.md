@@ -140,6 +140,7 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | [W0222](./errors.md#w0222-unread-prop-warning) | `unread-prop` | tile | stdlib |
 | [W0223](./errors.md#w0223-unfilled-path-param-warning) | `unfilled-path-param` | reducer | routing |
 | [W0224](./errors.md#w0224-unknown-style-token-warning) | `unknown-style-token` | tile | style |
+| [W0226](./errors.md#w0226-required-radio-without-group-warning) | `required-radio-without-group` | tile | forms |
 | [E0301](./errors.md#e0301-missing-capability) | `missing-capability` | effect | stdlib |
 | [E0302](./errors.md#e0302-unknown-capability) | `unknown-capability` | app | stdlib |
 | [W0225](./errors.md#w0225-manifest-outside-project-warning) | `manifest-outside-project` | app | stdlib |
@@ -149,6 +150,8 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | [E0306](./errors.md#e0306-err-type-not-text) | `err-type-not-text` | effect | http |
 | [E0307](./errors.md#e0307-err-type-not-http-error) | `err-type-not-http-error` | effect | http |
 | [E0308](./errors.md#e0308-not-a-storage-write) | `not-a-storage-write` | effect | http |
+| [E0309](./errors.md#e0309-incomplete-request) | `incomplete-request` | effect | http |
+| [E0310](./errors.md#e0310-wrong-answer-type) | `wrong-answer-type` | effect | http |
 | [E0401](./errors.md#e0401-motion-unknown-property) | `motion-unknown-property` | tile | style |
 | [E0402](./errors.md#e0402-motion-invalid-timing) | `motion-invalid-timing` | tile | style |
 | [E0403](./errors.md#e0403-motion-malformed) | `motion-malformed` | tile | style |
@@ -588,6 +591,10 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `451-existing-dom-contract.kumiki` | type, slot, reducer, tile, fn | stdlib | [§2.3.1](./stdlib.md#_2-3-1-structural-elements) [§2.3.10](./stdlib.md#_2-3-10-common-specification-of-props) |
 | `452-built-in-not-found.kumiki` | slot, reducer, tile, app | routing | [§3.1.3](./routing.md#_3-1-3-404-is-reserved) |
 | `453-program-in-several-files.kumiki` | app | core | [§1.1.2](./language.md#_1-1-2-the-files-of-a-program) |
+| `454-standard-effect-binds.kumiki` | slot, reducer, tile, app | stdlib | [§2.6](./stdlib.md#_2-6-standard-effects) [§1.6.5](./language.md#_1-6-5-positional-binding) |
+| `455-one-page-reads-its-url.kumiki` | slot, reducer, tile, app | routing | [§3.1.3](./routing.md#_3-1-3-404-is-reserved) [§3.2](./routing.md#_3-2-current-route-state) |
+| `456-required-controls.kumiki` | slot, reducer, tile | forms | [§5.3](./forms.md#_5-3-common-props-for-input-elements) |
+| `457-state-styles.kumiki` | slot, reducer, tile, theme | style | [§4.7](./style.md#_4-7-state-styles-hover-focus-etc) |
 | `458-transition-in-and-out.kumiki` | type, slot, reducer, tile | style | [§4.9](./style.md#_4-9-animation) |
 <!-- examples:end -->
 :::

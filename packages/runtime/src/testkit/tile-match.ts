@@ -33,6 +33,16 @@ const TILE_PROPS_NOT_CONTENT: ReadonlySet<string> = new Set([
   "style",
 ]);
 
+/** What a report calls the style of a state, which `disabled` and `selected` have beside a `Bool`. */
+const STATE_STYLE_NAMES: ReadonlyMap<string, string> = new Map([
+  [":hover", "hover"],
+  [":focus", "focus"],
+  [":active", "active"],
+  [":checked", "checked"],
+  [":disabled", "disabled style"],
+  [":selected", "selected style"],
+]);
+
 function tileContent(node: unknown): Map<string, unknown> {
   const out = new Map<string, unknown>();
   if (node === null || typeof node !== "object") return out;
@@ -43,8 +53,7 @@ function tileContent(node: unknown): Map<string, unknown> {
   const props = tileField(node, "props");
   if (props === null || typeof props !== "object") return out;
   for (const [k, v] of Object.entries(props)) {
-    if (TILE_PROPS_NOT_CONTENT.has(k) || !isContent(v)) continue;
-    if (out.has(k) || out.has(k.replace(/_(\w)/g, (_, c: string) => c.toUpperCase()))) continue;
+    if (TILE_PROPS_NOT_CONTENT.has(k) || !isContent(v) || out.has(k)) continue;
     if (k === "aria" && v !== null && typeof v === "object" && !Array.isArray(v)) {
       for (const [attr, a] of Object.entries(v)) {
         if (a != null) out.set(attr.startsWith("aria-") ? attr : `aria-${attr}`, a);
@@ -55,7 +64,7 @@ function tileContent(node: unknown): Map<string, unknown> {
       for (const [attr, d] of Object.entries(v as object)) if (d != null) out.set(attr, d);
       continue;
     }
-    out.set(k, v);
+    out.set(STATE_STYLE_NAMES.get(k) ?? k, v);
   }
   return out;
 }

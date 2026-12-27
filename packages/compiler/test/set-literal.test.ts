@@ -325,7 +325,7 @@ describe("a test's expected effect argument and mocked result", () => {
   it("are checked against the effect's in= type and its out= halves", () => {
     expect(
       diagnostics(
-        `effect save cap=storage.write in=Set(Text) out=Result(Set(Int), Text) map-request={key: "k", value: $1}
+        `effect save cap=analytics.send in=Set(Text) out=Result(Set(Int), Text)
 slot w : Set(Text) = []
 reducer go on=ui.click(Btn) do= emit save(w)
 test t = reducer-test go
@@ -334,7 +334,7 @@ test t = reducer-test go
 test u = reducer-test go
     given  = {event: {type: ui.click, target: Btn}, mocks: {save: err(5)}}
     expect = {slots: {}}`,
-        "storage.write",
+        "analytics.send",
       ),
     ).toEqual([
       "E0201 5:71 Expected Int but got Text",

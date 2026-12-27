@@ -1,8 +1,25 @@
-import { type Expr, type TileExpr, type TileProp, type UiEventKind, writtenProp } from "../ast.ts";
+import {
+  type Expr,
+  isBlock,
+  isStateStyle,
+  isTileExpr,
+  propId,
+  type TileExpr,
+  type TileProp,
+  type UiEventKind,
+  writtenProp,
+} from "../ast.ts";
 import { isDataAttr } from "../data-attrs.ts";
 import { rendersThroughShow } from "../shown-props.ts";
 import { HANDLER_NAMES, handlerReducerName, UI_LIFTS } from "../ui-lifts.ts";
-import { type EnclosingTiles, type EvalCtx, handlerRef, propertyKey, propsKey } from "./context.ts";
+import {
+  type EnclosingTiles,
+  type EvalCtx,
+  handlerRef,
+  jsProperty,
+  propertyKey,
+  propsKey,
+} from "./context.ts";
 import { jsOfExpr, showAttrJs, showEachJs, showJs } from "./expr.ts";
 
 export function keyFor(t: TileExpr & { kind: "TileCall" }, ctx: EvalCtx): string | null {
@@ -134,8 +151,10 @@ export function propsFor(
       data.push([name, value]);
       return;
     }
-    ctx.gen.usedProps.add(name);
-    entries.push(`${propsKey(name)}: ${propJs(t.name, name, value, ctx)}`);
+    const id = propId(name, value);
+    ctx.gen.usedProps.add(jsProperty(id));
+    const key = id === name ? propsKey(name) : JSON.stringify(id);
+    entries.push(`${key}: ${propJs(t.name, name, value, ctx)}`);
   };
 
   const block = blockOf(t, ctx);
@@ -174,19 +193,23 @@ export function propsFor(
     entries.push(`${handlerName}: ${handlerRef(inDefinitionOrder(names, ctx))}`);
   }
   const elProps: string[] = [];
+  // Style, as the `style` block is, and no data for a reducer.
+  const isStyle = (name: string, value: Expr): boolean =>
+    isStateStyle(name, value) && isBlock(value);
   for (const p of block) {
-    if (isNotPropData(t.name, p.name, true)) continue;
+    if (isNotPropData(t.name, p.name, true) || isStyle(p.name, p.value)) continue;
     if (p.name === "aria" || p.name.startsWith("aria-")) continue;
     elProps.push(`${propertyKey(p.name)}: ${jsOfExpr(p.value, ctx)}`);
   }
   for (const a of t.args) {
-    if (a.name === undefined || isNotPropData(t.name, a.name, true)) continue;
-    // Not when the block writes the same prop (it wins), nor for a child written as an argument.
-    const written = writtenProp(t, a.name, block);
-    if (written === undefined || written.value !== a.value) continue;
-    if (collectAria(a.name, written.value, aria)) continue;
-    push(a.name, written.value);
-    elProps.push(`${propertyKey(a.name)}: ${jsOfExpr(written.value, ctx)}`);
+    if (a.name === undefined || isTileExpr(a.value) || isNotPropData(t.name, a.name, true))
+      continue;
+    // Not when the block writes the same prop: it wins.
+    if (writtenProp(t, propId(a.name, a.value), block)?.value !== a.value) continue;
+    if (collectAria(a.name, a.value, aria)) continue;
+    push(a.name, a.value);
+    if (isStyle(a.name, a.value)) continue;
+    elProps.push(`${propertyKey(a.name)}: ${jsOfExpr(a.value, ctx)}`);
   }
   const ariaJs = mergedAria(aria, ctx, true);
   if (ariaJs) {

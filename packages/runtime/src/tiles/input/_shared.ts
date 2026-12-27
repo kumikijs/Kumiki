@@ -192,17 +192,24 @@ export function setStringAttr(inp: HTMLElement, name: string, value: string | un
 }
 
 export function applyControlState(el: HTMLElement, props?: TileProps): void {
-  if (el.isContentEditable || el.getAttribute("contenteditable") !== null) {
+  el.toggleAttribute("autofocus", props?.auto_focus === true);
+  // Not `isContentEditable`, which an element inherits from the page around the app.
+  if (el.dataset.kumikiTile === "editable") {
     el.setAttribute(
       "contenteditable",
       props?.disabled === true || props?.readonly === true ? "false" : "true",
     );
+    return;
   }
   if ("disabled" in el) {
     (el as HTMLElement & { disabled: boolean }).disabled = props?.disabled === true;
   }
   if ("readOnly" in el) {
     (el as HTMLElement & { readOnly: boolean }).readOnly = props?.readonly === true;
+  }
+  // HTML gives a slider's range input the property and no meaning for it.
+  if ("required" in el && (el as HTMLInputElement).type !== "range") {
+    (el as HTMLElement & { required: boolean }).required = props?.required === true;
   }
   const auto = attrValue(props?.auto_complete);
   if (auto !== undefined) el.setAttribute("autocomplete", String(auto));

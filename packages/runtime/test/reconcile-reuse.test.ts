@@ -349,7 +349,7 @@ describe("a patched tile keeps its element and the state the browser holds on it
       ],
       root: () => ({
         kind: "column",
-        props: { hover: { bg: "red" } },
+        props: { ":hover": { bg: "red" } },
         children: [{ kind: "text", text: `n=${app.live?.n ?? 0}` }],
       }),
     });

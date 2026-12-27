@@ -77,9 +77,9 @@ describe("E0116 undef-call", () => {
 // A `map-request` field other than `decode` is a position no declared type judges, so a
 // capitalised name there is decided by its own resolution alone. `Status` is declared below
 // its first use.
-function inRequest(request: string): string {
+function inRequest(request: string, answer = "Text"): string {
   return `slot s : Status = Idle
-effect load cap=http.post in=Unit out=Result(Text, HttpError) map-request=${request}
+effect load cap=http.post in=Unit out=Result(${answer}, HttpError) map-request=${request}
 reducer go on=ui.click(B) do= emit load()
 tile B = button(text="b")
 tile App = column(B, text(s.show))
@@ -194,7 +194,7 @@ type Load(T) = Waiting | Loaded(T)
     "{id: Text, s: Status}",
     "List(Text)",
   ])("reads the argument of Decoder.Json(%s) as the type it spells", (type) => {
-    expect(codesOf(inRequest(`{url: "/x", decode: Decoder.Json(${type})}`))).toEqual([]);
+    expect(codesOf(inRequest(`{url: "/x", decode: Decoder.Json(${type})}`, type))).toEqual([]);
   });
 
   // A union names the tags the position takes, so its report is the more precise one; a type
@@ -1000,15 +1000,17 @@ tile App = column(text("x"))`);
     "Mood.show",
     "Point.show",
     "None.is-none",
-    "Some.show",
-    "Ok.show",
-    "Err.show",
   ])("%s reads the value of the tag", (read) => {
     expect(codesOf(program(read))).toEqual([]);
   });
 
-  it("holds a tag to the payload its member is read from", () => {
-    expect(messagesOf("Green.show")).toEqual(['Variant "Green" carries 1 payload(s) but got 0']);
+  it.each([
+    "Green",
+    "Some",
+    "Ok",
+    "Err",
+  ])("holds %s to the payload its member is read from", (tag) => {
+    expect(messagesOf(`${tag}.show`)).toEqual([`Variant "${tag}" carries 1 payload(s) but got 0`]);
   });
 
   it("reads Stamp() as a value, as it is without a member", () => {
