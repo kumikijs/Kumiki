@@ -1,5 +1,21 @@
 # @kumikijs/vite
 
+## 0.15.0
+
+### Minor Changes
+
+- A program can be split across files: a directory whose name ends in `.kumiki` is one program, made of every `.kumiki` file in it. ([756eef1](https://github.com/kumikijs/Kumiki/commit/756eef120ac920d958d6b29e7d1e026cf37e1102))
+- An app can be served under a path prefix: `kumiki build --base /my-app/` and `kumiki dev --base /my-app/` take it, the Vite plugin reads Vite's own `base`, and the program's routes, links and `navigate`s stay paths below it. ([a3aa1c5](https://github.com/kumikijs/Kumiki/commit/a3aa1c5e767fd4c8017d24aedf215f0a7119ce78))
+
+### Patch Changes
+
+- A hot update in `kumiki dev` now starts a slot whose type the save changed at its initial value, instead of keeping a value the new code may not read. ([6a4d3a6](https://github.com/kumikijs/Kumiki/commit/6a4d3a64bf476a8b19760969955004b8c30b08ed))
+- Opening or reloading a path that does not decode as a URL, such as `/items/100%`, on the Vite dev or preview server of a single-page app now loads the app instead of Vite's 404 (a 500 before Vite 7.1.8). ([b716e3f](https://github.com/kumikijs/Kumiki/commit/b716e3fd84cec8695176628ffab3de017b0d05f9))
+- The built-in icons of an installed `@kumikijs/icons` are found by `kumiki build`, `dev`, `smoke` and `check --strict-icons` and by the Vite plugin, where they failed with `No "exports" main defined`. ([04e933a](https://github.com/kumikijs/Kumiki/commit/04e933ae82f5c9be20711b290e65c4f402b8742b))
+- Every command, the MCP tools and the Vite plugin say which `kumiki.caps.json` was read when a capability is unknown (`E0302`), and warn when a program passes only through one outside any project (`W0225`). ([b48eb99](https://github.com/kumikijs/Kumiki/commit/b48eb992a3355dbd4486a2827f2d4c30715598b9))
+- Put the overlay's caret on the character the compiler reports ([cb0f87a](https://github.com/kumikijs/Kumiki/commit/cb0f87aa0047860675009a297b4a18d5774a9741))
+- Leave `?raw`, `?url` and Vite's other query imports of a `.kumiki` file to Vite ([7e09622](https://github.com/kumikijs/Kumiki/commit/7e09622bd2c150015e9d2a6bfefca409e67d92f5))
+
 ## 0.6.1
 
 ### Patch Changes
