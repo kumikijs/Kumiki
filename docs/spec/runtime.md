@@ -1276,7 +1276,7 @@ no `runtime/`. It is worth its own flag rather than being implied by
 gives a first visitor one request and one compression stream over the whole
 payload — gzip and brotli build their dictionary per response, so twenty small
 modules compress markedly worse than the same bytes linked together — and
-shortens the names a module boundary keeps. On the example apps it is 13–20%
+shortens the names a module boundary keeps. On the example apps it is 14–20%
 off the compressed payload of `--minify`.
 
 Both layouts ship the runtime by use. Beside the tiles an app renders, it
