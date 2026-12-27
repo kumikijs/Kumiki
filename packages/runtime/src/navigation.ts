@@ -209,6 +209,13 @@ export function createNavigation(deps: {
     return undefined;
   }
 
+  // An app of one page makes no move, so every entry in the history is its host's, and the browser
+  // keeps the scroll of each.
+  const hostScrolls = app.routes?.some((r) => "everyPath" in r) ?? false;
+
+  const keepsScroll = (route: ParsedRoute): boolean =>
+    hostScrolls || findRouteEntry(route)?.scrollRestoration === false;
+
   function resolveLeave(p: HeldMove, outcome: "yes" | "no"): void {
     if (pendingLeave !== p) return;
     pendingLeave = null;
@@ -235,7 +242,7 @@ export function createNavigation(deps: {
     const saved = source === "pop" ? scrollSaved.get(routing.href(route)) : undefined;
     return () => {
       if (typeof window === "undefined" || typeof window.scrollTo !== "function") return;
-      if (findRouteEntry(route)?.scrollRestoration === false) return;
+      if (keepsScroll(route)) return;
       window.scrollTo(saved?.x ?? 0, saved?.y ?? 0);
     };
   }
@@ -243,11 +250,11 @@ export function createNavigation(deps: {
   /**
    * The return to the position `route`'s URL was left at, settled before the move renders, since a
    * navigation its render emits that a leave guard holds keeps a place for the page shown. Null
-   * when none is kept for it, so the caller scrolls instead; a route with
-   * `scroll-restoration = false` stays where it is.
+   * when none is kept for it, so the caller scrolls instead; a route that keeps the window's scroll
+   * stays where it is.
    */
   function restoreScrollFor(route: ParsedRoute): (() => void) | null {
-    if (findRouteEntry(route)?.scrollRestoration === false) return () => undefined;
+    if (keepsScroll(route)) return () => undefined;
     const saved = scrollSaved.get(routing.href(route));
     if (!saved || typeof window === "undefined" || typeof window.scrollTo !== "function") {
       return null;
@@ -278,7 +285,7 @@ export function createNavigation(deps: {
     },
     start() {
       if (!app.routes || app.routes.length === 0) return;
-      if (typeof history !== "undefined" && "scrollRestoration" in history) {
+      if (!hostScrolls && typeof history !== "undefined" && "scrollRestoration" in history) {
         try {
           history.scrollRestoration = "manual";
         } catch {

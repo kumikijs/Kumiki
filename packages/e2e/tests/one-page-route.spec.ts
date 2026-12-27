@@ -12,8 +12,8 @@ const APP = readFileSync(feature("455-one-page-reads-its-url"), "utf8");
 
 const require = createRequire(import.meta.url);
 
-/** Serves `source` as `kumiki build` writes it, with its page at every path. */
-async function serveBuild(page: Page, source: string): Promise<void> {
+/** Serves `source` as `kumiki build` writes it, on a page of `host` markup at every path. */
+async function serveBuild(page: Page, source: string, host = ""): Promise<void> {
   const built = compile(source, { runtimeSpecifier: "", runtimeModulesDir: "./runtime" });
   if (built.kind !== "ok") throw new Error(built.errors.map((e) => e.message).join("\n"));
   await page.route(`${HOST}/**`, (route) => {
@@ -29,7 +29,7 @@ async function serveBuild(page: Page, source: string): Promise<void> {
     if (pathname === "/app.js") return route.fulfill({ contentType, body: built.js });
     return route.fulfill({
       contentType: "text/html",
-      body: `<!doctype html><div id="root"></div><script type="module" src="/app.js"></script>`,
+      body: `<!doctype html>${host}<div id="root"></div><script type="module" src="/app.js"></script>`,
     });
   });
 }
@@ -60,4 +60,34 @@ test("Back and Forward read the query of the entry they reach", async ({ page })
   await expect(shown(page)).toContainText("asked for one");
   await page.goForward();
   await expect(shown(page)).toContainText("asked for two");
+});
+
+test("the page it is on keeps its own scroll over Back and a reload", async ({ page }) => {
+  await serveBuild(page, APP, `<div style="height: 5000px">the host's page</div>`);
+  await page.goto(`${HOST}/?q=one`);
+  await expect(shown(page)).toContainText("asked for one");
+  const scrollY = () => page.evaluate(() => window.scrollY);
+  const leaveAt = (y: number, url: string) =>
+    page.evaluate(
+      ([to, href]) => {
+        window.scrollTo(0, to);
+        history.pushState(null, "", href);
+      },
+      [y, url] as const,
+    );
+  await leaveAt(300, "/?q=two");
+  await leaveAt(1500, "/?q=three");
+  await page.evaluate(() => window.scrollTo(0, 2500));
+
+  await page.goBack();
+  await expect(shown(page)).toContainText("asked for two");
+  await expect.poll(scrollY).toBe(1500);
+  await page.goBack();
+  await expect(shown(page)).toContainText("asked for one");
+  await expect.poll(scrollY).toBe(300);
+
+  await page.evaluate(() => window.scrollTo(0, 2000));
+  await page.reload();
+  await expect(shown(page)).toContainText("asked for one");
+  await expect.poll(scrollY).toBe(2000);
 });

@@ -99,7 +99,9 @@ export async function renderToString(
       ? options.routing.parseLocation(app.routes, splitPath(servedPath))
       : {
           path: servedPath,
-          pattern: declared(servedPath)[0]?.pattern ?? unmatchedPattern(app.routes),
+          pattern:
+            declared(servedPath)[0]?.pattern ??
+            (app.routes?.length ? unmatchedPattern(app.routes) : servedPath),
           params: {},
           query: {},
           hash: NONE,

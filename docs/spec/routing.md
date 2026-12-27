@@ -361,7 +361,7 @@ link(to="/todos/abc-123") {
 
 ## 3.9 Scroll Restoration
 
-Back and Forward return to the scroll position the URL they land on (its path, query and hash) was left at, and any other move into a route scrolls to the top. Enabled by default.
+Back and Forward return to the scroll position the URL they land on (its path, query and hash) was left at, and any other move into a route scrolls to the top. Enabled by default. An app of one page ([§3.1.3](#_3-1-3-404-is-reserved)) makes no move of its own, so the entries in the history are those of the page it is on, and it leaves the scroll position of each to the browser.
 
 A tile where you want to disable it:
 
