@@ -54,7 +54,10 @@ export type RenderedSnapshot = {
 
 export type RenderToStringResult = {
   html: string;
-  /** What the page is called: the `title` of the `page` served, or else of `app.meta`. */
+  /**
+   * What the page is called: the `title` of the `page` served, or else of `app.meta`. It is the
+   * text as it reads, which the host escapes for the `<title>` it writes it into.
+   */
   title: string | undefined;
   snapshot: RenderedSnapshot;
   bootstrapEpisode: Episode;

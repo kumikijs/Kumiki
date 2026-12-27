@@ -1094,7 +1094,7 @@ kumiki replay <input.kumiki> --from-log <log> --until-step 5  # 観測した 5 �
 - 配信された属性が持ち、マウント済み要素が持たないものがフォーム状態である。ただしプロパティが属性へ反映されない場合に限る：`value`（`<option>` と radio のものを除く）/ `checked` / `selected` はクライアントで DOM プロパティとして設定されマークアップには現れないため、配信されたページがそれらを運ぶ手段は属性しかない。`disabled` / `readonly` / `<details open>` は反映される（プロパティ代入が属性を書く）ので、両方の経路で属性として現れ、一致しなければならない。`<option>` と radio の `value` も反映される。どちらも両方の経路でその値のキーになるので、両者は一致しなければならない（[§10.3.8](#_10-3-8-value-matching-of-select)）。
 - レスポンス bundle 構成：
   - HTML（初期 tile 描画結果）
-  - 文書のタイトル：`renderToString` は `html` と並べて `title` を返す。描画した `page` の `title`、なければ `app.meta` の `title` であり、どちらもなければ `undefined` である。サーバーはそれを自分のページの `<title>` に書く
+  - 文書のタイトル：`renderToString` は `html` と並べて `title` を返す。描画した `page` の `title`、なければ `app.meta` の `title` であり、どちらもなければ `undefined` である。`html` と違ってただのテキストなので、サーバーは `&` と `<` をエスケープして自分のページの `<title>` に書く
   - JSON（下記の snapshot エンベロープ）
   - JS（signal graph + effect dispatcher）
 

@@ -177,7 +177,10 @@ export function mountCore(
   if (!("route" in app.live)) {
     app.live.route = emptyRoute();
   }
-  useStyleRoot(options.styleRoot ?? document, options.styleHost ?? null);
+  // Which root is written to is the page's, and another app may be mounted under another one.
+  const writeOwnStyles = (): void =>
+    useStyleRoot(options.styleRoot ?? document, options.styleHost ?? null);
+  writeOwnStyles();
   const { routing, motion, theming } = options;
   (app as MountedApp)._motion = motion;
   motion?.ensureStyles(app);
@@ -271,6 +274,7 @@ export function mountCore(
   };
   const renderPass = (view: MountView): PassResult => {
     const target = view.target;
+    writeOwnStyles();
     const focus = snapshotFocus(target);
     theming?.reapply(app);
     const theme = resolvedThemeName(app) ?? null;

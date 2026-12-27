@@ -1167,7 +1167,7 @@ kumiki replay <input.kumiki> --from-log <log> --until-step 5  # stop after the 5
 - Form state is the one thing a served attribute carries that the mounted element does not — but only where the property does not reflect: `value` (other than an `<option>`'s or a radio's), `checked` and `selected` are set as DOM properties on the client and leave the markup untouched, while an attribute is the only way a served page can carry them. `disabled`, `readonly` and `<details open>` DO reflect, so they are attributes on both paths and must agree. An `<option>`'s `value` and a radio's reflect as well: each is the key of its value on both paths, so the two must agree ([§10.3.8](#_10-3-8-value-matching-of-select)).
 - Response bundle composition:
   - HTML (the result of initial tile rendering)
-  - The document's title: `renderToString` answers a `title` beside the `html`, the one of the `page` it rendered, or else of `app.meta`, and `undefined` where neither has one. The server writes it into the `<title>` of its page
+  - The document's title: `renderToString` answers a `title` beside the `html`, the one of the `page` it rendered, or else of `app.meta`, and `undefined` where neither has one. It is plain text, unlike `html`: the server escapes it (`&` and `<`) and writes it into the `<title>` of its page
   - JSON (the snapshot envelope, structured as below)
   - JS (signal graph + effect dispatcher)
 

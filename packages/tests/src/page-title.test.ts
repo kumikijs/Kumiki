@@ -35,6 +35,11 @@ describe("the title of a page", () => {
     expect((await renderToString(app, { route, routing })).title).toBe(title);
   });
 
+  it("is handed over as plain text, which the host escapes", async () => {
+    const app = await loadSource(withApp('tile App = page(text("a"), title="</title> & more")'));
+    expect((await renderToString(app)).title).toBe("</title> & more");
+  });
+
   it("is none for a page that says nothing in an app that says nothing", async () => {
     const app = await loadSource(withApp('tile App = page(text("a"))'));
     expect((await renderToString(app)).title).toBeUndefined();
