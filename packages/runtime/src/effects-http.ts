@@ -69,7 +69,7 @@ export async function httpFetch(
     decode?: unknown;
   };
   const base = httpCfg?.baseUrl ?? "";
-  // The checker does not hold a request's `url` to a type, so it can be any value.
+  // A request whose type the checker does not know can hold any value here.
   const url = withQuery(joinBase(base, String(x.url ?? "")), x.query);
   // Under a base, the program's own headers and credentials stay on the base's origin.
   const global = base === "" || sameOrigin(url, base);

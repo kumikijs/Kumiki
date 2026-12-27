@@ -41,7 +41,7 @@ let id = emit fetchQuote()
 | `List(T)` | 順序あり、インデックスアクセス可 |
 | `Option(T)` | `None` または `Some(T)` |
 | `Result(T, E)` | `Ok(T)` または `Err(E)` |
-| `Tuple(T1, ..., Tn)` | 固定長 |
+| `Tuple(T1, ..., Tn)` | 固定長（2 以上） |
 
 これらの名前と [§2.1.1](#_2-1-1-primitives) のプリミティブは、どのプログラムでも同じ型を意味する：これらの名前で宣言した `type` は [E0231](./errors.md#e0231-reserved-type-name) であり、名前の使用はすべてここに書いた意味を保つ（[言語 §1.3.6](./language.md#_1-3-6-不変条件) 不変条件 6）。
 

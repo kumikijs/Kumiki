@@ -7,6 +7,9 @@
 #
 #   GET /search?x=1&q=a+b%26c&page=2
 #
+# `query` is a `Map(Text, Text)`, so the page number is written as its text. A
+# number there (`"page": page`) is E0201, and a request with no `url` is E0309.
+#
 # `smoke` makes that request through the real HTTP path against
 # `127-http-query-string.http.json`, which answers nothing else — a request
 # whose `query` was dropped (`GET /search?x=1`) has no fixture and fails the run.
@@ -14,12 +17,13 @@
 type Item = {name: Text}
 
 slot term   : Text = "a b&c"
+slot page   : Int = 2
 slot status : Text = "idle"
 
 effect search cap=http.get
               in=Text
               out=Result(List(Item), HttpError)
-              map-request={url: "/search?x=1", query: {"q": $1, "page": "2"}, decode: Decoder.Json(List(Item))}
+              map-request={url: "/search?x=1", query: {"q": $1, "page": page.show}, decode: Decoder.Json(List(Item))}
 
 reducer go    on=ui.click(SearchBtn)  do= emit search(term)
 reducer found on=search.ok($items, _) do= status := "found " + $items.length.show

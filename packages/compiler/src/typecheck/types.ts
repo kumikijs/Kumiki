@@ -441,14 +441,14 @@ function checkTypeArity(
   errors: KumikiError[],
 ): void {
   const arity = constructorArity(name, sym);
-  // `Tuple` takes any number of arguments, and none is still not a type.
-  if (arity === null ? given > 0 : arity === given) return;
+  // `Tuple` takes any number of arguments from two: no literal writes, and no pattern reads, one item.
+  if (arity === null ? given >= 2 : arity === given) return;
   errors.push({
     code: "E0210",
     kind: "type-arity-mismatch",
     message:
       arity === null
-        ? `Type "${name}" expects type arguments but got none`
+        ? `Type "${name}" expects at least 2 type arguments but got ${given}`
         : `Type "${name}" expects ${arity} type argument(s) but got ${given}`,
     pos,
   });
