@@ -10,8 +10,7 @@ import {
   useHttpFixture,
 } from "@kumikijs/cli";
 import { exampleLabel } from "@kumikijs/examples";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { settled } from "./dom.ts";
+import { describe, expect, it, vi } from "vitest";
 import { TMP_ROOT } from "./load.ts";
 
 /** A layout `kumiki build` writes, as its flags name it. */
@@ -63,6 +62,10 @@ export async function openBuilt(outDir: string): Promise<HTMLElement> {
   return root;
 }
 
+/** The instant each page opens at, and how long after it the page is read. */
+const OPENED_AT = new Date("2026-01-01T12:00:00Z");
+const SETTLE_MS = 30;
+
 /** What the page built from `file` with `options` shows once it has settled, on a page of its own. */
 async function pageOf(file: string, options: BuildOptions): Promise<string> {
   const outDir = await buildOf(file, options);
@@ -70,9 +73,16 @@ async function pageOf(file: string, options: BuildOptions): Promise<string> {
   clearStorage();
   atPageRoot();
   document.head.replaceChildren();
-  const root = await openBuilt(outDir);
-  await settled();
-  return root.innerHTML;
+  // The page's clock is the test's: each build opens at the same instant and is read the same
+  // time later however loaded the machine is, and no timer of a page outlives the reading.
+  vi.useFakeTimers({ now: OPENED_AT });
+  try {
+    const root = await openBuilt(outDir);
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    return root.innerHTML;
+  } finally {
+    vi.useRealTimers();
+  }
 }
 
 /** Each of `files` shows the page its default build shows, whichever layout it is built to. */
@@ -81,9 +91,6 @@ export function describeBuiltExamples(files: readonly string[]): void {
     it.each(files.map((file) => ({ file, name: exampleLabel(file) })))("$name", async ({
       file,
     }) => {
-      // A page that shows the time shows the same one from each build.
-      vi.useFakeTimers({ toFake: ["Date"] });
-      onTestFinished(() => void vi.useRealTimers());
       const page = await pageOf(file, DEFAULT_LAYOUT.options);
       expect(page).not.toBe("");
       for (const { flags, options } of LINKED_LAYOUTS) {
