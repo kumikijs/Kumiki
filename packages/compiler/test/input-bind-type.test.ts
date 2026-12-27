@@ -179,3 +179,76 @@ describe("an Option or Result bound whole is pointed at its payload, however it 
     expect(hintOf(decl, type, held)).toBe(hinted);
   });
 });
+
+describe("a textarea, an editable and a slider bind what they write (E0226)", () => {
+  const cannot = (control: string, type: string, takes: string, hint = ""): string =>
+    `${control}(bind=…) cannot bind a value of type ${type}: ${takes}${hint} (see docs/spec/forms.md)`;
+  const TEXTAREA = "a textarea binds a Text";
+  const EDITABLE = "an editable binds a Text";
+  const SLIDER = "a slider binds an Int or Float";
+  const PAYLOAD = ` — bind its payload with ".get"`;
+
+  it.each([
+    ["textarea(bind=b)", cannot("textarea", "Bool", TEXTAREA)],
+    ["textarea(bind=n)", cannot("textarea", "Int", TEXTAREA)],
+    ["textarea(bind=o.qty)", cannot("textarea", "Int", TEXTAREA)],
+    ["textarea(bind=o)", cannot("textarea", "Order", TEXTAREA)],
+    ["editable(bind=n)", cannot("editable", "Int", EDITABLE)],
+    ["editable(bind=c)", cannot("editable", "Cents", EDITABLE)],
+    ["editable(bind=o.qty)", cannot("editable", "Int", EDITABLE)],
+    ["editable(bind=t)", cannot("editable", "Time", EDITABLE)],
+    ["slider(bind=s, min=0, max=10)", cannot("slider", "Text", SLIDER)],
+    ["slider(bind=o.note, min=0, max=10)", cannot("slider", "Text", SLIDER)],
+    ["slider(bind=b)", cannot("slider", "Bool", SLIDER)],
+    ["slider(bind=oi)", cannot("slider", "Option(Int)", SLIDER, PAYLOAD)],
+    ["textarea(bind=r)", cannot("textarea", "Result(Int, Text)", TEXTAREA, PAYLOAD)],
+    ["editable() {bind: n}", cannot("editable", "Int", EDITABLE)],
+  ])("refuses %s, once", (tile, message) => {
+    expect(diagsOf(tile).map((d) => [d.code, d.message])).toEqual([["E0226", message]]);
+  });
+
+  it.each([
+    "textarea(bind=s)",
+    "textarea(bind=title)",
+    "textarea(bind=o.note)",
+    "editable(bind=s)",
+    "editable(bind=slug)",
+    "editable(bind=ot-note.get)",
+    "slider(bind=n)",
+    "slider(bind=n, min=0, max=10, step=5)",
+    "slider(bind=n, min=n, max=10.5)",
+    "slider(bind=q)",
+    "slider(bind=c)",
+    "slider(bind=f, min=0.5, step=0.1)",
+    "slider(bind=o.qty)",
+    "slider(bind=oi.get)",
+  ])("accepts %s", (tile) => {
+    const src = `${SLOTS}
+type Title = Text where len-lt(10)
+type Slug = nominal Text
+slot title : Title = ""
+slot slug : Slug = ""
+slot ot-note : Option(Text) = None
+tile App = ${tile}
+${TAIL}`;
+    expect(checkSource(src).map((d) => d.code)).toEqual([]);
+  });
+
+  it.each([
+    ["slider(bind=n, min=0, max=1, step=0.5)", "step"],
+    ["slider(bind=o.qty, min=0.5, max=10)", "min"],
+    ["slider(bind=n) {step: f}", "step"],
+  ])("refuses %s, which would write a fraction into an Int", (tile, prop) => {
+    expect(diagsOf(tile).map((d) => [d.code, d.message])).toEqual([
+      [
+        "E0226",
+        `slider(bind=…) writes its ${prop}= into an Int, and ${prop}= is a Float: give it a whole number, or bind a Float (see docs/spec/forms.md)`,
+      ],
+    ]);
+  });
+
+  it("leaves a target that names no place to its own code", () => {
+    expect(diagsOf("editable(bind=n.show)").map((d) => d.code)).toEqual(["E0602"]);
+    expect(diagsOf("slider(bind=nope)").map((d) => d.code)).toEqual(["E0103"]);
+  });
+});

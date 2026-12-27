@@ -1,0 +1,37 @@
+# Feature: `weight` names a font weight of the theme, and `bold` / `italic` stress a `text`.
+#
+# `normal`, `medium` and `bold` have a built-in weight, which a theme can set otherwise, and a theme
+# adds names of its own (`heavy`). Any other value is CSS: `"650"`, `650`, `"lighter"`. A word that
+# is neither is W0224.
+#
+# `bold: true` is `weight: "bold"` for a `text`, so it is the theme's bold too, and a `weight` beside
+# it wins.
+
+theme Light = {typography: {weight: {bold: 650, heavy: "900"}, size: {xs: "11px"}}}
+theme Dark  = {typography: {weight: {heavy: 800}}}
+
+slot themeName : Text = "Light"
+slot urgent : Bool = false
+
+reducer flipTheme on=ui.click(ThemeBtn)
+    do= themeName := if themeName == "Light" then "Dark" else "Light"
+reducer flipUrgent on=ui.click(UrgentBtn) do= urgent := not urgent
+
+tile ThemeBtn = button(text="Other theme")
+tile UrgentBtn = button(text="Urgent")
+
+tile App = column(
+               row(ThemeBtn, UrgentBtn) {gap: "sm"},
+               heading("A quiet heading") {weight: "normal", id: "quiet"},
+               text("Medium") {weight: "medium", id: "medium"},
+               text("Heavy") {weight: "heavy", id: "heavy"},
+               text("In figures") {weight: "650", id: "figures"},
+               text("Due today") {bold: urgent, italic: true, id: "due"},
+               text("The fine print") {size: "xs", id: "fine"})
+           {gap: "sm"}
+
+app FontWeights
+    caps   = []
+    theme  = themeName
+    routes = {"/" -> App}
+    init   = []

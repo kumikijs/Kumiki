@@ -1,0 +1,56 @@
+# Feature (style.md): a block of style props under the name of a state styles the tile while it is in
+# that state, over the style it has otherwise, `style` included, and follows the theme.
+#
+# `disabled` is both a state and a control's own `Bool`, so a call writes them apart: the `Bool` as a
+# named argument, the style in the block.
+
+slot themeName : Text = "Light"
+slot busy      : Bool = false
+slot agreed    : Bool = false
+slot plan      : Text = "monthly"
+slot saves     : Int  = 0
+
+reducer save    on=ui.click(SaveBtn)  do= saves := saves + 1
+reducer hold    on=ui.click(HoldBtn)  do= busy := !busy
+reducer retheme on=ui.click(ThemeBtn) do= themeName := if themeName == "Light" then "Dark" else "Light"
+
+tile SaveBtn = button(text="Save", disabled=busy) {
+    id: "save",
+    bg: "primary",
+    style: {border-color: "transparent"},
+    hover: {bg: "strong", style: {border-color: @colors.strong}},
+    focus: {shadow: "md"},
+    active: {pad: "lg"},
+    disabled: {bg: "muted"}}
+tile HoldBtn  = button(text="Hold")
+tile ThemeBtn = button(text="Theme")
+
+tile Card = box(text("Hover me") {id: "note", hover: {color: "danger", size: "lg"}}) {
+    id: "card", bg: "surface", pad: "md", hover: {bg: "strong", radius: "md"}}
+
+tile App = column(
+    SaveBtn, HoldBtn, ThemeBtn,
+    Card,
+    check(bind=agreed, label="I agree") {id: "terms", checked: {bg: "strong"}, focus: {shadow: "md"}},
+    radio(group="plan", bind=plan, value="monthly", label="Monthly") {id: "monthly", selected: {bg: "strong"}},
+    radio(group="plan", bind=plan, value="yearly", label="Yearly") {id: "yearly", selected: {bg: "strong"}},
+    text("saved " + saves.show)) {gap: "sm", pad: "lg"}
+
+theme Light = {
+    colors: {primary: "rgb(0, 0, 200)", strong: "rgb(0, 0, 120)", muted: "rgb(200, 200, 200)", surface: "rgb(250, 250, 250)", danger: "rgb(200, 0, 0)"},
+    spacing: {md: "10px", lg: "20px"},
+    radius: {md: "6px"},
+    shadow: {md: "rgb(0, 0, 0) 0px 2px 4px 0px"},
+    typography: {size: {lg: "20px"}}}
+theme Dark = {
+    colors: {primary: "rgb(120, 120, 255)", strong: "rgb(180, 180, 255)", muted: "rgb(60, 60, 60)", surface: "rgb(20, 20, 20)", danger: "rgb(255, 120, 120)"},
+    spacing: {md: "10px", lg: "20px"},
+    radius: {md: "6px"},
+    shadow: {md: "rgb(255, 255, 255) 0px 2px 4px 0px"},
+    typography: {size: {lg: "20px"}}}
+
+app StateStyles
+    caps   = []
+    routes = {"/" -> App}
+    init   = []
+    theme  = themeName

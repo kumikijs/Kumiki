@@ -53,6 +53,7 @@ const named =
 
 export const mapToken: TokenMapper = named("spacing");
 export const mapSize: TokenMapper = named("typography.size");
+export const mapWeight: TokenMapper = named("typography.weight");
 export const mapRadius: TokenMapper = named("radius");
 export const mapShadow: TokenMapper = named("shadow");
 export const mapColor: TokenMapper = named("colors");

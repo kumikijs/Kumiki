@@ -34,7 +34,7 @@ const DEV_QUERIES = [...ASSET_QUERIES, "worker", "sharedworker"] as const;
 describe("vite build of each import form", () => {
   it("compiles the plain import", async () => {
     const out = await buildMain(`import App from "./app.kumiki";\nconsole.log(App);\n`, [kumiki()]);
-    expect(out).toContain("kumiki-state-styles");
+    expect(out).toContain("__kumikiRenderPanic__");
     expect(out).not.toContain(JSON.stringify(SOURCE));
   }, 60_000);
 
@@ -57,14 +57,14 @@ describe("vite build of each import form", () => {
     const out = await buildMain(`import App from "./app.kumiki?${query}";\nconsole.log(App);\n`, [
       kumiki(),
     ]);
-    expect(out).toContain("kumiki-state-styles");
+    expect(out).toContain("__kumikiRenderPanic__");
     expect(out).not.toContain(JSON.stringify(SOURCE));
   }, 60_000);
 
   it("bundles a `?worker` entry compiled, once the plugin is a worker plugin too", async () => {
     const root = project(`import W from "./app.kumiki?worker";\nconsole.log(new W());\n`);
     const out = await buildInto(root, join(root, "dist"), [kumiki()], [kumiki()]);
-    expect(out).toContain("kumiki-state-styles");
+    expect(out).toContain("__kumikiRenderPanic__");
     expect(out).not.toContain(JSON.stringify(SOURCE));
   }, 60_000);
 });

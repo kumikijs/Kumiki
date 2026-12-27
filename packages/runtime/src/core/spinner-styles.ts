@@ -7,7 +7,7 @@ const SPINNER_CSS = `
   width: 1.25em; height: 1.25em; vertical-align: -0.25em;
   border: 0.15em solid currentColor; border-right-color: transparent;
   border-radius: 50%; opacity: 0.8;
-  animation: kumiki-spin 750ms linear infinite;
+  --kumiki-motion: kumiki-spin 750ms linear infinite; animation: var(--kumiki-motion);
 }
 @media (prefers-reduced-motion: reduce) { [data-kumiki-tile="spinner"] { animation: none } }
 `;

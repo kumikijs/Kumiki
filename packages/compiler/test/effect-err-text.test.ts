@@ -4,7 +4,7 @@ import { failsWithText } from "../src/capabilities.ts";
 
 const program = (cap: string, mapRequest: string, error: string) => `
 slot problem : Text = ""
-effect run cap=${cap} in=Unit out=Result(Unit, ${error}) map-request=${mapRequest}
+effect run cap=${cap} in=Unit out=Result(${cap.endsWith(".read") ? "Option(Text)" : "Unit"}, ${error}) map-request=${mapRequest}
 reducer boot   on=app.start      do= emit run()
 reducer failed on=run.err($e, _) do= problem := $e
 tile App = column(text(problem))

@@ -37,7 +37,13 @@ describe("a prop of a builtin nothing reads", () => {
       "image",
       "width",
     ],
-    ["a call's prop spelt with _", "input(auto_focus=true)", "auto_focus", "input", "auto-focus"],
+    [
+      "a call's prop spelt with _",
+      'link("a", to="/", prefetch_args={})',
+      "prefetch_args",
+      "link",
+      "prefetch-args",
+    ],
     [
       "an ARIA attribute spelt with _",
       'button(text="a", aria_label="Close")',

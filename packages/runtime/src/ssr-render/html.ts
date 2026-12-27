@@ -11,13 +11,14 @@ export function stringAttr(v: unknown): string | undefined {
 
 export function controlAttrs(
   props: TileProps | undefined,
-  takesReadonly = false,
+  takes: { readonly?: boolean; required?: boolean } = {},
 ): Record<string, string | boolean | undefined> {
   return {
     disabled: props?.disabled === true ? true : undefined,
     // Only where the element has the state to be in: a `<select>` and a checkbox have no `readOnly`, and the mount path skips them by asking the element.
     // Serialising it anyway would put an attribute on the served page that hydration then takes away.
-    readonly: takesReadonly && props?.readonly === true ? true : undefined,
+    readonly: takes.readonly && props?.readonly === true ? true : undefined,
+    required: takes.required && props?.required === true ? true : undefined,
     autocomplete: stringAttr(props?.auto_complete),
   };
 }

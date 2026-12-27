@@ -1,0 +1,60 @@
+# Feature: a `transition` plays on any tile, on its way in and on its way out.
+#
+# A tile that a `when`, an `if`, a `match` or a `for` takes away stays on the page until its
+# transition has run backwards. It is already gone to the program: it takes no input, a screen
+# reader passes over it, and a form it stood in no longer has its fields. Whatever takes its place
+# is laid out at once, with the leaving tile faded over it.
+#
+# With `prefers-reduced-motion: reduce` nothing plays, and the tile goes at once.
+
+type Tab = Overview | History
+
+slot noticeOpen : Bool = true
+slot dialogOpen : Bool = false
+slot tab : Tab = Overview
+slot rows : List(Text) = ["alpha", "beta", "gamma"]
+slot clicks : Int = 0
+
+reducer flipNotice on=ui.click(NoticeBtn) do= noticeOpen := not noticeOpen
+reducer openDialog on=ui.click(OpenBtn) do= dialogOpen := true
+reducer closeDialog on=ui.click(CloseBtn) do= dialogOpen := false
+reducer switchTab on=ui.click(TabBtn)
+    do= tab := match tab with | Overview -> History | History -> Overview
+reducer dropFirst on=ui.click(DropBtn) do= rows := rows.filter($1 != "alpha")
+reducer count on=ui.click(CountBtn) do= clicks := clicks + 1
+
+tile NoticeBtn = button(text="Notice")
+tile OpenBtn = button(text="Open dialog")
+tile CloseBtn = button(text="Close dialog")
+tile TabBtn = button(text="Other tab")
+tile DropBtn = button(text="Drop first")
+tile CountBtn = button(text="Count") {transition: "fade", transition-duration: "slow", id: "count"}
+
+tile Notice = row(
+                  text("Saved") {id: "saved"},
+                  icon(name="check", aria-label="Done") {transition: "slide-down", id: "tick"},
+                  CountBtn)
+              {gap: "sm", transition: "fade", transition-duration: "slow", id: "notice"}
+
+tile Panel = match tab with
+             | Overview -> card(text("Overview")) {transition: "fade", transition-duration: "slow", id: "overview"}
+             | History  -> card(text("History")) {transition: "fade", transition-duration: "slow", id: "history"}
+
+tile Dialog = card(heading("Rename"), input(aria-label="Name"), CloseBtn)
+              {transition: "slide-up", transition-duration: "slow", id: "dialog"}
+
+tile Main = column(
+                row(NoticeBtn, OpenBtn, TabBtn, DropBtn) {gap: "sm"},
+                when(noticeOpen, Notice),
+                text("Clicks: " + clicks.show) {id: "clicks"},
+                box(Panel) {id: "panels"},
+                text("Below the panel") {id: "below"},
+                list(for r in rows list-item(text(r)) {transition: "fade", transition-duration: "slow"}) {id: "rows"})
+            {gap: "md"}
+
+tile App = overlay(Main, when(dialogOpen, Dialog)) {align: "center"}
+
+app TransitionInAndOut
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

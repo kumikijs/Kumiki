@@ -3,6 +3,7 @@ import type { Expr, SlotDef } from "../ast.ts";
 import { type DefIndex, referencesIn } from "../references.ts";
 import { ROUTE_TYPE } from "../stdlib-types.ts";
 import { checkAgainst } from "./against.ts";
+import { checkValueName } from "./capitalised-names.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
 import { checkExpr } from "./expr.ts";
 import { nestedScopes } from "./nested-scopes.ts";
@@ -95,6 +96,7 @@ export function checkSlot(
       pos: slot.pos,
     });
   }
+  checkValueName(slot.name, "slot", slot.pos, errors);
   resolveType(slot.type, sym, errors);
   checkNestedLowering(slot, sym, errors);
   for (const ref of referencesIn(slot, index)) {

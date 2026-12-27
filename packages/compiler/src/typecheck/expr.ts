@@ -38,7 +38,7 @@ import {
   TYPE_ARGUMENT_OF,
   UNIVERSAL_MEMBERS,
 } from "../stdlib-members.ts";
-import { BUILTIN_UNION_TAGS, isPrimTypeName } from "../stdlib-types.ts";
+import { isPrimTypeName } from "../stdlib-types.ts";
 import {
   checkAgainst,
   checkBareGetArity,
@@ -57,6 +57,11 @@ import {
   laterScopeHint,
   reportRunReducerPosition,
 } from "./callee.ts";
+import {
+  checkValueName,
+  memberOfCapitalisedName,
+  readsCapitalisedName,
+} from "./capitalised-names.ts";
 import {
   bindLocal,
   type Ctx,
@@ -375,9 +380,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       // Codegen builds a variant from any spelling and any number of payloads, so a tag no type
       // declares is a record that equals nothing and reads `undefined` off every field, and a
       // payload count no union declaring the tag gives is a record no value of those unions equals.
-      const report = sym.constructorTags.has(e.name)
-        ? payloadCountError(e, sym)
-        : undefinedVariant(e, sym);
+      const report = variantError(e, sym, ctx);
       if (report !== null) {
         errors.push(report);
         sym.variantReports.set(report, e);
@@ -428,7 +431,11 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       return;
     }
     case "FieldAccess":
-      if (isNameAlone(e.base) && !readsTag(e.base.name, sym)) {
+      if (
+        isNameAlone(e.base) &&
+        !readsCapitalisedName(e.base, sym, ctx) &&
+        !readsTag(e.base.name, sym)
+      ) {
         checkQualifiedMember(e.base, e.field, sym, errors, ctx);
         return;
       }
@@ -450,6 +457,11 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
     case "Call": {
       if (ctx.kind === "test" && e.callee === RUN_REDUCER && isBuiltinCall(e.callee, sym)) {
         reportRunReducerPosition(ctx, e.pos, errors);
+        return;
+      }
+      const member = memberOfCapitalisedName(e, sym, ctx);
+      if (member) {
+        checkExpr(member, sym, errors, ctx);
         return;
       }
       if (e.callee === "Decoder.Json") checkDecodedArgs(e.args, sym, errors, ctx);
@@ -668,6 +680,7 @@ function checkBranches(
       checkJoined(e, partsOf([e.consequent, e.alternate], sym, ctx), sym, errors);
       return;
     case "LetIn": {
+      checkValueName(e.name, "`let`", e.namePos, errors);
       checkExpr(e.value, sym, errors, ctx);
       const inner = letInScope(e, sym, ctx);
       checkBranch(e.body, inner);
@@ -1225,6 +1238,15 @@ function checkQualifiedMember(
   });
 }
 
+function variantError(
+  e: Expr & { kind: "Variant" },
+  sym: SymbolTable,
+  ctx: Ctx,
+): KumikiError | null {
+  if (readsCapitalisedName(e, sym, ctx)) return null;
+  return sym.constructorTags.has(e.name) ? payloadCountError(e, sym) : undefinedVariant(e, sym);
+}
+
 // A definition's name is spelled right, so no tag is suggested for it.
 function undefinedVariant(e: Expr & { kind: "Variant" }, sym: SymbolTable): KumikiError {
   const suggestion = sym.definedNames.has(e.name) ? "" : didYouMean(e.name, sym.constructorTags);
@@ -1236,15 +1258,12 @@ function undefinedVariant(e: Expr & { kind: "Variant" }, sym: SymbolTable): Kumi
   };
 }
 
-const BUILTIN_TAGS: ReadonlySet<string> = new Set([...BUILTIN_UNION_TAGS.values()].flat());
-
 /**
  * E0213 for a variant written with a number of payloads that no union declaring its tag gives it,
- * which no value of any of them can be. `Some`, `None`, `Ok` and `Err` are read as `Option` and
- * `Result`, and a primitive's name written alone (`Text`) is as much the primitive's name as the tag.
+ * which no value of any of them can be. A primitive's name written alone (`Text`) is as much the
+ * primitive's name as the tag.
  */
 function payloadCountError(e: Expr & { kind: "Variant" }, sym: SymbolTable): KumikiError | null {
-  if (BUILTIN_TAGS.has(e.name)) return null;
   if (e.payload.length === 0 && isPrimTypeName(e.name)) return null;
   const counts = payloadCounts(e.name, sym);
   if (counts.length === 0 || counts.includes(e.payload.length)) return null;

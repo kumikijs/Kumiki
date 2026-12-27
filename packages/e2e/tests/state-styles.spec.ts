@@ -1,0 +1,111 @@
+import { readFileSync } from "node:fs";
+import { runOnPage } from "@kumikijs/e2e";
+import { feature } from "@kumikijs/examples";
+import { expect, type Page, test } from "@playwright/test";
+
+const source = readFileSync(feature("457-state-styles"), "utf8");
+
+const PRIMARY = "rgb(0, 0, 200)";
+const STRONG = "rgb(0, 0, 120)";
+const MUTED = "rgb(200, 200, 200)";
+const SURFACE = "rgb(250, 250, 250)";
+const SHADOW = "rgb(0, 0, 0) 0px 2px 4px 0px";
+const CLEAR = "rgba(0, 0, 0, 0)";
+
+const open = async (page: Page, app: string) => {
+  const report = await runOnPage(page, app, {
+    steps: [{ label: "mounted", expect: { noErrors: true } }],
+  });
+  expect(report.ok, JSON.stringify(report.steps)).toBe(true);
+};
+
+test.beforeEach(({ page }) => open(page, source));
+
+const press = (page: Page, name: string) => page.getByRole("button", { name }).click();
+
+test("hover outranks the tile's own style and its `style` block", async ({ page }) => {
+  const save = page.locator("#save");
+  await expect(save).toHaveCSS("background-color", PRIMARY);
+  await save.hover();
+  await expect(save).toHaveCSS("background-color", STRONG);
+  await expect(save).toHaveCSS("border-top-color", STRONG);
+  await page.locator("#card").hover();
+  await expect(save).toHaveCSS("background-color", PRIMARY);
+});
+
+test("hover reads each shorthand by the theme, on a container and on the text in it", async ({
+  page,
+}) => {
+  const card = page.locator("#card");
+  await expect(card).toHaveCSS("background-color", SURFACE);
+  await page.locator("#note").hover();
+  await expect(card).toHaveCSS("background-color", STRONG);
+  await expect(card).toHaveCSS("border-top-left-radius", "6px");
+  await expect(page.locator("#note")).toHaveCSS("color", "rgb(200, 0, 0)");
+  await expect(page.locator("#note")).toHaveCSS("font-size", "20px");
+});
+
+test("focus styles a control, and the label around one", async ({ page }) => {
+  await page.locator("#save").focus();
+  await expect(page.locator("#save")).toHaveCSS("box-shadow", SHADOW);
+  await page.locator("#terms input").focus();
+  await expect(page.locator("#terms")).toHaveCSS("box-shadow", SHADOW);
+  await expect(page.locator("#save")).not.toHaveCSS("box-shadow", SHADOW);
+});
+
+test("active holds while the tile is pressed", async ({ page }) => {
+  const save = page.locator("#save");
+  await save.hover();
+  await page.mouse.down();
+  await expect(save).toHaveCSS("padding-top", "20px");
+  await page.mouse.up();
+  await expect(save).not.toHaveCSS("padding-top", "20px");
+});
+
+test("disabled outranks hover", async ({ page }) => {
+  await press(page, "Hold");
+  const save = page.locator("#save");
+  await expect(save).toBeDisabled();
+  await expect(save).toHaveCSS("background-color", MUTED);
+  await save.hover({ force: true });
+  await expect(save).toHaveCSS("background-color", MUTED);
+  await press(page, "Hold");
+  await expect(save).toHaveCSS("background-color", PRIMARY);
+});
+
+test("checked and selected follow the control", async ({ page }) => {
+  const terms = page.locator("#terms");
+  await expect(terms).toHaveCSS("background-color", CLEAR);
+  await terms.click();
+  await expect(terms).toHaveCSS("background-color", STRONG);
+
+  await expect(page.locator("#monthly")).toHaveCSS("background-color", STRONG);
+  await page.locator("#yearly").click();
+  await expect(page.locator("#monthly")).toHaveCSS("background-color", CLEAR);
+  await expect(page.locator("#yearly")).toHaveCSS("background-color", STRONG);
+});
+
+test("a theme switch restyles each state", async ({ page }) => {
+  await press(page, "Theme");
+  await page.locator("#save").hover();
+  await expect(page.locator("#save")).toHaveCSS("background-color", "rgb(180, 180, 255)");
+  await page.locator("#terms").click();
+  await expect(page.locator("#terms")).toHaveCSS("background-color", "rgb(180, 180, 255)");
+});
+
+test("a shorthand keeps its `var()` beside a longhand of it", async ({ page }) => {
+  await open(
+    page,
+    `tile App = box(text("a")) {
+  id: "own",
+  style: {"--p": "20px", "--c": "rgb(0, 0, 200)"},
+  hover: {pad: "var(--p)", pad-x: "4px", bg: "var(--c)", style: {background-size: "cover"}}
+}
+app A caps=[] routes={"/" -> App, "/404" -> App}`,
+  );
+  const own = page.locator("#own");
+  await own.hover();
+  await expect(own).toHaveCSS("padding", "20px 4px");
+  await expect(own).toHaveCSS("background-color", PRIMARY);
+  await expect(own).toHaveCSS("background-size", "cover");
+});

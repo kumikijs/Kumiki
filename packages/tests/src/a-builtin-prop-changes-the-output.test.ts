@@ -32,6 +32,8 @@ const VALUES: Record<string, string> = {
   placement: '"top"',
   side: '"right"',
   open: "false",
+  focus: '{color: "red"}',
+  checked: '{color: "red"}',
   options: '[{label: "Three", value: "three"}]',
   width: "10",
   height: "10",
@@ -65,36 +67,14 @@ const BY_TYPE: Record<BuiltinPropType, string> = {
   Element: '"section"',
 };
 
-const CONTROLS = ["button", "textarea", "check", "radio", "select", "slider", "switch", "editable"];
-
 /** The props that change nothing that is drawn: a prefetch runs a reducer as the link is seen. */
-const NOT_DRAWN = new Set([
-  "link.prefetch",
-  "link.prefetch-args",
-  "text.bold",
-  "text.italic",
-  ...CONTROLS.flatMap((tile) => [`${tile}.required`, `${tile}.auto-focus`]),
-  ...["button", "check", "radio", "slider", "switch", "editable"].map(
-    (tile) => `${tile}.placeholder`,
-  ),
-  "button.auto-complete",
-  "input.auto-focus",
-  "input.min",
-  "input.max",
-  "input.pattern",
-]);
+const NOT_DRAWN = new Set(["link.prefetch", "link.prefetch-args"]);
 
-/**
- * What is not written as a prop: the content where it is positional alone, so that `text=` is an
- * error, and an attribute that says nothing on the element it lands on and is not served.
- */
-const LEFT_OUT = new Set([
-  "text.text",
-  "heading.text",
-  "code.text",
-  "markdown.text",
-  "editable.auto-complete",
-]);
+/** What the client adds by itself: the blocks of a state, and the focus a control takes. */
+const NOT_SERVED = new Set(["focus", "checked", "auto-focus"]);
+
+/** The content where it is positional alone, so that `text=` is an error. */
+const LEFT_OUT = new Set(["text.text", "heading.text", "code.text", "markdown.text"]);
 
 type Row = { props: readonly string[]; type?: BuiltinPropType; tiles: readonly string[] };
 const ROWS: readonly Row[] = BUILTIN_PROP_ROWS;
@@ -182,7 +162,9 @@ describe("a prop the compiler takes on a builtin", () => {
   it.each(PROPS.filter(isDrawn))("%s: %s changes what is drawn", async (tile, prop, value) => {
     const off = await loadSource(source(tile, prop, value, false));
     const on = await loadSource(source(tile, prop, value, true));
-    expect(await served(on), "served").not.toBe(await served(off));
+    if (!NOT_SERVED.has(prop)) {
+      expect(await served(on), "served").not.toBe(await served(off));
+    }
     const [without, later, again] = await mounted(off, 2);
     const [written] = await mounted(on, 0);
     expect(written, "mounted").not.toBe(without);

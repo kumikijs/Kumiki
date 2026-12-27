@@ -98,17 +98,6 @@ describe("a failed storage-family effect delivers its declared Text to .err", ()
     }
   });
 
-  it.each([
-    "storage.read",
-    "session.read",
-    "indexed.write",
-  ])("%s with in=Unit and no map-request delivers the Text of the missing request", async (cap) => {
-    const app = await loadSource(failingAtBoot(cap, null), []);
-    const text = await problemShown(app);
-    expect(text).toMatch(/problem: (TypeError: |app\.indexed-db is not declared)/);
-    expect(text).not.toContain("[object Object]");
-  });
-
   it("a map-request that panics is delivered as its Text, once: retry= does not retry it", async () => {
     const app = await loadSource(
       failingAtBoot("storage.read", `panic("no key")`, "retry=linear(3, 5000ms)"),

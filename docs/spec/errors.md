@@ -92,7 +92,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0121` | no | Choosing a replacement name, and rewriting every read of it in the body, is user intent. |
 | `E0122` | no | Which of the two binds is the mistaken one, and what the other should be called, is user intent. |
 | `E0123` | no | Which of the two binds is the mistaken one, and what the other should be called, is user intent — as for E0122, whose rule this is at the trigger. |
-| `E0130` | no | Whether the bind meant to match the payload or only to name it is user intent. |
+| `E0130` | no | Whether a bind meant to match the payload or only to name it, and what else a declared name should be called, is user intent. |
 | `E0218` | yes | Append the list accessor the iterated collection is missing (`.keys` for a `Map`, `.to-list` for a `Set`), when the iterated expression is a plain name. No patch for any other target: what an `Option`'s `None` or a `Result`'s `Err` iterates, or where a `Text` is split, is user intent. |
 | `E0129` | yes | Make a text builtin's `text=` its positional content, or remove the `text=` a positional argument shadows and the content the `bind=` of an `editable` replaces. No patch for any other dropped positional argument, which has no single repair, or for a `text` in the `{ … }` block. |
 | `E0243` | no | Whether to move the bind onto a control inside the tile, to call a control instead of the builtin, or to pass the value as content is user intent. |
@@ -109,6 +109,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0304` | no | Where the derived value should be computed — a `fn`, or a reducer that runs once on entry — is user intent. |
 | `E0306` | no | Rewriting `E` to `Text` is mechanical, but every `.err` read written to the old `E` (`$e.message`, `$e.code`) then needs rewriting to the message, and what the program wanted from those fields is user intent. |
 | `E0307` | no | Rewriting `out=` to `Result(T, HttpError)` is mechanical, but every test mock written to the old `E` (`err("boom")` for a `Text`) then needs rewriting to an `HttpError`, and what the program meant its own `E` to carry is user intent. |
+| `E0310` | no | The message gives the `out=` that takes the answer, but whether the `out=` or the `decode` is the mistake is user intent, and every `.ok` read of the old type then needs rewriting. |
 | `E0714` | yes | Rename the key to the section the message suggests, from the closed list of the test's kind and clause. The diagnostic carries that section in `nearestSection`, and there is no patch without it: when no section is close or two are equally close, when the key is a longer name that begins with a section's (`slots-not`), when it is a section of the test's other clause, when the clause already writes that section or misspells it twice, and when it would put `panic` beside another section. A rename that shows the checker an error inside the section is left out, with the skip reason `e0714-section-has-errors`, and the rest of the patches are written. |
 | Others | no | Not currently auto-repairable (open an issue if a common shape emerges). |
 
@@ -400,7 +401,11 @@ A `recv.member` access where the **inferred type** of `recv` is known, but `memb
 
 A union has no member table, and no fields either: a variant carries its payloads by position, and a `match` reads them. The runtime reads a member off the variant object the value holds, and the members of [`Option`](./stdlib.md#_2-2-4-option-t) and [`Result`](./stdlib.md#_2-2-5-result-t-e) read that object by its tag. So a union's members are `show`, which every value has; each `is-` member whose tag the union names, which tests the tag alone: `.is-ok` on `type Health = Ok | Degraded | Down` tests for `Ok`; and the other members of `Option` or `Result` where every variant is one of that type's tags, carrying a payload where the tag does: `type Pick = Some(Int) | None` has `.get-or`, typed as on an `Option(Int)`. The read of one of these is not reported, and written, one other than `.get` is [E0602](#e0602-unassignable-member). Any other name is this error on a union, on either side of `:=` and whatever follows it: a field step, which no variant answers, another receiver's member, and a member of `Option` or `Result` the union's tags do not give it, such as `.is-err` or `.get` on `Health`. Without this check such a member read the variant object as that receiver's value: with `type Foo(T) = A(T) | B`, `fn f(x: Foo(Int)) -> Int = x.filter(1)` passed `check` and handed back `{"_tag": "A", "_0": 1}` for an `Int`, reading the variant's keys as a `Map`'s entries, `x.keys` handed back `["_tag", "_0"]`, and `.get` on `Health` handed back `Degraded` itself. With `type U = A(Int) | Z`, each of `u.a`, `u.a := v`, `u.a["k"] := v` and `u.a[0] := v` is one E0108, at the field when written and at the access when read. Without this check the writes passed `check` and changed the variant's shape: from `u = Z`, `u.a["k"] := "x"` left `u` holding `{"_tag": "Z", "a": {"k": "x"}}`, and `u.a[0] := "x"` panicked in the reducer. What a variant's payload declares changes nothing, since the step reads the variant object and never reaches a payload. A name a payload declares as a field (a record's, or a `File`'s) is this error like any other. Without it, with `type P = A({x: Int}) | Z`, `text(p.x.show)` rendered nothing even when `p` held `A({x: 5})`, and from `p = Z`, `p.x := 1` left `p` holding `{"_tag": "Z", "x": 1}`. So is `fv.name` on the stdlib `FormValue`, whose `FileV` carries a `File`, and so is `fv.size`: `FormValue` names none of the tags above, so its only member is `show`. A payload whose type name resolves to nothing is [E0117](#e0117-undef-type) where it is written, and a field step on its union is this error as well.
 
+A `Tuple` has no fields and no members but `show`: its items have no names, and a `match` on a tuple pattern reads them (`match p with | (a, b) -> a`).
+
 > `Record type has no field or method ".<member>"` / `Type "<T>" has no member ".<member>"`
+>
+> `Type "Tuple" has no member ".<member>" — a Tuple has no fields; read its items with a match`
 >
 > `".<field>" is a field of "<T>", not a method — read it without parentheses`
 
@@ -713,7 +718,7 @@ A value is written where a tile is expected. Two kinds of place expect one ([Lan
 - A positional argument of a builtin that renders its positional arguments as children: a container — `column`, `row`, `card`, … ([Language §1.7.1](./language.md#_1-7-1-syntax) lists them). Such a builtin renders a positional argument only when it is a tile: a `tile-expr`, or the name of a tile the program defines, written alone or called (`leaf`, `leaf()`). A value builtin reads its positional argument as a value, and every other builtin (`button`, `progress`, …) renders no positional argument, tile or value: one written there is [E0129](#e0129-unrendered-arg).
 - A whole `tile-expr`: a `when` / `if` / `for` / `match` arm, a tile's body, and a tile-test's `expect`. The parser reads a name written there as a tile call, so a value named there — a slot, a `fn` call, a loop variable, a `match` binding, a variant constructor — is a call of a tile that does not exist.
 
-In either place, a name that is neither a tile nor a value is [E0105](#e0105-undef-tile) instead. A variant constructor is a value there, bare or applied — `None`, `Some(1)`, `Ok(x)`, or a tag of any other union: the standard library's (`HttpBody`'s `Empty`), a program `type`'s, or one written inline (`slot mode : Light | Dark`) — so `column(text("a"), None)` and `when(c, Circle)` are E0128, unless the program defines a tile of the same name, which is then that tile. A name read after the scope that declared it ended — a `for` loop's variable after the loop, a `match` arm's binding in a sibling arm — is [E0103](#e0103-undef-ref-undef-slot), carrying that scope, as it is anywhere else. In an arm a builtin tile's name is the exception: no value in scope has it, so written alone it is the builtin's call, as it is when nothing has the name (`match pick with | Some(spinner) -> Header | None -> spinner` renders a spinner for `None`). A variant tag's name is one too, in a container as well: it is the constructor, so `column(for Circle in xs text("a"), Circle)` is E0128.
+In either place, a name that is neither a tile nor a value is [E0105](#e0105-undef-tile) instead. A variant constructor is a value there, bare or applied — `None`, `Some(1)`, `Ok(x)`, or a tag of any other union: the standard library's (`HttpBody`'s `Empty`), a program `type`'s, or one written inline (`slot mode : Light | Dark`) — so `column(text("a"), None)` and `when(c, Circle)` are E0128, unless the program defines a tile of the same name, which is then that tile. A name read after the scope that declared it ended — a `for` loop's variable after the loop, a `match` arm's binding in a sibling arm — is [E0103](#e0103-undef-ref-undef-slot), carrying that scope, as it is anywhere else. In an arm a builtin tile's name is the exception: no value in scope has it, so written alone it is the builtin's call, as it is when nothing has the name (`match pick with | Some(spinner) -> Header | None -> spinner` renders a spinner for `None`).
 
 > ``A value is not a tile: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Show the value with a tile — `text(…)` ``
 >
@@ -773,7 +778,15 @@ Without this check the arm, which reads as "a `Wrap` holding `Red`", matches eve
 
 A capitalised name that is a whole pattern, or an item of a tuple, is a variant with no payload, and is not a bind.
 
-**Fix**: Bind a lowercase name and match it: `| Wrap(c) -> (match c with | Red -> … | _ -> …)`. Write `_` for a payload the arm does not read.
+**Every other name an expression reads a value by** is held to the same rule where it is declared: a `slot`, a `fn`, a `fn`'s parameter, a `let`, a `for` variable and a `for-all` name ([Language §1.2](./language.md#_1-2-lexical)).
+
+> `"<name>" starts with a capital letter, so a read of it is the variant "<name>" and not the <slot, parameter, …>. Start the name with a lowercase letter, here and where it is read`
+>
+> `"<name>" starts with a capital letter, so a call to it is the variant "<name>" and not the fn. Start the name with a lowercase letter, here and where it is called`
+
+Where a union has the tag, nothing else would report it: with `type S = A | B`, `fn f(A: Int) -> S = A` answers the variant `A` for every argument. Where none has, each read would be [E0116](#e0116-undef-call-undef-variant-undef-qualifier) at the read, for a name that is spelled right. E0130 is the one report, and a read of the name has no type.
+
+**Fix**: Bind a lowercase name and match it: `| Wrap(c) -> (match c with | Red -> … | _ -> …)`. Write `_` for a payload the arm does not read. For any other name, start it with a lowercase letter, there and where it is read.
 
 ## E02xx — Types
 
@@ -827,6 +840,8 @@ A value does not have the type its position requires.
 >
 > `select(bind=…) writes the chosen option's value, which is <type>, but the bound value is <type> (see docs/spec/forms.md)`
 >
+> `input(<min|max>=…) is a Time, which limits a field with type="date" / type="datetime-local" (see docs/spec/forms.md)`
+>
 > `".sort-by" orders by its key as "<" does, which needs a number, Text or Time, but the key is <type>`
 >
 > `".sort" orders its elements as "<" does, which needs a number, Text or Time, but these are <type> — sort-by orders them by a key`
@@ -840,6 +855,8 @@ A value does not have the type its position requires.
 > `".join" joins Text elements, but these are <handle>`
 >
 > `Expected <declared> but got <type>: with no map-request, effect "<name>"'s input is the <cap> request`
+>
+> `Expected <declared> but got <type>: it is the "<field>" of the <cap> request effect "<name>"'s map-request builds`
 >
 > `Expected {slots: {…}} but got <type | {} | a value whose type cannot be decided>: a chained ".run-reducer" starts from its receiver, which has to be a whole state as "run-reducer" answers it`
 >
@@ -909,7 +926,7 @@ The identity is read at the **top level** of each operand only, which is where t
 
 No `==` or `!=` is defined on a `Decoder`, nor on a value that holds one, whatever the other side ([Language §1.9.4](./language.md#_1-9-4-operator-types)): `d == Decoder.Text` reports `Operator "==" cannot compare Decoder with Decoder: a Decoder has no equality`, and `r == {d: Decoder.Text}` on a `{d: Decoder}` names the holder, `{d: Decoder} holds a Decoder, which has no equality`. `List.contains` and `List.unique` compare elements the same way, so on a `List` whose element type is or holds a `Decoder` each is reported at the call, `<member>` naming it: `ds.contains(d)` on a `List(Decoder)` reports `".contains" cannot compare elements of type Decoder: a Decoder has no equality`.
 
-A request's field is held to its capability's rule ([HTTP §6.6.1](./http.md#_6-6-1-request-fields)). An `indexed.read` by key reads a stored record, which has no text to read, so a `Decoder.Text` or `Decoder.Bytes` written as its `decode`, or as a branch of it, is this error, though it is a `Decoder` (E0202 in an `emit`'s argument); one a name holds is left to run time. An http request's `headers` is held to `Map(Text, Text)`: `headers: 42` is `Expected Map(Text, Text) but got Int`. An effect with no `map-request` hands its input to the handler as the request, so the `decode` its `in=` record declares is held to `Decoder`: `effect r cap=storage.read in={key: Text, decode: Text} …` reports `Expected Decoder but got Text: with no map-request, effect "r"'s input is the storage.read request` at that `Text`, or at the name `in=` writes when it names an alias. A query's declared `range` is held to `Option(IndexRange(?))` the same way, `?` standing for a key of any type: `in={store: Text, index: Option(Text), range: Option(Text)}` on `indexed.read` reports `Expected Option(IndexRange(?)) but got Option(Text): …` at `Option(Text)`. So is a declared `headers`: `in={url: Text, headers: Map(Text, Int)}` on `http.get` reports `Expected Map(Text, Text) but got Map(Text, Int): …` at `Map(Text, Int)`.
+A request's field is held to its capability's rule ([HTTP §6.6.1](./http.md#_6-6-1-request-fields)). An `indexed.read` by key reads a stored record, which has no text to read, so a `Decoder.Text` or `Decoder.Bytes` written as its `decode`, or as a branch of it, is this error, though it is a `Decoder` (E0202 in an `emit`'s argument); one a name holds is left to run time. An http request's `headers` and `query` are held to `Map(Text, Text)`, and its `url` to `Text`: `headers: 42` is `Expected Map(Text, Text) but got Int`, `query: "a=b"` is `Expected Map(Text, Text) but got Text`, and `url: 5` is `Expected Text but got Int`. The `key` of a `storage.read` or `session.read` and the `store` of an `indexed.*` request are held to `Text`. A `map-request` that gives the request by its type alone, such as a `fn` call, is held to the same types, at that expression: with `fn page(u: Text) -> {url: Text, query: Map(Text, Int)}`, `map-request=page($1)` reports `Expected Map(Text, Text) but got Map(Text, Int): it is the "query" of the http.get request effect "r"'s map-request builds`. An effect with no `map-request` hands its input to the handler as the request, so the `decode` its `in=` record declares is held to `Decoder`: `effect r cap=storage.read in={key: Text, decode: Text} …` reports `Expected Decoder but got Text: with no map-request, effect "r"'s input is the storage.read request` at that `Text`, or at the name `in=` writes when it names an alias. A query's declared `range` is held to `Option(IndexRange(?))` the same way, `?` standing for a key of any type: `in={store: Text, index: Option(Text), range: Option(Text)}` on `indexed.read` reports `Expected Option(IndexRange(?)) but got Option(Text): …` at `Option(Text)`. So is a declared `headers`: `in={url: Text, headers: Map(Text, Int)}` on `http.get` reports `Expected Map(Text, Text) but got Map(Text, Int): …` at `Map(Text, Int)`.
 
 **The check is one-sided.** It reports what is definitely wrong and stays silent about everything it cannot resolve — an unknown type name, a method whose result nothing resolves (the members of [§2.2](./stdlib.md#_2-2-collection-methods) answer from their receiver — `xs.head` on a `List(T)` is an `Option(T)`, `m.keys` on a `Map(K, V)` is a `List(K)`, `.get` and `.get-or` unwrap an `Option(T)` / `Result(T, E)` to `T` and a `Map` lookup to `Option(V)` or to `V`; `.copy` answers its receiver unchanged, and a fixed table — `show`, `to-int`, `floor`, … — answers a primitive; `.map`, `.fold` and the other members a fragment decides answer a type built from its result ([Language §1.8.6](./language.md#_1-8-6-partial-application-and-higher-order-functions)); a `fold` from `{}`, and every receiver whose own type is undecidable, stay dynamic), a `let` binding of an unresolvable expression. A wrong diagnostic rejects a program that runs; a missing one only fails to add a diagnostic that never existed. So a clean `check` is not a proof of type correctness, and [E0801](#e0801-unimplemented-method) / [E0116](#e0116-undef-call-undef-variant-undef-qualifier) remain the checks that a name exists at all.
 
@@ -958,7 +975,7 @@ A `Decoder` is the other handle ([Standard Library §2.1.3](./stdlib.md#_2-1-3-d
 
 A `Map` key or a `Set` element whose type is or holds a `Decoder` is this error too, where the type is written: a key keeps none of the check a `Decoder.Json(T)` is, so the one read back from `keys` or `to-list` is not the one put in, and handed on as a `decode` it decodes by none ([Standard Library §2.2.2](./stdlib.md#_2-2-2-set-t)). `Set(Decoder)` is reported at its `Decoder`, `Map({d: Decoder}, Int)` at its key type, and a generic applied to one at the application when its body keys by the parameter — `Bag(Decoder)` for a `type Bag(T) = Set(T)`. A body that keys by a `Decoder` itself is reported in the definition, once. A Map literal keyed by a `Decoder`, as `{Decoder.Text: 1}`, is reported at its first such key where no declared type judges the literal. Where one does, that type's own report stands alone: a `Map(Decoder, Int)` is refused where it is written, and a `Map(Text, Int)` gives the key `Expected Text but got Decoder`.
 
-A handle, an `EffectId` or a `Decoder`, anywhere in the type a `Decoder.Json(T)` decodes is this error too: a JSON body holds data, and a handle is what only the runtime makes — an `EffectId` names one dispatched effect, and a `Decoder` is a check the compiler builds — so no body decodes into one ([HTTP §6.1.4](./http.md#_6-1-4-the-decoder-type)). Each one `T` writes is reported once, where it is written: `Decoder.Json(Decoder)`, `Decoder.Json(EffectId)` and `Decoder.Json({d: Decoder})` at the handle, the same inside a `List`, an `Option`, a `Map`'s value, a `Tuple` or a `Result`, and an alias or a generic that holds one at its name — `Holder` for a `type Holder = {d: Decoder}`, `Box(EffectId)` for a `type Box(T) = {v: T}`. A `Map` key or a `Set` element holding a `Decoder` there gets the key's report above, alone; one that is or holds an `EffectId`, which a key may be elsewhere, is reported here, as `Map(EffectId, Int)` at its `EffectId`.
+A handle, an `EffectId` or a `Decoder`, anywhere in the type a `Decoder.Json(T)` decodes is this error too: a JSON body holds data, and a handle is what only the runtime makes — an `EffectId` names one dispatched effect, and a `Decoder` is a check the compiler builds — so no body decodes into one ([HTTP §6.1.4](./http.md#_6-1-4-the-decoder-type)). Each one `T` writes is reported once, where it is written: `Decoder.Json(Decoder)`, `Decoder.Json(EffectId)` and `Decoder.Json({d: Decoder})` at the handle, the same inside a `List`, an `Option`, a `Map`'s value, a `Tuple` or a `Result`, and an alias or a generic that holds one at its name — `Holder` for a `type Holder = {d: Decoder}`, `Box(EffectId)` for a `type Box(T) = {v: T}`. A `Map` key or a `Set` element holding a `Decoder` there gets the key's report above, alone; one that is or holds an `EffectId`, which a key may be elsewhere, is reported here, as `Map(EffectId, Int)` at its `EffectId`. The `.ok` type an `out=` declares on a capability whose built-in handler reads or sends data is held to the same rule: `out=Result(Option(EffectId), Text)` on `storage.read` is reported at its `EffectId`.
 
 > `Operator "<op>" cannot be applied to EffectId — only "==" / "!=" are defined`
 >
@@ -1056,7 +1073,7 @@ A `match` arm names a variant tag that is not declared by the scrutinee's union 
 
 ### E0210 `type-arity-mismatch`
 
-A type-level application `T(...)` of a user-declared generic type passes a different number of type arguments than the declaration's parameters, or a built-in constructor (`List`, `Option`, `Map`, …) is given a different number than it takes ([Standard Library §2.1.2](./stdlib.md#_2-1-2-generic-types); `Tuple` takes any). Without this check, downstream type-param substitution would silently produce a short map and leave unresolved `TypeRef`s in payloads, which would then turn pattern checking into a no-op — exactly the silent-failure shape this error band is meant to catch.
+A type-level application `T(...)` of a user-declared generic type passes a different number of type arguments than the declaration's parameters, or a built-in constructor (`List`, `Option`, `Map`, …) is given a different number than it takes ([Standard Library §2.1.2](./stdlib.md#_2-1-2-generic-types); `Tuple` takes any from two). Without this check, downstream type-param substitution would silently produce a short map and leave unresolved `TypeRef`s in payloads, which would then turn pattern checking into a no-op — exactly the silent-failure shape this error band is meant to catch.
 
 > `Type "<name>" expects <m> type argument(s) but got <n>`
 >
@@ -1064,9 +1081,9 @@ A type-level application `T(...)` of a user-declared generic type passes a diffe
 
 A type parameter takes none. It names a type — the one its generic is applied to — not a type constructor, so inside `type H(T) = …` it is written bare: `T(Int)`, `T(Int, Text)` and `T()` are each reported here, at the application, wherever in the body it is written — a record field, a `List(…)`, a variant payload, a `nominal`, a `where`. The parameter shadows a top-level type of the same name ([Language §1.3.6](./language.md#_1-3-6-invariants), inv. 5), so `List(Int)` in the body of `type H(List) = …` is this too. This is the one report: past it the application is opaque, as an application of an undefined name is under [E0117](#e0117-undef-type), and a value written against `H(Text)` is not an [E0201](#e0201-type-mismatch) for it.
 
-`Tuple` takes any number of arguments, but at least one: a bare `Tuple` names no type.
+`Tuple` takes any number of arguments, but at least two: a bare `Tuple` names no type, and a tuple of one item has neither a literal that writes it nor a pattern that reads its item. For one value, write its own type: `Decoder.Json(Int)`, or `Decoder.Json(List(Int))` for a JSON array of one.
 
-> `Type "Tuple" expects type arguments but got none`
+> `Type "Tuple" expects at least 2 type arguments but got <n>`
 
 **Fix**: Adjust the call site to pass the declared number of type arguments, or change the declaration's parameter list. Write a type parameter bare (`T`), or apply a generic to it (`List(T)`) where a container of it was meant.
 
@@ -1190,7 +1207,7 @@ An application passes a different number of arguments than the thing it applies 
 | `ok(...)` / `err(...)` / `delay(...)` as a test's mock ([Testing §8.5](./testing.md#_8-5-effect-mock)) | one payload for `ok` / `err`, `()` on a `Unit` half; the milliseconds and one outcome for `delay` | `Mock "<form>" for "<effect>" expects <n> argument(s) but got <m>` |
 | `T(...)` on a user tile | one argument when it declares `in=`, else none | `Tile "<name>" expects <n> argument(s) but got <m>` |
 | a user tile's name as a child (`column(t)`, [Language §1.7.1](./language.md#_1-7-1-syntax)) | the same, and the child passes none | `Tile "<name>" expects 1 argument(s) but got 0` |
-| `V(...)` on a union variant | that variant's payload list; where no type is declared, the payload list of the variant of each union that declares the tag ([Language §1.3.1](./language.md#_1-3-1-syntax)) | `Variant "<name>" carries <n> payload(s) but got <m>`, each count the unions give it joined by `or` (`carries 0 or 1 payload(s)`) |
+| `V(...)` on a union variant | that variant's payload list; where no type is declared, the payload list of the variant of each union that declares the tag, `Option` and `Result` among them: `Some`, `Ok` and `Err` written alone are reported in a `match` subject, a `let` or an operand as they are in a slot ([Language §1.3.1](./language.md#_1-3-1-syntax)) | `Variant "<name>" carries <n> payload(s) but got <m>`, each count the unions give it joined by `or` (`carries 0 or 1 payload(s)`) |
 | `x.m(...)` on a stdlib method | the arguments its signature lists | `Method ".<m>" expects <n>[ or <k>] argument(s) but got <m>` |
 | `r.copy(...)` on a record | the fields it replaces, `name=value` ([Language §1.6.3](./language.md#_1-6-3-lvalue-semantics)) | `Method ".copy" takes the fields it replaces, as in .copy(done=true), but got <none, or <m> positional argument(s)>` |
 | `x.m(f)` with a `fn` name as the fragment ([E0127](#e0127-fn-as-value)) | the positionals the fragment binds, at least one | `Function "<name>" expects <n> argument(s) but .<m> supplies at most <k>` (or `needs at least 1`, `supplies exactly 2 — the accumulator and the element` on `.fold`, `on "<T>" supplies 1 — …` over a receiver that is not a key/value pair) |
@@ -1371,11 +1388,17 @@ An error, not a warning: a radio with nothing to write asserts nothing when it i
 
 ### E0226 `input-bind-type`
 
-An `input` binds a type its field kind does not go with ([Forms §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)).
+An `input`, a `textarea`, an `editable` or a `slider` binds a type it cannot write, or an `input` one its field kind does not go with ([Forms §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)).
 
 > `input(bind=…) with type="<kind>" cannot bind a value of type <T>: a <base> binds with type="…" / … (see docs/spec/forms.md)`
 >
 > `input(bind=…) cannot bind a value of type <T>: an input binds a Text, Int, Float or Time[ — bind its payload with ".get"] (see docs/spec/forms.md)`
+>
+> `<textarea|editable>(bind=…) cannot bind a value of type <T>: <a textarea|an editable> binds a Text[ — bind its payload with ".get"] (see docs/spec/forms.md)`
+>
+> `slider(bind=…) cannot bind a value of type <T>: a slider binds an Int or Float[ — bind its payload with ".get"] (see docs/spec/forms.md)`
+>
+> `slider(bind=…) writes its <min|step>= into an Int, and <min|step>= is a Float: give it a whole number, or bind a Float (see docs/spec/forms.md)`
 
 A bound `input` reads its text as the bound position's base and shows that base's value back, so an `Int`, `Float` or `Time` goes only with the field kinds its text round-trips through: `type="number"` for an `Int` or a `Float`, `type="date"` or `type="datetime-local"` for a `Time`. Any other field kind breaks the round trip without a word. A `Time` in a `type="time"` field (or `month`, `week`, or no `type` at all) is shown its millisecond count, which `Time.parse` then refuses on every edit, so the field can never write. An `Int` in a date field shows a number the date picker cannot hold. A `Text` is written as typed, so it goes with every field whose value is the text typed — a `Text` in a date field holds `"2026-03-04"` and shows it back — and is reported only in a field that has no such text (`type="checkbox"`, …).
 
@@ -1383,7 +1406,9 @@ The second form is a bound type with no row in the table at all: a `Bool` (bind 
 
 The bound type is unaliased first, so `type Qty = Int where positive` and a `nominal Int` are an `Int` here. Only a literal `type=` is judged against it; a `type=` written as an expression is not known here, and only the second form applies beside one. A bind whose type cannot be read is not reported (its own code, such as [E0103](#e0103-undef-ref-undef-slot), names it), and `type="file"` with a bind is [E0205](#e0205-bind-on-file-input).
 
-**Fix**: Give the field the kind its type goes with — `input(bind=age, type="number")`, `input(bind=due, type="date")` — or bind a slot of the type the field holds. For a time of day, keep it as `Text` in a `type="time"` field, or use a `Time` in a `type="datetime-local"` one. For an `Option` or a `Result`, or a union that reads as one, bind its payload with `.get`.
+A `textarea` and an `editable` write the text typed and a `slider` the number it is moved to, whatever the slot holds: `editable(bind=n)` on an `Int` put `"41"` in it, and `n + 1` rendered `411`. So the first two bind a `Text`, and a `slider` an `Int` or a `Float`. A slider stops at its `min` and at each `step` from it, so one that binds an `Int` takes an `Int` for both; `max` only bounds them, and may be a `Float`.
+
+**Fix**: Bind a slot of the type the control writes, or use the control that writes the slot's type: `input(bind=age, type="number")` for a number that is typed. Give an `input` the kind its type goes with — `input(bind=age, type="number")`, `input(bind=due, type="date")` — or bind a slot of the type the field holds. For a time of day, keep it as `Text` in a `type="time"` field, or use a `Time` in a `type="datetime-local"` one. For an `Option` or a `Result`, or a union that reads as one, bind its payload with `.get`.
 
 ### E0227 `non-exhaustive-match`
 
@@ -1465,9 +1490,9 @@ An `error` tile names neither a slot nor a path into one ([Forms §5.7.1](./form
 >
 > `error(field=…) cannot step through an index into "<T>": a path's index names a List element or a Map entry (see docs/spec/forms.md)`
 
-The tile renders the failure of a place: the slot its field's root names, at or below the path the field's steps take. The first form is a root that is no slot: a literal, a local name (a `for` variable, a tile's `$1`), the `route` slot, whose type carries no refinement to fail, an expression that computes a value, or a `for` or a `when`, which a named argument holds as a tile. The second is an `error()` with no `field=` at all. A `field` written in the `{…}` block is the same prop, read and judged as `field=` is, except in a tile-test's `expect`: an expected tree compares named arguments only ([Testing §8.4](./testing.md#_8-4-tile-snapshot-tests)), so a `field` in its block is not read, and is the third form. The others are a step that is no step of a path: a member that derives a value (`.length`, or `.keys` on a `Map`), a step into a `Tuple`, or a member step into a union other than `.get` on one read as an `Option` or a `Result` ([Forms §5.7.1](./forms.md#_5-7-1-refinement-violation-of-an-individual-field)), a call, or an index into a record or a `File` whose key names one of its fields, or into a record by a computed `Text`. None of them names a place a failure could be at, so the tile could never render a message, whatever the slot held. A text literal that spells a slot's name gets the fix, since that slot is the likely meaning, unless a local of that name hides the slot there. Only the first step that names no place is reported.
+The tile renders the failure of a place: the slot its field's root names, at or below the path the field's steps take. The first form is a root that is no slot: a literal, a local name (a `for` variable, a tile's `$1`), the `route` slot, whose type carries no refinement to fail, an expression that computes a value, or a `for` or a `when`, which a named argument holds as a tile. The second is an `error()` with no `field=` at all. A `field` written in the `{…}` block is the same prop, read and judged as `field=` is, except in a tile-test's `expect`: an expected tree compares named arguments only ([Testing §8.4](./testing.md#_8-4-tile-snapshot-tests)), so a `field` in its block is not read, and is the third form. The others are a step that is no step of a path: a member that derives a value (`.length`, or `.keys` on a `Map`), or a member step into a union other than `.get` on one read as an `Option` or a `Result` ([Forms §5.7.1](./forms.md#_5-7-1-refinement-violation-of-an-individual-field)), a call, or an index into a record or a `File` whose key names one of its fields, or into a record by a computed `Text`. None of them names a place a failure could be at, so the tile could never render a message, whatever the slot held. A text literal that spells a slot's name gets the fix, since that slot is the likely meaning, unless a local of that name hides the slot there. Only the first step that names no place is reported.
 
-The other codes a field can carry are not reported again as E0230: a name that resolves to nothing is [E0103](#e0103-undef-ref-undef-slot), a `fn` named without a call [E0127](#e0127-fn-as-value), a field the record or the `File` lacks, by a field step or a `Text` literal key, or a field step into a union, [E0108](#e0108-undef-member), a member named without the arguments it takes, `.get` on a `Map` or a `List` among them, [E0213](#e0213-call-arity-mismatch), a `List` index that is no `Int` or a `Map` key of another type [E0201](#e0201-type-mismatch), an index into a `Set` [E0232](#e0232-index-into-set), an index into a scalar, an `Option`, a `Result`, a `Tuple` or a union, into a record by a key that is no `Text`, or into a `File` by any key but a `Text` literal, [E0238](#e0238-unindexable-read), a call to a name no `fn` defines, such as a tile written as a value (`error(field=text("form"))`), [E0116](#e0116-undef-call), and a step into a slot whose type names nothing [E0117](#e0117-undef-type).
+The other codes a field can carry are not reported again as E0230: a name that resolves to nothing is [E0103](#e0103-undef-ref-undef-slot), a `fn` named without a call [E0127](#e0127-fn-as-value), a field the record or the `File` lacks, by a field step or a `Text` literal key, or a field step into a union or a `Tuple`, [E0108](#e0108-undef-member), a member named without the arguments it takes, `.get` on a `Map` or a `List` among them, [E0213](#e0213-call-arity-mismatch), a `List` index that is no `Int` or a `Map` key of another type [E0201](#e0201-type-mismatch), an index into a `Set` [E0232](#e0232-index-into-set), an index into a scalar, an `Option`, a `Result`, a `Tuple` or a union, into a record by a key that is no `Text`, or into a `File` by any key but a `Text` literal, [E0238](#e0238-unindexable-read), a call to a name no `fn` defines, such as a tile written as a value (`error(field=text("form"))`), [E0116](#e0116-undef-call), and a step into a slot whose type names nothing [E0117](#e0117-undef-type).
 
 **Fix**: Name the slot, or the field of it whose message belongs here — `error(field=form)` for any failure in `form`, `error(field=form.email)` for the email's alone. Name an element by its index or key: `error(field=rows[0].email)`, or `error(field=rows[i].email)` for the element the slot `i` names.
 
@@ -1765,6 +1790,10 @@ A prop written on a builtin that does not take it, and that no reducer reads off
 > `"<prop>" is no prop of <tile>(), and no reducer reads $el.<prop>; did you mean "<near>"? (see docs/spec/stdlib.md)`
 >
 > `"<prop>" is no prop of <tile>(), and no reducer reads $el.<prop>; it is a prop of <tile> / <tile> (see docs/spec/stdlib.md)`
+>
+> `<tile> is never in the state "<state>", so its style is never used; it is a state of <tile> / <tile> (see docs/spec/style.md)`
+>
+> `a "<state>" style takes no "<prop>"[; did you mean "<near>"?] (see docs/spec/style.md)`
 
 ```kumiki invalid
 tile Save = button(text="Save", disable=true) {calss: "muted"}
@@ -1774,7 +1803,7 @@ renders an enabled button with no class. Every named argument and every entry of
 
 A builtin takes the props every tile takes ([Standard Library §2.3.10](./stdlib.md#_2-3-10-common-specification-of-props)), the style shorthands, the sizing props and the state styles ([Style §4.3.1](./style.md#_4-3-1-shorthand-properties)), the handlers ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)), and those its own section of the spec gives it. The message names the builtins that take a prop written on the wrong one (`row(…) {cols: 2}` is a `grid`'s `cols`), and otherwise the nearest name, where one is near.
 
-A prop of any name is also data: a reducer the tile's events reach reads it as `$el.<prop>` ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)). So one that some reducer of the program reads there, as `$el.todoId` or `$el["todoId"]`, is not reported on any tile, and once a reducer reads `$el` whole, as `let props = $el` and `$el.show` do, none is. A reducer whose trigger gives `$event` no type of its own, a `ui.*` one among them, is handed the same element as `$event`, so what it reads there counts too. A prop at a user tile's call site is not reported either: it is merged onto whatever the tile renders. The warning is at the prop's name.
+A prop of any name is also data: a reducer the tile's events reach reads it as `$el.<prop>` ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)). So one that some reducer of the program reads there, as `$el.todoId` or `$el["todoId"]`, is not reported on any tile, and once a reducer reads `$el` whole, as `let props = $el` and `$el.show` do, none is. A reducer whose trigger gives `$event` no type of its own, a `ui.*` one among them, is handed the same element as `$event`, so what it reads there counts too. A prop at a user tile's call site is not reported either: it is merged onto whatever the tile renders. The [style of a state](./style.md#_4-7-state-styles-hover-focus-etc) is no data on `$el`, so neither exempts it: `Card {focus: {shadow: "md"}}` is reported where every root of `Card` is a `box`, which never has the focus. Inside its block, each entry that is no style prop is reported. The warning is at the prop's name.
 
 It is a warning because the program runs as it would without the prop, unless the host puts a renderer of its own in the builtin's place ([Runtime §10.3.12](./runtime.md#_10-3-12-reconcile-diagnostics)) and that one reads it. `check` reads the source alone, so it reports a prop written for such a renderer too, and the warning is then no reason to remove it.
 
@@ -1806,13 +1835,31 @@ A style prop names a token that does not exist, and CSS has no value of that spe
 tile Save = button(text="Save") {bg: "primry", style: {border-color: @colors.primry}}
 ```
 
-The first form is a [shorthand prop](./style.md#_4-3-1-shorthand-properties) that takes a token name: `bg`, `color`, `pad`, `pad-x`, `pad-y`, `gap`, `gap-x`, `gap-y`, `radius`, `shadow` and `size`. It is checked on a builtin and on a user tile's call site, on its own, in a [state's block](./style.md#_4-7-state-styles-hover-focus-etc) (`hover: {bg: "primry"}`) and at each breakpoint of a [responsive value](./style.md#_4-5-responsive). A shorthand passes a value that is no token on as CSS, so only a word is reported, and only one CSS does not read there: a named color (`"teal"`), a keyword the property takes (`gap: "normal"`), a keyword every property takes (`"inherit"`), and anything that is not a single word (`"#fff"`, `"4px 8px"`, `"var(--ink)"`) are not. An `icon`'s and a `spinner`'s `size` is their own scale and is not checked. The second form is an [`@` reference](./style.md#_4-3-token-references), which never means CSS, so every one that resolves to nothing is reported.
+The first form is a [shorthand prop](./style.md#_4-3-1-shorthand-properties) that takes a token name: `bg`, `color`, `pad`, `pad-x`, `pad-y`, `gap`, `gap-x`, `gap-y`, `radius`, `shadow`, `size` and `weight`. It is checked on a builtin and on a user tile's call site, on its own, in a [state's block](./style.md#_4-7-state-styles-hover-focus-etc) (`hover: {bg: "primry"}`) and at each breakpoint of a [responsive value](./style.md#_4-5-responsive). A shorthand passes a value that is no token on as CSS, so only a word is reported, and only one CSS does not read there: a named color (`"teal"`), a keyword the property takes (`gap: "normal"`), a keyword every property takes (`"inherit"`), and anything that is not a single word (`"#fff"`, `"4px 8px"`, `"var(--ink)"`) are not. An `icon`'s and a `spinner`'s `size` is their own scale and is not checked. The second form is an [`@` reference](./style.md#_4-3-token-references), which never means CSS, so every one that resolves to nothing is reported.
 
 A token exists where the theme the app renders with declares it, or where it is one of the built-in defaults: the theme `app.theme` names, any of the program's themes where it names a slot, and the first one declared where the clause is left out. Only a name written as a literal is checked, a branch of an `if` or a `match` included. A computed one (`color: tone`) is not.
 
 It is a warning, because the program runs and only the declaration is lost.
 
 **Fix**: Correct the name, declare the token in the theme, or write the CSS value.
+
+### W0226 `required-radio-without-group` (warning)
+
+A `radio` is `required` and has neither a `group` nor the `name` that spells one.
+
+> `"required" on radio() is not enforced without group= — the browser asks a group for its choice, and this radio is in none. Give every radio of the set the same group= (see docs/spec/forms.md)`
+
+```kumiki fragment
+column(
+    radio(bind=plan, value="free", required=true) {label: "Free"},
+    radio(bind=plan, value="pro") {label: "Pro"})
+```
+
+draws the two as one choice, because both bind `plan`, and submits with neither chosen. A browser holds a form back for a group of radios, which is the set that shares a `name` ([Forms §5.5.2](./forms.md#_5-5-2-radio)), and a radio in no group is not asked about. The `bind` does not make one: one slot may be shown by two sets of radios on a page, and within one group only one radio is checked.
+
+`required=false` is not reported, and neither is a radio in the `expect` of a `tile-test`, which names only the props it checks.
+
+**Fix**: Write the same `group` on every radio of the set.
 
 ### E0231 `reserved-type-name`
 
@@ -2060,6 +2107,54 @@ Each branch of an `if` or `match` and the body of a `let` is a request of its ow
 
 **Fix**: Write a `map-request` that names the key the value is stored under: `map-request={key: "items", value: $1}`.
 
+### E0309 `incomplete-request`
+
+An effect on `storage.read`, `session.read`, `indexed.read`, `indexed.write`, `indexed.delete` or an `http.*` capability that sends a request makes one without a field its handler needs ([Request fields](./http.md#_6-6-1-request-fields)): the `url` of an HTTP request in an app whose `app.http` gives no `base-url`, the `key` of a read, the `store` of anything on IndexedDB. The handler would not fail on all of these. A read under no key answers `Ok(None)`, as one of a key never written does, and a request with no `url` and no `base-url` fetches the page itself. The request is the effect's input, or what its `map-request` builds.
+
+```kumiki
+effect load cap=storage.read in=Text out=Result(Option(Int), Text)
+```
+
+> `effect "<name>" with cap=<cap> makes an incomplete request: <reason> — the <request> needs {<field>: <type>, …}`
+
+`<reason>` is one of these, naming every field that is missing, joined by `or`:
+
+- `its input is <type>, which has no field "<field>"`, at the `in=`, for an effect with no `map-request`. An effect declared `in=Unit` is one of these.
+- `its map-request is <type>, which has no field "<field>"`, at the expression that gives it: `$1` on `in=Text`, or a `fn` whose result has no such field.
+- `its map-request names no "<field>"`, at a record or map literal: `{decode: Decoder.Text}`, `{}`.
+
+Each branch of an `if` or `match` and the body of a `let` is a request of its own. A field the request does not have is [E0215](#e0215-unknown-record-field), which lists the fields it has, so `{urll: $1}` is that error alone, and a field that is there with the wrong type is [E0201](#e0201-type-mismatch). A request whose type is not known here, such as a map literal with a computed key, is left to the handler, and so is a `Map` that may hold the field, since it runs as the object a record does. A `storage.write` or `session.write` with no `key` is [E0308](#e0308-not-a-storage-write).
+
+**Fix**: Write a `map-request` that names the field: `map-request={key: $1, decode: Decoder.Json(Int)}`, or `map-request={url: "/api/notes/" + $1, decode: Decoder.Json(Note)}`. An effect whose input is the request itself declares the field in its `in=`: `in={key: Text, decode: Decoder}`.
+
+### E0310 `wrong-answer-type`
+
+An effect's `out=` declares an `.ok` that the built-in handler of its capability does not give. `.ok($v, _)` binds `$v` as the type `out=` declares ([Positional Binding](./language.md#_1-6-5-positional-binding)), so an `Int` declared over `Decoder.Text` type-checks everywhere it is read, and `n + 1` on a body of `7` shows `71`. What each handler gives:
+
+| capability | `.ok` |
+|---|---|
+| `http.get`, `http.post`, `http.put`, `http.patch`, `http.delete` | what the `decode` delivers |
+| `storage.read`, `session.read`, `indexed.read` with a `key` | an `Option` of what the `decode` delivers, `None` when nothing is stored under the key |
+| `indexed.read` with no `key` | a `List` of the records it reads |
+| `storage.write`, `session.write`, `indexed.write`, `indexed.delete` | `Unit` |
+
+`Decoder.Json(T)` delivers a `T`, `Decoder.Text` a `Text`, `Decoder.Bytes` a `Bytes` and `Decoder.None` a `Unit` ([The Decoder Type](./http.md#_6-1-4-the-decoder-type)).
+
+```kumiki
+effect avatar cap=http.get in=Url out=Result(Text, HttpError)
+              map-request={url: $1, decode: Decoder.Bytes}
+effect draft  cap=storage.read in=Text out=Result(Draft, Text)
+              map-request={key: $1, decode: Decoder.Json(Draft)}
+```
+
+> `effect "avatar" declares its answer as Text, but http.get with Decoder.Bytes answers Bytes — declare out=Result(Bytes, HttpError)`
+>
+> `effect "draft" declares its answer as Draft, but storage.read answers an Option, None when nothing is stored under the key — declare out=Result(Option(Draft), Text)`
+
+An answer that is no `Option`, `List` or `Unit` where the handler gives one is reported at the `out=`, with or without a `decode`. Otherwise each decoder a literal request writes is held to the `out=`, and reported where it is written: in each branch of an `if` or `match` that yields the request or its `decode`, and in the argument of an `emit` of an effect with no `map-request`. A decoder a name holds or a `fn` answers is not read, nor is a request a `fn` builds. A type that is reported for what it is, such as one naming a type nothing declares, is not held to the other.
+
+**Fix**: Declare the `out=` the message gives, and read the `Option` a read by key answers with `match` or `.get-or(…)`; or write the decoder that delivers the type declared.
+
 ## E04xx — Motion
 
 Validity of a `motion` definition's closed grammar ([The motion definition](./style.md#_4-9-1-the-motion-definition)).
@@ -2087,6 +2182,24 @@ A `motion` is missing its `keyframes` record, or the keyframes lack a `from` / `
 > `motion "<name>" keyframes must include a "to" record`
 
 **Fix**: Provide `keyframes: {from: {…}, to: {…}}`.
+
+### W0227 `transition-without-key` (warning)
+
+The rows of a `for` have a `transition`, and only their order tells them apart.
+
+> `The rows of this "for" have a transition and no key, so they are told apart by their order: whichever is removed, the last one plays out. Give the row a key of its own, such as {key: <bind>.id.show} (see docs/spec/style.md)`
+
+```kumiki
+tile Todos = column(for t in todos card(text(t.title)) {transition: "fade"})
+```
+
+A loop gives each row a key made of what its element shows ([Runtime §10.3.10](./runtime.md#_10-3-10-stable-tile-identity)). A record, a `Map`, a `Set` and a variant's payload show nothing, so rows that differ only there are the first, the second and the third one. Remove the first of three and the two that are left take the first two elements: the text moves up, and the third element fades out ([Style §4.9](./style.md#_4-9-animation)).
+
+It is reported at the `for`, where the `transition` is on the row itself: on the call the `for` renders, on a branch of a `when`, an `if` or a `match` there, or on the root of the user tile that is called. An element that shows all of itself, such as a `Text`, an `Int` or a variant with no payload, needs no key. A list written out in the `for` is not reported, since no row of it is ever removed.
+
+It is a warning, because the rows are right once the transition has ended.
+
+**Fix**: Give the row a key that stays with its element: `{key: t.id.show, transition: "fade"}`.
 
 ## E06xx — reducer Write Rules
 

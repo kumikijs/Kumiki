@@ -49,6 +49,12 @@ describe("jsBinding", () => {
     expect(jsBinding("format-date")).toBe("format_date");
   });
 
+  it("escapes the JS globals the emitted code calls", () => {
+    for (const global of ["structuredClone", "undefined", "window", "String"]) {
+      expect(jsBinding(global)).not.toBe(global);
+    }
+  });
+
   it("keeps user names out of the runtime's underscore namespace", () => {
     for (const internal of ["_s", "_live", "_next", "_children", "_wk", "_payload", "_d_1"]) {
       expect(jsBinding(internal)).not.toBe(internal);
@@ -141,18 +147,6 @@ describe("runtime-internal names used as Kumiki identifiers", () => {
 });
 
 describe("names the emitted module depends on", () => {
-  it("does not let a fn parameter shadow a JS global", async () => {
-    const { app } = await build(`
-      slot res : Text = ""
-      fn norm(String: Text, s: Text) -> Text = s.upper
-      reducer go on=ui.click(Btn) do= res := norm("ignored", "abc")
-      tile Btn = button(text="go", onClick=go)
-      tile App = column(Btn, text(res))
-      app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
-    `);
-    expect(fire(app, "go").res).toBe("ABC");
-  });
-
   it("does not let a fn name collide with a runtime helper the module imports", async () => {
     const { app } = await build(`
       slot res : Text = ""

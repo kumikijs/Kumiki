@@ -134,15 +134,15 @@ test t = reducer-test inc given={slots:{count:0}, event:{type: ui.click, target:
 type Item = {id: Text}
 slot items : Map(Text, Item) = {}
 slot status : Text = ""
-effect load cap=storage.read in=Unit out=Result(Map(Text, Item), Text) map-request={key: "items", decode: Decoder.Json(Map(Text, Item))}
+effect load cap=storage.read in=Unit out=Result(Option(Map(Text, Item)), Text) map-request={key: "items", decode: Decoder.Json(Map(Text, Item))}
 reducer reload on=ui.click(B) do= emit load()
-reducer loaded on=load.ok($m, _) do= items := $m
+reducer loaded on=load.ok($m, _) do= items := $m.get-or({})
 reducer failed on=load.err($e, _) do= status := $e
 tile B = button(text="reload", onClick=reload)
 tile App = column(B)
 app A caps=[storage.read] routes={"/" -> App, "/404" -> App} init=[]
 test t = reducer-test reload
-  given  = {slots:{items:{}}, event:{type: ui.click, target: B}, mocks:{load: ok({"i1": {id: "i1"}})}}
+  given  = {slots:{items:{}}, event:{type: ui.click, target: B}, mocks:{load: ok(Some({"i1": {id: "i1"}}))}}
   expect = {slots:{items:{"i1": {id: "i1"}}}, effects:[]}`;
     expect(checkSource(src)).toEqual([]);
   });
