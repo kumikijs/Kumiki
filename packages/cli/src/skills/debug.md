@@ -79,6 +79,14 @@ Common causes: a method called on the wrong receiver (a `List` method on a `Map`
 tile without a `key`, a `bind=` whose root is not a slot (E0229), and a handler on a tile that never
 fires its event (W0212 / W0213).
 
+Two failures are the run's setup rather than the app:
+
+- **`no HTTP fixture for GET /notes`** from `smoke`: the app sent a request, and a headless run
+  never reaches the network. Put the response in the file the message names, `app.http.json` beside
+  the source (`kumiki skills get iterate`, "HTTP without a network").
+- **`expected "Loaded", got {"_tag":"Loaded"}`** from a scenario: a variant in `state` is an object
+  that names it in `_tag`, not its bare name. Expect `{"_tag": "Loaded"}`.
+
 ## When the framework is wrong
 
 If the spec says your program should work and it does not, reduce it to the smallest program that

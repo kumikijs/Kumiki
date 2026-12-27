@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   type DocRoots,
+  docRoots,
   explain,
   listSkills,
   missingCatalog,
@@ -11,6 +12,7 @@ import {
   readSkill,
   readSpec,
   specDocs,
+  specListing,
   unexplained,
   unknownSkill,
   unknownSpecDoc,
@@ -171,6 +173,28 @@ describe("spec", () => {
       'no spec document named "langauge". Documents: errors, language.',
     );
   });
+
+  it("lists each document with its size and its title, and says where the files are", () => {
+    writeFileSync(join(roots.spec, "stdlib.md"), `# Standard Library\n\n${"x".repeat(2100)}\n`);
+    writeFileSync(join(roots.spec, "untitled.md"), "No heading opens this one.\n");
+    expect(specListing(roots)).toBe(
+      [
+        "The Kumiki spec this CLI ships with. `kumiki spec <doc>` prints a document; `language` is the",
+        "one to read before writing Kumiki.",
+        "",
+        "  errors    1 KB  Error Code Specification",
+        "  language  1 KB  Language Core",
+        "  stdlib    3 KB  Standard Library",
+        "  untitled  1 KB",
+        "",
+        "They are the Markdown files in:",
+        `  ${roots.spec}`,
+        "Most are long: search them there, or read the part you need, rather than printing one whole.",
+        "`kumiki explain E0201` prints one diagnostic's entry of `errors`.",
+        "",
+      ].join("\n"),
+    );
+  });
 });
 
 describe("the docs a verb reads are not there", () => {
@@ -204,7 +228,7 @@ describe("the skills the CLI ships", () => {
   it("are there, each saying what it is for", () => {
     const skills = listSkills(shipped);
     expect(skills.map((s) => s.name)).toEqual(
-      expect.arrayContaining(["author", "debug", "iterate"]),
+      expect.arrayContaining(["author", "debug", "embed", "iterate"]),
     );
     for (const s of skills) expect(s.description, s.name).not.toBe("");
   });
@@ -238,8 +262,17 @@ describe("kumiki skills / explain / spec", () => {
   it("spec lists the documents, and prints one", SPAWN, () => {
     const listed = runCli(["spec"]);
     expect(listed.code).toBe(0);
-    expect(listed.stdout).toContain("  language\n");
+    expect(listed.stdout).toBe(specListing());
+    expect(listed.stdout).toMatch(/^ {2}language +\d+ KB {2}Language Core Specification$/m);
+    expect(listed.stdout).toContain(`\n  ${docRoots().spec}\n`);
     expect(runCli(["spec", "language"]).stdout).toBe(readSpec("language"));
+  });
+
+  it("spec says where the documents KUMIKI_SPEC_DIR names are", SPAWN, () => {
+    const { spec } = fixtureRoots();
+    const { stdout, code } = runCli(["spec"], { env: { KUMIKI_SPEC_DIR: spec } });
+    expect(code).toBe(0);
+    expect(stdout).toContain(`\n  ${spec}\n`);
   });
 
   it.each([

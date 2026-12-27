@@ -1,0 +1,125 @@
+---
+name: embed
+description: Put a Kumiki app into a page another tool builds: the Vite plugin that makes a .kumiki file an import, `mount` and `createApp`, a React wrapper, and `defineKumikiElement` for a custom element. Read when a .kumiki app has to appear inside an existing Vite, React, Vue or Svelte project, or beside other content on a page.
+---
+
+# Embedding a Kumiki app in a host page
+
+`kumiki build` and `kumiki dev` make a page that is the app and nothing else. To show an app inside
+a page something else builds, compile it as a module of that project and mount it where it goes.
+
+The app is still verified on its own, before and after: `kumiki check` and `kumiki smoke` on the
+`.kumiki` file, and its scenario (`kumiki skills get iterate`). The host's build passing says
+nothing about whether the app works.
+
+## Make `.kumiki` an import
+
+The plugin is for a project Vite builds.
+
+```sh
+npm i @kumikijs/runtime      # `mount` and `defineKumikiElement` come from here
+npm i -D @kumikijs/vite
+```
+
+```ts
+// vite.config.ts — beside the project's other plugins
+import { kumiki } from "@kumikijs/vite";
+import { defineConfig } from "vite";
+
+export default defineConfig({ plugins: [kumiki()] });
+```
+
+For TypeScript, name the plugin's types once, in `tsconfig.json`'s `"types"` or in a `.d.ts` the
+project includes:
+
+```ts
+/// <reference types="@kumikijs/vite/client" />
+```
+
+A `.kumiki` file, or a program directory, is then a module. Nothing mounts by itself:
+
+```ts
+import { mount } from "@kumikijs/runtime";
+import App, { createApp } from "./widgets/counter.kumiki";
+
+const target = document.querySelector<HTMLElement>("#counter");
+if (target) {
+  const handle = mount(createApp(), target, { router: "memory" });
+  // …and when the host takes the element away: handle.dispose()
+}
+```
+
+- **`createApp()` is an app of its own; the default export is one app.** Mount `App` in two places
+  and both show the same slots. Use `createApp()` unless sharing the state is the point.
+- **`router: "memory"` keeps the app off the page's URL.** Without it, an app with more than one
+  page matches the host page's path, and its links change the host's URL. Leave it out only when
+  the app is meant to own the address bar.
+- **Dispose what you mount.** `dispose` stops the app's timers, effects and listeners. A host that
+  removes the element without it leaves them running.
+
+## In a React component
+
+```tsx
+import { mount } from "@kumikijs/runtime";
+import { useEffect, useRef } from "react";
+import { createApp } from "../widgets/counter.kumiki";
+
+export function Counter() {
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!host.current) return;
+    const handle = mount(createApp(), host.current, { router: "memory" });
+    return () => handle.dispose();
+  }, []);
+  return <div ref={host} />;
+}
+```
+
+The cleanup matters in development too: `StrictMode` runs the effect twice, and the first mount has
+to be disposed before the second. Any framework with a "mounted" and an "unmounted" hook takes the
+same two calls.
+
+## As a custom element
+
+One registration, and the tag works in any markup: plain HTML, a template of any framework, or
+content a CMS renders. It mounts when the element connects and disposes when it disconnects.
+
+```ts
+import { defineKumikiElement } from "@kumikijs/runtime";
+import { createApp } from "./widgets/counter.kumiki";
+
+defineKumikiElement("cart-counter", createApp, {
+  attributeSlots: { "data-count": { slot: "count", parse: Number } },
+  router: "memory",
+  shadow: true,
+});
+```
+
+```html
+<cart-counter data-count="3"></cart-counter>
+```
+
+- Pass `createApp`, the factory, so each element has its own state. The default export makes
+  every element of the tag a view of one app.
+- `attributeSlots` writes an attribute into a slot, on connect and on each change. From script,
+  `el.setSlot("count", 5)` writes one and `el.getSlot("count")` reads one; a value the slot's type
+  refuses is not written, and `setSlot` answers `false`.
+- `shadow: true` renders into a shadow root, so the host page's CSS and the app's do not reach each
+  other. Without it the app renders into the element's own children and the page's CSS applies.
+- In TSX the tag needs a declaration in the host's JSX types, as any custom element does.
+
+## The app and the host talking
+
+- **Host to app**: `attributeSlots` and `setSlot`, above.
+- **App to host**: an effect on a capability the host implements. `providers: {"payments.charge":
+  async (input) => …}` answers the effect, in `mount`'s options as in `defineKumikiElement`'s;
+  `events: ["telemetry.track"]` makes the element dispatch a DOM `CustomEvent` of that name instead,
+  with the effect's input as its `detail`. The capability is registered in `kumiki.caps.json` first:
+  `kumiki spec stdlib` under "Registering custom capabilities", and `kumiki spec runtime` under
+  "Web Component embedding".
+
+## A host Vite does not build
+
+There is no plugin for it. Build the app as its own page, `kumiki build app.kumiki ./out`, serve
+that directory, and link to it or frame it. `kumiki build --help` lists `--base`, for a page served
+under a path, and `--bundle`, for a single file.
