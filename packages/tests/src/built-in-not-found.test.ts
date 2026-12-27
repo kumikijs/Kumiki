@@ -109,6 +109,28 @@ app Widget
     expect(texts((await hydrateSource(onePage(), "/pricing")).root)).toEqual(["Hi 0"]);
   });
 
+  it("is the route at / wherever it is, with the path, query and hash it is at", async () => {
+    const src = onePage(`slot at : Text = ""
+reducer entered on=route.enter("/") do=
+    n  := n + 1
+    at := $route.path + " as " + $route.pattern + " " + $route.query.show + " " + $route.hash.get-or("")`);
+    const want = { n: 1, at: '/pricing as / {"a": "1"} top' };
+    const { app, root } = await mountSource(src, "/pricing?a=1#top");
+    expect(app.live).toMatchObject(want);
+    expect(texts(root)).toEqual(["Hi 1"]);
+    const hydrated = await hydrateSource(src, "/pricing?a=1#top");
+    expect(hydrated.app.live).toMatchObject(want);
+  });
+
+  it.each([
+    ["with the routing module", { routing }],
+    ["without it", {}],
+  ])("is served as the route at / %s", async (_how, options) => {
+    const src = onePage().replace(`"Hi " + n.show`, `route.path + " as " + route.pattern`);
+    const { html } = await renderToString(await loadSource(src), { route: "/pricing", ...options });
+    expect(html).toContain("/pricing as /<");
+  });
+
   it("shows the built-in page once a reducer tells an unmatched path from /", async () => {
     const missed = `reducer missed on=route.enter("/404") do= n := n + 1`;
     const { app, root } = await mountSource(onePage(missed), "/nowhere");

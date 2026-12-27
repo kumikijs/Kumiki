@@ -19,6 +19,8 @@ export type GenCtx = {
   /** The names of the tile props the generated code writes (filled during generation). */
   usedProps: Set<string>;
   usedIcons: Set<string>;
+  /** Whether the generated code reads the `route` slot (set during generation). */
+  readsRoute: boolean;
   refinements: NestedRefinements;
   decoders: Decoders;
   usedReaders: Set<ParseReading>;

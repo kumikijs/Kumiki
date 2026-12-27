@@ -589,5 +589,6 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `452-built-in-not-found.kumiki` | slot, reducer, tile, app | routing | [§3.1.3](./routing.md#_3-1-3-404-is-reserved) |
 | `453-program-in-several-files.kumiki` | app | core | [§1.1.2](./language.md#_1-1-2-the-files-of-a-program) |
 | `454-standard-effect-binds.kumiki` | slot, reducer, tile, app | stdlib | [§2.6](./stdlib.md#_2-6-standard-effects) [§1.6.5](./language.md#_1-6-5-positional-binding) |
+| `455-one-page-reads-its-url.kumiki` | slot, reducer, tile, app | routing | [§3.1.3](./routing.md#_3-1-3-404-is-reserved) [§3.2](./routing.md#_3-2-current-route-state) |
 <!-- examples:end -->
 :::
