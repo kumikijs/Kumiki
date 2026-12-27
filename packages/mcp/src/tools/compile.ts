@@ -176,8 +176,8 @@ export function registerCompileTools(tool: RegisterTool): void {
       },
     },
     async (input, { signal }) => {
-      // Only the fixture is read from beside the path. The server loads nothing else from the
-      // program's project: the icon set `kumiki smoke` resolves there is a module, which would run.
+      // Only the fixture is read from beside the path. `sourcePath` would also have the run import
+      // the icon set the program's project resolves, which is a module of that project.
       const report = await smokeSource(readSource(input), capsForInput(input), {
         signal,
         ...(input.path ? { httpFixtureOf: absPath(input.path) } : {}),
