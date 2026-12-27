@@ -1793,7 +1793,7 @@ emit navigate({path: "/todos/{id}", params: {}})
 tile Save = button(text="Save") {bg: "primry", style: {border-color: @colors.primry}}
 ```
 
-1 つ目の形は、トークン名を取る[短縮プロパティ](./style.md#_4-3-1-shorthand-properties)、つまり `bg`・`color`・`pad`・`pad-x`・`pad-y`・`gap`・`gap-x`・`gap-y`・`radius`・`shadow`・`size` である。builtin でも user tile の呼び出し側でも、単独でも、[状態のブロック](./style.md#_4-7-状態スタイル-hover-focus-etc)（`hover: {bg: "primry"}`）の中でも、[レスポンシブな値](./style.md#_4-5-responsive)の各ブレイクポイントでも検査する。短縮プロパティはトークンでない値を CSS としてそのまま渡すので、報告するのは 1 つの単語で、しかも CSS がそこで読まないものだけである。名前付きの色（`"teal"`）、そのプロパティが取るキーワード（`gap: "normal"`）、どのプロパティも取るキーワード（`"inherit"`）、1 つの単語でないもの（`"#fff"`、`"4px 8px"`、`"var(--ink)"`）は報告しない。`icon` と `spinner` の `size` はそれ自身の目盛りなので検査しない。2 つ目の形は [`@` 参照](./style.md#_4-3-トークン参照)で、CSS を意味することはないので、何にも解決されないものはすべて報告する。
+1 つ目の形は、トークン名を取る[短縮プロパティ](./style.md#_4-3-1-shorthand-properties)、つまり `bg`・`color`・`pad`・`pad-x`・`pad-y`・`gap`・`gap-x`・`gap-y`・`radius`・`shadow`・`size`・`weight` である。builtin でも user tile の呼び出し側でも、単独でも、[状態のブロック](./style.md#_4-7-状態スタイル-hover-focus-etc)（`hover: {bg: "primry"}`）の中でも、[レスポンシブな値](./style.md#_4-5-responsive)の各ブレイクポイントでも検査する。短縮プロパティはトークンでない値を CSS としてそのまま渡すので、報告するのは 1 つの単語で、しかも CSS がそこで読まないものだけである。名前付きの色（`"teal"`）、そのプロパティが取るキーワード（`gap: "normal"`）、どのプロパティも取るキーワード（`"inherit"`）、1 つの単語でないもの（`"#fff"`、`"4px 8px"`、`"var(--ink)"`）は報告しない。`icon` と `spinner` の `size` はそれ自身の目盛りなので検査しない。2 つ目の形は [`@` 参照](./style.md#_4-3-トークン参照)で、CSS を意味することはないので、何にも解決されないものはすべて報告する。
 
 トークンが存在するとは、アプリが描画に使うテーマが宣言しているか、組み込みの既定値の 1 つであることをいう。そのテーマは、`app.theme` が名指すテーマ、それがスロットを名指すときはプログラムのどのテーマでも、句を省略したときは最初に宣言されたテーマである。検査するのはリテラルで書かれた名前だけで、`if` や `match` の枝に書かれたものを含む。計算されたもの（`color: tone`）は検査しない。
 
@@ -2140,6 +2140,24 @@ keyframe ストップが閉じたアニメ可能集合（`opacity`, `translate-x
 > `motion "<name>" keyframes must include a "to" record`
 
 **修正**：`keyframes: {from: {…}, to: {…}}` を与える。
+
+### W0227 `transition-without-key` (warning)
+
+`for` の行が `transition` を持ち、並び順でしか見分けられない。
+
+> `The rows of this "for" have a transition and no key, so they are told apart by their order: whichever is removed, the last one plays out. Give the row a key of its own, such as {key: <bind>.id.show} (see docs/spec/style.md)`
+
+```kumiki
+tile Todos = column(for t in todos card(text(t.title)) {transition: "fade"})
+```
+
+ループは、要素が示す文字から各行の key を作る（[ランタイム §10.3.10](./runtime.md#_10-3-10-安定タイル-identity)）。レコード・`Map`・`Set`・variant のペイロードは何も示さないので、そこだけが違う行は「1 番目」「2 番目」「3 番目」としか見分けられない。3 行のうち先頭を消すと、残る 2 行が前から 2 つの要素を使う。文字は上に詰まり、フェードアウトするのは 3 番目の要素になる（[Style §4.9](./style.md#_4-9-アニメーション)）。
+
+報告は `for` の位置で行う。対象は行そのものが `transition` を持つ場合で、`for` が描く呼び出し、そこに書いた `when`・`if`・`match` の分岐、呼び出したユーザータイルのルートのいずれかである。`Text`・`Int`・ペイロードの無い variant のように、自分のすべてを示す要素に key は要らない。`for` に直接書いたリストは、行が消えることがないので報告しない。
+
+警告なのは、transition が終われば行は正しく表示されるからである。
+
+**修正**：要素と一緒に動く key を行に与える：`{key: t.id.show, transition: "fade"}`。
 
 ## E06xx — reducer の書き込み規則
 

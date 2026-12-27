@@ -194,6 +194,8 @@ export function mountCore(
   const tilePatchers = options.tilePatchers ?? {};
 
   options.applyAppMeta?.(app);
+  const served = options.hydrate === true || options.served === true;
+  const titlePage = options.titlePages?.(app, served);
 
   type MountView = {
     target: HTMLElement;
@@ -218,7 +220,7 @@ export function mountCore(
     map: new WeakMap(),
     theme: null,
   });
-  const ownView = newView(target, options.hydrate === true || options.served === true);
+  const ownView = newView(target, served);
   const views: MountView[] = [ownView];
   const tellCaught = (e: unknown, site: string): void => {
     try {
@@ -268,9 +270,11 @@ export function mountCore(
         const view = views[i]!;
         passes.push(withRenderingView(view.target, () => renderPass(view)));
       }
+      const tree = passes[0]?.tree ?? null;
       lastRenderTouched = passes.flatMap((pass) => pass.touched);
       oweFocus(passes);
-      syncMountedTiles(passes[0]?.tree ?? null);
+      titlePage?.(tree);
+      syncMountedTiles(tree);
     });
     // Once more without them, so no message still names a value no control shows.
     if (forgetMovedRefusals(app)) render(panics);
@@ -317,6 +321,7 @@ export function mountCore(
             ctx: tileCtx,
             patchers: tilePatchers,
             reconcileKeyed: options.reconcileKeyed,
+            motion,
             diag,
           });
           dom = rec.el;
@@ -847,6 +852,7 @@ export function mountCore(
       for (const stop of stopPageEvents) step(stop);
       step(() => effects?.dispose());
       step(() => episode?.endBindRun());
+      step(() => titlePage?.(null));
     }
     rethrowCollected("throws disposing the app", failed);
   }

@@ -155,6 +155,7 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | [E0401](./errors.md#e0401-motion-unknown-property) | `motion-unknown-property` | tile | style |
 | [E0402](./errors.md#e0402-motion-invalid-timing) | `motion-invalid-timing` | tile | style |
 | [E0403](./errors.md#e0403-motion-malformed) | `motion-malformed` | tile | style |
+| [W0227](./errors.md#w0227-transition-without-key-warning) | `transition-without-key` | tile | style |
 | [E0601](./errors.md#e0601-duplicate-write) | `duplicate-write` | reducer | core |
 | [E0602](./errors.md#e0602-unassignable-member) | `unassignable-member` | reducer / tile | core |
 | [E0701](./errors.md#e0701-a11y-button) | `a11y-button` | tile | lifecycle |
@@ -594,5 +595,9 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `455-one-page-reads-its-url.kumiki` | slot, reducer, tile, app | routing | [§3.1.3](./routing.md#_3-1-3-404-is-reserved) [§3.2](./routing.md#_3-2-current-route-state) |
 | `456-required-controls.kumiki` | slot, reducer, tile | forms | [§5.3](./forms.md#_5-3-common-props-for-input-elements) |
 | `457-state-styles.kumiki` | slot, reducer, tile, theme | style | [§4.7](./style.md#_4-7-state-styles-hover-focus-etc) |
+| `458-transition-in-and-out.kumiki` | type, slot, reducer, tile | style | [§4.9](./style.md#_4-9-animation) |
+| `459-font-weights.kumiki` | slot, reducer, tile, app | style | [§4.2](./style.md#_4-2-design-tokens) [§4.3.1](./style.md#_4-3-1-shorthand-properties) |
+| `460-page-titles.kumiki` | slot, reducer, tile, app | stdlib | [§2.3.1](./stdlib.md#_2-3-1-structural-elements) |
+| `461-loading-list-and-menu.kumiki` | type, slot, reducer, tile, app | stdlib | [§2.3.1](./stdlib.md#_2-3-1-structural-elements) [§2.3.7](./stdlib.md#_2-3-7-overlays) [§2.3.8](./stdlib.md#_2-3-8-feedback) |
 <!-- examples:end -->
 :::

@@ -368,6 +368,7 @@ export function renderTileToString(node: TileNode): string {
           "data-kumiki-tile": node.kind,
           role: node.kind === "modal" ? "dialog" : undefined,
           "aria-label": title,
+          "data-placement": node.kind === "popover" ? stringAttr(node.placement) : undefined,
         },
         inner,
       );

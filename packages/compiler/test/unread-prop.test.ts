@@ -59,8 +59,19 @@ describe("a prop of a builtin nothing reads", () => {
   it.each([
     ["one", 'row(text("a")) {cols: 2}', "cols", "row", "grid"],
     ["several", 'text("a") {label: "b"}', "label", "text", "check / radio"],
+    [
+      "a control's without that state",
+      "select(options=[]) {readonly: true}",
+      "readonly",
+      "select",
+      "input / textarea / check / radio / slider / switch / editable",
+    ],
   ])("is reported with the builtins that take it: %s", (_, tile, prop, kind, others) => {
     expect(reported(tile)).toEqual([unread(prop, kind, `; it is a prop of ${others}`)]);
+  });
+
+  it("is reported for a toast tile's duration, which only the effect has", () => {
+    expect(reported('toast(text="a", duration=3)')).toEqual([unread("duration", "toast")]);
   });
 
   it("is reported with no hint where no name is near", () => {

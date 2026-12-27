@@ -154,7 +154,7 @@ form 自体には `onSubmit` を書かない。submit ハンドラは **その f
 | `onInput` | reducer name | input イベントで呼ばれる（onChange より高頻度） |
 | `placeholder` | `Text` | プレースホルダ（`input` / `textarea` / `select`） |
 | `disabled` | `Bool` | 無効化 |
-| `readonly` | `Bool` | 読み取り専用（`select` のように読み取り専用状態を持たないコントロールは無視する） |
+| `readonly` | `Bool` | 読み取り専用。`button` と `select` にはこの状態がなく（[W0222](./errors.md#w0222-unread-prop-warning)）、`check`・`radio`・`switch`・`slider` ではブラウザが無視する |
 | `required` | `Bool` | 必須（[§5.3.2](#_5-3-2-required)） |
 | `auto-focus` | `Bool` | コントロールが現れたときにフォーカス（[§5.3.3](#_5-3-3-auto-focus)） |
 | `auto-complete` | `Text` | `email` / `current-password` / `new-password` / `off` 等（`button` と `editable` 以外のコントロール） |

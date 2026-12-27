@@ -5,6 +5,7 @@ import type { PanicRecord } from "./panic.ts";
 import type { BindSegment, PathSegment } from "./path.ts";
 import type { reportRejectedBatch } from "./refinement.ts";
 import type { RefusedWrite, SlotMeta } from "./slot-write.ts";
+import type { TileElementMap } from "./tile-ctx.ts";
 
 export type SsrSnapshot = Record<string, unknown>;
 
@@ -276,8 +277,7 @@ export type ReconcileFallback =
   | { reason: "child-count-change"; oldCount: number; newCount: number }
   | { reason: "child-hole"; index: number }
   | { reason: "child-unmapped"; index: number; childKind: string }
-  | { reason: "wrapped-children"; index: number; childKind: string }
-  | { reason: "unplaceable-insert"; index: number; childKind: string };
+  | { reason: "wrapped-children"; index: number; childKind: string };
 
 export type NeverEqualCause = "non-plain-object" | "nan" | "function-identity";
 
@@ -451,6 +451,46 @@ export type MotionImpl = {
   setSettling(on: boolean): void;
   applyMotion(el: HTMLElement, props?: TileProps): void;
   applyTransition(el: HTMLElement, props?: TileProps): void;
+  /** Applies another `transition` or `transition-duration` to a tile already on the page. */
+  patchTransition(
+    el: HTMLElement,
+    before: TileProps | undefined,
+    after: TileProps | undefined,
+  ): void;
+  /** Keeps what is animated in `seat` from playing again, as moving it in the page would have it. */
+  settle(seat: HTMLElement): void;
+  /**
+   * Called before a render changes `host`: the tiles in it that are `gone` stay until their
+   * transition has played out. `replaced` is whether something takes a place in the same render.
+   */
+  leave(host: Element, gone: readonly SeatedTile[], replaced: boolean): LeavingTiles;
+  /** Draws in `from.el` what `to.el` holds, where the children of one of the two are none. */
+  swapChildren(from: DrawnTile, to: DrawnTile): void;
+};
+
+/** The element of a tile, its child nodes, and the elements a pass drew nodes as. */
+export type DrawnTile = {
+  readonly el: HTMLElement;
+  readonly children: readonly TileNode[];
+  readonly map: TileElementMap;
+};
+
+/** A tile's element, and what stands in the parent for it: the same one, or a wrapper. */
+export type SeatedTile = {
+  /** What tells it from the parent's other children, before and after a render. */
+  readonly name: string;
+  readonly el: HTMLElement;
+  readonly seat: HTMLElement;
+};
+
+export type LeavingTiles = {
+  /** Whether `node` stands for a tile that plays out, since this render or an earlier one. */
+  holds(node: Node): boolean;
+  /**
+   * Plays them out, once the tiles that `entered` are in place. One that stood where a node `taking`
+   * a place now does is drawn over it.
+   */
+  play(entered: readonly SeatedTile[], taking: readonly Node[]): void;
 };
 
 export type ThemingImpl = {
@@ -479,6 +519,8 @@ export type CoreParts = {
   theming: ThemingImpl;
   /** Used once the app has a `meta`. */
   applyAppMeta: (app: AppShape) => void;
+  /** Used once a `page` has a `title`. */
+  titlePages: (app: AppShape, served: boolean) => (tree: TileNode | null) => void;
   /** Used once a slot is refined. */
   reportRejectedBatch: typeof reportRejectedBatch;
   /** Used once sibling tiles have keys, which a `for` gives them as `{key: …}` does. */

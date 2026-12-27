@@ -1,7 +1,12 @@
 export { levenshtein, nearestName, nearestNames } from "@kumikijs/runtime/text-distance";
 export type * from "./ast.ts";
 export { calleeCandidates, isBuiltinCallee } from "./builtin-calls.ts";
-export { COMMON_PROPS, ownBuiltinProps } from "./builtin-props.ts";
+export {
+  BUILTIN_PROP_ROWS,
+  type BuiltinPropType,
+  COMMON_PROPS,
+  ownBuiltinProps,
+} from "./builtin-props.ts";
 export {
   BUILTIN_TILES,
   CORE_PARTS,

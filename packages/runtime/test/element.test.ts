@@ -117,6 +117,27 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     expect(el.textContent ?? "").toContain("Count: 0");
   });
 
+  it("lays a popover opened later out by rules in its own shadow root, whichever app came last", () => {
+    const opened = () => {
+      const tag = freshTag();
+      const app: AppShape = bareApp({
+        slots: { open: { value: false } },
+        root: () => ({
+          kind: "box",
+          children: app.live?.open ? [{ kind: "popover", placement: "bottom", children: [] }] : [],
+        }),
+      });
+      defineKumikiElement(tag, app, { shadow: true });
+      const el = document.createElement(tag);
+      host.appendChild(el);
+      return { app: app as MountedApp, root: el.shadowRoot };
+    };
+    const [first, last] = [opened(), opened()];
+    first.app._setSlot("open", true);
+    expect(first.root?.getElementById("kumiki-popover")).toBeTruthy();
+    expect(last.root?.getElementById("kumiki-popover")).toBeNull();
+  });
+
   it("disposes the mount on disconnect — timers stop", () => {
     vi.useFakeTimers();
     try {

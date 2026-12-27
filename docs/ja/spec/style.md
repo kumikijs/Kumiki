@@ -69,6 +69,8 @@ theme DefaultTheme = {
 
 `spacing` トークンは長さ、`radius` トークンは角の半径、`typography.size` トークンはフォントサイズで、prop や `@` 参照がそれを名指すとき、数値は px とみなす（`nudge: 4`、`soft: 4`、`fine: 11`）。`pad`・`pad-x`・`pad-y`・`gap`・`gap-x`・`gap-y` は spacing トークンの名前を、`radius` は radius トークンの名前を、`size` はフォントサイズのトークンの名前を解決し（[§4.3.1](#_4-3-1-shorthand-properties)）、`style` ブロックはどれも `@spacing.<key>`・`@radius.<key>`・`@typography.size.<key>` として読む（[§4.3](#_4-3-トークン参照)）。この 3 つのセクションの数値と、文字列でなく数値のまま書いたブレイクポイントの幅は 0 以上である：`flush: 0` はパディング無し、`square: 0` は角を丸めず、`md: 0` はあらゆる幅で一致する。負の長さはトークンではなく、タイル自身の `style` ブロックに書く（`style: {margin-top: -4}`）：ブラウザは `padding: -4px`・`border-radius: -4px`・`font-size: -4px` を捨てるので、`pad`・`gap`・`radius`・`size` で使えばそれは捨てられることになる。負の幅はブレイクポイントではないが、それでもそのキーでは既定値に取って代わるので、`md: -500` は theme から `md` そのものを無くす。いずれも [E0239](./errors.md#e0239-negative-theme-length) で、その数値の位置で報告される。
 
+`typography.weight` トークンはフォントの太さで、`weight` が名前で解決する。ここの数値は長さではなく太さそのものである（`heavy: 900`）。
+
 ### 4.2.1 構文
 
 ```
@@ -111,7 +113,7 @@ tile Card = box(
             }
 ```
 
-`@colors.surface` は theme から解決される。テーマ切り替え時に自動で再描画される。有効な theme が省いたキーは、対応する短縮プロパティ（[§4.3.1](#_4-3-1-shorthand-properties)）と同じ組み込みの既定値を取る：`@radius.md` は `radius: "md"` と、`@shadow.sm` は `shadow: "sm"` と同じに解決され、`@spacing` は `pad`、`@colors` は `bg`、`@typography.size` は `size` と同様である。
+`@colors.surface` は theme から解決される。テーマ切り替え時に自動で再描画される。有効な theme が省いたキーは、対応する短縮プロパティ（[§4.3.1](#_4-3-1-shorthand-properties)）と同じ組み込みの既定値を取る：`@radius.md` は `radius: "md"` と、`@shadow.sm` は `shadow: "sm"` と同じに解決され、`@spacing` は `pad`、`@colors` は `bg`、`@typography.size` は `size`、`@typography.weight` は `weight` と同様である。
 
 ### 4.3.1 短縮プロパティ {#_4-3-1-shorthand-properties}
 
@@ -144,7 +146,9 @@ tile Card = box(
 
 これにより、AI が書く UI のトークン消費が大幅に減る。
 
-トークンの名前でない値は CSS としてそのまま渡るので、`bg: "#fff"` も `color: "teal"` も色である。`bg: "primry"` のようにどちらでもない単語はブラウザが捨て、`check` が警告する（[W0224](./errors.md#w0224-unknown-style-token-warning)）。
+`weight` には組み込みの `normal`・`medium`・`bold` がある。`text` の `bold: true` は `weight: "bold"` と同じで、theme が `bold` を定めていればその値になる。`weight` を並べて書けばそちらが優先される。`italic: true` は斜体にする。
+
+トークンの名前でない値は CSS としてそのまま渡るので、`bg: "#fff"` も `color: "teal"` も色であり、`weight: "650"` も `weight: 650` もフォントの太さである。`bg: "primry"` のようにどちらでもない単語はブラウザが捨て、`check` が警告する（[W0224](./errors.md#w0224-unknown-style-token-warning)）。そのときプロパティは prop を書かなかったのと同じになり、前の描画で読める値だった場合も変わらない。サーバーが描画するページは、計算で得た `"400; position: fixed"` のように 1 つのプロパティの値に収まらない値を書き出さない。マウント時にブラウザが拒否するのと同じである。
 
 ---
 
@@ -324,7 +328,7 @@ button(text="Save") {
 }
 ```
 
-ブロックが取るのは、短縮プロパティ（[§4.3.1](#_4-3-1-shorthand-properties)）、`strike`、レイアウトとサイズの prop（[§4.4](#_4-4-レイアウト)）、`style` ブロックである。どれもタイル自身に書いたときと同じく、アクティブなテーマとビューポートで解決する。タイルが同じ prop を持つときは、状態が続く間はブロックの側が勝つ。タイルの `style` のエントリに対しても同じである。`strike: false` と `weight: "normal"` は、同じようにタイルの `strike` と `weight` を打ち消す。`transition` のようにスタイルでない prop は報告する（[W0222](./errors.md#w0222-unread-prop-warning)）。タイルが描くものの大きさとして読む prop、つまり `icon` と `spinner` の `size` と `skeleton` の `h` も同じである。
+ブロックが取るのは、短縮プロパティ（[§4.3.1](#_4-3-1-shorthand-properties)）、`strike`、レイアウトとサイズの prop（[§4.4](#_4-4-レイアウト)）、`style` ブロック、`text` ではさらに `bold` と `italic` である。どれもタイル自身に書いたときと同じく、アクティブなテーマとビューポートで解決する。タイルが同じ prop を持つときは、状態が続く間はブロックの側が勝つ。タイルの `style` のエントリに対しても同じである。`strike: false`、`weight: "normal"`、`bold: false`、`italic: false` は、同じようにタイルのものを打ち消す。`transition` のようにスタイルでない prop は報告する（[W0222](./errors.md#w0222-unread-prop-warning)）。タイルが描くものの大きさとして読む prop、つまり `icon` と `spinner` の `size` と `skeleton` の `h` も同じである。
 
 | 状態 | 成り立つ間 | タイル |
 |---|---|---|
@@ -412,16 +416,31 @@ theme MyTheme = {
 
 | prop | 効果 |
 |---|---|
-| `transition: "fade"` | フェードイン/アウト |
-| `transition: "slide-up"` | 下からスライド |
-| `transition: "slide-down"` | 上からスライド |
-| `transition-duration: "fast"` / `"normal"` / `"slow"` | 速度 |
+| `transition: "fade"` | フェードインし、フェードアウトする |
+| `transition: "slide-up"` | 下からスライドして現れ、逆向きに消える |
+| `transition: "slide-down"` | 上からスライドして現れ、逆向きに消える |
+| `transition-duration: "fast"` / `"normal"` / `"slow"` | 片道の長さ。150ms、300ms（既定）、600ms |
 
-`when` で表示切替したタイルに自動適用される：
+`transition` はどのタイルにも書ける。タイルがページに現れるときに再生され、消えるときに逆向きに再生される:
 
 ```kumiki snippet
-when(modalOpen, Modal() {transition: "slide-up", transition-duration: "normal"})
+when(dialogOpen, Dialog() {transition: "slide-up", transition-duration: "normal"})
 ```
+
+`transition` を持つタイルは、`when`・`if`・`match`・`for` が描かなくなったときに退場する。再生が終わるまではページに残る:
+
+- **プログラムからはもう消えている。** `tile.unmount` は発火済みで、reducer にイベントは届かず、入力もフォーカスも受けない。支援技術は読み飛ばし、属していたフォームはそのフィールドを持たない。
+- **代わりに現れるものはすぐに配置され**、退場するタイルは元の位置で、その上に重なって再生される。代わりが無ければ、消えるまで自分の場所を占め続ける。表の行とセルは、代わりがあっても場所を占め続ける。
+- **退場の途中で戻ったタイルは 1 つだけ表示され**、そのとき見えていた状態から続きを再生する。
+- **`for` の行は、key が指す行として退場する**（[ランタイム §10.3.10](./runtime.md#_10-3-10-安定タイル-identity)）。レコードは見分けの付く文字を何も示さないので、行に自分の key が無ければ並び順で見分けられ、どの行を消しても最後の行が退場を再生する。key を与える: `for r in rows Row(r) {key: r.id.show, transition: "fade"}`。`transition` を持つのに key の無い行は [W0227](./errors.md#w0227-transition-without-key-warning) になる。
+- **`if` と `match` の分岐は**、どれかが `transition` を持つと、同じ組み込みタイルどうしでも別々のタイルになる。`Panel` の中に `transition` があれば、`if editing then Panel("Edit") else Panel("View")` では一方が退場し、もう一方が現れる。無ければ、文字だけが変わる 1 つのパネルである。
+- **ルートのページも同じように退場し**、別のルートのページが現れる。
+
+`transition` は、タイル自身のスタイルが決める見た目へ向かって現れ、その見た目から消える。`opacity: 0.5` のタイルは `0.5` までフェードインする。[`motion`](#_4-9-1-the-motion-definition) を併せ持つタイルと `spinner` では、両方のアニメーションが動く。
+
+退場を再生するのは、消えるタイル自身だけである。その中のタイルは一緒に消える。`open=` で閉じた `modal`・`drawer`・`popover` は木に残ったままその場で隠れる。退場を再生するには `when` に入れる。
+
+`prefers-reduced-motion: reduce` のとき、および `kumiki run` や `kumiki smoke` が使うようなアニメーションの無い DOM では、何も再生せずにすぐ消える。
 
 ### 4.9.1 `motion` 定義 {#_4-9-1-the-motion-definition}
 
@@ -477,3 +496,5 @@ app TodoApp
         favicon: "/favicon.ico"
     }
 ```
+
+自身の `title` を持つ `page` は、表示されている間その名前を文書に付ける（[標準ライブラリ §2.3.1](./stdlib.md#_2-3-1-構造要素)）。

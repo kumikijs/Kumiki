@@ -1,0 +1,23 @@
+{
+  "steps": [
+    {
+      "label": "the front page has no title of its own",
+      "expect": { "domIncludes": ["Welcome"], "noErrors": true }
+    },
+    {
+      "label": "the inbox counts what is unread, in the page and in its title",
+      "do": { "clickText": "Mail" },
+      "expect": { "domIncludes": ["Unread: 2"] }
+    },
+    {
+      "label": "and follows the count",
+      "do": { "clickText": "Read one" },
+      "expect": { "state": { "unread": 1 }, "domIncludes": ["Unread: 1"] }
+    },
+    {
+      "label": "the drafts take the title of the page around them",
+      "do": { "clickText": "Drafts" },
+      "expect": { "domIncludes": ["No drafts"], "noErrors": true }
+    }
+  ]
+}

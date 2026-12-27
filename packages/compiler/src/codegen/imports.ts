@@ -138,6 +138,7 @@ export function analyzeRuntimeUsage(
     listenPageEvents: reducers.some((r) => isPageEvent(r.on)),
     theming: given.themed,
     applyAppMeta: app.meta !== undefined,
+    titlePages: usedTiles.has("page") && usedProps.has("title"),
     reportRejectedBatch: gen.slots.some((s) => slotGate(s.type, gen) !== "none"),
     reconcileKeyed: usedProps.has("key"),
   };

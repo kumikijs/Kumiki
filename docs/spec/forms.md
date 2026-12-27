@@ -154,7 +154,7 @@ Do not write `onSubmit` on the form itself. For the submit handler, write `ui.su
 | `onInput` | reducer name | Called on the input event (more frequent than onChange) |
 | `placeholder` | `Text` | Placeholder (`input` / `textarea` / `select`) |
 | `disabled` | `Bool` | Disable |
-| `readonly` | `Bool` | Read-only (a control that has no read-only state, such as a `select`, ignores it) |
+| `readonly` | `Bool` | Read-only. A `button` and a `select` have no such state ([W0222](./errors.md#w0222-unread-prop-warning)), and a browser ignores it on a `check`, `radio`, `switch` and `slider` |
 | `required` | `Bool` | Required ([§5.3.2](#_5-3-2-required)) |
 | `auto-focus` | `Bool` | Focus when the control appears ([§5.3.3](#_5-3-3-auto-focus)) |
 | `auto-complete` | `Text` | `email` / `current-password` / `new-password` / `off`, etc. (every control but `button` and `editable`) |

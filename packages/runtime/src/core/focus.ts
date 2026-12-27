@@ -1,3 +1,5 @@
+import { LEAVING } from "./seats.ts";
+
 /** Where focus and the caret were inside a view before a pass that may rebuild its controls. */
 export type FocusSnapshot = {
   el: Element;
@@ -55,7 +57,8 @@ export function restoreFocus(snap: FocusSnapshot, view: HTMLElement): void {
       : snap.id
         ? view.querySelector(`#${CSS.escape(snap.id)}`)
         : null;
-  found ??= view.contains(snap.el) ? snap.el : elementAtPath(snap.path, view);
+  const kept = view.contains(snap.el) && !snap.el.closest(`[${LEAVING}]`);
+  found ??= kept ? snap.el : elementAtPath(snap.path, view);
   if (!found || !holdsFocusState(found)) return;
   const el = found as HTMLElement;
   el.focus();
@@ -67,13 +70,17 @@ export function restoreFocus(snap: FocusSnapshot, view: HTMLElement): void {
   }
 }
 
+/** The elements in `parent` but for those of tiles on their way out. */
+const standingIn = (parent: Element): Element[] =>
+  [...parent.children].filter((child) => !child.hasAttribute(LEAVING));
+
 export function domPath(el: Element, root: Element): number[] {
   const path: number[] = [];
   let cur: Element | null = el;
   while (cur && cur !== root) {
     const parent: Element | null = cur.parentElement;
     if (!parent) break;
-    path.unshift(Array.prototype.indexOf.call(parent.children, cur));
+    path.unshift(standingIn(parent).indexOf(cur));
     cur = parent;
   }
   return path;
@@ -83,7 +90,7 @@ export function elementAtPath(path: number[], root: Element): Element | null {
   let cur: Element | null = root;
   for (const idx of path) {
     if (!cur) return null;
-    cur = cur.children[idx] ?? null;
+    cur = standingIn(cur)[idx] ?? null;
   }
   return cur;
 }

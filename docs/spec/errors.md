@@ -1835,7 +1835,7 @@ A style prop names a token that does not exist, and CSS has no value of that spe
 tile Save = button(text="Save") {bg: "primry", style: {border-color: @colors.primry}}
 ```
 
-The first form is a [shorthand prop](./style.md#_4-3-1-shorthand-properties) that takes a token name: `bg`, `color`, `pad`, `pad-x`, `pad-y`, `gap`, `gap-x`, `gap-y`, `radius`, `shadow` and `size`. It is checked on a builtin and on a user tile's call site, on its own, in a [state's block](./style.md#_4-7-state-styles-hover-focus-etc) (`hover: {bg: "primry"}`) and at each breakpoint of a [responsive value](./style.md#_4-5-responsive). A shorthand passes a value that is no token on as CSS, so only a word is reported, and only one CSS does not read there: a named color (`"teal"`), a keyword the property takes (`gap: "normal"`), a keyword every property takes (`"inherit"`), and anything that is not a single word (`"#fff"`, `"4px 8px"`, `"var(--ink)"`) are not. An `icon`'s and a `spinner`'s `size` is their own scale and is not checked. The second form is an [`@` reference](./style.md#_4-3-token-references), which never means CSS, so every one that resolves to nothing is reported.
+The first form is a [shorthand prop](./style.md#_4-3-1-shorthand-properties) that takes a token name: `bg`, `color`, `pad`, `pad-x`, `pad-y`, `gap`, `gap-x`, `gap-y`, `radius`, `shadow`, `size` and `weight`. It is checked on a builtin and on a user tile's call site, on its own, in a [state's block](./style.md#_4-7-state-styles-hover-focus-etc) (`hover: {bg: "primry"}`) and at each breakpoint of a [responsive value](./style.md#_4-5-responsive). A shorthand passes a value that is no token on as CSS, so only a word is reported, and only one CSS does not read there: a named color (`"teal"`), a keyword the property takes (`gap: "normal"`), a keyword every property takes (`"inherit"`), and anything that is not a single word (`"#fff"`, `"4px 8px"`, `"var(--ink)"`) are not. An `icon`'s and a `spinner`'s `size` is their own scale and is not checked. The second form is an [`@` reference](./style.md#_4-3-token-references), which never means CSS, so every one that resolves to nothing is reported.
 
 A token exists where the theme the app renders with declares it, or where it is one of the built-in defaults: the theme `app.theme` names, any of the program's themes where it names a slot, and the first one declared where the clause is left out. Only a name written as a literal is checked, a branch of an `if` or a `match` included. A computed one (`color: tone`) is not.
 
@@ -2182,6 +2182,24 @@ A `motion` is missing its `keyframes` record, or the keyframes lack a `from` / `
 > `motion "<name>" keyframes must include a "to" record`
 
 **Fix**: Provide `keyframes: {from: {…}, to: {…}}`.
+
+### W0227 `transition-without-key` (warning)
+
+The rows of a `for` have a `transition`, and only their order tells them apart.
+
+> `The rows of this "for" have a transition and no key, so they are told apart by their order: whichever is removed, the last one plays out. Give the row a key of its own, such as {key: <bind>.id.show} (see docs/spec/style.md)`
+
+```kumiki
+tile Todos = column(for t in todos card(text(t.title)) {transition: "fade"})
+```
+
+A loop gives each row a key made of what its element shows ([Runtime §10.3.10](./runtime.md#_10-3-10-stable-tile-identity)). A record, a `Map`, a `Set` and a variant's payload show nothing, so rows that differ only there are the first, the second and the third one. Remove the first of three and the two that are left take the first two elements: the text moves up, and the third element fades out ([Style §4.9](./style.md#_4-9-animation)).
+
+It is reported at the `for`, where the `transition` is on the row itself: on the call the `for` renders, on a branch of a `when`, an `if` or a `match` there, or on the root of the user tile that is called. An element that shows all of itself, such as a `Text`, an `Int` or a variant with no payload, needs no key. A list written out in the `for` is not reported, since no row of it is ever removed.
+
+It is a warning, because the rows are right once the transition has ended.
+
+**Fix**: Give the row a key that stays with its element: `{key: t.id.show, transition: "fade"}`.
 
 ## E06xx — reducer Write Rules
 

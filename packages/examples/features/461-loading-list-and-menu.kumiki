@@ -1,0 +1,45 @@
+# Feature: what `skeleton` `kind`, `scroll` `direction` / `max-height` and `popover` `placement` draw.
+#
+# A `skeleton` stands in for what is loading: a line of `text`, a `circle`, or a `box`, the default.
+# `h` is its height, and a circle is as wide as it is high.
+#
+# A `scroll` scrolls both ways, or one way with `direction`. `max-height` is where it starts to.
+#
+# A `popover` with a `placement` stands on that side of the tile it is written in, over what is there.
+# Without one it takes its place among its siblings.
+
+type Track = {title: Text, length: Text}
+
+slot loading : Bool = true
+slot menuOpen : Bool = false
+slot tracks : List(Track) = []
+
+reducer load on=ui.click(LoadBtn)
+    do= tracks := [{title: "Intro", length: "1:02"}, {title: "Coda", length: "4:40"}]
+        loading := false
+reducer toggleMenu on=ui.click(MenuBtn) do= menuOpen := not menuOpen
+reducer clear on=ui.click(ClearBtn)
+    do= tracks := []
+        menuOpen := false
+
+tile LoadBtn = button(text="Load")
+tile MenuBtn = button(text="More")
+tile ClearBtn = button(text="Clear")
+
+tile Menu = box(MenuBtn, popover(ClearBtn, open=menuOpen, placement="bottom") {id: "menu"}) {w: 80}
+
+tile Waiting = row(
+                   skeleton(kind="circle", h=32),
+                   column(skeleton(kind="text", w=160), skeleton(kind="text", w=96)) {gap: "xs"})
+               {gap: "sm", id: "waiting"}
+
+tile Tracks = scroll(
+                  column(for t in tracks text(t.title + " " + t.length) {key: t.title}) {gap: "xs"},
+                  direction="vertical", max-height=120)
+
+tile App = column(row(LoadBtn, Menu) {gap: "sm"}, if loading then Waiting else Tracks) {gap: "md"}
+
+app LoadingListAndMenu
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

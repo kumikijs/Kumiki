@@ -43,15 +43,6 @@ function baseDecls(node: TileNode): StyleDecl[] {
       return [["overflow", "auto"]];
     case "fieldset":
       return [...FIELDSET_RESET];
-    case "skeleton": {
-      const h = node.props?.h;
-      return [
-        ["background", "#eee"],
-        ["border-radius", "8px"],
-        ["min-height", "60px"],
-        ...(typeof h === "number" ? ([["height", `${h}px`]] as StyleDecl[]) : []),
-      ];
-    }
     case "spinner": {
       const size = node.props?.size;
       const token =
@@ -138,11 +129,39 @@ export function overlayLayerStyle(align: string): string {
   return decls.map(([k, v]) => `${k}: ${v}`).join("; ");
 }
 
+const CLOSED_BY: Readonly<Record<string, string>> = { "(": ")", "[": "]", "{": "}" };
+
+// A quoted string, an unquoted `url(…)`, the opening of one that is malformed, or one character.
+const VALUE_PIECE =
+  /"[^"]*"|'[^']*'|(?<![\w-])url\(\s*(?:[^\s"'()][^"'()]*)?\)|(?<![\w-])url\((?=\s*[^\s"'])|[\s\S]/gi;
+
+/**
+ * Whether `value`, written into a `style` attribute, stays the value of its one declaration: a
+ * text the program does not control may be in it. A comment and an escape are refused with what
+ * would end it, since no value needs one.
+ */
+function isOneValue(value: string): boolean {
+  if (/\\|\/\*|[\n\r\f]/.test(value)) return false;
+  const open: string[] = [];
+  for (const [piece] of value.matchAll(VALUE_PIECE)) {
+    if (piece.length > 1) {
+      if (piece.endsWith("(")) return false;
+    } else if (piece in CLOSED_BY) open.push(CLOSED_BY[piece] as string);
+    else if (/[)\]}]/.test(piece)) {
+      if (open.pop() !== piece) return false;
+    } else if (/["']/.test(piece)) return false;
+    else if (/[;!]/.test(piece) && open.length === 0) return false;
+  }
+  return open.length === 0;
+}
+
+const isPropertyName = (name: string): boolean => /^(--[\w-]+|-?[a-z][a-z-]*)$/i.test(name);
+
 export function styleAttr(node: TileNode): string | undefined {
   const decls = [
     ...baseDecls(node),
     ...propStyleDecls((node as { props?: TileProps }).props, pickBaseValue, node.kind),
-  ];
+  ].filter(([name, value]) => isPropertyName(name) && isOneValue(value));
   if (decls.length === 0) return undefined;
   return decls.map(([k, v]) => `${k}: ${v}`).join("; ");
 }

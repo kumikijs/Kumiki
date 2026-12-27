@@ -65,6 +65,11 @@ function check(el: HTMLElement, claim: Claim): void {
 
 /** Rows whose claim holds on the client and on the server alike. */
 const BOTH_PATHS: Row[] = [
+  {
+    name: "justify names every way the free space is shared out",
+    tile: 'row(text("x")) {justify: "evenly"}',
+    claim: { style: { "justify-content": "space-evenly" } },
+  },
   // --- common props ---
   {
     name: "class lands on the element",
@@ -157,6 +162,46 @@ const BOTH_PATHS: Row[] = [
     name: "aspect is a ratio",
     tile: 'column(text("x")) {aspect: "16/9"}',
     claim: { style: { "aspect-ratio": "16 / 9" } },
+  },
+  {
+    name: "a scroll goes both ways unless it is told one",
+    tile: 'scroll(text("x"))',
+    claim: { style: { overflow: "auto" } },
+  },
+  {
+    name: "a vertical scroll does not go sideways",
+    tile: 'scroll(text("x"), direction="vertical", max-height=120)',
+    claim: { style: { overflow: "hidden auto", "max-height": "120px" } },
+  },
+  {
+    name: "a horizontal scroll goes sideways alone",
+    tile: 'scroll(text("x"), direction="horizontal", max-height="50vh")',
+    claim: { style: { overflow: "auto hidden", "max-height": "50vh" } },
+  },
+  {
+    name: "a skeleton is a box of its own least height, or of the height it is given",
+    tile: "column(skeleton(), skeleton(h=20))",
+    claim: { at: ":nth-child(2)", style: { height: "20px", "min-height": "" } },
+  },
+  {
+    name: "a skeleton of text is a line high",
+    tile: 'skeleton(kind="text", w=120)',
+    claim: { style: { height: "1em", width: "120px", "border-radius": "4px" } },
+  },
+  {
+    name: "a skeleton circle is as wide as it is high",
+    tile: 'skeleton(kind="circle", h=32)',
+    claim: { style: { height: "32px", width: "32px", "border-radius": "50%" } },
+  },
+  {
+    name: "a skeleton is as high as a length written in a unit",
+    tile: 'skeleton(kind="circle", h="3rem")',
+    claim: { style: { height: "3rem", width: "3rem" } },
+  },
+  {
+    name: "a popover carries its placement",
+    tile: 'popover(text("x"), placement="top")',
+    claim: { attrs: { "data-placement": "top" } },
   },
   {
     name: "wrap is a boolean, not a token",

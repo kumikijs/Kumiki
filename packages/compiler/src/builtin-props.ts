@@ -61,8 +61,13 @@ type BuiltinPropRow = {
  * and the tiles it is a prop of. The ones every tile takes are {@link COMMON_PROPS}.
  */
 export const BUILTIN_PROP_ROWS = [
-  { props: ["disabled", "readonly"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "props" },
-  { props: ["auto-focus"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "props" },
+  { props: ["disabled", "auto-focus"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "props" },
+  {
+    props: ["readonly"],
+    type: "Bool",
+    tiles: ["input", "textarea", "check", "radio", "slider", "switch", "editable"],
+    readFrom: "props",
+  },
   { props: ["required"], type: "Bool", tiles: REQUIRABLE, readFrom: "props" },
   {
     props: ["placeholder"],
@@ -112,7 +117,7 @@ export const BUILTIN_PROP_ROWS = [
   },
   { props: ["to", "prefetch", "prefetch-args"], tiles: ["link"], readFrom: "call" },
   { props: ["lang"], tiles: ["code"], readFrom: "call" },
-  { props: ["bold", "italic"], tiles: ["text"], readFrom: "props" },
+  { props: ["bold", "italic"], type: "Bool", tiles: ["text"], readFrom: "props" },
   { props: ["for"], tiles: ["label"], readFrom: "props" },
   { props: ["legend"], tiles: ["fieldset"], readFrom: "props" },
   { props: ["field"], tiles: ["error"], readFrom: "call" },
@@ -122,7 +127,6 @@ export const BUILTIN_PROP_ROWS = [
   { props: ["side"], tiles: ["drawer"], readFrom: "call" },
   { props: ["placement"], tiles: ["tooltip", "popover"], readFrom: "call" },
   { props: ["kind"], tiles: ["toast"], readFrom: "call" },
-  { props: ["duration"], tiles: ["toast"], readFrom: "call" },
   { props: ["summary"], tiles: ["details"], readFrom: "call" },
   { props: ["kind"], tiles: ["skeleton"], readFrom: "props" },
   { props: ["cols", "rows"], tiles: ["grid"], readFrom: "props" },
@@ -243,6 +247,7 @@ const DRAWN_SIZE: ReadonlyMap<string, string> = new Map([
 /** Whether a state's block on the builtin `tile` reads `prop`, spelt with a `-` or a `_`. */
 export function isStateStyleProp(tile: string, prop: string): boolean {
   const kebab = prop.replaceAll("_", "-");
+  if (kebab === "bold" || kebab === "italic") return tile === "text";
   return STYLE_PROPS.has(kebab) && DRAWN_SIZE.get(tile) !== kebab;
 }
 

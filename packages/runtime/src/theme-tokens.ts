@@ -4,7 +4,13 @@
 type TokenTree = { [k: string]: string | number | TokenTree };
 
 /** A part of a theme whose entries a shorthand prop names. */
-export type TokenSection = "colors" | "spacing" | "radius" | "shadow" | "typography.size";
+export type TokenSection =
+  | "colors"
+  | "spacing"
+  | "radius"
+  | "shadow"
+  | "typography.size"
+  | "typography.weight";
 
 const DEFAULT_TOKENS = {
   colors: {
@@ -37,11 +43,17 @@ const DEFAULT_TOKENS = {
   },
   typography: {
     size: {
+      xs: "12px",
       sm: "14px",
       md: "16px",
       lg: "20px",
       xl: "28px",
       xxl: "40px",
+    },
+    weight: {
+      normal: "400",
+      medium: "500",
+      bold: "700",
     },
   },
 } satisfies TokenTree;
@@ -59,8 +71,8 @@ function entryAt(
 }
 
 /**
- * The CSS value `theme` holds at `path`: a string as written, a number as pixels when
- * `numbers` allows it, and `undefined` for anything else or nothing.
+ * The CSS value `theme` holds at `path`: a string as written, a number as pixels, or as it is where
+ * it is a font weight, when `numbers` allows it, and `undefined` for anything else or nothing.
  */
 export function valueAt(
   theme: TokenTree | null,
@@ -69,7 +81,8 @@ export function valueAt(
 ): string | undefined {
   const entry = entryAt(theme, path);
   if (typeof entry === "string") return entry;
-  return numbers && typeof entry === "number" ? `${entry}px` : undefined;
+  if (!numbers || typeof entry !== "number") return undefined;
+  return path[0] === "typography" && path[1] === "weight" ? String(entry) : `${entry}px`;
 }
 
 /** The CSS value of the token a shorthand prop names, the built-in one where `theme` has none. */
@@ -97,7 +110,9 @@ export function tokenRefValue(
   group: string,
   path: readonly string[],
 ): string | undefined {
-  const section = group === "typography" && path[0] === "size" ? [group, "size"] : [group];
+  const [scale] = path;
+  const section =
+    group === "typography" && (scale === "size" || scale === "weight") ? [group, scale] : [group];
   return (
     valueAt(theme, [group, ...path]) ?? entryValue(theme, section, path[path.length - 1] ?? "")
   );

@@ -125,10 +125,14 @@ export function tileNamedAt<D>(
   const v = arg.value;
   if (arg.name !== undefined || !positionalIsTile(callee)) return undefined;
   if (isTileExpr(v)) return undefined;
-  const call = asTileCall(v);
+  const call = callsWritten.get(v) ?? asTileCall(v);
+  if (call) callsWritten.set(v, call);
   const def = call && tileNamed(call.name);
   return call && def !== undefined ? { call, def } : undefined;
 }
+
+/** One call to one expression, so that what is said of the call holds wherever it is read again. */
+const callsWritten = new WeakMap<Expr, TileExpr & { kind: "TileCall" }>();
 
 function asTileCall(v: Expr): (TileExpr & { kind: "TileCall" }) | undefined {
   const call = (name: string, args: readonly Expr[]): TileExpr & { kind: "TileCall" } => ({
@@ -242,6 +246,7 @@ export const CORE_PARTS = {
   listenPageEvents: "page-events",
   theming: "core",
   applyAppMeta: "core",
+  titlePages: "core",
   reportRejectedBatch: "core",
   reconcileKeyed: "core",
 } as const;

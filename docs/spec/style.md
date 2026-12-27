@@ -69,6 +69,8 @@ A `breakpoints` width is a minimum viewport width in `px`, `rem` or `em` (`"640p
 
 A `spacing` token is a length, a `radius` token a corner radius and a `typography.size` token a font size, and a number is px when a prop or an `@` reference names it (`nudge: 4`, `soft: 4`, `fine: 11`). `pad`, `pad-x`, `pad-y`, `gap`, `gap-x` and `gap-y` resolve a spacing token's name, `radius` a radius token's and `size` a font size token's ([§4.3.1](#_4-3-1-shorthand-properties)), and a `style` block reads any of them as `@spacing.<key>`, `@radius.<key>` or `@typography.size.<key>` ([§4.3](#_4-3-token-references)). A number in those three sections and a bare breakpoint number are 0 or more: `flush: 0` is no padding, `square: 0` rounds nothing, and `md: 0` matches at every width. A negative length belongs in the tile's own `style` block (`style: {margin-top: -4}`), not in a token: a browser drops `padding: -4px`, `border-radius: -4px` and `font-size: -4px`, so `pad`, `gap`, `radius` and `size` would drop it. A negative width is not a breakpoint, though it still takes the default's place under its key: `md: -500` leaves the theme with no `md` at all. Each is [E0239](./errors.md#e0239-negative-theme-length), reported at the number.
 
+A `typography.weight` token is a font weight, which `weight` resolves by name, and a number there is the weight itself, not a length (`heavy: 900`).
+
 ### 4.2.1 Syntax
 
 ```
@@ -111,7 +113,7 @@ tile Card = box(
             }
 ```
 
-`@colors.surface` is resolved from the theme. It is automatically re-rendered when the theme is switched. A key the active theme leaves out takes the same built-in default as the matching shorthand prop ([§4.3.1](#_4-3-1-shorthand-properties)): `@radius.md` resolves as `radius: "md"` does and `@shadow.sm` as `shadow: "sm"` does, and likewise `@spacing` as `pad`, `@colors` as `bg` and `@typography.size` as `size`.
+`@colors.surface` is resolved from the theme. It is automatically re-rendered when the theme is switched. A key the active theme leaves out takes the same built-in default as the matching shorthand prop ([§4.3.1](#_4-3-1-shorthand-properties)): `@radius.md` resolves as `radius: "md"` does and `@shadow.sm` as `shadow: "sm"` does, and likewise `@spacing` as `pad`, `@colors` as `bg`, `@typography.size` as `size` and `@typography.weight` as `weight`.
 
 ### 4.3.1 Shorthand Properties
 
@@ -144,7 +146,9 @@ tile Card = box(
 
 This dramatically reduces token consumption in the UI an AI writes.
 
-A value that is no token's name is passed on as CSS, so `bg: "#fff"` and `color: "teal"` are colors. A word that is neither, such as `bg: "primry"`, is dropped by the browser, and `check` warns of it ([W0224](./errors.md#w0224-unknown-style-token-warning)).
+`weight` has a built-in `normal`, `medium` and `bold`. On a `text`, `bold: true` is `weight: "bold"`, the theme's own where it sets one, unless a `weight` is written beside it, and `italic: true` slants it.
+
+A value that is no token's name is passed on as CSS, so `bg: "#fff"` and `color: "teal"` are colors, and `weight: "650"` or `weight: 650` is a font weight. A word that is neither, such as `bg: "primry"`, is dropped by the browser, and `check` warns of it ([W0224](./errors.md#w0224-unknown-style-token-warning)). The property is then as if the prop were not written, also where a readable value stood in the render before. A served page leaves out a value that would not stay the value of its one property, such as a computed `"400; position: fixed"`, as a browser refuses it when the page is mounted.
 
 ---
 
@@ -324,7 +328,7 @@ button(text="Save") {
 }
 ```
 
-The block takes the shorthands ([§4.3.1](#_4-3-1-shorthand-properties)), `strike`, the layout and sizing props ([§4.4](#_4-4-layout)) and a `style` block. Each is read as it is on the tile itself, by the active theme and the viewport, and one the tile also has gives way while the state holds, a `style` entry of the tile's included. `strike: false` and `weight: "normal"` undo the tile's `strike` and `weight` that way. A prop that is no style, such as `transition`, is reported ([W0222](./errors.md#w0222-unread-prop-warning)). So is the prop a tile reads as the size of what it draws: `size` on an `icon` or a `spinner`, `h` on a `skeleton`.
+The block takes the shorthands ([§4.3.1](#_4-3-1-shorthand-properties)), `strike`, the layout and sizing props ([§4.4](#_4-4-layout)) and a `style` block, and on a `text` its `bold` and `italic`. Each is read as it is on the tile itself, by the active theme and the viewport, and one the tile also has gives way while the state holds, a `style` entry of the tile's included. `strike: false`, `weight: "normal"`, `bold: false` and `italic: false` undo what the tile has that way. A prop that is no style, such as `transition`, is reported ([W0222](./errors.md#w0222-unread-prop-warning)). So is the prop a tile reads as the size of what it draws: `size` on an `icon` or a `spinner`, `h` on a `skeleton`.
 
 | State | Holds while | Tiles |
 |---|---|---|
@@ -412,16 +416,31 @@ The fail-soft `[name]` placeholder is the right default for AI-first authoring, 
 
 | prop | Effect |
 |---|---|
-| `transition: "fade"` | Fade in/out |
-| `transition: "slide-up"` | Slide from the bottom |
-| `transition: "slide-down"` | Slide from the top |
-| `transition-duration: "fast"` / `"normal"` / `"slow"` | Speed |
+| `transition: "fade"` | Fades in, and out |
+| `transition: "slide-up"` | Slides in from the bottom, and back out |
+| `transition: "slide-down"` | Slides in from the top, and back out |
+| `transition-duration: "fast"` / `"normal"` / `"slow"` | How long each way takes: 150ms, 300ms (the default) or 600ms |
 
-Applied automatically to tiles whose visibility is toggled with `when`:
+Any tile takes a `transition`. It plays as the tile comes onto the page, and backwards as the tile leaves:
 
 ```kumiki snippet
-when(modalOpen, Modal() {transition: "slide-up", transition-duration: "normal"})
+when(dialogOpen, Dialog() {transition: "slide-up", transition-duration: "normal"})
 ```
+
+A tile with a `transition` leaves where a `when`, an `if`, a `match` or a `for` no longer renders it. It stays on the page until it has played out:
+
+- **It is gone to the program.** `tile.unmount` has fired, no reducer hears from it, it takes no input and no focus, assistive technology passes over it, and a form it stood in no longer has its fields.
+- **What takes its place is laid out at once**, and the leaving tile plays out over it, where it was. Where nothing takes its place it keeps its room until it is gone, and so does a row or a cell of a table either way.
+- **One that comes back meanwhile is there once**, and goes on from what it still showed.
+- **A row of a `for` leaves as the row its key names** ([Runtime §10.3.10](./runtime.md#_10-3-10-stable-tile-identity)). Records show nothing that tells them apart, so without a key of their own the rows are known by their order, and the last one plays out whichever is removed. Give them one: `for r in rows Row(r) {key: r.id.show, transition: "fade"}`. A row with a `transition` and no such key is [W0227](./errors.md#w0227-transition-without-key-warning).
+- **The branches of an `if` or a `match` are tiles of their own** once one of them has a `transition`, also where they are the same builtin. In `if editing then Panel("Edit") else Panel("View")`, with a `transition` in `Panel`, one panel leaves and the other comes in. Without one, they are a single panel whose text changes.
+- **The page of a route leaves the same way**, as the page of another route comes in.
+
+A `transition` starts from, and ends at, the look the tile's own style gives it: a tile with `opacity: 0.5` fades in to `0.5`. Beside a [`motion`](#_4-9-1-the-motion-definition), or on a `spinner`, both animations run.
+
+Only the tile that leaves plays out: a tile inside it goes with it. A `modal`, `drawer` or `popover` that its `open=` closes stays in the tree and is hidden at once, so put it in a `when` to have it play out.
+
+With `prefers-reduced-motion: reduce`, and in a DOM without animations such as the one `kumiki run` and `kumiki smoke` use, nothing plays and the tile leaves at once.
 
 ### 4.9.1 The `motion` definition
 
@@ -477,3 +496,5 @@ app TodoApp
         favicon: "/favicon.ico"
     }
 ```
+
+A `page` with a `title` of its own names the document while it is shown ([Standard Library §2.3.1](./stdlib.md#_2-3-1-structural-elements)).

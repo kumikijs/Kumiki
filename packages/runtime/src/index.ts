@@ -11,6 +11,7 @@ import {
   type TilePatchers,
   type TileRenderers,
   theming,
+  titlePages,
 } from "./core.ts";
 import { startEffects } from "./effects.ts";
 import { installConfirm } from "./effects-confirm.ts";
@@ -289,6 +290,7 @@ const coreParts: CoreParts = {
   applyStateStyles,
   theming,
   applyAppMeta,
+  titlePages,
   reportRejectedBatch,
   reconcileKeyed,
   listenPageEvents,

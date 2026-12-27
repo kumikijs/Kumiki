@@ -12,6 +12,7 @@ import {
   type MountedApp,
   NONE,
   type ParsedRoute,
+  pageTitle,
   panicInfo,
   type RedirectEntry,
   type RoutingImpl,
@@ -57,6 +58,11 @@ export type RenderedSnapshot = {
 
 export type RenderToStringResult = {
   html: string;
+  /**
+   * What the page is called: the `title` of the `page` served, or else of `app.meta`. It is the
+   * text as it reads, which the host escapes for the `<title>` it writes it into.
+   */
+  title: string | undefined;
   snapshot: RenderedSnapshot;
   bootstrapEpisode: Episode;
 };
@@ -163,10 +169,14 @@ export async function renderToString(
     );
     // Before `endTrigger`: the render is the bootstrap chain's last step, so a
     // panic an `error-boundary` catches in it lands on that episode.
-    const html = withRenderingApp(
+    const { html, title } = withRenderingApp(
       app,
       (e, site) => recordRenderPanic(logger, e, site, true).episodeId,
-      () => underItsBase(app, base, () => renderTileToString(pickRootTile(app, live))),
+      () =>
+        underItsBase(app, base, () => {
+          const tree = pickRootTile(app, live);
+          return { html: renderTileToString(tree), title: pageTitle(app, tree) };
+        }),
     );
     logger.endTrigger();
 
@@ -191,7 +201,7 @@ export async function renderToString(
       bootstrap,
       renderedAt: now(),
     };
-    return { html, snapshot, bootstrapEpisode: bootstrap };
+    return { html, title, snapshot, bootstrapEpisode: bootstrap };
   } finally {
     seedSlotDefaults(live, app.slots);
   }
