@@ -52,6 +52,7 @@ import {
   checkErrorField,
   checkInputBindType,
   checkInputLimits,
+  checkRequiredRadio,
   checkSecondSpelling,
   checkToggleBind,
   tileAsErrorField,
@@ -805,6 +806,7 @@ function checkTileCall(
   checkToggleBind(t, sym, errors, ctx);
   checkSelectBind(t, sym, errors, ctx);
   checkSecondSpelling(t, errors, ctx);
+  checkRequiredRadio(t, errors, ctx);
   checkInputBindType(t, sym, errors, ctx);
   checkInputLimits(t, sym, errors, ctx);
   if (t.name === "input") {

@@ -1816,6 +1816,24 @@ It is a warning, because the program runs and only the declaration is lost.
 
 **Fix**: Correct the name, declare the token in the theme, or write the CSS value.
 
+### W0226 `required-radio-without-group` (warning)
+
+A `radio` is `required` and has neither a `group` nor the `name` that spells one.
+
+> `"required" on radio() is not enforced without group= — the browser asks a group for its choice, and this radio is in none. Give every radio of the set the same group= (see docs/spec/forms.md)`
+
+```kumiki fragment
+column(
+    radio(bind=plan, value="free", required=true) {label: "Free"},
+    radio(bind=plan, value="pro") {label: "Pro"})
+```
+
+draws the two as one choice, because both bind `plan`, and submits with neither chosen. A browser holds a form back for a group of radios, which is the set that shares a `name` ([Forms §5.5.2](./forms.md#_5-5-2-radio)), and a radio in no group is not asked about. The `bind` does not make one: one slot may be shown by two sets of radios on a page, and within one group only one radio is checked.
+
+`required=false` is not reported, and neither is a radio in the `expect` of a `tile-test`, which names only the props it checks.
+
+**Fix**: Write the same `group` on every radio of the set.
+
 ### E0231 `reserved-type-name`
 
 A `type` is declared under a name that already means a type in every program. Reported at the declaration, once per declaration. The reserved names are the checker's own tables, in three groups, and the message names the group:

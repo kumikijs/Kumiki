@@ -188,7 +188,7 @@ input(bind=phone, type="tel", pattern="[0-9\\-]+")
 |---|---|
 | `input`、`textarea` | テキストがない。`type="file"` ではファイルがない |
 | `check`、`switch` | オフである |
-| `radio` | 同じ `group` の radio がどれも選ばれていない。`required` はグループの 1 つに書けば足りる |
+| `radio` | 同じ `group` の radio がどれも選ばれていない。`required` はグループの 1 つに書けば足りる。グループに入っていない radio は確かめられない（[W0226](./errors.md#w0226-required-radio-without-group-warning)） |
 | `select` | `placeholder` を表示している。値を持つ option がないときは常にそうなる |
 
 `placeholder` なしで書いた `select` は必ずいずれかの option を表示するので、空にはならない。残りのコントロールには、ブラウザが見つけられる空の状態がない。`slider` は常に数値を持ち、`button` と `editable` は HTML の検証の対象ではない。それらに書いた `required` は、何にも読まれない prop として報告される（[W0222](./errors.md#w0222-unread-prop-warning)）。

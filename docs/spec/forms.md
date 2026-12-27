@@ -188,7 +188,7 @@ A form with no `novalidate=true` does not submit while a `required` control in i
 |---|---|
 | `input`, `textarea` | it holds no text, or no file for `type="file"` |
 | `check`, `switch` | it is off |
-| `radio` | no radio of its `group` is chosen; one `required` radio is enough for the group |
+| `radio` | no radio of its `group` is chosen; one `required` radio is enough for the group, and one in no group is never asked about ([W0226](./errors.md#w0226-required-radio-without-group-warning)) |
 | `select` | it shows its `placeholder`, which it does whenever no option has its value |
 
 A `select` written without a `placeholder` always shows one of its options, so it is never empty. The other controls have no empty state for the browser to find: `slider` always has a number, and HTML validates neither a `button` nor an `editable`. A `required` written on one of those is reported as a prop nothing reads ([W0222](./errors.md#w0222-unread-prop-warning)).

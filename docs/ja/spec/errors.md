@@ -1774,6 +1774,24 @@ tile Save = button(text="Save") {bg: "primry", style: {border-color: @colors.pri
 
 **修正**：名前を直すか、テーマでトークンを宣言するか、CSS の値を書く。
 
+### W0226 `required-radio-without-group` (warning)
+
+`required` の `radio` に、`group` も、その別の書き方である `name` もない。
+
+> `"required" on radio() is not enforced without group= — the browser asks a group for its choice, and this radio is in none. Give every radio of the set the same group= (see docs/spec/forms.md)`
+
+```kumiki fragment
+column(
+    radio(bind=plan, value="free", required=true) {label: "Free"},
+    radio(bind=plan, value="pro") {label: "Pro"})
+```
+
+は、どちらも `plan` に bind しているので 1 つの選択として描画されるが、どちらも選ばれていなくても送信される。ブラウザが送信を止めるのは radio のグループ、つまり同じ `name` を持つ組に対してであり（[フォーム §5.5.2](./forms.md#_5-5-2-radio)）、グループに入っていない radio は確かめられない。`bind` はグループを作らない。1 つのスロットをページ上の 2 組の radio が表示することもあり、1 つのグループの中で選ばれる radio は 1 つだけだからである。
+
+`required=false` は報告しない。`tile-test` の `expect` に書いた radio も、確かめる prop だけを書くものなので報告しない。
+
+**修正**：組のすべての radio に同じ `group` を書く。
+
 ### E0231 `reserved-type-name`
 
 どのプログラムでもすでに型を意味している名前で `type` を宣言している。宣言の位置で、宣言ごとに 1 件報告する。予約された名前は型検査器自身の表であり、3 つのグループに分かれる。メッセージはグループを名指す：

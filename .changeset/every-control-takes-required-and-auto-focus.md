@@ -10,5 +10,6 @@
 - An `input` bound to a `Float` accepts any number unless it gives its own `step`. Before, the browser refused one that is not whole.
 - A `slider` follows its slot while it holds the focus, and stays under the pointer only while it is dragged.
 - A `select` shows its `placeholder` whenever none of its options has its value.
+- `kumiki check` warns (W0226) about a `required` `radio` with no `group`, which no browser asks about.
 - `kumiki check` reports `required`, `placeholder` and `auto-complete` as unread (W0222) on a control that has no use for them.
 - A host renderer reads `required` and `auto-focus` of an `input` from the node's `props` (`required`, `auto_focus`), as it does for the other controls. The node's own `required` and `autoFocus` are gone.
