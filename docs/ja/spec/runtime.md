@@ -1116,7 +1116,7 @@ snapshot エンベロープはバージョンを持ち、自身の形を自身�
 
 ### 10.6.2 Hydration
 
-hydration の手順は、決まった順に同期で進む。クライアントがコールドに起動するのは、snapshot が別のバージョンのものであるとき（下記）だけである。手順のどれかが throw してもコールドな起動はしない：throw は、どのマウントとも同じく、`hydrate`（または `hydrate: true` を渡した `mount`）の呼び出し元に届く（[ライフサイクル §7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount)）。アプリが始まる前の throw は配信されたマークアップをそのまま残し、始まった後の throw はアプリを dispose してターゲットを空にする。
+hydration の手順は、決まった順に同期で進む。クライアントがコールドに起動するのは、snapshot が別のバージョンのものであるとき（下記）だけである。手順のどれかが throw してもコールドな起動はしない：throw は、どのマウントとも同じく、`hydrate`（または `hydrate: true` を渡した `mount`）の呼び出し元に届く（[ライフサイクル §7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount)）。ブートストラップエピソードを渡さずに拒否された hydration のように、snapshot を slot に反映するところまでの throw は、配信されたマークアップをそのまま残す。それより後、つまりブートストラップエピソードをエピソードロガーに取り込むところからの throw は、`app.start` が発火したかどうかによらず、アプリを dispose してターゲットを空にする。
 
 - クライアント JS が起動
 - 初期 slot snapshot を読み込んで signal graph に反映。反映するのはアプリが宣言した slot と同じ名前の entry だけで、ほかの entry は読み飛ばす：このバージョンのアプリが宣言していない名前（別のバージョンを動かすサーバーが送ったものなど）も、`toString`・`constructor`・`__proto__` のようにどのオブジェクトも継承している名前も同じである。アプリがそうした名前で宣言した slot は、ほかの slot と同じく entry を受け取る。`volatile` な slot は宣言した既定値のままである：サーバーはそれを書かず、このバージョンのアプリが `volatile` と宣言した slot と同じ名前の entry（その slot を `volatile` と宣言しないバージョンを動かすサーバーが送ったものなど）も読み飛ばす

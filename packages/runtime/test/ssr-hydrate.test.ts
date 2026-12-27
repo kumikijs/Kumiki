@@ -442,6 +442,35 @@ describe("hydrate", () => {
     expect(() => mount(makeApp(), target, { hydrate: true })).toThrow(/bootstrapEpisode/);
   });
 
+  const REFUSED = new Error("refused");
+  const refuse = () => {
+    throw REFUSED;
+  };
+  it.each<[string, string, Partial<MountOptions>, boolean]>([
+    ["installing the builtins", "leaves the served markup", { builtins: [refuse] }, true],
+    [
+      "taking in the bootstrap episode",
+      "empties the target",
+      { episodeLogger: createEpisodeLogger({ onCommit: refuse }) },
+      false,
+    ],
+  ])("a throw %s %s, with no app.start fired", async (_, __, options, kept) => {
+    const started: string[] = [];
+    const app = userApp([
+      lifecycleReducer("app.start", (s) => {
+        started.push("app.start");
+        return { slots: s, emits: [] };
+      }),
+    ]);
+    const rendered = await serverRendered(app);
+    target.innerHTML = rendered.html;
+    const served = target.innerHTML;
+
+    expect(thrownBy(() => hydrate(app, target, rendered, options))).toBe(REFUSED);
+    expect(target.innerHTML).toBe(kept ? served : "");
+    expect(started).toEqual([]);
+  });
+
   it("replaces an SSR-prefilled DOM root instead of appending a second tree", async () => {
     const app = makeApp();
     const rendered = await serverRendered(app);
