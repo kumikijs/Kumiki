@@ -125,6 +125,9 @@ export function analyzeRuntimeUsage(
     trackTileEvents: reducers.some(
       (r) => r.on.kind === "LifecycleEvent" && r.on.tileTarget !== undefined,
     ),
+    routeEvents: reducers.some(
+      (r) => r.on.kind === "LifecycleEvent" && r.on.routePattern !== undefined,
+    ),
     theming: given.themed,
     applyAppMeta: app.meta !== undefined,
     reportRejectedBatch: gen.slots.some((s) => slotGate(s.type, gen) !== "none"),

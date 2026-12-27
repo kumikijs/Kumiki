@@ -52,6 +52,7 @@ export {
   resolveApp,
   warnUnresolvedEvent,
 } from "./core/rendering.ts";
+export { routeChain } from "./core/route.ts";
 export { shownResult } from "./core/shown-result.ts";
 export { showReportedValue } from "./core/shown-value.ts";
 export {
@@ -119,6 +120,8 @@ export {
   type ReducerSpec,
   type RefinementCheck,
   type RouteEntry,
+  type RouteEventHost,
+  type RouteEvents,
   type Router,
   type RoutingImpl,
   type RuntimeDiagnostic,

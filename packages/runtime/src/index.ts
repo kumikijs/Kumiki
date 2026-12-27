@@ -26,6 +26,7 @@ import {
 import { installToast } from "./effects-toast.ts";
 import { motion } from "./motion.ts";
 import { listenPageEvents } from "./page-events.ts";
+import { routeEvents } from "./route-events.ts";
 import { createNavigation, routing } from "./router.ts";
 import type { RenderToStringResult } from "./ssr.ts";
 import { _stdlibCore } from "./stdlib-object.ts";
@@ -290,6 +291,7 @@ const coreParts: CoreParts = {
   reconcileKeyed,
   listenPageEvents,
   trackTileEvents,
+  routeEvents,
 };
 
 /** `mount` for a host that brings its own tiles, routing and effect installers. */

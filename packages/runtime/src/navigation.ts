@@ -6,6 +6,7 @@ import {
   NONE,
   type ParsedRoute,
   type RouteEntry,
+  type RouteEvents,
   type Router,
   type RoutingImpl,
   rethrowCollected,
@@ -61,14 +62,9 @@ export function createNavigation(deps: {
   root: Node;
   /**
    * Runs the event's reducers for `route`'s chain while `current()` holds, dispatching what they
-   * emit for `move`, the move leaving `route`.
+   * emit for `move`, the move leaving `route`. Left out for an app with no reducer on one.
    */
-  fireRouteEvent: (
-    kind: "enter" | "leave",
-    route: ParsedRoute,
-    current: () => boolean,
-    move?: HeldMove,
-  ) => void;
+  fireRouteEvent: RouteEvents["fire"] | undefined;
   render: () => void;
 }): Navigation {
   const { app, slots, routing, router, root, fireRouteEvent, render } = deps;
@@ -106,7 +102,7 @@ export function createNavigation(deps: {
     const scroll = scrollInto(route, source);
     slots.route = route;
     const failed: unknown[] = [];
-    collectThrows(failed, () => fireRouteEvent("enter", route, () => shown(route)));
+    collectThrows(failed, () => fireRouteEvent?.("enter", route, () => shown(route)));
     if (shown(route)) collectThrows(failed, scroll);
     collectThrows(failed, render);
     rethrowCollected(movingTo(route), failed);
@@ -162,7 +158,7 @@ export function createNavigation(deps: {
       const move: HeldMove = { gen, oldRoute, newRoute, source, closes: [] };
       leaving = move;
       collectThrows(failed, () =>
-        fireRouteEvent("leave", oldRoute, () => gen === generation, move),
+        fireRouteEvent?.("leave", oldRoute, () => gen === generation, move),
       );
       leaving = null;
       // A guard's own navigation ran its sync inside the one above, and that one has the last word.
@@ -310,7 +306,7 @@ export function createNavigation(deps: {
     enterInitial() {
       if (entered || !app.routes || app.routes.length === 0) return;
       const initial = slots.route as ParsedRoute;
-      fireRouteEvent("enter", initial, () => shown(initial));
+      fireRouteEvent?.("enter", initial, () => shown(initial));
     },
     dispose() {
       unsubscribe?.();

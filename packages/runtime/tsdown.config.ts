@@ -47,6 +47,7 @@ export default defineConfig([
       motion: "src/motion.ts",
       "page-events": "src/page-events.ts",
       "tile-events": "src/tile-events.ts",
+      "route-events": "src/route-events.ts",
       "effects-decode": "src/effects-decode.ts",
       "effects-storage": "src/effects-storage.ts",
       "effects-indexed": "src/effects-indexed.ts",

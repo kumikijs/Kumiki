@@ -239,6 +239,7 @@ export const CORE_PARTS = {
   motion: "motion",
   listenPageEvents: "page-events",
   trackTileEvents: "tile-events",
+  routeEvents: "route-events",
   theming: "core",
   applyAppMeta: "core",
   reportRejectedBatch: "core",

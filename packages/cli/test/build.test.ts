@@ -62,6 +62,7 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
       "motion.js",
       "page-events.js",
       "tile-events.js",
+      "route-events.js",
       "effects-storage.js",
       "effects-http.js",
       "effects-toast.js",
@@ -135,6 +136,16 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
     const root = await mountBuilt(outDir);
     [...root.querySelectorAll("button")].find((b) => b.textContent === "open")?.click();
     expect(root.textContent).toContain("log: mount SettingsPage, mount Panel");
+  });
+
+  it("an app with a reducer on route.enter ships route-events.js and fires it", SPAWN, async () => {
+    const { outDir } = build(feature("153-route-specificity"));
+    expect(existsSync(join(outDir, "runtime", "route-events.js"))).toBe(true);
+    vi.stubGlobal("__kumikiMount", { router: "memory", initialPath: "/todos/new" });
+    const root = await mountBuilt(outDir);
+    expect(root.textContent).toContain("New todo form");
+    const built = globalThis as { __kumikiApp?: { live: Record<string, unknown> } };
+    expect(built.__kumikiApp?.live["new-entered"]).toBe(1);
   });
 
   it("a storage app ships effects-storage.js and no http module", SPAWN, () => {
