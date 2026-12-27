@@ -687,7 +687,7 @@ issue.copy(status=Done, priority=High)
 
 No other `$` name is bound. The current time is `now` ([stdlib.md §2.4.2](./stdlib.md#_2-4-2-time)), so `$now` is an undefined reference (**E0103**).
 
-> **An `effect-event` trigger cannot bind these names.** The compiler declares `$el`, `$event` and `$route` in every reducer body, seeded from whatever the trigger's payload carries — so a bind that takes one of them is a second declaration of the same name, and `on=load.ok($el, _)` is **E0121**. The numbered binds stay bindable; nothing else declares one.
+> **An `effect-event` trigger cannot bind these names.** The compiler reserves `$el`, `$event` and `$route` in every reducer body, and seeds each one the body names from whatever the trigger's payload carries — so a bind that takes one of them is a second declaration of the same name, and `on=load.ok($el, _)` is **E0121**. The numbered binds stay bindable; nothing else declares one.
 
 > **A bind list's names must be distinct.** A bind list names the payload's positionals in order, so two binds naming one thing leaves the other positional with no name to read it by — `on=load.ok(dup, dup)` is **E0123**. `_` is exempt however often it is written, and occupies a position rather than skipping one: it is the spelling for a positional the reducer does not read.
 
