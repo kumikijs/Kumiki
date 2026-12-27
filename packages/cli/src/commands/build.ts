@@ -2,8 +2,16 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { compile, type KumikiError } from "@kumikijs/compiler";
-import { readProgram } from "@kumikijs/compiler/node";
+import {
+  type CompileResult,
+  compile,
+  type KumikiError,
+  LexError,
+  ParseError,
+  parseFailure,
+  type RegisteredCapabilities,
+} from "@kumikijs/compiler";
+import { readProgram, resolveCapabilityManifest } from "@kumikijs/compiler/node";
 import type { Command } from "commander";
 import type { Rolldown } from "vite";
 import { formatDiagnostic } from "../diagnostic.ts";
@@ -131,13 +139,16 @@ export type BuildReport =
   | { kind: "ok"; warnings: KumikiError[]; modules: string[]; linked: number };
 
 /**
- * Builds the program at `inputPath` into `outdir`. A program that does not compile writes nothing,
- * and the report holds its diagnostics.
+ * Builds the program at `inputPath` into `outdir`, against `capabilities`: by default those of the
+ * `kumiki.caps.json` the program is under. A program that does not lex, parse or check writes
+ * nothing, and the report holds its diagnostics. A program or a manifest that cannot be read
+ * rejects.
  */
 export async function buildFile(
   inputPath: string,
   outdir: string,
   options: BuildOptions = {},
+  capabilities: RegisteredCapabilities = resolveCapabilityManifest(inputPath),
 ): Promise<BuildReport> {
   const source = readProgram(inputPath);
   const base = options.base ?? "/";
@@ -145,9 +156,16 @@ export async function buildFile(
     base,
     runtimeSpecifier: "./runtime/core.js",
     runtimeModulesDir: "./runtime",
-    capabilities: capsFor(inputPath),
+    capabilities,
   };
-  const first = compile(source, baseOpts);
+  let first: CompileResult;
+  try {
+    first = compile(source, baseOpts);
+  } catch (e) {
+    // The lexer and the parser throw where the checker reports.
+    if (!(e instanceof LexError || e instanceof ParseError)) throw e;
+    return { kind: "fail", warnings: [], errors: [parseFailure(e)] };
+  }
   if (first.kind === "fail") return first;
   let result = first;
   const icons = await builtinIconSubset(inputPath, first.usedIcons);
@@ -185,8 +203,9 @@ export async function buildCmd(
   outdirArg: string,
   options: BuildOptions = {},
 ): Promise<void> {
+  const inputPath = sourceFileArg(inputArg);
   const outdir = resolve(process.cwd(), outdirArg);
-  const report = await buildFile(sourceFileArg(inputArg), outdir, options);
+  const report = await buildFile(inputPath, outdir, options, capsFor(inputPath));
   for (const w of report.warnings) {
     console.error(formatDiagnostic(w));
   }

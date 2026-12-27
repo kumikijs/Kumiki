@@ -9,7 +9,8 @@ import { renderToString } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { loadApp } from "../src/load.ts";
 import { type ChildEnv, runCli, SPAWN, spawns } from "./helpers/cli.ts";
-import { tempDir } from "./helpers/files.ts";
+import { seed, tempDir } from "./helpers/files.ts";
+import { UNPARSABLE } from "./helpers/sources.ts";
 
 const COUNTER = app("01-counter");
 
@@ -164,6 +165,19 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
     expect(readFileSync(join(outDir, "app.js"), "utf8")).toContain(
       'from "./runtime/effects-storage.js"',
     );
+  });
+});
+
+describe("kumiki build of a program that does not parse", () => {
+  it("prints the parse error as a diagnostic, exits 1 and writes nothing", SPAWN, () => {
+    const outDir = join(tempDir(), "out");
+    const { stdout, stderr, code } = runCli(["build", seed(UNPARSABLE), outDir]);
+    expect(stderr).toBe(
+      "error E0000 parse-error at 2:1: Parse error at 2:1: Expected a definition keyword\n",
+    );
+    expect(stdout).toBe("");
+    expect(code).toBe(1);
+    expect(existsSync(outDir)).toBe(false);
   });
 });
 
