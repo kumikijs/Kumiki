@@ -119,12 +119,47 @@ function inDefinitionOrder(names: readonly string[], ctx: EvalCtx): string[] {
   return [...new Set(names)].sort((a, b) => at(a) - at(b));
 }
 
+/** A built-in tile's props, and whether they wire a handler. */
+export type NodeProps = { js: string; wired: boolean };
+
+/**
+ * The props of the node a built-in tile lowers to. They carry `el`, what the tile is written with,
+ * only beside a handler: a handler's reducers are all that read it, as their `$el`.
+ */
 export function propsFor(
   t: TileExpr & { kind: "TileCall" },
   ctx: EvalCtx,
   enclosingTiles?: EnclosingTiles,
   explicitByHandler: HandlerWiring = explicitHandlers(t),
-): string {
+): NodeProps {
+  const { entries, payload, wired } = writtenProps(t, ctx, enclosingTiles, explicitByHandler);
+  return { js: propsJs(entries, wired ? payload : []), wired };
+}
+
+/**
+ * The props a user tile's call adds to those of the tile's root, or `null` when it writes none,
+ * once it is known whether a handler on that root reads them.
+ */
+export type CallSiteProps = (readByHandler: boolean) => string | null;
+
+/** A call's handlers are wired on the tile's root as that node's own, so its props name none. */
+export function callSiteProps(t: TileExpr & { kind: "TileCall" }, ctx: EvalCtx): CallSiteProps {
+  const { entries, payload } = writtenProps(t, ctx, undefined, new Map());
+  return (readByHandler) =>
+    entries.length === 0 ? null : propsJs(entries, readByHandler ? payload : []);
+}
+
+function propsJs(entries: readonly string[], payload: readonly string[]): string {
+  const all = payload.length > 0 ? [...entries, `el: { ${payload.join(", ")} }`] : entries;
+  return `{ ${all.join(", ")} }`;
+}
+
+function writtenProps(
+  t: TileExpr & { kind: "TileCall" },
+  ctx: EvalCtx,
+  enclosingTiles: EnclosingTiles | undefined,
+  explicitByHandler: HandlerWiring,
+): { entries: string[]; payload: string[]; wired: boolean } {
   const entries: string[] = [];
   const aria: AriaParts = { map: null, direct: [] };
   const data: Array<[attr: string, value: Expr]> = [];
@@ -171,12 +206,13 @@ export function propsFor(
   for (const [handlerName, names] of explicitByHandler) {
     if (emittedHandlers.has(handlerName)) continue;
     entries.push(`${handlerName}: ${handlerRef(inDefinitionOrder(names, ctx))}`);
+    emittedHandlers.add(handlerName);
   }
-  const elProps: string[] = [];
+  const payload: string[] = [];
   for (const p of block) {
     if (isNotPropData(t.name, p.name, true)) continue;
     if (p.name === "aria" || p.name.startsWith("aria-")) continue;
-    elProps.push(`${propertyKey(p.name)}: ${jsOfExpr(p.value, ctx)}`);
+    payload.push(`${propertyKey(p.name)}: ${jsOfExpr(p.value, ctx)}`);
   }
   for (const a of t.args) {
     if (a.name === undefined || isNotPropData(t.name, a.name, true)) continue;
@@ -185,16 +221,13 @@ export function propsFor(
     if (written === undefined || written.value !== a.value) continue;
     if (collectAria(a.name, written.value, aria)) continue;
     push(a.name, written.value);
-    elProps.push(`${propertyKey(a.name)}: ${jsOfExpr(written.value, ctx)}`);
+    payload.push(`${propertyKey(a.name)}: ${jsOfExpr(written.value, ctx)}`);
   }
   const ariaJs = mergedAria(aria, ctx, true);
   if (ariaJs) {
     entries.push(`aria: ${ariaJs}`);
-    elProps.push(`aria: ${mergedAria(aria, ctx, false)}`);
+    payload.push(`aria: ${mergedAria(aria, ctx, false)}`);
   }
   if (data.length > 0) entries.push(`"data-*": ${dataAttrsJs(data, ctx)}`);
-  if (elProps.length > 0) {
-    entries.push(`el: { ${elProps.join(", ")} }`);
-  }
-  return `{ ${entries.join(", ")} }`;
+  return { entries, payload, wired: emittedHandlers.size > 0 };
 }

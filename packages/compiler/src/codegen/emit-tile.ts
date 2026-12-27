@@ -19,7 +19,14 @@ import {
 } from "./context.ts";
 import { jsOfExpr, matchValueJs, readingJs, showJs } from "./expr.ts";
 import { type PathStep, segmentJs } from "./path-segment.ts";
-import { explicitHandlers, type HandlerWiring, keyFor, propsFor, propValue } from "./selector.ts";
+import {
+  callSiteProps,
+  explicitHandlers,
+  type HandlerWiring,
+  keyFor,
+  propsFor,
+  propValue,
+} from "./selector.ts";
 
 export function genTile(tile: TileDef, gen: GenCtx): string {
   const ctx = makeEvalCtx(gen, new Set(tile.in ? ["$1"] : []));
@@ -31,24 +38,35 @@ function under(chain: EnclosingTiles | undefined, name: string): EnclosingTiles 
   return outer.includes(name) ? outer : [...outer, name];
 }
 
+/** What a user tile's call shares with the nodes its body may come to, the tile's root. */
+type RootSite = {
+  /** The handlers the call names, which each of those nodes wires as its own. */
+  readonly handlers: HandlerWiring | undefined;
+  /** Set once one of those nodes wires a handler, which reads the call's props as its `$el`. */
+  wired: boolean;
+};
+
 // Every position a user tile renders in (a call site, a bare child, a route target, another tile's
 // fallback) goes through here, so each gets the `tile.mount` marker and, around it, the tile's own
 // boundary.
 // `around` is what the position puts between the two, inside the boundary. An outer `_named`
 // prepends its name to any the node already carries, so every tile of a whole-body chain fires
 // `tile.mount` / `tile.unmount`, outermost first.
+// `outer` is the call the position is the root of, when it is one.
 function placedTileJs(
   def: TileDef,
   tree: string,
   gen: GenCtx,
   enclosingTiles?: EnclosingTiles,
   around: (marked: string) => string = (marked) => marked,
+  outer?: RootSite,
 ): string {
   return boundaryJs(
     def,
     around(`_named(${tree}, ${JSON.stringify(def.name)})`),
     gen,
     enclosingTiles,
+    outer,
   );
 }
 
@@ -57,6 +75,7 @@ function boundaryJs(
   body: string,
   gen: GenCtx,
   enclosingTiles?: EnclosingTiles,
+  outer?: RootSite,
 ): string {
   if (!def.errorBoundary) return body;
   const fb = gen.tiles.find((x) => x.name === def.errorBoundary);
@@ -65,8 +84,13 @@ function boundaryJs(
       `Tile "${def.name}" declares error-boundary=${def.errorBoundary}, which is not a tile`,
     );
   const fbCtx = makeEvalCtx(gen, ["$1"]);
-  const fbBody = tileExprJs(fb.body, gen, fbCtx, under(enclosingTiles, fb.name));
-  return `((() => { try { return ${body}; } catch (_err) { const ${bindRef(fbCtx, "$1")} = _s.boundaryPanic(_err, ${JSON.stringify(def.name)}); return ${placedTileJs(fb, fbBody, gen, enclosingTiles)}; } })())`;
+  // The fallback takes the place of the tile's root, so a call around the tile merges its props
+  // into the fallback as well, while the handlers that call names stay the tile's own.
+  const root: RootSite | undefined = outer && { handlers: undefined, wired: false };
+  const fbBody = tileExprJs(fb.body, gen, fbCtx, under(enclosingTiles, fb.name), undefined, root);
+  const placed = placedTileJs(fb, fbBody, gen, enclosingTiles, undefined, root);
+  if (outer && root?.wired) outer.wired = true;
+  return `((() => { try { return ${body}; } catch (_err) { const ${bindRef(fbCtx, "$1")} = _s.boundaryPanic(_err, ${JSON.stringify(def.name)}); return ${placed}; } })())`;
 }
 
 // A route position holds one node: the page's root, or the child an outlet is filled with. A target
@@ -188,7 +212,7 @@ export function tileExprJs(
   ctx: EvalCtx,
   enclosingTiles?: EnclosingTiles,
   implicitKey?: ImplicitKey,
-  rootHandlers?: HandlerWiring,
+  root?: RootSite,
 ): string {
   switch (t.kind) {
     case "TileFor": {
@@ -197,7 +221,7 @@ export function tileExprJs(
       const bind = declareBind(inner, t.bind);
       const { name, id } = nameOf(namesIn(gen).loops, t);
       const key: ImplicitKey = { js: `__fk${id}`, read: false };
-      const body = tileExprJs(t.body, gen, inner, enclosingTiles, key, rootHandlers);
+      const body = tileExprJs(t.body, gen, inner, enclosingTiles, key, root);
       const list = key.read
         ? `_loop(${JSON.stringify(name)}, (${iter}) || [], (${bind}, ${key.js}) => (${body}))`
         : `((${iter}) || []).map((${bind}) => (${body}))`;
@@ -205,16 +229,16 @@ export function tileExprJs(
     }
     case "TileWhen":
       // Returns a Node or null. Caller flattens nulls away.
-      return `((${jsOfExpr(t.cond, ctx)}) ? (${tileExprJs(t.body, gen, ctx, enclosingTiles, implicitKey, rootHandlers)}) : null)`;
+      return `((${jsOfExpr(t.cond, ctx)}) ? (${tileExprJs(t.body, gen, ctx, enclosingTiles, implicitKey, root)}) : null)`;
     case "TileIf":
-      return `((${jsOfExpr(t.cond, ctx)}) ? (${tileExprJs(t.consequent, gen, ctx, enclosingTiles, implicitKey, rootHandlers)}) : (${tileExprJs(t.alternate, gen, ctx, enclosingTiles, implicitKey, rootHandlers)}))`;
+      return `((${jsOfExpr(t.cond, ctx)}) ? (${tileExprJs(t.consequent, gen, ctx, enclosingTiles, implicitKey, root)}) : (${tileExprJs(t.alternate, gen, ctx, enclosingTiles, implicitKey, root)}))`;
     case "TileMatch":
       gen.usedTiles.add("text");
       return matchValueJs(
         jsOfExpr(t.scrutinee, ctx),
         t.arms,
         ctx,
-        (arm, inner) => tileExprJs(arm.body, gen, inner, enclosingTiles, implicitKey, rootHandlers),
+        (arm, inner) => tileExprJs(arm.body, gen, inner, enclosingTiles, implicitKey, root),
         `{ kind: "text", text: "" }`,
       );
     case "TileCall":
@@ -224,7 +248,7 @@ export function tileExprJs(
         ctx,
         enclosingTiles,
         implicitKey,
-        rootHandlers,
+        root,
       );
   }
 }
@@ -335,7 +359,7 @@ function tileCallJs(
   ctx: EvalCtx,
   enclosingTiles?: EnclosingTiles,
   implicitKey?: ImplicitKey,
-  rootHandlers?: HandlerWiring,
+  root?: RootSite,
 ): string {
   const name = t.name;
   const keyJs = keyFor(t, ctx);
@@ -349,15 +373,15 @@ function tileCallJs(
   if (!BUILTIN_TILES.has(name)) {
     const def = gen.tiles.find((x) => x.name === name);
     if (!def) throw new Error(`Tile "${name}" not found`);
-    return wrap(userTileCallJs(t, def, gen, ctx, enclosingTiles, rootHandlers));
+    return wrap(userTileCallJs(t, def, gen, ctx, enclosingTiles, root));
   }
 
   gen.usedTiles.add(name);
-  const propsObj = propsFor(t, ctx, enclosingTiles, explicitHandlers(t, rootHandlers));
+  const props = propsFor(t, ctx, enclosingTiles, explicitHandlers(t, root?.handlers));
+  if (root && props.wired) root.wired = true;
+  const propsObj = props.js;
   // Read off the set the checker reads, so what `check` accepts as a child is what renders.
-  const children = positionalIsTile(name)
-    ? `[${collectChildren(t, gen, ctx, enclosingTiles)}]`
-    : "[]";
+  const children = positionalIsTile(name) ? collectChildren(t, gen, ctx, enclosingTiles) : "[]";
   const prop = (propName: CallProp): Expr | undefined => propValue(t, propName, ctx);
   const propJs = (propName: CallProp): string | undefined => {
     const v = prop(propName);
@@ -653,48 +677,54 @@ function userTileCallJs(
   gen: GenCtx,
   ctx: EvalCtx,
   enclosingTiles?: EnclosingTiles,
-  rootHandlers?: HandlerWiring,
+  outer?: RootSite,
 ): string {
   const inner = makeEvalCtx(gen, new Set<string>());
   const arg1 = firstPositional(t);
-  const handlers = explicitHandlers(t, rootHandlers);
-  const callSiteProps = (): string => propsFor(t, ctx, undefined, new Map());
-  const bodyHandlers = handlers.size > 0 ? handlers : undefined;
+  const handlers = explicitHandlers(t, outer?.handlers);
+  const root: RootSite = { handlers: handlers.size > 0 ? handlers : undefined, wired: false };
+  /** The body, lowered in `bodyCtx`; after it, `root` knows whether a handler reads the call's props. */
+  const lowerBody = (bodyCtx: EvalCtx): string => {
+    const js = tileExprJs(def.body, gen, bodyCtx, under(enclosingTiles, def.name), undefined, root);
+    if (root.wired && outer) outer.wired = true;
+    return js;
+  };
   if (arg1) {
     const v = arg1.value;
     if (isTileExpr(v)) {
       throw new Error(`Tile "${t.name}" called with a tile as its positional argument`);
     }
     const oneJs = jsOfExpr(v as Expr, ctx);
-    const propsJs = callSiteProps();
+    const written = callSiteProps(t, ctx);
     const bodyCtx = addBind(inner, "$1");
-    const bodyJs = tileExprJs(
-      def.body,
-      gen,
-      bodyCtx,
-      under(enclosingTiles, def.name),
-      undefined,
-      bodyHandlers,
-    );
-    return placedTileJs(
-      def,
-      `_attachProps(${bodyJs}, _propsOuter)`,
-      gen,
-      enclosingTiles,
-      (marked) =>
-        `((_arg, _propsOuter) => { const ${bindRef(bodyCtx, "$1")} = _arg; return ${marked}; })(${oneJs}, ${propsJs})`,
-    );
+    const bodyJs = lowerBody(bodyCtx);
+    const propsJs = written(root.wired);
+    const bind = `const ${bindRef(bodyCtx, "$1")} = _arg;`;
+    // The props are read out here, where the body's own `$1` does not hide the caller's.
+    return propsJs === null
+      ? placedTileJs(
+          def,
+          bodyJs,
+          gen,
+          enclosingTiles,
+          (marked) => `((_arg) => { ${bind} return ${marked}; })(${oneJs})`,
+          outer,
+        )
+      : placedTileJs(
+          def,
+          `_attachProps(${bodyJs}, _propsOuter)`,
+          gen,
+          enclosingTiles,
+          (marked) =>
+            `((_arg, _propsOuter) => { ${bind} return ${marked}; })(${oneJs}, ${propsJs})`,
+          outer,
+        );
   }
-  const propsJs = callSiteProps();
-  const bodyJs = tileExprJs(
-    def.body,
-    gen,
-    inner,
-    under(enclosingTiles, def.name),
-    undefined,
-    bodyHandlers,
-  );
-  return placedTileJs(def, `_attachProps(${bodyJs}, ${propsJs})`, gen, enclosingTiles);
+  const written = callSiteProps(t, ctx);
+  const bodyJs = lowerBody(inner);
+  const propsJs = written(root.wired);
+  const tree = propsJs === null ? bodyJs : `_attachProps(${bodyJs}, ${propsJs})`;
+  return placedTileJs(def, tree, gen, enclosingTiles, undefined, outer);
 }
 
 function firstPositional(t: TileExpr & { kind: "TileCall" }): TileArg | undefined {
@@ -744,7 +774,7 @@ function collectChildren(
     if (named) push(a, userTileCallJs(named.call, named.def, gen, ctx, enclosingTiles));
     else if (v.kind === "Ref") parts.push("null");
   }
-  return `...${childrenJs(container, args, nameOf(namesIn(gen).calls, t).name, parts, gen)}`;
+  return childrenJs(container, args, nameOf(namesIn(gen).calls, t).name, parts, gen);
 }
 
 /** The list of a container's children, the ones beside a node that has a key known by their place. */

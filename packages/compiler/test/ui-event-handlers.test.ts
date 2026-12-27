@@ -188,7 +188,8 @@ app A
   it("codegen puts the handler on the root box, not on the button inside", () => {
     const js = loweredOf(src('tile Card = box(button(text="go"))'));
     const onBox =
-      js.match(/\{ kind: "box", children: \[[^\]]*\], props: \{ onClick: _h\("open"\) \}/g) ?? [];
+      js.match(/\{ kind: "box", children: _children\(.*?\), props: \{ onClick: _h\("open"\) \}/g) ??
+      [];
     const handlers = js.match(/onClick:/g) ?? [];
     expect(onBox.length).toBeGreaterThan(0);
     expect(handlers).toHaveLength(onBox.length);
