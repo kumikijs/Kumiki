@@ -1247,15 +1247,34 @@ The dev server compiles through the Vite plugin (§10.8.1) and leaves `@kumikijs
 ## 10.8 Build
 
 ```bash
-kumiki build                        # production build
-kumiki build --target=spa           # SPA only
-kumiki build --target=ssr           # Node.js SSR
-kumiki build --target=edge          # Edge runtime
-kumiki build --target=static        # static site
-kumiki build --analyze              # bundle analysis
-kumiki build --minify               # minify the generated app module
-kumiki build --bundle               # link app + runtime into one file
+kumiki build app.kumiki ./out              # write the app into ./out
+kumiki build app.kumiki ./out --minify     # minify the generated app module
+kumiki build app.kumiki ./out --bundle     # link app + runtime into one file
 ```
+
+The first argument is a `.kumiki` file or a [program directory](./language.md#_1-1-2-the-files-of-a-program), and the second the directory to write into, which is created if it is not there. A build writes:
+
+```
+out/
+├── index.html
+├── app.js                 ← the app, which mounts itself into the page's #root
+└── runtime/               ← the runtime modules the app imports
+    ├── core.js
+    ├── stdlib.js
+    └── …
+```
+
+With `--bundle`, `app.js` holds the runtime too, and there is no `runtime/`:
+
+```
+out/
+├── index.html
+└── app.js
+```
+
+The names do not change from one build to the next, so a cache has to check `app.js` again. A file already in the directory that the build has no new content for stays there. A program with an error writes nothing: the diagnostics go to stderr and the exit code is `1`.
+
+The files are static, and any web server serves them. `index.html` loads `/app.js`, so the directory is served at the root of an origin, and it is no page to open from disk: a browser loads no module from a `file:` URL. A server of an app with routes answers a path it has no file for with `index.html`, which is what lets a visitor open or reload one of them.
 
 `--bundle` links the generated module and the runtime modules it imports
 into a single minified `app.js`, and emits no `runtime/`. It is worth its own
@@ -1285,19 +1304,7 @@ it unasked would cost the debug loop (§10.5) its most direct evidence. The
 runtime modules the build copies alongside it are minified either way — they
 ship that way from the runtime's own build.
 
-Output composition:
-
-```
-dist/
-├── index.html
-├── assets/
-│   ├── app-<hash>.js
-│   ├── app-<hash>.css         ← reset + theme token expansion only
-│   └── icons-<hash>.svg
-├── server/                    ← only for SSR/Edge
-│   └── entry.js
-└── manifest.json
-```
+**Not implemented.** Builds for another target (`--target=ssr`, `edge`, `static`) and a bundle analysis (`--analyze`) are planned. `kumiki build` has no such options and refuses them. An app is served rendered through the API instead: compile it to a module with the Vite plugin (below), render it for a request with [`renderToString`](#_10-6-1-ssr), and [hydrate](#_10-6-2-hydration) it in the page. A static site is the same render run once for each path ahead of time.
 
 ### 10.8.1 Vite plugin (`@kumikijs/vite`)
 

@@ -1170,15 +1170,34 @@ kumiki dev --strict-a11y
 ## 10.8 ビルド
 
 ```bash
-kumiki build                        # 本番ビルド
-kumiki build --target=spa           # SPA only
-kumiki build --target=ssr           # Node.js SSR
-kumiki build --target=edge          # Edge runtime
-kumiki build --target=static        # 静的サイト
-kumiki build --analyze              # bundle 分析
-kumiki build --minify               # 生成されたアプリモジュールを minify
-kumiki build --bundle               # アプリとランタイムを1ファイルに結合
+kumiki build app.kumiki ./out              # アプリを ./out に書き出す
+kumiki build app.kumiki ./out --minify     # 生成されたアプリモジュールを minify
+kumiki build app.kumiki ./out --bundle     # アプリとランタイムを1ファイルに結合
 ```
+
+1 つ目の引数は `.kumiki` ファイルか[プログラムのディレクトリ](./language.md#_1-1-2-the-files-of-a-program)、2 つ目は書き出し先のディレクトリで、なければ作られる。ビルドが書き出すのは次のとおり：
+
+```
+out/
+├── index.html
+├── app.js                 ← アプリ。ページの #root に自分をマウントする
+└── runtime/               ← アプリが import するランタイムモジュール
+    ├── core.js
+    ├── stdlib.js
+    └── …
+```
+
+`--bundle` では `app.js` がランタイムも持ち、`runtime/` はない：
+
+```
+out/
+├── index.html
+└── app.js
+```
+
+ファイル名はビルドごとに変わらないので、キャッシュは `app.js` を毎回確かめ直す必要がある。ディレクトリにすでにあり、ビルドが新しい内容を持たないファイルは、そのまま残る。エラーのあるプログラムは何も書き出さない：診断は stderr に出て、終了コードは `1` になる。
+
+ファイルはどれも静的なので、どの Web サーバでも配信できる。`index.html` は `/app.js` を読み込むので、このディレクトリはオリジンのルートで配信する。ディスクから直接開くページではない：ブラウザは `file:` の URL からモジュールを読み込まない。ルートを持つアプリのサーバは、ファイルのないパスに `index.html` を返す。訪問者がそのルートを直接開いたり再読み込みしたりできるのは、それによる。
 
 `--bundle` は、生成モジュールとそれが import するランタイムモジュールを 1 つの
 minify 済み `app.js` に結合し、`runtime/` を出力しない。`--minify` に含めず独立し
@@ -1206,19 +1225,7 @@ minify 済み `app.js` に結合し、`runtime/` を出力しない。`--minify`
 するランタイムモジュールはどちらの場合も minify 済みである — ランタイム自身のビル
 ドがそう出力している。
 
-出力構成：
-
-```
-dist/
-├── index.html
-├── assets/
-│   ├── app-<hash>.js
-│   ├── app-<hash>.css         ← reset + theme トークン展開のみ
-│   └── icons-<hash>.svg
-├── server/                    ← SSR/Edge 時のみ
-│   └── entry.js
-└── manifest.json
-```
+**未実装。** ほかのターゲット向けのビルド（`--target=ssr`・`edge`・`static`）と bundle 分析（`--analyze`）は計画である。`kumiki build` にそのオプションはなく、渡すと拒否される。サーバで描画したアプリは、代わりに API で配信する：Vite プラグイン（後述）でモジュールにコンパイルし、リクエストごとに [`renderToString`](#_10-6-1-ssr) で描画し、ページで [hydration](#_10-6-2-hydration) する。静的サイトは、同じ描画をパスごとに前もって 1 回ずつ行えばよい。
 
 ### 10.8.1 Vite プラグイン（`@kumikijs/vite`） {#_10-8-1-vite-plugin-kumikijs-vite}
 
