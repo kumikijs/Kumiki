@@ -244,6 +244,8 @@ export const CORE_PARTS = {
   motion: "motion",
   applyStateStyles: "state-styles",
   listenPageEvents: "page-events",
+  trackTileEvents: "tile-events",
+  routeEvents: "route-events",
   theming: "core",
   applyAppMeta: "core",
   titlePages: "core",

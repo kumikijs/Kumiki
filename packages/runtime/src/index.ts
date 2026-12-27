@@ -28,11 +28,13 @@ import {
 import { installToast } from "./effects-toast.ts";
 import { motion } from "./motion.ts";
 import { listenPageEvents } from "./page-events.ts";
+import { routeEvents } from "./route-events.ts";
 import { createNavigation, routing } from "./router.ts";
 import type { RenderToStringResult } from "./ssr.ts";
 import { applyStateStyles } from "./state-styles.ts";
 import { _stdlibCore } from "./stdlib-object.ts";
 import { _stdlibTest } from "./testkit.ts";
+import { trackTileEvents } from "./tile-events.ts";
 import { collectionPatchers, collectionTiles } from "./tiles-collection.ts";
 import { inputPatchers, inputTiles } from "./tiles-input.ts";
 import { layoutPatchers, layoutTiles } from "./tiles-layout.ts";
@@ -294,6 +296,8 @@ const coreParts: CoreParts = {
   reportRejectedBatch,
   reconcileKeyed,
   listenPageEvents,
+  trackTileEvents,
+  routeEvents,
 };
 
 /** `mount` for a host that brings its own tiles, routing and effect installers. */

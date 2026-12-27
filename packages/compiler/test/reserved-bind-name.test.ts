@@ -80,18 +80,24 @@ describe("an effect bind named after a positional binding", () => {
 });
 
 describe("the emitted module for ordinary binds", () => {
-  it("declares every reserved binding exactly once and still loads", {
+  it("declares each reserved binding its body names exactly once and still loads", {
     timeout: 30_000,
   }, async () => {
     expect(compile(program("$el, _", 'seen := "x"'), LOADABLE).kind).toBe("fail");
 
-    const result = compile(program("payload, _", "seen := payload"), LOADABLE);
+    const result = compile(
+      program("payload, _", 'seen := payload + $el.a.get-or("") + $event.b.get-or("")'),
+      LOADABLE,
+    );
     if (result.kind !== "ok") expect.fail(result.errors.map((e) => e.code).join("\n"));
 
-    for (const name of RESERVED_BIND_NAMES.keys()) {
-      const decl = `const ${jsBinding(name)} =`;
-      expect(result.js.split(decl).length - 1).toBe(1);
-    }
+    const declared = (name: string): number =>
+      result.js.split(`const ${jsBinding(name)} =`).length - 1;
+    expect([...RESERVED_BIND_NAMES.keys()].map((name) => [name, declared(name)])).toEqual([
+      ["$el", 1],
+      ["$event", 1],
+      ["$route", 0],
+    ]);
 
     // A name declared twice makes this import throw at parse time.
     const mod = await importModule<{ createApp: () => { reducers: ReducerShape[] } }>(

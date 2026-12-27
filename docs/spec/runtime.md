@@ -1254,7 +1254,7 @@ The dev server compiles through the Vite plugin (§10.8.1) and leaves `@kumikijs
 
 ```bash
 kumiki build app.kumiki ./out                  # write the app into ./out
-kumiki build app.kumiki ./out --minify         # minify the generated app module
+kumiki build app.kumiki ./out --minify         # minify app.js, cut runtime/ to what the app uses
 kumiki build app.kumiki ./out --bundle         # link app + runtime into one file
 kumiki build app.kumiki ./out --base /my-app/  # serve the app under a path of its origin
 ```
@@ -1279,7 +1279,7 @@ out/
 └── app.js
 ```
 
-The names do not change from one build to the next, so a cache has to check every file again before it uses it. `app.js` changes with the app, and the files in `runtime/` only with the Kumiki version: an old one kept past an upgrade may lack what the new `app.js` imports from it, and the page then stays blank. A file already in the directory that the build has no new content for stays there. A program with an error writes nothing: the diagnostics go to stderr and the exit code is `1`.
+The names do not change from one build to the next, so a cache has to check every file again before it uses it. `app.js` changes with the app. The files in `runtime/` change with the Kumiki version, and under `--minify` with what the app reaches in them as well: an old one kept past either may lack what the new `app.js` imports from it, and the page then stays blank. A file already in the directory that the build has no new content for stays there. A program with an error writes nothing: the diagnostics go to stderr and the exit code is `1`.
 
 `--base` is the app's [base path](./routing.md#_3-3-5-base-path): the page loads
 `app.js` from it, and the app's routes and links are below it. It takes a path
@@ -1287,23 +1287,38 @@ of the origin, with or without the slashes at its ends, and defaults to `/`.
 
 The files are static, and any web server serves them. `index.html` loads `app.js` from the base path, so the directory is served there, which is the root of the origin where no `--base` is given. It is no page to open from disk: a browser loads no module from a `file:` URL. A server of an app with routes answers a path below the base that it has no file for with `index.html`, which is what lets a visitor open or reload one of them.
 
-`--bundle` links the generated module and the runtime modules it imports
-into a single minified `app.js`, and emits no `runtime/`. It is worth its own
-flag rather than being implied by `--minify` because the two optimise opposite
-things. The modular layout gives `runtime/core.js` a URL that does not change
-when the app does, so a returning visitor re-downloads only `app.js`. Bundling
+`--minify` links the generated module with the runtime modules it imports,
+and writes each as a file of its own under the name the default build gives
+it: `app.js` minified, and each `runtime/` module minified and cut down to
+what the app uses of it. On the example apps that is 5–37% off the compressed
+payload of the same files copied whole, the most for the apps that use the
+least. What a `runtime/` file holds depends only on what the app reaches in
+it, directly or through another module, so an edit that reaches for nothing
+new leaves every one of them byte for byte the same and a returning visitor
+re-downloads only `app.js`. An edit that does reach for something new, such
+as a stdlib member the app had not called, changes the files that hold what
+it reaches: `stdlib.js` for the member, and `core.js` too when the member
+calls into it. The files keep their names either way, so `runtime/` is never
+served as immutable: a cache checks its files again as it checks `app.js`.
+
+`--bundle` links the same modules into a single minified `app.js`, and emits
+no `runtime/`. It is worth its own flag rather than being implied by
+`--minify` because the two optimise opposite things. The modular layout gives
+`runtime/core.js` a URL whose content outlives most edits to the app. Bundling
 gives a first visitor one request and one compression stream over the whole
 payload — gzip and brotli build their dictionary per response, so twenty small
-modules compress markedly worse than the same bytes linked together — and it
-tree-shakes across the seam a module boundary hides. On the example apps it is
-21–43% off the compressed payload.
+modules compress markedly worse than the same bytes linked together — and
+shortens the names a module boundary keeps. On the example apps it is 14–20%
+off the compressed payload of `--minify`.
 
 Both layouts ship the runtime by use. Beside the tiles an app renders, it
 carries the router only when the app routes or reads where it is
 ([Routing §3.1.3](./routing.md#_3-1-3-404-is-reserved)), the effect dispatcher only when a
 reducer or `init` emits, the animations only when a tile has a `motion` or a
-`transition`, and the listeners for the page's own events only when a reducer is
-on one, such as `app.visible`.
+`transition`, the listeners for the page's own events only when a reducer is
+on one, such as `app.visible`, the tracking of the tiles on screen only when a
+reducer is on a `tile.mount` or a `tile.unmount`, and what runs the reducers on
+`route.enter`, `route.leave` and `route.error` only when the app has one.
 
 It is not the default for the same reason `--minify` is not: it implies
 minification, and a readable `app.js` is what the debug loop (§10.5) reads a
@@ -1313,8 +1328,9 @@ stack trace out of. The `runtime/` layout it removes is a caching concern only
 `--minify` is opt-in, and the readable default is the deliberate one: the
 generated module is what a stack trace points into, so a build that minified
 it unasked would cost the debug loop (§10.5) its most direct evidence. The
-runtime modules the build copies alongside it are minified either way — they
-ship that way from the runtime's own build.
+runtime modules the default build copies alongside it are minified either way
+— they ship that way from the runtime's own build — and whole: the same files
+for every app that imports them.
 
 **Not implemented.** Builds for another target (`--target=ssr`, `edge`, `static`) and a bundle analysis (`--analyze`) are planned. `kumiki build` has no such options and refuses them. An app is served rendered through the API instead: compile it to a module with the Vite plugin (below), render it for a request with [`renderToString`](#_10-6-1-ssr), and [hydrate](#_10-6-2-hydration) it in the page. A static site is the same render run once for each path ahead of time:
 

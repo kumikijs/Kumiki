@@ -19,7 +19,8 @@ warning W0212 … at 2:17: …
 ```
 
 A lexical or parse error stops at the first one and prints without a severity or a code:
-`Error: Lex error at L:C: …` or `Error: Parse error at L:C: …`. `kumiki explain E0000`
+`Error: Lex error at L:C: …` or `Error: Parse error at L:C: …`. `kumiki build` prints it as a
+diagnostic instead: `error E0000 parse-error at L:C: Parse error at L:C: …`. `kumiki explain E0000`
 describes it.
 
 For every code, run `kumiki explain <code>` (`kumiki explain E0103`). It prints that code's entry

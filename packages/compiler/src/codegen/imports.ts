@@ -136,6 +136,12 @@ export function analyzeRuntimeUsage(
     motion: usedProps.has("motion") || usedProps.has("transition"),
     applyStateStyles: [...usedProps].some(isStateStyleId),
     listenPageEvents: reducers.some((r) => isPageEvent(r.on)),
+    trackTileEvents: reducers.some(
+      (r) => r.on.kind === "LifecycleEvent" && r.on.tileTarget !== undefined,
+    ),
+    routeEvents: reducers.some(
+      (r) => r.on.kind === "LifecycleEvent" && r.on.routePattern !== undefined,
+    ),
     theming: given.themed,
     applyAppMeta: app.meta !== undefined,
     titlePages: usedTiles.has("page") && usedProps.has("title"),

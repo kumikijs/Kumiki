@@ -162,10 +162,11 @@ describe("what a control is handed", () => {
   it("is its `Bool` and the state's style as two props, and the first alone on $el", async () => {
     const { children } = await renderedRoot<Node>(
       program(
-        'button(disabled=on-it) {disabled: {bg: "muted"}, hover: {bg: "danger"}, aria-label: "a"}',
+        'button(disabled=on-it, onClick=pick) {disabled: {bg: "muted"}, hover: {bg: "danger"}, aria-label: "a"}',
       ),
     );
     expect(children[1]?.props).toEqual({
+      onClick: expect.anything(),
       disabled: false,
       ":disabled": { bg: "muted" },
       ":hover": { bg: "danger" },
@@ -184,6 +185,7 @@ describe("what a control is handed", () => {
       `slot lit : Bool = true
 slot picked : Option(Text) = None
 slot all : List(Text) = []
+reducer pick on=ui.click(Row) do= lit := false
 tile Row = button(text="a") {active: {bg: "muted"}}
 tile Root = Row {active: ${value}}
 app A caps=[] routes={"/" -> Root, "/404" -> Root} init=[]
@@ -195,6 +197,7 @@ app A caps=[] routes={"/" -> Root, "/404" -> Root} init=[]
   it("keeps the root's `Bool` under a call site's style", async () => {
     const { props } = await renderedRoot<Node>(
       `slot busy : Bool = true
+reducer save on=ui.click(Save) do= busy := false
 tile Save = button(text="a", disabled=busy)
 tile Root = Save {disabled: {bg: "muted"}}
 app A caps=[] routes={"/" -> Root, "/404" -> Root} init=[]

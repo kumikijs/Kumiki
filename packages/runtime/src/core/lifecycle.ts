@@ -9,15 +9,3 @@ export function tileNames(node: TileNode): string[] {
     .flat()
     .filter((name): name is string => typeof name === "string");
 }
-
-export function collectMountedTiles(root: TileNode): Set<string> {
-  const out = new Set<string>();
-  const visit = (n: TileNode | null | undefined): void => {
-    if (!n || typeof n !== "object") return;
-    for (const name of tileNames(n)) out.add(name);
-    const children = (n as { children?: TileNode[] }).children;
-    if (Array.isArray(children)) for (const c of children) visit(c);
-  };
-  visit(root);
-  return out;
-}

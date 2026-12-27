@@ -5,7 +5,6 @@ import { collectThrows, rethrowCollected } from "./collect-throws.ts";
 import { withEnvRecord } from "./env.ts";
 import { restoreFocus, snapshotFocus } from "./focus.ts";
 import { slotLocation } from "./initial.ts";
-import { collectMountedTiles } from "./lifecycle.ts";
 import {
   type PanicRecord,
   panicInfo,
@@ -18,7 +17,6 @@ import { makeReconcileDiag, quietSink } from "./reconcile-diag.ts";
 import {
   fromLogger,
   holdsCaughtPanic,
-  type RenderPanic,
   type RenderPanicSink,
   recordRenderPanic,
   registerAppRoot,
@@ -26,7 +24,7 @@ import {
   withRenderingApp,
   withRenderingView,
 } from "./rendering.ts";
-import { emptyRoute, pickRootTile, routeChain } from "./route.ts";
+import { emptyRoute, pickRootTile } from "./route.ts";
 import { commitSlots, refusedWrites, type SlotMeta, slotWriteAccepted } from "./slot-write.ts";
 import { useStyleRoot } from "./style-root.ts";
 import { resolvedThemeName } from "./theme.ts";
@@ -53,12 +51,6 @@ const mountedShapes = new WeakMap<
   AppShape,
   { attach: (target: HTMLElement, served: boolean) => MountHandle }
 >();
-
-/** As many renders in a row as `tile.mount` and `tile.unmount` reducers may start: the redirect limit. */
-const MAX_TILE_EVENT_RENDERS = 20;
-
-/** `tile.mount("Panel")`, the event's name, as a program writes it: `tile.mount(Panel)`. */
-const shownTileEvent = (name: string): string => name.replace(/\("(.*)"\)$/, "($1)");
 
 const VIEW_REFUSED = [
   "hydrate",
@@ -251,19 +243,15 @@ export function mountCore(
   let disposed = false;
   const namedTimers = new Map<string, ReturnType<typeof setInterval>>();
   const anonTimers: ReturnType<typeof setInterval>[] = [];
-  /** The user tiles whose `tile.mount` has fired and whose `tile.unmount` has not since. */
-  const announcedTiles = new Set<string>();
-  /** The user tiles the newest render put on screen. */
-  let onScreenTiles = new Set<string>();
-  /**
-   * The user tiles a render owes an event and has yet to fire it for. A render a reducer starts
-   * leaves them to the render that owes them, so the reducers on one event all run before those of
-   * any tile that render still owes.
-   */
-  const pendingTiles = new Set<string>();
-  let inRouteErrorHandlers = false;
+  const syncTileEvents = options.trackTileEvents?.(app, fireLifecycle);
+  const routeEvents = options.routeEvents?.({
+    app,
+    slots: slotValues,
+    applyReducer,
+    reportFailure: reducerFailed,
+  });
   const render = (panics = boundaryPanics): void => {
-    if (disposed || inRouteErrorHandlers) return;
+    if (disposed || routeEvents?.handlingError()) return;
     withRenderingApp(app, panics, () => {
       const passes: PassResult[] = [];
       for (let i = 0; i < views.length; i++) {
@@ -274,7 +262,7 @@ export function mountCore(
       lastRenderTouched = passes.flatMap((pass) => pass.touched);
       oweFocus(passes);
       titlePage?.(tree);
-      syncMountedTiles(tree);
+      syncTileEvents?.(tree);
     });
     // Once more without them, so no message still names a value no control shows.
     if (forgetMovedRefusals(app)) render(panics);
@@ -338,7 +326,8 @@ export function mountCore(
       }
     } catch (e) {
       reportPanic("render", e);
-      if (!fireRouteError(recordRenderPanic(episode, e, "render"))) {
+      const panic = recordRenderPanic(episode, e, "render");
+      if (!routeEvents?.fireError(panic)) {
         dom = renderPanicFallback(e);
         panicked = true;
       } else {
@@ -364,147 +353,18 @@ export function mountCore(
     return { tree: renderedTree, touched, focus: endPass?.(path) };
   };
 
-  /**
-   * Fire `tile.mount` for each user tile on screen that has not had it, in tree order, then
-   * `tile.unmount` for each that had it and has left, in the previous render's tree order. A
-   * reducer these run renders at once, and that render fires what its changes owe in turn. Each
-   * event here fires only while the newest render still owes it.
-   */
-  function syncMountedTiles(tree: TileNode | null): void {
-    const onScreen = tree ? collectMountedTiles(tree) : new Set<string>();
-    const before = onScreenTiles;
-    onScreenTiles = onScreen;
-    const owed: Array<[mount: boolean, tile: string]> = [];
-    for (const tile of onScreen) {
-      if (!announcedTiles.has(tile) && !pendingTiles.has(tile)) owed.push([true, tile]);
-    }
-    // A tile that had it and is not still owed was on screen in the previous render.
-    for (const tile of before) {
-      if (announcedTiles.has(tile) && !onScreen.has(tile) && !pendingTiles.has(tile)) {
-        owed.push([false, tile]);
-      }
-    }
-    for (const [, tile] of owed) pendingTiles.add(tile);
-    const stopping = !tileChainStopped && tileEventChain.length >= MAX_TILE_EVENT_RENDERS;
-    if (stopping) tileChainStopped = true;
-    // Each runs whatever the ones before it threw: they are owed in this render or never.
-    const failed: unknown[] = [];
-    for (const [mount, tile] of owed) {
-      pendingTiles.delete(tile);
-      // A reducer before it may have rendered the tile away, or back.
-      if (onScreenTiles.has(tile) !== mount) continue;
-      if (mount) announcedTiles.add(tile);
-      else announcedTiles.delete(tile);
-      const event = `tile.${mount ? "mount" : "unmount"}(${JSON.stringify(tile)})`;
-      if (stopping) reportStoppedTileEvent(event);
-      else if (!tileChainStopped) collectThrows(failed, () => fireLifecycle(event));
-    }
-    rethrowCollected("tile.mount and tile.unmount reducers threw", failed);
-  }
-
-  /**
-   * The `tile.mount` and `tile.unmount` events whose reducers are running, outermost first. Each
-   * reducer renders at once, and that render fires its own events inside it, so the length is how
-   * many renders in a row those reducers have started.
-   */
-  const tileEventChain: string[] = [];
-  /**
-   * Set by the render that would make the chain longer than the limit, and cleared once the chain
-   * has unwound. Meanwhile the reducers already running finish, but their renders run no `tile.*`
-   * reducer, so an event with several reducers cannot start a fresh chain from each.
-   */
-  let tileChainStopped = false;
-
-  const lifecycleReducers = (name: string): ReducerSpec[] =>
-    app.reducers.filter((r) => r.event.kind === "lifecycle" && r.event.name === name);
-
-  function reportStoppedTileEvent(name: string): void {
-    if (lifecycleReducers(name).length === 0) return;
-    const chain = [...tileEventChain, name].map(shownTileEvent).join(" -> ");
-    console.error(
-      `[kumiki] tile.mount and tile.unmount reducers would start more than ${MAX_TILE_EVENT_RENDERS} renders in a row: ${chain} — stopped, ${shownTileEvent(name)} not run`,
-    );
-  }
-
   function fireLifecycle(name: string, payload: Record<string, unknown> = {}): void {
-    const reducers = lifecycleReducers(name);
-    if (reducers.length === 0) return;
-    const tileEvent = name.startsWith("tile.");
-    if (tileEvent) tileEventChain.push(name);
+    const reducers = app.reducers.filter(
+      (r) => r.event.kind === "lifecycle" && r.event.name === name,
+    );
     const failed: unknown[] = [];
-    try {
-      for (const r of reducers) collectThrows(failed, () => applyReducer(r, payload));
-    } finally {
-      if (tileEvent) {
-        tileEventChain.pop();
-        if (tileEventChain.length === 0) tileChainStopped = false;
-      }
-    }
+    for (const r of reducers) collectThrows(failed, () => applyReducer(r, payload));
     rethrowCollected(`${name} reducers threw`, failed);
   }
 
-  // `leave` walks the chain innermost first: a route is left in the reverse of its entry order.
-  function routeReducers(
-    kind: "enter" | "leave" | "error",
-    route: ParsedRoute,
-  ): { reducer: ReducerSpec; pattern: string }[] {
-    const chain = routeChain(route);
-    if (kind === "leave") chain.reverse();
-    const out: { reducer: ReducerSpec; pattern: string }[] = [];
-    for (const pattern of chain) {
-      const name = `route.${kind}(${JSON.stringify(pattern)})`;
-      for (const reducer of app.reducers) {
-        if (reducer.event.kind === "lifecycle" && reducer.event.name === name) {
-          out.push({ reducer, pattern });
-        }
-      }
-    }
-    return out;
-  }
-
-  // `current` turns false once a navigation one of these reducers emitted has superseded the move,
-  // so the rest of the chain does not run against a route the app has already left. Until then
-  // each runs whatever the ones before it threw, as the reducers on any lifecycle event do.
-  // For `leave`, `move` is the move leaving `route`: what the reducers emit is dispatched for it,
-  // so a dialog one of them opens can hold it.
-  function fireRouteEvent(
-    kind: "enter" | "leave",
-    route: ParsedRoute,
-    current: () => boolean,
-    move?: object,
-  ): void {
-    const failed: unknown[] = [];
-    for (const { reducer } of routeReducers(kind, route)) {
-      if (!current()) break;
-      collectThrows(failed, () => applyReducer(reducer, { $route: route }, undefined, move));
-    }
-    rethrowCollected(`route.${kind} reducers threw`, failed);
-  }
-
-  function fireRouteError({ rec, episodeId }: RenderPanic): boolean {
-    if (!app.routes || app.routes.length === 0) return false;
-    const cur = slotValues.route as ParsedRoute | undefined;
-    if (!cur?.pattern) return false;
-    const handlers = routeReducers("error", cur);
-    if (handlers.length === 0) return false;
-    const info = userPanicInfo(rec, rec.location ?? "render", episodeId);
-    inRouteErrorHandlers = true;
-    try {
-      for (const { reducer, pattern } of handlers) {
-        // A throw past its body, such as the dispatch of what it emitted, is reported as a panic
-        // in its body is, and the next one still runs.
-        const ownFailure = (e: unknown): void =>
-          handleLivePanic(`reducer "${reducer.name}"`, e, reducer.name);
-        try {
-          applyReducer(reducer, { $event: { ...info, pattern }, $route: cur }, ownFailure);
-        } catch (e) {
-          ownFailure(e);
-        }
-      }
-    } finally {
-      inRouteErrorHandlers = false;
-    }
-    return true;
+  /** Reports what `r` threw past its body, such as in the dispatch of what it emitted. */
+  function reducerFailed(r: ReducerSpec, e: unknown): void {
+    handleLivePanic(`reducer "${r.name}"`, e, r.name);
   }
 
   let inPanicHandler = false;
@@ -548,7 +408,7 @@ export function mountCore(
         // A throw past an `app.error` reducer's body, such as the dispatch of what it emitted,
         // is reported as a panic in its body is: not to `app.error` again, and the other
         // handlers and whatever reported this failure carry on.
-        const ownFailure = (e: unknown): void => handleLivePanic(`reducer "${h.name}"`, e, h.name);
+        const ownFailure = (e: unknown): void => reducerFailed(h, e);
         try {
           applyReducer(h, { $event: info }, ownFailure);
         } catch (e) {
@@ -709,7 +569,7 @@ export function mountCore(
       routing,
       router: routing.createRouter(options.router, options.initialPath, base, app.routes),
       root: target,
-      fireRouteEvent,
+      fireRouteEvent: routeEvents?.fire,
       render,
     });
   const nav: NavContext = {
@@ -799,7 +659,7 @@ export function mountCore(
     }
     if (navigation) navigation.enterInitial();
     else if (app.routes && app.routes.length > 0) {
-      fireRouteEvent("enter", slotValues.route as ParsedRoute, () => true);
+      routeEvents?.fire("enter", slotValues.route as ParsedRoute, () => true);
     }
     autoFocus?.endMount();
     render(lastPanics);

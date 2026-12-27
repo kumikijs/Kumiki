@@ -53,7 +53,7 @@ describe("genSlotAssign encodes an index step as {at: key}", () => {
   });
 
   it("wraps each `[…]` key and leaves field and `.get` steps as they were", () => {
-    const sel = '(Object.hasOwn(_next, "sel") ? _next["sel"] : _live["sel"])';
+    const sel = '_live["sel"]';
     expect(js).toContain(`[{ at: ${sel} }, "done"], true)`);
     expect(js).toContain(`[{ at: ${sel} }], {`);
     expect(js).toContain('[{ at: "a" }, { at: "b" }, "n"], 1)');

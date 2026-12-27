@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { compile } from "@kumikijs/compiler";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
+import { buildOfSource, LINKED_LAYOUTS, openBuilt } from "./helpers/built.ts";
 import { TMP_ROOT } from "./helpers/load.ts";
 import { modulesDir } from "./helpers/modular.ts";
 
@@ -20,27 +21,37 @@ app A
 
 const click = (): void => document.querySelector("button")?.click();
 
-/** Load `src` as a page does: the module it compiles to mounts itself into `#root`. */
-async function open(src: string, opts: { runtimeModulesDir?: string }): Promise<HTMLElement> {
-  const compiled = compile(src, { runtimeSpecifier: runtime, ...opts });
-  if (compiled.kind !== "ok") throw new Error(compiled.errors.map((e) => e.message).join(", "));
-  const root = document.createElement("div");
-  root.id = "root";
-  document.body.replaceChildren(root);
-  const dir = mkdtempSync(join(TMP_ROOT, "page-"));
-  const file = join(dir, "app.mjs");
-  writeFileSync(file, compiled.js);
-  await import(/* @vite-ignore */ `${pathToFileURL(file).href}?page=${dir}`);
-  rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
-  return root;
-}
+/** Loads a source as a page does, and answers the `#root` its module mounted itself into. */
+type Open = (src: string) => Promise<HTMLElement>;
 
-// The runtime's modules hand the core only the parts the app uses, and the runtime's one file every
-// part, so what each shows for the same app is the same.
-describe.each([
-  ["the runtime's modules", { runtimeModulesDir: pathToFileURL(modulesDir).href }],
-  ["the runtime's one file", {}],
-])("a page built from %s", (_which, opts) => {
+/** The module `src` compiles to with `opts`, importing the runtime from where they say. */
+const compiledWith =
+  (opts: { runtimeModulesDir?: string }): Open =>
+  async (src) => {
+    const compiled = compile(src, { runtimeSpecifier: runtime, ...opts });
+    if (compiled.kind !== "ok") throw new Error(compiled.errors.map((e) => e.message).join(", "));
+    const root = document.createElement("div");
+    root.id = "root";
+    document.body.replaceChildren(root);
+    const dir = mkdtempSync(join(TMP_ROOT, "page-"));
+    const file = join(dir, "app.mjs");
+    writeFileSync(file, compiled.js);
+    await import(/* @vite-ignore */ `${pathToFileURL(file).href}?page=${dir}`);
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    return root;
+  };
+
+// The runtime's modules hand the core only the parts the app uses, the runtime's one file every
+// part, and a linked build only the code the app reaches, so what each shows for the same app is
+// the same.
+describe.each<[string, Open]>([
+  ["the runtime's modules", compiledWith({ runtimeModulesDir: pathToFileURL(modulesDir).href })],
+  ["the runtime's one file", compiledWith({})],
+  ...LINKED_LAYOUTS.map(({ flags, options }): [string, Open] => [
+    `kumiki build ${flags}`,
+    async (src) => openBuilt(await buildOfSource(src, options)),
+  ]),
+])("a page built from %s", (_which, open) => {
   let errors: MockInstance<typeof console.error>;
   let logs: MockInstance<typeof console.log>;
 
@@ -60,7 +71,6 @@ describe.each([
       app(`slot n : Int = 0
 reducer inc on=ui.click(Go) do= n := n + 1
 tile App = column(text("n=" + n), Go)`),
-      opts,
     );
     click();
     expect(root.textContent).toContain("n=1");
@@ -74,7 +84,6 @@ tile App = column(text("n=" + n), Go)`),
 tile App = column(Go)`,
         { caps: "log.write", init: `log({level: "info", message: "opened", data: {}})` },
       ),
-      opts,
     );
     click();
     const said = () => logs.mock.calls.map(([, entry]) => (entry as { message: string }).message);
@@ -85,7 +94,6 @@ tile App = column(Go)`,
     const root = await open(
       app(`motion Turn = {keyframes: {from: {rotate: 0}, to: {rotate: 90}}, duration: "fast", easing: "linear"}
 tile App = column(card(text("in")) {transition: "fade"}, card(text("turned")) {motion: "Turn"}, Go)`),
-      opts,
     );
     const [faded, turned] = root.querySelectorAll<HTMLElement>('[data-kumiki-tile="card"]');
     expect(faded?.classList).toContain("kumiki-anim-fade");
@@ -100,7 +108,6 @@ tile App = column(card(text("in")) {transition: "fade"}, card(text("turned")) {m
       app(`slot online : Bool = true
 reducer lost on=app.offline do= online := false
 tile App = column(text(if online then "up" else "down"), Go)`),
-      opts,
     );
     window.dispatchEvent(new Event("offline"));
     expect(root.textContent).toContain("down");
@@ -116,7 +123,6 @@ reducer dark on=ui.click(Go) do= chosen := "Dark"
 tile App = column(Go)`,
         { more: "theme = chosen" },
       ),
-      opts,
     );
     expect(document.body.style.background).toBe("rgb(255, 255, 255)");
     click();
@@ -124,7 +130,7 @@ tile App = column(Go)`,
   });
 
   it("titles the document", async () => {
-    await open(app("tile App = column(Go)", { more: `meta = {title: "The title"}` }), opts);
+    await open(app("tile App = column(Go)", { more: `meta = {title: "The title"}` }));
     expect(document.title).toBe("The title");
   });
 
@@ -133,7 +139,6 @@ tile App = column(Go)`,
       app(`slot n : Int where between(0, 1) = 1
 reducer inc on=ui.click(Go) do= n := n + 1
 tile App = column(text("n=" + n), Go)`),
-      opts,
     );
     click();
     expect(root.textContent).toContain("n=1");
@@ -148,7 +153,6 @@ tile App = column(text("n=" + n), Go)`),
       app(`slot xs : List(Text) = ["a", "b"]
 reducer swap on=ui.click(Go) do= xs := ["b", "a"]
 tile App = column(row(${rows}), Go)`),
-      opts,
     );
     const shown = () => [...root.querySelectorAll('[data-kumiki-tile="text"]')];
     const [a, b] = shown();
@@ -163,7 +167,6 @@ tile App = column(row(${rows}), Go)`),
       app(`slot n : Int = 1
 reducer inc on=ui.click(Go) do= n := n + 1
 tile App = when(n > 0, column(text("n=" + n), Go))`),
-      opts,
     );
     click();
     expect(root.textContent).toContain("n=2");
@@ -175,7 +178,6 @@ tile App = when(n > 0, column(text("n=" + n), Go))`),
       app(`slot at : Text = ""
 reducer entered on=route.enter("/") do= at := "home"
 tile App = column(text("at=" + at), Go)`),
-      opts,
     );
     expect(root.textContent).toContain("at=home");
   });

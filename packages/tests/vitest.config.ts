@@ -12,7 +12,11 @@ export default defineConfig({
     ...sharedTestOptions,
     include: ["src/**/*.test.ts"],
     setupFiles: ["../../vitest.window.ts", "./src/helpers/setup.ts"],
-    server: { deps: { external: [/\/\.smoke-tmp\/[^/]+\/app\.mjs(?:\?|$)/] } },
+    server: {
+      deps: {
+        external: [/\/\.smoke-tmp\/[^/]+\/app\.mjs(?:\?|$)/, /\/\.smoke-tmp\/built-[^/]+\//],
+      },
+    },
     // Non-zero and west of UTC, so a date-only string misread as UTC midnight shows up as the
     // previous local day.
     env: { TZ: "America/Los_Angeles" },

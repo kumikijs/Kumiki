@@ -36,22 +36,27 @@ export type BindScope = Map<string, string>;
 export type EvalCtx = {
   gen: GenCtx;
   localBinds: BindScope;
-  /** When set, Ref(slot) reads from `_next` first, falling back to `_live`. */
-  reducerScope?: boolean;
+  /**
+   * Inside a reducer, the slots it writes: a read of one takes the write pending in `_next` over
+   * the value in `_live`.
+   */
+  pendingWrites?: PendingWrites;
 };
+
+export type PendingWrites = ReadonlySet<string> | undefined;
 
 export function makeEvalCtx(
   gen: GenCtx,
   locals: Iterable<string> | BindScope,
-  reducerScope = false,
+  pendingWrites?: PendingWrites,
 ): EvalCtx {
   const localBinds: BindScope =
     locals instanceof Map ? new Map(locals) : new Map([...locals].map((n) => [n, jsBinding(n)]));
-  return { gen, localBinds, reducerScope };
+  return { gen, localBinds, pendingWrites };
 }
 
 export function childCtx(ctx: EvalCtx): EvalCtx {
-  return makeEvalCtx(ctx.gen, ctx.localBinds, ctx.reducerScope);
+  return makeEvalCtx(ctx.gen, ctx.localBinds, ctx.pendingWrites);
 }
 
 /** A copy of `ctx` with `name` declared in it — see {@link declareBind}. */

@@ -24,6 +24,10 @@ const HI_SHOWN = _stdlib.show(new TextEncoder().encode("hi"));
 
 const BOX = 'tile Box = check(value=false) {label: "x"}';
 
+/** A reducer on the root tile, whose `$el` is what that tile's props carry as `el`. */
+const TOGGLED =
+  "slot ticked : Bool = false\nreducer toggle on=ui.click(App) do= ticked := not ticked";
+
 describe("a caption or an ARIA value is handed to the renderer as its show", () => {
   it.each([
     {
@@ -135,7 +139,7 @@ tile App = column(text("x")) {aria: m}`,
     defs,
     aria,
   }) => {
-    const props = await rootProps(defs);
+    const props = await rootProps(`${TOGGLED}\n${defs}`);
     expect(props.label).toBe("7");
     expect([props.el?.label, props.el?.aria]).toEqual([7, aria]);
   });

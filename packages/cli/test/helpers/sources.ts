@@ -44,6 +44,16 @@ export const UNPARSABLE = `slot count : Int = 0
 = = =
 `;
 
+/** `telemetry.track` is no standard capability: a `kumiki.caps.json` has to register it. */
+export const CUSTOM_CAP_SRC = `slot sent : Int = 0
+effect track cap=telemetry.track in={name: Text} out=Result(Unit, Text)
+reducer fire on=ui.click(B) do= emit track({name: "x"})
+reducer untracked on=track.err($e) do= sent := 0
+tile B = button(text="b")
+tile App = column(B, text(sent.show))
+app A caps=[telemetry.track] routes={"/" -> App, "/404" -> App} init=[]
+`;
+
 /** No `app`, so E0003 — a diagnostic `planFixes` has no repair branch for. */
 export const UNFIXABLE = `slot count : Int = 0
 tile App = column(heading("Count: " + count.show))

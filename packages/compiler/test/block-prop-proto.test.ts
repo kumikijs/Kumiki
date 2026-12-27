@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import { renderedRoot } from "./helpers/module.ts";
 import { withRoot } from "./helpers/programs.ts";
 
+/** A reducer every tile under `App` is wired for, so each carries the payload it would read. */
+const HOVERED = "slot n : Int = 0\nreducer hovered on=ui.hover(App) do= n := n + 1";
+
 /** The props of the tile `call` renders in the root column, and of the element payload it carries. */
 async function propsOf(call: string): Promise<{ props: object; el: object }> {
   const column = await renderedRoot<{ children: { props: { el: object } }[] }>(
-    withRoot(call, 'tile Card = text("c")'),
+    withRoot(call, `${HOVERED}\ntile Card = text("c")`),
     { prefix: "block-proto" },
   );
   const props = column.children[0]?.props;

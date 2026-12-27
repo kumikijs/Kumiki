@@ -4,15 +4,7 @@ import { feature } from "@kumikijs/examples";
 import { beforeEach, describe, expect, it } from "vitest";
 import { CHILD_TIMEOUT_MS, runCli, SPAWN, spawnCli, waitFor } from "./helpers/cli.ts";
 import { tempDir } from "./helpers/files.ts";
-
-const CUSTOM_CAP_SRC = `slot sent : Int = 0
-effect track cap=telemetry.track in={name: Text} out=Result(Unit, Text)
-reducer fire on=ui.click(B) do= emit track({name: "x"})
-reducer untracked on=track.err($e) do= sent := 0
-tile B = button(text="b")
-tile App = column(B, text(sent.show))
-app A caps=[telemetry.track] routes={"/" -> App, "/404" -> App} init=[]
-`;
+import { CUSTOM_CAP_SRC } from "./helpers/sources.ts";
 
 const CUSTOM_CAP_TEST = `${CUSTOM_CAP_SRC}test starts =
     tile-test App
@@ -109,6 +101,14 @@ describe("the verbs and the capability manifest", () => {
     expect(code).toBe(1);
     expect(out).toContain(`rename rejected: capability manifest error: ${manifest}: invalid JSON`);
     expect(readFileSync(source, "utf8")).toBe(CUSTOM_CAP_SRC);
+  });
+
+  it.each(verbs)("%s stops at a manifest it cannot read, naming it", SPAWN, (verb, args) => {
+    const manifest = written("kumiki.caps.json", "{");
+    const { stdout, stderr, code } = runCli([verb, ...args()]);
+    expect(stderr).toContain(`capability manifest error: ${manifest}: invalid JSON`);
+    expect(stdout).toBe("");
+    expect(code).toBe(1);
   });
 
   it.each(verbs)(

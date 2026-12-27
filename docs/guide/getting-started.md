@@ -53,9 +53,9 @@ kumiki build app.kumiki ./out
 #   tiles-input-button, tiles-text-heading, tiles-input-shared)
 ```
 
-`out/` is a set of static files that any web server serves at the root of a host. `runtime/` carries only what this app touches — not just the tile families but the individual tiles, so the counter gets the button and the heading and none of the other fifteen. It ships about 25KB gzipped; an app that never routes, renders a table or runs an effect ships no code for them.
+`out/` is a set of static files that any web server serves at the root of a host. `runtime/` carries only what this app touches — not just the tile families but the individual tiles, so the counter gets the button and the heading and none of the other fifteen. It ships about 28KB gzipped; an app that never routes, renders a table or runs an effect ships no code for them.
 
-Add `--bundle` to link `app.js` and those modules into one minified file (no `runtime/`): about 14KB gzipped for the counter, at the cost of a readable `app.js` and of a `runtime/` a returning visitor could have kept cached.
+Add `--minify` to minify `app.js` and cut each of those modules down to what the app uses of it: about 17KB gzipped for the counter, at the cost of a readable `app.js`. Add `--bundle` to link `app.js` and those modules into one minified file (no `runtime/`): about 14KB gzipped for the counter, at the cost of a readable `app.js` and of a `runtime/` a returning visitor could have kept cached.
 
 Add `--base /my-app/` when the app is served under a path rather than at the root of its host, as a project site is. The program stays as it is: its routes and links are paths [below the base](../spec/routing.md#_3-3-5-base-path).
 

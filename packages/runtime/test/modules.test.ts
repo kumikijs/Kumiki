@@ -18,14 +18,16 @@ import {
   mount,
   mountCore as mountWithEveryPart,
 } from "../src/index.ts";
+import { routeEvents } from "../src/route-events.ts";
 import { createNavigation, routing } from "../src/router.ts";
 import * as _stdlibCore from "../src/stdlib.ts";
 import { _stdlibTest } from "../src/testkit.ts";
+import { trackTileEvents } from "../src/tile-events.ts";
 import { collectionTiles } from "../src/tiles-collection.ts";
 import { inputTiles } from "../src/tiles-input.ts";
 import { layoutTiles } from "../src/tiles-layout.ts";
 import { textTiles } from "../src/tiles-text.ts";
-import { bareApp } from "./helpers/app.ts";
+import { bareApp, lifecycleReducer, userTile } from "./helpers/app.ts";
 import { freshRoot } from "./helpers/dom.ts";
 
 const appOf = (partial: Partial<AppShape>): AppShape =>
@@ -147,6 +149,95 @@ describe("mountCore's parts", () => {
     handle.dispose();
   });
 
+  /** An app whose one user tile `Panel` is on screen, counting the runs of its `tile.mount` reducer. */
+  const panelled = (): AppShape =>
+    appOf({
+      slots: { mounts: { value: 0 } },
+      reducers: [
+        lifecycleReducer('tile.mount("Panel")', (slots) => ({
+          slots: { mounts: (slots.mounts as number) + 1 },
+          emits: [],
+        })),
+      ],
+      root: () => userTile("Panel"),
+    });
+  const panelTiles = { ...layoutTiles, ...textTiles };
+
+  it("runs a `tile.mount` reducer when the core was handed the tile events", () => {
+    const app = panelled();
+    const handle = mountCore(app, target, { tiles: panelTiles, trackTileEvents });
+    expect(app.live?.mounts).toBe(1);
+    handle.dispose();
+  });
+
+  it("renders the app, and runs no `tile.mount` reducer, when it was handed none", () => {
+    const app = panelled();
+    const handle = mountCore(app, target, { tiles: panelTiles });
+    expect(target.textContent).toBe("Panel");
+    expect(app.live?.mounts).toBe(0);
+    handle.dispose();
+  });
+
+  /** An app of one page at `/`, whose render throws until its `route.error` reducer has run. */
+  const paged = (): AppShape => {
+    const app = appOf({
+      slots: { entered: { value: 0 }, recovered: { value: false } },
+      reducers: [
+        lifecycleReducer('route.enter("/")', (slots) => ({
+          slots: { entered: (slots.entered as number) + 1 },
+          emits: [],
+        })),
+        lifecycleReducer('route.error("/")', () => ({ slots: { recovered: true }, emits: [] })),
+      ],
+    });
+    app.routes = [
+      {
+        pattern: "/",
+        tile: () => {
+          if (app.live?.broken && !app.live.recovered) throw new Error("page broke");
+          return { kind: "text", text: app.live?.recovered ? "recovered" : "page" };
+        },
+      },
+    ];
+    return app;
+  };
+
+  it("runs a `route.enter` reducer when the core was handed the route events", () => {
+    const app = paged();
+    const handle = mountCore(app, target, { tiles: textTiles, routeEvents });
+    expect(app.live?.entered).toBe(1);
+    handle.dispose();
+  });
+
+  it("renders the page, and runs no `route.enter` reducer, when it was handed none", () => {
+    const app = paged();
+    const handle = mountCore(app, target, { tiles: textTiles });
+    expect(target.textContent).toBe("page");
+    expect(app.live?.entered).toBe(0);
+    handle.dispose();
+  });
+
+  it("hands a render's panic to the page's `route.error` reducer only with the route events", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const broken = (): AppShape => {
+      const app = paged();
+      app.slots.broken = { value: true };
+      return app;
+    };
+    const withEvents = broken();
+    const handled = mountCore(withEvents, target, { tiles: textTiles, routeEvents });
+    expect(withEvents.live?.recovered).toBe(true);
+    expect(target.textContent).toBe("recovered");
+    handled.dispose();
+
+    const without = broken();
+    const unhandled = mountCore(without, target, { tiles: textTiles });
+    expect(without.live?.recovered).toBe(false);
+    expect(target.textContent).toContain("page broke");
+    unhandled.dispose();
+    errors.mockRestore();
+  });
+
   it("are all brought by the package's own mountCore", async () => {
     const logged = vi.spyOn(console, "log").mockImplementation(() => {});
     const app = announcing();
@@ -155,6 +246,16 @@ describe("mountCore's parts", () => {
     await vi.waitFor(() => expect(logged).toHaveBeenCalledWith("[kumiki]", "hi"));
     logged.mockRestore();
     handle.dispose();
+
+    const tiled = panelled();
+    const tiledHandle = mountWithEveryPart(tiled, target, { tiles: panelTiles });
+    expect(tiled.live?.mounts).toBe(1);
+    tiledHandle.dispose();
+
+    const routed = paged();
+    const routedHandle = mountWithEveryPart(routed, target, { tiles: textTiles });
+    expect(routed.live?.entered).toBe(1);
+    routedHandle.dispose();
   });
 });
 

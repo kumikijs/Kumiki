@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import { compile } from "@kumikijs/compiler";
@@ -8,8 +8,9 @@ import { app, feature } from "@kumikijs/examples";
 import { renderToString } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { loadApp } from "../src/load.ts";
-import { runCli, SPAWN } from "./helpers/cli.ts";
-import { tempDir } from "./helpers/files.ts";
+import { type ChildEnv, runCli, SPAWN, spawns } from "./helpers/cli.ts";
+import { seed, tempDir } from "./helpers/files.ts";
+import { UNPARSABLE } from "./helpers/sources.ts";
 
 const COUNTER = app("01-counter");
 
@@ -19,8 +20,17 @@ afterEach(() => {
 
 /** `kumiki build <input>` into a fresh directory; that directory and what the build printed. */
 function build(input: string, ...flags: string[]): { outDir: string; stdout: string } {
+  return buildIn({}, input, ...flags);
+}
+
+/** `build`, by a CLI whose environment has `env` over this process's own. */
+function buildIn(
+  env: ChildEnv,
+  input: string,
+  ...flags: string[]
+): { outDir: string; stdout: string } {
   const outDir = tempDir();
-  const { stdout, stderr, code } = runCli(["build", input, outDir, ...flags]);
+  const { stdout, stderr, code } = runCli(["build", input, outDir, ...flags], { env });
   if (code !== 0) throw new Error(`kumiki build exited ${code}:\n${stderr}`);
   return { outDir, stdout };
 }
@@ -61,6 +71,8 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
       "effects.js",
       "motion.js",
       "page-events.js",
+      "tile-events.js",
+      "route-events.js",
       "effects-storage.js",
       "effects-http.js",
       "effects-toast.js",
@@ -128,6 +140,24 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
     expect(root.textContent).toContain("Item 42");
   });
 
+  it("an app with a reducer on tile.mount ships tile-events.js and fires it", SPAWN, async () => {
+    const { outDir } = build(feature("255-whole-body-tile-mount"));
+    expect(existsSync(join(outDir, "runtime", "tile-events.js"))).toBe(true);
+    const root = await mountBuilt(outDir);
+    [...root.querySelectorAll("button")].find((b) => b.textContent === "open")?.click();
+    expect(root.textContent).toContain("log: mount SettingsPage, mount Panel");
+  });
+
+  it("an app with a reducer on route.enter ships route-events.js and fires it", SPAWN, async () => {
+    const { outDir } = build(feature("153-route-specificity"));
+    expect(existsSync(join(outDir, "runtime", "route-events.js"))).toBe(true);
+    vi.stubGlobal("__kumikiMount", { router: "memory", initialPath: "/todos/new" });
+    const root = await mountBuilt(outDir);
+    expect(root.textContent).toContain("New todo form");
+    const built = globalThis as { __kumikiApp?: { live: Record<string, unknown> } };
+    expect(built.__kumikiApp?.live["new-entered"]).toBe(1);
+  });
+
   it("a storage app ships effects-storage.js and no http module", SPAWN, () => {
     const { outDir } = build(feature("20-effect-storage"));
     expect(existsSync(join(outDir, "runtime", "effects-storage.js"))).toBe(true);
@@ -135,6 +165,19 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
     expect(readFileSync(join(outDir, "app.js"), "utf8")).toContain(
       'from "./runtime/effects-storage.js"',
     );
+  });
+});
+
+describe("kumiki build of a program that does not parse", () => {
+  it("prints the parse error as a diagnostic, exits 1 and writes nothing", SPAWN, () => {
+    const outDir = join(tempDir(), "out");
+    const { stdout, stderr, code } = runCli(["build", seed(UNPARSABLE), outDir]);
+    expect(stderr).toBe(
+      "error E0000 parse-error at 2:1: Parse error at 2:1: Expected a definition keyword\n",
+    );
+    expect(stdout).toBe("");
+    expect(code).toBe(1);
+    expect(existsSync(outDir)).toBe(false);
   });
 });
 
@@ -244,20 +287,63 @@ describe("kumiki build --minify / --bundle", () => {
     expect(js.split("\n").length).toBeGreaterThan(100);
   });
 
-  it("--minify writes a much smaller app.js and changes nothing else", SPAWN, () => {
+  const read = (dir: string, file: string): string => readFileSync(join(dir, file), "utf8");
+  const runtimeFiles = (dir: string): string[] =>
+    files(dir).filter((f) => dirname(f) === "runtime");
+
+  /** The counter with `edit` made to its source, in a directory of its own. */
+  function counterWith(edit: (source: string) => string): string {
+    const input = join(tempDir(), "app.kumiki");
+    writeFileSync(input, edit(readFileSync(COUNTER, "utf8")));
+    return input;
+  }
+
+  it("--minify writes the default build's files, with a smaller app.js and runtime/", SPAWN, () => {
     const plain = build(COUNTER).outDir;
     const min = build(COUNTER, "--minify");
     expect(min.stdout).toContain("(minified)");
-    expect(statSync(join(min.outDir, "app.js")).size).toBeLessThan(
-      statSync(join(plain, "app.js")).size * 0.75,
-    );
     expect(files(min.outDir)).toEqual(files(plain));
-    for (const f of files(plain).filter((f) => f !== "app.js")) {
-      expect(readFileSync(join(min.outDir, f), "utf8"), `${f} differs`).toBe(
-        readFileSync(join(plain, f), "utf8"),
-      );
-    }
+    expect(read(min.outDir, "index.html")).toBe(read(plain, "index.html"));
+
+    const size = (dir: string, file: string): number => statSync(join(dir, file)).size;
+    expect(size(min.outDir, "app.js")).toBeLessThan(size(plain, "app.js") * 0.75);
+    const modules = runtimeFiles(plain);
+    for (const f of modules) expect(size(min.outDir, f), f).toBeLessThanOrEqual(size(plain, f));
+    const whole = (dir: string): number => modules.reduce((n, f) => n + size(dir, f), 0);
+    expect(whole(min.outDir)).toBeLessThan(whole(plain) * 0.7);
   });
+
+  it("--minify gives two apps that use the same of the runtime the same runtime/", SPAWN, () => {
+    const counter = build(COUNTER, "--minify").outDir;
+    const relabelled = build(
+      counterWith((source) => source.replace('"Count: "', '"So far: "')),
+      "--minify",
+    ).outDir;
+    expect(read(relabelled, "app.js")).not.toBe(read(counter, "app.js"));
+    expect(runtimeFiles(relabelled)).toEqual(runtimeFiles(counter));
+    for (const f of runtimeFiles(counter)) expect(read(relabelled, f), f).toBe(read(counter, f));
+  });
+
+  it(
+    "--minify changes the runtime/ file an app's new use reaches into, not the others",
+    SPAWN,
+    async () => {
+      const counter = build(COUNTER, "--minify").outDir;
+      const searching = build(
+        counterWith((source) =>
+          source.replace("+ count)", '+ count + " " + [count, 1].contains(1))'),
+        ),
+        "--minify",
+      ).outDir;
+      const stdlib = async (dir: string): Promise<string[]> =>
+        Object.keys(await import(pathToFileURL(join(dir, "runtime", "stdlib.js")).href));
+      expect(await stdlib(searching)).toContain("contains");
+      expect(await stdlib(counter)).not.toContain("contains");
+      const tiles = runtimeFiles(counter).filter((f) => f.includes("tiles-"));
+      expect(tiles.length).toBeGreaterThan(0);
+      for (const f of tiles) expect(read(searching, f), f).toBe(read(counter, f));
+    },
+  );
 
   it("--bundle writes one app.js, smaller raw and compressed than the modular build", SPAWN, () => {
     const modular = build(COUNTER).outDir;
@@ -286,6 +372,20 @@ describe("kumiki build --minify / --bundle", () => {
       readFileSync(join(bundled, "app.js"), "utf8"),
     );
   });
+
+  it.each([["--bundle"], ["--minify"]])(
+    "%s writes the same files where the temp directory's path holds a `#`",
+    spawns(2),
+    (flag) => {
+      const temp = join(tempDir(), "ha#sh");
+      mkdirSync(temp);
+      // Which of them names the temp directory depends on the platform.
+      const there = buildIn({ TEMP: temp, TMP: temp, TMPDIR: temp }, COUNTER, flag).outDir;
+      const usual = build(COUNTER, flag).outDir;
+      expect(files(there)).toEqual(files(usual));
+      for (const f of files(usual)) expect(read(there, f), f).toBe(read(usual, f));
+    },
+  );
 
   it.each([["--bundle"], ["--minify"]])(
     "the %s counter still mounts and survives a click",

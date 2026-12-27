@@ -58,7 +58,7 @@ Tokenized with `gpt-tokenizer` (cl100k_base / o200k_base). Latest headline: a Ku
 
 ## Bundle size (what each example ships)
 
-Builds every `packages/examples/apps/*/app.kumiki` the two ways `kumiki build` ships it and counts the bytes a browser downloads: `--bundle` (app + runtime linked into one file) and `--minify` (`app.js` beside the `runtime/` modules it imports, each compressed on its own because each is its own response). gzip at level 9 and brotli at quality 11 — what a precompressed static deploy serves.
+Builds every `packages/examples/apps/*/app.kumiki` the two ways `kumiki build` ships it and counts the bytes a browser downloads: `--bundle` (app + runtime linked into one file) and `--minify` (`app.js` beside the `runtime/` modules it imports, each cut down to what the app uses and compressed on its own because each is its own response). gzip at level 9 and brotli at quality 11 — what a precompressed static deploy serves.
 
 ```sh
 pnpm --filter @kumikijs/benchmarks measure:bundle                       # table to stdout
@@ -68,7 +68,7 @@ node packages/benchmarks/bundle-size/compare.mjs base.json head.json   # base vs
 node packages/benchmarks/bundle-size/budget.mjs head.json               # exits 1 when over budget
 ```
 
-Requires the checkout's runtime built (`pnpm --filter @kumikijs/runtime build`, or a whole `pnpm build`): `kumiki build` copies its prebuilt `dist/modules`, while the CLI and compiler run from `src`. `--root` measures another checkout with that checkout's own CLI and runtime, which is how the `Bundle size` workflow (`.github/workflows/bundle-size.yml`) compares a PR's merge commit against its first parent (the base-branch commit it was merged onto) and posts the table as a PR comment.
+Requires the checkout's runtime built (`pnpm --filter @kumikijs/runtime build`, or a whole `pnpm build`): `kumiki build` links its prebuilt `dist/modules`, while the CLI and compiler run from `src`. `--root` measures another checkout with that checkout's own CLI and runtime, which is how the `Bundle size` workflow (`.github/workflows/bundle-size.yml`) compares a PR's merge commit against its first parent (the base-branch commit it was merged onto) and posts the table as a PR comment.
 
 `budget.json` maps an app to the most bytes its gzipped `--bundle` build may take, and the workflow fails a PR that takes one over it. Only the counter has a budget: it uses the least of the runtime, so its size is what every app pays before it uses anything. An app with no budget can grow freely, and its growth is read from the table.
 

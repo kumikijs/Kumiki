@@ -4,6 +4,7 @@ import type { reconcileKeyed } from "./keyed-children.ts";
 import type { PanicRecord } from "./panic.ts";
 import type { BindSegment, PathSegment } from "./path.ts";
 import type { reportRejectedBatch } from "./refinement.ts";
+import type { RenderPanic } from "./rendering.ts";
 import type { RefusedWrite, SlotMeta } from "./slot-write.ts";
 import type { TileElementMap } from "./tile-ctx.ts";
 
@@ -378,6 +379,37 @@ export type RoutingImpl = {
   installNavEffects(app: AppShape, nav: NavContext): void;
 };
 
+/** What {@link CoreParts.routeEvents} is given of the app whose route reducers it runs. */
+export type RouteEventHost = {
+  app: AppShape;
+  /** The app's slot values, whose `route` is where the app is. */
+  slots: Record<string, unknown>;
+  /**
+   * Runs a reducer. `escaped` takes each throw past its body, which is thrown on without one, and
+   * what the reducer emits is dispatched for `move`.
+   */
+  applyReducer: (
+    reducer: ReducerSpec,
+    payload: Record<string, unknown>,
+    escaped?: (e: unknown) => void,
+    move?: object,
+  ) => void;
+  /** Reports what `reducer` threw past its body as a panic in its body is. */
+  reportFailure: (reducer: ReducerSpec, e: unknown) => void;
+};
+
+export type RouteEvents = {
+  /**
+   * Runs the event's reducers for `route`'s chain while `current()` holds, dispatching what they
+   * emit for `move`, the move leaving `route`, so a dialog one of them opens can hold it.
+   */
+  fire(kind: "enter" | "leave", route: ParsedRoute, current: () => boolean, move?: object): void;
+  /** Hands a render's panic to the `route.error` reducers of where the app is; false when it has none. */
+  fireError(panic: RenderPanic): boolean;
+  /** Whether `route.error` reducers are running: a render waits until they have. */
+  handlingError(): boolean;
+};
+
 /** What {@link CoreParts.startEffects} is given of the app it runs effects for. */
 export type EffectHost = {
   app: AppShape;
@@ -527,6 +559,17 @@ export type CoreParts = {
   reconcileKeyed: typeof reconcileKeyed;
   /** Used once a reducer is on an event the page raises, such as `app.visible`. */
   listenPageEvents: (app: AppShape, fire: (name: string) => void) => Array<() => void>;
+  /**
+   * Used once a reducer is on a `tile.mount` or a `tile.unmount`: answers what each render hands
+   * its tree, to fire those the render owes. A mount without it runs no reducer on either.
+   */
+  trackTileEvents: (app: AppShape, fire: (name: string) => void) => (tree: TileNode | null) => void;
+  /**
+   * Used once a reducer is on a `route.enter`, a `route.leave` or a `route.error`. A mount without
+   * it runs no reducer on any of them, and shows a render's panic as an app with no `route.error`
+   * does.
+   */
+  routeEvents: (host: RouteEventHost) => RouteEvents;
 };
 
 /** Options accepted by `mount`. */

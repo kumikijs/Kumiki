@@ -58,9 +58,9 @@ describe("a top-level `let` over a positional binding", () => {
     });
   }
 
-  it("leaves one declaration of each reserved name in the emitted module", LOADS, async () => {
+  it("leaves one declaration of each reserved name its body names", LOADS, async () => {
     const result = compile(
-      program("app.start", 'let $route = "x"\n        seen := $route'),
+      program("app.start", 'let $route = "x"\n        seen := $route + $el.a + $event.b'),
       LOADABLE,
     );
     if (result.kind !== "ok") expect.fail(result.errors.map((e) => e.code).join("\n"));

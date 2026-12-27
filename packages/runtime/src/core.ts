@@ -14,6 +14,7 @@ export { activeIn, domPath, elementAtPath } from "./core/focus.ts";
 export { initEmitOf } from "./core/initial.ts";
 export { reconcileKeyed } from "./core/keyed-children.ts";
 export { ownName } from "./core/keyed-pairing.ts";
+export { tileNames } from "./core/lifecycle.ts";
 export { mountCore } from "./core/mount.ts";
 export { overridableInvoke } from "./core/overridable-invoke.ts";
 export { pageTitle, titlePages } from "./core/page-title.ts";
@@ -55,7 +56,7 @@ export {
   resolveApp,
   warnUnresolvedEvent,
 } from "./core/rendering.ts";
-export { unmatchedPattern } from "./core/route.ts";
+export { routeChain, unmatchedPattern } from "./core/route.ts";
 export {
   type ChildSeats,
   hostIn,
@@ -137,6 +138,8 @@ export {
   type ReducerSpec,
   type RefinementCheck,
   type RouteEntry,
+  type RouteEventHost,
+  type RouteEvents,
   type Router,
   type RoutingImpl,
   type RuntimeDiagnostic,

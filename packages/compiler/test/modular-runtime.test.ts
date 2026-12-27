@@ -162,6 +162,24 @@ describe("modular runtime emission", () => {
       [],
     ],
     [
+      "the tile events to an app with a reducer on a tile's mount",
+      `${bump("tile.mount(App)")}${root}\napp A caps=[] ${page}`,
+      ["trackTileEvents"],
+      ["tile-events"],
+    ],
+    [
+      "the tile events to an app with a reducer on a tile's unmount",
+      `${bump("tile.unmount(App)")}${root}\napp A caps=[] ${page}`,
+      ["trackTileEvents"],
+      ["tile-events"],
+    ],
+    ...["enter", "leave", "error"].map((event): [string, string, string[], string[]] => [
+      `the route events, and the router that tells them, to an app with a reducer on a route's ${event}`,
+      `${bump(`route.${event}("/")`)}${root}\napp A caps=[] ${page}`,
+      ["createNavigation", "routeEvents", "routing"],
+      ["route-events"],
+    ]),
+    [
       "the theming to an app with a theme",
       `${N}theme Light = {colors: {bg: "#fff"}}\n${root}\napp A caps=[] ${page} theme=Light`,
       ["theming"],
@@ -183,7 +201,15 @@ describe("modular runtime emission", () => {
     const r = modular(src);
     const [, handed] = r.js.match(/tilePatchers: _patchers, (.*)providers: /) ?? [];
     expect(handed?.split(", ").filter(Boolean)).toEqual(parts);
-    const partModules = ["effects", "auto-focus", "motion", "state-styles", "page-events"];
+    const partModules = [
+      "effects",
+      "auto-focus",
+      "motion",
+      "state-styles",
+      "page-events",
+      "tile-events",
+      "route-events",
+    ];
     expect(r.runtimeModules?.filter((m) => partModules.includes(m))).toEqual(modules);
   });
 
