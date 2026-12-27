@@ -211,6 +211,22 @@ function isStdlibDuration(t: TypeExpr | null, sym: SymbolTable): boolean {
   return false;
 }
 
+function noMemberMessage(
+  raw: TypeExpr | null,
+  t: TypeExpr,
+  field: string,
+  sym: SymbolTable,
+): string {
+  if (t.kind === "TypeRecord") return `Record type has no field or method ".${field}"`;
+  if (t.kind === "TypeUnion") {
+    return `Type "${typeToString(raw ?? t)}" has no member ".${field}" — a union has no fields; read a variant's payload with a match`;
+  }
+  const none = `Type "${receiverName(raw, t, sym)}" has no member ".${field}"`;
+  return t.kind === "TypeApp" && t.name === "Tuple"
+    ? `${none} — a Tuple has no fields; read its items with a match`
+    : none;
+}
+
 export function undefMemberError(
   raw: TypeExpr | null,
   t: TypeExpr,
@@ -218,12 +234,7 @@ export function undefMemberError(
   pos: Pos,
   sym: SymbolTable,
 ): KumikiError {
-  const head =
-    t.kind === "TypeRecord"
-      ? `Record type has no field or method ".${field}"`
-      : t.kind === "TypeUnion"
-        ? `Type "${typeToString(raw ?? t)}" has no member ".${field}" — a union has no fields; read a variant's payload with a match`
-        : `Type "${receiverName(raw, t, sym)}" has no member ".${field}"`;
+  const head = noMemberMessage(raw, t, field, sym);
   const owners = receiversOf(field);
   return {
     code: "E0108",
