@@ -50,6 +50,8 @@ const FONT_SIZES = words(
   "xx-small x-small small medium large x-large xx-large xxx-large smaller larger math",
 );
 
+const FONT_WEIGHTS = words("normal bold bolder lighter");
+
 const color = { section: "colors", token: "color" } as const;
 const spacing = { section: "spacing", token: "spacing", responsive: true } as const;
 
@@ -67,6 +69,7 @@ const SHORTHANDS: ReadonlyMap<string, Shorthand> = new Map<string, Shorthand>([
   ["radius", { section: "radius", token: "radius", keywords: new Set() }],
   ["shadow", { section: "shadow", token: "shadow", keywords: words("none") }],
   ["size", { section: "typography.size", token: "font size", keywords: FONT_SIZES }],
+  ["weight", { section: "typography.weight", token: "font weight", keywords: FONT_WEIGHTS }],
 ]);
 
 /** The blocks of shorthands applied while the element is in a state. */
@@ -172,6 +175,7 @@ const SECTIONS: readonly TokenSection[] = [
   "radius",
   "shadow",
   "typography.size",
+  "typography.weight",
 ];
 
 function nearestToken(word: string, section: TokenSection, sym: SymbolTable): string | null {

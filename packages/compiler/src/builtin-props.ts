@@ -102,7 +102,7 @@ export const BUILTIN_PROP_ROWS = [
   },
   { props: ["to", "prefetch", "prefetch-args"], tiles: ["link"], readFrom: "call" },
   { props: ["lang"], tiles: ["code"], readFrom: "call" },
-  { props: ["bold", "italic"], tiles: ["text"], readFrom: "props" },
+  { props: ["bold", "italic"], type: "Bool", tiles: ["text"], readFrom: "props" },
   { props: ["for"], tiles: ["label"], readFrom: "props" },
   { props: ["legend"], tiles: ["fieldset"], readFrom: "props" },
   { props: ["field"], tiles: ["error"], readFrom: "call" },

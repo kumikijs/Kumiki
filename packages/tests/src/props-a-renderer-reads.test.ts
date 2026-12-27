@@ -77,7 +77,6 @@ const TRANSITIONED = new Set(LAYOUT.split(" "));
 const OWN_UNREAD: Record<string, readonly string[]> = {
   page: ["title"],
   scroll: ["direction", "max-height"],
-  text: ["bold", "italic"],
   button: ["auto-complete", "readonly"],
   select: ["readonly"],
   skeleton: ["kind"],

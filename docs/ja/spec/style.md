@@ -69,6 +69,8 @@ theme DefaultTheme = {
 
 `spacing` トークンは長さ、`radius` トークンは角の半径、`typography.size` トークンはフォントサイズで、prop や `@` 参照がそれを名指すとき、数値は px とみなす（`nudge: 4`、`soft: 4`、`fine: 11`）。`pad`・`pad-x`・`pad-y`・`gap`・`gap-x`・`gap-y` は spacing トークンの名前を、`radius` は radius トークンの名前を、`size` はフォントサイズのトークンの名前を解決し（[§4.3.1](#_4-3-1-shorthand-properties)）、`style` ブロックはどれも `@spacing.<key>`・`@radius.<key>`・`@typography.size.<key>` として読む（[§4.3](#_4-3-トークン参照)）。この 3 つのセクションの数値と、文字列でなく数値のまま書いたブレイクポイントの幅は 0 以上である：`flush: 0` はパディング無し、`square: 0` は角を丸めず、`md: 0` はあらゆる幅で一致する。負の長さはトークンではなく、タイル自身の `style` ブロックに書く（`style: {margin-top: -4}`）：ブラウザは `padding: -4px`・`border-radius: -4px`・`font-size: -4px` を捨てるので、`pad`・`gap`・`radius`・`size` で使えばそれは捨てられることになる。負の幅はブレイクポイントではないが、それでもそのキーでは既定値に取って代わるので、`md: -500` は theme から `md` そのものを無くす。いずれも [E0239](./errors.md#e0239-negative-theme-length) で、その数値の位置で報告される。
 
+`typography.weight` トークンはフォントの太さで、`weight` が名前で解決する。ここの数値は長さではなく太さそのものである（`heavy: 900`）。
+
 ### 4.2.1 構文
 
 ```
@@ -111,7 +113,7 @@ tile Card = box(
             }
 ```
 
-`@colors.surface` は theme から解決される。テーマ切り替え時に自動で再描画される。有効な theme が省いたキーは、対応する短縮プロパティ（[§4.3.1](#_4-3-1-shorthand-properties)）と同じ組み込みの既定値を取る：`@radius.md` は `radius: "md"` と、`@shadow.sm` は `shadow: "sm"` と同じに解決され、`@spacing` は `pad`、`@colors` は `bg`、`@typography.size` は `size` と同様である。
+`@colors.surface` は theme から解決される。テーマ切り替え時に自動で再描画される。有効な theme が省いたキーは、対応する短縮プロパティ（[§4.3.1](#_4-3-1-shorthand-properties)）と同じ組み込みの既定値を取る：`@radius.md` は `radius: "md"` と、`@shadow.sm` は `shadow: "sm"` と同じに解決され、`@spacing` は `pad`、`@colors` は `bg`、`@typography.size` は `size`、`@typography.weight` は `weight` と同様である。
 
 ### 4.3.1 短縮プロパティ {#_4-3-1-shorthand-properties}
 
@@ -144,7 +146,9 @@ tile Card = box(
 
 これにより、AI が書く UI のトークン消費が大幅に減る。
 
-トークンの名前でない値は CSS としてそのまま渡るので、`bg: "#fff"` も `color: "teal"` も色である。`bg: "primry"` のようにどちらでもない単語はブラウザが捨て、`check` が警告する（[W0224](./errors.md#w0224-unknown-style-token-warning)）。
+`weight` には組み込みの `normal`・`medium`・`bold` がある。`text` の `bold: true` は `weight: "bold"` と同じで、theme が `bold` を定めていればその値になる。`weight` を並べて書けばそちらが優先される。`italic: true` は斜体にする。
+
+トークンの名前でない値は CSS としてそのまま渡るので、`bg: "#fff"` も `color: "teal"` も色であり、`weight: "650"` も `weight: 650` もフォントの太さである。`bg: "primry"` のようにどちらでもない単語はブラウザが捨て、`check` が警告する（[W0224](./errors.md#w0224-unknown-style-token-warning)）。
 
 ---
 
