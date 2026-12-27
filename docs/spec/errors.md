@@ -840,6 +840,8 @@ A value does not have the type its position requires.
 >
 > `select(bind=…) writes the chosen option's value, which is <type>, but the bound value is <type> (see docs/spec/forms.md)`
 >
+> `input(<min|max>=…) is a Time, which limits a field with type="date" / type="datetime-local" (see docs/spec/forms.md)`
+>
 > `".sort-by" orders by its key as "<" does, which needs a number, Text or Time, but the key is <type>`
 >
 > `".sort" orders its elements as "<" does, which needs a number, Text or Time, but these are <type> — sort-by orders them by a key`
@@ -1836,6 +1838,24 @@ A token exists where the theme the app renders with declares it, or where it is 
 It is a warning, because the program runs and only the declaration is lost.
 
 **Fix**: Correct the name, declare the token in the theme, or write the CSS value.
+
+### W0226 `required-radio-without-group` (warning)
+
+A `radio` is `required` and has neither a `group` nor the `name` that spells one.
+
+> `"required" on radio() is not enforced without group= — the browser asks a group for its choice, and this radio is in none. Give every radio of the set the same group= (see docs/spec/forms.md)`
+
+```kumiki fragment
+column(
+    radio(bind=plan, value="free", required=true) {label: "Free"},
+    radio(bind=plan, value="pro") {label: "Pro"})
+```
+
+draws the two as one choice, because both bind `plan`, and submits with neither chosen. A browser holds a form back for a group of radios, which is the set that shares a `name` ([Forms §5.5.2](./forms.md#_5-5-2-radio)), and a radio in no group is not asked about. The `bind` does not make one: one slot may be shown by two sets of radios on a page, and within one group only one radio is checked.
+
+`required=false` is not reported, and neither is a radio in the `expect` of a `tile-test`, which names only the props it checks.
+
+**Fix**: Write the same `group` on every radio of the set.
 
 ### E0231 `reserved-type-name`
 

@@ -11,6 +11,8 @@ import { freshRoot } from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
+const HANDLERS: ReadonlySet<string> = new Set(UI_LIFTS.map((lift) => lift.handler));
+
 /** What each read of a prop answers. A renderer reads some props only where another holds a value. */
 const ANSWERS = [undefined, "x", true, { base: "x" }];
 
@@ -24,7 +26,8 @@ function readsOf(kind: string): string[] {
         get(_, name) {
           if (typeof name !== "string") return undefined;
           names.add(name);
-          return answer;
+          // A control the mount focuses calls its handler, which is a function or absent.
+          return HANDLERS.has(name) ? undefined : answer;
         },
       },
     );
@@ -58,13 +61,7 @@ function readsOf(kind: string): string[] {
 
 // What a mount reads beside the props a source names: the handlers, the data they are handed, the
 // marker of the tile a node came from, and the map codegen gathers every `data-*` into.
-const HANDED = new Set([
-  ...UI_LIFTS.map((lift) => lift.handler),
-  "onClose",
-  "el",
-  "-tile",
-  "data-*",
-]);
+const HANDED = new Set([...HANDLERS, "onClose", "el", "-tile", "data-*"]);
 
 // Codegen lifts a `key` out of the props and writes an `aria-label` into the `aria` map.
 const LIFTED = ["key", "aria-label"];
@@ -78,7 +75,7 @@ const OWN_UNREAD: Record<string, readonly string[]> = {
   page: ["title"],
   scroll: ["direction", "max-height"],
   text: ["bold", "italic"],
-  button: ["auto-complete", "readonly"],
+  button: ["readonly"],
   select: ["readonly"],
   skeleton: ["kind"],
 };

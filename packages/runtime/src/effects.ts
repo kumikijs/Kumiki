@@ -33,7 +33,7 @@ import { STANDARD_EFFECTS } from "./standard-effects.ts";
 
 /** The effects of a mounted app: what its reducers and its `init` emit, run, and their results handed back. */
 export function startEffects(host: EffectHost): EffectRuns {
-  const { app, episode, applyReducer, fireAppError } = host;
+  const { app, episode, applyReducer, asRun, fireAppError } = host;
   installLogEffect(app.effects);
 
   function handleRefusedEmit(effect: string, why: EmitRefusal, token?: string): void {
@@ -55,6 +55,16 @@ export function startEffects(host: EffectHost): EffectRuns {
     value: unknown,
     input: unknown,
     token = "",
+  ): void {
+    asRun(() => deliverResult(effect, outcome, value, input, token));
+  }
+
+  function deliverResult(
+    effect: string,
+    outcome: "ok" | "err",
+    value: unknown,
+    input: unknown,
+    token: string,
   ): void {
     let exitScope: (() => void) | undefined;
     try {

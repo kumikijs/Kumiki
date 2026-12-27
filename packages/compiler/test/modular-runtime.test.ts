@@ -114,6 +114,18 @@ describe("modular runtime emission", () => {
       ["effects"],
     ],
     [
+      "the focus to an app with an `auto-focus` control",
+      `${N}tile App = column(input(value="a", auto-focus=true))\napp A caps=[] ${page}`,
+      ["startAutoFocus"],
+      ["auto-focus"],
+    ],
+    [
+      "the focus to an app whose one `auto_focus` is where it calls a tile",
+      `${N}tile Field = input(value="a")\ntile App = column(Field() {auto_focus: true})\napp A caps=[] ${page}`,
+      ["startAutoFocus"],
+      ["auto-focus"],
+    ],
+    [
       "the motion to an app with a `motion` prop",
       `${N}motion Spin = {keyframes: {from: {rotate: 0}, to: {rotate: 360}}, duration: "normal", easing: "linear"}\n${root} {motion: "Spin"}\napp A caps=[] ${page}`,
       ["motion"],
@@ -159,7 +171,7 @@ describe("modular runtime emission", () => {
     const r = modular(src);
     const [, handed] = r.js.match(/tilePatchers: _patchers, (.*)providers: /) ?? [];
     expect(handed?.split(", ").filter(Boolean)).toEqual(parts);
-    const partModules = ["effects", "motion", "page-events"];
+    const partModules = ["effects", "auto-focus", "motion", "page-events"];
     expect(r.runtimeModules?.filter((m) => partModules.includes(m))).toEqual(modules);
   });
 

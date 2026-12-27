@@ -132,6 +132,7 @@ export function analyzeRuntimeUsage(
   const uses: Record<CorePart, boolean> = {
     startEffects: emits.size > 0,
     createNavigation: router,
+    startAutoFocus: usedProps.has("auto_focus"),
     motion: usedProps.has("motion") || usedProps.has("transition"),
     listenPageEvents: reducers.some((r) => isPageEvent(r.on)),
     theming: given.themed,

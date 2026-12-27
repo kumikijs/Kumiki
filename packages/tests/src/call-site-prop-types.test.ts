@@ -54,7 +54,9 @@ const inputsBut = (...left: string[]): string[] => INPUTS.filter((tile) => !left
 const MERGED: Case[] = [
   ...each(["disabled"], INPUTS, "true", `"true"`),
   ...each(["readonly"], inputsBut("button()", "select()"), "true", `"true"`),
-  ...each(["auto-complete"], [...inputsBut("button()"), "form()"], `"email"`, "true"),
+  ...each(["auto-focus"], INPUTS, "true", `"true"`),
+  ...each(["required"], inputsBut("button()", "slider()", "editable()"), "true", `"true"`),
+  ...each(["auto-complete"], [...inputsBut("button()", "editable()"), "form()"], `"email"`, "true"),
   ["novalidate", "form()", "true", `"true"`],
   ["loading", "button()", "true", `"true"`],
   ["loading", IMAGE, `"lazy"`, "true"],
@@ -65,9 +67,10 @@ const MERGED: Case[] = [
 ];
 
 const OWN_ARGUMENT: Case[] = [
-  ...each(["required", "auto-focus"], ["input()"], "true", `"true"`),
   ...each(["placeholder"], ["input()", "textarea()", "select()"], `"name"`, "true"),
   ["multiple", `input(type="file")`, "true", `"true"`],
+  ...each(["min", "max"], [`input(type="number")`], "7", "true"),
+  ["pattern", "input()", `"[0-9]+"`, "true"],
   ...each(["value"], ["check()", "switch()"], "true", `"true"`),
   ["selected", RADIO, "true", `"true"`],
   ["options", "select()", `[{label: "A", value: "a"}]`, `"a"`],
@@ -81,10 +84,10 @@ const OWN_ARGUMENT: Case[] = [
 
 /** The rest of the table: the kind renders nothing for the prop, wherever it is written. */
 const UNREAD: Case[] = [
-  ...each(["required", "auto-focus"], inputsBut("input()"), "true", `"true"`),
+  ...each(["required"], ["button()", "slider()", "editable()"], "true", `"true"`),
   ...each(["placeholder"], inputsBut("input()", "textarea()", "select()"), `"name"`, "true"),
   ...each(["readonly"], ["button()", "select()"], "true", `"true"`),
-  ...each(["auto-complete"], ["button()"], `"off"`, "true"),
+  ...each(["auto-complete"], ["button()", "editable()"], `"off"`, "true"),
 ];
 
 /** The builtin's own call with the prop written on it. */

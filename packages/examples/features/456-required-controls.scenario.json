@@ -1,0 +1,28 @@
+{
+  "steps": [
+    {
+      "label": "the control with auto-focus has the focus once the page is up",
+      "expect": {
+        "noErrors": true,
+        "state": { "focused": "the name" },
+        "domIncludes": ["Pick a plan", "Not booked"]
+      }
+    },
+    {
+      "label": "and the one in the modal takes it when the modal opens",
+      "do": { "clickText": "Add a note" },
+      "expect": { "noErrors": true, "state": { "noting": true, "focused": "the note" } }
+    },
+    {
+      "do": { "choose": "#plan", "value": "Team" },
+      "expect": {
+        "noErrors": true,
+        "state": { "plan": { "_tag": "Some", "_0": { "_tag": "Team" } } }
+      }
+    },
+    {
+      "do": { "submit": "#name" },
+      "expect": { "noErrors": true, "domIncludes": ["Booked"] }
+    }
+  ]
+}

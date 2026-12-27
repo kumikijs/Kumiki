@@ -152,12 +152,12 @@ Do not write `onSubmit` on the form itself. For the submit handler, write `ui.su
 | `value` | expr | One-way value (instead of `bind`; updated in a reducer) |
 | `onChange` | reducer name | Reducer called when the value changes |
 | `onInput` | reducer name | Called on the input event (more frequent than onChange) |
-| `placeholder` | `Text` | Placeholder |
+| `placeholder` | `Text` | Placeholder (`input` / `textarea` / `select`) |
 | `disabled` | `Bool` | Disable |
 | `readonly` | `Bool` | Read-only (a control that has no read-only state, such as a `select`, ignores it) |
-| `required` | `Bool` | Required |
-| `auto-focus` | `Bool` | Focus on mount |
-| `auto-complete` | `Text` | `email` / `current-password` / `new-password` / `off`, etc. |
+| `required` | `Bool` | Required ([§5.3.2](#_5-3-2-required)) |
+| `auto-focus` | `Bool` | Focus when the control appears ([§5.3.3](#_5-3-3-auto-focus)) |
+| `auto-complete` | `Text` | `email` / `current-password` / `new-password` / `off`, etc. (every control but `button` and `editable`) |
 | `id` | `Text` | HTML id (referenced by a label's `for`) |
 
 ### 5.3.1 By input type
@@ -168,8 +168,49 @@ input(bind=password, type="password", auto-complete="current-password")
 input(bind=age, type="number", min=0, max=120)
 input(bind=birthday, type="date", min="1900-01-01")
 input(bind=search, type="search")
-input(bind=phone, type="tel", pattern="[0-9-]+")
+input(bind=phone, type="tel", pattern="[0-9\\-]+")
 ```
+
+`min`, `max`, `step` and `pattern` are HTML's attributes of the same names. The browser compares `min`, `max` and `step` with the value of a `number`, `range`, `date`, `time` or `datetime-local` field, and `pattern` with the text of a `text`, `search`, `url`, `tel`, `email` or `password` one. Among the controls, only `input` has them. (A `slider`'s `min`, `max` and `step` lay out its track, and are numbers.)
+
+- Each is written as its value's `show`, so `min=0` and `min="0"` are the same limit. An empty text is no limit.
+- A `Time` in `min` or `max` is written as the field's own text is: `yyyy-MM-dd` for `type="date"` and `yyyy-MM-ddTHH:mm` for `type="datetime-local"`. No other field compares one, so a `Time` limit on it is [E0201](./errors.md#e0201-type-mismatch).
+- HTML counts a field's steps from its `min`, each of 1 unless `step` says otherwise, and refuses a value between two of them: `min=0.5` alone allows 0.5, 1.5, 2.5 and so on. A field bound to a `Float` with no `step` is therefore written with `step="any"`, which allows every number.
+- The browser reads `pattern` as a regular expression in its strictest mode (the `v` flag) and ignores one it cannot read, so a `-` that stands for itself in a character class is escaped, as above.
+
+They are the browser's validation, made as the form is submitted ([§5.2.1](#_5-2-1-form-props)). A value past a limit still reaches the slot as it is typed; a rule the slot itself has to hold is a refinement ([§5.1.2](#_5-1-2-handling-of-refinement)).
+
+### 5.3.2 `required`
+
+A form with no `novalidate=true` does not submit while a `required` control in it is empty ([§5.2.1](#_5-2-1-form-props)). What counts as empty is HTML's rule for the element:
+
+| Control | Empty while |
+|---|---|
+| `input`, `textarea` | it holds no text, or no file for `type="file"` |
+| `check`, `switch` | it is off |
+| `radio` | no radio of its `group` is chosen; one `required` radio is enough for the group, and one in no group is never asked about ([W0226](./errors.md#w0226-required-radio-without-group-warning)) |
+| `select` | it shows its `placeholder`, which it does whenever no option has its value |
+
+A `select` written without a `placeholder` always shows one of its options, so it is never empty. The other controls have no empty state for the browser to find: `slider` always has a number, and HTML validates neither a `button` nor an `editable`. A `required` written on one of those is reported as a prop nothing reads ([W0222](./errors.md#w0222-unread-prop-warning)).
+
+Working example: [456-required-controls](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/456-required-controls.kumiki).
+
+### 5.3.3 `auto-focus`
+
+A control with `auto-focus=true` takes the focus when it appears:
+
+- when the app mounts it, on the first render, when the route's path changes, or as a `when`, an `if` or a `match` comes to show it;
+- when the `modal`, `drawer` or `popover` it is in opens, each time;
+- when its `auto-focus` turns `true`;
+- when it takes the place of a control with another `id`, or bound to another slot, as the field of a wizard's next step does.
+
+It takes the focus once each time. A render that updates the control, or that makes it anew where it stood because something beside it came or went, leaves the focus where the user has put it, and so does a change of theme.
+
+Of several that appear together, the first in the document that can take the focus has it: one that is disabled, or inside a closed overlay, is passed over. A control that a `tile.mount` reducer brings on screen, such as one in a `modal` it opens, comes before those of the render the tile mounted in. When the app is mounted in several places, the controls in the one that has the focus come first.
+
+The focus moves once the reducer that brought the control on screen has ended, with everything it ran, and it is a focus like any other: `ui.focus` on the control runs its reducer, and that is an episode of its own.
+
+A served page ([Runtime §10.6.1](./runtime.md#_10-6-1-ssr)) does not carry `auto-focus`. The control is focused as the client mounts, unless something on the page already has the focus, such as a field the user has started to fill in.
 
 ---
 

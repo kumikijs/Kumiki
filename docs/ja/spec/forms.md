@@ -152,12 +152,12 @@ form 自体には `onSubmit` を書かない。submit ハンドラは **その f
 | `value` | expr | 単方向値（`bind` の代わりに、reducer で更新） |
 | `onChange` | reducer name | 値変更時に呼ばれる reducer |
 | `onInput` | reducer name | input イベントで呼ばれる（onChange より高頻度） |
-| `placeholder` | `Text` | プレースホルダ |
+| `placeholder` | `Text` | プレースホルダ（`input` / `textarea` / `select`） |
 | `disabled` | `Bool` | 無効化 |
 | `readonly` | `Bool` | 読み取り専用（`select` のように読み取り専用状態を持たないコントロールは無視する） |
-| `required` | `Bool` | 必須 |
-| `auto-focus` | `Bool` | マウント時にフォーカス |
-| `auto-complete` | `Text` | `email` / `current-password` / `new-password` / `off` 等 |
+| `required` | `Bool` | 必須（[§5.3.2](#_5-3-2-required)） |
+| `auto-focus` | `Bool` | コントロールが現れたときにフォーカス（[§5.3.3](#_5-3-3-auto-focus)） |
+| `auto-complete` | `Text` | `email` / `current-password` / `new-password` / `off` 等（`button` と `editable` 以外のコントロール） |
 | `id` | `Text` | HTML id（label の `for` で参照） |
 
 ### 5.3.1 input type 別
@@ -168,8 +168,49 @@ input(bind=password, type="password", auto-complete="current-password")
 input(bind=age, type="number", min=0, max=120)
 input(bind=birthday, type="date", min="1900-01-01")
 input(bind=search, type="search")
-input(bind=phone, type="tel", pattern="[0-9-]+")
+input(bind=phone, type="tel", pattern="[0-9\\-]+")
 ```
+
+`min`・`max`・`step`・`pattern` は HTML の同名の属性である。ブラウザは `min`・`max`・`step` を `number`・`range`・`date`・`time`・`datetime-local` のフィールドの値と、`pattern` を `text`・`search`・`url`・`tel`・`email`・`password` のフィールドのテキストと比べる。コントロールのうち、これらを持つのは `input` だけである。（`slider` の `min`・`max`・`step` はつまみが動く範囲と刻みを決めるもので、数値である。）
+
+- どれも値の `show` で書き出すので、`min=0` と `min="0"` は同じ制限である。空のテキストは制限なしになる。
+- `min` や `max` の `Time` は、そのフィールド自身のテキストと同じ形で書き出す。`type="date"` なら `yyyy-MM-dd`、`type="datetime-local"` なら `yyyy-MM-ddTHH:mm` である。ほかのフィールドは `Time` と比べられないので、そこに書いた `Time` の制限は [E0201](./errors.md#e0201-type-mismatch) になる。
+- HTML はフィールドの刻みを `min` から数え、`step` がなければ刻みを 1 とし、刻みの間にある値を拒否する。`min=0.5` だけなら 0.5、1.5、2.5 … しか許さない。そのため、`Float` に束縛され `step` のないフィールドには `step="any"` を書き出し、どの数値も許す。
+- ブラウザは `pattern` を最も厳しいモード（`v` フラグ）の正規表現として読み、読めないものは無視する。文字クラスの中で文字そのものを表す `-` は、上の例のようにエスケープする。
+
+これらはブラウザの検証であり、フォームの送信時に行われる（[§5.2.1](#_5-2-1-form-props)）。制限を外れた値も、入力した時点でスロットには届く。スロット自身に守らせる規則は refinement で書く（[§5.1.2](#_5-1-2-refinement-の扱い)）。
+
+### 5.3.2 `required`
+
+`novalidate=true` のないフォームは、中にある `required` のコントロールが空である間は送信されない（[§5.2.1](#_5-2-1-form-props)）。何を空とみなすかは、その要素についての HTML の規則に従う：
+
+| コントロール | 空である状態 |
+|---|---|
+| `input`、`textarea` | テキストがない。`type="file"` ではファイルがない |
+| `check`、`switch` | オフである |
+| `radio` | 同じ `group` の radio がどれも選ばれていない。`required` はグループの 1 つに書けば足りる。グループに入っていない radio は確かめられない（[W0226](./errors.md#w0226-required-radio-without-group-warning)） |
+| `select` | `placeholder` を表示している。値を持つ option がないときは常にそうなる |
+
+`placeholder` なしで書いた `select` は必ずいずれかの option を表示するので、空にはならない。残りのコントロールには、ブラウザが見つけられる空の状態がない。`slider` は常に数値を持ち、`button` と `editable` は HTML の検証の対象ではない。それらに書いた `required` は、何にも読まれない prop として報告される（[W0222](./errors.md#w0222-unread-prop-warning)）。
+
+動く例：[456-required-controls](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/456-required-controls.kumiki)。
+
+### 5.3.3 `auto-focus`
+
+`auto-focus=true` のコントロールは、現れたときにフォーカスを取る：
+
+- アプリがそれをマウントしたとき。最初の描画、ルートのパスの変更、`when`・`if`・`match` がそれを表示するようになったときのいずれも含む
+- それを含む `modal`・`drawer`・`popover` が開いたとき。開くたびに取る
+- `auto-focus` が `true` に変わったとき
+- `id` の異なるコントロールや、別のスロットに束縛されたコントロールと入れ替わったとき。ウィザードの次のステップのフィールドがそうである
+
+フォーカスを取るのはそのたびに 1 回である。コントロールを更新する描画も、隣のものが現れたり消えたりしたために同じ場所へ作り直す描画も、ユーザーが置いたフォーカスを動かさない。テーマの変更も同じである。
+
+いくつかが同時に現れたときは、文書順で最初の、フォーカスを取れるものが取る。無効なものや、閉じたオーバーレイの中にあるものは飛ばす。`tile.mount` の reducer が表示したコントロール（その reducer が開いた `modal` の中のものなど）は、その tile がマウントされた描画のコントロールより優先する。アプリを複数の場所にマウントしているときは、フォーカスのある場所のコントロールを優先する。
+
+フォーカスが動くのは、コントロールを表示した reducer が、それが実行したものも含めてすべて終わったあとである。このフォーカスはほかのフォーカスと変わらない。そのコントロールへの `ui.focus` は reducer を実行し、それは独立した episode になる。
+
+配信されるページ（[ランタイム §10.6.1](./runtime.md#_10-6-1-ssr)）は `auto-focus` を持たない。クライアントがマウントしたときにフォーカスする。ただし、ユーザーが入力を始めたフィールドのように、ページ上の何かがすでにフォーカスを持っていれば動かさない。
 
 ---
 

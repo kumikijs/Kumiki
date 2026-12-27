@@ -18,7 +18,6 @@ export const editableTile: TileRenderer<"editable"> = (node) => {
   const div = document.createElement("div");
   div.dataset.kumikiTile = "editable";
   div.contentEditable = "true";
-  applyControlState(div, node.props);
   const id = tileId(node);
   if (id) div.id = id;
   if (node.bind) bindDataset(div, node.bind, node.bindPath);
@@ -34,12 +33,12 @@ export const editableTile: TileRenderer<"editable"> = (node) => {
     }
     if (state?.onInput) state.onInput({ ...(state.el ?? {}), value });
   });
+  applyControlState(div, node.props);
   return div;
 };
 
 export const editablePatcher: TilePatcher<"editable"> = (el, _oldNode, newNode) => {
   const div = el as HTMLDivElement;
-  applyControlState(div, (newNode as { props?: TileProps }).props);
   reconcileId(div, newNode);
   if (newNode.bind) bindDataset(div, newNode.bind, newNode.bindPath);
   else clearBindDataset(div);
@@ -48,4 +47,5 @@ export const editablePatcher: TilePatcher<"editable"> = (el, _oldNode, newNode) 
     div.textContent = nextText;
   }
   setHandlers(div, inputHandlers(newNode));
+  applyControlState(div, (newNode as { props?: TileProps }).props);
 };

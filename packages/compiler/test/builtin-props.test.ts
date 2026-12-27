@@ -35,15 +35,6 @@ const NAMES = [...new Set(BUILTIN_PROP_ROWS.flatMap((row) => row.props as readon
 
 /** What the spec gives a builtin's call and codegen does not read. A prop it starts to read leaves. */
 const UNREAD: Record<string, readonly string[]> = {
-  button: ["auto-focus", "placeholder", "required"],
-  input: ["max", "min", "pattern"],
-  textarea: ["auto-focus", "required"],
-  check: ["auto-focus", "placeholder", "required"],
-  radio: ["auto-focus", "placeholder", "required"],
-  select: ["auto-focus", "required"],
-  slider: ["auto-focus", "placeholder", "required"],
-  switch: ["auto-focus", "placeholder", "required"],
-  editable: ["auto-focus", "placeholder", "required"],
   toast: ["duration"],
 };
 
