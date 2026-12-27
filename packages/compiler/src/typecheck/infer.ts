@@ -23,6 +23,7 @@ import {
   refType,
 } from "../stdlib-types.ts";
 import { fieldAtKey, getOrResultType, indexStep, unwrappedType } from "./against.ts";
+import { readsCapitalisedName } from "./capitalised-names.ts";
 import { type Ctx, isBuiltinCall, type SymbolTable } from "./context.ts";
 import { binOpResult, letInScope } from "./expr.ts";
 import { fnResultType } from "./fn.ts";
@@ -484,6 +485,7 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
       return container("Map", [k ?? unknownType(e.pos), v ?? unknownType(e.pos)], e.pos);
     }
     case "Variant": {
+      if (readsCapitalisedName(e, sym, ctx)) return null;
       // A payload count no declaring union gives leaves the type undecided; `checkExpr` reports it.
       if (!payloadCounts(e.name, sym).includes(e.payload.length)) return null;
       const payloads = e.payload.map((p) => inferType(p, sym, ctx) ?? unknownType(e.pos));
