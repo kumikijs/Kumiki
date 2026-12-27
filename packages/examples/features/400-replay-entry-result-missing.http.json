@@ -1,3 +1,3 @@
 {
-  "GET /api/user": { "name": "ada" }
+  "GET /api/user": { "json": { "name": "ada" } }
 }

@@ -1,4 +1,4 @@
 {
-  "GET /api/users/a": { "name": "Ann" },
-  "GET /api/users/b": { "name": "Bob" }
+  "GET /api/users/a": { "json": { "name": "Ann" } },
+  "GET /api/users/b": { "json": { "name": "Bob" } }
 }

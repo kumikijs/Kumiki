@@ -19,6 +19,7 @@ import {
   atPageRoot,
   clearStorage,
   type HttpFixture,
+  httpFixturePath,
   readHttpFixture,
   useHttpFixture,
 } from "./harness.ts";
@@ -55,7 +56,9 @@ export async function smokeSource(
   } = {},
 ): Promise<SmokeReport & { warnings: KumikiError[] }> {
   const fixture =
-    opts.httpFixture !== undefined ? opts.httpFixture : fixtureBeside(opts.sourcePath);
+    opts.httpFixture !== undefined
+      ? { responses: opts.httpFixture }
+      : fixtureBeside(opts.sourcePath);
   return onFreshPage(fixture, opts.signal, async (root) => {
     const { app, warnings } = await compileForLoad(source, capabilities, opts);
     const report = await smoke(app, root, {
@@ -67,11 +70,18 @@ export async function smokeSource(
   });
 }
 
-const fixtureBeside = (sourcePath: string | undefined): HttpFixture | null =>
-  sourcePath ? readHttpFixture(sourcePath) : null;
+/** The responses a run answers requests from, and the file they are read from when there is one. */
+type PageFixture = { responses: HttpFixture | null; file?: string };
+
+const NO_FIXTURE: PageFixture = { responses: null };
+
+const fixtureBeside = (sourcePath: string | undefined): PageFixture =>
+  sourcePath
+    ? { responses: readHttpFixture(sourcePath), file: httpFixturePath(sourcePath) }
+    : NO_FIXTURE;
 
 function onFreshPage<T>(
-  fixture: HttpFixture | null,
+  fixture: PageFixture,
   signal: AbortSignal | undefined,
   run: (root: HTMLElement) => Promise<T>,
 ): Promise<T> {
@@ -83,13 +93,13 @@ function onFreshPage<T>(
  * a caller whose turn on the page it already is.
  */
 async function freshPage<T>(
-  fixture: HttpFixture | null,
+  fixture: PageFixture,
   run: (root: HTMLElement) => Promise<T>,
 ): Promise<T> {
   await ensureDom();
   clearStorage();
   atPageRoot();
-  useHttpFixture(fixture);
+  useHttpFixture(fixture.responses, fixture.file);
   const root = document.createElement("div");
   document.body.appendChild(root);
   try {
@@ -298,7 +308,7 @@ function compileAndRunTests(
   opts: { sourcePath?: string },
 ): Promise<{ results: TestResult[]; coverage: Coverage | undefined; warnings: KumikiError[] }> {
   // A test runs no effect, so there is no request for a fixture to answer.
-  return freshPage(null, async () => {
+  return freshPage(NO_FIXTURE, async () => {
     const { app, warnings } = await compileForLoad(source, capabilities, {
       includeTests: true,
       ...(opts.sourcePath ? { sourcePath: opts.sourcePath } : {}),
