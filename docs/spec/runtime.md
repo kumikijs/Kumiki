@@ -1266,13 +1266,15 @@ gives a first visitor one request and one compression stream over the whole
 payload — gzip and brotli build their dictionary per response, so twenty small
 modules compress markedly worse than the same bytes linked together — and it
 tree-shakes across the seam a module boundary hides. On the example apps it is
-21–43% off the compressed payload.
+22–45% off the compressed payload.
 
 Both layouts ship the runtime by use. Beside the tiles an app renders, it
 carries the router only when the app routes, the effect dispatcher only when a
 reducer or `init` emits, the animations only when a tile has a `motion` or a
-`transition`, and the listeners for the page's own events only when a reducer is
-on one, such as `app.visible`.
+`transition`, the listeners for the page's own events only when a reducer is
+on one, such as `app.visible`, the tracking of the tiles on screen only when a
+reducer is on a `tile.mount` or a `tile.unmount`, and what runs the reducers on
+`route.enter`, `route.leave` and `route.error` only when the app has one.
 
 It is not the default for the same reason `--minify` is not: it implies
 minification, and a readable `app.js` is what the debug loop (§10.5) reads a
