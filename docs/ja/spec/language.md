@@ -216,7 +216,7 @@ Set(T)
 List(T)
 Option(T)         ; None | Some(T)
 Result(T, E)      ; Ok(T) | Err(E)
-Tuple(T1, ..., Tn)
+Tuple(T1, ..., Tn) ; n >= 2
 ```
 
 プログラム自身の union は、variant に `Some`・`None`・`Ok`・`Err` と名付けてよい。variant 名は識別子であり（[§1.3.1](#_1-3-1-構文)）、この 4 つはどれも予約語ではない（[§1.2.2](#_1-2-2-予約語)）ので、`type Health = Ok | Degraded | Down` も他と変わらない union である。型が宣言されている場所——slot、引数、`fn` の結果、そしてそこに書かれたリテラルの各フィールドと各要素——では、値がどのタグかはその型が決める。何も型を宣言しない場所——`let` と、それが束縛するリテラル——では、この 4 つは `Option` か `Result` であり、その型のメンバー・演算子・fragment を持つ。同時にその値は、プログラムが書く union——`type` に書かれたものでも、どの型の中にインラインで書かれたものでも——のうち、同じ名前で payload の数が同じであり、書かれた payload をそれぞれの型が受け入れる variant を持つものの値でもある。`Some`・`Ok`・`Err` は payload を 1 つ、`None` は 0 個持つので、プログラムの union がそのタグに別の数を与えていなければ、そこに単独で書いた `Some` は [E0213](./errors.md#e0213-call-arity-mismatch) になる。generic の型引数はどんな payload も受け入れ、値が着地する場所で `Box(Int)` のような適用後の型がそれを検査する。値は、どちらかの読み方が合えば着地できる。`let next = Ok` のあとに `health := next` と書けば、`health := Ok` とまったく同じく `Health` の `Ok` が書き込まれ、同じ `next` を `Int` の slot に書けば E0201 になる。`Health` の `Ok` は何も持たないので、`let r = Ok(1)` が着地できるのは `Result` が着地できる場所だけである。`type Outcome = Ok(Int) | Fail` と並んでいれば、`Outcome` の slot にも `Result(Int, Text)` の slot にも着地できる。`if` や `match` がそのような union に着地するのは、どの分岐もその union が保持するタグかその union の値であるときに限る。そのような値に対する `match` は、値を `Option` か `Result` として読む。ただし、その型にないタグをいずれかの arm が名指す場合は、すべての arm のタグを宣言し値を保持する union のうちプログラムが最初に書くものとして読み、arm はその union を網羅しなければならない。
@@ -421,7 +421,7 @@ policy-expr     ::= 'latest' | 'latest-per-key' '(' expr ')' | 'queue'
                   | 'once'
 retry-expr      ::= 'none' | 'linear' '(' int ',' duration ')'
                   | 'exponential' '(' int ',' duration ',' float ')'
-duration        ::= int 'ms' | int 's' | int 'm'
+duration        ::= int 'ms' | int 's' | int 'm'   ; 2147483647ms まで
 map-expr        ::= record-literal       ; 高レベル effect → 低レベル形式への変換
 ```
 
@@ -481,6 +481,10 @@ map-expr        ::= record-literal       ; 高レベル effect → 低レベル�
   リクエストを走らせる。`Map` 自身の key も同じ書き方で格納されるので、`Map(Float, V)`
   はその値が key になるなら key になる。`Float` は `.show` を、`File` は
   `{name: $1.name, size: $1.size}` を通して key にする
+- `duration` は `2147483647ms`、約 24.8 日までである。`timer` の間隔も同じ：ブラウザは
+  それより長い待ち時間を保持できず、待たずに発火させる。そのため、超えるリテラル
+  （`timer(3000000s)`）は書かれた位置でパースエラーになる。`exponential` の待ち時間が
+  この上限を超えて伸びたときは、上限の長さだけ待つ
 - effect は[標準 effect](./stdlib.md#_2-6-標準-effect)の名前（`navigate`・`navigate-replace`・
   `navigate-back`・`scroll-to`・`toast`・`confirm`・`log`）を名乗れない：ランタイムはマウント時に
   それぞれをそれ自身の名前で登録するため、その名前の宣言は決して実行されない
@@ -683,9 +687,9 @@ issue.copy(status=Done, priority=High)
 
 > **束縛は小文字で始まる。** 束縛はその位置にあるものに名前を付けるだけで、何も検査しない。そこに variant を書いた `on=load.ok(None, _)` はすべての `ok` で動いてしまうので、**E0130** である。ペイロードを束縛し、body で `match` する。
 
-> **最初の束縛は effect の `out=` が宣言する型を持つ。** `out=Result(T, E)` なら `load.ok($v, _)` は `$v : T` を束縛し、`Result` 以外の `out=` では `.ok` の値全体になる。したがって別の型の slot への `session := $v` は **E0201** であり、`$v` へのメンバ呼び出しはその型の slot に対するのと同じく `T` から答えが決まる。リクエストの `decode` が `Decoder.Bytes` であるときの `Text` のように、capability の組み込みハンドラが渡さない `T` は **E0310** である。`.err` では、storage / session / indexed の capability の effect が `$e : Text` を束縛する。これらの effect は失敗のメッセージを渡す（`map-request` やホストの provider が例外を投げた場合も同じ。[ストレージ Effect](./http.md#_6-7-storage-effects)）ので、`problem := $e` はそれを格納し、`$e.message` は **E0108** になる。その `out=` もそう宣言しなければならない — `Result(T, Text)` であり、それ以外の `E` は **E0306** である。それ以外の capability の `.err` は `out=` から型付けされない。HTTP ハンドラは `{status, message, body}` レコードを渡し（HTTP のリクエストを送る effect の `out=` はそれを、`HttpError` に代入可能な `E` を持つ `Result(T, E)` として宣言し、そうでなければ **E0307** である）、カスタム capability の値はその provider が決める（[標準 capability](./stdlib.md#_2-5-standard-capabilities)）ため、そこでの `$e` の読み取りは検査されない。組み込み effect の束縛も宣言された型を持たない。
+> **最初の束縛は effect の `out=` が宣言する型を持つ。** `out=Result(T, E)` なら `load.ok($v, _)` は `$v : T` を束縛し、`Result` 以外の `out=` では `.ok` の値全体になる。したがって別の型の slot への `session := $v` は **E0201** であり、`$v` へのメンバ呼び出しはその型の slot に対するのと同じく `T` から答えが決まる。リクエストの `decode` が `Decoder.Bytes` であるときの `Text` のように、capability の組み込みハンドラが渡さない `T` は **E0310** である。`.err` では、storage / session / indexed の capability の effect が `$e : Text` を束縛する。これらの effect は失敗のメッセージを渡す（`map-request` やホストの provider が例外を投げた場合も同じ。[ストレージ Effect](./http.md#_6-7-storage-effects)）ので、`problem := $e` はそれを格納し、`$e.message` は **E0108** になる。その `out=` もそう宣言しなければならない — `Result(T, Text)` であり、それ以外の `E` は **E0306** である。それ以外の capability の `.err` は `out=` から型付けされない。HTTP ハンドラは `{status, message, body}` レコードを渡し（HTTP のリクエストを送る effect の `out=` はそれを、`HttpError` に代入可能な `E` を持つ `Result(T, E)` として宣言し、そうでなければ **E0307** である）、カスタム capability の値はその provider が決める（[標準 capability](./stdlib.md#_2-5-standard-capabilities)）ため、そこでの `$e` の読み取りは検査されない。標準 effect は `Unit` を返し、`{message: Text}` で失敗するので、その束縛はこの 2 つの型を持つ（[標準ライブラリ §2.6](./stdlib.md#_2-6-標準-effect)）。
 
-> **2つ目の束縛は effect が emit されたときの入力であり、`in=` が宣言する型を持つ。** 入力の全体であって、`latest-per-key` policy がそこから読むキーではない。`effect updateNote … in=Note … policy=latest-per-key($1.id)` なら `updateNote.ok(_, $note)` は `$note : Note` を束縛し、ノートの id は `$note.id` である。`Map(NoteId, Note)` に対する `notes.has($note)` は **E0201**、`$note.idd` は **E0108** になる。id を束縛するのは、入力が id そのものである effect（`in=NoteId`）だけである。何も渡さない emit（`in=Unit` の effect）の入力は `()` である。
+> **2つ目の束縛は effect が emit されたときの入力であり、`in=` が宣言する型を持つ。** 標準 effect のものは、[標準ライブラリ §2.6](./stdlib.md#_2-6-標準-effect) が与える `in=` である。入力の全体であって、`latest-per-key` policy がそこから読むキーではない。`effect updateNote … in=Note … policy=latest-per-key($1.id)` なら `updateNote.ok(_, $note)` は `$note : Note` を束縛し、ノートの id は `$note.id` である。`Map(NoteId, Note)` に対する `notes.has($note)` は **E0201**、`$note.idd` は **E0108** になる。id を束縛するのは、入力が id そのものである effect（`in=NoteId`）だけである。何も渡さない emit（`in=Unit` の effect）の入力は `()` である。
 
 > **`$route` は `Route` であり、panic の `$event` は型を持つ。** `route.enter` / `route.leave` / `route.error` の reducer では、`$route` は標準の `Route` 型を持つ —— `route` slot がどこでもそうであるように（[ルーティング §3.2](./routing.md#_3-2-current-route-state)）。それ以外のトリガの[プリフェッチ](./routing.md#_3-8-prefetch)対象は、それを宣言された型なしで読む：自分のトリガで発火したときは空だからだ。`app.error` reducer の `$event` は標準の `PanicInfo` であり、`route.error(<pattern>)` reducer のものは `RouteErrorInfo` —— 同じフィールドに、その reducer が指す `pattern` が乗ったもの —— である（[ライフサイクル §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）。したがって `Int` の slot への `n := $route.path` は **E0201** であり、`$event.mesage` は **E0108** である。それ以外のトリガの `$event` は宣言された型を持たない。
 

@@ -359,7 +359,11 @@ tile の `motion: "<name>"` プロップが、`motion <name> = {…}` 定義の�
 
 union にはメンバー表が無く、フィールドも無い：variant はペイロードを位置で持ち、それを読むのは `match` である。ランタイムはメンバーを値が持つ variant のオブジェクトから読み、[`Option`](./stdlib.md#_2-2-4-option-t) と [`Result`](./stdlib.md#_2-2-5-result-t-e) のメンバーはそのオブジェクトをタグで読む。よって union が持つメンバーは、すべての値が持つ `show`、union がそのタグを名付けている `is-` メンバー（タグだけを調べる。`type Health = Ok | Degraded | Down` に対する `.is-ok` は `Ok` かどうかを調べる）、そしてすべての variant がその型のタグであり、タグがペイロードを持つところでペイロードを持つときの `Option` か `Result` の他のメンバーである（`type Pick = Some(Int) | None` は `.get-or` を持ち、`Option(Int)` の上と同じく型付けされる）。これらの読み取りは報告せず、`.get` 以外への書き込みは [E0602](#e0602-unassignable-member) になる。それ以外の名前は、union に対してはこのエラーになる。`:=` のどちら側でも、その後に何が続いても同じであり、どの variant も答えないフィールドのステップでも、他の受け手のメンバーでも、`Health` に対する `.is-err` や `.get` のように union のタグが与えない `Option` や `Result` のメンバーでも同じである。この検査が無いと、そうしたメンバーは variant のオブジェクトをその受け手の値として読んでいた：`type Foo(T) = A(T) | B` のもとで、`fn f(x: Foo(Int)) -> Int = x.filter(1)` は `check` を通り、variant のキーを `Map` のエントリとして読んで `Int` のところに `{"_tag": "A", "_0": 1}` を返し、`x.keys` は `["_tag", "_0"]` を返し、`Health` に対する `.get` は `Degraded` そのものを返していた。`type U = A(Int) | Z` のもとで、`u.a`・`u.a := v`・`u.a["k"] := v`・`u.a[0] := v` はどれも E0108 が 1 つで、書き込みならフィールドの位置、読み取りならアクセスの先頭に出る。この検査が無いと、書き込みは `check` を通り、variant の形を変えていた：`u = Z` から、`u.a["k"] := "x"` は `u` を `{"_tag": "Z", "a": {"k": "x"}}` にし、`u.a[0] := "x"` は reducer の中で panic した。variant のペイロードが何を宣言していても変わらない。ステップが読むのは variant のオブジェクトで、ペイロードには届かないからである。ペイロードがフィールドとして宣言する名前（レコードのものか、`File` のもの）も、他の名前と同じくこのエラーになる。この検査が無いと、`type P = A({x: Int}) | Z` のもとで、`text(p.x.show)` は `p` が `A({x: 5})` を持つときも何も描画せず、`p = Z` から、`p.x := 1` は `p` を `{"_tag": "Z", "x": 1}` にしていた。`FileV` が `File` を持つ標準ライブラリの `FormValue` に対する `fv.name` も同じであり、`fv.size` も同じである：`FormValue` は上のどのタグも名付けていないので、持つメンバーは `show` だけである。型名が何にも解決しないペイロードは書かれた位置で [E0117](#e0117-undef-type) になり、その union へのフィールドのステップも併せてこのエラーになる。
 
+`Tuple` にはフィールドが無く、メンバーも `show` だけである：要素に名前は無く、tuple のパターンを書いた `match` がそれを読む（`match p with | (a, b) -> a`）。
+
 > `Record type has no field or method ".<member>"` / `Type "<T>" has no member ".<member>"`
+>
+> `Type "Tuple" has no member ".<member>" — a Tuple has no fields; read its items with a match`
 >
 > `".<field>" is a field of "<T>", not a method — read it without parentheses`
 
@@ -1025,7 +1029,7 @@ reducer pickFile on=ui.change(AvatarPicker) do= avatar := $event.files.head
 
 ### E0210 `type-arity-mismatch`
 
-ユーザ宣言のジェネリック型の型レベル適用 `T(...)` が、宣言側パラメータと異なる数の型引数を受けている。あるいはビルトインの型構築子（`List`・`Option`・`Map` など）に、それが取る数と異なる数の型引数を与えている（[標準ライブラリ §2.1.2](./stdlib.md#_2-1-2-汎化型)。`Tuple` は任意の数を取る）。この検査が無いと、後段の型パラメータ置換が短い写像しか作らずペイロードに未解決 `TypeRef` を残し、パターン検査は no-op に劣化する — まさにこの帯（と静的検査全般）が捕まえたい「静かな失敗」形。
+ユーザ宣言のジェネリック型の型レベル適用 `T(...)` が、宣言側パラメータと異なる数の型引数を受けている。あるいはビルトインの型構築子（`List`・`Option`・`Map` など）に、それが取る数と異なる数の型引数を与えている（[標準ライブラリ §2.1.2](./stdlib.md#_2-1-2-汎化型)。`Tuple` は 2 つ以上の任意の数を取る）。この検査が無いと、後段の型パラメータ置換が短い写像しか作らずペイロードに未解決 `TypeRef` を残し、パターン検査は no-op に劣化する — まさにこの帯（と静的検査全般）が捕まえたい「静かな失敗」形。
 
 > `Type "<name>" expects <m> type argument(s) but got <n>`
 >
@@ -1033,9 +1037,9 @@ reducer pickFile on=ui.change(AvatarPicker) do= avatar := $event.files.head
 
 型パラメータは型引数を 1 つも取らない。型パラメータが指すのは型 — そのジェネリックが適用された型 — であって型コンストラクタではないので、`type H(T) = …` の中では裸で書く：`T(Int)`・`T(Int, Text)`・`T()` はいずれも、body のどこに書かれていても — レコードのフィールド、`List(…)`、バリアントのペイロード、`nominal`、`where` — その適用の位置でここに報告される。型パラメータは同名のトップレベル型を覆い隠す（[言語 §1.3.6](./language.md#_1-3-6-不変条件) 不変条件 5）ので、`type H(List) = …` の body の `List(Int)` もこれになる。報告はこの 1 つである：それ以降その適用は、[E0117](#e0117-undef-type) のもとでの未定義名の適用と同じく不透明であり、`H(Text)` に対して書かれた値がそれについて [E0201](#e0201-type-mismatch) になることはない。
 
-`Tuple` は任意個の型引数を取るが、少なくとも 1 つは要る：裸の `Tuple` はどの型も表さない。
+`Tuple` は任意個の型引数を取るが、少なくとも 2 つは要る：裸の `Tuple` はどの型も表さず、要素が 1 つのタプルには、それを書くリテラルも要素を読むパターンも無い。値が 1 つなら、その型をそのまま書く：`Decoder.Json(Int)`、要素が 1 つの JSON 配列なら `Decoder.Json(List(Int))`。
 
-> `Type "Tuple" expects type arguments but got none`
+> `Type "Tuple" expects at least 2 type arguments but got <n>`
 
 **修正**：呼び出し側で宣言の型引数数に合わせるか、宣言側パラメータリストを変える。型パラメータは裸（`T`）で書くか、それのコンテナを意図していたならジェネリックをそれに適用する（`List(T)`）。
 
@@ -1340,11 +1344,17 @@ bind した radio が選ばれたときに書き込むものは 1 つ — 自分
 
 ### E0226 `input-bind-type`
 
-`input` が、そのフィールド種別と組み合わせられない型を bind している（[フォーム §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）。
+`input`・`textarea`・`editable`・`slider` が自分の書き込めない型を bind している、または `input` がそのフィールド種別と組み合わせられない型を bind している（[フォーム §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）。
 
 > `input(bind=…) with type="<kind>" cannot bind a value of type <T>: a <base> binds with type="…" / … (see docs/spec/forms.md)`
 >
 > `input(bind=…) cannot bind a value of type <T>: an input binds a Text, Int, Float or Time[ — bind its payload with ".get"] (see docs/spec/forms.md)`
+>
+> `<textarea|editable>(bind=…) cannot bind a value of type <T>: <a textarea|an editable> binds a Text[ — bind its payload with ".get"] (see docs/spec/forms.md)`
+>
+> `slider(bind=…) cannot bind a value of type <T>: a slider binds an Int or Float[ — bind its payload with ".get"] (see docs/spec/forms.md)`
+>
+> `slider(bind=…) writes its <min|step>= into an Int, and <min|step>= is a Float: give it a whole number, or bind a Float (see docs/spec/forms.md)`
 
 bind した `input` はテキストを bind 位置の基底型として読み、その基底型の値を表示し返すので、`Int` / `Float` / `Time` はテキストが往復できるフィールド種別とだけ組み合わせられる：`Int` / `Float` は `type="number"`、`Time` は `type="date"` か `type="datetime-local"`。それ以外のフィールド種別では、往復が何も言わずに壊れる。`type="time"`（あるいは `month`、`week`、`type` なし）のフィールドの `Time` にはミリ秒の数値が表示され、編集のたびに `Time.parse` がそれを拒否するので、フィールドは決して書き込めない。date フィールドの `Int` は、日付ピッカーが保持できない数値を表示する。`Text` は入力されたとおりに書き込まれるので、値が入力されたテキストそのものであるどのフィールドとも組み合わせられる — date フィールドの `Text` は `"2026-03-04"` を保持してそのまま表示する — ので、そのようなテキストを持たないフィールド（`type="checkbox"` など）でだけ報告される。
 
@@ -1352,7 +1362,9 @@ bind した `input` はテキストを bind 位置の基底型として読み、
 
 bind した型は先にエイリアスを解くので、`type Qty = Int where positive` や `nominal Int` はここでは `Int` である。それと照合されるのはリテラルの `type=` だけである。式で書かれた `type=` はここでは分からないので、その隣では 2 つ目の形だけが適用される。型が読めない bind は報告しない（[E0103](#e0103-undef-ref-undef-slot) など、それ自身のコードが示す）。bind 付きの `type="file"` は [E0205](#e0205-bind-on-file-input) である。
 
-**修正**：型と組み合わせられるフィールド種別を与える — `input(bind=age, type="number")`、`input(bind=due, type="date")` — か、フィールドが保持する型の slot を bind する。時刻だけなら `type="time"` のフィールドで `Text` として保持するか、`type="datetime-local"` のフィールドで `Time` を使う。`Option` / `Result`、またはそのどちらかとして読まれる union は、ペイロードを `.get` で bind する。
+`textarea` と `editable` は入力されたテキストを、`slider` は動かした先の数を、slot が何を持つかによらず書き込む：`Int` に対する `editable(bind=n)` は `"41"` を入れてしまい、`n + 1` は `411` と表示されていた。したがって前の 2 つが bind するのは `Text`、`slider` が bind するのは `Int` か `Float` である。`slider` は `min` と、そこから `step` ごとの位置で止まるので、`Int` を bind した `slider` はその両方に `Int` を取る。`max` は範囲を決めるだけなので `Float` でもよい。
+
+**修正**：コントロールが書き込む型の slot を bind するか、slot の型を書き込むコントロールを使う（入力する数なら `input(bind=age, type="number")`）。`input` には型と組み合わせられるフィールド種別を与える — `input(bind=age, type="number")`、`input(bind=due, type="date")` — か、フィールドが保持する型の slot を bind する。時刻だけなら `type="time"` のフィールドで `Text` として保持するか、`type="datetime-local"` のフィールドで `Time` を使う。`Option` / `Result`、またはそのどちらかとして読まれる union は、ペイロードを `.get` で bind する。
 
 ### E0227 `non-exhaustive-match`
 
@@ -1434,9 +1446,9 @@ reducer editTodo on=ui.input(TodoText) do= todos[$el.todoId].text := $event.valu
 >
 > `error(field=…) cannot step through an index into "<T>": a path's index names a List element or a Map entry (see docs/spec/forms.md)`
 
-この tile が描画するのは、ある場所の失敗である：field の根が指す slot の、field のステップが辿るパスかそれより下の失敗。1 つ目の形は、根が slot でないもの — リテラル、ローカルな名前（`for` の変数、tile の `$1`）、型が失敗しうる refinement を持たない `route` slot、値を計算する式、あるいは名前付き引数が tile として持つ `for` や `when`。2 つ目は `field=` をまったく持たない `error()` である。`{…}` ブロックに書かれた `field` は同じ prop であり、`field=` と同じように読まれ、判定される。ただし tile-test の `expect` では違う：expected ツリーは名前付き引数だけを比較するので（[テスト §8.4](./testing.md#_8-4-tile-snapshot-tests)）、そのブロックの `field` は読まれず、3 つ目の形になる。残りは、パスのステップでないステップである：値を導出するメンバー（`.length`、あるいは `Map` の `.keys`）、`Tuple` へのステップ、union へのメンバーのステップ（`Option` / `Result` として読まれる union への `.get` を除く。[フォーム §5.7.1](./forms.md#_5-7-1-refinement-violation-of-an-individual-field)）、呼び出し、キーがフィールドの 1 つを名指すレコードや `File` へのインデックス、計算された `Text` によるレコードへのインデックス。いずれも失敗がありうる場所を指さないので、slot が何を保持していても tile はメッセージを決して描画できない。slot の名前を綴ったテキストリテラルには修正案が付く。意図したのはおそらくその slot だからである。ただし、その場所で同じ名前のローカルが slot を隠しているときは付かない。報告するのは、場所を指さない最初のステップだけである。
+この tile が描画するのは、ある場所の失敗である：field の根が指す slot の、field のステップが辿るパスかそれより下の失敗。1 つ目の形は、根が slot でないもの — リテラル、ローカルな名前（`for` の変数、tile の `$1`）、型が失敗しうる refinement を持たない `route` slot、値を計算する式、あるいは名前付き引数が tile として持つ `for` や `when`。2 つ目は `field=` をまったく持たない `error()` である。`{…}` ブロックに書かれた `field` は同じ prop であり、`field=` と同じように読まれ、判定される。ただし tile-test の `expect` では違う：expected ツリーは名前付き引数だけを比較するので（[テスト §8.4](./testing.md#_8-4-tile-snapshot-tests)）、そのブロックの `field` は読まれず、3 つ目の形になる。残りは、パスのステップでないステップである：値を導出するメンバー（`.length`、あるいは `Map` の `.keys`）、union へのメンバーのステップ（`Option` / `Result` として読まれる union への `.get` を除く。[フォーム §5.7.1](./forms.md#_5-7-1-refinement-violation-of-an-individual-field)）、呼び出し、キーがフィールドの 1 つを名指すレコードや `File` へのインデックス、計算された `Text` によるレコードへのインデックス。いずれも失敗がありうる場所を指さないので、slot が何を保持していても tile はメッセージを決して描画できない。slot の名前を綴ったテキストリテラルには修正案が付く。意図したのはおそらくその slot だからである。ただし、その場所で同じ名前のローカルが slot を隠しているときは付かない。報告するのは、場所を指さない最初のステップだけである。
 
-field が持ちうるほかのコードは E0230 として重ねて報告しない：何にも解決しない名前は [E0103](#e0103-undef-ref-undef-slot)、呼び出さずに名指した `fn` は [E0127](#e0127-fn-as-value)、フィールドのステップや `Text` のリテラルのキーが指す、レコードや `File` にないフィールドや、ユニオンへのフィールドのステップは [E0108](#e0108-undef-member)、取る引数なしで名指したメンバーは、`Map` や `List` の `.get` も含めて [E0213](#e0213-call-arity-mismatch)、`Int` でない `List` のインデックスや型の違う `Map` のキーは [E0201](#e0201-type-mismatch)、`Set` へのインデックスは [E0232](#e0232-index-into-set)、スカラー・`Option`・`Result`・`Tuple`・union へのインデックスや、`Text` でないキーによるレコードへのインデックス、`Text` のリテラル以外のキーによる `File` へのインデックスは [E0238](#e0238-unindexable-read)、どの `fn` も定義しない名前の呼び出し（値として書かれた tile、`error(field=text("form"))` など）は [E0116](#e0116-undef-call)、型が何も指さない slot へのステップは [E0117](#e0117-undef-type) である。
+field が持ちうるほかのコードは E0230 として重ねて報告しない：何にも解決しない名前は [E0103](#e0103-undef-ref-undef-slot)、呼び出さずに名指した `fn` は [E0127](#e0127-fn-as-value)、フィールドのステップや `Text` のリテラルのキーが指す、レコードや `File` にないフィールドや、ユニオンか `Tuple` へのフィールドのステップは [E0108](#e0108-undef-member)、取る引数なしで名指したメンバーは、`Map` や `List` の `.get` も含めて [E0213](#e0213-call-arity-mismatch)、`Int` でない `List` のインデックスや型の違う `Map` のキーは [E0201](#e0201-type-mismatch)、`Set` へのインデックスは [E0232](#e0232-index-into-set)、スカラー・`Option`・`Result`・`Tuple`・union へのインデックスや、`Text` でないキーによるレコードへのインデックス、`Text` のリテラル以外のキーによる `File` へのインデックスは [E0238](#e0238-unindexable-read)、どの `fn` も定義しない名前の呼び出し（値として書かれた tile、`error(field=text("form"))` など）は [E0116](#e0116-undef-call)、型が何も指さない slot へのステップは [E0117](#e0117-undef-type) である。
 
 **修正**：slot か、メッセージをここに出したいそのフィールドを指す — `form` のどこかの失敗なら `error(field=form)`、email の失敗だけなら `error(field=form.email)`。要素はそのインデックスかキーで指す：`error(field=rows[0].email)`、slot `i` が指す要素なら `error(field=rows[i].email)`。
 

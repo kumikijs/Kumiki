@@ -346,7 +346,7 @@ effect loadCritical cap=http.get
 |---|---|
 | `none` | リトライしない（デフォルト） |
 | `linear(N, ms)` | 試行は最大 N 回。2 回目以降の各試行の前に ms 待つ |
-| `exponential(N, initial-ms, factor)` | 試行は最大 N 回。2 回目の前に initial-ms、それ以降は直前の待ち時間の factor 倍を待つ |
+| `exponential(N, initial-ms, factor)` | 試行は最大 N 回。2 回目の前に initial-ms、それ以降は直前の待ち時間の factor 倍を待つ。待ち時間は 2147483647 ms まで（[言語 §1.5.2](./language.md#_1-5-2-意味)） |
 
 `N` は最初の 1 回を含め、送るリクエストすべてを数える。したがって `N` 回の試行は、リトライとしては最大 `N - 1` 回である。`exponential(3, 200ms, 2.0)` が送るのは最大 3 回で、1 回目はすぐに、2 回目は 1 回目の失敗から 200 ms 後に、3 回目は 2 回目の失敗から 400 ms 後に送る。最後の試行も失敗した effect は、その試行の `.err` を届ける。`N` が 1 または 0 なら、`none` と同じく 1 回だけ送る。
 

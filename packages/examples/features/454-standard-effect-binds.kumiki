@@ -1,0 +1,50 @@
+# Feature (stdlib.md): the binds of a standard effect's result are typed.
+#
+# A standard effect answers `Unit`, so there is nothing in its first `.ok` bind
+# to store, and its `.err` hands over a record with the failure's `message`. The
+# second bind of either is the input it was emitted with, and holds each field
+# its `in=` declares: a field the `emit` left out is there with its default, so
+# `quick` is told the toast had no `duration` of its own.
+
+slot last : Text = "no toast yet"
+slot stay : Text = "-"
+slot note : Text = "-"
+
+reducer quick   on=ui.click(QuickBtn) do= emit toast({kind: "info", text: "Saved"})
+reducer slow    on=ui.click(SlowBtn)  do= emit toast({kind: "info", text: "Read me", duration: Some(Duration.s(9))})
+reducer leave   on=ui.click(LeaveBtn) do= emit navigate({path: "https://example.com/"})
+
+reducer shown   on=toast.ok(_, $sent) do=
+    last := $sent.text
+    stay := match $sent.duration with
+        | None    -> "the usual time"
+        | Some(d) -> d.show
+reducer refused on=navigate.err($e, $to) do=
+    note := $to.path + (if $to.external then " (external) " else " ") + $e.message
+
+tile QuickBtn = button(text="Save") {id: "quick"}
+tile SlowBtn  = button(text="Tell me more") {id: "slow"}
+tile LeaveBtn = button(text="Leave") {id: "leave"}
+tile App = column(row(QuickBtn, SlowBtn, LeaveBtn) {gap: "sm"},
+                  text("last: " + last),
+                  text("stays: " + stay),
+                  text("refused: " + note)) {pad: "lg", gap: "md"}
+
+app StandardEffectBinds
+    caps   = [notification.show, nav.push]
+    routes = {"/" -> App}
+    init   = []
+
+test an-omitted-duration-is-none =
+    reducer-test quick
+        given  = {slots: {last: "", stay: "", note: ""},
+                  event: {type: ui.click, target: QuickBtn},
+                  mocks: {toast: ok(())}}
+        expect = {slots: {last: "Saved", stay: "the usual time", note: ""}, effects: []}
+
+test a-refusal-has-a-message =
+    reducer-test leave
+        given  = {slots: {last: "", stay: "", note: ""},
+                  event: {type: ui.click, target: LeaveBtn},
+                  mocks: {navigate: err({message: "no way out"})}}
+        expect = {slots: {last: "", stay: "", note: "https://example.com/ no way out"}, effects: []}

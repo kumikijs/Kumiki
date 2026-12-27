@@ -334,6 +334,17 @@ describe("a request waiting between retry attempts", () => {
     expect(a.errsAt.map((at) => at - start)).toEqual(sentAt.slice(-1));
   });
 
+  // The second wait works out at 2^31 ms, one more than a timer holds.
+  it("waits as long as a timer holds where an exponential backoff grows past it", async () => {
+    const start = Date.now();
+    const a = open({ retry: { kind: "exponential", n: 3, ms: 2 ** 15, factor: 2 ** 16 } });
+    a.dispatch("go");
+    await vi.advanceTimersByTimeAsync(2 ** 31 - 1);
+    expect(a.attempts.map((t) => t.at - start)).toEqual([0, 2 ** 15]);
+    await vi.advanceTimersByTimeAsync(2 ** 15);
+    expect(a.attempts.map((t) => t.at - start)).toEqual([0, 2 ** 15, 2 ** 15 + 2 ** 31 - 1]);
+  });
+
   it("ends at a cancel during the second wait, delivering the aborted err once", async () => {
     const a = open({ retry: { kind: "linear", n: 3, ms: 500 } });
     a.dispatch("go", { id: "load#a" });
