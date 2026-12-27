@@ -104,8 +104,8 @@ const SPEC: [props: string[], type: PropType, tiles: string[], atCallSite: AtCal
   [["alt"], "Text", ["image"], "held"],
 ];
 
-/** `multiple` is allowed on a file input only (E0206). */
-const BASE_ARGS: Record<string, string[]> = { input: [`type="file"`] };
+/** `multiple` is allowed on a file input only (E0206), and `required` is read of a radio in a group (W0226). */
+const BASE_ARGS: Record<string, string[]> = { input: [`type="file"`], radio: [`group="g"`] };
 
 const named = (tile: string, prop: string, value: string) =>
   `${tile}(${[...(BASE_ARGS[tile] ?? []), `${prop}=${value}`].join(", ")})`;
