@@ -47,8 +47,8 @@ describe("a request with a field its capability needs left out", () => {
     ["storage.read", "storage.read request", "key: Text"],
     ["session.read", "session.read request", "key: Text"],
     ["indexed.read", "indexed.read request with no key", "store: Text"],
-    ["indexed.write", "indexed.write request", "store: Text, key: Text, value: T"],
-    ["indexed.delete", "indexed.delete request", "store: Text, key: Text"],
+    ["indexed.write", "indexed.write request", "store: Text, key: T, value: T"],
+    ["indexed.delete", "indexed.delete request", "store: Text, key: T"],
   ];
   const quoted = (fields: string) =>
     fields
@@ -103,10 +103,10 @@ describe("a request with a field its capability needs left out", () => {
 
   it("names only the fields that are missing", () => {
     expect(incompleteOf("indexed.write", 'in=Text map-request={store: "s", value: $1}').why).toBe(
-      'its map-request names no "key" — the indexed.write request needs {store: Text, key: Text, value: T}',
+      'its map-request names no "key" — the indexed.write request needs {store: Text, key: T, value: T}',
     );
     expect(incompleteOf("indexed.read", 'in=Text map-request={key: "k"}').why).toBe(
-      'its map-request names no "store" — the indexed.read request with a key needs {store: Text, key: Text}',
+      'its map-request names no "store" — the indexed.read request with a key needs {store: Text, key: T}',
     );
   });
 
@@ -136,6 +136,10 @@ describe("a request that has what its capability needs", () => {
     ["indexed.read", 'in=NoteId map-request={store: "s", key: $1}'],
     ["indexed.write", 'in=Int map-request={store: "s", key: "k", value: $1}'],
     ["indexed.delete", 'in=Text map-request={store: "s", key: $1}'],
+    ["indexed.read", 'in=Int map-request={store: "s", key: $1}'],
+    ["indexed.write", 'in=Time map-request={store: "s", key: $1, value: {at: $1}}'],
+    ["indexed.delete", 'in=Int map-request={store: "s", key: $1}'],
+    ["indexed.delete", "in={store: Text, key: Int}"],
   ])("is accepted on %s, %s", (cap, clauses) => {
     expect(diagnosticsOf(cap, clauses)).toEqual([]);
   });
@@ -153,6 +157,30 @@ describe("a request that has what its capability needs", () => {
     ["in=Text map-request=nope($1)", "E0116"],
   ])("is not judged when its type resolves to nothing: %s", (clauses, code) => {
     expect(diagnosticsOf("http.get", clauses).map((d) => d.code)).toEqual([code]);
+  });
+});
+
+describe("an http request with no url goes to the app's base-url", () => {
+  const codesUnder = (http: string, clauses: string) =>
+    pointedDiagnosticsOf(
+      `slot api : Text = "/api"
+effect run cap=http.post in={q: Text} out=Result(Unit, HttpError) ${clauses}
+tile App = text("x")
+app A caps=[http.post] routes={"/" -> App, "/404" -> App} http={${http}}`,
+    ).map((d) => d.code);
+  const BODY = "map-request={body: Json($1)}";
+
+  it.each([
+    'base-url: "https://api.example.com/graphql"',
+    "base-url: api",
+  ])("is accepted under %s", (http) => {
+    expect(codesUnder(http, BODY)).toEqual([]);
+    expect(codesUnder(http, "map-request=$1")).toEqual([]);
+  });
+
+  it.each(['base-url: ""', "timeout: 5000"])("is E0309 under %s, which gives it none", (http) => {
+    expect(codesUnder(http, BODY)).toEqual(["E0309"]);
+    expect(codesUnder(http, "map-request=$1")).toEqual(["E0309"]);
   });
 });
 
@@ -192,11 +220,10 @@ describe("an http request's url is a Text, and its query a Map(Text, Text)", () 
   });
 });
 
-describe("a read or a delete names its record by Text", () => {
+describe("a stored read names its key by Text, and an indexed request its store", () => {
   it.each([
     ["storage.read", "{key: 5}", mismatch("Text", "Int", "5}")],
     ["session.read", "{key: None}", mismatch("Text", 'variant "None"', "None}")],
-    ["indexed.read", '{store: "s", key: 5}', mismatch("Text", "Int", "5}")],
     ["indexed.read", "{store: 5}", mismatch("Text", "Int", "5}")],
     ["indexed.read", '{store: "s", index: "by"}', mismatch("Option(Text)", "Text", '"by"}')],
     [
@@ -204,7 +231,7 @@ describe("a read or a delete names its record by Text", () => {
       '{store: 5, key: "k", value: 1}',
       mismatch("Text", "Int", '5, key: "k", value: 1}'),
     ],
-    ["indexed.delete", '{store: "s", key: 5}', mismatch("Text", "Int", "5}")],
+    ["indexed.delete", '{store: 5, key: "k"}', mismatch("Text", "Int", '5, key: "k"}')],
   ])("on %s, %s is E0201 at the value", (cap, request, error) => {
     expect(diagnosticsOf(cap, `in=Unit map-request=${request}`)).toEqual([error]);
   });

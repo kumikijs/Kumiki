@@ -134,9 +134,17 @@ function refuseIncomplete(
   });
 }
 
+/** Whether every request has a url to go to without naming one: the app's `base-url`. */
+const hasBaseUrl = ({ app }: SymbolTable): boolean => {
+  const base = app?.http?.baseUrl;
+  return base !== undefined && !(base.kind === "Str" && base.value === "");
+};
+
 /** The fields the handler needs that `names`, those a request has, leaves out. */
-const lacking = (schema: RequestSchema, names: readonly string[]): string[] =>
-  schema.fields.filter((f) => f.needed && !names.includes(f.name)).map((f) => f.name);
+const lacking = (schema: RequestSchema, names: readonly string[], sym: SymbolTable): string[] =>
+  schema.fields
+    .filter((f) => f.needed && !names.includes(f.name) && !(f.name === "url" && hasBaseUrl(sym)))
+    .map((f) => f.name);
 
 /** Whether `type` is a `Map`, which runs as the object a record does, that may hold `fields`. */
 function mayHoldFields(
@@ -171,7 +179,7 @@ function checkRequestType(
   const names = held.map((f) => f.name);
   const schema = requestSchema(eff.cap, names);
   if (!schema) return;
-  const missing = lacking(schema, names);
+  const missing = lacking(schema, names, sym);
   if (missing.length > 0 && !mayHoldFields(known, schema.fields, sym)) {
     const why = `${subject} is ${typeToString(type)}, which has no field ${quotedList(missing)}`;
     refuseIncomplete(eff, schema, why, pos, errors);
@@ -240,7 +248,7 @@ function checkRequestLiteral(
     });
   }
   // E0215 lists the fields the request has, so one it reported is not reported as missing too.
-  const missing = lacking(schema, written);
+  const missing = lacking(schema, written, sym);
   if (whole && !unknown && missing.length > 0) {
     refuseIncomplete(eff, schema, `its map-request names no ${quotedList(missing)}`, at, errors);
   }

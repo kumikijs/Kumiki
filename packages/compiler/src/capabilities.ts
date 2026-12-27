@@ -140,6 +140,8 @@ const HTTP_SEND = [HTTP_URL, HEADERS, QUERY, field("body"), DECODE];
 
 const KEY = needed("key", text);
 const STORE = needed("store", text);
+// IndexedDB takes numbers and texts as keys, and `check` does not know which a store holds.
+const RECORD_KEY = needed("key");
 
 /** What the built-in `storage.read` / `session.read` handler reads, which codegen hands it. */
 export const STORAGE_READ_FIELDS: readonly RequestField[] = [KEY, DECODE];
@@ -176,12 +178,12 @@ const REQUEST_FIELDS: ReadonlyMap<string, readonly RequestField[] | ByKey> = new
   [
     "indexed.read",
     {
-      withKey: [STORE, KEY, RECORD_DECODE],
+      withKey: [STORE, RECORD_KEY, RECORD_DECODE],
       withoutKey: [STORE, field("index", appType("Option", text)), RANGE],
     },
   ],
-  ["indexed.write", [STORE, KEY, needed("value")]],
-  ["indexed.delete", [STORE, KEY]],
+  ["indexed.write", [STORE, RECORD_KEY, needed("value")]],
+  ["indexed.delete", [STORE, RECORD_KEY]],
 ]);
 
 /** The request a literal names, as a message calls it, and the fields it may have. */
