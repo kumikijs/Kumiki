@@ -184,7 +184,7 @@ reducer clear on=ui.click(Btn) do= name := ""    # 拒否される — 許され
 
 バッチがコミットされると、reducer がその episode に記録され、reducer の emit は emit した順に dispatch され、その `stop-timer` が実行され、ページは書き込まれた内容を描画し、バッチが slot を変えたときはその描画が記録される（[§10.5.1](#_10-5-1-structure-of-an-episode) の `reducer` step と `signal-update` step）。これらはそれぞれ、それより前のものが throw したかどうかにかかわらず実行される。emit の dispatch や、reducer またはその描画を記録するホストの episode logger のように、そのどれかが throw しても、後の emit は dispatch され、タイマーは止まり、ページは描画される。コミットしたバッチが中途半端に適用されたまま残ることはない。
 
-throw されたものは、残りがすべて実行された後で、reducer の本体の外の throw として引き渡される。reducer が開いた episode を episode logger が閉じるときの throw も同じである。episode logger がその episode を開くときの throw も同じように、ほかの throw より先に引き渡される。reducer はそれでも実行され、logger が throw する前に episode を開いていたなら、その episode は reducer の実行が終わるときに閉じられる。effect の結果では各 throw が [§10.4.5](#_10-4-5-delivery-of-results) のとおりに報告され、`app.error` reducer と `route.error` reducer ではその reducer 自身の失敗として報告される（[lifecycle.md §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)、[§7.5](./lifecycle.md#_7-5-404-と-error-ページ)）。それ以外のトリガーでは、クリックのようにその reducer を実行したものへ渡される。throw した step が 1 つならその throw そのもの、複数ならそれぞれの throw を順に保持する 1 つの `AggregateError` であり、そのメッセージは各 throw のメッセージを挙げる。これらの step の中で走る reducer、たとえば描画が発火する `tile.mount` reducer は、自分の throw をその step へ 1 つずつ引き渡すので、各 throw はやはり個別に報告される。
+throw されたものは、残りがすべて実行された後で、reducer の本体の外の throw として引き渡される。reducer が開いた episode を episode logger が閉じるときの throw も同じである。episode logger がその episode を開くときの throw も同じように、ほかの throw より先に引き渡される。reducer はそれでも実行され、logger が throw する前に episode を開いていたなら、その episode は reducer の実行が終わるときに閉じられる。effect の結果では各 throw が [§10.4.5](#_10-4-5-delivery-of-results) のとおりに報告され、`app.error` reducer と `route.error` reducer ではその reducer 自身の失敗として報告される（[lifecycle.md §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)、[§7.5](./lifecycle.md#_7-5-404-と-error-ページ)）。それ以外のトリガーでは、クリックのようにその reducer を実行したものへ渡される。throw した step が 1 つならその throw そのもの、複数ならそれぞれの throw を順に保持する 1 つの `AggregateError` であり、そのメッセージは各 throw のメッセージを挙げる。これらの step の中で走る reducer、たとえば描画が発火する `tile.mount` reducer は、自分の throw をその step へ 1 つずつ引き渡すので、各 throw はやはり個別に報告される。
 
 ### 10.3.4 DOM レンダリングの不変条件
 
@@ -1078,6 +1078,7 @@ kumiki replay <input.kumiki> --from-log <log> --until-step 5  # 観測した 5 �
 - HTML 生成は **server-side** で初期 route の tile を 1 回描画
   - 初期 route とは、要求されたパスが**行き着く先**である：静的リダイレクト（[ルーティング §3.10](./routing.md#_3-10-redirects-static)）は、トップレベルのものも、マッチした親の `sub-routes` 内のものも、`renderToString` がルーティングモジュールを渡されたときは `mount` と同じ解決で先に処理され（行き先がさらにリダイレクトされるなら連鎖の終わりまでたどる）、行き着いたパスが描画される。ルーティングモジュールがなければ、パターンが書かれたとおりのパスであるリダイレクトだけが（やはり連鎖をたどって）適用されるので、パラメータ・ワイルドカード・`sub-routes` のリダイレクトは適用されない。描画中の tile が読む `route` も、スナップショットの `route` も、ブートストラップエピソードの `trigger.target`（[§10.5.1](#_10-5-1-structure-of-an-episode)）も、そのパスを指す。
   - 要求されたパスはクエリとハッシュを含んでよい（リクエストの URL をそのまま渡してよい）。サーバーがクライアントと同じ場所に行き着くよう、ブラウザの `location` がその URL を保持するのと同じ形で保持される：`/a/../b` は `/b` になり、空白や ASCII 以外の文字はパーセントエンコードされ（`/ja/概要` は `/ja/%E6%A6%82%E8%A6%81`）、`//foo` はそれ自体のパスのままである。[ベースパス](./routing.md#_3-3-5-base-path)の下では、ブラウザが求めたパス全体（ベースを含む）を渡し、描画されるのはベースの下のパスである。ベースの外のパスは別のアプリが応えるものなので、どのパスでも 1 つのページを表示するアプリを除いて、`renderToString` は throw する。そのうえで、クライアントのルーターがロケーションを読むのと同じ方法で分割される。各リダイレクトの宛先は、クライアントと同じく、そのリダイレクト元のパスに対して解決される（[ルーティング §3.10](./routing.md#_3-10-redirects-static)）。
+  - ルートを持つアプリには、ルーティングモジュールを渡す：`renderToString(app, { route, routing })` とし、`routing` は `@kumikijs/runtime` から import する。パラメータ・ワイルドカード・`sub-routes` をマッチするのはこのモジュールである。なければマッチするのは書かれたとおりのパスのパターンだけで、`"/posts/:id"` に対する `/posts/42` のようなほかのパスは、not-found のページとして配信される。
 - slot 初期値は `app.init` で emit した effect の結果を含めても良い（hydration 時に再実行しない）
 - ページを配信する描画は、`app.init` の因果連鎖をまとめたブートストラップエピソード（`trigger.kind = "ssr.hydrate"`）の最後の段であり、その episode の内側で走って、episode は描画の後に commit される。何も panic しない描画は何も足さない。描画中に `error-boundary` が捕捉した panic は、そのそれぞれが連鎖の step の後に `panic` step（`category: "tile-render"`、`location` は fallback に渡されるもの、`handled: true` — [§10.5.1](#_10-5-1-structure-of-an-episode)）を足し、episode を `status: "panic"` にする。HTML に配信される fallback は、そのブートストラップエピソードの id を `episode-id` として持つ（[lifecycle.md §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）。どの境界も捕捉しない描画 panic はここには記録されず、`renderToString` から throw として抜ける。
 - **配信される HTML は、クライアントが塗るのと同じインラインスタイルを持つ**：tile の要素と、その kind 自身のレイアウト（`column` の flex 軸、`card` のボックス寸法、`grid` のトラック）、および prop が対応付けるプロパティ（`gap` / `align` / `justify` / `pad` / `max-w` / `bg` / `radius` / `style`、テキスト tile では `color` / `size` / `weight` / `strike`）。これが無いと初期描画ではすべてのコンテナがブロックとして並び、hydration が終わった瞬間にページがリフローする — SSR が取り除くはずのレイアウトシフトそのものである。
@@ -1135,6 +1136,12 @@ snapshot エンベロープはバージョンを持ち、自身の形を自身�
 
   `snapshot` は `renderToString` が返す snapshot エンベロープ（[§10.6.1](#_10-6-1-ssr)）である。このとき snapshot のバージョン検査はページが行う：`kumiki` フィールドが `1` でない snapshot に対しては 3 つとも設定せず、`#root` を空で配信し、バンドルはコールドブートする。`bootstrapEpisode` のない `hydrate: true` は拒否される：マウントは何かを始める前に例外を投げ、何にもフォールバックしない。モジュールとして import したアプリ（`exportApp`、Vite プラグイン）は `@kumikijs/runtime` の `hydrate(app, target, rendered)` で hydration し、こちらはバージョン検査を自ら行う。
 
+  snapshot はデータであり、slot はユーザーが書いたものを持つことがある。JSON のブロックとしても、上の代入としても、`<script>` 要素に書き込むページは、JSON の中の `<` をすべて `\u003c` と書く。読み戻せば同じテキストになる。そのまま書くと、slot の中の `</script>` がそこで要素を閉じ、ブラウザは続きを実行する：
+
+  ```js
+  const state = JSON.stringify(snapshot).replaceAll("<", "\\u003c");
+  ```
+
 ### 10.6.3 Edge
 
 Cloudflare Workers / Vercel Edge 等での SSR：
@@ -1159,7 +1166,7 @@ kumiki dev --base /my-app/          # オリジンの下のパスでアプリを
 
 機能：
 
-- ホットリロード（コード変更時、slot は維持）。ホットアップデートは実行中のアプリを dispose してから新しいコードを mount する。新しいコードがなお宣言している修飾子なしの slot はそれまでの値を保ち、新しいコードが加えた slot は初期値から始まり、宣言しなくなった slot は捨てられる。それ以外——`transient` と `volatile` の slot、新しいコードが型を変えた slot、新しいコードの refinement が拒む保持値、`app.init` と `app.start` が書く値——は [ホットリロード時の状態](./lifecycle.md#_7-9-ホットリロード時の状態) による。dispose は何を throw してもアプリをアンマウントする（[§10.4.7](#_10-4-7-dispose)）ので、dispose が throw しても新しいコードは mount される。そのとき error overlay は各ステップが throw したものを、それを throw したステップの下に表示する（`disposing the old app threw: …`、`mounting the new app threw: …`）。overlay はその位置として、各 throw がどこから来たかを表示する：throw が保持する各エラー（`AggregateError` は複数を保持する）について、panic の位置、stack、各 cause とその stack。この overlay は、閉じられるか、後のホットアップデートが mount するまで表示され続ける：新しいコードが commit する episode では、panic の overlay と違って閉じない。各 throw はエラーそのものとともにコンソールにも出力される
+- ホットリロード（コード変更時、slot は維持）。ホットアップデートは実行中のアプリを dispose してから新しいコードを mount する。新しいコードがなお宣言している修飾子なしの slot はそれまでの値を保ち、新しいコードが加えた slot は初期値から始まり、宣言しなくなった slot は捨てられる。それ以外——`transient` と `volatile` の slot、新しいコードが型を変えた slot、新しいコードの refinement が拒む保持値、`app.init` と `app.start` が書く値——は [ホットリロード時の状態](./lifecycle.md#_7-9-ホットリロード時の状態) による。dispose は何を throw してもアプリをアンマウントする（[§10.4.7](#_10-4-7-dispose)）ので、dispose が throw しても新しいコードは mount される。そのとき error overlay は各ステップが throw したものを、それを throw したステップの下に表示する（`disposing the old app threw: …`、`mounting the new app threw: …`）。overlay はその位置として、各 throw がどこから来たかを表示する：throw が保持する各エラー（`AggregateError` は複数を保持する）について、panic の位置、stack、各 cause とその stack。この overlay は、閉じられるか、後のホットアップデートが mount するまで表示され続ける：新しいコードが commit する episode では、panic の overlay と違って閉じない。各 throw はエラーそのものとともにコンソールにも出力される
 - error overlay（何も処理しなかった panic の詳細表示：最後に commit した episode の `panic` step のうち `handled: true` を持たない最初のもの —— [§10.5.1](#_10-5-1-structure-of-an-episode) —— を、その episode の step 列のどこにあっても表示する。`error-boundary` が捕捉した panic では overlay は開かず、timeline がその step を処理済みとして示す）
 - episode timeline panel（最近の episode を trigger が始まった順に視覚化する。logger の `onCommit` —— [§10.5.2](#_10-5-2-episode-store) —— から各 episode の commit ごとに更新されるので、それより前に始まった episode がまだ待っている間でも、episode は commit した時点で表示され、overlay は最後に commit した episode に従う）
 - inspector（slot 値、tile ツリー、依存グラフ）
@@ -1171,20 +1178,39 @@ kumiki dev --base /my-app/          # オリジンの下のパスでアプリを
 ## 10.8 ビルド {#_10-8-build}
 
 ```bash
-kumiki build                        # 本番ビルド
-kumiki build --target=spa           # SPA only
-kumiki build --target=ssr           # Node.js SSR
-kumiki build --target=edge          # Edge runtime
-kumiki build --target=static        # 静的サイト
-kumiki build --analyze              # bundle 分析
-kumiki build --minify               # 生成されたアプリモジュールを minify
-kumiki build --bundle               # アプリとランタイムを1ファイルに結合
-kumiki build --base /my-app/        # オリジンの下のパスでアプリを配信
+kumiki build app.kumiki ./out                  # アプリを ./out に書き出す
+kumiki build app.kumiki ./out --minify         # 生成されたアプリモジュールを minify
+kumiki build app.kumiki ./out --bundle         # アプリとランタイムを1ファイルに結合
+kumiki build app.kumiki ./out --base /my-app/  # オリジンの下のパスでアプリを配信
 ```
+
+1 つ目の引数は `.kumiki` ファイルか[プログラムのディレクトリ](./language.md#_1-1-2-the-files-of-a-program)、2 つ目は書き出し先のディレクトリで、なければ作られる。ビルドが書き出すのは次のとおり：
+
+```
+out/
+├── index.html
+├── app.js                 ← アプリ。ページの #root に自分をマウントする
+└── runtime/               ← アプリが import するランタイムモジュール
+    ├── core.js
+    ├── stdlib.js
+    └── …
+```
+
+`--bundle` では `app.js` がランタイムも持ち、`runtime/` はない：
+
+```
+out/
+├── index.html
+└── app.js
+```
+
+ファイル名はビルドごとに変わらないので、キャッシュはどのファイルも、使う前に毎回確かめ直す必要がある。`app.js` はアプリとともに変わり、`runtime/` のファイルは Kumiki のバージョンが変わったときにだけ変わる：アップグレードのあとも古いものを使い続けると、新しい `app.js` がそこから import するものが欠けていることがあり、ページは白紙のままになる。ディレクトリにすでにあり、ビルドが新しい内容を持たないファイルは、そのまま残る。エラーのあるプログラムは何も書き出さない：診断は stderr に出て、終了コードは `1` になる。
 
 `--base` はアプリの[ベースパス](./routing.md#_3-3-5-base-path)である：ページは
 そこから `app.js` を読み込み、アプリのルートとリンクはその下になる。オリジンの
 パスを受け取り、両端のスラッシュは省いてよい。既定は `/` である。
+
+ファイルはどれも静的なので、どの Web サーバでも配信できる。`index.html` は `app.js` をベースパスから読み込むので、このディレクトリはそのパスで配信する。`--base` を渡さなければ、それはオリジンのルートである。ディスクから直接開くページではない：ブラウザは `file:` の URL からモジュールを読み込まない。ルートを持つアプリのサーバは、ベースの下でファイルのないパスに `index.html` を返す。訪問者がそのルートを直接開いたり再読み込みしたりできるのは、それによる。
 
 `--bundle` は、生成モジュールとそれが import するランタイムモジュールを 1 つの
 minify 済み `app.js` に結合し、`runtime/` を出力しない。`--minify` に含めず独立し
@@ -1213,19 +1239,16 @@ minify 済み `app.js` に結合し、`runtime/` を出力しない。`--minify`
 するランタイムモジュールはどちらの場合も minify 済みである — ランタイム自身のビル
 ドがそう出力している。
 
-出力構成：
+**未実装。** ほかのターゲット向けのビルド（`--target=ssr`・`edge`・`static`）と bundle 分析（`--analyze`）は計画である。`kumiki build` にそのオプションはなく、渡すと拒否される。サーバで描画したアプリは、代わりに API で配信する：Vite プラグイン（後述）でモジュールにコンパイルし、リクエストごとに [`renderToString`](#_10-6-1-ssr) で描画し、ページで [hydration](#_10-6-2-hydration) する。静的サイトは、同じ描画をパスごとに前もって 1 回ずつ行えばよい：
 
+```js
+import { renderToString, routing } from "@kumikijs/runtime";
+import { createApp } from "./app.kumiki";
+
+const { html, snapshot } = await renderToString(createApp(), { route: "/posts/42", routing });
 ```
-dist/
-├── index.html
-├── assets/
-│   ├── app-<hash>.js
-│   ├── app-<hash>.css         ← reset + theme トークン展開のみ
-│   └── icons-<hash>.svg
-├── server/                    ← SSR/Edge 時のみ
-│   └── entry.js
-└── manifest.json
-```
+
+どの描画にも、`createApp()` で作った専用のアプリを渡す。モジュールの default export は slot を 1 組だけ持つ 1 つのアプリなので、`app.init` の effect を待つ間に 2 つのリクエストが重なるときのように、その描画が 2 つ重なると、互いの slot と `route` が相手のページに書き込まれる。ルートを持つアプリには `routing` も要る（[§10.6.1](#_10-6-1-ssr)）。
 
 ### 10.8.1 Vite プラグイン（`@kumikijs/vite`） {#_10-8-1-vite-plugin-kumikijs-vite}
 

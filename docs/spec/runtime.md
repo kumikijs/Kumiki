@@ -1150,6 +1150,7 @@ kumiki replay <input.kumiki> --from-log <log> --until-step 5  # stop after the 5
 - HTML generation renders the tile of the initial route once on the **server-side** via `renderToString(app, options)` from `@kumikijs/runtime`.
   - The initial route is where the requested path **lands**: the static redirects ([Routing §3.10](./routing.md#_3-10-redirects-static)), top-level or inside the matched parent's `sub-routes`, are resolved first, through the same lookup `mount` uses when `renderToString` is handed the routing module — a target that is redirected in turn is followed to the end of the chain — and the path they land on is rendered. Without the routing module only a redirect whose pattern is the path as written applies, again followed along a chain, so a parameter, a wildcard or a `sub-routes` redirect does not. `route` reads that path while the tiles render, and the snapshot's `route` and the bootstrap episode's `trigger.target` ([§10.5.1.1](#_10-5-1-1-bootstrap-episode-ssr-hydration)) name it.
   - The requested path may carry a query and a hash (a request's URL passed through as is). It is held the way a browser's `location` holds that URL, so the server lands where the client would: `/a/../b` is `/b`, a space or a non-ASCII character is percent-encoded (`/ja/概要` is `/ja/%E6%A6%82%E8%A6%81`), and `//foo` stays a path of its own. Under a [base path](./routing.md#_3-3-5-base-path) it is the whole path the browser asked for, base included, and the path below the base is the one rendered; `renderToString` throws for a path outside it, which is another app's to answer, unless the app shows one page at every path. It is then split the way the client's router reads a location. Each redirect's target resolves against the path it redirects from, as the client's does ([Routing §3.10](./routing.md#_3-10-redirects-static)).
+  - An app with routes is given the routing module: `renderToString(app, { route, routing })`, with `routing` from `@kumikijs/runtime`. The module is what matches a parameter, a wildcard and `sub-routes`. Without it only a pattern that is the path as written matches, and any other path, such as `/posts/42` under `"/posts/:id"`, is served as the not-found page.
 - The slot initial values may include the results of the effects emitted in `app.init` (not re-executed at hydration).
 - **The served HTML carries the same inline style the client would paint**: a tile's element, its kind's own layout (a `column`'s flex axis, a `card`'s box metrics, a `grid`'s tracks), and the declarations its props map to (`gap` / `align` / `justify` / `pad` / `max-w` / `bg` / `radius` / `style`, and a text tile's `color` / `size` / `weight` / `strike`). Without them the first paint lays every container out as a block and the page reflows the moment hydration finishes, which is the shift SSR exists to remove.
   - A **responsive** value (`{base, sm, md, …}`) collapses to its `base`: a breakpoint is a question about the viewport and the server has none.
@@ -1210,6 +1211,12 @@ globalThis.__kumikiMount = {
 
 The version check of step 1 is then the page's: for a snapshot whose `kumiki` is not `1` it sets none of the three and serves an empty `#root`, and the bundle boots cold. `hydrate: true` without `bootstrapEpisode` is refused: the mount throws before it starts anything, and nothing falls back. An app imported as a module (`exportApp`, the Vite plugin) hydrates with `hydrate(app, target, rendered)` from `@kumikijs/runtime`, which makes the version check itself.
 
+The snapshot is data, and its slots may hold what a user wrote. A page that writes it into a `<script>` element, as the JSON block of step 1 or as the assignment above, writes every `<` of the JSON as `\u003c`, which reads back as the same text. Left as it is, a `</script>` in a slot ends the element there, and the browser runs what follows:
+
+```js
+const state = JSON.stringify(snapshot).replaceAll("<", "\\u003c");
+```
+
 ### 10.6.3 Edge
 
 SSR on Cloudflare Workers / Vercel Edge, etc.:
@@ -1246,20 +1253,39 @@ The dev server compiles through the Vite plugin (§10.8.1) and leaves `@kumikijs
 ## 10.8 Build
 
 ```bash
-kumiki build                        # production build
-kumiki build --target=spa           # SPA only
-kumiki build --target=ssr           # Node.js SSR
-kumiki build --target=edge          # Edge runtime
-kumiki build --target=static        # static site
-kumiki build --analyze              # bundle analysis
-kumiki build --minify               # minify the generated app module
-kumiki build --bundle               # link app + runtime into one file
-kumiki build --base /my-app/        # serve the app under a path of its origin
+kumiki build app.kumiki ./out                  # write the app into ./out
+kumiki build app.kumiki ./out --minify         # minify the generated app module
+kumiki build app.kumiki ./out --bundle         # link app + runtime into one file
+kumiki build app.kumiki ./out --base /my-app/  # serve the app under a path of its origin
 ```
+
+The first argument is a `.kumiki` file or a [program directory](./language.md#_1-1-2-the-files-of-a-program), and the second the directory to write into, which is created if it is not there. A build writes:
+
+```
+out/
+├── index.html
+├── app.js                 ← the app, which mounts itself into the page's #root
+└── runtime/               ← the runtime modules the app imports
+    ├── core.js
+    ├── stdlib.js
+    └── …
+```
+
+With `--bundle`, `app.js` holds the runtime too, and there is no `runtime/`:
+
+```
+out/
+├── index.html
+└── app.js
+```
+
+The names do not change from one build to the next, so a cache has to check every file again before it uses it. `app.js` changes with the app, and the files in `runtime/` only with the Kumiki version: an old one kept past an upgrade may lack what the new `app.js` imports from it, and the page then stays blank. A file already in the directory that the build has no new content for stays there. A program with an error writes nothing: the diagnostics go to stderr and the exit code is `1`.
 
 `--base` is the app's [base path](./routing.md#_3-3-5-base-path): the page loads
 `app.js` from it, and the app's routes and links are below it. It takes a path
 of the origin, with or without the slashes at its ends, and defaults to `/`.
+
+The files are static, and any web server serves them. `index.html` loads `app.js` from the base path, so the directory is served there, which is the root of the origin where no `--base` is given. It is no page to open from disk: a browser loads no module from a `file:` URL. A server of an app with routes answers a path below the base that it has no file for with `index.html`, which is what lets a visitor open or reload one of them.
 
 `--bundle` links the generated module and the runtime modules it imports
 into a single minified `app.js`, and emits no `runtime/`. It is worth its own
@@ -1290,19 +1316,16 @@ it unasked would cost the debug loop (§10.5) its most direct evidence. The
 runtime modules the build copies alongside it are minified either way — they
 ship that way from the runtime's own build.
 
-Output composition:
+**Not implemented.** Builds for another target (`--target=ssr`, `edge`, `static`) and a bundle analysis (`--analyze`) are planned. `kumiki build` has no such options and refuses them. An app is served rendered through the API instead: compile it to a module with the Vite plugin (below), render it for a request with [`renderToString`](#_10-6-1-ssr), and [hydrate](#_10-6-2-hydration) it in the page. A static site is the same render run once for each path ahead of time:
 
+```js
+import { renderToString, routing } from "@kumikijs/runtime";
+import { createApp } from "./app.kumiki";
+
+const { html, snapshot } = await renderToString(createApp(), { route: "/posts/42", routing });
 ```
-dist/
-├── index.html
-├── assets/
-│   ├── app-<hash>.js
-│   ├── app-<hash>.css         ← reset + theme token expansion only
-│   └── icons-<hash>.svg
-├── server/                    ← only for SSR/Edge
-│   └── entry.js
-└── manifest.json
-```
+
+Each render takes an app of its own from `createApp()`. The module's default export is one app with one set of slots, so two renders of it that overlap, as two requests do while an `app.init` effect is awaited, write each other's slots and `route` into their pages. An app with routes needs `routing` too ([§10.6.1](#_10-6-1-ssr)).
 
 ### 10.8.1 Vite plugin (`@kumikijs/vite`)
 
