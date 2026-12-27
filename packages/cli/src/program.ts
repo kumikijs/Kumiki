@@ -1,4 +1,5 @@
 import { Command, CommanderError } from "commander";
+import { cliVersion } from "./version.ts";
 
 type Register = (program: Command) => string;
 
@@ -32,8 +33,14 @@ const REGISTRARS: ReadonlyArray<readonly [verb: string, load: () => Promise<Regi
   ["spec", async () => (await import("./commands/spec.ts")).registerSpec],
 ];
 
-/** The verb `argv` names, or every verb when it names none: help has to list them all. */
+const VERSION_FLAGS = "-V, --version";
+
+/**
+ * The verb `argv` names, or every verb when it names none: help has to list them all. A run that
+ * asks for the version alone answers before any verb, so it loads none.
+ */
 function registrarsFor(argv: readonly string[]): typeof REGISTRARS {
+  if (argv.length === 3 && VERSION_FLAGS.split(", ").includes(argv[2] ?? "")) return [];
   const named = REGISTRARS.filter(([verb]) => verb === argv[2]);
   return named.length > 0 ? named : REGISTRARS;
 }
@@ -43,6 +50,7 @@ async function buildProgram(
 ): Promise<{ program: Command; usages: ReadonlyMap<string, string> }> {
   const program = new Command("kumiki")
     .description("The Kumiki CLI — compiler, runtime driver, and AI-edit toolkit")
+    .version(cliVersion(), VERSION_FLAGS, "print the version of this CLI")
     .allowExcessArguments(false)
     .showHelpAfterError(false)
     .showSuggestionAfterError(false)
