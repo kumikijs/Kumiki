@@ -139,6 +139,7 @@ effect loadUser cap=http.get
                 out=Result(User, HttpError)
                 policy=latest-per-key($1)
                 retry=exponential(3, 200ms, 2.0)
+                map-request={url: apiBase + "/users/" + $1.show, decode: Decoder.Json(User)}
 
 reducer fetchUser
     on=ui.click(LoadBtn)
@@ -146,18 +147,7 @@ reducer fetchUser
         emit loadUser($el.userId)
 ```
 
-実装時、Kumiki コンパイラは `loadUser` を以下に展開する：
-
-```kumiki snippet
-emit http-get({
-    url:     apiBase + "/users/" + $1.show,
-    headers: {},
-    query:   {},
-    decode:  Decoder.Json(User)
-})
-```
-
-→ 高レベル effect 名（`loadUser`）が URL テンプレートを内蔵することは**できない**。テンプレート機構は別途 [6.6 高レベルラッパ](#_6-6-high-level-wrappers) を参照。
+`emit loadUser(id)` は、その `map-request` が `id` から組み立てるリクエストを送る。effect の名前は URL を持たないので、入力がリクエストそのものでない effect は必ず `map-request` を書く（[6.6 高レベルラッパ](#_6-6-high-level-wrappers)）。それが無ければ、`in=UserId` は [E0309](./errors.md#e0309-incomplete-request) になる。
 
 ### 6.2.2 POST
 
@@ -166,6 +156,7 @@ effect createTodo cap=http.post
                   in={text: Text}
                   out=Result(Todo, HttpError)
                   policy=queue
+                  map-request={url: "/api/todos", body: Json($1), decode: Decoder.Json(Todo)}
 
 tile NewTodoForm = form(input(bind=draft))
 
@@ -348,13 +339,14 @@ effect loadCritical cap=http.get
                     in=Text
                     out=Result(Text, HttpError)
                     retry=exponential(5, 500ms, 2.0)
+                    map-request={url: $1, decode: Decoder.Text}
 ```
 
 | retry | 振る舞い |
 |---|---|
 | `none` | リトライしない（デフォルト） |
 | `linear(N, ms)` | 試行は最大 N 回。2 回目以降の各試行の前に ms 待つ |
-| `exponential(N, initial-ms, factor)` | 試行は最大 N 回。2 回目の前に initial-ms、それ以降は直前の待ち時間の factor 倍を待つ |
+| `exponential(N, initial-ms, factor)` | 試行は最大 N 回。2 回目の前に initial-ms、それ以降は直前の待ち時間の factor 倍を待つ。待ち時間は 2147483647 ms まで（[言語 §1.5.2](./language.md#_1-5-2-意味)） |
 
 `N` は最初の 1 回を含め、送るリクエストすべてを数える。したがって `N` 回の試行は、リトライとしては最大 `N - 1` 回である。`exponential(3, 200ms, 2.0)` が送るのは最大 3 回で、1 回目はすぐに、2 回目は 1 回目の失敗から 200 ms 後に、3 回目は 2 回目の失敗から 400 ms 後に送る。最後の試行も失敗した effect は、その試行の `.err` を届ける。`N` が 1 または 0 なら、`none` と同じく 1 回だけ送る。
 
@@ -391,24 +383,28 @@ effect loadUser cap=http.get
 
 `map-request` が組み立てるのは、その capability の組み込みハンドラが読むリクエストであり、ハンドラは下表のフィールドだけを読む。これらは [6.1.2](#_6-1-2-standard-effect)・[6.7.2](#_6-7-2-宣言-localstorage)・[6.7.4](#_6-7-4-sessionstorage-indexeddb) が宣言するレコードである：
 
-| capability | リクエストのフィールド |
-|---|---|
-| `http.get` | `url`, `headers`, `query`, `decode` |
-| `http.post`, `http.put`, `http.patch`, `http.delete` | `url`, `headers`, `query`, `body`, `decode` |
-| `storage.read`, `session.read` | `key`, `decode` |
-| `storage.write`, `session.write` | `key`, `value` |
-| `key` を持つ `indexed.read`（`indexed-read`） | `store`, `key`, `decode` |
-| `key` を持たない `indexed.read`（`indexed-query`） | `store`, `index`, `range` |
-| `indexed.write` | `store`, `key`, `value` |
-| `indexed.delete` | `store`, `key` |
+| capability | リクエストのフィールド | 必須 |
+|---|---|---|
+| `http.get` | `url`, `headers`, `query`, `decode` | `base-url` がなければ `url` |
+| `http.post`, `http.put`, `http.patch`, `http.delete` | `url`, `headers`, `query`, `body`, `decode` | `base-url` がなければ `url` |
+| `storage.read`, `session.read` | `key`, `decode` | `key` |
+| `storage.write`, `session.write` | `key`, `value` | `key` |
+| `key` を持つ `indexed.read`（`indexed-read`） | `store`, `key`, `decode` | `store`, `key` |
+| `key` を持たない `indexed.read`（`indexed-query`） | `store`, `index`, `range` | `store` |
+| `indexed.write` | `store`, `key`, `value` | すべて |
+| `indexed.delete` | `store`, `key` | すべて |
 
 `key` を名指す `indexed.read` のリクエストはそのキーでレコードを 1 つ読み、名指さないものは `index` と `range` でクエリを実行する（[6.7.4](#_6-7-4-sessionstorage-indexeddb)）。したがってそのフィールドは、どちらであるかに応じた行のものになる：`key` と並ぶ `index` は読まれず、`key` の無い `decode` も読まれない。
 
 `map-request` が書いたフィールドのうち、その capability の行に無いものは [E0215](./errors.md#e0215-unknown-record-field) になり、そのフィールドの位置に報告される。行に近いフィールドがあればその名前を添え、行が受け付けるフィールドを列挙する：`http.get` の `headrs: {"X": "1"}` は決して送られない header である。メソッドは capability が決め、`timeout` と `credentials` は `app.http` のもの（[6.3.1](#_6-3-1-injecting-global-headers)）なので、3 つともリクエストのフィールドではない。これらの capability に登録したホスト provider（[標準 capability](./stdlib.md#_2-5-standard-capabilities)）も同じリクエストを受け取るので、同じフィールドに従う。
 
-フィールドが検査されるのは、リテラルがそれを名指す位置である：`map-request` のレコードそのもの、または `if` の分岐・`match` の腕・`let` の本体がそこに返すレコード（入れ子の深さは問わない）。テキストをキーに持つ map リテラルも同じオブジェクトになるので、その `Text` のキーも検査される。それ以外の方法で計算されるリクエスト — `fn` が返すもの、slot から読むもの、`$1` そのもの — はフィールドが実行時に決まるので検査されない。
+行の必須のフィールドを欠くリクエストは [E0309](./errors.md#e0309-incomplete-request) である。そのまま送れば、ハンドラはキー `undefined` を読んで、一度も書かれていないキーと同じ `Ok(None)` を返すか、ページ自身のアドレスへリクエストしてしまう。`app.http` に `""` と書かれていない `base-url` があれば、`url` の無いリクエストは空の `url` と同じくベースそのものへ送られる（[6.3.1](#_6-3-1-injecting-global-headers)）ので、そこでは `url` を省ける。それ以外のフィールドは省ける。`storage.write` と `session.write` の必須のフィールドには、専用のエラー [E0308](./errors.md#e0308-not-a-storage-write) がある。
 
-リテラルが `decode` を書く位置では、その値はフィールドの型 [`Decoder`](#_6-1-4-decoder-型) に照らされる：ハンドラはそれによって応答を decode し、どの decoder も組み立てていない値はどの decode も名指さない。別の型の値は [E0201](./errors.md#e0201-type-mismatch) であり、値の位置で報告される — `decode: "TEXT"`、`Text` の slot、`in=Text` での `$1` はいずれも `Expected Decoder but got Text` である。値はそれが書かれたスコープで読まれるので、そこで `let` や `match` の腕が束縛する名前はそこでの型を持つ。フィールドはそれぞれの capability の規則に照らされる：キーで読む `indexed.read` は保存されたレコードを読み、`Decoder.Text` も `Decoder.Bytes` もそれを読めない（[6.7.4](#_6-7-4-sessionstorage-indexeddb)）ので、そのどちらかを `decode` として、またはその分岐として書くと、これも E0201 の `Expected Decoder.Json(T) or Decoder.None but got Decoder.Text` になり、`map-request` の無い effect への `emit` の引数では E0202 になる。名前が保持するものは実行時に委ねられる。`indexed.read` のクエリの `range` は、どの型の `K` についても `Option(IndexRange(K))` に照らされ、メッセージはその `K` を `?` と書く（[6.7.4](#_6-7-4-sessionstorage-indexeddb)）：`in=Text` での `range: Some($1)` は、`$1` の位置で E0201 の `Expected IndexRange(?) but got Text` になる。リクエストの `headers` は、`app.http.headers` と同じく `Map(Text, Text)` に照らされ、報告する位置も同じである（[6.3.1](#_6-3-1-injecting-global-headers)）：map リテラルの `Text` でないキーや値はそれが書かれた位置で、それ以外の `Map(Text, Text)` でない値はその値の位置で E0201 になる。キーを裸で書いたレコードも後者であり、`headers: {Content-Type: "text/csv"}` は `Expected Map(Text, Text) but got {Content-Type: Text}` で、map は `{"Content-Type": "text/csv"}` である。`map-request` の無い effect の入力はリクエストそのものなので、その `in=` のレコードが宣言するこれらのフィールドも同じ型に照らされる：`http.get` での `in={url: Text, headers: Map(Text, Int)}` は、その `Map(Text, Int)` の位置で E0201 になる。`storage.write` と `session.write` の `key` は、書かれていて `Text` でなければならず、そうでなければ [E0308](./errors.md#e0308-not-a-storage-write) になる。ほかのフィールドは型を検査されない。
+フィールドが検査されるのは、リテラルがそれを名指す位置である：`map-request` のレコードそのもの、または `if` の分岐・`match` の腕・`let` の本体がそこに返すレコード（入れ子の深さは問わない）。テキストをキーに持つ map リテラルも同じオブジェクトになるので、その `Text` のキーも検査される。それ以外の方法で計算されるリクエスト — `fn` が返すもの、slot から読むもの、`$1` そのもの — は、`map-request` の無い effect の入力と同じく型に照らされる：必須のフィールドが型に無ければ E0309、別の型で宣言していれば [E0201](./errors.md#e0201-type-mismatch) であり、どちらもリクエストを与える式の位置で報告される。その型はほかの用途にも使われうるので、行に無いフィールドを持っていてもよい。型の分からないリクエストと、必須のフィールドを持ちうる `Map` は、ハンドラに任せる。
+
+リテラルが `decode` を書く位置では、その値はフィールドの型 [`Decoder`](#_6-1-4-decoder-型) に照らされる：ハンドラはそれによって応答を decode し、どの decoder も組み立てていない値はどの decode も名指さない。別の型の値は [E0201](./errors.md#e0201-type-mismatch) であり、値の位置で報告される — `decode: "TEXT"`、`Text` の slot、`in=Text` での `$1` はいずれも `Expected Decoder but got Text` である。値はそれが書かれたスコープで読まれるので、そこで `let` や `match` の腕が束縛する名前はそこでの型を持つ。フィールドはそれぞれの capability の規則に照らされる：キーで読む `indexed.read` は保存されたレコードを読み、`Decoder.Text` も `Decoder.Bytes` もそれを読めない（[6.7.4](#_6-7-4-sessionstorage-indexeddb)）ので、そのどちらかを `decode` として、またはその分岐として書くと、これも E0201 の `Expected Decoder.Json(T) or Decoder.None but got Decoder.Text` になり、`map-request` の無い effect への `emit` の引数では E0202 になる。名前が保持するものは実行時に委ねられる。`indexed.read` のクエリの `range` は、どの型の `K` についても `Option(IndexRange(K))` に照らされ、メッセージはその `K` を `?` と書く（[6.7.4](#_6-7-4-sessionstorage-indexeddb)）：`in=Text` での `range: Some($1)` は、`$1` の位置で E0201 の `Expected IndexRange(?) but got Text` になる。リクエストの `headers` は、`app.http.headers` と同じく `Map(Text, Text)` に照らされ、報告する位置も同じである（[6.3.1](#_6-3-1-injecting-global-headers)）：map リテラルの `Text` でないキーや値はそれが書かれた位置で、それ以外の `Map(Text, Text)` でない値はその値の位置で E0201 になる。キーを裸で書いたレコードも後者であり、`headers: {Content-Type: "text/csv"}` は `Expected Map(Text, Text) but got {Content-Type: Text}` で、map は `{"Content-Type": "text/csv"}` である。`query` も同じく `Map(Text, Text)` に照らされるので、数値はそのテキストで書き（`{"page": $1.show}`）、組み立て済みのクエリ文字列は `url` に書く：`query: "a=b"` は E0201 になる。`url` は `Text` に照らされ、`Url` など `Text` の上に作った型はこれに当たる。`storage.read` と `session.read` の `key` と、`indexed.*` のリクエストの `store` も `Text` に、クエリの `index` は `Option(Text)` に照らされる。`indexed.*` のリクエストの `key` は型を検査されない：ストアが何をキーにしているかで決まる（[6.7.4](#_6-7-4-sessionstorage-indexeddb)）。`map-request` の無い effect の入力はリクエストそのものなので、その `in=` のレコードが宣言するこれらのフィールドも同じ型に照らされる：`http.get` での `in={url: Text, headers: Map(Text, Int)}` は、その `Map(Text, Int)` の位置で E0201 になる。`storage.write` と `session.write` の `key` は、書かれていて `Text` でなければならず、そうでなければ [E0308](./errors.md#e0308-not-a-storage-write) になる。`body` と `value` は型を検査されない。
+
+`.ok` は decoder が渡すものを `out=` の宣言する型で束縛するので、リテラルが書く decoder は effect の `out=` とも照合される。`decode: Decoder.Bytes` に対する `out=Result(Text, HttpError)` は、decoder の位置で [E0310](./errors.md#e0310-wrong-answer-type) になる。リクエストを生むどの分岐の decoder も、`map-request` を持たない effect への `emit` の引数に書いた decoder も同じである。名前が持つ decoder と、`fn` が組み立てるリクエストは照合しない。
 
 行の無い capability にはリクエストのスキーマが無く、その `map-request` はホスト provider が読むものを何でも組み立ててよい：カスタム capability と、それ以外の標準 capability（`nav.*`・`log.write` など）がこれに当たり、その宣言した effect は provider に届き、組み込みハンドラには届かない。`http.cancel` は `map-request` そのものを取らない（[E0303](./errors.md#e0303-invalid-cancel-target)）。
 
@@ -417,6 +413,8 @@ effect loadUser cap=http.get
 ## 6.7 Storage Effects
 
 **err 値は宣言どおりの `Text`。** 以下の capability の effect はすべて `out=Result(T, Text)` を宣言する。別の `E` を宣言すると **E0306** になる。失敗した effect は失敗のメッセージをそのまま `Text` として渡す — 読み取りがバックエンドのブロックに当たれば `"SecurityError: …"`、書き込みなら呼び出しとキーを示すメッセージ（§6.7.2）、`app.indexed-db` の無いアプリで `indexed-*` effect が動けば `"app.indexed-db is not declared"` — それを包むレコードではない。effect の `map-request`、その capability に登録されたホストの provider、または組み込みハンドラが例外を投げた場合も同じ `Text` が渡り、渡るのは1度である：`retry=`（[6.5](#_6-5-リトライ)）はそれを再試行しない。したがって `.err($e, _)` は `$e : Text` を束縛し（[位置束縛](./language.md#_1-6-5-positional-binding)）、`problem := $e` はメッセージを格納し、`$e.message` は E0108 になる。ホストの provider の err 値が何になるかは [標準 capability](./stdlib.md#_2-5-standard-capabilities) にある。
+
+**ok 値はハンドラが渡すもの。** キー指定の read は `Option` を返し、そのキーに何も保存されていなければ `None` である。`indexed.read` のクエリは `List` を、書き込みと削除は `Unit` を返す。`storage.read` の `Result(Draft, Text)` のように、それを受け取れない `.ok` を宣言する `out=` は、read が `decode` を名指すかどうかにかかわらず [E0310](./errors.md#e0310-wrong-answer-type) になる。`decode` を名指す read は、その decoder とも照合する（[6.6.1](#_6-6-1-request-fields)）。
 
 ### 6.7.1 capability
 
@@ -495,15 +493,15 @@ reducer onChange
 
 ### 6.7.4 sessionStorage / IndexedDB
 
-`session-*` も同じ形で、保存形も同じ（[6.7.2](#_6-7-2-宣言-localstorage)）であり、`session-read` は `storage-read` と同じように decode する。`session-write` も選ばれた `File` を同じように拒否し、そのメッセージは sessionStorage を示す。`indexed-write` は選ばれた `File` を拒否しない: それが書く構造化複製はファイルを保持する。それ以外の点では、`indexed-*` はキー指定が `{store: Text, key: Text}` になる以外は同じ。IndexedDB が保持するのはテキストではなく構造化された値なので、`indexed-read` は何も parse しない。`decode` を持たない read はレコードを保存されたとおりに渡す。`Decoder.Json(T)` はレスポンスと同じく [6.1.4](#_6-1-4-decoder-型) のとおりにレコードを読み、`T` が宣言するものだけを持つ読んだ値を渡すので、拒否された場合は `storage-read` と同じく `indexed-read` でも `.err` になる。ストアのキーのフィールドも例外ではない。`indexed-write` はストアの `key` が示すフィールドに `key` を置いてレコードを書くので、`T` がそのフィールドを宣言しなければ、`Decoder.Json(T)` の `indexed-read` はそのフィールドを除いてレコードを返し、`decode` を持たない `indexed-query` はそれを含めて返す。同じレコードを 2 通りに読んだ結果は `==` にならない。狭い `T` で読んで書き戻したレコードは、`storage-read` と同じく（[6.7.2](#_6-7-2-宣言-localstorage)）`T` が宣言しないキーをストアから失い、ストアのインデックスが読むフィールドを失ったレコードはそのインデックスから外れる。`Decoder.Text` と `Decoder.Bytes` には読むテキストが無いので、どちらかを指定したキー指定の read は、キーがあるかどうかにかかわらず `decode failed:` で始まる `Text` を値とする `.err` になる。リクエストのリテラルが書くものはチェック時に拒否される（[6.6.1](#_6-6-1-request-fields)）。`Decoder.None` は `Unit` を渡し、キーがあるかどうかだけを答える。どの decoder でもない `decode` も `.err` になる。`indexed-*` にタグ付き形式は無い。IndexedDB は `indexed-write` が書くレコードの構造化複製を保持するので、書いたレコードの中の `Bytes`・有限でない数・負のゼロは `indexed-read` からそのまま返る。レコードでない `value` にはストアのキーを置く場所が無く、書いたとおりには返らない。
+`session-*` も同じ形で、保存形も同じ（[6.7.2](#_6-7-2-宣言-localstorage)）であり、`session-read` は `storage-read` と同じように decode する。`session-write` も選ばれた `File` を同じように拒否し、そのメッセージは sessionStorage を示す。`indexed-write` は選ばれた `File` を拒否しない: それが書く構造化複製はファイルを保持する。それ以外の点では、`indexed-*` はキー指定が `{store: Text, key: K}` になる以外は同じ。`K` はストアのキーの型であり、`Text`・`Int`・`Float`・`Time`、またはその上に作った型である。IndexedDB は数値とテキストをそのままキーに取り、`5` と `"5"` を区別するので、レコードは書いたときと同じ型のキーで読み、削除する。`Bool`・レコード・variant のキーは `.err` になる。IndexedDB が保持するのはテキストではなく構造化された値なので、`indexed-read` は何も parse しない。`decode` を持たない read はレコードを保存されたとおりに渡す。`Decoder.Json(T)` はレスポンスと同じく [6.1.4](#_6-1-4-decoder-型) のとおりにレコードを読み、`T` が宣言するものだけを持つ読んだ値を渡すので、拒否された場合は `storage-read` と同じく `indexed-read` でも `.err` になる。ストアのキーのフィールドも例外ではない。`indexed-write` はストアの `key` が示すフィールドに `key` を置いてレコードを書くので、`T` がそのフィールドを宣言しなければ、`Decoder.Json(T)` の `indexed-read` はそのフィールドを除いてレコードを返し、`decode` を持たない `indexed-query` はそれを含めて返す。同じレコードを 2 通りに読んだ結果は `==` にならない。狭い `T` で読んで書き戻したレコードは、`storage-read` と同じく（[6.7.2](#_6-7-2-宣言-localstorage)）`T` が宣言しないキーをストアから失い、ストアのインデックスが読むフィールドを失ったレコードはそのインデックスから外れる。`Decoder.Text` と `Decoder.Bytes` には読むテキストが無いので、どちらかを指定したキー指定の read は、キーがあるかどうかにかかわらず `decode failed:` で始まる `Text` を値とする `.err` になる。リクエストのリテラルが書くものはチェック時に拒否される（[6.6.1](#_6-6-1-request-fields)）。`Decoder.None` は `Unit` を渡し、キーがあるかどうかだけを答える。どの decoder でもない `decode` も `.err` になる。`indexed-*` にタグ付き形式は無い。IndexedDB は `indexed-write` が書くレコードの構造化複製を保持するので、書いたレコードの中の `Bytes`・有限でない数・負のゼロは `indexed-read` からそのまま返る。レコードでない `value` にはストアのキーを置く場所が無く、書いたとおりには返らない。
 
 ```kumiki fragment
 effect indexed-read cap=indexed.read
-                    in={store: Text, key: Text, decode: Decoder}
+                    in={store: Text, key: K, decode: Decoder}
                     out=Result(Option(Decoded), Text)
 
 effect indexed-write cap=indexed.write
-                     in={store: Text, key: Text, value: T}
+                     in={store: Text, key: K, value: T}
                      out=Result(Unit, Text)
 
 effect indexed-query cap=indexed.read

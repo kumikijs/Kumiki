@@ -107,9 +107,9 @@ ${APP_A}`,
     },
     {
       repair: "repairs a qualifier that names nothing from the qualifiers (E0116)",
-      source: unjudged('{url: "/x", decode: Decodr.None}', "Idle"),
+      source: unjudged('{url: "/x", decode: Decodr.Text}', "Idle"),
       description: 'replace "Decodr" with "Decoder" at 4:94',
-      fixed: "decode: Decoder.None",
+      fixed: "decode: Decoder.Text",
     },
     {
       repair: "repairs a tag of a standard-library union from its definition (E0216)",

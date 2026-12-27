@@ -13,6 +13,34 @@ import {
   writeBind,
 } from "./_shared.ts";
 
+/** The sliders being dragged, each with the value a pass gave it meanwhile. */
+const DRAGGED = new WeakMap<HTMLInputElement, string | undefined>();
+
+/** Leaves `inp` to the pointer from its press until the browser has reported where the drag ended. */
+function trackDrag(inp: HTMLInputElement): void {
+  inp.addEventListener("pointerdown", () => {
+    DRAGGED.set(inp, undefined);
+    const ended = new AbortController();
+    const end = (): void => {
+      ended.abort();
+      // The `change` of a drag comes after the pointer is up.
+      setTimeout(() => {
+        const value = DRAGGED.get(inp);
+        DRAGGED.delete(inp);
+        if (value !== undefined) showValue(inp, value);
+      });
+    };
+    for (const type of ["pointerup", "pointercancel"]) {
+      window.addEventListener(type, end, { capture: true, signal: ended.signal });
+    }
+  });
+}
+
+function showValue(inp: HTMLInputElement, value: string): void {
+  if (DRAGGED.has(inp)) DRAGGED.set(inp, value);
+  else if (inp.value !== value) inp.value = value;
+}
+
 export const sliderTile: TileRenderer<"slider"> = (node) => {
   const inp = document.createElement("input");
   inp.dataset.kumikiTile = "slider";
@@ -25,6 +53,7 @@ export const sliderTile: TileRenderer<"slider"> = (node) => {
   if (node.bind) bindDataset(inp, node.bind, node.bindPath);
   if (node.value != null) inp.value = String(node.value);
   setHandlers(inp, inputHandlers(node));
+  trackDrag(inp);
   inp.addEventListener("input", () => {
     const state = INPUT_STATE.get(inp);
     if (state?.bind) {
@@ -48,12 +77,7 @@ export const sliderPatcher: TilePatcher<"slider"> = (el, _oldNode, newNode) => {
   if (typeof newNode.step === "number") setStringAttr(inp, "step", String(newNode.step));
   if (newNode.bind) bindDataset(inp, newNode.bind, newNode.bindPath);
   else clearBindDataset(inp);
-  if (newNode.value != null) {
-    const nextValue = String(newNode.value);
-    // A bound slider being dragged is left to its own `input` writes; one without a bind has none, and a slider keeps focus after the drag, so it follows each pass.
-    const dragged = newNode.bind && document.activeElement === inp;
-    if (inp.value !== nextValue && !dragged) inp.value = nextValue;
-  }
+  if (newNode.value != null) showValue(inp, String(newNode.value));
   setHandlers(inp, inputHandlers(newNode));
   applyControlState(el, (newNode as { props?: TileProps }).props);
 };

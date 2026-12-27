@@ -41,7 +41,7 @@ let id = emit fetchQuote()
 | `List(T)` | 順序あり、インデックスアクセス可 |
 | `Option(T)` | `None` または `Some(T)` |
 | `Result(T, E)` | `Ok(T)` または `Err(E)` |
-| `Tuple(T1, ..., Tn)` | 固定長 |
+| `Tuple(T1, ..., Tn)` | 固定長（2 以上） |
 
 これらの名前と [§2.1.1](#_2-1-1-primitives) のプリミティブは、どのプログラムでも同じ型を意味する：これらの名前で宣言した `type` は [E0231](./errors.md#e0231-reserved-type-name) であり、名前の使用はすべてここに書いた意味を保つ（[言語 §1.3.6](./language.md#_1-3-6-不変条件) 不変条件 6）。
 
@@ -473,7 +473,7 @@ tile Calculator = region(box(text(shown.show)) {as: "output"}) {as: "section", c
 | 要素 | 役割 | 主な props |
 |---|---|---|
 | `button` | ボタン | `text`, `onClick`, `variant`, `disabled`, `loading` |
-| `input` | テキスト入力 | `bind`, `placeholder`, `type` (text/email/password/...), `disabled` |
+| `input` | テキスト入力 | `bind`, `placeholder`, `type` (text/email/password/...), `min`, `max`, `step`, `pattern`, `disabled` |
 | `textarea` | 複数行入力 | `bind`, `rows`, `placeholder` |
 | `check` | チェックボックス | `value`, `onClick`, `onChange`, `label` |
 | `radio` | ラジオボタン | `group`, `value`, `selected`, `onClick`, `onChange`, `label` |
@@ -567,7 +567,7 @@ ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-
 
 その prop を自分で写像する種別はそちらが優先する：`spinner` と `icon` の `size` はタイポグラフィトークンではなくそのものの大きさを選び、`skeleton` の `h` はプレースホルダの高さである。
 
-両方のレンダリング経路がこれらを書く——マウントされた要素が持つものは、配信されたページも持つ。例外は class を介す層（`transition`、`hover:` / `focus:` / `active:` ブロック、`motion`）で、これらは注入 CSS でありハイドレーション後にのみ存在する。
+両方のレンダリング経路がこれらを書く——マウントされた要素が持つものは、配信されたページも持つ。例外は class を介す層（`transition`、状態のブロック（[スタイル §4.7](./style.md#_4-7-状態スタイル-hover-focus-etc)）、`motion`）で、これらは注入 CSS でありハイドレーション後にのみ存在する。
 
 ### 2.3.11 props の型 {#_2-3-11-prop-types}
 
@@ -575,8 +575,10 @@ ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-
 
 | prop | 型 | 要素 |
 |---|---|---|
-| `disabled`, `readonly`, `required`, `auto-focus` | `Bool` | `button`, `input`, `textarea`, `check`, `radio`, `select`, `slider`, `switch`, `editable` |
-| `placeholder`, `auto-complete` | `Text` | `button`, `input`, `textarea`, `check`, `radio`, `select`, `slider`, `switch`, `editable` |
+| `disabled`, `readonly`, `auto-focus` | `Bool` | `button`, `input`, `textarea`, `check`, `radio`, `select`, `slider`, `switch`, `editable` |
+| `required` | `Bool` | `input`, `textarea`, `check`, `radio`, `select`, `switch` |
+| `placeholder` | `Text` | `input`, `textarea`, `select` |
+| `auto-complete` | `Text` | `input`, `textarea`, `check`, `radio`, `select`, `slider`, `switch` |
 | `loading` | `Bool` | `button` |
 | `multiple` | `Bool` | `input` |
 | `value` | `Bool` | `check`, `switch` |
@@ -594,11 +596,11 @@ ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-
 | `value`, `max` | `Float` | `progress` |
 | `alt`, `loading` | `Text` | `image` |
 
-最初の 2 行は [フォーム §5.3](./forms.md#_5-3-入力要素の共通-props) の共通 props を、その行が挙げる各要素について型付けするものであり、`form` の 2 行は [フォーム §5.2.1](./forms.md#_5-2-1-form-props) である。`check` / `switch` の `value` と `radio` の `selected` は、`bind=` なしで書かれたコントロールの選択状態である（[フォーム §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）。`Float` の prop は、あらゆる `Float` の位置と同じく `Int` も取る（[E0201](./errors.md#e0201-type-mismatch)）。`List({label: Text, value})` は、選択肢が表示する `Text` である `label` と、選んだときに書き込まれる `value` をそれぞれ持つレコードの `List` である。レコードはほかのフィールドを持ってもよく、それらは読まれない。したがって `options=["apple", "pear"]` は各要素で拒否され、`label` か `value` の無い要素や、`label` が `Text` でない要素（`{label: 7, value: "a"}`。数値は `.show` で表示する）も同様に拒否される。`if`・`match`・`let` で書いた値は分岐ごとに、リテラルは要素ごとに判定するので、報告は誤っている分岐や要素の位置に出る。
+最初の 4 行は [フォーム §5.3](./forms.md#_5-3-入力要素の共通-props) の共通 props を、その行が挙げる各要素について型付けするものであり、`form` の 2 行は [フォーム §5.2.1](./forms.md#_5-2-1-form-props) である。`check` / `switch` の `value` と `radio` の `selected` は、`bind=` なしで書かれたコントロールの選択状態である（[フォーム §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）。`Float` の prop は、あらゆる `Float` の位置と同じく `Int` も取る（[E0201](./errors.md#e0201-type-mismatch)）。`List({label: Text, value})` は、選択肢が表示する `Text` である `label` と、選んだときに書き込まれる `value` をそれぞれ持つレコードの `List` である。レコードはほかのフィールドを持ってもよく、それらは読まれない。したがって `options=["apple", "pear"]` は各要素で拒否され、`label` か `value` の無い要素や、`label` が `Text` でない要素（`{label: 7, value: "a"}`。数値は `.show` で表示する）も同様に拒否される。`if`・`match`・`let` で書いた値は分岐ごとに、リテラルは要素ごとに判定するので、報告は誤っている分岐や要素の位置に出る。
 
 `aria-label` も `Text` であり、どの tile でも、どちらの書き方でも、user tile の呼び出し側で書いたものも含めてそうである：それが付く要素の名前、つまりスクリーンリーダーが読み上げる名前であり、`--strict-a11y` は `button` と `link` でそれを読む（[E0701](./errors.md#e0701-a11y-button)、[E0703](./errors.md#e0703-a11y-link)）。`alt` は `image` にとってのその名前であり（[E0702](./errors.md#e0702-a11y-image)）、ほかの tile はこれを描画しない。そこに書いた数値やバリアントは、誰も名前として書いていないもので要素を名付けることになり、`image` は `Text` でない `alt` を捨てる。したがって `button(aria-label=42)` も、`size` が union のスロットである `image(src=u) {alt: size}` も、それぞれ値の位置でこのエラーになる。`aria` マップの `label` はほかの ARIA の値と同じく表示され（[§2.3.10](#_2-3-10-props-の共通仕様)）、ここでは検査しない。
 
-user tile の呼び出し側に書いた prop は、その tile がルートで描画する要素にマージされ、ルートが与えるものを置き換える（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。`tile SaveBtn = button(text="Save")` のとき `SaveBtn(disabled="true")` はボタンを有効のままにし、`tile Pic = image(src=u, alt="Logo")` のとき `Pic {alt: size}` は画像の名前を無くすが、それでも E0702 はルートの `alt` で満たされる。そこで `disabled`・`readonly`・`auto-complete`・`novalidate`・`loading`・`level`・`as`・`external`・`alt` は、呼び出し側でも、表がルートの要素に与える型に照らし、そうでなければどちらの書き方でも値の位置でこのエラーになる。ルートとは、`when`・`for`・`if` や `match` の分岐・そこで呼ぶ tile・その代わりに描画される、呼んだ tile の `error-boundary` のフォールバックを通して、その tile がそこに描画しうるもののことである。その tile 自身のフォールバックは、呼び出し側の prop を受け取らない。`disabled` には `button` を描画する分岐が 1 つあれば足りる。ルートは、`button` では `Bool`、`image` では `Text` である `loading` のように、同じ prop に別の型を与える 2 つの種別を描画しうる。そこではどちらの型の値も受け付け、もう一方の型の種別はそれを無視する。ルートが、表がその prop を載せている要素を 1 つも描画しない user tile では、その prop は検査しない。
+user tile の呼び出し側に書いた prop は、その tile がルートで描画する要素にマージされ、ルートが与えるものを置き換える（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。`tile SaveBtn = button(text="Save")` のとき `SaveBtn(disabled="true")` はボタンを有効のままにし、`tile Pic = image(src=u, alt="Logo")` のとき `Pic {alt: size}` は画像の名前を無くすが、それでも E0702 はルートの `alt` で満たされる。そこで `disabled`・`readonly`・`auto-focus`・`required`・`auto-complete`・`novalidate`・`loading`・`level`・`as`・`external`・`alt` は、呼び出し側でも、表がルートの要素に与える型に照らし、そうでなければどちらの書き方でも値の位置でこのエラーになる。ルートとは、`when`・`for`・`if` や `match` の分岐・そこで呼ぶ tile・その代わりに描画される、呼んだ tile の `error-boundary` のフォールバックを通して、その tile がそこに描画しうるもののことである。その tile 自身のフォールバックは、呼び出し側の prop を受け取らない。`disabled` には `button` を描画する分岐が 1 つあれば足りる。ルートは、`button` では `Bool`、`image` では `Text` である `loading` のように、同じ prop に別の型を与える 2 つの種別を描画しうる。そこではどちらの型の値も受け付け、もう一方の型の種別はそれを無視する。ルートが、表がその prop を載せている要素を 1 つも描画しない user tile では、その prop は検査しない。
 
 表のそれ以外の prop は、要素の prop からは読まれない：builtin が自身の呼び出しから読むか、何も読まない。user tile に書いたときは `$el` に届くだけで、描画するものには届かない（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。`check` をルートに持つ `Row {value: t.id}` がそうで、そこでは任意の型のデータであり、検査しない。
 
@@ -766,11 +768,15 @@ panic(message)             : never        ; プログラムを停止（reducer �
 
 逆向きも検査される：これらを capability 無しで emit すると [E0301](./errors.md#e0301-missing-capability) になる。これらには `cap=` を読み取る `effect` 宣言が無い — ランタイム自身が登録するものだからである — ので、要求元は各 effect が登録されているケイパビリティであり、以下の各 effect に併記してある。この節はその全件であり、コンパイラが保持している一覧そのものである。
 
-各 effect に併記した `in=` も、宣言された effect のものと同じように照合される：`emit` は引数を 1 つ渡す（`in=` が `Unit` なら渡さない —— [E0213](./errors.md#e0213-call-arity-mismatch)）、そして引数は `in=` と照合される（[E0202](./errors.md#e0202-emit-arg-type-mismatch)）—— `emit navigate("/about")` はレコードを取る位置への `Text` である。レコードの引数は、型が `Option(T)` のフィールドを省略してよく、その場合 effect はそれを `None` として扱う（`toast({kind: "info", text: "Saved"})`）。この節またはこの節が指す先で既定値が与えられているフィールドも省略してよい：`navigate` と `navigate-replace` の `params` と `query` は `{}`（[ルーティング §3.7](./routing.md#_3-7-query-parameters)）、`external` は `false`（[ルーティング §3.3.2](./routing.md#_3-3-2-effect-として書く)）、`confirm` の `message` は無し。それ以外のフィールドは必須であり、省略すると [E0214](./errors.md#e0214-missing-record-field) になる（`toast({kind: "info"})` など）。`in=` に無いフィールドは [E0215](./errors.md#e0215-unknown-record-field) である。
+各 effect に併記した `in=` も、宣言された effect のものと同じように照合される：`emit` は引数を 1 つ渡す（`in=` が `Unit` なら渡さない —— [E0213](./errors.md#e0213-call-arity-mismatch)）、そして引数は `in=` と照合される（[E0202](./errors.md#e0202-emit-arg-type-mismatch)）—— `emit navigate("/about")` はレコードを取る位置への `Text` である。レコードの引数は、型が `Option(T)` のフィールドを省略してよく、その場合 effect はそれを `None` として扱う（`toast({kind: "info", text: "Saved"})`）。この節またはこの節が指す先で既定値が与えられているフィールドも省略してよい：`navigate` と `navigate-replace` の `params` と `query` は `{}`（[ルーティング §3.7](./routing.md#_3-7-query-parameters)）、`external` は `false`（[ルーティング §3.3.2](./routing.md#_3-3-2-effect-として書く)）、`confirm` の `message` は `""` で、メッセージは表示されない。それ以外のフィールドは必須であり、省略すると [E0214](./errors.md#e0214-missing-record-field) になる（`toast({kind: "info"})` など）。`in=` に無いフィールドは [E0215](./errors.md#e0215-unknown-record-field) である。
 
 引数が何を省略しているかは、書かれた場所で読まれる：`if` や `match` の各分岐と `let` の本体は、それぞれ自分が省略したフィールドで判定され、既定値のあるフィールドを型として持たないレコード型の値（`slot target : {path: Text}` に対する `emit navigate(target)`）は、同じ形のリテラルと同様に通る。effect 呼び出しが書かれるどの位置でも引数は同じように照合される —— `emit`、`app.init` の要素、テストの `expect.effects` の引数（[テスト §8.2](./testing.md#_8-2-reducer-テスト)）。
 
+省略したフィールドは、reducer が入力を読むところでも既定値を持つ：`emit toast({kind: "info", text: "Saved"})` のあと、`on=toast.ok(_, $in)` での `$in.duration` は `None` である。その入力を `given.event` の `key` として書くテストも、同じフィールドを省略してよい。
+
 これらの省略は標準 effect だけのものである。宣言された effect の `in=` レコードは、`Option(T)` のものも含めて全フィールドを要求する —— 他のレコードリテラルと同じである。
+
+**それぞれが渡すもの。** 標準 effect は `Unit` を返す：`on=log.ok($r, _)` は `$r : Unit` を束縛するので、`Text` の slot への `s := $r` は [E0201](./errors.md#e0201-type-mismatch) である。失敗したときは、どの標準 effect も `{message: Text}` を渡す：`on=navigate.err($e, _)` は、移動が拒まれた理由を `$e.message` で読む。標準 effect に代わって答えるホストの provider は、同じ 2 つを渡さなければならない。どちらの 2 つ目の束縛も入力であり、下の `in=` が与える型を持つ。そこにある `ReducerRef` は reducer の名前、つまり `Text` として読まれる。テストの mock も同じ型と照合される（[テスト §8.5](./testing.md#_8-5-effect-mock)）。動く例：[454-standard-effect-binds](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/454-standard-effect-binds.kumiki)。
 
 以下の名前はランタイムのものである。ランタイムはアプリのマウント時に各標準 effect をそれ自身の名前で登録し、プログラムがその名前でコンパイルしたものを上書きする。そのためプログラムはこれらの名前で `effect` を宣言できない（[E0234](./errors.md#e0234-reserved-effect-name)）。プログラム自身の effect には別の名前を付け、標準 effect はそれ自身の名前で emit する。
 

@@ -312,7 +312,7 @@ reducer initTheme
 
 ## 4.7 状態スタイル（hover, focus, etc.）
 
-タイルプリミティブは状態別 props を持つ：
+状態の名前の下に書いたスタイル prop のブロックは、タイルがその状態にある間のスタイルになる：
 
 ```kumiki snippet
 button(text="Save") {
@@ -324,7 +324,33 @@ button(text="Save") {
 }
 ```
 
-サポートされる状態キー：`hover` / `focus` / `active` / `disabled` / `selected` / `checked`。
+ブロックが取るのは、短縮プロパティ（[§4.3.1](#_4-3-1-shorthand-properties)）、`strike`、レイアウトとサイズの prop（[§4.4](#_4-4-レイアウト)）、`style` ブロックである。どれもタイル自身に書いたときと同じく、アクティブなテーマとビューポートで解決する。タイルが同じ prop を持つときは、状態が続く間はブロックの側が勝つ。タイルの `style` のエントリに対しても同じである。`strike: false` と `weight: "normal"` は、同じようにタイルの `strike` と `weight` を打ち消す。`transition` のようにスタイルでない prop は報告する（[W0222](./errors.md#w0222-unread-prop-warning)）。タイルが描くものの大きさとして読む prop、つまり `icon` と `spinner` の `size` と `skeleton` の `h` も同じである。
+
+| 状態 | 成り立つ間 | タイル |
+|---|---|---|
+| `hover` | ポインターがタイルの上にある | すべて |
+| `active` | タイルが押されている | すべて |
+| `focus` | タイル、またはタイルが描くコントロールにフォーカスがある | `button`・`input`・`textarea`・`check`・`radio`・`select`・`slider`・`switch`・`editable`・`link`・`video`・`scroll`・`details`（その summary） |
+| `disabled` | コントロールが無効である。`loading` のボタンも含む | `button`・`input`・`textarea`・`check`・`radio`・`select`・`slider`・`switch`・`editable` |
+| `checked` | チェックが入っている。radio なら選ばれている | `check`・`switch`・`radio` |
+| `selected` | radio が選ばれている。`checked` と同じ状態を radio 自身の prop の名前で書いたもの | `radio` |
+
+いくつかが同時に成り立つとき、同じプロパティについては `selected`・`checked`・`hover`・`focus`・`active`・`disabled` の順で後のものが勝つ。したがって、無効なボタンがポインターの下で `hover` のスタイルに戻ることはない。
+
+`box` の `focus` のように、タイルがなりえない状態のブロックは [W0222](./errors.md#w0222-unread-prop-warning) である。user tile の呼び出し側では、その tile がルートで描画するものによって判定する。
+
+**`disabled` と `selected` は、コントロール自身の `Bool` でもある**（[フォーム §5.3](./forms.md#_5-3-入力要素の共通-props)）。書き下した `{…}`、またはすべての分岐がそれである `if`・`match`・`let` は状態のスタイルであり、それ以外の値は `Bool` である。両者は 2 つの prop なので、1 つのコントロールが両方を持てる。`{…}` ブロックは 1 つの名前のエントリを 1 つしか持てないので（[E0008](./errors.md#e0008-duplicate-clause-duplicate-key-duplicate-field-duplicate-param-duplicate-variant)）、`Bool` は名前付き引数で書く：
+
+```kumiki snippet
+button(text="Save", disabled=saving) {
+    bg: "primary",
+    disabled: {bg: "muted"}
+}
+```
+
+残りの 4 つは、レコードを返す `fn` の呼び出しのように、どんな式でブロックを与えても状態のスタイルになる。ブロックでない値は何のスタイルにもならない。builtin に書けば [E0201](./errors.md#e0201-type-mismatch) である。ただし reducer がその prop を `$el.<prop>` として読むなら、`row(…) {active: t.id == current}` のようにデータである。`check`・`switch`・`radio` の `checked` はその場合も E0201 である。そこで reducer が読むのは prop ではなく、チェックされているかどうかだからである。user tile の呼び出し側に書いたそのような値もデータであり、その tile のルートが同じ状態に持つスタイルは残る。
+
+動く例：[457-state-styles](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/457-state-styles.kumiki)。
 
 ---
 

@@ -21,6 +21,7 @@ import {
   wrappedUnreached,
 } from "../ui-lifts.ts";
 import { checkAgainst, checkEmitTarget, checkIndexStep, lvalueType } from "./against.ts";
+import { capitalisedBindError, checkValueName, isCapitalised } from "./capitalised-names.ts";
 import {
   bindLocal,
   type Ctx,
@@ -43,12 +44,10 @@ import { inferType, prim } from "./infer.ts";
 import { classifyMember, undefMemberError, unplacedMemberMessage } from "./members.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import {
-  capitalisedBindError,
   checkArmsAfterNestedMatch,
   checkMatchedType,
   checkPatternAgainstType,
   checkPatternBinds,
-  isCapitalised,
 } from "./patterns.ts";
 import { bindsRoute, namedByHandler, outletFilled, subscriptionIds } from "./tile-collect.ts";
 
@@ -327,6 +326,7 @@ function checkStmt(
 ): void {
   if (s.kind === "ForStmt") {
     checkIterationTarget(s.iter, sym, errors, ctx);
+    checkValueName(s.bind, "`for` variable", s.bindPos, errors);
     const bind = (inner: Ctx) => bindLocal(inner, s.bind, elementTypeOf(s.iter, sym, ctx));
     checkBodies("for", [{ stmts: s.body, bind }], sym, errors, ctx, writtenRoots);
     return;
@@ -357,6 +357,7 @@ function checkStmt(
   }
   if (s.kind === "NoopStmt") return;
   if (s.kind === "LetStmt") {
+    checkValueName(s.name, "`let`", s.namePos, errors);
     checkExpr(s.rhs, sym, errors, ctx);
     bindLocal(ctx, s.name, inferType(s.rhs, sym, ctx));
     return;

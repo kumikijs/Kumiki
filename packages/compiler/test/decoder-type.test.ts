@@ -29,14 +29,21 @@ const DECLARED: [effect: string, cap: string, inType: string, out: string][] = [
   ],
 ];
 
-const DECODERS = ["Decoder.Json(Text)", "Decoder.Text", "Decoder.Bytes", "Decoder.None"];
+/** Each decoder, with the type it delivers. */
+const DELIVERS: [decoder: string, delivers: string][] = [
+  ["Decoder.Json(Text)", "Text"],
+  ["Decoder.Text", "Text"],
+  ["Decoder.Bytes", "Bytes"],
+  ["Decoder.None", "Unit"],
+];
+const DECODERS = DELIVERS.map(([decoder]) => decoder);
 
-/** A storage read declared as http.md declares it, emitted with `request`. */
-const emitted = (request: string): string =>
+/** A storage read declared as http.md declares it, emitted with `request` for a `delivers`. */
+const emitted = (request: string, delivers = "Text"): string =>
   withApp(
     `effect storage-read cap=storage.read
                     in={key: Text, decode: Decoder}
-                    out=Result(Option(Text), Text)
+                    out=Result(Option(${delivers}), Text)
 tile B = button(text="x")
 tile App = column(B)
 reducer r on=ui.click(B) do= emit storage-read(${request})`,
@@ -44,13 +51,13 @@ reducer r on=ui.click(B) do= emit storage-read(${request})`,
   );
 
 /** A storage read on `in=${input}` whose `map-request` is `request`, plus `extra` definitions. */
-const mapped = (request: string, input = "Text", extra = ""): string =>
+const mapped = (request: string, input = "Text", extra = "", delivers = "Text"): string =>
   withApp(
     `slot mode : Text = "text"
 ${extra}
 effect load cap=storage.read
             in=${input}
-            out=Result(Option(Text), Text)
+            out=Result(Option(${delivers}), Text)
             map-request=${request}
 tile App = text("x")`,
     { caps: "storage.read" },
@@ -74,8 +81,8 @@ tile App = text("x")`,
     expect(locatedSummariesOf(src)).toEqual([]);
   });
 
-  it.each(DECODERS)("takes %s as the decode an emit passes", (decoder) => {
-    expect(locatedSummariesOf(emitted(`{key: "note", decode: ${decoder}}`))).toEqual([]);
+  it.each(DELIVERS)("takes %s as the decode an emit passes", (decoder, delivers) => {
+    expect(locatedSummariesOf(emitted(`{key: "note", decode: ${decoder}}`, delivers))).toEqual([]);
   });
 
   it("refuses a decode that is not a Decoder as the emit's argument, at the value", () => {
@@ -86,8 +93,9 @@ tile App = text("x")`,
 });
 
 describe("a map-request's decode", () => {
-  it.each(DECODERS)("takes %s", (decoder) => {
-    expect(locatedSummariesOf(mapped(`{key: $1, decode: ${decoder}}`))).toEqual([]);
+  it.each(DELIVERS)("takes %s", (decoder, delivers) => {
+    const src = mapped(`{key: $1, decode: ${decoder}}`, "Text", "", delivers);
+    expect(locatedSummariesOf(src)).toEqual([]);
   });
 
   it.each([
@@ -218,11 +226,11 @@ tile App = text("x")`,
 
 describe("the decode of an indexed.read by key", () => {
   const RECORD = "an indexed.read by key reads a stored record, which has no text to read";
-  /** An indexed read whose `map-request` is `request`, on `in=${input}`. */
-  const indexed = (request: string, input = "Text"): string =>
+  /** An indexed read whose `map-request` is `request`, for a `delivers`. */
+  const indexed = (request: string, delivers = "Text"): string =>
     withApp(
       `slot pick : Decoder = Decoder.Text
-effect r cap=indexed.read in=${input} out=Result(Option(Text), Text) map-request=${request}
+effect r cap=indexed.read in=Text out=Result(Option(${delivers}), Text) map-request=${request}
 tile App = text("x")`,
       { caps: "indexed.read" },
     );
@@ -241,12 +249,17 @@ tile App = text("x")`,
   it("refuses one a branch of the value writes", () => {
     const src = indexed(
       `{store: "s", key: $1, decode: if $1 == "" then Decoder.None else Decoder.Bytes}`,
+      "Unit",
     );
     expect(locatedSummariesOf(src)).toEqual(refused(src, "Decoder.Bytes}", "Decoder.Bytes"));
   });
 
-  it.each(["Decoder.Json(Text)", "Decoder.None"])("takes %s", (decoder) => {
-    expect(locatedSummariesOf(indexed(`{store: "s", key: $1, decode: ${decoder}}`))).toEqual([]);
+  it.each([
+    ["Decoder.Json(Text)", "Text"],
+    ["Decoder.None", "Unit"],
+  ])("takes %s", (decoder, delivers) => {
+    const src = indexed(`{store: "s", key: $1, decode: ${decoder}}`, delivers);
+    expect(locatedSummariesOf(src)).toEqual([]);
   });
 
   it("leaves a decoder held in a name to run time", () => {
@@ -480,8 +493,8 @@ type IdHolder = {e: EffectId}
 type Box(T) = {v: T}
 type Note = {title: Text}
 type Phantom(T) = Int`;
-  const json = (type: string, extra = ""): string =>
-    mapped(`{key: "k", decode: Decoder.Json(${type})}`, "Text", `${DEFS}\n${extra}`);
+  const json = (type: string, extra = "", delivers = "Text"): string =>
+    mapped(`{key: "k", decode: Decoder.Json(${type})}`, "Text", `${DEFS}\n${extra}`, delivers);
   /** Where `src` writes `part`, the first time `type` writes it, inside `Decoder.Json(type)`. */
   const at = (src: string, type: string, part: string): string => {
     const { line, col } = posOf(src, `Decoder.Json(${type})`);
@@ -561,7 +574,7 @@ type Phantom(T) = Int`;
   });
 
   it("leaves a type definition keying a Set by one to its own refusal", () => {
-    const src = json("Bad", "type Bad = Set(Decoder)");
+    const src = json("Bad", "type Bad = Set(Decoder)", "Bad");
     const { line, col } = posOf(src, "Decoder)");
     expect(locatedSummariesOf(src)).toEqual([
       `E0204 ${line}:${col} A Decoder cannot be a Set element — it is an opaque handle`,
@@ -574,7 +587,7 @@ type Phantom(T) = Int`;
     ["a generic that holds none of its argument", "Phantom(Decoder)"],
     ["a generic that holds none of an EffectId", "Phantom(EffectId)"],
   ])("takes %s", (_what, type) => {
-    expect(locatedSummariesOf(json(type))).toEqual([]);
+    expect(locatedSummariesOf(json(type, "", type))).toEqual([]);
   });
 });
 

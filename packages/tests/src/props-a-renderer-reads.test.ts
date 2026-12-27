@@ -11,6 +11,8 @@ import { freshRoot } from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
+const HANDLERS: ReadonlySet<string> = new Set(UI_LIFTS.map((lift) => lift.handler));
+
 /** What each read of a prop answers. A renderer reads some props only where another holds a value. */
 const ANSWERS = [undefined, "x", true, { base: "x" }];
 
@@ -24,7 +26,8 @@ function readsOf(kind: string): string[] {
         get(_, name) {
           if (typeof name !== "string") return undefined;
           names.add(name);
-          return answer;
+          // A control the mount focuses calls its handler, which is a function or absent.
+          return HANDLERS.has(name) ? undefined : answer;
         },
       },
     );
@@ -58,19 +61,12 @@ function readsOf(kind: string): string[] {
 
 // What a mount reads beside the props a source names: the handlers, the data they are handed, the
 // marker of the tile a node came from, and the map codegen gathers every `data-*` into.
-const HANDED = new Set([
-  ...UI_LIFTS.map((lift) => lift.handler),
-  "onClose",
-  "el",
-  "-tile",
-  "data-*",
-]);
+const HANDED = new Set([...HANDLERS, "onClose", "el", "-tile", "data-*"]);
 
 // Codegen lifts a `key` out of the props and writes an `aria-label` into the `aria` map.
 const LIFTED = ["key", "aria-label"];
 
 const LAYOUT = "page region row column stack overlay grid box card panel scroll fieldset list";
-const STATE_STYLED = new Set(`${LAYOUT} text heading icon`.split(" "));
 const TRANSITIONED = new Set(LAYOUT.split(" "));
 
 /** The props the spec gives one kind that its renderer does not read. One it starts to read leaves. */
@@ -78,26 +74,33 @@ const OWN_UNREAD: Record<string, readonly string[]> = {
   page: ["title"],
   scroll: ["direction", "max-height"],
   text: ["bold", "italic"],
-  button: ["auto-complete", "readonly"],
+  button: ["readonly"],
   select: ["readonly"],
   skeleton: ["kind"],
 };
 
 /** As {@link OWN_UNREAD}, with the common props every kind takes. */
 const unread = (kind: string): string[] => [
-  "checked",
-  ...(STATE_STYLED.has(kind) ? [] : ["hover", "focus", "active", "disabled", "selected"]),
   ...(TRANSITIONED.has(kind) ? [] : ["transition", "transition-duration"]),
   ...(OWN_UNREAD[kind] ?? []),
 ];
 
+/** The states that are no more than a style, which codegen names with a `:`. */
+const STATES = ["hover", "focus", "active", "checked"];
+/** The states a control has a prop of its own for as well. */
+const BOOL_STATES = ["disabled", "selected"];
+
 describe("the props a renderer reads off its element's props", () => {
   it.each([...BUILTIN_TILES])("are the ones the compiler takes on a %s", (kind) => {
-    const own = ownBuiltinProps(kind, "props");
-    // A control reads `disabled` for itself rather than as a state's style.
-    const gaps = new Set(unread(kind).filter((prop) => prop !== "disabled" || !own.includes(prop)));
-    const taken = new Set([...COMMON_PROPS, ...own].filter((prop) => !LIFTED.includes(prop)));
-    expect(readsOf(kind).sort()).toEqual([...taken].filter((prop) => !gaps.has(prop)).sort());
+    const gaps = new Set([...LIFTED, ...STATES, ...unread(kind)]);
+    const taken = new Set([...COMMON_PROPS, ...ownBuiltinProps(kind, "props")]);
+    const read = readsOf(kind);
+    expect(read.filter((name) => !name.startsWith(":")).sort()).toEqual(
+      [...taken].filter((prop) => !gaps.has(prop)).sort(),
+    );
+    expect(read.filter((name) => name.startsWith(":")).sort()).toEqual(
+      [...STATES, ...BOOL_STATES].map((state) => `:${state}`).sort(),
+    );
   });
 });
 

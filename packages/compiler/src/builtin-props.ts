@@ -5,6 +5,7 @@
 
 import { INPUT_ELEMENTS } from "./builtins.ts";
 import { isDataAttr } from "./data-attrs.ts";
+import { TAKES_FOCUS } from "./ui-lifts.ts";
 
 /**
  * `Options` is a `select`'s option list: records with a `Text` `label` and a `value`, and maybe more.
@@ -39,6 +40,9 @@ const DIV_CONTAINERS = [
   "scroll",
 ];
 
+/** The controls that hold a value the browser can find missing. */
+const REQUIRABLE = ["input", "textarea", "select", "check", "radio", "switch"];
+
 type BuiltinPropRow = {
   readonly props: readonly string[];
   /** None for a prop that takes a value of any type. */
@@ -58,9 +62,15 @@ type BuiltinPropRow = {
  */
 export const BUILTIN_PROP_ROWS = [
   { props: ["disabled", "readonly"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "props" },
-  { props: ["required", "auto-focus"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "call" },
-  { props: ["placeholder"], type: "Text", tiles: INPUT_ELEMENTS, readFrom: "call" },
-  { props: ["auto-complete"], type: "Text", tiles: INPUT_ELEMENTS, readFrom: "props" },
+  { props: ["auto-focus"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "props" },
+  { props: ["required"], type: "Bool", tiles: REQUIRABLE, readFrom: "props" },
+  {
+    props: ["placeholder"],
+    type: "Text",
+    tiles: ["input", "textarea", "select"],
+    readFrom: "call",
+  },
+  { props: ["auto-complete"], type: "Text", tiles: [...REQUIRABLE, "slider"], readFrom: "props" },
   { props: ["loading"], type: "Bool", tiles: ["button"], readFrom: "props" },
   { props: ["multiple"], type: "Bool", tiles: ["input"], readFrom: "call" },
   // The one-way counterparts of `bind=`, read as the selection when no `bind=` is written.
@@ -89,7 +99,7 @@ export const BUILTIN_PROP_ROWS = [
   { props: ["group"], tiles: ["radio"], readFrom: "call" },
   { props: ["value"], tiles: ["input", "textarea", "select", "radio"], readFrom: "call" },
   { props: ["type"], tiles: ["button", "input"], readFrom: "call" },
-  { props: ["accept", "min", "max", "pattern"], tiles: ["input"], readFrom: "call" },
+  { props: ["accept", "min", "max", "step", "pattern"], tiles: ["input"], readFrom: "call" },
   { props: ["rows"], tiles: ["textarea"], readFrom: "call" },
   { props: ["variant"], tiles: ["button"], readFrom: "props" },
   { props: ["label"], tiles: ["check", "radio"], readFrom: "props" },
@@ -118,6 +128,9 @@ export const BUILTIN_PROP_ROWS = [
   { props: ["cols", "rows"], tiles: ["grid"], readFrom: "props" },
   { props: ["orientation"], tiles: ["divider"], readFrom: "props" },
   { props: ["direction", "max-height"], tiles: ["scroll"], readFrom: "props" },
+  // The states not every tile can be in. A control's `disabled` and a radio's `selected` are above.
+  { props: ["focus"], tiles: [...TAKES_FOCUS], readFrom: "props" },
+  { props: ["checked"], tiles: ["check", "radio", "switch"], readFrom: "props" },
 ] as const satisfies readonly BuiltinPropRow[];
 
 /** A prop codegen reads off a builtin's own call. A `bind` is read as a place, not as a prop. */
@@ -154,14 +167,9 @@ const COMMON_PROP_TYPES: ReadonlyMap<string, BuiltinPropType> = new Map([
   ["style", "Style"],
 ]);
 
-/**
- * The props every builtin takes, whatever it renders (stdlib.md, style.md), bar an `aria-*` or a
- * `data-*`, which are one each.
- */
-export const COMMON_PROPS: ReadonlySet<string> = new Set([
-  ...COMMON_PROP_TYPES.keys(),
-  "aria",
-  "key",
+/** The props that are CSS declarations: the ones a state's block takes as well (style.md). */
+export const STYLE_PROPS: ReadonlySet<string> = new Set([
+  "style",
   "bg",
   "color",
   "pad",
@@ -185,12 +193,19 @@ export const COMMON_PROPS: ReadonlySet<string> = new Set([
   "max-w",
   "max-h",
   "aspect",
+]);
+
+/**
+ * The props every builtin takes, whatever it renders (stdlib.md, style.md), bar an `aria-*` or a
+ * `data-*`, which are one each.
+ */
+export const COMMON_PROPS: ReadonlySet<string> = new Set([
+  ...COMMON_PROP_TYPES.keys(),
+  ...STYLE_PROPS,
+  "aria",
+  "key",
   "hover",
-  "focus",
   "active",
-  "disabled",
-  "selected",
-  "checked",
   "transition",
   "transition-duration",
   "motion",
@@ -216,6 +231,19 @@ export function isBuiltinProp(tile: string, prop: string): boolean {
   // Codegen gathers a name into the `aria` map only where it is spelt `aria-`.
   if (kebab.startsWith("aria-")) return false;
   return COMMON_PROPS.has(kebab) || own?.get(kebab)?.readFrom === "props";
+}
+
+/** The style props a builtin reads as the size of what it draws, and not as the CSS of its element. */
+const DRAWN_SIZE: ReadonlyMap<string, string> = new Map([
+  ["icon", "size"],
+  ["spinner", "size"],
+  ["skeleton", "h"],
+]);
+
+/** Whether a state's block on the builtin `tile` reads `prop`, spelt with a `-` or a `_`. */
+export function isStateStyleProp(tile: string, prop: string): boolean {
+  const kebab = prop.replaceAll("_", "-");
+  return STYLE_PROPS.has(kebab) && DRAWN_SIZE.get(tile) !== kebab;
 }
 
 /** The builtins `prop` is a prop of its own of. */

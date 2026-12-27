@@ -9,6 +9,7 @@ export {
 export { collectThrows, rethrowCollected } from "./core/collect-throws.ts";
 export { emitId } from "./core/emit-id.ts";
 export { type EnvScopeOutcome, type EnvScopeReport, newId, readEnv } from "./core/env.ts";
+export { activeIn, domPath, elementAtPath } from "./core/focus.ts";
 export { initEmitOf } from "./core/initial.ts";
 export { reconcileKeyed } from "./core/keyed-children.ts";
 export { mountCore } from "./core/mount.ts";
@@ -51,6 +52,7 @@ export {
   resolveApp,
   warnUnresolvedEvent,
 } from "./core/rendering.ts";
+export { unmatchedPattern } from "./core/route.ts";
 export { shownResult } from "./core/shown-result.ts";
 export { showReportedValue } from "./core/shown-value.ts";
 export {
@@ -71,6 +73,7 @@ export {
   attrValue,
   gridTracks,
   pickForViewport,
+  propStyleDecls,
   type ResponsivePick,
   type StyleDecl,
 } from "./core/style.ts";
@@ -78,8 +81,11 @@ export { appendStyleNode, ensureStyleNode, findStyleNode } from "./core/style-ro
 export { currentTheme, tokenRef } from "./core/theme.ts";
 export { theming } from "./core/theming.ts";
 export { isPlainDataBag } from "./core/tile-equality.ts";
+export { MAX_TIMER_MS } from "./core/timer-limit.ts";
 export {
   type AppShape,
+  type AutoFocusControl,
+  type AutoFocusRuns,
   type BindReader,
   type BuiltinEffectName,
   type BuiltinEffects,
@@ -111,6 +117,7 @@ export {
   type OutletFill,
   own,
   type ParsedRoute,
+  type PassFocus,
   type ReconcileFallback,
   type ReconcileFallbackReason,
   type RedirectEntry,

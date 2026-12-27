@@ -81,7 +81,10 @@ function rootListenedTiles(ev: RootListened): ReadonlySet<string> {
 }
 
 /** The kinds that take focus or put an element of their own that does inside theirs. */
-const TAKES_FOCUS: ReadonlySet<string> = new Set([...FOCUSABLE_ROOT, ...Object.keys(WRAPPED_KIND)]);
+export const TAKES_FOCUS: ReadonlySet<string> = new Set([
+  ...FOCUSABLE_ROOT,
+  ...Object.keys(WRAPPED_KIND),
+]);
 
 // An outlet's element holds the tile its route names, which is not one of its written children.
 const OUTLET = "route-outlet";

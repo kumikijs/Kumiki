@@ -18,7 +18,7 @@ const pointsOf = (src: string): [code: string, text: string][] =>
   pointedErrorsOf(src).map((e) => [e.code, e.text]);
 
 const LOAD = (inType: string) =>
-  `effect load cap=storage.read in=${inType} out=Result(Text, Text) map-request={key: "k", decode: Decoder.Json(Text)}`;
+  `effect load cap=storage.read in=${inType} out=Result(Option(Text), Text) map-request={key: "k", decode: Decoder.Json(Text)}`;
 
 // Each program writes one record field named `_tag`, and is refused there and nowhere else.
 const WRITTEN: [where: string, src: string, text: string][] = [
@@ -52,7 +52,7 @@ const WRITTEN: [where: string, src: string, text: string][] = [
     withApp(`${LOAD("{k: Text, _tag: Text}")}\ntile App = column(text("x"))`, {
       caps: "storage.read",
     }),
-    '_tag: Text} out=Result(Text, Text) map-request={key: "k", decode: Decoder.Json(Text)}',
+    '_tag: Text} out=Result(Option(Text), Text) map-request={key: "k", decode: Decoder.Json(Text)}',
   ],
   [
     "a tile's in=",
@@ -77,10 +77,10 @@ const WRITTEN: [where: string, src: string, text: string][] = [
   [
     "an effect's out=",
     withApp(
-      `effect load cap=storage.read in=Text out=Result({_tag: Text}, Text) map-request={key: $1, decode: Decoder.Json({tag: Text})}\ntile App = column(text("x"))`,
+      `effect load cap=storage.read in=Text out=Result(Option({_tag: Text}), Text) map-request={key: $1}\ntile App = column(text("x"))`,
       { caps: "storage.read" },
     ),
-    "_tag: Text}, Text) map-request={key: $1, decode: Decoder.Json({tag: Text})}",
+    "_tag: Text}), Text) map-request={key: $1}",
   ],
   [
     "a record literal in a reducer's do",

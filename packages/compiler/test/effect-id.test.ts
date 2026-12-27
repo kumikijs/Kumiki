@@ -8,6 +8,7 @@ describe("http.cancel + EffectId", () => {
                   in=Text
                   out=Result(Text, HttpError)
                   policy=latest
+                  map-request={url: $1}
     effect cancel cap=http.cancel in=EffectId out=Unit
   `;
 
@@ -136,7 +137,7 @@ describe("http.cancel + EffectId", () => {
 
   it("rejects emit X(...) used as an expression outside a reducer (E0305)", () => {
     const src = `
-      effect search cap=http.get in=Text out=Result(Text, HttpError)
+      effect search cap=http.get in=Text out=Result(Text, HttpError) map-request={url: $1}
       fn f() -> EffectId = emit search("q")
       tile App = text("x")
       app A caps=[http.get] routes={"/" -> App, "/404" -> App} init=[]

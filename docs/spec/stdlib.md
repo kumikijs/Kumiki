@@ -41,7 +41,7 @@ The only operations defined on `EffectId` are equality (`==`, `!=`), storage in 
 | `List(T)` | ordered, index-accessible |
 | `Option(T)` | `None` or `Some(T)` |
 | `Result(T, E)` | `Ok(T)` or `Err(E)` |
-| `Tuple(T1, ..., Tn)` | fixed length |
+| `Tuple(T1, ..., Tn)` | fixed length, at least 2 |
 
 These names and the primitives of [§2.1.1](#_2-1-1-primitives) mean the same type in every program: a `type` declared under one of them is [E0231](./errors.md#e0231-reserved-type-name), and every use of the name keeps the meaning given here ([Language §1.3.6](./language.md#_1-3-6-invariants), inv. 6).
 
@@ -474,7 +474,7 @@ A `to` on another origin is left to the browser with or without it: the router c
 | Element | Role | Main props |
 |---|---|---|
 | `button` | button | `text`, `onClick`, `variant`, `disabled`, `loading` |
-| `input` | text input | `bind`, `placeholder`, `type` (text/email/password/...), `disabled` |
+| `input` | text input | `bind`, `placeholder`, `type` (text/email/password/...), `min`, `max`, `step`, `pattern`, `disabled` |
 | `textarea` | multi-line input | `bind`, `rows`, `placeholder` |
 | `check` | checkbox | `value`, `onClick`, `onChange`, `label` |
 | `radio` | radio button | `group`, `value`, `selected`, `onClick`, `onChange`, `label` |
@@ -568,7 +568,7 @@ A `data-*` value is written the same way, so `data-active: pending == op` is `da
 
 A kind that maps a prop itself keeps it: a `spinner`'s and an `icon`'s `size` picks the size of the thing rather than a typography token, and a `skeleton`'s `h` is its placeholder height.
 
-Both rendering paths write them: what a mounted element carries, a served page carries. The exception is the class-backed layers (`transition`, the `hover:` / `focus:` / `active:` blocks, `motion`), which are injected CSS and exist only after hydration.
+Both rendering paths write them: what a mounted element carries, a served page carries. The exception is the class-backed layers (`transition`, the blocks of a state ([Style §4.7](./style.md#_4-7-state-styles-hover-focus-etc)), `motion`), which are injected CSS and exist only after hydration.
 
 ### 2.3.11 Prop Types
 
@@ -576,8 +576,10 @@ Each prop below takes a value of the type the table gives it, and a value that c
 
 | prop | Type | Elements |
 |---|---|---|
-| `disabled`, `readonly`, `required`, `auto-focus` | `Bool` | `button`, `input`, `textarea`, `check`, `radio`, `select`, `slider`, `switch`, `editable` |
-| `placeholder`, `auto-complete` | `Text` | `button`, `input`, `textarea`, `check`, `radio`, `select`, `slider`, `switch`, `editable` |
+| `disabled`, `readonly`, `auto-focus` | `Bool` | `button`, `input`, `textarea`, `check`, `radio`, `select`, `slider`, `switch`, `editable` |
+| `required` | `Bool` | `input`, `textarea`, `check`, `radio`, `select`, `switch` |
+| `placeholder` | `Text` | `input`, `textarea`, `select` |
+| `auto-complete` | `Text` | `input`, `textarea`, `check`, `radio`, `select`, `slider`, `switch` |
 | `loading` | `Bool` | `button` |
 | `multiple` | `Bool` | `input` |
 | `value` | `Bool` | `check`, `switch` |
@@ -595,11 +597,11 @@ Each prop below takes a value of the type the table gives it, and a value that c
 | `value`, `max` | `Float` | `progress` |
 | `alt`, `loading` | `Text` | `image` |
 
-The first two rows type the common props of [Forms §5.3](./forms.md#_5-3-common-props-for-input-elements) on each element the row lists, and the two `form` rows are [Forms §5.2.1](./forms.md#_5-2-1-form-props). `value` on `check` / `switch` and `selected` on `radio` are the selection of a control written without `bind=` ([Forms §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)). A `Float` prop takes an `Int` too, as every `Float` position does ([E0201](./errors.md#e0201-type-mismatch)). `List({label: Text, value})` is a `List` of records that each carry a `label`, the `Text` the option shows, and a `value`, what choosing it writes; a record may carry other fields as well, which are not read. So `options=["apple", "pear"]` is refused at each entry, and so is an entry with no `label` or no `value`, or one whose `label` is not a `Text` (`{label: 7, value: "a"}`; a number is shown with `.show`). A value written as an `if`, `match` or `let` is judged branch by branch, and a literal entry by entry, so the report lands on the branch or entry that is wrong.
+The first four rows type the common props of [Forms §5.3](./forms.md#_5-3-common-props-for-input-elements) on each element the row lists, and the two `form` rows are [Forms §5.2.1](./forms.md#_5-2-1-form-props). `value` on `check` / `switch` and `selected` on `radio` are the selection of a control written without `bind=` ([Forms §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)). A `Float` prop takes an `Int` too, as every `Float` position does ([E0201](./errors.md#e0201-type-mismatch)). `List({label: Text, value})` is a `List` of records that each carry a `label`, the `Text` the option shows, and a `value`, what choosing it writes; a record may carry other fields as well, which are not read. So `options=["apple", "pear"]` is refused at each entry, and so is an entry with no `label` or no `value`, or one whose `label` is not a `Text` (`{label: 7, value: "a"}`; a number is shown with `.show`). A value written as an `if`, `match` or `let` is judged branch by branch, and a literal entry by entry, so the report lands on the branch or entry that is wrong.
 
 `aria-label` is a `Text` too, on every tile and in either spelling, a user tile's call site included: it is the name of whatever element it lands on, the one a screen reader announces, and `--strict-a11y` reads it on a `button` and a `link` ([E0701](./errors.md#e0701-a11y-button), [E0703](./errors.md#e0703-a11y-link)). `alt` is that name for an `image` ([E0702](./errors.md#e0702-a11y-image)), and no other tile renders it. A number or a variant written there names the element by nothing anyone wrote as a name, and an `image` drops an `alt` that is no `Text`. So `button(aria-label=42)`, and `image(src=u) {alt: size}` with `size` a slot of a union, are each this error at the value. The `aria` map's `label` is shown like every other ARIA value ([§2.3.10](#_2-3-10-common-specification-of-props)) and is not checked here.
 
-A prop written at a user tile's call site is merged onto the element the tile renders at its root, where it replaces the one the root gives ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)): with `tile SaveBtn = button(text="Save")`, `SaveBtn(disabled="true")` would leave the button enabled, and with `tile Pic = image(src=u, alt="Logo")`, `Pic {alt: size}` would leave the image with no name, while E0702 is satisfied by the root's `alt`. So `disabled`, `readonly`, `auto-complete`, `novalidate`, `loading`, `level`, `as`, `external` and `alt` are held at the call site to the type the table gives them on the root, and are this error at the value otherwise, in either spelling. The root is whatever the tile may render there: through a `when`, a `for`, a branch of an `if` or a `match`, a tile it calls, or that tile's `error-boundary` fallback, which renders in its place. The tile's own fallback takes none of its call site's props. One branch that renders a `button` is enough for `disabled`. A root may render two kinds that type one prop apart, as `loading` is a `Bool` on a `button` and a `Text` on an `image`: a value of either type is accepted, and the kind of the other type ignores it. On a user tile whose root renders none of the elements the table lists the prop for, the prop is not checked.
+A prop written at a user tile's call site is merged onto the element the tile renders at its root, where it replaces the one the root gives ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)): with `tile SaveBtn = button(text="Save")`, `SaveBtn(disabled="true")` would leave the button enabled, and with `tile Pic = image(src=u, alt="Logo")`, `Pic {alt: size}` would leave the image with no name, while E0702 is satisfied by the root's `alt`. So `disabled`, `readonly`, `auto-focus`, `required`, `auto-complete`, `novalidate`, `loading`, `level`, `as`, `external` and `alt` are held at the call site to the type the table gives them on the root, and are this error at the value otherwise, in either spelling. The root is whatever the tile may render there: through a `when`, a `for`, a branch of an `if` or a `match`, a tile it calls, or that tile's `error-boundary` fallback, which renders in its place. The tile's own fallback takes none of its call site's props. One branch that renders a `button` is enough for `disabled`. A root may render two kinds that type one prop apart, as `loading` is a `Bool` on a `button` and a `Text` on an `image`: a value of either type is accepted, and the kind of the other type ignores it. On a user tile whose root renders none of the elements the table lists the prop for, the prop is not checked.
 
 The table's other props are not read off the element's props: a builtin reads them from its own call, or nothing reads them. Written on a user tile they reach `$el` and nothing that renders ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)), as `Row {value: t.id}` does over a `check`, so there they are data of any type and are not checked.
 
@@ -792,11 +794,15 @@ The standard effect corresponding to each capability. If the capability is in `a
 
 The converse is checked too: emitting one of these without its capability in `app.caps` is [E0301](./errors.md#e0301-missing-capability). They have no `effect` declaration to read a `cap=` off — the runtime registers them itself — so the requirement comes from the capability each is registered behind, written with each effect below. This section lists all of them, and it is the list the compiler holds.
 
-The `in=` written with each is held the same way a declared effect's is: an `emit` passes one argument, or none when `in=` is `Unit` ([E0213](./errors.md#e0213-call-arity-mismatch)), and the argument is checked against the `in=` ([E0202](./errors.md#e0202-emit-arg-type-mismatch)) — `emit navigate("/about")` is a `Text` where a record is taken. A record argument may leave a field out when its type is `Option(T)`, which the effect then treats as `None` (`toast({kind: "info", text: "Saved"})`), and where this section or the one it points to gives a default: `navigate`'s and `navigate-replace`'s `params` and `query` default to `{}` ([Routing §3.7](./routing.md#_3-7-query-parameters)) and their `external` to `false` ([Routing §3.3.2](./routing.md#_3-3-2-writing-it-as-an-effect)), and `confirm`'s `message` to none. Every other field is required — leaving one out is [E0214](./errors.md#e0214-missing-record-field), as in `toast({kind: "info"})` — and a field the `in=` does not have is [E0215](./errors.md#e0215-unknown-record-field).
+The `in=` written with each is held the same way a declared effect's is: an `emit` passes one argument, or none when `in=` is `Unit` ([E0213](./errors.md#e0213-call-arity-mismatch)), and the argument is checked against the `in=` ([E0202](./errors.md#e0202-emit-arg-type-mismatch)) — `emit navigate("/about")` is a `Text` where a record is taken. A record argument may leave a field out when its type is `Option(T)`, which the effect then treats as `None` (`toast({kind: "info", text: "Saved"})`), and where this section or the one it points to gives a default: `navigate`'s and `navigate-replace`'s `params` and `query` default to `{}` ([Routing §3.7](./routing.md#_3-7-query-parameters)) and their `external` to `false` ([Routing §3.3.2](./routing.md#_3-3-2-writing-it-as-an-effect)), and `confirm`'s `message` to `""`, which shows no message. Every other field is required — leaving one out is [E0214](./errors.md#e0214-missing-record-field), as in `toast({kind: "info"})` — and a field the `in=` does not have is [E0215](./errors.md#e0215-unknown-record-field).
 
 What an argument leaves out is read where it is written: each branch of an `if` or `match` and the body of a `let` leave out their own fields, and a value whose record type leaves a defaulted field out (`slot target : {path: Text}`, `emit navigate(target)`) passes as the literal would. The argument is held the same way in every position an effect call is written — an `emit`, an `app.init` entry and an `expect.effects` argument ([Testing §8.2](./testing.md#_8-2-reducer-tests)).
 
+A field left out has its default where a reducer reads the input too: after `emit toast({kind: "info", text: "Saved"})`, `$in.duration` is `None` in `on=toast.ok(_, $in)`. A test that writes such an input, as the `key` of a `given.event`, may leave out the same fields.
+
 These omissions belong to the standard effects alone. A declared effect's `in=` record is held to every field, `Option(T)` ones included, as any record literal is.
+
+**What each delivers.** A standard effect answers `Unit`: `on=log.ok($r, _)` binds `$r : Unit`, so `s := $r` into a `Text` slot is [E0201](./errors.md#e0201-type-mismatch). One that fails delivers `{message: Text}`, whichever it is: `on=navigate.err($e, _)` reads why the move was refused off `$e.message`. A host provider that answers for one is to deliver the same two. The second bind of either is the input, with the type its `in=` gives below. A `ReducerRef` in it reads as the reducer's name, a `Text`. A mock of one in a test is held to the same types ([Testing §8.5](./testing.md#_8-5-effect-mock)). Working example: [454-standard-effect-binds](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/454-standard-effect-binds.kumiki).
 
 The names below are the runtime's. It registers each standard effect under its own name when the app mounts, over anything a program compiled under that name, so a program may not declare an `effect` under one ([E0234](./errors.md#e0234-reserved-effect-name)). An effect of the program's own takes another name, and the standard effect is emitted under its own.
 

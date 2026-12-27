@@ -76,9 +76,15 @@ type AtCallSite = "held" | "data";
 // Transcribed from stdlib.md's prop-type table, row by row, and the props it holds at a call site.
 const SPEC: [props: string[], type: PropType, tiles: string[], atCallSite: AtCallSite][] = [
   [["disabled", "readonly"], "Bool", INPUTS, "held"],
-  [["required", "auto-focus"], "Bool", INPUTS, "data"],
-  [["placeholder"], "Text", INPUTS, "data"],
-  [["auto-complete"], "Text", INPUTS, "held"],
+  [["auto-focus"], "Bool", INPUTS, "held"],
+  [["required"], "Bool", ["input", "textarea", "check", "radio", "select", "switch"], "held"],
+  [["placeholder"], "Text", ["input", "textarea", "select"], "data"],
+  [
+    ["auto-complete"],
+    "Text",
+    ["input", "textarea", "check", "radio", "select", "slider", "switch"],
+    "held",
+  ],
   [["loading"], "Bool", ["button"], "held"],
   [["loading"], "Text", ["image"], "held"],
   [["multiple"], "Bool", ["input"], "data"],
@@ -98,8 +104,8 @@ const SPEC: [props: string[], type: PropType, tiles: string[], atCallSite: AtCal
   [["alt"], "Text", ["image"], "held"],
 ];
 
-/** `multiple` is allowed on a file input only (E0206). */
-const BASE_ARGS: Record<string, string[]> = { input: [`type="file"`] };
+/** `multiple` is allowed on a file input only (E0206), and `required` is read of a radio in a group (W0226). */
+const BASE_ARGS: Record<string, string[]> = { input: [`type="file"`], radio: [`group="g"`] };
 
 const named = (tile: string, prop: string, value: string) =>
   `${tile}(${[...(BASE_ARGS[tile] ?? []), `${prop}=${value}`].join(", ")})`;

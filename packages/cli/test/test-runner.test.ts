@@ -246,8 +246,9 @@ describe("an episode-test whose log lacks the result its entry reducer ran on", 
   const BOOTSTRAP = `slot n : Int = 0
 effect load cap=storage.read
             in=Text
-            out=Result(Int, Text)
-reducer loaded on=load.ok($v, _) do= n := $v
+            out=Result(Option(Int), Text)
+            map-request={key: $1}
+reducer loaded on=load.ok($v, _) do= n := $v.get-or(0)
 tile App = column(heading("n = " + n.show))
 app EntryResultGap
     caps   = [storage.read]
@@ -292,7 +293,7 @@ test bootstrap-without-its-result =
   it("passes once the log carries that result, replaying it into the slot", async () => {
     const result = [
       { kind: "effect-start", name: "load", args: ["n"] },
-      { kind: "effect-end", name: "load", result: "ok", value: 5 },
+      { kind: "effect-end", name: "load", result: "ok", value: { _tag: "Some", _0: 5 } },
     ];
     expect(await testOver(BOOTSTRAP, episode(result))).toMatchObject({
       result: { name: "bootstrap-without-its-result", pass: true },
@@ -305,10 +306,10 @@ describe("an episode-test whose `from-log` mock finds no recorded result left", 
   const SAVE = (mock: string) => `slot n : Int = 0
 effect save cap=storage.write
             in=Int
-            out=Result(Int, Text)
+            out=Result(Unit, Text)
             map-request={key: "n", value: $1}
 reducer start on=ui.click(Btn) do= emit save(n)
-reducer saved on=save.ok($v, _) do= n := $v
+reducer saved on=save.ok(_, $n) do= n := $n
 tile Btn = button(text="go", onClick=start)
 tile App = column(heading("n = " + n.show), Btn)
 app FromLogGap
@@ -324,7 +325,7 @@ test from-log-with-nothing-recorded =
   const episode = (steps: string): string =>
     `{"id":"ep_0001","trigger":{"kind":"ui.click","target":"Btn","payload":{}},"steps":[{"kind":"reducer","name":"start","slot-diffs":[],"emits":[{"effect":"save","args":[0]}]}${steps}],"status":"completed"}\n`;
   const RESULT =
-    ',{"kind":"effect-start","name":"save","args":0},{"kind":"effect-end","name":"save","result":"ok","value":0}';
+    ',{"kind":"effect-start","name":"save","args":0},{"kind":"effect-end","name":"save","result":"ok","value":null}';
   // The run released the emit before it launched, as a replaced `debounce` timer does.
   const CANCELLED =
     ',{"kind":"effect-start","name":"save","args":0},{"kind":"effect-cancel","targetId":"save"}';

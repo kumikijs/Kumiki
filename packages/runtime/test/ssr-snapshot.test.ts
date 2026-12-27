@@ -236,6 +236,23 @@ describe("renderToString", () => {
     expect(result.html).toContain("static page");
   });
 
+  it.each([
+    ["with the routing module", { routing }],
+    ["without it", {}],
+  ])("gives an app with no routes the path it is served at as its pattern, %s", async (_, options) => {
+    const patternAt = async (route: string) => {
+      const app = makeSsrApp();
+      app.root = (): TileNode => ({
+        kind: "heading",
+        text: `at ${(app.live?.route as { pattern: string }).pattern}`,
+      });
+      const providers = { "http.get": userProvider() };
+      return (await renderToString(app, { route, providers, ...options })).html;
+    };
+    expect(await patternAt("/")).toContain("at /<");
+    expect(await patternAt("/pricing")).toContain("at /pricing<");
+  });
+
   it("dispatches app.init emits concurrently, as the live path does", async () => {
     const app = makeSsrApp();
     const order: string[] = [];

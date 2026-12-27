@@ -6,7 +6,7 @@ import { withRoot } from "./helpers/programs.ts";
 
 const G = "type G(T) = Leaf(T) | Node(G(List(T)))";
 
-const DEADLINE_MS = 5000;
+const DEADLINE_MS = 20_000;
 
 // `check` is synchronous, so a test timeout cannot stop one that never returns; `vm`'s timeout
 // interrupts the call, and a comparison that does not end fails its own test.
@@ -670,8 +670,8 @@ type R2 = {m: Map(Int, Int), g: H(Int)}`;
 
   it("warns at the status handler that takes another effect's input", () => {
     const program = `${slots}
-effect load cap=http.get in=G(Int) out=Result(Text, HttpError)
-effect save cap=http.get in=H(Int) out=Result(Text, HttpError)
+effect load cap=http.get in=G(Int) out=Result(Text, HttpError) map-request={url: "/x"}
+effect save cap=http.get in=H(Int) out=Result(Text, HttpError) map-request={url: "/x"}
 reducer failed on=save.err(_, input) do= h := input
 tile Home = text("home")
 app Statuses

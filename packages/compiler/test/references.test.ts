@@ -513,7 +513,7 @@ reducer on-panel on=tile.mount(Panel) do= n := 1
 
     it("resolves an app.init callee as an effect and never as a fn", () => {
       const src = `slot n : Int = 0
-effect load cap=storage.read in=Unit out=Result(Text, Text)
+effect load cap=storage.read in=Unit out=Result(Option(Text), Text)
 fn load(x: Int) -> Int = x + 1
 reducer got on=load.ok($v, _) do= n := 1
 tile App = column(text(load(n).show))
@@ -527,7 +527,7 @@ app A
 
     it("resolves a capitalised app.init callee as the effect it names", () => {
       const src = `slot n : Int = 0
-effect Audit cap=storage.read in=Int out=Result(Text, Text)
+effect Audit cap=storage.read in=Int out=Result(Option(Text), Text)
 reducer got on=Audit.ok($v, _) do= n := 1
 tile App = column(text(n.show))
 app A
@@ -753,7 +753,7 @@ ${decls}test t =
       const mockDecls = `slot n : Int = 0
 slot ignore : Int = 0
 effect persist cap=storage.write in=Int out=Result(Int, Text) map-request={key: "k", value: $1}
-effect load cap=storage.read in=Unit out=Result(Int, Text)
+effect load cap=storage.read in=Unit out=Result(Option(Int), Text)
 fn ok(x: Int) -> Int = x
 fn err(x: Int) -> Int = x
 fn delay(x: Int) -> Int = x
@@ -964,7 +964,7 @@ test t =
     // at once. Rewriting the token rewrites both.
     describe("a key written as its own value", () => {
       const decls = `slot count : Int = 0
-effect ignore cap=storage.write in=Int out=Result(Int, Text) map-request={key: "k", value: $1}
+effect ignore cap=storage.write in=Int out=Result(Unit, Text) map-request={key: "k", value: $1}
 reducer inc on=ui.click(B) do= count := count + 1
 tile B = button(text="b", onClick=inc)
 `;
