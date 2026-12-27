@@ -1723,6 +1723,10 @@ builtin が取らず、どの reducer も `$el` から読まない prop が、�
 > `"<prop>" is no prop of <tile>(), and no reducer reads $el.<prop>; did you mean "<near>"? (see docs/spec/stdlib.md)`
 >
 > `"<prop>" is no prop of <tile>(), and no reducer reads $el.<prop>; it is a prop of <tile> / <tile> (see docs/spec/stdlib.md)`
+>
+> `<tile> is never in the state "<state>", so its style is never used; it is a state of <tile> / <tile> (see docs/spec/style.md)`
+>
+> `a "<state>" style takes no "<prop>"[; did you mean "<near>"?] (see docs/spec/style.md)`
 
 ```kumiki invalid
 tile Save = button(text="Save", disable=true) {calss: "muted"}
@@ -1732,7 +1736,7 @@ tile Save = button(text="Save", disable=true) {calss: "muted"}
 
 builtin が取るのは、すべての tile が取る prop（[標準ライブラリ §2.3.10](./stdlib.md#_2-3-10-props-の共通仕様)）、スタイルのショートハンドとサイズの prop と状態スタイル（[スタイル §4.3.1](./style.md#_4-3-1-shorthand-properties)）、ハンドラ（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）、そして仕様の各節がその builtin に与える prop である。別の builtin の prop を書いたとき、メッセージはそれを取る builtin を名指す（`row(…) {cols: 2}` は `grid` の `cols` である）。それ以外で近い名前があれば、最も近い名前を挙げる。
 
-どんな名前の prop もデータである。その tile のイベントが届く reducer は `$el.<prop>` として読む（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。したがって、プログラムのどれかの reducer が `$el.todoId` か `$el["todoId"]` として読む prop はどの tile でも報告せず、`let props = $el` や `$el.show` のように `$el` を丸ごと読む reducer があれば何も報告しない。`ui.*` のように、トリガーが `$event` に型を与えない reducer には、同じ要素が `$event` としても渡されるので、そこから読む prop も同じに扱う。user tile の呼び出し側に書いた prop も報告しない。その tile が描画するものにマージされるからである。警告の位置は prop の名前である。
+どんな名前の prop もデータである。その tile のイベントが届く reducer は `$el.<prop>` として読む（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。したがって、プログラムのどれかの reducer が `$el.todoId` か `$el["todoId"]` として読む prop はどの tile でも報告せず、`let props = $el` や `$el.show` のように `$el` を丸ごと読む reducer があれば何も報告しない。`ui.*` のように、トリガーが `$event` に型を与えない reducer には、同じ要素が `$event` としても渡されるので、そこから読む prop も同じに扱う。user tile の呼び出し側に書いた prop も報告しない。その tile が描画するものにマージされるからである。[状態のスタイル](./style.md#_4-7-状態スタイル-hover-focus-etc)は `$el` のデータではないので、どちらの例外にも当たらない。`Card` のルートがどれもフォーカスを持たない `box` なら、`Card {focus: {shadow: "md"}}` は報告する。そのブロックの中では、スタイルの prop でないエントリをそれぞれ報告する。警告の位置は prop の名前である。
 
 プログラムはその prop がないときと同じように動くので、これは警告である。ただし、ホストが builtin の代わりに自前のレンダラー（[ランタイム §10.3.12](./runtime.md#_10-3-12-reconcile-の診断)）を置き、それが prop を読む場合は別である。`check` が読むのはソースだけなので、そのようなレンダラーのために書いた prop も報告する。そのときは、警告されても削除する理由にはならない。
 

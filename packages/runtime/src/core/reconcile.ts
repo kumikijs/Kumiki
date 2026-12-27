@@ -1,6 +1,6 @@
 import { allIdentified } from "./keyed-pairing.ts";
 import type { ReconcileDiag } from "./reconcile-diag.ts";
-import { patchCommonProps, patchPropStyle } from "./style.ts";
+import { applyStateStyles, patchCommonProps, patchPropStyle } from "./style.ts";
 import type { TileElementMap } from "./tile-ctx.ts";
 import { tileFieldsEqual, tileTouchedId } from "./tile-equality.ts";
 import type {
@@ -80,6 +80,7 @@ function reconcileNode(
         (newNode as { props?: TileProps }).props,
         newNode.kind,
       );
+      applyStateStyles(oldEl, (newNode as { props?: TileProps }).props, newNode.kind);
       touched.push(tileTouchedId(newNode));
     } else {
       diag?.fallback({ reason: "no-patcher" }, newNode);

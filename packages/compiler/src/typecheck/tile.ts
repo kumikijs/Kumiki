@@ -888,7 +888,7 @@ function checkTileCall(
     if (shownWhereWritten(t.name, arg.name)) noteShown(v, sym, ctx);
     if (arg.name !== undefined) {
       checkBuiltinProp(t.name, arg.name, v, sym, errors, ctx);
-      checkPropIsRead(t.name, arg.name, arg.namePos, sym, errors);
+      checkPropIsRead(t.name, arg.name, v, arg.namePos, sym, errors);
       checkShorthandTokens(t.name, arg.name, v, sym, errors, ctx);
     }
   }
@@ -905,7 +905,7 @@ function checkTileCall(
       checkPropValue(prop.name, prop.value, sym, errors, ctx);
       if (shownWhereWritten(t.name, prop.name)) noteShown(prop.value, sym, ctx);
       checkBuiltinProp(t.name, prop.name, prop.value, sym, errors, ctx);
-      checkPropIsRead(t.name, prop.name, prop.pos, sym, errors);
+      checkPropIsRead(t.name, prop.name, prop.value, prop.pos, sym, errors);
       checkShorthandTokens(t.name, prop.name, prop.value, sym, errors, ctx);
     }
   }

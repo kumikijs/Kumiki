@@ -4,6 +4,7 @@ import {
   isTileExpr,
   numberLiteral,
   type Pos,
+  propId,
   type TileExpr,
   type TileProp,
   type TypeExpr,
@@ -221,15 +222,17 @@ export function checkBindStrictProp(
   }
 }
 
-/** Where `t` writes `name`, as a named argument or in the props `block`. */
+/** Where `t` writes the prop `name`, as a named argument or in the props `block`. */
 function writtenAt(
   t: TileExpr & { kind: "TileCall" },
   name: string,
   block: readonly TileProp[],
 ): Pos[] {
+  const isIt = (written: string, value: Expr | TileExpr): boolean =>
+    (isTileExpr(value) ? written : propId(written, value)) === name;
   return [
-    ...t.args.flatMap((a) => (a.name === name ? [a.namePos] : [])),
-    ...block.flatMap((p) => (p.name === name ? [p.pos] : [])),
+    ...t.args.flatMap((a) => (a.name !== undefined && isIt(a.name, a.value) ? [a.namePos] : [])),
+    ...block.flatMap((p) => (isIt(p.name, p.value) ? [p.pos] : [])),
   ];
 }
 

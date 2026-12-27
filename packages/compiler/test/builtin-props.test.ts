@@ -21,11 +21,13 @@ app A caps=[] routes={"/" -> Probe, "/404" -> Probe} init=[]
   const head = `({ kind: "${tile}"`;
   const start = js.indexOf(head);
   if (start < 0) throw new Error(`${tile} lowers to no node of its kind`);
+  const node = js.slice(start + head.length, js.indexOf("\n", start));
+  // The style of a state is kept under a name of its own, which every renderer reads alike.
+  const styled = `":${prop}": `;
   return (
-    js
-      .slice(start + head.length, js.indexOf("\n", start))
+    node
       .replaceAll(`"${prop}": `, "MARK: ")
-      .replaceAll(`${prop.replaceAll("-", "_")}: `, "MARK: ")
+      .replaceAll(node.includes(styled) ? styled : `${prop.replaceAll("-", "_")}: `, "MARK: ")
       // A prop its renderer shows is data all the same.
       .replaceAll('MARK: _s.show(_live["s"])', 'MARK: _live["s"]')
   );

@@ -253,49 +253,95 @@ export function patchCommonProps(
 export function applyContainerProps(el: HTMLElement, props?: TileProps, kind?: string): void {
   if (!props) return;
   setDecls(el, propStyleDecls(props, pickForViewport, kind));
-  applyStateStyles(el, props);
   getRenderingApp()?._motion?.applyTransition(el, props);
 }
 
-let stateStyleSeq = 0;
+/** The states a tile's block styles it in. Where two hold at once, the later one wins. */
+const STATES = ["selected", "checked", "hover", "focus", "active", "disabled"] as const;
 
-const STATE_STYLE_SIG = new WeakMap<HTMLElement, string>();
+type State = (typeof STATES)[number];
 
-const STATE_SELECTORS = {
+const PSEUDO: Record<State, string> = {
+  selected: ":checked",
+  checked: ":checked",
   hover: ":hover",
   focus: ":focus",
   active: ":active",
   disabled: ":disabled",
-  selected: "[data-kumiki-selected]",
-} as const;
+};
 
-function applyStateStyles(el: HTMLElement, props: TileProps): void {
-  const states = Object.keys(STATE_SELECTORS) as (keyof typeof STATE_SELECTORS)[];
-  const sig = JSON.stringify(states.map((state) => props[state]));
-  if (STATE_STYLE_SIG.get(el) === sig) return;
-  if (STATE_STYLE_SIG.has(el)) delete el.dataset.kumikiState;
-  STATE_STYLE_SIG.set(el, sig);
-  for (const state of states) {
-    const sub = props[state];
-    if (!sub || typeof sub !== "object" || Array.isArray(sub)) continue;
-    const id = `s${++stateStyleSeq}`;
-    el.dataset.kumikiState = el.dataset.kumikiState ? `${el.dataset.kumikiState} ${id}` : id;
-    const decls = stateStyleDecls(sub as Record<string, unknown>);
-    const rule = `[data-kumiki-state~="${id}"]${STATE_SELECTORS[state]} { ${decls} }\n`;
-    stateStyleSheet().appendChild(document.createTextNode(rule));
-  }
+// The element of these is the `<label>` around the `<input>` that is in the state.
+const WRAPS_INPUT = new Set(["check", "radio", "switch"]);
+
+/** What a `kind`'s element matches while in `state`, or `null` when it cannot be in it now. */
+function stateSelector(kind: string, state: State, props: TileProps): string | null {
+  const own = PSEUDO[state];
+  if (state === "hover" || state === "active") return own;
+  if (WRAPS_INPUT.has(kind)) return `:has(${own})`;
+  if (kind === "details") return `:has(> summary${own})`;
+  // HTML has no disabled state for a contenteditable.
+  if (kind === "editable" && state === "disabled") return props.disabled === true ? "*" : null;
+  return own;
 }
 
-function stateStyleDecls(sub: Record<string, unknown>): string {
-  const decls: string[] = [];
-  if (typeof sub.bg === "string") decls.push(`background: ${mapColor(sub.bg as string)}`);
-  if (typeof sub.color === "string") decls.push(`color: ${mapColor(sub.color as string)}`);
-  if (typeof sub.shadow === "string") decls.push(`box-shadow: ${sub.shadow}`);
-  return decls.join("; ");
+/** The names of the rule sets a sheet holds, by what they were made from. */
+const RULE_SETS = new WeakMap<HTMLStyleElement, Map<string, string>>();
+
+/**
+ * Styles `el` by the blocks its tile has for each state. The tile's own style is inline, which only
+ * an `!important` declaration outranks.
+ */
+export function applyStateStyles(
+  el: HTMLElement,
+  props: TileProps | undefined,
+  kind: string,
+): void {
+  const blocks: [selector: string, decls: StyleDecl[]][] = [];
+  for (const state of STATES) {
+    const block = props?.[`:${state}`];
+    if (props === undefined || !block || typeof block !== "object") continue;
+    const selector = stateSelector(kind, state, props);
+    const decls = propStyleDecls(blockProps(block), pickForViewport, kind);
+    if (selector !== null && decls.length > 0) blocks.push([selector, decls]);
+  }
+  if (blocks.length > 0) el.dataset.kumikiState = ruleSetOf(blocks);
+  else if (el.dataset.kumikiState !== undefined) delete el.dataset.kumikiState;
+}
+
+/** A block's entries under the names a tile's props have, a record's field keeping its `-`. */
+const blockProps = (block: object): TileProps =>
+  Object.fromEntries(
+    Object.entries(block).map(([name, value]) => [name.replaceAll("-", "_"), value]),
+  );
+
+// One node to a set of blocks, so that the order of the states holds inside it, whichever other
+// tile is styled by some of the same blocks.
+function ruleSetOf(blocks: [selector: string, decls: StyleDecl[]][]): string {
+  const sheet = stateStyleSheet();
+  const sets = RULE_SETS.get(sheet) ?? new Map<string, string>();
+  RULE_SETS.set(sheet, sets);
+  const key = JSON.stringify(blocks);
+  const known = sets.get(key);
+  if (known !== undefined) return known;
+  // Counted on the sheet, which another copy of the runtime on the page writes to as well.
+  const name = `s${sheet.childNodes.length + 1}`;
+  const rules = blocks.map(
+    ([selector, decls]) =>
+      `[data-kumiki-state="${name}"]:where(${selector}) { ${importantCss(decls)} }\n`,
+  );
+  sheet.appendChild(document.createTextNode(rules.join("")));
+  sets.set(key, name);
+  return name;
+}
+
+/** `decls` as CSS text. Written by the browser, so that no value reaches past its declaration. */
+function importantCss(decls: StyleDecl[]): string {
+  const { style } = document.createElement("i");
+  for (const [property, value] of decls) style.setProperty(property, value, "important");
+  return style.cssText;
 }
 
 export function applyTextProps(el: HTMLElement, props?: TileProps, kind?: string): void {
   if (!props) return;
   setDecls(el, propStyleDecls(props, pickForViewport, kind));
-  applyStateStyles(el, props);
 }
