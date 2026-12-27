@@ -16,9 +16,10 @@ import type {
   TypeDef,
   TypeExpr,
 } from "./ast.ts";
-import { assertNever, isTileExpr } from "./ast.ts";
+import { assertNever, isNameAlone, isTileExpr } from "./ast.ts";
 import {
   callsBuiltin,
+  QUALIFIED_CALL_NAMESPACES,
   RUN_REDUCER,
   typeMemberQualifier,
   UNQUALIFIED_BUILTIN_CALLS,
@@ -254,11 +255,8 @@ class Walker {
           for (const a of rest) this.expr(a, locals);
           return;
         }
-        // A reserved name's member is the built-in type's, whatever the program declares under it.
-        const qualifier = typeMemberQualifier(e.callee, e.args.length);
-        if (qualifier !== undefined && !isReservedTypeName(qualifier)) {
-          this.add("type", qualifier, e.pos);
-        } else if (!e.callee.includes(".")) this.add("fn", e.callee, e.pos);
+        if (e.callee.includes(".")) this.qualifier(e, locals);
+        else this.add("fn", e.callee, e.pos);
         for (const a of e.args) this.expr(a, locals);
         return;
       }
@@ -293,9 +291,15 @@ class Walker {
         this.add("effect", e.effect, e.effectPos);
         this.effectArgs(e.effect, e.args, locals);
         return;
-      case "Variant":
+      case "Variant": {
+        const { name, pos } = e;
+        // The checker takes a capitalised name for the value declared under it, so a rename that
+        // gives the declaration the lowercase name E0130 asks for has to reach its reads.
+        if (isNameAlone(e)) this.bareName(name, pos, locals, ["slot", "fn"]);
+        else this.add("fn", name, pos);
         for (const p of e.payload) this.expr(p, locals);
         return;
+      }
       case "Wildcard":
         // The name is spelled as a slot's, never a bare one, so no local can
         // shadow it.
@@ -325,6 +329,18 @@ class Walker {
         this.expr(e.value, locals);
         branch(e.body, new Set([...locals, e.name]));
         return;
+    }
+  }
+
+  /** The `Name` of a call to `Name.member`: a type's, or the value a capitalised name declares. */
+  private qualifier(e: Expr & { kind: "Call" }, locals: ReadonlySet<string>): void {
+    const name = e.callee.slice(0, e.callee.indexOf("."));
+    // A reserved name's member is the built-in type's, whatever the program declares under it.
+    if (isReservedTypeName(name) || QUALIFIED_CALL_NAMESPACES.has(name)) return;
+    if (!this.index.type.has(name) && !readsBuiltin("type", name)) {
+      this.bareName(name, e.pos, locals, ["slot", "fn"]);
+    } else if (typeMemberQualifier(e.callee, e.args.length) !== undefined) {
+      this.add("type", name, e.pos);
     }
   }
 

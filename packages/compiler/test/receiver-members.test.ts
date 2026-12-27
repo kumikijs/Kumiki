@@ -30,6 +30,8 @@ const PARAMS: Record<Receiver, string> = {
   File: "fl: File",
   EffectId: "h: EffectId",
   Decoder: "dc: Decoder",
+  Tuple: "tp: Tuple(Int, Text)",
+  Unit: "un: Unit",
 };
 
 const WRAPPED: [param: string, reads: Receiver][] = [
@@ -250,6 +252,40 @@ describe("the receiver an E0108 names", () => {
     expect(errs.map((e) => e.message)).toEqual([
       'Cannot assign through ".to-ms": it is a member of "Duration", not a field',
     ]);
+  });
+});
+
+describe("a member of a Tuple, which has none but show", () => {
+  const noMember = (member: string): string =>
+    `Type "Tuple" has no member ".${member}" — a Tuple has no fields; read its items with a match`;
+
+  it.each([
+    ["a slot", "slot p : Tuple(Int, Int) = (1, 2)\nslot n : Int = 0", "n := p.frist", "frist"],
+    ["an operand", "slot p : Tuple(Int, Int) = (1, 2)\nslot n : Int = 0", "n := p.x + 1", "x"],
+    ["a literal", "slot n : Int = 0", "n := (1, 2).frist", "frist"],
+    [
+      "a fn's answer",
+      "fn both(n: Int) -> Tuple(Int, Int) = (n, n)\nslot n : Int = 0",
+      "n := both(1).frist",
+      "frist",
+    ],
+    [
+      "an alias",
+      'type Pair = nominal Tuple(Int, Text)\nslot p : Pair = (1, "a")\nslot n : Int = 0',
+      "n := p.key",
+      "key",
+    ],
+    ["a let", "slot n : Int = 0", "let p = (1, 2)\n        n := p.frist", "frist"],
+    ["a write", "slot p : Tuple(Int, Int) = (1, 2)", "p.frist := 1", "frist"],
+  ])("is E0108 on %s", (_what, decls, body, member) => {
+    expect(reducerErrors(decls, body).map((e) => [e.code, e.message])).toEqual([
+      ["E0108", noMember(member)],
+    ]);
+  });
+
+  it("names the receivers that do have the member", () => {
+    const [err] = reducerErrors("slot n : Int = 0", "n := (1, 2).length");
+    expect(err?.message).toBe(`${noMember("length")} — it is a member of List / Text`);
   });
 });
 

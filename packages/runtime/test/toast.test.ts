@@ -89,6 +89,11 @@ describe("the toast effect", () => {
       ],
     ],
     [
+      "stays for a duration longer than a timer holds",
+      { kind: "info", duration: some(3_000_000_000) },
+      [[2_147_483_646, true]],
+    ],
+    [
       "falls back to the kind's default when the emitter says None",
       {
         kind: "info",

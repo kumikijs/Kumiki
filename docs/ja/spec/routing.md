@@ -430,7 +430,11 @@ type SessionId = nominal Text
 slot session : Option(SessionId) = None
 slot loginRedirect : Option(Text) = None
 
-effect loadSession cap=storage.read in=Unit out=Option(SessionId) policy=once
+effect loadSession cap=storage.read
+                   in=Unit
+                   out=Result(Option(SessionId), Text)
+                   policy=once
+                   map-request={key: "session", decode: Decoder.Json(SessionId)}
 
 reducer boot
     on=app.start

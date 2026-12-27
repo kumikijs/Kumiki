@@ -50,12 +50,13 @@ import {
   checkBindTargetSteps,
   checkDroppedBind,
   checkErrorField,
-  checkInputBindType,
+  checkFieldBindType,
   checkSecondSpelling,
   checkToggleBind,
   tileAsErrorField,
 } from "./bind.ts";
 import { checkCallee } from "./callee.ts";
+import { checkValueName } from "./capitalised-names.ts";
 import {
   bindLocal,
   type Ctx,
@@ -515,6 +516,7 @@ export function checkTileExpr(
 ): void {
   switch (t.kind) {
     case "TileFor": {
+      checkValueName(t.bind, "`for` variable", t.bindPos, errors);
       checkIterationTarget(t.iter, sym, errors, ctx);
       const inner = innerScope(ctx);
       bindLocal(inner, t.bind, elementTypeOf(t.iter, sym, ctx), "for");
@@ -804,7 +806,7 @@ function checkTileCall(
   checkToggleBind(t, sym, errors, ctx);
   checkSelectBind(t, sym, errors, ctx);
   checkSecondSpelling(t, errors, ctx);
-  checkInputBindType(t, sym, errors, ctx);
+  checkFieldBindType(t, sym, errors, ctx);
   if (t.name === "input") {
     const bindVal = propOf(t, "bind", ctx)?.value;
     const typeVal = propOf(t, "type", ctx)?.value;

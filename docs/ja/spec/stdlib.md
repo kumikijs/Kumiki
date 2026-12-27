@@ -41,7 +41,7 @@ let id = emit fetchQuote()
 | `List(T)` | 順序あり、インデックスアクセス可 |
 | `Option(T)` | `None` または `Some(T)` |
 | `Result(T, E)` | `Ok(T)` または `Err(E)` |
-| `Tuple(T1, ..., Tn)` | 固定長 |
+| `Tuple(T1, ..., Tn)` | 固定長（2 以上） |
 
 これらの名前と [§2.1.1](#_2-1-1-primitives) のプリミティブは、どのプログラムでも同じ型を意味する：これらの名前で宣言した `type` は [E0231](./errors.md#e0231-reserved-type-name) であり、名前の使用はすべてここに書いた意味を保つ（[言語 §1.3.6](./language.md#_1-3-6-不変条件) 不変条件 6）。
 
@@ -766,11 +766,15 @@ panic(message)             : never        ; プログラムを停止（reducer �
 
 逆向きも検査される：これらを capability 無しで emit すると [E0301](./errors.md#e0301-missing-capability) になる。これらには `cap=` を読み取る `effect` 宣言が無い — ランタイム自身が登録するものだからである — ので、要求元は各 effect が登録されているケイパビリティであり、以下の各 effect に併記してある。この節はその全件であり、コンパイラが保持している一覧そのものである。
 
-各 effect に併記した `in=` も、宣言された effect のものと同じように照合される：`emit` は引数を 1 つ渡す（`in=` が `Unit` なら渡さない —— [E0213](./errors.md#e0213-call-arity-mismatch)）、そして引数は `in=` と照合される（[E0202](./errors.md#e0202-emit-arg-type-mismatch)）—— `emit navigate("/about")` はレコードを取る位置への `Text` である。レコードの引数は、型が `Option(T)` のフィールドを省略してよく、その場合 effect はそれを `None` として扱う（`toast({kind: "info", text: "Saved"})`）。この節またはこの節が指す先で既定値が与えられているフィールドも省略してよい：`navigate` と `navigate-replace` の `params` と `query` は `{}`（[ルーティング §3.7](./routing.md#_3-7-query-parameters)）、`external` は `false`（[ルーティング §3.3.2](./routing.md#_3-3-2-effect-として書く)）、`confirm` の `message` は無し。それ以外のフィールドは必須であり、省略すると [E0214](./errors.md#e0214-missing-record-field) になる（`toast({kind: "info"})` など）。`in=` に無いフィールドは [E0215](./errors.md#e0215-unknown-record-field) である。
+各 effect に併記した `in=` も、宣言された effect のものと同じように照合される：`emit` は引数を 1 つ渡す（`in=` が `Unit` なら渡さない —— [E0213](./errors.md#e0213-call-arity-mismatch)）、そして引数は `in=` と照合される（[E0202](./errors.md#e0202-emit-arg-type-mismatch)）—— `emit navigate("/about")` はレコードを取る位置への `Text` である。レコードの引数は、型が `Option(T)` のフィールドを省略してよく、その場合 effect はそれを `None` として扱う（`toast({kind: "info", text: "Saved"})`）。この節またはこの節が指す先で既定値が与えられているフィールドも省略してよい：`navigate` と `navigate-replace` の `params` と `query` は `{}`（[ルーティング §3.7](./routing.md#_3-7-query-parameters)）、`external` は `false`（[ルーティング §3.3.2](./routing.md#_3-3-2-effect-として書く)）、`confirm` の `message` は `""` で、メッセージは表示されない。それ以外のフィールドは必須であり、省略すると [E0214](./errors.md#e0214-missing-record-field) になる（`toast({kind: "info"})` など）。`in=` に無いフィールドは [E0215](./errors.md#e0215-unknown-record-field) である。
 
 引数が何を省略しているかは、書かれた場所で読まれる：`if` や `match` の各分岐と `let` の本体は、それぞれ自分が省略したフィールドで判定され、既定値のあるフィールドを型として持たないレコード型の値（`slot target : {path: Text}` に対する `emit navigate(target)`）は、同じ形のリテラルと同様に通る。effect 呼び出しが書かれるどの位置でも引数は同じように照合される —— `emit`、`app.init` の要素、テストの `expect.effects` の引数（[テスト §8.2](./testing.md#_8-2-reducer-テスト)）。
 
+省略したフィールドは、reducer が入力を読むところでも既定値を持つ：`emit toast({kind: "info", text: "Saved"})` のあと、`on=toast.ok(_, $in)` での `$in.duration` は `None` である。その入力を `given.event` の `key` として書くテストも、同じフィールドを省略してよい。
+
 これらの省略は標準 effect だけのものである。宣言された effect の `in=` レコードは、`Option(T)` のものも含めて全フィールドを要求する —— 他のレコードリテラルと同じである。
+
+**それぞれが渡すもの。** 標準 effect は `Unit` を返す：`on=log.ok($r, _)` は `$r : Unit` を束縛するので、`Text` の slot への `s := $r` は [E0201](./errors.md#e0201-type-mismatch) である。失敗したときは、どの標準 effect も `{message: Text}` を渡す：`on=navigate.err($e, _)` は、移動が拒まれた理由を `$e.message` で読む。標準 effect に代わって答えるホストの provider は、同じ 2 つを渡さなければならない。どちらの 2 つ目の束縛も入力であり、下の `in=` が与える型を持つ。そこにある `ReducerRef` は reducer の名前、つまり `Text` として読まれる。テストの mock も同じ型と照合される（[テスト §8.5](./testing.md#_8-5-effect-mock)）。動く例：[454-standard-effect-binds](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/454-standard-effect-binds.kumiki)。
 
 以下の名前はランタイムのものである。ランタイムはアプリのマウント時に各標準 effect をそれ自身の名前で登録し、プログラムがその名前でコンパイルしたものを上書きする。そのためプログラムはこれらの名前で `effect` を宣言できない（[E0234](./errors.md#e0234-reserved-effect-name)）。プログラム自身の effect には別の名前を付け、標準 effect はそれ自身の名前で emit する。
 

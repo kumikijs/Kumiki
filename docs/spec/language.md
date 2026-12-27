@@ -93,6 +93,8 @@ comment     ::= '#' until-eol                    ; single-line comment only
 A `-` continues the identifier when an identifier character follows it, and ends it otherwise. `count- 1` is also subtraction, because there the `-` has nothing to continue into; `count -1` is subtraction because the space ended the name before the `-` was reached at all. A name written `count-1` that resolves to nothing is [E0103](./errors.md#e0103-undef-ref-undef-slot), and its message says so.
 :::
 
+**An expression reads a capitalised name as a variant, so a value's name starts lowercase.** That is every name an expression reads a value by: a `slot`, a `fn`, its parameters, a `let`, a `for` variable, a `for-all` name, and a bind of a pattern or an effect trigger. With `fn f(A: Int) -> S = A`, the body is the variant `A` and never the argument, so the parameter is [E0130](./errors.md#e0130-capitalised-bind) where it is written. A tile, a reducer, an effect and a type are named where only they can be, in either case.
+
 **A negative literal's `-` touches its digits.** `-1` and `-40.0` are literals. Where the grammar takes only a literal — a refinement argument, a duration, a retry count or factor, a `theme` or `motion` value, a property-test `count` — `- 1` is a parse error at the `-`, whose message gives the literal to write. In an expression, `- 1` is unary `-` applied to `1`, which is `-1`.
 
 **A `#` with whitespace on either side of it always starts a comment.** It is the selector operator ([§1.6.1](#_1-6-1-syntax)) only in the tight form `SaveBtn#new`.
@@ -214,10 +216,10 @@ Set(T)
 List(T)
 Option(T)         ; None | Some(T)
 Result(T, E)      ; Ok(T) | Err(E)
-Tuple(T1, ..., Tn)
+Tuple(T1, ..., Tn) ; n >= 2
 ```
 
-A program's own union may name a variant `Some`, `None`, `Ok` or `Err`. Variant names are identifiers ([§1.3.1](#_1-3-1-syntax)) and none of the four is reserved ([§1.2.2](#_1-2-2-reserved-words)), so `type Health = Ok | Degraded | Down` is a union like any other. Where a type is declared — a slot, a parameter, a `fn`'s result, and each field or item of a literal written there — that type decides which tag a value is. Where nothing declares one — a `let`, and any literal it binds — one of these four is an `Option` or a `Result`, whose members, operators and fragments it has. It is also a value of each union the program writes, in a `type` or inline in any type, with a variant of the same name and as many payloads, each one's type admitting the payload written. A generic's parameter admits any payload, and the applied type, such as `Box(Int)`, checks it where the value lands. The value fits where it lands if either reading does: `let next = Ok` followed by `health := next` writes `Health`'s `Ok`, exactly as `health := Ok` does, and the same `next` written into an `Int` slot is E0201. `Health`'s `Ok` carries nothing, so `let r = Ok(1)` lands only where a `Result` does; beside `type Outcome = Ok(Int) | Fail` it lands in an `Outcome` slot and a `Result(Int, Text)` slot alike. An `if` or a `match` lands in such a union only when each of its branches is a tag that union holds or a value of that union. A `match` on such a value reads it as its `Option` or `Result` unless an arm names a tag that type lacks. Then it reads the value as the first union the program writes that declares every arm's tag and holds the value, and the arms have to cover that union.
+A program's own union may name a variant `Some`, `None`, `Ok` or `Err`. Variant names are identifiers ([§1.3.1](#_1-3-1-syntax)) and none of the four is reserved ([§1.2.2](#_1-2-2-reserved-words)), so `type Health = Ok | Degraded | Down` is a union like any other. Where a type is declared — a slot, a parameter, a `fn`'s result, and each field or item of a literal written there — that type decides which tag a value is. Where nothing declares one — a `let`, and any literal it binds — one of these four is an `Option` or a `Result`, whose members, operators and fragments it has. It is also a value of each union the program writes, in a `type` or inline in any type, with a variant of the same name and as many payloads, each one's type admitting the payload written. `Some`, `Ok` and `Err` carry one payload and `None` carries none, so where no union of the program's gives the tag another count, a bare `Some` there is [E0213](./errors.md#e0213-call-arity-mismatch). A generic's parameter admits any payload, and the applied type, such as `Box(Int)`, checks it where the value lands. The value fits where it lands if either reading does: `let next = Ok` followed by `health := next` writes `Health`'s `Ok`, exactly as `health := Ok` does, and the same `next` written into an `Int` slot is E0201. `Health`'s `Ok` carries nothing, so `let r = Ok(1)` lands only where a `Result` does; beside `type Outcome = Ok(Int) | Fail` it lands in an `Outcome` slot and a `Result(Int, Text)` slot alike. An `if` or a `match` lands in such a union only when each of its branches is a tag that union holds or a value of that union. A `match` on such a value reads it as its `Option` or `Result` unless an arm names a tag that type lacks. Then it reads the value as the first union the program writes that declares every arm's tag and holds the value, and the arms have to cover that union.
 
 ### 1.3.3 Registered Refinement Predicates
 
@@ -419,7 +421,7 @@ policy-expr     ::= 'latest' | 'latest-per-key' '(' expr ')' | 'queue'
                   | 'once'
 retry-expr      ::= 'none' | 'linear' '(' int ',' duration ')'
                   | 'exponential' '(' int ',' duration ',' float ')'
-duration        ::= int 'ms' | int 's' | int 'm'
+duration        ::= int 'ms' | int 's' | int 'm'   ; at most 2147483647ms
 map-expr        ::= record-literal       ; conversion from high-level effect → low-level form
 ```
 
@@ -480,6 +482,10 @@ map-expr        ::= record-literal       ; conversion from high-level effect →
   and page. A `Map`'s own keys are stored the same way, so a `Map(Float, V)`
   is a key when its values are. A `Float` is keyed through `.show`, and a
   `File` through `{name: $1.name, size: $1.size}`
+- A `duration` is at most `2147483647ms`, about 24.8 days, and a `timer`'s
+  interval is held to it too: a browser cannot keep a longer wait and fires it
+  at once, so a literal past it (`timer(3000000s)`) is a parse error where it is
+  written. An `exponential` wait that grows past it is that long
 - An effect may not take the name of a [standard effect](./stdlib.md#_2-6-standard-effects)
   (`navigate`, `navigate-replace`, `navigate-back`, `scroll-to`, `toast`,
   `confirm`, `log`): the runtime registers each of those under its own name at
@@ -494,6 +500,7 @@ effect loadUser  cap=http.get
                  out=Result(User, HttpError)
                  policy=latest-per-key($1)
                  retry=exponential(3, 200ms, 2.0)
+                 map-request={url: "/api/users/" + $1.show, decode: Decoder.Json(User)}
 
 effect persist   cap=storage.write
                  in=Map(TodoId, Todo)
@@ -686,9 +693,9 @@ No other `$` name is bound. The current time is `now` ([stdlib.md §2.4.2](./std
 
 > **A bind starts with a lowercase letter.** A bind names whatever its position holds and tests nothing, so a variant written there, `on=load.ok(None, _)`, would run on every `ok`: it is **E0130**. Bind the payload and `match` it in the body.
 
-> **The first bind has the type the effect's `out=` declares.** On `out=Result(T, E)`, `load.ok($v, _)` binds `$v : T`; any other `out=` is the whole value on `.ok`. So `session := $v` into a slot of another type is **E0201**, and a member call on `$v` answers from `T` as it would on a slot of that type. On `.err`, an effect on a storage / session / indexed capability binds `$e : Text`: those effects deliver the failure's message, also when the `map-request` or a host provider throws ([Storage Effects](./http.md#_6-7-storage-effects)), so `problem := $e` stores it and `$e.message` is **E0108**. Their `out=` must say so — `Result(T, Text)`; any other `E` is **E0306**. `.err` on any other capability is not typed from `out=`: an HTTP handler delivers its `{status, message, body}` record, which an HTTP request effect's `out=` declares as `Result(T, E)` with an `E` assignable to `HttpError` (**E0307** otherwise), and a custom capability's value is its provider's ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)), so reads of `$e` there are not checked. A built-in effect's binds have no declared type either.
+> **The first bind has the type the effect's `out=` declares.** On `out=Result(T, E)`, `load.ok($v, _)` binds `$v : T`; any other `out=` is the whole value on `.ok`. So `session := $v` into a slot of another type is **E0201**, and a member call on `$v` answers from `T` as it would on a slot of that type. On `.err`, an effect on a storage / session / indexed capability binds `$e : Text`: those effects deliver the failure's message, also when the `map-request` or a host provider throws ([Storage Effects](./http.md#_6-7-storage-effects)), so `problem := $e` stores it and `$e.message` is **E0108**. Their `out=` must say so — `Result(T, Text)`; any other `E` is **E0306**. `.err` on any other capability is not typed from `out=`: an HTTP handler delivers its `{status, message, body}` record, which an HTTP request effect's `out=` declares as `Result(T, E)` with an `E` assignable to `HttpError` (**E0307** otherwise), and a custom capability's value is its provider's ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)), so reads of `$e` there are not checked. A standard effect answers `Unit` and fails with `{message: Text}`, and its binds have those types ([Standard Library §2.6](./stdlib.md#_2-6-standard-effects)).
 
-> **The second bind is the input the effect was emitted with, and has the type its `in=` declares.** It is the whole input, not the key a `latest-per-key` policy reads off it. With `effect updateNote … in=Note … policy=latest-per-key($1.id)`, `updateNote.ok(_, $note)` binds `$note : Note`, and the note's id is `$note.id`: `notes.has($note)` on a `Map(NoteId, Note)` is **E0201**, and `$note.idd` is **E0108**. Only an effect whose input is the id itself, `in=NoteId`, binds the id. An emit that passes nothing, of an effect with `in=Unit`, has the input `()`.
+> **The second bind is the input the effect was emitted with, and has the type its `in=` declares.** A standard effect's is the `in=` [Standard Library §2.6](./stdlib.md#_2-6-standard-effects) gives it. It is the whole input, not the key a `latest-per-key` policy reads off it. With `effect updateNote … in=Note … policy=latest-per-key($1.id)`, `updateNote.ok(_, $note)` binds `$note : Note`, and the note's id is `$note.id`: `notes.has($note)` on a `Map(NoteId, Note)` is **E0201**, and `$note.idd` is **E0108**. Only an effect whose input is the id itself, `in=NoteId`, binds the id. An emit that passes nothing, of an effect with `in=Unit`, has the input `()`.
 
 > **`$route` is a `Route`, and a panic's `$event` is typed.** In a `route.enter` / `route.leave` / `route.error` reducer, `$route` has the standard `Route` type, as the `route` slot does everywhere ([Routing §3.2](./routing.md#_3-2-current-route-state)). A [prefetch](./routing.md#_3-8-prefetch) target on any other trigger reads it with no declared type, because on its own trigger it is empty. An `app.error` reducer's `$event` is the standard `PanicInfo`, and a `route.error(<pattern>)` reducer's is a `RouteErrorInfo`, the same fields with the `pattern` the reducer names on top ([Lifecycle §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)). So `n := $route.path` into an `Int` slot is **E0201**, and `$event.mesage` is **E0108**. Every other trigger's `$event` has no declared type.
 

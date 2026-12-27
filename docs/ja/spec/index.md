@@ -149,6 +149,7 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [E0306](./errors.md#e0306-err-type-not-text) | `err-type-not-text` | effect | HTTP/Storage |
 | [E0307](./errors.md#e0307-err-type-not-http-error) | `err-type-not-http-error` | effect | HTTP |
 | [E0308](./errors.md#e0308-not-a-storage-write) | `not-a-storage-write` | effect | HTTP |
+| [E0309](./errors.md#e0309-incomplete-request) | `incomplete-request` | effect | HTTP |
 | [E0401](./errors.md#e0401-motion-unknown-property) | `motion-unknown-property` | tile | スタイル |
 | [E0402](./errors.md#e0402-motion-invalid-timing) | `motion-invalid-timing` | tile | スタイル |
 | [E0403](./errors.md#e0403-motion-malformed) | `motion-malformed` | tile | スタイル |
@@ -587,6 +588,7 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `451-existing-dom-contract.kumiki` | type, slot, reducer, tile, fn | 標準ライブラリ | [§2.3.1](./stdlib.md#_2-3-1-構造要素) [§2.3.10](./stdlib.md#_2-3-10-props-の共通仕様) |
 | `452-built-in-not-found.kumiki` | slot, reducer, tile, app | ルーティング | [§3.1.3](./routing.md#_3-1-3-404-is-reserved) |
 | `453-program-in-several-files.kumiki` | app | コア | [§1.1.2](./language.md#_1-1-2-the-files-of-a-program) |
+| `454-standard-effect-binds.kumiki` | slot, reducer, tile, app | 標準ライブラリ | [§2.6](./stdlib.md#_2-6-標準-effect) [§1.6.5](./language.md#_1-6-5-positional-binding) |
 | `455-one-page-reads-its-url.kumiki` | slot, reducer, tile, app | ルーティング | [§3.1.3](./routing.md#_3-1-3-404-is-reserved) [§3.2](./routing.md#_3-2-current-route-state) |
 <!-- examples:end -->
 :::

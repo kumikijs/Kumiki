@@ -15,8 +15,15 @@ import { type Expr, isIntLiteral, type Pos, type TypeExpr } from "../ast.ts";
 import { isQualifierName, QUALIFIED_BUILTIN_CALLS, RUN_REDUCER } from "../builtin-calls.ts";
 import { qualifierType } from "../parse-reading.ts";
 import { hasMember, isOwnMember } from "../stdlib-members.ts";
-import { FILE_FIELDS, OPAQUE_HANDLES, type PrimName, refType } from "../stdlib-types.ts";
+import {
+  BUILTIN_UNION_PAYLOADS,
+  FILE_FIELDS,
+  OPAQUE_HANDLES,
+  type PrimName,
+  refType,
+} from "../stdlib-types.ts";
 import { fieldAtKey, getOrResultType, indexStep, unwrappedType } from "./against.ts";
+import { readsCapitalisedName } from "./capitalised-names.ts";
 import { type Ctx, isBuiltinCall, type SymbolTable } from "./context.ts";
 import { binOpResult, letInScope } from "./expr.ts";
 import { fnResultType } from "./fn.ts";
@@ -478,6 +485,9 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
       return container("Map", [k ?? unknownType(e.pos), v ?? unknownType(e.pos)], e.pos);
     }
     case "Variant": {
+      if (readsCapitalisedName(e, sym, ctx)) return null;
+      // A payload count no declaring union gives leaves the type undecided; `checkExpr` reports it.
+      if (!payloadCounts(e.name, sym).includes(e.payload.length)) return null;
       const payloads = e.payload.map((p) => inferType(p, sym, ctx) ?? unknownType(e.pos));
       const builtin = builtinTagType(e.name, payloads[0] ?? unknownType(e.pos), e.pos);
       if (builtin === null) return ownTagType(e.name, payloads, sym, e.pos);
@@ -543,15 +553,13 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
 
 // A tag one union declares, the program's or the standard library's, is a value of that union. A
 // tag two or more unions declare is a value of the union of that variant alone, carrying the
-// payloads written, which lands in each union whose variant holds it (language.md, Syntax). A
-// payload count no declaring union gives leaves the type undecided; `checkExpr` reports it.
+// payloads written, which lands in each union whose variant holds it (language.md, Syntax).
 function ownTagType(
   tag: string,
   payloads: readonly TypeExpr[],
   sym: SymbolTable,
   pos: Pos,
 ): TypeExpr | null {
-  if (!payloadCounts(tag, sym).includes(payloads.length)) return null;
   const unions = sym.unionsByTag.get(tag) ?? [];
   const [union] = unions;
   if (union === undefined) return null;
@@ -591,9 +599,16 @@ export function appliedTo(
   );
 }
 
-/** How many payloads the unions that declare `tag` give its variant, each count once, fewest first. */
+/**
+ * How many payloads the unions that declare `tag` give its variant, `Option` and `Result` among
+ * them, each count once, fewest first.
+ */
 export function payloadCounts(tag: string, sym: SymbolTable): number[] {
   const counts = new Set<number>();
+  for (const payloadAt of BUILTIN_UNION_PAYLOADS.values()) {
+    const at = payloadAt.get(tag);
+    if (at !== undefined) counts.add(at === null ? 0 : 1);
+  }
   for (const union of sym.unionsByTag.get(tag) ?? []) {
     const u = unaliasType(union, sym);
     const variant = u?.kind === "TypeUnion" ? u.variants.find((v) => v.name === tag) : undefined;

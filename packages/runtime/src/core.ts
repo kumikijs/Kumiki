@@ -79,6 +79,7 @@ export { appendStyleNode, ensureStyleNode, findStyleNode } from "./core/style-ro
 export { currentTheme, tokenRef } from "./core/theme.ts";
 export { theming } from "./core/theming.ts";
 export { isPlainDataBag } from "./core/tile-equality.ts";
+export { MAX_TIMER_MS } from "./core/timer-limit.ts";
 export {
   type AppShape,
   type BindReader,
