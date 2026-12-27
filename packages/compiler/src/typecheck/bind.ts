@@ -541,6 +541,7 @@ function errorFieldRootProblem(
     case "Bool":
       return { named: `the literal ${root.value}`, is: literal };
     default:
+      if (root.kind === "Variant" && readsCapitalisedName(root, sym, ctx)) return null;
       return { named: "this expression", is: "it computes a value, not a slot" };
   }
 }

@@ -775,9 +775,9 @@ A capitalised name that is a whole pattern, or an item of a tuple, is a variant 
 
 **Every other name an expression reads a value by** is held to the same rule where it is declared: a `slot`, a `fn`, a `fn`'s parameter, a `let`, a `for` variable and a `for-all` name ([Language §1.2](./language.md#_1-2-lexical)).
 
-> `"<name>" starts with a capital letter, so a read of it is the variant "<name>" and not the <slot, parameter, …>. Start the name with a lowercase letter`
+> `"<name>" starts with a capital letter, so a read of it is the variant "<name>" and not the <slot, parameter, …>. Start the name with a lowercase letter, here and where it is read`
 >
-> `"<name>" starts with a capital letter, so a call to it is the variant "<name>" and not the fn. Start the name with a lowercase letter`
+> `"<name>" starts with a capital letter, so a call to it is the variant "<name>" and not the fn. Start the name with a lowercase letter, here and where it is called`
 
 Where a union has the tag, nothing else would report it: with `type S = A | B`, `fn f(A: Int) -> S = A` answers the variant `A` for every argument. Where none has, each read would be [E0116](#e0116-undef-call-undef-variant-undef-qualifier) at the read, for a name that is spelled right. E0130 is the one report, and a read of the name has no type.
 

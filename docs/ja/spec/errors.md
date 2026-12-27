@@ -733,9 +733,9 @@ builtin に、決して描画されない引数が書かれている。値 built
 
 **式が値を読むときに使うほかの名前もすべて**、宣言した位置で同じ規則に従う：`slot`、`fn`、`fn` の引数、`let`、`for` の変数、`for-all` の名前である（[言語 §1.2](./language.md#_1-2-字句)）。
 
-> `"<name>" starts with a capital letter, so a read of it is the variant "<name>" and not the <slot, parameter, …>. Start the name with a lowercase letter`
+> `"<name>" starts with a capital letter, so a read of it is the variant "<name>" and not the <slot, parameter, …>. Start the name with a lowercase letter, here and where it is read`
 >
-> `"<name>" starts with a capital letter, so a call to it is the variant "<name>" and not the fn. Start the name with a lowercase letter`
+> `"<name>" starts with a capital letter, so a call to it is the variant "<name>" and not the fn. Start the name with a lowercase letter, here and where it is called`
 
 union がそのタグを持つとき、ほかに報告するものは無い：`type S = A | B` のもとで `fn f(A: Int) -> S = A` は、どの引数にも variant `A` を返す。どの union も持たないときは、綴りの正しい名前なのに、読む箇所ごとに [E0116](#e0116-undef-call-undef-variant-undef-qualifier) になってしまう。報告は E0130 の 1 件であり、その名前を読んだ式は型を持たない。
 

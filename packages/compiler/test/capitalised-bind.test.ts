@@ -138,10 +138,10 @@ tile App = column(text(n.show))`,
 describe("a capitalised name of a value the program declares is E0130 where it is declared", () => {
   const named = (name: string, what: string): string =>
     `"${name}" starts with a capital letter, so a read of it is the variant "${name}" and not the ${what}. ` +
-    "Start the name with a lowercase letter";
+    "Start the name with a lowercase letter, here and where it is read";
   const uncallable = (name: string): string =>
     `"${name}" starts with a capital letter, so a call to it is the variant "${name}" and not the fn. ` +
-    "Start the name with a lowercase letter";
+    "Start the name with a lowercase letter, here and where it is called";
 
   const SLOTS = "slot n : Int = 0\nslot xs : List(Int) = [1, 2]\nslot c : Color = Blue";
   const UNION = "type Color = Red | Blue\ntype Rgb = Mix(Int) | Plain";
@@ -241,10 +241,91 @@ test counts =
       ),
       expected: [named("Total", "`for-all` name"), "Total: Int}"],
     },
+    {
+      at: "a slot, no tag, called on by a member",
+      src: inTile("text(Total.get-or(0).show)", "slot Total : Option(Int) = None"),
+      expected: [named("Total", "slot"), "slot Total : Option(Int) = None"],
+    },
+    {
+      at: "a slot, a tag, called on by a member",
+      src: inTile("text(Red.show())", "slot Red : Int = 0"),
+      expected: [named("Red", "slot"), "slot Red : Int = 0"],
+    },
+    {
+      at: "a slot, whose member a type would have too",
+      src: inTile("text(Total.show())", "slot Total : Int = 0"),
+      expected: [named("Total", "slot"), "slot Total : Int = 0"],
+    },
+    {
+      at: "a slot, beside a type of a nearby name",
+      src: inTile("text(Total.show())", "type Totals = nominal Int\nslot Total : Int = 0"),
+      expected: [named("Total", "slot"), "slot Total : Int = 0"],
+    },
+    {
+      at: "a parameter, called on by a member that takes a fragment",
+      src: inTile("text(f(xs).show)", "fn f(Items: List(Int)) -> Int = Items.fold(0, $1 + $2)"),
+      expected: [named("Items", "parameter"), "Items: List(Int)) -> Int = Items.fold(0, $1 + $2)"],
+    },
+    {
+      at: "a let, called on by a member that takes a fragment",
+      src: inReducer("let Items = xs\n        n := Items.map($1 * 2).length"),
+      expected: [named("Items", "`let`"), "Items = xs"],
+    },
+    {
+      at: "a for variable, called on by a member",
+      src: inTile("for Item in xs text(Item.show())"),
+      expected: [named("Item", "`for` variable"), "Item in xs text(Item.show()))"],
+    },
+    {
+      at: "a fn, called on by a member",
+      src: inTile("text(Total.show())", "fn Total() -> Int = 1"),
+      expected: [uncallable("Total"), "fn Total() -> Int = 1"],
+    },
+    {
+      at: "a slot, as an error's field",
+      src: inTile(
+        'input(bind=Total, type="number"), error(field=Total)',
+        "type N = Int where between(0, 9)\nslot Total : N = 4",
+      ),
+      expected: [named("Total", "slot"), "slot Total : N = 4"],
+    },
+    {
+      at: "a slot, as the root of an error's path",
+      src: inTile(
+        "error(field=Total.a)",
+        "type N = Int where between(0, 9)\nslot Total : {a: N} = {a: 4}",
+      ),
+      expected: [named("Total", "slot"), "slot Total : {a: N} = {a: 4}"],
+    },
+    {
+      at: "a let, as a chained step's receiver",
+      src: inTest(
+        "for-all = {k: Int}\n        given = {slots: {n: k}, event: {type: ui.click, target: B}}\n        invariant = let S = run-reducer(r) in (if k > 0 then S else S).run-reducer(r) == S",
+      ),
+      expected: [
+        named("S", "`let`"),
+        "S = run-reducer(r) in (if k > 0 then S else S).run-reducer(r) == S",
+      ],
+    },
   ])("$at", ({ src, expected }) => {
     expect(pointedErrorsOf(src).map((e) => [e.code, e.message, e.text])).toEqual([
       ["E0130", ...expected],
     ]);
+  });
+
+  it.each([
+    ["a member the runtime does not have", "text(Total.nope(1).show)", "E0801"],
+    ["a mistake in an argument", "text(Total.get-or(missing).show)", "E0103"],
+  ])("leaves %s to its own report", (_, tile, code) => {
+    expect(codesOf(inTile(tile, "slot Total : Option(Int) = None"))).toEqual(["E0130", code]);
+  });
+
+  it("leaves a type's member to the type, whatever else has its name", () => {
+    const src = inTile(
+      "text(Code.show(code))",
+      'type Code = nominal Text\nslot code : Code = "a"\nslot Code : Int = 0',
+    );
+    expect(codesOf(src)).toEqual(["E0130"]);
   });
 
   it("is reported beside a read of a tag no declaration there has", () => {

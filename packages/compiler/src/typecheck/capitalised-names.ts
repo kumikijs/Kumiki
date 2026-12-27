@@ -1,4 +1,7 @@
+import { isKnownTypeName } from "../assignable.ts";
 import { type Expr, isNameAlone, type Pos } from "../ast.ts";
+import { QUALIFIED_CALL_NAMESPACES } from "../builtin-calls.ts";
+import { isPrimTypeName } from "../stdlib-types.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
 
 export const isCapitalised = (name: string): boolean => /^[A-Z]/.test(name);
@@ -39,13 +42,13 @@ export function checkValueName(
   errors: KumikiError[],
 ): void {
   if (!isCapitalised(name)) return;
-  const read = what === "fn" ? "a call to it" : "a read of it";
+  const [read, readAt] = what === "fn" ? ["a call to it", "called"] : ["a read of it", "read"];
   errors.push({
     code: "E0130",
     kind: "capitalised-bind",
     message:
       `"${name}" starts with a capital letter, so ${read} is the variant "${name}" and not the ` +
-      `${what}. Start the name with a lowercase letter`,
+      `${what}. Start the name with a lowercase letter, here and where it is ${readAt}`,
     pos,
   });
 }
@@ -61,4 +64,24 @@ export function readsCapitalisedName(
 ): boolean {
   if (sym.fns.has(e.name)) return true;
   return isNameAlone(e) && (ctx.localBinds.has(e.name) || sym.slots.has(e.name));
+}
+
+/**
+ * A call the parser reads as qualified, `Name.member(…)`, as the member of such a name that it is;
+ * `null` where `Name` is a type or a builtin's namespace, or nothing declares it.
+ */
+export function memberOfCapitalisedName(
+  e: Expr & { kind: "Call" },
+  sym: SymbolTable,
+  ctx: Ctx,
+): (Expr & { kind: "MethodCall" }) | null {
+  const dot = e.callee.indexOf(".");
+  if (dot <= 0) return null;
+  const name = e.callee.slice(0, dot);
+  if (isPrimTypeName(name) || isKnownTypeName(name, sym)) return null;
+  if (QUALIFIED_CALL_NAMESPACES.has(name)) return null;
+  const receiver = { kind: "Variant" as const, name, payload: [], pos: e.pos };
+  if (!isCapitalised(name) || !readsCapitalisedName(receiver, sym, ctx)) return null;
+  const method = e.callee.slice(dot + 1);
+  return { kind: "MethodCall", receiver, method, args: e.args, pos: e.pos };
 }

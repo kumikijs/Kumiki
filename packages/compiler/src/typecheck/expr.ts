@@ -57,7 +57,11 @@ import {
   laterScopeHint,
   reportRunReducerPosition,
 } from "./callee.ts";
-import { checkValueName, readsCapitalisedName } from "./capitalised-names.ts";
+import {
+  checkValueName,
+  memberOfCapitalisedName,
+  readsCapitalisedName,
+} from "./capitalised-names.ts";
 import {
   bindLocal,
   type Ctx,
@@ -453,6 +457,11 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
     case "Call": {
       if (ctx.kind === "test" && e.callee === RUN_REDUCER && isBuiltinCall(e.callee, sym)) {
         reportRunReducerPosition(ctx, e.pos, errors);
+        return;
+      }
+      const member = memberOfCapitalisedName(e, sym, ctx);
+      if (member) {
+        checkExpr(member, sym, errors, ctx);
         return;
       }
       if (e.callee === "Decoder.Json") checkDecodedArgs(e.args, sym, errors, ctx);
