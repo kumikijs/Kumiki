@@ -382,8 +382,9 @@ export function checkFieldBindType(
   const bind = propOf(t, "bind", ctx)?.value;
   // A file input takes no bind at all, and E0205 says so.
   if (!bind || isFileInput(t, ctx) || bindNamesNoPlace(bind, errors)) return;
-  // An editable renders what it binds, so a handle there is refused as rendered text.
-  if (isReportedAs("E0204", bind, errors)) return;
+  // A target outside the slots stays unwritable whatever its type, and an editable renders what it
+  // binds, so a handle there is refused as rendered text.
+  if (["E0229", "E0204"].some((code) => isReportedAs(code, bind, errors))) return;
   const bound = inferType(bind, sym, ctx);
   const u = unaliasType(bound, sym);
   if (!bound || !u || u.kind === "TypeRef") return;
@@ -442,7 +443,7 @@ function checkIntSliderSteps(
     errors.push({
       code: "E0226",
       kind: "input-bind-type",
-      message: `slider(bind=…) writes its ${name}= into an Int, and ${name}= is a Float: give it a whole number, or bind a Float (see docs/spec/forms.md)`,
+      message: `slider(bind=…) writes its ${name}= into an Int, and ${name}= is a Float: give it an Int, or bind a Float (see docs/spec/forms.md)`,
       pos: value.pos,
     });
   }
