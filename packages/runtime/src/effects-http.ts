@@ -1,4 +1,4 @@
-import { type EffectResult, type HttpError, NONE, someOf } from "./core.ts";
+import { type EffectResult, type HttpError, MAX_TIMER_MS, NONE, someOf } from "./core.ts";
 import { abortedHttpError } from "./effects.ts";
 import { type Decode, decodeOf, decodeRead, decodesJson } from "./effects-decode.ts";
 
@@ -13,8 +13,6 @@ export type HttpCfg = {
 };
 
 const DEFAULT_TIMEOUT_MS = 30_000;
-/** `setTimeout` keeps a delay in 32 bits: a longer one fires at once, as 0 does. */
-const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 const DEFAULT_CREDENTIALS: RequestCredentials = "same-origin";
 
 /**
@@ -42,8 +40,8 @@ const timeoutOf = (value: unknown): number =>
     "timeout",
     value,
     DEFAULT_TIMEOUT_MS,
-    `a number of milliseconds from 1 to ${MAX_TIMEOUT_MS}`,
-    (v): v is number => typeof v === "number" && v >= 1 && v <= MAX_TIMEOUT_MS,
+    `a number of milliseconds from 1 to ${MAX_TIMER_MS}`,
+    (v): v is number => typeof v === "number" && v >= 1 && v <= MAX_TIMER_MS,
   );
 
 const credentialsOf = (value: unknown): RequestCredentials =>

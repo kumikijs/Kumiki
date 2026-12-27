@@ -14,6 +14,7 @@ import {
   type HttpError,
   type InitEntry,
   initEmitOf,
+  MAX_TIMER_MS,
   NONE,
   overridableInvoke,
   own,
@@ -743,15 +744,21 @@ function abortedErr(eff: EffectSpec): unknown {
   return standInValue(eff, "err", { message: "aborted" });
 }
 
-/** `true` when the wait ran its course, `false` when `signal` aborted it first. */
+/**
+ * `true` when the wait ran its course, `false` when `signal` aborted it first. A wait a timer cannot
+ * hold, as an exponential backoff grows to, is the longest it can.
+ */
 export function sleep(ms: number, signal?: AbortSignal): Promise<boolean> {
   // An abort that already happened fires no `abort` event.
   if (signal?.aborted) return Promise.resolve(false);
   return new Promise((resolve) => {
-    const h = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve(true);
-    }, ms);
+    const h = setTimeout(
+      () => {
+        signal?.removeEventListener("abort", onAbort);
+        resolve(true);
+      },
+      Math.min(ms, MAX_TIMER_MS),
+    );
     const onAbort = (): void => {
       clearTimeout(h);
       resolve(false);

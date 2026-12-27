@@ -419,7 +419,7 @@ policy-expr     ::= 'latest' | 'latest-per-key' '(' expr ')' | 'queue'
                   | 'once'
 retry-expr      ::= 'none' | 'linear' '(' int ',' duration ')'
                   | 'exponential' '(' int ',' duration ',' float ')'
-duration        ::= int 'ms' | int 's' | int 'm'
+duration        ::= int 'ms' | int 's' | int 'm'   ; at most 2147483647ms
 map-expr        ::= record-literal       ; conversion from high-level effect → low-level form
 ```
 
@@ -480,6 +480,10 @@ map-expr        ::= record-literal       ; conversion from high-level effect →
   and page. A `Map`'s own keys are stored the same way, so a `Map(Float, V)`
   is a key when its values are. A `Float` is keyed through `.show`, and a
   `File` through `{name: $1.name, size: $1.size}`
+- A `duration` is at most `2147483647ms`, about 24.8 days, and a `timer`'s
+  interval is held to it too: a browser cannot keep a longer wait and fires it
+  at once, so a literal past it (`timer(3000000s)`) is a parse error where it is
+  written. An `exponential` wait that grows past it is that long
 - An effect may not take the name of a [standard effect](./stdlib.md#_2-6-standard-effects)
   (`navigate`, `navigate-replace`, `navigate-back`, `scroll-to`, `toast`,
   `confirm`, `log`): the runtime registers each of those under its own name at

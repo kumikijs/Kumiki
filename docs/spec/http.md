@@ -361,7 +361,7 @@ effect loadCritical cap=http.get
 |---|---|
 | `none` | Do not retry (default) |
 | `linear(N, ms)` | At most N attempts, with ms before each one after the first |
-| `exponential(N, initial-ms, factor)` | At most N attempts, with initial-ms before the second and factor times the previous wait before each one after it |
+| `exponential(N, initial-ms, factor)` | At most N attempts, with initial-ms before the second and factor times the previous wait before each one after it, up to 2147483647 ms ([Language §1.5.2](./language.md#_1-5-2-semantics)) |
 
 `N` counts every request sent, the first included, so `N` attempts are at most `N - 1` retries. `exponential(3, 200ms, 2.0)` sends at most three: the first at once, the second 200 ms after the first fails, and the third 400 ms after the second fails. An effect whose last attempt fails delivers that attempt's `.err`. An `N` of 1 or 0 sends one request, as `none` does.
 
