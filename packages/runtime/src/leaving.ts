@@ -1,9 +1,14 @@
 import {
+  type DrawnTile,
   forgetRefusedBindsWithin,
   getRenderingApp,
+  hostIn,
   LEAVING,
   type LeavingTiles,
+  ownName,
   type SeatedTile,
+  seatOf,
+  seatsIn,
 } from "./core.ts";
 
 type Exit = SeatedTile & { readonly animation: Animation };
@@ -76,6 +81,46 @@ export function leave(host: Element, gone: readonly SeatedTile[], replaced: bool
       playOut(exits, playing);
     },
   };
+}
+
+export function swapChildren(from: DrawnTile, to: DrawnTile): void {
+  const host = hostIn(from.el);
+  const freshHost = hostIn(to.el);
+  if (!host || !freshHost) {
+    from.el.replaceChildren(...to.el.childNodes);
+    return;
+  }
+  const gone = seatedIn(from, host);
+  const entered = seatedIn(to, freshHost);
+  // What its renderer draws around the children, and may draw instead of them.
+  const drawn = [...freshHost.childNodes];
+  const around =
+    host.childNodes.length - gone.length - host.querySelectorAll(`:scope > [${LEAVING}]`).length;
+  const first = entered[0]
+    ? drawn.indexOf(entered[0].seat)
+    : drawn.length > around
+      ? 0
+      : drawn.length;
+  const taking = drawn.slice(first);
+  const leaving = leave(host, gone, taking.length > 0);
+  if (![...host.childNodes].some(leaving.holds)) {
+    from.el.replaceChildren(...to.el.childNodes);
+  } else {
+    for (const node of [...host.childNodes]) if (!leaving.holds(node)) node.remove();
+    host.prepend(...drawn.slice(0, first));
+    host.append(...taking);
+  }
+  leaving.play(entered, taking);
+}
+
+/** The children of a tile that stand in `host`, as far as its renderer has drawn them. */
+function seatedIn({ el, children, map }: DrawnTile, host: Element): SeatedTile[] {
+  const seats = seatsIn(el);
+  return children.flatMap((child) => {
+    const childEl = child && map.get(child);
+    const seat = childEl && seatOf(childEl, host, seats);
+    return seat ? [{ name: ownName(child), el: childEl, seat }] : [];
+  });
 }
 
 /** A tile that returns before it is out goes on from what it still showed, in its new element. */

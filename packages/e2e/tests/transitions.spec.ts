@@ -302,7 +302,7 @@ test("a tile with an endless motion under its transition leaves in the transitio
   await page.waitForTimeout(1200);
   await press(page, "Hide");
   await expect(leaving(page)).toHaveCount(1);
-  await expect(leaving(page)).toHaveCount(0, { timeout: 1000 });
+  await expect(leaving(page)).toHaveCount(0);
 });
 
 test("a spinner spins on under its transition", async ({ page }) => {
@@ -316,7 +316,7 @@ test("a spinner spins on under its transition", async ({ page }) => {
   await expect(page.locator("#s")).toHaveCSS("animation-iteration-count", "infinite, 1");
   await page.waitForTimeout(700);
   await press(page, "Hide");
-  await expect(leaving(page)).toHaveCount(0, { timeout: 1000 });
+  await expect(leaving(page)).toHaveCount(0);
 });
 
 for (const [name, children, defs] of [

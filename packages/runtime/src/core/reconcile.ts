@@ -1,7 +1,6 @@
 import { allIdentified, isSameTile, ownName } from "./keyed-pairing.ts";
 import type { ReconcileDiag } from "./reconcile-diag.ts";
 import { getRenderingApp } from "./rendering.ts";
-import { hostIn, LEAVING, seatOf, seatsIn } from "./seats.ts";
 import { patchCommonProps, patchPropStyle } from "./style.ts";
 import type { TileElementMap } from "./tile-ctx.ts";
 import { tileFieldsEqual, tileTouchedId } from "./tile-equality.ts";
@@ -9,7 +8,6 @@ import type {
   CoreParts,
   MotionImpl,
   ReconcileFallback,
-  SeatedTile,
   TileCtx,
   TileNode,
   TilePatcher,
@@ -188,33 +186,13 @@ function adoptFreshChildren(
   { ctx, oldMap, newMap, motion, touched }: Pass,
 ): HTMLElement {
   const fresh = ctx.render(newNode);
-  const host = hostIn(oldEl);
-  const freshHost = hostIn(fresh);
-  if (!motion || !host || !freshHost) {
-    oldEl.replaceChildren(...fresh.childNodes);
+  if (motion) {
+    motion.swapChildren(
+      { el: oldEl, children: oldChildren, map: oldMap },
+      { el: fresh, children: newChildren, map: newMap },
+    );
   } else {
-    const gone = seatedIn(oldEl, host, oldChildren, oldMap);
-    const entered = seatedIn(fresh, freshHost, newChildren, newMap);
-    // What its renderer draws around the children, and may draw instead of them.
-    const drawn = [...freshHost.childNodes];
-    const around =
-      host.childNodes.length - gone.length - host.querySelectorAll(`:scope > [${LEAVING}]`).length;
-    const first = entered[0]
-      ? drawn.indexOf(entered[0].seat)
-      : drawn.length > around
-        ? 0
-        : drawn.length;
-    const taking = drawn.slice(first);
-    const leaving = motion.leave(host, gone, taking.length > 0);
-    const leavers = [...host.childNodes].filter(leaving.holds);
-    if (leavers.length === 0) {
-      oldEl.replaceChildren(...fresh.childNodes);
-    } else {
-      for (const node of [...host.childNodes]) if (!leaving.holds(node)) node.remove();
-      host.prepend(...drawn.slice(0, first));
-      host.append(...taking);
-    }
-    leaving.play(entered, taking);
+    oldEl.replaceChildren(...fresh.childNodes);
   }
   newMap.set(newNode, oldEl);
   if (newChildren.length === 0) {
@@ -223,21 +201,6 @@ function adoptFreshChildren(
     for (const child of newChildren) if (child) touched.push(tileTouchedId(child));
   }
   return oldEl;
-}
-
-/** The children of the tile `el` that stand in `host`, as far as its renderer has drawn them. */
-function seatedIn(
-  el: HTMLElement,
-  host: Element,
-  children: readonly TileNode[],
-  map: TileElementMap,
-): SeatedTile[] {
-  const seats = seatsIn(el);
-  return children.flatMap((child) => {
-    const childEl = child && map.get(child);
-    const seat = childEl && seatOf(childEl, host, seats);
-    return seat ? [{ name: ownName(child), el: childEl, seat }] : [];
-  });
 }
 
 /** One positional child pair, with the live element the old side is mounted as. */

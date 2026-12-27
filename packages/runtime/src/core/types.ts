@@ -5,6 +5,7 @@ import type { PanicRecord } from "./panic.ts";
 import type { BindSegment, PathSegment } from "./path.ts";
 import type { reportRejectedBatch } from "./refinement.ts";
 import type { RefusedWrite, SlotMeta } from "./slot-write.ts";
+import type { TileElementMap } from "./tile-ctx.ts";
 
 export type SsrSnapshot = Record<string, unknown>;
 
@@ -454,6 +455,15 @@ export type MotionImpl = {
    * transition has played out. `replaced` is whether something takes a place in the same render.
    */
   leave(host: Element, gone: readonly SeatedTile[], replaced: boolean): LeavingTiles;
+  /** Draws in `from.el` what `to.el` holds, where the children of one of the two are none. */
+  swapChildren(from: DrawnTile, to: DrawnTile): void;
+};
+
+/** The element of a tile, its child nodes, and the elements a pass drew nodes as. */
+export type DrawnTile = {
+  readonly el: HTMLElement;
+  readonly children: readonly TileNode[];
+  readonly map: TileElementMap;
 };
 
 /** A tile's element, and what stands in the parent for it: the same one, or a wrapper. */

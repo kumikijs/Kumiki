@@ -6,7 +6,7 @@ import {
   type MotionImpl,
   type TileProps,
 } from "./core.ts";
-import { ANIMATED, leave, SETTLED } from "./leaving.ts";
+import { ANIMATED, leave, SETTLED, swapChildren } from "./leaving.ts";
 
 /**
  * Each way in starts from what it names and ends at whatever the tile shows by itself, which its own
@@ -148,4 +148,5 @@ export const motion: MotionImpl = {
   patchTransition,
   settle: settleWithin,
   leave,
+  swapChildren,
 };
