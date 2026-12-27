@@ -437,6 +437,11 @@ export type CoreParts = {
   reconcileKeyed: typeof reconcileKeyed;
   /** Used once a reducer is on an event the page raises, such as `app.visible`. */
   listenPageEvents: (app: AppShape, fire: (name: string) => void) => Array<() => void>;
+  /**
+   * Used once a reducer is on a `tile.mount` or a `tile.unmount`: answers what each render hands
+   * its tree, to fire those the render owes. A mount without it runs no reducer on either.
+   */
+  trackTileEvents: (app: AppShape, fire: (name: string) => void) => (tree: TileNode | null) => void;
 };
 
 /** Options accepted by `mount`. */

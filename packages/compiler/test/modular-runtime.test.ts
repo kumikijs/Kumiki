@@ -134,6 +134,18 @@ describe("modular runtime emission", () => {
       [],
     ],
     [
+      "the tile events to an app with a reducer on a tile's mount",
+      `${bump("tile.mount(App)")}${root}\napp A caps=[] ${page}`,
+      ["trackTileEvents"],
+      ["tile-events"],
+    ],
+    [
+      "the tile events to an app with a reducer on a tile's unmount",
+      `${bump("tile.unmount(App)")}${root}\napp A caps=[] ${page}`,
+      ["trackTileEvents"],
+      ["tile-events"],
+    ],
+    [
       "the theming to an app with a theme",
       `${N}theme Light = {colors: {bg: "#fff"}}\n${root}\napp A caps=[] ${page} theme=Light`,
       ["theming"],
@@ -155,7 +167,7 @@ describe("modular runtime emission", () => {
     const r = modular(src);
     const [, handed] = r.js.match(/tilePatchers: _patchers, (.*)providers: /) ?? [];
     expect(handed?.split(", ").filter(Boolean)).toEqual(parts);
-    const partModules = ["effects", "motion", "page-events"];
+    const partModules = ["effects", "motion", "page-events", "tile-events"];
     expect(r.runtimeModules?.filter((m) => partModules.includes(m))).toEqual(modules);
   });
 

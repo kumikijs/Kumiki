@@ -21,11 +21,12 @@ import {
 import { createNavigation, routing } from "../src/router.ts";
 import * as _stdlibCore from "../src/stdlib.ts";
 import { _stdlibTest } from "../src/testkit.ts";
+import { trackTileEvents } from "../src/tile-events.ts";
 import { collectionTiles } from "../src/tiles-collection.ts";
 import { inputTiles } from "../src/tiles-input.ts";
 import { layoutTiles } from "../src/tiles-layout.ts";
 import { textTiles } from "../src/tiles-text.ts";
-import { bareApp } from "./helpers/app.ts";
+import { bareApp, lifecycleReducer, userTile } from "./helpers/app.ts";
 import { freshRoot } from "./helpers/dom.ts";
 
 const appOf = (partial: Partial<AppShape>): AppShape =>
@@ -147,6 +148,35 @@ describe("mountCore's parts", () => {
     handle.dispose();
   });
 
+  /** An app whose one user tile `Panel` is on screen, counting the runs of its `tile.mount` reducer. */
+  const panelled = (): AppShape =>
+    appOf({
+      slots: { mounts: { value: 0 } },
+      reducers: [
+        lifecycleReducer('tile.mount("Panel")', (slots) => ({
+          slots: { mounts: (slots.mounts as number) + 1 },
+          emits: [],
+        })),
+      ],
+      root: () => userTile("Panel"),
+    });
+  const panelTiles = { ...layoutTiles, ...textTiles };
+
+  it("runs a `tile.mount` reducer when the core was handed the tile events", () => {
+    const app = panelled();
+    const handle = mountCore(app, target, { tiles: panelTiles, trackTileEvents });
+    expect(app.live?.mounts).toBe(1);
+    handle.dispose();
+  });
+
+  it("renders the app, and runs no `tile.mount` reducer, when it was handed none", () => {
+    const app = panelled();
+    const handle = mountCore(app, target, { tiles: panelTiles });
+    expect(target.textContent).toBe("Panel");
+    expect(app.live?.mounts).toBe(0);
+    handle.dispose();
+  });
+
   it("are all brought by the package's own mountCore", async () => {
     const logged = vi.spyOn(console, "log").mockImplementation(() => {});
     const app = announcing();
@@ -155,6 +185,11 @@ describe("mountCore's parts", () => {
     await vi.waitFor(() => expect(logged).toHaveBeenCalledWith("[kumiki]", "hi"));
     logged.mockRestore();
     handle.dispose();
+
+    const tiled = panelled();
+    const tiledHandle = mountWithEveryPart(tiled, target, { tiles: panelTiles });
+    expect(tiled.live?.mounts).toBe(1);
+    tiledHandle.dispose();
   });
 });
 

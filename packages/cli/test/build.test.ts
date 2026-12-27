@@ -61,6 +61,7 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
       "effects.js",
       "motion.js",
       "page-events.js",
+      "tile-events.js",
       "effects-storage.js",
       "effects-http.js",
       "effects-toast.js",
@@ -126,6 +127,14 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
     expect(root.textContent).toContain("Home");
     (root.querySelector('[data-kumiki-tile="link"]') as HTMLAnchorElement).click();
     expect(root.textContent).toContain("Item 42");
+  });
+
+  it("an app with a reducer on tile.mount ships tile-events.js and fires it", SPAWN, async () => {
+    const { outDir } = build(feature("255-whole-body-tile-mount"));
+    expect(existsSync(join(outDir, "runtime", "tile-events.js"))).toBe(true);
+    const root = await mountBuilt(outDir);
+    [...root.querySelectorAll("button")].find((b) => b.textContent === "open")?.click();
+    expect(root.textContent).toContain("log: mount SettingsPage, mount Panel");
   });
 
   it("a storage app ships effects-storage.js and no http module", SPAWN, () => {

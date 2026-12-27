@@ -238,6 +238,7 @@ export const CORE_PARTS = {
   createNavigation: "router",
   motion: "motion",
   listenPageEvents: "page-events",
+  trackTileEvents: "tile-events",
   theming: "core",
   applyAppMeta: "core",
   reportRejectedBatch: "core",

@@ -122,6 +122,9 @@ export function analyzeRuntimeUsage(
     createNavigation: router,
     motion: usedProps.has("motion") || usedProps.has("transition"),
     listenPageEvents: reducers.some((r) => isPageEvent(r.on)),
+    trackTileEvents: reducers.some(
+      (r) => r.on.kind === "LifecycleEvent" && r.on.tileTarget !== undefined,
+    ),
     theming: given.themed,
     applyAppMeta: app.meta !== undefined,
     reportRejectedBatch: gen.slots.some((s) => slotGate(s.type, gen) !== "none"),

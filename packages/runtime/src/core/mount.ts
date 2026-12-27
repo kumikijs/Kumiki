@@ -5,7 +5,6 @@ import { collectThrows, rethrowCollected } from "./collect-throws.ts";
 import { withEnvRecord } from "./env.ts";
 import { restoreFocus, snapshotFocus } from "./focus.ts";
 import { slotLocation } from "./initial.ts";
-import { collectMountedTiles } from "./lifecycle.ts";
 import {
   type PanicRecord,
   panicInfo,
@@ -52,12 +51,6 @@ const mountedShapes = new WeakMap<
   AppShape,
   { attach: (target: HTMLElement, served: boolean) => MountHandle }
 >();
-
-/** As many renders in a row as `tile.mount` and `tile.unmount` reducers may start: the redirect limit. */
-const MAX_TILE_EVENT_RENDERS = 20;
-
-/** `tile.mount("Panel")`, the event's name, as a program writes it: `tile.mount(Panel)`. */
-const shownTileEvent = (name: string): string => name.replace(/\("(.*)"\)$/, "($1)");
 
 const VIEW_REFUSED = [
   "hydrate",
@@ -233,16 +226,7 @@ export function mountCore(
   let disposed = false;
   const namedTimers = new Map<string, ReturnType<typeof setInterval>>();
   const anonTimers: ReturnType<typeof setInterval>[] = [];
-  /** The user tiles whose `tile.mount` has fired and whose `tile.unmount` has not since. */
-  const announcedTiles = new Set<string>();
-  /** The user tiles the newest render put on screen. */
-  let onScreenTiles = new Set<string>();
-  /**
-   * The user tiles a render owes an event and has yet to fire it for. A render a reducer starts
-   * leaves them to the render that owes them, so the reducers on one event all run before those of
-   * any tile that render still owes.
-   */
-  const pendingTiles = new Set<string>();
+  const syncTileEvents = options.trackTileEvents?.(app, fireLifecycle);
   let inRouteErrorHandlers = false;
   const render = (panics = boundaryPanics): void => {
     if (disposed || inRouteErrorHandlers) return;
@@ -256,7 +240,7 @@ export function mountCore(
         touched.push(...pass.touched);
       }
       lastRenderTouched = touched;
-      syncMountedTiles(tree);
+      syncTileEvents?.(tree);
     });
     // Once more without them, so no message still names a value no control shows.
     if (forgetMovedRefusals(app)) render(panics);
@@ -341,82 +325,12 @@ export function mountCore(
     return { tree: renderedTree, touched };
   };
 
-  /**
-   * Fire `tile.mount` for each user tile on screen that has not had it, in tree order, then
-   * `tile.unmount` for each that had it and has left, in the previous render's tree order. A
-   * reducer these run renders at once, and that render fires what its changes owe in turn. Each
-   * event here fires only while the newest render still owes it.
-   */
-  function syncMountedTiles(tree: TileNode | null): void {
-    const onScreen = tree ? collectMountedTiles(tree) : new Set<string>();
-    const before = onScreenTiles;
-    onScreenTiles = onScreen;
-    const owed: Array<[mount: boolean, tile: string]> = [];
-    for (const tile of onScreen) {
-      if (!announcedTiles.has(tile) && !pendingTiles.has(tile)) owed.push([true, tile]);
-    }
-    // A tile that had it and is not still owed was on screen in the previous render.
-    for (const tile of before) {
-      if (announcedTiles.has(tile) && !onScreen.has(tile) && !pendingTiles.has(tile)) {
-        owed.push([false, tile]);
-      }
-    }
-    for (const [, tile] of owed) pendingTiles.add(tile);
-    const stopping = !tileChainStopped && tileEventChain.length >= MAX_TILE_EVENT_RENDERS;
-    if (stopping) tileChainStopped = true;
-    // Each runs whatever the ones before it threw: they are owed in this render or never.
-    const failed: unknown[] = [];
-    for (const [mount, tile] of owed) {
-      pendingTiles.delete(tile);
-      // A reducer before it may have rendered the tile away, or back.
-      if (onScreenTiles.has(tile) !== mount) continue;
-      if (mount) announcedTiles.add(tile);
-      else announcedTiles.delete(tile);
-      const event = `tile.${mount ? "mount" : "unmount"}(${JSON.stringify(tile)})`;
-      if (stopping) reportStoppedTileEvent(event);
-      else if (!tileChainStopped) collectThrows(failed, () => fireLifecycle(event));
-    }
-    rethrowCollected("tile.mount and tile.unmount reducers threw", failed);
-  }
-
-  /**
-   * The `tile.mount` and `tile.unmount` events whose reducers are running, outermost first. Each
-   * reducer renders at once, and that render fires its own events inside it, so the length is how
-   * many renders in a row those reducers have started.
-   */
-  const tileEventChain: string[] = [];
-  /**
-   * Set by the render that would make the chain longer than the limit, and cleared once the chain
-   * has unwound. Meanwhile the reducers already running finish, but their renders run no `tile.*`
-   * reducer, so an event with several reducers cannot start a fresh chain from each.
-   */
-  let tileChainStopped = false;
-
-  const lifecycleReducers = (name: string): ReducerSpec[] =>
-    app.reducers.filter((r) => r.event.kind === "lifecycle" && r.event.name === name);
-
-  function reportStoppedTileEvent(name: string): void {
-    if (lifecycleReducers(name).length === 0) return;
-    const chain = [...tileEventChain, name].map(shownTileEvent).join(" -> ");
-    console.error(
-      `[kumiki] tile.mount and tile.unmount reducers would start more than ${MAX_TILE_EVENT_RENDERS} renders in a row: ${chain} — stopped, ${shownTileEvent(name)} not run`,
-    );
-  }
-
   function fireLifecycle(name: string, payload: Record<string, unknown> = {}): void {
-    const reducers = lifecycleReducers(name);
-    if (reducers.length === 0) return;
-    const tileEvent = name.startsWith("tile.");
-    if (tileEvent) tileEventChain.push(name);
+    const reducers = app.reducers.filter(
+      (r) => r.event.kind === "lifecycle" && r.event.name === name,
+    );
     const failed: unknown[] = [];
-    try {
-      for (const r of reducers) collectThrows(failed, () => applyReducer(r, payload));
-    } finally {
-      if (tileEvent) {
-        tileEventChain.pop();
-        if (tileEventChain.length === 0) tileChainStopped = false;
-      }
-    }
+    for (const r of reducers) collectThrows(failed, () => applyReducer(r, payload));
     rethrowCollected(`${name} reducers threw`, failed);
   }
 
