@@ -182,8 +182,9 @@ export function patchPropStyle(
 ): void {
   const was = propStyleDecls(before, pickForViewport, kind);
   const now = propStyleDecls(after, pickForViewport, kind);
-  for (const [prop] of was) {
-    if (!now.some(([p]) => p === prop)) el.style.removeProperty(prop);
+  // CSS ignores a value it cannot read, which would leave the one before it on the element.
+  for (const [prop, value] of was) {
+    if (!now.some(([p, v]) => p === prop && v === value)) el.style.removeProperty(prop);
   }
   setDecls(el, now);
 }

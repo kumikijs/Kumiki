@@ -148,7 +148,7 @@ This dramatically reduces token consumption in the UI an AI writes.
 
 `weight` has a built-in `normal`, `medium` and `bold`. On a `text`, `bold: true` is `weight: "bold"`, the theme's own where it sets one, unless a `weight` is written beside it, and `italic: true` slants it.
 
-A value that is no token's name is passed on as CSS, so `bg: "#fff"` and `color: "teal"` are colors, and `weight: "650"` or `weight: 650` is a font weight. A word that is neither, such as `bg: "primry"`, is dropped by the browser, and `check` warns of it ([W0224](./errors.md#w0224-unknown-style-token-warning)).
+A value that is no token's name is passed on as CSS, so `bg: "#fff"` and `color: "teal"` are colors, and `weight: "650"` or `weight: 650` is a font weight. A word that is neither, such as `bg: "primry"`, is dropped by the browser, and `check` warns of it ([W0224](./errors.md#w0224-unknown-style-token-warning)). The property is then as if the prop were not written, also where a readable value stood in the render before. A served page leaves out a value that would not stay the value of its one property, such as a computed `"400; position: fixed"`, as a browser refuses it when the page is mounted.
 
 ---
 

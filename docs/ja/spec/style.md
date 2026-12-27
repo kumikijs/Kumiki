@@ -148,7 +148,7 @@ tile Card = box(
 
 `weight` には組み込みの `normal`・`medium`・`bold` がある。`text` の `bold: true` は `weight: "bold"` と同じで、theme が `bold` を定めていればその値になる。`weight` を並べて書けばそちらが優先される。`italic: true` は斜体にする。
 
-トークンの名前でない値は CSS としてそのまま渡るので、`bg: "#fff"` も `color: "teal"` も色であり、`weight: "650"` も `weight: 650` もフォントの太さである。`bg: "primry"` のようにどちらでもない単語はブラウザが捨て、`check` が警告する（[W0224](./errors.md#w0224-unknown-style-token-warning)）。
+トークンの名前でない値は CSS としてそのまま渡るので、`bg: "#fff"` も `color: "teal"` も色であり、`weight: "650"` も `weight: 650` もフォントの太さである。`bg: "primry"` のようにどちらでもない単語はブラウザが捨て、`check` が警告する（[W0224](./errors.md#w0224-unknown-style-token-warning)）。そのときプロパティは prop を書かなかったのと同じになり、前の描画で読める値だった場合も変わらない。サーバーが描画するページは、計算で得た `"400; position: fixed"` のように 1 つのプロパティの値に収まらない値を書き出さない。マウント時にブラウザが拒否するのと同じである。
 
 ---
 
