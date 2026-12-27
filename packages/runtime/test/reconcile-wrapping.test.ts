@@ -49,25 +49,44 @@ describe("an overlay's keyed children stay inside their layers", () => {
   });
 
   it("splices a rebuilt wrapped child into its wrapper, not onto the parent", () => {
-    let secondKind: "text" | "heading" = "text";
+    let level = 2;
     const app = appOf(() => ({
       kind: "overlay",
       children: [
         { kind: "text", text: "base", key: "a" },
-        { kind: secondKind, text: "wrapped", key: "b" },
+        { kind: "heading", text: "wrapped", key: "b", props: { level } },
       ],
     }));
     const { dispose } = mount(app, root);
     const overlay = root.firstElementChild as HTMLElement;
     const layer = overlayLayers(overlay)[0] as HTMLElement;
 
-    secondKind = "heading";
+    level = 1;
     app._rerender?.();
 
     expect(overlayLayers(overlay)[0]).toBe(layer);
     expect(layer.children.length).toBe(1);
     expect(childAt(layer, 0).tagName).toBe("H1");
     expect(overlay.children.length).toBe(2);
+    dispose();
+  });
+
+  it("gives a wrapped child of another kind one wrapper, in the place of the one before", () => {
+    let secondKind: "text" | "heading" = "text";
+    const app = appOf(() => ({
+      kind: "overlay",
+      children: [
+        { kind: "text", text: "base", key: "a" },
+        { kind: secondKind, text: "second", key: "b" },
+        { kind: "text", text: "third", key: "c" },
+      ],
+    }));
+    const { dispose } = mount(app, root);
+    const overlay = root.firstElementChild as HTMLElement;
+    secondKind = "heading";
+    app._rerender?.();
+    expectIntactLayers(overlay, 2);
+    expect(overlayLayers(overlay).map((l) => childAt(l, 0).tagName)).toEqual(["H1", "SPAN"]);
     dispose();
   });
 

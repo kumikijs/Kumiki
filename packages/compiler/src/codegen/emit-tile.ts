@@ -140,7 +140,7 @@ function namesIn(gen: GenCtx): SourceNames {
   return names;
 }
 
-/** The name `t` has in `names`, or the next free one for a tree written in a test. */
+/** The name `t` has in `names`, or the next free one: a test writes `t`, or a value that calls a tile. */
 function nameOf(names: Map<TileExpr, SourceName>, t: TileExpr): SourceName {
   const known = names.get(t);
   if (known) return known;

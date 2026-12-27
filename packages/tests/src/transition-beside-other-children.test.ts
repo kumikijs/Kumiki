@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { followLink, mountApp } from "./helpers/dom.ts";
 import { edited, program } from "./helpers/held-column.ts";
+import { loadSource } from "./helpers/load.ts";
 
 const FADE = `{transition: "fade"}`;
 const PANEL = `tile Panel in=Text = box(text($1)) ${FADE}`;
@@ -74,5 +76,21 @@ describe("a child with a transition that comes and goes", () => {
   it("leaves the branches of an `if` with no transition their one element", async () => {
     const source = program(`if open then text("a") else text("b"), text("end")`, "open := true");
     expect(await edited(source)).toMatchObject({ from: [0, 1], texts: ["a", "end"] });
+  });
+
+  it("is one tile on two routes of one page, though written as its bare name", async () => {
+    const app = await loadSource(`
+tile panel = box(input(aria-label="Name")) ${FADE}
+tile Page = column(panel, link(to="/b", text="b"))
+app A caps=[] routes={"/" -> Page, "/b" -> Page} init=[]
+`);
+    const { root, handle } = mountApp(app, { router: "memory" });
+    onTestFinished(() => {
+      handle.dispose();
+      root.remove();
+    });
+    const input = root.querySelector("input");
+    followLink(root, "b");
+    expect(root.querySelector("input")).toBe(input);
   });
 });

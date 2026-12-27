@@ -6,20 +6,28 @@ import {
   type MotionImpl,
   type TileProps,
 } from "./core.ts";
-import { exitOf, leave, SETTLED } from "./leaving.ts";
+import { ANIMATED, leave, SETTLED } from "./leaving.ts";
 
+/**
+ * Each way in starts from what it names and ends at whatever the tile shows by itself, which its own
+ * styles and a motion under it decide.
+ */
 const TRANSITION_CSS = `
-@keyframes kumiki-fade { from { opacity: 0 } to { opacity: 1 } }
-@keyframes kumiki-slide-up { from { transform: translateY(8px); opacity: 0 } to { transform: translateY(0); opacity: 1 } }
-@keyframes kumiki-slide-down { from { transform: translateY(-8px); opacity: 0 } to { transform: translateY(0); opacity: 1 } }
-.kumiki-anim { animation-fill-mode: both; animation-timing-function: ease; animation-duration: 300ms; }
-.kumiki-anim-fade { animation-name: kumiki-fade; }
-.kumiki-anim-slide-up { animation-name: kumiki-slide-up; }
-.kumiki-anim-slide-down { animation-name: kumiki-slide-down; }
-.kumiki-anim-fast { animation-duration: 150ms; }
-.kumiki-anim-normal { animation-duration: 300ms; }
-.kumiki-anim-slow { animation-duration: 600ms; }
+@keyframes kumiki-fade { from { opacity: 0 } }
+@keyframes kumiki-slide-up { from { transform: translateY(8px); opacity: 0 } }
+@keyframes kumiki-slide-down { from { transform: translateY(-8px); opacity: 0 } }
+.kumiki-anim { --kumiki-way-in: var(--kumiki-transition) var(--kumiki-transition-time) ease both; --kumiki-transition-time: 300ms; animation: var(--kumiki-way-in); }
+.kumiki-anim-fade { --kumiki-transition: kumiki-fade; }
+.kumiki-anim-slide-up { --kumiki-transition: kumiki-slide-up; }
+.kumiki-anim-slide-down { --kumiki-transition: kumiki-slide-down; }
+.kumiki-anim-fast { --kumiki-transition-time: 150ms; }
+.kumiki-anim-slow { --kumiki-transition-time: 600ms; }
+.kumiki-anim.kumiki-motion, .kumiki-anim[data-kumiki-tile="spinner"] { animation: var(--kumiki-motion), var(--kumiki-way-in); }
+:where(.kumiki-anim-slide-up, .kumiki-anim-slide-down):where(a, code, label, span) { display: inline-block; }
 `;
+
+/** On every tile with a motion, whichever it is. */
+const MOVING = "kumiki-motion";
 
 let settling = false;
 
@@ -36,11 +44,7 @@ function transitionClasses(props?: TileProps): string[] {
   const t = props?.transition;
   if (typeof t !== "string") return [];
   const d = props?.transition_duration;
-  return [
-    "kumiki-anim",
-    `kumiki-anim-${t}`,
-    ...(typeof d === "string" ? [`kumiki-anim-${d}`] : []),
-  ];
+  return [ANIMATED, `kumiki-anim-${t}`, ...(typeof d === "string" ? [`kumiki-anim-${d}`] : [])];
 }
 
 function applyTransition(el: HTMLElement, props?: TileProps): void {
@@ -101,7 +105,7 @@ function motionCss(name: string, spec: unknown): string {
   const cls = `kumiki-motion-${name}`;
   return [
     `@keyframes ${cls} { from { ${from} } to { ${to} } }`,
-    `.${cls} { animation-name: ${cls}; animation-duration: ${motionDuration(s.duration)}; animation-timing-function: ${easing}; animation-iteration-count: ${iteration}; animation-direction: ${direction}; animation-fill-mode: both; }`,
+    `.${cls} { --kumiki-motion: ${cls} ${motionDuration(s.duration)} ${easing} ${iteration} ${direction} both; animation: var(--kumiki-motion); }`,
   ].join("\n");
 }
 
@@ -125,8 +129,14 @@ function applyMotion(el: HTMLElement, props?: TileProps): void {
   if (!props) return;
   const m = props.motion;
   if (typeof m !== "string") return;
-  el.classList.add("kumiki-motion", `kumiki-motion-${m}`);
+  el.classList.add(MOVING, `kumiki-motion-${m}`);
   settle(el);
+}
+
+function settleWithin(seat: HTMLElement): void {
+  for (const el of [seat, ...seat.querySelectorAll(`.${ANIMATED}, .${MOVING}`)]) {
+    if (el.matches(`.${ANIMATED}, .${MOVING}`)) el.setAttribute(SETTLED, "");
+  }
 }
 
 /** The animations an app's `motion` and `transition` props name. */
@@ -136,6 +146,6 @@ export const motion: MotionImpl = {
   applyMotion,
   applyTransition,
   patchTransition,
-  playsOut: (el) => exitOf(el) !== undefined,
+  settle: settleWithin,
   leave,
 };

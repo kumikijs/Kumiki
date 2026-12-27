@@ -264,3 +264,239 @@ app A caps=[] routes={"/" -> Page} init=[]`,
   await settle(page);
   await expect(page.getByText("Sure?")).toHaveCount(0);
 });
+
+/** The page `App` with the `slot`s, tiles and reducers of `defs`, and a button for each of `buttons`. */
+const program = (children: string, defs: string, buttons: Record<string, string>): string =>
+  [
+    defs,
+    ...Object.entries(buttons).flatMap(([name, does]) => [
+      `tile ${name} = button(text="${name}")`,
+      `reducer on${name} on=ui.click(${name}) do= ${does}`,
+    ]),
+    `tile App = column(row(${Object.keys(buttons).join(", ")}), ${children})`,
+    'app A caps=[nav.push] routes={"/" -> App} init=[]',
+  ].join("\n");
+
+/** Presses the button and lets what the render starts run on. */
+const press = (page: Page, name: string) => page.getByRole("button", { name }).click();
+
+/** The opacity of the leaving tile, read while the page is held at that moment. */
+const leavingOpacity = (page: Page) =>
+  leaving(page).evaluate((el) => Number(getComputedStyle(el).opacity));
+
+const SLOW = 'transition: "fade", transition-duration: "slow"';
+const PULSE = `motion Pulse = {keyframes: {from: {scale: 1}, to: {scale: 1.2}}, duration: 200, iteration: "infinite", direction: "alternate"}`;
+
+test("a tile with an endless motion under its transition leaves in the transition's time", async ({
+  page,
+}) => {
+  await open(
+    page,
+    program(
+      `when(shown, box(text("p")) {motion: "Pulse", ${SLOW}, id: "p"})`,
+      `${PULSE}\nslot shown : Bool = true`,
+      { Hide: "shown := false" },
+    ),
+  );
+  await expect(page.locator("#p")).toHaveCSS("animation-name", "kumiki-motion-Pulse, kumiki-fade");
+  await page.waitForTimeout(1200);
+  await press(page, "Hide");
+  await expect(leaving(page)).toHaveCount(1);
+  await expect(leaving(page)).toHaveCount(0, { timeout: 1000 });
+});
+
+test("a spinner spins on under its transition", async ({ page }) => {
+  await open(
+    page,
+    program(`when(shown, spinner() {${SLOW}, id: "s"})`, "slot shown : Bool = true", {
+      Hide: "shown := false",
+    }),
+  );
+  await expect(page.locator("#s")).toHaveCSS("animation-name", "kumiki-spin, kumiki-fade");
+  await expect(page.locator("#s")).toHaveCSS("animation-iteration-count", "infinite, 1");
+  await page.waitForTimeout(700);
+  await press(page, "Hide");
+  await expect(leaving(page)).toHaveCount(0, { timeout: 1000 });
+});
+
+for (const [name, children, defs] of [
+  [
+    "a row of a `for` that switches to another builtin",
+    `list(for x in xs if wide then card(text(x)) {${SLOW}} else row(text(x)) {${SLOW}})`,
+    "",
+  ],
+  [
+    "a row of a `for` that switches between two of one builtin",
+    `list(for x in xs if wide then card(text(x)) {${SLOW}} else card(text(x)) {${SLOW}})`,
+    "",
+  ],
+  [
+    "a tile whose own `if` switches between two builtins",
+    `Panel() {${SLOW}}, text("end")`,
+    `tile Panel = if wide then row(text("a")) else column(text("a"))`,
+  ],
+] as const) {
+  test(`${name} plays out`, async ({ page }) => {
+    await open(
+      page,
+      program(children, `slot wide : Bool = true\nslot xs : List(Text) = ["a"]\n${defs}`, {
+        Switch: "wide := not wide",
+      }),
+    );
+    await settle(page);
+    await pressAndHold(page, "Switch", 100);
+    await expect(leaving(page)).toHaveText("a");
+    expect(await leavingOpacity(page)).toBeGreaterThan(0.5);
+    await settle(page);
+    await expect(page.getByText("a", { exact: true })).toHaveCount(1);
+  });
+}
+
+test("a radio in a form that leaves unchecks none in what takes its place", async ({ page }) => {
+  const radio = `radio(group="size", bind=size, value="s") {label: "Small"}`;
+  await open(
+    page,
+    program(
+      `if editing then form(${radio}) {${SLOW}} else row(${radio})`,
+      `slot editing : Bool = true\nslot size : Text = "s"`,
+      { Done: "editing := false" },
+    ),
+  );
+  await settle(page);
+  await pressAndHold(page, "Done", 100);
+  await expect(page.locator("input[type=radio]:not([inert] *)")).toBeChecked();
+  await expect(leaving(page).locator("input")).toBeChecked();
+});
+
+test("the only child of a container that comes back goes on from what it still showed", async ({
+  page,
+}) => {
+  await open(
+    page,
+    program(`box(when(shown, text("only") {${SLOW}, id: "only"}))`, "slot shown : Bool = true", {
+      Toggle: "shown := not shown",
+    }),
+  );
+  await settle(page);
+  await pressAndHold(page, "Toggle", 300);
+  const opacity = await leavingOpacity(page);
+  await pressAndHold(page, "Toggle");
+  await expect(page.getByText("only")).toHaveCount(1);
+  expect(await opacityOf(page, "#only")).toBeCloseTo(opacity, 1);
+});
+
+test("the page in a `route-outlet` leaves as its parent's route comes back", async ({ page }) => {
+  await open(
+    page,
+    `reducer go on=ui.click(Go) do= emit navigate({path: "/settings/profile"})
+reducer up on=ui.click(Up) do= emit navigate({path: "/settings"})
+tile Go = button(text="Go")
+tile Up = button(text="Up")
+tile Home = page(Go)
+tile Profile = page(text("profile")) {${SLOW}}
+tile Shell = column(Up, box(route-outlet()) {id: "outlet"})
+tile Settings
+    sub-routes = {"/settings/profile" -> Profile}
+    = Shell()
+app A caps=[nav.push] routes={"/" -> Home, "/settings" -> Shell, "/settings/*" -> Settings} init=[]`,
+  );
+  await press(page, "Go");
+  await expect(page.locator("#outlet")).toHaveText("profile");
+  await settle(page);
+  await pressAndHold(page, "Up", 100);
+  await expect(leaving(page)).toHaveText("profile");
+  await settle(page);
+  await expect(page.locator("#outlet")).toBeEmpty();
+});
+
+test("a row moved in its list stays as it was drawn", async ({ page }) => {
+  await open(
+    page,
+    program(
+      `list(for x in xs list-item(text(x)) {${SLOW}}) {id: "rows"}`,
+      `slot xs : List(Text) = ["a", "b", "c"]`,
+      { Sort: 'xs := ["c", "a", "b"]' },
+    ),
+  );
+  await settle(page);
+  await pressAndHold(page, "Sort");
+  const rows = page.locator("#rows > li");
+  await expect(rows).toHaveText(["c", "a", "b"]);
+  const shown = await rows.evaluateAll((all) => all.map((el) => getComputedStyle(el).opacity));
+  expect(shown).toEqual(["1", "1", "1"]);
+});
+
+test("the layer under one that leaves takes its place at once", async ({ page }) => {
+  await open(
+    page,
+    program(
+      `overlay(when(shown, box(text("under")) {${SLOW}, h: 200}), box(text("main")) {id: "main"}) {id: "o"}`,
+      "slot shown : Bool = true",
+      { Hide: "shown := false" },
+    ),
+  );
+  await settle(page);
+  await pressAndHold(page, "Hide", 100);
+  await expect(leaving(page)).toHaveText("under");
+  const top = (selector: string) =>
+    page.locator(selector).evaluate((el: HTMLElement) => el.offsetTop);
+  expect(await top("#main")).toBe(0);
+  await settle(page);
+  expect(await top("#main")).toBe(0);
+});
+
+test("a tile drawn inline slides as a box does", async ({ page }) => {
+  await open(
+    page,
+    program(
+      `box(when(shown, text("t") {transition: "slide-up", transition-duration: "slow", id: "t"}))`,
+      "slot shown : Bool = false",
+      { Show: "shown := true" },
+    ),
+  );
+  await pressAndHold(page, "Show");
+  const top = () => page.locator("#t").evaluate((el) => el.getBoundingClientRect().top);
+  const from = await top();
+  await settle(page);
+  expect(from - (await top())).toBeCloseTo(8, 0);
+});
+
+test("a page left for one with no transition is there once when it is back", async ({ page }) => {
+  await open(
+    page,
+    `reducer go on=ui.click(Go) do= emit navigate({path: "/about"})
+reducer back on=ui.click(Back) do= emit navigate({path: "/"})
+tile Go = button(text="Go")
+tile Back = button(text="Back")
+tile Home = page(Go, text("home")) {${SLOW}, id: "home"}
+tile About = page(Back, text("about"))
+app A caps=[nav.push] routes={"/" -> Home, "/about" -> About} init=[]`,
+  );
+  await settle(page);
+  await pressAndHold(page, "Go", 300);
+  const opacity = await leavingOpacity(page);
+  await pressAndHold(page, "Back");
+  await expect(page.getByText("home")).toHaveCount(1);
+  expect(await opacityOf(page, "#home")).toBeCloseTo(opacity, 1);
+});
+
+test("typing goes on in the control that takes the place of one that leaves", async ({ page }) => {
+  await open(
+    page,
+    `slot long : Bool = false
+slot typed : Text = ""
+reducer on1 on=ui.input(Short) do= 
+    typed := $event.value
+    long := $event.value.length > 2
+tile Short = input(value=typed, aria-label="Short")
+tile Long = input(value=typed, aria-label="Long")
+tile Page = column(if long then box(Long) else card(Short) {${SLOW}})
+app A caps=[] routes={"/" -> Page} init=[]`,
+  );
+  await settle(page);
+  await page.getByLabel("Short").focus();
+  await page.keyboard.type("abc");
+  await expect(leaving(page)).toHaveCount(1);
+  await expect(page.getByLabel("Long")).toBeFocused();
+  await expect(page.getByLabel("Long")).toHaveValue("abc");
+});

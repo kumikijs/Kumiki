@@ -329,8 +329,9 @@ type TileNode = (/* … kind variants … */) & {
   the renderer itself did the placing; and the renderer's non-child interior
   (a `details`' `<summary>`, a surface's content wrapper and title) is rebuilt
   along with the children.
-  A list whose last children play a transition out is the exception: they have to
-  stay in the parent meanwhile, so the keyed pass takes them out of it.
+  Children that play a transition out ([Style §4.9](./style.md#_4-9-animation))
+  stay in the parent meanwhile: the fresh interior is moved in around them, and
+  what the renderer draws for a parent with no children comes after them.
   This is the "empty state → first item" transition — an empty todo list, a
   result set before the first query, an empty cart — and it only reaches this
   path when the container's children are **only** the loop. A `for` sharing a
@@ -551,9 +552,9 @@ type TileNode = (/* … kind variants … */) & {
    joins the position to it: `App.0.2`.
 6. **A call with a `transition`**, its own or one the tile it calls writes on its
    root, carries which written call it is, as `_at` in its props. The branches of
-   an `if` or a `match` have one place between them, and `_at` tells the tile of
-   one from that of another, so the one leaves as the other comes in
-   ([Style §4.9](./style.md#_4-9-animation)). Where a call and the tile it calls
+   an `if` or a `match` have one place between them, or one key in a row of a
+   `for`, and `_at` tells the tile of one from that of another, so the one leaves
+   as the other comes in ([Style §4.9](./style.md#_4-9-animation)). Where a call and the tile it calls
    each have one, `_at` names both.
 
 **Runtime consumption.** The reconciler in `packages/runtime/src/core/reconcile.ts`

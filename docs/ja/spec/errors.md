@@ -2046,6 +2046,24 @@ keyframe ストップが閉じたアニメ可能集合（`opacity`, `translate-x
 
 **修正**：`keyframes: {from: {…}, to: {…}}` を与える。
 
+### W0227 `transition-without-key` (warning)
+
+`for` の行が `transition` を持ち、並び順でしか見分けられない。
+
+> `The rows of this "for" have a transition and no key, so they are told apart by their order: whichever is removed, the last one plays out. Give the row a key of its own, such as {key: <bind>.id.show} (see docs/spec/style.md)`
+
+```kumiki
+tile Todos = column(for t in todos card(text(t.title)) {transition: "fade"})
+```
+
+ループは、要素が示す文字から各行の key を作る（[ランタイム §10.3.10](./runtime.md#_10-3-10-安定タイル-identity)）。レコード・`Map`・`Set`・variant のペイロードは何も示さないので、そこだけが違う行は「1 番目」「2 番目」「3 番目」としか見分けられない。3 行のうち先頭を消すと、残る 2 行が前から 2 つの要素を使う。文字は上に詰まり、フェードアウトするのは 3 番目の要素になる（[Style §4.9](./style.md#_4-9-アニメーション)）。
+
+報告は `for` の位置で行う。対象は行そのものが `transition` を持つ場合で、`for` が描く呼び出し、そこに書いた `when`・`if`・`match` の分岐、呼び出したユーザータイルのルートのいずれかである。`Text`・`Int`・ペイロードの無い variant のように、自分のすべてを示す要素に key は要らない。`for` に直接書いたリストは、行が消えることがないので報告しない。
+
+警告なのは、transition が終われば行は正しく表示されるからである。
+
+**修正**：要素と一緒に動く key を行に与える：`{key: t.id.show, transition: "fade"}`。
+
 ## E06xx — reducer の書き込み規則
 
 ### E0601 `duplicate-write`

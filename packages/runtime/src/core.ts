@@ -11,7 +11,7 @@ export { collectThrows, rethrowCollected } from "./core/collect-throws.ts";
 export { emitId } from "./core/emit-id.ts";
 export { type EnvScopeOutcome, type EnvScopeReport, newId, readEnv } from "./core/env.ts";
 export { initEmitOf } from "./core/initial.ts";
-export { type ChildSeats, reconcileKeyed, seatChildren } from "./core/keyed-children.ts";
+export { reconcileKeyed } from "./core/keyed-children.ts";
 export { mountCore } from "./core/mount.ts";
 export { overridableInvoke } from "./core/overridable-invoke.ts";
 export {
@@ -52,6 +52,7 @@ export {
   resolveApp,
   warnUnresolvedEvent,
 } from "./core/rendering.ts";
+export { type ChildSeats, LEAVING, seatChildren } from "./core/seats.ts";
 export { shownResult } from "./core/shown-result.ts";
 export { showReportedValue } from "./core/shown-value.ts";
 export {

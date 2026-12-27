@@ -7,12 +7,14 @@ import { freshRoot } from "./helpers/dom.ts";
 /** A CSS animation as far as a leaving tile drives one, which `end` runs to its end. */
 class FakeAnimation {
   readonly animationName: string;
-  currentTime = 300;
+  readonly effect: { readonly target: Element };
+  currentTime: number | null = 300;
   reversed = false;
   readonly finished: Promise<void>;
   end!: () => void;
   cancel!: () => void;
-  constructor(animationName: string) {
+  constructor(target: Element, animationName: string) {
+    this.effect = { target };
     this.animationName = animationName;
     this.finished = new Promise((resolve, reject) => {
       this.end = resolve;
@@ -32,11 +34,12 @@ beforeEach(() => {
   root = freshRoot();
   animations = new Map();
   HTMLElement.prototype.getAnimations = function (this: HTMLElement) {
-    const name = [...this.classList].find((c) => /^kumiki-anim-(fade|slide)/.test(c));
-    if (!name) return [];
-    const known = animations.get(this) ?? new FakeAnimation(name.replace("-anim", ""));
-    animations.set(this, known);
-    return [known as unknown as Animation];
+    return [...this.querySelectorAll(".kumiki-anim")].map((el) => {
+      const name = [...el.classList].find((c) => /^kumiki-anim-(fade|slide)/.test(c)) ?? "";
+      const known = animations.get(el) ?? new FakeAnimation(el, name.replace("-anim", ""));
+      animations.set(el, known);
+      return known as unknown as Animation;
+    });
   };
 });
 afterEach(() => {
@@ -106,7 +109,7 @@ describe("a tile with a transition that is no longer rendered", () => {
     const { app, el } = column(() =>
       shown ? [{ kind: "text", text: "a", key: "a", props: FADE }] : [],
     );
-    const [animation] = (el.firstElementChild as HTMLElement).getAnimations();
+    const [animation] = el.getAnimations();
     (animation as Animation).currentTime = 0;
     shown = false;
     app._rerender();
@@ -127,6 +130,64 @@ describe("a tile with a transition that is no longer rendered", () => {
     expect([...el.children].map((c) => c.textContent)).toEqual(["a", "b"]);
     expect(el.firstElementChild).not.toBe(first);
     expect(animationOf(el.firstElementChild as HTMLElement).currentTime).toBe(120);
+  });
+
+  it("starts from nothing shown where the one that left is off the page already", () => {
+    let ids = ["a", "b"];
+    const { app, el } = column(() =>
+      ids.map((id) => ({ kind: "text", text: id, key: id, props: FADE })),
+    );
+    const first = el.firstElementChild as HTMLElement;
+    ids = ["b"];
+    app._rerender();
+    first.remove();
+    animationOf(first).currentTime = null;
+    ids = ["a", "b"];
+    app._rerender();
+    expect([...el.children].map((c) => c.textContent)).toEqual(["a", "b"]);
+    expect(animationOf(el.firstElementChild as HTMLElement).currentTime).toBe(300);
+  });
+
+  it.each<[string, TileNode, TileNode]>([
+    [
+      "another kind under its key",
+      { kind: "box", key: "a", props: FADE, children: [] },
+      { kind: "text", key: "a", text: "new", props: FADE },
+    ],
+    [
+      "the other branch of an `if` under its key",
+      { kind: "text", key: "a", text: "old", props: { ...FADE, _at: "Page.1" } },
+      { kind: "text", key: "a", text: "new", props: { ...FADE, _at: "Page.2" } },
+    ],
+  ])("plays out beside %s", (_, before, after) => {
+    let node = before;
+    const { app, el } = column(() => [node]);
+    const first = el.firstElementChild as HTMLElement;
+    node = after;
+    app._rerender();
+    expect(el.children).toHaveLength(2);
+    expect(el.children[0]).toBe(first);
+    expect(animationOf(first).reversed).toBe(true);
+    expect(el.children[1]?.textContent).toBe("new");
+  });
+
+  it("is there once when it takes the place back from one that has nothing to play out", () => {
+    let home = true;
+    const app = appOf(() =>
+      home
+        ? { kind: "text", text: "home", props: { ...FADE, _at: "App.1" } }
+        : { kind: "text", text: "about", props: { _at: "App.2" } },
+    );
+    mount(app, root);
+    const first = root.firstElementChild as HTMLElement;
+    home = false;
+    app._rerender?.();
+    expect([...root.children].map((c) => c.textContent)).toEqual(["home", "about"]);
+    animationOf(first).currentTime = 120;
+    home = true;
+    app._rerender?.();
+    expect([...root.children].map((c) => c.textContent)).toEqual(["home"]);
+    expect(animationOf(root.firstElementChild as HTMLElement).currentTime).toBe(120);
   });
 
   it("takes its controls out of their form, and its radios out of their group", () => {
@@ -152,7 +213,128 @@ describe("a tile with a transition that is no longer rendered", () => {
   });
 });
 
+describe("a parent whose last child leaves", () => {
+  const fading = (text: string, key: string): TileNode => ({
+    kind: "text",
+    text,
+    key,
+    props: FADE,
+  });
+  const texts = (el: Element) => [...el.childNodes].map((c) => c.textContent);
+
+  it("takes it back while it is leaving, from the time it had reached", () => {
+    let shown = true;
+    const { app, el } = column(() => (shown ? [fading("a", "a")] : []));
+    const first = el.firstElementChild as HTMLElement;
+    shown = false;
+    app._rerender();
+    animationOf(first).currentTime = 120;
+    shown = true;
+    app._rerender();
+    expect(texts(el)).toEqual(["a"]);
+    expect(animationOf(el.firstElementChild as HTMLElement).currentTime).toBe(120);
+  });
+
+  it("keeps the one leaving while another comes in, and while the last one goes at once", () => {
+    let children = [fading("a", "a"), { kind: "text", text: "b", key: "b" } as TileNode];
+    const { app, el } = column(() => children);
+    children = children.slice(1);
+    app._rerender();
+    children = [];
+    app._rerender();
+    expect(texts(el)).toEqual(["a"]);
+    children = [{ kind: "text", text: "c", key: "c" }];
+    app._rerender();
+    expect(texts(el)).toEqual(["a", "c"]);
+  });
+
+  it("needs nothing to tell it by, as the page in a `route-outlet` has nothing", () => {
+    let children: TileNode[] = [{ kind: "text", text: "page", props: FADE }];
+    const reported: string[] = [];
+    const app = appOf(() => ({ kind: "column", children }));
+    mount(app, root, { onDiagnostic: (d) => reported.push(d.kind) });
+    children = [];
+    app._rerender?.();
+    expect(texts(root.firstElementChild as HTMLElement)).toEqual(["page"]);
+    expect(reported).toEqual([]);
+  });
+
+  it("shows what its renderer draws for no children, after the one leaving", () => {
+    let children = [fading("a", "a")];
+    const app = appOf(() => ({ kind: "list", children }));
+    mount(app, root, {
+      tiles: {
+        list: (node, ctx) => {
+          const ul = document.createElement("ul");
+          for (const child of node.children) ul.append(ctx.render(child));
+          if (node.children.length === 0) ul.append("No items");
+          return ul;
+        },
+      },
+    });
+    const el = root.firstElementChild as HTMLElement;
+    children = [];
+    app._rerender?.();
+    expect(texts(el)).toEqual(["a", "No items"]);
+    children = [fading("a", "a")];
+    app._rerender?.();
+    expect(texts(el)).toEqual(["a"]);
+  });
+
+  it("keeps the title of a `modal` first", () => {
+    let children = [fading("a", "a")];
+    const app = appOf(() => ({ kind: "modal", title: "Sure?", children }));
+    mount(app, root);
+    const inner = root.firstElementChild?.firstElementChild as HTMLElement;
+    children = [];
+    app._rerender?.();
+    expect(texts(inner)).toEqual(["Sure?", "a"]);
+    children = [fading("b", "b")];
+    app._rerender?.();
+    expect(texts(inner)).toEqual(["Sure?", "a", "b"]);
+  });
+});
+
+describe("the focus beside a tile that is leaving", () => {
+  const field = (id: string): TileNode => ({
+    kind: "input",
+    value: "",
+    props: { id },
+  });
+
+  it("goes to the control that stands where the focused one stood", () => {
+    let old = true;
+    const { app, el } = column(() => [
+      old
+        ? { kind: "card", key: "a", props: FADE, children: [field("old")] }
+        : { kind: "box", key: "a", children: [field("new")] },
+    ]);
+    el.querySelector("input")?.focus();
+    old = false;
+    app._rerender();
+    expect(document.activeElement?.id).toBe("new");
+    expect(el.querySelectorAll("input")).toHaveLength(2);
+  });
+});
+
 describe("a transition on a tile already on the page", () => {
+  it("does not play again in a row that is moved, nor does what the row holds", () => {
+    let ids = ["a", "b", "c"];
+    const { app, el } = column(() =>
+      ids.map((id) => ({
+        kind: "box",
+        key: id,
+        props: FADE,
+        children: [{ kind: "text", text: id, props: FADE }],
+      })),
+    );
+    ids = ["c", "a", "b"];
+    app._rerender();
+    const settled = [...el.querySelectorAll("[data-kumiki-settled]")].map((c) => c.textContent);
+    expect([...el.children].map((c) => c.textContent)).toEqual(ids);
+    expect(settled).toEqual(["c", "c"]);
+  });
+
   it("changes with the tile and does not play in again", () => {
     let props: Record<string, unknown> = { transition: "fade", transition_duration: "slow" };
     const app = appOf(() => ({ kind: "text", text: "a", props }));

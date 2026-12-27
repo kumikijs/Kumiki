@@ -412,13 +412,13 @@ export type MotionImpl = {
     before: TileProps | undefined,
     after: TileProps | undefined,
   ): void;
-  /** Whether `el` has a transition to play out before it goes. */
-  playsOut(el: HTMLElement): boolean;
+  /** Keeps what is animated in `seat` from playing again, as moving it in the page would have it. */
+  settle(seat: HTMLElement): void;
   /**
-   * Called before a render changes `host`: which of the tiles in it that are `gone` stay until
-   * their transition has played out. `entering` is whether others come in the same render.
+   * Called before a render changes `host`: the tiles in it that are `gone` stay until their
+   * transition has played out. `replaced` is whether something takes a place in the same render.
    */
-  leave(host: Element, gone: readonly SeatedTile[], entering: boolean): LeavingTiles;
+  leave(host: Element, gone: readonly SeatedTile[], replaced: boolean): LeavingTiles;
 };
 
 /** A tile's element, and what stands in the parent for it: the same one, or a wrapper. */
@@ -430,10 +430,13 @@ export type SeatedTile = {
 };
 
 export type LeavingTiles = {
-  /** Whether `seat` is one that stays. */
-  holds(seat: HTMLElement): boolean;
-  /** Plays them out, once the tiles that `entered` are in place. */
-  play(entered: readonly SeatedTile[]): void;
+  /** Whether `node` stands for a tile that plays out, since this render or an earlier one. */
+  holds(node: Node): boolean;
+  /**
+   * Plays them out, once the tiles that `entered` are in place. One that stood where a node `taking`
+   * a place now does is drawn over it.
+   */
+  play(entered: readonly SeatedTile[], taking: readonly Node[]): void;
 };
 
 export type ThemingImpl = {
