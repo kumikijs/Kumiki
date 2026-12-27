@@ -1,5 +1,48 @@
 # @kumikijs/mcp
 
+## 0.15.0
+
+### Minor Changes
+
+- A program can be split across files: a directory whose name ends in `.kumiki` is one program, made of every `.kumiki` file in it. ([756eef1](https://github.com/kumikijs/Kumiki/commit/756eef120ac920d958d6b29e7d1e026cf37e1102))
+- A scenario step can assert `boundaryFired`, whether an `error-boundary` caught a panic since the previous step. ([97db443](https://github.com/kumikijs/Kumiki/commit/97db4439306141031e70fe7d8085887589fa24b7))
+- New `kumiki skills` (list, or `get author | debug | iterate`), `kumiki explain <code>` and `kumiki spec [doc]` print the agent skills, a diagnostic's entry and the spec this CLI ships with; the MCP server answers the same as `kumiki_skills_list`, `kumiki_skills_get` and `kumiki_explain`, and its spec tools now work from an installed package and list documents by bare name. ([1b1ef30](https://github.com/kumikijs/Kumiki/commit/1b1ef30be7a0b226cc7f2448963b4c9302f9bdce))
+- `kumiki remove` and the `kumiki_remove` tool take several names and remove them as one op, so definitions that reference each other can go together without `--cascade`. ([543164b](https://github.com/kumikijs/Kumiki/commit/543164bb4ea08d8266b8c4aa58fe71d6734636fc))
+- Every command, the MCP tools and the Vite plugin say which `kumiki.caps.json` was read when a capability is unknown (`E0302`), and warn when a program passes only through one outside any project (`W0225`). ([b48eb99](https://github.com/kumikijs/Kumiki/commit/b48eb992a3355dbd4486a2827f2d4c30715598b9))
+
+### Patch Changes
+
+- A body can state a tile's clauses and a type's parameters, and `replace` keeps the ones it does not state ([2b6c1a4](https://github.com/kumikijs/Kumiki/commit/2b6c1a43adc08fb995c76b43f6b4e4fafd03c816))
+- `--strict-a11y` now reports a control that no label and no `aria-label` names (E0706). ([97c95ed](https://github.com/kumikijs/Kumiki/commit/97c95ed83fb9909d13db5a3a98c44b2f1e843fe8))
+- The AI-editing verbs and MCP tools take a definition from its first token to its last, so an edit no longer deletes another definition on its line or cuts off a string whose line starts with `#` ([ed239ef](https://github.com/kumikijs/Kumiki/commit/ed239efcf973b6cb2c3fb3d2051d7ad3b3ce95fe))
+- A diagnostic printed as text names its severity ([a184bd1](https://github.com/kumikijs/Kumiki/commit/a184bd13e58cd09efa28e4932eee7022ff6b3acb))
+- `kumiki test --watch` and MCP `kumiki_test` no longer report another file's tests for a file that has none ([edf8ed1](https://github.com/kumikijs/Kumiki/commit/edf8ed164571784694181455c22719c9831247f8))
+- An ownership lock covers the repairs `fix` writes ([6aee0c4](https://github.com/kumikijs/Kumiki/commit/6aee0c4ffc9ca7e5a3d2cc598452c851637cc28a))
+- A command refuses a lock file that is not in the shape `lock` writes, naming the file and what is wrong with it, instead of misreading it ([3caeafa](https://github.com/kumikijs/Kumiki/commit/3caeafaef0b4b8635164f0e3630f9a997e59199e))
+- The MCP tools use the `capabilities` a call passes, where one with a `path` used to ignore them for the nearest `kumiki.caps.json`. ([0ac92c4](https://github.com/kumikijs/Kumiki/commit/0ac92c49cdf23c86cbc06e4eceffccaf1a4ed393))
+- Fail a `{submit}` step whose form held the submit back ([a1ea855](https://github.com/kumikijs/Kumiki/commit/a1ea85596eece0a1a171f1415921c415c458d9de))
+- A failing test's report, a scenario's `state` failure line and the MCP scenario tool's final state write a `Bytes` as its base64 text and a non-finite `Float` as `NaN`, `Infinity` or `-Infinity`, where they used to print an object of byte indexes and `null`, and a scenario's `state` expects a `Bytes` as that same base64 text. ([c519525](https://github.com/kumikijs/Kumiki/commit/c51952513b7fadf5039f39ebfbca4fda39c665c7))
+- A test whose body throws fails on its own, and the rest of the file still reports ([4c52871](https://github.com/kumikijs/Kumiki/commit/4c52871f7fb4fd3f24df490f7a642584151a9306))
+- Refuse to repair a misspelt name that two names are equally close to ([afcdbba](https://github.com/kumikijs/Kumiki/commit/afcdbba806d9279c02a2e8f41a54ba6729f59ae8))
+- A torn last line in the op log no longer blocks every write verb ([e042e76](https://github.com/kumikijs/Kumiki/commit/e042e76e0cc7e25734fbe7e6ba1da24ee5e615ca))
+- `lock` and `unlock` refuse a `.kumiki` file that does not exist, and every verb names the missing path ([9a6e2e5](https://github.com/kumikijs/Kumiki/commit/9a6e2e58c0fa51edfc913cc75fac087f61fc496c))
+- A scenario step reports what the app throws while its action runs as an `error:`, so `action failed:` now always means the action never ran. ([888e8b0](https://github.com/kumikijs/Kumiki/commit/888e8b0c112415fa15f6a7c4007e6766005238da))
+- `kumiki add`, `replace`, `edit`, `patch apply` and `patch revert` refuse a write that would change what a name in another definition reads, such as adding a `fn random` or a `type Email` to a file that uses the built-in `random()` or the standard `Email`. ([b5194d4](https://github.com/kumikijs/Kumiki/commit/b5194d48f67b4a4c571024a2ad11a3850c98b7e2))
+- `addDef`, `replaceDef`, `editDef`, `renameDef` and `removeDef` from `@kumikijs/cli` each return the `EditReport` of the edit they made. ([f000f0c](https://github.com/kumikijs/Kumiki/commit/f000f0c869ca7b98ab0f2cc776cd44f50265a150))
+- An MCP tool's JSON diagnostic now keeps the field `kumiki fix` decides its repair by (`unrendered`, `accessor`, `endedScope`, `laterScope`), so a client no longer has to match the message's wording to tell which repair applies. ([bf7742f](https://github.com/kumikijs/Kumiki/commit/bf7742f4f7d76784ca635a9307b21e5db5467eb9))
+- A tag no union declares, written where a type that is not a union is expected (`n := Nope` into an `Int` slot), is now E0116 `undef-variant` with its did-you-mean, as it already is where no type is declared, instead of an E0201 (E0202 as an `emit` argument) that named the type and offered no suggestion. ([8b20ac7](https://github.com/kumikijs/Kumiki/commit/8b20ac7d8b9a2c791ef60b192a97db600c987ae0))
+- `kumiki_build` and `kumiki_auto_patch` report the warnings the compile found ([c4d405e](https://github.com/kumikijs/Kumiki/commit/c4d405e9f929bf0fcc89a81bf26fb534c54ea477))
+- Every diagnostic an MCP tool returns as JSON states its `severity` ([ff5f604](https://github.com/kumikijs/Kumiki/commit/ff5f604dacb465cab6dcac99bc7b7be9b492fe36))
+- `kumiki fix --apply` repairs E0001 and E0301 in the app's own `routes` and `caps`, and no longer breaks the file doing it. ([39f1811](https://github.com/kumikijs/Kumiki/commit/39f1811b3a448351778cc3c4a9cb80a067331561))
+- `kumiki fix` renames a misspelled section of a test's `given` or `expect` (`E0714`) to the one its message suggests. ([5551acb](https://github.com/kumikijs/Kumiki/commit/5551acb9dc4ec41ff7babcf65e69d953c11d5e30))
+- `kumiki_remove` says a cascade takes the definitions that reference the target ([f72685e](https://github.com/kumikijs/Kumiki/commit/f72685efdbc9bdf171d4dedc7646e9d3a003004a))
+- `kumiki_test`, `kumiki_smoke`, `kumiki_run_scenario` and `kumiki_auto_patch` calls made in parallel each report the program they were given, instead of the one that loaded last, and a call the client cancels does not hold up the others. ([4fb1206](https://github.com/kumikijs/Kumiki/commit/4fb120634930ba8fc8048b1266fbaed6f504422d))
+- `kumiki remove effect.navigate` deletes a declaration that restates a standard effect and leaves its uses to the built-in, where it was refused and `--cascade` deleted every reducer that emits it. ([562fff7](https://github.com/kumikijs/Kumiki/commit/562fff7846a36636127f6f0a74c8f94ea85eef8d))
+- `kumiki smoke`, `kumiki run`, `kumiki test` and their MCP tools report the warnings of the compile they run ([e77bc29](https://github.com/kumikijs/Kumiki/commit/e77bc29e08b6f0dbcd0340b9948174ae06cab171))
+- `kumiki patch revert` can undo ops in reverse order across a `remove`: once the remove is undone, the ops made before it can be too. ([45cc551](https://github.com/kumikijs/Kumiki/commit/45cc55135da409203be9e4925bafd3b744441aa1))
+- `view --with-deps` of a name that is not defined fails, as `view` does ([fece387](https://github.com/kumikijs/Kumiki/commit/fece3871fd2110a882ee07cf2dc6afea724651de))
+- A write verb that stalls for over 2 seconds while it takes a file's write lock no longer runs beside the writer that took the lock over, where one of the two edits could be lost. ([62c2710](https://github.com/kumikijs/Kumiki/commit/62c2710554c0c6c61e1ee688fe8529b2bc0ee4d9))
+
 ## 0.6.0
 
 ### Minor Changes

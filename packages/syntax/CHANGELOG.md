@@ -1,5 +1,9 @@
 # @kumikijs/syntax
 
+## 0.15.0
+
+No changes in this release.
+
 ## 0.3.1
 
 ### Patch Changes
