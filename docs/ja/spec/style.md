@@ -496,3 +496,5 @@ app TodoApp
         favicon: "/favicon.ico"
     }
 ```
+
+自身の `title` を持つ `page` は、表示されている間その名前を文書に付ける（[標準ライブラリ §2.3.1](./stdlib.md#_2-3-1-構造要素)）。

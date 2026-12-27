@@ -9,6 +9,7 @@ import {
   liveApp,
   reconcileId,
   setHandlers,
+  setStringAttr,
   tileId,
   valueKey,
   writeBind,
@@ -79,8 +80,7 @@ export const radioPatcher: TilePatcher<"radio"> = (el, _oldNode, newNode) => {
   reconcileId(wrap, newNode);
   const inp = wrap.firstElementChild as HTMLInputElement | null;
   if (inp) {
-    const nextName = newNode.group ? String(newNode.group) : "";
-    if (inp.name !== nextName) inp.name = nextName;
+    setStringAttr(inp, "name", newNode.group ? String(newNode.group) : undefined);
     const nextChecked = !!newNode.selected;
     if (inp.checked !== nextChecked) inp.checked = nextChecked;
     if (newNode.bind) bindDataset(inp, newNode.bind, newNode.bindPath);

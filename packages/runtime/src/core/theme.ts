@@ -40,6 +40,7 @@ const FLEX_JUSTIFY: Record<string, string> = {
   center: "center",
   between: "space-between",
   around: "space-around",
+  evenly: "space-evenly",
 };
 
 /** The CSS value of a token name, or what is no token's name as it is written. */

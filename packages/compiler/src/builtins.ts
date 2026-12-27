@@ -246,6 +246,7 @@ export const CORE_PARTS = {
   listenPageEvents: "page-events",
   theming: "core",
   applyAppMeta: "core",
+  titlePages: "core",
   reportRejectedBatch: "core",
   reconcileKeyed: "core",
 } as const;

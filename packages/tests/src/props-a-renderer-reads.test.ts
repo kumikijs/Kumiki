@@ -66,15 +66,6 @@ const HANDED = new Set([...HANDLERS, "onClose", "el", "-tile", "data-*"]);
 // Codegen lifts a `key` out of the props and writes an `aria-label` into the `aria` map.
 const LIFTED = ["key", "aria-label"];
 
-/** The props the spec gives one kind that its renderer does not read. One it starts to read leaves. */
-const UNREAD: Record<string, readonly string[]> = {
-  page: ["title"],
-  scroll: ["direction", "max-height"],
-  button: ["readonly"],
-  select: ["readonly"],
-  skeleton: ["kind"],
-};
-
 /** The states that are no more than a style, which codegen names with a `:`. */
 const STATES = ["hover", "focus", "active", "checked"];
 /** The states a control has a prop of its own for as well. */
@@ -82,11 +73,11 @@ const BOOL_STATES = ["disabled", "selected"];
 
 describe("the props a renderer reads off its element's props", () => {
   it.each([...BUILTIN_TILES])("are the ones the compiler takes on a %s", (kind) => {
-    const gaps = new Set([...LIFTED, ...STATES, ...(UNREAD[kind] ?? [])]);
+    const gaps = [...LIFTED, ...STATES];
     const taken = new Set([...COMMON_PROPS, ...ownBuiltinProps(kind, "props")]);
     const read = readsOf(kind);
     expect(read.filter((name) => !name.startsWith(":")).sort()).toEqual(
-      [...taken].filter((prop) => !gaps.has(prop)).sort(),
+      [...taken].filter((prop) => !gaps.includes(prop)).sort(),
     );
     expect(read.filter((name) => name.startsWith(":")).sort()).toEqual(
       [...STATES, ...BOOL_STATES].map((state) => `:${state}`).sort(),

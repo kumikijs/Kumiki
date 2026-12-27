@@ -44,7 +44,7 @@ export const textareaTile: TileRenderer<"textarea"> = (node) => {
 
 export const textareaPatcher: TilePatcher<"textarea"> = (el, _oldNode, newNode) => {
   const ta = el as HTMLTextAreaElement;
-  if (typeof newNode.rows === "number" && ta.rows !== newNode.rows) ta.rows = newNode.rows;
+  setStringAttr(ta, "rows", newNode.rows ? String(newNode.rows) : undefined);
   setStringAttr(ta, "placeholder", newNode.placeholder);
   reconcileId(ta, newNode);
   if (newNode.bind) bindDataset(ta, newNode.bind, newNode.bindPath);

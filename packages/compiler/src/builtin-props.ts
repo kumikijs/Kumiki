@@ -61,8 +61,13 @@ type BuiltinPropRow = {
  * and the tiles it is a prop of. The ones every tile takes are {@link COMMON_PROPS}.
  */
 export const BUILTIN_PROP_ROWS = [
-  { props: ["disabled", "readonly"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "props" },
-  { props: ["auto-focus"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "props" },
+  { props: ["disabled", "auto-focus"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "props" },
+  {
+    props: ["readonly"],
+    type: "Bool",
+    tiles: ["input", "textarea", "check", "radio", "slider", "switch", "editable"],
+    readFrom: "props",
+  },
   { props: ["required"], type: "Bool", tiles: REQUIRABLE, readFrom: "props" },
   {
     props: ["placeholder"],
@@ -122,7 +127,6 @@ export const BUILTIN_PROP_ROWS = [
   { props: ["side"], tiles: ["drawer"], readFrom: "call" },
   { props: ["placement"], tiles: ["tooltip", "popover"], readFrom: "call" },
   { props: ["kind"], tiles: ["toast"], readFrom: "call" },
-  { props: ["duration"], tiles: ["toast"], readFrom: "call" },
   { props: ["summary"], tiles: ["details"], readFrom: "call" },
   { props: ["kind"], tiles: ["skeleton"], readFrom: "props" },
   { props: ["cols", "rows"], tiles: ["grid"], readFrom: "props" },

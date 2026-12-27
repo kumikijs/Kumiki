@@ -510,6 +510,8 @@ export type CoreParts = {
   theming: ThemingImpl;
   /** Used once the app has a `meta`. */
   applyAppMeta: (app: AppShape) => void;
+  /** Used once a `page` has a `title`. */
+  titlePages: (app: AppShape, served: boolean) => (tree: TileNode | null) => void;
   /** Used once a slot is refined. */
   reportRejectedBatch: typeof reportRejectedBatch;
   /** Used once sibling tiles have keys, which a `for` gives them as `{key: …}` does. */

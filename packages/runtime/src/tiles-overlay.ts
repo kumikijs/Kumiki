@@ -2,6 +2,7 @@ import {
   applyContainerProps,
   type ChildSeats,
   type EventHandler,
+  ensureStyleNode,
   seatChildren,
   type TileCtx,
   type TileNode,
@@ -9,6 +10,21 @@ import {
   type TileProps,
   type TileRenderers,
 } from "./core.ts";
+
+// In `:where`, so that a class of the author's own wins over each.
+const POPOVER_CSS = `
+:where([data-kumiki-tile]:has(> [data-kumiki-tile="popover"][data-placement])) { position: relative }
+:where([data-kumiki-tile="popover"][data-placement]) { position: absolute; z-index: 1; width: max-content }
+:where([data-kumiki-tile="popover"][data-placement="top"]) { bottom: 100%; left: 0 }
+:where([data-kumiki-tile="popover"][data-placement="bottom"]) { top: 100%; left: 0 }
+:where([data-kumiki-tile="popover"][data-placement="left"]) { right: 100%; top: 0 }
+:where([data-kumiki-tile="popover"][data-placement="right"]) { left: 100%; top: 0 }
+`;
+
+function applyPlacement(el: HTMLElement, placement: string | undefined): void {
+  if (placement) el.dataset.placement = placement;
+  else delete el.dataset.placement;
+}
 
 function appendChildren(el: HTMLElement, children: TileNode[], ctx: TileCtx): void {
   for (const child of children) {
@@ -78,7 +94,7 @@ export const overlayTiles: TileRenderers = {
     const span = document.createElement("span");
     span.dataset.kumikiTile = "tooltip";
     if (node.text) span.title = node.text;
-    if (node.placement) span.dataset.placement = node.placement;
+    applyPlacement(span, node.placement);
     appendChildren(span, node.children, ctx);
     return span;
   },
@@ -116,6 +132,9 @@ function renderSurface(
     wrap.style.top = "0";
     wrap.style.bottom = "0";
     wrap.style[node.side === "right" ? "right" : "left"] = "0";
+  } else {
+    ensureStyleNode("kumiki-popover", POPOVER_CSS);
+    applyPlacement(wrap, node.placement);
   }
   SURFACE_STATE.set(wrap, surfaceHandlers(node));
   seatChildren(wrap, SURFACE_SEATS);
@@ -185,6 +204,7 @@ function patchSurface(
     wrap.style.right = "";
     wrap.style[newNode.side === "right" ? "right" : "left"] = "0";
   }
+  if (newNode.kind === "popover") applyPlacement(wrap, newNode.placement);
   applySurfaceLabel(wrap, newNode.title);
   const inner = wrap.firstElementChild as HTMLElement | null;
   if (inner) reconcileSurfaceTitle(inner, newNode.title);
@@ -210,11 +230,7 @@ export const overlayPatchers: TilePatchers = {
     } else if (span.title) {
       span.removeAttribute("title");
     }
-    if (newNode.placement != null) {
-      if (span.dataset.placement !== newNode.placement) span.dataset.placement = newNode.placement;
-    } else if (span.dataset.placement !== undefined) {
-      delete span.dataset.placement;
-    }
+    applyPlacement(span, newNode.placement);
   },
   details(el, oldNode, newNode) {
     const det = el as HTMLDetailsElement;

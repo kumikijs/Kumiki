@@ -43,15 +43,6 @@ function baseDecls(node: TileNode): StyleDecl[] {
       return [["overflow", "auto"]];
     case "fieldset":
       return [...FIELDSET_RESET];
-    case "skeleton": {
-      const h = node.props?.h;
-      return [
-        ["background", "#eee"],
-        ["border-radius", "8px"],
-        ["min-height", "60px"],
-        ...(typeof h === "number" ? ([["height", `${h}px`]] as StyleDecl[]) : []),
-      ];
-    }
     case "spinner": {
       const size = node.props?.size;
       const token =

@@ -75,9 +75,9 @@ export const collectionPatchers: TilePatchers = {
   "table-row"() {},
   "table-cell"(el, _oldNode, newNode) {
     const td = el as HTMLTableCellElement;
-    const nextCol = newNode.colspan ?? 1;
-    if (td.colSpan !== nextCol) td.colSpan = nextCol;
-    const nextRow = newNode.rowspan ?? 1;
-    if (td.rowSpan !== nextRow) td.rowSpan = nextRow;
+    if (newNode.colspan) td.colSpan = newNode.colspan;
+    else td.removeAttribute("colspan");
+    if (newNode.rowspan) td.rowSpan = newNode.rowspan;
+    else td.removeAttribute("rowspan");
   },
 };

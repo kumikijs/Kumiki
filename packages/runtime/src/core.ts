@@ -16,6 +16,7 @@ export { reconcileKeyed } from "./core/keyed-children.ts";
 export { ownName } from "./core/keyed-pairing.ts";
 export { mountCore } from "./core/mount.ts";
 export { overridableInvoke } from "./core/overridable-invoke.ts";
+export { pageTitle, titlePages } from "./core/page-title.ts";
 export {
   type EmitRefusal,
   isPanic,
