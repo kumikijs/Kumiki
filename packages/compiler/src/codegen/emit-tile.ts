@@ -422,9 +422,8 @@ function tileCallJs(
         field(fields, "placeholder");
         field(fields, "type");
         field(fields, "id");
-        field(fields, "auto-focus", "autoFocus");
-        field(fields, "required");
         field(fields, "accept");
+        for (const limit of ["min", "max", "pattern"] as const) field(fields, limit, limit, show);
         field(fields, "multiple");
         if (bindInfo && bindExpr) {
           fields.push(...bindFields(bindInfo));

@@ -9,6 +9,36 @@ export type FocusSnapshot = {
   hasSelection: boolean;
 };
 
+let shown: HTMLElement[] = [];
+
+/** Marks `el`, a control with `auto-focus`, as one the running pass has shown. */
+export function focusWhenShown(el: HTMLElement): void {
+  shown.push(el);
+}
+
+/** The controls {@link focusWhenShown} marked since the last call. */
+export function takeShown(): readonly HTMLElement[] {
+  const taken = shown;
+  shown = [];
+  return taken;
+}
+
+const isDisplayed = (el: HTMLElement): boolean => {
+  for (let at: HTMLElement | null = el; at; at = at.parentElement) {
+    if (at.style.display === "none") return false;
+  }
+  return true;
+};
+
+/** Focuses the first of `controls` that takes focus: one that is disabled or not displayed does not. */
+export function focusFirst(controls: readonly HTMLElement[]): void {
+  for (const el of controls) {
+    if (!isDisplayed(el)) continue;
+    el.focus();
+    if (document.activeElement === el) return;
+  }
+}
+
 const holdsFocusState = (el: Element): boolean =>
   el.tagName === "INPUT" ||
   el.tagName === "TEXTAREA" ||

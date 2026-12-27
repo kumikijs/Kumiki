@@ -39,6 +39,9 @@ const DIV_CONTAINERS = [
   "scroll",
 ];
 
+/** The controls that hold a value the browser can find missing. */
+const REQUIRABLE = ["input", "textarea", "select", "check", "radio", "switch"];
+
 type BuiltinPropRow = {
   readonly props: readonly string[];
   /** None for a prop that takes a value of any type. */
@@ -58,9 +61,15 @@ type BuiltinPropRow = {
  */
 export const BUILTIN_PROP_ROWS = [
   { props: ["disabled", "readonly"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "props" },
-  { props: ["required", "auto-focus"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "call" },
-  { props: ["placeholder"], type: "Text", tiles: INPUT_ELEMENTS, readFrom: "call" },
-  { props: ["auto-complete"], type: "Text", tiles: INPUT_ELEMENTS, readFrom: "props" },
+  { props: ["auto-focus"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "props" },
+  { props: ["required"], type: "Bool", tiles: REQUIRABLE, readFrom: "props" },
+  {
+    props: ["placeholder"],
+    type: "Text",
+    tiles: ["input", "textarea", "select"],
+    readFrom: "call",
+  },
+  { props: ["auto-complete"], type: "Text", tiles: [...REQUIRABLE, "slider"], readFrom: "props" },
   { props: ["loading"], type: "Bool", tiles: ["button"], readFrom: "props" },
   { props: ["multiple"], type: "Bool", tiles: ["input"], readFrom: "call" },
   // The one-way counterparts of `bind=`, read as the selection when no `bind=` is written.

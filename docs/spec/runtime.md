@@ -234,7 +234,7 @@ app App ... theme = themeName    # ← pass the slot name
 - You can use a "variant wrapped in a variant" such as `Option(Status)` as an option value
 - Any other value (a `Text`, a number, a record, a `List`, a `Set`, a `Map`) is keyed by its JSON text, so the `Text` `m` is keyed as `"m"`, quotes included. That text lists each record's fields in sorted order, at any depth, as the text a `Map` key is stored under does ([stdlib §2.2.2](./stdlib.md#_2-2-2-set-t)). A record in a variant's payload is keyed the same way
 - Two values `==` calls equal have one key, whatever order a record's fields are written in: a slot holding `{h=3, w=2}` selects the option written `{w=2, h=3}`, and one holding `Some({h=3, w=2})` selects the option written `Some({w=2, h=3})`. Two values `==` tells apart have two keys, except a non-finite `Float` (`NaN`, `Infinity`, `-Infinity`), whose JSON text is `null`, and a `File`: two Files with the same name, size and type are one key, while `==` holds only of a File and itself
-- The key is what an `<option>` carries as its `value` on both render paths, and the option whose key is `v`'s is the selected one. The served page ([§10.6.1](#_10-6-1-ssr)) marks that option with the `selected` attribute, so its first paint shows `v` for a variant or a record as it does for a `Text`. On both paths a `placeholder` option is selected only when the select has no value
+- The key is what an `<option>` carries as its `value` on both render paths, and the option whose key is `v`'s is the selected one. The served page ([§10.6.1](#_10-6-1-ssr)) marks that option with the `selected` attribute, so its first paint shows `v` for a variant or a record as it does for a `Text`. On both paths a `placeholder` option is selected exactly when no option has the key of `v`, which is also when a `required` select is empty ([Forms §5.3.2](./forms.md#_5-3-2-required))
 - A `radio` carries its `value=` under the same key: on both render paths the key is its `<input>`'s `value`, and a radio with no `value=` has none. The served page tells two radios of a group apart wherever their values' keys differ, as it does two options, and a `Text` value `pro` is carried as `"pro"`, quotes included, as an option's is. The key only labels the radio: choosing a bound radio writes the value itself, and whether a radio is checked is decided by `==` against the bound slot, or by `selected=` ([Forms §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)), so a record's field order does not decide it
 
 ### 10.3.9 Focus Restoration
@@ -255,6 +255,8 @@ It maintains the focus and cursor position of an input/textarea being edited eve
 - Elements with `id=`: re-identified by id
 - Neither (e.g. a search box with only `value=`): the focused element itself while the pass kept it in the view, and only an element the pass rebuilt is re-identified positionally by a **DOM child-index path**. So an element that is not a tile coming or going in front of the control, such as a `fieldset`'s `<legend>`, does not hand focus to a sibling
 - `<select>` is included in the snapshot set so the reorder / bailout paths can restore focus on the picker (its native open-dropdown state is unrecoverable here — that guarantee comes from the patch path in [§10.3.11](#_10-3-11-identity-preserving-reconciliation-190))
+
+After every pass the runtime focuses the controls with `auto-focus` that the pass showed ([Forms §5.3.3](./forms.md#_5-3-3-auto-focus)), over the focus it restored.
 
 ### 10.3.10 Stable tile identity
 

@@ -1,6 +1,7 @@
 import {
   applyContainerProps,
   type EventHandler,
+  focusWhenShown,
   type TileCtx,
   type TileNode,
   type TilePatchers,
@@ -168,7 +169,10 @@ function patchSurface(
   newNode: TileNode & { kind: "modal" | "drawer" | "popover" },
 ): void {
   const wrap = el;
-  if (oldNode.open !== newNode.open) applySurfaceOpen(wrap, newNode.kind, newNode.open);
+  if (oldNode.open !== newNode.open) {
+    applySurfaceOpen(wrap, newNode.kind, newNode.open);
+    for (const el of wrap.querySelectorAll<HTMLElement>("[autofocus]")) focusWhenShown(el);
+  }
   if (newNode.kind === "drawer" && oldNode.side !== newNode.side) {
     wrap.style.left = "";
     wrap.style.right = "";

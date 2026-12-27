@@ -1,0 +1,47 @@
+{
+  "steps": [
+    {
+      "label": "the control with auto-focus has the focus once the page is up",
+      "expect": { "noErrors": true, "focused": "#name", "state": { "focused": "the name" } }
+    },
+    {
+      "label": "a submit of the empty form stops at every control that is missing or past its limit",
+      "do": { "submit": "#name" },
+      "expect": {
+        "noErrors": true,
+        "actionErrorIncludes": [
+          "<textarea id=name> reports valueMissing",
+          "<input type=number id=seats> reports rangeUnderflow",
+          "<input type=text id=code> reports patternMismatch",
+          "<select id=plan> reports valueMissing",
+          "<input type=radio name=billing> reports valueMissing",
+          "<input type=checkbox> reports valueMissing"
+        ],
+        "domIncludes": ["Not booked"]
+      }
+    },
+    {
+      "label": "and goes through once each is in",
+      "do": { "fill": "#name", "value": "Ada" }
+    },
+    { "do": { "fill": "#seats", "value": "3" } },
+    { "do": { "fill": "#code", "value": "42" } },
+    { "do": { "choose": "#plan", "value": "Company" } },
+    { "do": { "click": "#yearly" } },
+    { "do": { "click": "#terms" } },
+    { "do": { "click": "#alerts" } },
+    {
+      "do": { "submit": "#name" },
+      "expect": {
+        "noErrors": true,
+        "state": { "billing": "yearly", "terms": true, "alerts": true },
+        "domIncludes": ["Booked"]
+      }
+    },
+    {
+      "label": "the control in a modal takes the focus when the modal opens",
+      "do": { "clickText": "Add a note" },
+      "expect": { "noErrors": true, "focused": "#note", "state": { "focused": "the note" } }
+    }
+  ]
+}

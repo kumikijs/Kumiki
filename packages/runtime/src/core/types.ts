@@ -31,11 +31,12 @@ export type TileNode = (
       value?: string;
       type?: string;
       placeholder?: string;
-      required?: boolean;
-      autoFocus?: boolean;
       id?: string;
       accept?: string;
       multiple?: boolean;
+      min?: string;
+      max?: string;
+      pattern?: string;
     }
   | {
       kind: "textarea";

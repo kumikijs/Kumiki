@@ -152,12 +152,12 @@ form 自体には `onSubmit` を書かない。submit ハンドラは **その f
 | `value` | expr | 単方向値（`bind` の代わりに、reducer で更新） |
 | `onChange` | reducer name | 値変更時に呼ばれる reducer |
 | `onInput` | reducer name | input イベントで呼ばれる（onChange より高頻度） |
-| `placeholder` | `Text` | プレースホルダ |
+| `placeholder` | `Text` | プレースホルダ（`input` / `textarea` / `select`） |
 | `disabled` | `Bool` | 無効化 |
 | `readonly` | `Bool` | 読み取り専用（`select` のように読み取り専用状態を持たないコントロールは無視する） |
-| `required` | `Bool` | 必須 |
-| `auto-focus` | `Bool` | マウント時にフォーカス |
-| `auto-complete` | `Text` | `email` / `current-password` / `new-password` / `off` 等 |
+| `required` | `Bool` | 必須（[§5.3.2](#_5-3-2-required)） |
+| `auto-focus` | `Bool` | コントロールが現れたときにフォーカス（[§5.3.3](#_5-3-3-auto-focus)） |
+| `auto-complete` | `Text` | `email` / `current-password` / `new-password` / `off` 等（`button` と `editable` 以外のコントロール） |
 | `id` | `Text` | HTML id（label の `for` で参照） |
 
 ### 5.3.1 input type 別
@@ -170,6 +170,38 @@ input(bind=birthday, type="date", min="1900-01-01")
 input(bind=search, type="search")
 input(bind=phone, type="tel", pattern="[0-9-]+")
 ```
+
+`min`・`max`・`pattern` は HTML の同名の属性であり、持つのは `input` だけである。ブラウザは `min` と `max` を `number`・`range`・`date`・`time`・`datetime-local` のフィールドの値と、`pattern` を `text`・`search`・`url`・`tel`・`email`・`password` のフィールドのテキストと比べる。どれも値の `show` で書き出すので、`min=0` と `min="0"` は同じ制限である。空のテキストは制限なしになる。（`slider` の `min` と `max` はつまみが動く範囲の両端であり、数値である。）
+
+これらはブラウザの検証であり、フォームの送信時に行われる（[§5.2.1](#_5-2-1-form-props)）。制限を外れた値も、入力した時点でスロットには届く。スロット自身に守らせる規則は refinement で書く（[§5.1.2](#_5-1-2-refinement-の扱い)）。
+
+### 5.3.2 `required`
+
+`novalidate=true` のないフォームは、中にある `required` のコントロールが空である間は送信されない（[§5.2.1](#_5-2-1-form-props)）。何を空とみなすかは、その要素についての HTML の規則に従う：
+
+| コントロール | 空である状態 |
+|---|---|
+| `input`、`textarea` | テキストがない。`type="file"` ではファイルがない |
+| `check`、`switch` | オフである |
+| `radio` | 同じ `group` の radio がどれも選ばれていない。`required` はグループの 1 つに書けば足りる |
+| `select` | `placeholder` を表示している。値を持つ option がないときは常にそうなる |
+
+`placeholder` なしで書いた `select` は必ずいずれかの option を表示するので、空にはならない。残りのコントロールには、ブラウザが見つけられる空の状態がない。`slider` は常に数値を持ち、`button` と `editable` は HTML の検証の対象ではない。それらに書いた `required` は、何にも読まれない prop として報告される（[W0222](./errors.md#w0222-unread-prop-warning)）。
+
+動く例：[456-required-controls](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/456-required-controls.kumiki)。
+
+### 5.3.3 `auto-focus`
+
+`auto-focus=true` のコントロールは、現れたときにフォーカスを取る：
+
+- アプリがそれをマウントしたとき。最初の描画、ルートの変更、`when`・`if`・`match` がそれを表示するようになったときのいずれも含む
+- それを含む `modal`・`drawer`・`popover` が開いたとき。開くたびに取る
+- `auto-focus` が `true` に変わったとき
+- 別のスロットに束縛されたコントロールと入れ替わったとき。ウィザードの次のステップのフィールドがそうである
+
+フォーカスを取るのはそのたびに 1 回である。コントロールを更新するだけの描画は、ユーザーが置いたフォーカスを動かさない。テーマの変更も同じである。いくつかが同時に現れたときは、文書順で最初の、フォーカスを取れるものが取る。無効なものや、閉じたオーバーレイの中にあるものは飛ばす。こうして取ったフォーカスもほかのフォーカスと変わらないので、そのコントロールへの `ui.focus` は reducer を実行する。
+
+配信されるページ（[ランタイム §10.6.1](./runtime.md#_10-6-1-ssr)）はこれを持たない。クライアントがマウントしたときにフォーカスする。
 
 ---
 

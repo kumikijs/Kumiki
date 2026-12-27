@@ -3,7 +3,7 @@ import type { StartFailure } from "../navigation.ts";
 import { forgetMovedRefusals, forgetRefusedBindsWithin, submitHeldBy } from "./binding.ts";
 import { collectThrows, rethrowCollected } from "./collect-throws.ts";
 import { withEnvRecord } from "./env.ts";
-import { restoreFocus, snapshotFocus } from "./focus.ts";
+import { focusFirst, restoreFocus, snapshotFocus, takeShown } from "./focus.ts";
 import { slotLocation } from "./initial.ts";
 import { collectMountedTiles } from "./lifecycle.ts";
 import {
@@ -198,7 +198,12 @@ export function mountCore(
     theme: string | null;
   };
   /** What one pass produced: the tree it painted, and what it freshly built. */
-  type PassResult = { tree: TileNode | null; touched: string[] };
+  type PassResult = {
+    tree: TileNode | null;
+    touched: string[];
+    /** The controls with `auto-focus` the pass showed. */
+    shown: readonly HTMLElement[];
+  };
   const newView = (into: HTMLElement, served: boolean): MountView => ({
     target: into,
     served,
@@ -246,6 +251,7 @@ export function mountCore(
   let inRouteErrorHandlers = false;
   const render = (panics = boundaryPanics): void => {
     if (disposed || inRouteErrorHandlers) return;
+    const shown: HTMLElement[] = [];
     withRenderingApp(app, panics, () => {
       const touched: string[] = [];
       let tree: TileNode | null = null;
@@ -254,12 +260,15 @@ export function mountCore(
         const pass = withRenderingView(view.target, () => renderPass(view));
         if (i === 0) tree = pass.tree;
         touched.push(...pass.touched);
+        shown.push(...pass.shown);
       }
       lastRenderTouched = touched;
       syncMountedTiles(tree);
     });
     // Once more without them, so no message still names a value no control shows.
     if (forgetMovedRefusals(app)) render(panics);
+    // Last, since a reducer on the focus renders at once.
+    focusFirst(shown);
   };
   const placeRoot = (view: MountView, dom: HTMLElement): void => {
     if (view.root) view.target.replaceChild(dom, view.root);
@@ -338,7 +347,9 @@ export function mountCore(
     view.tree = panicked ? null : renderedTree;
     view.map = newMap;
     if (focus) restoreFocus(focus, target);
-    return { tree: renderedTree, touched };
+    const shown = takeShown();
+    // A repaint makes the elements of a page already on screen anew.
+    return { tree: renderedTree, touched, shown: repaint ? [] : shown };
   };
 
   /**

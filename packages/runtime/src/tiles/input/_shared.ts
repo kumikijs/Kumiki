@@ -12,6 +12,7 @@ import {
   attrValue,
   bindLabel,
   entryKey,
+  focusWhenShown,
   noteBindWrite,
   resolveApp,
   warnUnresolvedEvent,
@@ -191,18 +192,46 @@ export function setStringAttr(inp: HTMLElement, name: string, value: string | un
   else inp.setAttribute(name, next);
 }
 
+/**
+ * The field an element with `auto-focus` was last rendered for. A pass can hand the element of one
+ * control to the one that takes its place, which is then as new as if it had been made. An index is
+ * no part of it, since the entries of a list a row stays in may move.
+ */
+const FOCUSED_FOR = new WeakMap<HTMLElement, string>();
+
+/** Marks `el` by its tile's `auto-focus`, and has it focused where that newly holds. */
+export function applyAutoFocus(el: HTMLElement, props?: TileProps): void {
+  if (props?.auto_focus !== true) {
+    FOCUSED_FOR.delete(el);
+    el.removeAttribute("autofocus");
+    return;
+  }
+  const { bind = "", bindPath = [] } = INPUT_STATE.get(el) ?? {};
+  const field = [bind, ...bindPath.filter((step) => typeof step === "string")].join(".");
+  if (FOCUSED_FOR.get(el) === field) return;
+  FOCUSED_FOR.set(el, field);
+  el.setAttribute("autofocus", "");
+  focusWhenShown(el);
+}
+
 export function applyControlState(el: HTMLElement, props?: TileProps): void {
+  applyAutoFocus(el, props);
   if (el.isContentEditable || el.getAttribute("contenteditable") !== null) {
     el.setAttribute(
       "contenteditable",
       props?.disabled === true || props?.readonly === true ? "false" : "true",
     );
+    return;
   }
   if ("disabled" in el) {
     (el as HTMLElement & { disabled: boolean }).disabled = props?.disabled === true;
   }
   if ("readOnly" in el) {
     (el as HTMLElement & { readOnly: boolean }).readOnly = props?.readonly === true;
+  }
+  // HTML gives a slider's range input the property and no meaning for it.
+  if ("required" in el && (el as HTMLInputElement).type !== "range") {
+    (el as HTMLElement & { required: boolean }).required = props?.required === true;
   }
   const auto = attrValue(props?.auto_complete);
   if (auto !== undefined) el.setAttribute("autocomplete", String(auto));

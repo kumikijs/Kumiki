@@ -37,8 +37,7 @@ function tileContent(node: unknown): Map<string, unknown> {
   const props = tileField(node, "props");
   if (props === null || typeof props !== "object") return out;
   for (const [k, v] of Object.entries(props)) {
-    if (TILE_PROPS_NOT_CONTENT.has(k) || !isContent(v)) continue;
-    if (out.has(k) || out.has(k.replace(/_(\w)/g, (_, c: string) => c.toUpperCase()))) continue;
+    if (TILE_PROPS_NOT_CONTENT.has(k) || !isContent(v) || out.has(k)) continue;
     if (k === "aria" && v !== null && typeof v === "object" && !Array.isArray(v)) {
       for (const [attr, a] of Object.entries(v)) {
         if (a != null) out.set(attr.startsWith("aria-") ? attr : `aria-${attr}`, a);

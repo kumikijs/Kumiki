@@ -60,6 +60,43 @@ describe("form", () => {
   });
 });
 
+describe("input", () => {
+  type Constraints = Pick<Of<"input">, "min" | "max" | "pattern" | "props">;
+  const input = (constraints: Constraints): Of<"input"> => ({
+    kind: "input",
+    value: "",
+    ...constraints,
+  });
+  const attrs = (el: HTMLElement): Record<string, string> =>
+    Object.fromEntries(
+      Array.from(el.attributes, (a) => [a.name, a.value] as const).filter(([name]) =>
+        ["min", "max", "pattern", "required"].includes(name),
+      ),
+    );
+  const NONE = input({});
+  const ALL = input({ min: "0", max: "9", pattern: "[a-z]", props: { required: true } });
+
+  it.each<[string, Constraints, Record<string, string>]>([
+    ["none", {}, {}],
+    [
+      "a number's limits",
+      { min: "1", max: "20", props: { required: true } },
+      { min: "1", max: "20", required: "" },
+    ],
+    ["a pattern", { pattern: "[0-9]+" }, { pattern: "[0-9]+" }],
+    ["an empty limit", { min: "", props: { required: false } }, {}],
+  ])("given %s, holds the same constraints mounted and patched to", (_, given, expected) => {
+    const render = defined(inputTiles.input, "input");
+    expect(attrs(render(input(given), ctx))).toEqual(expected);
+
+    for (const before of [NONE, ALL]) {
+      const el = render(before, ctx);
+      defined(inputPatchers.input, "input patcher")(el, before, input(given), ctx);
+      expect(attrs(el)).toEqual(expected);
+    }
+  });
+});
+
 describe("select", () => {
   const select = (options: NonNullable<Of<"select">["options"]>, value: unknown): Of<"select"> => ({
     kind: "select",

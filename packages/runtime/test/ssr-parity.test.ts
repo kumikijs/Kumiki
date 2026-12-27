@@ -182,7 +182,14 @@ const TABLE: Record<TileNode["kind"], KindRow> = {
   },
   input: {
     cases: [
-      ["input", { kind: "input", value: "v", placeholder: "p", id: "i", required: true }],
+      [
+        "input",
+        { kind: "input", value: "v", placeholder: "p", id: "i", props: { required: true } },
+      ],
+      [
+        "input (limits)",
+        { kind: "input", value: "", type: "number", min: "0", max: "120", pattern: "[0-9]+" },
+      ],
       ["input (id in props)", { kind: "input", value: "", props: { id: "from-props" } }],
       [
         "input (control state)",
@@ -196,6 +203,9 @@ const TABLE: Record<TileNode["kind"], KindRow> = {
           placeholder: "",
           id: "",
           accept: "",
+          min: "",
+          max: "",
+          pattern: "",
           bind: "",
           props: { id: "" },
         },
@@ -212,6 +222,7 @@ const TABLE: Record<TileNode["kind"], KindRow> = {
         "textarea",
         { kind: "textarea", value: "hello", rows: 4, placeholder: "p", id: "t", bind: "draft" },
       ],
+      ["textarea (required)", { kind: "textarea", value: "", props: { required: true } }],
       [
         "textarea (empty fields)",
         { kind: "textarea", value: "", rows: 0, placeholder: "", bind: "" },
@@ -225,6 +236,7 @@ const TABLE: Record<TileNode["kind"], KindRow> = {
     cases: [
       ["check", { kind: "check", checked: true }],
       ["check (id, control state)", { kind: "check", checked: false, props: { id: "c" } }],
+      ["check (required)", { kind: "check", checked: false, props: { required: true } }],
       ["check (bind)", { kind: "check", checked: true, bind: "agreed" }],
       ["check (label)", { kind: "check", checked: true, props: { label: "I agree" } }],
       ["check (empty label)", { kind: "check", checked: false, props: { label: "" } }],
@@ -236,6 +248,7 @@ const TABLE: Record<TileNode["kind"], KindRow> = {
   switch: {
     cases: [
       ["switch", { kind: "switch", checked: true }],
+      ["switch (required)", { kind: "switch", checked: false, props: { required: true } }],
       ["switch (id)", { kind: "switch", checked: false, props: { id: "s" } }],
       ["switch (bind)", { kind: "switch", checked: false, bind: "lit" }],
     ],
@@ -246,6 +259,7 @@ const TABLE: Record<TileNode["kind"], KindRow> = {
         "radio",
         { kind: "radio", group: "plan", value: "pro", selected: true, props: { label: "Pro" } },
       ],
+      ["radio (required)", { kind: "radio", group: "plan", value: "a", props: { required: true } }],
       ["radio (no label)", { kind: "radio", group: "plan", value: "free" }],
       [
         "radio (number label)",
@@ -295,9 +309,10 @@ const TABLE: Record<TileNode["kind"], KindRow> = {
         },
       ],
       [
-        "select (placeholder, nothing chosen)",
+        "select (placeholder, nothing chosen, required)",
         {
           kind: "select",
+          props: { required: true },
           placeholder: "Pick one",
           options: [{ label: "A", value: "a" }],
         },

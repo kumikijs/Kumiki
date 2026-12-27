@@ -75,16 +75,13 @@ describe("a tile-test compares the named arguments in props", () => {
     expect(r.actual).toBe('button("x", data-on="true")');
   });
 
-  it("compares an argument lifted under another name once", () => {
-    // `input(auto-focus=…)` lowers to a top-level `autoFocus` and folds into
-    // props as `auto_focus`; the two are one argument.
-    const r = run(
-      { kind: "input", autoFocus: false, props: { auto_focus: false } },
-      { kind: "input", autoFocus: true, props: { auto_focus: true } },
-    );
-    expect(r.diffAt).toBe("input.autoFocus");
-    expect(r.expected).toBe("input(autoFocus=false)");
-    expect(r.actual).toBe("input(autoFocus=true)");
+  it("compares an argument the node also carries beside its props once", () => {
+    // `input(min=…)` lowers to a top-level `min`, as the text it writes, and folds into props.
+    const from = (min: number) => ({ kind: "input" as const, min: String(min), props: { min } });
+    const r = run(from(0), from(1));
+    expect(r.diffAt).toBe("input.min");
+    expect(r.expected).toBe('input(min="0")');
+    expect(r.actual).toBe('input(min="1")');
   });
 
   it("reaches a differing argument past el, _tile, class, style and handlers", () => {

@@ -35,6 +35,10 @@ slot name : Text = "hello"`,
     'tile App    = page(text("theme: " + themeName), ToggleBtn, input(bind=name, id="name"), Swatch)',
   ],
 );
+const WITH_AUTO_FOCUS = variant([
+  APP,
+  'tile App    = page(input(auto-focus=true) {id: "first"}, input() {id: "second"}, ToggleBtn, Swatch)',
+]);
 const WITH_REFUSED = variant(
   [
     SLOT,
@@ -170,6 +174,17 @@ describe("switching app.theme through its slot", () => {
     await toggle(root);
     expect(root.querySelector<HTMLInputElement>("#contact")?.value).toBe("ada@example.com");
     expect(root.querySelector("#contact-err")?.textContent ?? "").not.toContain("Invalid email");
+    handle.dispose();
+    root.remove();
+  });
+
+  it("does not give the focus back to an auto-focus control it rebuilds", async () => {
+    const root = freshRoot();
+    const handle = mount(await loadSource(WITH_AUTO_FOCUS), root);
+    expect(document.activeElement?.id).toBe("first");
+    find(root, "#second").focus();
+    await toggle(root);
+    expect(document.activeElement?.id).toBe("second");
     handle.dispose();
     root.remove();
   });
