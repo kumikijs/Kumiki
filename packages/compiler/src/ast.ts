@@ -306,6 +306,9 @@ export function propId(name: string, value: Expr): string {
   return isStateStyle(name, value) ? `:${name}` : name;
 }
 
+/** Whether `id` is the {@link propId} of a state's style. */
+export const isStateStyleId = (id: string): boolean => id.startsWith(":");
+
 // A named argument and a `{…}` entry of the same name are one prop, and every prop reader asks here
 // so none reads one spelling only. The block wins when a call writes both; a tile-test's expected
 // tree passes no block because a snapshot does not compare it. A tile written as an argument is a

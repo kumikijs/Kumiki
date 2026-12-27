@@ -46,6 +46,7 @@ export default defineConfig([
       effects: "src/effects.ts",
       "auto-focus": "src/auto-focus.ts",
       motion: "src/motion.ts",
+      "state-styles": "src/state-styles.ts",
       "page-events": "src/page-events.ts",
       "effects-decode": "src/effects-decode.ts",
       "effects-storage": "src/effects-storage.ts",

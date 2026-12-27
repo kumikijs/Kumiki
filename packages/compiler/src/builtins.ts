@@ -238,6 +238,7 @@ export const CORE_PARTS = {
   createNavigation: "router",
   startAutoFocus: "auto-focus",
   motion: "motion",
+  applyStateStyles: "state-styles",
   listenPageEvents: "page-events",
   theming: "core",
   applyAppMeta: "core",

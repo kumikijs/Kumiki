@@ -464,6 +464,8 @@ export type CoreParts = {
   startAutoFocus: (isDisposed: () => boolean) => AutoFocusRuns;
   /** Used once a tile has a `motion` or `transition` prop. */
   motion: MotionImpl;
+  /** Used once a tile has a style for one of its states. */
+  applyStateStyles: (el: HTMLElement, props: TileProps | undefined, kind: string) => void;
   /** Used once the app declares a theme. */
   theming: ThemingImpl;
   /** Used once the app has a `meta`. */
@@ -646,6 +648,8 @@ export type MountedApp = AppShape & {
   _rerender: () => void;
   /** The app's {@link CoreParts.motion}, for the tiles it renders. */
   _motion?: MotionImpl | undefined;
+  /** The app's {@link CoreParts.applyStateStyles}, likewise. */
+  _applyStateStyles?: CoreParts["applyStateStyles"] | undefined;
   _submitHeldBy: (e: Event) => readonly string[] | undefined;
   /** Prefetch dedupe set, created on the first link prefetch. */
   _prefetched?: Set<string>;

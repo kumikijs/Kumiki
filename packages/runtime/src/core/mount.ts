@@ -184,6 +184,7 @@ export function mountCore(
   writeOwnStyles();
   const { routing, motion, theming } = options;
   (app as MountedApp)._motion = motion;
+  (app as MountedApp)._applyStateStyles = options.applyStateStyles;
   motion?.ensureStyles(app);
   const slotValues = app.live;
 
