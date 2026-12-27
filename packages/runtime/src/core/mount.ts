@@ -3,15 +3,7 @@ import type { StartFailure } from "../navigation.ts";
 import { forgetMovedRefusals, forgetRefusedBindsWithin, submitHeldBy } from "./binding.ts";
 import { collectThrows, rethrowCollected } from "./collect-throws.ts";
 import { withEnvRecord } from "./env.ts";
-import {
-  type AutoFocusControl,
-  focusFirst,
-  holdsFocus,
-  pageHoldsFocus,
-  restoreFocus,
-  snapshotFocus,
-  trackAutoFocus,
-} from "./focus.ts";
+import { restoreFocus, snapshotFocus } from "./focus.ts";
 import { slotLocation } from "./initial.ts";
 import { collectMountedTiles } from "./lifecycle.ts";
 import {
@@ -50,6 +42,7 @@ import {
   type NavContext,
   NONE,
   type ParsedRoute,
+  type PassFocus,
   putSlot,
   type ReducerSpec,
   seedSlotDefaults,
@@ -204,18 +197,12 @@ export function mountCore(
     tree: TileNode | null;
     map: TileElementMap;
     theme: string | null;
-    /** The path of the route the last pass painted, and the controls with `auto-focus` it left. */
-    path: string | null;
-    autoFocus: readonly AutoFocusControl[];
   };
   /** What one pass produced: the tree it painted, and what it freshly built. */
   type PassResult = {
     tree: TileNode | null;
     touched: string[];
-    /** The controls with `auto-focus` the pass brought on screen. */
-    shown: readonly AutoFocusControl[];
-    /** The view had the focus as the pass began. */
-    held: boolean;
+    focus: PassFocus | undefined;
   };
   const newView = (into: HTMLElement, served: boolean): MountView => ({
     target: into,
@@ -224,8 +211,6 @@ export function mountCore(
     tree: null,
     map: new WeakMap(),
     theme: null,
-    path: null,
-    autoFocus: [],
   });
   const ownView = newView(target, options.hydrate === true || options.served === true);
   const views: MountView[] = [ownView];
@@ -240,31 +225,10 @@ export function mountCore(
     tellCaught(e, site);
     return recordRenderPanic(episode, e, site, true).episodeId;
   };
-  /** The controls to try for the focus, those the newest render brought on screen first. */
-  let awaitingFocus: readonly AutoFocusControl[] = [];
-  /** How many runs of the app are under way, each inside another. The mount is the first. */
-  let runs = 1;
-  const oweFocus = (passes: readonly PassResult[]): void => {
-    // The view the user is in comes first.
-    const inTurn = [...passes].sort((a, b) => Number(b.held) - Number(a.held));
-    awaitingFocus = [...inTurn.flatMap((pass) => pass.shown), ...awaitingFocus];
-  };
-  /** Gives the focus out once no run is under way, so the reducer it runs opens its own episode. */
-  const settleFocus = (): void => {
-    if (runs > 0 || disposed) return;
-    const controls = awaitingFocus;
-    awaitingFocus = [];
-    focusFirst(controls);
-  };
-  const asRun = (body: () => void): void => {
-    runs++;
-    try {
-      body();
-    } finally {
-      runs--;
-      settleFocus();
-    }
-  };
+  const autoFocus = options.startAutoFocus?.(() => disposed);
+  const oweFocus = (passes: readonly PassResult[]): void =>
+    autoFocus?.owe(passes.flatMap(({ focus }) => focus ?? []));
+  const asRun = autoFocus?.asRun ?? ((body: () => void): void => body());
   const attach = (into: HTMLElement, served: boolean): MountHandle => {
     const view = newView(into, served);
     views.push(view);
@@ -272,7 +236,7 @@ export function mountCore(
     withRenderingApp(app, boundaryPanics, () => {
       oweFocus([withRenderingView(view.target, () => renderPass(view))]);
     });
-    settleFocus();
+    autoFocus?.settle();
     return { dispose: () => disposeView(view), episodes: () => episode?.list() ?? [] };
   };
   let lastRenderTouched: string[] = [];
@@ -304,7 +268,7 @@ export function mountCore(
     });
     // Once more without them, so no message still names a value no control shows.
     if (forgetMovedRefusals(app)) render(panics);
-    settleFocus();
+    autoFocus?.settle();
   };
   const placeRoot = (view: MountView, dom: HTMLElement): void => {
     if (view.root) view.target.replaceChild(dom, view.root);
@@ -313,8 +277,7 @@ export function mountCore(
   };
   const renderPass = (view: MountView): PassResult => {
     const target = view.target;
-    const hydrating = view.served && !view.root;
-    const held = holdsFocus(target);
+    const endPass = autoFocus?.beginPass(view, view.served && !view.root);
     const focus = snapshotFocus(target);
     theming?.reapply(app);
     const theme = resolvedThemeName(app) ?? null;
@@ -386,11 +349,7 @@ export function mountCore(
     view.map = newMap;
     if (focus) restoreFocus(focus, target);
     const { path } = slotValues.route as ParsedRoute;
-    const { controls, shown } = trackAutoFocus(target, path === view.path ? view.autoFocus : []);
-    view.path = path;
-    view.autoFocus = controls;
-    // The user may already be in the served page.
-    return { tree: renderedTree, touched, shown: hydrating && pageHoldsFocus() ? [] : shown, held };
+    return { tree: renderedTree, touched, focus: endPass?.(path) };
   };
 
   /**
@@ -830,7 +789,7 @@ export function mountCore(
     else if (app.routes && app.routes.length > 0) {
       fireRouteEvent("enter", slotValues.route as ParsedRoute, () => true);
     }
-    runs--;
+    autoFocus?.endMount();
     render(lastPanics);
     // Reported once the app has rendered its `/404` page, outside any dispatch: an `app.error`
     // reducer told about it can move the app on from there.

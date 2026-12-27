@@ -12,7 +12,6 @@ import {
   attrValue,
   bindLabel,
   entryKey,
-  markAutoFocus,
   noteBindWrite,
   resolveApp,
   warnUnresolvedEvent,
@@ -193,7 +192,7 @@ export function setStringAttr(inp: HTMLElement, name: string, value: string | un
 }
 
 export function applyControlState(el: HTMLElement, props?: TileProps): void {
-  markAutoFocus(el, props?.auto_focus === true);
+  el.toggleAttribute("autofocus", props?.auto_focus === true);
   // Not `isContentEditable`, which an element inherits from the page around the app.
   if (el.dataset.kumikiTile === "editable") {
     el.setAttribute(
