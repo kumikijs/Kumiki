@@ -1,18 +1,23 @@
 import { getRenderingApp } from "./rendering.ts";
 import { applyCommonProps, pickForViewport, propStyleDecls, setDecls } from "./style.ts";
-import type { TileCtx, TileNode, TileRenderers } from "./types.ts";
+import type { CoreMountOptions, TileCtx, TileNode, TileRenderers } from "./types.ts";
 import { applyUiEventHandlers } from "./ui-events.ts";
 
 export type TileElementMap = WeakMap<TileNode, HTMLElement>;
 
 /** A render context that records which element each tile node became, for the next reconcile. */
-export function makeMappingTileCtx(tiles: TileRenderers, map: TileElementMap): TileCtx {
+export function makeMappingTileCtx(
+  tiles: TileRenderers,
+  map: TileElementMap,
+  onTile: CoreMountOptions["onTile"],
+): TileCtx {
   const lookup = tiles as Record<
     string,
     ((node: TileNode, ctx: TileCtx) => HTMLElement) | undefined
   >;
   const ctx: TileCtx = {
     render(node: TileNode): HTMLElement {
+      onTile?.(node);
       const renderer = lookup[node.kind];
       const el = renderer ? renderer(node, ctx) : renderMissingTile(node);
       const motion = getRenderingApp()?._motion;

@@ -576,15 +576,20 @@ export type CoreParts = {
 export type AppRuntime = Partial<CoreParts> &
   Pick<MountOptions, "routing" | "builtins"> &
   Required<Pick<MountOptions, "tiles" | "tilePatchers">> & {
-    mountCore: (
-      app: AppShape,
-      target: HTMLElement,
-      options?: MountOptions & Partial<CoreParts>,
-    ) => MountHandle;
+    mountCore: (app: AppShape, target: HTMLElement, options?: CoreMountOptions) => MountHandle;
   };
 
-/** Options accepted by `mount`. */
-export type MountOptions = {
+/** Options accepted by the core, which `mount` fills in from the runtime it mounts an app with. */
+export type CoreMountOptions = MountOptions & {
+  /** Told of each tile a render draws, before it is drawn. */
+  onTile?: (node: TileNode) => void;
+};
+
+/**
+ * Options accepted by `mount`. The parts among them are for what a host's renderers draw: the app's
+ * own runtime has the ones its source uses, and those are the ones it is mounted with.
+ */
+export type MountOptions = Partial<CoreParts> & {
   /** Host implementations for custom capabilities, keyed by capability name. */
   providers?: Record<string, CapabilityProvider>;
   styleRoot?: Document | ShadowRoot;
@@ -761,6 +766,8 @@ export type MountedApp = AppShape & {
     from?: { control: HTMLElement; written: unknown },
   ) => boolean;
   _navigate: (path: string, replace?: boolean) => void;
+  /** Whether the app is mounted without the router, so that `_navigate` leads nowhere. */
+  _unrouted?: boolean;
   _prefetch: (name: string, args: Record<string, string>, to: string) => void;
   _rerender: () => void;
   /** The base path the app is mounted or rendered under, for the links and the router. */

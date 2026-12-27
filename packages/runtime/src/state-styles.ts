@@ -7,6 +7,7 @@ import {
   type StyleDecl,
   type TileProps,
 } from "./core.ts";
+import { STATES } from "./tile-states.ts";
 
 const SHEET_ID = "kumiki-state-styles";
 
@@ -19,9 +20,6 @@ function stateStyleSheet(): HTMLStyleElement {
   appendStyleNode(sheet);
   return sheet;
 }
-
-/** The states a tile's block styles it in. Where two hold at once, the later one wins. */
-const STATES = ["selected", "checked", "hover", "focus", "active", "disabled"] as const;
 
 type State = (typeof STATES)[number];
 
