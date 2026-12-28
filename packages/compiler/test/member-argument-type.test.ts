@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type FixedParam,
+  isCheckedElsewhere,
   isFixedParam,
   RECEIVER_PARAMS,
   type ReceiverParam,
@@ -250,7 +251,7 @@ reducer go on=ui.click(Btn) do=
 const rowsOf = (
   receiver: string,
   recv: string,
-  row: Readonly<Record<string, readonly (ReceiverParam | null)[]>>,
+  row: Readonly<Record<string, readonly ReceiverParam[]>>,
 ) =>
   Object.entries(row)
     .filter(([, params]) => params.length > 0)
@@ -272,12 +273,59 @@ const rows = [
   ...rowsOf("Result", "res", RECEIVER_PARAMS.Result),
   ...rowsOf("Text", "txt", RECEIVER_PARAMS.Text),
   ...rowsOf("Time", "at", RECEIVER_PARAMS.Time),
+  ...rowsOf("Int", "int", RECEIVER_PARAMS.Int),
+  ...rowsOf("Float", "float", RECEIVER_PARAMS.Float),
+  ...rowsOf("Duration", "span", RECEIVER_PARAMS.Duration),
 ];
 
 /** A program whose one fn's body is `call`, with a parameter of each receiver to call it on. */
 const probe = (call: string): string =>
-  withApp(`fn probe(m: Map(Int, Int), mf: Map(Int, Float), fm: Map(Float, Int), s: Set(Int), xs: List(Int), opt: Option(Int), res: Result(Int, Int), txt: Text, at: Time) = ${call}
+  withApp(`fn probe(m: Map(Int, Int), mf: Map(Int, Float), fm: Map(Float, Int), s: Set(Int), xs: List(Int), opt: Option(Int), res: Result(Int, Int), txt: Text, at: Time, int: Int, float: Float, span: Duration, words: List(Text)) = ${call}
 tile App = column(text("x"))`);
+
+describe("every parameter of the standard library's members", () => {
+  // What a program may write any value for: a new value, a new error and the first accumulator.
+  const FREE = new Set(["Map.map", "List.map", "Option.map", "Result.map", "Result.map-err"]);
+  const isFree = (name: string, at: number): boolean =>
+    FREE.has(name) || (name === "List.fold" && at === 0);
+  const IN_PLACE: Readonly<Record<string, string>> = {
+    "List.filter": "true",
+    "Set.filter": "true",
+    "List.fold": "$1",
+  };
+  // `join` is a member of a list of texts, and the probe's `xs` holds `Int`s.
+  const onItsReceiver = (name: string, call: string): string =>
+    name === "List.join" ? call.replace("xs", "words") : call;
+  const WRONG = "{wrong: true}";
+  const fits = (receiver: string, param: ReceiverParam): string => {
+    if (param === "self" || param === "self-any-T")
+      return { Map: "{1: 1}", Option: "Some(1)", Result: "Ok(1)" }[receiver] ?? "[1]";
+    return { Text: '"x"', Time: "now", Duration: "span" }[param as string] ?? "1";
+  };
+  const positions = rows.flatMap(({ name, receiver, params, callWith }) =>
+    params.map((_, at) => ({
+      name,
+      at,
+      call: onItsReceiver(
+        name,
+        callWith(params.map((p, i) => (i === at ? WRONG : (IN_PLACE[name] ?? fits(receiver, p))))),
+      ),
+    })),
+  );
+  const held = positions.filter(({ name, at }) => !isFree(name, at));
+
+  it.each(held)("$call is E0201 at the argument that is of no type it takes", ({ call }) => {
+    expect(pointedErrorsOf(probe(call))).toEqual([
+      expect.objectContaining({ code: "E0201", text: expect.stringMatching(/^\{wrong: true\}/) }),
+    ]);
+  });
+
+  it.each(
+    positions.filter(({ name, at }) => isFree(name, at)),
+  )("$call takes a value of any type there", ({ call }) => {
+    expect(pointedErrorsOf(probe(call))).toEqual([]);
+  });
+});
 
 describe("the other of or, on an Option, a Result and a union read as one", () => {
   const TAGGED = `type Pick    = Some(Int) | None
@@ -460,9 +508,10 @@ describe("an Int literal past the safe range as a member argument the receiver t
 
   // A `self` or `self-any-T` parameter takes the literal inside a literal of the receiver's own
   // type. A `Duration` is a `nominal Int`, so it takes the literal itself; a `Text` or a `Time`
-  // takes no number.
+  // takes no number, and a `Float` holds an approximation by nature.
   const pastBound = (receiver: string, param: string): readonly string[] => {
-    if (param === "Text" || param === "Time") return [];
+    if (param === "Text" || param === "Time" || param === "Float") return [];
+    if (param === "comparable") return receiver === "Float" ? [] : [BIG];
     if (!param.startsWith("self")) return [BIG];
     return ownLiterals(receiver, BIG);
   };
@@ -480,12 +529,12 @@ describe("an Int literal past the safe range as a member argument the receiver t
   };
   const IN_BOUND: Readonly<Record<FixedParam, string>> = {
     Int: "1",
+    Float: "1.5",
     Text: '"x"',
     Time: "now",
     Duration: "Duration.ms(1)",
   };
-  const inBound = (receiver: string, param: ReceiverParam | null): string => {
-    if (param === null) return "1";
+  const inBound = (receiver: string, param: ReceiverParam): string => {
     if (isFixedParam(param)) return IN_BOUND[param];
     if (!param.startsWith("self")) return "1";
     return ownLiterals(receiver, "1")[0] ?? "";
@@ -498,7 +547,7 @@ describe("an Int literal past the safe range as a member argument the receiver t
       params
         .slice(0, count)
         .flatMap((param, at) =>
-          param === null
+          isCheckedElsewhere(param)
             ? []
             : pastBound(receiver, param).map((literal) =>
                 callWith(
@@ -530,5 +579,66 @@ describe("an Int literal past the safe range as a member argument the receiver t
     ["Map.insert's key", `fm.insert(${BIG}, 1)`],
   ])("%s reports nothing where the parameter is a Float, which holds an approximation by nature", (_member, call) => {
     expect(reported(call)).toEqual([]);
+  });
+});
+
+describe("the number a number's member takes", () => {
+  const NUMBERS = `type Cents = nominal Int
+type Yen   = nominal Int
+type Rate  = nominal Float
+type Deep  = nominal Cents
+type Small = Int where between(0, 10)
+slot limit : Option(Int) = Some(3)
+slot n     : Int         = 5
+slot f     : Float       = 0.5
+slot cents : Cents       = 1
+slot yen   : Yen         = 50
+slot rate  : Rate        = 0.5
+slot deep  : Deep        = 2
+slot small : Small       = 3
+slot t     : Text        = ""
+slot b     : Bool        = false
+slot hit   : Option(Int) = None`;
+  const errors = (stmt: string) =>
+    pointedErrorsOf(app(`${NUMBERS}\nreducer go on=ui.click(Btn) do= ${stmt}`));
+
+  it.each([
+    ["n := n.min(limit)", "limit)", "Expected Int but got Option(Int)"],
+    ["f := f.max(t)", "t)", "Expected Float but got Text"],
+    ["f := n.clamp(0.5, t)", "t)", "Expected Int but got Text"],
+    ["cents := cents.max(yen)", "yen)", "Expected Cents but got Yen"],
+    ["cents := cents.clamp(0, yen)", "yen)", "Expected Cents but got Yen"],
+    ["cents := cents.max(if b then yen else 0)", "yen else 0)", "Expected Cents but got Yen"],
+    ["f := rate.min(cents)", "cents)", "Expected Rate but got Cents"],
+    ["n := n.pow(limit)", "limit)", "Expected Float but got Option(Int)"],
+    ["f := 2.pow(true)", "true)", "Expected Float but got Bool"],
+  ])("`%s` is E0201 at the argument", (stmt, text, message) => {
+    expect(errors(stmt)).toEqual([{ code: "E0201", message, text }]);
+  });
+
+  it.each([
+    "n := n.min(3).max(cents).clamp(small, 100)",
+    "cents := cents.max(0).min(cents)",
+    "cents := cents.max(n)",
+    "cents := cents.max(deep)",
+    "f := cents.max(0.5)",
+    "f := n.max(f).min(3)",
+    "f := rate.max(1).clamp(0, 1.5)",
+    // A bound is no value of the refined type: it may lie past the range.
+    "n := small.min(20)",
+    "n := cents.pow(yen)",
+    "f := f.pow(0.5)",
+  ])("accepts `%s`", (stmt) => {
+    expect(errors(stmt)).toEqual([]);
+  });
+
+  it.each([
+    ["an Int", "hit := [0, 4].find($1 + 1)", "$1 + 1)", "Expected Bool but got Int"],
+    ["a named fn's answer", "hit := [0, 4].find(next)", "next)", "Expected Bool but got Int"],
+  ])("find's predicate answers a Bool, and not %s", (_, stmt, text, message) => {
+    const src = app(
+      `${NUMBERS}\nfn next(x: Int) -> Int = x + 1\nreducer go on=ui.click(Btn) do= ${stmt}`,
+    );
+    expect(pointedErrorsOf(src)).toEqual([{ code: "E0201", message, text }]);
   });
 });

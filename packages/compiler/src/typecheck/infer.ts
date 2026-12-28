@@ -105,7 +105,7 @@ export function opaqueHandleOf(t: TypeExpr | null, sym: SymbolTable): PrimName |
   return u?.kind === "TypePrim" && OPAQUE_HANDLES.has(u.name) ? u.name : undefined;
 }
 
-/** The member a qualified call names (`show` in `Int.show(v)`), by the spelling rule codegen and `builtinArity` apply. */
+/** The member a qualified call names (`show` in `Int.show(v)`), by the spelling rule codegen and `builtinCall` apply. */
 export function qualifiedMember(callee: string): string | null {
   const dot = callee.indexOf(".");
   return dot > 0 && isQualifierName(callee.slice(0, dot)) ? callee.slice(dot + 1) : null;
