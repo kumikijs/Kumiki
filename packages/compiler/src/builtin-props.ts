@@ -114,7 +114,7 @@ export const BUILTIN_PROP_ROWS = [
   { props: ["accept", "min", "max", "step", "pattern"], tiles: ["input"], readFrom: "call" },
   { props: ["rows"], tiles: ["textarea"], readFrom: "call" },
   { props: ["variant"], tiles: ["button"], readFrom: "props" },
-  { props: ["label"], tiles: ["check", "radio"], readFrom: "props" },
+  { props: ["label"], tiles: ["check", "radio", "switch"], readFrom: "props" },
   { props: ["text"], tiles: ["button", "tooltip", "toast"], readFrom: "call" },
   // A value builtin's content. E0129 reports it where the builtin reads another one.
   {

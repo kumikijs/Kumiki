@@ -1,5 +1,6 @@
 import { commonAttrDecls } from "../core/style.ts";
 import { attrValue, type BindSegment, bindLabel, type TileNode, type TileProps } from "../core.ts";
+import { boxLabelText } from "../tiles/input/_shared.ts";
 import { styleAttr } from "./style.ts";
 
 const VOID_TAGS = new Set(["br", "hr", "img", "input"]);
@@ -70,6 +71,27 @@ export function el(
   const attrStr = serializeAttrs({ style: styleAttr(node), ...attrs, ...commonAttrs(node) });
   if (VOID_TAGS.has(tag)) return `<${tag}${attrStr}>`;
   return `<${tag}${attrStr}>${children}</${tag}>`;
+}
+
+/** A `check`, `radio` or `switch`: an `<input>`, which the tile's `id`, `role` and names are of, in a `<label>` with its text. */
+export function box(
+  node: TileNode & { kind: "check" | "radio" | "switch" },
+  attrs: Record<string, string | boolean | undefined>,
+): string {
+  const { class: classes, ...own } = commonAttrs(node);
+  const wrap = serializeAttrs({
+    style: styleAttr(node),
+    "data-kumiki-tile": node.kind,
+    class: classes,
+  });
+  const input = serializeAttrs({
+    ...attrs,
+    ...controlAttrs(node.props, { readonly: true, required: true }),
+    "data-kumiki-bind": bindAttr(node),
+    ...own,
+  });
+  const label = boxLabelText(node.props);
+  return `<label${wrap}><input${input}>${label ? `<span>${escapeText(label)}</span>` : ""}</label>`;
 }
 
 /** The common props of a node, in the shape `serializeAttrs` takes. */

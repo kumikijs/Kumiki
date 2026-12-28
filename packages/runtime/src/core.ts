@@ -91,6 +91,7 @@ export {
   propStyleDecls,
   type ResponsivePick,
   type StyleDecl,
+  wrapControl,
 } from "./core/style.ts";
 export { appendStyleNode, ensureStyleNode, findStyleNode } from "./core/style-root.ts";
 export { currentTheme, mapWeight, tokenRef } from "./core/theme.ts";

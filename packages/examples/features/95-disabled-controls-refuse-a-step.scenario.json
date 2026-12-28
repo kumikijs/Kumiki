@@ -110,9 +110,9 @@
       }
     },
     {
-      "label": "the check tile puts its id on a label, and the input inside it decides",
+      "label": "a check is a label, and the input inside it decides",
       "do": {
-        "click": "#agree"
+        "click": "[data-kumiki-tile='check']"
       },
       "expect": {
         "noErrors": true,
@@ -156,7 +156,7 @@
     {
       "label": "focus on the check is refused through its label, as click is",
       "do": {
-        "focus": "#agree"
+        "focus": "[data-kumiki-tile='check']"
       },
       "expect": {
         "noErrors": true,
@@ -166,7 +166,7 @@
     {
       "label": "and so is blur",
       "do": {
-        "blur": "#agree"
+        "blur": "[data-kumiki-tile='check']"
       },
       "expect": {
         "noErrors": true,

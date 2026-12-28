@@ -21,6 +21,9 @@ const open = async (page: Page, app: string) => {
 
 test.beforeEach(({ page }) => open(page, source));
 
+/** The element of a `check` or `radio`, which its styles are on, around the `<input>` its id is on. */
+const boxOf = (page: Page, id: string) => page.locator(`label:has(#${id})`);
+
 const press = (page: Page, name: string) => page.getByRole("button", { name }).click();
 
 test("hover outranks the tile's own style and its `style` block", async ({ page }) => {
@@ -48,8 +51,8 @@ test("hover reads each shorthand by the theme, on a container and on the text in
 test("focus styles a control, and the label around one", async ({ page }) => {
   await page.locator("#save").focus();
   await expect(page.locator("#save")).toHaveCSS("box-shadow", SHADOW);
-  await page.locator("#terms input").focus();
-  await expect(page.locator("#terms")).toHaveCSS("box-shadow", SHADOW);
+  await page.locator("#terms").focus();
+  await expect(boxOf(page, "terms")).toHaveCSS("box-shadow", SHADOW);
   await expect(page.locator("#save")).not.toHaveCSS("box-shadow", SHADOW);
 });
 
@@ -74,15 +77,15 @@ test("disabled outranks hover", async ({ page }) => {
 });
 
 test("checked and selected follow the control", async ({ page }) => {
-  const terms = page.locator("#terms");
+  const terms = boxOf(page, "terms");
   await expect(terms).toHaveCSS("background-color", CLEAR);
   await terms.click();
   await expect(terms).toHaveCSS("background-color", STRONG);
 
-  await expect(page.locator("#monthly")).toHaveCSS("background-color", STRONG);
+  await expect(boxOf(page, "monthly")).toHaveCSS("background-color", STRONG);
   await page.locator("#yearly").click();
-  await expect(page.locator("#monthly")).toHaveCSS("background-color", CLEAR);
-  await expect(page.locator("#yearly")).toHaveCSS("background-color", STRONG);
+  await expect(boxOf(page, "monthly")).toHaveCSS("background-color", CLEAR);
+  await expect(boxOf(page, "yearly")).toHaveCSS("background-color", STRONG);
 });
 
 test("a theme switch restyles each state", async ({ page }) => {
@@ -90,7 +93,7 @@ test("a theme switch restyles each state", async ({ page }) => {
   await page.locator("#save").hover();
   await expect(page.locator("#save")).toHaveCSS("background-color", "rgb(180, 180, 255)");
   await page.locator("#terms").click();
-  await expect(page.locator("#terms")).toHaveCSS("background-color", "rgb(180, 180, 255)");
+  await expect(boxOf(page, "terms")).toHaveCSS("background-color", "rgb(180, 180, 255)");
 });
 
 test("a shorthand keeps its `var()` beside a longhand of it", async ({ page }) => {

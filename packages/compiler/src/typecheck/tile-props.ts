@@ -134,21 +134,18 @@ export function checkA11y(
 type Control = {
   /** The ways to name it, as the message lists them. */
   readonly named: string;
-  /** The props beside the ARIA ones whose value names it. */
+  /** The props beside the ARIA ones and the `id` a `label` names it by whose value names it. */
   readonly by: readonly string[];
-  /**
-   * Whether a `label` names it by its `id`. The others render a wrapping `<label>`, which takes
-   * the `id` and which no other label names.
-   */
-  readonly byLabel: boolean;
 };
 
 const FIELD: Control = {
   named: "an aria-label, or an id that a label {for: …} names",
   by: [],
-  byLabel: true,
 };
-const BOX: Control = { named: "a label or an aria-label", by: ["label"], byLabel: false };
+const BOX: Control = {
+  named: "a label, an aria-label, or an id that a label {for: …} names",
+  by: ["label"],
+};
 
 /** The controls a user finds by an accessible name. */
 const CONTROLS: ReadonlyMap<string, Control> = new Map([
@@ -158,7 +155,7 @@ const CONTROLS: ReadonlyMap<string, Control> = new Map([
   ["slider", FIELD],
   ["check", BOX],
   ["radio", BOX],
-  ["switch", { named: "an aria-label", by: [], byLabel: false }],
+  ["switch", BOX],
 ]);
 
 // No label names these: the first is never shown, and the rest are buttons, named by their value.
@@ -172,7 +169,7 @@ const ARIA_NAMES = ["aria-label", "aria-labelledby"];
  */
 function mayBeNamed(
   t: TileExpr & { kind: "TileCall" },
-  { by, byLabel }: Control,
+  { by }: Control,
   sym: SymbolTable,
   ctx: Ctx,
 ): boolean {
@@ -182,11 +179,10 @@ function mayBeNamed(
   const naming = [...by, ...ARIA_NAMES];
   if (naming.some((prop) => written(prop) !== undefined)) return true;
   const fromCallSites = sym.propsFromCallSites.get(t);
-  if ([...naming, "aria", ...(byLabel ? ["id"] : [])].some((prop) => fromCallSites?.has(prop)))
-    return true;
+  if ([...naming, "aria", "id"].some((prop) => fromCallSites?.has(prop))) return true;
   const aria = written("aria");
   if (aria && !namesNone(aria)) return true;
-  const id = byLabel ? written("id") : undefined;
+  const id = written("id");
   if (id === undefined) return false;
   return id.kind !== "Str" || sym.labelTargets.computed || sym.labelTargets.literals.has(id.value);
 }

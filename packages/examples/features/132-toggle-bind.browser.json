@@ -6,29 +6,29 @@
         "noErrors": true,
         "state": { "filter": { "_tag": "Done" } },
         "elementState": {
-          "#rAll input": { "checked": false },
-          "#rDone input": { "checked": true }
+          "#rAll": { "checked": false },
+          "#rDone": { "checked": true }
         }
       }
     },
     {
       "label": "a real click on the second radio writes Active and leaves focus on it — every radio of the group carries the same bind marker, and restoring focus by that marker alone moved it to the first",
-      "do": { "click": "#rActive input" },
+      "do": { "click": "#rActive" },
       "expect": {
         "noErrors": true,
         "state": { "filter": { "_tag": "Active" } },
-        "focused": "#rActive input",
-        "elementState": { "#rActive input": { "checked": true } }
+        "focused": "#rActive",
+        "elementState": { "#rActive": { "checked": true } }
       }
     },
     {
       "label": "the third radio, likewise",
-      "do": { "click": "#rDone input" },
+      "do": { "click": "#rDone" },
       "expect": {
         "noErrors": true,
         "state": { "filter": { "_tag": "Done" } },
-        "focused": "#rDone input",
-        "elementState": { "#rDone input": { "checked": true } }
+        "focused": "#rDone",
+        "elementState": { "#rDone": { "checked": true } }
       }
     }
   ]

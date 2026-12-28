@@ -8,7 +8,7 @@
           "log": ""
         },
         "elementState": {
-          "#agree": {
+          "[data-kumiki-tile='check']": {
             "tagName": "LABEL"
           },
           "#faq": {
@@ -23,27 +23,27 @@
     {
       "label": "a real focus on the check lands on its <input>, so the onFocus on its <label> does not run",
       "do": {
-        "focus": "#agree"
+        "focus": "[data-kumiki-tile='check']"
       },
       "expect": {
         "noErrors": true,
         "state": {
           "log": ""
         },
-        "focused": "#agree input"
+        "focused": "#agree"
       }
     },
     {
       "label": "blurring the check fires nothing, as blur() on a <label> does, so its onBlur does not run",
       "do": {
-        "blur": "#agree"
+        "blur": "[data-kumiki-tile='check']"
       },
       "expect": {
         "noErrors": true,
         "state": {
           "log": ""
         },
-        "focused": "#agree input"
+        "focused": "#agree"
       }
     },
     {
@@ -56,7 +56,7 @@
         "state": {
           "log": ""
         },
-        "focused": "#agree input"
+        "focused": "#agree"
       }
     },
     {
@@ -69,7 +69,7 @@
         "state": {
           "log": ""
         },
-        "focused": "#agree input"
+        "focused": "#agree"
       }
     },
     {

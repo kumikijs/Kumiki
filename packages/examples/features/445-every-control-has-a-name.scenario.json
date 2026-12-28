@@ -17,13 +17,23 @@
     },
     {
       "label": "a check shows its label and toggles",
-      "do": { "click": "#agree input" },
+      "do": { "click": "#agree" },
       "expect": { "noErrors": true, "domIncludes": ["I agree", "agreed: true, dark: false"] }
     },
     {
       "label": "a switch is reached by its name",
-      "do": { "click": "[aria-label='Dark mode'] input" },
+      "do": { "click": "[aria-label='Dark mode']" },
       "expect": { "noErrors": true, "domIncludes": ["agreed: true, dark: true"] }
+    },
+    {
+      "label": "a switch shows its label too",
+      "do": { "click": "[data-kumiki-tile='switch'] > span" },
+      "expect": { "noErrors": true, "domIncludes": ["news: false, sounds: false"] }
+    },
+    {
+      "label": "a label beside a switch toggles it",
+      "do": { "click": "label[for='sounds']" },
+      "expect": { "noErrors": true, "domIncludes": ["news: false, sounds: true"] }
     }
   ]
 }

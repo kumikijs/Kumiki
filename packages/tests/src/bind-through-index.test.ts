@@ -23,7 +23,7 @@ describe("controls bound through a List index", () => {
       expect(find<HTMLInputElement>(root, "#title").value).toBe("milk");
       expect(find<HTMLInputElement>(root, "#qty").value).toBe("1");
       fill(root, "#title", "oat milk");
-      find<HTMLInputElement>(root, "#done input").click();
+      find<HTMLInputElement>(root, "#done").click();
       fill(root, "#qty", "7");
       expect(rowsOf(app)).toEqual([
         { title: "oat milk", done: true, qty: 7 },
@@ -93,8 +93,8 @@ tile P = column(
       },
       { title: "edited" },
     ],
-    ["switch", (root: HTMLElement) => find(root, "#sw input").click(), { lit: true }],
-    ["radio", (root: HTMLElement) => find(root, "#rl input").click(), { size: { _tag: "Large" } }],
+    ["switch", (root: HTMLElement) => find(root, "#sw").click(), { lit: true }],
+    ["radio", (root: HTMLElement) => find(root, "#rl").click(), { size: { _tag: "Large" } }],
     [
       "select",
       (root: HTMLElement) => {

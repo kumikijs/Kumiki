@@ -9,12 +9,12 @@
     },
     {
       "label": "choosing a Text radio writes the Text, not its key",
-      "do": { "click": "#planFree input" },
+      "do": { "click": "#planFree" },
       "expect": { "noErrors": true, "state": { "plan": "free" }, "domIncludes": ["plan: free"] }
     },
     {
       "label": "choosing a variant radio writes that variant",
-      "do": { "click": "#sizeL input" },
+      "do": { "click": "#sizeL" },
       "expect": {
         "noErrors": true,
         "state": { "size": { "_tag": "L" } },
@@ -23,7 +23,7 @@
     },
     {
       "label": "choosing a variant with a payload writes that payload",
-      "do": { "click": "#statusBacklog input" },
+      "do": { "click": "#statusBacklog" },
       "expect": {
         "noErrors": true,
         "state": { "status": { "_tag": "Some", "_0": { "_tag": "Backlog" } } },
@@ -32,7 +32,7 @@
     },
     {
       "label": "choosing the radio without a payload writes None",
-      "do": { "click": "#statusAny input" },
+      "do": { "click": "#statusAny" },
       "expect": {
         "noErrors": true,
         "state": { "status": { "_tag": "None" } },
@@ -41,7 +41,7 @@
     },
     {
       "label": "choosing a record radio writes that record",
-      "do": { "click": "#dims11 input" },
+      "do": { "click": "#dims11" },
       "expect": {
         "noErrors": true,
         "state": { "dims": { "w": 1, "h": 1 } },

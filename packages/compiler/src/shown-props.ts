@@ -6,6 +6,7 @@ import { isDataAttr } from "./data-attrs.ts";
 const CAPTIONS: ReadonlyMap<string, string> = new Map([
   ["check", "label"],
   ["radio", "label"],
+  ["switch", "label"],
   ["fieldset", "legend"],
   ["page", "title"],
 ]);

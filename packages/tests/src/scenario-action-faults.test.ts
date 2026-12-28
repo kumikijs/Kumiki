@@ -19,15 +19,19 @@ describe("an action fails on a target it cannot drive", () => {
   const FILLABLE = withApp(`slot note : Text = ""
 tile Box = box(text("not a field")) {id: "box"}
 tile Field = input(bind=note) {id: "field"}
-tile App = column(Box, Field, text("note: " + note))`);
+tile App = column(Box, Field, check(id="tick"), radio(id="pick"), text("note: " + note))`);
 
-  it("reports a fill whose selector holds no text, naming the element, on its own channel", async () => {
+  it.each([
+    ["#box", "<div>"],
+    ["#tick", "<input type=checkbox>"],
+    ["#pick", "<input type=radio>"],
+  ])("reports a fill of %s, which holds no text, naming its %s, on its own channel", async (at, tag) => {
     const report = await run(await loadSource(FILLABLE), {
-      steps: [{ do: { fill: "#box", value: "hello" } }],
+      steps: [{ do: { fill: at, value: "hello" } }],
     });
     expect(report.ok).toBe(false);
     const step = report.steps[0];
-    expect(step?.actionError).toContain("#box matched <div>");
+    expect(step?.actionError).toContain(`${at} matched ${tag}`);
     expect(step?.actionError).toContain("holds no text to fill");
     expect(step?.errors).toEqual([]);
     expect(step?.expectedErrors).toEqual([]);
