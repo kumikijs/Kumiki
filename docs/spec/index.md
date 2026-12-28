@@ -516,6 +516,7 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `351-time-format-no-instant.kumiki` | type, slot, effect, reducer, tile | stdlib | [§2.2.8](./stdlib.md#_2-2-8-time) |
 | `352-element-keeps-its-state-when-moved.kumiki` | slot, effect, reducer, tile | core | [§10.9.1](./runtime.md#_10-9-1-web-component-embedding-definekumikielement) |
 | `353-tag-key-in-map-and-set.kumiki` | slot, reducer, tile | stdlib | [§2.2.2](./stdlib.md#_2-2-2-set-t) |
+| `354-save-as-the-page-closes.kumiki` | slot, effect, reducer, tile | http | [§10.4.3](./runtime.md#_10-4-3-policy-handling) [§7.1.2](./lifecycle.md#_7-1-2-app-stop) |
 | `357-replay-runs-app-error.kumiki` | slot, reducer, tile, app | core | [§10.5.3](./runtime.md#_10-5-3-replay) [§8.6](./testing.md#_8-6-episode-replay) |
 | `359-tile-mount-loop-stopped.kumiki` | slot, reducer, tile | lifecycle | [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
 | `363-union-tag-members.kumiki` | type, slot, reducer, tile, fn | stdlib | [§2.2.3](./stdlib.md#_2-2-3-list-t) |

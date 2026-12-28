@@ -39,12 +39,12 @@ reducer boot
 
 ### 7.1.2 app.stop
 
-ブラウザが `beforeunload` を発火したタイミングと、アプリを dispose する最初の手順（[ランタイム §10.4.7](./runtime.md#_10-4-7-dispose)）。後者は、コンポーネントのアンマウントや、カスタム要素がページから取り除かれたときに起きる。dispose されるアプリには、これらの reducer が emit した effect の `.ok` / `.err` は届かない。短時間で完了する処理のみ実行可能（ブラウザ仕様）。
+ブラウザが `beforeunload` を発火したタイミングと、アプリを dispose する最初の手順（[ランタイム §10.4.7](./runtime.md#_10-4-7-dispose)）。後者は、コンポーネントのアンマウントや、カスタム要素がページから取り除かれたときに起きる。dispose されるアプリには、これらの reducer が emit した effect の `.ok` / `.err` は届かない。これらの reducer が emit したものは、effect の `policy=` によらずすぐに launch され（[ランタイム §10.4.3](./runtime.md#_10-4-3-policy-処理)）、`debounce` や `queue` がまだ抱えていたストレージ書き込みはその後に launch される。したがって、保存する effect に、policy の無いものをもう 1 つ用意する必要はない。短時間で完了する処理のみ実行可能（ブラウザ仕様）：サーバーへのリクエストは、ページが閉じるときに途中で切れることがある。
 
 ```kumiki fragment
 reducer cleanup
     on=app.stop
-    do= emit persist(todos)         # 同期 storage.write のみ実用的
+    do= emit persist(todos)         # 確実に終わるのはブラウザのストレージへの書き込みのみ
 ```
 
 ### 7.1.3 app.visible / app.hidden

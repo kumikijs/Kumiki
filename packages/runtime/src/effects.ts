@@ -142,6 +142,7 @@ export function startEffects(host: EffectHost): EffectRuns {
         }
       }
     },
+    stop: dispatcher.stop,
     dispose: dispatcher.dispose,
   };
 }
@@ -261,8 +262,16 @@ type Dispatcher = {
    */
   announce(emits: readonly EmitSpec[]): void;
   dispatch(emit: EmitSpec): void;
+  stop: EffectRuns["stop"];
   dispose(): void;
 };
+
+/**
+ * Whether `eff` writes to the browser's storage, which is done as it launches, so that it is worth
+ * launching as the page goes away.
+ */
+const isStorageWrite = ({ cap }: EffectSpec): boolean =>
+  cap === "storage.write" || cap === "session.write";
 
 function makeEffectDispatcher(
   app: AppShape,
@@ -283,11 +292,11 @@ function makeEffectDispatcher(
 ): Dispatcher {
   type Timer = ReturnType<typeof setTimeout>;
   type TimerEntry =
-    | { kind: "debounce"; h: Timer; id: string; token: string }
+    | { kind: "debounce"; h: Timer; id: string; token: string; run: () => void }
     | { kind: "throttle"; h: Timer; id: string };
-  type QueueEntry = { id: string; token: string };
+  type QueueEntry = { id: string; token: string; run: () => Promise<void> };
   type Queue = { tail: Promise<void>; pending: QueueEntry[] };
-  type Run = { name: string; token: string; ctl: AbortController };
+  type Run = { name: string; token: string; ctl: AbortController; outlives: boolean };
   // What a launch is handed beside its request: the `effect-start` token a policy recorded at the
   // emit, or, under `once`, what gives the input back should recording it at the launch throw.
   type Start = { token: string; unspend?: never } | { token?: never; unspend: () => void };
@@ -332,6 +341,9 @@ function makeEffectDispatcher(
   // Set by `dispose`, so an emit that reaches the dispatcher afterwards (a reducer's later emits,
   // when an invoke disposed the app during its dispatch) launches nothing.
   let disposed = false;
+  // Set while the app stops: nothing is held back, as no later moment comes to launch it, and what
+  // launches goes on without the app.
+  let stopping = false;
 
   // `dropped` now names the request `into` names, and so does every id that named `dropped`.
   const absorb = (dropped: string, into: string): void => {
@@ -389,7 +401,7 @@ function makeEffectDispatcher(
       token = presetToken ?? claim(eff, input, start?.unspend);
       if (token === undefined) return;
       const ctl = new AbortController();
-      const run: Run = { name: eff.name, token, ctl };
+      const run: Run = { name: eff.name, token, ctl, outlives: stopping };
       state.inflight.set(id, ctl);
       state.runs.add(run);
       // An invoke that throws, or resolves to no result, is already this request's err here.
@@ -425,7 +437,43 @@ function makeEffectDispatcher(
     if (onDiagnostic && eff.policy?.kind === "latest-per-key") keysRun.add(id);
   };
 
+  const whileStopping = (run: () => void): void => {
+    stopping = true;
+    try {
+      run();
+    } finally {
+      stopping = false;
+    }
+  };
+
+  const flush = (): void =>
+    whileStopping(() => {
+      for (const [name, t] of state.timers) {
+        const eff = own(app.effects, name);
+        if (t.kind !== "debounce" || !eff || !isStorageWrite(eff)) continue;
+        clearTimeout(t.h);
+        t.run();
+      }
+      for (const [name, q] of state.queues) {
+        const eff = own(app.effects, name);
+        if (eff && isStorageWrite(eff)) for (const e of q.pending.splice(0)) void e.run();
+      }
+    });
+
+  // `pagehide` comes after `beforeunload`, where the `app.stop` reducers run, and alone where a phone
+  // puts the page away.
+  const holding = (eff: EffectSpec): void => {
+    if (isStorageWrite(eff)) window.addEventListener("pagehide", flush);
+  };
+
   return {
+    stop(reducers): void {
+      try {
+        whileStopping(reducers);
+      } finally {
+        flush();
+      }
+    },
     announce(emits: readonly EmitSpec[]): void {
       for (const emit of emits) {
         const eff = own(app.effects, emit.effect);
@@ -533,24 +581,36 @@ function makeEffectDispatcher(
         }
         const token = claim(eff, input, () => settle(id));
         if (token === undefined) return;
-        const h = setTimeout(() => {
+        const run = (): void => {
           state.timers.delete(eff.name);
           void launch(eff, input, id, { token });
-        }, policy.ms);
-        state.timers.set(eff.name, { kind: "debounce", h, id, token });
+        };
+        if (stopping) run();
+        else {
+          const h = setTimeout(run, policy.ms);
+          state.timers.set(eff.name, { kind: "debounce", h, id, token, run });
+          holding(eff);
+        }
         return;
       }
       if (policy.kind === "queue") {
         const token = claim(eff, input);
         if (token === undefined) return;
-        const entry: QueueEntry = { id, token };
+        const run = (): Promise<void> => launch(eff, input, id, { token });
+        const entry: QueueEntry = { id, token, run };
         const q = state.queues.get(eff.name) ?? { tail: Promise.resolve(), pending: [] };
         q.pending.push(entry);
+        if (stopping) {
+          // The writes before this one go ahead of it, so that the last value written stays.
+          for (const e of q.pending.splice(isStorageWrite(eff) ? 0 : -1)) void e.run();
+          return;
+        }
+        holding(eff);
         const runNext = async (): Promise<void> => {
           const idx = q.pending.indexOf(entry);
           if (idx === -1) return;
           q.pending.splice(idx, 1);
-          await launch(eff, input, id, { token });
+          await run();
         };
         q.tail = q.tail.then(runNext, runNext);
         state.queues.set(eff.name, q);
@@ -558,12 +618,14 @@ function makeEffectDispatcher(
       }
       if (policy.kind === "throttle") {
         const open = state.timers.get(eff.name);
-        if (open) {
+        if (open && !stopping) {
           if (state.inflight.has(open.id)) absorb(id, open.id);
           return;
         }
-        const h = setTimeout(() => state.timers.delete(eff.name), policy.ms);
-        state.timers.set(eff.name, { kind: "throttle", h, id });
+        if (!open) {
+          const h = setTimeout(() => state.timers.delete(eff.name), policy.ms);
+          state.timers.set(eff.name, { kind: "throttle", h, id });
+        }
         void launch(eff, input, id);
         return;
       }
@@ -583,6 +645,8 @@ function makeEffectDispatcher(
     // running. A commit that throws does not keep the others from committing, and what each commit
     // threw is thrown after.
     dispose(): void {
+      flush();
+      window.removeEventListener("pagehide", flush);
       disposed = true;
       const cancelled: [token: string, name: string][] = [];
       for (const [name, t] of state.timers) {
@@ -595,7 +659,7 @@ function makeEffectDispatcher(
       // A launch is cancelled whether it is running or waiting between retry attempts, and so is
       // one a cancel already aborted whose result has not come back.
       for (const run of state.runs) {
-        run.ctl.abort();
+        if (!run.outlives) run.ctl.abort();
         cancelled.push([run.token, run.name]);
       }
       for (const m of [state.timers, state.queues, state.runs, state.inflight, state.absorbedBy]) {

@@ -1,20 +1,25 @@
-import type { AppShape } from "./core.ts";
+import type { AppShape, EffectRuns } from "./core.ts";
 
 /**
  * Fires the `app.*` events the page raises, for those a reducer waits on; answers what stops
  * listening, which the app does as it is disposed.
  */
-export function listenPageEvents(app: AppShape, fire: (name: string) => void): Array<() => void> {
+export function listenPageEvents(
+  app: AppShape,
+  fire: (name: string) => void,
+  effects: EffectRuns | undefined,
+): Array<() => void> {
   if (typeof window === "undefined") return [];
   const has = (name: string): boolean =>
     app.reducers.some((r) => r.event.kind === "lifecycle" && r.event.name === name);
   const unsubs: Array<() => void> = [];
   if (has("app.stop")) {
-    const onUnload = (): void => fire("app.stop");
-    window.addEventListener("beforeunload", onUnload);
+    const reducers = (): void => fire("app.stop");
+    const onStop = effects ? () => effects.stop(reducers) : reducers;
+    window.addEventListener("beforeunload", onStop);
     unsubs.push(() => {
-      window.removeEventListener("beforeunload", onUnload);
-      fire("app.stop");
+      window.removeEventListener("beforeunload", onStop);
+      onStop();
     });
   }
   if (has("app.visible") || has("app.hidden")) {

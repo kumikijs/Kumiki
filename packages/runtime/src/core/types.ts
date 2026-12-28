@@ -449,6 +449,11 @@ export type EffectRuns = {
   init(): void;
   /** Runs what the server that rendered the page left for it. */
   resume(deferred: readonly EmitSpec[]): void;
+  /**
+   * Runs `reducers`, those of the `app.stop` event. What they emit launches at once, and a write to
+   * the browser's storage that a policy holds back launches after them.
+   */
+  stop(reducers: () => void): void;
   dispose(): void;
 };
 
@@ -564,7 +569,11 @@ export type CoreParts = {
   /** Used once sibling tiles have keys, which a `for` gives them as `{key: …}` does. */
   reconcileKeyed: typeof reconcileKeyed;
   /** Used once a reducer is on an event the page raises, such as `app.visible`. */
-  listenPageEvents: (app: AppShape, fire: (name: string) => void) => Array<() => void>;
+  listenPageEvents: (
+    app: AppShape,
+    fire: (name: string) => void,
+    effects: EffectRuns | undefined,
+  ) => Array<() => void>;
   /**
    * Used once a reducer is on a `tile.mount` or a `tile.unmount`: answers what each render hands
    * its tree, to fire those the render owes. A mount without it runs no reducer on either.
