@@ -117,27 +117,30 @@ describe("the compiled module", () => {
 
 describe("what the plugin adds to the project's configuration", () => {
   const FLAG = "__KUMIKI_FULL_RUNTIME__";
-  const configured = (user: UserConfig, ...options: Parameters<typeof configOf>): UserConfig => {
+  const configured = async (
+    user: UserConfig,
+    ...options: Parameters<typeof configOf>
+  ): Promise<UserConfig> => {
     const env = { command: "build", mode: "production" } as const;
-    return configOf(...options).call({} as never, user, env) as UserConfig;
+    return (await configOf(...options).call({} as never, user, env)) as UserConfig;
   };
 
-  it("leaves the full runtime out, since the apps the plugin compiles carry their own", () => {
-    expect(configured({}).define).toEqual({ [FLAG]: "false" });
+  it("leaves the full runtime out, since the apps the plugin compiles carry their own", async () => {
+    expect((await configured({})).define).toEqual({ [FLAG]: "false" });
   });
 
-  it("keeps the full runtime where the project says to", () => {
-    expect(configured({ define: { [FLAG]: true } }).define).toEqual({ [FLAG]: true });
+  it("keeps the full runtime where the project says to", async () => {
+    expect((await configured({ define: { [FLAG]: true } })).define).toEqual({ [FLAG]: true });
   });
 
-  it("keeps the full runtime with `bundle`, whose apps carry none", () => {
-    expect(configured({}, { bundle: true }).define).toBeUndefined();
+  it("keeps the full runtime with `bundle`, whose apps carry none", async () => {
+    expect((await configured({}, { bundle: true })).define).toBeUndefined();
   });
 
-  it("has a dev server pre-bundle the runtime the project installed, from the start", () => {
+  it("has a dev server pre-bundle the runtime the project installed, from the start", async () => {
     const root = project({ where: TMP, source: COUNTER });
     installRuntime(root, {});
-    expect(configured({ root }).optimizeDeps?.include).toEqual([
+    expect((await configured({ root })).optimizeDeps?.include).toEqual([
       "@kumikijs/runtime",
       "@kumikijs/runtime/parts",
       "@kumikijs/runtime/stdlib",
@@ -148,10 +151,10 @@ describe("what the plugin adds to the project's configuration", () => {
     ["links to", () => TMP],
     ["does not have", () => mkdtempSync(join(tmpdir(), "kumiki-"))],
     ["has from an older release", () => withOlderRuntime(project({ where: TMP, source: COUNTER }))],
-  ])("keeps a runtime the project %s from being pre-bundled in part", (_how, rootOf) => {
+  ])("keeps a runtime the project %s from being pre-bundled in part", async (_how, rootOf) => {
     const root = rootOf();
     if (!root.startsWith(TMP)) onTestFinished(() => removeScratch(root));
-    expect(configured({ root }).optimizeDeps).toEqual({ exclude: ["@kumikijs/runtime"] });
+    expect((await configured({ root })).optimizeDeps).toEqual({ exclude: ["@kumikijs/runtime"] });
   });
 
   // pnpm runs a project's `vite` with a `NODE_PATH` that has all its packages depend on.
@@ -164,7 +167,7 @@ describe("what the plugin adds to the project's configuration", () => {
     writeFileSync(join(installed, "package.json"), "{}");
     const plugin = new URL("../src/index.ts", import.meta.url).href;
     const script = `import { kumiki } from ${JSON.stringify(plugin)};
-console.log(JSON.stringify(kumiki().config({ root: ${JSON.stringify(root)} }).optimizeDeps));`;
+console.log(JSON.stringify((await kumiki().config({ root: ${JSON.stringify(root)} })).optimizeDeps));`;
     const said = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
       env: { ...process.env, NODE_PATH: store },
       encoding: "utf8",

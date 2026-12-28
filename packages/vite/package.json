@@ -63,6 +63,7 @@
     "vite": ">=5"
   },
   "devDependencies": {
+    "@happy-dom/global-registrator": "catalog:",
     "@kumikijs/examples": "workspace:*",
     "typescript": "catalog:",
     "vite": "catalog:",

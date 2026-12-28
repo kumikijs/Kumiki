@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { build, createLogger, type Plugin, type PluginOption, resolveConfig } from "vite";
+import { build, createLogger, type Plugin, type PluginOption } from "vite";
 import { expect } from "vitest";
 import { type KumikiPluginOptions, kumiki } from "../../src/index.ts";
 
@@ -66,7 +66,7 @@ export async function transformCodeUnder(
 ): Promise<string> {
   const plugin = kumiki(opts);
   const config: HookFn<"config"> = hookOf(plugin.config, "config");
-  config.call({} as never, {}, env);
+  await config.call({} as never, {}, env);
   const transform = hookOf(plugin.transform, "transform");
   const out = (await transform.call(throwingCtx() as never, src, file)) as { code: string } | null;
   if (!out) throw new Error("transform returned null");
@@ -144,6 +144,16 @@ export function withOlderRuntime(root: string): string {
   return root;
 }
 
+/** Keeps what Vite warns of, in the place of its own logger. */
+export function recordingWarnings(): { plugin: Plugin; warnings: string[] } {
+  const warnings: string[] = [];
+  const customLogger = {
+    ...createLogger("silent"),
+    warn: (message: string) => warnings.push(message),
+  };
+  return { plugin: { name: "records-warnings", config: () => ({ customLogger }) }, warnings };
+}
+
 /** `vite build` the project's `src/main.ts` into `outDir`; return the concatenated output. */
 export async function buildInto(
   root: string,
@@ -167,12 +177,4 @@ export async function buildInto(
     .filter((entry) => entry.isFile())
     .map((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8"))
     .join("\n");
-}
-
-/** What Vite warns of when it resolves the configuration of a project at `root` with `plugins`. */
-export async function warningsOf(root: string, plugins: PluginOption[]): Promise<string[]> {
-  const warnings: string[] = [];
-  const customLogger = { ...createLogger(), warn: (message: string) => warnings.push(message) };
-  await resolveConfig({ configFile: false, root, plugins, customLogger }, "build");
-  return warnings;
 }

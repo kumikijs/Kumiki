@@ -524,6 +524,9 @@ importers:
         specifier: ^2.0.4
         version: 2.0.4
     devDependencies:
+      '@happy-dom/global-registrator':
+        specifier: 'catalog:'
+        version: 21.0.4
       '@kumikijs/examples':
         specifier: workspace:*
         version: link:../examples

@@ -27,6 +27,7 @@ import {
   type Environment,
   normalizePath,
   type Plugin,
+  type PluginOption,
   type ResolvedConfig,
   type Rollup,
   type ViteDevServer,
@@ -187,8 +188,13 @@ function pluginLocalRuntime(ctx: Rollup.PluginContext, entry: string): string | 
   }
 }
 
-/** Whether the runtime installed in `dir` has not every one of {@link RUNTIME_ENTRIES}, as one of an older release does not. */
-function lacksEntries(dir: string): boolean {
+/**
+ * Whether the runtime that a project at `root` installed, if it did, is of an older release: one
+ * that has not every one of {@link RUNTIME_ENTRIES}, so no app compiled here can run with it.
+ */
+function hasOlderRuntime(root: string): boolean {
+  const dir = installedPackage(RUNTIME_SPECIFIER, root);
+  if (dir === undefined) return false;
   const { exports }: { exports?: Record<string, unknown> } = JSON.parse(
     readFileSync(join(dir, "package.json"), "utf8"),
   );
@@ -207,7 +213,7 @@ function preBundlesRuntime(root: string): boolean {
   return (
     dir !== undefined &&
     normalizePath(realpathSync(dir)).includes("/node_modules/") &&
-    !lacksEntries(dir)
+    !hasOlderRuntime(root)
   );
 }
 
@@ -252,10 +258,22 @@ const PLUGIN_NAME = "vite-plugin-kumiki";
 /** What a plugin tells the others of its configuration, which another copy of this package may have made. */
 type KumikiPluginApi = { readonly options: KumikiPluginOptions };
 
+/** Each plugin of this name in `plugins`, by what it tells the others: one of an older release tells nothing. */
+const apisIn = (plugins: readonly Plugin[]): Array<KumikiPluginApi | undefined> =>
+  plugins.filter(({ name }) => name === PLUGIN_NAME).map(({ api }) => api);
+
+/** The plugins of `option`, which a configuration can nest and promise. */
+async function pluginsOf(option: PluginOption): Promise<Plugin[]> {
+  const given = await option;
+  if (Array.isArray(given)) return (await Promise.all(given.map(pluginsOf))).flat();
+  return given ? [given] : [];
+}
+
 /** The options that several plugins of one configuration compile an app by. */
 function sharedOptions(all: readonly KumikiPluginOptions[]): KumikiPluginOptions {
+  const given = all.flatMap((options) => Object.entries(options));
   return {
-    ...Object.assign({}, ...all),
+    ...Object.fromEntries(given.filter(([, value]) => value !== undefined)),
     // One that does not inline the runtime has configured the page for apps that carry their own.
     bundle: all.every((options) => options.bundle),
   };
@@ -266,8 +284,8 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
   let options = given;
   /** Whether the apps are this plugin's to compile, and not another's of the same configuration. */
   let compiles = true;
-  /** Whether the project has a runtime that no app compiled here can run with. */
   let runtimeIsOlder = false;
+  let saidRuntimeIsOlder = false;
   let config: ResolvedConfig | undefined;
   let server: ViteDevServer | undefined;
   const appBase = (): { base?: string } => {
@@ -280,11 +298,8 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
     api,
     configResolved(resolved) {
       config = resolved;
-      const installed = installedPackage(RUNTIME_SPECIFIER, resolved.root);
-      runtimeIsOlder = installed !== undefined && lacksEntries(installed);
-      const apis = resolved.plugins
-        .filter(({ name }) => name === PLUGIN_NAME)
-        .map((plugin): KumikiPluginApi | undefined => plugin.api);
+      runtimeIsOlder = hasOlderRuntime(resolved.root);
+      const apis = apisIn(resolved.plugins);
       // Some releases of Vite resolve a worker's plugins with the configuration of the page, which does not list them.
       if (!apis.includes(api)) return;
       const sharing = apis.filter((other) => other !== undefined);
@@ -297,22 +312,27 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
       }
       compiles = sharing[0] === api;
       options = sharedOptions(sharing.map((other) => other.options));
-      if (compiles && runtimeIsOlder) {
-        resolved.logger.warn(
-          `${PLUGIN_NAME}: this project has an older @kumikijs/runtime than its .kumiki files are compiled for, so the page is given the plugin's own copy. Update @kumikijs/runtime to have it use the project's.`,
-        );
-      }
     },
-    config(user) {
-      // A project with two copies of the runtime on disk (its own install plus a nested one) would otherwise bundle both; the resolution below only guarantees that the compiled module and the app agree.
-      const shared = { resolve: { dedupe: [RUNTIME_SPECIFIER] } };
+    async config(user) {
+      const root = resolve(user.root ?? ".");
+      const leavesApps = apisIn(await pluginsOf(user.plugins)).includes(undefined);
+      const shared = {
+        // A project with two copies of the runtime on disk (its own install plus a nested one) would otherwise bundle both; the resolution below only guarantees that the compiled module and the app agree.
+        resolve: { dedupe: [RUNTIME_SPECIFIER] },
+        // Vite has a server import an installed package by its name, which would lead to the older one.
+        ...(!leavesApps && hasOlderRuntime(root)
+          ? { ssr: { noExternal: [RUNTIME_SPECIFIER] } }
+          : {}),
+      };
       if (given.bundle) return shared;
       return {
         ...shared,
-        // Every app compiled here carries the parts of the runtime it is mounted with.
-        define: { [FULL_RUNTIME_FLAG]: user.define?.[FULL_RUNTIME_FLAG] ?? "false" },
+        // Every app compiled here carries the parts of the runtime it is mounted with, and one that an older plugin compiles does not.
+        ...(leavesApps
+          ? {}
+          : { define: { [FULL_RUNTIME_FLAG]: user.define?.[FULL_RUNTIME_FLAG] ?? "false" } }),
         // A cold dev server reads no `.kumiki` file when it looks for what to pre-bundle: it would find the entry points an app imports late and reload the page, or serve them beside a pre-bundle of the one the page imports, as a second copy.
-        optimizeDeps: preBundlesRuntime(resolve(user.root ?? "."))
+        optimizeDeps: preBundlesRuntime(root)
           ? { include: [...RUNTIME_ENTRIES] }
           : { exclude: [RUNTIME_SPECIFIER] },
       };
@@ -340,9 +360,16 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
       // A build that leaves the runtime out says so of the name its own modules import. The rest of the runtime is left out with it, or the build would have a second copy.
       if ((await resolveOwn(RUNTIME_SPECIFIER))?.external) return { id: source, external: true };
       // The project's own resolution wins, so the app and the compiled module share one copy; this only answers when there is nothing to share.
-      return !runtimeIsOlder && (await resolveOwn(source))
-        ? null
-        : pluginLocalRuntime(this, source);
+      if (!runtimeIsOlder) {
+        return (await resolveOwn(source)) ? null : pluginLocalRuntime(this, source);
+      }
+      if (!saidRuntimeIsOlder) {
+        saidRuntimeIsOlder = true;
+        this.warn(
+          "this project has an older @kumikijs/runtime than its .kumiki files are compiled for, so they are given the plugin's own copy. Update @kumikijs/runtime to have them use the project's.",
+        );
+      }
+      return pluginLocalRuntime(this, source);
     },
     load(id, opts) {
       if (!compiles) return null;

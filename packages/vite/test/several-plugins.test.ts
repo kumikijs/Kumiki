@@ -1,11 +1,13 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { AppShape } from "@kumikijs/runtime";
-import type { PluginOption } from "vite";
-import { describe, expect, it } from "vitest";
-import { kumiki } from "../src/index.ts";
-import { APP_A, buildInto, project, warningsOf } from "./helpers/plugin.ts";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { compile } from "@kumikijs/compiler";
+import type { AppShape, mount } from "@kumikijs/runtime";
+import type { Plugin, PluginOption } from "vite";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { type KumikiPluginOptions, kumiki } from "../src/index.ts";
+import { APP_A, buildInto, project, recordingWarnings } from "./helpers/plugin.ts";
 import { scratchRoot } from "./helpers/scratch.ts";
 
 const TMP = scratchRoot(import.meta.url);
@@ -15,22 +17,30 @@ tile App = column(link(to="/about", text="about"), text(n.show))
 ${APP_A}
 `;
 
-/** The project's root, and the app it imports, out of a build with `plugins`. */
-async function builtWith(...plugins: PluginOption[]): Promise<{ root: string; app: AppShape }> {
-  const root = project({
-    where: TMP,
-    source: SOURCE,
-    main: `export { default } from "./app.kumiki";\n`,
-  });
+const MAIN = `export { default as app } from "./app.kumiki";
+export { mount } from "@kumikijs/runtime";
+`;
+
+type Built = { app: AppShape; mount: typeof mount };
+
+/** The project's root, and what its page has, out of a build with `plugins`. */
+async function builtWith(...plugins: PluginOption[]): Promise<Built & { root: string }> {
+  const root = project({ where: TMP, source: SOURCE, main: MAIN });
   await buildInto(root, join(root, "dist"), plugins);
-  const built: { default: AppShape } = await import(pathToFileURL(join(root, "dist/out.js")).href);
-  return { root, app: built.default };
+  const built: Built = await import(pathToFileURL(join(root, "dist/out.js")).href);
+  return { ...built, root };
 }
 
-/** The plugin as a release made it that told the others nothing. */
-const older = (plugin: ReturnType<typeof kumiki>): PluginOption => ({
-  ...plugin,
-  api: undefined,
+/** The plugin as a release made it that told the others nothing, and whose apps carry no runtime. */
+const older = (): Plugin => ({
+  name: "vite-plugin-kumiki",
+  enforce: "pre",
+  transform(code, id) {
+    if (!id.endsWith(".kumiki")) return null;
+    const compiled = compile(code, { runtimeSpecifier: "@kumikijs/runtime", exportApp: true });
+    if (compiled.kind !== "ok") throw new Error("the fixture does not compile");
+    return { code: compiled.js, map: null };
+  },
 });
 
 describe("a configuration with several kumiki plugins", () => {
@@ -42,9 +52,13 @@ describe("a configuration with several kumiki plugins", () => {
     expect(existsSync(join(root, "src/app.kumiki.gen.ts"))).toBe(true);
   });
 
-  it("takes an option that two of them give from the later one", async () => {
-    const { app } = await builtWith(kumiki({ base: "/first/" }), kumiki({ base: "/second/" }));
-    expect(app.base).toBe("/second/");
+  it.each([
+    ["/second/", "/second/"],
+    [undefined, "/first/"],
+  ])("with `base: %s` in the later one, takes %s", async (base, expected) => {
+    const later = { base } as KumikiPluginOptions;
+    const { app } = await builtWith(kumiki({ base: "/first/" }), kumiki(later));
+    expect(app.base).toBe(expected);
   });
 
   it.each([
@@ -66,13 +80,17 @@ describe("a configuration with several kumiki plugins", () => {
   });
 
   it.each([
-    ["before", () => [older(kumiki()), kumiki({ slotTypeKeys: true })]],
-    ["after", () => [kumiki({ slotTypeKeys: true }), older(kumiki())]],
+    ["before", [older(), kumiki({ slotTypeKeys: true })]],
+    ["after", [kumiki({ slotTypeKeys: true }), Promise.resolve([older()])]],
   ])("leaves the app to one of an older release listed %s it, and says so", async (_where, plugins) => {
-    const { root, app } = await builtWith(...plugins());
+    const { plugin, warnings } = recordingWarnings();
+    const { app, mount } = await builtWith(...plugins, plugin);
     expect(app.slots.n?.typeKey).toBeUndefined();
-    expect(await warningsOf(root, plugins())).toEqual([
-      expect.stringContaining("older @kumikijs/vite"),
-    ]);
+    expect(warnings).toEqual([expect.stringContaining("older @kumikijs/vite")]);
+
+    GlobalRegistrator.register({ url: "http://localhost/" });
+    onTestFinished(() => GlobalRegistrator.unregister());
+    mount(app, document.body);
+    expect(document.body.textContent).toContain("about");
   });
 });
