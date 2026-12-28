@@ -1,0 +1,107 @@
+{
+  "steps": [
+    {
+      "label": "a row's button hands over the id its call site wrote",
+      "do": {
+        "clickText": "Send"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "picked": {
+            "_tag": "Some",
+            "_0": "t2"
+          }
+        }
+      }
+    },
+    {
+      "label": "a select hands over the option's own value",
+      "do": {
+        "choose": "#priority",
+        "value": "High"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "priority": {
+            "_tag": "High"
+          }
+        }
+      }
+    },
+    {
+      "label": "a slider of whole steps hands over an Int",
+      "do": {
+        "fill": "#volume",
+        "value": "7"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "volume": 7
+        }
+      }
+    },
+    {
+      "label": "a slider of a fractional step hands over a Float",
+      "do": {
+        "fill": "#ratio",
+        "value": "0.75"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "ratio": 0.75
+        }
+      }
+    },
+    {
+      "label": "a check hands over whether it is checked",
+      "do": {
+        "click": "#urgent"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "urgent": true
+        }
+      }
+    },
+    {
+      "label": "an input hands over its text",
+      "do": {
+        "fill": "#draft",
+        "value": "hello"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "draft": "hello"
+        }
+      }
+    },
+    {
+      "label": "a key hands over its name",
+      "do": {
+        "key": "#draft",
+        "value": "Enter"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "draft": "",
+          "sent": ["hello"]
+        },
+        "domIncludes": [
+          "picked t2",
+          "priority High",
+          "volume 8",
+          "ratio 0.75",
+          "urgent true",
+          "sent hello"
+        ]
+      }
+    }
+  ]
+}

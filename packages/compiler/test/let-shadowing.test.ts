@@ -25,7 +25,7 @@ ${effect}reducer subject
     on=${on}
     do= ${body}
 
-tile Go   = button(text="go")
+tile Go   = button(text="go") {id: "a", variant: "b"}
 tile Page = column(Go, text(seen))
 
 app A
@@ -61,7 +61,7 @@ describe("a top-level `let` over a positional binding", () => {
 
   it("leaves one declaration of each reserved name its body names", LOADS, async () => {
     const result = compile(
-      program("ui.click(Go)", 'let $route = "x"\n        seen := $route + $el.a + $event.b'),
+      program("ui.click(Go)", 'let $route = "x"\n        seen := $route + $el.id + $event.variant'),
       LOADABLE,
     );
     if (result.kind !== "ok") expect.fail(result.errors.map((e) => e.code).join("\n"));
@@ -1239,7 +1239,8 @@ effect e cap=log.write in=Unit out=Result(Unit, Text) map-request={level: "info"
   });
 
   it("is no receiver of the slot's type, so a member `Text` lacks is not E0108", () => {
-    expect(summaries(onClick("t := (let name = $event in name).size.show"))).toEqual([]);
+    const defs = "reducer r on=ui.click(_) do= t := (let name = $event in name).size.show";
+    expect(summaries(defs)).toEqual([]);
   });
 
   it.each([

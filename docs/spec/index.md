@@ -576,6 +576,7 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `431-coverage-counts-the-status-handler.kumiki` | type, slot, effect, reducer, tile, app | testing | [§8.7](./testing.md#_8-7-the-runner) |
 | `432-status-handler-own-err-once.kumiki` | slot, effect, reducer, tile, app | http | [§6.3.2](./http.md#_6-3-2-global-handling-of-401) |
 | `433-a-toast-goes-with-its-app.kumiki` | slot, reducer, tile, app | lifecycle | [§7.7](./lifecycle.md#_7-7-toasts) |
+| `435-event-payload-types.kumiki` | type, slot, reducer, tile | stdlib | [§2.3.12](./stdlib.md#_2-3-12-what-an-event-carries), [§1.6.5](./language.md#_1-6-5-positional-binding) |
 | `438-undefined-tag-where-a-type-is-declared.kumiki` | type, slot, reducer, tile | core | [§E0116](./errors.md#e0116-undef-call-undef-variant-undef-qualifier) |
 | `439-status-handler-takes-only-http-errors.kumiki` | type, slot, effect, reducer, tile, app | http | [§6.1.2](./http.md#_6-1-2-standard-effect) [§6.3.2](./http.md#_6-3-2-global-handling-of-401) |
 | `440-key-and-hover-steps.kumiki` | slot, reducer, tile | testing | [§8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification) |

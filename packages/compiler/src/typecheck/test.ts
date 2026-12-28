@@ -1,3 +1,4 @@
+import { VARIANT_TAG_FIELD } from "@kumikijs/runtime/variant-tag";
 import { typeToString, unaliasType } from "../assignable.ts";
 import {
   assertNever,
@@ -46,6 +47,7 @@ import {
   wildcardText,
 } from "./context.ts";
 import { effectBindTypes, effectOutcomeType, isEffect } from "./effect.ts";
+import { everyField, handsOver, type UiEvent, uiPayload } from "./event-payload.ts";
 import { checkEffectArgs, checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
 import { prim } from "./infer.ts";
@@ -654,8 +656,11 @@ function checkEventTile(tile: EventTile, errors: KumikiError[]): void {
   });
 }
 
-/** A reducer the test hands `given.event` to, and the type its trigger hands `$event`. */
-type EventReader = { reducer: string; type: TypeExpr };
+/**
+ * A reducer the test hands `given.event` to, and the type its trigger hands `$event`: of a `ui.*`
+ * one, every field some tile of it hands over.
+ */
+type EventReader = { reducer: string; type: TypeExpr; ui?: UiEvent };
 
 /**
  * The reducers a test runs on its `given.event` whose trigger types `$event`: a reducer-test's
@@ -664,9 +669,13 @@ type EventReader = { reducer: string; type: TypeExpr };
 function eventReadersOf(t: TestDef, sym: SymbolTable): EventReader[] {
   const readers = new Map<string, EventReader>();
   for (const r of reducersRunOn(t, sym)) {
-    const type = eventPayloadType(r.on);
+    const payload = uiPayload(r, sym);
+    const type = payload
+      ? { ...payload.type, fields: everyField(payload) }
+      : eventPayloadType(r.on);
     if (type && !readers.has(typeToString(type))) {
-      readers.set(typeToString(type), { reducer: r.name, type });
+      const ui = payload ? { ui: { on: r.on, payload } } : {};
+      readers.set(typeToString(type), { reducer: r.name, type, ...ui });
     }
   }
   return [...readers.values()];
@@ -712,7 +721,8 @@ function outcomeReadersOf(t: TestDef, sym: SymbolTable): OutcomeReader[] {
 /** Whether a test runs a reducer whose trigger is no effect's outcome and types no `$event`. */
 function runsUntypedReader(t: TestDef, sym: SymbolTable): boolean {
   return reducersRunOn(t, sym).some(
-    (r) => r.on.kind !== "EffectEvent" && eventPayloadType(r.on) === null,
+    (r) =>
+      r.on.kind !== "EffectEvent" && eventPayloadType(r.on) === null && uiPayload(r, sym) === null,
   );
 }
 
@@ -813,7 +823,7 @@ function checkEventPayload(
     for (const { type, omittable } of types.values()) {
       checkAgainst(f.value, type, sym, errors, ctx, { omittable });
     }
-    if (!named && !(anyField && f.name !== "el")) {
+    if (!named && f.name !== VARIANT_TAG_FIELD && !(anyField && f.name !== "el")) {
       errors.push({
         code: "E0108",
         kind: "undef-member",
@@ -872,6 +882,10 @@ function noEventFieldMessage(name: string, records: RecordReader[]): string {
   const fields = [...new Set(records.flatMap((r) => r.fields.map((d) => `"${d.name}"`)))];
   const tail = `field "${name}" (${fields.join(" / ")}): a test's given.event names as many of them as the test needs`;
   const [only] = records;
+  if (records.length === 1 && only?.read.ui) {
+    const { on, payload } = only.read.ui;
+    return `Reducer "${only.read.reducer}" is handed no field "${name}"${handsOver(name, on, payload)}`;
+  }
   if (records.length === 1 && only) {
     return `Reducer "${only.read.reducer}" reads $event as a ${typeToString(only.read.type)}, which has no ${tail}`;
   }
