@@ -154,6 +154,22 @@ describe("a universally-lifted handler across renders", () => {
     dispose();
   });
 
+  it.each([
+    ["while a word is composed", { key: "Enter", isComposing: true }, 0],
+    ["that ended the composition, as Safari sends it", { key: "Enter", keyCode: 229 }, 0],
+    ["after it", { key: "Enter", keyCode: 13 }, 1],
+  ])("runs onKeyDown for the user's own keys only: a key %s", (_, init, runs) => {
+    const calls: Record<string, unknown>[] = [];
+    const { app, set } = handlerApp(calls);
+    set(["onKeyDown"]);
+    const { dispose } = mount(app, root);
+    defined(root.querySelector("input"), "the input").dispatchEvent(
+      new KeyboardEvent("keydown", init),
+    );
+    expect(calls).toHaveLength(runs);
+    dispose();
+  });
+
   it("registers no listener at all for a tile that never carries one", () => {
     const spy = vi.spyOn(HTMLElement.prototype, "addEventListener");
     try {

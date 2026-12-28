@@ -43,14 +43,20 @@ export function applyUiEventHandlers(el: HTMLElement, props?: TileProps): void {
   installUiEventListeners(el);
 }
 
+/**
+ * Whether an input method takes the key: to compose a word, choose among its conversions or confirm
+ * one. Safari ends the composition before the key that confirmed it, and tells it by the code alone.
+ */
+const isForInputMethod = (e: KeyboardEvent): boolean => e.isComposing || e.keyCode === 229;
+
 /** Register the four native listeners, once per element. */
 function installUiEventListeners(el: HTMLElement): void {
   if (UI_HANDLER_LISTENING.has(el)) return;
   UI_HANDLER_LISTENING.add(el);
   el.addEventListener("keydown", (e) => {
     const state = UI_HANDLER_STATE.get(el);
-    if (!state?.onKeyDown) return;
-    const { key, code, target } = e as KeyboardEvent;
+    if (!state?.onKeyDown || isForInputMethod(e)) return;
+    const { key, code, target } = e;
     state.onKeyDown(eventPayload({ ...(state.el ?? {}), key, code }, el, target as Element));
   });
   el.addEventListener("mouseenter", () => {
