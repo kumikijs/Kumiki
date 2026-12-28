@@ -10,7 +10,7 @@ export const VOLATILE_TEXT = "[volatile]";
  * program. With `keys`, that is also each name a value is held under, as a Set holds its members
  * and a Map its keys.
  */
-function textsIn(values: Iterable<unknown>, keys = false): Set<string> {
+export function textsIn(values: Iterable<unknown>, keys = false): Set<string> {
   const texts = new Set<string>();
   const seen = new Set<object>();
   const todo = [...values];
@@ -62,10 +62,24 @@ function replaceParts(value: object, replace: (part: unknown) => unknown): unkno
   return changed ? Object.fromEntries(parts) : value;
 }
 
-function hide(value: unknown, texts: ReadonlySet<string>): unknown {
+/** `value` with {@link VOLATILE_TEXT} for each text in it that is one of `texts`. */
+export function hide(value: unknown, texts: ReadonlySet<string>): unknown {
   return texts.size === 0
     ? value
     : replaceTexts(value, (text) => (texts.has(text) ? VOLATILE_TEXT : text));
+}
+
+/** `shown` with {@link VOLATILE_TEXT} where one of `texts` stands in it, not as part of a word. */
+export function hideWithin(shown: string, texts: ReadonlySet<string>): string {
+  // The page's white space is collapsed, so theirs is too. The longest goes first: it may hold another.
+  const spelled = [...texts].map((text) => text.replace(/\s+/g, " ").trim()).filter(Boolean);
+  if (spelled.length === 0) return shown;
+  const any = spelled
+    .sort((a, b) => b.length - a.length)
+    .map((text) => text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"))
+    .join("|");
+  const inWord = "[\\p{L}\\p{N}]";
+  return shown.replace(new RegExp(`(?<!${inWord})(?:${any})(?!${inWord})`, "gu"), VOLATILE_TEXT);
 }
 
 /** The key a browser names for one whose character it does not say: an IME's, or an accent's. */

@@ -61,6 +61,7 @@ export {
   viewHash,
   viewHistory,
 } from "./mutate.ts";
+export { describeScenario, PAGE_TEXT_LIMIT } from "./scenario-trace.ts";
 export {
   type DocRoots,
   docRoots,

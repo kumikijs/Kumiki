@@ -37,7 +37,9 @@ mocked at the capability boundary**, so a run is deterministic and never reaches
 
 5. **Run** it: `kumiki run app.kumiki scenario.json`. It prints each step's status and, for a
    step that fails, the expected-vs-got assert and any error, refusal or diagnostic. The MCP tool
-   `kumiki_run_scenario` returns a trace with every step's state, text and emitted effects as well.
+   `kumiki_run_scenario` also returns, for each step, the slots it changed (`changed:`) and the
+   effects it emitted with their input (`emits:`), and the page's text for a step that failed
+   (`page:`).
    A dotted `state` path is looked up literally, so it needs a key the scenario can predict: a map
    keyed by `T.fresh()` gets a new id every run, so assert on a slot with a fixed key, or on the
    text.

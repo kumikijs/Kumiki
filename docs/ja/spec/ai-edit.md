@@ -403,7 +403,7 @@ npx @kumikijs/mcp
 | `kumiki_check` | `source?: string, path?: string, capabilities?: string[], strictA11y?: bool, strictIcons?: bool, strictSelectorId?: bool` | 診断リスト（JSON）。各要素の `severity` は `"error"` か `"warning"` で、省略されない。`kumiki fix` が修正の判断に使うフィールドも、設定されていれば載る（[エラー](./errors.md#エラーの形)） |
 | `kumiki_build` | `source?: string, path?: string, includeJs?: bool, capabilities?: string[]` | サイズの要約。`includeJs` なら生成された JS。コンパイルの警告があれば続けて返す |
 | `kumiki_smoke` | `source?: string, path?: string, capabilities?: string[]` | `kumiki smoke` の判定（[テスト](./testing.md)）。コンパイルの警告があれば続けて返す |
-| `kumiki_run_scenario` | `scenario: object, source?: string, path?: string, capabilities?: string[]` | `kumiki run` のステップごとの trace（[テスト](./testing.md)）。コンパイルの警告があれば続けて返す |
+| `kumiki_run_scenario` | `scenario: object, source?: string, path?: string, capabilities?: string[]` | `kumiki run` のステップごとの trace に、各ステップで変わった slot、emit された effect、失敗したステップではページのテキストを加えたもの（[テスト](./testing.md)）。コンパイルの警告があれば続けて返す |
 | `kumiki_test` | `path: string, filter?: string, capabilities?: string[]` | ファイルの `test` 定義の合否レポート（JSON）。コンパイルの警告があれば続けて返す |
 | `kumiki_fix` | `path: string, apply?: bool, only?: string, capabilities?: string[]` | 診断を 1 行に 1 つ。修復がある診断には、字下げした `fix: …` の行でその修復が続く。`apply` なら書き込んだ内容と残った診断（JSON）。`only` は対象を 1 つのコードに絞る |
 | `kumiki_auto_patch` | `path: string, testName: string, apply?: bool, capabilities?: string[]` | 失敗しているそのテストからファイルを修復した結果（JSON）。提案・書き込み・拒否のどれになったかは `status` が示す |

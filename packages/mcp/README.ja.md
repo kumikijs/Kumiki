@@ -13,7 +13,7 @@ Kumiki コンパイラと AI 編集ツールチェインを **MCP（Model Contex
 | `kumiki_check` | `source` または `path` をパース + 型検査し、診断を返す |
 | `kumiki_build` | 自己完結 JS モジュールへコンパイル（runtime インライン） |
 | `kumiki_smoke` | headless DOM に mount して UI を操作し、ランタイム例外・空描画・未処理 rejection を検出（check/build では捕まらない層） |
-| `kumiki_run_scenario` | シナリオ（操作列 + 状態アサーション）でアプリを駆動し、毎ステップの slot 状態・DOM・エラー・emit を trace として返す。人を介さない生成→実行→観測→修正ループの土台 |
+| `kumiki_run_scenario` | シナリオ（操作列 + 状態アサーション）でアプリを駆動し、trace を返す。各ステップのエラー・変わった slot・emit した effect とその入力、失敗したステップではページのテキストを含む。人を介さない生成→実行→観測→修正ループの土台 |
 | `kumiki_test` | ファイルの `test` 定義を実行し、合否レポートを返す |
 | `kumiki_list` | ファイル内の定義一覧（layer で絞り込み可） |
 | `kumiki_view` | 定義 1 件の表示（`withDeps` で依存も） |

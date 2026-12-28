@@ -3,8 +3,6 @@ import type { KumikiError, RegisteredCapabilities } from "@kumikijs/compiler";
 import { isProgramDirectory, readProgram } from "@kumikijs/compiler/node";
 import {
   createEpisodeLogger,
-  describeCaughtPanic,
-  describeDiagnostic,
   type EpisodeLogger,
   isPanic,
   reportText,
@@ -31,6 +29,7 @@ import {
   printWarnings,
   type TestRunner,
 } from "./load.ts";
+import { stepLines, verdictOf } from "./scenario-trace.ts";
 import { messageOf } from "./text.ts";
 
 /** What every run on the page takes. */
@@ -266,24 +265,8 @@ export async function runCmd(
   });
   const logFailure = log?.close() ?? null;
   printWarnings(source, report.warnings);
-  for (let i = 0; i < report.steps.length; i++) {
-    const s = report.steps[i];
-    if (!s) continue;
-    const head = `step ${i}${s.label ? ` (${s.label})` : ""}${s.action ? `: ${s.action}` : ""}`;
-    console.log(`[${s.ok ? "ok" : "FAIL"}] ${head}`);
-    if (s.actionError !== undefined) console.log(`    action failed: ${s.actionError}`);
-    for (const e of s.errors) console.log(`    error: ${e}`);
-    for (const e of s.expectedErrors) console.log(`    expected error: ${e}`);
-    if (s.expectedActionError !== undefined) {
-      console.log(`    expected refusal: ${s.expectedActionError}`);
-    }
-    for (const f of s.failures) console.log(`    assert: ${f}`);
-    for (const p of s.caughtPanics) {
-      console.log(`    caught by an error-boundary: ${describeCaughtPanic(p)}`);
-    }
-    for (const d of s.diagnostics) console.log(`    diagnostic: ${describeDiagnostic(d)}`);
-  }
-  console.log(report.ok ? "\nscenario passed" : "\nscenario FAILED");
+  for (const [i, step] of report.steps.entries()) console.log(stepLines(step, i).join("\n"));
+  console.log(`\n${verdictOf(report)}`);
   if (logFailure) throw logFailure;
   if (!report.ok) process.exitCode = 1;
 }

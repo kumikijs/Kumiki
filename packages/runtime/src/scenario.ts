@@ -17,6 +17,7 @@ import { mount } from "./index.ts";
 import { navigateFault } from "./navigate-check.ts";
 import { RUNTIME_OVERLAY_SELECTORS, TOAST_SELECTOR, TOAST_STACK_SELECTOR } from "./overlays.ts";
 import { stateMismatches, textMismatches } from "./scenario/expect.ts";
+import { createShower, type Shower, type ShownStep } from "./scenario/shown.ts";
 import {
   type Action,
   describeAction,
@@ -45,9 +46,15 @@ export type StepResult = StepOutcome & {
   diagnostics: RuntimeDiagnostic[];
   /** What an `error-boundary` caught since the previous step, each panic once. */
   caughtPanics: CaughtPanic[];
+  shown: ShownStep;
 };
 
-export type ScenarioReport<S = StepResult> = { ok: boolean; steps: S[] };
+export type ScenarioReport<S = StepResult> = {
+  ok: boolean;
+  steps: S[];
+  /** What the first step found: the app as it mounted, and what its `init` emitted. */
+  mounted?: ShownStep;
+};
 
 const OVERLAYS = RUNTIME_OVERLAY_SELECTORS.join(", ");
 
@@ -72,6 +79,8 @@ export async function runScenario(
 ): Promise<ScenarioReport> {
   const settleMs = opts.settleMs ?? 25;
   const steps: StepResult[] = [];
+  const shower = createShower(app);
+  let mounted: ShownStep | undefined;
 
   // An overlay already in the document was left by an earlier run or test, and must not answer this run's assertions.
   const preexisting = new Set(Array.from(document.querySelectorAll(OVERLAYS)));
@@ -108,6 +117,8 @@ export async function runScenario(
       value: standInValue(eff, s.outcome, s.value),
     });
     eff.invoke = async (input) => {
+      // A reducer may clear a `volatile` slot in the step that sends what it held.
+      shower.note();
       emitBuf.push({ effect: name, args: [input] });
       const queue = scripts[name];
       if (queue && queue.length > 0) {
@@ -147,7 +158,7 @@ export async function runScenario(
   try {
     const problems = validateScenario(scenario);
     if (problems.length > 0) {
-      steps.push(mkStep("scenario document", undefined, [], [], app, rendered(), problems));
+      steps.push(mkStep(shower, "scenario document", undefined, [], [], app, rendered(), problems));
       return finish();
     }
     try {
@@ -156,6 +167,7 @@ export async function runScenario(
       // What the mount logged before it threw, stopping the app it had started among it.
       steps.push(
         mkStep(
+          shower,
           undefined,
           "mount",
           [...errorBuf, `mount threw: ${errStr(e)}`],
@@ -169,10 +181,21 @@ export async function runScenario(
       return finish();
     }
     await settle(settleMs, opts.signal);
+    mounted = shower.step(observe(app, [...emitBuf], rendered()));
 
     if (errorBuf.length > 0) {
       steps.push(
-        mkStep("mount", undefined, [...errorBuf], [...emitBuf], app, rendered(), [], [...diagBuf]),
+        mkStep(
+          shower,
+          "mount",
+          undefined,
+          [...errorBuf],
+          [...emitBuf],
+          app,
+          rendered(),
+          [],
+          [...diagBuf],
+        ),
       );
     }
 
@@ -204,6 +227,7 @@ export async function runScenario(
       // Read once: the assertions match this text, and the trace's `domText` shows it with whitespace collapsed.
       const text = rendered();
       const result = mkStep(
+        shower,
         step.label,
         actionDesc,
         unexpected,
@@ -249,9 +273,13 @@ export async function runScenario(
   function finish(): ScenarioReport {
     const disposeErrors = disposeMount();
     if (disposeErrors.length > 0) {
-      steps.push(mkStep(undefined, "dispose", disposeErrors, [], app, rendered(), []));
+      steps.push(mkStep(shower, undefined, "dispose", disposeErrors, [], app, rendered(), []));
     }
-    return { ok: steps.every((s) => s.ok), steps };
+    return {
+      ok: steps.every((s) => s.ok),
+      steps,
+      ...(mounted === undefined ? {} : { mounted }),
+    };
   }
 
   /** Dispose the mount, once, and hand back what disposing threw and logged. */
@@ -269,13 +297,20 @@ export async function runScenario(
   }
 }
 
+const observe = (app: AppShape, emits: StepResult["emits"], text: string) => ({
+  state: snapshotState(app),
+  emits,
+  domText: text.replace(/\s+/g, " ").trim(),
+});
+
 export const describeCaughtPanic = (p: CaughtPanic): string => `${p.message} at ${p.tile}`;
 
 function mkStep(
+  shower: Shower,
   label: string | undefined,
   action: string | undefined,
   errors: string[],
-  emits: { effect: string; args: unknown[] }[],
+  emits: StepResult["emits"],
   app: AppShape,
   text: string,
   failures: string[],
@@ -284,16 +319,16 @@ function mkStep(
   actionError?: string,
   expectedActionError?: string,
 ): StepResult {
+  const observed = observe(app, emits, text);
   const step: StepResult = {
     ok: errors.length === 0 && failures.length === 0 && actionError === undefined,
     errors,
     expectedErrors,
-    emits,
-    state: snapshotState(app),
-    domText: text.replace(/\s+/g, " ").trim(),
+    ...observed,
     failures,
     diagnostics,
     caughtPanics: [],
+    shown: shower.step(observed),
   };
   if (label !== undefined) step.label = label;
   if (action !== undefined) step.action = action;
