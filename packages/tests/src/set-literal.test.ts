@@ -388,6 +388,29 @@ test map-swapped = reducer-test grow
     ]);
   });
 
+  it("pairs each <any-id> key of a Map with an entry of its own", async () => {
+    expect(
+      await runTests(`type ItemId = nominal Text
+slot items : Map(ItemId, Text) = {}
+reducer addOne on=ui.click(Go) do= items[ItemId.fresh()] := "a"
+reducer addTwo on=ui.click(Go) do=
+    items := items.insert(ItemId.fresh(), "a").insert(ItemId.fresh(), "b")
+test one-asked-for-two = reducer-test addOne
+    given  = {event: {type: ui.click, target: Go}}
+    expect = {slots: {items: {<any-id>: "zzz", <any-id>: "a"}}}
+test two-asked-for-two = reducer-test addTwo
+    given  = {event: {type: ui.click, target: Go}}
+    expect = {slots: {items: {<any-id>: "a", <any-id>: "b"}}}
+test two-asked-for-in-the-other-order = reducer-test addTwo
+    given  = {event: {type: ui.click, target: Go}}
+    expect = {slots: {items: {<any-id>: <any-id>, <any-id>: "a"}}}`),
+    ).toEqual([
+      "one-asked-for-two:false @slots.items",
+      "two-asked-for-two:true",
+      "two-asked-for-in-the-other-order:true",
+    ]);
+  });
+
   it("resolves a <slots.X> member in an expected effect's argument", async () => {
     expect(
       await runTests(

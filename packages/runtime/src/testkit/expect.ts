@@ -122,12 +122,13 @@ export function compareReducerExpect(
     if (!verdict.pass || expect.left === undefined) return verdict;
     return compareReducerExpect(name, finalSlots, emits, null, expect.left, unhandledErr);
   }
-  if (panic !== null) return unexpectedPanic(name, reportText(expect.slots), panic);
+  const wantedSlots = reportText(shownPattern(expect.slots, finalSlots));
+  if (panic !== null) return unexpectedPanic(name, wantedSlots, panic);
   if (unhandledErr !== null) {
     return {
       name,
       pass: false,
-      expected: reportText(expect.slots),
+      expected: wantedSlots,
       actual: `unhandled effect error: ${unhandledErr} (no .err reducer)`,
       diffAt: "(unhandled effect error)",
     };
@@ -167,7 +168,7 @@ export function compareReducerExpect(
   return {
     name,
     pass: diffAt === undefined,
-    expected: `slots=${reportText(expect.slots)} effects=${reportText(expect.effects.map((e) => e.effect))}`,
+    expected: `slots=${wantedSlots} effects=${reportText(expect.effects.map((e) => e.effect))}`,
     actual: `slots=${reportText(pickExpected(finalSlots))} effects=${reportText(emits.map((e) => e.effect))}`,
     ...(diffAt ? { diffAt } : {}),
     ...(leaf ? { leaf } : {}),

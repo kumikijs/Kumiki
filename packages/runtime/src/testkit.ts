@@ -42,7 +42,7 @@ import {
 } from "./testkit/replay.ts";
 import { sameValue } from "./testkit/same-value.ts";
 import { serializeTileNode, tileStructEqual } from "./testkit/tile-match.ts";
-import { WILD, WILD_KEY, WILD_MEMBERS, WILD_SLOT_KEYS } from "./testkit/wildcard.ts";
+import { WILD, WILD_ENTRIES, WILD_MEMBERS, WILD_SLOT_KEYS } from "./testkit/wildcard.ts";
 
 // String, not JSON, for a number: JSON writes -0 as 0 and NaN/Infinity as null. A string keeps its
 // quotes so "5" reads apart from 5, and a bigint keeps its `n` for the same reason.
@@ -175,8 +175,8 @@ export const _stdlibTest = {
       return { kind: "unevaluated", panic: e.message || "KumikiPanic" };
     }
   },
-  /** The wildcard map-key sentinel; codegen lowers a `<any-id>` map key to it. */
-  WILD_KEY: WILD_KEY as string,
+  /** The Map-literal wildcard list; codegen lowers the values of `<any-id>` map keys to it. */
+  WILD_ENTRIES: WILD_ENTRIES as string,
   /** The Set-literal wildcard count; codegen lowers the `<any-id>` members of a Set literal to it. */
   WILD_MEMBERS: WILD_MEMBERS as string,
   /**
